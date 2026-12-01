@@ -137,6 +137,7 @@
     "ui.6a9e92783d20": "選擇支援的檔案以瀏覽內容，並解壓到指定目錄。",
     "browser.emptyArchive": "壓縮檔為空",
     "browser.emptyFolder": "此資料夾中沒有可顯示的內容",
+    "browser.selectionRangeLimit": "最多可選取 %1 個不連續區間。目前已選取 %2 項。",
     "browser.emptySearchHint": "請嘗試其他搜尋詞。",
     "ui.caf06adff4f1": "取消讀取",
     "ui.d43d21c6f28f": "檔案在本機處理",

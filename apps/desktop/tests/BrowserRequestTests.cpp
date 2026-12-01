@@ -2,7 +2,9 @@
 
 #include "BrowserController.h"
 #include "RuntimeConnection.h"
+#include <QClipboard>
 #include <QFile>
+#include <QGuiApplication>
 #include <QSignalSpy>
 #include <QTest>
 #include <thread>
@@ -24,7 +26,11 @@ void BrowserRequestTests::pagedModelKeepsLogicalRowsAndSelectionWithinItsCacheBu
     QSignalSpy missing(&model, &ArchiveTableModel::pageNeeded);
     QVERIFY(!model.data(model.index(999999, 0), Qt::DisplayRole).isValid());
     QVERIFY(!missing.isEmpty());
+    QSignalSpy changed(&model, &QAbstractItemModel::dataChanged);
     model.installPage(999936, page(999936, 64));
+    QCOMPARE(changed.size(), 1);
+    QCOMPARE(changed.first()[0].value<QModelIndex>().row(), 999936);
+    QCOMPARE(changed.first()[1].value<QModelIndex>().row(), 999999);
     QCOMPARE(model.data(model.index(999999, 0), Qt::DisplayRole).toString(), "item-999999.txt");
     model.selectOnly(999999);
     QCOMPARE(model.selectedCount(), 1);
@@ -42,6 +48,68 @@ void BrowserRequestTests::pagedModelKeepsLogicalRowsAndSelectionWithinItsCacheBu
     QCOMPARE(model.rowCount(), 0);
     QCOMPARE(model.selectedCount(), 0);
     QVERIFY(model.selectedIds().isEmpty());
+}
+
+void BrowserRequestTests::disjointSelectionLimitKeepsAnchorAndReportsCount() {
+    BrowserController c;
+    c.m_ready = true;
+    c.m_model.replacePaged(10000, {}, "1.1.1");
+    for (int offset = 0; offset <= 8192; offset += 128) {
+        QList<BrowserRow> rows;
+        for (int i = 0; i < 128; ++i) {
+            BrowserRow row;
+            row.id = QString::number(offset + i + 1);
+            row.cells = {row.id, "0", "0", "", ""};
+            rows.append(row);
+        }
+        c.m_model.installPage(offset, rows);
+        if (offset != 8192)
+            for (int i = 0; i < 128; i += 2)
+                QVERIFY(c.m_model.select(offset + i));
+    }
+    c.m_selectionAnchorRow = 8190;
+    c.selectRow(8192);
+    QCOMPARE(c.m_model.selectedCount(), 4096);
+    QVERIFY(!c.m_model.isSelected(8192));
+    QCOMPARE(c.m_selectionAnchorRow, 8190);
+    QVERIFY(!c.message().isEmpty());
+
+    // Extend the final range, then attempt to split it into a 4097th range.
+    QVERIFY(c.m_model.select(8191));
+    QVERIFY(c.m_model.select(8192));
+    c.selectRow(8191);
+    QCOMPARE(c.m_model.selectedCount(), 4098);
+    QVERIFY(c.m_model.isSelected(8191));
+    QCOMPARE(c.m_selectionAnchorRow, 8190);
+}
+
+void BrowserRequestTests::viewportActivationBoundToOriginalQuery() {
+    for (const bool stale : {false, true}) {
+        BrowserController c;
+        c.m_ready = c.m_busy = c.m_hasPayload = true;
+        c.m_session = "3";
+        c.m_pageQuery = c.m_pageGeneration = c.m_pageRevision = 1;
+        c.m_result.kind = BrowserController::RequestKind::ViewportPage;
+        c.m_result.session = c.m_session;
+        c.m_result.query = c.m_result.generation = c.m_result.revision = 1;
+        c.m_result.viewportOffset = 128;
+        BrowserRow dir;
+        dir.id = dir.navigationId = "d1";
+        dir.navigable = dir.directory = true;
+        dir.path = "folder/";
+        dir.cells = {"folder", "", "", "", ""};
+        c.m_model.replacePaged(2000, {dir}, "1.1.1");
+        c.selectOnlyRow(0);
+        c.copySelection(false);
+        QCOMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("folder"));
+        c.openContextEntry("3", "d1");
+        QVERIFY(c.m_result.activation.has_value());
+        if (stale)
+            ++c.m_pageQuery;
+        xdzip::reader::Event event{};
+        c.finishRequest(event);
+        QCOMPARE(c.m_directory, stale ? QString{} : QStringLiteral("d1"));
+    }
 }
 
 void BrowserRequestTests::realLargeArchiveFetchesDistantRowsAndReplacesItsQuery() {

@@ -116,6 +116,17 @@ fn admit_parts(
     Ok(parts)
 }
 
+/// Reader and writer reserve every numeric sibling that participates in numbered-volume discovery,
+/// including malformed or out-of-range numbers that would cause the reader to reject the group.
+pub(crate) fn numbered_volume_name(name: &str) -> Option<(&str, &str)> {
+    let (base, extension) = name.rsplit_once('.')?;
+    let (_, format) = base.rsplit_once('.')?;
+    (extension.len() >= 3
+        && extension.bytes().all(|c| c.is_ascii_digit())
+        && (format.eq_ignore_ascii_case("zip") || format.eq_ignore_ascii_case("7z")))
+    .then_some((base, extension))
+}
+
 impl Source {
     fn reopen_part(&self, path: &Path) -> io::Result<File> {
         if let Some(directory) = &self.volume_directory {
@@ -210,11 +221,7 @@ impl Source {
             return Ok(source);
         }
         let (base, width, pkzip) = if let Some((base, ext)) = filename.rsplit_once('.') {
-            if ext.len() >= 3
-                && ext.bytes().all(|b| b.is_ascii_digit())
-                && (base.to_ascii_lowercase().ends_with(".zip")
-                    || base.to_ascii_lowercase().ends_with(".7z"))
-            {
+            if numbered_volume_name(filename).is_some() {
                 (base.to_owned(), 3, false)
             } else if (ext.len() >= 3
                 && matches!(ext.as_bytes().first(), Some(b'z' | b'Z'))

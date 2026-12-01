@@ -24,6 +24,7 @@ impl RowRef {
         }
     }
 }
+#[derive(Default)]
 pub(crate) struct DirectoryIndex {
     pub children: BTreeMap<Vec<u8>, Vec<RowRef>>,
 }

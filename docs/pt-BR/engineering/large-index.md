@@ -8,6 +8,8 @@ O limite de capacidade do código para ZIP/ZIP64 comum de arquivo único é de u
 
 <a name="xdzip-scanning-and-storage"></a>
 
+A listagem física pela CLI dispensa a árvore de pastas e a primeira consulta da interface. Uma página física contígua do índice em disco é lida em sequência após um único posicionamento. A interface só notifica as linhas carregadas e removidas do cache. Ao abrir uma entrada já carregada, sua identidade é mantida até a página chegar. Mudar a consulta descarta a ação pendente. Se a seleção ultrapassaria 4096 intervalos separados, a interface mostra o limite e a quantidade selecionada.
+
 ## Varredura e armazenamento
 
 ZIP examina cada registro com o analisador ZIP comum. Primeiro conclui uma amostragem limitada de nomes em codificação antiga em todo o arquivo e depois executa uma segunda passagem com a mesma decisão de codificação. As duas passagens leem juntas no máximo 512 MiB; o diretório central tem no máximo 256 MiB, os nomes brutos somam no máximo 128 MiB e os nomes decodificados e exibidos juntos no máximo 128 MiB. Cada nome bruto ou decodificado continua limitado a 4 KiB. Cauda danificada, cancelamento ou mudança da fonte causa falha de todo o resultado sem publicar índice parcial.

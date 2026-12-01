@@ -125,6 +125,25 @@ impl Response {
                 )
             };
             printed.and_then(|_| {
+                if self.command == "add" && self.error_code == "name_collision" {
+                    let hint = if chinese {
+                        "请更改输入名称，或选择已有的其他包内目录，例如"
+                    } else {
+                        "Rename the input or select another existing archive directory, for example"
+                    };
+                    writeln!(
+                        stderr,
+                        "{hint}\nxdzip add archive.zip file.txt --into other-folder"
+                    )?;
+                }
+                if self.command == "add" && self.error_code == "interaction_required" {
+                    let hint = if chinese {
+                        "请在交互终端运行"
+                    } else {
+                        "Run in an interactive terminal"
+                    };
+                    writeln!(stderr, "{hint}\nxdzip add archive.zip file.txt")?;
+                }
                 if self.text.is_empty()
                     && let Some(committed) = self.summary["committed_files"].as_u64()
                 {

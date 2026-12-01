@@ -155,7 +155,8 @@ fn execute(name: &str, matches: &ArgMatches, interactive: bool, chinese: bool) -
         .flatten()
         .copied()
         .unwrap_or(false);
-    let mut runtime = runtime::Runtime::new(interactive, chinese, password_stdin)?;
+    let mut runtime =
+        runtime::Runtime::for_command(interactive, chinese, password_stdin, name == "list")?;
     if name != "create" {
         runtime.open(path_text(&archive)?)?;
     }

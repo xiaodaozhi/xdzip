@@ -740,7 +740,7 @@ impl EventReceiver {
                 event.content = content.bytes;
             }
             // Headless commands are never submitted through this Qt adapter.
-            service::Payload::Catalog { .. } => {
+            service::Payload::Catalog { .. } | service::Payload::CatalogOpened { .. } => {
                 event.kind = ffi::EventKind::Finished;
                 event.error = "invalid_command".into();
             }

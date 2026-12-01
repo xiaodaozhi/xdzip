@@ -137,6 +137,7 @@
     "ui.6a9e92783d20": "지원되는 파일을 열고 내용을 확인한 뒤 원하는 폴더에 푸세요.",
     "browser.emptyArchive": "이 압축 파일은 비어 있습니다",
     "browser.emptyFolder": "이 폴더에 표시할 내용이 없습니다",
+    "browser.selectionRangeLimit": "서로 떨어진 범위는 최대 %1개까지 선택할 수 있습니다. 현재 %2개 항목이 선택되어 있습니다.",
     "browser.emptySearchHint": "다른 검색어를 사용해 보세요.",
     "ui.caf06adff4f1": "읽기 취소",
     "ui.d43d21c6f28f": "파일은 이 기기에 남습니다",

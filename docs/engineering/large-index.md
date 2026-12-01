@@ -4,6 +4,8 @@ English | [简体中文](../zh-CN/engineering/large-index.md) | [繁體中文](.
 
 The source capability limit for regular single-file ZIP/ZIP64 is one million physical records. Other formats and split-volume paths retain their existing 100,000-entry admissions; a format name does not mean all combinations have expanded limits. Directories, duplicate names, and records needing review all count as physical entries; implicit navigation directories add display rows only.
 
+Physical CLI listing skips the desktop navigation tree and initial display query. A contiguous physical page in a disk index uses one sequential read after positioning. Desktop page notifications cover loaded and evicted rows. Opening a loaded row during a page fetch retains its identity until that fetch finishes. Replacing the query discards the pending action. If a selection would exceed 4,096 separate ranges, the interface reports the limit and current selection count.
+
 ## Scanning and storage
 
 ZIP scans records individually using the ordinary ZIP parser, first completing bounded archive-wide legacy-encoding name sampling, then performing a second pass with the same encoding decision. Both passes together read at most 512 MiB; the central directory is at most 256 MiB; raw names total at most 128 MiB; decoded and display names together at most 128 MiB; each raw or decoded name remains limited to 4 KiB. A damaged tail, cancellation, or source change fails the whole result without publishing a partial index.

@@ -91,6 +91,31 @@ impl DiskIndex {
         }
         Ok(entry)
     }
+    pub fn physical_page(
+        &self,
+        offset: usize,
+        limit: usize,
+        control: &Cancellation,
+    ) -> Result<Vec<Entry>, ScanError> {
+        let Some(&at) = self.offsets.get(offset) else {
+            return Ok(Vec::new());
+        };
+        let count = limit.min(self.len() - offset);
+        let mut file = self.data.lock().map_err(|_| ScanError::Io)?;
+        io(file.seek(SeekFrom::Start(at)))?;
+        let mut reader = BufReader::new(&mut *file);
+        let mut buffer = Vec::new();
+        let mut entries = Vec::with_capacity(count);
+        for index in offset..offset + count {
+            control.check()?;
+            let record = read_record(&mut reader, &mut buffer)?;
+            if record.id.get() != index as u64 + 1 {
+                return Err(ScanError::Invalid);
+            }
+            entries.push(record.into_entry());
+        }
+        Ok(entries)
+    }
     pub fn each(
         &self,
         control: &Cancellation,
@@ -815,8 +840,27 @@ mod tests {
                 .collect::<Vec<_>>(),
             [3, 4]
         );
+        for offset in (0..archive.len()).step_by(2) {
+            let page = archive.catalog(offset as u64, 2, &control).unwrap();
+            let expected = memory.catalog(offset as u64, 2, &control).unwrap();
+            assert!(
+                page.iter()
+                    .map(|r| (r.id, &r.path, r.size))
+                    .eq(expected.iter().map(|r| (r.id, &r.path, r.size)))
+            );
+        }
+        assert!(
+            archive
+                .catalog(archive.len() as u64, 2, &control)
+                .unwrap()
+                .is_empty()
+        );
         assert_eq!(archive.entry(2).unwrap(), memory.entry(2).unwrap());
         control.cancel();
+        assert!(matches!(
+            archive.catalog(0, 2, &control),
+            Err(ScanError::Cancelled)
+        ));
         assert!(matches!(
             archive
                 .disk

@@ -87,6 +87,14 @@ impl Archive {
         password: Option<extraction::Password>,
     ) -> Result<Self, ScanError> {
         control.check()?;
+        Self::scan_source(path, control, password, true)
+    }
+    fn scan_source(
+        path: &Path,
+        control: &Cancellation,
+        password: Option<extraction::Password>,
+        browse: bool,
+    ) -> Result<Self, ScanError> {
         let mut source = source::Source::open(path, control)?;
         let mut format = formats::detect(&mut source, control)?;
         let tar_identified = format == xdzip_codec_api::Format::Tar
@@ -161,16 +169,24 @@ impl Archive {
             generation: QueryGeneration::try_from(1).map_err(|_| ScanError::Limit)?,
             revision: SnapshotRevision::try_from(1).map_err(|_| ScanError::Limit)?,
         };
-        let directories = match disk.as_ref().map_or_else(
-            || navigation::build(&rows, control),
-            |disk| disk.directories(control),
-        ) {
-            Ok(nodes) => Some(nodes),
-            Err(ScanError::Limit) => None,
-            Err(error) => return Err(error),
+        let directories = if browse {
+            match disk.as_ref().map_or_else(
+                || navigation::build(&rows, control),
+                |disk| disk.directories(control),
+            ) {
+                Ok(nodes) => Some(nodes),
+                Err(ScanError::Limit) => None,
+                Err(error) => return Err(error),
+            }
+        } else {
+            None
         };
         control.check()?;
-        let index = index::DirectoryIndex::build(&rows, directories.as_deref(), control)?;
+        let index = if browse {
+            index::DirectoryIndex::build(&rows, directories.as_deref(), control)?
+        } else {
+            Default::default()
+        };
         let edit_restriction = u8::from(password.is_some() || rows.iter().any(|r| r.encrypted))
             | (u8::from(source.is_split()) << 1)
             | (u8::from(

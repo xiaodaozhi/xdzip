@@ -57,7 +57,8 @@ class ArchiveTableModel final : public QAbstractTableModel {
         return paged() ? m_cache.size() : m_rows.size();
     }
     const BrowserRow *rowAt(int row) const;
-    void select(int row);
+    static constexpr int MaxSelectionRanges = 4096;
+    bool select(int row);
     bool isSelected(int row) const;
     void selectOnly(int row);
     void selectAll(bool selected);
@@ -78,7 +79,7 @@ class ArchiveTableModel final : public QAbstractTableModel {
     QList<QPair<int, int>> m_ranges;
     QString m_queryIdentity;
     bool rangeSelected(int row) const;
-    void setRange(int first, int last, bool selected);
+    bool setRange(int first, int last, bool selected);
     QList<BrowserRow> m_rows;
     QSet<QString> m_selected;
     quint64 m_selectionRevision = 0;
@@ -503,6 +504,7 @@ class BrowserController : public QObject {
         int total = 0;
         int archiveTotal = 0;
         int viewportOffset = 0;
+        std::optional<BrowserRow> activation;
     };
     struct DeferredQuery {
         xdzip::reader::Command command;
@@ -542,6 +544,7 @@ class BrowserController : public QObject {
     void clearListing();
     void invalidateSnapshot();
     void showRowDetail(int row);
+    void activateEntry(const BrowserRow &item);
     void updateSelectionSummary() const;
     bool openTemporaryOutput(quint64 id);
     std::function<bool(const QUrl &)> m_fileOpener;

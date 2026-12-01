@@ -8,6 +8,8 @@ Die Grenze der Quellcodefähigkeit für gewöhnliche einteilige ZIP/ZIP64-Archiv
 
 <a name="xdzip-scanning-and-storage"></a>
 
+Die physische CLI-Auflistung überspringt den Verzeichnisbaum und die erste Desktop-Abfrage. Zusammenhängende Datensätze im Plattenindex werden nach einmaliger Positionierung sequenziell gelesen. Die Oberfläche meldet nur geladene und verdrängte Zeilen. Beim Nachladen bleibt die Identität eines zu öffnenden Eintrags erhalten. Ein Abfragewechsel verwirft die Aktion. Oberhalb von 4096 getrennten Bereichen werden das Limit und die aktuelle Auswahlgröße angezeigt.
+
 ## Scannen und Speichern
 
 ZIP scannt Datensätze einzeln mit dem gewöhnlichen ZIP-Parser. Zuerst wird eine begrenzte archivweite Stichprobe für Namen in alten Kodierungen abgeschlossen, danach folgt ein zweiter Durchlauf mit derselben Kodierungsentscheidung. Beide Durchläufe lesen zusammen höchstens 512 MiB; das Zentralverzeichnis umfasst höchstens 256 MiB, Rohname insgesamt höchstens 128 MiB, dekodierte und angezeigte Namen zusammen höchstens 128 MiB. Jeder rohe oder dekodierte Name bleibt auf 4 KiB begrenzt. Ein beschädigtes Ende, Abbruch oder eine Quellenänderung lässt das ganze Ergebnis fehlschlagen, ohne einen Teilindex zu veröffentlichen.

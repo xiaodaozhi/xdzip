@@ -137,6 +137,7 @@
     "ui.6a9e92783d20": "対応ファイルを開くと内容を閲覧し、任意のフォルダーに展開できます。",
     "browser.emptyArchive": "このアーカイブは空です",
     "browser.emptyFolder": "このフォルダーに表示できる内容はありません",
+    "browser.selectionRangeLimit": "離れた範囲は %1 個まで選択できます。現在 %2 項目を選択しています。",
     "browser.emptySearchHint": "別の検索語を試してください。",
     "ui.caf06adff4f1": "読み取りをキャンセル",
     "ui.d43d21c6f28f": "ファイルはこのデバイス上に保持されます",

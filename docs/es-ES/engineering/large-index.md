@@ -8,6 +8,8 @@ El límite de capacidad del código para ZIP/ZIP64 ordinario de un solo archivo 
 
 <a name="xdzip-scanning-and-storage"></a>
 
+La lista física de la CLI omite el árbol de carpetas y la primera consulta de escritorio. Una página física contigua del índice en disco se lee secuencialmente tras un solo posicionamiento. El escritorio solo notifica las filas cargadas y desalojadas. Al abrir una entrada ya cargada se conserva su identidad mientras llega la página. Cambiar la consulta descarta la acción. Si se superarían 4096 intervalos separados, se muestran el límite y el número de elementos seleccionados.
+
 ## Exploración y almacenamiento
 
 ZIP explora cada registro con el analizador ZIP ordinario: primero termina un muestreo acotado de nombres de codificación heredada en todo el archivo y después hace una segunda pasada con la misma decisión de codificación. Ambas pasadas leen en total como máximo 512 MiB; el directorio central tiene como máximo 256 MiB, los nombres originales suman como máximo 128 MiB y los nombres decodificados y mostrados juntos como máximo 128 MiB. Cada nombre original o decodificado sigue limitado a 4 KiB. Una cola dañada, cancelación o cambio de origen hace fallar todo el resultado sin publicar un índice parcial.

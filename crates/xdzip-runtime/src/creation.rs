@@ -653,7 +653,7 @@ pub(crate) fn run(job: Job, id: u64, control: &Control, publish: &mut dyn FnMut(
             };
             stats.prompt = None;
             match policy {
-                ConflictPolicy::Skip => return Err("cancelled"),
+                ConflictPolicy::Skip => return skipped_output(&mut stats, control),
                 ConflictPolicy::Rename => {
                     path = fresh_name(&root, &job.options.name, &control.cancel)?
                 }
@@ -709,6 +709,14 @@ pub(crate) fn run(job: Job, id: u64, control: &Control, publish: &mut dyn FnMut(
     emit(&mut stats, start, publish);
 }
 
+fn skipped_output(stats: &mut Snapshot, control: &Control) -> Result<(), &'static str> {
+    control.complete()?;
+    stats.skipped_files = 1;
+    let target = std::mem::take(&mut stats.target);
+    stats.record(&target, 0, "skipped", "");
+    Ok(())
+}
+
 fn volume_paths(name: &str, count: usize) -> Result<Vec<PortablePath>, &'static str> {
     (1..=count)
         .map(|index| PortablePath::parse(&format!("{name}.{index:03}")).ok_or("unsafe_name"))
@@ -734,21 +742,31 @@ fn publish_volumes(
     if count == 0 || count > 1024 {
         return Err("resource_limit");
     }
-    let mut paths = volume_paths(&job.options.name, count as usize)?;
-    let mut conflict = None;
-    for path in &paths {
-        if let Some(existing) = root.existing(path).map_err(output_code)? {
-            conflict = Some((path.display(), existing));
-            break;
+    let mut group = job.options.name.clone();
+    let mut occupied = std::collections::BTreeMap::new();
+    for (index, name) in root.names().map_err(output_code)?.enumerate() {
+        control.cancel.check().map_err(|_| "cancelled")?;
+        if index >= 100_000 {
+            return Err("resource_limit");
+        }
+        let name = name.map_err(output_code)?;
+        if let Some((base, _)) = name.to_str().and_then(crate::source::numbered_volume_name) {
+            occupied.entry(base.to_ascii_lowercase()).or_insert(name);
         }
     }
-    if let Some((name, existing)) = conflict {
+    if let Some(member) = occupied.get(&group.to_ascii_lowercase()) {
         let policy = if job.options.conflict == ConflictPolicy::Ask {
+            let name = member.to_str().ok_or("unsafe_name")?;
+            let path = PortablePath::parse(name).ok_or("unsafe_name")?;
+            let existing = root
+                .existing(&path)
+                .map_err(output_code)?
+                .ok_or("target_changed")?;
             control.arm(1);
             stats.status = Status::Waiting;
             stats.prompt = Some(Prompt {
                 id: 1,
-                name,
+                name: name.to_owned(),
                 existing_bytes: existing.version.length,
                 incoming_bytes: limit.min(stats.written_bytes),
                 existing_modified: None,
@@ -762,36 +780,20 @@ fn publish_volumes(
         };
         stats.prompt = None;
         match policy {
-            ConflictPolicy::Skip => return Err("cancelled"),
+            ConflictPolicy::Skip => return skipped_output(stats, control),
             ConflictPolicy::Rename => {
-                let stem = job
-                    .options
-                    .name
-                    .strip_suffix(".zip")
-                    .unwrap_or(&job.options.name[..job.options.name.len() - 4]);
-                let mut found = false;
-                for suffix in 2..=10_000 {
-                    control.cancel.check().map_err(|_| "cancelled")?;
-                    let next = volume_paths(&format!("{stem} ({suffix}).zip"), count as usize)?;
-                    let mut available = true;
-                    for path in &next {
-                        available &= root.existing(path).map_err(output_code)?.is_none();
-                    }
-                    if available {
-                        paths = next;
-                        found = true;
-                        break;
-                    }
-                }
-                if !found {
-                    return Err("output_conflict");
-                }
+                let (stem, ext) = job.options.name.rsplit_once('.').ok_or("unsafe_name")?;
+                group = (2..=10_000)
+                    .map(|suffix| format!("{stem} ({suffix}).{ext}"))
+                    .find(|candidate| !occupied.contains_key(&candidate.to_ascii_lowercase()))
+                    .ok_or("output_conflict")?;
             }
             // A flat set has no atomic replacement primitive; never truncate old parts.
             ConflictPolicy::Overwrite => return Err("split_overwrite_not_supported"),
             ConflictPolicy::Ask => return Err("invalid_decision"),
         }
     }
+    let paths = volume_paths(&group, count as usize)?;
     stats.status = Status::Verifying;
     emit(stats, start, publish);
     let mut reader = stage.verification_reader().map_err(output_code)?;
@@ -836,11 +838,35 @@ fn publish_volumes(
     control.begin_commit()?;
     stats.status = Status::Committing;
     emit(stats, start, publish);
-    let receipt = workspace.commit_set(parts, &paths).map_err(|failure| {
-        stats.cleanup_warning |= failure.rollback_failed;
-        stats.outcome_uncertain |= failure.rollback_failed;
-        output_code(failure.error)
-    })?;
+    let receipt = workspace
+        .commit_set_checked(parts, &paths, || {
+            // A sibling may have appeared while the payload was being staged. A foreign
+            // suffix makes the published set unreadable even when no new leaf collided.
+            let mut expected: std::collections::BTreeSet<_> =
+                paths.iter().map(PortablePath::display).collect();
+            for (index, leaf) in root.names()?.enumerate() {
+                if index >= 100_000 {
+                    return Err(OutputError::Limit);
+                }
+                let leaf = leaf?;
+                let Some(name) = leaf.to_str() else { continue };
+                if let Some((base, _)) = crate::source::numbered_volume_name(name)
+                    && base.eq_ignore_ascii_case(&group)
+                    && !expected.remove(name)
+                {
+                    return Err(OutputError::Conflict);
+                }
+            }
+            if !expected.is_empty() {
+                return Err(OutputError::Conflict);
+            }
+            Ok(())
+        })
+        .map_err(|failure| {
+            stats.cleanup_warning |= failure.rollback_failed;
+            stats.outcome_uncertain |= failure.rollback_failed;
+            output_code(failure.error)
+        })?;
     stats.cleanup_warning |= receipt.cleanup_warning;
     stats.committed_files = stats.files;
     stats.committed_bytes = stats.declared_bytes;

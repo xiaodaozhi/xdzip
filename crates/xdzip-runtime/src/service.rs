@@ -368,6 +368,13 @@ pub enum Payload {
     ArchiveComment(crate::updating::comment::Comment),
     /// Complete authenticated preview. Its bounded bytes participate in mailbox backpressure.
     Preview(crate::preview::Content),
+    /// Lightweight receipt for opening a physical catalog.
+    CatalogOpened {
+        /// Immutable session identity.
+        session: u64,
+        /// Detected format.
+        format: xdzip_codec_api::Format,
+    },
     /// Headless page retaining physical identity and effective names.
     Catalog {
         /// Source session.
@@ -604,9 +611,35 @@ pub struct Receiver {
 
 /// Start one product worker and return independently owned command and receive handles.
 pub fn start() -> std::io::Result<(Client, Receiver)> {
+    start_worker(false)
+}
+
+/// Start a physical catalog session without building or publishing navigation models.
+pub fn start_catalog() -> std::io::Result<(Client, Receiver)> {
+    start_worker(true)
+}
+fn start_worker(catalog_only: bool) -> std::io::Result<(Client, Receiver)> {
     let mut archive = None;
     spawn_with_shared(move |request, command, control, shared| {
-        let result = execute(&mut archive, request, command, control, shared);
+        if catalog_only
+            && !matches!(
+                &command,
+                Command::Open(_)
+                    | Command::OpenWithPassword { .. }
+                    | Command::Catalog { .. }
+                    | Command::CloseSession(_)
+            )
+        {
+            return Err("invalid_command");
+        }
+        let result = execute(
+            &mut archive,
+            request,
+            command,
+            control,
+            shared,
+            catalog_only,
+        );
         if matches!(result, Err("source_changed")) {
             archive = None;
         }
@@ -916,6 +949,7 @@ fn execute(
     command: Command,
     control: &Cancellation,
     shared: &Arc<Shared>,
+    catalog_only: bool,
 ) -> Result<Payload, &'static str> {
     let fail = |error: xdzip_codec_api::ScanError| match error {
         xdzip_codec_api::ScanError::Io => "source_io",
@@ -1170,19 +1204,22 @@ fn execute(
                     archive.as_ref().map_or(0, |a| a.key().session.get()),
                 ));
             }
-            Command::OpenWithPassword { path, password } => {
+            opening @ (Command::Open(_) | Command::OpenWithPassword { .. }) => {
                 *archive = None;
-                let opened = Archive::open_with_password(Path::new(&path), control, Some(password))
-                    .map_err(fail)?;
+                let (path, password) = match opening {
+                    Command::Open(path) => (path, None),
+                    Command::OpenWithPassword { path, password } => (path, Some(password)),
+                    _ => unreachable!(),
+                };
+                let opened =
+                    Archive::scan_source(Path::new(&path), control, password, !catalog_only)
+                        .map_err(fail)?;
                 let session = opened.key().session.get();
+                let format = opened.format();
                 *archive = Some(opened);
-                (session, String::new(), String::new(), 0, 0, 0, 1, 0, true)
-            }
-            Command::Open(path) => {
-                *archive = None;
-                let opened = Archive::open(Path::new(&path), control).map_err(fail)?;
-                let session = opened.key().session.get();
-                *archive = Some(opened);
+                if catalog_only {
+                    return Ok(Payload::CatalogOpened { session, format });
+                }
                 (session, String::new(), String::new(), 0, 0, 0, 1, 0, true)
             }
             Command::Browse {

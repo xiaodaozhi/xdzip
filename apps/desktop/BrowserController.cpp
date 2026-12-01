@@ -107,20 +107,19 @@ const BrowserRow *ArchiveTableModel::rowAt(int row) const {
     }
     return row >= 0 && row < m_rows.size() ? &m_rows[row] : nullptr;
 }
-void ArchiveTableModel::select(int row) {
+bool ArchiveTableModel::select(int row) {
     const auto *item = rowAt(row);
     if (!item)
-        return;
-    if (paged()) {
-        setRange(row, row, !rangeSelected(row));
-        return;
-    }
+        return false;
+    if (paged())
+        return setRange(row, row, !rangeSelected(row));
     ++m_selectionRevision;
     if (m_selected.contains(item->id))
         m_selected.remove(item->id);
     else
         m_selected.insert(item->id);
     emit dataChanged(index(row, 0), index(row, 4), {Qt::UserRole + 2});
+    return true;
 }
 
 bool ArchiveTableModel::isSelected(int row) const {
@@ -190,10 +189,22 @@ void ArchiveTableModel::installPage(int offset, QList<BrowserRow> rows) {
             m_cacheOrder.enqueue(row);
         m_cache.insert(row, std::move(rows[i]));
     }
-    while (m_cache.size() > 1024)
-        m_cache.remove(m_cacheOrder.dequeue());
-    if (m_pagedCount)
-        emit dataChanged(index(0, 0), index(m_pagedCount - 1, 4));
+    QList<int> evicted;
+    while (m_cache.size() > 1024) {
+        const int row = m_cacheOrder.dequeue();
+        m_cache.remove(row);
+        evicted.append(row);
+    }
+    std::sort(evicted.begin(), evicted.end());
+    for (int i = 0; i < evicted.size();) {
+        const int first = evicted[i++];
+        int last = first;
+        while (i < evicted.size() && evicted[i] == last + 1)
+            last = evicted[i++];
+        emit dataChanged(index(first, 0), index(last, 4));
+    }
+    if (!rows.empty())
+        emit dataChanged(index(offset, 0), index(offset + rows.size() - 1, 4));
 }
 QList<int> ArchiveTableModel::cachedRows() const {
     if (paged())
@@ -213,9 +224,9 @@ bool ArchiveTableModel::rangeSelected(int row) const {
     }
     return false;
 }
-void ArchiveTableModel::setRange(int first, int last, bool selected) {
+bool ArchiveTableModel::setRange(int first, int last, bool selected) {
     if (first < 0 || last < first || last >= m_pagedCount)
-        return;
+        return false;
     QList<QPair<int, int>> ranges;
     for (const auto &range : m_ranges) {
         if (range.second < first || range.first > last)
@@ -237,11 +248,12 @@ void ArchiveTableModel::setRange(int first, int last, bool selected) {
         else
             merged.append(range);
     }
-    if (merged.size() > 4096)
-        return;
+    if (merged.size() > MaxSelectionRanges)
+        return false;
     m_ranges = std::move(merged);
     ++m_selectionRevision;
     emit dataChanged(index(0, 0), index(rowCount() - 1, 4), {Qt::UserRole + 2});
+    return true;
 }
 int ArchiveTableModel::selectedCount() const {
     if (!paged())
@@ -631,9 +643,16 @@ void BrowserController::selectRow(int row) {
     const auto *item = m_model.rowAt(row);
     if (!item)
         return;
-    m_selectionAnchor = item->id;
+    const QString id = item->id;
+    if (!m_model.select(row)) {
+        m_message = qtTrId("browser.selectionRangeLimit")
+                        .arg(ArchiveTableModel::MaxSelectionRanges)
+                        .arg(m_model.selectedCount());
+        emit changed();
+        return;
+    }
+    m_selectionAnchor = id;
     m_selectionAnchorRow = row;
-    m_model.select(row);
     showRowDetail(row);
     m_preflightReport.clear();
     emit changed();
@@ -797,7 +816,7 @@ void BrowserController::selectAll(bool selected) {
     emit changed();
 }
 void BrowserController::copySelection(bool includeArchivePath) {
-    if (m_busy || !m_ready)
+    if ((m_busy && m_result.kind != RequestKind::ViewportPage) || m_deferredQuery || !m_ready)
         return;
     QStringList names;
     for (int row : m_model.cachedRows()) {
@@ -819,7 +838,7 @@ void BrowserController::copySelection(bool includeArchivePath) {
         QGuiApplication::clipboard()->setText(names.join('\n'));
 }
 void BrowserController::openContextEntry(const QString &session, const QString &entry) {
-    if (session != m_session || m_busy || !m_ready)
+    if (session != m_session || (m_busy && m_result.kind != RequestKind::ViewportPage) || !m_ready)
         return;
     for (int row : m_model.cachedRows()) {
         const auto *item = m_model.rowAt(row);
@@ -831,16 +850,22 @@ void BrowserController::openContextEntry(const QString &session, const QString &
     }
 }
 void BrowserController::enterDirectory(int row) {
-    if (archiveMutationPending())
-        return;
-    if (m_busy || !m_ready)
+    if (archiveMutationPending() || !m_ready || m_closing || m_browsingDetached ||
+        m_deferredQuery || (m_busy && m_result.kind != RequestKind::ViewportPage))
         return;
     const auto *item = m_model.rowAt(row);
     if (!item)
         return;
-    if (!item->navigable) {
-        if (!item->physical || item->directory || taskStarting() || m_closing ||
-            !runtimeAvailable())
+    if (m_busy) {
+        // The page owns the intent. Replacing or cancelling this request also drops the intent.
+        m_result.activation = *item;
+        return;
+    }
+    activateEntry(*item);
+}
+void BrowserController::activateEntry(const BrowserRow &item) {
+    if (!item.navigable) {
+        if (!item.physical || item.directory || taskStarting() || m_closing || !runtimeAvailable())
             return;
         const auto cache =
             m_temporaryCacheOverride.isEmpty()
@@ -854,16 +879,16 @@ void BrowserController::enterDirectory(int row) {
         xdzip::reader::Command command{};
         command.kind = xdzip::reader::CommandKind::OpenEntry;
         command.session = m_session.toULongLong();
-        command.offset = item->id.toULongLong();
+        command.offset = item.id.toULongLong();
         command.path = rust::String(cache.toStdString());
         m_extractionIntent.insert("archive", m_title);
         m_pendingOpenAfter = false;
         submit(std::move(command));
         return;
     }
-    m_directory = item->navigationId.isEmpty() ? m_directoryPaths.value(item->path, item->id)
-                                               : item->navigationId;
-    m_location = item->path;
+    m_directory = item.navigationId.isEmpty() ? m_directoryPaths.value(item.path, item.id)
+                                              : item.navigationId;
+    m_location = item.path;
     start({});
 }
 QVariantList BrowserController::breadcrumbs() const {
@@ -1436,11 +1461,15 @@ void BrowserController::cancelTask(const QString &id) {
 }
 bool BrowserController::decideTask(const QString &id, const QString &prompt, int policy, bool all) {
     const auto task = m_tasks.constFind(id.toULongLong());
-    return runtimeAvailable() && task != m_tasks.cend() &&
-           !m_cancellingTasks.contains(task.key()) && task->value("status") == "waiting" &&
-           !prompt.isEmpty() && task->value("promptId").toString() == prompt && policy >= 1 &&
-           policy <= 3 &&
-           m_connection->decideTask(id.toULongLong(), prompt.toULongLong(),
+    if (!runtimeAvailable() || task == m_tasks.cend() || m_cancellingTasks.contains(task.key()) ||
+        task->value("status") != "waiting" || prompt.isEmpty() ||
+        task->value("promptId").toString() != prompt || policy < 1 || policy > 3)
+        return false;
+    if (policy == 1 && task->value("kind") == "create") {
+        cancelTask(id);
+        return m_cancellingTasks.contains(id.toULongLong());
+    }
+    return m_connection->decideTask(id.toULongLong(), prompt.toULongLong(),
                                     static_cast<quint8>(policy), all);
 }
 bool BrowserController::submitPassword(const QString &id, const QString &prompt,
@@ -1553,6 +1582,7 @@ void BrowserController::invalidateSnapshot() {
     clearListing();
 }
 void BrowserController::cancel() {
+    m_result.activation.reset();
     // Cleanup is part of the original cancellation and must not itself be cancelled.
     if (m_openCancellation != OpenCancellation::None)
         return;
@@ -2132,7 +2162,7 @@ void BrowserController::receiveTaskUpdate(const xdzip::reader::Event &event) {
         QTimer::singleShot(0, this,
                            [this, session, source] { refreshAfterUpdate(session, source); });
     }
-    if (eventText(t.kind) == "create" && firstSuccess && !shellOperation) {
+    if (eventText(t.kind) == "create" && firstSuccess && t.output_parts > 0 && !shellOperation) {
         m_createdArchivesToOpen.append(eventText(t.target));
         QTimer::singleShot(0, this, &BrowserController::drainCreationUiWhenIdle);
     }
@@ -2417,7 +2447,13 @@ void BrowserController::finishRequest(const xdzip::reader::Event &event) {
         return;
     }
     if (m_result.kind == RequestKind::ViewportPage) {
-        if (m_result.error.isEmpty()) {
+        auto activation = std::move(m_result.activation);
+        const bool current = m_result.error.isEmpty() && m_result.session == m_session &&
+                             m_result.query == m_pageQuery &&
+                             m_result.generation == m_pageGeneration &&
+                             m_result.revision == m_pageRevision && m_ready && !m_closing &&
+                             !m_browsingDetached && !archiveMutationPending();
+        if (current) {
             m_model.installPage(m_result.viewportOffset, std::move(m_result.rows));
             m_summaryRevision = std::numeric_limits<quint64>::max();
             if (m_deferredDetailRow >= 0 && m_model.rowAt(m_deferredDetailRow))
@@ -2425,6 +2461,8 @@ void BrowserController::finishRequest(const xdzip::reader::Event &event) {
         } else if (m_result.error == "source_changed" || m_result.error == "stale_session")
             invalidateSnapshot();
         m_result = {};
+        if (current && activation)
+            activateEntry(*activation);
         emit changed();
         QTimer::singleShot(0, this, &BrowserController::drainPage);
         return;

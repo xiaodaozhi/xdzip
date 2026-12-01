@@ -7,6 +7,8 @@ class BrowserRequestTests : public QObject {
 
   private slots:
     void pagedModelKeepsLogicalRowsAndSelectionWithinItsCacheBudget();
+    void disjointSelectionLimitKeepsAnchorAndReportsCount();
+    void viewportActivationBoundToOriginalQuery();
     void realLargeArchiveFetchesDistantRowsAndReplacesItsQuery();
     void taskAdmissionCountsOriginatingRequestOnce_data();
     void taskAdmissionCountsOriginatingRequestOnce();

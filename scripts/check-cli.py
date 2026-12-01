@@ -122,6 +122,9 @@ def check(binary, worker, output, payload=None, install_fixture=False, default_w
         assert '示例'.encode() in command('--language','zh-CN','--help').stdout
         command()
         assert invoke('missing-command',code=2)['error_code'] == 'invalid_arguments'
+        for language in ['en-US','zh-CN']:
+            help_text = command('--language',language,'add','--help').stdout
+            assert all(word in help_text for word in [b'--conflict',b'ask',b'skip',b'rename',b'overwrite'])
         record('version_help_bilingual_and_parse_exit')
         if os.name == 'nt':
             archive = work / 'shared-fixture.zip'
@@ -154,19 +157,27 @@ def check(binary, worker, output, payload=None, install_fixture=False, default_w
         (work/'--input.txt').write_bytes(b'literal file')
         for suffix in ['zip','tar','tar.gz','tgz','7z']:
             archive = work/('roundtrip.'+suffix)
-            invoke('create',archive,source)
+            created = invoke('create',archive,source)
+            assert Path(created['data']['output']) == archive
             listed = invoke('list',archive)
             names = [entry['path'] for entry in listed['data']['entries']]
             assert '输入 files/你好.txt' in names
             assert not any('.DS_Store' in (name or '') or '__MACOSX' in (name or '') for name in names)
             tested = invoke('test',archive)
+            if suffix == 'zip':
+                assert tested['data']['check_kind'] == 'supported_content'
+                assert b'files verified' in command('--language','en-US','test',archive).stdout
             if suffix == 'tar':
                 assert tested['data']['check_kind'] == 'structure_and_readability'
             target = work/('extracted-'+suffix)
             invoke('extract',archive,'输入 files/你好.txt','-C',target)
             assert (target/'输入 files/你好.txt').read_bytes() == (source/'你好.txt').read_bytes()
             added = work/('added-'+suffix+'.txt');added.write_bytes(b'new contents')
-            invoke('add',archive,added,'--into','输入 files')
+            updated = invoke('add',archive,added,'--into','输入 files')
+            assert Path(updated['data']['output']) == archive
+            if suffix == 'zip':
+                error = command('--non-interactive','add',archive,added,'--into','输入 files',code=1)
+                assert b'name_collision' in error.stderr and b'--into other-folder' in error.stderr
             target2 = work/('added-output-'+suffix)
             invoke('extract',archive,'-C',target2)
             assert (target2/'输入 files'/added.name).read_bytes() == b'new contents'
@@ -389,6 +400,8 @@ def check(binary, worker, output, payload=None, install_fixture=False, default_w
             target=work/('pma-'+name)
             invoke('extract',archive,'--entry-id',entry['id'],'-C',target)
             assert (target/'HELLO.BIN').read_bytes()==expected
+        assert b'format-declared' in command('--language','en-US','test',archive).stdout
+        assert '格式声明'.encode() in command('--language','zh-CN','test',archive).stdout
         empty=invoke('list',ROOT/'tests/fixtures/pma/empty.pma')['data']
         assert empty['format']=='PMA' and empty['entries']==[]
         before=hashlib.sha256(archive.read_bytes()).hexdigest()
@@ -475,6 +488,9 @@ def check(binary, worker, output, payload=None, install_fixture=False, default_w
             listed=invoke('list',envelope)['data']
             assert listed['format']==('XXE' if name.endswith('xxe') else 'UU')
             assert invoke('test',envelope)['data']['check_kind']=='structure_and_readability'
+            if name == 'ordinary.uue':
+                assert b'Structure/readability' in command('--language','en-US','test',envelope).stdout
+                assert '可读性'.encode() in command('--language','zh-CN','test',envelope).stdout
             target=work/('uu-'+name)
             invoke('extract',envelope,'-C',target)
             expected=b'' if name.startswith('empty') else bytes(range(46)) if name.startswith('tails') else uu_payload
@@ -676,6 +692,30 @@ def check(binary, worker, output, payload=None, install_fixture=False, default_w
             record('cmd_and_powershell_wait_and_propagate_exit')
         invoke('create',work/'split.zip',source,'--volume-size','128')
         assert (work/'split.zip.001').is_file()
+        for ext in ['ZIP','7z']:
+            group = work / ('分卷.'+ext)
+            tails = [work / ('分卷.'+ext+'.003'), work / ('分卷 (2).'+ext+'.004')]
+            for tail in tails:
+                tail.write_bytes(b'original tail')
+            skipped = invoke('create',group,source,'--volume-size','128','--conflict','skip')
+            assert skipped['status'] == 'succeeded' and skipped['summary']['skipped_files'] == 1
+            assert skipped['data']['output'] == '' and skipped['summary']['output_parts'] == 0
+            renamed = invoke('create',group,source,'--volume-size','128','--conflict','rename')
+            first = work / ('分卷 (3).'+ext+'.001')
+            assert Path(renamed['data']['output']) == first
+            parts = sorted(work.glob('分卷 (3).'+ext+'.*'))
+            assert len(parts) == renamed['summary']['output_parts'] > 1
+            for part in parts:
+                invoke('test',part)
+            assert all(tail.read_bytes() == b'original tail' for tail in tails)
+        existing = work/'roundtrip.zip'
+        original = existing.read_bytes()
+        skipped = invoke('create',existing,source,'--conflict','skip')
+        assert skipped['summary']['skipped_files'] == 1 and skipped['data']['output'] == ''
+        renamed = invoke('create',existing,source,'--conflict','rename')
+        assert Path(renamed['data']['output']) == work/'roundtrip (2).zip'
+        invoke('test',renamed['data']['output'])
+        assert existing.read_bytes() == original
         invoke('test',work/'split.zip.001')
         invoke('extract',work/'split.zip.001','-C',work/'split-output')
         corrupt = work/'unsafe.zip'

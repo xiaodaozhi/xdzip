@@ -139,6 +139,7 @@
     "ui.6a9e92783d20": "Open a supported file to browse its contents and extract to a folder you choose.",
     "browser.emptyArchive": "This archive is empty",
     "browser.emptyFolder": "This folder has no visible contents",
+    "browser.selectionRangeLimit": "Selection supports up to %1 separate ranges. %2 items remain selected.",
     "browser.emptySearchHint": "Try a different search term.",
     "ui.caf06adff4f1": "Cancel reading",
     "ui.d43d21c6f28f": "Files stay on this device",

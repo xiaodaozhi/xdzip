@@ -8,6 +8,8 @@ LINUX-PRIVATE-CACHE: With a group-writable umask and existing 0775 application c
 
 When `xvfb-run` and `libXtst.so.6` are available, `qt_x11_drag_gesture` exercises real X11 button events, including release before Qt processes the event. `qt_x11_drag_handoff` checks a separate receiver that requests and copies a file after the source drag loop returns. These isolated checks do not replace the Ubuntu Files desktop interaction.
 
+Check group-name collisions against old tails and occupied rename candidates for ZIP and 7z. Verify the actual output path, explicit whole-output skip and unchanged old bytes. Test physical catalog pagination, local row notifications, deferred activation after a query change and the disjoint selection limit.
+
 ## Directory-first sorting
 
 SORT-DIRECTORIES-FIRST: Every sort code (0–12), including archive order, keeps explicit and implicit directories before files in both directions. Cover ordinary browsing, recursive search, directory navigation, cross-page results, duplicate identities and unknown original sizes. Verify memory and actual external disk merge ordering agree; direction and unknown-size ordering apply inside each group. Exercise all five desktop columns and default archive order through the real controller.

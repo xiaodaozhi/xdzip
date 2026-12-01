@@ -6,6 +6,8 @@ Das CLI ist ein eigenständiger Rust-Host, der Format- und sichere E/A-Dienste �
 
 Ab `v0.2.0` bieten offizielle Releases eigenständige CLI-Pakete für drei Plattformen; Desktoppakete enthalten ein privates CLI. Frühere Release-Dateien ändern sich nicht rückwirkend. Downloads stehen bei den [Releases](https://github.com/xiaodaozhi/xdzip/releases); die folgenden Abschnitte und das [Release-Protokoll](release-protocol.md) erläutern die Grenzen von Quellbuild, Installation und Aktualisierung. Implementierung und Abnahme werden in [#254](https://github.com/xiaodaozhi/xdzip/issues/254) verfolgt.
 
+Bei erfolgreichem Erstellen oder Hinzufügen enthält `data.output` den endgültigen Archivpfad einschließlich einer Umbenennung. Bei Teilarchiven ist dies der erste Teil. Jeder vorhandene nummerierte Teil belegt den Gruppennamen. Beim Umbenennen bleibt die ZIP- oder 7z-Endung erhalten. Das ausdrückliche Überspringen des gesamten Archivs ist erfolgreich und meldet ein übersprungenes Archiv, null Ausgabeteile und einen leeren Pfad. Ein Abbruch liefert weiterhin 130. Text und JSON beschreiben die Prüfungen gemäß Formatdeklaration.
+
 ## Verwendung und Ausgabe
 
 ```sh

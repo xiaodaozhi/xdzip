@@ -8,6 +8,8 @@ La limite de capacité du code pour ZIP/ZIP64 ordinaire en un seul fichier est d
 
 <a name="xdzip-scanning-and-storage"></a>
 
+La liste physique en ligne de commande évite l’arborescence et la première requête de l’interface. Une page physique contiguë de l’index sur disque est lue séquentiellement après un seul positionnement. Seules les lignes chargées et évincées sont signalées. L’ouverture d’une entrée chargée conserve son identité pendant le chargement de la page. Changer de requête abandonne cette action. Si la sélection dépasserait 4096 plages distinctes, la limite et le nombre d’éléments sélectionnés sont affichés.
+
 ## Analyse et stockage
 
 ZIP analyse chaque enregistrement avec l’analyseur ZIP ordinaire : il termine d’abord un échantillonnage borné des noms pour l’encodage historique sur toute l’archive, puis effectue une seconde passe avec le même choix d’encodage. Les deux passes lisent ensemble au plus 512 MiB ; le répertoire central est limité à 256 MiB, les noms bruts à 128 MiB au total, les noms décodés et affichés ensemble à 128 MiB et chaque nom brut ou décodé à 4 KiB. Une fin endommagée, une annulation ou un changement de source fait échouer tout le résultat sans publier d’index partiel.

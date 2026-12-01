@@ -955,7 +955,49 @@ fn selected_numbered_outputs_and_neighbor_names_all_remain_archive_inputs() {
 }
 
 #[test]
-fn selected_volume_conflicts_allow_cancel_and_still_reject_forced_overwrite() {
+fn split_group_rename_preserves_case_and_avoids_existing_tails() {
+    let f = Fixture::new();
+    let output = f.0.join("output");
+    let name = "备份.ZIP";
+    let old_names = ["备份.ZIP.003", "备份 (2).zip.004"];
+    for old in old_names {
+        std::fs::write(output.join(old), b"previous").unwrap();
+    }
+    let mut job = f.job(0);
+    job.options.name = name.into();
+    job.options.volume_bytes = 10_000_000;
+    job.options.conflict = ConflictPolicy::Rename;
+    let done = execute(job, &Control::default(), |_| {});
+    assert_eq!(done.status, Status::Succeeded, "{}", done.error);
+    assert_eq!(Path::new(&done.target), output.join("备份 (3).ZIP.001"));
+    assert!(crate::Archive::open(Path::new(&done.target), &Cancellation::default()).is_ok());
+    for old in old_names {
+        assert_eq!(std::fs::read(output.join(old)).unwrap(), b"previous");
+    }
+}
+
+#[test]
+fn foreign_tail_at_split_commit_rolls_back_only_our_parts() {
+    let f = Fixture::new();
+    let output = f.0.join("output");
+    let mut job = f.job(0);
+    job.options.volume_bytes = 10_000_000;
+    let done = execute(job, &Control::default(), |s| {
+        if s.status == Status::Committing {
+            std::fs::write(output.join("archive.zip.003"), b"concurrent").unwrap();
+        }
+    });
+    assert_eq!(done.status, Status::Failed);
+    assert_eq!(done.output_parts, 0);
+    assert!(!output.join("archive.zip.001").exists());
+    assert_eq!(
+        std::fs::read(output.join("archive.zip.003")).unwrap(),
+        b"concurrent"
+    );
+}
+
+#[test]
+fn selected_volume_conflicts_allow_skip_and_still_reject_forced_overwrite() {
     for (policy, decision) in [
         (ConflictPolicy::Ask, ConflictPolicy::Skip),
         (ConflictPolicy::Ask, ConflictPolicy::Overwrite),
@@ -980,7 +1022,10 @@ fn selected_volume_conflicts_allow_cancel_and_still_reject_forced_overwrite() {
         });
         assert_eq!(prompts, u8::from(policy == ConflictPolicy::Ask));
         if decision == ConflictPolicy::Skip {
-            assert_eq!(result.status, Status::Cancelled);
+            assert_eq!(result.status, Status::Succeeded);
+            assert_eq!(result.skipped_files, 1);
+            assert_eq!(result.output_parts, 0);
+            assert!(result.target.is_empty());
         } else {
             assert_eq!(result.status, Status::Failed);
             assert_eq!(result.error, "split_overwrite_not_supported");

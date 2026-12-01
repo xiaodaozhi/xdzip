@@ -139,6 +139,7 @@
     "ui.6a9e92783d20": "选择支持的文件以浏览内容，并解压到指定目录。",
     "browser.emptyArchive": "压缩包为空",
     "browser.emptyFolder": "此文件夹中没有可显示的内容",
+    "browser.selectionRangeLimit": "最多可选择 %1 个不连续区间。当前已选中 %2 项。",
     "browser.emptySearchHint": "请尝试其他搜索词。",
     "ui.caf06adff4f1": "取消读取",
     "ui.d43d21c6f28f": "文件在本机处理",

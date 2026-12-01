@@ -6,6 +6,8 @@ El CLI es un anfitrión Rust independiente que llama a los servicios de formatos
 
 Desde `v0.2.0`, las versiones oficiales ofrecen paquetes CLI independientes para tres plataformas y los paquetes de escritorio incluyen un CLI privado. Los archivos de versiones anteriores no cambian retroactivamente. Consulte las [versiones](https://github.com/xiaodaozhi/xdzip/releases) para descargar y las secciones siguientes y el [protocolo de publicación](release-protocol.md) para los límites de compilación, instalación y actualización. El progreso de implementación y aceptación se sigue en [#254](https://github.com/xiaodaozhi/xdzip/issues/254).
 
+Al crear un archivo o añadir entradas, `data.output` contiene la ruta final, incluido el nombre elegido en caso de conflicto. En archivos divididos devuelve el primer volumen. Cualquier volumen numerado existente reserva el nombre del grupo. Al renombrar se conserva la extensión ZIP o 7z. Omitir explícitamente toda la salida termina con éxito, un archivo omitido, cero volúmenes y una ruta vacía. Cancelar devuelve 130. El texto y el JSON describen las comprobaciones declaradas para el formato.
+
 ## Uso y salida
 
 ```sh

@@ -141,6 +141,7 @@
     "ui.6a9e92783d20": "Abra um arquivo compatível para ver o conteúdo e extraí-lo para a pasta que escolher.",
     "browser.emptyArchive": "Este arquivo compactado está vazio",
     "browser.emptyFolder": "Esta pasta não tem conteúdo visível",
+    "browser.selectionRangeLimit": "É possível selecionar até %1 intervalos separados. %2 itens continuam selecionados.",
     "browser.emptySearchHint": "Tente outro termo de busca.",
     "ui.caf06adff4f1": "Cancelar leitura",
     "ui.d43d21c6f28f": "Os arquivos ficam neste dispositivo",

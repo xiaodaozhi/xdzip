@@ -54,9 +54,7 @@ impl Archive {
             if offset > self.len() as u64 {
                 return Err(ScanError::Limit);
             }
-            owned = (offset..(offset + limit).min(self.len() as u64))
-                .map(|at| disk.get(at + 1))
-                .collect::<Result<Vec<_>, _>>()?;
+            owned = disk.physical_page(offset as usize, limit as usize, control)?;
             &owned[..]
         } else {
             self.page(offset, limit)?

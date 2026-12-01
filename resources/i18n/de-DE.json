@@ -139,6 +139,7 @@
     "ui.6a9e92783d20": "Öffnen Sie eine unterstützte Datei, um ihren Inhalt anzuzeigen und in einen Ordner Ihrer Wahl zu entpacken.",
     "browser.emptyArchive": "Dieses Archiv ist leer",
     "browser.emptyFolder": "Dieser Ordner enthält keine sichtbaren Einträge",
+    "browser.selectionRangeLimit": "Bis zu %1 getrennte Bereiche sind möglich. %2 Elemente bleiben ausgewählt.",
     "browser.emptySearchHint": "Versuchen Sie einen anderen Suchbegriff.",
     "ui.caf06adff4f1": "Lesen abbrechen",
     "ui.d43d21c6f28f": "Dateien bleiben auf diesem Gerät",

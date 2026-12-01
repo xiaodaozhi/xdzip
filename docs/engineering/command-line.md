@@ -6,6 +6,8 @@ The CLI is an independent Rust host that calls format and secure I/O services th
 
 Starting with `v0.2.0`, official releases provide standalone CLI packages on three platforms, and desktop packages include a private CLI. Earlier release assets do not change retroactively. See the [releases](https://github.com/xiaodaozhi/xdzip/releases) for downloads and the sections below and [release protocol](release-protocol.md) for source build, installation, and update boundaries. Implementation and acceptance progress are tracked in [#254](https://github.com/xiaodaozhi/xdzip/issues/254).
 
+For a successful create or add, `data.output` is the final archive path, including any conflict rename. Split creation returns the first volume. All numbered siblings reserve the group name. Renaming preserves the ZIP or 7z extension. Explicitly skipping the entire output succeeds with one skipped archive, zero output parts and an empty output path. Cancellation retains exit code 130. Text and JSON test results follow the format’s declared check capabilities.
+
 ## Usage and output
 
 ```sh

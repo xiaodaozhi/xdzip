@@ -24,13 +24,25 @@ pub struct Runtime {
 }
 impl Runtime {
     pub fn new(interactive: bool, chinese: bool, secret_from_stdin: bool) -> Result<Self> {
+        Self::for_command(interactive, chinese, secret_from_stdin, false)
+    }
+    pub fn for_command(
+        interactive: bool,
+        chinese: bool,
+        secret_from_stdin: bool,
+        catalog_only: bool,
+    ) -> Result<Self> {
         if let crate::installation::Context::Desktop(_, Some(worker)) =
             crate::installation::context()?
         {
             xdzip_codec_native::configure_worker(worker)
                 .map_err(|_| Failure::new("invalid_installation"))?;
         }
-        let (client, mut receiver) = service::start()?;
+        let (client, mut receiver) = if catalog_only {
+            service::start_catalog()
+        } else {
+            service::start()
+        }?;
         let (tx, events) = mpsc::sync_channel(4);
         let join = thread::spawn(move || {
             while let Some(event) = receiver.receive() {
@@ -108,7 +120,8 @@ impl Runtime {
                     for page in pages {
                         if let Payload::Page {
                             session, format, ..
-                        } = page
+                        }
+                        | Payload::CatalogOpened { session, format } = page
                         {
                             self.session = session;
                             self.format = format.label().into();
@@ -289,9 +302,14 @@ impl Runtime {
                         ..Failure::new(code)
                     });
                 }
+                let check_kind = xdzip_codec_api::registry::formats()
+                    .iter()
+                    .find(|format| format.label == snapshot.format)
+                    .map(|format| format.check_kind)
+                    .ok_or("invalid_runtime_reply")?;
                 let mut response = Response::success(
                     command,
-                    json!({"format":snapshot.format, "output":if command == "extract" { &snapshot.target } else { &snapshot.open_path }, "check_kind":xdzip_codec_api::registry::formats().iter().find(|format| format.label == snapshot.format).map_or("supported_content", |format| format.check_kind)}),
+                    json!({"format":snapshot.format, "output":snapshot.target, "check_kind":check_kind}),
                     if self.chinese {
                         format!(
                             "操作完成，已提交 {} 个文件，已跳过 {} 个文件。",
@@ -322,19 +340,13 @@ impl Runtime {
                     }
                 }
                 if command == "test" {
-                    response.text = if self.chinese {
-                        if matches!(snapshot.format, "TAR" | "ISO" | "UDF") {
-                            "结构与可读性检查完成，不提供逐文件内容校验和保证。".into()
-                        } else {
-                            format!("测试完成，已校验 {} 个文件。", snapshot.verified_files)
-                        }
-                    } else if matches!(snapshot.format, "TAR" | "ISO" | "UDF") {
-                        "Structure/readability check completed; per-file content checksums are not guaranteed.".into()
-                    } else {
-                        format!(
-                            "Test completed, {} files verified.",
-                            snapshot.verified_files
-                        )
+                    response.text = match (check_kind, self.chinese) {
+                        ("structure_and_readability", true) => "结构与可读性检查完成，逐文件内容校验和不在本次检查的保证范围内。".into(),
+                        ("structure_and_readability", false) => "Structure/readability check completed; per-file content checksums are not guaranteed.".into(),
+                        ("format_declared_checks", true) => "已完成结构、可读性及格式声明的可用校验。".into(),
+                        ("format_declared_checks", false) => "Structure, readability and available format-declared checks completed.".into(),
+                        (_, true) => format!("测试完成，已校验 {} 个文件。", snapshot.verified_files),
+                        (_, false) => format!("Test completed, {} files verified.", snapshot.verified_files),
                     };
                 }
                 response.summary = summary;

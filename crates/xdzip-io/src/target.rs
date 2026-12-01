@@ -710,6 +710,17 @@ impl Grant {
         workspace.record(&format!("xdzip-transaction 1 {task} {nonce}\n"))?;
         Ok(workspace)
     }
+    /// Enumerate leaf names relative to the authorized directory handle.
+    pub fn names(
+        &self,
+    ) -> Result<impl Iterator<Item = Result<std::ffi::OsString, OutputError>>, OutputError> {
+        self.validate()?;
+        Ok(self
+            .dir
+            .entries()
+            .map_err(failure)?
+            .map(|entry| entry.map(|item| item.file_name()).map_err(failure)))
+    }
     /// Count possible leftovers without deleting or trusting their transaction records.
     pub fn leftover_count(&self) -> Result<usize, OutputError> {
         let mut count = 0;
@@ -1204,8 +1215,17 @@ impl Workspace {
     /// The host must already own the task's non-cancellable commit permit.
     pub fn commit_set(
         &mut self,
+        stages: Vec<Stage>,
+        paths: &[PortablePath],
+    ) -> Result<CommitReceipt, SetCommitError> {
+        self.commit_set_checked(stages, paths, || Ok(()))
+    }
+    /// Run a final group-level check while the published identities can still be rolled back.
+    pub fn commit_set_checked(
+        &mut self,
         mut stages: Vec<Stage>,
         paths: &[PortablePath],
+        check: impl FnOnce() -> Result<(), OutputError>,
     ) -> Result<CommitReceipt, SetCommitError> {
         let mut linked = Vec::new();
         let result = (|| -> Result<(), OutputError> {
@@ -1243,7 +1263,7 @@ impl Workspace {
                     .map_err(failure)?;
                 linked.push(index);
             }
-            Ok(())
+            check()
         })();
         if let Err(error) = result {
             let mut rollback_failed = false;
