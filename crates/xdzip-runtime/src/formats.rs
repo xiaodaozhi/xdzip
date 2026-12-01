@@ -5,7 +5,7 @@ use xdzip_codec_alz::AlzCodec;
 use xdzip_codec_api::{
     Cancellation, Entry, Format, MetadataCodec, ReadSource, ScanError,
     encode::{CreationCodec, RewriteCodec},
-    payload::PayloadCodec,
+    payload::{PayloadCodec, PayloadReader},
 };
 use xdzip_codec_arc::ArcCodec;
 use xdzip_codec_arj::ArjCodec;
@@ -25,9 +25,45 @@ use xdzip_codec_stream::{
 use xdzip_codec_tar::TarCodec;
 use xdzip_codec_uu::UuCodec;
 use xdzip_codec_zip::ZipCodec;
-pub(crate) trait Codec: MetadataCodec + PayloadCodec + CreationCodec + RewriteCodec {}
+type StagedPayload<'a> = (Vec<Entry>, Box<dyn PayloadReader + 'a>);
+
+pub(crate) trait Codec: MetadataCodec + PayloadCodec + CreationCodec + RewriteCodec {
+    /// Verify the finished private staging file before publication.
+    fn open_staged_payload<'a>(
+        &self,
+        source: &'a mut dyn ReadSource,
+        control: &'a Cancellation,
+        limits: xdzip_codec_api::ScanLimits,
+        password: Option<&str>,
+        expected_entries: usize,
+    ) -> Result<StagedPayload<'a>, ScanError> {
+        let rows = self.scan_with_password(source, control, limits, password)?;
+        if rows.len() != expected_entries {
+            return Err(ScanError::Invalid);
+        }
+        let reader = self
+            .open_payload_with_password(source, &rows, control, password)
+            .map_err(|_| ScanError::Invalid)?;
+        Ok((rows, reader))
+    }
+}
 impl Codec for ZipCodec {}
-impl Codec for TarCodec {}
+impl Codec for TarCodec {
+    fn open_staged_payload<'a>(
+        &self,
+        source: &'a mut dyn ReadSource,
+        control: &'a Cancellation,
+        limits: xdzip_codec_api::ScanLimits,
+        _password: Option<&str>,
+        expected_entries: usize,
+    ) -> Result<StagedPayload<'a>, ScanError> {
+        let indexed = self.index_immutable_payload(source, control, limits)?;
+        if indexed.0.len() != expected_entries {
+            return Err(ScanError::Invalid);
+        }
+        Ok(indexed)
+    }
+}
 impl Codec for NativeCodec {}
 impl Codec for StreamCodec {}
 impl Codec for DebCodec {}

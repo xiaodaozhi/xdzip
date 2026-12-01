@@ -10,6 +10,8 @@ When `xvfb-run` and `libXtst.so.6` are available, `qt_x11_drag_gesture` exercise
 
 Check group-name collisions against old tails and occupied rename candidates for ZIP and 7z. Verify the actual output path, explicit whole-output skip and unchanged old bytes. Test physical catalog pagination, local row notifications, deferred activation after a query change and the disjoint selection limit.
 
+Check that a completed private TAR stage is indexed once before verifying its members in order. Verify that a changed ZIP end record invalidates the two-pass index and that CFB storage paths retain sibling order at the entry and name limits.
+
 ## Directory-first sorting
 
 SORT-DIRECTORIES-FIRST: Every sort code (0–12), including archive order, keeps explicit and implicit directories before files in both directions. Cover ordinary browsing, recursive search, directory navigation, cross-page results, duplicate identities and unknown original sizes. Verify memory and actual external disk merge ordering agree; direction and unknown-size ordering apply inside each group. Exercise all five desktop columns and default archive order through the real controller.

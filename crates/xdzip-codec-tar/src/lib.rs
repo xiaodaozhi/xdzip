@@ -105,6 +105,23 @@ impl TarCodec {
         self.inspect_metered(source, control, limits, Some(budget))
             .map(|(rows, _)| rows)
     }
+    /// Index an immutable, metered input once and retain its verified offsets for delivery.
+    /// Callers must keep the underlying bytes unchanged for the reader's lifetime.
+    pub fn index_immutable_payload<'a>(
+        &self,
+        source: &'a mut dyn ReadSource,
+        control: &'a Cancellation,
+        limits: ScanLimits,
+    ) -> Result<(Vec<Entry>, Box<dyn PayloadReader + 'a>), ScanError> {
+        let (rows, offsets) = self.inspect(source, control, limits)?;
+        let reader = Reader {
+            stream: self.stream(source, control, STREAM_LIMIT)?,
+            rows: rows.clone(),
+            offsets,
+        };
+        Ok((rows, Box::new(reader)))
+    }
+
     fn verified_payload(
         &self,
         source: &mut dyn ReadSource,
@@ -586,6 +603,45 @@ mod tests {
             data: vec![vec![], b"payload".to_vec(), vec![]],
         }
     }
+    #[test]
+    fn private_tar_index_scans_once_before_sequential_delivery() {
+        struct Counted<'a> {
+            cursor: Cursor<Vec<u8>>,
+            read: &'a Cell<usize>,
+        }
+        impl ReadSource for Counted<'_> {}
+        impl Read for Counted<'_> {
+            fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+                let count = self.cursor.read(buf)?;
+                self.read.set(self.read.get() + count);
+                Ok(count)
+            }
+        }
+        impl std::io::Seek for Counted<'_> {
+            fn seek(&mut self, pos: SeekFrom) -> io::Result<u64> {
+                self.cursor.seek(pos)
+            }
+        }
+        let bytes = encoded(false);
+        let length = bytes.len();
+        let read = Cell::new(0);
+        let mut source = Counted {
+            cursor: Cursor::new(bytes),
+            read: &read,
+        };
+        let cancel = Cancellation::default();
+        let (rows, mut reader) = TarCodec {
+            filter: Filter::Identity,
+        }
+        .index_immutable_payload(&mut source, &cancel, ScanLimits::default())
+        .unwrap();
+        assert_eq!(read.get(), length);
+        let mut sink = Sink(Vec::new());
+        reader.decode(&rows[1], &mut sink, &cancel).unwrap();
+        assert_eq!(sink.0, b"payload");
+        assert!(read.get() <= length * 2);
+    }
+
     #[test]
     fn owned_nested_readers_share_preparation_and_delivery_budgets() {
         let work = encoded(false).len() as u64;
