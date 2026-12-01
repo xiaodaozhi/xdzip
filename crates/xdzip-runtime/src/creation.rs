@@ -491,33 +491,22 @@ pub(crate) fn run(job: Job, id: u64, control: &Control, publish: &mut dyn FnMut(
                     }
                 })?;
         } else {
-            let rows = codec(format)
-                .scan_with_password(
-                    &mut reader,
-                    &control.cancel,
-                    crate::formats::limits(format),
-                    job.options.password.as_ref().map(Password::expose),
-                )
-                .map_err(|e| {
-                    if control.cancel.check().is_err() {
-                        "cancelled"
-                    } else {
-                        let _ = e;
-                        "integrity_error"
-                    }
-                })?;
-            if rows.len() != tree.entries().len() {
-                return Err("integrity_error");
-            }
             {
-                let mut decoder = codec(format)
-                    .open_payload_with_password(
+                let (rows, mut decoder) = codec(format)
+                    .open_staged_payload(
                         &mut reader,
-                        &rows,
                         &control.cancel,
+                        crate::formats::limits(format),
                         job.options.password.as_ref().map(Password::expose),
+                        tree.entries().len(),
                     )
-                    .map_err(|_| "integrity_error")?;
+                    .map_err(|_| {
+                        if stopped() {
+                            "cancelled"
+                        } else {
+                            "integrity_error"
+                        }
+                    })?;
                 let mut native_expected: std::collections::BTreeMap<Vec<u8>, _> =
                     if matches!(format, Format::SevenZip | Format::Iso) {
                         tree.entries()

@@ -65,6 +65,9 @@ impl ZipCodec {
         )?;
         control.check()?;
         if index != expected_count
+            || directory.base_offset != original.base_offset
+            || directory.central_offset != original.central_offset
+            || directory.central_size != original.central_size
             || directory.end_offset != original.end_offset
             || directory.comment != original.comment
             || directory.ordinary_comment_layout != original.ordinary_comment_layout
@@ -93,5 +96,43 @@ impl ArchiveComment {
             return Err(ScanError::Invalid);
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::{self, Cursor, Read, Seek, SeekFrom};
+
+    #[test]
+    fn two_pass_index_rejects_a_changed_archive_comment() {
+        struct Source(Cursor<Vec<u8>>);
+        impl ReadSource for Source {}
+        impl Read for Source {
+            fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+                let count = self.0.read(buf)?;
+                // Each pass reads this entire, empty ZIP including its one-byte comment.
+                if count == self.0.get_ref().len() {
+                    self.0.get_mut()[22] = b'b';
+                }
+                Ok(count)
+            }
+        }
+        impl Seek for Source {
+            fn seek(&mut self, pos: SeekFrom) -> io::Result<u64> {
+                self.0.seek(pos)
+            }
+        }
+        let mut zip = vec![0; 23];
+        zip[..4].copy_from_slice(b"PK\x05\x06");
+        zip[20] = 1;
+        zip[22] = b'a';
+        let result = ZipCodec.scan_index(
+            &mut Source(Cursor::new(zip)),
+            &Cancellation::default(),
+            ScanLimits::default(),
+            &mut |_| panic!("empty ZIP has no entries"),
+        );
+        assert!(matches!(result, Err(ScanError::SourceChanged)));
     }
 }

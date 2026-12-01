@@ -4,6 +4,11 @@
 //! stream names and can copy raw stream bytes, while deliberately interpreting
 //! no MSI tables, transforms, scripts, custom actions, or embedded executables.
 
+//! Version 3 uses 512-byte sectors and 32-bit stream sizes. Version 4 uses
+//! 4096-byte sectors and 64-bit sizes. Directory entries retain in-order sibling
+//! and storage-child order under the caller's entry and name limits.
+
+use std::collections::HashSet;
 use std::io::{ErrorKind, SeekFrom};
 
 use xdzip_codec_api::encode::{
@@ -281,7 +286,7 @@ fn parse(bytes: &[u8], control: &Cancellation, limits: ScanLimits) -> Result<Par
     let major = read_u16(bytes, 26)?;
     let sector_shift = read_u16(bytes, 30)?;
     let mini_sector_shift = read_u16(bytes, 32)?;
-    if !matches!(major, 3 | 4) || !matches!(sector_shift, 9 | 12) || mini_sector_shift != 6 {
+    if !matches!((major, sector_shift), (3, 9) | (4, 12)) || mini_sector_shift != 6 {
         return Err(ScanError::Unsupported);
     }
     if read_u16(bytes, 28)? != 0xfffe {
@@ -306,47 +311,44 @@ fn parse(bytes: &[u8], control: &Cancellation, limits: ScanLimits) -> Result<Par
     let num_mini_fat = usize::try_from(read_u32(bytes, 64)?).map_err(|_| ScanError::Limit)?;
     let first_difat = read_u32(bytes, 68)?;
     let num_difat = usize::try_from(read_u32(bytes, 72)?).map_err(|_| ScanError::Limit)?;
-    if num_fat == 0 || num_fat > sector_count || num_difat > sector_count {
+    if num_fat == 0
+        || num_fat
+            .checked_add(num_difat)
+            .is_none_or(|n| n > sector_count)
+        || num_fat < sector_count.div_ceil(sector_size / 4)
+    {
         return Err(ScanError::Invalid);
     }
     let mut fat_sectors = Vec::new();
-    for slot in 0..109usize {
-        let value = read_u32(bytes, 76 + slot * 4)?;
-        if value != FREESECT {
-            fat_sectors.push(value);
+    let mut metadata = HashSet::new();
+    let mut add_fat = |id: u32, metadata: &mut HashSet<u32>| -> Result<(), ScanError> {
+        if id != FREESECT {
+            if id as usize >= sector_count || fat_sectors.len() == num_fat || !metadata.insert(id) {
+                return Err(ScanError::Invalid);
+            }
+            fat_sectors.push(id);
         }
-    }
-    if fat_sectors.len() > num_fat {
-        return Err(ScanError::Invalid);
+        Ok(())
+    };
+    for slot in 0..109usize {
+        add_fat(read_u32(bytes, 76 + slot * 4)?, &mut metadata)?;
     }
     let mut current = first_difat;
-    let mut difat_seen = Vec::new();
+    let mut difat_sectors = Vec::new();
     for _ in 0..num_difat {
-        if current == ENDOFCHAIN || current == FREESECT {
+        control.check()?;
+        if !metadata.insert(current) {
             return Err(ScanError::Invalid);
         }
-        if difat_seen.contains(&current) {
-            return Err(ScanError::Invalid);
-        }
-        difat_seen.push(current);
+        difat_sectors.push(current);
         let sector = read_sector(bytes, current, sector_size, sector_base)?;
-        let slots = sector_size / 4 - 1;
-        for slot in 0..slots {
-            let value = read_u32(sector, slot * 4)?;
-            if value != FREESECT {
-                fat_sectors.push(value);
-            }
+        for slot in 0..sector_size / 4 - 1 {
+            add_fat(read_u32(sector, slot * 4)?, &mut metadata)?;
         }
         current = read_u32(sector, sector_size - 4)?;
     }
     if fat_sectors.len() != num_fat
-        || fat_sectors
-            .iter()
-            .enumerate()
-            .any(|(index, &sector)| fat_sectors[..index].contains(&sector))
-        || fat_sectors
-            .iter()
-            .any(|&sector| usize::try_from(sector).map_or(true, |id| id >= sector_count))
+        || (current != ENDOFCHAIN && !(num_difat == 0 && current == FREESECT))
     {
         return Err(ScanError::Invalid);
     }
@@ -363,6 +365,11 @@ fn parse(bytes: &[u8], control: &Cancellation, limits: ScanLimits) -> Result<Par
             fat.push(read_u32(data, slot * 4)?);
         }
     }
+    if fat_sectors.iter().any(|&id| fat[id as usize] != FATSECT)
+        || difat_sectors.iter().any(|&id| fat[id as usize] != DIFSECT)
+    {
+        return Err(ScanError::Invalid);
+    }
     let dir_chain = collect_chain(first_dir, &fat, sector_count)?;
     if dir_chain.is_empty() || dir_chain.len() > limits.entries.saturating_mul(4).max(1024) {
         return Err(ScanError::Limit);
@@ -378,7 +385,7 @@ fn parse(bytes: &[u8], control: &Cancellation, limits: ScanLimits) -> Result<Par
     }
     for chunk in directory_chunks {
         control.check()?;
-        if let Some(entry) = parse_dir_entry(chunk)? {
+        if let Some(entry) = parse_dir_entry(chunk, major)? {
             entries.push(entry);
         } else {
             entries.push(DirEntry {
@@ -434,12 +441,11 @@ fn parse(bytes: &[u8], control: &Cancellation, limits: ScanLimits) -> Result<Par
     };
     let mut records = Vec::new();
     records
-        .try_reserve(limits.entries)
+        .try_reserve(entries.len().min(limits.entries))
         .map_err(|_| ScanError::Limit)?;
     let mut visited = vec![false; entries.len()];
     walk_tree(
         entries[0].child,
-        "",
         &entries,
         &fat,
         &mini_fat,
@@ -448,29 +454,10 @@ fn parse(bytes: &[u8], control: &Cancellation, limits: ScanLimits) -> Result<Par
         sector_size,
         &mut visited,
         &mut records,
-        &mut Vec::new(),
         control,
         limits,
         sector_base,
     )?;
-    if records.len() > limits.entries {
-        return Err(ScanError::Limit);
-    }
-    let (raw_names, display_names) =
-        records
-            .iter()
-            .try_fold((0usize, 0usize), |(raw, display), record| {
-                Ok::<_, ScanError>((
-                    raw.checked_add(record.entry.raw_name.len())
-                        .ok_or(ScanError::Limit)?,
-                    display
-                        .checked_add(record.entry.display_name.len())
-                        .ok_or(ScanError::Limit)?,
-                ))
-            })?;
-    if raw_names > limits.total_name_bytes || display_names > limits.display_name_bytes {
-        return Err(ScanError::Limit);
-    }
     let rows = records.iter().map(|record| record.entry.clone()).collect();
     Ok(Parsed {
         rows,
@@ -484,7 +471,6 @@ fn parse(bytes: &[u8], control: &Cancellation, limits: ScanLimits) -> Result<Par
 #[allow(clippy::too_many_arguments)]
 fn walk_tree(
     node: u32,
-    parent: &str,
     entries: &[DirEntry],
     fat: &[u32],
     mini_fat: &[u32],
@@ -493,131 +479,109 @@ fn walk_tree(
     sector_size: usize,
     visited: &mut [bool],
     records: &mut Vec<Record>,
-    stack: &mut Vec<u32>,
     control: &Cancellation,
     limits: ScanLimits,
     sector_base: usize,
 ) -> Result<(), ScanError> {
-    if node == NOSTREAM {
-        return Ok(());
+    // Keep in-order sibling traversal and child paths without consuming the call stack.
+    enum Action {
+        Visit(u32),
+        Emit(usize),
+        RestorePath(usize),
     }
-    let index = usize::try_from(node).map_err(|_| ScanError::Invalid)?;
-    let entry = entries.get(index).ok_or(ScanError::Invalid)?;
-    if entry.kind == 0 || visited[index] || stack.len() > entries.len() {
-        return Err(ScanError::Invalid);
+    let mut pending = vec![Action::Visit(node)];
+    let mut path = String::new();
+    let mut remaining_entries = limits.entries;
+    let mut raw_names = 0usize;
+    let mut display_names = 0usize;
+    while let Some(action) = pending.pop() {
+        control.check()?;
+        let index = match action {
+            Action::Visit(NOSTREAM) => continue,
+            Action::Visit(node) => {
+                let index = node as usize;
+                let entry = entries.get(index).ok_or(ScanError::Invalid)?;
+                if !matches!(entry.kind, 1 | 2) || visited[index] {
+                    return Err(ScanError::Invalid);
+                }
+                remaining_entries = remaining_entries.checked_sub(1).ok_or(ScanError::Limit)?;
+                visited[index] = true;
+                pending.push(Action::Visit(entry.right));
+                pending.push(Action::Emit(index));
+                pending.push(Action::Visit(entry.left));
+                continue;
+            }
+            Action::RestorePath(length) => {
+                path.truncate(length);
+                continue;
+            }
+            Action::Emit(index) => index,
+        };
+        let entry = &entries[index];
+        let parent_len = path.len();
+        if parent_len != 0 {
+            path.push('/');
+        }
+        path.push_str(&entry.name);
+        raw_names = raw_names.checked_add(path.len()).ok_or(ScanError::Limit)?;
+        if path.len() > limits.name_bytes || raw_names > limits.total_name_bytes {
+            return Err(ScanError::Limit);
+        }
+        let warning = entry.name_warning || names::suspicious(&path, entry.kind == 1);
+        let id = EntryId::try_from(records.len() as u64 + 1).map_err(|_| ScanError::Limit)?;
+        let row = Entry {
+            details: Default::default(),
+            format: Format::Compound,
+            id,
+            raw_name: path.as_bytes().to_vec(),
+            decoded_name: None,
+            name_encoding: NameEncoding::Utf8,
+            display_name: names::display(&path),
+            directory: entry.kind == 1,
+            link: false,
+            unix_mode: 0,
+            size: entry.size,
+            size_known: true,
+            packed_size: entry.size,
+            method: 0,
+            modified_dos: 0,
+            encrypted: false,
+            password_supported: false,
+            warning,
+        };
+        display_names = display_names
+            .checked_add(row.display_name.len())
+            .ok_or(ScanError::Limit)?;
+        if display_names > limits.display_name_bytes {
+            return Err(ScanError::Limit);
+        }
+        let locator = if entry.kind == 2 {
+            Some(locator(
+                entry,
+                fat,
+                mini_fat,
+                mini_stream,
+                bytes,
+                sector_size,
+                sector_base,
+            )?)
+        } else {
+            None
+        };
+        records.push(Record {
+            entry: row,
+            locator,
+        });
+        if entry.kind == 1 {
+            pending.push(Action::RestorePath(parent_len));
+            pending.push(Action::Visit(entry.child));
+        } else {
+            if entry.child != NOSTREAM {
+                return Err(ScanError::Invalid);
+            }
+            path.truncate(parent_len);
+        }
     }
-    visited[index] = true;
-    stack.push(node);
-    walk_tree(
-        entry.left,
-        parent,
-        entries,
-        fat,
-        mini_fat,
-        mini_stream,
-        bytes,
-        sector_size,
-        visited,
-        records,
-        stack,
-        control,
-        limits,
-        sector_base,
-    )?;
-    control.check()?;
-    let path_length = if parent.is_empty() {
-        entry.name.len()
-    } else {
-        parent
-            .len()
-            .checked_add(1)
-            .and_then(|length| length.checked_add(entry.name.len()))
-            .ok_or(ScanError::Limit)?
-    };
-    if path_length > limits.name_bytes {
-        return Err(ScanError::Limit);
-    }
-    let path = if parent.is_empty() {
-        entry.name.clone()
-    } else {
-        format!("{parent}/{}", entry.name)
-    };
-    let warning = entry.name_warning || names::suspicious(&path, entry.kind == 1);
-    let id = EntryId::try_from(records.len() as u64 + 1).map_err(|_| ScanError::Limit)?;
-    let row = Entry {
-        details: Default::default(),
-        format: Format::Compound,
-        id,
-        raw_name: path.as_bytes().to_vec(),
-        decoded_name: None,
-        name_encoding: NameEncoding::Utf8,
-        display_name: names::display(&path),
-        directory: entry.kind == 1,
-        link: false,
-        unix_mode: 0,
-        size: entry.size,
-        size_known: true,
-        packed_size: entry.size,
-        method: 0,
-        modified_dos: 0,
-        encrypted: false,
-        password_supported: false,
-        warning,
-    };
-    let locator = if entry.kind == 2 {
-        Some(locator(
-            entry,
-            fat,
-            mini_fat,
-            mini_stream,
-            bytes,
-            sector_size,
-            sector_base,
-        )?)
-    } else {
-        None
-    };
-    records.push(Record {
-        entry: row,
-        locator,
-    });
-    if entry.kind == 1 {
-        walk_tree(
-            entry.child,
-            &path,
-            entries,
-            fat,
-            mini_fat,
-            mini_stream,
-            bytes,
-            sector_size,
-            visited,
-            records,
-            stack,
-            control,
-            limits,
-            sector_base,
-        )?;
-    } else if entry.child != NOSTREAM {
-        return Err(ScanError::Invalid);
-    }
-    walk_tree(
-        entry.right,
-        parent,
-        entries,
-        fat,
-        mini_fat,
-        mini_stream,
-        bytes,
-        sector_size,
-        visited,
-        records,
-        stack,
-        control,
-        limits,
-        sector_base,
-    )?;
-    stack.pop();
     Ok(())
 }
 
@@ -676,7 +640,7 @@ fn locator(
     }
 }
 
-fn parse_dir_entry(bytes: &[u8]) -> Result<Option<DirEntry>, ScanError> {
+fn parse_dir_entry(bytes: &[u8], major: u16) -> Result<Option<DirEntry>, ScanError> {
     let kind = *bytes.get(66).ok_or(ScanError::Invalid)?;
     if kind == 0 {
         return Ok(None);
@@ -685,7 +649,10 @@ fn parse_dir_entry(bytes: &[u8]) -> Result<Option<DirEntry>, ScanError> {
         return Err(ScanError::Unsupported);
     }
     let name_bytes = usize::from(read_u16(bytes, 64)?);
-    if !(2..=64).contains(&name_bytes) || name_bytes % 2 != 0 {
+    if !(4..=64).contains(&name_bytes)
+        || name_bytes % 2 != 0
+        || read_u16(bytes, name_bytes - 2)? != 0
+    {
         return Err(ScanError::Invalid);
     }
     let units = name_bytes / 2 - 1;
@@ -709,7 +676,11 @@ fn parse_dir_entry(bytes: &[u8]) -> Result<Option<DirEntry>, ScanError> {
         right: read_u32(bytes, 72)?,
         child: read_u32(bytes, 76)?,
         start_sector: read_u32(bytes, 116)?,
-        size: read_u64(bytes, 120)?,
+        size: if major == 3 {
+            u64::from(read_u32(bytes, 120)?)
+        } else {
+            read_u64(bytes, 120)?
+        },
     }))
 }
 
@@ -718,10 +689,11 @@ fn collect_chain(start: u32, table: &[u32], max: usize) -> Result<Vec<u32>, Scan
         return Ok(Vec::new());
     }
     let mut chain = Vec::new();
+    let mut seen = HashSet::new();
     let mut current = start;
     while current != ENDOFCHAIN {
         let index = usize::try_from(current).map_err(|_| ScanError::Invalid)?;
-        if index >= table.len() || chain.len() == max || chain.contains(&current) {
+        if index >= table.len() || chain.len() == max || !seen.insert(current) {
             return Err(ScanError::Invalid);
         }
         let next = table[index];
@@ -990,6 +962,77 @@ mod tests {
         assert_eq!(sink.0.len(), 4097);
         assert!(sink.0[..4096].iter().all(|&byte| byte == b'a'));
         assert_eq!(sink.0[4096], b'b');
+    }
+
+    #[test]
+    fn directory_admission_checks_header_geometry_and_name_terminators() {
+        let scan = |bytes| {
+            CfbCodec.scan(
+                &mut Cursor::new(bytes),
+                &Cancellation::default(),
+                ScanLimits::default(),
+            )
+        };
+        let mut bytes = fixture();
+        bytes[26..28].copy_from_slice(&4u16.to_le_bytes());
+        assert_eq!(scan(bytes), Err(ScanError::Unsupported));
+        let mut bytes = fixture();
+        let stream = 2 * 512 + 128;
+        bytes[stream + 10] = b'!';
+        assert_eq!(scan(bytes), Err(ScanError::Invalid));
+    }
+
+    #[test]
+    fn version_three_stream_sizes_ignore_the_reserved_high_word() {
+        let mut bytes = fixture();
+        let stream = 2 * 512 + 128;
+        bytes[stream + 124..stream + 128].fill(0xff);
+        let rows = CfbCodec
+            .scan(
+                &mut Cursor::new(bytes),
+                &Cancellation::default(),
+                ScanLimits::default(),
+            )
+            .unwrap();
+        assert_eq!(rows[0].size, 5);
+    }
+
+    #[test]
+    fn preserves_storage_paths_and_sibling_order_with_exact_name_budgets() {
+        let mut bytes = fixture();
+        let directory = 2 * 512;
+        let original = bytes[directory + 128..directory + 256].to_vec();
+        bytes[directory + 256..directory + 384].copy_from_slice(&original);
+        let folder = &mut bytes[directory + 128..directory + 256];
+        write_name(folder, "dir", 1);
+        folder[72..76].copy_from_slice(&3u32.to_le_bytes());
+        folder[76..80].copy_from_slice(&2u32.to_le_bytes());
+        folder[116..120].copy_from_slice(&ENDOFCHAIN.to_le_bytes());
+        folder[120..128].fill(0);
+        let sibling = &mut bytes[directory + 384..directory + 512];
+        write_name(sibling, "last", 2);
+        sibling[68..80].fill(0xff);
+        sibling[116..120].copy_from_slice(&ENDOFCHAIN.to_le_bytes());
+        let scan = |entries, total_name_bytes| {
+            CfbCodec.scan(
+                &mut Cursor::new(&bytes),
+                &Cancellation::default(),
+                ScanLimits {
+                    entries,
+                    total_name_bytes,
+                    ..ScanLimits::default()
+                },
+            )
+        };
+        let rows = scan(3, 16).unwrap();
+        assert_eq!(
+            rows.iter()
+                .map(|row| row.display_name.as_str())
+                .collect::<Vec<_>>(),
+            ["dir", "dir/hello", "last"]
+        );
+        assert_eq!(scan(2, 16), Err(ScanError::Limit));
+        assert_eq!(scan(3, 15), Err(ScanError::Limit));
     }
 
     #[test]
