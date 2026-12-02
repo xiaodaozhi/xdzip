@@ -14736,6 +14736,66 @@ QtObject {
         controller->requestClose();
         QTRY_VERIFY(controller->requestClose());
     }
+    void archiveToolbarQuickExtractSwitchesHover() {
+        if (!nativeSystemPointer())
+            QSKIP("The toolbar integration check uses a native pointer");
+        QQmlApplicationEngine engine;
+        engine.load(QUrl("qrc:/xdzip/ui/Browser.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(window);
+        auto *controller = window->findChild<BrowserController *>();
+        QVERIFY(controller);
+        controller->openPath(QStringLiteral(XDZIP_FIXTURES "/normal.zip"));
+        QTRY_VERIFY(controller->ready() && !controller->busy());
+        controller->selectOnlyRow(1);
+        QVERIFY(controller->canPreflight());
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        window->requestActivate();
+        QTRY_VERIFY(window->isActive());
+        const auto pointer = QCursor::pos();
+        const auto restore = qScopeGuard([&] { QCursor::setPos(pointer); });
+
+        auto *button = findVisual(window->contentItem(), "archiveExtractMenuButton");
+        auto *menu = window->findChild<QObject *>("archiveExtractMenu");
+        auto *child = window->findChild<QObject *>("toolbarQuickMenu");
+        QVERIFY(button && menu && child);
+        const auto center = [](QQuickItem *item) {
+            return item->mapToScene(QPointF(item->width() / 2, item->height() / 2)).toPoint();
+        };
+        moveTestPointer(window, center(button));
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, center(button));
+        QTRY_VERIFY(menu->property("opened").toBool());
+
+        QQuickItem *branch = nullptr;
+        QQuickItem *preflight = nullptr;
+        QVERIFY(QMetaObject::invokeMethod(menu, "itemAt", Q_RETURN_ARG(QQuickItem *, branch),
+                                          Q_ARG(int, 2)));
+        QVERIFY(QMetaObject::invokeMethod(menu, "itemAt", Q_RETURN_ARG(QQuickItem *, preflight),
+                                          Q_ARG(int, 4)));
+        QVERIFY(branch && preflight && branch->property("subMenu").value<QObject *>() == child);
+        QVERIFY(preflight->isEnabled());
+        moveTestPointer(window, center(branch));
+        QTRY_VERIFY(child->property("opened").toBool());
+        auto *destination = findVisual(window->contentItem(), "toolbarQuickCurrent");
+        QVERIFY(destination);
+        moveTestPointer(window, center(destination));
+        QTRY_VERIFY(destination->property("hovered").toBool());
+        QVERIFY(child->property("opened").toBool());
+
+        const auto audit = qEnvironmentVariable("XDZIP_SUBMENU_HOVER_AUDIT");
+        if (!audit.isEmpty())
+            QVERIFY(visual_audit::save(window, audit, "quick-extract-open"));
+        moveTestPointer(window, center(preflight));
+        QTRY_VERIFY(preflight->property("hovered").toBool());
+        QTRY_VERIFY(!child->property("visible").toBool());
+        QCOMPARE(menu->property("currentIndex").toInt(), 4);
+        QVERIFY(preflight->property("highlighted").toBool());
+        QVERIFY(!branch->property("highlighted").toBool());
+        QVERIFY(!branch->property("hovered").toBool());
+        if (!audit.isEmpty())
+            QVERIFY(visual_audit::save(window, audit, "quick-extract-sibling"));
+    }
     void archiveToolbarQuickExtractStartsRealTask_data() {
         QTest::addColumn<bool>("selected");
         QTest::addColumn<bool>("shared");

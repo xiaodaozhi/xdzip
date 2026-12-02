@@ -20,10 +20,12 @@ Item {
     Ui.CommandMenu {
         id: menu
         parent: trigger
+        delegate: Ui.CommandMenuItem { hoverEnabled: true }
         Ui.CommandMenuItem {
             id: first
             text: "查看属性"
             asset: "file-text"
+            hoverEnabled: true
         }
         Ui.CommandMenuItem {
             id: disabled
@@ -45,7 +47,14 @@ Item {
                 text: "名称"
                 checkable: true
                 checked: true
+                hoverEnabled: true
             }
+        }
+        Ui.CommandMenuSeparator {}
+        Ui.CommandMenuItem {
+            id: last
+            text: "元数据预检"
+            hoverEnabled: true
         }
     }
     Ui.CommandTooltip {
@@ -227,17 +236,50 @@ Item {
         function test_submenu_return_and_activation() {
             openWithKeyboard();
             keyClick(Qt.Key_Up);
+            tryCompare(menu, "currentIndex", 6);
+            keyClick(Qt.Key_Up);
             tryCompare(menu, "currentIndex", 4);
             keyClick(Qt.Key_Right);
             tryCompare(submenu, "visible", true);
             keyClick(Qt.Key_Left);
             tryCompare(submenu, "visible", false);
             verify(menu.visible);
+            tryCompare(menu, "currentIndex", 4);
+            tryCompare(menu.itemAt(4), "activeFocus", true);
             keyClick(Qt.Key_Escape);
             openWithKeyboard();
             keyClick(Qt.Key_Down);
             keyClick(Qt.Key_Return);
             tryCompare(firstSpy, "count", 1);
+        }
+        function test_submenu_closes_on_sibling_hover() {
+            mouseClick(surface, surface.width / 2, 20);
+            menu.popup(surface, surface.width - menu.width - 20, 40);
+            tryCompare(menu, "opened", true);
+            var branch = menu.itemAt(4);
+            verify(branch && branch.subMenu === submenu);
+            mouseMove(branch, branch.width / 2, branch.height / 2);
+            tryCompare(branch, "hovered", true);
+            tryCompare(submenu, "opened", true);
+            verify(sort.mapToItem(surface, 0, 0).x < branch.mapToItem(surface, 0, 0).x);
+            mouseMove(last, last.width / 2, last.height / 2);
+            tryCompare(last, "hovered", true);
+            tryCompare(submenu, "visible", false);
+            compare(menu.currentIndex, 6);
+            verify(last.highlighted && !branch.highlighted);
+            compare(branch.background.color, Qt.rgba(0, 0, 0, 0));
+
+            mouseMove(branch, branch.width / 2, branch.height / 2);
+            tryCompare(submenu, "opened", true);
+            mouseMove(sort, sort.width / 2, sort.height / 2);
+            tryCompare(sort, "hovered", true);
+            verify(submenu.opened);
+            mouseMove(first, first.width / 2, first.height / 2);
+            tryCompare(first, "hovered", true);
+            tryCompare(submenu, "visible", false);
+            verify(menu.opened);
+            compare(menu.currentIndex, 0);
+            compare(branch.background.color, Qt.rgba(0, 0, 0, 0));
         }
         function test_large_type_and_themes_data() {
             return [
