@@ -240,6 +240,7 @@ Rectangle {
                         border.color: refresh.visualFocus ? Theme.accent : Theme.border
                     }
                     Canvas {
+                        objectName: "contentPreviewRefreshGlyph"
                         anchors.centerIn: parent
                         width: Theme.contentPreviewRefreshGlyphSize
                         height: width
@@ -247,17 +248,23 @@ Rectangle {
                         onStrokeChanged: requestPaint()
                         onPaint: {
                             const ctx = getContext("2d");
+                            const centerX = 7.6;
+                            const centerY = 8;
+                            const ringRadius = 5.3;
+                            const endAngle = 2 * Math.PI - 0.32;
+                            const tipX = centerX + ringRadius * Math.cos(endAngle);
+                            const tipY = centerY + ringRadius * Math.sin(endAngle);
                             ctx.reset();
                             ctx.scale(width / 16, height / 16);
                             ctx.strokeStyle = stroke;
-                            ctx.lineWidth = 1.5;
+                            ctx.lineWidth = Theme.contentPreviewRefreshGlyphStrokeWidth;
                             ctx.lineCap = "round";
                             ctx.lineJoin = "round";
                             ctx.beginPath();
-                            ctx.arc(8, 8, 5, -0.62, -5.75, true);
-                            ctx.moveTo(12.4, 2.4);
-                            ctx.lineTo(12.4, 5.2);
-                            ctx.lineTo(9.6, 5.2);
+                            ctx.arc(centerX, centerY, ringRadius, 0.82, endAngle);
+                            ctx.moveTo(tipX - 3, tipY - 0.5);
+                            ctx.lineTo(tipX, tipY);
+                            ctx.lineTo(tipX + 0.8, tipY - 3);
                             ctx.stroke();
                         }
                     }
