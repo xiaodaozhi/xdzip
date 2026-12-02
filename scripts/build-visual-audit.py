@@ -8,6 +8,7 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+import re
 import shutil
 import subprocess
 
@@ -21,6 +22,18 @@ def luminance(color):
     return sum(v * w for v, w in zip(values, [.2126, .7152, .0722]))
 
 
+def audit_list_rows(nodes, layout):
+    rows = [n for n in nodes if n['visible'] and re.fullmatch(r'entry-\d+-0', n['name'])]
+    names = [row['name'] for row in rows]
+    if not {'entry-0-0', 'entry-1-0'}.issubset(names) or len(set(names)) != len(names):
+        raise ValueError('Expected unique directory and file list rows')
+    expected = layout['main']['interaction']['fileRowHeight']
+    return [dict(title=f"列表行高 {row['name']}", actual=row['height'], expected=expected,
+                 passed=abs(row['height'] - expected) <= .01,
+                 source='layout-scale.main.interaction.fileRowHeight', tolerance=.01)
+            for row in rows]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--input', type=Path, default=ROOT / '.cache/visual-audit')
@@ -32,6 +45,7 @@ def main():
     args = parser.parse_args()
     captures = {p.stem: json.loads(p.read_text(encoding='utf-8')) for p in sorted(args.input.glob('*.json'))}
     tokens = json.loads((ROOT / 'specs/visual/tokens.json').read_text(encoding='utf-8'))
+    layout = json.loads((ROOT / 'specs/visual/layout-scale.json').read_text(encoding='utf-8'))
     reference = json.loads((ROOT / 'specs/visual/qt-main-reference.json').read_text(encoding='utf-8'))
     scale = reference['logical_width'] / reference['source_window'][2]
     pane_size = round(reference['source_type']['paneTitle'] * scale)
@@ -67,7 +81,7 @@ def main():
     check('侧栏宽度', sidebar['width'], round(tokens['size']['sidebar']), 'logical pixel rounding')
     check('详情栏宽度', inspector['width'], round(tokens['size']['inspector']), 'logical pixel rounding')
     row = one('browser-light', lambda n: n['name'] == 'entry-0-0')
-    check('列表行高', row['height'], tokens['size']['row'], 'tokens.size.row')
+    checks.extend(audit_list_rows(light['nodes'], layout))
     button = one('browser-light', lambda n: n['name'] == 'archiveOpen' or (n['class'].startswith('AppButton') and n.get('text') == '打开归档'))
     check('工具栏按钮高度', button['height'], tokens['size']['toolbarButton'], 'tokens.size.toolbarButton')
     search = one('browser-light', lambda n: n['name'] == 'archiveSearch')
@@ -170,7 +184,8 @@ def main():
             shutil.copyfile(source, destination)
             files[source.name] = hashlib.sha256(source.read_bytes()).hexdigest()
     inputs = ['apps/desktop/ui/' + p.name for p in (ROOT / 'apps/desktop/ui').glob('*.qml')]
-    inputs += ['design/hifi/screens/main-light.png', 'design/hifi/screens/progress.png', 'specs/visual/tokens.json']
+    inputs += ['design/hifi/screens/main-light.png', 'design/hifi/screens/progress.png',
+               'specs/visual/tokens.json', 'specs/visual/layout-scale.json']
     environment = {key: light[key] for key in ['os', 'architecture', 'qt', 'platform', 'requestedQuickBackend', 'dpr']}
     report = dict(status='differences_found' if any(c['passed'] is False for c in checks) else 'incomplete' if any(c['passed'] is None for c in checks) else 'measured_checks_pass', environment=environment,
                   product_commit=args.product_commit or subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True, encoding='utf-8').strip(), checks=checks,
