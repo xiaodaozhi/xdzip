@@ -75,9 +75,11 @@ Rectangle {
         anchors.right: parent.right
         anchors.bottom: parent.bottom
         anchors.leftMargin: Theme.mainInspectorLeftInset
-        anchors.rightMargin: Theme.mainInspectorRightInset
+        anchors.rightMargin: Theme.mainInspectorScrollbarRightInset
         anchors.bottomMargin: Theme.mainUnits(20)
+        rightPadding: Theme.mainInspectorRightInset - anchors.rightMargin
         contentWidth: availableWidth
+        ScrollBar.vertical.objectName: "inspectorVerticalScrollBar"
         ColumnLayout {
             width: scroll.availableWidth
             spacing: 0
