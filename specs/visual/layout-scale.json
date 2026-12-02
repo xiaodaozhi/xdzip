@@ -121,11 +121,13 @@
         "offsetX": 16,
         "offsetY": 8
       },
+      "refresh_glyph_shape": "Clockwise open ring with a diagonal, open arrowhead and rounded strokes.",
       "refresh": {
         "size": 28,
         "radius": 3,
         "inset": 6,
-        "glyphSize": 16
+        "glyphSize": 16,
+        "glyphStrokeWidth": 1.65
       }
     }
   },
