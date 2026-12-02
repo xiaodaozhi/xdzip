@@ -166,6 +166,8 @@ for key, value in layout['main']['titlebar'].items():
         name = 'main' + ''.join(part.title() for part in key.split('_'))
         lines.append(f'    readonly property real {name}: {value}')
 for key, value in main['source_geometry'].items():
+    if key in {'folderRowHeight', 'fileRowHeight'}:
+        continue
     name = 'main' + key[0].upper() + key[1:]
     converted = value * main_scale
     if key == 'toolbarHeight':

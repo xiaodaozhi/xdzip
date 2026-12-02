@@ -134,7 +134,8 @@
     "Image preview, archive-wide totals and modification time are not supplied by the current metadata bridge; unsupported data stays explicit.",
     "Large font and narrow-window layouts reflow; 1024-wide default is the calibrated baseline.",
     "Floating capsule titlebar uses layout-scale.json: height48, tab32, equal8 insets. Original source title anchors remain archived; top-anchored content shifts by the explicit title delta.",
-    "File selection spacing uses layout-scale.json fileSelectionGap=12 logical pixels. Name icon, name text and name header translate together from the archived source gap; source geometry and artwork remain unchanged."
+    "File selection spacing uses layout-scale.json fileSelectionGap=12 logical pixels. Name icon, name text and name header translate together from the archived source gap; source geometry and artwork remain unchanged.",
+    "Directory and file rows use the same layout-scale.json fileRowHeight. The standard-density baseline rounds the original file row to 45 logical pixels. Apply the list density factor, allow growth for larger fonts, and round up to a whole logical pixel."
   ],
   "toolbar_icon_source_x": {
     "archiveOpen": 27,

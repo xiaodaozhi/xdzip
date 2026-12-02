@@ -22,6 +22,7 @@ def audit(directory):
     # spacing revision, just as the independent titlebar revision below.
     source_gap = geometry['nameIconInset'] - geometry['checkboxInset'] - geometry['checkboxSize']
     selection_translation = layout['main']['interaction']['fileSelectionGap'] - source_gap
+    row_height = layout['main']['interaction']['fileRowHeight']
     for key in ('nameIconInset', 'nameTextInset'):
         geometry[key] += selection_translation
     title = layout['main']['titlebar']
@@ -110,7 +111,7 @@ def audit(directory):
 
         for row_index in range(9):
             row = named(f'entry-{row_index}-0')
-            record(f'row{row_index}.height', row['height'], geometry['folderRowHeight' if row_index < 3 else 'fileRowHeight'], .05)
+            record(f'row{row_index}.height', row['height'], row_height, .05)
             glyph = within(row, lambda n: n['class'] == 'QQuickImage' and n['width'] > 30)
             label = within(row, lambda n: n['class'].startswith('QQuickText') and bool(n.get('text')))
             record(f'row{row_index}.iconWidth', glyph['width'], geometry['fileIconSize'], .05)
