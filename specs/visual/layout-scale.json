@@ -43,6 +43,7 @@
     "interaction": {
       "statusbarHeight": 32,
       "taskIconSize": 16,
+      "taskButtonRadius": 0,
       "statusbarHorizontalInset": 14,
       "iconButtonSize": 28,
       "fileActionGap": 6.4,

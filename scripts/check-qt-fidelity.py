@@ -72,6 +72,8 @@ def audit(directory):
         record('image.logicalWidth', data['imageWidth'] / data['dpr'], data['width'], 1 / data['dpr'])
         record('image.logicalHeight', data['imageHeight'] / data['dpr'], data['height'], 1 / data['dpr'])
         record('window.height', data['height'], reference['source_window'][3] * scale)
+        task_background = within(named('browserTasks'), lambda n: n['name'] == 'actionBackground')
+        record('taskButton.radius', task_background['radius'], layout['main']['interaction']['taskButtonRadius'], 0)
         for name, rectangle in reference['anchors'].items():
             node = named(name)
             for field, expected in zip(['x', 'y', 'width', 'height'], rectangle):

@@ -90,7 +90,9 @@ Button {
     }
     background: Rectangle {
         objectName: "actionBackground"
-        radius: root.circular ? Math.min(width, height) / 2 : root.toolbarStyle ? Theme.mainToolbarRadius : Theme.mainControlRadius
+        radius: root.taskDisclosure ? Theme.mainTaskButtonRadius
+            : root.circular ? Math.min(width, height) / 2
+            : root.toolbarStyle ? Theme.mainToolbarRadius : Theme.mainControlRadius
         color: root.primary && !root.appearanceEnabled ? Theme.accentDisabled : root.primary ? (root.down ? Theme.accentPressed : root.hovered ? Theme.accentHover : Theme.accent) : !root.enabled ? "transparent" : root.down ? Theme.controlPressed : root.selected ? Theme.selection : root.hovered ? Theme.controlHover : "transparent"
         border.width: 0
         border.color: Theme.accent

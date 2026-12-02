@@ -387,6 +387,7 @@ QtObject {
     readonly property int contentPreviewImageSample: 512
     readonly property real mainStatusbarHeight: 32
     readonly property real mainTaskIconSize: 16
+    readonly property real mainTaskButtonRadius: 0
     readonly property real mainStatusbarHorizontalInset: 14
     readonly property real mainIconButtonSize: 28
     readonly property real mainFileActionGap: 6.4
