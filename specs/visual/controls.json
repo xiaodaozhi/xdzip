@@ -82,6 +82,10 @@
     "separator",
     "submenu"
   ],
+  "menu_interaction": {
+    "sibling_hover": "Moving to an enabled sibling in the parent menu closes the previous submenu and highlights the sibling.",
+    "submenu_navigation": "Moving into an open submenu keeps it open. Keyboard return restores focus to the submenu owner."
+  },
   "shadow": {
     "radius": 12,
     "offsetY": 4

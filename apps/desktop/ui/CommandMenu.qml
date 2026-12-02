@@ -45,8 +45,10 @@ Menu {
     // Qt's menu owns focus, navigation, submenu delays and viewport placement.
     // Keep the shared presentation independent of the platform's default style.
     onAboutToShow: {
-        if (parent && parent.Window.window)
-            returnFocusItem = parent.Window.window.activeFocusItem;
+        // Qt restores focus within a cascading menu. Restoring its old owner
+        // here would override the sibling the pointer just entered.
+        const cascadingChild = (parent as MenuItem)?.subMenu === root;
+        returnFocusItem = !cascadingChild && parent && parent.Window.window ? parent.Window.window.activeFocusItem : null;
     }
     onClosed: {
         if (returnFocusItem && returnFocusItem.Window.window && returnFocusItem.Window.window.active && returnFocusItem.visible && returnFocusItem.enabled)
