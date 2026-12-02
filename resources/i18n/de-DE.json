@@ -824,7 +824,7 @@
     "preview.backendLimit": "Der Dekodierer hat eine Ressourcengrenze erreicht.",
     "preview.imageBusy": "Die Bildvorschau ist ausgelastet. Versuchen Sie es gleich erneut.",
     "preview.passwordLimit": "Die maximale Anzahl der Passwortversuche für die Vorschau ist erreicht.",
-    "preview.continue": "Weiterlesen",
+    "preview.extendRead": "Weiterlesen",
     "preview.extract": "Datei entpacken",
     "preview.imageFailed": "Das Bild konnte nicht dekodiert werden.",
     "preview.passwordTitle": "Passwort für die Vorschau",

@@ -835,7 +835,7 @@
     "preview.backendLimit": "Le décodeur a atteint une limite de ressources.",
     "preview.imageBusy": "L’aperçu d’image est occupé. Réessayez dans un instant.",
     "preview.passwordLimit": "Le nombre maximal de tentatives de mot de passe pour l’aperçu est atteint.",
-    "preview.continue": "Poursuivre la lecture",
+    "preview.extendRead": "Poursuivre la lecture",
     "preview.extract": "Extraire ce fichier",
     "preview.imageFailed": "Impossible de décoder l’image.",
     "preview.passwordTitle": "Mot de passe de l’aperçu",

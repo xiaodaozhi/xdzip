@@ -170,7 +170,7 @@ Rectangle {
                                 Layout.alignment: Qt.AlignHCenter
                                 visible: panel.previewActive && panel.supportsPreview && actionKind !== ""
                                 enabled: actionKind === "extract" ? panel.canExtract : panel.canPreview
-                                text: actionKind === "continue" ? qsTrId("preview.continue")
+                                text: actionKind === "continue" ? qsTrId("preview.extendRead")
                                       : actionKind === "retry" ? qsTrId("preview.refresh")
                                       : qsTrId("preview.extract")
                                 onClicked: {

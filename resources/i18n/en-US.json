@@ -824,7 +824,7 @@
     "preview.backendLimit": "The decoder reached a resource limit.",
     "preview.imageBusy": "Image preview is busy. Try again shortly.",
     "preview.passwordLimit": "The preview password retry limit was reached.",
-    "preview.continue": "Continue reading",
+    "preview.extendRead": "Continue reading",
     "preview.extract": "Extract this file",
     "preview.imageFailed": "The image could not be decoded.",
     "preview.passwordTitle": "Preview password",

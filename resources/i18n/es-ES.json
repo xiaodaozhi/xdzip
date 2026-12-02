@@ -835,7 +835,7 @@
     "preview.backendLimit": "El descodificador ha alcanzado un límite de recursos.",
     "preview.imageBusy": "La vista previa de imágenes está ocupada. Inténtalo de nuevo en unos instantes.",
     "preview.passwordLimit": "Se ha alcanzado el límite de intentos de contraseña para la vista previa.",
-    "preview.continue": "Continuar la lectura",
+    "preview.extendRead": "Continuar la lectura",
     "preview.extract": "Extraer este archivo",
     "preview.imageFailed": "No se ha podido descodificar la imagen.",
     "preview.passwordTitle": "Contraseña de vista previa",

@@ -813,7 +813,7 @@
     "preview.backendLimit": "解碼器資源不足，無法預覽。",
     "preview.imageBusy": "圖片預覽忙碌中，請稍後再試。",
     "preview.passwordLimit": "預覽密碼嘗試次數已達上限。",
-    "preview.continue": "繼續讀取",
+    "preview.extendRead": "繼續讀取",
     "preview.extract": "解壓縮此檔案",
     "preview.imageFailed": "圖片無法解碼，內容未顯示。",
     "preview.passwordTitle": "預覽密碼",

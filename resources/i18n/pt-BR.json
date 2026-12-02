@@ -835,7 +835,7 @@
     "preview.backendLimit": "O decodificador atingiu um limite de recursos.",
     "preview.imageBusy": "A visualização de imagens está ocupada. Tente novamente em instantes.",
     "preview.passwordLimit": "O limite de tentativas de senha da visualização foi atingido.",
-    "preview.continue": "Continuar a leitura",
+    "preview.extendRead": "Continuar a leitura",
     "preview.extract": "Extrair este arquivo",
     "preview.imageFailed": "Não foi possível decodificar a imagem.",
     "preview.passwordTitle": "Senha de visualização",

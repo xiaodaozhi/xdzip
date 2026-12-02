@@ -824,7 +824,7 @@
     "preview.backendLimit": "解码器资源不足，无法预览。",
     "preview.imageBusy": "图片预览繁忙，请稍后重试。",
     "preview.passwordLimit": "预览密码尝试次数已达上限。",
-    "preview.continue": "继续读取",
+    "preview.extendRead": "继续读取",
     "preview.extract": "解压此文件",
     "preview.imageFailed": "图片无法解码，内容未显示。",
     "preview.passwordTitle": "预览密码",

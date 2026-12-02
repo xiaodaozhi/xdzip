@@ -835,7 +835,7 @@
     "preview.backendLimit": "Достигнут предел ресурсов декодера.",
     "preview.imageBusy": "Просмотр изображений сейчас занят. Повторите попытку чуть позже.",
     "preview.passwordLimit": "Достигнут предел числа попыток ввода пароля для предпросмотра.",
-    "preview.continue": "Продолжить чтение",
+    "preview.extendRead": "Продолжить чтение",
     "preview.extract": "Извлечь этот файл",
     "preview.imageFailed": "Не удалось декодировать изображение.",
     "preview.passwordTitle": "Пароль для предпросмотра",

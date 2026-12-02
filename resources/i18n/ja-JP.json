@@ -813,7 +813,7 @@
     "preview.backendLimit": "デコーダーがリソースの上限に達しました。",
     "preview.imageBusy": "画像プレビューは使用中です。しばらくしてからもう一度お試しください。",
     "preview.passwordLimit": "プレビュー用パスワードの試行回数が上限に達しました。",
-    "preview.continue": "読み取りを続ける",
+    "preview.extendRead": "読み取りを続ける",
     "preview.extract": "このファイルを展開",
     "preview.imageFailed": "画像をデコードできませんでした。",
     "preview.passwordTitle": "プレビュー用パスワード",

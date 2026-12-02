@@ -915,7 +915,7 @@ class BrowserTest : public BrowserRequestTests {
                                   QStringLiteral("continue"), 10000);
         auto *recovery = findVisual(window->contentItem(), "contentPreviewRecovery");
         QVERIFY(recovery && recovery->isVisible() && recovery->isEnabled());
-        QCOMPARE(recovery->property("text").toString(), qtTrId("preview.continue"));
+        QCOMPARE(recovery->property("text").toString(), qtTrId("preview.extendRead"));
         QVERIFY(QTest::qWaitForWindowExposed(window));
         QVERIFY(QQuickTest::qWaitForPolish(window, 3000));
         const auto center =
@@ -1195,7 +1195,7 @@ class BrowserTest : public BrowserRequestTests {
                     const auto *status = findVisual(card, "contentPreviewStatus");
                     QVERIFY(button && status && button->isVisible() && button->isEnabled());
                     QCOMPARE(button->property("text").toString(),
-                             continuing ? qtTrId("preview.continue") : qtTrId("preview.extract"));
+                             continuing ? qtTrId("preview.extendRead") : qtTrId("preview.extract"));
                     QCOMPARE(status->property("text").toString(),
                              controller->contentPreview().value("message").toString());
                     const auto top = button->mapToItem(card, QPointF());

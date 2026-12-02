@@ -813,7 +813,7 @@
     "preview.backendLimit": "디코더의 리소스 한도에 도달했습니다.",
     "preview.imageBusy": "이미지 미리 보기가 사용 중입니다. 잠시 후 다시 시도하세요.",
     "preview.passwordLimit": "미리 보기 암호 입력 횟수가 한도에 도달했습니다.",
-    "preview.continue": "계속 읽기",
+    "preview.extendRead": "계속 읽기",
     "preview.extract": "이 파일 압축 풀기",
     "preview.imageFailed": "이미지를 디코딩하지 못했습니다.",
     "preview.passwordTitle": "미리 보기 암호",
