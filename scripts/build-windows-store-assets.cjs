@@ -13,6 +13,8 @@ const imageTools = listingsOnly ? null : require('./windows-store-image-utils.cj
 const spec = JSON.parse(fs.readFileSync(path.join(ROOT, 'specs/marketing/windows-store.json'), 'utf8'));
 const brand = fs.readFileSync(path.join(ROOT, 'design/assets/brand/xdzip.svg'), 'utf8');
 const brandUri = 'data:image/svg+xml;base64,' + Buffer.from(brand).toString('base64');
+const wordmark = fs.readFileSync(path.join(ROOT, 'design/assets/brand/wordmark-light.svg'), 'utf8');
+const wordmarkUri = 'data:image/svg+xml;base64,' + Buffer.from(wordmark).toString('base64');
 const check = process.argv.includes('--check');
 const indexFile = path.join(ROOT, 'specs/marketing/windows-store-assets.json');
 const captureFile = path.join(ROOT, 'specs/marketing/windows-store-captures.json');
@@ -94,8 +96,8 @@ function screenshotPromo(locale, index, width, height) {
   let body = rect(0, 0, 1920, 1080, 0, v.background);
   body += '<ellipse cx="1440" cy="430" rx="820" ry="670" fill="url(#glow)"/>';
   body += '<path d="M-80 1050Q720 590 2030 1090M-80 1105Q720 645 2030 1145" fill="none" stroke="#D9E7FE" stroke-width="3"/>';
-  body += logo(76, 66, 62) + text(154, 111, 'xdzip', 40, v.ink, 650);
-  body += text(78, 235, item.eyebrow, 22, v.blue, 600, 'start', 490);
+  body += `<image x="70" y="60" width="246" height="74" preserveAspectRatio="none" href="${wordmarkUri}"/>`;
+  body += text(78, 235, item.screenshot_eyebrow || item.eyebrow, 22, v.blue, 600, 'start', 490);
   const titleSize = index === 0 ? headlineSize(item.headline, layout.headline_size, 490) : layout.headline_size;
   item.headline.forEach((line, n) => body += text(74, 345 + n * 86, line, titleSize, v.ink, 650, 'start', 490));
   const base = item.headline.length === 3 ? 667 : 594;

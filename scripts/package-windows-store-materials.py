@@ -91,9 +91,10 @@ def stage_capture_source(archive, stage):
         image['caption'] = expected[locale, scene]
     write_json(stage / MARKETING, spec)
     write_json(stage / CAPTURES, captures)
-    brand = Path('design/assets/brand/xdzip.svg')
-    (stage / brand).parent.mkdir(parents=True, exist_ok=True)
-    (stage / brand).write_bytes((ROOT / brand).read_bytes())
+    for name in ('xdzip.svg', 'wordmark-light.svg'):
+        brand = Path('design/assets/brand') / name
+        (stage / brand).parent.mkdir(parents=True, exist_ok=True)
+        (stage / brand).write_bytes((ROOT / brand).read_bytes())
     return spec, files
 
 

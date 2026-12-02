@@ -22,11 +22,16 @@ for (const platform of ['windows', 'macos', 'linux']) {
     assert.ok(expected, `${language} product tagline`);
     assert.equal(copy.promotions[0].headline.join('').replace(/\s/gu, ''), expected.replace(/\s/gu, ''), `${platform} ${language} welcome tagline`);
 
+    assert.ok(copy.promotions[0].screenshot_eyebrow, `${platform} ${language} welcome screenshot eyebrow`);
+    assert.equal(copy.promotions[0].eyebrow, 'XDZIP', `${platform} ${language} feature illustration eyebrow`);
     for (let index = 0; index < scenes.length; index++) {
       assert.ok(copy.promotions[index].headline.at(-1).endsWith(['zh-CN','zh-TW','ja-JP'].includes(language) ? '。' : '.'), `${platform} ${language} punctuation`);
       assert.ok(copy.screenshot_captions[scenes[index]], language);
       const svg = artwork.screenshotPromo(copy, index, 1920, 1080);
       assert.ok(!svg.includes('capture-shadow'), 'The base must exclude the screenshot silhouette');
+      const wordmark = fs.readFileSync(path.join(__dirname, '..', 'design/assets/brand/wordmark-light.svg')).toString('base64');
+      assert.ok(svg.includes(wordmark), `${platform} ${language} ${scenes[index]} brand wordmark`);
+      assert.ok(svg.includes(index === 0 ? copy.promotions[0].screenshot_eyebrow : copy.promotions[index].eyebrow), `${platform} ${language} ${scenes[index]} screenshot eyebrow`);
       assert.ok(svg.includes(`font-family="${copy.font_family}"`), `${platform} ${language} font`);
       assert.ok(!svg.includes('undefined'), `${platform} ${language} missing artwork text`);
       if (index > 0 && simplifiedChineseTemplateLocales.includes(language)) {
