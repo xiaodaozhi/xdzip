@@ -16,6 +16,7 @@ Rectangle {
     readonly property bool supportsPreview: selectionCount === 1 && Boolean(detail.previewSupported)
     readonly property bool previewPending: preview.state === "loading" || preview.state === "password"
     signal previewRequested(string id)
+    signal previewContinued(string id)
     signal previewCancelled
     property int selectionCount: 0
     required property var previewSelectionEntries
@@ -162,6 +163,25 @@ Rectangle {
                                 color: panel.preview.state === "error" ? Theme.menuDanger : Theme.textSecondary
                                 horizontalAlignment: Text.AlignHCenter
                                 wrapMode: Text.Wrap
+                            }
+                            ArchiveAction {
+                                objectName: "contentPreviewRecovery"
+                                readonly property string actionKind: panel.preview.action || ""
+                                Layout.alignment: Qt.AlignHCenter
+                                visible: panel.previewActive && panel.supportsPreview && actionKind !== ""
+                                enabled: actionKind === "extract" ? panel.canExtract : panel.canPreview
+                                text: actionKind === "continue" ? qsTrId("preview.continue")
+                                      : actionKind === "retry" ? qsTrId("preview.refresh")
+                                      : qsTrId("preview.extract")
+                                onClicked: {
+                                    const id = String(panel.detail.id)
+                                    if (actionKind === "continue")
+                                        panel.previewContinued(id)
+                                    else if (actionKind === "retry")
+                                        panel.previewRequested(id)
+                                    else if (actionKind === "extract")
+                                        panel.extractRequested(id)
+                                }
                             }
                         }
                         ScrollView {

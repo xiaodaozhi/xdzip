@@ -1,6 +1,8 @@
 //! Authenticated in-memory previews. No temporary file or external application.
 use crate::{Archive, extraction::Password};
+use std::cell::Cell;
 use std::io::{self, Read, Seek, SeekFrom};
+use std::rc::Rc;
 use xdzip_codec_api::payload::{DecodeError, DecodedSink};
 use xdzip_codec_api::{Cancellation, ReadSource, ScanError};
 
@@ -9,6 +11,23 @@ pub const TEXT_BYTES: usize = 256 * 1024;
 /// Maximum complete encoded image content. Rendering has a separate pixel budget.
 pub const IMAGE_BYTES: usize = 16 * 1024 * 1024;
 const WORK_BYTES: u64 = 64 * 1024 * 1024;
+const EXTENDED_WORK_BYTES: u64 = 512 * 1024 * 1024;
+
+/// Automatic selection and explicitly requested sequential reads have separate ceilings.
+#[derive(Clone, Copy, Default)]
+pub enum Mode {
+    /// Bounded read started when the selection settles.
+    #[default]
+    Automatic,
+    /// Explicitly requested read of a format that may require sequential reconstruction.
+    Extended,
+}
+
+fn can_extend(format: xdzip_codec_api::Format) -> bool {
+    use xdzip_codec_api::Format;
+    matches!(format, Format::SevenZip | Format::Rar | Format::Cab)
+        || (format != Format::Tar && format.descriptor().container == "tar")
+}
 
 /// Complete verified content, with the source session and physical identity.
 pub struct Content {
@@ -35,40 +54,67 @@ struct Sink {
     bytes: zeroize::Zeroizing<Vec<u8>>,
     limit: usize,
     work: u64,
+    work_limit: u64,
+    precharged: u64,
     auxiliary: u64,
+    failure: Option<&'static str>,
 }
-impl DecodedSink for Sink {
-    fn write_chunk(&mut self, bytes: &[u8]) -> Result<(), DecodeError> {
-        self.work = self
+impl Sink {
+    fn charge_work(&mut self, bytes: u64) -> Result<(), DecodeError> {
+        let Some(work) = self
             .work
-            .checked_add(bytes.len() as u64)
-            .filter(|n| *n <= WORK_BYTES)
-            .ok_or(DecodeError::Limit)?;
+            .checked_add(bytes)
+            .filter(|n| *n <= self.work_limit)
+        else {
+            self.failure = Some("preview_work_limit");
+            return Err(DecodeError::Limit);
+        };
+        self.work = work;
+        Ok(())
+    }
+
+    fn append(&mut self, bytes: &[u8]) -> Result<(), DecodeError> {
         if self
             .bytes
             .len()
             .checked_add(bytes.len())
             .is_none_or(|n| n > self.limit)
         {
+            self.failure = Some("preview_limit");
             return Err(DecodeError::Limit);
         }
         self.bytes.extend_from_slice(bytes);
         Ok(())
     }
+}
+impl DecodedSink for Sink {
+    fn write_chunk(&mut self, bytes: &[u8]) -> Result<(), DecodeError> {
+        self.charge_work(bytes.len() as u64)?;
+        self.append(bytes)
+    }
     fn charge_skipped(&mut self, bytes: u64) -> Result<(), DecodeError> {
-        self.work = self
-            .work
-            .checked_add(bytes)
-            .filter(|n| *n <= WORK_BYTES)
-            .ok_or(DecodeError::Limit)?;
+        self.charge_work(bytes)?;
+        // Only work already admitted by this request can fund an exempt write.
+        self.precharged += bytes;
         Ok(())
     }
+    fn write_precharged_chunk(&mut self, bytes: &[u8]) -> Result<(), DecodeError> {
+        self.precharged = self
+            .precharged
+            .checked_sub(bytes.len() as u64)
+            .ok_or(DecodeError::Integrity)?;
+        self.append(bytes)
+    }
     fn charge_auxiliary(&mut self, bytes: u64) -> Result<(), DecodeError> {
-        self.auxiliary = self
+        let Some(amount) = self
             .auxiliary
             .checked_add(bytes)
             .filter(|n| *n <= 256 * 1024 * 1024)
-            .ok_or(DecodeError::Limit)?;
+        else {
+            self.failure = Some("preview_backend_limit");
+            return Err(DecodeError::Limit);
+        };
+        self.auxiliary = amount;
         Ok(())
     }
 }
@@ -76,11 +122,13 @@ struct Source<'a> {
     source: &'a mut dyn ReadSource,
     remaining: u64,
     control: &'a Cancellation,
+    exhausted: &'a Cell<bool>,
 }
 impl Read for Source<'_> {
     fn read(&mut self, output: &mut [u8]) -> io::Result<usize> {
         self.control.check().map_err(io::Error::other)?;
         if self.remaining == 0 && !output.is_empty() {
+            self.exhausted.set(true);
             return Err(io::Error::other(ScanError::Limit));
         }
         let len = output.len().min(self.remaining as usize);
@@ -286,7 +334,7 @@ fn image_dimensions(kind: u8, bytes: &[u8]) -> Result<(), &'static str> {
         || height > 16384
         || u64::from(width) * u64::from(height) > 33_554_432
     {
-        return Err("preview_limit");
+        return Err("preview_image_limit");
     }
     Ok(())
 }
@@ -298,6 +346,17 @@ impl Archive {
         id: u64,
         password: Option<&Password>,
         control: &Cancellation,
+    ) -> Result<Content, &'static str> {
+        self.preview_with_mode(id, password, control, Mode::Automatic)
+    }
+
+    /// Read one preview under its automatic or explicit sequential budget.
+    pub fn preview_with_mode(
+        &self,
+        id: u64,
+        password: Option<&Password>,
+        control: &Cancellation,
+        mode: Mode,
     ) -> Result<Content, &'static str> {
         control.check().map_err(|_| "cancelled")?;
         let entry = self.entry(id).map_err(|_| "source_changed")?;
@@ -313,19 +372,51 @@ impl Archive {
         if entry.size > limit as u64 {
             return Err("preview_limit");
         }
+        let sequential = can_extend(self.format);
+        let extended = matches!(mode, Mode::Extended);
+        if extended && !sequential {
+            return Err("preview_unsupported");
+        }
+        let work_limit = if extended {
+            EXTENDED_WORK_BYTES
+        } else {
+            WORK_BYTES
+        };
+        let tar_work = Rc::new(Cell::new(work_limit));
+        let exhausted = Cell::new(false);
+        let explain = |error, reason: Option<&'static str>| {
+            if error != DecodeError::Limit {
+                return crate::task_interaction::decoding(error);
+            }
+            if exhausted.get() {
+                return "preview_read_limit";
+            }
+            if tar_work.get() == 0 || reason == Some("preview_work_limit") {
+                return if sequential && !extended {
+                    "preview_continue"
+                } else {
+                    "preview_work_limit"
+                };
+            }
+            reason.unwrap_or("preview_backend_limit")
+        };
         let mut source = self.source.fork().map_err(|_| "source_changed")?;
         let mut bounded = Source {
             source: source.file(),
             remaining: 256 * 1024 * 1024,
             control,
+            exhausted: &exhausted,
         };
         let secret = password.or(self.password.as_ref()).map(Password::expose);
-        let mut decoder = if self.disk.is_some() {
+        let zip = self.format == xdzip_codec_api::Format::Zip;
+        let mut decoder = if zip {
             xdzip_codec_zip::ZipCodec.open_selected_payload(
                 &mut bounded,
                 std::slice::from_ref(&entry),
                 control,
             )
+        } else if let Some(tar) = xdzip_codec_tar::TarCodec::for_format(self.format) {
+            tar.open_preview_payload(&mut bounded, &self.rows, control, Rc::clone(&tar_work))
         } else {
             crate::formats::codec(self.format).open_payload_with_password(
                 &mut bounded,
@@ -334,16 +425,19 @@ impl Archive {
                 secret,
             )
         }
-        .map_err(crate::task_interaction::decoding)?;
+        .map_err(|error| explain(error, zip.then_some("preview_metadata_limit")))?;
         let mut sink = Sink {
             bytes: zeroize::Zeroizing::new(Vec::new()),
             limit,
             work: 0,
+            work_limit,
+            precharged: 0,
             auxiliary: 0,
+            failure: None,
         };
         decoder
             .decode_with_password(&entry, &mut sink, control, secret)
-            .map_err(crate::task_interaction::decoding)?;
+            .map_err(|error| explain(error, sink.failure))?;
         drop(decoder);
         control.check().map_err(|_| "cancelled")?;
         self.source.validate().map_err(|_| "source_changed")?;
@@ -417,11 +511,108 @@ mod tests {
             bytes: zeroize::Zeroizing::new(Vec::new()),
             limit: 3,
             work: 0,
+            work_limit: WORK_BYTES,
+            precharged: 0,
             auxiliary: 0,
+            failure: None,
         };
         assert_eq!(sink.write_chunk(b"four"), Err(DecodeError::Limit));
         assert!(sink.bytes.is_empty());
         assert_eq!(sink.charge_skipped(WORK_BYTES + 1), Err(DecodeError::Limit));
+    }
+    #[test]
+    fn preview_charges_prepaid_output_once_and_keeps_its_own_ceiling() {
+        let mut sink = Sink {
+            bytes: zeroize::Zeroizing::new(Vec::new()),
+            limit: 5,
+            work: 0,
+            work_limit: WORK_BYTES,
+            precharged: 0,
+            auxiliary: 0,
+            failure: None,
+        };
+        assert_eq!(
+            sink.write_precharged_chunk(b"x"),
+            Err(DecodeError::Integrity)
+        );
+        sink.charge_skipped(WORK_BYTES - 1).unwrap();
+        sink.write_precharged_chunk(b"abc").unwrap();
+        assert_eq!(sink.work, WORK_BYTES - 1);
+        sink.write_chunk(b"d").unwrap();
+        assert_eq!(sink.write_chunk(b"x"), Err(DecodeError::Limit));
+        assert_eq!(sink.failure, Some("preview_work_limit"));
+        assert_eq!(sink.write_precharged_chunk(b"ef"), Err(DecodeError::Limit));
+        assert_eq!(sink.failure, Some("preview_limit"));
+        assert_eq!(sink.bytes.as_slice(), b"abcd");
+    }
+
+    #[test]
+    fn compressed_tar_preparation_and_selected_read_share_the_preview_budget() {
+        use std::io::Write;
+        fn header(name: &[u8], size: usize) -> [u8; 512] {
+            let mut block = [0; 512];
+            block[..name.len()].copy_from_slice(name);
+            block[124..135].copy_from_slice(format!("{size:011o}").as_bytes());
+            block[148..156].fill(b' ');
+            block[156] = b'0';
+            block[257..265].copy_from_slice(b"ustar\x0000");
+            let checksum: u32 = block.iter().map(|byte| u32::from(*byte)).sum();
+            block[148..154].copy_from_slice(format!("{checksum:06o}").as_bytes());
+            block[154] = 0;
+            block
+        }
+
+        let root = std::env::temp_dir().join(format!(
+            "xdzip-preview-tar-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir(&root).unwrap();
+        let path = root.join("owned.tar.gz");
+        let mut encoder = flate2::write::GzEncoder::new(
+            std::fs::File::create(&path).unwrap(),
+            flate2::Compression::fast(),
+        );
+        let block = [0; 64 * 1024];
+        let prefix_blocks = 33 * 16;
+        encoder
+            .write_all(&header(b"first.bin", prefix_blocks * block.len()))
+            .unwrap();
+        for _ in 0..prefix_blocks {
+            encoder.write_all(&block).unwrap();
+        }
+        encoder.write_all(&header(b"last.txt", 4)).unwrap();
+        let mut data = [0; 1536];
+        data[..4].copy_from_slice(b"text");
+        encoder.write_all(&data).unwrap();
+        encoder.finish().unwrap();
+
+        let control = Cancellation::default();
+        let archive = Archive::open(&path, &control).unwrap();
+        assert_eq!(
+            archive.preview(2, None, &control).unwrap_err(),
+            "preview_continue"
+        );
+        assert_eq!(
+            archive
+                .preview_with_mode(2, None, &control, Mode::Extended)
+                .unwrap()
+                .bytes,
+            b"text"
+        );
+        control.cancel();
+        assert_eq!(
+            archive
+                .preview_with_mode(2, None, &control, Mode::Extended)
+                .unwrap_err(),
+            "cancelled"
+        );
+        drop(archive);
+        std::fs::remove_file(path).unwrap();
+        std::fs::remove_dir(root).unwrap();
     }
     #[test]
     fn actual_preview_checks_physical_identity_password_integrity_and_cancellation() {
@@ -491,7 +682,7 @@ mod tests {
         png.extend_from_slice(&16384u32.to_be_bytes());
         png.extend_from_slice(&16384u32.to_be_bytes());
         png.extend([0; 9]);
-        assert_eq!(image_dimensions(2, &png), Err("preview_limit"));
+        assert_eq!(image_dimensions(2, &png), Err("preview_image_limit"));
         assert_eq!(image_dimensions(2, b"<svg>"), Err("preview_unsupported"));
         assert_eq!(
             image_dimensions(3, &[0xff, 0xd8, 0xff, 0xe0, 0xff, 0xff]),

@@ -48,6 +48,24 @@ pub fn has_empty_gzip_marker(
 }
 
 impl TarCodec {
+    /// Select the TAR reader for an already identified format.
+    pub fn for_format(format: Format) -> Option<Self> {
+        let filter = match format {
+            Format::Tar => Filter::Identity,
+            Format::TarGzip => Filter::Gzip,
+            Format::TarBzip2 => Filter::Bzip2,
+            Format::TarLzma => Filter::Lzma,
+            Format::TarLzip => Filter::Lzip,
+            Format::TarXz => Filter::Xz,
+            Format::TarLz4 => Filter::Lz4,
+            Format::TarZstd => Filter::Zstd,
+            Format::TarCompress => Filter::Compress,
+            Format::TarBrotli => Filter::Brotli,
+            _ => return None,
+        };
+        Some(Self { filter })
+    }
+
     /// Container capability for this specific filter.
     pub const fn format(&self) -> Format {
         match self.filter {
@@ -141,6 +159,40 @@ impl TarCodec {
         }
         Ok((rows, offsets))
     }
+
+    /// Revalidate the TAR index for a selected preview without reading unrelated plain
+    /// payloads. Compressed TAR shares one decoded-byte quota across revalidation and delivery.
+    pub fn open_preview_payload<'a>(
+        &self,
+        source: &'a mut dyn ReadSource,
+        snapshot: &[Entry],
+        control: &'a Cancellation,
+        work: Rc<Cell<u64>>,
+    ) -> Result<Box<dyn PayloadReader + 'a>, DecodeError> {
+        if matches!(self.filter, Filter::Identity) {
+            let mut input = PlainInput::new(source, control).map_err(decode_error)?;
+            let (rows, offsets) = scan(&mut input, Format::Tar, ScanLimits::default())
+                .map_err(|error| decode_error(input.failure.unwrap_or(error)))?;
+            if rows != snapshot {
+                return Err(DecodeError::Integrity);
+            }
+            return Ok(Box::new(PlainPayload {
+                input,
+                rows,
+                offsets,
+            }));
+        }
+        let (rows, offsets) =
+            self.verified_payload(source, snapshot, control, Some(work.clone()))?;
+        Ok(Box::new(Reader {
+            stream: self
+                .stream(source, control, STREAM_LIMIT)
+                .map_err(decode_error)?
+                .with_output_budget(work),
+            rows,
+            offsets,
+        }))
+    }
     /// Own a restricted inner source and share separate preparation/delivery quotas.
     pub fn open_payload_owned<'a>(
         &self,
@@ -194,6 +246,93 @@ fn skip(stream: &mut Stream<'_>, mut count: u64) -> Result<(), ScanError> {
         count -= take as u64;
     }
     Ok(())
+}
+
+trait ScanInput: Read {
+    fn scan_control(&self) -> &Cancellation;
+    fn scan_position(&self) -> u64;
+    fn skip_bytes(&mut self, count: u64) -> Result<(), ScanError>;
+}
+
+impl ScanInput for Stream<'_> {
+    fn scan_control(&self) -> &Cancellation {
+        self.control()
+    }
+    fn scan_position(&self) -> u64 {
+        self.position()
+    }
+    fn skip_bytes(&mut self, count: u64) -> Result<(), ScanError> {
+        skip(self, count)
+    }
+}
+
+struct PlainInput<'a> {
+    source: &'a mut dyn ReadSource,
+    control: &'a Cancellation,
+    length: u64,
+    position: u64,
+    failure: Option<ScanError>,
+}
+
+impl<'a> PlainInput<'a> {
+    fn new(source: &'a mut dyn ReadSource, control: &'a Cancellation) -> Result<Self, ScanError> {
+        use std::io::SeekFrom;
+        let length = source
+            .seek(SeekFrom::End(0))
+            .map_err(|error| ScanError::from_source_error(&error))?;
+        source
+            .seek(SeekFrom::Start(0))
+            .map_err(|error| ScanError::from_source_error(&error))?;
+        Ok(Self {
+            source,
+            control,
+            length,
+            position: 0,
+            failure: None,
+        })
+    }
+
+    fn seek_to(&mut self, position: u64) -> Result<(), ScanError> {
+        self.control.check()?;
+        if position > self.length {
+            return Err(ScanError::Invalid);
+        }
+        let actual = self
+            .source
+            .seek(std::io::SeekFrom::Start(position))
+            .map_err(|error| ScanError::from_source_error(&error))?;
+        if actual != position {
+            return Err(ScanError::Invalid);
+        }
+        self.position = position;
+        Ok(())
+    }
+}
+
+impl Read for PlainInput<'_> {
+    fn read(&mut self, bytes: &mut [u8]) -> std::io::Result<usize> {
+        let count = (self.length - self.position).min(bytes.len() as u64) as usize;
+        let read = self
+            .control
+            .check()
+            .map_err(std::io::Error::other)
+            .and_then(|()| self.source.read(&mut bytes[..count]))
+            .inspect_err(|error| self.failure = Some(ScanError::from_source_error(error)))?;
+        self.position += read as u64;
+        Ok(read)
+    }
+}
+
+impl ScanInput for PlainInput<'_> {
+    fn scan_control(&self) -> &Cancellation {
+        self.control
+    }
+    fn scan_position(&self) -> u64 {
+        self.position
+    }
+    fn skip_bytes(&mut self, count: u64) -> Result<(), ScanError> {
+        self.seek_to(self.position.checked_add(count).ok_or(ScanError::Invalid)?)
+    }
 }
 fn padded(size: u64) -> Result<u64, ScanError> {
     size.checked_add(511)
@@ -256,7 +395,7 @@ fn validate_global_comments(mut data: &[u8]) -> Result<(), ScanError> {
     Ok(())
 }
 fn scan(
-    stream: &mut Stream<'_>,
+    stream: &mut impl ScanInput,
     format: Format,
     limits: ScanLimits,
 ) -> Result<(Vec<Entry>, Vec<u64>), ScanError> {
@@ -297,7 +436,7 @@ fn scan(
                         &mut rows,
                         &legacy,
                         false,
-                        stream.control(),
+                        stream.scan_control(),
                         limits,
                     )?;
                     return Ok((rows, offsets));
@@ -324,7 +463,7 @@ fn scan(
             stream
                 .read_exact(&mut data)
                 .map_err(|_| ScanError::Invalid)?;
-            skip(stream, padded(size)? - size)?;
+            stream.skip_bytes(padded(size)? - size)?;
             if kind == b'g' {
                 // Git archives carry their commit in a global comment. Only this
                 // inert annotation is admitted; never ignore global path, size,
@@ -427,7 +566,7 @@ fn scan(
         let warning =
             next_special || !(matches!(kind, 0 | b'0') || directory) || (directory && size != 0);
         legacy.push(unlabelled);
-        offsets.push(stream.position());
+        offsets.push(stream.scan_position());
         rows.push(Entry {
             details: xdzip_codec_api::EntryDetails {
                 attributes: record::number(&header.0[100..108])
@@ -464,7 +603,7 @@ fn scan(
             warning,
             format,
         });
-        skip(stream, padded(size)?)?;
+        stream.skip_bytes(padded(size)?)?;
         extensions = 0;
         local_extensions = 0;
         next_special = false;
@@ -484,6 +623,11 @@ impl MetadataCodec for TarCodec {
 }
 struct Reader<'a> {
     stream: Stream<'a>,
+    rows: Vec<Entry>,
+    offsets: Vec<u64>,
+}
+struct PlainPayload<'a> {
+    input: PlainInput<'a>,
     rows: Vec<Entry>,
     offsets: Vec<u64>,
 }
@@ -535,21 +679,48 @@ impl PayloadReader for Reader<'_> {
             return Err(decode_error(e));
         }
         result.map_err(decode_error)?;
-        let mut remaining = entry.size;
-        let mut bytes = [0; 64 * 1024];
-        while remaining != 0 {
-            control.check().map_err(decode_error)?;
-            let count = remaining.min(bytes.len() as u64) as usize;
-            if self.stream.read_exact(&mut bytes[..count]).is_err() {
-                return Err(decode_error(
-                    self.stream.failure().unwrap_or(ScanError::Invalid),
-                ));
-            }
-            sink.write_chunk(&bytes[..count])?;
-            remaining -= count as u64;
-        }
-        Ok(())
+        deliver(&mut self.stream, entry.size, sink, control)
+            .map_err(|error| self.stream.failure().map_or(error, decode_error))
     }
+}
+
+impl PayloadReader for PlainPayload<'_> {
+    fn decode(
+        &mut self,
+        entry: &Entry,
+        sink: &mut dyn DecodedSink,
+        control: &Cancellation,
+    ) -> Result<(), DecodeError> {
+        let at = usize::try_from(entry.id.get() - 1).map_err(|_| DecodeError::Integrity)?;
+        if self.rows.get(at) != Some(entry) {
+            return Err(DecodeError::Integrity);
+        }
+        if !entry.payload_supported() {
+            return Err(DecodeError::Unsupported);
+        }
+        self.input.seek_to(self.offsets[at]).map_err(decode_error)?;
+        deliver(&mut self.input, entry.size, sink, control)
+            .map_err(|error| self.input.failure.map_or(error, decode_error))
+    }
+}
+
+fn deliver(
+    reader: &mut impl Read,
+    mut remaining: u64,
+    sink: &mut dyn DecodedSink,
+    control: &Cancellation,
+) -> Result<(), DecodeError> {
+    let mut bytes = [0; 64 * 1024];
+    while remaining != 0 {
+        control.check().map_err(decode_error)?;
+        let count = remaining.min(bytes.len() as u64) as usize;
+        reader
+            .read_exact(&mut bytes[..count])
+            .map_err(|_| DecodeError::Integrity)?;
+        sink.write_chunk(&bytes[..count])?;
+        remaining -= count as u64;
+    }
+    Ok(())
 }
 
 #[cfg(test)]

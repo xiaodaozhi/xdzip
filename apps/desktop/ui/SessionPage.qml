@@ -572,6 +572,7 @@ Item {
             previewActive: root.separatePreviewVisible
             canPreview: reader.canPreview
             onPreviewRequested: id => reader.requestPreview(id)
+            onPreviewContinued: id => reader.continueContentPreview(id)
             onPreviewCancelled: reader.cancelContentPreview()
             selectionCount: reader.selectedCount
             previewSelectionEntries: root.previewSelectionEntries
@@ -2021,6 +2022,7 @@ Item {
                 previewActive: root.inlinePreviewVisible
                 canPreview: reader.canPreview
                 onPreviewRequested: id => reader.requestPreview(id)
+                onPreviewContinued: id => reader.continueContentPreview(id)
                 onPreviewCancelled: reader.cancelContentPreview()
                 selectionCount: reader.selectedCount
                 previewSelectionEntries: root.previewSelectionEntries

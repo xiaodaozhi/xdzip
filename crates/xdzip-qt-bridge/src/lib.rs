@@ -79,6 +79,7 @@ mod ffi {
         shell_layout: u8,
         conflict: u8,
         allow_high_ratio: bool,
+        extended_preview: bool,
     }
     struct Row {
         id: String,
@@ -481,6 +482,11 @@ impl CommandClient {
                 session: command.session,
                 entry: command.offset,
                 password: if command.all { opening_password } else { None },
+                mode: if command.extended_preview {
+                    xdzip_runtime::preview::Mode::Extended
+                } else {
+                    xdzip_runtime::preview::Mode::Automatic
+                },
             },
             ffi::CommandKind::PublishExport => Command::PublishExport {
                 source: command.text,
@@ -1152,6 +1158,7 @@ mod tests {
                 shell_layout: 0,
                 conflict: 0,
                 allow_high_ratio: false,
+                extended_preview: false,
             }
         }
         let mut runtime = new_runtime().unwrap();
@@ -1263,6 +1270,7 @@ mod tests {
             shell_layout: 0,
             conflict: 0,
             allow_high_ratio: false,
+            extended_preview: false,
         };
         assert!(client.submit(invalid).status == ffi::Admission::Invalid);
         assert!(!client.respond_password(0, 0, String::new()));

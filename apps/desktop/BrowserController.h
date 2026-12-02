@@ -212,6 +212,7 @@ class BrowserController : public QObject {
                m_model.selectedCount() == 1 && m_detail.value("previewSupported").toBool();
     }
     Q_INVOKABLE void requestPreview(const QString &id);
+    Q_INVOKABLE void continueContentPreview(const QString &id);
     void clearContentPreview();
     Q_INVOKABLE void hideContentPreview();
     Q_INVOKABLE void cancelContentPreview();
@@ -525,12 +526,14 @@ class BrowserController : public QObject {
     void prepareExtractionIntent(bool all, const QStringList &selectors,
                                  std::optional<QuickExtraction> quick);
     void presentExtractionIntent(bool all, const std::optional<QuickExtraction> &quick);
-    void startContentPreview(quint64 entry, const QString &password = {}, bool supplied = false);
+    void startContentPreview(quint64 entry, const QString &password = {}, bool supplied = false,
+                             bool extended = false);
     void submitContentPreview();
     void receiveContentPreview(const xdzip::reader::Event &event);
     QVariantMap m_contentPreview;
     quint64 m_previewEntry = 0, m_previewRequest = 0;
     int m_previewAttempts = 0;
+    bool m_previewExtended = false;
     quint8 m_previewKind = 0;
     QByteArray m_previewBytes;
     std::optional<xdzip::reader::Command> m_waitingPreview;
