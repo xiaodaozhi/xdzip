@@ -60,23 +60,49 @@ class SnapStoreTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'bytes'):
             snap_store.read_candidate(self.directory, self.source)
 
-    def test_direct_stable_upload_records_only_hash_matched_store_revision(self):
+    def test_upload_releases_and_verifies_both_channels(self):
         previous = {**self.entry, 'revision': 8, 'download': {'sha3-384': 'b' * 96}}
-        with (patch.object(snap_store, 'stable_entry', side_effect=[previous, previous, self.entry]),
+        with (patch.object(snap_store, 'channel_entries', side_effect=[{'stable': previous},
+                     {'stable': self.entry}, {'stable': self.entry, 'beta': self.entry}]),
               patch.object(snap_store.time, 'sleep'), patch.object(snap_store.subprocess, 'run') as run):
             snap_store.publish_stable(self.directory, self.source, 'v0.3.1')
-        run.assert_called_once_with(['snapcraft', 'upload', str(self.package), '--release=latest/stable'], check=True)
+        run.assert_called_once_with(['snapcraft', 'upload', str(self.package),
+                                     '--release=latest/stable,latest/beta'], check=True)
         self.assertIn('Store revision: **9**', self.summary.read_text())
 
-    def test_stable_retry_reuses_published_bytes(self):
-        with (patch.object(snap_store, 'stable_entry', return_value=self.entry),
+    def test_retry_reuses_published_revision_on_both_channels(self):
+        with (patch.object(snap_store, 'channel_entries', return_value={'stable': self.entry, 'beta': self.entry}),
               patch.object(snap_store.subprocess, 'run') as run):
             snap_store.publish_stable(self.directory, self.source, 'v0.3.1')
         run.assert_not_called()
         self.assertIn('Store revision: **9**', self.summary.read_text())
 
+    def test_partial_publication_releases_existing_revision_to_other_channel(self):
+        for existing, missing in [('stable', 'beta'), ('beta', 'stable')]:
+            with (self.subTest(existing=existing),
+                  patch.object(snap_store, 'channel_entries', side_effect=[{existing: self.entry},
+                               {'stable': self.entry, 'beta': self.entry}]),
+                  patch.object(snap_store.subprocess, 'run') as run):
+                snap_store.publish_stable(self.directory, self.source, 'v0.3.1')
+                run.assert_called_once_with(['snapcraft', 'release', 'xdzip', '9', f'latest/{missing}'], check=True)
+
+    def test_equal_bytes_with_different_revisions_converge_to_stable_revision(self):
+        other = {**self.entry, 'revision': 10}
+        with (patch.object(snap_store, 'channel_entries', side_effect=[{'stable': self.entry, 'beta': other},
+                           {'stable': self.entry, 'beta': self.entry}]),
+              patch.object(snap_store.subprocess, 'run') as run):
+            snap_store.publish_stable(self.directory, self.source, 'v0.3.1')
+        run.assert_called_once_with(['snapcraft', 'release', 'xdzip', '9', 'latest/beta'], check=True)
+
+    def test_different_revisions_are_not_accepted(self):
+        other = {**self.entry, 'revision': 10}
+        with (patch.object(snap_store, 'channel_entries', return_value={'stable': self.entry, 'beta': other}),
+              patch.object(snap_store.time, 'sleep')):
+            with self.assertRaisesRegex(ValueError, 'same expected Snap revision'):
+                snap_store.wait_for_channels(self.sha3, '0.3.1')
+
     def test_wrong_and_prerelease_tags_reject_upload(self):
-        with patch.object(snap_store, 'stable_entry') as store:
+        with patch.object(snap_store, 'channel_entries') as store:
             for tag in ('v0.3.2', 'v0.3.1-beta.1'):
                 with self.subTest(tag=tag), self.assertRaisesRegex(ValueError, 'stable release tag'):
                     snap_store.publish_stable(self.directory, self.source, tag)

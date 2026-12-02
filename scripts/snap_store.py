@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Publish the Snap from the verified GitHub Release directly to latest/stable."""
+"""Publish the verified GitHub Release Snap to stable and beta."""
 
 import argparse
 import hashlib
@@ -35,18 +35,19 @@ def read_candidate(directory, source_revision):
     return package, version, sha256.hexdigest(), sha3.hexdigest()
 
 
-def stable_entry():
+def channel_entries():
     request = Request('https://api.snapcraft.io/v2/snaps/info/xdzip', headers={
         'Snap-Device-Series': '16', 'Snap-Device-Architecture': 'amd64',
     })
     with urlopen(request, timeout=15) as response:
         entries = json.load(response)['channel-map']
+    channels = {}
     for entry in entries:
         channel = entry['channel']
-        if (channel['track'] == 'latest' and channel['risk'] == 'stable' and
+        if (channel['track'] == 'latest' and channel['risk'] in ('stable', 'beta') and
                 channel['architecture'] == 'amd64' and not channel.get('branch')):
-            return entry
-    return None
+            channels[channel['risk']] = entry
+    return channels
 
 
 def matches(entry, sha3, version):
@@ -54,17 +55,19 @@ def matches(entry, sha3, version):
             type(entry['revision']) is int and entry['revision'] > 0 and entry['version'] == version)
 
 
-def wait_for_stable(sha3, version):
+def wait_for_channels(sha3, version):
     for attempt in range(12):
         if attempt:
             time.sleep(5)
         try:
-            entry = stable_entry()
+            entries = channel_entries()
         except OSError:
             continue
-        if matches(entry, sha3, version):
-            return entry
-    raise ValueError('Store did not report the expected Snap on latest/stable')
+        stable, beta = entries.get('stable'), entries.get('beta')
+        if (matches(stable, sha3, version) and matches(beta, sha3, version) and
+                stable['revision'] == beta['revision']):
+            return stable['revision']
+    raise ValueError('Store did not report the same expected Snap revision on latest/stable and latest/beta')
 
 
 def summary(message):
@@ -77,12 +80,21 @@ def publish_stable(directory, source_revision, tag):
     package, version, sha256, sha3 = read_candidate(directory, source_revision)
     if not re.fullmatch(r'v[0-9]+\.[0-9]+\.[0-9]+', tag) or tag != f'v{version}':
         raise ValueError('The Snap receipt does not match the stable release tag')
-    entry = stable_entry()
-    if not matches(entry, sha3, version):
-        subprocess.run(['snapcraft', 'upload', str(package), '--release=latest/stable'], check=True)
-        entry = wait_for_stable(sha3, version)
-    revision = entry['revision']
-    summary(f'### XDZip {version} amd64 on `latest/stable`\n\n'
+    entries = channel_entries()
+    stable, beta = entries.get('stable'), entries.get('beta')
+    stable_matches = matches(stable, sha3, version)
+    beta_matches = matches(beta, sha3, version)
+    if stable_matches and beta_matches and stable['revision'] == beta['revision']:
+        revision = stable['revision']
+    elif stable_matches or beta_matches:
+        entry = stable if stable_matches else beta
+        missing = 'latest/beta' if stable_matches else 'latest/stable'
+        subprocess.run(['snapcraft', 'release', 'xdzip', str(entry['revision']), missing], check=True)
+        revision = wait_for_channels(sha3, version)
+    else:
+        subprocess.run(['snapcraft', 'upload', str(package), '--release=latest/stable,latest/beta'], check=True)
+        revision = wait_for_channels(sha3, version)
+    summary(f'### XDZip {version} amd64 on `latest/stable` and `latest/beta`\n\n'
             f'- Store revision: **{revision}**\n- Source: `{source_revision}`\n- SHA-256: `{sha256}`\n')
 
 

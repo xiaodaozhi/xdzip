@@ -6,17 +6,17 @@
 
 ## 准备并发布修订
 
-从 `main` 按[正式发行流程](../../engineering/release-runbook.md#触发并核验发行)运行 [Release](https://github.com/xiaodaozhi/xdzip/actions/workflows/release.yml)，选择稳定版标签。Linux 任务复用同一次原生构建的程序和 Qt SDK 生成 amd64 strict Snap，检查 `core24`、锁定依赖、成品加载和离屏启动。正式发布任务沿用 `release-signing` 的审批，在发布 GitHub Release 后直接上传成品到 `latest/stable`。商店审核通过后按下载哈希核对修订号，运行摘要记录源码提交和包的 SHA-256。候选或预发行运行跳过商店发布。
+从 `main` 按[正式发行流程](../../engineering/release-runbook.md#触发并核验发行)运行 [Release](https://github.com/xiaodaozhi/xdzip/actions/workflows/release.yml)，选择稳定版标签。Linux 任务复用同一次原生构建的程序和 Qt SDK 生成 amd64 strict Snap，检查 `core24`、锁定依赖、成品加载和离屏启动。正式发布任务沿用 `release-signing` 的审批，在发布 GitHub Release 后将成品同时发布到 `latest/stable` 和 `latest/beta`。商店审核通过后分别核对两个渠道的下载哈希、版本及相同的修订号，运行摘要记录源码提交和包的 SHA-256。候选或预发行运行跳过商店发布。
 
-把 `SNAPCRAFT_STORE_CREDENTIALS` 保存在 GitHub 的 `release-signing` 环境中。凭据限定为 `--snaps=xdzip --channels=latest/stable --acls=package_access,package_push,package_release`，并设置到期时间。可用 `gh secret set SNAPCRAFT_STORE_CREDENTIALS --env release-signing --repo xiaodaozhi/xdzip` 从标准输入写入凭据文件的内容。 [凭据导出参数](https://ubuntu.com/docs/snapcraft/latest/reference/commands/export-login/)
+把 `SNAPCRAFT_STORE_CREDENTIALS` 保存在 GitHub 的 `release-signing` 环境中。凭据限定为 `--snaps=xdzip --channels=latest/stable,latest/beta --acls=package_access,package_push,package_release`，并设置到期时间。可用 `gh secret set SNAPCRAFT_STORE_CREDENTIALS --env release-signing --repo xiaodaozhi/xdzip` 从标准输入写入凭据文件的内容。 [凭据导出参数](https://ubuntu.com/docs/snapcraft/latest/reference/commands/export-login/)
 
 如果当前终端已导出旧凭据，请用 `env -u SNAPCRAFT_STORE_CREDENTIALS snapcraft export-login` 开始导出命令，避免旧变量阻止重新认证。
 
 ### 手动发布
 
 1. 冻结已批准的源码提交，按 [Snap 验证流程](../../qa/README.md#snap-候选包的运行库检查)使用现有 Linux 部署和 Snap 打包脚本生成候选。针对该包核对安装入口、基础包依赖、清单、许可证通知及对应源码入口。 [发行许可复核](../../qa/release-review.md)
-2. 用 `snapcraft upload <安装包路径> --release=latest/stable` 上传已核验的 `.snap`。如果 Canonical 要求人工审核，在[渠道后台](https://snapcraft.io/xdzip/releases)查看结果。审核通过后可重试失败的发布任务，流程会识别已经公开的同一成品。 [Canonical 上传命令](https://ubuntu.com/docs/snapcraft/9/reference/commands/upload/)
-3. 如果已上传但尚未发布，用 `snapcraft revisions xdzip` 核对修订，再用 `snapcraft release xdzip <修订号> latest/stable` 发布。用 `snap info xdzip` 核对公开渠道。需要撤回时，先核对渠道回退关系和对已安装用户的影响。 [Canonical 发布命令](https://ubuntu.com/docs/snapcraft/9/reference/commands/release/)
+2. 用 `snapcraft upload <安装包路径> --release=latest/stable,latest/beta` 上传已核验的 `.snap`。如果 Canonical 要求人工审核，在[渠道后台](https://snapcraft.io/xdzip/releases)查看结果。审核通过后可重试失败的发布任务，流程会识别已公开的成品，并将相同修订发布到缺少的渠道。 [Canonical 上传命令](https://ubuntu.com/docs/snapcraft/9/reference/commands/upload/)
+3. 如果已上传但尚未发布，用 `snapcraft revisions xdzip` 核对修订，再用 `snapcraft release xdzip <修订号> latest/stable,latest/beta` 发布。用 `snap info xdzip` 核对公开渠道。需要撤回时，先核对渠道回退关系和对已安装用户的影响。 [Canonical 发布命令](https://ubuntu.com/docs/snapcraft/9/reference/commands/release/)
 
 ## 准备文案和图片
 
