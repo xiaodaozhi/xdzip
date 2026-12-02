@@ -583,7 +583,7 @@ jobs:
             fi
           fi
           python3 scripts/publish-release.py --directory build/assembled --notes-file "release-policy/release-notes/${RELEASE_TAG#v}.md" --tag "$RELEASE_TAG" --repository "$GITHUB_REPOSITORY" "$publication" --include-intel
-      - name: Upload and verify the tagged Snap on latest/stable
+      - name: Upload and verify the tagged Snap on stable and beta
         if: needs.resolve.outputs.snap_stable == 'true'
         env:
           RELEASE_TAG: ${{ inputs.tag }}
