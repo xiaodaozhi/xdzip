@@ -48,6 +48,7 @@
       "fileActionGap": 6.4,
       "fileSelectionGap": 12,
       "fileRowHeight": 45,
+      "inspectorScrollbarRightInset": 1,
       "sortIndicatorGap": 6,
       "columnResizeHitWidth": 8,
       "columnMinimumWidth": 64,

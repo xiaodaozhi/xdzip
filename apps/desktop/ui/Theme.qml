@@ -392,6 +392,7 @@ QtObject {
     readonly property real mainFileActionGap: 6.4
     readonly property real mainFileSelectionGap: 12
     readonly property real mainFileRowHeight: 45
+    readonly property real mainInspectorScrollbarRightInset: 1
     readonly property real mainSortIndicatorGap: 6
     readonly property real mainColumnResizeHitWidth: 8
     readonly property real mainColumnMinimumWidth: 64

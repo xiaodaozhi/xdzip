@@ -107,6 +107,17 @@ def audit(directory):
         record('preview.left', preview['x'] - named('archiveInspector')['x'], geometry['inspectorLeftInset'])
         extract = named('inspectorExtract')
         scroll = named('inspectorScroll')
+        inspector = named('archiveInspector')
+        track = named('inspectorVerticalScrollBar')
+        inspector_right = inspector['x'] + inspector['width']
+        track_right = track['x'] + track['width']
+        preview_right = preview['x'] + preview['width']
+        modified = named('inspectorPropertyValue2')
+        record('preview.rightInset', inspector_right - preview_right, geometry['inspectorRightInset'])
+        record('preview.scrollTrackRightInset', inspector_right - track_right,
+               layout['main']['interaction']['inspectorScrollbarRightInset'], .05)
+        record('preview.scrollTrackClearsCard', track['x'] >= preview_right, True)
+        record('preview.scrollTrackClearsModified', track['x'] >= modified['x'] + modified['width'], True)
         record('preview.actionInScrollContent', extract['path'].startswith(scroll['path'] + '/'), True)
 
         for row_index in range(9):
