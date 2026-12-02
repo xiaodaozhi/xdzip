@@ -47,6 +47,7 @@
       "iconButtonSize": 28,
       "fileActionGap": 6.4,
       "fileSelectionGap": 12,
+      "fileRowHeight": 45,
       "sortIndicatorGap": 6,
       "columnResizeHitWidth": 8,
       "columnMinimumWidth": 64,

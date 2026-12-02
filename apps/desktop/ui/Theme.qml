@@ -391,6 +391,7 @@ QtObject {
     readonly property real mainIconButtonSize: 28
     readonly property real mainFileActionGap: 6.4
     readonly property real mainFileSelectionGap: 12
+    readonly property real mainFileRowHeight: 45
     readonly property real mainSortIndicatorGap: 6
     readonly property real mainColumnResizeHitWidth: 8
     readonly property real mainColumnMinimumWidth: 64
@@ -446,8 +447,6 @@ QtObject {
     readonly property real mainInspectorWidth: 257.98449612
     readonly property real mainPaneHeaderHeight: 45.64341085
     readonly property real mainTableHeaderHeight: 33.73643411
-    readonly property real mainFolderRowHeight: 42.99741602
-    readonly property real mainFileRowHeight: 44.65116279
     readonly property real mainFileIconSize: 31.75193798
     readonly property real mainPhotoSize: 29.10594315
     readonly property real mainCheckboxSize: 15.87596899

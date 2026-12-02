@@ -8706,6 +8706,20 @@ QtObject {
                                        QStringLiteral("localized-main-%1-%2-%3")
                                            .arg(language, dark ? "dark" : "light")
                                            .arg(scale)));
+
+        QQuickItem *directoryRow = nullptr;
+        QQuickItem *fileRow = nullptr;
+        QTRY_VERIFY((directoryRow = findVisual(window->contentItem(), "entry-2-0")));
+        QTRY_VERIFY((fileRow = findVisual(window->contentItem(), "entry-3-0")));
+        QVERIFY(directoryRow->property("isDirectory").toBool());
+        QVERIFY(!fileRow->property("isDirectory").toBool());
+        QCOMPARE(directoryRow->height(), 45.0);
+        QCOMPARE(fileRow->height(), directoryRow->height());
+
+        preferences->previewDensity(QStringLiteral("compact"));
+        const qreal compactHeight = scale == 1 ? 36.0 : (scale == 1.25 ? 37.0 : 42.0);
+        QTRY_COMPARE(directoryRow->height(), compactHeight);
+        QCOMPARE(fileRow->height(), directoryRow->height());
     }
     void settingsAllPagesLayout_data() {
         settingsSelectorsHaveConsistentGeometry_data();

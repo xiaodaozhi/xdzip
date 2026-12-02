@@ -1692,7 +1692,8 @@ Item {
                         columnWidthProvider: column => table.columnSize(column)
                         onWidthChanged: forceLayout()
                         readonly property real densityFactor: AppSettings.density === "compact" ? Theme.settingsCompactListFactor : 1
-                        readonly property real scaledRowHeight: Math.max(Theme.mainFolderRowHeight * densityFactor, Theme.mainTableSize * 1.6 + Theme.mainUnits(16) * densityFactor)
+                        readonly property real scaledRowHeight: Math.ceil(Math.max(Theme.mainFileRowHeight * densityFactor,
+                                                                                 Theme.mainTableSize * 1.6 + Theme.mainUnits(16) * densityFactor))
                         onScaledRowHeightChanged: forceLayout()
                         Connections {
                             target: Theme
@@ -1706,9 +1707,7 @@ Item {
                                 table.forceLayout();
                             }
                         }
-                        rowHeightProvider: function (row) {
-                            return Math.max(reader.entries.data(reader.entries.index(row, 0), Qt.UserRole + 1) ? Theme.mainFolderRowHeight * table.densityFactor : Theme.mainFileRowHeight * table.densityFactor, table.scaledRowHeight);
-                        }
+                        rowHeightProvider: () => table.scaledRowHeight
                         ScrollBar.vertical: ScrollBar {}
                         ScrollBar.horizontal: ScrollBar {
                             policy: table.contentWidth > table.width ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
