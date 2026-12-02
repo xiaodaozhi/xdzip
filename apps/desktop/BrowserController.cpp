@@ -1487,7 +1487,7 @@ bool BrowserController::submitPassword(const QString &id, const QString &prompt,
             return false;
         m_openPasswordPrompt.clear();
         emit tasksChanged();
-        startContentPreview(entry, password, true);
+        startContentPreview(entry, password, true, m_previewExtended);
         return true;
     }
     if (id == QStringLiteral("open")) {
@@ -1687,6 +1687,7 @@ void BrowserController::clearContentPreview() {
         m_connection->cancel(request);
     m_previewEntry = 0;
     m_previewAttempts = 0;
+    m_previewExtended = false;
     m_previewKind = 0;
     m_previewBytes.clear();
     m_contentPreview.clear();
@@ -1713,15 +1714,25 @@ void BrowserController::requestPreview(const QString &id) {
     clearContentPreview();
     startContentPreview(id.toULongLong());
 }
-void BrowserController::startContentPreview(quint64 entry, const QString &password, bool supplied) {
+void BrowserController::continueContentPreview(const QString &id) {
+    if (!canPreview() || id != m_detail.value("id").toString() ||
+        m_contentPreview.value("action") != "continue")
+        return;
+    clearContentPreview();
+    startContentPreview(id.toULongLong(), {}, false, true);
+}
+void BrowserController::startContentPreview(quint64 entry, const QString &password, bool supplied,
+                                            bool extended) {
     if (!entry || m_busy || !m_ready || !runtimeAvailable())
         return;
     if (!supplied)
         m_previewAttempts = 0;
     m_previewEntry = entry;
+    m_previewExtended = extended;
     m_contentPreview = {{"state", "loading"}};
     xdzip::reader::Command command{};
     command.kind = xdzip::reader::CommandKind::Preview;
+    command.extended_preview = extended;
     command.session = m_session.toULongLong();
     command.offset = entry;
     command.all = supplied;
@@ -1781,23 +1792,48 @@ void BrowserController::receiveContentPreview(const xdzip::reader::Event &event)
             emit tasksChanged();
             return;
         }
-        code = "resource_limit";
+        code = "preview_password_limit";
     }
     if (code.isEmpty() && kind == 1) {
         m_contentPreview = {{"state", "text"}, {"text", QString::fromUtf8(bytes)}};
-    } else if (code.isEmpty() && kind) {
+    } else if (code.isEmpty() && kind && !bytes.isEmpty()) {
         const auto url = PreviewImages::store(std::move(bytes), kind);
-        m_contentPreview =
-            url.isEmpty() ? QVariantMap{{"state", "error"}, {"message", qtTrId("preview.limit")}}
-                          : QVariantMap{{"state", "image"}, {"image", url}};
+        m_contentPreview = url.isEmpty() ? QVariantMap{{"state", "error"},
+                                                       {"message", qtTrId("preview.imageBusy")},
+                                                       {"action", "retry"}}
+                                         : QVariantMap{{"state", "image"}, {"image", url}};
     } else {
-        const auto message = code == "preview_limit" || code == "resource_limit"
-                                 ? qtTrId("preview.limit")
-                             : code == "preview_encoding"    ? qtTrId("preview.encoding")
-                             : code == "preview_unsupported" ? qtTrId("preview.unsupported")
-                             : code.isEmpty()                ? qtTrId("preview.failed")
-                                                             : explain(code);
-        m_contentPreview = {{"state", "error"}, {"message", message}};
+        QString message;
+        QString action;
+        if (code == "preview_continue") {
+            message = qtTrId("preview.sequential");
+            action = QStringLiteral("continue");
+        } else if (code == "preview_work_limit" || code == "preview_read_limit") {
+            message = code == "preview_work_limit" ? qtTrId("preview.workLimit")
+                                                   : qtTrId("preview.readLimit");
+            action = QStringLiteral("extract");
+        } else if (code == "preview_metadata_limit" || code == "preview_backend_limit" ||
+                   code == "resource_limit") {
+            message = code == "preview_metadata_limit" ? qtTrId("preview.metadataLimit")
+                                                       : qtTrId("preview.backendLimit");
+            action = QStringLiteral("extract");
+        } else if (code == "preview_limit") {
+            message = qtTrId("preview.entryLimit");
+            action = QStringLiteral("extract");
+        } else if (code == "preview_image_limit") {
+            message = qtTrId("preview.imageLimit");
+            action = QStringLiteral("extract");
+        } else if (code == "preview_password_limit") {
+            message = qtTrId("preview.passwordLimit");
+            action = QStringLiteral("retry");
+        } else if (code == "preview_encoding") {
+            message = qtTrId("preview.encoding");
+        } else if (code == "preview_unsupported") {
+            message = qtTrId("preview.unsupported");
+        } else {
+            message = code.isEmpty() ? qtTrId("preview.failed") : explain(code);
+        }
+        m_contentPreview = {{"state", "error"}, {"message", message}, {"action", action}};
     }
     emit changed();
 }

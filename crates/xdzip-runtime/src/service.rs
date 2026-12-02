@@ -48,6 +48,8 @@ pub enum Command {
         entry: u64,
         /// Optional one-operation content secret.
         password: Option<crate::extraction::Password>,
+        /// Use a separate, bounded budget after a user explicitly continues.
+        mode: crate::preview::Mode,
     },
     /// Enumerate physical metadata independently of GUI directory listings.
     Catalog {
@@ -1002,13 +1004,14 @@ fn execute(
                 session,
                 entry,
                 password,
+                mode,
             } => {
                 let current = archive
                     .as_ref()
                     .filter(|a| a.key().session.get() == session)
                     .ok_or("stale_session")?;
                 return current
-                    .preview(entry, password.as_ref(), control)
+                    .preview_with_mode(entry, password.as_ref(), control, mode)
                     .map(Payload::Preview);
             }
             Command::Catalog { session, offset } => {

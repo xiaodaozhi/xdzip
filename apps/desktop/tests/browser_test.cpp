@@ -884,6 +884,56 @@ class BrowserTest : public BrowserRequestTests {
             QTRY_VERIFY(image->property("source").toUrl().isEmpty());
         }
     }
+    void sequentialContentPreviewContinuesAndCancelsOnSelection() {
+        QTemporaryDir fixture;
+        QVERIFY(fixture.isValid());
+        QFile prefix(fixture.filePath("a-prefix.bin"));
+        QVERIFY(prefix.open(QIODevice::WriteOnly));
+        QVERIFY(prefix.resize(33 * 1024 * 1024));
+        prefix.close();
+        QFile note(fixture.filePath("z-note.txt"));
+        QVERIFY(note.open(QIODevice::WriteOnly));
+        QCOMPARE(note.write("owned preview\n"), qint64(14));
+        note.close();
+
+        QQmlApplicationEngine engine;
+        engine.load(QUrl("qrc:/xdzip/ui/Browser.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(window);
+        auto *controller = window->findChild<BrowserController *>();
+        QVERIFY(controller);
+        controller->startCreation({prefix.fileName(), note.fileName()}, fixture.path(),
+                                  "preview.tar.gz", 8, 1, 0, {});
+        QTRY_VERIFY_WITH_TIMEOUT(
+            controller->ready() && !controller->busy() && controller->archiveTotal() == 2, 15000);
+        const auto *model = qobject_cast<ArchiveTableModel *>(controller->entries());
+        QVERIFY(model && model->rowAt(1));
+        QCOMPARE(model->rowAt(1)->cells[0], QStringLiteral("z-note.txt"));
+        controller->selectOnlyRow(1);
+        QTRY_COMPARE_WITH_TIMEOUT(controller->contentPreview().value("action").toString(),
+                                  QStringLiteral("continue"), 10000);
+        auto *recovery = findVisual(window->contentItem(), "contentPreviewRecovery");
+        QVERIFY(recovery && recovery->isVisible() && recovery->isEnabled());
+        QCOMPARE(recovery->property("text").toString(), qtTrId("preview.extendRead"));
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        QVERIFY(QQuickTest::qWaitForPolish(window, 3000));
+        const auto center =
+            recovery->mapToScene(QPointF(recovery->width() / 2, recovery->height() / 2)).toPoint();
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, center);
+        QCOMPARE(controller->contentPreview().value("state").toString(), QStringLiteral("loading"));
+        controller->selectOnlyRow(0);
+        QVERIFY(controller->contentPreview().isEmpty());
+
+        controller->selectOnlyRow(1);
+        QTRY_COMPARE_WITH_TIMEOUT(controller->contentPreview().value("action").toString(),
+                                  QStringLiteral("continue"), 10000);
+        QVERIFY(QQuickTest::qWaitForPolish(window, 3000));
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, center);
+        QTRY_COMPARE_WITH_TIMEOUT(controller->contentPreview().value("text").toString(),
+                                  QStringLiteral("owned preview\n"), 10000);
+        QVERIFY(!recovery->isVisible());
+    }
     void encryptedContentPreviewRetriesAndCancelsTheHostPrompt() {
         QTemporaryDir fixture;
         QVERIFY(fixture.isValid());
@@ -1042,10 +1092,11 @@ class BrowserTest : public BrowserRequestTests {
                     // These are presentation fixtures. The separate real runtime
                     // tests cover password, retry, integrity and cancellation.
                     for (const auto *state : {"loading", "error"}) {
-                        controller->m_contentPreview = {{"state", state},
-                                                        {"message", state == QStringLiteral("error")
-                                                                        ? qtTrId("preview.limit")
-                                                                        : QString{}}};
+                        controller->m_contentPreview = {
+                            {"state", state},
+                            {"message", state == QStringLiteral("error")
+                                            ? qtTrId("preview.entryLimit")
+                                            : QString{}}};
                         emit controller->changed();
                         QVERIFY(visual_audit::save(window, directory, scene + "-" + state));
                     }
@@ -1088,6 +1139,103 @@ class BrowserTest : public BrowserRequestTests {
                     verifySelectionIcons(inspector->contentItem());
                     QVERIFY(visual_audit::save(inspector, directory, scene + "-separate-multiple"));
                     controller->selectOnlyRow(1);
+                    inspector->close();
+                    QVERIFY(controller->contentPreview().isEmpty());
+                }
+        }
+    }
+    void contentPreviewRecoveryNativeLayouts() {
+        const auto directory = qEnvironmentVariable("XDZIP_PREVIEW_RECOVERY_AUDIT");
+        if (!nativeSystemPointer() || directory.isEmpty())
+            QSKIP("Opt-in native preview recovery layout evidence");
+        QVERIFY(QDir().mkpath(directory));
+        const auto restoreLanguage = qScopeGuard([] { initializeUiText("zh-CN"); });
+        for (const auto &language : {QStringLiteral("zh-CN"), QStringLiteral("en-US")}) {
+            QVERIFY(initializeUiText(language));
+            QQmlApplicationEngine engine;
+            engine.load(QUrl("qrc:/xdzip/ui/Browser.qml"));
+            QVERIFY(!engine.rootObjects().isEmpty());
+            auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+            QVERIFY(window);
+            auto *preferences =
+                engine.singletonInstance<UiPreferences *>("Xdzip.Settings", "AppSettings");
+            auto *controller = window->findChild<BrowserController *>();
+            QVERIFY(preferences && controller);
+            QVERIFY(preferences->saveDetails("light", 1, language, "standard", false, false, false,
+                                             "tabs"));
+            controller->openPath(QStringLiteral(XDZIP_FIXTURES "/normal.zip"));
+            QTRY_VERIFY(controller->ready() && !controller->busy());
+            auto *page =
+                qobject_cast<QQuickItem *>(window->property("activePage").value<QObject *>());
+            if (!page)
+                page = window->findChild<QQuickItem *>("sessionPage");
+            QVERIFY(page);
+            const auto *model = qobject_cast<ArchiveTableModel *>(controller->entries());
+            QVERIFY(model);
+            int row = -1;
+            for (const int index : model->cachedRows()) {
+                if (model->rowAt(index)->id == "3")
+                    row = index;
+            }
+            QVERIFY(row >= 0);
+            controller->selectOnlyRow(row);
+            const auto verifyCard = [&](QQuickWindow *view, const QString &scene) {
+                for (const auto *action : {"continue", "extract"}) {
+                    const bool continuing = action == QStringLiteral("continue");
+                    controller->m_contentPreview = {{"state", "error"},
+                                                    {"message", continuing
+                                                                    ? qtTrId("preview.sequential")
+                                                                    : qtTrId("preview.entryLimit")},
+                                                    {"action", action}};
+                    emit controller->changed();
+                    QVERIFY(QQuickTest::qWaitForPolish(view, 3000));
+                    auto *card = findVisual(view->contentItem(), "previewContent");
+                    QVERIFY(card);
+                    const auto *button = findVisual(card, "contentPreviewRecovery");
+                    const auto *status = findVisual(card, "contentPreviewStatus");
+                    QVERIFY(button && status && button->isVisible() && button->isEnabled());
+                    QCOMPARE(button->property("text").toString(),
+                             continuing ? qtTrId("preview.extendRead") : qtTrId("preview.extract"));
+                    QCOMPARE(status->property("text").toString(),
+                             controller->contentPreview().value("message").toString());
+                    const auto top = button->mapToItem(card, QPointF());
+                    QVERIFY(top.x() >= 0 && top.y() >= 0);
+                    QVERIFY(top.x() + button->width() <= card->width());
+                    QVERIFY(top.y() + button->height() <= card->height());
+                    QVERIFY(status->mapToItem(card, QPointF(0, status->height())).y() <= top.y());
+                    QVERIFY(visual_audit::save(view, directory, scene + "-" + action));
+                }
+            };
+            for (const bool dark : {false, true})
+                for (const double scale : {1., 1.25, 1.5}) {
+                    preferences->preview(dark ? "dark" : "light", scale);
+                    const auto scene =
+                        language + (dark ? "-dark-" : "-light-") + QString::number(scale);
+                    window->resize(1024, 700);
+                    QVERIFY(page->setProperty("inspectorRequested", true));
+                    QVERIFY(QTest::qWaitForWindowExposed(window));
+                    QTRY_COMPARE(controller->contentPreview().value("state").toString(), "text");
+                    verifyCard(window, scene + "-inline");
+
+                    auto *menu = page->findChild<QObject *>("archiveMoreMenu");
+                    QVERIFY(menu && QMetaObject::invokeMethod(menu, "open"));
+                    QTRY_VERIFY(menu->property("visible").toBool());
+                    QCOMPARE(menu->property("width").toDouble(), 240.0 * scale);
+                    const auto menuSize = menu->property("font").value<QFont>().pixelSize();
+                    auto *entryName = findVisual(page, "entryName-0");
+                    QVERIFY(entryName);
+                    const auto ratio =
+                        menuSize / double(entryName->property("font").value<QFont>().pixelSize());
+                    QVERIFY(ratio >= .95 && ratio <= 1.10);
+                    QVERIFY(QMetaObject::invokeMethod(menu, "close"));
+
+                    window->resize(832, 544);
+                    QTRY_VERIFY(!page->property("inspectorVisible").toBool());
+                    QVERIFY(QMetaObject::invokeMethod(page, "toggleInspector"));
+                    auto *inspector = window->findChild<QQuickWindow *>("inspectorWindow");
+                    QVERIFY(inspector && QTest::qWaitForWindowExposed(inspector));
+                    QTRY_COMPARE(controller->contentPreview().value("state").toString(), "text");
+                    verifyCard(inspector, scene + "-standalone");
                     inspector->close();
                     QVERIFY(controller->contentPreview().isEmpty());
                 }
