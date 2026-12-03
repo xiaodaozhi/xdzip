@@ -1130,6 +1130,34 @@ Item {
                         model: reader.directories
                         selectionModel: ItemSelectionModel {}
                         selectionMode: TableView.SingleSelection
+                        // The tree uses translation-only ancestors. Reading their X offsets
+                        // keeps paint alignment current when the content scrolls or frame changes.
+                        readonly property real guideSceneOriginX: {
+                            let origin = 0;
+                            for (let item = contentItem; item; item = item.parent)
+                                origin += item.x;
+                            return origin;
+                        }
+                        function guidePaintOffset(center: real): real {
+                            const dpr = Screen.devicePixelRatio;
+                            const pixelCenter = (guideSceneOriginX + center) * dpr;
+                            const halfPixels = Math.max(1, Math.round(Theme.treeGuideStroke * dpr)) / 2;
+                            return (Math.round(pixelCenter - halfPixels) + halfPixels - pixelCenter) / dpr;
+                        }
+                        component DirectoryGuide: Rectangle {
+                            id: line
+                            required property int level
+                            required property real rowOffset
+                            width: Theme.treeGuideStroke
+                            x: Theme.treeContentLeftInset + Theme.treeDisclosureHitWidth * Theme.fontScale / 2
+                                + level * Theme.treeDepthIndent - width / 2
+                            color: Theme.treeGuideColor
+                            transform: Translate {
+                                // Use the same device-pixel phase for every guide without
+                                // rounding the logical width or the indentation.
+                                x: directoryTree.guidePaintOffset(line.rowOffset + line.x + line.width / 2)
+                            }
+                        }
                         function activateCurrentDirectory() {
                             reader.navigateDirectory(reader.directories.data(selectionModel.currentIndex, Qt.UserRole));
                         }
@@ -1251,6 +1279,8 @@ Item {
                             Accessible.name: nodeName + qsTrId("ui.81d50cef7f67", Number(entryCount))
                             Accessible.description: directoryNode.fullPath
                             background: Rectangle {
+                                id: directoryBackground
+                                readonly property real rowOffset: x + directoryNode.x
                                 radius: Theme.mainControlRadius
                                 topLeftRadius: 0
                                 bottomLeftRadius: 0
@@ -1268,27 +1298,25 @@ Item {
                                 }
                                 Repeater {
                                     model: directoryNode.continuationFlags
-                                    Rectangle {
+                                    DirectoryGuide {
                                         required property bool modelData
                                         required property int index
                                         visible: modelData
-                                        x: Theme.treeContentLeftInset + Theme.treeDisclosureHitWidth * Theme.fontScale / 2 + index * Theme.treeDepthIndent - width / 2
-                                        width: 1
+                                        level: index
+                                        rowOffset: directoryBackground.rowOffset
                                         height: directoryNode.height
-                                        color: Theme.treeGuideColor
                                     }
                                 }
-                                Rectangle {
+                                DirectoryGuide {
                                     objectName: "directoryParentGuide-" + directoryNode.nodeId
                                     visible: directoryNode.nodeDepth > 0
-                                    x: Theme.treeContentLeftInset + Theme.treeDisclosureHitWidth * Theme.fontScale / 2 + (directoryNode.nodeDepth - 1) * Theme.treeDepthIndent - width / 2
-                                    width: 1
+                                    level: directoryNode.nodeDepth - 1
+                                    rowOffset: directoryBackground.rowOffset
                                     height: directoryNode.lastSibling ? directoryNode.height / 2 : directoryNode.height
-                                    color: Theme.treeGuideColor
                                     Rectangle {
                                         y: directoryNode.lastSibling ? parent.height : directoryNode.height / 2
                                         width: Theme.mainUnits(10)
-                                        height: 1
+                                        height: Theme.treeGuideStroke
                                         color: Theme.treeGuideColor
                                     }
                                 }

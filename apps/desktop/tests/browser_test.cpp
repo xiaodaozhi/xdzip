@@ -16808,6 +16808,43 @@ QtObject {
             QMetaObject::invokeMethod(tree, "expandRecursively", Q_ARG(int, 0), Q_ARG(int, -1)));
         QTRY_VERIFY(tree->property("rows").toInt() > 12);
         QTRY_VERIFY(tree->property("contentWidth").toDouble() > tree->width());
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        const auto dpr = window->devicePixelRatio();
+        const auto audit = qEnvironmentVariable("XDZIP_TREE_GUIDE_AUDIT");
+        for (const double scroll : {0., 4.75}) {
+            QVERIFY(tree->setProperty("contentX", scroll));
+            QTRY_COMPARE(tree->property("contentX").toReal(), scroll);
+            QVERIFY(QQuickTest::qWaitForPolish(window, 3000));
+            const auto frame = window->grabWindow();
+            QVERIFY(!frame.isNull());
+            for (const auto *name : {"directoryParentGuide-d2", "directoryParentGuide-d3",
+                                     "directoryParentGuide-d4", "directoryParentGuide-d5"}) {
+                auto *guide = findVisual(tree, QString::fromLatin1(name));
+                QVERIFY2(guide && guide->isVisible(), name);
+                QCOMPARE(guide->width(), 1.);
+                const auto middle =
+                    guide->mapToScene(QPointF(guide->width() / 2, guide->height() / 2)) * dpr;
+                const auto y = qFloor(middle.y());
+                const auto left = qFloor(middle.x() - dpr);
+                const auto right = qCeil(middle.x() + dpr);
+                QVERIFY(frame.rect().contains(left, y) && frame.rect().contains(right, y));
+                const auto ink = guide->property("color").value<QColor>();
+                int painted = 0;
+                for (int x = left; x <= right; ++x)
+                    painted += frame.pixelColor(x, y) == ink;
+                QVERIFY2(painted == qRound(dpr),
+                         qPrintable(QStringLiteral("%1 DPR=%2 scroll=%3 painted=%4")
+                                        .arg(QString::fromLatin1(name))
+                                        .arg(dpr)
+                                        .arg(scroll)
+                                        .arg(painted)));
+            }
+            if (!audit.isEmpty()) {
+                QVERIFY(QDir().mkpath(audit));
+                QVERIFY(visual_audit::save(window, audit,
+                                           scroll ? "tree-guides-scrolled" : "tree-guides"));
+            }
+        }
         QVERIFY(QMetaObject::invokeMethod(tree, "collapseRecursively", Q_ARG(int, 0)));
         QTRY_COMPARE(tree->property("rows").toInt(), 2);
         QTRY_VERIFY(tree->property("contentWidth").toDouble() <= tree->width() + 1);
@@ -17315,8 +17352,16 @@ QtObject {
         QQuickItem *guide = nullptr, *disclosure = nullptr;
         QTRY_VERIFY((guide = item("directoryParentGuide-d2")));
         QTRY_VERIFY((disclosure = item("directoryDisclosure-d1")));
-        QVERIFY(qAbs(guide->mapToScene(QPointF(guide->width() / 2, 0)).x() -
-                     disclosure->mapToScene(QPointF(disclosure->width() / 2, 0)).x()) < .01);
+        const auto guidesAlign = [&] {
+            const auto logicalCenter = guide->x() + guide->width() / 2;
+            const auto logicalX = guide->parentItem()->mapToScene(QPointF(logicalCenter, 0)).x();
+            const auto paintedX = guide->mapToScene(QPointF(guide->width() / 2, 0)).x();
+            const auto disclosureX =
+                disclosure->mapToScene(QPointF(disclosure->width() / 2, 0)).x();
+            return qAbs(logicalX - disclosureX) < .01 &&
+                   qAbs(paintedX - logicalX) <= .5 / window->devicePixelRatio() + .01;
+        };
+        QVERIFY(guidesAlign());
         QQmlComponent scaleSettings(&engine);
         scaleSettings.setData(
             "import QtQuick\nimport \"qrc:/xdzip/ui\" as Ui\n"
@@ -17327,8 +17372,7 @@ QtObject {
         scaling->setProperty("scale", 2);
         QTRY_VERIFY(qAbs(caption->mapToScene(QPointF(0, caption->height() / 2)).y() -
                          title->mapToScene(QPointF(0, title->height() / 2)).y()) < .5);
-        QTRY_VERIFY(qAbs(guide->mapToScene(QPointF(guide->width() / 2, 0)).x() -
-                         disclosure->mapToScene(QPointF(disclosure->width() / 2, 0)).x()) < .01);
+        QTRY_VERIFY(guidesAlign());
         scaling->setProperty("scale", 1);
         QTest::qWait(30);
         const auto closePosition = item("inspectorClose")->mapToScene(QPointF());

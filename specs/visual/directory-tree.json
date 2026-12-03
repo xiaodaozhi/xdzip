@@ -72,7 +72,7 @@
   "rendering": {
     "folder": "shared folder SVG/PNG; aspect-preserving inside a 16-unit slot",
     "disclosure": "shared chevron-right/chevron-down SVG/PNG; visible only with child directories",
-    "guides": "Native one-unit lines; line centers share the parent disclosure center X, including font-scale growth. Stop at last sibling center.",
+    "guides": "One logical pixel. The logical center shares the parent disclosure center X, including font-scale growth. Verticals snap to a common device-pixel phase during painting so they rasterize to equal thickness at fractional DPR. Horizontal joins follow the painted vertical position. Stop at the last sibling center.",
     "current": "native selection background plus 2.4-unit leading indicator",
     "focus": "Full-height leading indicator with square left corners; no four-sided outline",
     "hidden_current": "shared tree-active-branch glyph on a 19.2-unit canvas at the nearest visible collapsed ancestor",
