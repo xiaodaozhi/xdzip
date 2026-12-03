@@ -8,8 +8,12 @@
 
 - Ajouter un SDK autonome expérimental en lecture seule avec un traitement CBOR borné, des entrées-sorties contrôlées, deux implémentations indépendantes du protocole et un contrôle de bac à sable qui refuse les exécutions dangereuses. Les extensions tierces restent désactivées dans le produit.
 
+## 0.3.5
+
 - Lors de l’extraction avec écrasement, réutiliser les dossiers existants et remplacer les fichiers homonymes à leur emplacement d’origine.
 - Afficher des guides d’arborescence d’épaisseur uniforme aux échelles d’affichage fractionnaires.
+
+Consultez les [notes de version](release-notes/0.3.5.md) et la [version GitHub](https://github.com/xiaodaozhi/xdzip/releases/tag/v0.3.5) pour les plateformes, les vérifications et les limites connues.
 
 ## 0.3.4
 

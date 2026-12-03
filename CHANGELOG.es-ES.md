@@ -8,8 +8,12 @@
 
 - Añadir un SDK experimental independiente de solo lectura con procesamiento de CBOR acotado, E/S controlada, dos implementaciones independientes del protocolo y una comprobación del aislamiento que rechaza las ejecuciones inseguras. Las extensiones de terceros siguen desactivadas en el producto.
 
+## 0.3.5
+
 - Al extraer con sobrescritura, reutilizar las carpetas existentes y reemplazar los archivos del mismo nombre en su ruta original.
 - Dibujar las guías del árbol de directorios con un grosor uniforme en escalas de pantalla fraccionarias.
+
+Consulta las [notas de la versión](release-notes/0.3.5.md) y la [versión de GitHub](https://github.com/xiaodaozhi/xdzip/releases/tag/v0.3.5) para conocer las plataformas, las comprobaciones y las limitaciones.
 
 ## 0.3.4
 
