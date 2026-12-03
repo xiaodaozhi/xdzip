@@ -1,5 +1,5 @@
-use super::{Snapshot, plan};
-use std::collections::{BTreeMap, BTreeSet};
+use super::{ConflictPolicy, Snapshot, plan};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use xdzip_codec_api::Cancellation;
 use xdzip_domain::path::{DESTINATION_PUNCTUATION, PortablePath};
 use xdzip_io::{ExistingFile, FileIdentity, Grant, OutputError};
@@ -8,6 +8,7 @@ use xdzip_io::{ExistingFile, FileIdentity, Grant, OutputError};
 pub(super) struct Names {
     originals: BTreeSet<String>,
     directories: BTreeMap<String, (PortablePath, FileIdentity)>,
+    directory_identities: HashSet<FileIdentity>,
 }
 
 impl Names {
@@ -32,6 +33,7 @@ impl Names {
         Ok(Self {
             originals,
             directories: BTreeMap::new(),
+            directory_identities: HashSet::new(),
         })
     }
 
@@ -40,6 +42,7 @@ impl Names {
         target: &Grant,
         original: &PortablePath,
         directory: bool,
+        policy: ConflictPolicy,
         cancel: &Cancellation,
         stats: &mut Snapshot,
     ) -> Result<PortablePath, &'static str> {
@@ -81,18 +84,34 @@ impl Names {
                     self.sanitized(&source, &candidate, true, cancel, free)?
                 }
                 Err(OutputError::Conflict) => {
-                    if target
+                    let kind = target
                         .leaf_metadata(&candidate)
                         .map_err(super::execute::output)?
-                        .is_some_and(|kind| !kind.is_dir() && !kind.is_file())
-                    {
+                        .ok_or("target_changed")?;
+                    if !kind.is_dir() && !kind.is_file() {
                         return Err("unsafe_target");
                     }
-                    match self.available(&source, &candidate, true, 1, cancel, free) {
-                        Err("unsafe_name") if punctuation(&candidate) => {
-                            self.sanitized(&source, &candidate, true, cancel, free)?
+                    if kind.is_file() && policy == ConflictPolicy::Overwrite {
+                        return Err("output_conflict");
+                    }
+                    let reuse = if kind.is_dir() && policy != ConflictPolicy::Rename {
+                        let identity = target
+                            .existing_directory(&candidate, parent_identity)
+                            .map_err(super::execute::output)?;
+                        // Native case or Unicode aliases must keep distinct archive trees separate.
+                        (!self.directory_identities.contains(&identity)).then_some(identity)
+                    } else {
+                        None
+                    };
+                    if let Some(identity) = reuse {
+                        (candidate, identity)
+                    } else {
+                        match self.available(&source, &candidate, true, 1, cancel, free) {
+                            Err("unsafe_name") if punctuation(&candidate) => {
+                                self.sanitized(&source, &candidate, true, cancel, free)?
+                            }
+                            result => result?,
                         }
-                        result => result?,
                     }
                 }
                 Err(error) => return Err(super::execute::output(error)),
@@ -102,6 +121,7 @@ impl Names {
                 stats.record_mapping(&source, &output_parent, 0);
             }
             self.directories.insert(source.clone(), (path, identity));
+            self.directory_identities.insert(identity);
             parent_identity = Some(identity);
         }
         PortablePath::parse_extraction(&output_parent).ok_or("unsafe_name")
@@ -138,6 +158,7 @@ impl Names {
         original: &PortablePath,
         candidate: PortablePath,
         parent: Option<FileIdentity>,
+        policy: ConflictPolicy,
         cancel: &Cancellation,
     ) -> Result<(PortablePath, Option<ExistingFile>), &'static str> {
         let kind = if win32_rejects(&candidate) {
@@ -146,6 +167,9 @@ impl Names {
             target.leaf_metadata(&candidate)
         };
         let existing = match kind {
+            Ok(Some(kind)) if kind.is_dir() && policy == ConflictPolicy::Overwrite => {
+                return Err("output_conflict");
+            }
             Ok(Some(kind)) if kind.is_dir() => {
                 return Ok((self.fresh_file(target, original, &candidate, cancel)?, None));
             }

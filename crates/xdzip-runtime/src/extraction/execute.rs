@@ -188,7 +188,9 @@ pub(crate) fn run(mut job: Job, id: u64, control: &Control, publish: &mut dyn Fn
             } else {
                 None
             };
-            root.output(wrapper.as_ref(), job.options.shell_layout != 0, || {
+            let unique_wrapper = job.options.shell_layout != 0
+                && (has_links || job.options.conflict != ConflictPolicy::Overwrite);
+            root.output(wrapper.as_ref(), unique_wrapper, || {
                 control.cancel.check().is_err()
             })
             .map_err(output)?
@@ -206,6 +208,11 @@ pub(crate) fn run(mut job: Job, id: u64, control: &Control, publish: &mut dyn Fn
             stats.status = Status::Running;
             stats.prompt = None;
             stats.password_prompt = None;
+            let directory_policy = if has_links {
+                ConflictPolicy::Rename
+            } else {
+                policy
+            };
             if entry.directory {
                 // Validate even empty directory local headers/CRC before creating a visible directory.
                 interaction.decode(
@@ -242,8 +249,14 @@ pub(crate) fn run(mut job: Job, id: u64, control: &Control, publish: &mut dyn Fn
                     },
                 )?;
                 if let Some(names) = &mut names {
-                    let path =
-                        names.resolve(&target, &planned.path, true, &control.cancel, &mut stats)?;
+                    let path = names.resolve(
+                        &target,
+                        &planned.path,
+                        true,
+                        directory_policy,
+                        &control.cancel,
+                        &mut stats,
+                    )?;
                     if let Some(links) = &mut links {
                         links.entry(&planned.path, &path, true, None)?;
                     }
@@ -254,7 +267,14 @@ pub(crate) fn run(mut job: Job, id: u64, control: &Control, publish: &mut dyn Fn
             }
             pending_file = Some(entry.size);
             let candidate = if let Some(names) = &mut names {
-                names.resolve(&target, &planned.path, false, &control.cancel, &mut stats)?
+                names.resolve(
+                    &target,
+                    &planned.path,
+                    false,
+                    directory_policy,
+                    &control.cancel,
+                    &mut stats,
+                )?
             } else {
                 planned.path.clone()
             };
@@ -267,6 +287,7 @@ pub(crate) fn run(mut job: Job, id: u64, control: &Control, publish: &mut dyn Fn
                     &planned.path,
                     candidate,
                     parent_identity,
+                    policy,
                     &control.cancel,
                 )?
             } else {
@@ -435,8 +456,14 @@ pub(crate) fn run(mut job: Job, id: u64, control: &Control, publish: &mut dyn Fn
             // Claim all such directories before creating any symlink.
             for planned in &job.planned[first_link..] {
                 job.source.validate().map_err(|_| "source_changed")?;
-                let path =
-                    names.resolve(&target, &planned.path, false, &control.cancel, &mut stats)?;
+                let path = names.resolve(
+                    &target,
+                    &planned.path,
+                    false,
+                    ConflictPolicy::Rename,
+                    &control.cancel,
+                    &mut stats,
+                )?;
                 links.parents(&planned.path, &path)?;
                 candidate_bytes += path
                     .parts()

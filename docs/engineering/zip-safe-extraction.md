@@ -64,7 +64,7 @@ Modification rights such as write, create, append, delete, delete-child, write a
 
 Apply checks to the destination root, each parent directory, staging directory, and ordinary file to replace, rerunning them at existing identity-revalidation boundaries. Staging files are exclusively created inside verified private directories; directory ACL checks constrain inherited permissions. The checks do not automatically clear or rewrite user ACLs. Existing read-only sharing may be inherited by output; content is not promised hidden from read-only shared accounts. Acceptance must verify actual publication with safe ACLs and rejection of dangerous ACLs on project-owned temporary objects. Record results in the [security fix issue](https://github.com/xiaodaozhi/xdzip/issues/6) and local/CI artifacts.
 
-System context-menu smart and per-archive directories are explicit task layouts governed by [file-manager actions](shell-actions.md). Smart decisions use the complete verified output graph. When a wrapper is needed, exclusively create it through the shared destination capability and use numbered conflict avoidance without reusing an existing directory. Ordinary browsing extraction's same-name option continues using the existing destination capability.
+System context-menu layouts follow [file-manager actions](shell-actions.md). For extraction without symbolic links, **Ask**, **Skip** and **Overwrite** reuse a verified directory at an archive path and apply the chosen policy to the files inside. Only one archive path can claim each directory identity, so archive trees that collide under the destination’s naming rules stay separate. Overwrite reports a conflict when an ordinary file and a directory occupy the same path.
 
 ## Quick extraction
 

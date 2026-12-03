@@ -48,8 +48,10 @@ As ações de extração aparecem quando todos os itens selecionados são candid
 
 - Diretório atual: extrai cada arquivo diretamente em seu próprio diretório.
 - Diretório inteligente: não acrescenta pasta externa somente se o grafo completo de saída validado tiver um único diretório de primeiro nível, incluindo os implícitos. Arquivos na raiz ou vários itens de primeiro nível exigem uma pasta com o nome do arquivo compactado. Diretórios internos não são removidos nem renomeados.
-- Diretório por arquivo: sempre acrescenta uma pasta com o nome do arquivo compactado. Ela é reservada exclusivamente por meio da capacidade de destino mantida; arquivos, diretórios e links existentes nunca são reutilizados. Um novo nome numerado, como `name (2)`, é escolhido em até dez mil tentativas.
+- O modo por arquivo sempre usa uma pasta externa com o nome do arquivo compactado.
 - Diretório escolhido: seleciona um destino comum na janela independente de extração. Diretórios por arquivo são o padrão, com alternativas de mesclagem inteligente ou direta.
+
+Quando o modo inteligente ou por arquivo exige uma pasta externa, Sobrescrever pode reutilizar um diretório homônimo verificado para um arquivo compactado sem links simbólicos. Outras opções ou arquivos compactados com links simbólicos reservam uma nova pasta e usam um nome numerado como `name (2)` quando necessário. Destinos que exigem isolamento sempre reservam uma nova pasta.
 
 A derivação dos diretórios segue as regras de nomes portáveis e do sufixo `.app` da [extração segura](zip-safe-extraction.md). A detecção inteligente não autoriza saída; cada tarefa deve revalidar destino, origem, CRC ou autenticação, conflitos e permissão de publicação. Uma falha individual segue a política existente de interromper aquele arquivo inteiro; depois o coordenador prossegue ao próximo.
 

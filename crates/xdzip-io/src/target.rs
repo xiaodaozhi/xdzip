@@ -486,6 +486,19 @@ impl Grant {
         self.created_directories.fetch_add(1, Ordering::Relaxed);
         self.checked_directory(path, &parent, leaf)
     }
+    /// Reuse an ordinary directory through the same checked parent as a new claim.
+    pub fn existing_directory(
+        &self,
+        path: &PortablePath,
+        parent_identity: Option<FileIdentity>,
+    ) -> Result<FileIdentity, OutputError> {
+        let parent = self.parent(path, false)?;
+        if parent_identity.is_some_and(|id| parent.identities.last() != Some(&id)) {
+            return Err(OutputError::TargetChanged);
+        }
+        let leaf = path.parts().last().expect("validated leaf");
+        self.checked_directory(path, &parent, leaf)
+    }
     /// Reopen a claimed directory without following links and verify its recorded identity.
     pub fn check_claimed_directory(
         &self,

@@ -48,8 +48,10 @@ Entpackaktionen erscheinen, wenn jedes ausgewählte Element anhand unterstützte
 
 - Aktuelles Verzeichnis: Jedes Archiv direkt in sein eigenes enthaltenes Verzeichnis entpacken.
 - Intelligentes Verzeichnis: Nur dann keinen umhüllenden Ordner hinzufügen, wenn der vollständige geprüfte Ausgabegraph genau ein Verzeichnis auf oberster Ebene einschließlich impliziter Verzeichnisse hat. Dateien an der Wurzel oder mehrere Elemente der obersten Ebene erfordern einen nach dem Archiv benannten Ordner. Interne Verzeichnisse werden weder entfernt noch umbenannt.
-- Verzeichnis pro Archiv: Immer einen nach dem Archiv benannten Ordner hinzufügen. Er wird über die gehaltene Zielberechtigung exklusiv reserviert; vorhandene Dateien, Verzeichnisse und Links werden nie wiederverwendet. Ein neuer nummerierter Name wie `name (2)` wird mit höchstens zehntausend Versuchen gewählt.
+- Das Verzeichnis pro Archiv verwendet immer einen nach dem Archiv benannten äußeren Ordner.
 - Ausgewähltes Verzeichnis: Im eigenständigen Entpackfenster ein gemeinsames Ziel wählen. Standard sind Verzeichnisse pro Archiv; intelligente oder direkte Zusammenführung sind Alternativen.
+
+Benötigt das intelligente oder archivweise Layout einen äußeren Ordner, kann Überschreiben bei Archiven ohne symbolische Links ein geprüftes gleichnamiges Verzeichnis wiederverwenden. Andere Optionen oder Archive mit symbolischen Links reservieren einen neuen Ordner und verwenden bei Bedarf einen nummerierten Namen wie `name (2)`. Ein Ziel, das eine Isolierung erfordert, erhält immer einen neuen Ordner.
 
 Die Verzeichnisbildung folgt den Regeln für portable Namen und die Endung `.app` der [sicheren Extraktion](zip-safe-extraction.md). Die intelligente Erkennung autorisiert keine Ausgabe; jede Aufgabe prüft Ziel, Quelle, CRC oder Authentifizierung, Konflikte und Veröffentlichungsberechtigung erneut. Ein einzelner Archivfehler folgt der bestehenden Abbruchregel für das ganze Archiv; danach fährt der Stapelkoordinator mit dem nächsten fort.
 

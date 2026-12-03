@@ -90,7 +90,7 @@ pub struct Options {
     pub directory: String,
     /// Derive one archive-named child grant under the selected directory.
     pub create_folder: bool,
-    /// 0: legacy, 1: smart wrapper, 2: exclusive archive-named wrapper.
+    /// 0: legacy, 1: smart wrapper, 2: always add an archive-named wrapper.
     pub shell_layout: u8,
     /// Initial ordinary-file conflict policy.
     pub conflict: ConflictPolicy,
