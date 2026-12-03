@@ -48,8 +48,10 @@ Extraction actions appear when every selected item is an archive candidate by su
 
 - Current directory: extract each archive directly into its own containing directory.
 - Smart directory: add no wrapper only if the complete validated output graph has one top-level directory, including implicit top-level directories. Root files or multiple top-level items require an archive-named wrapper. Internal directories are not stripped or renamed.
-- Per-archive directory: always add an archive-named wrapper. Reserve it exclusively using the held destination capability; existing files, directories and links are never reused. Select a new numbered name such as `name (2)`, with up to ten thousand attempts.
+- Per-archive directory adds an archive-named outer folder.
 - Selected directory: select a common destination in the standalone extraction window. Per-archive directories are the default, with smart or direct merge alternatives.
+
+When smart or per-archive layout needs an outer folder, **Overwrite** can reuse a verified same-name directory for archives without symbolic links. Other policies or archives with symbolic links reserve a fresh outer folder and use a numbered name such as `name (2)` if needed. Destinations that require an isolated child always reserve a fresh folder.
 
 Directory derivation follows [safe extraction](zip-safe-extraction.md) portable-name and `.app` suffix rules. Smart detection cannot authorize output; each task must revalidate destination, source, CRC/authentication, conflicts and publication permission. An individual archive failure follows the existing whole-archive stop policy; the batch coordinator then proceeds to the next archive.
 

@@ -48,8 +48,10 @@ Las acciones de extracción aparecen si cada elemento seleccionado puede ser un 
 
 - Directorio actual: extrae cada archivo directamente en su propio directorio contenedor.
 - Directorio inteligente: no añade carpeta envolvente solo si el grafo completo de salida validado tiene un único directorio de nivel superior, incluidos los implícitos. Los archivos en la raíz o varios elementos de primer nivel requieren una carpeta con el nombre del archivo comprimido. Los directorios internos no se eliminan ni renombran.
-- Directorio por archivo: siempre añade una carpeta con el nombre del archivo comprimido. La reserva exclusivamente mediante la capacidad de destino retenida; nunca reutiliza archivos, directorios ni enlaces existentes. Elige un nombre numerado nuevo, como `name (2)`, con un máximo de diez mil intentos.
+- El modo por archivo siempre usa una carpeta contenedora con el nombre del archivo comprimido.
 - Directorio elegido: permite elegir un destino común en la ventana independiente de extracción. Por defecto se crean directorios por archivo, con alternativas de combinación inteligente o directa.
+
+Si el modo inteligente o por archivo necesita una carpeta contenedora, Sobrescribir puede reutilizar un directorio verificado con el mismo nombre para un archivo comprimido sin enlaces simbólicos. Las demás opciones o los archivos comprimidos con enlaces simbólicos reservan una carpeta nueva y, si es necesario, usan un nombre numerado como `name (2)`. Los destinos que requieren aislamiento siempre reservan una carpeta nueva.
 
 La derivación de directorios sigue las reglas de nombres portables y del sufijo `.app` de [extracción segura](zip-safe-extraction.md). La detección inteligente no autoriza la salida; cada tarea debe volver a validar el destino, la fuente, el CRC o la autenticación, los conflictos y el permiso de publicación. El fallo de un archivo sigue la política existente de detener ese archivo completo; después el coordinador continúa con el siguiente.
 

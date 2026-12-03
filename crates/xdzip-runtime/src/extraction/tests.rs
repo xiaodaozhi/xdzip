@@ -92,15 +92,18 @@ fn windows_shared_destination_preserves_extraction_results_and_cleanup() {
         .unwrap();
     assert!(permissions.status.success());
     std::fs::write(target.0.join("stored"), b"occupied").unwrap();
+    std::fs::create_dir(target.0.join("stored (2)")).unwrap();
+    std::fs::write(target.0.join("stored (2)/keep.txt"), b"existing directory").unwrap();
     let archive = archive("stored.zip");
     let control = Control::default();
     assert!(control.cancel());
     let cancelled = execute(&archive, target.options(), &control, |_| {});
     assert_eq!(cancelled.status, Status::Cancelled);
-    assert_eq!(std::fs::read_dir(&target.0).unwrap().count(), 1);
+    assert_eq!(std::fs::read_dir(&target.0).unwrap().count(), 2);
 
     let mut options = target.options();
     options.shell_layout = 1;
+    options.conflict = ConflictPolicy::Overwrite;
     let (client, mut receiver) = start().unwrap();
     let source =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/extract/stored.zip");
@@ -132,7 +135,7 @@ fn windows_shared_destination_preserves_extraction_results_and_cleanup() {
         receiver.receive().unwrap().payload,
         Payload::Finished("")
     ));
-    assert_eq!(std::fs::read_dir(&target.0).unwrap().count(), 1);
+    assert_eq!(std::fs::read_dir(&target.0).unwrap().count(), 2);
     let extract = client
         .submit_wait(Command::Extract {
             session,
@@ -150,7 +153,7 @@ fn windows_shared_destination_preserves_extraction_results_and_cleanup() {
     };
     client.shutdown();
     assert_eq!(succeeded.status, Status::Succeeded, "{}", succeeded.error);
-    let published = target.0.join("stored (2)");
+    let published = target.0.join("stored (3)");
     assert_eq!(std::path::Path::new(&succeeded.target), published);
     assert_eq!(succeeded.committed_files, 1);
     assert_eq!(succeeded.created_directories, 1);
@@ -164,6 +167,10 @@ fn windows_shared_destination_preserves_extraction_results_and_cleanup() {
         std::fs::read(direct.0.join(name)).unwrap()
     );
     assert_eq!(std::fs::read(target.0.join("stored")).unwrap(), b"occupied");
+    assert_eq!(
+        std::fs::read(target.0.join("stored (2)/keep.txt")).unwrap(),
+        b"existing directory"
+    );
 
     let corrupted = self::archive("crc_bad.zip");
     let failed = execute(&corrupted, target.options(), &Control::default(), |_| {});
@@ -250,6 +257,104 @@ fn virtual_directory_selection_and_portable_tree_do_not_flatten_paths() {
         (0..=255u8).cycle().take(262144).collect::<Vec<_>>()
     );
 }
+#[test]
+fn overwrite_reuses_existing_directories_and_replaces_files_at_the_original_paths() {
+    use std::fs;
+
+    let a = archive("tree.zip");
+    for (create_folder, shell_layout, ask) in [
+        (false, 0, false),
+        (false, 0, true),
+        (true, 0, false),
+        (false, 1, false),
+        (false, 2, false),
+    ] {
+        let target = Target::new();
+        let output = if create_folder || shell_layout != 0 {
+            target.0.join(a.output_folder())
+        } else {
+            target.0.clone()
+        };
+        fs::create_dir_all(output.join("照片")).unwrap();
+        fs::write(output.join("照片/说明.txt"), b"old nested file").unwrap();
+        fs::write(output.join("照片/keep.txt"), b"unrelated").unwrap();
+        fs::write(output.join("data.bin"), b"old root file").unwrap();
+
+        let mut options = target.options();
+        options.create_folder = create_folder;
+        options.shell_layout = shell_layout;
+        if !ask {
+            options.conflict = ConflictPolicy::Overwrite;
+        }
+        let control = Control::default();
+        let mut prompts = 0;
+        let done = execute(&a, options, &control, |s| {
+            if let Some(prompt) = &s.prompt {
+                assert!(ask && prompt.overwrite_allowed);
+                assert!(control.decide(prompt.id, ConflictPolicy::Overwrite, true));
+                prompts += 1;
+            }
+        });
+        assert_eq!(done.status, Status::Succeeded, "{}", done.error);
+        assert_eq!(Path::new(&done.target), output);
+        assert_eq!(prompts, usize::from(ask));
+        assert_eq!(done.committed_files, 3);
+        assert_eq!(done.created_directories, 0);
+        assert_eq!(
+            fs::read(output.join("照片/说明.txt")).unwrap(),
+            "xdzip 实际解压\n".repeat(100).as_bytes()
+        );
+        assert_eq!(
+            fs::read(output.join("照片/keep.txt")).unwrap(),
+            b"unrelated"
+        );
+        assert_eq!(
+            fs::read(output.join("data.bin")).unwrap(),
+            (0..=255u8).cycle().take(262144).collect::<Vec<_>>()
+        );
+        assert_eq!(fs::read_dir(output.join("照片")).unwrap().count(), 2);
+        assert_eq!(fs::read_dir(&output).unwrap().count(), 3);
+        if output != target.0 {
+            assert_eq!(fs::read_dir(&target.0).unwrap().count(), 1);
+        }
+    }
+}
+
+#[test]
+fn overwrite_reports_file_directory_conflicts_without_numbering_or_replacing() {
+    use std::fs;
+
+    let a = archive("tree.zip");
+    for directory_in_archive in [true, false] {
+        let target = Target::new();
+        if directory_in_archive {
+            fs::write(target.0.join("照片"), b"keep file").unwrap();
+        } else {
+            fs::create_dir(target.0.join("照片")).unwrap();
+            fs::create_dir(target.0.join("照片/说明.txt")).unwrap();
+            fs::write(target.0.join("照片/说明.txt/keep.txt"), b"keep directory").unwrap();
+        }
+
+        let mut options = target.options();
+        options.conflict = ConflictPolicy::Overwrite;
+        let done = execute(&a, options, &Control::default(), |_| {});
+        assert_eq!(done.status, Status::Failed);
+        assert_eq!(done.error, "output_conflict");
+        assert_eq!(done.committed_files, 0);
+        assert_eq!(done.created_directories, 0);
+        assert_eq!(fs::read_dir(&target.0).unwrap().count(), 1);
+        if directory_in_archive {
+            assert_eq!(fs::read(target.0.join("照片")).unwrap(), b"keep file");
+        } else {
+            assert_eq!(fs::read_dir(target.0.join("照片")).unwrap().count(), 1);
+            assert_eq!(
+                fs::read(target.0.join("照片/说明.txt/keep.txt")).unwrap(),
+                b"keep directory"
+            );
+        }
+    }
+}
+
 #[test]
 fn ordinary_conflict_responses_are_single_use_and_cancel_wakes_waiter() {
     let target = Target::new();
@@ -387,6 +492,26 @@ fn assert_native_filename_output(target: &Target) {
     if !unicode {
         assert!(!target.0.join("Résumé/b.txt").exists());
     }
+
+    let repeat = Target(target.0.join("overwrite-check"));
+    std::fs::create_dir(&repeat.0).unwrap();
+    let case = distinct_names(&repeat, "CaseProbe", "caseprobe");
+    std::fs::create_dir(repeat.0.join("Docs")).unwrap();
+    std::fs::write(repeat.0.join("Docs/first.txt"), b"old first branch").unwrap();
+    let mut options = repeat.options();
+    options.conflict = ConflictPolicy::Overwrite;
+    let done = execute(&a, options, &Control::default(), |_| {});
+    assert_eq!(done.status, Status::Succeeded, "{}", done.error);
+    assert_eq!(
+        std::fs::read(repeat.0.join("Docs/first.txt")).unwrap(),
+        b"first branch"
+    );
+    assert!(!repeat.0.join("Docs/second.txt").exists());
+    let other = if case { "docs" } else { "docs (1)" };
+    assert_eq!(
+        std::fs::read(repeat.0.join(other).join("second.txt")).unwrap(),
+        b"second branch"
+    );
 }
 
 #[test]
