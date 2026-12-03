@@ -6,6 +6,17 @@ English | [简体中文](CHANGELOG.zh-CN.md) | [繁體中文](CHANGELOG.zh-TW.md
 
 - Add a standalone read-only SDK trial with bounded CBOR, controlled I/O, two independent protocol implementations and a sandbox gate that refuses unsafe execution. Third-party extensions remain disabled in the product.
 
+- Honor Overwrite when extracting into existing folders, with matching files replaced at their original paths.
+- Draw directory tree guides at a consistent thickness at fractional display scales.
+
+## 0.3.4
+
+- Improve selected-file preview for large ZIP, ZIP64 and TAR archives. Explain limits for sequential and solid archives and provide applicable recovery actions.
+- Fix split archive output conflicts and improve CLI results, large-list operations, and TAR, ZIP and CFB validation.
+- Improve file-list layout, preview controls and menu behavior. Fix a missed minimize request during a macOS fullscreen transition.
+
+See the [release notes](release-notes/0.3.4.md) and [GitHub release](https://github.com/xiaodaozhi/xdzip/releases/tag/v0.3.4) for platform support, verification scope and known limitations.
+
 ## 0.3.3
 
 - View archive comments and edit comments in ordinary writable ZIP, ZIP64 and ZIPX archives. Display additional entry comments and attributes in the file preview.

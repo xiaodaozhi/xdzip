@@ -8,6 +8,17 @@
 
 - Adicionar um SDK experimental independente e somente para leitura, com processamento limitado de CBOR, E/S controlada, duas implementações independentes do protocolo e uma verificação de isolamento que recusa execuções inseguras. As extensões de terceiros continuam desativadas no produto.
 
+- Ao extrair com sobrescrita, reutilizar as pastas existentes e substituir os arquivos de mesmo nome no caminho original.
+- Desenhar as guias da árvore de diretórios com espessura uniforme em escalas fracionárias de exibição.
+
+## 0.3.4
+
+- Melhoria na prévia de arquivos selecionados em ZIP, ZIP64 e TAR de grande porte. Os limites de arquivos sequenciais e sólidos são explicados com as ações de recuperação disponíveis.
+- Correção de conflitos de saída ao criar arquivos divididos e melhorias nos resultados da CLI, nas operações em listas grandes e na validação de TAR, ZIP e CFB.
+- Melhorias na lista de arquivos, nos controles de prévia e nos menus. Correção de solicitações de minimização ignoradas durante uma transição de tela cheia no macOS.
+
+Consulte as [notas da versão](release-notes/0.3.4.md) e a [versão no GitHub](https://github.com/xiaodaozhi/xdzip/releases/tag/v0.3.4) para saber sobre plataformas, verificações e limitações.
+
 ## 0.3.3
 
 - Consultar comentários de arquivos compactados e editar comentários de arquivos ZIP, ZIP64 e ZIPX comuns com permissão de escrita. Mostrar mais comentários e atributos na prévia.

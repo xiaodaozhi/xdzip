@@ -8,6 +8,17 @@
 
 - Einen eigenständigen, schreibgeschützten SDK-Versuch mit begrenzter CBOR-Verarbeitung, kontrollierter Ein-/Ausgabe, zwei unabhängigen Protokollimplementierungen und einer Sandbox-Prüfung hinzufügen, die unsichere Ausführung ablehnt. Drittanbietererweiterungen bleiben im Produkt deaktiviert.
 
+- Beim Extrahieren mit Überschreiben vorhandene gleichnamige Ordner verwenden und Dateien an ihrem ursprünglichen Pfad ersetzen.
+- Führungslinien im Verzeichnisbaum bei gebrochenen Anzeigeskalierungen gleichmäßig dick zeichnen.
+
+## 0.3.4
+
+- Die Vorschau ausgewählter Dateien in großen ZIP-, ZIP64- und TAR-Archiven wurde verbessert. Grenzen sequenzieller und solider Archive werden erklärt und verfügbare Folgeaktionen angeboten.
+- Ausgabekonflikte bei der Erstellung geteilter Archive wurden behoben. CLI-Ergebnisse, Vorgänge in langen Listen und die Prüfung von TAR, ZIP und CFB wurden verbessert.
+- Dateiliste, Vorschau und Menüs wurden verbessert. Eine beim Vollbildwechsel unter macOS möglicherweise ignorierte Minimierungsanforderung wurde korrigiert.
+
+Die [Versionshinweise](release-notes/0.3.4.md) und das [GitHub-Release](https://github.com/xiaodaozhi/xdzip/releases/tag/v0.3.4) beschreiben Plattformen, Prüfumfang und bekannte Einschränkungen.
+
 ## 0.3.3
 
 - Archivkommentare anzeigen und Kommentare gewöhnlicher beschreibbarer ZIP-, ZIP64- und ZIPX-Archive bearbeiten. Weitere Eintragskommentare und Attribute in der Vorschau anzeigen.

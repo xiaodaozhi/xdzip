@@ -8,6 +8,17 @@
 
 - Ajouter un SDK autonome expérimental en lecture seule avec un traitement CBOR borné, des entrées-sorties contrôlées, deux implémentations indépendantes du protocole et un contrôle de bac à sable qui refuse les exécutions dangereuses. Les extensions tierces restent désactivées dans le produit.
 
+- Lors de l’extraction avec écrasement, réutiliser les dossiers existants et remplacer les fichiers homonymes à leur emplacement d’origine.
+- Afficher des guides d’arborescence d’épaisseur uniforme aux échelles d’affichage fractionnaires.
+
+## 0.3.4
+
+- Amélioration de l’aperçu du fichier sélectionné dans les grandes archives ZIP, ZIP64 et TAR. Les limites des archives séquentielles et solides sont expliquées, avec les actions de reprise disponibles.
+- Correction des conflits de sortie lors de la création d’archives fractionnées et amélioration des résultats du CLI, des opérations sur les longues listes et de la validation TAR, ZIP et CFB.
+- Amélioration de la liste de fichiers, des commandes d’aperçu et des menus. Correction des demandes de réduction ignorées lors d’une transition plein écran sur macOS.
+
+Consultez les [notes de version](release-notes/0.3.4.md) et la [version GitHub](https://github.com/xiaodaozhi/xdzip/releases/tag/v0.3.4) pour les plateformes, les vérifications et les limites connues.
+
 ## 0.3.3
 
 - Afficher les commentaires des archives et modifier ceux des archives ZIP, ZIP64 et ZIPX ordinaires accessibles en écriture. Afficher davantage de commentaires et d’attributs dans l’aperçu.
