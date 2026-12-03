@@ -15271,13 +15271,13 @@ QtObject {
         QTRY_COMPARE_WITH_TIMEOUT(controller->activeTaskCount(), 0, 10000);
         const auto finished = controller->tasks().first().toMap();
         QCOMPARE(finished.value("status").toString(), "succeeded");
-        QCOMPARE(finished.value("skippedFiles").toString(), "2");
-        QCOMPARE(finished.value("committedFiles").toString(), "1");
+        QCOMPARE(finished.value("skippedFiles").toString(), "3");
+        QCOMPARE(finished.value("committedFiles").toString(), "0");
         QFile originalPhoto(target.filePath(QStringLiteral("照片/说明.txt")));
-        QFile renamedPhoto(target.filePath(QStringLiteral("照片 (1)/说明.txt")));
         QVERIFY(originalPhoto.open(QIODevice::ReadOnly));
-        QVERIFY(renamedPhoto.open(QIODevice::ReadOnly));
-        QCOMPARE(renamedPhoto.readAll(), originalPhoto.readAll());
+        QCOMPARE(originalPhoto.readAll(),
+                 QStringLiteral("xdzip 实际解压\n").toUtf8().repeated(100));
+        QVERIFY(!QFileInfo::exists(target.filePath(QStringLiteral("照片 (1)"))));
         controller->requestClose();
     }
     void partialResultUsesActualOutcomes() {
