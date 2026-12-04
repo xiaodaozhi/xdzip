@@ -29,13 +29,13 @@ for scene in ['create-light','create-dark','create-remove-hover','create-field-f
     dark = scene=='create-dark'
     for name in ['createName','createFormat','createVolume','createLevel']:
         field,bg = nodes[name],nodes[name+'Background']
-        check(scene+'/'+name+'/height',field['height'],reference['field_height'],1.5)
         check(scene+'/'+name+'/radius',bg['radius'],contract['field_radius'],.01)
         check(scene+'/'+name+'/body font',field['fontPixelSize'],reference['body_size'],.01)
         # Focus uses the same normal border, without an extra outline.
         if scene in ['create-light','create-dark']:
             check(scene+'/'+name+'/border',bg['border.color'].upper(),'#485469' if dark else contract['field_border'])
-        if name in ['createFormat','createVolume','createLevel']:
+        if name != 'createName':
+            check(scene+'/'+name+'/height',field['height'],reference['field_height'],1.5)
             icon = nodes[name+'Indicator']
             check(scene+'/'+name+'/chevron right inset',field['x']+field['width']-icon['x']-icon['width'],contract['select_icon_right_inset'],.01)
             check(scene+'/'+name+'/chevron center',field['y']+field['height']/2,icon['y']+icon['height']/2,.01)
@@ -47,6 +47,7 @@ for scene in ['create-light','create-dark','create-remove-hover','create-field-f
     check(scene+'/destination height',frame['height'],destination['source_field_height']*destination_scale,1.5)
     check(scene+'/destination aligned left with filename',frame['x'],name_field['x'])
     check(scene+'/destination equal width to filename',frame['width'],name_field['width'])
+    check(scene+'/destination equal height to filename',frame['height'],name_field['height'],.01)
     check(scene+'/destination body font',path['fontPixelSize'],reference['body_size'],.01)
     check(scene+'/destination folder icon',folder['source'].endswith('/folder.png'),True)
     check(scene+'/destination order',frame['x'] < folder['x'] < path['x'] < change['x'],True)

@@ -43,11 +43,13 @@ for name, width, height, title in [('create-selected', 491, 736, '创建压缩�
         for key in ['createName','createVolume','createLevel']:
             field = named[key]
             check(key+'/body font', field['fontPixelSize'], reference['body_size'])
-            check(key+'/field height', field['height'], reference['field_height'], 1.5)
+            if key != 'createName':
+                check(key+'/field height', field['height'], reference['field_height'], 1.5)
             check(key+'/horizontal bounds', field['x'] >= 0 and field['x']+field['width'] <= width+1, True)
         frame, target, change = (named[key] for key in ['createDestinationField','createTarget','createChangeTarget'])
         check('target/body font', target['fontPixelSize'], reference['body_size'])
         check('target/frame height', frame['height'], destination['source_field_height']*destination_scale, 1.5)
+        check('target/frame height matches filename', frame['height'], named['createName']['height'], .01)
         check('target/change center', frame['y']+frame['height']/2, change['y']+change['height']/2, .5)
         check('target/change inside frame', frame['x'] < change['x'] and
               change['x']+change['width'] < frame['x']+frame['width'], True)

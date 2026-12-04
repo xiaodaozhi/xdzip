@@ -12682,7 +12682,7 @@ QtObject {
         QCOMPARE(creationChange->size(), extractionChange->size());
         QCOMPARE(creationFrame->property("radius"), extractionFrame->property("radius"));
         QCOMPARE(creationName->mapToScene(QPointF()).x(), creationFrame->mapToScene(QPointF()).x());
-        QCOMPARE(creationName->width(), creationFrame->width());
+        QCOMPARE(creationName->size(), creationFrame->size());
         for (auto *field : {creationName, creationField}) {
             auto *accessible = QAccessible::queryAccessibleInterface(field);
             QVERIFY(accessible && !accessible->text(QAccessible::Name).isEmpty());

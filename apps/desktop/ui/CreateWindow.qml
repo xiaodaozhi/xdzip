@@ -159,7 +159,7 @@ OperationWindow {
                                 font.family: Theme.userDataFontFamily
                                 Layout.fillWidth: true
                                 density: root.density
-                                implicitHeight: Math.max(Theme.operationCreateFieldHeight, contentHeight + 8)
+                                implicitHeight: target.implicitHeight
                                 topPadding: 4
                                 bottomPadding: 4
                                 Accessible.name: qsTrId("ui.0d568cd7b07d")
