@@ -12,6 +12,7 @@ OperationButton {
         RowLayout {
             id: group
             anchors.centerIn: parent
+            width: root.wrapLabel ? Math.min(parent.width, implicitWidth) : implicitWidth
             spacing: 6
             Image {
                 source: root.actionIcon
@@ -20,8 +21,10 @@ OperationButton {
                 opacity: root.enabled ? 1 : .5
             }
             Text {
+                Layout.fillWidth: true
                 text: root.text
                 textFormat: Text.PlainText
+                wrapMode: root.wrapLabel ? Text.Wrap : Text.NoWrap
                 font.pixelSize: root.labelSize
                 color: !root.enabled ? Theme.textSecondary : root.primary ? Theme.accentText : Theme.text
             }

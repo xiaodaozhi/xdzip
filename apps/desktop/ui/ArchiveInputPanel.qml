@@ -99,121 +99,132 @@ Rectangle {
         id: sourceContent
         anchors.fill: parent
         anchors.margins: Theme.operationCreateCardInset
-        spacing: Theme.operationAddingRowGap
-        Text {
-            objectName: root.namePrefix + "InputHeading"
-            text: root.heading
-            font.pixelSize: Theme.operationCreateBodySize
-            font.bold: true
-            color: Theme.text
+        spacing: Theme.operationAddingSourceContentGap
+
+        RowLayout {
+            objectName: root.namePrefix + "InputHeader"
+            Layout.fillWidth: true
+            spacing: Theme.operationAddingRowGap
+
+            Text {
+                objectName: root.namePrefix + "InputHeading"
+                Layout.fillWidth: true
+                text: root.heading
+                wrapMode: Text.Wrap
+                font.pixelSize: Theme.operationCreateBodySize
+                font.bold: true
+                color: Theme.text
+            }
+            OperationAction {
+                objectName: root.namePrefix + "AddFiles"
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                Layout.maximumWidth: implicitWidth
+                wrapLabel: true
+                text: qsTrId("ui.ad9daebe00dc")
+                primary: true
+                actionIcon: AssetLibrary.fileIcon("", false, false)
+                enabled: root.controller.inputActionsEnabled
+                onClicked: root.addInputPaths(root.controller.chooseCreationInputs(false, root.dialogOwner), false)
+            }
+            OperationAction {
+                objectName: root.namePrefix + "AddDirectories"
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                Layout.maximumWidth: implicitWidth
+                wrapLabel: true
+                text: qsTrId("ui.45da2d9c85d1")
+                actionIcon: AssetLibrary.fileIcon("", true, false)
+                enabled: root.controller.inputActionsEnabled
+                onClicked: root.addInputPaths(root.controller.chooseCreationInputs(true, root.dialogOwner), true)
+            }
         }
         Rectangle {
             objectName: root.namePrefix + "InputSurface"
             Layout.fillWidth: true
-            implicitHeight: sourceList.implicitHeight + Theme.operationAddingSourceListInset * 2
+            visible: inputList.count > 0
+            implicitHeight: inputList.implicitHeight + Theme.operationAddingSourceListVerticalInset * 2
             color: Theme.surface
             border.color: Theme.operationCardBorder
             radius: Theme.operationAddingCardRadius
-            ColumnLayout {
-                id: sourceList
+
+            ListView {
+                id: inputList
+                objectName: root.namePrefix + "InputList"
                 anchors.fill: parent
-                anchors.margins: Theme.operationAddingSourceListInset
-                spacing: Theme.operationAddingSourceContentGap
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: Theme.operationAddingRowGap
-                    OperationAction {
-                        objectName: root.namePrefix + "AddFiles"
-                        text: qsTrId("ui.ad9daebe00dc")
-                        primary: true
-                        actionIcon: AssetLibrary.fileIcon("", false, false)
-                        enabled: root.controller.inputActionsEnabled
-                        onClicked: root.addInputPaths(root.controller.chooseCreationInputs(false, root.dialogOwner), false)
-                    }
-                    OperationAction {
-                        objectName: root.namePrefix + "AddDirectories"
-                        text: qsTrId("ui.45da2d9c85d1")
-                        actionIcon: AssetLibrary.fileIcon("", true, false)
-                        enabled: root.controller.inputActionsEnabled
-                        onClicked: root.addInputPaths(root.controller.chooseCreationInputs(true, root.dialogOwner), true)
-                    }
-                    Item {
-                        Layout.fillWidth: true
-                    }
+                anchors.leftMargin: Theme.operationAddingSourceListInset
+                anchors.rightMargin: Theme.operationAddingSourceListInset
+                anchors.topMargin: Theme.operationAddingSourceListVerticalInset
+                anchors.bottomMargin: Theme.operationAddingSourceListVerticalInset
+                implicitHeight: Math.min(Theme.operationAddingSourceListMaximumHeight, count * root.rowHeight)
+                clip: true
+                model: root.inputs
+                ScrollBar.vertical: ScrollBar {
+                    policy: ScrollBar.AsNeeded
                 }
-                ListView {
-                    id: inputList
-                    objectName: root.namePrefix + "InputList"
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: root.inputs.length ? Math.min(Theme.operationAddingSourceListMaximumHeight, root.inputs.length * root.rowHeight) : Theme.operationAddingSourceListMinimumHeight
-                    implicitHeight: Layout.preferredHeight
-                    clip: true
-                    model: root.inputs
-                    ScrollBar.vertical: ScrollBar {
-                        policy: ScrollBar.AsNeeded
+                delegate: Rectangle {
+                    id: inputRow
+                    objectName: root.namePrefix + "InputRow-" + index
+                    required property var modelData
+                    required property int index
+                    width: inputList.width
+                    height: root.rowHeight
+                    color: rowHover.hovered ? Theme.controlHover : Theme.surface
+                    Rectangle {
+                        objectName: inputRow.objectName + "Divider"
+                        visible: inputRow.index < inputList.count - 1
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.bottom: parent.bottom
+                        height: 1
+                        color: Theme.operationCardBorder
                     }
-                    delegate: Rectangle {
-                        id: inputRow
-                        objectName: root.namePrefix + "InputRow-" + index
-                        required property var modelData
-                        required property int index
-                        width: inputList.width
-                        height: root.rowHeight
-                        color: rowHover.hovered ? Theme.controlHover : Theme.surface
-                        Rectangle {
-                            anchors.left: parent.left
-                            anchors.right: parent.right
-                            anchors.bottom: parent.bottom
-                            height: 1
-                            color: Theme.operationCardBorder
+                    HoverHandler {
+                        id: rowHover
+                    }
+                    RowLayout {
+                        anchors.fill: parent
+                        spacing: Theme.operationAddingRowGap
+                        Image {
+                            source: AssetLibrary.fileIcon(inputRow.modelData.name, inputRow.modelData.directory, false)
+                            Layout.preferredWidth: Theme.operationAddingSourceIconSize
+                            Layout.preferredHeight: Theme.operationAddingSourceIconSize
                         }
-                        HoverHandler {
-                            id: rowHover
+                        Text {
+                            Layout.fillWidth: true
+                            text: inputRow.modelData.name
+                            textFormat: Text.PlainText
+                            elide: Text.ElideMiddle
+                            font.family: Theme.userDataFontFamily
+                            font.pixelSize: Theme.operationCreateBodySize
+                            color: Theme.text
+                            Accessible.description: inputRow.modelData.path
                         }
-                        RowLayout {
-                            anchors.fill: parent
-                            spacing: Theme.operationAddingRowGap
-                            Image {
-                                source: AssetLibrary.fileIcon(inputRow.modelData.name, inputRow.modelData.directory, false)
-                                Layout.preferredWidth: Theme.operationAddingSourceIconSize
-                                Layout.preferredHeight: Theme.operationAddingSourceIconSize
-                            }
-                            Text {
-                                Layout.fillWidth: true
-                                text: inputRow.modelData.name
-                                textFormat: Text.PlainText
-                                elide: Text.ElideMiddle
-                                font.family: Theme.userDataFontFamily
-                                font.pixelSize: Theme.operationCreateBodySize
-                                color: Theme.text
-                                Accessible.description: inputRow.modelData.path
-                            }
-                            Text {
-                                objectName: root.namePrefix + "InputSize-" + inputRow.index
-                                visible: inputRow.modelData.known === true
-                                text: root.formatInputSize(inputRow.modelData.sizeBytes)
-                                font.pixelSize: Theme.operationCreateNoteSize
-                                color: Theme.textSecondary
-                                horizontalAlignment: Text.AlignRight
-                            }
-                            OperationRemoveButton {
-                                objectName: root.namePrefix + "RemoveInput-" + inputRow.index
-                                entryName: inputRow.modelData.name
-                                enabled: root.controller.inputActionsEnabled
-                                onClicked: root.inputs = root.inputs.filter((_, i) => i !== inputRow.index)
-                            }
+                        Text {
+                            objectName: root.namePrefix + "InputSize-" + inputRow.index
+                            visible: inputRow.modelData.known === true
+                            text: root.formatInputSize(inputRow.modelData.sizeBytes)
+                            font.pixelSize: Theme.operationCreateNoteSize
+                            color: Theme.textSecondary
+                            horizontalAlignment: Text.AlignRight
+                        }
+                        OperationRemoveButton {
+                            objectName: root.namePrefix + "RemoveInput-" + inputRow.index
+                            entryName: inputRow.modelData.name
+                            enabled: root.controller.inputActionsEnabled
+                            onClicked: root.inputs = root.inputs.filter((_, i) => i !== inputRow.index)
                         }
                     }
-                }
-                Text {
-                    objectName: root.namePrefix + "InputSummary"
-                    Layout.fillWidth: true
-                    wrapMode: Text.Wrap
-                    text: root.inputSummary
-                    font.pixelSize: Theme.operationCreateNoteSize
-                    color: Theme.textSecondary
                 }
             }
+        }
+        Text {
+            objectName: root.namePrefix + "InputSummary"
+            Layout.fillWidth: true
+            wrapMode: Text.Wrap
+            text: root.inputSummary
+            font.pixelSize: Theme.operationCreateNoteSize
+            color: Theme.textSecondary
         }
     }
 }

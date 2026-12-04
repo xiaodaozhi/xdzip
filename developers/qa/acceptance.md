@@ -323,6 +323,13 @@ Historical results are in [private-test admission](https://github.com/xiaodaozhi
 
 See the [loading and creation completion contract](../../docs/ux/welcome-opening.md) for parameters and semantics.
 
+### Creation destination layout
+
+- Under Save location, the filename and destination fields fill the section in two rows of equal width and height. Each field retains an accessible name. The destination shares the extraction frame, with a folder icon on the left and Change inside on the right. Compare both windows in English and Chinese, light and dark themes, and at 100%, 125%, and 150% font sizes. Verify manual path entry, directory selection and validation.
+- Format, level, volume and the explanatory text align to the Compression options card insets. The selectors and custom volume controls retain their shared dimensions.
+- Disabled and read-only fields use the shared muted fill, distinct from both the card and editable input surfaces in light and dark themes.
+- In the addition window, the archive and destination field rows align to the destination card insets.
+
 ## Windows native regression
 
 - PE subsystem checks require product `xdzip.exe` to be GUI; diagnostic/test programs retain console. Deployed Windows platform startup checks still run.
@@ -352,7 +359,7 @@ Verify `VERSION.json`, Cargo workspace, CLI, Windows version resources, macOS bu
 - Language changes immediately refresh UI, native and tray menus including application About/Settings/Quit, task submenu and tooltip without interrupting tasks or restart prompts. Write failure preserves previous language; system items follow system language. Clearing history is immediate without deleting original files.
 - Supported types show actual system defaults; refusals/cancellations are not falsified. Verify Windows system confirmation, macOS content types, Linux MIME and shared compound extensions.
 - Verify direct, system, custom proxies and HTTPS mirrors for validation, persistence, update traffic, failure messages and signature verification; active updates retain their configuration. macOS native installation supports system, direct and custom HTTP CONNECT/SOCKS5. Disposable hosted runner static-proxy/PAC controls must first prove actual system-mode feed/archive hits, then zero direct hits, checking HTTPS routing, untrusted TLS refusal and restored original settings. Check custom-proxy failure has no direct fallback, actual direct product upgrade and active-configuration snapshot, signatures, task exit and recovery. Download success alone does not prove proxy use.
-- Empty creation input lists have no instructional placeholder but retain Add, list border and summary.
+- In both creation and addition, the Add actions align to the right of the heading. The list uses 2 logical pixels of vertical inset and dividers between adjacent items. The summary sits below the frame. Removing the last entry hides the frame and places the empty summary below the heading row.
 
 ## Native menus and tray
 

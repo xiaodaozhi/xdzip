@@ -8,6 +8,7 @@
   "body_size": 13,
   "note_size": 12,
   "field_height": 28,
+  "destination_field_reference": "specs/visual/extract-reference.json",
   "input_row_height": 38,
   "footer_action_height": 32,
   "reference_notes": [
@@ -94,7 +95,10 @@
     "Information uses commas or line breaks; original bitmaps remain immutable",
     "2026-10-15 border correction: light neutral control border changes from #C9D1E0 to #DCE2EC. Original C01 pixels and hash remain unchanged; dark #485469 and semantic states are retained.",
     "2026-10-15 outer-corner correction: uniform antialiased rounded fills extend behind square inner seams; Qt and HTML inset once by the one-logical-pixel track border.",
-    "2026-11-14 format expansion: replace the growing segmented format group with OperationSelect. Compare its field border, radius, font and chevron with the original algorithm select. Original image and historical segment measurements remain immutable."
+    "2026-11-14 format expansion: replace the growing segmented format group with OperationSelect. Compare its field border, radius, font and chevron with the original algorithm select. Original image and historical segment measurements remain immutable.",
+    "2026-12-04 destination field: The filename and destination fill the Save location section as two fields of equal width and height. The filename follows the height of the shared destination frame. The folder icon and Change button sit inside that frame. Field names remain available to assistive technology.",
+    "2026-12-04 source panel: The Add actions align to the right of the section heading. The selection summary sits below the framed list. An empty list collapses its frame.",
+    "2026-12-04 compression options: The format, level, volume fields and explanatory text sit directly in the Compression options card. Each selector retains its shared field frame."
   ],
   "border_review": {
     "source_straight_edges": {

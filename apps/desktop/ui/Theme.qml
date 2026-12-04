@@ -109,9 +109,9 @@ QtObject {
     readonly property int operationCreateWidth: 491
     readonly property int operationResultWidth: 491
     readonly property int operationConflictWidth: 491
-    readonly property real operationAddingSourceListMinimumHeight: 38
     readonly property real operationAddingSourceListMaximumHeight: 148
     readonly property real operationAddingSourceListInset: 10
+    readonly property real operationAddingSourceListVerticalInset: 2
     readonly property real operationAddingSourceRowGap: 0
     readonly property real operationAddingSectionGap: 12
     readonly property real operationAddingHeaderTopInset: 20
@@ -275,6 +275,7 @@ QtObject {
     readonly property color operationCard: dark ? "#202630" : "#F4F6FA"
     readonly property color operationCardBorder: dark ? "#343E4E" : "#DFE5EF"
     readonly property color operationFieldBorder: dark ? "#485469" : "#DCE2EC"
+    readonly property color operationFieldInactiveSurface: dark ? "#323C4C" : "#E0E7F1"
     readonly property color operationButtonSurface: dark ? "#28313F" : "#FAFBFD"
     readonly property color resultWarningSurface: dark ? "#342A1F" : "#FFF8ED"
     readonly property color resultWarningInk: dark ? "#F5B659" : "#B86900"

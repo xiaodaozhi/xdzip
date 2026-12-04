@@ -21,7 +21,8 @@
   "changes": [
     "Reuse the C01 hero, three cards, inner panels and shared operation controls.",
     "Creation and addition share file selection, advisory worker metadata, deduplication and accessible removal.",
-    "The existing archive and archive-relative destination are read-only. The third card explains that additions stop when an entry name already exists.",
+    "The Add actions share the heading row and align to the right. The inner panel contains the file list. The selection summary sits below the panel, or directly below the heading row when the list is empty.",
+    "The existing archive and archive-relative destination are read-only and align to the destination card insets. The third card explains that additions stop when an entry name already exists.",
     "Height adapts to content, with scrolling body and fixed footer at large type or on short screens."
   ],
   "scope": "Editable design and product layout contract; generated captures and native acceptance evidence remain outside Git."
