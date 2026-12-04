@@ -10803,8 +10803,11 @@ QtObject {
             QVERIFY(QMetaObject::invokeMethod(task, "present"));
             QTRY_VERIFY(task->isVisible());
             auto *footer = findVisual(task->contentItem(), "taskFooter");
-            QVERIFY(footer);
-            QCOMPARE(footer->property("note").toString(),
+            auto *body = findVisual(task->contentItem(), "taskBodyContent");
+            auto *hint = findVisual(task->contentItem(), "taskBodyNote");
+            QVERIFY(footer && body && hint);
+            QVERIFY(body->isAncestorOf(hint));
+            QCOMPARE(hint->property("text").toString(),
                      format == "ARJ" || format == "ARC" || format == "BH" || format == "ALZ" ||
                              format == "EGG"
                          ? qtTrId("integrity.readOnlyNote")
@@ -10816,12 +10819,10 @@ QtObject {
                              format == "LZH" || format == "PMA"
                          ? qtTrId("integrity.declaredCheckNote")
                          : qtTrId("integrity.structuralNote").arg(format));
-            auto *hint = qobject_cast<QQuickItem *>(footer->property("hint").value<QObject *>());
             auto *label =
-                hint ? qobject_cast<QQuickItem *>(hint->property("labelItem").value<QObject *>())
-                     : nullptr;
+                qobject_cast<QQuickItem *>(hint->property("labelItem").value<QObject *>());
             auto *cancel = findVisual(task->contentItem(), "cancelButton");
-            QVERIFY(hint && label && cancel);
+            QVERIFY(label && cancel && footer->isAncestorOf(cancel));
             QTRY_VERIFY(label->height() + 1 >= label->property("contentHeight").toReal());
             QTRY_VERIFY(cancel->mapToScene(QPointF(cancel->width(), cancel->height())).y() <=
                         task->height() + 1);

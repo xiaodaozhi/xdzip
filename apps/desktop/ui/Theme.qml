@@ -153,8 +153,8 @@ QtObject {
     readonly property real archiveCommentEditorHeight: 196
     readonly property real archiveCommentEditorInset: 12
     readonly property real operationFooterFontSize: 13 * fontScale
-    readonly property real operationFooterNoteSize: 12 * fontScale
-    readonly property real operationFooterIconSize: 16 * fontScale
+    readonly property real operationSupportFontSize: 12 * fontScale
+    readonly property real operationSupportIconSize: 16 * fontScale
     readonly property real operationHeaderNormalHeight: 96
     readonly property real operationHeaderIconSize: 48
     readonly property real operationHeaderHorizontalInset: 24

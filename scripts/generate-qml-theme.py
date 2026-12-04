@@ -87,6 +87,8 @@ for key, value in layout['operation']['archive_comment'].items():
     lines.append(f'    readonly property real archiveComment{key[0].upper() + key[1:]}: {value}')
 for key, value in layout['operation']['footer'].items():
     lines.append(f'    readonly property real operationFooter{key[0].upper() + key[1:]}: {value} * fontScale')
+for key, value in layout['operation']['support'].items():
+    lines.append(f'    readonly property real operationSupport{key[0].upper() + key[1:]}: {value} * fontScale')
 for key, value in layout['operation']['header'].items():
     scale = ' * fontScale' if key in ['titleSize', 'subtitleSize'] else ''
     lines.append(f'    readonly property real operationHeader{key[0].upper() + key[1:]}: {value}{scale}')
