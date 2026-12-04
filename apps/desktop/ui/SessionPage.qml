@@ -1763,6 +1763,8 @@ Item {
                             Rectangle {
                                 objectName: "entryBand-" + cell.row + "-" + cell.column
                                 anchors.fill: parent
+                                anchors.leftMargin: cell.column === 0 ? Theme.mainEntryBandSideInset : 0
+                                anchors.rightMargin: cell.column === 4 ? Theme.mainEntryBandSideInset : 0
                                 anchors.topMargin: Theme.mainEntryBandTopInset
                                 anchors.bottomMargin: Theme.mainEntryBandBottomInset
                                 color: (moveDrag.Drag.active && moveDrag.permitted && cell.isDirectory && moveDrag.targetId === cellMoveTarget.directoryId) || cell.chosen ? Theme.selection : table.hoveredRow === cell.row ? Theme.controlHover : Theme.surface

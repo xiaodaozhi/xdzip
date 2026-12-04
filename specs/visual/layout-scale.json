@@ -70,6 +70,7 @@
       "formatBadgeInset": 6,
       "entryBandTopInset": 1,
       "entryBandBottomInset": 2,
+      "entryBandSideInset": 1,
       "entrySeparatorHeight": 1,
       "captionButtonWidth": 46,
       "captionIconSize": 18,

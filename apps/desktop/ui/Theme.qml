@@ -422,6 +422,7 @@ QtObject {
     readonly property real mainFormatBadgeInset: 6
     readonly property real mainEntryBandTopInset: 1
     readonly property real mainEntryBandBottomInset: 2
+    readonly property real mainEntryBandSideInset: 1
     readonly property real mainEntrySeparatorHeight: 1
     readonly property real mainCaptionButtonWidth: 46
     readonly property real mainCaptionIconSize: 18
