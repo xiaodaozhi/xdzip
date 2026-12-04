@@ -145,8 +145,8 @@ Rectangle {
                     id: inputList
                     objectName: root.namePrefix + "InputList"
                     Layout.fillWidth: true
-                    Layout.preferredHeight: root.inputs.length ? Math.min(Theme.operationAddingSourceListMaximumHeight, root.inputs.length * root.rowHeight) : Theme.operationAddingSourceListMinimumHeight
-                    implicitHeight: Layout.preferredHeight
+                    visible: count > 0
+                    implicitHeight: Math.min(Theme.operationAddingSourceListMaximumHeight, count * root.rowHeight)
                     clip: true
                     model: root.inputs
                     ScrollBar.vertical: ScrollBar {

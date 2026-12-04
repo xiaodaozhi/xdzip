@@ -283,7 +283,6 @@
       "screenMargin": 80
     },
     "adding": {
-      "source_list_minimum_height": 38,
       "source_list_maximum_height": 148,
       "source_list_inset": 10,
       "source_row_gap": 0,

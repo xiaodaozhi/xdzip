@@ -212,7 +212,7 @@ Regressions check native window style, DWM nonclient rendering, queryable corner
 
 Fullscreen uses system borderless client-area calculations without the ordinary one-native-pixel top border or edge-resize hit area. Otherwise Qt may misidentify the state as normal after minimize/restore because the client area does not cover the screen. Normal and maximized windows retain their system border, corner capability and shadow rules; these Win32 parameters do not enter QML logical sizes.
 
-Historical restart confirmation retains shared-window rules; settings language changes now apply immediately and do not trigger it. An empty creation input list remains a blank list box without instructional placeholder; Add and the actual summary below remain.
+Historical restart confirmation retains shared-window rules; settings language changes now apply immediately and do not trigger it.
 
 ## Native desktop menus
 
@@ -236,7 +236,7 @@ The start-page body begins a fixed 28 logical pixels below the welcome area top,
 
 UpdateWindow uses C01 [creation artwork](../../design/hifi/screens/create.png) as independent reference, with logical width 491, title 20, body 13, support 12 and shared footer. Below the icon header are three pale cards for inputs, destination, and name conflicts. Horizontal content padding is 18, card padding is 13, inner-panel padding is 10, and card gap is 10. The target fields are read-only. The conflict card shows a wrapped explanation. Height adapts to body plus footer up to 736 and available screen height; body scrolls independently and footer stays reachable.
 
-Creation and addition share ArchiveInputPanel, using original C01 file icons, names, right-aligned sizes and circular minus while preserving existing creation control identity. The input list uses a virtualized view, empty/row baseline 38 and viewport max 148. Larger fonts grow rows by actual metrics without changing shared removal role's 28 hit and 24 graphic. Users may add files/folders, deduplicate and remove; bounded background summaries provide regular-file sizes and directory totals remain unknown. Hidden windows do not update or steal another window's summary; metadata updates do not change selected paths.
+Creation and addition share ArchiveInputPanel, using original C01 file icons, names, right-aligned sizes and circular minus while preserving existing creation control identity. The input list uses a virtualized view, a base row height of 38 and a maximum viewport height of 148. When no items are selected, the summary follows the Add buttons directly. Larger fonts grow rows by actual metrics without changing shared removal role's 28 hit and 24 graphic. Users may add files/folders, deduplicate and remove; bounded background summaries provide regular-file sizes and directory totals remain unknown. Hidden windows do not update or steal another window's summary; metadata updates do not change selected paths.
 
 Authoritative parameters are operation.adding in layout-scale.json, reusing existing create and shared control parameters; independent mapping is in [add-reference.json](../../specs/visual/add-reference.json). Check Chinese/English, light/dark, 100%/125%/150%, long names and empty selection in Qt, including cards, controls, scrolling and footer; main-window/menu proportions are measured separately. Offscreen success does not replace native desktop acceptance.
 

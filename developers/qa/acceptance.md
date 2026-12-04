@@ -355,7 +355,7 @@ Verify `VERSION.json`, Cargo workspace, CLI, Windows version resources, macOS bu
 - Language changes immediately refresh UI, native and tray menus including application About/Settings/Quit, task submenu and tooltip without interrupting tasks or restart prompts. Write failure preserves previous language; system items follow system language. Clearing history is immediate without deleting original files.
 - Supported types show actual system defaults; refusals/cancellations are not falsified. Verify Windows system confirmation, macOS content types, Linux MIME and shared compound extensions.
 - Verify direct, system, custom proxies and HTTPS mirrors for validation, persistence, update traffic, failure messages and signature verification; active updates retain their configuration. macOS native installation supports system, direct and custom HTTP CONNECT/SOCKS5. Disposable hosted runner static-proxy/PAC controls must first prove actual system-mode feed/archive hits, then zero direct hits, checking HTTPS routing, untrusted TLS refusal and restored original settings. Check custom-proxy failure has no direct fallback, actual direct product upgrade and active-configuration snapshot, signatures, task exit and recovery. Download success alone does not prove proxy use.
-- Empty creation input lists have no instructional placeholder but retain Add, list border and summary.
+- In both creation and addition, the empty summary sits directly below the Add buttons. Adding the first entry expands the list, and removing the last entry collapses it again.
 
 ## Native menus and tray
 

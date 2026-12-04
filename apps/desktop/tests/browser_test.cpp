@@ -2277,6 +2277,17 @@ QtObject {
                                 header->mapToScene(QPointF(0, header->height())).y()) < .5;
             };
             QTRY_VERIFY(bodyFollowsHeader());
+            if (QString(name) == "createWindow" || QString(name) == "updateWindow") {
+                const QString prefix = QString(name) == "createWindow" ? "create" : "update";
+                auto *list = findVisual(popup->contentItem(), prefix + "InputList");
+                auto *summary = findVisual(popup->contentItem(), prefix + "InputSummary");
+                auto *add = findVisual(popup->contentItem(), prefix + "AddFiles");
+                QVERIFY(list && summary && add);
+                QVERIFY(!list->isVisible());
+                QTRY_VERIFY(summary->isVisible() && summary->height() > 0);
+                QTRY_VERIFY(qAbs(summary->mapToScene(QPointF()).y() -
+                                 add->mapToScene(QPointF(0, add->height())).y() - 6) < .5);
+            }
             if (!qEnvironmentVariableIsEmpty("XDZIP_HEADER_VISUAL_AUDIT")) {
                 QVERIFY(QDir().mkpath(qEnvironmentVariable("XDZIP_HEADER_VISUAL_AUDIT")));
                 QVERIFY(visual_audit::save(popup, qEnvironmentVariable("XDZIP_HEADER_VISUAL_AUDIT"),
@@ -14053,10 +14064,12 @@ QtObject {
         controller->addDroppedUrls(urls);
         QTRY_VERIFY(dialog->isVisible());
         auto *summary = findVisual(dialog->contentItem(), "updateInputSummary");
+        auto *list = findVisual(dialog->contentItem(), "updateInputList");
         auto *start = findVisual(dialog->contentItem(), "startUpdate");
         auto *cancel = findVisual(dialog->contentItem(), "updateCancel");
         auto *archiveLabel = findVisual(dialog->contentItem(), "updateArchiveName");
-        QVERIFY(summary && start && cancel && archiveLabel);
+        QVERIFY(summary && list && start && cancel && archiveLabel);
+        QTRY_VERIFY(list->isVisible() && list->height() > 0);
         const auto selected = [&](QQuickWindow *view) {
             return engine.newQObject(view).property("inputs").toVariant().toList();
         };
@@ -14104,6 +14117,7 @@ QtObject {
             QTRY_COMPARE(selected(dialog).size(), before - 1);
         }
         QVERIFY(!start->isEnabled());
+        QTRY_VERIFY(!list->isVisible() && summary->property("text") == qtTrId("ui.02256d747caf"));
         QCOMPARE(selected(create).size(), 1);
         QVERIFY(QMetaObject::invokeMethod(cancel, "clicked"));
         QTRY_VERIFY(!dialog->isVisible());
@@ -14117,8 +14131,7 @@ QtObject {
         QCOMPARE(selected(dialog).size(), 2);
         QCOMPARE(dialog->property("sourceSession").toString(), frozenSession);
         QCOMPARE(dialog->property("targetDirectory").toString(), frozenDirectory);
-        auto *list = findVisual(dialog->contentItem(), "updateInputList");
-        QVERIFY(list && list->property("count").toInt() == 2);
+        QTRY_VERIFY(list->isVisible() && list->property("count").toInt() == 2);
         QSignalSpy accepted(controller, &BrowserController::updateStarted);
         QVERIFY(QMetaObject::invokeMethod(start, "clicked"));
         QTRY_COMPARE(accepted.count(), 1);

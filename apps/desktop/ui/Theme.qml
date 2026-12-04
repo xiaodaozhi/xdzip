@@ -109,7 +109,6 @@ QtObject {
     readonly property int operationCreateWidth: 491
     readonly property int operationResultWidth: 491
     readonly property int operationConflictWidth: 491
-    readonly property real operationAddingSourceListMinimumHeight: 38
     readonly property real operationAddingSourceListMaximumHeight: 148
     readonly property real operationAddingSourceListInset: 10
     readonly property real operationAddingSourceRowGap: 0
