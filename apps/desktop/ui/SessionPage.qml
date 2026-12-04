@@ -2199,7 +2199,6 @@ Item {
                                 userData: true
                                 accessibleLabel: root.taskLabel(taskData) + qsTrId("common.separator") + text
                                 asset: taskData.kind === "check" ? "task-check" : taskData.kind === "update" ? "task-add" : ["move", "rename", "comment"].includes(taskData.kind) ? "task-move" : taskData.kind === "delete" ? "remove" : ["export", "export-copy"].includes(taskData.kind) ? "task-export" : taskData.creating ? "task-create" : "task-extract"
-                                sequenceLabel: taskData.backendId || taskData.id
                                 statusLabel: root.taskStateLabel(root.taskStatus(taskData))
                                 statusInk: taskData.status === "failed" ? Theme.menuDanger : ["waiting", "waiting_password"].includes(taskData.status) ? Theme.resultWarningInk : taskData.status === "cancelled" ? Theme.textSecondary : Theme.accentInk
                                 onTriggered: {

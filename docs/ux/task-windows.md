@@ -4,7 +4,7 @@ English | [简体中文](../zh-CN/ux/task-windows.md) | [繁體中文](../zh-TW/
 
 The application task entry aggregates all sessions and routes progress, passwords, conflicts and results using session UUID and backend task ID. Closing a page retains its controller; explicit exit waits for all asynchronous joins. See the [application session contract](../engineering/application-sessions.md).
 
-Task menu rows display operation icon, archive filename, sequence tag and status tag. Icons use shared assets for creation, extraction, checking, addition, movement and export without operation-type text prefixes. Both tags use the same component; sequence retains the backend number and cross-session internal identity is unchanged. Long filenames are elided while accessible names include operation, number, filename and state.
+Task menu rows display an operation icon, the archive filename and a status tag. Icons use shared assets for creation, extraction, checking, addition, movement and export without operation-type text prefixes. Long filenames are elided while accessible names include operation, number, filename and state.
 
 `ExtractWindow` and `CreateWindow` present drafts separately from task progress. Each archive session has an `OperationTasks` presenter with a `TaskWindow`. Selecting a task binds its snapshot and shows its terminal result in the same view. Closing the view leaves the task running. A standalone file-manager task can bring the window back if it would otherwise lose its only entry. When the system accepts a temporary file open, its task window hides. A rejected handoff leaves the result available for retry. See [temporary opening](../engineering/archive-opening.md).
 

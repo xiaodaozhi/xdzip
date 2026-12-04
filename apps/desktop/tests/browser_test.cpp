@@ -1992,7 +1992,7 @@ QtObject {
         QVERIFY(entry->property("accessibleLabel")
                     .toString()
                     .startsWith(qtTrId("tasks.check").arg(historyCount)));
-        QCOMPARE(entry->property("sequenceLabel").toString(), QString::number(historyCount));
+        QVERIFY(entry->property("sequenceLabel").toString().isEmpty());
         QCOMPARE(entry->property("asset").toString(), QString("task-check"));
         auto *background = qvariant_cast<QQuickItem *>(menu->property("background"));
         QVERIFY(background);
@@ -2123,7 +2123,7 @@ QtObject {
             QVERIFY(entry);
             QTRY_VERIFY(entry->isVisible() && entry->width() > 0);
             QCOMPARE(entry->property("text").toString(), archive);
-            QCOMPARE(entry->property("sequenceLabel").toString(), id);
+            QVERIFY(entry->property("sequenceLabel").toString().isEmpty());
             QCOMPARE(entry->property("asset").toString(), icons.at(index));
             QVERIFY(visibleImagesReady(entry));
             auto *accessible = QAccessible::queryAccessibleInterface(entry);
@@ -2134,14 +2134,13 @@ QtObject {
             auto *badge = findVisual(entry, entry->objectName() + "Status");
             auto *sequence = findVisual(entry, entry->objectName() + "Sequence");
             auto *label = findVisual(entry, entry->objectName() + "Label");
-            QVERIFY(badge);
-            QVERIFY(sequence && label);
-            QCOMPARE(sequence->height(), badge->height());
+            QVERIFY(badge && badge->isVisible());
+            QVERIFY(sequence && !sequence->isVisible());
+            QVERIFY(label);
             QVERIFY(label->width() > 0);
-            QVERIFY(label->mapToItem(entry, QPointF(label->width(), 0)).x() <=
-                    sequence->mapToItem(entry, QPointF()).x() - 7.5);
-            QVERIFY(sequence->mapToItem(entry, QPointF(sequence->width(), 0)).x() <=
-                    badge->mapToItem(entry, QPointF()).x() - 7.5);
+            const auto labelRight = label->mapToItem(entry, QPointF(label->width(), 0)).x();
+            const auto badgeLeft = badge->mapToItem(entry, QPointF()).x();
+            QVERIFY(qAbs(badgeLeft - labelRight - 8 * factor) < .5);
             auto *scrollBar = qvariant_cast<QQuickItem *>(menu->property("contentItem"))
                                   ->findChild<QQuickItem *>("commandMenuScrollBar");
             QVERIFY(scrollBar && !scrollBar->isVisible());
