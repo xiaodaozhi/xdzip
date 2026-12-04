@@ -391,7 +391,7 @@ QtObject {
     readonly property real contentPreviewRefreshRadius: 3
     readonly property real contentPreviewRefreshInset: 6
     readonly property real contentPreviewRefreshGlyphSize: 16
-    readonly property real contentPreviewRefreshGlyphStrokeWidth: 1.25
+    readonly property real contentPreviewRefreshGlyphStrokeWidth: 0.85
     readonly property int contentPreviewImageSample: 512
     readonly property real mainStatusbarHeight: 32
     readonly property real mainTaskIconSize: 16
