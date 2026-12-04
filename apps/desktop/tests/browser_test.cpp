@@ -2279,14 +2279,26 @@ QtObject {
             QTRY_VERIFY(bodyFollowsHeader());
             if (QString(name) == "createWindow" || QString(name) == "updateWindow") {
                 const QString prefix = QString(name) == "createWindow" ? "create" : "update";
+                auto *headerRow = findVisual(popup->contentItem(), prefix + "InputHeader");
+                auto *heading = findVisual(popup->contentItem(), prefix + "InputHeading");
+                auto *surface = findVisual(popup->contentItem(), prefix + "InputSurface");
                 auto *list = findVisual(popup->contentItem(), prefix + "InputList");
                 auto *summary = findVisual(popup->contentItem(), prefix + "InputSummary");
                 auto *add = findVisual(popup->contentItem(), prefix + "AddFiles");
-                QVERIFY(list && summary && add);
-                QVERIFY(!list->isVisible());
+                auto *addFolder = findVisual(popup->contentItem(), prefix + "AddDirectories");
+                QVERIFY(headerRow && heading && surface && list && summary && add && addFolder);
+                QVERIFY(!surface->isVisible() && !list->isVisible());
                 QTRY_VERIFY(summary->isVisible() && summary->height() > 0);
+                QTRY_VERIFY(
+                    qAbs(addFolder->mapToItem(headerRow, QPointF(addFolder->width(), 0)).x() -
+                         headerRow->width()) < .5);
+                QVERIFY(heading->mapToItem(headerRow, QPointF(heading->width(), 0)).x() <
+                        add->mapToItem(headerRow, QPointF()).x());
+                QVERIFY(qAbs(heading->mapToItem(headerRow, QPointF(0, heading->height() / 2)).y() -
+                             add->mapToItem(headerRow, QPointF(0, add->height() / 2)).y()) < 1);
                 QTRY_VERIFY(qAbs(summary->mapToScene(QPointF()).y() -
-                                 add->mapToScene(QPointF(0, add->height())).y() - 6) < .5);
+                                 headerRow->mapToScene(QPointF(0, headerRow->height())).y() - 6) <
+                            .5);
             }
             if (!qEnvironmentVariableIsEmpty("XDZIP_HEADER_VISUAL_AUDIT")) {
                 QVERIFY(QDir().mkpath(qEnvironmentVariable("XDZIP_HEADER_VISUAL_AUDIT")));
@@ -14065,12 +14077,15 @@ QtObject {
         controller->addDroppedUrls(urls);
         QTRY_VERIFY(dialog->isVisible());
         auto *summary = findVisual(dialog->contentItem(), "updateInputSummary");
+        auto *surface = findVisual(dialog->contentItem(), "updateInputSurface");
         auto *list = findVisual(dialog->contentItem(), "updateInputList");
         auto *start = findVisual(dialog->contentItem(), "startUpdate");
         auto *cancel = findVisual(dialog->contentItem(), "updateCancel");
         auto *archiveLabel = findVisual(dialog->contentItem(), "updateArchiveName");
-        QVERIFY(summary && list && start && cancel && archiveLabel);
+        QVERIFY(summary && surface && list && start && cancel && archiveLabel);
         QTRY_VERIFY(list->isVisible() && list->height() > 0);
+        QTRY_VERIFY(qAbs(summary->mapToScene(QPointF()).y() -
+                         surface->mapToScene(QPointF(0, surface->height())).y() - 6) < .5);
         const auto selected = [&](QQuickWindow *view) {
             return engine.newQObject(view).property("inputs").toVariant().toList();
         };
@@ -14118,7 +14133,8 @@ QtObject {
             QTRY_COMPARE(selected(dialog).size(), before - 1);
         }
         QVERIFY(!start->isEnabled());
-        QTRY_VERIFY(!list->isVisible() && summary->property("text") == qtTrId("ui.02256d747caf"));
+        QTRY_VERIFY(!surface->isVisible() &&
+                    summary->property("text") == qtTrId("ui.02256d747caf"));
         QCOMPARE(selected(create).size(), 1);
         QVERIFY(QMetaObject::invokeMethod(cancel, "clicked"));
         QTRY_VERIFY(!dialog->isVisible());

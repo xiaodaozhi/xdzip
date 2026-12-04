@@ -26,6 +26,17 @@ for scene in ['create-light','create-dark','create-remove-hover','create-field-f
     check(scene+'/DPR width', capture['imageWidth']/capture['dpr'], capture['width'],1)
     check(scene+'/DPR height', capture['imageHeight']/capture['dpr'], capture['height'],1)
     check(scene+'/actual summary',nodes['createInputSummary']['text'], '2 个文件，19.0 MB' if scene=='create-removed' else reference['summary_fixture']['display'])
+    header = nodes['createInputHeader']
+    heading = nodes['createInputHeading']
+    add_file = nodes['createAddFiles']
+    add_folder = nodes['createAddDirectories']
+    surface = nodes['createInputSurface']
+    summary = nodes['createInputSummary']
+    check(scene+'/source heading and actions vertically centered',
+          heading['y'] + heading['height']/2, add_file['y'] + add_file['height']/2, 1)
+    check(scene+'/source actions right edge',add_folder['x']+add_folder['width'],header['x']+header['width'])
+    check(scene+'/source frame below heading',surface['y']-header['y']-header['height'],6)
+    check(scene+'/source summary below frame',summary['y']-surface['y']-surface['height'],6)
     dark = scene=='create-dark'
     for name in ['createName','createFormat','createVolume','createLevel']:
         field,bg = nodes[name],nodes[name+'Background']
