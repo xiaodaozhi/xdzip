@@ -268,12 +268,11 @@ Rectangle {
                         onStrokeChanged: requestPaint()
                         onPaint: {
                             const ctx = getContext("2d");
-                            const centerX = 7.6;
-                            const centerY = 8;
-                            const ringRadius = 5.3;
-                            const endAngle = 2 * Math.PI - 0.32;
-                            const tipX = centerX + ringRadius * Math.cos(endAngle);
-                            const tipY = centerY + ringRadius * Math.sin(endAngle);
+                            const center = 8;
+                            const ringRadius = 5.25;
+                            const endAngle = 2 * Math.PI - Math.PI / 6;
+                            const tipX = center + ringRadius * Math.cos(endAngle);
+                            const tipY = center + ringRadius * Math.sin(endAngle);
                             ctx.reset();
                             ctx.scale(width / 16, height / 16);
                             ctx.strokeStyle = stroke;
@@ -281,10 +280,10 @@ Rectangle {
                             ctx.lineCap = "round";
                             ctx.lineJoin = "round";
                             ctx.beginPath();
-                            ctx.arc(centerX, centerY, ringRadius, 0.82, endAngle);
-                            ctx.moveTo(tipX - 3, tipY - 0.5);
+                            ctx.arc(center, center, ringRadius, Math.PI / 4, endAngle);
+                            ctx.moveTo(tipX - 3, tipY);
                             ctx.lineTo(tipX, tipY);
-                            ctx.lineTo(tipX + 0.8, tipY - 3);
+                            ctx.lineTo(tipX, tipY - 3);
                             ctx.stroke();
                         }
                     }
