@@ -54,7 +54,7 @@ OperationWindow {
     readonly property bool optionsValid: volumeBytes >= 0 && passwordValid
     readonly property real minimumFormatWidth: Math.ceil(formatTextMetrics.advanceWidth) + formatGroup.leftPadding + formatGroup.rightPadding
     // The grid's own width changes while it rearranges its labels.
-    readonly property real optionLabelMaximumWidth: Math.max(0, optionsForm.width - minimumFormatWidth - optionsGrid.columnSpacing)
+    readonly property real optionLabelMaximumWidth: Math.max(0, optionsContent.width - minimumFormatWidth - optionsGrid.columnSpacing)
     TextMetrics {
         id: formatTextMetrics
         text: "TAR.GZ"
@@ -194,6 +194,7 @@ OperationWindow {
                         }
                     }
                     Rectangle {
+                        objectName: "createOptionsCard"
                         Layout.fillWidth: true
                         implicitHeight: optionsContent.implicitHeight + Theme.operationCreateCardInset * 2
                         color: Theme.operationCard
@@ -205,118 +206,106 @@ OperationWindow {
                             anchors.margins: Theme.operationCreateCardInset
                             spacing: 8
                             Text {
+                                objectName: "createOptionsHeading"
                                 text: qsTrId("ui.28c4470de92d")
                                 font.pixelSize: Theme.operationCreateBodySize
                                 font.bold: true
                                 color: Theme.text
                             }
-                            Rectangle {
+                            GridLayout {
+                                id: optionsGrid
                                 Layout.fillWidth: true
-                                implicitHeight: optionsForm.implicitHeight + 16
-                                color: Theme.surface
-                                border.color: Theme.operationCardBorder
-                                radius: 6
-                                ColumnLayout {
-                                    id: optionsForm
-                                    anchors.fill: parent
-                                    anchors.margins: 8
-                                    spacing: 8
-                                    GridLayout {
-                                        id: optionsGrid
-                                        Layout.fillWidth: true
-                                        columns: 2
-                                        columnSpacing: 12
-                                        rowSpacing: 8
-                                        Text {
-                                            Layout.maximumWidth: root.optionLabelMaximumWidth
-                                            text: qsTrId("ui.5e30948d6a8b")
-                                            wrapMode: Text.Wrap
-                                            font.pixelSize: Theme.operationCreateBodySize
-                                            color: Theme.text
-                                        }
-                                        OperationSelect {
-                                            id: formatGroup
-                                            objectName: "createFormat"
-                                            Layout.fillWidth: true
-                                            Layout.minimumWidth: root.minimumFormatWidth
-                                            density: root.density
-                                            implicitHeight: Math.max(Theme.operationCreateFieldHeight, contentItem.implicitHeight + 8)
-                                            Accessible.name: qsTrId("ui.5e30948d6a8b")
-                                            textRole: "label"
-                                            model: root.formatChoices
-                                            onCurrentIndexChanged: {
-                                                if (!fileName || currentIndex < 0 || currentIndex >= root.formatChoices.length) return;
-                                                const stem = root.nameStem(fileName.text);
-                                                fileName.text = stem + root.formatChoices[currentIndex].suffix;
-                                                volume.currentIndex = 0;
-                                                usePassword.checked = false;
-                                                solid.checked = false;
-                                                encryptHeader.checked = false;
-                                                password.text = "";
-                                                level.currentIndex = root.defaultLevelIndex;
-                                            }
-
-                                        }
-                                        Text {
-                                            Layout.maximumWidth: root.optionLabelMaximumWidth
-                                            text: qsTrId("ui.e7e4273dd4c8")
-                                            wrapMode: Text.Wrap
-                                            font.pixelSize: Theme.operationCreateBodySize
-                                            color: Theme.text
-                                        }
-                                        OperationSelect {
-                                            id: level
-                                            enabled: root.formatId !== "tar" && root.selectedFormat.levels.length > 1
-                                            objectName: "createLevel"
-                                            Layout.fillWidth: true
-                                            density: root.density
-                                            implicitHeight: Math.max(Theme.operationCreateFieldHeight, contentItem.implicitHeight + 8)
-                                            currentIndex: 2
-                                            model: root.formatId === "iso" ? [qsTrId("ui.114918a8e262")] : root.compressedOnly ? [qsTrId("ui.0ab258fe71f4"), qsTrId("ui.64209bb8c4df"), qsTrId("ui.bd60ad0e564e")] : [qsTrId("ui.114918a8e262"), qsTrId("ui.0ab258fe71f4"), qsTrId("ui.64209bb8c4df"), qsTrId("ui.bd60ad0e564e")]
-                                        }
-                                        Text {
-                                            Layout.maximumWidth: root.optionLabelMaximumWidth
-                                            text: qsTrId("ui.5473b9b24a75")
-                                            wrapMode: Text.Wrap
-                                            font.pixelSize: Theme.operationCreateBodySize
-                                            color: Theme.text
-                                        }
-                                        RowLayout {
-                                            Layout.fillWidth: true
-                                            spacing: 8
-                                            OperationSelect {
-                                                id: volume
-                                                enabled: root.supportsPasswordAndVolumes
-                                                objectName: "createVolume"
-                                                Layout.fillWidth: true
-                                                density: root.density
-                                                implicitHeight: Math.max(Theme.operationCreateFieldHeight, contentItem.implicitHeight + 8)
-                                                model: [qsTrId("ui.13fa566b385e"), "3MB", "4MB", "5MB", "10MB", "20MB", "25MB (Gmail)", "100MB", "300MB", "650MB (CD)", "700MB (CD)", "4GB (FAT32)", "4.7GB (DVE)", qsTrId("ui.4eafa9e925b3")]
-                                                editable: currentIndex === 13
-                                                numericOnly: true
-                                                onCurrentIndexChanged: if (currentIndex === 13) Qt.callLater(function () { volume.editText = ""; });
-                                            }
-                                            OperationSelect {
-                                                id: volumeUnit
-                                                objectName: "createVolumeUnit"
-                                                visible: volume.currentIndex === 13
-                                                Layout.preferredWidth: Math.max(74, contentItem.implicitWidth + leftPadding + rightPadding)
-                                                density: root.density
-                                                implicitHeight: Math.max(Theme.operationCreateFieldHeight, contentItem.implicitHeight + 8)
-                                                currentIndex: 2
-                                                model: [qsTrId("ui.b1c5e73e1471"), "KB", "MB", "GB"]
-                                            }
-                                        }
+                                columns: 2
+                                columnSpacing: 12
+                                rowSpacing: 8
+                                Text {
+                                    Layout.maximumWidth: root.optionLabelMaximumWidth
+                                    text: qsTrId("ui.5e30948d6a8b")
+                                    wrapMode: Text.Wrap
+                                    font.pixelSize: Theme.operationCreateBodySize
+                                    color: Theme.text
+                                }
+                                OperationSelect {
+                                    id: formatGroup
+                                    objectName: "createFormat"
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: root.minimumFormatWidth
+                                    density: root.density
+                                    implicitHeight: Math.max(Theme.operationCreateFieldHeight, contentItem.implicitHeight + 8)
+                                    Accessible.name: qsTrId("ui.5e30948d6a8b")
+                                    textRole: "label"
+                                    model: root.formatChoices
+                                    onCurrentIndexChanged: {
+                                        if (!fileName || currentIndex < 0 || currentIndex >= root.formatChoices.length) return;
+                                        const stem = root.nameStem(fileName.text);
+                                        fileName.text = stem + root.formatChoices[currentIndex].suffix;
+                                        volume.currentIndex = 0;
+                                        usePassword.checked = false;
+                                        solid.checked = false;
+                                        encryptHeader.checked = false;
+                                        password.text = "";
+                                        level.currentIndex = root.defaultLevelIndex;
                                     }
-                                    Text {
+
+                                }
+                                Text {
+                                    Layout.maximumWidth: root.optionLabelMaximumWidth
+                                    text: qsTrId("ui.e7e4273dd4c8")
+                                    wrapMode: Text.Wrap
+                                    font.pixelSize: Theme.operationCreateBodySize
+                                    color: Theme.text
+                                }
+                                OperationSelect {
+                                    id: level
+                                    enabled: root.formatId !== "tar" && root.selectedFormat.levels.length > 1
+                                    objectName: "createLevel"
+                                    Layout.fillWidth: true
+                                    density: root.density
+                                    implicitHeight: Math.max(Theme.operationCreateFieldHeight, contentItem.implicitHeight + 8)
+                                    currentIndex: 2
+                                    model: root.formatId === "iso" ? [qsTrId("ui.114918a8e262")] : root.compressedOnly ? [qsTrId("ui.0ab258fe71f4"), qsTrId("ui.64209bb8c4df"), qsTrId("ui.bd60ad0e564e")] : [qsTrId("ui.114918a8e262"), qsTrId("ui.0ab258fe71f4"), qsTrId("ui.64209bb8c4df"), qsTrId("ui.bd60ad0e564e")]
+                                }
+                                Text {
+                                    Layout.maximumWidth: root.optionLabelMaximumWidth
+                                    text: qsTrId("ui.5473b9b24a75")
+                                    wrapMode: Text.Wrap
+                                    font.pixelSize: Theme.operationCreateBodySize
+                                    color: Theme.text
+                                }
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 8
+                                    OperationSelect {
+                                        id: volume
+                                        enabled: root.supportsPasswordAndVolumes
+                                        objectName: "createVolume"
                                         Layout.fillWidth: true
-                                        objectName: "createProfileNote"
-                                        wrapMode: Text.Wrap
-                                        text: root.formatId === "zip-sfx" ? qsTrId("create.sfxProfile") : root.formatId === "iso" ? qsTrId("create.isoProfile") : root.formatId === "tar" ? qsTrId("ui.a823dd053540") : root.formatId === "tar-gzip" ? qsTrId("ui.8de83aec57d2") : root.selectedFormat.container === "single-file" ? qsTrId("create.singleFileStream").arg(root.selectedFormat.label) : root.compressedOnly ? qsTrId("create.compressionMethod").arg(root.selectedFormat.methods[0].toUpperCase()) : volume.currentIndex === 13 && root.volumeBytes < 0 ? qsTrId("ui.58e4aeca8ddc") : volume.currentIndex > 0 ? (root.sevenZip ? qsTrId("create.sevenZipVolumes") : qsTrId("ui.17f715707e84")) : root.sevenZip ? qsTrId("create.sevenZipMethod") : qsTrId("ui.13e4af7e4901")
-                                        font.pixelSize: Theme.operationCreateNoteSize
-                                        color: Theme.textSecondary
+                                        density: root.density
+                                        implicitHeight: Math.max(Theme.operationCreateFieldHeight, contentItem.implicitHeight + 8)
+                                        model: [qsTrId("ui.13fa566b385e"), "3MB", "4MB", "5MB", "10MB", "20MB", "25MB (Gmail)", "100MB", "300MB", "650MB (CD)", "700MB (CD)", "4GB (FAT32)", "4.7GB (DVE)", qsTrId("ui.4eafa9e925b3")]
+                                        editable: currentIndex === 13
+                                        numericOnly: true
+                                        onCurrentIndexChanged: if (currentIndex === 13) Qt.callLater(function () { volume.editText = ""; });
+                                    }
+                                    OperationSelect {
+                                        id: volumeUnit
+                                        objectName: "createVolumeUnit"
+                                        visible: volume.currentIndex === 13
+                                        Layout.preferredWidth: Math.max(74, contentItem.implicitWidth + leftPadding + rightPadding)
+                                        density: root.density
+                                        implicitHeight: Math.max(Theme.operationCreateFieldHeight, contentItem.implicitHeight + 8)
+                                        currentIndex: 2
+                                        model: [qsTrId("ui.b1c5e73e1471"), "KB", "MB", "GB"]
                                     }
                                 }
+                            }
+                            Text {
+                                Layout.fillWidth: true
+                                objectName: "createProfileNote"
+                                wrapMode: Text.Wrap
+                                text: root.formatId === "zip-sfx" ? qsTrId("create.sfxProfile") : root.formatId === "iso" ? qsTrId("create.isoProfile") : root.formatId === "tar" ? qsTrId("ui.a823dd053540") : root.formatId === "tar-gzip" ? qsTrId("ui.8de83aec57d2") : root.selectedFormat.container === "single-file" ? qsTrId("create.singleFileStream").arg(root.selectedFormat.label) : root.compressedOnly ? qsTrId("create.compressionMethod").arg(root.selectedFormat.methods[0].toUpperCase()) : volume.currentIndex === 13 && root.volumeBytes < 0 ? qsTrId("ui.58e4aeca8ddc") : volume.currentIndex > 0 ? (root.sevenZip ? qsTrId("create.sevenZipVolumes") : qsTrId("ui.17f715707e84")) : root.sevenZip ? qsTrId("create.sevenZipMethod") : qsTrId("ui.13e4af7e4901")
+                                font.pixelSize: Theme.operationCreateNoteSize
+                                color: Theme.textSecondary
                             }
                             OperationCheck {
                                 id: usePassword

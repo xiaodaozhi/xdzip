@@ -97,7 +97,8 @@
     "2026-10-15 outer-corner correction: uniform antialiased rounded fills extend behind square inner seams; Qt and HTML inset once by the one-logical-pixel track border.",
     "2026-11-14 format expansion: replace the growing segmented format group with OperationSelect. Compare its field border, radius, font and chevron with the original algorithm select. Original image and historical segment measurements remain immutable.",
     "2026-12-04 destination field: The filename and destination fill the Save location section as two fields of equal width and height. The filename follows the height of the shared destination frame. The folder icon and Change button sit inside that frame. Field names remain available to assistive technology.",
-    "2026-12-04 source panel: The Add actions align to the right of the section heading. The selection summary sits below the framed list. An empty list collapses its frame."
+    "2026-12-04 source panel: The Add actions align to the right of the section heading. The selection summary sits below the framed list. An empty list collapses its frame.",
+    "2026-12-04 compression options: The format, level, volume fields and explanatory text sit directly in the Compression options card. Each selector retains its shared field frame."
   ],
   "border_review": {
     "source_straight_edges": {

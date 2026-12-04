@@ -10708,7 +10708,12 @@ QtObject {
         create->requestActivate();
         QVERIFY(QTest::qWaitForWindowActive(create));
         create->contentItem()->forceActiveFocus();
-        QTest::mouseMove(
+        const auto originalCursor = QCursor::pos();
+        const auto restoreCursor = qScopeGuard([&] {
+            if (nativeSystemPointer())
+                QCursor::setPos(originalCursor);
+        });
+        moveTestPointer(
             create,
             remove->mapToScene(QPointF(remove->width() / 2, remove->height() / 2)).toPoint());
         QTRY_VERIFY(remove->property("hovered").toBool());

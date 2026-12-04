@@ -287,6 +287,7 @@
     "adding": {
       "source_list_maximum_height": 148,
       "source_list_inset": 10,
+      "source_list_vertical_inset": 2,
       "source_row_gap": 0,
       "section_gap": 12,
       "header_top_inset": 20,

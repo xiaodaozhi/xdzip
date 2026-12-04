@@ -31,6 +31,7 @@ TextField {
         objectName: root.objectName + "Background"
         control: root
         framed: root.framed
+        readOnly: root.readOnly
         hovered: root.hovered
     }
 }

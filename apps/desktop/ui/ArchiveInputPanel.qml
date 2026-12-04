@@ -143,7 +143,7 @@ Rectangle {
             objectName: root.namePrefix + "InputSurface"
             Layout.fillWidth: true
             visible: inputList.count > 0
-            implicitHeight: inputList.implicitHeight + Theme.operationAddingSourceListInset * 2
+            implicitHeight: inputList.implicitHeight + Theme.operationAddingSourceListVerticalInset * 2
             color: Theme.surface
             border.color: Theme.operationCardBorder
             radius: Theme.operationAddingCardRadius
@@ -152,7 +152,10 @@ Rectangle {
                 id: inputList
                 objectName: root.namePrefix + "InputList"
                 anchors.fill: parent
-                anchors.margins: Theme.operationAddingSourceListInset
+                anchors.leftMargin: Theme.operationAddingSourceListInset
+                anchors.rightMargin: Theme.operationAddingSourceListInset
+                anchors.topMargin: Theme.operationAddingSourceListVerticalInset
+                anchors.bottomMargin: Theme.operationAddingSourceListVerticalInset
                 implicitHeight: Math.min(Theme.operationAddingSourceListMaximumHeight, count * root.rowHeight)
                 clip: true
                 model: root.inputs
@@ -168,6 +171,8 @@ Rectangle {
                     height: root.rowHeight
                     color: rowHover.hovered ? Theme.controlHover : Theme.surface
                     Rectangle {
+                        objectName: inputRow.objectName + "Divider"
+                        visible: inputRow.index < inputList.count - 1
                         anchors.left: parent.left
                         anchors.right: parent.right
                         anchors.bottom: parent.bottom

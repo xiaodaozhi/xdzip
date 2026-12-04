@@ -114,6 +114,7 @@ OperationWindow {
                                         id: archiveFrame
                                         objectName: "updateArchiveFrame"
                                         control: archiveFrame
+                                        readOnly: true
                                         Layout.fillWidth: true
                                         implicitHeight: Math.max(Theme.operationCreateFieldHeight, archiveName.implicitHeight + Theme.operationControlVerticalInset * 2)
                                         RowLayout {
@@ -148,6 +149,7 @@ OperationWindow {
                                         id: directoryFrame
                                         objectName: "updateDirectoryFrame"
                                         control: directoryFrame
+                                        readOnly: true
                                         Layout.fillWidth: true
                                         implicitHeight: Math.max(Theme.operationCreateFieldHeight, directoryName.implicitHeight + Theme.operationControlVerticalInset * 2)
                                         RowLayout {

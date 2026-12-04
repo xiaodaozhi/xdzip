@@ -206,7 +206,7 @@ OperationWindow {
                         Layout.fillWidth: true
                         Layout.preferredHeight: Theme.archiveCommentEditorHeight
                         control: editor
-                        color: editor.readOnly ? Theme.operationCard : Theme.surface
+                        readOnly: editor.readOnly
                         border.color: editor.activeFocus && !editor.readOnly ? Theme.accent
                                                                             : Theme.operationFieldBorder
                         ScrollView {

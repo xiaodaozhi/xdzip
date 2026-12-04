@@ -13,6 +13,8 @@ args = p.parse_args()
 reference = json.loads((ROOT/'specs/visual/create-reference.json').read_text(encoding="utf-8"))
 assert hashlib.sha256((ROOT/reference['source']).read_bytes()).hexdigest() == reference['sha256']
 contract = reference['reviewed_control_contract']
+palette = json.loads((ROOT/'specs/visual/tokens.json').read_text(encoding="utf-8"))
+adding = json.loads((ROOT/'specs/visual/layout-scale.json').read_text(encoding="utf-8"))['operation']['adding']
 destination = json.loads((ROOT/reference['destination_field_reference']).read_text(encoding="utf-8"))
 destination_scale = destination['source_to_logical'][0] / destination['source_to_logical'][1]
 checks = []
@@ -31,13 +33,26 @@ for scene in ['create-light','create-dark','create-remove-hover','create-field-f
     add_file = nodes['createAddFiles']
     add_folder = nodes['createAddDirectories']
     surface = nodes['createInputSurface']
+    input_list = nodes['createInputList']
     summary = nodes['createInputSummary']
     check(scene+'/source heading and actions vertically centered',
           heading['y'] + heading['height']/2, add_file['y'] + add_file['height']/2, 1)
     check(scene+'/source actions right edge',add_folder['x']+add_folder['width'],header['x']+header['width'])
     check(scene+'/source frame below heading',surface['y']-header['y']-header['height'],6)
     check(scene+'/source summary below frame',summary['y']-surface['y']-surface['height'],6)
+    check(scene+'/source list top inset',input_list['y']-surface['y'],adding['source_list_vertical_inset'])
+    check(scene+'/source list bottom inset',surface['y']+surface['height']-input_list['y']-input_list['height'],
+          adding['source_list_vertical_inset'])
+    options_heading = nodes['createOptionsHeading']
+    options_note = nodes['createProfileNote']
+    format_field = nodes['createFormat']
+    check(scene+'/options note aligned with heading',options_note['x'],options_heading['x'])
+    check(scene+'/options use full card width',format_field['x'] + format_field['width'],
+          options_note['x'] + options_note['width'])
     dark = scene=='create-dark'
+    password = nodes['createPasswordBackground']
+    check(scene+'/disabled password fill',password['color'].upper(),
+          palette['dark' if dark else 'light']['operationFieldInactiveSurface'].upper())
     for name in ['createName','createFormat','createVolume','createLevel']:
         field,bg = nodes[name],nodes[name+'Background']
         check(scene+'/'+name+'/radius',bg['radius'],contract['field_radius'],.01)
@@ -74,7 +89,9 @@ for scene in ['create-light','create-dark','create-remove-hover','create-field-f
             check(scene+'/'+name+'/fully visible',0<=button['y'] and button['y']+button['height']<=capture['height'],True)
         if scene in ['create-light','create-dark']:
             check(scene+'/'+name+'/border',bg['border.color'].upper(),'#485469' if dark else contract['neutral_button_border'])
-    for i in range(2 if scene=='create-removed' else 3):
+    row_count = 2 if scene=='create-removed' else 3
+    for i in range(row_count):
+        check(scene+f'/source row {i} divider',f'createInputRow-{i}Divider' in nodes,i < row_count - 1)
         button,icon = nodes[f'createRemoveInput-{i}'],nodes[f'createRemoveInput-{i}Icon']
         check(scene+f'/remove{i}/hit width',button['width'],contract['remove_hit_size'],.01)
         check(scene+f'/remove{i}/artwork',icon['width'],contract['remove_artwork_size'],.01)
