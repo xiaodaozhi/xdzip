@@ -17401,6 +17401,9 @@ QtObject {
         for (int column = 0; column < 5; ++column) {
             auto *band = findVisual(window->contentItem(), QString("entryBand-0-%1").arg(column));
             QVERIFY(band);
+            QCOMPARE(band->x(), 0.0);
+            QCOMPARE(band->width(), band->parentItem()->width());
+            QCOMPARE(band->property("radius").toDouble(), 0.0);
             auto *separator =
                 findVisual(window->contentItem(), QString("entrySeparator-0-%1").arg(column));
             QVERIFY(separator);

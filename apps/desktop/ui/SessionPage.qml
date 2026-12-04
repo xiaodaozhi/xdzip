@@ -1763,20 +1763,9 @@ Item {
                             Rectangle {
                                 objectName: "entryBand-" + cell.row + "-" + cell.column
                                 anchors.fill: parent
-                                anchors.leftMargin: cell.column === 0 ? Theme.mainUnits(8) : 0
-                                anchors.rightMargin: cell.column === 4 ? Theme.mainUnits(8) : 0
                                 anchors.topMargin: Theme.mainEntryBandTopInset
                                 anchors.bottomMargin: Theme.mainEntryBandBottomInset
-                                radius: cell.column === 0 || cell.column === 4 ? Theme.mainControlRadius : 0
                                 color: (moveDrag.Drag.active && moveDrag.permitted && cell.isDirectory && moveDrag.targetId === cellMoveTarget.directoryId) || cell.chosen ? Theme.selection : table.hoveredRow === cell.row ? Theme.controlHover : Theme.surface
-                                // Square the interior edge so adjacent cells form one continuous rounded band.
-                                Rectangle {
-                                    visible: cell.column === 0 || cell.column === 4
-                                    width: parent.radius
-                                    height: parent.height
-                                    x: cell.column === 0 ? parent.width - width : 0
-                                    color: parent.color
-                                }
                             }
                             HoverHandler {
                                 id: hover
