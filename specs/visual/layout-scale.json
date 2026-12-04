@@ -202,6 +202,7 @@
       "cardInset": 16,
       "cardGap": 12,
       "extractContentInset": 22.5,
+      "extractScopeBottomInset": 7,
       "progressContentInset": 25,
       "headerHeight": 108,
       "footerHeight": 64,

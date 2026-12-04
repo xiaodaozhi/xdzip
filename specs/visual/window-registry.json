@@ -65,6 +65,7 @@
       "role": "operation",
       "width": "Theme.operationExtractWidth",
       "design": "design/hifi/screens/extract-macos.png",
+      "scope_card_policy": "解压范围保留浅色标题和独立的选项区。选项区最后一行下方使用 5.6 个逻辑像素的内边距，单行和多行共用。",
       "destination_field_policy": "解压到与创建窗口的保存到共用地址框。空闲时可预览拼接后的解压路径，编辑时显示原始目录。",
       "conflict_policy": "解压默认选择使用新名称，保留现有下拉框布局和其他选项。",
       "reason": "原生与正文标题均为解压文件，高度随实际内容和共享 footer 自适应，上限沿用解压窗口及可用屏幕高度，正文可滚动；资源管理器入口的布局选项使用与冲突策略一致的共享下拉框密度；目标状态复用创建窗口的图标与提示，保留原有路径框及同名文件夹布局",

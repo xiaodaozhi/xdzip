@@ -216,6 +216,7 @@ QtObject {
     readonly property real operationCardInset: 16
     readonly property real operationCardGap: 12
     readonly property real operationExtractContentInset: 22.5
+    readonly property real operationExtractScopeBottomInset: 7
     readonly property real operationProgressContentInset: 25
     readonly property real operationHeaderHeight: 108
     readonly property real operationFooterHeight: 64

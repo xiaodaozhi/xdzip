@@ -211,6 +211,38 @@ Item {
             compare(findChild(extract, "extractAllScopeCount").text, "9 条记录");
             compare(findChild(extract, "extractSelectedScopeCount").text, "2 项");
         }
+        function test_scope_bottom_inset_data() {
+            return [
+                {tag: "all_only", scale: 1, selected: false},
+                {tag: "both_options", scale: 1.25, selected: true},
+                {tag: "selected_samples", scale: 1.5, selected: true, showSamples: true}
+            ];
+        }
+        function test_scope_bottom_inset(data) {
+            Ui.Theme.fontScale = data.scale;
+            const originalIntent = controller.extractionIntent;
+            controller.extractionIntent = Object.assign({}, originalIntent, {
+                all: !data.showSamples,
+                selectedCount: data.selected ? 2 : 0,
+                samples: [{name: "test.txt", directory: false}]
+            });
+            try {
+                extract.configure();
+                const card = findChild(extract, "extractScopeCard");
+                const lastOption = findChild(extract, "extractAllScope");
+                const selectedOption = findChild(extract, "extractSelectedScope");
+                verify(card && lastOption && selectedOption);
+                compare(selectedOption.visible, data.selected);
+                compare(extract.allFiles, !data.showSamples);
+                tryVerify(() => {
+                    const gap = card.height - lastOption.mapToItem(card, 0, lastOption.height).y;
+                    return Math.abs(gap - 5.6) <= 1;
+                }, 1000, "The last option should end about 5.6 logical pixels above the card bottom");
+            } finally {
+                controller.extractionIntent = originalIntent;
+                extract.allFiles = true;
+            }
+        }
         function test_conflict_normal_density() {
             conflict.presentPrompt(true); waitForRendering(conflict.contentItem);
             const client = findChild(conflict, "operationClientArea");

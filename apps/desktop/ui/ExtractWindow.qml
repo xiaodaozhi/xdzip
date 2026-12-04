@@ -165,14 +165,18 @@ OperationWindow {
                         }
                     }
                     Rectangle {
+                        id: scopeCard
                         visible: !root.shellMode
                         objectName: "extractScopeCard"
-                        Layout.fillWidth: true; implicitHeight: scopeContent.implicitHeight + root.unit(32)
+                        readonly property real bottomInset: root.unit(Theme.operationExtractScopeBottomInset)
+                        Layout.fillWidth: true
+                        implicitHeight: scopeContent.implicitHeight + scopeContent.anchors.topMargin + bottomInset
                         color: Theme.surface; radius: root.unit(Theme.operationFieldRadius); border.color: Theme.operationCardBorder
                         Rectangle { x: 1; y: 1; width: parent.width - 2; height: Math.max(root.unit(42), scopeHeading.implicitHeight + root.unit(18)) - 1; radius: root.unit(Theme.operationFieldRadius); bottomLeftRadius: 0; bottomRightRadius: 0; color: Theme.operationCard }
                         ColumnLayout {
                             id: scopeContent
                             anchors.fill: parent; anchors.margins: root.unit(Theme.operationCardInset); spacing: root.unit(10)
+                            anchors.bottomMargin: scopeCard.bottomInset
                             Text { id: scopeHeading; Layout.topMargin: -5.5; Layout.bottomMargin: 5.5; text: qsTrId("ui.9a6dab135f17"); font.pixelSize: Math.round(root.unit(Theme.operationBodySize)); font.bold: true; color: Theme.text }
                             OperationCheck {
                                 density: root.density; spacing: 13;
