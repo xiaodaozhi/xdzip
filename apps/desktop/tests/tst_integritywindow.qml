@@ -21,6 +21,13 @@ Item {
     }
     SignalSpy { id: cancelSpy; target: task; signalName: "cancelRequested" }
     SignalSpy { id: outputSpy; target: task; signalName: "openOutputRequested" }
+    Item {
+        id: taskCapture
+        parent: task.contentItem
+        // Quick Test crops the window image using item dimensions in pixels.
+        width: Math.ceil(task.contentItem.width * Screen.devicePixelRatio)
+        height: Math.ceil(task.contentItem.height * Screen.devicePixelRatio)
+    }
     TestCase {
         name: "IntegrityWindow"; when: windowShown
         function init() {
@@ -39,16 +46,18 @@ Item {
             verify(client.height > 0 && client.height <= Math.min(600, Screen.desktopAvailableHeight - 80));
             compare(task.heading, "正在检查压缩包");
             compare(findChild(task, "progressLabel").text, "60%");
-            compare(task.closingHint.text, "界面预览，不执行实际校验。");
+            const note = findChild(task, "taskBodyNote");
+            compare(note.text, "界面预览，不执行实际校验。");
+            compare(note.parent, findChild(task, "taskBodyContent"));
             const bodyText = task.timingHint.labelItem.mapToItem(task.contentItem, 0, 0);
-            const footerText = task.closingHint.labelItem.mapToItem(task.contentItem, 0, 0);
-            compare(bodyText.x, footerText.x);
-            if (client.height === 490) {
-                const footer = findChild(task, "taskFooter");
-                const bodyBottom = task.timingHint.mapToItem(task.contentItem, 0, task.timingHint.height).y;
-                verify(bodyBottom <= footer.mapToItem(task.contentItem, 0, 0).y);
-            }
-            grabImage(task.contentItem).save("integrity-progress.png");
+            const noteText = note.labelItem.mapToItem(task.contentItem, 0, 0);
+            compare(bodyText.x, noteText.x);
+            verify(bodyText.y < noteText.y);
+            task.sampleData = false;
+            task.resultTask = ({kind: "check", format: "ZIP"});
+            compare(note.text, qsTrId("integrity.readOnlyNote"));
+            waitForRendering(task.contentItem);
+            grabImage(taskCapture).save("integrity-progress.png");
         }
         function test_unknown_total_is_indeterminate() {
             task.totalKnown = false;
@@ -93,15 +102,20 @@ Item {
             verify(findChild(task, "checkFailureEntry").visible);
             verify(findChild(task, "checkFailureEntry").text.includes(task.currentFile));
             verify(!findChild(task, "taskResultPanel").visible);
-            compare(task.closingHint.text, qsTrId("integrity.readOnlyNote"));
+            const note = findChild(task, "taskBodyNote");
+            compare(note.text, qsTrId("integrity.readOnlyNote"));
             task.resultTask = ({kind: "check", format: "TAR"});
-            compare(task.closingHint.text, qsTrId("integrity.tarNote"));
+            compare(note.text, qsTrId("integrity.tarNote"));
             for (const format of ["ISO", "UDF"]) {
                 task.resultTask = ({kind: "check", format: format});
-                compare(task.closingHint.text, qsTrId("integrity.discImageNote").arg(format));
+                compare(note.text, qsTrId("integrity.discImageNote").arg(format));
                 verify(!findChild(task, "taskResultPanel").visible);
                 verify(!findChild(task, "openOutputButton").visible);
             }
+            task.resultTask = ({kind: "check", format: "LZMA"});
+            compare(note.text, qsTrId("integrity.structuralNote").arg("LZMA"));
+            task.resultTask = ({kind: "check", format: "XZ"});
+            compare(note.text, qsTrId("integrity.declaredCheckNote"));
         }
     }
 }

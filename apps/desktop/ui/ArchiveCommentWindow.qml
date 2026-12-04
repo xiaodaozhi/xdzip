@@ -274,7 +274,7 @@ OperationWindow {
                         horizontalAlignment: Text.AlignRight
                         textFormat: Text.PlainText
                         color: root.byteCount > 65535 ? Theme.menuDanger : Theme.textSecondary
-                        font.pixelSize: Theme.operationFooterNoteSize
+                        font.pixelSize: Theme.operationSupportFontSize
                     }
                 }
             }

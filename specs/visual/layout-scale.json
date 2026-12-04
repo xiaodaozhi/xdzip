@@ -168,8 +168,10 @@
     "density": 1,
     "oversized_source_density": {},
     "footer": {
-      "fontSize": 13,
-      "noteSize": 12,
+      "fontSize": 13
+    },
+    "support": {
+      "fontSize": 12,
       "iconSize": 16
     },
     "logical_widths": {

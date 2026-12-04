@@ -219,7 +219,11 @@ Item {
             const rename = findChild(conflict, "conflictRename");
             compare(rename.contentItem.font.pixelSize, 13);
             compare(rename.background.radius, 5);
-            compare(findChild(conflict, "conflictNotice").labelItem.font.pixelSize, 12);
+            const notice = findChild(conflict, "conflictNotice");
+            const applyAll = findChild(conflict, "conflictApplyAll");
+            compare(notice.labelItem.font.pixelSize, 12);
+            compare(notice.parent, applyAll.parent);
+            verify(notice.y >= applyAll.y + applyAll.height);
             grabImage(conflict.contentItem).save("conflict-normal-density.png");
             Ui.Theme.fontScale = 2;
             waitForRendering(conflict.contentItem);

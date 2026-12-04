@@ -17,7 +17,6 @@ Item {
         id: footer
         width: 612
         anchors.bottom: parent.bottom
-        note: "设置仅在本机生效"
         Ui.OperationFooterButton { id: defaults; text: "恢复默认" }
         Ui.OperationFooterButton { id: cancel; text: "取消" }
         Ui.OperationFooterButton { id: done; text: "完成" }

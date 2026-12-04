@@ -53,7 +53,10 @@ Item {
             cancelSpy.clear();
             task.show();
         }
-        function cleanup() { task.close(); }
+        function cleanup() {
+            findChild(task, "taskScroll").contentItem.contentY = 0;
+            task.close();
+        }
 
         function test_current_file_and_placeholder_families() {
             const card = findChild(task, "currentFileCard");
@@ -85,7 +88,7 @@ Item {
             Ui.Theme.fontScale = data.scale;
             waitForRendering(task.contentItem);
             const first = task.timingHint;
-            const second = task.closingHint;
+            const second = findChild(task, "taskBodyNote");
             compare(first.iconItem.status, Image.Ready);
             compare(second.iconItem.status, Image.Ready);
             const icon1 = first.iconItem.mapToItem(task.contentItem, first.iconItem.width / 2, 0);
@@ -216,14 +219,34 @@ Item {
                 progressLanguage(previousLanguage);
             }
         }
-        function test_normal_footer_shares_one_row() {
-            waitForRendering(task.contentItem);
-            const button = findChild(task, "cancelButton");
-            const client = findChild(task, "operationClientArea");
-            const hintCenter = task.closingHint.mapToItem(client, 0, task.closingHint.height / 2);
-            const buttonCenter = button.mapToItem(client, 0, button.height / 2);
-            verify(Math.abs(hintCenter.y - buttonCenter.y) <= 1);
-            verify(buttonCenter.y < client.height);
+        function test_body_note_scrolls_and_footer_keeps_its_actions_data() {
+            return test_centered_progress_data();
+        }
+        function test_body_note_scrolls_and_footer_keeps_its_actions(data) {
+            const previousLanguage = AppSettings.language;
+            progressLanguage(data.language);
+            try {
+                Ui.Theme.dark = data.dark;
+                Ui.Theme.fontScale = data.scale;
+                waitForRendering(task.contentItem);
+                const button = findChild(task, "cancelButton");
+                const client = findChild(task, "operationClientArea");
+                const footer = findChild(task, "taskFooter");
+                const note = findChild(task, "taskBodyNote");
+                const body = findChild(task, "taskBodyContent");
+                const flick = findChild(task, "taskScroll").contentItem;
+                compare(note.parent, body);
+                compare(note.text, qsTrId("ui.188180d3d3d3"));
+                compare(note.labelItem.font.pixelSize, 12 * data.scale);
+                const buttonCenter = button.mapToItem(client, 0, button.height / 2);
+                verify(Math.abs(buttonCenter.y - footer.y - footer.height / 2) <= 1);
+                verify(buttonCenter.y < client.height);
+                flick.contentY = Math.max(0, flick.contentHeight - flick.height);
+                tryVerify(() => note.mapToItem(client, 0, note.height).y <= footer.y + 1);
+                compare(button.mapToItem(client, 0, button.height / 2), buttonCenter);
+            } finally {
+                progressLanguage(previousLanguage);
+            }
         }
         function test_filename_is_plain_text() {
             task.currentFile = "目录/<b>不能作为富文本</b>/图片.jpg";
