@@ -118,12 +118,12 @@ Window {
                 anchors.fill: parent
                 anchors.margins: root.shadowInset
                 Rectangle {
+                    // Paint the client surface through fractional device-pixel edges.
                     anchors.fill: parent
                     anchors.topMargin: root.titlebarHeight - root.frameCornerRadius
-                    visible: root.waylandFrame
                     radius: root.frameCornerRadius
                     color: Theme.surface
-                    antialiasing: true
+                    antialiasing: root.waylandFrame
                 }
                 Item {
                     id: body
