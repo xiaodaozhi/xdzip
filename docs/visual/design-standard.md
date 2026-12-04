@@ -137,7 +137,9 @@ Integrity checks retain task-progress width 491, adaptive client height up to 60
 
 Qt IntegrityWindow inherits TaskWindow. Checks are read-only and terminals do not show saved-output statistics or open-output-folder actions. Component development preview must clearly state no actual verification occurs; the real toolbar command follows the [checking contract](../engineering/archive-checking.md). Light/dark, unknown totals, long paths, accessibility fonts, close and cancel use shared contracts.
 
-Fixed Qt row heights must also be the layout row-slot heights; do not add extra font leading into fixed slots. Percentage row slot is 24 and byte/file-count slot 18. Path-card title and metrics retain prescribed row heights; multiline metrics grow by actual line count. At default font sizes all three progress-window body descriptions display fully; small screens or larger text can scroll the body while footer stays fixed and reachable.
+Fixed Qt row heights must also be the layout row-slot heights; do not add extra font leading into fixed slots. The byte and file counts use an 18-logical-pixel row. The shared archive task progress bar starts at 28 logical pixels high with 5-pixel corners and grows for larger text. The percentage stays centered. In light mode, blue fill changes the covered part of each glyph to white. Dark mode uses light text throughout. An unknown total shows a centered status label. [Progress bar design](../../design/hifi/screens/task-progress-bar.png)
+
+Path-card title and metrics retain prescribed row heights; multiline metrics grow by actual line count. At default font sizes all three progress-window body descriptions display fully; small screens or larger text can scroll the body while footer stays fixed and reachable.
 
 Each main window currently owns one ExtractWindow, CreateWindow and TaskWindow, all standalone OS windows. Extraction, creation and real integrity-check progress/results reuse TaskWindow; selecting another task updates the same window rather than creating one per state. Component preview separately uses IntegrityWindow and performs no real check. See the [task-window contract](../ux/task-windows.md).
 

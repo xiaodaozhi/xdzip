@@ -98,6 +98,9 @@ for key in ['task_menu_maximum_height', 'task_menu_footer_inset', 'task_indicato
     lines.append(f'    readonly property real {name[0].lower() + name[1:]}: {layout["controls"][key]}')
 for key, value in layout['operation']['controls'].items():
     lines.append(f'    readonly property real operationControl{key[0].upper() + key[1:]}: {value}')
+for key, value in layout['operation']['task_progress'].items():
+    scale = ' * fontScale' if key.endswith('Size') else ''
+    lines.append(f'    readonly property real taskProgress{key[0].upper() + key[1:]}: {value}{scale}')
 for key, value in layout['operation']['components'].items():
     suffix = ' * fontScale' if key.endswith('Size') else ''
     lines.append(f'    readonly property real operation{key[0].upper() + key[1:]}: {value}{suffix}')

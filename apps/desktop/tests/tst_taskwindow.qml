@@ -1,5 +1,6 @@
 import QtQuick
 import QtTest
+import Xdzip.Settings 1.0
 import "../ui" as Ui
 
 Item {
@@ -25,6 +26,13 @@ Item {
         totalKnown: true
         stopping: false
     }
+    Item {
+        id: taskCapture
+        parent: task.contentItem
+        // Quick Test crops the window image using item dimensions in pixels.
+        width: Math.ceil(task.contentItem.width * Screen.devicePixelRatio)
+        height: Math.ceil(task.contentItem.height * Screen.devicePixelRatio)
+    }
     SignalSpy {
         id: cancelSpy
         target: task
@@ -37,6 +45,7 @@ Item {
         function init() {
             Ui.Theme.dark = false;
             Ui.Theme.fontScale = 1;
+            task.fraction = 0.6;
             task.totalKnown = true;
             task.currentFile = "旅途瞬间-08.jpg";
             task.currentFileUserData = true;
@@ -112,6 +121,100 @@ Item {
             compare(label.text, "总量未知");
             compare(findChild(task, "progressFill").width, 0);
             compare(findChild(task, "processedLabel").text, "已处理 46.5 MB");
+        }
+
+        function progressLanguage(language) {
+            verify(AppSettings.applyDetails(AppSettings.savedTheme, AppSettings.savedTextScale,
+                                            language, AppSettings.savedDensity,
+                                            AppSettings.recentEnabled, AppSettings.trayEnabled,
+                                            AppSettings.openMode), AppSettings.error);
+        }
+
+        function hasInk(image, left, right, top, bottom, color) {
+            const red = Math.round(color.r * 255);
+            const green = Math.round(color.g * 255);
+            const blue = Math.round(color.b * 255);
+            for (let y = top; y < bottom; ++y) {
+                for (let x = left; x < right; ++x) {
+                    if (Math.abs(image.red(x, y) - red) <= 16
+                            && Math.abs(image.green(x, y) - green) <= 16
+                            && Math.abs(image.blue(x, y) - blue) <= 16)
+                        return true;
+                }
+            }
+            return false;
+        }
+
+        function test_centered_progress_data() {
+            const rows = [];
+            for (const language of ["zh-CN", "en-US"])
+                for (const dark of [false, true])
+                    for (const scale of [1, 1.25, 1.5])
+                        rows.push({tag: language + "-" + (dark ? "dark" : "light") + "-" + scale,
+                                   language, dark, scale});
+            return rows;
+        }
+        function test_centered_progress(data) {
+            const previousLanguage = AppSettings.language;
+            const viewport = findChild(task, "taskScroll").contentItem;
+            const previousScroll = viewport.contentY;
+            progressLanguage(data.language);
+            try {
+                Ui.Theme.dark = data.dark;
+                Ui.Theme.fontScale = data.scale;
+                task.fraction = 0.5;
+                const bar = findChild(task, "taskProgressBar");
+                const fill = findChild(task, "progressFill");
+                const label = findChild(task, "progressLabel");
+                verify(waitForRendering(bar));
+                const barTop = bar.mapToItem(viewport.contentItem, 0, 0).y;
+                if (barTop + bar.height > viewport.contentY + viewport.height) {
+                    viewport.contentY = barTop;
+                    verify(waitForRendering(bar));
+                }
+                if (data.scale === 1)
+                    compare(bar.height, 28);
+                verify(bar.height > label.contentHeight);
+                compare(bar.background.radius, 5);
+                compare(fill.radius, 5);
+                compare(fill.width, bar.width / 2);
+                compare(label.text, "50%");
+                compare(label.font.pixelSize, Math.round(16 * data.scale));
+                const center = label.mapToItem(bar, label.width / 2, label.height / 2);
+                compare(center.x, bar.width / 2);
+                compare(center.y, bar.height / 2);
+
+                const image = grabImage(taskCapture);
+                if (data.scale === 1 && data.language === "zh-CN")
+                    image.save("task-progress-" + data.tag + "-50.png");
+                const scale = image.width / task.contentItem.width;
+                const origin = bar.mapToItem(task.contentItem, 0, 0);
+                const midpoint = Math.round((origin.x + bar.width / 2) * scale);
+                const textHalf = Math.ceil(label.contentWidth * scale / 2);
+                const top = Math.ceil(origin.y * scale);
+                const bottom = Math.floor((origin.y + bar.height) * scale);
+                const filledInk = data.dark ? Qt.color("#F8FAFF") : Qt.color("#FFFFFF");
+                const trackInk = data.dark ? Qt.color("#F8FAFF") : Qt.color("#253654");
+                verify(hasInk(image, midpoint - textHalf, midpoint, top, bottom, filledInk),
+                       "The filled half of the centered percentage must show light ink.");
+                verify(hasInk(image, midpoint, midpoint + textHalf, top, bottom, trackInk),
+                       "The unfilled half of the centered percentage must use the track ink.");
+                // Changing the value moves the fill boundary without moving the label.
+                for (const fraction of [0, 0.25, 0.75, 1]) {
+                    task.fraction = fraction;
+                    compare(fill.width, bar.width * fraction);
+                    compare(label.text, fraction * 100 + "%");
+                    compare(label.mapToItem(bar, label.width / 2, label.height / 2), center);
+                }
+                task.totalKnown = false;
+                compare(fill.width, 0);
+                compare(label.text, data.language === "zh-CN" ? "总量未知" : "Unknown total");
+                verify(bar.height >= label.contentHeight);
+                compare(label.mapToItem(bar, label.width / 2, label.height / 2).x, center.x);
+            } finally {
+                viewport.contentY = previousScroll;
+                progressLanguage(previousLanguage);
+            }
         }
         function test_normal_footer_shares_one_row() {
             waitForRendering(task.contentItem);

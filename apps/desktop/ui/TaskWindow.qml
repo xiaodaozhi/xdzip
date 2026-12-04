@@ -92,32 +92,92 @@ OperationWindow {
                         ColumnLayout {
                             id: progressColumn
                             anchors.fill: parent; anchors.margins: root.unit(19); spacing: root.unit(11)
-                            RowLayout {
-                                Layout.fillWidth: true; spacing: root.unit(17)
-                                ProgressBar {
-                                    id: progress
-                                    Layout.fillWidth: true
-                                    value: Number.isFinite(root.fraction) ? Math.max(0, Math.min(1, root.fraction)) : 0
-                                    indeterminate: !root.totalKnown
-                                    Accessible.name: root.entryEdit
-                                        ? (root.operationKind === "rename" ? qsTrId("entry.edit.renameProgress") : qsTrId("entry.edit.deleteProgress"))
-                                        : root.checking ? qsTrId("ui.928c432129ac") : root.creating ? qsTrId("ui.317cb00c1275") : qsTrId("ui.fcef101b1132")
-                                    background: Rectangle { implicitHeight: root.unit(Theme.operationProgressTrackHeight); radius: height / 2; color: Theme.taskTrack }
-                                    contentItem: Item {
-                                        implicitHeight: root.unit(Theme.operationProgressTrackHeight)
-                                        Rectangle {
-                                            objectName: "progressFill"
-                                            width: progress.indeterminate ? 0 : parent.width * progress.visualPosition
-                                            height: parent.height; radius: height / 2
-                                            gradient: Gradient {
-                                                orientation: Gradient.Horizontal
-                                                GradientStop { position: 0; color: Theme.progressStart }
-                                                GradientStop { position: 1; color: Theme.progressEnd }
+                            ProgressBar {
+                                id: progress
+                                objectName: "taskProgressBar"
+                                Layout.fillWidth: true
+                                padding: 0
+                                value: Number.isFinite(root.fraction) ? Math.max(0, Math.min(1, root.fraction)) : 0
+                                indeterminate: !root.totalKnown
+                                Accessible.name: root.entryEdit
+                                    ? (root.operationKind === "rename" ? qsTrId("entry.edit.renameProgress") : qsTrId("entry.edit.deleteProgress"))
+                                    : root.checking ? qsTrId("ui.928c432129ac") : root.creating ? qsTrId("ui.317cb00c1275") : qsTrId("ui.fcef101b1132")
+                                Accessible.description: indeterminate ? progressLabel.text : ""
+                                background: Rectangle {
+                                    implicitHeight: Theme.taskProgressMinimumHeight
+                                    radius: Theme.taskProgressRadius
+                                    color: Theme.taskTrack
+                                }
+                                contentItem: Item {
+                                    id: progressContent
+                                    readonly property bool splitText: Theme.progressText !== Theme.progressFillText
+                                    implicitHeight: Math.ceil(progressLabel.contentHeight) + 2 * Theme.taskProgressTextInset
+                                    Rectangle {
+                                        id: progressFill
+                                        objectName: "progressFill"
+                                        width: progress.indeterminate ? 0 : progressContent.width * progress.position
+                                        height: progressContent.height
+                                        radius: Theme.taskProgressRadius
+                                        gradient: Gradient {
+                                            orientation: Gradient.Horizontal
+                                            GradientStop { position: 0; color: Theme.progressStart }
+                                            GradientStop {
+                                                position: 1
+                                                color: {
+                                                    // Sample the end of the visible portion of a full-track gradient.
+                                                    const start = Theme.progressStart;
+                                                    const end = Theme.progressEnd;
+                                                    const fraction = progress.position;
+                                                    return Qt.rgba(start.r + (end.r - start.r) * fraction,
+                                                                   start.g + (end.g - start.g) * fraction,
+                                                                   start.b + (end.b - start.b) * fraction, 1);
+                                                }
                                             }
                                         }
                                     }
+                                    // Complementary clips keep the two copies aligned without overpainting glyph edges.
+                                    Item {
+                                        id: progressRemainder
+                                        x: progressContent.splitText ? progressFill.width : 0
+                                        width: progressContent.width - x
+                                        height: progressContent.height
+                                        clip: x > 0
+                                        Text {
+                                            id: progressLabel
+                                            objectName: "progressLabel"
+                                            x: -progressRemainder.x
+                                            width: progressContent.width
+                                            height: progressContent.height
+                                            horizontalAlignment: Text.AlignHCenter
+                                            verticalAlignment: Text.AlignVCenter
+                                            textFormat: Text.PlainText
+                                            text: progress.indeterminate ? qsTrId("ui.d80cf5192559") : Math.floor(progress.value * 100) + "%"
+                                            font.pixelSize: Math.round(progress.indeterminate ? Theme.taskProgressUnknownSize : Theme.taskProgressPercentageSize)
+                                            font.weight: Font.DemiBold
+                                            font.features: ({ "tnum": 1 })
+                                            color: Theme.progressText
+                                            Accessible.ignored: true
+                                        }
+                                    }
+                                    Item {
+                                        anchors.top: progressFill.top
+                                        anchors.bottom: progressFill.bottom
+                                        width: progressFill.width
+                                        visible: width > 0 && progressContent.splitText
+                                        clip: true
+                                        Text {
+                                            width: progressLabel.width
+                                            height: progressLabel.height
+                                            horizontalAlignment: progressLabel.horizontalAlignment
+                                            verticalAlignment: progressLabel.verticalAlignment
+                                            textFormat: progressLabel.textFormat
+                                            text: progressLabel.text
+                                            font: progressLabel.font
+                                            color: Theme.progressFillText
+                                            Accessible.ignored: true
+                                        }
+                                    }
                                 }
-                                Text { objectName: "progressLabel"; Layout.preferredHeight: lineHeight; lineHeight: Math.round(root.unit(Theme.operationProgressPercentageLineHeight) * Theme.fontScale); lineHeightMode: Text.FixedHeight; verticalAlignment: Text.AlignVCenter; text: root.totalKnown ? Math.floor(progress.value * 100) + "%" : qsTrId("ui.d80cf5192559"); font.pixelSize: Math.round(root.unit(Theme.operationTitleSize)); font.bold: true; color: Theme.accentInk }
                             }
                             GridLayout {
                                 Layout.fillWidth: true; columns: root.largeType ? 1 : 2; rowSpacing: root.unit(8)
