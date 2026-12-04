@@ -8,7 +8,7 @@
 | 起始页 | [浅色](screens/welcome-top-light.png)、[深色](screens/welcome-top-dark.png)、[窄窗口](screens/welcome-top-narrow.png) |
 | 创建和解压 | [创建](screens/create.png)、[创建选项](screens/create-options.png)、[解压](screens/extract-macos.png) |
 | 压缩包注释 | [浅色编辑](screens/archive-comment-edit-light.svg)、[深色只读](screens/archive-comment-read-dark.svg) |
-| 进度和结果 | [任务进度](screens/progress.png)、[完整性检查](screens/integrity-progress.png)、[结果详情](screens/result-details.png) |
+| 进度和结果 | [任务进度](screens/progress.png)、[进度条](screens/task-progress-bar.png)、[完整性检查](screens/integrity-progress.png)、[结果详情](screens/result-details.png) |
 | 设置 | [外观](screens/settings-appearance-light.png)、[文件关联](screens/settings-associations-light.png)、[关于](screens/settings-about-light.png) |
 | 目录树状态 | [交互状态](screens/directory-tree-states.png)、[边界状态](screens/directory-tree-boundaries.png) |
 

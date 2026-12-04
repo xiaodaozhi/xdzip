@@ -181,6 +181,13 @@
       "result": 491,
       "conflict": 491
     },
+    "task_progress": {
+      "minimumHeight": 28,
+      "radius": 5,
+      "textInset": 2,
+      "percentageSize": 16,
+      "unknownSize": 13
+    },
     "components": {
       "bodySize": 16,
       "titleSize": 25,
@@ -196,8 +203,6 @@
       "progressContentInset": 25,
       "headerHeight": 108,
       "footerHeight": 64,
-      "progressTrackHeight": 20,
-      "progressPercentageLineHeight": 30,
       "progressBodyLineHeight": 22.5,
       "pathRowHeight": 46,
       "pathFontSize": 18,

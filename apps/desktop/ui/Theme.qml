@@ -200,6 +200,11 @@ QtObject {
     readonly property real operationControlRemoveArtworkSize: 24
     readonly property real operationControlSegmentedHeight: 28
     readonly property real operationControlSegmentedRadius: 5
+    readonly property real taskProgressMinimumHeight: 28
+    readonly property real taskProgressRadius: 5
+    readonly property real taskProgressTextInset: 2
+    readonly property real taskProgressPercentageSize: 16 * fontScale
+    readonly property real taskProgressUnknownSize: 13 * fontScale
     readonly property real operationBodySize: 16 * fontScale
     readonly property real operationTitleSize: 25 * fontScale
     readonly property real operationNoteSize: 14 * fontScale
@@ -214,8 +219,6 @@ QtObject {
     readonly property real operationProgressContentInset: 25
     readonly property real operationHeaderHeight: 108
     readonly property real operationFooterHeight: 64
-    readonly property real operationProgressTrackHeight: 20
-    readonly property real operationProgressPercentageLineHeight: 30
     readonly property real operationProgressBodyLineHeight: 22.5
     readonly property real operationPathRowHeight: 46
     readonly property real operationPathFontSize: 18 * fontScale
@@ -263,8 +266,10 @@ QtObject {
     readonly property color taskPanel: dark ? "#202630" : "#F5F8FC"
     readonly property color taskBorder: dark ? "#343E4E" : "#DFE6F1"
     readonly property color taskTrack: dark ? "#384353" : "#DFE4ED"
-    readonly property color progressStart: dark ? "#428FFF" : "#2788FF"
-    readonly property color progressEnd: dark ? "#4165DB" : "#0757FA"
+    readonly property color progressStart: dark ? "#3C7DEB" : "#237BF4"
+    readonly property color progressEnd: dark ? "#3458C9" : "#0756EC"
+    readonly property color progressText: dark ? "#F8FAFF" : "#253654"
+    readonly property color progressFillText: dark ? "#F8FAFF" : "#FFFFFF"
     readonly property color inspector: dark ? "#22262F" : "#FFFFFF"
     readonly property color accentDisabled: dark ? "#29364D" : "#E4EAF5"
     readonly property color operationCard: dark ? "#202630" : "#F4F6FA"
