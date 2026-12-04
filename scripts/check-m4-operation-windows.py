@@ -11,6 +11,8 @@ parser.add_argument('--output', type=Path, required=True)
 args = parser.parse_args()
 root = Path(__file__).resolve().parents[1]
 reference = json.loads((root/'specs/visual/create-reference.json').read_text(encoding='utf-8'))
+destination = json.loads((root/reference['destination_field_reference']).read_text(encoding='utf-8'))
+destination_scale = destination['source_to_logical'][0] / destination['source_to_logical'][1]
 if hashlib.sha256((root/reference['source']).read_bytes()).hexdigest() != reference['sha256']:
     raise ValueError('Creation hifi source changed without review')
 checks = []
@@ -38,13 +40,17 @@ for name, width, height, title in [('create-selected', 491, 736, '创建压缩�
                    and (name != 'create-selected' or not n['path'].startswith(named['startCreate']['path'] + '/')))
     check(name+'/title', heading['fontPixelSize'], reference['title_size'])
     if name == 'create-selected':
-        for key in ['createName','createTarget','createVolume','createLevel']:
+        for key in ['createName','createVolume','createLevel']:
             field = named[key]
             check(key+'/body font', field['fontPixelSize'], reference['body_size'])
             check(key+'/field height', field['height'], reference['field_height'], 1.5)
             check(key+'/horizontal bounds', field['x'] >= 0 and field['x']+field['width'] <= width+1, True)
-        target, change = named['createTarget'], named['createChangeTarget']
-        check('target/change center', target['y']+target['height']/2, change['y']+change['height']/2, .5)
+        frame, target, change = (named[key] for key in ['createDestinationField','createTarget','createChangeTarget'])
+        check('target/body font', target['fontPixelSize'], reference['body_size'])
+        check('target/frame height', frame['height'], destination['source_field_height']*destination_scale, 1.5)
+        check('target/change center', frame['y']+frame['height']/2, change['y']+change['height']/2, .5)
+        check('target/change inside frame', frame['x'] < change['x'] and
+              change['x']+change['width'] < frame['x']+frame['width'], True)
         # 2026-10-16: the user removed automatic folder opening after creation.
         check('creation/automatic folder option removed',
               not any(name.startswith('createOpenAfter') for name in named), True)

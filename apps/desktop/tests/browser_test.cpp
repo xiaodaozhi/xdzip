@@ -85,6 +85,7 @@
 #include <QUuid>
 #include <QtQuickTest/quicktest.h>
 #include <QtTest>
+#include <array>
 #include <atomic>
 #include <cmath>
 #include <fstream>
@@ -12642,6 +12643,38 @@ QtObject {
         extractionField->setProperty("text", target.path());
         controller->checkTarget(target.path());
         QTRY_VERIFY(!controller->busy() && controller->targetMatches(target.path()));
+        auto *creationFrame = findVisual(create->contentItem(), "createDestinationField");
+        auto *extractionFrame = findVisual(extract->contentItem(), "extractDestinationField");
+        auto *creationChange = findVisual(create->contentItem(), "createChangeTarget");
+        auto *extractionChange = findVisual(extract->contentItem(), "extractChangeTarget");
+        auto *creationName = findVisual(create->contentItem(), "createName");
+        QVERIFY(creationFrame && extractionFrame && creationChange && extractionChange &&
+                creationName);
+        for (auto [frame, field, button] :
+             {std::array{creationFrame, creationField, creationChange},
+              std::array{extractionFrame, extractionField, extractionChange}}) {
+            auto *folder = findVisual(frame, frame->objectName() + "Folder");
+            QVERIFY(folder);
+            QTRY_VERIFY(frame->width() > 0 && visibleImagesReady(frame));
+            const auto start = button->mapToItem(frame, QPointF());
+            const auto end = start + QPointF(button->width(), button->height());
+            QVERIFY(start.x() > 0 && start.y() > 0);
+            QVERIFY(end.x() < frame->width() && end.y() < frame->height());
+            QVERIFY(qAbs(frame->width() - end.x() - start.y()) < .5);
+            QVERIFY(qAbs(frame->height() - end.y() - start.y()) < .5);
+            QVERIFY(folder->mapToItem(frame, {folder->width(), 0}).x() <=
+                    field->mapToItem(frame, QPointF()).x());
+            QVERIFY(field->mapToItem(frame, {field->width(), 0}).x() <= start.x());
+        }
+        QCOMPARE(creationFrame->height(), extractionFrame->height());
+        QCOMPARE(creationChange->size(), extractionChange->size());
+        QCOMPARE(creationFrame->property("radius"), extractionFrame->property("radius"));
+        QCOMPARE(creationName->mapToScene(QPointF()).x(), creationFrame->mapToScene(QPointF()).x());
+        QCOMPARE(creationName->width(), creationFrame->width());
+        for (auto *field : {creationName, creationField}) {
+            auto *accessible = QAccessible::queryAccessibleInterface(field);
+            QVERIFY(accessible && !accessible->text(QAccessible::Name).isEmpty());
+        }
         auto *creationStatus = findVisual(create->contentItem(), "createTargetStatus");
         auto *extractionLabel = findVisual(extract->contentItem(), "extractTargetStatusText");
         auto *extractionIcon = findVisual(extract->contentItem(), "extractTargetStatusIcon");

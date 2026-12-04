@@ -13,6 +13,8 @@ args = p.parse_args()
 reference = json.loads((ROOT/'specs/visual/create-reference.json').read_text(encoding="utf-8"))
 assert hashlib.sha256((ROOT/reference['source']).read_bytes()).hexdigest() == reference['sha256']
 contract = reference['reviewed_control_contract']
+destination = json.loads((ROOT/reference['destination_field_reference']).read_text(encoding="utf-8"))
+destination_scale = destination['source_to_logical'][0] / destination['source_to_logical'][1]
 checks = []
 def check(name, actual, expected, tolerance=.5):
     passed = abs(actual-expected) <= tolerance if isinstance(actual,(int,float)) and isinstance(expected,(int,float)) else actual == expected
@@ -25,7 +27,7 @@ for scene in ['create-light','create-dark','create-remove-hover','create-field-f
     check(scene+'/DPR height', capture['imageHeight']/capture['dpr'], capture['height'],1)
     check(scene+'/actual summary',nodes['createInputSummary']['text'], '2 个文件，19.0 MB' if scene=='create-removed' else reference['summary_fixture']['display'])
     dark = scene=='create-dark'
-    for name in ['createName','createTarget','createFormat','createVolume','createLevel']:
+    for name in ['createName','createFormat','createVolume','createLevel']:
         field,bg = nodes[name],nodes[name+'Background']
         check(scene+'/'+name+'/height',field['height'],reference['field_height'],1.5)
         check(scene+'/'+name+'/radius',bg['radius'],contract['field_radius'],.01)
@@ -37,7 +39,21 @@ for scene in ['create-light','create-dark','create-remove-hover','create-field-f
             icon = nodes[name+'Indicator']
             check(scene+'/'+name+'/chevron right inset',field['x']+field['width']-icon['x']-icon['width'],contract['select_icon_right_inset'],.01)
             check(scene+'/'+name+'/chevron center',field['y']+field['height']/2,icon['y']+icon['height']/2,.01)
-    for name in ['createCancel','startCreate','createAddFiles','createAddDirectories','createChangeTarget']:
+    frame = nodes['createDestinationField']
+    name_field = nodes['createName']
+    path = nodes['createTarget']
+    change = nodes['createChangeTarget']
+    folder = nodes['createDestinationFieldFolder']
+    check(scene+'/destination height',frame['height'],destination['source_field_height']*destination_scale,1.5)
+    check(scene+'/destination aligned left with filename',frame['x'],name_field['x'])
+    check(scene+'/destination equal width to filename',frame['width'],name_field['width'])
+    check(scene+'/destination body font',path['fontPixelSize'],reference['body_size'],.01)
+    check(scene+'/destination folder icon',folder['source'].endswith('/folder.png'),True)
+    check(scene+'/destination order',frame['x'] < folder['x'] < path['x'] < change['x'],True)
+    check(scene+'/destination button inset',frame['x']+frame['width']-change['x']-change['width'],change['y']-frame['y'])
+    check(scene+'/destination button centered',change['y']+change['height']/2,frame['y']+frame['height']/2)
+    check(scene+'/destination frame border',frame['border.color'].upper(),'#485469' if dark else contract['field_border'])
+    for name in ['createCancel','startCreate','createAddFiles','createAddDirectories']:
         button,bg = nodes[name],nodes[name+'Background']
         check(scene+'/'+name+'/radius',bg['radius'],contract['button_radius'],.01)
         footer = name in ['createCancel','startCreate']

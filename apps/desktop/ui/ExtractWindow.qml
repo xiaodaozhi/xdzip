@@ -20,17 +20,18 @@ OperationWindow {
     requestedHeight: Math.min(Math.ceil(extractContent.implicitHeight + footer.implicitHeight), Math.round(unit(Theme.operationExtractClientHeight)), Screen.desktopAvailableHeight - 80)
     title: qsTrId("extract.windowTitle")
     onVisibleChanged: if (!visible) controller.invalidateTarget()
-    escapeClosesWindow: !target.activeFocus
+    escapeClosesWindow: !target.input.activeFocus
     readonly property string archiveFolder: String(intent.folder || intent.archive || "")
     readonly property string destinationPreview: target.text + (sameFolder.checked && target.text
         ? (target.text.includes("\\") ? "\\" : "/") + archiveFolder : "")
     function finishTargetEditing() {
-        target.focus = false;
+        target.input.focus = false;
         focusSink.forceActiveFocus(Qt.OtherFocusReason);
     }
     function dismissTargetFocus(position: point) {
-        const p = target.mapFromItem(windowContent, position.x, position.y);
-        if (target.activeFocus && (p.x < 0 || p.y < 0 || p.x > target.width || p.y > target.height))
+        const input = target.input;
+        const p = input.mapFromItem(windowContent, position.x, position.y);
+        if (input.activeFocus && (p.x < 0 || p.y < 0 || p.x > input.width || p.y > input.height))
             finishTargetEditing();
     }
     function configure() {
@@ -92,42 +93,25 @@ OperationWindow {
                             id: targetContent
                             anchors.fill: parent; anchors.margins: root.unit(Theme.operationCardInset); spacing: root.unit(10)
                             Text { text: qsTrId("ui.8d7e2c47b34e"); font.pixelSize: Math.round(root.unit(Theme.operationBodySize)); font.bold: true; color: Theme.text }
-                            Rectangle {
+                            OperationDestinationField {
+                                id: target
                                 objectName: "extractDestinationField"
-                                Layout.fillWidth: true; implicitHeight: Math.max(root.unit(44), target.contentHeight + root.unit(10), changeTarget.implicitHeight + root.unit(10))
-                                radius: root.unit(6); color: Theme.surface
-                                border.color: Theme.operationFieldBorder
-                                border.width: 1
-                                RowLayout {
-                                    anchors.fill: parent; anchors.margins: root.unit(5); spacing: root.unit(12)
-                                    // Match the right inset to the actual vertical clearance,
-                                    // including the height required by enlarged text.
-                                    anchors.rightMargin: (parent.height - changeTarget.height) / 2
-                                    Image { source: "qrc:/xdzip/assets/" + (Theme.dark ? "dark/" : "light/") + "folder.png"; Layout.preferredWidth: root.unit(27); Layout.preferredHeight: root.unit(27); Layout.leftMargin: root.unit(6) }
-                                    OperationField {
-                                        id: target
-                                        objectName: "extractTarget"
-                                        density: root.density; framed: false
-                                        font.family: Theme.userDataFontFamily
-                                        previewText: root.destinationPreview
-                                        Layout.fillWidth: true; Layout.fillHeight: true
-                                        Accessible.name: qsTrId("ui.26fa005acb80")
-                                        onTextChanged: if (root.visible) root.controller.invalidateTarget()
-                                        onEditingFinished: if (root.visible) root.controller.checkTarget(text)
-                                        Keys.priority: Keys.BeforeItem
-                                        Keys.onPressed: (event) => {
-                                            if ([Qt.Key_Escape, Qt.Key_Return, Qt.Key_Enter].includes(event.key)) { root.finishTargetEditing(); event.accepted = true; }
-                                        }
-                                        Keys.onReturnPressed: (event) => { root.finishTargetEditing(); event.accepted = true; }
-                                        Keys.onEnterPressed: (event) => { root.finishTargetEditing(); event.accepted = true; }
-                                    }
-                                    AppButton {
-                                        id: changeTarget
-                                        objectName: "extractChangeTarget"
-                                        verticalInset: 2.5; surfaceColor: Theme.operationButtonSurface; outlineColor: Theme.operationFieldBorder
-                                        text: qsTrId("ui.6b01fce4dbea"); labelSize: Math.round(root.unit(Theme.operationBodySize)); baseHeight: root.unit(30); cornerRadius: root.unit(6); horizontalInset: root.unit(17); minimumWidth: root.unit(86)
-                                        enabled: root.controller.inputActionsEnabled || Boolean(root.controller.taskStarting)
-                                        onClicked: { const path = root.controller.chooseTarget(target.text, root); if (path) { target.text = path; root.controller.checkTarget(path); } }
+                                Layout.fillWidth: true
+                                density: root.density
+                                fieldObjectName: "extractTarget"
+                                fieldAccessibleName: qsTrId("ui.26fa005acb80")
+                                changeButtonObjectName: "extractChangeTarget"
+                                changeEnabled: root.controller.inputActionsEnabled || Boolean(root.controller.taskStarting)
+                                previewText: root.destinationPreview
+                                finishEditingOnKeys: true
+                                onFinishEditingRequested: root.finishTargetEditing()
+                                onTextChanged: if (root.visible) root.controller.invalidateTarget()
+                                onEditingFinished: if (root.visible) root.controller.checkTarget(text)
+                                onChangeRequested: {
+                                    const path = root.controller.chooseTarget(text, root);
+                                    if (path) {
+                                        text = path;
+                                        root.controller.checkTarget(path);
                                     }
                                 }
                             }

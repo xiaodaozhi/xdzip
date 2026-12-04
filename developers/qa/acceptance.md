@@ -322,6 +322,10 @@ Historical results are in [private-test admission](https://github.com/xiaodaozhi
 
 See the [loading and creation completion contract](../../docs/ux/welcome-opening.md) for parameters and semantics.
 
+### Creation destination layout
+
+- Under Save location, the filename and destination fields fill the section in two aligned rows. Each field retains an accessible name. The destination shares the extraction frame, with a folder icon on the left and Change inside on the right. Compare both windows in English and Chinese, light and dark themes, and at 100%, 125%, and 150% font sizes. Verify manual path entry, directory selection and validation.
+
 ## Windows native regression
 
 - PE subsystem checks require product `xdzip.exe` to be GUI; diagnostic/test programs retain console. Deployed Windows platform startup checks still run.

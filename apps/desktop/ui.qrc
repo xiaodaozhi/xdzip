@@ -114,6 +114,7 @@
     <file>ui/ResultDisclosureButton.qml</file>
     <file>ui/OperationCheck.qml</file>
     <file>ui/OperationField.qml</file>
+    <file>ui/OperationDestinationField.qml</file>
     <file>ui/OperationSelect.qml</file>
     <file>ui/OperationFooter.qml</file>
     <file>ui/OperationHero.qml</file>

@@ -153,82 +153,43 @@ OperationWindow {
                                 font.bold: true
                                 color: Theme.text
                             }
-                            Rectangle {
+                            OperationField {
+                                id: fileName
+                                objectName: "createName"
+                                font.family: Theme.userDataFontFamily
                                 Layout.fillWidth: true
-                                implicitHeight: destinationForm.implicitHeight + 16
-                                color: Theme.surface
-                                border.color: Theme.operationCardBorder
-                                radius: 6
-                                ColumnLayout {
-                                    id: destinationForm
-                                    anchors.fill: parent
-                                    anchors.margins: 8
-                                    spacing: 8
-                                    GridLayout {
-                                        Layout.fillWidth: true
-                                        columns: 2
-                                        columnSpacing: 12
-                                        rowSpacing: 8
-                                        Text {
-                                            text: qsTrId("ui.a6e48adc26d6")
-                                            font.pixelSize: Theme.operationCreateBodySize
-                                            color: Theme.text
-                                        }
-                                        OperationField {
-                                            id: fileName
-                                            objectName: "createName"
-                                            font.family: Theme.userDataFontFamily
-                                            Layout.fillWidth: true
-                                            density: root.density
-                                            implicitHeight: Math.max(Theme.operationCreateFieldHeight, contentHeight + 8)
-                                            topPadding: 4
-                                            bottomPadding: 4
-                                            Accessible.name: qsTrId("ui.0d568cd7b07d")
-                                        }
-                                        Text {
-                                            text: qsTrId("ui.e31cccd7bba0")
-                                            font.pixelSize: Theme.operationCreateBodySize
-                                            color: Theme.text
-                                        }
-                                        RowLayout {
-                                            Layout.fillWidth: true
-                                            spacing: 8
-                                            OperationField {
-                                                id: target
-                                                objectName: "createTarget"
-                                                font.family: Theme.userDataFontFamily
-                                                Layout.fillWidth: true
-                                                density: root.density
-                                                implicitHeight: Math.max(Theme.operationCreateFieldHeight, contentHeight + 8)
-                                                topPadding: 4
-                                                bottomPadding: 4
-                                                Accessible.name: qsTrId("ui.18e7649764bb")
-                                                onTextChanged: if (root.visible) root.controller.invalidateCreationTarget()
-                                                onEditingFinished: if (root.visible) root.controller.checkCreationTarget(text)
-                                            }
-                                            OperationButton {
-                                                objectName: "createChangeTarget"
-                                                text: qsTrId("ui.6b01fce4dbea")
-                                                minimumWidth: 58
-                                                onClicked: {
-                                                    const path = root.controller.chooseTarget(target.text, root);
-                                                    if (path) {
-                                                        target.text = path;
-                                                        root.controller.checkCreationTarget(path);
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                    InfoRow {
-                                        objectName: "createTargetStatus"
-                                        Layout.fillWidth: true
-                                        iconSource: root.targetReady ? "qrc:/xdzip/assets/success-large.png" : (Theme.dark ? "qrc:/xdzip/assets/info-dark.png" : "qrc:/xdzip/assets/info-light.png")
-                                        text: root.targetReady ? qsTrId("ui.059a6ea7ca12") : root.controller.creationTargetCheck.checking ? qsTrId("ui.2ae4afff62f1") : root.controller.creationTargetCheck.error || qsTrId("ui.cef0425c5413")
-                                        labelSize: Theme.operationCreateNoteSize
-                                        iconSize: 19.2
+                                density: root.density
+                                implicitHeight: Math.max(Theme.operationCreateFieldHeight, contentHeight + 8)
+                                topPadding: 4
+                                bottomPadding: 4
+                                Accessible.name: qsTrId("ui.0d568cd7b07d")
+                            }
+                            OperationDestinationField {
+                                id: target
+                                objectName: "createDestinationField"
+                                Layout.fillWidth: true
+                                density: root.density
+                                fieldObjectName: "createTarget"
+                                fieldAccessibleName: qsTrId("ui.18e7649764bb")
+                                changeButtonObjectName: "createChangeTarget"
+                                previewText: text
+                                onTextChanged: if (root.visible) root.controller.invalidateCreationTarget()
+                                onEditingFinished: if (root.visible) root.controller.checkCreationTarget(text)
+                                onChangeRequested: {
+                                    const path = root.controller.chooseTarget(text, root);
+                                    if (path) {
+                                        text = path;
+                                        root.controller.checkCreationTarget(path);
                                     }
                                 }
+                            }
+                            InfoRow {
+                                objectName: "createTargetStatus"
+                                Layout.fillWidth: true
+                                iconSource: root.targetReady ? "qrc:/xdzip/assets/success-large.png" : (Theme.dark ? "qrc:/xdzip/assets/info-dark.png" : "qrc:/xdzip/assets/info-light.png")
+                                text: root.targetReady ? qsTrId("ui.059a6ea7ca12") : root.controller.creationTargetCheck.checking ? qsTrId("ui.2ae4afff62f1") : root.controller.creationTargetCheck.error || qsTrId("ui.cef0425c5413")
+                                labelSize: Theme.operationCreateNoteSize
+                                iconSize: 19.2
                             }
                         }
                     }
