@@ -92,87 +92,78 @@ OperationWindow {
                                 color: Theme.text
                                 wrapMode: Text.Wrap
                             }
-                            Rectangle {
+                            GridLayout {
                                 Layout.fillWidth: true
-                                implicitHeight: destinationFields.implicitHeight + Theme.operationAddingSourceListInset * 2
-                                color: Theme.surface
-                                border.color: Theme.operationCardBorder
-                                radius: Theme.operationAddingCardRadius
-                                GridLayout {
-                                    id: destinationFields
-                                    anchors.fill: parent
-                                    anchors.margins: Theme.operationAddingSourceListInset
-                                    columns: 2
-                                    columnSpacing: Theme.operationAddingRowGap
-                                    rowSpacing: Theme.operationAddingRowGap
-                                    Text {
-                                        text: qsTrId("update.archive")
-                                        color: Theme.text
-                                        font.pixelSize: Theme.operationCreateBodySize
-                                    }
-                                    OperationFrame {
-                                        id: archiveFrame
-                                        objectName: "updateArchiveFrame"
-                                        control: archiveFrame
-                                        readOnly: true
-                                        Layout.fillWidth: true
-                                        implicitHeight: Math.max(Theme.operationCreateFieldHeight, archiveName.implicitHeight + Theme.operationControlVerticalInset * 2)
-                                        RowLayout {
-                                            anchors.fill: parent
-                                            anchors.margins: Theme.operationControlVerticalInset
-                                            spacing: Theme.operationAddingRowGap
-                                            Image {
-                                                source: AssetLibrary.fileIcon(root.archiveLabel, false, false)
-                                                Layout.preferredWidth: Theme.operationControlSelectIndicatorSize
-                                                Layout.preferredHeight: Theme.operationControlSelectIndicatorSize
-                                            }
-                                            Text {
-                                                id: archiveName
-                                                objectName: "updateArchiveName"
-                                                Layout.fillWidth: true
-                                                text: root.archiveLabel
-                                                font.family: Theme.userDataFontFamily
-                                                textFormat: Text.PlainText
-                                                wrapMode: Text.WrapAnywhere
-                                                font.pixelSize: Theme.operationCreateBodySize
-                                                color: Theme.text
-                                                Accessible.name: qsTrId("update.archive") + ": " + text
-                                            }
+                                columns: 2
+                                columnSpacing: Theme.operationAddingRowGap
+                                rowSpacing: Theme.operationAddingRowGap
+                                Text {
+                                    text: qsTrId("update.archive")
+                                    color: Theme.text
+                                    font.pixelSize: Theme.operationCreateBodySize
+                                }
+                                OperationFrame {
+                                    id: archiveFrame
+                                    objectName: "updateArchiveFrame"
+                                    control: archiveFrame
+                                    readOnly: true
+                                    Layout.fillWidth: true
+                                    implicitHeight: Math.max(Theme.operationCreateFieldHeight, archiveName.implicitHeight + Theme.operationControlVerticalInset * 2)
+                                    RowLayout {
+                                        anchors.fill: parent
+                                        anchors.margins: Theme.operationControlVerticalInset
+                                        spacing: Theme.operationAddingRowGap
+                                        Image {
+                                            source: AssetLibrary.fileIcon(root.archiveLabel, false, false)
+                                            Layout.preferredWidth: Theme.operationControlSelectIndicatorSize
+                                            Layout.preferredHeight: Theme.operationControlSelectIndicatorSize
+                                        }
+                                        Text {
+                                            id: archiveName
+                                            objectName: "updateArchiveName"
+                                            Layout.fillWidth: true
+                                            text: root.archiveLabel
+                                            font.family: Theme.userDataFontFamily
+                                            textFormat: Text.PlainText
+                                            wrapMode: Text.WrapAnywhere
+                                            font.pixelSize: Theme.operationCreateBodySize
+                                            color: Theme.text
+                                            Accessible.name: qsTrId("update.archive") + ": " + text
                                         }
                                     }
-                                    Text {
-                                        text: qsTrId("update.destination")
-                                        color: Theme.text
-                                        font.pixelSize: Theme.operationCreateBodySize
-                                    }
-                                    OperationFrame {
-                                        id: directoryFrame
-                                        objectName: "updateDirectoryFrame"
-                                        control: directoryFrame
-                                        readOnly: true
-                                        Layout.fillWidth: true
-                                        implicitHeight: Math.max(Theme.operationCreateFieldHeight, directoryName.implicitHeight + Theme.operationControlVerticalInset * 2)
-                                        RowLayout {
-                                            anchors.fill: parent
-                                            anchors.margins: Theme.operationControlVerticalInset
-                                            spacing: Theme.operationAddingRowGap
-                                            Image {
-                                                source: AssetLibrary.fileIcon("", true, false)
-                                                Layout.preferredWidth: Theme.operationControlSelectIndicatorSize
-                                                Layout.preferredHeight: Theme.operationControlSelectIndicatorSize
-                                            }
-                                            Text {
-                                                id: directoryName
-                                                objectName: "updateDirectoryName"
-                                                Layout.fillWidth: true
-                                                text: root.targetLabel
-                                                font.family: root.targetDirectory.length ? Theme.userDataFontFamily : Theme.uiFontFamily
-                                                textFormat: Text.PlainText
-                                                wrapMode: Text.WrapAnywhere
-                                                font.pixelSize: Theme.operationCreateBodySize
-                                                color: Theme.text
-                                                Accessible.name: qsTrId("update.destination") + ": " + text
-                                            }
+                                }
+                                Text {
+                                    text: qsTrId("update.destination")
+                                    color: Theme.text
+                                    font.pixelSize: Theme.operationCreateBodySize
+                                }
+                                OperationFrame {
+                                    id: directoryFrame
+                                    objectName: "updateDirectoryFrame"
+                                    control: directoryFrame
+                                    readOnly: true
+                                    Layout.fillWidth: true
+                                    implicitHeight: Math.max(Theme.operationCreateFieldHeight, directoryName.implicitHeight + Theme.operationControlVerticalInset * 2)
+                                    RowLayout {
+                                        anchors.fill: parent
+                                        anchors.margins: Theme.operationControlVerticalInset
+                                        spacing: Theme.operationAddingRowGap
+                                        Image {
+                                            source: AssetLibrary.fileIcon("", true, false)
+                                            Layout.preferredWidth: Theme.operationControlSelectIndicatorSize
+                                            Layout.preferredHeight: Theme.operationControlSelectIndicatorSize
+                                        }
+                                        Text {
+                                            id: directoryName
+                                            objectName: "updateDirectoryName"
+                                            Layout.fillWidth: true
+                                            text: root.targetLabel
+                                            font.family: root.targetDirectory.length ? Theme.userDataFontFamily : Theme.uiFontFamily
+                                            textFormat: Text.PlainText
+                                            wrapMode: Text.WrapAnywhere
+                                            font.pixelSize: Theme.operationCreateBodySize
+                                            color: Theme.text
+                                            Accessible.name: qsTrId("update.destination") + ": " + text
                                         }
                                     }
                                 }

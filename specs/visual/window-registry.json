@@ -182,7 +182,7 @@
       "role": "operation",
       "width": "Theme.operationCreateWidth",
       "input_panel_policy": "添加按钮在标题同一行右对齐。非空列表独占白底框，上下各留 2 个逻辑像素，只在相邻文件项之间显示分割线。摘要在框外，移除末项后跟随标题行。",
-      "readonly_field_policy": "归档名和包内目录的只读字段使用共享输入框的禁用和只读填充。",
+      "readonly_field_policy": "归档名和包内目录直接使用添加位置卡片的内边距。两个只读字段使用共享输入框的禁用和只读填充。",
       "reason": "以 C01 创建原稿为依据，491 逻辑宽度，图标标题与三块卡片，第三块说明完全重名时保留原归档。共享输入选择区和 footer，正文自适应并滚动，最高沿用创建窗上限，目标归档及包内目录只读。用户目录路径使用系统字体，静态根目录说明使用界面字体，尺寸沿用原规范",
       "design": "design/hifi/screens/create.png",
       "header_design": "design/hifi/screens/create.png",

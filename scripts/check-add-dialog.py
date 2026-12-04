@@ -33,8 +33,12 @@ def qt_cases(directory):
                 assert note['contentHeight'] <= note['height'] + .5, name
                 assert nodes['updateInputPanel']['color'].upper() == PALETTE['dark' if dark else 'light']['operationCard'].upper(), name
                 inactive = PALETTE['dark' if dark else 'light']['operationFieldInactiveSurface'].upper()
+                destination = nodes['updateDestinationCard']
+                destination_right = destination['x'] + destination['width'] - REFERENCE['card_inset']
                 for key in ['updateArchiveFrame', 'updateDirectoryFrame']:
-                    assert nodes[key]['color'].upper() == inactive, (name, key)
+                    field = nodes[key]
+                    assert field['color'].upper() == inactive, (name, key)
+                    assert abs(field['x'] + field['width'] - destination_right) <= .5, (name, key)
                 assert nodes['updateInputSize-0']['text'] == '11 B', name
                 assert not nodes['updateInputRow-0Divider']['visible'], name
                 assert nodes['updateRemoveInput-0']['width'] == 28, name
