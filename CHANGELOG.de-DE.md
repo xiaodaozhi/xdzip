@@ -8,6 +8,14 @@
 
 - Einen eigenständigen, schreibgeschützten SDK-Versuch mit begrenzter CBOR-Verarbeitung, kontrollierter Ein-/Ausgabe, zwei unabhängigen Protokollimplementierungen und einer Sandbox-Prüfung hinzufügen, die unsichere Ausführung ablehnt. Drittanbietererweiterungen bleiben im Produkt deaktiviert.
 
+## 0.3.6
+
+- Ziel, Dateiliste und Scrollbereiche der Erstellungs- und Entpackfenster anpassen.
+- Fortschrittsbalken für Archivaufgaben aktualisieren, sichtbare Folgenummern entfernen und Erklärungen im scrollbaren Inhalt belassen.
+- Abstände der Zeilenhervorhebung anpassen und das Aktualisierungssymbol der Vorschau erneuern.
+
+Unterstützte Plattformen, Prüfumfang und bekannte Einschränkungen stehen in den [Versionshinweisen](release-notes/0.3.6.md) und der [GitHub-Veröffentlichung](https://github.com/xiaodaozhi/xdzip/releases/tag/v0.3.6).
+
 ## 0.3.5
 
 - Beim Extrahieren mit Überschreiben vorhandene gleichnamige Ordner verwenden und Dateien an ihrem ursprünglichen Pfad ersetzen.

@@ -6,6 +6,14 @@ English | [简体中文](CHANGELOG.zh-CN.md) | [繁體中文](CHANGELOG.zh-TW.md
 
 - Add a standalone read-only SDK trial with bounded CBOR, controlled I/O, two independent protocol implementations and a sandbox gate that refuses unsafe execution. Third-party extensions remain disabled in the product.
 
+## 0.3.6
+
+- Refine the create and extract windows, including destination fields, file lists and scroll areas.
+- Update archive task progress bars, remove visible task sequence badges and keep explanations in scrollable content.
+- Adjust file-list row highlights and update the preview refresh icon.
+
+See the [release notes](release-notes/0.3.6.md) and [GitHub release](https://github.com/xiaodaozhi/xdzip/releases/tag/v0.3.6) for platform support, verification scope and known limitations.
+
 ## 0.3.5
 
 - Honor Overwrite when extracting into existing folders, with matching files replaced at their original paths.

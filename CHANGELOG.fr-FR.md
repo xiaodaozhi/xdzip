@@ -8,6 +8,14 @@
 
 - Ajouter un SDK autonome expérimental en lecture seule avec un traitement CBOR borné, des entrées-sorties contrôlées, deux implémentations indépendantes du protocole et un contrôle de bac à sable qui refuse les exécutions dangereuses. Les extensions tierces restent désactivées dans le produit.
 
+## 0.3.6
+
+- Ajuster la destination, la liste de fichiers et les zones de défilement des fenêtres de création et d’extraction.
+- Actualiser les barres de progression des tâches d’archive, retirer les numéros visibles et conserver les explications dans la zone défilante.
+- Ajuster les marges de surbrillance des lignes et actualiser l’icône de rafraîchissement de l’aperçu.
+
+Consultez les [notes de version](release-notes/0.3.6.md) et la [version GitHub](https://github.com/xiaodaozhi/xdzip/releases/tag/v0.3.6) pour les plateformes prises en charge, la portée des vérifications et les limites connues.
+
 ## 0.3.5
 
 - Lors de l’extraction avec écrasement, réutiliser les dossiers existants et remplacer les fichiers homonymes à leur emplacement d’origine.

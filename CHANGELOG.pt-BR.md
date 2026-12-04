@@ -8,6 +8,14 @@
 
 - Adicionar um SDK experimental independente e somente para leitura, com processamento limitado de CBOR, E/S controlada, duas implementações independentes do protocolo e uma verificação de isolamento que recusa execuções inseguras. As extensões de terceiros continuam desativadas no produto.
 
+## 0.3.6
+
+- Ajustar o destino, a lista de arquivos e as áreas de rolagem das janelas de criação e extração.
+- Atualizar as barras de progresso das tarefas de compactação, remover os números visíveis e manter as explicações no conteúdo rolável.
+- Ajustar as margens do destaque das linhas e atualizar o ícone de atualização da pré-visualização.
+
+Consulte as [notas da versão](release-notes/0.3.6.md) e a [versão no GitHub](https://github.com/xiaodaozhi/xdzip/releases/tag/v0.3.6) para ver as plataformas compatíveis, o escopo da verificação e as limitações conhecidas.
+
 ## 0.3.5
 
 - Ao extrair com sobrescrita, reutilizar as pastas existentes e substituir os arquivos de mesmo nome no caminho original.
