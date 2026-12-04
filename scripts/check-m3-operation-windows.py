@@ -48,12 +48,14 @@ for name, kind, title in [('extract-options', 'extract', '解压文件'),
             check(name + '/' + node['text'] + '/action radius', background['radius'], layout['controls']['radius'], .01)
     if kind == 'progress':
         body = text_node(capture, '实际耗时取决于文件与磁盘状态。')
-        footer = text_node(capture, '关闭此窗口后，任务仍会继续。')
-        check(name + '/hint text left edges', body['x'], footer['x'], .5)
+        note = text_node(capture, '关闭此窗口后，任务仍会继续。')
+        footer = next(n for n in capture['nodes'] if n['name'] == 'taskFooter' and n['visible'])
+        check(name + '/hint text left edges', body['x'], note['x'], .5)
         check(name + '/body hint size', body['fontPixelSize'], 12)
-        check(name + '/footer hint size', footer['fontPixelSize'], layout['footer']['noteSize'])
-        for note in ((body, footer) if capture['height'] >= 490 else (footer,)):
-            check(name + '/' + note['text'] + '/visible without scroll', 0 <= note['y'] and note['y'] + note['height'] <= capture['height'], True)
+        check(name + '/body note size', note['fontPixelSize'], layout['support']['fontSize'])
+        check(name + '/body note follows task details', note['y'] >= body['y'] + body['height'], True)
+        if capture['height'] >= 490:
+            check(name + '/body note ends above footer', note['y'] + note['height'] <= footer['y'], True)
 
 # Destination geometry comes from the independent source measurements, rather
 # than copying the QML constants into the expected values.

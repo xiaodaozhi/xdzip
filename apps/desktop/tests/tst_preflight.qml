@@ -51,7 +51,7 @@ Item {
             const client = findChild(reportWindow, "operationClientArea");
             const note = findChild(reportWindow,"preflightNote");
             verify(note);
-            compare(footer.note, "");
+            compare(findChild(footer, "operationFooterActions").children.length, 1);
             tryCompare(footer,"height",referenceFooter.implicitHeight);
             const height = footer.height;
             const body = findChild(reportWindow,"preflightBody");

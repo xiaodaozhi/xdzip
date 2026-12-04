@@ -21,6 +21,8 @@ for name in windows:
     inherited_footer = registry['windows'][name]['role'] == 'confirmation'
     if (not footers and not inherited_footer) or any(re.search(r'\bAppButton\s*\{', b) for b in footers):
         failures.append(f'{name}: footer must use shared operation role')
+    if any(re.search(r'\b(?:InfoRow|Label|Text)\s*\{|\b(?:note|noteIcon|noteGap)\s*:', b) for b in footers):
+        failures.append(f'{name}: explanatory text belongs in the scrollable body')
     actions = list(blocks('OperationFooterButton'))
     if not actions and name != 'OperationConfirmationWindow':
         failures.append(f'{name}: shared footer has no actions')
@@ -41,6 +43,9 @@ for role in ['extract', 'create', 'progress', 'result', 'conflict']:
 conflict = (ROOT/'apps/desktop/ui/ConflictWindow.qml').read_text(encoding="utf-8")
 if 'clientWidth: Theme.operationConflictWidth' not in conflict or 'OperationHeader {' not in conflict:
     failures.append('ConflictWindow: width and typography must use normal-density operation policy')
+footer = (ROOT/'apps/desktop/ui/OperationFooter.qml').read_text(encoding="utf-8")
+if re.search(r'\b(?:InfoRow|Label|Text)\s*\{|\bproperty\s+\w+\s+(?:note|hint)\b', footer):
+    failures.append('OperationFooter: the shared footer only contains actions')
 for name, policy in registry['windows'].items():
     if policy.get('header_policy'):
         source = (ROOT/'apps/desktop/ui'/f'{name}.qml').read_text(encoding='utf-8')

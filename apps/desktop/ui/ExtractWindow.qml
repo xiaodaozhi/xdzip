@@ -250,8 +250,6 @@ OperationWindow {
             id: footer
             Layout.fillWidth: true
             contentInset: root.unit(24); verticalInset: root.unit(13); minimumFooterHeight: root.unit(67)
-            noteGap: 4; noteIcon: "qrc:/xdzip/assets/" + (Theme.dark ? "dark/" : "light/") + "shield.png"
-            note: root.targetReady ? qsTrId("ui.1bd1893c0900") : qsTrId("ui.06f30a117fa4")
             OperationFooterButton { text: qsTrId("common.cancel"); onClicked: root.close() }
             OperationFooterButton {
                 objectName: "startExtract"

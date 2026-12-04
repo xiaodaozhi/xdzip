@@ -73,14 +73,14 @@ OperationWindow {
                                     Image { Layout.alignment: Qt.AlignHCenter; Layout.preferredWidth: root.unit(60); Layout.preferredHeight: root.unit(60); source: AssetLibrary.fileIcon(root.task.promptName || "", false, true) }
                                     Text { Layout.fillWidth: true; text: comparisonCard.modelData; font.pixelSize: Math.round(root.unit(Theme.operationBodySize)); font.bold: true; color: Theme.text; horizontalAlignment: Text.AlignHCenter }
                                     Text { Layout.fillWidth: true; text: root.sizeFormatter(comparisonCard.index === 0 ? root.task.existingBytes || "0" : root.task.incomingBytes || "0"); font.pixelSize: Math.round(root.unit(Theme.operationBodySize)); color: Theme.textSecondary; horizontalAlignment: Text.AlignHCenter }
-                                    Text { Layout.fillWidth: true; text: qsTrId("ui.2cbced881b2d"); color: Theme.textSecondary; font.pixelSize: Theme.operationFooterNoteSize; horizontalAlignment: Text.AlignHCenter }
-                                    Text { Layout.fillWidth: true; text: comparisonCard.index === 0 ? root.task.existingModified || "" : root.task.incomingModified || ""; font.pixelSize: Theme.operationFooterNoteSize; color: Theme.text; horizontalAlignment: Text.AlignHCenter }
+                                    Text { Layout.fillWidth: true; text: qsTrId("ui.2cbced881b2d"); color: Theme.textSecondary; font.pixelSize: Theme.operationSupportFontSize; horizontalAlignment: Text.AlignHCenter }
+                                    Text { Layout.fillWidth: true; text: comparisonCard.index === 0 ? root.task.existingModified || "" : root.task.incomingModified || ""; font.pixelSize: Theme.operationSupportFontSize; color: Theme.text; horizontalAlignment: Text.AlignHCenter }
                                 }
                             }
                         }
                     }
-                    InfoRow { objectName: "conflictNotice"; Layout.fillWidth: true; text: root.task.overwriteAllowed ? qsTrId("ui.6878e39a8fb2") : qsTrId("ui.baaef55f9a78"); labelSize: Theme.operationFooterNoteSize; iconSize: 20 }
                     OperationCheck { density: root.density; id: remaining; objectName: "conflictApplyAll"; Layout.fillWidth: true; visible: !root.archiveCreation; text: qsTrId("ui.5a8648b2a130") }
+                    InfoRow { objectName: "conflictNotice"; Layout.fillWidth: true; text: root.task.overwriteAllowed ? qsTrId("ui.6878e39a8fb2") : qsTrId("ui.baaef55f9a78"); labelSize: Theme.operationSupportFontSize; iconSize: 20 }
                 }
             }
         }
@@ -88,7 +88,6 @@ OperationWindow {
             id: footer
             Layout.fillWidth: true
             contentInset: root.unit(30); verticalInset: root.unit(17); minimumFooterHeight: root.unit(74)
-            note: qsTrId("ui.df37976cd784"); noteGap: 4; noteIcon: "qrc:/xdzip/assets/" + (Theme.dark ? "dark/" : "light/") + "shield.png"
             OperationFooterButton { objectName: "conflictSkip"; text: root.archiveCreation ? qsTrId("ui.f6e498e6a16d") : qsTrId("ui.fc50a99caae0"); enabled: root.canDecide; onClicked: root.decision(root.promptTaskId, root.promptIdentity, 1, remaining.checked) }
             OperationFooterButton { objectName: "conflictRename"; text: qsTrId("ui.7d590c4f89be"); primary: true; enabled: root.canDecide; onClicked: root.decision(root.promptTaskId, root.promptIdentity, 2, remaining.checked) }
             OperationFooterButton { objectName: "conflictOverwrite"; text: root.archiveCreation ? qsTrId("ui.992f443cf975") : qsTrId("ui.e4b715a60c85"); dangerous: true; enabled: root.canDecide && Boolean(root.task.overwriteAllowed); onClicked: root.decision(root.promptTaskId, root.promptIdentity, 3, remaining.checked) }

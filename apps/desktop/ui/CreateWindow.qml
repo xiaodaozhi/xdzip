@@ -379,8 +379,6 @@ OperationWindow {
             contentInset: Theme.operationCreateContentInset
             verticalInset: 10
             minimumFooterHeight: 52
-            note: root.inputs.length ? qsTrId("ui.1bd1893c0900") : qsTrId("ui.79cd20ee8749")
-            noteIcon: Theme.dark ? "qrc:/xdzip/assets/dark/shield.png" : "qrc:/xdzip/assets/light/shield.png"
             OperationFooterButton {
                 objectName: "createCancel"
                 text: qsTrId("common.cancel")
