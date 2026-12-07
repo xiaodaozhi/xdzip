@@ -2,6 +2,9 @@
 #include <QObject>
 #include <QStringList>
 #include <QtQml/qqmlregistration.h>
+#include <functional>
+
+class QSettings;
 
 class UiPreferences : public QObject {
     Q_OBJECT
@@ -11,6 +14,7 @@ class UiPreferences : public QObject {
     Q_PROPERTY(double textScale READ textScale NOTIFY appearanceChanged)
     Q_PROPERTY(bool dark READ dark NOTIFY appearanceChanged)
     Q_PROPERTY(QString savedTheme READ savedTheme NOTIFY savedChanged)
+    Q_PROPERTY(QString accentPreset READ accentPreset NOTIFY accentPresetChanged)
     Q_PROPERTY(double savedTextScale READ savedTextScale NOTIFY savedChanged)
     Q_PROPERTY(QString language READ language NOTIFY savedChanged)
     Q_PROPERTY(QString activeLanguage READ activeLanguage NOTIFY savedChanged)
@@ -35,6 +39,7 @@ class UiPreferences : public QObject {
     bool m_recentEnabled = true;
     QString m_theme = QStringLiteral("system");
     QString m_savedTheme = QStringLiteral("system");
+    QString m_accentPreset;
     double m_scale = 1;
     double m_savedScale = 1;
     QString m_language = QStringLiteral("auto");
@@ -43,6 +48,7 @@ class UiPreferences : public QObject {
     QString m_proxyAddress;
     QString m_mirrorAddress;
     void applyColorScheme();
+    bool writeProfile(const std::function<void(QSettings &)> &update);
 
   public:
     explicit UiPreferences(QObject *parent = nullptr);
@@ -53,6 +59,10 @@ class UiPreferences : public QObject {
         return m_scale;
     }
     bool dark() const;
+    QString accentPreset() const {
+        return m_accentPreset;
+    }
+    Q_INVOKABLE bool applyAccentPreset(const QString &preset);
     QString density() const {
         return m_density;
     }
@@ -119,6 +129,7 @@ class UiPreferences : public QObject {
   signals:
     void recentChanged();
     void appearanceChanged();
+    void accentPresetChanged();
     void savedChanged();
     void errorChanged();
 };

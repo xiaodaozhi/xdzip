@@ -1071,14 +1071,14 @@ Item {
                             bottomLeftRadius: 0
                             color: (moveDrag.Drag.active && moveDrag.permitted && moveDrag.targetId === "" && moveDrag.feedbackOwner !== null) || reader.location.length === 0 ? Theme.treeSelectionColor : allFiles.hovered ? Theme.treeHoverColor : "transparent"
                             border.width: 0
-                            border.color: Theme.accent
+                            border.color: Theme.accentIndicator
                             Rectangle {
                                 visible: reader.location.length === 0
                                 width: Theme.mainUnits(3)
                                 height: parent.height
                                 y: 0
                                 radius: 2
-                                color: Theme.accent
+                                color: Theme.accentIndicator
                             }
                         }
                         contentItem: RowLayout {
@@ -1286,7 +1286,7 @@ Item {
                                 bottomLeftRadius: 0
                                 color: (moveDrag.Drag.active && moveDrag.permitted && moveDrag.targetId === directoryNode.nodeId) || reader.directoryId === directoryNode.nodeId ? Theme.treeSelectionColor : directoryNode.hovered ? Theme.treeHoverColor : "transparent"
                                 border.width: 0
-                                border.color: Theme.accent
+                                border.color: Theme.accentIndicator
                                 Rectangle {
                                     visible: reader.directoryId === directoryNode.nodeId
                                     x: directoryTree.contentX
@@ -1294,7 +1294,7 @@ Item {
                                     height: parent.height
                                     y: 0
                                     radius: 2
-                                    color: Theme.accent
+                                    color: Theme.accentIndicator
                                 }
                                 Repeater {
                                     model: directoryNode.continuationFlags
@@ -1342,14 +1342,26 @@ Item {
                                     font.pixelSize: Theme.mainBodySize
                                 }
                             }
-                            Image {
+                            Item {
                                 objectName: "directoryBranchMarker-" + directoryNode.nodeId
                                 anchors.right: parent.right
                                 anchors.verticalCenter: parent.verticalCenter
                                 width: Theme.treeBranchMarkerCanvas
                                 height: width
                                 visible: directoryNode.hiddenCurrentBranch
-                                source: "qrc:/xdzip/assets/" + (Theme.dark ? "dark/" : "light/") + "tree-active-branch.png"
+                                Image {
+                                    visible: !Theme.activeAccent
+                                    anchors.fill: parent
+                                    source: "qrc:/xdzip/assets/" + (Theme.dark ? "dark/" : "light/") + "tree-active-branch.png"
+                                }
+                                Rectangle {
+                                    visible: !!Theme.activeAccent
+                                    anchors.centerIn: parent
+                                    width: Theme.treeBranchMarkerVisibleDiameter
+                                    height: width
+                                    radius: width / 2
+                                    color: Theme.treeBranchDotColor
+                                }
                             }
                         }
                     }
@@ -2191,7 +2203,10 @@ Item {
                                 accessibleLabel: root.taskLabel(taskData) + qsTrId("common.separator") + text
                                 asset: taskData.kind === "check" ? "task-check" : taskData.kind === "update" ? "task-add" : ["move", "rename", "comment"].includes(taskData.kind) ? "task-move" : taskData.kind === "delete" ? "remove" : ["export", "export-copy"].includes(taskData.kind) ? "task-export" : taskData.creating ? "task-create" : "task-extract"
                                 statusLabel: root.taskStateLabel(root.taskStatus(taskData))
-                                statusInk: taskData.status === "failed" ? Theme.menuDanger : ["waiting", "waiting_password"].includes(taskData.status) ? Theme.resultWarningInk : taskData.status === "cancelled" ? Theme.textSecondary : Theme.accentInk
+                                statusInk: taskData.status === "failed" ? Theme.menuDanger
+                                           : ["waiting", "waiting_password"].includes(taskData.status) ? Theme.resultWarningInk
+                                           : taskData.status === "cancelled" ? Theme.textSecondary
+                                           : taskData.status === "succeeded" ? Theme.taskSuccessInk : Theme.accentInk
                                 onTriggered: {
                                     const identity = taskData.id;
                                     taskMenu.close();

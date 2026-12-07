@@ -19,6 +19,8 @@ int main(int argc, char **argv) {
     if (arguments.contains("--write-light"))
         saved = preferences.saveDetails("light", 1.5, "zh-CN", "standard", true, false);
 #ifdef XDZIP_CURRENT_PREFS
+    if (arguments.size() == 3 && arguments[1] == "--write-accent")
+        saved = preferences.applyAccentPreset(arguments[2]);
     if (arguments.size() == 3 && arguments[1] == "--write-language") {
         if (!initializeUiText())
             return 3;
@@ -28,10 +30,14 @@ int main(int argc, char **argv) {
                                          preferences.openMode());
     }
 #endif
-    const QJsonObject result{
+    QJsonObject result{
         {"theme", preferences.savedTheme()},     {"scale", preferences.savedTextScale()},
         {"language", preferences.language()},    {"density", preferences.savedDensity()},
         {"recent", preferences.recentEnabled()}, {"saved", saved}};
+#ifdef XDZIP_CURRENT_PREFS
+    if (arguments.contains("--read-accent") || arguments.contains("--write-accent"))
+        result.insert("accent", preferences.accentPreset());
+#endif
     const auto bytes = QJsonDocument(result).toJson(QJsonDocument::Compact);
     std::puts(bytes.constData());
     return 0;

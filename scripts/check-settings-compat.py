@@ -87,6 +87,26 @@ def main():
         raise ValueError('Returning to automatic language did not clear the dedicated key')
     if not invoke('previous', '--write-dark')['saved'] or invoke('current')['theme'] != 'dark':
         raise ValueError('Round-trip profile could not be saved after rollback')
+    if invoke('current', '--read-accent')['accent'] != 'blue':
+        raise ValueError('A legacy profile did not load the default accent')
+    unchanged = profile.read_bytes()
+    if invoke('current', '--write-accent', 'invalid')['saved'] or profile.read_bytes() != unchanged:
+        raise ValueError('An unsupported accent was written')
+    if not invoke('current', '--write-accent', 'violet')['saved']:
+        raise ValueError('The accent was not saved')
+    reopened = invoke('current', '--read-accent')
+    if reopened['accent'] != 'violet' or reopened['theme'] != 'dark':
+        raise ValueError('The restarted preferences did not restore both appearance choices')
+    if invoke('previous') != dict(dark, saved=False):
+        raise ValueError('The legacy reader could not load the profile with an accent')
+    if not invoke('current', '--write-light')['saved'] or invoke('current', '--read-accent')['accent'] != 'violet':
+        raise ValueError('Saving other settings discarded the accent')
+    contents = profile.read_bytes().replace(b'accentPreset=violet', b'accentPreset=future')
+    profile.write_bytes(contents)
+    if invoke('current', '--read-accent')['accent'] != 'blue' or profile.read_bytes() != contents:
+        raise ValueError('An unknown stored accent did not fall back without changing the profile')
+    if not invoke('current', '--write-accent', 'teal')['saved'] or invoke('current', '--read-accent')['accent'] != 'teal':
+        raise ValueError('A valid accent could not replace an unknown stored accent')
     future = b'[General]\nschemaVersion=2\n[future]\nkeep=owned-canary\n'
     profile.write_bytes(future)
     if invoke('current', '--write-light')['saved'] or profile.read_bytes() != future:
@@ -97,7 +117,9 @@ def main():
               'extended_languages': expanded,
               'cases': ['previous-save-current-read', 'current-save-previous-read',
                         'extended-language-rollback-and-reopen', 'automatic-language-clears-override',
-                        'rollback-save-current-read', 'future-schema-write-refused'],
+                        'rollback-save-current-read', 'future-schema-write-refused',
+                        'accent-default-restart-and-legacy-reader', 'accent-preserved-by-other-settings',
+                        'invalid-accent-rejected-and-unknown-accent-falls-back'],
               'limits': 'Two real source revisions of the settings component, same Qt SDK and schema 1. Not two complete historical installers or a schema-2 migration.'}
     (output/'settings-compat.json').write_text(json.dumps(report, indent=2)+'\n')
     print('Previous/current settings binaries passed profile round-trip and future-schema refusal')

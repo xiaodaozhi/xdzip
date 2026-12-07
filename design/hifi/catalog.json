@@ -2,6 +2,28 @@
   "notes": "当前设计与历史原稿按功能平铺保存，SHA-256 固定图片。主窗口及多级目录胶囊修订保留静态图，不替代独立量测；旧图片与切片来源保持不变。统一素材位于 design/assets，历史迁移见 ../assets/migration.json。",
   "screens": [
     {
+      "file": "screens/settings-accent-light.png",
+      "title": "浅色外观主题色，紫罗兰设置、主窗口与菜单",
+      "group": "current",
+      "role": "fixed-design-artwork",
+      "size": [
+        1692,
+        662
+      ],
+      "sha256": "e74cb22ceb7e4c7a96fdda22b8f0c6b9bb47dc6e02169d2ed317105c5feaa015"
+    },
+    {
+      "file": "screens/settings-accent-dark.png",
+      "title": "深色外观主题色，紫罗兰设置、主窗口与菜单",
+      "group": "current",
+      "role": "fixed-design-artwork",
+      "size": [
+        1692,
+        662
+      ],
+      "sha256": "610951b87239c5dfa0a6ee25221eef359605e19ba679a02d5c7bfc38de745930"
+    },
+    {
       "file": "screens/task-progress-bar.png",
       "title": "归档任务弹窗进度条，浅色与深色",
       "group": "current",
