@@ -1,4 +1,5 @@
 #include "UiPreferences.h"
+#include "UiAccentPresets.h"
 #include "UiText.h"
 #include "UpdateNetwork.h"
 #include <QDir>
@@ -13,6 +14,7 @@
 #include <QStyleHints>
 #include <QTemporaryDir>
 #include <QtQml/qqml.h>
+#include <algorithm>
 #ifdef Q_OS_WIN
 #include <QThread>
 #endif
@@ -34,6 +36,10 @@ QString recentPathKey(const QString &normalizedPath) {
 
 bool validTheme(const QString &theme) {
     return theme == "system" || theme == "light" || theme == "dark";
+}
+bool validAccentPreset(const QString &preset) {
+    return std::any_of(xdzip::accentPresetIds.begin(), xdzip::accentPresetIds.end(),
+                       [&preset](const char *id) { return preset == QLatin1String(id); });
 }
 bool validScale(double scale) {
     return scale == 1 || scale == 1.25 || scale == 1.5;
@@ -69,7 +75,8 @@ bool atomicWrite(const QString &path, const QByteArray &bytes) {
     }
 }
 } // namespace
-UiPreferences::UiPreferences(QObject *parent) : QObject(parent) {
+UiPreferences::UiPreferences(QObject *parent)
+    : QObject(parent), m_accentPreset(QLatin1String(xdzip::accentPresetIds.front())) {
     QSettings settings(uiSettingsPath(), QSettings::IniFormat);
     const auto schema = settings.value("schemaVersion", 1).toInt();
     const auto theme = settings.value("appearance/theme", "system").toString();
@@ -81,6 +88,9 @@ UiPreferences::UiPreferences(QObject *parent) : QObject(parent) {
         m_savedTheme = m_theme = theme;
         m_savedScale = m_scale = scale;
         m_language = language;
+        const auto accent = settings.value("appearance/accentPreset").toString();
+        if (validAccentPreset(accent))
+            m_accentPreset = accent;
         const auto density = settings.value("appearance/density", "standard").toString();
         m_savedDensity = m_density = density == "compact" ? density : QStringLiteral("standard");
         m_openMode =
@@ -164,6 +174,48 @@ void UiPreferences::cancelPreview() {
 bool UiPreferences::save(const QString &theme, double scale, const QString &language) {
     if (!validTheme(theme) || !validScale(scale) || !validUiLanguageSelection(language))
         return false;
+    if (!writeProfile([&](QSettings &settings) {
+            settings.setValue("appearance/theme", theme);
+            settings.setValue("appearance/textScale", scale);
+            writeUiLanguageSelection(settings, language);
+            settings.setValue("appearance/density", m_savedDensity);
+            settings.setValue("privacy/recentEnabled", m_recentEnabled);
+            settings.setValue("desktop/shellEnabled", m_shellEnabled);
+            settings.setValue("desktop/trayEnabled", m_trayEnabled);
+            settings.setValue("desktop/openMode", m_openMode);
+            settings.setValue("network/proxyMode", m_proxyMode);
+            settings.setValue("network/proxyAddress", m_proxyAddress);
+            settings.setValue("network/mirrorAddress", m_mirrorAddress);
+        }))
+        return false;
+    m_savedTheme = theme;
+    m_savedScale = scale;
+    m_language = language;
+    m_error.clear();
+    preview(theme, scale);
+    emit savedChanged();
+    emit errorChanged();
+    return true;
+}
+
+bool UiPreferences::applyAccentPreset(const QString &preset) {
+    if (!validAccentPreset(preset))
+        return false;
+    if (preset == m_accentPreset)
+        return true;
+    if (!writeProfile([&preset](QSettings &settings) {
+            settings.setValue("appearance/accentPreset", preset);
+        }))
+        return false;
+    m_accentPreset = preset;
+    m_error.clear();
+    emit accentPresetChanged();
+    emit savedChanged();
+    emit errorChanged();
+    return true;
+}
+
+bool UiPreferences::writeProfile(const std::function<void(QSettings &)> &update) {
     const auto path = uiSettingsPath();
     // Keep the previous profile recoverable. Failure preserves the draft and the
     // existing file; no archive or task policy is changed by preferences.
@@ -218,17 +270,7 @@ bool UiPreferences::save(const QString &theme, double scale, const QString &lang
     if (settings.status() != QSettings::NoError || settings.value("schemaVersion", 1).toInt() != 1)
         return failed();
     settings.setValue("schemaVersion", 1);
-    settings.setValue("appearance/theme", theme);
-    settings.setValue("appearance/textScale", scale);
-    writeUiLanguageSelection(settings, language);
-    settings.setValue("appearance/density", m_savedDensity);
-    settings.setValue("privacy/recentEnabled", m_recentEnabled);
-    settings.setValue("desktop/shellEnabled", m_shellEnabled);
-    settings.setValue("desktop/trayEnabled", m_trayEnabled);
-    settings.setValue("desktop/openMode", m_openMode);
-    settings.setValue("network/proxyMode", m_proxyMode);
-    settings.setValue("network/proxyAddress", m_proxyAddress);
-    settings.setValue("network/mirrorAddress", m_mirrorAddress);
+    update(settings);
     settings.sync();
     if (settings.status() != QSettings::NoError)
         return failed();
@@ -247,13 +289,6 @@ bool UiPreferences::save(const QString &theme, double scale, const QString &lang
     }
     if (!atomicWrite(path, replacement))
         return failed();
-    m_savedTheme = theme;
-    m_savedScale = scale;
-    m_language = language;
-    m_error.clear();
-    preview(theme, scale);
-    emit savedChanged();
-    emit errorChanged();
     return true;
 }
 

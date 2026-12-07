@@ -145,6 +145,10 @@
       "headerDividerHeight": 1,
       "pageInset": 20,
       "pageSectionGap": 16,
+      "accentMinimumHeight": 40,
+      "accentSwatchSize": 16,
+      "accentGap": 8,
+      "accentHorizontalInset": 10,
       "switchWidth": 38,
       "switchHeight": 22,
       "switchThumb": 18

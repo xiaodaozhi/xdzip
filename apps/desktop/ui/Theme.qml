@@ -8,6 +8,131 @@ QtObject {
     property real fontScale: 1.0
     readonly property string userDataFontFamily: UiFonts.systemFamily
     readonly property string uiFontFamily: UiFonts.uiFamily
+    readonly property var accentPresetIds: ["blue", "teal", "green", "violet", "graphite"]
+    readonly property var accentPalettes: ({
+        teal: {
+            light: {
+                accent: "#006C73",
+                accentInk: "#006C73",
+                accentHover: "#006168",
+                accentPressed: "#00545A",
+                progressStart: "#0D737A",
+                progressEnd: "#005D63",
+                selection: "#E0EDEE",
+                controlHover: "#EBF3F4",
+                controlPressed: "#D9E9EA",
+                menuHover: "#E6F0F1",
+                treeHover: "#E3EEF1",
+            },
+            dark: {
+                accent: "#00737C",
+                accentInk: "#63D4DF",
+                accentHover: "#0F7B84",
+                accentPressed: "#005A61",
+                progressStart: "#0D7A83",
+                progressEnd: "#00636B",
+                selection: "#2F4952",
+                controlHover: "#293741",
+                controlPressed: "#2E4750",
+                menuHover: "#2E4754",
+                treeHover: "#233139",
+            },
+        },
+        green: {
+            light: {
+                accent: "#21663F",
+                accentInk: "#21663F",
+                accentHover: "#1E5C39",
+                accentPressed: "#1A5031",
+                progressStart: "#2C6E49",
+                progressEnd: "#1C5836",
+                selection: "#E4EDE8",
+                controlHover: "#EDF3F0",
+                controlPressed: "#DEE8E2",
+                menuHover: "#E9F0EC",
+                treeHover: "#E6EDED",
+            },
+            dark: {
+                accent: "#2D7047",
+                accentInk: "#7DD8A0",
+                accentHover: "#3A7952",
+                accentPressed: "#235737",
+                progressStart: "#387750",
+                progressEnd: "#27603D",
+                selection: "#344A46",
+                controlHover: "#2B383A",
+                controlPressed: "#334844",
+                menuHover: "#32484A",
+                treeHover: "#263134",
+            },
+        },
+        violet: {
+            light: {
+                accent: "#6041B0",
+                accentInk: "#6041B0",
+                accentHover: "#563B9E",
+                accentPressed: "#4B3389",
+                progressStart: "#684BB4",
+                progressEnd: "#533897",
+                selection: "#ECE8F6",
+                controlHover: "#F2F0F9",
+                controlPressed: "#E7E3F3",
+                menuHover: "#EFECF7",
+                treeHover: "#EBEAF6",
+            },
+            dark: {
+                accent: "#744FC2",
+                accentInk: "#C5AEFF",
+                accentHover: "#7C5AC6",
+                accentPressed: "#5A3E97",
+                progressStart: "#7B58C5",
+                progressEnd: "#6444A7",
+                selection: "#434159",
+                controlHover: "#323444",
+                controlPressed: "#414057",
+                menuHover: "#3E415A",
+                treeHover: "#2C2E3C",
+            },
+        },
+        graphite: {
+            light: {
+                accent: "#49566C",
+                accentInk: "#49566C",
+                accentHover: "#424D61",
+                accentPressed: "#394354",
+                progressStart: "#525E73",
+                progressEnd: "#3F4A5D",
+                selection: "#E9EBED",
+                controlHover: "#F0F1F3",
+                controlPressed: "#E4E6E9",
+                menuHover: "#EDEEF0",
+                treeHover: "#E9ECF0",
+            },
+            dark: {
+                accent: "#5D6981",
+                accentInk: "#AFBED7",
+                accentHover: "#677289",
+                accentPressed: "#495265",
+                progressStart: "#657187",
+                progressEnd: "#505A6F",
+                selection: "#3E4451",
+                controlHover: "#303540",
+                controlPressed: "#3D434F",
+                menuHover: "#3A4353",
+                treeHover: "#2A2F39",
+            },
+        },
+    })
+    readonly property var activeAccent: {
+        const preset = accentPalettes[AppSettings.accentPreset];
+        return preset ? preset[dark ? "dark" : "light"] : null;
+    }
+    readonly property color accentIndicator: activeAccent ? accentInk : accent
+    readonly property color taskSuccessInk: dark ? "#8AAFFF" : "#1956FF"
+    function accentSwatch(preset: string): color {
+        const colors = accentPalettes[preset];
+        return colors ? colors[dark ? "dark" : "light"].accent : (dark ? "#3264E9" : "#1956FF");
+    }
     readonly property real mainDensity: 0.8
     // Converts legacy logical insets; never applies a rendering transform.
     function mainUnits(value: real): real { return value * mainDensity; }
@@ -177,6 +302,10 @@ QtObject {
     readonly property real settingsHeaderDividerHeight: 1
     readonly property real settingsPageInset: 20
     readonly property real settingsPageSectionGap: 16
+    readonly property real settingsAccentMinimumHeight: 40
+    readonly property real settingsAccentSwatchSize: 16
+    readonly property real settingsAccentGap: 8
+    readonly property real settingsAccentHorizontalInset: 10
     readonly property real settingsSwitchWidth: 38
     readonly property real settingsSwitchHeight: 22
     readonly property real settingsSwitchThumb: 18
@@ -260,15 +389,15 @@ QtObject {
     readonly property color text: dark ? "#F0F2F8" : "#141827"
     readonly property color textSecondary: dark ? "#A7B0C7" : "#626B86"
     readonly property color border: dark ? "#363D4B" : "#E3E7EF"
-    readonly property color accent: dark ? "#3264E9" : "#1956FF"
+    readonly property color accent: activeAccent ? activeAccent.accent : (dark ? "#3264E9" : "#1956FF")
     readonly property color accentText: dark ? "#FFFFFF" : "#FFFFFF"
-    readonly property color selection: dark ? "#30436A" : "#E7EDFF"
-    readonly property color accentInk: dark ? "#8AAFFF" : "#1956FF"
+    readonly property color selection: activeAccent ? activeAccent.selection : (dark ? "#30436A" : "#E7EDFF")
+    readonly property color accentInk: activeAccent ? activeAccent.accentInk : (dark ? "#8AAFFF" : "#1956FF")
     readonly property color taskPanel: dark ? "#202630" : "#F5F8FC"
     readonly property color taskBorder: dark ? "#343E4E" : "#DFE6F1"
     readonly property color taskTrack: dark ? "#384353" : "#DFE4ED"
-    readonly property color progressStart: dark ? "#3C7DEB" : "#237BF4"
-    readonly property color progressEnd: dark ? "#3458C9" : "#0756EC"
+    readonly property color progressStart: activeAccent ? activeAccent.progressStart : (dark ? "#3C7DEB" : "#237BF4")
+    readonly property color progressEnd: activeAccent ? activeAccent.progressEnd : (dark ? "#3458C9" : "#0756EC")
     readonly property color progressText: dark ? "#F8FAFF" : "#253654"
     readonly property color progressFillText: dark ? "#F8FAFF" : "#FFFFFF"
     readonly property color inspector: dark ? "#22262F" : "#FFFFFF"
@@ -280,8 +409,8 @@ QtObject {
     readonly property color operationButtonSurface: dark ? "#28313F" : "#FAFBFD"
     readonly property color resultWarningSurface: dark ? "#342A1F" : "#FFF8ED"
     readonly property color resultWarningInk: dark ? "#F5B659" : "#B86900"
-    readonly property color accentHover: dark ? "#3874EE" : "#124BE0"
-    readonly property color accentPressed: dark ? "#2355BA" : "#0B38B5"
+    readonly property color accentHover: activeAccent ? activeAccent.accentHover : (dark ? "#3874EE" : "#124BE0")
+    readonly property color accentPressed: activeAccent ? activeAccent.accentPressed : (dark ? "#2355BA" : "#0B38B5")
     readonly property color accentDisabledText: dark ? "#8C9AB2" : "#738098"
     readonly property color captionCloseHover: dark ? "#C42B1C" : "#C42B1C"
     readonly property color captionClosePressed: dark ? "#A12317" : "#A12317"
@@ -293,9 +422,9 @@ QtObject {
     readonly property real panelTitleSize: 20 * fontScale
     readonly property real mainPanelTitleSize: 16 * fontScale
     readonly property real toolbarSize: 15 * fontScale
-    readonly property color controlHover: dark ? "#2B374C" : "#EDF2FF"
-    readonly property color controlPressed: dark ? "#34435C" : "#E0E8FF"
-    readonly property color menuHover: dark ? "#34435C" : "#E8EEFF"
+    readonly property color controlHover: activeAccent ? activeAccent.controlHover : (dark ? "#2B374C" : "#EDF2FF")
+    readonly property color controlPressed: activeAccent ? activeAccent.controlPressed : (dark ? "#34435C" : "#E0E8FF")
+    readonly property color menuHover: activeAccent ? activeAccent.menuHover : (dark ? "#34435C" : "#E8EEFF")
     readonly property color menuBorder: dark ? "#3B465B" : "#DDE3EF"
     readonly property color menuText: dark ? "#ECEEF3" : "#20232A"
     readonly property color menuSecondary: dark ? "#A2A8B4" : "#626874"
@@ -359,12 +488,12 @@ QtObject {
     readonly property color treeSurfaceColor: dark ? "#1D2129" : "#F7F9FC"
     readonly property color treeTextColor: dark ? "#F0F2F8" : "#141827"
     readonly property color treeSecondaryColor: dark ? "#A7B0C7" : "#626B86"
-    readonly property color treeSelectionColor: dark ? "#30436A" : "#E6EDFF"
-    readonly property color treeHoverColor: dark ? "#222B39" : "#EDF1F7"
-    readonly property color treeFocusColor: dark ? "#78A6FF" : "#1674FF"
-    readonly property color treeCurrentIndicatorColor: dark ? "#78A6FF" : "#1674FF"
+    readonly property color treeSelectionColor: activeAccent ? activeAccent.selection : (dark ? "#30436A" : "#E6EDFF")
+    readonly property color treeHoverColor: activeAccent ? activeAccent.treeHover : (dark ? "#222B39" : "#EDF1F7")
+    readonly property color treeFocusColor: activeAccent ? activeAccent.accentInk : (dark ? "#78A6FF" : "#1674FF")
+    readonly property color treeCurrentIndicatorColor: activeAccent ? activeAccent.accentInk : (dark ? "#78A6FF" : "#1674FF")
     readonly property color treeGuideColor: dark ? "#3A4658" : "#D4DBE6"
-    readonly property color treeBranchDotColor: dark ? "#78A6FF" : "#1674FF"
+    readonly property color treeBranchDotColor: activeAccent ? activeAccent.accentInk : (dark ? "#78A6FF" : "#1674FF")
     readonly property color treeSkeletonColor: dark ? "#323E50" : "#DAE2EE"
     readonly property real gutter: 24
     readonly property real gap: 12

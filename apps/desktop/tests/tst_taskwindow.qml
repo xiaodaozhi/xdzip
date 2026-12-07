@@ -126,6 +126,27 @@ Item {
             compare(findChild(task, "processedLabel").text, "已处理 46.5 MB");
         }
 
+        function test_open_progress_recolors_with_accent() {
+            const previousAccent = AppSettings.accentPreset;
+            const fill = findChild(task, "progressFill");
+            const label = findChild(task, "progressLabel");
+            task.fraction = 1;
+            try {
+                verify(AppSettings.applyAccentPreset("blue"), AppSettings.error);
+                compare(fill.gradient.stops[0].color, "#237bf4");
+                verify(AppSettings.applyAccentPreset("violet"), AppSettings.error);
+                compare(fill.gradient.stops[0].color, "#684bb4");
+                compare(fill.gradient.stops[1].color, "#533897");
+                compare(label.text, "100%");
+                Ui.Theme.dark = true;
+                compare(fill.gradient.stops[0].color, "#7b58c5");
+                compare(fill.gradient.stops[1].color, "#6444a7");
+                compare(label.color, "#f8faff");
+            } finally {
+                verify(AppSettings.applyAccentPreset(previousAccent), AppSettings.error);
+            }
+        }
+
         function progressLanguage(language) {
             verify(AppSettings.applyDetails(AppSettings.savedTheme, AppSettings.savedTextScale,
                                             language, AppSettings.savedDensity,

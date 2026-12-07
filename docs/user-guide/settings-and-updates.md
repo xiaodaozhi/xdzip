@@ -6,6 +6,8 @@ English | [简体中文](../zh-CN/user-guide/settings-and-updates.md) | [繁體�
 
 Open **Settings** from the application menu or toolbar. Choose the language, theme, font size and interface density in their respective settings. The automatic language option follows the system where supported. Choose whether archives open in tabs or windows, and configure recent files and tray behavior if the setting is available for your platform. Changes apply as you make them. If a setting cannot be saved, use the error shown on that page. [Settings behavior](../ux/settings-localization.md)
 
+In **Settings → Appearance → Accent color**, choose Default Blue, Teal, Pine Green, Violet, or Graphite. XDZip applies your choice to open windows and remembers it the next time you start the app. A preset adapts to the active light or dark appearance.
+
 Change file associations through the operating system. Configure context-menu actions separately. On macOS, Finder extension enablement is managed by the system, with Finder Services available where registered. [File-manager actions](../engineering/shell-actions.md)
 
 ## Update the app

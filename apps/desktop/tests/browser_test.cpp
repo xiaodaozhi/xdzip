@@ -8348,6 +8348,154 @@ QtObject {
         QTRY_COMPARE(create->property("formatId").toString(), QStringLiteral("tar"));
         create->close();
     }
+    void accentSelectorUpdatesOpenWindows() {
+        QTemporaryDir profile;
+        QVERIFY(profile.isValid());
+        const auto settingsPath = profile.filePath("settings.ini");
+        test_environment::ScopedVariable path("XDZIP_SETTINGS_PATH", settingsPath);
+        QVERIFY(path.valid());
+        auto *hints = QGuiApplication::styleHints();
+        const auto oldScheme = hints->colorScheme();
+        const auto restoreScheme = qScopeGuard([&] {
+            if (oldScheme == Qt::ColorScheme::Unknown)
+                hints->unsetColorScheme();
+            else
+                hints->setColorScheme(oldScheme);
+        });
+        const bool wasAccessible = QAccessible::isActive();
+        const auto restoreAccessibility =
+            qScopeGuard([&] { QAccessible::setActive(wasAccessible); });
+        QQmlApplicationEngine engine;
+        engine.load(QUrl("qrc:/xdzip/ui/Browser.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *first = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        auto *prefs = engine.singletonInstance<UiPreferences *>("Xdzip.Settings", "AppSettings");
+        QVERIFY(first && prefs);
+        QCOMPARE(prefs->accentPreset(), QStringLiteral("blue"));
+        QVERIFY(!QFile::exists(settingsPath));
+        QVERIFY(!prefs->applyAccentPreset("unknown"));
+        QVERIFY(!QFile::exists(settingsPath));
+        QVERIFY(prefs->saveDetails("light", 1, "zh-CN", "standard", true, false, false, "windows"));
+        ApplicationSessions sessions(&engine, prefs);
+        sessions.adopt(first);
+        sessions.open({QStringLiteral(XDZIP_FIXTURES "/visual-main.zip")});
+        auto *main = sessions.activeWindow();
+        sessions.open({QStringLiteral(XDZIP_M2_FIXTURE)});
+        auto *other = sessions.activeWindow();
+        QVERIFY(main && other && main != other);
+        auto *controller = main->findChild<BrowserController *>();
+        QVERIFY(controller);
+        QTRY_VERIFY(controller->ready() && !controller->busy());
+        auto *settings = first->findChild<QQuickWindow *>("settingsWindow");
+        QVERIFY(settings && QMetaObject::invokeMethod(settings, "configure"));
+        QVERIFY(QTest::qWaitForWindowExposed(settings));
+        const QStringList ids{"blue", "teal", "green", "violet", "graphite"};
+        const QStringList light{"#1956FF", "#006C73", "#21663F", "#6041B0", "#49566C"};
+        const QStringList dark{"#3264E9", "#00737C", "#2D7047", "#744FC2", "#5D6981"};
+        auto option = [&](const QString &id) {
+            return findVisual(settings->contentItem(), "settingsAccent-" + id);
+        };
+        auto verifySelection = [&](const QString &id, const QColor &color) {
+            QCOMPARE(prefs->accentPreset(), id);
+            for (const auto &choice : ids) {
+                auto *chip = option(choice);
+                QVERIFY(chip);
+                QCOMPARE(chip->property("checked").toBool(), choice == id);
+                auto *accessible = QAccessible::queryAccessibleInterface(chip);
+                QVERIFY(accessible && !accessible->text(QAccessible::Name).isEmpty());
+                QCOMPARE(bool(accessible->state().checked), choice == id);
+            }
+            for (auto *window : {main, other}) {
+                auto *search = findVisual(window->contentItem(), "archiveSearch");
+                QVERIFY(search);
+                QTRY_COMPARE(search->property("selectionColor").value<QColor>(), color);
+            }
+        };
+        QAccessible::setActive(true);
+        verifySelection("blue", QColor(light[0]));
+        const auto captures = qEnvironmentVariable("XDZIP_ACCENT_AUDIT");
+        for (const bool darkMode : {false, true}) {
+            QVERIFY(prefs->save(darkMode ? "dark" : "light", 1., prefs->language()));
+            const auto &expected = darkMode ? dark : light;
+            for (const auto &action : {QAccessibleActionInterface::pressAction(),
+                                       QAccessibleActionInterface::toggleAction()}) {
+                for (int index : {1, 2, 4, 0, 3, 3}) {
+                    auto *chip = option(ids[index]);
+                    QVERIFY(chip);
+                    auto *accessible = QAccessible::queryAccessibleInterface(chip);
+                    QVERIFY(accessible && accessible->role() == QAccessible::RadioButton);
+                    auto *actions = accessible->actionInterface();
+                    QVERIFY(actions && actions->actionNames().contains(action));
+                    actions->doAction(action);
+                    verifySelection(ids[index], QColor(expected[index]));
+                }
+            }
+            if (!captures.isEmpty()) {
+                const QString tone = darkMode ? "dark" : "light";
+                QVERIFY(visual_audit::save(settings, captures, "settings-violet-" + tone));
+                controller->selectOnlyRow(0);
+                auto *trigger = findVisual(main->contentItem(), "archiveExtractMenuButton");
+                QVERIFY(trigger && QMetaObject::invokeMethod(trigger, "click"));
+                auto *menu = main->findChild<QObject *>("archiveExtractMenu");
+                QVERIFY(menu);
+                QTRY_VERIFY(menu->property("visible").toBool());
+                QCOMPARE(menu->property("width").toReal(), 240.);
+                QCOMPARE(main->size(), QSize(1024, 622));
+                QVERIFY(menu->setProperty("currentIndex", 0));
+                QQuickItem *command = nullptr;
+                QVERIFY(QMetaObject::invokeMethod(
+                    menu, "itemAt", Q_RETURN_ARG(QQuickItem *, command), Q_ARG(int, 0)));
+                QVERIFY(command);
+                auto *background = command->property("background").value<QQuickItem *>();
+                QVERIFY(background);
+                QTRY_COMPARE(background->property("color").value<QColor>(),
+                             QColor(darkMode ? "#3E415A" : "#EFECF7"));
+                QVERIFY(visual_audit::save(main, captures, "main-menu-violet-" + tone));
+                QVERIFY(QMetaObject::invokeMethod(menu, "close"));
+            }
+        }
+        prefs->preview("system", 1.);
+        const auto &systemColors = hints->colorScheme() == Qt::ColorScheme::Dark ? dark : light;
+        verifySelection("violet", QColor(systemColors[3]));
+        // The Windows platform plugin can drive both scheme-change notifications on demand.
+        if (QGuiApplication::platformName() == "windows") {
+            hints->setColorScheme(Qt::ColorScheme::Light);
+            verifySelection("violet", QColor(light[3]));
+            hints->setColorScheme(Qt::ColorScheme::Dark);
+            verifySelection("violet", QColor(dark[3]));
+        }
+        prefs->preview("light", 1.);
+
+        auto *teal = option("teal");
+        QVERIFY(teal);
+        const auto clickTeal = [settings, teal] {
+            const auto point =
+                teal->mapToScene(QPointF(teal->width() / 2, teal->height() / 2)).toPoint();
+            QTest::mouseClick(settings, Qt::LeftButton, Qt::NoModifier, point);
+        };
+        QLockFile lock(settingsPath + ".xdzip-lock");
+        QVERIFY(lock.tryLock(0));
+        QSignalSpy commits(prefs, &UiPreferences::accentPresetChanged);
+        clickTeal();
+        QTRY_VERIFY(!prefs->error().isEmpty());
+        QCOMPARE(commits.count(), 0);
+        verifySelection("violet", QColor(light[3]));
+        {
+            UiPreferences reread;
+            QCOMPARE(reread.accentPreset(), QStringLiteral("violet"));
+        }
+        lock.unlock();
+        teal->forceActiveFocus(Qt::TabFocusReason);
+        QTest::keyClick(settings, Qt::Key_Space);
+        QCOMPARE(commits.count(), 1);
+        QVERIFY(prefs->error().isEmpty());
+        verifySelection("teal", QColor(light[1]));
+        clickTeal();
+        verifySelection("teal", QColor(light[1]));
+        QCOMPARE(commits.count(), 1);
+        settings->close();
+    }
+
     void accessibleCheckboxActionsCommitIntent() {
         QTemporaryDir profile;
         QVERIFY(profile.isValid());
@@ -9016,6 +9164,25 @@ QtObject {
                     QVERIFY(card);
                     QTRY_VERIFY(qAbs(card->height() - firstCard->height()) < 1);
                     QTRY_VERIFY(qAbs(card->y() - firstCard->y()) < 1);
+                }
+                auto *choices = findVisual(page, "settingsAccentChoices");
+                QVERIFY(choices && choices->height() >= 40);
+                const QStringList ids{"blue", "teal", "green", "violet", "graphite"};
+                QList<QRectF> bounds;
+                for (const auto &id : ids) {
+                    const auto name = "settingsAccent-" + id;
+                    auto *chip = findVisual(choices, name);
+                    QVERIFY(chip && chip->height() >= 40);
+                    auto *label = findVisual(chip, name + "Label");
+                    QVERIFY(label && label->width() > 0);
+                    QCOMPARE(label->property("font").value<QFont>().pixelSize(),
+                             qRound(13 * scale));
+                    const QRectF rect(chip->mapToItem(choices, QPointF()), chip->size());
+                    QVERIFY(rect.left() >= 0 && rect.right() <= choices->width() + .1);
+                    QVERIFY(rect.top() >= 0 && rect.bottom() <= choices->height() + .1);
+                    for (const auto &other : bounds)
+                        QVERIFY(!rect.intersects(other));
+                    bounds.push_back(rect);
                 }
             }
             QQuickItem *firstVisible = nullptr;

@@ -30,6 +30,13 @@ OperationWindow {
     readonly property var sidebarLabels: [qsTrId("settings.tabAppearance"), qsTrId("settings.tabGeneral"),
                                            qsTrId("settings.tabPrivacy"), qsTrId("settings.tabAssociations"),
                                            qsTrId("settings.tabNetwork"), qsTrId("settings.tabAbout")]
+    readonly property var accentLabels: ({
+        blue: qsTrId("settings.accentBlue"),
+        teal: qsTrId("settings.accentTeal"),
+        green: qsTrId("settings.accentGreen"),
+        violet: qsTrId("settings.accentViolet"),
+        graphite: qsTrId("settings.accentGraphite")
+    })
     readonly property real sidebarWordWidth: {
         if (sidebarWordMetrics.font.pixelSize <= 0) return 0;
         let widest = 0;
@@ -163,8 +170,8 @@ OperationWindow {
             Rectangle {
                 implicitWidth: 16; implicitHeight: 16; radius: 8
                 color: "transparent"; border.width: 1
-                border.color: proxyChoice.checked ? Theme.accent : Theme.textSecondary
-                Rectangle { anchors.centerIn: parent; width: 10; height: 10; radius: 5; color: Theme.accent; visible: proxyChoice.checked }
+                border.color: proxyChoice.checked ? Theme.accentIndicator : Theme.textSecondary
+                Rectangle { anchors.centerIn: parent; width: 10; height: 10; radius: 5; color: Theme.accentIndicator; visible: proxyChoice.checked }
             }
             Text {
                 id: proxyLabel
@@ -243,7 +250,7 @@ OperationWindow {
                                 onClicked: root.currentTab = index
                                 background: Rectangle {
                                     color: tab.checked ? Theme.selection : tab.hovered ? Theme.controlHover : "transparent"
-                                    Rectangle { visible: tab.checked; width: Theme.settingsSidebarSelectionWidth; height: parent.height; color: Theme.accent }
+                                    Rectangle { visible: tab.checked; width: Theme.settingsSidebarSelectionWidth; height: parent.height; color: Theme.accentIndicator }
                                 }
                                 contentItem: RowLayout {
                                     spacing: Theme.settingsSidebarIconGap
@@ -354,7 +361,7 @@ OperationWindow {
                         background: OperationFrame {
                             control: card; hovered: card.hovered; pressed: card.down
                             color: card.down ? Theme.controlPressed : card.checked ? Theme.selection : card.hovered ? Theme.operationButtonSurface : Theme.surface
-                            border.color: card.checked ? Theme.accent : Theme.operationFieldBorder
+                            border.color: card.checked ? Theme.accentIndicator : Theme.operationFieldBorder
                         }
                         contentItem: Item {
                             Image {
@@ -370,8 +377,8 @@ OperationWindow {
                                 Rectangle {
                                     anchors.verticalCenter: parent.verticalCenter
                                     width: 16; height: 16; radius: 8; color: "transparent"
-                                    border.width: 1; border.color: card.checked ? Theme.accent : Theme.textSecondary
-                                    Rectangle { anchors.centerIn: parent; width: 10; height: 10; radius: 5; color: Theme.accent; visible: card.checked }
+                                    border.width: 1; border.color: card.checked ? Theme.accentIndicator : Theme.textSecondary
+                                    Rectangle { anchors.centerIn: parent; width: 10; height: 10; radius: 5; color: Theme.accentIndicator; visible: card.checked }
                                 }
                                 Text {
                                     width: Math.min(implicitWidth, card.width - 48)
@@ -379,6 +386,87 @@ OperationWindow {
                                     font.pixelSize: Math.round(Theme.settingsBodySize * Theme.fontScale)
                                     color: Theme.text; wrapMode: Text.Wrap
                                 }
+                            }
+                        }
+                    }
+                }
+            }
+            PageSeparator {}
+            SectionTitle { text: qsTrId("settings.accentColor") }
+            Flow {
+                id: accentChoices
+                objectName: "settingsAccentChoices"
+                Layout.fillWidth: true
+                spacing: Theme.settingsAccentGap
+                Repeater {
+                    model: Theme.accentPresetIds
+                    delegate: IntentRadioButton {
+                        id: accentChoice
+
+                        required property string modelData
+                        readonly property bool selected: AppSettings.accentPreset === modelData
+                        objectName: "settingsAccent-" + modelData
+                        text: root.accentLabels[modelData]
+                        Accessible.name: text
+                        width: Math.min(accentChoices.width, implicitWidth)
+                        implicitWidth: accentLabel.implicitWidth + 2 * Theme.settingsAccentSwatchSize
+                                       + 2 * Theme.settingsAccentGap + leftPadding + rightPadding
+                        implicitHeight: Math.max(Theme.settingsAccentMinimumHeight,
+                                                 accentLabel.implicitHeight + 2 * Theme.settingsAccentGap)
+                        leftPadding: Theme.settingsAccentHorizontalInset
+                        rightPadding: Theme.settingsAccentHorizontalInset
+                        autoExclusive: false
+                        focusPolicy: Qt.StrongFocus
+                        hoverEnabled: true
+                        checked: selected
+                        onSelectionRequested: {
+                            AppSettings.applyAccentPreset(modelData);
+                            // Qt may toggle a radio internally before clicked. Restore the model on failure.
+                            if (checked !== selected)
+                                checked = Qt.binding(() => accentChoice.selected);
+                        }
+                        background: OperationFrame {
+                            control: accentChoice
+                            color: accentChoice.down ? Theme.controlPressed : accentChoice.selected ? Theme.selection
+                                   : accentChoice.hovered ? Theme.controlHover : Theme.surface
+                            border.color: accentChoice.selected ? Theme.accentInk : Theme.operationFieldBorder
+                        }
+                        contentItem: Item {
+                            Rectangle {
+                                id: swatch
+                                anchors.left: parent.left
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: Theme.settingsAccentSwatchSize
+                                height: width
+                                radius: width / 2
+                                color: Theme.accentSwatch(accentChoice.modelData)
+                            }
+                            Text {
+                                id: accentLabel
+                                objectName: accentChoice.objectName + "Label"
+                                anchors.left: swatch.right
+                                anchors.right: accentMark.left
+                                anchors.leftMargin: Theme.settingsAccentGap
+                                anchors.rightMargin: Theme.settingsAccentGap
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: accentChoice.text
+                                textFormat: Text.PlainText
+                                wrapMode: Text.Wrap
+                                color: Theme.text
+                                font.pixelSize: Math.round(Theme.settingsBodySize * Theme.fontScale)
+                                Accessible.ignored: true
+                            }
+                            Text {
+                                id: accentMark
+                                anchors.right: parent.right
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: Theme.settingsAccentSwatchSize
+                                horizontalAlignment: Text.AlignHCenter
+                                text: "\u2713"
+                                visible: accentChoice.selected
+                                color: Theme.accentInk
+                                font.pixelSize: Math.round(Theme.settingsBodySize * Theme.fontScale)
+                                Accessible.ignored: true
                             }
                         }
                     }

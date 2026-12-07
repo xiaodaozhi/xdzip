@@ -6,6 +6,8 @@
 
 ## Configurer l’espace de travail
 
+Dans **Paramètres → Apparence → Couleur d’accentuation**, choisissez Bleu par défaut, Bleu-vert, Vert pin, Violet ou Graphite. Le choix s’applique aux fenêtres XDZip ouvertes et est rétabli au prochain démarrage. Chaque couleur s’adapte à l’apparence claire ou sombre.
+
 Ouvrez les **Paramètres** depuis le menu de l’application ou la barre d’outils. Choisissez la langue, le thème, la taille du texte et la densité de l’interface dans les réglages correspondants. La détection automatique utilise la langue du système si elle est prise en charge. Choisissez si les archives s’ouvrent dans des onglets ou des fenêtres. Vous pouvez également régler l’historique récent et l’icône de notification lorsque ces options sont disponibles. Les modifications prennent effet immédiatement. Si un réglage ne peut pas être enregistré, consultez le message sur la page. [Fonctionnement des paramètres](../ux/settings-localization.md)
 
 Changez les associations de fichiers dans le système. Les actions du menu contextuel se règlent séparément. Sous macOS, le système gère l’activation de l’extension Finder. Les services Finder sont disponibles si l’installation les a enregistrés. [Actions du gestionnaire de fichiers](../engineering/shell-actions.md)
