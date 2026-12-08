@@ -219,7 +219,7 @@ for name, palette in [('Light', 'light'), ('Dark', 'dark')]:
     for role in ['text', 'textSecondary', 'accentInk']:
         prop = role[0].upper() + role[1:]
         lines.append(f'    readonly property color wallpaper{name}{prop}: "{tokens[palette][role]}"')
-for prop, key in [('BarTint', 'bar_tint_opacity'), ('BarDangerInk', 'bar_danger_ink'),
+for prop, key in [('GlassTint', 'glass_tint_opacity'), ('GlassDangerInk', 'glass_danger_ink'),
                   ('CreateTint', 'create_tint_opacity'), ('DropTint', 'drop_tint_opacity'),
                   ('DropBorderWidth', 'drop_border_width'),
                   ('GlassInk', 'glass_secondary_ink'), ('BlurSigma', 'blur_sigma'),
@@ -233,15 +233,14 @@ for prop, key in [('BarTint', 'bar_tint_opacity'), ('BarDangerInk', 'bar_danger_
         lines.append(f'    readonly property real wallpaper{prop}: {value}')
 for index, mode in enumerate(('light', 'dark')):
     wallpaper = welcome['wallpaper']
-    tint = round(wallpaper['bar_tint_opacity'][index] * 100)
+    tint = round(wallpaper['glass_tint_opacity'][index] * 100)
     extreme = '#000000' if mode == 'light' else '#FFFFFF'
     for surface in ('canvas', 'surface'):
         backdrop = mix(extreme, tokens[mode][surface], tint)
-        inks = [tokens[mode]['text'], wallpaper['glass_secondary_ink'][index]]
-        if surface == 'surface':
-            inks.append(wallpaper['bar_danger_ink'][index])
+        inks = [tokens[mode]['text'], wallpaper['glass_secondary_ink'][index],
+                wallpaper['glass_danger_ink'][index]]
         if any(contrast(ink, backdrop) < 4.5 for ink in inks):
-            raise ValueError(f'{mode} wallpaper bar ink on {backdrop} is below 4.5:1')
+            raise ValueError(f'{mode} wallpaper glass ink on {backdrop} is below 4.5:1')
 for key, value in tokens['type'].items():
     lines.append(f'    readonly property real {key}Size: {value} * fontScale')
     if key not in main['source_type']:

@@ -248,7 +248,7 @@ Rectangle {
         backdropOffset: root.wallpaperOffset
         radius: root.frameCornerRadius
         corners: WallpaperView.TopCorners
-        tint: Qt.rgba(Theme.canvas.r, Theme.canvas.g, Theme.canvas.b, Theme.wallpaperBarTint)
+        tint: Qt.rgba(Theme.canvas.r, Theme.canvas.g, Theme.canvas.b, Theme.wallpaperGlassTint)
     }
     Rectangle {
         anchors.bottom: parent.bottom

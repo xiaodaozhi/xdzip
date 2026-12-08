@@ -2067,6 +2067,8 @@ Item {
             InspectorPanel {
                 objectName: "archiveInspector"
                 color: root.archiveWallpaperActive ? Qt.rgba(Theme.inspector.r, Theme.inspector.g, Theme.inspector.b, 0.44) : Theme.inspector
+                wallpaperBackdrop: visible && root.archiveWallpaperActive ? root.wallpaperBackdrop : null
+                wallpaperOrigin: Qt.point(pageColumn.x + archiveWorkspace.x + x, pageColumn.y + archiveWorkspace.y + y)
                 visible: root.inspectorVisible
                 Layout.preferredWidth: Math.round(Theme.inspectorWidth)
                 Layout.minimumWidth: Math.round(Theme.inspectorWidth)
@@ -2092,7 +2094,7 @@ Item {
             id: statusbar
             objectName: "browserStatus"
             readonly property color statusInk: root.wallpaperBackdrop ? Theme.wallpaperGlassInk : Theme.textSecondary
-            readonly property color dangerInk: root.wallpaperBackdrop ? Theme.wallpaperBarDangerInk : Theme.menuDanger
+            readonly property color dangerInk: root.wallpaperBackdrop ? Theme.wallpaperGlassDangerInk : Theme.menuDanger
             Layout.fillWidth: true
             implicitHeight: Math.ceil(Math.max(Theme.mainStatusbarHeight, statusActions.implicitHeight + 4))
             color: root.wallpaperBackdrop ? "transparent" : Theme.surface
@@ -2106,7 +2108,7 @@ Item {
                 backdropOffset: Qt.point(pageColumn.x + statusbar.x, pageColumn.y + statusbar.y)
                 radius: statusbar.radius
                 corners: WallpaperView.BottomCorners
-                tint: Qt.rgba(Theme.surface.r, Theme.surface.g, Theme.surface.b, Theme.wallpaperBarTint)
+                tint: Qt.rgba(Theme.surface.r, Theme.surface.g, Theme.surface.b, Theme.wallpaperGlassTint)
             }
             Rectangle {
                 width: parent.width

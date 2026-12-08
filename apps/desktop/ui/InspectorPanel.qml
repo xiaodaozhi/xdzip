@@ -22,8 +22,17 @@ Rectangle {
     required property var previewSelectionEntries
     property bool showCloseAction: true
     property bool canExtract: false
+    property WallpaperView wallpaperBackdrop: null
+    property point wallpaperOrigin
     signal extractRequested(string id)
     signal closeRequested
+
+    function previewBackdropPosition(inset, scrollPosition) {
+        // Track the Flickable's position so the photo stays aligned during scrolling.
+        const offset = previewCard.mapToItem(panel, inset, inset);
+        return Qt.point(wallpaperOrigin.x + offset.x, wallpaperOrigin.y + offset.y);
+    }
+
     color: Theme.inspector
     Rectangle {
         width: 1
@@ -85,13 +94,26 @@ Rectangle {
             width: scroll.availableWidth
             spacing: 0
             Rectangle {
+                id: previewCard
                 objectName: "previewContent"
                 Layout.fillWidth: true
                 implicitHeight: Math.round(Theme.mainPreviewHeight)
                 radius: Theme.mainPreviewRadius
-                color: Theme.canvas
+                color: panel.wallpaperBackdrop ? "transparent" : Theme.canvas
                 border.color: Theme.border
                 HoverHandler { id: previewHover; acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad }
+                WallpaperView {
+                    objectName: "contentPreviewGlass"
+                    anchors.fill: parent
+                    anchors.margins: previewCard.border.width
+                    visible: !!panel.wallpaperBackdrop
+                    backdrop: visible ? panel.wallpaperBackdrop : null
+                    backdropOffset: visible ? panel.previewBackdropPosition(anchors.margins,
+                        scroll.contentItem.contentY + scroll.y + previewCard.y) : Qt.point(0, 0)
+                    radius: previewCard.radius - anchors.margins
+                    tint: Qt.rgba(Theme.canvas.r, Theme.canvas.g, Theme.canvas.b,
+                                  Math.max(Theme.wallpaperGlassTint, 1 - AppSettings.wallpaperVisibility / 100))
+                }
                 ColumnLayout {
                     anchors.fill: parent
                     anchors.margins: Theme.contentPreviewInset
@@ -160,7 +182,9 @@ Rectangle {
                                 }
                                 textFormat: Text.PlainText
                                 font.pixelSize: Theme.mainPropertySize
-                                color: panel.preview.state === "error" ? Theme.menuDanger : Theme.textSecondary
+                                color: panel.preview.state === "error"
+                                       ? (panel.wallpaperBackdrop ? Theme.wallpaperGlassDangerInk : Theme.menuDanger)
+                                       : (panel.wallpaperBackdrop ? Theme.wallpaperGlassInk : Theme.textSecondary)
                                 horizontalAlignment: Text.AlignHCenter
                                 wrapMode: Text.Wrap
                             }
@@ -206,6 +230,14 @@ Rectangle {
                                 Accessible.name: qsTrId("preview.action")
                             }
                         }
+                        Rectangle {
+                            objectName: "contentPreviewImageMatte"
+                            anchors.centerIn: contentImage
+                            width: contentImage.paintedWidth
+                            height: contentImage.paintedHeight
+                            visible: !!panel.wallpaperBackdrop && contentImage.visible && contentImage.status === Image.Ready
+                            color: Theme.canvas
+                        }
                         Image {
                             id: contentImage
                             objectName: "contentPreviewImage"
@@ -227,7 +259,7 @@ Rectangle {
                             wrapMode: Text.Wrap
                             horizontalAlignment: Text.AlignHCenter
                             verticalAlignment: Text.AlignVCenter
-                            color: Theme.menuDanger
+                            color: panel.wallpaperBackdrop ? Theme.wallpaperGlassDangerInk : Theme.menuDanger
                             font.pixelSize: Theme.mainPropertySize
                         }
                     }

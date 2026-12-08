@@ -8534,13 +8534,14 @@ QtObject {
         auto *create = findVisual(first->contentItem(), "welcomeCreate");
         auto *drop = findVisual(first->contentItem(), "welcomeDropZone");
         auto *title = findVisual(first->contentItem(), "welcomeHeadline");
+        auto *summary = findVisual(first->contentItem(), "welcomeFormatSummary");
         auto *brand = findVisual(first->contentItem(), "welcomeBrandWordmark");
         auto *createGlass = findVisual(first->contentItem(), "welcomeCreateGlass");
         auto *dropGlass = findVisual(first->contentItem(), "welcomeDropGlass");
         auto *dashedOutline = findVisual(first->contentItem(), "welcomeDropDashedOutline");
         auto *secondWallpaper = findVisual(other->contentItem(), "welcomeWallpaper");
-        QVERIFY(create && drop && title && brand && createGlass && dropGlass && dashedOutline &&
-                secondWallpaper);
+        QVERIFY(create && drop && title && summary && brand && createGlass && dropGlass &&
+                dashedOutline && secondWallpaper);
         const auto checkChrome = [&](QQuickWindow *window, const char *bodyName, bool enabled) {
             auto *content = window->contentItem();
             auto *projection = findVisual(content, "mainWallpaperProjection");
@@ -8601,7 +8602,7 @@ QtObject {
         checkChrome(first, "welcomeWallpaper", false);
 
         QImage picture(960, 544, QImage::Format_RGB32);
-        picture.fill(QColor("#DCE1E8"));
+        picture.fill(QColor("#7A7E83"));
         for (int y = 0; y < 190; ++y) {
             auto *row = reinterpret_cast<QRgb *>(picture.scanLine(y));
             std::fill(row, row + picture.width(), qRgb(12, 23, 46));
@@ -8627,6 +8628,16 @@ QtObject {
         first->resize(normalSize);
         QTRY_VERIFY(brand->property("darkArtwork").toBool());
         QVERIFY(title->property("color").value<QColor>() != titleBaseline);
+        const auto summaryStyle = [summary] {
+            const auto style = summary->property("wallpaperStyle");
+            return style.metaType() == QMetaType::fromType<QJSValue>()
+                       ? style.value<QJSValue>().toVariant().toMap()
+                       : style.toMap();
+        };
+        QTRY_VERIFY(summaryStyle().value("outline").toBool());
+        QCOMPARE(summary->property("style").toInt(), 0); // Text.Normal
+        QCOMPARE(summary->property("color").value<QColor>(),
+                 summaryStyle().value("color").value<QColor>());
         QVERIFY(!prefs->applyWallpaper(original));
         QVERIFY(prefs->hasWallpaper() && !prefs->error().isEmpty());
         {
@@ -8651,8 +8662,57 @@ QtObject {
         QCOMPARE(archiveWallpaper->size(), workspace->size());
         QCOMPARE(archiveWallpaper->opacity(), 0.27);
         checkChrome(other, "archiveWallpaper", true);
+
+        auto *projection = findVisual(other->contentItem(), "mainWallpaperProjection");
+        auto *previewGlass = findVisual(other->contentItem(), "contentPreviewGlass");
+        auto *previewImage = findVisual(other->contentItem(), "contentPreviewImage");
+        auto *imageMatte = findVisual(other->contentItem(), "contentPreviewImageMatte");
+        auto *inspectorScroll = findVisual(other->contentItem(), "inspectorScroll");
+        QVERIFY(projection && previewGlass && previewImage && imageMatte && inspectorScroll);
+        QTRY_VERIFY(previewGlass->isVisible() && !imageMatte->isVisible());
+        QCOMPARE(previewGlass->property("backdrop").value<QObject *>(), projection);
+        QVERIFY(previewGlass->property("blurred").toBool());
+        const auto checkPreviewOffset = [&] {
+            QTRY_COMPARE(previewGlass->property("backdropOffset").toPointF(),
+                         previewGlass->mapToItem(projection, QPointF()));
+        };
+        checkPreviewOffset();
+        auto *flickable = inspectorScroll->property("contentItem").value<QQuickItem *>();
+        const auto restingOffset = previewGlass->property("backdropOffset").toPointF();
+        QVERIFY(flickable && flickable->setProperty("contentY", 12.));
+        QTRY_VERIFY(previewGlass->mapToItem(projection, QPointF()) != restingOffset);
+        checkPreviewOffset();
+        QVERIFY(flickable->setProperty("contentY", 0.));
+        checkPreviewOffset();
+
+        auto *model = qobject_cast<ArchiveTableModel *>(controller->entries());
+        QVERIFY(model);
+        int imageRow = -1, textRow = -1;
+        for (const int row : model->cachedRows()) {
+            const auto &name = model->rowAt(row)->cells[0];
+            if (name.endsWith(".png"))
+                imageRow = row;
+            if (name.endsWith(".txt"))
+                textRow = row;
+        }
+        QVERIFY(imageRow >= 0 && textRow >= 0);
+        controller->selectOnlyRow(imageRow);
+        QTRY_COMPARE(previewImage->property("status").toInt(), 1); // Image.Ready
+        QVERIFY(previewGlass->isVisible() && imageMatte->isVisible());
+        QCOMPARE(previewImage->opacity(), 1.);
+        QCOMPARE(imageMatte->size(), QSizeF(previewImage->property("paintedWidth").toReal(),
+                                            previewImage->property("paintedHeight").toReal()));
+        QCOMPARE(imageMatte->property("color").value<QColor>().alpha(), 255);
+        if (!audit.isEmpty())
+            QVERIFY(visual_audit::save(other, audit, "archive-wallpaper-image-preview"));
+        controller->selectOnlyRow(textRow);
+        QTRY_COMPARE(controller->contentPreview().value("state").toString(), "text");
+        QTRY_VERIFY(previewGlass->isVisible() && !imageMatte->isVisible());
+        controller->selectAll(false);
+        QTRY_VERIFY(controller->contentPreview().isEmpty());
         if (!audit.isEmpty()) {
             QVERIFY(prefs->applyWallpaperOptions(false, 35));
+            QVERIFY(visual_audit::save(other, audit, "archive-wallpaper-preview-light"));
             controller->selectOnlyRow(0);
             auto *trigger = findVisual(other->contentItem(), "archiveExtractMenuButton");
             QVERIFY(trigger && QMetaObject::invokeMethod(trigger, "click"));
@@ -8662,6 +8722,7 @@ QtObject {
             QCOMPARE(menu->property("width").toReal(), 240.);
             QVERIFY(visual_audit::save(other, audit, "archive-wallpaper-menu"));
             QVERIFY(QMetaObject::invokeMethod(menu, "close"));
+            controller->selectAll(false);
             prefs->preview("dark", 1);
             QVERIFY(visual_audit::save(other, audit, "archive-wallpaper-dark"));
             prefs->cancelPreview();
@@ -8727,6 +8788,9 @@ QtObject {
         QCOMPARE(createSurface->property("color").value<QColor>(), createBaseline);
         QCOMPARE(drop->property("color").value<QColor>(), dropBaseline);
         QCOMPARE(title->property("color").value<QColor>(), titleBaseline);
+        controller->requestOpen(QStringLiteral(XDZIP_FIXTURES "/visual-main.zip"));
+        QTRY_VERIFY(controller->ready() && !controller->busy());
+        QVERIFY(!previewGlass->isVisible() && !imageMatte->isVisible());
         UiPreferences reread;
         QVERIFY(!reread.hasWallpaper());
     }

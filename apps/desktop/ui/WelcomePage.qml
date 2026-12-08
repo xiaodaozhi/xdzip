@@ -266,6 +266,7 @@ Rectangle {
                         font.pixelSize: Math.round(Theme.welcomeFormatTitleSize * Theme.fontScale)
                         normalInk: Theme.textSecondary
                         wallpaperStyle: root.wallpaperInk(formatSummary, "secondary", false)
+                        style: Text.Normal
                         wrapMode: Text.WordWrap
                         textFormat: Text.PlainText
                         text: qsTrId("welcome.formatSummary", root.readableFormatCount)
