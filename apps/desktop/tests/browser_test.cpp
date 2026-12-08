@@ -13167,6 +13167,20 @@ QtObject {
         QCOMPARE(creationFrame->property("radius"), extractionFrame->property("radius"));
         QCOMPARE(creationName->mapToScene(QPointF()).x(), creationFrame->mapToScene(QPointF()).x());
         QCOMPARE(creationName->size(), creationFrame->size());
+        auto *archiveIcon = findVisual(creationName, "createNameIcon");
+        auto *folderIcon = findVisual(creationFrame, "createDestinationFieldFolder");
+        QVERIFY(archiveIcon && folderIcon);
+        QTRY_VERIFY(visibleImagesReady(creationName));
+        QVERIFY(qAbs(archiveIcon->width() - folderIcon->width()) < .5);
+        QVERIFY(qAbs(archiveIcon->height() - folderIcon->height()) < .5);
+        QVERIFY(qAbs(archiveIcon->mapToScene(QPointF()).x() -
+                     folderIcon->mapToScene(QPointF()).x()) < .5);
+        QVERIFY(qAbs(archiveIcon->y() + archiveIcon->height() / 2 - creationName->height() / 2) <
+                .5);
+        const auto textLeft = [](QQuickItem *field) {
+            return field->mapToScene(QPointF(field->property("leftPadding").toReal(), 0)).x();
+        };
+        QVERIFY(qAbs(textLeft(creationName) - textLeft(creationField)) < .5);
         for (auto *field : {creationName, creationField}) {
             auto *accessible = QAccessible::queryAccessibleInterface(field);
             QVERIFY(accessible && !accessible->text(QAccessible::Name).isEmpty());
@@ -13188,6 +13202,12 @@ QtObject {
                  extractionIcon->property("source").toUrl());
         QVERIFY(creationLabel->height() >= creationLabel->property("contentHeight").toReal());
         QVERIFY(extractionLabel->height() >= extractionLabel->property("contentHeight").toReal());
+        const auto captures = qEnvironmentVariable("XDZIP_CREATE_CONTROLS_AUDIT");
+        if (!captures.isEmpty() && language == "zh-CN" && scale == 1.) {
+            const auto tone = dark ? "dark" : "light";
+            QVERIFY(
+                visual_audit::save(create, captures, QString("create-save-location-%1").arg(tone)));
+        }
         controller->checkCreationTarget(target.path());
         controller->checkTarget(target.path());
         QCOMPARE(creationLabel->property("text"), extractionLabel->property("text"));
