@@ -3,6 +3,7 @@ import QtQuick
 import "ArchiveFormats.js" as ArchiveFormats
 import QtQuick.Controls
 import QtQuick.Layouts
+import Xdzip.Settings 1.0
 
 Rectangle {
     id: root
@@ -17,6 +18,8 @@ Rectangle {
     property string openingName: ""
     property bool dropSupported: false
     property string dropMessage: ""
+    property bool wallpaperEnabled: false
+    readonly property bool wallpaperActive: wallpaperEnabled && AppSettings.hasWallpaper
     readonly property int readableFormatCount: new Set(ArchiveFormats.formatGroups
         .filter(group => group.id !== "installer-metadata")
         .reduce((labels, group) => labels.concat(group.labels), [])).size
@@ -40,6 +43,32 @@ Rectangle {
     function focusOpen() {
         openAction.focusOpen();
     }
+    function backdropPosition(item, inset, scrollPosition) {
+        // Map the displayed region, including the current Flickable offset, to the photo.
+        return item.mapToItem(wallpaperBackdrop, inset, 0);
+    }
+    function wallpaperInk(item, role, centered) {
+        if (!wallpaperActive || wallpaperBackdrop.revision === 0)
+            return null;
+        const width = Math.min(item.width, item.implicitWidth || item.width);
+        // These layout values also invalidate the sample when the controls wrap or move.
+        const layoutKey = item.x + item.y + item.parent.x + item.parent.y + contentColumn.x + contentColumn.height + scroller.contentY;
+        const point = backdropPosition(item, centered ? (item.width - width) / 2 : 0, layoutKey);
+        const accent = Theme.accentPalettes[AppSettings.accentPreset];
+        const light = role === "accent" ? (accent ? accent.light.accentInk : Theme.wallpaperLightAccentInk)
+            : role === "secondary" ? Theme.wallpaperLightTextSecondary : Theme.wallpaperLightText;
+        const dark = role === "accent" ? (accent ? accent.dark.accentInk : Theme.wallpaperDarkAccentInk)
+            : role === "secondary" ? Theme.wallpaperDarkTextSecondary : Theme.wallpaperDarkText;
+        return wallpaperBackdrop.inkFor(Qt.rect(point.x, point.y, width, item.height), Theme.wallpaperLightText,
+                                Theme.wallpaperDarkText, light, dark, Theme.wallpaperPreferredContrast);
+    }
+    component WallpaperLabel: Text {
+        property var wallpaperStyle: null
+        property color normalInk: Theme.text
+        color: wallpaperStyle ? wallpaperStyle.color : normalInk
+        style: wallpaperStyle && wallpaperStyle.outline ? Text.Outline : Text.Normal
+        styleColor: wallpaperStyle ? Qt.rgba(wallpaperStyle.edge.r, wallpaperStyle.edge.g, wallpaperStyle.edge.b, 0.7) : "transparent"
+    }
     component FormatTextButton: OperationButton {
         id: control
         horizontalInset: 0
@@ -53,6 +82,16 @@ Rectangle {
         }
     }
     color: Theme.surface
+    WallpaperView {
+        id: wallpaperBackdrop
+        objectName: "welcomeWallpaper"
+        anchors.fill: parent
+        visible: root.wallpaperActive
+        source: AppSettings.wallpaper
+        fit: AppSettings.wallpaperFit
+        baseColor: root.color
+        blurSigma: visible ? Theme.wallpaperBlurSigma : 0
+    }
     ScrollView {
         objectName: "welcomeContent"
         visible: !root.externalOpening
@@ -72,11 +111,15 @@ Rectangle {
                 y: Theme.welcomeContentTopInset
                 spacing: 0
                 BrandWordmark {
+                    id: brand
                     objectName: "welcomeBrandWordmark"
+                    readonly property var wallpaperStyle: root.wallpaperInk(brand, "primary", false)
+                    darkArtwork: wallpaperStyle ? wallpaperStyle.dark : Theme.dark
                     Layout.alignment: Qt.AlignHCenter
                     iconHeight: Theme.welcomeWordmarkHeight
                 }
-                Text {
+                WallpaperLabel {
+                    id: headline
                     objectName: "welcomeHeadline"
                     Layout.topMargin: root.width < 900 ? 12 : 17
                     Layout.fillWidth: true
@@ -86,10 +129,11 @@ Rectangle {
                     lineHeightMode: Text.FixedHeight
                     lineHeight: font.pixelSize * 1.45
                     horizontalAlignment: Text.AlignHCenter
-                    color: Theme.text
+                    wallpaperStyle: root.wallpaperInk(headline, "primary", true)
                     wrapMode: Text.Wrap
                 }
-                Text {
+                WallpaperLabel {
+                    id: intro
                     Layout.topMargin: 8
                     Layout.fillWidth: true
                     text: qsTrId("ui.785a4505c2ba")
@@ -97,7 +141,8 @@ Rectangle {
                     lineHeightMode: Text.FixedHeight
                     lineHeight: 22 * Theme.fontScale
                     horizontalAlignment: Text.AlignHCenter
-                    color: Theme.textSecondary
+                    normalInk: Theme.textSecondary
+                    wallpaperStyle: root.wallpaperInk(intro, "secondary", true)
                     wrapMode: Text.Wrap
                 }
                 RowLayout {
@@ -127,6 +172,8 @@ Rectangle {
                         description: qsTrId("ui.b0d96542deee")
                         shortcutText: (Qt.platform.os === "osx" ? "⌘ " : "Ctrl+") + "N"
                         asset: "new"
+                        wallpaper: root.wallpaperActive ? wallpaperBackdrop : null
+                        wallpaperOffset: root.wallpaperActive ? root.backdropPosition(createAction, 0, createAction.y + createAction.parent.y + scroller.contentY) : Qt.point(0, 0)
                         enabled: root.canCreate
                         onClicked: root.createRequested()
                         onActiveFocusChanged: if (activeFocus)
@@ -140,9 +187,21 @@ Rectangle {
                     Layout.fillWidth: true
                     implicitHeight: Math.max(Theme.welcomeDropHeight, dropText.implicitHeight + 24)
                     radius: 8
-                    color: dropArea.containsDrag && root.dropSupported ? Theme.selection : Theme.canvas
+                    readonly property color backgroundTint: dropArea.containsDrag && root.dropSupported ? Theme.selection : Theme.canvas
+                    color: root.wallpaperActive ? "transparent" : backgroundTint
                     border.color: dropArea.containsDrag && root.dropSupported ? Theme.accentInk : Theme.operationFieldBorder
                     border.width: dropArea.containsDrag && root.dropSupported ? 2 : 0
+                    WallpaperView {
+                        objectName: "welcomeDropGlass"
+                        anchors.fill: parent
+                        anchors.margins: dropZone.border.width
+                        visible: root.wallpaperActive
+                        backdrop: visible ? wallpaperBackdrop : null
+                        backdropOffset: visible ? root.backdropPosition(dropZone, dropZone.border.width, dropZone.y + scroller.contentY) : Qt.point(0, 0)
+                        radius: dropZone.radius - dropZone.border.width
+                        tint: Qt.rgba(dropZone.backgroundTint.r, dropZone.backgroundTint.g, dropZone.backgroundTint.b,
+                                      dropArea.containsDrag && root.dropSupported ? 0.9 : Theme.wallpaperDropTint)
+                    }
                     Canvas {
                         anchors.fill: parent
                         visible: !dropArea.containsDrag || !root.dropSupported
@@ -186,7 +245,7 @@ Rectangle {
                             Layout.fillWidth: true
                             text: dropArea.containsDrag ? root.dropMessage : qsTrId("ui.4a11171118b0")
                             font.pixelSize: Theme.welcomeMainBodySize * Theme.fontScale
-                            color: dropArea.containsDrag && root.dropSupported ? Theme.accentInk : Theme.textSecondary
+                            color: dropArea.containsDrag && root.dropSupported ? Theme.accentInk : root.wallpaperActive ? Theme.wallpaperGlassInk : Theme.textSecondary
                             wrapMode: Text.Wrap
                         }
                     }
@@ -196,17 +255,20 @@ Rectangle {
                     Layout.topMargin: root.width < 900 ? 18 : 22
                     Layout.fillWidth: true
                     spacing: Theme.welcomeFormatGap
-                    Text {
+                    WallpaperLabel {
+                        id: formatSummary
                         objectName: "welcomeFormatSummary"
                         Layout.fillWidth: true
                         font.pixelSize: Math.round(Theme.welcomeFormatTitleSize * Theme.fontScale)
-                        color: Theme.textSecondary
+                        normalInk: Theme.textSecondary
+                        wallpaperStyle: root.wallpaperInk(formatSummary, "secondary", false)
                         wrapMode: Text.WordWrap
                         textFormat: Text.PlainText
                         text: qsTrId("welcome.formatSummary", root.readableFormatCount)
                     }
                     FormatTextButton {
                         id: formatsSettingsButton
+                        readonly property var wallpaperStyle: root.wallpaperInk(formatLink, "accent", false)
                         objectName: "welcomeFormatsSettings"
                         text: qsTrId("welcome.formatsOpenSettings")
                         labelSize: Theme.welcomeFormatFontSize * Theme.fontScale
@@ -216,25 +278,35 @@ Rectangle {
                         background: Rectangle {
                             objectName: "welcomeFormatsSettingsBackground"
                             radius: formatsSettingsButton.cornerRadius
-                            color: !formatsSettingsButton.enabled ? "transparent"
-                                : formatsSettingsButton.down ? Theme.controlPressed
-                                : formatsSettingsButton.hovered ? Qt.rgba(Theme.controlHover.r, Theme.controlHover.g, Theme.controlHover.b, 0.5) : "transparent"
+                            color: {
+                                const button = formatsSettingsButton;
+                                if (!button.enabled || (!button.down && !button.hovered))
+                                    return "transparent";
+                                if (button.wallpaperStyle) {
+                                    const edge = button.wallpaperStyle.edge;
+                                    return Qt.rgba(edge.r, edge.g, edge.b, button.down ? 0.4 : 0.24);
+                                }
+                                return button.down ? Theme.controlPressed
+                                    : Qt.rgba(Theme.controlHover.r, Theme.controlHover.g, Theme.controlHover.b, 0.5);
+                            }
                         }
                         onClicked: root.formatsRequested()
                         onActiveFocusChanged: if (activeFocus)
                             root.revealAction(formatsSettingsButton)
                         contentItem: RowLayout {
+                            id: formatLink
                             spacing: Theme.welcomeFormatLinkGap
-                            Text {
+                            WallpaperLabel {
                                 text: formatsSettingsButton.text
                                 font.pixelSize: Math.round(formatsSettingsButton.labelPixelSize)
-                                color: Theme.accentInk
+                                normalInk: Theme.accentInk
+                                wallpaperStyle: formatsSettingsButton.wallpaperStyle
                                 Accessible.ignored: true
                             }
                             Image {
                                 Layout.preferredWidth: Theme.welcomeFormatTitleSize
                                 Layout.preferredHeight: Theme.welcomeFormatTitleSize
-                                source: "qrc:/xdzip/assets/" + (Theme.dark ? "dark/" : "light/") + "chevron-right.png"
+                                source: "qrc:/xdzip/assets/" + ((formatsSettingsButton.wallpaperStyle ? formatsSettingsButton.wallpaperStyle.dark : Theme.dark) ? "dark/" : "light/") + "chevron-right.png"
                             }
                         }
                     }

@@ -8496,6 +8496,141 @@ QtObject {
         settings->close();
     }
 
+    void wallpaperUpdatesOpenWindowsAndRestoresBaseline() {
+        QTemporaryDir profile;
+        QVERIFY(profile.isValid());
+        const auto settingsPath = profile.filePath("settings.ini");
+        test_environment::ScopedVariable path("XDZIP_SETTINGS_PATH", settingsPath);
+        QVERIFY(path.valid());
+        QQmlApplicationEngine engine;
+        const auto browser = QUrl("qrc:/xdzip/ui/Browser.qml");
+        engine.load(browser);
+        engine.load(browser);
+        QCOMPARE(engine.rootObjects().size(), 2);
+        auto *first = qobject_cast<QQuickWindow *>(engine.rootObjects()[0]);
+        auto *other = qobject_cast<QQuickWindow *>(engine.rootObjects()[1]);
+        auto *prefs = engine.singletonInstance<UiPreferences *>("Xdzip.Settings", "AppSettings");
+        QVERIFY(first && other && prefs);
+        QVERIFY(prefs->saveDetails("light", 1, "zh-CN", "standard", true, false, false, "windows"));
+        QVERIFY(prefs->applyAccentPreset("green"));
+        auto *create = findVisual(first->contentItem(), "welcomeCreate");
+        auto *drop = findVisual(first->contentItem(), "welcomeDropZone");
+        auto *title = findVisual(first->contentItem(), "welcomeHeadline");
+        auto *brand = findVisual(first->contentItem(), "welcomeBrandWordmark");
+        auto *createGlass = findVisual(first->contentItem(), "welcomeCreateGlass");
+        auto *dropGlass = findVisual(first->contentItem(), "welcomeDropGlass");
+        auto *secondWallpaper = findVisual(other->contentItem(), "welcomeWallpaper");
+        QVERIFY(create && drop && title && brand && createGlass && dropGlass && secondWallpaper);
+        auto *createSurface = create->property("background").value<QQuickItem *>();
+        QVERIFY(createSurface);
+        const auto createBaseline = createSurface->property("color").value<QColor>();
+        const auto dropBaseline = drop->property("color").value<QColor>();
+        const auto titleBaseline = title->property("color").value<QColor>();
+        QVERIFY(!createGlass->isVisible() && !dropGlass->isVisible() &&
+                !secondWallpaper->isVisible());
+
+        QImage picture(960, 544, QImage::Format_RGB32);
+        picture.fill(QColor("#DCE1E8"));
+        for (int y = 0; y < 190; ++y) {
+            auto *row = reinterpret_cast<QRgb *>(picture.scanLine(y));
+            std::fill(row, row + picture.width(), qRgb(12, 23, 46));
+        }
+        const auto original = profile.filePath("example.png");
+        QVERIFY(picture.save(original));
+        QLockFile imageLock(profile.filePath("wallpaper.png.lock"));
+        QVERIFY(imageLock.tryLock(0));
+        QVERIFY(!prefs->applyWallpaper(original));
+        QVERIFY(!prefs->hasWallpaper() && !createGlass->isVisible());
+        imageLock.unlock();
+        QVERIFY(prefs->applyWallpaper(original));
+        QVERIFY(prefs->applyWallpaperOptions(true, 27));
+        QVERIFY(QFile::remove(original));
+        QTRY_VERIFY(createGlass->isVisible() && dropGlass->isVisible() &&
+                    secondWallpaper->isVisible());
+        QTRY_VERIFY(brand->property("darkArtwork").toBool());
+        QVERIFY(title->property("color").value<QColor>() != titleBaseline);
+        QVERIFY(!prefs->applyWallpaper(original));
+        QVERIFY(prefs->hasWallpaper() && !prefs->error().isEmpty());
+        {
+            UiPreferences reread;
+            QVERIFY(reread.hasWallpaper());
+            QCOMPARE(reread.wallpaperName(), QStringLiteral("example.png"));
+            QVERIFY(reread.wallpaperFit());
+            QCOMPARE(reread.wallpaperVisibility(), 27);
+        }
+        const auto audit = qEnvironmentVariable("XDZIP_WALLPAPER_AUDIT");
+        const auto auditImage = qEnvironmentVariable("XDZIP_WALLPAPER_AUDIT_IMAGE");
+        if (!auditImage.isEmpty())
+            QVERIFY(prefs->applyWallpaper(auditImage));
+        auto *controller = other->findChild<BrowserController *>();
+        QVERIFY(controller);
+        controller->requestOpen(QStringLiteral(XDZIP_FIXTURES "/visual-main.zip"));
+        QTRY_VERIFY(controller->ready() && !controller->busy());
+        auto *archiveWallpaper = findVisual(other->contentItem(), "archiveWallpaper");
+        auto *workspace = findVisual(other->contentItem(), "archiveWorkspace");
+        QVERIFY(archiveWallpaper && workspace);
+        QTRY_VERIFY(archiveWallpaper->isVisible() && !secondWallpaper->isVisible());
+        QCOMPARE(archiveWallpaper->size(), workspace->size());
+        QCOMPARE(archiveWallpaper->opacity(), 0.27);
+        if (!audit.isEmpty()) {
+            QVERIFY(prefs->applyWallpaperOptions(false, 35));
+            controller->selectOnlyRow(0);
+            auto *trigger = findVisual(other->contentItem(), "archiveExtractMenuButton");
+            QVERIFY(trigger && QMetaObject::invokeMethod(trigger, "click"));
+            auto *menu = other->findChild<QObject *>("archiveExtractMenu");
+            QVERIFY(menu);
+            QTRY_VERIFY(menu->property("visible").toBool());
+            QCOMPARE(menu->property("width").toReal(), 240.);
+            QVERIFY(visual_audit::save(other, audit, "archive-wallpaper-menu"));
+            QVERIFY(QMetaObject::invokeMethod(menu, "close"));
+        }
+        controller->closeArchive();
+        QTRY_VERIFY(secondWallpaper->isVisible());
+        if (!audit.isEmpty() && !auditImage.isEmpty()) {
+            QVERIFY(prefs->applyWallpaperOptions(false, 35));
+            for (const auto &tone : {QStringLiteral("light"), QStringLiteral("dark")}) {
+                QVERIFY(prefs->save(tone, 1, prefs->language()));
+                QVERIFY(visual_audit::save(first, audit, "welcome-wallpaper-" + tone));
+            }
+            QVERIFY(prefs->save("light", 1, prefs->language()));
+        }
+        auto *settings = first->findChild<QQuickWindow *>("settingsWindow");
+        QVERIFY(settings && QMetaObject::invokeMethod(settings, "configure"));
+        auto *page = findVisual(settings->contentItem(), "settingsPage-appearance");
+        QVERIFY(page);
+        const auto restoreLanguage = qScopeGuard([] { initializeUiText(QStringLiteral("zh-CN")); });
+        for (const auto &language : {QStringLiteral("zh-CN"), QStringLiteral("en-US")}) {
+            QVERIFY(initializeUiText(language));
+            engine.retranslate();
+            for (const qreal scale : {1., 1.25, 1.5}) {
+                prefs->preview(QStringLiteral("light"), scale);
+                QVERIFY(QQuickTest::qWaitForPolish(settings, 3000));
+                for (const auto *name : {"settingsWallpaperChoose", "settingsWallpaperRemove",
+                                         "settingsWallpaperFit", "settingsWallpaperVisibility"}) {
+                    auto *item = findVisual(page, name);
+                    QVERIFY2(item && item->isVisible() && item->width() > 0, name);
+                    const auto left = item->mapToItem(page, QPointF()).x();
+                    QVERIFY2(left >= -0.5 && left + item->width() <= page->width() + 0.5, name);
+                }
+                if (!audit.isEmpty() && language == QStringLiteral("zh-CN") && scale == 1) {
+                    auto *visibility = findVisual(page, "settingsWallpaperVisibility");
+                    visibility->forceActiveFocus(Qt::TabFocusReason);
+                    QVERIFY(visual_audit::save(settings, audit, "settings-wallpaper"));
+                }
+            }
+        }
+        prefs->preview(QStringLiteral("light"), 1);
+        settings->close();
+        QVERIFY(prefs->removeWallpaper());
+        QTRY_VERIFY(!createGlass->isVisible() && !dropGlass->isVisible() &&
+                    !secondWallpaper->isVisible());
+        QCOMPARE(createSurface->property("color").value<QColor>(), createBaseline);
+        QCOMPARE(drop->property("color").value<QColor>(), dropBaseline);
+        QCOMPARE(title->property("color").value<QColor>(), titleBaseline);
+        UiPreferences reread;
+        QVERIFY(!reread.hasWallpaper());
+    }
+
     void accessibleCheckboxActionsCommitIntent() {
         QTemporaryDir profile;
         QVERIFY(profile.isValid());

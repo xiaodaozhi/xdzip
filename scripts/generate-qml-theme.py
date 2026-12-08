@@ -211,6 +211,20 @@ for key in ['title_size', 'subtitle_size', 'body_size', 'section_size', 'note_si
     lines.append(f'    readonly property real {name}: {result[key]}{scale}')
 for key, value in tokens['light'].items():
     lines.append(color_binding(key, value, tokens['dark'][key], key if key in accent_roles else None))
+for name, palette in [('Light', 'light'), ('Dark', 'dark')]:
+    for role in ['text', 'textSecondary', 'accentInk']:
+        prop = role[0].upper() + role[1:]
+        lines.append(f'    readonly property color wallpaper{name}{prop}: "{tokens[palette][role]}"')
+for prop, key in [('CreateTint', 'create_tint_opacity'), ('DropTint', 'drop_tint_opacity'),
+                  ('GlassInk', 'glass_secondary_ink'), ('BlurSigma', 'blur_sigma'),
+                  ('PreferredContrast', 'foreground_preferred_contrast')]:
+    value = welcome['wallpaper'][key]
+    if isinstance(value, list):
+        light, dark = map(json.dumps, value)
+        kind = 'color' if isinstance(value[0], str) else 'real'
+        lines.append(f'    readonly property {kind} wallpaper{prop}: dark ? {dark} : {light}')
+    else:
+        lines.append(f'    readonly property real wallpaper{prop}: {value}')
 for key, value in tokens['type'].items():
     lines.append(f'    readonly property real {key}Size: {value} * fontScale')
     if key not in main['source_type']:

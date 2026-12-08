@@ -44,6 +44,13 @@
   "narrow_headline_size": 28,
   "drop_height": 64,
   "drop_gap": 16,
+  "wallpaper": {
+    "create_tint_opacity": [0.66, 0.73],
+    "drop_tint_opacity": [0.63, 0.76],
+    "glass_secondary_ink": ["#34415A", "#D0D7E5"],
+    "blur_sigma": 12,
+    "foreground_preferred_contrast": 4.5
+  },
   "menu_width": 240,
   "menu_font_size": 13,
   "main_body_size": 13,

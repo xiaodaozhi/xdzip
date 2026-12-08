@@ -1,4 +1,5 @@
 #pragma once
+#include <QImage>
 #include <QObject>
 #include <QStringList>
 #include <QtQml/qqmlregistration.h>
@@ -15,6 +16,11 @@ class UiPreferences : public QObject {
     Q_PROPERTY(bool dark READ dark NOTIFY appearanceChanged)
     Q_PROPERTY(QString savedTheme READ savedTheme NOTIFY savedChanged)
     Q_PROPERTY(QString accentPreset READ accentPreset NOTIFY accentPresetChanged)
+    Q_PROPERTY(QImage wallpaper READ wallpaper NOTIFY wallpaperChanged)
+    Q_PROPERTY(bool hasWallpaper READ hasWallpaper NOTIFY wallpaperChanged)
+    Q_PROPERTY(QString wallpaperName READ wallpaperName NOTIFY wallpaperChanged)
+    Q_PROPERTY(bool wallpaperFit READ wallpaperFit NOTIFY wallpaperOptionsChanged)
+    Q_PROPERTY(int wallpaperVisibility READ wallpaperVisibility NOTIFY wallpaperOptionsChanged)
     Q_PROPERTY(double savedTextScale READ savedTextScale NOTIFY savedChanged)
     Q_PROPERTY(QString language READ language NOTIFY savedChanged)
     Q_PROPERTY(QString activeLanguage READ activeLanguage NOTIFY savedChanged)
@@ -40,6 +46,10 @@ class UiPreferences : public QObject {
     QString m_theme = QStringLiteral("system");
     QString m_savedTheme = QStringLiteral("system");
     QString m_accentPreset;
+    QImage m_wallpaper;
+    QString m_wallpaperName;
+    bool m_wallpaperFit = false;
+    int m_wallpaperVisibility = 35;
     double m_scale = 1;
     double m_savedScale = 1;
     QString m_language = QStringLiteral("auto");
@@ -63,6 +73,24 @@ class UiPreferences : public QObject {
         return m_accentPreset;
     }
     Q_INVOKABLE bool applyAccentPreset(const QString &preset);
+    QImage wallpaper() const {
+        return m_wallpaper;
+    }
+    bool hasWallpaper() const {
+        return !m_wallpaper.isNull();
+    }
+    QString wallpaperName() const {
+        return m_wallpaperName;
+    }
+    bool wallpaperFit() const {
+        return m_wallpaperFit;
+    }
+    int wallpaperVisibility() const {
+        return m_wallpaperVisibility;
+    }
+    Q_INVOKABLE bool applyWallpaper(const QString &localPath);
+    Q_INVOKABLE bool removeWallpaper();
+    Q_INVOKABLE bool applyWallpaperOptions(bool fit, int visibility);
     QString density() const {
         return m_density;
     }
@@ -130,6 +158,8 @@ class UiPreferences : public QObject {
     void recentChanged();
     void appearanceChanged();
     void accentPresetChanged();
+    void wallpaperChanged();
+    void wallpaperOptionsChanged();
     void savedChanged();
     void errorChanged();
 };

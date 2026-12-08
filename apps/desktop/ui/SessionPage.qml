@@ -20,6 +20,7 @@ Item {
     property string waitingArchiveName: ""
     readonly property bool archiveInternalDragging: moveDrag.Drag.active
     readonly property bool archiveTransferActive: moveDrag.Drag.active || moveDrag.promoting || reader.nativeDragActive
+    readonly property bool archiveWallpaperActive: AppSettings.hasWallpaper && !welcomeVisible
     readonly property var contentItem: root
     readonly property int visibility: windowHost.visibility
     readonly property bool windowsTitlebar: windowHost.windowsTitlebar
@@ -593,6 +594,11 @@ Item {
     SettingsWindow {
         id: settingsWindow
         owner: root.windowHost
+        onChooseWallpaperRequested: {
+            const path = reader.chooseWallpaper(settingsWindow);
+            if (path.length)
+                AppSettings.applyWallpaper(path);
+        }
     }
     RestartWindow {
         id: restartWindow
@@ -867,6 +873,17 @@ Item {
             onTriggered: root.toggleInspector()
         }
     }
+    WallpaperView {
+        objectName: "archiveWallpaper"
+        visible: root.archiveWallpaperActive
+        x: pageColumn.x + archiveWorkspace.x
+        y: pageColumn.y + archiveWorkspace.y
+        width: archiveWorkspace.width
+        height: archiveWorkspace.height
+        opacity: AppSettings.wallpaperVisibility / 100
+        source: AppSettings.wallpaper
+        fit: AppSettings.wallpaperFit
+    }
     ColumnLayout {
         id: pageColumn
         anchors.fill: parent
@@ -933,6 +950,7 @@ Item {
         WelcomePage {
             id: welcomePage
             visible: root.welcomeVisible
+            wallpaperEnabled: visible
             Layout.fillWidth: true
             Layout.fillHeight: true
             canOpen: reader.runtimeAvailable && !reader.browsingBusy && !root.waitingArchiveUpdate
@@ -980,7 +998,7 @@ Item {
                 Layout.minimumWidth: Math.round(Theme.sidebarWidth)
                 Layout.maximumWidth: Math.round(Theme.sidebarWidth)
                 Layout.fillHeight: true
-                color: Theme.sidebar
+                color: root.archiveWallpaperActive ? Qt.rgba(Theme.sidebar.r, Theme.sidebar.g, Theme.sidebar.b, 0.33) : Theme.sidebar
                 Rectangle {
                     anchors.right: parent.right
                     width: 1
@@ -1771,7 +1789,7 @@ Item {
                             Accessible.description: entryStatus
                             implicitWidth: Theme.mainUnits(100)
                             implicitHeight: table.scaledRowHeight
-                            color: Theme.surface
+                            color: root.archiveWallpaperActive ? "transparent" : Theme.surface
                             Rectangle {
                                 objectName: "entryBand-" + cell.row + "-" + cell.column
                                 anchors.fill: parent
@@ -1779,7 +1797,7 @@ Item {
                                 anchors.rightMargin: cell.column === 4 ? Theme.mainEntryBandSideInset : 0
                                 anchors.topMargin: Theme.mainEntryBandTopInset
                                 anchors.bottomMargin: Theme.mainEntryBandBottomInset
-                                color: (moveDrag.Drag.active && moveDrag.permitted && cell.isDirectory && moveDrag.targetId === cellMoveTarget.directoryId) || cell.chosen ? Theme.selection : table.hoveredRow === cell.row ? Theme.controlHover : Theme.surface
+                                color: (moveDrag.Drag.active && moveDrag.permitted && cell.isDirectory && moveDrag.targetId === cellMoveTarget.directoryId) || cell.chosen ? Theme.selection : table.hoveredRow === cell.row ? Theme.controlHover : root.archiveWallpaperActive ? "transparent" : Theme.surface
                             }
                             HoverHandler {
                                 id: hover
@@ -1910,7 +1928,7 @@ Item {
                             width: grid.cellWidth - Theme.mainGridGap
                             height: grid.cellHeight - Theme.mainGridGap
                             radius: Theme.mainControlRadius
-                            color: (moveDrag.Drag.active && moveDrag.permitted && gridEntry.isDirectory && moveDrag.targetId === gridMoveTarget.directoryId) || gridEntry.chosen ? Theme.selection : gridHover.hovered ? Theme.controlHover : Theme.surface
+                            color: (moveDrag.Drag.active && moveDrag.permitted && gridEntry.isDirectory && moveDrag.targetId === gridMoveTarget.directoryId) || gridEntry.chosen ? Theme.selection : gridHover.hovered ? Theme.controlHover : root.archiveWallpaperActive ? "transparent" : Theme.surface
                             border.color: Theme.border
                             HoverHandler {
                                 id: gridHover
@@ -1999,7 +2017,7 @@ Item {
                         anchors.fill: parent
                         color: Theme.surface
                         visible: !root.archiveOperationVisible && (!reader.ready || reader.total === 0)
-                        opacity: 0.95
+                        opacity: root.archiveWallpaperActive && reader.ready ? 0.44 : 0.95
                     }
                     ColumnLayout {
                         objectName: "archiveEmptyState"
@@ -2043,6 +2061,7 @@ Item {
             }
             InspectorPanel {
                 objectName: "archiveInspector"
+                color: root.archiveWallpaperActive ? Qt.rgba(Theme.inspector.r, Theme.inspector.g, Theme.inspector.b, 0.44) : Theme.inspector
                 visible: root.inspectorVisible
                 Layout.preferredWidth: Math.round(Theme.inspectorWidth)
                 Layout.minimumWidth: Math.round(Theme.inspectorWidth)

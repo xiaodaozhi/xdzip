@@ -149,6 +149,12 @@
       "accentSwatchSize": 16,
       "accentGap": 8,
       "accentHorizontalInset": 10,
+      "wallpaperThumbnailWidth": 148,
+      "wallpaperThumbnailHeight": 94,
+      "wallpaperPreviewInlineWidth": 380,
+      "wallpaperVisibilityInlineWidth": 370,
+      "wallpaperVisibilityTrackHeight": 5,
+      "wallpaperVisibilityThumbSize": 17,
       "switchWidth": 38,
       "switchHeight": 22,
       "switchThumb": 18

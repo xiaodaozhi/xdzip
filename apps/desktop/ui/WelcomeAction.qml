@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import Xdzip.Settings 1.0
 
 Button {
     id: root
@@ -12,6 +13,8 @@ Button {
     property string shortcutText: ""
     property bool primary: false
     property bool busy: false
+    property WallpaperView wallpaper: null
+    property point wallpaperOffset
     hoverEnabled: true
     padding: Theme.welcomeActionInset
     implicitHeight: Math.max(Theme.welcomeActionHeight, labels.implicitHeight + 2 * padding)
@@ -58,7 +61,7 @@ Button {
                 font.pixelSize: Theme.welcomeActionBodySize * Theme.fontScale
                 lineHeightMode: Text.FixedHeight
                 lineHeight: 20 * Theme.fontScale
-                color: !root.enabled ? Theme.accentDisabledText : root.primary ? Theme.accentText : Theme.textSecondary
+                color: !root.enabled ? Theme.accentDisabledText : root.primary ? Theme.accentText : root.wallpaper ? Theme.wallpaperGlassInk : Theme.textSecondary
                 opacity: root.enabled && root.primary ? .86 : 1
                 wrapMode: Text.Wrap
             }
@@ -66,14 +69,27 @@ Button {
                 Layout.topMargin: 13
                 text: root.shortcutText
                 font.pixelSize: 11 * Theme.fontScale
-                color: !root.enabled ? Theme.accentDisabledText : root.primary ? Theme.accentText : Theme.textSecondary
-                opacity: .7
+                color: !root.enabled ? Theme.accentDisabledText : root.primary ? Theme.accentText : root.wallpaper ? Theme.wallpaperGlassInk : Theme.textSecondary
+                opacity: root.wallpaper ? 1 : .7
             }
         }
     }
     background: Rectangle {
+        id: cardBackground
+        readonly property color surface: !root.enabled ? Theme.accentDisabled : root.primary ? (root.down ? Theme.accentPressed : root.hovered ? Theme.accentHover : Theme.accent) : root.down ? Theme.selection : root.hovered ? Theme.canvas : Theme.surface
         radius: Theme.welcomeActionRadius
-        color: !root.enabled ? Theme.accentDisabled : root.primary ? (root.down ? Theme.accentPressed : root.hovered ? Theme.accentHover : Theme.accent) : root.down ? Theme.selection : root.hovered ? Theme.canvas : Theme.surface
+        color: root.wallpaper ? "transparent" : surface
         border.color: !root.enabled ? Theme.accentDisabled : root.primary ? color : root.hovered ? Theme.operationFieldBorder : Theme.border
+        WallpaperView {
+            objectName: "welcomeCreateGlass"
+            visible: root.wallpaper !== null
+            anchors.fill: parent
+            anchors.margins: 1
+            radius: cardBackground.radius - 1
+            backdrop: root.wallpaper
+            backdropOffset: Qt.point(root.wallpaperOffset.x + 1, root.wallpaperOffset.y + 1)
+            tint: Qt.rgba(cardBackground.surface.r, cardBackground.surface.g, cardBackground.surface.b,
+                          root.hovered || root.down ? Math.min(1, Theme.wallpaperCreateTint + 0.1) : Theme.wallpaperCreateTint)
+        }
     }
 }
