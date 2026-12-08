@@ -431,9 +431,10 @@ OperationWindow {
                         }
                         background: OperationFrame {
                             control: accentChoice
-                            color: accentChoice.down ? Theme.controlPressed : accentChoice.selected ? Theme.selection
-                                   : accentChoice.hovered ? Theme.controlHover : Theme.surface
-                            border.color: accentChoice.selected ? Theme.accentInk : Theme.operationFieldBorder
+                            smoothBorder: true
+                            fillColor: accentChoice.down ? Theme.controlPressed : accentChoice.selected ? Theme.selection
+                                       : accentChoice.hovered ? Theme.controlHover : Theme.surface
+                            outlineColor: accentChoice.selected ? Theme.accentInk : Theme.operationFieldBorder
                         }
                         contentItem: Item {
                             Rectangle {
