@@ -441,6 +441,9 @@ QtObject {
     readonly property real operationControlHorizontalInset: 12
     readonly property real operationControlVerticalInset: 4
     readonly property real operationControlFieldTextInset: 8
+    readonly property real operationControlDestinationIconInset: 11
+    readonly property real operationControlDestinationIconSize: 27
+    readonly property real operationControlDestinationIconGap: 12
     readonly property real operationControlSelectIndicatorSize: 18
     readonly property real operationControlSelectIndicatorRightInset: 6
     readonly property real operationControlSelectIndicatorTextGap: 8

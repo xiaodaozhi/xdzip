@@ -9,6 +9,8 @@ Rectangle {
     property alias text: path.text
     property alias previewText: path.previewText
     readonly property alias input: path
+    readonly property real iconInset: contentRow.x + folder.x
+    readonly property real textInset: contentRow.x + path.x + path.leftPadding
     property alias fieldObjectName: path.objectName
     property alias changeButtonObjectName: changeTarget.objectName
     property alias changeEnabled: changeTarget.enabled
@@ -26,18 +28,20 @@ Rectangle {
     border.width: 1
 
     RowLayout {
+        id: contentRow
         anchors.fill: parent
         anchors.margins: root.unit(5)
         // Keep the button's right inset equal to its vertical clearance at larger font sizes.
         anchors.rightMargin: (root.height - changeTarget.height) / 2
-        spacing: root.unit(12)
+        spacing: root.unit(Theme.operationControlDestinationIconGap)
 
         Image {
+            id: folder
             objectName: root.objectName + "Folder"
             source: "qrc:/xdzip/assets/" + (Theme.dark ? "dark/" : "light/") + "folder.png"
-            Layout.preferredWidth: root.unit(27)
-            Layout.preferredHeight: root.unit(27)
-            Layout.leftMargin: root.unit(6)
+            Layout.preferredWidth: root.unit(Theme.operationControlDestinationIconSize)
+            Layout.preferredHeight: Layout.preferredWidth
+            Layout.leftMargin: root.unit(Theme.operationControlDestinationIconInset) - contentRow.anchors.leftMargin
             Accessible.ignored: true
         }
         OperationField {

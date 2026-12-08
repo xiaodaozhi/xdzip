@@ -160,9 +160,20 @@ OperationWindow {
                                 Layout.fillWidth: true
                                 density: root.density
                                 implicitHeight: target.implicitHeight
+                                leftPadding: target.textInset
                                 topPadding: 4
                                 bottomPadding: 4
                                 Accessible.name: qsTrId("ui.0d568cd7b07d")
+                                Image {
+                                    id: archiveIcon
+                                    objectName: "createNameIcon"
+                                    x: target.iconInset
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: root.unit(Theme.operationControlDestinationIconSize)
+                                    height: width
+                                    source: "qrc:/xdzip/assets/" + (Theme.dark ? "dark/" : "light/") + "archive.png"
+                                    Accessible.ignored: true
+                                }
                             }
                             OperationDestinationField {
                                 id: target

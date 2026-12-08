@@ -327,7 +327,7 @@ See the [loading and creation completion contract](../../docs/ux/welcome-opening
 
 ### Creation destination layout
 
-- Under Save location, the filename and destination fields fill the section in two rows of equal width and height. Each field retains an accessible name. The destination shares the extraction frame, with a folder icon on the left and Change inside on the right. Compare both windows in English and Chinese, light and dark themes, and at 100%, 125%, and 150% font sizes. Verify manual path entry, directory selection and validation.
+- Under Save location, the filename and destination fields fill the section in two rows of equal width and height. The archive icon aligns with the folder icon, and both lines of text start at the same position. Each field retains an accessible name. The destination shares the extraction frame, with the folder icon on the left and Change inside on the right. Compare both windows in English and Chinese, light and dark themes, and at 100%, 125%, and 150% font sizes. Verify manual path entry, directory selection and validation.
 - Format, level, volume and the explanatory text align to the Compression options card insets. The selectors and custom volume controls retain their shared dimensions.
 - Disabled and read-only fields use the shared muted fill, distinct from both the card and editable input surfaces in light and dark themes.
 - In the addition window, the archive and destination field rows align to the destination card insets.
