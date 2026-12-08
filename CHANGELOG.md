@@ -6,6 +6,14 @@ English | [简体中文](CHANGELOG.zh-CN.md) | [繁體中文](CHANGELOG.zh-TW.md
 
 - Add a standalone read-only SDK trial with bounded CBOR, controlled I/O, two independent protocol implementations and a sandbox gate that refuses unsafe execution. Third-party extensions remain disabled in the product.
 
+## 0.3.7
+
+- Choose an accent color in appearance settings; the choice applies to open windows and persists after restart.
+- Set a main-window background image, choose fill or fit, and adjust visibility on archive pages. Background-aware glass effects extend to the start page, title bar, status bar and preview.
+- Refine the partial-selection mark, high-DPI accent option borders and background-mode drag feedback.
+
+See the [release notes](release-notes/0.3.7.md) and [GitHub release](https://github.com/xiaodaozhi/xdzip/releases/tag/v0.3.7) for platform support, verification scope and known limitations.
+
 ## 0.3.6
 
 - Refine the create and extract windows, including destination fields, file lists and scroll areas.

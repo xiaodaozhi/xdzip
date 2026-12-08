@@ -8,6 +8,14 @@
 
 - Añadir un SDK experimental independiente de solo lectura con procesamiento de CBOR acotado, E/S controlada, dos implementaciones independientes del protocolo y una comprobación del aislamiento que rechaza las ejecuciones inseguras. Las extensiones de terceros siguen desactivadas en el producto.
 
+## 0.3.7
+
+- Elegir un color de acento en la configuración de apariencia, aplicarlo al instante a las ventanas abiertas y conservarlo tras reiniciar.
+- Configurar una imagen de fondo en la ventana principal, elegir entre rellenar o ajustar y controlar su visibilidad en las vistas de archivo. La portada, las barras de título y estado y la vista previa incorporan fondos y efectos de vidrio esmerilado.
+- Ajustar la marca de selección parcial, los bordes de color a escalas altas y la indicación de arrastrar y soltar con fondo.
+
+Consulta las [notas de la versión](release-notes/0.3.7.md) y la [versión de GitHub](https://github.com/xiaodaozhi/xdzip/releases/tag/v0.3.7) para conocer las plataformas compatibles, el alcance de la verificación y las limitaciones conocidas.
+
 ## 0.3.6
 
 - Ajustar el destino, la lista de archivos y las áreas de desplazamiento de las ventanas de creación y extracción.
