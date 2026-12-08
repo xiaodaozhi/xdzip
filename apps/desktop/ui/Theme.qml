@@ -306,6 +306,12 @@ QtObject {
     readonly property real settingsAccentSwatchSize: 16
     readonly property real settingsAccentGap: 8
     readonly property real settingsAccentHorizontalInset: 10
+    readonly property real settingsWallpaperThumbnailWidth: 148
+    readonly property real settingsWallpaperThumbnailHeight: 94
+    readonly property real settingsWallpaperPreviewInlineWidth: 380
+    readonly property real settingsWallpaperVisibilityInlineWidth: 370
+    readonly property real settingsWallpaperVisibilityTrackHeight: 5
+    readonly property real settingsWallpaperVisibilityThumbSize: 17
     readonly property real settingsSwitchWidth: 38
     readonly property real settingsSwitchHeight: 22
     readonly property real settingsSwitchThumb: 18
@@ -414,6 +420,17 @@ QtObject {
     readonly property color accentDisabledText: dark ? "#8C9AB2" : "#738098"
     readonly property color captionCloseHover: dark ? "#C42B1C" : "#C42B1C"
     readonly property color captionClosePressed: dark ? "#A12317" : "#A12317"
+    readonly property color wallpaperLightText: "#141827"
+    readonly property color wallpaperLightTextSecondary: "#626B86"
+    readonly property color wallpaperLightAccentInk: "#1956FF"
+    readonly property color wallpaperDarkText: "#F0F2F8"
+    readonly property color wallpaperDarkTextSecondary: "#A7B0C7"
+    readonly property color wallpaperDarkAccentInk: "#8AAFFF"
+    readonly property real wallpaperCreateTint: dark ? 0.73 : 0.66
+    readonly property real wallpaperDropTint: dark ? 0.76 : 0.63
+    readonly property color wallpaperGlassInk: dark ? "#D0D7E5" : "#34415A"
+    readonly property real wallpaperBlurSigma: 12
+    readonly property real wallpaperPreferredContrast: 4.5
     readonly property real bodySize: 14 * fontScale
     readonly property real mainBodySize: 11 * fontScale
     readonly property real tableSize: 16 * fontScale

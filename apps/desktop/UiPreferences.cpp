@@ -2,9 +2,13 @@
 #include "UiAccentPresets.h"
 #include "UiText.h"
 #include "UpdateNetwork.h"
+#include <QBuffer>
+#include <QColorSpace>
 #include <QDir>
 #include <QFileInfo>
 #include <QGuiApplication>
+#include <QImageReader>
+#include <QImageWriter>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QLockFile>
@@ -21,6 +25,46 @@
 
 namespace {
 constexpr qsizetype RecentHistoryByteLimit = 64 * 1024;
+constexpr qint64 wallpaperByteLimit = 32 * 1024 * 1024;
+constexpr qint64 wallpaperPixelLimit = 24 * 1024 * 1024;
+constexpr int wallpaperMaximumSide = 2560;
+constexpr auto wallpaperNameKey = "XDZipOriginalName";
+
+QString wallpaperPath() {
+    return QFileInfo(uiSettingsPath()).dir().filePath(QStringLiteral("wallpaper.png"));
+}
+
+QImage readWallpaper(const QString &path, bool managed) {
+    const QFileInfo info(path);
+    if (!info.isFile() || (managed && info.isSymLink()) || info.size() > wallpaperByteLimit)
+        return {};
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly))
+        return {};
+    const auto bytes = file.read(wallpaperByteLimit + 1);
+    if (bytes.size() > wallpaperByteLimit || file.error() != QFileDevice::NoError)
+        return {};
+    QBuffer source;
+    source.setData(bytes);
+    source.open(QIODevice::ReadOnly);
+    QImageReader reader(&source);
+    reader.setDecideFormatFromContent(true);
+    const auto format = reader.format();
+    if (format != "png" && (managed || (format != "jpeg" && format != "bmp" && format != "webp")))
+        return {};
+    const auto size = reader.size();
+    if (!size.isValid() || qint64(size.width()) * size.height() > wallpaperPixelLimit ||
+        size.width() > 8192 || size.height() > 8192)
+        return {};
+    reader.setAutoTransform(true);
+    if (std::max(size.width(), size.height()) > wallpaperMaximumSide)
+        reader.setScaledSize(
+            size.scaled(wallpaperMaximumSide, wallpaperMaximumSide, Qt::KeepAspectRatio));
+    auto image = reader.read();
+    if (image.colorSpace().isValid() && image.colorSpace() != QColorSpace::SRgb)
+        image.convertToColorSpace(QColorSpace::SRgb);
+    return image.convertToFormat(QImage::Format_ARGB32_Premultiplied);
+}
 
 QString recentPath(const QString &path) {
     return QDir::cleanPath(QDir::fromNativeSeparators(QFileInfo(path).absoluteFilePath()));
@@ -91,6 +135,12 @@ UiPreferences::UiPreferences(QObject *parent)
         const auto accent = settings.value("appearance/accentPreset").toString();
         if (validAccentPreset(accent))
             m_accentPreset = accent;
+        m_wallpaperFit = settings.value("appearance/wallpaperFit", false).toBool();
+        const int visibility = settings.value("appearance/wallpaperVisibility", 35).toInt();
+        if (visibility >= 10 && visibility <= 35)
+            m_wallpaperVisibility = visibility;
+        m_wallpaper = readWallpaper(wallpaperPath(), true);
+        m_wallpaperName = m_wallpaper.text(QLatin1String(wallpaperNameKey));
         const auto density = settings.value("appearance/density", "standard").toString();
         m_savedDensity = m_density = density == "compact" ? density : QStringLiteral("standard");
         m_openMode =
@@ -211,6 +261,76 @@ bool UiPreferences::applyAccentPreset(const QString &preset) {
     m_error.clear();
     emit accentPresetChanged();
     emit savedChanged();
+    emit errorChanged();
+    return true;
+}
+
+bool UiPreferences::applyWallpaper(const QString &localPath) {
+    auto image = readWallpaper(localPath, false);
+    if (image.isNull()) {
+        m_error = qtTrId("wallpaper.readError");
+        emit errorChanged();
+        return false;
+    }
+
+    // Persist only pixels and the display name. The original path and image metadata are private.
+    for (const auto &key : image.textKeys())
+        image.setText(key, QString());
+    const auto name = QFileInfo(localPath).fileName();
+    image.setText(QLatin1String(wallpaperNameKey), name);
+    QByteArray bytes;
+    QBuffer target(&bytes);
+    target.open(QIODevice::WriteOnly);
+    QImageWriter writer(&target, "png");
+    const auto path = wallpaperPath();
+    QLockFile lock(path + QStringLiteral(".lock"));
+    if (!writer.write(image) || !QDir().mkpath(QFileInfo(path).absolutePath()) ||
+        !lock.tryLock(0) || !atomicWrite(path, bytes)) {
+        m_error = qtTrId("ui.c43b29d7cbdf");
+        emit errorChanged();
+        return false;
+    }
+    lock.unlock();
+    m_wallpaper = std::move(image);
+    m_wallpaperName = name;
+    m_error.clear();
+    emit wallpaperChanged();
+    emit errorChanged();
+    return true;
+}
+
+bool UiPreferences::removeWallpaper() {
+    const auto path = wallpaperPath();
+    QLockFile lock(path + QStringLiteral(".lock"));
+    if (QFileInfo(path).dir().exists() && (!lock.tryLock(0) || QFileInfo(path).isSymLink() ||
+                                           (QFile::exists(path) && !QFile::remove(path)))) {
+        m_error = qtTrId("ui.c43b29d7cbdf");
+        emit errorChanged();
+        return false;
+    }
+    lock.unlock();
+    m_wallpaper = {};
+    m_wallpaperName.clear();
+    m_error.clear();
+    emit wallpaperChanged();
+    emit errorChanged();
+    return true;
+}
+
+bool UiPreferences::applyWallpaperOptions(bool fit, int visibility) {
+    if (visibility < 10 || visibility > 35)
+        return false;
+    if (fit == m_wallpaperFit && visibility == m_wallpaperVisibility)
+        return true;
+    if (!writeProfile([&](QSettings &settings) {
+            settings.setValue("appearance/wallpaperFit", fit);
+            settings.setValue("appearance/wallpaperVisibility", visibility);
+        }))
+        return false;
+    m_wallpaperFit = fit;
+    m_wallpaperVisibility = visibility;
+    m_error.clear();
+    emit wallpaperOptionsChanged();
     emit errorChanged();
     return true;
 }

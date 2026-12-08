@@ -13,6 +13,7 @@ OperationWindow {
     property int currentTab: 0
     property string pendingProxyMode: "system"
     property bool copiedVersion: false
+    signal chooseWallpaperRequested()
     property var updater: typeof UpdateService === "undefined" ? null : UpdateService // qmllint disable unqualified
     property bool showAppUpdates: !BuildInfo.packaged
     readonly property var shellIntegration: typeof ShellIntegrationService === "undefined" ? null : ShellIntegrationService // qmllint disable unqualified
@@ -469,6 +470,118 @@ OperationWindow {
                                 Accessible.ignored: true
                             }
                         }
+                    }
+                }
+            }
+            PageSeparator {}
+            SectionTitle { text: qsTrId("wallpaper.title") }
+            GridLayout {
+                Layout.fillWidth: true
+                columnSpacing: Theme.settingsPageSectionGap
+                rowSpacing: Theme.settingsPageSectionGap
+                columns: AppSettings.hasWallpaper && width >= Theme.settingsWallpaperPreviewInlineWidth ? 2 : 1
+                WallpaperView {
+                    Layout.preferredWidth: Theme.settingsWallpaperThumbnailWidth
+                    Layout.preferredHeight: Theme.settingsWallpaperThumbnailHeight
+                    visible: AppSettings.hasWallpaper
+                    source: AppSettings.wallpaper
+                    Accessible.ignored: true
+                }
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    spacing: Theme.settingsAccentGap
+                    PageNote {
+                        visible: AppSettings.hasWallpaper
+                        text: AppSettings.wallpaperName
+                        color: Theme.text
+                    }
+                    PageNote { text: AppSettings.hasWallpaper ? qsTrId("wallpaper.applies") : qsTrId("wallpaper.none") }
+                    Flow {
+                        id: wallpaperActions
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: implicitHeight
+                        spacing: Theme.settingsAccentGap
+                        OperationButton {
+                            objectName: "settingsWallpaperChoose"
+                            width: Math.min(implicitWidth, wallpaperActions.width)
+                            text: AppSettings.hasWallpaper ? qsTrId("wallpaper.replace") : qsTrId("wallpaper.choose")
+                            onClicked: root.chooseWallpaperRequested()
+                        }
+                        OperationButton {
+                            objectName: "settingsWallpaperRemove"
+                            visible: AppSettings.hasWallpaper
+                            width: Math.min(implicitWidth, wallpaperActions.width)
+                            text: qsTrId("wallpaper.remove")
+                            onClicked: AppSettings.removeWallpaper()
+                        }
+                    }
+                }
+            }
+            SettingsSelectRow {
+                Layout.fillWidth: true
+                visible: AppSettings.hasWallpaper
+                controlName: "settingsWallpaperFit"
+                label: qsTrId("wallpaper.display")
+                options: [qsTrId("wallpaper.fill"), qsTrId("wallpaper.fit")]
+                selectedIndex: AppSettings.wallpaperFit ? 1 : 0
+                onSelectionRequested: index => AppSettings.applyWallpaperOptions(index === 1, AppSettings.wallpaperVisibility)
+            }
+            GridLayout {
+                Layout.fillWidth: true
+                visible: AppSettings.hasWallpaper
+                columns: width >= Theme.settingsWallpaperVisibilityInlineWidth && Theme.fontScale <= 1.25 ? 2 : 1
+                columnSpacing: Theme.settingsPageSectionGap
+                SectionTitle { text: qsTrId("wallpaper.visibility") }
+                RowLayout {
+                    Layout.fillWidth: true
+                    Slider {
+                        id: wallpaperVisibility
+                        objectName: "settingsWallpaperVisibility"
+                        Layout.fillWidth: true
+                        from: 10
+                        to: 35
+                        stepSize: 1
+                        snapMode: Slider.SnapAlways
+                        value: AppSettings.wallpaperVisibility
+                        Accessible.name: qsTrId("wallpaper.visibility")
+                        background: Rectangle {
+                            x: wallpaperVisibility.leftPadding
+                            y: (wallpaperVisibility.height - height) / 2
+                            width: wallpaperVisibility.availableWidth
+                            height: Theme.settingsWallpaperVisibilityTrackHeight
+                            radius: height / 2
+                            color: Theme.taskTrack
+                            Rectangle {
+                                width: parent.width * wallpaperVisibility.position
+                                height: parent.height
+                                radius: parent.radius
+                                color: Theme.accent
+                            }
+                        }
+                        handle: Rectangle {
+                            x: wallpaperVisibility.leftPadding + wallpaperVisibility.visualPosition *
+                                (wallpaperVisibility.availableWidth - width)
+                            y: (wallpaperVisibility.height - height) / 2
+                            width: Theme.settingsWallpaperVisibilityThumbSize
+                            height: width
+                            radius: width / 2
+                            color: wallpaperVisibility.pressed ? Theme.controlPressed : Theme.surface
+                            border.width: wallpaperVisibility.visualFocus ? 2 : 1
+                            border.color: Theme.accentInk
+                        }
+                        function commitVisibility() {
+                            AppSettings.applyWallpaperOptions(AppSettings.wallpaperFit, Math.round(value));
+                            if (value !== AppSettings.wallpaperVisibility)
+                                value = Qt.binding(() => AppSettings.wallpaperVisibility);
+                        }
+                        onMoved: if (!pressed) commitVisibility()
+                        onPressedChanged: if (!pressed) commitVisibility()
+                    }
+                    Text {
+                        text: qsTrId("wallpaper.percentage").arg(Math.round(wallpaperVisibility.value))
+                        font.pixelSize: Math.round(Theme.settingsBodySize * Theme.fontScale)
+                        color: Theme.text
                     }
                 }
             }

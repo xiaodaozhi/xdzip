@@ -1188,6 +1188,15 @@ void BrowserController::presentExtractionIntent(bool all,
         queueTargetCheck(quick->target, false, {}, quick->createFolder);
     }
 }
+QString BrowserController::chooseWallpaper(QWindow *owner) {
+    QFileDialog dialog(nullptr, systemDialogText("wallpaper.choose"), {},
+                       systemDialogText("wallpaper.images") + " (*.png *.jpg *.jpeg *.webp *.bmp)");
+    dialog.setFileMode(QFileDialog::ExistingFile);
+    return execOwnedFileDialog(dialog, owner) && !dialog.selectedFiles().isEmpty()
+               ? dialog.selectedFiles().constFirst()
+               : QString{};
+}
+
 QString BrowserController::chooseTarget(const QString &initial, QWindow *owner) {
     QFileDialog dialog(nullptr, systemDialogText("ui.3fb3d26f0ffd"), initial);
     dialog.setFileMode(QFileDialog::Directory);

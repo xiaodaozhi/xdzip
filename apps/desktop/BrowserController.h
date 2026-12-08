@@ -409,6 +409,7 @@ class BrowserController : public QObject {
     Q_INVOKABLE void search(const QString &text);
     Q_INVOKABLE void openPath(const QString &path);
     Q_INVOKABLE void chooseArchive(QWindow *owner = nullptr);
+    Q_INVOKABLE QString chooseWallpaper(QWindow *owner = nullptr);
     Q_INVOKABLE bool canOpenDroppedUrls(const QList<QUrl> &urls) const;
     Q_INVOKABLE bool openDroppedUrls(const QList<QUrl> &urls);
     Q_INVOKABLE void closeArchive();
