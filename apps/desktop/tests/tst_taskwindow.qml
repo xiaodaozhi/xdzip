@@ -142,6 +142,18 @@ Item {
                 compare(fill.gradient.stops[0].color, "#7b58c5");
                 compare(fill.gradient.stops[1].color, "#6444a7");
                 compare(label.color, "#f8faff");
+                const filledLabel = findChild(task, "progressFilledLabel");
+                for (const dark of [false, true]) {
+                    Ui.Theme.dark = dark;
+                    verify(AppSettings.applyAccentPreset("orange"), AppSettings.error);
+                    compare(fill.gradient.stops[0].color, dark ? "#ff8e34" : "#ff9838");
+                    compare(filledLabel.color, "#1c1107");
+                    verify(filledLabel.visible);
+                    verify(AppSettings.applyAccentPreset("yellow"), AppSettings.error);
+                    compare(fill.gradient.stops[0].color, dark ? "#f5d043" : "#f8d950");
+                    compare(filledLabel.color, "#211809");
+                    verify(filledLabel.visible);
+                }
             } finally {
                 verify(AppSettings.applyAccentPreset(previousAccent), AppSettings.error);
             }

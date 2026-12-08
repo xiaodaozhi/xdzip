@@ -47,6 +47,7 @@
   "wallpaper": {
     "create_tint_opacity": [0.66, 0.73],
     "drop_tint_opacity": [0.63, 0.76],
+    "drop_border_width": 1,
     "glass_secondary_ink": ["#34415A", "#D0D7E5"],
     "blur_sigma": 12,
     "foreground_preferred_contrast": 4.5

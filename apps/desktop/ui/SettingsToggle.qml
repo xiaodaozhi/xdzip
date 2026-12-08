@@ -58,7 +58,7 @@ IntentCheckBox {
                 radius: width / 2
                 anchors.verticalCenter: parent.verticalCenter
                 x: root.checked ? parent.width - width - 2 : 2
-                color: "white"
+                color: root.checked ? Theme.accentText : "white"
             }
         }
     }

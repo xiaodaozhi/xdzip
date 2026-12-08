@@ -7,6 +7,7 @@
 | 主窗口与目录树 | [浅色主窗口](screens/main-capsule-light.png)、[深色主窗口](screens/main-capsule-dark.png)、[多级目录](screens/directory-tree-capsule.png) |
 | 起始页 | [浅色](screens/welcome-top-light.png)、[深色](screens/welcome-top-dark.png)、[窄窗口](screens/welcome-top-narrow.png) |
 | 背景图 | [主窗口背景图](background.md) |
+| 暖色主题 | [橙色、红色及金黄](warm-accents.md) |
 | 创建和解压 | [创建](screens/create.png)、[创建选项](screens/create-options.png)、[解压](screens/extract-macos.png) |
 | 压缩包注释 | [浅色编辑](screens/archive-comment-edit-light.svg)、[深色只读](screens/archive-comment-read-dark.svg) |
 | 进度和结果 | [任务进度](screens/progress.png)、[进度条](screens/task-progress-bar.png)、[完整性检查](screens/integrity-progress.png)、[结果详情](screens/result-details.png) |

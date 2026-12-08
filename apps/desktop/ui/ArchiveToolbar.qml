@@ -340,7 +340,8 @@ Rectangle {
                 contentItem: Item {}
                 background: Rectangle {
                     radius: Theme.mainToolbarRadius
-                    color: scopeButton.down ? "#30FFFFFF" : scopeButton.hovered ? "#18FFFFFF" : "transparent"
+                    color: Qt.rgba(Theme.accentText.r, Theme.accentText.g, Theme.accentText.b,
+                                   (scopeButton.down ? 48 : scopeButton.hovered ? 24 : 0) / 255)
                     border.width: 0
                     border.color: Theme.accentInk
                 }

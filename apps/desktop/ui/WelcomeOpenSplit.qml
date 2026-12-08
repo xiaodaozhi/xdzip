@@ -113,10 +113,12 @@ FocusScope {
                 width: Theme.welcomeRecentDisclosureIconSize
                 height: width
                 visible: root.splitVisible
+                property color glyphColor: Theme.accentText
+                onGlyphColorChanged: requestPaint()
                 onPaint: {
                     const context = getContext("2d");
                     context.reset();
-                    context.strokeStyle = Theme.accentText;
+                    context.strokeStyle = glyphColor;
                     context.lineWidth = 1.5;
                     context.lineCap = "round";
                     context.lineJoin = "round";

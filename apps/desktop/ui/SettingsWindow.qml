@@ -36,7 +36,10 @@ OperationWindow {
         teal: qsTrId("settings.accentTeal"),
         green: qsTrId("settings.accentGreen"),
         violet: qsTrId("settings.accentViolet"),
-        graphite: qsTrId("settings.accentGraphite")
+        graphite: qsTrId("settings.accentGraphite"),
+        orange: qsTrId("settings.accentOrange"),
+        red: qsTrId("settings.accentRed"),
+        yellow: qsTrId("settings.accentYellow")
     })
     readonly property real sidebarWordWidth: {
         if (sidebarWordMetrics.font.pixelSize <= 0) return 0;
@@ -410,7 +413,7 @@ OperationWindow {
                         text: root.accentLabels[modelData]
                         Accessible.name: text
                         width: Math.min(accentChoices.width, implicitWidth)
-                        implicitWidth: accentLabel.implicitWidth + 2 * Theme.settingsAccentSwatchSize
+                        implicitWidth: accentLabel.implicitWidth + swatch.width + accentMark.width
                                        + 2 * Theme.settingsAccentGap + leftPadding + rightPadding
                         implicitHeight: Math.max(Theme.settingsAccentMinimumHeight,
                                                  accentLabel.implicitHeight + 2 * Theme.settingsAccentGap)
@@ -461,7 +464,7 @@ OperationWindow {
                                 id: accentMark
                                 anchors.right: parent.right
                                 anchors.verticalCenter: parent.verticalCenter
-                                width: Theme.settingsAccentSwatchSize
+                                width: Math.max(Theme.settingsAccentSwatchSize, Math.ceil(implicitWidth))
                                 horizontalAlignment: Text.AlignHCenter
                                 text: "\u2713"
                                 visible: accentChoice.selected

@@ -49,7 +49,7 @@ IntentCheckBox {
                 anchors.centerIn: parent
                 width: parent.width
                 height: width
-                source: "qrc:/xdzip/assets/dark/check.png"
+                source: "qrc:/xdzip/assets/" + (Theme.accentUsesDarkForeground ? "light" : "dark") + "/check.png"
             }
         }
     }
