@@ -12,6 +12,7 @@ Button {
     property bool tooltipEnabled: true
     property bool selected: false
     property bool appearanceEnabled: enabled
+    readonly property bool darkAccentForeground: primary && appearanceEnabled && Theme.accentUsesDarkForeground
     // Reserved presentation for the unavailable extraction action; no dropdown is activated.
     property bool splitIndicator: false
     property bool taskDisclosure: false
@@ -44,7 +45,7 @@ Button {
                 objectName: "actionIcon"
                 mirror: root.glyphMirrored
                 visible: root.asset.length > 0
-                source: visible ? "qrc:/xdzip/assets/" + (Theme.dark ? "dark/" : "light/") + root.asset + ".png" : ""
+                source: visible ? "qrc:/xdzip/assets/" + (Theme.dark && !root.darkAccentForeground ? "dark/" : "light/") + root.asset + ".png" : ""
                 width: root.glyphSize
                 height: root.glyphSize
                 anchors.verticalCenter: parent.verticalCenter
@@ -115,6 +116,7 @@ Button {
         anchors.verticalCenter: parent.verticalCenter
         width: Theme.mainUnits(18)
         height: Theme.mainUnits(18)
-        source: visible ? "qrc:/xdzip/assets/primary-chevron.png" : ""
+        source: !visible ? "" : root.darkAccentForeground
+            ? "qrc:/xdzip/assets/light/chevron-down.png" : "qrc:/xdzip/assets/primary-chevron.png"
     }
 }

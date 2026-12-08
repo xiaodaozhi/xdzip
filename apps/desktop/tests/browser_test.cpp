@@ -8389,14 +8389,20 @@ QtObject {
         auto *settings = first->findChild<QQuickWindow *>("settingsWindow");
         QVERIFY(settings && QMetaObject::invokeMethod(settings, "configure"));
         QVERIFY(QTest::qWaitForWindowExposed(settings));
-        const QStringList ids{"blue", "teal", "green", "violet", "graphite"};
-        const QStringList light{"#1956FF", "#006C73", "#21663F", "#6041B0", "#49566C"};
-        const QStringList dark{"#3264E9", "#00737C", "#2D7047", "#744FC2", "#5D6981"};
+        const QStringList ids{"blue",     "teal",   "green", "violet",
+                              "graphite", "orange", "red",   "yellow"};
+        const QStringList light{"#1956FF", "#006C73", "#21663F", "#6041B0",
+                                "#49566C", "#FF932E", "#C11E48", "#F8D747"};
+        const QStringList dark{"#3264E9", "#00737C", "#2D7047", "#744FC2",
+                               "#5D6981", "#FF8829", "#B92249", "#F4CE39"};
         auto option = [&](const QString &id) {
             return findVisual(settings->contentItem(), "settingsAccent-" + id);
         };
         auto verifySelection = [&](const QString &id, const QColor &color) {
             QCOMPARE(prefs->accentPreset(), id);
+            const QColor foreground(id == "orange"   ? "#1C1107"
+                                    : id == "yellow" ? "#211809"
+                                                     : "#FFFFFF");
             for (const auto &choice : ids) {
                 auto *chip = option(choice);
                 QVERIFY(chip);
@@ -8409,7 +8415,15 @@ QtObject {
                 auto *search = findVisual(window->contentItem(), "archiveSearch");
                 QVERIFY(search);
                 QTRY_COMPARE(search->property("selectionColor").value<QColor>(), color);
+                QTRY_COMPARE(window->property("accentTextColor").value<QColor>(), foreground);
             }
+            auto *extract = findVisual(main->contentItem(), "archiveExtract");
+            auto *arrow = extract ? findVisual(extract, "actionSplitIndicator") : nullptr;
+            QVERIFY(arrow);
+            const auto expected = foreground == QColor(Qt::white)
+                                      ? "qrc:/xdzip/assets/primary-chevron.png"
+                                      : "qrc:/xdzip/assets/light/chevron-down.png";
+            QTRY_COMPARE(arrow->property("source").toUrl(), QUrl(QString::fromLatin1(expected)));
         };
         QAccessible::setActive(true);
         verifySelection("blue", QColor(light[0]));
@@ -8419,7 +8433,7 @@ QtObject {
             const auto &expected = darkMode ? dark : light;
             for (const auto &action : {QAccessibleActionInterface::pressAction(),
                                        QAccessibleActionInterface::toggleAction()}) {
-                for (int index : {1, 2, 4, 0, 3, 3}) {
+                for (int index : {1, 2, 4, 5, 6, 7, 0, 3, 3}) {
                     auto *chip = option(ids[index]);
                     QVERIFY(chip);
                     auto *accessible = QAccessible::queryAccessibleInterface(chip);
@@ -8428,6 +8442,10 @@ QtObject {
                     QVERIFY(actions && actions->actionNames().contains(action));
                     actions->doAction(action);
                     verifySelection(ids[index], QColor(expected[index]));
+                    if (ids[index] == QStringLiteral("yellow")) {
+                        UiPreferences reread;
+                        QCOMPARE(reread.accentPreset(), ids[index]);
+                    }
                 }
             }
             if (!captures.isEmpty()) {
@@ -8519,8 +8537,28 @@ QtObject {
         auto *brand = findVisual(first->contentItem(), "welcomeBrandWordmark");
         auto *createGlass = findVisual(first->contentItem(), "welcomeCreateGlass");
         auto *dropGlass = findVisual(first->contentItem(), "welcomeDropGlass");
+        auto *dashedOutline = findVisual(first->contentItem(), "welcomeDropDashedOutline");
         auto *secondWallpaper = findVisual(other->contentItem(), "welcomeWallpaper");
-        QVERIFY(create && drop && title && brand && createGlass && dropGlass && secondWallpaper);
+        QVERIFY(create && drop && title && brand && createGlass && dropGlass && dashedOutline &&
+                secondWallpaper);
+        const auto borderWidth = [drop] {
+            return QQmlProperty::read(drop, "border.width").toReal();
+        };
+        const auto checkDropOutline = [&](qreal restingWidth) {
+            QTRY_COMPARE(borderWidth(), restingWidth);
+            QCOMPARE(dashedOutline->isVisible(), restingWidth == 0.);
+            const auto center =
+                drop->mapToScene(QPointF(drop->width() / 2, drop->height() / 2)).toPoint();
+            QMimeData mime;
+            mime.setUrls({QUrl::fromLocalFile(QStringLiteral(XDZIP_FIXTURES "/visual-main.zip"))});
+            QDragEnterEvent enter(center, Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+            QCoreApplication::sendEvent(first, &enter);
+            QVERIFY(enter.isAccepted());
+            QDragLeaveEvent leave;
+            const auto clearDrag = qScopeGuard([&] { QCoreApplication::sendEvent(first, &leave); });
+            QTRY_COMPARE(borderWidth(), 2.);
+            QVERIFY(!dashedOutline->isVisible());
+        };
         auto *createSurface = create->property("background").value<QQuickItem *>();
         QVERIFY(createSurface);
         const auto createBaseline = createSurface->property("color").value<QColor>();
@@ -8528,6 +8566,7 @@ QtObject {
         const auto titleBaseline = title->property("color").value<QColor>();
         QVERIFY(!createGlass->isVisible() && !dropGlass->isVisible() &&
                 !secondWallpaper->isVisible());
+        checkDropOutline(0.);
 
         QImage picture(960, 544, QImage::Format_RGB32);
         picture.fill(QColor("#DCE1E8"));
@@ -8547,6 +8586,7 @@ QtObject {
         QVERIFY(QFile::remove(original));
         QTRY_VERIFY(createGlass->isVisible() && dropGlass->isVisible() &&
                     secondWallpaper->isVisible());
+        checkDropOutline(1.);
         QTRY_VERIFY(brand->property("darkArtwork").toBool());
         QVERIFY(title->property("color").value<QColor>() != titleBaseline);
         QVERIFY(!prefs->applyWallpaper(original));
@@ -8591,6 +8631,14 @@ QtObject {
             for (const auto &tone : {QStringLiteral("light"), QStringLiteral("dark")}) {
                 QVERIFY(prefs->save(tone, 1, prefs->language()));
                 QVERIFY(visual_audit::save(first, audit, "welcome-wallpaper-" + tone));
+                if (qEnvironmentVariableIsSet("XDZIP_WARM_ACCENT_AUDIT")) {
+                    for (const auto &id : {QStringLiteral("orange"), QStringLiteral("red"),
+                                           QStringLiteral("yellow")}) {
+                        QVERIFY(prefs->applyAccentPreset(id));
+                        QVERIFY(visual_audit::save(first, audit, "welcome-" + id + "-" + tone));
+                    }
+                    QVERIFY(prefs->applyAccentPreset("green"));
+                }
             }
             QVERIFY(prefs->save("light", 1, prefs->language()));
         }
@@ -8624,6 +8672,8 @@ QtObject {
         QVERIFY(prefs->removeWallpaper());
         QTRY_VERIFY(!createGlass->isVisible() && !dropGlass->isVisible() &&
                     !secondWallpaper->isVisible());
+        QTRY_COMPARE(borderWidth(), 0.);
+        QVERIFY(dashedOutline->isVisible());
         QCOMPARE(createSurface->property("color").value<QColor>(), createBaseline);
         QCOMPARE(drop->property("color").value<QColor>(), dropBaseline);
         QCOMPARE(title->property("color").value<QColor>(), titleBaseline);
@@ -9302,7 +9352,8 @@ QtObject {
                 }
                 auto *choices = findVisual(page, "settingsAccentChoices");
                 QVERIFY(choices && choices->height() >= 40);
-                const QStringList ids{"blue", "teal", "green", "violet", "graphite"};
+                const QStringList ids{"blue",     "teal",   "green", "violet",
+                                      "graphite", "orange", "red",   "yellow"};
                 QList<QRectF> bounds;
                 for (const auto &id : ids) {
                     const auto name = "settingsAccent-" + id;

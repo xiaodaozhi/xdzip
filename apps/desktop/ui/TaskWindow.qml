@@ -165,6 +165,7 @@ OperationWindow {
                                         visible: width > 0 && progressContent.splitText
                                         clip: true
                                         Text {
+                                            objectName: "progressFilledLabel"
                                             width: progressLabel.width
                                             height: progressLabel.height
                                             horizontalAlignment: progressLabel.horizontalAlignment

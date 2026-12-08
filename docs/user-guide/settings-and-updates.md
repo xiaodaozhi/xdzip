@@ -6,7 +6,7 @@ English | [简体中文](../zh-CN/user-guide/settings-and-updates.md) | [繁體�
 
 Open **Settings** from the application menu or toolbar. Choose the language, theme, font size and interface density in their respective settings. The automatic language option follows the system where supported. Choose whether archives open in tabs or windows, and configure recent files and tray behavior if the setting is available for your platform. Changes apply as you make them. If a setting cannot be saved, use the error shown on that page. [Settings behavior](../ux/settings-localization.md)
 
-In **Settings → Appearance → Accent color**, choose Default Blue, Teal, Pine Green, Violet, or Graphite. XDZip applies your choice to open windows and remembers it the next time you start the app. A preset adapts to the active light or dark appearance.
+In **Settings → Appearance → Accent color**, choose Default Blue, Teal, Pine Green, Violet, Graphite, Orange, Red, or Golden Yellow. XDZip applies your choice to open windows and remembers it the next time you start the app. A preset adapts to the active light or dark appearance.
 
 Under **Settings → Appearance → Main window background**, choose a PNG, JPEG, WebP, or BMP image. XDZip keeps a local copy and applies it to every main window. Choose Fill or Fit, and adjust image visibility in the archive view. The start page shows the image at full strength. Use **Remove** to return to the theme background.
 

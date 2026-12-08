@@ -8,16 +8,18 @@ QtObject {
     property real fontScale: 1.0
     readonly property string userDataFontFamily: UiFonts.systemFamily
     readonly property string uiFontFamily: UiFonts.uiFamily
-    readonly property var accentPresetIds: ["blue", "teal", "green", "violet", "graphite"]
+    readonly property var accentPresetIds: ["blue", "teal", "green", "violet", "graphite", "orange", "red", "yellow"]
     readonly property var accentPalettes: ({
         teal: {
             light: {
                 accent: "#006C73",
+                accentText: "#FFFFFF",
                 accentInk: "#006C73",
                 accentHover: "#006168",
                 accentPressed: "#00545A",
                 progressStart: "#0D737A",
                 progressEnd: "#005D63",
+                progressFillText: "#FFFFFF",
                 selection: "#E0EDEE",
                 controlHover: "#EBF3F4",
                 controlPressed: "#D9E9EA",
@@ -26,11 +28,13 @@ QtObject {
             },
             dark: {
                 accent: "#00737C",
+                accentText: "#FFFFFF",
                 accentInk: "#63D4DF",
                 accentHover: "#0F7B84",
                 accentPressed: "#005A61",
                 progressStart: "#0D7A83",
                 progressEnd: "#00636B",
+                progressFillText: "#F8FAFF",
                 selection: "#2F4952",
                 controlHover: "#293741",
                 controlPressed: "#2E4750",
@@ -41,11 +45,13 @@ QtObject {
         green: {
             light: {
                 accent: "#21663F",
+                accentText: "#FFFFFF",
                 accentInk: "#21663F",
                 accentHover: "#1E5C39",
                 accentPressed: "#1A5031",
                 progressStart: "#2C6E49",
                 progressEnd: "#1C5836",
+                progressFillText: "#FFFFFF",
                 selection: "#E4EDE8",
                 controlHover: "#EDF3F0",
                 controlPressed: "#DEE8E2",
@@ -54,11 +60,13 @@ QtObject {
             },
             dark: {
                 accent: "#2D7047",
+                accentText: "#FFFFFF",
                 accentInk: "#7DD8A0",
                 accentHover: "#3A7952",
                 accentPressed: "#235737",
                 progressStart: "#387750",
                 progressEnd: "#27603D",
+                progressFillText: "#F8FAFF",
                 selection: "#344A46",
                 controlHover: "#2B383A",
                 controlPressed: "#334844",
@@ -69,11 +77,13 @@ QtObject {
         violet: {
             light: {
                 accent: "#6041B0",
+                accentText: "#FFFFFF",
                 accentInk: "#6041B0",
                 accentHover: "#563B9E",
                 accentPressed: "#4B3389",
                 progressStart: "#684BB4",
                 progressEnd: "#533897",
+                progressFillText: "#FFFFFF",
                 selection: "#ECE8F6",
                 controlHover: "#F2F0F9",
                 controlPressed: "#E7E3F3",
@@ -82,11 +92,13 @@ QtObject {
             },
             dark: {
                 accent: "#744FC2",
+                accentText: "#FFFFFF",
                 accentInk: "#C5AEFF",
                 accentHover: "#7C5AC6",
                 accentPressed: "#5A3E97",
                 progressStart: "#7B58C5",
                 progressEnd: "#6444A7",
+                progressFillText: "#F8FAFF",
                 selection: "#434159",
                 controlHover: "#323444",
                 controlPressed: "#414057",
@@ -97,11 +109,13 @@ QtObject {
         graphite: {
             light: {
                 accent: "#49566C",
+                accentText: "#FFFFFF",
                 accentInk: "#49566C",
                 accentHover: "#424D61",
                 accentPressed: "#394354",
                 progressStart: "#525E73",
                 progressEnd: "#3F4A5D",
+                progressFillText: "#FFFFFF",
                 selection: "#E9EBED",
                 controlHover: "#F0F1F3",
                 controlPressed: "#E4E6E9",
@@ -110,16 +124,114 @@ QtObject {
             },
             dark: {
                 accent: "#5D6981",
+                accentText: "#FFFFFF",
                 accentInk: "#AFBED7",
                 accentHover: "#677289",
                 accentPressed: "#495265",
                 progressStart: "#657187",
                 progressEnd: "#505A6F",
+                progressFillText: "#F8FAFF",
                 selection: "#3E4451",
                 controlHover: "#303540",
                 controlPressed: "#3D434F",
                 menuHover: "#3A4353",
                 treeHover: "#2A2F39",
+            },
+        },
+        orange: {
+            light: {
+                accent: "#FF932E",
+                accentText: "#1C1107",
+                accentInk: "#9C4100",
+                accentHover: "#E68429",
+                accentPressed: "#C77324",
+                progressStart: "#FF9838",
+                progressEnd: "#DB7E28",
+                progressFillText: "#1C1107",
+                selection: "#F3E8E0",
+                controlHover: "#F7F0EB",
+                controlPressed: "#F0E3D9",
+                menuHover: "#F5ECE6",
+                treeHover: "#F0EAE8",
+            },
+            dark: {
+                accent: "#FF8829",
+                accentText: "#1C1107",
+                accentInk: "#FFA45D",
+                accentHover: "#FF8F36",
+                accentPressed: "#C76A20",
+                progressStart: "#FF8E34",
+                progressEnd: "#DB7523",
+                progressFillText: "#1C1107",
+                selection: "#4E3F38",
+                controlHover: "#383334",
+                controlPressed: "#4C3E38",
+                menuHover: "#473F40",
+                treeHover: "#312D2E",
+            },
+        },
+        red: {
+            light: {
+                accent: "#C11E48",
+                accentText: "#FFFFFF",
+                accentInk: "#C11E48",
+                accentHover: "#AE1B41",
+                accentPressed: "#971738",
+                progressStart: "#C42951",
+                progressEnd: "#A61A3E",
+                progressFillText: "#FFFFFF",
+                selection: "#F8E4E9",
+                controlHover: "#FAEDF0",
+                controlPressed: "#F6DDE4",
+                menuHover: "#F9E9ED",
+                treeHover: "#F3E7EE",
+            },
+            dark: {
+                accent: "#B92249",
+                accentText: "#FFFFFF",
+                accentInk: "#FFA2B9",
+                accentHover: "#BD2F54",
+                accentPressed: "#901B39",
+                progressStart: "#BD2D52",
+                progressEnd: "#9F1D3F",
+                progressFillText: "#F8FAFF",
+                selection: "#4E3F4B",
+                controlHover: "#38323D",
+                controlPressed: "#4C3E49",
+                menuHover: "#473F4E",
+                treeHover: "#312D36",
+            },
+        },
+        yellow: {
+            light: {
+                accent: "#F8D747",
+                accentText: "#211809",
+                accentInk: "#725700",
+                accentHover: "#DFC240",
+                accentPressed: "#C1A837",
+                progressStart: "#F8D950",
+                progressEnd: "#D5B93D",
+                progressFillText: "#211809",
+                selection: "#EEEBE0",
+                controlHover: "#F4F2EB",
+                controlPressed: "#EAE6D9",
+                menuHover: "#F1EEE6",
+                treeHover: "#ECECE8",
+            },
+            dark: {
+                accent: "#F4CE39",
+                accentText: "#211809",
+                accentInk: "#FFE879",
+                accentHover: "#F5D145",
+                accentPressed: "#BEA12C",
+                progressStart: "#F5D043",
+                progressEnd: "#D2B131",
+                progressFillText: "#211809",
+                selection: "#4E4D3E",
+                controlHover: "#383936",
+                controlPressed: "#4C4B3D",
+                menuHover: "#474A44",
+                treeHover: "#313330",
             },
         },
     })
@@ -128,6 +240,7 @@ QtObject {
         return preset ? preset[dark ? "dark" : "light"] : null;
     }
     readonly property color accentIndicator: activeAccent ? accentInk : accent
+    readonly property bool accentUsesDarkForeground: accentText.r + accentText.g + accentText.b < 1.5
     readonly property color taskSuccessInk: dark ? "#8AAFFF" : "#1956FF"
     function accentSwatch(preset: string): color {
         const colors = accentPalettes[preset];
@@ -396,7 +509,7 @@ QtObject {
     readonly property color textSecondary: dark ? "#A7B0C7" : "#626B86"
     readonly property color border: dark ? "#363D4B" : "#E3E7EF"
     readonly property color accent: activeAccent ? activeAccent.accent : (dark ? "#3264E9" : "#1956FF")
-    readonly property color accentText: dark ? "#FFFFFF" : "#FFFFFF"
+    readonly property color accentText: activeAccent ? activeAccent.accentText : (dark ? "#FFFFFF" : "#FFFFFF")
     readonly property color selection: activeAccent ? activeAccent.selection : (dark ? "#30436A" : "#E7EDFF")
     readonly property color accentInk: activeAccent ? activeAccent.accentInk : (dark ? "#8AAFFF" : "#1956FF")
     readonly property color taskPanel: dark ? "#202630" : "#F5F8FC"
@@ -405,7 +518,7 @@ QtObject {
     readonly property color progressStart: activeAccent ? activeAccent.progressStart : (dark ? "#3C7DEB" : "#237BF4")
     readonly property color progressEnd: activeAccent ? activeAccent.progressEnd : (dark ? "#3458C9" : "#0756EC")
     readonly property color progressText: dark ? "#F8FAFF" : "#253654"
-    readonly property color progressFillText: dark ? "#F8FAFF" : "#FFFFFF"
+    readonly property color progressFillText: activeAccent ? activeAccent.progressFillText : (dark ? "#F8FAFF" : "#FFFFFF")
     readonly property color inspector: dark ? "#22262F" : "#FFFFFF"
     readonly property color accentDisabled: dark ? "#29364D" : "#E4EAF5"
     readonly property color operationCard: dark ? "#202630" : "#F4F6FA"
@@ -428,6 +541,7 @@ QtObject {
     readonly property color wallpaperDarkAccentInk: "#8AAFFF"
     readonly property real wallpaperCreateTint: dark ? 0.73 : 0.66
     readonly property real wallpaperDropTint: dark ? 0.76 : 0.63
+    readonly property real wallpaperDropBorderWidth: 1
     readonly property color wallpaperGlassInk: dark ? "#D0D7E5" : "#34415A"
     readonly property real wallpaperBlurSigma: 12
     readonly property real wallpaperPreferredContrast: 4.5

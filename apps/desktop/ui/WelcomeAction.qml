@@ -13,6 +13,7 @@ Button {
     property string shortcutText: ""
     property bool primary: false
     property bool busy: false
+    readonly property bool lightForegroundIcon: primary ? !enabled || !Theme.accentUsesDarkForeground : Theme.dark
     property WallpaperView wallpaper: null
     property point wallpaperOffset
     hoverEnabled: true
@@ -37,7 +38,7 @@ Button {
             Layout.topMargin: 2
             Layout.preferredWidth: Theme.welcomeActionIcon
             Layout.preferredHeight: Theme.welcomeActionIcon
-            source: "qrc:/xdzip/assets/" + (root.primary || Theme.dark ? "dark/" : "light/") + root.asset + ".png"
+            source: "qrc:/xdzip/assets/" + (root.lightForegroundIcon ? "dark/" : "light/") + root.asset + ".png"
             fillMode: Image.PreserveAspectFit
         }
         ColumnLayout {
@@ -62,7 +63,7 @@ Button {
                 lineHeightMode: Text.FixedHeight
                 lineHeight: 20 * Theme.fontScale
                 color: !root.enabled ? Theme.accentDisabledText : root.primary ? Theme.accentText : root.wallpaper ? Theme.wallpaperGlassInk : Theme.textSecondary
-                opacity: root.enabled && root.primary ? .86 : 1
+                opacity: root.enabled && root.primary && !Theme.accentUsesDarkForeground ? .86 : 1
                 wrapMode: Text.Wrap
             }
             Text {
@@ -70,7 +71,7 @@ Button {
                 text: root.shortcutText
                 font.pixelSize: 11 * Theme.fontScale
                 color: !root.enabled ? Theme.accentDisabledText : root.primary ? Theme.accentText : root.wallpaper ? Theme.wallpaperGlassInk : Theme.textSecondary
-                opacity: root.wallpaper ? 1 : .7
+                opacity: root.wallpaper || root.enabled && root.primary && Theme.accentUsesDarkForeground ? 1 : .7
             }
         }
     }

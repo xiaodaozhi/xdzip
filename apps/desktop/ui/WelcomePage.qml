@@ -43,9 +43,9 @@ Rectangle {
     function focusOpen() {
         openAction.focusOpen();
     }
-    function backdropPosition(item, inset, scrollPosition) {
+    function backdropPosition(item, inset, scrollPosition, verticalInset = 0) {
         // Map the displayed region, including the current Flickable offset, to the photo.
-        return item.mapToItem(wallpaperBackdrop, inset, 0);
+        return item.mapToItem(wallpaperBackdrop, inset, verticalInset);
     }
     function wallpaperInk(item, role, centered) {
         if (!wallpaperActive || wallpaperBackdrop.revision === 0)
@@ -187,24 +187,27 @@ Rectangle {
                     Layout.fillWidth: true
                     implicitHeight: Math.max(Theme.welcomeDropHeight, dropText.implicitHeight + 24)
                     radius: 8
-                    readonly property color backgroundTint: dropArea.containsDrag && root.dropSupported ? Theme.selection : Theme.canvas
+                    readonly property bool acceptingDrop: dropArea.containsDrag && root.dropSupported
+                    readonly property color backgroundTint: acceptingDrop ? Theme.selection : Theme.canvas
                     color: root.wallpaperActive ? "transparent" : backgroundTint
-                    border.color: dropArea.containsDrag && root.dropSupported ? Theme.accentInk : Theme.operationFieldBorder
-                    border.width: dropArea.containsDrag && root.dropSupported ? 2 : 0
+                    border.color: acceptingDrop ? Theme.accentInk : Theme.operationFieldBorder
+                    border.width: acceptingDrop ? 2 : root.wallpaperActive ? Theme.wallpaperDropBorderWidth : 0
                     WallpaperView {
                         objectName: "welcomeDropGlass"
                         anchors.fill: parent
                         anchors.margins: dropZone.border.width
                         visible: root.wallpaperActive
                         backdrop: visible ? wallpaperBackdrop : null
-                        backdropOffset: visible ? root.backdropPosition(dropZone, dropZone.border.width, dropZone.y + scroller.contentY) : Qt.point(0, 0)
+                        backdropOffset: visible ? root.backdropPosition(dropZone, dropZone.border.width,
+                            dropZone.y + scroller.contentY, dropZone.border.width) : Qt.point(0, 0)
                         radius: dropZone.radius - dropZone.border.width
                         tint: Qt.rgba(dropZone.backgroundTint.r, dropZone.backgroundTint.g, dropZone.backgroundTint.b,
-                                      dropArea.containsDrag && root.dropSupported ? 0.9 : Theme.wallpaperDropTint)
+                                      dropZone.acceptingDrop ? 0.9 : Theme.wallpaperDropTint)
                     }
                     Canvas {
+                        objectName: "welcomeDropDashedOutline"
                         anchors.fill: parent
-                        visible: !dropArea.containsDrag || !root.dropSupported
+                        visible: !root.wallpaperActive && !dropZone.acceptingDrop
                         property color strokeColor: Theme.operationFieldBorder
                         onStrokeColorChanged: requestPaint()
                         onWidthChanged: requestPaint()
@@ -245,7 +248,7 @@ Rectangle {
                             Layout.fillWidth: true
                             text: dropArea.containsDrag ? root.dropMessage : qsTrId("ui.4a11171118b0")
                             font.pixelSize: Theme.welcomeMainBodySize * Theme.fontScale
-                            color: dropArea.containsDrag && root.dropSupported ? Theme.accentInk : root.wallpaperActive ? Theme.wallpaperGlassInk : Theme.textSecondary
+                            color: dropZone.acceptingDrop ? Theme.accentInk : root.wallpaperActive ? Theme.wallpaperGlassInk : Theme.textSecondary
                             wrapMode: Text.Wrap
                         }
                     }

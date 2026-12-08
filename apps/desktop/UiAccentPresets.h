@@ -4,5 +4,7 @@
 #include <array>
 
 namespace xdzip {
-inline constexpr std::array accentPresetIds{"blue", "teal", "green", "violet", "graphite"};
+inline constexpr std::array accentPresetIds{
+    "blue", "teal", "green", "violet", "graphite", "orange", "red", "yellow",
+};
 } // namespace xdzip

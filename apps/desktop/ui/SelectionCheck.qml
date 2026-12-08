@@ -18,7 +18,7 @@ IntentCheckBox {
         Image {
             anchors.fill: parent
             visible: control.checkState === Qt.Checked
-            source: "qrc:/xdzip/assets/dark/check.png"
+            source: "qrc:/xdzip/assets/" + (Theme.accentUsesDarkForeground ? "light" : "dark") + "/check.png"
         }
         Rectangle {
             objectName: "partialSelectionMark"

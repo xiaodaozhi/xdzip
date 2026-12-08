@@ -6,7 +6,7 @@
 
 ## Configurar el espacio de trabajo
 
-En **Configuración → Apariencia → Color de acento**, elige Azul predeterminado, Verde azulado, Verde pino, Violeta o Grafito. El color se aplica a las ventanas abiertas de XDZip y se conserva para el próximo inicio. Cada color se adapta a la apariencia clara u oscura activa.
+En **Configuración → Apariencia → Color de acento**, elige Azul predeterminado, Verde azulado, Verde pino, Violeta, Grafito, Naranja, Rojo o Amarillo dorado. El color se aplica a las ventanas abiertas de XDZip y se conserva para el próximo inicio. Cada color se adapta a la apariencia clara u oscura activa.
 
 En **Configuración → Apariencia → Fondo de la ventana principal**, elige una imagen PNG, JPEG, WebP o BMP. XDZip guarda una copia local y la aplica a todas las ventanas principales. Puedes rellenar o ajustar la imagen y controlar su visibilidad en los archivos comprimidos. La página de inicio muestra los colores originales. Elige **Quitar** para recuperar el fondo del tema.
 

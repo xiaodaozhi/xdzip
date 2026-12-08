@@ -6,7 +6,7 @@
 
 ## Configurar o espaço de trabalho
 
-Em **Configurações → Aparência → Cor de destaque**, escolha Azul padrão, Verde-azulado, Verde pinho, Violeta ou Grafite. A cor é aplicada às janelas abertas do XDZip e lembrada na próxima inicialização. Cada cor se adapta à aparência clara ou escura em uso.
+Em **Configurações → Aparência → Cor de destaque**, escolha Azul padrão, Verde-azulado, Verde pinho, Violeta, Grafite, Laranja, Vermelho ou Amarelo-dourado. A cor é aplicada às janelas abertas do XDZip e lembrada na próxima inicialização. Cada cor se adapta à aparência clara ou escura em uso.
 
 Em **Configurações → Aparência → Plano de fundo da janela principal**, escolha uma imagem PNG, JPEG, WebP ou BMP. O XDZip mantém uma cópia local e aplica a imagem a todas as janelas principais. Escolha Preencher ou Ajustar e controle a visibilidade da imagem nos arquivos compactados. A página inicial exibe as cores originais. Selecione **Remover** para voltar ao fundo do tema.
 

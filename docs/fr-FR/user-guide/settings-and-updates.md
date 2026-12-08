@@ -6,7 +6,7 @@
 
 ## Configurer l’espace de travail
 
-Dans **Paramètres → Apparence → Couleur d’accentuation**, choisissez Bleu par défaut, Bleu-vert, Vert pin, Violet ou Graphite. Le choix s’applique aux fenêtres XDZip ouvertes et est rétabli au prochain démarrage. Chaque couleur s’adapte à l’apparence claire ou sombre.
+Dans **Paramètres → Apparence → Couleur d’accentuation**, choisissez Bleu par défaut, Bleu-vert, Vert pin, Violet, Graphite, Orange, Rouge ou Jaune doré. Le choix s’applique aux fenêtres XDZip ouvertes et est rétabli au prochain démarrage. Chaque couleur s’adapte à l’apparence claire ou sombre.
 
 Dans **Paramètres → Apparence → Arrière-plan de la fenêtre principale**, choisissez une image PNG, JPEG, WebP ou BMP. XDZip en conserve une copie locale et l’applique à toutes les fenêtres principales. Vous pouvez remplir ou ajuster l’image et régler sa visibilité dans les archives. La page d’accueil affiche les couleurs d’origine. Sélectionnez **Supprimer** pour revenir au fond du thème.
 
