@@ -2,12 +2,14 @@
 
 import QtQuick
 import QtTest
+import Xdzip.Settings 1.0
 import "../ui" as Ui
 
 Item {
     id: surface
     width: 1024; height: 600
     property color savedWindowColor
+    WallpaperView { id: testBackdrop; visible: false; anchors.fill: parent }
     Ui.ArchiveTabs {
         id: bar
         width: surface.width
@@ -29,7 +31,7 @@ Item {
             bar.tabs = Array.from({length:count}, (_, index) => ({id:"tab"+index,title:"archive-"+index+".zip",selected:index === selected}));
         }
         function init() { surface.savedWindowColor=surface.Window.window.color; Ui.Theme.fontScale=1; Ui.Theme.dark=false; bar.width=1024; bar.windowsControls=false; bar.linuxControls=false; bar.integratedTitlebar=false; bar.idleWelcome=false; bar.frameCornerRadius=0; moves.clear(); windowDrags.clear(); populate(3,0); }
-        function cleanup() { surface.Window.window.color=surface.savedWindowColor; bar.cancelReorder(); Ui.Theme.fontScale=1; }
+        function cleanup() { surface.Window.window.color=surface.savedWindowColor; bar.wallpaperBackdrop=null; bar.maximized=false; bar.cancelReorder(); Ui.Theme.fontScale=1; }
         function test_brand_wordmark_data() {
             const rows = [];
             for (const integrated of [false, true])
@@ -74,10 +76,35 @@ Item {
                     }
                 verify(partial,"rounded titlebar edge must blend with its background");
             }
+            bar.wallpaperBackdrop = testBackdrop;
+            verify(waitForRendering(bar));
+            image = grabImage(surface);
+            compare(image.green(0, 0), 0);
+            const innerY = Math.floor((bar.height - 3) * Screen.devicePixelRatio);
+            verify(image.green(0, innerY) > 0, "the glass must reach the square inner edge");
+            bar.wallpaperBackdrop = null;
             bar.frameCornerRadius=0;
             verify(waitForRendering(bar));
             image=grabImage(surface);
             compare(image.green(0,0),Math.round(Ui.Theme.canvas.g*255));
+        }
+        function test_glass_caption_restore_and_hover() {
+            bar.windowsControls = true;
+            bar.wallpaperBackdrop = testBackdrop;
+            bar.maximized = true;
+            const restore = findChild(bar, "windowMaximize");
+            verify(restore && restore.visible);
+            compare(restore.captionAction, "restore");
+            mouseMove(surface, 4, bar.height + 20);
+            tryCompare(restore, "exposedGlass", true);
+            compare(restore.faceColor.a, 0);
+            mouseMove(restore, restore.width / 2, restore.height / 2);
+            tryCompare(restore, "hovered", true);
+            compare(restore.faceColor, Ui.Theme.controlHover);
+            bar.wallpaperBackdrop = null;
+            mouseMove(surface, 4, bar.height + 20);
+            tryCompare(restore, "hovered", false);
+            compare(restore.faceColor, Ui.Theme.canvas);
         }
         function test_close_hover_is_circular_data() {
             const rows=[];

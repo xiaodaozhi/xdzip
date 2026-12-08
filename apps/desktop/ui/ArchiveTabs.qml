@@ -4,6 +4,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 import QtQml.Models
+import Xdzip.Settings 1.0
 
 Rectangle {
     id: root
@@ -16,6 +17,8 @@ Rectangle {
     property bool windowsControls: false
     property bool linuxControls: false
     property real frameCornerRadius: 0
+    property WallpaperView wallpaperBackdrop: null
+    property point wallpaperOffset
     property bool maximized: false
     property bool canOpen: true
     property bool canClose: false
@@ -233,10 +236,20 @@ Rectangle {
         enabled: root.visible && root.reordering
         onActivated: root.cancelReorder()
     }
-    color: Theme.canvas
+    color: wallpaperBackdrop ? "transparent" : Theme.canvas
     radius: frameCornerRadius
     antialiasing: frameCornerRadius > 0
     implicitHeight: Math.max(Theme.mainTitleHeight, capsuleHeight + 2 * Theme.mainTabTopInset)
+    WallpaperView {
+        objectName: "titlebarGlass"
+        anchors.fill: parent
+        visible: !!root.wallpaperBackdrop
+        backdrop: root.wallpaperBackdrop
+        backdropOffset: root.wallpaperOffset
+        radius: root.frameCornerRadius
+        corners: WallpaperView.TopCorners
+        tint: Qt.rgba(Theme.canvas.r, Theme.canvas.g, Theme.canvas.b, Theme.wallpaperBarTint)
+    }
     Rectangle {
         anchors.bottom: parent.bottom
         width: parent.width
@@ -417,7 +430,8 @@ Rectangle {
                     font.pixelSize: Theme.mainTabSize
                     font.family: capsule.title.length ? Theme.userDataFontFamily : Theme.uiFontFamily
                     font.weight: capsule.modelData.selected ? Theme.mainTabActiveWeight : Theme.mainTabInactiveWeight
-                    color: capsule.modelData.selected ? Theme.text : Theme.textSecondary
+                    color: capsule.modelData.selected ? Theme.text
+                        : root.wallpaperBackdrop ? Theme.wallpaperGlassInk : Theme.textSecondary
                 }
                 Item {
                     Layout.preferredWidth: Theme.mainTabCloseSize
@@ -623,6 +637,7 @@ Rectangle {
         WindowCaptionButton {
             objectName: "windowMinimize"
             linuxStyle: root.linuxControls
+            glassBackground: !!root.wallpaperBackdrop
             height: captionControls.height
             captionAction: "minimize"
             text: qsTrId("window.minimize")
@@ -631,6 +646,7 @@ Rectangle {
         WindowCaptionButton {
             objectName: "windowMaximize"
             linuxStyle: root.linuxControls
+            glassBackground: !!root.wallpaperBackdrop
             height: captionControls.height
             captionAction: root.maximized ? "restore" : "maximize"
             text: root.maximized ? qsTrId("window.restore") : qsTrId("window.maximize")
@@ -639,6 +655,7 @@ Rectangle {
         WindowCaptionButton {
             objectName: "windowClose"
             linuxStyle: root.linuxControls
+            glassBackground: !!root.wallpaperBackdrop
             height: captionControls.height
             captionAction: "close"
             text: qsTrId("window.close")

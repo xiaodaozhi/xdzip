@@ -8541,6 +8541,37 @@ QtObject {
         auto *secondWallpaper = findVisual(other->contentItem(), "welcomeWallpaper");
         QVERIFY(create && drop && title && brand && createGlass && dropGlass && dashedOutline &&
                 secondWallpaper);
+        const auto checkChrome = [&](QQuickWindow *window, const char *bodyName, bool enabled) {
+            auto *content = window->contentItem();
+            auto *projection = findVisual(content, "mainWallpaperProjection");
+            auto *titlebarGlass = findVisual(content, "titlebarGlass");
+            auto *statusbarGlass = findVisual(content, "statusbarGlass");
+            auto *body = findVisual(content, bodyName);
+            QVERIFY(projection && titlebarGlass && statusbarGlass && body);
+            QTRY_COMPARE(projection->size(), projection->parentItem()->size());
+            QTRY_COMPARE(statusbarGlass->mapToItem(projection, QPointF()).y() +
+                             statusbarGlass->height(),
+                         projection->height());
+            for (auto *bar : {titlebarGlass, statusbarGlass}) {
+                QTRY_COMPARE(bar->isVisible(), enabled);
+                QCOMPARE(bar->size(), bar->parentItem()->size());
+                QCOMPARE(bar->property("blurred").toBool(), true);
+                if (enabled) {
+                    QCOMPARE(bar->property("backdrop").value<QObject *>(), projection);
+                    QCOMPARE(bar->property("backdropOffset").toPointF(),
+                             bar->mapToItem(projection, QPointF()));
+                    const auto tint = bar->property("tint").value<QColor>();
+                    QVERIFY(tint.alpha() > 0 && tint.alpha() < 255);
+                }
+            }
+            if (!enabled)
+                return;
+            QCOMPARE(body->property("backdrop").value<QObject *>(), projection);
+            QCOMPARE(body->property("backdropOffset").toPointF(),
+                     body->mapToItem(projection, QPointF()));
+            QVERIFY(!body->property("blurred").toBool());
+            QCOMPARE(titlebarGlass->property("backdropOffset").toPointF(), QPointF());
+        };
         const auto borderWidth = [drop] {
             return QQmlProperty::read(drop, "border.width").toReal();
         };
@@ -8567,6 +8598,7 @@ QtObject {
         QVERIFY(!createGlass->isVisible() && !dropGlass->isVisible() &&
                 !secondWallpaper->isVisible());
         checkDropOutline(0.);
+        checkChrome(first, "welcomeWallpaper", false);
 
         QImage picture(960, 544, QImage::Format_RGB32);
         picture.fill(QColor("#DCE1E8"));
@@ -8587,6 +8619,12 @@ QtObject {
         QTRY_VERIFY(createGlass->isVisible() && dropGlass->isVisible() &&
                     secondWallpaper->isVisible());
         checkDropOutline(1.);
+        checkChrome(first, "welcomeWallpaper", true);
+        checkChrome(other, "welcomeWallpaper", true);
+        const QSize normalSize = first->size();
+        first->resize(normalSize + QSize(72, 40));
+        checkChrome(first, "welcomeWallpaper", true);
+        first->resize(normalSize);
         QTRY_VERIFY(brand->property("darkArtwork").toBool());
         QVERIFY(title->property("color").value<QColor>() != titleBaseline);
         QVERIFY(!prefs->applyWallpaper(original));
@@ -8612,6 +8650,7 @@ QtObject {
         QTRY_VERIFY(archiveWallpaper->isVisible() && !secondWallpaper->isVisible());
         QCOMPARE(archiveWallpaper->size(), workspace->size());
         QCOMPARE(archiveWallpaper->opacity(), 0.27);
+        checkChrome(other, "archiveWallpaper", true);
         if (!audit.isEmpty()) {
             QVERIFY(prefs->applyWallpaperOptions(false, 35));
             controller->selectOnlyRow(0);
@@ -8623,7 +8662,16 @@ QtObject {
             QCOMPARE(menu->property("width").toReal(), 240.);
             QVERIFY(visual_audit::save(other, audit, "archive-wallpaper-menu"));
             QVERIFY(QMetaObject::invokeMethod(menu, "close"));
+            prefs->preview("dark", 1);
+            QVERIFY(visual_audit::save(other, audit, "archive-wallpaper-dark"));
+            prefs->cancelPreview();
         }
+        auto *taskButton = findVisual(other->contentItem(), "browserTasks");
+        QVERIFY(taskButton && QMetaObject::invokeMethod(taskButton, "click"));
+        auto *taskPopup = other->findChild<QObject *>("browserTaskMenu");
+        QVERIFY(taskPopup);
+        QTRY_VERIFY(taskPopup->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(taskPopup, "close"));
         controller->closeArchive();
         QTRY_VERIFY(secondWallpaper->isVisible());
         if (!audit.isEmpty() && !auditImage.isEmpty()) {
@@ -8653,6 +8701,7 @@ QtObject {
             for (const qreal scale : {1., 1.25, 1.5}) {
                 prefs->preview(QStringLiteral("light"), scale);
                 QVERIFY(QQuickTest::qWaitForPolish(settings, 3000));
+                checkChrome(first, "welcomeWallpaper", true);
                 for (const auto *name : {"settingsWallpaperChoose", "settingsWallpaperRemove",
                                          "settingsWallpaperFit", "settingsWallpaperVisibility"}) {
                     auto *item = findVisual(page, name);
@@ -8674,6 +8723,7 @@ QtObject {
                     !secondWallpaper->isVisible());
         QTRY_COMPARE(borderWidth(), 0.);
         QVERIFY(dashedOutline->isVisible());
+        checkChrome(first, "welcomeWallpaper", false);
         QCOMPARE(createSurface->property("color").value<QColor>(), createBaseline);
         QCOMPARE(drop->property("color").value<QColor>(), dropBaseline);
         QCOMPARE(title->property("color").value<QColor>(), titleBaseline);

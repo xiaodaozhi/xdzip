@@ -89,7 +89,7 @@ void WallpaperView::refresh() {
     ++m_revision;
     m_blurred = {};
     if (m_blurSigma > 0 && !imageRect().isEmpty()) {
-        // Both glass panels share one wallpaper-sized, quarter-resolution blur.
+        // Every glass panel in the window shares this bounded, low-resolution blur.
         const qreal divisor = std::max(qreal(4), std::max(width(), height()) / 512);
         const QSize size(qMax(1, qRound(width() / divisor)), qMax(1, qRound(height() / divisor)));
         QImage projected(size, QImage::Format_RGB32);
@@ -122,11 +122,23 @@ void WallpaperView::paint(QPainter *painter) {
             painter->drawImage(imageRect(), m_source);
         return;
     }
+    if (!m_useBlur) {
+        if (!m_backdrop->m_source.isNull())
+            painter->drawImage(m_backdrop->imageRect().translated(-m_offset), m_backdrop->m_source);
+        return;
+    }
     const QRectF panel(0, 0, width(), height());
-    QPainterPath clip;
-    clip.addRoundedRect(panel, m_radius, m_radius);
-    painter->setRenderHint(QPainter::Antialiasing);
-    painter->setClipPath(clip);
+    if (m_radius > 0) {
+        QPainterPath clip;
+        clip.setFillRule(Qt::WindingFill);
+        clip.addRoundedRect(panel, m_radius, m_radius);
+        if (m_corners == TopCorners)
+            clip.addRect(panel.adjusted(0, height() / 2, 0, 0));
+        else if (m_corners == BottomCorners)
+            clip.addRect(panel.adjusted(0, 0, 0, -height() / 2));
+        painter->setRenderHint(QPainter::Antialiasing);
+        painter->setClipPath(clip);
+    }
     if (!m_backdrop->m_blurred.isNull()) {
         const qreal sx = m_backdrop->m_blurred.width() / m_backdrop->width();
         const qreal sy = m_backdrop->m_blurred.height() / m_backdrop->height();

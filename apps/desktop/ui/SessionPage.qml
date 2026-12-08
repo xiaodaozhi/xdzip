@@ -20,7 +20,8 @@ Item {
     property string waitingArchiveName: ""
     readonly property bool archiveInternalDragging: moveDrag.Drag.active
     readonly property bool archiveTransferActive: moveDrag.Drag.active || moveDrag.promoting || reader.nativeDragActive
-    readonly property bool archiveWallpaperActive: AppSettings.hasWallpaper && !welcomeVisible
+    readonly property WallpaperView wallpaperBackdrop: windowHost.wallpaperBackdrop
+    readonly property bool archiveWallpaperActive: !!wallpaperBackdrop && !welcomeVisible
     readonly property var contentItem: root
     readonly property int visibility: windowHost.visibility
     readonly property bool windowsTitlebar: windowHost.windowsTitlebar
@@ -881,15 +882,19 @@ Item {
         width: archiveWorkspace.width
         height: archiveWorkspace.height
         opacity: AppSettings.wallpaperVisibility / 100
-        source: AppSettings.wallpaper
-        fit: AppSettings.wallpaperFit
+        backdrop: root.wallpaperBackdrop
+        backdropOffset: Qt.point(x, y)
+        blurred: false
     }
     ColumnLayout {
         id: pageColumn
         anchors.fill: parent
         spacing: 0
         ArchiveTabs {
+            id: titlebar
             Layout.fillWidth: true
+            wallpaperBackdrop: root.wallpaperBackdrop
+            wallpaperOffset: Qt.point(pageColumn.x + x, pageColumn.y + y)
             archiveTitle: root.closedPage ? "" : reader.title
             tabs: root.sessionManager && root.visible ? root.windowHost.sessionTabs : []
             sessionControls: root.sessionManager !== null
@@ -950,7 +955,7 @@ Item {
         WelcomePage {
             id: welcomePage
             visible: root.welcomeVisible
-            wallpaperEnabled: visible
+            wallpaperBackdrop: visible ? root.wallpaperBackdrop : null
             Layout.fillWidth: true
             Layout.fillHeight: true
             canOpen: reader.runtimeAvailable && !reader.browsingBusy && !root.waitingArchiveUpdate
@@ -2084,12 +2089,25 @@ Item {
             }
         }
         Rectangle {
+            id: statusbar
             objectName: "browserStatus"
+            readonly property color statusInk: root.wallpaperBackdrop ? Theme.wallpaperGlassInk : Theme.textSecondary
+            readonly property color dangerInk: root.wallpaperBackdrop ? Theme.wallpaperBarDangerInk : Theme.menuDanger
             Layout.fillWidth: true
             implicitHeight: Math.ceil(Math.max(Theme.mainStatusbarHeight, statusActions.implicitHeight + 4))
-            color: Theme.surface
+            color: root.wallpaperBackdrop ? "transparent" : Theme.surface
             radius: root.windowHost.linuxFrameRadius
             antialiasing: root.windowHost.linuxFrameRadius > 0
+            WallpaperView {
+                objectName: "statusbarGlass"
+                anchors.fill: parent
+                visible: !!root.wallpaperBackdrop
+                backdrop: root.wallpaperBackdrop
+                backdropOffset: Qt.point(pageColumn.x + statusbar.x, pageColumn.y + statusbar.y)
+                radius: statusbar.radius
+                corners: WallpaperView.BottomCorners
+                tint: Qt.rgba(Theme.surface.r, Theme.surface.g, Theme.surface.b, Theme.wallpaperBarTint)
+            }
             Rectangle {
                 width: parent.width
                 height: root.windowHost.linuxFrameRadius
@@ -2117,7 +2135,7 @@ Item {
                     objectName: "browserSelectionSummary"
                     Layout.fillWidth: true
                     text: root.welcomeVisible ? qsTrId("ui.d43d21c6f28f") : qsTrId("ui.aeb126abb448", Number(reader.selectedCount)) + (reader.selectedCount && /^\d+$/.test(reader.selectedBytes) ? qsTrId("common.separator") + root.formatSize(reader.selectedBytes) : "")
-                    color: Theme.textSecondary
+                    color: statusbar.statusInk
                     font.pixelSize: root.welcomeVisible ? 11 * Theme.fontScale : Theme.mainStatusSize
                     elide: Text.ElideRight
                 }
@@ -2271,7 +2289,7 @@ Item {
                     elide: Text.ElideRight
                     text: root.archiveOperationVisible ? root.archiveOperationText.title : reader.browsingBusy ? qsTrId("ui.86b6d0d63062") : reader.toolbarError || reader.entryEditError || (reader.ready ? qsTrId("ui.332e65565b33") : qsTrId("ui.654a6e182ac7"))
                     Accessible.name: text
-                    color: reader.toolbarError || reader.entryEditError ? Theme.menuDanger : Theme.textSecondary
+                    color: reader.toolbarError || reader.entryEditError ? statusbar.dangerInk : statusbar.statusInk
                     font.pixelSize: Theme.mainStatusSize
                 }
             }

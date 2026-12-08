@@ -5,8 +5,11 @@ Button {
     id: root
     required property string captionAction
     property bool linuxStyle: false
+    property bool glassBackground: false
+    readonly property bool exposedGlass: glassBackground && !linuxStyle && !hovered && !down
     readonly property color faceColor: down ? (captionAction === "close" ? Theme.captionClosePressed : Theme.controlPressed)
-                                           : hovered ? (captionAction === "close" ? Theme.captionCloseHover : Theme.controlHover) : Theme.canvas
+                                           : hovered ? (captionAction === "close" ? Theme.captionCloseHover : Theme.controlHover)
+                                           : exposedGlass ? "transparent" : Theme.canvas
     readonly property string iconTheme: captionAction === "close" && (hovered || down) ? "dark/" : Theme.dark ? "dark/" : "light/"
     width: linuxStyle ? Theme.mainLinuxCaptionWidth : Theme.mainCaptionButtonWidth
     hoverEnabled: true
@@ -35,10 +38,37 @@ Button {
                 visible: root.captionAction === "restore"
                 anchors.fill: parent
                 Image {
+                    id: rearSquare
+                    visible: !root.exposedGlass
                     x: Theme.mainCaptionRestoreOffset
                     width: parent.width - x
                     height: width
                     source: "qrc:/xdzip/assets/" + root.iconTheme + "maximize.png"
+                }
+                // Keep only the exposed parts of the rear square when its background is glass.
+                Item {
+                    visible: root.exposedGlass
+                    x: rearSquare.x
+                    width: rearSquare.width
+                    height: rearSquare.x
+                    clip: true
+                    Image { width: rearSquare.width; height: width; source: rearSquare.source }
+                }
+                Item {
+                    id: rearEdge
+                    visible: root.exposedGlass
+                    x: rearSquare.width
+                    y: rearSquare.x
+                    width: rearSquare.x
+                    height: rearSquare.width - y
+                    clip: true
+                    Image {
+                        x: rearSquare.x - rearEdge.x
+                        y: -rearEdge.y
+                        width: rearSquare.width
+                        height: width
+                        source: rearSquare.source
+                    }
                 }
                 Rectangle {
                     y: Theme.mainCaptionRestoreOffset
