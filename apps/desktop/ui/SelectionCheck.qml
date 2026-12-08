@@ -21,9 +21,13 @@ IntentCheckBox {
             source: "qrc:/xdzip/assets/dark/check.png"
         }
         Rectangle {
-            anchors.centerIn: parent
+            objectName: "partialSelectionMark"
             width: parent.width * 0.55
             height: Theme.mainUnits(2.5)
+            // Center anchors can round the center of a fractional-size indicator.
+            x: (parent.width - width) / 2
+            y: (parent.height - height) / 2
+            antialiasing: true
             color: Theme.accentText
             visible: control.checkState === Qt.PartiallyChecked
         }
