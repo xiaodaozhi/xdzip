@@ -173,7 +173,7 @@ Rectangle {
                         description: qsTrId("ui.b0d96542deee")
                         shortcutText: (Qt.platform.os === "osx" ? "⌘ " : "Ctrl+") + "N"
                         asset: "new"
-                        wallpaper: root.wallpaperActive ? wallpaperBackdrop : null
+                        wallpaper: root.wallpaperActive ? root.wallpaperBackdrop : null
                         wallpaperOffset: root.wallpaperActive ? root.backdropPosition(createAction, 0, createAction.y + createAction.parent.y + scroller.contentY) : Qt.point(0, 0)
                         enabled: root.canCreate
                         onClicked: root.createRequested()
@@ -198,7 +198,7 @@ Rectangle {
                         anchors.fill: parent
                         anchors.margins: dropZone.border.width
                         visible: root.wallpaperActive
-                        backdrop: visible ? wallpaperBackdrop : null
+                        backdrop: visible ? root.wallpaperBackdrop : null
                         backdropOffset: visible ? root.backdropPosition(dropZone, dropZone.border.width,
                             dropZone.y + scroller.contentY, dropZone.border.width) : Qt.point(0, 0)
                         radius: dropZone.radius - dropZone.border.width

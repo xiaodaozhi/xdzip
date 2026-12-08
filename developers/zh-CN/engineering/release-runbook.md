@@ -27,6 +27,8 @@ python3 scripts/sync-version.py --check
 python3 scripts/publish-release.py --check-notes
 ```
 
+上次发行后修改过 QML 时，冻结前还须执行 `scripts/desktop.py test` 中完整的 `qmllint` 入口：使用锁定的 Qt SDK、`--max-warnings 0`、已配置的 `build/desktop/qml` 导入路径及 `apps/desktop/ui/*.qml` 的全部文件。复用兼容的现有配置；离屏渲染检查不能代替此 lint 入口。
+
 获得明确发行授权后，推送指向目标源码提交的版本标签。从 `main` 触发 [Release](../../../.github/workflows/release.yml)。将 `vX.Y.Z` 换成完整标签，预发布时保留后缀：
 
 ```sh

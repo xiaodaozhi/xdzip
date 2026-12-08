@@ -80,6 +80,7 @@ Rectangle {
     ScrollView {
         id: scroll
         objectName: "inspectorScroll"
+        readonly property var flickable: contentItem
         anchors.top: header.bottom
         anchors.left: parent.left
         anchors.right: parent.right
@@ -109,7 +110,7 @@ Rectangle {
                     visible: !!panel.wallpaperBackdrop
                     backdrop: visible ? panel.wallpaperBackdrop : null
                     backdropOffset: visible ? panel.previewBackdropPosition(anchors.margins,
-                        scroll.contentItem.contentY + scroll.y + previewCard.y) : Qt.point(0, 0)
+                        scroll.flickable.contentY + scroll.y + previewCard.y) : Qt.point(0, 0)
                     radius: previewCard.radius - anchors.margins
                     tint: Qt.rgba(Theme.canvas.r, Theme.canvas.g, Theme.canvas.b,
                                   Math.max(Theme.wallpaperGlassTint, 1 - AppSettings.wallpaperVisibility / 100))

@@ -27,6 +27,8 @@ python3 scripts/sync-version.py --check
 python3 scripts/publish-release.py --check-notes
 ```
 
+When QML has changed since the preceding release, also run the complete `qmllint` invocation from `scripts/desktop.py test` before freezing: use the pinned Qt SDK, `--max-warnings 0`, the configured `build/desktop/qml` imports and every `apps/desktop/ui/*.qml` file. Reuse a compatible configured build; an offscreen rendering check does not exercise this lint entry point.
+
 For an explicitly authorized release, push the existing version tag for the intended source commit. Dispatch [Release](../../.github/workflows/release.yml) from `main`. Replace `vX.Y.Z` with the complete tag, including the prerelease suffix when applicable:
 
 ```sh
