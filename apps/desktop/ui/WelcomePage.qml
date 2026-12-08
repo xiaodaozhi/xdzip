@@ -18,8 +18,10 @@ Rectangle {
     property string openingName: ""
     property bool dropSupported: false
     property string dropMessage: ""
-    property bool wallpaperEnabled: false
-    readonly property bool wallpaperActive: wallpaperEnabled && AppSettings.hasWallpaper
+    property WallpaperView wallpaperBackdrop: null
+    readonly property bool wallpaperActive: !!wallpaperBackdrop
+    readonly property point wallpaperOrigin: wallpaperBackdrop && parent
+        ? parent.mapToItem(wallpaperBackdrop, x, y) : Qt.point(0, 0)
     readonly property int readableFormatCount: new Set(ArchiveFormats.formatGroups
         .filter(group => group.id !== "installer-metadata")
         .reduce((labels, group) => labels.concat(group.labels), [])).size
@@ -45,7 +47,8 @@ Rectangle {
     }
     function backdropPosition(item, inset, scrollPosition, verticalInset = 0) {
         // Map the displayed region, including the current Flickable offset, to the photo.
-        return item.mapToItem(wallpaperBackdrop, inset, verticalInset);
+        const point = item.mapToItem(root, inset, verticalInset);
+        return Qt.point(wallpaperOrigin.x + point.x, wallpaperOrigin.y + point.y);
     }
     function wallpaperInk(item, role, centered) {
         if (!wallpaperActive || wallpaperBackdrop.revision === 0)
@@ -81,16 +84,14 @@ Rectangle {
             radius: control.cornerRadius
         }
     }
-    color: Theme.surface
+    color: root.wallpaperActive ? "transparent" : Theme.surface
     WallpaperView {
-        id: wallpaperBackdrop
         objectName: "welcomeWallpaper"
         anchors.fill: parent
         visible: root.wallpaperActive
-        source: AppSettings.wallpaper
-        fit: AppSettings.wallpaperFit
-        baseColor: root.color
-        blurSigma: visible ? Theme.wallpaperBlurSigma : 0
+        backdrop: root.wallpaperBackdrop
+        backdropOffset: root.wallpaperOrigin
+        blurred: false
     }
     ScrollView {
         objectName: "welcomeContent"

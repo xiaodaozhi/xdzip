@@ -22,6 +22,7 @@ ApplicationWindow {
     readonly property int linuxFrameInset: linuxRestoredFrame ? linuxShadowMargin : 0
     WindowInsets.frameInset: linuxFrameInset
     readonly property Item sessionContent: linuxTitlebar ? frame : contentItem
+    readonly property WallpaperView wallpaperBackdrop: AppSettings.hasWallpaper ? windowWallpaper : null
     readonly property bool windowsTitlebar: Qt.platform.os === "windows" || linuxTitlebar
     property bool integratedTitlebar: false
     property var desktopShell: null
@@ -109,6 +110,17 @@ ApplicationWindow {
             ResizeHandle { x: 0; y: parent.height - height; width: parent.edge; height: parent.edge; edges: Qt.BottomEdge | Qt.LeftEdge; cursorShape: Qt.SizeBDiagCursor }
             ResizeHandle { x: parent.width - width; y: parent.height - height; width: parent.edge; height: parent.edge; edges: Qt.BottomEdge | Qt.RightEdge; cursorShape: Qt.SizeFDiagCursor }
         }
+    }
+    WallpaperView {
+        id: windowWallpaper
+        objectName: "mainWallpaperProjection"
+        parent: root.sessionContent
+        anchors.fill: parent
+        visible: false
+        source: AppSettings.wallpaper
+        fit: AppSettings.wallpaperFit
+        baseColor: Theme.surface
+        blurSigma: Theme.wallpaperBlurSigma
     }
     SessionPage { id: initialPage; parent: root.sessionContent; windowHost: root; retainShellPage: true }
 }

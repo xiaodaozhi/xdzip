@@ -45,6 +45,8 @@
   "drop_height": 64,
   "drop_gap": 16,
   "wallpaper": {
+    "bar_tint_opacity": [0.7, 0.76],
+    "bar_danger_ink": ["#741727", "#FFC8D1"],
     "create_tint_opacity": [0.66, 0.73],
     "drop_tint_opacity": [0.63, 0.76],
     "drop_border_width": 1,

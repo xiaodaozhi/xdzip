@@ -16,11 +16,15 @@ class WallpaperView : public QQuickPaintedItem {
     Q_PROPERTY(qreal blurSigma MEMBER m_blurSigma NOTIFY projectionChanged)
     Q_PROPERTY(WallpaperView *backdrop READ backdrop WRITE setBackdrop NOTIFY backdropChanged)
     Q_PROPERTY(QPointF backdropOffset MEMBER m_offset NOTIFY glassChanged)
+    Q_PROPERTY(bool blurred MEMBER m_useBlur NOTIFY glassChanged)
     Q_PROPERTY(QColor tint MEMBER m_tint NOTIFY glassChanged)
     Q_PROPERTY(qreal radius MEMBER m_radius NOTIFY glassChanged)
+    Q_PROPERTY(Corners corners MEMBER m_corners NOTIFY glassChanged)
     Q_PROPERTY(int revision READ revision NOTIFY projectionChanged)
 
   public:
+    enum Corners { AllCorners, TopCorners, BottomCorners };
+    Q_ENUM(Corners)
     explicit WallpaperView(QQuickItem *parent = nullptr);
     QImage source() const {
         return m_source;
@@ -59,6 +63,8 @@ class WallpaperView : public QQuickPaintedItem {
     QPointF m_offset;
     qreal m_radius = 0;
     qreal m_blurSigma = 0;
+    Corners m_corners = AllCorners;
     int m_revision = 0;
     bool m_fit = false;
+    bool m_useBlur = true;
 };
