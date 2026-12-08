@@ -22,6 +22,7 @@ Item {
         Ui.OperationFooterButton { id: done; text: "完成" }
     }
     Component { id: settingsComponent; Ui.SettingsWindow { owner: null } }
+    Component { id: selectionCheckComponent; Ui.SelectionCheck { checkState: Qt.PartiallyChecked } }
     Component { id: fieldComponent; Ui.OperationField { width: 240; text: "abcdef" } }
     Component { id: editableComponent; Ui.OperationSelect { width: 240; editable: true; model: ["abcdef"]; editText: "abcdef" } }
     Component {
@@ -32,6 +33,18 @@ Item {
         name: "SettingsControls"
         when: windowShown
         function cleanup() { select.popup.close(); Ui.Theme.fontScale = 1; Ui.Theme.dark = false; select.model = ["标准", "English (US)"]; }
+        function test_partial_selection_mark_is_centered() {
+            const check = createTemporaryObject(selectionCheckComponent, surface);
+            verify(check !== null);
+            const box = check.indicator;
+            const mark = findChild(box, "partialSelectionMark");
+            verify(mark !== null && mark.visible);
+            const center = mark.mapToItem(box, mark.width / 2, mark.height / 2);
+            verify(Math.abs(center.x - box.width / 2) < 0.001,
+                   "The mixed mark's horizontal center is " + (center.x - box.width / 2) + " logical units off");
+            verify(Math.abs(center.y - box.height / 2) < 0.001,
+                   "The mixed mark's vertical center is " + (center.y - box.height / 2) + " logical units off");
+        }
         function test_shared_checkboxes_data() {
             const rows = [];
             for (const dark of [false, true])
