@@ -285,11 +285,13 @@ Rectangle {
         iconHeight: Theme.titlebarWordmarkHeight
     }
     Rectangle {
+        objectName: "titlebarDivider"
         anchors.bottom: parent.bottom
         z: 1
         width: parent.width
         height: 1
         color: Theme.border
+        opacity: root.wallpaperBackdrop ? Theme.wallpaperGlassDividerOpacity : 1
     }
     ListView {
         id: tabStrip

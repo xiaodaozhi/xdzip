@@ -2116,9 +2116,11 @@ Item {
                 color: parent.color
             }
             Rectangle {
+                objectName: "statusbarDivider"
                 width: parent.width
                 height: 1
                 color: Theme.border
+                opacity: root.wallpaperBackdrop ? Theme.wallpaperGlassDividerOpacity : 1
             }
             RowLayout {
                 id: statusActions
