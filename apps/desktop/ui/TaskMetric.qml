@@ -21,11 +21,22 @@ Item {
         color: Theme.textSecondary
         wrapMode: Text.Wrap
     }
+    // Align each value to the same system-font reference even when glyph fallback changes its ascent.
+    Text {
+        id: baselineReference
+        visible: false
+        text: "0"
+        font.family: Theme.userDataFontFamily
+        font.pixelSize: root.valueSize
+        font.weight: Font.Bold
+        lineHeight: metric.lineHeight
+        lineHeightMode: Text.FixedHeight
+    }
     Text {
         id: metric
         objectName: "taskMetricValue"
         width: parent.width
-        y: headingLabel.height + 5 * root.density
+        y: headingLabel.height + 5 * root.density + baselineReference.baselineOffset - baselineOffset
         text: root.value
         textFormat: Text.PlainText
         font.family: Theme.userDataFontFamily

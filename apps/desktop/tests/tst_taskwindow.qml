@@ -38,6 +38,14 @@ Item {
         target: task
         signalName: "cancelRequested"
     }
+    Component {
+        id: mixedMetricRow
+        Row {
+            Ui.TaskMetric { objectName: "metricFirst"; width: 120; heading: "A"; value: "6.2 MB/s"; valueSize: 18 }
+            Ui.TaskMetric { objectName: "metricSecond"; width: 120; heading: "B"; value: "约 5 秒"; valueSize: 18 }
+            Ui.TaskMetric { objectName: "metricThird"; width: 120; heading: "C"; value: "写入文件"; valueSize: 18 }
+        }
+    }
     TestCase {
         name: "TaskWindow"
         when: windowShown
@@ -56,6 +64,28 @@ Item {
         function cleanup() {
             findChild(task, "taskScroll").contentItem.contentY = 0;
             task.close();
+        }
+
+        function test_mixed_font_metric_baselines_align() {
+            const row = createTemporaryObject(mixedMetricRow, fixture);
+            verify(row !== null);
+            const values = ["metricFirst", "metricSecond", "metricThird"].map(name =>
+                findChild(findChild(row, name), "taskMetricValue"));
+            verify(values.every(item => item !== null));
+            verify(values.every(item => item.font.family === Ui.Theme.userDataFontFamily));
+            const natural = values.map(item => item.mapToItem(row, 0, 0).y + item.baselineOffset);
+            verify(Math.max(...natural) - Math.min(...natural) <= 0.5,
+                   "System-font task values must share a baseline: " + natural.join(", "));
+            // Different font metrics model platform-specific fallback while keeping the row size fixed.
+            values[0].font.pixelSize = 12;
+            values[1].font.pixelSize = 18;
+            values[2].font.pixelSize = 24;
+            wait(0);
+            const offsets = values.map(item => item.baselineOffset);
+            verify(Math.max(...offsets) - Math.min(...offsets) > 0.5);
+            const baselines = values.map(item => item.mapToItem(row, 0, 0).y + item.baselineOffset);
+            verify(Math.max(...baselines) - Math.min(...baselines) <= 0.5,
+                   "Mixed font metrics must share a baseline: " + baselines.join(", "));
         }
 
         function test_current_file_and_placeholder_families() {
