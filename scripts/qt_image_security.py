@@ -1,6 +1,7 @@
 """Build pinned PNG and TIFF updates into their two Qt 6.8.2 modules."""
 import argparse
 import hashlib
+import http.client
 import json
 import os
 from pathlib import Path
@@ -10,6 +11,8 @@ import sys
 from macos_arch import macos_arch
 import tarfile
 import tempfile
+import time
+import urllib.error
 import urllib.request
 
 from qt_network_security import ROOT, core_features, digest, library, run, symbol_names
@@ -91,8 +94,25 @@ def unpack(item, cache, work):
         with tempfile.NamedTemporaryFile(dir=cache, suffix='.download', delete=False) as stream:
             partial = Path(stream.name)
             try:
-                with urllib.request.urlopen(item['url'], timeout=60) as reply:
-                    shutil.copyfileobj(reply, stream)
+                for attempt in range(3):
+                    try:
+                        with urllib.request.urlopen(item['url'], timeout=60) as reply:
+                            shutil.copyfileobj(reply, stream)
+                        break
+                    except urllib.error.HTTPError as error:
+                        if error.code not in (408, 429, 500, 502, 503, 504) or attempt == 2:
+                            raise
+                        error.close()
+                    except urllib.error.URLError as error:
+                        if not isinstance(error.reason, (TimeoutError, ConnectionError)) or attempt == 2:
+                            raise
+                    except (TimeoutError, ConnectionError, http.client.IncompleteRead):
+                        if attempt == 2:
+                            raise
+                    stream.seek(0)
+                    stream.truncate()
+                    print(f"Image source download interrupted for {item['file']}; retry {attempt + 1}/2", flush=True)
+                    time.sleep(2 ** (attempt + 1))
                 stream.close()
                 if digest(partial) != item['sha256']:
                     raise ValueError('Downloaded Qt image source checksum differs')
