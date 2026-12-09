@@ -69,6 +69,7 @@ IntentCheckBox {
             visible: root.trailingText.length > 0
             Layout.leftMargin: 12
             text: root.trailingText; textFormat: Text.PlainText
+            font.family: Theme.userDataFontFamily
             font.pixelSize: Math.round(Theme.operationBodySize * root.density)
             color: Theme.textSecondary
             horizontalAlignment: Text.AlignRight

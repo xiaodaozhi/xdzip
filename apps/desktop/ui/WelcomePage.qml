@@ -270,6 +270,7 @@ Rectangle {
                         wrapMode: Text.WordWrap
                         textFormat: Text.PlainText
                         text: qsTrId("welcome.formatSummary", root.readableFormatCount)
+                        font.family: Theme.userDataFontFamily
                     }
                     FormatTextButton {
                         id: formatsSettingsButton
@@ -335,6 +336,7 @@ Rectangle {
                         objectName: "welcomeFeedback"
                         Layout.fillWidth: true
                         text: root.message
+                        font.family: Theme.userDataFontFamily
                         textFormat: Text.PlainText
                         font.pixelSize: 12 * Theme.fontScale
                         wrapMode: Text.Wrap

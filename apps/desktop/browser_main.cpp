@@ -17,6 +17,7 @@
 #include "ShellProbe.h"
 #include "SingleInstance.h"
 #include "UiFont.h"
+#include "UiFonts.h"
 #include "UiPreferences.h"
 #include "UiText.h"
 #include "UpdateController.h"
@@ -304,6 +305,17 @@ int main(int argc, char *argv[]) {
     auto *controller = mainWindow ? mainWindow->findChild<BrowserController *>() : nullptr;
     if (!shellLaunch && !controller)
         return 1;
+#ifdef Q_OS_WIN
+    if (mainWindow) {
+        auto *fonts = engine.singletonInstance<UiFonts *>("Xdzip.Settings", "UiFonts");
+        QObject::connect(
+            mainWindow, &QQuickWindow::frameSwapped, fonts,
+            [settings, fonts] {
+                fonts->prepareRecentFonts(settings->recentArchives(), settings->textScale());
+            },
+            Qt::ConnectionType(Qt::QueuedConnection | Qt::SingleShotConnection));
+    }
+#endif
     if (!interactive)
         fileOpens.attach(controller, mainWindow);
     if (controller)

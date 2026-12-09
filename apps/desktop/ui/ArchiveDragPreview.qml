@@ -21,7 +21,7 @@ Rectangle {
     Accessible.role: Accessible.StaticText
     Accessible.name: fileName + (itemCount > 1 ? ", " + itemCount : "") + (message.length ? ", " + message : "")
     TextMetrics { id: nameMetrics; objectName: "dragPreviewNameMetrics"; text: root.fileName; font.family: Theme.userDataFontFamily; font.pixelSize: Theme.menuLabelSize }
-    TextMetrics { id: countMetrics; text: String(root.itemCount); font.pixelSize: Theme.menuLabelSize; font.weight: Font.DemiBold }
+    TextMetrics { id: countMetrics; text: String(root.itemCount); font.family: Theme.userDataFontFamily; font.pixelSize: Theme.menuLabelSize; font.weight: Font.DemiBold }
     Column {
         id: body
         x: Theme.dragPreviewPadding
@@ -59,6 +59,7 @@ Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
                 visible: root.itemCount > 1
                 text: String(root.itemCount)
+                font.family: Theme.userDataFontFamily
                 color: Theme.tooltipText
                 font.pixelSize: Theme.menuLabelSize
                 font.weight: Font.DemiBold

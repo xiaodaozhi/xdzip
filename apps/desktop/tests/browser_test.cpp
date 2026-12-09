@@ -17,6 +17,7 @@
 #include "PasswordAccessibility.h"
 #include "SingleInstance.h"
 #include "UiFont.h"
+#include "UiFonts.h"
 #include "UiPreferences.h"
 #include "UiText.h"
 #include "WindowActivation.h"
@@ -2415,8 +2416,7 @@ QtObject {
                     ? QStringLiteral("已处理 %1 个文件").arg(count)
                     : QString("Processed %1 file%2").arg(count).arg(count == 1 ? "" : "s");
             QCOMPARE(caption->property("text").toString(), expected);
-            QCOMPARE(caption->property("font").value<QFont>().family(),
-                     QGuiApplication::font().family());
+            QCOMPARE(caption->property("font").value<QFont>().family(), systemUserDataFamily());
         }
         auto *toggle = findVisual(panel, "resultDetailsToggle");
         QVERIFY(toggle);
@@ -6536,9 +6536,10 @@ QtObject {
     void nativeMenuFirstFrame_data() {
         QTest::addColumn<QString>("kind");
         for (const auto *kind :
-             {"toolbar-more", "toolbar-extract", "sort", "view", "entry", "directory", "background",
-              "tasks", "settings-density", "settings-scale", "settings-language",
-              "settings-open-mode", "create-level", "create-volume", "create-volume-unit"})
+             {"welcome-recent", "toolbar-recent", "toolbar-more", "toolbar-extract", "sort", "view",
+              "entry", "directory", "background", "tasks", "settings-density", "settings-scale",
+              "settings-language", "settings-open-mode", "create-level", "create-volume",
+              "create-volume-unit"})
             QTest::newRow(kind) << QString::fromLatin1(kind);
     }
     void nativeMenuFirstFrame() {
@@ -6548,13 +6549,32 @@ QtObject {
         QCOMPARE(BuildInfo::configuration(), QStringLiteral("Release"));
         const auto originalCursor = QCursor::pos();
         const auto restoreCursor = qScopeGuard([&] { QCursor::setPos(originalCursor); });
+        const bool recent = kind.endsWith("-recent");
+        std::optional<QTemporaryDir> recentProfile;
+        std::optional<test_environment::ScopedVariable> recentSettings;
+        if (recent) {
+            recentProfile.emplace();
+            QVERIFY(recentProfile->isValid());
+            recentSettings.emplace("XDZIP_SETTINGS_PATH", recentProfile->filePath("settings.ini"));
+            QVERIFY2(recentSettings->valid(), qPrintable(recentSettings->error()));
+        }
         QQmlApplicationEngine engine;
         engine.load(QUrl("qrc:/xdzip/ui/Browser.qml"));
         QVERIFY(!engine.rootObjects().isEmpty());
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
         auto *controller = window->findChild<BrowserController *>();
-        controller->openPath(QStringLiteral(XDZIP_FIXTURES "/visual-main.zip"));
-        QTRY_VERIFY(controller->ready() && !controller->busy());
+        if (kind != "welcome-recent") {
+            controller->openPath(QStringLiteral(XDZIP_FIXTURES "/visual-main.zip"));
+            QTRY_VERIFY(controller->ready() && !controller->busy());
+        }
+        if (recent) {
+            auto *settings =
+                engine.singletonInstance<UiPreferences *>("Xdzip.Settings", "AppSettings");
+            for (int index = 0; index < 25; ++index)
+                settings->rememberArchive(recentProfile->filePath(
+                    QStringLiteral("日本語かな-한글-\U0001F600-%1.zip").arg(index)));
+            QVERIFY(settings->recentArchives().size() >= 25);
+        }
         auto *host = window;
         QQuickItem *target = nullptr;
         QString menuName;
@@ -6583,6 +6603,8 @@ QtObject {
             combo = true;
         } else {
             const QHash<QString, QPair<QString, QString>> controls{
+                {"welcome-recent", {"welcomeRecentToggle", "welcomeRecentMenu"}},
+                {"toolbar-recent", {"toolbarRecentToggle", "toolbarRecentMenu"}},
                 {"toolbar-more", {"archiveMore", "archiveMoreMenu"}},
                 {"toolbar-extract", {"archiveExtractMenuButton", "archiveExtractMenu"}},
                 {"sort", {"browserSortMenuButton", "browserSortMenu"}},
@@ -7056,6 +7078,10 @@ QtObject {
             {"requested_backend", qEnvironmentVariable("QT_QUICK_BACKEND")},
             {"logical_width", host->width()},
             {"logical_height", host->height()}};
+        if (recent) {
+            QTRY_VERIFY_WITH_TIMEOUT(findVisual(host->contentItem(), "welcomeRecentEntry-0"), 5000);
+            record.insert("trigger_to_recent_entry_observed_ms", timer.nsecsElapsed() / 1000000.);
+        }
         QFile report(directory + "/" + kind + ".json");
         QVERIFY(report.open(QIODevice::WriteOnly));
         report.write(QJsonDocument(record).toJson());
@@ -10438,6 +10464,27 @@ QtObject {
         dialog->close();
         window->close();
     }
+    void nativeUserDataFontsUseSystemGlyphs() {
+        if (QGuiApplication::platformName() != "windows")
+            QSKIP("Verifies glyph selection with the native Windows font backend");
+
+        auto font = systemUserDataFont(QGuiApplication::font());
+        font.setPixelSize(13);
+        const auto bundled = QCoreApplication::instance()->property("xdzipUiFontFamilies").toMap();
+        const auto sample = QString::fromUtf8(u8"資料\U0002000B 日本語 한국어 العربية हिन्दी 😀");
+        QTextLayout layout(sample, font);
+        layout.beginLayout();
+        QVERIFY(layout.createLine().isValid());
+        layout.endLayout();
+        const auto runs = layout.glyphRuns();
+        QVERIFY(!runs.isEmpty());
+        for (const auto &run : runs) {
+            const auto family = run.rawFont().familyName();
+            QVERIFY(!family.isEmpty());
+            for (const auto &value : bundled)
+                QVERIFY2(family != value.toString(), qPrintable(family));
+        }
+    }
     void welcomeRecentArchivesPageAndPromote() {
         QTemporaryDir profile;
         QVERIFY(profile.isValid());
@@ -10447,6 +10494,7 @@ QtObject {
         QStringList expected;
         for (int index = 0; index < 45; ++index)
             expected.append(profile.filePath(QStringLiteral("archive-%1.zip").arg(index)));
+        expected[0] = profile.filePath(QString::fromUtf8(u8"archive-日本語-한글-😀.zip"));
         const auto previous = expected.last();
         const auto newest = profile.filePath("newest.zip");
         const auto archive = QStringLiteral(XDZIP_FIXTURES "/normal.zip");
@@ -10455,7 +10503,7 @@ QtObject {
         QFile json(profile.filePath("recent.json"));
         QVERIFY(json.open(QIODevice::WriteOnly));
         auto legacy = QJsonArray::fromStringList(expected);
-        legacy.append(profile.filePath("./archive-0.zip"));
+        legacy.append(profile.filePath("./" + QFileInfo(expected.first()).fileName()));
         const auto contents = QJsonDocument(legacy).toJson(QJsonDocument::Compact);
         QCOMPARE(json.write(contents), contents.size());
         json.close();
@@ -10482,25 +10530,36 @@ QtObject {
             return control && QMetaObject::invokeMethod(control, "click");
         };
 
+        QElapsedTimer opening;
+        opening.start();
         QVERIFY(invoke("welcomeRecentToggle"));
-        QTRY_VERIFY(shown("welcomeRecentEntry-19"));
+        const auto dispatchMs = opening.elapsed();
+        QTRY_VERIFY(shown("welcomeClearRecent"));
+        QTRY_VERIFY(shown("welcomeRecentEntry-0"));
+        qInfo() << "Recent menu click (ms):" << dispatchMs
+                << "first entry ready (ms):" << opening.elapsed();
+        QVERIFY(!shown("welcomeRecentEntry-19"));
         QVERIFY(!shown("welcomeRecentEntry-20"));
-        QTRY_VERIFY(shown("welcomeLoadMore"));
+        QVERIFY(!shown("welcomeLoadMore"));
         auto *list = item("welcomeRecentList");
         QVERIFY(list);
         QCOMPARE(list->property("count").toInt(), 21);
         const auto clearPosition = item("welcomeClearRecent")->mapToScene(QPointF());
         QTest::keyClick(window, Qt::Key_End);
         QTRY_VERIFY(list->property("atYEnd").toBool());
+        QTRY_VERIFY(shown("welcomeLoadMore"));
         const auto audit = qEnvironmentVariable("XDZIP_WELCOME_RECENT_AUDIT");
         if (!audit.isEmpty())
             QVERIFY(visual_audit::save(window, audit, "welcome-recent-first-page"));
         QVERIFY(invoke("welcomeLoadMore"));
-        QTRY_VERIFY(shown("welcomeRecentEntry-39"));
-        QVERIFY(!shown("welcomeRecentEntry-40"));
+        QTRY_VERIFY(shown("welcomeRecentEntry-20"));
+        QVERIFY(!shown("welcomeRecentEntry-39"));
         QCOMPARE(list->property("count").toInt(), 41);
         QCOMPARE(item("welcomeClearRecent")->mapToScene(QPointF()), clearPosition);
+        QTest::keyClick(window, Qt::Key_End);
+        QTRY_VERIFY(shown("welcomeLoadMore"));
         QVERIFY(invoke("welcomeLoadMore"));
+        QTest::keyClick(window, Qt::Key_End);
         QTRY_VERIFY(shown("welcomeRecentEntry-44"));
         QVERIFY(!shown("welcomeLoadMore"));
         QCOMPARE(list->property("count").toInt(), 45);
@@ -10520,12 +10579,16 @@ QtObject {
         QCOMPARE(preferences->recentArchives(), expected);
         QCOMPARE(window->title(), QFileInfo(previous).fileName());
         QVERIFY(invoke("toolbarRecentToggle"));
-        QTRY_VERIFY(shown("welcomeRecentEntry-19"));
+        QTRY_VERIFY(shown("welcomeRecentEntry-0"));
         QVERIFY(!shown("welcomeRecentEntry-20"));
         if (!audit.isEmpty())
             QVERIFY(visual_audit::save(window, audit, "archive-toolbar-recent"));
+        QTest::keyClick(window, Qt::Key_End);
+        QTRY_VERIFY(shown("welcomeLoadMore"));
         QVERIFY(invoke("welcomeLoadMore"));
-        QTRY_VERIFY(shown("welcomeRecentEntry-39"));
+        QTRY_VERIFY(shown("welcomeRecentEntry-20"));
+        QTest::keyClick(window, Qt::Key_Home);
+        QTRY_VERIFY(shown("welcomeRecentEntry-1"));
         QVERIFY(invoke("welcomeRecentEntry-1"));
         expected.move(1, 0);
         QCOMPARE(preferences->recentArchives(), expected);

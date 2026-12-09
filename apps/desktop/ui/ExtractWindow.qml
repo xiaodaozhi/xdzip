@@ -138,6 +138,7 @@ OperationWindow {
                                     Layout.fillWidth: true; Layout.minimumHeight: Theme.operationDestinationIndicatorSlotSize
                                     verticalAlignment: Text.AlignVCenter
                                     text: root.targetReady ? qsTrId("ui.059a6ea7ca12") : root.targetState.checking ? qsTrId("ui.2ae4afff62f1") : root.targetState.error || qsTrId("ui.cef0425c5413")
+                                    font.family: !root.targetReady && !root.targetState.checking && root.targetState.error ? Theme.userDataFontFamily : Theme.uiFontFamily
                                     textFormat: Text.PlainText; wrapMode: Text.Wrap
                                     color: Theme.textSecondary; font.pixelSize: Theme.operationCreateNoteSize
                                     Accessible.role: Accessible.StaticText; Accessible.name: text
@@ -147,6 +148,7 @@ OperationWindow {
                                 visible: root.targetReady && Number(root.targetState.leftovers || 0) > 0
                                 Layout.fillWidth: true
                                 text: qsTrId("ui.5a1185ab8a19").arg(root.targetState.leftovers)
+                                font.family: Theme.userDataFontFamily
                                 wrapMode: Text.Wrap; font.pixelSize: Theme.operationExtractNoteSize; color: Theme.textSecondary
                             }
                         }
@@ -154,7 +156,7 @@ OperationWindow {
                     ColumnLayout {
                         visible: root.shellMode
                         Layout.fillWidth: true
-                        Text { Layout.fillWidth: true; text: qsTrId("shell.selection").arg(root.shellArchiveCount); wrapMode: Text.Wrap; color: Theme.text; font.pixelSize: Theme.operationFooterFontSize }
+                        Text { Layout.fillWidth: true; text: qsTrId("shell.selection").arg(root.shellArchiveCount); font.family: Theme.userDataFontFamily; wrapMode: Text.Wrap; color: Theme.text; font.pixelSize: Theme.operationFooterFontSize }
                         OperationSelect {
                             objectName: "extractShellLayout"
                             density: root.density
@@ -245,6 +247,7 @@ OperationWindow {
                         Layout.fillWidth: true
                         visible: Boolean(root.intent.error)
                         text: root.intent.error || ""; textFormat: Text.PlainText
+                        font.family: Theme.userDataFontFamily
                         font.pixelSize: Theme.operationExtractNoteSize; color: Theme.menuDanger; wrapMode: Text.Wrap
                     }
                 }

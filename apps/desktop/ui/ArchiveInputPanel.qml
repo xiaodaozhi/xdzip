@@ -204,6 +204,7 @@ Rectangle {
                             objectName: root.namePrefix + "InputSize-" + inputRow.index
                             visible: inputRow.modelData.known === true
                             text: root.formatInputSize(inputRow.modelData.sizeBytes)
+                            font.family: Theme.userDataFontFamily
                             font.pixelSize: Theme.operationCreateNoteSize
                             color: Theme.textSecondary
                             horizontalAlignment: Text.AlignRight
@@ -223,6 +224,7 @@ Rectangle {
             Layout.fillWidth: true
             wrapMode: Text.Wrap
             text: root.inputSummary
+            font.family: Theme.userDataFontFamily
             font.pixelSize: Theme.operationCreateNoteSize
             color: Theme.textSecondary
         }

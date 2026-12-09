@@ -1,6 +1,7 @@
 #include "DesktopIntegration.h"
 #include "ApplicationSessions.h"
 #include "BrowserController.h"
+#include "UiFont.h"
 #include "UiPreferences.h"
 #include "WindowActivation.h"
 #include <QAction>
@@ -687,6 +688,7 @@ void DesktopIntegration::rebuildTasks(QMenu *menu) {
             (m_sessions ? qtTrId("common.separator") + task.value("archive").toString()
                         : QString{}));
         item->setData(task.value("id"));
+        item->setFont(systemUserDataFont(item->font()));
         item->setIcon(statusIcon(task.value("status").toString()));
         item->setEnabled(!blocked());
         connect(item, &QAction::triggered, this, [this, id = task.value("id")] {
@@ -710,6 +712,7 @@ void DesktopIntegration::rebuildRecent() {
     }
     for (const auto &path : paths) {
         auto *item = m_recent->addAction(QFileInfo(path).fileName().replace('&', "&&"));
+        item->setFont(systemUserDataFont(item->font()));
         item->setToolTip(path);
         item->setEnabled(enabled("open"));
         connect(item, &QAction::triggered, this, [this, path] {
@@ -735,6 +738,7 @@ void DesktopIntegration::rebuildWindows() {
             (!window->isVisible() && window != m_window))
             continue;
         auto *item = m_windowMenu->addAction(window->title().replace('&', "&&"));
+        item->setFont(systemUserDataFont(item->font()));
         item->setProperty("desktopWindow", true);
         item->setCheckable(true);
         item->setChecked(window->isActive());

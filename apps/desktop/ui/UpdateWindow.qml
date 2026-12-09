@@ -203,6 +203,7 @@ OperationWindow {
                         Layout.fillWidth: true
                         visible: text.length > 0
                         text: root.controller.creationError
+                        font.family: Theme.userDataFontFamily
                         font.pixelSize: Theme.operationCreateBodySize
                         color: Theme.menuDanger
                         wrapMode: Text.Wrap

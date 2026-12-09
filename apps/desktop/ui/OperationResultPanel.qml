@@ -74,7 +74,7 @@ ColumnLayout {
                                 Image { source: "qrc:/xdzip/assets/" + (Theme.dark ? "dark/" : "light/") + metric.modelData.icon + ".png"; Layout.preferredWidth: 24; Layout.preferredHeight: 24 }
                                 Text { text: metric.modelData.label; Layout.maximumWidth: Math.max(60, metric.width - 40); wrapMode: Text.Wrap; font.pixelSize: Math.round(Theme.operationResultBodySize); color: Theme.textSecondary }
                             }
-                            Text { Layout.alignment: Qt.AlignHCenter; Layout.preferredHeight: Math.round(Theme.operationResultCountSize); text: metric.modelData.value; font.pixelSize: Math.round(Theme.operationResultCountSize); verticalAlignment: Text.AlignVCenter; lineHeight: Math.round(Theme.operationResultCountSize); lineHeightMode: Text.FixedHeight; font.bold: true; color: Theme.text }
+                            Text { Layout.alignment: Qt.AlignHCenter; Layout.preferredHeight: Math.round(Theme.operationResultCountSize); text: metric.modelData.value; font.family: Theme.userDataFontFamily; font.pixelSize: Math.round(Theme.operationResultCountSize); verticalAlignment: Text.AlignVCenter; lineHeight: Math.round(Theme.operationResultCountSize); lineHeightMode: Text.FixedHeight; font.bold: true; color: Theme.text }
                         }
                         Rectangle {
                             visible: counts.columns > 1 && metric.index % counts.columns < counts.columns - 1 && metric.index < root.metrics.length - 1
@@ -131,7 +131,7 @@ ColumnLayout {
                     objectName: "resultError"
                     anchors.left: parent.left; anchors.right: parent.right; anchors.margins: 8; anchors.verticalCenter: parent.verticalCenter
                     iconSource: "qrc:/xdzip/assets/" + (Theme.dark ? "dark/" : "light/") + "status-warning.png"
-                    text: root.task.error || ""; labelSize: Math.round(Theme.operationResultNoteSize); iconSize: 20
+                    text: root.task.error || ""; userData: true; labelSize: Math.round(Theme.operationResultNoteSize); iconSize: 20
                 }
             }
         }
@@ -159,7 +159,7 @@ ColumnLayout {
                             Layout.fillWidth: true; wrapMode: Text.Wrap
                             visible: !root.entryEdit
                             text: root.task.externalReader ? root.savedCaption + "\n" + qsTrId("ui.92ccb53e91dc") : root.savedCaption
-                            font.family: !root.extractionSummary && !root.countSummary && root.entries.some(e => e.status === "completed") ? Theme.userDataFontFamily : Theme.uiFontFamily
+                            font.family: Theme.userDataFontFamily
                             font.pixelSize: Math.round(Theme.operationResultNoteSize); color: Theme.textSecondary
                         }
                     }
@@ -195,6 +195,7 @@ ColumnLayout {
             Text {
                 visible: root.expanded && (!root.entries.length || Number(root.task.omittedDetails) > 0)
                 Layout.fillWidth: true; wrapMode: Text.Wrap
+                font.family: root.entries.length ? Theme.userDataFontFamily : Theme.uiFontFamily
                 text: root.entries.length ? qsTrId("ui.c0e1b58aa792").arg(root.entries.length).arg(root.task.omittedDetails) : qsTrId("ui.aa3597f4a1f9")
                 font.pixelSize: Math.round(Theme.operationResultNoteSize); color: Theme.textSecondary
             }

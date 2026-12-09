@@ -75,8 +75,7 @@ Rectangle {
 
                 function showHistory() {
                     recentButton.forceActiveFocus(Qt.OtherFocusReason);
-                    history.paths = AppSettings.recentArchives();
-                    history.open();
+                    history.openRecent();
                 }
                 ArchiveAction {
                     id: openAction
@@ -156,6 +155,7 @@ Rectangle {
                 }
                 WelcomeRecentPopup {
                     id: history
+                    objectName: "toolbarRecentMenu"
                     parent: openGroup
                     focusReturn: recentButton
                     x: 0
@@ -257,7 +257,7 @@ Rectangle {
             leftPadding: Theme.mainSearchTextInset
             rightPadding: text.length ? Theme.mainUnits(42) : Theme.mainUnits(12)
             font.pixelSize: Theme.mainToolbarSize
-            font.family: text.length || inputMethodComposing ? Theme.userDataFontFamily : Theme.uiFontFamily
+            font.family: Theme.userDataFontFamily
             placeholderText: qsTrId("ui.1cd2322e6ab6")
             maximumLength: 256
             enabled: root.canSearch

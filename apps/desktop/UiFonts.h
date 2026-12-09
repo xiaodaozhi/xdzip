@@ -1,4 +1,5 @@
 #pragma once
+#include "UiFont.h"
 #include <QEvent>
 #include <QFontDatabase>
 #include <QFontMetricsF>
@@ -6,8 +7,11 @@
 #include <QGuiApplication>
 #include <QObject>
 #include <QRawFont>
+#include <QSet>
 #include <QTextLayout>
+#include <QThread>
 #include <QtQml/qqmlregistration.h>
+#include <memory>
 
 class UiFonts : public QObject {
     Q_OBJECT
@@ -21,10 +25,7 @@ class UiFonts : public QObject {
         QGuiApplication::instance()->installEventFilter(this);
     }
     QString systemFamily() const {
-        const auto family =
-            QGuiApplication::instance()->property("xdzipSystemFontFamily").toString();
-        return family.isEmpty() ? QFontDatabase::systemFont(QFontDatabase::GeneralFont).family()
-                                : family;
+        return systemUserDataFamily();
     }
     QString uiFamily() const {
         return QGuiApplication::font().family();
@@ -77,8 +78,11 @@ class UiFonts : public QObject {
         }
         return bounds;
     }
+
+    Q_INVOKABLE bool prepareRecentFonts(const QStringList &paths, qreal scale);
   signals:
     void uiFamilyChanged();
+    void recentFontsPrepared();
 
   protected:
     bool eventFilter(QObject *receiver, QEvent *event) override {
@@ -87,4 +91,8 @@ class UiFonts : public QObject {
             emit uiFamilyChanged();
         return QObject::eventFilter(receiver, event);
     }
+
+  private:
+    QSet<QChar::Script> m_preparedRecentScripts;
+    std::unique_ptr<QThread> m_recentFontWorker;
 };

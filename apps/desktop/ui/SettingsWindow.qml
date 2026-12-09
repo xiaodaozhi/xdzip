@@ -321,6 +321,7 @@ OperationWindow {
                         Layout.fillWidth: true
                         visible: AppSettings.error.length > 0
                         text: AppSettings.error
+                        font.family: Theme.userDataFontFamily
                         textFormat: Text.PlainText
                         color: Theme.menuDanger
                         font.pixelSize: Math.round(Theme.settingsNoteSize * Theme.fontScale)
@@ -498,6 +499,7 @@ OperationWindow {
                     PageNote {
                         visible: AppSettings.hasWallpaper
                         text: AppSettings.wallpaperName
+                        font.family: Theme.userDataFontFamily
                         color: Theme.text
                     }
                     PageNote { text: AppSettings.hasWallpaper ? qsTrId("wallpaper.applies") : qsTrId("wallpaper.none") }
@@ -584,6 +586,7 @@ OperationWindow {
                     }
                     Text {
                         text: qsTrId("wallpaper.percentage").arg(Math.round(wallpaperVisibility.value))
+                        font.family: Theme.userDataFontFamily
                         font.pixelSize: Math.round(Theme.settingsBodySize * Theme.fontScale)
                         color: Theme.text
                     }
@@ -637,7 +640,7 @@ OperationWindow {
                 value: root.shellIntegration ? root.shellIntegration.enabled : false
                 onSelectionRequested: value => root.shellIntegration.setEnabled(value)
             }
-            PageNote { visible: !!root.shellIntegration && root.shellIntegration.error.length > 0; text: root.shellIntegration ? root.shellIntegration.error : ""; color: Theme.menuDanger }
+            PageNote { visible: !!root.shellIntegration && root.shellIntegration.error.length > 0; text: root.shellIntegration ? root.shellIntegration.error : ""; font.family: Theme.userDataFontFamily; color: Theme.menuDanger }
             PageSeparator {}
             SettingsToggle {
                 Layout.fillWidth: true; objectName: "settingsTray"
@@ -936,7 +939,7 @@ OperationWindow {
                     ColumnLayout {
                         Layout.fillWidth: true
                         Text { text: "xdzip"; color: Theme.text; font.bold: true; font.pixelSize: Math.round(Theme.settingsTitleSize * Theme.fontScale) }
-                        PageNote { text: BuildInfo.version }
+                        PageNote { text: BuildInfo.version; font.family: Theme.userDataFontFamily }
                         PageNote { text: qsTrId("about.description") }
                         PageNote { visible: BuildInfo.channel !== "stable" || BuildInfo.dirty; text: (BuildInfo.channel !== "stable" ? qsTrId("about.development") : "") + (BuildInfo.dirty ? "\n" + qsTrId("about.modified") : "") }
                     }
@@ -956,6 +959,7 @@ OperationWindow {
                         id: updateStatus
                         objectName: "aboutUpdateStatus"
                         text: root.updateMessage()
+                        font.family: Theme.userDataFontFamily
                         Accessible.name: text
                         color: root.updateState === "error" || root.updateState === "recovery_required" ? Theme.menuDanger : Theme.textSecondary
                     }
@@ -1113,13 +1117,13 @@ OperationWindow {
                 GridLayout {
                     Layout.fillWidth: true; columns: 2; columnSpacing: 16; rowSpacing: 6
                     VersionLabel { objectName: "aboutLabel-version"; text: qsTrId("about.version") }
-                    PageNote { objectName: "aboutValue-1"; text: BuildInfo.version; color: Theme.text }
+                    PageNote { objectName: "aboutValue-1"; text: BuildInfo.version; font.family: Theme.userDataFontFamily; color: Theme.text }
                     VersionLabel { objectName: "aboutLabel-build"; text: qsTrId("about.build") }
-                    PageNote { text: String(BuildInfo.buildNumber); color: Theme.text }
+                    PageNote { text: String(BuildInfo.buildNumber); font.family: Theme.userDataFontFamily; color: Theme.text }
                     VersionLabel { objectName: "aboutLabel-revision"; text: qsTrId("about.revision") }
-                    PageNote { text: BuildInfo.revision === "unknown" ? qsTrId("about.unknown") : BuildInfo.revision; color: Theme.text }
+                    PageNote { text: BuildInfo.revision === "unknown" ? qsTrId("about.unknown") : BuildInfo.revision; font.family: Theme.userDataFontFamily; color: Theme.text }
                     VersionLabel { objectName: "aboutLabel-runtime"; text: qsTrId("about.runtime") }
-                    PageNote { objectName: "aboutValue-runtime"; text: "Qt " + BuildInfo.qtVersion + ", " + BuildInfo.platform + ", " + BuildInfo.architecture; color: Theme.text }
+                    PageNote { objectName: "aboutValue-runtime"; text: "Qt " + BuildInfo.qtVersion + ", " + BuildInfo.platform + ", " + BuildInfo.architecture; font.family: Theme.userDataFontFamily; color: Theme.text }
                 }
                 OperationButton {
                     objectName: "aboutCopy"

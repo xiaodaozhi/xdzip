@@ -22,6 +22,17 @@ inline void activateUiFont(const QString &locale) {
     QGuiApplication::setFont(font);
 }
 
+inline QString systemUserDataFamily() {
+    const auto family = QGuiApplication::instance()->property("xdzipSystemFontFamily").toString();
+    return family.isEmpty() ? QFontDatabase::systemFont(QFontDatabase::GeneralFont).family()
+                            : family;
+}
+
+inline QFont systemUserDataFont(QFont font) {
+    font.setFamily(systemUserDataFamily());
+    return font;
+}
+
 // Preserve the platform default before installing the shared interface font.
 inline bool installUiFont() {
     auto *application = QGuiApplication::instance();

@@ -99,6 +99,7 @@ MenuItem {
             anchors.rightMargin: content.hasStatus || content.hasShortcut || content.hasSubmenu ? content.gap : 0
             anchors.verticalCenter: parent.verticalCenter
             text: root.sequenceLabel
+            userData: true
             ink: Theme.menuSecondary
         }
         CommandMenuTag {

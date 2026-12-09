@@ -10,6 +10,7 @@ Button {
     property bool toolbarStyle: false
     property bool circular: false
     property bool tooltipEnabled: true
+    property bool userData: false
     property bool selected: false
     property bool appearanceEnabled: enabled
     readonly property bool darkAccentForeground: primary && appearanceEnabled && Theme.accentUsesDarkForeground
@@ -30,6 +31,7 @@ Button {
     CommandTooltip {
         requested: root.tooltipEnabled && root.hovered && !root.down
         text: root.explanation
+        userData: root.userData
     }
     property real labelSize: toolbarStyle ? Theme.mainToolbarSize : Theme.mainHeaderSize
     contentItem: Item {
@@ -60,6 +62,7 @@ Button {
                 height: parent.height
                 text: root.text
                 textFormat: Text.PlainText
+                font.family: root.userData ? Theme.userDataFontFamily : Theme.uiFontFamily
                 font.pixelSize: root.labelSize
                 font.weight: root.toolbarStyle ? Font.Medium : Font.Normal
                 color: !root.appearanceEnabled ? (root.primary ? Theme.accentDisabledText : Theme.textSecondary) : root.primary ? Theme.accentText : Theme.text

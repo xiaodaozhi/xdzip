@@ -73,6 +73,7 @@ OperationWindow {
                                     }
                                     Text {
                                         Layout.fillWidth: true
+                                        font.family: Theme.userDataFontFamily
                                         text: [root.report.entries ?? "", root.report.bytes === "unknown" ? qsTrId("ui.aa524057ccca") : root.report.bytes ?? "", root.report.findingCount ?? ""][statistic.index]
                                         textFormat: Text.PlainText
                                         elide: Text.ElideRight
@@ -91,6 +92,7 @@ OperationWindow {
                             Layout.fillWidth: true
                             visible: !!root.report.error
                             text: root.report.error || ""
+                            font.family: Theme.userDataFontFamily
                             textFormat: Text.PlainText
                             wrapMode: Text.Wrap
                             color: Theme.text

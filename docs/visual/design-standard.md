@@ -14,7 +14,7 @@ The content states retain existing properties-card width, height, radius, main-w
 
 ## Interface fonts and user data
 
-At Qt startup, capture the system default font family before installing the bundled Noto Sans SC derivative subset for fixed UI text. Filenames, archive and directory names, paths and messages or fields containing them prefer the captured family, with Qt/platform fallback for missing glyphs. Composite messages containing filenames may use the system font throughout; static placeholders and action text retain the UI font. Display, directory-tree width and drag-preview measurement use the corresponding same font. Font sizes still follow logical dimensions and accessibility scaling; system DPI does not alter component logical dimensions. Actual user-data glyphs and widths depend on the runtime platform; structural dimensions follow the same logical specification.
+At Qt startup, capture the system default font family before installing the bundled Noto Sans SC derivative subset for fixed UI text. All input fields, filenames, archive and directory names, paths, dynamic values and plain-text previews use the captured system font, including system glyph fallback. Messages that include dynamic data use the system font throughout. Fixed labels and action text use the bundled UI font. Display, directory-tree width and drag-preview measurement use the corresponding same font. Font sizes still follow logical dimensions and accessibility scaling; system DPI does not alter component logical dimensions. Actual user-data glyphs and widths depend on the runtime platform; structural dimensions follow the same logical specification.
 
 ## Units and density
 

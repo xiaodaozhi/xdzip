@@ -4,6 +4,7 @@ import QtQuick
 Rectangle {
     id: root
     property string text: ""
+    property bool userData: false
     property color ink: Theme.accentInk
     implicitWidth: label.implicitWidth + Theme.menuTagHorizontalInset * 2
     implicitHeight: label.implicitHeight + Theme.menuTagVerticalInset * 2
@@ -18,6 +19,7 @@ Rectangle {
         y: (root.height - height) / 2
         text: root.text
         textFormat: Text.PlainText
+        font.family: root.userData ? Theme.userDataFontFamily : Theme.uiFontFamily
         font.pixelSize: Theme.menuShortcutSize
         color: root.ink
     }

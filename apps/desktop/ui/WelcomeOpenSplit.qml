@@ -24,8 +24,7 @@ FocusScope {
 
     function showRecent() {
         disclosure.forceActiveFocus(Qt.OtherFocusReason);
-        recentMenu.paths = AppSettings.recentArchives();
-        recentMenu.open();
+        recentMenu.openRecent();
     }
 
     WelcomeAction {

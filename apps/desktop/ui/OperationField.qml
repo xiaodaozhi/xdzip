@@ -7,6 +7,7 @@ TextField {
     property bool framed: true
     // Show the resolved destination while retaining an editable base directory.
     property string previewText: ""
+    font.family: Theme.userDataFontFamily
     font.pixelSize: Math.round(Theme.operationBodySize * density)
     color: !root.activeFocus && root.previewText ? "transparent" : Theme.text
     placeholderTextColor: Theme.textSecondary

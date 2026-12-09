@@ -9,7 +9,7 @@ ComboBox {
     property real density: 1
     property bool numericOnly: false
     property var optionFonts: []
-    function optionFamily(index) { return root.optionFonts[index] || ""; }
+    function optionFamily(index) { return root.editable ? Theme.userDataFontFamily : root.optionFonts[index] || ""; }
     property string editPlaceholder: qsTrId("ui.2449d5ec999a")
     function activateOption(index) {
         if (!enabled || index < 0 || index >= count) return;
@@ -30,7 +30,7 @@ ComboBox {
         selectByMouse: root.editable
         validator: root.numericOnly ? digits : null
         maximumLength: root.numericOnly ? 20 : 32767
-        font: UiFonts.useFamily(root.font, root.editable ? "" : root.optionFamily(root.currentIndex))
+        font: UiFonts.useFamily(root.font, root.optionFamily(root.currentIndex))
         color: root.enabled ? Theme.text : Theme.textSecondary
         selectionColor: Theme.accent
         selectedTextColor: Theme.accentText
@@ -41,7 +41,7 @@ ComboBox {
             anchors.fill: parent
             visible: root.editable && !parent.text.length
             text: root.editPlaceholder
-            font: root.font
+            font: parent.font
             color: Theme.textSecondary
             verticalAlignment: Text.AlignVCenter
         }
@@ -62,7 +62,7 @@ ComboBox {
         pressed: root.down
         hovered: root.hovered
     }
-    FontMetrics { id: optionMetrics; font: root.font }
+    FontMetrics { id: optionMetrics; font: UiFonts.useFamily(root.font, root.optionFamily(-1)) }
     readonly property real widestOption: {
         const source = root.model;
         const currentFont = root.font;

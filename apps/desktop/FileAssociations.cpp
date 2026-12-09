@@ -1,5 +1,6 @@
 #include "FileAssociations.h"
 #include "BuildInfo.h"
+#include "NativeDialogPolicy.h"
 #include "UiText.h"
 #include "WindowsAssociationSettings.h"
 
@@ -236,10 +237,12 @@ void FileAssociations::requestChange(const QString &extension, bool enable) {
     QString desktopId = QStringLiteral("xdzip.desktop");
     setBusy(true);
     if (!enable) {
-        const QString choice =
-            QFileDialog::getOpenFileName(nullptr, systemDialogText("settings.chooseDefaultApp"),
-                                         QStringLiteral("/usr/share/applications"),
-                                         systemDialogText("settings.desktopApplications"));
+        QFileDialog dialog(nullptr, systemDialogText("settings.chooseDefaultApp"),
+                           QStringLiteral("/usr/share/applications"),
+                           systemDialogText("settings.desktopApplications"));
+        dialog.setFileMode(QFileDialog::ExistingFile);
+        const auto choice =
+            execOwnedFileDialog(dialog, nullptr) ? dialog.selectedFiles().value(0) : QString{};
         if (choice.isEmpty()) {
             setBusy(false);
             return;

@@ -271,6 +271,7 @@ OperationWindow {
                         text: qsTrId("archive.comment.bytes")
                             .arg(root.byteCount.toLocaleString(Qt.locale(), "f", 0))
                             .arg((65535).toLocaleString(Qt.locale(), "f", 0))
+                        font.family: Theme.userDataFontFamily
                         horizontalAlignment: Text.AlignRight
                         textFormat: Text.PlainText
                         color: root.byteCount > 65535 ? Theme.menuDanger : Theme.textSecondary

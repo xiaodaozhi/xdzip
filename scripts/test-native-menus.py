@@ -34,7 +34,7 @@ class MenuEvidenceTests(unittest.TestCase):
                                source=SOURCE, strict_windows=True)
 
     def test_complete_matrix_passes_and_generation_or_stage_forgery_fails(self):
-        self.assertEqual(len(self.records), 45)
+        self.assertEqual(len(self.records), 51)
         self.assertEqual(self.summary()['status'], 'passed')
         invalid = {field: 3 for field in self.contract['required_generation_fields']}
         invalid.update(capture_stage='GUI queued QScreen readback', shadow_same_frame=False,
@@ -70,7 +70,7 @@ class MenuEvidenceTests(unittest.TestCase):
             digest = hashlib.sha256(binary.read_bytes()).hexdigest()
             launcher = {'status': 'passed', 'full_source_sha': SOURCE, 'binary_sha256': digest,
                 'started_by_real_foreground_mouse_click': True, 'fresh_process_per_sample': True,
-                'menu_warmup': False, 'valid_samples': 45, 'records': self.records, 'failures': [],
+                'menu_warmup': False, 'valid_samples': len(self.records), 'records': self.records, 'failures': [],
                 'owned_child_launches': [{'sample': index + 1, 'menu': record['menu'],
                     'owned_child_pid': 4000 + index,
                     'binary_sha256': digest, 'binary_path_verified': True,
