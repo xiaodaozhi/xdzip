@@ -1059,12 +1059,14 @@ Item {
                                     objectName: "archiveFormatLabel"
                                     anchors.centerIn: parent
                                     text: reader.formatLabel || "ZIP"
+                                    font.family: Theme.userDataFontFamily
                                     font.pixelSize: Theme.mainSummarySize
                                     color: Theme.accentInk
                                 }
                             }
                             Text {
                                 text: reader.ready || root.archiveOperationVisible ? qsTrId("ui.569488175a99", Number(reader.archiveTotal)) : qsTrId("ui.7fe646004f2a")
+                                font.family: reader.ready || root.archiveOperationVisible ? Theme.userDataFontFamily : Theme.uiFontFamily
                                 color: Theme.textSecondary
                                 font.pixelSize: Theme.mainSummarySize
                             }
@@ -1458,6 +1460,7 @@ Item {
                             height: Theme.mainIconButtonSize
                             verticalAlignment: Text.AlignVCenter
                             text: reader.ready || root.archiveOperationVisible ? qsTrId("ui.569488175a99", Number(reader.total)) : ""
+                            font.family: Theme.userDataFontFamily
                             color: Theme.textSecondary
                             font.pixelSize: Theme.mainSummarySize
                         }
@@ -1875,7 +1878,7 @@ Item {
                                 anchors.leftMargin: table.columnLeftInset(cell.column, false)
                                 anchors.rightMargin: cell.column === 0 && cell.attention ? Theme.mainUnits(24) : table.columnRightInset(cell.column)
                                 text: cell.column === 1 || cell.column === 2 ? (cell.isDirectory ? "" : root.formatSize(cell.display)) : cell.display
-                                font.family: cell.column === 0 ? Theme.userDataFontFamily : Theme.uiFontFamily
+                                font.family: Theme.userDataFontFamily
                                 horizontalAlignment: cell.column === 1 || cell.column === 2 ? Text.AlignRight : Text.AlignLeft
                                 textFormat: Text.PlainText
                                 verticalAlignment: Text.AlignVCenter
@@ -2046,6 +2049,7 @@ Item {
                         Text {
                             objectName: "archiveEmptyDetail"
                             Layout.fillWidth: true
+                            font.family: reader.message.length ? Theme.userDataFontFamily : Theme.uiFontFamily
                             text: reader.message.length ? reader.message
                                 : reader.ready && reader.searchActive ? qsTrId("browser.emptySearchHint")
                                 : !reader.ready && !reader.browsingBusy ? qsTrId("ui.6a9e92783d20") : ""
@@ -2138,6 +2142,7 @@ Item {
                 Text {
                     objectName: "browserSelectionSummary"
                     Layout.fillWidth: true
+                    font.family: root.welcomeVisible ? Theme.uiFontFamily : Theme.userDataFontFamily
                     text: root.welcomeVisible ? qsTrId("ui.d43d21c6f28f") : qsTrId("ui.aeb126abb448", Number(reader.selectedCount)) + (reader.selectedCount && /^\d+$/.test(reader.selectedBytes) ? qsTrId("common.separator") + root.formatSize(reader.selectedBytes) : "")
                     color: statusbar.statusInk
                     font.pixelSize: root.welcomeVisible ? 11 * Theme.fontScale : Theme.mainStatusSize
@@ -2150,6 +2155,7 @@ Item {
                     labelSize: root.welcomeVisible ? 12 * Theme.fontScale : Theme.mainHeaderSize
                     glyphSize: Theme.mainTaskIconSize
                     asset: "task-list"
+                    userData: true
                     text: qsTrId("ui.76bbe94afbc9", Number(root.globalTasks.length))
                     explanation: qsTrId("ui.bba8ad73d43c").arg(root.globalActiveTaskCount)
                     onClicked: taskMenu.open()
@@ -2292,6 +2298,7 @@ Item {
                     Layout.fillWidth: true
                     elide: Text.ElideRight
                     text: root.archiveOperationVisible ? root.archiveOperationText.title : reader.browsingBusy ? qsTrId("ui.86b6d0d63062") : reader.toolbarError || reader.entryEditError || (reader.ready ? qsTrId("ui.332e65565b33") : qsTrId("ui.654a6e182ac7"))
+                    font.family: reader.toolbarError || reader.entryEditError ? Theme.userDataFontFamily : Theme.uiFontFamily
                     Accessible.name: text
                     color: reader.toolbarError || reader.entryEditError ? statusbar.dangerInk : statusbar.statusInk
                     font.pixelSize: Theme.mainStatusSize

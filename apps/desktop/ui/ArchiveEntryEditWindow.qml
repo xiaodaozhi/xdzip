@@ -25,7 +25,7 @@ OperationConfirmationWindow {
         return intent.includesDirectory ? question + "\n" + qsTrId("entry.edit.deleteDescendants")
                                         : question;
     }
-    messageUserData: !renaming && intent.count === 1
+    messageUserData: !renaming
     extraContent: renaming ? nameContent : null
 
     function configure(value: var) {

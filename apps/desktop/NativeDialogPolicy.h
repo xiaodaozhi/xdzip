@@ -1,4 +1,5 @@
 #pragma once
+#include "UiFont.h"
 #include <QFileDialog>
 #include <QGuiApplication>
 #include <QPointer>
@@ -10,6 +11,7 @@
 inline bool execOwnedFileDialog(QFileDialog &dialog, QWindow *caller) {
     const QPointer<QWindow> owner(caller ? caller : QGuiApplication::focusWindow());
     dialog.setWindowModality(Qt::ApplicationModal);
+    dialog.setFont(systemUserDataFont(dialog.font()));
     dialog.winId();
     if (owner)
         dialog.windowHandle()->setTransientParent(owner);

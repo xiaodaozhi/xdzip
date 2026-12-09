@@ -12,9 +12,11 @@ Popup {
     signal clearRequested
 
     readonly property int pageSize: Theme.welcomeRecentPageSize
-    readonly property bool hasMore: shownArchives.count < paths.length
+    property int shownCount: 0
+    property bool preparing: false
+    readonly property bool hasMore: shownCount < paths.length
     readonly property real rowHeight: Theme.menuRowHeight
-    readonly property int contentRowCount: Math.max(1, shownArchives.count + (hasMore ? 1 : 0))
+    readonly property int contentRowCount: preparing ? 1 : Math.max(1, shownCount + (hasMore ? 1 : 0))
     readonly property real footerGap: Theme.welcomeRecentFooterGap
     readonly property real availableInset: Theme.menuViewportInset
         + (parent?.Window.window?.WindowInsets.frameInset ?? 0)
@@ -32,13 +34,12 @@ Popup {
     x: parent.width - width
     y: placeAbove ? -height - Theme.mainPopupGap : parent.height + Theme.mainPopupGap
 
-    ListModel { id: shownArchives }
-
-    function appendPage() {
-        const first = shownArchives.count;
-        const end = Math.min(first + pageSize, paths.length);
-        for (let index = first; index < end; ++index)
-            shownArchives.append({archivePath: paths[index]});
+    function openRecent() {
+        const recent = AppSettings.recentArchives();
+        preparing = !UiFonts.prepareRecentFonts(recent, Theme.fontScale);
+        paths = recent;
+        shownCount = Math.min(pageSize, paths.length);
+        open();
     }
 
     function fitViewport() {
@@ -56,17 +57,19 @@ Popup {
     }
 
     function focusEntry(index) {
-        const row = index === shownArchives.count && hasMore ? moreRow : entries.itemAt(index);
+        viewport.positionViewAtIndex(index, ListView.Contain);
+        viewport.forceLayout();
+        const row = viewport.itemAtIndex(index);
         if (!row || !row.enabled)
             return;
-        const top = index * rowHeight;
-        viewport.contentY = Math.min(Math.max(viewport.contentY, top + rowHeight - viewport.height), top);
         focusedIndex = index;
         row.forceActiveFocus(Qt.TabFocusReason);
     }
 
     function handleNavigation(event) {
         if (!paths.length)
+            return;
+        if (preparing && event.key !== Qt.Key_Tab)
             return;
         switch (event.key) {
         case Qt.Key_Home:
@@ -97,18 +100,27 @@ Popup {
     }
 
     onAboutToShow: {
-        shownArchives.clear();
-        appendPage();
         fitViewport();
         focusedIndex = -1;
         viewport.cancelFlick();
-        viewport.contentY = 0;
+        viewport.positionViewAtBeginning();
     }
     onOpened: navigationScope.forceActiveFocus(Qt.PopupFocusReason)
     onClosed: if (focusReturn.visible && focusReturn.enabled && focusReturn.Window.window?.active)
         focusReturn.forceActiveFocus(Qt.PopupFocusReason)
     onRowHeightChanged: if (visible)
         fitViewport()
+    onContentRowCountChanged: if (visible)
+        fitViewport()
+    Connections {
+        target: UiFonts
+        function onRecentFontsPrepared() {
+            if (root.visible && root.preparing) {
+                root.preparing = !UiFonts.prepareRecentFonts(root.paths, Theme.fontScale);
+                viewport.positionViewAtBeginning();
+            }
+        }
+    }
     Connections {
         target: root.parent?.Window.window ?? null
         function onWidthChanged() { if (root.visible) root.fitViewport(); }
@@ -123,18 +135,20 @@ Popup {
         Accessible.name: qsTrId("desktop.recent")
         Keys.onPressed: event => root.handleNavigation(event)
 
-        Flickable {
+        ListView {
             id: viewport
             objectName: "welcomeRecentList"
-            readonly property int count: root.contentRowCount
             width: parent.width
             height: root.viewportHeight
-            contentWidth: width
-            contentHeight: root.contentRowCount * root.rowHeight
+            model: root.visible && !root.preparing && root.paths.length ? root.contentRowCount : 0
+            currentIndex: -1
+            keyNavigationEnabled: false
+            reuseItems: true
+            cacheBuffer: 0
             clip: true
             boundsBehavior: Flickable.StopAtBounds
             flickableDirection: Flickable.VerticalFlick
-            interactive: contentHeight > height
+            interactive: root.contentRowCount * root.rowHeight > height
 
             ScrollBar.vertical: ScrollBar {
                 id: scrollBar
@@ -142,64 +156,68 @@ Popup {
                 policy: viewport.interactive ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
             }
 
-            Column {
-                id: rows
+            delegate: CommandMenuItem {
+                id: entry
+                required property int index
+                readonly property string archivePath: index < root.shownCount ? root.paths[index] ?? "" : ""
+                readonly property bool loadMore: root.hasMore && index === root.shownCount
+                property bool pooled: false
+
+                objectName: loadMore ? "welcomeLoadMore" : "welcomeRecentEntry-" + index
                 width: viewport.width
-                CommandMenuItem {
-                    objectName: "welcomeEmptyRecent"
-                    width: rows.width
-                    height: root.rowHeight
-                    visible: !root.paths.length
-                    enabled: false
-                    text: qsTrId("desktop.emptyRecent")
-                }
-                Repeater {
-                    id: entries
-                    model: shownArchives
-                    delegate: CommandMenuItem {
-                        id: entry
-                        required property string archivePath
-                        required property int index
-                        objectName: "welcomeRecentEntry-" + index
-                        width: rows.width
-                        height: root.rowHeight
-                        text: archivePath.replace(/\\/g, "/").split("/").pop()
-                        accessibleLabel: archivePath
-                        userData: true
-                        asset: "file-archive"
-                        rightPadding: Theme.menuLabelInset + (viewport.interactive ? scrollBar.width : 0)
-                        onActiveFocusChanged: if (activeFocus) root.focusedIndex = index
-                        Keys.onReturnPressed: click()
-                        Keys.onEnterPressed: click()
-                        onClicked: {
-                            root.close();
-                            root.recentSelected(archivePath);
-                        }
-                        CommandTooltip {
-                            requested: entry.enabled && entry.hovered && !entry.down
-                            text: entry.archivePath
-                            userData: true
-                        }
+                height: root.rowHeight
+                enabled: loadMore || archivePath.length > 0
+                text: archivePath.length ? archivePath.replace(/\\/g, "/").split("/").pop()
+                    : loadMore ? qsTrId("welcome.recentLoadMore") : ""
+                accessibleLabel: archivePath
+                userData: archivePath.length > 0
+                asset: loadMore ? "chevron-down" : archivePath.length ? "file-archive" : ""
+                rightPadding: Theme.menuLabelInset + (viewport.interactive ? scrollBar.width : 0)
+                ListView.onPooled: pooled = true
+                ListView.onReused: pooled = false
+                onActiveFocusChanged: if (activeFocus) root.focusedIndex = index
+                Keys.onReturnPressed: click()
+                Keys.onEnterPressed: click()
+                onClicked: {
+                    if (loadMore) {
+                        const first = root.shownCount;
+                        root.shownCount = Math.min(first + root.pageSize, root.paths.length);
+                        root.focusEntry(first);
+                    } else {
+                        const path = archivePath;
+                        root.close();
+                        root.recentSelected(path);
                     }
                 }
-                CommandMenuItem {
-                    id: moreRow
-                    objectName: "welcomeLoadMore"
-                    width: rows.width
-                    height: root.rowHeight
-                    visible: root.hasMore
-                    text: qsTrId("welcome.recentLoadMore")
-                    asset: "chevron-down"
-                    onActiveFocusChanged: if (activeFocus) root.focusedIndex = shownArchives.count
-                    Keys.onReturnPressed: click()
-                    Keys.onEnterPressed: click()
-                    onClicked: {
-                        const first = shownArchives.count;
-                        root.appendPage();
-                        root.focusEntry(first);
+                Loader {
+                    active: !entry.pooled && entry.userData && entry.hovered
+                    sourceComponent: CommandTooltip {
+                        parent: entry
+                        requested: !entry.down
+                        text: entry.archivePath
+                        userData: true
                     }
                 }
             }
+        }
+
+        CommandMenuItem {
+            objectName: "welcomeEmptyRecent"
+            width: viewport.width
+            height: root.rowHeight
+            visible: !root.paths.length
+            enabled: false
+            text: qsTrId("desktop.emptyRecent")
+        }
+
+        BusyIndicator {
+            objectName: "welcomeRecentLoading"
+            anchors.centerIn: viewport
+            width: Theme.menuIconSize
+            height: width
+            visible: root.preparing
+            running: visible
+            Accessible.name: qsTrId("desktop.recent")
         }
 
         MouseArea {
@@ -211,8 +229,8 @@ Popup {
                     return;
                 const travel = event.pixelDelta.y || event.angleDelta.y * root.rowHeight / 40;
                 viewport.cancelFlick();
-                viewport.contentY = Math.max(0, Math.min(viewport.contentY - travel,
-                    viewport.contentHeight - viewport.height));
+                viewport.contentY = Math.max(viewport.originY, Math.min(viewport.contentY - travel,
+                    viewport.originY + viewport.contentHeight - viewport.height));
             }
         }
 

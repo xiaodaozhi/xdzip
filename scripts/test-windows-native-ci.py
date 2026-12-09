@@ -620,7 +620,7 @@ class HostedMenuTests(unittest.TestCase):
         for key in ('real_user_click', 'manual_native_acceptance', 'reference_performance_approved', 'physical_dual_monitor_tested'):
             self.assertIs(report[key], False)
 
-    def test_real_runner_collects_separate_pilot_and_complete_45_after_only_timing_failure(self):
+    def test_real_runner_collects_separate_pilot_and_complete_matrix_after_only_timing_failure(self):
         calls = []
         def owned(command, env, directory, tests, source, binary, timeout):
             calls.append(command)
@@ -635,11 +635,12 @@ class HostedMenuTests(unittest.TestCase):
                 mock.patch.object(driver.menus.platform, 'processor', return_value='test'), \
                 mock.patch.object(driver, 'run_owned', side_effect=owned):
             code, report = driver.execute(self.tests, self.directory, SOURCE, self.binary)
-        self.assertEqual(len(calls), 46)
+        matrix_size = len(self.contract['cases']) * self.contract['repetitions']
+        self.assertEqual(len(calls), 1 + matrix_size)
         self.assertEqual(code, 1)
         self.assertEqual(report['pilot']['status'], 'failed')
         self.assertEqual(report['matrix']['status'], 'passed')
-        self.assertEqual(len(report['matrix']['records']), 45)
+        self.assertEqual(len(report['matrix']['records']), matrix_size)
         self.assertTrue(report['capture_complete'])
         self.assertFalse(report['strict_menu_contract_passed'])
 

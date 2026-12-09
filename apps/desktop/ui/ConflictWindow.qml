@@ -72,9 +72,9 @@ OperationWindow {
                                     anchors.fill: parent; anchors.margins: root.unit(16); spacing: root.unit(12)
                                     Image { Layout.alignment: Qt.AlignHCenter; Layout.preferredWidth: root.unit(60); Layout.preferredHeight: root.unit(60); source: AssetLibrary.fileIcon(root.task.promptName || "", false, true) }
                                     Text { Layout.fillWidth: true; text: comparisonCard.modelData; font.pixelSize: Math.round(root.unit(Theme.operationBodySize)); font.bold: true; color: Theme.text; horizontalAlignment: Text.AlignHCenter }
-                                    Text { Layout.fillWidth: true; text: root.sizeFormatter(comparisonCard.index === 0 ? root.task.existingBytes || "0" : root.task.incomingBytes || "0"); font.pixelSize: Math.round(root.unit(Theme.operationBodySize)); color: Theme.textSecondary; horizontalAlignment: Text.AlignHCenter }
+                                    Text { Layout.fillWidth: true; font.family: Theme.userDataFontFamily; text: root.sizeFormatter(comparisonCard.index === 0 ? root.task.existingBytes || "0" : root.task.incomingBytes || "0"); font.pixelSize: Math.round(root.unit(Theme.operationBodySize)); color: Theme.textSecondary; horizontalAlignment: Text.AlignHCenter }
                                     Text { Layout.fillWidth: true; text: qsTrId("ui.2cbced881b2d"); color: Theme.textSecondary; font.pixelSize: Theme.operationSupportFontSize; horizontalAlignment: Text.AlignHCenter }
-                                    Text { Layout.fillWidth: true; text: comparisonCard.index === 0 ? root.task.existingModified || "" : root.task.incomingModified || ""; font.pixelSize: Theme.operationSupportFontSize; color: Theme.text; horizontalAlignment: Text.AlignHCenter }
+                                    Text { Layout.fillWidth: true; font.family: Theme.userDataFontFamily; text: comparisonCard.index === 0 ? root.task.existingModified || "" : root.task.incomingModified || ""; font.pixelSize: Theme.operationSupportFontSize; color: Theme.text; horizontalAlignment: Text.AlignHCenter }
                                 }
                             }
                         }

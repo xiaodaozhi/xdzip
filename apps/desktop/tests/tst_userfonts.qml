@@ -39,6 +39,13 @@ Item {
         objectName: "filenameMenu"
         text: "文件稻草.zip"; userData: true
     }
+    Ui.OperationField { id: field; y: 455; width: 200 }
+    Ui.OperationSelect {
+        id: select
+        y: 505; width: 200; editable: true
+        model: ["64", "128"]
+    }
+    Ui.TaskMetric { id: metric; y: 560; width: 200; heading: "已处理"; value: "１２８ MB" }
 
     TestCase {
         name: "UserDataFonts"; when: windowShown
@@ -71,6 +78,16 @@ Item {
             compare(card.valueItem.font.family, Ui.Theme.uiFontFamily);
             menuEntry.userData = false;
             compare(findChild(menuEntry, "filenameMenuLabel").font.family, Ui.Theme.uiFontFamily);
+        }
+
+        function test_input_and_value_use_system_font() {
+            compare(field.font.family, Ui.Theme.userDataFontFamily);
+            compare(select.contentItem.font.family, Ui.Theme.userDataFontFamily);
+            field.text = "한국어 / 日本語 😀";
+            select.editText = "256";
+            compare(field.font.family, Ui.Theme.userDataFontFamily);
+            compare(select.contentItem.font.family, Ui.Theme.userDataFontFamily);
+            compare(findChild(metric, "taskMetricValue").font.family, Ui.Theme.userDataFontFamily);
         }
     }
 }

@@ -122,11 +122,11 @@ Item {
         function test_search_font_follows_user_text() {
             const search = findChild(toolbar, "archiveSearch");
             search.clear();
-            compare(search.font.family, Ui.Theme.uiFontFamily);
+            compare(search.font.family, Ui.Theme.userDataFontFamily);
             search.text = "稻草/日本語";
             compare(search.font.family, Ui.Theme.userDataFontFamily);
             search.clear();
-            compare(search.font.family, Ui.Theme.uiFontFamily);
+            compare(search.font.family, Ui.Theme.userDataFontFamily);
         }
     }
 }

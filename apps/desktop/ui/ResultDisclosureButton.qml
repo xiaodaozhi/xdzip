@@ -26,6 +26,6 @@ AbstractButton {
         }
         Text { text: qsTrId("ui.607c38a015ea"); font.pixelSize: Math.round(Theme.operationResultBodySize); font.bold: true; color: Theme.text }
         Item { Layout.fillWidth: true }
-        Text { text: qsTrId("ui.55571e4a91ac", Number(root.recordCount)); font.pixelSize: Math.round(Theme.operationResultNoteSize); color: Theme.textSecondary }
+        Text { text: qsTrId("ui.55571e4a91ac", Number(root.recordCount)); font.family: Theme.userDataFontFamily; font.pixelSize: Math.round(Theme.operationResultNoteSize); color: Theme.textSecondary }
     }
 }

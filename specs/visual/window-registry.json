@@ -1,6 +1,7 @@
 {
   "schema_version": 1,
   "units": "Qt device-independent pixels and CSS pixels",
+  "dynamic_text_font_policy": "所有产品窗口的输入控件、文件名、路径、动态值和文本预览使用系统字体及其字形回退。文本按照实际字体量测，仍使用各窗口和菜单既有逻辑尺寸。",
   "empty_value_policy": "所有窗口的空值字段留白，不显示破折号占位；已有尺寸依据、密度和高保真入口保持不变。主窗口和独立属性窗口的修改日期显示到秒，列表仍只显示日期。",
   "footer_policy": "固定底栏只显示操作按钮。必要的说明放在可滚动正文末尾，字号与图标按 operation.support。历史原稿保留其原始布局，当前参考见 footer_design。",
   "footer_design": "design/hifi/screens/preflight-body-note-light.png",
@@ -25,6 +26,7 @@
     "Browser": {
       "parent": "ApplicationWindow",
       "role": "main",
+      "recent_menu_policy": "起始页和工具栏共享历史菜单。每页加入 20 项并按需创建可见行，内部滚动，清空按钮固定在底部。系统字形在后台准备时显示加载状态，菜单仍可关闭或清空。",
       "width": "Theme.mainWindowWidth + (linuxFrame.wayland ? 0 : 2 * linuxShadowMargin)",
       "linux_frame_policy": "Ubuntu X11 and native Wayland integrate window controls in the titlebar. Normal windows have an antialiased outline and rounded corners. On Wayland the Qt platform plugin adds the client shadow margins outside the standard content geometry, and the input region excludes those margins. X11 reserves the same shadow margins when composition and input shaping are available. Maximized and fullscreen windows have square corners and no outline or shadow.",
       "linux_frame_design": "design/hifi/screens/main-capsule-light.png",

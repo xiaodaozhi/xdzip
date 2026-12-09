@@ -7,6 +7,7 @@ RowLayout {
     property real lineFactor: 1.5
     property real labelSize: Theme.secondarySize
     property real iconSize: Theme.iconSize
+    property bool userData: false
     required property string text
     readonly property alias iconItem: icon
     readonly property alias labelItem: label
@@ -28,6 +29,7 @@ RowLayout {
         textFormat: Text.PlainText
         wrapMode: Text.Wrap
         color: Theme.textSecondary
+        font.family: root.userData ? Theme.userDataFontFamily : Theme.uiFontFamily
         font.pixelSize: root.labelSize
         lineHeight: Math.round(root.labelSize * root.lineFactor)
         lineHeightMode: Text.FixedHeight

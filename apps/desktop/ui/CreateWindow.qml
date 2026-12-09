@@ -199,6 +199,7 @@ OperationWindow {
                                 Layout.fillWidth: true
                                 iconSource: root.targetReady ? "qrc:/xdzip/assets/success-large.png" : (Theme.dark ? "qrc:/xdzip/assets/info-dark.png" : "qrc:/xdzip/assets/info-light.png")
                                 text: root.targetReady ? qsTrId("ui.059a6ea7ca12") : root.controller.creationTargetCheck.checking ? qsTrId("ui.2ae4afff62f1") : root.controller.creationTargetCheck.error || qsTrId("ui.cef0425c5413")
+                                userData: !root.targetReady && !!root.controller.creationTargetCheck.error
                                 labelSize: Theme.operationCreateNoteSize
                                 iconSize: 19.2
                             }
@@ -366,6 +367,7 @@ OperationWindow {
                         Layout.fillWidth: true
                         visible: root.controller.creationError.length > 0
                         text: root.controller.creationError
+                        font.family: Theme.userDataFontFamily
                         textFormat: Text.PlainText
                         wrapMode: Text.Wrap
                         color: Theme.menuDanger

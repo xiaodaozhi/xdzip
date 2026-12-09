@@ -151,6 +151,7 @@ OperationWindow {
                                             verticalAlignment: Text.AlignVCenter
                                             textFormat: Text.PlainText
                                             text: progress.indeterminate ? qsTrId("ui.d80cf5192559") : Math.floor(progress.value * 100) + "%"
+                                            font.family: progress.indeterminate ? Theme.uiFontFamily : Theme.userDataFontFamily
                                             font.pixelSize: Math.round(progress.indeterminate ? Theme.taskProgressUnknownSize : Theme.taskProgressPercentageSize)
                                             font.weight: Font.DemiBold
                                             font.features: ({ "tnum": 1 })
@@ -181,8 +182,8 @@ OperationWindow {
                             }
                             GridLayout {
                                 Layout.fillWidth: true; columns: root.largeType ? 1 : 2; rowSpacing: root.unit(8)
-                                Text { Layout.fillWidth: true; Layout.preferredHeight: Math.max(1, lineCount) * lineHeight; lineHeight: Math.round(root.unit(Theme.operationProgressBodyLineHeight) * Theme.fontScale); lineHeightMode: Text.FixedHeight; objectName: "processedLabel"; text: root.processedSummary; textFormat: Text.PlainText; font.pixelSize: Math.round(root.unit(Theme.operationBodySize)); color: Theme.textSecondary; wrapMode: Text.Wrap }
-                                Text { Layout.preferredHeight: lineHeight; lineHeight: Math.round(root.unit(Theme.operationProgressBodyLineHeight) * Theme.fontScale); lineHeightMode: Text.FixedHeight; text: root.fileCountSummary; textFormat: Text.PlainText; font.pixelSize: Math.round(root.unit(Theme.operationBodySize)); color: Theme.textSecondary }
+                                Text { Layout.fillWidth: true; Layout.preferredHeight: Math.max(1, lineCount) * lineHeight; lineHeight: Math.round(root.unit(Theme.operationProgressBodyLineHeight) * Theme.fontScale); lineHeightMode: Text.FixedHeight; objectName: "processedLabel"; text: root.processedSummary; textFormat: Text.PlainText; font.family: Theme.userDataFontFamily; font.pixelSize: Math.round(root.unit(Theme.operationBodySize)); color: Theme.textSecondary; wrapMode: Text.Wrap }
+                                Text { Layout.preferredHeight: lineHeight; lineHeight: Math.round(root.unit(Theme.operationProgressBodyLineHeight) * Theme.fontScale); lineHeightMode: Text.FixedHeight; text: root.fileCountSummary; textFormat: Text.PlainText; font.family: Theme.userDataFontFamily; font.pixelSize: Math.round(root.unit(Theme.operationBodySize)); color: Theme.textSecondary }
                             }
                             Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.taskBorder }
                             GridLayout {
@@ -200,11 +201,11 @@ OperationWindow {
                         singleLine: !root.terminal
                         heading: root.terminal ? root.checking ? qsTrId("ui.7c5569c38a3c") : qsTrId("ui.bb7ef73495dd") : qsTrId("ui.33e19add5200")
                         value: root.checking && root.terminal ? root.resultSummary : root.outcomeUncertain ? qsTrId("ui.e43731762133") : root.terminal ? root.resultSummary : root.currentFile
-                        valueUserData: !root.terminal && !root.outcomeUncertain && root.currentFileUserData
+                        valueUserData: root.terminal ? root.resultSummary.length > 0 : !root.outcomeUncertain && root.currentFileUserData
                         iconSource: root.terminal ? "qrc:/xdzip/assets/" + (root.taskStatus === "succeeded" ? "success-large" : root.taskStatus === "cancelled" ? "cancelled-large" : "document-warning") + ".png" : AssetLibrary.fileIcon(root.currentFile, root.currentFile.endsWith("/"), false)
                     }
                     Text { objectName: "checkFailureEntry"; Layout.fillWidth: true; visible: root.checking && root.terminal && root.taskStatus !== "succeeded" && !!root.currentFile; text: qsTrId("integrity.stoppedAt").arg(root.currentFile); textFormat: Text.PlainText; color: Theme.textSecondary; wrapMode: Text.Wrap; font.family: root.currentFileUserData ? Theme.userDataFontFamily : Theme.uiFontFamily; font.pixelSize: Math.round(root.unit(Theme.operationNoteSize)) }
-                    Text { Layout.fillWidth: true; visible: !!root.errorSummary; text: root.errorSummary; textFormat: Text.PlainText; color: Theme.menuDanger; wrapMode: Text.Wrap; font.pixelSize: Math.round(root.unit(Theme.operationNoteSize)) }
+                    Text { Layout.fillWidth: true; visible: !!root.errorSummary; text: root.errorSummary; textFormat: Text.PlainText; font.family: Theme.userDataFontFamily; color: Theme.menuDanger; wrapMode: Text.Wrap; font.pixelSize: Math.round(root.unit(Theme.operationNoteSize)) }
                     Text { Layout.fillWidth: true; visible: root.cleanupWarning; text: qsTrId("ui.6739af981bf5"); color: Theme.menuDanger; wrapMode: Text.Wrap; font.pixelSize: Math.round(root.unit(Theme.operationNoteSize)) }
                     InfoRow { id: timingHint; Layout.fillWidth: true; text: qsTrId("ui.77ec1e1ef2e8"); labelSize: Math.round(root.unit(Theme.operationMetricLabelSize)); lineFactor: 1.4; iconSize: Theme.operationSupportIconSize }
                 }

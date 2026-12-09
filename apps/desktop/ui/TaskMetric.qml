@@ -23,10 +23,12 @@ Item {
     }
     Text {
         id: metric
+        objectName: "taskMetricValue"
         width: parent.width
         y: headingLabel.height + 5 * root.density
         text: root.value
         textFormat: Text.PlainText
+        font.family: Theme.userDataFontFamily
         font.pixelSize: root.valueSize
         lineHeight: Math.round(root.valueSize * 1.26)
         lineHeightMode: Text.FixedHeight

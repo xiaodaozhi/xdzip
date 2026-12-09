@@ -41,6 +41,7 @@ Rectangle {
             }
             Text {
                 visible: root.entry.size !== null && root.entry.size !== undefined
+                font.family: Theme.userDataFontFamily
                 text: Number(root.entry.size) >= 1000000 ? (Number(root.entry.size) / 1000000).toFixed(1) + " MB" : Number(root.entry.size) >= 1000 ? (Number(root.entry.size) / 1000).toFixed(1) + " KB" : root.entry.size + " B"
                 font.pixelSize: Math.round(Theme.operationResultNoteSize); color: Theme.textSecondary
                 lineHeight: Math.round(16 * Theme.fontScale); lineHeightMode: Text.FixedHeight
@@ -52,6 +53,7 @@ Rectangle {
         }
         Text {
             id: statusLabel
+            font.family: root.showReason || root.entry.statusLabel ? Theme.userDataFontFamily : Theme.uiFontFamily
             text: root.showReason ? root.reason : root.entry.statusLabel || (root.incomplete ? qsTrId("ui.6707de42c29d") : root.entry.status === "skipped" ? qsTrId("ui.71e95b289aad") : qsTrId("ui.f28461bb49c8"))
             textFormat: Text.PlainText; wrapMode: Text.Wrap
             Layout.maximumWidth: Math.max(88, root.width * 0.3)
