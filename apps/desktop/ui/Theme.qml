@@ -544,6 +544,7 @@ QtObject {
     readonly property color wallpaperDarkAccentInk: "#8AAFFF"
     readonly property real wallpaperGlassTint: dark ? 0.76 : 0.7
     readonly property color wallpaperGlassDangerInk: dark ? "#FFC8D1" : "#741727"
+    readonly property real wallpaperGlassDividerOpacity: 0.15
     readonly property real wallpaperCreateTint: dark ? 0.73 : 0.66
     readonly property real wallpaperDropTint: dark ? 0.76 : 0.63
     readonly property real wallpaperDropBorderWidth: 1

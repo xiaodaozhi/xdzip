@@ -46,6 +46,7 @@
   "drop_gap": 16,
   "wallpaper": {
     "glass_tint_opacity": [0.7, 0.76],
+    "glass_divider_opacity": 0.15,
     "glass_danger_ink": ["#741727", "#FFC8D1"],
     "create_tint_opacity": [0.66, 0.73],
     "drop_tint_opacity": [0.63, 0.76],
