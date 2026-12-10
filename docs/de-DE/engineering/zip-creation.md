@@ -40,7 +40,7 @@ Verwendet werden die M3-geprüfte Verzeichnisautorisierung, privates Staging auf
 
 Beim Prüfen eines freigegebenen Windows-Ziels erstellt und entfernt XDZip einen geschützten Arbeitsbereich. Wenn bereits eine gewöhnliche Datei mit dem gewünschten Namen existiert, wählen Sie einen neuen Namen oder behalten Sie die bestehende Datei.
 
-macOS-Erstellungsausgaben verwenden die [erweiterte M3-ACL-Grenze](zip-safe-extraction.md#macos-扩展-acl-控制): Deny- und Lese-ACLs ohne externe Änderungsbefugnis sind zulässig, externe effektive oder nur vererbbare Änderungsrechte nicht. Zielwurzeln, Staging-Verzeichnisse, neue Eltern und bestehende Ausgaben werden nach gemeinsamen Regeln geprüft. Benutzer-ACLs werden nicht umgeschrieben und das Verbergen des Archivinhalts vor vorhandenen Lesefreigabekonten nicht zugesagt.
+macOS unterstützt auch [ausdrücklich gewählte freigegebene Ziele auf lokalem APFS](zip-safe-extraction.md#macos-shared-output). Geprüfte neue Archive können dort gespeichert werden. Bei Namenskonflikten bleibt das vorhandene Archiv erhalten oder das neue erhält einen anderen Namen.
 
 Ohne Teilung speichert eine Erstellungsaufgabe ein ZIP als Ganzes. Abbruch vor Prüfung oder Speichern entfernt bekannte Staging-Dateien und bewahrt bestehende Archive; bereits geschriebene Eingabeeinträge zählen nicht als gespeicherte Dateien. Abbruch und abschließender Commit teilen das bestehende Gate: Vor einer Commit-Erlaubnis gewinnt der Abbruch, danach das Ergebnis des gesamten Commits. Abbruch nach erfolgreichem Commit ändert den Erfolg nicht in abgebrochen. Ein Bereinigungsfehler behält wiederherstellbare Daten mit Warnung und löscht keine unbekannten Staging-Verzeichnisse.
 

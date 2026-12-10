@@ -88,7 +88,7 @@ update targets the current installation. A standalone CLI updates only the CLI; 
 
 The CLI uses fixed public GitHub Releases, channel, and monotonic build rules. Three-platform CLI assets use separate cli-release.json and cli-release.json.sig; the embedded public key verifies raw bytes before size and SHA-256 checks. Missing signatures or untrusted keys provide only manual acquisition information; an invalid signature fails explicitly. The six-package desktop release.json does not include CLI entries, and older clients continue using the original protocol.
 
-On Windows, `xdzip update --download --output` can save to an ordinary local NTFS directory with shared write permissions. XDZip verifies the package before publishing it with its manifest and signature. If any of the three names is taken, the download preserves the existing files.
+On Windows, `xdzip update --download --output` can save to an ordinary local NTFS directory with shared write permissions. XDZip verifies the package before publishing it with its manifest and signature. If any of the three names is taken, the download preserves the existing files. On macOS, an explicit download can also save to an eligible [shared local APFS directory](zip-safe-extraction.md#macos-shared-output).
 
 Networking uses system certificates and reads standard proxy environment variables by default. --proxy selects a credential-free HTTP/SOCKS5 proxy; --no-proxy connects directly; --mirror selects an HTTPS prefix without credentials, query, or fragment. Original GitHub URLs, redirect hosts, response sizes, timeouts, and download budgets remain bounded. Network, TLS, offline, rate-limit, and no-compatible-new-version outcomes are reported separately; there is no automatic polling or retry.
 

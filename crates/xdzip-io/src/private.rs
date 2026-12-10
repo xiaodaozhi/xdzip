@@ -84,6 +84,9 @@ pub(crate) fn preserve_archive_access(source: &File, stage: &File) -> Result<(),
 }
 
 #[cfg(target_os = "macos")]
+pub(crate) use macos::preserve_archive_acl;
+
+#[cfg(target_os = "macos")]
 #[allow(unsafe_code)]
 mod macos {
     use super::*;
@@ -94,7 +97,9 @@ mod macos {
     // macOS exposes extended ACLs through acl_get_fd_np, but libc does not
     // provide a portable Rust abstraction for this platform-specific API.
     unsafe extern "C" {
+        fn acl_init(count: c_int) -> *mut c_void;
         fn acl_get_fd_np(fd: c_int, acl_type: c_int) -> *mut c_void;
+        fn acl_set_fd_np(fd: c_int, acl: *mut c_void, acl_type: c_int) -> c_int;
         fn acl_valid(acl: *mut c_void) -> c_int;
         fn acl_get_entry(acl: *mut c_void, entry_id: c_int, entry: *mut *mut c_void) -> c_int;
         fn acl_get_tag_type(entry: *mut c_void, tag: *mut c_int) -> c_int;
@@ -158,7 +163,7 @@ mod macos {
         Ok(kind == ID_TYPE_UID && id == rustix::process::geteuid().as_raw())
     }
 
-    pub(super) fn check_acl(file: &File, confidential: bool) -> Result<(), OutputError> {
+    fn read_acl(file: &File) -> Result<Option<Allocation>, OutputError> {
         // SAFETY: the descriptor stays borrowed and live; this returns an owned
         // ACL snapshot, not pointers into filesystem state that can be mutated.
         let acl = unsafe { acl_get_fd_np(file.as_raw_fd(), ACL_TYPE_EXTENDED) };
@@ -167,12 +172,42 @@ mod macos {
             // another native call can overwrite the failed query's error.
             let errno = unsafe { *__error() };
             return if errno == libc::ENOENT || errno == libc::ENODATA {
-                Ok(())
+                Ok(None)
             } else {
                 Err(OutputError::UnsafeTarget)
             };
         }
-        let acl = Allocation(acl);
+        Ok(Some(Allocation(acl)))
+    }
+
+    pub(crate) fn preserve_archive_acl(source: &File, stage: &File) -> Result<(), OutputError> {
+        let acl = match read_acl(source)? {
+            Some(acl) => acl,
+            None if read_acl(stage)?.is_none() => return Ok(()),
+            None => {
+                // SAFETY: zero requests a new empty ACL, owned by this function.
+                let empty = unsafe { acl_init(0) };
+                if empty.is_null() {
+                    return Err(OutputError::UnsafeTarget);
+                }
+                Allocation(empty)
+            }
+        };
+        // SAFETY: the ACL is a live native allocation and the stage descriptor
+        // is borrowed. Preserve inherited entries as well as explicit entries.
+        // Only the replacement in the verified private workspace is changed.
+        if unsafe { acl_valid(acl.0) } != 0
+            || unsafe { acl_set_fd_np(stage.as_raw_fd(), acl.0, ACL_TYPE_EXTENDED) } != 0
+        {
+            return Err(OutputError::UnsafeTarget);
+        }
+        acl.release()
+    }
+
+    pub(super) fn check_acl(file: &File, confidential: bool) -> Result<(), OutputError> {
+        let Some(acl) = read_acl(file)? else {
+            return Ok(());
+        };
         // SAFETY: this live ACL was allocated by acl_get_fd_np. Validate before
         // using Darwin's EINVAL end-of-iteration convention below.
         if unsafe { acl_valid(acl.0) } != 0 {

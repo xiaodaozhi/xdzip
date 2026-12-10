@@ -84,7 +84,7 @@ update 针对当前安装，独立 CLI 只升级 CLI，桌面包内的 CLI 更�
 
 CLI 使用固定公开 GitHub Releases、渠道与单调 build 规则。CLI 三平台资产使用单独的 cli-release.json 与 cli-release.json.sig，内置公钥验证原始字节，再检查大小与 SHA-256。缺签名或未受信密钥只提供人工获取信息，错误签名明确失败。桌面六包 release.json 不加入 CLI 条目，旧客户端继续使用原协议。
 
-在 Windows 上，`xdzip update --download --output` 可以保存到具有共享写入权限的本地 NTFS 普通目录。XDZip 验证下载包后再发布包、清单和签名。三个文件名中有任何一个已被占用时，下载会保留已有文件。
+在 Windows 上，`xdzip update --download --output` 可以保存到具有共享写入权限的本地 NTFS 普通目录。XDZip 验证下载包后再发布包、清单和签名。三个文件名中有任何一个已被占用时，下载会保留已有文件。 在 macOS 上，显式下载也可以保存到符合条件的[本地 APFS 共享目录](zip-safe-extraction.md#macos-shared-output)。
 
 网络使用系统证书，默认读取标准代理环境变量，--proxy 选择无凭据 HTTP／SOCKS5，--no-proxy 直连，--mirror 选择无凭据、无查询和片段的 HTTPS 前缀。原始 GitHub 地址、重定向主机、响应大小、超时和下载预算继续有界。网络、TLS、离线、限流与无兼容新版本分别报告，不自动轮询或重试。
 

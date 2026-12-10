@@ -40,7 +40,7 @@ Use M3-verified directory authorization, private same-volume staging, and whole-
 
 In a shared Windows destination, checking the location creates and removes a protected workspace. If an ordinary file already uses the requested name, choose a new name or keep the existing file.
 
-macOS creation output reuses the [M3 extended ACL boundary](zip-safe-extraction.md#macos-扩展-acl-控制), permitting deny/read-only ACLs that grant no external modification authority while rejecting external effective or inheritance-only modification permissions. Check destination roots, staging directories, new parents, and existing outputs under shared rules. Do not rewrite user ACLs or promise to hide archive content from existing read-only shared accounts.
+macOS also supports [explicitly selected shared local APFS output](zip-safe-extraction.md#macos-shared-output). Verified new archives can be saved there. Keep existing archives or choose a new name.
 
 Without splitting, a creation task saves one ZIP as a whole. Cancellation before verification or saving removes known staging files and preserves existing archives; already written input entries cannot be counted as saved files. Cancellation and final commit share the existing gate: cancellation wins before a commit permit; after the permit, the whole commit outcome wins. Cancellation after successful commit does not change success to canceled. Cleanup failure retains recoverable materials with a warning and does not delete unfamiliar staging directories.
 

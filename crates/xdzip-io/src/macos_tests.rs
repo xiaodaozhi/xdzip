@@ -2,6 +2,7 @@ use crate::tests::{Owned, path};
 use crate::{Grant, OutputError};
 use std::fs;
 use std::io::Write;
+use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::Path;
 
 // Change only owned fixtures, using the native system tool rather than the
@@ -31,6 +32,115 @@ fn acl_listing(target: &Path) -> Vec<u8> {
         .flatten()
         .copied()
         .collect()
+}
+
+#[test]
+fn shared_apfs_outputs_require_intent_and_do_not_inherit_write_acl() {
+    for inheriting_acl in [false, true] {
+        let root = Owned::new();
+        let destination = &root.0;
+        if inheriting_acl {
+            add_acl(
+                destination,
+                "group:everyone allow list,search,add_file,add_subdirectory,delete_child,file_inherit,directory_inherit",
+            );
+        } else {
+            fs::set_permissions(destination, fs::Permissions::from_mode(0o770)).unwrap();
+        }
+        let before = acl_listing(destination);
+        fs::write(destination.join("os-control"), b"the OS permits creation").unwrap();
+        fs::remove_file(destination.join("os-control")).unwrap();
+        assert!(matches!(
+            Grant::for_creation(destination),
+            Err(OutputError::UnsafeTarget)
+        ));
+        let grant = Grant::for_selected_creation(destination).unwrap();
+        assert!(!grant.allows_replacement());
+        let mut workspace = grant.workspace(601).unwrap();
+        let (staging, _) = workspace.input_exclusion();
+        assert!(!staging.starts_with(destination));
+        assert_eq!(
+            fs::metadata(&staging).unwrap().permissions().mode() & 0o777,
+            0o700
+        );
+        let mut stage = workspace.stage().unwrap();
+        stage.write_all(b"verified payload").unwrap();
+        workspace
+            .commit(stage, &path("folder/payload"), None)
+            .unwrap();
+        grant.ensure_directory(&path("empty")).unwrap();
+        assert!(
+            fs::read_dir(destination.join("empty"))
+                .unwrap()
+                .next()
+                .is_none()
+        );
+        assert!(acl_listing(&destination.join("folder")).is_empty());
+        assert!(acl_listing(&destination.join("folder/payload")).is_empty());
+        assert_eq!(
+            fs::read(destination.join("folder/payload")).unwrap(),
+            b"verified payload"
+        );
+        let mut stage = workspace.stage().unwrap();
+        stage.write_all(b"never replaces").unwrap();
+        let leaf = path("folder/payload");
+        let previous = grant.existing(&leaf).unwrap().unwrap();
+        assert_eq!(
+            workspace.commit(stage, &leaf, Some(&previous)).unwrap_err(),
+            OutputError::Conflict
+        );
+        workspace.cleanup().unwrap();
+        assert!(!staging.exists());
+        assert_eq!(acl_listing(destination), before);
+        assert_eq!(fs::read_dir(destination).unwrap().count(), 2);
+    }
+}
+
+#[test]
+fn archive_edit_on_shared_apfs_preserves_access_and_refuses_links() {
+    let root = Owned::new();
+    fs::set_permissions(&root.0, fs::Permissions::from_mode(0o770)).unwrap();
+    add_acl(
+        &root.0,
+        "group:everyone allow add_file,delete_child,file_inherit",
+    );
+    let archive = root.0.join("archive.zip");
+    fs::write(&archive, b"former archive").unwrap();
+    fs::set_permissions(&archive, fs::Permissions::from_mode(0o660)).unwrap();
+    add_acl(&archive, "group:everyone allow read,write");
+    let old_acl = acl_listing(&archive);
+    assert!(String::from_utf8_lossy(&old_acl).contains("inherited"));
+    let id = crate::FileIdentity::read(&fs::File::open(&archive).unwrap()).unwrap();
+    let hardlink = root.0.join("hardlink.zip");
+    fs::hard_link(&archive, &hardlink).unwrap();
+    assert!(matches!(
+        crate::ArchiveUpdate::open(&archive, id),
+        Err(OutputError::UnsafeTarget)
+    ));
+    fs::remove_file(hardlink).unwrap();
+    let link = root.0.join("link.zip");
+    symlink(&archive, &link).unwrap();
+    assert!(matches!(
+        crate::ArchiveUpdate::open(&link, id),
+        Err(OutputError::UnsafeTarget)
+    ));
+    let authority = crate::ArchiveUpdate::open(&archive, id).unwrap();
+    let mut workspace = authority.workspace(602).unwrap();
+    let mut stage = workspace.stage().unwrap();
+    stage.write_all(b"updated archive").unwrap();
+    assert!(
+        !authority
+            .commit(&mut workspace, stage)
+            .unwrap()
+            .cleanup_warning
+    );
+    workspace.cleanup().unwrap();
+    assert_eq!(fs::read(&archive).unwrap(), b"updated archive");
+    assert_eq!(
+        fs::metadata(&archive).unwrap().permissions().mode() & 0o777,
+        0o660
+    );
+    assert_eq!(acl_listing(&archive), old_acl);
 }
 
 #[test]

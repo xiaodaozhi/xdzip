@@ -177,15 +177,28 @@ fn verified_download_commits_only_exact_bytes_and_preserves_existing_files() {
     fs::remove_dir_all(root).unwrap();
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 #[test]
 fn explicit_download_publishes_verified_files_in_a_shared_directory() {
     let root = temporary();
+    #[cfg(windows)]
     assert!(
         Command::new("icacls")
             .arg(&root)
             .args(["/grant:r", "*S-1-5-11:(OI)(CI)(M)"])
             .stdout(std::process::Stdio::null())
+            .status()
+            .unwrap()
+            .success()
+    );
+    #[cfg(target_os = "macos")]
+    assert!(
+        Command::new("/bin/chmod")
+            .args([
+                "+a",
+                "group:everyone allow add_file,add_subdirectory,delete_child,file_inherit,directory_inherit",
+            ])
+            .arg(&root)
             .status()
             .unwrap()
             .success()
@@ -196,21 +209,28 @@ fn explicit_download_publishes_verified_files_in_a_shared_directory() {
         Grant::for_creation(&root),
         Err(OutputError::UnsafeTarget)
     ));
+    assert!(crate::ensure_directory_grant(&root.join("install-stage")).is_err());
 
     let (fixture, trust) = signed(b"owned package");
     let candidate = choose(&fixture, false, &trust, None).unwrap().unwrap();
-    let existing = root.join("cli-release.json.sig");
-    fs::write(&existing, b"keep existing signature").unwrap();
     let grant = download_destination(&root).unwrap();
-    assert_eq!(
-        receive_package(&b"owned package"[..], &candidate, &grant, false)
-            .unwrap_err()
-            .code,
-        "output_exists"
-    );
-    assert_eq!(fs::read(&existing).unwrap(), b"keep existing signature");
-    assert_eq!(fs::read_dir(&root).unwrap().count(), 1);
-    fs::remove_file(&existing).unwrap();
+    for name in [
+        &candidate.inspection.filename,
+        "cli-release.json",
+        "cli-release.json.sig",
+    ] {
+        let existing = root.join(name);
+        fs::write(&existing, b"keep existing output").unwrap();
+        assert_eq!(
+            receive_package(&b"owned package"[..], &candidate, &grant, false)
+                .unwrap_err()
+                .code,
+            "output_exists"
+        );
+        assert_eq!(fs::read(&existing).unwrap(), b"keep existing output");
+        assert_eq!(fs::read_dir(&root).unwrap().count(), 1);
+        fs::remove_file(&existing).unwrap();
+    }
     for target in [&root, &root.join("new/nested")] {
         let grant = download_destination(target).unwrap();
         assert!(receive_package(&b"tampered"[..], &candidate, &grant, false).is_err());
