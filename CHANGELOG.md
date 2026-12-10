@@ -6,6 +6,14 @@ English | [简体中文](CHANGELOG.zh-CN.md) | [繁體中文](CHANGELOG.zh-TW.md
 
 - Add a standalone read-only SDK trial with bounded CBOR, controlled I/O, two independent protocol implementations and a sandbox gate that refuses unsafe execution. Third-party extensions remain disabled in the product.
 
+## 0.3.8
+
+- Prefer system fonts and their fallbacks for dynamic text; optimize recent-archive menu creation and Windows font preparation.
+- Add an archive icon to the create window's filename field and align it with the destination row.
+- Soften the title and status bar dividers when a background image is used.
+
+See the [release notes](release-notes/0.3.8.md) and [GitHub release](https://github.com/xiaodaozhi/xdzip/releases/tag/v0.3.8) for platform support, verification scope and known limitations.
+
 ## 0.3.7
 
 - Choose an accent color in appearance settings; the choice applies to open windows and persists after restart.

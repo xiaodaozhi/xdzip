@@ -8,6 +8,14 @@
 
 - Einen eigenständigen, schreibgeschützten SDK-Versuch mit begrenzter CBOR-Verarbeitung, kontrollierter Ein-/Ausgabe, zwei unabhängigen Protokollimplementierungen und einer Sandbox-Prüfung hinzufügen, die unsichere Ausführung ablehnt. Drittanbietererweiterungen bleiben im Produkt deaktiviert.
 
+## 0.3.8
+
+- Für dynamische Texte Systemschriften und deren Ersatzschriften bevorzugen sowie die Erstellung des Menüs zuletzt geöffneter Archive und die Schriftvorbereitung unter Windows optimieren.
+- Im Erstellungsfenster ein Archivsymbol zum Dateinamenfeld hinzufügen und an der Zielzeile ausrichten.
+- Die Trennlinien von Titel- und Statusleiste bei einem Hintergrundbild abschwächen.
+
+Unterstützte Plattformen, Prüfumfang und bekannte Einschränkungen stehen in den [Versionshinweisen](release-notes/0.3.8.md) und der [GitHub-Veröffentlichung](https://github.com/xiaodaozhi/xdzip/releases/tag/v0.3.8).
+
 ## 0.3.7
 
 - Akzentfarbe in den Darstellungseinstellungen wählen; sie wird sofort auf offene Fenster angewendet und nach dem Neustart beibehalten.

@@ -8,6 +8,14 @@
 
 - Añadir un SDK experimental independiente de solo lectura con procesamiento de CBOR acotado, E/S controlada, dos implementaciones independientes del protocolo y una comprobación del aislamiento que rechaza las ejecuciones inseguras. Las extensiones de terceros siguen desactivadas en el producto.
 
+## 0.3.8
+
+- Priorizar las fuentes del sistema y sus alternativas para el texto dinámico, y optimizar la creación del menú de archivos recientes y la preparación de fuentes en Windows.
+- Añadir un icono de archivo al campo de nombre en la ventana de creación y alinearlo con la fila de destino.
+- Atenuar los separadores de las barras de título y estado cuando se usa una imagen de fondo.
+
+Consulta las [notas de la versión](release-notes/0.3.8.md) y la [versión de GitHub](https://github.com/xiaodaozhi/xdzip/releases/tag/v0.3.8) para conocer las plataformas compatibles, el alcance de la verificación y las limitaciones conocidas.
+
 ## 0.3.7
 
 - Elegir un color de acento en la configuración de apariencia, aplicarlo al instante a las ventanas abiertas y conservarlo tras reiniciar.

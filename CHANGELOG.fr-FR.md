@@ -8,6 +8,14 @@
 
 - Ajouter un SDK autonome expérimental en lecture seule avec un traitement CBOR borné, des entrées-sorties contrôlées, deux implémentations indépendantes du protocole et un contrôle de bac à sable qui refuse les exécutions dangereuses. Les extensions tierces restent désactivées dans le produit.
 
+## 0.3.8
+
+- Privilégier les polices système et leurs polices de secours pour le texte dynamique, et optimiser la création du menu des archives récentes et la préparation des polices sous Windows.
+- Ajouter une icône d’archive au champ du nom dans la fenêtre de création et l’aligner sur la ligne de destination.
+- Atténuer les séparateurs des barres de titre et d’état avec une image de fond.
+
+Consultez les [notes de version](release-notes/0.3.8.md) et la [version GitHub](https://github.com/xiaodaozhi/xdzip/releases/tag/v0.3.8) pour les plateformes prises en charge, la portée des vérifications et les limites connues.
+
 ## 0.3.7
 
 - Choisir une couleur d’accentuation dans les paramètres d’apparence, appliquée immédiatement aux fenêtres ouvertes et conservée après redémarrage.
