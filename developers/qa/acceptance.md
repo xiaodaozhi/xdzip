@@ -276,7 +276,7 @@ W01-07: The welcome and archive views share title-area geometry. At minimum widt
 ### Window-wide focus and title-bar revision
 
 - Shared controls gain no extra outline, halo or thick border on mouse/keyboard focus; normal borders and button states remain.
-- Outside click, Escape, Return and numpad Enter leave control focus; Enter executes its action once, search text remains and first Escape does not close the window. Menu arrows and level-by-level closing work; closing does not leave trigger focus behind.
+- Outside click, Escape, Return and numpad Enter leave ordinary control focus. Enter executes its action once, search text remains and the first Escape does not close the window. Menus handle arrows and close one level at a time. In the creation format selector, Space opens the menu, End highlights the last format and Enter selects it. Enter or Escape closes the menu and returns focus to the selector so Space can reopen it.
 - Application window titles omit “ — xdzip”. On macOS launch, resize and reactivation, traffic-light centers differ from title-bar center by at most 0.5 logical pixels and are not clipped by ancestors.
 - Save automation to build/ or dist/ and record actual desktop appearance checks separately.
 
