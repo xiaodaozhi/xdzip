@@ -37,7 +37,7 @@
     "archive.comment.discardMessage": "アーカイブのコメントへの変更は失われます。",
     "archive.comment.keep": "編集を続ける",
     "archive.comment.discard": "下書きを破棄",
-    "desktop.destinationAccessDenied": "このアカウントではここに展開ファイルを作成できません。書き込み可能なフォルダーを選択してください。",
+    "desktop.destinationAccessDenied": "このアカウントでは選択した場所に書き込めません。フォルダーの権限を確認してください。",
     "desktop.destinationMissing": "展開先またはリダイレクト先が存在しません。フォルダーを選び直してください。",
     "desktop.destinationType": "この場所には展開できません。別のフォルダーを選択してください。",
     "tasks.clearFinished": "終了したタスクを消去",

@@ -54,6 +54,12 @@ Todos os destinos devem se fechar dentro do grafo de saída selecionado com as g
 
 Quando um ZIP contém links, a opção padrão Renomear preserva os dois itens em caso de conflito e informa os caminhos de saída alterados. Depois de gravar os arquivos e diretórios, os links são criados em ordem de dependência. Se o destino relativo original ainda aponta para o mesmo item verificado, seu texto é preservado. Caso contrário, ele é reescrito como um caminho relativo até o local real de saída do item. Destinos ambíguos, ausentes ou fora da raiz de extração geram erro. Com outras opções de conflito, nomes de arquivos ou links já ocupados geram erro. Se a tarefa falhar ou for cancelada, os itens já gravados são mantidos. A contagem final inclui os links e os bytes de destino efetivamente gravados. A pré-verificação de metadados somente leitura não acessa o conteúdo dos links e por isso não confirma se eles podem ser restaurados.
 
+<a id="linux-shared-destinations"></a>
+
+## Diretórios compartilhados no Linux
+
+No Linux, um diretório compartilhado selecionado pode receber novos arquivos compactados e arquivos extraídos se o sistema operacional permitir a gravação. O XDZip prepara os dados em um local protegido no mesmo sistema de arquivos e verifica novamente o destino antes da publicação. Em caso de conflito de nomes, é possível manter o arquivo existente ou salvar o novo com outro nome. Um ZIP com links simbólicos é extraído em um novo diretório privado. A edição de um arquivo compactado do usuário atual usa uma troca atômica e preserva as permissões comuns, o grupo e a ACL de acesso POSIX. A operação é interrompida quando a preparação protegida no mesmo sistema de arquivos ou a publicação necessária não está disponível.
+
 <a id="macos-扩展-acl-控制"></a>
 
 ## Controle de ACL estendida no macOS

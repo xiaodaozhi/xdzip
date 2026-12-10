@@ -37,7 +37,7 @@
     "archive.comment.discardMessage": "对压缩包注释所做的编辑将丢失。",
     "archive.comment.keep": "继续编辑",
     "archive.comment.discard": "放弃草稿",
-    "desktop.destinationAccessDenied": "当前账户无法在这里创建解压文件，请选择可写文件夹。",
+    "desktop.destinationAccessDenied": "当前账户无法写入所选位置，请检查文件夹的写入权限。",
     "desktop.destinationMissing": "解压目标或其重定向位置不存在，请重新选择文件夹。",
     "desktop.destinationType": "此位置不是受支持的解压文件夹，请选择其他文件夹。",
     "tasks.clearFinished": "清除已结束任务",

@@ -37,7 +37,7 @@
     "archive.comment.discardMessage": "Les modifications du commentaire de l’archive seront perdues.",
     "archive.comment.keep": "Continuer la modification",
     "archive.comment.discard": "Supprimer le brouillon",
-    "desktop.destinationAccessDenied": "Ce compte ne peut pas créer de fichiers extraits ici. Choisissez un dossier accessible en écriture.",
+    "desktop.destinationAccessDenied": "Ce compte ne peut pas écrire à l’emplacement sélectionné. Vérifiez les autorisations du dossier.",
     "desktop.destinationMissing": "La destination ou l’emplacement vers lequel elle est redirigée n’existe pas. Choisissez de nouveau un dossier.",
     "desktop.destinationType": "Cet emplacement ne permet pas l’extraction. Choisissez un autre dossier.",
     "tasks.clearFinished": "Effacer les tâches terminées",

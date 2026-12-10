@@ -54,6 +54,12 @@ Todos los destinos deben cerrarse dentro del grafo de salida seleccionado usando
 
 Si un ZIP contiene enlaces, la opción predeterminada Renombrar conserva ambos elementos en caso de conflicto e informa de las rutas de salida modificadas. Después de guardar los archivos y directorios, los enlaces se crean en orden de dependencia. Si el destino relativo original sigue llegando al mismo elemento verificado, se conserva su texto. En caso contrario, se reescribe como ruta relativa a la ubicación real del elemento extraído. Un destino ambiguo, ausente o fuera de los límites provoca un error. Con las demás opciones, los nombres de archivo o enlace ocupados provocan un error. Si la tarea falla o se cancela, se conservan los elementos ya guardados. El recuento final incluye los enlaces y los bytes de destino escritos. La comprobación previa de metadatos de solo lectura no inspecciona el contenido de los enlaces y no puede confirmar que se restaurarán.
 
+<a id="linux-shared-destinations"></a>
+
+## Directorios compartidos en Linux
+
+En Linux, un directorio compartido seleccionado puede recibir archivos comprimidos nuevos y archivos extraídos si el sistema operativo permite la escritura. XDZip prepara los datos en una ubicación protegida del mismo sistema de archivos y comprueba de nuevo el destino antes de publicar. Si hay un conflicto de nombres, se puede conservar el archivo existente o guardar el nuevo con otro nombre. Un ZIP con enlaces simbólicos se extrae en un directorio privado nuevo. Al editar un archivo que pertenece al usuario actual, un intercambio atómico conserva los permisos ordinarios, el grupo y la ACL de acceso POSIX. La operación se detiene si la preparación protegida en el mismo sistema de archivos o la publicación requerida no está disponible.
+
 <a id="macos-扩展-acl-控制"></a>
 
 ## Control de ACL extendidas en macOS

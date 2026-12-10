@@ -37,7 +37,7 @@
     "archive.comment.discardMessage": "Your edits to this archive comment will be lost.",
     "archive.comment.keep": "Continue editing",
     "archive.comment.discard": "Discard draft",
-    "desktop.destinationAccessDenied": "This account cannot create extraction output here. Choose a writable folder.",
+    "desktop.destinationAccessDenied": "This account cannot write to the selected location. Check the folder permissions.",
     "desktop.destinationMissing": "The destination or its redirected location does not exist. Choose a folder again.",
     "desktop.destinationType": "This location is not a supported extraction folder. Choose another folder.",
     "tasks.clearFinished": "Clear finished tasks",

@@ -1,5 +1,8 @@
 //! Native operations for explicitly selected shared APFS destinations.
-use crate::{OutputError, failure, target::extraction_failure};
+use crate::{
+    FileIdentity, OutputError, failure, private,
+    target::{directory_file, extraction_failure, open_selected_directory},
+};
 use cap_fs_ext::DirExt;
 use cap_std::{ambient_authority, fs::Dir};
 use std::ffi::CString;
@@ -8,7 +11,7 @@ use std::io;
 use std::mem::MaybeUninit;
 use std::os::fd::AsRawFd;
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
-use std::path::{Component, Path};
+use std::path::{Component, Path, PathBuf};
 
 pub(crate) fn open(path: &Path) -> io::Result<Dir> {
     // The system exposes these two fixed aliases for paths used by file pickers
@@ -68,6 +71,41 @@ pub(crate) fn check_target(file: &File) -> Result<(), OutputError> {
         return Err(extraction_failure(io::Error::last_os_error()));
     }
     Ok(())
+}
+
+/// Keep temporary plaintext in the user's private directory on the target volume.
+pub(crate) struct StagingBase {
+    pub(crate) dir: Dir,
+    pub(crate) path: PathBuf,
+    identity: FileIdentity,
+}
+
+impl StagingBase {
+    pub(crate) fn select(_target: &Path, destination: &File) -> Result<Self, OutputError> {
+        let path = std::path::absolute(std::env::temp_dir()).map_err(extraction_failure)?;
+        let dir = open_selected_directory(&path).map_err(extraction_failure)?;
+        let file = directory_file(&dir)?;
+        private::check_confidential(&file, true)?;
+        if destination.metadata().map_err(failure)?.dev() != file.metadata().map_err(failure)?.dev()
+        {
+            return Err(OutputError::Unsupported);
+        }
+        let identity = FileIdentity::read(&file).map_err(failure)?;
+        Ok(Self {
+            dir,
+            path,
+            identity,
+        })
+    }
+
+    pub(crate) fn validate(&self) -> Result<(), OutputError> {
+        let dir = open_selected_directory(&self.path).map_err(|_| OutputError::TargetChanged)?;
+        let file = directory_file(&dir)?;
+        if FileIdentity::read(&file).map_err(failure)? != self.identity {
+            return Err(OutputError::TargetChanged);
+        }
+        private::check_confidential(&file, true)
+    }
 }
 
 pub(crate) fn check_archive(file: &File) -> Result<(), OutputError> {

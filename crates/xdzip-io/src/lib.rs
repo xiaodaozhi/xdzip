@@ -4,6 +4,8 @@ mod identity;
 mod input;
 #[cfg(test)]
 mod input_tests;
+#[cfg(target_os = "linux")]
+mod linux_shared;
 #[cfg(target_os = "macos")]
 #[allow(unsafe_code)]
 mod macos_shared;
