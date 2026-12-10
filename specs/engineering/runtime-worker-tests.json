@@ -226,6 +226,13 @@
       "timeout_seconds": 180
     },
     {
+      "name": "updating::tests::native_text_replacement_verifies_the_new_bytes",
+      "source": "crates/xdzip-runtime/src/updating/tests.rs",
+      "profile": "worker",
+      "prerequisites": [],
+      "timeout_seconds": 180
+    },
+    {
       "name": "rar7_genuine_tests::full_check_keeps_memory_and_u64_counters",
       "source": "crates/xdzip-runtime/src/rar7_genuine_tests.rs",
       "profile": "large",

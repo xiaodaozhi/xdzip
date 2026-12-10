@@ -10,7 +10,7 @@
 python scripts/check-runtime-worker-tests.py --worker build/desktop/tools/native-codec/xdzip-native-codec.exe --output build/runtime-worker-tests
 ```
 
-Linux/macOS 去掉 `.exe`。默认选择完整清单。`--profile worker` 选择 27 项普通工作进程用例，`--profile large` 选择四项大用例：超过 2 GiB 的版本 26 RAR、513 MiB 7z 创建、真实 4.25 GiB RAR7 流和百万条目索引。这些用例保留完整尺寸与断言，不以小样本替代。须为大 7z 输出和索引预留足够临时空间，大 RAR 检查不会将解码后的数 GiB 明文写入磁盘。
+Linux/macOS 去掉 `.exe`。默认选择完整清单。`--profile worker` 选择 28 项工作进程用例，包括 7z 和 LZH 中的文本替换。`--profile large` 选择四项大用例：超过 2 GiB 的版本 26 RAR、513 MiB 7z 创建、真实 4.25 GiB RAR7 流和百万条目索引。这些用例保留完整尺寸与断言，不以小样本替代。须为大 7z 输出和索引预留足够临时空间，大 RAR 检查不会将解码后的数 GiB 明文写入磁盘。
 
 `--include-regular` 启用集成测试并运行整个 runtime 库。编译后二进制列出的测试和每项实际结果必须一致，ignored 数量必须为零。子进程成功退出但运行零项测试、选择不完整或出现 ignored，都判为验证失败。可重复使用 `--case <完整测试名>`，仅重试指定用例，不重复成功且无关的测试；它不能与 profile 或 `--include-regular` 混用。
 
