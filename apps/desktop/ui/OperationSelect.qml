@@ -76,12 +76,11 @@ ComboBox {
     }
     delegate: CommandMenuItem {
         objectName: root.objectName + "Option-" + index
-        required property var modelData
         required property int index
         width: root.popup.availableWidth
         labelSize: Math.round(Theme.operationBodySize * root.density)
         labelFamily: root.optionFamily(index)
-        text: String(modelData)
+        text: root.textAt(index)
         checkable: true
         checked: root.currentIndex === index
         highlighted: choices.currentIndex === index

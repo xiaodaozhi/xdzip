@@ -1154,15 +1154,13 @@ fn execute(
                     let leftovers = target.probe().map_err(xdzip_io::OutputError::code)?;
                     return Ok(Payload::TargetChecked(leftovers as u64, target.identity()));
                 }
-                let grant = xdzip_io::Grant::for_creation(path).map_err(|e| match e {
-                    xdzip_io::OutputError::UnsafeTarget => "unsafe_target",
-                    _ => "output_io",
-                })?;
+                let grant = xdzip_io::Grant::for_archive_creation(path)
+                    .map_err(xdzip_io::OutputError::code)?;
                 grant
                     .require_identity(target_identity)
                     .map_err(|_| "target_changed")?;
                 let leftovers = grant.leftover_count().map_err(|_| "output_io")?;
-                let workspace = grant.workspace(0).map_err(|_| "output_io")?;
+                let workspace = grant.workspace(0).map_err(xdzip_io::OutputError::code)?;
                 workspace.cleanup().map_err(|_| "cleanup_error")?;
                 return Ok(Payload::TargetChecked(leftovers as u64, grant.identity()));
             }

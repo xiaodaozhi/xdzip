@@ -10834,6 +10834,9 @@ QtObject {
             qobject_cast<QQuickItem *>(popup->property("contentItem").value<QObject *>());
         QVERIFY(popupContent);
         QTRY_VERIFY(popupContent->height() > 0);
+        QTRY_VERIFY(findVisual(popupContent, "createFormatOption-0Label"));
+        auto *zipLabel = findVisual(popupContent, "createFormatOption-0Label");
+        QTRY_COMPARE(zipLabel->property("text").toString(), QStringLiteral("ZIP"));
         QTRY_VERIFY(popupContent->mapToScene(QPointF(0, 0)).y() >= 0);
         QTRY_VERIFY(popupContent->mapToScene(QPointF(0, popupContent->height())).y() <=
                     create->height() + 1);

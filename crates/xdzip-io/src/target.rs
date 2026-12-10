@@ -19,8 +19,15 @@ pub struct Grant {
     #[cfg(windows)]
     selected: Option<Arc<crate::windows_extraction::Selected>>,
     #[cfg(windows)]
-    archive_update_shared: bool,
+    shared_target: Option<SharedTarget>,
     _temporary_lock: Option<File>,
+}
+
+#[cfg(windows)]
+#[derive(Clone, Copy)]
+enum SharedTarget {
+    Creation,
+    Update,
 }
 
 /// The host-selected extraction location, with authority to write directly or
@@ -298,9 +305,32 @@ impl Grant {
         }
         Self::authorize(path, Arc::from(sources))
     }
-    /// Authorize creation output; the host must protect every frozen input identity.
+    /// Authorize a directory under the ordinary private-output policy.
     pub fn for_creation(path: &Path) -> Result<Arc<Self>, OutputError> {
         Self::authorize(path, Arc::from([]))
+    }
+
+    /// Authorize an explicitly selected archive destination. The archive task
+    /// must protect its frozen input identities and publish only flat names.
+    pub fn for_archive_creation(path: &Path) -> Result<Arc<Self>, OutputError> {
+        let grant = Self::for_creation(path);
+        #[cfg(windows)]
+        if matches!(grant, Err(OutputError::UnsafeTarget | OutputError::Io)) {
+            return Self::shared_creation(path);
+        }
+        grant
+    }
+
+    #[cfg(windows)]
+    fn shared_creation(path: &Path) -> Result<Arc<Self>, OutputError> {
+        let path: PathBuf = path.components().collect();
+        let selected = crate::windows_extraction::Selected::open_ordinary(&path)?;
+        // Staging exercises directory creation. Also ask the OS for the
+        // separate right needed to publish a file in the selected parent.
+        selected.check_archive_output_access()?;
+        let grant = Self::from_shared(selected, path, SharedTarget::Creation)?;
+        grant.validate()?;
+        Ok(grant)
     }
     fn authorize(path: &Path, source: Arc<[FileIdentity]>) -> Result<Arc<Self>, OutputError> {
         // Ignore syntactic trailing separators and "." before inspecting the leaf.
@@ -323,7 +353,7 @@ impl Grant {
             #[cfg(windows)]
             selected: None,
             #[cfg(windows)]
-            archive_update_shared: false,
+            shared_target: None,
             _temporary_lock: None,
         });
         grant.validate()?;
@@ -332,21 +362,30 @@ impl Grant {
     #[cfg(windows)]
     fn for_archive_update(path: &Path) -> Result<Arc<Self>, OutputError> {
         let selected = match crate::windows_extraction::Selected::open(path) {
-            Ok(selected) => Arc::new(selected),
+            Ok(selected) => selected,
             Err(OutputError::Unsupported) => return Self::for_creation(path),
             Err(error) => return Err(error),
         };
+        let resolved = selected.resolved().to_path_buf();
+        Self::from_shared(selected, resolved, SharedTarget::Update)
+    }
+    #[cfg(windows)]
+    fn from_shared(
+        selected: crate::windows_extraction::Selected,
+        path: PathBuf,
+        purpose: SharedTarget,
+    ) -> Result<Arc<Self>, OutputError> {
         let file = selected.file().try_clone().map_err(extraction_failure)?;
-        let identity = FileIdentity::read(&file).map_err(extraction_failure)?;
+        let identity = selected.identity();
         Ok(Arc::new(Self {
             dir: Dir::from_std_file(file),
-            path: selected.resolved().to_path_buf(),
+            path,
             identity,
             source: Arc::from([]),
             created_directories: Arc::new(AtomicU64::new(0)),
             parent_grant: None,
-            selected: Some(selected),
-            archive_update_shared: true,
+            selected: Some(Arc::new(selected)),
+            shared_target: Some(purpose),
             _temporary_lock: None,
         }))
     }
@@ -367,7 +406,7 @@ impl Grant {
             created_directories: Arc::new(AtomicU64::new(created)),
             parent_grant: None,
             selected: Some(selected),
-            archive_update_shared: false,
+            shared_target: None,
             _temporary_lock: None,
         });
         grant.validate()?;
@@ -376,6 +415,15 @@ impl Grant {
     /// Human-visible location only; codecs never receive this path.
     pub fn display_path(&self) -> &Path {
         &self.path
+    }
+    /// Shared archive creation can reserve a new name, but cannot atomically
+    /// tie replacement to an existing leaf that other users can change.
+    pub fn allows_replacement(&self) -> bool {
+        #[cfg(windows)]
+        if matches!(self.shared_target, Some(SharedTarget::Creation)) {
+            return false;
+        }
+        true
     }
     /// Check that the selected pathname still denotes the granted directory object.
     pub fn validate(&self) -> Result<(), OutputError> {
@@ -397,7 +445,7 @@ impl Grant {
             return Err(OutputError::TargetChanged);
         }
         #[cfg(windows)]
-        if self.archive_update_shared {
+        if self.shared_target.is_some() {
             return Ok(());
         }
         private::check(&file, true)
@@ -405,7 +453,7 @@ impl Grant {
     fn parent(&self, path: &PortablePath, create: bool) -> Result<Parent, OutputError> {
         self.validate()?;
         #[cfg(windows)]
-        if self.archive_update_shared && path.parts().len() != 1 {
+        if self.shared_target.is_some() && path.parts().len() != 1 {
             return Err(OutputError::UnsafeTarget);
         }
         let mut dir = self.dir.try_clone().map_err(failure)?;
@@ -562,7 +610,7 @@ impl Grant {
             #[cfg(windows)]
             selected: None,
             #[cfg(windows)]
-            archive_update_shared: false,
+            shared_target: None,
             _temporary_lock: None,
         });
         child.validate()?;
@@ -638,7 +686,7 @@ impl Grant {
             .map_err(|_| OutputError::TargetChanged)?
             .into_std();
         #[cfg(windows)]
-        if self.archive_update_shared {
+        if self.shared_target.is_some() {
             private::check_archive_edit_file(&file)?;
         } else {
             private::check(&file, false)?;
@@ -671,7 +719,7 @@ impl Grant {
         let prefix = workspace_prefix(&self.path);
         let name = format!("{prefix}{nonce}");
         #[cfg(windows)]
-        let dir = if self.archive_update_shared {
+        let dir = if self.shared_target.is_some() {
             let (_, file) = self
                 .selected
                 .as_ref()
@@ -877,7 +925,7 @@ impl Grant {
             #[cfg(windows)]
             selected: None,
             #[cfg(windows)]
-            archive_update_shared: false,
+            shared_target: None,
             _temporary_lock: Some(lease),
         });
         let child =
@@ -1128,7 +1176,7 @@ impl Workspace {
             .open_with(leaf, &options)
             .map_err(failure)?
             .into_std();
-        if self.grant.archive_update_shared {
+        if matches!(self.grant.shared_target, Some(SharedTarget::Update)) {
             private::check_archive_edit_file(&source)?;
         } else {
             private::check(&source, false)?;
@@ -1167,6 +1215,9 @@ impl Workspace {
         overwrite: Option<&ExistingFile>,
         parent_identity: Option<FileIdentity>,
     ) -> Result<CommitReceipt, OutputError> {
+        if overwrite.is_some() && !self.grant.allows_replacement() {
+            return Err(OutputError::Conflict);
+        }
         stage.finish()?;
         self.validate_stage(stage)?;
         let parent = self.grant.output_parent(path, parent_identity)?;

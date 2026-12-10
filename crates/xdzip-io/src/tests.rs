@@ -330,6 +330,43 @@ fn windows_shared_directory_edit_preserves_original_access_and_bytes() {
 
 #[cfg(windows)]
 #[test]
+fn windows_shared_creation_target_allows_private_staging_and_publication() {
+    let root = Owned::new();
+    set_acl(&root.0, "/grant:r", "*S-1-1-0:(OI)(CI)(M,DC)");
+    assert!(matches!(
+        Grant::for_creation(&root.0),
+        Err(OutputError::UnsafeTarget)
+    ));
+    let grant = Grant::for_archive_creation(&root.0).unwrap();
+    grant.workspace(0).unwrap().cleanup().unwrap();
+    assert_eq!(fs::read_dir(&root.0).unwrap().count(), 0);
+    let mut workspace = grant.workspace(3).unwrap();
+    let mut stage = workspace.stage().unwrap();
+    stage.write_all(b"created archive").unwrap();
+    workspace.commit(stage, &path("created.zip"), None).unwrap();
+    workspace.cleanup().unwrap();
+    assert_eq!(
+        fs::read(root.0.join("created.zip")).unwrap(),
+        b"created archive"
+    );
+    let expected = grant.existing(&path("created.zip")).unwrap().unwrap();
+    let mut workspace = grant.workspace(4).unwrap();
+    let mut stage = workspace.stage().unwrap();
+    stage.write_all(b"replacement").unwrap();
+    assert!(matches!(
+        workspace.commit(stage, &path("created.zip"), Some(&expected)),
+        Err(OutputError::Conflict)
+    ));
+    workspace.cleanup().unwrap();
+    assert_eq!(
+        fs::read(root.0.join("created.zip")).unwrap(),
+        b"created archive"
+    );
+    assert_eq!(grant.leftover_count(), Ok(0));
+}
+
+#[cfg(windows)]
+#[test]
 fn windows_archive_edit_rechecks_original_and_redirected_parent() {
     let root = Owned::new();
     let other = Owned::new();

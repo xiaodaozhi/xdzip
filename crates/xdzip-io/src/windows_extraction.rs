@@ -18,7 +18,7 @@ use windows_sys::Win32::Foundation::{
     STATUS_OBJECT_NAME_COLLISION, STATUS_REPARSE_POINT_ENCOUNTERED, UNICODE_STRING,
 };
 use windows_sys::Win32::Storage::FileSystem::{
-    FILE_ADD_SUBDIRECTORY, FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_REPARSE_POINT,
+    FILE_ADD_FILE, FILE_ADD_SUBDIRECTORY, FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_REPARSE_POINT,
     FILE_ATTRIBUTE_TAG_INFO, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT,
     FILE_GENERIC_READ, FILE_GENERIC_WRITE, FILE_READ_ATTRIBUTES, FILE_SHARE_READ, FILE_SHARE_WRITE,
     FILE_TRAVERSE, FileAttributeTagInfo, GetFileInformationByHandleEx, GetFinalPathNameByHandleW,
@@ -42,8 +42,26 @@ pub(crate) struct Selected {
 
 impl Selected {
     pub(crate) fn open(path: &Path) -> Result<Self, OutputError> {
+        Self::open_with(path, selected_directory)
+    }
+
+    pub(crate) fn open_ordinary(path: &Path) -> Result<Self, OutputError> {
+        Self::open_with(path, |path| {
+            let file = open_directory(path, FILE_GENERIC_READ, true)?;
+            check_ordinary(&file).map_err(|error| match error {
+                OutputError::UnsafeTarget => OutputError::TargetType,
+                error => error,
+            })?;
+            Ok(file)
+        })
+    }
+
+    fn open_with(
+        path: &Path,
+        open: impl FnOnce(&Path) -> Result<File, OutputError>,
+    ) -> Result<Self, OutputError> {
         let requested = std::path::absolute(path).map_err(extraction_failure)?;
-        let file = selected_directory(&requested)?;
+        let file = open(&requested)?;
         let identity = FileIdentity::read(&file).map_err(extraction_failure)?;
         let resolved = final_path(&file)?;
         verify_local_ntfs(&file)?;
@@ -104,12 +122,16 @@ impl Selected {
     }
 
     pub(crate) fn check_create_access(&self) -> Result<(), OutputError> {
+        self.check_child_access(FILE_ADD_SUBDIRECTORY)
+    }
+
+    pub(crate) fn check_archive_output_access(&self) -> Result<(), OutputError> {
+        self.check_child_access(FILE_ADD_FILE)
+    }
+
+    fn check_child_access(&self, access: u32) -> Result<(), OutputError> {
         self.validate()?;
-        let file = open_directory(
-            &self.resolved,
-            FILE_ADD_SUBDIRECTORY | FILE_READ_ATTRIBUTES,
-            true,
-        )?;
+        let file = open_directory(&self.resolved, access | FILE_READ_ATTRIBUTES, true)?;
         check_ordinary(&file)?;
         self.check_identity(&file)
     }

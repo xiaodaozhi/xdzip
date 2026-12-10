@@ -345,7 +345,8 @@ pub(crate) fn run(job: Job, id: u64, control: &Control, publish: &mut dyn FnMut(
         control.cancel.check().map_err(|_| "cancelled")?;
         stats.status = Status::Preparing;
         emit(&mut stats, start, publish);
-        let root = Grant::for_creation(Path::new(&job.options.target)).map_err(output_code)?;
+        let root =
+            Grant::for_archive_creation(Path::new(&job.options.target)).map_err(output_code)?;
         root.require_identity(job.target_identity)
             .map_err(output_code)?;
         stats.leftovers = root.leftover_count().map_err(output_code)? as u64;
@@ -633,7 +634,7 @@ pub(crate) fn run(job: Job, id: u64, control: &Control, publish: &mut dyn FnMut(
                         .ok()
                         .map(|d| d.as_secs()),
                     incoming_modified_dos: 0,
-                    overwrite_allowed: !protected,
+                    overwrite_allowed: !protected && root.allows_replacement(),
                 });
                 emit(&mut stats, start, publish);
                 control.wait()?.0
@@ -647,6 +648,9 @@ pub(crate) fn run(job: Job, id: u64, control: &Control, publish: &mut dyn FnMut(
                     path = fresh_name(&root, &job.options.name, &control.cancel)?
                 }
                 ConflictPolicy::Overwrite if protected => return Err("protected_source"),
+                ConflictPolicy::Overwrite if !root.allows_replacement() => {
+                    return Err("output_conflict");
+                }
                 ConflictPolicy::Overwrite => overwrite = Some(existing),
                 ConflictPolicy::Ask => return Err("invalid_decision"),
             }
