@@ -18,6 +18,12 @@ Check that a completed private TAR stage is indexed once before verifying its me
 
 Check that ZIP/ZIP64 with a large central directory and plain TAR with large neighboring entries can preview a selected small file without reading unrelated payloads. In solid archives, charge each actual decoded byte once and check both sides of the automatic budget. In compressed TAR, include both directory verification and delivery in the same budget. Verify explicit continuation, hard limits, cancellation, selection changes, source changes, integrity and password handling. Exercise the preview action and its status text in the main and standalone properties cards, using Chinese and English at standard and enlarged font sizes.
 
+## Independent text and image windows
+
+Open a regular entry by double-click, Enter and the context menu in both file views. Exercise extensionless text, custom extensions, invalid UTF-8, UTF-16 with BOM, mixed line endings, and editable and paged files around 16 MiB. Compare the archive entry and exported bytes after saving, cancelling and discarding. A failed save keeps the draft. A read-only editor closes directly. Exercise application and tab closure with several drafts.
+
+Verify actual size against source pixels, including high-DPI screens, a long image edge and a rotated image. Check fit, percentage, titlebar actions, overflow, accessibility names and **Open with associated application**, which receives the saved original. Check both independent opening preferences, the shared confirmation and native Windows, macOS and Ubuntu window decoration. Record unperformed native checks separately.
+
 ## Directory-first sorting
 
 SORT-DIRECTORIES-FIRST: Every sort code (0–12), including archive order, keeps explicit and implicit directories before files in both directions. Cover ordinary browsing, recursive search, directory navigation, cross-page results, duplicate identities and unknown original sizes. Verify memory and actual external disk merge ordering agree; direction and unknown-size ordering apply inside each group. Exercise all five desktop columns and default archive order through the real controller.

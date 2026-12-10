@@ -62,6 +62,7 @@ NON_REFERENCE_NAMES.update(['archive', 'archive-add', 'archive-warning', 'confli
 NON_REFERENCE_NAMES.update({'file-document', 'file-spreadsheet', 'file-presentation',
                             'file-audio', 'file-video', 'file-archive', 'file-installer',
                             'file-font', 'file-disk'})
+NON_REFERENCE_NAMES.update({'entry-save', 'entry-export', 'entry-rotate-left', 'entry-rotate-right', 'entry-zoom-out', 'entry-zoom-in', 'entry-find', 'entry-open-system'})
 
 HIGH_RES_ICONS = set(json.loads((Path(__file__).resolve().parents[1] / 'specs/visual/operation-assets.json').read_text())['icons'])
 

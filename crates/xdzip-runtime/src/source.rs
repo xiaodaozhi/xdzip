@@ -376,6 +376,9 @@ impl Source {
             .map(|p| p.version.protected_identity)
             .collect())
     }
+    pub fn protected_paths(&self) -> impl Iterator<Item = &Path> {
+        self.parts.iter().map(|part| part.path.as_path())
+    }
     pub fn is_read_only(&self) -> Result<bool, ScanError> {
         let part = &self.parts[0];
         let file = self

@@ -484,7 +484,7 @@ void BrowserController::startPreparedDrag() {
 }
 bool BrowserController::handleTransferEvent(const xdzip::reader::Event &event) {
     using xdzip::reader::EventKind;
-    if (!m_pending || event.request_id != m_pending)
+    if (!m_pending || event.request_id != m_pending || m_result.kind == RequestKind::EntryExport)
         return false;
     if (event.kind == EventKind::ExportManifest) {
         if (m_export)

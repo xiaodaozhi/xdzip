@@ -33,6 +33,34 @@ pub enum Command {
         /// Complete replacement text, including empty text to remove the comment.
         text: String,
     },
+    /// Replace one regular entry from a frozen private text draft.
+    ReplaceEntryText {
+        /// Immutable archive session that supplied the text.
+        session: u64,
+        /// Physical entry in that session.
+        entry: u64,
+        /// Host-created local draft, opened without following links.
+        draft: String,
+        /// Verified replacement identity when the editor has already committed once.
+        expected_source: Option<TargetIdentity>,
+    },
+    /// Publish a viewer's verified input or draft under the exact chosen filename.
+    ExportEntryContent {
+        /// Immutable source session used to protect its volumes.
+        session: u64,
+        /// Verified local copy or private draft.
+        source: String,
+        /// The verified extracted copy whose Windows trust zone applies to the export.
+        original: String,
+        /// Volume paths and identities from the frozen copy's source.
+        protected_paths: Vec<String>,
+        /// Previously verified identities protect renamed or hard-linked volumes.
+        protected_ids: Vec<TargetIdentity>,
+        /// Exact host-selected destination.
+        target: String,
+        /// Host confirmation for an existing destination.
+        overwrite: bool,
+    },
     /// Freeze a bounded logical query selection before presenting an output decision.
     FreezeSelection {
         /// Current immutable source session.
@@ -119,6 +147,8 @@ pub enum Command {
         entry: u64,
         /// Absolute application-private cache root selected by the host.
         cache: String,
+        /// Verified replacement identity for a reopened edited entry.
+        expected_source: Option<TargetIdentity>,
     },
     /// Replace the single development-stage session and return its first page.
     Open(String),
@@ -191,6 +221,24 @@ impl Command {
     fn bytes(&self) -> usize {
         match self {
             Self::SaveArchiveComment { text, .. } => text.capacity(),
+            Self::ReplaceEntryText { draft, .. } => draft.capacity(),
+            Self::ExportEntryContent {
+                source,
+                original,
+                protected_paths,
+                protected_ids,
+                target,
+                ..
+            } => {
+                source.capacity()
+                    + original.capacity()
+                    + target.capacity()
+                    + protected_paths
+                        .iter()
+                        .map(|path| path.capacity() + std::mem::size_of::<String>())
+                        .sum::<usize>()
+                    + protected_ids.capacity() * std::mem::size_of::<TargetIdentity>()
+            }
             Self::FreezeSelection { selectors, .. } => {
                 selectors.iter().map(|s| s.capacity() + 24).sum()
             }
@@ -229,6 +277,12 @@ impl Command {
     fn bounded(&self) -> bool {
         match self {
             Self::SaveArchiveComment { text, .. } => text.len() <= MAX_ARCHIVE_COMMENT_BYTES,
+            Self::ReplaceEntryText { entry, draft, .. } => {
+                *entry > 0
+                    && draft.len() <= 4096
+                    && !draft.contains('\0')
+                    && Path::new(draft).is_absolute()
+            }
             Self::FreezeSelection { selectors, .. } => {
                 !selectors.is_empty()
                     && selectors.len() <= 100_000
@@ -251,6 +305,21 @@ impl Command {
             Self::PublishExport { source, target } => [source, target]
                 .iter()
                 .all(|p| !p.contains('\0') && p.len() <= 4096 && Path::new(p).is_absolute()),
+            Self::ExportEntryContent {
+                source,
+                original,
+                protected_paths,
+                protected_ids,
+                target,
+                ..
+            } => {
+                !protected_paths.is_empty()
+                    && protected_paths.len() == protected_ids.len()
+                    && protected_paths
+                        .iter()
+                        .chain([source, original, target])
+                        .all(|p| !p.contains('\0') && p.len() <= 4096 && Path::new(p).is_absolute())
+            }
             Self::Update { options, .. } => options.bounded(),
             Self::Move { options, .. } => options.bounded(),
             Self::EditEntries { options, .. } => options.bounded(),
@@ -987,6 +1056,51 @@ fn execute(
                 *archive = None;
                 return Ok(Payload::TaskAccepted(id));
             }
+            Command::ReplaceEntryText {
+                session,
+                entry,
+                draft,
+                expected_source,
+            } => {
+                let current = archive
+                    .as_ref()
+                    .filter(|a| a.key().session.get() == session)
+                    .ok_or("stale_session")?;
+                let job =
+                    current.replace_text_job(entry, Path::new(&draft), expected_source, control)?;
+                let id = shared.enqueue_task(request, tasks::Job::Update(job))?;
+                return Ok(Payload::TaskAccepted(id));
+            }
+            Command::ExportEntryContent {
+                session,
+                source,
+                original,
+                protected_paths,
+                protected_ids,
+                target,
+                overwrite,
+            } => {
+                let exact = crate::exporting::ExactFile {
+                    session,
+                    protected: protected_ids,
+                    protected_paths,
+                    overwrite,
+                    #[cfg(windows)]
+                    original,
+                };
+                #[cfg(not(windows))]
+                let _ = original;
+                return shared
+                    .enqueue_task(
+                        request,
+                        tasks::Job::ExportCopy(crate::exporting::Job {
+                            source,
+                            target,
+                            exact: Some(exact),
+                        }),
+                    )
+                    .map(Payload::TaskAccepted);
+            }
             Command::FreezeSelection { session, selectors } => {
                 let current = archive
                     .as_ref()
@@ -1046,7 +1160,11 @@ fn execute(
                 return shared
                     .enqueue_task(
                         request,
-                        tasks::Job::ExportCopy(crate::exporting::Job { source, target }),
+                        tasks::Job::ExportCopy(crate::exporting::Job {
+                            source,
+                            target,
+                            exact: None,
+                        }),
                     )
                     .map(Payload::TaskAccepted);
             }
@@ -1108,11 +1226,22 @@ fn execute(
                 session,
                 entry,
                 cache,
+                expected_source,
             } => {
                 let archive = archive
                     .as_ref()
                     .filter(|a| a.key().session.get() == session)
                     .ok_or("stale_session")?;
+                if let Some(identity) = expected_source
+                    && archive
+                        .source
+                        .identities()
+                        .map_err(|_| "source_changed")?
+                        .as_slice()
+                        != [identity]
+                {
+                    return Err("source_changed");
+                }
                 let job = archive.open_entry_job(entry, Path::new(&cache), control)?;
                 return shared
                     .enqueue_task(request, tasks::Job::Extract(job))

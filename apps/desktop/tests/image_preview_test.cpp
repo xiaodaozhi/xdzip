@@ -154,6 +154,17 @@ class ImagePreviewTest final : public QObject {
         QVERIFY(!thumbnail.isNull());
         QCOMPARE(thumbnail.pixelColor(256, 128).alpha(), 80);
     }
+    void fullViewerPreservesSourcePixels() {
+        QImage source(2051, 1537, QImage::Format_RGBA8888);
+        source.fill(Qt::transparent);
+        source.setPixelColor(1920, 1080, QColor(10, 50, 90, 130));
+        const auto image = ImagePreview::render(
+            QString::fromUtf8(XDZIP_IMAGE_WORKER), encode(source, "png"), 2, [] { return true; },
+            ImagePreview::FullDeadlineMs, true);
+        QCOMPARE(image.size(), source.size());
+        QCOMPARE(image.pixelColor(1920, 1080), source.pixelColor(1920, 1080));
+        QCOMPARE(image.pixelColor(1921, 1080).alpha(), 0);
+    }
     void jpegOrientationIsAppliedBeforeDisplay() {
         QImage source(64, 32, QImage::Format_RGB32);
         source.fill(QColor(30, 80, 180));
@@ -174,6 +185,10 @@ class ImagePreviewTest final : public QObject {
         const auto image = render(jpeg, 3);
         QVERIFY(!image.isNull());
         QCOMPARE(image.size(), QSize(256, 512));
+        const auto full = ImagePreview::render(
+            QString::fromUtf8(XDZIP_IMAGE_WORKER), jpeg, 3, [] { return true; },
+            ImagePreview::FullDeadlineMs, true);
+        QCOMPARE(full.size(), QSize(32, 64));
     }
     void svgUsesLocalDefinitionsAndStaticText() {
         const auto image =

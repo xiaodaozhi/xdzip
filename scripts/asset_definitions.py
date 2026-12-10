@@ -24,6 +24,14 @@ FILE_OPTICAL_SPECS.update({name: {'bounds': [3.75, 1, 20.25, 23], 'center': [12,
                            for name in FILE_CATEGORY_GLYPHS})
 
 EXTRA_CONTROL_PATHS = {
+    'entry-save': 'M5 3.5h11l4.5 4.5v11A1.5 1.5 0 0 1 19 20.5H5A1.5 1.5 0 0 1 3.5 19V5A1.5 1.5 0 0 1 5 3.5Z M8 3.5v5h7v-5 M7.5 20.5V13h9v7.5 M12.5 15.75h2',
+    'entry-export': 'M12 3.5v10m-3.75-3.75L12 13.5l3.75-3.75 M4 14.5v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4',
+    'entry-rotate-left': 'M4 4.5v5h5 M4.25 9.5A8 8 0 1 1 7.15 18.6',
+    'entry-rotate-right': 'M20 4.5v5h-5 M19.75 9.5A8 8 0 1 0 16.85 18.6',
+    'entry-zoom-out': 'M16 16l4.25 4.25 M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0Z M7.5 10.5h6',
+    'entry-zoom-in': 'M16 16l4.25 4.25 M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0Z M7.5 10.5h6m-3-3v6',
+    'entry-find': 'M15 15.5l4.75 4.75 M16.5 10.25a6.25 6.25 0 1 1-12.5 0 6.25 6.25 0 0 1 12.5 0Z M8 10.25h4.5',
+    'entry-open-system': 'M12 4H5.5a1.5 1.5 0 0 0-1.5 1.5v13A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V12 M15 4h5v5 M20 4l-8 8',
     'plus': 'M12 5v14 M5 12h14',
     'shield': 'm12 3 8 3v6c0 5-8 9-8 9s-8-4-8-9V6z m-4 9 3 3 5-6',
     'settings-associations': 'M5 3h8l5 5v3 M13 3v5h5 M5 3v16a2 2 0 0 0 2 2h5 M10 16h10 M17 13l3 3-3 3',

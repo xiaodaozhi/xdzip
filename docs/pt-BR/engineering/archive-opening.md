@@ -46,6 +46,8 @@ Os callbacks de troca de volume do processo só podem escolher nomes desse conju
 
 ## Clique duplo em arquivos comuns
 
+O editor e o visualizador integrados leem uma cópia temporária verificada. A identificação do texto usa o conteúdo, inclusive UTF-8 sem extensão e UTF-16 com BOM. Textos acima de 16 MiB podem ser lidos e pesquisados por páginas. Uma edição permitida substitui uma entrada verificada. A exportação protege os volumes de origem, e o aplicativo associado recebe o último conteúdo salvo.
+
 Um clique duplo em um diretório continua entrando nele. Em um arquivo comum, ele envia uma tarefa de extração em segundo plano contendo apenas essa entrada física para um diretório de nome aleatório no cache privado do usuário. Links e objetos especiais não podem ser abertos por esse caminho. Senha, CRC, autenticação, cancelamento e admissão serial de tarefas pesadas da aplicação continuam valendo; o usuário não precisa escolher um destino.
 
 Após a saída ser concluída, a associação do sistema é chamada por uma URL de arquivo local, sem interpretador de comandos. A janela de progresso correspondente só é ocultada automaticamente se o sistema aceitar a solicitação de abertura. Falha de extração, cancelamento ou recusa do sistema mantém a janela visível com erro legível. A aceitação pelo sistema não significa que o aplicativo externo terminou de ler; o arquivo temporário não pode ser apagado ao enviar a solicitação.

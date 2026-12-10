@@ -253,6 +253,13 @@ QtObject {
     readonly property int mainWindowHeight: 622
     readonly property int mainMinimumWidth: 832
     readonly property int mainMinimumHeight: 544
+    readonly property int entryViewerTextWidth: 832
+    readonly property int entryViewerTextHeight: 544
+    readonly property int entryViewerImageWidth: 864
+    readonly property int entryViewerImageHeight: 560
+    readonly property int entryViewerMinimumWidth: 420
+    readonly property int entryViewerMinimumHeight: 360
+    readonly property int entryViewerNarrowWidth: 560
     readonly property real welcomeTitlebarHeight: 48
     readonly property real welcomeStatusbarHeight: 32
     readonly property real welcomeContentWidth: 608

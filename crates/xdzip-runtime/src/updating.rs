@@ -62,6 +62,7 @@ enum Operation {
     Add,
     Move(moving::Moves),
     Edit(entries::Edit),
+    Replace { index: usize, content: Vec<u8> },
 }
 impl Job {
     pub fn retained_bytes(&self) -> usize {
@@ -76,12 +77,90 @@ impl Job {
                 Operation::Add => 0,
                 Operation::Move(moves) => moves.bytes(),
                 Operation::Edit(edit) => edit.bytes(),
+                Operation::Replace { content, .. } => content.capacity(),
             }
     }
 }
 impl Archive {
     pub(crate) fn can_update(&self) -> bool {
         self.update_allowed
+    }
+
+    pub(crate) fn replace_text_job(
+        &self,
+        entry: u64,
+        draft: &std::path::Path,
+        expected: Option<xdzip_io::FileIdentity>,
+        cancel: &Cancellation,
+    ) -> Result<Job, &'static str> {
+        const TEXT_BYTES: usize = 16 * 1024 * 1024;
+        if !self.can_update() {
+            return Err("unsupported_feature");
+        }
+        if let Some(identity) = expected
+            && self
+                .source
+                .identities()
+                .map_err(|_| "source_changed")?
+                .as_slice()
+                != [identity]
+        {
+            return Err("source_changed");
+        }
+        let index = entry
+            .checked_sub(1)
+            .and_then(|index| usize::try_from(index).ok())
+            .ok_or("invalid_selection")?;
+        let row = self.rows.get(index).ok_or("invalid_selection")?;
+        if row.id.get() != entry
+            || row.directory
+            || row.link
+            || !matches!(row.unix_mode & 0o170000, 0 | 0o100000)
+            || row.size > TEXT_BYTES as u64
+        {
+            return Err("unsupported_feature");
+        }
+        let metadata = std::fs::symlink_metadata(draft).map_err(|_| "source_io")?;
+        if !metadata.is_file() || metadata.len() > TEXT_BYTES as u64 {
+            return Err("invalid_options");
+        }
+        let stopped = || cancel.check().is_err();
+        let tree = InputTree::scan(&[draft.to_owned()], vec![], &stopped).map_err(|e| e.code())?;
+        if tree.entries().len() != 1
+            || tree.entries()[0].directory
+            || tree.entries()[0].size > TEXT_BYTES as u64
+        {
+            return Err("invalid_options");
+        }
+        let mut content = Vec::with_capacity(tree.entries()[0].size as usize);
+        let mut reader = tree.open(0).map_err(|e| e.code())?;
+        let mut buffer = [0; 64 * 1024];
+        loop {
+            cancel.check().map_err(|_| "cancelled")?;
+            let size = reader.read(&mut buffer).map_err(|_| "source_changed")?;
+            if size == 0 {
+                break;
+            }
+            if content.len() + size > TEXT_BYTES {
+                return Err("resource_limit");
+            }
+            content.extend_from_slice(&buffer[..size]);
+        }
+        tree.validate(&stopped).map_err(|e| e.code())?;
+        crate::preview::text_with_limit(&content, TEXT_BYTES * 2)?;
+        Ok(Job {
+            source: self.source.fork().map_err(|_| "source_changed")?,
+            rows: Arc::clone(&self.rows),
+            format: self.format,
+            options: Options {
+                inputs: vec![],
+                directory: String::new(),
+                conflict: ConflictPolicy::Ask,
+            },
+            prefix: String::new(),
+            session: self.key.session.get(),
+            operation: Operation::Replace { index, content },
+        })
     }
     pub(crate) fn update_job(
         &self,
@@ -117,6 +196,7 @@ pub(crate) fn initial(job: &Job, id: u64) -> Snapshot {
         Operation::Add => TaskKind::Update,
         Operation::Move(_) => TaskKind::Move,
         Operation::Edit(edit) => edit.kind(),
+        Operation::Replace { .. } => TaskKind::ReplaceText,
     };
     initial_for(job.source.display_path(), job.format, job.session, kind, id)
 }
@@ -158,6 +238,7 @@ fn initial_for(
 }
 struct Additions<'a> {
     tree: Option<&'a InputTree>,
+    content: Option<&'a [u8]>,
     entries: Vec<EncodeEntry>,
     indices: Vec<usize>,
 }
@@ -166,6 +247,9 @@ impl EncodeInput for Additions<'_> {
         &self.entries
     }
     fn open(&self, index: usize) -> Result<Box<dyn Read + '_>, EncodeError> {
+        if let Some(content) = self.content {
+            return Ok(Box::new(std::io::Cursor::new(content)));
+        }
         Ok(Box::new(
             self.tree
                 .ok_or(EncodeError::Source)?
@@ -178,6 +262,7 @@ struct Verify<'a> {
     work: &'a std::cell::Cell<u64>,
     bytes: u64,
     limit: u64,
+    content: Option<&'a [u8]>,
 }
 impl DecodedSink for Verify<'_> {
     fn charge_skipped(&mut self, bytes: u64) -> Result<(), DecodeError> {
@@ -192,12 +277,18 @@ impl DecodedSink for Verify<'_> {
     }
     fn write_chunk(&mut self, data: &[u8]) -> Result<(), DecodeError> {
         self.charge_skipped(data.len() as u64)?;
+        let offset = self.bytes;
         self.bytes = self
             .bytes
             .checked_add(data.len() as u64)
             .ok_or(DecodeError::Limit)?;
         if self.bytes > self.limit {
             return Err(DecodeError::Limit);
+        }
+        if let Some(content) = self.content
+            && content.get(offset as usize..self.bytes as usize) != Some(data)
+        {
+            return Err(DecodeError::Integrity);
         }
         Ok(())
     }
@@ -426,6 +517,7 @@ pub(crate) fn run(mut job: Job, id: u64, control: &Control, publish: &mut dyn Fn
         }
         let mut additions = Additions {
             tree: tree.as_ref(),
+            content: None,
             entries: vec![],
             indices: vec![],
         };
@@ -433,6 +525,20 @@ pub(crate) fn run(mut job: Job, id: u64, control: &Control, publish: &mut dyn Fn
             edit.plan(&mut planner, &mut additions)?;
         } else if let Operation::Move(moves) = &job.operation {
             moving::plan(&job, moves, &mut planner, &mut additions)?;
+        } else if let Operation::Replace { index, content } = &job.operation {
+            let row = &job.rows[*index];
+            planner.keep[*index] = false;
+            additions.content = Some(content);
+            additions.entries.push(EncodeEntry {
+                name: std::str::from_utf8(row.name_bytes())
+                    .map_err(|_| "unsafe_name")?
+                    .into(),
+                directory: false,
+                size: content.len() as u64,
+                modified_unix: std::time::SystemTime::now()
+                    .duration_since(UNIX_EPOCH)
+                    .map_or(0, |value| value.as_secs() as i64),
+            });
         } else if let Some(tree) = &tree {
             for (index, entry) in tree.entries().iter().enumerate() {
                 control.cancel.check().map_err(|_| "cancelled")?;
@@ -588,6 +694,13 @@ pub(crate) fn run(mut job: Job, id: u64, control: &Control, publish: &mut dyn Fn
         s.status = Status::Verifying;
         emit(&mut s, start, publish);
         let mut reader = stage.verification_reader().map_err(output)?;
+        let replacement_identity = if matches!(job.operation, Operation::Replace { .. }) {
+            xdzip_io::FileIdentity::read(&reader)
+                .map_err(|_| "output_io")?
+                .encode()
+        } else {
+            String::new()
+        };
         let rows = codec(job.format)
             .scan(
                 &mut reader,
@@ -611,6 +724,7 @@ pub(crate) fn run(mut job: Job, id: u64, control: &Control, publish: &mut dyn Fn
             } else {
                 Default::default()
             };
+        let mut replacement_entry = 0;
         for (row, ordered_record) in rows.iter().zip(&expected) {
             let (name, directory, size) = if job.format == xdzip_codec_api::Format::SevenZip {
                 native_expected
@@ -628,12 +742,21 @@ pub(crate) fn run(mut job: Job, id: u64, control: &Control, publish: &mut dyn Fn
                     work: &verify_work,
                     bytes: 0,
                     limit: *size,
+                    content: additions.content.filter(|_| {
+                        additions
+                            .entries
+                            .first()
+                            .is_some_and(|entry| entry.name.as_bytes() == name)
+                    }),
                 };
                 decoder
                     .decode(row, &mut sink, &control.cancel)
                     .map_err(|_| "integrity_error")?;
                 if sink.bytes != *size {
                     return Err("integrity_error");
+                }
+                if sink.content.is_some() {
+                    replacement_entry = row.id.get();
                 }
                 s.verified_files += 1;
                 s.verified_bytes += sink.bytes;
@@ -659,6 +782,8 @@ pub(crate) fn run(mut job: Job, id: u64, control: &Control, publish: &mut dyn Fn
         s.status = Status::Committing;
         emit(&mut s, start, publish);
         let receipt = authority.commit(w, stage).map_err(output)?;
+        s.replacement_entry = replacement_entry;
+        s.replacement_identity = replacement_identity;
         control.mark_terminal();
         s.cleanup_warning |= receipt.cleanup_warning;
         s.committed_files = s.files;

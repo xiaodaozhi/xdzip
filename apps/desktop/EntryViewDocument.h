@@ -1,0 +1,188 @@
+#pragma once
+
+#include <QImage>
+#include <QObject>
+#include <QPointer>
+#include <QQuickPaintedItem>
+#include <QQuickTextDocument>
+#include <QString>
+#include <QStringList>
+#include <QTemporaryDir>
+#include <QTemporaryFile>
+#include <QVariantList>
+#include <QVector>
+#include <QtQml/qqmlregistration.h>
+#include <atomic>
+#include <memory>
+
+class BrowserController;
+class QWindow;
+
+class EntryViewDocument : public QObject {
+    Q_OBJECT
+    QML_ELEMENT
+    QML_UNCREATABLE("The archive reader creates verified entry documents")
+    Q_PROPERTY(QString filename READ filename CONSTANT)
+    Q_PROPERTY(QString location READ location CONSTANT)
+    Q_PROPERTY(QString text READ text NOTIFY pageChanged)
+    Q_PROPERTY(QString encoding READ encoding NOTIFY pageChanged)
+    Q_PROPERTY(QString newline READ newline NOTIFY pageChanged)
+    Q_PROPERTY(QImage image READ image NOTIFY pageChanged)
+    Q_PROPERTY(QSize imageSize READ imageSize NOTIFY pageChanged)
+    Q_PROPERTY(bool imageView READ imageView CONSTANT)
+    Q_PROPERTY(bool writable READ writable NOTIFY changed)
+    Q_PROPERTY(bool canSave READ canSave NOTIFY changed)
+    Q_PROPERTY(bool dirty READ dirty NOTIFY changed)
+    Q_PROPERTY(bool busy READ busy NOTIFY changed)
+    Q_PROPERTY(bool paged READ paged NOTIFY pageChanged)
+    Q_PROPERTY(bool hasPrevious READ hasPrevious NOTIFY pageChanged)
+    Q_PROPERTY(bool hasNext READ hasNext NOTIFY pageChanged)
+    Q_PROPERTY(QString message READ message NOTIFY changed)
+    Q_PROPERTY(QString readOnlyReason READ readOnlyReason NOTIFY changed)
+
+  public:
+    struct Source {
+        QString session, archive, entry, name, path;
+        bool writable = false;
+        bool text = false;
+        bool images = false;
+        std::shared_ptr<QTemporaryDir> workspace;
+    };
+    explicit EntryViewDocument(BrowserController *reader, Source source, QString file);
+    ~EntryViewDocument() override;
+    void load();
+    void taskFinished(bool save, bool succeeded, const QString &error, quint64 replacement = 0,
+                      const QString &identity = {});
+    QString filename() const {
+        return m_source.name;
+    }
+    QString location() const;
+    QString text() const {
+        return m_text;
+    }
+    QString encoding() const;
+    QString newline() const;
+    QImage image() const {
+        return m_image;
+    }
+    QSize imageSize() const {
+        return m_image.size();
+    }
+    bool imageView() const {
+        return m_imageKind != 0;
+    }
+    bool writable() const {
+        return m_editable;
+    }
+    bool canSave() const;
+    bool dirty() const {
+        return m_editable && m_dirty;
+    }
+    bool busy() const {
+        return m_busy;
+    }
+    bool presented() const {
+        return !m_window.isNull();
+    }
+    bool paged() const {
+        return m_paged;
+    }
+    bool hasPrevious() const {
+        return m_page > 0;
+    }
+    bool hasNext() const {
+        return m_paged && m_page + 1 < m_pages.size();
+    }
+    QString message() const {
+        return m_message;
+    }
+    QString readOnlyReason() const;
+    Q_INVOKABLE void setDirty(bool dirty);
+    Q_INVOKABLE bool save(const QString &text);
+    Q_INVOKABLE void exportToDisk(const QString &text, QWindow *owner);
+    Q_INVOKABLE void openAssociated();
+    Q_INVOKABLE void page(bool forward);
+    Q_INVOKABLE void findNext(const QString &query, int position);
+    Q_INVOKABLE void cancelFind();
+    Q_INVOKABLE QVariantList lineNumbers(QQuickTextDocument *document, int first, int last) const;
+    Q_INVOKABLE QPoint cursorLocation(QQuickTextDocument *document, int position) const;
+    Q_INVOKABLE void attachWindow(QWindow *window);
+    Q_INVOKABLE void editorClosed();
+    Q_INVOKABLE void closeDecision(bool accepted);
+    void requestCloseDecision();
+    void finalizeClose();
+    void raise();
+
+  signals:
+    void pageChanged();
+    void matchFound(int position, int length);
+    void changed();
+    void ready(bool internal);
+    void saveFinished(bool succeeded);
+    void closeRequested();
+    void closeDecided(bool accepted);
+    void closeFinalized();
+
+  private:
+    friend class BrowserController;
+    bool prepareDraft(const QString &text);
+    void showPage(qsizetype index, QString text);
+    void readPage(qsizetype index);
+    void updateSource();
+    BrowserController *m_reader;
+    Source m_source;
+    QString m_file;
+    const QString m_originalFile;
+    QStringList m_archivePaths, m_archiveIdentities;
+    QString m_expectedIdentity;
+    QPointer<QWindow> m_window;
+    std::shared_ptr<std::atomic_bool> m_current = std::make_shared<std::atomic_bool>(true);
+    std::unique_ptr<QTemporaryFile> m_draft;
+    std::unique_ptr<QTemporaryFile> m_savedCopy;
+    QString m_text, m_message;
+    QImage m_image;
+    QVector<QPair<qint64, qint64>> m_pages;
+    qint64 m_size = 0;
+    qsizetype m_page = 0;
+    std::shared_ptr<std::atomic_bool> m_search;
+    int m_encoding = 0, m_newline = 0, m_imageKind = 0;
+    bool m_editable = false, m_paged = false, m_dirty = false, m_busy = false;
+    bool m_rebind = false;
+};
+
+class EntryImageSurface : public QQuickPaintedItem {
+    Q_OBJECT
+    QML_ELEMENT
+    Q_PROPERTY(QImage image READ image WRITE setImage NOTIFY changed)
+    Q_PROPERTY(qreal scaleFactor READ scaleFactor WRITE setScaleFactor NOTIFY changed)
+    Q_PROPERTY(int turns READ turns WRITE setTurns NOTIFY changed)
+    Q_PROPERTY(QPointF offset READ offset WRITE setOffset NOTIFY changed)
+
+  public:
+    using QQuickPaintedItem::QQuickPaintedItem;
+    QImage image() const {
+        return m_image;
+    }
+    void setImage(const QImage &image);
+    qreal scaleFactor() const {
+        return m_scale;
+    }
+    void setScaleFactor(qreal scale);
+    int turns() const {
+        return m_turns;
+    }
+    void setTurns(int turns);
+    QPointF offset() const {
+        return m_offset;
+    }
+    void setOffset(QPointF offset);
+    void paint(QPainter *painter) override;
+  signals:
+    void changed();
+
+  private:
+    QImage m_image;
+    qreal m_scale = 1;
+    int m_turns = 0;
+    QPointF m_offset;
+};

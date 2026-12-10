@@ -61,6 +61,10 @@ pub(crate) fn initial(job: &Job, id: u64) -> Snapshot {
         status: Status::Queued,
         target: String::new(),
         open_path: String::new(),
+        open_sources: Vec::new(),
+        open_identities: Vec::new(),
+        replacement_entry: 0,
+        replacement_identity: String::new(),
         current: String::new(),
         files: job.rows.iter().filter(|row| !row.directory).count() as u64,
         declared_bytes: job

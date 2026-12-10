@@ -155,6 +155,10 @@ pub(crate) fn initial(job: &Job, id: u64) -> Snapshot {
         omitted_details: 0,
         external_reader: false,
         open_path: String::new(),
+        open_sources: Vec::new(),
+        open_identities: Vec::new(),
+        replacement_entry: 0,
+        replacement_identity: String::new(),
         output_parts: 0,
     }
 }

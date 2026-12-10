@@ -1,6 +1,56 @@
 <RCC>
   <qresource prefix="/xdzip">
     <file>ui/OperationHeader.qml</file>
+    <file>ui/EntryViewerWindow.qml</file>
+    <file>ui/SaveEntryTextWindow.qml</file>
+    <file alias="assets/light/entry-save.png">../../design/assets/png/light/entry-save@1x.png</file>
+    <file alias="assets/light/entry-save@2x.png">../../design/assets/png/light/entry-save@2x.png</file>
+    <file alias="assets/light/entry-save@3x.png">../../design/assets/png/light/entry-save@3x.png</file>
+    <file alias="assets/light/entry-export.png">../../design/assets/png/light/entry-export@1x.png</file>
+    <file alias="assets/light/entry-export@2x.png">../../design/assets/png/light/entry-export@2x.png</file>
+    <file alias="assets/light/entry-export@3x.png">../../design/assets/png/light/entry-export@3x.png</file>
+    <file alias="assets/light/entry-rotate-left.png">../../design/assets/png/light/entry-rotate-left@1x.png</file>
+    <file alias="assets/light/entry-rotate-left@2x.png">../../design/assets/png/light/entry-rotate-left@2x.png</file>
+    <file alias="assets/light/entry-rotate-left@3x.png">../../design/assets/png/light/entry-rotate-left@3x.png</file>
+    <file alias="assets/light/entry-rotate-right.png">../../design/assets/png/light/entry-rotate-right@1x.png</file>
+    <file alias="assets/light/entry-rotate-right@2x.png">../../design/assets/png/light/entry-rotate-right@2x.png</file>
+    <file alias="assets/light/entry-rotate-right@3x.png">../../design/assets/png/light/entry-rotate-right@3x.png</file>
+    <file alias="assets/light/entry-zoom-out.png">../../design/assets/png/light/entry-zoom-out@1x.png</file>
+    <file alias="assets/light/entry-zoom-out@2x.png">../../design/assets/png/light/entry-zoom-out@2x.png</file>
+    <file alias="assets/light/entry-zoom-out@3x.png">../../design/assets/png/light/entry-zoom-out@3x.png</file>
+    <file alias="assets/light/entry-zoom-in.png">../../design/assets/png/light/entry-zoom-in@1x.png</file>
+    <file alias="assets/light/entry-zoom-in@2x.png">../../design/assets/png/light/entry-zoom-in@2x.png</file>
+    <file alias="assets/light/entry-zoom-in@3x.png">../../design/assets/png/light/entry-zoom-in@3x.png</file>
+    <file alias="assets/light/entry-find.png">../../design/assets/png/light/entry-find@1x.png</file>
+    <file alias="assets/light/entry-find@2x.png">../../design/assets/png/light/entry-find@2x.png</file>
+    <file alias="assets/light/entry-find@3x.png">../../design/assets/png/light/entry-find@3x.png</file>
+    <file alias="assets/light/entry-open-system.png">../../design/assets/png/light/entry-open-system@1x.png</file>
+    <file alias="assets/light/entry-open-system@2x.png">../../design/assets/png/light/entry-open-system@2x.png</file>
+    <file alias="assets/light/entry-open-system@3x.png">../../design/assets/png/light/entry-open-system@3x.png</file>
+    <file alias="assets/dark/entry-save.png">../../design/assets/png/dark/entry-save@1x.png</file>
+    <file alias="assets/dark/entry-save@2x.png">../../design/assets/png/dark/entry-save@2x.png</file>
+    <file alias="assets/dark/entry-save@3x.png">../../design/assets/png/dark/entry-save@3x.png</file>
+    <file alias="assets/dark/entry-export.png">../../design/assets/png/dark/entry-export@1x.png</file>
+    <file alias="assets/dark/entry-export@2x.png">../../design/assets/png/dark/entry-export@2x.png</file>
+    <file alias="assets/dark/entry-export@3x.png">../../design/assets/png/dark/entry-export@3x.png</file>
+    <file alias="assets/dark/entry-rotate-left.png">../../design/assets/png/dark/entry-rotate-left@1x.png</file>
+    <file alias="assets/dark/entry-rotate-left@2x.png">../../design/assets/png/dark/entry-rotate-left@2x.png</file>
+    <file alias="assets/dark/entry-rotate-left@3x.png">../../design/assets/png/dark/entry-rotate-left@3x.png</file>
+    <file alias="assets/dark/entry-rotate-right.png">../../design/assets/png/dark/entry-rotate-right@1x.png</file>
+    <file alias="assets/dark/entry-rotate-right@2x.png">../../design/assets/png/dark/entry-rotate-right@2x.png</file>
+    <file alias="assets/dark/entry-rotate-right@3x.png">../../design/assets/png/dark/entry-rotate-right@3x.png</file>
+    <file alias="assets/dark/entry-zoom-out.png">../../design/assets/png/dark/entry-zoom-out@1x.png</file>
+    <file alias="assets/dark/entry-zoom-out@2x.png">../../design/assets/png/dark/entry-zoom-out@2x.png</file>
+    <file alias="assets/dark/entry-zoom-out@3x.png">../../design/assets/png/dark/entry-zoom-out@3x.png</file>
+    <file alias="assets/dark/entry-zoom-in.png">../../design/assets/png/dark/entry-zoom-in@1x.png</file>
+    <file alias="assets/dark/entry-zoom-in@2x.png">../../design/assets/png/dark/entry-zoom-in@2x.png</file>
+    <file alias="assets/dark/entry-zoom-in@3x.png">../../design/assets/png/dark/entry-zoom-in@3x.png</file>
+    <file alias="assets/dark/entry-find.png">../../design/assets/png/dark/entry-find@1x.png</file>
+    <file alias="assets/dark/entry-find@2x.png">../../design/assets/png/dark/entry-find@2x.png</file>
+    <file alias="assets/dark/entry-find@3x.png">../../design/assets/png/dark/entry-find@3x.png</file>
+    <file alias="assets/dark/entry-open-system.png">../../design/assets/png/dark/entry-open-system@1x.png</file>
+    <file alias="assets/dark/entry-open-system@2x.png">../../design/assets/png/dark/entry-open-system@2x.png</file>
+    <file alias="assets/dark/entry-open-system@3x.png">../../design/assets/png/dark/entry-open-system@3x.png</file>
     <file alias="drag-preview.json">../../specs/visual/drag-preview.json</file>
     <file alias="drag-preview-palette.json">../../specs/visual/tokens.json</file>
     <file>ui/ArchiveDragPreview.qml</file>

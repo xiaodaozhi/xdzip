@@ -26,6 +26,10 @@ pub(crate) fn initial(job: &Job, id: u64) -> Snapshot {
         status: Status::Queued,
         target: job.options.target.clone(),
         open_path: job.open_path.clone(),
+        open_sources: Vec::new(),
+        open_identities: Vec::new(),
+        replacement_entry: 0,
+        replacement_identity: String::new(),
         current: String::new(),
         files: job
             .planned
@@ -575,6 +579,20 @@ pub(crate) fn run(mut job: Job, id: u64, control: &Control, publish: &mut dyn Fn
         Err(_) => Status::Failed,
     };
     stats.error = result.err().unwrap_or_default().into();
+    if stats.status == Status::Succeeded && !job.open_path.is_empty() {
+        stats.open_sources = job
+            .source
+            .protected_paths()
+            .map(|path| path.to_string_lossy().into_owned())
+            .collect();
+        stats.open_identities = job
+            .source
+            .identities()
+            .unwrap_or_default()
+            .into_iter()
+            .map(|identity| identity.encode())
+            .collect();
+    }
     if let Some(size) = pending_file {
         let name = stats.current.clone();
         stats.record(

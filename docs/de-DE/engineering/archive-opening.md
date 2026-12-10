@@ -46,6 +46,8 @@ Rückrufe zum Teilwechsel des Workers dürfen nur Namen aus dieser zugelassenen 
 
 ## Doppelklick auf gewöhnliche Dateien
 
+Der integrierte Editor und Betrachter lesen eine geprüfte temporäre Kopie. Text wird am Inhalt erkannt, auch bei UTF-8 ohne Erweiterung und UTF-16 mit BOM. Text über 16 MiB lässt sich seitenweise lesen und durchsuchen. Eine zulässige Änderung ersetzt einen geprüften Archiveintrag. Der Export schützt die Quellvolumes, und die zugeordnete Anwendung erhält den letzten gespeicherten Inhalt.
+
 Ein Doppelklick auf ein Verzeichnis öffnet es weiterhin. Bei einer gewöhnlichen Datei startet er eine Hintergrundextraktion nur dieses physischen Eintrags in ein zufällig benanntes Verzeichnis im privaten Cache des Benutzers. Links und Spezialobjekte lassen sich auf diesem Weg nicht öffnen. Passwort-, CRC- und Authentifizierungsprüfungen, Abbruch sowie die anwendungsweite serielle Zulassung schwerer Aufgaben gelten weiterhin; ein Ziel muss nicht gewählt werden.
 
 Nach erfolgreicher Ausgabe wird die Systemzuordnung über eine lokale Datei-URL ohne Befehlsinterpreter aufgerufen. Das zugehörige Fortschrittsfenster wird nur automatisch ausgeblendet, wenn das System die Öffnungsanfrage annimmt. Bei Extraktionsfehler, Abbruch oder Ablehnung durch das System bleibt es mit einer lesbaren Fehlermeldung sichtbar. Die Annahme beweist nicht, dass die externe Anwendung das Lesen abgeschlossen hat; die temporäre Datei darf beim Absenden der Anfrage nicht gelöscht werden.

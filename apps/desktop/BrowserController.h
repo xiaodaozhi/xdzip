@@ -1,4 +1,5 @@
 #pragma once
+#include "EntryViewDocument.h"
 #include "NativeExport.h"
 #include "RuntimeConnection.h"
 #include <QAbstractListModel>
@@ -154,6 +155,8 @@ class BrowserController : public QObject {
     Q_PROPERTY(int activeTaskCount READ activeTaskCount NOTIFY tasksChanged)
     Q_PROPERTY(QVariantMap passwordPrompt READ passwordPrompt NOTIFY tasksChanged)
     Q_PROPERTY(QString sessionId READ sessionId NOTIFY changed)
+    Q_PROPERTY(bool openTextInternally MEMBER m_openTextInternally)
+    Q_PROPERTY(bool openImagesInternally MEMBER m_openImagesInternally)
   public:
     explicit BrowserController(QObject *parent = nullptr);
     std::function<void(const QString &)> openIntent;
@@ -415,6 +418,11 @@ class BrowserController : public QObject {
     Q_INVOKABLE void closeArchive();
     Q_INVOKABLE void cancel();
     Q_INVOKABLE bool requestClose();
+    bool canWriteEntry(const QString &session) const;
+    bool openEntryWithSystem(const QString &session, const QString &entry,
+                             const QString &identity = {});
+    bool writeEntryDocument(EntryViewDocument *document, const QString &target, bool overwrite);
+    QList<EntryViewDocument *> entryDocuments() const;
   signals:
     void changed();
     void readyToClose();
@@ -427,6 +435,7 @@ class BrowserController : public QObject {
     void updateStarted(const QString &task);
     void archiveCommentLoaded(const QVariantMap &comment);
     void archiveCommentSaveChanged(const QVariantMap &task);
+    void entryViewReady(EntryViewDocument *document);
     void additionRequested(const QStringList &paths);
     void archiveTestStarted(const QString &task);
     void creationInputsChanged();
@@ -460,6 +469,7 @@ class BrowserController : public QObject {
         ArchiveEdit,
         ArchiveComment,
         ArchiveCheck,
+        EntryExport,
         ExportManifest,
         Export,
     };
@@ -476,7 +486,8 @@ class BrowserController : public QObject {
             return kind == RequestKind::Creation || kind == RequestKind::ArchiveEdit;
         }
         bool isExtractionTask() const {
-            return kind == RequestKind::Extraction || kind == RequestKind::Export;
+            return kind == RequestKind::Extraction || kind == RequestKind::Export ||
+                   kind == RequestKind::EntryExport;
         }
         bool startsTask() const {
             return isCreationTask() || isExtractionTask() || kind == RequestKind::ArchiveCheck;
@@ -507,6 +518,9 @@ class BrowserController : public QObject {
         int archiveTotal = 0;
         int viewportOffset = 0;
         std::optional<BrowserRow> activation;
+        std::optional<EntryViewDocument::Source> entryView;
+        QPointer<EntryViewDocument> entryDocument;
+        bool entrySave = false;
     };
     struct DeferredQuery {
         xdzip::reader::Command command;
@@ -530,6 +544,18 @@ class BrowserController : public QObject {
     void startContentPreview(quint64 entry, const QString &password = {}, bool supplied = false,
                              bool extended = false);
     void submitContentPreview();
+    bool submitEntryOpen(const QString &session, const QString &entry,
+                         std::optional<EntryViewDocument::Source> view,
+                         const QString &identity = {});
+    void trackEntryTask(quint64 task);
+    bool finishEntryOpen(quint64 task, const QString &path, QStringList paths,
+                         QStringList identities);
+    void finishEntryTask(quint64 task, bool succeeded, const QString &error, quint64 replacement,
+                         const QString &identity);
+    QHash<quint64, EntryViewDocument::Source> m_entryReadTasks;
+    QHash<quint64, QPair<QPointer<EntryViewDocument>, bool>> m_entryWriteTasks;
+    bool m_openTextInternally = false;
+    bool m_openImagesInternally = false;
     void receiveContentPreview(const xdzip::reader::Event &event);
     QVariantMap m_contentPreview;
     quint64 m_previewEntry = 0, m_previewRequest = 0;

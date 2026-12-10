@@ -34,10 +34,14 @@ class UiPreferences : public QObject {
     Q_PROPERTY(bool shellEnabled READ shellEnabled NOTIFY savedChanged)
     Q_PROPERTY(bool trayEnabled READ trayEnabled NOTIFY savedChanged)
     Q_PROPERTY(QString openMode READ openMode NOTIFY savedChanged)
+    Q_PROPERTY(bool builtinText READ builtinText NOTIFY savedChanged)
+    Q_PROPERTY(bool builtinImages READ builtinImages NOTIFY savedChanged)
     Q_PROPERTY(QString proxyMode READ proxyMode NOTIFY savedChanged)
     Q_PROPERTY(QString proxyAddress READ proxyAddress NOTIFY savedChanged)
     Q_PROPERTY(QString mirrorAddress READ mirrorAddress NOTIFY savedChanged)
     QString m_openMode = QStringLiteral("tabs");
+    bool m_builtinText = true;
+    bool m_builtinImages = true;
     bool m_trayEnabled = true;
     bool m_shellEnabled = true;
     QString m_density = QStringLiteral("standard");
@@ -110,6 +114,13 @@ class UiPreferences : public QObject {
     QString openMode() const {
         return m_openMode;
     }
+    bool builtinText() const {
+        return m_builtinText;
+    }
+    bool builtinImages() const {
+        return m_builtinImages;
+    }
+    Q_INVOKABLE bool applyEntryOpenMode(bool image, bool builtin);
     QString proxyMode() const {
         return m_proxyMode;
     }

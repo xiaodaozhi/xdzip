@@ -142,6 +142,8 @@ for name, value in zip(['mainWindowWidth', 'mainWindowHeight'], layout['main']['
     lines.append(f'    readonly property int {name}: {value}')
 for name, value in zip(['mainMinimumWidth', 'mainMinimumHeight'], layout['main']['minimum_window']):
     lines.append(f'    readonly property int {name}: {value}')
+for key, value in layout['entry_viewer'].items():
+    lines.append(f'    readonly property int entryViewer{key[0].upper() + key[1:]}: {value}')
 for key, value in welcome.items():
     if key != "schema_version" and isinstance(value, (int, float)):
         if key == 'statusbar_height':

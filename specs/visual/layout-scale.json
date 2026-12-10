@@ -7,6 +7,15 @@
     "welcome_height": 26,
     "visible_lettering_height": 14.63
   },
+  "entry_viewer": {
+    "textWidth": 832,
+    "textHeight": 544,
+    "imageWidth": 864,
+    "imageHeight": 560,
+    "minimumWidth": 420,
+    "minimumHeight": 360,
+    "narrowWidth": 560
+  },
   "main": {
     "previous_logical_width": 1280,
     "density": 0.8,

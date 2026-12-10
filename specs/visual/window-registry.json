@@ -23,6 +23,19 @@
       "width": "Theme.confirmationLogicalWidth",
       "reason": "退出、重启与归档条目编辑共用确认布局"
     },
+    "SaveEntryTextWindow": {
+      "parent": "OperationConfirmationWindow",
+      "role": "confirmation",
+      "design": "design/hifi/entry-viewers.html?view=confirm",
+      "reason": "关闭未保存的文本时使用现有确认内容与底栏的固定尺寸和字号"
+    },
+    "EntryViewerWindow": {
+      "parent": "Window",
+      "role": "entry-viewer",
+      "width": "root.clientWidth + (linuxFrame.wayland ? 0 : 2 * root.shadowMargin)",
+      "design": "design/hifi/entry-viewers.html",
+      "reason": "按文件内容选择独立窗口尺寸，复用主窗标题栏、可调整边框和状态栏，右侧放置文件操作按钮"
+    },
     "Browser": {
       "parent": "ApplicationWindow",
       "role": "main",

@@ -145,6 +145,8 @@ UiPreferences::UiPreferences(QObject *parent)
         m_savedDensity = m_density = density == "compact" ? density : QStringLiteral("standard");
         m_openMode =
             settings.value("desktop/openMode").toString() == "windows" ? "windows" : "tabs";
+        m_builtinText = settings.value("desktop/textOpenMode").toString() != "system";
+        m_builtinImages = settings.value("desktop/imageOpenMode").toString() != "system";
         m_shellEnabled = settings.value("desktop/shellEnabled", true).toBool();
         m_trayEnabled = settings.value("desktop/trayEnabled", true).toBool();
         m_recentEnabled = settings.value("privacy/recentEnabled", true).toBool();
@@ -514,6 +516,20 @@ QStringList UiPreferences::recentArchives() const {
         }
     }
     return result;
+}
+
+bool UiPreferences::applyEntryOpenMode(bool image, bool builtin) {
+    auto &current = image ? m_builtinImages : m_builtinText;
+    if (current == builtin)
+        return true;
+    if (!writeProfile([image, builtin](QSettings &settings) {
+            settings.setValue(image ? "desktop/imageOpenMode" : "desktop/textOpenMode",
+                              builtin ? "builtin" : "system");
+        }))
+        return false;
+    current = builtin;
+    emit savedChanged();
+    return true;
 }
 
 bool UiPreferences::applyDetails(const QString &theme, double scale, const QString &language,
