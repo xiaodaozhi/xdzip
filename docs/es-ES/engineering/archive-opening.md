@@ -46,6 +46,8 @@ Las llamadas de cambio de volumen del proceso solo pueden seleccionar nombres de
 
 ## Doble clic en archivos normales
 
+El editor y el visor integrados leen una copia temporal verificada. El texto se identifica por su contenido, incluido UTF-8 sin extensión y UTF-16 con BOM. El texto de más de 16 MiB se lee y se busca por páginas. Una edición admitida sustituye una entrada tras verificarla. La exportación protege los volúmenes de origen, y la aplicación asociada recibe el último contenido guardado.
+
 Un doble clic en un directorio sigue entrando en él. En un archivo normal, envía una tarea de extracción en segundo plano con esa única entrada física a un directorio de nombre aleatorio en la caché privada del usuario. Los enlaces y objetos especiales no se pueden abrir por esta vía. Siguen aplicándose la contraseña, CRC, autenticación, cancelación y admisión secuencial de tareas pesadas de la aplicación; no hace falta elegir un destino.
 
 Tras obtener la salida, se invoca la asociación del sistema con una URL de archivo local, sin intérprete de comandos. La ventana de progreso correspondiente solo se oculta automáticamente si el sistema acepta la solicitud de apertura. Si falla la extracción, se cancela o el sistema la rechaza, permanece visible con un error legible. Que el sistema acepte no implica que la aplicación externa haya terminado de leer; el archivo temporal no puede eliminarse al enviar la solicitud.

@@ -75,6 +75,8 @@ Item {
         return task.cancelRequested && task.status !== "cleaning" ? "cancelling" : task.status || "queued";
     }
     function taskLabel(task: var): string {
+        if (task.kind === "replace-text")
+            return qsTrId("entryView.saving");
         const label = task.kind === "check" ? qsTrId("tasks.check")
             : task.kind === "move" ? qsTrId("move.task")
             : task.kind === "rename" ? qsTrId("entry.edit.renameTask")

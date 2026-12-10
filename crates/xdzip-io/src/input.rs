@@ -645,6 +645,13 @@ pub struct InputReader {
     expected: FileVersion,
     read: u64,
 }
+#[cfg(windows)]
+impl InputReader {
+    /// Read the origin marker attached to the already verified input handle.
+    pub fn origin_zone(&self) -> std::io::Result<Option<crate::OriginZone>> {
+        crate::OriginZone::read(&self.file)
+    }
+}
 impl InputReader {
     /// Read mode bits from the held POSIX source handle after version validation.
     /// Publication must still strip special and writable group/other bits.

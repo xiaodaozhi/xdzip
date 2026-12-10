@@ -1,0 +1,591 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import Xdzip.Native 1.0
+import Xdzip.Settings 1.0
+
+Window {
+    id: root
+    objectName: "entryViewerWindow"
+    required property EntryViewDocument document
+    readonly property int clientWidth: document.imageView ? Theme.entryViewerImageWidth : Theme.entryViewerTextWidth
+    readonly property int clientHeight: document.imageView ? Theme.entryViewerImageHeight : Theme.entryViewerTextHeight
+    readonly property bool framed: linuxFrame.clientFrameAvailable
+    readonly property bool restoredFrame: framed && visibility !== Window.Maximized && visibility !== Window.FullScreen
+    readonly property int shadowMargin: linuxFrame.shadowAvailable ? Theme.mainLinuxShadowInset : 0
+    readonly property int frameInset: restoredFrame ? shadowMargin : 0
+    readonly property bool captionButtons: Qt.platform.os === "windows" || framed
+    readonly property bool compact: client.width < Theme.entryViewerNarrowWidth
+    property bool integratedTitlebar: false
+    property bool closeApproved: false
+    property bool closeBatch: false
+    property bool closeAfterSave: false
+    property bool wrapText: true
+    property bool findVisible: false
+    property bool findMiss: false
+    readonly property Flickable editorFlickable: editorView.contentItem as Flickable
+    readonly property real editorScrollY: editorFlickable ? editorFlickable.contentY : 0
+    property bool fit: true
+    property real selectedZoom: 1
+    property int turns: 0
+    property point imageOffset: Qt.point(0, 0)
+    readonly property real pixelRatio: Screen.devicePixelRatio > 0 ? Screen.devicePixelRatio : 1
+    readonly property size orientedImage: turns % 2 ? Qt.size(document.imageSize.height, document.imageSize.width) : document.imageSize
+    readonly property real logicalScale: !fit ? selectedZoom / pixelRatio
+        : orientedImage.width > 0 && orientedImage.height > 0
+          ? Math.min(1 / pixelRatio, stage.width / orientedImage.width, stage.height / orientedImage.height)
+          : 1
+    readonly property int zoomPercent: Math.round(logicalScale * pixelRatio * 100)
+    width: root.clientWidth + (linuxFrame.wayland ? 0 : 2 * root.shadowMargin)
+    height: root.clientHeight + (linuxFrame.wayland ? 0 : 2 * root.shadowMargin)
+    minimumWidth: Theme.entryViewerMinimumWidth + 2 * frameInset
+    minimumHeight: Theme.entryViewerMinimumHeight + 2 * frameInset
+    title: document.filename
+    transientParent: null
+    flags: Qt.Window | (framed ? Qt.FramelessWindowHint : 0)
+    color: framed ? "transparent" : Theme.surface
+    WindowInsets.frameInset: frameInset
+    WindowsFrame { window: root; dark: Theme.dark }
+    LinuxFrame { id: linuxFrame; window: root; inset: root.frameInset }
+
+    function beginClose(batch: bool) {
+        closeBatch = batch;
+        if (document.busy) {
+            if (batch) document.closeDecision(false);
+            return;
+        }
+        if (document.dirty)
+            confirm.ask();
+        else
+            decideClose(true);
+    }
+    function decideClose(accepted: bool) {
+        if (closeBatch)
+            document.closeDecision(accepted);
+        else if (accepted)
+            finishClose();
+    }
+    function finishClose() {
+        closeApproved = true;
+        close();
+    }
+    function setFit() {
+        fit = true;
+        imageOffset = Qt.point(0, 0);
+    }
+    function zoom(step: real) {
+        const current = fit ? logicalScale * pixelRatio : selectedZoom;
+        selectedZoom = Math.max(0.025, Math.min(8, current * step));
+        fit = false;
+        imageOffset = Qt.point(0, 0);
+    }
+    function rotate(direction: int) {
+        turns = (turns + direction + 4) % 4;
+        imageOffset = Qt.point(0, 0);
+    }
+    function toggleMaximization() {
+        if (visibility === Window.Maximized) showNormal();
+        else showMaximized();
+    }
+    function findNext() {
+        if (!findField.text.length)
+            return;
+        if (document.paged) {
+            document.findNext(findField.text, editor.selectionEnd);
+            return;
+        }
+        const contents = editor.text.toLowerCase();
+        const query = findField.text.toLowerCase();
+        let at = contents.indexOf(query, editor.selectionEnd);
+        if (at < 0)
+            at = contents.indexOf(query);
+        showMatch(at, findField.text.length);
+    }
+    function showMatch(position: int, length: int) {
+        findMiss = position < 0;
+        if (findMiss)
+            return;
+        editor.forceActiveFocus();
+        editor.select(position, position + length);
+        if (editorFlickable)
+            editorFlickable.contentY = Math.max(0, Math.min(
+                editor.contentHeight - editorView.availableHeight,
+                editor.positionToRectangle(position).y - editorView.availableHeight / 3));
+    }
+    onClosing: event => {
+        event.accepted = closeApproved;
+        if (closeApproved) {
+            destroy();
+            document.editorClosed();
+        } else {
+            Qt.callLater(() => root.beginClose(false));
+        }
+    }
+    Connections {
+        target: root.document
+        function onPageChanged() {
+            editor.text = root.document.text;
+            editor.textDocument.modified = false;
+            editor.cursorPosition = 0;
+        }
+        function onMatchFound(position, length) { root.showMatch(position, length); }
+        function onCloseRequested() { root.beginClose(true); }
+        function onCloseFinalized() { root.finishClose(); }
+        function onSaveFinished(succeeded) {
+            if (succeeded) editor.textDocument.modified = false;
+            if (root.closeAfterSave) {
+                root.closeAfterSave = false;
+                root.decideClose(succeeded);
+            }
+        }
+    }
+    SaveEntryTextWindow {
+        id: confirm
+        owner: root
+        filename: root.document.filename
+        archiveLocation: root.document.location
+        saveAvailable: root.document.canSave
+        onDecided: choice => {
+            if (choice !== 2) root.decideClose(choice === 1);
+            else {
+                root.closeAfterSave = true;
+                if (!root.document.save(editor.text) && root.closeAfterSave) {
+                    root.closeAfterSave = false;
+                    root.decideClose(false);
+                }
+            }
+        }
+    }
+    Shortcut {
+        sequence: StandardKey.Save
+        enabled: root.document.canSave
+        onActivated: root.document.save(editor.text)
+    }
+    Shortcut {
+        sequence: StandardKey.Find
+        enabled: !root.document.imageView
+        onActivated: { root.findVisible = true; findField.forceActiveFocus(); }
+    }
+    BorderImage {
+        anchors.fill: parent
+        visible: root.frameInset > 0
+        source: visible ? "qrc:/xdzip/assets/frame/linux-" + (Theme.dark ? "dark" : "light") + ".png" : ""
+        border.left: Theme.mainLinuxShadowInset + Theme.mainLinuxCornerRadius
+        border.top: border.left; border.right: border.left; border.bottom: border.left
+    }
+    Rectangle {
+        id: client
+        anchors.fill: parent
+        anchors.margins: root.frameInset
+        color: Theme.surface
+        radius: root.restoredFrame ? Theme.mainLinuxCornerRadius : 0
+        border.color: Theme.menuBorder
+        border.width: root.restoredFrame ? Theme.mainLinuxOutlineWidth : 0
+
+        component Divider: Rectangle {
+            implicitHeight: 1
+            Layout.fillWidth: true
+            color: Theme.border
+        }
+        component ViewerButton: Button {
+            id: iconButton
+            required property string asset
+            padding: 0
+            implicitWidth: Theme.mainTabControlSize
+            implicitHeight: implicitWidth
+            hoverEnabled: true
+            focusPolicy: Qt.StrongFocus
+            Accessible.name: text
+            background: Rectangle {
+                color: "transparent"
+                radius: Theme.mainControlRadius
+                border.width: iconButton.visualFocus ? 1 : 0
+                border.color: Theme.accentInk
+            }
+            contentItem: Item {
+                Image {
+                    anchors.centerIn: parent
+                    width: Theme.mainCaptionIconSize
+                    height: width
+                    source: "qrc:/xdzip/assets/" + (Theme.dark ? "dark/" : "light/") + iconButton.asset + ".png"
+                    opacity: !iconButton.enabled ? 0.35 : iconButton.hovered ? 0.72 : 1
+                }
+            }
+            CommandTooltip { requested: iconButton.hovered && !iconButton.down; text: iconButton.text }
+        }
+        ColumnLayout {
+            anchors.fill: parent
+            anchors.margins: client.border.width
+            spacing: 0
+            Rectangle {
+                id: titleBar
+                objectName: "archiveTitlebar"
+                Layout.fillWidth: true
+                Layout.preferredHeight: Theme.mainTitleHeight
+                color: Theme.canvas
+                radius: client.radius
+                Rectangle {
+                    anchors.bottom: parent.bottom
+                    width: parent.width; height: titleBar.radius
+                    color: titleBar.color
+                }
+                MouseArea {
+                    anchors.fill: parent
+                    acceptedButtons: Qt.LeftButton
+                    DragHandler { target: null; onActiveChanged: if (active) root.startSystemMove() }
+                    onDoubleClicked: root.toggleMaximization()
+                }
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: root.integratedTitlebar ? Theme.mainBrandMacX : Theme.mainStatusbarHorizontalInset
+                    anchors.rightMargin: root.captionButtons && !root.framed ? 0 : Theme.mainLinuxCaptionRightInset
+                    spacing: Theme.mainToolbarContentGap
+                    Item {
+                        Layout.preferredWidth: root.compact ? Theme.titlebarWordmarkHeight : brand.implicitWidth
+                        Layout.preferredHeight: brand.implicitHeight
+                        clip: true
+                        BrandWordmark {
+                            id: brand
+                            iconHeight: root.compact ? Theme.titlebarWordmarkHeight / Theme.fontScale
+                                                     : Theme.titlebarWordmarkHeight
+                        }
+                    }
+                    Text {
+                        Layout.fillWidth: true
+                        Layout.leftMargin: Theme.mainToolbarContentGap
+                        text: root.document.filename
+                        textFormat: Text.PlainText
+                        elide: Text.ElideMiddle
+                        Accessible.name: text
+                        color: Theme.text
+                        font.family: Theme.userDataFontFamily
+                        font.pixelSize: Theme.mainHeaderSize
+                        font.weight: Font.DemiBold
+                    }
+                    Rectangle { visible: root.document.dirty; implicitWidth: 7; implicitHeight: 7; radius: 4; color: Theme.accentInk }
+                    ViewerButton {
+                        visible: root.document.imageView && !root.compact
+                        asset: "entry-zoom-out"; text: qsTrId("entryView.zoomOut")
+                        onClicked: root.zoom(0.8)
+                    }
+                    ViewerButton {
+                        visible: root.document.imageView && !root.compact
+                        asset: "entry-zoom-in"; text: qsTrId("entryView.zoomIn")
+                        onClicked: root.zoom(1.25)
+                    }
+                    ViewerButton {
+                        visible: root.document.imageView
+                        objectName: "entryRotateLeft"
+                        asset: "entry-rotate-left"; text: qsTrId("entryView.rotateLeft")
+                        onClicked: root.rotate(-1)
+                    }
+                    ViewerButton {
+                        visible: root.document.imageView
+                        objectName: "entryRotateRight"
+                        asset: "entry-rotate-right"; text: qsTrId("entryView.rotateRight")
+                        onClicked: root.rotate(1)
+                    }
+                    ViewerButton {
+                        asset: "entry-export"; text: qsTrId("entryView.export")
+                        objectName: "entryExport"
+                        enabled: !root.document.busy
+                        onClicked: root.document.exportToDisk(editor.text, root)
+                    }
+                    ViewerButton {
+                        visible: root.document.writable
+                        objectName: "entrySave"
+                        asset: "entry-save"; text: qsTrId("entryView.save")
+                        enabled: root.document.canSave
+                        onClicked: root.document.save(editor.text)
+                    }
+                    ViewerButton {
+                        id: more
+                        objectName: "entryMore"
+                        asset: "more"; text: qsTrId("entryView.more")
+                        onClicked: menu.popup(more, more.width - menu.width, more.height + Theme.mainPopupGap)
+                    }
+                    Rectangle {
+                        visible: root.captionButtons
+                        Layout.leftMargin: Theme.mainToolbarContentGap
+                        implicitWidth: 1; implicitHeight: Theme.mainCaptionIconSize
+                        color: Theme.border
+                    }
+                    Row {
+                        visible: root.captionButtons
+                        Layout.fillHeight: true
+                        WindowCaptionButton {
+                            height: parent.height; linuxStyle: root.framed
+                            captionAction: "minimize"; text: qsTrId("window.minimize")
+                            onClicked: root.showMinimized()
+                        }
+                        WindowCaptionButton {
+                            height: parent.height; linuxStyle: root.framed
+                            captionAction: root.visibility === Window.Maximized ? "restore" : "maximize"
+                            text: root.visibility === Window.Maximized ? qsTrId("window.restore") : qsTrId("window.maximize")
+                            onClicked: root.toggleMaximization()
+                        }
+                        WindowCaptionButton {
+                            height: parent.height; linuxStyle: root.framed
+                            captionAction: "close"; text: qsTrId("window.close")
+                            onClicked: root.close()
+                        }
+                    }
+                }
+                CommandMenu {
+                    id: menu
+                    CommandMenuItem {
+                        commandVisible: !root.document.imageView
+                        asset: "entry-find"; text: qsTrId("entryView.find")
+                        onTriggered: { root.findVisible = true; Qt.callLater(() => findField.forceActiveFocus()); }
+                    }
+                    CommandMenuItem {
+                        commandVisible: !root.document.imageView
+                        text: qsTrId("entryView.wrap")
+                        checkable: true; checked: root.wrapText
+                        onTriggered: root.wrapText = checked
+                    }
+                    CommandMenuItem {
+                        commandVisible: root.document.imageView && root.compact
+                        asset: "entry-zoom-out"; text: qsTrId("entryView.zoomOut")
+                        onTriggered: root.zoom(0.8)
+                    }
+                    CommandMenuItem {
+                        commandVisible: root.document.imageView && root.compact
+                        asset: "entry-zoom-in"; text: qsTrId("entryView.zoomIn")
+                        onTriggered: root.zoom(1.25)
+                    }
+                    CommandMenuItem {
+                        commandVisible: root.document.imageView
+                        checkable: true; checked: root.fit; text: qsTrId("entryView.fit")
+                        onTriggered: root.setFit()
+                    }
+                    CommandMenuItem {
+                        commandVisible: root.document.imageView
+                        objectName: "entryActualScale"
+                        text: qsTrId("entryView.actual")
+                        onTriggered: { root.fit = false; root.selectedZoom = 1; root.imageOffset = Qt.point(0, 0); }
+                    }
+                    CommandMenuSeparator {}
+                    CommandMenuItem {
+                        objectName: "entryOpenAssociated"
+                        asset: "entry-open-system"; text: qsTrId("entryView.systemOpen")
+                        enabled: !root.document.busy
+                        onTriggered: root.document.openAssociated()
+                    }
+                }
+            }
+            Divider {}
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredHeight: Math.max(36, locationLabel.implicitHeight + 12)
+                color: Theme.sidebar
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: Theme.mainStatusbarHorizontalInset
+                    anchors.rightMargin: anchors.leftMargin
+                    Text {
+                        id: locationLabel
+                        Layout.fillWidth: true
+                        text: root.document.location; textFormat: Text.PlainText
+                        color: Theme.textSecondary
+                        font.family: Theme.userDataFontFamily
+                        font.pixelSize: Theme.mainStatusSize
+                        elide: Text.ElideMiddle
+                    }
+                    Text {
+                        visible: text.length > 0
+                        text: root.document.readOnlyReason; textFormat: Text.PlainText
+                        color: Theme.textSecondary
+                        font.pixelSize: Theme.mainStatusSize
+                    }
+                }
+            }
+            Divider {}
+            RowLayout {
+                visible: root.findVisible && !root.document.imageView
+                Layout.fillWidth: true
+                Layout.leftMargin: Theme.mainStatusbarHorizontalInset
+                Layout.rightMargin: Theme.mainStatusbarHorizontalInset
+                OperationField {
+                    id: findField
+                    Layout.fillWidth: true
+                    placeholderText: qsTrId("entryView.find")
+                    maximumLength: 1024
+                    Accessible.name: placeholderText
+                    onTextChanged: { root.findMiss = false; root.document.cancelFind(); }
+                    onAccepted: root.findNext()
+                    Keys.onEscapePressed: { root.findVisible = false; editor.forceActiveFocus(); }
+                }
+                OperationButton { text: qsTrId("entryView.find"); onClicked: root.findNext() }
+                Text {
+                    visible: root.findMiss
+                    text: qsTrId("entryView.noMatch")
+                    color: Theme.textSecondary
+                    font.pixelSize: Theme.mainStatusSize
+                }
+            }
+            Text {
+                visible: text.length > 0
+                Layout.fillWidth: true
+                Layout.margins: Theme.mainStatusbarHorizontalInset
+                text: root.document.message
+                textFormat: Text.PlainText
+                wrapMode: Text.Wrap
+                color: Theme.menuDanger
+                font.pixelSize: Theme.mainStatusSize
+                Accessible.role: Accessible.AlertMessage
+            }
+            RowLayout {
+                visible: !root.document.imageView
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                spacing: 0
+                Rectangle {
+                    Layout.fillHeight: true
+                    Layout.preferredWidth: Math.ceil(4 * editor.font.pixelSize)
+                    color: Theme.canvas
+                    clip: true
+                    Repeater {
+                        model: {
+                            if (root.document.imageView)
+                                return [];
+                            const y = root.editorScrollY;
+                            const revision = [editor.text, editor.contentHeight, editor.width, editor.cursorPosition];
+                            return root.document.lineNumbers(editor.textDocument,
+                                editor.positionAt(0, y),
+                                editor.positionAt(editor.width, y + editorView.availableHeight));
+                        }
+                        delegate: Text {
+                            required property var modelData
+                            x: 0
+                            y: editor.positionToRectangle(modelData.position).y - root.editorScrollY
+                            width: parent.width - Theme.mainStatusbarHorizontalInset
+                            horizontalAlignment: Text.AlignRight
+                            text: modelData.number
+                            font: editor.font
+                            color: Theme.textSecondary
+                        }
+                    }
+                }
+                ScrollView {
+                    id: editorView
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    clip: true
+                    TextArea {
+                        id: editor
+                        objectName: "entryTextEditor"
+                        text: root.document.text
+                        textFormat: TextEdit.PlainText
+                        readOnly: !root.document.writable || root.document.busy
+                        selectByMouse: true
+                        wrapMode: root.wrapText ? TextEdit.Wrap : TextEdit.NoWrap
+                        font.family: Theme.userDataFontFamily
+                        font.pixelSize: 14 * Theme.fontScale
+                        color: Theme.text; selectionColor: Theme.accent; selectedTextColor: Theme.accentText
+                        padding: Theme.mainStatusbarHorizontalInset
+                        background: Rectangle { color: Theme.surface }
+                        Accessible.name: qsTrId("entryView.textEditor")
+                        Connections {
+                            target: editor.textDocument
+                            function onModifiedChanged() { root.document.setDirty(editor.textDocument.modified); }
+                        }
+                    }
+                }
+            }
+            Rectangle {
+                id: stage
+                visible: root.document.imageView
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                color: Theme.dark ? Theme.canvas : Theme.sidebar
+                clip: true
+                EntryImageSurface {
+                    anchors.fill: parent
+                    image: root.document.image
+                    scaleFactor: root.logicalScale
+                    turns: root.turns
+                    offset: root.imageOffset
+                }
+                DragHandler {
+                    target: null
+                    property point origin
+                    onActiveChanged: if (active) origin = root.imageOffset
+                    onActiveTranslationChanged: if (active && !root.fit) {
+                        const maxX = Math.max(0, (root.orientedImage.width * root.logicalScale - stage.width) / 2);
+                        const maxY = Math.max(0, (root.orientedImage.height * root.logicalScale - stage.height) / 2);
+                        root.imageOffset = Qt.point(
+                            Math.max(-maxX, Math.min(maxX, origin.x + activeTranslation.x)),
+                            Math.max(-maxY, Math.min(maxY, origin.y + activeTranslation.y)));
+                    }
+                }
+                WheelHandler {
+                    target: null
+                    onWheel: event => { root.zoom(event.angleDelta.y > 0 ? 1.25 : 0.8); event.accepted = true; }
+                }
+            }
+            Divider {}
+            Pane {
+                Layout.fillWidth: true
+                Layout.preferredHeight: Math.max(Theme.mainStatusbarHeight, footer.implicitHeight)
+                padding: 0
+                leftPadding: Theme.mainStatusbarHorizontalInset
+                rightPadding: leftPadding
+                background: Rectangle { color: Theme.canvas; radius: client.radius }
+                RowLayout {
+                    id: footer
+                    anchors.fill: parent
+                    Text {
+                        Layout.fillWidth: true
+                        text: root.document.imageView
+                            ? root.document.imageSize.width + " × " + root.document.imageSize.height
+                            : root.document.busy ? qsTrId("entryView.working")
+                            : root.document.dirty ? qsTrId("entryView.dirty") : ""
+                        color: Theme.textSecondary
+                        font.pixelSize: Theme.mainStatusSize
+                    }
+                    ViewerButton {
+                        visible: root.document.paged
+                        asset: "chevron-right"; rotation: 180; text: qsTrId("entryView.previous")
+                        enabled: root.document.hasPrevious
+                        onClicked: root.document.page(false)
+                    }
+                    ViewerButton {
+                        visible: root.document.paged
+                        asset: "chevron-right"; text: qsTrId("entryView.next")
+                        enabled: root.document.hasNext
+                        onClicked: root.document.page(true)
+                    }
+                    Text {
+                        objectName: "entryFooterZoom"
+                        text: {
+                            if (root.document.imageView)
+                                return root.zoomPercent + "%";
+                            const cursor = root.document.cursorLocation(editor.textDocument, editor.cursorPosition);
+                            return qsTrId("entryView.cursor").arg(cursor.y).arg(cursor.x)
+                                + "   " + root.document.encoding + "   " + root.document.newline;
+                        }
+                        color: Theme.textSecondary
+                        font.pixelSize: Theme.mainStatusSize
+                    }
+                }
+            }
+        }
+        Repeater {
+            model: root.restoredFrame ? [
+                { x: 0, y: 0, w: client.width, h: Theme.mainLinuxResizeEdge, edges: Qt.TopEdge },
+                { x: 0, y: client.height - Theme.mainLinuxResizeEdge, w: client.width, h: Theme.mainLinuxResizeEdge, edges: Qt.BottomEdge },
+                { x: 0, y: Theme.mainLinuxResizeEdge, w: Theme.mainLinuxResizeEdge, h: client.height - 2 * Theme.mainLinuxResizeEdge, edges: Qt.LeftEdge },
+                { x: client.width - Theme.mainLinuxResizeEdge, y: Theme.mainLinuxResizeEdge, w: Theme.mainLinuxResizeEdge, h: client.height - 2 * Theme.mainLinuxResizeEdge, edges: Qt.RightEdge }
+            ] : []
+            delegate: MouseArea {
+                required property var modelData
+                x: modelData.x; y: modelData.y; width: modelData.w; height: modelData.h
+                acceptedButtons: Qt.LeftButton
+                cursorShape: modelData.edges === Qt.LeftEdge || modelData.edges === Qt.RightEdge ? Qt.SizeHorCursor : Qt.SizeVerCursor
+                onPressed: root.startSystemResize(modelData.edges)
+            }
+        }
+    }
+}

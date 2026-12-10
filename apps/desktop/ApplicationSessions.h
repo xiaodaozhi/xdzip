@@ -119,6 +119,8 @@ class ApplicationSessions final : public QObject {
     void closeTabSet(Session *anchor, const std::vector<Session *> &targets);
     void closeAround(const QString &id, bool rightOnly);
     void closeWindowDialogs(Session *session);
+    bool deferEntryWindowClose(const std::vector<Session *> &sessions, std::function<void()> retry);
+    void continueEntryWindowClose(bool accepted);
     void checkQuit();
     void setQuitDecisionPending(bool pending) {
         if (m_quitDecisionPending == pending)
@@ -140,6 +142,10 @@ class ApplicationSessions final : public QObject {
     bool m_updatePending = false;
     bool m_pendingOpenDrainScheduled = false;
     bool m_quitDecisionPending = false;
+    QList<QPointer<EntryViewDocument>> m_entryWindowsToClose;
+    qsizetype m_entryCloseIndex = 0;
+    QMetaObject::Connection m_entryDecision;
+    std::function<void()> m_afterEntryClose;
     quint64 m_activationGeneration = 0;
     QList<QMetaObject::Connection> m_modalConnections;
     QPointer<QMessageBox> m_limitDialog;

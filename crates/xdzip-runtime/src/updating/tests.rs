@@ -58,7 +58,12 @@ impl Fixture {
             },
         );
         let result = result.unwrap();
-        assert_eq!(result.status, Status::Succeeded, "{}", result.error);
+        assert_eq!(
+            result.status,
+            Status::Succeeded,
+            "{extension}: {}",
+            result.error
+        );
         path
     }
     fn job(&self, archive: &Archive, directory: &str, conflict: ConflictPolicy) -> Job {
@@ -88,6 +93,60 @@ fn execute(job: Job, control: &Control, mut hook: impl FnMut(&Snapshot)) -> Snap
         }
     });
     result.unwrap()
+}
+
+#[test]
+fn replace_text_preserves_the_entry_name_and_verifies_the_new_bytes() {
+    exercise_text_replacement(&["zip", "tar", "tar.gz"]);
+}
+
+#[test]
+#[ignore = "requires built isolated codec worker"]
+fn native_text_replacement_verifies_the_new_bytes() {
+    exercise_text_replacement(&["7z", "lzh"]);
+}
+
+fn exercise_text_replacement(extensions: &[&str]) {
+    for &extension in extensions {
+        let fixture = Fixture::new();
+        let path = fixture.archive(extension);
+        let cancel = Cancellation::default();
+        let archive = Archive::open(&path, &cancel).unwrap();
+        let id = archive
+            .rows
+            .iter()
+            .find(|row| !row.directory)
+            .unwrap()
+            .id
+            .get();
+        let draft = fixture.0.join("draft");
+        let bytes = b"updated text\r\n";
+        fs::write(&draft, bytes).unwrap();
+        let job = archive.replace_text_job(id, &draft, None, &cancel).unwrap();
+        drop(archive);
+        let result = execute(job, &Control::default(), |_| {});
+        assert_eq!(
+            result.status,
+            Status::Succeeded,
+            "{extension}: {}",
+            result.error
+        );
+        let archive = Archive::open(&path, &cancel).unwrap();
+        assert_eq!(
+            archive.source.identities().unwrap()[0].encode(),
+            result.replacement_identity
+        );
+        let row = archive.entry(result.replacement_entry).unwrap();
+        assert!(row.display_name.ends_with("原文件.txt"));
+        let content = archive.preview(row.id.get(), None, &cancel).unwrap();
+        assert_eq!(content.bytes.as_slice(), bytes);
+        assert!(
+            archive
+                .rows
+                .iter()
+                .any(|row| row.directory && row.display_name.contains("空目录"))
+        );
+    }
 }
 
 #[test]

@@ -624,6 +624,22 @@ OperationWindow {
             }
             PageSeparator {}
             SettingsSelectRow {
+                Layout.fillWidth: true; controlName: "settingsTextOpenMode"
+                label: qsTrId("entryView.settingsText"); description: qsTrId("entryView.openDescription")
+                options: [qsTrId("entryView.textEditor"), qsTrId("entryView.systemProgram")]
+                selectedIndex: AppSettings.builtinText ? 0 : 1
+                onSelectionRequested: index => AppSettings.applyEntryOpenMode(false, index === 0)
+            }
+            PageSeparator {}
+            SettingsSelectRow {
+                Layout.fillWidth: true; controlName: "settingsImageOpenMode"
+                label: qsTrId("entryView.settingsImage"); description: qsTrId("entryView.openDescription")
+                options: [qsTrId("entryView.imageViewer"), qsTrId("entryView.systemProgram")]
+                selectedIndex: AppSettings.builtinImages ? 0 : 1
+                onSelectionRequested: index => AppSettings.applyEntryOpenMode(true, index === 0)
+            }
+            PageSeparator {}
+            SettingsSelectRow {
                 Layout.fillWidth: true; controlName: "settingsLanguage"
                 label: qsTrId("settings.language"); description: qsTrId("settings.languageDescription")
                 options: [qsTrId("language.auto")].concat(Array.from(AppSettings.languageNames))

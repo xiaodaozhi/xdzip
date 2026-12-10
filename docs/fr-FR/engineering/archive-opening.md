@@ -46,6 +46,8 @@ Les rappels de changement de volume du processus ne peuvent choisir que des noms
 
 ## Double-clic sur un fichier ordinaire
 
+L’éditeur et la visionneuse intégrés lisent une copie temporaire vérifiée. Le texte est reconnu par son contenu, dont UTF-8 sans extension et UTF-16 avec BOM. La lecture et la recherche du texte de plus de 16 Mio s’effectuent par pages. Une modification admissible remplace une entrée vérifiée. L’export protège les volumes sources et l’application associée reçoit le dernier contenu enregistré.
+
 Un double-clic sur un dossier continue de l’ouvrir. Sur un fichier ordinaire, il lance en arrière-plan une extraction de cette seule entrée physique vers un dossier au nom aléatoire dans le cache privé de l’utilisateur. Les liens et objets spéciaux ne peuvent pas être ouverts par cette voie. Les vérifications du mot de passe, du CRC et de l’authentification, l’annulation et l’admission sérielle des tâches lourdes au niveau de l’application restent applicables ; l’utilisateur n’a pas à choisir de destination.
 
 Après réussite, l’association système est invoquée avec une URL de fichier local, sans interpréteur de commandes. La fenêtre de progression correspondante ne se masque automatiquement que si le système accepte la demande d’ouverture. En cas d’échec d’extraction, d’annulation ou de refus système, elle reste visible avec une erreur lisible. L’acceptation ne prouve pas que l’application externe a terminé sa lecture ; le fichier temporaire ne peut pas être supprimé dès l’envoi de la demande.

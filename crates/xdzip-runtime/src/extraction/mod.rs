@@ -222,6 +222,8 @@ pub enum TaskKind {
     Rename,
     /// Remove archive entries through a verified whole-container rewrite.
     Delete,
+    /// Replace the verified text of one regular archive entry.
+    ReplaceText,
     /// Replace only the archive-wide ZIP comment.
     Comment,
     /// Publish a prepared private item to a native file-promise destination.
@@ -249,6 +251,7 @@ impl TaskKind {
             Self::Move => "move",
             Self::Rename => "rename",
             Self::Delete => "delete",
+            Self::ReplaceText => "replace-text",
             Self::Comment => "comment",
             Self::Check => "check",
         }
@@ -277,6 +280,14 @@ pub struct Snapshot {
     pub target: String,
     /// Local file produced by an explicit temporary-open intent, never an archive URL.
     pub open_path: String,
+    /// Original volume paths kept for subsequent viewer exports, even after a session is stale.
+    pub open_sources: Vec<String>,
+    /// Opening-time file identities, protecting aliases of the original volumes.
+    pub open_identities: Vec<String>,
+    /// New physical member ID after a successful text replacement.
+    pub replacement_entry: u64,
+    /// Identity of the verified replacement archive, obtained before publication.
+    pub replacement_identity: String,
     /// Escaped current relative filename.
     pub current: String,
     /// Declared admitted file count, excluding directories.

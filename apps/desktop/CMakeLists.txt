@@ -153,9 +153,10 @@ xdzip_rust_library(xdzip-reader-rust xdzip-qt-bridge xdzip_qt_bridge)
 add_library(xdzip-desktop-session STATIC)
 qt_add_qml_module(xdzip-desktop-session
     URI Xdzip.Native VERSION 1.0
-    DEPENDENCIES QtQml.Models
+    DEPENDENCIES QtQml.Models QtQuick
     OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/qml/Xdzip/Native"
-    SOURCES BrowserController.h BrowserController.cpp BrowserTransfers.cpp
+    SOURCES BrowserController.h BrowserController.cpp BrowserTransfers.cpp BrowserEntryViews.cpp
+        EntryViewDocument.h EntryViewDocument.cpp
         RuntimeConnection.h RuntimeConnection.cpp DesktopIntegration.h DesktopIntegration.cpp
         ApplicationSessions.h ApplicationSessions.cpp SingleInstance.h SingleInstance.cpp
         ShellBatchController.h ShellBatchController.cpp ShellActionRequest.h ShellActionRequest.cpp

@@ -11,14 +11,42 @@ use std::{
     time::Instant,
 };
 use xdzip_domain::path::PortablePath;
-use xdzip_io::{Grant, InputTree};
+use xdzip_io::{FileIdentity, Grant, InputTree};
+pub(crate) struct ExactFile {
+    pub session: u64,
+    pub protected: Vec<FileIdentity>,
+    pub protected_paths: Vec<String>,
+    pub overwrite: bool,
+    #[cfg(windows)]
+    pub original: String,
+}
 pub(crate) struct Job {
     pub source: String,
     pub target: String,
+    pub exact: Option<ExactFile>,
 }
 impl Job {
     pub fn retained_bytes(&self) -> usize {
-        self.source.capacity() + self.target.capacity()
+        self.source.capacity()
+            + self.target.capacity()
+            + self.exact.as_ref().map_or(0, |intent| {
+                intent.protected.capacity() * std::mem::size_of::<FileIdentity>()
+                    + intent
+                        .protected_paths
+                        .iter()
+                        .map(|p| p.capacity() + std::mem::size_of::<String>())
+                        .sum::<usize>()
+                    + origin_bytes(intent)
+            })
+    }
+}
+fn origin_bytes(intent: &ExactFile) -> usize {
+    #[cfg(windows)]
+    return intent.original.capacity();
+    #[cfg(not(windows))]
+    {
+        let _ = intent;
+        0
     }
 }
 pub(crate) fn initial(job: &Job, id: u64) -> Snapshot {
@@ -47,7 +75,13 @@ pub(crate) fn initial(job: &Job, id: u64) -> Snapshot {
     );
     s.kind = TaskKind::ExportCopy;
     s.creating = false;
-    s.source = job.source.clone();
+    s.source = job
+        .exact
+        .as_ref()
+        .and_then(|intent| intent.protected_paths.first())
+        .unwrap_or(&job.source)
+        .clone();
+    s.session = job.exact.as_ref().map_or(0, |intent| intent.session);
     s
 }
 pub(crate) fn run(job: Job, id: u64, control: &Control, publish: &mut dyn FnMut(Snapshot)) {
@@ -68,6 +102,9 @@ pub(crate) fn run(job: Job, id: u64, control: &Control, publish: &mut dyn FnMut(
             .filter(|p| p.parts().len() == 1)
             .ok_or("unsafe_name")?;
         let tree = InputTree::scan(&[source], vec![], &stopped).map_err(|e| e.code())?;
+        if job.exact.is_some() && (tree.entries().len() != 1 || tree.entries()[0].directory) {
+            return Err("invalid_selection");
+        }
         let source_name = tree
             .entries()
             .first()
@@ -77,8 +114,39 @@ pub(crate) fn run(job: Job, id: u64, control: &Control, publish: &mut dyn FnMut(
             .next()
             .ok_or("unsafe_name")?
             .to_string();
-        let grant = Grant::for_selected_creation(target.parent().ok_or("unsafe_target")?)
-            .map_err(xdzip_io::OutputError::code)?;
+        let mut protected = Vec::new();
+        #[cfg(windows)]
+        let mut origin = None;
+        if let Some(intent) = &job.exact {
+            protected.extend(&intent.protected);
+            for raw in &intent.protected_paths {
+                let path = Path::new(raw);
+                if path == target {
+                    return Err("protected_source");
+                }
+                match std::fs::File::open(path).and_then(|file| FileIdentity::read(&file)) {
+                    Ok(identity) => protected.push(identity),
+                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                    Err(_) => return Err("source_io"),
+                }
+            }
+            #[cfg(windows)]
+            {
+                let original =
+                    InputTree::scan(&[PathBuf::from(&intent.original)], vec![], &stopped)
+                        .map_err(|error| error.code())?;
+                origin = original
+                    .open(0)
+                    .map_err(|error| error.code())?
+                    .origin_zone()
+                    .map_err(|_| "source_io")?;
+            }
+        }
+        let grant = Grant::for_selected_creation_with_sources(
+            target.parent().ok_or("unsafe_target")?,
+            &protected,
+        )
+        .map_err(xdzip_io::OutputError::code)?;
         workspace = Some(grant.workspace(id).map_err(xdzip_io::OutputError::code)?);
         let w = workspace.as_mut().expect("created workspace");
         s.total_known = true;
@@ -99,11 +167,14 @@ pub(crate) fn run(job: Job, id: u64, control: &Control, publish: &mut dyn FnMut(
                     .map_err(xdzip_io::OutputError::code)?;
                 continue;
             }
-            if let Some(old) = grant.existing(&path).map_err(|_| "unsafe_target")? {
+            let old = grant.existing(&path).map_err(xdzip_io::OutputError::code)?;
+            if let Some(old) = &old {
                 if tree.contains_identity(old.version.identity) {
                     return Err("protected_source");
                 }
-                return Err("output_conflict");
+                if !job.exact.as_ref().is_some_and(|intent| intent.overwrite) {
+                    return Err("output_conflict");
+                }
             }
             let mut stage = w.stage().map_err(|_| "output_io")?;
             let mut reader = tree.open(index).map_err(|e| e.code())?;
@@ -130,9 +201,15 @@ pub(crate) fn run(job: Job, id: u64, control: &Control, publish: &mut dyn FnMut(
             stage
                 .restore_mode(reader.portable_mode().map_err(|e| e.code())?)
                 .map_err(|_| "output_io")?;
+            #[cfg(windows)]
+            if let Some(zone) = origin {
+                stage
+                    .preserve_origin(zone)
+                    .map_err(xdzip_io::OutputError::code)?;
+            }
             control.begin_commit()?;
             let receipt = w
-                .commit(stage, &path, None)
+                .commit(stage, &path, old.as_ref())
                 .map_err(xdzip_io::OutputError::code)?;
             s.cleanup_warning |= receipt.cleanup_warning;
             s.committed_files += 1;
@@ -188,6 +265,7 @@ mod tests {
             Job {
                 source: self.0.join("source/root").to_string_lossy().into(),
                 target: self.0.join("target/renamed").to_string_lossy().into(),
+                exact: None,
             }
         }
     }
@@ -300,6 +378,7 @@ mod tests {
         );
         assert_eq!(fs::read_dir(root.join("renamed/empty")).unwrap().count(), 0);
         let single = || Job {
+            exact: None,
             source: fixture
                 .0
                 .join("source/root/file.txt")

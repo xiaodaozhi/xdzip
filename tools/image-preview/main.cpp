@@ -30,8 +30,8 @@ namespace {
 // Apply limits before accepting image bytes. Failure refuses decoding. On macOS,
 // the address-space allowance excludes dyld's existing virtual reservation; it is
 // not an RSS claim. The parent separately enforces a wall deadline and cancellation.
-bool limits() {
-    constexpr quint64 memory = 512 * 1024 * 1024;
+bool limits(bool full) {
+    const quint64 memory = (full ? 1024ull : 512ull) * 1024 * 1024;
 #ifdef Q_OS_WIN
     HANDLE job = CreateJobObjectW(nullptr, nullptr);
     if (!job)
@@ -40,7 +40,7 @@ bool limits() {
     limit.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_PROCESS_MEMORY |
                                              JOB_OBJECT_LIMIT_PROCESS_TIME |
                                              JOB_OBJECT_LIMIT_DIE_ON_UNHANDLED_EXCEPTION;
-    limit.BasicLimitInformation.PerProcessUserTimeLimit.QuadPart = 3 * 10000000LL;
+    limit.BasicLimitInformation.PerProcessUserTimeLimit.QuadPart = (full ? 10 : 3) * 10000000LL;
     limit.ProcessMemoryLimit = SIZE_T(memory);
     if (!SetInformationJobObject(job, JobObjectExtendedLimitInformation, &limit, sizeof(limit)) ||
         !AssignProcessToJobObject(job, GetCurrentProcess())) {
@@ -64,7 +64,9 @@ bool limits() {
     // ImageIO may grow file-backed runtime resources even for in-memory HEIC.
     // Keep a finite macOS per-file allowance; archive payloads remain stdin-only.
     const auto fileLimit = rlim_t(ImagePreview::RuntimeFileLimit);
-    const rlimit cpu{3, 3}, core{0, 0}, files{fileLimit, fileLimit}, descriptors{64, 64};
+    const auto cpuTime = rlim_t(full ? 10 : 3);
+    const rlimit cpu{cpuTime, cpuTime}, core{0, 0}, files{fileLimit, fileLimit},
+        descriptors{64, 64};
     return setrlimit(RLIMIT_AS, &space) == 0 && setrlimit(RLIMIT_CPU, &cpu) == 0 &&
            setrlimit(RLIMIT_CORE, &core) == 0 && setrlimit(RLIMIT_FSIZE, &files) == 0 &&
            setrlimit(RLIMIT_NOFILE, &descriptors) == 0;
@@ -198,7 +200,7 @@ QByteArray svg(const QByteArray &input) {
     }
     return reader.hasError() || !root || depth != 0 || writer.hasError() ? QByteArray{} : output;
 }
-QImage decode(QByteArray &input, int kind) {
+QImage decode(QByteArray &input, int kind, bool full) {
     if (kind == 11) {
         auto safe = svg(input);
         if (safe.isEmpty())
@@ -209,7 +211,9 @@ QImage decode(QByteArray &input, int kind) {
         safe.fill('\0');
         if (!valid || !dimensions(renderer.defaultSize()))
             return {};
-        const auto size = renderer.defaultSize().scaled(QSize(512, 512), Qt::KeepAspectRatio);
+        const auto size = full
+                              ? renderer.defaultSize()
+                              : renderer.defaultSize().scaled(QSize(512, 512), Qt::KeepAspectRatio);
         QImage image(size, QImage::Format_RGBA8888_Premultiplied);
         if (image.isNull())
             return {};
@@ -281,21 +285,37 @@ QImage decode(QByteArray &input, int kind) {
     QImageReader reader(&buffer, format);
     reader.setAutoDetectImageFormat(false);
     reader.setDecideFormatFromContent(false);
-    reader.setAutoTransform(true);
+    reader.setAutoTransform(!full);
     const auto original = reader.size();
     // The ICNS plugin does not implement Size. Its nested image allocation is
     // bounded by QImageReader and the worker; validate actual pixels after read.
     if (!dimensions(original) && kind != 10)
         return {};
-    if (original.isValid())
+    if (!full && original.isValid())
         reader.setScaledSize(original.scaled(QSize(512, 512), Qt::KeepAspectRatio));
+    const auto orientation = full ? reader.transformation() : QImageIOHandler::TransformationNone;
     auto image = reader.read();
     if (image.isNull() || reader.error() != QImageReader::UnknownError || !dimensions(image.size()))
         return {};
     if (kind == 9 && (uchar(input[17]) & 0x0f) == 0)
         image = image.convertToFormat(QImage::Format_RGB32);
+    if (full) {
+        // TIFF can decode to 128-bit pixels. Reduce to the transport format before
+        // orientation or profile conversion allocates another full-frame image.
+        image = std::move(image).convertToFormat(QImage::Format_RGBA8888);
+        if (orientation == QImageIOHandler::TransformationRotate270) {
+            image = image.transformed(QTransform().rotate(270));
+        } else {
+            const bool mirror = orientation.testFlag(QImageIOHandler::TransformationMirror);
+            const bool flip = orientation.testFlag(QImageIOHandler::TransformationFlip);
+            if (mirror || flip)
+                image = std::move(image).mirrored(mirror, flip);
+            if (orientation.testFlag(QImageIOHandler::TransformationRotate90))
+                image = image.transformed(QTransform().rotate(90));
+        }
+    }
     const auto thumbnail = image.size().scaled(QSize(512, 512), Qt::KeepAspectRatio);
-    if (image.size() != thumbnail)
+    if (!full && image.size() != thumbnail)
         image = image.scaled(thumbnail, Qt::KeepAspectRatio, Qt::SmoothTransformation);
     const QColorSpace srgb(QColorSpace::SRgb);
     if (image.colorSpace().isValid() && image.colorSpace() != srgb)
@@ -310,9 +330,10 @@ int main(int argc, char **argv) {
     SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);
 #endif
     QGuiApplication application(argc, argv);
-    if (!limits())
+    const bool full = argc == 2 && QByteArray(argv[1]) == "--viewer";
+    if (!limits(full))
         return 2;
-    QImageReader::setAllocationLimit(128);
+    QImageReader::setAllocationLimit(full ? 512 : 128);
     if (argc == 2 && QByteArray(argv[1]) == "--formats") {
         const auto supported = QImageReader::supportedImageFormats();
         QJsonArray formats;
@@ -325,10 +346,10 @@ int main(int argc, char **argv) {
         return fwrite(report.data(), 1, size_t(report.size()), stdout) == size_t(report.size()) ? 0
                                                                                                 : 2;
     }
-    if (argc != 1)
+    if (argc != 1 && !full)
         return 2;
     QByteArray header(12, '\0');
-    if (fread(header.data(), 1, 12, stdin) != 12 || header.first(4) != "XIP1")
+    if (fread(header.data(), 1, 12, stdin) != 12 || header.first(4) != (full ? "XIP2" : "XIP1"))
         return 2;
     const auto kind = ImagePreview::read32(header, 4);
     const auto length = ImagePreview::read32(header, 8);
@@ -340,17 +361,18 @@ int main(int argc, char **argv) {
         return 2;
     QImage image;
     try {
-        image = decode(input, int(kind)).convertToFormat(QImage::Format_RGBA8888);
+        image = decode(input, int(kind), full).convertToFormat(QImage::Format_RGBA8888);
     } catch (...) {
         input.fill('\0');
         return 2;
     }
     input.fill('\0');
-    if (image.isNull() || image.width() > 512 || image.height() > 512 ||
-        image.sizeInBytes() > ImagePreview::OutputLimit ||
+    const int side = full ? ImagePreview::SourceDimension : ImagePreview::ThumbnailSide;
+    if (image.isNull() || image.width() > side || image.height() > side ||
+        image.sizeInBytes() > (full ? ImagePreview::FullOutputLimit : ImagePreview::OutputLimit) ||
         image.bytesPerLine() != image.width() * 4)
         return 2;
-    QByteArray output("XIR1", 4);
+    QByteArray output(full ? "XIR2" : "XIR1", 4);
     ImagePreview::append32(output, quint32(image.width()));
     ImagePreview::append32(output, quint32(image.height()));
     ImagePreview::append32(output, quint32(image.sizeInBytes()));

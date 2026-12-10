@@ -1,0 +1,454 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>XDZip 内置文本编辑器与图片查看器设计稿</title>
+<style>
+  * { box-sizing: border-box; }
+  :root {
+    font-family: "Segoe UI", "Microsoft YaHei UI", "PingFang SC", sans-serif;
+    font-size: 13px;
+    color: #141827;
+    background: #edf1f6;
+  }
+  body { margin: 0; }
+  [hidden] { display: none !important; }
+  .review { max-width: 1040px; padding: 28px 36px 40px; margin: auto; }
+  .review-header h1 { margin: 0; font-size: 28px; font-weight: 650; }
+  .review-header p { margin: 8px 0 16px; color: #4d5870; }
+  .review-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .review-nav a {
+    color: inherit; text-decoration: none; padding: 7px 10px; background: #fff;
+    border: 1px solid #d8e0ec; border-radius: 6px;
+  }
+  .review-nav a[aria-current="page"] { color: #164ce0; background: #e7edff; border-color: #b3c4fa; }
+  .review-nav .theme-link { margin-left: auto; }
+  .review-panel { margin: 30px 0 0; }
+  .review-caption { max-width: var(--window-width); margin: 0 auto 14px; }
+  .review-caption h2 { font-size: 20px; font-weight: 650; margin: 0 0 5px; }
+  .review-caption p { color: #4d5870; margin: 0; }
+  .capture .review-header, .capture .design-notes { display: none; }
+  .capture .review-panel { margin-top: 0; }
+  .design-notes { max-width: 832px; margin: 40px auto 0; }
+  .design-notes p { line-height: 1.65; }
+
+  .window {
+    --canvas: #f7f8fa; --surface: #fff; --sidebar: #f7f9fc; --text: #141827;
+    --secondary: #626b86; --border: #e3e7ef; --outline: #c9d3e1;
+    --accent: #1956ff; --accent-ink: #1956ff; --selection: #e7edff;
+    --field: #dce2ec; --button: #fafbfd; --task-border: #dfe6f1; --stage: #e9edf4;
+    --menu: #fff; --menu-shadow: #1b294329;
+    position: relative; isolation: isolate; width: min(100%, var(--window-width));
+    margin: auto; overflow: hidden; border-radius: 10px; background: var(--surface); color: var(--text);
+    box-shadow: 0 0 0 1px var(--outline), 0 13px 31px #14243d26, 0 3px 8px #152a3f13;
+  }
+  .window[data-theme="dark"] {
+    --canvas: #171a20; --surface: #22262f; --sidebar: #1d2129; --text: #f0f2f8;
+    --secondary: #a7b0c7; --border: #363d4b; --outline: #465064;
+    --accent: #3264e9; --accent-ink: #8aafff; --selection: #30436a;
+    --field: #485469; --button: #28313f; --task-border: #343e4e; --stage: #15181e;
+    --menu: #242c3a; --menu-shadow: #0006;
+  }
+  .entry-window { display: flex; flex-direction: column; height: var(--window-height); container-type: inline-size; }
+  .titlebar {
+    display: flex; align-items: center; flex: 0 0 48px;
+    position: relative; z-index: 1; min-width: 0; gap: 12px; padding-left: 15px;
+    background: var(--canvas); border-bottom: 1px solid var(--border);
+  }
+  .brand { width: 79.35px; height: 24px; flex: none; overflow: hidden; }
+  .brand img { display: block; width: 79.35px; height: 24px; }
+  .title-file { display: flex; align-items: center; min-width: 0; gap: 8px; font-size: 13px; font-weight: 600; }
+  .title-file b { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .title-file::before { content: ""; height: 16px; border-left: 1px solid var(--border); margin-right: 4px; }
+  .dirty { width: 7px; height: 7px; border-radius: 50%; background: var(--accent-ink); flex: none; }
+  .caption { display: flex; height: 100%; align-self: stretch; flex: none; }
+  .caption::before { content: ""; height: 18px; align-self: center; border-left: 1px solid var(--border); }
+  .caption span { display: grid; place-items: center; width: 46px; }
+  .caption .glyph { width: 18px; height: 18px; }
+  .mac-controls { display: none; }
+  [data-platform="mac"] .titlebar { padding-inline: 14px 12px; }
+  [data-platform="mac"] .caption { display: none; }
+  [data-platform="mac"] .mac-controls { display: flex; align-items: center; gap: 7px; margin-right: 4px; }
+  .mac-controls i, .system-lights i { width: 10px; height: 10px; border-radius: 50%; background: #ff6059; }
+  .mac-controls i:nth-child(2) { background: #ffbd2e; }
+  .mac-controls i:nth-child(3) { background: #27c940; }
+  .glyph { width: 18px; height: 18px; object-fit: contain; flex: none; vertical-align: middle; }
+  .title-actions, .zoom-strip { display: flex; align-items: center; flex: none; gap: 6px; }
+  .title-actions { margin-left: auto; }
+  .tool {
+    display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+    min-height: 28px; padding: 0 9px; border: 1px solid transparent; border-radius: 5px;
+    color: var(--text); font-size: 12px; white-space: nowrap;
+  }
+  .tool.square { min-width: 28px; padding-inline: 0; }
+  .tool .symbol { font-size: 18px; line-height: 1; }
+  .tool.icon-action { width: 28px; height: 28px; padding: 0; border: 0; background: transparent; cursor: pointer; }
+  .icon-action:hover .glyph { opacity: .72; }
+  .icon-action:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 1px; }
+  .tool-separator, .status-separator { height: 16px; width: 1px; background: var(--border); margin: 0 3px; }
+  .overflow-tools { position: relative; }
+  .overflow-tools summary { list-style: none; cursor: pointer; }
+  .overflow-tools summary::-webkit-details-marker { display: none; }
+  .overflow-tools summary:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
+  .overflow-tools[open] summary, .overflow-tools summary:hover { background: var(--selection); }
+  .title-menu {
+    position: absolute; top: calc(100% + 4px); right: 0; width: 240px; padding: 6px;
+    border: 1px solid var(--field); border-radius: 8px; background: var(--menu);
+    box-shadow: 0 4px 12px var(--menu-shadow); font-size: 13px;
+  }
+  .menu-item { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 8px; }
+  .menu-item .shortcut { margin-left: auto; color: var(--secondary); font-size: 12px; }
+  .menu-item .menu-slot { width: 18px; }
+  .menu-item.compact-zoom { display: none; }
+  .menu-rule { height: 1px; margin: 4px 0; background: var(--border); }
+  .menu-rule.compact-zoom { display: none; }
+  @container (max-width: 560px) {
+    .titlebar { gap: 8px; }
+    .brand { width: 24px; }
+    .zoom-strip { display: none; }
+    .menu-item.compact-zoom { display: flex; }
+    .menu-rule.compact-zoom { display: block; }
+  }
+  .sourcebar {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    min-height: 36px; padding: 6px 14px; background: var(--sidebar);
+    color: var(--secondary); border-bottom: 1px solid var(--border); font-size: 12px;
+  }
+  .sourcepath { display: flex; align-items: center; min-width: 0; gap: 7px; }
+  .sourcepath .path { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .sourcepath b { font-weight: 600; color: var(--text); }
+  .readonly { display: flex; align-items: center; gap: 6px; color: var(--secondary); }
+  .readonly b { font-weight: 600; color: var(--text); }
+  .entry-body { flex: 1; min-height: 0; }
+  .text-body { display: grid; grid-template-columns: 42px minmax(0, 1fr); overflow: auto; }
+  .line-gutter, .text-lines {
+    font-family: Consolas, "Microsoft YaHei UI", "PingFang SC", monospace;
+    font-size: 14px; line-height: 26px; padding: 12px 0 16px; min-height: max-content;
+  }
+  .line-gutter {
+    text-align: right; padding-right: 11px; background: var(--sidebar);
+    border-right: 1px solid var(--border); color: var(--secondary); font-size: 12px; user-select: none;
+  }
+  .text-lines div { padding-inline: 14px; white-space: pre-wrap; overflow-wrap: anywhere; min-height: 26px; }
+  .text-lines .current-line { background: var(--selection); }
+  .caret { border-left: 1px solid var(--accent-ink); margin-left: 1px; }
+  .stage { display: grid; place-items: center; container-type: size; overflow: hidden; background: var(--stage); }
+  .stage img {
+    display: block; width: min(510px, 90cqw, calc((100cqh - 20px) * 351 / 277)); height: auto;
+    border-radius: 10px; box-shadow: 0 2px 8px #08132540;
+  }
+  .statusbar {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    min-height: 32px; flex-shrink: 0; padding: 0 14px; background: var(--canvas);
+    border-top: 1px solid var(--border); color: var(--secondary); font-size: 12px;
+  }
+  .statusbar > span { display: flex; align-items: center; gap: 7px; }
+  .zoom-value { color: var(--text); font-variant-numeric: tabular-nums; }
+
+  .dialog-position {
+    position: absolute; z-index: 2; inset: 0; display: grid; place-items: center; padding: 16px;
+  }
+  .confirmation {
+    width: min(100%, 491px); border-radius: 10px; overflow: hidden;
+    background: var(--surface); box-shadow: 0 0 0 1px var(--outline), 0 10px 30px #0d152d55;
+  }
+  .confirmation header, .settings-title {
+    position: relative; display: grid; place-items: center; height: 32px;
+    background: var(--canvas); border-bottom: 1px solid var(--border); font-weight: 600;
+  }
+  .system-close { position: absolute; right: 0; top: 0; width: 44px; height: 31px; display: grid; place-items: center; }
+  .system-lights { display: none; }
+  [data-platform="mac"] .system-close { display: none; }
+  [data-platform="mac"] .system-lights { position: absolute; left: 13px; display: block; }
+  [data-platform="mac"] .system-lights i { display: block; }
+  .confirmation-copy { padding: 24px; }
+  .confirmation h3 { margin: 0 0 12px; font-size: 20px; line-height: 28px; font-weight: 700; }
+  .confirmation p { margin: 0; font-size: 13px; line-height: 20px; color: var(--secondary); }
+  .confirmation footer {
+    min-height: 64px; display: flex; align-items: center; justify-content: flex-end;
+    gap: 10px; border-top: 1px solid var(--task-border); padding: 12px 25px;
+  }
+  .footer-button {
+    display: inline-flex; align-items: center; justify-content: center; min-height: 32px;
+    min-width: 77px; padding: 0 12px; border: 1px solid var(--field);
+    border-radius: 5px; background: var(--button); font-size: 13px;
+  }
+  .footer-button.primary { min-width: 94px; background: var(--accent); color: #fff; }
+
+  .settings { display: flex; flex-direction: column; height: 532px; }
+  .settings-title { flex: none; }
+  .settings-heading { display: flex; align-items: center; gap: 16px; padding: 20px 24px; min-height: 96px; }
+  .settings-heading img { width: 48px; height: 48px; }
+  .settings-heading h3 { font-size: 20px; margin: 0 0 4px; }
+  .settings-heading p { margin: 0; color: var(--secondary); }
+  .settings-layout { display: grid; grid-template-columns: 144px minmax(0, 1fr); flex: 1; border-top: 1px solid var(--border); }
+  .settings-sidebar { background: var(--sidebar); border-right: 1px solid var(--border); }
+  .settings-sidebar div { display: flex; align-items: center; height: 40px; gap: 10px; padding-left: 15px; }
+  .settings-sidebar .selected { box-shadow: inset 3px 0 var(--accent); color: var(--accent-ink); background: var(--selection); font-weight: 600; }
+  .settings-page { padding: 8px 20px; }
+  .settings-row { min-height: 66px; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 12px; justify-content: space-between; }
+  .setting-label { font-weight: 600; }
+  .setting-help { margin: 5px 0 0; color: var(--secondary); font-size: 12px; }
+  .select-wrap { position: relative; flex: none; }
+  .setting-select { display: flex; align-items: center; justify-content: space-between; min-height: 34px; gap: 12px; padding: 0 9px; border: 1px solid var(--field); border-radius: 5px; white-space: nowrap; }
+  .setting-select.open { border-color: var(--accent-ink); }
+  .options { position: absolute; z-index: 1; top: calc(100% + 4px); right: 0; min-width: 184px; padding: 6px; color: var(--text); background: var(--menu); border: 1px solid var(--field); border-radius: 8px; box-shadow: 0 4px 12px var(--menu-shadow); }
+  .options div { display: flex; align-items: center; min-height: 32px; gap: 8px; padding: 0 8px; white-space: nowrap; }
+  .options .selected { background: var(--selection); color: var(--accent-ink); border-radius: 4px; }
+  .option-indent { width: 16px; }
+  .switch { width: 38px; height: 22px; padding: 2px; border-radius: 14px; background: var(--accent); display: flex; justify-content: end; }
+  .switch::after { content: ""; width: 18px; height: 18px; border-radius: 50%; background: white; }
+  @media (max-width: 640px) {
+    .review { padding-inline: 16px; }
+    .sourcebar { align-items: flex-start; }
+    .readonly span:last-child { display: none; }
+    .settings-layout { grid-template-columns: minmax(72px, 25%) minmax(0, 1fr); }
+    .settings-page { padding-inline: 10px; }
+    .settings-row { flex-wrap: wrap; align-content: center; padding-block: 8px; gap: 5px; }
+  }
+</style>
+</head>
+<body>
+<main class="review">
+  <header class="review-header">
+    <h1>内置文本编辑器与图片查看器</h1>
+    <p>XDZip 高保真设计稿</p>
+    <nav class="review-nav" aria-label="设计稿视图"></nav>
+  </header>
+  <div id="screens"></div>
+  <section class="design-notes">
+    <h2>交互说明</h2>
+    <p><b>打开文件。</b>双击、Enter 和文件菜单的「打开」采用相同设置。文本和图片各选内置工具或系统关联程序，提案默认使用内置工具。系统关联程序打开临时副本。其余文件类型沿用系统关联程序。设置页的「打开压缩包」仍控制压缩包本身的标签页或窗口。</p>
+    <p><b>编辑和保存。</b>只有当前归档和具体条目均通过现有替换能力校验、且文本能无损往返编码时才可编辑。保存使用现有归档更新事务，替换同一包内路径。保存进行中保持窗口可见，事务成功后才关闭。失败保留草稿并说明原因。归档版本已经变化时保留草稿，由用户重新打开条目核对。已保存、无修改及只读窗口直接关闭。</p>
+    <p><b>关闭确认。</b>沿用 XDZip 退出、重启和丢弃注释共用的 OperationConfirmationWindow，以及其固定底栏和 OperationFooterButton。此处替换正文和底栏的「取消」「不保存」「保存」三个操作。「保存」使用共享主按钮角色，其余使用共享普通按钮角色。</p>
+    <p><b>导出。</b>打开系统保存对话框，预填当前文件名。可编辑文本导出当前稿。只读文本和图片导出归档中的原始字节。导出完成后，文本的未保存状态保持原样。</p>
+    <p><b>标题栏操作。</b>「导出」「保存」使用 28 × 28 逻辑像素的图标按钮，常态只显示图标，悬停显示操作名称。文本的查找和自动换行放到「更多操作」中。Windows 的三枚窗口按钮各宽 46，macOS 版沿用左侧交通灯。</p>
+    <p><b>用关联程序打开。</b>两个窗口的「更多操作」均提供此项。沿用 XDZip 的临时打开流程，将包内已保存版本的副本交给系统关联程序。编辑器中的草稿保留在原窗口。</p>
+    <p><b>图片查看。</b>底栏右侧显示当前缩放比例。标题栏提供向左、向右各旋转 90° 的图标按钮。缩放和旋转只影响显示。适应窗口和实际大小放在更多菜单里，窄窗时缩小和放大也进入该菜单。</p>
+    <p><b>图标素材。</b>实现时为两个窗口统一重绘功能图标，覆盖保存、导出、查找、换行、缩放、旋转和适应窗口等操作，按 XDZip 素材规范校对线宽、图形尺寸与浅深主题。当前图标用于评审操作位置和含义。</p>
+    <p><b>窗口。</b>文本稿采用 832 × 544，图片稿采用 864 × 560，均为设计逻辑尺寸。状态栏沿用 32 的逻辑高度。设置页按现行 612 × 532 逻辑尺寸绘制，确认窗使用 491 逻辑宽度的共享布局。原生边框、最小尺寸和多字号行为留待实现验证。</p>
+  </section>
+</main>
+<script>
+  const assets = "../assets";
+  const states = [
+    { id: "editor", title: "文本编辑器", description: "在标题栏保存包内修改，或将当前内容导出到磁盘。", theme: "light", width: 832, height: 544 },
+    { id: "viewer", title: "图片查看器", description: "缩放和旋转浏览，导出原图。", theme: "dark", width: 864, height: 560 },
+    { id: "editor-menu", title: "文本编辑器更多操作", description: "可查找、切换自动换行，或用关联程序打开。", theme: "light", width: 832, height: 544 },
+    { id: "viewer-menu", title: "图片查看器更多操作", description: "可切换查看比例，或用关联程序打开。", theme: "dark", width: 864, height: 560 },
+    { id: "confirm", title: "关闭时确认保存", description: "文本有未保存的修改时，关闭窗口会显示三个选项。", theme: "light", width: 832, height: 544 },
+    { id: "readonly", title: "只读文本", description: "压缩包不支持修改时，文本可浏览、复制和导出。", theme: "light", width: 832, height: 544 },
+    { id: "settings", title: "设置中的打开方式", description: "文本和图片可分别使用内置工具或系统关联程序。", theme: "light", width: 612, height: 532 }
+  ];
+  const params = new URLSearchParams(location.search);
+  const view = states.find(state => state.id === params.get("view"));
+  const theme = ["light", "dark"].includes(params.get("theme")) ? params.get("theme") : "";
+  const platform = params.get("platform") === "mac" ? "mac" : "windows";
+  const capture = Boolean(view && params.has("capture"));
+  const showMenu = params.has("menu");
+  document.body.classList.toggle("capture", capture);
+
+  function icon(name, theme, size = 18) {
+    return `<img class="glyph" src="${assets}/svg/${theme}/${name}.svg" width="${size}" height="${size}" style="width:${size}px;height:${size}px" alt="">`;
+  }
+
+  function tool(text, style = "", label = "") {
+    return `<span class="tool ${style}"${label ? ` aria-label="${label}"` : ""}>${text}</span>`;
+  }
+
+  function iconAction(glyph, label) {
+    return `<button type="button" class="tool icon-action" title="${label}" aria-label="${label}">${glyph}</button>`;
+  }
+
+  const saveGlyph = `<svg class="glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"
+      stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h12l4 4v12H4z M8 4v5h8V4 M8 20v-7h8v7"/></svg>`;
+
+  function rotateGlyph(left = false) {
+    return `<svg class="glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"
+      stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M20 11a8 8 0 1 0-2.4 6.7 M20 5v6h-6"${left ? ' transform="translate(24 0) scale(-1 1)"' : ""}/>
+    </svg>`;
+  }
+
+  function overflow(entries, theme, open) {
+    return `<details class="overflow-tools"${open ? " open" : ""}>
+      <summary class="tool square" aria-label="更多操作" title="更多操作">${icon("more", theme)}</summary>
+      <div class="title-menu">
+        ${entries}
+        <div class="menu-rule"></div>
+        <div class="menu-item">${icon("external-open", theme)}用关联程序打开</div>
+      </div>
+    </details>`;
+  }
+
+  function titlebar(filename, dirty, theme, actions) {
+    return `<header class="titlebar">
+      <span class="mac-controls" aria-hidden="true"><i></i><i></i><i></i></span>
+      <span class="brand"><img src="${assets}/brand/wordmark-${theme}.svg" alt="XDZip"></span>
+      <span class="title-file"><b>${filename}</b>${dirty ? '<span class="dirty" aria-label="有未保存的修改"></span>' : ""}</span>
+      <div class="title-actions">${actions}</div>
+      <span class="caption" aria-hidden="true">${["minimize", "maximize", "close"].map(name => `<span>${icon(name, theme)}</span>`).join("")}</span>
+    </header>`;
+  }
+
+  function systemTitle(text, theme) {
+    return `<span class="system-lights" aria-hidden="true"><i></i></span>${text}<span class="system-close" aria-hidden="true">${icon("close", theme, 14)}</span>`;
+  }
+
+  function sourcebar(archive, folder, filename, theme, readonly = false) {
+    return `<div class="sourcebar"><div class="sourcepath">
+      ${icon("archive", theme, 16)}
+      <span class="path">${archive}　/　${folder}　/　<b>${filename}</b></span>
+      </div>${readonly ? `<div class="readonly">${icon("info", theme, 16)}<b>只读</b><span>此压缩包不支持修改</span></div>` : ""}
+    </div>`;
+  }
+
+  const travelText = [
+    "北境旅行清单",
+    "",
+    "出发前",
+    "  □ 下载离线地图",
+    "  □ 检查天气与步道开放情况",
+    "  □ 给相机电池充电",
+    "",
+    "冰川湖徒步",
+    "  07:30  民宿门口集合",
+    "  08:15  从东岸步道入口出发",
+    "  11:00  在观景台集合",
+    "",
+    "随身带好防风外套、保温杯和头灯。"
+  ];
+
+  function editor(id, theme) {
+    const readonly = id === "readonly";
+    const filename = "旅行清单.txt";
+    const text = travelText.map((line, index) => {
+      const active = !readonly && index === 10;
+      const content = active ? `${line}<span class="caret" aria-hidden="true"></span>` : line;
+      return `<div${active ? ' class="current-line"' : ""}>${content}</div>`;
+    }).join("");
+    const menu = `
+      <div class="menu-item">${icon("search", theme)}查找<span class="shortcut">${platform === "mac" ? "⌘F" : "Ctrl+F"}</span></div>
+      <div class="menu-item">${icon("check", theme)}自动换行</div>`;
+    const actions = iconAction(icon("task-export", theme), "导出") +
+      (readonly ? "" : iconAction(saveGlyph, "保存")) +
+      overflow(menu, theme, id === "editor-menu" || showMenu);
+    return `${titlebar(filename, !readonly, theme, actions)}
+      ${sourcebar(readonly ? "北境旅行.rar" : "北境旅行.zip", "02 文档", filename, theme, readonly)}
+      <div class="entry-body text-body">
+        <div class="line-gutter" aria-hidden="true">${travelText.map((_, index) => `<div>${index + 1}</div>`).join("")}</div>
+        <div class="text-lines" aria-label="文件内容">${text}</div>
+      </div>
+      <div class="statusbar"><span>${readonly ? "13 行" : "未保存的修改"}</span>
+        <span>UTF-8<span class="status-separator"></span>LF${readonly ? "" : '<span class="status-separator"></span>第 11 行，16 列'}</span>
+      </div>
+      ${id === "confirm" ? confirmation(theme) : ""}`;
+  }
+
+  function confirmation(theme) {
+    return `<div class="dialog-position"><section class="confirmation" role="dialog" aria-modal="true" aria-labelledby="save-confirm-heading">
+      <header>${systemTitle("确认保存", theme)}</header>
+      <div class="confirmation-copy">
+        <h3 id="save-confirm-heading">保存对「旅行清单.txt」的修改？</h3>
+        <p>保存后将替换「北境旅行.zip」中「02 文档」下的原文件。</p>
+      </div>
+      <footer>
+        <span class="footer-button">取消</span>
+        <span class="footer-button">不保存</span>
+        <span class="footer-button primary">保存</span>
+      </footer>
+    </section></div>`;
+  }
+
+  function viewer(theme, menuOpen) {
+    const filename = "冰川湖.jpg";
+    const zoom = `<div class="zoom-strip">
+        ${tool('<span class="symbol" aria-hidden="true">−</span>', "square", "缩小")}
+        ${tool(icon("plus", theme, 16), "square", "放大")}
+        <span class="tool-separator"></span>
+      </div>`;
+    const menu = `
+      <div class="menu-item compact-zoom"><span class="menu-slot" aria-hidden="true">−</span>缩小</div>
+      <div class="menu-item compact-zoom">${icon("plus", theme)}放大</div>
+      <div class="menu-rule compact-zoom"></div>
+      <div class="menu-item">${icon("check", theme)}适应窗口</div>
+      <div class="menu-item"><span class="menu-slot"></span>实际大小（100%）</div>`;
+    const actions = zoom + iconAction(rotateGlyph(true), "向左旋转 90°") +
+      iconAction(rotateGlyph(), "向右旋转 90°") + '<span class="tool-separator"></span>' +
+      iconAction(icon("task-export", theme), "导出") + overflow(menu, theme, menuOpen);
+    return `${titlebar(filename, false, theme, actions)}
+      ${sourcebar("北境旅行.zip", "01 照片", filename, theme)}
+      <div class="entry-body stage"><img src="${assets}/demo/photo-lake-preview.png" alt="蓝色冰川湖与远处的雪山"></div>
+      <footer class="statusbar"><span>JPEG<span class="status-separator"></span>351 × 277 像素</span><span class="zoom-value" title="当前缩放比例">—</span></footer>`;
+  }
+
+  function settings(theme) {
+    const rows = [
+      ["打开压缩包", "选择新压缩包的打开位置。", "在新标签页打开"],
+      ["打开包内文本", "双击压缩包内文本时使用。", "内置文本编辑器"],
+      ["打开包内图片", "双击压缩包内图片时使用。", "内置图片查看器"],
+      ["界面语言", "选择界面显示语言。", "中文（简体）"]
+    ];
+    const settingsRows = rows.map(([label, help, value], index) => {
+      const open = index === 2;
+      return `<div class="settings-row"><div><div class="setting-label">${label}</div><p class="setting-help">${help}</p></div>
+        <div class="select-wrap">
+          <div class="setting-select${open ? " open" : ""}">${value}${icon(open ? "chevron-up" : "chevron-down", theme, 14)}</div>
+          ${open ? `<div class="options"><div class="selected">${icon("check", theme, 16)}${value}</div><div><span class="option-indent"></span>系统关联程序</div></div>` : ""}
+        </div></div>`;
+    }).join("");
+    const sidebar = [["view-list", "外观"], ["settings", "通用"], ["shield", "隐私"], ["file-text", "文件关联"], ["external-open", "网络"], ["info", "关于"]]
+      .map(([name, label], index) => `<div${index === 1 ? ' class="selected"' : ""}>${icon(name, theme)}${label}</div>`).join("");
+    return `<header class="settings-title">${systemTitle("设置", theme)}</header>
+      <div class="settings-heading">
+        ${icon("settings-tile", theme, 48)}
+        <div><h3>设置</h3><p>自定义你的使用体验</p></div>
+      </div>
+      <div class="settings-layout"><div class="settings-sidebar">${sidebar}</div><div class="settings-page">
+        ${settingsRows}
+        <div class="settings-row"><div><div class="setting-label">显示托盘图标</div><p class="setting-help">关闭主窗口后继续运行。</p></div><span class="switch" aria-label="已开启"></span></div>
+      </div></div>`;
+  }
+
+  function render(state) {
+    const selectedTheme = theme || state.theme;
+    const imageViewer = state.id === "viewer" || state.id === "viewer-menu";
+    const content = imageViewer ? viewer(selectedTheme, state.id === "viewer-menu" || showMenu) :
+      state.id === "settings" ? settings(selectedTheme) : editor(state.id, selectedTheme);
+    const kind = state.id === "settings" ? "settings" : "entry-window";
+    return `<section class="review-panel" id="${state.id}" style="--window-width:${state.width}px;--window-height:${state.height}px">
+      <header class="review-caption"><h2>${state.title}</h2><p>${state.description}</p></header>
+      <div class="window ${kind}" data-theme="${selectedTheme}" data-platform="${platform}">${content}</div>
+    </section>`;
+  }
+
+  function link(state, nextTheme = theme, nextPlatform = platform) {
+    const query = new URLSearchParams();
+    if (state) query.set("view", state.id);
+    if (nextTheme) query.set("theme", nextTheme);
+    if (nextPlatform === "mac") query.set("platform", nextPlatform);
+    return `?${query}`;
+  }
+
+  document.querySelector("#screens").innerHTML = (view ? [view] : states).map(render).join("");
+  const zoomObserver = new ResizeObserver(entries => {
+    for (const { target: image, contentRect } of entries) {
+      const readout = image.closest(".entry-window").querySelector(".zoom-value");
+      readout.textContent = `${Math.round(100 * contentRect.width / image.naturalWidth)}%`;
+    }
+  });
+  for (const image of document.querySelectorAll(".stage img")) {
+    if (image.naturalWidth) zoomObserver.observe(image);
+    else image.addEventListener("load", () => zoomObserver.observe(image), { once: true });
+  }
+  const oppositeTheme = (theme || view?.theme || "light") === "dark" ? "light" : "dark";
+  document.querySelector(".review-nav").innerHTML = [
+    { title: "全部", href: link(), current: !view },
+    ...states.map(state => ({ title: state.title, href: link(state), current: view === state })),
+    { title: oppositeTheme === "dark" ? "切换深色" : "切换浅色", href: link(view, oppositeTheme), className: "theme-link" },
+    { title: platform === "mac" ? "Windows 标题栏" : "macOS 标题栏", href: link(view, theme, platform === "mac" ? "windows" : "mac") }
+  ].map(({ title, href, current, className }) => `<a href="${href.replaceAll("&", "&amp;")}"${current ? ' aria-current="page"' : ""}${className ? ` class="${className}"` : ""}>${title}</a>`).join("");
+</script>
+</body>
+</html>

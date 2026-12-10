@@ -467,6 +467,24 @@ void ApplicationSessions::closeAround(const QString &id, bool rightOnly) {
 void ApplicationSessions::closeTabSet(Session *anchor, const std::vector<Session *> &targets) {
     if (m_quitting || !anchor || !anchor->window || targets.empty())
         return;
+    const auto anchorId = anchor->id;
+    QStringList targetIds;
+    for (const auto *session : targets)
+        targetIds.append(session->id);
+    if (deferEntryWindowClose(targets, [this, anchorId, targetIds] {
+            Session *currentAnchor = nullptr;
+            std::vector<Session *> currentTargets;
+            for (const auto &session : m_sessions) {
+                if (session->closed)
+                    continue;
+                if (session->id == anchorId)
+                    currentAnchor = session.get();
+                if (targetIds.contains(session->id))
+                    currentTargets.push_back(session.get());
+            }
+            closeTabSet(currentAnchor, currentTargets);
+        }))
+        return;
     cancelPendingActivation();
     auto *owner = anchor->window.data();
     const auto ordered = visibleTabs(owner);
@@ -546,6 +564,15 @@ void ApplicationSessions::closeWindow(QQuickWindow *window) {
             m_desktop->restore();
         return;
     }
+    std::vector<Session *> owned;
+    for (const auto &session : m_sessions)
+        if (session->window == window)
+            owned.push_back(session.get());
+    if (deferEntryWindowClose(owned, [this, owner = QPointer(window)] {
+            if (owner)
+                closeWindow(owner);
+        }))
+        return;
     cancelPendingActivation();
     int visibleWindows = 0;
     for (auto *candidate : windows())
@@ -758,6 +785,11 @@ void ApplicationSessions::requestQuit() {
     }
     if (m_quitting)
         return;
+    std::vector<Session *> sessions;
+    for (const auto &session : m_sessions)
+        sessions.push_back(session.get());
+    if (deferEntryWindowClose(sessions, [this] { requestQuit(); }))
+        return;
     if (activeTaskCount()) {
         m_wait = false;
         setQuitDecisionPending(true);
@@ -791,6 +823,11 @@ bool ApplicationSessions::prepareForUpdate() {
         if (session->controller &&
             (session->controller->activeTaskCount() || session->controller->taskStarting()))
             return false;
+    for (const auto &session : m_sessions)
+        if (session->controller)
+            for (const auto *document : session->controller->entryDocuments())
+                if (document->dirty() || document->busy())
+                    return false;
     m_updatePending = true;
     m_restart = false;
     m_quitting = true;
@@ -806,6 +843,50 @@ bool ApplicationSessions::prepareForUpdate() {
     }
     checkQuit();
     return true;
+}
+
+bool ApplicationSessions::deferEntryWindowClose(const std::vector<Session *> &sessions,
+                                                std::function<void()> retry) {
+    if (m_afterEntryClose)
+        return true;
+    for (const auto *session : sessions)
+        if (session->controller)
+            for (auto *document : session->controller->entryDocuments())
+                if (document->presented())
+                    m_entryWindowsToClose.append(document);
+    if (m_entryWindowsToClose.isEmpty())
+        return false;
+    m_entryCloseIndex = 0;
+    m_afterEntryClose = std::move(retry);
+    QTimer::singleShot(0, this, [this] { continueEntryWindowClose(true); });
+    return true;
+}
+
+void ApplicationSessions::continueEntryWindowClose(bool accepted) {
+    disconnect(m_entryDecision);
+    if (!accepted) {
+        m_afterEntryClose = {};
+        m_entryWindowsToClose.clear();
+        m_restart = false;
+        return;
+    }
+    for (; m_entryCloseIndex < m_entryWindowsToClose.size();) {
+        auto document = m_entryWindowsToClose.at(m_entryCloseIndex++);
+        if (!document || !document->presented() || (!document->dirty() && !document->busy()))
+            continue;
+        m_entryDecision =
+            connect(document, &EntryViewDocument::closeDecided, this,
+                    &ApplicationSessions::continueEntryWindowClose, Qt::QueuedConnection);
+        document->raise();
+        document->requestCloseDecision();
+        return;
+    }
+    const auto documents = std::exchange(m_entryWindowsToClose, {});
+    for (const auto &document : documents)
+        if (document && document->presented())
+            document->finalizeClose();
+    auto retry = std::exchange(m_afterEntryClose, {});
+    QTimer::singleShot(0, this, std::move(retry));
 }
 void ApplicationSessions::confirmQuit(bool wait) {
     if (m_quitting)

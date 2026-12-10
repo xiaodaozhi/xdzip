@@ -217,7 +217,9 @@ Item {
         delete: {title: qsTrId("entry.edit.deleting"), note: qsTrId("entry.edit.refreshNote"),
                  progress: qsTrId("entry.edit.deleteProgress"), cancel: qsTrId("entry.edit.cancelDelete")},
         comment: {title: qsTrId("archive.comment.saving"), note: qsTrId("entry.edit.refreshNote"),
-                  progress: qsTrId("archive.comment.saving"), cancel: qsTrId("archive.comment.cancelSave")}
+                  progress: qsTrId("archive.comment.saving"), cancel: qsTrId("archive.comment.cancelSave")},
+        "replace-text": {title: qsTrId("entryView.saving"), note: qsTrId("entry.edit.refreshNote"),
+                         progress: qsTrId("entryView.saving"), cancel: qsTrId("entryView.cancelSave")}
     })[reader.archiveOperation] || ({title: "", note: "", progress: "", cancel: ""})
     readonly property bool welcomeVisible: closedPage || (!reader.ready && !archiveOperationVisible)
     property bool externalFileOpening: false
@@ -433,6 +435,23 @@ Item {
     BrowserController {
         id: reader
         objectName: "browserController"
+        openTextInternally: AppSettings.builtinText
+        openImagesInternally: AppSettings.builtinImages
+        onEntryViewReady: document => {
+            if (root.sessionClosed) {
+                document.editorClosed();
+                return;
+            }
+            const viewer = entryViewer.createObject(root, { document: document }) as Window;
+            if (!viewer) {
+                document.editorClosed();
+                return;
+            }
+            document.attachWindow(viewer);
+            viewer.show();
+            viewer.raise();
+            viewer.requestActivate();
+        }
         onReadyToClose: if (!root.sessionManager)
             root.close()
         onArchiveOpened: path => AppSettings.rememberArchive(path)
@@ -489,6 +508,7 @@ Item {
             }
         }
     }
+    Component { id: entryViewer; EntryViewerWindow {} }
     UpdateWindow { id: updateWindow; owner: root.windowHost; controller: reader }
     ArchiveEntryEditWindow { id: entryEditWindow; owner: root.windowHost; controller: reader }
     ArchiveCommentWindow {

@@ -2,7 +2,7 @@
 
 [English](../../engineering/archive-opening.md) | 简体中文 | [繁體中文](../../zh-TW/engineering/archive-opening.md) | [日本語](../../ja-JP/engineering/archive-opening.md) | [한국어](../../ko-KR/engineering/archive-opening.md) | [Français](../../fr-FR/engineering/archive-opening.md) | [Deutsch](../../de-DE/engineering/archive-opening.md) | [Español](../../es-ES/engineering/archive-opening.md) | [Português (Brasil)](../../pt-BR/engineering/archive-opening.md) | [Русский](../../ru-RU/engineering/archive-opening.md)
 
-桌面文件选择、系统菜单请求和 CLI 共用 Rust 的来源打开规则。宿主解析允许的分卷组，记录来源身份并探测已授权的字节。选定的格式实现提供[浏览元数据](readonly-browser.md)，部分格式经[隔离的格式工作进程](native-codecs.md)读取。主动打开条目时，应用会生成经过校验的临时副本，再交给系统关联程序。验证整包应单独执行[完整性检查](archive-checking.md)。
+桌面文件选择、系统菜单请求和 CLI 共用 Rust 的来源打开规则。宿主解析允许的分卷组，记录来源身份并探测已授权的字节。选定的格式实现提供[浏览元数据](readonly-browser.md)，部分格式经[隔离的格式工作进程](native-codecs.md)读取。主动打开条目时，应用会生成经过校验的临时副本，供内置窗口或系统关联程序读取。验证整包应单独执行[完整性检查](archive-checking.md)。
 
 如果疑似 TAR 的头部未通过完整结构扫描，格式探测与未识别来源共用候选顺序和输入额度。只有未识别到 TAR 头部、也未识别到有效 ZIP 自解压包时，才会在最后尝试独立 LZMA。
 
@@ -45,11 +45,13 @@ CAB 的卷名来自包头，允许任意合法文件名，不能套用编号卷�
 
 ## 双击普通文件
 
+独立编辑器和查看器读取经过校验的副本。文本按内容识别，包括无扩展名的 UTF-8 和带 BOM 的 UTF-16。超过 16 MiB 的文本分段浏览，查找可以跨页。符合条件的编辑沿用归档更新事务，校验成功后替换单个条目。导出写入用户选定的文件，同时保护来源分卷。关联程序只收到最近一次保存的内容。
+
 目录双击仍进入目录。普通文件双击提交仅包含该物理条目的后台解压任务，
 输出到用户私有缓存中的随机目录。链接和特殊对象不能通过此入口打开。
 沿用密码、CRC、认证、取消和应用级重任务串行准入；无需用户选择解压目标。
 
-成功完成输出后，通过本地文件 URL 调用系统关联，不经过命令解释器。
+选择用系统关联程序打开时，成功输出后通过本地文件 URL 调用系统关联，不经过命令解释器。
 只有系统接受打开请求时才自动隐藏对应任务进度窗口。解压失败、取消或系统
 拒绝打开时不自动隐藏，并保留可读错误。系统接受请求不等于外部程序已读完
 文件，临时文件不能在发出请求时删除。

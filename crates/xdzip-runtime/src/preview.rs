@@ -192,7 +192,24 @@ fn profile(name: &str) -> Option<(u8, usize)> {
 pub fn supports_name(name: &str) -> bool {
     profile(name).is_some()
 }
+
+/// Decoder profile for an archive image, independent of the inspector's text list.
+pub fn viewer_image_kind(name: &str) -> u8 {
+    profile(name).map_or(0, |(kind, _)| if kind > 1 { kind } else { 0 })
+}
+
+/// Validate the encoded image before passing it to the fixed decoder process.
+pub fn valid_viewer_image(kind: u8, bytes: &[u8]) -> bool {
+    (2..=12).contains(&kind)
+        && !bytes.is_empty()
+        && bytes.len() <= IMAGE_BYTES
+        && image_dimensions(kind, bytes).is_ok()
+}
 fn text(bytes: &[u8]) -> Result<Vec<u8>, &'static str> {
+    text_with_limit(bytes, TEXT_BYTES)
+}
+
+pub(crate) fn text_with_limit(bytes: &[u8], limit: usize) -> Result<Vec<u8>, &'static str> {
     let text = if bytes.starts_with(&[0xff, 0xfe]) || bytes.starts_with(&[0xfe, 0xff]) {
         if !bytes.len().is_multiple_of(2) {
             return Err("preview_encoding");
@@ -222,7 +239,7 @@ fn text(bytes: &[u8]) -> Result<Vec<u8>, &'static str> {
     {
         return Err("preview_encoding");
     }
-    if text.len() > TEXT_BYTES {
+    if text.len() > limit {
         return Err("preview_limit");
     }
     Ok(text.into_bytes())

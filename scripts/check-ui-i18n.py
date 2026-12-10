@@ -58,7 +58,7 @@ def main():
             if any(Counter(re.findall(r'%(?:L?\d+|L?n)', text)) != placeholders for text in texts):
                 errors.append(f'{locale}/{key}: mismatched placeholders')
     used = set()
-    paths = list((ROOT/'apps/desktop/ui').glob('*.qml')) + [ROOT/'apps/desktop'/name for name in ['BrowserController.cpp','BrowserTransfers.cpp','UiPreferences.cpp','DesktopIntegration.cpp','ApplicationSessions.cpp','FileAssociations.cpp','MacFileAssociations.mm','browser_main.cpp','ShellBatchController.cpp','ShellIntegration.cpp']]
+    paths = list((ROOT/'apps/desktop/ui').glob('*.qml')) + [ROOT/'apps/desktop'/name for name in ['BrowserController.cpp','BrowserTransfers.cpp','BrowserEntryViews.cpp','EntryViewDocument.cpp','UiPreferences.cpp','DesktopIntegration.cpp','ApplicationSessions.cpp','FileAssociations.cpp','MacFileAssociations.mm','browser_main.cpp','ShellBatchController.cpp','ShellIntegration.cpp']]
     paths += [ROOT/'apps/desktop/shell'/name for name in ['MacFinderSync.mm', 'MacFinderRelay.mm']]
     paths.append(ROOT/'crates/xdzip-cli/src/sfx/windows.rs')
     for path in paths:

@@ -45,6 +45,8 @@ mod ffi {
         DeleteEntries,
         ArchiveComment,
         SaveArchiveComment,
+        ReplaceEntryText,
+        ExportEntryContent,
     }
     struct MetadataLimits {
         entries: u64,
@@ -135,6 +137,10 @@ mod ffi {
         status: String,
         target: String,
         open_path: String,
+        open_sources: Vec<String>,
+        open_identities: Vec<String>,
+        replacement_entry: u64,
+        replacement_identity: String,
         current: String,
         files: u64,
         declared_bytes: u64,
@@ -226,6 +232,8 @@ mod ffi {
         fn mailbox_byte_limit() -> usize;
         fn event_mailbox_bytes(event: &Event) -> usize;
         fn supports_preview_name(name: &str) -> bool;
+        fn viewer_image_kind(name: &str) -> u8;
+        fn valid_viewer_image(kind: u8, bytes: &[u8]) -> bool;
         fn valid_entry_name(name: &str) -> bool;
         fn valid_archive_comment(text: &str) -> bool;
         fn sum_declared_sizes(values: &[u64]) -> String;
@@ -267,6 +275,7 @@ fn event_mailbox_bytes(event: &ffi::Event) -> usize {
         &task.status,
         &task.target,
         &task.open_path,
+        &task.replacement_identity,
         &task.current,
         &task.error,
         &task.prompt_name,
@@ -281,7 +290,12 @@ fn event_mailbox_bytes(event: &ffi::Event) -> usize {
     bytes += event.rows.capacity() * size_of::<ffi::Row>();
     bytes += event.directories.capacity() * size_of::<ffi::Directory>();
     bytes += task.details.capacity() * size_of::<ffi::TaskOutcome>();
-    for strings in [&event.selectors, &event.report.findings] {
+    for strings in [
+        &event.selectors,
+        &event.report.findings,
+        &task.open_sources,
+        &task.open_identities,
+    ] {
         bytes += strings.capacity() * size_of::<String>();
         bytes += strings.iter().map(String::capacity).sum::<usize>();
     }
@@ -309,6 +323,16 @@ fn event_mailbox_bytes(event: &ffi::Event) -> usize {
 /// Borrow the display name for a format allowlist check, with no I/O or retained data.
 pub fn supports_preview_name(name: &str) -> bool {
     xdzip_runtime::preview::supports_name(name)
+}
+
+/// Look up the fixed decoder profile for the selected entry's name.
+pub fn viewer_image_kind(name: &str) -> u8 {
+    xdzip_runtime::preview::viewer_image_kind(name)
+}
+
+/// Enforce encoded size, signature and dimension admission for the viewer.
+pub fn valid_viewer_image(kind: u8, bytes: &[u8]) -> bool {
+    xdzip_runtime::preview::valid_viewer_image(kind, bytes)
 }
 /// Read-only resource admission shared with the Qt receiver; no filesystem work.
 pub fn metadata_limits() -> ffi::MetadataLimits {
@@ -474,6 +498,35 @@ impl CommandClient {
                 session: command.session,
                 text: command.text,
             },
+            ffi::CommandKind::ReplaceEntryText => Command::ReplaceEntryText {
+                session: command.session,
+                entry: command.offset,
+                draft: command.path,
+                expected_source: target_identity,
+            },
+            ffi::CommandKind::ExportEntryContent => {
+                if command.inputs.len() < 3 || command.selectors.len() + 2 != command.inputs.len() {
+                    return admission(Err(Rejection::Invalid));
+                }
+                let Some(protected_ids) = command
+                    .selectors
+                    .iter()
+                    .map(|identity| xdzip_io::FileIdentity::decode(identity))
+                    .collect()
+                else {
+                    return admission(Err(Rejection::Invalid));
+                };
+                let mut inputs = command.inputs.into_iter();
+                Command::ExportEntryContent {
+                    session: command.session,
+                    source: inputs.next().expect("checked input count"),
+                    original: inputs.next().expect("checked input count"),
+                    protected_paths: inputs.collect(),
+                    protected_ids,
+                    target: command.path,
+                    overwrite: command.conflict == 3,
+                }
+            }
             ffi::CommandKind::FreezeSelection => Command::FreezeSelection {
                 session: command.session,
                 selectors: command.selectors,
@@ -621,6 +674,7 @@ impl CommandClient {
                 session: command.session,
                 entry: command.offset,
                 cache: command.path,
+                expected_source: target_identity,
             },
             ffi::CommandKind::Extract => {
                 let Some(conflict) =
@@ -954,6 +1008,10 @@ fn empty_task() -> ffi::TaskSnapshot {
         status: String::new(),
         target: String::new(),
         open_path: String::new(),
+        open_sources: Vec::new(),
+        open_identities: Vec::new(),
+        replacement_entry: 0,
+        replacement_identity: String::new(),
         current: String::new(),
         files: 0,
         declared_bytes: 0,
@@ -1001,6 +1059,10 @@ fn task_snapshot(s: xdzip_runtime::extraction::Snapshot) -> ffi::TaskSnapshot {
         status: s.status.code().into(),
         target: s.target,
         open_path: s.open_path,
+        open_sources: s.open_sources,
+        open_identities: s.open_identities,
+        replacement_entry: s.replacement_entry,
+        replacement_identity: s.replacement_identity,
         current: s.current,
         files: s.files,
         declared_bytes: s.declared_bytes,
@@ -1070,6 +1132,7 @@ mod tests {
             event_mailbox_bytes(&event) - baseline,
             event.folder_name.capacity()
                 + event.task.open_path.capacity()
+                + event.task.replacement_identity.capacity()
                 + event.task.details.capacity() * std::mem::size_of::<ffi::TaskOutcome>()
                 + detail.name.capacity()
                 + detail.status.capacity()

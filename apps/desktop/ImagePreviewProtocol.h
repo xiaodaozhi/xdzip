@@ -10,6 +10,8 @@ constexpr int SourceDimension = 16384;
 constexpr int ThumbnailSide = 512;
 constexpr qsizetype OutputLimit = ThumbnailSide * ThumbnailSide * 4;
 constexpr int DeadlineMs = 5000;
+constexpr int FullDeadlineMs = 15000;
+constexpr qsizetype FullOutputLimit = SourcePixels * 4;
 #ifdef Q_OS_MACOS
 constexpr qint64 RuntimeFileLimit = 16 * 1024 * 1024;
 #else

@@ -610,6 +610,236 @@ class BrowserTest : public BrowserRequestTests {
     Q_OBJECT
   private slots:
 
+    void entryEditorSavesReopensAndKeepsDirtyDraftDuringAssociatedOpen() {
+        QTemporaryDir fixture;
+        QVERIFY(fixture.isValid());
+        const auto path = fixture.filePath("editor.zip");
+        QVERIFY(QFile::copy(QStringLiteral(XDZIP_FIXTURES "/../extract/stored.zip"), path));
+        QVERIFY(QFile::setPermissions(path, QFileDevice::ReadOwner | QFileDevice::WriteOwner));
+        QQmlApplicationEngine engine;
+        engine.load(QUrl("qrc:/xdzip/ui/Browser.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(window);
+        auto *controller = window->findChild<BrowserController *>();
+        QVERIFY(controller);
+        controller->setProperty("openTextInternally", true);
+        controller->m_temporaryCacheOverride = fixture.filePath("private-cache");
+        QByteArray external;
+        controller->m_fileOpener = [&](const QUrl &url) {
+            QFile file(url.toLocalFile());
+            if (!file.open(QIODevice::ReadOnly))
+                return false;
+            external = file.readAll();
+            return true;
+        };
+        controller->openPath(path);
+        QTRY_VERIFY(controller->ready() && !controller->busy());
+        QSignalSpy ready(controller, &BrowserController::entryViewReady);
+        controller->enterDirectory(0);
+        QTRY_VERIFY(!controller->busy());
+        const auto tasks = controller->tasks();
+        QVERIFY2(!tasks.isEmpty(), qPrintable(controller->message()));
+        QTRY_VERIFY2(tasks.constFirst().toMap().value("status") != "failed",
+                     qPrintable(tasks.constFirst().toMap().value("error").toString()));
+        QTRY_COMPARE(ready.size(), 1);
+        QTRY_VERIFY(!controller->busy());
+        auto *document = controller->entryDocuments().constFirst();
+        auto *viewer = window->findChild<QQuickWindow *>("entryViewerWindow");
+        QVERIFY(viewer);
+        QVERIFY(viewer->isVisible());
+        QVERIFY(document->writable());
+        QVERIFY(document->text().startsWith("xdzip"));
+        auto *editor = findVisual(viewer->contentItem(), "entryTextEditor");
+        auto *confirm = viewer->findChild<QQuickWindow *>("entrySaveConfirmation");
+        QVERIFY(editor && confirm);
+        const auto captures = qEnvironmentVariable("XDZIP_ENTRY_VIEWER_CAPTURE_DIR");
+        if (!captures.isEmpty()) {
+            QVERIFY(QTest::qWaitForWindowExposed(viewer));
+            QVERIFY(viewer->grabWindow().save(QDir(captures).filePath("editor.png")));
+        }
+        QVERIFY(editor->setProperty("text", "first draft"));
+        document->setDirty(true);
+        viewer->close();
+        QTRY_VERIFY(confirm->isVisible());
+        if (!captures.isEmpty()) {
+            QVERIFY(QTest::qWaitForWindowExposed(confirm));
+            QVERIFY(confirm->grabWindow().save(QDir(captures).filePath("save-confirmation.png")));
+        }
+        QVERIFY(QMetaObject::invokeMethod(confirm, "finish", Q_ARG(int, 0)));
+        QVERIFY(document->dirty());
+        document->openAssociated();
+        QTRY_VERIFY(external.startsWith("xdzip"));
+        QVERIFY(document->dirty());
+        QTRY_VERIFY(document->canSave());
+        QSignalSpy saved(document, &EntryViewDocument::saveFinished);
+        QVERIFY(document->save("first draft"));
+        QTRY_COMPARE(saved.size(), 1);
+        QVERIFY(saved.at(0).at(0).toBool());
+        QTRY_VERIFY(controller->ready() && !controller->busy() &&
+                    !controller->archiveMutationPending());
+        QVERIFY(!document->dirty());
+        document->setDirty(true);
+        QVERIFY(document->save("second draft"));
+        QTRY_COMPARE(saved.size(), 2);
+        QVERIFY(saved.at(1).at(0).toBool());
+        QTRY_VERIFY(controller->ready() && !controller->busy() &&
+                    !controller->archiveMutationPending());
+        document->openAssociated();
+        QTRY_COMPARE(external, QByteArray("second draft"));
+        QTRY_VERIFY(!controller->busy());
+        const auto exported = fixture.filePath("exported.txt");
+        QVERIFY(controller->writeEntryDocument(document, exported, false));
+        QTRY_VERIFY(!document->busy());
+        QFile output(exported);
+        QVERIFY(output.open(QIODevice::ReadOnly));
+        QCOMPARE(output.readAll(), QByteArray("second draft"));
+        output.close();
+        QVERIFY(controller->writeEntryDocument(document, path, true));
+        QTRY_VERIFY(!document->busy() && !controller->busy());
+        QVERIFY(!document->message().isEmpty());
+        document->setDirty(true);
+        QVERIFY(document->save(QString(u'a') + QChar{0}));
+        QTRY_COMPARE(saved.size(), 3);
+        QVERIFY(!saved.at(2).at(0).toBool());
+        QVERIFY(document->dirty());
+        QTRY_VERIFY(document->canSave());
+        QVERIFY(editor->setProperty("text", "saved when closing"));
+        document->setDirty(true);
+        QPointer<QQuickWindow> closed = viewer;
+        viewer->close();
+        QTRY_VERIFY(confirm->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(confirm, "finish", Q_ARG(int, 2)));
+        QTRY_VERIFY(closed.isNull());
+        QTRY_VERIFY(controller->entryDocuments().isEmpty());
+        QTRY_VERIFY(controller->ready() && !controller->busy() &&
+                    !controller->archiveMutationPending());
+        controller->enterDirectory(0);
+        QTRY_COMPARE(ready.size(), 2);
+        auto *reopened = controller->entryDocuments().constFirst();
+        QCOMPARE(reopened->text(), QStringLiteral("saved when closing"));
+        const auto other = fixture.filePath("other.zip");
+        QVERIFY(QFile::copy(QStringLiteral(XDZIP_FIXTURES "/../extract/stored.zip"), other));
+        controller->openPath(other);
+        QTRY_VERIFY(controller->ready() && !controller->busy() &&
+                    controller->sourcePath() == other);
+        const auto lateExport = fixture.filePath("retained.txt");
+        QVERIFY(controller->writeEntryDocument(reopened, lateExport, false));
+        QTRY_VERIFY(!reopened->busy());
+        QFile retained(lateExport);
+        QVERIFY(retained.open(QIODevice::ReadOnly));
+        QCOMPARE(retained.readAll(), QByteArray("saved when closing"));
+    }
+
+    void entryImageViewerTitleActionsAndActualSize_data() {
+        QTest::addColumn<QString>("language");
+        QTest::addColumn<double>("scale");
+        QTest::newRow("zh-CN-standard") << QStringLiteral("zh-CN") << 1.;
+        QTest::newRow("en-US-enlarged") << QStringLiteral("en-US") << 1.5;
+    }
+    void entryImageViewerTitleActionsAndActualSize() {
+        QFETCH(QString, language);
+        QFETCH(double, scale);
+        const auto restoreLanguage = qScopeGuard([] { initializeUiText("zh-CN"); });
+        QVERIFY(initializeUiText(language));
+        QTemporaryDir fixture;
+        QVERIFY(fixture.isValid());
+        const auto photo = fixture.filePath("Owned.png");
+        QImage image(1400, 1100, QImage::Format_RGB32);
+        image.fill(QColor("#247bc2"));
+        QVERIFY(image.save(photo));
+        QQmlApplicationEngine engine;
+        engine.load(QUrl("qrc:/xdzip/ui/Browser.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        QQmlComponent scaleChange(&engine);
+        scaleChange.setData(
+            "import QtQuick\nimport \"qrc:/xdzip/ui\" as Ui\n"
+            "QtObject { property real scale: 1; onScaleChanged: Ui.Theme.fontScale = scale }",
+            QUrl());
+        std::unique_ptr<QObject> appearance(scaleChange.create());
+        QVERIFY(appearance && appearance->setProperty("scale", scale));
+        const auto restoreScale = qScopeGuard([&] { appearance->setProperty("scale", 1.); });
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(window);
+        auto *controller = window->findChild<BrowserController *>();
+        QVERIFY(controller);
+        controller->setProperty("openImagesInternally", true);
+        controller->m_temporaryCacheOverride = fixture.filePath("private-cache");
+        controller->startCreation({photo}, fixture.path(), "owned.zip", 8, 6);
+        QTRY_VERIFY_WITH_TIMEOUT(controller->ready() && !controller->busy(), 15000);
+        controller->enterDirectory(0);
+        auto *viewer = window->findChild<QQuickWindow *>("entryViewerWindow");
+        QTRY_VERIFY((viewer = window->findChild<QQuickWindow *>("entryViewerWindow")));
+        QVERIFY(viewer->isVisible());
+        auto *document = controller->entryDocuments().constFirst();
+        QVERIFY(document->imageView());
+        QCOMPARE(document->imageSize(), image.size());
+        QCOMPARE(document->location(), QStringLiteral("owned.zip / Owned.png"));
+        viewer->resize(viewer->minimumWidth(), viewer->minimumHeight());
+        QTRY_VERIFY(viewer->property("compact").toBool());
+        auto *left = findVisual(viewer->contentItem(), "entryRotateLeft");
+        auto *right = findVisual(viewer->contentItem(), "entryRotateRight");
+        auto *more = findVisual(viewer->contentItem(), "entryMore");
+        auto *zoom = findVisual(viewer->contentItem(), "entryFooterZoom");
+        QVERIFY(left && right && more && zoom);
+        QVERIFY(left->isVisible() && right->isVisible() && more->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(left, "clicked"));
+        QCOMPARE(viewer->property("turns").toInt(), 3);
+        QVERIFY(QMetaObject::invokeMethod(right, "clicked"));
+        QCOMPARE(viewer->property("turns").toInt(), 0);
+        QVERIFY(QMetaObject::invokeMethod(more, "clicked"));
+        auto *system = viewer->findChild<QObject *>("entryOpenAssociated");
+        auto *actual = viewer->findChild<QObject *>("entryActualScale");
+        QVERIFY(system && actual);
+        QVERIFY(QMetaObject::invokeMethod(actual, "triggered"));
+        QCOMPARE(zoom->property("text").toString(), QStringLiteral("100%"));
+        const auto captures = qEnvironmentVariable("XDZIP_ENTRY_VIEWER_CAPTURE_DIR");
+        if (!captures.isEmpty()) {
+            QVERIFY(QTest::qWaitForWindowExposed(viewer));
+            QVERIFY(
+                viewer->grabWindow().save(QDir(captures).filePath("image-" + language + ".png")));
+        }
+        QPointer<QQuickWindow> closed = viewer;
+        viewer->close();
+        QTRY_VERIFY(closed.isNull());
+    }
+
+    void entryTextFindAcrossReadOnlyPages() {
+        QTemporaryDir fixture;
+        const auto path = fixture.filePath("extensionless");
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        const QByteArray chunk(512 * 1024, 'a');
+        auto first = chunk;
+        first.replace(first.size() - 3, 3, "nee");
+        QCOMPARE(file.write(first), first.size());
+        QCOMPARE(file.write("dle\r\n", 5), qint64(5));
+        for (int i = 0; i < 32; ++i)
+            QCOMPARE(file.write(chunk), chunk.size());
+        QCOMPARE(file.write("\r\nlast line", 11), qint64(11));
+        file.close();
+        BrowserController browser;
+        EntryViewDocument::Source source;
+        source.name = "extensionless";
+        source.text = true;
+        EntryViewDocument document(&browser, source, path);
+        QSignalSpy ready(&document, &EntryViewDocument::ready);
+        document.load();
+        QTRY_COMPARE(ready.size(), 1);
+        QVERIFY(ready.at(0).at(0).toBool());
+        QVERIFY(document.paged());
+        QVERIFY(!document.writable());
+        QSignalSpy match(&document, &EntryViewDocument::matchFound);
+        document.findNext("needle", 0);
+        QTRY_COMPARE(match.size(), 1);
+        QCOMPARE(document.text().mid(match.at(0).at(0).toInt(), 6), QStringLiteral("needle"));
+        document.findNext("last line", match.at(0).at(0).toInt() + 6);
+        QTRY_COMPARE(match.size(), 2);
+        QVERIFY(document.hasPrevious());
+        QVERIFY(!document.hasNext());
+        QVERIFY(document.text().endsWith("last line"));
+    }
+
     void inlineContentPreviewUsesTheRealRuntimeAndClearsOnSelection() {
         QQmlApplicationEngine engine;
         engine.load(QUrl("qrc:/xdzip/ui/Browser.qml"));
@@ -12031,6 +12261,24 @@ QtObject {
         const QByteArray expected("xdzip read-only archive fixture\n");
         controller->m_temporaryCacheOverride = owned.filePath("open-cache");
         QVERIFY(QDir().mkpath(controller->m_temporaryCacheOverride));
+        if (fixture == "named.cab" && language == "zh-CN") {
+            controller->setProperty("openTextInternally", true);
+            QSignalSpy viewed(controller, &BrowserController::entryViewReady);
+            controller->openContextEntry(controller->sessionId(), entry);
+            QTRY_COMPARE(viewed.size(), 1);
+            QTRY_VERIFY(!controller->busy());
+            auto *document = controller->entryDocuments().constFirst();
+            QCOMPARE(document->text(), QString::fromUtf8(expected));
+            QVERIFY(!document->writable());
+            document->setDirty(true);
+            QVERIFY(!document->dirty());
+            QVERIFY(!document->canSave());
+            QPointer<QQuickWindow> viewer = window->findChild<QQuickWindow *>("entryViewerWindow");
+            QVERIFY(viewer && viewer->isVisible());
+            viewer->close();
+            QTRY_VERIFY(viewer.isNull() && controller->entryDocuments().isEmpty());
+        }
+        controller->setProperty("openTextInternally", false);
         bool opened = false;
         controller->m_fileOpener = [&](const QUrl &url) {
             QFile actual(url.toLocalFile());
@@ -14294,6 +14542,7 @@ QtObject {
         const auto entry = controller->m_model.rowAt(row)->id;
         controller->m_temporaryCacheOverride = fixture.filePath("open-cache");
         QVERIFY(QDir().mkpath(controller->m_temporaryCacheOverride));
+        controller->setProperty("openTextInternally", false);
         bool opened = false;
         controller->m_fileOpener = [&](const QUrl &url) {
             QFile actual(url.toLocalFile());
@@ -14381,6 +14630,7 @@ QtObject {
         appearance->setProperty("factor", factor);
         appearance->setProperty("dark", dark);
         controller->m_temporaryCacheOverride = fixture.filePath("open-cache");
+        controller->setProperty("openTextInternally", false);
         QList<QUrl> opened;
         controller->m_fileOpener = [&](const QUrl &url) {
             opened.append(url);
@@ -15395,6 +15645,7 @@ QtObject {
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
         auto *controller = window->findChild<BrowserController *>();
         QVERIFY(controller);
+        controller->setProperty("openTextInternally", false);
         controller->m_temporaryCacheOverride = cache.filePath(QStringLiteral("缓存 % & space"));
         bool accepted = false;
         QList<QUrl> opened;

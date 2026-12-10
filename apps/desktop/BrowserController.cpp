@@ -427,6 +427,8 @@ static QString archiveEditOperation(xdzip::reader::CommandKind kind) {
         return QStringLiteral("delete");
     case CommandKind::SaveArchiveComment:
         return QStringLiteral("comment");
+    case CommandKind::ReplaceEntryText:
+        return QStringLiteral("replace-text");
     default:
         return {};
     }
@@ -437,7 +439,8 @@ static bool isEntryEdit(const QString &kind) {
 }
 
 static bool isArchiveEditTask(const QString &kind) {
-    return kind == "update" || kind == "move" || kind == "comment" || isEntryEdit(kind);
+    return kind == "update" || kind == "move" || kind == "comment" || kind == "replace-text" ||
+           isEntryEdit(kind);
 }
 
 QString BrowserController::explain(const QString &code) {
@@ -867,23 +870,28 @@ void BrowserController::activateEntry(const BrowserRow &item) {
     if (!item.navigable) {
         if (!item.physical || item.directory || taskStarting() || m_closing || !runtimeAvailable())
             return;
-        const auto cache =
-            m_temporaryCacheOverride.isEmpty()
-                ? QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/opened-files"
-                : m_temporaryCacheOverride;
-        if (!preparePrivateCache(cache)) {
-            m_message = explain("output_io");
-            emit changed();
-            return;
+        auto view = std::optional<EntryViewDocument::Source>{};
+        const auto name = item.cells.value(0);
+        const auto image = xdzip::reader::viewer_image_kind(name.toStdString()) != 0;
+        if (image ? m_openImagesInternally : m_openTextInternally) {
+            for (auto *document : entryDocuments()) {
+                if (document->m_source.session == m_session &&
+                    document->m_source.entry == item.id) {
+                    document->raise();
+                    return;
+                }
+            }
+            view = EntryViewDocument::Source{m_session,
+                                             m_sourcePath,
+                                             item.id,
+                                             name,
+                                             item.path,
+                                             m_updateAllowed,
+                                             m_openTextInternally,
+                                             m_openImagesInternally,
+                                             {}};
         }
-        xdzip::reader::Command command{};
-        command.kind = xdzip::reader::CommandKind::OpenEntry;
-        command.session = m_session.toULongLong();
-        command.offset = item.id.toULongLong();
-        command.path = rust::String(cache.toStdString());
-        m_extractionIntent.insert("archive", m_title);
-        m_pendingOpenAfter = false;
-        submit(std::move(command));
+        submitEntryOpen(m_session, item.id, std::move(view));
         return;
     }
     m_directory = item.navigationId.isEmpty() ? m_directoryPaths.value(item.path, item.id)
@@ -1961,7 +1969,10 @@ BrowserController::RequestKind BrowserController::requestKind(xdzip::reader::Com
     case CommandKind::RenameEntry:
     case CommandKind::DeleteEntries:
     case CommandKind::SaveArchiveComment:
+    case CommandKind::ReplaceEntryText:
         return RequestKind::ArchiveEdit;
+    case CommandKind::ExportEntryContent:
+        return RequestKind::EntryExport;
     case CommandKind::ArchiveComment:
         return RequestKind::ArchiveComment;
     case CommandKind::Check:
@@ -2067,6 +2078,8 @@ void BrowserController::attemptSubmission() {
         }
         restoreQuery();
         m_message = explain(code);
+        if (m_result.entryDocument)
+            m_result.entryDocument->taskFinished(m_result.entrySave, false, m_message);
         if (m_result.kind == RequestKind::ArchiveComment) {
             m_result = {};
             emit archiveCommentLoaded({{"error", m_message}});
@@ -2182,8 +2195,10 @@ void BrowserController::receiveTaskUpdate(const xdzip::reader::Event &event) {
     // The independent task lane can publish before TaskAccepted. Bind only
     // this pending request/session; the real acknowledgement still gates UI intent.
     if (taskStarting() && m_pending && event.request_id == m_pending && t.id &&
-        t.session == m_result.taskSession && !m_result.observedTask)
+        t.session == m_result.taskSession && !m_result.observedTask) {
         m_result.observedTask = t.id;
+        trackEntryTask(t.id);
+    }
     handleTransferTask(t);
     const auto status = eventText(t.status);
     const bool terminal = status == "succeeded" || status == "failed" || status == "cancelled";
@@ -2196,9 +2211,26 @@ void BrowserController::receiveTaskUpdate(const xdzip::reader::Event &event) {
     m_tasks.insert(t.id, projectTaskSnapshot(t, status, terminal));
     if (eventText(t.kind) == "comment" && QString::number(t.session) == m_session)
         emit archiveCommentSaveChanged(m_tasks.value(t.id));
-    if (firstSuccess && !t.open_path.empty())
-        openTemporaryOutput(t.id);
-    if (isArchiveEditTask(eventText(t.kind)) && terminal &&
+    if (firstSuccess && !t.open_path.empty()) {
+        QStringList paths, identities;
+        for (const auto &path : t.open_sources)
+            paths.append(eventText(path));
+        for (const auto &identity : t.open_identities)
+            identities.append(eventText(identity));
+        if (!finishEntryOpen(t.id, eventText(t.open_path), std::move(paths), std::move(identities)))
+            openTemporaryOutput(t.id);
+    }
+    if (terminal)
+        finishEntryTask(t.id, status == "succeeded", m_tasks.value(t.id).value("error").toString(),
+                        t.replacement_entry, eventText(t.replacement_identity));
+    const auto kind = eventText(t.kind);
+    if (kind == "replace-text" && terminal && !firstSuccess &&
+        QString::number(t.session) == m_session) {
+        m_updateActive = false;
+        m_archiveOperation.clear();
+        emit changed();
+    }
+    if (isArchiveEditTask(kind) && terminal && (kind != "replace-text" || status == "succeeded") &&
         !m_tasks.value(t.id).value("updateRefreshed").toBool()) {
         m_tasks[t.id].insert("updateRefreshed", true);
         const auto session = QString::number(t.session), source = eventText(t.source);
@@ -2561,10 +2593,13 @@ void BrowserController::finishRequest(const xdzip::reader::Event &event) {
         const bool creating = m_result.isCreationTask();
         const bool updating = m_result.kind == RequestKind::ArchiveEdit;
         const bool savingComment = updating && m_archiveOperation == "comment";
+        const bool savingEntry = updating && m_result.entrySave;
         const bool checking = m_result.kind == RequestKind::ArchiveCheck;
         if (creating)
             m_creationError = m_result.error.isEmpty() ? QString{} : m_message;
         const QString taskId = m_result.taskId;
+        if (m_result.entryDocument && taskId.isEmpty())
+            m_result.entryDocument->taskFinished(m_result.entrySave, false, m_message);
         if (updating && taskId.isEmpty()) {
             if (isEntryEdit(m_archiveOperation))
                 m_entryEditError = m_message;
@@ -2582,7 +2617,7 @@ void BrowserController::finishRequest(const xdzip::reader::Event &event) {
         emit tasksChanged();
         if (extraction && !taskId.isEmpty())
             emit extractionStarted(taskId);
-        if (savingComment)
+        if (savingComment || savingEntry)
             return;
         if (updating && !taskId.isEmpty())
             emit updateStarted(taskId);
@@ -2726,9 +2761,16 @@ void BrowserController::receive(const xdzip::reader::Event &event) {
         return;
     if (event.kind == EventKind::TaskAccepted) {
         m_result.taskId = QString::number(event.task.id);
+        trackEntryTask(event.task.id);
         if (m_result.kind == RequestKind::ArchiveEdit) {
-            m_updateActive = true;
-            m_ready = false;
+            if (m_result.entrySave) {
+                const auto state = m_tasks.value(event.task.id);
+                m_updateActive = !state.value("terminal").toBool() ||
+                                 state.value("status").toString() == "succeeded";
+            } else {
+                m_updateActive = true;
+                m_ready = false;
+            }
         }
         m_hasPayload = true;
         if (m_pendingOpenAfter && m_result.kind == RequestKind::Extraction) {
