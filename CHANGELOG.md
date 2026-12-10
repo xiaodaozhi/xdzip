@@ -6,6 +6,14 @@ English | [简体中文](CHANGELOG.zh-CN.md) | [繁體中文](CHANGELOG.zh-TW.md
 
 - Add a standalone read-only SDK trial with bounded CBOR, controlled I/O, two independent protocol implementations and a sandbox gate that refuses unsafe execution. Third-party extensions remain disabled in the product.
 
+## 0.3.9
+
+- Improve archive creation, extraction, editing and CLI update downloads in eligible writable shared folders; support Finder exports to eligible shared destinations on macOS.
+- Fix the ZIP label, keyboard selection and focus after closing the create-window format menu.
+- Align welcome action titles and icons and refine the toolbar open button hover state.
+
+See the [release notes](release-notes/0.3.9.md) and [GitHub release](https://github.com/xiaodaozhi/xdzip/releases/tag/v0.3.9) for platform support, verification scope and known limitations.
+
 ## 0.3.8
 
 - Prefer system fonts and their fallbacks for dynamic text; optimize recent-archive menu creation and Windows font preparation.

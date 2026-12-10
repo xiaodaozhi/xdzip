@@ -8,6 +8,14 @@
 
 - Añadir un SDK experimental independiente de solo lectura con procesamiento de CBOR acotado, E/S controlada, dos implementaciones independientes del protocolo y una comprobación del aislamiento que rechaza las ejecuciones inseguras. Las extensiones de terceros siguen desactivadas en el producto.
 
+## 0.3.9
+
+- Mejorar la creación, extracción y edición de archivos y la descarga de actualizaciones CLI en carpetas compartidas escribibles compatibles, y permitir exportaciones de Finder a destinos compartidos compatibles en macOS.
+- Corregir la etiqueta ZIP, la selección con teclado y el foco tras cerrar el menú de formato de creación.
+- Ajustar la alineación de títulos e iconos de las acciones de bienvenida y el estado al pasar el cursor sobre el botón de abrir de la barra de herramientas.
+
+Consulta las [notas de la versión](release-notes/0.3.9.md) y la [versión de GitHub](https://github.com/xiaodaozhi/xdzip/releases/tag/v0.3.9) para conocer las plataformas compatibles, el alcance de la verificación y las limitaciones conocidas.
+
 ## 0.3.8
 
 - Priorizar las fuentes del sistema y sus alternativas para el texto dinámico, y optimizar la creación del menú de archivos recientes y la preparación de fuentes en Windows.

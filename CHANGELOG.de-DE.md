@@ -8,6 +8,14 @@
 
 - Einen eigenständigen, schreibgeschützten SDK-Versuch mit begrenzter CBOR-Verarbeitung, kontrollierter Ein-/Ausgabe, zwei unabhängigen Protokollimplementierungen und einer Sandbox-Prüfung hinzufügen, die unsichere Ausführung ablehnt. Drittanbietererweiterungen bleiben im Produkt deaktiviert.
 
+## 0.3.9
+
+- Archivierung, Entpacken, Bearbeiten und CLI-Update-Downloads in geeigneten beschreibbaren gemeinsamen Ordnern verbessern und Finder-Exporte an geeignete gemeinsame Ziele unter macOS unterstützen.
+- ZIP-Beschriftung, Tastaturauswahl und Fokus nach dem Schließen des Formatmenüs im Erstellungsfenster korrigieren.
+- Titel und Symbole der Aktionen auf der Startseite sowie den Schwebezustand der Öffnen-Schaltfläche anpassen.
+
+Unterstützte Plattformen, Prüfumfang und bekannte Einschränkungen stehen in den [Versionshinweisen](release-notes/0.3.9.md) und der [GitHub-Veröffentlichung](https://github.com/xiaodaozhi/xdzip/releases/tag/v0.3.9).
+
 ## 0.3.8
 
 - Für dynamische Texte Systemschriften und deren Ersatzschriften bevorzugen sowie die Erstellung des Menüs zuletzt geöffneter Archive und die Schriftvorbereitung unter Windows optimieren.
