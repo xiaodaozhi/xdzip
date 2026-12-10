@@ -54,6 +54,12 @@ Toutes les cibles doivent se refermer dans le graphe de sortie sélectionné en 
 
 Lorsqu’un ZIP contient des liens, l’option Renommer, utilisée par défaut, conserve les deux éléments en cas de conflit et signale les chemins de sortie modifiés. Une fois les fichiers et répertoires enregistrés, les liens sont créés dans l’ordre de leurs dépendances. Si la cible relative d’origine pointe toujours vers le même élément vérifié, son texte est conservé. Sinon, elle est réécrite sous forme de chemin relatif vers l’emplacement réel de cet élément. Une cible ambiguë, manquante ou hors de la racine d’extraction provoque une erreur. Avec les autres options de résolution des conflits, un nom de fichier ou de lien déjà occupé provoque une erreur. Un échec ou une annulation conserve les éléments déjà enregistrés. Le bilan compte les liens et les octets de cible effectivement écrits. La vérification préalable des métadonnées en lecture seule ne lit pas le contenu des liens et ne peut donc pas confirmer leur restauration.
 
+<a id="linux-shared-destinations"></a>
+
+## Dossiers partagés sous Linux
+
+Sous Linux, un dossier partagé sélectionné peut recevoir de nouvelles archives et des fichiers extraits si le système autorise l’écriture. XDZip prépare les données dans un emplacement protégé du même système de fichiers et revérifie la destination avant la publication. En cas de conflit de nom, le fichier existant peut être conservé ou le nouveau fichier enregistré sous un autre nom. Un ZIP contenant des liens symboliques est extrait dans un nouveau dossier privé. La modification d’une archive appartenant à l’utilisateur courant emploie un échange atomique et conserve les permissions ordinaires, le groupe et l’ACL d’accès POSIX. L’opération s’arrête si l’emplacement protégé sur le même système de fichiers ou l’opération de publication requise est indisponible.
+
 <a id="macos-扩展-acl-控制"></a>
 
 ## Contrôle des ACL étendues sur macOS

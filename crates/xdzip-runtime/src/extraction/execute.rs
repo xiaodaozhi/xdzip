@@ -169,7 +169,7 @@ pub(crate) fn run(mut job: Job, id: u64, control: &Control, publish: &mut dyn Fn
                 .map_err(output)?;
             root.require_identity(job.target_identity).map_err(output)?;
             stats.leftovers = root.leftover_count().map_err(output)? as u64;
-            let isolated = root.needs_isolated_folder();
+            let isolated = root.needs_isolated_folder(has_links);
             let smart_wrapper = job.options.shell_layout == 1 && !single_top_directory(&job);
             let wrapper = if isolated
                 || job.options.create_folder
@@ -318,7 +318,8 @@ pub(crate) fn run(mut job: Job, id: u64, control: &Control, publish: &mut dyn Fn
                             .ok()
                             .map(|d| d.as_secs()),
                         incoming_modified_dos: entry.modified_dos,
-                        overwrite_allowed: !existing.source_protected,
+                        overwrite_allowed: !existing.source_protected
+                            && target.allows_replacement(),
                     });
                     emit(&mut stats, start, publish);
                     let (answer, all) = control.wait()?;
@@ -346,6 +347,9 @@ pub(crate) fn run(mut job: Job, id: u64, control: &Control, publish: &mut dyn Fn
                     }
                     ConflictPolicy::Overwrite if existing.source_protected => {
                         return Err("protected_source");
+                    }
+                    ConflictPolicy::Overwrite if !target.allows_replacement() => {
+                        return Err("output_conflict");
                     }
                     ConflictPolicy::Overwrite => overwrite = Some(existing),
                     ConflictPolicy::Ask => return Err("invalid_decision"),

@@ -37,7 +37,7 @@
     "archive.comment.discardMessage": "對壓縮檔註解所做的編輯將會遺失。",
     "archive.comment.keep": "繼續編輯",
     "archive.comment.discard": "捨棄草稿",
-    "desktop.destinationAccessDenied": "目前帳戶無法在此建立解壓縮檔案，請選擇可寫入的資料夾。",
+    "desktop.destinationAccessDenied": "目前帳戶無法寫入所選位置，請檢查資料夾的寫入權限。",
     "desktop.destinationMissing": "解壓縮目的地或其重新導向的位置不存在，請重新選擇資料夾。",
     "desktop.destinationType": "這個位置不是支援的解壓縮資料夾，請選擇其他資料夾。",
     "tasks.clearFinished": "清除已結束任務",

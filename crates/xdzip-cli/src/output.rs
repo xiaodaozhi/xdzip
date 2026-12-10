@@ -209,8 +209,8 @@ fn explanation(code: &str, chinese: bool) -> &'static str {
             "Destination authorization failed; check ownership, permissions and links",
         ),
         "destination_access_denied" => (
-            "当前账户无法在这个位置创建解压文件，请选择可写目录",
-            "This account cannot create extraction output here; choose a writable directory",
+            "当前账户无法写入所选位置，请检查目录的写入权限",
+            "This account cannot write to the selected location. Check the directory permissions",
         ),
         "destination_missing" => (
             "解压目标或其重定向位置不存在，请重新选择目录",

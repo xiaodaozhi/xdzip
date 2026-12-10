@@ -37,6 +37,68 @@ pub(crate) fn path(value: &str) -> PortablePath {
     PortablePath::parse(value).unwrap()
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn selected_linux_shared_destination_can_create_extract_and_edit() {
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+
+    let parent = Owned::new();
+    let shared = parent.0.join("shared");
+    fs::create_dir(&shared).unwrap();
+    fs::set_permissions(&shared, fs::Permissions::from_mode(0o775)).unwrap();
+    assert!(matches!(
+        Grant::for_creation(&shared),
+        Err(OutputError::UnsafeTarget)
+    ));
+
+    let grant = Grant::for_selected_creation(&shared).unwrap();
+    assert!(!grant.allows_replacement());
+    let mut workspace = grant.workspace(1).unwrap();
+    let (stage_location, _) = workspace.input_exclusion();
+    assert!(!stage_location.starts_with(&shared));
+    let mut stage = workspace.stage().unwrap();
+    stage.write_all(b"new archive").unwrap();
+    workspace.commit(stage, &path("sample.zip"), None).unwrap();
+    workspace.cleanup().unwrap();
+    assert!(!stage_location.exists());
+
+    let archive = shared.join("sample.zip");
+    fs::set_permissions(&archive, fs::Permissions::from_mode(0o664)).unwrap();
+    let identity = FileIdentity::read(&File::open(&archive).unwrap()).unwrap();
+    let group = fs::metadata(&archive).unwrap().gid();
+    let target = ExtractionTarget::open(&shared, &[identity]).unwrap();
+    assert!(target.needs_isolated_folder(true));
+    target.probe().unwrap();
+    let extraction = target.output(None, false, || false).unwrap();
+    let mut workspace = extraction.workspace(2).unwrap();
+    let mut stage = workspace.stage().unwrap();
+    stage.write_all(b"extracted").unwrap();
+    workspace
+        .commit(stage, &path("folder/nested/file.txt"), None)
+        .unwrap();
+    workspace.cleanup().unwrap();
+    assert_eq!(
+        fs::read(shared.join("folder/nested/file.txt")).unwrap(),
+        b"extracted"
+    );
+    assert_eq!(
+        fs::metadata(shared.join("folder")).unwrap().mode() & 0o777,
+        0o700
+    );
+
+    let update = ArchiveUpdate::open(&archive, identity).unwrap();
+    let mut workspace = update.workspace(3).unwrap();
+    let mut stage = workspace.stage().unwrap();
+    stage.write_all(b"edited archive").unwrap();
+    update.commit(&mut workspace, stage).unwrap();
+    workspace.cleanup().unwrap();
+    assert_eq!(fs::read(&archive).unwrap(), b"edited archive");
+    let metadata = fs::metadata(&archive).unwrap();
+    assert_eq!(metadata.mode() & 0o777, 0o664);
+    assert_eq!(metadata.gid(), group);
+    assert_eq!(fs::read_dir(&shared).unwrap().count(), 2);
+}
+
 #[test]
 fn all_source_volumes_are_protected_and_temporary_cache_only_sweeps_expired_unlocked_outputs() {
     for _ in 0..16 {
@@ -456,7 +518,7 @@ fn windows_shared_extraction_reserves_a_private_numbered_directory() {
         Err(OutputError::UnsafeTarget)
     ));
     let target = ExtractionTarget::open(&inherited, &[identity]).unwrap();
-    assert!(target.needs_isolated_folder());
+    assert!(target.needs_isolated_folder(false));
     assert_eq!(target.probe(), Ok(0));
     assert_eq!(fs::read_dir(&inherited).unwrap().count(), 4);
     let output = target
@@ -493,7 +555,7 @@ fn windows_selected_junction_resolves_to_its_checked_identity() {
     junction(&parent.0, "selected", &destination.0);
     let alias = parent.0.join("selected");
     let selected = ExtractionTarget::open(&alias, &[]).unwrap();
-    assert!(!selected.needs_isolated_folder());
+    assert!(!selected.needs_isolated_folder(false));
     assert_eq!(selected.probe(), Ok(0));
     let identity = selected.identity();
     let grant = selected.output(None, false, || false).unwrap();

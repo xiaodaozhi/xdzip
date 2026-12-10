@@ -4,6 +4,8 @@ English | [简体中文](../zh-CN/qa/acceptance.md)
 
 SNAP-HOME: Verify the strict Snap can prepare and extract to the user's actual home directory and an existing child directory. Check that the visible private workspace is cleaned on success and that both workspace prefixes are counted after interruption.
 
+On Linux, run creation, extraction and archive editing as an ordinary account on a local filesystem. Compare actual system writes in a group-writable directory, a directory writable through a POSIX ACL, and a denied directory. Verify single files and nested directories, exact output bytes, name-conflict handling, unchanged old files on failure, workspace cleanup, and retention of the edited archive's ordinary mode, group and access ACL. Include a shared directory owned by a different account, with the archive itself owned by the editing account.
+
 LINUX-PRIVATE-CACHE: With a group-writable umask and existing 0775 application cache roots, verify temporary opening and drag-out prepare private roots, reject linked roots, and preserve the external consumer handoff. Confirm double-click, context-menu opening and drag-out in the target Ubuntu desktop; dragging does not open an extraction result window or leave a stuck drag after release.
 
 When `xvfb-run` and `libXtst.so.6` are available, `qt_x11_drag_gesture` exercises real X11 button events, including release before Qt processes the event. `qt_x11_drag_handoff` checks a separate receiver that requests and copies a file after the source drag loop returns. These isolated checks do not replace the Ubuntu Files desktop interaction.

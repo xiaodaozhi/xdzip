@@ -54,6 +54,12 @@ All targets must close within the selected output graph using original spellings
 
 When a ZIP contains links, the default Rename policy keeps both items at a collision and reports the changed output paths. After files and directories are committed, links are created in dependency order. If the original relative target still reaches the same verified item, its text is preserved. Otherwise it is rewritten as a relative path to that item's actual output location. An ambiguous, missing, or out-of-bounds target is an error. Occupied file or link names cause an error under other conflict policies. Failure or cancellation keeps previously committed items. Completion counts include the links and the bytes of the targets actually written. The read-only metadata preflight does not read link content, so it cannot confirm that links are restorable.
 
+<a id="linux-shared-destinations"></a>
+
+## Linux shared destinations
+
+On Linux, a selected shared directory can receive new archives and extracted files when the operating system allows the write. XDZip stages data in a protected location on the same filesystem and verifies the destination again before publishing. Existing files can be kept or given a conflict-free new name. Extracting a ZIP with symbolic links uses a fresh private output folder. Editing an existing archive owned by the current user uses an atomic exchange and preserves its ordinary permissions, group and POSIX access ACL. If protected same-filesystem staging or the required publication operation is unavailable, the operation stops.
+
 <a id="macos-扩展-acl-控制"></a>
 
 ## macOS extended ACL control

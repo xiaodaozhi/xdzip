@@ -54,6 +54,12 @@ Alle Ziele müssen innerhalb des ausgewählten Ausgabegraphen unter Verwendung d
 
 Enthält eine ZIP-Datei Links, behält die Standardoption zum Umbenennen bei einem Konflikt beide Einträge und meldet die geänderten Ausgabepfade. Dateien und Verzeichnisse werden zuerst geschrieben, anschließend werden die Links in Abhängigkeitsreihenfolge erstellt. Erreicht das ursprüngliche relative Ziel weiterhin denselben geprüften Eintrag, bleibt der Zieltext erhalten. Andernfalls wird er als relativer Pfad zum tatsächlichen Ausgabeort des Eintrags neu geschrieben. Mehrdeutige, fehlende oder außerhalb liegende Ziele führen zu einem Fehler. Bei anderen Konfliktoptionen führen belegte Datei- oder Linknamen zu einem Fehler. Ein Fehler oder Abbruch lässt bereits geschriebene Einträge bestehen. Die Abschlussstatistik zählt Links und die tatsächlich geschriebenen Zielbytes. Die schreibgeschützte Metadaten-Vorprüfung liest keine Linkinhalte und kann die Wiederherstellbarkeit daher nicht bestätigen.
 
+<a id="linux-shared-destinations"></a>
+
+## Freigegebene Verzeichnisse unter Linux
+
+Ein ausgewähltes freigegebenes Verzeichnis kann unter Linux neue Archive und entpackte Dateien aufnehmen, wenn das Betriebssystem den Schreibvorgang zulässt. XDZip bereitet die Daten an einem geschützten Ort auf demselben Dateisystem vor und prüft das Ziel vor der Veröffentlichung erneut. Bei einem Namenskonflikt kann die vorhandene Datei behalten oder ein neuer Name gewählt werden. ZIP-Dateien mit symbolischen Links werden in ein neues privates Ausgabeverzeichnis entpackt. Beim Ändern eines vorhandenen Archivs des aktuellen Benutzers erhält ein atomarer Austausch die gewöhnlichen Berechtigungen, die Gruppe und die POSIX-Zugriffs-ACL. Der Vorgang endet, wenn die geschützte Vorbereitung auf demselben Dateisystem oder die erforderliche Veröffentlichung nicht möglich ist.
+
 <a id="macos-扩展-acl-控制"></a>
 
 ## Erweiterte ACL-Kontrolle unter macOS

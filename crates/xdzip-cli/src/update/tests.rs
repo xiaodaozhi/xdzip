@@ -177,10 +177,11 @@ fn verified_download_commits_only_exact_bytes_and_preserves_existing_files() {
     fs::remove_dir_all(root).unwrap();
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 #[test]
 fn explicit_download_publishes_verified_files_in_a_shared_directory() {
     let root = temporary();
+    #[cfg(windows)]
     assert!(
         Command::new("icacls")
             .arg(&root)
@@ -190,6 +191,11 @@ fn explicit_download_publishes_verified_files_in_a_shared_directory() {
             .unwrap()
             .success()
     );
+    #[cfg(target_os = "linux")]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&root, fs::Permissions::from_mode(0o775)).unwrap();
+    }
     fs::write(root.join("probe"), b"writable").unwrap();
     fs::remove_file(root.join("probe")).unwrap();
     assert!(matches!(

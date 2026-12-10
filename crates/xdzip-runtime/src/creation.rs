@@ -333,7 +333,9 @@ fn fresh_name(
 }
 fn output_code(e: OutputError) -> &'static str {
     match e {
-        OutputError::AccessDenied | OutputError::TargetMissing => "output_io",
+        #[cfg(not(target_os = "linux"))]
+        OutputError::AccessDenied => "output_io",
+        OutputError::TargetMissing => "output_io",
         other => other.code(),
     }
 }

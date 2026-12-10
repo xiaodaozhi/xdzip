@@ -37,7 +37,7 @@
     "archive.comment.discardMessage": "As alterações no comentário do arquivo serão perdidas.",
     "archive.comment.keep": "Continuar editando",
     "archive.comment.discard": "Descartar rascunho",
-    "desktop.destinationAccessDenied": "Esta conta não pode criar arquivos extraídos aqui. Escolha uma pasta com permissão de gravação.",
+    "desktop.destinationAccessDenied": "Esta conta não pode gravar no local selecionado. Verifique as permissões da pasta.",
     "desktop.destinationMissing": "O destino ou o local para o qual ele foi redirecionado não existe. Escolha uma pasta novamente.",
     "desktop.destinationType": "Este local não permite a extração. Escolha outra pasta.",
     "tasks.clearFinished": "Limpar tarefas concluídas",

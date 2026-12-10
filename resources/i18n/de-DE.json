@@ -37,7 +37,7 @@
     "archive.comment.discardMessage": "Die Änderungen am Archivkommentar gehen verloren.",
     "archive.comment.keep": "Weiter bearbeiten",
     "archive.comment.discard": "Entwurf verwerfen",
-    "desktop.destinationAccessDenied": "Dieses Konto kann hier keine entpackten Dateien anlegen. Wählen Sie einen beschreibbaren Ordner.",
+    "desktop.destinationAccessDenied": "Dieses Konto kann am ausgewählten Speicherort nicht schreiben. Prüfen Sie die Ordnerberechtigungen.",
     "desktop.destinationMissing": "Das Ziel oder sein Umleitungsziel ist nicht vorhanden. Wählen Sie erneut einen Ordner.",
     "desktop.destinationType": "Dieser Speicherort eignet sich nicht zum Entpacken. Wählen Sie einen anderen Ordner.",
     "tasks.clearFinished": "Beendete Aufgaben entfernen",

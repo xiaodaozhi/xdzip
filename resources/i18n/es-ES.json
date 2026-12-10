@@ -37,7 +37,7 @@
     "archive.comment.discardMessage": "Se perderán los cambios en el comentario del archivo.",
     "archive.comment.keep": "Seguir editando",
     "archive.comment.discard": "Descartar borrador",
-    "desktop.destinationAccessDenied": "Esta cuenta no puede crear archivos extraídos aquí. Elige una carpeta con permiso de escritura.",
+    "desktop.destinationAccessDenied": "Esta cuenta no puede escribir en la ubicación seleccionada. Comprueba los permisos de la carpeta.",
     "desktop.destinationMissing": "El destino o la ubicación a la que apunta no existe. Vuelve a elegir una carpeta.",
     "desktop.destinationType": "Esta ubicación no admite la extracción. Elige otra carpeta.",
     "tasks.clearFinished": "Limpiar tareas terminadas",
