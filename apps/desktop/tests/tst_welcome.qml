@@ -36,6 +36,24 @@ Item {
             tryCompare(brand, "status", Image.Ready);
             verify(brand.source.toString().endsWith("brand-wordmark-dark.svg"));
         }
+        function test_action_title_alignment_data() {
+            return [1, 1.25, 1.5].map(scale => ({tag: String(scale), scale}));
+        }
+        function test_action_title_alignment(data) {
+            surface.width = 832;
+            Ui.Theme.fontScale = data.scale;
+            const open = findChild(page, "welcomeOpen");
+            const create = findChild(page, "welcomeCreate");
+            const openTitle = findChild(open, "welcomeActionTitle");
+            const createTitle = findChild(create, "welcomeActionTitle");
+            verify(waitForPolish(open.contentItem));
+            verify(waitForPolish(create.contentItem));
+            verify(openTitle.width > 0 && createTitle.width > 0);
+            fuzzyCompare(openTitle.mapToItem(open, 0, 0).y, open.topPadding, 0.5);
+            fuzzyCompare(createTitle.mapToItem(create, 0, 0).y, create.topPadding, 0.5);
+            fuzzyCompare(openTitle.mapToItem(page, 0, openTitle.baselineOffset).y,
+                         createTitle.mapToItem(page, 0, createTitle.baselineOffset).y, 0.5);
+        }
         function test_actions_and_states_data() { return [{tag:"light", dark:false}, {tag:"dark", dark:true}]; }
         function test_actions_and_states(data) {
             Ui.Theme.dark = data.dark;

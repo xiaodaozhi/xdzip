@@ -43,9 +43,11 @@ Button {
         }
         ColumnLayout {
             id: labels
+            Layout.alignment: Qt.AlignTop
             Layout.fillWidth: true
             spacing: 0
             Text {
+                objectName: "welcomeActionTitle"
                 Layout.fillWidth: true
                 text: root.busy ? qsTrId("ui.821ffb8cd6a2") : root.title
                 textFormat: Text.PlainText
