@@ -8,6 +8,7 @@
   "body_size": 13,
   "note_size": 12,
   "field_height": 28,
+  "format_keyboard_policy": "Open the focused format selector with Space. End highlights the last option. Enter commits the highlighted option. Enter and Escape close the menu and return focus to the selector for keyboard reopening.",
   "destination_field_reference": "specs/visual/extract-reference.json",
   "input_row_height": 38,
   "footer_action_height": 32,

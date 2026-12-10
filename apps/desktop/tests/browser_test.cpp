@@ -10794,7 +10794,9 @@ QtObject {
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
         auto *create = window->findChild<QQuickWindow *>("createWindow");
         QVERIFY(create && QMetaObject::invokeMethod(create, "configure"));
-        QTRY_VERIFY(create->isVisible());
+        const auto closeCreate = qScopeGuard([create] { create->close(); });
+        create->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(create));
         auto *formats = findVisual(create->contentItem(), "createFormat");
         QVERIFY(formats);
         formats->setProperty("currentIndex", 3);
@@ -10834,11 +10836,15 @@ QtObject {
         QVERIFY(!create->property("supportsPasswordAndVolumes").toBool());
         formats->setProperty("currentIndex", 0);
         auto *popup = formats->property("popup").value<QObject *>();
-        QVERIFY(popup && QMetaObject::invokeMethod(popup, "open"));
-        QTRY_VERIFY(popup->property("visible").toBool());
+        QVERIFY(popup);
+        formats->forceActiveFocus(Qt::TabFocusReason);
+        QTRY_VERIFY(formats->hasActiveFocus());
+        QTest::keyClick(create, Qt::Key_Space);
+        QTRY_VERIFY(popup->property("opened").toBool());
         auto *popupContent =
             qobject_cast<QQuickItem *>(popup->property("contentItem").value<QObject *>());
         QVERIFY(popupContent);
+        QTRY_VERIFY(popupContent->hasActiveFocus());
         QTRY_VERIFY(popupContent->height() > 0);
         QTRY_VERIFY(findVisual(popupContent, "createFormatOption-0Label"));
         auto *zipLabel = findVisual(popupContent, "createFormatOption-0Label");
@@ -10846,11 +10852,22 @@ QtObject {
         QTRY_VERIFY(popupContent->mapToScene(QPointF(0, 0)).y() >= 0);
         QTRY_VERIFY(popupContent->mapToScene(QPointF(0, popupContent->height())).y() <=
                     create->height() + 1);
+        const int lastFormat = formats->property("count").toInt() - 1;
         QTest::keyClick(create, Qt::Key_End);
+        QTRY_COMPARE(popupContent->property("currentIndex").toInt(), lastFormat);
+        QCOMPARE(formats->property("currentIndex").toInt(), 0);
         QTest::keyClick(create, Qt::Key_Return);
-        QTRY_COMPARE(formats->property("currentIndex").toInt(),
-                     formats->property("count").toInt() - 1);
+        QTRY_COMPARE(formats->property("currentIndex").toInt(), lastFormat);
         QTRY_VERIFY(!popup->property("visible").toBool());
+        QCoreApplication::processEvents();
+        QVERIFY(formats->hasActiveFocus());
+        QTest::keyClick(create, Qt::Key_Space);
+        QTRY_VERIFY(popup->property("opened").toBool());
+        QTRY_VERIFY(popupContent->hasActiveFocus());
+        QCOMPARE(popupContent->property("currentIndex").toInt(), lastFormat);
+        QTest::keyClick(create, Qt::Key_Escape);
+        QTRY_VERIFY(!popup->property("visible").toBool());
+        QCOMPARE(formats->property("currentIndex").toInt(), lastFormat);
         auto *cancel = findVisual(create->contentItem(), "createCancel");
         auto *start = findVisual(create->contentItem(), "startCreate");
         QVERIFY(cancel && start);

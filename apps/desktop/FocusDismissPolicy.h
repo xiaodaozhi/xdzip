@@ -13,6 +13,8 @@
 class FocusDismissPolicy final : public QObject {
     QPointer<QQuickItem> enterButton;
     QPointer<QQuickWindow> enterWindow;
+    QPointer<QQuickWindow> popupKeyWindow;
+    int popupKey = 0;
     static bool inPopup(QQuickItem *item) {
         for (; item; item = item->parentItem())
             if (item->inherits("QQuickPopupItem"))
@@ -76,6 +78,19 @@ class FocusDismissPolicy final : public QObject {
         if (key->isAutoRepeat() || key->modifiers() != Qt::NoModifier)
             return false;
         const bool enter = key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter;
+        const bool dismissKey = enter || key->key() == Qt::Key_Escape;
+        if (dismissKey && event->type() == QEvent::KeyPress) {
+            popupKeyWindow = popup ? window : nullptr;
+            popupKey = key->key();
+        }
+        if (dismissKey && event->type() == QEvent::KeyRelease) {
+            // A popup can close on press and restore its trigger before release.
+            const bool pressedInPopup = popupKeyWindow == window && popupKey == key->key();
+            if (pressedInPopup)
+                popupKeyWindow.clear();
+            if (popup || pressedInPopup)
+                return false;
+        }
         if (enter && focused && !popup && focused->isEnabled() &&
             focused->inherits("QQuickAbstractButton")) {
             event->accept();
@@ -113,10 +128,8 @@ class FocusDismissPolicy final : public QObject {
                 dismiss(window);
             return true; // First Escape leaves the control, not its window.
         }
-        if (event->type() == QEvent::KeyRelease &&
-            (key->key() == Qt::Key_Escape || key->key() == Qt::Key_Return ||
-             key->key() == Qt::Key_Enter)) {
-            // Let button activation, field commit and popup selection complete first.
+        if (event->type() == QEvent::KeyRelease && dismissKey) {
+            // Let button activation and field commit complete first.
             const QPointer<QQuickWindow> guard(window);
             QTimer::singleShot(0, window, [guard] { dismiss(guard); });
         }
