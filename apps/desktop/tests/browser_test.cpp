@@ -12261,6 +12261,24 @@ QtObject {
         const QByteArray expected("xdzip read-only archive fixture\n");
         controller->m_temporaryCacheOverride = owned.filePath("open-cache");
         QVERIFY(QDir().mkpath(controller->m_temporaryCacheOverride));
+        if (fixture == "named.cab" && language == "zh-CN") {
+            controller->setProperty("openTextInternally", true);
+            QSignalSpy viewed(controller, &BrowserController::entryViewReady);
+            controller->openContextEntry(controller->sessionId(), entry);
+            QTRY_COMPARE(viewed.size(), 1);
+            QTRY_VERIFY(!controller->busy());
+            auto *document = controller->entryDocuments().constFirst();
+            QCOMPARE(document->text(), QString::fromUtf8(expected));
+            QVERIFY(!document->writable());
+            document->setDirty(true);
+            QVERIFY(!document->dirty());
+            QVERIFY(!document->canSave());
+            QPointer<QQuickWindow> viewer = window->findChild<QQuickWindow *>("entryViewerWindow");
+            QVERIFY(viewer && viewer->isVisible());
+            viewer->close();
+            QTRY_VERIFY(viewer.isNull() && controller->entryDocuments().isEmpty());
+        }
+        controller->setProperty("openTextInternally", false);
         bool opened = false;
         controller->m_fileOpener = [&](const QUrl &url) {
             QFile actual(url.toLocalFile());
@@ -14524,6 +14542,7 @@ QtObject {
         const auto entry = controller->m_model.rowAt(row)->id;
         controller->m_temporaryCacheOverride = fixture.filePath("open-cache");
         QVERIFY(QDir().mkpath(controller->m_temporaryCacheOverride));
+        controller->setProperty("openTextInternally", false);
         bool opened = false;
         controller->m_fileOpener = [&](const QUrl &url) {
             QFile actual(url.toLocalFile());
@@ -14611,6 +14630,7 @@ QtObject {
         appearance->setProperty("factor", factor);
         appearance->setProperty("dark", dark);
         controller->m_temporaryCacheOverride = fixture.filePath("open-cache");
+        controller->setProperty("openTextInternally", false);
         QList<QUrl> opened;
         controller->m_fileOpener = [&](const QUrl &url) {
             opened.append(url);
