@@ -66,32 +66,20 @@ void captureNativeExportGesture(QWindow *, const std::shared_ptr<NativeExportSta
             request->source = QDir(state->directory).filePath(relative);
         }
         request->target = QString::fromNSString(url.path);
-        NSError *coordinationError = nil;
-        __block NSError *writeError = nil;
-        NSFileCoordinator *coordinator = [[NSFileCoordinator alloc] initWithFilePresenter:nil];
-        [coordinator
-            coordinateWritingItemAtURL:url
-                               options:0
-                                 error:&coordinationError
-                            byAccessor:^(NSURL *coordinatedURL) {
-                              if (!coordinatedURL.isFileURL ||
-                                  QString::fromNSString(coordinatedURL.path) != request->target) {
-                                  writeError = promiseError(QStringLiteral("target_changed"), url);
-                                  return;
-                              }
-                              if (state->publish)
-                                  state->publish(request);
-                              else
-                                  request->finish("runtime_closed");
-                              std::unique_lock<std::mutex> lock(request->mutex);
-                              while (!request->done && !state->cancelled.load())
-                                  request->changed.wait_for(lock, std::chrono::milliseconds(100));
-                              if (!request->done)
-                                  writeError = promiseError(QStringLiteral("cancelled"), url);
-                              else if (!request->error.isEmpty())
-                                  writeError = promiseError(request->error, url);
-                            }];
-        complete(coordinationError ?: writeError);
+        // NSFilePromiseProvider already coordinates this URL for Finder. A
+        // second write claim would wait on the claim held for this callback.
+        if (state->publish)
+            state->publish(request);
+        else
+            request->finish("runtime_closed");
+        QString error;
+        {
+            std::unique_lock<std::mutex> lock(request->mutex);
+            while (!request->done && !state->cancelled.load())
+                request->changed.wait_for(lock, std::chrono::milliseconds(100));
+            error = request->done ? request->error : QStringLiteral("cancelled");
+        }
+        complete(error.isEmpty() ? nil : promiseError(error, url));
     }
 }
 @end
