@@ -265,7 +265,7 @@ Historical desktop permission or device blockers are not current status. Manual 
 | W01-02 | Create from welcome, close draft | Real creation window opens, no task is created and focus returns. |
 | W01-03 | Drop one regular ZIP/TAR/TAR.GZ/TGZ | Existing core detects and opens it without automatic extraction. |
 | W01-04 | Drop multiple items, directory, network URL, unsupported extension or damaged ZIP | Reject input shape or show actual core error; no false success. |
-| W01-05 | Light/dark, DPR 1/1.25/2, minimum window, 100/125/150% fonts | Card and shared-menu proportions are correct. Both titles start at the same height when descriptions wrap differently. Entry cards are keyboard-accessible and the body scrolls. |
+| W01-05 | Light/dark, DPR 1/1.25/2, minimum window, 100/125/150% fonts | Card and shared-menu proportions are correct. Both titles start at the same height when descriptions wrap differently. Each icon is vertically centered on the first title line, including when the title wraps. Entry cards are keyboard-accessible and the body scrolls. |
 | W01-06 | Close archive after starting task, reopen from welcome task menu | Historical count and real state retained; welcome does not cancel background tasks. |
 | W01-09 | Retry after failure/cancellation; close a window containing background tasks and reopen the same archive | Reuse an idle welcome page. Retire only an untouched automatic welcome in that window; preserve user pages, other windows, dialogs, password prompts and task identity. |
 
