@@ -299,7 +299,7 @@ pub(crate) fn run(
         if entry.directory || entry.size > MAX_OUTPUT {
             return Err(Error::Limit);
         }
-        let grant = Grant::open(target, source.version.identity)?;
+        let grant = Grant::for_selected_creation_with_sources(target, &[source.version.identity])?;
         let mut workspace = grant.workspace(channel.operation)?;
         let mut stage = workspace.stage()?;
         let sink = nonce()?;

@@ -337,7 +337,7 @@ fn windows_shared_creation_target_allows_private_staging_and_publication() {
         Grant::for_creation(&root.0),
         Err(OutputError::UnsafeTarget)
     ));
-    let grant = Grant::for_archive_creation(&root.0).unwrap();
+    let grant = Grant::for_selected_creation(&root.0).unwrap();
     grant.workspace(0).unwrap().cleanup().unwrap();
     assert_eq!(fs::read_dir(&root.0).unwrap().count(), 0);
     let mut workspace = grant.workspace(3).unwrap();
@@ -408,7 +408,7 @@ fn windows_archive_edit_rechecks_original_and_redirected_parent() {
 }
 
 #[cfg(windows)]
-fn set_acl(root: &std::path::Path, action: &str, acl: &str) {
+pub(crate) fn set_acl(root: &std::path::Path, action: &str, acl: &str) {
     let tool = PathBuf::from(std::env::var_os("SystemRoot").unwrap()).join("System32/icacls.exe");
     let result = std::process::Command::new(tool)
         .arg(root)

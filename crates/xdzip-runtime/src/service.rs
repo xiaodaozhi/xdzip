@@ -1154,7 +1154,7 @@ fn execute(
                     let leftovers = target.probe().map_err(xdzip_io::OutputError::code)?;
                     return Ok(Payload::TargetChecked(leftovers as u64, target.identity()));
                 }
-                let grant = xdzip_io::Grant::for_archive_creation(path)
+                let grant = xdzip_io::Grant::for_selected_creation(path)
                     .map_err(xdzip_io::OutputError::code)?;
                 grant
                     .require_identity(target_identity)

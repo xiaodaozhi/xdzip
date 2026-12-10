@@ -160,18 +160,74 @@ fn verified_download_commits_only_exact_bytes_and_preserves_existing_files() {
     let root = temporary();
     let (fixture, trust) = signed(b"owned package");
     let candidate = choose(&fixture, false, &trust, None).unwrap().unwrap();
-    assert!(receive_package(&b"tampered"[..], &candidate, &root).is_err());
+    let grant = Grant::for_creation(&root).unwrap();
+    assert!(receive_package(&b"tampered"[..], &candidate, &grant, false).is_err());
     assert!(!root.join(&candidate.inspection.filename).exists());
-    let path = receive_package(&b"owned package"[..], &candidate, &root).unwrap();
+    let path = receive_package(&b"owned package"[..], &candidate, &grant, false).unwrap();
     assert_eq!(fs::read(&path).unwrap(), b"owned package");
     assert_eq!(
-        receive_package(&b"owned package"[..], &candidate, &root)
+        receive_package(&b"owned package"[..], &candidate, &grant, false)
             .err()
             .unwrap()
             .code,
         "output_exists"
     );
     assert_eq!(fs::read(&path).unwrap(), b"owned package");
+    drop(grant);
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[cfg(windows)]
+#[test]
+fn explicit_download_publishes_verified_files_in_a_shared_directory() {
+    let root = temporary();
+    assert!(
+        Command::new("icacls")
+            .arg(&root)
+            .args(["/grant:r", "*S-1-5-11:(OI)(CI)(M)"])
+            .stdout(std::process::Stdio::null())
+            .status()
+            .unwrap()
+            .success()
+    );
+    fs::write(root.join("probe"), b"writable").unwrap();
+    fs::remove_file(root.join("probe")).unwrap();
+    assert!(matches!(
+        Grant::for_creation(&root),
+        Err(OutputError::UnsafeTarget)
+    ));
+
+    let (fixture, trust) = signed(b"owned package");
+    let candidate = choose(&fixture, false, &trust, None).unwrap().unwrap();
+    let existing = root.join("cli-release.json.sig");
+    fs::write(&existing, b"keep existing signature").unwrap();
+    let grant = download_destination(&root).unwrap();
+    assert_eq!(
+        receive_package(&b"owned package"[..], &candidate, &grant, false)
+            .unwrap_err()
+            .code,
+        "output_exists"
+    );
+    assert_eq!(fs::read(&existing).unwrap(), b"keep existing signature");
+    assert_eq!(fs::read_dir(&root).unwrap().count(), 1);
+    fs::remove_file(&existing).unwrap();
+    for target in [&root, &root.join("new/nested")] {
+        let grant = download_destination(target).unwrap();
+        assert!(receive_package(&b"tampered"[..], &candidate, &grant, false).is_err());
+        assert_eq!(fs::read_dir(target).unwrap().count(), 0);
+        let package = receive_package(&b"owned package"[..], &candidate, &grant, false).unwrap();
+        assert_eq!(fs::read(package).unwrap(), b"owned package");
+        assert_eq!(
+            fs::read(target.join("cli-release.json")).unwrap(),
+            candidate.manifest
+        );
+        assert_eq!(
+            fs::read(target.join("cli-release.json.sig")).unwrap(),
+            candidate.signature.as_bytes()
+        );
+        assert_eq!(fs::read_dir(target).unwrap().count(), 3);
+    }
+    drop(grant);
     fs::remove_dir_all(root).unwrap();
 }
 
@@ -287,12 +343,9 @@ fn native_payload_install_switches_pointer_after_validation_and_keeps_old_runtim
     .unwrap();
     // The transport is mocked; actual archive creation, secure extraction,
     // native self-check, filesystem commit, receipt and pointer switch execute.
-    let received = receive_package(
-        &bytes[..],
-        &candidate,
-        &crate::ensure_directory(&root.join("download")).unwrap(),
-    )
-    .unwrap();
+    let download = crate::ensure_directory_grant(&root.join("download")).unwrap();
+    let received = receive_package(&bytes[..], &candidate, &download, false).unwrap();
+    drop(download);
     let result = activate(&managed, &received, &candidate).unwrap();
     assert_eq!(result["status"], "installed");
     assert_eq!(

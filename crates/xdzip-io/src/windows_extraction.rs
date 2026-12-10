@@ -19,10 +19,12 @@ use windows_sys::Win32::Foundation::{
 };
 use windows_sys::Win32::Storage::FileSystem::{
     FILE_ADD_FILE, FILE_ADD_SUBDIRECTORY, FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_REPARSE_POINT,
-    FILE_ATTRIBUTE_TAG_INFO, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT,
+    FILE_ATTRIBUTE_TAG_INFO, FILE_DISPOSITION_FLAG_DELETE, FILE_DISPOSITION_FLAG_POSIX_SEMANTICS,
+    FILE_DISPOSITION_INFO_EX, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT,
     FILE_GENERIC_READ, FILE_GENERIC_WRITE, FILE_READ_ATTRIBUTES, FILE_SHARE_READ, FILE_SHARE_WRITE,
-    FILE_TRAVERSE, FileAttributeTagInfo, GetFileInformationByHandleEx, GetFinalPathNameByHandleW,
-    GetVolumeInformationByHandleW, SYNCHRONIZE, VOLUME_NAME_DOS,
+    FILE_TRAVERSE, FileAttributeTagInfo, FileDispositionInfoEx, GetFileInformationByHandleEx,
+    GetFinalPathNameByHandleW, GetVolumeInformationByHandleW, SYNCHRONIZE,
+    SetFileInformationByHandle, VOLUME_NAME_DOS,
 };
 use windows_sys::Win32::System::IO::IO_STATUS_BLOCK;
 use windows_sys::Win32::System::SystemServices::{
@@ -31,6 +33,26 @@ use windows_sys::Win32::System::SystemServices::{
 };
 
 const SHARE: u32 = FILE_SHARE_READ | FILE_SHARE_WRITE;
+
+pub(crate) fn unlink_open_file(file: File) -> Result<(), OutputError> {
+    let disposition = FILE_DISPOSITION_INFO_EX {
+        Flags: FILE_DISPOSITION_FLAG_DELETE | FILE_DISPOSITION_FLAG_POSIX_SEMANTICS,
+    };
+    // SAFETY: The caller holds the verified link open with DELETE access and
+    // without delete sharing. The buffer matches the requested information class.
+    let result = unsafe {
+        SetFileInformationByHandle(
+            file.as_raw_handle(),
+            FileDispositionInfoEx,
+            (&raw const disposition).cast(),
+            size_of::<FILE_DISPOSITION_INFO_EX>() as u32,
+        )
+    };
+    if result == 0 {
+        return Err(extraction_failure(io::Error::last_os_error()));
+    }
+    Ok(())
+}
 
 pub(crate) struct Selected {
     requested: PathBuf,
@@ -125,7 +147,7 @@ impl Selected {
         self.check_child_access(FILE_ADD_SUBDIRECTORY)
     }
 
-    pub(crate) fn check_archive_output_access(&self) -> Result<(), OutputError> {
+    pub(crate) fn check_file_creation_access(&self) -> Result<(), OutputError> {
         self.check_child_access(FILE_ADD_FILE)
     }
 

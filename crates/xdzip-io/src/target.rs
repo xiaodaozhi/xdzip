@@ -310,25 +310,39 @@ impl Grant {
         Self::authorize(path, Arc::from([]))
     }
 
-    /// Authorize an explicitly selected archive destination. The archive task
-    /// must protect its frozen input identities and publish only flat names.
-    pub fn for_archive_creation(path: &Path) -> Result<Arc<Self>, OutputError> {
-        let grant = Self::for_creation(path);
+    /// Authorize a user-selected directory for publishing new files. The
+    /// caller must protect any frozen input identities and publish only flat
+    /// names when using a shared Windows target.
+    pub fn for_selected_creation(path: &Path) -> Result<Arc<Self>, OutputError> {
+        Self::for_selected_creation_with_sources(path, &[])
+    }
+
+    /// Authorize a user-selected directory while protecting source identities
+    /// that must never be published over.
+    pub fn for_selected_creation_with_sources(
+        path: &Path,
+        sources: &[FileIdentity],
+    ) -> Result<Arc<Self>, OutputError> {
+        if sources.len() > 1024 {
+            return Err(OutputError::UnsafeTarget);
+        }
+        let sources: Arc<[FileIdentity]> = Arc::from(sources);
+        let grant = Self::authorize(path, Arc::clone(&sources));
         #[cfg(windows)]
         if matches!(grant, Err(OutputError::UnsafeTarget | OutputError::Io)) {
-            return Self::shared_creation(path);
+            return Self::shared_creation(path, sources);
         }
         grant
     }
 
     #[cfg(windows)]
-    fn shared_creation(path: &Path) -> Result<Arc<Self>, OutputError> {
+    fn shared_creation(path: &Path, source: Arc<[FileIdentity]>) -> Result<Arc<Self>, OutputError> {
         let path: PathBuf = path.components().collect();
         let selected = crate::windows_extraction::Selected::open_ordinary(&path)?;
         // Staging exercises directory creation. Also ask the OS for the
         // separate right needed to publish a file in the selected parent.
-        selected.check_archive_output_access()?;
-        let grant = Self::from_shared(selected, path, SharedTarget::Creation)?;
+        selected.check_file_creation_access()?;
+        let grant = Self::from_shared(selected, path, source, SharedTarget::Creation)?;
         grant.validate()?;
         Ok(grant)
     }
@@ -367,12 +381,13 @@ impl Grant {
             Err(error) => return Err(error),
         };
         let resolved = selected.resolved().to_path_buf();
-        Self::from_shared(selected, resolved, SharedTarget::Update)
+        Self::from_shared(selected, resolved, Arc::from([]), SharedTarget::Update)
     }
     #[cfg(windows)]
     fn from_shared(
         selected: crate::windows_extraction::Selected,
         path: PathBuf,
+        source: Arc<[FileIdentity]>,
         purpose: SharedTarget,
     ) -> Result<Arc<Self>, OutputError> {
         let file = selected.file().try_clone().map_err(extraction_failure)?;
@@ -381,7 +396,7 @@ impl Grant {
             dir: Dir::from_std_file(file),
             path,
             identity,
-            source: Arc::from([]),
+            source,
             created_directories: Arc::new(AtomicU64::new(0)),
             parent_grant: None,
             selected: Some(Arc::new(selected)),
@@ -416,7 +431,7 @@ impl Grant {
     pub fn display_path(&self) -> &Path {
         &self.path
     }
-    /// Shared archive creation can reserve a new name, but cannot atomically
+    /// Shared creation can reserve a new name, but cannot atomically
     /// tie replacement to an existing leaf that other users can change.
     pub fn allows_replacement(&self) -> bool {
         #[cfg(windows)]
@@ -424,6 +439,32 @@ impl Grant {
             return false;
         }
         true
+    }
+    fn roll_back_file(&self, name: &str, identity: FileIdentity) -> Result<(), OutputError> {
+        self.validate()?;
+        #[cfg(windows)]
+        if matches!(self.shared_target, Some(SharedTarget::Creation)) {
+            use cap_std::fs::OpenOptionsExt;
+            use windows_sys::Win32::Storage::FileSystem::{
+                DELETE, FILE_READ_ATTRIBUTES, FILE_SHARE_READ, FILE_SHARE_WRITE,
+            };
+
+            let mut options = OpenOptions::new();
+            options
+                .follow(FollowSymlinks::No)
+                .access_mode(DELETE | FILE_READ_ATTRIBUTES)
+                .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE);
+            let file = match self.dir.open_with(name, &options) {
+                Ok(file) => file.into_std(),
+                Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+                Err(error) => return Err(extraction_failure(error)),
+            };
+            if FileIdentity::read(&file).map_err(extraction_failure)? != identity {
+                return Err(OutputError::TargetChanged);
+            }
+            return crate::windows_extraction::unlink_open_file(file);
+        }
+        remove_known(&self.dir, name, identity)
     }
     /// Check that the selected pathname still denotes the granted directory object.
     pub fn validate(&self) -> Result<(), OutputError> {
@@ -1334,14 +1375,7 @@ impl Workspace {
             for index in linked.into_iter().rev() {
                 rollback_failed |= self
                     .grant
-                    .validate()
-                    .and_then(|()| {
-                        remove_known(
-                            &self.grant.dir,
-                            &paths[index].parts()[0],
-                            stages[index].identity,
-                        )
-                    })
+                    .roll_back_file(&paths[index].parts()[0], stages[index].identity)
                     .is_err();
             }
             return Err(SetCommitError {
@@ -1885,7 +1919,18 @@ mod race_tests {
     #[test]
     fn late_volume_conflict_rolls_back_only_new_parts() {
         let root = Owned::new();
-        let grant = root.grant();
+        check_late_volume_conflict(&root, root.grant());
+    }
+    #[cfg(windows)]
+    #[test]
+    fn late_shared_volume_conflict_rolls_back_only_new_parts() {
+        let root = Owned::new();
+        crate::tests::set_acl(&root.0, "/grant:r", "*S-1-1-0:(OI)(CI)(M,DC)");
+        let grant = Grant::for_selected_creation(&root.0).unwrap();
+        assert!(!grant.allows_replacement());
+        check_late_volume_conflict(&root, grant);
+    }
+    fn check_late_volume_conflict(root: &Owned, grant: Arc<Grant>) {
         let mut workspace = grant.workspace(12).unwrap();
         let mut first = workspace.stage().unwrap();
         first.write_all(b"first part").unwrap();

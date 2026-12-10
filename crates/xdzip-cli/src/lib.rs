@@ -326,7 +326,7 @@ fn execute(name: &str, matches: &ArgMatches, interactive: bool, chinese: bool) -
                         password,
                     },
                     Some(
-                        xdzip_io::Grant::for_archive_creation(target)
+                        xdzip_io::Grant::for_selected_creation(target)
                             .map_err(xdzip_io::OutputError::code)?
                             .identity(),
                     ),

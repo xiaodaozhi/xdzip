@@ -77,7 +77,7 @@ pub(crate) fn run(job: Job, id: u64, control: &Control, publish: &mut dyn FnMut(
             .next()
             .ok_or("unsafe_name")?
             .to_string();
-        let grant = Grant::for_creation(target.parent().ok_or("unsafe_target")?)
+        let grant = Grant::for_selected_creation(target.parent().ok_or("unsafe_target")?)
             .map_err(|_| "unsafe_target")?;
         workspace = Some(grant.workspace(id).map_err(|_| "output_io")?);
         let w = workspace.as_mut().expect("created workspace");

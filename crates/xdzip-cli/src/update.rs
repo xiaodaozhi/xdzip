@@ -11,6 +11,7 @@ use sha2::{Digest, Sha256};
 use std::{
     io::{Read, Write},
     path::{Path, PathBuf},
+    sync::Arc,
     time::{Duration, Instant},
 };
 use ureq::{
@@ -18,6 +19,8 @@ use ureq::{
     http::Uri,
     tls::{RootCerts, TlsConfig, TlsProvider},
 };
+use xdzip_domain::path::PortablePath;
+use xdzip_io::{Grant, OutputError};
 
 const TRUST: &str = include_str!("../../../resources/update-trust.json");
 const REPOSITORY: &str = xdzip_update::REPOSITORY;
@@ -400,14 +403,49 @@ fn choose(
     }
     Ok(None)
 }
-fn download(transport: &Transport, candidate: &Candidate, target: &Path) -> Result<PathBuf> {
+fn download_destination(path: &Path) -> Result<Arc<Grant>> {
+    let (base, missing) = crate::existing_parent(path, false)?;
+    if missing.is_empty() {
+        return Grant::for_selected_creation(&base).map_err(|error| error.code().into());
+    }
+    let mut target = xdzip_io::ExtractionTarget::open(&base, &[]).map_err(OutputError::code)?;
+    for component in missing.iter().rev() {
+        let name = component
+            .to_str()
+            .and_then(PortablePath::parse)
+            .ok_or("unsafe_target")?;
+        target = target
+            .create_requested_child(&name)
+            .map_err(OutputError::code)?;
+    }
+    target
+        .output(None, false, || false)
+        .map_err(|error| error.code().into())
+}
+
+fn download(
+    transport: &Transport,
+    candidate: &Candidate,
+    grant: &Arc<Grant>,
+    desktop_install: bool,
+) -> Result<PathBuf> {
     if !candidate.trusted {
         return Err("untrusted_update".into());
     }
     let mut response = transport.response(&candidate.inspection.asset_url, true)?;
-    receive_package(response.body_mut().as_reader(), candidate, target)
+    receive_package(
+        response.body_mut().as_reader(),
+        candidate,
+        grant,
+        desktop_install,
+    )
 }
-fn receive_package(mut source: impl Read, candidate: &Candidate, target: &Path) -> Result<PathBuf> {
+fn receive_package(
+    mut source: impl Read,
+    candidate: &Candidate,
+    grant: &Arc<Grant>,
+    desktop_install: bool,
+) -> Result<PathBuf> {
     if !candidate.trusted {
         return Err("untrusted_update".into());
     }
@@ -415,17 +453,27 @@ fn receive_package(mut source: impl Read, candidate: &Candidate, target: &Path) 
     if inspection.bytes == 0 || inspection.bytes > PACKAGE_LIMIT {
         return Err("package_limit".into());
     }
-    let grant = xdzip_io::Grant::for_creation(target).map_err(|_| Failure::new("unsafe_target"))?;
-    let name = xdzip_domain::path::PortablePath::parse(&inspection.filename)
-        .ok_or("invalid_asset_name")?;
-    if grant
-        .existing(&name)
-        .map_err(|_| Failure::new("unsafe_target"))?
-        .is_some()
-    {
-        return Err("output_exists".into());
+    let (manifest, signature) = if desktop_install {
+        ("release.json", "release.json.sig")
+    } else {
+        ("cli-release.json", "cli-release.json.sig")
+    };
+    let names = [&inspection.filename[..], manifest, signature]
+        .map(|name| PortablePath::parse(name).filter(|path| path.parts().len() == 1));
+    let [Some(package), Some(manifest), Some(signature)] = names else {
+        return Err("invalid_asset_name".into());
+    };
+    let names = [package, manifest, signature];
+    for name in &names {
+        if grant
+            .leaf_metadata(name)
+            .map_err(OutputError::code)?
+            .is_some()
+        {
+            return Err("output_exists".into());
+        }
     }
-    let mut workspace = grant.workspace(0).map_err(|_| Failure::new("output_io"))?;
+    let mut workspace = grant.workspace(0).map_err(OutputError::code)?;
     let result = (|| {
         let mut stage = workspace.stage().map_err(|_| Failure::new("output_io"))?;
         let mut sha = Sha256::new();
@@ -449,13 +497,28 @@ fn receive_package(mut source: impl Read, candidate: &Candidate, target: &Path) 
         if total != inspection.bytes || format!("{:x}", sha.finalize()) != inspection.sha256 {
             return Err("package_hash_mismatch".into());
         }
+        let mut manifest = workspace.stage().map_err(OutputError::code)?;
+        manifest.write_all(&candidate.manifest)?;
+        let mut signature = workspace.stage().map_err(OutputError::code)?;
+        signature.write_all(candidate.signature.as_bytes())?;
+        if terminal::interrupted() {
+            return Err("cancelled".into());
+        }
         let receipt = workspace
-            .commit(stage, &name, None)
-            .map_err(|_| Failure::new("output_io"))?;
+            .commit_set(vec![stage, manifest, signature], &names)
+            .map_err(|failure| {
+                if failure.rollback_failed {
+                    Failure::new("cleanup_error")
+                } else if failure.error == OutputError::Conflict {
+                    Failure::new("output_exists")
+                } else {
+                    Failure::new(failure.error.code())
+                }
+            })?;
         if receipt.cleanup_warning {
             return Err("cleanup_error".into());
         }
-        Ok(target.join(&inspection.filename))
+        Ok(grant.display_path().join(&inspection.filename))
     })();
     let clean = workspace
         .cleanup()
@@ -675,34 +738,14 @@ pub fn run(matches: &ArgMatches, interactive: bool, chinese: bool) -> Result<Res
             return desktop::request("update", Some(&candidate.inspection.version));
         }
     }
-    let target = if let Some(path) = matches.get_one::<String>("output") {
-        crate::ensure_directory(Path::new(path))?
+    let grant = if let Some(path) = matches.get_one::<String>("output") {
+        download_destination(Path::new(path))?
     } else {
-        crate::ensure_directory(
+        crate::ensure_directory_grant(
             &installation::cache_root()?.join(format!("download-{}", installation::random_id()?)),
         )?
     };
-    let archive = download(&transport, &candidate, &target)?;
-    installation::atomic(
-        &target.join(if desktop_install {
-            "release.json"
-        } else {
-            "cli-release.json"
-        }),
-        &candidate.manifest,
-        false,
-        false,
-    )?;
-    installation::atomic(
-        &target.join(if desktop_install {
-            "release.json.sig"
-        } else {
-            "cli-release.json.sig"
-        }),
-        candidate.signature.as_bytes(),
-        false,
-        false,
-    )?;
+    let archive = download(&transport, &candidate, &grant, desktop_install)?;
     if matches.get_flag("download") {
         let mut response = Response::success(
             "update",
