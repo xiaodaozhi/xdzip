@@ -24,22 +24,27 @@ Button {
     Accessible.description: description + (shortcutText.length ? ", " + shortcutText : "")
     contentItem: RowLayout {
         spacing: 14
-        BusyIndicator {
-            objectName: "welcomeBusyIndicator"
-            visible: root.busy
-            running: root.busy
+        Item {
+            id: iconSlot
             Layout.alignment: Qt.AlignTop
             Layout.preferredWidth: Theme.welcomeActionIcon
             Layout.preferredHeight: Theme.welcomeActionIcon
-        }
-        Image {
-            visible: !root.busy
-            Layout.alignment: Qt.AlignTop
-            Layout.topMargin: 2
-            Layout.preferredWidth: Theme.welcomeActionIcon
-            Layout.preferredHeight: Theme.welcomeActionIcon
-            source: "qrc:/xdzip/assets/" + (root.lightForegroundIcon ? "dark/" : "light/") + root.asset + ".png"
-            fillMode: Image.PreserveAspectFit
+            transform: Translate {
+                y: labels.y + titleText.y + titleText.firstLineCenter - iconSlot.y - iconSlot.height / 2
+            }
+            BusyIndicator {
+                objectName: "welcomeBusyIndicator"
+                anchors.fill: parent
+                visible: root.busy
+                running: root.busy
+            }
+            Image {
+                objectName: "welcomeActionIcon"
+                anchors.fill: parent
+                visible: !root.busy
+                source: "qrc:/xdzip/assets/" + (root.lightForegroundIcon ? "dark/" : "light/") + root.asset + ".png"
+                fillMode: Image.PreserveAspectFit
+            }
         }
         ColumnLayout {
             id: labels
@@ -47,7 +52,9 @@ Button {
             Layout.fillWidth: true
             spacing: 0
             Text {
+                id: titleText
                 objectName: "welcomeActionTitle"
+                property real firstLineCenter: 0
                 Layout.fillWidth: true
                 text: root.busy ? qsTrId("ui.821ffb8cd6a2") : root.title
                 textFormat: Text.PlainText
@@ -55,6 +62,10 @@ Button {
                 font.weight: Font.DemiBold
                 color: !root.enabled ? Theme.accentDisabledText : root.primary ? Theme.accentText : Theme.text
                 wrapMode: Text.Wrap
+                onLineLaidOut: line => {
+                    if (line.number === 0)
+                        firstLineCenter = line.y + line.height / 2;
+                }
             }
             Text {
                 Layout.topMargin: 7

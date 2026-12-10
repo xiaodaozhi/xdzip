@@ -11,6 +11,20 @@ Item {
     SignalSpy { id: createSpy; target: page; signalName: "createRequested" }
     SignalSpy { id: formatsSpy; target: page; signalName: "formatsRequested" }
     SignalSpy { id: cancelSpy; target: page; signalName: "cancelRequested" }
+    Component {
+        id: narrowAction
+        Ui.WelcomeAction {
+            width: 185
+            height: implicitHeight
+            title: "Create archive"
+            description: "Add files or folders"
+            asset: "new"
+        }
+    }
+    Component {
+        id: singleLine
+        Text { visible: false; textFormat: Text.PlainText }
+    }
     TestCase {
         name: "WelcomePage"; when: windowShown
         function init() { Ui.Theme.dark = false; Ui.Theme.fontScale = 1; page.message=""; page.canOpen = true; page.busy = false; page.externalOpening = false; openSpy.clear(); createSpy.clear(); }
@@ -53,6 +67,24 @@ Item {
             fuzzyCompare(createTitle.mapToItem(create, 0, 0).y, create.topPadding, 0.5);
             fuzzyCompare(openTitle.mapToItem(page, 0, openTitle.baselineOffset).y,
                          createTitle.mapToItem(page, 0, createTitle.baselineOffset).y, 0.5);
+            compareIconWithTitleLine(open, openTitle, openTitle.text);
+            compareIconWithTitleLine(create, createTitle, createTitle.text);
+        }
+        function compareIconWithTitleLine(action, title, firstLine) {
+            const icon = findChild(action, "welcomeActionIcon");
+            const reference = createTemporaryObject(singleLine, surface, {font: title.font, text: firstLine});
+            verify(icon && reference && reference.contentHeight > 0);
+            const iconCenter = icon.mapToItem(action, 0, icon.height / 2).y;
+            const titleCenter = title.mapToItem(action, 0, reference.contentHeight / 2).y;
+            fuzzyCompare(iconCenter, titleCenter, 0.5);
+        }
+        function test_wrapped_title_icon_alignment() {
+            Ui.Theme.fontScale = 1.5;
+            const action = createTemporaryObject(narrowAction, surface);
+            verify(action);
+            const title = findChild(action, "welcomeActionTitle");
+            tryCompare(title, "lineCount", 2);
+            compareIconWithTitleLine(action, title, "Create");
         }
         function test_actions_and_states_data() { return [{tag:"light", dark:false}, {tag:"dark", dark:true}]; }
         function test_actions_and_states(data) {

@@ -37,7 +37,7 @@
   "action_height": 124,
   "action_inset": 20,
   "action_radius": 8,
-  "action_label_alignment": "Top-align both action cards' text columns at the shared inset, including when their descriptions wrap to different numbers of lines.",
+  "action_label_alignment": "Top-align both action cards' text columns at the shared inset. Vertically center each icon or busy indicator on the first line of its title.",
   "action_icon": 28,
   "action_title_size": 16,
   "action_body_size": 12,
