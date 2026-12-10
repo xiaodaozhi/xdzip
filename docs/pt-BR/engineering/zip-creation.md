@@ -40,7 +40,7 @@ Usam-se autorização de diretório verificada por M3, preparação privada no m
 
 Para verificar um destino compartilhado no Windows, o XDZip cria e remove uma área de trabalho protegida. Se já houver um arquivo comum com o nome solicitado, escolha outro nome ou mantenha o arquivo existente.
 
-A saída de criação no macOS reutiliza o [limite M3 de ACL estendida](zip-safe-extraction.md#macos-扩展-acl-控制), permitindo ACLs de negação ou somente leitura que não concedam modificação externa e rejeitando direitos externos de modificação efetivos ou apenas herdáveis. Verificam-se raízes de destino, diretórios de preparação, novos pais e saídas existentes pelas regras compartilhadas. Não se reescrevem ACLs do usuário nem se promete ocultar o conteúdo do arquivo de contas com compartilhamento de leitura existente.
+O macOS também aceita [destinos APFS locais compartilhados escolhidos explicitamente](zip-safe-extraction.md#macos-shared-output). Novos arquivos compactados verificados podem ser salvos ali. Em caso de conflito, mantenha o arquivo existente ou escolha outro nome.
 
 Sem divisão, uma tarefa salva um ZIP como um todo. Cancelamento antes de verificar ou salvar remove arquivos de preparação conhecidos e preserva arquivos existentes; entradas já gravadas não podem ser contadas como arquivos salvos. Cancelamento e confirmação final compartilham a barreira existente: o cancelamento prevalece antes da permissão de confirmação; depois dela, prevalece o resultado da confirmação inteira. Cancelamento após confirmação bem-sucedida não transforma sucesso em cancelamento. Falha de limpeza conserva materiais recuperáveis com aviso e não exclui diretórios de preparação desconhecidos.
 

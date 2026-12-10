@@ -333,11 +333,18 @@ void BrowserController::beginExport(int row, QWindow *owner) {
         return;
     if (m_export && m_exportKey == identity && !m_export->cancelled.load()) {
         setNativeDragActive(true);
-        if (m_export->done && m_export->error.isEmpty())
+        m_exportOwner = owner;
+        captureNativeExportGesture(owner, m_export);
+        if (m_export->done && m_export->error.isEmpty()) {
+#ifdef Q_OS_MACOS
+            // Preserve Finder's file-promise path when reusing the private copy.
+            // The queued launch lets exportInternalDrag supply the new gesture.
+            QTimer::singleShot(0, this, &BrowserController::launchExternalExport);
+#else
             startPreparedDrag();
-        else if (!m_export->requested && !m_export->entries.isEmpty()) {
-            captureNativeExportGesture(owner, m_export);
-            launchExternalExport();
+#endif
+        } else if (!m_export->requested && !m_export->entries.isEmpty()) {
+            QTimer::singleShot(0, this, &BrowserController::launchExternalExport);
         }
         return;
     }
@@ -494,7 +501,7 @@ bool BrowserController::handleTransferEvent(const xdzip::reader::Event &event) {
     if (event.kind == EventKind::TaskAccepted && m_exportCopy)
         m_exportCopyTask = event.task.id;
     if (event.kind == EventKind::Finished && m_exportCopy && !event.error.empty()) {
-        m_exportCopy->finish("export_failed");
+        m_exportCopy->finish(QString::fromUtf8(event.error.data(), qsizetype(event.error.size())));
         m_exportCopy.reset();
         m_exportCopyTask = 0;
     }
@@ -607,8 +614,14 @@ void BrowserController::handleTransferTask(const xdzip::reader::TaskSnapshot &ta
     if (m_exportCopy && task.id == m_exportCopyTask) {
         const auto status = QString::fromUtf8(task.status.data(), qsizetype(task.status.size()));
         if (status == "succeeded" || status == "failed" || status == "cancelled") {
-            m_exportCopy->finish(status == "succeeded" ? QString{}
-                                                       : QStringLiteral("export_failed"));
+            QString error;
+            if (status != "succeeded") {
+                error = QString::fromUtf8(task.error.data(), qsizetype(task.error.size()));
+                if (error.isEmpty())
+                    error = status == "cancelled" ? QStringLiteral("cancelled")
+                                                  : QStringLiteral("export_failed");
+            }
+            m_exportCopy->finish(error);
             m_exportCopy.reset();
             m_exportCopyTask = 0;
         }

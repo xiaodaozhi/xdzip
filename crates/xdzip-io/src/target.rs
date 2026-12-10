@@ -1,3 +1,7 @@
+#[cfg(target_os = "linux")]
+use crate::linux_shared as unix_shared;
+#[cfg(target_os = "macos")]
+use crate::macos_shared as unix_shared;
 use crate::{FileIdentity, FileVersion, OutputError, failure, private};
 use cap_fs_ext::{DirExt, FollowSymlinks, OpenOptionsFollowExt, OpenOptionsMaybeDirExt};
 use cap_std::fs::{Dir, DirBuilder, OpenOptions};
@@ -20,14 +24,14 @@ pub struct Grant {
     selected: Option<Arc<crate::windows_extraction::Selected>>,
     #[cfg(windows)]
     shared_target: Option<SharedTarget>,
-    #[cfg(target_os = "linux")]
-    linux_shared: Option<LinuxShared>,
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    unix_shared: Option<UnixShared>,
     _temporary_lock: Option<File>,
 }
 
-#[cfg(target_os = "linux")]
-struct LinuxShared {
-    staging: Arc<crate::linux_shared::StagingBase>,
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+struct UnixShared {
+    staging: Arc<unix_shared::StagingBase>,
     archive_update: bool,
 }
 
@@ -83,9 +87,9 @@ impl ExtractionTarget {
                 };
                 Ok(Self { kind })
             }
-            #[cfg(target_os = "linux")]
-            Err(OutputError::UnsafeTarget | OutputError::Io) => Ok(Self {
-                kind: ExtractionTargetKind::Direct(Grant::linux_shared(path, sources, false)?),
+            #[cfg(any(target_os = "linux", target_os = "macos"))]
+            Err(error) if can_use_shared_target(&error) => Ok(Self {
+                kind: ExtractionTargetKind::Direct(Grant::unix_shared(path, sources, false)?),
             }),
             Err(error) => Err(error),
         }
@@ -136,8 +140,8 @@ impl ExtractionTarget {
     pub fn needs_isolated_folder(&self, contains_links: bool) -> bool {
         match &self.kind {
             ExtractionTargetKind::Direct(grant) => {
-                #[cfg(target_os = "linux")]
-                if contains_links && grant.linux_shared.is_some() {
+                #[cfg(any(target_os = "linux", target_os = "macos"))]
+                if contains_links && grant.unix_shared.is_some() {
                     return true;
                 }
                 let _ = (grant, contains_links);
@@ -162,8 +166,8 @@ impl ExtractionTarget {
             ExtractionTargetKind::Direct(grant) => match folder {
                 Some(name) if unique => grant.unique_subdirectory(name),
                 Some(name) => {
-                    #[cfg(target_os = "linux")]
-                    if grant.linux_shared.is_some() {
+                    #[cfg(any(target_os = "linux", target_os = "macos"))]
+                    if grant.unix_shared.is_some() {
                         return grant.unique_subdirectory(name);
                     }
                     grant.subdirectory(name)
@@ -268,9 +272,9 @@ impl ArchiveUpdate {
         if relative.parts().len() != 1 {
             return Err(OutputError::UnsafeTarget);
         }
-        #[cfg(any(windows, target_os = "linux"))]
+        #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
         let grant = Grant::for_archive_update(parent)?;
-        #[cfg(not(any(windows, target_os = "linux")))]
+        #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
         let grant = Grant::for_creation(parent)?;
         let expected = grant
             .existing(&relative)?
@@ -357,51 +361,54 @@ impl Grant {
         if matches!(grant, Err(OutputError::UnsafeTarget | OutputError::Io)) {
             return Self::shared_creation(path, sources);
         }
-        #[cfg(target_os = "linux")]
-        {
-            match grant {
-                Ok(grant) => {
-                    crate::linux_shared::probe(&grant.dir)?;
-                    Ok(grant)
-                }
-                Err(OutputError::UnsafeTarget | OutputError::Io) => {
-                    Self::linux_shared(path, sources, false)
-                }
-                result => result,
-            }
-        }
-        #[cfg(not(target_os = "linux"))]
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        return Self::selected_unix_target(grant, path, sources, false);
+        #[cfg(not(any(target_os = "linux", target_os = "macos")))]
         grant
     }
 
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     fn for_archive_update(path: &Path) -> Result<Arc<Self>, OutputError> {
-        match Self::for_creation(path) {
+        Self::selected_unix_target(Self::for_creation(path), path, Arc::from([]), true)
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    fn selected_unix_target(
+        grant: Result<Arc<Self>, OutputError>,
+        path: &Path,
+        sources: Arc<[FileIdentity]>,
+        archive_update: bool,
+    ) -> Result<Arc<Self>, OutputError> {
+        match grant {
+            #[cfg(target_os = "linux")]
             Ok(grant) => {
-                crate::linux_shared::probe(&grant.dir)?;
+                unix_shared::probe(&grant.dir)?;
                 Ok(grant)
             }
-            Err(OutputError::UnsafeTarget | OutputError::Io) => {
-                Self::linux_shared(path, Arc::from([]), true)
+            Err(error) if can_use_shared_target(&error) => {
+                Self::unix_shared(path, sources, archive_update)
             }
             result => result,
         }
     }
 
-    #[cfg(target_os = "linux")]
-    fn linux_shared(
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    fn unix_shared(
         path: &Path,
         source: Arc<[FileIdentity]>,
         archive_update: bool,
     ) -> Result<Arc<Self>, OutputError> {
         let path = std::path::absolute(path).map_err(extraction_failure)?;
-        let dir = crate::linux_shared::open(&path).map_err(|error| match error.kind() {
+        let dir = unix_shared::open(&path).map_err(|error| match error.kind() {
             io::ErrorKind::NotFound | io::ErrorKind::PermissionDenied => extraction_failure(error),
             _ => OutputError::UnsafeTarget,
         })?;
         let file = directory_file(&dir)?;
-        crate::linux_shared::probe(&dir)?;
-        let staging = Arc::new(crate::linux_shared::StagingBase::select(&path, &file)?);
+        #[cfg(target_os = "linux")]
+        unix_shared::probe(&dir)?;
+        #[cfg(target_os = "macos")]
+        unix_shared::check_target(&file)?;
+        let staging = Arc::new(unix_shared::StagingBase::select(&path, &file)?);
         let grant = Arc::new(Self {
             identity: FileIdentity::read(&file).map_err(failure)?,
             dir,
@@ -409,7 +416,7 @@ impl Grant {
             source,
             created_directories: Arc::new(AtomicU64::new(0)),
             parent_grant: None,
-            linux_shared: Some(LinuxShared {
+            unix_shared: Some(UnixShared {
                 staging,
                 archive_update,
             }),
@@ -452,8 +459,8 @@ impl Grant {
             selected: None,
             #[cfg(windows)]
             shared_target: None,
-            #[cfg(target_os = "linux")]
-            linux_shared: None,
+            #[cfg(any(target_os = "linux", target_os = "macos"))]
+            unix_shared: None,
             _temporary_lock: None,
         });
         grant.validate()?;
@@ -524,8 +531,8 @@ impl Grant {
         if matches!(self.shared_target, Some(SharedTarget::Creation)) {
             return false;
         }
-        #[cfg(target_os = "linux")]
-        if let Some(shared) = &self.linux_shared {
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        if let Some(shared) = &self.unix_shared {
             return shared.archive_update;
         }
         true
@@ -569,13 +576,13 @@ impl Grant {
         if m.file_type().is_symlink() || !m.is_dir() {
             return Err(OutputError::TargetChanged);
         }
-        #[cfg(target_os = "linux")]
-        let pending = if self.linux_shared.is_some() {
-            crate::linux_shared::open(&self.path)
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        let pending = if self.unix_shared.is_some() {
+            unix_shared::open(&self.path)
         } else {
             open_selected_directory(&self.path)
         };
-        #[cfg(not(target_os = "linux"))]
+        #[cfg(not(any(target_os = "linux", target_os = "macos")))]
         let pending = open_selected_directory(&self.path);
         let current = pending.map_err(|_| OutputError::TargetChanged)?;
         let file = directory_file(&current).map_err(|_| OutputError::TargetChanged)?;
@@ -586,18 +593,20 @@ impl Grant {
         if self.shared_target.is_some() {
             return Ok(());
         }
-        #[cfg(target_os = "linux")]
-        if self.linux_shared.is_some() {
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        if self.unix_shared.is_some() {
+            #[cfg(target_os = "macos")]
+            return unix_shared::check_target(&file);
+            #[cfg(target_os = "linux")]
             return Ok(());
         }
         private::check(&file, true)
     }
     fn mkdir(&self, dir: &Dir, leaf: &str) -> Result<Option<FileIdentity>, OutputError> {
-        #[cfg(target_os = "linux")]
-        if let Some(shared) = &self.linux_shared
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        if let Some(shared) = &self.unix_shared
             && FileIdentity::read(&directory_file(dir)?).map_err(failure)? == self.identity
         {
-            use crate::linux_shared;
             let base = &shared.staging;
             base.validate()?;
             let temporary = random_name(".xdzip-directory-")?;
@@ -612,7 +621,7 @@ impl Grant {
                 private::check_confidential(&file, true)?;
                 let identity = FileIdentity::read(&file).map_err(failure)?;
                 self.validate()?;
-                linux_shared::rename(&base.dir, &temporary, dir, leaf, false)
+                unix_shared::rename(&base.dir, &temporary, dir, leaf, false)
                     .map_err(|error| output_leaf_failure(error, leaf))?;
                 Ok(Some(identity))
             })();
@@ -795,8 +804,8 @@ impl Grant {
             selected: None,
             #[cfg(windows)]
             shared_target: None,
-            #[cfg(target_os = "linux")]
-            linux_shared: None,
+            #[cfg(any(target_os = "linux", target_os = "macos"))]
+            unix_shared: None,
             _temporary_lock: None,
         });
         child.validate()?;
@@ -871,21 +880,21 @@ impl Grant {
         } else {
             private::check(&file, false)?;
         }
-        #[cfg(target_os = "linux")]
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
         if self
-            .linux_shared
+            .unix_shared
             .as_ref()
             .is_some_and(|shared| shared.archive_update)
         {
-            crate::linux_shared::check_archive(&file)?;
-        } else if self.linux_shared.is_some() {
+            unix_shared::check_archive(&file)?;
+        } else if self.unix_shared.is_some() {
             if !file.metadata().map_err(failure)?.is_file() {
                 return Err(OutputError::UnsafeTarget);
             }
         } else {
             private::check(&file, false)?;
         }
-        #[cfg(not(any(windows, target_os = "linux")))]
+        #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
         private::check(&file, false)?;
         let version = FileVersion::read(&file).map_err(failure)?;
         Ok(Some(ExistingFile {
@@ -896,8 +905,8 @@ impl Grant {
 
     fn open_existing_leaf(&self, dir: &Dir, leaf: &str) -> io::Result<File> {
         #[cfg(target_os = "linux")]
-        if self.linux_shared.is_some() {
-            return crate::linux_shared::open_metadata(dir, leaf);
+        if self.unix_shared.is_some() {
+            return unix_shared::open_metadata(dir, leaf);
         }
         let mut options = OpenOptions::new();
         options.read(true).follow(FollowSymlinks::No);
@@ -922,12 +931,12 @@ impl Grant {
         let nonce = random_name("")?;
         let prefix = workspace_prefix(&self.path);
         let name = format!("{prefix}{nonce}");
-        #[cfg(target_os = "linux")]
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
         let staging = self
-            .linux_shared
+            .unix_shared
             .as_ref()
             .map(|shared| Arc::clone(&shared.staging));
-        #[cfg(target_os = "linux")]
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
         if let Some(base) = &staging {
             base.validate()?;
         }
@@ -947,15 +956,15 @@ impl Grant {
         };
         #[cfg(not(windows))]
         let dir = {
-            #[cfg(target_os = "linux")]
+            #[cfg(any(target_os = "linux", target_os = "macos"))]
             let base = staging.as_ref().map_or(&self.dir, |base| &base.dir);
-            #[cfg(not(target_os = "linux"))]
+            #[cfg(not(any(target_os = "linux", target_os = "macos")))]
             let base = &self.dir;
             base.create_dir_with(&name, &private_builder())
                 .map_err(extraction_failure)?;
             base.open_dir_nofollow(&name).map_err(failure)?
         };
-        #[cfg(target_os = "linux")]
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
         let confidential = confidential || staging.is_some();
         let file = directory_file(&dir)?;
         private::check(&file, true)?;
@@ -969,7 +978,7 @@ impl Grant {
             journal_identity: None,
             ordinal: 0,
             confidential,
-            #[cfg(target_os = "linux")]
+            #[cfg(any(target_os = "linux", target_os = "macos"))]
             staging,
             #[cfg(test)]
             before_publish: None,
@@ -1004,8 +1013,8 @@ impl Grant {
     }
     /// Count possible leftovers without deleting or trusting their transaction records.
     pub fn leftover_count(&self) -> Result<usize, OutputError> {
-        #[cfg(target_os = "linux")]
-        if self.linux_shared.is_some() {
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        if self.unix_shared.is_some() {
             return Ok(0);
         }
         let mut count = 0;
@@ -1150,8 +1159,8 @@ impl Grant {
             selected: None,
             #[cfg(windows)]
             shared_target: None,
-            #[cfg(target_os = "linux")]
-            linux_shared: None,
+            #[cfg(any(target_os = "linux", target_os = "macos"))]
+            unix_shared: None,
             _temporary_lock: Some(lease),
         });
         let child =
@@ -1180,7 +1189,7 @@ fn random_name(prefix: &str) -> Result<String, OutputError> {
     Ok(format!("{prefix}{suffix}"))
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 fn output_leaf_failure(error: io::Error, leaf: &str) -> OutputError {
     match error.kind() {
         io::ErrorKind::PermissionDenied => OutputError::AccessDenied,
@@ -1188,7 +1197,13 @@ fn output_leaf_failure(error: io::Error, leaf: &str) -> OutputError {
     }
 }
 
-fn open_selected_directory(path: &Path) -> io::Result<Dir> {
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+fn can_use_shared_target(error: &OutputError) -> bool {
+    matches!(error, OutputError::UnsafeTarget)
+        || (cfg!(target_os = "linux") && matches!(error, OutputError::Io))
+}
+
+pub(crate) fn open_selected_directory(path: &Path) -> io::Result<Dir> {
     let mut options = std::fs::OpenOptions::new();
     options.read(true);
     #[cfg(unix)]
@@ -1306,8 +1321,8 @@ pub struct Workspace {
     journal_identity: Option<FileIdentity>,
     ordinal: u64,
     confidential: bool,
-    #[cfg(target_os = "linux")]
-    staging: Option<Arc<crate::linux_shared::StagingBase>>,
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    staging: Option<Arc<unix_shared::StagingBase>>,
     #[cfg(test)]
     before_publish: Option<Box<dyn FnOnce()>>,
 }
@@ -1373,14 +1388,14 @@ impl Workspace {
     }
     /// Exact private directory excluded from a creation input scan, with its identity.
     pub fn input_exclusion(&self) -> (PathBuf, FileIdentity) {
-        #[cfg(target_os = "linux")]
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
         if let Some(staging) = &self.staging {
             return (staging.path.join(&self.name), self.identity);
         }
         (self.grant.path.join(&self.name), self.identity)
     }
     fn base_directory(&self) -> &Dir {
-        #[cfg(target_os = "linux")]
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
         if let Some(staging) = &self.staging {
             return &staging.dir;
         }
@@ -1463,7 +1478,7 @@ impl Workspace {
         private::preserve_archive_access(&source, &destination)
     }
 
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     fn exchange_archive(
         &self,
         stage: &mut Stage,
@@ -1472,10 +1487,8 @@ impl Workspace {
         leaf: &str,
         expected: &ExistingFile,
     ) -> Result<bool, OutputError> {
-        use crate::linux_shared;
-
         let source = open_shared_leaf(&parent.dir, leaf).map_err(extraction_failure)?;
-        linux_shared::check_archive(&source)?;
+        unix_shared::check_archive(&source)?;
         if FileVersion::read(&source).map_err(failure)? != expected.version {
             return Err(OutputError::TargetChanged);
         }
@@ -1483,10 +1496,10 @@ impl Workspace {
         if FileIdentity::read(&destination).map_err(failure)? != stage.identity {
             return Err(OutputError::TargetChanged);
         }
-        linux_shared::preserve_access(&source, &destination)?;
+        unix_shared::preserve_access(&source, &destination)?;
         self.grant.revalidate_parent(path, parent)?;
         self.validate_stage(stage)?;
-        linux_shared::rename(self.dir(), &stage.name, &parent.dir, leaf, true)
+        unix_shared::rename(self.dir(), &stage.name, &parent.dir, leaf, true)
             .map_err(|error| output_leaf_failure(error, leaf))?;
 
         // The displaced inode remains in the private workspace. Check which
@@ -1502,7 +1515,7 @@ impl Workspace {
                 .is_ok_and(|identity| identity == stage.identity)
         };
         if displaced.as_ref().is_ok_and(|(file, version)| {
-            version == &expected.version && linux_shared::check_archive(file).is_ok()
+            version == &expected.version && unix_shared::check_archive(file).is_ok()
         }) && self.grant.revalidate_parent(path, parent).is_ok()
             && replacement_is_current()
         {
@@ -1510,7 +1523,7 @@ impl Workspace {
             return Ok(remove_known(self.dir(), &stage.name, expected.version.identity).is_err());
         }
         if replacement_is_current()
-            && linux_shared::rename(self.dir(), &stage.name, &parent.dir, leaf, true).is_ok()
+            && unix_shared::rename(self.dir(), &stage.name, &parent.dir, leaf, true).is_ok()
         {
             return Err(OutputError::TargetChanged);
         }
@@ -1518,13 +1531,11 @@ impl Workspace {
         Err(OutputError::Cleanup)
     }
 
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     fn roll_back_shared_file(&self, leaf: &str, stage: &Stage) -> Result<(), OutputError> {
-        use crate::linux_shared;
-
         self.grant.validate()?;
         let displaced = format!("rollback-{}", stage.name);
-        match linux_shared::rename(&self.grant.dir, leaf, self.dir(), &displaced, false) {
+        match unix_shared::rename(&self.grant.dir, leaf, self.dir(), &displaced, false) {
             Ok(()) => {}
             Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
             Err(error) => return Err(extraction_failure(error)),
@@ -1537,7 +1548,7 @@ impl Workspace {
         }
         // If a different file occupied the name, return it without replacing
         // any new occupant. Keep it for recovery if the name was taken again.
-        linux_shared::rename(self.dir(), &displaced, &self.grant.dir, leaf, false)
+        unix_shared::rename(self.dir(), &displaced, &self.grant.dir, leaf, false)
             .map_err(extraction_failure)?;
         Err(OutputError::TargetChanged)
     }
@@ -1589,8 +1600,8 @@ impl Workspace {
         self.grant.revalidate_parent(path, &parent)?;
         self.validate_stage(stage)?;
         if let Some(expected) = overwrite {
-            #[cfg(target_os = "linux")]
-            if self.grant.linux_shared.is_some() {
+            #[cfg(any(target_os = "linux", target_os = "macos"))]
+            if self.grant.unix_shared.is_some() {
                 let cleanup_warning =
                     self.exchange_archive(stage, &parent, path, leaf, expected)?;
                 let recorded =
@@ -1690,8 +1701,8 @@ impl Workspace {
         if let Err(error) = result {
             let mut rollback_failed = false;
             for index in linked.into_iter().rev() {
-                #[cfg(target_os = "linux")]
-                if self.grant.linux_shared.is_some() {
+                #[cfg(any(target_os = "linux", target_os = "macos"))]
+                if self.grant.unix_shared.is_some() {
                     rollback_failed |= self
                         .roll_back_shared_file(&paths[index].parts()[0], &stages[index])
                         .is_err();
@@ -1717,8 +1728,8 @@ impl Workspace {
         Ok(CommitReceipt { cleanup_warning })
     }
     fn leaf_failure(&self, error: io::Error, leaf: &str) -> OutputError {
-        #[cfg(target_os = "linux")]
-        if self.grant.linux_shared.is_some() {
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        if self.grant.unix_shared.is_some() {
             return output_leaf_failure(error, leaf);
         }
         crate::leaf_failure(error, leaf)
@@ -2144,7 +2155,7 @@ fn remove_known(dir: &Dir, name: &str, identity: FileIdentity) -> Result<(), Out
     dir.remove_file(name).map_err(failure)
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 fn open_shared_leaf(dir: &Dir, name: &str) -> io::Result<File> {
     use cap_std::fs::OpenOptionsExt;
     let mut options = OpenOptions::new();
@@ -2268,13 +2279,13 @@ mod race_tests {
         let root = Owned::new();
         check_late_volume_conflict(&root, root.grant());
     }
-    #[cfg(any(windows, target_os = "linux"))]
+    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
     #[test]
     fn late_shared_volume_conflict_rolls_back_only_new_parts() {
         let root = Owned::new();
         #[cfg(windows)]
         crate::tests::set_acl(&root.0, "/grant:r", "*S-1-1-0:(OI)(CI)(M,DC)");
-        #[cfg(target_os = "linux")]
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
         {
             use std::os::unix::fs::PermissionsExt;
             fs::set_permissions(&root.0, fs::Permissions::from_mode(0o770)).unwrap();

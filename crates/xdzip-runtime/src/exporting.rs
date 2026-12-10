@@ -78,8 +78,8 @@ pub(crate) fn run(job: Job, id: u64, control: &Control, publish: &mut dyn FnMut(
             .ok_or("unsafe_name")?
             .to_string();
         let grant = Grant::for_selected_creation(target.parent().ok_or("unsafe_target")?)
-            .map_err(|_| "unsafe_target")?;
-        workspace = Some(grant.workspace(id).map_err(|_| "output_io")?);
+            .map_err(xdzip_io::OutputError::code)?;
+        workspace = Some(grant.workspace(id).map_err(xdzip_io::OutputError::code)?);
         let w = workspace.as_mut().expect("created workspace");
         s.total_known = true;
         s.files = tree.entries().iter().filter(|e| !e.directory).count() as u64;
@@ -94,7 +94,9 @@ pub(crate) fn run(job: Job, id: u64, control: &Control, publish: &mut dyn FnMut(
             s.status = Status::Running;
             publish(s.clone());
             if entry.directory {
-                grant.ensure_directory(&path).map_err(|_| "unsafe_target")?;
+                grant
+                    .ensure_directory(&path)
+                    .map_err(xdzip_io::OutputError::code)?;
                 continue;
             }
             if let Some(old) = grant.existing(&path).map_err(|_| "unsafe_target")? {
@@ -129,7 +131,9 @@ pub(crate) fn run(job: Job, id: u64, control: &Control, publish: &mut dyn FnMut(
                 .restore_mode(reader.portable_mode().map_err(|e| e.code())?)
                 .map_err(|_| "output_io")?;
             control.begin_commit()?;
-            let receipt = w.commit(stage, &path, None).map_err(|_| "output_io")?;
+            let receipt = w
+                .commit(stage, &path, None)
+                .map_err(xdzip_io::OutputError::code)?;
             s.cleanup_warning |= receipt.cleanup_warning;
             s.committed_files += 1;
             s.committed_bytes += bytes;
@@ -255,5 +259,80 @@ mod tests {
             }
         });
         assert_eq!(last.unwrap().status, Status::Cancelled);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn file_promises_publish_in_shared_apfs_without_inheriting_write_access() {
+        use std::{os::unix::fs::PermissionsExt, process::Command};
+
+        let fixture = Fixture::new();
+        let root = fixture.0.join("target");
+        assert!(Command::new("/bin/chmod")
+            .args(["+a", "group:everyone allow add_file,add_subdirectory,delete_child,file_inherit,directory_inherit"])
+            .arg(&root)
+            .status().unwrap().success());
+        let (client, mut receiver) = crate::service::start().unwrap();
+        let mut publish = |job: Job| {
+            use crate::service::{Command, Payload};
+            let request = client
+                .submit_wait(Command::PublishExport {
+                    source: job.source,
+                    target: job.target,
+                })
+                .unwrap();
+            loop {
+                let event = receiver.receive().unwrap();
+                if event.request != request {
+                    continue;
+                }
+                match event.payload {
+                    Payload::Task(snapshot) if snapshot.status.terminal() => break snapshot,
+                    Payload::Finished(error) => assert!(error.is_empty(), "{error}"),
+                    _ => (),
+                }
+            }
+        };
+        assert_eq!(publish(fixture.job()).status, Status::Succeeded);
+        assert_eq!(
+            fs::read(root.join("renamed/file.txt")).unwrap(),
+            b"verified contents"
+        );
+        assert_eq!(fs::read_dir(root.join("renamed/empty")).unwrap().count(), 0);
+        let single = || Job {
+            source: fixture
+                .0
+                .join("source/root/file.txt")
+                .to_string_lossy()
+                .into(),
+            target: root.join("selected-name.txt").to_string_lossy().into(),
+        };
+        assert_eq!(publish(single()).status, Status::Succeeded);
+        assert_eq!(
+            fs::read(root.join("selected-name.txt")).unwrap(),
+            b"verified contents"
+        );
+        fs::write(root.join("selected-name.txt"), b"existing bytes").unwrap();
+        assert_eq!(publish(single()).error, "output_conflict");
+        assert_eq!(
+            fs::read(root.join("selected-name.txt")).unwrap(),
+            b"existing bytes"
+        );
+        let denied = fixture.0.join("denied");
+        fs::create_dir(&denied).unwrap();
+        fs::set_permissions(&denied, fs::Permissions::from_mode(0o500)).unwrap();
+        assert_eq!(
+            publish(Job {
+                target: denied.join("no-output.txt").to_string_lossy().into(),
+                ..single()
+            })
+            .error,
+            "destination_access_denied"
+        );
+        assert_eq!(fs::read_dir(&denied).unwrap().count(), 0);
+        fs::set_permissions(&denied, fs::Permissions::from_mode(0o700)).unwrap();
+        assert_eq!(fs::read_dir(&root).unwrap().count(), 2);
+        client.shutdown();
+        while receiver.receive().is_some() {}
     }
 }
