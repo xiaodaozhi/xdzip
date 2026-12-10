@@ -14,6 +14,7 @@
     "entryView.confirmMessage": "保存后将替换「%1」中的原文件。",
     "entryView.discard": "不保存",
     "entryView.save": "保存",
+    "entryView.imageDimensions": "%1 × %2 像素",
     "entryView.zoomOut": "缩小",
     "entryView.zoomIn": "放大",
     "entryView.rotateLeft": "向左旋转 90°",

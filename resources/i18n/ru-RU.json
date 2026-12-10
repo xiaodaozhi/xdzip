@@ -14,6 +14,7 @@
     "entryView.confirmMessage": "При сохранении исходная запись «%1» будет заменена.",
     "entryView.discard": "Не сохранять",
     "entryView.save": "Сохранить",
+    "entryView.imageDimensions": "%1 × %2 пикс.",
     "entryView.zoomOut": "Уменьшить",
     "entryView.zoomIn": "Увеличить",
     "entryView.rotateLeft": "Повернуть на 90° влево",

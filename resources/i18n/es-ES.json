@@ -14,6 +14,7 @@
     "entryView.confirmMessage": "Al guardar se reemplaza la entrada original en «%1».",
     "entryView.discard": "No guardar",
     "entryView.save": "Guardar",
+    "entryView.imageDimensions": "%1 × %2 píxeles",
     "entryView.zoomOut": "Alejar",
     "entryView.zoomIn": "Acercar",
     "entryView.rotateLeft": "Girar 90° a la izquierda",

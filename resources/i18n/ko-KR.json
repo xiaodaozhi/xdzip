@@ -14,6 +14,7 @@
     "entryView.confirmMessage": "저장하면 “%1”의 원본 항목이 교체됩니다.",
     "entryView.discard": "저장 안 함",
     "entryView.save": "저장",
+    "entryView.imageDimensions": "%1 × %2 픽셀",
     "entryView.zoomOut": "축소",
     "entryView.zoomIn": "확대",
     "entryView.rotateLeft": "왼쪽으로 90° 회전",

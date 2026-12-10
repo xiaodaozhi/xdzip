@@ -14,7 +14,12 @@
     "imageHeight": 560,
     "minimumWidth": 420,
     "minimumHeight": 360,
-    "narrowWidth": 560
+    "narrowWidth": 560,
+    "footerGap": 8,
+    "footerGroupGap": 7,
+    "footerDividerWidth": 1,
+    "footerDividerHeight": 16,
+    "footerDividerMargin": 3
   },
   "main": {
     "previous_logical_width": 1280,

@@ -14,6 +14,7 @@
     "entryView.confirmMessage": "L’enregistrement remplace l’entrée d’origine à l’emplacement %1.",
     "entryView.discard": "Ne pas enregistrer",
     "entryView.save": "Enregistrer",
+    "entryView.imageDimensions": "%1 × %2 pixels",
     "entryView.zoomOut": "Zoom arrière",
     "entryView.zoomIn": "Zoom avant",
     "entryView.rotateLeft": "Pivoter de 90° à gauche",

@@ -536,11 +536,44 @@ Window {
                 RowLayout {
                     id: footer
                     anchors.fill: parent
-                    Text {
+                    spacing: root.document.imageView ? Theme.entryViewerFooterGap : 5
+                    RowLayout {
+                        id: imageDetails
+                        visible: root.document.imageView
                         Layout.fillWidth: true
-                        text: root.document.imageView
-                            ? root.document.imageSize.width + " × " + root.document.imageSize.height
-                            : root.document.busy ? qsTrId("entryView.working")
+                        spacing: Theme.entryViewerFooterGroupGap
+                        readonly property bool hasDimensions: root.document.imageSize.width > 0
+                                                               && root.document.imageSize.height > 0
+                        Text {
+                            objectName: "entryFooterImageFormat"
+                            text: root.document.imageFormat
+                            color: Theme.textSecondary
+                            font.pixelSize: Theme.mainStatusSize
+                        }
+                        Rectangle {
+                            objectName: "entryFooterImageDivider"
+                            visible: imageDetails.hasDimensions
+                            Layout.leftMargin: Theme.entryViewerFooterDividerMargin
+                            Layout.rightMargin: Theme.entryViewerFooterDividerMargin
+                            implicitWidth: Theme.entryViewerFooterDividerWidth
+                            implicitHeight: Theme.entryViewerFooterDividerHeight
+                            color: Theme.border
+                        }
+                        Text {
+                            objectName: "entryFooterImageDimensions"
+                            visible: imageDetails.hasDimensions
+                            Layout.fillWidth: true
+                            text: qsTrId("entryView.imageDimensions")
+                                .arg(root.document.imageSize.width).arg(root.document.imageSize.height)
+                            elide: Text.ElideRight
+                            color: Theme.textSecondary
+                            font.pixelSize: Theme.mainStatusSize
+                        }
+                    }
+                    Text {
+                        visible: !root.document.imageView
+                        Layout.fillWidth: true
+                        text: root.document.busy ? qsTrId("entryView.working")
                             : root.document.dirty ? qsTrId("entryView.dirty") : ""
                         color: Theme.textSecondary
                         font.pixelSize: Theme.mainStatusSize
@@ -561,12 +594,12 @@ Window {
                         objectName: "entryFooterZoom"
                         text: {
                             if (root.document.imageView)
-                                return root.zoomPercent + "%";
+                                return imageDetails.hasDimensions ? root.zoomPercent + "%" : "—";
                             const cursor = root.document.cursorLocation(editor.textDocument, editor.cursorPosition);
                             return qsTrId("entryView.cursor").arg(cursor.y).arg(cursor.x)
                                 + "   " + root.document.encoding + "   " + root.document.newline;
                         }
-                        color: Theme.textSecondary
+                        color: root.document.imageView ? Theme.text : Theme.textSecondary
                         font.pixelSize: Theme.mainStatusSize
                     }
                 }
