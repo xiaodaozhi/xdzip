@@ -142,7 +142,7 @@ Rectangle {
                         topLeftRadius: 0
                         bottomLeftRadius: 0
                         color: recentButton.down || history.visible ? Theme.controlPressed
-                            : recentButton.hovered ? Theme.controlHover : "transparent"
+                            : recentButton.hovered || openAction.hovered ? Theme.controlHover : "transparent"
                         border.color: Theme.accentInk
                         border.width: recentButton.visualFocus ? 1 : 0
                         Rectangle {

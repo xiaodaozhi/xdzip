@@ -96,6 +96,7 @@ Item {
             tryCompare(open, "hovered", true);
             tryCompare(recentBackground, "visible", true);
             compare(openBackground.color, Ui.Theme.controlHover);
+            compare(recentBackground.color, Ui.Theme.controlHover);
             mouseMove(recent);
             tryCompare(recent, "hovered", true);
             compare(openBackground.color, Qt.rgba(0, 0, 0, 0));
