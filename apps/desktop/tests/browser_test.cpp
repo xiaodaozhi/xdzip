@@ -2612,10 +2612,16 @@ QtObject {
         engine.load(QUrl("qrc:/xdzip/ui/Browser.qml"));
         QVERIFY(!engine.rootObjects().isEmpty());
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(window);
+        window->requestActivate();
         auto *controller = window->findChild<BrowserController *>();
         controller->openPath(QStringLiteral(XDZIP_FIXTURES "/visual-main.zip"));
         QTRY_VERIFY(controller->ready() && !controller->busy());
-        window->setProperty("viewMode", view);
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        QSignalSpy viewFrame(window, &QQuickWindow::frameSwapped);
+        QVERIFY(window->setProperty("viewMode", view));
+        window->update();
+        QVERIFY(!viewFrame.isEmpty() || viewFrame.wait(5000));
         QQuickItem *entry = nullptr;
         const auto entryName = view == "grid" ? "grid-entry-0" : "entry-0-0";
         QTRY_VERIFY((entry = findVisual(window->contentItem(), entryName)));
@@ -2625,7 +2631,7 @@ QtObject {
         QVERIFY(QTest::qWaitForWindowExposed(window));
         const auto point =
             entry->mapToScene(QPointF(entry->width() / 2, entry->height() / 2)).toPoint();
-        QTest::mouseMove(window, point);
+        moveTestPointer(window, point);
         QTRY_VERIFY_WITH_TIMEOUT(tip->property("visible").toBool(), 2500);
         controller->setNativeDragActive(true);
         QTRY_VERIFY(tip->property("suppressed").toBool());
@@ -2634,7 +2640,7 @@ QtObject {
         controller->setNativeDragActive(false);
         QTest::qWait(1300);
         QVERIFY(!tip->property("visible").toBool());
-        QTest::mouseMove(window, point + QPoint(2, 0));
+        moveTestPointer(window, point + QPoint(2, 0));
         QTest::qWait(700);
         QVERIFY(!tip->property("visible").toBool());
         QTRY_VERIFY_WITH_TIMEOUT(tip->property("visible").toBool(), 1800);
@@ -15247,6 +15253,7 @@ QtObject {
     }
     void internalDragHandsFrozenSelectionToExternalExport() {
         QFETCH(QString, view);
+        const bool grid = view == "grid";
         for (bool deactivate : {false, true}) {
             QQmlApplicationEngine engine;
             engine.load(QUrl("qrc:/xdzip/ui/Browser.qml"));
@@ -15258,7 +15265,13 @@ QtObject {
             QVERIFY(controller);
             controller->openPath(QStringLiteral(XDZIP_FIXTURES "/../extract/stored.zip"));
             QTRY_VERIFY(controller->ready() && !controller->busy());
+            QVERIFY(QTest::qWaitForWindowActive(window));
+            // A grid delegate exists before its clipped viewport finishes layout.
+            // Measure the drag source after the new view renders.
+            QSignalSpy viewFrame(window, &QQuickWindow::frameSwapped);
             QVERIFY(window->setProperty("viewMode", view));
+            window->update();
+            QVERIFY(!viewFrame.isEmpty() || viewFrame.wait(5000));
             auto *loading = window->findChild<QQuickItem *>("archiveLoadingOverlay");
             QVERIFY(loading && !loading->isVisible());
             QSignalSpy loadingChanges(loading, &QQuickItem::visibleChanged);
@@ -15274,15 +15287,34 @@ QtObject {
             const auto disconnectObserved = qScopeGuard([&] { disconnect(observed); });
             const auto directory = controller->directoryId();
             const auto total = controller->total();
+            auto *viewport =
+                findVisual(window->contentItem(), grid ? "archiveGrid" : "archiveTable");
+            QVERIFY(viewport);
             QQuickItem *item = nullptr;
-            QTRY_VERIFY((item = findVisual(window->contentItem(),
-                                           view == "grid" ? "grid-entry-0" : "entry-0-0")));
-            const auto point =
-                item->mapToScene(QPointF(item->width() / 2, item->height() / 2)).toPoint();
+            QPoint point;
+            QTRY_VERIFY(([&] {
+                item = findVisual(viewport, grid ? "grid-entry-0" : "entry-0-0");
+                if (!item || !item->isVisible() || !viewport->isVisible() ||
+                    viewport->width() <= 0 || viewport->height() <= 0)
+                    return false;
+                point = item->mapToScene(item->boundingRect().center()).toPoint();
+                return viewport->contains(viewport->mapFromScene(point)) &&
+                       QRect(QPoint(), window->size()).contains(point);
+            })());
+            const auto sourceId = item->property("entryId").toString();
+            QVERIFY(!sourceId.isEmpty());
+            const QPoint outside(-20, point.y());
+            const auto release = [&] {
+                QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, outside);
+            };
+            auto releaseOnFailure = qScopeGuard(release);
             QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, point);
+            auto *grabber = window->mouseGrabberItem();
+            QVERIFY2(grabber && grabber->parentItem() == item,
+                     "The drag source did not receive the mouse press");
             QTest::mouseMove(window, point + QPoint(24, 0), 20);
             const auto ids = controller->m_model.selectedIds();
-            QVERIFY(!ids.isEmpty());
+            QCOMPARE(ids, QStringList{sourceId});
             QQuickWindow other;
             if (deactivate) {
                 other.resize(200, 150);
@@ -15291,11 +15323,12 @@ QtObject {
                 QTRY_VERIFY(!window->isActive());
                 QTRY_VERIFY(controller->m_export);
             } else {
-                QTest::mouseMove(window, QPoint(-20, point.y()), 20);
+                QTest::mouseMove(window, outside, 20);
                 QVERIFY(controller->m_export);
             }
             QCOMPARE(controller->m_exportSelectors, ids);
-            QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, QPoint(-20, point.y()));
+            release();
+            releaseOnFailure.dismiss();
             QTRY_VERIFY(!controller->busy() && controller->activeTaskCount() == 0);
             QVERIFY(!controller->m_export->entries.isEmpty());
             QVERIFY(sawManifest);
