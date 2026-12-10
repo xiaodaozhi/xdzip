@@ -9,6 +9,8 @@
 
 Double-cliquez sur un fichier, appuyez sur Entrée ou choisissez **Ouvrir** dans son menu. Les textes et les images pris en charge s’ouvrent par défaut dans les outils intégrés. Dans **Paramètres → Général**, choisissez séparément le mode d’ouverture du texte et des images. Les deux fenêtres proposent **Exporter** et **Autres actions → Ouvrir avec l’application associée**. L’application associée reçoit une copie temporaire de l’entrée enregistrée. **Enregistrer** dans l’éditeur intégré remplace l’entrée dans l’archive. Les textes dépassant 16 Mio ou appartenant à une archive en lecture seule peuvent être consultés et exportés. [Ouverture temporaire](../engineering/archive-opening.md)
 
+Pour choisir le mode d’ouverture pour cette fois, faites un clic droit et choisissez **Ouvrir avec → Ouvrir avec l’outil intégré** ou **Ouvrir avec → Ouvrir avec l’application associée**.
+
 Les archives s’ouvrent par défaut dans des onglets. Un réglage permet de les ouvrir dans des fenêtres distinctes. Un ZIP/ZIP64 ordinaire sous forme de fichier unique peut indexer jusqu’à un million d’enregistrements physiques. Les grands index chargent les lignes à la demande. Un ZIP indexé sur disque peut toujours permettre d’extraire des fichiers sélectionnés. La vérification de toute l’archive et les modifications sont désactivées. [Limites des grandes archives](../engineering/large-index.md)
 
 ## Afficher le commentaire de l’archive

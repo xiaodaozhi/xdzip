@@ -158,6 +158,8 @@ class BrowserController : public QObject {
     Q_PROPERTY(bool openTextInternally MEMBER m_openTextInternally)
     Q_PROPERTY(bool openImagesInternally MEMBER m_openImagesInternally)
   public:
+    enum EntryOpenMode { UsePreference, UseBuiltIn, UseAssociation };
+    Q_ENUM(EntryOpenMode)
     explicit BrowserController(QObject *parent = nullptr);
     std::function<void(const QString &)> openIntent;
     bool shellOperation = false;
@@ -407,7 +409,8 @@ class BrowserController : public QObject {
     Q_INVOKABLE void selectAll(bool selected);
     Q_INVOKABLE void copySelection(bool includeArchivePath);
     Q_INVOKABLE void enterDirectory(int row);
-    Q_INVOKABLE void openContextEntry(const QString &session, const QString &entry);
+    Q_INVOKABLE void openContextEntry(const QString &session, const QString &entry,
+                                      EntryOpenMode mode = UsePreference);
     Q_INVOKABLE void showRoot();
     Q_INVOKABLE void search(const QString &text);
     Q_INVOKABLE void openPath(const QString &path);
@@ -518,6 +521,7 @@ class BrowserController : public QObject {
         int archiveTotal = 0;
         int viewportOffset = 0;
         std::optional<BrowserRow> activation;
+        EntryOpenMode activationMode = UsePreference;
         std::optional<EntryViewDocument::Source> entryView;
         QPointer<EntryViewDocument> entryDocument;
         bool entrySave = false;
@@ -574,7 +578,8 @@ class BrowserController : public QObject {
     void clearListing();
     void invalidateSnapshot();
     void showRowDetail(int row);
-    void activateEntry(const BrowserRow &item);
+    void activateRow(int row, EntryOpenMode mode);
+    void activateEntry(const BrowserRow &item, EntryOpenMode mode);
     void updateSelectionSummary() const;
     bool openTemporaryOutput(quint64 id);
     std::function<bool(const QUrl &)> m_fileOpener;

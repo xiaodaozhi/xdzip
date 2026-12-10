@@ -253,7 +253,9 @@ void EntryViewDocument::load() {
                     doc.m_encoding = loaded.format;
                     doc.m_newline = loaded.newline;
                     doc.m_imageKind = loaded.kind;
-                    doc.m_message = loaded.error;
+                    doc.m_message = doc.m_source.builtInOnly && !loaded.internal
+                                        ? qtTrId("entryView.unsupported")
+                                        : loaded.error;
                     if (!loaded.image.isNull() &&
                         loaded.image.sizeInBytes() <= ImageCacheBytes - residentImages) {
                         doc.m_image = std::move(loaded.image);
@@ -261,15 +263,16 @@ void EntryViewDocument::load() {
                     } else if (!loaded.image.isNull()) {
                         doc.m_message = qtTrId("preview.imageBusy");
                     }
-                    doc.m_paged =
-                        loaded.error.isEmpty() && !doc.imageView() && loaded.size > EditableBytes;
-                    doc.m_editable = loaded.error.isEmpty() && !doc.imageView() && !doc.m_paged &&
-                                     doc.m_source.writable && loaded.newline != Mixed;
+                    const bool readableText =
+                        loaded.internal && loaded.error.isEmpty() && !doc.imageView();
+                    doc.m_paged = readableText && loaded.size > EditableBytes;
+                    doc.m_editable = readableText && !doc.m_paged && doc.m_source.writable &&
+                                     loaded.newline != Mixed;
                     doc.m_text = std::move(loaded.text);
                     doc.m_pages = std::move(loaded.pages);
                     if (doc.m_paged)
                         doc.readPage(0);
-                    emit doc.ready(loaded.internal);
+                    emit doc.ready(loaded.internal || doc.m_source.builtInOnly);
                 },
                 Qt::QueuedConnection);
         });

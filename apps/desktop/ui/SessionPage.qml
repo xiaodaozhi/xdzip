@@ -797,6 +797,24 @@ Item {
             enabled: root.contextAvailable && !reader.taskStarting
             onTriggered: reader.openContextEntry(root.contextEntry.session, root.contextEntry.id)
         }
+        CommandMenu {
+            objectName: "contextOpenWith"
+            title: qsTrId("entryView.openWith")
+            commandVisible: !root.contextEntry.directory
+            enabled: root.contextAvailable && !reader.taskStarting
+            CommandMenuItem {
+                objectName: "contextOpenBuiltIn"
+                text: qsTrId("entryView.openBuiltIn")
+                onTriggered: reader.openContextEntry(root.contextEntry.session, root.contextEntry.id,
+                    BrowserController.UseBuiltIn)
+            }
+            CommandMenuItem {
+                objectName: "contextOpenAssociated"
+                text: qsTrId("entryView.systemOpen")
+                onTriggered: reader.openContextEntry(root.contextEntry.session, root.contextEntry.id,
+                    BrowserController.UseAssociation)
+            }
+        }
         CommandMenuItem {
             objectName: "contextEnterDirectory"
             text: qsTrId("ui.fb1eccfe14ea")

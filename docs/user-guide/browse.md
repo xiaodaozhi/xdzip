@@ -9,6 +9,8 @@ English | [简体中文](../zh-CN/user-guide/browse.md) | [繁體中文](../zh-T
 
 Double-click a file, press Enter, or choose **Open** from its menu. Supported text and images open in their built-in windows by default. Under **Settings → General**, choose separately whether text and images open with the built-in tools or the system. Both windows offer **Export** and **More → Open with associated application**. The associated application opens a temporary copy of the saved entry. **Save** in the built-in editor replaces the archive entry. Text larger than 16 MiB and text in read-only archives can be browsed and exported. [Temporary opening](../engineering/archive-opening.md)
 
+For a single open, right-click the file and choose **Open with → Open with built-in viewer** or **Open with → Open with associated application**.
+
 Archives open in tabs by default. Change the setting to open them in separate windows. An ordinary single-file ZIP/ZIP64 can index up to one million physical records. Large indexes load rows on demand. Disk-indexed ZIP archives can still support selected-file extraction, but whole-archive testing and modification are disabled. [Large archive limits](../engineering/large-index.md)
 
 ## View the archive comment
