@@ -653,6 +653,25 @@ class BrowserTest : public BrowserRequestTests {
         auto *editor = findVisual(viewer->contentItem(), "entryTextEditor");
         auto *confirm = viewer->findChild<QQuickWindow *>("entrySaveConfirmation");
         QVERIFY(editor && confirm);
+        QQmlComponent scaleChange(&engine);
+        scaleChange.setData(
+            "import QtQuick\nimport \"qrc:/xdzip/ui\" as Ui\n"
+            "QtObject { property real scale: 1; onScaleChanged: Ui.Theme.fontScale = scale }",
+            QUrl());
+        std::unique_ptr<QObject> appearance(scaleChange.create());
+        QVERIFY(appearance);
+        for (const double scale : {1., 1.25, 1.5}) {
+            QVERIFY(appearance->setProperty("scale", scale));
+            QRectF firstLine;
+            QVERIFY(QMetaObject::invokeMethod(editor, "positionToRectangle",
+                                              Q_RETURN_ARG(QRectF, firstLine), Q_ARG(int, 0)));
+            QCOMPARE(firstLine.y(), 6.);
+            auto *firstNumber = findVisual(viewer->contentItem(), "entryTextLineNumber1");
+            QVERIFY(firstNumber);
+            QCOMPARE(firstNumber->mapToScene(QPointF()).y(),
+                     editor->mapToScene(firstLine.topLeft()).y());
+        }
+        QVERIFY(appearance->setProperty("scale", 1.));
         const auto captures = qEnvironmentVariable("XDZIP_ENTRY_VIEWER_CAPTURE_DIR");
         if (!captures.isEmpty()) {
             QVERIFY(QTest::qWaitForWindowExposed(viewer));

@@ -255,6 +255,7 @@ QtObject {
     readonly property int mainMinimumHeight: 544
     readonly property int entryViewerTextWidth: 832
     readonly property int entryViewerTextHeight: 544
+    readonly property int entryViewerTextTopInset: 6
     readonly property int entryViewerImageWidth: 864
     readonly property int entryViewerImageHeight: 560
     readonly property int entryViewerMinimumWidth: 420

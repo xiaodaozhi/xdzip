@@ -10,6 +10,7 @@
   "entry_viewer": {
     "textWidth": 832,
     "textHeight": 544,
+    "textTopInset": 6,
     "imageWidth": 864,
     "imageHeight": 560,
     "minimumWidth": 420,

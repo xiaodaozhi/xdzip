@@ -458,6 +458,7 @@ Window {
                         }
                         delegate: Text {
                             required property var modelData
+                            objectName: "entryTextLineNumber" + modelData.number
                             x: 0
                             y: editor.positionToRectangle(modelData.position).y - root.editorScrollY
                             width: parent.width - Theme.mainStatusbarHorizontalInset
@@ -485,6 +486,7 @@ Window {
                         font.pixelSize: 14 * Theme.fontScale
                         color: Theme.text; selectionColor: Theme.accent; selectedTextColor: Theme.accentText
                         padding: Theme.mainStatusbarHorizontalInset
+                        topPadding: Theme.entryViewerTextTopInset
                         background: Rectangle { color: Theme.surface }
                         Accessible.name: qsTrId("entryView.textEditor")
                         Connections {
