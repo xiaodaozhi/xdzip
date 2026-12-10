@@ -14,6 +14,7 @@
     "entryView.confirmMessage": "儲存後將取代「%1」的原始檔案。",
     "entryView.discard": "不儲存",
     "entryView.save": "儲存",
+    "entryView.imageDimensions": "%1 × %2 像素",
     "entryView.zoomOut": "縮小",
     "entryView.zoomIn": "放大",
     "entryView.rotateLeft": "向左旋轉 90°",

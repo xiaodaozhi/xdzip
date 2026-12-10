@@ -734,17 +734,20 @@ class BrowserTest : public BrowserRequestTests {
     void entryImageViewerTitleActionsAndActualSize_data() {
         QTest::addColumn<QString>("language");
         QTest::addColumn<double>("scale");
-        QTest::newRow("zh-CN-standard") << QStringLiteral("zh-CN") << 1.;
-        QTest::newRow("en-US-enlarged") << QStringLiteral("en-US") << 1.5;
+        QTest::addColumn<QString>("format");
+        QTest::newRow("zh-CN-standard") << QStringLiteral("zh-CN") << 1. << QStringLiteral("JPEG");
+        QTest::newRow("en-US-enlarged") << QStringLiteral("en-US") << 1.5 << QStringLiteral("PNG");
     }
     void entryImageViewerTitleActionsAndActualSize() {
         QFETCH(QString, language);
         QFETCH(double, scale);
+        QFETCH(QString, format);
         const auto restoreLanguage = qScopeGuard([] { initializeUiText("zh-CN"); });
         QVERIFY(initializeUiText(language));
         QTemporaryDir fixture;
         QVERIFY(fixture.isValid());
-        const auto photo = fixture.filePath("Owned.png");
+        const auto filename = "Owned." + format.toLower();
+        const auto photo = fixture.filePath(filename);
         QImage image(1400, 1100, QImage::Format_RGB32);
         image.fill(QColor("#247bc2"));
         QVERIFY(image.save(photo));
@@ -774,17 +777,27 @@ class BrowserTest : public BrowserRequestTests {
         auto *document = controller->entryDocuments().constFirst();
         QVERIFY(document->imageView());
         QCOMPARE(document->imageSize(), image.size());
-        QCOMPARE(document->location(), QStringLiteral("owned.zip / Owned.png"));
+        QCOMPARE(document->location(), QStringLiteral("owned.zip / ") + filename);
         viewer->resize(viewer->minimumWidth(), viewer->minimumHeight());
         QTRY_VERIFY(viewer->property("compact").toBool());
         auto *left = findVisual(viewer->contentItem(), "entryRotateLeft");
         auto *right = findVisual(viewer->contentItem(), "entryRotateRight");
         auto *more = findVisual(viewer->contentItem(), "entryMore");
         auto *zoom = findVisual(viewer->contentItem(), "entryFooterZoom");
+        auto *type = findVisual(viewer->contentItem(), "entryFooterImageFormat");
+        auto *divider = findVisual(viewer->contentItem(), "entryFooterImageDivider");
+        auto *dimensions = findVisual(viewer->contentItem(), "entryFooterImageDimensions");
         QVERIFY(left && right && more && zoom);
+        QVERIFY(type && divider && dimensions && divider->isVisible());
+        QCOMPARE(type->property("text").toString(), format);
+        const auto expectedDimensions = language == "zh-CN" ? QStringLiteral("1400 × 1100 像素")
+                                                            : QStringLiteral("1400 × 1100 pixels");
+        QCOMPARE(dimensions->property("text").toString(), expectedDimensions);
+        QTRY_VERIFY(type->x() < divider->x() && divider->x() < dimensions->x());
         QVERIFY(left->isVisible() && right->isVisible() && more->isVisible());
         QVERIFY(QMetaObject::invokeMethod(left, "clicked"));
         QCOMPARE(viewer->property("turns").toInt(), 3);
+        QCOMPARE(dimensions->property("text").toString(), expectedDimensions);
         QVERIFY(QMetaObject::invokeMethod(right, "clicked"));
         QCOMPARE(viewer->property("turns").toInt(), 0);
         QVERIFY(QMetaObject::invokeMethod(more, "clicked"));

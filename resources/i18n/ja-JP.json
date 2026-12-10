@@ -14,6 +14,7 @@
     "entryView.confirmMessage": "保存すると「%1」の元の項目が置き換わります。",
     "entryView.discard": "保存しない",
     "entryView.save": "保存",
+    "entryView.imageDimensions": "%1 × %2 ピクセル",
     "entryView.zoomOut": "縮小",
     "entryView.zoomIn": "拡大",
     "entryView.rotateLeft": "左に90°回転",

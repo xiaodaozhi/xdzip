@@ -29,6 +29,7 @@ class EntryViewDocument : public QObject {
     Q_PROPERTY(QString newline READ newline NOTIFY pageChanged)
     Q_PROPERTY(QImage image READ image NOTIFY pageChanged)
     Q_PROPERTY(QSize imageSize READ imageSize NOTIFY pageChanged)
+    Q_PROPERTY(QString imageFormat READ imageFormat CONSTANT)
     Q_PROPERTY(bool imageView READ imageView CONSTANT)
     Q_PROPERTY(bool writable READ writable NOTIFY changed)
     Q_PROPERTY(bool canSave READ canSave NOTIFY changed)
@@ -69,6 +70,7 @@ class EntryViewDocument : public QObject {
     QSize imageSize() const {
         return m_image.size();
     }
+    QString imageFormat() const;
     bool imageView() const {
         return m_imageKind != 0;
     }

@@ -284,6 +284,13 @@ QString EntryViewDocument::encoding() const {
 QString EntryViewDocument::location() const {
     return QFileInfo(m_source.archive).fileName() + QStringLiteral(" / ") + m_source.path;
 }
+QString EntryViewDocument::imageFormat() const {
+    if (m_imageKind == 6)
+        return QStringLiteral("ICO/CUR");
+    if (m_imageKind == 12)
+        return QStringLiteral("HEIC/HEIF");
+    return QString::fromLatin1(ImagePreview::format(m_imageKind)).toUpper();
+}
 QString EntryViewDocument::newline() const {
     switch (m_newline) {
     case CrLf:

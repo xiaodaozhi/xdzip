@@ -14,6 +14,7 @@
     "entryView.confirmMessage": "Saving replaces the original entry at %1.",
     "entryView.discard": "Don’t save",
     "entryView.save": "Save",
+    "entryView.imageDimensions": "%1 × %2 pixels",
     "entryView.zoomOut": "Zoom out",
     "entryView.zoomIn": "Zoom in",
     "entryView.rotateLeft": "Rotate left 90°",
