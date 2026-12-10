@@ -20,6 +20,8 @@ Check that ZIP/ZIP64 with a large central directory and plain TAR with large nei
 
 ## Independent text and image windows
 
+In each file view, open **Open with** from the file context menu and use the keyboard to enter and leave the submenu. Check that it follows **Open** and is absent for folders. Exercise both overrides with the opposite preference, confirm the next default open still follows Settings, and check that unsupported content requested through the built-in tools displays an explanation.
+
 Open a regular entry by double-click, Enter and the context menu in both file views. Exercise extensionless text, custom extensions, invalid UTF-8, UTF-16 with BOM, mixed line endings, and editable and paged files around 16 MiB. Compare the archive entry and exported bytes after saving, cancelling and discarding. A failed save keeps the draft. A read-only editor closes directly. Exercise application and tab closure with several drafts.
 
 Verify actual size against source pixels, including high-DPI screens, a long image edge and a rotated image. Check fit, percentage, titlebar actions, overflow, accessibility names and **Open with associated application**, which receives the saved original. Check both independent opening preferences, the shared confirmation and native Windows, macOS and Ubuntu window decoration. Record unperformed native checks separately.

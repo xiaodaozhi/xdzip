@@ -840,19 +840,23 @@ void BrowserController::copySelection(bool includeArchivePath) {
     if (!names.empty())
         QGuiApplication::clipboard()->setText(names.join('\n'));
 }
-void BrowserController::openContextEntry(const QString &session, const QString &entry) {
+void BrowserController::openContextEntry(const QString &session, const QString &entry,
+                                         EntryOpenMode mode) {
     if (session != m_session || (m_busy && m_result.kind != RequestKind::ViewportPage) || !m_ready)
         return;
     for (int row : m_model.cachedRows()) {
         const auto *item = m_model.rowAt(row);
         const auto identity = item->navigationId.isEmpty() ? item->id : item->navigationId;
         if (identity == entry) {
-            enterDirectory(row);
+            activateRow(row, mode);
             return;
         }
     }
 }
 void BrowserController::enterDirectory(int row) {
+    activateRow(row, UsePreference);
+}
+void BrowserController::activateRow(int row, EntryOpenMode mode) {
     if (archiveMutationPending() || !m_ready || m_closing || m_browsingDetached ||
         m_deferredQuery || (m_busy && m_result.kind != RequestKind::ViewportPage))
         return;
@@ -862,18 +866,21 @@ void BrowserController::enterDirectory(int row) {
     if (m_busy) {
         // The page owns the intent. Replacing or cancelling this request also drops the intent.
         m_result.activation = *item;
+        m_result.activationMode = mode;
         return;
     }
-    activateEntry(*item);
+    activateEntry(*item, mode);
 }
-void BrowserController::activateEntry(const BrowserRow &item) {
+void BrowserController::activateEntry(const BrowserRow &item, EntryOpenMode mode) {
     if (!item.navigable) {
         if (!item.physical || item.directory || taskStarting() || m_closing || !runtimeAvailable())
             return;
         auto view = std::optional<EntryViewDocument::Source>{};
         const auto name = item.cells.value(0);
         const auto image = xdzip::reader::viewer_image_kind(name.toStdString()) != 0;
-        if (image ? m_openImagesInternally : m_openTextInternally) {
+        const bool builtInOnly = mode == UseBuiltIn;
+        const bool preferBuiltIn = image ? m_openImagesInternally : m_openTextInternally;
+        if (builtInOnly || (mode == UsePreference && preferBuiltIn)) {
             for (auto *document : entryDocuments()) {
                 if (document->m_source.session == m_session &&
                     document->m_source.entry == item.id) {
@@ -887,13 +894,16 @@ void BrowserController::activateEntry(const BrowserRow &item) {
                                              name,
                                              item.path,
                                              m_updateAllowed,
-                                             m_openTextInternally,
-                                             m_openImagesInternally,
+                                             builtInOnly || m_openTextInternally,
+                                             builtInOnly || m_openImagesInternally,
+                                             builtInOnly,
                                              {}};
         }
         submitEntryOpen(m_session, item.id, std::move(view));
         return;
     }
+    if (mode != UsePreference)
+        return;
     m_directory = item.navigationId.isEmpty() ? m_directoryPaths.value(item.path, item.id)
                                               : item.navigationId;
     m_location = item.path;
@@ -2525,6 +2535,7 @@ void BrowserController::finishRequest(const xdzip::reader::Event &event) {
     }
     if (m_result.kind == RequestKind::ViewportPage) {
         auto activation = std::move(m_result.activation);
+        const auto mode = m_result.activationMode;
         const bool current = m_result.error.isEmpty() && m_result.session == m_session &&
                              m_result.query == m_pageQuery &&
                              m_result.generation == m_pageGeneration &&
@@ -2539,7 +2550,7 @@ void BrowserController::finishRequest(const xdzip::reader::Event &event) {
             invalidateSnapshot();
         m_result = {};
         if (current && activation)
-            activateEntry(*activation);
+            activateEntry(*activation, mode);
         emit changed();
         QTimer::singleShot(0, this, &BrowserController::drainPage);
         return;

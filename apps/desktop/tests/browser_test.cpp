@@ -17803,12 +17803,26 @@ QtObject {
         controller->openPath(QStringLiteral(XDZIP_FIXTURES "/normal.zip"));
         QTRY_VERIFY_WITH_TIMEOUT(!controller->busy(), 5000);
         QVERIFY(QTest::qWaitForWindowExposed(window));
+        auto *menu = window->findChild<QObject *>("browserEntryMenu");
+        auto *openWith = window->findChild<QObject *>("contextOpenWith");
+        QVERIFY(menu && openWith);
+        QQuickItem *openWithRow = nullptr;
+        QVERIFY(QMetaObject::invokeMethod(menu, "itemAt", Q_RETURN_ARG(QQuickItem *, openWithRow),
+                                          Q_ARG(int, 1)));
+        QVERIFY(openWithRow && openWithRow->property("subMenu").value<QObject *>() == openWith);
+        QQuickItem *folder = nullptr;
+        QTRY_VERIFY((folder = findVisual(window->contentItem(), "entry-0-0")));
+        QTest::mouseClick(window, Qt::RightButton, Qt::NoModifier,
+                          folder->mapToScene(QPointF(80, folder->height() / 2)).toPoint());
+        QTRY_VERIFY(menu->property("visible").toBool());
+        QTRY_VERIFY(!openWithRow->isVisible());
+        QTRY_COMPARE(openWithRow->height(), 0);
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!menu->property("visible").toBool());
         controller->selectOnlyRow(2);
         controller->selectRow(3);
         QQuickItem *cell = nullptr;
         QTRY_VERIFY((cell = findVisual(window->contentItem(), "entry-2-0")));
-        auto *menu = window->findChild<QObject *>("browserEntryMenu");
-        QVERIFY(menu);
         QTest::mouseClick(window, Qt::RightButton, Qt::NoModifier,
                           cell->mapToScene(QPointF(80, cell->height() / 2)).toPoint());
         QTRY_VERIFY(menu->property("visible").toBool());
@@ -17823,7 +17837,17 @@ QtObject {
         QVERIFY(open && open->isVisible() && open->isEnabled());
         QTRY_COMPARE(open->y(), 0);
         QTRY_COMPARE(open->height(), 32);
-        QTRY_COMPARE(properties->y(), open->height());
+        QVERIFY(openWithRow->isVisible());
+        QTRY_COMPARE(openWithRow->y(), open->height());
+        QTRY_COMPARE(properties->y(), openWithRow->y() + openWithRow->height());
+        QVERIFY(menu->setProperty("currentIndex", 1));
+        openWithRow->forceActiveFocus(Qt::TabFocusReason);
+        QTest::keyClick(window, Qt::Key_Right);
+        QTRY_VERIFY(openWith->property("visible").toBool());
+        if (const auto audit = qEnvironmentVariable("XDZIP_OPEN_WITH_AUDIT"); !audit.isEmpty())
+            QVERIFY(visual_audit::save(window, audit, "entry-open-with"));
+        QTest::keyClick(window, Qt::Key_Left);
+        QTRY_VERIFY(!openWith->property("visible").toBool());
         QTest::keyClick(window, Qt::Key_Escape);
         QTRY_VERIFY(!menu->property("visible").toBool());
         cell->forceActiveFocus();
@@ -17856,6 +17880,63 @@ QtObject {
                                        "command-context-grid"));
         }
         QTest::keyClick(window, Qt::Key_Escape);
+    }
+
+    void explicitEntryOpenModeOverridesPreference() {
+        QTemporaryDir fixture;
+        QVERIFY(fixture.isValid());
+        const auto note = fixture.filePath("note");
+        const auto opaque = fixture.filePath("opaque.bin");
+        const QByteArray text("Open this as text\n");
+        const QByteArray binary("\0\1\2", 3);
+        const auto writeFixture = [](const QString &path, const QByteArray &bytes) {
+            QFile file(path);
+            return file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size();
+        };
+        QVERIFY(writeFixture(note, text));
+        QVERIFY(writeFixture(opaque, binary));
+        QQmlApplicationEngine engine;
+        engine.load(QUrl("qrc:/xdzip/ui/Browser.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *controller = engine.rootObjects().first()->findChild<BrowserController *>();
+        QVERIFY(controller);
+        controller->m_temporaryCacheOverride = fixture.filePath("private-cache");
+        controller->startCreation({note, opaque}, fixture.path(), "open-with.zip", 8, 6);
+        QTRY_VERIFY(controller->ready() && !controller->busy() && controller->archiveTotal() == 2);
+        const auto session = controller->sessionId();
+        const auto entry = controller->m_model.rowAt(0)->id;
+        const auto binaryEntry = controller->m_model.rowAt(1)->id;
+        QByteArray opened;
+        controller->m_fileOpener = [&](const QUrl &url) {
+            QFile file(url.toLocalFile());
+            if (!file.open(QIODevice::ReadOnly))
+                return false;
+            opened = file.readAll();
+            return true;
+        };
+        QSignalSpy ready(controller, &BrowserController::entryViewReady);
+        controller->setProperty("openTextInternally", true);
+        controller->openContextEntry(session, entry, BrowserController::UseAssociation);
+        QTRY_COMPARE(opened, text);
+        QTRY_VERIFY(!controller->busy());
+        QCOMPARE(ready.size(), 0);
+        QVERIFY(controller->property("openTextInternally").toBool());
+
+        controller->setProperty("openTextInternally", false);
+        controller->openContextEntry(session, entry, BrowserController::UseBuiltIn);
+        QTRY_COMPARE(ready.size(), 1);
+        QTRY_VERIFY(!controller->busy());
+        QCOMPARE(controller->entryDocuments().constFirst()->text(), QString::fromUtf8(text));
+        QVERIFY(!controller->property("openTextInternally").toBool());
+
+        controller->openContextEntry(session, binaryEntry, BrowserController::UseBuiltIn);
+        QTRY_COMPARE(ready.size(), 2);
+        QTRY_VERIFY(!controller->busy());
+        auto *document = ready.last().constFirst().value<EntryViewDocument *>();
+        QVERIFY(document);
+        QCOMPARE(document->message(), qtTrId("entryView.unsupported"));
+        QVERIFY(!document->writable());
+        QCOMPARE(opened, text);
     }
     void archiveEntryEditMenus_data() {
         QTest::addColumn<QString>("language");

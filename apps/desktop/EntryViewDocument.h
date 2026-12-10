@@ -46,6 +46,7 @@ class EntryViewDocument : public QObject {
         bool writable = false;
         bool text = false;
         bool images = false;
+        bool builtInOnly = false;
         std::shared_ptr<QTemporaryDir> workspace;
     };
     explicit EntryViewDocument(BrowserController *reader, Source source, QString file);

@@ -9,6 +9,7 @@ Menu {
     // custom backgrounds and disabled-reason rows. Operation windows are separate.
     popupType: Popup.Item
     focus: true
+    property bool commandVisible: true
     property Item returnFocusItem: null
     property Component footerComponent: null
     readonly property Item footerItem: footerLoader.item as Item
@@ -31,7 +32,10 @@ Menu {
     bottomPadding: padding + footerHeight
     margins: Theme.menuViewportInset + (parent?.Window.window?.WindowInsets.frameInset ?? 0)
     font.pixelSize: Theme.menuLabelSize
-    delegate: CommandMenuItem {}
+    delegate: CommandMenuItem {
+        id: command
+        commandVisible: (command.subMenu as CommandMenu)?.commandVisible ?? true
+    }
     function focusBoundary(last) {
         for (let index = last ? count - 1 : 0; last ? index >= 0 : index < count; index += last ? -1 : 1) {
             const item = itemAt(index) as MenuItem;

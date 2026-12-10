@@ -9,6 +9,8 @@
 
 Dê um clique duplo em um arquivo, pressione Enter ou escolha **Abrir** no menu. O texto e as imagens compatíveis abrem por padrão nas ferramentas integradas. Em **Configurações → Geral**, escolha separadamente como abrir textos e imagens. Ambas as janelas oferecem **Exportar** e **Mais ações → Abrir com o aplicativo associado**. O aplicativo associado recebe uma cópia temporária da entrada salva. **Salvar** no editor integrado substitui a entrada no arquivo compactado. Textos acima de 16 MiB e textos em arquivos compactados somente leitura podem ser consultados e exportados. [Abertura temporária](../engineering/archive-opening.md)
 
+Para escolher o modo apenas desta vez, clique com o botão direito no arquivo e escolha **Abrir com → Abrir com a ferramenta integrada** ou **Abrir com → Abrir com o aplicativo associado**.
+
 Por padrão, os arquivos compactados abrem em abas. Altere a configuração para abri-los em janelas separadas. Um ZIP/ZIP64 comum em arquivo único pode indexar até um milhão de registros físicos. Índices grandes carregam linhas sob demanda. Arquivos ZIP com índice em disco podem aceitar a extração de itens selecionados. A verificação do arquivo inteiro e as modificações ficam desativadas. [Limites de arquivos grandes](../engineering/large-index.md)
 
 ## Ver o comentário do arquivo
