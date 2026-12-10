@@ -24,6 +24,8 @@ Window {
     property bool wrapText: true
     property bool findVisible: false
     property bool findMiss: false
+    readonly property Flickable editorFlickable: editorView.contentItem as Flickable
+    readonly property real editorScrollY: editorFlickable ? editorFlickable.contentY : 0
     property bool fit: true
     property real selectedZoom: 1
     property int turns: 0
@@ -106,9 +108,10 @@ Window {
             return;
         editor.forceActiveFocus();
         editor.select(position, position + length);
-        editorView.contentItem.contentY = Math.max(0, Math.min(
-            editor.contentHeight - editorView.availableHeight,
-            editor.positionToRectangle(position).y - editorView.availableHeight / 3));
+        if (editorFlickable)
+            editorFlickable.contentY = Math.max(0, Math.min(
+                editor.contentHeight - editorView.availableHeight,
+                editor.positionToRectangle(position).y - editorView.availableHeight / 3));
     }
     onClosing: event => {
         event.accepted = closeApproved;
@@ -447,7 +450,7 @@ Window {
                         model: {
                             if (root.document.imageView)
                                 return [];
-                            const y = editorView.contentItem.contentY;
+                            const y = root.editorScrollY;
                             const revision = [editor.text, editor.contentHeight, editor.width, editor.cursorPosition];
                             return root.document.lineNumbers(editor.textDocument,
                                 editor.positionAt(0, y),
@@ -456,7 +459,7 @@ Window {
                         delegate: Text {
                             required property var modelData
                             x: 0
-                            y: editor.positionToRectangle(modelData.position).y - editorView.contentItem.contentY
+                            y: editor.positionToRectangle(modelData.position).y - root.editorScrollY
                             width: parent.width - Theme.mainStatusbarHorizontalInset
                             horizontalAlignment: Text.AlignRight
                             text: modelData.number

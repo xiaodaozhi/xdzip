@@ -442,7 +442,7 @@ Item {
                 document.editorClosed();
                 return;
             }
-            const viewer = entryViewer.createObject(root, { document: document });
+            const viewer = entryViewer.createObject(root, { document: document }) as Window;
             if (!viewer) {
                 document.editorClosed();
                 return;
