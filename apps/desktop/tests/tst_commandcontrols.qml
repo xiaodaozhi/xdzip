@@ -223,15 +223,21 @@ Item {
             keyClick(Qt.Key_Return);
             tryCompare(menu, "visible", false);
             compare(check.checked, true);
-            tryCompare(trigger, "activeFocus", false);
-            mouseClick(trigger);
+            tryCompare(trigger, "activeFocus", true);
+            // Selection must return focus so keyboard users can reopen the menu.
+            keyClick(Qt.Key_Space);
             tryCompare(menu, "visible", true);
             mouseClick(disabled);
             compare(disabledSpy.count, 0);
             verify(menu.visible);
             keyClick(Qt.Key_Escape);
             tryCompare(menu, "visible", false);
-            tryCompare(trigger, "activeFocus", false);
+            tryCompare(trigger, "activeFocus", true);
+            keyClick(Qt.Key_Space);
+            tryCompare(menu, "visible", true);
+            keyClick(Qt.Key_Escape);
+            tryCompare(menu, "visible", false);
+            tryCompare(trigger, "activeFocus", true);
         }
         function test_submenu_return_and_activation() {
             openWithKeyboard();
