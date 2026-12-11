@@ -11903,10 +11903,11 @@ QtObject {
         auto *firstOption = findVisual(popupContent, "createFormatOption-0");
         QVERIFY(firstOption);
         QTRY_COMPARE(firstOption->width(), popupContent->width());
-        auto *background = popup->property("background").value<QQuickItem *>();
-        QVERIFY(background);
-        QTRY_VERIFY(qAbs(scrollBar->mapToItem(background, QPointF(scrollBar->width(), 0)).x() -
-                         background->width() + 1) < .5);
+        auto *highlight = firstOption->property("background").value<QQuickItem *>();
+        auto *thumb = scrollBar->property("contentItem").value<QQuickItem *>();
+        QVERIFY(highlight && thumb);
+        QTRY_VERIFY(qAbs(thumb->mapToItem(highlight, QPointF(thumb->width(), 0)).x() -
+                         highlight->width()) < .5);
         const auto captures = qEnvironmentVariable("XDZIP_CREATE_CONTROLS_AUDIT");
         if (!captures.isEmpty()) {
             QVERIFY(QDir().mkpath(captures));
@@ -11925,8 +11926,7 @@ QtObject {
         QTRY_VERIFY(popupContent->property("contentY").toReal() > 0);
         QTest::keyClick(create, Qt::Key_Home);
         QTRY_VERIFY(qAbs(popupContent->property("contentY").toReal()) < 1);
-        auto *thumb = scrollBar->property("contentItem").value<QQuickItem *>();
-        QVERIFY(thumb && thumb->height() > 0);
+        QVERIFY(thumb->height() > 0);
         const auto from = thumb->mapToScene(QPointF(thumb->width() / 2, thumb->height() / 2));
         const auto to = scrollBar->mapToScene(
             QPointF(scrollBar->width() / 2, scrollBar->height() - thumb->height() / 2));

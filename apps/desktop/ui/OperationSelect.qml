@@ -165,7 +165,7 @@ ComboBox {
                 objectName: root.objectName + "ScrollBar"
                 // Keep the bar outside the clipped list, above the option rows.
                 parent: choices.parent
-                x: (parent?.width ?? 0) - width - Theme.operationControlSelectPopupScrollBarInset
+                x: choices.x + choices.width - width + rightPadding
                 y: choices.y
                 height: choices.height
                 z: 1
