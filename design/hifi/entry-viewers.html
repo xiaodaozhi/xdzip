@@ -87,6 +87,7 @@
   .tool.icon-action { width: 28px; height: 28px; padding: 0; border: 0; border-radius: 6.4px; background: transparent; cursor: pointer; }
   .icon-action:not(:disabled):hover { background: var(--control-hover); }
   .icon-action:not(:disabled):active { background: var(--control-pressed); }
+  .icon-action:disabled { opacity: .35; cursor: default; }
   .icon-action:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 1px; }
   .tool-separator, .status-separator { height: 16px; width: 1px; background: var(--border); margin: 0 3px; }
   .overflow-tools { position: relative; }
@@ -123,6 +124,9 @@
   .readonly { display: flex; align-items: center; gap: 6px; color: var(--secondary); }
   .readonly b { font-weight: 600; color: var(--text); }
   .entry-body { flex: 1; min-height: 0; }
+  .entry-loading { display: grid; place-content: center; justify-items: center; gap: 8px; color: var(--secondary); font-size: 12px; }
+  .entry-loading.image-loading { background: var(--sidebar); }
+  .entry-loading::before { content: ""; width: 18px; height: 18px; border: 2px solid var(--border); border-top-color: var(--accent-ink); border-radius: 50%; }
   .editor-body { position: relative; display: flex; flex-direction: column; }
   .text-body { display: grid; grid-template-columns: minmax(42px, max-content) minmax(0, 1fr); overflow: auto; }
   .find-panel {
@@ -261,6 +265,8 @@
   const states = [
     { id: "editor", title: "文本编辑器", description: "在标题栏保存包内修改，或将当前内容导出到磁盘。", theme: "light", width: 832, height: 544 },
     { id: "viewer", title: "图片查看器", description: "缩放和旋转浏览，导出原图。", theme: "dark", width: 864, height: 560 },
+    { id: "editor-loading", title: "文本加载中", description: "先显示文件名和归档路径，校验完成后在原窗口显示正文。", theme: "light", width: 832, height: 544 },
+    { id: "viewer-loading", title: "图片加载中", description: "先显示查看器和加载提示，完成后在原画布显示图片。", theme: "dark", width: 864, height: 560 },
     { id: "editor-menu", title: "文本编辑器更多操作", description: "可查找、替换、切换自动换行，或用关联程序打开。", theme: "light", width: 832, height: 544 },
     { id: "editor-find", title: "查找与替换", description: "查找栏显示当前命中与总数，可展开替换。窄窗中面板移到正文上方。", theme: "light", width: 832, height: 544 },
     { id: "editor-find-readonly", title: "只读查找", description: "在只读文本中查找与跳转。", theme: "light", width: 600, height: 544 },
@@ -281,8 +287,8 @@
     return `<img class="glyph" src="${assets}/svg/${theme}/${name}.svg" width="${size}" height="${size}" style="width:${size}px;height:${size}px" alt="">`;
   }
 
-  function iconAction(glyph, label) {
-    return `<button type="button" class="tool icon-action" title="${label}" aria-label="${label}">${glyph}</button>`;
+  function iconAction(glyph, label, disabled = false) {
+    return `<button type="button" class="tool icon-action" title="${label}" aria-label="${label}"${disabled ? " disabled" : ""}>${glyph}</button>`;
   }
 
   const saveGlyph = `<svg class="glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"
@@ -460,8 +466,19 @@
 
   function render(state) {
     const selectedTheme = theme || state.theme;
+    const loading = state.id.endsWith("-loading");
+    const imageLoading = state.id === "viewer-loading";
+    const filename = imageLoading ? "冰川湖.jpg" : "旅行清单.txt";
     const imageViewer = state.id === "viewer" || state.id === "viewer-menu";
-    const content = imageViewer ? viewer(selectedTheme, state.id === "viewer-menu" || showMenu) :
+    const disabledAction = (name, label) => iconAction(icon(name, selectedTheme), label, true);
+    const loadingActions = (imageLoading ? disabledAction("entry-zoom-out", "缩小") +
+      disabledAction("entry-zoom-in", "放大") + disabledAction("entry-rotate-left", "向左旋转") +
+      disabledAction("entry-rotate-right", "向右旋转") : "") +
+      disabledAction("task-export", "导出") + disabledAction("more", "更多操作");
+    const content = loading ? `${titlebar(filename, false, selectedTheme, loadingActions)}
+      ${sourcebar("北境旅行.zip", imageLoading ? "01 照片" : "02 文档", filename, selectedTheme)}
+      <div class="entry-body entry-loading${imageLoading ? " image-loading" : ""}" role="status">正在读取并校验…</div>
+      <footer class="statusbar"></footer>` : imageViewer ? viewer(selectedTheme, state.id === "viewer-menu" || showMenu) :
       state.id === "settings" ? settings(selectedTheme) : editor(state.id, selectedTheme);
     const kind = state.id === "settings" ? "settings" : "entry-window";
     return `<section class="review-panel" id="${state.id}" style="--window-width:${state.width}px;--window-height:${state.height}px">

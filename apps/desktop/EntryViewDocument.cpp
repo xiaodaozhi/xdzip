@@ -397,7 +397,8 @@ struct EntryViewDocument::FindState {
 
 EntryViewDocument::EntryViewDocument(BrowserController *reader, Source source, QString file)
     : QObject(reader), m_reader(reader), m_source(std::move(source)), m_file(std::move(file)),
-      m_originalFile(m_file) {
+      m_originalFile(m_file),
+      m_imageKind(xdzip::reader::viewer_image_kind(m_source.name.toStdString())) {
     connect(reader, &BrowserController::changed, this, &EntryViewDocument::updateSource);
 }
 
@@ -412,46 +413,61 @@ EntryViewDocument::~EntryViewDocument() {
 }
 
 void EntryViewDocument::load() {
-    entryWorker().start(
-        [guard = QPointer(this), source = m_source, path = m_file, current = m_current] {
-            if (!current->load())
-                return;
-            auto loaded = loadFile(path, source, *current);
-            if (!current->load())
-                return;
-            QMetaObject::invokeMethod(
-                QCoreApplication::instance(),
-                [guard, loaded = std::move(loaded)]() mutable {
-                    if (!guard)
-                        return;
-                    auto &doc = *guard;
-                    doc.m_size = loaded.size;
-                    doc.m_encoding = loaded.format;
-                    doc.m_newline = loaded.newline;
-                    doc.m_imageKind = loaded.kind;
-                    doc.m_message = doc.m_source.builtInOnly && !loaded.internal
-                                        ? qtTrId("entryView.unsupported")
-                                        : loaded.error;
-                    if (!loaded.image.isNull() &&
-                        loaded.image.sizeInBytes() <= ImageCacheBytes - residentImages) {
-                        doc.m_image = std::move(loaded.image);
-                        residentImages += doc.m_image.sizeInBytes();
-                    } else if (!loaded.image.isNull()) {
-                        doc.m_message = qtTrId("preview.imageBusy");
-                    }
-                    const bool readableText =
-                        loaded.internal && loaded.error.isEmpty() && !doc.imageView();
-                    doc.m_paged = readableText && loaded.size > EditableBytes;
-                    doc.m_editable = readableText && !doc.m_paged && doc.m_source.writable &&
-                                     loaded.newline != Mixed;
-                    doc.m_text = std::move(loaded.text);
-                    doc.m_pages = std::move(loaded.pages);
-                    if (doc.m_paged)
-                        doc.readPage(0);
-                    emit doc.ready(loaded.internal || doc.m_source.builtInOnly);
-                },
-                Qt::QueuedConnection);
-        });
+    entryWorker().start([guard = QPointer(this), source = m_source, path = m_file,
+                         current = m_current] {
+        if (!current->load())
+            return;
+        auto loaded = loadFile(path, source, *current);
+        if (!current->load())
+            return;
+        QMetaObject::invokeMethod(
+            QCoreApplication::instance(),
+            [guard, current, loaded = std::move(loaded)]() mutable {
+                if (!guard || !current->load())
+                    return;
+                auto &doc = *guard;
+                doc.m_size = loaded.size;
+                doc.m_encoding = loaded.format;
+                doc.m_newline = loaded.newline;
+                doc.m_message = doc.m_source.builtInOnly && !loaded.internal
+                                    ? qtTrId("entryView.unsupported")
+                                    : loaded.error;
+                if (!loaded.image.isNull() &&
+                    loaded.image.sizeInBytes() <= ImageCacheBytes - residentImages) {
+                    doc.m_image = std::move(loaded.image);
+                    residentImages += doc.m_image.sizeInBytes();
+                } else if (!loaded.image.isNull()) {
+                    doc.m_message = qtTrId("preview.imageBusy");
+                }
+                const bool readableText =
+                    loaded.internal && loaded.error.isEmpty() && !doc.imageView();
+                doc.m_paged = readableText && loaded.size > EditableBytes;
+                doc.m_editable = readableText && !doc.m_paged && doc.m_source.writable &&
+                                 loaded.newline != Mixed;
+                doc.m_text = std::move(loaded.text);
+                doc.m_pages = std::move(loaded.pages);
+                if (doc.m_paged)
+                    doc.readPage(0);
+                else
+                    emit doc.pageChanged();
+                doc.m_contentReady = readableText ? doc.m_message.isEmpty() : !doc.m_image.isNull();
+                doc.m_loading = false;
+                emit doc.changed();
+                emit doc.ready(loaded.internal || doc.m_source.builtInOnly);
+            },
+            Qt::QueuedConnection);
+    });
+}
+
+void EntryViewDocument::failLoading(const QString &error) {
+    if (!m_loading)
+        return;
+    m_current->store(false);
+    m_file.clear();
+    m_originalFile.clear();
+    m_loading = false;
+    m_message = error.isEmpty() ? qtTrId("entryView.readFailed") : error;
+    emit changed();
 }
 
 QString EntryViewDocument::encoding() const {
@@ -480,7 +496,7 @@ QString EntryViewDocument::newline() const {
     }
 }
 QString EntryViewDocument::readOnlyReason() const {
-    if (m_editable || imageView())
+    if (!m_contentReady || m_editable || imageView())
         return {};
     if (m_paged)
         return qtTrId("entryView.large");
@@ -536,7 +552,7 @@ bool EntryViewDocument::save(const QString &text) {
     return m_reader->writeEntryDocument(this, {}, false);
 }
 void EntryViewDocument::exportToDisk(const QString &text, QWindow *owner) {
-    if (m_busy)
+    if (m_busy || !fileAvailable())
         return;
     QFileDialog dialog;
     dialog.setAcceptMode(QFileDialog::AcceptSave);
@@ -550,6 +566,8 @@ void EntryViewDocument::exportToDisk(const QString &text, QWindow *owner) {
     m_reader->writeEntryDocument(this, dialog.selectedFiles().constFirst(), true);
 }
 void EntryViewDocument::openAssociated() {
+    if (!fileAvailable())
+        return;
     if (!m_reader->openEntryWithSystem(m_source.session, m_source.entry, m_expectedIdentity)) {
         m_message = qtTrId("entryView.sourceChanged");
         emit changed();
@@ -867,7 +885,10 @@ void EntryViewDocument::raise() {
     PopupPresentation::present(m_window, true);
 }
 void EntryViewDocument::editorClosed() {
+    m_current->store(false);
     m_window.clear();
+    if (m_loading)
+        m_reader->cancelEntryOpen(this);
     deleteLater();
 }
 void EntryViewDocument::closeDecision(bool accepted) {

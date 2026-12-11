@@ -10,23 +10,32 @@ bool BrowserController::submitEntryOpen(const QString &session, const QString &e
     if (!m_ready || m_closing || m_browsingDetached || m_busy || taskStarting() ||
         archiveMutationPending() || session != m_session || !entry.toULongLong())
         return false;
+    QPointer<EntryViewDocument> document;
+    if (view) {
+        document = new EntryViewDocument(this, std::move(*view));
+        emit entryViewOpening(document);
+        if (!document || !document->m_current->load())
+            return true;
+    }
     auto cache =
         m_temporaryCacheOverride.isEmpty()
             ? QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/opened-files"
             : m_temporaryCacheOverride;
-    if (!preparePrivateCache(cache)) {
+    const auto reportCacheFailure = [this, document] {
         m_message = explain("output_io");
+        if (document)
+            document->failLoading(m_message);
         emit changed();
         return false;
-    }
-    if (view) {
-        view->workspace = std::make_shared<QTemporaryDir>(cache + QStringLiteral("/viewer-XXXXXX"));
-        if (!view->workspace->isValid() || !preparePrivateCache(view->workspace->path())) {
-            m_message = explain("output_io");
-            emit changed();
-            return false;
-        }
-        cache = view->workspace->path();
+    };
+    if (!preparePrivateCache(cache))
+        return reportCacheFailure();
+    if (document) {
+        auto workspace = std::make_shared<QTemporaryDir>(cache + QStringLiteral("/viewer-XXXXXX"));
+        if (!workspace->isValid() || !preparePrivateCache(workspace->path()))
+            return reportCacheFailure();
+        cache = workspace->path();
+        document->m_source.workspace = std::move(workspace);
     }
     xdzip::reader::Command command{};
     command.kind = xdzip::reader::CommandKind::OpenEntry;
@@ -38,7 +47,8 @@ bool BrowserController::submitEntryOpen(const QString &session, const QString &e
     Result request;
     request.kind = RequestKind::Extraction;
     request.taskSession = command.session;
-    request.entryView = std::move(view);
+    if (document)
+        request.entryView = EntryOpen{document, document->m_source.workspace};
     submitPrepared(std::move(command), std::move(request));
     return true;
 }
@@ -99,36 +109,67 @@ bool BrowserController::writeEntryDocument(EntryViewDocument *document, const QS
 void BrowserController::trackEntryTask(quint64 task) {
     if (m_tasks.value(task).value("terminal").toBool())
         return;
-    if (m_result.entryView)
+    if (m_result.entryView && !m_entryReadTasks.contains(task)) {
         m_entryReadTasks.insert(task, *m_result.entryView);
+        if (!m_result.entryView->document)
+            cancelTask(QString::number(task));
+    }
     if (m_result.entryDocument)
         m_entryWriteTasks.insert(task, {m_result.entryDocument, m_result.entrySave});
+}
+void BrowserController::cancelEntryOpen(EntryViewDocument *document) {
+    if (m_result.entryView && m_result.entryView->document == document) {
+        m_result.entryView->document.clear();
+        if (m_waiting) {
+            m_result.entryView.reset();
+            cancel();
+            return;
+        }
+    }
+    for (auto it = m_entryReadTasks.begin(); it != m_entryReadTasks.end(); ++it) {
+        if (it->document != document)
+            continue;
+        it->document.clear();
+        cancelTask(QString::number(it.key()));
+        return;
+    }
 }
 bool BrowserController::finishEntryOpen(quint64 task, const QString &path, QStringList paths,
                                         QStringList identities) {
     const auto it = m_entryReadTasks.find(task);
     if (it == m_entryReadTasks.end())
         return false;
-    const auto source = *it;
+    const auto open = *it;
     m_entryReadTasks.erase(it);
-    if (m_closing || m_browsingDetached || m_session != source.session)
+    auto *document = open.document.data();
+    if (!document) {
+        m_tasks[task].remove("openPath");
         return true;
-    auto *document = new EntryViewDocument(this, source, path);
+    }
+    const auto session = document->m_source.session;
+    if (m_closing || m_browsingDetached || m_session != session) {
+        document->failLoading(qtTrId("entryView.sourceChanged"));
+        return true;
+    }
+    document->m_file = document->m_originalFile = path;
     document->m_archivePaths = std::move(paths);
     document->m_archiveIdentities = std::move(identities);
     connect(
-        document, &EntryViewDocument::ready, this, [this, document, task, source](bool internal) {
-            if (m_closing || m_browsingDetached || m_session != source.session || !internal) {
-                if (!m_closing && !m_browsingDetached && m_session == source.session && !internal) {
+        document, &EntryViewDocument::ready, this, [this, document, task, session](bool internal) {
+            const bool sourceActive = !m_closing && !m_browsingDetached && m_session == session;
+            if (!sourceActive || !internal) {
+                if (sourceActive) {
                     if (auto it = m_tasks.find(task); it != m_tasks.end())
                         it->insert("openAccepted", true);
-                    QTimer::singleShot(0, this,
-                                       [this, session = source.session, entry = source.entry] {
-                                           openEntryWithSystem(session, entry);
-                                       });
+                    QTimer::singleShot(0, this, [this, session, entry = document->m_source.entry] {
+                        openEntryWithSystem(session, entry);
+                    });
                     emit tasksChanged();
                 }
-                document->deleteLater();
+                if (document->presented())
+                    document->finalizeClose();
+                else
+                    document->editorClosed();
                 return;
             }
             if (auto it = m_tasks.find(task); it != m_tasks.end()) {
@@ -142,7 +183,9 @@ bool BrowserController::finishEntryOpen(quint64 task, const QString &path, QStri
 }
 void BrowserController::finishEntryTask(quint64 task, bool succeeded, const QString &error,
                                         quint64 replacement, const QString &identity) {
-    m_entryReadTasks.remove(task);
+    const auto open = m_entryReadTasks.take(task);
+    if (open.document)
+        open.document->failLoading(error.isEmpty() ? qtTrId("entryView.readFailed") : error);
     const auto [document, save] = m_entryWriteTasks.take(task);
     if (document)
         document->taskFinished(save, succeeded, error, replacement, identity);

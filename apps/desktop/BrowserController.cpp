@@ -375,6 +375,9 @@ BrowserController::BrowserController(QObject *parent)
         m_admissionRetry.stop();
         if (!graceful) {
             m_faulted = true;
+            for (auto *document : entryDocuments())
+                document->failLoading(explain("runtime_unavailable"));
+            m_entryReadTasks.clear();
             m_result = {};
             m_total = 0;
             m_session.clear();
@@ -882,7 +885,7 @@ void BrowserController::activateEntry(const BrowserRow &item, EntryOpenMode mode
         const bool preferBuiltIn = image ? m_openImagesInternally : m_openTextInternally;
         if (builtInOnly || (mode == UsePreference && preferBuiltIn)) {
             for (auto *document : entryDocuments()) {
-                if (document->m_source.session == m_session &&
+                if (document->m_current->load() && document->m_source.session == m_session &&
                     document->m_source.entry == item.id) {
                     document->raise();
                     return;
@@ -1634,6 +1637,9 @@ void BrowserController::cancel() {
     if (m_waiting) {
         m_admissionRetry.stop();
         m_waiting.reset();
+        if (m_result.entryView && m_result.entryView->document)
+            m_result.entryView->document->failLoading(explain("cancelled"));
+        m_result.entryView.reset();
         if (m_result.kind == RequestKind::Open) {
             beginCancelledOpenCleanup();
             return;
@@ -1930,6 +1936,8 @@ void BrowserController::start(const QString &path, const QString &password, bool
         if (m_waiting) {
             m_admissionRetry.stop();
             m_waiting.reset();
+            if (m_result.entryView && m_result.entryView->document)
+                m_result.entryView->document->failLoading(explain("cancelled"));
             auto latest = std::move(*m_deferredQuery);
             m_deferredQuery.reset();
             submitQuery(std::move(latest.command), std::move(latest.criteria));
@@ -2088,6 +2096,9 @@ void BrowserController::attemptSubmission() {
         }
         restoreQuery();
         m_message = explain(code);
+        if (m_result.entryView && m_result.entryView->document)
+            m_result.entryView->document->failLoading(m_message);
+        m_result.entryView.reset();
         if (m_result.entryDocument)
             m_result.entryDocument->taskFinished(m_result.entrySave, false, m_message);
         if (m_result.kind == RequestKind::ArchiveComment) {
@@ -2464,6 +2475,9 @@ void BrowserController::finishRequest(const xdzip::reader::Event &event) {
     if (!m_createdArchivesToOpen.isEmpty())
         QTimer::singleShot(0, this, &BrowserController::drainCreationUiWhenIdle);
     if (m_deferredQuery && eventText(event.error) != "source_changed") {
+        if (m_result.entryView && m_result.entryView->document && m_result.taskId.isEmpty() &&
+            !m_result.observedTask)
+            m_result.entryView->document->failLoading(explain("cancelled"));
         m_creationPreviewPending |= m_result.kind == RequestKind::InspectInputs;
         auto latest = std::move(*m_deferredQuery);
         m_deferredQuery.reset();
@@ -2601,6 +2615,7 @@ void BrowserController::finishRequest(const xdzip::reader::Event &event) {
     m_message = explain(m_result.error);
     if (m_result.startsTask()) {
         const bool extraction = m_result.kind == RequestKind::Extraction;
+        const bool openingEntry = m_result.entryView.has_value();
         const bool creating = m_result.isCreationTask();
         const bool updating = m_result.kind == RequestKind::ArchiveEdit;
         const bool savingComment = updating && m_archiveOperation == "comment";
@@ -2609,6 +2624,9 @@ void BrowserController::finishRequest(const xdzip::reader::Event &event) {
         if (creating)
             m_creationError = m_result.error.isEmpty() ? QString{} : m_message;
         const QString taskId = m_result.taskId;
+        if (m_result.entryView && m_result.entryView->document && taskId.isEmpty() &&
+            !m_result.observedTask)
+            m_result.entryView->document->failLoading(m_message);
         if (m_result.entryDocument && taskId.isEmpty())
             m_result.entryDocument->taskFinished(m_result.entrySave, false, m_message);
         if (updating && taskId.isEmpty()) {
@@ -2626,7 +2644,7 @@ void BrowserController::finishRequest(const xdzip::reader::Event &event) {
         emit changed();
         emit extractionChanged();
         emit tasksChanged();
-        if (extraction && !taskId.isEmpty())
+        if (extraction && !openingEntry && !taskId.isEmpty())
             emit extractionStarted(taskId);
         if (savingComment || savingEntry)
             return;

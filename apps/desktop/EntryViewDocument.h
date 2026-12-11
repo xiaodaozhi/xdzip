@@ -22,7 +22,7 @@ class BrowserController;
 class EntryViewDocument : public QObject {
     Q_OBJECT
     QML_ELEMENT
-    QML_UNCREATABLE("The archive reader creates verified entry documents")
+    QML_UNCREATABLE("The archive reader creates entry documents")
     Q_PROPERTY(QString filename READ filename CONSTANT)
     Q_PROPERTY(QString location READ location CONSTANT)
     Q_PROPERTY(QString text READ text NOTIFY pageChanged)
@@ -36,6 +36,9 @@ class EntryViewDocument : public QObject {
     Q_PROPERTY(bool canSave READ canSave NOTIFY changed)
     Q_PROPERTY(bool dirty READ dirty NOTIFY changed)
     Q_PROPERTY(bool busy READ busy NOTIFY changed)
+    Q_PROPERTY(bool loading READ loading NOTIFY changed)
+    Q_PROPERTY(bool fileAvailable READ fileAvailable NOTIFY changed)
+    Q_PROPERTY(bool contentReady READ contentReady NOTIFY changed)
     Q_PROPERTY(bool paged READ paged NOTIFY pageChanged)
     Q_PROPERTY(qint64 firstLineNumber READ firstLineNumber NOTIFY pageChanged)
     Q_PROPERTY(bool hasPrevious READ hasPrevious NOTIFY pageChanged)
@@ -56,7 +59,7 @@ class EntryViewDocument : public QObject {
         bool builtInOnly = false;
         std::shared_ptr<QTemporaryDir> workspace;
     };
-    explicit EntryViewDocument(BrowserController *reader, Source source, QString file);
+    explicit EntryViewDocument(BrowserController *reader, Source source, QString file = {});
     ~EntryViewDocument() override;
     void load();
     void taskFinished(bool save, bool succeeded, const QString &error, quint64 replacement = 0,
@@ -89,6 +92,15 @@ class EntryViewDocument : public QObject {
     }
     bool busy() const {
         return m_busy;
+    }
+    bool loading() const {
+        return m_loading;
+    }
+    bool fileAvailable() const {
+        return !m_loading && !m_originalFile.isEmpty();
+    }
+    bool contentReady() const {
+        return m_contentReady;
     }
     bool presented() const {
         return !m_window.isNull();
@@ -146,6 +158,7 @@ class EntryViewDocument : public QObject {
 
   private:
     friend class BrowserController;
+    void failLoading(const QString &error);
     bool prepareDraft(const QString &text);
     void showPage(qsizetype index, QString text);
     void readPage(qsizetype index);
@@ -156,7 +169,7 @@ class EntryViewDocument : public QObject {
     BrowserController *m_reader;
     Source m_source;
     QString m_file;
-    const QString m_originalFile;
+    QString m_originalFile;
     QStringList m_archivePaths, m_archiveIdentities;
     QString m_expectedIdentity;
     QPointer<QQuickWindow> m_window;
@@ -172,6 +185,7 @@ class EntryViewDocument : public QObject {
     std::unique_ptr<FindState> m_find;
     int m_encoding = 0, m_newline = 0, m_imageKind = 0;
     bool m_editable = false, m_paged = false, m_dirty = false, m_busy = false;
+    bool m_loading = true, m_contentReady = false;
     bool m_updatingFindHighlight = false;
     bool m_rebind = false;
 };

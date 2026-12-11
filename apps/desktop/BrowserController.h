@@ -438,6 +438,7 @@ class BrowserController : public QObject {
     void updateStarted(const QString &task);
     void archiveCommentLoaded(const QVariantMap &comment);
     void archiveCommentSaveChanged(const QVariantMap &task);
+    void entryViewOpening(EntryViewDocument *document);
     void entryViewReady(EntryViewDocument *document);
     void additionRequested(const QStringList &paths);
     void archiveTestStarted(const QString &task);
@@ -445,6 +446,7 @@ class BrowserController : public QObject {
     void tasksChanged();
 
   private:
+    friend class EntryViewDocument;
     friend class BrowserRequestTests;
     friend class BrowserTest;          // The native test suite injects a receiver-fault event.
     friend class UpdateControllerTest; // Controlled task states exercise the global update barrier.
@@ -479,6 +481,11 @@ class BrowserController : public QObject {
     struct QuickExtraction {
         QString target;
         bool createFolder = false;
+    };
+    struct EntryOpen {
+        QPointer<EntryViewDocument> document;
+        // A closing viewer must not remove a directory still owned by the runtime task.
+        std::shared_ptr<QTemporaryDir> workspace;
     };
     struct Result {
         RequestKind kind = RequestKind::None;
@@ -522,7 +529,7 @@ class BrowserController : public QObject {
         int viewportOffset = 0;
         std::optional<BrowserRow> activation;
         EntryOpenMode activationMode = UsePreference;
-        std::optional<EntryViewDocument::Source> entryView;
+        std::optional<EntryOpen> entryView;
         QPointer<EntryViewDocument> entryDocument;
         bool entrySave = false;
     };
@@ -551,12 +558,13 @@ class BrowserController : public QObject {
     bool submitEntryOpen(const QString &session, const QString &entry,
                          std::optional<EntryViewDocument::Source> view,
                          const QString &identity = {});
+    void cancelEntryOpen(EntryViewDocument *document);
     void trackEntryTask(quint64 task);
     bool finishEntryOpen(quint64 task, const QString &path, QStringList paths,
                          QStringList identities);
     void finishEntryTask(quint64 task, bool succeeded, const QString &error, quint64 replacement,
                          const QString &identity);
-    QHash<quint64, EntryViewDocument::Source> m_entryReadTasks;
+    QHash<quint64, EntryOpen> m_entryReadTasks;
     QHash<quint64, QPair<QPointer<EntryViewDocument>, bool>> m_entryWriteTasks;
     bool m_openTextInternally = false;
     bool m_openImagesInternally = false;

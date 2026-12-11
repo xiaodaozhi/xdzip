@@ -818,6 +818,129 @@ class BrowserTest : public BrowserRequestTests {
         QCOMPARE(retained.readAll(), QByteArray("saved when closing"));
     }
 
+    void entryViewerShowsBeforeLoading_data() {
+        QTest::addColumn<QString>("language");
+        QTest::addColumn<double>("scale");
+        QTest::addColumn<bool>("image");
+        QTest::addColumn<bool>("cancel");
+        QTest::addColumn<bool>("invalid");
+        QTest::newRow("large-text") << QStringLiteral("zh-CN") << 1.0 << false << false << false;
+        QTest::newRow("large-image") << QStringLiteral("en-US") << 1.5 << true << false << false;
+        QTest::newRow("close-while-loading")
+            << QStringLiteral("zh-CN") << 1.25 << false << true << false;
+        QTest::newRow("image-decode-fails")
+            << QStringLiteral("en-US") << 1.25 << true << false << true;
+    }
+
+    void entryViewerShowsBeforeLoading() {
+        QFETCH(QString, language);
+        QFETCH(double, scale);
+        QFETCH(bool, image);
+        QFETCH(bool, cancel);
+        QFETCH(bool, invalid);
+        const auto restoreLanguage = qScopeGuard([] { initializeUiText("zh-CN"); });
+        QVERIFY(initializeUiText(language));
+        QTemporaryDir fixture;
+        QVERIFY(fixture.isValid());
+        const QString filename = image ? "Sample.bmp" : "Sample.txt";
+        const auto path = fixture.filePath(filename);
+        const QSize dimensions(2048, 1536);
+        const QByteArray line("A line from a large archived text file.\n");
+        if (image && !invalid) {
+            QImage sample(dimensions, QImage::Format_RGB32);
+            // Exercise a large image without making its ZIP payload an expansion-limit fixture.
+            quint32 pixel = 1;
+            for (int y = 0; y < sample.height(); ++y) {
+                auto *row = reinterpret_cast<QRgb *>(sample.scanLine(y));
+                for (int x = 0; x < sample.width(); ++x) {
+                    pixel = pixel * 1664525u + 1013904223u;
+                    row[x] = qRgb(pixel >> 24, pixel >> 16, pixel >> 8);
+                }
+            }
+            QVERIFY(sample.save(path));
+        } else {
+            const auto bytes = invalid ? QByteArray("invalid bitmap") : line.repeated(450000);
+            QFile sample(path);
+            QVERIFY(sample.open(QIODevice::WriteOnly));
+            QCOMPARE(sample.write(bytes), bytes.size());
+        }
+
+        QQmlApplicationEngine engine;
+        engine.load(QUrl("qrc:/xdzip/ui/Browser.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        QQmlComponent appearance(&engine);
+        appearance.setData(
+            "import QtQuick\nimport \"qrc:/xdzip/ui\" as Ui\n"
+            "QtObject { property real scale: 1; onScaleChanged: Ui.Theme.fontScale = scale }",
+            QUrl());
+        const std::unique_ptr<QObject> theme(appearance.create());
+        QVERIFY(theme && theme->setProperty("scale", scale));
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(window);
+        auto *controller = window->findChild<BrowserController *>();
+        QVERIFY(controller);
+        controller->setProperty("openImagesInternally", true);
+        controller->setProperty("openTextInternally", true);
+        controller->m_temporaryCacheOverride = fixture.filePath("private-cache");
+        bool launched = false;
+        controller->m_fileOpener = [&](const QUrl &) {
+            launched = true;
+            return true;
+        };
+        controller->startCreation({path}, fixture.path(), "owned.zip", 8, 6);
+        QTRY_VERIFY2_WITH_TIMEOUT(controller->ready() && !controller->busy(),
+                                  qPrintable(controller->message()), 15000);
+
+        const auto captures = qEnvironmentVariable("XDZIP_ENTRY_VIEWER_CAPTURE_DIR");
+        QSignalSpy opened(controller, &BrowserController::entryViewOpening);
+        QSignalSpy ready(controller, &BrowserController::entryViewReady);
+        QSignalSpy extractionStarted(controller, &BrowserController::extractionStarted);
+        if (!captures.isEmpty() && !cancel && !invalid) {
+            connect(controller, &BrowserController::entryViewOpening, this,
+                    [&](EntryViewDocument *) {
+                        auto *viewer = window->findChild<QQuickWindow *>("entryViewerWindow");
+                        QVERIFY(viewer && QTest::qWaitForWindowExposed(viewer));
+                        const auto screenshot = image ? "image-loading.png" : "text-loading.png";
+                        QVERIFY(viewer->grabWindow().save(QDir(captures).filePath(screenshot)));
+                    });
+        }
+        controller->enterDirectory(0);
+        QCOMPARE(opened.size(), 1);
+        QCOMPARE(ready.size(), 0);
+        QCOMPARE(controller->entryDocuments().size(), 1);
+        auto *document = controller->entryDocuments().constFirst();
+        QVERIFY(document->loading() && !document->fileAvailable() && !document->writable());
+        QCOMPARE(document->imageView(), image);
+        QPointer<QQuickWindow> viewer = window->findChild<QQuickWindow *>("entryViewerWindow");
+        QVERIFY(viewer && viewer->isVisible());
+        QCOMPARE(viewer->title(), filename);
+        auto *loading = findVisual(viewer->contentItem(), "entryLoadingState");
+        auto *exportAction = findVisual(viewer->contentItem(), "entryExport");
+        QVERIFY(loading && loading->isVisible() && exportAction && !exportAction->isEnabled());
+        if (cancel) {
+            QVERIFY(viewer->close());
+            QTRY_VERIFY(viewer.isNull() && controller->entryDocuments().isEmpty());
+            QTRY_VERIFY(!controller->busy() && controller->activeTaskCount() == 0);
+            QCOMPARE(ready.size(), 0);
+        } else {
+            QTRY_VERIFY2_WITH_TIMEOUT(!document->loading(), qPrintable(document->message()), 15000);
+            QVERIFY2(ready.size() == 1, qPrintable(document->message()));
+            QCOMPARE(window->findChild<QQuickWindow *>("entryViewerWindow"), viewer.data());
+            QVERIFY(!document->loading() && !loading->isVisible());
+            QCOMPARE(document->contentReady(), !invalid);
+            if (invalid) {
+                QVERIFY(!document->message().isEmpty());
+            } else if (image) {
+                QCOMPARE(document->imageSize(), dimensions);
+            } else {
+                QVERIFY(document->paged() &&
+                        document->text().startsWith(QString::fromLatin1(line)));
+            }
+        }
+        QCOMPARE(extractionStarted.size(), 0);
+        QVERIFY(!launched);
+    }
+
     void entryImageSurfaceKeepsVisibleTiles_data() {
         QTest::addColumn<QSize>("size");
         QTest::addColumn<double>("zoom");
@@ -913,6 +1036,7 @@ class BrowserTest : public BrowserRequestTests {
         QVERIFY(viewer->isVisible());
         auto *document = controller->entryDocuments().constFirst();
         QVERIFY(document->imageView());
+        QTRY_VERIFY(!document->loading());
         QCOMPARE(document->imageSize(), image.size());
         QCOMPARE(document->location(), QStringLiteral("owned.zip / ") + filename);
         auto *surface = viewer->findChild<EntryImageSurface *>();
@@ -1056,7 +1180,7 @@ class BrowserTest : public BrowserRequestTests {
         QQuickWindow *viewer = nullptr;
         QTRY_VERIFY((viewer = window->findChild<QQuickWindow *>("entryViewerWindow")));
         auto *document = controller->entryDocuments().constFirst();
-        QVERIFY(document->writable());
+        QTRY_VERIFY(document->writable());
         auto *editor = findVisual(viewer->contentItem(), "entryTextEditor");
         auto *bar = findVisual(viewer->contentItem(), "entryFindBar");
         QVERIFY(editor && bar);
