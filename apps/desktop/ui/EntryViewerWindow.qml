@@ -444,16 +444,33 @@ Window {
                 Layout.fillHeight: true
                 spacing: 0
                 Rectangle {
+                    objectName: "entryTextLineGutter"
+                    readonly property int digits: String(root.document.firstLineNumber + editor.logicalLineCount - 1).length
                     Layout.fillHeight: true
-                    Layout.preferredWidth: Math.ceil(4 * editor.font.pixelSize)
+                    Layout.preferredWidth: Math.max(Theme.entryViewerLineNumberMinimumWidth,
+                        Math.ceil(digits * lineNumberMetrics.widestDigit)
+                        + Theme.entryViewerLineNumberLeftInset + Theme.mainStatusbarHorizontalInset)
                     color: Theme.canvas
                     clip: true
+                    FontMetrics {
+                        id: lineNumberMetrics
+                        font: editor.font
+                        readonly property real widestDigit: {
+                            if (font.pixelSize <= 0)
+                                return 0;
+                            let widest = 0;
+                            for (const digit of "0123456789")
+                                widest = Math.max(widest, advanceWidth(digit));
+                            return widest;
+                        }
+                    }
                     Repeater {
                         model: {
                             if (root.document.imageView)
                                 return [];
                             const y = root.editorScrollY;
-                            const revision = [editor.text, editor.contentHeight, editor.width, editor.cursorPosition];
+                            const revision = [root.document.firstLineNumber, editor.text,
+                                editor.contentHeight, editor.width, editor.cursorPosition];
                             return root.document.lineNumbers(editor.textDocument,
                                 editor.positionAt(0, y),
                                 editor.positionAt(editor.width, y + editorView.availableHeight));
@@ -495,6 +512,8 @@ Window {
                     TextArea {
                         id: editor
                         objectName: "entryTextEditor"
+                        property int logicalLineCount: 1
+                        onTextChanged: logicalLineCount = root.document.lineCount(textDocument)
                         text: root.document.text
                         textFormat: TextEdit.PlainText
                         readOnly: !root.document.writable || root.document.busy

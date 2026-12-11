@@ -121,13 +121,13 @@
   .readonly { display: flex; align-items: center; gap: 6px; color: var(--secondary); }
   .readonly b { font-weight: 600; color: var(--text); }
   .entry-body { flex: 1; min-height: 0; }
-  .text-body { display: grid; grid-template-columns: 42px minmax(0, 1fr); overflow: auto; }
+  .text-body { display: grid; grid-template-columns: minmax(42px, max-content) minmax(0, 1fr); overflow: auto; }
   .line-gutter, .text-lines {
     font-family: Consolas, "Microsoft YaHei UI", "PingFang SC", monospace;
     font-size: 14px; line-height: 26px; padding: 6px 0 16px; min-height: max-content;
   }
   .line-gutter {
-    text-align: right; padding-right: 11px; background: var(--sidebar);
+    text-align: right; padding-inline: 8px 14px; background: var(--sidebar);
     border-right: 1px solid var(--border); color: var(--secondary); font-size: 12px; user-select: none;
   }
   .text-lines div { padding-inline: 14px; white-space: pre-wrap; overflow-wrap: anywhere; min-height: 26px; }

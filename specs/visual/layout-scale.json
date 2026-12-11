@@ -12,6 +12,8 @@
     "textHeight": 544,
     "textTopInset": 6,
     "textBottomInset": 16,
+    "lineNumberMinimumWidth": 42,
+    "lineNumberLeftInset": 8,
     "imageWidth": 864,
     "imageHeight": 560,
     "minimumWidth": 420,

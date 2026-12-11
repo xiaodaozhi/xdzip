@@ -36,6 +36,7 @@ class EntryViewDocument : public QObject {
     Q_PROPERTY(bool dirty READ dirty NOTIFY changed)
     Q_PROPERTY(bool busy READ busy NOTIFY changed)
     Q_PROPERTY(bool paged READ paged NOTIFY pageChanged)
+    Q_PROPERTY(qint64 firstLineNumber READ firstLineNumber NOTIFY pageChanged)
     Q_PROPERTY(bool hasPrevious READ hasPrevious NOTIFY pageChanged)
     Q_PROPERTY(bool hasNext READ hasNext NOTIFY pageChanged)
     Q_PROPERTY(QString message READ message NOTIFY changed)
@@ -90,6 +91,7 @@ class EntryViewDocument : public QObject {
     bool paged() const {
         return m_paged;
     }
+    qint64 firstLineNumber() const;
     bool hasPrevious() const {
         return m_page > 0;
     }
@@ -107,6 +109,7 @@ class EntryViewDocument : public QObject {
     Q_INVOKABLE void page(bool forward);
     Q_INVOKABLE void findNext(const QString &query, int position);
     Q_INVOKABLE void cancelFind();
+    Q_INVOKABLE int lineCount(QQuickTextDocument *document) const;
     Q_INVOKABLE QVariantList lineNumbers(QQuickTextDocument *document, int first, int last) const;
     Q_INVOKABLE QPoint cursorLocation(QQuickTextDocument *document, int position) const;
     Q_INVOKABLE void attachWindow(QWindow *window);

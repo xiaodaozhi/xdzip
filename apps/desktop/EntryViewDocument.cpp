@@ -447,12 +447,20 @@ void EntryViewDocument::findNext(const QString &query, int position) {
             Qt::QueuedConnection);
     });
 }
+qint64 EntryViewDocument::firstLineNumber() const {
+    return m_paged ? m_pages.at(m_page).second : 1;
+}
+
+int EntryViewDocument::lineCount(QQuickTextDocument *document) const {
+    return document && document->textDocument() ? document->textDocument()->blockCount() : 1;
+}
+
 QVariantList EntryViewDocument::lineNumbers(QQuickTextDocument *document, int first,
                                             int last) const {
     QVariantList lines;
     if (!document || !document->textDocument())
         return lines;
-    const auto start = m_paged ? m_pages.at(m_page).second : 1;
+    const auto start = firstLineNumber();
     for (auto block = document->textDocument()->findBlock(first);
          block.isValid() && block.position() <= last; block = block.next()) {
         lines.append(
@@ -464,7 +472,7 @@ QPoint EntryViewDocument::cursorLocation(QQuickTextDocument *document, int posit
     if (!document || !document->textDocument())
         return {};
     const auto block = document->textDocument()->findBlock(position);
-    const auto start = m_paged ? m_pages.at(m_page).second : 1;
+    const auto start = firstLineNumber();
     return block.isValid()
                ? QPoint(position - block.position() + 1, int(start + block.blockNumber()))
                : QPoint{};

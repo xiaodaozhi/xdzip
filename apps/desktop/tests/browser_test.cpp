@@ -651,8 +651,9 @@ class BrowserTest : public BrowserRequestTests {
         QVERIFY(document->writable());
         QVERIFY(document->text().startsWith("xdzip"));
         auto *editor = findVisual(viewer->contentItem(), "entryTextEditor");
+        auto *gutter = findVisual(viewer->contentItem(), "entryTextLineGutter");
         auto *confirm = viewer->findChild<QQuickWindow *>("entrySaveConfirmation");
-        QVERIFY(editor && confirm);
+        QVERIFY(editor && gutter && confirm);
         auto *viewport = viewer->property("editorFlickable").value<QQuickItem *>();
         QVERIFY(viewport);
         QCOMPARE(editor->property("topPadding").toReal(), 0.);
@@ -689,7 +690,30 @@ class BrowserTest : public BrowserRequestTests {
             QVERIFY(viewer->grabWindow().save(QDir(captures).filePath("editor-scrolled.png")));
             QVERIFY(viewport->setProperty("contentY", start));
         }
+        QVERIFY(editor->setProperty("text", QStringLiteral("xdzip 实际解压 ").repeated(96)));
+        QTRY_VERIFY(editor->property("lineCount").toInt() > 1);
+        QTRY_COMPARE(gutter->width(), 42.);
+        const auto narrowGutter = gutter->width();
+
+        const auto longDraft = QStringLiteral("xdzip 实际解压\n").repeated(10000);
+        QVERIFY(editor->setProperty("text", longDraft));
+        QTRY_VERIFY(gutter->width() > narrowGutter);
+        const auto wideGutter = gutter->width();
+        QRectF lastLine;
+        QVERIFY(QMetaObject::invokeMethod(editor, "positionToRectangle",
+                                          Q_RETURN_ARG(QRectF, lastLine),
+                                          Q_ARG(int, int(longDraft.size()))));
+        QVERIFY(viewport->setProperty("contentY", lastLine.bottom() - viewport->height() + 16.));
+        QQuickItem *lastNumber = nullptr;
+        QTRY_VERIFY((lastNumber = findVisual(viewer->contentItem(), "entryTextLineNumber10001")));
+        QCOMPARE(gutter->width(), wideGutter);
+        const QFontMetricsF numberMetrics(lastNumber->property("font").value<QFont>());
+        QVERIFY(lastNumber->width() >= numberMetrics.horizontalAdvance(QStringLiteral("10001")));
+        if (!captures.isEmpty())
+            QVERIFY(viewer->grabWindow().save(QDir(captures).filePath("editor-wide-gutter.png")));
+
         QVERIFY(editor->setProperty("text", "first draft"));
+        QTRY_COMPARE(gutter->width(), 42.);
         document->setDirty(true);
         viewer->close();
         QTRY_VERIFY(confirm->isVisible());
@@ -858,7 +882,8 @@ class BrowserTest : public BrowserRequestTests {
         first.replace(first.size() - 3, 3, "nee");
         QCOMPARE(file.write(first), first.size());
         QCOMPARE(file.write("dle\r\n", 5), qint64(5));
-        for (int i = 0; i < 32; ++i)
+        QCOMPARE(file.write(QByteArray(chunk.size(), '\n')), chunk.size());
+        for (int i = 0; i < 31; ++i)
             QCOMPARE(file.write(chunk), chunk.size());
         QCOMPARE(file.write("\r\nlast line", 11), qint64(11));
         file.close();
@@ -873,6 +898,7 @@ class BrowserTest : public BrowserRequestTests {
         QVERIFY(ready.at(0).at(0).toBool());
         QVERIFY(document.paged());
         QVERIFY(!document.writable());
+        QCOMPARE(document.firstLineNumber(), qint64(1));
         QSignalSpy match(&document, &EntryViewDocument::matchFound);
         document.findNext("needle", 0);
         QTRY_COMPARE(match.size(), 1);
@@ -881,6 +907,7 @@ class BrowserTest : public BrowserRequestTests {
         QTRY_COMPARE(match.size(), 2);
         QVERIFY(document.hasPrevious());
         QVERIFY(!document.hasNext());
+        QCOMPARE(document.firstLineNumber(), qint64(524290));
         QVERIFY(document.text().endsWith("last line"));
     }
 
