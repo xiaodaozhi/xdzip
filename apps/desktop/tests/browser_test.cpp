@@ -726,7 +726,7 @@ class BrowserTest : public BrowserRequestTests {
         QCOMPARE(secondNumber->mapToScene(QPointF()).y(),
                  editor->mapToScene(secondLine.topLeft()).y());
 
-        const auto longDraft = QStringLiteral("xdzip 实际解压\n").repeated(10000);
+        const auto longDraft = QStringLiteral("xdzip 实际解压\n").repeated(100000);
         QVERIFY(editor->setProperty("text", longDraft));
         QTRY_VERIFY(gutter->width() > narrowGutter);
         const auto wideGutter = gutter->width();
@@ -735,11 +735,16 @@ class BrowserTest : public BrowserRequestTests {
                                           Q_RETURN_ARG(QRectF, lastLine),
                                           Q_ARG(int, int(longDraft.size()))));
         QVERIFY(viewport->setProperty("contentY", lastLine.bottom() - viewport->height() + 16.));
-        QQuickItem *lastNumber = nullptr;
-        QTRY_VERIFY((lastNumber = findVisual(viewer->contentItem(), "entryTextLineNumber10001")));
+        for (int line = 99999; line <= 100001; ++line) {
+            const auto digits = QString::number(line);
+            QQuickItem *label = nullptr;
+            QTRY_VERIFY(
+                (label = findVisual(viewer->contentItem(), "entryTextLineNumber" + digits)));
+            QCOMPARE(label->property("text").toString(), digits);
+            const QFontMetricsF numberMetrics(label->property("font").value<QFont>());
+            QVERIFY(label->width() >= numberMetrics.horizontalAdvance(digits));
+        }
         QCOMPARE(gutter->width(), wideGutter);
-        const QFontMetricsF numberMetrics(lastNumber->property("font").value<QFont>());
-        QVERIFY(lastNumber->width() >= numberMetrics.horizontalAdvance(QStringLiteral("10001")));
         if (!captures.isEmpty())
             QVERIFY(viewer->grabWindow().save(QDir(captures).filePath("editor-wide-gutter.png")));
 

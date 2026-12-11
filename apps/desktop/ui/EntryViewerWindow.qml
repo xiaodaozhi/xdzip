@@ -634,7 +634,7 @@ Window {
                                     y: rowY
                                     width: parent.width - 2 * Theme.entryViewerLineNumberHorizontalInset
                                     horizontalAlignment: Text.AlignRight
-                                    text: number
+                                    text: String(number)
                                     font: editor.font
                                     color: Theme.textSecondary
                                 }
