@@ -1,5 +1,6 @@
 import QtQuick
 import QtTest
+import Xdzip.Settings 1.0
 import "../ui" as Ui
 
 Item {
@@ -80,6 +81,44 @@ Item {
             task.taskStatus = "cancelled";
             compare(task.heading, "检查已取消");
             compare(outputSpy.count, 0);
+        }
+        function test_object_path_and_result_text_data() {
+            const cases = [];
+            for (const language of ["zh-CN", "en-US"])
+                for (const scale of [1, 1.25, 1.5])
+                    cases.push({tag: language + "-" + scale, language, scale});
+            return cases;
+        }
+        function test_object_path_and_result_text(data) {
+            const originalLanguage = AppSettings.language;
+            const originalDestination = task.destination;
+            const originalSummary = task.resultSummary;
+            const setLanguage = language => AppSettings.applyDetails(
+                AppSettings.savedTheme, AppSettings.savedTextScale, language, AppSettings.savedDensity,
+                AppSettings.recentEnabled, AppSettings.trayEnabled, AppSettings.openMode);
+            try {
+                verify(setLanguage(data.language));
+                Ui.Theme.fontScale = data.scale;
+                task.sampleData = false;
+                task.destination = "C:/Downloads/Archive-check/Diagnostics/2026/Windows-function-monitoring.zip";
+                const path = findChild(task, "taskDestinationCard").valueItem;
+                tryCompare(path, "truncated", true);
+                compare(path.elide, Text.ElideMiddle);
+                compare(path.lineCount, 1);
+                compare(path.Accessible.name, task.destination);
+
+                task.resultSummary = qsTrId("integrity.result").arg(123).arg(0);
+                task.taskStatus = "succeeded";
+                const result = findChild(task, "currentFileCard").valueItem;
+                compare(result.text, task.resultSummary);
+                compare(result.font.pixelSize, Math.round(12 * data.scale));
+                compare(result.elide, Text.ElideNone);
+                compare(path.lineCount, 1);
+            } finally {
+                task.destination = originalDestination;
+                task.resultSummary = originalSummary;
+                verify(setLanguage(originalLanguage));
+            }
         }
         function test_large_type_and_dark() {
             Ui.Theme.dark = true; Ui.Theme.fontScale = 2;

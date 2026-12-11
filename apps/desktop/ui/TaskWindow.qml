@@ -84,7 +84,14 @@ OperationWindow {
                     Layout.fillWidth: true
                     Layout.leftMargin: root.unit(Theme.operationProgressContentInset); Layout.rightMargin: root.unit(Theme.operationProgressContentInset)
                     Layout.bottomMargin: root.unit(12); spacing: root.unit(12)
-                    TaskPathCard { density: root.density; Layout.fillWidth: true; heading: root.checking ? qsTrId("ui.c0dbe7153a05") : root.creating ? qsTrId("ui.e31cccd7bba0") : qsTrId("ui.8d7e2c47b34e"); value: root.destination; iconSource: "qrc:/xdzip/assets/folder.png" }
+                    TaskPathCard {
+                        objectName: "taskDestinationCard"
+                        density: root.density; Layout.fillWidth: true
+                        singleLine: root.checking
+                        heading: root.checking ? qsTrId("ui.c0dbe7153a05") : root.creating ? qsTrId("ui.e31cccd7bba0") : qsTrId("ui.8d7e2c47b34e")
+                        value: root.destination
+                        iconSource: "qrc:/xdzip/assets/folder.png"
+                    }
                     Rectangle {
                         Layout.fillWidth: true; implicitHeight: progressColumn.implicitHeight + root.unit(38)
                         color: Theme.taskPanel; border.color: Theme.taskBorder; radius: Theme.controlRadius
@@ -199,6 +206,7 @@ OperationWindow {
                     TaskPathCard { density: root.density;
                         Layout.fillWidth: true; objectName: "currentFileCard"
                         singleLine: !root.terminal
+                        valueSize: Math.round(root.checking && root.terminal ? Theme.operationSupportFontSize : root.unit(Theme.operationPathFontSize))
                         heading: root.terminal ? root.checking ? qsTrId("ui.7c5569c38a3c") : qsTrId("ui.bb7ef73495dd") : qsTrId("ui.33e19add5200")
                         value: root.checking && root.terminal ? root.resultSummary : root.outcomeUncertain ? qsTrId("ui.e43731762133") : root.terminal ? root.resultSummary : root.currentFile
                         valueUserData: root.terminal ? root.resultSummary.length > 0 : !root.outcomeUncertain && root.currentFileUserData

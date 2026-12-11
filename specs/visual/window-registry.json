@@ -98,6 +98,7 @@
     "TaskWindow": {
       "parent": "OperationWindow",
       "role": "operation",
+      "integrity_text_policy": "完整性检查的对象路径使用单行中间省略，保留完整的文本和辅助功能名称。检查结果正文使用共享说明文字字号，默认 12 个逻辑像素，随辅助字号设置缩放并允许换行。",
       "width": "Theme.operationProgressWidth",
       "current_file_policy": "进行中的当前文件使用单行、中间省略，完整路径保留在文本数据与辅助功能名称中；相同状态和字号下路径长度不改变卡片或窗口高度。普通解压结果摘要仅显示 committedFiles 的数量；压缩结果摘要仅显示 N 个文件，普通压缩使用 outputParts，批量压缩使用成功任务数；批量解压同样按成功任务数显示 N 个文件，不拼接名称或容量。",
       "content_design": "design/hifi/screens/task-states.png",
