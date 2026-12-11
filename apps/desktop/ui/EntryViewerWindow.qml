@@ -449,7 +449,7 @@ Window {
                     Layout.fillHeight: true
                     Layout.preferredWidth: Math.max(Theme.entryViewerLineNumberMinimumWidth,
                         Math.ceil(digits * lineNumberMetrics.widestDigit)
-                        + Theme.entryViewerLineNumberLeftInset + Theme.mainStatusbarHorizontalInset)
+                        + 2 * Theme.entryViewerLineNumberHorizontalInset)
                     color: Theme.canvas
                     clip: true
                     FontMetrics {
@@ -478,9 +478,9 @@ Window {
                         delegate: Text {
                             required property var modelData
                             objectName: "entryTextLineNumber" + modelData.number
-                            x: 0
+                            x: Theme.entryViewerLineNumberHorizontalInset
                             y: editor.positionToRectangle(modelData.position).y - root.editorScrollY
-                            width: parent.width - Theme.mainStatusbarHorizontalInset
+                            width: parent.width - 2 * Theme.entryViewerLineNumberHorizontalInset
                             horizontalAlignment: Text.AlignRight
                             text: modelData.number
                             font: editor.font
