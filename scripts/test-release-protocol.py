@@ -70,7 +70,7 @@ class SingleRunReleaseWorkflowTests(unittest.TestCase):
         self.assertNotIn('prepare-source-delivery.py', workflow)
         self.assertNotIn('corresponding-source.tar.gz', workflow)
         self.assertNotIn('release-source', workflow)
-        self.assertIn('needs: [resolve, verify, contracts]', workflow)
+        self.assertIn('needs: [resolve, verify, native-sessions, contracts]', workflow)
         self.assertGreaterEqual(workflow.count('--notes-file "release-policy/release-notes/'), 2)
         self.assertIn('path: release-policy', workflow)
 
@@ -591,8 +591,8 @@ class NativeReleaseInputsTests(unittest.TestCase):
         (directory/'scripts').mkdir()
         shutil.copyfile(root/'scripts/ci-release.ps1', directory/'scripts/ci-release.ps1')
         shutil.copyfile(root/'scripts/ci-desktop.ps1', directory/'scripts/ci-desktop-source.ps1')
-        (directory/'scripts/ci-desktop.ps1').write_text('''param([switch]$ReleaseBuild)
-if (!$ReleaseBuild) { throw 'Missing release build mode' }
+        (directory/'scripts/ci-desktop.ps1').write_text('''param([switch]$ReleaseBuild, [switch]$SeparateNativeSessions)
+if (!$ReleaseBuild -or !$SeparateNativeSessions) { throw 'Missing separate release session mode' }
 $tokens = $null; $errors = $null
 $tree = [System.Management.Automation.Language.Parser]::ParseFile(
     (Join-Path $PSScriptRoot 'ci-desktop-source.ps1'), [ref]$tokens, [ref]$errors)
@@ -607,6 +607,7 @@ function Invoke-Checked {
     if ($LASTEXITCODE) { throw 'Fixture command failed' }
 }
 Invoke-Checked python @('scripts/desktop.py', 'build')
+Invoke-Checked python @('scripts/native_session_handoff.py', 'pack')
 Invoke-ReleaseComponentTests -Arguments @('--release-distribution')
 Invoke-Checked python @('scripts/desktop.py', 'package')
 New-Item -ItemType Directory -Force 'build/release-package' | Out-Null
@@ -679,28 +680,28 @@ if ($failed) { exit 1 }
         result, calls, directory = self.run_release('success')
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual([call['stage'] for call in calls], [
-            'build', 'scripts/prepare-rar-rust-fixtures.py', 'test', 'package',
-            'cli-package', 'scripts/release_handoff.py'])
-        test = calls[2]
+            'build', 'scripts/native_session_handoff.py', 'scripts/prepare-rar-rust-fixtures.py', 'test', 'package',
+            'cli-package', 'scripts/release_handoff.py', 'scripts/native_session_handoff.py'])
+        test = calls[3]
         sources = json.loads((directory/'build/release-rar-fixtures/sources.json').read_text())
         for name, value in sources['environment'].items():
             self.assertEqual(Path(test['environment'][name]), directory/value)
         self.assertEqual(test['environment']['XDZIP_RAR_FIXTURE_PASSWORD'], 'password')
         self.assertNotIn('--skip-rust', test['args'])
         self.assertIn('--release-distribution', test['args'])
-        self.assertEqual(calls[3]['environment'], calls[-1]['environment'])
-        self.assertEqual(calls[4]['args'][1:4], ['package', '--build-dir', 'build/desktop/cli'])
+        self.assertEqual(calls[4]['environment'], calls[-1]['environment'])
+        self.assertEqual(calls[5]['args'][1:4], ['package', '--build-dir', 'build/desktop/cli'])
         self.assertEqual((directory/'build/release-package/owned-cli.tar.gz').read_bytes(), b'owned CLI fixture')
 
     def test_fixture_preparation_failure_prevents_tests_and_packages(self):
         result, calls, _ = self.run_release('prepare-failure')
         self.assertNotEqual(result.returncode, 0)
-        self.assertEqual([call['stage'] for call in calls], ['build', 'scripts/prepare-rar-rust-fixtures.py'])
+        self.assertEqual([call['stage'] for call in calls], ['build', 'scripts/native_session_handoff.py', 'scripts/prepare-rar-rust-fixtures.py'])
 
     def test_rust_test_failure_restores_environment_and_prevents_packages(self):
         result, calls, _ = self.run_release('test-failure')
         self.assertNotEqual(result.returncode, 0)
-        self.assertEqual([call['stage'] for call in calls], ['build', 'scripts/prepare-rar-rust-fixtures.py', 'test'])
+        self.assertEqual([call['stage'] for call in calls], ['build', 'scripts/native_session_handoff.py', 'scripts/prepare-rar-rust-fixtures.py', 'test'])
 
 
 if __name__ == '__main__': unittest.main()
