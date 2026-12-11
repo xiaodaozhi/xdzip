@@ -655,7 +655,9 @@ class BrowserTest : public BrowserRequestTests {
         QVERIFY(editor && confirm);
         auto *viewport = viewer->property("editorFlickable").value<QQuickItem *>();
         QVERIFY(viewport);
+        QCOMPARE(editor->property("topPadding").toReal(), 0.);
         QCOMPARE(editor->property("bottomPadding").toReal(), 0.);
+        QCOMPARE(viewport->property("topMargin").toReal(), 6.);
         QCOMPARE(viewport->property("bottomMargin").toReal(), 16.);
         QQmlComponent scaleChange(&engine);
         scaleChange.setData(
@@ -669,7 +671,7 @@ class BrowserTest : public BrowserRequestTests {
             QRectF firstLine;
             QVERIFY(QMetaObject::invokeMethod(editor, "positionToRectangle",
                                               Q_RETURN_ARG(QRectF, firstLine), Q_ARG(int, 0)));
-            QCOMPARE(firstLine.y(), 6.);
+            QCOMPARE(editor->mapToItem(viewport, firstLine.topLeft()).y(), 6.);
             auto *firstNumber = findVisual(viewer->contentItem(), "entryTextLineNumber1");
             QVERIFY(firstNumber);
             QCOMPARE(firstNumber->mapToScene(QPointF()).y(),
@@ -680,6 +682,12 @@ class BrowserTest : public BrowserRequestTests {
         if (!captures.isEmpty()) {
             QVERIFY(QTest::qWaitForWindowExposed(viewer));
             QVERIFY(viewer->grabWindow().save(QDir(captures).filePath("editor.png")));
+            const auto start = viewport->property("contentY");
+            const auto lineHeight = editor->property("cursorRectangle").toRectF().height();
+            QVERIFY(lineHeight > 0);
+            QVERIFY(viewport->setProperty("contentY", lineHeight * 4.5));
+            QVERIFY(viewer->grabWindow().save(QDir(captures).filePath("editor-scrolled.png")));
+            QVERIFY(viewport->setProperty("contentY", start));
         }
         QVERIFY(editor->setProperty("text", "first draft"));
         document->setDirty(true);

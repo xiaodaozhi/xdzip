@@ -109,8 +109,8 @@ Window {
         editor.forceActiveFocus();
         editor.select(position, position + length);
         if (editorFlickable)
-            editorFlickable.contentY = Math.max(0, Math.min(
-                editor.contentHeight - editorView.availableHeight,
+            editorFlickable.contentY = Math.max(-editorFlickable.topMargin, Math.min(
+                editorFlickable.contentHeight + editorFlickable.bottomMargin - editorFlickable.height,
                 editor.positionToRectangle(position).y - editorView.availableHeight / 3));
     }
     onClosing: event => {
@@ -128,6 +128,8 @@ Window {
             editor.text = root.document.text;
             editor.textDocument.modified = false;
             editor.cursorPosition = 0;
+            if (root.editorFlickable)
+                root.editorFlickable.contentY = -root.editorFlickable.topMargin;
         }
         function onMatchFound(position, length) { root.showMatch(position, length); }
         function onCloseRequested() { root.beginClose(true); }
@@ -474,12 +476,21 @@ Window {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     clip: true
-                    // Keep the document-end spacing in the scrollable content.
-                    // TextArea.bottomPadding would also clip the visible text above the footer.
+                    // Vertical TextArea padding clips glyphs within the viewport.
+                    // Flickable margins reserve space only at the document edges.
+                    Binding {
+                        target: root.editorFlickable
+                        property: "topMargin"
+                        value: Theme.entryViewerTextTopInset
+                    }
                     Binding {
                         target: root.editorFlickable
                         property: "bottomMargin"
                         value: Theme.entryViewerTextBottomInset
+                    }
+                    Component.onCompleted: {
+                        if (root.editorFlickable)
+                            root.editorFlickable.contentY = -root.editorFlickable.topMargin;
                     }
                     TextArea {
                         id: editor
@@ -493,7 +504,7 @@ Window {
                         font.pixelSize: 14 * Theme.fontScale
                         color: Theme.text; selectionColor: Theme.accent; selectedTextColor: Theme.accentText
                         padding: Theme.mainStatusbarHorizontalInset
-                        topPadding: Theme.entryViewerTextTopInset
+                        topPadding: 0
                         bottomPadding: 0
                         background: Rectangle { color: Theme.surface }
                         Accessible.name: qsTrId("entryView.textEditor")

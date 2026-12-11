@@ -34,7 +34,7 @@
       "role": "entry-viewer",
       "width": "root.clientWidth + (linuxFrame.wayland ? 0 : 2 * root.shadowMargin)",
       "design": "design/hifi/entry-viewers.html",
-      "text_body_policy": "首行使用 layout-scale.json 中的正文顶部内边距，行号与正文共享首行位置和底部裁剪边界。文档末尾留白随正文滚动。",
+      "text_body_policy": "正文与行号共用上下裁剪边界，文档首尾留白随正文滚动，尺寸由 layout-scale.json 定义。",
       "reason": "按文件内容选择独立窗口尺寸，复用主窗标题栏、可调整边框和状态栏，右侧放置文件操作按钮"
     },
     "Browser": {
