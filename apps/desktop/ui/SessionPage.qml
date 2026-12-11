@@ -366,9 +366,7 @@ Item {
     readonly property real entryIconSize: Theme.mainFileIconSize
     function toggleInspector() {
         if (root.width < Theme.inspectorCollapseWidth) {
-            inspectorWindow.show();
-            inspectorWindow.raise();
-            inspectorWindow.requestActivate();
+            PopupPresentation.present(inspectorWindow, true);
         } else {
             inspectorWindow.close();
             extractWindow.close();
@@ -448,9 +446,7 @@ Item {
                 return;
             }
             document.attachWindow(viewer);
-            viewer.show();
-            viewer.raise();
-            viewer.requestActivate();
+            PopupPresentation.present(viewer, true);
         }
         onReadyToClose: if (!root.sessionManager)
             root.close()

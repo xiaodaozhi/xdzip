@@ -86,7 +86,7 @@ qt_add_qml_module(xdzip-ui-resources
     URI Xdzip.Settings VERSION 1.0
     DEPENDENCIES QtQuick
     OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/qml/Xdzip/Settings"
-    SOURCES PreviewImages.h PreviewImages.cpp ImagePreviewProcess.h ImagePreviewProcess.cpp UiPreferences.h UiPreferences.cpp WallpaperView.h WallpaperView.cpp UiFonts.h UiFonts.cpp WindowsFrame.h WindowsFrame.cpp LinuxFrame.h LinuxFrame.cpp BuildInfo.h BuildInfo.cpp)
+    SOURCES PreviewImages.h PreviewImages.cpp ImagePreviewProcess.h ImagePreviewProcess.cpp UiPreferences.h UiPreferences.cpp WallpaperView.h WallpaperView.cpp UiFonts.h UiFonts.cpp WindowsFrame.h WindowsFrame.cpp LinuxFrame.h LinuxFrame.cpp BuildInfo.h BuildInfo.cpp PopupPresentation.h PopupPresentation.cpp)
 # Compile the QML declared in the resource manifest ahead of first launch.
 # Keep the original source resources available for Qt's cache fallback.
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/ui.qrc")

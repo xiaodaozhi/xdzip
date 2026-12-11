@@ -17,6 +17,45 @@
 class SettingsPlacementTest : public QObject {
     Q_OBJECT
   private slots:
+    void popupRevealsAfterFirstSwap() {
+        QQmlApplicationEngine engine;
+        QQmlComponent component(&engine, QUrl("qrc:/xdzip/ui/SettingsWindow.qml"));
+        std::unique_ptr<QObject> object(component.create());
+        QVERIFY2(object, qPrintable(component.errorString()));
+        auto *window = qobject_cast<QQuickWindow *>(object.get());
+        QVERIFY(window);
+        const bool gated = QGuiApplication::platformName() == QStringLiteral("windows");
+
+        for (const qreal opacity : {1.0, 0.85}) {
+            window->setOpacity(opacity);
+            if (opacity < 1.0) {
+                // Reopen in the same event turn after canceling a pending show.
+                QVERIFY(QMetaObject::invokeMethod(window, "present"));
+                if (gated)
+                    QCOMPARE(window->opacity(), 0.0);
+                window->hide();
+                QCOMPARE(window->opacity(), opacity);
+            }
+            QSignalSpy swaps(window, &QQuickWindow::frameSwapped);
+            bool swappedBeforeReveal = false;
+            QObject observer;
+            connect(window, &QWindow::opacityChanged, &observer, [&](qreal value) {
+                if (value > 0)
+                    swappedBeforeReveal = !swaps.isEmpty();
+            });
+            QVERIFY(QMetaObject::invokeMethod(window, "present"));
+            QVERIFY(QMetaObject::invokeMethod(window, "present"));
+            if (gated)
+                QCOMPARE(window->opacity(), 0.0);
+            QTRY_VERIFY(!swaps.isEmpty());
+            QTRY_COMPARE(window->opacity(), opacity);
+            if (gated)
+                QVERIFY(swappedBeforeReveal);
+            QVERIFY(window->isVisible());
+            window->close();
+        }
+    }
+
     void trayWindowStaysInWorkArea_data() {
         QTest::addColumn<int>("screenIndex");
         QTest::addColumn<QString>("language");

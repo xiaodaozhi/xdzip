@@ -5,6 +5,7 @@
 #include <QPointer>
 #include <QQuickPaintedItem>
 #include <QQuickTextDocument>
+#include <QQuickWindow>
 #include <QString>
 #include <QStringList>
 #include <QTemporaryDir>
@@ -16,7 +17,6 @@
 #include <memory>
 
 class BrowserController;
-class QWindow;
 
 class EntryViewDocument : public QObject {
     Q_OBJECT
@@ -112,7 +112,7 @@ class EntryViewDocument : public QObject {
     Q_INVOKABLE int lineCount(QQuickTextDocument *document) const;
     Q_INVOKABLE QVariantList lineNumbers(QQuickTextDocument *document, int first, int last) const;
     Q_INVOKABLE QPoint cursorLocation(QQuickTextDocument *document, int position) const;
-    Q_INVOKABLE void attachWindow(QWindow *window);
+    Q_INVOKABLE void attachWindow(QQuickWindow *window);
     Q_INVOKABLE void editorClosed();
     Q_INVOKABLE void closeDecision(bool accepted);
     void requestCloseDecision();
@@ -141,7 +141,7 @@ class EntryViewDocument : public QObject {
     const QString m_originalFile;
     QStringList m_archivePaths, m_archiveIdentities;
     QString m_expectedIdentity;
-    QPointer<QWindow> m_window;
+    QPointer<QQuickWindow> m_window;
     std::shared_ptr<std::atomic_bool> m_current = std::make_shared<std::atomic_bool>(true);
     std::unique_ptr<QTemporaryFile> m_draft;
     std::unique_ptr<QTemporaryFile> m_savedCopy;

@@ -64,7 +64,10 @@ Item {
         batch: root.batchController
         onCancelRequested: batch.cancel()
         onDismissed: {
-            if (batch.active && !root.taskEntryAvailable) { quitWindow.present(); panel.show(); }
+            if (batch.active && !root.taskEntryAvailable) {
+                quitWindow.present();
+                PopupPresentation.present(panel, false);
+            }
             else { root.userHidden = true; Qt.callLater(() => root.dismissed()); }
         }
     }

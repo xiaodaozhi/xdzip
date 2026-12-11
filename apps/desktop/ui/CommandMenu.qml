@@ -53,6 +53,7 @@ Menu {
         // here would override the sibling the pointer just entered.
         const cascadingChild = (parent as MenuItem)?.subMenu === root;
         returnFocusItem = !cascadingChild && parent && parent.Window.window ? parent.Window.window.activeFocusItem : null;
+        (contentItem as ListView)?.forceLayout();
     }
     onClosed: {
         if (returnFocusItem && returnFocusItem.Window.window && returnFocusItem.Window.window.active && returnFocusItem.visible && returnFocusItem.enabled)

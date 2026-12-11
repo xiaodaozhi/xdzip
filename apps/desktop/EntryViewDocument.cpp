@@ -3,6 +3,7 @@
 #include "BrowserController.h"
 #include "ImagePreviewProcess.h"
 #include "NativeDialogPolicy.h"
+#include "PopupPresentation.h"
 #include "xdzip-qt-bridge/src/lib.rs.h"
 #include <QCoreApplication>
 #include <QDir>
@@ -504,19 +505,19 @@ void EntryViewDocument::updateSource() {
     }
     emit changed();
 }
-void EntryViewDocument::attachWindow(QWindow *window) {
+void EntryViewDocument::attachWindow(QQuickWindow *window) {
     m_window = window;
 #ifdef Q_OS_MACOS
-    if (auto *quick = qobject_cast<QQuickWindow *>(window))
-        integrateMacTitlebar(quick);
+    if (window)
+        integrateMacTitlebar(window);
 #endif
 }
 void EntryViewDocument::raise() {
-    if (m_window) {
+    if (!m_window)
+        return;
+    if (m_window->visibility() == QWindow::Minimized)
         m_window->show();
-        m_window->raise();
-        m_window->requestActivate();
-    }
+    PopupPresentation::present(m_window, true);
 }
 void EntryViewDocument::editorClosed() {
     m_window.clear();

@@ -87,6 +87,8 @@ ComboBox {
         onTriggered: root.activateOption(index)
     }
     popup: CommandMenu {
+        id: optionMenu
+        property bool modelAttached: false
         readonly property real viewportHeight: root.Window.height - 2 * (margins - Theme.menuViewportInset)
         // Keep the normal gap on either side of the field, including short windows.
         y: {
@@ -98,17 +100,21 @@ ComboBox {
         width: Math.max(root.width, Math.min(Math.ceil(root.widestOption) + Theme.menuIconSize + Theme.menuLabelInset * 3 + padding * 2,
             Theme.selectPopupMaxWidth / Theme.fontScale, root.Window.width - margins * 2))
         implicitHeight: Math.min(contentItem.implicitHeight + topPadding + bottomPadding, viewportHeight - 40)
-        onOpened: {
+        onAboutToShow: {
+            modelAttached = true;
             choices.currentIndex = root.currentIndex;
-            choices.positionViewAtIndex(root.currentIndex, ListView.Contain);
-            choices.forceActiveFocus(Qt.PopupFocusReason);
+            choices.forceLayout();
+            if (root.currentIndex >= 0)
+                choices.positionViewAtIndex(root.currentIndex, ListView.Contain);
         }
+        onOpened: choices.forceActiveFocus(Qt.PopupFocusReason)
+        onClosed: modelAttached = false
         contentItem: ListView {
             id: choices
             focus: true
             clip: true
             implicitHeight: contentHeight
-            model: root.popup.visible ? root.delegateModel : null
+            model: optionMenu.modelAttached ? root.delegateModel : null
             currentIndex: root.currentIndex
             // These delegates come from ComboBox.delegateModel, not Menu's
             // contentModel. Menu's item count is therefore empty: navigate this

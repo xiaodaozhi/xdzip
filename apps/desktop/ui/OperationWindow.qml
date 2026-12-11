@@ -55,8 +55,7 @@ Window {
     function present() {
         if (visible) {
             applyRequestedHeight();
-            raise();
-            requestActivate();
+            PopupPresentation.present(root, true);
             return;
         }
         // Reopening preserves view state and uses the owner's current display.
@@ -64,13 +63,12 @@ Window {
         // Select the display before constraining content to its actual work area.
         if (centerOnScreen) BuildInfo.centerOnScreen(root, owner);
         screenAvailableHeight = BuildInfo.availableScreenHeight(root);
+        PopupPresentation.polish(body);
         applyRequestedHeight();
         if (centerOnScreen) {
             BuildInfo.centerOnScreen(root, owner);
-            show();
+            PopupPresentation.present(root, true);
             BuildInfo.centerOnScreen(root, owner);
-            raise();
-            requestActivate();
             return;
         }
         const area = { x: Screen.virtualX, y: Screen.virtualY, width: Screen.desktopAvailableWidth, height: Screen.desktopAvailableHeight };
@@ -78,9 +76,7 @@ Window {
         const centerY = owner ? owner.y + owner.height / 2 : area.y + area.height / 2;
         x = Math.max(area.x, Math.min(centerX - width / 2, area.x + area.width - width));
         y = Math.max(area.y, Math.min(centerY - height / 2, area.y + area.height - height));
-        show();
-        raise();
-        requestActivate();
+        PopupPresentation.present(root, true);
     }
     function revealFocus(scroll: var) {
         const item = root.activeFocusItem;

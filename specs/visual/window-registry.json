@@ -5,6 +5,7 @@
   "empty_value_policy": "所有窗口的空值字段留白，不显示破折号占位；已有尺寸依据、密度和高保真入口保持不变。主窗口和独立属性窗口的修改日期显示到秒，列表仍只显示日期。",
   "footer_policy": "固定底栏只显示操作按钮。必要的说明放在可滚动正文末尾，字号与图标按 operation.support。历史原稿保留其原始布局，当前参考见 footer_design。",
   "footer_design": "design/hifi/screens/preflight-body-note-light.png",
+  "popup_presentation_policy": "操作窗口、独立属性窗和条目查看器在展示前准备现有布局。Windows 使用已同步并提交的 Qt Quick 帧揭示窗口，超时恢复正常显示。窗口内的菜单、选择列表和提示在打开阶段准备首屏布局；异步文件内容沿用各自的加载状态。系统原生对话框仍由系统呈现。",
   "windows": {
     "OperationWindow": {
       "parent": "Window",

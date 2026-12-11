@@ -14,6 +14,7 @@ Popup {
     readonly property int pageSize: Theme.welcomeRecentPageSize
     property int shownCount: 0
     property bool preparing: false
+    property bool rowsAttached: false
     readonly property bool hasMore: shownCount < paths.length
     readonly property real rowHeight: Theme.menuRowHeight
     readonly property int contentRowCount: preparing ? 1 : Math.max(1, shownCount + (hasMore ? 1 : 0))
@@ -102,12 +103,17 @@ Popup {
     onAboutToShow: {
         fitViewport();
         focusedIndex = -1;
+        rowsAttached = true;
         viewport.cancelFlick();
+        viewport.forceLayout();
         viewport.positionViewAtBeginning();
     }
     onOpened: navigationScope.forceActiveFocus(Qt.PopupFocusReason)
-    onClosed: if (focusReturn.visible && focusReturn.enabled && focusReturn.Window.window?.active)
-        focusReturn.forceActiveFocus(Qt.PopupFocusReason)
+    onClosed: {
+        rowsAttached = false;
+        if (focusReturn.visible && focusReturn.enabled && focusReturn.Window.window?.active)
+            focusReturn.forceActiveFocus(Qt.PopupFocusReason);
+    }
     onRowHeightChanged: if (visible)
         fitViewport()
     onContentRowCountChanged: if (visible)
@@ -117,6 +123,7 @@ Popup {
         function onRecentFontsPrepared() {
             if (root.visible && root.preparing) {
                 root.preparing = !UiFonts.prepareRecentFonts(root.paths, Theme.fontScale);
+                viewport.forceLayout();
                 viewport.positionViewAtBeginning();
             }
         }
@@ -140,7 +147,7 @@ Popup {
             objectName: "welcomeRecentList"
             width: parent.width
             height: root.viewportHeight
-            model: root.visible && !root.preparing && root.paths.length ? root.contentRowCount : 0
+            model: root.rowsAttached && !root.preparing && root.paths.length ? root.contentRowCount : 0
             currentIndex: -1
             keyNavigationEnabled: false
             reuseItems: true

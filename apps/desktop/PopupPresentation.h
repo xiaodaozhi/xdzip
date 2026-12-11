@@ -1,0 +1,17 @@
+#pragma once
+
+#include <QQuickItem>
+#include <QQuickWindow>
+#include <QtQml/qqmlregistration.h>
+
+class PopupPresentation : public QObject {
+    Q_OBJECT
+    QML_ELEMENT
+    QML_SINGLETON
+
+  public:
+    using QObject::QObject;
+
+    Q_INVOKABLE static void polish(QQuickItem *item);
+    Q_INVOKABLE static void present(QQuickWindow *window, bool activate);
+};

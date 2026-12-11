@@ -109,6 +109,22 @@ Item {
             }
             settings.close();
         }
+        function test_select_first_viewport_contains_selected_row() {
+            select.model = Array.from({length: 48}, (_, index) => "Option " + index);
+            select.currentIndex = 42;
+            for (let opening = 0; opening < 2; ++opening) {
+                select.popup.open();
+                const choices = select.popup.contentItem;
+                compare(choices.count, select.count);
+                const selected = choices.itemAtIndex(select.currentIndex);
+                verify(selected !== null);
+                verify(selected.y >= choices.contentY);
+                verify(selected.y + selected.height <= choices.contentY + choices.height);
+                select.popup.close();
+                tryCompare(select.popup, "visible", false);
+                compare(choices.count, 0);
+            }
+        }
         function test_input_selection_colors_data() {
             return [{tag:"light",dark:false}, {tag:"dark",dark:true}];
         }

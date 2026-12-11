@@ -69,6 +69,7 @@ ToolTip {
     }
     onAboutToShow: {
         if (!parent) return;
+        wrappedText.forceLayout();
         // A tooltip clamped over its owner causes a hover-leave/show loop near the top edge.
         const aboveFits = parent.mapToItem(null, 0, 0).y >= implicitHeight + Theme.menuGap + margins;
         y = aboveFits ? -implicitHeight - Theme.menuGap : parent.height + Theme.menuGap;
