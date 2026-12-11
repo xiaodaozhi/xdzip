@@ -104,9 +104,10 @@ class SessionHandoffTests(unittest.TestCase):
         review = self.build / 'review'
         review.mkdir()
         run = {'cases': native.CASES, 'exit_code': 0, 'timed_out': False}
-        shell = {'exit_code': 0, 'timed_out': False}
+        shell = {'cases': native.SHELL_CASES, 'exit_code': 0, 'timed_out': False}
         report = {'status': 'passed', 'shell_status': 'passed', 'timed_out': False,
-                  'cases': native.CASES, 'native_plugin': 'windows', 'browser_runs': [run], 'shell_run': shell}
+                  'cases': native.CASES, 'native_plugin': 'windows', 'browser_runs': [run],
+                  'shell_cases': native.SHELL_CASES, 'shell_run': shell}
         output = review / 'native-sessions.json'
         output.write_text(json.dumps(report))
         handoff.attest('windows')
@@ -122,6 +123,41 @@ class SessionHandoffTests(unittest.TestCase):
         output.write_text(json.dumps(report))
         with self.assertRaisesRegex(ValueError, 'failed or timed out'):
             handoff.attest('windows')
+
+    def test_intel_attestation_rejects_missing_or_failed_shell_group(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location('native_sessions', Path(__file__).with_name('check-native-sessions.py'))
+        native = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(native)
+        self.input.mkdir(parents=True)
+        (self.root / 'scripts').mkdir()
+        shutil.copyfile(Path(__file__).with_name('check-native-sessions.py'), self.root / 'scripts/check-native-sessions.py')
+        (self.input / 'receipt.json').write_text(json.dumps({**self.identity('macos-intel'),
+                                                             'package_sha256': 'b' * 64,
+                                                             'archive_sha256': 'a' * 64}))
+        review = self.build / 'review'
+        review.mkdir()
+        def run(cases): return {'cases': cases, 'exit_code': 0, 'timed_out': False}
+        browser = [run(native.CASES[a:b]) for a, b in ((0, 7), (7, 15), (15, 17), (17, 18), (18, None))]
+        shell = [run(native.SHELL_CASES[a:b]) for a, b in ((0, 5), (5, 6), (6, None))]
+        cocoa = [run(cases) for cases in (native.COCOA_CONFLICT_CASES, native.COCOA_RESTORE_CASES, native.COCOA_ENTRY_CASES)]
+        report = {'status': 'passed', 'shell_status': 'passed', 'timed_out': False,
+                  'cases': native.CASES, 'native_plugin': 'cocoa', 'browser_runs': browser,
+                  'shell_cases': native.SHELL_CASES, 'shell_run': run(native.SHELL_CASES),
+                  'shell_runs': shell, 'cocoa_runs': cocoa}
+        output = review / 'native-sessions.json'
+        output.write_text(json.dumps(report))
+        handoff.attest('macos-intel')
+        shutil.rmtree(self.build / 'session-verified')
+        report['shell_runs'] = shell[:-1]
+        output.write_text(json.dumps(report))
+        with self.assertRaisesRegex(ValueError, 'shell groups'):
+            handoff.attest('macos-intel')
+        report['shell_runs'] = shell
+        report['shell_runs'][1]['timed_out'] = True
+        output.write_text(json.dumps(report))
+        with self.assertRaisesRegex(ValueError, 'failed or timed out'):
+            handoff.attest('macos-intel')
 
     def test_gate_rejects_stale_or_failed_platform(self):
         for system, label in release_handoff.HANDOFF_OS.items():

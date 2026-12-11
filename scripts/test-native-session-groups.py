@@ -63,6 +63,40 @@ class NativeSessionGroupsTest(unittest.TestCase):
             self.assertEqual(log.read_text(encoding='utf-8').count('group log'), 5)
             self.assertEqual(log.with_suffix('.console.log').read_text(encoding='utf-8').count('console log'), 5)
 
+    def test_intel_shell_groups_keep_every_case_and_independent_deadlines(self):
+        calls = []
+
+        def run_cases(executable, cases, log, env, timeout):
+            calls.append((list(cases), timeout))
+            log.write_text('group log\n', encoding='utf-8')
+            log.with_suffix('.console.log').write_text('console log\n', encoding='utf-8')
+            return {'cases': cases, 'log': log.name, 'exit_code': 0, 'timed_out': False}
+
+        with tempfile.TemporaryDirectory() as directory, \
+             patch.object(sessions.sys, 'platform', 'darwin'), \
+             patch.object(sessions.platform, 'machine', return_value='x86_64'), \
+             patch.object(sessions, 'run_cases', side_effect=run_cases):
+            log = Path(directory) / 'shell-native.log'
+            runs = sessions.shell_runs(Path('shell'), sessions.SHELL_CASES, log, {})
+            self.assertEqual(len(runs), 3)
+            self.assertEqual([case for group, _ in calls for case in group], sessions.SHELL_CASES)
+            self.assertEqual([timeout for _, timeout in calls], [90, 90, 90])
+            self.assertEqual(calls[1][0], ['trayLossDoesNotReopenClosedResults'])
+            self.assertEqual(log.read_text(encoding='utf-8').count('group log'), 3)
+            self.assertEqual(log.with_suffix('.console.log').read_text(encoding='utf-8').count('console log'), 3)
+
+    def test_other_platforms_keep_single_shell_invocation(self):
+        for system, machine in (('win32', 'AMD64'), ('linux', 'x86_64'), ('darwin', 'arm64')):
+            with self.subTest(system=system), tempfile.TemporaryDirectory() as directory, \
+                 patch.object(sessions.sys, 'platform', system), \
+                 patch.object(sessions.platform, 'machine', return_value=machine), \
+                 patch.object(sessions, 'run_cases', return_value={'exit_code': 0}) as run:
+                result = sessions.shell_runs(Path('shell'), sessions.SHELL_CASES, Path(directory) / 'shell.log', {})
+                self.assertEqual(result, [{'exit_code': 0}])
+                self.assertEqual(run.call_count, 1)
+                self.assertEqual(run.call_args.args[1], sessions.SHELL_CASES)
+                self.assertEqual(run.call_args.args[4], 90)
+
     def test_probe_rejects_skipped_or_missing_data_rows(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

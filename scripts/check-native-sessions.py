@@ -29,6 +29,11 @@ CASES = ['windowHoverEndsBeforeRestore', 'windowHoverSensorsEndBeforeRestore',
          'directoryContextExpansionReasons',
          'globalWaitForExitDoesNotCloseACompletedPageEarly']
 PLATFORM_CASES = {'linux': ['linuxMainFrameOutline'], 'win32': [], 'darwin': []}
+SHELL_CASES = ['shellLayoutMatrix', 'shellSettingsAccessibleActionsUpdateTheRealModel',
+               'hostHasNoMainWindowAndDeduplicates', 'independentPasswordRetry',
+               'independentTaskLifecycle', 'trayLossDoesNotReopenClosedResults',
+               'ordinaryTaskTrayLossKeepsPromptAndHiddenMain',
+               'trayLossRestoresOnlyActiveTaskWithoutOtherEntry']
 COCOA_CONFLICT_CASES = ['moveConflictsUseFileActionsAndAccessibleApplyAll', 'nativeQuitMenuWithoutTask',
                         'nativeTransitionObserverFollowsSurfaceRecreation']
 COCOA_RESTORE_CASES = ['cocoaMinimizeDuringFullscreenRestore']
@@ -82,6 +87,21 @@ def browser_runs(executable, cases, log, env):
     return runs
 
 
+
+def shell_runs(executable, cases, log, env):
+    if sys.platform != 'darwin' or platform.machine() != 'x86_64':
+        return [run_cases(executable, cases, log, env, 90)]
+    matrix = cases.index('trayLossDoesNotReopenClosedResults')
+    groups = (('main', cases[:matrix]), ('tray-matrix', cases[matrix:matrix + 1]),
+              ('recovery', cases[matrix + 1:]))
+    runs = [run_cases(executable, group, log.with_name(f'{log.stem}-{name}.log'), env, 90)
+            for name, group in groups]
+    for suffix in ('.log', '.console.log'):
+        combined = '\n'.join(log.with_name(run['log']).with_suffix(suffix).read_text(encoding='utf-8') for run in runs)
+        log.with_suffix(suffix).write_text(combined, encoding='utf-8')
+    return runs
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--tests', type=Path, required=True)
@@ -120,13 +140,14 @@ def main():
         if args.shell_tests and not failed:
             shell_log = output.with_name('shell-native.log')
             shell_env = dict(env, XDZIP_SHELL_CAPTURE_DIR=str(output.parent/'shell-native-scenes'))
-            shell_cases = ['shellLayoutMatrix', 'shellSettingsAccessibleActionsUpdateTheRealModel',
-                           'hostHasNoMainWindowAndDeduplicates', 'independentPasswordRetry',
-                           'independentTaskLifecycle', 'trayLossDoesNotReopenClosedResults',
-                           'ordinaryTaskTrayLossKeepsPromptAndHiddenMain',
-                           'trayLossRestoresOnlyActiveTaskWithoutOtherEntry']
-            shell_result = run_cases(args.shell_tests, shell_cases, shell_log, shell_env, 90)
-            report['shell_cases'] = shell_cases
+            shell_results = shell_runs(args.shell_tests, SHELL_CASES, shell_log, shell_env)
+            shell_result = shell_results[0] if len(shell_results) == 1 else {
+                'cases': SHELL_CASES, 'log': shell_log.name,
+                'exit_code': next((run['exit_code'] for run in shell_results if run['exit_code']), 0),
+                'timed_out': any(run['timed_out'] for run in shell_results),
+                'elapsed_ms': sum(run['elapsed_ms'] for run in shell_results)}
+            report['shell_cases'] = SHELL_CASES
+            report['shell_runs'] = shell_results
             report['shell_status'] = 'failed' if shell_result['exit_code'] else 'passed'
             report['shell_run'] = shell_result
             report['timed_out'] |= shell_result['timed_out']

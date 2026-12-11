@@ -418,8 +418,7 @@ jobs:
           path: |
             build/review/native-sessions*.json
             build/review/native-sessions*.log
-            build/review/shell-native.log
-            build/review/shell-native.console.log
+            build/review/shell-native*.log
           retention-days: 30
 
   verify:

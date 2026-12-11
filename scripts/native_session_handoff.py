@@ -191,7 +191,14 @@ def attest(system):
             or report.get('native_plugin') != {'win32': 'windows', 'linux': 'xcb', 'darwin': 'cocoa'}[platform_key]
             or len(runs) != expected_count or sum((run['cases'] for run in runs), []) != cases):
         raise ValueError('Incomplete native-session coverage')
-    extra = [report['shell_run']]
+    if report.get('shell_cases') != native.SHELL_CASES:
+        raise ValueError('Incomplete native shell coverage')
+    shell_groups = report.get('shell_runs', [report['shell_run']])
+    if (report['shell_run']['cases'] != native.SHELL_CASES
+            or len(shell_groups) != (3 if system == 'macos-intel' else 1)
+            or sum((run['cases'] for run in shell_groups), []) != native.SHELL_CASES):
+        raise ValueError('Incomplete native shell groups')
+    extra = [report['shell_run'], *shell_groups]
     if platform_key == 'darwin':
         cocoa = report['cocoa_runs']
         if [run['cases'] for run in cocoa] != [native.COCOA_CONFLICT_CASES, native.COCOA_RESTORE_CASES,
