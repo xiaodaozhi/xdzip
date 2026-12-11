@@ -54,12 +54,14 @@ class NativeSessionGroupsTest(unittest.TestCase):
              patch.object(sessions, 'run_cases', side_effect=run_cases):
             log = Path(directory) / 'native-sessions.log'
             runs = sessions.browser_runs(Path('browser'), sessions.CASES, log, {})
-            self.assertEqual(len(runs), 4)
+            self.assertEqual(len(runs), 5)
             self.assertEqual([case for group, _ in calls for case in group], sessions.CASES)
-            self.assertEqual([timeout for _, timeout in calls], [150, 150, 150, 150])
-            self.assertEqual(calls[2][0], ['globalQuitReturnsToPasswordTaskThenCancelsAndJoinsEverySession'])
-            self.assertEqual(log.read_text(encoding='utf-8').count('group log'), 4)
-            self.assertEqual(log.with_suffix('.console.log').read_text(encoding='utf-8').count('console log'), 4)
+            self.assertEqual([timeout for _, timeout in calls], [150, 150, 150, 150, 150])
+            self.assertEqual(calls[2][0], ['backgroundTasksKeepSessionIdentityAndSerialAdmission',
+                                          'closedSessionRetainsPasswordPromptUntilTaskIsOpened'])
+            self.assertEqual(calls[3][0], ['globalQuitReturnsToPasswordTaskThenCancelsAndJoinsEverySession'])
+            self.assertEqual(log.read_text(encoding='utf-8').count('group log'), 5)
+            self.assertEqual(log.with_suffix('.console.log').read_text(encoding='utf-8').count('console log'), 5)
 
     def test_probe_rejects_skipped_or_missing_data_rows(self):
         with tempfile.TemporaryDirectory() as directory:

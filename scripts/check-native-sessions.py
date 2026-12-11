@@ -64,14 +64,16 @@ def run_cases(executable, cases, log, env, timeout):
 def browser_runs(executable, cases, log, env):
     if sys.platform != 'darwin' or platform.machine() != 'x86_64':
         return [run_cases(executable, cases, log, env, 150)]
-    # Keep expensive password/quit scenarios and the bilingual directory
-    # matrix on independent deadlines without dropping or reordering cases.
+    # Give the slow background, password/quit and bilingual directory cases
+    # independent deadlines without dropping or reordering coverage.
     sessions = cases.index('globalSettingsKeepDraftAndAboutCallerAcrossWindows')
+    background = cases.index('backgroundTasksKeepSessionIdentityAndSerialAdmission')
     password_quit = cases.index('globalQuitReturnsToPasswordTaskThenCancelsAndJoinsEverySession')
     directory = cases.index('directoryContextExpansionReasons')
     runs = [run_cases(executable, group, log.with_name(f'{log.stem}-{name}.log'), env, 150)
             for name, group in (('window', cases[:sessions]),
-                                ('sessions', cases[sessions:password_quit]),
+                                ('sessions', cases[sessions:background]),
+                                ('background', cases[background:password_quit]),
                                 ('password-quit', cases[password_quit:directory]),
                                 ('directory', cases[directory:]))]
     for suffix in ('.log', '.console.log'):

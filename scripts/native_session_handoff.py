@@ -185,7 +185,7 @@ def attest(system):
     platform_key = {'windows': 'win32', 'linux': 'linux', 'macos': 'darwin', 'macos-intel': 'darwin'}[system]
     cases = native.CASES + native.PLATFORM_CASES[platform_key]
     runs = report['browser_runs']
-    expected_count = 4 if system == 'macos-intel' else 1
+    expected_count = 5 if system == 'macos-intel' else 1
     if (report.get('status') != 'passed' or report.get('shell_status') != 'passed'
             or report.get('timed_out') is not False or report.get('cases') != cases
             or report.get('native_plugin') != {'win32': 'windows', 'linux': 'xcb', 'darwin': 'cocoa'}[platform_key]

@@ -21,7 +21,7 @@ def check(path, architecture):
     if receipt.get('native_plugin') != 'cocoa' or receipt.get('timed_out'):
         raise ValueError('Expected completed native Cocoa checks')
     browser = receipt['browser_runs']
-    expected_groups = 4 if architecture == 'x86_64' else 1
+    expected_groups = 5 if architecture == 'x86_64' else 1
     if len(browser) != expected_groups or sum((run['cases'] for run in browser), []) != native.CASES:
         raise ValueError('Native session groups do not cover the complete case list')
     runs = browser + [receipt['shell_run']] + receipt['cocoa_runs']
