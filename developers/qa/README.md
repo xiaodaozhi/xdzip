@@ -36,6 +36,8 @@ Record commit, environment, checks performed, results and limitations relevant t
 
 ## Snap candidate runtime dependencies
 
+The Linux runtime includes Qt's XDG desktop portal platform theme. Its launcher and the Snap launcher select it by default while preserving an explicit `QT_QPA_PLATFORMTHEME`. Verify file, folder and save dialogs through the desktop portal, including selection, cancellation and the parent window. The desktop portal backend determines the dialog's appearance. When a portal is unavailable, Qt falls back to its available platform dialog.
+
 Build a clean Ubuntu 24.04 amd64 runtime with the shared Qt SDK prepared by `scripts/desktop.py`. Collect notices with `scripts/collect-notices.py` and `scripts/prepare-runtime-notices.py`, then deploy the native runtime with `scripts/deploy_linux.py --experimental-wayland`. Run `scripts/build-linux-snap.py --runtime <runtime> --qt-prefix <sdk> --core24 <base.snap> --package-cache <cache> --output <directory>`. The recipe uses the locked Ubuntu packages and checks the application revision, patched Qt modules, desktop file and all ELF imports against the pinned core24 base. The manifest and report accompany the generated package. Pass `--grade stable` for a store candidate with the required Qt image-library receipt.
 
 The Snap's About page leaves upgrades to the Store. `snapLeavesUpdatesToTheStore` verifies that the updater rejects a Snap request without reaching the update service and that the regular Linux path can still issue a request.

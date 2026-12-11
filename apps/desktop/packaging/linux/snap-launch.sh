@@ -4,6 +4,7 @@ set -eu
 export LD_LIBRARY_PATH="$SNAP/runtime/lib:$SNAP/usr/lib/x86_64-linux-gnu:$SNAP/lib/x86_64-linux-gnu"
 export QT_PLUGIN_PATH="$SNAP/runtime/plugins"
 export QML_IMPORT_PATH="$SNAP/runtime/qml"
+export QT_QPA_PLATFORMTHEME="${QT_QPA_PLATFORMTHEME:-xdgdesktopportal}"
 
 # snapd gives each snap a private XDG_RUNTIME_DIR, while the compositor's
 # socket remains in the parent directory. Keep existing paths intact and use

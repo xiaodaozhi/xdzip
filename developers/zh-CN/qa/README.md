@@ -34,6 +34,8 @@
 
 ## Snap 候选包的运行库检查
 
+Linux 运行目录包含 Qt 的 XDG 桌面 Portal 平台主题。运行目录和 Snap 的启动脚本默认选择该主题，同时保留用户显式设置的 `QT_QPA_PLATFORMTHEME`。验证文件、目录和保存对话框通过桌面 Portal 打开，并检查选取、取消和父窗口。对话框的外观由桌面 Portal 后端决定。Portal 不可用时，Qt 会回退到可用的平台对话框。
+
 在 Ubuntu 24.04 amd64 上使用 `scripts/desktop.py` 准备共享 Qt SDK，并从干净源码构建。使用 `scripts/collect-notices.py` 和 `scripts/prepare-runtime-notices.py` 收集许可通知，再用 `scripts/deploy_linux.py --experimental-wayland` 生成运行目录。执行 `scripts/build-linux-snap.py --runtime <运行目录> --qt-prefix <SDK> --core24 <基础包.snap> --package-cache <缓存目录> --output <输出目录>`。配方使用锁定的 Ubuntu 软件包，核对应用提交、已修补的 Qt 模块、桌面入口，以及所有 ELF 是否能从包内和固定的 core24 基础包加载。生成的 Snap 随附清单和报告。商店候选传入 `--grade stable`，并提供 Qt 图像库修复回执。
 
 Snap 的关于页面由商店负责更新。`snapLeavesUpdatesToTheStore` 验证 Snap 更新请求会被拦截且不访问更新服务，同时核对普通 Linux 构建仍能发出请求。
