@@ -761,6 +761,7 @@
     "tabs.reorderHint": "Faites glisser pour réorganiser ou appuyez sur Ctrl+Maj+Page précédente/suivante.",
     "desktop.testArchive": "Vérifier l’archive",
     "desktop.checkTask": "Vérifier",
+    "create.zipSfxFormat": "ZIP SFX",
     "create.sfxProfile": "ZIP auto-extractible pour Windows x64, sans installation de xdzip. Il extrait les fichiers sans les exécuter automatiquement. Mots de passe et volumes indisponibles.",
     "create.isoProfile": "Image de données ISO9660 + Joliet, volume unique, fichiers de moins de 4 GiB. Les noms sont limités à 64 caractères UCS-2 et les chemins encodés à 240 octets. Images amorçables indisponibles.",
     "sfx.target": "Choisir le dossier de destination",

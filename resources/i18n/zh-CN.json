@@ -751,6 +751,7 @@
     "tabs.reorderHint": "拖动排序，或按 Control+Shift+Page Up/Down。",
     "desktop.testArchive": "测试压缩包",
     "desktop.checkTask": "检查",
+    "create.zipSfxFormat": "ZIP 自解压",
     "create.sfxProfile": "Windows x64 ZIP 自解压包，无需安装 xdzip。仅解压，不自动运行文件。不支持密码或分卷。",
     "create.isoProfile": "ISO9660 + Joliet 数据映像，单卷，单文件小于 4 GiB。名称最多 64 个 UCS-2 字符，编码路径最多 240 字节，不创建启动镜像。",
     "sfx.target": "选择解压目标目录",

@@ -12113,6 +12113,15 @@ QtObject {
         auto *level = findVisual(create->contentItem(), "createLevel");
         QVERIFY(format && name && target && start && level);
         format->setProperty("currentIndex", gzipIndex);
+        if (formatId == "zip-sfx") {
+            const auto expected =
+                language == "zh-CN" ? QStringLiteral("ZIP 自解压") : QStringLiteral("ZIP SFX");
+            QString optionText;
+            QVERIFY(QMetaObject::invokeMethod(format, "textAt", Q_RETURN_ARG(QString, optionText),
+                                              Q_ARG(int, gzipIndex)));
+            QCOMPARE(optionText, expected);
+            QCOMPARE(format->property("displayText").toString(), expected);
+        }
         level->setProperty("currentIndex", formatId == "iso" || formatId == "gzip" ? 0 : 1);
         QTRY_COMPARE(level->property("count").toInt(), formatId == "iso" ? 1
                                                        : formatId == "gzip" || formatId == "zip-sfx"
