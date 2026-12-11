@@ -653,6 +653,10 @@ class BrowserTest : public BrowserRequestTests {
         auto *editor = findVisual(viewer->contentItem(), "entryTextEditor");
         auto *confirm = viewer->findChild<QQuickWindow *>("entrySaveConfirmation");
         QVERIFY(editor && confirm);
+        auto *viewport = viewer->property("editorFlickable").value<QQuickItem *>();
+        QVERIFY(viewport);
+        QCOMPARE(editor->property("bottomPadding").toReal(), 0.);
+        QCOMPARE(viewport->property("bottomMargin").toReal(), 16.);
         QQmlComponent scaleChange(&engine);
         scaleChange.setData(
             "import QtQuick\nimport \"qrc:/xdzip/ui\" as Ui\n"

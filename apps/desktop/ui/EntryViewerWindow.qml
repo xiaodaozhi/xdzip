@@ -474,6 +474,13 @@ Window {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     clip: true
+                    // Keep the document-end spacing in the scrollable content.
+                    // TextArea.bottomPadding would also clip the visible text above the footer.
+                    Binding {
+                        target: root.editorFlickable
+                        property: "bottomMargin"
+                        value: Theme.entryViewerTextBottomInset
+                    }
                     TextArea {
                         id: editor
                         objectName: "entryTextEditor"
@@ -487,6 +494,7 @@ Window {
                         color: Theme.text; selectionColor: Theme.accent; selectedTextColor: Theme.accentText
                         padding: Theme.mainStatusbarHorizontalInset
                         topPadding: Theme.entryViewerTextTopInset
+                        bottomPadding: 0
                         background: Rectangle { color: Theme.surface }
                         Accessible.name: qsTrId("entryView.textEditor")
                         Connections {

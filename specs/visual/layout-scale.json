@@ -11,6 +11,7 @@
     "textWidth": 832,
     "textHeight": 544,
     "textTopInset": 6,
+    "textBottomInset": 16,
     "imageWidth": 864,
     "imageHeight": 560,
     "minimumWidth": 420,
