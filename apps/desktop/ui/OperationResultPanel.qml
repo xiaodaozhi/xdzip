@@ -71,7 +71,7 @@ ColumnLayout {
                             width: parent.width; spacing: 5
                             RowLayout {
                                 Layout.alignment: Qt.AlignHCenter; spacing: 8
-                                Image { source: "qrc:/xdzip/assets/" + (Theme.dark ? "dark/" : "light/") + metric.modelData.icon + ".png"; Layout.preferredWidth: 24; Layout.preferredHeight: 24 }
+                                UiIcon { source: "qrc:/xdzip/assets/" + (Theme.dark ? "dark/" : "light/") + metric.modelData.icon + ".png"; Layout.preferredWidth: 24; Layout.preferredHeight: 24 }
                                 Text { text: metric.modelData.label; Layout.maximumWidth: Math.max(60, metric.width - 40); wrapMode: Text.Wrap; font.pixelSize: Math.round(Theme.operationResultBodySize); color: Theme.textSecondary }
                             }
                             Text { Layout.alignment: Qt.AlignHCenter; Layout.preferredHeight: Math.round(Theme.operationResultCountSize); text: metric.modelData.value; font.family: Theme.userDataFontFamily; font.pixelSize: Math.round(Theme.operationResultCountSize); verticalAlignment: Text.AlignVCenter; lineHeight: Math.round(Theme.operationResultCountSize); lineHeightMode: Text.FixedHeight; font.bold: true; color: Theme.text }
@@ -100,7 +100,7 @@ ColumnLayout {
                 contentItem: Item {
                     implicitWidth: Theme.operationControlSelectIndicatorSize
                     implicitHeight: Theme.operationControlSelectIndicatorSize
-                    Image {
+                    UiIcon {
                         objectName: "resultStatsChevron"
                         anchors.centerIn: parent
                         source: "qrc:/xdzip/assets/" + (Theme.dark ? "dark/" : "light/") + "chevron-down.png"
@@ -150,7 +150,7 @@ ColumnLayout {
                 RowLayout {
                     id: location
                     anchors.fill: parent; anchors.margins: 10; spacing: 12
-                    Image { source: AssetLibrary.fileIcon("", true, false); Layout.preferredWidth: 28; Layout.preferredHeight: 28 }
+                    UiIcon { source: AssetLibrary.fileIcon("", true, false); Layout.preferredWidth: 28; Layout.preferredHeight: 28 }
                     ColumnLayout {
                         Layout.fillWidth: true; spacing: 3
                         Text { Layout.fillWidth: true; text: root.task.target || ""; textFormat: Text.PlainText; elide: Text.ElideMiddle; font.family: Theme.userDataFontFamily; font.pixelSize: Math.round(Theme.operationResultBodySize); color: Theme.text }

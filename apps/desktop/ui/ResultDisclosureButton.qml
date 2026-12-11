@@ -20,7 +20,7 @@ AbstractButton {
     }
     contentItem: RowLayout {
         spacing: 8
-        Image {
+        UiIcon {
             source: "qrc:/xdzip/assets/" + (Theme.dark ? "dark/" : "light/") + (root.checked ? "chevron-down" : "chevron-right") + ".png"
             Layout.preferredWidth: 18; Layout.preferredHeight: 18
         }

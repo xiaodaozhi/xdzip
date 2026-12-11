@@ -58,14 +58,14 @@ MenuItem {
             height: Theme.menuIconSize
             anchors.left: parent.left
             anchors.verticalCenter: parent.verticalCenter
-            Image {
+            UiIcon {
                 anchors.fill: parent
                 visible: root.checkable && root.checked
                 source: "qrc:/xdzip/assets/" + (Theme.dark ? "dark/" : "light/") + "check.png"
                 opacity: root.enabled ? 1 : 0.45
                 fillMode: Image.PreserveAspectFit
             }
-            Image {
+            UiIcon {
                 anchors.fill: parent
                 visible: !root.checkable && root.asset.length > 0
                 source: root.asset.length ? "qrc:/xdzip/assets/" + (Theme.dark ? "dark/" : "light/") + root.asset + ".png" : ""
@@ -126,7 +126,7 @@ MenuItem {
             color: Theme.menuSecondary
             font.pixelSize: Theme.menuShortcutSize
         }
-        Image {
+        UiIcon {
             id: submenuArrow
             width: Theme.menuIconSize
             height: Theme.menuIconSize

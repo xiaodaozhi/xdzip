@@ -164,7 +164,7 @@ OperationWindow {
                                 topPadding: 4
                                 bottomPadding: 4
                                 Accessible.name: qsTrId("ui.0d568cd7b07d")
-                                Image {
+                                UiIcon {
                                     id: archiveIcon
                                     objectName: "createNameIcon"
                                     x: target.iconInset

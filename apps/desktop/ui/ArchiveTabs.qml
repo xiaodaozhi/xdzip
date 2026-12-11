@@ -417,7 +417,7 @@ Rectangle {
                 anchors.leftMargin: Theme.mainUnits(15)
                 anchors.rightMargin: Theme.mainUnits(9)
                 spacing: Theme.mainTabTextGap
-                Image {
+                UiIcon {
                     source: "qrc:/xdzip/assets/" + (Theme.dark ? "dark/" : "light/") + (capsule.modelData.selected ? "archive.png" : "archive-grey.png")
                     Layout.preferredWidth: Theme.mainTabIconSize
                     Layout.preferredHeight: Theme.mainTabIconSize
@@ -573,7 +573,7 @@ Rectangle {
             anchors.leftMargin: Theme.mainUnits(15)
             anchors.rightMargin: Theme.mainUnits(15)
             spacing: Theme.mainTabTextGap
-            Image {
+            UiIcon {
                 source: "qrc:/xdzip/assets/" + (Theme.dark ? "dark/" : "light/") + "archive.png"
                 Layout.preferredWidth: Theme.mainTabIconSize
                 Layout.preferredHeight: Theme.mainTabIconSize

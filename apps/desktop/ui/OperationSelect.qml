@@ -47,7 +47,7 @@ ComboBox {
         }
     }
     RegularExpressionValidator { id: digits; regularExpression: /[0-9]*/ }
-    indicator: Image {
+    indicator: UiIcon {
         objectName: root.objectName + "Indicator"
         x: root.width - width - Theme.operationControlSelectIndicatorRightInset
         y: (root.height - height) / 2

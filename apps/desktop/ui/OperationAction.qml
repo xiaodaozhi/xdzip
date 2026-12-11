@@ -14,7 +14,7 @@ OperationButton {
             anchors.centerIn: parent
             width: root.wrapLabel ? Math.min(parent.width, implicitWidth) : implicitWidth
             spacing: 6
-            Image {
+            UiIcon {
                 source: root.actionIcon
                 Layout.preferredWidth: root.iconSize
                 Layout.preferredHeight: root.iconSize

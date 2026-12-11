@@ -333,7 +333,7 @@ Window {
                 border.color: Theme.accentInk
             }
             contentItem: Item {
-                Image {
+                UiIcon {
                     anchors.centerIn: parent
                     width: Theme.mainCaptionIconSize
                     height: width

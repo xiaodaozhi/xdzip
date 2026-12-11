@@ -10,7 +10,7 @@ Item {
     property real artworkHeight: 74 * density
     implicitWidth: canvasWidth
     implicitHeight: canvasHeight
-    Image {
+    UiIcon {
         anchors.centerIn: parent
         width: root.artworkWidth
         height: root.artworkHeight

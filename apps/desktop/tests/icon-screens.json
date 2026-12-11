@@ -1,0 +1,23 @@
+{
+  "windowFrameMargins": false,
+  "screens": [
+    {
+      "name": "A-100",
+      "x": 0,
+      "y": 0,
+      "width": 1440,
+      "height": 900,
+      "logicalDpi": 96,
+      "logicalBaseDpi": 96
+    },
+    {
+      "name": "B-150",
+      "x": 1440,
+      "y": 0,
+      "width": 1920,
+      "height": 1080,
+      "logicalDpi": 144,
+      "logicalBaseDpi": 96
+    }
+  ]
+}

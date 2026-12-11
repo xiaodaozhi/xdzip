@@ -238,7 +238,7 @@ Rectangle {
                         anchors.centerIn: parent
                         width: Math.min(implicitWidth, parent.width - 24)
                         spacing: 10
-                        Image {
+                        UiIcon {
                             source: "qrc:/xdzip/assets/" + (Theme.dark ? "dark/" : "light/") + "archive-grey.png"
                             Layout.preferredWidth: 20
                             Layout.preferredHeight: 20
@@ -309,7 +309,7 @@ Rectangle {
                                 wallpaperStyle: formatsSettingsButton.wallpaperStyle
                                 Accessible.ignored: true
                             }
-                            Image {
+                            UiIcon {
                                 Layout.preferredWidth: Theme.welcomeFormatTitleSize
                                 Layout.preferredHeight: Theme.welcomeFormatTitleSize
                                 source: "qrc:/xdzip/assets/" + ((formatsSettingsButton.wallpaperStyle ? formatsSettingsButton.wallpaperStyle.dark : Theme.dark) ? "dark/" : "light/") + "chevron-right.png"
@@ -323,7 +323,7 @@ Rectangle {
                     Layout.fillWidth: true
                     visible: root.message.length > 0
                     spacing: Theme.welcomeFeedbackGap
-                    Image {
+                    UiIcon {
                         objectName: "welcomeFeedbackIcon"
                         Layout.preferredWidth: Theme.welcomeFeedbackIconSize
                         Layout.preferredHeight: Theme.welcomeFeedbackIconSize

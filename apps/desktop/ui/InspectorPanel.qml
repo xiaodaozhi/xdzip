@@ -130,7 +130,7 @@ Rectangle {
                             width: parent.width
                             spacing: Theme.contentPreviewGap
                             visible: panel.preview.state !== "text" && (panel.preview.state !== "image" || previewBody.decodingImage)
-                            Image {
+                            UiIcon {
                                 visible: !panel.preview.state && !panel.supportsPreview && panel.selectionCount <= 1
                                 Layout.alignment: Qt.AlignHCenter
                                 Layout.preferredWidth: Theme.contentPreviewIconSize
@@ -146,7 +146,7 @@ Rectangle {
                                 implicitHeight: Theme.contentPreviewIconSize + Theme.contentPreviewStackOffsetY
                                 Repeater {
                                     model: panel.selectionCount > 1 ? 2 : 0
-                                    Image {
+                                    UiIcon {
                                         required property int index
                                         readonly property var entry: panel.previewSelectionEntries[index] || ({})
                                         objectName: index === 0 ? "contentPreviewBackIcon" : "contentPreviewFrontIcon"
