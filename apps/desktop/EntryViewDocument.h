@@ -134,6 +134,7 @@ class EntryViewDocument : public QObject {
     Q_INVOKABLE void cancelFind();
     Q_INVOKABLE bool findTextChanged();
     Q_INVOKABLE void setFindHighlight(const QColor &color);
+    Q_INVOKABLE void setFindViewport(int first, int last);
     Q_INVOKABLE int replaceMatches(const QString &replacement, bool all);
     Q_INVOKABLE int lineCount(QQuickTextDocument *document) const;
     Q_INVOKABLE QVariantList lineNumbers(QQuickTextDocument *document, int first, int last) const;
@@ -165,6 +166,8 @@ class EntryViewDocument : public QObject {
     void readFindPage(qsizetype page, qint64 index);
     void applyFindPage(qsizetype page, qint64 index, QString text, QList<int> positions);
     void reportFindFailure();
+    void clearFindHighlight();
+    void updateFindHighlight();
     void updateSource();
     BrowserController *m_reader;
     Source m_source;
@@ -183,6 +186,7 @@ class EntryViewDocument : public QObject {
     qsizetype m_page = 0;
     struct FindState;
     std::unique_ptr<FindState> m_find;
+    int m_findViewportFirst = 0, m_findViewportLast = -1;
     int m_encoding = 0, m_newline = 0, m_imageKind = 0;
     bool m_editable = false, m_paged = false, m_dirty = false, m_busy = false;
     bool m_loading = true, m_contentReady = false;

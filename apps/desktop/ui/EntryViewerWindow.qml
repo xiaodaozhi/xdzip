@@ -177,6 +177,7 @@ Window {
                 root.editorFlickable.contentY = -root.editorFlickable.topMargin;
             if (findDelay.running)
                 findDelay.position = 0;
+            gutter.scheduleLayout();
         }
         function onMatchFound(position, length) { root.showMatch(position, length); }
         function onCloseRequested() { root.beginClose(true); }
@@ -538,14 +539,76 @@ Window {
                     anchors.topMargin: editorBody.docked ? findBar.height + 2 * Theme.entryViewerFindTopInset : 0
                     spacing: 0
                     Rectangle {
+                        id: gutter
                         objectName: "entryTextLineGutter"
                         readonly property int digits: String(root.document.firstLineNumber + editor.logicalLineCount - 1).length
+                        property real bufferedTop: 0
+                        property real bufferedBottom: -1
                         Layout.fillHeight: true
                         Layout.preferredWidth: Math.max(Theme.entryViewerLineNumberMinimumWidth,
                             Math.ceil(digits * lineNumberMetrics.widestDigit)
                             + 2 * Theme.entryViewerLineNumberHorizontalInset)
                         color: Theme.canvas
                         clip: true
+                        function scheduleLayout() {
+                            Qt.callLater(gutter.remeasure);
+                        }
+                        function remeasure() {
+                            refresh(true);
+                        }
+                        function refresh(remeasureRows: bool) {
+                            const viewportHeight = editorView.availableHeight;
+                            if (!visible || viewportHeight <= 0 || editor.width <= 0)
+                                return;
+                            const top = Math.max(0, Math.min(editor.contentHeight, root.editorScrollY));
+                            const bottom = Math.min(editor.contentHeight, top + viewportHeight);
+                            if (!remeasureRows && top >= bufferedTop && bottom <= bufferedBottom)
+                                return;
+
+                            bufferedTop = Math.max(0, top - viewportHeight);
+                            bufferedBottom = Math.min(editor.contentHeight, bottom + viewportHeight);
+                            const first = Math.max(0, editor.positionAt(0, bufferedTop));
+                            const last = Math.max(first, editor.positionAt(editor.width, bufferedBottom));
+                            const lines = root.document.lineNumbers(editor.textDocument, first, last);
+                            if (lines.length === 0) {
+                                gutterRows.clear();
+                            } else {
+                                const firstNumber = lines[0].number;
+                                const lastNumber = lines[lines.length - 1].number;
+                                // Preserve delegates in the overlap and lay out only new or changed rows.
+                                if (gutterRows.count > 0) {
+                                    const before = Math.min(gutterRows.count,
+                                        Math.max(0, firstNumber - gutterRows.get(0).number));
+                                    if (before > 0)
+                                        gutterRows.remove(0, before);
+                                }
+                                if (gutterRows.count > 0) {
+                                    const after = Math.min(gutterRows.count,
+                                        Math.max(0, gutterRows.get(gutterRows.count - 1).number - lastNumber));
+                                    if (after > 0)
+                                        gutterRows.remove(gutterRows.count - after, after);
+                                }
+                                for (let i = 0; i < lines.length; ++i) {
+                                    const line = lines[i];
+                                    if (i >= gutterRows.count || gutterRows.get(i).number !== line.number) {
+                                        gutterRows.insert(i, {number: line.number,
+                                            rowY: editor.positionToRectangle(line.position).y});
+                                    } else if (remeasureRows) {
+                                        const y = editor.positionToRectangle(line.position).y;
+                                        if (gutterRows.get(i).rowY !== y)
+                                            gutterRows.setProperty(i, "rowY", y);
+                                    }
+                                }
+                            }
+                            root.document.setFindViewport(first, last);
+                        }
+                        onVisibleChanged: if (visible) scheduleLayout()
+                        Component.onCompleted: scheduleLayout()
+                        Connections {
+                            target: root
+                            function onEditorScrollYChanged() { gutter.refresh(false); }
+                        }
+                        ListModel { id: gutterRows }
                         FontMetrics {
                             id: lineNumberMetrics
                             font: editor.font
@@ -558,27 +621,23 @@ Window {
                                 return widest;
                             }
                         }
-                        Repeater {
-                            model: {
-                                if (root.document.imageView)
-                                    return [];
-                                const y = root.editorScrollY;
-                                const revision = [root.document.firstLineNumber, editor.text,
-                                    editor.contentHeight, editor.width, editor.cursorPosition];
-                                return root.document.lineNumbers(editor.textDocument,
-                                    editor.positionAt(0, y),
-                                    editor.positionAt(editor.width, y + editorView.availableHeight));
-                            }
-                            delegate: Text {
-                                required property var modelData
-                                objectName: "entryTextLineNumber" + modelData.number
-                                x: Theme.entryViewerLineNumberHorizontalInset
-                                y: editor.positionToRectangle(modelData.position).y - root.editorScrollY
-                                width: parent.width - 2 * Theme.entryViewerLineNumberHorizontalInset
-                                horizontalAlignment: Text.AlignRight
-                                text: modelData.number
-                                font: editor.font
-                                color: Theme.textSecondary
+                        Item {
+                            width: parent.width
+                            y: -root.editorScrollY
+                            Repeater {
+                                model: gutterRows
+                                delegate: Text {
+                                    required property real number
+                                    required property real rowY
+                                    objectName: "entryTextLineNumber" + number
+                                    x: Theme.entryViewerLineNumberHorizontalInset
+                                    y: rowY
+                                    width: parent.width - 2 * Theme.entryViewerLineNumberHorizontalInset
+                                    horizontalAlignment: Text.AlignRight
+                                    text: number
+                                    font: editor.font
+                                    color: Theme.textSecondary
+                                }
                             }
                         }
                     }
@@ -587,6 +646,7 @@ Window {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         clip: true
+                        onAvailableHeightChanged: gutter.scheduleLayout()
                         // Vertical TextArea padding clips glyphs within the viewport.
                         // Flickable margins reserve space only at the document edges.
                         Binding {
@@ -609,8 +669,13 @@ Window {
                             property int logicalLineCount: 1
                             readonly property bool matchSelected: root.findVisible &&
                                 selectionStart === root.matchSelectionStart && selectionEnd === root.matchSelectionEnd
+                            onContentHeightChanged: gutter.scheduleLayout()
+                            onWidthChanged: gutter.scheduleLayout()
+                            onFontChanged: gutter.scheduleLayout()
+                            onWrapModeChanged: gutter.scheduleLayout()
                             onTextChanged: {
                                 logicalLineCount = root.document.lineCount(textDocument);
+                                gutter.scheduleLayout();
                                 if (root.findVisible && !root.document.paged && root.document.findTextChanged())
                                     root.queueFind(cursorPosition);
                             }

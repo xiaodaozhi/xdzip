@@ -5,6 +5,7 @@
 #include "NativeDialogPolicy.h"
 #include "PopupPresentation.h"
 #include "xdzip-qt-bridge/src/lib.rs.h"
+#include <QAbstractTextDocumentLayout>
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
@@ -13,10 +14,10 @@
 #include <QQuickWindow>
 #include <QScopedValueRollback>
 #include <QStringDecoder>
-#include <QSyntaxHighlighter>
 #include <QTextBlock>
 #include <QTextCursor>
 #include <QTextDocument>
+#include <QTextLayout>
 #include <QThreadPool>
 #include <QTransform>
 #include <algorithm>
@@ -246,34 +247,41 @@ std::optional<FindScan> scanFind(const QString &path, const QVector<QPair<qint64
     return result;
 }
 
-class FindHighlighter final : public QSyntaxHighlighter {
-  public:
-    explicit FindHighlighter(QTextDocument *document)
-        : QSyntaxHighlighter(static_cast<QObject *>(nullptr)) {
-        setDocument(document);
-    }
+constexpr int FindFormat = QTextFormat::UserProperty;
 
-    void setMatches(const QList<int> &matches, int length, const QColor &color) {
-        m_matches = matches;
-        m_length = length;
-        m_format.setBackground(color);
-        rehighlight();
+// Layout formats leave the draft and its undo stack alone. Keep formats owned by the input method.
+bool setFindFormats(const QTextBlock &block, const QList<QTextLayout::FormatRange> &matches) {
+    auto *layout = block.layout();
+    auto formats = layout->formats();
+    formats.removeIf([](const auto &range) { return range.format.hasProperty(FindFormat); });
+    const int preeditStart = layout->preeditAreaPosition();
+    const auto preeditLength = layout->preeditAreaText().size();
+    for (auto match : matches) {
+        if (preeditLength > 0) {
+            if (match.start >= preeditStart)
+                match.start += preeditLength;
+            else if (match.start + match.length > preeditStart)
+                match.length += preeditLength;
+        }
+        formats.append(match);
     }
+    if (formats == layout->formats())
+        return false;
+    layout->setFormats(formats);
+    return true;
+}
 
-  protected:
-    void highlightBlock(const QString &text) override {
-        const int first = currentBlock().position();
-        const int end = first + text.size();
-        auto match = std::lower_bound(m_matches.cbegin(), m_matches.cend(), first);
-        for (; match != m_matches.cend() && *match < end; ++match)
-            setFormat(*match - first, std::min(m_length, end - *match), m_format);
-    }
-
-  private:
-    QList<int> m_matches;
-    int m_length = 0;
-    QTextCharFormat m_format;
-};
+void repaintFindBlocks(QTextDocument *document, const QList<QTextBlock> &blocks) {
+    if (blocks.isEmpty())
+        return;
+    const int start = blocks.first().position();
+    const int end = blocks.last().position() + blocks.last().length();
+    document->markContentsDirty(start, end - start);
+    // Layout updates alone do not invalidate the Qt Quick text nodes for individual blocks.
+    auto *layout = document->documentLayout();
+    for (const auto &block : blocks)
+        emit layout->updateBlock(block);
+}
 
 Loaded loadFile(const QString &path, const EntryViewDocument::Source &source,
                 const std::atomic_bool &current) {
@@ -382,7 +390,8 @@ Loaded loadFile(const QString &path, const EntryViewDocument::Source &source,
 
 struct EntryViewDocument::FindState {
     QPointer<QTextDocument> editor;
-    std::unique_ptr<FindHighlighter> highlighter;
+    // Cursors follow insertions and deletions until the next search clears their formats.
+    QList<QTextCursor> highlightedBlocks;
     std::shared_ptr<std::atomic_bool> request = std::make_shared<std::atomic_bool>(true);
     QList<FindPageIndex> pages;
     QList<int> matches;
@@ -406,7 +415,7 @@ EntryViewDocument::~EntryViewDocument() {
     m_current->store(false);
     if (m_find) {
         m_find->request->store(false);
-        const QScopedValueRollback updating(m_updatingFindHighlight, true);
+        clearFindHighlight();
         m_find.reset();
     }
     residentImages -= m_image.sizeInBytes();
@@ -602,7 +611,7 @@ void EntryViewDocument::cancelFind() {
     if (!m_find)
         return;
     m_find->request->store(false);
-    const QScopedValueRollback updating(m_updatingFindHighlight, true);
+    clearFindHighlight();
     m_find.reset();
     emit findChanged();
 }
@@ -722,9 +731,12 @@ void EntryViewDocument::applyFindPage(qsizetype page, qint64 index, QString text
     m_find->matches = std::move(positions);
     m_find->index = index;
     m_find->pending = false;
-    if (m_paged && (page != m_page || text != m_text))
+    if (m_paged && (page != m_page || text != m_text)) {
+        clearFindHighlight();
+        m_findViewportLast = -1;
         showPage(page, std::move(text));
-    setFindHighlight(m_find->color);
+    }
+    updateFindHighlight();
     emit findChanged();
     if (index > 0)
         emit matchFound(m_find->matches.at(index - before - 1), int(m_find->query.size()));
@@ -737,19 +749,84 @@ void EntryViewDocument::reportFindFailure() {
 }
 
 void EntryViewDocument::setFindHighlight(const QColor &color) {
-    if (!m_find)
+    if (!m_find || m_find->color == color)
         return;
     m_find->color = color;
-    if (!m_find->editor || m_find->pages.isEmpty())
+    updateFindHighlight();
+}
+
+void EntryViewDocument::setFindViewport(int first, int last) {
+    if (m_findViewportFirst == first && m_findViewportLast == last)
         return;
+    m_findViewportFirst = first;
+    m_findViewportLast = last;
+    updateFindHighlight();
+}
+
+void EntryViewDocument::clearFindHighlight() {
+    if (!m_find->editor || m_find->highlightedBlocks.isEmpty())
+        return;
+    const QScopedValueRollback updating(m_updatingFindHighlight, true);
+    QList<QTextBlock> changed;
+    for (const auto &cursor : std::as_const(m_find->highlightedBlocks)) {
+        if (setFindFormats(cursor.block(), {}))
+            changed.append(cursor.block());
+    }
+    m_find->highlightedBlocks.clear();
+    repaintFindBlocks(m_find->editor, changed);
+}
+
+void EntryViewDocument::updateFindHighlight() {
+    if (!m_find || !m_find->editor || m_find->pages.isEmpty() || m_updatingFindHighlight ||
+        m_findViewportLast < m_findViewportFirst)
+        return;
+    auto *editor = m_find->editor.data();
+    if (!m_paged && editor->revision() != m_find->revision)
+        return;
+
     // Qt can emit editor text-change notifications while reformatting the document.
     const QScopedValueRollback updating(m_updatingFindHighlight, true);
-    const bool currentText = m_find->editor->revision() == m_find->revision;
-    if (!m_find->highlighter)
-        m_find->highlighter = std::make_unique<FindHighlighter>(m_find->editor);
-    m_find->highlighter->setMatches(m_find->matches, int(m_find->query.size()), color);
-    if (currentText)
-        m_find->revision = m_find->editor->revision();
+    const auto firstBlock = editor->findBlock(m_findViewportFirst);
+    const auto lastBlock = editor->findBlock(m_findViewportLast);
+    if (!firstBlock.isValid() || !lastBlock.isValid())
+        return;
+
+    // Flush the old viewport separately so a distant jump does not dirty the intervening text.
+    QList<QTextBlock> changed;
+    for (const auto &cursor : std::as_const(m_find->highlightedBlocks)) {
+        const auto block = cursor.block();
+        if ((block < firstBlock || lastBlock < block) && setFindFormats(block, {}))
+            changed.append(block);
+    }
+    repaintFindBlocks(editor, changed);
+    changed.clear();
+    m_find->highlightedBlocks.clear();
+
+    QTextCharFormat format;
+    format.setBackground(m_find->color);
+    format.setProperty(FindFormat, true);
+    const int length = int(m_find->query.size());
+    const auto end = m_find->matches.cend();
+    auto match = std::lower_bound(m_find->matches.cbegin(), end, m_findViewportFirst - length + 1);
+    for (auto block = firstBlock; block.isValid() && !(lastBlock < block); block = block.next()) {
+        const int start = block.position();
+        const int stop = start + block.length() - 1;
+        QList<QTextLayout::FormatRange> formats;
+        while (match != end && *match < stop && *match <= m_findViewportLast) {
+            if (*match >= start)
+                formats.append({*match - start, std::min(length, stop - *match), format});
+            ++match;
+        }
+        if (setFindFormats(block, formats))
+            changed.append(block);
+        if (!formats.isEmpty()) {
+            QTextCursor anchor(block);
+            anchor.setKeepPositionOnInsert(true);
+            m_find->highlightedBlocks.append(anchor);
+        }
+    }
+    repaintFindBlocks(editor, changed);
+    m_find->revision = editor->revision();
 }
 
 void EntryViewDocument::moveMatch(bool forward) {

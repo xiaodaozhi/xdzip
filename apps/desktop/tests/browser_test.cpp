@@ -73,6 +73,7 @@
 #include <QQmlProperty>
 #include <QQuickItem>
 #include <QQuickStyle>
+#include <QQuickTextDocument>
 #include <QQuickWindow>
 #include <QRegion>
 #include <QRegularExpression>
@@ -82,6 +83,8 @@
 #include <QSignalSpy>
 #include <QStyleHints>
 #include <QTemporaryDir>
+#include <QTextBlock>
+#include <QTextDocument>
 #include <QTextStream>
 #include <QTimer>
 #include <QUuid>
@@ -679,14 +682,14 @@ class BrowserTest : public BrowserRequestTests {
             QUrl());
         std::unique_ptr<QObject> appearance(scaleChange.create());
         QVERIFY(appearance);
+        QQuickItem *firstNumber = nullptr;
+        QTRY_VERIFY((firstNumber = findVisual(viewer->contentItem(), "entryTextLineNumber1")));
         for (const double scale : {1., 1.25, 1.5}) {
             QVERIFY(appearance->setProperty("scale", scale));
             QRectF firstLine;
             QVERIFY(QMetaObject::invokeMethod(editor, "positionToRectangle",
                                               Q_RETURN_ARG(QRectF, firstLine), Q_ARG(int, 0)));
             QCOMPARE(editor->mapToItem(viewport, firstLine.topLeft()).y(), 6.);
-            auto *firstNumber = findVisual(viewer->contentItem(), "entryTextLineNumber1");
-            QVERIFY(firstNumber);
             QCOMPARE(firstNumber->mapToScene(QPointF()).y(),
                      editor->mapToScene(firstLine.topLeft()).y());
         }
@@ -706,6 +709,22 @@ class BrowserTest : public BrowserRequestTests {
         QTRY_VERIFY(editor->property("lineCount").toInt() > 1);
         QTRY_COMPARE(gutter->width(), 42.);
         const auto narrowGutter = gutter->width();
+
+        const auto wrappedLine = QStringLiteral("xdzip 实际解压 ").repeated(96) + '\n';
+        QVERIFY(editor->setProperty("text", wrappedLine + QStringLiteral("next\nlast")));
+        QPointer<QQuickItem> secondNumber;
+        QTRY_VERIFY((secondNumber = findVisual(viewer->contentItem(), "entryTextLineNumber2")));
+        QRectF secondLine;
+        QVERIFY(QMetaObject::invokeMethod(editor, "positionToRectangle",
+                                          Q_RETURN_ARG(QRectF, secondLine),
+                                          Q_ARG(int, int(wrappedLine.size()))));
+        QVERIFY(viewport->setProperty("contentY", 1.));
+        QVERIFY(QMetaObject::invokeMethod(editor, "select", Q_ARG(int, 0), Q_ARG(int, 8)));
+        QTest::qWait(30);
+        QVERIFY(secondNumber);
+        QCOMPARE(secondNumber.data(), findVisual(viewer->contentItem(), "entryTextLineNumber2"));
+        QCOMPARE(secondNumber->mapToScene(QPointF()).y(),
+                 editor->mapToScene(secondLine.topLeft()).y());
 
         const auto longDraft = QStringLiteral("xdzip 实际解压\n").repeated(10000);
         QVERIFY(editor->setProperty("text", longDraft));
@@ -1138,6 +1157,121 @@ class BrowserTest : public BrowserRequestTests {
         QTRY_VERIFY(closed.isNull());
     }
 
+    void entryEditorViewportBenchmark_data() {
+        QTest::addColumn<int>("fixtureKind");
+        QTest::newRow("100k-lines") << 0;
+        QTest::newRow("15-mib-unpaged") << 1;
+        QTest::newRow("long-line") << 2;
+        QTest::newRow("18-mib-paged") << 3;
+    }
+
+    void entryEditorViewportBenchmark() {
+        if (!qEnvironmentVariableIsSet("XDZIP_EDITOR_VIEWPORT_BENCHMARK"))
+            QSKIP("Opt-in viewport timing");
+        QFETCH(int, fixtureKind);
+        QTemporaryDir fixture;
+        QVERIFY(fixture.isValid());
+        const auto path = fixture.filePath("viewport.txt");
+        const QByteArray line("A sample line with numbered results and a match.\n");
+        const int mib = 1024 * 1024;
+        auto bytes = fixtureKind == 0   ? line.repeated(100000)
+                     : fixtureKind == 1 ? line.repeated(15 * mib / line.size())
+                     : fixtureKind == 2 ? QByteArray(128 * 1024, 'x') + '\n' + line.repeated(5000)
+                                        : line.repeated(18 * mib / line.size());
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QCOMPARE(file.write(bytes), bytes.size());
+        file.close();
+        bytes.clear();
+
+        QQmlApplicationEngine engine;
+        engine.load(QUrl("qrc:/xdzip/ui/Browser.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *owner = engine.rootObjects().constFirst();
+        auto *controller = owner->findChild<BrowserController *>();
+        QVERIFY(controller);
+        EntryViewDocument::Source source;
+        source.name = "viewport.txt";
+        source.path = source.name;
+        source.text = true;
+        auto *document = new EntryViewDocument(controller, source, path);
+        emit controller->entryViewOpening(document);
+        auto *viewer = owner->findChild<QQuickWindow *>("entryViewerWindow");
+        QVERIFY(viewer && QTest::qWaitForWindowExposed(viewer));
+        document->load();
+        QTRY_VERIFY_WITH_TIMEOUT(document->contentReady(), 20000);
+        auto *gutter = findVisual(viewer->contentItem(), "entryTextLineGutter");
+        auto *editor = findVisual(viewer->contentItem(), "entryTextEditor");
+        auto *flickable = viewer->property("editorFlickable").value<QQuickItem *>();
+        QVERIFY(gutter && editor && flickable);
+        QObject *repeater = nullptr;
+        for (auto *child : gutter->findChildren<QObject *>())
+            if (child->inherits("QQuickRepeater"))
+                repeater = child;
+        QVERIFY(repeater);
+        QSignalSpy added(repeater, SIGNAL(itemAdded(int, QQuickItem *)));
+        QVERIFY(added.isValid());
+
+        struct FrameSamples {
+            QElapsedTimer elapsed;
+            QMutex lock;
+            QList<qint64> times;
+        };
+        const auto frames = std::make_shared<FrameSamples>();
+        frames->elapsed.start();
+        // Timestamp the swap on the emitting thread, even while the GUI thread is busy.
+        const auto frameConnection = connect(
+            viewer, &QQuickWindow::frameSwapped, viewer,
+            [frames] {
+                const auto time = frames->elapsed.nsecsElapsed();
+                const QMutexLocker locker(&frames->lock);
+                frames->times.append(time);
+            },
+            Qt::DirectConnection);
+        const auto measure = [&](const QString &operation, auto action) {
+            added.clear();
+            {
+                const QMutexLocker locker(&frames->lock);
+                frames->times.clear();
+            }
+            QList<qint64> dispatchTimes;
+            for (int step = 1; step <= 96; ++step) {
+                const auto start = frames->elapsed.nsecsElapsed();
+                action(step);
+                dispatchTimes.append(frames->elapsed.nsecsElapsed() - start);
+                QTest::qWait(16);
+            }
+            QList<qint64> frameTimes;
+            {
+                const QMutexLocker locker(&frames->lock);
+                frameTimes.swap(frames->times);
+            }
+            QList<qint64> frameIntervals;
+            for (qsizetype i = 1; i < frameTimes.size(); ++i)
+                frameIntervals.append(frameTimes.at(i) - frameTimes.at(i - 1));
+            const auto slowFrames = std::count_if(frameIntervals.cbegin(), frameIntervals.cend(),
+                                                  [](qint64 ns) { return ns > 33333333; });
+            const auto p95 = [](QList<qint64> samples) {
+                if (samples.isEmpty())
+                    return -1.;
+                std::sort(samples.begin(), samples.end());
+                return samples.at((samples.size() - 1) * 95 / 100) / 1000000.;
+            };
+            qInfo().noquote() << "editor-viewport" << QTest::currentDataTag() << operation
+                              << "dispatch-p95-ms" << p95(dispatchTimes) << "frame-p95-ms"
+                              << p95(frameIntervals) << "slow-frames" << slowFrames << "intervals"
+                              << frameIntervals.size() << "delegates-created" << added.size();
+        };
+        measure("scroll", [&](int step) { flickable->setProperty("contentY", step * 27.); });
+        flickable->setProperty("contentY", 0.);
+        QTest::qWait(50);
+        measure("selection", [&](int step) {
+            QMetaObject::invokeMethod(editor, "select", Q_ARG(int, 0), Q_ARG(int, step));
+        });
+        disconnect(frameConnection);
+        viewer->close();
+    }
+
     void entryEditorFindAndReplace_data() {
         QTest::addColumn<QString>("language");
         QTest::addColumn<double>("factor");
@@ -1204,6 +1338,10 @@ class BrowserTest : public BrowserRequestTests {
         QVERIFY(query->setProperty("text", QStringLiteral("步道")));
         QVERIFY(replacement->setProperty("text", QStringLiteral("小径")));
         QTRY_COMPARE(document->findCount(), qint64(5));
+        auto *textDocument = editor->property("textDocument").value<QQuickTextDocument *>();
+        QVERIFY(textDocument && textDocument->textDocument());
+        auto *text = textDocument->textDocument();
+        QTRY_VERIFY(!text->findBlockByNumber(2).layout()->formats().isEmpty());
         QCOMPARE(document->findIndex(), qint64(1));
         QVERIFY(QMetaObject::invokeMethod(previous, "clicked"));
         QCOMPARE(document->findIndex(), qint64(5));
@@ -1247,6 +1385,26 @@ class BrowserTest : public BrowserRequestTests {
         QVERIFY(QMetaObject::invokeMethod(close, "clicked"));
         QVERIFY(!bar->isVisible());
         QCOMPARE(document->findCount(), qint64(0));
+        QVERIFY(text->findBlockByNumber(2).layout()->formats().isEmpty());
+
+        if (language == "zh-CN" && factor == 1.0) {
+            const QString longText = QStringLiteral("步道\n").repeated(800);
+            QVERIFY(editor->setProperty("text", longText));
+            QVERIFY(editor->setProperty("cursorPosition", 0));
+            QVERIFY(QMetaObject::invokeMethod(viewer, "openFind", Q_ARG(bool, false)));
+            QTRY_COMPARE(document->findCount(), qint64(800));
+            QCOMPARE(document->findIndex(), qint64(1));
+            const auto top = text->firstBlock();
+            const auto bottom = text->findBlockByNumber(799);
+            QTRY_VERIFY(!top.layout()->formats().isEmpty());
+            QVERIFY(bottom.layout()->formats().isEmpty());
+            QVERIFY(QMetaObject::invokeMethod(previous, "clicked"));
+            QCOMPARE(document->findIndex(), qint64(800));
+            QTRY_VERIFY(!bottom.layout()->formats().isEmpty());
+            QVERIFY(top.layout()->formats().isEmpty());
+            QVERIFY(QMetaObject::invokeMethod(close, "clicked"));
+            QVERIFY(bottom.layout()->formats().isEmpty());
+        }
     }
 
     void entryTextFindAcrossReadOnlyPages() {
