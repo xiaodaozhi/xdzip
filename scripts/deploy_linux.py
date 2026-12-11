@@ -244,7 +244,8 @@ def deploy(app,sdk,output,notices,*,strip_symbols=True,experimental_wayland=Fals
     removed_qml=prune_qml(output/'qml')
     # Wayland is opt-in for experimental desktop testing; the validated
     # standalone baseline remains X11.
-    plugins=['platforms/libqxcb.so','platforms/libqoffscreen.so']
+    plugins=['platforms/libqxcb.so','platforms/libqoffscreen.so',
+             'platformthemes/libqxdgdesktopportal.so']
     if experimental_wayland:
         plugins += ['platforms/libqwayland-generic.so',
                     'wayland-shell-integration/libxdg-shell.so',
@@ -301,6 +302,7 @@ export LD_LIBRARY_PATH="$xdzip_dir/lib"
 export QT_PLUGIN_PATH="$xdzip_dir/plugins"
 export QML_IMPORT_PATH="$xdzip_dir/qml"
 export QML2_IMPORT_PATH="$xdzip_dir/qml"
+export QT_QPA_PLATFORMTHEME="${QT_QPA_PLATFORMTHEME:-xdgdesktopportal}"
 exec "$xdzip_dir/bin/xdzip" "$@"
 ''')
     launcher.chmod(0o755)

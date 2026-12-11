@@ -30,6 +30,22 @@ class SnapKeyboardTests(unittest.TestCase):
                                     text=True, capture_output=True, check=True, timeout=10)
             self.assertEqual(result.stdout.strip(), f'{snap.name}/usr/share/X11/xkb')
 
+    def test_launcher_selects_portal_and_respects_explicit_theme(self):
+        with tempfile.TemporaryDirectory(prefix='xdzip-snap-theme-') as directory:
+            root = Path(directory)
+            app = root / 'runtime/bin/xdzip'
+            app.parent.mkdir(parents=True)
+            app.write_bytes(b'#!/bin/sh\nprintf "%s\\n" "$QT_QPA_PLATFORMTHEME"\n')
+            app.chmod(0o755)
+            environment = dict(os.environ, SNAP=str(root), QT_QPA_PLATFORM='offscreen')
+            environment.pop('QT_QPA_PLATFORMTHEME', None)
+            for value, expected in [(None, 'xdgdesktopportal'), ('custom-theme', 'custom-theme')]:
+                if value is not None:
+                    environment['QT_QPA_PLATFORMTHEME'] = value
+                result = subprocess.run(['sh', str(LAUNCH)], env=environment, text=True,
+                                        capture_output=True, check=True, timeout=10)
+                self.assertEqual(result.stdout.strip(), expected)
+
 
 @unittest.skipUnless(os.name == 'posix' and hasattr(socket, 'AF_UNIX'), 'requires Unix sockets')
 class SnapLaunchTests(unittest.TestCase):
