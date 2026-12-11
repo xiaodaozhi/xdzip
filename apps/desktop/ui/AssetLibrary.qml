@@ -9,18 +9,18 @@ QtObject {
     function iconKind(name: string, directory: bool): string {
         const suffix = name.toLowerCase().split(".").pop();
         return directory ? "folder" : ["pdf"].includes(suffix) ? "file-pdf"
-            : ["doc", "docx", "odt", "rtf", "pages", "epub", "mobi", "azw3"].includes(suffix) ? "file-document"
-            : ["xls", "xlsx", "xlsm", "ods", "csv", "tsv", "numbers"].includes(suffix) ? "file-spreadsheet"
-            : ["ppt", "pptx", "pps", "ppsx", "odp", "key"].includes(suffix) ? "file-presentation"
-            : ["md", "markdown", "mdown", "mdx"].includes(suffix) ? "file-markdown"
-            : ["jpg", "jpeg", "png", "gif", "webp", "avif", "heic", "heif", "bmp", "tif", "tiff", "svg", "ico", "psd", "ai", "raw", "cr2", "nef"].includes(suffix) ? "image-file"
-            : ["js", "jsx", "mjs", "cjs", "ts", "tsx", "vue", "qml", "rs", "c", "cpp", "cc", "cxx", "h", "hpp", "cs", "java", "kt", "swift", "go", "py", "rb", "php", "html", "css", "scss", "json", "jsonc", "xml", "yaml", "yml", "toml", "ini", "cfg", "conf", "sql", "sh", "bat", "cmd", "ps1", "gpx"].includes(suffix) ? "file-code"
-            : ["mp3", "wav", "flac", "aac", "m4a", "ogg", "opus", "wma", "aiff", "mid", "midi"].includes(suffix) ? "file-audio"
-            : ["mp4", "mkv", "mov", "avi", "webm", "wmv", "m4v", "mpeg", "mpg", "flv", "3gp"].includes(suffix) ? "file-video"
-            : ["zip", "7z", "rar", "tar", "gz", "tgz", "bz2", "tbz2", "xz", "txz", "zst", "lz", "cab", "001"].includes(suffix) ? "file-archive"
-            : ["exe", "msi", "msix", "appx", "deb", "rpm", "pkg", "apk", "appimage"].includes(suffix) ? "file-installer"
-            : ["ttf", "otf", "woff", "woff2", "ttc"].includes(suffix) ? "file-font"
-            : ["iso", "udf", "img", "dmg", "vhd", "vhdx", "vmdk", "qcow2"].includes(suffix) ? "file-disk"
+            : ["doc", "docx", "docm", "dot", "dotx", "dotm", "odt", "ott", "fodt", "rtf", "pages", "epub", "mobi", "azw", "azw3", "fb2", "djvu", "djv"].includes(suffix) ? "file-document"
+            : ["xls", "xlsx", "xlsm", "xlsb", "xlt", "xltx", "xltm", "ods", "ots", "fods", "csv", "tsv", "numbers"].includes(suffix) ? "file-spreadsheet"
+            : ["ppt", "pptx", "pptm", "pps", "ppsx", "ppsm", "pot", "potx", "potm", "odp", "otp", "fodp", "key"].includes(suffix) ? "file-presentation"
+            : ["md", "markdown", "mdown", "mdx", "mkd", "mkdn"].includes(suffix) ? "file-markdown"
+            : ["jpg", "jpeg", "jfif", "jpe", "jif", "jfi", "pjp", "pjpeg", "jp2", "j2k", "jpx", "jxl", "png", "apng", "gif", "webp", "avif", "heic", "heif", "bmp", "dib", "tif", "tiff", "svg", "svgz", "ico", "cur", "icns", "tga", "psd", "psb", "xcf", "ai", "raw", "dng", "cr2", "cr3", "nef", "arw", "raf", "orf", "rw2", "exr", "hdr", "pbm", "pgm", "ppm", "pnm"].includes(suffix) ? "image-file"
+            : ["js", "jsx", "mjs", "cjs", "ts", "tsx", "cts", "vue", "qml", "rs", "c", "cpp", "cc", "cxx", "h", "hpp", "cs", "csproj", "java", "kt", "kts", "swift", "go", "py", "pyw", "rb", "php", "lua", "dart", "scala", "html", "htm", "css", "scss", "sass", "less", "json", "jsonc", "xml", "yaml", "yml", "toml", "ini", "cfg", "conf", "sql", "sh", "bash", "zsh", "fish", "bat", "cmd", "ps1", "cmake", "gpx"].includes(suffix) ? "file-code"
+            : ["mp3", "wav", "flac", "aac", "m4a", "m4b", "m4r", "ogg", "oga", "opus", "wma", "aiff", "aif", "aifc", "mid", "midi", "ac3", "alac", "amr", "ape", "mka", "caf"].includes(suffix) ? "file-audio"
+            : ["mp4", "mkv", "mov", "avi", "webm", "wmv", "m4v", "mpeg", "mpg", "flv", "3gp", "3g2", "asf", "ogv", "m2ts", "vob", "rmvb"].includes(suffix) ? "file-video"
+            : ["zip", "zipx", "7z", "rar", "tar", "gz", "tgz", "bz2", "bz", "tbz", "tbz2", "xz", "txz", "zst", "tzst", "lz", "lzma", "tlz", "lz4", "z", "taz", "br", "cab", "lha", "lzh", "pma", "arj", "arc", "bh", "alz", "egg", "pea", "uu", "uue", "xxe", "aes", "asar", "001", "xpi", "ipa", "cbz", "cbr", "cb7", "jar", "war", "ear", "cpio", "xar"].includes(suffix) ? "file-archive"
+            : ["exe", "msi", "msp", "msix", "msixbundle", "appx", "appxbundle", "deb", "rpm", "pkg", "apk", "aab", "appimage"].includes(suffix) ? "file-installer"
+            : ["ttf", "otf", "woff", "woff2", "ttc", "otc", "eot", "pfa", "pfb", "fon"].includes(suffix) ? "file-font"
+            : ["iso", "udf", "img", "dmg", "vhd", "vhdx", "vmdk", "qcow2", "qcow", "vdi", "wim", "esd", "nrg"].includes(suffix) ? "file-disk"
             : "file-text";
     }
     function fileIcon(name: string, directory: bool, large: bool): string {
