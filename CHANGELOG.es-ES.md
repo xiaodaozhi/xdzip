@@ -8,6 +8,14 @@
 
 - Añadir un SDK experimental independiente de solo lectura con procesamiento de CBOR acotado, E/S controlada, dos implementaciones independientes del protocolo y una comprobación del aislamiento que rechaza las ejecuciones inseguras. Las extensiones de terceros siguen desactivadas en el producto.
 
+## 0.3.10
+
+- Se incorporan un editor de texto y un visor de imágenes integrados con búsqueda y reemplazo, navegación por páginas, rotación, zoom, exportación y guardado de entradas compatibles en el archivo.
+- Se añaden el submenú Abrir con y los iconos de tipo de archivo, y se remuestrean los iconos de la aplicación para pantallas de alta densidad.
+- Se mejora la primera presentación de visores y ventanas emergentes, el cierre a la bandeja y el selector de archivos del sistema en Linux.
+
+Consulta las [notas de la versión](release-notes/0.3.10.md) y la [versión de GitHub](https://github.com/xiaodaozhi/xdzip/releases/tag/v0.3.10) para conocer las plataformas compatibles, el alcance de la verificación y las limitaciones conocidas.
+
 ## 0.3.9
 
 - Mejorar la creación, extracción y edición de archivos y la descarga de actualizaciones CLI en carpetas compartidas escribibles compatibles, y permitir exportaciones de Finder a destinos compartidos compatibles en macOS.

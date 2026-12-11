@@ -6,6 +6,14 @@ English | [简体中文](CHANGELOG.zh-CN.md) | [繁體中文](CHANGELOG.zh-TW.md
 
 - Add a standalone read-only SDK trial with bounded CBOR, controlled I/O, two independent protocol implementations and a sandbox gate that refuses unsafe execution. Third-party extensions remain disabled in the product.
 
+## 0.3.10
+
+- View and edit text and view images in archives, with search and replace, page navigation, rotation, zoom, export and saving eligible entries back to the archive.
+- Add an Open with submenu and file-type icons, and resample application icons for high-DPI displays.
+- Improve the first display of viewers and popups, close-to-tray behavior and the Linux system file chooser.
+
+See the [release notes](release-notes/0.3.10.md) and [GitHub release](https://github.com/xiaodaozhi/xdzip/releases/tag/v0.3.10) for platform support, verification scope and known limitations.
+
 ## 0.3.9
 
 - Improve archive creation, extraction, editing and CLI update downloads in eligible writable shared folders; support Finder exports to eligible shared destinations on macOS.
