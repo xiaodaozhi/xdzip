@@ -10306,7 +10306,7 @@ QtObject {
                 QVERIFY(popup && QMetaObject::invokeMethod(popup, "open"));
                 auto *choices = popup->property("contentItem").value<QQuickItem *>();
                 QVERIFY(choices);
-                auto *scrollBar = choices->findChild<QQuickItem *>("settingsLanguageScrollBar");
+                auto *scrollBar = findVisual(choices->parentItem(), "settingsLanguageScrollBar");
                 QVERIFY(scrollBar);
                 QTRY_VERIFY(scrollBar->isVisible());
                 const auto count = control->property("count").toInt();
@@ -11897,12 +11897,16 @@ QtObject {
         QVERIFY(top + popup->property("height").toReal() <= fieldTop + 1 ||
                 top >= fieldTop + formats->height() - 1);
         QTRY_VERIFY(popupContent->property("contentHeight").toReal() > popupContent->height());
-        auto *scrollBar = popupContent->findChild<QQuickItem *>("createFormatScrollBar");
+        auto *scrollBar = findVisual(popupContent->parentItem(), "createFormatScrollBar");
         QVERIFY(scrollBar);
         QTRY_VERIFY(scrollBar->isVisible() && scrollBar->width() > 0);
         auto *firstOption = findVisual(popupContent, "createFormatOption-0");
         QVERIFY(firstOption);
-        QTRY_VERIFY(firstOption->width() + scrollBar->width() <= popupContent->width() + 1);
+        QTRY_COMPARE(firstOption->width(), popupContent->width());
+        auto *background = popup->property("background").value<QQuickItem *>();
+        QVERIFY(background);
+        QTRY_VERIFY(qAbs(scrollBar->mapToItem(background, QPointF(scrollBar->width(), 0)).x() -
+                         background->width() + 1) < .5);
         const auto captures = qEnvironmentVariable("XDZIP_CREATE_CONTROLS_AUDIT");
         if (!captures.isEmpty()) {
             QVERIFY(QDir().mkpath(captures));
@@ -11955,7 +11959,7 @@ QtObject {
         QTRY_VERIFY(levelPopup->property("opened").toBool());
         auto *levelChoices = levelPopup->property("contentItem").value<QQuickItem *>();
         QVERIFY(levelChoices);
-        auto *levelScrollBar = levelChoices->findChild<QQuickItem *>("createLevelScrollBar");
+        auto *levelScrollBar = findVisual(levelChoices->parentItem(), "createLevelScrollBar");
         QVERIFY(levelScrollBar);
         QTRY_VERIFY(levelChoices->height() > 0 && !levelScrollBar->isVisible());
         QVERIFY(QMetaObject::invokeMethod(levelPopup, "close"));

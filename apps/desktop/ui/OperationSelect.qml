@@ -77,7 +77,7 @@ ComboBox {
     delegate: CommandMenuItem {
         objectName: root.objectName + "Option-" + index
         required property int index
-        width: choices.width - optionMenu.scrollBarWidth
+        width: choices.width
         labelSize: Math.round(Theme.operationBodySize * root.density)
         labelFamily: root.optionFamily(index)
         text: root.textAt(index)
@@ -90,7 +90,6 @@ ComboBox {
         id: optionMenu
         property bool modelAttached: false
         property bool opensAbove: false
-        readonly property real scrollBarWidth: choices.interactive ? optionScrollBar.width : 0
         // Set the viewport explicitly so menu layout cannot feed back into its height.
         function fitViewport() {
             const fieldTop = root.mapToItem(null, 0, 0).y;
@@ -104,7 +103,7 @@ ComboBox {
         }
         y: opensAbove ? -height - Theme.mainPopupGap : root.height + Theme.mainPopupGap
         x: root.width - width
-        width: Math.max(root.width, Math.min(Math.ceil(root.widestOption) + Theme.menuIconSize + Theme.menuLabelInset * 3 + padding * 2 + scrollBarWidth,
+        width: Math.max(root.width, Math.min(Math.ceil(root.widestOption) + Theme.menuIconSize + Theme.menuLabelInset * 3 + padding * 2,
             Theme.selectPopupMaxWidth / Theme.fontScale, root.Window.width - margins * 2))
         height: 1
         Connections {
@@ -163,8 +162,13 @@ ComboBox {
                 event.accepted = true;
             }
             ScrollBar.vertical: ScrollBar {
-                id: optionScrollBar
                 objectName: root.objectName + "ScrollBar"
+                // Keep the bar outside the clipped list, above the option rows.
+                parent: choices.parent
+                x: (parent?.width ?? 0) - width - Theme.operationControlSelectPopupScrollBarInset
+                y: choices.y
+                height: choices.height
+                z: 1
                 policy: choices.interactive ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
             }
         }

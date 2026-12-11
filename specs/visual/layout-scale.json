@@ -305,6 +305,7 @@
       "selectIndicatorRightInset": 6,
       "selectIndicatorTextGap": 8,
       "selectPopupMaxRows": 8,
+      "selectPopupScrollBarInset": 1,
       "removeHitSize": 28,
       "removeArtworkSize": 24,
       "segmentedHeight": 28,
