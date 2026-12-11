@@ -20,6 +20,8 @@ Check that ZIP/ZIP64 with a large central directory and plain TAR with large nei
 
 ## Independent text and image windows
 
+Open a large text file and an image. Verify that the window first shows the filename, archive path and loading state, then displays verified content in the same window. Exercise a read or decode failure and closing during loading. Verify that cancellation affects the original open task and late results do not reopen the viewer or launch the associated application.
+
 In each file view, open **Open with** from the file context menu and use the keyboard to enter and leave the submenu. Check that it follows **Open** and is absent for folders. Exercise both overrides with the opposite preference, confirm the next default open still follows Settings, and check that unsupported content requested through the built-in tools displays an explanation.
 
 Open a regular entry by double-click, Enter and the context menu in both file views. Exercise extensionless text, custom extensions, invalid UTF-8, UTF-16 with BOM, mixed line endings, and editable and paged files around 16 MiB. Compare the archive entry and exported bytes after saving, cancelling and discarding. A failed save keeps the draft. A read-only editor closes directly. Exercise application and tab closure with several drafts.

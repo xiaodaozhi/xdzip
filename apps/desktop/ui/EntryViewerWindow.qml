@@ -159,8 +159,8 @@ Window {
         onTriggered: root.document.startFind(editor.textDocument, findBar.query, position, root.findColor)
     }
     onClosing: event => {
-        event.accepted = closeApproved;
-        if (closeApproved) {
+        event.accepted = closeApproved || document.loading;
+        if (event.accepted) {
             destroy();
             document.editorClosed();
         } else {
@@ -212,7 +212,7 @@ Window {
     }
     Shortcut {
         sequence: StandardKey.Find
-        enabled: !root.document.imageView
+        enabled: !root.document.imageView && root.document.contentReady
         onActivated: root.openFind(false)
     }
     Shortcut {
@@ -335,22 +335,26 @@ Window {
                     Rectangle { visible: root.document.dirty; implicitWidth: 7; implicitHeight: 7; radius: 4; color: Theme.accentInk }
                     ViewerButton {
                         visible: root.document.imageView && !root.compact
+                        enabled: root.document.contentReady
                         asset: "entry-zoom-out"; text: qsTrId("entryView.zoomOut")
                         onClicked: root.zoom(0.8)
                     }
                     ViewerButton {
                         visible: root.document.imageView && !root.compact
+                        enabled: root.document.contentReady
                         asset: "entry-zoom-in"; text: qsTrId("entryView.zoomIn")
                         onClicked: root.zoom(1.25)
                     }
                     ViewerButton {
                         visible: root.document.imageView
+                        enabled: root.document.contentReady
                         objectName: "entryRotateLeft"
                         asset: "entry-rotate-left"; text: qsTrId("entryView.rotateLeft")
                         onClicked: root.rotate(-1)
                     }
                     ViewerButton {
                         visible: root.document.imageView
+                        enabled: root.document.contentReady
                         objectName: "entryRotateRight"
                         asset: "entry-rotate-right"; text: qsTrId("entryView.rotateRight")
                         onClicked: root.rotate(1)
@@ -358,7 +362,7 @@ Window {
                     ViewerButton {
                         asset: "entry-export"; text: qsTrId("entryView.export")
                         objectName: "entryExport"
-                        enabled: !root.document.busy
+                        enabled: root.document.fileAvailable && !root.document.busy
                         onClicked: root.document.exportToDisk(editor.text, root)
                     }
                     ViewerButton {
@@ -371,6 +375,7 @@ Window {
                     ViewerButton {
                         id: more
                         objectName: "entryMore"
+                        enabled: !root.document.loading
                         asset: "more"; text: qsTrId("entryView.more")
                         onClicked: menu.popup(more, more.width - menu.width, more.height + Theme.mainPopupGap)
                     }
@@ -405,6 +410,7 @@ Window {
                     id: menu
                     CommandMenuItem {
                         commandVisible: !root.document.imageView
+                        enabled: root.document.contentReady
                         asset: "entry-find"; text: qsTrId("entryView.find")
                         onTriggered: root.openFind(false)
                     }
@@ -415,27 +421,32 @@ Window {
                     }
                     CommandMenuItem {
                         commandVisible: !root.document.imageView
+                        enabled: root.document.contentReady
                         text: qsTrId("entryView.wrap")
                         checkable: true; checked: root.wrapText
                         onTriggered: root.wrapText = checked
                     }
                     CommandMenuItem {
                         commandVisible: root.document.imageView && root.compact
+                        enabled: root.document.contentReady
                         asset: "entry-zoom-out"; text: qsTrId("entryView.zoomOut")
                         onTriggered: root.zoom(0.8)
                     }
                     CommandMenuItem {
                         commandVisible: root.document.imageView && root.compact
+                        enabled: root.document.contentReady
                         asset: "entry-zoom-in"; text: qsTrId("entryView.zoomIn")
                         onTriggered: root.zoom(1.25)
                     }
                     CommandMenuItem {
                         commandVisible: root.document.imageView
+                        enabled: root.document.contentReady
                         checkable: true; checked: root.fit; text: qsTrId("entryView.fit")
                         onTriggered: root.setFit()
                     }
                     CommandMenuItem {
                         commandVisible: root.document.imageView
+                        enabled: root.document.contentReady
                         objectName: "entryActualScale"
                         text: qsTrId("entryView.actual")
                         onTriggered: { root.fit = false; root.selectedZoom = 1; root.imageOffset = Qt.point(0, 0); }
@@ -444,7 +455,7 @@ Window {
                     CommandMenuItem {
                         objectName: "entryOpenAssociated"
                         asset: "entry-open-system"; text: qsTrId("entryView.systemOpen")
-                        enabled: !root.document.busy
+                        enabled: root.document.fileAvailable && !root.document.busy
                         onTriggered: root.document.openAssociated()
                     }
                 }
@@ -487,9 +498,37 @@ Window {
                 font.pixelSize: Theme.mainStatusSize
                 Accessible.role: Accessible.AlertMessage
             }
+            Rectangle {
+                visible: !root.document.contentReady
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                color: root.document.imageView ? (Theme.dark ? Theme.canvas : Theme.sidebar) : Theme.surface
+                ColumnLayout {
+                    objectName: "entryLoadingState"
+                    anchors.centerIn: parent
+                    width: Math.min(implicitWidth, Math.max(0, parent.width - 2 * Theme.mainStatusbarHorizontalInset))
+                    spacing: Theme.contentPreviewGap
+                    visible: root.document.loading
+                    BusyIndicator {
+                        Layout.alignment: Qt.AlignHCenter
+                        implicitWidth: Theme.contentPreviewSpinnerSize
+                        implicitHeight: implicitWidth
+                        running: root.document.loading
+                        Accessible.ignored: true
+                    }
+                    Text {
+                        Layout.fillWidth: true
+                        horizontalAlignment: Text.AlignHCenter
+                        text: qsTrId("preview.loading")
+                        wrapMode: Text.Wrap
+                        color: Theme.textSecondary
+                        font.pixelSize: Theme.mainStatusSize
+                    }
+                }
+            }
             Item {
                 id: editorBody
-                visible: !root.document.imageView
+                visible: !root.document.imageView && root.document.contentReady
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 readonly property bool docked: root.findVisible &&
@@ -621,7 +660,7 @@ Window {
             }
             Rectangle {
                 id: stage
-                visible: root.document.imageView
+                visible: root.document.imageView && root.document.contentReady
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 color: Theme.dark ? Theme.canvas : Theme.sidebar
@@ -664,7 +703,7 @@ Window {
                     spacing: root.document.imageView ? Theme.entryViewerFooterGap : 5
                     RowLayout {
                         id: imageDetails
-                        visible: root.document.imageView
+                        visible: root.document.imageView && root.document.contentReady
                         Layout.fillWidth: true
                         spacing: Theme.entryViewerFooterGroupGap
                         readonly property bool hasDimensions: root.document.imageSize.width > 0
@@ -718,6 +757,8 @@ Window {
                     Text {
                         objectName: "entryFooterZoom"
                         text: {
+                            if (!root.document.contentReady)
+                                return "";
                             if (root.document.imageView)
                                 return imageDetails.hasDimensions ? root.zoomPercent + "%" : "—";
                             const cursor = root.document.cursorLocation(editor.textDocument, editor.cursorPosition);

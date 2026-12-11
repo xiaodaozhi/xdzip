@@ -435,7 +435,7 @@ Item {
         objectName: "browserController"
         openTextInternally: AppSettings.builtinText
         openImagesInternally: AppSettings.builtinImages
-        onEntryViewReady: document => {
+        onEntryViewOpening: document => {
             if (root.sessionClosed) {
                 document.editorClosed();
                 return;
