@@ -3745,11 +3745,16 @@ QtObject {
             sessions.closeSession(firstTab);
         if (desktop) {
             QVERIFY(!window->isVisible());
-            const auto tabs = window->property("sessionTabs").toList();
-            QCOMPARE(tabs.size(), 1);
-            QVERIFY(tabs.first().toMap().value("title").toString().isEmpty());
             desktop->restore();
             QVERIFY(window->property("welcomeVisible").toBool());
+            QTRY_COMPARE(window->property("sessionTabs").toList().size(), 1);
+            QVERIFY(window->property("sessionTabs")
+                        .toList()
+                        .first()
+                        .toMap()
+                        .value("title")
+                        .toString()
+                        .isEmpty());
         }
         QTRY_VERIFY(!firstStarted.isEmpty());
         QTRY_VERIFY_WITH_TIMEOUT(!secondStarted.isEmpty(), 10000);
@@ -4136,9 +4141,17 @@ QtObject {
             modal.close();
             QVERIFY(!QApplication::activeModalWidget());
         }
-        // Use the actual QML close handler and the native tray restore entry.
+        // Exercise the actual close handler before dispatching any queued work.
+        const auto previousPage = window->property("activePage").value<QObject *>();
         window->close();
         QVERIFY(!window->isVisible());
+        QCOMPARE(window->property("activePage").value<QObject *>(), previousPage);
+        QVERIFY(window->property("sessionTabs").toList().isEmpty());
+        if (loading) {
+            desktop.restore();
+            QVERIFY(window->isVisible());
+            QVERIFY(window->property("welcomeVisible").toBool());
+        }
         if (queuedActivation) {
             // Dispatch the activation queued by the dismissed modal dialog.
             QTest::qWait(50);
@@ -4146,9 +4159,10 @@ QtObject {
         }
         if (!retainedTasks || count < 32) {
             QTRY_COMPARE(sessions.sessionCount(), retainedTasks ? count + 1 : 1);
-            QVERIFY(!window->isVisible());
+            QCOMPARE(window->isVisible(), loading);
         }
-        desktop.restore();
+        if (!loading)
+            desktop.restore();
         QVERIFY(window->isVisible());
         QTRY_VERIFY(window->property("welcomeVisible").toBool());
         if (!retainedTasks || count < 32) {
