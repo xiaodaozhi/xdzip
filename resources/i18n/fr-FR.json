@@ -10,7 +10,7 @@
     "entryView.settingsImage": "Ouvrir les images dans les archives",
     "entryView.imageViewer": "Visionneuse d’images intégrée",
     "entryView.confirm": "Confirmer l’enregistrement",
-    "entryView.confirmHeading": "Enregistrer les modifications de « %1 » ?",
+    "entryView.confirmHeading": "Enregistrer les modifications apportées à ce fichier ?",
     "entryView.confirmMessage": "L’enregistrement remplace l’entrée d’origine à l’emplacement %1.",
     "entryView.discard": "Ne pas enregistrer",
     "entryView.save": "Enregistrer",

@@ -10,7 +10,7 @@
     "entryView.settingsImage": "書庫内の画像を開く",
     "entryView.imageViewer": "内蔵画像ビューアー",
     "entryView.confirm": "保存の確認",
-    "entryView.confirmHeading": "「%1」の変更を保存しますか？",
+    "entryView.confirmHeading": "このファイルへの変更を保存しますか？",
     "entryView.confirmMessage": "保存すると「%1」の元の項目が置き換わります。",
     "entryView.discard": "保存しない",
     "entryView.save": "保存",

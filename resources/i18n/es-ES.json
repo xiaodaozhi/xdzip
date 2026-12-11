@@ -10,7 +10,7 @@
     "entryView.settingsImage": "Abrir imágenes en archivos comprimidos",
     "entryView.imageViewer": "Visor de imágenes integrado",
     "entryView.confirm": "Confirmar guardado",
-    "entryView.confirmHeading": "¿Guardar los cambios de «%1»?",
+    "entryView.confirmHeading": "¿Guardar los cambios en este archivo?",
     "entryView.confirmMessage": "Al guardar se reemplaza la entrada original en «%1».",
     "entryView.discard": "No guardar",
     "entryView.save": "Guardar",

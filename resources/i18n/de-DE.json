@@ -10,7 +10,7 @@
     "entryView.settingsImage": "Bilder in Archiven öffnen",
     "entryView.imageViewer": "Integrierter Bildbetrachter",
     "entryView.confirm": "Speichern bestätigen",
-    "entryView.confirmHeading": "Änderungen an „%1“ speichern?",
+    "entryView.confirmHeading": "Änderungen an dieser Datei speichern?",
     "entryView.confirmMessage": "Beim Speichern wird der ursprüngliche Eintrag unter „%1“ ersetzt.",
     "entryView.discard": "Nicht speichern",
     "entryView.save": "Speichern",

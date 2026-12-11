@@ -10,7 +10,7 @@
     "entryView.settingsImage": "開啟封存檔內的圖片",
     "entryView.imageViewer": "內建圖片檢視器",
     "entryView.confirm": "確認儲存",
-    "entryView.confirmHeading": "儲存對「%1」的變更？",
+    "entryView.confirmHeading": "儲存對此檔案的變更？",
     "entryView.confirmMessage": "儲存後將取代「%1」的原始檔案。",
     "entryView.discard": "不儲存",
     "entryView.save": "儲存",

@@ -10,7 +10,7 @@
     "entryView.settingsImage": "Abrir imagens em arquivos compactados",
     "entryView.imageViewer": "Visualizador de imagens integrado",
     "entryView.confirm": "Confirmar salvamento",
-    "entryView.confirmHeading": "Salvar as alterações em “%1”?",
+    "entryView.confirmHeading": "Salvar as alterações neste arquivo?",
     "entryView.confirmMessage": "Salvar substitui a entrada original em “%1”.",
     "entryView.discard": "Não salvar",
     "entryView.save": "Salvar",

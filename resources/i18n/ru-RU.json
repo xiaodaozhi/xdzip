@@ -10,7 +10,7 @@
     "entryView.settingsImage": "Открытие изображений в архивах",
     "entryView.imageViewer": "Встроенный просмотрщик изображений",
     "entryView.confirm": "Подтверждение сохранения",
-    "entryView.confirmHeading": "Сохранить изменения в «%1»?",
+    "entryView.confirmHeading": "Сохранить изменения в этом файле?",
     "entryView.confirmMessage": "При сохранении исходная запись «%1» будет заменена.",
     "entryView.discard": "Не сохранять",
     "entryView.save": "Сохранить",

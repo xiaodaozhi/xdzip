@@ -10,7 +10,7 @@
     "entryView.settingsImage": "Open images in archives",
     "entryView.imageViewer": "Built-in image viewer",
     "entryView.confirm": "Confirm save",
-    "entryView.confirmHeading": "Save changes to “%1”?",
+    "entryView.confirmHeading": "Save changes to this file?",
     "entryView.confirmMessage": "Saving replaces the original entry at %1.",
     "entryView.discard": "Don’t save",
     "entryView.save": "Save",

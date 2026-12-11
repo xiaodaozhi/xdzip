@@ -145,7 +145,6 @@ Window {
     SaveEntryTextWindow {
         id: confirm
         owner: root
-        filename: root.document.filename
         archiveLocation: root.document.location
         saveAvailable: root.document.canSave
         onDecided: choice => {

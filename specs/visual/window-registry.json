@@ -27,6 +27,7 @@
       "parent": "OperationConfirmationWindow",
       "role": "confirmation",
       "design": "design/hifi/entry-viewers.html?view=confirm",
+      "copy_policy": "正文使用固定的保存确认标题，说明包含归档条目路径并使用系统字体。",
       "reason": "关闭未保存的文本时使用现有确认内容与底栏的固定尺寸和字号"
     },
     "EntryViewerWindow": {

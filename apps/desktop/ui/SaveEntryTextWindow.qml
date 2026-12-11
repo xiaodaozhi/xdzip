@@ -4,13 +4,12 @@ import QtQuick
 OperationConfirmationWindow {
     id: root
     objectName: "entrySaveConfirmation"
-    required property string filename
     required property string archiveLocation
     required property bool saveAvailable
     property bool decisionMade: false
     signal decided(int choice)
     title: qsTrId("entryView.confirm")
-    heading: qsTrId("entryView.confirmHeading").arg(filename)
+    heading: qsTrId("entryView.confirmHeading")
     message: qsTrId("entryView.confirmMessage").arg(archiveLocation)
     messageUserData: true
     function ask() {

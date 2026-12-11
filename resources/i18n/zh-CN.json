@@ -10,7 +10,7 @@
     "entryView.settingsImage": "打开包内图片",
     "entryView.imageViewer": "内置图片查看器",
     "entryView.confirm": "确认保存",
-    "entryView.confirmHeading": "保存对「%1」的修改？",
+    "entryView.confirmHeading": "保存对此文件的修改？",
     "entryView.confirmMessage": "保存后将替换「%1」中的原文件。",
     "entryView.discard": "不保存",
     "entryView.save": "保存",
