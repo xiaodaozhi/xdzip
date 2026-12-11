@@ -56,7 +56,7 @@
     </g>
   </g>
   <g id="extract-badge">
-    <rect x="653" y="563" width="266" height="268" rx="88" stroke-width="19" fill="url(#extract-badge-fill)" stroke="#FFFFFF" />
+    <rect x="653" y="563" width="266" height="268" rx="88" fill="url(#extract-badge-fill)" />
     <path d="M786 616V705M748 669l38 36 38-36" fill="none" stroke="#FFFFFF" stroke-width="24" stroke-linecap="round" stroke-linejoin="round" />
     <path d="M721 724v30q0 13 13 13h104q13 0 13-13v-30" fill="none" stroke="#FFFFFF" stroke-width="21" stroke-linecap="round" stroke-linejoin="round" />
   </g>
