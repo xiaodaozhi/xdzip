@@ -18,6 +18,8 @@ The current workflow cannot promote another run's candidate packages into a form
 
 When a job fails, preserve its logs and passing artifacts, diagnose the affected boundary, and first rerun the failed job within the original run when its frozen source and inputs remain valid and the workflow supports it. If changed source, configuration, environment, missing artifacts or another actual constraint invalidates that retry, explain the reason in the issue and rerun the affected checks using a suitable new run. Never mix artifacts from different commits or runs in violation of the handoff contract, and never treat a failed or unperformed check as passed.
 
+Each platform runs native session checks in a separate job using the compiled runtime from that same release run. If a session job fails, rerun that job after the run stops; it restores the existing handoff instead of rebuilding the application. The signing and candidate-assembly gates require the session result and verified package to match the current build receipt. If a native build is rerun and changes its package, rerun the affected package verification and native session job against the new build before proceeding.
+
 ## Dispatch and verify the release
 
 Before creating the version tag, run the relevant local checks with the candidate's pinned inputs. Validate synchronized version files and the reviewed notes from the repository root:

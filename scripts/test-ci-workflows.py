@@ -306,12 +306,25 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn('--require-update-signature --include-intel', sign_steps)
         self.assertEqual(verify['needs'], ['resolve', 'native'])
         self.assertIn('scripts/ci-release.ps1 -Stage Verify', '\n'.join(step.get('run', '') for step in verify['steps']))
-        self.assertEqual(jobs['sign']['needs'], ['resolve', 'verify', 'contracts'])
+        sessions = jobs['native-sessions']
+        self.assertEqual(sessions['needs'], ['resolve', 'native'])
+        self.assertEqual(sessions['strategy']['matrix']['os'], native['strategy']['matrix']['os'])
+        self.assertIn("needs.native.result == 'success'", sessions['if'])
+        self.assertTrue(any('scripts/ci-native-sessions.ps1' in step.get('run', '') for step in sessions['steps']))
+        self.assertTrue(any('release-session-input-' in step.get('with', {}).get('name', '') for step in sessions['steps']))
+        self.assertTrue(any('release-session-verified-' in step.get('with', {}).get('name', '') for step in sessions['steps']))
+        self.assertEqual(jobs['sign']['needs'], ['resolve', 'verify', 'native-sessions', 'contracts'])
+        self.assertEqual(jobs['candidate-assembly']['needs'], ['resolve', 'verify', 'native-sessions', 'contracts'])
+        for name in ('sign', 'candidate-assembly'):
+            steps = jobs[name]['steps']
+            self.assertTrue(any('release-session-verified-*' == step.get('with', {}).get('pattern') for step in steps))
+            self.assertTrue(any('release-build-identity-*' == step.get('with', {}).get('pattern') for step in steps))
+            self.assertTrue(any('scripts/native_session_handoff.py gate' in step.get('run', '') for step in steps))
         self.assertEqual(jobs['publish']['needs'], ['resolve', 'sign'])
         self.assertEqual(jobs['verify-public']['needs'], ['resolve', 'publish'])
         for name in ['draft', 'sign', 'publish', 'verify-public']:
             self.assertIn('!inputs.candidate', jobs[name]['if'])
-        for name in ['resolve', 'native', 'verify', 'contracts', 'candidate-assembly', 'candidate-download']:
+        for name in ['resolve', 'native', 'native-sessions', 'verify', 'contracts', 'candidate-assembly', 'candidate-download']:
             self.assertNotIn('environment', jobs[name])
             if name != 'native':
                 self.assertNotIn('permissions', jobs[name])
