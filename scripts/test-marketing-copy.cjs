@@ -3,9 +3,14 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const artwork = require('./build-windows-store-assets.cjs');
+const {candidateCopy} = require('./build-entry-tools-campaign.cjs');
+const campaign = require('../specs/marketing/entry-tools-campaign.json');
 const languages = require('../resources/ui-languages.json').languages.map(item => item.id).sort();
 const scenes = ['01-welcome', '02-create', '03-preview', '04-workspace'];
 const simplifiedChineseTemplateLocales = ['zh-TW', 'ja-JP', 'ko-KR'];
+assert.deepEqual(Object.keys(campaign.locales).sort(), languages);
+assert.ok(campaign.snap_listing.summary.length <= 79);
+assert.ok(campaign.snap_listing.introduction);
 for (const platform of ['windows', 'macos', 'linux']) {
   const config = require(`../specs/marketing/${platform}-store.json`);
   assert.deepEqual(Object.keys(config.locales).sort(), languages);
@@ -24,6 +29,14 @@ for (const platform of ['windows', 'macos', 'linux']) {
 
     assert.ok(copy.promotions[0].screenshot_eyebrow, `${platform} ${language} welcome screenshot eyebrow`);
     assert.equal(copy.promotions[0].eyebrow, 'XDZIP', `${platform} ${language} feature illustration eyebrow`);
+    const draft = campaign.locales[language];
+    assert.ok(draft.listing, language);
+    const candidate = candidateCopy(copy, draft);
+    assert.deepEqual(candidate.promotions.map(item => item.id), scenes);
+    assert.equal(candidate.promotions[0].screenshot_eyebrow, copy.promotions[0].screenshot_eyebrow);
+    if (language === 'zh-CN' || language === 'zh-TW') {
+      assert.doesNotMatch(JSON.stringify(draft), /包內|包内/u);
+    }
     for (let index = 0; index < scenes.length; index++) {
       assert.ok(copy.promotions[index].headline.at(-1).endsWith(['zh-CN','zh-TW','ja-JP'].includes(language) ? '。' : '.'), `${platform} ${language} punctuation`);
       assert.ok(copy.screenshot_captions[scenes[index]], language);
@@ -34,6 +47,11 @@ for (const platform of ['windows', 'macos', 'linux']) {
       assert.ok(svg.includes(index === 0 ? copy.promotions[0].screenshot_eyebrow : copy.promotions[index].eyebrow), `${platform} ${language} ${scenes[index]} screenshot eyebrow`);
       assert.ok(svg.includes(`font-family="${copy.font_family}"`), `${platform} ${language} font`);
       assert.ok(!svg.includes('undefined'), `${platform} ${language} missing artwork text`);
+      const item = candidate.promotions[index];
+      assert.ok(item.eyebrow && item.headline.length && item.body.length &&
+        item.caption.length <= 200, `${language} candidate ${scenes[index]}`);
+      const candidateSvg = artwork.screenshotPromo(candidate, index, 1920, 1080);
+      assert.ok(candidateSvg.includes(wordmark) && !candidateSvg.includes('undefined'));
       if (index > 0 && simplifiedChineseTemplateLocales.includes(language)) {
         const context = `${platform} ${language} ${scenes[index]}`;
         const template = config.locales['zh-CN'].promotions[index];

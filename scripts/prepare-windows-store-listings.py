@@ -295,7 +295,7 @@ def main():
     prepare.add_argument('--package', required=True, type=Path)
     prepare.add_argument('--output', required=True, type=Path, help='New directory for the CSV and report')
     prepare.add_argument('--only', nargs='+', default=())
-    prepare.add_argument('--release-notes', type=Path, help='Version-specific notes keyed by source language')
+    prepare.add_argument('--release-notes', type=Path, help='Required for a full listing, keyed by source language')
     prepare.add_argument('--materials', type=Path, help='Optional verified material export for the artwork inventory')
     prepare.add_argument('--reuse-source-urls', action='store_true')
     prepare.add_argument('--images-only', action='store_true', help='Change screenshot URLs and captions only')
@@ -327,6 +327,8 @@ def main():
                           'csv': {'differences': len(csv_issues), 'sample': csv_issues[:30]}, 'submission': report}
             print(json.dumps(report, indent=2))
             return bool(report['differences'])
+        if not args.images_only and args.release_notes is None:
+            raise ValueError('Supply --release-notes for the verified MSIX when preparing a full listing')
         data = read_json(MARKETING)['locales']
         package = package_info(args.package)
         sources = read_json(LOCALES)

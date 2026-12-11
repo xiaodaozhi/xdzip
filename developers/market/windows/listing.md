@@ -33,7 +33,7 @@ Designed for Windows 11 PCs with x64 processors. Create or extract archives usin
 ## What's new in this version
 
 ```text
-Restored the XDZip tray menu after the tray icon is turned back on.
+Improved archive creation, extraction and editing in supported writable shared folders. Aligned the icons and text on the start page.
 ```
 
 ## Product features

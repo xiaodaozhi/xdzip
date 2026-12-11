@@ -16,6 +16,14 @@ store = runpy.run_path(str(SCRIPT))
 
 
 class StoreListingsTests(unittest.TestCase):
+    def test_full_listing_requires_explicit_release_notes(self):
+        result = subprocess.run([
+            sys.executable, str(SCRIPT), 'prepare', '--baseline', 'unused.csv',
+            '--package', 'unused.msix', '--output', 'unused'
+        ], capture_output=True, text=True, check=False)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('Supply --release-notes for the verified MSIX', result.stderr)
+
     def setUp(self):
         self.sources = store['read_json'](store['LOCALES'])['sources']
         self.copy = store['read_json'](store['MARKETING'])['locales']

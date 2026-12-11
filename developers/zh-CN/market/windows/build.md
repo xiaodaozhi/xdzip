@@ -28,10 +28,10 @@
 
 [地区映射表](../../../../specs/marketing/windows-store-locales.json)按素材语言记录已观察到的 337 个地区一览。草稿导出和映射不一致时，先对照语言选择器，再更新映射。生成器同时核对 MSIX 清单中声明的语言和营销规格中的素材语言。
 
-将整个草稿导出为 UTF-8 CSV 并保留，便于恢复。使用已验证的 MSIX 运行[一览生成器](../../../../scripts/prepare-windows-store-listings.py)。生成器保留所有字段行、默认值和它不负责更新的属性。确认营销规格含本次新增功能文案，也可用 `--release-notes` 提供以十种素材语言为键的 JSON。`--materials` 可选，用来对照素材导出的清单校验宣传图。生成计划在 `build/` 下记录变更与输入摘要。
+将整个草稿导出为 UTF-8 CSV 并保留，便于恢复。使用已验证的 MSIX 运行[一览生成器](../../../../scripts/prepare-windows-store-listings.py)。生成器保留所有字段行、默认值和它不负责更新的属性。生成完整一览时，通过 `--release-notes` 提供与该 MSIX 版本对应的更新说明，JSON 以十种素材语言为键。`--materials` 可选，用来对照素材导出的清单校验宣传图。生成计划在 `build/` 下记录变更与输入摘要。
 
 ```sh
-python scripts/prepare-windows-store-listings.py prepare --baseline build/store-before.csv --package build/xdzip-windows-x64.msix --output build/store-listing-update
+python scripts/prepare-windows-store-listings.py prepare --baseline build/store-before.csv --package build/xdzip-windows-x64.msix --release-notes build/store-release-notes.json --output build/store-listing-update
 python scripts/prepare-windows-store-listings.py verify --baseline build/store-before.csv --intended build/store-listing-update/listing.csv --actual build/store-after.csv --product-id STORE_PRODUCT_ID --submission-id DRAFT_SUBMISSION_ID
 ```
 

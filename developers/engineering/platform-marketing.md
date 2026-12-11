@@ -6,6 +6,18 @@ This workflow produces reusable screenshots, backgrounds and promotional images 
 
 For Windows- or Ubuntu-styled artwork using the same Mac originals, see [cross-platform marketing screenshots](cross-platform-marketing.md).
 
+## Image viewer and text editor campaign
+
+The [candidate copy](../../specs/marketing/entry-tools-campaign.json) covers all ten product languages. The four scenes show the start page, a password-protected ZIP, the built-in image viewer and the built-in text editor. Keep both archive tabs visible behind the editor, with a find result, replacement text and Save available. Use a writable sample archive. The accompanying listing copy describes saving in eligible archives and temporary copies opened by associated apps.
+
+Arrange the reviewed scene images as `<platform>/<language>/<scene>.png`, using the scene IDs below. Add `scenes.json` with schema version 1, the full candidate `source_revision` and an `images` array. Each image records its relative `file`, `sha256` and `method` (`native-window`, `macos-cocoa-composite` or `platform-composite`). Export the candidate set to a new directory.
+
+```sh
+node scripts/build-entry-tools-campaign.cjs build/candidate-scenes build/entry-tools-campaign
+```
+
+The export includes 1920 × 1080 artwork, the screenshots, listing additions and captions, an English Snap listing draft and the source manifest. Use the [Windows capture workflow](../market/windows/capture.md) and [Snap Store workflow](../market/linux/snap-store.md) for submission media after the channel's verified package includes both features.
+
 ## Prepare the image renderer
 
 Node.js and the same pinned `sharp` dependency as the Windows generator are required. Install suitable system fonts for the selected languages, including region-specific Chinese, Japanese and Korean fonts when needed, and review the rendered glyphs before use. Install it once in the shared local toolchain:

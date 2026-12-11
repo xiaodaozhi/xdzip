@@ -1,0 +1,79 @@
+{
+  "schema_version": 1,
+  "snap_listing": {
+    "summary": "Browse, create, and extract archives",
+    "introduction": "XDZip is an open-source archive manager. Browse ZIP, 7z, RAR and other supported archives. Search for files, extract selected entries, or create archives using supported password protection and split options. Basic archive operations run locally."
+  },
+  "locales": {
+    "en-US": {
+      "welcome_body": ["Browse an archive, then extract just what you need."],
+      "create": {"eyebrow": "Create a ZIP", "headline": ["Pack it.", "Protect it."], "body": ["Put selected files in a ZIP and add a password."], "caption": "Create a password-protected ZIP from selected files."},
+      "image": {"eyebrow": "Image viewer", "headline": ["Preview images", "directly."], "body": ["Zoom, rotate, or export the original image."], "caption": "Preview an image in the built-in viewer with zoom, rotation and export controls."},
+      "text": {"eyebrow": "Text editor", "headline": ["Edit text.", "Save in place."], "body": ["Find and replace text, then save it in a supported archive."], "caption": "Find and replace text in the built-in editor and save it in a supported archive."},
+      "listing": "Open supported images in the built-in viewer to zoom, rotate, or export them. Find and replace text in the built-in editor, then save your changes to a supported archive. Other apps open temporary copies."
+    },
+    "zh-CN": {
+      "welcome_body": ["先浏览压缩包，再解压需要的文件。"],
+      "create": {"eyebrow": "创建 ZIP", "headline": ["文件打包，", "密码保护。"], "body": ["选择文件，创建带密码的 ZIP。"], "caption": "将选中的文件创建为带密码保护的 ZIP。"},
+      "image": {"eyebrow": "图片查看器", "headline": ["直接预览图片。"], "body": ["缩放、旋转，或导出原图。"], "caption": "用内置查看器预览图片，可缩放、旋转或导出原图。"},
+      "text": {"eyebrow": "文本编辑器", "headline": ["编辑文本，", "直接保存。"], "body": ["查找和替换文本。", "可将修改保存至原压缩包。"], "caption": "在内置编辑器中查找和替换文本，并保存至符合条件的压缩包。"},
+      "listing": "用内置查看器打开支持的图片，可缩放、旋转或导出原图。用内置编辑器查找和替换文本，并将修改保存至符合条件的压缩包。使用关联应用时会打开临时副本。"
+    },
+    "zh-TW": {
+      "welcome_body": ["先瀏覽壓縮檔，再解壓縮需要的檔案。"],
+      "create": {"eyebrow": "建立 ZIP", "headline": ["打包檔案，", "密碼保護。"], "body": ["選取檔案，建立有密碼的 ZIP。"], "caption": "將選取的檔案打包成受密碼保護的 ZIP。"},
+      "image": {"eyebrow": "圖片檢視器", "headline": ["直接預覽圖片。"], "body": ["縮放、旋轉，或匯出原圖。"], "caption": "以內建檢視器預覽圖片，可縮放、旋轉或匯出原圖。"},
+      "text": {"eyebrow": "文字編輯器", "headline": ["編輯文字，", "直接儲存。"], "body": ["尋找和取代文字。", "可將變更儲存至原壓縮檔。"], "caption": "在內建編輯器中尋找和取代文字，再儲存至符合條件的壓縮檔。"},
+      "listing": "使用內建檢視器開啟支援的圖片，可縮放、旋轉或匯出原圖。使用內建編輯器尋找和取代文字，再將變更儲存至符合條件的壓縮檔。使用關聯的應用程式時會開啟暫存副本。"
+    },
+    "ja-JP": {
+      "welcome_body": ["アーカイブを確認して、必要なファイルだけ展開。"],
+      "create": {"eyebrow": "ZIP を作成", "headline": ["まとめて圧縮。", "パスワードで保護。"], "body": ["選んだファイルを ZIP にして、パスワードを設定。"], "caption": "選んだファイルをパスワード付きの ZIP にまとめます。"},
+      "image": {"eyebrow": "画像ビューアー", "headline": ["画像をそのまま", "プレビュー。"], "body": ["拡大・縮小、回転、元画像の書き出し。"], "caption": "内蔵ビューアーで画像を表示し、拡大・縮小、回転、書き出しができます。"},
+      "text": {"eyebrow": "テキストエディター", "headline": ["テキストを編集し、", "その場で保存。"], "body": ["検索と置換を使い、編集可能なアーカイブに保存。"], "caption": "内蔵エディターでテキストを検索・置換し、編集可能なアーカイブに保存します。"},
+      "listing": "対応する画像を内蔵ビューアーで開き、拡大・縮小、回転、書き出しができます。内蔵エディターではテキストの検索と置換ができ、編集できるアーカイブには変更を保存できます。関連付けられたアプリでは一時コピーが開きます。"
+    },
+    "ko-KR": {
+      "welcome_body": ["압축 파일을 살펴보고 필요한 파일만 풀어 보세요."],
+      "create": {"eyebrow": "ZIP 만들기", "headline": ["파일을 묶고", "암호로 보호."], "body": ["선택한 파일을 ZIP으로 묶고 암호를 설정하세요."], "caption": "선택한 파일로 암호가 설정된 ZIP을 만듭니다."},
+      "image": {"eyebrow": "이미지 뷰어", "headline": ["이미지를", "바로 미리 보기."], "body": ["확대, 회전, 원본 이미지 내보내기."], "caption": "내장 뷰어에서 이미지를 확대하거나 회전하고 원본을 내보냅니다."},
+      "text": {"eyebrow": "텍스트 편집기", "headline": ["텍스트를 편집하고", "바로 저장."], "body": ["텍스트를 찾아 바꾸고 지원되는 압축 파일에 저장하세요."], "caption": "내장 편집기에서 텍스트를 찾아 바꾸고 지원되는 압축 파일에 저장합니다."},
+      "listing": "지원되는 이미지를 내장 뷰어로 열어 확대하거나 회전하고 원본을 내보낼 수 있습니다. 내장 편집기에서 텍스트를 찾아 바꾸고 수정할 수 있는 압축 파일에 저장하세요. 연결된 앱에서는 임시 복사본이 열립니다."
+    },
+    "fr-FR": {
+      "welcome_body": ["Parcourez l’archive et extrayez les fichiers dont vous avez besoin."],
+      "create": {"eyebrow": "Créer un ZIP", "headline": ["Compressez.", "Protégez."], "body": ["Créez un ZIP avec les fichiers sélectionnés et ajoutez un mot de passe."], "caption": "Création d’un ZIP protégé par mot de passe à partir des fichiers sélectionnés."},
+      "image": {"eyebrow": "Visionneuse d’images", "headline": ["Visualisez vos", "images."], "body": ["Agrandissez, faites pivoter ou exportez l’image d’origine."], "caption": "La visionneuse intégrée permet d’agrandir, de faire pivoter et d’exporter une image."},
+      "text": {"eyebrow": "Éditeur de texte", "headline": ["Modifiez.", "Enregistrez."], "body": ["Recherchez et remplacez du texte, puis enregistrez-le dans une archive compatible."], "caption": "Recherche et remplacement dans l’éditeur intégré, avec enregistrement dans une archive compatible."},
+      "listing": "Ouvrez les images compatibles dans la visionneuse intégrée pour les agrandir, les faire pivoter ou les exporter. Recherchez et remplacez du texte dans l’éditeur intégré, puis enregistrez vos modifications dans une archive compatible. Les applications associées ouvrent des copies temporaires."
+    },
+    "de-DE": {
+      "welcome_body": ["Durchsuchen Sie das Archiv und entpacken Sie die Dateien, die Sie brauchen."],
+      "create": {"eyebrow": "ZIP erstellen", "headline": ["Packen.", "Schützen."], "body": ["Packen Sie ausgewählte Dateien als ZIP mit Passwort."], "caption": "Aus ausgewählten Dateien ein passwortgeschütztes ZIP erstellen."},
+      "image": {"eyebrow": "Bildbetrachter", "headline": ["Bilder direkt", "ansehen."], "body": ["Vergrößern, drehen oder das Original exportieren."], "caption": "Der integrierte Bildbetrachter bietet Zoom, Drehung und Export."},
+      "text": {"eyebrow": "Texteditor", "headline": ["Text bearbeiten.", "Direkt speichern."], "body": ["Suchen und ersetzen Sie Text und speichern Sie ihn im unterstützten Archiv."], "caption": "Im integrierten Editor Text suchen, ersetzen und in einem unterstützten Archiv speichern."},
+      "listing": "Öffnen Sie unterstützte Bilder im integrierten Betrachter, um sie zu vergrößern, zu drehen oder zu exportieren. Suchen und ersetzen Sie Text im integrierten Editor und speichern Sie Änderungen in einem unterstützten Archiv. Verknüpfte Anwendungen öffnen temporäre Kopien."
+    },
+    "es-ES": {
+      "welcome_body": ["Explora el archivo comprimido y extrae solo lo que necesites."],
+      "create": {"eyebrow": "Crear un ZIP", "headline": ["Comprime.", "Protege."], "body": ["Reúne los archivos seleccionados en un ZIP con contraseña."], "caption": "Crea un ZIP protegido con contraseña a partir de los archivos seleccionados."},
+      "image": {"eyebrow": "Visor de imágenes", "headline": ["Abre imágenes", "al instante."], "body": ["Amplía, gira o exporta la imagen original."], "caption": "El visor integrado permite ampliar, girar y exportar imágenes."},
+      "text": {"eyebrow": "Editor de texto", "headline": ["Edita el texto.", "Guárdalo."], "body": ["Busca y reemplaza texto y guárdalo en un archivo comprimido compatible."], "caption": "Busca y reemplaza texto en el editor integrado y guárdalo en un archivo comprimido compatible."},
+      "listing": "Abre las imágenes compatibles con el visor integrado para ampliarlas, girarlas o exportarlas. Busca y reemplaza texto con el editor integrado y guarda los cambios en los archivos comprimidos compatibles. Las aplicaciones asociadas abren copias temporales."
+    },
+    "pt-BR": {
+      "welcome_body": ["Explore o arquivo compactado e extraia apenas o que precisar."],
+      "create": {"eyebrow": "Criar um ZIP", "headline": ["Compacte.", "Proteja."], "body": ["Reúna os arquivos selecionados em um ZIP com senha."], "caption": "Crie um ZIP protegido por senha com os arquivos selecionados."},
+      "image": {"eyebrow": "Visualizador de imagens", "headline": ["Visualize", "suas imagens."], "body": ["Amplie, gire ou exporte a imagem original."], "caption": "Amplie, gire e exporte imagens usando o visualizador integrado."},
+      "text": {"eyebrow": "Editor de texto", "headline": ["Edite o texto.", "Salve na hora."], "body": ["Localize e substitua texto e salve no arquivo compactado compatível."], "caption": "Localize e substitua texto no editor integrado e salve em um arquivo compactado compatível."},
+      "listing": "Abra imagens compatíveis no visualizador integrado para ampliar, girar ou exportar. Localize e substitua texto com o editor integrado e salve as alterações em arquivos compactados compatíveis. Aplicativos associados abrem cópias temporárias."
+    },
+    "ru-RU": {
+      "welcome_body": ["Просмотрите архив и извлеките только нужные файлы."],
+      "create": {"eyebrow": "Создание ZIP", "headline": ["Упакуйте.", "Защитите."], "body": ["Добавьте выбранные файлы в ZIP с паролем."], "caption": "Создайте ZIP с паролем из выбранных файлов."},
+      "image": {"eyebrow": "Просмотр изображений", "headline": ["Изображения", "под рукой."], "body": ["Меняйте масштаб, поворачивайте и экспортируйте оригинал."], "caption": "Во встроенном просмотрщике можно менять масштаб, поворачивать и экспортировать изображения."},
+      "text": {"eyebrow": "Текстовый редактор", "headline": ["Правьте текст.", "Сохраняйте."], "body": ["Найдите и замените текст, затем сохраните его в поддерживаемом архиве."], "caption": "Поиск и замена во встроенном редакторе с сохранением в поддерживаемом архиве."},
+      "listing": "Открывайте поддерживаемые изображения во встроенном просмотрщике, чтобы менять масштаб, поворачивать и экспортировать их. Используйте поиск и замену во встроенном редакторе и сохраняйте изменения в поддерживаемых архивах. Связанные приложения открывают временные копии."
+    }
+  }
+}

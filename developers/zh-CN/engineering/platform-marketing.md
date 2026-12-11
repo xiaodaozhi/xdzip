@@ -6,6 +6,18 @@
 
 如需用同一批 Mac 原图制作 Windows 或 Ubuntu 风格的宣传图，见[跨平台宣传截图方案](cross-platform-marketing.md)。
 
+## 图片查看器和文本编辑器宣传素材
+
+[候选文案](../../../specs/marketing/entry-tools-campaign.json)覆盖十种产品语言。四张图依次展示起始页、设置密码的 ZIP、内置图片查看器和内置文本编辑器。使用可写的示例压缩包，编辑器后方保留两个压缩包标签，画面中展示查找结果、替换词和可用的保存按钮。一览文案说明适用的保存条件，以及关联应用打开的是临时副本。
+
+将已审阅的场景图按 `<平台>/<语言>/<场景>.png` 布置，场景 ID 见下文。添加 `scenes.json`，记录 `schema_version: 1`、候选版本的完整源码提交 `source_revision` 和 `images` 数组。逐图记录相对路径 `file`、`sha256` 和 `method`，采集方式取 `native-window`、`macos-cocoa-composite` 或 `platform-composite`。导出到新的目录。
+
+```sh
+node scripts/build-entry-tools-campaign.cjs build/candidate-scenes build/entry-tools-campaign
+```
+
+导出包含 1920 × 1080 宣传图、截图、一览补充文案、图片说明、英文 Snap 一览草稿和来源清单。各渠道验证的软件包包含这两项功能后，按 [Windows 截图流程](../market/windows/capture.md)和 [Snap Store 流程](../../market/linux/snap-store.md)准备上架图片。
+
 ## 准备图片生成环境
 
 需要 Node.js 及与 Windows 生成器相同的固定版本 `sharp`。请为目标语言安装适合的系统字体，中文、日文和韩文需要相应地区的字形字体，并在使用前检查渲染结果。在共享本地工具链中安装一次：

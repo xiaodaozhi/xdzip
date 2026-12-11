@@ -80,7 +80,7 @@
       "square_tagline": "Make archives a little simpler.",
       "product_name": "xdzip",
       "short_description": "Browse, create and extract archives on macOS. Preview supported files and edit eligible archive entries.",
-      "description": "xdzip is an open-source archive manager for macOS. Browse archives, find files and extract selected items without unpacking everything. Basic archive operations work offline.\n\nBrowse ZIP, 7z, RAR, TAR, CAB, ISO, UDF and other supported formats. Search, sort, navigate folders and open multiple archives in tabs or separate windows. Preview supported text and images.\n\nCreate supported archive formats and ISO9660/Joliet data images. Eligible regular single-file archives can be edited. Format and encryption support varies; opening a file in another application uses a temporary copy and does not write edits back.\n\nUse the Finder extension or registered Finder service to create or extract archives. Choose from ten interface languages, light and dark themes, and adjustable text sizes.\n\nmacOS 14 or later on Apple Silicon.",
+      "description": "xdzip is an open-source archive manager for macOS. Browse archives, find files and extract selected items without unpacking everything. Basic archive operations work offline.\n\nBrowse ZIP, 7z, RAR, TAR, CAB, ISO, UDF and other supported formats. Search, sort, navigate folders and open multiple archives in tabs or separate windows. Preview supported text and images.\n\nCreate supported archive formats and ISO9660/Joliet data images. Eligible regular single-file archives can be edited. Format and encryption support varies; opening a file in another application uses a temporary copy and does not write edits back.\n\nUse the Finder extension or registered Finder service to create or extract archives. Choose from ten interface languages, light and dark themes, and adjustable text sizes.\n\nmacOS 14 or later on Apple Silicon and Intel.",
       "features": [
         "Browse supported archives without extracting everything.",
         "Search, sort and navigate archive folders.",
@@ -104,7 +104,7 @@
       ],
       "copyright": "Copyright © 2026 xiaodaozhi. Third-party components retain their respective copyrights and trademarks.",
       "system_requirements": [
-        "macOS 14 or later on Apple Silicon."
+        "macOS 14 or later on Apple Silicon and Intel."
       ],
       "privacy_url": "https://github.com/xiaodaozhi/xdzip/blob/main/PRIVACY.md",
       "font_family": "Segoe UI, Noto Sans, sans-serif"
@@ -178,7 +178,7 @@
       "square_tagline": "打包与解压，都简单一点。",
       "product_name": "xdzip",
       "short_description": "在 macOS 上浏览、创建和解压归档，预览受支持文件并编辑符合条件的条目。",
-      "description": "xdzip 是一款开源 macOS 压缩包管理工具。先查看包内内容，找到需要的文件，再选择性解压，无需每次解开整个压缩包。基础归档操作可离线使用。\n\n浏览 ZIP、7z、RAR、TAR、CAB、ISO、UDF 等受支持格式，通过搜索、排序和目录导航查找文件，在多个标签页或独立窗口中打开归档，并预览受支持的文本和图片。\n\n创建受支持的压缩包和 ISO9660/Joliet 数据镜像，编辑符合条件的普通单文件归档。不同格式的功能和加密支持有所区别；使用其他应用打开包内文件时会生成临时副本，修改不会自动写回。\n\n通过 Finder 扩展或已注册的 Finder 服务创建和解压归档。界面支持十种语言、浅色和深色主题及字号调整。\n\nmacOS 14 或更高版本，Apple Silicon。",
+      "description": "xdzip 是一款开源 macOS 压缩包管理工具。浏览压缩包，找到所需文件后即可单独解压。基础归档操作可离线使用。\n\n浏览 ZIP、7z、RAR、TAR、CAB、ISO、UDF 等受支持格式，通过搜索、排序和目录导航查找文件，在多个标签页或独立窗口中打开归档，并预览受支持的文本和图片。\n\n创建受支持的压缩包和 ISO9660/Joliet 数据镜像，编辑符合条件的普通单文件归档。不同格式的功能和加密支持有所区别；使用关联应用时会打开临时副本。\n\n通过 Finder 扩展或已注册的 Finder 服务创建和解压归档。界面支持十种语言、浅色和深色主题及字号调整。\n\nmacOS 14 或更高版本，支持 Apple Silicon 和 Intel。",
       "features": [
         "浏览受支持的归档，无需全部解压。",
         "通过搜索、排序和目录导航查找文件。",
@@ -202,7 +202,7 @@
       ],
       "copyright": "版权所有 © 2026 xiaodaozhi。第三方组件保留各自的版权和商标权。",
       "system_requirements": [
-        "macOS 14 或更高版本，Apple Silicon。"
+        "macOS 14 或更高版本，支持 Apple Silicon 和 Intel。"
       ],
       "privacy_url": "https://github.com/xiaodaozhi/xdzip/blob/main/PRIVACY.zh-CN.md",
       "font_family": "Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif"
@@ -275,7 +275,7 @@
       "square_tagline": "打包與解壓，都簡單一點。",
       "product_name": "xdzip",
       "short_description": "開源壓縮檔管理工具。瀏覽、搜尋並選擇性解壓，支援加密與分卷歸檔。",
-      "description": "xdzip 是開源壓縮檔管理工具。瀏覽 ZIP、7z、RAR、TAR、CAB、ISO、UDF 等格式，搜尋檔案並選擇性解壓，無需解開整個歸檔。\n\n建立受支援的壓縮檔與 ISO 資料映像，使用支援的密碼保護，並在符合條件的單檔案歸檔中修改項目。支援依格式而異。\n\n在標籤頁或視窗中開啟多個歸檔，預覽受支援的文字和圖片，選擇淺色或深色主題並使用十種介面語言。基礎操作可離線進行。以其他應用程式開啟的檔案是暫存副本，修改不會自動寫回。\n\n適用於 macOS 14 以上的 Apple Silicon，可使用 Finder 擴充功能或已登記的 Finder 服務。",
+      "description": "xdzip 是開源壓縮檔管理工具。瀏覽 ZIP、7z、RAR、TAR、CAB、ISO、UDF 等格式，搜尋檔案並選擇性解壓，無需解開整個歸檔。\n\n建立受支援的壓縮檔與 ISO 資料映像，使用支援的密碼保護，並在符合條件的單檔案歸檔中修改項目。支援依格式而異。\n\n在標籤頁或視窗中開啟多個歸檔，預覽受支援的文字和圖片，選擇淺色或深色主題並使用十種介面語言。基礎操作可離線進行。以其他應用程式開啟的檔案是暫存副本，修改不會自動寫回。\n\n適用於執行 macOS 14 以上的 Apple Silicon 和 Intel Mac，可使用 Finder 擴充功能或已登記的 Finder 服務。",
       "features": [
         "瀏覽 ZIP、7z、RAR、TAR、CAB、ISO 和 UDF。",
         "搜尋、排序並瀏覽資料夾。",
@@ -299,7 +299,7 @@
       ],
       "copyright": "版權所有 © 2026 xiaodaozhi。第三方元件保留各自的版權和商標。",
       "system_requirements": [
-        "macOS 14 以上，Apple Silicon。"
+        "macOS 14 以上，支援 Apple Silicon 和 Intel。"
       ],
       "privacy_url": "https://github.com/xiaodaozhi/xdzip/blob/main/PRIVACY.md",
       "font_family": "Microsoft JhengHei, PingFang TC, Noto Sans CJK TC, sans-serif"
@@ -372,7 +372,7 @@
       "square_tagline": "圧縮と展開を、もっと手軽に。",
       "product_name": "xdzip",
       "short_description": "オープンソースのアーカイブ管理ツール。閲覧、検索、選択したファイルの展開に対応します。",
-      "description": "xdzip はオープンソースのアーカイブ管理ツールです。ZIP、7z、RAR、TAR、CAB、ISO、UDF などを閲覧し、必要なファイルだけを検索して展開できます。\n\n対応するアーカイブや ISO データイメージを作成し、対応するパスワード保護を使用できます。条件を満たす単一ファイルのアーカイブでは項目を変更できます。機能は形式によって異なります。\n\n複数のアーカイブをタブやウィンドウで開き、対応するテキストや画像をプレビューできます。ライト／ダークテーマと 10 言語の画面表示を選べます。基本操作はオフラインで利用できます。他のアプリで開くファイルは一時コピーであり、変更は自動で書き戻されません。\n\nmacOS 14 以降の Apple Silicon 向け。Finder 拡張機能または登録済みの Finder サービスを利用できます。",
+      "description": "xdzip はオープンソースのアーカイブ管理ツールです。ZIP、7z、RAR、TAR、CAB、ISO、UDF などを閲覧し、必要なファイルだけを検索して展開できます。\n\n対応するアーカイブや ISO データイメージを作成し、対応するパスワード保護を使用できます。条件を満たす単一ファイルのアーカイブでは項目を変更できます。機能は形式によって異なります。\n\n複数のアーカイブをタブやウィンドウで開き、対応するテキストや画像をプレビューできます。ライト／ダークテーマと 10 言語の画面表示を選べます。基本操作はオフラインで利用できます。他のアプリで開くファイルは一時コピーであり、変更は自動で書き戻されません。\n\nmacOS 14 以降の Apple Silicon および Intel Mac 向け。Finder 拡張機能または登録済みの Finder サービスを利用できます。",
       "features": [
         "ZIP、7z、RAR、TAR、CAB、ISO、UDF を閲覧。",
         "検索、並べ替え、フォルダー移動。",
@@ -396,7 +396,7 @@
       ],
       "copyright": "Copyright © 2026 xiaodaozhi。第三者のコンポーネントにはそれぞれの著作権と商標が適用されます。",
       "system_requirements": [
-        "macOS 14 以降、Apple Silicon。"
+        "macOS 14 以降、Apple Silicon および Intel Mac。"
       ],
       "privacy_url": "https://github.com/xiaodaozhi/xdzip/blob/main/PRIVACY.md",
       "font_family": "Yu Gothic, Hiragino Sans, Noto Sans CJK JP, sans-serif"
@@ -470,7 +470,7 @@
       "square_tagline": "압축과 풀기를 조금 더 쉽게",
       "product_name": "xdzip",
       "short_description": "오픈 소스 압축 파일 관리자. 파일을 탐색하고 검색하여 필요한 항목만 풀 수 있습니다.",
-      "description": "xdzip은 오픈 소스 압축 파일 관리자입니다. ZIP, 7z, RAR, TAR, CAB, ISO, UDF 등을 탐색하고 필요한 파일을 검색하여 선택적으로 풀 수 있습니다.\n\n지원하는 압축 파일과 ISO 데이터 이미지를 만들고 지원하는 암호 보호를 사용할 수 있습니다. 조건에 맞는 단일 파일 압축 파일의 항목도 수정할 수 있습니다. 기능은 형식에 따라 다릅니다.\n\n여러 압축 파일을 탭이나 창으로 열고 지원하는 텍스트와 이미지를 미리 볼 수 있습니다. 밝은 테마와 어두운 테마, 열 가지 인터페이스 언어를 선택할 수 있습니다. 기본 작업은 오프라인에서 가능합니다. 다른 앱으로 여는 파일은 임시 복사본이며 변경 사항이 자동으로 반영되지 않습니다.\n\nmacOS 14 이상의 Apple Silicon용입니다. Finder 확장 또는 등록된 Finder 서비스를 사용할 수 있습니다.",
+      "description": "xdzip은 오픈 소스 압축 파일 관리자입니다. ZIP, 7z, RAR, TAR, CAB, ISO, UDF 등을 탐색하고 필요한 파일을 검색하여 선택적으로 풀 수 있습니다.\n\n지원하는 압축 파일과 ISO 데이터 이미지를 만들고 지원하는 암호 보호를 사용할 수 있습니다. 조건에 맞는 단일 파일 압축 파일의 항목도 수정할 수 있습니다. 기능은 형식에 따라 다릅니다.\n\n여러 압축 파일을 탭이나 창으로 열고 지원하는 텍스트와 이미지를 미리 볼 수 있습니다. 밝은 테마와 어두운 테마, 열 가지 인터페이스 언어를 선택할 수 있습니다. 기본 작업은 오프라인에서 가능합니다. 다른 앱으로 여는 파일은 임시 복사본이며 변경 사항이 자동으로 반영되지 않습니다.\n\nmacOS 14 이상을 사용하는 Apple Silicon 및 Intel Mac을 지원합니다. Finder 확장 또는 등록된 Finder 서비스를 사용할 수 있습니다.",
       "features": [
         "ZIP, 7z, RAR, TAR, CAB, ISO, UDF 탐색.",
         "검색, 정렬 및 폴더 이동.",
@@ -494,7 +494,7 @@
       ],
       "copyright": "Copyright © 2026 xiaodaozhi. 타사 구성 요소에는 각 저작권과 상표가 적용됩니다.",
       "system_requirements": [
-        "macOS 14 이상, Apple Silicon."
+        "macOS 14 이상, Apple Silicon 및 Intel Mac."
       ],
       "privacy_url": "https://github.com/xiaodaozhi/xdzip/blob/main/PRIVACY.md",
       "font_family": "Malgun Gothic, Apple SD Gothic Neo, Noto Sans CJK KR, sans-serif"
@@ -565,7 +565,7 @@
       "square_tagline": "Compresser et extraire, plus simplement",
       "product_name": "xdzip",
       "short_description": "Gestionnaire d’archives libre : parcourez, recherchez et extrayez les fichiers de votre choix.",
-      "description": "xdzip est un gestionnaire d’archives libre. Parcourez les formats ZIP, 7z, RAR, TAR, CAB, ISO, UDF et d’autres, recherchez des fichiers et extrayez une sélection sans tout décompresser.\n\nCréez des archives et des images de données ISO prises en charge, utilisez la protection par mot de passe disponible et modifiez les entrées des archives admissibles à fichier unique. Les fonctions dépendent du format.\n\nOuvrez plusieurs archives dans des onglets ou des fenêtres, prévisualisez les textes et images pris en charge et choisissez un thème clair ou sombre parmi dix langues d’interface. Les fonctions de base marchent hors ligne. Les fichiers ouverts dans une autre application sont des copies temporaires dont les modifications ne sont pas réimportées automatiquement.\n\nPour macOS 14 ou ultérieur sur Apple Silicon. Utilisez l’extension Finder ou le service Finder enregistré.",
+      "description": "xdzip est un gestionnaire d’archives libre. Parcourez les formats ZIP, 7z, RAR, TAR, CAB, ISO, UDF et d’autres, recherchez des fichiers et extrayez une sélection sans tout décompresser.\n\nCréez des archives et des images de données ISO prises en charge, utilisez la protection par mot de passe disponible et modifiez les entrées des archives admissibles à fichier unique. Les fonctions dépendent du format.\n\nOuvrez plusieurs archives dans des onglets ou des fenêtres, prévisualisez les textes et images pris en charge et choisissez un thème clair ou sombre parmi dix langues d’interface. Les fonctions de base marchent hors ligne. Les fichiers ouverts dans une autre application sont des copies temporaires dont les modifications ne sont pas réimportées automatiquement.\n\nPour macOS 14 ou ultérieur sur les Mac Apple Silicon et Intel. Utilisez l’extension Finder ou le service Finder enregistré.",
       "features": [
         "Parcourir les archives ZIP, 7z, RAR, TAR, CAB, ISO et UDF.",
         "Rechercher, trier et naviguer dans les dossiers.",
@@ -589,7 +589,7 @@
       ],
       "copyright": "Copyright © 2026 xiaodaozhi. Les composants tiers conservent leurs droits d’auteur et marques.",
       "system_requirements": [
-        "macOS 14 ou ultérieur sur Apple Silicon."
+        "macOS 14 ou ultérieur sur les Mac Apple Silicon et Intel."
       ],
       "privacy_url": "https://github.com/xiaodaozhi/xdzip/blob/main/PRIVACY.md",
       "font_family": "Segoe UI, Noto Sans, sans-serif"
@@ -660,7 +660,7 @@
       "square_tagline": "Packen und Entpacken, einfacher",
       "product_name": "xdzip",
       "short_description": "Open-Source-Archivverwaltung: Archive durchsuchen und ausgewählte Dateien entpacken.",
-      "description": "xdzip ist eine quelloffene Archivverwaltung. Durchsuchen Sie ZIP, 7z, RAR, TAR, CAB, ISO, UDF und weitere Formate und entpacken Sie nur die benötigten Dateien.\n\nErstellen Sie unterstützte Archive und ISO-Datenabbilder, nutzen Sie verfügbaren Passwortschutz und ändern Sie Einträge in geeigneten Einzeldateiarchiven. Die Funktionen hängen vom Format ab.\n\nÖffnen Sie mehrere Archive in Tabs oder Fenstern, betrachten Sie unterstützte Texte und Bilder und wählen Sie ein helles oder dunkles Design sowie eine von zehn Oberflächensprachen. Grundfunktionen arbeiten offline. In anderen Anwendungen geöffnete Dateien sind temporäre Kopien; Änderungen werden nicht automatisch zurückgeschrieben.\n\nFür macOS 14 oder neuer auf Apple Silicon. Verwenden Sie die Finder-Erweiterung oder den registrierten Finder-Dienst.",
+      "description": "xdzip ist eine quelloffene Archivverwaltung. Durchsuchen Sie ZIP, 7z, RAR, TAR, CAB, ISO, UDF und weitere Formate und entpacken Sie nur die benötigten Dateien.\n\nErstellen Sie unterstützte Archive und ISO-Datenabbilder, nutzen Sie verfügbaren Passwortschutz und ändern Sie Einträge in geeigneten Einzeldateiarchiven. Die Funktionen hängen vom Format ab.\n\nÖffnen Sie mehrere Archive in Tabs oder Fenstern, betrachten Sie unterstützte Texte und Bilder und wählen Sie ein helles oder dunkles Design sowie eine von zehn Oberflächensprachen. Grundfunktionen arbeiten offline. In anderen Anwendungen geöffnete Dateien sind temporäre Kopien; Änderungen werden nicht automatisch zurückgeschrieben.\n\nFür macOS 14 oder neuer auf Macs mit Apple Silicon oder Intel. Verwenden Sie die Finder-Erweiterung oder den registrierten Finder-Dienst.",
       "features": [
         "ZIP-, 7z-, RAR-, TAR-, CAB-, ISO- und UDF-Archive durchsuchen.",
         "Suchen, sortieren und durch Ordner navigieren.",
@@ -684,7 +684,7 @@
       ],
       "copyright": "Copyright © 2026 xiaodaozhi. Komponenten Dritter behalten ihre Urheberrechte und Marken.",
       "system_requirements": [
-        "macOS 14 oder neuer auf Apple Silicon."
+        "macOS 14 oder neuer auf Macs mit Apple Silicon oder Intel."
       ],
       "privacy_url": "https://github.com/xiaodaozhi/xdzip/blob/main/PRIVACY.md",
       "font_family": "Segoe UI, Noto Sans, sans-serif"
@@ -755,7 +755,7 @@
       "square_tagline": "Comprimir y extraer, más fácilmente",
       "product_name": "xdzip",
       "short_description": "Gestor de archivos comprimidos de código abierto. Explora, busca y extrae solo lo que necesites.",
-      "description": "xdzip es un gestor de archivos comprimidos de código abierto. Explora ZIP, 7z, RAR, TAR, CAB, ISO, UDF y otros formatos, busca archivos y extrae una selección sin descomprimirlo todo.\n\nCrea archivos e imágenes de datos ISO compatibles, usa la protección por contraseña disponible y modifica entradas en archivos de un solo fichero que cumplan los requisitos. Las funciones dependen del formato.\n\nAbre varios archivos comprimidos en pestañas o ventanas, previsualiza texto e imágenes compatibles y elige un tema claro u oscuro y uno de los diez idiomas de la interfaz. Las operaciones básicas funcionan sin conexión. Los archivos abiertos en otras aplicaciones son copias temporales cuyos cambios no se escriben automáticamente en el original.\n\nPara macOS 14 o posterior en Apple Silicon. Usa la extensión de Finder o el servicio de Finder registrado.",
+      "description": "xdzip es un gestor de archivos comprimidos de código abierto. Explora ZIP, 7z, RAR, TAR, CAB, ISO, UDF y otros formatos, busca archivos y extrae una selección sin descomprimirlo todo.\n\nCrea archivos e imágenes de datos ISO compatibles, usa la protección por contraseña disponible y modifica entradas en archivos de un solo fichero que cumplan los requisitos. Las funciones dependen del formato.\n\nAbre varios archivos comprimidos en pestañas o ventanas, previsualiza texto e imágenes compatibles y elige un tema claro u oscuro y uno de los diez idiomas de la interfaz. Las operaciones básicas funcionan sin conexión. Los archivos abiertos en otras aplicaciones son copias temporales cuyos cambios no se escriben automáticamente en el original.\n\nPara macOS 14 o posterior en Mac con Apple Silicon o Intel. Usa la extensión de Finder o el servicio de Finder registrado.",
       "features": [
         "Explorar ZIP, 7z, RAR, TAR, CAB, ISO y UDF.",
         "Buscar, ordenar y navegar por carpetas.",
@@ -779,7 +779,7 @@
       ],
       "copyright": "Copyright © 2026 xiaodaozhi. Los componentes de terceros conservan sus derechos y marcas.",
       "system_requirements": [
-        "macOS 14 o posterior en Apple Silicon."
+        "macOS 14 o posterior en Mac con Apple Silicon o Intel."
       ],
       "privacy_url": "https://github.com/xiaodaozhi/xdzip/blob/main/PRIVACY.md",
       "font_family": "Segoe UI, Noto Sans, sans-serif"
@@ -850,7 +850,7 @@
       "square_tagline": "Compactar e extrair com mais facilidade",
       "product_name": "xdzip",
       "short_description": "Gerenciador de arquivos compactados de código aberto. Navegue, pesquise e extraia o que precisar.",
-      "description": "xdzip é um gerenciador de arquivos compactados de código aberto. Navegue por ZIP, 7z, RAR, TAR, CAB, ISO, UDF e outros formatos, pesquise arquivos e extraia uma seleção sem descompactar tudo.\n\nCrie arquivos e imagens de dados ISO compatíveis, use a proteção por senha disponível e altere entradas em arquivos de um único arquivo que atendam aos requisitos. Os recursos variam conforme o formato.\n\nAbra vários arquivos compactados em abas ou janelas, visualize textos e imagens compatíveis e escolha um tema claro ou escuro e um dos dez idiomas da interface. As operações básicas funcionam offline. Arquivos abertos em outros aplicativos são cópias temporárias cujas alterações não são gravadas automaticamente no original.\n\nPara macOS 14 ou posterior no Apple Silicon. Use a extensão do Finder ou o serviço do Finder registrado.",
+      "description": "xdzip é um gerenciador de arquivos compactados de código aberto. Navegue por ZIP, 7z, RAR, TAR, CAB, ISO, UDF e outros formatos, pesquise arquivos e extraia uma seleção sem descompactar tudo.\n\nCrie arquivos e imagens de dados ISO compatíveis, use a proteção por senha disponível e altere entradas em arquivos de um único arquivo que atendam aos requisitos. Os recursos variam conforme o formato.\n\nAbra vários arquivos compactados em abas ou janelas, visualize textos e imagens compatíveis e escolha um tema claro ou escuro e um dos dez idiomas da interface. As operações básicas funcionam offline. Arquivos abertos em outros aplicativos são cópias temporárias cujas alterações não são gravadas automaticamente no original.\n\nPara macOS 14 ou posterior em Macs com Apple Silicon ou Intel. Use a extensão do Finder ou o serviço do Finder registrado.",
       "features": [
         "Navegar por ZIP, 7z, RAR, TAR, CAB, ISO e UDF.",
         "Pesquisar, ordenar e navegar pelas pastas.",
@@ -874,7 +874,7 @@
       ],
       "copyright": "Copyright © 2026 xiaodaozhi. Componentes de terceiros mantêm seus direitos autorais e marcas.",
       "system_requirements": [
-        "macOS 14 ou posterior no Apple Silicon."
+        "macOS 14 ou posterior em Macs com Apple Silicon ou Intel."
       ],
       "privacy_url": "https://github.com/xiaodaozhi/xdzip/blob/main/PRIVACY.md",
       "font_family": "Segoe UI, Noto Sans, sans-serif"
@@ -945,7 +945,7 @@
       "square_tagline": "Упаковывать и распаковывать проще",
       "product_name": "xdzip",
       "short_description": "Открытый менеджер архивов: просматривайте, ищите и извлекайте нужные файлы.",
-      "description": "xdzip — менеджер архивов с открытым исходным кодом. Просматривайте ZIP, 7z, RAR, TAR, CAB, ISO, UDF и другие форматы, ищите файлы и извлекайте выбранное без полной распаковки.\n\nСоздавайте поддерживаемые архивы и образы данных ISO, используйте доступную защиту паролем и изменяйте записи в подходящих однофайловых архивах. Возможности зависят от формата.\n\nОткрывайте несколько архивов во вкладках или окнах, просматривайте поддерживаемые тексты и изображения, выбирайте светлую или тёмную тему и один из десяти языков интерфейса. Основные операции работают без сети. Файлы, открываемые в других приложениях, являются временными копиями; изменения не записываются в архив автоматически.\n\nДля macOS 14 и новее на Apple Silicon. Используйте расширение Finder или зарегистрированную службу Finder.",
+      "description": "xdzip — менеджер архивов с открытым исходным кодом. Просматривайте ZIP, 7z, RAR, TAR, CAB, ISO, UDF и другие форматы, ищите файлы и извлекайте выбранное без полной распаковки.\n\nСоздавайте поддерживаемые архивы и образы данных ISO, используйте доступную защиту паролем и изменяйте записи в подходящих однофайловых архивах. Возможности зависят от формата.\n\nОткрывайте несколько архивов во вкладках или окнах, просматривайте поддерживаемые тексты и изображения, выбирайте светлую или тёмную тему и один из десяти языков интерфейса. Основные операции работают без сети. Файлы, открываемые в других приложениях, являются временными копиями; изменения не записываются в архив автоматически.\n\nДля macOS 14 и новее на компьютерах Mac с Apple Silicon или Intel. Используйте расширение Finder или зарегистрированную службу Finder.",
       "features": [
         "Просмотр ZIP, 7z, RAR, TAR, CAB, ISO и UDF.",
         "Поиск, сортировка и навигация по папкам.",
@@ -969,7 +969,7 @@
       ],
       "copyright": "Copyright © 2026 xiaodaozhi. Сторонние компоненты сохраняют свои авторские права и товарные знаки.",
       "system_requirements": [
-        "macOS 14 и новее на Apple Silicon."
+        "macOS 14 и новее на компьютерах Mac с Apple Silicon или Intel."
       ],
       "privacy_url": "https://github.com/xiaodaozhi/xdzip/blob/main/PRIVACY.md",
       "font_family": "Segoe UI, Noto Sans, sans-serif"
