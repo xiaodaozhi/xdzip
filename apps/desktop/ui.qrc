@@ -2,6 +2,7 @@
   <qresource prefix="/xdzip">
     <file>ui/OperationHeader.qml</file>
     <file>ui/EntryViewerWindow.qml</file>
+    <file>ui/EntryFindBar.qml</file>
     <file>ui/SaveEntryTextWindow.qml</file>
     <file alias="assets/light/entry-save.png">../../design/assets/png/light/entry-save@1x.png</file>
     <file alias="assets/light/entry-save@2x.png">../../design/assets/png/light/entry-save@2x.png</file>
@@ -261,6 +262,8 @@
     <file alias="assets/dark/chevron-right.png">../../design/assets/png/dark/chevron-right@3x.png</file>
     <file alias="assets/light/chevron-down.png">../../design/assets/png/light/chevron-down@3x.png</file>
     <file alias="assets/dark/chevron-down.png">../../design/assets/png/dark/chevron-down@3x.png</file>
+    <file alias="assets/light/chevron-up.png">../../design/assets/png/light/chevron-up@3x.png</file>
+    <file alias="assets/dark/chevron-up.png">../../design/assets/png/dark/chevron-up@3x.png</file>
     <file alias="assets/light/tree-active-branch.png">../../design/assets/png/light/tree-active-branch@3x.png</file>
     <file alias="assets/dark/tree-active-branch.png">../../design/assets/png/dark/tree-active-branch@3x.png</file>
     <file alias="assets/light/open.png">../../design/assets/png/light/open@3x.png</file>

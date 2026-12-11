@@ -23,7 +23,11 @@ Window {
     property bool closeAfterSave: false
     property bool wrapText: true
     property bool findVisible: false
-    property bool findMiss: false
+    property bool dockForMatch: false
+    property int matchSelectionStart: -1
+    property int matchSelectionEnd: -1
+    readonly property color findColor: Theme.dark ? "#544729" : "#FFEDB8"
+    readonly property color findCurrentColor: Theme.dark ? "#344E80" : "#BFD3FF"
     readonly property Flickable editorFlickable: editorView.contentItem as Flickable
     readonly property real editorScrollY: editorFlickable ? editorFlickable.contentY : 0
     property bool fit: true
@@ -88,30 +92,71 @@ Window {
         if (visibility === Window.Maximized) showNormal();
         else showMaximized();
     }
-    function findNext() {
-        if (!findField.text.length)
-            return;
-        if (document.paged) {
-            document.findNext(findField.text, editor.selectionEnd);
-            return;
+    function openFind(replace: bool) {
+        const wasVisible = findVisible;
+        findVisible = true;
+        if (replace || !wasVisible)
+            findBar.replacing = replace && document.writable;
+        if (!wasVisible)
+            queueFind(editor.cursorPosition);
+        Qt.callLater(() => findBar.focusQuery());
+    }
+    function closeFind() {
+        findVisible = false;
+        dockForMatch = false;
+        findDelay.stop();
+        document.cancelFind();
+        clearMatchSelection();
+        editor.forceActiveFocus();
+    }
+    function clearMatchSelection() {
+        if (editor.selectionStart === matchSelectionStart && editor.selectionEnd === matchSelectionEnd)
+            editor.deselect();
+        matchSelectionStart = -1;
+        matchSelectionEnd = -1;
+    }
+    function queueFind(position: int) {
+        document.cancelFind();
+        clearMatchSelection();
+        findDelay.stop();
+        dockForMatch = false;
+        if (findVisible && findBar.query.length > 0) {
+            findDelay.position = position;
+            findDelay.restart();
         }
-        const contents = editor.text.toLowerCase();
-        const query = findField.text.toLowerCase();
-        let at = contents.indexOf(query, editor.selectionEnd);
-        if (at < 0)
-            at = contents.indexOf(query);
-        showMatch(at, findField.text.length);
+    }
+    function replaceFound(all: bool) {
+        const position = document.replaceMatches(findBar.replacement, all);
+        if (position >= 0)
+            queueFind(position);
     }
     function showMatch(position: int, length: int) {
-        findMiss = position < 0;
-        if (findMiss)
+        if (!findVisible || position < 0)
             return;
-        editor.forceActiveFocus();
         editor.select(position, position + length);
-        if (editorFlickable)
-            editorFlickable.contentY = Math.max(-editorFlickable.topMargin, Math.min(
-                editorFlickable.contentHeight + editorFlickable.bottomMargin - editorFlickable.height,
-                editor.positionToRectangle(position).y - editorView.availableHeight / 3));
+        matchSelectionStart = position;
+        matchSelectionEnd = position + length;
+        const first = editor.positionToRectangle(position);
+        const last = editor.positionToRectangle(position + length);
+        const matchRight = last.y === first.y ? Math.max(first.x, last.x) : editor.width;
+        const panelBottom = findBar.height + Theme.entryViewerFindTopInset;
+        dockForMatch = editor.mapToItem(editorBody, matchRight, 0).x >= findBar.x
+            && first.y + Theme.entryViewerTextTopInset < panelBottom;
+        Qt.callLater(() => {
+            if (!findVisible || editor.selectionStart !== position || !editorFlickable)
+                return;
+            const inset = editorBody.docked ? 0 : panelBottom;
+            const target = editor.positionToRectangle(position).y - Math.max(inset, editorView.availableHeight / 3);
+            editorFlickable.contentY = Math.max(-editorFlickable.topMargin, Math.min(target,
+                editorFlickable.contentHeight + editorFlickable.bottomMargin - editorFlickable.height));
+        });
+    }
+    onFindColorChanged: if (document) document.setFindHighlight(findColor)
+    Timer {
+        id: findDelay
+        property int position: 0
+        interval: 140
+        onTriggered: root.document.startFind(editor.textDocument, findBar.query, position, root.findColor)
     }
     onClosing: event => {
         event.accepted = closeApproved;
@@ -130,6 +175,8 @@ Window {
             editor.cursorPosition = 0;
             if (root.editorFlickable)
                 root.editorFlickable.contentY = -root.editorFlickable.topMargin;
+            if (findDelay.running)
+                findDelay.position = 0;
         }
         function onMatchFound(position, length) { root.showMatch(position, length); }
         function onCloseRequested() { root.beginClose(true); }
@@ -166,7 +213,27 @@ Window {
     Shortcut {
         sequence: StandardKey.Find
         enabled: !root.document.imageView
-        onActivated: { root.findVisible = true; findField.forceActiveFocus(); }
+        onActivated: root.openFind(false)
+    }
+    Shortcut {
+        sequence: StandardKey.Replace
+        enabled: root.document.writable
+        onActivated: root.openFind(true)
+    }
+    Shortcut {
+        sequences: [StandardKey.FindNext]
+        enabled: root.findVisible
+        onActivated: root.document.moveMatch(true)
+    }
+    Shortcut {
+        sequences: [StandardKey.FindPrevious]
+        enabled: root.findVisible
+        onActivated: root.document.moveMatch(false)
+    }
+    Shortcut {
+        sequence: "Escape"
+        enabled: root.findVisible
+        onActivated: root.closeFind()
     }
     BorderImage {
         anchors.fill: parent
@@ -339,7 +406,12 @@ Window {
                     CommandMenuItem {
                         commandVisible: !root.document.imageView
                         asset: "entry-find"; text: qsTrId("entryView.find")
-                        onTriggered: { root.findVisible = true; Qt.callLater(() => findField.forceActiveFocus()); }
+                        onTriggered: root.openFind(false)
+                    }
+                    CommandMenuItem {
+                        commandVisible: root.document.writable
+                        text: qsTrId("entryView.replace")
+                        onTriggered: root.openFind(true)
                     }
                     CommandMenuItem {
                         commandVisible: !root.document.imageView
@@ -404,29 +476,6 @@ Window {
                 }
             }
             Divider {}
-            RowLayout {
-                visible: root.findVisible && !root.document.imageView
-                Layout.fillWidth: true
-                Layout.leftMargin: Theme.mainStatusbarHorizontalInset
-                Layout.rightMargin: Theme.mainStatusbarHorizontalInset
-                OperationField {
-                    id: findField
-                    Layout.fillWidth: true
-                    placeholderText: qsTrId("entryView.find")
-                    maximumLength: 1024
-                    Accessible.name: placeholderText
-                    onTextChanged: { root.findMiss = false; root.document.cancelFind(); }
-                    onAccepted: root.findNext()
-                    Keys.onEscapePressed: { root.findVisible = false; editor.forceActiveFocus(); }
-                }
-                OperationButton { text: qsTrId("entryView.find"); onClicked: root.findNext() }
-                Text {
-                    visible: root.findMiss
-                    text: qsTrId("entryView.noMatch")
-                    color: Theme.textSecondary
-                    font.pixelSize: Theme.mainStatusSize
-                }
-            }
             Text {
                 visible: text.length > 0
                 Layout.fillWidth: true
@@ -438,100 +487,136 @@ Window {
                 font.pixelSize: Theme.mainStatusSize
                 Accessible.role: Accessible.AlertMessage
             }
-            RowLayout {
+            Item {
+                id: editorBody
                 visible: !root.document.imageView
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                spacing: 0
-                Rectangle {
-                    objectName: "entryTextLineGutter"
-                    readonly property int digits: String(root.document.firstLineNumber + editor.logicalLineCount - 1).length
-                    Layout.fillHeight: true
-                    Layout.preferredWidth: Math.max(Theme.entryViewerLineNumberMinimumWidth,
-                        Math.ceil(digits * lineNumberMetrics.widestDigit)
-                        + 2 * Theme.entryViewerLineNumberHorizontalInset)
-                    color: Theme.canvas
-                    clip: true
-                    FontMetrics {
-                        id: lineNumberMetrics
-                        font: editor.font
-                        readonly property real widestDigit: {
-                            if (font.pixelSize <= 0)
-                                return 0;
-                            let widest = 0;
-                            for (const digit of "0123456789")
-                                widest = Math.max(widest, advanceWidth(digit));
-                            return widest;
+                readonly property bool docked: root.findVisible &&
+                    (width < Theme.entryViewerFindDockWidth || root.dockForMatch)
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.topMargin: editorBody.docked ? findBar.height + 2 * Theme.entryViewerFindTopInset : 0
+                    spacing: 0
+                    Rectangle {
+                        objectName: "entryTextLineGutter"
+                        readonly property int digits: String(root.document.firstLineNumber + editor.logicalLineCount - 1).length
+                        Layout.fillHeight: true
+                        Layout.preferredWidth: Math.max(Theme.entryViewerLineNumberMinimumWidth,
+                            Math.ceil(digits * lineNumberMetrics.widestDigit)
+                            + 2 * Theme.entryViewerLineNumberHorizontalInset)
+                        color: Theme.canvas
+                        clip: true
+                        FontMetrics {
+                            id: lineNumberMetrics
+                            font: editor.font
+                            readonly property real widestDigit: {
+                                if (font.pixelSize <= 0)
+                                    return 0;
+                                let widest = 0;
+                                for (const digit of "0123456789")
+                                    widest = Math.max(widest, advanceWidth(digit));
+                                return widest;
+                            }
+                        }
+                        Repeater {
+                            model: {
+                                if (root.document.imageView)
+                                    return [];
+                                const y = root.editorScrollY;
+                                const revision = [root.document.firstLineNumber, editor.text,
+                                    editor.contentHeight, editor.width, editor.cursorPosition];
+                                return root.document.lineNumbers(editor.textDocument,
+                                    editor.positionAt(0, y),
+                                    editor.positionAt(editor.width, y + editorView.availableHeight));
+                            }
+                            delegate: Text {
+                                required property var modelData
+                                objectName: "entryTextLineNumber" + modelData.number
+                                x: Theme.entryViewerLineNumberHorizontalInset
+                                y: editor.positionToRectangle(modelData.position).y - root.editorScrollY
+                                width: parent.width - 2 * Theme.entryViewerLineNumberHorizontalInset
+                                horizontalAlignment: Text.AlignRight
+                                text: modelData.number
+                                font: editor.font
+                                color: Theme.textSecondary
+                            }
                         }
                     }
-                    Repeater {
-                        model: {
-                            if (root.document.imageView)
-                                return [];
-                            const y = root.editorScrollY;
-                            const revision = [root.document.firstLineNumber, editor.text,
-                                editor.contentHeight, editor.width, editor.cursorPosition];
-                            return root.document.lineNumbers(editor.textDocument,
-                                editor.positionAt(0, y),
-                                editor.positionAt(editor.width, y + editorView.availableHeight));
+                    ScrollView {
+                        id: editorView
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        clip: true
+                        // Vertical TextArea padding clips glyphs within the viewport.
+                        // Flickable margins reserve space only at the document edges.
+                        Binding {
+                            target: root.editorFlickable
+                            property: "topMargin"
+                            value: Theme.entryViewerTextTopInset
                         }
-                        delegate: Text {
-                            required property var modelData
-                            objectName: "entryTextLineNumber" + modelData.number
-                            x: Theme.entryViewerLineNumberHorizontalInset
-                            y: editor.positionToRectangle(modelData.position).y - root.editorScrollY
-                            width: parent.width - 2 * Theme.entryViewerLineNumberHorizontalInset
-                            horizontalAlignment: Text.AlignRight
-                            text: modelData.number
-                            font: editor.font
-                            color: Theme.textSecondary
+                        Binding {
+                            target: root.editorFlickable
+                            property: "bottomMargin"
+                            value: Theme.entryViewerTextBottomInset
+                        }
+                        Component.onCompleted: {
+                            if (root.editorFlickable)
+                                root.editorFlickable.contentY = -root.editorFlickable.topMargin;
+                        }
+                        TextArea {
+                            id: editor
+                            objectName: "entryTextEditor"
+                            property int logicalLineCount: 1
+                            readonly property bool matchSelected: root.findVisible &&
+                                selectionStart === root.matchSelectionStart && selectionEnd === root.matchSelectionEnd
+                            onTextChanged: {
+                                logicalLineCount = root.document.lineCount(textDocument);
+                                if (root.findVisible && !root.document.paged && root.document.findTextChanged())
+                                    root.queueFind(cursorPosition);
+                            }
+                            text: root.document.text
+                            textFormat: TextEdit.PlainText
+                            readOnly: !root.document.writable || root.document.busy
+                            selectByMouse: true
+                            persistentSelection: root.findVisible
+                            wrapMode: root.wrapText ? TextEdit.Wrap : TextEdit.NoWrap
+                            font.family: Theme.userDataFontFamily
+                            font.pixelSize: 14 * Theme.fontScale
+                            color: Theme.text
+                            selectionColor: matchSelected ? root.findCurrentColor : Theme.accent
+                            selectedTextColor: matchSelected ? Theme.text : Theme.accentText
+                            padding: Theme.mainStatusbarHorizontalInset
+                            topPadding: 0
+                            bottomPadding: 0
+                            background: Rectangle { color: Theme.surface }
+                            Accessible.name: qsTrId("entryView.textEditor")
+                            Connections {
+                                target: editor.textDocument
+                                function onModifiedChanged() { root.document.setDirty(editor.textDocument.modified); }
+                            }
                         }
                     }
                 }
-                ScrollView {
-                    id: editorView
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    clip: true
-                    // Vertical TextArea padding clips glyphs within the viewport.
-                    // Flickable margins reserve space only at the document edges.
-                    Binding {
-                        target: root.editorFlickable
-                        property: "topMargin"
-                        value: Theme.entryViewerTextTopInset
-                    }
-                    Binding {
-                        target: root.editorFlickable
-                        property: "bottomMargin"
-                        value: Theme.entryViewerTextBottomInset
-                    }
-                    Component.onCompleted: {
-                        if (root.editorFlickable)
-                            root.editorFlickable.contentY = -root.editorFlickable.topMargin;
-                    }
-                    TextArea {
-                        id: editor
-                        objectName: "entryTextEditor"
-                        property int logicalLineCount: 1
-                        onTextChanged: logicalLineCount = root.document.lineCount(textDocument)
-                        text: root.document.text
-                        textFormat: TextEdit.PlainText
-                        readOnly: !root.document.writable || root.document.busy
-                        selectByMouse: true
-                        wrapMode: root.wrapText ? TextEdit.Wrap : TextEdit.NoWrap
-                        font.family: Theme.userDataFontFamily
-                        font.pixelSize: 14 * Theme.fontScale
-                        color: Theme.text; selectionColor: Theme.accent; selectedTextColor: Theme.accentText
-                        padding: Theme.mainStatusbarHorizontalInset
-                        topPadding: 0
-                        bottomPadding: 0
-                        background: Rectangle { color: Theme.surface }
-                        Accessible.name: qsTrId("entryView.textEditor")
-                        Connections {
-                            target: editor.textDocument
-                            function onModifiedChanged() { root.document.setDirty(editor.textDocument.modified); }
-                        }
-                    }
+                EntryFindBar {
+                    id: findBar
+                    visible: root.findVisible
+                    anchors.top: parent.top
+                    anchors.right: parent.right
+                    anchors.topMargin: Theme.entryViewerFindTopInset
+                    anchors.rightMargin: Theme.entryViewerFindSideInset
+                    width: Math.min(implicitWidth, parent.width - 2 * anchors.rightMargin)
+                    height: implicitHeight
+                    editable: root.document.writable
+                    editEnabled: editable && !root.document.busy
+                    current: root.document.findIndex
+                    total: root.document.findCount
+                    pending: findDelay.running || root.document.finding
+                    failed: root.document.findFailed
+                    onQueryChanged: root.queueFind(editor.matchSelected ? editor.selectionStart : editor.cursorPosition)
+                    onNavigate: forward => root.document.moveMatch(forward)
+                    onReplaceRequested: all => root.replaceFound(all)
+                    onDismiss: root.closeFind()
                 }
             }
             Rectangle {
@@ -621,13 +706,13 @@ Window {
                     ViewerButton {
                         visible: root.document.paged
                         asset: "chevron-right"; rotation: 180; text: qsTrId("entryView.previous")
-                        enabled: root.document.hasPrevious
+                        enabled: root.document.hasPrevious && !root.document.finding
                         onClicked: root.document.page(false)
                     }
                     ViewerButton {
                         visible: root.document.paged
                         asset: "chevron-right"; text: qsTrId("entryView.next")
-                        enabled: root.document.hasNext
+                        enabled: root.document.hasNext && !root.document.finding
                         onClicked: root.document.page(true)
                     }
                     Text {

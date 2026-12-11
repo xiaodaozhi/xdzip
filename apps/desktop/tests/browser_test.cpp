@@ -903,6 +903,117 @@ class BrowserTest : public BrowserRequestTests {
         QTRY_VERIFY(closed.isNull());
     }
 
+    void entryEditorFindAndReplace_data() {
+        QTest::addColumn<QString>("language");
+        QTest::addColumn<double>("factor");
+        for (const auto &language : {QString("zh-CN"), QString("en-US")})
+            for (const auto factor : {1.0, 1.25, 1.5})
+                QTest::newRow(qPrintable(language + "-" + QString::number(factor)))
+                    << language << factor;
+    }
+
+    void entryEditorFindAndReplace() {
+        QFETCH(QString, language);
+        QFETCH(double, factor);
+        const auto restoreLanguage = qScopeGuard([] { initializeUiText("zh-CN"); });
+        QVERIFY(initializeUiText(language));
+        QTemporaryDir fixture;
+        QVERIFY(fixture.isValid());
+        const auto path = fixture.filePath("itinerary.zip");
+        QVERIFY(QFile::copy(QStringLiteral(XDZIP_FIXTURES "/../extract/stored.zip"), path));
+        QVERIFY(QFile::setPermissions(path, QFileDevice::ReadOwner | QFileDevice::WriteOwner));
+        QQmlApplicationEngine engine;
+        engine.load(QUrl("qrc:/xdzip/ui/Browser.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        QQmlComponent appearance(&engine);
+        appearance.setData("import QtQuick\nimport \"qrc:/xdzip/ui\" as Ui\n"
+                           "QtObject { property real factor: 1; "
+                           "onFactorChanged: Ui.Theme.fontScale = factor }",
+                           QUrl());
+        const std::unique_ptr<QObject> theme(appearance.create());
+        QVERIFY(theme);
+        QVERIFY(theme->setProperty("factor", factor));
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(window);
+        auto *controller = window->findChild<BrowserController *>();
+        QVERIFY(controller);
+        controller->setProperty("openTextInternally", true);
+        controller->m_temporaryCacheOverride = fixture.filePath("private-cache");
+        controller->openPath(path);
+        QTRY_VERIFY(controller->ready() && !controller->busy());
+        controller->enterDirectory(0);
+        QQuickWindow *viewer = nullptr;
+        QTRY_VERIFY((viewer = window->findChild<QQuickWindow *>("entryViewerWindow")));
+        auto *document = controller->entryDocuments().constFirst();
+        QVERIFY(document->writable());
+        auto *editor = findVisual(viewer->contentItem(), "entryTextEditor");
+        auto *bar = findVisual(viewer->contentItem(), "entryFindBar");
+        QVERIFY(editor && bar);
+        const QString original = QStringLiteral(
+            "# 旅行清单\n\n## 湖畔步道\n\n- 08:30 到步道入口集合。\n- 沿步道步行约 40 分钟。"
+            "\n- 步道途中有两处休息点。\n\n## 随身用品\n\n- 饮用水、雨衣、纸质地图。"
+            "\n- 充电宝和备用电池。\n\n## 出发前\n\n- 出发前查看步道开放情况。");
+        QVERIFY(editor->setProperty("text", original));
+        QVERIFY(editor->setProperty("cursorPosition", 0));
+        QVERIFY(QMetaObject::invokeMethod(viewer, "openFind", Q_ARG(bool, true)));
+        auto *query = findVisual(bar, "entryFindQuery");
+        auto *replacement = findVisual(bar, "entryFindReplacement");
+        auto *previous = findVisual(bar, "entryFindPrevious");
+        auto *next = findVisual(bar, "entryFindNext");
+        auto *replace = findVisual(bar, "entryFindReplace");
+        auto *replaceAll = findVisual(bar, "entryFindReplaceAll");
+        auto *close = findVisual(bar, "entryFindClose");
+        auto *counter = findVisual(bar, "entryFindCounter");
+        QVERIFY(query && replacement && previous && next && replace && replaceAll && close &&
+                counter);
+        QVERIFY(query->setProperty("text", QStringLiteral("步道")));
+        QVERIFY(replacement->setProperty("text", QStringLiteral("小径")));
+        QTRY_COMPARE(document->findCount(), qint64(5));
+        QCOMPARE(document->findIndex(), qint64(1));
+        QVERIFY(QMetaObject::invokeMethod(previous, "clicked"));
+        QCOMPARE(document->findIndex(), qint64(5));
+        QVERIFY(QMetaObject::invokeMethod(next, "clicked"));
+        QCOMPARE(document->findIndex(), qint64(1));
+        QVERIFY(QMetaObject::invokeMethod(next, "clicked"));
+        QCOMPARE(document->findIndex(), qint64(2));
+        QCOMPARE(editor->property("selectedText").toString(), QStringLiteral("步道"));
+        QTest::qWait(200);
+        QCOMPARE(counter->property("text").toString(), QStringLiteral("2 / 5"));
+        QVERIFY(!document->dirty());
+        const auto captures = qEnvironmentVariable("XDZIP_ENTRY_VIEWER_CAPTURE_DIR");
+        if (!captures.isEmpty() && language == "zh-CN" && factor == 1.0) {
+            QVERIFY(QTest::qWaitForWindowExposed(viewer));
+            QVERIFY(viewer->grabWindow().save(QDir(captures).filePath("editor-find-replace.png")));
+        }
+        QVERIFY(QMetaObject::invokeMethod(replace, "clicked"));
+        QTRY_COMPARE(document->findCount(), qint64(4));
+        QVERIFY(editor->property("text").toString().contains(QStringLiteral("到小径入口集合")));
+        QVERIFY(document->dirty());
+        QVERIFY(QMetaObject::invokeMethod(editor, "undo"));
+        QTRY_COMPARE(document->findCount(), qint64(5));
+        QCOMPARE(editor->property("text").toString(), original);
+        QVERIFY(replacement->setProperty("text", QString{}));
+        QVERIFY(QMetaObject::invokeMethod(replaceAll, "clicked"));
+        auto removed = original;
+        removed.remove(QStringLiteral("步道"));
+        QCOMPARE(editor->property("text").toString(), removed);
+        QTRY_VERIFY(!document->finding() && !bar->property("pending").toBool());
+        QCOMPARE(document->findCount(), qint64(0));
+        QVERIFY(!replace->isEnabled());
+        QVERIFY(QMetaObject::invokeMethod(editor, "undo"));
+        QTRY_COMPARE(document->findCount(), qint64(5));
+        QCOMPARE(editor->property("text").toString(), original);
+        const qreal height = bar->height();
+        viewer->resize(viewer->minimumWidth(), viewer->height());
+        auto *viewport = viewer->property("editorFlickable").value<QQuickItem *>();
+        QVERIFY(viewport);
+        QTRY_VERIFY(viewport->mapToScene(QPointF()).y() >= bar->mapToScene(QPointF(0, height)).y());
+        QVERIFY(replaceAll->mapToItem(bar, QPointF(replaceAll->width(), 0)).x() <= bar->width());
+        QVERIFY(QMetaObject::invokeMethod(close, "clicked"));
+        QVERIFY(!bar->isVisible());
+        QCOMPARE(document->findCount(), qint64(0));
+    }
+
     void entryTextFindAcrossReadOnlyPages() {
         QTemporaryDir fixture;
         const auto path = fixture.filePath("extensionless");
@@ -916,7 +1027,7 @@ class BrowserTest : public BrowserRequestTests {
         QCOMPARE(file.write(QByteArray(chunk.size(), '\n')), chunk.size());
         for (int i = 0; i < 31; ++i)
             QCOMPARE(file.write(chunk), chunk.size());
-        QCOMPARE(file.write("\r\nlast line", 11), qint64(11));
+        QCOMPARE(file.write("\r\nneedle on last line", 21), qint64(21));
         file.close();
         BrowserController browser;
         EntryViewDocument::Source source;
@@ -931,15 +1042,30 @@ class BrowserTest : public BrowserRequestTests {
         QVERIFY(!document.writable());
         QCOMPARE(document.firstLineNumber(), qint64(1));
         QSignalSpy match(&document, &EntryViewDocument::matchFound);
-        document.findNext("needle", 0);
+        document.startFind(nullptr, "needle", 0, Qt::yellow);
         QTRY_COMPARE(match.size(), 1);
+        QCOMPARE(document.findCount(), qint64(2));
+        QCOMPARE(document.findIndex(), qint64(1));
         QCOMPARE(document.text().mid(match.at(0).at(0).toInt(), 6), QStringLiteral("needle"));
-        document.findNext("last line", match.at(0).at(0).toInt() + 6);
+        document.moveMatch(true);
         QTRY_COMPARE(match.size(), 2);
+        QCOMPARE(document.findIndex(), qint64(2));
         QVERIFY(document.hasPrevious());
         QVERIFY(!document.hasNext());
         QCOMPARE(document.firstLineNumber(), qint64(524290));
         QVERIFY(document.text().endsWith("last line"));
+        document.moveMatch(true);
+        QTRY_COMPARE(match.size(), 3);
+        QCOMPARE(document.findIndex(), qint64(1));
+        document.startFind(nullptr, "needle", 0, Qt::yellow);
+        document.startFind(nullptr, "last line", 0, Qt::yellow);
+        QTRY_COMPARE(match.size(), 4);
+        QCOMPARE(document.findCount(), qint64(1));
+        QCOMPARE(document.text().mid(match.at(3).at(0).toInt(), 9), QStringLiteral("last line"));
+        document.startFind(nullptr, "needle", 0, Qt::yellow);
+        document.cancelFind();
+        QCOMPARE(document.findCount(), qint64(0));
+        QVERIFY(!document.finding());
     }
 
     void inlineContentPreviewUsesTheRealRuntimeAndClearsOnSelection() {

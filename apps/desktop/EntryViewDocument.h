@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QColor>
 #include <QImage>
 #include <QObject>
 #include <QPointer>
@@ -39,6 +40,10 @@ class EntryViewDocument : public QObject {
     Q_PROPERTY(qint64 firstLineNumber READ firstLineNumber NOTIFY pageChanged)
     Q_PROPERTY(bool hasPrevious READ hasPrevious NOTIFY pageChanged)
     Q_PROPERTY(bool hasNext READ hasNext NOTIFY pageChanged)
+    Q_PROPERTY(qint64 findCount READ findCount NOTIFY findChanged)
+    Q_PROPERTY(qint64 findIndex READ findIndex NOTIFY findChanged)
+    Q_PROPERTY(bool finding READ finding NOTIFY findChanged)
+    Q_PROPERTY(bool findFailed READ findFailed NOTIFY findChanged)
     Q_PROPERTY(QString message READ message NOTIFY changed)
     Q_PROPERTY(QString readOnlyReason READ readOnlyReason NOTIFY changed)
 
@@ -107,8 +112,17 @@ class EntryViewDocument : public QObject {
     Q_INVOKABLE void exportToDisk(const QString &text, QWindow *owner);
     Q_INVOKABLE void openAssociated();
     Q_INVOKABLE void page(bool forward);
-    Q_INVOKABLE void findNext(const QString &query, int position);
+    qint64 findCount() const;
+    qint64 findIndex() const;
+    bool finding() const;
+    bool findFailed() const;
+    Q_INVOKABLE void startFind(QQuickTextDocument *document, const QString &query, int position,
+                               const QColor &highlight);
+    Q_INVOKABLE void moveMatch(bool forward);
     Q_INVOKABLE void cancelFind();
+    Q_INVOKABLE bool findTextChanged();
+    Q_INVOKABLE void setFindHighlight(const QColor &color);
+    Q_INVOKABLE int replaceMatches(const QString &replacement, bool all);
     Q_INVOKABLE int lineCount(QQuickTextDocument *document) const;
     Q_INVOKABLE QVariantList lineNumbers(QQuickTextDocument *document, int first, int last) const;
     Q_INVOKABLE QPoint cursorLocation(QQuickTextDocument *document, int position) const;
@@ -122,6 +136,7 @@ class EntryViewDocument : public QObject {
   signals:
     void pageChanged();
     void matchFound(int position, int length);
+    void findChanged();
     void changed();
     void ready(bool internal);
     void saveFinished(bool succeeded);
@@ -134,6 +149,9 @@ class EntryViewDocument : public QObject {
     bool prepareDraft(const QString &text);
     void showPage(qsizetype index, QString text);
     void readPage(qsizetype index);
+    void readFindPage(qsizetype page, qint64 index);
+    void applyFindPage(qsizetype page, qint64 index, QString text, QList<int> positions);
+    void reportFindFailure();
     void updateSource();
     BrowserController *m_reader;
     Source m_source;
@@ -150,9 +168,11 @@ class EntryViewDocument : public QObject {
     QVector<QPair<qint64, qint64>> m_pages;
     qint64 m_size = 0;
     qsizetype m_page = 0;
-    std::shared_ptr<std::atomic_bool> m_search;
+    struct FindState;
+    std::unique_ptr<FindState> m_find;
     int m_encoding = 0, m_newline = 0, m_imageKind = 0;
     bool m_editable = false, m_paged = false, m_dirty = false, m_busy = false;
+    bool m_updatingFindHighlight = false;
     bool m_rebind = false;
 };
 

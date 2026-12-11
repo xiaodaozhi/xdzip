@@ -39,7 +39,7 @@
     --accent: #1956ff; --accent-ink: #1956ff; --selection: #e7edff;
     --control-hover: #edf2ff; --control-pressed: #e0e8ff;
     --field: #dce2ec; --button: #fafbfd; --task-border: #dfe6f1; --stage: #e9edf4;
-    --menu: #fff; --menu-shadow: #1b294329;
+    --menu: #fff; --menu-shadow: #1b294329; --find-match: #ffedb8; --find-current: #bfd3ff;
     position: relative; isolation: isolate; width: min(100%, var(--window-width));
     margin: auto; overflow: hidden; border-radius: 10px; background: var(--surface); color: var(--text);
     box-shadow: 0 0 0 1px var(--outline), 0 13px 31px #14243d26, 0 3px 8px #152a3f13;
@@ -50,7 +50,7 @@
     --accent: #3264e9; --accent-ink: #8aafff; --selection: #30436a;
     --control-hover: #2b374c; --control-pressed: #34435c;
     --field: #485469; --button: #28313f; --task-border: #343e4e; --stage: #15181e;
-    --menu: #242c3a; --menu-shadow: #0006;
+    --menu: #242c3a; --menu-shadow: #0006; --find-match: #544729; --find-current: #344e80;
   }
   .entry-window { display: flex; flex-direction: column; height: var(--window-height); container-type: inline-size; }
   .titlebar {
@@ -123,7 +123,31 @@
   .readonly { display: flex; align-items: center; gap: 6px; color: var(--secondary); }
   .readonly b { font-weight: 600; color: var(--text); }
   .entry-body { flex: 1; min-height: 0; }
+  .editor-body { position: relative; display: flex; flex-direction: column; }
   .text-body { display: grid; grid-template-columns: minmax(42px, max-content) minmax(0, 1fr); overflow: auto; }
+  .find-panel {
+    position: absolute; z-index: 1; top: 8px; right: 12px; width: min(446px, calc(100% - 24px));
+    display: grid; gap: 6px; padding: 6px; border: 1px solid var(--field); border-radius: 8px;
+    background: var(--menu); box-shadow: 0 6px 16px var(--menu-shadow); font-size: 14px;
+  }
+  .find-row, .find-field { display: flex; align-items: center; min-width: 0; gap: 4px; }
+  .find-row.replace-row { padding-inline-start: 32px; gap: 6px; }
+  .find-field, .replace-action {
+    height: 28px; padding: 0 7px; border: 1px solid var(--field); border-radius: 5px; background: var(--canvas);
+  }
+  .find-field { flex: 1; }
+  .find-field:focus-within { border-color: var(--accent-ink); }
+  .find-field input { width: 0; flex: 1; border: 0; outline: 0; background: transparent; color: inherit; font: inherit; }
+  .find-count { flex: none; padding-left: 6px; border-left: 1px solid var(--border); color: var(--secondary); font-size: 12px; }
+  .find-divider { width: 1px; height: 16px; background: var(--border); }
+  .find-panel .tool { width: 28px; height: 28px; flex: none; }
+  .replace-action { flex: none; white-space: nowrap; font: inherit; color: inherit; }
+  .replace-action:hover { background: var(--control-hover); }
+  .text-lines mark { background: var(--find-match); color: inherit; }
+  .text-lines mark.current { background: var(--find-current); box-shadow: 0 0 0 1px var(--accent-ink); }
+  @container (max-width: 639px) {
+    .find-panel { position: relative; inset: auto; margin: 8px 12px 3px auto; }
+  }
   .line-gutter, .text-lines {
     font-family: Consolas, "Microsoft YaHei UI", "PingFang SC", monospace;
     font-size: 14px; line-height: 26px; padding: 6px 0 16px; min-height: max-content;
@@ -237,7 +261,9 @@
   const states = [
     { id: "editor", title: "文本编辑器", description: "在标题栏保存包内修改，或将当前内容导出到磁盘。", theme: "light", width: 832, height: 544 },
     { id: "viewer", title: "图片查看器", description: "缩放和旋转浏览，导出原图。", theme: "dark", width: 864, height: 560 },
-    { id: "editor-menu", title: "文本编辑器更多操作", description: "可查找、切换自动换行，或用关联程序打开。", theme: "light", width: 832, height: 544 },
+    { id: "editor-menu", title: "文本编辑器更多操作", description: "可查找、替换、切换自动换行，或用关联程序打开。", theme: "light", width: 832, height: 544 },
+    { id: "editor-find", title: "查找与替换", description: "查找栏显示当前命中与总数，可展开替换。窄窗中面板移到正文上方。", theme: "light", width: 832, height: 544 },
+    { id: "editor-find-readonly", title: "只读查找", description: "在只读文本中查找与跳转。", theme: "light", width: 600, height: 544 },
     { id: "viewer-menu", title: "图片查看器更多操作", description: "可切换查看比例，或用关联程序打开。", theme: "dark", width: 864, height: 560 },
     { id: "confirm", title: "关闭时确认保存", description: "文本有未保存的修改时，关闭窗口会显示三个选项。", theme: "light", width: 832, height: 544 },
     { id: "readonly", title: "只读文本", description: "压缩包不支持修改时，文本可浏览、复制和导出。", theme: "light", width: 832, height: 544 },
@@ -318,27 +344,50 @@
     "随身带好防风外套、保温杯和头灯。"
   ];
 
+  function findPanel(theme, readonly) {
+    return `<div class="find-panel" role="search" aria-label="查找与替换">
+      <div class="find-row">
+        ${readonly ? "" : iconAction(icon("chevron-down", theme), "收起替换")}
+        <label class="find-field">${icon("entry-find", theme, 14)}<input aria-label="查找" value="步道"><span class="find-count">2 / 5</span></label>
+        ${iconAction(icon("chevron-up", theme), "上一个")}${iconAction(icon("chevron-down", theme), "下一个")}
+        <span class="find-divider"></span>${iconAction(icon("close", theme), "关闭查找")}
+      </div>
+      ${readonly ? "" : `<div class="find-row replace-row">
+        <label class="find-field"><input aria-label="替换为" value="小径"></label>
+        <button class="replace-action">替换</button><button class="replace-action">全部替换</button>
+      </div>`}
+    </div>`;
+  }
+
   function editor(id, theme) {
-    const readonly = id === "readonly";
+    const readonly = id === "readonly" || id === "editor-find-readonly";
+    const finding = id === "editor-find" || id === "editor-find-readonly";
     const filename = "旅行清单.txt";
-    const text = travelText.map((line, index) => {
-      const active = !readonly && index === 10;
-      const content = active ? `${line}<span class="caret" aria-hidden="true"></span>` : line;
+    const lines = finding ? [...travelText, "", "步道注意事项", "  步道沿湖一侧有护栏。", "  傍晚从西岸步道返回。"] : travelText;
+    let match = 0;
+    const text = lines.map((line, index) => {
+      const active = !readonly && !finding && index === 10;
+      const content = finding ? line.replaceAll(/步道/g, term => `<mark${++match === 2 ? ' class="current"' : ""}>${term}</mark>`)
+        : active ? `${line}<span class="caret" aria-hidden="true"></span>` : line;
       return `<div${active ? ' class="current-line"' : ""}>${content}</div>`;
     }).join("");
     const menu = `
       <div class="menu-item">${icon("search", theme)}查找<span class="shortcut">${platform === "mac" ? "⌘F" : "Ctrl+F"}</span></div>
+      ${readonly ? "" : `<div class="menu-item">${icon("entry-find", theme)}替换<span class="shortcut">${platform === "mac" ? "⌘H" : "Ctrl+H"}</span></div>`}
       <div class="menu-item">${icon("check", theme)}自动换行</div>`;
     const actions = iconAction(icon("task-export", theme), "导出") +
       (readonly ? "" : iconAction(saveGlyph, "保存")) +
       overflow(menu, theme, id === "editor-menu" || showMenu);
     return `${titlebar(filename, !readonly, theme, actions)}
       ${sourcebar(readonly ? "北境旅行.rar" : "北境旅行.zip", "02 文档", filename, theme, readonly)}
-      <div class="entry-body text-body">
-        <div class="line-gutter" aria-hidden="true">${travelText.map((_, index) => `<div>${index + 1}</div>`).join("")}</div>
-        <div class="text-lines" aria-label="文件内容">${text}</div>
+      <div class="entry-body editor-body">
+        ${finding ? findPanel(theme, readonly) : ""}
+        <div class="entry-body text-body">
+          <div class="line-gutter" aria-hidden="true">${lines.map((_, index) => `<div>${index + 1}</div>`).join("")}</div>
+          <div class="text-lines" aria-label="文件内容">${text}</div>
+        </div>
       </div>
-      <div class="statusbar"><span>${readonly ? "13 行" : "未保存的修改"}</span>
+      <div class="statusbar"><span>${readonly ? lines.length + " 行" : "未保存的修改"}</span>
         <span>UTF-8<span class="status-separator"></span>LF${readonly ? "" : '<span class="status-separator"></span>第 11 行，16 列'}</span>
       </div>
       ${id === "confirm" ? confirmation(theme) : ""}`;

@@ -11,11 +11,15 @@
 #include <QFileInfo>
 #include <QPainter>
 #include <QQuickWindow>
+#include <QScopedValueRollback>
 #include <QStringDecoder>
+#include <QSyntaxHighlighter>
 #include <QTextBlock>
+#include <QTextCursor>
 #include <QTextDocument>
 #include <QThreadPool>
 #include <algorithm>
+#include <optional>
 
 #ifdef Q_OS_MACOS
 void integrateMacTitlebar(QQuickWindow *window);
@@ -24,12 +28,19 @@ void integrateMacTitlebar(QQuickWindow *window);
 namespace {
 constexpr qint64 EditableBytes = 16 * 1024 * 1024;
 constexpr qint64 PageBytes = 512 * 1024;
+constexpr int FindQueryLimit = 32767;
 constexpr qint64 ImageCacheBytes = 256 * 1024 * 1024;
 qint64 residentImages = 0; // GUI thread only
 
 QThreadPool &entryWorker() {
     static QThreadPool worker;
     worker.setMaxThreadCount(1);
+    return worker;
+}
+
+QThreadPool &findWorker() {
+    static QThreadPool worker;
+    worker.setMaxThreadCount(2);
     return worker;
 }
 
@@ -118,6 +129,150 @@ QString decodePage(const QByteArray &bytes, int encoding) {
     QString text = decoder(bytes);
     return text.replace(QStringLiteral("\r\n"), QStringLiteral("\n")).replace(u'\r', u'\n');
 }
+
+QList<int> matchOffsets(QStringView text, QStringView query, int skip, int limit,
+                        const std::atomic_bool &current) {
+    QList<int> matches;
+    qsizetype position = skip;
+    while (current.load(std::memory_order_relaxed)) {
+        position = text.indexOf(query, position, Qt::CaseInsensitive);
+        if (position < 0 || position >= limit)
+            break;
+        matches.append(int(position));
+        position += query.size();
+    }
+    return matches;
+}
+
+struct FindPageIndex {
+    qint64 end = 0;
+    int skip = 0;
+};
+
+struct FindPageText {
+    QString text;
+    QList<int> matches;
+    int continuation = 0;
+};
+
+// Count a cross-page match on the page where it starts. Skip the consumed prefix
+// when scanning the next page so the result is the same as a contiguous search.
+std::optional<FindPageText> matchPage(QFile &file, qint64 offset, qint64 size, int encoding,
+                                      QStringView query, int skip,
+                                      const std::atomic_bool &current) {
+    if (!file.seek(offset))
+        return {};
+    const auto bytes = pageBytes(file, size, encoding);
+    if (bytes.isEmpty())
+        return {};
+    auto text = decodePage(bytes, encoding);
+    const int length = int(text.size());
+    if (file.pos() < size && query.size() > 1)
+        text += decodePage(file.read(query.size() * 4 + 4), encoding).left(query.size() - 1);
+    auto matches = matchOffsets(text, query, skip, length, current);
+    const int continuation =
+        matches.isEmpty() ? 0 : std::max(0, matches.last() + int(query.size()) - length);
+    text.truncate(length + continuation);
+    return FindPageText{std::move(text), std::move(matches), continuation};
+}
+
+qsizetype pageForMatch(const QList<FindPageIndex> &pages, qint64 index) {
+    return std::lower_bound(pages.cbegin(), pages.cend(), index,
+                            [](const auto &page, qint64 value) { return page.end < value; }) -
+           pages.cbegin();
+}
+
+struct FindScan {
+    QList<FindPageIndex> pages;
+    FindPageText text;
+    qsizetype page = 0;
+    qint64 index = 0;
+};
+
+std::optional<FindScan> scanFind(const QString &path, const QVector<QPair<qint64, qint64>> &pages,
+                                 qint64 size, int encoding, const QString &text,
+                                 const QString &query, qsizetype anchorPage, int position,
+                                 const std::atomic_bool &current) {
+    FindScan result;
+    if (pages.isEmpty()) {
+        result.text.matches = matchOffsets(text, query, 0, int(text.size()), current);
+        result.pages.append({result.text.matches.size(), 0});
+        if (!result.text.matches.isEmpty()) {
+            const auto match = std::lower_bound(result.text.matches.cbegin(),
+                                                result.text.matches.cend(), position);
+            result.index =
+                match == result.text.matches.cend() ? 1 : match - result.text.matches.cbegin() + 1;
+        }
+        return result;
+    }
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly))
+        return {};
+    qint64 count = 0;
+    qint64 anchorIndex = 1;
+    int skip = 0;
+    FindPageText anchorText;
+    for (qsizetype page = 0; page < pages.size() && current.load(); ++page) {
+        auto matches = matchPage(file, pages.at(page).first, size, encoding, query, skip, current);
+        if (!matches)
+            return {};
+        result.pages.append({count + matches->matches.size(), skip});
+        if (page == anchorPage) {
+            anchorIndex =
+                count +
+                (std::lower_bound(matches->matches.cbegin(), matches->matches.cend(), position) -
+                 matches->matches.cbegin()) +
+                1;
+        }
+        count += matches->matches.size();
+        skip = matches->continuation;
+        if (page == anchorPage)
+            anchorText = std::move(*matches);
+    }
+    if (!current.load())
+        return {};
+    result.index = count == 0 ? 0 : (anchorIndex <= count ? anchorIndex : 1);
+    result.page = result.index == 0 ? anchorPage : pageForMatch(result.pages, result.index);
+    if (result.page == anchorPage) {
+        result.text = std::move(anchorText);
+    } else {
+        auto matches = matchPage(file, pages.at(result.page).first, size, encoding, query,
+                                 result.pages.at(result.page).skip, current);
+        if (!matches)
+            return {};
+        result.text = std::move(*matches);
+    }
+    return result;
+}
+
+class FindHighlighter final : public QSyntaxHighlighter {
+  public:
+    explicit FindHighlighter(QTextDocument *document)
+        : QSyntaxHighlighter(static_cast<QObject *>(nullptr)) {
+        setDocument(document);
+    }
+
+    void setMatches(const QList<int> &matches, int length, const QColor &color) {
+        m_matches = matches;
+        m_length = length;
+        m_format.setBackground(color);
+        rehighlight();
+    }
+
+  protected:
+    void highlightBlock(const QString &text) override {
+        const int first = currentBlock().position();
+        const int end = first + text.size();
+        auto match = std::lower_bound(m_matches.cbegin(), m_matches.cend(), first);
+        for (; match != m_matches.cend() && *match < end; ++match)
+            setFormat(*match - first, std::min(m_length, end - *match), m_format);
+    }
+
+  private:
+    QList<int> m_matches;
+    int m_length = 0;
+    QTextCharFormat m_format;
+};
 
 Loaded loadFile(const QString &path, const EntryViewDocument::Source &source,
                 const std::atomic_bool &current) {
@@ -224,6 +379,21 @@ Loaded loadFile(const QString &path, const EntryViewDocument::Source &source,
 }
 } // namespace
 
+struct EntryViewDocument::FindState {
+    QPointer<QTextDocument> editor;
+    std::unique_ptr<FindHighlighter> highlighter;
+    std::shared_ptr<std::atomic_bool> request = std::make_shared<std::atomic_bool>(true);
+    QList<FindPageIndex> pages;
+    QList<int> matches;
+    QString query;
+    QString searchedText;
+    QColor color;
+    qint64 index = 0;
+    int revision = 0;
+    bool pending = true;
+    bool failed = false;
+};
+
 EntryViewDocument::EntryViewDocument(BrowserController *reader, Source source, QString file)
     : QObject(reader), m_reader(reader), m_source(std::move(source)), m_file(std::move(file)),
       m_originalFile(m_file) {
@@ -232,7 +402,11 @@ EntryViewDocument::EntryViewDocument(BrowserController *reader, Source source, Q
 
 EntryViewDocument::~EntryViewDocument() {
     m_current->store(false);
-    cancelFind();
+    if (m_find) {
+        m_find->request->store(false);
+        const QScopedValueRollback updating(m_updatingFindHighlight, true);
+        m_find.reset();
+    }
     residentImages -= m_image.sizeInBytes();
 }
 
@@ -395,58 +569,230 @@ void EntryViewDocument::readPage(qsizetype index) {
     showPage(index, decodePage(pageBytes(file, m_size, m_encoding), m_encoding));
 }
 void EntryViewDocument::page(bool forward) {
-    cancelFind();
-    if (forward ? hasNext() : hasPrevious())
-        readPage(m_page + (forward ? 1 : -1));
+    if (finding() || !(forward ? hasNext() : hasPrevious()))
+        return;
+    const qsizetype page = m_page + (forward ? 1 : -1);
+    if (!m_find || m_find->pages.isEmpty() || m_find->failed) {
+        readPage(page);
+        return;
+    }
+    const qint64 before = page > 0 ? m_find->pages.at(page - 1).end : 0;
+    readFindPage(page, before < m_find->pages.at(page).end ? before + 1 : 0);
 }
 void EntryViewDocument::cancelFind() {
-    if (m_search)
-        m_search->store(false);
-}
-void EntryViewDocument::findNext(const QString &query, int position) {
-    cancelFind();
-    if (!m_paged || query.isEmpty() || query.size() > 1024)
+    if (!m_find)
         return;
-    const auto request = std::make_shared<std::atomic_bool>(true);
-    m_search = request;
-    entryWorker().start([guard = QPointer(this), request, current = m_current, path = m_file,
-                         pages = m_pages, first = m_page, size = m_size, format = m_encoding, query,
-                         position, workspace = m_source.workspace] {
-        QFile file(path);
-        if (!file.open(QIODevice::ReadOnly))
+    m_find->request->store(false);
+    const QScopedValueRollback updating(m_updatingFindHighlight, true);
+    m_find.reset();
+    emit findChanged();
+}
+qint64 EntryViewDocument::findCount() const {
+    return m_find && !m_find->pages.isEmpty() ? m_find->pages.last().end : 0;
+}
+
+qint64 EntryViewDocument::findIndex() const {
+    return m_find ? m_find->index : 0;
+}
+
+bool EntryViewDocument::finding() const {
+    return m_find && m_find->pending;
+}
+
+bool EntryViewDocument::findFailed() const {
+    return m_find && m_find->failed;
+}
+
+bool EntryViewDocument::findTextChanged() {
+    if (m_updatingFindHighlight)
+        return false;
+    if (!m_find || !m_find->editor)
+        return true;
+    const auto revision = m_find->editor->revision();
+    if (revision == m_find->revision)
+        return false;
+    // Deferred Qt layout notifications can advance the revision without changing the text.
+    if (m_find->editor->toRawText() != m_find->searchedText)
+        return true;
+    m_find->revision = revision;
+    return false;
+}
+
+void EntryViewDocument::startFind(QQuickTextDocument *document, const QString &query, int position,
+                                  const QColor &highlight) {
+    cancelFind();
+    if (imageView() || query.isEmpty() || query.size() > FindQueryLimit)
+        return;
+    auto *editor = document ? document->textDocument() : nullptr;
+    if (!m_paged && !editor)
+        return;
+    m_find = std::make_unique<FindState>();
+    m_find->editor = editor;
+    m_find->revision = editor ? editor->revision() : 0;
+    if (!m_paged)
+        m_find->searchedText = editor->toRawText();
+    m_find->query = query;
+    m_find->color = highlight;
+    emit findChanged();
+    const auto text = m_find->searchedText;
+    const auto pages = m_paged ? m_pages : QVector<QPair<qint64, qint64>>{};
+    findWorker().start([guard = QPointer(this), request = m_find->request, path = m_file, pages,
+                        first = m_page, size = m_size, format = m_encoding, query, text, position,
+                        workspace = m_source.workspace] {
+        auto result = scanFind(path, pages, size, format, text, query, first, position, *request);
+        if (!request->load())
             return;
-        for (qsizetype step = 0; step <= pages.size() && request->load() && current->load();
-             ++step) {
-            const auto index = (first + step) % pages.size();
-            if (!file.seek(pages.at(index).first))
-                break;
-            QString text = decodePage(pageBytes(file, size, format), format);
-            const auto length = text.size();
-            if (index + 1 < pages.size() && query.size() > 1)
-                text += decodePage(file.read(query.size() * 4 + 4), format).left(query.size() - 1);
-            const auto match = text.indexOf(query, step == 0 ? position : 0, Qt::CaseInsensitive);
-            if (match < 0 || match >= length)
-                continue;
-            text.truncate(std::max(length, match + query.size()));
-            QMetaObject::invokeMethod(
-                QCoreApplication::instance(),
-                [guard, request, index, text = std::move(text), match, length = query.size()] {
-                    if (guard && request->load()) {
-                        guard->showPage(index, text);
-                        emit guard->matchFound(int(match), int(length));
-                    }
-                },
-                Qt::QueuedConnection);
-            return;
-        }
         QMetaObject::invokeMethod(
             QCoreApplication::instance(),
-            [guard, request] {
-                if (guard && request->load())
-                    emit guard->matchFound(-1, 0);
+            [guard, request, result = std::move(result)]() mutable {
+                if (!guard || !request->load())
+                    return;
+                auto &state = *guard->m_find;
+                if (!guard->m_paged && guard->findTextChanged()) {
+                    guard->cancelFind();
+                    return;
+                }
+                if (!result) {
+                    guard->reportFindFailure();
+                    return;
+                }
+                state.pages = std::move(result->pages);
+                guard->applyFindPage(result->page, result->index, std::move(result->text.text),
+                                     std::move(result->text.matches));
             },
             Qt::QueuedConnection);
     });
+}
+
+void EntryViewDocument::readFindPage(qsizetype page, qint64 index) {
+    m_find->pending = true;
+    emit findChanged();
+    findWorker().start([guard = QPointer(this), request = m_find->request, path = m_file, page,
+                        index, offset = m_pages.at(page).first, size = m_size, format = m_encoding,
+                        query = m_find->query, skip = m_find->pages.at(page).skip,
+                        workspace = m_source.workspace] {
+        QFile file(path);
+        auto result = file.open(QIODevice::ReadOnly)
+                          ? matchPage(file, offset, size, format, query, skip, *request)
+                          : std::nullopt;
+        if (!request->load())
+            return;
+        QMetaObject::invokeMethod(
+            QCoreApplication::instance(),
+            [guard, request, result = std::move(result), page, index]() mutable {
+                if (!guard || !request->load())
+                    return;
+                if (!result) {
+                    guard->reportFindFailure();
+                    return;
+                }
+                guard->applyFindPage(page, index, std::move(result->text),
+                                     std::move(result->matches));
+            },
+            Qt::QueuedConnection);
+    });
+}
+
+void EntryViewDocument::applyFindPage(qsizetype page, qint64 index, QString text,
+                                      QList<int> positions) {
+    const qint64 before = page > 0 ? m_find->pages.at(page - 1).end : 0;
+    if (m_find->pages.at(page).end - before != positions.size()) {
+        reportFindFailure();
+        return;
+    }
+    m_find->matches = std::move(positions);
+    m_find->index = index;
+    m_find->pending = false;
+    if (m_paged && (page != m_page || text != m_text))
+        showPage(page, std::move(text));
+    setFindHighlight(m_find->color);
+    emit findChanged();
+    if (index > 0)
+        emit matchFound(m_find->matches.at(index - before - 1), int(m_find->query.size()));
+}
+
+void EntryViewDocument::reportFindFailure() {
+    m_find->pending = false;
+    m_find->failed = true;
+    emit findChanged();
+}
+
+void EntryViewDocument::setFindHighlight(const QColor &color) {
+    if (!m_find)
+        return;
+    m_find->color = color;
+    if (!m_find->editor || m_find->pages.isEmpty())
+        return;
+    // Qt can emit editor text-change notifications while reformatting the document.
+    const QScopedValueRollback updating(m_updatingFindHighlight, true);
+    const bool currentText = m_find->editor->revision() == m_find->revision;
+    if (!m_find->highlighter)
+        m_find->highlighter = std::make_unique<FindHighlighter>(m_find->editor);
+    m_find->highlighter->setMatches(m_find->matches, int(m_find->query.size()), color);
+    if (currentText)
+        m_find->revision = m_find->editor->revision();
+}
+
+void EntryViewDocument::moveMatch(bool forward) {
+    const qint64 count = findCount();
+    if (count == 0 || finding() || findFailed())
+        return;
+    const qint64 before = m_page > 0 ? m_find->pages.at(m_page - 1).end : 0;
+    qint64 index =
+        m_find->index > 0 ? m_find->index + (forward ? 1 : -1) : before + (forward ? 1 : 0);
+    index = index > count ? 1 : index < 1 ? count : index;
+    const qsizetype page = pageForMatch(m_find->pages, index);
+    if (page != m_page) {
+        readFindPage(page, index);
+        return;
+    }
+    m_find->index = index;
+    emit findChanged();
+    emit matchFound(m_find->matches.at(index - before - 1), int(m_find->query.size()));
+}
+
+int EntryViewDocument::replaceMatches(const QString &replacement, bool all) {
+    if (!m_editable || m_busy || !m_find || finding() || findFailed() || !m_find->editor ||
+        m_find->index < 1)
+        return -1;
+    auto *editor = m_find->editor.data();
+    const auto text = editor->toRawText();
+    if (text != m_find->searchedText)
+        return -1;
+    const int length = int(m_find->query.size());
+    const int position = m_find->matches.at(m_find->index - 1);
+    const auto newSize =
+        text.size() + (replacement.size() - length) * (all ? m_find->matches.size() : 1);
+    if (newSize > EditableBytes) {
+        m_message = qtTrId("entryView.large");
+        emit changed();
+        return -1;
+    }
+    QTextCursor cursor(editor);
+    QString draft = replacement;
+    if (all) {
+        draft.clear();
+        draft.reserve(newSize);
+        qsizetype from = 0;
+        for (const int match : m_find->matches) {
+            draft += QStringView(text).sliced(from, match - from);
+            draft += replacement;
+            from = match + length;
+        }
+        draft += QStringView(text).sliced(from);
+        cursor.select(QTextCursor::Document);
+    } else {
+        cursor.setPosition(position);
+        cursor.setPosition(position + length, QTextCursor::KeepAnchor);
+    }
+    if (all ? draft == text : QStringView(text).sliced(position, length) == replacement)
+        return all ? position : position + int(replacement.size());
+    cancelFind();
+    cursor.beginEditBlock();
+    cursor.insertText(draft);
+    cursor.endEditBlock();
+    setDirty(editor->isModified());
+    return all ? int(std::min<qsizetype>(position, newSize)) : position + int(replacement.size());
 }
 qint64 EntryViewDocument::firstLineNumber() const {
     return m_paged ? m_pages.at(m_page).second : 1;

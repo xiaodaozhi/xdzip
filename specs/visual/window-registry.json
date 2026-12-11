@@ -37,6 +37,7 @@
       "width": "root.clientWidth + (linuxFrame.wayland ? 0 : 2 * root.shadowMargin)",
       "design": "design/hifi/entry-viewers.html",
       "title_action_policy": "可用的标题栏图标按钮沿用主窗口设置按钮的共享圆角、悬停与按下底色。禁用时图标保持弱化。",
+      "find_panel_policy": "查找栏在宽窗的正文右上角浮动，窄窗或浮层会遮住当前匹配时停靠在正文上方。仅可写文本显示替换入口。尺寸依据 layout-scale.json，参考设计为 design/hifi/entry-viewers.html?view=editor-find。",
       "text_body_policy": "正文与行号共用上下裁剪边界，文档首尾留白随正文滚动。行号区左右内边距一致，宽度按当前文档或分页最大逻辑行号的位数和字体字宽调整，页内滚动时保持稳定。尺寸由 layout-scale.json 定义。",
       "reason": "按文件内容选择独立窗口尺寸，复用主窗标题栏、可调整边框和状态栏，右侧放置文件操作按钮"
     },

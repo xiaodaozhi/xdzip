@@ -26,6 +26,8 @@ Open a regular entry by double-click, Enter and the context menu in both file vi
 
 Add and remove logical lines across a digit boundary and confirm the gutter grows and shrinks. Check that scrolling keeps its width stable, wrapped lines do not change the digit count, and paged text reserves space for the current page's absolute line numbers. Verify complete digits at standard and enlarged font sizes.
 
+Open the find bar with the menu and shortcut. Verify literal case-insensitive matches, result highlighting, wraparound navigation, the current index and full count, and the empty and no-match states. Run the same search across a read-only page boundary, change the query while a scan is pending, and close the bar before the scan finishes. Verify single replacement, replace all, empty replacement, one-step undo, and the existing save confirmation. Only writable text offers replacement. Verify the upper-right panel and narrow dock at standard and enlarged font sizes.
+
 Verify actual size against source pixels, including high-DPI screens, a long image edge and a rotated image. Check that the left side of the image footer shows the format and original dimensions in pixels, separated by a vertical rule, while the right side shows the current zoom percentage. Check fit, titlebar actions, overflow, accessibility names and **Open with associated application**, which receives the saved original. Check both independent opening preferences, the shared confirmation and native Windows, macOS and Ubuntu window decoration. Record unperformed native checks separately.
 
 ## Directory-first sorting
