@@ -12,6 +12,23 @@ import time
 import uuid
 
 
+def verify_executable_icon(image):
+    shell = c.WinDLL('shell32', use_last_error=True)
+    user = c.WinDLL('user32', use_last_error=True)
+    shell.ExtractIconExW.argtypes = [w.LPCWSTR, c.c_int, c.POINTER(w.HICON), c.POINTER(w.HICON), w.UINT]
+    shell.ExtractIconExW.restype = w.UINT
+    user.DestroyIcon.argtypes = [w.HICON]
+    user.DestroyIcon.restype = w.BOOL
+    large, small = w.HICON(), w.HICON()
+    try:
+        count = shell.ExtractIconExW(str(image), 0, c.byref(large), c.byref(small), 1)
+        assert count not in (0, w.UINT(-1).value) and large.value and small.value, 'The created SFX has no Windows Shell icon'
+    finally:
+        for icon in (large, small):
+            if icon.value:
+                user.DestroyIcon(icon)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--cli', type=Path, required=True)
@@ -34,6 +51,7 @@ def main():
     image = output / 'owned.sfx.exe'
     made = subprocess.run([str(args.cli.resolve()), 'create', str(image), str(source), '--level', 'store', '--json'], capture_output=True, timeout=120)
     assert made.returncode == 0, made.stdout
+    verify_executable_icon(image)
     user = c.WinDLL('user32', use_last_error=True)
     callback_type = c.WINFUNCTYPE(w.BOOL, w.HWND, w.LPARAM)
     user.CreateDesktopW.argtypes = [w.LPCWSTR, w.LPCWSTR, c.c_void_p, w.DWORD, w.DWORD, c.c_void_p]
@@ -89,7 +107,7 @@ def main():
     name = 'xdzip-sfx-test-' + uuid.uuid4().hex
     desktop = user.CreateDesktopW(name, None, None, 0, 0x1ff, None)
     assert desktop, c.get_last_error()
-    checks = []
+    checks = ['embedded-shell-icon']
 
     def children(hwnd):
         found = []

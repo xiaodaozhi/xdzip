@@ -1,5 +1,39 @@
 //! Generate the same VERSION.json and Git identity used by the desktop.
-use std::{env, fs, path::PathBuf};
+use std::{
+    env, fs,
+    path::{Path, PathBuf},
+    process::Command,
+};
+
+fn embed_sfx_icon(crate_dir: &Path, root: &Path) {
+    let icon = root.join("design/assets/sfx/xdzip-sfx.ico");
+    let script = crate_dir.join("sfx-icon.rc");
+    let resource = PathBuf::from(env::var_os("OUT_DIR").unwrap()).join("sfx-icon.res");
+    println!("cargo:rerun-if-changed={}", icon.display());
+    println!("cargo:rerun-if-changed={}", script.display());
+
+    let host = env::var("HOST").unwrap();
+    let host_arch = host.split('-').next().unwrap();
+    let compiler = find_msvc_tools::find_windows_sdk(host_arch)
+        .and_then(|sdk| {
+            sdk.path()
+                .map(|directory| directory.join("rc.exe"))
+                .find(|path| path.is_file())
+        })
+        .unwrap_or_else(|| PathBuf::from("rc.exe"));
+    let status = Command::new(compiler)
+        .current_dir(crate_dir)
+        .args(["/nologo", "/fo"])
+        .arg(&resource)
+        .arg(&script)
+        .status()
+        .expect("run the Windows SDK resource compiler for the SFX icon");
+    assert!(
+        status.success(),
+        "SFX icon resource compilation failed: {status}"
+    );
+    println!("cargo:rustc-link-arg-bin=xdzip-sfx={}", resource.display());
+}
 
 fn write_sfx_messages(root: &std::path::Path) {
     let resources = root.join("resources");
@@ -38,15 +72,15 @@ fn write_sfx_messages(root: &std::path::Path) {
 }
 
 fn main() {
-    let root = PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").unwrap()).join("../..");
+    let crate_dir = PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").unwrap());
+    let root = crate_dir.join("../..");
     if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
         println!("cargo:rustc-link-arg-bin=xdzip-sfx=/MANIFEST:EMBED");
         println!(
             "cargo:rustc-link-arg-bin=xdzip-sfx=/MANIFESTINPUT:{}",
-            PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").unwrap())
-                .join("sfx.manifest")
-                .display()
+            crate_dir.join("sfx.manifest").display()
         );
+        embed_sfx_icon(&crate_dir, &root);
         write_sfx_messages(&root);
     }
     let value: serde_json::Value =

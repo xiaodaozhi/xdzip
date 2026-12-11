@@ -1729,6 +1729,7 @@ version = "0.3.10"
 dependencies = [
  "clap",
  "ed25519-dalek",
+ "find-msvc-tools",
  "getrandom 0.4.2",
  "libc",
  "serde",
