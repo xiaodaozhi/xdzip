@@ -17,7 +17,7 @@ Rectangle {
         anchors.fill: parent
         anchors.margins: 10
         spacing: 12
-        Image {
+        UiIcon {
             source: AssetLibrary.fileIcon(root.entry.name, false, false)
             Layout.preferredWidth: 28; Layout.preferredHeight: 32
             fillMode: Image.PreserveAspectFit
@@ -47,7 +47,7 @@ Rectangle {
                 lineHeight: Math.round(16 * Theme.fontScale); lineHeightMode: Text.FixedHeight
             }
         }
-        Image {
+        UiIcon {
             source: "qrc:/xdzip/assets/" + (Theme.dark ? "dark/" : "light/") + (root.incomplete ? "status-warning" : root.entry.status === "skipped" ? "status-skipped" : "status-partial-success") + ".png"
             Layout.preferredWidth: 20; Layout.preferredHeight: 20
         }

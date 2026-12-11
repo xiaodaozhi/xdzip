@@ -21,7 +21,7 @@ Button {
         border.width: 0
     }
     contentItem: Item {
-        Image {
+        UiIcon {
             objectName: root.objectName + "Icon"
             anchors.centerIn: parent
             width: Theme.operationControlRemoveArtworkSize

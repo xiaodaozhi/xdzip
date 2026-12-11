@@ -16,7 +16,7 @@ Item {
     implicitHeight: Math.ceil(Math.max(Theme.operationHeaderNormalHeight,
         Theme.operationHeaderIconSize + Theme.operationHeaderVerticalInset * 2,
         labels.implicitHeight + Theme.operationHeaderVerticalInset * 2))
-    Image {
+    UiIcon {
         id: artwork
         objectName: root.iconObjectName
         x: Theme.operationHeaderHorizontalInset

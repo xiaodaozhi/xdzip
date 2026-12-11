@@ -258,7 +258,7 @@ OperationWindow {
                                 }
                                 contentItem: RowLayout {
                                     spacing: Theme.settingsSidebarIconGap
-                                    Image {
+                                    UiIcon {
                                         id: tabIcon
                                         objectName: "settingsTabIcon-" + tab.index
                                         Layout.preferredWidth: Theme.settingsSidebarIconSize
@@ -946,7 +946,7 @@ OperationWindow {
                 spacing: Theme.settingsPageSectionGap
                 RowLayout {
                     Layout.fillWidth: true; spacing: 16
-                    Image {
+                    UiIcon {
                         objectName: "aboutArtwork"
                         Layout.preferredWidth: 56; Layout.preferredHeight: 56
                         source: Qt.platform.os === "osx" ? "qrc:/xdzip/assets/app-icon-macos.png" : "qrc:/xdzip/assets/app-icon.png"

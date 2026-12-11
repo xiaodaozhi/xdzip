@@ -1142,7 +1142,7 @@ Item {
                         }
                         contentItem: RowLayout {
                             spacing: Theme.treeIconLabelGap
-                            Image {
+                            UiIcon {
                                 source: root.fileIcon("", true)
                                 Layout.preferredWidth: Theme.treeFolderCanvas * Theme.fontScale
                                 Layout.preferredHeight: Theme.treeFolderCanvas * Theme.fontScale
@@ -1306,7 +1306,7 @@ Item {
                                 padding: (Theme.treeDisclosureHitWidth - Theme.treeDisclosureGlyphCanvas) / 2 * Theme.fontScale
                                 visible: directoryNode.hasChildren
                                 Accessible.name: directoryNode.expanded ? qsTrId("ui.47c91fadcc3e") : qsTrId("ui.a49f5287fc9e")
-                                contentItem: Image {
+                                contentItem: UiIcon {
                                     source: "qrc:/xdzip/assets/" + (Theme.dark ? "dark/" : "light/") + (directoryNode.expanded ? "chevron-down.png" : "chevron-right.png")
                                     fillMode: Image.PreserveAspectFit
                                 }
@@ -1382,7 +1382,7 @@ Item {
                             }
                             contentItem: RowLayout {
                                 spacing: Theme.mainUnits(8)
-                                Image {
+                                UiIcon {
                                     objectName: "directoryFolder-" + directoryNode.nodeId
                                     source: root.fileIcon("", true)
                                     Layout.preferredWidth: Theme.treeFolderCanvas * Theme.fontScale
@@ -1408,7 +1408,7 @@ Item {
                                 width: Theme.treeBranchMarkerCanvas
                                 height: width
                                 visible: directoryNode.hiddenCurrentBranch
-                                Image {
+                                UiIcon {
                                     visible: !Theme.activeAccent
                                     anchors.fill: parent
                                     source: "qrc:/xdzip/assets/" + (Theme.dark ? "dark/" : "light/") + "tree-active-branch.png"
@@ -1894,7 +1894,7 @@ Item {
                                 Accessible.name: cell.display
                                 onClicked: reader.selectRow(cell.row)
                             }
-                            Image {
+                            UiIcon {
                                 objectName: "entryIcon"
                                 visible: cell.column === 0
                                 anchors.left: parent.left
@@ -2007,7 +2007,7 @@ Item {
                                 anchors.fill: parent
                                 anchors.margins: Theme.mainUnits(12)
                                 spacing: Theme.mainUnits(8)
-                                Image {
+                                UiIcon {
                                     Layout.alignment: Qt.AlignHCenter
                                     Layout.preferredWidth: Theme.mainGridIconSize * Theme.fontScale
                                     Layout.preferredHeight: Theme.mainGridIconSize * Theme.fontScale
@@ -2323,7 +2323,7 @@ Item {
                 width: Math.max(0, statusActions.x + statusTaskButton.x - x - Theme.mainUnits(8))
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: Theme.mainUnits(9)
-                Image {
+                UiIcon {
                     Layout.preferredWidth: Theme.mainUnits(22)
                     Layout.preferredHeight: Theme.mainUnits(22)
                     source: "qrc:/xdzip/assets/" + (Theme.dark ? "dark/" : "light/") + (reader.browsingBusy ? "activity.png" : "completed.png")

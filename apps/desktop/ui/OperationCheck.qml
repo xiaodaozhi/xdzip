@@ -30,7 +30,7 @@ IntentCheckBox {
                    : root.checked || root.radioStyle ? "transparent" : Theme.surface
             border.width: root.customAccent || (!root.checked && !root.radioStyle) ? 1 : 0
             border.color: root.checked || root.hovered ? Theme.accentIndicator : Theme.textSecondary
-            Image {
+            UiIcon {
                 visible: !root.customAccent && (root.radioStyle || root.checked)
                 anchors.centerIn: parent
                 width: parent.width * 24 / 19; height: width
@@ -44,7 +44,7 @@ IntentCheckBox {
                 radius: width / 2
                 color: Theme.accentIndicator
             }
-            Image {
+            UiIcon {
                 visible: root.customAccent && !root.radioStyle
                 anchors.centerIn: parent
                 width: parent.width

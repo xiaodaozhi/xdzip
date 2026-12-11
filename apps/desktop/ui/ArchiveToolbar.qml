@@ -126,7 +126,7 @@ Rectangle {
                     Keys.onReturnPressed: openGroup.showHistory()
                     padding: 0
                     contentItem: Item {
-                        Image {
+                        UiIcon {
                             anchors.centerIn: parent
                             width: Theme.welcomeRecentDisclosureIconSize
                             height: width
@@ -276,7 +276,7 @@ Rectangle {
                 radius: Theme.mainToolbarRadius
                 border.color: Theme.border
             }
-            Image {
+            UiIcon {
                 anchors.left: parent.left
                 anchors.leftMargin: Theme.mainSearchIconInset
                 anchors.verticalCenter: parent.verticalCenter
@@ -299,7 +299,7 @@ Rectangle {
                     root.searchRequested("");
                     searchField.forceActiveFocus();
                 }
-                contentItem: Image {
+                contentItem: UiIcon {
                     source: "qrc:/xdzip/assets/" + (Theme.dark ? "dark/" : "light/") + "close.png"
                     fillMode: Image.PreserveAspectFit
                 }
