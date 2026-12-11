@@ -1,20 +1,28 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 64 64" fill="none" role="img" aria-label="XDZip ZIP self-extracting archive">
   <title>XDZip ZIP self-extracting archive</title>
   <defs>
-    <linearGradient id="front" x1="8" y1="30" x2="32" y2="60" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#63AEFF" />
-      <stop offset="1" stop-color="#3166DF" />
+    <linearGradient id="front" x1="8" y1="33" x2="43" y2="58" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#5097F7" />
+      <stop offset="1" stop-color="#474FD6" />
     </linearGradient>
-    <linearGradient id="arrow" x1="32" y1="5" x2="32" y2="37" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#097D99" />
-      <stop offset=".45" stop-color="#1299AE" />
-      <stop offset="1" stop-color="#79EEF1" />
+    <linearGradient id="arrow" x1="35" y1="5" x2="35" y2="27" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#08839D" />
+      <stop offset="1" stop-color="#58DDE1" />
     </linearGradient>
   </defs>
-  <path d="M8 30 32 20 56 30 32 41.5Z" fill="#17346F" />
-  <path d="M8 30 2 22.5 23.5 13.5 32 20Z" fill="#8FCFFF" />
-  <path d="M56 30 62 22.5 40.5 13.5 32 20Z" fill="#68B3FF" />
-  <path d="M32 41.5 56 30V47Q56 48.5 54.3 49.5L32 60Z" fill="#2F63D2" />
-  <path d="M32 41.5 8 30V47Q8 48.5 9.7 49.5L32 60Z" fill="url(#front)" />
-  <path d="M32 36.8 28 35V18L23.5 22.5 19 18 32 5 45 18 40.5 22.5 36 18V35Z" fill="url(#arrow)" />
+  <path d="M22 21 17.75 12.8 49 11 56 20Z" fill="#83BDFA" />
+  <path d="M8.5 32 22 21 56 20 43.5 32Z" fill="#1D376D" />
+  <path d="M8.5 32 4 24.5 16.6 15.5 22 21Z" fill="#9BCEFF" />
+  <path d="M43.5 32 56 20 55.25 47.25 43.5 56.5Z" fill="#3148A0" />
+  <path d="M43.5 32 56 20 61.7 23.5 50.4 35.5Z" fill="#5D9AEE" />
+  <path d="M8.5 32H43.5V54.5Q43.5 56.5 41.5 56.5H10.5Q8.5 56.5 8.5 54.5Z" fill="url(#front)" />
+  <path d="M9 32.5H43L55.5 20.5" stroke="#9DC8FF" stroke-linecap="round" />
+  <path d="M31.75 27V13.9L28.1 17.55 24.65 14.1 35 3.8 45.35 14.1 41.9 17.55 38.25 13.9V27Z" fill="url(#arrow)" />
+  <g id="xdzip-mark" fill="#F8FBFF" transform="translate(19.65 34.55) scale(.0293) translate(-407 -325)">
+      <path d="M431 325H550Q561 325 570 337L584 353H634Q657 353 657 376V393Q657 416 634 416H486Q475 416 466 408L418 365Q409 357 409 348V346Q409 325 431 325Z" fill-rule="evenodd" />
+      <path d="M615 432H665Q676 432 684 418L692 408Q699 402 710 402H823Q843 402 843 420Q843 428 835 435L781 480Q771 489 755 489H615Q592 489 592 466V455Q592 432 615 432Z" fill-rule="evenodd" />
+      <path d="M485 497H634Q657 497 657 521V536Q657 559 634 559H590Q580 559 572 571L565 579Q559 583 546 583H431Q409 583 409 565Q409 557 420 547L465 507Q474 497 485 497Z" fill-rule="evenodd" />
+      <path d="M615 568H752Q765 568 776 577L834 619Q845 627 842 637Q839 646 825 646H699Q689 646 681 638L665 625H615Q592 625 592 602V591Q592 568 615 568Z" fill-rule="evenodd" />
+      <path d="M449 658H805Q847 658 847 700V785C847 896 758 985 638 985H615C495 985 407 896 407 785V700Q407 658 449 658Z M481 747H773V783C773 858 715 915 639 915H615C539 915 481 858 481 783Z" fill-rule="evenodd" />
+  </g>
 </svg>
