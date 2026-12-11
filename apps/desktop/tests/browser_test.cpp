@@ -62,6 +62,7 @@
 #include <QMimeData>
 #include <QMutex>
 #include <QMutexLocker>
+#include <QPainter>
 #include <QPersistentModelIndex>
 #include <QPointer>
 #include <QProcess>
@@ -817,25 +818,75 @@ class BrowserTest : public BrowserRequestTests {
         QCOMPARE(retained.readAll(), QByteArray("saved when closing"));
     }
 
+    void entryImageSurfaceKeepsVisibleTiles_data() {
+        QTest::addColumn<QSize>("size");
+        QTest::addColumn<double>("zoom");
+        QTest::addColumn<QPoint>("edge");
+        QTest::newRow("right-at-195-percent") << QSize(768, 576) << 1.953125 << QPoint(858, 221);
+        QTest::newRow("bottom-at-180-percent") << QSize(1360, 899) << 1.8 << QPoint(432, 436);
+    }
+
+    void entryImageSurfaceKeepsVisibleTiles() {
+        QFETCH(QSize, size);
+        QFETCH(double, zoom);
+        QFETCH(QPoint, edge);
+        constexpr double backingScale = 1.5;
+        const QSize viewport(864, 442);
+        const QColor imageColor("#247bc2");
+        QImage source(size, QImage::Format_RGB32);
+        source.fill(imageColor);
+        EntryImageSurface surface;
+        surface.setSize(viewport);
+        surface.setImage(source);
+        surface.setScaleFactor(zoom / backingScale);
+        QImage frame(viewport * backingScale, QImage::Format_RGB32);
+        frame.fill(Qt::black);
+        {
+            QPainter painter(&frame);
+            painter.scale(backingScale, backingScale);
+            surface.paint(&painter);
+        }
+        QCOMPARE(frame.pixelColor(edge * backingScale), imageColor);
+    }
+
     void entryImageViewerTitleActionsAndActualSize_data() {
         QTest::addColumn<QString>("language");
         QTest::addColumn<double>("scale");
         QTest::addColumn<QString>("format");
-        QTest::newRow("zh-CN-standard") << QStringLiteral("zh-CN") << 1. << QStringLiteral("JPEG");
-        QTest::newRow("en-US-enlarged") << QStringLiteral("en-US") << 1.5 << QStringLiteral("PNG");
+        QTest::addColumn<QSize>("imageSize");
+        QTest::addColumn<double>("enlargedZoom");
+        QTest::newRow("zh-CN-standard") << QStringLiteral("zh-CN") << 1. << QStringLiteral("JPEG")
+                                        << QSize(768, 576) << 1.953125;
+        QTest::newRow("en-US-enlarged")
+            << QStringLiteral("en-US") << 1.5 << QStringLiteral("WEBP") << QSize(1360, 899) << 1.8;
+        QTest::newRow("zh-CN-medium")
+            << QStringLiteral("zh-CN") << 1.25 << QStringLiteral("PNG") << QSize(2780, 1500) << 1.8;
     }
     void entryImageViewerTitleActionsAndActualSize() {
         QFETCH(QString, language);
         QFETCH(double, scale);
         QFETCH(QString, format);
+        QFETCH(QSize, imageSize);
+        QFETCH(double, enlargedZoom);
         const auto restoreLanguage = qScopeGuard([] { initializeUiText("zh-CN"); });
         QVERIFY(initializeUiText(language));
         QTemporaryDir fixture;
         QVERIFY(fixture.isValid());
         const auto filename = "Owned." + format.toLower();
         const auto photo = fixture.filePath(filename);
-        QImage image(1400, 1100, QImage::Format_RGB32);
-        image.fill(QColor("#247bc2"));
+        QImage image(imageSize, QImage::Format_RGB32);
+        const std::array<QColor, 4> colors{QColor("#247bc2"), QColor("#be3150"), QColor("#347638"),
+                                           QColor("#914bd0")};
+        {
+            QPainter painter(&image);
+            const int halfWidth = image.width() / 2;
+            const int halfHeight = image.height() / 2;
+            painter.fillRect(0, 0, halfWidth, halfHeight, colors[0]);
+            painter.fillRect(halfWidth, 0, image.width() - halfWidth, halfHeight, colors[1]);
+            painter.fillRect(0, halfHeight, halfWidth, image.height() - halfHeight, colors[2]);
+            painter.fillRect(halfWidth, halfHeight, image.width() - halfWidth,
+                             image.height() - halfHeight, colors[3]);
+        }
         QVERIFY(image.save(photo));
         QQmlApplicationEngine engine;
         engine.load(QUrl("qrc:/xdzip/ui/Browser.qml"));
@@ -864,6 +915,64 @@ class BrowserTest : public BrowserRequestTests {
         QVERIFY(document->imageView());
         QCOMPARE(document->imageSize(), image.size());
         QCOMPARE(document->location(), QStringLiteral("owned.zip / ") + filename);
+        auto *surface = viewer->findChild<EntryImageSurface *>();
+        QVERIFY(surface);
+        QVERIFY(QTest::qWaitForWindowExposed(viewer));
+        const auto captures = qEnvironmentVariable("XDZIP_ENTRY_VIEWER_CAPTURE_DIR");
+        const auto pixelAt = [surface, viewer](const QImage &frame, QPointF point) {
+            const auto scene = surface->mapToScene(point);
+            const QPoint pixel(qRound(scene.x() * frame.width() / viewer->width()),
+                               qRound(scene.y() * frame.height() / viewer->height()));
+            return frame.valid(pixel) ? frame.pixelColor(pixel) : QColor{};
+        };
+        const auto nearColor = [](const QColor &actual, const QColor &expected) {
+            return actual.isValid() && qAbs(actual.red() - expected.red()) <= 8 &&
+                   qAbs(actual.green() - expected.green()) <= 8 &&
+                   qAbs(actual.blue() - expected.blue()) <= 8;
+        };
+        const auto fitted = viewer->grabWindow();
+        QVERIFY(!fitted.isNull());
+        if (!captures.isEmpty() && image.width() == 2780)
+            QVERIFY(fitted.save(QDir(captures).filePath("fit-2780.png")));
+        const auto center = surface->boundingRect().center();
+        const auto fitScale = surface->scaleFactor();
+        const auto fittedRight = center.x() + image.width() * fitScale / 2;
+        const auto fittedBottom = center.y() + image.height() * fitScale / 2;
+        QVERIFY(nearColor(pixelAt(fitted, {fittedRight - 8, fittedBottom - 8}), colors[3]));
+        const double fitZoom = fitScale * viewer->property("pixelRatio").toDouble();
+        QVERIFY(QMetaObject::invokeMethod(viewer, "zoom", Q_ARG(double, enlargedZoom / fitZoom)));
+        const auto enlarged = viewer->grabWindow();
+        QVERIFY(!enlarged.isNull());
+        if (!captures.isEmpty())
+            QVERIFY(enlarged.save(
+                QDir(captures).filePath(QStringLiteral("zoom-%1.png").arg(image.width()))));
+        const auto enlargedRight =
+            std::min(surface->width(), center.x() + image.width() * surface->scaleFactor() / 2);
+        const auto enlargedBottom =
+            std::min(surface->height(), center.y() + image.height() * surface->scaleFactor() / 2);
+        QVERIFY(nearColor(pixelAt(enlarged, {enlargedRight - 8, center.y() - 16}), colors[1]));
+        QVERIFY(nearColor(pixelAt(enlarged, {center.x() - 16, enlargedBottom - 8}), colors[2]));
+        const auto halfImage = QSizeF(image.size()) * surface->scaleFactor() / 2;
+        const QPointF pan(std::max(0., halfImage.width() - center.x()),
+                          std::max(0., halfImage.height() - center.y()));
+        QVERIFY(viewer->setProperty("imageOffset", pan));
+        const auto topLeft = viewer->grabWindow();
+        QVERIFY(!topLeft.isNull());
+        QVERIFY(nearColor(pixelAt(topLeft, {surface->width() - enlargedRight + 8,
+                                            surface->height() - enlargedBottom + 8}),
+                          colors[0]));
+        QVERIFY(viewer->setProperty("imageOffset", -pan));
+        const auto bottomRight = viewer->grabWindow();
+        QVERIFY(!bottomRight.isNull());
+        QVERIFY(
+            nearColor(pixelAt(bottomRight, {enlargedRight - 8, enlargedBottom - 8}), colors[3]));
+        QVERIFY(QMetaObject::invokeMethod(viewer, "rotate", Q_ARG(int, 1)));
+        const auto rotated = viewer->grabWindow();
+        QVERIFY(!rotated.isNull());
+        QVERIFY(nearColor(pixelAt(rotated, center + QPointF(-16, -16)), colors[2]));
+        QVERIFY(nearColor(pixelAt(rotated, center + QPointF(16, 16)), colors[1]));
+        QVERIFY(QMetaObject::invokeMethod(viewer, "rotate", Q_ARG(int, -1)));
+        QVERIFY(QMetaObject::invokeMethod(viewer, "setFit"));
         viewer->resize(viewer->minimumWidth(), viewer->minimumHeight());
         QTRY_VERIFY(viewer->property("compact").toBool());
         auto *left = findVisual(viewer->contentItem(), "entryRotateLeft");
@@ -876,8 +985,11 @@ class BrowserTest : public BrowserRequestTests {
         QVERIFY(left && right && more && zoom);
         QVERIFY(type && divider && dimensions && divider->isVisible());
         QCOMPARE(type->property("text").toString(), format);
-        const auto expectedDimensions = language == "zh-CN" ? QStringLiteral("1400 × 1100 像素")
-                                                            : QStringLiteral("1400 × 1100 pixels");
+        const auto expectedDimensions =
+            QStringLiteral("%1 × %2 %3")
+                .arg(image.width())
+                .arg(image.height())
+                .arg(language == "zh-CN" ? QStringLiteral("像素") : QStringLiteral("pixels"));
         QCOMPARE(dimensions->property("text").toString(), expectedDimensions);
         QTRY_VERIFY(type->x() < divider->x() && divider->x() < dimensions->x());
         QVERIFY(left->isVisible() && right->isVisible() && more->isVisible());
@@ -892,7 +1004,6 @@ class BrowserTest : public BrowserRequestTests {
         QVERIFY(system && actual);
         QVERIFY(QMetaObject::invokeMethod(actual, "triggered"));
         QCOMPARE(zoom->property("text").toString(), QStringLiteral("100%"));
-        const auto captures = qEnvironmentVariable("XDZIP_ENTRY_VIEWER_CAPTURE_DIR");
         if (!captures.isEmpty()) {
             QVERIFY(QTest::qWaitForWindowExposed(viewer));
             QVERIFY(

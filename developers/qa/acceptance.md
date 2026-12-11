@@ -30,6 +30,8 @@ Open the find bar with the menu and shortcut. Verify literal case-insensitive ma
 
 Verify actual size against source pixels, including high-DPI screens, a long image edge and a rotated image. Check that the left side of the image footer shows the format and original dimensions in pixels, separated by a vertical rule, while the right side shows the current zoom percentage. Check fit, titlebar actions, overflow, accessibility names and **Open with associated application**, which receives the saved original. Check both independent opening preferences, the shared confirmation and native Windows, macOS and Ubuntu window decoration. Record unperformed native checks separately.
 
+At fractional device scaling, enlarge images of different aspect ratios across horizontal and vertical tile boundaries. Check the right and bottom of the painted image for missing tiles. Rotate the enlarged image and pan to its edges. Fit must show the complete image centered in the viewport.
+
 ## Directory-first sorting
 
 SORT-DIRECTORIES-FIRST: Every sort code (0–12), including archive order, keeps explicit and implicit directories before files in both directions. Cover ordinary browsing, recursive search, directory navigation, cross-page results, duplicate identities and unknown original sizes. Verify memory and actual external disk merge ordering agree; direction and unknown-size ordering apply inside each group. Exercise all five desktop columns and default archive order through the real controller.

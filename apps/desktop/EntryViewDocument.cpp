@@ -18,6 +18,7 @@
 #include <QTextCursor>
 #include <QTextDocument>
 #include <QThreadPool>
+#include <QTransform>
 #include <algorithm>
 #include <optional>
 
@@ -905,24 +906,27 @@ void EntryImageSurface::paint(QPainter *painter) {
     const auto ratio = painter->device()->devicePixelRatioF();
     const bool actual = qAbs(m_scale * ratio - 1) < 0.0001;
     painter->setRenderHint(QPainter::SmoothPixmapTransform, !actual);
-    painter->translate(boundingRect().center() + m_offset);
-    painter->rotate(m_turns * 90);
-    painter->scale(m_scale, m_scale);
-    painter->translate(-m_image.width() / 2.0, -m_image.height() / 2.0);
+    const auto viewport = boundingRect();
+    const auto center = viewport.center() + m_offset;
+    QTransform imageToItem;
+    imageToItem.translate(center.x(), center.y());
+    imageToItem.rotate(m_turns * 90);
+    imageToItem.scale(m_scale, m_scale);
+    imageToItem.translate(-m_image.width() / 2.0, -m_image.height() / 2.0);
     if (actual) {
-        const auto transform = painter->worldTransform();
+        const auto transform = imageToItem * painter->worldTransform();
         const auto origin = transform.map(QPointF());
         const QPointF snapped(qRound(origin.x() * ratio) / ratio,
                               qRound(origin.y() * ratio) / ratio);
-        painter->translate(transform.inverted().map(snapped));
+        const auto correction = transform.inverted().map(snapped);
+        imageToItem.translate(correction.x(), correction.y());
     }
-    const auto visible = painter->worldTransform()
-                             .inverted()
-                             .mapRect(boundingRect())
-                             .toAlignedRect()
-                             .intersected(m_image.rect());
+    // The painter already includes Qt Quick's device scaling. The viewport is in item coordinates.
+    const auto visible =
+        imageToItem.inverted().mapRect(viewport).toAlignedRect().intersected(m_image.rect());
     if (visible.isEmpty())
         return;
+    painter->setWorldTransform(imageToItem, true);
     constexpr int tile = 512;
     for (int y = visible.top() / tile * tile; y <= visible.bottom(); y += tile) {
         for (int x = visible.left() / tile * tile; x <= visible.right(); x += tile) {
