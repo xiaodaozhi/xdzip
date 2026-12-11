@@ -1,63 +1,66 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="32 32 960 960" fill="none" role="img" aria-label="XDZip ZIP self-extracting archive">
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 64 64" fill="none" role="img" aria-label="XDZip ZIP self-extracting archive">
   <title>XDZip ZIP self-extracting archive</title>
   <defs>
-    <linearGradient id="xdzip-master-blue" x1=".15" y1="0" x2=".78" y2="1">
-      <stop stop-color="#3c84ed" />
-      <stop offset=".42" stop-color="#4269e2" />
-      <stop offset="1" stop-color="#474fd6" />
+    <linearGradient id="front" x1="9" y1="30" x2="45" y2="59" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#4E94F2" />
+      <stop offset=".48" stop-color="#456FE4" />
+      <stop offset="1" stop-color="#474FD6" />
     </linearGradient>
-    <linearGradient id="xdzip-master-paper" x1="0" y1="0" x2=".85" y2="1">
-      <stop stop-color="#fff" />
-      <stop offset=".62" stop-color="#fbfcfe" />
-      <stop offset="1" stop-color="#e6edf7" />
+    <linearGradient id="right" x1="41" y1="34" x2="56" y2="49" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#334FB3" />
+      <stop offset="1" stop-color="#273984" />
     </linearGradient>
-    <linearGradient id="xdzip-master-fold" x1="0" y1="0" x2="1" y2="1">
-      <stop stop-color="#e3ebf5" />
-      <stop offset=".35" stop-color="#fff" />
-      <stop offset="1" stop-color="#f7faff" />
+    <linearGradient id="back-lid" x1="21" y1="11" x2="45" y2="25" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#91CCFF" />
+      <stop offset="1" stop-color="#4787E7" />
     </linearGradient>
-    <linearGradient id="extract-badge-fill" x1="0" y1="0" x2=".9" y2="1">
-      <stop stop-color="#0799AD" />
-      <stop offset="1" stop-color="#086984" />
+    <linearGradient id="left-lid" x1="9" y1="18" x2="19" y2="28" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#9AD1FF" />
+      <stop offset="1" stop-color="#5B9AF0" />
     </linearGradient>
-  </defs>
-  <defs>
-    <filter id="tile-shadow" x="-15%" y="-15%" width="130%" height="140%">
-      <feDropShadow dx="0" dy="12" stdDeviation="12" flood-color="#183887" flood-opacity=".20" />
+    <linearGradient id="right-lid" x1="55" y1="20" x2="50" y2="34" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#6AADFA" />
+      <stop offset="1" stop-color="#3E72D9" />
+    </linearGradient>
+    <linearGradient id="inside" x1="35" y1="20" x2="35" y2="32" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#436CC9" />
+      <stop offset="1" stop-color="#15295E" />
+    </linearGradient>
+    <linearGradient id="arrow" x1="35" y1="4" x2="35" y2="27" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#087F9C" />
+      <stop offset=".48" stop-color="#14A2BD" />
+      <stop offset="1" stop-color="#77E8EA" />
+    </linearGradient>
+    <linearGradient id="rim" x1="10" y1="31" x2="55" y2="22" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#C9E6FF" />
+      <stop offset=".73" stop-color="#8EB8F8" />
+      <stop offset="1" stop-color="#6B9DF0" />
+    </linearGradient>
+    <filter id="shadow" x="-25%" y="-100%" width="150%" height="300%">
+      <feGaussianBlur stdDeviation="1.5" />
     </filter>
-    <filter id="fold-shadow" x="-40%" y="-40%" width="180%" height="180%">
-      <feDropShadow dx="-4" dy="7" stdDeviation="9" flood-color="#637897" flood-opacity=".20" />
-    </filter>
-    <linearGradient id="porcelain" x1="0" y1="0" x2=".85" y2="1">
-      <stop stop-color="#fff" />
-      <stop offset="1" stop-color="#f3f9ff" />
-    </linearGradient>
-    <linearGradient id="tile-surface" x1="0" y1="0" x2="0" y2="1">
-      <stop stop-color="#fff" stop-opacity=".08" />
-      <stop offset=".45" stop-color="#fff" stop-opacity="0" />
-      <stop offset="1" stop-color="#09255b" stop-opacity=".05" />
-    </linearGradient>
   </defs>
-  <g transform="translate(-32 0)">
-    <path fill="url(#xdzip-master-paper)" stroke="#bdcce0" stroke-width="1.7" filter="url(#tile-shadow)" d="M248 80H620L832 292V888Q832 944 776 944H248Q192 944 192 888V136Q192 80 248 80Z" />
-    <path fill="url(#xdzip-master-fold)" filter="url(#fold-shadow)" d="M620 80V232Q620 292 680 292H832Z" />
-    <path d="M424.8 334H599.2C622.998870813 334 668.96 334 699.48 364.52C730 395.04 730 441.001129187 730 464.8V639.2C730 662.998870813 730 708.96 699.48 739.48C668.96 770 622.998870813 770 599.2 770H424.8C401.001129187 770 355.04 770 324.52 739.48C294 708.96 294 662.998870813 294 639.2V464.8C294 441.001129187 294 395.04 324.52 364.52C355.04 334 401.001129187 334 424.8 334Z" fill="url(#xdzip-master-blue)" />
-    <g fill="url(#porcelain)" stroke="none" transform="translate(416 408) scale(0.436363636) translate(-407 -325)">
+  <ellipse cx="31.9" cy="54.8" rx="24.5" ry="3.9" fill="#223A7C" opacity=".27" filter="url(#shadow)" />
+  <path d="M22 21.2 18.3 14.2Q17.8 13.2 19 13.05L48.1 11.4Q49 11.3 49.6 12.05L55.6 20.3Z" fill="url(#back-lid)" />
+  <path d="M19.4 13.75 48.1 12.1Q48.6 12.1 49.1 12.6" stroke="#D1EDFF" stroke-width=".72" stroke-linecap="round" opacity=".8" />
+  <path d="M8.9 32.2 22 21.2 55.6 20.3 43.6 32.2Z" fill="url(#inside)" />
+  <path d="M22 21.2 55.6 20.3 50.9 25.1 16.4 25.8Z" fill="#4774CD" opacity=".47" />
+  <path d="M8.9 32.2 4.6 25.1Q4 24.2 5 23.5L16 16Q16.8 15.5 17.5 16.2L22 21.2Z" fill="url(#left-lid)" />
+  <path d="M5.2 24.1 16.3 16.7" stroke="#D3ECFF" stroke-width=".72" stroke-linecap="round" opacity=".72" />
+  <path d="M42.6 31.7 55.6 20.3 54.9 46.1Q54.85 47.65 53.6 48.55L43.1 55.8 41.65 54.45Z" fill="url(#right)" />
+  <path d="M43.6 32.2 55.6 20.3 61.1 23Q62 23.5 61.3 24.3L50.55 35.1Q50 35.65 49.15 35.25Z" fill="url(#right-lid)" />
+  <path d="M49.45 34.9 60.8 23.65" stroke="#A9D4FF" stroke-width=".74" stroke-linecap="round" opacity=".72" />
+  <path d="M8.9 32.2H43.6V54.45Q43.6 56.5 41.55 56.5H11.05Q8.9 56.5 8.9 54.35Z" fill="url(#front)" />
+  <path d="M9.25 32.45H43.2L55.25 20.75M9.25 32.45 21.8 21.85" stroke="url(#rim)" stroke-width=".75" stroke-linecap="round" stroke-linejoin="round" opacity=".82" />
+  <path d="M10.75 54.6Q10.75 55.1 11.45 55.1H40.85" stroke="#AEC8FF" stroke-width=".62" stroke-linecap="round" opacity=".27" />
+  <path d="M49.1 39.85 53.3 36.15M49.1 42.02 52.15 39.4" stroke="#AFC5FF" stroke-width=".63" stroke-linecap="round" opacity=".53" />
+  <path d="M32 26.65V13.9L28.7 17.2 25.4 13.85 34.05 5.2Q35.1 4.15 36.15 5.2L44.65 13.85 41.35 17.2 38.1 13.9V26.45Q38.1 27.25 37.3 27.3L32.85 27.5Q32 27.5 32 26.65Z" fill="url(#arrow)" />
+  <path d="M27.1 13.95 34.55 6.4Q35.05 5.9 35.55 6.4L42.05 13.05" stroke="#B4F3FF" stroke-width=".72" stroke-linecap="round" opacity=".5" />
+  <g id="xdzip-mark" fill="#F6FAFF" transform="translate(20.05 34.85) scale(.02835) translate(-407 -325)">
       <path d="M431 325H550Q561 325 570 337L584 353H634Q657 353 657 376V393Q657 416 634 416H486Q475 416 466 408L418 365Q409 357 409 348V346Q409 325 431 325Z" fill-rule="evenodd" />
       <path d="M615 432H665Q676 432 684 418L692 408Q699 402 710 402H823Q843 402 843 420Q843 428 835 435L781 480Q771 489 755 489H615Q592 489 592 466V455Q592 432 615 432Z" fill-rule="evenodd" />
       <path d="M485 497H634Q657 497 657 521V536Q657 559 634 559H590Q580 559 572 571L565 579Q559 583 546 583H431Q409 583 409 565Q409 557 420 547L465 507Q474 497 485 497Z" fill-rule="evenodd" />
       <path d="M615 568H752Q765 568 776 577L834 619Q845 627 842 637Q839 646 825 646H699Q689 646 681 638L665 625H615Q592 625 592 602V591Q592 568 615 568Z" fill-rule="evenodd" />
       <path d="M449 658H805Q847 658 847 700V785C847 896 758 985 638 985H615C495 985 407 896 407 785V700Q407 658 449 658Z M481 747H773V783C773 858 715 915 639 915H615C539 915 481 858 481 783Z" fill-rule="evenodd" />
-    </g>
-    <g fill="none" stroke="#39465d" stroke-width="14" stroke-linejoin="round" stroke-linecap="square" data-role="format-label" transform="translate(397.500000 817.000000) scale(1.000000)">
-      <path d="M53 5C28 -7 0 0 0 16C0 33 54 25 54 45C54 64 24 66 0 56" transform="translate(0 0)" />
-      <path d="M0 61V0H52M0 29H43" transform="translate(88 0)" />
-      <path d="M0 0L56 61M56 0L0 61" transform="translate(174 0)" />
-    </g>
-  </g>
-  <g id="extract-badge">
-    <rect x="653" y="563" width="266" height="268" rx="88" stroke-width="19" fill="url(#extract-badge-fill)" stroke="#FFFFFF" />
-    <path d="M786 616V705M748 669l38 36 38-36" fill="none" stroke="#FFFFFF" stroke-width="24" stroke-linecap="round" stroke-linejoin="round" />
-    <path d="M721 724v30q0 13 13 13h104q13 0 13-13v-30" fill="none" stroke="#FFFFFF" stroke-width="21" stroke-linecap="round" stroke-linejoin="round" />
   </g>
 </svg>
