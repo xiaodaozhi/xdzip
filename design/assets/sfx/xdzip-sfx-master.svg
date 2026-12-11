@@ -1,44 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 64 64" fill="none" role="img" aria-label="XDZip ZIP self-extracting archive with a flash drive icon">
   <title>XDZip ZIP self-extracting archive</title>
-  <defs>
-    <linearGradient id="plug-edge" x1="20" y1="5" x2="44" y2="24" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#DBE4F4" />
-      <stop offset="1" stop-color="#7A8DB6" />
-    </linearGradient>
-    <linearGradient id="plug-metal" x1="25" y1="6" x2="39" y2="25" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#F6F9FF" />
-      <stop offset=".47" stop-color="#E5EAF7" />
-      <stop offset="1" stop-color="#ACBBDA" />
-    </linearGradient>
-    <linearGradient id="shell" x1="14" y1="24" x2="54" y2="60" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#467FEE" />
-      <stop offset=".44" stop-color="#4467E1" />
-      <stop offset="1" stop-color="#4B49C7" />
-    </linearGradient>
-    <linearGradient id="shell-side" x1="12" y1="28" x2="53" y2="60" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#3A6CD4" />
-      <stop offset="1" stop-color="#34369D" />
-    </linearGradient>
-    <linearGradient id="shell-light" x1="14" y1="25" x2="41" y2="51" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#A5CEFF" stop-opacity=".26" />
-      <stop offset="1" stop-color="#99BEFF" stop-opacity="0" />
-    </linearGradient>
-    <filter id="shadow" x="-25%" y="-120%" width="150%" height="340%">
-      <feGaussianBlur stdDeviation="1.45" />
-    </filter>
-  </defs>
-  <ellipse cx="32.5" cy="58.6" rx="22" ry="3" fill="#29357B" opacity=".24" filter="url(#shadow)" />
-  <path id="usb-plug" d="M22.5 5.4H41.5Q45.1 5.4 45.1 9V26H18.9V9Q18.9 5.4 22.5 5.4Z" fill="url(#plug-edge)" />
-  <path d="M22.6 6.4H40.85Q43.85 6.4 43.85 9.4V25.3H19.9V9.2Q19.9 6.4 22.6 6.4Z" fill="url(#plug-metal)" />
-  <g id="usb-sockets" fill="#657596">
-    <rect x="24" y="11.2" width="4.9" height="4.8" rx="1.05" />
-    <rect x="35.1" y="11.2" width="4.9" height="4.8" rx="1.05" />
+  <path id="usb-plug" d="M22.5 5.5H41.5Q45 5.5 45 9V25H19V9Q19 5.5 22.5 5.5Z" fill="#BCCBE5" />
+  <g id="usb-sockets" fill="#536583">
+    <rect x="24" y="11.2" width="5" height="5" rx="1" />
+    <rect x="35" y="11.2" width="5" height="5" rx="1" />
   </g>
-  <path d="M19.2 21.25H44.8V24.65H19.2Z" fill="#8698BE" opacity=".4" />
-  <rect x="9.55" y="23.05" width="45.7" height="37" rx="11.6" fill="url(#shell-side)" />
-  <rect id="usb-shell" x="9.1" y="22.15" width="44.75" height="35.75" rx="10.8" fill="url(#shell)" />
-  <rect x="9.1" y="22.15" width="44.75" height="35.75" rx="10.8" fill="url(#shell-light)" />
-  <g id="xdzip-mark" fill="#F8FAFF" transform="translate(24.11 28.97) scale(.0335) translate(-407 -325)">
+  <rect id="usb-shell" x="9" y="22" width="46" height="37" rx="11" fill="#4860D9" />
+  <g id="xdzip-mark" fill="#F9FAFF" transform="translate(24.63 29.44) scale(.0335) translate(-407 -325)">
     <path d="M431 325H550Q561 325 570 337L584 353H634Q657 353 657 376V393Q657 416 634 416H486Q475 416 466 408L418 365Q409 357 409 348V346Q409 325 431 325Z" fill-rule="evenodd" />
     <path d="M615 432H665Q676 432 684 418L692 408Q699 402 710 402H823Q843 402 843 420Q843 428 835 435L781 480Q771 489 755 489H615Q592 489 592 466V455Q592 432 615 432Z" fill-rule="evenodd" />
     <path d="M485 497H634Q657 497 657 521V536Q657 559 634 559H590Q580 559 572 571L565 579Q559 583 546 583H431Q409 583 409 565Q409 557 420 547L465 507Q474 497 485 497Z" fill-rule="evenodd" />
