@@ -944,6 +944,28 @@ class BrowserTest : public BrowserRequestTests {
                         QVERIFY(viewer->grabWindow().save(QDir(captures).filePath(screenshot)));
                     });
         }
+        if (closePhase == DuringExtraction &&
+            QGuiApplication::platformName() == QStringLiteral("windows")) {
+            connect(controller, &BrowserController::entryViewOpening, this,
+                    [&](EntryViewDocument *document) {
+                        auto *viewer = window->findChild<QQuickWindow *>("entryViewerWindow");
+                        QVERIFY(viewer && QTest::qWaitForWindowExposed(viewer));
+                        auto *maximize = findVisual(viewer->contentItem(), "entryMaximizeWindow");
+                        auto *minimize = findVisual(viewer->contentItem(), "entryMinimizeWindow");
+                        auto *close = findVisual(viewer->contentItem(), "entryCloseWindow");
+                        QVERIFY(maximize && maximize->isEnabled() && minimize &&
+                                minimize->isEnabled() && close && close->isEnabled());
+                        QVERIFY(QMetaObject::invokeMethod(maximize, "click"));
+                        QTRY_COMPARE(viewer->visibility(), QWindow::Maximized);
+                        QVERIFY(QMetaObject::invokeMethod(maximize, "click"));
+                        QTRY_COMPARE(viewer->visibility(), QWindow::Windowed);
+                        QVERIFY(QMetaObject::invokeMethod(minimize, "click"));
+                        QTRY_COMPARE(viewer->visibility(), QWindow::Minimized);
+                        viewer->showNormal();
+                        QTRY_COMPARE(viewer->visibility(), QWindow::Windowed);
+                        QVERIFY(document->loading());
+                    });
+        }
         controller->enterDirectory(0);
         QCOMPARE(opened.size(), 1);
         QCOMPARE(ready.size(), 0);
@@ -959,6 +981,15 @@ class BrowserTest : public BrowserRequestTests {
         auto *moreAction = findVisual(viewer->contentItem(), "entryMore");
         QVERIFY(loading && loading->isVisible() && exportAction && !exportAction->isEnabled());
         QVERIFY(moreAction && !moreAction->isEnabled());
+        QAccessible::Id loadingInterface = 0;
+        if (!image && closePhase == KeepOpen) {
+            auto *editor = findVisual(viewer->contentItem(), "entryTextEditor");
+            QVERIFY(editor);
+            auto *accessible = QAccessible::queryAccessibleInterface(editor);
+            QVERIFY(accessible && accessible->textInterface());
+            QCOMPARE(accessible->textInterface()->characterCount(), 0);
+            loadingInterface = QAccessible::uniqueId(accessible);
+        }
         for (const auto *name :
              {"entrySaveShortcut", "entryFindShortcut", "entryReplaceShortcut"}) {
             const auto *shortcut = viewer->findChild<QObject *>(name);
@@ -996,8 +1027,15 @@ class BrowserTest : public BrowserRequestTests {
             });
         }
         if (closePhase != KeepOpen) {
-            if (closePhase == DuringExtraction)
-                QVERIFY(viewer->close());
+            if (closePhase == DuringExtraction) {
+                if (viewer->property("captionButtons").toBool()) {
+                    auto *close = findVisual(viewer->contentItem(), "entryCloseWindow");
+                    QVERIFY(close && close->isEnabled());
+                    QVERIFY(QMetaObject::invokeMethod(close, "click"));
+                } else {
+                    QVERIFY(viewer->close());
+                }
+            }
             QTRY_VERIFY_WITH_TIMEOUT(viewer.isNull() && controller->entryDocuments().isEmpty(),
                                      25000);
             QTRY_VERIFY(!controller->busy() && controller->activeTaskCount() == 0);
@@ -1025,6 +1063,11 @@ class BrowserTest : public BrowserRequestTests {
                 auto *editor = findVisual(viewer->contentItem(), "entryTextEditor");
                 QVERIFY(editor);
                 QCOMPARE(editor->property("text").toString(), document->text());
+                QVERIFY(loadingInterface && !QAccessible::accessibleInterface(loadingInterface));
+                auto *accessible = QAccessible::queryAccessibleInterface(editor);
+                QVERIFY(accessible && accessible->textInterface());
+                QCOMPARE(accessible->textInterface()->characterCount(), document->text().size());
+                QCOMPARE(accessible->textInterface()->text(0, 6), QStringLiteral("A line"));
             }
             QVERIFY(exportAction->isEnabled() && moreAction->isEnabled());
         }

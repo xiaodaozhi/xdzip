@@ -7,6 +7,7 @@
 #include "xdzip-qt-bridge/src/lib.rs.h"
 #include <QAbstractEventDispatcher>
 #include <QAbstractTextDocumentLayout>
+#include <QAccessible>
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
@@ -595,6 +596,12 @@ void EntryViewDocument::prepareInitialTextLayout(QTextDocument *reusable) {
                 auto *document = prepared.release();
                 document->setParent(editor);
                 editor->setFlag(QQuickItem::ItemObservesViewport, guard->m_text.size() > 10000);
+#if QT_CONFIG(accessibility)
+                // Qt Quick's accessible text interface caches the original QTextDocument.
+                // Retire that interface before setTextDocument deletes the original.
+                if (auto *iface = QAccessible::queryAccessibleInterface(editor))
+                    QAccessible::deleteAccessibleInterface(QAccessible::uniqueId(iface));
+#endif
                 target->setTextDocument(document);
                 // Qt 6.8 reconnects the text control on replacement but leaves these
                 // item-level notifications connected only to the original document.

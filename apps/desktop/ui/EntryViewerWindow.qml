@@ -441,17 +441,20 @@ Window {
                         visible: root.captionButtons
                         Layout.fillHeight: true
                         WindowCaptionButton {
+                            objectName: "entryMinimizeWindow"
                             height: parent.height; linuxStyle: root.framed
                             captionAction: "minimize"; text: qsTrId("window.minimize")
                             onClicked: root.showMinimized()
                         }
                         WindowCaptionButton {
+                            objectName: "entryMaximizeWindow"
                             height: parent.height; linuxStyle: root.framed
                             captionAction: root.visibility === Window.Maximized ? "restore" : "maximize"
                             text: root.visibility === Window.Maximized ? qsTrId("window.restore") : qsTrId("window.maximize")
                             onClicked: root.toggleMaximization()
                         }
                         WindowCaptionButton {
+                            objectName: "entryCloseWindow"
                             height: parent.height; linuxStyle: root.framed
                             captionAction: "close"; text: qsTrId("window.close")
                             onClicked: root.close()
