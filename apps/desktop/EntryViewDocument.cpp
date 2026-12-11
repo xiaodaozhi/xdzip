@@ -52,6 +52,12 @@ QThreadPool &findWorker() {
     return worker;
 }
 
+QThreadPool &textReflowWorker() {
+    static QThreadPool worker;
+    worker.setMaxThreadCount(1);
+    return worker;
+}
+
 enum Format { Utf8, Utf8Bom, Utf16Le, Utf16Be };
 enum Newline { NoBreak, Lf, CrLf, Cr, Mixed };
 
@@ -430,6 +436,41 @@ Qt::LayoutDirection initialTextDirection(QStringView text, Qt::LayoutDirection f
     }
     return fallback;
 }
+void finishTextLayout(QTextDocument &document, const std::atomic_bool &current) {
+    document.setLayoutEnabled(true);
+    document.size(); // Finish the lazy layout before handing the document to Qt Quick.
+    // Drain Qt's zero-delay layout notification before changing the document's affinity.
+    auto *dispatcher = QThread::currentThread()->eventDispatcher();
+    while (current.load() && dispatcher &&
+           !dispatcher->registeredTimers(document.documentLayout()).isEmpty()) {
+        QEventLoop notifications;
+        QTimer::singleShot(1, &notifications, &QEventLoop::quit);
+        notifications.exec(QEventLoop::ExcludeUserInputEvents);
+    }
+}
+
+void installEditorDocument(QQuickTextDocument *target, QQuickItem *editor,
+                           QTextDocument *document) {
+#if QT_CONFIG(accessibility)
+    // Qt Quick's accessible text interface caches the previous QTextDocument.
+    if (auto *iface = QAccessible::queryAccessibleInterface(editor))
+        QAccessible::deleteAccessibleInterface(QAccessible::uniqueId(iface));
+#endif
+    target->setTextDocument(document);
+}
+
+void observeEditorDocument(QTextDocument *document, QQuickItem *editor) {
+    // Qt 6.8 reconnects the text control but leaves these item-level notifications
+    // connected only to the original document.
+    QObject::connect(document, SIGNAL(contentsChange(int, int, int)), editor,
+                     SLOT(q_contentsChange(int, int, int)), Qt::UniqueConnection);
+    QObject::connect(document->documentLayout(), SIGNAL(updateBlock(QTextBlock)), editor,
+                     SLOT(invalidateBlock(QTextBlock)), Qt::UniqueConnection);
+    QObject::connect(document, SIGNAL(undoAvailable(bool)), editor, SIGNAL(canUndoChanged()),
+                     Qt::UniqueConnection);
+    QObject::connect(document, SIGNAL(redoAvailable(bool)), editor, SIGNAL(canRedoChanged()),
+                     Qt::UniqueConnection);
+}
 } // namespace
 
 struct EntryViewDocument::FindState {
@@ -560,17 +601,7 @@ void EntryViewDocument::prepareInitialTextLayout(QTextDocument *reusable) {
         if (!current->load())
             return;
         document->setModified(false);
-        document->setLayoutEnabled(true);
-        document->size(); // Finish the lazy layout before handing the document to Qt Quick.
-        // Qt's document layout can still have a zero-delay size notification pending.
-        // Let it stop its own QBasicTimer on this dispatcher before changing affinity.
-        auto *dispatcher = QThread::currentThread()->eventDispatcher();
-        while (current->load() && dispatcher &&
-               !dispatcher->registeredTimers(document->documentLayout()).isEmpty()) {
-            QEventLoop notifications;
-            QTimer::singleShot(1, &notifications, &QEventLoop::quit);
-            notifications.exec(QEventLoop::ExcludeUserInputEvents);
-        }
+        finishTextLayout(*document, *current);
         if (!current->load())
             return;
         document->moveToThread(gui);
@@ -596,27 +627,82 @@ void EntryViewDocument::prepareInitialTextLayout(QTextDocument *reusable) {
                 auto *document = prepared.release();
                 document->setParent(editor);
                 editor->setFlag(QQuickItem::ItemObservesViewport, guard->m_text.size() > 10000);
-#if QT_CONFIG(accessibility)
-                // Qt Quick's accessible text interface caches the original QTextDocument.
-                // Retire that interface before setTextDocument deletes the original.
-                if (auto *iface = QAccessible::queryAccessibleInterface(editor))
-                    QAccessible::deleteAccessibleInterface(QAccessible::uniqueId(iface));
-#endif
-                target->setTextDocument(document);
-                // Qt 6.8 reconnects the text control on replacement but leaves these
-                // item-level notifications connected only to the original document.
-                QObject::connect(document, SIGNAL(contentsChange(int, int, int)), editor,
-                                 SLOT(q_contentsChange(int, int, int)), Qt::UniqueConnection);
-                QObject::connect(document->documentLayout(), SIGNAL(updateBlock(QTextBlock)),
-                                 editor, SLOT(invalidateBlock(QTextBlock)), Qt::UniqueConnection);
-                QObject::connect(document, SIGNAL(undoAvailable(bool)), editor,
-                                 SIGNAL(canUndoChanged()), Qt::UniqueConnection);
-                QObject::connect(document, SIGNAL(redoAvailable(bool)), editor,
-                                 SIGNAL(canRedoChanged()), Qt::UniqueConnection);
+                installEditorDocument(target, editor, document);
+                observeEditorDocument(document, editor);
                 guard->finishLoading(true, true);
             },
             Qt::QueuedConnection);
     });
+}
+
+bool EntryViewDocument::reflowText(qreal width) {
+    if (!m_contentReady || m_paged || m_busy || m_reflowing || finding() || !m_initialTarget ||
+        !m_initialEditor)
+        return false;
+    auto *editor = m_initialEditor.data();
+    auto *document = m_initialTarget->textDocument();
+    const qreal padding =
+        editor->property("leftPadding").toReal() + editor->property("rightPadding").toReal();
+    const qreal textWidth = std::max(1., width - padding);
+    if (document->textWidth() == textWidth)
+        return false;
+
+    m_reflowing = true;
+    emit changed();
+    if (m_find) {
+        clearFindHighlight();
+        m_find->editor.clear();
+    }
+    // Keep the original document, including edits and undo. Qt Quick and accessibility
+    // see only the placeholder while the worker owns the document.
+    auto *placeholder = new QTextDocument(editor);
+    placeholder->setDefaultFont(document->defaultFont());
+    installEditorDocument(m_initialTarget, editor, placeholder);
+    disconnect(document, nullptr, editor, nullptr);
+    disconnect(document->documentLayout(), nullptr, editor, nullptr);
+    editor->setProperty("layoutWidth", width);
+    document->setParent(nullptr);
+    document->moveToThread(nullptr);
+    auto *gui = thread();
+    textReflowWorker().start([guard = QPointer(this), current = m_current, textWidth, gui,
+                              document = std::unique_ptr<QTextDocument>(document)]() mutable {
+        document->moveToThread(QThread::currentThread());
+        if (!current->load())
+            return;
+        document->setLayoutEnabled(false);
+        document->setTextWidth(textWidth);
+        finishTextLayout(*document, *current);
+        if (!current->load())
+            return;
+        document->moveToThread(gui);
+        const auto dispose = [](QTextDocument *doc) { doc->deleteLater(); };
+        std::unique_ptr<QTextDocument, decltype(dispose)> prepared(document.release(), dispose);
+        QMetaObject::invokeMethod(
+            QCoreApplication::instance(),
+            [guard, current, prepared = std::move(prepared)]() mutable {
+                if (!guard || !current->load() || !guard->m_initialTarget ||
+                    !guard->m_initialEditor)
+                    return;
+                auto *target = guard->m_initialTarget.data();
+                auto *editor = guard->m_initialEditor.data();
+                auto *placeholder = target->textDocument();
+                auto *document = prepared.release();
+                document->setParent(editor);
+                installEditorDocument(target, editor, document);
+                observeEditorDocument(document, editor);
+                placeholder->deleteLater();
+                if (guard->m_find) {
+                    guard->m_find->editor = document;
+                    guard->m_find->revision = document->revision();
+                    guard->m_findViewportLast = -1;
+                }
+                guard->m_reflowing = false;
+                emit guard->changed();
+                emit guard->textReflowed();
+            },
+            Qt::QueuedConnection);
+    });
+    return true;
 }
 
 void EntryViewDocument::failLoading(const QString &error) {
@@ -665,7 +751,8 @@ QString EntryViewDocument::readOnlyReason() const {
     return qtTrId("entryView.readOnly");
 }
 bool EntryViewDocument::canSave() const {
-    return writable() && m_dirty && !m_busy && m_reader->canWriteEntry(m_source.session);
+    return writable() && m_dirty && !m_busy && !m_reflowing &&
+           m_reader->canWriteEntry(m_source.session);
 }
 void EntryViewDocument::setDirty(bool dirty) {
     if (writable() && m_dirty != dirty) {
@@ -712,7 +799,7 @@ bool EntryViewDocument::save(const QString &text) {
     return m_reader->writeEntryDocument(this, {}, false);
 }
 void EntryViewDocument::exportToDisk(const QString &text, QWindow *owner) {
-    if (m_busy || !fileAvailable())
+    if (m_busy || m_reflowing || !fileAvailable())
         return;
     QFileDialog dialog;
     dialog.setAcceptMode(QFileDialog::AcceptSave);
@@ -799,7 +886,7 @@ bool EntryViewDocument::findTextChanged() {
 
 void EntryViewDocument::startFind(QQuickTextDocument *document, const QString &query, int position,
                                   const QColor &highlight) {
-    if (!contentReady())
+    if (!contentReady() || m_reflowing)
         return;
     cancelFind();
     if (imageView() || query.isEmpty() || query.size() > FindQueryLimit)

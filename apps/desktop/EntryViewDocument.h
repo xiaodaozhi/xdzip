@@ -38,6 +38,7 @@ class EntryViewDocument : public QObject {
     Q_PROPERTY(bool dirty READ dirty NOTIFY changed)
     Q_PROPERTY(bool busy READ busy NOTIFY changed)
     Q_PROPERTY(bool loading READ loading NOTIFY changed)
+    Q_PROPERTY(bool reflowing READ reflowing NOTIFY changed)
     Q_PROPERTY(bool fileAvailable READ fileAvailable NOTIFY changed)
     Q_PROPERTY(bool contentReady READ contentReady NOTIFY changed)
     Q_PROPERTY(bool paged READ paged NOTIFY pageChanged)
@@ -100,6 +101,9 @@ class EntryViewDocument : public QObject {
     bool loading() const {
         return m_loading;
     }
+    bool reflowing() const {
+        return m_reflowing;
+    }
     bool fileAvailable() const {
         return !m_loading && !m_originalFile.isEmpty();
     }
@@ -145,6 +149,7 @@ class EntryViewDocument : public QObject {
     Q_INVOKABLE QPoint cursorLocation(QQuickTextDocument *document, int position) const;
     Q_INVOKABLE void attachWindow(QQuickWindow *window);
     Q_INVOKABLE void prepareInitialText(QQuickTextDocument *target, QQuickItem *editor);
+    Q_INVOKABLE bool reflowText(qreal width);
     Q_INVOKABLE void editorClosed();
     Q_INVOKABLE void closeDecision(bool accepted);
     void requestCloseDecision();
@@ -154,6 +159,7 @@ class EntryViewDocument : public QObject {
   signals:
     void pageChanged();
     void initialTextAvailable(int lineCount);
+    void textReflowed();
     void matchFound(int position, int length);
     void findChanged();
     void changed();
@@ -200,7 +206,7 @@ class EntryViewDocument : public QObject {
     int m_encoding = 0, m_newline = 0, m_imageKind = 0;
     bool m_editable = false, m_paged = false, m_dirty = false, m_busy = false;
     bool m_loading = true, m_contentReady = false;
-    bool m_initialTextPending = false;
+    bool m_initialTextPending = false, m_reflowing = false;
     bool m_updatingFindHighlight = false;
     bool m_rebind = false;
 };

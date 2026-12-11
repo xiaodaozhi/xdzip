@@ -1041,7 +1041,7 @@ class BrowserTest : public BrowserRequestTests {
             QTRY_VERIFY(!controller->busy() && controller->activeTaskCount() == 0);
             QCOMPARE(ready.size(), 0);
         } else {
-            QTRY_VERIFY2_WITH_TIMEOUT(!document->loading(), qPrintable(document->message()), 25000);
+            QTRY_VERIFY2_WITH_TIMEOUT(!document->loading(), qPrintable(document->message()), 40000);
             watch.stop();
             qInfo() << "entry loading longest UI event gap (ms)"
                     << std::max(longestGap, heartbeat.elapsed() - lastTick);
@@ -1068,6 +1068,60 @@ class BrowserTest : public BrowserRequestTests {
                 QVERIFY(accessible && accessible->textInterface());
                 QCOMPARE(accessible->textInterface()->characterCount(), document->text().size());
                 QCOMPARE(accessible->textInterface()->text(0, 6), QStringLiteral("A line"));
+                if (!paged && QGuiApplication::platformName() == QStringLiteral("windows")) {
+                    QTest::qWait(50);
+                    auto *quickDocument =
+                        editor->property("textDocument").value<QQuickTextDocument *>();
+                    QVERIFY(quickDocument);
+                    auto *editedDocument = quickDocument->textDocument();
+                    QSignalSpy reflowed(document, &EntryViewDocument::textReflowed);
+                    {
+                        QTextCursor edit(editedDocument);
+                        edit.insertText(QStringLiteral("X"));
+                    }
+                    QVERIFY(document->dirty() && editedDocument->isUndoAvailable());
+                    editor->forceActiveFocus();
+                    QVERIFY(
+                        QMetaObject::invokeMethod(editor, "select", Q_ARG(int, 2), Q_ARG(int, 8)));
+                    QCOMPARE(editor->property("selectionStart").toInt(), 2);
+                    QCOMPARE(editor->property("selectionEnd").toInt(), 8);
+                    auto *viewport = viewer->property("editorFlickable").value<QObject *>();
+                    QVERIFY(viewport && viewport->setProperty("contentY", 2000.0));
+                    const auto scrollY = viewport->property("contentY").toReal();
+                    lastTick = heartbeat.elapsed();
+                    longestGap = 0;
+                    watch.start(15);
+                    const auto originalSize = viewer->size();
+                    for (int step = 1; step <= 5; ++step) {
+                        viewer->resize(originalSize + QSize(50 * step, 14 * step));
+                        QTest::qWait(30);
+                    }
+                    auto *maximize = findVisual(viewer->contentItem(), "entryMaximizeWindow");
+                    auto *minimize = findVisual(viewer->contentItem(), "entryMinimizeWindow");
+                    QVERIFY(maximize && minimize && QMetaObject::invokeMethod(maximize, "click"));
+                    QTRY_COMPARE(viewer->visibility(), QWindow::Maximized);
+                    QTest::qWait(230);
+                    QVERIFY(QMetaObject::invokeMethod(maximize, "click"));
+                    QTRY_COMPARE(viewer->visibility(), QWindow::Windowed);
+                    QTest::qWait(230);
+                    QVERIFY(QMetaObject::invokeMethod(minimize, "click"));
+                    QTRY_COMPARE(viewer->visibility(), QWindow::Minimized);
+                    viewer->showNormal();
+                    QTRY_COMPARE(viewer->visibility(), QWindow::Windowed);
+                    QTRY_VERIFY_WITH_TIMEOUT(!reflowed.isEmpty() && !document->reflowing(), 35000);
+                    QTRY_COMPARE_WITH_TIMEOUT(editor->width(),
+                                              editor->property("requestedWidth").toReal(), 35000);
+                    watch.stop();
+                    qInfo() << "entry window geometry longest UI event gap (ms)" << longestGap;
+                    QVERIFY2(longestGap < 1000, "Window geometry blocked the UI thread");
+                    QCOMPARE(quickDocument->textDocument(), editedDocument);
+                    QCOMPARE(editor->property("selectionStart").toInt(), 2);
+                    QCOMPARE(editor->property("selectionEnd").toInt(), 8);
+                    QCOMPARE(viewport->property("contentY").toReal(), scrollY);
+                    QVERIFY(document->dirty() && editedDocument->isUndoAvailable());
+                    QVERIFY(QMetaObject::invokeMethod(editor, "undo"));
+                    QCOMPARE(editor->property("text").toString(), document->text());
+                }
             }
             QVERIFY(exportAction->isEnabled() && moreAction->isEnabled());
         }

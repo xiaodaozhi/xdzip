@@ -26,7 +26,8 @@ Window {
     property bool dockForMatch: false
     property int matchSelectionStart: -1
     property int matchSelectionEnd: -1
-    readonly property bool canFind: document.contentReady && !document.imageView
+    readonly property bool textReady: document.contentReady && !document.imageView
+    readonly property bool canFind: textReady && !document.reflowing
     readonly property bool canReplace: canFind && document.writable && !document.busy
     readonly property color findColor: Theme.dark ? "#544729" : "#FFEDB8"
     readonly property color findCurrentColor: Theme.dark ? "#344E80" : "#BFD3FF"
@@ -192,7 +193,11 @@ Window {
         });
     }
     onFindColorChanged: if (document) document.setFindHighlight(findColor)
-    onCanFindChanged: if (canFind) Qt.callLater(root.showInitialText)
+    onTextReadyChanged: if (textReady) {
+        if (!document.paged)
+            editor.layoutWidth = editor.width;
+        Qt.callLater(root.showInitialText);
+    }
     Timer {
         id: findDelay
         property int position: 0
@@ -210,6 +215,9 @@ Window {
     }
     Connections {
         target: root.document
+        function onChanged() { editor.scheduleWidth(); }
+        function onFindChanged() { editor.scheduleWidth(); }
+        function onTextReflowed() { editor.restoreAfterReflow(); }
         function onInitialTextAvailable(lineCount) {
             editor.logicalLineCount = lineCount;
             Qt.callLater(root.prepareText);
@@ -414,7 +422,7 @@ Window {
                     ViewerButton {
                         asset: "entry-export"; text: qsTrId("entryView.export")
                         objectName: "entryExport"
-                        enabled: root.document.fileAvailable && !root.document.busy
+                        enabled: root.document.fileAvailable && !root.document.busy && !root.document.reflowing
                         onClicked: root.document.exportToDisk(editor.text, root)
                     }
                     ViewerButton {
@@ -427,7 +435,7 @@ Window {
                     ViewerButton {
                         id: more
                         objectName: "entryMore"
-                        enabled: !root.document.loading
+                        enabled: !root.document.loading && !root.document.reflowing
                         asset: "more"; text: qsTrId("entryView.more")
                         onClicked: menu.popup(more, more.width - menu.width, more.height + Theme.mainPopupGap)
                     }
@@ -559,6 +567,7 @@ Window {
                 visible: !root.document.imageView
                 Layout.fillWidth: true
                 Layout.fillHeight: true
+                property var reflowPreview: null
                 readonly property bool docked: root.findVisible &&
                     (width < Theme.entryViewerFindDockWidth || root.dockForMatch)
                 RowLayout {
@@ -585,7 +594,7 @@ Window {
                         }
                         function refresh(remeasureRows: bool) {
                             const viewportHeight = editorView.availableHeight;
-                            if (!root.document.contentReady || !visible ||
+                            if (!root.canFind || !visible ||
                                 viewportHeight <= 0 || editor.width <= 0)
                                 return;
                             const top = Math.max(0, Math.min(editor.contentHeight, root.editorScrollY));
@@ -679,7 +688,7 @@ Window {
                         Flickable {
                             id: textViewport
                             clip: true
-                            interactive: root.document.contentReady
+                            interactive: root.canFind
                             // Size from the document's wrapped extent without asking TextArea
                             // for an additional layout at its unbounded implicit width.
                             contentWidth: root.wrapText ? width :
@@ -692,6 +701,83 @@ Window {
                                 id: editor
                                 objectName: "entryTextEditor"
                                 property int logicalLineCount: 1
+                                property real layoutWidth: 0
+                                readonly property real requestedWidth: textViewport.contentWidth
+                                readonly property bool largeDocument: logicalLineCount >= 2000 || length >= 512 * 1024
+                                property var beforeReflow: null
+                                property bool previewPending: false
+                                function readyToReflow(): bool {
+                                    return root.canFind && !root.document.busy && !root.document.finding &&
+                                        root.visible && root.visibility !== Window.Minimized &&
+                                        !inputMethodComposing && !findDelay.running && requestedWidth !== layoutWidth;
+                                }
+                                function scheduleWidth() {
+                                    if (!root.textReady || root.document.paged || root.document.reflowing ||
+                                        root.document.busy || !root.visible || root.visibility === Window.Minimized ||
+                                        requestedWidth <= 0 || requestedWidth === layoutWidth)
+                                        return;
+                                    if (!largeDocument) {
+                                        layoutWidth = requestedWidth;
+                                    } else if (!inputMethodComposing && !root.document.finding && !findDelay.running) {
+                                        widthDelay.restart();
+                                    }
+                                }
+                                function reflow() {
+                                    if (previewPending || !readyToReflow())
+                                        return;
+                                    previewPending = editorBody.grabToImage(result => {
+                                        previewPending = false;
+                                        if (!widthDelay.running && readyToReflow())
+                                            beginReflow(result);
+                                    });
+                                    if (!previewPending)
+                                        beginReflow(null);
+                                }
+                                function beginReflow(preview) {
+                                    editorBody.reflowPreview = preview;
+                                    const first = Math.max(0, positionAt(leftPadding, Math.max(0, textViewport.contentY)));
+                                    beforeReflow = { first: first,
+                                        dy: textViewport.contentY - positionToRectangle(first).y,
+                                        x: textViewport.contentX, cursor: cursorPosition,
+                                        start: selectionStart, end: selectionEnd, focus: root.activeFocusItem };
+                                    if (!root.document.reflowText(requestedWidth)) {
+                                        beforeReflow = null;
+                                        editorBody.reflowPreview = null;
+                                        layoutWidth = requestedWidth;
+                                    }
+                                }
+                                function restoreAfterReflow() {
+                                    editorBody.reflowPreview = null;
+                                    const state = beforeReflow;
+                                    beforeReflow = null;
+                                    if (!state)
+                                        return;
+                                    if (state.start === state.end)
+                                        cursorPosition = state.cursor;
+                                    else if (state.cursor === state.start)
+                                        select(state.end, state.start);
+                                    else
+                                        select(state.start, state.end);
+                                    if (state.focus && root.active)
+                                        state.focus.forceActiveFocus();
+                                    textViewport.contentY = Math.max(-textViewport.topMargin, Math.min(
+                                        positionToRectangle(state.first).y + state.dy,
+                                        textViewport.contentHeight + textViewport.bottomMargin - textViewport.height));
+                                    textViewport.contentX = Math.max(0, Math.min(state.x,
+                                        textViewport.contentWidth - textViewport.width));
+                                    gutter.remeasure();
+                                }
+                                Timer {
+                                    id: widthDelay
+                                    interval: 160
+                                    onTriggered: editor.reflow()
+                                }
+                                Connections {
+                                    target: root
+                                    function onVisibilityChanged() { editor.scheduleWidth(); }
+                                }
+                                onRequestedWidthChanged: scheduleWidth()
+                                onInputMethodComposingChanged: if (!inputMethodComposing) scheduleWidth()
                                 readonly property bool matchSelected: root.findVisible &&
                                     selectionStart === root.matchSelectionStart && selectionEnd === root.matchSelectionEnd
                                 onContentHeightChanged: gutter.scheduleLayout()
@@ -699,12 +785,14 @@ Window {
                                 onFontChanged: gutter.scheduleLayout()
                                 onWrapModeChanged: gutter.scheduleLayout()
                                 onTextChanged: {
+                                    if (root.document.reflowing)
+                                        return;
                                     logicalLineCount = root.document.lineCount(textDocument);
                                     gutter.scheduleLayout();
                                     if (root.findVisible && !root.document.paged && root.document.findTextChanged())
                                         root.queueFind(cursorPosition);
                                 }
-                                width: textViewport.contentWidth
+                                width: layoutWidth > 0 ? layoutWidth : requestedWidth
                                 height: Math.max(textViewport.height, textViewport.contentHeight)
                                 onCursorRectangleChanged: root.revealCursor()
                                 textFormat: TextEdit.PlainText
@@ -714,7 +802,7 @@ Window {
                                 readOnly: root.document.busy ||
                                     (root.document.contentReady && !root.document.writable)
                                 selectByMouse: true
-                                persistentSelection: root.findVisible
+                                persistentSelection: root.findVisible || largeDocument || root.document.reflowing
                                 wrapMode: root.wrapText ? TextEdit.Wrap : TextEdit.NoWrap
                                 font.family: Theme.userDataFontFamily
                                 font.pixelSize: 14 * Theme.fontScale
@@ -728,7 +816,10 @@ Window {
                                 Accessible.name: qsTrId("entryView.textEditor")
                                 Connections {
                                     target: editor.textDocument
-                                    function onModifiedChanged() { root.document.setDirty(editor.textDocument.modified); }
+                                    function onModifiedChanged() {
+                                        if (!root.document.reflowing)
+                                            root.document.setDirty(editor.textDocument.modified);
+                                    }
                                 }
                             }
                         }
@@ -737,6 +828,7 @@ Window {
                 EntryFindBar {
                     id: findBar
                     visible: root.findVisible
+                    enabled: root.canFind
                     anchors.top: parent.top
                     anchors.right: parent.right
                     anchors.topMargin: Theme.entryViewerFindTopInset
@@ -875,25 +967,35 @@ Window {
             parent: root.document.imageView ? stage : editorBody
             anchors.fill: parent
             z: 1
-            visible: !root.document.contentReady
+            visible: !root.document.contentReady || root.document.reflowing
             color: root.document.imageView ? (Theme.dark ? Theme.canvas : Theme.sidebar) : Theme.surface
+            clip: true
+            Image {
+                anchors.fill: parent
+                visible: root.document.reflowing && editorBody.reflowPreview !== null
+                source: visible ? editorBody.reflowPreview.url : ""
+                fillMode: Image.Pad
+                horizontalAlignment: Image.AlignLeft
+                verticalAlignment: Image.AlignTop
+            }
             ColumnLayout {
                 objectName: "entryLoadingState"
                 anchors.centerIn: parent
                 width: Math.min(implicitWidth, Math.max(0, parent.width - 2 * Theme.mainStatusbarHorizontalInset))
                 spacing: Theme.contentPreviewGap
-                visible: root.document.loading
+                visible: root.document.loading || root.document.reflowing
                 BusyIndicator {
                     Layout.alignment: Qt.AlignHCenter
                     implicitWidth: Theme.contentPreviewSpinnerSize
                     implicitHeight: implicitWidth
-                    running: root.document.loading
+                    running: root.document.loading || root.document.reflowing
                     Accessible.ignored: true
                 }
                 Text {
                     Layout.fillWidth: true
                     horizontalAlignment: Text.AlignHCenter
                     text: qsTrId("preview.loading")
+                    visible: root.document.loading
                     wrapMode: Text.Wrap
                     color: Theme.textSecondary
                     font.pixelSize: Theme.mainStatusSize
