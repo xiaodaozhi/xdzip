@@ -19102,6 +19102,12 @@ QtObject {
         engine.load(QUrl("qrc:/xdzip/ui/Browser.qml"));
         QVERIFY(!engine.rootObjects().isEmpty());
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(window);
+        // Establish the light reference palette even after a dark appearance.
+        QVERIFY(window->setProperty("darkMode", true));
+        QTRY_COMPARE(window->property("darkMode").toBool(), true);
+        QVERIFY(window->setProperty("darkMode", false));
+        QTRY_COMPARE(window->property("darkMode").toBool(), false);
         auto *controller = window->findChild<BrowserController *>();
         QVERIFY(controller);
         controller->openPath(QStringLiteral(XDZIP_FIXTURES "/tree-layout.zip"));
@@ -19136,7 +19142,16 @@ QtObject {
         QTRY_VERIFY(qAbs(caption->mapToScene(QPointF(0, caption->height() / 2)).y() -
                          title->mapToScene(QPointF(0, title->height() / 2)).y()) < .5);
         auto *cell = item("entry-0-0");
-        moveTestPointer(window, cell->mapToScene(QPointF(100, cell->height() / 2)).toPoint());
+        auto *table = item("archiveTable");
+        auto *away = item("archiveOpen");
+        QVERIFY(cell && table && away);
+        QVERIFY(QQuickTest::qWaitForPolish(window, 3000));
+        // Ensure a real pointer transition into the row, even when a prior test
+        // left the pointer at the same window coordinate.
+        moveTestPointer(window, away->mapToScene(QPointF(10, 10)).toPoint());
+        moveTestPointer(window,
+                        cell->mapToScene(QPointF(cell->width() / 2, cell->height() / 2)).toPoint());
+        QTRY_COMPARE(table->property("hoveredRow").toInt(), 0);
         for (int column = 0; column < 5; ++column) {
             auto *band = findVisual(window->contentItem(), QString("entryBand-0-%1").arg(column));
             QVERIFY(band);
