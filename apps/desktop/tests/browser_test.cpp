@@ -611,6 +611,7 @@ class DesktopUrlRecorder : public QObject {
 
 class BrowserTest : public BrowserRequestTests {
     QTemporaryDir m_settingsProfile;
+    enum ClosePhase { KeepOpen, DuringExtraction, DuringTextLayout };
     Q_OBJECT
   private slots:
 
@@ -725,6 +726,12 @@ class BrowserTest : public BrowserRequestTests {
         QCOMPARE(secondNumber.data(), findVisual(viewer->contentItem(), "entryTextLineNumber2"));
         QCOMPARE(secondNumber->mapToScene(QPointF()).y(),
                  editor->mapToScene(secondLine.topLeft()).y());
+        QVERIFY(viewer->setProperty("wrapText", false));
+        QTRY_VERIFY(viewport->property("contentWidth").toReal() > viewport->width());
+        QVERIFY(editor->setProperty("cursorPosition", int(wrappedLine.size() - 1)));
+        QTRY_VERIFY(viewport->property("contentX").toReal() > 0.);
+        QVERIFY(viewer->setProperty("wrapText", true));
+        QTRY_COMPARE(viewport->property("contentWidth").toReal(), viewport->width());
 
         const auto longDraft = QStringLiteral("xdzip 实际解压\n").repeated(100000);
         QVERIFY(editor->setProperty("text", longDraft));
@@ -846,29 +853,37 @@ class BrowserTest : public BrowserRequestTests {
         QTest::addColumn<QString>("language");
         QTest::addColumn<double>("scale");
         QTest::addColumn<bool>("image");
-        QTest::addColumn<bool>("cancel");
+        QTest::addColumn<int>("closePhase");
         QTest::addColumn<bool>("invalid");
-        QTest::newRow("large-text") << QStringLiteral("zh-CN") << 1.0 << false << false << false;
-        QTest::newRow("large-image") << QStringLiteral("en-US") << 1.5 << true << false << false;
+        QTest::addColumn<bool>("paged");
+        QTest::newRow("large-editable-text")
+            << QStringLiteral("zh-CN") << 1.0 << false << int(KeepOpen) << false << false;
+        QTest::newRow("large-paged-text")
+            << QStringLiteral("en-US") << 1.25 << false << int(KeepOpen) << false << true;
+        QTest::newRow("large-image")
+            << QStringLiteral("en-US") << 1.5 << true << int(KeepOpen) << false << false;
         QTest::newRow("close-while-loading")
-            << QStringLiteral("zh-CN") << 1.25 << false << true << false;
+            << QStringLiteral("zh-CN") << 1.25 << false << int(DuringExtraction) << false << false;
+        QTest::newRow("close-during-layout")
+            << QStringLiteral("zh-CN") << 1.25 << false << int(DuringTextLayout) << false << false;
         QTest::newRow("image-decode-fails")
-            << QStringLiteral("en-US") << 1.25 << true << false << true;
+            << QStringLiteral("en-US") << 1.25 << true << int(KeepOpen) << true << false;
     }
 
     void entryViewerShowsBeforeLoading() {
         QFETCH(QString, language);
         QFETCH(double, scale);
         QFETCH(bool, image);
-        QFETCH(bool, cancel);
+        QFETCH(int, closePhase);
         QFETCH(bool, invalid);
+        QFETCH(bool, paged);
         const auto restoreLanguage = qScopeGuard([] { initializeUiText("zh-CN"); });
         QVERIFY(initializeUiText(language));
         QTemporaryDir fixture;
         QVERIFY(fixture.isValid());
         const QString filename = image ? "Sample.bmp" : "Sample.txt";
         const auto path = fixture.filePath(filename);
-        const QSize dimensions(2048, 1536);
+        const QSize dimensions(2600, 1600);
         const QByteArray line("A line from a large archived text file.\n");
         if (image && !invalid) {
             QImage sample(dimensions, QImage::Format_RGB32);
@@ -883,7 +898,8 @@ class BrowserTest : public BrowserRequestTests {
             }
             QVERIFY(sample.save(path));
         } else {
-            const auto bytes = invalid ? QByteArray("invalid bitmap") : line.repeated(450000);
+            const auto bytes =
+                invalid ? QByteArray("invalid bitmap") : line.repeated(paged ? 450000 : 390000);
             QFile sample(path);
             QVERIFY(sample.open(QIODevice::WriteOnly));
             QCOMPARE(sample.write(bytes), bytes.size());
@@ -919,7 +935,7 @@ class BrowserTest : public BrowserRequestTests {
         QSignalSpy opened(controller, &BrowserController::entryViewOpening);
         QSignalSpy ready(controller, &BrowserController::entryViewReady);
         QSignalSpy extractionStarted(controller, &BrowserController::extractionStarted);
-        if (!captures.isEmpty() && !cancel && !invalid) {
+        if (!captures.isEmpty() && closePhase == KeepOpen && !invalid) {
             connect(controller, &BrowserController::entryViewOpening, this,
                     [&](EntryViewDocument *) {
                         auto *viewer = window->findChild<QQuickWindow *>("entryViewerWindow");
@@ -940,14 +956,57 @@ class BrowserTest : public BrowserRequestTests {
         QCOMPARE(viewer->title(), filename);
         auto *loading = findVisual(viewer->contentItem(), "entryLoadingState");
         auto *exportAction = findVisual(viewer->contentItem(), "entryExport");
+        auto *moreAction = findVisual(viewer->contentItem(), "entryMore");
         QVERIFY(loading && loading->isVisible() && exportAction && !exportAction->isEnabled());
-        if (cancel) {
-            QVERIFY(viewer->close());
-            QTRY_VERIFY(viewer.isNull() && controller->entryDocuments().isEmpty());
+        QVERIFY(moreAction && !moreAction->isEnabled());
+        for (const auto *name :
+             {"entrySaveShortcut", "entryFindShortcut", "entryReplaceShortcut"}) {
+            const auto *shortcut = viewer->findChild<QObject *>(name);
+            QVERIFY(shortcut && !shortcut->property("enabled").toBool());
+        }
+        QVERIFY(QMetaObject::invokeMethod(viewer, "openFind", Q_ARG(bool, false)));
+        QVERIFY(!viewer->property("findVisible").toBool());
+        QVERIFY(!document->save("not ready"));
+        QCOMPARE(document->replaceMatches("not ready", true), -1);
+        QElapsedTimer heartbeat;
+        heartbeat.start();
+        qint64 lastTick = 0, longestGap = 0;
+        QTimer watch;
+        watch.setTimerType(Qt::PreciseTimer);
+        connect(&watch, &QTimer::timeout, this, [&] {
+            const auto now = heartbeat.elapsed();
+            longestGap = std::max(longestGap, now - lastTick);
+            lastTick = now;
+        });
+        watch.start(15);
+        bool resizedWhileLoading = false;
+        if (!image && closePhase != DuringExtraction) {
+            connect(document, &EntryViewDocument::initialTextAvailable, &watch, [&] {
+                QVERIFY(document->loading() && !document->contentReady() && !document->writable());
+                QVERIFY(!exportAction->isEnabled() && !moreAction->isEnabled());
+                QTimer::singleShot(0, &watch, [&] {
+                    if (closePhase == DuringTextLayout) {
+                        QVERIFY(viewer && document->loading());
+                        QVERIFY(viewer->close());
+                    } else if (document->loading()) {
+                        viewer->resize(viewer->width() + 30, viewer->height() + 10);
+                        resizedWhileLoading = true;
+                    }
+                });
+            });
+        }
+        if (closePhase != KeepOpen) {
+            if (closePhase == DuringExtraction)
+                QVERIFY(viewer->close());
+            QTRY_VERIFY_WITH_TIMEOUT(viewer.isNull() && controller->entryDocuments().isEmpty(),
+                                     25000);
             QTRY_VERIFY(!controller->busy() && controller->activeTaskCount() == 0);
             QCOMPARE(ready.size(), 0);
         } else {
-            QTRY_VERIFY2_WITH_TIMEOUT(!document->loading(), qPrintable(document->message()), 15000);
+            QTRY_VERIFY2_WITH_TIMEOUT(!document->loading(), qPrintable(document->message()), 25000);
+            watch.stop();
+            qInfo() << "entry loading longest UI event gap (ms)"
+                    << std::max(longestGap, heartbeat.elapsed() - lastTick);
             QVERIFY2(ready.size() == 1, qPrintable(document->message()));
             QCOMPARE(window->findChild<QQuickWindow *>("entryViewerWindow"), viewer.data());
             QVERIFY(!document->loading() && !loading->isVisible());
@@ -956,10 +1015,18 @@ class BrowserTest : public BrowserRequestTests {
                 QVERIFY(!document->message().isEmpty());
             } else if (image) {
                 QCOMPARE(document->imageSize(), dimensions);
+                QVERIFY(!document->fitImage().isNull());
             } else {
-                QVERIFY(document->paged() &&
-                        document->text().startsWith(QString::fromLatin1(line)));
+                QCOMPARE(document->paged(), paged);
+                QCOMPARE(document->writable(), !paged);
+                if (!paged)
+                    QVERIFY(resizedWhileLoading);
+                QVERIFY(document->text().startsWith(QString::fromLatin1(line)));
+                auto *editor = findVisual(viewer->contentItem(), "entryTextEditor");
+                QVERIFY(editor);
+                QCOMPARE(editor->property("text").toString(), document->text());
             }
+            QVERIFY(exportAction->isEnabled() && moreAction->isEnabled());
         }
         QCOMPARE(extractionStarted.size(), 0);
         QVERIFY(!launched);

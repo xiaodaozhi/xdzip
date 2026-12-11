@@ -29,6 +29,7 @@ class EntryViewDocument : public QObject {
     Q_PROPERTY(QString encoding READ encoding NOTIFY pageChanged)
     Q_PROPERTY(QString newline READ newline NOTIFY pageChanged)
     Q_PROPERTY(QImage image READ image NOTIFY pageChanged)
+    Q_PROPERTY(QImage fitImage READ fitImage NOTIFY pageChanged)
     Q_PROPERTY(QSize imageSize READ imageSize NOTIFY pageChanged)
     Q_PROPERTY(QString imageFormat READ imageFormat CONSTANT)
     Q_PROPERTY(bool imageView READ imageView CONSTANT)
@@ -76,6 +77,9 @@ class EntryViewDocument : public QObject {
     QImage image() const {
         return m_image;
     }
+    QImage fitImage() const {
+        return m_fitImage;
+    }
     QSize imageSize() const {
         return m_image.size();
     }
@@ -84,7 +88,7 @@ class EntryViewDocument : public QObject {
         return m_imageKind != 0;
     }
     bool writable() const {
-        return m_editable;
+        return m_contentReady && m_editable;
     }
     bool canSave() const;
     bool dirty() const {
@@ -140,6 +144,7 @@ class EntryViewDocument : public QObject {
     Q_INVOKABLE QVariantList lineNumbers(QQuickTextDocument *document, int first, int last) const;
     Q_INVOKABLE QPoint cursorLocation(QQuickTextDocument *document, int position) const;
     Q_INVOKABLE void attachWindow(QQuickWindow *window);
+    Q_INVOKABLE void prepareInitialText(QQuickTextDocument *target, QQuickItem *editor);
     Q_INVOKABLE void editorClosed();
     Q_INVOKABLE void closeDecision(bool accepted);
     void requestCloseDecision();
@@ -148,6 +153,7 @@ class EntryViewDocument : public QObject {
 
   signals:
     void pageChanged();
+    void initialTextAvailable(int lineCount);
     void matchFound(int position, int length);
     void findChanged();
     void changed();
@@ -160,6 +166,8 @@ class EntryViewDocument : public QObject {
   private:
     friend class BrowserController;
     void failLoading(const QString &error);
+    void finishLoading(bool internal, bool ready);
+    void prepareInitialTextLayout(QTextDocument *reusable = nullptr);
     bool prepareDraft(const QString &text);
     void showPage(qsizetype index, QString text);
     void readPage(qsizetype index);
@@ -176,11 +184,13 @@ class EntryViewDocument : public QObject {
     QStringList m_archivePaths, m_archiveIdentities;
     QString m_expectedIdentity;
     QPointer<QQuickWindow> m_window;
+    QPointer<QQuickTextDocument> m_initialTarget;
+    QPointer<QQuickItem> m_initialEditor;
     std::shared_ptr<std::atomic_bool> m_current = std::make_shared<std::atomic_bool>(true);
     std::unique_ptr<QTemporaryFile> m_draft;
     std::unique_ptr<QTemporaryFile> m_savedCopy;
     QString m_text, m_message;
-    QImage m_image;
+    QImage m_image, m_fitImage;
     QVector<QPair<qint64, qint64>> m_pages;
     qint64 m_size = 0;
     qsizetype m_page = 0;
@@ -190,6 +200,7 @@ class EntryViewDocument : public QObject {
     int m_encoding = 0, m_newline = 0, m_imageKind = 0;
     bool m_editable = false, m_paged = false, m_dirty = false, m_busy = false;
     bool m_loading = true, m_contentReady = false;
+    bool m_initialTextPending = false;
     bool m_updatingFindHighlight = false;
     bool m_rebind = false;
 };
@@ -198,6 +209,7 @@ class EntryImageSurface : public QQuickPaintedItem {
     Q_OBJECT
     QML_ELEMENT
     Q_PROPERTY(QImage image READ image WRITE setImage NOTIFY changed)
+    Q_PROPERTY(QImage fitImage READ fitImage WRITE setFitImage NOTIFY changed)
     Q_PROPERTY(qreal scaleFactor READ scaleFactor WRITE setScaleFactor NOTIFY changed)
     Q_PROPERTY(int turns READ turns WRITE setTurns NOTIFY changed)
     Q_PROPERTY(QPointF offset READ offset WRITE setOffset NOTIFY changed)
@@ -208,6 +220,10 @@ class EntryImageSurface : public QQuickPaintedItem {
         return m_image;
     }
     void setImage(const QImage &image);
+    QImage fitImage() const {
+        return m_fitImage;
+    }
+    void setFitImage(const QImage &image);
     qreal scaleFactor() const {
         return m_scale;
     }
@@ -225,7 +241,7 @@ class EntryImageSurface : public QQuickPaintedItem {
     void changed();
 
   private:
-    QImage m_image;
+    QImage m_image, m_fitImage;
     qreal m_scale = 1;
     int m_turns = 0;
     QPointF m_offset;

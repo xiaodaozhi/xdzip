@@ -5,6 +5,7 @@
 #include "NativeDialogPolicy.h"
 #include "PopupPresentation.h"
 #include "xdzip-qt-bridge/src/lib.rs.h"
+#include <QAbstractEventDispatcher>
 #include <QAbstractTextDocumentLayout>
 #include <QCoreApplication>
 #include <QDir>
@@ -18,7 +19,9 @@
 #include <QTextCursor>
 #include <QTextDocument>
 #include <QTextLayout>
+#include <QThread>
 #include <QThreadPool>
+#include <QTimer>
 #include <QTransform>
 #include <algorithm>
 #include <optional>
@@ -31,8 +34,10 @@ namespace {
 constexpr qint64 EditableBytes = 16 * 1024 * 1024;
 constexpr qint64 PageBytes = 512 * 1024;
 constexpr int FindQueryLimit = 32767;
+constexpr int FitImageSide = 2048;
 constexpr qint64 ImageCacheBytes = 256 * 1024 * 1024;
-qint64 residentImages = 0; // GUI thread only
+constexpr qint64 FitImageCacheBytes = 32 * 1024 * 1024;
+qint64 residentImages = 0, residentFitImages = 0; // GUI thread only
 
 QThreadPool &entryWorker() {
     static QThreadPool worker;
@@ -80,10 +85,11 @@ bool isBinaryHeader(const QByteArray &header) {
 
 struct Loaded {
     QString text, error;
-    QImage image;
+    QImage image, fitImage;
     QVector<QPair<qint64, qint64>> pages;
     qint64 size = 0;
     int format = Utf8, newline = NoBreak, kind = 0;
+    int lines = 1;
     bool internal = true;
 };
 
@@ -320,6 +326,10 @@ Loaded loadFile(const QString &path, const EntryViewDocument::Source &source,
         bytes.fill('\0');
         if (result.image.isNull())
             result.error = qtTrId("entryView.readFailed");
+        else if (current.load() &&
+                 std::max(result.image.width(), result.image.height()) > FitImageSide)
+            result.fitImage = result.image.scaled(FitImageSide, FitImageSide, Qt::KeepAspectRatio,
+                                                  Qt::SmoothTransformation);
         return result;
     }
     const auto header = file.peek(16);
@@ -372,7 +382,7 @@ Loaded loadFile(const QString &path, const EntryViewDocument::Source &source,
         }
         if (invalid)
             break;
-        if (!paged)
+        if (!paged || result.pages.size() == 1)
             result.text += part;
     }
     if (pendingCr)
@@ -384,7 +394,40 @@ Loaded loadFile(const QString &path, const EntryViewDocument::Source &source,
         result.error = qtTrId("preview.encoding");
     }
     result.text.replace(QStringLiteral("\r\n"), QStringLiteral("\n")).replace(u'\r', u'\n');
+    result.lines = int(result.text.count(u'\n') + result.text.count(QChar::ParagraphSeparator)) + 1;
     return result;
+}
+
+struct InitialTextLayout {
+    QFont font;
+    QTextOption option;
+    qreal width;
+    qreal margin;
+};
+
+InitialTextLayout initialTextLayout(QQuickTextDocument *target, const QQuickItem *editor) {
+    const auto *document = target->textDocument();
+    const qreal padding =
+        editor->property("leftPadding").toReal() + editor->property("rightPadding").toReal();
+    return {document->defaultFont(), document->defaultTextOption(),
+            std::max(1., editor->width() - padding), document->documentMargin()};
+}
+
+// The prepared layout must have the same starting direction as Qt Quick's plain-text editor.
+Qt::LayoutDirection initialTextDirection(QStringView text, Qt::LayoutDirection fallback) {
+    for (const auto character : text) {
+        switch (character.direction()) {
+        case QChar::DirL:
+            return Qt::LeftToRight;
+        case QChar::DirR:
+        case QChar::DirAL:
+        case QChar::DirAN:
+            return Qt::RightToLeft;
+        default:
+            break;
+        }
+    }
+    return fallback;
 }
 } // namespace
 
@@ -419,6 +462,7 @@ EntryViewDocument::~EntryViewDocument() {
         m_find.reset();
     }
     residentImages -= m_image.sizeInBytes();
+    residentFitImages -= m_fitImage.sizeInBytes();
 }
 
 void EntryViewDocument::load() {
@@ -445,6 +489,10 @@ void EntryViewDocument::load() {
                     loaded.image.sizeInBytes() <= ImageCacheBytes - residentImages) {
                     doc.m_image = std::move(loaded.image);
                     residentImages += doc.m_image.sizeInBytes();
+                    if (loaded.fitImage.sizeInBytes() <= FitImageCacheBytes - residentFitImages) {
+                        doc.m_fitImage = std::move(loaded.fitImage);
+                        residentFitImages += doc.m_fitImage.sizeInBytes();
+                    }
                 } else if (!loaded.image.isNull()) {
                     doc.m_message = qtTrId("preview.imageBusy");
                 }
@@ -455,14 +503,110 @@ void EntryViewDocument::load() {
                                  loaded.newline != Mixed;
                 doc.m_text = std::move(loaded.text);
                 doc.m_pages = std::move(loaded.pages);
-                if (doc.m_paged)
-                    doc.readPage(0);
-                else
-                    emit doc.pageChanged();
-                doc.m_contentReady = readableText ? doc.m_message.isEmpty() : !doc.m_image.isNull();
-                doc.m_loading = false;
-                emit doc.changed();
-                emit doc.ready(loaded.internal || doc.m_source.builtInOnly);
+                if (readableText && doc.presented()) {
+                    doc.m_initialTextPending = true;
+                    emit doc.initialTextAvailable(loaded.lines);
+                    return;
+                }
+                doc.finishLoading(loaded.internal || doc.m_source.builtInOnly,
+                                  readableText || !doc.m_image.isNull());
+            },
+            Qt::QueuedConnection);
+    });
+}
+
+void EntryViewDocument::finishLoading(bool internal, bool ready) {
+    m_initialTextPending = false;
+    emit pageChanged();
+    m_contentReady = ready;
+    m_loading = false;
+    emit changed();
+    emit this->ready(internal);
+}
+
+void EntryViewDocument::prepareInitialText(QQuickTextDocument *target, QQuickItem *editor) {
+    if (!m_initialTextPending || m_initialTarget || !target || !editor)
+        return;
+    m_initialTarget = target;
+    m_initialEditor = editor;
+    prepareInitialTextLayout();
+}
+
+void EntryViewDocument::prepareInitialTextLayout(QTextDocument *reusable) {
+    const auto layout = initialTextLayout(m_initialTarget, m_initialEditor);
+    auto *gui = thread();
+    entryWorker().start([guard = QPointer(this), current = m_current, text = m_text, layout, gui,
+                         document = std::unique_ptr<QTextDocument>(reusable)]() mutable {
+        if (document)
+            document->moveToThread(QThread::currentThread());
+        if (!current->load())
+            return;
+        const bool fresh = !document;
+        if (fresh)
+            document = std::make_unique<QTextDocument>();
+        document->setLayoutEnabled(false);
+        document->setDefaultFont(layout.font);
+        document->setDocumentMargin(layout.margin);
+        auto option = layout.option;
+        option.setTextDirection(initialTextDirection(text, option.textDirection()));
+        document->setDefaultTextOption(option);
+        document->setTextWidth(layout.width);
+        if (fresh) {
+            document->setUndoRedoEnabled(false);
+            document->setPlainText(text);
+            document->setUndoRedoEnabled(true);
+        }
+        if (!current->load())
+            return;
+        document->setModified(false);
+        document->setLayoutEnabled(true);
+        document->size(); // Finish the lazy layout before handing the document to Qt Quick.
+        // Qt's document layout can still have a zero-delay size notification pending.
+        // Let it stop its own QBasicTimer on this dispatcher before changing affinity.
+        auto *dispatcher = QThread::currentThread()->eventDispatcher();
+        while (current->load() && dispatcher &&
+               !dispatcher->registeredTimers(document->documentLayout()).isEmpty()) {
+            QEventLoop notifications;
+            QTimer::singleShot(1, &notifications, &QEventLoop::quit);
+            notifications.exec(QEventLoop::ExcludeUserInputEvents);
+        }
+        if (!current->load())
+            return;
+        document->moveToThread(gui);
+        const auto dispose = [](QTextDocument *doc) { doc->deleteLater(); };
+        std::unique_ptr<QTextDocument, decltype(dispose)> prepared(document.release(), dispose);
+        QMetaObject::invokeMethod(
+            QCoreApplication::instance(),
+            [guard, current, layout, prepared = std::move(prepared)]() mutable {
+                if (!guard || !current->load() || !guard->m_initialTarget ||
+                    !guard->m_initialEditor)
+                    return;
+                auto *target = guard->m_initialTarget.data();
+                auto *editor = guard->m_initialEditor.data();
+                const auto latest = initialTextLayout(target, editor);
+                if (layout.width != latest.width || layout.font != latest.font ||
+                    layout.option.useDesignMetrics() != latest.option.useDesignMetrics() ||
+                    layout.option.textDirection() != latest.option.textDirection()) {
+                    // A resize or a font change must not cause a fresh layout on the GUI thread.
+                    prepared->moveToThread(nullptr);
+                    guard->prepareInitialTextLayout(prepared.release());
+                    return;
+                }
+                auto *document = prepared.release();
+                document->setParent(editor);
+                editor->setFlag(QQuickItem::ItemObservesViewport, guard->m_text.size() > 10000);
+                target->setTextDocument(document);
+                // Qt 6.8 reconnects the text control on replacement but leaves these
+                // item-level notifications connected only to the original document.
+                QObject::connect(document, SIGNAL(contentsChange(int, int, int)), editor,
+                                 SLOT(q_contentsChange(int, int, int)), Qt::UniqueConnection);
+                QObject::connect(document->documentLayout(), SIGNAL(updateBlock(QTextBlock)),
+                                 editor, SLOT(invalidateBlock(QTextBlock)), Qt::UniqueConnection);
+                QObject::connect(document, SIGNAL(undoAvailable(bool)), editor,
+                                 SIGNAL(canUndoChanged()), Qt::UniqueConnection);
+                QObject::connect(document, SIGNAL(redoAvailable(bool)), editor,
+                                 SIGNAL(canRedoChanged()), Qt::UniqueConnection);
+                guard->finishLoading(true, true);
             },
             Qt::QueuedConnection);
     });
@@ -514,10 +658,10 @@ QString EntryViewDocument::readOnlyReason() const {
     return qtTrId("entryView.readOnly");
 }
 bool EntryViewDocument::canSave() const {
-    return m_editable && m_dirty && !m_busy && m_reader->canWriteEntry(m_source.session);
+    return writable() && m_dirty && !m_busy && m_reader->canWriteEntry(m_source.session);
 }
 void EntryViewDocument::setDirty(bool dirty) {
-    if (m_editable && m_dirty != dirty) {
+    if (writable() && m_dirty != dirty) {
         m_dirty = dirty;
         emit changed();
     }
@@ -597,7 +741,7 @@ void EntryViewDocument::readPage(qsizetype index) {
     showPage(index, decodePage(pageBytes(file, m_size, m_encoding), m_encoding));
 }
 void EntryViewDocument::page(bool forward) {
-    if (finding() || !(forward ? hasNext() : hasPrevious()))
+    if (!contentReady() || finding() || !(forward ? hasNext() : hasPrevious()))
         return;
     const qsizetype page = m_page + (forward ? 1 : -1);
     if (!m_find || m_find->pages.isEmpty() || m_find->failed) {
@@ -648,6 +792,8 @@ bool EntryViewDocument::findTextChanged() {
 
 void EntryViewDocument::startFind(QQuickTextDocument *document, const QString &query, int position,
                                   const QColor &highlight) {
+    if (!contentReady())
+        return;
     cancelFind();
     if (imageView() || query.isEmpty() || query.size() > FindQueryLimit)
         return;
@@ -848,7 +994,7 @@ void EntryViewDocument::moveMatch(bool forward) {
 }
 
 int EntryViewDocument::replaceMatches(const QString &replacement, bool all) {
-    if (!m_editable || m_busy || !m_find || finding() || findFailed() || !m_find->editor ||
+    if (!writable() || m_busy || !m_find || finding() || findFailed() || !m_find->editor ||
         m_find->index < 1)
         return -1;
     auto *editor = m_find->editor.data();
@@ -983,6 +1129,11 @@ void EntryImageSurface::setImage(const QImage &image) {
     emit changed();
     update();
 }
+void EntryImageSurface::setFitImage(const QImage &image) {
+    m_fitImage = image;
+    emit changed();
+    update();
+}
 void EntryImageSurface::setScaleFactor(qreal scale) {
     m_scale = scale;
     emit changed();
@@ -1025,6 +1176,12 @@ void EntryImageSurface::paint(QPainter *painter) {
     if (visible.isEmpty())
         return;
     painter->setWorldTransform(imageToItem, true);
+    const qreal screenScale = m_scale * ratio;
+    if (!m_fitImage.isNull() && screenScale * m_image.width() <= m_fitImage.width() &&
+        screenScale * m_image.height() <= m_fitImage.height()) {
+        painter->drawImage(QRectF(m_image.rect()), m_fitImage);
+        return;
+    }
     constexpr int tile = 512;
     for (int y = visible.top() / tile * tile; y <= visible.bottom(); y += tile) {
         for (int x = visible.left() / tile * tile; x <= visible.right(); x += tile) {

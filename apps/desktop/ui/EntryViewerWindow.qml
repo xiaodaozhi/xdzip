@@ -26,9 +26,11 @@ Window {
     property bool dockForMatch: false
     property int matchSelectionStart: -1
     property int matchSelectionEnd: -1
+    readonly property bool canFind: document.contentReady && !document.imageView
+    readonly property bool canReplace: canFind && document.writable && !document.busy
     readonly property color findColor: Theme.dark ? "#544729" : "#FFEDB8"
     readonly property color findCurrentColor: Theme.dark ? "#344E80" : "#BFD3FF"
-    readonly property Flickable editorFlickable: editorView.contentItem as Flickable
+    readonly property Flickable editorFlickable: textViewport
     readonly property real editorScrollY: editorFlickable ? editorFlickable.contentY : 0
     property bool fit: true
     property real selectedZoom: 1
@@ -75,16 +77,22 @@ Window {
         close();
     }
     function setFit() {
+        if (!document.contentReady)
+            return;
         fit = true;
         imageOffset = Qt.point(0, 0);
     }
     function zoom(step: real) {
+        if (!document.contentReady)
+            return;
         const current = fit ? logicalScale * pixelRatio : selectedZoom;
         selectedZoom = Math.max(0.025, Math.min(8, current * step));
         fit = false;
         imageOffset = Qt.point(0, 0);
     }
     function rotate(direction: int) {
+        if (!document.contentReady)
+            return;
         turns = (turns + direction + 4) % 4;
         imageOffset = Qt.point(0, 0);
     }
@@ -93,6 +101,8 @@ Window {
         else showMaximized();
     }
     function openFind(replace: bool) {
+        if (!canFind || (replace && !canReplace))
+            return;
         const wasVisible = findVisible;
         findVisible = true;
         if (replace || !wasVisible)
@@ -126,9 +136,39 @@ Window {
         }
     }
     function replaceFound(all: bool) {
+        if (!canReplace)
+            return;
         const position = document.replaceMatches(findBar.replacement, all);
         if (position >= 0)
             queueFind(position);
+    }
+    function prepareText() {
+        document.prepareInitialText(editor.textDocument, editor);
+    }
+    function showInitialText() {
+        if (!canFind)
+            return;
+        editor.cursorPosition = 0;
+        editorFlickable.contentX = 0;
+        editorFlickable.contentY = -editorFlickable.topMargin;
+        gutter.remeasure();
+    }
+    function revealCursor() {
+        if (!canFind || !editorFlickable)
+            return;
+        const view = editorFlickable;
+        const cursor = editor.cursorRectangle;
+        if (cursor.y < view.contentY)
+            view.contentY = cursor.y;
+        else if (cursor.y + cursor.height > view.contentY + view.height)
+            view.contentY = cursor.y + cursor.height - view.height;
+        if (wrapText)
+            return;
+        if (cursor.x < view.contentX + editor.leftPadding)
+            view.contentX = Math.max(0, cursor.x - editor.leftPadding);
+        else if (cursor.x + cursor.width > view.contentX + view.width - editor.rightPadding)
+            view.contentX = Math.min(view.contentWidth - view.width,
+                cursor.x + cursor.width - view.width + editor.rightPadding);
     }
     function showMatch(position: int, length: int) {
         if (!findVisible || position < 0)
@@ -152,6 +192,7 @@ Window {
         });
     }
     onFindColorChanged: if (document) document.setFindHighlight(findColor)
+    onCanFindChanged: if (canFind) Qt.callLater(root.showInitialText)
     Timer {
         id: findDelay
         property int position: 0
@@ -169,8 +210,15 @@ Window {
     }
     Connections {
         target: root.document
+        function onInitialTextAvailable(lineCount) {
+            editor.logicalLineCount = lineCount;
+            Qt.callLater(root.prepareText);
+        }
         function onPageChanged() {
-            editor.text = root.document.text;
+            if (root.document.imageView)
+                return;
+            if (!root.document.loading)
+                editor.text = root.document.text;
             editor.textDocument.modified = false;
             editor.cursorPosition = 0;
             if (root.editorFlickable)
@@ -207,33 +255,36 @@ Window {
         }
     }
     Shortcut {
+        objectName: "entrySaveShortcut"
         sequence: StandardKey.Save
         enabled: root.document.canSave
         onActivated: root.document.save(editor.text)
     }
     Shortcut {
+        objectName: "entryFindShortcut"
         sequence: StandardKey.Find
-        enabled: !root.document.imageView && root.document.contentReady
+        enabled: root.canFind
         onActivated: root.openFind(false)
     }
     Shortcut {
+        objectName: "entryReplaceShortcut"
         sequence: StandardKey.Replace
-        enabled: root.document.writable
+        enabled: root.canReplace
         onActivated: root.openFind(true)
     }
     Shortcut {
         sequences: [StandardKey.FindNext]
-        enabled: root.findVisible
+        enabled: root.canFind && root.findVisible
         onActivated: root.document.moveMatch(true)
     }
     Shortcut {
         sequences: [StandardKey.FindPrevious]
-        enabled: root.findVisible
+        enabled: root.canFind && root.findVisible
         onActivated: root.document.moveMatch(false)
     }
     Shortcut {
         sequence: "Escape"
-        enabled: root.findVisible
+        enabled: root.canFind && root.findVisible
         onActivated: root.closeFind()
     }
     BorderImage {
@@ -411,12 +462,13 @@ Window {
                     id: menu
                     CommandMenuItem {
                         commandVisible: !root.document.imageView
-                        enabled: root.document.contentReady
+                        enabled: root.canFind
                         asset: "entry-find"; text: qsTrId("entryView.find")
                         onTriggered: root.openFind(false)
                     }
                     CommandMenuItem {
                         commandVisible: root.document.writable
+                        enabled: root.canReplace
                         text: qsTrId("entryView.replace")
                         onTriggered: root.openFind(true)
                     }
@@ -499,37 +551,9 @@ Window {
                 font.pixelSize: Theme.mainStatusSize
                 Accessible.role: Accessible.AlertMessage
             }
-            Rectangle {
-                visible: !root.document.contentReady
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                color: root.document.imageView ? (Theme.dark ? Theme.canvas : Theme.sidebar) : Theme.surface
-                ColumnLayout {
-                    objectName: "entryLoadingState"
-                    anchors.centerIn: parent
-                    width: Math.min(implicitWidth, Math.max(0, parent.width - 2 * Theme.mainStatusbarHorizontalInset))
-                    spacing: Theme.contentPreviewGap
-                    visible: root.document.loading
-                    BusyIndicator {
-                        Layout.alignment: Qt.AlignHCenter
-                        implicitWidth: Theme.contentPreviewSpinnerSize
-                        implicitHeight: implicitWidth
-                        running: root.document.loading
-                        Accessible.ignored: true
-                    }
-                    Text {
-                        Layout.fillWidth: true
-                        horizontalAlignment: Text.AlignHCenter
-                        text: qsTrId("preview.loading")
-                        wrapMode: Text.Wrap
-                        color: Theme.textSecondary
-                        font.pixelSize: Theme.mainStatusSize
-                    }
-                }
-            }
             Item {
                 id: editorBody
-                visible: !root.document.imageView && root.document.contentReady
+                visible: !root.document.imageView
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 readonly property bool docked: root.findVisible &&
@@ -558,7 +582,8 @@ Window {
                         }
                         function refresh(remeasureRows: bool) {
                             const viewportHeight = editorView.availableHeight;
-                            if (!visible || viewportHeight <= 0 || editor.width <= 0)
+                            if (!root.document.contentReady || !visible ||
+                                viewportHeight <= 0 || editor.width <= 0)
                                 return;
                             const top = Math.max(0, Math.min(editor.contentHeight, root.editorScrollY));
                             const bottom = Math.min(editor.contentHeight, top + viewportHeight);
@@ -567,8 +592,9 @@ Window {
 
                             bufferedTop = Math.max(0, top - viewportHeight);
                             bufferedBottom = Math.min(editor.contentHeight, bottom + viewportHeight);
-                            const first = Math.max(0, editor.positionAt(0, bufferedTop));
-                            const last = Math.max(first, editor.positionAt(editor.width, bufferedBottom));
+                            const first = bufferedTop === 0 ? 0 : Math.max(0, editor.positionAt(0, bufferedTop));
+                            const last = bufferedBottom === editor.contentHeight ? editor.length :
+                                Math.max(first, editor.positionAt(editor.width, bufferedBottom));
                             const lines = root.document.lineNumbers(editor.textDocument, first, last);
                             if (lines.length === 0) {
                                 gutterRows.clear();
@@ -647,57 +673,60 @@ Window {
                         Layout.fillHeight: true
                         clip: true
                         onAvailableHeightChanged: gutter.scheduleLayout()
-                        // Vertical TextArea padding clips glyphs within the viewport.
-                        // Flickable margins reserve space only at the document edges.
-                        Binding {
-                            target: root.editorFlickable
-                            property: "topMargin"
-                            value: Theme.entryViewerTextTopInset
-                        }
-                        Binding {
-                            target: root.editorFlickable
-                            property: "bottomMargin"
-                            value: Theme.entryViewerTextBottomInset
-                        }
-                        Component.onCompleted: {
-                            if (root.editorFlickable)
-                                root.editorFlickable.contentY = -root.editorFlickable.topMargin;
-                        }
-                        TextArea {
-                            id: editor
-                            objectName: "entryTextEditor"
-                            property int logicalLineCount: 1
-                            readonly property bool matchSelected: root.findVisible &&
-                                selectionStart === root.matchSelectionStart && selectionEnd === root.matchSelectionEnd
-                            onContentHeightChanged: gutter.scheduleLayout()
-                            onWidthChanged: gutter.scheduleLayout()
-                            onFontChanged: gutter.scheduleLayout()
-                            onWrapModeChanged: gutter.scheduleLayout()
-                            onTextChanged: {
-                                logicalLineCount = root.document.lineCount(textDocument);
-                                gutter.scheduleLayout();
-                                if (root.findVisible && !root.document.paged && root.document.findTextChanged())
-                                    root.queueFind(cursorPosition);
-                            }
-                            text: root.document.text
-                            textFormat: TextEdit.PlainText
-                            readOnly: !root.document.writable || root.document.busy
-                            selectByMouse: true
-                            persistentSelection: root.findVisible
-                            wrapMode: root.wrapText ? TextEdit.Wrap : TextEdit.NoWrap
-                            font.family: Theme.userDataFontFamily
-                            font.pixelSize: 14 * Theme.fontScale
-                            color: Theme.text
-                            selectionColor: matchSelected ? root.findCurrentColor : Theme.accent
-                            selectedTextColor: matchSelected ? Theme.text : Theme.accentText
-                            padding: Theme.mainStatusbarHorizontalInset
-                            topPadding: 0
-                            bottomPadding: 0
-                            background: Rectangle { color: Theme.surface }
-                            Accessible.name: qsTrId("entryView.textEditor")
-                            Connections {
-                                target: editor.textDocument
-                                function onModifiedChanged() { root.document.setDirty(editor.textDocument.modified); }
+                        Flickable {
+                            id: textViewport
+                            clip: true
+                            interactive: root.document.contentReady
+                            // Size from the document's wrapped extent without asking TextArea
+                            // for an additional layout at its unbounded implicit width.
+                            contentWidth: root.wrapText ? width :
+                                Math.max(width, editor.contentWidth + editor.leftPadding + editor.rightPadding)
+                            contentHeight: editor.contentHeight
+                            topMargin: Theme.entryViewerTextTopInset
+                            bottomMargin: Theme.entryViewerTextBottomInset
+                            Component.onCompleted: contentY = -topMargin
+                            TextArea {
+                                id: editor
+                                objectName: "entryTextEditor"
+                                property int logicalLineCount: 1
+                                readonly property bool matchSelected: root.findVisible &&
+                                    selectionStart === root.matchSelectionStart && selectionEnd === root.matchSelectionEnd
+                                onContentHeightChanged: gutter.scheduleLayout()
+                                onWidthChanged: gutter.scheduleLayout()
+                                onFontChanged: gutter.scheduleLayout()
+                                onWrapModeChanged: gutter.scheduleLayout()
+                                onTextChanged: {
+                                    logicalLineCount = root.document.lineCount(textDocument);
+                                    gutter.scheduleLayout();
+                                    if (root.findVisible && !root.document.paged && root.document.findTextChanged())
+                                        root.queueFind(cursorPosition);
+                                }
+                                width: textViewport.contentWidth
+                                height: Math.max(textViewport.height, textViewport.contentHeight)
+                                onCursorRectangleChanged: root.revealCursor()
+                                textFormat: TextEdit.PlainText
+                                enabled: root.canFind
+                                // The blank control is disabled until ready. Keep its default
+                                // edit mode to avoid Qt querying the system clipboard on handoff.
+                                readOnly: root.document.busy ||
+                                    (root.document.contentReady && !root.document.writable)
+                                selectByMouse: true
+                                persistentSelection: root.findVisible
+                                wrapMode: root.wrapText ? TextEdit.Wrap : TextEdit.NoWrap
+                                font.family: Theme.userDataFontFamily
+                                font.pixelSize: 14 * Theme.fontScale
+                                color: Theme.text
+                                selectionColor: matchSelected ? root.findCurrentColor : Theme.accent
+                                selectedTextColor: matchSelected ? Theme.text : Theme.accentText
+                                padding: Theme.mainStatusbarHorizontalInset
+                                topPadding: 0
+                                bottomPadding: 0
+                                background: Rectangle { color: Theme.surface }
+                                Accessible.name: qsTrId("entryView.textEditor")
+                                Connections {
+                                    target: editor.textDocument
+                                    function onModifiedChanged() { root.document.setDirty(editor.textDocument.modified); }
+                                }
                             }
                         }
                     }
@@ -712,7 +741,7 @@ Window {
                     width: Math.min(implicitWidth, parent.width - 2 * anchors.rightMargin)
                     height: implicitHeight
                     editable: root.document.writable
-                    editEnabled: editable && !root.document.busy
+                    editEnabled: root.canReplace
                     current: root.document.findIndex
                     total: root.document.findCount
                     pending: findDelay.running || root.document.finding
@@ -725,7 +754,7 @@ Window {
             }
             Rectangle {
                 id: stage
-                visible: root.document.imageView && root.document.contentReady
+                visible: root.document.imageView
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 color: Theme.dark ? Theme.canvas : Theme.sidebar
@@ -733,12 +762,14 @@ Window {
                 EntryImageSurface {
                     anchors.fill: parent
                     image: root.document.image
+                    fitImage: root.document.fitImage
                     scaleFactor: root.logicalScale
                     turns: root.turns
                     offset: root.imageOffset
                 }
                 DragHandler {
                     target: null
+                    enabled: root.document.contentReady
                     property point origin
                     onActiveChanged: if (active) origin = root.imageOffset
                     onActiveTranslationChanged: if (active && !root.fit) {
@@ -751,6 +782,7 @@ Window {
                 }
                 WheelHandler {
                     target: null
+                    enabled: root.document.contentReady
                     onWheel: event => { root.zoom(event.angleDelta.y > 0 ? 1.25 : 0.8); event.accepted = true; }
                 }
             }
@@ -833,6 +865,35 @@ Window {
                         color: root.document.imageView ? Theme.text : Theme.textSecondary
                         font.pixelSize: Theme.mainStatusSize
                     }
+                }
+            }
+        }
+        Rectangle {
+            parent: root.document.imageView ? stage : editorBody
+            anchors.fill: parent
+            z: 1
+            visible: !root.document.contentReady
+            color: root.document.imageView ? (Theme.dark ? Theme.canvas : Theme.sidebar) : Theme.surface
+            ColumnLayout {
+                objectName: "entryLoadingState"
+                anchors.centerIn: parent
+                width: Math.min(implicitWidth, Math.max(0, parent.width - 2 * Theme.mainStatusbarHorizontalInset))
+                spacing: Theme.contentPreviewGap
+                visible: root.document.loading
+                BusyIndicator {
+                    Layout.alignment: Qt.AlignHCenter
+                    implicitWidth: Theme.contentPreviewSpinnerSize
+                    implicitHeight: implicitWidth
+                    running: root.document.loading
+                    Accessible.ignored: true
+                }
+                Text {
+                    Layout.fillWidth: true
+                    horizontalAlignment: Text.AlignHCenter
+                    text: qsTrId("preview.loading")
+                    wrapMode: Text.Wrap
+                    color: Theme.textSecondary
+                    font.pixelSize: Theme.mainStatusSize
                 }
             }
         }

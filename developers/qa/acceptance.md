@@ -20,7 +20,7 @@ Check that ZIP/ZIP64 with a large central directory and plain TAR with large nei
 
 ## Independent text and image windows
 
-Open a large text file and an image. Verify that the window first shows the filename, archive path and loading state, then displays verified content in the same window. Exercise a read or decode failure and closing during loading. Verify that cancellation affects the original open task and late results do not reopen the viewer or launch the associated application.
+Open a large editable text file, a paged text file and an image. Verify that the window first shows the filename, archive path and loading state, then displays verified content in the same window. While the initial content is prepared, verify that the window responds to resizing and closing and that content actions, their menus and shortcuts remain disabled. Exercise a read or decode failure and closing during extraction and initial text layout. Verify that cancellation affects the original open task and late results do not reopen the viewer or launch the associated application.
 
 In each file view, open **Open with** from the file context menu and use the keyboard to enter and leave the submenu. Check that it follows **Open** and is absent for folders. Exercise both overrides with the opposite preference, confirm the next default open still follows Settings, and check that unsupported content requested through the built-in tools displays an explanation.
 
