@@ -751,6 +751,7 @@
     "tabs.reorderHint": "Drag to reorder, or press Control+Shift+Page Up/Down.",
     "desktop.testArchive": "Test archive",
     "desktop.checkTask": "Check",
+    "create.zipSfxFormat": "ZIP SFX",
     "create.sfxProfile": "Windows x64 ZIP self-extractor, without installed xdzip. Extracts only; never auto-runs files. Passwords and volumes are unavailable.",
     "create.isoProfile": "ISO9660 + Joliet data image, single volume, files below 4 GiB. Names: up to 64 UCS-2 characters; encoded paths: up to 240 bytes. No boot images.",
     "sfx.target": "Choose the extraction destination",

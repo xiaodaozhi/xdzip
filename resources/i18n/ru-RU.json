@@ -761,6 +761,7 @@
     "tabs.reorderHint": "Перетащите для перестановки или нажмите Ctrl+Shift+Page Up/Down.",
     "desktop.testArchive": "Проверить архив",
     "desktop.checkTask": "Проверка",
+    "create.zipSfxFormat": "ZIP SFX",
     "create.sfxProfile": "Самораспаковывающийся ZIP для Windows x64 без установки xdzip. Распаковывает файлы и не запускает их автоматически. Пароли и тома недоступны.",
     "create.isoProfile": "Образ данных ISO9660 + Joliet, один том, файлы меньше 4 GiB. Имена до 64 символов UCS-2, пути после кодирования до 240 байт. Загрузочные образы недоступны.",
     "sfx.target": "Выберите папку для распаковки",

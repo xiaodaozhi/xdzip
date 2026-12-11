@@ -741,6 +741,7 @@
     "tabs.reorderHint": "ドラッグするか、Control+Shift+Page Up/Down を押して並べ替えます。",
     "desktop.testArchive": "アーカイブを検証",
     "desktop.checkTask": "検証",
+    "create.zipSfxFormat": "ZIP SFX",
     "create.sfxProfile": "xdzip のインストールが不要な Windows x64 用 ZIP 自己展開ファイルです。展開したファイルを自動実行しません。パスワードと分割ボリュームには対応しません。",
     "create.isoProfile": "ISO9660 + Joliet データイメージ。単一ボリュームで、ファイルは 4 GiB 未満です。名前は UCS-2 で最大 64 文字、エンコード済みパスは最大 240 バイトです。起動用イメージには対応しません。",
     "sfx.target": "展開先を選択",
