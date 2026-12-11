@@ -18,9 +18,17 @@
       <stop stop-color="#8A9FEA" />
       <stop offset="1" stop-color="#667AD6" />
     </linearGradient>
-    <linearGradient id="floor" x1="32" y1="24.5" x2="32" y2="33" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#20295E" />
-      <stop offset="1" stop-color="#354289" />
+    <linearGradient id="left-flap" x1="12" y1="17" x2="5" y2="32" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#8095E6" />
+      <stop offset="1" stop-color="#586ECC" />
+    </linearGradient>
+    <linearGradient id="right-flap" x1="52" y1="17" x2="59" y2="32" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#7187D9" />
+      <stop offset="1" stop-color="#5265BC" />
+    </linearGradient>
+    <linearGradient id="cavity" x1="32" y1="20" x2="32" y2="33" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#4758A2" />
+      <stop offset="1" stop-color="#293675" />
     </linearGradient>
     <linearGradient id="arrow" x1="32" y1="9" x2="32" y2="29" gradientUnits="userSpaceOnUse">
       <stop stop-color="#F7F9FF" />
@@ -33,13 +41,11 @@
   <ellipse cx="32" cy="56.5" rx="23.4" ry="3.6" fill="#222D69" opacity=".24" filter="url(#shadow)" />
   <path d="M15.15 19.9 17.85 7.35Q18.18 5.9 19.68 5.9H44.32Q45.82 5.9 46.15 7.35L48.85 19.9Z" fill="url(#lid-edge)" />
   <path d="M16.35 19.8 19.05 8.05Q19.29 7.05 20.36 7.05H43.64Q44.71 7.05 44.95 8.05L47.65 19.8Z" fill="url(#lid)" />
+  <path id="left-flap-face" d="M16 20 11.4 15.05Q10.75 14.38 10.17 15.23L1.66 27.1Q1.05 27.96 1.87 28.7L8 33Z" fill="url(#left-flap)" />
+  <path id="right-flap-face" d="M48 20 52.6 15.05Q53.25 14.38 53.83 15.23L62.34 27.1Q62.95 27.96 62.13 28.7L56 33Z" fill="url(#right-flap)" />
   <path d="M6.85 33.1H57.15L54.75 54.3Q54.43 57.2 51.5 57.2H12.5Q9.57 57.2 9.25 54.3Z" fill="url(#front)" />
   <path d="M14.75 19.4Q15.14 18.7 16 18.7H48Q48.86 18.7 49.25 19.4L57.12 32.42Q57.9 33.75 56.4 34.25H7.6Q6.1 33.75 6.88 32.42Z" fill="url(#rim)" />
-  <polygon id="opening" points="16,20 48,20 56,33 8,33" fill="#333F85" />
-  <path d="M16 20H48L44.9 24.8H19.1Z" fill="#4D5EAA" />
-  <path d="M16 20 19.1 24.8 17 33H8Z" fill="#4A5AA6" />
-  <path d="M48 20 44.9 24.8 47 33H56Z" fill="#414F96" />
-  <path d="M19.1 24.8H44.9L47 33H17Z" fill="url(#floor)" />
+  <polygon id="opening" points="16,20 48,20 56,33 8,33" fill="url(#cavity)" />
   <path d="M31.17 9.95Q32 9.12 32.83 9.95L39.59 16.71Q40.3 17.42 39.59 18.13L38.17 19.55Q37.47 20.25 36.75 19.55L34.65 17.45V27.82Q34.65 28.92 33.55 28.92H30.45Q29.35 28.92 29.35 27.82V17.45L27.25 19.55Q26.53 20.25 25.83 19.55L24.41 18.13Q23.7 17.42 24.41 16.71Z" fill="url(#arrow)" />
   <g id="xdzip-mark" fill="#F7F9FF" transform="translate(25.95 36.22) scale(.0275) translate(-407 -325)">
     <path d="M431 325H550Q561 325 570 337L584 353H634Q657 353 657 376V393Q657 416 634 416H486Q475 416 466 408L418 365Q409 357 409 348V346Q409 325 431 325Z" fill-rule="evenodd" />
