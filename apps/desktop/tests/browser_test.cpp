@@ -88,6 +88,7 @@
 #include <QTextStream>
 #include <QTimer>
 #include <QUuid>
+#include <QWheelEvent>
 #include <QtQuickTest/quicktest.h>
 #include <QtTest>
 #include <array>
@@ -10305,6 +10306,9 @@ QtObject {
                 QVERIFY(popup && QMetaObject::invokeMethod(popup, "open"));
                 auto *choices = popup->property("contentItem").value<QQuickItem *>();
                 QVERIFY(choices);
+                auto *scrollBar = findVisual(choices->parentItem(), "settingsLanguageScrollBar");
+                QVERIFY(scrollBar);
+                QTRY_VERIFY(scrollBar->isVisible());
                 const auto count = control->property("count").toInt();
                 QCOMPARE(count, supportedUiLanguages().size() + 1);
                 for (int index = 0; index < count; ++index) {
@@ -11886,9 +11890,54 @@ QtObject {
         QTRY_VERIFY(popupContent->mapToScene(QPointF(0, 0)).y() >= 0);
         QTRY_VERIFY(popupContent->mapToScene(QPointF(0, popupContent->height())).y() <=
                     create->height() + 1);
+        QTRY_VERIFY(popup->property("height").toReal() <= (8 * 32 + 2 * 6) * factor + 1);
+        const auto top =
+            popupContent->mapToScene(QPointF()).y() - popup->property("topPadding").toReal();
+        const auto fieldTop = formats->mapToScene(QPointF()).y();
+        QVERIFY(top + popup->property("height").toReal() <= fieldTop + 1 ||
+                top >= fieldTop + formats->height() - 1);
+        QTRY_VERIFY(popupContent->property("contentHeight").toReal() > popupContent->height());
+        auto *scrollBar = findVisual(popupContent->parentItem(), "createFormatScrollBar");
+        QVERIFY(scrollBar);
+        QTRY_VERIFY(scrollBar->isVisible() && scrollBar->width() > 0);
+        auto *firstOption = findVisual(popupContent, "createFormatOption-0");
+        QVERIFY(firstOption);
+        QTRY_COMPARE(firstOption->width(), popupContent->width());
+        auto *background = popup->property("background").value<QQuickItem *>();
+        QVERIFY(background);
+        QTRY_VERIFY(qAbs(scrollBar->mapToItem(background, QPointF(scrollBar->width(), 0)).x() -
+                         background->width() + 1) < .5);
+        const auto captures = qEnvironmentVariable("XDZIP_CREATE_CONTROLS_AUDIT");
+        if (!captures.isEmpty()) {
+            QVERIFY(QDir().mkpath(captures));
+            QVERIFY(visual_audit::save(create, captures,
+                                       QStringLiteral("create-format-popup-") +
+                                           QTest::currentDataTag()));
+        }
+        const auto at =
+            popupContent->mapToScene(QPointF(popupContent->width() / 2, popupContent->height() / 2))
+                .toPoint();
+        QTest::mouseMove(create, at);
+        QWheelEvent wheel(at, create->mapToGlobal(at), {}, QPoint(0, -120), Qt::NoButton,
+                          Qt::NoModifier, Qt::NoScrollPhase, false);
+        wheel.setTimestamp(QTest::lastMouseTimestamp + 1);
+        QCoreApplication::sendEvent(create, &wheel);
+        QTRY_VERIFY(popupContent->property("contentY").toReal() > 0);
+        QTest::keyClick(create, Qt::Key_Home);
+        QTRY_VERIFY(qAbs(popupContent->property("contentY").toReal()) < 1);
+        auto *thumb = scrollBar->property("contentItem").value<QQuickItem *>();
+        QVERIFY(thumb && thumb->height() > 0);
+        const auto from = thumb->mapToScene(QPointF(thumb->width() / 2, thumb->height() / 2));
+        const auto to = scrollBar->mapToScene(
+            QPointF(scrollBar->width() / 2, scrollBar->height() - thumb->height() / 2));
+        QTest::mousePress(create, Qt::LeftButton, Qt::NoModifier, from.toPoint());
+        QTest::mouseMove(create, to.toPoint());
+        QTest::mouseRelease(create, Qt::LeftButton, Qt::NoModifier, to.toPoint());
+        QTRY_VERIFY(popupContent->property("contentY").toReal() > 0);
         const int lastFormat = formats->property("count").toInt() - 1;
         QTest::keyClick(create, Qt::Key_End);
         QTRY_COMPARE(popupContent->property("currentIndex").toInt(), lastFormat);
+        QTRY_VERIFY(popupContent->property("atYEnd").toBool());
         QCOMPARE(formats->property("currentIndex").toInt(), 0);
         QTest::keyClick(create, Qt::Key_Return);
         QTRY_COMPARE(formats->property("currentIndex").toInt(), lastFormat);
@@ -11902,13 +11951,25 @@ QtObject {
         QTest::keyClick(create, Qt::Key_Escape);
         QTRY_VERIFY(!popup->property("visible").toBool());
         QCOMPARE(formats->property("currentIndex").toInt(), lastFormat);
+        formats->setProperty("currentIndex", 0);
+        auto *level = findVisual(create->contentItem(), "createLevel");
+        QVERIFY(level);
+        auto *levelPopup = level->property("popup").value<QObject *>();
+        QVERIFY(levelPopup && QMetaObject::invokeMethod(levelPopup, "open"));
+        QTRY_VERIFY(levelPopup->property("opened").toBool());
+        auto *levelChoices = levelPopup->property("contentItem").value<QQuickItem *>();
+        QVERIFY(levelChoices);
+        auto *levelScrollBar = findVisual(levelChoices->parentItem(), "createLevelScrollBar");
+        QVERIFY(levelScrollBar);
+        QTRY_VERIFY(levelChoices->height() > 0 && !levelScrollBar->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(levelPopup, "close"));
+        QTRY_VERIFY(!levelPopup->property("visible").toBool());
         auto *cancel = findVisual(create->contentItem(), "createCancel");
         auto *start = findVisual(create->contentItem(), "startCreate");
         QVERIFY(cancel && start);
         QTRY_VERIFY(cancel->mapToScene(QPointF(0, cancel->height())).y() <= create->height() + 1);
         QTRY_VERIFY(start->mapToScene(QPointF(start->width(), start->height())).x() <=
                     create->width() + 1);
-        const auto captures = qEnvironmentVariable("XDZIP_CREATE_CONTROLS_AUDIT");
         if (!captures.isEmpty()) {
             QVERIFY(QDir().mkpath(captures));
             QVERIFY(visual_audit::save(

@@ -77,7 +77,7 @@ ComboBox {
     delegate: CommandMenuItem {
         objectName: root.objectName + "Option-" + index
         required property int index
-        width: root.popup.availableWidth
+        width: choices.width
         labelSize: Math.round(Theme.operationBodySize * root.density)
         labelFamily: root.optionFamily(index)
         text: root.textAt(index)
@@ -89,21 +89,35 @@ ComboBox {
     popup: CommandMenu {
         id: optionMenu
         property bool modelAttached: false
-        readonly property real viewportHeight: root.Window.height - 2 * (margins - Theme.menuViewportInset)
-        // Keep the normal gap on either side of the field, including short windows.
-        y: {
-            const expectedHeight = Math.min(Math.max(root.count * Theme.menuRowHeight, contentItem.implicitHeight) + padding * 2, viewportHeight - 40);
+        property bool opensAbove: false
+        // Set the viewport explicitly so menu layout cannot feed back into its height.
+        function fitViewport() {
             const fieldTop = root.mapToItem(null, 0, 0).y;
-            return fieldTop + root.height + Theme.mainPopupGap + expectedHeight > root.Window.height - margins ? -expectedHeight - Theme.mainPopupGap : root.height + Theme.mainPopupGap;
+            const spaceAbove = Math.max(0, fieldTop - topMargin - Theme.mainPopupGap);
+            const spaceBelow = Math.max(0, root.Window.height - fieldTop - root.height - bottomMargin - Theme.mainPopupGap);
+            const maxListHeight = Theme.operationControlSelectPopupMaxRows * Theme.menuRowHeight;
+            const listHeight = Math.min(Math.max(root.count * Theme.menuRowHeight, choices.contentHeight), maxListHeight);
+            const preferredHeight = listHeight + topPadding + bottomPadding;
+            opensAbove = preferredHeight > spaceBelow && spaceAbove > spaceBelow;
+            height = Math.min(preferredHeight, opensAbove ? spaceAbove : spaceBelow);
         }
+        y: opensAbove ? -height - Theme.mainPopupGap : root.height + Theme.mainPopupGap
         x: root.width - width
         width: Math.max(root.width, Math.min(Math.ceil(root.widestOption) + Theme.menuIconSize + Theme.menuLabelInset * 3 + padding * 2,
             Theme.selectPopupMaxWidth / Theme.fontScale, root.Window.width - margins * 2))
-        implicitHeight: Math.min(contentItem.implicitHeight + topPadding + bottomPadding, viewportHeight - 40)
+        height: 1
+        Connections {
+            target: root.Window.window
+            function onHeightChanged() {
+                if (optionMenu.opened)
+                    Qt.callLater(optionMenu.fitViewport);
+            }
+        }
         onAboutToShow: {
             modelAttached = true;
             choices.currentIndex = root.currentIndex;
             choices.forceLayout();
+            fitViewport();
             if (root.currentIndex >= 0)
                 choices.positionViewAtIndex(root.currentIndex, ListView.Contain);
         }
@@ -114,6 +128,9 @@ ComboBox {
             focus: true
             clip: true
             implicitHeight: contentHeight
+            boundsBehavior: Flickable.StopAtBounds
+            interactive: contentHeight > height
+            onContentHeightChanged: if (optionMenu.opened) Qt.callLater(optionMenu.fitViewport)
             model: optionMenu.modelAttached ? root.delegateModel : null
             currentIndex: root.currentIndex
             // These delegates come from ComboBox.delegateModel, not Menu's
@@ -144,7 +161,16 @@ ComboBox {
                 }
                 event.accepted = true;
             }
-            ScrollIndicator.vertical: ScrollIndicator {}
+            ScrollBar.vertical: ScrollBar {
+                objectName: root.objectName + "ScrollBar"
+                // Keep the bar outside the clipped list, above the option rows.
+                parent: choices.parent
+                x: (parent?.width ?? 0) - width - Theme.operationControlSelectPopupScrollBarInset
+                y: choices.y
+                height: choices.height
+                z: 1
+                policy: choices.interactive ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
+            }
         }
     }
 }

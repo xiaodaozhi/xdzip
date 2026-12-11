@@ -469,6 +469,8 @@ QtObject {
     readonly property real operationControlSelectIndicatorSize: 18
     readonly property real operationControlSelectIndicatorRightInset: 6
     readonly property real operationControlSelectIndicatorTextGap: 8
+    readonly property real operationControlSelectPopupMaxRows: 8
+    readonly property real operationControlSelectPopupScrollBarInset: 1
     readonly property real operationControlRemoveHitSize: 28
     readonly property real operationControlRemoveArtworkSize: 24
     readonly property real operationControlSegmentedHeight: 28
