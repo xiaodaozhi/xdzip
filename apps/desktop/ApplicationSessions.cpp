@@ -599,9 +599,10 @@ void ApplicationSessions::closeWindow(QQuickWindow *window) {
                     if (session->page != shell)
                         reap(session.get());
                 }
-            ensureWelcome(window);
             refresh();
             m_desktop->hideToTray();
+            // The cleared page already provides a welcome view for an immediate restore.
+            QTimer::singleShot(0, this, [this, owner = QPointer(window)] { ensureWelcome(owner); });
             return;
         }
         requestQuit();
