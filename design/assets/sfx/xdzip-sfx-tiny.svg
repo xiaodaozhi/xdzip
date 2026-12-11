@@ -1,18 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 64 64" fill="none" role="img" aria-label="XDZip ZIP self-extracting archive with a flash drive icon">
   <title>XDZip ZIP self-extracting archive</title>
-  <defs>
-    <linearGradient id="shell" x1="9" y1="22" x2="53" y2="59" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#4F88EF" />
-      <stop offset="1" stop-color="#4A4ACB" />
-    </linearGradient>
-  </defs>
-  <path id="usb-plug" d="M22 5H42Q46 5 46 9V26H18V9Q18 5 22 5Z" fill="#A9BCDC" />
-  <g id="usb-sockets" fill="#425679">
+  <path id="usb-plug" d="M22 5H42Q46 5 46 9V25H18V9Q18 5 22 5Z" fill="#ACBDDC" />
+  <g id="usb-sockets" fill="#485B7C">
     <rect x="23" y="10.2" width="6.1" height="5.8" rx=".8" />
     <rect x="34.9" y="10.2" width="6.1" height="5.8" rx=".8" />
   </g>
-  <rect id="usb-shell" x="8" y="22" width="48" height="37.8" rx="11" fill="url(#shell)" />
-  <g id="xdzip-mark" fill="#FFFFFF" transform="translate(23.2 27.7) scale(.04) translate(-407 -325)">
+  <rect id="usb-shell" x="8" y="22" width="48" height="38" rx="11" fill="#4860D9" />
+  <g id="xdzip-mark" fill="#F9FAFF" transform="translate(23.2 27.8) scale(.04) translate(-407 -325)">
     <path d="M431 325H550Q561 325 570 337L584 353H634Q657 353 657 376V393Q657 416 634 416H486Q475 416 466 408L418 365Q409 357 409 348V346Q409 325 431 325Z" fill-rule="evenodd" />
     <path d="M615 432H665Q676 432 684 418L692 408Q699 402 710 402H823Q843 402 843 420Q843 428 835 435L781 480Q771 489 755 489H615Q592 489 592 466V455Q592 432 615 432Z" fill-rule="evenodd" />
     <path d="M485 497H634Q657 497 657 521V536Q657 559 634 559H590Q580 559 572 571L565 579Q559 583 546 583H431Q409 583 409 565Q409 557 420 547L465 507Q474 497 485 497Z" fill-rule="evenodd" />

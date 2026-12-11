@@ -36,7 +36,7 @@ Qt 的稳定资源别名保留在 `apps/desktop/ui.qrc`，实际 PNG 全部从�
 
 ## 品牌与平台图标
 
-ZIP 自解包图标使用短圆的闪存盘造型，配有 USB 插头和采用 `brand/mark.svg` 轮廓的机身标记。ICO 内含 16、24、32、48、64、128 和 256 像素图层，小尺寸简化了插头和机身的材质细节。使用已有 Playwright、Pillow 和 Chromium 渲染 `python scripts/build-sfx-icon.py build/xdzip-sfx.ico`。Windows 构建从 `sfx/xdzip-sfx.ico` 生成启动器资源，创建的 `.sfx.exe` 随之携带该图标。
+ZIP 自解包图标使用纯色的短圆闪存盘造型，配有 USB 插头和采用 `brand/mark.svg` 轮廓的机身标记。ICO 内含 16、24、32、48、64、128 和 256 像素图层，小尺寸加宽了插头孔位。使用已有 Playwright、Pillow 和 Chromium 渲染 `python scripts/build-sfx-icon.py build/xdzip-sfx.ico`。Windows 构建从 `sfx/xdzip-sfx.ico` 生成启动器资源，创建的 `.sfx.exe` 随之携带该图标。
 
 品牌标记采用四条交错带与开放的 U 形下部，几何统一维护在 `scripts/brand_assets.py`。`brand/mark.svg` 是独立标记，`brand/xdzip.svg` 为应用图标母版；ZIP 文档母版与其他格式统一位于 `file-associations/`。界面的 `app-mark`、`archive`、`archive-grey` 从同一几何定义生成；不在 Qt 中另外手绘。
 
