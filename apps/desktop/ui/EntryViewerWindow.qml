@@ -199,7 +199,8 @@ Window {
             focusPolicy: Qt.StrongFocus
             Accessible.name: text
             background: Rectangle {
-                color: "transparent"
+                color: !iconButton.enabled ? "transparent" : iconButton.down ? Theme.controlPressed
+                    : iconButton.hovered ? Theme.controlHover : "transparent"
                 radius: Theme.mainControlRadius
                 border.width: iconButton.visualFocus ? 1 : 0
                 border.color: Theme.accentInk
@@ -210,7 +211,7 @@ Window {
                     width: Theme.mainCaptionIconSize
                     height: width
                     source: "qrc:/xdzip/assets/" + (Theme.dark ? "dark/" : "light/") + iconButton.asset + ".png"
-                    opacity: !iconButton.enabled ? 0.35 : iconButton.hovered ? 0.72 : 1
+                    opacity: iconButton.enabled ? 1 : 0.35
                 }
             }
             CommandTooltip { requested: iconButton.hovered && !iconButton.down; text: iconButton.text }

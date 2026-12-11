@@ -654,6 +654,16 @@ class BrowserTest : public BrowserRequestTests {
         auto *gutter = findVisual(viewer->contentItem(), "entryTextLineGutter");
         auto *confirm = viewer->findChild<QQuickWindow *>("entrySaveConfirmation");
         QVERIFY(editor && gutter && confirm);
+        auto *exportAction = findVisual(viewer->contentItem(), "entryExport");
+        auto *saveAction = findVisual(viewer->contentItem(), "entrySave");
+        auto *moreAction = findVisual(viewer->contentItem(), "entryMore");
+        QVERIFY(exportAction && saveAction && moreAction);
+        const auto actionColor = [](QQuickItem *action) {
+            auto *background = action->property("background").value<QQuickItem *>();
+            return background ? background->property("color").value<QColor>() : QColor{};
+        };
+        QVERIFY(!saveAction->isEnabled());
+        QCOMPARE(actionColor(saveAction), QColor(Qt::transparent));
         auto *viewport = viewer->property("editorFlickable").value<QQuickItem *>();
         QVERIFY(viewport);
         QCOMPARE(editor->property("topPadding").toReal(), 0.);
@@ -663,7 +673,8 @@ class BrowserTest : public BrowserRequestTests {
         QQmlComponent scaleChange(&engine);
         scaleChange.setData(
             "import QtQuick\nimport \"qrc:/xdzip/ui\" as Ui\n"
-            "QtObject { property real scale: 1; onScaleChanged: Ui.Theme.fontScale = scale }",
+            "QtObject { property real scale: 1; onScaleChanged: Ui.Theme.fontScale = scale; "
+            "readonly property color hoverColor: Ui.Theme.controlHover }",
             QUrl());
         std::unique_ptr<QObject> appearance(scaleChange.create());
         QVERIFY(appearance);
@@ -715,6 +726,26 @@ class BrowserTest : public BrowserRequestTests {
         QVERIFY(editor->setProperty("text", "first draft"));
         QTRY_COMPARE(gutter->width(), 42.);
         document->setDirty(true);
+        {
+            promoteObscuredHoverTarget(viewer, saveAction);
+            QVERIFY(QTest::qWaitForWindowExposed(viewer));
+            const auto cursor = QCursor::pos();
+            const auto restoreCursor = qScopeGuard([&] {
+                if (nativeSystemPointer())
+                    QCursor::setPos(cursor);
+            });
+            for (auto *action : {exportAction, moreAction, saveAction}) {
+                QVERIFY(action->isEnabled());
+                const auto center =
+                    action->mapToScene(QPointF(action->width() / 2, action->height() / 2));
+                moveTestPointer(viewer, center.toPoint());
+                QTRY_COMPARE(actionColor(action),
+                             appearance->property("hoverColor").value<QColor>());
+            }
+            if (!captures.isEmpty())
+                QVERIFY(
+                    viewer->grabWindow().save(QDir(captures).filePath("editor-action-hover.png")));
+        }
         viewer->close();
         QTRY_VERIFY(confirm->isVisible());
         if (!captures.isEmpty()) {

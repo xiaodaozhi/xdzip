@@ -37,6 +37,7 @@
     --canvas: #f7f8fa; --surface: #fff; --sidebar: #f7f9fc; --text: #141827;
     --secondary: #626b86; --border: #e3e7ef; --outline: #c9d3e1;
     --accent: #1956ff; --accent-ink: #1956ff; --selection: #e7edff;
+    --control-hover: #edf2ff; --control-pressed: #e0e8ff;
     --field: #dce2ec; --button: #fafbfd; --task-border: #dfe6f1; --stage: #e9edf4;
     --menu: #fff; --menu-shadow: #1b294329;
     position: relative; isolation: isolate; width: min(100%, var(--window-width));
@@ -47,6 +48,7 @@
     --canvas: #171a20; --surface: #22262f; --sidebar: #1d2129; --text: #f0f2f8;
     --secondary: #a7b0c7; --border: #363d4b; --outline: #465064;
     --accent: #3264e9; --accent-ink: #8aafff; --selection: #30436a;
+    --control-hover: #2b374c; --control-pressed: #34435c;
     --field: #485469; --button: #28313f; --task-border: #343e4e; --stage: #15181e;
     --menu: #242c3a; --menu-shadow: #0006;
   }
@@ -81,17 +83,17 @@
     min-height: 28px; padding: 0 9px; border: 1px solid transparent; border-radius: 5px;
     color: var(--text); font-size: 12px; white-space: nowrap;
   }
-  .tool.square { min-width: 28px; padding-inline: 0; }
   .tool .symbol { font-size: 18px; line-height: 1; }
-  .tool.icon-action { width: 28px; height: 28px; padding: 0; border: 0; background: transparent; cursor: pointer; }
-  .icon-action:hover .glyph { opacity: .72; }
+  .tool.icon-action { width: 28px; height: 28px; padding: 0; border: 0; border-radius: 6.4px; background: transparent; cursor: pointer; }
+  .icon-action:not(:disabled):hover { background: var(--control-hover); }
+  .icon-action:not(:disabled):active { background: var(--control-pressed); }
   .icon-action:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 1px; }
   .tool-separator, .status-separator { height: 16px; width: 1px; background: var(--border); margin: 0 3px; }
   .overflow-tools { position: relative; }
   .overflow-tools summary { list-style: none; cursor: pointer; }
   .overflow-tools summary::-webkit-details-marker { display: none; }
   .overflow-tools summary:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
-  .overflow-tools[open] summary, .overflow-tools summary:hover { background: var(--selection); }
+  .overflow-tools[open] summary { background: var(--control-pressed); }
   .title-menu {
     position: absolute; top: calc(100% + 4px); right: 0; width: 240px; padding: 6px;
     border: 1px solid var(--field); border-radius: 8px; background: var(--menu);
@@ -223,7 +225,7 @@
     <p><b>编辑和保存。</b>只有当前归档和具体条目均通过现有替换能力校验、且文本能无损往返编码时才可编辑。保存使用现有归档更新事务，替换同一包内路径。保存进行中保持窗口可见，事务成功后才关闭。失败保留草稿并说明原因。归档版本已经变化时保留草稿，由用户重新打开条目核对。已保存、无修改及只读窗口直接关闭。</p>
     <p><b>关闭确认。</b>沿用 XDZip 退出、重启和丢弃注释共用的 OperationConfirmationWindow，以及其固定底栏和 OperationFooterButton。此处替换正文和底栏的「取消」「不保存」「保存」三个操作。「保存」使用共享主按钮角色，其余使用共享普通按钮角色。</p>
     <p><b>导出。</b>打开系统保存对话框，预填当前文件名。可编辑文本导出当前稿。只读文本和图片导出归档中的原始字节。导出完成后，文本的未保存状态保持原样。</p>
-    <p><b>标题栏操作。</b>「导出」「保存」使用 28 × 28 逻辑像素的图标按钮，常态只显示图标，悬停显示操作名称。文本的查找和自动换行放到「更多操作」中。Windows 的三枚窗口按钮各宽 46，macOS 版沿用左侧交通灯。</p>
+    <p><b>标题栏操作。</b>「导出」「保存」使用 28 × 28 逻辑像素的图标按钮，常态只显示图标。可用按钮悬停时显示与主窗口设置按钮相同的圆角底色及操作名称。文本的查找和自动换行放到「更多操作」中。Windows 的三枚窗口按钮各宽 46，macOS 版沿用左侧交通灯。</p>
     <p><b>用关联程序打开。</b>两个窗口的「更多操作」均提供此项。沿用 XDZip 的临时打开流程，将包内已保存版本的副本交给系统关联程序。编辑器中的草稿保留在原窗口。</p>
     <p><b>图片查看。</b>底栏右侧显示当前缩放比例。标题栏提供向左、向右各旋转 90° 的图标按钮。缩放和旋转只影响显示。适应窗口和实际大小放在更多菜单里，窄窗时缩小和放大也进入该菜单。</p>
     <p><b>图标素材。</b>实现时为两个窗口统一重绘功能图标，覆盖保存、导出、查找、换行、缩放、旋转和适应窗口等操作，按 XDZip 素材规范校对线宽、图形尺寸与浅深主题。当前图标用于评审操作位置和含义。</p>
@@ -253,10 +255,6 @@
     return `<img class="glyph" src="${assets}/svg/${theme}/${name}.svg" width="${size}" height="${size}" style="width:${size}px;height:${size}px" alt="">`;
   }
 
-  function tool(text, style = "", label = "") {
-    return `<span class="tool ${style}"${label ? ` aria-label="${label}"` : ""}>${text}</span>`;
-  }
-
   function iconAction(glyph, label) {
     return `<button type="button" class="tool icon-action" title="${label}" aria-label="${label}">${glyph}</button>`;
   }
@@ -273,7 +271,7 @@
 
   function overflow(entries, theme, open) {
     return `<details class="overflow-tools"${open ? " open" : ""}>
-      <summary class="tool square" aria-label="更多操作" title="更多操作">${icon("more", theme)}</summary>
+      <summary class="tool icon-action" aria-label="更多操作" title="更多操作">${icon("more", theme)}</summary>
       <div class="title-menu">
         ${entries}
         <div class="menu-rule"></div>
@@ -364,8 +362,8 @@
   function viewer(theme, menuOpen) {
     const filename = "冰川湖.jpg";
     const zoom = `<div class="zoom-strip">
-        ${tool('<span class="symbol" aria-hidden="true">−</span>', "square", "缩小")}
-        ${tool(icon("plus", theme, 16), "square", "放大")}
+        ${iconAction('<span class="symbol" aria-hidden="true">−</span>', "缩小")}
+        ${iconAction(icon("plus", theme, 16), "放大")}
         <span class="tool-separator"></span>
       </div>`;
     const menu = `
