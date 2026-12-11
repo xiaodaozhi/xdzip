@@ -1,27 +1,21 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 64 64" fill="none" role="img" aria-label="XDZip ZIP self-extracting archive">
   <title>XDZip ZIP self-extracting archive</title>
   <defs>
-    <linearGradient id="front" x1="8" y1="32" x2="43" y2="57" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#4D91F3" />
-      <stop offset="1" stop-color="#474FD6" />
-    </linearGradient>
-    <linearGradient id="arrow" x1="35" y1="4" x2="35" y2="28" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#087D97" />
-      <stop offset="1" stop-color="#62E0E6" />
+    <linearGradient id="front" x1="12" y1="32" x2="50" y2="59" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#6481E6" />
+      <stop offset="1" stop-color="#434CBC" />
     </linearGradient>
   </defs>
-  <path d="M22 21 18 12.5 49 11 56 20Z" fill="#81B9FB" />
-  <path d="M8 32 22 21 56 20 44 32Z" fill="#1B3066" />
-  <path d="M8 32 3 24 17 15 22 21Z" fill="#A0CDFF" />
-  <path d="M44 32 56 20 55 47 44 57Z" fill="#3146A1" />
-  <path d="M44 32 56 20 62 23 50 36Z" fill="#609DF1" />
-  <path d="M8 32H44V57H8Z" fill="url(#front)" />
-  <path d="M31.5 27.5V14.3L27.8 18 24 14.2 35 3.4 46 14.2 42.2 18 38.5 14.3V27.5Z" fill="url(#arrow)" />
-  <g id="xdzip-mark" fill="#FFFFFF" transform="translate(18.7 33.55) scale(.0328) translate(-407 -325)">
-      <path d="M431 325H550Q561 325 570 337L584 353H634Q657 353 657 376V393Q657 416 634 416H486Q475 416 466 408L418 365Q409 357 409 348V346Q409 325 431 325Z" fill-rule="evenodd" />
-      <path d="M615 432H665Q676 432 684 418L692 408Q699 402 710 402H823Q843 402 843 420Q843 428 835 435L781 480Q771 489 755 489H615Q592 489 592 466V455Q592 432 615 432Z" fill-rule="evenodd" />
-      <path d="M485 497H634Q657 497 657 521V536Q657 559 634 559H590Q580 559 572 571L565 579Q559 583 546 583H431Q409 583 409 565Q409 557 420 547L465 507Q474 497 485 497Z" fill-rule="evenodd" />
-      <path d="M615 568H752Q765 568 776 577L834 619Q845 627 842 637Q839 646 825 646H699Q689 646 681 638L665 625H615Q592 625 592 602V591Q592 568 615 568Z" fill-rule="evenodd" />
-      <path d="M449 658H805Q847 658 847 700V785C847 896 758 985 638 985H615C495 985 407 896 407 785V700Q407 658 449 658Z M481 747H773V783C773 858 715 915 639 915H615C539 915 481 858 481 783Z" fill-rule="evenodd" />
+  <path d="M15 20 18 5.7H46L49 20Z" fill="#5D70C9" />
+  <path d="M6.5 33H57.5L54.8 55.2Q54.5 57.5 52 57.5H12Q9.5 57.5 9.2 55.2Z" fill="url(#front)" />
+  <path d="M14.6 18.5H49.4L57.6 34.4H6.4Z" fill="#8194DE" />
+  <polygon id="opening" points="16,20 48,20 56,33 8,33" fill="#303B7B" />
+  <path d="M32 8.5 41.1 17.6 37.8 20.9 35.3 18.4V30H28.7V18.4L26.2 20.9 22.9 17.6Z" fill="#E7EDFF" />
+  <g id="xdzip-mark" fill="#FFFFFF" transform="translate(25.05 35.1) scale(.0316) translate(-407 -325)">
+    <path d="M431 325H550Q561 325 570 337L584 353H634Q657 353 657 376V393Q657 416 634 416H486Q475 416 466 408L418 365Q409 357 409 348V346Q409 325 431 325Z" fill-rule="evenodd" />
+    <path d="M615 432H665Q676 432 684 418L692 408Q699 402 710 402H823Q843 402 843 420Q843 428 835 435L781 480Q771 489 755 489H615Q592 489 592 466V455Q592 432 615 432Z" fill-rule="evenodd" />
+    <path d="M485 497H634Q657 497 657 521V536Q657 559 634 559H590Q580 559 572 571L565 579Q559 583 546 583H431Q409 583 409 565Q409 557 420 547L465 507Q474 497 485 497Z" fill-rule="evenodd" />
+    <path d="M615 568H752Q765 568 776 577L834 619Q845 627 842 637Q839 646 825 646H699Q689 646 681 638L665 625H615Q592 625 592 602V591Q592 568 615 568Z" fill-rule="evenodd" />
+    <path d="M449 658H805Q847 658 847 700V785C847 896 758 985 638 985H615C495 985 407 896 407 785V700Q407 658 449 658Z M481 747H773V783C773 858 715 915 639 915H615C539 915 481 858 481 783Z" fill-rule="evenodd" />
   </g>
 </svg>
