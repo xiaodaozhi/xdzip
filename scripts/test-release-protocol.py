@@ -192,18 +192,15 @@ class ProductionUpdateWorkflowTests(unittest.TestCase):
     def test_macos_prepares_declared_components_before_secret_free_admission(self):
         root = Path(__file__).resolve().parents[1]
         toolchain = tomllib.loads((root / 'rust-toolchain.toml').read_text(encoding='utf-8'))['toolchain']
-        for name, step in [
-            ('production-update-acceptance.yml', 'Check native archive admission without production secrets'),
-            ('update-regression.yml', 'Check production-signing admission with test keys only'),
-        ]:
-            with self.subTest(workflow=name):
-                workflow = (root / '.github/workflows' / name).read_text(encoding='utf-8')
-                self.assert_macos_toolchain_prepared(workflow, toolchain['channel'], set(toolchain['components']))
-                macos = workflow.split('\n  macos:\n', 1)[1].split('\n  linux:\n', 1)[0]
-                admission = macos.split(f'      - name: {step}\n', 1)[1].split('\n      - name:', 1)[0]
-                self.assertIn('python3 scripts/test-production-update-signing.py', admission)
-                self.assertNotIn('secrets.', admission)
-                self.assertLess(macos.index('Prepare native Apple Silicon SDK'), macos.index(step))
+        path = root / '.github/workflows/update-regression.yml'
+        workflow = path.read_text(encoding='utf-8')
+        self.assert_macos_toolchain_prepared(workflow, toolchain['channel'], set(toolchain['components']))
+        macos = workflow.split('\n  macos:\n', 1)[1].split('\n  macos_intel:\n', 1)[0]
+        step = 'Check production-signing admission with test keys only'
+        admission = macos.split(f'      - name: {step}\n', 1)[1].split('\n      - name:', 1)[0]
+        self.assertIn('python3 scripts/test-production-update-signing.py', admission)
+        self.assertNotIn('secrets.', admission)
+        self.assertLess(macos.index('Prepare native Apple Silicon SDK'), macos.index(step))
 
 
 @patch.dict(os.environ, {'XDZIP_MACOS_INTEL_CI': '0'})

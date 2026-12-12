@@ -572,7 +572,7 @@ def main():
     parser.add_argument('--qt-prefix',type=Path)
     parser.add_argument('--session-directory',type=Path)
     parser.add_argument('--password-task',action='store_true',help='Exercise a real AES Check waiting for a password, cancel only update waiting, then finish the task and upgrade')
-    parser.add_argument('--production-trust',action='store_true',help='Retain embedded production public keys; prepare unsigned inputs or verify protected-step signatures before installation')
+    parser.add_argument('--production-trust',action='store_true',help='Prepare unsigned diagnostic inputs or replay existing signed fixtures that use the committed public trust roots')
     args=parser.parse_args();output=args.output.resolve()
     if args.production_trust:
         require_no_signing_authority()

@@ -62,11 +62,9 @@ macOS 的應用 ZIP、DMG 與通知材料必須在同一已部署、簽名的臨
 
 簽名作業在 `release-signing` 環境中為已驗證的應用歸檔和更新清單簽名。獨立釋出作業也需要該環境審批，公開前核對簽名並重新下載草稿附件。最後由只讀作業下載公開附件，與已簽名構件核對。各作業均使用同一凍結提交及同一次執行生成的構件。
 
-[生產更新驗收](../../../.github/workflows/production-update-acceptance.yml)是另一個僅手動執行、固定 `main` 和 `contents: read` 的入口，使用同一 `release-signing` 環境及其所有者審批，不呼叫 Release 工作流，也不建立標籤、草稿或發行。先在無秘密步驟編譯工具，再在獨立步驟派生已有私鑰對應的公鑰，與本次提交中的兩份公鑰和公開 key ID 嚴格比較；條目存在不能代替匹配成功。三平台私有舊版 200 與新版 201 保留生產公鑰，建置不接收秘密。簽名步驟僅接受本次原始碼提交、私有產品身份及完整雜湊繫結的固定候選，隨後在無秘密程序中執行原生升級、失敗恢復和普通重啟。沒有任意輸入清單、資產、遠端構件或釋出引數。
+[核對生產更新金鑰](../../../.github/workflows/production-update-acceptance.yml)。從 `main` 手動執行。獨立作業按鎖定依賴建置驗證工具，在受保護的 `release-signing` 環境中核對派生的兩套公開金鑰和設定的金鑰 ID 是否與已提交的信任根一致，並保留公開 JSON 回執。
 
-macOS 在無秘密的工具鏈準備步驟中一次安裝 `rust-toolchain.toml` 宣告的 `rustfmt` 和 `clippy`，再執行歸檔准入測試。測試金鑰更新迴歸也覆蓋該準備和准入流程；它不使用或驗證生產私鑰。
-
-生產驗收的安裝包、原始清單、簽名、appcast 和應用僅留在一次性 runner 內，不上傳；有界收集器只上傳明確允許的日誌、狀態、身份及雜湊記錄，並拒絕簽名附件誤入結果槽。生產金鑰匹配、簽名驗證、實際安裝及人工桌面驗收分別記錄。macOS 使用原生 Apple Silicon 和 Intel 和實際 `SUPublicEDKey` 核對；Windows Server 的夾具仍不代替 Windows 11 人工驗收。此流程不會讀取 GitHub Secret 的值到本地，也不授權釋出。
+[原生更新迴歸](../../../.github/workflows/update-regression.yml)使用隔離測試金鑰驗證各平臺的升級、失敗復原和重新啟動。專用 Release 工作流為已驗證的發行附件簽章。分別記錄生產金鑰核對和原生安裝的結果。
 
 `prepare-release.py --require-update-signature` 在缺少任一金鑰、簽名或原生歸檔中繼資料時停止；`publish-release.py` 獨立複驗清單、同候選 feed 與歸檔後才上傳。簽名、appcast 和狀態附件均進入完整 SHA256SUMS。已有公開版本不補傳或替換這些新附件。
 

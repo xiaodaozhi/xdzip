@@ -1,8 +1,8 @@
-"""Match protected update keys and sign only prepared, disposable upgrade fixtures.
+"""Verify production trust roots or sign disposable upgrade fixtures with test keys.
 
-This entry point never builds, generates private keys, publishes, or accepts a
-manifest pathname. The workflow prepares every input without signing authority;
-only the already built update tool receives the one secret needed by a command.
+Production verification uses the fixed tool built in the protected verification
+job. Fixture signing uses fixed public test seeds and refuses a production-key
+environment before opening the fixture inventory or running any fixture tool.
 """
 
 import argparse
@@ -27,6 +27,9 @@ from release_updates import appcast_bytes
 
 ROOT = Path(__file__).resolve().parents[1]
 PRIVATE = ('XDZIP_UPDATE_SIGNING_KEY_HEX', 'XDZIP_SPARKLE_SIGNING_KEY_HEX')
+# Deliberately public seeds for disposable contract tests. Fixture tools never
+# receive a signing key sourced from the caller's environment.
+FIXTURE_SEEDS = ('2a' * 32, '2b' * 32)
 KEY_ID = 'xdzip-release-1'
 VERSION = '0.2.0-alpha.2'
 BUILD = 201
@@ -95,14 +98,14 @@ def load(path, limit=256 * 1024):
     return json.loads(regular(path, limit).read_bytes(), object_pairs_hook=pairs)
 
 
-def clean_environment(secret=None):
+def clean_environment(secret=None, *, fixture=False):
     # No GH token, dynamic-loader override, compiler hook or second private key is
     # inherited by the tool. These native OS locations are not signing inputs.
     allowed = ('SystemRoot', 'SYSTEMROOT', 'WINDIR', 'TEMP', 'TMP', 'TMPDIR')
     value = {name: os.environ[name] for name in allowed if name in os.environ}
     value['PATH'] = os.defpath
     if secret:
-        key = os.environ.get(secret, '')
+        key = FIXTURE_SEEDS[PRIVATE.index(secret)] if fixture else os.environ.get(secret, '')
         require(bool(HEX.fullmatch(key)), 'signing_key_missing_or_invalid')
         value[secret] = key
     return value
@@ -140,14 +143,18 @@ def public_resources():
 
 
 class Tool:
-    def __init__(self, path, expected):
+    def __init__(self, path, expected, *, fixture=False):
         self.path = path
         self.expected = expected
+        self.fixture = fixture
 
     def run(self, arguments, secret=None):
+        require(self.fixture or arguments[0] in ('public-key', 'sparkle-public-key'),
+                'production_key_verification_only')
         require(digest(regular(self.path, 64 * 1024 * 1024)) == self.expected, 'signer_changed')
         result = subprocess.run([str(self.path), *map(str, arguments)],
-                                env=clean_environment(secret), capture_output=True, timeout=300)
+                                env=clean_environment(secret, fixture=self.fixture),
+                                capture_output=True, timeout=300)
         # A failing process may print its environment. Never echo either stream.
         require(result.returncode == 0, 'compiled_signing_tool_failed')
 
@@ -225,7 +232,7 @@ def prepared_inputs(directory):
     if platform not in ('macos', 'macos-intel'):
         require(commits['new'] == commits['failure'], 'failure_product_identity_mismatch')
     require(commits['old'] != commits['new'], 'distinct_upgrade_identity_required')
-    return record, Tool(tool_path, record['tool']['sha256'])
+    return record, Tool(tool_path, record['tool']['sha256'], fixture=True)
 
 
 def unicode_extra_name(entry, raw):
@@ -397,6 +404,7 @@ def candidate(directory, record, folder):
 
 
 def sign_fixture(directory):
+    require(all(name not in os.environ for name in PRIVATE), 'production_keys_forbidden_in_fixture_mode')
     prepared_sha256 = digest(regular(directory / PREPARED, 256 * 1024))
     record, tool = prepared_inputs(directory)
     platform = record['platform']
@@ -462,9 +470,10 @@ def sign_fixture(directory):
     return summary
 
 
-def check_only(tool_path, output):
+def check_only(output):
     commit = source_commit()
-    tool_path = owned(tool_path, ROOT / 'build')
+    tool_name = 'xdzip-update-tool.exe' if os.name == 'nt' else 'xdzip-update-tool'
+    tool_path = owned(ROOT / 'build' / 'signing' / tool_name, ROOT / 'build')
     regular(tool_path, 64 * 1024 * 1024)
     output = owned(output, ROOT / 'build')
     output.mkdir(parents=True, exist_ok=False)
@@ -508,17 +517,16 @@ def record_failure(args, summary):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--check-only', action='store_true')
-    parser.add_argument('--tool', type=Path)
     parser.add_argument('--output', type=Path)
     parser.add_argument('--directory', type=Path)
     args = parser.parse_args(argv)
     try:
         if args.check_only:
-            require(args.tool is not None and args.output is not None and args.directory is None,
+            require(args.output is not None and args.directory is None,
                     'invalid_check_only_arguments')
-            summary = check_only(args.tool, args.output)
+            summary = check_only(args.output)
         else:
-            require(args.directory is not None and args.tool is None and args.output is None,
+            require(args.directory is not None and args.output is None,
                     'invalid_fixture_signing_arguments')
             directory = owned(args.directory, ROOT / 'build')
             require(directory.is_dir(), 'fixture_directory_missing')

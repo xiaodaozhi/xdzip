@@ -1,7 +1,7 @@
 """Exercise bounded production-signing admission with isolated test public roots."""
 
 import base64
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 import copy
 import importlib.util
 import io
@@ -29,9 +29,7 @@ SPEC.loader.exec_module(SIGN)
 MAC_SPEC = importlib.util.spec_from_file_location('production_mac_fixture', ROOT / 'scripts/check-macos-product-update.py')
 MAC = importlib.util.module_from_spec(MAC_SPEC)
 MAC_SPEC.loader.exec_module(MAC)
-TEST_SECRETS = {'XDZIP_UPDATE_SIGNING_KEY_HEX': '2a' * 32,
-                'XDZIP_SPARKLE_SIGNING_KEY_HEX': '2b' * 32,
-                'XDZIP_UPDATE_KEY_ID': 'xdzip-release-1'}
+TEST_PRODUCTION_ENV = dict(zip(SIGN.PRIVATE, SIGN.FIXTURE_SEEDS))
 
 
 def dump(path, value):
@@ -57,16 +55,19 @@ class ProductionSigningTests(unittest.TestCase):
         self.root = Path(self.temporary.name)
         (self.root / 'resources').mkdir()
         (self.root / 'build').mkdir()
-        self.environment = patch.dict(os.environ, TEST_SECRETS)
+        environment = {name: value for name, value in os.environ.items() if name not in SIGN.PRIVATE}
+        environment['XDZIP_UPDATE_KEY_ID'] = SIGN.KEY_ID
+        self.environment = patch.dict(os.environ, environment, clear=True)
         self.environment.start()
         self.addCleanup(self.environment.stop)
-        for command, name, secret in (
-                ('public-key', 'update-trust.json', SIGN.PRIVATE[0]),
-                ('sparkle-public-key', 'sparkle-update-key.json', SIGN.PRIVATE[1])):
+        for index, (command, name) in enumerate((
+                ('public-key', 'update-trust.json'),
+                ('sparkle-public-key', 'sparkle-update-key.json'))):
             arguments = [str(self.tool), command, '--output', str(self.root / 'resources' / name)]
             if command == 'public-key':
                 arguments += ['--key-id', SIGN.KEY_ID]
-            subprocess.run(arguments, env=SIGN.clean_environment(secret), check=True, capture_output=True)
+            environment = SIGN.clean_environment(SIGN.PRIVATE[index], fixture=True)
+            subprocess.run(arguments, env=environment, check=True, capture_output=True)
         root_patch = patch.object(SIGN, 'ROOT', self.root)
         root_patch.start()
         self.addCleanup(root_patch.stop)
@@ -200,7 +201,7 @@ class ProductionSigningTests(unittest.TestCase):
         # Exact-byte mutations fail independently, even after successful signing.
         manifest = directory / 'new/release.json'
         manifest.write_bytes(manifest.read_bytes() + b' ')
-        tool = SIGN.Tool(directory / report_tool_path(), report['signer_sha256'])
+        tool = SIGN.Tool(directory / report_tool_path(), report['signer_sha256'], fixture=True)
         with self.assertRaisesRegex(SIGN.AdmissionError, 'compiled_signing_tool_failed'):
             tool.run(['verify', '--manifest', manifest, '--signature', directory / 'new/release.json.sig',
                       '--keyring', directory / 'resources/update-trust.json'])
@@ -381,22 +382,59 @@ class ProductionSigningTests(unittest.TestCase):
         self.assertTrue(all(value['signature_verified'] for value in report['signatures']))
 
     def test_check_only_derives_public_values_without_signing_payload(self):
-        tool = self.root / 'build' / self.tool.name
+        tool = self.root / 'build' / 'signing' / self.tool.name
+        tool.parent.mkdir()
         shutil.copy2(self.tool, tool)
         output = self.root / 'build/keys'
-        report = SIGN.check_only(tool, output)
+        stdout = io.StringIO()
+        with patch.dict(os.environ, TEST_PRODUCTION_ENV), redirect_stdout(stdout):
+            self.assertEqual(SIGN.main(['--check-only', '--output', str(output)]), 0)
+        report = json.loads(stdout.getvalue())
         self.assertFalse(report['signing_performed'])
         self.assertEqual(sorted(path.name for path in output.iterdir()), ['production-key-match.json'])
+        self.assertEqual(report, json.loads((output / 'production-key-match.json').read_bytes()))
 
-    def test_wrong_private_key_or_missing_or_wrong_key_id_prevents_all_signatures(self):
-        for name, value in ((SIGN.PRIVATE[0], '2c' * 32), (SIGN.PRIVATE[1], '2c' * 32),
-                            (SIGN.PRIVATE[0], ''), ('XDZIP_UPDATE_KEY_ID', 'other-key')):
-            with self.subTest(name=name, value_is_empty=not value):
-                directory, _ = self.prepare()
-                with patch.dict(os.environ, {name: value}), self.assertRaises(SIGN.AdmissionError):
-                    SIGN.sign_fixture(directory)
-                self.assertFalse(list(directory.rglob('*.sig')))
-                shutil.rmtree(directory)
+    def test_public_fixture_keys_are_distinct_from_the_committed_trust_roots(self):
+        def public_keys(directory):
+            ring = SIGN.load(directory / 'update-trust.json')
+            sparkle = SIGN.load(directory / 'sparkle-update-key.json')
+            return {sparkle['public_key'], *(key['public_key'] for key in ring['keys'])}
+
+        self.assertTrue(public_keys(self.root / 'resources').isdisjoint(public_keys(ROOT / 'resources')))
+
+    def test_key_match_cli_refuses_an_override_for_the_verifier(self):
+        output = self.root / 'build/keys'
+        with redirect_stderr(io.StringIO()), patch.object(SIGN, 'check_only') as verify, \
+                self.assertRaises(SystemExit) as error:
+            SIGN.main(['--check-only', '--output', str(output), '--tool', 'fixture-tool'])
+        self.assertEqual(error.exception.code, 2)
+        verify.assert_not_called()
+        self.assertFalse(output.exists())
+
+    def test_fixture_mode_refuses_production_key_environment_before_admitting_inputs(self):
+        directory, _ = self.prepare()
+        for name in SIGN.PRIVATE:
+            with self.subTest(name=name), patch.dict(os.environ, {name: 'test-placeholder'}), \
+                    patch.object(SIGN, 'prepared_inputs') as prepare, \
+                    self.assertRaisesRegex(SIGN.AdmissionError, 'production_keys_forbidden_in_fixture_mode'):
+                SIGN.sign_fixture(directory)
+            prepare.assert_not_called()
+        self.assertFalse(list(directory.rglob('*.sig')))
+
+    def test_missing_or_wrong_key_id_prevents_all_signatures(self):
+        directory, _ = self.prepare()
+        for value in ('', 'other-key'):
+            with self.subTest(value=value), patch.dict(os.environ, {'XDZIP_UPDATE_KEY_ID': value}), \
+                    self.assertRaisesRegex(SIGN.AdmissionError, 'production_key_id_mismatch'):
+                SIGN.sign_fixture(directory)
+        self.assertFalse(list(directory.rglob('*.sig')))
+
+    def test_key_verification_tool_refuses_signing_commands(self):
+        tool = SIGN.Tool(self.tool, SIGN.digest(self.tool))
+        with patch.object(SIGN.subprocess, 'run') as run, \
+                self.assertRaisesRegex(SIGN.AdmissionError, 'production_key_verification_only'):
+            tool.run(['sign'])
+        run.assert_not_called()
 
     def test_all_subprocesses_receive_only_required_key_and_no_publishing_authority(self):
         directory, _ = self.prepare()
@@ -417,6 +455,8 @@ class ProductionSigningTests(unittest.TestCase):
             self.assertEqual(keys, {SIGN.PRIVATE[0]} if command in ('public-key', 'sign') else
                              {SIGN.PRIVATE[1]} if command == 'sparkle-public-key' else set())
             self.assertNotIn(command, ('cargo', 'cmake', 'cc', 'cl'))
+            for name in keys:
+                self.assertEqual(environment[name], TEST_PRODUCTION_ENV[name])
 
     def test_changed_package_manifest_signer_or_public_resource_rejected_before_private_use(self):
         for name in ('new/xdzip-0.2.0-alpha.2-windows-x86_64-setup.exe', 'new/release.json',
@@ -541,18 +581,19 @@ class ProductionSigningTests(unittest.TestCase):
         self.assertEqual(retained.read_bytes(), original_failure)
 
     def test_key_match_failure_retains_public_json_and_does_not_overwrite(self):
-        tool = self.root / 'build' / self.tool.name
+        tool = self.root / 'build' / 'signing' / self.tool.name
+        tool.parent.mkdir()
         shutil.copy2(self.tool, tool)
         output = self.root / 'build/keys'
         stdout = io.StringIO()
         with patch.dict(os.environ, {SIGN.PRIVATE[0]: ''}), redirect_stdout(stdout):
-            self.assertEqual(SIGN.main(['--check-only', '--tool', str(tool), '--output', str(output)]), 1)
+            self.assertEqual(SIGN.main(['--check-only', '--output', str(output)]), 1)
         retained = output / 'production-key-match.json'
         self.assertEqual(json.loads(retained.read_bytes()), json.loads(stdout.getvalue()))
         self.assertEqual(json.loads(retained.read_bytes())['error'], 'signing_key_missing_or_invalid')
         original = retained.read_bytes()
         with redirect_stdout(io.StringIO()):
-            self.assertEqual(SIGN.main(['--check-only', '--tool', str(tool), '--output', str(output)]), 1)
+            self.assertEqual(SIGN.main(['--check-only', '--output', str(output)]), 1)
         self.assertEqual(retained.read_bytes(), original)
 
     def test_failure_record_never_calls_tools_or_git_and_rejects_unsafe_paths(self):

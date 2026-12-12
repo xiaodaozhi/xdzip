@@ -577,8 +577,8 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--qt-prefix',type=Path,required=True)
     parser.add_argument('--output',type=Path,required=True)
-    parser.add_argument('--production-trust',action='store_true',help='Retain committed public trust and use separately signed inputs')
-    parser.add_argument('--prepare',action='store_true',help='Build unsigned production fixtures without installing or signing')
+    parser.add_argument('--production-trust',action='store_true',help='Replay existing signed fixtures that use the committed public trust roots')
+    parser.add_argument('--prepare',action='store_true',help='Build unsigned diagnostic inputs for inspection')
     args=parser.parse_args()
     if (sys.platform!='darwin' or platform.machine()!=macos_arch() or os.environ.get('CI')!='true' or
         os.environ.get('GITHUB_ACTIONS')!='true' or os.environ.get('RUNNER_ENVIRONMENT')!='github-hosted'):
@@ -626,7 +626,7 @@ def main():
         products,signing,sdk=prepare(output,qt,session,name,args.production_trust)
         if args.prepare:
             production_prepared(output,products,signing)
-            print('Unsigned production-trust Mac fixtures prepared; independent protected signing is required')
+            print('Prepared unsigned diagnostic inputs with the committed public trust roots')
             return
     # Explicitly register the owned, formal Alternate product during preparation.
     # Restore its defined pre-mutation Viewer, not an invented missing handler.

@@ -58,13 +58,9 @@ macOS 的应用 ZIP、DMG 与通知材料必须在同一已部署、签名的临
 
 签名作业在 `release-signing` 环境中为已验证的应用归档和更新清单签名。独立发布作业也需要该环境审批，公开前核对签名并重新下载草稿附件。最后由只读作业下载公开附件，与已签名工件核对。各作业均使用同一冻结提交及同一次运行生成的工件。
 
-[生产更新验收](../../../.github/workflows/production-update-acceptance.yml)是另一个仅手动执行、固定 `main` 和 `contents: read` 的入口，使用同一 `release-signing` 环境及其所有者审批，不调用 Release 工作流，也不创建标签、草稿或发行。先在无秘密步骤编译工具，再在独立步骤派生已有私钥对应的公钥，与本次提交中的两份公钥和公开 key ID 严格比较；条目存在不能代替匹配成功。三平台私有旧版 200 与新版 201 保留生产公钥，构建不接收秘密。签名步骤仅接受本次源码提交、私有产品身份及完整哈希绑定的固定候选，随后在无秘密进程中执行原生升级、失败恢复和普通重启。没有任意输入清单、资产、远端工件或发布参数。
+[核对生产更新密钥](../../../.github/workflows/production-update-acceptance.yml)。从 `main` 手动运行。独立作业按锁定依赖构建校验工具，在受保护的 `release-signing` 环境中核对派生出的两套公钥和配置的密钥 ID 是否与已提交的信任根一致，并保留公开 JSON 回执。
 
-macOS 在无秘密的工具链准备步骤中一次安装 `rust-toolchain.toml` 声明的 `rustfmt` 和 `clippy`，再执行归档准入测试。测试密钥更新回归也覆盖该准备和准入流程；它不使用或验证生产私钥。
-
-选择 `dependencies=auto` 时，原生作业可复用本仓库测试密钥更新工作流在 `main` 上成功的平台作业留下的匹配 Qt Network 库。依赖准备步骤使用 Actions 读取权限核对来源和归档摘要，再用当前 SDK 和本轮原生探针验证该库。工件不可用或被拒绝时回退到源码构建。选择 `dependencies=cold` 可强制从源码编译。复用范围仅限这个工具链依赖，签名候选和验收记录均由本轮生产验收生成。
-
-生产验收的安装包、原始清单、签名、appcast 和应用仅留在一次性 runner 内，不上传；有界收集器只上传明确允许的日志、状态、身份及哈希记录，并拒绝签名附件误入结果槽。生产密钥匹配、签名验证、实际安装及人工桌面验收分别记录。macOS 使用原生 Apple Silicon 和 Intel 和实际 `SUPublicEDKey` 核对；Windows Server 的夹具仍不代替 Windows 11 人工验收。此流程不会读取 GitHub Secret 的值到本地，也不授权发布。
+[原生更新回归](../../../.github/workflows/update-regression.yml)使用隔离测试密钥验证各平台的升级、失败恢复和重启。专用 Release 工作流为已核验的发行附件签名。分别记录生产密钥核对和原生安装的结果。
 
 `prepare-release.py --require-update-signature` 在缺少任一密钥、签名或原生归档元数据时停止；`publish-release.py` 独立复验清单、同候选 feed 与归档后才上传。签名、appcast 和状态附件均进入完整 SHA256SUMS。已有公开版本不补传或替换这些新附件。
 

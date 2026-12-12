@@ -259,48 +259,8 @@ class WorkflowTests(unittest.TestCase):
                          if step.get('name') == 'Check update fixture contracts before native dependencies')
         self.assertLess(preflight, dependency_step)
         self.assertIn('scripts/check-system-proxy-fixture.py', intel_update['steps'][preflight]['run'])
-        production = self.workflows['production-update-acceptance.yml']
-        platforms = production['on']['workflow_dispatch']['inputs']['platform']
-        self.assertEqual(platforms['default'], 'all')
-        self.assertEqual(set(platforms['options']), {'all', 'windows-linux', 'windows', 'linux', 'macos', 'macos-intel'})
-        self.assertIn("inputs.platform == 'windows-linux'", production['jobs']['windows']['if'])
-        self.assertIn("inputs.platform == 'windows-linux'", production['jobs']['linux']['if'])
-        self.assertNotIn('windows-linux', production['jobs']['macos']['if'])
-        self.assertNotIn('windows-linux', production['jobs']['macos_intel']['if'])
-        dependencies = production['on']['workflow_dispatch']['inputs']['dependencies']
-        self.assertEqual(dependencies['default'], 'auto')
-        self.assertEqual(dependencies['options'], ['auto', 'cold'])
-        windows_production = production['jobs']['windows']
-        preparation = next(step['run'] for step in windows_production['steps']
-                           if step.get('name') == 'Prepare native tools and Qt without signing authority')
-        self.assertLess(preparation.index('Enter-VsDevShell'), preparation.index('aqt install-qt'))
-        for name in ('perl', 'nmake', 'cmake', 'ninja'):
-            self.assertIn("'" + name + "'", preparation)
-        for name in ('windows', 'macos', 'macos_intel', 'linux'):
-            job = production['jobs'][name]
-            self.assertEqual(job['permissions'], {'contents': 'read', 'actions': 'read'})
-            prepare_network = next(i for i, step in enumerate(job['steps']) if 'Qt Network without signing authority' in step.get('name', ''))
-            sign = next(i for i, step in enumerate(job['steps']) if 'sign-production-update-fixtures.py' in step.get('run', ''))
-            self.assertLess(prepare_network, sign)
-            self.assertEqual(job['steps'][prepare_network]['env']['GITHUB_TOKEN'], '${{ github.token }}')
-            self.assertNotIn('secrets.', repr(job['steps'][prepare_network]))
-            self.assertNotIn('--publish', repr(job))
-        self.assertNotIn('actions', production['permissions'])
         image = (ROOT/'tests/fixtures/native/update-qt-build.Dockerfile').read_text(encoding='utf-8')
         self.assertIn('libnautilus-extension-dev', image)
-        intel_production = production['jobs']['macos_intel']
-        self.assertEqual(production['jobs']['keys']['if'], "${{ github.ref == 'refs/heads/main' }}")
-        self.assertEqual(intel_production['runs-on'], 'macos-15-intel')
-        self.assertEqual(intel_production['needs'], 'keys')
-        self.assertEqual(intel_production['environment'], 'release-signing')
-        steps = intel_production['steps']
-        signers = [step for step in steps if 'sign-production-update-fixtures.py' in step.get('run', '')]
-        self.assertEqual(len(signers), 1)
-        self.assertIn('secrets.XDZIP_UPDATE_SIGNING_KEY_HEX', repr(signers[0]['env']))
-        for step in steps:
-            if step is not signers[0]:
-                self.assertNotIn('secrets.', repr(step))
-        self.assertIn('evidence-macos-intel/*', steps[-1]['with']['path'])
         sign_steps = '\n'.join(step.get('run', '') for step in workflow['jobs']['sign']['steps'])
         self.assertIn('sign-macos-update.py --directory build/packages --architecture x86_64', sign_steps)
         self.assertIn('--require-update-signature --include-intel', sign_steps)
@@ -334,6 +294,45 @@ class WorkflowTests(unittest.TestCase):
         stability = self.workflows['browser-stability.yml']
         self.assertEqual(set(stability['on']), {'workflow_dispatch'})
         self.assertIn('-BrowserStability', '\n'.join(step.get('run', '') for step in stability['jobs']['repeat']['steps']))
+
+    def test_production_update_keys_only_reach_the_independent_verification_step(self):
+        production = self.workflows['production-update-acceptance.yml']
+        self.assertEqual(set(production['on']), {'workflow_dispatch'})
+        self.assertEqual(production['permissions'], {'contents': 'read'})
+        self.assertEqual(set(production['jobs']), {'keys'})
+        keys = production['jobs']['keys']
+        self.assertEqual(keys['if'], "${{ github.ref == 'refs/heads/main' }}")
+        self.assertEqual(keys['environment'], 'release-signing')
+        self.assertNotIn('env', keys)
+        self.assertNotIn('env', production)
+        checkout, build, match, evidence = keys['steps']
+        self.assertEqual(checkout['with'], {
+            'ref': '${{ github.sha }}', 'persist-credentials': 'false',
+        })
+        self.assertIn('cargo build --locked --target-dir build/signing', build['run'])
+        self.assertEqual(match['run'],
+                         'python3 scripts/sign-production-update-fixtures.py '
+                         '--check-only --output build/production-update/keys')
+        self.assertEqual(match['env'], {
+            'XDZIP_UPDATE_KEY_ID': '${{ vars.XDZIP_UPDATE_KEY_ID }}',
+            'XDZIP_UPDATE_SIGNING_KEY_HEX': '${{ secrets.XDZIP_UPDATE_SIGNING_KEY_HEX }}',
+            'XDZIP_SPARKLE_SIGNING_KEY_HEX': '${{ secrets.XDZIP_SPARKLE_SIGNING_KEY_HEX }}',
+        })
+        for step in (checkout, build, evidence):
+            self.assertNotIn('secrets.', repr(step))
+        self.assertTrue(evidence['uses'].startswith('actions/upload-artifact@'))
+        self.assertEqual(evidence['with']['path'],
+                         'build/production-update/keys/production-key-match.json')
+        self.assertEqual(production['on']['workflow_dispatch'], '')
+
+        native = self.workflows['update-regression.yml']
+        self.assertEqual(set(native['jobs']), {'windows', 'linux', 'macos', 'macos_intel'})
+        self.assertEqual(native['on']['workflow_dispatch']['inputs']['platform']['default'], 'all')
+        self.assertNotIn('secrets.', repr(native))
+        for job in native['jobs'].values():
+            self.assertNotIn('environment', job)
+            self.assertNotIn('--production-trust', repr(job))
+        self.assertIn('Check production-signing admission with test keys only', repr(native))
 
     def test_candidate_network_probe_excludes_release_build_and_downstream_jobs(self):
         workflow = self.workflows['release.yml']
