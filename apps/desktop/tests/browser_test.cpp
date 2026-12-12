@@ -792,33 +792,38 @@ class BrowserTest : public BrowserRequestTests {
         QVERIFY(document->dirty());
         QTRY_VERIFY(document->canSave());
         QSignalSpy saved(document, &EntryViewDocument::saveFinished);
-        QVERIFY(document->save("first draft"));
+        QVERIFY(editor->setProperty("text", "first draft"));
+        QVERIFY(document->save());
         QTRY_COMPARE(saved.size(), 1);
         QVERIFY(saved.at(0).at(0).toBool());
         QTRY_VERIFY(controller->ready() && !controller->busy() &&
                     !controller->archiveMutationPending());
         QVERIFY(!document->dirty());
+        const auto second = QStringLiteral("second\u00a0draft\u2028next line");
+        QVERIFY(editor->setProperty("text", second));
         document->setDirty(true);
-        QVERIFY(document->save("second draft"));
+        QVERIFY(document->save());
         QTRY_COMPARE(saved.size(), 2);
         QVERIFY(saved.at(1).at(0).toBool());
         QTRY_VERIFY(controller->ready() && !controller->busy() &&
                     !controller->archiveMutationPending());
         document->openAssociated();
-        QTRY_COMPARE(external, QByteArray("second draft"));
+        QTRY_COMPARE(external, second.toUtf8());
         QTRY_VERIFY(!controller->busy());
         const auto exported = fixture.filePath("exported.txt");
         QVERIFY(controller->writeEntryDocument(document, exported, false));
         QTRY_VERIFY(!document->busy());
         QFile output(exported);
         QVERIFY(output.open(QIODevice::ReadOnly));
-        QCOMPARE(output.readAll(), QByteArray("second draft"));
+        QCOMPARE(output.readAll(), second.toUtf8());
         output.close();
         QVERIFY(controller->writeEntryDocument(document, path, true));
         QTRY_VERIFY(!document->busy() && !controller->busy());
         QVERIFY(!document->message().isEmpty());
+        QVERIFY(editor->setProperty("text", QString(u'a') + QChar{0}));
         document->setDirty(true);
-        QVERIFY(document->save(QString(u'a') + QChar{0}));
+        QTRY_VERIFY(document->canSave());
+        QVERIFY(document->save());
         QTRY_COMPARE(saved.size(), 3);
         QVERIFY(!saved.at(2).at(0).toBool());
         QVERIFY(document->dirty());
@@ -998,7 +1003,7 @@ class BrowserTest : public BrowserRequestTests {
         }
         QVERIFY(QMetaObject::invokeMethod(viewer, "openFind", Q_ARG(bool, false)));
         QVERIFY(!viewer->property("findVisible").toBool());
-        QVERIFY(!document->save("not ready"));
+        QVERIFY(!document->save());
         QCOMPARE(document->replaceMatches("not ready", true), -1);
         QElapsedTimer heartbeat;
         heartbeat.start();

@@ -255,7 +255,7 @@ Window {
             if (choice !== 2) root.decideClose(choice === 1);
             else {
                 root.closeAfterSave = true;
-                if (!root.document.save(editor.text) && root.closeAfterSave) {
+                if (!root.document.save() && root.closeAfterSave) {
                     root.closeAfterSave = false;
                     root.decideClose(false);
                 }
@@ -266,7 +266,7 @@ Window {
         objectName: "entrySaveShortcut"
         sequence: StandardKey.Save
         enabled: root.document.canSave
-        onActivated: root.document.save(editor.text)
+        onActivated: root.document.save()
     }
     Shortcut {
         objectName: "entryFindShortcut"
@@ -423,14 +423,14 @@ Window {
                         asset: "entry-export"; text: qsTrId("entryView.export")
                         objectName: "entryExport"
                         enabled: root.document.fileAvailable && !root.document.busy && !root.document.reflowing
-                        onClicked: root.document.exportToDisk(editor.text, root)
+                        onClicked: root.document.exportToDisk(root)
                     }
                     ViewerButton {
                         visible: root.document.writable
                         objectName: "entrySave"
                         asset: "entry-save"; text: qsTrId("entryView.save")
                         enabled: root.document.canSave
-                        onClicked: root.document.save(editor.text)
+                        onClicked: root.document.save()
                     }
                     ViewerButton {
                         id: more

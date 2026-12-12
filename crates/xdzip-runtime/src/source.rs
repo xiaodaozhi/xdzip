@@ -128,6 +128,35 @@ pub(crate) fn numbered_volume_name(name: &str) -> Option<(&str, &str)> {
 }
 
 impl Source {
+    pub fn authenticate(
+        &mut self,
+        size: u64,
+        digest: &str,
+        control: &xdzip_codec_api::Cancellation,
+    ) -> Result<(), ScanError> {
+        use sha2::{Digest, Sha256};
+
+        if self.length() != size {
+            return Err(ScanError::SourceChanged);
+        }
+        let mut hash = Sha256::new();
+        let mut chunk = [0; 64 * 1024];
+        loop {
+            control.check()?;
+            let count = self.read(&mut chunk).map_err(|_| ScanError::Io)?;
+            if count == 0 {
+                break;
+            }
+            hash.update(&chunk[..count]);
+        }
+        if self.position != size || format!("{:x}", hash.finalize()) != digest {
+            return Err(ScanError::SourceChanged);
+        }
+        self.validate()?;
+        self.position = 0;
+        Ok(())
+    }
+
     fn reopen_part(&self, path: &Path) -> io::Result<File> {
         if let Some(directory) = &self.volume_directory {
             directory.open_part(path.file_name().ok_or(io::ErrorKind::InvalidInput)?)
@@ -175,7 +204,7 @@ impl Source {
         let mut magic = [0; 4];
         let cabinet = file.read_exact(&mut magic).is_ok() && &magic == b"MSCF";
         file.seek(SeekFrom::Start(0)).map_err(|_| ScanError::Io)?;
-        if cabinet {
+        if cabinet && !crate::formats::recognized_tar(&mut file, control)? {
             let (cabinets, directory) =
                 crate::source_cab::discover(path, &mut file, &version, directory, control)?;
             let mut parts = Vec::new();

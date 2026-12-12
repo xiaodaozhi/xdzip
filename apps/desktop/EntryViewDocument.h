@@ -128,8 +128,8 @@ class EntryViewDocument : public QObject {
     }
     QString readOnlyReason() const;
     Q_INVOKABLE void setDirty(bool dirty);
-    Q_INVOKABLE bool save(const QString &text);
-    Q_INVOKABLE void exportToDisk(const QString &text, QWindow *owner);
+    Q_INVOKABLE bool save();
+    Q_INVOKABLE void exportToDisk(QWindow *owner);
     Q_INVOKABLE void openAssociated();
     Q_INVOKABLE void page(bool forward);
     qint64 findCount() const;
@@ -174,7 +174,7 @@ class EntryViewDocument : public QObject {
     void failLoading(const QString &error);
     void finishLoading(bool internal, bool ready);
     void prepareInitialTextLayout(QTextDocument *reusable = nullptr);
-    bool prepareDraft(const QString &text);
+    bool prepareDraft();
     void showPage(qsizetype index, QString text);
     void readPage(qsizetype index);
     void readFindPage(qsizetype page, qint64 index);

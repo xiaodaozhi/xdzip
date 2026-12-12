@@ -33,6 +33,7 @@
       "reason": "关闭未保存的文本时使用现有确认内容与底栏的固定尺寸和字号"
     },
     "EntryViewerWindow": {
+      "text_submission_policy": "保存和导出已编辑文本读取当前编辑器的原始字符。Qt 无法区分的 Unicode 段落分隔符内容以只读显示，仍可按原字节导出。原有窗口尺寸、密度及设计入口适用。",
       "parent": "Window",
       "role": "entry-viewer",
       "width": "root.clientWidth + (linuxFrame.wayland ? 0 : 2 * root.shadowMargin)",

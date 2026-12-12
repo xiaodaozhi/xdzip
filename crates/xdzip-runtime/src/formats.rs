@@ -274,6 +274,10 @@ pub(crate) fn detect(
             0xfd2fb528 => compressed_format(source, control, Filter::Zstd, Format::Zstd)?,
             _ => return Err(ScanError::Unsupported),
         }
+    } else if (magic[..3] == *b"BZh" || matches!(&magic[..4], b"LZIP" | b"MSCF"))
+        && recognized_tar(source, control)?
+    {
+        Format::Tar
     } else if magic[..3] == *b"BZh" {
         compressed_format(source, control, Filter::Bzip2, Format::Bzip2)?
     } else if magic[..4] == *b"LZIP" {

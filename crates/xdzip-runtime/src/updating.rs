@@ -59,7 +59,7 @@ pub(crate) struct Job {
     operation: Operation,
 }
 enum Operation {
-    Add,
+    Add(Option<Vec<xdzip_io::InputSelection>>),
     Move(moving::Moves),
     Edit(entries::Edit),
     Replace { index: usize, content: Vec<u8> },
@@ -74,7 +74,9 @@ impl Job {
                 .map(|row| std::mem::size_of::<Entry>() + row.metadata_capacity())
                 .sum::<usize>()
             + match &self.operation {
-                Operation::Add => 0,
+                Operation::Add(selection) => selection.as_ref().map_or(0, |s| {
+                    s.capacity() * std::mem::size_of::<xdzip_io::InputSelection>()
+                }),
                 Operation::Move(moves) => moves.bytes(),
                 Operation::Edit(edit) => edit.bytes(),
                 Operation::Replace { content, .. } => content.capacity(),
@@ -162,9 +164,18 @@ impl Archive {
             operation: Operation::Replace { index, content },
         })
     }
+    #[cfg(test)]
     pub(crate) fn update_job(
         &self,
         options: Options,
+        cancel: &Cancellation,
+    ) -> Result<Job, &'static str> {
+        self.update_selected_job(options, None, cancel)
+    }
+    pub(crate) fn update_selected_job(
+        &self,
+        options: Options,
+        selection: Option<Vec<xdzip_io::InputSelection>>,
         cancel: &Cancellation,
     ) -> Result<Job, &'static str> {
         if !options.bounded() {
@@ -187,13 +198,13 @@ impl Archive {
             options,
             prefix,
             session: self.key.session.get(),
-            operation: Operation::Add,
+            operation: Operation::Add(selection),
         })
     }
 }
 pub(crate) fn initial(job: &Job, id: u64) -> Snapshot {
     let kind = match &job.operation {
-        Operation::Add => TaskKind::Update,
+        Operation::Add(_) => TaskKind::Update,
         Operation::Move(_) => TaskKind::Move,
         Operation::Edit(edit) => edit.kind(),
         Operation::Replace { .. } => TaskKind::ReplaceText,
@@ -211,6 +222,7 @@ fn initial_for(
     let mut snapshot = creation::initial(
         &creation::Job {
             target_identity: None,
+            input_selection: None,
             options: creation::Options {
                 inputs: vec![],
                 target: path.parent().unwrap_or(path).to_string_lossy().into(),
@@ -471,15 +483,17 @@ pub(crate) fn run(mut job: Job, id: u64, control: &Control, publish: &mut dyn Fn
         job.source.validate().map_err(|_| "source_changed")?;
         workspace = Some(authority.workspace(id).map_err(output)?);
         let w = workspace.as_mut().expect("created workspace");
-        let tree = if matches!(job.operation, Operation::Add) {
-            let tree = InputTree::scan_for_named_archive(
+        let tree = if let Operation::Add(selection) = &job.operation {
+            let tree = InputTree::scan_selected_for_archive(
                 &job.options
                     .inputs
                     .iter()
                     .map(PathBuf::from)
                     .collect::<Vec<_>>(),
+                selection.as_deref(),
                 vec![w.input_exclusion()],
                 &stopped,
+                true,
             )
             .map_err(|e| e.code())?;
             if tree.contains_identity(authority.version().identity) {

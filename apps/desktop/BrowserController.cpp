@@ -1109,9 +1109,9 @@ void BrowserController::revealArchiveLocation() {
         emit changed();
     }
     const QFileInfo source(m_sourcePath);
-    const auto folder = QUrl::fromLocalFile(source.absolutePath());
+    const auto folder = source.absolutePath();
     const auto openFolder = [this, folder, session = m_session] {
-        if (m_session == session && !QDesktopServices::openUrl(folder)) {
+        if (m_session == session && !openOutputDirectory(folder)) {
             m_toolbarError = qtTrId("desktop.cannotRevealArchive");
             emit changed();
         }
@@ -1550,10 +1550,9 @@ void BrowserController::openOutput(const QString &id) {
         return;
     }
     if (!task.isEmpty())
-        QDesktopServices::openUrl(
-            QUrl::fromLocalFile(task.value("creating").toBool()
-                                    ? QFileInfo(task.value("target").toString()).absolutePath()
-                                    : task.value("target").toString()));
+        openOutputDirectory(task.value("creating").toBool()
+                                ? QFileInfo(task.value("target").toString()).absolutePath()
+                                : task.value("target").toString());
 }
 bool BrowserController::openTemporaryOutput(quint64 id) {
     auto it = m_tasks.find(id);
@@ -2038,6 +2037,9 @@ void BrowserController::submitPrepared(xdzip::reader::Command command, Result re
                     : m_result.isExtractionTask()                ? qtTrId("ui.8cf09709f8f6")
                     : m_result.kind == RequestKind::Preflight    ? qtTrId("ui.d37d23d13df0")
                                                                  : qtTrId("ui.5126629edae6");
+    if (command.kind == xdzip::reader::CommandKind::Create ||
+        command.kind == xdzip::reader::CommandKind::Update)
+        xdzip::reader::freeze_input_selection(command);
     m_waiting.emplace(std::move(command));
     m_admissionAttempts = 0;
     attemptSubmission();
@@ -2282,7 +2284,7 @@ void BrowserController::receiveTaskUpdate(const xdzip::reader::Event &event) {
         emit changed();
     }
     if (terminal && m_openAfterTasks.remove(t.id) && status == "succeeded" && !t.creating)
-        QDesktopServices::openUrl(QUrl::fromLocalFile(eventText(t.target)));
+        openOutputDirectory(eventText(t.target));
     emit tasksChanged();
 }
 
@@ -2807,8 +2809,7 @@ void BrowserController::receive(const xdzip::reader::Event &event) {
             const auto existing = m_tasks.value(event.task.id);
             if (existing.value("terminal").toBool()) {
                 if (existing.value("status") == "succeeded" && !existing.value("creating").toBool())
-                    QDesktopServices::openUrl(
-                        QUrl::fromLocalFile(existing.value("target").toString()));
+                    openOutputDirectory(existing.value("target").toString());
             } else
                 m_openAfterTasks.insert(event.task.id);
         }

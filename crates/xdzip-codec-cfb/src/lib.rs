@@ -183,10 +183,15 @@ impl PayloadReader for Payload {
             if &record.entry != entry {
                 return Err(DecodeError::Integrity);
             }
-            let locator = record.locator.as_ref().ok_or(DecodeError::Unsupported)?;
             if !entry.payload_supported() {
                 return Err(DecodeError::Unsupported);
             }
+            // An admitted storage is an explicit directory with no stream.
+            // Its record and storage tree were already verified on opening.
+            if entry.directory && entry.size == 0 && record.locator.is_none() {
+                return Ok(());
+            }
+            let locator = record.locator.as_ref().ok_or(DecodeError::Integrity)?;
             let mut remaining = locator.size;
             for &sector in &locator.sectors {
                 control.check().map_err(decode_error)?;
@@ -523,9 +528,15 @@ fn walk_tree(
             path.push('/');
         }
         path.push_str(&entry.name);
-        raw_names = raw_names.checked_add(path.len()).ok_or(ScanError::Limit)?;
-        if path.len() > limits.name_bytes || raw_names > limits.total_name_bytes {
+        let full_name_len = path.len() + usize::from(entry.kind == 1);
+        raw_names = raw_names
+            .checked_add(full_name_len)
+            .ok_or(ScanError::Limit)?;
+        if full_name_len > limits.name_bytes || raw_names > limits.total_name_bytes {
             return Err(ScanError::Limit);
+        }
+        if entry.kind == 1 {
+            path.push('/');
         }
         let warning = entry.name_warning || names::suspicious(&path, entry.kind == 1);
         let id = EntryId::try_from(records.len() as u64 + 1).map_err(|_| ScanError::Limit)?;
@@ -573,6 +584,7 @@ fn walk_tree(
             locator,
         });
         if entry.kind == 1 {
+            path.pop();
             pending.push(Action::RestorePath(parent_len));
             pending.push(Action::Visit(entry.child));
         } else {
@@ -1024,15 +1036,23 @@ mod tests {
                 },
             )
         };
-        let rows = scan(3, 16).unwrap();
+        let rows = scan(3, 17).unwrap();
         assert_eq!(
             rows.iter()
                 .map(|row| row.display_name.as_str())
                 .collect::<Vec<_>>(),
-            ["dir", "dir/hello", "last"]
+            ["dir/", "dir/hello", "last"]
         );
-        assert_eq!(scan(2, 16), Err(ScanError::Limit));
-        assert_eq!(scan(3, 15), Err(ScanError::Limit));
+        assert_eq!(scan(2, 17), Err(ScanError::Limit));
+        assert_eq!(scan(3, 16), Err(ScanError::Limit));
+        let mut source = Cursor::new(&bytes);
+        let cancel = Cancellation::default();
+        let mut payload = CfbCodec.open_payload(&mut source, &rows, &cancel).unwrap();
+        let mut sink = Sink(Vec::new());
+        payload.decode(&rows[0], &mut sink, &cancel).unwrap();
+        assert!(sink.0.is_empty());
+        payload.decode(&rows[1], &mut sink, &cancel).unwrap();
+        assert_eq!(sink.0, b"world");
     }
 
     #[test]

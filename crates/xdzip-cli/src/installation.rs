@@ -679,27 +679,49 @@ pub fn setup(matches: &ArgMatches) -> Result<Response> {
     };
     let entry = bin.join(executable("xdzip"));
     let registration = bin.join(REGISTRATION);
-    if matches.get_flag("remove") {
+    let removing = matches.get_flag("remove");
+    if !removing {
+        ensure_directory(&bin)?;
+    }
+    let _registration_lock = UpdateLock::acquire_named(&bin, ".xdzip-setup.lock")?;
+    if removing {
         let own = read_json(&registration)?;
-        if own["product"] != "xdzip" || own["launcher_sha256"].as_str() != Some(&digest(&entry)?) {
+        let destination = match own["kind"].as_str() {
+            Some("desktop") => own["executable"].as_str(),
+            Some("managed") => own["root"].as_str(),
+            _ => None,
+        };
+        if own["schema_version"] != 1
+            || own["product"] != "xdzip"
+            || !destination.is_some_and(|path| Path::new(path).is_absolute())
+            || !own["launcher_sha256"].as_str().is_some_and(|hash| {
+                hash.len() == 64 && hash.bytes().all(|byte| byte.is_ascii_hexdigit())
+            })
+        {
             return Err("command_conflict".into());
         }
-        xdzip_io::Grant::for_creation(&bin).map_err(|_| Failure::new("unsafe_target"))?;
         // Only exact, previously hashed registration files are removed. Payload
         // versions and user data are deliberately retained for active processes.
-        let retained: Option<PathBuf> = match fs::remove_file(&entry) {
-            Ok(()) => None,
-            Err(error) => {
-                #[cfg(windows)]
-                {
-                    if error.kind() != std::io::ErrorKind::PermissionDenied {
+        let retained: Option<PathBuf> = if !exists_leaf(&entry)? {
+            None
+        } else {
+            if own["launcher_sha256"].as_str() != Some(&digest(&entry)?) {
+                return Err("command_conflict".into());
+            }
+            match fs::remove_file(&entry) {
+                Ok(()) => None,
+                Err(error) => {
+                    #[cfg(windows)]
+                    {
+                        if error.kind() != std::io::ErrorKind::PermissionDenied {
+                            return Err(error.into());
+                        }
+                        Some(retire_launcher(&bin, &entry, &own["launcher_sha256"])?)
+                    }
+                    #[cfg(not(windows))]
+                    {
                         return Err(error.into());
                     }
-                    Some(retire_launcher(&bin, &entry, &own["launcher_sha256"])?)
-                }
-                #[cfg(not(windows))]
-                {
-                    return Err(error.into());
                 }
             }
         };
@@ -710,21 +732,44 @@ pub fn setup(matches: &ArgMatches) -> Result<Response> {
             "Command registration removed.".into(),
         ));
     }
-    if exists_leaf(&entry)? || exists_leaf(&registration)? {
+    if exists_leaf(&entry)? {
         return Err("command_conflict".into());
     }
-    ensure_directory(&bin)?;
-    #[cfg(windows)]
-    cleanup_retired(&bin)?;
+    let pending = exists_leaf(&registration)?
+        .then(|| read_json(&registration))
+        .transpose()?;
     let exe = std::env::current_exe()?;
     let context = context()?;
-    let mut record = json!({"schema_version":1,"product":"xdzip"});
-    let launcher;
-    match context {
-        Context::Desktop(gui, _) => {
+    let launcher = exe
+        .parent()
+        .ok_or("invalid_payload")?
+        .join(executable("xdzip-launcher"));
+    let bytes = read_bytes(&launcher, 128 * 1024 * 1024)?;
+    let mut record = json!({
+        "schema_version":1,"product":"xdzip",
+        "launcher_sha256":format!("{:x}", Sha256::digest(&bytes)),
+    });
+    match &context {
+        Context::Desktop(..) => {
             record["kind"] = json!("desktop");
             record["executable"] = json!(exe);
-            launcher = exe.parent().unwrap().join(executable("xdzip-launcher"));
+        }
+        Context::Managed(installed) => {
+            record["kind"] = json!("managed");
+            record["root"] = json!(installed);
+        }
+        Context::Portable => {
+            record["kind"] = json!("managed");
+            record["root"] = json!(root);
+        }
+    }
+    if pending.as_ref().is_some_and(|pending| pending != &record) {
+        return Err("command_conflict".into());
+    }
+    #[cfg(windows)]
+    cleanup_retired(&bin)?;
+    match context {
+        Context::Desktop(gui, _) => {
             let state = ensure_directory(&data_root()?)?;
             write_json(
                 &state.join("desktop.json"),
@@ -732,41 +777,54 @@ pub fn setup(matches: &ArgMatches) -> Result<Response> {
                 true,
             )?;
         }
-        Context::Managed(ref installed) => {
-            record["kind"] = json!("managed");
-            record["root"] = json!(installed);
-            launcher = exe.parent().unwrap().join(executable("xdzip-launcher"));
-        }
+        Context::Managed(..) => (),
         Context::Portable => {
             ensure_directory(&root)?;
-            if exists_leaf(&root.join("installation.json"))? {
-                return Err("command_conflict".into());
-            }
+            let _install_lock = UpdateLock::acquire(&root)?;
+            let marker = root.join("installation.json");
+            let pointer = root.join(POINTER);
             let source = exe
                 .parent()
                 .and_then(Path::parent)
                 .ok_or("invalid_payload")?;
-            let (runtime, identity) = install_version(&root, source)?;
-            write_json(
-                &root.join("installation.json"),
-                &json!({"schema_version":1,"product":"xdzip","component":"cli","install_id":random_id()?}),
-                false,
-            )?;
-            write_json(
-                &root.join(POINTER),
-                &json!({"schema_version":1,"runtime":runtime,"identity":identity}),
-                false,
-            )?;
-            record["kind"] = json!("managed");
-            record["root"] = json!(root);
-            launcher = source.join("bin").join(executable("xdzip-launcher"));
+            let registered = exists_leaf(&marker)?;
+            if registered {
+                let identity = read_json(&marker)?;
+                if identity["schema_version"] != 1
+                    || identity["product"] != "xdzip"
+                    || identity["component"] != "cli"
+                {
+                    return Err("command_conflict".into());
+                }
+            } else if exists_leaf(&pointer)? {
+                return Err("command_conflict".into());
+            }
+            if exists_leaf(&pointer)? {
+                if current_identity(&root)? != payload(source)?.identity {
+                    return Err("command_conflict".into());
+                }
+            } else {
+                let (runtime, identity) = install_version(&root, source)?;
+                if !registered {
+                    write_json(
+                        &marker,
+                        &json!({"schema_version":1,"product":"xdzip","component":"cli","install_id":random_id()?}),
+                        false,
+                    )?;
+                }
+                write_json(
+                    &pointer,
+                    &json!({"schema_version":1,"runtime":runtime,"identity":identity}),
+                    false,
+                )?;
+            }
         }
     }
-    let bytes = read_bytes(&launcher, 128 * 1024 * 1024)?;
-    record["launcher_sha256"] = json!(format!("{:x}", Sha256::digest(&bytes)));
     // Sidecar is committed first; an interrupted registration cannot expose a
     // launcher that resolves an unknown or partially written runtime pointer.
-    write_json(&registration, &record, false)?;
+    if pending.is_none() {
+        write_json(&registration, &record, false)?;
+    }
     atomic(&entry, &bytes, false, true)?;
     let on_path = std::env::var_os("PATH")
         .is_some_and(|paths| std::env::split_paths(&paths).any(|p| p == bin));
@@ -791,6 +849,9 @@ pub struct UpdateLock {
 }
 impl UpdateLock {
     pub fn acquire(root: &Path) -> Result<Self> {
+        Self::acquire_named(root, "update.lock")
+    }
+    fn acquire_named(root: &Path, name: &str) -> Result<Self> {
         xdzip_io::Grant::for_creation(root).map_err(|_| Failure::new("unsafe_installation"))?;
         let mut options = fs::OpenOptions::new();
         options.read(true).write(true).create(true);
@@ -804,7 +865,7 @@ impl UpdateLock {
             use std::os::windows::fs::OpenOptionsExt;
             options.custom_flags(0x00200000);
         }
-        let file = options.open(root.join("update.lock"))?;
+        let file = options.open(root.join(name))?;
         #[cfg(windows)]
         {
             use std::os::windows::fs::MetadataExt;

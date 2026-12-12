@@ -49,6 +49,7 @@
     "entryView.mixed": "混在する改行",
     "entryView.large": "大きなファイルのため読み取り専用",
     "entryView.readOnly": "読み取り専用の書庫",
+    "entryView.unicodeParagraph": "Unicode の段落区切り文字",
     "entryView.writeFailed": "下書きを書き込めませんでした。",
     "entryView.sourceChanged": "書庫が変更されたか処理中です。下書きを書き出すか項目を開き直してください。",
     "entryView.saving": "テキストを書庫に保存中…",

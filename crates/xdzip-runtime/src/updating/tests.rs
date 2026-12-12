@@ -47,6 +47,7 @@ impl Fixture {
         creation::run(
             creation::Job {
                 target_identity: None,
+                input_selection: None,
                 options,
             },
             1,
@@ -1502,6 +1503,7 @@ fn extended_archive(
     creation::run(
         creation::Job {
             target_identity: None,
+            input_selection: None,
             options: creation::Options {
                 inputs: vec![host.to_string_lossy().into_owned()],
                 target: fixture.0.to_string_lossy().into_owned(),

@@ -112,10 +112,14 @@ impl Options {
 pub(crate) struct Job {
     pub options: Options,
     pub target_identity: Option<xdzip_io::FileIdentity>,
+    pub input_selection: Option<Vec<xdzip_io::InputSelection>>,
 }
 impl Job {
     pub fn retained_bytes(&self) -> usize {
         self.options.bytes()
+            + self.input_selection.as_ref().map_or(0, |s| {
+                s.capacity() * std::mem::size_of::<xdzip_io::InputSelection>()
+            })
     }
 }
 pub(crate) fn initial(job: &Job, id: u64) -> Snapshot {
@@ -363,11 +367,13 @@ pub(crate) fn run(job: Job, id: u64, control: &Control, publish: &mut dyn FnMut(
         let stopped = || control.cancel.check().is_err();
         let format = creation_format(&job.options.name).ok_or("unsupported_feature")?;
         let excluded = vec![(excluded, identity)];
-        let tree = if format.descriptor().container == "single-file" {
-            InputTree::scan_for_archive(&paths, excluded, &stopped)
-        } else {
-            InputTree::scan_for_named_archive(&paths, excluded, &stopped)
-        }
+        let tree = InputTree::scan_selected_for_archive(
+            &paths,
+            job.input_selection.as_deref(),
+            excluded,
+            &stopped,
+            format.descriptor().container != "single-file",
+        )
         .map_err(|e| e.code())?;
         stats.files = tree.entries().iter().filter(|e| !e.directory).count() as u64;
         stats.declared_bytes = tree.total_bytes();

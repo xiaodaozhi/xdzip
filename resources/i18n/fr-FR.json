@@ -49,6 +49,7 @@
     "entryView.mixed": "Fins de ligne mixtes",
     "entryView.large": "Fichier volumineux, lecture seule",
     "entryView.readOnly": "Archive en lecture seule",
+    "entryView.unicodeParagraph": "Séparateur de paragraphe Unicode",
     "entryView.writeFailed": "Impossible d’écrire le brouillon.",
     "entryView.sourceChanged": "L’archive a changé ou est occupée. Exportez le brouillon ou rouvrez l’entrée.",
     "entryView.saving": "Enregistrement du texte dans l’archive…",

@@ -39,7 +39,7 @@ void installCliRequests(SingleInstance *instance, UpdateController *updates,
             if (updates->candidateVersion() == expected && updates->trusted() &&
                 updates->canInstall())
                 updates->downloadAndInstall();
-        } else if (updates->state() == "error" || updates->state() == "up_to_date") {
+        } else if (updates->state() != "checking") {
             state->expected.clear();
         }
     });
@@ -59,8 +59,8 @@ void installCliRequests(SingleInstance *instance, UpdateController *updates,
             } else if (updates->busy() || !state->expected.isEmpty()) {
                 result.insert("error_code", "update_busy");
             } else {
-                state->expected = candidate;
                 sessions->command("about");
+                state->expected = candidate;
                 updates->check();
                 result.insert("status", "handed_off");
                 result.insert("error_code", "");

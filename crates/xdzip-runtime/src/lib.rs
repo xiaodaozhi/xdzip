@@ -87,16 +87,35 @@ impl Archive {
         password: Option<extraction::Password>,
     ) -> Result<Self, ScanError> {
         control.check()?;
-        Self::scan_source(path, control, password, true)
+        Self::scan_source(path, control, password, true, None)
     }
     fn scan_source(
         path: &Path,
         control: &Cancellation,
         password: Option<extraction::Password>,
         browse: bool,
+        verification: Option<(u64, &str)>,
     ) -> Result<Self, ScanError> {
-        let mut source = source::Source::open(path, control)?;
+        let mut source = if let Some((size, digest)) = verification {
+            // Managed updates use single-volume archives. Authenticate the same
+            // source instance the decoder will use before any format probing.
+            let file = xdzip_io::open_regular_nofollow(path).map_err(|_| ScanError::Io)?;
+            let version = source::SourceVersion::read(&file)?;
+            let mut source = source::Source::new(file, path.to_owned(), version);
+            source.authenticate(size, digest, control)?;
+            source
+        } else {
+            source::Source::open(path, control)?
+        };
         let mut format = formats::detect(&mut source, control)?;
+        if verification.is_some()
+            && !matches!(
+                format,
+                xdzip_codec_api::Format::Zip | xdzip_codec_api::Format::TarGzip
+            )
+        {
+            return Err(ScanError::Invalid);
+        }
         let tar_identified = format == xdzip_codec_api::Format::Tar
             && formats::recognized_tar(&mut source, control)?;
         let scanned = if format == xdzip_codec_api::Format::Zip {

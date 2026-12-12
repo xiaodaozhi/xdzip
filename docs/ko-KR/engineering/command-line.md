@@ -29,6 +29,8 @@ xdzip update --status
 xdzip gui archive.zip
 ```
 
+`--output`은 `update --download`에서 사용할 수 있습니다. 관리형 설치는 비공개 캐시를 사용하며 실제로 디코딩하는 파일의 다이제스트를 서명된 매니페스트와 대조합니다. `setup`이 중단되면 일치하는 등록을 재개하거나 남은 등록 파일을 제거할 수 있습니다.
+
 인수가 없거나 `--help`를 지정하면 도움말을 표시합니다. `version`, `--version`, `--version-json`은 `VERSION.json`과 빌드의 Git 상태에 따른 ID를 보고합니다. `--version-json`은 product, version, build, revision, dirty, component, channel, configuration, distribution, platform과 architecture를 포함하는 독립 객체를 출력합니다. 도움말과 메시지는 `--language zh-CN|en-US`로 선택합니다. 기본적으로 `LC_ALL`, `LC_MESSAGES`, `LANG`을 차례로 확인하며 선택된 값이 `zh`로 시작하면 중국어를 사용합니다. 공개 식별자와 오류 코드는 영어입니다. `l`, `x`, `c`, `a`, `t`는 각각 `list`, `extract`, `create`, `add`, `test`의 별칭입니다. 파일 인수를 그대로 전달하려면 `--`를 사용합니다.
 
 모든 업무 명령은 `--json`을 받습니다. stdout은 고정 필드 schema_version(1), command, status, error_code, data, summary, warnings를 가진 JSON 객체를 정확히 하나 출력합니다. 알 수 없는 크기는 null이며 압축된 TAR 스트림을 공유하는 하위 항목도 포함됩니다. 원시 DEB ar 멤버는 정확한 압축 크기를 유지합니다. 목록 data에는 형식과 항목이 있으며 각 항목은 id, path, display_name, size, packed_size, method, directory, link, payload_supported, encrypted, warning을 유지합니다. path는 고정된 유효 이름이며 잘못되었거나 해결되지 않은 이름은 null입니다. display_name은 이스케이프 표시 전용입니다. 작업 요약에는 실제 읽기, 디코딩, 검증, 확정, 건너뛰기, 디렉터리와 분할 개수가 포함되고 정리 경고와 불확실한 결과도 유지됩니다.

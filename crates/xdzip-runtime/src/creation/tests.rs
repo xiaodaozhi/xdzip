@@ -257,6 +257,7 @@ impl Fixture {
     fn job(&self, method: u16) -> Job {
         Job {
             target_identity: None,
+            input_selection: None,
             options: Options {
                 inputs: vec![self.0.join("输入").to_string_lossy().into_owned()],
                 target: self.0.join("output").to_string_lossy().into_owned(),
@@ -1503,6 +1504,7 @@ fn tar_and_gzip_use_the_same_safe_creation_extraction_rename_and_cancel_barriers
             execute(
                 Job {
                     target_identity: None,
+                    input_selection: None,
                     options: renamed
                 },
                 &Control::default(),
@@ -1522,6 +1524,7 @@ fn tar_and_gzip_use_the_same_safe_creation_extraction_rename_and_cancel_barriers
         let stopped = execute(
             Job {
                 target_identity: None,
+                input_selection: None,
                 options: overwrite,
             },
             &cancel,

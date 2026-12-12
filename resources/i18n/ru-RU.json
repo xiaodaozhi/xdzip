@@ -49,6 +49,7 @@
     "entryView.mixed": "Смешанные окончания строк",
     "entryView.large": "Большой файл, только чтение",
     "entryView.readOnly": "Архив только для чтения",
+    "entryView.unicodeParagraph": "Разделитель абзацев Unicode",
     "entryView.writeFailed": "Не удалось записать черновик.",
     "entryView.sourceChanged": "Архив изменился или занят. Экспортируйте черновик или откройте запись заново.",
     "entryView.saving": "Сохранение текста в архиве…",

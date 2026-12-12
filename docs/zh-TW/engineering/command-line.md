@@ -33,6 +33,8 @@ xdzip update --status
 xdzip gui archive.zip
 ```
 
+`--output` 僅用於 `update --download`。受管理的安裝使用私有快取，並在實際解碼的檔案上核對簽章資訊清單中的摘要。`setup` 中斷後可繼續相符的登記，或移除遺留的登記檔。
+
 不帶引數或使用 `--help` 時顯示幫助。`version`、`--version` 和 `--version-json` 根據 `VERSION.json` 及構建時的 Git 狀態報告版本身份。`--version-json` 返回獨立物件，包含 product、version、build、revision、dirty、component、channel、configuration、distribution、platform 和 architecture。可用 `--language zh-CN|en-US` 選擇幫助和訊息的語言。預設按 `LC_ALL`、`LC_MESSAGES`、`LANG` 的順序取值，所用值以 `zh` 開頭時使用中文。公開標識和錯誤碼使用英文。`l`、`x`、`c`、`a`、`t` 分別是 `list`、`extract`、`create`、`add`、`test` 的別名。用 `--` 傳遞字面檔案引數。
 
 所有業務命令接受 `--json`。stdout 只輸出一個 JSON 物件，欄位固定為 schema_version（1）、command、status、error_code、data、summary、warnings。未知大小使用 null，包括共享壓縮 TAR 流的子項；原始 DEB ar 成員保留精確壓縮尺寸。列表 data 包含 format 和 entries；每條保留 id、path、display_name、size、packed_size、method、directory、link、payload_supported、encrypted、warning。path 是凍結的有效名稱，異常或未解析名稱為 null；display_name 只用於轉義展示。任務 summary 包含實際讀取、解碼、校驗、提交、跳過、目錄與分卷計數，並保留清理警告及不確定結果。

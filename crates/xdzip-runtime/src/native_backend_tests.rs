@@ -238,6 +238,7 @@ impl Fixture {
             creation::run(
                 creation::Job {
                     target_identity: None,
+                    input_selection: None,
                     options,
                 },
                 1,

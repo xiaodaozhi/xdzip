@@ -54,6 +54,7 @@ pub(crate) fn initial(job: &Job, id: u64) -> Snapshot {
     let mut s = creation::initial(
         &creation::Job {
             target_identity: None,
+            input_selection: None,
             options: creation::Options {
                 inputs: vec![],
                 target: target.parent().unwrap_or(target).to_string_lossy().into(),

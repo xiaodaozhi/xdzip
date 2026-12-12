@@ -71,6 +71,10 @@ Windows 设置侧栏的原生悬停回归先确认目标字号与侧栏几何已
 
 ## 状态与证据放在哪里
 
+用自有样本验证 CLI 下载目的地和托管安装，确认归档运行时对实际解码的输入验证签名清单中的摘要。检查中断后匹配的命令登记能够继续或移除。确认取消桌面更新检查会释放原 CLI 请求。分别在对应平台记录 Windows EFS 准入和 macOS Finder 打开目录。
+
+检查首项文件名开头与其他格式相似的合法 TAR，验证含子存储的 Compound File 能够全部解压与单独提取。覆盖普通单流解压的声明压缩比和格式工作进程写入的取消路径。用含不换行空格和 Unicode 行分隔符的文本验证保存及重新打开，再核对导出的 UTF-8 字节。验证含 U+2029 的文件按原字节导出。检查普通静态 SVG 预览和受限元素集。
+
 具体工作、验收结论、未覆盖项和阻塞原因记录在 [GitHub Issues](https://github.com/xiaodaozhi/xdzip/issues)。工作包、缺陷与发行许可复核分开跟踪；同一问题复用既有 issue，不用新文档累积“第几批完成”。WP-12 历史验收保留于 [#5](https://github.com/xiaodaozhi/xdzip/issues/5)，`v0.1.0` 的历史发行许可复核见 [#4](https://github.com/xiaodaozhi/xdzip/issues/4) 和 [#53](https://github.com/xiaodaozhi/xdzip/issues/53)，不因目录整理重复要求用户验收；未来候选须建立新的发行 issue。
 
 截图、日志、逐次测量和机器报告输出到 `build/` 或 `dist/`，按 CI 保留政策上传 [Actions 工件](https://github.com/xiaodaozhi/xdzip/actions)。issue 引用实际运行、提交、工件摘要和限制，不粘贴整个生成报告，不将过期工件或配置成功冒充验证通过。长期发行材料由实际 Release 随包提供，发布仍需明确授权。

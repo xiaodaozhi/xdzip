@@ -49,6 +49,7 @@
     "entryView.mixed": "Mixed line endings",
     "entryView.large": "Large file, read-only",
     "entryView.readOnly": "Read-only archive",
+    "entryView.unicodeParagraph": "Unicode paragraph separator",
     "entryView.writeFailed": "Could not write the draft.",
     "entryView.sourceChanged": "The archive changed or is busy. Export your draft or reopen the entry.",
     "entryView.saving": "Saving text to archive…",

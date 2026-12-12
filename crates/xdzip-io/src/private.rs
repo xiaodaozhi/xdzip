@@ -40,9 +40,10 @@ pub(crate) fn check(file: &File, directory: bool) -> Result<(), OutputError> {
 #[cfg(windows)]
 pub(crate) fn check_archive_edit_file(file: &File) -> Result<(), OutputError> {
     use std::os::windows::fs::MetadataExt;
+    use windows_sys::Win32::Storage::FileSystem::FILE_ATTRIBUTE_REPARSE_POINT;
     let metadata = file.metadata().map_err(failure)?;
     if !metadata.is_file()
-        || metadata.file_attributes() & 0x400 != 0
+        || metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0
         || winapi_util::file::information(file)
             .map_err(failure)?
             .number_of_links()
@@ -51,6 +52,14 @@ pub(crate) fn check_archive_edit_file(file: &File) -> Result<(), OutputError> {
         return Err(OutputError::UnsafeTarget);
     }
     windows::check_archive_edit_acl(file)
+}
+
+#[cfg(windows)]
+pub(crate) fn archive_edit_encrypted(file: &File) -> Result<bool, OutputError> {
+    use std::os::windows::fs::MetadataExt;
+    use windows_sys::Win32::Storage::FileSystem::FILE_ATTRIBUTE_ENCRYPTED;
+    // A newly staged replacement cannot carry the original file's EFS policy.
+    Ok(file.metadata().map_err(failure)?.file_attributes() & FILE_ATTRIBUTE_ENCRYPTED != 0)
 }
 
 /// Temporary plaintext must also exclude unrelated readers, while ordinary

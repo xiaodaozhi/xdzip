@@ -1,9 +1,8 @@
 #include "ShellBatchController.h"
+#include "NativeDialogPolicy.h"
 #include "shell/MenuModel.h"
-#include <QDesktopServices>
 #include <QFileInfo>
 #include <QTimer>
-#include <QUrl>
 
 namespace {
 bool archiveCandidate(const QString &path) {
@@ -296,5 +295,5 @@ void ShellBatchController::openTarget(int index) {
     if (item.value("status") != "succeeded" || target.isEmpty())
         return;
     const auto folder = QFileInfo(target).isDir() ? target : QFileInfo(target).absolutePath();
-    QDesktopServices::openUrl(QUrl::fromLocalFile(folder));
+    openOutputDirectory(folder);
 }

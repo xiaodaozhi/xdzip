@@ -49,6 +49,7 @@
     "entryView.mixed": "混合換行",
     "entryView.large": "檔案較大，目前為唯讀",
     "entryView.readOnly": "唯讀封存檔",
+    "entryView.unicodeParagraph": "含 Unicode 段落分隔符",
     "entryView.writeFailed": "無法寫入草稿。",
     "entryView.sourceChanged": "封存檔已變更或正在處理。可以匯出草稿，或重新開啟此項目。",
     "entryView.saving": "正在將文字儲存至封存檔…",

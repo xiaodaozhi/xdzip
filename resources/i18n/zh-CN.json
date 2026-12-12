@@ -49,6 +49,7 @@
     "entryView.mixed": "混合换行",
     "entryView.large": "文件较大，当前为只读",
     "entryView.readOnly": "只读压缩包",
+    "entryView.unicodeParagraph": "含 Unicode 段落分隔符",
     "entryView.writeFailed": "无法写入草稿。",
     "entryView.sourceChanged": "压缩包已变化或正在处理。可以导出草稿，或重新打开此文件。",
     "entryView.saving": "正在保存文本到压缩包…",

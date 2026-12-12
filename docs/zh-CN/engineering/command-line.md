@@ -29,6 +29,8 @@ xdzip update --status
 xdzip gui archive.zip
 ```
 
+`--output` 仅用于 `update --download`。托管安装使用私有缓存，在实际解码的文件上核对签名清单中的摘要。`setup` 中断后可继续匹配的登记，或移除遗留的登记文件。
+
 不带参数或使用 `--help` 时显示帮助。`version`、`--version` 和 `--version-json` 根据 `VERSION.json` 及构建时的 Git 状态报告版本身份。`--version-json` 返回独立对象，包含 product、version、build、revision、dirty、component、channel、configuration、distribution、platform 和 architecture。可用 `--language zh-CN|en-US` 选择帮助和消息的语言。默认按 `LC_ALL`、`LC_MESSAGES`、`LANG` 的顺序取值，所用值以 `zh` 开头时使用中文。公开标识和错误码使用英文。`l`、`x`、`c`、`a`、`t` 分别是 `list`、`extract`、`create`、`add`、`test` 的别名。用 `--` 传递字面文件参数。
 
 所有业务命令接受 `--json`。stdout 只输出一个 JSON 对象，字段固定为 schema_version（1）、command、status、error_code、data、summary、warnings。未知大小使用 null，包括共享压缩 TAR 流的子项；原始 DEB ar 成员保留精确压缩尺寸。列表 data 包含 format 和 entries；每条保留 id、path、display_name、size、packed_size、method、directory、link、payload_supported、encrypted、warning。path 是冻结的有效名称，异常或未解析名称为 null；display_name 只用于转义展示。任务 summary 包含实际读取、解码、校验、提交、跳过、目录与分卷计数，并保留清理警告及不确定结果。

@@ -152,6 +152,15 @@ pub enum Command {
     },
     /// Replace the single development-stage session and return its first page.
     Open(String),
+    /// Open a private, single-volume update package using the publisher-bound digest.
+    OpenVerifiedArchive {
+        /// Absolute pathname in the installer cache.
+        path: String,
+        /// Expected package length from the authenticated manifest.
+        size: u64,
+        /// Expected lowercase hexadecimal SHA-256.
+        sha256: String,
+    },
     /// Reopen encrypted metadata with a zeroizing, session-scoped secret.
     OpenWithPassword {
         /// Original user-selected source, with the same admission as Open.
@@ -261,6 +270,7 @@ impl Command {
             Self::OpenEntry { cache, .. } => cache.capacity(),
             Self::Open(path) | Self::CheckTarget { path, .. } => path.len(),
             Self::OpenWithPassword { path, password } => path.len() + password.expose().len(),
+            Self::OpenVerifiedArchive { path, sha256, .. } => path.len() + sha256.len(),
             Self::Browse {
                 directory, text, ..
             } => directory.len() + text.len(),
@@ -335,6 +345,16 @@ impl Command {
             }
             Self::Open(path) | Self::OpenWithPassword { path, .. } => {
                 !path.is_empty() && path.len() <= 4096 && !path.contains('\0')
+            }
+            Self::OpenVerifiedArchive { path, size, sha256 } => {
+                path.len() <= 4096
+                    && !path.contains('\0')
+                    && Path::new(path).is_absolute()
+                    && (1..=2 * 1024 * 1024 * 1024).contains(size)
+                    && sha256.len() == 64
+                    && sha256
+                        .bytes()
+                        .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
             }
             Self::CheckTarget { path, .. } => {
                 !path.is_empty()
@@ -587,10 +607,14 @@ pub enum Rejection {
     /// Request sequence has no remaining representable identity.
     Exhausted,
 }
+type InputSelection = Option<Vec<xdzip_io::InputSelection>>;
+
 struct Pending {
     id: u64,
     command: Command,
     control: Arc<Cancellation>,
+    input_selection: Result<InputSelection, &'static str>,
+    bytes: usize,
 }
 struct State {
     commands: VecDeque<Pending>,
@@ -691,7 +715,7 @@ pub fn start_catalog() -> std::io::Result<(Client, Receiver)> {
 }
 fn start_worker(catalog_only: bool) -> std::io::Result<(Client, Receiver)> {
     let mut archive = None;
-    spawn_with_shared(move |request, command, control, shared| {
+    spawn_with_shared(move |request, command, control, shared, input_selection| {
         if catalog_only
             && !matches!(
                 &command,
@@ -710,6 +734,7 @@ fn start_worker(catalog_only: bool) -> std::io::Result<(Client, Receiver)> {
             control,
             shared,
             catalog_only,
+            input_selection,
         );
         if matches!(result, Err("source_changed")) {
             archive = None;
@@ -722,11 +747,17 @@ fn spawn<F>(mut handler: F) -> std::io::Result<(Client, Receiver)>
 where
     F: FnMut(Command, &Cancellation) -> Result<Payload, &'static str> + Send + 'static,
 {
-    spawn_with_shared(move |_, command, control, _| handler(command, control))
+    spawn_with_shared(move |_, command, control, _, _| handler(command, control))
 }
 fn spawn_with_shared<F>(mut handler: F) -> std::io::Result<(Client, Receiver)>
 where
-    F: FnMut(u64, Command, &Cancellation, &Arc<Shared>) -> Result<Payload, &'static str>
+    F: FnMut(
+            u64,
+            Command,
+            &Cancellation,
+            &Arc<Shared>,
+            InputSelection,
+        ) -> Result<Payload, &'static str>
         + Send
         + 'static,
 {
@@ -748,7 +779,7 @@ where
                     let mut state = worker_shared.lock();
                     loop {
                         if let Some(pending) = state.commands.pop_front() {
-                            state.command_bytes -= pending.command.bytes();
+                            state.command_bytes -= pending.bytes;
                             break Some(pending);
                         }
                         if state.shutdown.is_some() || !state.receiver_alive {
@@ -770,6 +801,7 @@ where
                             pending.command,
                             &pending.control,
                             &worker_shared,
+                            pending.input_selection?,
                         )
                     })) {
                         Ok(result) => result,
@@ -847,24 +879,66 @@ where
     ))
 }
 impl Client {
-    /// Nonblocking normal admission: at most 128 accepted requests, bounded strings/IDs.
+    /// Normal admission never waits for queue capacity. Create and Add capture
+    /// the explicitly selected roots before enqueueing any background work.
     pub fn submit(&self, command: Command) -> Result<u64, Rejection> {
-        self.submit_inner(command, false)
+        self.submit_inner(command, false, None)
+    }
+    /// Retain the selection already captured before a host's own command queue.
+    pub fn submit_with_input_selection(
+        &self,
+        command: Command,
+        selection: Result<Vec<xdzip_io::InputSelection>, &'static str>,
+    ) -> Result<u64, Rejection> {
+        self.submit_inner(command, false, Some(selection))
     }
     /// Serialize admission for a headless host. This waits only for the short
-    /// state mutex, never filesystem work or queue capacity; full/closed queues
-    /// retain the same rejection semantics as nonblocking GUI admission.
+    /// state mutex and never for queue capacity. Create and Add use the same
+    /// confirmation-time identity capture as desktop admission.
     pub fn submit_wait(&self, command: Command) -> Result<u64, Rejection> {
-        self.submit_inner(command, true)
+        self.submit_inner(command, true, None)
     }
-    fn submit_inner(&self, command: Command, wait: bool) -> Result<u64, Rejection> {
+    fn submit_inner(
+        &self,
+        command: Command,
+        wait: bool,
+        selection: Option<Result<Vec<xdzip_io::InputSelection>, &'static str>>,
+    ) -> Result<u64, Rejection> {
         if !command.bounded() {
             return Err(Rejection::Invalid);
         }
-        let bytes = command.bytes();
         if self.0.admission_closed.load(Ordering::Acquire) {
             return Err(Rejection::Closed);
         }
+        let paths = match &command {
+            Command::Create(options, _) => Some(&options.inputs),
+            Command::Update { options, .. } => Some(&options.inputs),
+            _ => None,
+        };
+        let input_selection = match (paths, selection) {
+            (Some(paths), Some(selection)) => {
+                if selection
+                    .as_ref()
+                    .is_ok_and(|selection| selection.len() != paths.len())
+                {
+                    return Err(Rejection::Invalid);
+                }
+                selection.map(Some)
+            }
+            (Some(paths), None) => xdzip_io::InputSelection::capture_paths(paths)
+                .map(Some)
+                .map_err(xdzip_io::InputError::code),
+            (None, None) => Ok(None),
+            (None, Some(_)) => return Err(Rejection::Invalid),
+        };
+        let bytes = command.bytes()
+            + input_selection
+                .as_ref()
+                .ok()
+                .and_then(Option::as_ref)
+                .map_or(0, |s| {
+                    s.capacity() * std::mem::size_of::<xdzip_io::InputSelection>()
+                });
         let mut state = if wait {
             self.0.lock()
         } else {
@@ -900,6 +974,8 @@ impl Client {
             id,
             command,
             control,
+            input_selection,
+            bytes,
         });
         self.0.changed.notify_all();
         Ok(id)
@@ -1021,6 +1097,7 @@ fn execute(
     control: &Cancellation,
     shared: &Arc<Shared>,
     catalog_only: bool,
+    input_selection: InputSelection,
 ) -> Result<Payload, &'static str> {
     let fail = |error: xdzip_codec_api::ScanError| match error {
         xdzip_codec_api::ScanError::Io => "source_io",
@@ -1195,7 +1272,7 @@ fn execute(
                     .as_ref()
                     .filter(|a| a.key().session.get() == session)
                     .ok_or("stale_session")?;
-                let job = current.update_job(options, control)?;
+                let job = current.update_selected_job(options, input_selection, control)?;
                 let id = shared.enqueue_task(request, tasks::Job::Update(job))?;
                 // No new request may use old physical IDs once editing is admitted.
                 *archive = None;
@@ -1315,6 +1392,7 @@ fn execute(
                         tasks::Job::Create(crate::creation::Job {
                             options,
                             target_identity,
+                            input_selection,
                         }),
                     )
                     .map(Payload::TaskAccepted);
@@ -1334,16 +1412,28 @@ fn execute(
                     archive.as_ref().map_or(0, |a| a.key().session.get()),
                 ));
             }
-            opening @ (Command::Open(_) | Command::OpenWithPassword { .. }) => {
+            opening @ (Command::Open(_)
+            | Command::OpenWithPassword { .. }
+            | Command::OpenVerifiedArchive { .. }) => {
                 *archive = None;
-                let (path, password) = match opening {
-                    Command::Open(path) => (path, None),
-                    Command::OpenWithPassword { path, password } => (path, Some(password)),
+                let (path, password, verification) = match opening {
+                    Command::Open(path) => (path, None, None),
+                    Command::OpenWithPassword { path, password } => (path, Some(password), None),
+                    Command::OpenVerifiedArchive { path, size, sha256 } => {
+                        (path, None, Some((size, sha256)))
+                    }
                     _ => unreachable!(),
                 };
-                let opened =
-                    Archive::scan_source(Path::new(&path), control, password, !catalog_only)
-                        .map_err(fail)?;
+                let opened = Archive::scan_source(
+                    Path::new(&path),
+                    control,
+                    password,
+                    !catalog_only,
+                    verification
+                        .as_ref()
+                        .map(|(size, digest)| (*size, digest.as_str())),
+                )
+                .map_err(fail)?;
                 let session = opened.key().session.get();
                 let format = opened.format();
                 *archive = Some(opened);

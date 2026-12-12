@@ -116,19 +116,7 @@ impl Runtime {
                 Command::Open(path.clone())
             };
             match self.call(command) {
-                Ok(pages) => {
-                    for page in pages {
-                        if let Payload::Page {
-                            session, format, ..
-                        }
-                        | Payload::CatalogOpened { session, format } = page
-                        {
-                            self.session = session;
-                            self.format = format.label().into();
-                        }
-                    }
-                    return Ok(());
-                }
+                Ok(pages) => return self.opened(pages),
                 Err(error)
                     if matches!(
                         error.code.as_str(),
@@ -148,6 +136,25 @@ impl Runtime {
                 Err(error) => return Err(error),
             }
         }
+    }
+    pub fn open_verified_archive(&mut self, path: String, size: u64, sha256: String) -> Result<()> {
+        let pages = self.call(Command::OpenVerifiedArchive { path, size, sha256 })?;
+        self.opened(pages)
+    }
+
+    fn opened(&mut self, pages: Vec<Payload>) -> Result<()> {
+        for page in pages {
+            if let Payload::Page {
+                session, format, ..
+            }
+            | Payload::CatalogOpened { session, format } = page
+            {
+                self.session = session;
+                self.format = format.label().into();
+                return Ok(());
+            }
+        }
+        Err("invalid_archive".into())
     }
     pub fn select(
         &mut self,

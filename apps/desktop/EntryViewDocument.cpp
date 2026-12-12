@@ -541,8 +541,12 @@ void EntryViewDocument::load() {
                 const bool readableText =
                     loaded.internal && loaded.error.isEmpty() && !doc.imageView();
                 doc.m_paged = readableText && loaded.size > EditableBytes;
+                // QTextDocument represents U+2029 and ordinary newlines as the
+                // same block boundary. Such inputs are readable and exportable
+                // as original bytes, but cannot safely be written from the editor.
                 doc.m_editable = readableText && !doc.m_paged && doc.m_source.writable &&
-                                 loaded.newline != Mixed;
+                                 loaded.newline != Mixed &&
+                                 !loaded.text.contains(QChar::ParagraphSeparator);
                 doc.m_text = std::move(loaded.text);
                 doc.m_pages = std::move(loaded.pages);
                 if (readableText && doc.presented()) {
@@ -748,6 +752,8 @@ QString EntryViewDocument::readOnlyReason() const {
         return qtTrId("entryView.large");
     if (m_newline == Mixed)
         return qtTrId("entryView.mixed");
+    if (m_text.contains(QChar::ParagraphSeparator))
+        return qtTrId("entryView.unicodeParagraph");
     return qtTrId("entryView.readOnly");
 }
 bool EntryViewDocument::canSave() const {
@@ -760,13 +766,20 @@ void EntryViewDocument::setDirty(bool dirty) {
         emit changed();
     }
 }
-bool EntryViewDocument::prepareDraft(const QString &text) {
+bool EntryViewDocument::prepareDraft() {
+    auto *document = m_initialTarget ? m_initialTarget->textDocument() : nullptr;
+    if (!document)
+        return false;
+    // The QML text getter uses toPlainText(), which also folds NBSP and U+2028.
+    // Only convert the paragraph boundaries used for editor newlines.
+    const auto text = document->toRawText();
     if (text.size() > EditableBytes) {
         m_message = qtTrId("entryView.large");
         emit changed();
         return false;
     }
     auto normalized = text;
+    normalized.replace(QChar::ParagraphSeparator, u'\n');
     if (m_newline == CrLf)
         normalized.replace(QStringLiteral("\n"), QStringLiteral("\r\n"));
     else if (m_newline == Cr)
@@ -793,12 +806,12 @@ bool EntryViewDocument::prepareDraft(const QString &text) {
     m_draft = std::move(draft);
     return true;
 }
-bool EntryViewDocument::save(const QString &text) {
-    if (!canSave() || !prepareDraft(text))
+bool EntryViewDocument::save() {
+    if (!canSave() || !prepareDraft())
         return false;
     return m_reader->writeEntryDocument(this, {}, false);
 }
-void EntryViewDocument::exportToDisk(const QString &text, QWindow *owner) {
+void EntryViewDocument::exportToDisk(QWindow *owner) {
     if (m_busy || m_reflowing || !fileAvailable())
         return;
     QFileDialog dialog;
@@ -808,7 +821,7 @@ void EntryViewDocument::exportToDisk(const QString &text, QWindow *owner) {
     dialog.selectFile(filename());
     if (!execOwnedFileDialog(dialog, owner) || dialog.selectedFiles().isEmpty())
         return;
-    if (m_editable && m_dirty && !prepareDraft(text))
+    if (m_editable && m_dirty && !prepareDraft())
         return;
     m_reader->writeEntryDocument(this, dialog.selectedFiles().constFirst(), true);
 }

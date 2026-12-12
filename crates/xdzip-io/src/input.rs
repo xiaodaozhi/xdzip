@@ -150,6 +150,94 @@ fn file(dir: &Dir, name: &Path) -> Result<File, InputError> {
     }
     Ok(f)
 }
+
+/// Identity of a selected input and its parent before a task can be queued.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct InputSelection {
+    parent: FileIdentity,
+    leaf: Option<FileIdentity>,
+}
+
+impl InputSelection {
+    /// Capture selected roots within the archive command's existing path budgets.
+    pub fn capture_paths(paths: &[String]) -> Result<Vec<Self>, InputError> {
+        if paths.is_empty()
+            || paths.len() > 100_000
+            || paths
+                .iter()
+                .any(|p| p.len() > 4096 || !Path::new(p).is_absolute())
+            || paths.iter().map(String::len).sum::<usize>() > 4 * 1024 * 1024
+        {
+            return Err(InputError::Limit);
+        }
+        paths
+            .iter()
+            .map(|path| Self::capture(Path::new(path)))
+            .collect()
+    }
+
+    /// Capture the selected object without following a leaf link or walking a tree.
+    pub fn capture(path: &Path) -> Result<Self, InputError> {
+        let path = parent_resolved(path)?;
+        let name = path.file_name().ok_or(InputError::Unsafe)?;
+        let parent = Dir::open_ambient_dir(
+            path.parent().ok_or(InputError::Unsafe)?,
+            cap_std::ambient_authority(),
+        )
+        .map_err(|_| InputError::Io)?;
+        let metadata = parent.symlink_metadata(name).map_err(|_| InputError::Io)?;
+        if metadata.file_type().is_symlink() {
+            return Err(InputError::Unsafe);
+        }
+        let leaf = if InputTree::ignores_metadata(ScanPolicy::NamedArchive, name, metadata.is_dir())
+        {
+            None
+        } else {
+            Some(input_identity(&parent, name, metadata.is_dir())?)
+        };
+        Ok(Self {
+            parent: id(&parent)?,
+            leaf,
+        })
+    }
+
+    /// Carry the selection through the desktop command queue.
+    pub fn encode(self) -> String {
+        format!(
+            "{}/{}",
+            self.parent.encode(),
+            self.leaf.map(FileIdentity::encode).unwrap_or_default()
+        )
+    }
+
+    /// Decode an opaque selection receipt. The scan still reopens and checks it.
+    pub fn decode(text: &str) -> Option<Self> {
+        let (parent, leaf) = text.split_once('/')?;
+        Some(Self {
+            parent: FileIdentity::decode(parent)?,
+            leaf: if leaf.is_empty() {
+                None
+            } else {
+                Some(FileIdentity::decode(leaf)?)
+            },
+        })
+    }
+}
+
+fn input_identity(
+    parent: &Dir,
+    name: &std::ffi::OsStr,
+    directory: bool,
+) -> Result<FileIdentity, InputError> {
+    if directory {
+        id(&parent
+            .open_dir_nofollow(name)
+            .map_err(|_| InputError::Changed)?)
+    } else {
+        FileIdentity::read(&file(parent, Path::new(name))?).map_err(|_| InputError::Io)
+    }
+}
+
 impl InputTree {
     /// Freeze selected inputs, excluding only explicitly identity-bound private workspaces.
     /// Ordinary output candidates remain inputs; publication protects their identities.
@@ -158,7 +246,7 @@ impl InputTree {
         excluded: Vec<(PathBuf, FileIdentity)>,
         stop: &dyn Fn() -> bool,
     ) -> Result<Self, InputError> {
-        Self::scan_with_policy(paths, excluded, stop, ScanPolicy::Portable)
+        Self::scan_with_policy(paths, None, excluded, stop, ScanPolicy::Portable)
     }
     /// Freeze portable archive inputs, excluding macOS metadata.
     /// Existing archives and ordinary file publication use the unfiltered scan.
@@ -167,7 +255,7 @@ impl InputTree {
         excluded: Vec<(PathBuf, FileIdentity)>,
         stop: &dyn Fn() -> bool,
     ) -> Result<Self, InputError> {
-        Self::scan_with_policy(paths, excluded, stop, ScanPolicy::ArchiveUpdate)
+        Self::scan_with_policy(paths, None, excluded, stop, ScanPolicy::ArchiveUpdate)
     }
     /// Freeze inputs to a named archive, preserving original member names.
     pub fn scan_for_named_archive(
@@ -175,10 +263,26 @@ impl InputTree {
         excluded: Vec<(PathBuf, FileIdentity)>,
         stop: &dyn Fn() -> bool,
     ) -> Result<Self, InputError> {
-        Self::scan_with_policy(paths, excluded, stop, ScanPolicy::NamedArchive)
+        Self::scan_with_policy(paths, None, excluded, stop, ScanPolicy::NamedArchive)
+    }
+    /// Recheck the confirmation-time input identities while building the archive tree.
+    pub fn scan_selected_for_archive(
+        paths: &[PathBuf],
+        selection: Option<&[InputSelection]>,
+        excluded: Vec<(PathBuf, FileIdentity)>,
+        stop: &dyn Fn() -> bool,
+        named: bool,
+    ) -> Result<Self, InputError> {
+        let policy = if named {
+            ScanPolicy::NamedArchive
+        } else {
+            ScanPolicy::ArchiveUpdate
+        };
+        Self::scan_with_policy(paths, selection, excluded, stop, policy)
     }
     fn scan_with_policy(
         paths: &[PathBuf],
+        selection: Option<&[InputSelection]>,
         excluded: Vec<(PathBuf, FileIdentity)>,
         stop: &dyn Fn() -> bool,
         policy: ScanPolicy,
@@ -186,12 +290,15 @@ impl InputTree {
         if paths.is_empty() || paths.len() > 100_000 {
             return Err(InputError::Limit);
         }
+        if selection.is_some_and(|selection| selection.len() != paths.len()) {
+            return Err(InputError::Changed);
+        }
         let excluded = excluded
             .into_iter()
             .map(|(path, identity)| Ok((parent_resolved(&path)?, identity)))
             .collect::<Result<Vec<_>, InputError>>()?;
         let mut selected = BTreeMap::new();
-        for p in paths {
+        for (index, p) in paths.iter().enumerate() {
             check(stop)?;
             if !p.is_absolute() {
                 return Err(InputError::Unsafe);
@@ -217,24 +324,28 @@ impl InputTree {
             if excluded.iter().any(|(e, _)| e == &p) {
                 return Err(InputError::Unsafe);
             }
+            let expected = selection.map(|selection| selection[index]);
+            if let Some(expected) = expected
+                && id(&parent)? != expected.parent
+            {
+                return Err(InputError::Changed);
+            }
             if Self::ignores_metadata(policy, name, m.is_dir()) {
+                if expected.is_some_and(|expected| expected.leaf.is_some()) {
+                    return Err(InputError::Changed);
+                }
                 // Retain it for overlapping input selection without opening an ignored object.
                 selected.insert(p, (m.is_dir(), None));
                 continue;
             }
             // Bind the first admitted object, before the sorted traversal can reopen it.
-            let identity = if m.is_dir() {
-                let dir = parent
-                    .open_dir_nofollow(name)
-                    .map_err(|_| InputError::Changed)?;
-                let identity = id(&dir)?;
-                if excluded.iter().any(|(_, expected)| *expected == identity) {
-                    return Err(InputError::Unsafe);
-                }
-                identity
-            } else {
-                FileIdentity::read(&file(&parent, Path::new(name))?).map_err(|_| InputError::Io)?
-            };
+            let identity = input_identity(&parent, name, m.is_dir())?;
+            if expected.is_some_and(|expected| expected.leaf != Some(identity)) {
+                return Err(InputError::Changed);
+            }
+            if m.is_dir() && excluded.iter().any(|(_, expected)| *expected == identity) {
+                return Err(InputError::Unsafe);
+            }
             let admitted = (m.is_dir(), Some(identity));
             if selected
                 .insert(p, admitted)

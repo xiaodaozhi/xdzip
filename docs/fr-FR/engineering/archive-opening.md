@@ -46,7 +46,7 @@ Les rappels de changement de volume du processus ne peuvent choisir que des noms
 
 ## Double-clic sur un fichier ordinaire
 
-L’éditeur et la visionneuse intégrés lisent une copie temporaire vérifiée. Le texte est reconnu par son contenu, dont UTF-8 sans extension et UTF-16 avec BOM. La lecture et la recherche du texte de plus de 16 Mio s’effectuent par pages. Une modification admissible remplace une entrée vérifiée. L’export protège les volumes sources et l’application associée reçoit le dernier contenu enregistré.
+L’éditeur et la visionneuse intégrés lisent une copie temporaire vérifiée. Le texte est reconnu par son contenu, dont UTF-8 sans extension et UTF-16 avec BOM. La lecture et la recherche du texte de plus de 16 Mio s’effectuent par pages. Une modification admissible remplace une entrée vérifiée. L’export protège les volumes sources et l’application associée reçoit le dernier contenu enregistré. L’éditeur conserve les espaces insécables et les séparateurs de ligne Unicode. Les fichiers contenant le séparateur de paragraphe Unicode U+2029 s’ouvrent en lecture seule et peuvent être exportés avec leurs octets d’origine.
 
 Un double-clic sur un dossier continue de l’ouvrir. Sur un fichier ordinaire, il lance en arrière-plan une extraction de cette seule entrée physique vers un dossier au nom aléatoire dans le cache privé de l’utilisateur. Les liens et objets spéciaux ne peuvent pas être ouverts par cette voie. Les vérifications du mot de passe, du CRC et de l’authentification, l’annulation et l’admission sérielle des tâches lourdes au niveau de l’application restent applicables ; l’utilisateur n’a pas à choisir de destination.
 

@@ -66,7 +66,7 @@ pub fn command(chinese: bool) -> Command {
             .arg(flag("download", "仅下载并验证 / Download and verify").conflicts_with("status"))
             .arg(flag("status", "查询实际安装回执 / Read installation receipt"))
             .arg(flag("yes", "确认本次更新，不替代系统授权 / Confirm this update"))
-            .arg(value("output", "已验证包的保存目录 / Directory for verified downloads"))
+            .arg(value("output", "已验证包的保存目录，仅下载时使用 / Directory for verified downloads, download only").requires("download"))
             .arg(value("proxy", "无凭据的 HTTP/SOCKS5 代理 / Credential-free proxy").conflicts_with("no-proxy"))
             .arg(flag("no-proxy", "直连 / Direct connection"))
             .arg(value("mirror", "HTTPS 镜像前缀 / HTTPS mirror prefix")))

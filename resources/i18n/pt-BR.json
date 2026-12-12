@@ -49,6 +49,7 @@
     "entryView.mixed": "Finais de linha mistos",
     "entryView.large": "Arquivo grande, somente leitura",
     "entryView.readOnly": "Arquivo compactado somente leitura",
+    "entryView.unicodeParagraph": "Separador de parágrafo Unicode",
     "entryView.writeFailed": "Não foi possível gravar o rascunho.",
     "entryView.sourceChanged": "O arquivo compactado mudou ou está ocupado. Exporte o rascunho ou reabra a entrada.",
     "entryView.saving": "Salvando texto no arquivo compactado…",

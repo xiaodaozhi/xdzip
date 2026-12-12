@@ -36,7 +36,7 @@ Worker volume-change callbacks may select names only from this authorized set; e
 
 ## Double-clicking regular files
 
-The independent editor and viewer use this verified output. Text is classified by content, including extensionless UTF-8 and BOM-marked UTF-16. Text over 16 MiB is paged with cross-page search. Eligible edits replace one entry through the same verified archive transaction as other archive updates. Export publishes a copy to the selected file and protects the source volumes. The associated application receives the last saved content.
+The independent editor and viewer use this verified output. Text is classified by content, including extensionless UTF-8 and BOM-marked UTF-16. Text over 16 MiB is paged with cross-page search. Eligible edits replace one entry through the same verified archive transaction as other archive updates. Export publishes a copy to the selected file and protects the source volumes. The associated application receives the last saved content. The editor preserves nonbreaking spaces and Unicode line separators. Files containing the Unicode paragraph separator U+2029 open read-only and can be exported with their original bytes.
 
 Double-clicking a directory still enters it. Double-clicking a regular file submits a background extraction task containing only that physical entry, outputting to a randomly named directory in the user's private cache. Links and special objects cannot be opened through this entry point. Password, CRC, authentication, cancellation, and application-level serial heavy-task admission still apply; the user need not select an extraction destination.
 

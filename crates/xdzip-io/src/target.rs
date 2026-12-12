@@ -250,6 +250,8 @@ pub struct ExistingFile {
     pub version: FileVersion,
     /// The selected archive itself can be renamed around, but cannot be overwritten.
     pub source_protected: bool,
+    #[cfg(windows)]
+    encrypted: bool,
 }
 
 /// Explicit authority to replace exactly one existing archive version. Ordinary
@@ -279,6 +281,10 @@ impl ArchiveUpdate {
         let expected = grant
             .existing(&relative)?
             .ok_or(OutputError::TargetChanged)?;
+        #[cfg(windows)]
+        if expected.encrypted {
+            return Err(OutputError::UnsafeTarget);
+        }
         if expected.version.identity != source {
             return Err(OutputError::TargetChanged);
         }
@@ -900,6 +906,8 @@ impl Grant {
         Ok(Some(ExistingFile {
             source_protected: self.source.contains(&version.identity),
             version,
+            #[cfg(windows)]
+            encrypted: private::archive_edit_encrypted(&file)?,
         }))
     }
 
@@ -1458,6 +1466,9 @@ impl Workspace {
             .open_with(leaf, &options)
             .map_err(failure)?
             .into_std();
+        if private::archive_edit_encrypted(&source)? {
+            return Err(OutputError::UnsafeTarget);
+        }
         if matches!(self.grant.shared_target, Some(SharedTarget::Update)) {
             private::check_archive_edit_file(&source)?;
         } else {

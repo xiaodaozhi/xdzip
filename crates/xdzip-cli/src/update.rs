@@ -440,8 +440,37 @@ fn download(
         desktop_install,
     )
 }
-fn receive_package(
+fn copy_verified_package(
     mut source: impl Read,
+    mut output: impl Write,
+    inspection: &xdzip_update::Inspection,
+) -> Result<()> {
+    let mut sha = Sha256::new();
+    let mut total = 0u64;
+    let mut buffer = [0u8; 64 * 1024];
+    loop {
+        if terminal::interrupted() {
+            return Err("cancelled".into());
+        }
+        let n = source.read(&mut buffer)?;
+        if n == 0 {
+            break;
+        }
+        total = total
+            .checked_add(n as u64)
+            .filter(|n| *n <= inspection.bytes)
+            .ok_or("package_length_mismatch")?;
+        sha.update(&buffer[..n]);
+        output.write_all(&buffer[..n])?;
+    }
+    if total != inspection.bytes || format!("{:x}", sha.finalize()) != inspection.sha256 {
+        return Err("package_hash_mismatch".into());
+    }
+    Ok(())
+}
+
+fn receive_package(
+    source: impl Read,
     candidate: &Candidate,
     grant: &Arc<Grant>,
     desktop_install: bool,
@@ -476,27 +505,7 @@ fn receive_package(
     let mut workspace = grant.workspace(0).map_err(OutputError::code)?;
     let result = (|| {
         let mut stage = workspace.stage().map_err(|_| Failure::new("output_io"))?;
-        let mut sha = Sha256::new();
-        let mut total = 0u64;
-        let mut buffer = [0u8; 64 * 1024];
-        loop {
-            if terminal::interrupted() {
-                return Err("cancelled".into());
-            }
-            let n = source.read(&mut buffer)?;
-            if n == 0 {
-                break;
-            }
-            total = total
-                .checked_add(n as u64)
-                .filter(|n| *n <= inspection.bytes)
-                .ok_or("package_length_mismatch")?;
-            sha.update(&buffer[..n]);
-            stage.write_all(&buffer[..n])?;
-        }
-        if total != inspection.bytes || format!("{:x}", sha.finalize()) != inspection.sha256 {
-            return Err("package_hash_mismatch".into());
-        }
+        copy_verified_package(source, &mut stage, inspection)?;
         let mut manifest = workspace.stage().map_err(OutputError::code)?;
         manifest.write_all(&candidate.manifest)?;
         let mut signature = workspace.stage().map_err(OutputError::code)?;
@@ -572,6 +581,9 @@ fn status(context: &Context) -> Result<Response> {
     }
 }
 fn activate(root: &Path, archive: &Path, candidate: &Candidate) -> Result<Value> {
+    if !candidate.trusted {
+        return Err("untrusted_update".into());
+    }
     if terminal::interrupted() {
         return Err("cancelled".into());
     }
@@ -592,8 +604,29 @@ fn activate(root: &Path, archive: &Path, candidate: &Candidate) -> Result<Value>
             .join(format!("unpack-{}", installation::random_id()?)),
     )?;
     let source = source_grant.display_path().to_path_buf();
+    // Activation can only consume a package in a private directory. The
+    // runtime checks the signed digest on its own source before using it.
+    let package_grant =
+        Grant::for_creation(archive.parent().ok_or("unsafe_target")?).map_err(OutputError::code)?;
+    let package_name = PortablePath::parse(&candidate.inspection.filename)
+        .filter(|name| name.parts().len() == 1)
+        .ok_or("invalid_asset_name")?;
+    let package_path = package_grant.display_path().join(&package_name.parts()[0]);
+    if package_path != archive
+        || package_grant
+            .existing(&package_name)
+            .map_err(OutputError::code)?
+            .is_none()
+    {
+        return Err("unsafe_target".into());
+    }
+    package_grant.validate().map_err(OutputError::code)?;
     let mut runtime = crate::runtime::Runtime::new(false, false, false)?;
-    runtime.open(archive.to_str().ok_or("non_utf8_path")?.to_owned())?;
+    runtime.open_verified_archive(
+        archive.to_str().ok_or("non_utf8_path")?.to_owned(),
+        candidate.inspection.bytes,
+        candidate.inspection.sha256.clone(),
+    )?;
     let result = runtime.task(
         "extract",
         xdzip_runtime::service::Command::Extract {
@@ -611,10 +644,10 @@ fn activate(root: &Path, archive: &Path, candidate: &Candidate) -> Result<Value>
             },
         },
     )?;
-    drop(source_grant);
     if result.exit != 0 {
         return Err("invalid_update_payload".into());
     }
+    source_grant.validate().map_err(OutputError::code)?;
     let payload = installation::payload(&source)?;
     let manifest: Value = serde_json::from_slice(&candidate.manifest)?;
     if payload.identity["version"] != candidate.inspection.version

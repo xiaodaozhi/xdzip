@@ -2,10 +2,11 @@
 
 //! Bounded duplex worker transport. No archive or output pathname crosses this boundary.
 use std::io::{Read, Write};
-use std::process::{Child, ChildStdin, Command, Stdio};
-use std::sync::mpsc::{self, Receiver};
-use std::time::Duration;
+use std::process::{Child, Command, Stdio};
+use std::sync::mpsc::{self, Receiver, SyncSender};
+use std::time::{Duration, Instant};
 use xdzip_codec_api::Cancellation;
+use zeroize::Zeroizing;
 
 pub const MAX_FRAME: usize = 1024 * 1024;
 pub const CHUNK: usize = 64 * 1024;
@@ -61,14 +62,18 @@ impl Fault {
 
 pub(crate) static HOST_WORKER: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
 
+type WriteRequest = (Zeroizing<Vec<u8>>, SyncSender<std::io::Result<()>>);
+
 pub struct Worker {
     child: Child,
-    input: ChildStdin,
+    sender: Option<SyncSender<WriteRequest>>,
+    writer: Option<std::thread::JoinHandle<()>>,
     receiver: Option<Receiver<Result<Vec<u8>, Fault>>>,
     reader: Option<std::thread::JoinHandle<()>>,
 }
 impl Worker {
-    pub fn start(request: &[u8]) -> Result<Self, Fault> {
+    pub fn start(request: &[u8], control: &Cancellation) -> Result<Self, Fault> {
+        control.check().map_err(|_| Fault::Cancelled)?;
         let path = if let Some(path) = std::env::var_os("XDZIP_NATIVE_CODEC_WORKER")
             .or_else(|| std::env::var_os("XDZIP_NATIVE_CODEC"))
         {
@@ -106,8 +111,18 @@ impl Worker {
             command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW, never show a console for archive work.
         }
         let mut child = command.spawn().map_err(|_| Fault::Unsupported)?;
-        let input = child.stdin.take().ok_or(Fault::Io)?;
+        let mut input = child.stdin.take().ok_or(Fault::Io)?;
         let mut output = child.stdout.take().ok_or(Fault::Io)?;
+        let (write_sender, write_receiver) = mpsc::sync_channel::<WriteRequest>(1);
+        let writer = std::thread::spawn(move || {
+            while let Ok((frame, completed)) = write_receiver.recv() {
+                let result = input.write_all(&frame).and_then(|()| input.flush());
+                let stop = result.is_err();
+                if completed.send(result).is_err() || stop {
+                    break;
+                }
+            }
+        });
         let (sender, receiver) = mpsc::sync_channel(2);
         let reader = std::thread::spawn(move || {
             loop {
@@ -120,23 +135,38 @@ impl Worker {
         });
         let mut worker = Self {
             child,
-            input,
+            sender: Some(write_sender),
+            writer: Some(writer),
             receiver: Some(receiver),
             reader: Some(reader),
         };
-        worker.send(START, request)?;
+        worker.send(START, request, control)?;
         Ok(worker)
     }
-    pub fn send(&mut self, kind: u8, bytes: &[u8]) -> Result<(), Fault> {
+    pub fn send(&mut self, kind: u8, bytes: &[u8], control: &Cancellation) -> Result<(), Fault> {
+        control.check().map_err(|_| Fault::Cancelled)?;
         if bytes.len() >= MAX_FRAME {
             return Err(Fault::Limit);
         }
-        self.input
-            .write_all(&((bytes.len() + 1) as u32).to_le_bytes())
+        let mut frame = Zeroizing::new(Vec::with_capacity(bytes.len() + 5));
+        frame.extend_from_slice(&((bytes.len() + 1) as u32).to_le_bytes());
+        frame.push(kind);
+        frame.extend_from_slice(bytes);
+        let (completed, response) = mpsc::sync_channel(1);
+        self.sender
+            .as_ref()
+            .ok_or(Fault::Io)?
+            .try_send((frame, completed))
             .map_err(|_| Fault::Io)?;
-        self.input.write_all(&[kind]).map_err(|_| Fault::Io)?;
-        self.input.write_all(bytes).map_err(|_| Fault::Io)?;
-        self.input.flush().map_err(|_| Fault::Io)
+        let deadline = Instant::now() + Duration::from_secs(30);
+        loop {
+            control.check().map_err(|_| Fault::Cancelled)?;
+            match response.recv_timeout(Duration::from_millis(50)) {
+                Ok(result) => return result.map_err(|_| Fault::Io),
+                Err(mpsc::RecvTimeoutError::Timeout) if Instant::now() < deadline => (),
+                Err(_) => return Err(Fault::Io),
+            }
+        }
     }
     pub fn next(&mut self, control: &Cancellation) -> Result<Vec<u8>, Fault> {
         loop {
@@ -185,6 +215,10 @@ impl Drop for Worker {
         // Disconnect the bounded channel before joining: the reader may be blocked
         // sending a final frame. The killed child closes stdout and unblocks reads.
         self.receiver.take();
+        self.sender.take();
+        if let Some(writer) = self.writer.take() {
+            let _ = writer.join();
+        }
         if let Some(reader) = self.reader.take() {
             let _ = reader.join();
         }

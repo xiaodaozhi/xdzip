@@ -49,6 +49,7 @@
     "entryView.mixed": "Finales de línea mixtos",
     "entryView.large": "Archivo grande, solo lectura",
     "entryView.readOnly": "Archivo comprimido de solo lectura",
+    "entryView.unicodeParagraph": "Separador de párrafo Unicode",
     "entryView.writeFailed": "No se pudo escribir el borrador.",
     "entryView.sourceChanged": "El archivo comprimido ha cambiado o está ocupado. Exporta el borrador o vuelve a abrir la entrada.",
     "entryView.saving": "Guardando el texto en el archivo comprimido…",

@@ -46,7 +46,7 @@ Os callbacks de troca de volume do processo só podem escolher nomes desse conju
 
 ## Clique duplo em arquivos comuns
 
-O editor e o visualizador integrados leem uma cópia temporária verificada. A identificação do texto usa o conteúdo, inclusive UTF-8 sem extensão e UTF-16 com BOM. Textos acima de 16 MiB podem ser lidos e pesquisados por páginas. Uma edição permitida substitui uma entrada verificada. A exportação protege os volumes de origem, e o aplicativo associado recebe o último conteúdo salvo.
+O editor e o visualizador integrados leem uma cópia temporária verificada. A identificação do texto usa o conteúdo, inclusive UTF-8 sem extensão e UTF-16 com BOM. Textos acima de 16 MiB podem ser lidos e pesquisados por páginas. Uma edição permitida substitui uma entrada verificada. A exportação protege os volumes de origem, e o aplicativo associado recebe o último conteúdo salvo. O editor preserva espaços inseparáveis e separadores de linha Unicode. Arquivos com o separador de parágrafo Unicode U+2029 abrem em modo somente leitura e podem ser exportados com os bytes originais.
 
 Um clique duplo em um diretório continua entrando nele. Em um arquivo comum, ele envia uma tarefa de extração em segundo plano contendo apenas essa entrada física para um diretório de nome aleatório no cache privado do usuário. Links e objetos especiais não podem ser abertos por esse caminho. Senha, CRC, autenticação, cancelamento e admissão serial de tarefas pesadas da aplicação continuam valendo; o usuário não precisa escolher um destino.
 

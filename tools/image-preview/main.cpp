@@ -98,16 +98,12 @@ QByteArray svg(const QByteArray &input) {
     // Re-emit only the static SVG vocabulary before Qt sees it. Image elements,
     // foreign content, processing instructions, entities and resource paths are
     // rejected, rather than relying on the renderer to ignore them.
-    static const QSet<QString> elements = {
-        "svg",         "g",        "defs",           "symbol",
-        "use",         "path",     "rect",           "circle",
-        "ellipse",     "line",     "polyline",       "polygon",
-        "text",        "tspan",    "textPath",       "title",
-        "desc",        "style",    "linearGradient", "radialGradient",
-        "stop",        "clipPath", "mask",           "pattern",
-        "marker",      "filter",   "feBlend",        "feColorMatrix",
-        "feComposite", "feFlood",  "feGaussianBlur", "feMerge",
-        "feMergeNode", "feOffset"};
+    static const QSet<QString> elements = {"svg",     "g",       "defs",           "symbol",
+                                           "use",     "path",    "rect",           "circle",
+                                           "ellipse", "line",    "polyline",       "polygon",
+                                           "text",    "tspan",   "textPath",       "title",
+                                           "desc",    "style",   "linearGradient", "radialGradient",
+                                           "stop",    "clipPath"};
     QXmlStreamReader reader(input);
     reader.setEntityExpansionLimit(0);
     QByteArray output;
@@ -206,6 +202,9 @@ QImage decode(QByteArray &input, int kind, bool full) {
         if (safe.isEmpty())
             return {};
         QSvgRenderer renderer;
+        // Honor the allowlist above with Qt's resource checks enabled even
+        // when the host process was started with developer renderer options.
+        renderer.setOptions(QtSvg::NoOption);
         renderer.setAnimationEnabled(false);
         const bool valid = renderer.load(safe);
         safe.fill('\0');

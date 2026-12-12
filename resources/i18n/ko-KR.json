@@ -49,6 +49,7 @@
     "entryView.mixed": "혼합 줄 바꿈",
     "entryView.large": "대용량 파일, 읽기 전용",
     "entryView.readOnly": "읽기 전용 압축 파일",
+    "entryView.unicodeParagraph": "유니코드 문단 구분 문자",
     "entryView.writeFailed": "초안을 쓸 수 없습니다.",
     "entryView.sourceChanged": "압축 파일이 바뀌었거나 작업 중입니다. 초안을 내보내거나 항목을 다시 여세요.",
     "entryView.saving": "압축 파일에 텍스트 저장 중…",

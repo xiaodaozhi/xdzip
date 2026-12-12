@@ -145,7 +145,7 @@ impl NativeCodec {
                 limits,
                 (source.volume_lengths(), source.volume_names()),
             )?);
-            let mut worker = Worker::start(&request)?;
+            let mut worker = Worker::start(&request, control)?;
             let mut remaining = limits.read_bytes.saturating_add(2 * 1024 * 1024);
             let mut result = None;
             loop {
@@ -165,7 +165,7 @@ impl NativeCodec {
                             1 => Some(text),
                             _ => return Err(Fault::Invalid),
                         });
-                        worker.send(protocol::ACK, &[])?;
+                        worker.send(protocol::ACK, &[], control)?;
                     }
                     protocol::ERROR => return Err(Fault::from_wire(fields.byte()?)),
                     protocol::DONE => {
@@ -216,7 +216,7 @@ impl NativeCodec {
         for &id in ids {
             request.extend_from_slice(&id.checked_sub(1).ok_or(Fault::Invalid)?.to_le_bytes());
         }
-        let mut worker = Worker::start(&request)?;
+        let mut worker = Worker::start(&request, control)?;
         // The index scan has its own 64-MiB admission. Selected service
         // comments have a separate 64-MiB read budget in the worker.
         let mut remaining = limits.read_bytes.saturating_mul(2);
@@ -246,7 +246,7 @@ impl NativeCodec {
                     std::str::from_utf8(&comment).map_err(|_| Fault::Invalid)?;
                     fields.end()?;
                     comments.push(comment);
-                    worker.send(protocol::ACK, &[])?;
+                    worker.send(protocol::ACK, &[], control)?;
                 }
                 protocol::ERROR => return Err(Fault::from_wire(fields.byte()?)),
                 protocol::DONE => {
@@ -353,7 +353,7 @@ impl NativeCodec {
             limits,
             (source.volume_lengths(), source.volume_names()),
         )?);
-        let mut worker = Worker::start(&request)?;
+        let mut worker = Worker::start(&request, control)?;
         let mut remaining = limits.read_bytes;
         let mut rows = Vec::new();
         let mut total_names = 0usize;
@@ -462,7 +462,7 @@ impl NativeCodec {
                         password_supported: flags & 2 != 0,
                         warning: flags & 8 != 0,
                     });
-                    worker.send(protocol::ACK, &[])?;
+                    worker.send(protocol::ACK, &[], control)?;
                 }
                 protocol::ERROR => return Err(Fault::from_wire(fields.byte()?)),
                 protocol::DONE => {
@@ -500,7 +500,7 @@ fn answer_read(
     let count = fields.u32()? as usize;
     fields.end()?;
     let bytes = source_bytes(source, offset, count, remaining, control)?;
-    worker.send(protocol::BYTES, &bytes)
+    worker.send(protocol::BYTES, &bytes, control)
 }
 fn source_bytes(
     source: &mut dyn ReadSource,
@@ -737,7 +737,7 @@ impl PayloadReader for NativeReader<'_> {
         let mut worker = if continued {
             if let Some(mut worker) = self.worker.take() {
                 worker
-                    .send(protocol::NEXT, &index.to_le_bytes())
+                    .send(protocol::NEXT, &index.to_le_bytes(), control)
                     .map_err(decode_error)?;
                 worker
             } else {
@@ -762,7 +762,7 @@ impl PayloadReader for NativeReader<'_> {
             );
             self.worker_password = Zeroizing::new(password.to_owned());
             self.worker_has_password = password_option.is_some();
-            Worker::start(&request).map_err(decode_error)?
+            Worker::start(&request, control).map_err(decode_error)?
         };
         let mut written = 0u64;
         loop {
@@ -786,18 +786,24 @@ impl PayloadReader for NativeReader<'_> {
                         &mut written,
                         entry.size,
                     )?;
-                    worker.send(protocol::ACK, &[]).map_err(decode_error)?;
+                    worker
+                        .send(protocol::ACK, &[], control)
+                        .map_err(decode_error)?;
                 }
                 protocol::WORK => {
                     let count = fields.u64().map_err(decode_error)?;
                     fields.end().map_err(decode_error)?;
                     self.credit.work(self.codec.format, sink, count)?;
-                    worker.send(protocol::ACK, &[]).map_err(decode_error)?;
+                    worker
+                        .send(protocol::ACK, &[], control)
+                        .map_err(decode_error)?;
                 }
                 protocol::AUX_WORK => {
                     self.auxiliary
                         .packet(self.codec.format, &mut fields, sink)?;
-                    worker.send(protocol::ACK, &[]).map_err(decode_error)?;
+                    worker
+                        .send(protocol::ACK, &[], control)
+                        .map_err(decode_error)?;
                 }
                 protocol::ERROR => {
                     return Err(decode_error(Fault::from_wire(
@@ -900,7 +906,7 @@ impl NativeCodec {
             u8::from(settings.method == "copy"),
         ]);
         request.extend_from_slice(&(entries.len() as u32).to_le_bytes());
-        let mut worker = Worker::start(&request).map_err(encode_error)?;
+        let mut worker = Worker::start(&request, cancel).map_err(encode_error)?;
         // Entries are separate acknowledged frames, bounding metadata before the native parser allocates.
         for (index, entry) in entries.iter().enumerate() {
             if entry.name.len() > 4096 {
@@ -917,7 +923,9 @@ impl NativeCodec {
                     .to_le_bytes(),
             );
             protocol::put_string(&mut record, &entry.name);
-            worker.send(protocol::ROW, &record).map_err(encode_error)?;
+            worker
+                .send(protocol::ROW, &record, cancel)
+                .map_err(encode_error)?;
         }
         let mut streams = encode_input::Inputs::new(input);
         let mut total = 0u64;
@@ -951,7 +959,9 @@ impl NativeCodec {
                         .checked_add(count as u64)
                         .filter(|total| *total <= 20 << 30)
                         .ok_or(EncodeError::Invalid)?;
-                    worker.send(protocol::BYTES, &bytes).map_err(encode_error)?;
+                    worker
+                        .send(protocol::BYTES, &bytes, cancel)
+                        .map_err(encode_error)?;
                 }
                 protocol::DATA => {
                     if fields.0.len() > protocol::CHUNK {
@@ -960,7 +970,9 @@ impl NativeCodec {
                     output
                         .write_all(fields.0)
                         .map_err(|_| EncodeError::Output)?;
-                    worker.send(protocol::ACK, &[]).map_err(encode_error)?;
+                    worker
+                        .send(protocol::ACK, &[], cancel)
+                        .map_err(encode_error)?;
                 }
                 protocol::WRITE_AT => {
                     let offset = fields.u64().map_err(encode_error)?;
@@ -968,7 +980,9 @@ impl NativeCodec {
                         return Err(EncodeError::Invalid);
                     }
                     output.write_at(offset, fields.0)?;
-                    worker.send(protocol::ACK, &[]).map_err(encode_error)?;
+                    worker
+                        .send(protocol::ACK, &[], cancel)
+                        .map_err(encode_error)?;
                 }
                 protocol::PROGRESS => {
                     let total = fields.u64().map_err(encode_error)?;
@@ -986,7 +1000,9 @@ impl NativeCodec {
                         name,
                         input_bytes: total,
                     });
-                    worker.send(protocol::ACK, &[]).map_err(encode_error)?;
+                    worker
+                        .send(protocol::ACK, &[], cancel)
+                        .map_err(encode_error)?;
                 }
                 protocol::ERROR => {
                     return Err(encode_error(Fault::from_wire(

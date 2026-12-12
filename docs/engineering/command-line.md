@@ -29,6 +29,8 @@ xdzip update --status
 xdzip gui archive.zip
 ```
 
+`--output` is available with `update --download`. Managed installation uses a private cache and verifies the signed package digest on the source actually decoded. An interrupted `setup` can resume a matching registration or remove its orphaned registration file.
+
 With no arguments or with `--help`, xdzip shows help. The `version`, `--version` and `--version-json` forms report identity from `VERSION.json` and the build's Git state. `--version-json` emits a standalone object with product, version, build, revision, dirty, component, channel, configuration, distribution, platform and architecture. For help and messages, use `--language zh-CN|en-US`. The default checks `LC_ALL`, `LC_MESSAGES` and `LANG` in that order, and uses Chinese when the selected value starts with `zh`. Public identifiers and error codes are English. `l`, `x`, `c`, `a` and `t` alias `list`, `extract`, `create`, `add` and `test`. Use `--` to pass literal file arguments.
 
 All business commands accept `--json`. stdout emits exactly one JSON object with fixed fields schema_version (1), command, status, error_code, data, summary, and warnings. Unknown sizes use null, including children sharing a compressed TAR stream; raw DEB ar members retain their exact packed sizes. List data includes format and entries; each retains id, path, display_name, size, packed_size, method, directory, link, payload_supported, encrypted, and warning. path is the frozen effective name; invalid or unresolved names are null. display_name is for escaped display only. Task summaries include actual read, decoded, verified, committed, skipped, directory, and volume counts, retaining cleanup warnings and uncertain outcomes.

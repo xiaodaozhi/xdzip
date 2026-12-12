@@ -145,7 +145,10 @@ pub(crate) fn prepare(
                 .checked_add(entry.size)
                 .filter(|n| *n <= MAX_TASK_BYTES)
                 .ok_or("task_quota")?;
-            if entry.format == xdzip_codec_api::Format::Zip
+            let format = entry.format.descriptor();
+            let has_packed_size = entry.format == xdzip_codec_api::Format::Zip
+                || (format.container == "single-file" && !format.filters.is_empty());
+            if has_packed_size
                 && !options.allow_high_ratio
                 && entry.size > entry.packed_size.saturating_mul(1000)
                 && entry.size > 1024 * 1024

@@ -23,7 +23,7 @@ mod windows_extraction;
 #[allow(unsafe_code)]
 mod windows_origin;
 pub use identity::{FileIdentity, FileVersion};
-pub use input::{InputEntry, InputError, InputReader, InputTree};
+pub use input::{InputEntry, InputError, InputReader, InputSelection, InputTree};
 pub use target::{
     ArchiveUpdate, CommitReceipt, ExistingFile, ExtractionTarget, Grant, ScratchSpace,
     SetCommitError, Stage, Workspace,

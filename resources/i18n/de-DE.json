@@ -49,6 +49,7 @@
     "entryView.mixed": "Gemischte Zeilenenden",
     "entryView.large": "Große Datei, schreibgeschützt",
     "entryView.readOnly": "Schreibgeschütztes Archiv",
+    "entryView.unicodeParagraph": "Unicode-Absatztrennzeichen",
     "entryView.writeFailed": "Der Entwurf konnte nicht geschrieben werden.",
     "entryView.sourceChanged": "Das Archiv wurde geändert oder wird verwendet. Exportieren Sie den Entwurf oder öffnen Sie den Eintrag erneut.",
     "entryView.saving": "Text wird im Archiv gespeichert…",

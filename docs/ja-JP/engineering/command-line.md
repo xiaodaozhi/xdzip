@@ -29,6 +29,8 @@ xdzip update --status
 xdzip gui archive.zip
 ```
 
+`--output` は `update --download` で使用できます。管理対象のインストールは専用キャッシュを使い、実際にデコードするファイルのダイジェストを署名済みマニフェストと照合します。`setup` が中断した場合は、一致する登録を再開するか、残った登録ファイルを削除できます。
+
 引数なしまたは `--help` ではヘルプを表示します。`version`、`--version`、`--version-json` は `VERSION.json` とビルド時の Git 状態に基づく識別情報を報告します。`--version-json` は product、version、build、revision、dirty、component、channel、configuration、distribution、platform、architecture を含む独立したオブジェクトを出力します。ヘルプとメッセージの言語は `--language zh-CN|en-US` で選べます。既定では `LC_ALL`、`LC_MESSAGES`、`LANG` を順に調べ、選択値が `zh` で始まる場合は中国語を使います。公開識別子とエラーコードは英語です。`l`、`x`、`c`、`a`、`t` はそれぞれ `list`、`extract`、`create`、`add`、`test` の別名です。ファイル引数をそのまま渡すには `--` を使います。
 
 すべての操作コマンドは `--json` を受け付けます。stdout は固定フィールド schema_version（1）、command、status、error_code、data、summary、warnings を持つ JSON オブジェクトを必ず一つ出力します。不明なサイズは null です。共通の圧縮 TAR ストリームを共有する子も含まれます。DEB の生 ar メンバーは正確な圧縮後サイズを保持します。リストの data は形式とエントリーを含み、各エントリーには id、path、display_name、size、packed_size、method、directory、link、payload_supported、encrypted、warning が含まれます。path は固定された有効な名前で、不正または解決できない名前は null です。display_name はエスケープ表示専用です。タスクの summary は実際に読んだ、デコードした、検証した、確定した、スキップした件数と、ディレクトリー・分割数を含み、クリーンアップ警告や不確かな結果も保持します。

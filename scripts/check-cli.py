@@ -793,6 +793,19 @@ def check(binary, worker, output, payload=None, install_fixture=False, default_w
             protected = subprocess.run([str(entry_binary),'setup','--remove','--bin-dir',str(bin_dir),'--json'],capture_output=True,env=env,timeout=30)
             assert protected.returncode == 3 and launcher.exists()
             launcher.write_bytes(original)
+            registration = bin_dir/'xdzip-command.json'
+            pending_record = registration.read_bytes()
+            launcher.unlink()
+            restored = subprocess.run([str(entry_binary),'setup','--bin-dir',str(bin_dir),'--install-dir',str(install_dir),'--json'],capture_output=True,env=env,timeout=60)
+            assert restored.returncode == 0, restored.stdout[:1500]
+            assert launcher.read_bytes() == original and registration.read_bytes() == pending_record
+            orphan_dir = work/'orphan-registration'
+            orphan_dir.mkdir()
+            orphan = orphan_dir/registration.name
+            orphan.write_bytes(pending_record)
+            removed_orphan = subprocess.run([str(entry_binary),'setup','--remove','--bin-dir',str(orphan_dir),'--json'],capture_output=True,env=env,timeout=30)
+            assert removed_orphan.returncode == 0 and not orphan.exists(), removed_orphan.stdout[:1500]
+            record('managed_setup_resumes_and_removes_partial_registration')
             remove = subprocess.run([str(launcher),'setup','--remove','--bin-dir',str(bin_dir),'--json'],capture_output=True,env=env,timeout=30)
             assert remove.returncode == 0 and not launcher.exists(), remove.stdout[:1500]
             assert (install_dir/'current.json').is_file()

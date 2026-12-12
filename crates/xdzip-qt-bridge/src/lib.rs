@@ -69,6 +69,8 @@ mod ffi {
         selected: Vec<u64>,
         selectors: Vec<String>,
         inputs: Vec<String>,
+        input_selection: Vec<String>,
+        input_selection_error: bool,
         method: u16,
         level: u8,
         volume_bytes: u64,
@@ -237,6 +239,7 @@ mod ffi {
         fn valid_entry_name(name: &str) -> bool;
         fn valid_archive_comment(text: &str) -> bool;
         fn sum_declared_sizes(values: &[u64]) -> String;
+        fn freeze_input_selection(command: &mut Command);
         fn new_runtime() -> Result<Box<Runtime>>;
         fn take_client(self: &mut Runtime) -> Result<Box<CommandClient>>;
         fn take_receiver(self: &mut Runtime) -> Result<Box<EventReceiver>>;
@@ -419,6 +422,15 @@ fn admission(result: Result<u64, service::Rejection>) -> ffi::Submission {
         },
     }
 }
+fn freeze_input_selection(command: &mut ffi::Command) {
+    match xdzip_io::InputSelection::capture_paths(&command.inputs) {
+        Ok(selection) => {
+            command.input_selection = selection.into_iter().map(|item| item.encode()).collect();
+        }
+        Err(_) => command.input_selection_error = true,
+    }
+}
+
 impl CommandClient {
     /// Validate bounded foreign DTOs before admitting any work. Rejection consumes no ID.
     pub fn submit(&self, command: ffi::Command) -> ffi::Submission {
@@ -706,7 +718,22 @@ impl CommandClient {
             ffi::CommandKind::Snapshot => Command::Snapshot,
             _ => return admission(Err(Rejection::Invalid)),
         };
-        admission(self.0.submit(value))
+        let selection = if command.input_selection_error {
+            Err("source_changed")
+        } else if !command.input_selection.is_empty() {
+            let Some(selection) = command
+                .input_selection
+                .iter()
+                .map(|item| xdzip_io::InputSelection::decode(item))
+                .collect::<Option<Vec<_>>>()
+            else {
+                return admission(Err(Rejection::Invalid));
+            };
+            Ok(selection)
+        } else {
+            return admission(self.0.submit(value));
+        };
+        admission(self.0.submit_with_input_selection(value, selection))
     }
     /// Independent control acknowledgement; does not pretend cancellation has finished.
     pub fn cancel(&self, request_id: u64) -> ffi::Submission {
@@ -1209,6 +1236,8 @@ mod tests {
                 selected: Vec::new(),
                 selectors: Vec::new(),
                 inputs: Vec::new(),
+                input_selection: Vec::new(),
+                input_selection_error: false,
                 method: 0,
                 level: 0,
                 volume_bytes: 0,
@@ -1321,6 +1350,8 @@ mod tests {
             selected: Vec::new(),
             selectors: Vec::new(),
             inputs: Vec::new(),
+            input_selection: Vec::new(),
+            input_selection_error: false,
             method: 8,
             level: 6,
             volume_bytes: 0,
