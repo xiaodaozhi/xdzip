@@ -45,13 +45,14 @@ class UiFonts : public QObject {
             height = qMax(height, QFontMetricsF(useFamily(font, it.value().toString())).height());
         return height;
     }
-    Q_INVOKABLE QRectF visualTextBounds(const QString &text, const QFont &font, qreal width) const {
+    Q_INVOKABLE QRectF visualTextBounds(const QString &text, const QFont &font, qreal width,
+                                        bool wrap = true) const {
         if (text.trimmed().isEmpty() || width <= 0)
             return {};
 
         QTextLayout layout(text, font);
         QTextOption option;
-        option.setWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
+        option.setWrapMode(wrap ? QTextOption::WrapAtWordBoundaryOrAnywhere : QTextOption::NoWrap);
         layout.setTextOption(option);
         layout.beginLayout();
         qreal y = 0;

@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtTest
+import Xdzip.Settings 1.0
 import "../ui" as Ui
 
 Item {
@@ -35,6 +36,10 @@ Item {
         function chooseTarget(path) { return path; }
     }
     Ui.OperationWindow { id: positioningWindow; centerOnScreen: true; requestedHeight: 240 }
+    Component {
+        id: resultFileRow
+        Ui.ResultFileRow { width: 440; height: implicitHeight }
+    }
     Ui.ExtractWindow { id: extract; owner: ownerWindow; controller: controller }
     Ui.ConflictWindow {
         id: conflict; owner: ownerWindow
@@ -152,6 +157,35 @@ Item {
             mousePress(action, action.width / 2, action.height / 2);
             compare(action.background.color, Ui.Theme.controlPressed);
             mouseRelease(action, action.width / 2, action.height / 2);
+        }
+        function test_result_status_glyph_alignment_data() {
+            const rows = [];
+            for (const scale of [1, 1.25, 1.5]) {
+                rows.push({tag: "zh-default-" + scale, scale, text: "", multiline: false});
+                rows.push({tag: "zh-" + scale, scale, text: "已完成", multiline: false});
+                rows.push({tag: "en-" + scale, scale, text: "Completed", multiline: false});
+                rows.push({tag: "wrapped-" + scale, scale, text: "The target file could not be written.", multiline: true});
+            }
+            return rows;
+        }
+        function test_result_status_glyph_alignment(data) {
+            Ui.Theme.fontScale = data.scale;
+            const row = createTemporaryObject(resultFileRow, fixture, {entry: {
+                name: "entry.txt",
+                status: data.multiline ? "unfinished" : "completed",
+                statusLabel: data.text
+            }});
+            verify(row && waitForRendering(row));
+            const icon = findChild(row, "resultFileStatusIcon");
+            const label = findChild(row, "resultFileStatusLabel");
+            verify(icon && label);
+            compare(label.text, data.text || "已完成");
+            compare(label.lineCount > 1, data.multiline);
+            const bounds = UiFonts.visualTextBounds(label.text, label.font, label.width, data.multiline);
+            verify(bounds.height > 0);
+            const glyphCenter = label.mapToItem(row, 0, bounds.y + bounds.height / 2).y;
+            const iconCenter = icon.mapToItem(row, 0, icon.height / 2).y;
+            verify(Math.abs(glyphCenter - iconCenter) <= 0.5, "Status glyph center: " + glyphCenter + ", icon center: " + iconCenter);
         }
         function test_inspector_optional_properties_data() {
             return [{tag: "normal", scale: 1}, {tag: "large", scale: 1.25}, {tag: "larger", scale: 1.5}];

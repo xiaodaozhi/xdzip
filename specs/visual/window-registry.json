@@ -113,6 +113,7 @@
       "design": "design/hifi/screens/progress.png",
       "progress_design": "design/hifi/screens/task-progress-bar.png",
       "progress_policy": "The shared archive task bar uses operation.task_progress geometry. Its centered percentage follows the filled shape for light-theme ink, with one light ink color in the dark theme. An unknown total uses the centered status label. Software updates use their separate progress presentation.",
+      "detail_status_alignment_policy": "结果明细的状态图标与实际可见字形垂直居中。单行按实际单行量测，多行按控件宽度量测，沿用结果行既有尺寸。",
       "header_design": "design/hifi/screens/create.png",
       "header_policy": "OperationHeader: icon48, title20, subtitle13, minimum height96; shared insets, long text and larger fonts grow by measured content.",
       "header_body_policy": "Header-to-body gap is 0 logical units; paragraph/card spacing stays inside the body group."
