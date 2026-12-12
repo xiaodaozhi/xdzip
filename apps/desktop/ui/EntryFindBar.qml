@@ -107,7 +107,7 @@ FocusScope {
                     outlineColor: root.noMatch || root.failed ? Theme.menuDanger
                         : queryField.activeFocus ? Theme.accentInk : Theme.operationFieldBorder
                 }
-                Image {
+                UiIcon {
                     id: searchIcon
                     x: 7
                     anchors.verticalCenter: parent.verticalCenter

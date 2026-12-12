@@ -751,6 +751,7 @@
     "tabs.reorderHint": "Zum Umordnen ziehen oder Strg+Umschalt+Bild auf/ab drücken.",
     "desktop.testArchive": "Archiv prüfen",
     "desktop.checkTask": "Prüfen",
+    "create.zipSfxFormat": "ZIP SFX",
     "create.sfxProfile": "Selbstentpackendes ZIP für Windows x64 ohne installiertes xdzip. Entpackt Dateien und führt sie nicht automatisch aus. Passwörter und Teilarchive sind nicht verfügbar.",
     "create.isoProfile": "ISO9660- und Joliet-Datenabbild mit einem Volume und Dateien unter 4 GiB. Namen mit bis zu 64 UCS-2-Zeichen, kodierte Pfade mit bis zu 240 Byte. Keine startfähigen Abbilder.",
     "sfx.target": "Zielordner zum Entpacken auswählen",

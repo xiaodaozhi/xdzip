@@ -38,7 +38,7 @@ Button {
                 visible: root.busy
                 running: root.busy
             }
-            Image {
+            UiIcon {
                 objectName: "welcomeActionIcon"
                 anchors.fill: parent
                 visible: !root.busy

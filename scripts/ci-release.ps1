@@ -32,12 +32,14 @@ if ($Stage -eq 'Build' -or $Stage -eq 'Dependencies') {
     $releaseOptions = @{}
     if ($DependencyMode) { $releaseOptions.ReleaseDependencies = $DependencyMode }
     & ./scripts/ci-desktop.ps1 -ReleaseBuild -QtNetworkMode $QtNetworkMode -QtNetworkToken $networkToken @releaseOptions `
-        -DependenciesOnly:($Stage -eq 'Dependencies') -PublishDependencies:$PublishDependencies
+        -DependenciesOnly:($Stage -eq 'Dependencies') -PublishDependencies:$PublishDependencies `
+        -SeparateNativeSessions:($Stage -eq 'Build')
     if ($Stage -eq 'Dependencies') { return }
     python scripts/cli.py package --build-dir build/desktop/cli --output build/release-cli
     $cli = Get-Content -Raw -LiteralPath 'build/release-cli/cli-package.json' | ConvertFrom-Json
     Copy-Item -LiteralPath "build/release-cli/$($cli.file)", 'build/release-cli/cli-package.json' -Destination $packages
     python scripts/release_handoff.py pack
+    python scripts/native_session_handoff.py seal
     return
 }
 

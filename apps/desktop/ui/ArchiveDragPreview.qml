@@ -33,7 +33,7 @@ Rectangle {
             width: parent.width
             height: Math.max(Theme.dragPreviewIconSize, name.implicitHeight, count.implicitHeight)
             spacing: Theme.dragPreviewGap
-            Image {
+            UiIcon {
                 source: AssetLibrary.fileIcon(root.fileName, root.directory, false)
                 width: Theme.dragPreviewIconSize
                 height: Theme.dragPreviewIconSize

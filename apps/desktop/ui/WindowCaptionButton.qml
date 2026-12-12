@@ -29,7 +29,7 @@ Button {
             anchors.centerIn: parent
             width: Theme.mainCaptionIconSize
             height: width
-            Image {
+            UiIcon {
                 visible: root.captionAction !== "restore"
                 anchors.fill: parent
                 source: "qrc:/xdzip/assets/" + root.iconTheme + (root.captionAction === "restore" ? "maximize" : root.captionAction) + ".png"
@@ -37,7 +37,7 @@ Button {
             Item {
                 visible: root.captionAction === "restore"
                 anchors.fill: parent
-                Image {
+                UiIcon {
                     id: rearSquare
                     visible: !root.exposedGlass
                     x: Theme.mainCaptionRestoreOffset
@@ -52,7 +52,7 @@ Button {
                     width: rearSquare.width
                     height: rearSquare.x
                     clip: true
-                    Image { width: rearSquare.width; height: width; source: rearSquare.source }
+                    UiIcon { width: rearSquare.width; height: width; source: rearSquare.source }
                 }
                 Item {
                     id: rearEdge
@@ -62,7 +62,7 @@ Button {
                     width: rearSquare.x
                     height: rearSquare.width - y
                     clip: true
-                    Image {
+                    UiIcon {
                         x: rearSquare.x - rearEdge.x
                         y: -rearEdge.y
                         width: rearSquare.width
@@ -75,7 +75,7 @@ Button {
                     width: parent.width - y
                     height: width
                     color: root.linuxStyle && !root.hovered && !root.down ? Theme.controlHover : root.faceColor
-                    Image {
+                    UiIcon {
                         anchors.fill: parent
                         source: "qrc:/xdzip/assets/" + root.iconTheme + "maximize.png"
                     }

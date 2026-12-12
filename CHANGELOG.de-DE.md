@@ -8,6 +8,14 @@
 
 - Einen eigenständigen, schreibgeschützten SDK-Versuch mit begrenzter CBOR-Verarbeitung, kontrollierter Ein-/Ausgabe, zwei unabhängigen Protokollimplementierungen und einer Sandbox-Prüfung hinzufügen, die unsichere Ausführung ablehnt. Drittanbietererweiterungen bleiben im Produkt deaktiviert.
 
+## 0.3.10
+
+- Integrierten Texteditor und Bildbetrachter ergänzt: Suchen und Ersetzen, Seitennavigation, Drehen, Zoomen, Exportieren und Zurückspeichern geeigneter Einträge ins Archiv.
+- Untermenü „Öffnen mit“ und Dateitypsymbole ergänzt; Anwendungssymbole werden für hochauflösende Anzeigen neu skaliert.
+- Erste Anzeige von Betrachtern und Dialogen, Schließen in den Infobereich und den Systemdateidialog unter Linux verbessert.
+
+Unterstützte Plattformen, Prüfumfang und bekannte Einschränkungen stehen in den [Versionshinweisen](release-notes/0.3.10.md) und der [GitHub-Veröffentlichung](https://github.com/xiaodaozhi/xdzip/releases/tag/v0.3.10).
+
 ## 0.3.9
 
 - Archivierung, Entpacken, Bearbeiten und CLI-Update-Downloads in geeigneten beschreibbaren gemeinsamen Ordnern verbessern und Finder-Exporte an geeignete gemeinsame Ziele unter macOS unterstützen.

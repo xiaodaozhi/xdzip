@@ -18,6 +18,13 @@ node scripts/build-entry-tools-campaign.cjs build/candidate-scenes build/entry-t
 
 导出包含 1920 × 1080 宣传图、截图、一览补充文案、图片说明、英文 Snap 一览草稿和来源清单。各渠道验证的软件包包含这两项功能后，按 [Windows 截图流程](../market/windows/capture.md)和 [Snap Store 流程](../../market/linux/snap-store.md)准备上架图片。
 
+刷新 Windows 和 Linux 的图片查看器及文本编辑器标题栏时，传入宣传素材导出目录和两套原始查看器采集目录。采集目录按语言存放对应的 `03-preview-viewer` 或 `04-workspace-viewer` PNG 和 Qt 量测 JSON。渲染器保留量测到的应用按钮，为目标平台的窗口控件留出空间，并按原尺寸导出受影响的截图和宣传图。
+
+```sh
+node scripts/refresh-entry-viewer-marketing.cjs build/campaign-export build/viewer-captures build/editor-captures build/viewer-titlebar-refresh
+node scripts/test-marketing-viewer-frame.cjs
+```
+
 ## 准备图片生成环境
 
 需要 Node.js 及与 Windows 生成器相同的固定版本 `sharp`。请为目标语言安装适合的系统字体，中文、日文和韩文需要相应地区的字形字体，并在使用前检查渲染结果。在共享本地工具链中安装一次：

@@ -35,7 +35,7 @@ Rectangle {
         anchors.rightMargin: (root.height - changeTarget.height) / 2
         spacing: root.unit(Theme.operationControlDestinationIconGap)
 
-        Image {
+        UiIcon {
             id: folder
             objectName: root.objectName + "Folder"
             source: "qrc:/xdzip/assets/" + (Theme.dark ? "dark/" : "light/") + "folder.png"

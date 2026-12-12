@@ -30,6 +30,16 @@ Before adding documentation, decide whether it will still guide developers after
 
 When maintaining capabilities, resource limits, window dimensions, or build flows, check README and engineering entry points against code, pinned configuration, and authoritative specifications, clearly distinguishing implementation from future design. Existing manual acceptance is not reset by generating pending templates; work-package completion does not replace release licensing review. After removing execution reports, update links to actual issues/artifacts or general verification methods rather than continuing to label method pages as a particular report. Prefer references to authoritative configuration for constants instead of duplicating sizes or capability tables.
 
+<a id="one-issue-per-problem"></a>
+
+## One issue per problem
+
+Before creating an issue, search open and closed issues by symptom, affected component, and intended outcome. Check related PRs. Reuse the original issue when it covers the same problem. Reopen it when the problem persists or recurs after closure.
+
+Record design iterations, follow-up feedback, further fixes, verification on other platforms, and handoffs in the same issue. An additional commit or PR, a merge, or a change of branch or assignee does not justify a new issue. Create a separate issue only for a distinct problem with its own acceptance criteria.
+
+If duplicate issues already exist, retain the original, bring over relevant findings and evidence, and follow [issue closeout](#issue-closeout) to link and close the duplicates.
+
 ## Branch handoff for issue fixes
 
 When starting or resuming work, inspect the issue body and latest progress, related open/merged PRs, branches, and remote state, then compare current code to identify completed and remaining scope. Continue from usable fixes rather than reimplementing because context was interrupted, devices changed, or commit SHAs differ. Before verification, inspect applicable existing builds, artifacts, and checks. Continue authorized work without introducing separate approvals or fixed forms for these checks.

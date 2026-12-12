@@ -8,6 +8,14 @@
 
 - Ajouter un SDK autonome expérimental en lecture seule avec un traitement CBOR borné, des entrées-sorties contrôlées, deux implémentations indépendantes du protocole et un contrôle de bac à sable qui refuse les exécutions dangereuses. Les extensions tierces restent désactivées dans le produit.
 
+## 0.3.10
+
+- Ajout d’un éditeur de texte et d’une visionneuse d’images intégrés : recherche et remplacement, navigation entre les pages, rotation, zoom, exportation et enregistrement des entrées admissibles dans l’archive.
+- Ajout du sous-menu Ouvrir avec et d’icônes de types de fichiers, avec rééchantillonnage des icônes de l’application pour les écrans haute résolution.
+- Amélioration du premier affichage des visionneuses et fenêtres contextuelles, de la fermeture dans la zone de notification et du sélecteur de fichiers système sous Linux.
+
+Consultez les [notes de version](release-notes/0.3.10.md) et la [version GitHub](https://github.com/xiaodaozhi/xdzip/releases/tag/v0.3.10) pour les plateformes prises en charge, la portée des vérifications et les limites connues.
+
 ## 0.3.9
 
 - Améliorer la création, l’extraction et la modification d’archives ainsi que le téléchargement des mises à jour CLI dans les dossiers partagés accessibles en écriture, et prendre en charge le glisser-déposer Finder vers les destinations partagées admissibles sur macOS.

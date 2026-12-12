@@ -47,7 +47,7 @@ Rectangle {
                 anchors.fill: parent
                 anchors.margins: 7 * root.density
                 spacing: Theme.gap * root.density
-                Image {
+                UiIcon {
                     Layout.preferredWidth: 32 * root.density
                     Layout.preferredHeight: 32 * root.density
                     source: root.iconSource

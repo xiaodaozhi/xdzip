@@ -2,9 +2,10 @@
 param([string]$QtRoot, [string]$ToolsDirectory, [switch]$BrowserStability, [switch]$ReleaseBuild,
     [ValidateSet('auto', 'cold')][string]$QtNetworkMode = 'cold', [switch]$QtNetworkOnly,
     [string]$QtNetworkToken, [ValidateSet('auto', 'cold')][string]$ReleaseDependencies,
-    [switch]$DependenciesOnly, [switch]$PublishDependencies)
+    [switch]$DependenciesOnly, [switch]$PublishDependencies, [switch]$SeparateNativeSessions)
 $ErrorActionPreference = 'Stop'
 if ($BrowserStability -and $ReleaseBuild) { throw 'Select one validation entry point' }
+if ($SeparateNativeSessions -and !$ReleaseBuild) { throw 'Separate sessions require a release build' }
 if (($QtNetworkOnly -or $QtNetworkMode -eq 'auto') -and (!$ReleaseBuild -or !($IsWindows -or $IsMacOS))) {
     throw 'Candidate Qt Network preparation requires the Windows or macOS release build entry point'
 }
@@ -145,6 +146,7 @@ Invoke-Checked python @('scripts/test-sparkle-bundle.py')
 Invoke-Checked python @('scripts/test-native-runtime-materials.py')
 Invoke-Checked python @('scripts/test-native-menus.py')
 Invoke-Checked python @('scripts/test-browser-suite.py')
+Invoke-Checked python @('scripts/test-native-session-handoff.py')
 if ($IsWindows) {
     Invoke-Checked python @('scripts/test-windows-msix.py')
     Invoke-Checked python @('scripts/test-windows-installer-native.py')
@@ -218,7 +220,11 @@ $nativeSessionChecks = @('scripts/check-native-sessions.py', '--tests', $browser
 if ($IsMacOS) {
     $nativeSessionChecks += '--macos-conflicts'
 }
-Invoke-Checked python $nativeSessionChecks
+if ($SeparateNativeSessions) {
+    Invoke-Checked python @('scripts/native_session_handoff.py', 'pack', '--qt-prefix', $qtPrefix)
+} else {
+    Invoke-Checked python $nativeSessionChecks
+}
 # Keep per-case timings and each invocation's raw log, including a partial log
 # when CTest kills a timed-out suite. Repeats must not overwrite prior evidence.
 $env:XDZIP_BROWSER_TIMING_DIR = Join-Path (Get-Location) 'build/review/browser-timings'

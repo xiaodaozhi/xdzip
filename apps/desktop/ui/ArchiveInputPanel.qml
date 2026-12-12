@@ -185,7 +185,7 @@ Rectangle {
                     RowLayout {
                         anchors.fill: parent
                         spacing: Theme.operationAddingRowGap
-                        Image {
+                        UiIcon {
                             source: AssetLibrary.fileIcon(inputRow.modelData.name, inputRow.modelData.directory, false)
                             Layout.preferredWidth: Theme.operationAddingSourceIconSize
                             Layout.preferredHeight: Theme.operationAddingSourceIconSize

@@ -15,7 +15,7 @@ IntentCheckBox {
         color: control.checkState === Qt.Unchecked ? (control.down ? Theme.controlPressed : control.hovered ? Theme.controlHover : Theme.surface) : Theme.accent
         border.width: 1
         border.color: control.hovered || control.checkState !== Qt.Unchecked ? Theme.accentIndicator : Theme.textSecondary
-        Image {
+        UiIcon {
             anchors.fill: parent
             visible: control.checkState === Qt.Checked
             source: "qrc:/xdzip/assets/" + (Theme.accentUsesDarkForeground ? "light" : "dark") + "/check.png"

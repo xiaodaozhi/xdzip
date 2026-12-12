@@ -113,7 +113,7 @@ OperationWindow {
                                         anchors.fill: parent
                                         anchors.margins: Theme.operationControlVerticalInset
                                         spacing: Theme.operationAddingRowGap
-                                        Image {
+                                        UiIcon {
                                             source: AssetLibrary.fileIcon(root.archiveLabel, false, false)
                                             Layout.preferredWidth: Theme.operationControlSelectIndicatorSize
                                             Layout.preferredHeight: Theme.operationControlSelectIndicatorSize
@@ -148,7 +148,7 @@ OperationWindow {
                                         anchors.fill: parent
                                         anchors.margins: Theme.operationControlVerticalInset
                                         spacing: Theme.operationAddingRowGap
-                                        Image {
+                                        UiIcon {
                                             source: AssetLibrary.fileIcon("", true, false)
                                             Layout.preferredWidth: Theme.operationControlSelectIndicatorSize
                                             Layout.preferredHeight: Theme.operationControlSelectIndicatorSize

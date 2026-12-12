@@ -13,13 +13,12 @@ RowLayout {
     readonly property alias labelItem: label
     spacing: Theme.gap
 
-    Image {
+    UiIcon {
         id: icon
         Layout.preferredWidth: root.iconSize
         Layout.preferredHeight: root.iconSize
         Layout.alignment: Qt.AlignVCenter
         source: root.iconSource
-        sourceSize: Qt.size(root.iconSize * Screen.devicePixelRatio, root.iconSize * Screen.devicePixelRatio)
         Accessible.ignored: true
     }
     Text {

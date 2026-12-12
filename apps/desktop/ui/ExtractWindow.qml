@@ -124,12 +124,11 @@ OperationWindow {
                                 Item {
                                     objectName: "extractTargetStatusIndicator"
                                     Layout.preferredWidth: Theme.operationDestinationIndicatorSlotSize; Layout.preferredHeight: Theme.operationDestinationIndicatorSlotSize
-                                    Image {
+                                    UiIcon {
                                         objectName: "extractTargetStatusIcon"
                                         anchors.centerIn: parent
                                         source: root.targetReady ? "qrc:/xdzip/assets/success-large.png" : (Theme.dark ? "qrc:/xdzip/assets/info-dark.png" : "qrc:/xdzip/assets/info-light.png")
                                         width: 19.2; height: width
-                                        sourceSize: Qt.size(width * Screen.devicePixelRatio, height * Screen.devicePixelRatio)
                                         Accessible.ignored: true
                                     }
                                 }
@@ -205,7 +204,7 @@ OperationWindow {
                                             required property var modelData
                                             Layout.fillWidth: true; Layout.minimumHeight: root.unit(45)
                                             Layout.leftMargin: root.unit(10); Layout.rightMargin: root.unit(10); spacing: root.unit(10)
-                                            Image { source: AssetLibrary.fileIcon(String(sampleRow.modelData.name), Boolean(sampleRow.modelData.directory), false); Layout.preferredWidth: root.unit(30); Layout.preferredHeight: root.unit(30) }
+                                            UiIcon { source: AssetLibrary.fileIcon(String(sampleRow.modelData.name), Boolean(sampleRow.modelData.directory), false); Layout.preferredWidth: root.unit(30); Layout.preferredHeight: root.unit(30) }
                                             Text { Layout.fillWidth: true; text: sampleRow.modelData.name; textFormat: Text.PlainText; elide: Text.ElideMiddle; color: Theme.text; font.family: Theme.userDataFontFamily; font.pixelSize: Math.round(root.unit(Theme.operationBodySize)) }
                                         }
                                     }

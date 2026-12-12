@@ -12,6 +12,7 @@
 | `reference` | 36 张图标参考、26 张目录树 B 切片及 6 张操作组件切片 | 保留原像素与背景，供设计对照 |
 | `demo` | 3 张照片；保留原始切片分辨率 | 历史设计示例；产品预览服务提供真实图像 |
 | `brand` | 应用母版、平台格式及设计参考 | 系统应用图标与界面品牌 |
+| `sfx` | 自解包图标的三组尺寸原稿与 16–256 px ICO | 嵌入 Windows ZIP 自解包启动器 |
 | `preview` | 1 张素材联系表 | 本次生成的审核预览，不进入产品包 |
 | [fonts](fonts/README.md) | Noto 派生界面字体与 OFL-1.1 | 界面字体与 Qt TTF；子集外字形使用系统回退 |
 | [manifest.json](manifest.json) | 统一资产及原稿切片清单 | 用途、来源、哈希、画布、倍率、光学边界和实际 Qt 引用 |
@@ -34,6 +35,8 @@ Qt 的稳定资源别名保留在 `apps/desktop/ui.qrc`，实际 PNG 全部从�
 `app-mark`、`archive` 和 `archive-grey` 分别用于应用品牌、蓝色归档和灰色归档标识；它们采用下述新品牌几何，不属于列表文档家族。操作窗口的插图使用明确的独立语义名称，折角、内侧高光、细边框和渐变在矢量源内定义。校准后的工具栏图标继续使用原几何形状。
 
 ## 品牌与平台图标
+
+ZIP 自解包图标使用纯色的短圆闪存盘造型，配有 USB 插头和采用 `brand/mark.svg` 轮廓的机身标记。ICO 内含 16、24、32、48、64、128 和 256 像素图层，小尺寸加宽了插头孔位。使用已有 Playwright、Pillow 和 Chromium 渲染 `python scripts/build-sfx-icon.py build/xdzip-sfx.ico`。Windows 构建从 `sfx/xdzip-sfx.ico` 生成启动器资源，创建的 `.sfx.exe` 随之携带该图标。
 
 品牌标记采用四条交错带与开放的 U 形下部，几何统一维护在 `scripts/brand_assets.py`。`brand/mark.svg` 是独立标记，`brand/xdzip.svg` 为应用图标母版；ZIP 文档母版与其他格式统一位于 `file-associations/`。界面的 `app-mark`、`archive`、`archive-grey` 从同一几何定义生成；不在 Qt 中另外手绘。
 

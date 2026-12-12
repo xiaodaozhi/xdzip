@@ -54,7 +54,7 @@ OperationWindow {
 
                     RowLayout {
                         Layout.fillWidth: true; spacing: root.unit(12)
-                        Image { Layout.preferredWidth: root.unit(36); Layout.preferredHeight: root.unit(36); source: AssetLibrary.fileIcon(root.task.promptName || "", false, false) }
+                        UiIcon { Layout.preferredWidth: root.unit(36); Layout.preferredHeight: root.unit(36); source: AssetLibrary.fileIcon(root.task.promptName || "", false, false) }
                         Text { Layout.fillWidth: true; text: root.task.promptName || ""; textFormat: Text.PlainText; font.family: Theme.userDataFontFamily; font.pixelSize: 14 * Theme.fontScale; color: Theme.text; wrapMode: Text.WrapAnywhere }
                     }
                     GridLayout {
@@ -70,7 +70,7 @@ OperationWindow {
                                 ColumnLayout {
                                     id: comparisonContent
                                     anchors.fill: parent; anchors.margins: root.unit(16); spacing: root.unit(12)
-                                    Image { Layout.alignment: Qt.AlignHCenter; Layout.preferredWidth: root.unit(60); Layout.preferredHeight: root.unit(60); source: AssetLibrary.fileIcon(root.task.promptName || "", false, true) }
+                                    UiIcon { Layout.alignment: Qt.AlignHCenter; Layout.preferredWidth: root.unit(60); Layout.preferredHeight: root.unit(60); source: AssetLibrary.fileIcon(root.task.promptName || "", false, true) }
                                     Text { Layout.fillWidth: true; text: comparisonCard.modelData; font.pixelSize: Math.round(root.unit(Theme.operationBodySize)); font.bold: true; color: Theme.text; horizontalAlignment: Text.AlignHCenter }
                                     Text { Layout.fillWidth: true; font.family: Theme.userDataFontFamily; text: root.sizeFormatter(comparisonCard.index === 0 ? root.task.existingBytes || "0" : root.task.incomingBytes || "0"); font.pixelSize: Math.round(root.unit(Theme.operationBodySize)); color: Theme.textSecondary; horizontalAlignment: Text.AlignHCenter }
                                     Text { Layout.fillWidth: true; text: qsTrId("ui.2cbced881b2d"); color: Theme.textSecondary; font.pixelSize: Theme.operationSupportFontSize; horizontalAlignment: Text.AlignHCenter }

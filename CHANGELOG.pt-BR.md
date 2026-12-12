@@ -8,6 +8,14 @@
 
 - Adicionar um SDK experimental independente e somente para leitura, com processamento limitado de CBOR, E/S controlada, duas implementações independentes do protocolo e uma verificação de isolamento que recusa execuções inseguras. As extensões de terceiros continuam desativadas no produto.
 
+## 0.3.10
+
+- Adiciona editor de texto e visualizador de imagens integrados, com busca e substituição, navegação entre páginas, rotação, zoom, exportação e salvamento de entradas compatíveis no arquivo compactado.
+- Adiciona o submenu Abrir com e ícones de tipos de arquivo, além de reamostrar os ícones do aplicativo para telas de alta densidade.
+- Melhora a primeira exibição de visualizadores e janelas pop-up, o fechamento para a bandeja e o seletor de arquivos do sistema no Linux.
+
+Consulte as [notas da versão](release-notes/0.3.10.md) e a [versão no GitHub](https://github.com/xiaodaozhi/xdzip/releases/tag/v0.3.10) para ver as plataformas compatíveis, o escopo da verificação e as limitações conhecidas.
+
 ## 0.3.9
 
 - Melhorar a criação, extração e edição de arquivos compactados e o download de atualizações CLI em pastas compartilhadas graváveis compatíveis, além de permitir exportações do Finder para destinos compartilhados compatíveis no macOS.

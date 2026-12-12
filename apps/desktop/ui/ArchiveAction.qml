@@ -43,7 +43,7 @@ Button {
             x: root.text.length ? 0 : (parent.width - width) / 2
             height: parent.height
             spacing: root.toolbarStyle ? Theme.mainToolbarContentGap : Theme.mainUnits(8)
-            Image {
+            UiIcon {
                 objectName: "actionIcon"
                 mirror: root.glyphMirrored
                 visible: root.asset.length > 0
@@ -80,7 +80,7 @@ Button {
                     spacing: -Theme.taskIndicatorOverlap
                     Repeater {
                         model: 2
-                        Image {
+                        UiIcon {
                             required property int index
                             width: Theme.taskIndicatorGlyphSize
                             height: width
@@ -111,7 +111,7 @@ Button {
         color: Theme.dark ? Theme.border : Theme.accentText
         opacity: Theme.dark ? 1 : 0.3
     }
-    Image {
+    UiIcon {
         objectName: "actionSplitIndicator"
         visible: root.splitIndicator
         anchors.right: parent.right

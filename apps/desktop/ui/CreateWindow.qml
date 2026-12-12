@@ -18,7 +18,11 @@ OperationWindow {
     requestedHeight: Math.min(Theme.operationCreateClientHeight, Screen.desktopAvailableHeight - 60)
     title: qsTrId("ui.fe189b616c1d")
     readonly property bool targetReady: Boolean(controller.creationTargetCheck.valid) && controller.creationTargetMatches(target.text)
-    readonly property var formatChoices: ArchiveFormats.creationFormats.filter(choice => !choice.platforms || choice.platforms.includes(Qt.platform.os))
+    readonly property var formatChoices: ArchiveFormats.creationFormats
+        .filter(choice => !choice.platforms || choice.platforms.includes(Qt.platform.os))
+        .map(choice => choice.id === "zip-sfx"
+            ? Object.assign({}, choice, {label: qsTrId("create.zipSfxFormat")})
+            : choice)
     readonly property var selectedFormat: formatChoices[formatGroup.currentIndex] || formatChoices[0]
     readonly property string formatId: selectedFormat.id
     readonly property bool sevenZip: formatId === "7z"
@@ -164,7 +168,7 @@ OperationWindow {
                                 topPadding: 4
                                 bottomPadding: 4
                                 Accessible.name: qsTrId("ui.0d568cd7b07d")
-                                Image {
+                                UiIcon {
                                     id: archiveIcon
                                     objectName: "createNameIcon"
                                     x: target.iconInset
