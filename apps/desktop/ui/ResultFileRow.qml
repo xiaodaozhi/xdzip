@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
+import Xdzip.Settings 1.0
 
 // Common result-detail row. Status is a backend outcome, never inferred from text.
 Rectangle {
@@ -48,17 +49,27 @@ Rectangle {
             }
         }
         Image {
+            id: statusIcon
+            objectName: "resultFileStatusIcon"
             source: "qrc:/xdzip/assets/" + (Theme.dark ? "dark/" : "light/") + (root.incomplete ? "status-warning" : root.entry.status === "skipped" ? "status-skipped" : "status-partial-success") + ".png"
             Layout.preferredWidth: 20; Layout.preferredHeight: 20
         }
         Text {
             id: statusLabel
+            objectName: "resultFileStatusLabel"
             font.family: root.showReason || root.entry.statusLabel ? Theme.userDataFontFamily : Theme.uiFontFamily
             text: root.showReason ? root.reason : root.entry.statusLabel || (root.incomplete ? qsTrId("ui.6707de42c29d") : root.entry.status === "skipped" ? qsTrId("ui.71e95b289aad") : qsTrId("ui.f28461bb49c8"))
             textFormat: Text.PlainText; wrapMode: Text.Wrap
             Layout.maximumWidth: Math.max(88, root.width * 0.3)
             font.pixelSize: Math.round(Theme.operationResultBodySize)
             color: root.incomplete ? (Theme.resultWarningInk) : root.entry.status === "skipped" ? Theme.textSecondary : Theme.accentInk
+            readonly property rect glyphBounds: UiFonts.visualTextBounds(text, font, width, lineCount > 1)
+            transform: Translate {
+                y: statusLabel.glyphBounds.height > 0
+                   ? statusIcon.y + statusIcon.height / 2
+                     - statusLabel.y - statusLabel.glyphBounds.y - statusLabel.glyphBounds.height / 2
+                   : 0
+            }
         }
     }
     Rectangle { visible: root.showBottomBorder; anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; height: 1; color: Theme.operationCardBorder }
