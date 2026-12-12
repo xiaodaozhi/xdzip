@@ -18,6 +18,13 @@ node scripts/build-entry-tools-campaign.cjs build/candidate-scenes build/entry-t
 
 The export includes 1920 × 1080 artwork, the screenshots, listing additions and captions, an English Snap listing draft and the source manifest. Use the [Windows capture workflow](../market/windows/capture.md) and [Snap Store workflow](../market/linux/snap-store.md) for submission media after the channel's verified package includes both features.
 
+To refresh the Windows and Linux foreground titlebars for the image viewer and text editor, pass the campaign export and the two original viewer-capture directories. Each capture directory holds the language subdirectories and the matching `03-preview-viewer` or `04-workspace-viewer` PNG and Qt audit JSON. The renderer keeps the measured application buttons, reserves the target window controls and exports the affected screenshots and artwork at their existing sizes.
+
+```sh
+node scripts/refresh-entry-viewer-marketing.cjs build/campaign-export build/viewer-captures build/editor-captures build/viewer-titlebar-refresh
+node scripts/test-marketing-viewer-frame.cjs
+```
+
 ## Prepare the image renderer
 
 Node.js and the same pinned `sharp` dependency as the Windows generator are required. Install suitable system fonts for the selected languages, including region-specific Chinese, Japanese and Korean fonts when needed, and review the rendered glyphs before use. Install it once in the shared local toolchain:
