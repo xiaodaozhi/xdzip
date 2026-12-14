@@ -57,6 +57,8 @@ class ShellBatchController : public QObject {
     void showSummary();
 
   private:
+    friend class ShellTest;
+    std::function<bool(const QString &)> m_directoryOpener;
     enum Stage { Choosing, Configuring, Opening, Target, Submitting, Running, Finished };
     void schedule();
     void step();

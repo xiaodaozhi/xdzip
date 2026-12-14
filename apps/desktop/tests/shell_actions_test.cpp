@@ -37,8 +37,10 @@ class UrlRecorder : public QObject {
     Q_OBJECT
   public:
     int count = 0;
+    QUrl last;
   public slots:
-    void opened(const QUrl &) {
+    void opened(const QUrl &url) {
+        last = url;
         ++count;
     }
 };
@@ -212,6 +214,14 @@ class ShellTest : public QObject {
         QVERIFY(QFile::exists(two + ".zip"));
         QVERIFY(!batch.reader()->ready()); // shell creation never auto-opens its output.
         ShellBatchController extract;
+#ifdef Q_OS_MACOS
+        extract.m_directoryOpener = [&opened](const QString &directory) {
+            if (!QFileInfo(directory).isDir())
+                return false;
+            opened.opened(QUrl::fromLocalFile(directory));
+            return true;
+        };
+#endif
         QTemporaryDir target;
         connect(&extract, &ShellBatchController::configureExtract, &extract,
                 [&] { extract.configureExtraction(target.path(), 2, 0, false, false); });
@@ -223,6 +233,8 @@ class ShellTest : public QObject {
         QCOMPARE(opened.count, 0);
         extract.openTarget(0);
         QCOMPARE(opened.count, 1);
+        QCOMPARE(QFileInfo(opened.last.toLocalFile()).canonicalFilePath(),
+                 QFileInfo(target.filePath("one.txt")).canonicalFilePath());
     }
     void configuredCreationCanRetryRejectedSubmission() {
         QTemporaryDir source;
