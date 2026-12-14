@@ -24,7 +24,7 @@ FILE_OPTICAL_SPECS.update({name: {'bounds': [3.75, 1, 20.25, 23], 'center': [12,
                            for name in FILE_CATEGORY_GLYPHS})
 
 EXTRA_CONTROL_PATHS = {
-    'entry-save': 'M5 3.5h11l4.5 4.5v11A1.5 1.5 0 0 1 19 20.5H5A1.5 1.5 0 0 1 3.5 19V5A1.5 1.5 0 0 1 5 3.5Z M8 3.5v5h7v-5 M7.5 20.5V13h9v7.5 M12.5 15.75h2',
+    'entry-save': 'M5 3.5h11l4.5 4.5v11A1.5 1.5 0 0 1 19 20.5H5A1.5 1.5 0 0 1 3.5 19V5A1.5 1.5 0 0 1 5 3.5Z M8 3.5v5h7v-5 M7.5 20.5V13h9v7.5',
     'entry-export': 'M12 3.5v10m-3.75-3.75L12 13.5l3.75-3.75 M4 14.5v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4',
     'entry-rotate-left': 'M4 4.5v5h5 M4.25 9.5A8 8 0 1 1 7.15 18.6',
     'entry-rotate-right': 'M20 4.5v5h-5 M19.75 9.5A8 8 0 1 0 16.85 18.6',

@@ -31653,12 +31653,10 @@
       "runtime_usage": {
         "html": "registered in the shared design library",
         "qt_aliases": [
-          "assets/light/entry-save.png",
-          "assets/light/entry-save@2x.png",
-          "assets/light/entry-save@3x.png"
+          "assets/light/entry-save.png"
         ]
       },
-      "sha256": "d6242a8ba3fdddb215c7fa4c99af33051b56ff25faaf537a24a51f90f08b3c6b",
+      "sha256": "e70fe00c9fe4c9f1784a554c947660688e0d0bd7a688a025e98446b594e56939",
       "visible_bounds": [
         2.6667,
         2.6667,
@@ -31909,12 +31907,10 @@
       "runtime_usage": {
         "html": "registered in the shared design library",
         "qt_aliases": [
-          "assets/dark/entry-save.png",
-          "assets/dark/entry-save@2x.png",
-          "assets/dark/entry-save@3x.png"
+          "assets/dark/entry-save.png"
         ]
       },
-      "sha256": "2a5fb2cdabaa852d601ef60bfd8c99122da794e7e3ee415ec8e6d0cb505e1cab",
+      "sha256": "8dd8fb7d5b26e18f800461f35f12f096e76e127a1814745eb94eccb627b439a1",
       "visible_bounds": [
         2.6667,
         2.6667,
@@ -32457,7 +32453,7 @@
       "theme": "light",
       "category": "tool",
       "source": "svg/light/entry-save.svg",
-      "source_sha256": "d6242a8ba3fdddb215c7fa4c99af33051b56ff25faaf537a24a51f90f08b3c6b",
+      "source_sha256": "e70fe00c9fe4c9f1784a554c947660688e0d0bd7a688a025e98446b594e56939",
       "visible_bounds": [
         2.0,
         2.0,
@@ -32465,7 +32461,7 @@
         22.0
       ],
       "usage": "runtime-and-design",
-      "sha256": "84bd44db8db8313143b8feedea4f7c9d07f350be83c92ba07351cd5e70cb4c14"
+      "sha256": "6ceedc57223c79a978359979dee032d5673eb6ba4317e9d4767e106093ae1fbd"
     },
     {
       "id": "raster/light/entry-save@2x",
@@ -32487,7 +32483,7 @@
       "theme": "light",
       "category": "tool",
       "source": "svg/light/entry-save.svg",
-      "source_sha256": "d6242a8ba3fdddb215c7fa4c99af33051b56ff25faaf537a24a51f90f08b3c6b",
+      "source_sha256": "e70fe00c9fe4c9f1784a554c947660688e0d0bd7a688a025e98446b594e56939",
       "visible_bounds": [
         2.5,
         2.5,
@@ -32495,7 +32491,7 @@
         21.5
       ],
       "usage": "runtime-and-design",
-      "sha256": "d6dd5099dff16a04858ee366cc0cdb4cef8db4c3c19814955d3d8a700e354f10"
+      "sha256": "e0d72d639a4a329ff82fa00fe8f421bbb8dc4325df4334e3ef80699fcbb9f744"
     },
     {
       "id": "raster/light/entry-save@3x",
@@ -32517,7 +32513,7 @@
       "theme": "light",
       "category": "tool",
       "source": "svg/light/entry-save.svg",
-      "source_sha256": "d6242a8ba3fdddb215c7fa4c99af33051b56ff25faaf537a24a51f90f08b3c6b",
+      "source_sha256": "e70fe00c9fe4c9f1784a554c947660688e0d0bd7a688a025e98446b594e56939",
       "visible_bounds": [
         2.6667,
         2.6667,
@@ -32525,7 +32521,7 @@
         21.3333
       ],
       "usage": "runtime-and-design",
-      "sha256": "be69f4ef9a7bf004a40f39de25388b7ab5333ddaf3f0527e8990e441f5de2d3a"
+      "sha256": "b83dac28443c1101b73a925072d4f0933188bf235b7b6bfe78a4fdf8ba2c82ae"
     },
     {
       "id": "raster/light/entry-zoom-in@1x",
@@ -33177,7 +33173,7 @@
       "theme": "dark",
       "category": "tool",
       "source": "svg/dark/entry-save.svg",
-      "source_sha256": "2a5fb2cdabaa852d601ef60bfd8c99122da794e7e3ee415ec8e6d0cb505e1cab",
+      "source_sha256": "8dd8fb7d5b26e18f800461f35f12f096e76e127a1814745eb94eccb627b439a1",
       "visible_bounds": [
         2.0,
         2.0,
@@ -33185,7 +33181,7 @@
         22.0
       ],
       "usage": "runtime-and-design",
-      "sha256": "f676173638fc4f30ee35e0bd504332bd4aa5affdf3595807b4cf0e94fb427e20"
+      "sha256": "629ec59d71f5d62c668de4e8cf10dae4f88aece55ee7a3eaf50b5d4f856b5b8a"
     },
     {
       "id": "raster/dark/entry-save@2x",
@@ -33207,7 +33203,7 @@
       "theme": "dark",
       "category": "tool",
       "source": "svg/dark/entry-save.svg",
-      "source_sha256": "2a5fb2cdabaa852d601ef60bfd8c99122da794e7e3ee415ec8e6d0cb505e1cab",
+      "source_sha256": "8dd8fb7d5b26e18f800461f35f12f096e76e127a1814745eb94eccb627b439a1",
       "visible_bounds": [
         2.5,
         2.5,
@@ -33215,7 +33211,7 @@
         21.5
       ],
       "usage": "runtime-and-design",
-      "sha256": "5f84bf707f964ae3515e405143d7685d992b9d78cc0f9cea5c6cd0d88f6c1266"
+      "sha256": "85100b669803d969bb7666f67a977b6340dd5e6dbb43fa7891e7925181048abc"
     },
     {
       "id": "raster/dark/entry-save@3x",
@@ -33237,7 +33233,7 @@
       "theme": "dark",
       "category": "tool",
       "source": "svg/dark/entry-save.svg",
-      "source_sha256": "2a5fb2cdabaa852d601ef60bfd8c99122da794e7e3ee415ec8e6d0cb505e1cab",
+      "source_sha256": "8dd8fb7d5b26e18f800461f35f12f096e76e127a1814745eb94eccb627b439a1",
       "visible_bounds": [
         2.6667,
         2.6667,
@@ -33245,7 +33241,7 @@
         21.3333
       ],
       "usage": "runtime-and-design",
-      "sha256": "708ae800852ce8668326eeb86fa835bfc2d6ab2d49e1cbfe69e39af92d9d0b67"
+      "sha256": "09bb2fe532dde9e70f073810a18135059081f14f8b99b1442e5722e268168715"
     },
     {
       "id": "raster/dark/entry-zoom-in@1x",
