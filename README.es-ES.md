@@ -63,7 +63,7 @@ Consulta la tabla para saber si xdzip puede abrir, crear o modificar un archivo.
 | Formato | Explorar, extraer y verificar | Crear | Modificar |
 | --- | --- | --- | --- |
 | ZIP y archivos candidatos ZIPX/XPI/APK/IPA/CBZ | Store, Deflate, Deflate64, Shrink, Reduce, Implode, DCL Implode, PPMd, Zstandard, BZip2, LZMA y XZ, con perfiles ZipCrypto, AES-128/192/256 y multivolumen admitidos | ZIP con Store, Deflate, AES-256 y volúmenes numerados | Archivos ZIP/ZIPX aptos que usan los métodos indicados |
-| TAR, TAR.GZ (incluido `.tgz`) | Archivos normales y carpetas Las entradas dispersas GNU PAX 1.0 de TAR se leen como bytes lógicos. Linux y macOS pueden restaurar enlaces simbólicos TAR que apunten a archivos y directorios seleccionados. | Compatible. TAR agrupa archivos sin comprimirlos | Archivos regulares de un solo archivo que cumplan los requisitos |
+| TAR, TAR.GZ (incluido `.tgz`) | Archivos normales y carpetas. Las entradas dispersas GNU PAX 0.0, 0.1, 1.0 y GNU clásico de TAR se leen como bytes lógicos. Linux y macOS pueden restaurar enlaces simbólicos TAR que apunten a archivos y directorios seleccionados. | Compatible. TAR agrupa archivos sin comprimirlos | Archivos regulares de un solo archivo que cumplan los requisitos |
 | GZIP (`.gz`) | Un archivo lógico, incluidos los miembros GZIP concatenados. Un TAR dentro de GZIP muestra su árbol TAR | Un archivo normal, Deflate 0/1/6/9 | No compatible |
 | BZip2, LZMA Alone, Lzip v1 | Un archivo normal, dentro de los límites de flujo y memoria | No compatible | No compatible |
 | TAR.BZ2, TAR.LZMA, TAR.LZ | Archivos normales y carpetas | No compatible | Archivos que cumplan los requisitos |
@@ -110,7 +110,7 @@ Consulta la tabla para saber si xdzip puede abrir, crear o modificar un archivo.
 - BH admite para lectura el perfil `BH 05 07` de método 8 Deflate sin envoltura. Excluye métodos desconocidos, cifrado, carpetas, volúmenes, datos finales y prefijos SFX.
 
 - Los ZIP grandes que usan el índice en disco no admiten actualmente ni la verificación del archivo completo ni la modificación. Aún puedes extraer archivos normales seleccionados dentro de los límites de la tarea. Consulta la [indexación de archivos grandes](docs/es-ES/engineering/large-index.md).
-- Actualmente no se admiten archivos dispersos en TAR ni extensiones de terceros. Los GZIP ordinarios y los candidatos XPI/APK/IPA/CBZ derivados de ZIP siguen la [especificación de flujos de un solo archivo](docs/es-ES/engineering/single-file-streams.md). Las codificaciones antiguas se detectan cuando es posible. Los nombres cortos o las codificaciones mezcladas no siempre se pueden identificar de forma inequívoca. Consulta la [codificación de nombres](docs/es-ES/engineering/filename-encoding.md).
+- Los GZIP ordinarios y los candidatos XPI/APK/IPA/CBZ derivados de ZIP siguen la [especificación de flujos de un solo archivo](docs/es-ES/engineering/single-file-streams.md). Las codificaciones antiguas se detectan cuando es posible. Los nombres cortos o las codificaciones mezcladas no siempre se pueden identificar de forma inequívoca. Consulta la [codificación de nombres](docs/es-ES/engineering/filename-encoding.md).
 
 - AES Crypt requiere la contraseña de apertura antes de mostrar metadatos. Todos los MAC del texto cifrado deben ser válidos. Las versiones 0–2 dejan sin autenticar el resto de la longitud final y las extensiones no otorgan permisos. Consulta la [especificación de AES Crypt](docs/es-ES/engineering/aescrypt-envelopes.md).
 

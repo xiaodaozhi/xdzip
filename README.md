@@ -57,7 +57,7 @@ Use the table to check whether xdzip can open, create or edit an archive. “Mod
 | Format | Browse, extract, and check | Create | Modify |
 | --- | --- | --- | --- |
 | ZIP and ZIPX/XPI/APK/IPA/CBZ candidates | Store, Deflate, Deflate64, Shrink, Reduce, Implode, DCL Implode, PPMd, Zstandard, BZip2, LZMA, XZ; admitted ZipCrypto, AES-128/192/256 and split profiles | ZIP with Store, Deflate, AES-256 and numbered volumes | Eligible ZIP/ZIPX archives using the listed methods |
-| TAR, TAR.GZ (including `.tgz`) | Regular files and directories GNU PAX sparse 1.0 TAR entries are read as logical file bytes. POSIX TAR symbolic links can be restored on Linux and macOS when their targets resolve inside the selected files and directories. | Supported; TAR only packs files | Eligible regular single-file archives |
+| TAR, TAR.GZ (including `.tgz`) | Regular files and directories. GNU PAX sparse 0.0, 0.1 and 1.0, and old GNU sparse TAR entries are read as logical file bytes. POSIX TAR symbolic links can be restored on Linux and macOS when their targets resolve inside the selected files and directories. | Supported; TAR only packs files | Eligible regular single-file archives |
 | GZIP (`.gz`) | One logical file, including concatenated GZIP members. TAR inside GZIP exposes a TAR tree. | One regular file, Deflate 0/1/6/9 | Not supported |
 | BZip2, LZMA Alone, Lzip v1 | One regular file, within stream and memory limits | Not supported | Not supported |
 | TAR.BZ2, TAR.LZMA, TAR.LZ | Regular files and directories | Not supported | Eligible archives |
@@ -104,7 +104,7 @@ Use the table to check whether xdzip can open, create or edit an archive. “Mod
 - BH reading supports the `BH 05 07` method-8 raw Deflate profile. It excludes unknown methods, encryption, directories, volumes, trailers and SFX prefixes.
 
 - Large ZIP archives using the disk-backed index do not currently support whole-archive testing or modification. Selected regular files can still be extracted within task limits; see [large archive indexing](docs/engineering/large-index.md).
-- Sparse TAR and third-party extensions are not currently supported. Ordinary GZIP and ZIP-derived XPI/APK/IPA/CBZ candidates follow the [single-file stream contract](docs/engineering/single-file-streams.md). Legacy filename encodings are detected where possible, but short names and mixed encodings cannot be identified uniquely in every case; see [filename encoding](docs/engineering/filename-encoding.md).
+- Ordinary GZIP and ZIP-derived XPI/APK/IPA/CBZ candidates follow the [single-file stream contract](docs/engineering/single-file-streams.md). Legacy filename encodings are detected where possible, but short names and mixed encodings cannot be identified uniquely in every case; see [filename encoding](docs/engineering/filename-encoding.md).
 
 - AES Crypt requires an opening password before metadata is published. All ciphertext MACs must pass; versions 0–2 leave the final length modulo unauthenticated, and extensions grant no authority. See the [AES Crypt contract](docs/engineering/aescrypt-envelopes.md).
 

@@ -57,7 +57,7 @@ Microsoft Store 负责该渠道的更新，与 GitHub 独立发布。GitHub 版�
 | 格式 | 浏览、解压和检查 | 创建 | 修改 |
 | --- | --- | --- | --- |
 | ZIP 及 ZIPX、XPI、APK、IPA、CBZ 候选 | Store、Deflate、Deflate64、Shrink、Reduce、Implode、DCL Implode、PPMd、BZip2、LZMA、Zstandard、XZ，已准入 ZipCrypto, AES-128/192/256 和分卷配置 | 支持 ZIP，Store、Deflate、AES-256 和编号分卷 | 使用表内方法的符合条件的 ZIP/ZIPX 包 |
-| TAR、TAR.GZ（含 `.tgz`） | 支持普通文件与目录 TAR 的 GNU PAX 1.0 稀疏条目按逻辑文件字节读取。Linux 和 macOS 可还原目标位于本次所选文件和目录内的 TAR 符号链接。 | 支持，TAR 仅打包 | 符合条件的普通单文件包 |
+| TAR、TAR.GZ（含 `.tgz`） | 支持普通文件与目录。TAR 的 GNU PAX 0.0、0.1、1.0 及旧 GNU 格式的 稀疏条目按逻辑文件字节读取。Linux 和 macOS 可还原目标位于本次所选文件和目录内的 TAR 符号链接。 | 支持，TAR 仅打包 | 符合条件的普通单文件包 |
 | GZIP（`.gz`） | 一个逻辑文件，可由串联的 GZIP 成员组成。内部为 TAR 时按目录树浏览。 | 一个普通文件，Deflate 0/1/6/9 | 不支持 |
 | BZip2、独立 LZMA、Lzip v1 | 在流与内存限制内读取一个普通文件 | 不支持 | 不支持 |
 | TAR.BZ2、TAR.LZMA、TAR.LZ | 支持普通文件与目录 | 不支持 | 符合条件的归档 |
@@ -104,7 +104,7 @@ Microsoft Store 负责该渠道的更新，与 GitHub 独立发布。GitHub 版�
 - 浏览或提取只读 ASAR 不启动其中的应用。外置 `unpacked` 数据和声明的链接可见但不支持提取，不授予相邻目录访问或可执行权限恢复能力。可选摘要检查损坏，无摘要条目只提供结构与可读性检查，详见 [ASAR 契约](docs/zh-CN/engineering/asar-containers.md)。
 - NSIS 只有在 PE overlay 中发现有界且有效的 `firstheader` 记录时才按内容识别。xdzip 只发布静态元数据行，绝不执行 PE stub、安装器脚本、插件或载荷，不解压安装器头部，也不提供载荷提取；`.exe` 登记项不参与拖放和系统关联，这不是通用可执行文件处理器。
 - 进入磁盘索引的大型 ZIP 暂不支持整包测试或修改，所选普通文件仍可按任务上限解压；详见[大归档索引](docs/zh-CN/engineering/large-index.md)。
-- 暂不支持稀疏 TAR 和第三方扩展。普通 GZIP 及 XPI/APK/IPA/CBZ 候选遵循[单文件流契约](docs/zh-CN/engineering/single-file-streams.md)。旧编码文件名会尝试识别，但短名称或混合编码无法保证唯一识别，详见[文件名编码](docs/zh-CN/engineering/filename-encoding.md)。
+- 普通 GZIP 及 XPI/APK/IPA/CBZ 候选遵循[单文件流契约](docs/zh-CN/engineering/single-file-streams.md)。旧编码文件名会尝试识别，但短名称或混合编码无法保证唯一识别，详见[文件名编码](docs/zh-CN/engineering/filename-encoding.md)。
 
 - AES Crypt 在发布元数据前必须提供打开密码并验证完整密文认证码。0–2 版的尾部长度模值未认证，扩展字段不授予权限。详见 [AES Crypt 契约](docs/zh-CN/engineering/aescrypt-envelopes.md)。
 

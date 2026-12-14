@@ -19,4 +19,10 @@ The two `zipx-zstd*.zipx` samples use Python 3.15's Zstandard encoder and the ph
 
 GNU tar generated `tar-pax-sparse.tar` using `--format=pax --sparse --sparse-version=1.0`. The 1,048,588-byte logical file starts with `first extent\n` and ends with `last extent\n`, with zero bytes between the two strings.
 
+GNU tar on Ubuntu generated and independently extracted
+`tar-pax-sparse-0.0.tar`, `tar-pax-sparse-0.1.tar`, and `tar-oldgnu-sparse.tar`.
+The first member has the same logical content as `tar-pax-sparse.tar`.
+The old GNU archive also contains `many.bin`, with bytes 1 through 8 at
+successive 65,536-byte boundaries, and the following ordinary `after.txt`.
+
 `scripts/generate-legacy-zip-fixtures.py` builds the owned Shrink, Reduce, Implode and DCL Implode ZIP fixtures. The reference readers are 7-Zip 26.06 for Shrink and Implode, [Binary Refinery at 69108658](https://github.com/binref/refinery/tree/6910865809c355972a63faf454c4cb178659d521) for Reduce, and [zlib 1.3.1 contrib/blast](https://github.com/madler/zlib/tree/v1.3.1/contrib/blast) built with `TEST` for DCL. The fixtures cover width changes, partial clearing, four Reduce factors, all standard Implode window and literal modes, and both DCL literal encodings. The reference executables and sources stay outside product builds.

@@ -63,7 +63,7 @@ Microsoft Store 版は GitHub とは別に公開され、更新は Microsoft Sto
 | 形式 | 閲覧、展開、検証 | 作成 | 変更 |
 | --- | --- | --- | --- |
 | ZIP および ZIPX/XPI/APK/IPA/CBZ の候補 | Store、Deflate、Deflate64、Shrink、Reduce、Implode、DCL Implode、PPMd、BZip2、LZMA、Zstandard、XZ。対応する ZipCrypto, AES-128/192/256 と分割プロファイル | Store、Deflate、AES-256、連番ボリュームを使用した ZIP | 表の方式を使う条件適合の ZIP/ZIPX |
-| TAR、TAR.GZ（`.tgz` を含む） | 通常ファイルとディレクトリ TAR の GNU PAX 1.0 スパース項目は論理ファイルとして読み込みます。Linux と macOS は選択したファイルやディレクトリー内を指す TAR シンボリックリンクを復元できます。 | 対応。TAR は圧縮せずに格納 | 条件を満たす通常の単一ファイルアーカイブ |
+| TAR、TAR.GZ（`.tgz` を含む） | 通常ファイルとディレクトリ。TAR の GNU PAX 0.0、0.1、1.0 と旧 GNU 形式 スパース項目は論理ファイルとして読み込みます。Linux と macOS は選択したファイルやディレクトリー内を指す TAR シンボリックリンクを復元できます。 | 対応。TAR は圧縮せずに格納 | 条件を満たす通常の単一ファイルアーカイブ |
 | GZIP（`.gz`） | 連結された GZIP メンバーを含む 1 個の論理ファイル。GZIP 内の TAR は TAR ツリーとして表示 | 通常ファイル 1 個、Deflate 0/1/6/9 | 非対応 |
 | BZip2、LZMA Alone、Lzip v1 | ストリームとメモリの上限内で通常ファイル 1 個 | 非対応 | 非対応 |
 | TAR.BZ2、TAR.LZMA、TAR.LZ | 通常ファイルとディレクトリ | 非対応 | 条件を満たすアーカイブ |
@@ -110,7 +110,7 @@ Microsoft Store 版は GitHub とは別に公開され、更新は Microsoft Sto
 - BH は `BH 05 07` の方式 8 の raw Deflate プロファイルを読み取れます。不明な方式、暗号化、ディレクトリ、ボリューム、末尾データ、SFX 接頭部は対象外です。
 
 - ディスク上の索引を使用する大規模な ZIP アーカイブでは、現在、全体の検証や変更に対応していません。選択した通常ファイルはタスクの上限内で展開できます。[大規模アーカイブの索引](docs/ja-JP/engineering/large-index.md)を参照してください。
-- スパースファイルを含む TAR と第三者製の拡張機能には現在対応していません。通常の GZIP と ZIP 由来の XPI/APK/IPA/CBZ の候補は[単一ファイルストリームの仕様](docs/ja-JP/engineering/single-file-streams.md)に従います。旧来のファイル名のエンコーディングは可能な範囲で検出します。短い名前や異なるエンコーディングが混在する場合は特定できないことがあります。[ファイル名のエンコーディング](docs/ja-JP/engineering/filename-encoding.md)を参照してください。
+- 通常の GZIP と ZIP 由来の XPI/APK/IPA/CBZ の候補は[単一ファイルストリームの仕様](docs/ja-JP/engineering/single-file-streams.md)に従います。旧来のファイル名のエンコーディングは可能な範囲で検出します。短い名前や異なるエンコーディングが混在する場合は特定できないことがあります。[ファイル名のエンコーディング](docs/ja-JP/engineering/filename-encoding.md)を参照してください。
 
 - AES Crypt ではメタデータの表示前に、開くためのパスワードが必要です。すべての暗号文の MAC を検証します。バージョン 0–2 では末尾の長さの剰余を認証しません。拡張情報によって権限が付与されることはありません。[AES Crypt の仕様](docs/ja-JP/engineering/aescrypt-envelopes.md)を参照してください。
 - Brotli と TAR.BR は形式を候補として仮検出した場合に内容の完全な検証が必要で、チェックサムはありません。TAR.BR の編集では標準の非圧縮メタブロックで書き込むため、アーカイブが大きくなることがあります。共有辞書と大きなウィンドウの拡張は、対応する[Brotli プロファイル](docs/ja-JP/engineering/brotli-streams.md)の対象外です。

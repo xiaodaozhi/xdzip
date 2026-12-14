@@ -578,6 +578,8 @@ Run `scripts/sdk-trial.py test` under the [SDK trial contract](../../docs/engine
 
 Verify ZIP Zstandard methods 93 and legacy 20 against complete decoded bytes. Verify ZIP PPMd method 98 with and without a data descriptor, in both restart and cut-off profiles after model restoration, and with WinZip AES. Check exact stream termination, size, CRC or authentication, memory admission, password handling, and absence of output after a tag failure. Exercise manually selected ZIP/TAR name encoding with declared UTF-8 and unchanged safety checks. For GNU PAX sparse 1.0, compare exact logical bytes and reject overlapping extents. For TAR symbolic links, verify native POSIX creation and Windows rejection, with all targets inside the selection.
 
+Check and extract GNU PAX sparse 0.0, 0.1 and 1.0, and old GNU sparse layouts, through plain TAR and a wrapped TAR. Compare the full logical bytes, including holes. Cover old GNU records with a separate extension table and a following ordinary member. A malformed extent map must fail without publishing output.
+
 For legacy ZIP methods 1–6 and 10, verify both listing and exact extracted bytes. Cover Shrink width changes and partial clearing, all four Reduce factors, both Implode window sizes with coded and uncoded literals, both DCL literal modes and the DCL end code. Reject truncated spans without successful output publication.
 
 For EGG LEA-128 and LEA-256, check names, reported encryption, password retry, decoded length, block CRC, and ciphertext tags. Cover Store, Deflate, BZip2, and LZMA. Correct passwords yield the independent reference's exact bytes. Wrong passwords and damaged tags leave no output.

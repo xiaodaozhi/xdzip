@@ -63,7 +63,7 @@ Microsoft Store 負責該渠道的更新，與 GitHub 獨立釋出。GitHub 版�
 | 格式 | 瀏覽、解壓和檢查 | 建立 | 修改 |
 | --- | --- | --- | --- |
 | ZIP 及 ZIPX、XPI、APK、IPA、CBZ 候選 | Store、Deflate、Deflate64、Shrink、Reduce、Implode、DCL Implode、PPMd、BZip2、LZMA、Zstandard、XZ，已准入 ZipCrypto, AES-128/192/256 和分卷配置 | 支援 ZIP，Store、Deflate、AES-256 和編號分卷 | 使用表列方法且符合條件的 ZIP/ZIPX 壓縮檔 |
-| TAR、TAR.GZ（含 `.tgz`） | 支援普通檔案與目錄 TAR 的 GNU PAX 1.0 稀疏項目按邏輯檔案位元組讀取。Linux 和 macOS 可還原目標位於選取檔案及目錄內的 TAR 符號連結。 | 支援，TAR 僅打包 | 符合條件的普通單檔案包 |
+| TAR、TAR.GZ（含 `.tgz`） | 支援普通檔案與目錄。TAR 的 GNU PAX 0.0、0.1、1.0 及舊 GNU 格式的 稀疏項目按邏輯檔案位元組讀取。Linux 和 macOS 可還原目標位於選取檔案及目錄內的 TAR 符號連結。 | 支援，TAR 僅打包 | 符合條件的普通單檔案包 |
 | GZIP（`.gz`） | 一個邏輯檔案，可由串聯的 GZIP 成員組成。內部為 TAR 時按目錄樹瀏覽。 | 一個普通檔案，Deflate 0/1/6/9 | 不支援 |
 | BZip2、獨立 LZMA、Lzip v1 | 在流與記憶體限制內讀取一個普通檔案 | 不支援 | 不支援 |
 | TAR.BZ2、TAR.LZMA、TAR.LZ | 支援普通檔案與目錄 | 不支援 | 符合條件的壓縮檔 |
@@ -110,7 +110,7 @@ Microsoft Store 負責該渠道的更新，與 GitHub 獨立釋出。GitHub 版�
 - 瀏覽或提取只讀 ASAR 不啟動其中的應用。外接 `unpacked` 資料和宣告的連結可見但不支援提取，不授予相鄰目錄訪問或可執行許可權恢復能力。可選摘要檢查損壞，無摘要條目只提供結構與可讀性檢查，詳見 [ASAR 契約](docs/zh-TW/engineering/asar-containers.md)。
 - NSIS 只有在 PE overlay 中發現有界且有效的 `firstheader` 記錄時才按內容識別。xdzip 只發布靜態後設資料行，絕不執行 PE stub、安裝器指令碼、外掛或載荷，不解壓安裝器頭部，也不提供載荷提取；`.exe` 登記項不參與拖放和系統關聯，這不是通用可執行檔案處理器。
 - 進入磁碟索引的大型 ZIP 暫不支援整包測試或修改，所選普通檔案仍可按任務上限解壓；詳見[大歸檔索引](docs/zh-TW/engineering/large-index.md)。
-- 暫不支援稀疏 TAR 和第三方擴充套件。普通 GZIP 及 XPI/APK/IPA/CBZ 候選遵循[單檔案流契約](docs/zh-TW/engineering/single-file-streams.md)。舊編碼檔名會嘗試識別，但短名稱或混合編碼無法保證唯一識別，詳見[檔名編碼](docs/zh-TW/engineering/filename-encoding.md)。
+- 普通 GZIP 及 XPI/APK/IPA/CBZ 候選遵循[單檔案流契約](docs/zh-TW/engineering/single-file-streams.md)。舊編碼檔名會嘗試識別，但短名稱或混合編碼無法保證唯一識別，詳見[檔名編碼](docs/zh-TW/engineering/filename-encoding.md)。
 
 - AES Crypt 在釋出後設資料前必須提供開啟密碼並驗證完整密文認證碼。0–2 版的尾部長度模值未認證，擴充套件欄位不授予許可權。詳見 [AES Crypt 契約](docs/zh-TW/engineering/aescrypt-envelopes.md)。
 

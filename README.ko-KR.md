@@ -63,7 +63,7 @@ Microsoft Store는 GitHub와 독립적으로 해당 버전을 게시하고 업�
 | 형식 | 탐색, 압축 풀기 및 검사 | 만들기 | 수정 |
 | --- | --- | --- | --- |
 | ZIP 및 ZIPX/XPI/APK/IPA/CBZ 후보 | Store, Deflate, Deflate64, Shrink, Reduce, Implode, DCL Implode, PPMd, Zstandard, BZip2, LZMA, XZ 및 지원되는 ZipCrypto, AES-128/192/256과 분할 프로필 | Store, Deflate, AES-256, 번호를 붙인 볼륨을 사용하는 ZIP | 표의 방식을 사용하는 적격 ZIP/ZIPX 압축 파일 |
-| TAR, TAR.GZ (`.tgz` 포함) | 일반 파일과 폴더 TAR의 GNU PAX 1.0 희소 항목은 논리 파일 바이트로 읽습니다. Linux와 macOS는 선택한 파일과 디렉터리 내부를 가리키는 TAR 심볼릭 링크를 복원할 수 있습니다. | 지원. TAR는 압축 없이 파일을 묶음 | 조건에 맞는 일반 단일 파일 압축 파일 |
+| TAR, TAR.GZ (`.tgz` 포함) | 일반 파일과 폴더. TAR의 GNU PAX 0.0, 0.1, 1.0과 구형 GNU 형식의 희소 항목은 논리 파일 바이트로 읽습니다. Linux와 macOS는 선택한 파일과 디렉터리 내부를 가리키는 TAR 심볼릭 링크를 복원할 수 있습니다. | 지원. TAR는 압축 없이 파일을 묶음 | 조건에 맞는 일반 단일 파일 압축 파일 |
 | GZIP (`.gz`) | 연결된 GZIP 멤버를 포함하는 논리 파일 하나. GZIP에 들어 있는 TAR는 TAR 트리로 표시 | 일반 파일 하나, Deflate 0/1/6/9 | 지원하지 않음 |
 | BZip2, LZMA Alone, Lzip v1 | 스트림과 메모리 한도 내 일반 파일 하나 | 지원하지 않음 | 지원하지 않음 |
 | TAR.BZ2, TAR.LZMA, TAR.LZ | 일반 파일과 폴더 | 지원하지 않음 | 조건을 충족하는 압축 파일 |
@@ -110,7 +110,7 @@ Microsoft Store는 GitHub와 독립적으로 해당 버전을 게시하고 업�
 - BH는 읽기에서 `BH 05 07` 방식 8 raw Deflate 프로필을 지원합니다. 알 수 없는 방식, 암호화, 폴더, 분할 볼륨, 후행 데이터와 SFX 접두부는 제외합니다.
 
 - 디스크 색인을 사용하는 큰 ZIP은 현재 전체 검사나 수정이 불가능합니다. 작업 한도 내에서 선택한 일반 파일만 풀 수 있습니다. [대용량 압축 파일 색인](docs/ko-KR/engineering/large-index.md)을 참조하세요.
-- TAR의 희소 파일과 타사 확장은 현재 지원하지 않습니다. 일반 GZIP과 ZIP 계열 XPI/APK/IPA/CBZ 후보는 [단일 파일 스트림 규칙](docs/ko-KR/engineering/single-file-streams.md)을 따릅니다. 가능한 경우 이전 파일 이름 인코딩을 추정하지만 짧은 이름이나 혼합 인코딩을 항상 정확히 구분할 수는 없습니다. [파일 이름 인코딩](docs/ko-KR/engineering/filename-encoding.md)을 참조하세요.
+- 일반 GZIP과 ZIP 계열 XPI/APK/IPA/CBZ 후보는 [단일 파일 스트림 규칙](docs/ko-KR/engineering/single-file-streams.md)을 따릅니다. 가능한 경우 이전 파일 이름 인코딩을 추정하지만 짧은 이름이나 혼합 인코딩을 항상 정확히 구분할 수는 없습니다. [파일 이름 인코딩](docs/ko-KR/engineering/filename-encoding.md)을 참조하세요.
 
 - AES Crypt는 메타데이터를 표시하기 전에 열기 암호가 필요합니다. 모든 암호문 MAC을 검증해야 합니다. 버전 0–2는 끝에 있는 길이의 나머지를 인증하지 않으며, 확장은 별도 권한을 주지 않습니다. [AES Crypt 규칙](docs/ko-KR/engineering/aescrypt-envelopes.md)을 참조하세요.
 

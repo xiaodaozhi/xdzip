@@ -551,17 +551,38 @@ fn scan(
             continue;
         }
         let info = std::mem::take(&mut sparse_header);
-        let (logical, sparse_name) = if (info.major, info.minor) == (Some(1), Some(0))
-            && !next_special
-            && matches!(kind, 0 | b'0')
-        {
-            let name = info.name.ok_or(ScanError::Invalid)?;
-            if next_name.as_ref().is_some_and(|path| path != &name) {
+        let seen_sparse = info.seen;
+        let packed = next_size.take().unwrap_or(size);
+        let mut extents = None;
+        let (logical, sparse_name) = if kind == b'S' && &header.0[257..265] == b"ustar  \0" {
+            if seen_sparse || next_special || packed != size {
                 return Err(ScanError::Invalid);
             }
-            (Some(info.size.ok_or(ScanError::Invalid)?), Some(name))
+            let (logical, map) =
+                sparse::old_gnu(stream, &header, packed, &mut sparse_extents_left)?;
+            extents = Some(map);
+            (Some(logical), None)
+        } else if !next_special
+            && matches!(kind, 0 | b'0')
+            && let Some(info) = info.finish()?
+        {
+            if let (Some(next), Some(sparse)) = (&next_name, &info.name)
+                && next != sparse
+            {
+                return Err(ScanError::Invalid);
+            }
+            if let Some(header_map) = info.extents {
+                extents = Some(sparse::header_map(
+                    header_map,
+                    info.size,
+                    packed,
+                    &mut sparse_extents_left,
+                    stream.scan_control(),
+                )?);
+            }
+            (Some(info.size), info.name)
         } else {
-            next_special |= info.seen;
+            next_special |= seen_sparse;
             (None, None)
         };
         let unlabelled = (!next_utf8 && sparse_name.is_none()) || next_binary.unwrap_or(false);
@@ -572,7 +593,6 @@ fn scan(
         if name.len() > limits.name_bytes {
             return Err(ScanError::Limit);
         }
-        let packed = next_size.take().unwrap_or(size);
         let target = next_link.take();
         if target.is_some() && !matches!(kind, b'1' | b'2') {
             return Err(ScanError::Invalid);
@@ -631,13 +651,22 @@ fn scan(
             return Err(ScanError::Limit);
         }
         let warning = next_special
-            || !(matches!(kind, 0 | b'0') || directory || link_target.is_some())
+            || !(matches!(kind, 0 | b'0')
+                || directory
+                || link_target.is_some()
+                || logical.is_some())
             || (directory && size != 0);
         legacy.push(unlabelled);
         let start = stream.scan_position();
-        let sparse = logical
-            .map(|logical| sparse::map(stream, packed, logical, &mut sparse_extents_left))
-            .transpose()?;
+        let sparse = match (extents, logical) {
+            (None, Some(logical)) => Some(sparse::map(
+                stream,
+                packed,
+                logical,
+                &mut sparse_extents_left,
+            )?),
+            (extents, _) => extents,
+        };
         offsets.push(PayloadLocation {
             offset: stream.scan_position(),
             sparse,
@@ -880,6 +909,75 @@ mod tests {
         overlapping[map + 9..map + 16].copy_from_slice(b"0002048");
         assert!(matches!(
             scan_bytes(overlapping, false),
+            Err(ScanError::Invalid)
+        ));
+    }
+
+    #[test]
+    fn legacy_sparse_profiles_read_exact_bytes_before_the_following_record() {
+        let pax_00 = include_bytes!("../../../tests/fixtures/streams/tar-pax-sparse-0.0.tar");
+        let pax_01 = include_bytes!("../../../tests/fixtures/streams/tar-pax-sparse-0.1.tar");
+        let old_gnu = include_bytes!("../../../tests/fixtures/streams/tar-oldgnu-sparse.tar");
+        let mut expected = b"first extent\n".to_vec();
+        expected.resize(1_048_576, 0);
+        expected.extend_from_slice(b"last extent\n");
+        let mut extended = vec![0; 7 * 65536 + 1];
+        for index in 0..8 {
+            extended[index * 65536] = (index + 1) as u8;
+        }
+        for bytes in [pax_00.as_slice(), pax_01.as_slice(), old_gnu.as_slice()] {
+            let mut gzip =
+                flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+            gzip.write_all(bytes).unwrap();
+            let gzip = gzip.finish().unwrap();
+            for (filter, archive) in [(Filter::Identity, bytes), (Filter::Gzip, &gzip)] {
+                let codec = TarCodec { filter };
+                let mut source = Cursor::new(archive);
+                let cancel = Cancellation::default();
+                let rows = codec
+                    .scan(&mut source, &cancel, ScanLimits::default())
+                    .unwrap();
+                assert_eq!(rows[0].name_bytes(), b"sparse.bin");
+                assert!(rows[0].details.sparse && rows[0].payload_supported());
+                let mut reader = codec.open_payload(&mut source, &rows, &cancel).unwrap();
+                let mut output = Sink(Vec::new());
+                reader.decode(&rows[0], &mut output, &cancel).unwrap();
+                assert_eq!(output.0, expected);
+                if bytes == old_gnu {
+                    assert_eq!(rows.len(), 3);
+                    assert!(rows[1].details.sparse);
+                    output.0.clear();
+                    reader.decode(&rows[1], &mut output, &cancel).unwrap();
+                    assert_eq!(output.0, extended);
+                    assert_eq!(rows[2].name_bytes(), b"after.txt");
+                    assert!(!rows[2].details.sparse);
+                    output.0.clear();
+                    reader.decode(&rows[2], &mut output, &cancel).unwrap();
+                    assert_eq!(output.0, b"end\n");
+                }
+            }
+        }
+        for bytes in [pax_00.as_slice(), pax_01.as_slice()] {
+            let mut changed = bytes.to_vec();
+            let offset = changed
+                .windows(7)
+                .position(|part| part == b"1048576")
+                .unwrap();
+            changed[offset..offset + 7].copy_from_slice(b"0002048");
+            assert!(matches!(
+                scan_bytes(changed, false),
+                Err(ScanError::Invalid)
+            ));
+        }
+        let mut changed = old_gnu.to_vec();
+        let header = changed
+            .windows(9)
+            .position(|part| part == b"many.bin\0")
+            .unwrap();
+        assert_eq!(changed[header + 482], 1);
+        changed[header + 512 + 504] = 2;
+        assert!(matches!(
+            scan_bytes(changed, false),
             Err(ScanError::Invalid)
         ));
     }
