@@ -18,6 +18,7 @@ const SPLIT: [u8; 4] = [0x62, 0xa2, 0xf5, 0x24];
 const SOLID: [u8; 4] = [0x60, 0xa0, 0xe5, 0x24];
 const GLOBAL_ENCRYPT: [u8; 4] = [0xa8, 0x44, 0xd1, 0x08];
 const SKIP: [u8; 4] = [0x00, 0x00, 0xff, 0xff];
+const DUMMY: [u8; 4] = [0x07, 0x33, 0x46, 0x07];
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum Encryption {
@@ -80,7 +81,6 @@ impl Record {
             && !self.special_object
             && (!self.encrypted || self.encryption.is_some())
             && !self.solid
-            && !self.split
             && self.methods_supported()
     }
 
@@ -150,6 +150,82 @@ pub struct Index {
     pub source_size: u64,
     pub input_used: u64,
     pub metadata_digest: [u8; 32],
+}
+
+/// The link IDs and continuation payload boundary from a physical EGG volume.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct VolumeHeader {
+    pub id: u32,
+    pub previous: u32,
+    pub next: u32,
+    pub payload_offset: u64,
+}
+
+/// Inspect only a physical volume's bounded prefix. The caller owns discovery
+/// and must confirm the reciprocal volume IDs before reassembling the stream.
+pub fn volume_header(
+    source: &mut dyn ReadSource,
+    length: u64,
+    cancel: &Cancellation,
+) -> Result<Option<VolumeHeader>, ScanError> {
+    if length < 33 {
+        return Ok(None);
+    }
+    let mut input = Input {
+        source,
+        cancel,
+        size: length.min(65_536),
+        left: 65_536,
+        used: 0,
+        hash: SecretSha256::new(),
+    };
+    let mut archive = [0; 14];
+    input.read(0, &mut archive)?;
+    if archive[..4] != EGG_MAGIC || archive[4..6] != [0, 1] || archive[10..] != [0; 4] {
+        return Ok(None);
+    }
+    let id = dword(&archive[6..10]);
+    let mut at = 14u64;
+    let mut ids = None;
+    loop {
+        let mut marker = [0; 4];
+        input.read(at, &mut marker)?;
+        if marker == END {
+            break;
+        }
+        if !matches!(marker, SPLIT | SOLID | GLOBAL_ENCRYPT | SKIP) {
+            return Err(ScanError::Invalid);
+        }
+        let (flags, length, prefix) = extra(&mut input, at + 4)?;
+        let payload_at = at + 4 + prefix;
+        if flags != 0 || (ids.is_some_and(|(previous, _)| previous != 0)) {
+            return Err(ScanError::Invalid);
+        }
+        if marker == SPLIT {
+            if length != 8 || ids.is_some() {
+                return Err(ScanError::Invalid);
+            }
+            let mut bytes = [0; 8];
+            input.read(payload_at, &mut bytes)?;
+            ids = Some((dword(&bytes[..4]), dword(&bytes[4..])));
+        }
+        at = payload_at + u64::from(length);
+    }
+    let Some((previous, next)) = ids else {
+        return Ok(None);
+    };
+    if previous == 0 && next == 0 {
+        return Ok(None);
+    }
+    if id == 0 || previous == id || next == id {
+        return Err(ScanError::Invalid);
+    }
+    Ok(Some(VolumeHeader {
+        id,
+        previous,
+        next,
+        payload_offset: at + 4,
+    }))
 }
 
 struct Input<'a> {
@@ -340,6 +416,9 @@ pub fn inspect(
     limits: ScanLimits,
 ) -> Result<Index, ScanError> {
     cancel.check()?;
+    let assembled = source
+        .volume_lengths()
+        .is_some_and(|lengths| lengths.len() > 1);
     let size = source
         .seek(SeekFrom::End(0))
         .map_err(|e| source_error(&e))?;
@@ -361,6 +440,7 @@ pub fn inspect(
     }
     let mut at = 14u64;
     let mut split = false;
+    let mut seen_split = false;
     let mut solid = false;
     let mut encrypted = false;
     let mut marker = [0u8; 4];
@@ -378,10 +458,21 @@ pub fn inspect(
             return Err(ScanError::Invalid);
         }
         if marker == SPLIT {
-            if length != 8 {
+            if length != 8 || seen_split {
                 return Err(ScanError::Invalid);
             }
-            split = true;
+            seen_split = true;
+            let mut links = [0; 8];
+            input.read(at + 4 + prefix_len, &mut links)?;
+            let previous = dword(&links[..4]);
+            let next = dword(&links[4..]);
+            split = previous != 0 || next != 0;
+            if split && !assembled {
+                return Err(ScanError::MissingVolume);
+            }
+            if split && (previous != 0 || next == 0) {
+                return Err(ScanError::Invalid);
+            }
         }
         if marker == SOLID {
             if length != 0 {
@@ -396,6 +487,9 @@ pub fn inspect(
             .checked_add(4 + prefix_len + u64::from(length))
             .ok_or(ScanError::Invalid)?;
     }
+    if assembled && !split {
+        return Err(ScanError::Invalid);
+    }
     let mut records = Vec::new();
     let mut names = 0usize;
     let mut block_count = 0;
@@ -407,6 +501,14 @@ pub fn inspect(
                 return Err(ScanError::Invalid);
             }
             break;
+        }
+        if split && marker == DUMMY {
+            let (flags, length, prefix_len) = extra(&mut input, at + 4)?;
+            if flags != 0 {
+                return Err(ScanError::Invalid);
+            }
+            at += 4 + prefix_len + u64::from(length);
+            continue;
         }
         if marker != FILE {
             return Err(ScanError::Invalid);

@@ -8,6 +8,7 @@ use xdzip_codec_api::ScanError;
 use xdzip_io::VolumeDirectory;
 
 mod alz;
+mod egg;
 
 #[derive(Clone, Eq, PartialEq)]
 pub(crate) struct SourceVersion {
@@ -247,6 +248,14 @@ impl Source {
             .and_then(|s| s.to_str())
             .ok_or(ScanError::Io)?;
         let lower = filename.to_ascii_lowercase();
+        if magic == *b"EGGA"
+            && let Some((parts, name)) =
+                egg::volumes(filename, &mut file, &version, directory.as_ref(), control)?
+        {
+            let source = Self::split_source(parts, name, directory.ok_or(ScanError::Io)?);
+            source.validate()?;
+            return Ok(source);
+        }
         if let Some((parts, name)) = alz::volumes(
             filename,
             &magic,
@@ -493,11 +502,19 @@ impl Source {
         self.split
     }
     pub fn is_alz_split(&self) -> bool {
+        self.is_offset_split("alz")
+    }
+
+    pub fn is_egg_split(&self) -> bool {
+        self.is_offset_split("egg")
+    }
+
+    fn is_offset_split(&self, extension: &str) -> bool {
         self.parts.get(1).is_some_and(|part| part.offset != 0)
             && self
                 .name
                 .extension()
-                .is_some_and(|ext| ext.eq_ignore_ascii_case("alz"))
+                .is_some_and(|ext| ext.eq_ignore_ascii_case(extension))
     }
 }
 impl xdzip_codec_api::ReadSource for Source {

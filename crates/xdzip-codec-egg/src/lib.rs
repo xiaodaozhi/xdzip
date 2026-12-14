@@ -5,7 +5,7 @@ mod content;
 mod header;
 pub use adapter::EggCodec;
 pub use content::Reader;
-pub use header::{Index, Record, inspect, read_comment};
+pub use header::{Index, Record, VolumeHeader, inspect, read_comment, volume_header};
 
 #[cfg(test)]
 mod tests;

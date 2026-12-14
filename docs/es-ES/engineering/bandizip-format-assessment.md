@@ -33,7 +33,7 @@ La tabla usa estos significados. **Admitido** indica que el registro actual, run
 | Compound(MSI) | Admitido | Estructura CFB de solo lectura, nombres de almacenamiento/flujo y copia acotada de flujos sin procesar para contenido `.msi` validado. Tablas MSI, interpretación de CAB integrado, transformaciones, acciones personalizadas e instalación quedan fuera. |
 | DAA(1.0) | Excluido | No compatible permanentemente por decisión de producto; no se admite detector, códec, entrada de registro, lector ni escritor. |
 | DEB | Admitido | Envoltura `ar` común, vistas control/data y miembros comprimidos admitidos. |
-| EGG | Admitido | EGG admite Store, Deflate sin envoltura, BZip2, AZO y LZMA con uno o varios bloques en un volumen no sólido, incluso con ZipCrypto o AES-128/256, LEA-128/256. |
+| EGG | Admitido | EGG admite Store, Deflate sin envoltura, BZip2, AZO y LZMA con uno o varios bloques en archivos no sólidos, incluso con ZipCrypto o AES-128/256, LEA-128/256. Puede abrir un archivo EGG dividido desde cualquier volumen del mismo directorio. XDZip enlaza los volúmenes por los identificadores de sus cabeceras. |
 | GZ | Admitido | Miembros GZIP, incluidos flujos concatenados y TAR.GZ. |
 | IMG | Candidato | Sufijo ambiguo de imagen de disco. La admisión ISO/UDF por contenido no implica compatibilidad genérica con IMG. |
 | ISO | Admitido | Lectura ISO9660/Joliet/Rock Ridge y creación de imágenes de datos ordinarias ISO9660 + Joliet. |

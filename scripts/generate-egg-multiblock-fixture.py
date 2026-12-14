@@ -55,11 +55,31 @@ def archive():
     return data + END
 
 
+def split_archive(data, directory):
+    block = bytes.fromhex("130cb502")
+    positions = [pos for pos in range(len(data)) if data.startswith(block, pos)]
+    assert len(positions) == 10
+    first_end = positions[4] + 22 + 4  # Plain AZO payload.
+    second_end = positions[8] + 22 + 6  # Encrypted payload.
+    pieces = [data[18:first_end], data[first_end:second_end], data[second_end:]]
+    ids = [0, 0x4201DD03, 0x903AB22B, 0xC602E141, 0]
+    directory.mkdir(parents=True, exist_ok=True)
+    for index, piece in enumerate(pieces, 1):
+        prefix = (data[:6] + struct.pack("<I", ids[index]) + bytes(4)
+                  + bytes.fromhex("62a2f524000800")
+                  + struct.pack("<II", ids[index - 1], ids[index + 1]) + END)
+        (directory / f"owned.vol{index}.egg").write_bytes(prefix + piece)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--split-dir", type=Path)
     args = parser.parse_args()
-    args.output.write_bytes(archive())
+    data = archive()
+    args.output.write_bytes(data)
+    if args.split_dir is not None:
+        split_archive(data, args.split_dir)
 
 
 if __name__ == "__main__":

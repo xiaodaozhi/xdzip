@@ -919,7 +919,9 @@ pub(super) static DESCRIPTORS: &[FormatDescriptor] = &[
             "lea256",
         ],
         write_encryption: &[],
-        read_volumes: &[],
+        read_volumes: &[
+            "egg-linked",
+        ],
         write_volumes: &[],
         creation_suffixes: &[],
         rewrite: false,

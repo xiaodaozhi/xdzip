@@ -338,7 +338,9 @@ pub(crate) fn detect(
             return Err(ScanError::Invalid);
         }
     } else if magic[..4] == [0x45, 0x47, 0x47, 0x41] {
-        if EggCodec::candidate(source, control)? {
+        if magic[4..6] != [0, 1] && recognized_tar(source, control)? {
+            Format::Tar
+        } else if EggCodec::candidate(source, control)? {
             Format::Egg
         } else {
             return Err(ScanError::Invalid);
@@ -1057,4 +1059,17 @@ mod tests {
         assert!(source.read < 512 * 1024);
         assert_eq!(source.position, 0);
     }
+}
+#[test]
+fn tar_name_equal_to_egg_magic_does_not_select_egg() {
+    let mut tar = include_bytes!("../../../tests/fixtures/streams/tar-pax-sparse-0.1.tar").to_vec();
+    tar[..100].fill(0);
+    tar[..4].copy_from_slice(b"EGGA");
+    tar[148..156].fill(b' ');
+    let sum: u32 = tar[..512].iter().copied().map(u32::from).sum();
+    tar[148..156].copy_from_slice(format!("{sum:06o}\0 ").as_bytes());
+    assert_eq!(
+        detect(&mut std::io::Cursor::new(tar), &Default::default()),
+        Ok(Format::Tar)
+    );
 }

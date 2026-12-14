@@ -37,7 +37,9 @@ ALZ의 Store, raw Deflate 및 ALZ 변형 BZip2는 ZipCrypto를 지원합니다. 
 
 UnEGG 라이선스는 상업적 사용에 ESTsoft 승인을 요구하며 비상업적 재배포만 허용합니다. 이 모듈을 사용하여 EGG 압축기를 개발하는 것도 금지합니다. 모든 권리는 ESTsoft가 보유합니다. 따라서 모듈은 테스트 참조에만 사용하며 복사하거나 링크하거나 제품의 종속성으로 사용할 수 없습니다.
 
-EGG는 비솔리드 단일 볼륨의 단일 또는 다중 블록 Store, raw Deflate, BZip2, AZO, LZMA와 ZipCrypto 및 AES-128/256, LEA-128/256을 지원합니다. 분할 및 솔리드 압축 파일은 이 프로필에 포함되지 않습니다.
+EGG는 비솔리드 아카이브의 단일 또는 다중 블록 Store, raw Deflate, BZip2, AZO, LZMA와 ZipCrypto 및 AES-128/256, LEA-128/256을 지원합니다. 같은 디렉터리의 EGG 분할 볼륨 중 어느 것에서든 열 수 있습니다. XDZip은 볼륨 헤더에 기록된 ID로 연결합니다.
+
+솔리드 압축 파일은 이 프로필에 포함되지 않습니다.
 
 AZO v1의 원시 블록, 산술 부호화 블록과 x86 필터를 지원합니다. 디코딩한 블록은 최대 64 MiB입니다.
 

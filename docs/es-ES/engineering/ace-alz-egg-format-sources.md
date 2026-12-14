@@ -37,7 +37,9 @@ ALZ admite ZipCrypto con Store, Deflate sin envoltura y BZip2 modificado por ALZ
 
 La licencia de UnEGG exige autorización de ESTsoft para el uso comercial, restringe la redistribución a fines no comerciales y prohíbe usar el módulo para desarrollar un compresor EGG. ESTsoft se reserva todos los derechos. Por ello, el módulo solo sirve como referencia de pruebas. No se puede copiar, enlazar ni incluir como dependencia del producto.
 
-EGG admite Store, Deflate sin envoltura, BZip2, AZO y LZMA con uno o varios bloques en un volumen no sólido, incluso con ZipCrypto o AES-128/256, LEA-128/256. Los volúmenes divididos y archivos sólidos quedan fuera de este perfil.
+EGG admite Store, Deflate sin envoltura, BZip2, AZO y LZMA con uno o varios bloques en archivos no sólidos, incluso con ZipCrypto o AES-128/256, LEA-128/256. Puede abrir un archivo EGG dividido desde cualquier volumen del mismo directorio. XDZip enlaza los volúmenes por los identificadores de sus cabeceras.
+
+Los archivos sólidos quedan fuera de este perfil.
 
 AZO v1 admite bloques sin compresión y con codificación aritmética, incluido el filtro x86. Cada bloque descodificado tiene un límite de 64 MiB.
 

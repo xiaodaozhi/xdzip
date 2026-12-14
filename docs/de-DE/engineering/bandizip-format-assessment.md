@@ -33,7 +33,7 @@ Die Tabelle verwendet folgende Bedeutungen. **Zugelassen** bedeutet, dass aktuel
 | Compound(MSI) | Zugelassen | Schreibgeschützte CFB-Struktur, Storage-/Stream-Namen und begrenztes Kopieren roher Streams für validierten `.msi`-Inhalt. MSI-Tabellen, Interpretation eingebetteter CABs, Transformationen, benutzerdefinierte Aktionen und Installation bleiben außerhalb. |
 | DAA(1.0) | Ausgeschlossen | Dauerhaft nicht unterstützt per Produktentscheidung; kein Detektor, Codec, Registereintrag, Leser oder Schreiber wird zugelassen. |
 | DEB | Zugelassen | Gewöhnlicher `ar`-Umschlag, control/data-Ansichten und zugelassene komprimierte Mitglieder. |
-| EGG | Zugelassen | EGG unterstützt Store, Raw Deflate, BZip2, AZO und LZMA mit einem oder mehreren Blöcken in einem einzelnen, nicht soliden Archiv, auch mit ZipCrypto und AES-128/256, LEA-128/256. |
+| EGG | Zugelassen | EGG unterstützt Store, Raw Deflate, BZip2, AZO und LZMA mit einem oder mehreren Blöcken in nicht soliden Archiven, auch mit ZipCrypto und AES-128/256, LEA-128/256. Ein geteiltes EGG-Archiv lässt sich aus jedem Teil im selben Verzeichnis öffnen. XDZip verbindet die Teile anhand der IDs in ihren Headern. |
 | GZ | Zugelassen | GZIP-Mitglieder einschließlich verketteter Ströme und TAR.GZ. |
 | IMG | Kandidat | Mehrdeutige Disk-Image-Endung. Inhaltsbasierte ISO-/UDF-Zulassung bedeutet keine generische IMG-Unterstützung. |
 | ISO | Zugelassen | ISO9660/Joliet/Rock-Ridge-Lesen und gewöhnliche ISO9660 + Joliet-Datenabbilderstellung. |

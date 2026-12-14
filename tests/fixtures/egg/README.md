@@ -17,6 +17,10 @@ block containing one literal and an overlapping match.
 One file uses LEA-256 with a single ciphertext tag and the same fixture
 password. UnEgg at 9929009c extracted both files byte for byte.
 
+The generator's `--split-dir` option writes three EGG volumes for this
+same archive. The first boundary is inside plain AZO bytes, and the
+second is inside encrypted bytes. The fixed volume IDs link both ways.
+
 `scripts/generate-egg-filename-fixture.py` builds `filenames.egg` with
 declared Shift-JIS, CP949 and UTF-8 names. The Shift-JIS entry contains
 a multibyte character ending in byte `0x5c` and refers to a folder ID
