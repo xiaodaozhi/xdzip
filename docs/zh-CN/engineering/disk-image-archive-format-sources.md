@@ -42,7 +42,7 @@
 
 PEA 1.x 单卷、UTF-8 名称和 PCOMPRESS0–3。密码支持 AES、Twofish 和 Serpent 的 128 位及 256 位 EAX，以及 AES-128 HMAC-SHA1。三重 EAX 还支持 PBKDF2、scrypt 和混合密钥派生。
 
-XDZip 先校验完整认证标签，再提供名称或数据。密钥文件、独立的流、对象及卷校验、分卷、PEA 2.0、创建和修改仍有待支持。
+XDZip 在展示文件名之前检查卷和流，在发布解压文件之前检查对象。三个层级均支持 Adler-32、CRC-32、CRC-64/WE、MD5、RIPEMD-160、SHA-1、SHA-256、SHA-512、Whirlpool、SHA3-256、SHA3-512、BLAKE2s 和 BLAKE2b。认证加密流也可同时使用卷和对象校验。密钥文件、分卷、PEA 2.0、创建和修改仍有待支持。
 
 PBKDF2 允许每种密码算法最多增加 100 万轮。scrypt 与混合派生接受 0–2 级，scrypt 工作内存最多为 256 MiB，同一进程同时执行一次级联密钥派生。
 

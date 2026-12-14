@@ -201,7 +201,7 @@ pub enum Format {
     Iso,
     /// UDF optical images, read only; preferred for hybrid images.
     Udf,
-    /// PEA 1.x single-volume, unencrypted PCOMPRESS0 archives, read only.
+    /// Read-only PEA 1.x archives with PCOMPRESS0–3 and optional integrity controls.
     Pea,
     /// NSIS executable installers, static firstheader metadata only.
     Nsis,

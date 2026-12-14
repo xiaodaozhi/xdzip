@@ -52,7 +52,7 @@ Diese Seite beschreibt öffentliche technische Referenzen, Lizenzbeschränkungen
 
 PEA 1.x mit einem Volume, UTF-8-Namen und PCOMPRESS0–3. Mit Passwort werden AES, Twofish und Serpent in EAX mit 128 und 256 Bit sowie AES-128 HMAC-SHA1 unterstützt. Dreifaches EAX unterstützt auch PBKDF2, scrypt und hybride Schlüsselableitung.
 
-XDZip prüft das vollständige Authentifizierungstag, bevor es Namen oder Daten bereitstellt. Schlüsseldateien, separate Prüfungen von Datenströmen, Objekten und Volumes, Teilarchive, PEA 2.0, Erstellung und Änderung sind derzeit nicht verfügbar.
+XDZip prüft Volumes und Datenströme vor der Anzeige der Dateinamen und Objekte vor der Freigabe extrahierter Dateien. Alle drei Ebenen unterstützen Adler-32, CRC-32, CRC-64/WE, MD5, RIPEMD-160, SHA-1, SHA-256, SHA-512, Whirlpool, SHA3-256, SHA3-512, BLAKE2s und BLAKE2b. Volume- und Objektprüfungen können auch mit authentifiziert verschlüsselten Datenströmen verwendet werden. Schlüsseldateien, Teilarchive, PEA 2.0, Erstellung und Änderung sind derzeit nicht verfügbar.
 
 PBKDF2 akzeptiert bis zu eine Million zusätzliche Runden je Chiffre. scrypt und die hybride Ableitung akzeptieren die Stufen 0–2 mit bis zu 256 MiB scrypt-Arbeitsspeicher und einer Ableitung zur selben Zeit.
 

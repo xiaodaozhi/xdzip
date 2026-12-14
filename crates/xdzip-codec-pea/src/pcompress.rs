@@ -1,5 +1,6 @@
 //! PCOMPRESS1–3 use independently stored or RFC 1950-compressed blocks.
 use crate::{decode_error, read_u32};
+use adler2::Adler32;
 use std::{io::Read, ops::Range};
 use xdzip_codec_api::{
     Cancellation, ScanError,
@@ -56,6 +57,10 @@ pub(crate) fn scan(
 }
 
 impl Block {
+    pub(crate) fn size_field<'a>(&self, bytes: &'a [u8]) -> &'a [u8] {
+        &bytes[self.range.start - 4..self.range.start]
+    }
+
     #[cfg(test)]
     pub(crate) fn damage_checksum(&self, bytes: &mut [u8]) {
         assert!(self.range.len() < self.decoded);
@@ -94,7 +99,7 @@ impl Block {
                 .map_err(|_| DecodeError::Integrity)?;
         let mut work = [0; 8192];
         let mut decoded = 0;
-        let (mut low, mut high) = (1u32, 0u32);
+        let mut adler = Adler32::new();
         loop {
             control.check().map_err(decode_error)?;
             let n = reader.read(&mut work).map_err(|_| DecodeError::Integrity)?;
@@ -105,13 +110,10 @@ impl Block {
             if decoded > self.decoded {
                 return Err(DecodeError::Integrity);
             }
-            for &byte in &work[..n] {
-                low = (low + u32::from(byte)) % 65521;
-                high = (high + low) % 65521;
-            }
+            adler.write_slice(&work[..n]);
             sink.write_chunk(&work[..n])?;
         }
-        if decoded != self.decoded || (high << 16 | low) != expected_adler {
+        if decoded != self.decoded || adler.checksum() != expected_adler {
             return Err(DecodeError::Integrity);
         }
         Ok(())

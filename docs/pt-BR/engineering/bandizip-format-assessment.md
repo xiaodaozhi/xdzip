@@ -57,7 +57,7 @@ A tabela usa estes significados. **Admitido** significa que o registro atual, ru
 | ZIP | Admitido | ZIP/ZIP64, AES-256 e perfis compatíveis de volumes, métodos e regravação. |
 | ZIPX | Alias/perfil | ZIPX é admitido para métodos ZIP validados como XZ; não é uma implementação de contêiner separada. A criação ZIPX não está disponível atualmente. |
 | ZPAQ | Excluído | Decisão de produto: não implementar a máquina virtual ZPAQL necessária para esse formato sólido com diário. |
-| PEA | Admitido | PEA 1.x de volume único, nomes UTF-8 e PCOMPRESS0–3. Aceita senha com AES, Twofish e Serpent em EAX de 128 e 256 bits, além de AES-128 HMAC-SHA1. O EAX triplo também aceita derivação de chaves por PBKDF2, scrypt e modo híbrido. |
+| PEA | Admitido | PEA 1.x de volume único, nomes UTF-8 e PCOMPRESS0–3. Aceita senha com AES, Twofish e Serpent em EAX de 128 e 256 bits, além de AES-128 HMAC-SHA1. O EAX triplo também aceita derivação de chaves por PBKDF2, scrypt e modo híbrido. Aceita verificações de integridade de volumes, fluxos e objetos. |
 | UU / UUE | Admitido | Envelopes UU/UUE limitados com validação de membros físicos e linhas. |
 | XXE | Admitido | Perfil de envelope XXE limitado. |
 | ASAR | Admitido | Metadados ordenados, intervalos armazenados e verificações SHA-256 declaradas. |

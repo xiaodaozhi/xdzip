@@ -1,10 +1,12 @@
 //! Bounded read-only PEA 1.x parsing.
 //!
 //! The admitted profile has one volume and supports PCOMPRESS0–3 and
-//! single-cipher and cascaded authenticated streams. The public
+//! single-cipher and cascaded authenticated streams, plus plain integrity tags.
+//! The public
 //! PEA specification is the wire-format authority; the LGPL reference
 //! implementation is never linked or copied into the product.
 
+mod check;
 mod pcompress;
 
 use std::{
@@ -42,6 +44,13 @@ pub struct PeaCodec;
 struct Record {
     entry: Entry,
     data: Option<ObjectData>,
+    check: Option<ObjectCheck>,
+}
+
+struct ObjectCheck {
+    profile: check::Profile,
+    header: Range<usize>,
+    tag: Range<usize>,
 }
 
 enum ObjectData {
@@ -77,7 +86,6 @@ impl PeaCodec {
             Ok(()) => Ok(header[0] == MAGIC
                 && header[1] == VERSION
                 && header[2] <= MAX_REVISION
-                && header[3] == NOALGO
                 && header[4] == NOALGO
                 && header[7] == 1
                 && header[12..16] == POD[..]),
@@ -175,6 +183,31 @@ struct Payload {
     failure: Option<DecodeError>,
 }
 
+struct CheckedSink<'a> {
+    sink: &'a mut dyn DecodedSink,
+    check: Option<check::State>,
+}
+
+impl CheckedSink<'_> {
+    fn include(&mut self, bytes: &[u8]) {
+        if let Some(check) = &mut self.check {
+            check.update(bytes);
+        }
+    }
+}
+
+impl DecodedSink for CheckedSink<'_> {
+    fn write_chunk(&mut self, bytes: &[u8]) -> Result<(), DecodeError> {
+        self.sink.write_chunk(bytes)?;
+        self.include(bytes);
+        Ok(())
+    }
+
+    fn charge_auxiliary(&mut self, bytes: u64) -> Result<(), DecodeError> {
+        self.sink.charge_auxiliary(bytes)
+    }
+}
+
 impl PayloadReader for Payload {
     fn decode(
         &mut self,
@@ -197,22 +230,45 @@ impl PayloadReader for Payload {
             if &record.entry != entry {
                 return Err(DecodeError::Integrity);
             }
-            if entry.directory || !entry.payload_supported() {
+            if !entry.payload_supported() {
                 return Err(DecodeError::Unsupported);
             }
+            if entry.directory {
+                return Ok(());
+            }
+            let mut output = CheckedSink {
+                sink,
+                check: record.check.as_ref().map(|tag| {
+                    let mut state = tag.profile.start();
+                    state.update(&self.bytes[tag.header.clone()]);
+                    state
+                }),
+            };
             match record.data.as_ref().ok_or(DecodeError::Integrity)? {
                 ObjectData::Stored(range) => {
                     let data = self
                         .bytes
                         .get(range.clone())
                         .ok_or(DecodeError::Integrity)?;
-                    pcompress::deliver(data, sink, control)?;
+                    pcompress::deliver(data, &mut output, control)?;
                 }
                 ObjectData::Compressed(blocks) => {
                     for block in blocks {
-                        block.decode(&self.bytes, sink, control)?;
+                        output.include(block.size_field(&self.bytes));
+                        block.decode(&self.bytes, &mut output, control)?;
+                    }
+                    if let Some(tag) = &record.check
+                        && !blocks.is_empty()
+                    {
+                        // The last decoded size follows the final compressed block.
+                        output.include(&self.bytes[tag.tag.start - 4..tag.tag.start]);
                     }
                 }
+            }
+            if let Some((state, tag)) = output.check.zip(record.check.as_ref())
+                && !state.matches(&self.bytes[tag.tag.clone()])
+            {
+                return Err(DecodeError::Integrity);
             }
             Ok(())
         })();
@@ -288,18 +344,22 @@ fn parse(
         || bytes[0] != MAGIC
         || bytes[1] != VERSION
         || bytes[2] > MAX_REVISION
-        || bytes[3] != NOALGO
         || bytes[4] != NOALGO
         || bytes[7] != 1
         || bytes[10..16] != [0, 0, POD[0], POD[1], POD[2], POD[3]]
         || bytes[16] > 3
         || bytes[17] != NOALGO
-        || bytes[19] != NOALGO
     {
         return Err(ScanError::Unsupported);
     }
     let method = bytes[16];
-    let (mut cursor, end, encryption) = authenticate_stream(bytes, control, password)?;
+    let object_profile = check::Profile::from_byte(bytes[19])?;
+    let volume_end = match check::Profile::from_byte(bytes[3])? {
+        Some(profile) => profile.verify_footer(bytes, control)?.len(),
+        None => bytes.len(),
+    };
+    let (mut cursor, end, encryption) =
+        authenticate_stream(&mut bytes[..volume_end], control, password)?;
     let bytes = &bytes[..end];
     let mut blocks_left = pcompress::MAX_BLOCKS;
     let buffer = if method != PCOMPRESS0 {
@@ -320,6 +380,7 @@ fn parse(
     let mut total_payload = 0u64;
     loop {
         control.check()?;
+        let header_start = cursor;
         let name_len = usize::from(read_u16(bytes, cursor)?);
         cursor = cursor.checked_add(2).ok_or(ScanError::Limit)?;
         if name_len == 0 {
@@ -359,8 +420,8 @@ fn parse(
         let _modified = read_u32(bytes, modified_offset)?;
         let _attributes = read_u32(bytes, modified_offset + 4)?;
         cursor = metadata_end;
-        let (size, packed_size, data) = if directory {
-            (0, 0, None)
+        let (size, header_end, data) = if directory {
+            (0, cursor, None)
         } else {
             let size = read_u64(bytes, cursor)?;
             cursor = cursor.checked_add(8).ok_or(ScanError::Limit)?;
@@ -384,7 +445,30 @@ fn parse(
                     control,
                 )?)
             };
-            (size, (cursor - data_offset) as u64, Some(data))
+            (size, data_offset, Some(data))
+        };
+        let packed_size = (cursor - header_end) as u64;
+        let check = if let Some(profile) = object_profile {
+            let tag_start = cursor;
+            cursor = cursor.checked_add(profile.len()).ok_or(ScanError::Limit)?;
+            let tag = bytes.get(tag_start..cursor).ok_or(ScanError::Invalid)?;
+            let header = header_start..header_end;
+            if directory {
+                let mut state = profile.start();
+                state.update(&bytes[header]);
+                if !state.matches(tag) {
+                    return Err(ScanError::Invalid);
+                }
+                None
+            } else {
+                Some(ObjectCheck {
+                    profile,
+                    header,
+                    tag: tag_start..cursor,
+                })
+            }
+        } else {
+            None
         };
         if records.len() >= limits.entries {
             return Err(ScanError::Limit);
@@ -415,6 +499,7 @@ fn parse(
                 warning: false,
             },
             data,
+            check,
         });
     }
     if records.is_empty() {
@@ -441,7 +526,11 @@ fn authenticate_stream(
             .map_err(auth_error)?;
         return Ok((range.start, range.end, Some(cascade.name())));
     }
-    let cipher = StreamControl::from_byte(bytes[18]).ok_or(ScanError::Unsupported)?;
+    let Some(cipher) = StreamControl::from_byte(bytes[18]) else {
+        let profile = check::Profile::from_byte(bytes[18])?.ok_or(ScanError::Invalid)?;
+        let end = profile.verify_footer(bytes, control)?.len();
+        return Ok((HEADER_SIZE + STREAM_HEADER_SIZE, end, None));
+    };
     let end = bytes.len();
     let (header, sealed) = bytes
         .split_first_chunk_mut::<{ pea::HEADER_SIZE }>()
@@ -715,6 +804,92 @@ mod tests {
     }
 
     #[test]
+    fn native_integrity_profiles_cover_stream_volume_and_objects() {
+        macro_rules! fixtures {
+            ($($name:literal),+ $(,)?) => {
+                [$(include_bytes!(concat!(
+                    "../../../tests/fixtures/pea/checks/", $name, ".pea"
+                )).as_slice()),+]
+            };
+        }
+        let cancel = Cancellation::default();
+        let limits = ScanLimits::default();
+        for fixture in fixtures!(
+            "adler32",
+            "crc32",
+            "crc64",
+            "md5",
+            "ripemd160",
+            "sha1",
+            "sha256",
+            "sha512",
+            "whirlpool",
+            "sha3_256",
+            "sha3_512",
+            "blake2s",
+            "blake2b",
+        ) {
+            let mut input = Cursor::new(fixture);
+            let rows = PeaCodec.scan(&mut input, &cancel, limits).unwrap();
+            assert_eq!(rows.len(), 3);
+            let mut reader = PeaCodec.open_payload(&mut input, &rows, &cancel).unwrap();
+            let expected = b"abc".repeat(70);
+            for (row, (name, bytes)) in rows.iter().zip([
+                ("dir/", &[][..]),
+                ("dir/bytes.txt", &expected),
+                ("empty.bin", &[]),
+            ]) {
+                assert_eq!(row.display_name, name);
+                let mut sink = Sink::default();
+                reader.decode(row, &mut sink, &cancel).unwrap();
+                assert_eq!(sink.0, bytes);
+            }
+        }
+    }
+
+    #[test]
+    fn reports_corruption_at_each_integrity_boundary() {
+        const OBJECT: &[u8] = include_bytes!("../../../tests/fixtures/pea/checks/crc64.pea");
+        const ALL: &[u8] = include_bytes!("../../../tests/fixtures/pea/checks/adler32.pea");
+        let cancel = Cancellation::default();
+        let limits = ScanLimits::default();
+        let mut damaged = ALL.to_vec();
+        *damaged.last_mut().unwrap() ^= 1;
+        assert_eq!(
+            PeaCodec.scan(&mut Cursor::new(damaged), &cancel, limits),
+            Err(ScanError::Invalid)
+        );
+
+        let mut damaged = ALL[..ALL.len() - 4].to_vec();
+        damaged[3] = 0;
+        assert_eq!(
+            PeaCodec.scan(&mut Cursor::new(damaged), &cancel, limits),
+            Err(ScanError::Invalid)
+        );
+
+        let mut damaged = OBJECT.to_vec();
+        let parsed = parse(&mut damaged, &cancel, limits, None).unwrap();
+        let file_check = parsed.records[1].check.as_ref().unwrap();
+        damaged[file_check.tag.start] ^= 1;
+        let mut input = Cursor::new(damaged);
+        let mut reader = PeaCodec
+            .open_payload(&mut input, &parsed.rows, &cancel)
+            .unwrap();
+        assert_eq!(
+            reader.decode(&parsed.rows[1], &mut Sink::default(), &cancel),
+            Err(DecodeError::Integrity)
+        );
+
+        let mut damaged = OBJECT.to_vec();
+        let directory_tag = HEADER_SIZE + STREAM_HEADER_SIZE + 2 + b"dir/".len() + 8;
+        damaged[directory_tag] ^= 1;
+        assert_eq!(
+            PeaCodec.scan(&mut Cursor::new(damaged), &cancel, limits),
+            Err(ScanError::Invalid)
+        );
+    }
+
+    #[test]
     fn single_cipher_profiles_authenticate_before_exposing_rows_or_payload() {
         const PASSWORD: &str = "fixture-password";
         let cancel = Cancellation::default();
@@ -837,9 +1012,9 @@ mod tests {
             .decode(&rows[0], &mut Sink(&mut output), &Cancellation::default())
             .unwrap();
         assert_eq!(output, b"hello");
-        assert_eq!(
-            reader.decode(&rows[1], &mut Sink(&mut output), &Cancellation::default()),
-            Err(DecodeError::Unsupported)
-        );
+        reader
+            .decode(&rows[1], &mut Sink(&mut output), &Cancellation::default())
+            .unwrap();
+        assert_eq!(output, b"hello");
     }
 }

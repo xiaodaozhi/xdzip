@@ -52,7 +52,7 @@
 
 PEA 1.x 單卷、UTF-8 名稱和 PCOMPRESS0–3。密碼支援 AES、Twofish 和 Serpent 的 128 位元與 256 位元 EAX，以及 AES-128 HMAC-SHA1。三重 EAX 亦支援 PBKDF2、scrypt 與混合金鑰衍生。
 
-XDZip 驗證完整認證標籤後才提供名稱或資料。金鑰檔、獨立的串流、物件與磁碟區檢查、分卷、PEA 2.0、建立及修改尚未支援。
+XDZip 在顯示檔名之前驗證磁碟區與串流，在發布解壓縮檔案之前驗證物件。三個層級均支援 Adler-32、CRC-32、CRC-64/WE、MD5、RIPEMD-160、SHA-1、SHA-256、SHA-512、Whirlpool、SHA3-256、SHA3-512、BLAKE2s 和 BLAKE2b。認證加密串流也可同時使用磁碟區與物件檢查。金鑰檔、分卷、PEA 2.0、建立及修改尚未支援。
 
 PBKDF2 允許每種加密演算法最多增加 100 萬輪。scrypt 與混合衍生接受第 0–2 級，scrypt 工作記憶體最多為 256 MiB，每個程序同時執行一次串接金鑰衍生。
 

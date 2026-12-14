@@ -42,7 +42,7 @@ This page describes public technical references, licensing restrictions, and sup
 
 PEA 1.x single volume, UTF-8 names and PCOMPRESS0–3. Password support covers AES, Twofish and Serpent EAX at 128 and 256 bits, plus AES-128 HMAC-SHA1. Triple EAX also supports PBKDF2, scrypt and hybrid key derivation.
 
-XDZip verifies the complete authentication tag before exposing names or data. Keyfiles, separate stream, object and volume checks, split volumes, PEA 2.0, creation and modification remain outside the read profile.
+XDZip verifies volume and stream checks before exposing filenames, and object checks before publishing file output. Supported checks at all three levels are Adler-32, CRC-32, CRC-64/WE, MD5, RIPEMD-160, SHA-1, SHA-256, SHA-512, Whirlpool, SHA3-256, SHA3-512, BLAKE2s and BLAKE2b. The same volume and object checks can accompany an authenticated stream. Keyfiles, split volumes, PEA 2.0, creation and modification remain outside the read profile.
 
 PBKDF2 accepts up to one million extra rounds per cipher. scrypt and hybrid accept levels 0–2, with up to 256 MiB of scrypt working memory and one cascade derivation at a time.
 

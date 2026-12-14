@@ -1,5 +1,13 @@
 # Owned PEA files
 
+`checks/` contains deterministic PEA 1.6 archives covering all 13 published
+plain integrity algorithms. Each contains `dir/`, `dir/bytes.txt` with
+`abc` repeated 70 times, and an empty `empty.bin`. The samples alternate
+PCOMPRESS0 and PCOMPRESS1 with a 128-byte block buffer. Tags cover all three
+levels except for the CRC-64/WE sample, which isolates object checks. Python's
+standard library, OpenSSL Whirlpool and the nonreflected ECMA CRC polynomial
+produce the tags independently of the Rust decoder.
+
 `scripts/generate-pea-fixtures.py` builds the three PEA 1.6 archives with
 PeaZip 11.5.0. Each contains a two-block file, a short compressed file and an
 empty file. The two-block file contains 1 MiB of ASCII `A` followed by the

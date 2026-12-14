@@ -52,7 +52,7 @@ Esta página descreve referências técnicas públicas, restrições de licença
 
 PEA 1.x de volume único, nomes UTF-8 e PCOMPRESS0–3. Aceita senha com AES, Twofish e Serpent em EAX de 128 e 256 bits, além de AES-128 HMAC-SHA1. O EAX triplo também aceita derivação de chaves por PBKDF2, scrypt e modo híbrido.
 
-O XDZip verifica a etiqueta de autenticação completa antes de disponibilizar nomes ou dados. Arquivos de chave, verificações separadas de fluxo, objeto e volume, volumes divididos, PEA 2.0, criação e alteração seguem pendentes.
+O XDZip verifica volumes e fluxos antes de exibir os nomes e verifica objetos antes de disponibilizar os arquivos extraídos. Os três níveis aceitam Adler-32, CRC-32, CRC-64/WE, MD5, RIPEMD-160, SHA-1, SHA-256, SHA-512, Whirlpool, SHA3-256, SHA3-512, BLAKE2s e BLAKE2b. As verificações de volumes e objetos também podem acompanhar um fluxo com criptografia autenticada. Arquivos de chave, volumes divididos, PEA 2.0, criação e alteração seguem pendentes.
 
 O PBKDF2 aceita até um milhão de rodadas adicionais por cifra. scrypt e o modo híbrido aceitam os níveis 0–2, com até 256 MiB de memória de trabalho para scrypt e uma única derivação em cascata por vez.
 
