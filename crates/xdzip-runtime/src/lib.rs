@@ -177,6 +177,7 @@ impl Archive {
             return Err(ScanError::Unsupported);
         }
         if source.is_split()
+            && !(format == xdzip_codec_api::Format::Alz && source.is_alz_split())
             && !matches!(
                 format,
                 xdzip_codec_api::Format::Zip

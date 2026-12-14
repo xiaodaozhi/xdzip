@@ -884,7 +884,9 @@ pub(super) static DESCRIPTORS: &[FormatDescriptor] = &[
             "zipcrypto",
         ],
         write_encryption: &[],
-        read_volumes: &[],
+        read_volumes: &[
+            "alz-lettered",
+        ],
         write_volumes: &[],
         creation_suffixes: &[],
         rewrite: false,

@@ -7,6 +7,8 @@ use std::time::SystemTime;
 use xdzip_codec_api::ScanError;
 use xdzip_io::VolumeDirectory;
 
+mod alz;
+
 #[derive(Clone, Eq, PartialEq)]
 pub(crate) struct SourceVersion {
     protected_identity: xdzip_io::FileIdentity,
@@ -62,6 +64,19 @@ struct Part {
     path: PathBuf,
     version: SourceVersion,
     start: u64,
+    offset: u64,
+    length: u64,
+}
+impl Part {
+    fn whole(path: PathBuf, version: SourceVersion, start: u64) -> Self {
+        Self {
+            path,
+            length: version.length,
+            version,
+            start,
+            offset: 0,
+        }
+    }
 }
 
 pub(crate) fn open_companion(directory: &VolumeDirectory, path: &Path) -> Result<File, ScanError> {
@@ -104,11 +119,7 @@ fn admit_parts(
             return Err(ScanError::Invalid);
         }
         let next = start.checked_add(version.length).ok_or(ScanError::Limit)?;
-        parts.push(Part {
-            path,
-            version,
-            start,
-        });
+        parts.push(Part::whole(path, version, start));
         start = next;
     }
     if !selected_seen {
@@ -174,11 +185,7 @@ impl Source {
             volume_directory: None,
             split: false,
             name: path.clone(),
-            parts: vec![Part {
-                path,
-                version,
-                start: 0,
-            }],
+            parts: vec![Part::whole(path, version, 0)],
             position: 0,
             tail: None,
             filename_encoding: None,
@@ -217,11 +224,7 @@ impl Source {
                     .checked_add(cabinet.version.length)
                     .ok_or(ScanError::Limit)?;
                 names.push(cabinet.name);
-                parts.push(Part {
-                    path: cabinet.path,
-                    version: cabinet.version,
-                    start,
-                });
+                parts.push(Part::whole(cabinet.path, cabinet.version, start));
                 start = next;
             }
             let source = Self {
@@ -244,6 +247,18 @@ impl Source {
             .and_then(|s| s.to_str())
             .ok_or(ScanError::Io)?;
         let lower = filename.to_ascii_lowercase();
+        if let Some((parts, name)) = alz::volumes(
+            filename,
+            &magic,
+            &mut file,
+            &version,
+            directory.as_ref(),
+            control,
+        )? {
+            let source = Self::split_source(parts, name, directory.ok_or(ScanError::Io)?);
+            source.validate()?;
+            return Ok(source);
+        }
         if let Some(paths) = rar_volumes(path, &magic, directory.as_ref(), control)? {
             let directory = directory.ok_or(ScanError::Io)?;
             let name = paths.first().ok_or(ScanError::MissingVolume)?.clone();
@@ -348,7 +363,7 @@ impl Source {
     }
     fn split_source(parts: Vec<Part>, name: PathBuf, directory: VolumeDirectory) -> Self {
         Self {
-            lengths: parts.iter().map(|p| p.version.length).collect(),
+            lengths: parts.iter().map(|p| p.length).collect(),
             cab_names: None,
             parts,
             cached: None,
@@ -457,7 +472,7 @@ impl Source {
     }
     pub fn length(&self) -> u64 {
         self.tail.as_ref().map_or_else(
-            || self.parts.last().map_or(0, |p| p.start + p.version.length),
+            || self.parts.last().map_or(0, |p| p.start + p.length),
             |t| t.start + t.bytes.len() as u64,
         )
     }
@@ -476,6 +491,13 @@ impl Source {
     }
     pub fn is_split(&self) -> bool {
         self.split
+    }
+    pub fn is_alz_split(&self) -> bool {
+        self.parts.get(1).is_some_and(|part| part.offset != 0)
+            && self
+                .name
+                .extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("alz"))
     }
 }
 impl xdzip_codec_api::ReadSource for Source {
@@ -602,12 +624,12 @@ impl Read for Source {
         }
         let part = &self.parts[at];
         let offset = self.position - part.start;
-        let mut n = output.len().min((part.version.length - offset) as usize);
+        let mut n = output.len().min((part.length - offset) as usize);
         if let Some(tail) = &self.tail {
             n = n.min((tail.start - self.position) as usize);
         }
         let file = &mut self.cached.as_mut().expect("opened current volume").1;
-        file.seek(SeekFrom::Start(offset))?;
+        file.seek(SeekFrom::Start(part.offset + offset))?;
         let n = file.read(&mut output[..n])?;
         if n == 0 {
             return Err(io::Error::new(

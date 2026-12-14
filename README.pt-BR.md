@@ -77,7 +77,7 @@ Use a tabela para saber se o xdzip pode abrir, criar ou alterar um arquivo compa
 | [ARJ](docs/pt-BR/engineering/arj-streams.md) | Store e métodos 1–4, cabeçalhos validados e CRC-32 completo do membro, XOR | Sem suporte | Sem suporte |
 | [ARC](docs/pt-BR/engineering/arc-streams.md) | Store antigo e novo, métodos 3–9, estrutura exata e CRC-16 completo do membro | Sem suporte | Sem suporte |
 | [BH](docs/pt-BR/engineering/bh-containers.md) | Membros comuns `BH 05 07`, método 8 Deflate bruto, tamanhos exatos e CRC-32 | Sem suporte | Sem suporte |
-| [ALZ](docs/pt-BR/engineering/ace-alz-egg-format-sources.md) | Membros comuns de volume único com Store, Deflate bruto e BZip2 modificado pelo ALZ, tamanhos exatos e CRC-32, ZipCrypto | Sem suporte | Sem suporte |
+| [ALZ](docs/pt-BR/engineering/ace-alz-egg-format-sources.md) | Membros de volume único ou dividido com Store, Deflate bruto e BZip2 modificado pelo ALZ, tamanhos exatos e CRC-32, ZipCrypto | Sem suporte | Sem suporte |
 | [EGG](docs/pt-BR/engineering/ace-alz-egg-format-sources.md) | EGG aceita Store, Deflate bruto, BZip2 e LZMA com um ou vários blocos em um volume não sólido, inclusive com ZipCrypto ou AES-128/256, LEA-128/256. | Sem suporte | Sem suporte |
 | [PEA](docs/pt-BR/engineering/disk-image-archive-format-sources.md) | PEA 1.x de volume único, nomes UTF-8, arquivos e pastas PCOMPRESS0 armazenados sem criptografia. Sem verificações de objetos, fluxos ou volumes | Sem suporte | Sem suporte |
 | [Compound File (MSI)](docs/pt-BR/engineering/wim-msi-installer-format-sources.md#xdzip-compound-file-and-msi) | Navegue pelos armazenamentos e extraia fluxos brutos. Verifique a estrutura e a legibilidade | Sem suporte | Sem suporte |

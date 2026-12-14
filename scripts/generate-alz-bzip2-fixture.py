@@ -44,6 +44,7 @@ def zipcrypto(data, crc):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--split-dir", type=Path)
     args = parser.parse_args()
     first = bytes(range(256)) * 19
     second = b"ALZ modified BZip2 block\0" * 213
@@ -62,6 +63,14 @@ def main():
         archive += zipcrypto(packed, crc) if encrypted else packed
     archive += b"CLZ\x02"
     args.output.write_bytes(archive)
+    if args.split_dir:
+        args.split_dir.mkdir(parents=True, exist_ok=True)
+        header = archive[:8]
+        tail = b"CLZ\x03" + bytes(12)
+        first_cut, last_cut = 11, len(archive) - 52
+        (args.split_dir / "split.alz").write_bytes(archive[:first_cut] + tail)
+        (args.split_dir / "split.a00").write_bytes(header + archive[first_cut:last_cut] + tail)
+        (args.split_dir / "split.a01").write_bytes(header + archive[last_cut:])
 
 
 if __name__ == "__main__":

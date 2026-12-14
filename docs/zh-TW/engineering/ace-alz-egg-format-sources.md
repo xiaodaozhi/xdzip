@@ -24,7 +24,7 @@
 - `alz.md` SHA-256 為 `CBD35E77AB53CFD08C0FF192FA2793438150E4935522608936B1A0942560E237`。
 - 資料定義 ALZ 和本地檔案簽名、可變寬度尺寸、CRC-32、UTF-8/CP949 名稱、Store、原始 RFC 1951 Deflate 和 ALZ 改造的 BZip2 流，也定義 PKWARE 傳統加密和分卷佈局。
 
-ALZ 的 Store、原始 Deflate 和 ALZ 改造 BZip2 支援 ZipCrypto。codec、runtime、CLI 和關聯入口均有自動化驗證。分卷須有獨立完整樣本及單獨的資源驗證。CC0 文件本身不能證明所有實現細節都沒有第三方專利或商標義務。
+ALZ 的 Store、原始 Deflate 和 ALZ 改造 BZip2 支援 ZipCrypto。codec、runtime、CLI 和關聯入口均有自動化驗證。ALZ 可讀取同目錄下以 `.alz`、`.a00`、`.a01` 等命名的卷集。開啟任一卷會讀取完整卷集，缺卷時拒絕解壓縮。CC0 文件本身不能證明所有實現細節都沒有第三方專利或商標義務。
 
 <a name="xdzip-egg"></a>
 

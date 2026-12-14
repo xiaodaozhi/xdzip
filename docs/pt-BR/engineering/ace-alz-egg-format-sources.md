@@ -24,7 +24,7 @@ A documentação técnica basta para definir cabeçalhos de blocos, CRCs, entrad
 - SHA-256 de `alz.md` `CBD35E77AB53CFD08C0FF192FA2793438150E4935522608936B1A0942560E237`.
 - O documento especifica assinaturas de ALZ e de arquivos locais, tamanhos de largura variável, CRC-32, nomes UTF-8/CP949, Store, Deflate bruto conforme RFC 1951 e um fluxo BZip2 modificado pelo ALZ. Também especifica a criptografia tradicional PKWARE e a estrutura dos volumes divididos.
 
-ALZ aceita ZipCrypto com Store, Deflate bruto e BZip2 modificado pelo ALZ. Os testes automatizados cobrem o codec, o ambiente de execução, a CLI e as associações. Volumes divididos exigem amostras completas independentes e testes específicos de recursos. A licença CC0 do documento não comprova, por si só, que todos os detalhes de implementação estejam livres de obrigações de patentes ou marcas de terceiros.
+ALZ aceita ZipCrypto com Store, Deflate bruto e BZip2 modificado pelo ALZ. Os testes automatizados cobrem o codec, o ambiente de execução, a CLI e as associações. ALZ lê as séries `.alz`, `.a00`, `.a01` e seguintes no mesmo diretório. Abrir um volume seleciona toda a série. Um volume ausente impede a extração. A licença CC0 do documento não comprova, por si só, que todos os detalhes de implementação estejam livres de obrigações de patentes ou marcas de terceiros.
 
 <a name="xdzip-egg"></a>
 

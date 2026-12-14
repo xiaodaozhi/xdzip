@@ -11,3 +11,8 @@ ZipCrypto with the same fixture password. Each contains two DLZ blocks.
 Python's standard BZip2 encoder supplies the compressed blocks, and
 `scripts/generate-alz-bzip2-fixture.py` applies the ALZ framing. The
 independent `unalz` 0.2.1 extractor reads both files byte for byte.
+
+The generator's `--split-dir` option splits this same wire stream into
+`split.alz`, `split.a00` and `split.a01`. The first boundary crosses a
+local-header signature. The second crosses ZipCrypto data.
+`unalz` 0.2.1 extracted both complete members from the volume set.

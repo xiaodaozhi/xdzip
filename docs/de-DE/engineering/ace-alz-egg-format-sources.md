@@ -24,7 +24,7 @@ Die technischen Angaben reichen zur Beschreibung von Blockköpfen, CRCs, unkompr
 - SHA-256 von `alz.md` `CBD35E77AB53CFD08C0FF192FA2793438150E4935522608936B1A0942560E237`.
 - Das Dokument beschreibt ALZ- und lokale Dateisignaturen, Größen variabler Breite, CRC-32, UTF-8/CP949-Namen, Store, rohes Deflate nach RFC 1951 und den ALZ-spezifisch geänderten BZip2-Datenstrom. Es beschreibt außerdem klassische PKWARE-Verschlüsselung und die Struktur geteilter Archive.
 
-ALZ unterstützt ZipCrypto mit Store, Raw Deflate und ALZ-spezifisches BZip2. Codec, Laufzeit, CLI und Dateizuordnungen werden automatisiert geprüft. Teilarchive erfordern unabhängig geprüfte vollständige Beispiele und eigene Ressourcentests. Die CC0-Dokumentlizenz belegt keine generelle Freiheit von Patenten oder Markenrechten Dritter an Implementierungsdetails.
+ALZ unterstützt ZipCrypto mit Store, Raw Deflate und ALZ-spezifisches BZip2. Codec, Laufzeit, CLI und Dateizuordnungen werden automatisiert geprüft. ALZ kann die Volumes `.alz`, `.a00`, `.a01` und folgende im selben Verzeichnis lesen. Das Öffnen eines Volumes wählt den gesamten Satz. Ein fehlendes Volume verhindert das Entpacken. Die CC0-Dokumentlizenz belegt keine generelle Freiheit von Patenten oder Markenrechten Dritter an Implementierungsdetails.
 
 <a name="xdzip-egg"></a>
 
