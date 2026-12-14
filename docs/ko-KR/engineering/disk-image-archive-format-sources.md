@@ -50,9 +50,11 @@
 - **참조 구현:** `peazip/PeaZip` 커밋 `0b9724245c50db0b5c085d771ab1c9615c34e00e`이며 `peazip-sources/dev/pea_utils.pas`와 `pea.pas`를 포함합니다. 구현은 LGPLv3이고 포함된 Wolfgang Ehrhardt 암호화 유닛은 zlib/libpng 라이선스를 사용합니다. 소스 릴리스 URL은 [peazip-11.5.0.src.zip](https://github.com/peazip/PeaZip/releases/download/11.5.0/peazip-11.5.0.src.zip)입니다. 고정 소스는 참조 분석 자료로만 사용합니다.
 - **라이선스와 재배포:** 형식 명세 자체에는 제품 라이선스 장애가 없지만 LGPLv3 엔진과 암호화 의존성을 현재 제품에 기본적으로 복사하거나 링크할 수 없습니다. 클린룸 Rust 구현은 퍼블릭 도메인 형식 기록과 독립적으로 선택한 알고리즘을 사용해야 하며 참조 바이너리는 테스트 전용입니다.
 
-PEA 1.x 단일 볼륨, UTF-8 이름 및 이전 인코딩 이름 및 PCOMPRESS0–3을 지원합니다. 암호를 사용하는 AES, Twofish, Serpent의 128비트 및 256비트 EAX와 AES-128 HMAC-SHA1을 읽을 수 있습니다. 삼중 EAX의 PBKDF2, scrypt 및 혼합 키 파생도 지원합니다.
+PEA 1.x 단일 볼륨과 번호가 붙은 분할 볼륨, UTF-8 이름 및 이전 인코딩 이름 및 PCOMPRESS0–3을 지원합니다. 암호를 사용하는 AES, Twofish, Serpent의 128비트 및 256비트 EAX와 AES-128 HMAC-SHA1을 읽을 수 있습니다. 삼중 EAX의 PBKDF2, scrypt 및 혼합 키 파생도 지원합니다.
 
-XDZip은 파일 이름을 표시하기 전에 볼륨과 스트림을 검사하고 추출 파일을 확정하기 전에 개체를 검사합니다. 세 수준 모두 Adler-32, CRC-32, CRC-64/WE, MD5, RIPEMD-160, SHA-1, SHA-256, SHA-512, Whirlpool, SHA3-256, SHA3-512, BLAKE2s, BLAKE2b를 지원합니다. 볼륨 및 개체 검사는 인증 암호화 스트림에도 적용할 수 있습니다. 키 파일, 분할 볼륨, PEA 2.0, 생성 및 수정은 지원 범위에 포함되지 않습니다.
+XDZip은 파일 이름을 표시하기 전에 볼륨과 스트림을 검사하고 추출 파일을 확정하기 전에 개체를 검사합니다. 세 수준 모두 Adler-32, CRC-32, CRC-64/WE, MD5, RIPEMD-160, SHA-1, SHA-256, SHA-512, Whirlpool, SHA3-256, SHA3-512, BLAKE2s, BLAKE2b를 지원합니다. 볼륨 및 개체 검사는 인증 암호화 스트림에도 적용할 수 있습니다. 키 파일, PEA 2.0, 생성 및 수정은 지원 범위에 포함되지 않습니다.
+
+`name.000001.pea`, `name.000002.pea` 등의 볼륨을 같은 폴더에 모아 둔 뒤 아무 볼륨이나 엽니다. XDZip은 선언된 볼륨 태그를 각각 검증한 후 스트림을 조립합니다.
 
 PBKDF2는 암호화 알고리즘마다 최대 100만 회의 추가 반복을 허용합니다. scrypt와 혼합 방식은 0–2단계를 지원하며 scrypt 작업 메모리는 최대 256 MiB이고 연쇄 키 파생은 한 번에 하나만 실행합니다.
 

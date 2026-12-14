@@ -9,6 +9,7 @@ use xdzip_io::VolumeDirectory;
 
 mod alz;
 mod egg;
+mod pea;
 
 #[derive(Clone, Eq, PartialEq)]
 pub(crate) struct SourceVersion {
@@ -268,6 +269,12 @@ impl Source {
             source.validate()?;
             return Ok(source);
         }
+        if let Some((parts, name)) = pea::volumes(filename, &version, directory.as_ref(), control)?
+        {
+            let source = Self::split_source(parts, name, directory.ok_or(ScanError::Io)?);
+            source.validate()?;
+            return Ok(source);
+        }
         if let Some(paths) = rar_volumes(path, &magic, directory.as_ref(), control)? {
             let directory = directory.ok_or(ScanError::Io)?;
             let name = paths.first().ok_or(ScanError::MissingVolume)?.clone();
@@ -507,6 +514,15 @@ impl Source {
 
     pub fn is_egg_split(&self) -> bool {
         self.is_offset_split("egg")
+    }
+
+    pub fn is_pea_split(&self) -> bool {
+        self.split
+            && self
+                .name
+                .file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(pea::is_first)
     }
 
     fn is_offset_split(&self, extension: &str) -> bool {

@@ -958,7 +958,9 @@ pub(super) static DESCRIPTORS: &[FormatDescriptor] = &[
             "pea-cascade-hybrid",
         ],
         write_encryption: &[],
-        read_volumes: &[],
+        read_volumes: &[
+            "pea-numbered",
+        ],
         write_volumes: &[],
         creation_suffixes: &[],
         rewrite: false,

@@ -1,10 +1,8 @@
 //! Bounded read-only PEA 1.x parsing.
 //!
-//! The admitted profile has one volume and supports PCOMPRESS0–3 and
-//! single-cipher and cascaded authenticated streams, plus plain integrity tags.
-//! The public
-//! PEA specification is the wire-format authority; the LGPL reference
-//! implementation is never linked or copied into the product.
+//! The admitted profiles support PCOMPRESS0–3, single-cipher and cascaded
+//! authenticated streams, and optional integrity tags at all three levels.
+//! The public PEA specification is the wire-format authority.
 
 mod check;
 mod pcompress;
@@ -38,7 +36,7 @@ const PCOMPRESS0: u8 = 0;
 const MAX_INPUT: u64 = 512 * 1024 * 1024;
 const MAX_PAYLOAD: u64 = 512 * 1024 * 1024;
 
-/// Read-only PEA codec for admitted single-volume profiles.
+/// Read-only PEA codec for single volumes and adjacent numbered sets.
 pub struct PeaCodec;
 
 struct Record {
@@ -64,31 +62,26 @@ struct Parsed {
 }
 
 impl PeaCodec {
-    /// Confirm the PEA header and the admitted stream profile.
+    /// Maximum number of physical volumes admitted per numbered set.
+    pub const MAX_VOLUMES: usize = 1000;
+
+    /// Confirm the PEA header. The POD marker may cross a physical volume boundary.
     pub fn candidate(
         source: &mut dyn ReadSource,
         control: &Cancellation,
     ) -> Result<bool, ScanError> {
         control.check()?;
-        let Some(lengths) = source.volume_lengths() else {
-            return Self::probe(source, control);
-        };
-        if lengths.len() != 1 {
-            return Ok(false);
-        }
-        Self::probe(source, control)
-    }
-
-    fn probe(source: &mut dyn ReadSource, control: &Cancellation) -> Result<bool, ScanError> {
+        let split = source.volume_lengths().is_some_and(|parts| parts.len() > 1);
         source.seek(SeekFrom::Start(0)).map_err(|_| ScanError::Io)?;
         let mut header = [0u8; HEADER_SIZE + STREAM_HEADER_SIZE];
-        let result = match source.read_exact(&mut header) {
+        let count = if split { HEADER_SIZE } else { header.len() };
+        let result = match source.read_exact(&mut header[..count]) {
             Ok(()) => Ok(header[0] == MAGIC
                 && header[1] == VERSION
                 && header[2] <= MAX_REVISION
                 && header[4] == NOALGO
                 && header[7] == 1
-                && header[12..16] == POD[..]),
+                && (split || header[12..16] == POD[..])),
             Err(error) if error.kind() == ErrorKind::UnexpectedEof => Ok(false),
             Err(error) => Err(ScanError::from_source_error(&error)),
         };
@@ -309,10 +302,13 @@ fn read_source(
     control: &Cancellation,
     limit: u64,
 ) -> Result<Vec<u8>, ScanError> {
-    if let Some(lengths) = source.volume_lengths()
-        && lengths.len() != 1
-    {
-        return Err(ScanError::Unsupported);
+    if let Some(lengths) = source.volume_lengths() {
+        if lengths.is_empty() {
+            return Err(ScanError::Invalid);
+        }
+        if lengths.len() > PeaCodec::MAX_VOLUMES {
+            return Err(ScanError::Limit);
+        }
     }
     let length = source.seek(SeekFrom::End(0)).map_err(|_| ScanError::Io)?;
     if length < (HEADER_SIZE + STREAM_HEADER_SIZE + 6) as u64 {
@@ -344,7 +340,44 @@ fn read_source(
         offset = offset.checked_add(read).ok_or(ScanError::Limit)?;
     }
     source.seek(SeekFrom::Start(0)).map_err(|_| ScanError::Io)?;
+    verify_volumes(&mut bytes, source.volume_lengths(), control)?;
     Ok(bytes)
+}
+
+fn verify_volumes(
+    bytes: &mut Vec<u8>,
+    lengths: Option<&[u64]>,
+    control: &Cancellation,
+) -> Result<(), ScanError> {
+    let profile = check::Profile::from_byte(bytes[3])?;
+    let tag_size = profile.map_or(0, check::Profile::len);
+    let single = [bytes.len() as u64];
+    let mut start = 0usize;
+    let mut output = 0usize;
+    for (index, &length) in lengths.unwrap_or(&single).iter().enumerate() {
+        control.check()?;
+        let length = usize::try_from(length).map_err(|_| ScanError::Limit)?;
+        let minimum = if index == 0 { HEADER_SIZE } else { 1 };
+        if length < minimum + tag_size {
+            return Err(ScanError::Invalid);
+        }
+        let end = start.checked_add(length).ok_or(ScanError::Limit)?;
+        let volume = bytes.get(start..end).ok_or(ScanError::Invalid)?;
+        if let Some(profile) = profile {
+            profile.verify_footer(volume, control)?;
+        }
+        let body_end = end - tag_size;
+        if output != start {
+            bytes.copy_within(start..body_end, output);
+        }
+        output += body_end - start;
+        start = end;
+    }
+    if start != bytes.len() {
+        return Err(ScanError::Invalid);
+    }
+    bytes.truncate(output);
+    Ok(())
 }
 
 fn parse(
@@ -369,12 +402,7 @@ fn parse(
     let method = bytes[16];
     let windows_attributes = matches!(bytes[5], 0x10..=0x13);
     let object_profile = check::Profile::from_byte(bytes[19])?;
-    let volume_end = match check::Profile::from_byte(bytes[3])? {
-        Some(profile) => profile.verify_footer(bytes, control)?.len(),
-        None => bytes.len(),
-    };
-    let (mut cursor, end, encryption) =
-        authenticate_stream(&mut bytes[..volume_end], control, password)?;
+    let (mut cursor, end, encryption) = authenticate_stream(bytes, control, password)?;
     let bytes = &bytes[..end];
     let mut blocks_left = pcompress::MAX_BLOCKS;
     let buffer = if method != PCOMPRESS0 {
@@ -976,6 +1004,30 @@ mod tests {
         damaged[directory_tag] ^= 1;
         assert_eq!(
             PeaCodec.scan(&mut Cursor::new(damaged), &cancel, limits),
+            Err(ScanError::Invalid)
+        );
+    }
+
+    #[test]
+    fn volume_checks_cover_each_physical_part_before_assembling_the_stream() {
+        const CHECKED: &[u8] = include_bytes!("../../../tests/fixtures/pea/checks/adler32.pea");
+        let cancel = Cancellation::default();
+        let body = &CHECKED[..CHECKED.len() - 4];
+        let parts = [&body[..10], &body[10..11], &body[11..]];
+        let lengths = parts.map(|part| part.len() as u64 + 4);
+        let mut split = Vec::new();
+        for part in parts {
+            split.extend_from_slice(part);
+            split.extend_from_slice(&adler2::adler32_slice(part).to_le_bytes());
+        }
+        let mut checked = split.clone();
+        verify_volumes(&mut checked, Some(&lengths), &cancel).unwrap();
+        assert_eq!(checked, body);
+        let parsed = parse(&mut checked, &cancel, ScanLimits::default(), None, None).unwrap();
+        assert_eq!(parsed.rows.len(), 3);
+        split[14] ^= 1;
+        assert_eq!(
+            verify_volumes(&mut split, Some(&lengths), &cancel),
             Err(ScanError::Invalid)
         );
     }

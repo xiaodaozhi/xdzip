@@ -182,6 +182,7 @@ impl Archive {
         if source.is_split()
             && !(format == xdzip_codec_api::Format::Alz && source.is_alz_split())
             && !(format == xdzip_codec_api::Format::Egg && source.is_egg_split())
+            && !(format == xdzip_codec_api::Format::Pea && source.is_pea_split())
             && !matches!(
                 format,
                 xdzip_codec_api::Format::Zip

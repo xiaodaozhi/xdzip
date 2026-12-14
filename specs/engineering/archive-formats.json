@@ -418,7 +418,7 @@
       "check_kind": "format_declared_checks", "creation_levels": [],
       "read_methods": ["store", "pcompress1", "pcompress2", "pcompress3"], "write_methods": [], "rewrite": false,
       "read_encryption": ["pea-aes128-hmac-sha1", "pea-aes128-eax", "pea-aes256-eax", "pea-twofish128-eax", "pea-twofish256-eax", "pea-serpent128-eax", "pea-serpent256-eax", "pea-cascade-pbkdf2", "pea-cascade-scrypt", "pea-cascade-hybrid"],
-      "write_encryption": [], "read_volumes": [], "write_volumes": [],
+      "write_encryption": [], "read_volumes": ["pea-numbered"], "write_volumes": [],
       "creation_suffixes": [], "shell_mime_types": ["application/x-pea"],
       "extensions": [
         {"suffix": ".pea", "drop": true, "shell": true, "windows_icon": "pea", "macos_icon": "pea"}

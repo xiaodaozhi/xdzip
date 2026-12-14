@@ -50,9 +50,11 @@
 - **參考實現**：`peazip/PeaZip`，提交 `0b9724245c50db0b5c085d771ab1c9615c34e00e`，包含 `peazip-sources/dev/pea_utils.pas` 和 `pea.pas`。實現使用 LGPLv3，隨附的 Wolfgang Ehrhardt 密碼單元使用 zlib/libpng 許可。原始碼釋出地址為 [peazip-11.5.0.src.zip](https://github.com/peazip/PeaZip/releases/download/11.5.0/peazip-11.5.0.src.zip)。固定原始碼只作參考分析材料。
 - **許可和再分發**：格式規範本身沒有產品許可阻塞，但 LGPLv3 引擎和密碼依賴不能預設複製或連結進目前產品。淨室 Rust 實現應依據公有領域格式記錄並獨立選擇演算法，參考程式只用於測試，不能成為執行時依賴。
 
-PEA 1.x 單卷、UTF-8 和舊編碼名稱和 PCOMPRESS0–3。密碼支援 AES、Twofish 和 Serpent 的 128 位元與 256 位元 EAX，以及 AES-128 HMAC-SHA1。三重 EAX 亦支援 PBKDF2、scrypt 與混合金鑰衍生。
+PEA 1.x 單卷或依序編號的分卷、UTF-8 和舊編碼名稱和 PCOMPRESS0–3。密碼支援 AES、Twofish 和 Serpent 的 128 位元與 256 位元 EAX，以及 AES-128 HMAC-SHA1。三重 EAX 亦支援 PBKDF2、scrypt 與混合金鑰衍生。
 
-XDZip 在顯示檔名之前驗證磁碟區與串流，在發布解壓縮檔案之前驗證物件。三個層級均支援 Adler-32、CRC-32、CRC-64/WE、MD5、RIPEMD-160、SHA-1、SHA-256、SHA-512、Whirlpool、SHA3-256、SHA3-512、BLAKE2s 和 BLAKE2b。認證加密串流也可同時使用磁碟區與物件檢查。金鑰檔、分卷、PEA 2.0、建立及修改尚未支援。
+XDZip 在顯示檔名之前驗證磁碟區與串流，在發布解壓縮檔案之前驗證物件。三個層級均支援 Adler-32、CRC-32、CRC-64/WE、MD5、RIPEMD-160、SHA-1、SHA-256、SHA-512、Whirlpool、SHA3-256、SHA3-512、BLAKE2s 和 BLAKE2b。認證加密串流也可同時使用磁碟區與物件檢查。金鑰檔、PEA 2.0、建立及修改尚未支援。
+
+將 `name.000001.pea`、`name.000002.pea` 等分卷放在同一目錄後，可開啟其中任一卷。XDZip 先逐卷核對已宣告的檢查標籤，再組成單一串流。
 
 PBKDF2 允許每種加密演算法最多增加 100 萬輪。scrypt 與混合衍生接受第 0–2 級，scrypt 工作記憶體最多為 256 MiB，每個程序同時執行一次串接金鑰衍生。
 
