@@ -8,6 +8,12 @@
 
 - Añadir un SDK experimental independiente de solo lectura con procesamiento de CBOR acotado, E/S controlada, dos implementaciones independientes del protocolo y una comprobación del aislamiento que rechaza las ejecuciones inseguras. Las extensiones de terceros siguen desactivadas en el producto.
 
+## 0.3.11
+
+- Mejora las comprobaciones de archivos, operaciones, actualizaciones y tareas de escritorio; corrige la respuesta de los menús y el cierre de ventanas nativas; ajusta los iconos y la visualización de archivos ZIP autoextraíbles.
+
+Consulta las [notas de la versión](release-notes/0.3.11.md) y la [versión de GitHub](https://github.com/xiaodaozhi/xdzip/releases/tag/v0.3.11) para conocer plataformas, verificaciones y limitaciones.
+
 ## 0.3.10
 
 - Se incorporan un editor de texto y un visor de imágenes integrados con búsqueda y reemplazo, navegación por páginas, rotación, zoom, exportación y guardado de entradas compatibles en el archivo.
