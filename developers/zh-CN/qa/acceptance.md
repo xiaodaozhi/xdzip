@@ -588,6 +588,8 @@ Windows、Linux 及其他非 macOS 平台的托盘须在支持的显示尺寸下
 
 **FORMAT-EGG** 验证 EGG 前缀、文件、子头、块和结束签名，UTF-8 文件名字段，非固实单卷、压缩块大小和准确结束、CRC-32 及重复物理身份。验证 Store、Deflate、BZip2、LZMA 混合多块的实际输出、文件总长度、跨块连续加密状态和整条目的认证码。后续块 CRC 错误、块布局变化或认证码损坏时不发布文件。覆盖截断、来源变化、取消及累计输入、工作、块数和输出限额。未知方法或加密配置可见，分卷、固实、AZO 和创建仍在该配置范围之外。详见 [ACE、ALZ 与 EGG 资料门槛](../../../docs/zh-CN/engineering/ace-alz-egg-format-sources.md)。
 
+在同一归档中验证明确声明的 Shift-JIS、CP949 与 UTF-8 文件名。使用一个包含反斜杠字节的 Shift-JIS 多字节字符，以及一个父目录记录排在其后的子条目。逐项核对实际写出的名称、层级和内容。未知编码、损坏的 UTF-8 及无法唯一解析的父目录 ID 必须阻止相应条目的发布。
+
 **FORMAT-CFB：** 验证 CFB 3.0 和 4.0 头部，包括 512 字节和 4096 字节扇区基址、FAT/DIFAT 分配、目录树顺序、mini-stream 与普通流跨度、物理重复身份、环、源快照和取消。使用真实 MSI 形态的 CFB 输入通过 runtime 和 CLI 列举，同时保持 MSI 表解释、内嵌 CAB 展开、变换、自定义动作、安装和回写在契约之外。特殊元数据流保持可见但没有载荷权限，绝不运行安装器或提取出的可执行文件。详见 [M9 候选资料门槛](../../../docs/zh-CN/engineering/wim-msi-installer-format-sources.md)。
 
 **FORMAT-PEA：** 验证 PEA 1.x 到 1.6 版头部、单一物理卷、`POD`/`EOA` 结构、UTF-8 对象名称、存储文件和目录对象、准确 qword 尺寸、重复物理身份、源快照和终止。拒绝 PEA 2.0 流、未知版本、卷／ECC 控制、密码、认证或对象／流／卷哈希控制、PCOMPRESS1–3、畸形名称、截断、尾随字节、来源变化、取消和累计输入／输出／名称限额。实际 runtime、CLI、关联候选和双语登记检查与原始 codec 分开，创建、修改、分卷及所有压缩或认证配置仍不在准入切片。详见 [M10 候选格式资料和许可门槛](../../../docs/zh-CN/engineering/disk-image-archive-format-sources.md)。

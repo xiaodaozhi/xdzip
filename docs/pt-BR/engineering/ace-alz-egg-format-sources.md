@@ -39,6 +39,8 @@ A licença UnEGG exige aprovação da ESTsoft para uso comercial, restringe a re
 
 EGG aceita Store, Deflate bruto, BZip2 e LZMA com um ou vários blocos em um volume não sólido, inclusive com ZipCrypto ou AES-128/256, LEA-128/256. AZO, volumes divididos e arquivos sólidos ficam fora deste perfil.
 
+EGG interpreta nomes UTF-8 ou declarados em Shift-JIS (932) ou CP949. Os nomes relativos usam o diretório referenciado pelo ID do arquivo. Se o nome não puder ser decodificado ou o diretório pai não puder ser identificado sem ambiguidade, a entrada continua visível e sua extração é recusada.
+
 ALZ e EGG validam separadamente os cabeçalhos do contêiner e conferem as entradas físicas com seus respectivos instantâneos de metadados. Após a admissão, ambos usam o mesmo leitor com limites para Store e Deflate bruto. Ele confere o tamanho declarado e o CRC-32 e contabiliza entrada, bytes decodificados e trabalho acumulado entre as entradas.
 
 <a name="xdzip-required-implementation-gates"></a>

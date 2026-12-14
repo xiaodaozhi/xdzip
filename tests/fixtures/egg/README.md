@@ -14,3 +14,9 @@ The project-owned `bzip2.egg`, `lzma.egg`, and `aes-compressed.egg` inputs use P
 Store, Deflate, BZip2, and LZMA blocks in each of two files.
 One file uses LEA-256 with a single ciphertext tag and the same fixture
 password. UnEgg at 9929009c extracted both files byte for byte.
+
+`scripts/generate-egg-filename-fixture.py` builds `filenames.egg` with
+declared Shift-JIS, CP949 and UTF-8 names. The Shift-JIS entry contains
+a multibyte character ending in byte `0x5c` and refers to a folder ID
+that appears later in the archive. The pinned independent UnEgg extractor
+preserves the three paths and matches the complete payload bytes.

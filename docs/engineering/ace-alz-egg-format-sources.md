@@ -31,6 +31,8 @@ The UnEGG license says commercial use requires ESTsoft approval, redistribution 
 
 EGG reads Store, raw Deflate, BZip2, and LZMA blocks in non-solid single-volume archives, including ZipCrypto and AES-128/256, LEA-128/256 profiles. AZO, split volumes, and solid archives remain outside this profile.
 
+EGG resolves UTF-8 and declared Shift-JIS (932) or CP949 names. Relative names use the directory referenced by the file ID. If a name cannot be decoded or its parent cannot be resolved to an unambiguous directory, the entry stays visible and cannot be extracted.
+
 ALZ and EGG independently validate container headers and resolve physical entries against their metadata snapshots. After admission, both use the same bounded reader for Store and raw Deflate. It checks the declared length and CRC-32 and accounts for input, decoded bytes and work across members.
 
 ## Required implementation gates

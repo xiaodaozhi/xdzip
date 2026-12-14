@@ -58,6 +58,9 @@ pub struct Record {
     pub size: u64,
     pub method: u16,
     pub raw_name: Vec<u8>,
+    pub(crate) file_id: u32,
+    pub(crate) parent_id: Option<u32>,
+    pub(crate) filename_encoding: FilenameEncoding,
     pub attributes: Option<u8>,
     /// Validated file-subheader range containing at least one comment.
     pub comment_region: Option<(u64, u64)>,
@@ -86,6 +89,13 @@ impl Record {
             .iter()
             .all(|block| matches!(block.method, 0..=2 | 4))
     }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum FilenameEncoding {
+    Utf8,
+    Area(u16),
+    Unavailable,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -404,9 +414,12 @@ pub fn inspect(
         let header_at = at;
         let mut fh = [0u8; 12];
         input.read(at + 4, &mut fh)?;
+        let file_id = dword(&fh[..4]);
         let decoded_size = qword(&fh[4..12]);
         at += 16;
         let mut raw_name = None;
+        let mut parent_id = None;
+        let mut filename_encoding = FilenameEncoding::Utf8;
         let mut entry_encrypted = encrypted;
         let mut has_encryption_header = false;
         let mut entry_encryption = None;
@@ -437,6 +450,9 @@ pub fn inspect(
                 if raw_name.is_some() || length == 0 {
                     return Err(ScanError::Invalid);
                 }
+                if length as usize > limits.name_bytes.min(4096) + 6 {
+                    return Err(ScanError::Limit);
+                }
                 let mut body = vec![0u8; length as usize];
                 input.read(payload, &mut body)?;
                 let mut cursor = 0usize;
@@ -444,16 +460,21 @@ pub fn inspect(
                     if body.len() < 2 {
                         return Err(ScanError::Invalid);
                     }
+                    filename_encoding = FilenameEncoding::Area(word(&body[..2]));
                     cursor += 2;
                 }
                 if flags & 16 != 0 {
                     if body.len() < cursor + 4 {
                         return Err(ScanError::Invalid);
                     }
+                    parent_id = Some(dword(&body[cursor..cursor + 4]));
                     cursor += 4;
                 }
                 if flags & 4 != 0 {
                     entry_encrypted = true;
+                }
+                if flags & !(1 | 8 | 16) != 0 {
+                    filename_encoding = FilenameEncoding::Unavailable;
                 }
                 if flags & 1 != 0 {
                     return Err(ScanError::Invalid);
@@ -570,6 +591,9 @@ pub fn inspect(
             size: size_decoded,
             method,
             raw_name,
+            file_id,
+            parent_id,
+            filename_encoding,
             attributes,
             comment_region,
             directory,

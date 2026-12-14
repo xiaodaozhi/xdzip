@@ -12,6 +12,59 @@ const FILENAME_SIG: [u8; 4] = [0xac, 0x91, 0x85, 0x0a];
 const BLOCK_SIG: [u8; 4] = [0x13, 0x0c, 0xb5, 0x02];
 
 #[test]
+fn filename_declarations_and_parent_ids_resolve_before_extraction() {
+    use xdzip_codec_api::names::NameEncoding;
+
+    let fixture = include_bytes!("../../../tests/fixtures/egg/filenames.egg");
+    let cancel = Cancellation::default();
+    let scan = |bytes: &[u8]| {
+        EggCodec
+            .scan(&mut Cursor::new(bytes), &cancel, ScanLimits::default())
+            .unwrap()
+    };
+    let rows = scan(fixture);
+    assert_eq!(rows[0].name_bytes(), "folder/表.txt".as_bytes());
+    assert_eq!(rows[0].name_encoding, NameEncoding::Legacy("Shift_JIS"));
+    assert_eq!(rows[0].raw_name, b"\x95\x5c.txt");
+    assert_eq!(rows[1].name_bytes(), "뷁.txt".as_bytes());
+    assert_eq!(rows[1].name_encoding, NameEncoding::Legacy("EUC-KR"));
+    assert_eq!(rows[2].name_bytes(), "中文.txt".as_bytes());
+    assert_eq!(rows[2].name_encoding, NameEncoding::Utf8);
+    assert_eq!(rows[3].name_bytes(), b"folder/");
+    assert!(rows.iter().all(|row| row.payload_supported()));
+
+    let filename_at: Vec<_> = fixture
+        .windows(4)
+        .enumerate()
+        .filter_map(|(at, part)| (part == FILENAME_SIG).then_some(at))
+        .collect();
+    let first = filename_at[0];
+    for (offset, value) in [
+        (first + 7, 0xff), // Unsupported code page.
+        (first + 9, 78),   // Missing parent.
+        (first + 9, 34),   // Parent is a regular file.
+        (first + 9, 12),   // Self reference.
+    ] {
+        let mut changed = *fixture;
+        changed[offset] = value;
+        let rows = scan(&changed);
+        assert_eq!(rows[0].name_encoding, NameEncoding::Unresolved);
+        assert!(!rows[0].payload_supported());
+        assert!(rows[1..].iter().all(|row| row.payload_supported()));
+    }
+    let mut changed = *fixture;
+    changed[filename_at[2] + 7] = 0xff;
+    let rows = scan(&changed);
+    assert_eq!(rows[2].name_encoding, NameEncoding::Unresolved);
+    assert!(!rows[2].payload_supported());
+
+    let mut changed = *fixture;
+    changed[filename_at[1] - 12..filename_at[1] - 8].copy_from_slice(&77u32.to_le_bytes());
+    let rows = scan(&changed);
+    assert!(!rows[0].payload_supported());
+}
+
+#[test]
 fn mixed_blocks_validate_crc_layout_and_the_complete_lea_ciphertext() {
     let fixture = include_bytes!("../../../tests/fixtures/egg/multiblock.egg");
     let cancel = Cancellation::default();

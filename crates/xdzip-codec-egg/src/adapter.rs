@@ -1,4 +1,6 @@
+use crate::header::FilenameEncoding;
 use crate::{Index, Reader, inspect};
+use std::collections::{HashMap, VecDeque};
 use std::io::{ErrorKind, SeekFrom};
 use xdzip_codec_api::{
     Cancellation, Entry, Format, MetadataCodec, ReadSource, ScanError, ScanLimits,
@@ -10,7 +12,7 @@ use xdzip_codec_api::{
     payload::{DecodeError, DecodedSink, PayloadCodec, PayloadReader},
 };
 use xdzip_codec_deflate_member::source_error;
-use xdzip_domain::identity::EntryId;
+use xdzip_domain::{identity::EntryId, path::archive_components};
 
 /// Independent read-only EGG profiles for ordinary non-solid files.
 pub struct EggCodec;
@@ -42,31 +44,123 @@ impl EggCodec {
         Ok(used == 4 && magic == [0x45, 0x47, 0x47, 0x41])
     }
 }
+
+fn resolve_names(
+    index: &Index,
+    cancel: &Cancellation,
+    limits: ScanLimits,
+) -> Result<Vec<Option<(String, NameEncoding)>>, ScanError> {
+    let mut sample = NameSample::default();
+    let mut by_id = HashMap::new();
+    by_id
+        .try_reserve(index.records.len())
+        .map_err(|_| ScanError::Limit)?;
+    for (at, record) in index.records.iter().enumerate() {
+        cancel.check()?;
+        by_id
+            .entry(record.file_id)
+            .and_modify(|slot| *slot = None)
+            .or_insert(Some(at));
+        if record.filename_encoding == FilenameEncoding::Area(0) {
+            sample.observe_bytes(&record.raw_name);
+        }
+    }
+    let resolution = sample.finish(false);
+    let mut retained = 0usize;
+    let mut local = Vec::with_capacity(index.records.len());
+    let mut resolved = vec![None; index.records.len()];
+    let mut children = vec![Vec::<usize>::new(); index.records.len()];
+    let mut parents = VecDeque::new();
+    for (at, record) in index.records.iter().enumerate() {
+        cancel.check()?;
+        let decoded = match record.filename_encoding {
+            FilenameEncoding::Utf8 => std::str::from_utf8(&record.raw_name)
+                .ok()
+                .map(|text| (text.to_owned(), NameEncoding::Utf8)),
+            FilenameEncoding::Area(0) => resolution.decode_unmarked(&record.raw_name),
+            FilenameEncoding::Area(932) => names::decode_legacy(&record.raw_name, "Shift_JIS")
+                .map(|text| (text, NameEncoding::Legacy("Shift_JIS"))),
+            FilenameEncoding::Area(949) => names::decode_legacy(&record.raw_name, "EUC-KR")
+                .map(|text| (text, NameEncoding::Legacy("EUC-KR"))),
+            FilenameEncoding::Area(_) | FilenameEncoding::Unavailable => None,
+        }
+        .map(|(text, encoding)| (text.replace('\\', "/"), encoding));
+        let Some((mut text, encoding)) = decoded else {
+            local.push(None);
+            continue;
+        };
+        if record.directory && !text.ends_with('/') {
+            text.push('/');
+        }
+        retained += text.capacity();
+        if text.len() > limits.name_bytes.min(4096)
+            || retained > limits.display_name_bytes.min(16 * 1024 * 1024)
+        {
+            return Err(ScanError::Limit);
+        }
+        if let Some(parent_id) = record.parent_id {
+            if let Some(Some(parent)) = by_id.get(&parent_id)
+                && index.records[*parent].directory
+                && archive_components(text.as_bytes(), record.directory).is_some()
+            {
+                children[*parent].push(at);
+                local.push(Some((text, encoding)));
+            } else {
+                local.push(None);
+            }
+        } else {
+            parents.push_back(at);
+            resolved[at] = Some((text, encoding));
+            local.push(None);
+        }
+    }
+
+    // Traverse from resolved roots. Cycles, missing IDs and duplicate IDs leave
+    // dependent names unresolved without falling back to the extraction root.
+    while let Some(parent) = parents.pop_front() {
+        cancel.check()?;
+        for &child in &children[parent] {
+            cancel.check()?;
+            let (directory, _) = resolved[parent]
+                .as_ref()
+                .expect("queued parent is resolved");
+            if archive_components(directory.as_bytes(), true).is_none() {
+                break;
+            }
+            let directory = directory
+                .strip_suffix('/')
+                .expect("decoded directory ends with a slash");
+            let (name, encoding) = local[child].take().expect("linked child has a local name");
+            let full_length = directory.len() + 1 + name.len();
+            retained += full_length;
+            if full_length > limits.name_bytes.min(4096)
+                || retained > limits.display_name_bytes.min(16 * 1024 * 1024)
+            {
+                return Err(ScanError::Limit);
+            }
+            resolved[child] = Some((format!("{directory}/{name}"), encoding));
+            parents.push_back(child);
+        }
+    }
+    Ok(resolved)
+}
+
 fn project(
     index: &Index,
     cancel: &Cancellation,
     limits: ScanLimits,
 ) -> Result<Vec<Entry>, ScanError> {
     cancel.check()?;
-    let mut sample = NameSample::default();
-    for record in &index.records {
-        cancel.check()?;
-        sample.observe_bytes(&record.raw_name);
-    }
-    let resolution = sample.finish(false);
+    let resolved = resolve_names(index, cancel, limits)?;
     let mut rows = Vec::new();
     rows.try_reserve_exact(index.records.len())
         .map_err(|_| ScanError::Limit)?;
     let mut retained = 0usize;
-    for (at, record) in index.records.iter().enumerate() {
+    for (at, (record, name)) in index.records.iter().zip(resolved).enumerate() {
         cancel.check()?;
         let (decoded_name, name_encoding, display_name, name_warning) =
-            if let Some((text, encoding)) = resolution.decode_unmarked(&record.raw_name) {
-                let text = text.replace('\\', "/");
-                if text.len() > limits.name_bytes.min(4096) {
-                    return Err(ScanError::Limit);
-                }
-                let warning = names::suspicious(&text, false);
+            if let Some((text, encoding)) = name {
+                let warning = archive_components(text.as_bytes(), record.directory).is_none();
                 let display = names::display(&text);
                 let decoded = (text.as_bytes() != record.raw_name).then_some(text);
                 (decoded, encoding, display, warning)

@@ -39,6 +39,8 @@ Die UnEGG-Lizenz verlangt für kommerzielle Nutzung die Zustimmung von ESTsoft, 
 
 EGG unterstützt Store, Raw Deflate, BZip2 und LZMA mit einem oder mehreren Blöcken in einem einzelnen, nicht soliden Archiv, auch mit ZipCrypto und AES-128/256, LEA-128/256. AZO, Teilarchive und Solid-Archive liegen außerhalb dieses Profils.
 
+EGG verarbeitet UTF-8 und ausdrücklich als Shift-JIS (932) oder CP949 gekennzeichnete Dateinamen. Relative Namen beziehen sich auf das über die Datei-ID referenzierte Verzeichnis. Kann der Name nicht dekodiert oder das übergeordnete Verzeichnis nicht eindeutig bestimmt werden, bleibt der Eintrag sichtbar und kann nicht entpackt werden.
+
 ALZ und EGG prüfen ihre Container-Header unabhängig und gleichen physische Einträge mit dem jeweiligen Metadaten-Snapshot ab. Nach der Zulassung nutzen beide denselben begrenzten Leser für Store und rohes Deflate. Er prüft deklarierte Länge und CRC-32 und erfasst Eingabe, dekodierte Bytes und Aufwand über alle Einträge hinweg.
 
 <a name="xdzip-required-implementation-gates"></a>
