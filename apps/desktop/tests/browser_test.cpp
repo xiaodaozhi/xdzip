@@ -15561,8 +15561,8 @@ QtObject {
             QCOMPARE(controller->m_model.rowAt(0)->cells[0], QStringLiteral("╓╨╬─ab.txt"));
             QVERIFY(cp437->property("checked").toBool());
             QQuickItem *automatic = nullptr;
-            QVERIFY(QMetaObject::invokeMethod(encoding, "itemAt",
-                                              Q_RETURN_ARG(QQuickItem *, automatic), Q_ARG(int, 0)));
+            QVERIFY(QMetaObject::invokeMethod(
+                encoding, "itemAt", Q_RETURN_ARG(QQuickItem *, automatic), Q_ARG(int, 0)));
             QVERIFY(automatic);
             QVERIFY(QMetaObject::invokeMethod(automatic, "triggered"));
             QTRY_VERIFY(controller->ready() && !controller->busy());

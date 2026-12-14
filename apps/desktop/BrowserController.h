@@ -419,11 +419,13 @@ class BrowserController : public QObject {
     Q_INVOKABLE void openPath(const QString &path);
     Q_INVOKABLE void changeFilenameEncoding(const QString &encoding);
     bool filenameEncodingSupported() const {
-        return m_ready && (m_format == QStringLiteral("ZIP") || m_format == QStringLiteral("TAR") ||
-                           m_format == QStringLiteral("PEA") ||
-                           m_format.startsWith(QStringLiteral("TAR.")));
+        return m_ready &&
+               (m_format == QStringLiteral("ZIP") || m_format == QStringLiteral("TAR") ||
+                m_format == QStringLiteral("PEA") || m_format.startsWith(QStringLiteral("TAR.")));
     }
-    QString filenameEncoding() const { return m_filenameEncoding; }
+    QString filenameEncoding() const {
+        return m_filenameEncoding;
+    }
     Q_INVOKABLE void chooseArchive(QWindow *owner = nullptr);
     Q_INVOKABLE QString chooseWallpaper(QWindow *owner = nullptr);
     Q_INVOKABLE bool canOpenDroppedUrls(const QList<QUrl> &urls) const;

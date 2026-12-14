@@ -1947,7 +1947,7 @@ void BrowserController::start(const QString &path, const QString &password, bool
                    : withPassword ? xdzip::reader::CommandKind::OpenWithPassword
                    : !m_filenameEncoding.isEmpty()
                        ? xdzip::reader::CommandKind::OpenWithFilenameEncoding
-                                  : xdzip::reader::CommandKind::Open;
+                       : xdzip::reader::CommandKind::Open;
     if (withPassword) {
         auto secret = password.toUtf8();
         command.password =
@@ -2392,8 +2392,7 @@ void BrowserController::receivePage(const xdzip::reader::Event &event) {
         const bool lz4 = m_format == QStringLiteral("LZ4") || m_format == QStringLiteral("TAR.LZ4");
         const bool zstd = m_format == QStringLiteral("ZSTD") ||
                           m_format == QStringLiteral("TAR.ZST") ||
-                          m_format == QStringLiteral("ZIP") ||
-                          m_format == QStringLiteral("DEB");
+                          m_format == QStringLiteral("ZIP") || m_format == QStringLiteral("DEB");
         const bool egg = m_format == QStringLiteral("EGG");
         const bool alz = m_format == QStringLiteral("ALZ");
         const bool textEnvelope =
@@ -2416,51 +2415,45 @@ void BrowserController::receivePage(const xdzip::reader::Event &event) {
                                : row.method >= 3 && row.method <= 9
                                    ? QStringLiteral("ARC%1").arg(row.method)
                                    : QString::number(row.method);
-        const auto method = m_format == QStringLiteral("ARC")   ? arcMethod
-                            : m_format == QStringLiteral("ARJ") ? arjMethod
-                            : m_format == QStringLiteral("PMA") && row.method == 0
-                                ? QStringLiteral("Store")
-                            : m_format == QStringLiteral("PMA") && row.method <= 2
-                                ? QStringLiteral("PM%1").arg(row.method)
-                            : lha                               ? lhaMethod
-                            : textEnvelope && row.method == 0   ? QStringLiteral("UU")
-                            : textEnvelope && row.method == 1   ? QStringLiteral("XXE")
-                            : textEnvelope && row.method == 2   ? QStringLiteral("Base64")
-                            : unixCompress && row.method == 257 ? QStringLiteral("LZW")
-                            : brotli && row.method == 258       ? QStringLiteral("Brotli")
-                            : egg && row.method == 1            ? QStringLiteral("Deflate")
-                            : egg && row.method == 2            ? QStringLiteral("BZip2")
-                            : egg && row.method == 3            ? QStringLiteral("AZO")
-                            : egg && row.method == 4            ? QStringLiteral("LZMA")
-                            : egg && row.method == 256          ? qtTrId("archive.method.mixed")
-                            : alz && row.method == 1            ? QStringLiteral("BZip2")
-                            : alz && row.method == 2            ? QStringLiteral("Deflate")
-                            : m_format == QStringLiteral("PEA") && row.method <= 3
-                                ? QStringLiteral("PCOMPRESS%1").arg(row.method)
-                            : row.method == 1 && m_format == QStringLiteral("ZIP")
-                                ? QStringLiteral("Shrink")
-                            : row.method >= 2 && row.method <= 5 && m_format == QStringLiteral("ZIP")
-                                ? QStringLiteral("Reduce %1").arg(row.method - 1)
-                            : row.method == 6 && m_format == QStringLiteral("ZIP")
-                                ? QStringLiteral("Implode")
-                            : row.method == 10 && m_format == QStringLiteral("ZIP")
-                                ? QStringLiteral("DCL Implode")
-                            : row.method == 97 && m_format == QStringLiteral("ZIP")
-                                ? QStringLiteral("WavPack")
-                            : row.method == 98 && m_format == QStringLiteral("ZIP")
-                                ? QStringLiteral("PPMd")
-                            : zstd && (row.method == 20 || row.method == 93)
-                                ? QStringLiteral("Zstandard")
-                            : lz4 && row.method == 256          ? QStringLiteral("LZ4")
-                            : nativeFormat                      ? m_format
-                            : m_format == QStringLiteral("TAR") ? qtTrId("ui.695e3ecda20b")
-                            : row.method == 0                   ? QStringLiteral("Store")
-                            : row.method == 8                   ? QStringLiteral("Deflate")
-                            : row.method == 9                   ? QStringLiteral("Deflate64")
-                            : row.method == 12                  ? QStringLiteral("BZip2")
-                            : row.method == 14                  ? QStringLiteral("LZMA")
-                            : row.method == 95                  ? QStringLiteral("XZ")
-                                                                : QString::number(row.method);
+        const auto method =
+            m_format == QStringLiteral("ARC")                      ? arcMethod
+            : m_format == QStringLiteral("ARJ")                    ? arjMethod
+            : m_format == QStringLiteral("PMA") && row.method == 0 ? QStringLiteral("Store")
+            : m_format == QStringLiteral("PMA") && row.method <= 2
+                ? QStringLiteral("PM%1").arg(row.method)
+            : lha                               ? lhaMethod
+            : textEnvelope && row.method == 0   ? QStringLiteral("UU")
+            : textEnvelope && row.method == 1   ? QStringLiteral("XXE")
+            : textEnvelope && row.method == 2   ? QStringLiteral("Base64")
+            : unixCompress && row.method == 257 ? QStringLiteral("LZW")
+            : brotli && row.method == 258       ? QStringLiteral("Brotli")
+            : egg && row.method == 1            ? QStringLiteral("Deflate")
+            : egg && row.method == 2            ? QStringLiteral("BZip2")
+            : egg && row.method == 3            ? QStringLiteral("AZO")
+            : egg && row.method == 4            ? QStringLiteral("LZMA")
+            : egg && row.method == 256          ? qtTrId("archive.method.mixed")
+            : alz && row.method == 1            ? QStringLiteral("BZip2")
+            : alz && row.method == 2            ? QStringLiteral("Deflate")
+            : m_format == QStringLiteral("PEA") && row.method <= 3
+                ? QStringLiteral("PCOMPRESS%1").arg(row.method)
+            : row.method == 1 && m_format == QStringLiteral("ZIP") ? QStringLiteral("Shrink")
+            : row.method >= 2 && row.method <= 5 && m_format == QStringLiteral("ZIP")
+                ? QStringLiteral("Reduce %1").arg(row.method - 1)
+            : row.method == 6 && m_format == QStringLiteral("ZIP")  ? QStringLiteral("Implode")
+            : row.method == 10 && m_format == QStringLiteral("ZIP") ? QStringLiteral("DCL Implode")
+            : row.method == 97 && m_format == QStringLiteral("ZIP") ? QStringLiteral("WavPack")
+            : row.method == 98 && m_format == QStringLiteral("ZIP") ? QStringLiteral("PPMd")
+            : zstd && (row.method == 20 || row.method == 93)        ? QStringLiteral("Zstandard")
+            : lz4 && row.method == 256                              ? QStringLiteral("LZ4")
+            : nativeFormat                                          ? m_format
+            : m_format == QStringLiteral("TAR")                     ? qtTrId("ui.695e3ecda20b")
+            : row.method == 0                                       ? QStringLiteral("Store")
+            : row.method == 8                                       ? QStringLiteral("Deflate")
+            : row.method == 9                                       ? QStringLiteral("Deflate64")
+            : row.method == 12                                      ? QStringLiteral("BZip2")
+            : row.method == 14                                      ? QStringLiteral("LZMA")
+            : row.method == 95                                      ? QStringLiteral("XZ")
+                                                                    : QString::number(row.method);
         QStringList status;
         if (row.directory)
             status << qtTrId("ui.52daa71ebc31");
