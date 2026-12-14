@@ -74,6 +74,21 @@ fn zstandard_zip_methods_read_exact_member_bytes() {
         );
     }
 }
+
+#[test]
+fn ppmd_with_winzip_aes_authenticates_before_success() {
+    let bytes = include_bytes!("../../../tests/fixtures/streams/zipx-aes-ppmd.zipx");
+    assert!(rows(bytes)[0].payload_supported());
+    assert_eq!(decode(bytes, None), Err(DecodeError::PasswordRequired));
+    assert_eq!(
+        decode(bytes, Some("wrong-password")),
+        Err(DecodeError::WrongPassword)
+    );
+    assert_eq!(
+        decode(bytes, Some("fixture-password")).unwrap(),
+        b"Owned format interoperability input.\n".repeat(100)
+    );
+}
 fn central(bytes: &[u8]) -> usize {
     bytes.windows(4).position(|b| b == b"PK\x01\x02").unwrap()
 }

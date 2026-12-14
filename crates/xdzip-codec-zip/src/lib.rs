@@ -49,7 +49,7 @@ impl MetadataCodec for ZipCodec {
 
 /// Unencrypted methods with complete decoders and a lossless record-copy rewrite.
 pub fn rewritable_method(method: u16) -> bool {
-    matches!(method, 0 | 8 | 9 | 12 | 14 | 20 | 93 | 95)
+    matches!(method, 0 | 8 | 9 | 12 | 14 | 20 | 93 | 95 | 98)
 }
 
 pub(crate) fn metadata(

@@ -62,7 +62,7 @@ Microsoft Store는 GitHub와 독립적으로 해당 버전을 게시하고 업�
 
 | 형식 | 탐색, 압축 풀기 및 검사 | 만들기 | 수정 |
 | --- | --- | --- | --- |
-| ZIP 및 ZIPX/XPI/APK/IPA/CBZ 후보 | Store, Deflate, Deflate64, Zstandard, BZip2, LZMA, XZ 및 지원되는 ZipCrypto, AES-128/192/256과 분할 프로필 | Store, Deflate, AES-256, 번호를 붙인 볼륨을 사용하는 ZIP | 표의 방식을 사용하는 적격 ZIP/ZIPX 압축 파일 |
+| ZIP 및 ZIPX/XPI/APK/IPA/CBZ 후보 | Store, Deflate, Deflate64, PPMd, Zstandard, BZip2, LZMA, XZ 및 지원되는 ZipCrypto, AES-128/192/256과 분할 프로필 | Store, Deflate, AES-256, 번호를 붙인 볼륨을 사용하는 ZIP | 표의 방식을 사용하는 적격 ZIP/ZIPX 압축 파일 |
 | TAR, TAR.GZ (`.tgz` 포함) | 일반 파일과 폴더 TAR의 GNU PAX 1.0 희소 항목은 논리 파일 바이트로 읽습니다. Linux와 macOS는 선택한 파일과 디렉터리 내부를 가리키는 TAR 심볼릭 링크를 복원할 수 있습니다. | 지원. TAR는 압축 없이 파일을 묶음 | 조건에 맞는 일반 단일 파일 압축 파일 |
 | GZIP (`.gz`) | 연결된 GZIP 멤버를 포함하는 논리 파일 하나. GZIP에 들어 있는 TAR는 TAR 트리로 표시 | 일반 파일 하나, Deflate 0/1/6/9 | 지원하지 않음 |
 | BZip2, LZMA Alone, Lzip v1 | 스트림과 메모리 한도 내 일반 파일 하나 | 지원하지 않음 | 지원하지 않음 |

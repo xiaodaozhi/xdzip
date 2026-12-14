@@ -52,6 +52,7 @@ pub(crate) struct Context {
     pub suffix: Address,
     pub count: u16,
     pub total: u16,
+    pub flags: u8,
     pub storage: Storage,
 }
 #[derive(Clone, Copy)]
@@ -68,6 +69,7 @@ pub(crate) enum Cell {
     Context(Context),
     States([State; 2]),
     Free(Free),
+    Merged(u32),
 }
 const _: () = assert!(std::mem::size_of::<Cell>() <= 32);
 
@@ -104,7 +106,7 @@ pub(crate) struct Arena {
     high: u32,
     boundary: u32,
     text: u32,
-    glue: u8,
+    glue: u16,
     #[cfg(test)]
     diagnostics: Diagnostics,
 }
@@ -278,6 +280,9 @@ impl Arena {
         Ok(())
     }
     fn coalesce(&mut self) -> io::Result<()> {
+        if self.profile == PpmdCapacity::Zip {
+            return self.coalesce_zip();
+        }
         #[cfg(test)]
         {
             self.diagnostics.glues += 1;
@@ -347,11 +352,60 @@ impl Arena {
         }
         Ok(())
     }
+    fn coalesce_zip(&mut self) -> io::Result<()> {
+        let mut count = 0;
+        for mut address in self.heads {
+            while address != 0 {
+                *self.traversal.get_mut(count).ok_or_else(invalid)? = address;
+                count += 1;
+                address = self.free_info(address)?.older;
+            }
+        }
+        for index in 0..count {
+            let address = self.traversal[index];
+            if !matches!(self.cell(address)?, Cell::Free(_)) {
+                continue;
+            }
+            let mut units = u32::from(self.unlink(address)?.units);
+            loop {
+                let next = Self::address(address, units as usize)?;
+                if next >= self.capacity {
+                    break;
+                }
+                let adjoining = match self.cell(next)? {
+                    Cell::Free(_) => u32::from(self.unlink(next)?.units),
+                    Cell::Merged(units) => units,
+                    _ => break,
+                };
+                units = units.checked_add(adjoining).ok_or_else(invalid)?;
+                self.set(next, Cell::Empty)?;
+            }
+            self.set(address, Cell::Merged(units))?;
+        }
+        for index in 0..count {
+            let mut address = self.traversal[index];
+            let Cell::Merged(mut units) = self.cell(address)? else {
+                continue;
+            };
+            while units > 128 {
+                self.insert(address, 37)?;
+                address = Self::address(address, 128)?;
+                units -= 128;
+            }
+            self.parts(address, units as u16, true)?;
+        }
+        Ok(())
+    }
+
     fn scarce(&mut self, grade: u8) -> io::Result<Option<Address>> {
         let units = GRADES[usize::from(grade)];
         if self.glue == 0 {
             self.coalesce()?;
-            self.glue = 255;
+            self.glue = if self.profile == PpmdCapacity::Zip {
+                8192
+            } else {
+                255
+            };
             if let Some(base) = self.pop(grade)? {
                 self.reserve(base, units)?;
                 return Ok(Some(base));
@@ -418,6 +472,60 @@ impl Arena {
     pub fn release(&mut self, base: Address, grade: u8) -> io::Result<()> {
         self.clear(base, GRADES[usize::from(grade)])?;
         self.insert(base, grade)
+    }
+    pub fn release_to_history(&mut self, base: Address, grade: u8) -> io::Result<()> {
+        if base != self.boundary {
+            return self.release(base, grade);
+        }
+        let units = GRADES[usize::from(grade)];
+        self.clear(base, units)?;
+        self.boundary = Self::address(base, usize::from(units))?;
+        Ok(())
+    }
+    pub fn move_zip_statistics(&mut self, base: Address, grade: u8) -> io::Result<Address> {
+        if base.checked_sub(self.boundary).ok_or_else(invalid)? > 16384
+            || base > self.heads[usize::from(grade)]
+        {
+            return Ok(base);
+        }
+        let Some(target) = self.pop(grade)? else {
+            return Ok(base);
+        };
+        for unit in 0..usize::from(GRADES[usize::from(grade)]) {
+            self.set(
+                Self::address(target, unit)?,
+                self.cell(Self::address(base, unit)?)?,
+            )?;
+        }
+        self.release_to_history(base, grade)?;
+        Ok(target)
+    }
+    pub fn used_zip_memory<W: PpmdWork>(&self, work: &mut W) -> io::Result<u32> {
+        let mut free = self.high - self.low + self.boundary - self.text;
+        for mut address in self.heads {
+            work.checkpoint()?;
+            while address != 0 {
+                let info = self.free_info(address)?;
+                free = free
+                    .checked_add(u32::from(info.units) * 12)
+                    .ok_or_else(invalid)?;
+                address = info.older;
+            }
+        }
+        self.capacity.checked_sub(free).ok_or_else(invalid)
+    }
+    pub fn reset_zip_history(&mut self) {
+        self.text = 0;
+    }
+    pub fn expand_zip_history<W: PpmdWork>(&mut self, work: &mut W) -> io::Result<()> {
+        while let Cell::Free(info) = self.cell(self.boundary)? {
+            work.checkpoint()?;
+            self.unlink(self.boundary)?;
+            self.clear(self.boundary, info.units)?;
+            self.boundary = Self::address(self.boundary, usize::from(info.units))?;
+        }
+        self.glue = 0;
+        Ok(())
     }
     pub fn expand(&mut self, base: Address, old: u8, new: u8) -> io::Result<Option<Address>> {
         if old == new {

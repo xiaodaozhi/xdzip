@@ -16,6 +16,8 @@ pub enum PpmdCapacity {
     SevenZip,
     /// RAR29's split order; coalescing still releases high tails first.
     Rar,
+    /// The allocation order defined by ZIP PPMd I.
+    Zip,
 }
 
 /// One symbol's probability selections, independent of the range variant.

@@ -62,7 +62,7 @@ Die Tabelle zeigt, welche Archive xdzip öffnen, erstellen und ändern kann. „
 
 | Format | Durchsuchen, entpacken und prüfen | Erstellen | Ändern |
 | --- | --- | --- | --- |
-| ZIP und mögliche ZIP-Dateien mit den Endungen ZIPX/XPI/APK/IPA/CBZ | Store, Deflate, Deflate64, Zstandard, BZip2, LZMA, XZ sowie unterstützte ZipCrypto, AES-128/192/256- und Teilarchivprofile | ZIP mit Store, Deflate, AES-256 und nummerierten Teilen | Geeignete ZIP/ZIPX-Archive mit den aufgeführten Verfahren |
+| ZIP und mögliche ZIP-Dateien mit den Endungen ZIPX/XPI/APK/IPA/CBZ | Store, Deflate, Deflate64, PPMd, Zstandard, BZip2, LZMA, XZ sowie unterstützte ZipCrypto, AES-128/192/256- und Teilarchivprofile | ZIP mit Store, Deflate, AES-256 und nummerierten Teilen | Geeignete ZIP/ZIPX-Archive mit den aufgeführten Verfahren |
 | TAR, TAR.GZ (einschließlich `.tgz`) | Reguläre Dateien und Ordner GNU-PAX-1.0-Sparse-Einträge in TAR liefern logische Dateibytes. Linux und macOS können TAR-Symlinks zu ausgewählten Dateien und Ordnern wiederherstellen. | Unterstützt. TAR packt nur, ohne zu komprimieren | Geeignete gewöhnliche Archive aus einer Datei |
 | GZIP (`.gz`) | Eine logische Datei, auch bei verketteten GZIP-Teilen. TAR in GZIP zeigt den TAR-Verzeichnisbaum | Eine reguläre Datei, Deflate 0/1/6/9 | Nicht unterstützt |
 | BZip2, LZMA Alone, Lzip v1 | Eine reguläre Datei innerhalb der Datenstrom- und Speichergrenzen | Nicht unterstützt | Nicht unterstützt |

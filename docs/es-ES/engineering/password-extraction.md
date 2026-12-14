@@ -10,7 +10,7 @@ Este contrato complementa la [extracción segura](zip-safe-extraction.md) y defi
 
 ## Capacidades y límites de formato
 
-La lectura de ZIP y ZIP64 admite ZipCrypto tradicional y WinZip AES-128/192/256 (AE-1 y AE-2) con Store, Deflate, Deflate64, BZip2, LZMA y XZ. Se pueden seleccionar entradas en claro, cifradas y mixtas; los archivos vacíos también deben verificar autenticación. Los archivos pueden tener contraseñas diferentes. Los volúmenes divididos compatibles usan [entrada lógica unificada](archive-opening.md) con las mismas reglas de contraseña y autenticación. Nombres, estructura de directorios y metadatos ZIP normales permanecen visibles; la contraseña no los cifra ni autentica.
+La lectura de ZIP y ZIP64 admite ZipCrypto tradicional y WinZip AES-128/192/256 (AE-1 y AE-2) con Store, Deflate, Deflate64, PPMd, BZip2, LZMA y XZ. Se pueden seleccionar entradas en claro, cifradas y mixtas; los archivos vacíos también deben verificar autenticación. Los archivos pueden tener contraseñas diferentes. Los volúmenes divididos compatibles usan [entrada lógica unificada](archive-opening.md) con las mismas reglas de contraseña y autenticación. Nombres, estructura de directorios y metadatos ZIP normales permanecen visibles; la contraseña no los cifra ni autentica.
 
 ALZ admite ZipCrypto con Store y Deflate sin envoltura. EGG admite Store, Deflate sin envoltura, BZip2 y LZMA de un solo bloque en un volumen no sólido, incluso con ZipCrypto o AES-128/256. ARJ admite XOR clásico con Store y los métodos del 1 al 4. ZipCrypto y ARJ XOR comprueban el CRC-32 del texto claro completo. WinZip y EGG AES también comprueban la etiqueta de autenticación del contenido cifrado.
 

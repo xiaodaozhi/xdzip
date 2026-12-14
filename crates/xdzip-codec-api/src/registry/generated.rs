@@ -32,6 +32,7 @@ pub(super) static DESCRIPTORS: &[FormatDescriptor] = &[
             "lzma",
             "zstd",
             "xz",
+            "ppmd",
         ],
         write_methods: &[
             "store",

@@ -13,7 +13,7 @@ use xdzip_codec_api::payload::{DecodeError, DecodedSink, PayloadCodec, PayloadRe
 use xdzip_codec_api::{Cancellation, Entry, ReadSource, ScanError, ScanLimits};
 use xdzip_codec_stream::xz::XzReader;
 use xdzip_codec_stream::zstd::ZstdReader;
-use xdzip_compression::{Bzip2Reader, Crc32, DeflateReader, LzmaReader};
+use xdzip_compression::{Bzip2Reader, Crc32, DeflateReader, LzmaReader, PpmdIReader, PpmdWork};
 use xdzip_crypto::zip_crypto::{HEADER_LEN, ZipCrypto};
 
 const BLOCK: usize = 128 * 1024;
@@ -73,7 +73,9 @@ struct ZipPayload<'a> {
     input: Input<'a>,
     records: Vec<PayloadRecord>,
     output: Vec<u8>,
+    model_work: Cell<u64>,
 }
+const ZIP_MODEL_WORK: u64 = 8 << 30;
 fn matches_snapshot(expected: &Entry, header: &record::Record) -> bool {
     let (rejection, effective_method) = header.payload_profile();
     header.name == expected.raw_name
@@ -156,6 +158,7 @@ impl PayloadCodec for ZipCodec {
             input,
             records,
             output: vec![0; BLOCK],
+            model_work: Cell::new(ZIP_MODEL_WORK),
         }))
     }
 }
@@ -251,6 +254,7 @@ impl ZipCodec {
             },
             records,
             output: vec![0; BLOCK],
+            model_work: Cell::new(ZIP_MODEL_WORK),
         }))
     }
 }
@@ -319,6 +323,10 @@ impl PayloadReader for ZipPayload<'_> {
             .seek(SeekFrom::Start(local.data_start))
             .map_err(read_error)?;
         let mut range = (&mut self.input).take(local.data_end - local.data_start);
+        let model_work = PpmdZipWork {
+            control,
+            left: &self.model_work,
+        };
         if let Some(profile) = profile {
             let packed = profile.compressed_size(central.packed_size)?;
             if profile.method == 0 && expected.size != packed {
@@ -334,6 +342,7 @@ impl PayloadReader for ZipPayload<'_> {
                     central.flags,
                     packed,
                     central.size,
+                    model_work,
                 )?;
                 read_to_sink(
                     &mut payload,
@@ -375,6 +384,7 @@ impl PayloadReader for ZipPayload<'_> {
                     central.flags,
                     packed,
                     central.size,
+                    model_work,
                 )?;
                 read_to_sink(
                     &mut payload,
@@ -404,6 +414,7 @@ impl PayloadReader for ZipPayload<'_> {
                 central.flags,
                 central.packed_size,
                 central.size,
+                model_work,
             )?;
             read_to_sink(
                 &mut payload,
@@ -428,6 +439,7 @@ fn method_reader<'a, R: Read + 'a>(
     flags: u16,
     packed: u64,
     size: u64,
+    model_work: PpmdZipWork<'a>,
 ) -> Result<Box<dyn Read + 'a>, DecodeError> {
     const MEMORY: u64 = 128 << 20;
     let reader: Box<dyn Read + 'a> = match method {
@@ -464,9 +476,32 @@ fn method_reader<'a, R: Read + 'a>(
         }
         20 | 93 => Box::new(ZstdReader::new(source, packed, MEMORY).map_err(decoder_error)?),
         95 => Box::new(XzReader::new(source, packed, MEMORY).map_err(decoder_error)?),
+        98 => Box::new(
+            PpmdIReader::new(source, packed, size, 256 << 20, model_work).map_err(decoder_error)?,
+        ),
         _ => return Err(DecodeError::Unsupported),
     };
     Ok(Box::new(DecoderRead(reader)))
+}
+
+struct PpmdZipWork<'a> {
+    control: &'a Cancellation,
+    left: &'a Cell<u64>,
+}
+impl PpmdWork for PpmdZipWork<'_> {
+    fn checkpoint(&mut self) -> io::Result<()> {
+        self.control.check().map_err(io::Error::other)
+    }
+    fn reserve_initialization(&mut self, bytes: u64) -> io::Result<()> {
+        self.checkpoint()?;
+        let remaining = self
+            .left
+            .get()
+            .checked_sub(bytes)
+            .ok_or_else(|| io::Error::other(ScanError::Limit))?;
+        self.left.set(remaining);
+        Ok(())
+    }
 }
 struct DecoderRead<'a>(Box<dyn Read + 'a>);
 impl Read for DecoderRead<'_> {
@@ -780,7 +815,12 @@ mod tests {
                     control: &control,
                     remaining: Rc::new(Cell::new(1024)),
                 };
-                let error = match method_reader(input, method, 2, 100, 144) {
+                let control = Cancellation::default();
+                let work = PpmdZipWork {
+                    control: &control,
+                    left: &Cell::new(ZIP_MODEL_WORK),
+                };
+                let error = match method_reader(input, method, 2, 100, 144, work) {
                     Err(error) => error,
                     Ok(mut reader) => read_error(reader.read(&mut [0; 32]).unwrap_err()),
                 };
@@ -789,7 +829,17 @@ mod tests {
             }
         }
         assert!(matches!(
-            method_reader(Cursor::new([]), 14, 8, 9, 0),
+            method_reader(
+                Cursor::new([]),
+                14,
+                8,
+                9,
+                0,
+                PpmdZipWork {
+                    control: &Cancellation::default(),
+                    left: &Cell::new(ZIP_MODEL_WORK),
+                }
+            ),
             Err(DecodeError::Unsupported)
         ));
     }

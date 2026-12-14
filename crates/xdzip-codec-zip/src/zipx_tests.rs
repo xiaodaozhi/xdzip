@@ -27,6 +27,7 @@ fn independent_methods_descriptors_and_physical_duplicates_decode_exactly() {
         (14, "lzma"),
         (14, "lzma-no-eos"),
         (95, "xz"),
+        (98, "ppmd"),
     ] {
         for descriptor in [false, true] {
             if name == "lzma-no-eos" && descriptor {
@@ -124,14 +125,18 @@ fn lzma_flag_sizes_properties_and_all_content_checks_are_mandatory() {
     }
 }
 #[test]
-fn unsupported_ppmd_is_visible_and_never_decoded_as_another_method() {
+fn ppmd_freeze_profile_refuses_to_decode() {
     let control = Cancellation::default();
-    let mut source = Cursor::new(fixture("zipx-ppmd.zipx"));
+    let mut bytes = fixture("zipx-ppmd.zipx");
+    let start = 30
+        + usize::from(u16::from_le_bytes([bytes[26], bytes[27]]))
+        + usize::from(u16::from_le_bytes([bytes[28], bytes[29]]));
+    bytes[start + 1] = (bytes[start + 1] & 0xf) | 0x20;
+    let mut source = Cursor::new(bytes);
     let rows = ZipCodec
         .scan(&mut source, &control, ScanLimits::default())
         .unwrap();
     assert_eq!(rows[0].method, 98);
-    assert!(!rows[0].payload_supported());
     let mut reader = ZipCodec.open_payload(&mut source, &rows, &control).unwrap();
     assert_eq!(
         reader.decode(&rows[0], &mut Bytes(Vec::new()), &control),

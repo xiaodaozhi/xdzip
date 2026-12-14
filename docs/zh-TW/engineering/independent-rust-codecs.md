@@ -101,7 +101,9 @@ Header、Additional 與 payload 共用圖執行器。後設資料讀取和輸出
 
 AES KDF 以實際累計輪數和 hash 輸入位元組准入，失敗或重試不返還額度，不以輸出配額換取無界雜湊。任務區域性最多快取 16 個已派生金鑰，以密碼、迭代引數和鹽匹配，IV 不屬於派生身份；密碼變化清除舊快取，不在不同會話間複用。快取命中不偽造額外 KDF 工作，固定快取及密碼副本按 16 KiB 計入預檢，節點驗證金鑰與自身 KDF 引數匹配後才使用。密碼、金鑰、owned hash 狀態及候選內容緩衝使用歸零生命週期，不宣稱能擦除 Qt 或系統的所有歷史副本。
 
-Zstandard/FSE/Huffman/XXH64、LZ4/XXH32、LZMA1/2、BZip2、PPMd7 與共享 Deflate/Deflate64 位於 `xdzip-compression`，其生產依賴仍為空，不引入相應壓縮演算法庫。Deflate64 只切換同一 Deflate 實現中的格式差異，ZIP、GZIP 和 MSZIP 保持普通模式。PPMd7 顯式區分已知長度和 END profile，格式模型重啟不能替代宿主記憶體准入。LZMA2 writer 支援有界搜尋級別 1/6/9，在單 chunk 無收益時用格式允許的 raw 回退，不將只有 raw 分塊的封裝標記為已完成壓縮器。共享 Reader 顯式限制 packed 範圍，只有已驗證完整終態才返回成功 EOF，錯誤後不能繼續。`Read` 的輸出分片上限不代表單個 block 或模型操作具有相同 CPU 上界。
+Zstandard/FSE/Huffman/XXH64、LZ4/XXH32、LZMA1/2、BZip2、PPMd I、PPMd7 與共享 Deflate/Deflate64 位於 `xdzip-compression`，其生產依賴仍為空，不引入相應壓縮演算法庫。Deflate64 只切換同一 Deflate 實現中的格式差異，ZIP、GZIP 和 MSZIP 保持普通模式。PPMd7 顯式區分已知長度和 END profile，格式模型重啟不能替代宿主記憶體准入。LZMA2 writer 支援有界搜尋級別 1/6/9，在單 chunk 無收益時用格式允許的 raw 回退，不將只有 raw 分塊的封裝標記為已完成壓縮器。共享 Reader 顯式限制 packed 範圍，只有已驗證完整終態才返回成功 EOF，錯誤後不能繼續。`Read` 的輸出分片上限不代表單個 block 或模型操作具有相同 CPU 上界。
+
+ZIP 方法 98 使用 PPMd I 修訂 1。支援重啟和裁剪兩種模型恢復方式，包括符合條件的 ZipCrypto 和 WinZip AES 項目。解碼會核對完整壓縮範圍、宣告大小和結束標記。安全模型限制為實際記憶體 256 MiB、每個 ZIP 讀取器的模型工作量 8 GiB。凍結方式尚未支援。 [PKWARE APPNOTE 5.10](https://pkware.cachefly.net/webdocs/casestudies/APPNOTE.TXT)
 
 AES 使用已准入的通用 AES、SHA-256、隨機數及 zeroize 原語。獨立實現格式屬性、UTF-16LE 密碼 KDF、CBC 組合及塊裁剪，不引入 7z 格式庫。CBC 本身沒有認證能力，容器仍須完成實際提供的 CRC 及尺寸校驗；不能把任意完整性失敗冒充確定的錯誤密碼。建立 profile、秘密清理和最終釋出仍需宿主全鏈路驗收。
 

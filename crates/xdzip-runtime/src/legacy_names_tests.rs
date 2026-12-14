@@ -86,7 +86,7 @@ fn explicit_big5_applies_to_undeclared_names_in_browse_check_and_extraction() {
 }
 
 #[test]
-fn aes_ppmd_is_rejected_as_a_method_without_requesting_a_password() {
+fn aes_ppmd_preview_check_and_extraction_authenticate_the_actual_member() {
     let temp = Temp::new();
     let path = temp.0.join("aes-ppmd.zipx");
     fs::write(
@@ -98,14 +98,26 @@ fn aes_ppmd_is_rejected_as_a_method_without_requesting_a_password() {
     let archive = Archive::open(&path, &control).unwrap();
     assert!(archive.rows[0].encrypted);
     assert_eq!(archive.rows[0].details.effective_method, Some(98));
+    let id = archive.rows[0].id.get();
     assert!(matches!(
-        archive.preview(archive.rows[0].id.get(), None, &control),
-        Err("unsupported_method")
+        archive.preview(id, None, &control),
+        Err("password_required")
     ));
+    let incorrect = extraction::Password::new("wrong-password".into()).unwrap();
     assert!(matches!(
-        archive.extraction_job(temp.options("refused"), &control),
-        Err("unsupported_method")
+        archive.preview(id, Some(&incorrect), &control),
+        Err("wrong_password")
     ));
+    let password = extraction::Password::new("fixture-password".into()).unwrap();
+    let expected = b"Owned format interoperability input.\n".repeat(100);
+    assert_eq!(
+        archive
+            .preview(id, Some(&password), &control)
+            .unwrap()
+            .bytes,
+        expected
+    );
+    let archive = Archive::open_with_password(&path, &control, Some(password)).unwrap();
     let mut check = None;
     crate::checking::run(
         archive.check_job(&control).unwrap(),
@@ -113,8 +125,14 @@ fn aes_ppmd_is_rejected_as_a_method_without_requesting_a_password() {
         &Control::default(),
         &mut |snapshot| check = Some(snapshot),
     );
-    assert_eq!(check.unwrap().error, "unsupported_method");
-    assert_eq!(fs::read_dir(temp.0.join("refused")).unwrap().count(), 0);
+    assert_eq!(check.unwrap().status, Status::Succeeded);
+    let result = extract(
+        archive
+            .extraction_job(temp.options("out"), &control)
+            .unwrap(),
+    );
+    assert_eq!(result.status, Status::Succeeded);
+    assert_eq!(fs::read(temp.0.join("out/hello.txt")).unwrap(), expected);
 }
 #[test]
 fn legacy_names_flow_through_navigation_queries_preflight_extract_add_and_move() {

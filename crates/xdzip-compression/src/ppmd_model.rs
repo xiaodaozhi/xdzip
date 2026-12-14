@@ -153,6 +153,7 @@ impl Model {
                 suffix: 0,
                 count: 256,
                 total: 257,
+                flags: 0,
                 storage: Storage::Multiple { base, class: 37 },
             },
         )?;
@@ -405,6 +406,7 @@ impl Model {
                     suffix: base,
                     count: 1,
                     total: 0,
+                    flags: 0,
                     storage: Storage::Single(State {
                         symbol: byte,
                         frequency,

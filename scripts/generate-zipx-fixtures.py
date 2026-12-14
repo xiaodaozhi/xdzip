@@ -12,6 +12,18 @@ import zlib
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUT = ROOT / 'tests/fixtures/streams'
 PHRASE = b'abracadabra abracadabra\n' * 6
+PPMD_RESTORE_BYTES = 175_000
+
+
+def ppmd_restore_input():
+    state = 0x39aff027
+    data = bytearray()
+    for _ in range(PPMD_RESTORE_BYTES):
+        state ^= (state << 13) & 0xffffffff
+        state ^= state >> 17
+        state ^= (state << 5) & 0xffffffff
+        data.append(65 + (state & 15))
+    return bytes(data)
 
 
 def archive(records, descriptor=False):
@@ -73,10 +85,26 @@ def samples(tool):
         mixed.append(('hello.txt',0,0,b'distinct physical duplicate\n',b'distinct physical duplicate\n'))
         result['zipx-mixed.zipx'] = archive(mixed, descriptor=True)
         result['zipx-lzma-no-eos.zipx'] = archive([('hello.txt',14,0,no_eos,PHRASE)])
+        restore_input = ppmd_restore_input()
+        (directory/'restore.txt').write_bytes(restore_input)
+        for mode, name in enumerate(('restart', 'cutoff')):
+            target = directory/(name+'.zip')
+            run(tool, 'a', '-tzip', f'-mm=PPMd:o=6:mem=1m:a={mode}', '-mmt=1',
+                '-bd', '-y', target, 'restore.txt', cwd=directory)
+            with zipfile.ZipFile(target) as zipped:
+                item = zipped.infolist()[0]
+                raw = target.read_bytes()
+                start = item.header_offset + 30 + sum(struct.unpack_from('<HH', raw, item.header_offset + 26))
+                packed = raw[start:start+item.compress_size]
+                assert item.compress_type == 98
+                assert struct.unpack_from('<H', packed)[0] == (mode << 12) | 5
+            result[f'zipx-ppmd-{name}.zipx'] = archive([('restore.txt', 98, 0, packed, restore_input)])
         for name, data in result.items():
             path = directory/name
             path.write_bytes(data)
             expected = PHRASE*4+b'distinct physical duplicate\n' if name=='zipx-mixed.zipx' else PHRASE
+            if name in ('zipx-ppmd-restart.zipx', 'zipx-ppmd-cutoff.zipx'):
+                expected = restore_input
             assert run(tool, 'x', '-so', '-bd', path) == expected, name
         return result
 

@@ -10,7 +10,7 @@
 
 ## 能力與格式邊界
 
-ZIP 和 ZIP64 可讀取傳統 ZipCrypto 及 WinZip AES-128／192／256（AE-1 和 AE-2），支援 Store、Deflate、Zstandard, Deflate64、BZip2、LZMA 和 XZ。可以選擇明文、加密及混合條目，空檔案也須驗證認證碼；各檔案密碼可以不同。受支援分卷使用[統一邏輯輸入](archive-opening.md)，密碼和認證規則不變。檔名、目錄結構和普通 ZIP 後設資料可見，密碼功能不為它們提供加密或真實性保證。
+ZIP 和 ZIP64 可讀取傳統 ZipCrypto 及 WinZip AES-128／192／256（AE-1 和 AE-2），支援 Store、Deflate、Zstandard, Deflate64、PPMd、BZip2、LZMA 和 XZ。可以選擇明文、加密及混合條目，空檔案也須驗證認證碼；各檔案密碼可以不同。受支援分卷使用[統一邏輯輸入](archive-opening.md)，密碼和認證規則不變。檔名、目錄結構和普通 ZIP 後設資料可見，密碼功能不為它們提供加密或真實性保證。
 
 ALZ 的 Store 和原始 Deflate 支援 ZipCrypto。EGG 支援非固實普通單卷中的單區塊 Store、原始 Deflate、BZip2 和 LZMA，含 ZipCrypto 及 AES-128／256。ARJ 的 Store 和方法 1–4 支援傳統 XOR。ZipCrypto 和 ARJ XOR 對完整明文核對 CRC-32，WinZip 和 EGG 的 AES 還會驗證密文認證碼。
 

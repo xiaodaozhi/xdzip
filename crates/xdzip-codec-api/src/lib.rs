@@ -361,7 +361,7 @@ impl Entry {
                 if self.encrypted {
                     self.password_supported
                 } else {
-                    matches!(self.method, 0 | 8 | 9 | 12 | 14 | 20 | 93 | 95)
+                    matches!(self.method, 0 | 8 | 9 | 12 | 14 | 20 | 93 | 95 | 98)
                 }
             }
             Format::Tar
