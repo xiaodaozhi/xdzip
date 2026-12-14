@@ -1,7 +1,7 @@
 //! Bounded read-only PEA 1.x parsing.
 //!
 //! The admitted profile has one volume and supports PCOMPRESS0–3 and
-//! single-cipher authenticated streams. The public
+//! single-cipher and cascaded authenticated streams. The public
 //! PEA specification is the wire-format authority; the LGPL reference
 //! implementation is never linked or copied into the product.
 
@@ -21,7 +21,7 @@ use xdzip_codec_api::payload::{DecodeError, DecodedSink, PayloadCodec, PayloadRe
 use xdzip_codec_api::{
     Cancellation, Entry, Format, MetadataCodec, ReadSource, ScanError, ScanLimits,
 };
-use xdzip_crypto::pea::{self, OpenError, StreamControl};
+use xdzip_crypto::pea::{self, Cascade, OpenError, StreamControl};
 use xdzip_domain::{identity::EntryId, path::archive_components};
 
 const MAGIC: u8 = 0xea;
@@ -433,6 +433,14 @@ fn authenticate_stream(
     if bytes[18] == NOALGO {
         return Ok((HEADER_SIZE + STREAM_HEADER_SIZE, bytes.len(), None));
     }
+    if let Some(cascade) = Cascade::from_byte(bytes[18]) {
+        let range = cascade
+            .open(required_password(password)?, bytes, || {
+                control.check().is_err()
+            })
+            .map_err(auth_error)?;
+        return Ok((range.start, range.end, Some(cascade.name())));
+    }
     let cipher = StreamControl::from_byte(bytes[18]).ok_or(ScanError::Unsupported)?;
     let end = bytes.len();
     let (header, sealed) = bytes
@@ -441,17 +449,27 @@ fn authenticate_stream(
     if sealed.len() < pea::TAG_SIZE + 6 || header[20..22] != [0, 0] {
         return Err(ScanError::Invalid);
     }
-    let password = password
-        .filter(|value| !value.is_empty())
-        .ok_or(ScanError::PasswordRequired)?;
     cipher
-        .open(password, header, sealed, || control.check().is_err())
-        .map_err(|error| match error {
-            OpenError::WrongPassword => ScanError::WrongPassword,
-            OpenError::Cancelled => ScanError::Cancelled,
-            OpenError::Integrity | OpenError::Invalid => ScanError::Invalid,
-        })?;
+        .open(required_password(password)?, header, sealed, || {
+            control.check().is_err()
+        })
+        .map_err(auth_error)?;
     Ok((pea::HEADER_SIZE, end - pea::TAG_SIZE, Some(cipher.name())))
+}
+
+fn required_password(password: Option<&str>) -> Result<&str, ScanError> {
+    password
+        .filter(|value| !value.is_empty())
+        .ok_or(ScanError::PasswordRequired)
+}
+
+fn auth_error(error: OpenError) -> ScanError {
+    match error {
+        OpenError::WrongPassword => ScanError::WrongPassword,
+        OpenError::Cancelled => ScanError::Cancelled,
+        OpenError::Limit => ScanError::Limit,
+        OpenError::Integrity | OpenError::Invalid => ScanError::Invalid,
+    }
 }
 
 fn split_root(name: &str) -> (Option<u8>, &str) {
@@ -552,6 +570,17 @@ fn read_u64(bytes: &[u8], offset: usize) -> Result<u64, ScanError> {
 mod tests {
     use super::*;
     use std::io::Cursor;
+
+    macro_rules! authenticated_fixture {
+        ($name:literal) => {
+            include_bytes!(concat!(
+                "../../../tests/fixtures/pea/fixture-",
+                $name,
+                ".pea"
+            ))
+            .as_slice()
+        };
+    }
 
     #[derive(Default)]
     struct Sink(Vec<u8>);
@@ -688,27 +717,17 @@ mod tests {
     #[test]
     fn single_cipher_profiles_authenticate_before_exposing_rows_or_payload() {
         const PASSWORD: &str = "fixture-password";
-        macro_rules! fixture {
-            ($name:literal) => {
-                include_bytes!(concat!(
-                    "../../../tests/fixtures/pea/fixture-",
-                    $name,
-                    ".pea"
-                ))
-                .as_slice()
-            };
-        }
         let cancel = Cancellation::default();
         let limits = ScanLimits::default();
         let short = b"PEA block fixture\n".repeat(40);
         for (data, encryption) in [
-            (fixture!("hmac"), "AES-128 HMAC-SHA1"),
-            (fixture!("eax"), "AES-128 EAX"),
-            (fixture!("tf"), "Twofish-128 EAX"),
-            (fixture!("sp"), "Serpent-128 EAX"),
-            (fixture!("eax256"), "AES-256 EAX"),
-            (fixture!("tf256"), "Twofish-256 EAX"),
-            (fixture!("sp256"), "Serpent-256 EAX"),
+            (authenticated_fixture!("hmac"), "AES-128 HMAC-SHA1"),
+            (authenticated_fixture!("eax"), "AES-128 EAX"),
+            (authenticated_fixture!("tf"), "Twofish-128 EAX"),
+            (authenticated_fixture!("sp"), "Serpent-128 EAX"),
+            (authenticated_fixture!("eax256"), "AES-256 EAX"),
+            (authenticated_fixture!("tf256"), "Twofish-256 EAX"),
+            (authenticated_fixture!("sp256"), "Serpent-256 EAX"),
         ] {
             let mut source = Cursor::new(data);
             assert_eq!(
@@ -746,6 +765,49 @@ mod tests {
                 Err(DecodeError::Integrity)
             ));
         }
+    }
+
+    #[test]
+    fn cascade_profiles_check_authentication_and_derivation_cost() {
+        let cancel = Cancellation::default();
+        let limits = ScanLimits::default();
+        let password = Some("fixture-password");
+        for fixture in [
+            authenticated_fixture!("triats0"),
+            authenticated_fixture!("tritsa0"),
+            authenticated_fixture!("trisat0"),
+            authenticated_fixture!("sriats0"),
+            authenticated_fixture!("sritsa0"),
+            authenticated_fixture!("srisat0"),
+            authenticated_fixture!("hriats0"),
+            authenticated_fixture!("hritsa0"),
+            authenticated_fixture!("hrisat0"),
+            authenticated_fixture!("sriats1"),
+        ] {
+            let rows = PeaCodec
+                .scan_with_password(&mut Cursor::new(fixture), &cancel, limits, password)
+                .unwrap();
+            assert_eq!(rows.len(), 3);
+            assert!(rows[1].encrypted && rows[1].password_supported);
+            assert_eq!(rows[1].display_name, "short.txt");
+        }
+        let mut bad_tag = authenticated_fixture!("triats0").to_vec();
+        *bad_tag.last_mut().unwrap() ^= 1;
+        assert_eq!(
+            PeaCodec.scan_with_password(&mut Cursor::new(bad_tag), &cancel, limits, password),
+            Err(ScanError::Invalid)
+        );
+        let mut excessive = authenticated_fixture!("sriats1").to_vec();
+        excessive[9] = 3;
+        assert_eq!(
+            PeaCodec.scan_with_password(&mut Cursor::new(excessive), &cancel, limits, password),
+            Err(ScanError::Limit)
+        );
+        let mut source = Cursor::new(authenticated_fixture!("triats0"));
+        assert_eq!(
+            PeaCodec.scan_with_password(&mut source, &cancel, limits, Some("wrong")),
+            Err(ScanError::WrongPassword)
+        );
     }
 
     #[test]

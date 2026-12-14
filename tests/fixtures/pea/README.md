@@ -18,3 +18,11 @@ profile, starting with 0, 12, 24, 36, 48, 60 and 72 for HMAC, EAX, TF, SP,
 EAX256, TF256 and SP256 respectively. libgcrypt 1.10 generated the encrypted
 payload and authentication tags. PeaZip 11.5.0 can independently extract
 each fixture to the same three files.
+
+The `fixture-{tri,sri,hri}*.pea` cases reuse these three files with all
+documented EAX cascade orders and PBKDF2, scrypt or hybrid derivation. The
+numeric suffix is the work level. The password remains `fixture-password`.
+The SHA-256 of the ASCII string `XDZip PEA <index>-<layer>` supplies the
+first 12 salt bytes, using zero-based indices in control byte order and
+placing the extra scrypt level 1 sample last. libgcrypt supplies EAX and
+the Whirlpool PBKDF2 primitive, and OpenSSL supplies scrypt.

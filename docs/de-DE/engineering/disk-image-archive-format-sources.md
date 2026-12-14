@@ -50,9 +50,11 @@ Diese Seite beschreibt öffentliche technische Referenzen, Lizenzbeschränkungen
 - **Referenzimplementierung:** `peazip/PeaZip`, Commit `0b9724245c50db0b5c085d771ab1c9615c34e00e`, einschließlich `peazip-sources/dev/pea_utils.pas` und `pea.pas`. Die Implementierung steht unter LGPLv3; mitgelieferte kryptografische Einheiten von Wolfgang Ehrhardt verwenden die zlib/libpng-Lizenz. Die Quellveröffentlichung ist [peazip-11.5.0.src.zip](https://github.com/peazip/PeaZip/releases/download/11.5.0/peazip-11.5.0.src.zip). Die fixierte Quelle dient nur der Referenzanalyse.
 - **Lizenz und Weiterverteilung:** Die Formatspezifikation selbst blockiert keine Produktlizenz, aber LGPLv3-Engine und kryptografische Abhängigkeiten dürfen nicht standardmäßig ins aktuelle Produkt kopiert oder gelinkt werden. Eine Rust-Clean-Room-Implementierung muss die Public-Domain-Formatbeschreibung und unabhängig gewählte Algorithmen verwenden; das Referenzprogramm bleibt nur für Tests.
 
-PEA 1.x mit einem Volume, UTF-8-Namen und PCOMPRESS0–3. Mit Passwort werden AES, Twofish und Serpent in EAX mit 128 und 256 Bit sowie AES-128 HMAC-SHA1 unterstützt.
+PEA 1.x mit einem Volume, UTF-8-Namen und PCOMPRESS0–3. Mit Passwort werden AES, Twofish und Serpent in EAX mit 128 und 256 Bit sowie AES-128 HMAC-SHA1 unterstützt. Dreifaches EAX unterstützt auch PBKDF2, scrypt und hybride Schlüsselableitung.
 
-XDZip prüft das vollständige Authentifizierungstag, bevor es Namen oder Daten bereitstellt. Schlüsseldateien, kaskadierte Verschlüsselung, separate Objekt- und Volume-Prüfungen, Teilarchive, PEA 2.0, Erstellung und Änderung sind derzeit nicht verfügbar.
+XDZip prüft das vollständige Authentifizierungstag, bevor es Namen oder Daten bereitstellt. Schlüsseldateien, separate Prüfungen von Datenströmen, Objekten und Volumes, Teilarchive, PEA 2.0, Erstellung und Änderung sind derzeit nicht verfügbar.
+
+PBKDF2 akzeptiert bis zu eine Million zusätzliche Runden je Chiffre. scrypt und die hybride Ableitung akzeptieren die Stufen 0–2 mit bis zu 256 MiB scrypt-Arbeitsspeicher und einer Ableitung zur selben Zeit.
 
 PEA PCOMPRESS1–3 prüft die Blockgrenzen und die Adler-32-Prüfsumme jedes zlib-Streams. Absolute Pfade derselben Archivwurzel werden relativ zu ihrem gemeinsamen übergeordneten Verzeichnis in das ausgewählte Ziel entpackt.
 

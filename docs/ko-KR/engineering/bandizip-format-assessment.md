@@ -57,7 +57,7 @@
 | ZIP | 허용 | ZIP/ZIP64, AES-256, 지원되는 분할, 방식, 재작성 프로필. |
 | ZIPX | 별칭/프로필 | XZ 같은 검증된 ZIP 방식에 대해 허용하며 별도 컨테이너 구현이 아님. 현재 ZIPX 생성은 제공하지 않음. |
 | ZPAQ | 제외 | 제품 결정으로 이 솔리드 저널형 형식에 필요한 ZPAQL 가상 머신을 구현하지 않음. |
-| PEA | 허용 | PEA 1.x 단일 볼륨, UTF-8 이름 및 PCOMPRESS0–3을 지원합니다. 암호를 사용하는 AES, Twofish, Serpent의 128비트 및 256비트 EAX와 AES-128 HMAC-SHA1을 읽을 수 있습니다. |
+| PEA | 허용 | PEA 1.x 단일 볼륨, UTF-8 이름 및 PCOMPRESS0–3을 지원합니다. 암호를 사용하는 AES, Twofish, Serpent의 128비트 및 256비트 EAX와 AES-128 HMAC-SHA1을 읽을 수 있습니다. 삼중 EAX의 PBKDF2, scrypt 및 혼합 키 파생도 지원합니다. |
 | UU / UUE | 허용 | 물리적 멤버와 줄 검증을 포함하는 제한된 UU/UUE 엔벨로프. |
 | XXE | 허용 | 제한된 XXE 엔벨로프 프로필. |
 | ASAR | 허용 | 순서가 있는 메타데이터, 저장 범위, 선언된 SHA-256 검사. |

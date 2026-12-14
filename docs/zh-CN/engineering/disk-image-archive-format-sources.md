@@ -40,9 +40,11 @@
 - **参考实现**：`peazip/PeaZip`，提交 `0b9724245c50db0b5c085d771ab1c9615c34e00e`，包含 `peazip-sources/dev/pea_utils.pas` 和 `pea.pas`。实现使用 LGPLv3，随附的 Wolfgang Ehrhardt 密码单元使用 zlib/libpng 许可。源码发布地址为 [peazip-11.5.0.src.zip](https://github.com/peazip/PeaZip/releases/download/11.5.0/peazip-11.5.0.src.zip)。固定源码只作参考分析材料。
 - **许可和再分发**：格式规范本身没有产品许可阻塞，但 LGPLv3 引擎和密码依赖不能默认复制或链接进当前产品。净室 Rust 实现应依据公有领域格式记录并独立选择算法，参考程序只用于测试，不能成为运行时依赖。
 
-PEA 1.x 单卷、UTF-8 名称和 PCOMPRESS0–3。密码支持 AES、Twofish 和 Serpent 的 128 位及 256 位 EAX，以及 AES-128 HMAC-SHA1。
+PEA 1.x 单卷、UTF-8 名称和 PCOMPRESS0–3。密码支持 AES、Twofish 和 Serpent 的 128 位及 256 位 EAX，以及 AES-128 HMAC-SHA1。三重 EAX 还支持 PBKDF2、scrypt 和混合密钥派生。
 
-XDZip 先校验完整认证标签，再提供名称或数据。密钥文件、级联密码、独立对象及卷校验、分卷、PEA 2.0、创建和修改仍有待支持。
+XDZip 先校验完整认证标签，再提供名称或数据。密钥文件、独立的流、对象及卷校验、分卷、PEA 2.0、创建和修改仍有待支持。
+
+PBKDF2 允许每种密码算法最多增加 100 万轮。scrypt 与混合派生接受 0–2 级，scrypt 工作内存最多为 256 MiB，同一进程同时执行一次级联密钥派生。
 
 PEA PCOMPRESS1–3 验证各块边界以及 zlib 流的 Adler-32。同一归档根目录下的绝对路径按共同父目录改为相对路径，只写入选定的解压目标。
 

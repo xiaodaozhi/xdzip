@@ -50,9 +50,11 @@ Cette page décrit les références techniques publiques, restrictions de licenc
 - **Implémentation de référence :** `peazip/PeaZip`, commit `0b9724245c50db0b5c085d771ab1c9615c34e00e`, comprenant `peazip-sources/dev/pea_utils.pas` et `pea.pas`. L’implémentation est sous LGPLv3 et les unités cryptographiques Wolfgang Ehrhardt incluses sous licence zlib/libpng. L’URL de publication des sources est [peazip-11.5.0.src.zip](https://github.com/peazip/PeaZip/releases/download/11.5.0/peazip-11.5.0.src.zip). La source fixée sert seulement à l’analyse de référence.
 - **Licence et redistribution :** La spécification de format elle-même ne bloque pas la licence produit, mais le moteur LGPLv3 et ses dépendances cryptographiques ne peuvent pas être copiés ou liés par défaut au produit actuel. Une implémentation Rust en salle blanche doit utiliser la description du format dans le domaine public et des algorithmes choisis indépendamment ; le binaire de référence reste réservé aux tests.
 
-PEA 1.x à volume unique, noms UTF-8 et PCOMPRESS0–3. Prise en charge des mots de passe avec AES, Twofish et Serpent en mode EAX à 128 et 256 bits, ainsi qu’avec AES-128 HMAC-SHA1.
+PEA 1.x à volume unique, noms UTF-8 et PCOMPRESS0–3. Prise en charge des mots de passe avec AES, Twofish et Serpent en mode EAX à 128 et 256 bits, ainsi qu’avec AES-128 HMAC-SHA1. L’EAX triple prend aussi en charge la dérivation PBKDF2, scrypt et hybride.
 
-XDZip vérifie la balise d’authentification complète avant de fournir les noms ou les données. Les fichiers de clé, le chiffrement en cascade, les contrôles d’objet ou de volume distincts, les volumes fractionnés, PEA 2.0, la création et la modification restent hors prise en charge.
+XDZip vérifie la balise d’authentification complète avant de fournir les noms ou les données. Les fichiers de clé, les contrôles distincts des flux, des objets et des volumes, les volumes fractionnés, PEA 2.0, la création et la modification restent hors prise en charge.
+
+PBKDF2 accepte jusqu’à un million de tours supplémentaires par chiffrement. scrypt et le mode hybride acceptent les niveaux 0 à 2, avec au plus 256 MiB de mémoire pour scrypt et une seule dérivation en cascade à la fois.
 
 PEA PCOMPRESS1–3 vérifie chaque plage et la somme Adler-32 des flux zlib. Pour les chemins absolus d’une même racine d’archive, l’extraction utilise des chemins relatifs à leur répertoire parent commun dans la destination choisie.
 

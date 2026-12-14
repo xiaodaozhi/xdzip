@@ -50,9 +50,11 @@ Esta página describe referencias técnicas públicas, restricciones de licencia
 - **Implementación de referencia:** `peazip/PeaZip`, commit `0b9724245c50db0b5c085d771ab1c9615c34e00e`, incluidos `peazip-sources/dev/pea_utils.pas` y `pea.pas`. La implementación es LGPLv3 y las unidades criptográficas de Wolfgang Ehrhardt incluidas usan la licencia zlib/libpng. La URL de publicación de fuentes es [peazip-11.5.0.src.zip](https://github.com/peazip/PeaZip/releases/download/11.5.0/peazip-11.5.0.src.zip). La fuente fijada sirve solo para análisis de referencia.
 - **Licencia y redistribución:** La especificación del formato en sí no bloquea la licencia de producto, pero el motor LGPLv3 y las dependencias criptográficas no pueden copiarse ni enlazarse por defecto al producto actual. Una implementación Rust de sala limpia debe usar la descripción de formato de dominio público y algoritmos seleccionados independientemente; el binario de referencia sigue siendo solo para pruebas.
 
-PEA 1.x de un volumen, nombres UTF-8 y PCOMPRESS0–3. Admite contraseñas con AES, Twofish y Serpent en modo EAX de 128 y 256 bits, además de AES-128 HMAC-SHA1.
+PEA 1.x de un volumen, nombres UTF-8 y PCOMPRESS0–3. Admite contraseñas con AES, Twofish y Serpent en modo EAX de 128 y 256 bits, además de AES-128 HMAC-SHA1. El EAX triple admite además la derivación de claves con PBKDF2, scrypt y el modo híbrido.
 
-XDZip verifica la etiqueta de autenticación completa antes de mostrar nombres o entregar datos. Quedan pendientes los archivos de clave, el cifrado en cascada, las verificaciones separadas de objetos y volúmenes, los volúmenes divididos, PEA 2.0, la creación y la modificación.
+XDZip verifica la etiqueta de autenticación completa antes de mostrar nombres o entregar datos. Quedan pendientes los archivos de clave, las verificaciones separadas de flujos, objetos y volúmenes, los volúmenes divididos, PEA 2.0, la creación y la modificación.
+
+PBKDF2 permite hasta un millón de rondas adicionales por cifrador. scrypt y el modo híbrido admiten los niveles 0–2, con hasta 256 MiB de memoria de trabajo para scrypt y una sola derivación en cascada a la vez.
 
 PEA PCOMPRESS1–3 comprueba los límites de cada bloque y el valor Adler-32 de cada flujo zlib. Las rutas absolutas con la misma raíz se extraen dentro del destino elegido mediante rutas relativas a su directorio padre común.
 

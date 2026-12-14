@@ -50,9 +50,11 @@
 - **參考實現**：`peazip/PeaZip`，提交 `0b9724245c50db0b5c085d771ab1c9615c34e00e`，包含 `peazip-sources/dev/pea_utils.pas` 和 `pea.pas`。實現使用 LGPLv3，隨附的 Wolfgang Ehrhardt 密碼單元使用 zlib/libpng 許可。原始碼釋出地址為 [peazip-11.5.0.src.zip](https://github.com/peazip/PeaZip/releases/download/11.5.0/peazip-11.5.0.src.zip)。固定原始碼只作參考分析材料。
 - **許可和再分發**：格式規範本身沒有產品許可阻塞，但 LGPLv3 引擎和密碼依賴不能預設複製或連結進目前產品。淨室 Rust 實現應依據公有領域格式記錄並獨立選擇演算法，參考程式只用於測試，不能成為執行時依賴。
 
-PEA 1.x 單卷、UTF-8 名稱和 PCOMPRESS0–3。密碼支援 AES、Twofish 和 Serpent 的 128 位元與 256 位元 EAX，以及 AES-128 HMAC-SHA1。
+PEA 1.x 單卷、UTF-8 名稱和 PCOMPRESS0–3。密碼支援 AES、Twofish 和 Serpent 的 128 位元與 256 位元 EAX，以及 AES-128 HMAC-SHA1。三重 EAX 亦支援 PBKDF2、scrypt 與混合金鑰衍生。
 
-XDZip 驗證完整認證標籤後才提供名稱或資料。金鑰檔、串接加密、個別物件與磁碟區檢查、分卷、PEA 2.0、建立及修改尚未支援。
+XDZip 驗證完整認證標籤後才提供名稱或資料。金鑰檔、獨立的串流、物件與磁碟區檢查、分卷、PEA 2.0、建立及修改尚未支援。
+
+PBKDF2 允許每種加密演算法最多增加 100 萬輪。scrypt 與混合衍生接受第 0–2 級，scrypt 工作記憶體最多為 256 MiB，每個程序同時執行一次串接金鑰衍生。
 
 PEA PCOMPRESS1–3 驗證各塊邊界以及 zlib 流的 Adler-32。同一歸檔根目錄下的絕對路徑依共同父目錄調整為相對路徑，只寫入選定的解壓縮目標。
 

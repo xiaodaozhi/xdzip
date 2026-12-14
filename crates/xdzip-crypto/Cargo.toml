@@ -12,9 +12,12 @@ cmac = { version = "=0.8.0", features = ["zeroize"] }
 constant_time_eq = "=0.6.1"
 hmac = { version = "=0.13.0", features = ["zeroize"] }
 pbkdf2 = { version = "=0.13.0", default-features = false, features = ["hmac"] }
+scrypt = { version = "=0.12.0", default-features = false }
+serpent = { version = "=0.6.0", features = ["zeroize"] }
 sha1 = { version = "=0.11.0", default-features = false, features = ["zeroize"] }
 sha2 = { version = "=0.10.9", features = ["compress"] }
-serpent = { version = "=0.6.0", features = ["zeroize"] }
+sha2_kdf = { package = "sha2", version = "=0.11.3", default-features = false, features = ["zeroize"] }
+sha3 = { version = "=0.11.0", default-features = false, features = ["zeroize"] }
 twofish = { version = "=0.8.0", features = ["zeroize"] }
 whirlpool = { version = "=0.11.0", default-features = false, features = ["zeroize"] }
 zeroize = "=1.9.1"

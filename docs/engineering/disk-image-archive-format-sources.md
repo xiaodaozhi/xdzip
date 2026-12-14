@@ -40,9 +40,11 @@ This page describes public technical references, licensing restrictions, and sup
 - **Reference implementation:** `peazip/PeaZip`, commit `0b9724245c50db0b5c085d771ab1c9615c34e00e`, including `peazip-sources/dev/pea_utils.pas` and `pea.pas`. The implementation is LGPLv3 and the bundled Wolfgang Ehrhardt cryptographic units use the zlib/libpng license. The source release URL is [peazip-11.5.0.src.zip](https://github.com/peazip/PeaZip/releases/download/11.5.0/peazip-11.5.0.src.zip). The pinned source is reference-analysis material only.
 - **License and redistribution:** The format specification itself has no product-license blocker, but the LGPLv3 engine and cryptographic dependencies cannot be copied or linked into the current product by default. A clean-room Rust implementation must use the public-domain format record and independently selected algorithms, while the reference binary remains test-only.
 
-PEA 1.x single volume, UTF-8 names and PCOMPRESS0–3. Password support covers AES, Twofish and Serpent EAX at 128 and 256 bits, plus AES-128 HMAC-SHA1.
+PEA 1.x single volume, UTF-8 names and PCOMPRESS0–3. Password support covers AES, Twofish and Serpent EAX at 128 and 256 bits, plus AES-128 HMAC-SHA1. Triple EAX also supports PBKDF2, scrypt and hybrid key derivation.
 
-XDZip verifies the complete authentication tag before exposing names or data. The remaining limits cover keyfiles, cascaded ciphers, separate object and volume checks, split volumes, PEA 2.0, creation and modification.
+XDZip verifies the complete authentication tag before exposing names or data. Keyfiles, separate stream, object and volume checks, split volumes, PEA 2.0, creation and modification remain outside the read profile.
+
+PBKDF2 accepts up to one million extra rounds per cipher. scrypt and hybrid accept levels 0–2, with up to 256 MiB of scrypt working memory and one cascade derivation at a time.
 
 PEA PCOMPRESS1–3 validates each block and the Adler-32 value of each zlib stream. For absolute paths from the same archive root, extraction places entries relative to their common parent inside the chosen destination.
 

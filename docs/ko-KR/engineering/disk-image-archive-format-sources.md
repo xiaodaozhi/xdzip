@@ -50,9 +50,11 @@
 - **참조 구현:** `peazip/PeaZip` 커밋 `0b9724245c50db0b5c085d771ab1c9615c34e00e`이며 `peazip-sources/dev/pea_utils.pas`와 `pea.pas`를 포함합니다. 구현은 LGPLv3이고 포함된 Wolfgang Ehrhardt 암호화 유닛은 zlib/libpng 라이선스를 사용합니다. 소스 릴리스 URL은 [peazip-11.5.0.src.zip](https://github.com/peazip/PeaZip/releases/download/11.5.0/peazip-11.5.0.src.zip)입니다. 고정 소스는 참조 분석 자료로만 사용합니다.
 - **라이선스와 재배포:** 형식 명세 자체에는 제품 라이선스 장애가 없지만 LGPLv3 엔진과 암호화 의존성을 현재 제품에 기본적으로 복사하거나 링크할 수 없습니다. 클린룸 Rust 구현은 퍼블릭 도메인 형식 기록과 독립적으로 선택한 알고리즘을 사용해야 하며 참조 바이너리는 테스트 전용입니다.
 
-PEA 1.x 단일 볼륨, UTF-8 이름 및 PCOMPRESS0–3을 지원합니다. 암호를 사용하는 AES, Twofish, Serpent의 128비트 및 256비트 EAX와 AES-128 HMAC-SHA1을 읽을 수 있습니다.
+PEA 1.x 단일 볼륨, UTF-8 이름 및 PCOMPRESS0–3을 지원합니다. 암호를 사용하는 AES, Twofish, Serpent의 128비트 및 256비트 EAX와 AES-128 HMAC-SHA1을 읽을 수 있습니다. 삼중 EAX의 PBKDF2, scrypt 및 혼합 키 파생도 지원합니다.
 
-XDZip은 전체 인증 태그를 검증한 뒤 이름이나 데이터를 제공합니다. 키 파일, 연쇄 암호화, 별도의 개체 및 볼륨 검사, 분할 볼륨, PEA 2.0, 생성 및 수정은 지원 범위에 포함되지 않습니다.
+XDZip은 전체 인증 태그를 검증한 뒤 이름이나 데이터를 제공합니다. 키 파일, 별도의 스트림, 개체 및 볼륨 검사, 분할 볼륨, PEA 2.0, 생성 및 수정은 지원 범위에 포함되지 않습니다.
+
+PBKDF2는 암호화 알고리즘마다 최대 100만 회의 추가 반복을 허용합니다. scrypt와 혼합 방식은 0–2단계를 지원하며 scrypt 작업 메모리는 최대 256 MiB이고 연쇄 키 파생은 한 번에 하나만 실행합니다.
 
 PEA PCOMPRESS1–3은 블록 경계와 zlib 스트림의 Adler-32를 검증합니다. 같은 아카이브 루트의 절대 경로는 공통 상위 디렉터리 기준의 상대 경로로 바꾸어 선택한 대상 폴더에 기록합니다.
 

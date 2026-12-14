@@ -1,4 +1,8 @@
-//! Password-only, single-cipher authenticated streams in PEA 1.x.
+//! Password-only authenticated streams in PEA 1.x.
+
+mod cascade;
+
+pub use cascade::Cascade;
 
 use aes::cipher::{Block, BlockCipherEncrypt, KeyInit, consts::U16};
 use aes::{Aes128, Aes256};
@@ -17,6 +21,8 @@ pub const HEADER_SIZE: usize = 36;
 /// Size of the full EAX tag or the PEA HMAC-SHA1-128 tag.
 pub const TAG_SIZE: usize = 16;
 const WORK_CHUNK: usize = 64 * 1024;
+const MAX_PASSWORD: usize = 1024;
+const BINDING_BYTES: usize = 22;
 
 /// Admitted password-only PEA stream controls.
 #[derive(Clone, Copy)]
@@ -46,6 +52,8 @@ pub enum OpenError {
     Integrity,
     /// The subheader or credential is outside the admitted profile.
     Invalid,
+    /// The requested password derivation cost exceeds the local budget.
+    Limit,
     /// The caller requested cancellation.
     Cancelled,
 }
@@ -90,16 +98,13 @@ impl StreamControl {
         let (data, tag) = sealed
             .split_last_chunk_mut::<TAG_SIZE>()
             .ok_or(OpenError::Invalid)?;
-        if header[20..22] != [0, 0] || password.is_empty() || password.len() > 1024 {
+        if header[20..22] != [0, 0] {
             return Err(OpenError::Invalid);
         }
         // PEA appends the plaintext headers and the subheader's two reserved
         // bytes to the UTF-8 password before derivation, with empty EAX AAD.
-        let mut input = Zeroizing::new([0u8; 1024 + 22]);
-        let end = password.len();
-        input[..end].copy_from_slice(password.as_bytes());
-        input[end..end + 22].copy_from_slice(&header[..22]);
-        let input = &input[..end + 22];
+        let bound = bind_password(password, &header[..BINDING_BYTES])?;
+        let input = &bound[..password.len() + BINDING_BYTES];
         let salt = &header[22..34];
         let mut material = Zeroizing::new([0u8; 66]);
         let key_len = match self {
@@ -142,6 +147,20 @@ impl StreamControl {
     }
 }
 
+fn bind_password(
+    password: &str,
+    header: &[u8],
+) -> Result<Zeroizing<[u8; MAX_PASSWORD + BINDING_BYTES]>, OpenError> {
+    if password.is_empty() || password.len() > MAX_PASSWORD {
+        return Err(OpenError::Invalid);
+    }
+    let mut bound = Zeroizing::new([0; MAX_PASSWORD + BINDING_BYTES]);
+    let len = password.len();
+    bound[..len].copy_from_slice(password.as_bytes());
+    bound[len..len + BINDING_BYTES].copy_from_slice(header);
+    Ok(bound)
+}
+
 fn check_cancel(cancelled: &impl Fn() -> bool) -> Result<(), OpenError> {
     if cancelled() {
         Err(OpenError::Cancelled)
@@ -165,16 +184,29 @@ where
     C: KeyInit + BlockCipherEncrypt<BlockSize = U16> + Clone,
 {
     let cipher = cipher::<C>(key)?;
-    let nonce = eax_mac(&cipher, 0, nonce, cancelled)?;
-    let header = eax_mac(&cipher, 1, &[], cancelled)?;
-    let mut actual = eax_mac(&cipher, 2, data, cancelled)?;
-    for index in 0..TAG_SIZE {
-        actual[index] ^= nonce[index] ^ header[index];
-    }
+    let (counter, actual) = eax_tag(&cipher, nonce, data, cancelled)?;
     if !constant_time_eq(&actual, tag) {
         return Err(OpenError::Integrity);
     }
-    apply_ctr(&cipher, u128::from_be_bytes(nonce), data, cancelled)
+    apply_ctr(&cipher, counter, data, cancelled)
+}
+
+fn eax_tag<C>(
+    cipher: &C,
+    nonce: &[u8],
+    data: &[u8],
+    cancelled: &impl Fn() -> bool,
+) -> Result<(u128, [u8; TAG_SIZE]), OpenError>
+where
+    C: BlockCipherEncrypt<BlockSize = U16> + Clone,
+{
+    let nonce = eax_mac(cipher, 0, nonce, cancelled)?;
+    let header = eax_mac(cipher, 1, &[], cancelled)?;
+    let mut actual = eax_mac(cipher, 2, data, cancelled)?;
+    for index in 0..TAG_SIZE {
+        actual[index] ^= nonce[index] ^ header[index];
+    }
+    Ok((u128::from_be_bytes(nonce), actual))
 }
 
 fn eax_mac<C>(

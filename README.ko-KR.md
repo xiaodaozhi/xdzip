@@ -79,7 +79,7 @@ Microsoft Store는 GitHub와 독립적으로 해당 버전을 게시하고 업�
 | [BH](docs/ko-KR/engineering/bh-containers.md) | `BH 05 07` 일반 멤버, 방식 8 raw Deflate, 정확한 크기와 CRC-32 | 지원하지 않음 | 지원하지 않음 |
 | [ALZ](docs/ko-KR/engineering/ace-alz-egg-format-sources.md) | Store, raw Deflate 및 ALZ 변형 BZip2를 사용하는 단일 및 분할 볼륨, 정확한 크기와 CRC-32, ZipCrypto | 지원하지 않음 | 지원하지 않음 |
 | [EGG](docs/ko-KR/engineering/ace-alz-egg-format-sources.md) | EGG는 비솔리드 단일 볼륨의 단일 또는 다중 블록 Store, raw Deflate, BZip2, LZMA와 ZipCrypto 및 AES-128/256, LEA-128/256을 지원합니다. | 지원하지 않음 | 지원하지 않음 |
-| [PEA](docs/ko-KR/engineering/disk-image-archive-format-sources.md) | PEA 1.x 단일 볼륨, UTF-8 이름 및 PCOMPRESS0–3을 지원합니다. 암호를 사용하는 AES, Twofish, Serpent의 128비트 및 256비트 EAX와 AES-128 HMAC-SHA1을 읽을 수 있습니다. | 지원하지 않음 | 지원하지 않음 |
+| [PEA](docs/ko-KR/engineering/disk-image-archive-format-sources.md) | PEA 1.x 단일 볼륨, UTF-8 이름 및 PCOMPRESS0–3을 지원합니다. 암호를 사용하는 AES, Twofish, Serpent의 128비트 및 256비트 EAX와 AES-128 HMAC-SHA1을 읽을 수 있습니다. 삼중 EAX의 PBKDF2, scrypt 및 혼합 키 파생도 지원합니다. | 지원하지 않음 | 지원하지 않음 |
 | [Compound File (MSI)](docs/ko-KR/engineering/wim-msi-installer-format-sources.md#xdzip-compound-file-and-msi) | 스토리지 탐색과 원시 스트림 추출. 구조와 읽기 가능 여부 확인 | 지원하지 않음 | 지원하지 않음 |
 | [NSIS (`.exe`)](docs/ko-KR/engineering/wim-msi-installer-format-sources.md#xdzip-nsis-and-other-sfx) | 정적 `firstheader` 메타데이터만 제공. 추출과 전체 검사 불가 | 지원하지 않음 | 지원하지 않음 |
 | ASAR | 저장된 파일과 폴더, 공유 페이로드 범위, 파일 및 블록에 선언된 SHA-256 | 지원하지 않음 | 지원하지 않음 |

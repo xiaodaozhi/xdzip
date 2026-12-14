@@ -50,9 +50,11 @@ Esta página descreve referências técnicas públicas, restrições de licença
 - **Implementação de referência:** `peazip/PeaZip`, commit `0b9724245c50db0b5c085d771ab1c9615c34e00e`, incluindo `peazip-sources/dev/pea_utils.pas` e `pea.pas`. A implementação é LGPLv3 e as unidades criptográficas de Wolfgang Ehrhardt incluídas usam licença zlib/libpng. A URL de publicação das fontes é [peazip-11.5.0.src.zip](https://github.com/peazip/PeaZip/releases/download/11.5.0/peazip-11.5.0.src.zip). A fonte fixada é apenas material de análise de referência.
 - **Licença e redistribuição:** A especificação do formato não bloqueia por si só a licença do produto, mas o mecanismo LGPLv3 e dependências criptográficas não podem ser copiados ou vinculados por padrão ao produto atual. Uma implementação Rust em sala limpa deve usar a descrição do formato em domínio público e algoritmos selecionados independentemente; o binário de referência permanece apenas para testes.
 
-PEA 1.x de volume único, nomes UTF-8 e PCOMPRESS0–3. Aceita senha com AES, Twofish e Serpent em EAX de 128 e 256 bits, além de AES-128 HMAC-SHA1.
+PEA 1.x de volume único, nomes UTF-8 e PCOMPRESS0–3. Aceita senha com AES, Twofish e Serpent em EAX de 128 e 256 bits, além de AES-128 HMAC-SHA1. O EAX triplo também aceita derivação de chaves por PBKDF2, scrypt e modo híbrido.
 
-O XDZip verifica a etiqueta de autenticação completa antes de disponibilizar nomes ou dados. Arquivos de chave, criptografia em cascata, verificações separadas de objeto e volume, volumes divididos, PEA 2.0, criação e alteração seguem pendentes.
+O XDZip verifica a etiqueta de autenticação completa antes de disponibilizar nomes ou dados. Arquivos de chave, verificações separadas de fluxo, objeto e volume, volumes divididos, PEA 2.0, criação e alteração seguem pendentes.
+
+O PBKDF2 aceita até um milhão de rodadas adicionais por cifra. scrypt e o modo híbrido aceitam os níveis 0–2, com até 256 MiB de memória de trabalho para scrypt e uma única derivação em cascata por vez.
 
 PEA PCOMPRESS1–3 verifica os limites dos blocos e o Adler-32 dos fluxos zlib. Caminhos absolutos da mesma raiz são extraídos no destino selecionado com caminhos relativos ao diretório pai comum.
 
