@@ -47,6 +47,10 @@ pub(crate) struct QuerySnapshot {
     disk: Option<crate::disk_index::DiskQuery>,
 }
 /// Owned metadata for one bounded result page, independent of the index storage.
+#[allow(
+    clippy::large_enum_variant,
+    reason = "The transport batch is capped at 128 rows and keeps physical rows inline to avoid one allocation per entry."
+)]
 pub enum QueryRow {
     /// Physical identity and metadata.
     Physical(xdzip_codec_api::Entry),

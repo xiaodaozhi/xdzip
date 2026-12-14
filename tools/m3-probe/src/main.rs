@@ -123,6 +123,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     open = submit(&client, || service::Command::OpenWithPassword {
                         path: args[0].clone(),
                         password: password.clone(),
+                        encoding: None,
                     })?;
                     open_password_retries += 1;
                     continue;

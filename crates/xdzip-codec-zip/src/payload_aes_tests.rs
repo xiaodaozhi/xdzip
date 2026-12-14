@@ -162,7 +162,7 @@ fn aes128_and_aes192_verify_both_ae_versions() {
                     "content.txt",
                     SimpleFileOptions::default()
                         .compression_method(CompressionMethod::Deflated)
-                        .with_aes_encryption_and_salt(PASSWORD.as_bytes(), salt.clone()),
+                        .with_aes_encryption_and_salt(PASSWORD.as_bytes(), salt),
                 )
                 .unwrap();
             writer.write_all(content).unwrap();
