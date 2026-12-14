@@ -230,6 +230,8 @@ pub struct EntryDetails {
     pub shared_packed_data: bool,
     /// Link target stored in archive metadata, with no filesystem authority.
     pub link_target: Option<Vec<u8>>,
+    /// Archive-root-relative TAR hard-link name. Supported entries copy archived data.
+    pub hard_link_target: Option<Vec<u8>>,
     /// Declared CRC and its bit width; zero is a valid checksum.
     pub crc: Option<(u32, u8)>,
     /// Container-specific declared attributes, with no output authority.

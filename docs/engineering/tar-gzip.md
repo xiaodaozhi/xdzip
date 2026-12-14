@@ -10,7 +10,9 @@ TAR and TAR.GZ browsing, creation, and safe extraction are supported. TAR is a c
 
 TAR headers, numbers, PAX, streaming encoding, and rewriting use an independent Rust record layer. GZIP framing, CRC-32, and Deflate LZ77/Huffman use shared `xdzip-compression`. `tar` and `flate2` are development-test references only and do not enter production dependency closures of these crates. See the [in-house format contract](independent-rust-codecs.md) for specifications, sources, and limits.
 
-TAR reads ordinary files, directories, PAX paths, GNU long names and sparse files in GNU PAX 0.0, 0.1, 1.0 and old GNU formats. Extraction restores the complete logical file bytes, including zeros in the gaps. Linux and macOS can restore symbolic links whose targets resolve inside the selected entries. Hard links, devices, FIFOs and unknown types are outside this profile. All output names still pass PortablePath and host conflict preflight; format libraries receive no file paths or unpack authority. Directory permissions, owners, and special modes are not restored. Dates are display metadata without restoration guarantees.
+TAR reads ordinary files, directories, PAX paths, GNU long names and sparse files in GNU PAX 0.0, 0.1, 1.0 and old GNU formats. Extraction restores the complete logical file bytes, including zeros in the gaps. Linux and macOS can restore symbolic links whose targets resolve inside the selected entries. Devices, FIFOs and unknown types are outside this profile. All output names still pass PortablePath and host conflict preflight; format libraries receive no file paths or unpack authority. Directory permissions, owners, and special modes are not restored. Dates are display metadata without restoration guarantees.
+
+TAR hard-link entries resolve within the archive and extract as separate regular files. A selected alias uses the archived bytes of its unique regular-file target, including a target outside the selection.
 
 ## Bounded streaming
 

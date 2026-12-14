@@ -14,7 +14,9 @@ São suportadas navegação, criação e extração segura de TAR e TAR.GZ. TAR 
 
 Cabeçalhos TAR, números, PAX, codificação em fluxo e regravação usam uma camada independente de registros Rust. Enquadramento GZIP, CRC-32 e Deflate LZ77/Huffman usam o módulo compartilhado `xdzip-compression`. `tar` e `flate2` são apenas referências para testes de desenvolvimento e não entram nas dependências de produção desses crates. Consulte o [contrato de formatos próprios](independent-rust-codecs.md) para especificações, fontes e limites.
 
-TAR lê arquivos regulares, diretórios, caminhos PAX, nomes longos GNU e arquivos esparsos de GNU PAX 0.0, 0.1, 1.0 e GNU antigo. A extração grava o arquivo lógico completo, incluindo os zeros nas lacunas. Linux e macOS podem restaurar links simbólicos com destinos dentro da seleção. Links físicos, dispositivos, FIFOs e tipos desconhecidos ficam fora deste perfil. Todos os nomes de saída continuam passando por PortablePath e pela pré-verificação de conflitos do host; bibliotecas de formato não recebem caminhos nem autoridade para desempacotar. Permissões de diretório, proprietários e modos especiais não são restaurados. Datas são metadados de exibição sem garantia de restauração.
+TAR lê arquivos regulares, diretórios, caminhos PAX, nomes longos GNU e arquivos esparsos de GNU PAX 0.0, 0.1, 1.0 e GNU antigo. A extração grava o arquivo lógico completo, incluindo os zeros nas lacunas. Linux e macOS podem restaurar links simbólicos com destinos dentro da seleção. Dispositivos, FIFOs e tipos desconhecidos ficam fora deste perfil. Todos os nomes de saída continuam passando por PortablePath e pela pré-verificação de conflitos do host; bibliotecas de formato não recebem caminhos nem autoridade para desempacotar. Permissões de diretório, proprietários e modos especiais não são restaurados. Datas são metadados de exibição sem garantia de restauração.
+
+Os links físicos TAR são resolvidos dentro do arquivo e extraídos como arquivos comuns independentes. Selecionar apenas o link também extrai os dados arquivados de seu destino regular único.
 
 <a name="xdzip-bounded-streaming"></a>
 

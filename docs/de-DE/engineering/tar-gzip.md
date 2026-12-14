@@ -14,7 +14,9 @@ Browsen, Erstellen und sicheres Extrahieren von TAR und TAR.GZ werden unterstüt
 
 TAR-Header, Zahlen, PAX, Streaming-Kodierung und Umschreiben verwenden eine unabhängige Rust-Datensatzschicht. GZIP-Rahmung, CRC-32 und Deflate LZ77/Huffman verwenden das gemeinsame `xdzip-compression`. `tar` und `flate2` dienen nur als Entwicklungstest-Referenzen und gelangen nicht in Produktionsabhängigkeitsschließungen dieser Crates. Spezifikationen, Quellen und Grenzen stehen im [Vertrag eigener Formate](independent-rust-codecs.md).
 
-TAR liest reguläre Dateien, Verzeichnisse, PAX-Pfade, lange GNU-Namen sowie Sparse-Dateien in GNU PAX 0.0, 0.1, 1.0 und im alten GNU-Format. Beim Entpacken werden alle logischen Dateibytes einschließlich der Nullen in Lücken geschrieben. Linux und macOS können symbolische Links zu Zielen innerhalb der Auswahl wiederherstellen. Harte Links, Geräte, FIFOs und unbekannte Typen liegen außerhalb dieses Profils. Alle Ausgabenamen durchlaufen weiterhin PortablePath und die Host-Konfliktvorprüfung; Formatbibliotheken erhalten weder Dateipfade noch Entpackberechtigung. Verzeichnisrechte, Eigentümer und Spezialmodi werden nicht wiederhergestellt. Datumsangaben sind Anzeigemetadaten ohne Wiederherstellungsgarantie.
+TAR liest reguläre Dateien, Verzeichnisse, PAX-Pfade, lange GNU-Namen sowie Sparse-Dateien in GNU PAX 0.0, 0.1, 1.0 und im alten GNU-Format. Beim Entpacken werden alle logischen Dateibytes einschließlich der Nullen in Lücken geschrieben. Linux und macOS können symbolische Links zu Zielen innerhalb der Auswahl wiederherstellen. Geräte, FIFOs und unbekannte Typen liegen außerhalb dieses Profils. Alle Ausgabenamen durchlaufen weiterhin PortablePath und die Host-Konfliktvorprüfung; Formatbibliotheken erhalten weder Dateipfade noch Entpackberechtigung. Verzeichnisrechte, Eigentümer und Spezialmodi werden nicht wiederhergestellt. Datumsangaben sind Anzeigemetadaten ohne Wiederherstellungsgarantie.
+
+TAR-Hardlinks werden im Archiv aufgelöst und als eigenständige reguläre Dateien entpackt. Auch die Einzelauswahl verwendet die archivierten Daten des eindeutigen regulären Ziels.
 
 <a name="xdzip-bounded-streaming"></a>
 

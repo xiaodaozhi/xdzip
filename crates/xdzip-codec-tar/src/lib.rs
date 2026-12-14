@@ -1,4 +1,6 @@
 //! Bounded TAR scanning and GZIP composition. Codecs never receive filesystem paths.
+mod delivery;
+mod hardlink;
 mod record;
 mod rewrite;
 mod sparse;
@@ -134,11 +136,14 @@ impl TarCodec {
         limits: ScanLimits,
     ) -> Result<(Vec<Entry>, Box<dyn PayloadReader + 'a>), ScanError> {
         let (rows, offsets) = self.inspect(source, control, limits)?;
-        let reader = Reader {
-            stream: self.stream(source, control, STREAM_LIMIT)?,
-            rows: rows.clone(),
+        let reader = Reader::open(
+            delivery::Source::Borrowed(source),
+            self.filter,
+            control,
+            rows.clone(),
             offsets,
-        };
+            None,
+        )?;
         Ok((rows, Box::new(reader)))
     }
 
@@ -187,14 +192,17 @@ impl TarCodec {
         }
         let (rows, offsets) =
             self.verified_payload(source, snapshot, control, Some(work.clone()))?;
-        Ok(Box::new(Reader {
-            stream: self
-                .stream(source, control, STREAM_LIMIT)
-                .map_err(decode_error)?
-                .with_output_budget(work),
-            rows,
-            offsets,
-        }))
+        Ok(Box::new(
+            Reader::open(
+                delivery::Source::Borrowed(source),
+                self.filter,
+                control,
+                rows,
+                offsets,
+                Some(work),
+            )
+            .map_err(decode_error)?,
+        ))
     }
     /// Own a restricted inner source and share separate preparation/delivery quotas.
     pub fn open_payload_owned<'a>(
@@ -226,17 +234,16 @@ impl TarCodec {
         let (rows, offsets) = self
             .inspect_metered(source.as_mut(), control, limits, Some(preparation))
             .map_err(decode_error)?;
-        let stream = Stream::new_owned(source, control, self.filter, STREAM_LIMIT, STREAM_LIMIT)
-            .map_err(decode_error)?
-            .with_output_budget(delivery);
-        Ok((
+        let reader = Reader::open(
+            delivery::Source::Owned(source),
+            self.filter,
+            control,
             rows.clone(),
-            Box::new(Reader {
-                stream,
-                rows,
-                offsets,
-            }),
-        ))
+            offsets,
+            Some(delivery),
+        )
+        .map_err(decode_error)?;
+        Ok((rows, Box::new(reader)))
     }
 }
 fn skip(stream: &mut Stream<'_>, mut count: u64) -> Result<(), ScanError> {
@@ -260,6 +267,7 @@ trait ScanInput: Read {
 struct PayloadLocation {
     offset: u64,
     sparse: Option<Vec<sparse::Extent>>,
+    referent: Option<usize>,
 }
 
 impl ScanInput for Stream<'_> {
@@ -452,6 +460,7 @@ fn scan(
                         stream.scan_control(),
                         limits,
                     )?;
+                    hardlink::resolve(&mut rows, &mut offsets, stream.scan_control())?;
                     return Ok((rows, offsets));
                 }
                 if tail[..n].iter().any(|b| *b != 0) {
@@ -597,7 +606,7 @@ fn scan(
         if target.is_some() && !matches!(kind, b'1' | b'2') {
             return Err(ScanError::Invalid);
         }
-        let link_target = if kind == b'2' && packed == 0 && !next_special {
+        let link_name = if matches!(kind, b'1' | b'2') && packed == 0 && !next_special {
             let raw = target.unwrap_or_else(|| {
                 let field = &header.0[157..257];
                 let end = field
@@ -613,6 +622,11 @@ fn scan(
             }
         } else {
             None
+        };
+        let (link_target, hard_link_target) = if kind == b'1' {
+            (None, link_name)
+        } else {
+            (link_name, None)
         };
         let size = link_target
             .as_ref()
@@ -642,7 +656,14 @@ fn scan(
         }
         names = names
             .checked_add(name.len())
-            .and_then(|names| names.checked_add(link_target.as_ref().map_or(0, Vec::len)))
+            .and_then(|names| {
+                names.checked_add(
+                    link_target
+                        .as_ref()
+                        .or(hard_link_target.as_ref())
+                        .map_or(0, Vec::len),
+                )
+            })
             .ok_or(ScanError::Limit)?;
         if rows.len() >= limits.entries
             || name.len() > limits.name_bytes
@@ -654,6 +675,7 @@ fn scan(
             || !(matches!(kind, 0 | b'0')
                 || directory
                 || link_target.is_some()
+                || hard_link_target.is_some()
                 || logical.is_some())
             || (directory && size != 0);
         legacy.push(unlabelled);
@@ -670,12 +692,14 @@ fn scan(
         offsets.push(PayloadLocation {
             offset: stream.scan_position(),
             sparse,
+            referent: None,
         });
         rows.push(Entry {
             details: xdzip_codec_api::EntryDetails {
                 rejection: warning.then_some(xdzip_codec_api::EntryRejection::Object),
                 sparse: logical.is_some(),
                 link_target,
+                hard_link_target,
                 attributes: record::number(&header.0[100..108])
                     .ok()
                     .and_then(|mode| u32::try_from(mode).ok())
@@ -730,9 +754,40 @@ impl MetadataCodec for TarCodec {
 }
 struct Reader<'a> {
     stream: Stream<'a>,
+    restart: Option<delivery::Restart<'a>>,
     rows: Vec<Entry>,
     offsets: Vec<PayloadLocation>,
 }
+
+impl<'a> Reader<'a> {
+    fn open(
+        source: delivery::Source<'a>,
+        filter: Filter,
+        control: &'a Cancellation,
+        rows: Vec<Entry>,
+        offsets: Vec<PayloadLocation>,
+        work: Option<Rc<Cell<u64>>>,
+    ) -> Result<Self, ScanError> {
+        let (stream, restart) = if offsets.iter().any(|location| location.referent.is_some()) {
+            let budget = work.unwrap_or_else(|| Rc::new(Cell::new(STREAM_LIMIT)));
+            let restart = delivery::restartable(source, filter, control, budget);
+            (restart()?, Some(restart))
+        } else {
+            let mut stream = source.stream(filter, control)?;
+            if let Some(budget) = work {
+                stream = stream.with_output_budget(budget);
+            }
+            (stream, None)
+        };
+        Ok(Self {
+            stream,
+            restart,
+            rows,
+            offsets,
+        })
+    }
+}
+
 struct PlainPayload<'a> {
     input: PlainInput<'a>,
     rows: Vec<Entry>,
@@ -755,13 +810,26 @@ impl PayloadCodec for TarCodec {
         control: &'a Cancellation,
     ) -> Result<Box<dyn PayloadReader + 'a>, DecodeError> {
         let (rows, offsets) = self.verified_payload(source, snapshot, control, None)?;
-        Ok(Box::new(Reader {
-            stream: self
-                .stream(source, control, STREAM_LIMIT)
-                .map_err(decode_error)?,
-            rows,
-            offsets,
-        }))
+        if self.filter == Filter::Identity
+            && offsets.iter().any(|location| location.referent.is_some())
+        {
+            return Ok(Box::new(PlainPayload {
+                input: PlainInput::new(source, control).map_err(decode_error)?,
+                rows,
+                offsets,
+            }));
+        }
+        Ok(Box::new(
+            Reader::open(
+                delivery::Source::Borrowed(source),
+                self.filter,
+                control,
+                rows,
+                offsets,
+                None,
+            )
+            .map_err(decode_error)?,
+        ))
     }
 }
 impl PayloadReader for Reader<'_> {
@@ -782,7 +850,14 @@ impl PayloadReader for Reader<'_> {
             control.check().map_err(decode_error)?;
             return sink.write_chunk(target);
         }
-        let location = &self.offsets[at];
+        let location = &self.offsets[self.offsets[at].referent.unwrap_or(at)];
+        if self.stream.position() > location.offset {
+            if let Some(error) = self.stream.failure() {
+                return Err(decode_error(error));
+            }
+            let restart = self.restart.as_ref().ok_or(DecodeError::Integrity)?;
+            self.stream = restart().map_err(decode_error)?;
+        }
         let distance = location
             .offset
             .checked_sub(self.stream.position())
@@ -819,7 +894,7 @@ impl PayloadReader for PlainPayload<'_> {
             control.check().map_err(decode_error)?;
             return sink.write_chunk(target);
         }
-        let location = &self.offsets[at];
+        let location = &self.offsets[self.offsets[at].referent.unwrap_or(at)];
         self.input.seek_to(location.offset).map_err(decode_error)?;
         let result = if let Some(extents) = &location.sparse {
             sparse::decode(&mut self.input, extents, entry.size, sink, control)
@@ -874,6 +949,113 @@ mod tests {
             self.0.extend_from_slice(bytes);
             Ok(())
         }
+    }
+
+    fn hard_link_archive(entries: &[(&str, Option<&str>, &[u8])]) -> Vec<u8> {
+        let mut builder = tar::Builder::new(Vec::new());
+        for &(name, target, data) in entries {
+            let mut header = tar::Header::new_ustar();
+            header.set_path(name).unwrap();
+            if let Some(target) = target {
+                header.set_entry_type(tar::EntryType::Link);
+                header.set_link_name(target).unwrap();
+            } else {
+                header.set_entry_type(tar::EntryType::Regular);
+            }
+            header.set_size(data.len() as u64);
+            header.set_cksum();
+            builder.append(&header, data).unwrap();
+        }
+        builder.into_inner().unwrap()
+    }
+
+    #[test]
+    fn tar_hard_links_materialize_forward_and_backward_referents() {
+        let plain = hard_link_archive(&[
+            ("first", Some("copy"), b""),
+            ("middle", None, b"other"),
+            ("folder/target", None, b"expected"),
+            ("copy", Some("./folder/target"), b""),
+        ]);
+        let mut gzip = flate2::write::GzEncoder::new(Vec::new(), Default::default());
+        gzip.write_all(&plain).unwrap();
+        let gzip = gzip.finish().unwrap();
+        let cancel = Cancellation::default();
+        for (filter, bytes) in [(Filter::Identity, &plain), (Filter::Gzip, &gzip)] {
+            let codec = TarCodec { filter };
+            let mut source = Cursor::new(bytes);
+            let entries = codec
+                .scan(&mut source, &cancel, ScanLimits::default())
+                .unwrap();
+            assert!(!entries[0].link && entries[0].payload_supported());
+            assert_eq!(
+                entries[0].details.hard_link_target.as_deref(),
+                Some(b"copy".as_slice())
+            );
+            assert_eq!(entries[0].size, 8);
+            let mut reader = codec.open_payload(&mut source, &entries, &cancel).unwrap();
+            for (row, expected) in
+                entries
+                    .iter()
+                    .zip([b"expected".as_slice(), b"other", b"expected", b"expected"])
+            {
+                let mut sink = Sink(Vec::new());
+                reader.decode(row, &mut sink, &cancel).unwrap();
+                assert_eq!(sink.0, expected);
+            }
+        }
+    }
+
+    #[test]
+    fn tar_hard_links_do_not_resolve_cycles_missing_or_ambiguous_targets() {
+        let plain = hard_link_archive(&[
+            ("first", Some("second"), b""),
+            ("second", Some("first"), b""),
+            ("missing", Some("not-present"), b""),
+            ("ambiguous", Some("repeat"), b""),
+            ("repeat", None, b"one"),
+            ("repeat", None, b"two"),
+        ]);
+        let rows = scan_bytes(plain, false).unwrap();
+        assert!(
+            rows[..4]
+                .iter()
+                .all(|row| row.link && row.warning && !row.payload_supported())
+        );
+        assert!(rows[4..].iter().all(Entry::payload_supported));
+    }
+
+    #[test]
+    fn compressed_tar_hard_link_replay_uses_the_existing_delivery_budget() {
+        let plain = hard_link_archive(&[
+            ("alias", Some("target"), b""),
+            ("earlier", None, b"other"),
+            ("target", None, b"payload"),
+        ]);
+        let mut gzip = flate2::write::GzEncoder::new(Vec::new(), Default::default());
+        gzip.write_all(&plain).unwrap();
+        let cancel = Cancellation::default();
+        let codec = TarCodec {
+            filter: Filter::Gzip,
+        };
+        let delivery = Rc::new(Cell::new(4 * 512 + 7 + 64));
+        let (rows, mut reader) = codec
+            .index_payload_owned(
+                Box::new(Cursor::new(gzip.finish().unwrap())),
+                &cancel,
+                Rc::new(Cell::new(STREAM_LIMIT)),
+                Rc::clone(&delivery),
+            )
+            .unwrap();
+        let mut first = Sink(Vec::new());
+        reader.decode(&rows[0], &mut first, &cancel).unwrap();
+        assert_eq!(first.0, b"payload");
+        assert_eq!(delivery.get(), 64);
+        assert_eq!(
+            reader.decode(&rows[1], &mut Sink(Vec::new()), &cancel),
+            Err(DecodeError::Limit)
+        );
+        assert_eq!(delivery.get(), 0);
     }
 
     #[test]
