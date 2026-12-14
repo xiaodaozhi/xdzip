@@ -33,7 +33,7 @@
 | Compound(MSI) | 受理済み | 内容検証済み `.msi` について読み取り専用 CFB 構造、ストレージ/ストリーム名、制限付き raw ストリームコピー。MSI テーブル、埋め込み CAB の解釈、変換、カスタムアクション、インストールは対象外。 |
 | DAA(1.0) | 対象外 | 製品判断により永久に非対応。検出器、codec、レジストリ、リーダー、ライターは受理しない。 |
 | DEB | 受理済み | 一般的な `ar` エンベロープ、control/data ビュー、受理済み圧縮メンバー。 |
-| EGG | 受理済み | EGG の単一ブロックの Store と raw Deflate は ZipCrypto と AES-128/256 に対応します。 |
+| EGG | 受理済み | EGG は非ソリッドの単一ボリュームで、単一または複数ブロックの Store、raw Deflate、BZip2、AZO、LZMA を ZipCrypto および AES-128/256, LEA-128/256 とともに読み取れます。 |
 | GZ | 受理済み | 連結ストリームと TAR.GZ を含む GZIP メンバー。 |
 | IMG | 候補 | 曖昧なディスクイメージ拡張子。内容による ISO/UDF の受理は汎用 IMG 対応を意味しない。 |
 | ISO | 受理済み | ISO9660/Joliet/Rock Ridge の読み取りと通常の ISO9660 + Joliet データイメージ作成。 |

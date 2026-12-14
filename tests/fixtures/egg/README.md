@@ -11,7 +11,9 @@ The project-owned `bzip2.egg`, `lzma.egg`, and `aes-compressed.egg` inputs use P
 `scripts/generate-egg-lea-fixture.py` writes `lea.egg` with LEA-128 and LEA-256 members for Store, Deflate, BZip2, and LZMA. Each member contains `EGG LEA interoperability input.\n` repeated 64 times. The test password is `fixture-password`. [UnEgg at 9929009c](https://github.com/alkegi/unegg/tree/9929009ca4d010e8cd88bb796f7a1868162026d4) independently extracted and verified all eight plaintext files. The test package uses deterministic salts and remains separate from production encryption.
 
 `scripts/generate-egg-multiblock-fixture.py` builds `multiblock.egg` with
-Store, Deflate, BZip2, and LZMA blocks in each of two files.
+Store, Deflate, BZip2, LZMA and AZO blocks in each of two files. The AZO
+stream combines a stored block with an x86 CALL operand and a range-coded
+block containing one literal and an overlapping match.
 One file uses LEA-256 with a single ciphertext tag and the same fixture
 password. UnEgg at 9929009c extracted both files byte for byte.
 

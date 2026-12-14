@@ -78,7 +78,7 @@ Microsoft Store 版は GitHub とは別に公開され、更新は Microsoft Sto
 | [ARC](docs/ja-JP/engineering/arc-streams.md) | 旧式と新式の Store、方式 3–9、厳密なフレーミング、メンバー全体の CRC-16 | 非対応 | 非対応 |
 | [BH](docs/ja-JP/engineering/bh-containers.md) | `BH 05 07` の通常メンバー、方式 8 の raw Deflate、厳密なサイズ、CRC-32 | 非対応 | 非対応 |
 | [ALZ](docs/ja-JP/engineering/ace-alz-egg-format-sources.md) | Store、raw Deflate と ALZ 版 BZip2 を使う単一ボリュームと分割ボリューム、厳密なサイズ、CRC-32, ZipCrypto | 非対応 | 非対応 |
-| [EGG](docs/ja-JP/engineering/ace-alz-egg-format-sources.md) | EGG は非ソリッドの単一ボリュームで、単一または複数ブロックの Store、raw Deflate、BZip2、LZMA を ZipCrypto および AES-128/256, LEA-128/256 とともに読み取れます。 | 非対応 | 非対応 |
+| [EGG](docs/ja-JP/engineering/ace-alz-egg-format-sources.md) | EGG は非ソリッドの単一ボリュームで、単一または複数ブロックの Store、raw Deflate、BZip2、AZO、LZMA を ZipCrypto および AES-128/256, LEA-128/256 とともに読み取れます。 | 非対応 | 非対応 |
 | [PEA](docs/ja-JP/engineering/disk-image-archive-format-sources.md) | PEA 1.x の単一ボリューム、UTF-8 の名前、PCOMPRESS0–3 に対応します。パスワード付きの AES、Twofish、Serpent の 128 ビットおよび 256 ビット EAX と AES-128 HMAC-SHA1 を読み取れます。三重 EAX は PBKDF2、scrypt、ハイブリッドの鍵導出にも対応します。 | 非対応 | 非対応 |
 | [Compound File (MSI)](docs/ja-JP/engineering/wim-msi-installer-format-sources.md#xdzip-compound-file-and-msi) | ストレージの閲覧、raw ストリームの展開。構造と読み取り可能性の検証 | 非対応 | 非対応 |
 | [NSIS（`.exe`）](docs/ja-JP/engineering/wim-msi-installer-format-sources.md#xdzip-nsis-and-other-sfx) | 静的な `firstheader` メタデータのみ。展開とアーカイブ全体の検証は利用不可 | 非対応 | 非対応 |

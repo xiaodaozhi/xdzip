@@ -29,7 +29,7 @@ The table uses the following meanings. **Admitted** means the current registry, 
 | Compound(MSI) | Admitted | Read-only CFB structure, storage/stream names and bounded raw stream copying for validated `.msi` content. MSI tables, embedded CAB interpretation, transforms, custom actions and installation remain outside the capability. |
 | DAA(1.0) | Excluded | Permanently unsupported by product decision; no detector, codec, registry entry, reader or writer is admitted. |
 | DEB | Admitted | Common `ar` envelope, control/data views and admitted compressed members. |
-| EGG | Admitted | EGG supports ZipCrypto and AES-128/256 with single-block Store and raw Deflate. |
+| EGG | Admitted | EGG reads Store, raw Deflate, BZip2, AZO and LZMA blocks in non-solid single-volume archives, including ZipCrypto and AES-128/256, LEA-128/256 profiles. |
 | GZ | Admitted | GZIP members, including concatenated streams and TAR.GZ. |
 | IMG | Candidate | Ambiguous disk-image suffix. ISO/UDF admission is content based and does not imply generic IMG support. |
 | ISO | Admitted | ISO9660/Joliet/Rock Ridge reading and ordinary ISO9660 + Joliet data-image creation. |

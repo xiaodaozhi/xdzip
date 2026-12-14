@@ -406,7 +406,7 @@
     {
       "id": "egg", "rust_variant": "Egg", "label": "EGG", "container": "egg", "filters": [], "worker_id": null,
       "check_kind": "supported_content", "creation_levels": [],
-      "read_methods": ["store", "deflate", "bzip2", "lzma"], "write_methods": [], "rewrite": false,
+      "read_methods": ["store", "deflate", "bzip2", "azo", "lzma"], "write_methods": [], "rewrite": false,
       "read_encryption": ["zipcrypto", "aes128", "aes256", "lea128", "lea256"], "write_encryption": [], "read_volumes": [], "write_volumes": [],
       "creation_suffixes": [], "shell_mime_types": [],
       "extensions": [

@@ -6,7 +6,8 @@ use xdzip_codec_api::{
     payload::{DecodeError, DecodedSink},
 };
 use xdzip_compression::{
-    Bzip2Reader, Crc32, DeflateReader, LzmaReader, bzip2_memory_required, lzma_memory_required,
+    AzoReader, Bzip2Reader, Crc32, DeflateReader, LzmaReader, bzip2_memory_required,
+    lzma_memory_required,
 };
 use xdzip_crypto::{winzip_aes::AuthenticatedCtr, zip_crypto::ZipCrypto};
 
@@ -128,6 +129,8 @@ pub enum Method {
     Bzip2,
     /// ALZ's DLZ block framing with member-level CRC verification.
     AlzBzip2,
+    /// EGG's AZO v1 stream with sized internal blocks.
+    EggAzo,
     /// EGG's four reserved bytes, five LZMA properties and sized raw stream.
     EggLzma,
 }
@@ -291,6 +294,13 @@ impl<'a> MemberReader<'a> {
             Method::AlzBzip2 => {
                 let reader = Bzip2Reader::new_alz(span, member.packed_size, member.size, 128 << 20)
                     .map_err(io_error)?;
+                drain(reader, self.opened, task, member.size, sink)?
+            }
+            Method::EggAzo => {
+                let reader = AzoReader::new(span, member.packed_size, member.size, || {
+                    check_cancel(self.opened, task).map_err(io::Error::other)
+                })
+                .map_err(io_error)?;
                 drain(reader, self.opened, task, member.size, sink)?
             }
             Method::EggLzma => {

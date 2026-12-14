@@ -29,7 +29,9 @@ ALZ 的 Store、原始 Deflate 和 ALZ 改造 BZip2 支持 ZipCrypto。codec、r
 
 UnEGG 许可写明商业使用需要 ESTsoft 批准，模块可在非商业条件下使用和分发，并禁止用模块开发 EGG 压缩器，同时保留 ESTsoft 的全部权利。因此只能把它作为测试参考，不能复制、链接或作为产品依赖。
 
-EGG 支持非固实普通单卷中的单块或多块 Store、原始 Deflate、BZip2 和 LZMA，含 ZipCrypto 及 AES-128／256、LEA-128／256 配置。 AZO、分卷和固实仍不支持。
+EGG 支持非固实普通单卷中的单块或多块 Store、原始 Deflate、BZip2、AZO 和 LZMA，含 ZipCrypto 及 AES-128／256、LEA-128／256 配置。 分卷和固实仍不支持。
+
+AZO v1 可读原始块和算术编码块，支持 x86 过滤。单块解码最多 64 MiB。
 
 EGG 可解析 UTF-8 和明确声明的 Shift-JIS（932）或 CP949 文件名。相对名称按文件 ID 引用的目录还原。文件名无法解码或父目录无法唯一确定时，条目仍可浏览，解压会拒绝该条目。
 

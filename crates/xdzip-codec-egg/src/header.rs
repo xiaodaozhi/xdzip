@@ -87,7 +87,7 @@ impl Record {
     pub(crate) fn methods_supported(&self) -> bool {
         self.blocks
             .iter()
-            .all(|block| matches!(block.method, 0..=2 | 4))
+            .all(|block| matches!(block.method, 0..=4))
     }
 }
 

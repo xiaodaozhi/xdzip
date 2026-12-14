@@ -33,7 +33,7 @@
 | Compound(MSI) | 已准入 | 對經內容驗證的 `.msi` 提供只讀 CFB 結構、儲存/流名稱和有界原始流複製。MSI 表、內嵌 CAB 解釋、變換、自定義動作和安裝仍不在能力範圍。 |
 | DAA(1.0) | 排除 | 按產品決定永久不支援，不準入探測器、codec、登記、讀取器或寫入器。 |
 | DEB | 已准入 | 普通 `ar` 封裝、control/data 檢視及已准入壓縮成員。 |
-| EGG | 已准入 | EGG 的單區塊 Store 和原始 Deflate 支援 ZipCrypto 及 AES-128／256。 |
+| EGG | 已准入 | EGG 支援非固實普通單卷中的單區塊或多區塊 Store、原始 Deflate、BZip2、AZO 和 LZMA，含 ZipCrypto 及 AES-128／256、LEA-128／256。 |
 | GZ | 已准入 | GZIP 成員，包括串聯流和 TAR.GZ。 |
 | IMG | 候選 | 磁碟映像副檔名含義不唯一，ISO/UDF 按內容准入不代表通用 IMG 支援。 |
 | ISO | 已准入 | 支援 ISO9660、Joliet、Rock Ridge 讀取，以及普通 ISO9660 + Joliet 資料映像建立。 |

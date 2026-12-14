@@ -83,6 +83,8 @@ fn mixed_blocks_validate_crc_layout_and_the_complete_lea_ciphertext() {
         .chain(b"raw deflate block\0".repeat(37))
         .chain(b"BZip2 block\r\n".repeat(51))
         .chain(b"LZMA block\xff".repeat(72))
+        .chain(b"AB\xe8\x17\0\0\0tail".iter().copied())
+        .chain(std::iter::repeat_n(b'Q', 576))
         .collect();
     let decode = |bytes: &[u8], at: usize, password| {
         let rows = EggCodec
@@ -111,7 +113,13 @@ fn mixed_blocks_validate_crc_layout_and_the_complete_lea_ciphertext() {
         Err(DecodeError::Integrity)
     );
 
-    let last = &index.records[0].blocks[3];
+    let last = &index.records[0].blocks[4];
+    assert_eq!(last.method, 3);
+    for relative in [2 + 8, last.packed_size as usize - 1] {
+        damaged = *fixture;
+        damaged[last.offset as usize + relative] ^= 1;
+        assert_eq!(decode(&damaged, 0, None), Err(DecodeError::Integrity));
+    }
     damaged = *fixture;
     damaged[last.offset as usize - 8] ^= 1;
     assert_eq!(decode(&damaged, 0, None), Err(DecodeError::Integrity));

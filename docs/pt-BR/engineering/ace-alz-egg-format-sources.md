@@ -37,7 +37,9 @@ ALZ aceita ZipCrypto com Store, Deflate bruto e BZip2 modificado pelo ALZ. Os te
 
 A licença UnEGG exige aprovação da ESTsoft para uso comercial, restringe a redistribuição a fins não comerciais e proíbe usar o módulo para desenvolver um compactador EGG. A ESTsoft mantém todos os direitos. O módulo serve apenas de referência para testes. Ele não pode ser copiado, vinculado ou usado como dependência do produto.
 
-EGG aceita Store, Deflate bruto, BZip2 e LZMA com um ou vários blocos em um volume não sólido, inclusive com ZipCrypto ou AES-128/256, LEA-128/256. AZO, volumes divididos e arquivos sólidos ficam fora deste perfil.
+EGG aceita Store, Deflate bruto, BZip2, AZO e LZMA com um ou vários blocos em um volume não sólido, inclusive com ZipCrypto ou AES-128/256, LEA-128/256. Volumes divididos e arquivos sólidos ficam fora deste perfil.
+
+AZO v1 aceita blocos sem compressão e com codificação aritmética, incluindo o filtro x86. Cada bloco decodificado tem limite de 64 MiB.
 
 EGG interpreta nomes UTF-8 ou declarados em Shift-JIS (932) ou CP949. Os nomes relativos usam o diretório referenciado pelo ID do arquivo. Se o nome não puder ser decodificado ou o diretório pai não puder ser identificado sem ambiguidade, a entrada continua visível e sua extração é recusada.
 

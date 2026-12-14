@@ -2431,6 +2431,7 @@ void BrowserController::receivePage(const xdzip::reader::Event &event) {
                             : brotli && row.method == 258       ? QStringLiteral("Brotli")
                             : egg && row.method == 1            ? QStringLiteral("Deflate")
                             : egg && row.method == 2            ? QStringLiteral("BZip2")
+                            : egg && row.method == 3            ? QStringLiteral("AZO")
                             : egg && row.method == 4            ? QStringLiteral("LZMA")
                             : egg && row.method == 256          ? qtTrId("archive.method.mixed")
                             : alz && row.method == 1            ? QStringLiteral("BZip2")

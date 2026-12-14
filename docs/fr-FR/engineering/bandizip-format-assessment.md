@@ -33,7 +33,7 @@ Le tableau utilise les sens suivants. **Admis** signifie que le registre actuel,
 | Compound(MSI) | Admis | Structure CFB, noms de stockages/flux et copie bornée de flux bruts en lecture seule pour un contenu `.msi` validé. Tables MSI, interprétation CAB intégré, transformations, actions personnalisées et installation restent hors capacité. |
 | DAA(1.0) | Exclu | Définitivement non pris en charge par décision produit ; aucun détecteur, codec, registre, lecteur ou écrivain n’est admis. |
 | DEB | Admis | Enveloppe `ar` courante, vues control/data et membres comprimés admis. |
-| EGG | Admis | EGG prend en charge ZipCrypto et AES-128/256 pour Store et Deflate brut à bloc unique. |
+| EGG | Admis | EGG prend en charge Store, Deflate brut, BZip2, AZO et LZMA en un ou plusieurs blocs dans un volume non solide, y compris avec ZipCrypto ou AES-128/256, LEA-128/256. |
 | GZ | Admis | Membres GZIP, y compris flux concaténés et TAR.GZ. |
 | IMG | Candidat | Suffixe d’image disque ambigu. L’admission ISO/UDF fondée sur le contenu ne signifie pas une prise en charge générique d’IMG. |
 | ISO | Admis | Lecture ISO9660/Joliet/Rock Ridge et création d’images de données ordinaires ISO9660 + Joliet. |

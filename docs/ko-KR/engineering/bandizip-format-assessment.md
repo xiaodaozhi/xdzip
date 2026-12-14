@@ -33,7 +33,7 @@
 | Compound(MSI) | 허용 | 콘텐츠가 검증된 `.msi`의 읽기 전용 CFB 구조, 스토리지/스트림 이름과 제한된 원시 스트림 복사. MSI 테이블, 포함된 CAB 해석, 변환, 사용자 지정 동작과 설치는 제외. |
 | DAA(1.0) | 제외 | 제품 결정에 따라 영구 미지원. 탐지기, 코덱, 레지스트리 항목, 판독기, 기록기를 허용하지 않음. |
 | DEB | 허용 | 일반 `ar` 엔벨로프, control/data 보기와 허용된 압축 멤버. |
-| EGG | 허용 | EGG의 단일 블록 Store와 raw Deflate는 ZipCrypto 및 AES-128/256을 지원합니다. |
+| EGG | 허용 | EGG는 비솔리드 단일 볼륨의 단일 또는 다중 블록 Store, raw Deflate, BZip2, AZO, LZMA와 ZipCrypto 및 AES-128/256, LEA-128/256을 지원합니다. |
 | GZ | 허용 | 연결된 스트림과 TAR.GZ를 포함한 GZIP 멤버. |
 | IMG | 후보 | 모호한 디스크 이미지 확장자. 콘텐츠 기반 ISO/UDF 허용이 일반 IMG 지원을 뜻하지 않음. |
 | ISO | 허용 | ISO9660/Joliet/Rock Ridge 읽기와 일반 ISO9660 + Joliet 데이터 이미지 생성. |

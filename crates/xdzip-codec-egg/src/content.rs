@@ -107,6 +107,7 @@ impl<'a> Reader<'a> {
                         0 => Method::Store,
                         1 => Method::Deflate,
                         2 => Method::Bzip2,
+                        3 => Method::EggAzo,
                         4 => Method::EggLzma,
                         _ => unreachable!("physical methods have already been admitted"),
                     },

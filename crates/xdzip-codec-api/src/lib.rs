@@ -418,7 +418,7 @@ impl Entry {
                 !self.warning
                     && !self.link
                     && (!self.encrypted || self.password_supported)
-                    && matches!(self.method, 0..=2 | 4 | EGG_MIXED_METHOD)
+                    && matches!(self.method, 0..=4 | EGG_MIXED_METHOD)
             }
             Format::Nsis => false,
             Format::AesCrypt
