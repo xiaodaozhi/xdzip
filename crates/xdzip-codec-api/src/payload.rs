@@ -23,6 +23,16 @@ pub enum DecodeError {
     /// The host rejected an output chunk; inspect its retained error for detail.
     Output,
 }
+impl DecodeError {
+    /// The host may retry the same record with a task password and a fresh sink.
+    /// Decoder implementations must keep cumulative resource use across attempts.
+    pub fn allows_password_retry(self) -> bool {
+        matches!(
+            self,
+            Self::PasswordRequired | Self::WrongPassword | Self::PasswordOrIntegrity
+        )
+    }
+}
 impl std::fmt::Display for DecodeError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(match self {

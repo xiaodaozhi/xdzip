@@ -23,8 +23,8 @@ La tabla usa estos significados. **Admitido** indica que el registro actual, run
 | 7Z | Admitido | Backend 7z independiente en Rust, incluidos los perfiles declarados de contraseña, sólido y volúmenes. |
 | ACE | Excluido | Decisión de producto: abandonar ACE permanentemente; no se añadirán descodificador, detector, sufijo, MIME ni asociación. |
 | AES | Admitido | AES Crypt v0–v3, perfil de contraseña y HMAC; es la envoltura `.aes`, no archivos cifrados arbitrarios. |
-| ALZ | Admitido | Store y Deflate sin procesar ordinarios de un volumen y solo lectura, con tamaños exactos y CRC-32; BZip2 modificado, ZipCrypto y volúmenes divididos quedan fuera. |
-| ARJ | Admitido | Store y métodos 1–4 de solo lectura con encabezados completos, tamaños y CRC-32 de miembros. |
+| ALZ | Admitido | ALZ admite ZipCrypto con Store y Deflate sin envoltura. |
+| ARJ | Admitido | ARJ admite XOR clásico con Store y los métodos del 1 al 4. |
 | BH | Admitido | Miembros ordinarios `BH 05 07` de solo lectura, método 8 Deflate sin procesar, tamaños exactos y CRC-32. Store, cifrado, volúmenes y otros métodos se excluyen. |
 | BIN | Candidato | Extensión ambigua entre disco, ejecutables y datos. Detectar solo un formato interno validado; nunca registrar BIN genérico como descodificador de archivos. |
 | BR | Admitido | Flujo Brotli acotado y perfiles TAR.BR. |
@@ -33,7 +33,7 @@ La tabla usa estos significados. **Admitido** indica que el registro actual, run
 | Compound(MSI) | Admitido | Estructura CFB de solo lectura, nombres de almacenamiento/flujo y copia acotada de flujos sin procesar para contenido `.msi` validado. Tablas MSI, interpretación de CAB integrado, transformaciones, acciones personalizadas e instalación quedan fuera. |
 | DAA(1.0) | Excluido | No compatible permanentemente por decisión de producto; no se admite detector, códec, entrada de registro, lector ni escritor. |
 | DEB | Admitido | Envoltura `ar` común, vistas control/data y miembros comprimidos admitidos. |
-| EGG | Admitido | Store y Deflate sin procesar ordinarios de un volumen, sin cifrar, no sólidos y de solo lectura, con tamaños exactos de bloque y CRC-32; AZO, BZip2, LZMA, cifrado, división y otros perfiles quedan fuera. |
+| EGG | Admitido | EGG admite ZipCrypto y AES-128/256 con Store y Deflate sin envoltura de un solo bloque. |
 | GZ | Admitido | Miembros GZIP, incluidos flujos concatenados y TAR.GZ. |
 | IMG | Candidato | Sufijo ambiguo de imagen de disco. La admisión ISO/UDF por contenido no implica compatibilidad genérica con IMG. |
 | ISO | Admitido | Lectura ISO9660/Joliet/Rock Ridge y creación de imágenes de datos ordinarias ISO9660 + Joliet. |

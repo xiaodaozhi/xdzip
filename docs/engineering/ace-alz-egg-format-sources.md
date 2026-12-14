@@ -18,7 +18,7 @@ The technical record is enough to define block headers, CRCs, stored members and
 - `alz.md` SHA-256 `CBD35E77AB53CFD08C0FF192FA2793438150E4935522608936B1A0942560E237`.
 - The document specifies the ALZ and local-file signatures, variable-width sizes, CRC-32, UTF-8/CP949 names, Store, raw RFC 1951 Deflate and an ALZ-modified BZip2 stream. It also specifies PKWARE traditional encryption and split-volume layout.
 
-ALZ is admitted in xdzip as a conservative read-only product slice: ordinary single-volume, unencrypted Store and raw Deflate with exact CRC/size/termination. The codec, runtime, CLI and association paths are covered by automatic tests. Modified BZip2, ZipCrypto and split volumes require independent complete fixtures and separate resource/security tests. A CC0 document does not by itself prove that every implementation detail is free of third-party patent or trademark obligations.
+ALZ supports ZipCrypto with Store and raw Deflate. The codec, runtime, CLI and association paths are covered by automatic tests. Modified BZip2 and split volumes require independent complete samples and separate resource validation. A CC0 document does not by itself prove that every implementation detail is free of third-party patent or trademark obligations.
 
 ## EGG
 
@@ -29,7 +29,7 @@ ALZ is admitted in xdzip as a conservative read-only product slice: ordinary sin
 
 The UnEGG license says commercial use requires ESTsoft approval, redistribution is non-commercial, and the module cannot be used to develop an EGG compressor. It also states that ESTsoft retains all rights. The module is therefore test-only evidence and cannot be copied, linked, or treated as a product dependency.
 
-The line format is technically separable from the restricted module. xdzip now admits an independently implemented non-encrypted, non-solid single-volume Store/raw-Deflate slice, with exact block sizes and CRC-32 covered by codec, runtime, CLI and association tests. Standard BZip2 and the documented LZMA framing still require separate complete samples and review. AZO, AES/LEA, ZipCrypto, split and solid archives remain outside the current product boundary.
+EGG supports ZipCrypto and AES-128/256 with single-block Store and raw Deflate. xdzip now admits an independently implemented non-encrypted, non-solid single-volume Store/raw-Deflate slice, with exact block sizes and CRC-32 covered by codec, runtime, CLI and association tests. LEA, AZO, BZip2, LZMA, split and solid archives remain outside this profile.
 
 ALZ and EGG independently validate container headers and resolve physical entries against their metadata snapshots. After admission, both use the same bounded reader for Store and raw Deflate. It checks the declared length and CRC-32 and accounts for input, decoded bytes and work across members.
 

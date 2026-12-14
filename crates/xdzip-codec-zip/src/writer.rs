@@ -603,7 +603,9 @@ impl ZipCodec {
                 || actual.warning
                 || actual.link
                 || (expected.directory && actual.encrypted)
-                || (!expected.directory && (!actual.encrypted || !actual.password_supported))
+                || (!expected.directory
+                    && (!actual.password_supported
+                        || actual.details.encryption.as_deref() != Some("AES-256")))
             {
                 return Err(EncodeError::Invalid);
             }

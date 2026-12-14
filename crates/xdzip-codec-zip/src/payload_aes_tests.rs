@@ -1,6 +1,7 @@
 use super::*;
 use std::io::{Cursor, Write};
 use xdzip_codec_api::{MetadataCodec, ScanLimits};
+use zip::unstable::write::FileOptionsExt;
 use zip::{CompressionMethod, write::SimpleFileOptions};
 
 const PASSWORD: &str = "fixture 密码";
@@ -109,6 +110,91 @@ fn aes256_store_deflate_ae1_ae2_empty_and_streaming_descriptors_roundtrip() {
 }
 
 #[test]
+fn aes128_and_aes192_verify_both_ae_versions() {
+    for (salt, name) in [
+        (zip::AesSalt::Aes128([17; 8]), "AES-128"),
+        (zip::AesSalt::Aes192([19; 12]), "AES-192"),
+    ] {
+        for content in [
+            b"small".as_slice(),
+            b"an AE-1 entry with its own CRC".as_slice(),
+        ] {
+            let mut writer = zip::ZipWriter::new_stream(Vec::new());
+            writer
+                .start_file(
+                    "content.txt",
+                    SimpleFileOptions::default()
+                        .compression_method(CompressionMethod::Deflated)
+                        .with_aes_encryption_and_salt(PASSWORD.as_bytes(), salt.clone()),
+                )
+                .unwrap();
+            writer.write_all(content).unwrap();
+            let mut bytes = writer.finish().unwrap().into_inner();
+            let entry = &rows(&bytes)[0];
+            assert!(entry.password_supported);
+            assert_eq!(entry.details.encryption.as_deref(), Some(name));
+            assert_eq!(decode(&bytes, Some(PASSWORD)).unwrap(), content);
+            assert_eq!(
+                decode(&bytes, Some("incorrect")),
+                Err(DecodeError::WrongPassword)
+            );
+            let (_, end) = data_range(&bytes);
+            bytes[end - 1] ^= 1;
+            assert_eq!(decode(&bytes, Some(PASSWORD)), Err(DecodeError::Integrity));
+        }
+    }
+}
+
+#[test]
+fn zipcrypto_streaming_entries_validate_descriptor_and_plaintext() {
+    const CONTENT: &[u8] = b"traditional encryption fixture";
+    for method in [CompressionMethod::Stored, CompressionMethod::Deflated] {
+        let mut writer = zip::ZipWriter::new_stream(Vec::new());
+        writer
+            .start_file(
+                "content.txt",
+                SimpleFileOptions::default()
+                    .compression_method(method)
+                    .with_deprecated_encryption(PASSWORD.as_bytes())
+                    .unwrap(),
+            )
+            .unwrap();
+        writer.write_all(CONTENT).unwrap();
+        let bytes = writer.finish().unwrap().into_inner();
+        let entry = &rows(&bytes)[0];
+        assert_eq!(bytes[6] & 9, 9);
+        assert!(entry.password_supported);
+        assert_eq!(entry.details.encryption.as_deref(), Some("ZipCrypto"));
+        assert_eq!(decode(&bytes, None), Err(DecodeError::PasswordRequired));
+        assert_eq!(decode(&bytes, Some(PASSWORD)).unwrap(), CONTENT);
+        assert!(matches!(
+            decode(&bytes, Some("incorrect")),
+            Err(DecodeError::WrongPassword | DecodeError::PasswordOrIntegrity)
+        ));
+        let (start, end) = data_range(&bytes);
+        let mut corrupted = bytes.clone();
+        corrupted[start + HEADER_LEN] ^= 0xff;
+        assert_eq!(
+            decode(&corrupted, Some(PASSWORD)),
+            Err(DecodeError::PasswordOrIntegrity)
+        );
+        let mut corrupted = bytes.clone();
+        corrupted[end + 4] ^= 1;
+        assert_eq!(
+            decode(&corrupted, Some(PASSWORD)),
+            Err(DecodeError::Integrity)
+        );
+
+        let mut link = bytes;
+        let central = central(&link);
+        link[central + 5] = 3;
+        link[central + 40..central + 42].copy_from_slice(&0o120777u16.to_le_bytes());
+        let entry = &rows(&link)[0];
+        assert!(entry.link && !entry.password_supported);
+    }
+}
+
+#[test]
 fn aes_with_forced_local_zip64_descriptor_keeps_original_width_checks() {
     let mut archive = zip::ZipWriter::new_stream(Vec::new());
     archive
@@ -184,9 +270,9 @@ fn ae2_must_store_zero_crc_and_cannot_hide_bad_original_metadata() {
 }
 
 #[test]
-fn aes256_is_the_only_password_profile_and_descriptors_are_not_skipped() {
+fn unknown_aes_strength_is_rejected_and_descriptors_are_not_skipped() {
     let valid = archive(b"content", CompressionMethod::Stored, true);
-    for strength in [1, 2] {
+    for strength in [0, 4] {
         let mut bytes = valid.clone();
         for is_central in [false, true] {
             let aes = aes_at(&bytes, is_central);

@@ -62,7 +62,7 @@ Microsoft Store 版は GitHub とは別に公開され、更新は Microsoft Sto
 
 | 形式 | 閲覧、展開、検証 | 作成 | 変更 |
 | --- | --- | --- | --- |
-| ZIP および ZIPX/XPI/APK/IPA/CBZ の候補 | Store、Deflate、Deflate64、BZip2、LZMA、XZ。対応する AES-256 と分割プロファイル | Store、Deflate、AES-256、連番ボリュームを使用した ZIP | 表の方式を使う条件適合の ZIP/ZIPX |
+| ZIP および ZIPX/XPI/APK/IPA/CBZ の候補 | Store、Deflate、Deflate64、BZip2、LZMA、XZ。対応する ZipCrypto, AES-128/192/256 と分割プロファイル | Store、Deflate、AES-256、連番ボリュームを使用した ZIP | 表の方式を使う条件適合の ZIP/ZIPX |
 | TAR、TAR.GZ（`.tgz` を含む） | 通常ファイルとディレクトリ | 対応。TAR は圧縮せずに格納 | 条件を満たす通常の単一ファイルアーカイブ |
 | GZIP（`.gz`） | 連結された GZIP メンバーを含む 1 個の論理ファイル。GZIP 内の TAR は TAR ツリーとして表示 | 通常ファイル 1 個、Deflate 0/1/6/9 | 非対応 |
 | BZip2、LZMA Alone、Lzip v1 | ストリームとメモリの上限内で通常ファイル 1 個 | 非対応 | 非対応 |
@@ -74,11 +74,11 @@ Microsoft Store 版は GitHub とは別に公開され、更新は Microsoft Sto
 | DEB | 一般的な ar メンバー、制御データとデータの TAR ビュー、対応する GZIP/XZ/Zstandard/BZip2/LZMA プロファイル | 非対応 | 非対応 |
 | LHA/LZH | ヘッダーレベル 0–3、Store、LH1–LH7、LZS/LZ5、宣言された CRC | LH5 レベル 1/6/9、レベル 2 ヘッダー、通常ファイルとディレクトリ | 項目の CRC を備えた条件適合のレベル 2 アーカイブ |
 | [PMA](docs/ja-JP/engineering/pma-streams.md) | レベル 0 の PM0/PM1/PM2、厳密な CP/M フレーミング、宣言された CRC | 非対応 | 非対応 |
-| [ARJ](docs/ja-JP/engineering/arj-streams.md) | Store と方式 1–4、ヘッダーの検証、メンバー全体の CRC-32 | 非対応 | 非対応 |
+| [ARJ](docs/ja-JP/engineering/arj-streams.md) | Store と方式 1–4、ヘッダーの検証、メンバー全体の CRC-32, XOR | 非対応 | 非対応 |
 | [ARC](docs/ja-JP/engineering/arc-streams.md) | 旧式と新式の Store、方式 3–9、厳密なフレーミング、メンバー全体の CRC-16 | 非対応 | 非対応 |
 | [BH](docs/ja-JP/engineering/bh-containers.md) | `BH 05 07` の通常メンバー、方式 8 の raw Deflate、厳密なサイズ、CRC-32 | 非対応 | 非対応 |
-| [ALZ](docs/ja-JP/engineering/ace-alz-egg-format-sources.md) | Store または raw Deflate を使う通常の単一ボリュームメンバー、厳密なサイズ、CRC-32 | 非対応 | 非対応 |
-| [EGG](docs/ja-JP/engineering/ace-alz-egg-format-sources.md) | Store または raw Deflate を使う非暗号化、非ソリッドの単一ボリュームメンバー、厳密なサイズ、CRC-32 | 非対応 | 非対応 |
+| [ALZ](docs/ja-JP/engineering/ace-alz-egg-format-sources.md) | Store または raw Deflate を使う通常の単一ボリュームメンバー、厳密なサイズ、CRC-32, ZipCrypto | 非対応 | 非対応 |
+| [EGG](docs/ja-JP/engineering/ace-alz-egg-format-sources.md) | EGG の単一ブロックの Store と raw Deflate は ZipCrypto と AES-128/256 に対応します。 | 非対応 | 非対応 |
 | [PEA](docs/ja-JP/engineering/disk-image-archive-format-sources.md) | PEA 1.x の単一ボリューム、UTF-8 の名前、暗号化されていない PCOMPRESS0 のファイルとディレクトリ。オブジェクト、ストリーム、ボリュームの検証は対象外 | 非対応 | 非対応 |
 | [Compound File (MSI)](docs/ja-JP/engineering/wim-msi-installer-format-sources.md#xdzip-compound-file-and-msi) | ストレージの閲覧、raw ストリームの展開。構造と読み取り可能性の検証 | 非対応 | 非対応 |
 | [NSIS（`.exe`）](docs/ja-JP/engineering/wim-msi-installer-format-sources.md#xdzip-nsis-and-other-sfx) | 静的な `firstheader` メタデータのみ。展開とアーカイブ全体の検証は利用不可 | 非対応 | 非対応 |
@@ -93,7 +93,7 @@ Microsoft Store 版は GitHub とは別に公開され、更新は Microsoft Sto
 | UDF | UDF | 非対応 | 非対応 |
 | ZIP SFX | 検証済みの ZIP 自己展開アーカイブ | Windows x64、Store/Deflate、`.sfx.exe` | 非対応 |
 
-- ZIP の AES-256 は内容だけを暗号化します。ファイル名は表示されます。AES-128/192 と従来の ZipCrypto には対応していません。`.zip.001`、PKZIP の `.z01` など関連する命名規則の分割アーカイブを読み取れます。作成時は連番ボリュームを使用します。[パスワード付きアーカイブの展開](docs/ja-JP/engineering/password-extraction.md)と[分割アーカイブを開く](docs/ja-JP/engineering/archive-opening.md)を参照してください。
+- ZIP の読み取りは従来の ZipCrypto と WinZip AES-128/192/256 に対応します。暗号化の対象はファイルの内容で、ファイル名は表示されます。`.zip.001`、PKZIP の `.z01` など関連する命名規則の分割アーカイブを読み取れます。作成時は連番ボリュームを使用します。[パスワード付きアーカイブの展開](docs/ja-JP/engineering/password-extraction.md)と[分割アーカイブを開く](docs/ja-JP/engineering/archive-opening.md)を参照してください。
 - 単独の BZip2、LZMA Alone、Lzip v1 は読み取り専用です。LZMA には内容のチェックサムがないため、構造、サイズ、読み取り可否を検証します。拡張子、項目、メモリー上限、受け入れ条件については[単一ファイルストリームの仕様](docs/ja-JP/engineering/single-file-streams.md)を参照してください。
 - XZ は各ストリームが宣言する内容の検証を行います。None を宣言したストリームの検証は構造と読み取り可否が対象です。ZIPX は表に記載した ZIP 方式に対応し、PPMd、JPEG、WavPack の派生形式には対応しません。ZIP/ZIPX の編集では保持する項目の圧縮データと方式を引き継ぎ、新しい項目は Deflate を使います。
 - 7z の変更ではアーカイブを再構築します。保持する内容と追加する内容には 512 MiB の作業メモリ上限があります。新規作成では入力をストリームで読み取るため、この再構築上限は適用されません。暗号化された ZIP や 7z、および分割された ZIP や 7z は変更できません。[アーカイブの変更](docs/ja-JP/engineering/archive-transfers.md)を参照してください。

@@ -13,6 +13,7 @@ use xdzip_codec_api::payload::{DecodeError, DecodedSink, PayloadCodec, PayloadRe
 use xdzip_codec_api::{Cancellation, Entry, ReadSource, ScanError, ScanLimits};
 use xdzip_codec_stream::xz::XzReader;
 use xdzip_compression::{Bzip2Reader, Crc32, DeflateReader, LzmaReader};
+use xdzip_crypto::zip_crypto::{HEADER_LEN, ZipCrypto};
 
 const BLOCK: usize = 128 * 1024;
 const INPUT_LIMIT: u64 = 20 * 1024 * 1024 * 1024;
@@ -80,10 +81,7 @@ fn matches_snapshot(expected: &Entry, header: &record::Record) -> bool {
         && header.packed_size == expected.packed_size
         && header.method == expected.method
         && header.encrypted() == expected.encrypted
-        && (header.encrypted()
-            && header.method == 99
-            && aes::supported(ExtraFields::new(&header.extra), header.crc))
-            == expected.password_supported
+        && header.password_supported() == expected.password_supported
 }
 impl PayloadCodec for ZipCodec {
     fn open_payload<'a>(
@@ -287,14 +285,21 @@ impl PayloadReader for ZipPayload<'_> {
         if expected.name_bytes() != record.effective_name || !matches_snapshot(expected, central) {
             return Err(DecodeError::Integrity);
         }
-        let profile = if expected.encrypted && expected.method == 99 {
-            Some(aes::profile(ExtraFields::new(&central.extra))?.ok_or(DecodeError::Integrity)?)
-        } else if expected.encrypted || expected.method == 99 {
+        if !expected.encrypted && expected.method == 99 {
             return Err(DecodeError::Unsupported);
+        }
+        let profile = if expected.method == 99 {
+            Some(aes::profile(ExtraFields::new(&central.extra))?.ok_or(DecodeError::Integrity)?)
         } else {
             None
         };
-        let admitted_flags = if profile.is_some() { 0x080f } else { 0x080e };
+        if profile.is_some_and(|profile| profile.version == 2 && central.crc != 0) {
+            return Err(DecodeError::Integrity);
+        }
+        if expected.encrypted && !central.password_supported() {
+            return Err(DecodeError::Unsupported);
+        }
+        let admitted_flags = if expected.encrypted { 0x080f } else { 0x080e };
         if central.flags & !admitted_flags != 0 || (expected.directory && expected.size != 0) {
             return Err(DecodeError::Unsupported);
         }
@@ -310,24 +315,21 @@ impl PayloadReader for ZipPayload<'_> {
             .map_err(read_error)?;
         let mut range = (&mut self.input).take(local.data_end - local.data_start);
         if let Some(profile) = profile {
-            if profile.version == 2 && central.crc != 0 {
-                return Err(DecodeError::Integrity);
-            }
-            let packed = central
-                .packed_size
-                .checked_sub(28)
-                .ok_or(DecodeError::Integrity)?;
+            let packed = profile.compressed_size(central.packed_size)?;
             if profile.method == 0 && expected.size != packed {
                 return Err(DecodeError::Integrity);
             }
             let password = password.ok_or(DecodeError::PasswordRequired)?;
-            let mut plain = aes::AesReader::new(&mut range, central.packed_size, password)?;
+            let mut plain =
+                aes::AesReader::new(&mut range, central.packed_size, password, profile)?;
             {
-                let mut payload: Box<dyn Read + '_> = if profile.method == 0 {
-                    Box::new(&mut plain)
-                } else {
-                    Box::new(DeflateReader::new(&mut plain, packed))
-                };
+                let mut payload = method_reader(
+                    &mut plain,
+                    profile.method,
+                    central.flags,
+                    packed,
+                    central.size,
+                )?;
                 read_to_sink(
                     &mut payload,
                     &mut self.output,
@@ -340,6 +342,50 @@ impl PayloadReader for ZipPayload<'_> {
             plain.finish_auth().map_err(read_error)?;
             if range.limit() != 0 {
                 return Err(DecodeError::Integrity);
+            }
+            return check(control);
+        }
+        if central.zip_crypto() {
+            let packed = central
+                .packed_size
+                .checked_sub(HEADER_LEN as u64)
+                .ok_or(DecodeError::Integrity)?;
+            if central.method == 0 && central.size != packed {
+                return Err(DecodeError::Integrity);
+            }
+            let password = password.ok_or(DecodeError::PasswordRequired)?;
+            let mut header = [0; HEADER_LEN];
+            range.read_exact(&mut header).map_err(read_error)?;
+            let verifier = if central.flags & 8 != 0 {
+                (local.modified_time >> 8) as u8
+            } else {
+                (central.crc >> 24) as u8
+            };
+            let mut cipher = ZipCrypto::new(password.as_bytes(), header, verifier)
+                .ok_or(DecodeError::WrongPassword)?;
+            (|| {
+                let mut payload = method_reader(
+                    cipher.reader(&mut range),
+                    central.method,
+                    central.flags,
+                    packed,
+                    central.size,
+                )?;
+                read_to_sink(
+                    &mut payload,
+                    &mut self.output,
+                    expected.size,
+                    Some(central.crc),
+                    sink,
+                    control,
+                )
+            })()
+            .map_err(|error| match error {
+                DecodeError::Integrity => DecodeError::PasswordOrIntegrity,
+                other => other,
+            })?;
+            if range.limit() != 0 {
+                return Err(DecodeError::PasswordOrIntegrity);
             }
             return check(control);
         }
@@ -438,6 +484,7 @@ pub(crate) struct LocalRecord {
     pub data_end: u64,
     pub end: u64,
     pub extra: Vec<u8>,
+    modified_time: u16,
 }
 fn n16(bytes: &[u8], at: usize) -> u16 {
     u16::from_le_bytes([bytes[at], bytes[at + 1]])
@@ -568,6 +615,7 @@ pub(crate) fn local_record(
         data_end,
         end,
         extra,
+        modified_time: n16(&fixed, 10),
     })
 }
 fn verify_descriptor(

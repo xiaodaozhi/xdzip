@@ -24,7 +24,7 @@ Die technischen Angaben reichen zur Beschreibung von Blockköpfen, CRCs, unkompr
 - SHA-256 von `alz.md` `CBD35E77AB53CFD08C0FF192FA2793438150E4935522608936B1A0942560E237`.
 - Das Dokument beschreibt ALZ- und lokale Dateisignaturen, Größen variabler Breite, CRC-32, UTF-8/CP949-Namen, Store, rohes Deflate nach RFC 1951 und den ALZ-spezifisch geänderten BZip2-Datenstrom. Es beschreibt außerdem klassische PKWARE-Verschlüsselung und die Struktur geteilter Archive.
 
-xdzip erlaubt einen eingeschränkten, schreibgeschützten ALZ-Umfang. Gewöhnliche einteilige Archive dürfen unverschlüsseltes Store und rohes Deflate mit genauer Prüfung von CRC, Größe und Abschluss nutzen. Codec, Laufzeit, CLI und Dateizuordnungen werden automatisiert geprüft. Geändertes BZip2, ZipCrypto und geteilte Volumes benötigen unabhängige vollständige Testdateien und gesonderte Ressourcen- und Sicherheitsprüfungen. Die CC0-Dokumentlizenz belegt keine generelle Freiheit von Patenten oder Markenrechten Dritter an Implementierungsdetails.
+ALZ unterstützt ZipCrypto mit Store und Raw Deflate. Codec, Laufzeit, CLI und Dateizuordnungen werden automatisiert geprüft. Modifiziertes BZip2 und Teilarchive erfordern unabhängig geprüfte vollständige Beispiele und eigene Ressourcentests. Die CC0-Dokumentlizenz belegt keine generelle Freiheit von Patenten oder Markenrechten Dritter an Implementierungsdetails.
 
 <a name="xdzip-egg"></a>
 
@@ -37,7 +37,7 @@ xdzip erlaubt einen eingeschränkten, schreibgeschützten ALZ-Umfang. Gewöhnlic
 
 Die UnEGG-Lizenz verlangt für kommerzielle Nutzung die Zustimmung von ESTsoft, beschränkt die Weitergabe auf nichtkommerzielle Zwecke und verbietet die Entwicklung eines EGG-Kompressors mit dem Modul. ESTsoft behält laut Lizenz alle Rechte. Das Modul dient daher nur als Prüfreferenz. Es darf nicht kopiert, eingebunden oder als Produktabhängigkeit genutzt werden.
 
-Das Dateiformat lässt sich unabhängig vom eingeschränkten Modul implementieren. xdzip unterstützt eine eigene Implementierung von Store und rohem Deflate in einteiligen Archiven ohne Verschlüsselung und Solid-Verarbeitung. Tests für Codec, Laufzeit, CLI und Zuordnungen prüfen exakte Blockgrößen und CRC-32. Standard-BZip2 und die dokumentierten LZMA-Rahmen benötigen eigene vollständige Testdateien und Prüfung. AZO, AES/LEA, ZipCrypto, mehrteilige und Solid-Archive bleiben außerhalb des aktuellen Umfangs.
+EGG unterstützt ZipCrypto und AES-128/256 für Store und Raw Deflate mit einem Block. Tests für Codec, Laufzeit, CLI und Zuordnungen prüfen exakte Blockgrößen und CRC-32. LEA, AZO, BZip2, LZMA, Teilarchive und Solid-Archive liegen außerhalb dieses Profils.
 
 ALZ und EGG prüfen ihre Container-Header unabhängig und gleichen physische Einträge mit dem jeweiligen Metadaten-Snapshot ab. Nach der Zulassung nutzen beide denselben begrenzten Leser für Store und rohes Deflate. Er prüft deklarierte Länge und CRC-32 und erfasst Eingabe, dekodierte Bytes und Aufwand über alle Einträge hinweg.
 

@@ -19,8 +19,8 @@
 | 7Z | 已准入 | 自研 Rust 7z 后端，覆盖已声明的密码、固实和分卷配置。 |
 | ACE | 明确不支持 | 产品决定永久放弃 ACE，不增加解码器、探测器、后缀、MIME 或关联入口。 |
 | AES | 已准入 | AES Crypt 0–3 版、密码和 HMAC 配置；这是 `.aes` 封装，不是任意加密归档。 |
-| ALZ | 已准入 | 只读普通单卷 Store 和原始 Deflate，验证准确尺寸与 CRC-32；改造 BZip2、ZipCrypto 和分卷仍不在准入范围。 |
-| ARJ | 已准入 | 只读 Store 和方法 1–4，完整头部、尺寸和成员 CRC-32。 |
+| ALZ | 已准入 | ALZ 的 Store 和原始 Deflate 支持 ZipCrypto。 |
+| ARJ | 已准入 | ARJ 的 Store 和方法 1–4 支持传统 XOR。 |
 | BH | 已准入 | 只读 `BH 05 07` 普通成员、方法 8 raw Deflate、准确尺寸和 CRC-32，不含 Store、加密、分卷及其他方法。 |
 | BIN | 候选 | 扩展名可能表示磁盘、可执行文件或普通数据，只能在验证内部格式后处理，不能注册通用 BIN 归档解码。 |
 | BR | 已准入 | 有界 Brotli 流和 TAR.BR。 |
@@ -29,7 +29,7 @@
 | Compound(MSI) | 已准入 | 对经内容验证的 `.msi` 提供只读 CFB 结构、存储/流名称和有界原始流复制。MSI 表、内嵌 CAB 解释、变换、自定义动作和安装仍不在能力范围。 |
 | DAA(1.0) | 排除 | 按产品决定永久不支持，不准入探测器、codec、登记、读取器或写入器。 |
 | DEB | 已准入 | 普通 `ar` 封装、control/data 视图及已准入压缩成员。 |
-| EGG | 已准入 | 只读无加密、非固实普通单卷 Store 和原始 Deflate，验证准确块尺寸与 CRC-32；AZO、BZip2、LZMA、加密、分卷和其他配置仍不在范围。 |
+| EGG | 已准入 | EGG 的单块 Store 和原始 Deflate 支持 ZipCrypto 及 AES-128／256。 |
 | GZ | 已准入 | GZIP 成员，包括串联流和 TAR.GZ。 |
 | IMG | 候选 | 磁盘镜像扩展名含义不唯一，ISO/UDF 按内容准入不代表通用 IMG 支持。 |
 | ISO | 已准入 | 支持 ISO9660、Joliet、Rock Ridge 读取，以及普通 ISO9660 + Joliet 数据映像创建。 |

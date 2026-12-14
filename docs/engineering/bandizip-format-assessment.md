@@ -19,8 +19,8 @@ The table uses the following meanings. **Admitted** means the current registry, 
 | 7Z | Admitted | Independent Rust 7z backend, including the declared password, solid and split profiles. |
 | ACE | Excluded | Product decision: permanently abandon ACE support; no decoder, detector, suffix, MIME or association entry will be added. |
 | AES | Admitted | AES Crypt v0–v3, password and HMAC profile; this is the `.aes` envelope, not arbitrary encrypted archives. |
-| ALZ | Admitted | Read-only ordinary single-volume Store and raw Deflate with exact sizes and CRC-32; modified BZip2, ZipCrypto and split volumes remain outside the profile. |
-| ARJ | Admitted | Read-only Store and methods 1–4 with complete headers, sizes and member CRC-32. |
+| ALZ | Admitted | ALZ supports ZipCrypto with Store and raw Deflate. |
+| ARJ | Admitted | ARJ supports classic XOR with Store and methods 1–4. |
 | BH | Admitted | Read-only `BH 05 07` ordinary members, method 8 raw Deflate, exact sizes and CRC-32. Store, encryption, volumes and other methods are excluded. |
 | BIN | Candidate | Extension is ambiguous across disk, executable and data formats. Detect only a validated inner format; never register generic BIN as an archive decoder. |
 | BR | Admitted | Bounded Brotli stream and TAR.BR profiles. |
@@ -29,7 +29,7 @@ The table uses the following meanings. **Admitted** means the current registry, 
 | Compound(MSI) | Admitted | Read-only CFB structure, storage/stream names and bounded raw stream copying for validated `.msi` content. MSI tables, embedded CAB interpretation, transforms, custom actions and installation remain outside the capability. |
 | DAA(1.0) | Excluded | Permanently unsupported by product decision; no detector, codec, registry entry, reader or writer is admitted. |
 | DEB | Admitted | Common `ar` envelope, control/data views and admitted compressed members. |
-| EGG | Admitted | Read-only non-encrypted, non-solid single-volume Store and raw Deflate with exact block sizes and CRC-32; AZO, BZip2, LZMA, encryption, split and other profiles remain outside the scope. |
+| EGG | Admitted | EGG supports ZipCrypto and AES-128/256 with single-block Store and raw Deflate. |
 | GZ | Admitted | GZIP members, including concatenated streams and TAR.GZ. |
 | IMG | Candidate | Ambiguous disk-image suffix. ISO/UDF admission is content based and does not imply generic IMG support. |
 | ISO | Admitted | ISO9660/Joliet/Rock Ridge reading and ordinary ISO9660 + Joliet data-image creation. |

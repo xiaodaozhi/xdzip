@@ -6,6 +6,7 @@ use xdzip_codec_api::{
     payload::{DecodeError, DecodedSink},
 };
 use xdzip_compression::{Crc32, DeflateReader};
+use xdzip_crypto::{winzip_aes::WinZipAes, zip_crypto::ZipCrypto};
 
 const INPUT_LIMIT: u64 = 24 * 1024 * 1024 * 1024;
 const WORK_LIMIT: u64 = 96 * 1024 * 1024 * 1024;
@@ -53,6 +54,33 @@ struct Span<'a> {
     input: &'a mut u64,
     opened: &'a Cancellation,
     task: &'a Cancellation,
+    cipher: Option<&'a mut MemberCipher>,
+}
+
+/// A member's password state and, for AES, its expected ciphertext tag.
+pub enum MemberCipher {
+    /// Traditional encryption, checked by decoded length, termination and CRC.
+    ZipCrypto(ZipCrypto),
+    /// Authenticate the full ciphertext before declaring the member complete.
+    Aes(Box<WinZipAes>, [u8; 10]),
+}
+impl MemberCipher {
+    fn decrypt(&mut self, bytes: &mut [u8]) -> io::Result<()> {
+        match self {
+            Self::ZipCrypto(cipher) => {
+                cipher.decrypt(bytes);
+                Ok(())
+            }
+            Self::Aes(cipher, _) => cipher.decrypt(bytes),
+        }
+    }
+
+    fn finish(self) -> Result<(), DecodeError> {
+        match self {
+            Self::ZipCrypto(_) => Ok(()),
+            Self::Aes(cipher, tag) => cipher.verify(&tag).map_err(io_error),
+        }
+    }
 }
 
 impl Read for Span<'_> {
@@ -80,6 +108,9 @@ impl Read for Span<'_> {
         }
         self.left -= n as u64;
         *self.input -= n as u64;
+        if let Some(cipher) = &mut self.cipher {
+            cipher.decrypt(&mut out[..n])?;
+        }
         Ok(n)
     }
 }
@@ -135,18 +166,37 @@ impl<'a> MemberReader<'a> {
         })
     }
 
-    /// Deliver the selected member and keep the first failure for the reader's lifetime.
+    /// Deliver the selected member and keep terminal failures for the reader's lifetime.
     pub fn decode(
         &mut self,
         member: Result<Member, DecodeError>,
         sink: &mut dyn DecodedSink,
         task: &Cancellation,
     ) -> Result<(), DecodeError> {
+        self.decode_encrypted(member, sink, task, None)
+    }
+
+    /// Decode a payload through the supplied password state.
+    pub fn decode_encrypted(
+        &mut self,
+        member: Result<Member, DecodeError>,
+        sink: &mut dyn DecodedSink,
+        task: &Cancellation,
+        cipher: Option<MemberCipher>,
+    ) -> Result<(), DecodeError> {
         if let Some(error) = self.failure {
             return Err(error);
         }
-        let result = self.deliver(member, sink, task);
-        if let Err(error) = result {
+        let classic = matches!(cipher, Some(MemberCipher::ZipCrypto(_)));
+        let result = self
+            .deliver(member, sink, task, cipher)
+            .map_err(|error| match error {
+                DecodeError::Integrity if classic => DecodeError::PasswordOrIntegrity,
+                other => other,
+            });
+        if let Err(error) = result
+            && !error.allows_password_retry()
+        {
             self.failure = Some(error);
         }
         result
@@ -157,6 +207,7 @@ impl<'a> MemberReader<'a> {
         member: Result<Member, DecodeError>,
         sink: &mut dyn DecodedSink,
         task: &Cancellation,
+        mut cipher: Option<MemberCipher>,
     ) -> Result<(), DecodeError> {
         check_cancel(self.opened, task).map_err(scan_error)?;
         let member = member?;
@@ -166,6 +217,13 @@ impl<'a> MemberReader<'a> {
         let cost = member
             .packed_size
             .checked_add(member.size)
+            .and_then(|cost| {
+                cost.checked_add(if cipher.is_some() {
+                    member.packed_size
+                } else {
+                    0
+                })
+            })
             .ok_or(DecodeError::Limit)?;
         if cost > self.work {
             return Err(DecodeError::Limit);
@@ -182,6 +240,7 @@ impl<'a> MemberReader<'a> {
             input: &mut self.input,
             opened: self.opened,
             task,
+            cipher: cipher.as_mut(),
         };
         let (total, checksum) = match member.method {
             Method::Store => drain(span, self.opened, task, member.size, sink)?,
@@ -196,6 +255,9 @@ impl<'a> MemberReader<'a> {
         };
         if total != member.size || checksum != member.crc32 {
             return Err(DecodeError::Integrity);
+        }
+        if let Some(cipher) = cipher {
+            cipher.finish()?;
         }
         Ok(())
     }

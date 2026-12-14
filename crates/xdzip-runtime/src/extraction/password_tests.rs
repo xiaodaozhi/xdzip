@@ -115,6 +115,75 @@ fn wrong_password(archive: &Archive, index: usize) -> String {
 }
 
 #[test]
+fn unsupported_zip_encryption_is_reported_during_extraction_planning() {
+    let source = Target::new();
+    let target = Target::new();
+    let mut bytes = archive_bytes(&[("file.txt", b"fixture contents", None, false)], 8);
+    let central = read32(&bytes[bytes.len() - 6..]);
+    // Planning uses the advertised encryption profile before reading any payload.
+    bytes[6] |= 0x41;
+    bytes[central + 8] |= 0x41;
+    let archive = generated(&source, &bytes);
+    assert!(archive.rows[0].encrypted && !archive.rows[0].password_supported);
+    assert!(matches!(
+        archive.extraction_job(target.options(), &Cancellation::default()),
+        Err("unsupported_encryption")
+    ));
+    assert_eq!(std::fs::read_dir(&target.0).unwrap().count(), 0);
+}
+
+#[test]
+fn legacy_and_egg_password_prompts_retry_on_the_open_payload_reader() {
+    for (suffix, bytes, contents) in [
+        (
+            "arj",
+            include_bytes!("../../../../tests/fixtures/arj/arj-xor-1.arj").as_slice(),
+            b"ARJ classic encryption fixture 0123456789".repeat(128),
+        ),
+        (
+            "alz",
+            include_bytes!("../../../../tests/fixtures/alz/zipcrypto-store-deflate.alz").as_slice(),
+            b"ALZ ZipCrypto fixture".repeat(50),
+        ),
+        (
+            "egg",
+            include_bytes!("../../../../tests/fixtures/egg/zipcrypto-aes.egg").as_slice(),
+            b"EGG encryption fixture.".repeat(64),
+        ),
+    ] {
+        let source = Target::new();
+        let target = Target::new();
+        let path = source.0.join(format!("fixture.{suffix}"));
+        std::fs::write(&path, bytes).unwrap();
+        let archive = Archive::open(&path, &Cancellation::default()).unwrap();
+        let control = Control::default();
+        let mut prompts = 0;
+        let done = execute(&archive, target.options(), &control, |snapshot| {
+            if let Some(prompt) = &snapshot.password_prompt {
+                let password = if prompts == 0 {
+                    "incorrect"
+                } else {
+                    "fixture-password"
+                };
+                assert_eq!(prompt.retry, prompts != 0);
+                assert!(control.respond_password(prompt.id, secret(password)));
+                prompts += 1;
+            }
+        });
+        assert_eq!(done.status, Status::Succeeded, "{suffix}: {}", done.error);
+        assert_eq!(prompts, 2, "{suffix}");
+        let outputs = std::fs::read_dir(&target.0)
+            .unwrap()
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap();
+        assert_eq!(outputs.len(), archive.rows.len(), "{suffix}");
+        for file in outputs {
+            assert_eq!(std::fs::read(file.path()).unwrap(), contents, "{suffix}");
+        }
+    }
+}
+
+#[test]
 fn extraction_password_policy_is_distinct_and_control_responses_are_single_use() {
     for value in ["", " \t\n\0密码 ", &"x".repeat(MAX_PASSWORD_BYTES)] {
         let password = secret(value);

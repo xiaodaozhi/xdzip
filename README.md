@@ -56,7 +56,7 @@ Use the table to check whether xdzip can open, create or edit an archive. “Mod
 
 | Format | Browse, extract, and check | Create | Modify |
 | --- | --- | --- | --- |
-| ZIP and ZIPX/XPI/APK/IPA/CBZ candidates | Store, Deflate, Deflate64, BZip2, LZMA, XZ; admitted AES-256 and split profiles | ZIP with Store, Deflate, AES-256 and numbered volumes | Eligible ZIP/ZIPX archives using the listed methods |
+| ZIP and ZIPX/XPI/APK/IPA/CBZ candidates | Store, Deflate, Deflate64, BZip2, LZMA, XZ; admitted ZipCrypto, AES-128/192/256 and split profiles | ZIP with Store, Deflate, AES-256 and numbered volumes | Eligible ZIP/ZIPX archives using the listed methods |
 | TAR, TAR.GZ (including `.tgz`) | Regular files and directories | Supported; TAR only packs files | Eligible regular single-file archives |
 | GZIP (`.gz`) | One logical file, including concatenated GZIP members. TAR inside GZIP exposes a TAR tree. | One regular file, Deflate 0/1/6/9 | Not supported |
 | BZip2, LZMA Alone, Lzip v1 | One regular file, within stream and memory limits | Not supported | Not supported |
@@ -68,11 +68,11 @@ Use the table to check whether xdzip can open, create or edit an archive. “Mod
 | DEB | Common ar members, control/data TAR views, admitted GZIP/XZ/Zstandard/BZip2/LZMA profiles | Not supported | Not supported |
 | LHA/LZH | Headers 0–3, Store, LH1–LH7, LZS/LZ5 and declared CRCs | LH5 levels 1/6/9, level-2 headers, regular files/directories | Eligible level-2 archives with member CRCs |
 | [PMA](docs/engineering/pma-streams.md) | Level-0 PM0/PM1/PM2, exact CP/M framing and declared CRCs | Not supported | Not supported |
-| [ARJ](docs/engineering/arj-streams.md) | Store and methods 1–4, validated headers and full member CRC-32 | Not supported | Not supported |
+| [ARJ](docs/engineering/arj-streams.md) | Store and methods 1–4, validated headers and full member CRC-32, XOR | Not supported | Not supported |
 | [ARC](docs/engineering/arc-streams.md) | Old/new Store and methods 3–9, exact framing and full member CRC-16 | Not supported | Not supported |
 | [BH](docs/engineering/bh-containers.md) | `BH 05 07` ordinary members, method 8 raw Deflate, exact sizes and CRC-32 | Not supported | Not supported |
-| [ALZ](docs/engineering/ace-alz-egg-format-sources.md) | Ordinary single-volume members using Store or raw Deflate, exact sizes and CRC-32 | Not supported | Not supported |
-| [EGG](docs/engineering/ace-alz-egg-format-sources.md) | Non-encrypted, non-solid single-volume members using Store or raw Deflate, exact sizes and CRC-32 | Not supported | Not supported |
+| [ALZ](docs/engineering/ace-alz-egg-format-sources.md) | Ordinary single-volume members using Store or raw Deflate, exact sizes and CRC-32, ZipCrypto | Not supported | Not supported |
+| [EGG](docs/engineering/ace-alz-egg-format-sources.md) | EGG supports ZipCrypto and AES-128/256 with single-block Store and raw Deflate. | Not supported | Not supported |
 | [PEA](docs/engineering/disk-image-archive-format-sources.md) | PEA 1.x single-volume, UTF-8 names, unencrypted PCOMPRESS0 stored files/directories; no object, stream or volume checks | Not supported | Not supported |
 | [Compound File (MSI)](docs/engineering/wim-msi-installer-format-sources.md#compound-file-and-msi) | Browse storages and extract raw streams. Check structure and readability. | Not supported | Not supported |
 | [NSIS (`.exe`)](docs/engineering/wim-msi-installer-format-sources.md#nsis-and-other-sfx) | Static `firstheader` metadata only. Extraction and whole-archive testing are unavailable. | Not supported | Not supported |
@@ -87,7 +87,7 @@ Use the table to check whether xdzip can open, create or edit an archive. “Mod
 | UDF | UDF | Not supported | Not supported |
 | ZIP SFX | Validated ZIP self-extracting archives | Windows x64, Store/Deflate, `.sfx.exe` | Not supported |
 
-- ZIP AES-256 encrypts content only; filenames remain visible. AES-128/192 and traditional ZipCrypto are not supported. Split archives can be read using `.zip.001`, PKZIP `.z01`, and related naming conventions; creation uses numbered volumes. See [password extraction](docs/engineering/password-extraction.md) and [opening split archives](docs/engineering/archive-opening.md).
+- ZIP reading supports traditional ZipCrypto and WinZip AES-128/192/256. ZIP encryption protects content, and filenames remain visible. Split archives can be read using `.zip.001`, PKZIP `.z01`, and related naming conventions; creation uses numbered volumes. See [password extraction](docs/engineering/password-extraction.md) and [opening split archives](docs/engineering/archive-opening.md).
 - Standalone BZip2, LZMA Alone and Lzip v1 are read-only. LZMA has no content checksum; testing establishes structure, sizes and readability. See the [stream contract](docs/engineering/single-file-streams.md) for suffixes, members, memory limits and admission.
 - XZ verifies each declared content check; streams declaring None provide structure/readability checks only. ZIPX reading supports the listed ZIP methods; PPMd, JPEG and WavPack variants remain unsupported. Edits retain the compressed data and method of kept ZIP/ZIPX records. New entries use Deflate.
 - Modifying 7z rebuilds the archive, with a 512 MiB working-set limit for retained and added content. New archives use streaming input and are not subject to this rebuild limit. Encrypted and split ZIP and 7z archives cannot be modified. See [archive modification](docs/engineering/archive-transfers.md).

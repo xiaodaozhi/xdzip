@@ -37,6 +37,9 @@ pub(super) static DESCRIPTORS: &[FormatDescriptor] = &[
             "deflate",
         ],
         read_encryption: &[
+            "zipcrypto",
+            "winzip-aes128",
+            "winzip-aes192",
             "winzip-aes256",
         ],
         write_encryption: &[
@@ -788,7 +791,9 @@ pub(super) static DESCRIPTORS: &[FormatDescriptor] = &[
             "arj4",
         ],
         write_methods: &[],
-        read_encryption: &[],
+        read_encryption: &[
+            "arj-xor",
+        ],
         write_encryption: &[],
         read_volumes: &[],
         write_volumes: &[],
@@ -866,7 +871,9 @@ pub(super) static DESCRIPTORS: &[FormatDescriptor] = &[
             "deflate",
         ],
         write_methods: &[],
-        read_encryption: &[],
+        read_encryption: &[
+            "zipcrypto",
+        ],
         write_encryption: &[],
         read_volumes: &[],
         write_volumes: &[],
@@ -890,7 +897,11 @@ pub(super) static DESCRIPTORS: &[FormatDescriptor] = &[
             "deflate",
         ],
         write_methods: &[],
-        read_encryption: &[],
+        read_encryption: &[
+            "zipcrypto",
+            "aes128",
+            "aes256",
+        ],
         write_encryption: &[],
         read_volumes: &[],
         write_volumes: &[],

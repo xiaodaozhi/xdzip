@@ -598,6 +598,7 @@
     "settings.compact": "紧凑",
     "settings.recent": "在本机保留最近文件记录",
     "settings.clearRecent": "清空最近记录",
+    "error.unsupportedEncryption": "所选条目使用了不支持的加密方式。",
     "error.unsupportedLink": "所选链接无法安全还原。仅支持 ZIP 内的安全相对符号链接，目标必须包含在本次解压范围中。硬链接及 Windows 平台上的链接暂不支持。",
     "welcome.opening.note": "正在读取压缩包目录，完成后将显示文件列表。",
     "welcome.opening.progress": "读取进度",

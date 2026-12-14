@@ -39,6 +39,45 @@ impl DecodedSink for Sink {
         Ok(())
     }
 }
+
+#[test]
+fn classic_passwords_decode_every_native_arj_method() {
+    let control = Cancellation::default();
+    let expected = b"ARJ classic encryption fixture 0123456789".repeat(128);
+    for method in 0..=4 {
+        let bytes = fixture(&format!("arj-xor-{method}.arj"));
+        let mut source = Cursor::new(&bytes);
+        let rows = ArjCodec
+            .scan(&mut source, &control, ScanLimits::default())
+            .unwrap();
+        let row = &rows[0];
+        assert_eq!(row.method, method);
+        assert!(row.encrypted && row.payload_supported());
+        assert_eq!(row.details.encryption.as_deref(), Some("ARJ XOR"));
+
+        let decode = |bytes: &[u8], password| {
+            let mut source = Cursor::new(bytes);
+            let mut reader = ArjCodec.open_payload(&mut source, &rows, &control).unwrap();
+            let mut sink = Sink::default();
+            reader.decode_with_password(row, &mut sink, &control, password)?;
+            Ok(sink.0)
+        };
+        assert_eq!(decode(&bytes, None), Err(DecodeError::PasswordRequired));
+        assert_eq!(
+            decode(&bytes, Some("incorrect")),
+            Err(DecodeError::PasswordOrIntegrity)
+        );
+        assert_eq!(decode(&bytes, Some("fixture-password")).unwrap(), expected);
+
+        let index = inspect(&mut source, &control, ScanLimits::default()).unwrap();
+        let mut corrupted = bytes;
+        corrupted[index.records[0].payload_offset as usize] ^= 0xff;
+        assert_eq!(
+            decode(&corrupted, Some("fixture-password")),
+            Err(DecodeError::PasswordOrIntegrity)
+        );
+    }
+}
 #[test]
 fn every_native_method_projects_and_decodes_with_exact_frozen_rows() {
     let cancel = Cancellation::default();
@@ -121,6 +160,7 @@ fn unknown_encrypted_and_special_records_never_gain_payload_authority() {
     }
     index.records[0].kind = 0;
     index.records[0].flags |= 1;
+    index.records[0].extended_flags = 4;
     let rows = project(&index, &cancel, ScanLimits::default()).unwrap();
     assert!(rows[0].encrypted && !rows[0].password_supported && !rows[0].payload_supported());
 }

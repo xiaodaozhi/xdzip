@@ -598,6 +598,7 @@
     "settings.compact": "Kompakt",
     "settings.recent": "Liste zuletzt verwendeter Dateien auf diesem Gerät speichern",
     "settings.clearRecent": "Liste zuletzt verwendeter Dateien leeren",
+    "error.unsupportedEncryption": "Die Auswahl verwendet ein nicht unterstütztes Verschlüsselungsverfahren.",
     "error.unsupportedLink": "Die ausgewählten Links lassen sich nicht sicher wiederherstellen. Unterstützt werden nur relative symbolische ZIP-Links, deren Ziel innerhalb dieser Extraktion liegt. Herausführende, zyklische, verwaiste oder auf Elternordner verweisende Links und Hardlinks werden abgelehnt. Windows stellt keine symbolischen Links wieder her.",
     "welcome.opening.note": "Das Archivverzeichnis wird gelesen. Die Dateiliste erscheint, sobald sie bereit ist.",
     "welcome.opening.progress": "Lesefortschritt",

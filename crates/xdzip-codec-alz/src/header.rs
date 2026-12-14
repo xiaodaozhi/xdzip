@@ -1,12 +1,13 @@
 use std::io::{self, SeekFrom};
 use xdzip_codec_api::{Cancellation, ReadSource, ScanError, ScanLimits};
 use xdzip_codec_deflate_member::source_error;
-use xdzip_crypto::SecretSha256;
+use xdzip_crypto::{SecretSha256, zip_crypto::HEADER_LEN};
 
 const MAX_INPUT: u64 = 24 * 1024 * 1024 * 1024;
 const ALZ_HEADER: [u8; 4] = [0x41, 0x4c, 0x5a, 0x01];
 const LOCAL_HEADER: [u8; 4] = [0x42, 0x4c, 0x5a, 0x01];
 const END_HEADER: [u8; 4] = [0x43, 0x4c, 0x5a, 0x02];
+const CENTRAL_HEADER: [u8; 4] = [0x43, 0x4c, 0x5a, 0x01];
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Record {
@@ -21,11 +22,11 @@ pub struct Record {
     pub attributes: u8,
     pub modified_dos: u32,
     pub directory: bool,
-    pub encrypted: bool,
+    pub encryption_header: Option<[u8; HEADER_LEN]>,
 }
 impl Record {
     pub fn payload_supported(&self) -> bool {
-        !self.directory && !self.encrypted && matches!(self.method, 0 | 2)
+        !self.directory && matches!(self.method, 0 | 2)
     }
 }
 
@@ -133,15 +134,24 @@ pub fn inspect(
     if fixed[..4] != ALZ_HEADER {
         return Err(ScanError::Invalid);
     }
-    let tail_start = size.checked_sub(16).ok_or(ScanError::Invalid)?;
+    let mut signature = [0; 4];
+    input.read(size - 4, &mut signature)?;
+    let standard_end = signature == END_HEADER;
+    let tail_start = if standard_end {
+        size
+    } else {
+        size.checked_sub(16).ok_or(ScanError::Invalid)?
+    };
     if tail_start < 12 {
         return Err(ScanError::Invalid);
     }
-    let mut tail = [0u8; 16];
-    input.read(tail_start, &mut tail)?;
-    let comment_size = u64::from(dword(&tail[4..8]));
-    if comment_size > tail_start.saturating_sub(8) {
-        return Err(ScanError::Invalid);
+    if !standard_end {
+        let mut tail = [0u8; 16];
+        input.read(tail_start, &mut tail)?;
+        let comment_size = u64::from(dword(&tail[4..8]));
+        if comment_size > tail_start.saturating_sub(8) {
+            return Err(ScanError::Invalid);
+        }
     }
     let mut records = Vec::new();
     let mut at = 8u64;
@@ -154,6 +164,12 @@ pub fn inspect(
                 return Err(ScanError::Invalid);
             }
             break;
+        }
+        if sig == CENTRAL_HEADER && standard_end && at + 20 == tail_start {
+            let mut central_fields = [0; 12];
+            input.read(at + 4, &mut central_fields)?;
+            at += 16;
+            continue;
         }
         if sig != LOCAL_HEADER {
             return Err(ScanError::Invalid);
@@ -208,9 +224,23 @@ pub fn inspect(
         if names > limits.total_name_bytes.min(16 * 1024 * 1024) {
             return Err(ScanError::Limit);
         }
-        let payload_offset = name_at
+        let mut payload_offset = name_at
             .checked_add(name_len as u64)
             .ok_or(ScanError::Invalid)?;
+        let encryption_header = if encrypted {
+            if width == 0
+                || attribute & 0x10 != 0
+                || payload_offset + HEADER_LEN as u64 > tail_start
+            {
+                return Err(ScanError::Invalid);
+            }
+            let mut header = [0; HEADER_LEN];
+            input.read(payload_offset, &mut header)?;
+            payload_offset += HEADER_LEN as u64;
+            Some(header)
+        } else {
+            None
+        };
         let end = payload_offset
             .checked_add(packed_size)
             .ok_or(ScanError::Invalid)?;
@@ -233,7 +263,7 @@ pub fn inspect(
             attributes: attribute,
             modified_dos,
             directory: attribute & 0x10 != 0 || width == 0,
-            encrypted,
+            encryption_header,
         });
         at = end;
     }

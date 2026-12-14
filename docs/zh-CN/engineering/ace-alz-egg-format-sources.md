@@ -18,7 +18,7 @@
 - `alz.md` SHA-256 为 `CBD35E77AB53CFD08C0FF192FA2793438150E4935522608936B1A0942560E237`。
 - 资料定义 ALZ 和本地文件签名、可变宽度尺寸、CRC-32、UTF-8/CP949 名称、Store、原始 RFC 1951 Deflate 和 ALZ 改造的 BZip2 流，也定义 PKWARE 传统加密和分卷布局。
 
-ALZ 已在 xdzip 中准入保守的只读产品切片：普通单卷、无加密的 Store 和原始 Deflate，要求准确 CRC、尺寸和物理结束。codec、runtime、CLI 和关联入口均有自动化验证。改造 BZip2、ZipCrypto 和分卷需要独立完整样本以及单独的资源和安全检查。CC0 文档本身不能证明所有实现细节都没有第三方专利或商标义务。
+ALZ 的 Store 和原始 Deflate 支持 ZipCrypto。codec、runtime、CLI 和关联入口均有自动化验证。改造 BZip2 和分卷须有独立完整样本及单独的资源验证。CC0 文档本身不能证明所有实现细节都没有第三方专利或商标义务。
 
 ## EGG
 
@@ -29,7 +29,7 @@ ALZ 已在 xdzip 中准入保守的只读产品切片：普通单卷、无加密
 
 UnEGG 许可写明商业使用需要 ESTsoft 批准，模块可在非商业条件下使用和分发，并禁止用模块开发 EGG 压缩器，同时保留 ESTsoft 的全部权利。因此只能把它作为测试参考，不能复制、链接或作为产品依赖。
 
-线格式与受限模块在技术上可以分离。xdzip 现在已独立实现并准入无加密、非固实普通单卷 Store/raw Deflate 切片，codec、runtime、CLI 和关联测试覆盖准确块尺寸与 CRC-32。标准 BZip2 和文档定义的 LZMA 封装仍需独立完整样本和复核。AZO、AES/LEA、ZipCrypto、分卷和固实配置继续排除在当前产品边界外。
+EGG 的单块 Store 和原始 Deflate 支持 ZipCrypto 及 AES-128／256。当前配置限定为普通单卷、非固实的 Store 和原始 Deflate。LEA、AZO、BZip2、LZMA、分卷和固实仍不支持。
 
 ALZ 和 EGG 分别验证容器头，并按各自的元数据快照确认物理条目。条目通过准入后，Store 和原始 Deflate 共用有界读取器，校验声明的长度及 CRC-32，并累计计量各条目的输入、解码字节和工作量。
 

@@ -364,17 +364,26 @@ impl Entry {
                 !self.warning && !self.link && !self.encrypted && matches!(self.method, 0..=2)
             }
             Format::Arj => {
-                !self.warning && !self.link && !self.encrypted && matches!(self.method, 0..=4)
+                !self.warning
+                    && !self.link
+                    && (!self.encrypted || self.password_supported)
+                    && matches!(self.method, 0..=4)
             }
             Format::Arc => {
                 !self.warning && !self.link && !self.encrypted && matches!(self.method, 1..=9)
             }
             Format::Bh => !self.warning && !self.link && !self.encrypted && self.method == 8,
             Format::Alz => {
-                !self.warning && !self.link && !self.encrypted && matches!(self.method, 0 | 2)
+                !self.warning
+                    && !self.link
+                    && (!self.encrypted || self.password_supported)
+                    && matches!(self.method, 0 | 2)
             }
             Format::Egg => {
-                !self.warning && !self.link && !self.encrypted && matches!(self.method, 0 | 1)
+                !self.warning
+                    && !self.link
+                    && (!self.encrypted || self.password_supported)
+                    && matches!(self.method, 0 | 1)
             }
             Format::Nsis => false,
             Format::AesCrypt

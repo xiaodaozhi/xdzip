@@ -588,6 +588,7 @@
     "settings.compact": "좁게",
     "settings.recent": "최근 파일을 이 기기에 기록",
     "settings.clearRecent": "최근 파일 목록 지우기",
+    "error.unsupportedEncryption": "선택한 항목에 지원하지 않는 암호화 방식이 사용되었습니다.",
     "error.unsupportedLink": "선택한 링크를 안전하게 복원할 수 없습니다. 이번 압축 풀기 범위 안의 대상을 가리키는 ZIP 상대 심볼릭 링크만 지원합니다. 범위 밖의 대상을 가리키는 링크, 순환 링크, 끊어진 링크, 상위 폴더를 참조하는 링크 및 하드 링크는 거부됩니다. Windows에서는 심볼릭 링크를 복원하지 않습니다.",
     "welcome.opening.note": "압축 파일의 디렉터리를 읽는 중입니다. 준비되면 파일 목록이 표시됩니다.",
     "welcome.opening.progress": "읽기 진행률",

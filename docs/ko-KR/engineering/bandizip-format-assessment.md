@@ -23,8 +23,8 @@
 | 7Z | 허용 | 선언된 암호, 솔리드, 분할 프로필을 포함하는 독립 Rust 7z 백엔드. |
 | ACE | 제외 | 제품 결정으로 ACE 지원을 영구 포기하며 디코더, 탐지기, 확장자, MIME 또는 연결 항목을 추가하지 않음. |
 | AES | 허용 | AES Crypt v0–v3, 암호 및 HMAC 프로필. 임의의 암호화 압축 파일이 아닌 `.aes` 엔벨로프. |
-| ALZ | 허용 | 일반 단일 볼륨 Store와 raw Deflate를 읽기 전용으로 지원하고 정확한 크기와 CRC-32 검증. 변경된 BZip2, ZipCrypto, 분할 볼륨은 제외. |
-| ARJ | 허용 | 전체 헤더, 크기, 멤버 CRC-32를 검증하는 읽기 전용 Store와 방식 1–4. |
+| ALZ | 허용 | ALZ의 Store와 raw Deflate는 ZipCrypto를 지원합니다. |
+| ARJ | 허용 | ARJ의 Store와 방식 1–4는 기존 XOR을 지원합니다. |
 | BH | 허용 | 일반 `BH 05 07` 멤버, 방식 8 raw Deflate, 정확한 크기와 CRC-32를 읽기 전용으로 지원. Store, 암호화, 분할과 다른 방식은 제외. |
 | BIN | 후보 | 디스크, 실행 파일, 데이터에 걸쳐 모호한 확장자. 검증된 내부 형식만 탐지하며 일반 BIN을 압축 디코더로 등록하지 않음. |
 | BR | 허용 | 제한된 Brotli 스트림과 TAR.BR 프로필. |
@@ -33,7 +33,7 @@
 | Compound(MSI) | 허용 | 콘텐츠가 검증된 `.msi`의 읽기 전용 CFB 구조, 스토리지/스트림 이름과 제한된 원시 스트림 복사. MSI 테이블, 포함된 CAB 해석, 변환, 사용자 지정 동작과 설치는 제외. |
 | DAA(1.0) | 제외 | 제품 결정에 따라 영구 미지원. 탐지기, 코덱, 레지스트리 항목, 판독기, 기록기를 허용하지 않음. |
 | DEB | 허용 | 일반 `ar` 엔벨로프, control/data 보기와 허용된 압축 멤버. |
-| EGG | 허용 | 암호화되지 않고 솔리드가 아닌 일반 단일 볼륨 Store와 raw Deflate를 읽기 전용으로 지원하고 정확한 블록 크기와 CRC-32 검증. AZO, BZip2, LZMA, 암호화, 분할 및 다른 프로필은 제외. |
+| EGG | 허용 | EGG의 단일 블록 Store와 raw Deflate는 ZipCrypto 및 AES-128/256을 지원합니다. |
 | GZ | 허용 | 연결된 스트림과 TAR.GZ를 포함한 GZIP 멤버. |
 | IMG | 후보 | 모호한 디스크 이미지 확장자. 콘텐츠 기반 ISO/UDF 허용이 일반 IMG 지원을 뜻하지 않음. |
 | ISO | 허용 | ISO9660/Joliet/Rock Ridge 읽기와 일반 ISO9660 + Joliet 데이터 이미지 생성. |

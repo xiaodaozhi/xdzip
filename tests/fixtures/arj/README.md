@@ -16,6 +16,10 @@ Actual methods are 17 Store, six method 1, six method 2, six method 3 and five m
 
 Run `python scripts/generate-arj-fixtures.py --check` with the fixed references installed in the paths used by the script. It rebuilds the inputs independently, compares every archive byte and generated Rust descriptor, and verifies the set identity. For all 40 archives sorted by UTF-8 filename, SHA-256 over each filename, zero byte and complete archive is `9797b39865134962b6caa1a4ae0c2a546e108410f7f589ec14e5f54aa85ef93d`. Generated reports, original tool outputs and diagnostics remain under build/review/format-expansion.
 
+## Classic password samples
+
+The five `arj-xor-0.arj` through `arj-xor-4.arj` files exercise native ARJ methods 0–4 with classic XOR encryption. Create `garble.txt` from 128 repetitions of the ASCII bytes `ARJ classic encryption fixture 0123456789` with no separators. For each method number, run the pinned Win32 reference above using `arj a -m<number> -gfixture-password arj-xor-<number>.arj garble.txt`. Check with `arj t -gfixture-password arj-xor-<number>.arj`. Keep the original modifier and ciphertext. Time-derived headers can differ when regenerated. These samples are separate from the forty normalized, unencrypted inputs.
+
 ## Authored metadata profiles
 
 Container tests derive bounded metadata profiles from the owned method-1 phrase or empty Store archive, update base-header CRCs and preserve packed content. Canonical complete-input SHA-256 values bind those test constructions to independently read inputs:

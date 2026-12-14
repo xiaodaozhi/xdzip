@@ -62,7 +62,7 @@ Le tableau indique si xdzip peut ouvrir, créer ou modifier une archive. « Modi
 
 | Format | Parcourir, extraire et vérifier | Créer | Modifier |
 | --- | --- | --- | --- |
-| ZIP et fichiers candidats ZIPX/XPI/APK/IPA/CBZ | Store, Deflate, Deflate64, BZip2, LZMA, XZ. Profils AES-256 et multivolumes admis | ZIP avec Store, Deflate, AES-256 et volumes numérotés | Archives ZIP/ZIPX admissibles utilisant les méthodes indiquées |
+| ZIP et fichiers candidats ZIPX/XPI/APK/IPA/CBZ | Store, Deflate, Deflate64, BZip2, LZMA, XZ. Profils ZipCrypto, AES-128/192/256 et multivolumes admis | ZIP avec Store, Deflate, AES-256 et volumes numérotés | Archives ZIP/ZIPX admissibles utilisant les méthodes indiquées |
 | TAR, TAR.GZ (dont `.tgz`) | Fichiers ordinaires et dossiers | Pris en charge. TAR archive les fichiers sans compression | Archives ordinaires en un seul fichier admissibles |
 | GZIP (`.gz`) | Un fichier logique, y compris les membres GZIP concaténés. Un TAR dans GZIP expose son arborescence TAR | Un fichier ordinaire, Deflate 0/1/6/9 | Non pris en charge |
 | BZip2, LZMA Alone, Lzip v1 | Un fichier ordinaire, dans les limites du flux et de la mémoire | Non pris en charge | Non pris en charge |
@@ -74,11 +74,11 @@ Le tableau indique si xdzip peut ouvrir, créer ou modifier une archive. « Modi
 | DEB | Membres ar courants, vues TAR du contrôle et des données, profils GZIP/XZ/Zstandard/BZip2/LZMA admis | Non pris en charge | Non pris en charge |
 | LHA/LZH | En-têtes de niveaux 0–3, Store, LH1–LH7, LZS/LZ5 et CRC déclarés | LH5, niveaux 1/6/9. En-têtes de niveau 2, fichiers ordinaires et dossiers | Archives admissibles de niveau 2 dotées de CRC par entrée |
 | [PMA](docs/fr-FR/engineering/pma-streams.md) | Niveau 0, PM0/PM1/PM2, structure CP/M exacte et CRC déclarés | Non pris en charge | Non pris en charge |
-| [ARJ](docs/fr-FR/engineering/arj-streams.md) | Store et méthodes 1–4, en-têtes validés et CRC-32 complet du membre | Non pris en charge | Non pris en charge |
+| [ARJ](docs/fr-FR/engineering/arj-streams.md) | Store et méthodes 1–4, en-têtes validés et CRC-32 complet du membre, XOR | Non pris en charge | Non pris en charge |
 | [ARC](docs/fr-FR/engineering/arc-streams.md) | Ancienne et nouvelle variantes de Store, méthodes 3–9, structure exacte et CRC-16 complet du membre | Non pris en charge | Non pris en charge |
 | [BH](docs/fr-FR/engineering/bh-containers.md) | Membres ordinaires `BH 05 07`, méthode 8 Deflate brut, tailles exactes et CRC-32 | Non pris en charge | Non pris en charge |
-| [ALZ](docs/fr-FR/engineering/ace-alz-egg-format-sources.md) | Membres ordinaires à volume unique, Store ou Deflate brut, tailles exactes et CRC-32 | Non pris en charge | Non pris en charge |
-| [EGG](docs/fr-FR/engineering/ace-alz-egg-format-sources.md) | Membres à volume unique non chiffrés et non solides, Store ou Deflate brut, tailles exactes et CRC-32 | Non pris en charge | Non pris en charge |
+| [ALZ](docs/fr-FR/engineering/ace-alz-egg-format-sources.md) | Membres ordinaires à volume unique, Store ou Deflate brut, tailles exactes et CRC-32, ZipCrypto | Non pris en charge | Non pris en charge |
+| [EGG](docs/fr-FR/engineering/ace-alz-egg-format-sources.md) | EGG prend en charge ZipCrypto et AES-128/256 pour Store et Deflate brut à bloc unique. | Non pris en charge | Non pris en charge |
 | [PEA](docs/fr-FR/engineering/disk-image-archive-format-sources.md) | PEA 1.x à volume unique, noms UTF-8, fichiers et dossiers PCOMPRESS0 stockés sans chiffrement. Aucun contrôle d’objet, de flux ou de volume | Non pris en charge | Non pris en charge |
 | [Compound File (MSI)](docs/fr-FR/engineering/wim-msi-installer-format-sources.md#xdzip-compound-file-and-msi) | Parcours des stockages et extraction des flux bruts. Contrôle de la structure et de la lisibilité | Non pris en charge | Non pris en charge |
 | [NSIS (`.exe`)](docs/fr-FR/engineering/wim-msi-installer-format-sources.md#xdzip-nsis-and-other-sfx) | Métadonnées statiques `firstheader` uniquement. Extraction et vérification de toute l’archive indisponibles | Non pris en charge | Non pris en charge |
@@ -93,7 +93,7 @@ Le tableau indique si xdzip peut ouvrir, créer ou modifier une archive. « Modi
 | UDF | UDF | Non pris en charge | Non pris en charge |
 | ZIP SFX | Archives ZIP auto-extractibles validées | Windows x64, Store/Deflate, `.sfx.exe` | Non pris en charge |
 
-- Dans un ZIP AES-256, seul le contenu est chiffré. Les noms restent visibles. AES-128/192 et ZipCrypto traditionnel ne sont pas pris en charge. La lecture accepte les volumes `.zip.001`, PKZIP `.z01` et les conventions associées. La création utilise des volumes numérotés. Consultez [l’extraction avec mot de passe](docs/fr-FR/engineering/password-extraction.md) et [l’ouverture des archives multivolumes](docs/fr-FR/engineering/archive-opening.md).
+- La lecture des ZIP prend en charge ZipCrypto classique et WinZip AES-128/192/256. Le chiffrement couvre le contenu des fichiers, dont les noms restent visibles. La lecture accepte les volumes `.zip.001`, PKZIP `.z01` et les conventions associées. La création utilise des volumes numérotés. Consultez [l’extraction avec mot de passe](docs/fr-FR/engineering/password-extraction.md) et [l’ouverture des archives multivolumes](docs/fr-FR/engineering/archive-opening.md).
 - Les flux BZip2, LZMA Alone et Lzip v1 autonomes sont en lecture seule. LZMA ne fournit pas de somme de contrôle du contenu. Le contrôle porte sur la structure, les tailles et la lisibilité. Voir [contrat des flux à un seul fichier](docs/fr-FR/engineering/single-file-streams.md) pour les suffixes, les entrées, la mémoire et les conditions d’admission.
 - XZ exécute chaque contrôle déclaré par le flux. Les flux déclarant None ne permettent de contrôler que la structure et la lisibilité. ZIPX lit les méthodes ZIP du tableau. Les variantes PPMd, JPEG et WavPack restent exclues. La modification conserve les données compressées et la méthode des entrées ZIP/ZIPX gardées. Les nouvelles entrées utilisent Deflate.
 - La modification d’un 7z reconstruit l’archive. La mémoire de travail pour les données conservées et ajoutées est limitée à 512 MiB. Les nouvelles archives lisent les données en continu et ne sont pas soumises à cette limite de reconstruction. La modification des ZIP et 7z est indisponible si l’archive est chiffrée ou multivolume. Voir la [modification des archives](docs/fr-FR/engineering/archive-transfers.md).

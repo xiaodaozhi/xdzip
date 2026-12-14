@@ -598,6 +598,7 @@
     "settings.compact": "Compact",
     "settings.recent": "Keep recent files on this device",
     "settings.clearRecent": "Clear recent files",
+    "error.unsupportedEncryption": "The selection uses an unsupported encryption method.",
     "error.unsupportedLink": "The selected links cannot be safely restored. Only relative ZIP symbolic links resolving within this extraction are supported. Escaping, cyclic, dangling, parent-relative and hard links are refused. Symbolic links are not restored on Windows.",
     "welcome.opening.note": "Reading the archive directory. The file list will appear when ready.",
     "welcome.opening.progress": "Read progress",

@@ -62,7 +62,7 @@ Die Tabelle zeigt, welche Archive xdzip öffnen, erstellen und ändern kann. „
 
 | Format | Durchsuchen, entpacken und prüfen | Erstellen | Ändern |
 | --- | --- | --- | --- |
-| ZIP und mögliche ZIP-Dateien mit den Endungen ZIPX/XPI/APK/IPA/CBZ | Store, Deflate, Deflate64, BZip2, LZMA, XZ sowie unterstützte AES-256- und Teilarchivprofile | ZIP mit Store, Deflate, AES-256 und nummerierten Teilen | Geeignete ZIP/ZIPX-Archive mit den aufgeführten Verfahren |
+| ZIP und mögliche ZIP-Dateien mit den Endungen ZIPX/XPI/APK/IPA/CBZ | Store, Deflate, Deflate64, BZip2, LZMA, XZ sowie unterstützte ZipCrypto, AES-128/192/256- und Teilarchivprofile | ZIP mit Store, Deflate, AES-256 und nummerierten Teilen | Geeignete ZIP/ZIPX-Archive mit den aufgeführten Verfahren |
 | TAR, TAR.GZ (einschließlich `.tgz`) | Reguläre Dateien und Ordner | Unterstützt. TAR packt nur, ohne zu komprimieren | Geeignete gewöhnliche Archive aus einer Datei |
 | GZIP (`.gz`) | Eine logische Datei, auch bei verketteten GZIP-Teilen. TAR in GZIP zeigt den TAR-Verzeichnisbaum | Eine reguläre Datei, Deflate 0/1/6/9 | Nicht unterstützt |
 | BZip2, LZMA Alone, Lzip v1 | Eine reguläre Datei innerhalb der Datenstrom- und Speichergrenzen | Nicht unterstützt | Nicht unterstützt |
@@ -74,11 +74,11 @@ Die Tabelle zeigt, welche Archive xdzip öffnen, erstellen und ändern kann. „
 | DEB | Übliche ar-Mitglieder, TAR-Ansichten für Steuerung und Daten, unterstützte GZIP/XZ/Zstandard/BZip2/LZMA-Profile | Nicht unterstützt | Nicht unterstützt |
 | LHA/LZH | Headerstufen 0–3, Store, LH1–LH7, LZS/LZ5 und deklarierte CRCs | LH5-Stufen 1/6/9, Headerstufe 2, reguläre Dateien und Ordner | Geeignete Archive mit Headerstufe 2 und CRC je Eintrag |
 | [PMA](docs/de-DE/engineering/pma-streams.md) | Stufe 0 mit PM0/PM1/PM2, genaue CP/M-Struktur und deklarierte CRCs | Nicht unterstützt | Nicht unterstützt |
-| [ARJ](docs/de-DE/engineering/arj-streams.md) | Store und Methoden 1–4, geprüfte Header und vollständige CRC-32 der Mitglieder | Nicht unterstützt | Nicht unterstützt |
+| [ARJ](docs/de-DE/engineering/arj-streams.md) | Store und Methoden 1–4, geprüfte Header und vollständige CRC-32 der Mitglieder, XOR | Nicht unterstützt | Nicht unterstützt |
 | [ARC](docs/de-DE/engineering/arc-streams.md) | Alte und neue Store-Varianten, Methoden 3–9, genaue Struktur und vollständige CRC-16 der Mitglieder | Nicht unterstützt | Nicht unterstützt |
 | [BH](docs/de-DE/engineering/bh-containers.md) | Gewöhnliche `BH 05 07`-Mitglieder, Methode 8 Raw Deflate, genaue Größen und CRC-32 | Nicht unterstützt | Nicht unterstützt |
-| [ALZ](docs/de-DE/engineering/ace-alz-egg-format-sources.md) | Gewöhnliche Mitglieder eines Einzelvolumens mit Store oder Raw Deflate, genaue Größen und CRC-32 | Nicht unterstützt | Nicht unterstützt |
-| [EGG](docs/de-DE/engineering/ace-alz-egg-format-sources.md) | Unverschlüsselte, nicht solide Mitglieder eines Einzelvolumens mit Store oder Raw Deflate, genaue Größen und CRC-32 | Nicht unterstützt | Nicht unterstützt |
+| [ALZ](docs/de-DE/engineering/ace-alz-egg-format-sources.md) | Gewöhnliche Mitglieder eines Einzelvolumens mit Store oder Raw Deflate, genaue Größen und CRC-32, ZipCrypto | Nicht unterstützt | Nicht unterstützt |
+| [EGG](docs/de-DE/engineering/ace-alz-egg-format-sources.md) | EGG unterstützt ZipCrypto und AES-128/256 für Store und Raw Deflate mit einem Block. | Nicht unterstützt | Nicht unterstützt |
 | [PEA](docs/de-DE/engineering/disk-image-archive-format-sources.md) | PEA 1.x mit einem Volumen, UTF-8-Namen, unverschlüsselte gespeicherte PCOMPRESS0-Dateien und -Ordner. Keine Objekt-, Datenstrom- oder Volumenprüfung | Nicht unterstützt | Nicht unterstützt |
 | [Compound File (MSI)](docs/de-DE/engineering/wim-msi-installer-format-sources.md#xdzip-compound-file-and-msi) | Speicherobjekte durchsuchen und Rohdatenströme entpacken. Struktur und Lesbarkeit prüfen | Nicht unterstützt | Nicht unterstützt |
 | [NSIS (`.exe`)](docs/de-DE/engineering/wim-msi-installer-format-sources.md#xdzip-nsis-and-other-sfx) | Nur statische `firstheader`-Metadaten. Entpacken und vollständige Archivprüfung sind nicht verfügbar | Nicht unterstützt | Nicht unterstützt |
@@ -93,7 +93,7 @@ Die Tabelle zeigt, welche Archive xdzip öffnen, erstellen und ändern kann. „
 | UDF | UDF | Nicht unterstützt | Nicht unterstützt |
 | ZIP SFX | Geprüfte selbstentpackende ZIP-Archive | Windows x64, Store/Deflate, `.sfx.exe` | Nicht unterstützt |
 
-- ZIP mit AES-256 verschlüsselt den Inhalt. Die Dateinamen bleiben sichtbar. AES-128/192 und herkömmliches ZipCrypto werden nicht unterstützt. Geteilte Archive können anhand von `.zip.001`, PKZIP `.z01` und verwandten Namenskonventionen gelesen werden. Beim Erstellen werden nummerierte Teile verwendet. Siehe [Entpacken mit Passwort](docs/de-DE/engineering/password-extraction.md) und [Teilarchive öffnen](docs/de-DE/engineering/archive-opening.md).
+- ZIP unterstützt beim Lesen klassisches ZipCrypto und WinZip AES-128/192/256. Die Verschlüsselung schützt den Dateiinhalt. Dateinamen bleiben sichtbar. Geteilte Archive können anhand von `.zip.001`, PKZIP `.z01` und verwandten Namenskonventionen gelesen werden. Beim Erstellen werden nummerierte Teile verwendet. Siehe [Entpacken mit Passwort](docs/de-DE/engineering/password-extraction.md) und [Teilarchive öffnen](docs/de-DE/engineering/archive-opening.md).
 - Eigenständiges BZip2, LZMA Alone und Lzip v1 sind schreibgeschützt. LZMA enthält keine Inhaltsprüfsumme. Die Prüfung erfasst Struktur, Größen und Lesbarkeit. Endungen, Einträge, Speichergrenzen und Zulassung stehen in [Spezifikation für Ein-Datei-Datenströme](docs/de-DE/engineering/single-file-streams.md).
 - XZ führt jede im Datenstrom deklarierte Inhaltsprüfung aus. Bei None werden nur Struktur und Lesbarkeit geprüft. ZIPX unterstützt die aufgeführten ZIP-Verfahren. PPMd-, JPEG- und WavPack-Varianten bleiben ausgeschlossen. Änderungen übernehmen die komprimierten Daten und das Verfahren beibehaltener ZIP/ZIPX-Einträge. Neue Einträge verwenden Deflate.
 - Beim Ändern von 7z wird das Archiv neu aufgebaut. Für beibehaltene und hinzugefügte Inhalte sind höchstens 512 MiB Arbeitsspeicher vorgesehen. Neue Archive lesen Eingaben als Datenstrom und unterliegen dieser Grenze des Neuaufbaus nicht. Verschlüsselte oder geteilte ZIP- und 7z-Archive können nicht geändert werden. Siehe [Archive ändern](docs/de-DE/engineering/archive-transfers.md).

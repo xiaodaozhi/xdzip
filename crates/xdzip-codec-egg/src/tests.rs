@@ -11,6 +11,56 @@ const FILE_SIG: [u8; 4] = [0xe3, 0x90, 0x85, 0x0a];
 const FILENAME_SIG: [u8; 4] = [0xac, 0x91, 0x85, 0x0a];
 const BLOCK_SIG: [u8; 4] = [0x13, 0x0c, 0xb5, 0x02];
 
+#[test]
+fn reference_zipcrypto_and_aes_entries_verify_before_success() {
+    let fixture = include_bytes!("../../../tests/fixtures/egg/zipcrypto-aes.egg");
+    let cancel = Cancellation::default();
+    let rows = EggCodec
+        .scan(&mut Cursor::new(fixture), &cancel, ScanLimits::default())
+        .unwrap();
+    let index = inspect(&mut Cursor::new(fixture), &cancel, ScanLimits::default()).unwrap();
+    let decode = |bytes: &[u8], at, password| {
+        let mut source = Cursor::new(bytes);
+        let mut reader = EggCodec.open_payload(&mut source, &rows, &cancel).unwrap();
+        let mut sink = Sink(Vec::new());
+        reader.decode_with_password(&rows[at], &mut sink, &cancel, password)?;
+        Ok(sink.0)
+    };
+    assert_eq!(rows.len(), 6);
+    for (at, row) in rows.iter().enumerate() {
+        assert!(row.encrypted && row.payload_supported());
+        assert_eq!(row.method, (at % 2) as u16);
+        assert_eq!(
+            row.details.encryption.as_deref(),
+            Some(["ZipCrypto", "AES-128", "AES-256"][at / 2])
+        );
+        assert_eq!(
+            decode(fixture, at, None),
+            Err(DecodeError::PasswordRequired)
+        );
+        assert!(matches!(
+            decode(fixture, at, Some("incorrect")),
+            Err(DecodeError::WrongPassword
+                | DecodeError::PasswordOrIntegrity
+                | DecodeError::Integrity)
+        ));
+        assert_eq!(
+            decode(fixture, at, Some("fixture-password")).unwrap(),
+            b"EGG encryption fixture.".repeat(64)
+        );
+        if at >= 2 {
+            let mut damaged = *fixture;
+            // The authentication tag is the last field before the file's end
+            // marker and the 22-byte block header.
+            damaged[index.records[at].payload_offset as usize - 27] ^= 1;
+            assert_eq!(
+                decode(&damaged, at, Some("fixture-password")),
+                Err(DecodeError::Integrity)
+            );
+        }
+    }
+}
+
 fn archive(members: &[(&[u8], &[u8], u8)]) -> Vec<u8> {
     let mut out = b"EGGA\x00\x01\x01\x00\x00\x00\x00\x00\x00\x00".to_vec();
     out.extend_from_slice(&END_SIG);

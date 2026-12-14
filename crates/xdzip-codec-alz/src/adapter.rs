@@ -12,7 +12,7 @@ use xdzip_codec_api::{
 use xdzip_codec_deflate_member::source_error;
 use xdzip_domain::identity::EntryId;
 
-/// Independent read-only ALZ profiles. Creation, rewrite, encryption and volumes remain unavailable.
+/// Independent read-only ALZ profiles for ordinary files, including ZipCrypto.
 pub struct AlzCodec;
 impl AlzCodec {
     /// Propose an ALZ stream from its strong prefix, then require complete framing.
@@ -87,6 +87,7 @@ fn project(
         }
         rows.push(Entry {
             details: xdzip_codec_api::EntryDetails {
+                encryption: record.encryption_header.map(|_| "ZipCrypto".to_owned()),
                 crc: record.has_crc.then_some((record.crc32, 32)),
                 attributes: Some(xdzip_codec_api::display_dos_attributes(
                     record.directory,
@@ -108,8 +109,8 @@ fn project(
             packed_size: record.packed_size,
             method: u16::from(record.method),
             modified_dos: record.modified_dos,
-            encrypted: record.encrypted,
-            password_supported: false,
+            encrypted: record.encryption_header.is_some(),
+            password_supported: record.encryption_header.is_some() && record.payload_supported(),
             warning: name_warning || !record.payload_supported(),
         });
     }
@@ -160,6 +161,15 @@ impl PayloadReader for Payload<'_> {
         sink: &mut dyn DecodedSink,
         cancel: &Cancellation,
     ) -> Result<(), DecodeError> {
+        self.decode_with_password(entry, sink, cancel, None)
+    }
+    fn decode_with_password(
+        &mut self,
+        entry: &Entry,
+        sink: &mut dyn DecodedSink,
+        cancel: &Cancellation,
+        password: Option<&str>,
+    ) -> Result<(), DecodeError> {
         if let Some(error) = self.failure {
             return Err(error);
         }
@@ -171,9 +181,11 @@ impl PayloadReader for Payload<'_> {
             if !entry.payload_supported() {
                 return Err(DecodeError::Unsupported);
             }
-            self.reader.decode(at, sink, cancel)
+            self.reader.decode_with_password(at, sink, cancel, password)
         })();
-        if let Err(error) = result {
+        if let Err(error) = result
+            && !error.allows_password_retry()
+        {
             self.failure = Some(error);
         }
         result

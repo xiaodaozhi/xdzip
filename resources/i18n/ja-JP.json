@@ -588,6 +588,7 @@
     "settings.compact": "コンパクト",
     "settings.recent": "最近使ったファイルをこのデバイスに記録",
     "settings.clearRecent": "履歴を消去",
+    "error.unsupportedEncryption": "選択した項目には未対応の暗号化方式が使われています。",
     "error.unsupportedLink": "選択したリンクを安全に復元できません。対応するのは、この展開の範囲内を指す ZIP の相対シンボリックリンクだけです。範囲外を指すリンク、循環リンク、リンク切れ、親フォルダーを参照するリンク、ハードリンクは拒否されます。Windows ではシンボリックリンクを復元しません。",
     "welcome.opening.note": "アーカイブのディレクトリを読み取っています。準備ができるとファイル一覧が表示されます。",
     "welcome.opening.progress": "読み取りの進行状況",

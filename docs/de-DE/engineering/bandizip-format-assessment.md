@@ -23,8 +23,8 @@ Die Tabelle verwendet folgende Bedeutungen. **Zugelassen** bedeutet, dass aktuel
 | 7Z | Zugelassen | Unabhängiges Rust-7z-Backend einschließlich der deklarierten Passwort-, Solid- und Teilarchivprofile. |
 | ACE | Ausgeschlossen | Produktentscheidung: ACE dauerhaft aufgeben; kein Decoder, Detektor, keine Endung, kein MIME- oder Zuordnungseintrag. |
 | AES | Zugelassen | AES Crypt v0–v3, Passwort- und HMAC-Profil; dies ist der `.aes`-Umschlag, keine beliebigen verschlüsselten Archive. |
-| ALZ | Zugelassen | Schreibgeschütztes gewöhnliches einzelnes Volumen mit Store und rohem Deflate, exakten Größen und CRC-32; modifiziertes BZip2, ZipCrypto und Teilarchive bleiben außerhalb. |
-| ARJ | Zugelassen | Schreibgeschützt Store und Methoden 1–4 mit vollständigen Headern, Größen und Mitglieds-CRC-32. |
+| ALZ | Zugelassen | ALZ unterstützt ZipCrypto mit Store und Raw Deflate. |
+| ARJ | Zugelassen | ARJ unterstützt klassisches XOR mit Store und den Methoden 1–4. |
 | BH | Zugelassen | Schreibgeschützt gewöhnliche `BH 05 07`-Mitglieder, Methode 8 rohes Deflate, exakte Größen und CRC-32. Store, Verschlüsselung, Teilarchive und andere Methoden ausgeschlossen. |
 | BIN | Kandidat | Endung ist für Disk-, ausführbare und Datendateien mehrdeutig. Nur ein validiertes inneres Format erkennen; generisches BIN nie als Archivdecoder registrieren. |
 | BR | Zugelassen | Begrenzter Brotli-Strom und TAR.BR-Profile. |
@@ -33,7 +33,7 @@ Die Tabelle verwendet folgende Bedeutungen. **Zugelassen** bedeutet, dass aktuel
 | Compound(MSI) | Zugelassen | Schreibgeschützte CFB-Struktur, Storage-/Stream-Namen und begrenztes Kopieren roher Streams für validierten `.msi`-Inhalt. MSI-Tabellen, Interpretation eingebetteter CABs, Transformationen, benutzerdefinierte Aktionen und Installation bleiben außerhalb. |
 | DAA(1.0) | Ausgeschlossen | Dauerhaft nicht unterstützt per Produktentscheidung; kein Detektor, Codec, Registereintrag, Leser oder Schreiber wird zugelassen. |
 | DEB | Zugelassen | Gewöhnlicher `ar`-Umschlag, control/data-Ansichten und zugelassene komprimierte Mitglieder. |
-| EGG | Zugelassen | Schreibgeschützt unverschlüsseltes, nicht solides gewöhnliches Einzelvolumen mit Store und rohem Deflate, exakten Blockgrößen und CRC-32; AZO, BZip2, LZMA, Verschlüsselung, Teilarchive und andere Profile bleiben außerhalb. |
+| EGG | Zugelassen | EGG unterstützt ZipCrypto und AES-128/256 für Store und Raw Deflate mit einem Block. |
 | GZ | Zugelassen | GZIP-Mitglieder einschließlich verketteter Ströme und TAR.GZ. |
 | IMG | Kandidat | Mehrdeutige Disk-Image-Endung. Inhaltsbasierte ISO-/UDF-Zulassung bedeutet keine generische IMG-Unterstützung. |
 | ISO | Zugelassen | ISO9660/Joliet/Rock-Ridge-Lesen und gewöhnliche ISO9660 + Joliet-Datenabbilderstellung. |

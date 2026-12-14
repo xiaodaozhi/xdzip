@@ -8,7 +8,7 @@
       "check_kind": "supported_content",
       "creation_levels": [1, 6, 9],
       "read_methods": ["store", "deflate", "deflate64", "bzip2", "lzma", "xz"], "write_methods": ["store", "deflate"], "rewrite": true,
-      "read_encryption": ["winzip-aes256"], "write_encryption": ["winzip-aes256"], "read_volumes": ["numbered", "pkzip"], "write_volumes": ["numbered"],
+      "read_encryption": ["zipcrypto", "winzip-aes128", "winzip-aes192", "winzip-aes256"], "write_encryption": ["winzip-aes256"], "read_volumes": ["numbered", "pkzip"], "write_volumes": ["numbered"],
       "creation_suffixes": [".zip", ".sfx.exe"], "shell_mime_types": ["application/zip", "application/x-xpinstall", "application/vnd.android.package-archive", "application/vnd.comicbook+zip", "application/x-cbz"],
       "extensions": [
         {"suffix": ".zip", "drop": true, "shell": true, "windows_icon": "zip", "macos_icon": "zip"},
@@ -367,7 +367,7 @@
       "id": "arj", "rust_variant": "Arj", "label": "ARJ", "container": "arj", "filters": [], "worker_id": null,
       "check_kind": "supported_content", "creation_levels": [],
       "read_methods": ["store", "arj1", "arj2", "arj3", "arj4"], "write_methods": [], "rewrite": false,
-      "read_encryption": [], "write_encryption": [], "read_volumes": [], "write_volumes": [],
+      "read_encryption": ["arj-xor"], "write_encryption": [], "read_volumes": [], "write_volumes": [],
       "creation_suffixes": [], "shell_mime_types": ["application/x-arj", "application/x-arj-compressed"],
       "extensions": [
         {"suffix": ".arj", "drop": true, "shell": true, "windows_icon": "arj", "macos_icon": "arj"}
@@ -397,7 +397,7 @@
       "id": "alz", "rust_variant": "Alz", "label": "ALZ", "container": "alz", "filters": [], "worker_id": null,
       "check_kind": "supported_content", "creation_levels": [],
       "read_methods": ["store", "deflate"], "write_methods": [], "rewrite": false,
-      "read_encryption": [], "write_encryption": [], "read_volumes": [], "write_volumes": [],
+      "read_encryption": ["zipcrypto"], "write_encryption": [], "read_volumes": [], "write_volumes": [],
       "creation_suffixes": [], "shell_mime_types": [],
       "extensions": [
         {"suffix": ".alz", "drop": true, "shell": true, "windows_icon": "alz", "macos_icon": "alz"}
@@ -407,7 +407,7 @@
       "id": "egg", "rust_variant": "Egg", "label": "EGG", "container": "egg", "filters": [], "worker_id": null,
       "check_kind": "supported_content", "creation_levels": [],
       "read_methods": ["store", "deflate"], "write_methods": [], "rewrite": false,
-      "read_encryption": [], "write_encryption": [], "read_volumes": [], "write_volumes": [],
+      "read_encryption": ["zipcrypto", "aes128", "aes256"], "write_encryption": [], "read_volumes": [], "write_volumes": [],
       "creation_suffixes": [], "shell_mime_types": [],
       "extensions": [
         {"suffix": ".egg", "drop": true, "shell": true, "windows_icon": "egg", "macos_icon": "egg"}

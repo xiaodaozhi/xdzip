@@ -1879,6 +1879,7 @@ version = "0.3.11"
 dependencies = [
  "xdzip-codec-api",
  "xdzip-compression",
+ "xdzip-crypto",
 ]
 
 [[package]]
@@ -1983,17 +1984,13 @@ dependencies = [
 name = "xdzip-codec-zip"
 version = "0.3.11"
 dependencies = [
- "aes",
- "constant_time_eq",
  "flate2",
  "getrandom 0.4.2",
- "hmac",
- "pbkdf2",
  "rawzip",
- "sha1",
  "xdzip-codec-api",
  "xdzip-codec-stream",
  "xdzip-compression",
+ "xdzip-crypto",
  "xdzip-domain",
  "zeroize",
  "zip",
@@ -2010,6 +2007,11 @@ dependencies = [
 name = "xdzip-crypto"
 version = "0.3.11"
 dependencies = [
+ "aes",
+ "constant_time_eq",
+ "hmac",
+ "pbkdf2",
+ "sha1",
  "sha2",
  "zeroize",
 ]

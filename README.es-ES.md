@@ -62,7 +62,7 @@ Consulta la tabla para saber si xdzip puede abrir, crear o modificar un archivo.
 
 | Formato | Explorar, extraer y verificar | Crear | Modificar |
 | --- | --- | --- | --- |
-| ZIP y archivos candidatos ZIPX/XPI/APK/IPA/CBZ | Store, Deflate, Deflate64, BZip2, LZMA y XZ, con perfiles AES-256 y multivolumen admitidos | ZIP con Store, Deflate, AES-256 y volúmenes numerados | Archivos ZIP/ZIPX aptos que usan los métodos indicados |
+| ZIP y archivos candidatos ZIPX/XPI/APK/IPA/CBZ | Store, Deflate, Deflate64, BZip2, LZMA y XZ, con perfiles ZipCrypto, AES-128/192/256 y multivolumen admitidos | ZIP con Store, Deflate, AES-256 y volúmenes numerados | Archivos ZIP/ZIPX aptos que usan los métodos indicados |
 | TAR, TAR.GZ (incluido `.tgz`) | Archivos normales y carpetas | Compatible. TAR agrupa archivos sin comprimirlos | Archivos regulares de un solo archivo que cumplan los requisitos |
 | GZIP (`.gz`) | Un archivo lógico, incluidos los miembros GZIP concatenados. Un TAR dentro de GZIP muestra su árbol TAR | Un archivo normal, Deflate 0/1/6/9 | No compatible |
 | BZip2, LZMA Alone, Lzip v1 | Un archivo normal, dentro de los límites de flujo y memoria | No compatible | No compatible |
@@ -74,11 +74,11 @@ Consulta la tabla para saber si xdzip puede abrir, crear o modificar un archivo.
 | DEB | Miembros ar habituales, vistas TAR de control y datos, perfiles admitidos de GZIP/XZ/Zstandard/BZip2/LZMA | No compatible | No compatible |
 | LHA/LZH | Cabeceras de nivel 0–3, Store, LH1–LH7, LZS/LZ5 y CRC declarados | LH5 en los niveles 1/6/9, cabeceras de nivel 2, archivos normales y carpetas | Archivos aptos de nivel 2 con CRC por entrada |
 | [PMA](docs/es-ES/engineering/pma-streams.md) | Nivel 0 con PM0/PM1/PM2, estructura CP/M exacta y CRC declarados | No compatible | No compatible |
-| [ARJ](docs/es-ES/engineering/arj-streams.md) | Store y métodos 1–4, cabeceras verificadas y CRC-32 completo de los miembros | No compatible | No compatible |
+| [ARJ](docs/es-ES/engineering/arj-streams.md) | Store y métodos 1–4, cabeceras verificadas y CRC-32 completo de los miembros, XOR | No compatible | No compatible |
 | [ARC](docs/es-ES/engineering/arc-streams.md) | Store antiguo y nuevo, métodos 3–9, estructura exacta y CRC-16 completo de los miembros | No compatible | No compatible |
 | [BH](docs/es-ES/engineering/bh-containers.md) | Miembros ordinarios `BH 05 07`, método 8 Deflate sin envoltura, tamaños exactos y CRC-32 | No compatible | No compatible |
-| [ALZ](docs/es-ES/engineering/ace-alz-egg-format-sources.md) | Miembros normales de un solo volumen con Store o Deflate sin envoltura, tamaños exactos y CRC-32 | No compatible | No compatible |
-| [EGG](docs/es-ES/engineering/ace-alz-egg-format-sources.md) | Miembros sin cifrar ni sólidos de un solo volumen con Store o Deflate sin envoltura, tamaños exactos y CRC-32 | No compatible | No compatible |
+| [ALZ](docs/es-ES/engineering/ace-alz-egg-format-sources.md) | Miembros normales de un solo volumen con Store o Deflate sin envoltura, tamaños exactos y CRC-32, ZipCrypto | No compatible | No compatible |
+| [EGG](docs/es-ES/engineering/ace-alz-egg-format-sources.md) | EGG admite ZipCrypto y AES-128/256 con Store y Deflate sin envoltura de un solo bloque. | No compatible | No compatible |
 | [PEA](docs/es-ES/engineering/disk-image-archive-format-sources.md) | PEA 1.x de volumen único, nombres UTF-8, archivos y carpetas PCOMPRESS0 almacenados sin cifrar. Sin comprobaciones de objetos, flujos ni volúmenes | No compatible | No compatible |
 | [Compound File (MSI)](docs/es-ES/engineering/wim-msi-installer-format-sources.md#xdzip-compound-file-and-msi) | Explora almacenamientos y extrae flujos sin interpretar. Comprueba la estructura y la legibilidad | No compatible | No compatible |
 | [NSIS (`.exe`)](docs/es-ES/engineering/wim-msi-installer-format-sources.md#xdzip-nsis-and-other-sfx) | Solo metadatos estáticos `firstheader`. No permite extraer ni verificar el archivo completo | No compatible | No compatible |
@@ -93,7 +93,7 @@ Consulta la tabla para saber si xdzip puede abrir, crear o modificar un archivo.
 | UDF | UDF | No compatible | No compatible |
 | ZIP SFX | ZIP autoextraíbles validados | Windows x64, Store/Deflate, `.sfx.exe` | No compatible |
 
-- ZIP AES-256 cifra solo el contenido. Los nombres de archivo siguen visibles. No se admiten AES-128/192 ni ZipCrypto tradicional. Los archivos divididos se pueden leer con `.zip.001`, PKZIP `.z01` y convenciones relacionadas. La creación usa volúmenes numerados. Consulta [extraer con contraseña](docs/es-ES/engineering/password-extraction.md) y [abrir archivos divididos](docs/es-ES/engineering/archive-opening.md).
+- La lectura de ZIP admite ZipCrypto tradicional y WinZip AES-128/192/256. El cifrado cubre el contenido de los archivos y sus nombres siguen visibles. Los archivos divididos se pueden leer con `.zip.001`, PKZIP `.z01` y convenciones relacionadas. La creación usa volúmenes numerados. Consulta [extraer con contraseña](docs/es-ES/engineering/password-extraction.md) y [abrir archivos divididos](docs/es-ES/engineering/archive-opening.md).
 - Los flujos independientes BZip2, LZMA Alone y Lzip v1 son de solo lectura. LZMA carece de suma de comprobación del contenido. La comprobación abarca la estructura, los tamaños y la legibilidad. Consulta [especificación de flujos de un solo archivo](docs/es-ES/engineering/single-file-streams.md) para las extensiones, las entradas, los límites de memoria y la admisión.
 - XZ ejecuta las comprobaciones de contenido que declara cada flujo. Los flujos que declaran None solo permiten comprobar la estructura y la legibilidad. ZIPX lee los métodos ZIP indicados. Las variantes PPMd, JPEG y WavPack siguen fuera del alcance. Al editar ZIP/ZIPX se conservan los datos comprimidos y el método de las entradas que permanecen. Las entradas nuevas usan Deflate.
 - Modificar un 7z reconstruye el archivo. El conjunto de trabajo para los datos conservados y añadidos tiene un límite de 512 MiB. Los archivos nuevos leen la entrada como flujo y no están sujetos a ese límite de reconstrucción. Los ZIP y 7z cifrados o divididos en volúmenes no pueden modificarse. Consulta la [modificación de archivos comprimidos](docs/es-ES/engineering/archive-transfers.md).

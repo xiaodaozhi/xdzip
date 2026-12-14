@@ -20,7 +20,7 @@ GZIP 探测最多读取 256 KiB 压缩输入和 512 字节解码前缀。有效�
 
 ## ZIP 衍生入口
 
-`.xpi`、`.apk`、`.ipa` 和 `.cbz` 接入既有 ZIP 读取链路，继续遵守 ZIP 的内容校验、Store/Deflate、已准入 WinZip AES-256 组合、路径处理和资源边界。扩展名不授予新算法或加密能力，这些操作不解释包清单、安装行为或包签名。别名不增加创建后缀。Windows 复用 ZIP 图标，macOS 登记扩展名并查询该扩展名实际分配的类型，不修改所有 ZIP 的默认处理程序；Linux 使用对应可用 MIME 候选，IPA 沿用通用 ZIP 关联。
+`.xpi`、`.apk`、`.ipa` 和 `.cbz` 接入既有 ZIP 读取链路，继续遵守 ZIP 的内容校验、Store/Deflate、已准入 WinZip AES 组合、路径处理和资源边界。扩展名不授予新算法或加密能力，这些操作不解释包清单、安装行为或包签名。别名不增加创建后缀。Windows 复用 ZIP 图标，macOS 登记扩展名并查询该扩展名实际分配的类型，不修改所有 ZIP 的默认处理程序；Linux 使用对应可用 MIME 候选，IPA 沿用通用 ZIP 关联。
 
 ## XZ 准入与线格式契约
 
@@ -30,7 +30,7 @@ XZ 能力须遵循 [Tukaani 格式 1.2.1](https://tukaani.org/xz/xz-file-format-
 
 ZIPX 沿用 ZIP 记录语法与物理身份。按 [APPNOTE 6.3.10](https://pkware.cachefly.net/webdocs/casestudies/APPNOTE.TXT) 分方法准入，包括 BZip2 12、LZMA 14、XZ 95。LZMA 属性头与独立 LZMA 不同，通用标志第 1 位控制 EOS 要求。已准入的数据描述符配置必须使用 EOS，本地记录已知尺寸时可省略。仍须验证精确负载范围、本地与中央记录一致性、描述符、解码尺寸和 ZIP CRC。没有已验证实现的方法保持逐记录不支持，后缀不能启用其他算法或加密配置。
 
-XZ（`.xz`）和 TAR.XZ（`.tar.xz`、`.txz`）按上述配置提供浏览、检查和提取。创建使用 CRC64、不超过 16 MiB 的独立块以及 LZMA2 1/6/9 级，拒绝级别 0、密码和分卷。普通 XZ 仅接受一个普通输入文件，虚拟输出名称来自宿主文件名；TAR.XZ 通过既有 TAR 写入器接受普通文件和目录，TAR.XZ 支持归档修改。ZIPX 将 `.zipx` 登记为 ZIP 候选。ZIP 和 ZIPX 可读取并修改使用未加密 Store、Deflate 和方法 9、12、14、95 的合格压缩包，重写会保留现有条目的压缩数据，新加条目使用 Deflate。ZIP 的 AES-256 读取限于既有 Store/Deflate 配置。PPMd I、JPEG 和 WavPack 仍明确不支持。
+XZ（`.xz`）和 TAR.XZ（`.tar.xz`、`.txz`）按上述配置提供浏览、检查和提取。创建使用 CRC64、不超过 16 MiB 的独立块以及 LZMA2 1/6/9 级，拒绝级别 0、密码和分卷。普通 XZ 仅接受一个普通输入文件，虚拟输出名称来自宿主文件名；TAR.XZ 通过既有 TAR 写入器接受普通文件和目录，TAR.XZ 支持归档修改。ZIPX 将 `.zipx` 登记为 ZIP 候选。ZIP 和 ZIPX 可读取并修改使用未加密 Store、Deflate 和方法 9、12、14、95 的合格压缩包，重写会保留现有条目的压缩数据，新加条目使用 Deflate。PPMd I、JPEG 和 WavPack 仍明确不支持。ZIP 和 ZIP64 可读取传统 ZipCrypto 及 WinZip AES-128／192／256（AE-1 和 AE-2），支持 Store、Deflate、Deflate64、BZip2、LZMA 和 XZ。
 
 ## 压缩过滤器的准入契约
 

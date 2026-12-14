@@ -6,7 +6,7 @@
 
 ## Mots de passe
 
-AES Crypt et les archives aux noms de fichiers chiffrés, par exemple un 7z avec chiffrement des noms, demandent un mot de passe avant d’afficher la liste. D’autres archives peuvent le demander lors de l’extraction, de la vérification ou de l’aperçu. Respectez les espaces et la casse en saisissant le mot de passe. Certains profils ZIP AES-256 sont pris en charge. ZIP AES-128/192 et ZipCrypto classique ne le sont pas. Si le mot de passe est correct et que l’archive ne fonctionne toujours pas, vérifiez la prise en charge du chiffrement et si le fichier est endommagé. [Chiffrement pris en charge](../engineering/password-extraction.md)
+AES Crypt et les archives aux noms de fichiers chiffrés, par exemple un 7z avec chiffrement des noms, demandent un mot de passe avant d’afficher la liste. D’autres archives peuvent le demander lors de l’extraction, de la vérification ou de l’aperçu. Respectez les espaces et la casse en saisissant le mot de passe. La lecture des ZIP prend en charge ZipCrypto classique et WinZip AES-128/192/256. Si le mot de passe est correct et que l’archive ne fonctionne toujours pas, vérifiez la prise en charge du chiffrement et si le fichier est endommagé. [Chiffrement pris en charge](../engineering/password-extraction.md)
 
 Pour créer une archive protégée par mot de passe, choisissez un format doté du chiffrement. ZIP AES-256 protège le contenu et laisse les noms visibles. Si la liste des fichiers doit aussi être protégée, choisissez 7z et activez le chiffrement des noms. Conservez le mot de passe séparément de l’archive.
 

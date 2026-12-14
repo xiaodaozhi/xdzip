@@ -15,7 +15,7 @@ Z 與 TAR.Z 驗證 Unix compress LZW 碼、字典邊界、CLEAR/碼寬對齊及�
 
 普通 GZIP、BZip2、LZMA Alone 和 Lzip v1 解碼到同一有界丟棄接收器，驗證精確終止和觀察尺寸。GZIP 檢查逐成員 CRC/ISIZE，BZip2 檢查塊與組合 CRC，Lzip 檢查 CRC、資料尺寸和完整成員尺寸。LZMA Alone 無內容校驗和，成功只表示結構與可讀性成立。壓縮 TAR 組合重新掃描完整容器及壓縮 EOF，不再另解一次負載。檢查強度由[內建能力表](format-registry.md)登記，邊界及組合見[壓縮流契約](single-file-streams.md)。
 
-ZIP 檢查適用於符合條件的 ZIP／ZIP64，包括支援的編號分卷和 PKZIP 分卷。解碼器將受支援的條目負載寫入有界丟棄接收器，校驗中央目錄、本地頭、描述符、流精確終止、宣告大小、CRC 及已支援的 AES-256 認證。未加密的 Deflate64、BZip2、LZMA、XZ 條目還須符合下文的方法限制。名稱安全的 ZIP 符號連結只校驗負載，不解析目標或建立連結。未知方法、未支援的加密、危險名稱及其他不符合條件的記錄會導致檢查失敗。
+ZIP 檢查適用於符合條件的 ZIP／ZIP64，包括支援的編號分卷和 PKZIP 分卷。解碼器將受支援的條目負載寫入有界丟棄接收器，校驗中央目錄、本地頭、描述符、流精確終止、宣告大小、CRC 及已支援的 WinZip AES 認證。未加密的 Deflate64、BZip2、LZMA、XZ 條目還須符合下文的方法限制。名稱安全的 ZIP 符號連結只校驗負載，不解析目標或建立連結。未知方法、未支援的加密、危險名稱及其他不符合條件的記錄會導致檢查失敗。
 
 7z 和 RAR 使用隔離工作程序中的獨立 Rust 後端，逐物理條目解碼到同一個有界丟棄接收器，驗證解碼終止、宣告大小和容器實際提供的校驗。固實塊內為到達目前選擇而解碼的其他資料只累計工作量，不增加目前檔案的已驗證計數。目錄、空檔案和加密條目均不能跳過後報告整包成功。RAR 舊版、RAR5 和 RAR 7 新演算法分別使用獨立已知內容樣本驗收，不能僅以相同魔數代表版本相容。
 
@@ -65,6 +65,6 @@ ARC 使用 `supported_content`，完整驗證物理結構，透過舊/新 Store 
 
 BH 使用 `supported_content`，完整驗證 `BH 05 07` 成員結構、方法 8 raw Deflate 結束、準確解碼長度和必需 CRC-32。未知方法、固定欄位錯誤、可疑名稱和不支援配置仍保持可見，但會阻止整包檢查成功，詳見 [BH 契約](bh-containers.md)。
 
-ALZ 使用 `supported_content`，完整驗證單卷結構、Store 或原始 Deflate 的載荷結束、準確解碼長度和必需 CRC-32。加密、資料描述符、改造 BZip2、分卷和未知方法記錄保持可見，但會阻止整包檢查成功，詳見 [ACE、ALZ 與 EGG 資料門檻](ace-alz-egg-format-sources.md)。
+ALZ 的 Store 和原始 Deflate 支援 ZipCrypto。 [ACE、ALZ 與 EGG 資料門檻](ace-alz-egg-format-sources.md)
 
-EGG 使用 `supported_content`，完整驗證無加密、非固實普通單卷結構、Store 或原始 Deflate 塊結束、準確塊尺寸和必需 CRC-32。AZO、BZip2、LZMA、加密、分卷、固實和未知方法記錄保持可見，但會阻止整包檢查成功，詳見 [ACE、ALZ 與 EGG 資料門檻](ace-alz-egg-format-sources.md)。
+EGG 的單區塊 Store 和原始 Deflate 支援 ZipCrypto 及 AES-128／256。 [ACE、ALZ 與 EGG 資料門檻](ace-alz-egg-format-sources.md)

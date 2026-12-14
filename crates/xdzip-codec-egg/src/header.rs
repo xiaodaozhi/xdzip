@@ -1,7 +1,7 @@
 use std::io::{self, SeekFrom};
 use xdzip_codec_api::{Cancellation, ReadSource, ScanError, ScanLimits};
 use xdzip_codec_deflate_member::source_error;
-use xdzip_crypto::SecretSha256;
+use xdzip_crypto::{SecretSha256, winzip_aes::Strength, zip_crypto::HEADER_LEN};
 
 const MAX_INPUT: u64 = 24 * 1024 * 1024 * 1024;
 const EGG_MAGIC: [u8; 4] = [0x45, 0x47, 0x47, 0x41];
@@ -19,6 +19,29 @@ const GLOBAL_ENCRYPT: [u8; 4] = [0xa8, 0x44, 0xd1, 0x08];
 const SKIP: [u8; 4] = [0x00, 0x00, 0xff, 0xff];
 
 #[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) enum Encryption {
+    ZipCrypto([u8; HEADER_LEN], u8),
+    Aes {
+        strength: Strength,
+        salt: [u8; 16],
+        verifier: [u8; 2],
+        tag: [u8; 10],
+    },
+}
+impl Encryption {
+    pub(crate) fn name(&self) -> &'static str {
+        match self {
+            Self::ZipCrypto(..) => "ZipCrypto",
+            Self::Aes {
+                strength: Strength::Bits128,
+                ..
+            } => "AES-128",
+            Self::Aes { .. } => "AES-256",
+        }
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Record {
     pub header_offset: u64,
     pub payload_offset: u64,
@@ -32,17 +55,54 @@ pub struct Record {
     pub comment_region: Option<(u64, u64)>,
     pub directory: bool,
     pub encrypted: bool,
+    pub(crate) encryption: Option<Encryption>,
     pub solid: bool,
     pub split: bool,
 }
 impl Record {
     pub fn payload_supported(&self) -> bool {
         !self.directory
-            && !self.encrypted
+            && (!self.encrypted || self.encryption.is_some())
             && !self.solid
             && !self.split
             && matches!(self.method, 0 | 1)
     }
+}
+
+fn read_encryption(
+    input: &mut Input<'_>,
+    at: u64,
+    length: u32,
+    flags: u8,
+) -> Result<Option<Encryption>, ScanError> {
+    if flags & !1 != 0 || !matches!(length, 17 | 21 | 29) {
+        return Ok(None);
+    }
+    let mut data = [0; 29];
+    let data = &mut data[..length as usize];
+    input.read(at, data)?;
+    if data[0] == 0 && length == 17 {
+        let mut header = [0; HEADER_LEN];
+        header.copy_from_slice(&data[1..13]);
+        return Ok(Some(Encryption::ZipCrypto(header, data[16])));
+    }
+    let strength = match (data[0], length) {
+        (1, 21) => Strength::Bits128,
+        (2, 29) => Strength::Bits256,
+        _ => return Ok(None),
+    };
+    let salt_end = 1 + strength.salt_len();
+    let mut salt = [0; 16];
+    salt[..strength.salt_len()].copy_from_slice(&data[1..salt_end]);
+    let verifier = [data[salt_end], data[salt_end + 1]];
+    let mut tag = [0; 10];
+    tag.copy_from_slice(&data[salt_end + 2..]);
+    Ok(Some(Encryption::Aes {
+        strength,
+        salt,
+        verifier,
+        tag,
+    }))
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -318,6 +378,8 @@ pub fn inspect(
         at += 16;
         let mut raw_name = None;
         let mut entry_encrypted = encrypted;
+        let mut has_encryption_header = false;
+        let mut entry_encryption = None;
         let mut directory = false;
         let mut attributes = None;
         let mut has_comment = false;
@@ -380,7 +442,11 @@ pub fn inspect(
                     attributes = Some(value[0]);
                 }
             } else if marker == ENCRYPT_INFO {
-                entry_encrypted = true;
+                if has_encryption_header {
+                    return Err(ScanError::Invalid);
+                }
+                has_encryption_header = true;
+                entry_encryption = read_encryption(&mut input, payload, length, flags)?;
             } else if marker == COMMENT {
                 has_comment = true;
             }
@@ -456,7 +522,8 @@ pub fn inspect(
             attributes,
             comment_region,
             directory,
-            encrypted: entry_encrypted,
+            encrypted: entry_encrypted || has_encryption_header,
+            encryption: entry_encryption.filter(|_| !entry_encrypted),
             solid,
             split,
         });

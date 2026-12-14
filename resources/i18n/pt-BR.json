@@ -608,6 +608,7 @@
     "settings.compact": "Compacta",
     "settings.recent": "Guardar o histórico de arquivos neste dispositivo",
     "settings.clearRecent": "Limpar a lista de arquivos recentes",
+    "error.unsupportedEncryption": "A seleção usa um método de criptografia não compatível.",
     "error.unsupportedLink": "Não é possível restaurar os links selecionados com segurança. Só há suporte a links simbólicos relativos de ZIP cujo destino fica dentro desta extração. São recusados links que saem do destino, links cíclicos ou quebrados, links relativos a pastas pai e links físicos. O Windows não restaura links simbólicos.",
     "welcome.opening.note": "Lendo o diretório do arquivo compactado. A lista de arquivos aparecerá quando estiver pronta.",
     "welcome.opening.progress": "Progresso da leitura",

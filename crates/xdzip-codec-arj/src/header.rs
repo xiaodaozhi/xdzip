@@ -54,10 +54,12 @@ pub struct Record {
     pub modified_dos: u32,
     /// Original access mode or platform attributes, never applied to output.
     pub attributes: u16,
-    /// Original modifier, without password admission or credential authority.
+    /// Added to each password byte in the classic ARJ garble stream.
     pub password_modifier: u8,
     /// Original encryption/extended flags, without implicit support.
     pub extended_flags: u8,
+    /// Main-header encryption version when the archive declares garbling.
+    pub encryption_version: Option<u8>,
     /// Original chapter byte, without cross-chapter interpretation.
     pub chapter: u8,
     /// Physical continuation position, never a filesystem offset authority.
@@ -66,12 +68,17 @@ pub struct Record {
     pub extended_bytes: u64,
 }
 impl Record {
+    pub(crate) fn classic_encryption(&self) -> bool {
+        self.flags & 1 != 0 && matches!(self.encryption_version, Some(0 | 1))
+    }
+
     /// Whether this physical record has an admitted data profile, before name review.
     pub fn payload_supported(&self) -> bool {
         if self.required_version > 11
             || !matches!(self.host, 0 | 2 | 5 | 10 | 11)
-            || self.flags & !(0x02 | 0x10 | 0x20) != 0
+            || self.flags & !(0x01 | 0x02 | 0x10 | 0x20) != 0
             || self.extended_flags != 0
+            || (self.flags & 1 != 0 && !self.classic_encryption())
             || self.chapter != 0
             || self.resume_position != 0
         {
@@ -89,7 +96,8 @@ impl Record {
                     && (self.method != 0 || self.packed_size == self.size)
             }
             3 => {
-                self.method == 0
+                self.flags & 1 == 0
+                    && self.method == 0
                     && self.size == 0
                     && self.packed_size == 0
                     && self.crc32 == 0
@@ -284,10 +292,11 @@ pub fn inspect(
         return Err(ScanError::Unsupported);
     }
     name(body)?;
+    let encryption_version = (body[4] & 1 != 0).then_some(body[28]);
     if body[2] > 11
-        || body[4] & !(0x02 | 0x10) != 0
+        || body[4] & !(0x01 | 0x02 | 0x10) != 0
         || (body[1] < 9 && body[4] & 2 != 0)
-        || body[28] != 0
+        || (encryption_version.is_none() && body[28] != 0)
         || body[29] != 0
         || dword(body, 20)? != 0
         || word(body, 26)? != 0
@@ -378,6 +387,7 @@ pub fn inspect(
             attributes: word(body, 26)?,
             password_modifier: body[7],
             extended_flags: body[28],
+            encryption_version,
             chapter: body[29],
             resume_position,
             extended_bytes: header.extended_bytes,

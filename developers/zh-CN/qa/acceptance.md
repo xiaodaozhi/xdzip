@@ -201,6 +201,9 @@ T01～T18 的映射见[需求与验证追踪](../../../docs/zh-CN/design/require
 | 用例 | 输入与操作 | 通过标准 |
 | --- | --- | --- |
 | AES-01 | 本应用及独立 7-Zip 创建 Store／Deflate AES-256，AE-1／AE-2、ZIP64 描述符、空文件与 Unicode 名称 | 物理条目、内容及目录一致；AE-1 CRC 和 AE-2 零 CRC、完整认证均按契约处理 |
+| PASSWORD-ZIP | 检查并解压由独立工具生成的 ZipCrypto 和 WinZip AES-128／192／256 ZIP，覆盖已支持的压缩方法、ZipCrypto 的 CRC 与数据描述符两种校验，以及两种 AES 封装版本 | 正确密码得到一致的字节。错误密码和损坏密文不发布文件。AE-1 核对 CRC，AE-2 要求 CRC 为零，全部 AES 强度都验证认证码 |
+| PASSWORD-LEGACY-CONTAINERS | 检查并解压 ARJ 传统 XOR 方法 0–4、ALZ ZipCrypto Store／Deflate，以及 EGG 的 ZipCrypto、AES-128、AES-256 单块 Store／Deflate。先不输入密码，再输错，最后重试正确密码 | 与独立工具输出逐字节一致。重试使用新暂存并计入累计预算。解码失败或 EGG AES 认证码损坏时不发布文件 |
+| PASSWORD-UNSUPPORTED | 为使用 PKWARE 强加密标记或其他未支持加密方式的 ZIP 条目创建解压计划 | 在询问密码或写入文件前返回 `unsupported_encryption` |
 | AES-02 | 无密码开始、错误密码、正确重试、不同文件使用不同密码、明密混合与同名物理记录 | 新 token 只消费一次，缓存仅当前任务；重试正确时逐文件提交，不将其他物理项内容混入当前项 |
 | AES-03 | 空密码、空格／控制字符、1,024 字节边界、过长或过大容量输入 | 解压独立规则有效，原样传递；超限拒绝且不保留秘密，不套用创建密码限制 |
 | AES-04 | 认证码、CRC、声明、局部／中央字段、Deflate 终止或尾部损坏 | 明确失败，无未认证目标发布，原有目标不变；已有较早提交如实计数，清理失败有警告 |
@@ -575,9 +578,9 @@ Windows、Linux 及其他非 macOS 平台的托盘须在支持的显示尺寸下
 
 **FORMAT-BH：** 验证固定的 `BH 05 07` 头部字段、头部和名称长度、连续物理成员、方法 8 raw Deflate 的准确结束、解码长度、CRC-32 及重复物理身份。覆盖未知方法可见但无载荷权限、固定字段错误、截断和尾随载荷、来源变化、取消、累计输入／工作／输出限额、冻结元数据、错误后缀和按内容发现。官方 IZArc 崩溃只作为参考工具限制记录，不证明 Store、加密、分卷或创建能力。产品 runtime、CLI、候选入口和双语格式登记检查与原始 codec 测试分开。详见 [BH 契约](../../../docs/zh-CN/engineering/bh-containers.md)。
 
-**FORMAT-ALZ：** 验证 ALZ 头部、本地／结束签名、可变宽度尺寸、DOS 属性、UTF-8/CP949 原始名称、Store 和原始 Deflate 的准确结束、解码尺寸、CRC-32 及重复物理身份。覆盖加密和数据描述符拒绝、不支持的改造 BZip2 与未知方法、尾部／注释范围、截断、尾随字节、来源变化、取消、累计输入／工作／输出限额和冻结元数据。产品 runtime、CLI、关联候选和双语登记检查与原始 codec 测试分开，分卷、ZipCrypto、改造 BZip2 和创建仍不在准入范围。详见 [ACE、ALZ 与 EGG 资料门槛](../../../docs/zh-CN/engineering/ace-alz-egg-format-sources.md)。
+**FORMAT-ALZ：** 验证 ALZ 头部、本地／结束签名、可变宽度尺寸、DOS 属性、UTF-8/CP949 原始名称、Store 和原始 Deflate 的准确结束、解码尺寸、CRC-32 及重复物理身份。覆盖 ZipCrypto 密码重试和数据描述符拒绝、不支持的改造 BZip2 与未知方法、尾部／注释范围、截断、尾随字节、来源变化、取消、累计输入／工作／输出限额和冻结元数据。产品 runtime、CLI、关联候选和双语登记检查与原始 codec 测试分开，分卷、改造 BZip2 和创建仍不在准入范围。详见 [ACE、ALZ 与 EGG 资料门槛](../../../docs/zh-CN/engineering/ace-alz-egg-format-sources.md)。
 
-**FORMAT-EGG：** 验证 EGG 前缀、文件／子头／块／结束签名，UTF-8 文件名扩展字段，无加密、非固实普通单卷准入，Store 和原始 Deflate 块尺寸、准确块结束、CRC-32 及重复物理身份。覆盖加密、分卷、固实、AZO/BZip2/LZMA 和未知方法可见但无载荷权限，多块拒绝、块越界、截断、来源变化、取消、累计输入／工作／输出限额和冻结元数据。产品 runtime、CLI、关联候选和双语登记检查与原始 codec 测试分开，密码、加密、分卷、固实、AZO 和创建仍不在准入范围。详见 [ACE、ALZ 与 EGG 资料门槛](../../../docs/zh-CN/engineering/ace-alz-egg-format-sources.md)。
+**FORMAT-EGG：** 验证 EGG 前缀、文件／子头／块／结束签名，UTF-8 文件名扩展字段，非固实普通单卷准入，Store 和原始 Deflate 块尺寸、准确块结束、CRC-32 及重复物理身份。覆盖未支持的加密、分卷、固实、AZO/BZip2/LZMA 和未知方法可见但无载荷权限，多块拒绝、块越界、截断、来源变化、取消、累计输入／工作／输出限额和冻结元数据。产品 runtime、CLI、关联候选和双语登记检查与原始 codec 测试分开，未支持的加密、分卷、固实、AZO 和创建仍不在准入范围。详见 [ACE、ALZ 与 EGG 资料门槛](../../../docs/zh-CN/engineering/ace-alz-egg-format-sources.md)。
 
 **FORMAT-CFB：** 验证 CFB 3.0 和 4.0 头部，包括 512 字节和 4096 字节扇区基址、FAT/DIFAT 分配、目录树顺序、mini-stream 与普通流跨度、物理重复身份、环、源快照和取消。使用真实 MSI 形态的 CFB 输入通过 runtime 和 CLI 列举，同时保持 MSI 表解释、内嵌 CAB 展开、变换、自定义动作、安装和回写在契约之外。特殊元数据流保持可见但没有载荷权限，绝不运行安装器或提取出的可执行文件。详见 [M9 候选资料门槛](../../../docs/zh-CN/engineering/wim-msi-installer-format-sources.md)。
 

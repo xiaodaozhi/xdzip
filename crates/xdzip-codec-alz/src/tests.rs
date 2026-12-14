@@ -47,6 +47,49 @@ impl DecodedSink for Sink {
 }
 
 #[test]
+fn zipcrypto_checks_store_deflate_and_never_skips_the_crc() {
+    let fixture = include_bytes!("../../../tests/fixtures/alz/zipcrypto-store-deflate.alz");
+    let cancel = Cancellation::default();
+    let index = inspect(&mut Cursor::new(fixture), &cancel, ScanLimits::default()).unwrap();
+    let rows = AlzCodec
+        .scan(&mut Cursor::new(fixture), &cancel, ScanLimits::default())
+        .unwrap();
+    assert_eq!(
+        rows.iter().map(|row| row.method).collect::<Vec<_>>(),
+        [0, 2]
+    );
+    let decode = |bytes: &[u8], at, password| {
+        let mut source = Cursor::new(bytes);
+        let mut reader = AlzCodec.open_payload(&mut source, &rows, &cancel).unwrap();
+        let mut sink = Sink::default();
+        reader.decode_with_password(&rows[at], &mut sink, &cancel, password)?;
+        Ok(sink.0)
+    };
+    for (at, row) in rows.iter().enumerate() {
+        assert!(row.encrypted && row.payload_supported());
+        assert_eq!(row.details.encryption.as_deref(), Some("ZipCrypto"));
+        assert_eq!(
+            decode(fixture, at, None),
+            Err(DecodeError::PasswordRequired)
+        );
+        assert!(matches!(
+            decode(fixture, at, Some("incorrect")),
+            Err(DecodeError::WrongPassword | DecodeError::PasswordOrIntegrity)
+        ));
+        assert_eq!(
+            decode(fixture, at, Some("fixture-password")).unwrap(),
+            b"ALZ ZipCrypto fixture".repeat(50)
+        );
+        let mut corrupted = *fixture;
+        corrupted[index.records[at].payload_offset as usize] ^= 0xff;
+        assert_eq!(
+            decode(&corrupted, at, Some("fixture-password")),
+            Err(DecodeError::PasswordOrIntegrity)
+        );
+    }
+}
+
+#[test]
 fn scans_and_decodes_store_and_deflate_members() {
     let bytes = archive(&[(b"one.txt", b"hello", 2), (b"two.bin", &[0, 1, 2, 3, 4], 0)]);
     let cancel = Cancellation::default();

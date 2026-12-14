@@ -475,6 +475,7 @@ QString BrowserController::explain(const QString &code) {
         {"output_conflict", qtTrId("ui.370322f1d979")},
         {"unsupported_filesystem", qtTrId("ui.74b624993d20")},
         {"unsupported_link", qtTrId("error.unsupportedLink")},
+        {"unsupported_encryption", qtTrId("error.unsupportedEncryption")},
         {"unsupported_entry", qtTrId("ui.491bda01a7fa")},
         {"empty_input", qtTrId("error.emptyArchiveInput")},
         {"unsafe_input", qtTrId("ui.2c68fedd118c")},

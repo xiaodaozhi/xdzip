@@ -62,7 +62,7 @@ Microsoft Store 負責該渠道的更新，與 GitHub 獨立釋出。GitHub 版�
 
 | 格式 | 瀏覽、解壓和檢查 | 建立 | 修改 |
 | --- | --- | --- | --- |
-| ZIP 及 ZIPX、XPI、APK、IPA、CBZ 候選 | Store、Deflate、Deflate64、BZip2、LZMA、XZ，已准入 AES-256 和分卷配置 | 支援 ZIP，Store、Deflate、AES-256 和編號分卷 | 使用表列方法且符合條件的 ZIP/ZIPX 壓縮檔 |
+| ZIP 及 ZIPX、XPI、APK、IPA、CBZ 候選 | Store、Deflate、Deflate64、BZip2、LZMA、XZ，已准入 ZipCrypto, AES-128/192/256 和分卷配置 | 支援 ZIP，Store、Deflate、AES-256 和編號分卷 | 使用表列方法且符合條件的 ZIP/ZIPX 壓縮檔 |
 | TAR、TAR.GZ（含 `.tgz`） | 支援普通檔案與目錄 | 支援，TAR 僅打包 | 符合條件的普通單檔案包 |
 | GZIP（`.gz`） | 一個邏輯檔案，可由串聯的 GZIP 成員組成。內部為 TAR 時按目錄樹瀏覽。 | 一個普通檔案，Deflate 0/1/6/9 | 不支援 |
 | BZip2、獨立 LZMA、Lzip v1 | 在流與記憶體限制內讀取一個普通檔案 | 不支援 | 不支援 |
@@ -74,11 +74,11 @@ Microsoft Store 負責該渠道的更新，與 GitHub 獨立釋出。GitHub 版�
 | DEB | 普通 ar 成員、control/data TAR 檢視，已准入 GZIP/XZ/Zstandard/BZip2/LZMA 配置 | 不支援 | 不支援 |
 | LHA/LZH | 0–3 級頭部，Store、LH1–LH7、LZS/LZ5 及宣告 CRC | LH5 1/6/9 級，2 級頭部，普通檔案與目錄 | 具有第 2 級標頭及項目 CRC 且符合條件的壓縮檔 |
 | [PMA](docs/zh-TW/engineering/pma-streams.md) | 0 級頭部 PM0/PM1/PM2，準確 CP/M 結構與宣告 CRC | 不支援 | 不支援 |
-| [ARJ](docs/zh-TW/engineering/arj-streams.md) | Store 和方法 1–4，完整頭部校驗及成員 CRC-32 | 不支援 | 不支援 |
+| [ARJ](docs/zh-TW/engineering/arj-streams.md) | Store 和方法 1–4，完整頭部校驗及成員 CRC-32, XOR | 不支援 | 不支援 |
 | [ARC](docs/zh-TW/engineering/arc-streams.md) | 舊/新 Store 與方法 3–9，完整結構及成員 CRC-16 | 不支援 | 不支援 |
 | [BH](docs/zh-TW/engineering/bh-containers.md) | `BH 05 07` 普通成員、方法 8 raw Deflate、準確長度與 CRC-32 | 不支援 | 不支援 |
-| [ALZ](docs/zh-TW/engineering/ace-alz-egg-format-sources.md) | 普通單捲成員，支援 Store 或原始 Deflate，準確尺寸與 CRC-32 | 不支援 | 不支援 |
-| [EGG](docs/zh-TW/engineering/ace-alz-egg-format-sources.md) | 無加密、非固實的普通單捲成員，支援 Store 或原始 Deflate，準確尺寸與 CRC-32 | 不支援 | 不支援 |
+| [ALZ](docs/zh-TW/engineering/ace-alz-egg-format-sources.md) | 普通單捲成員，支援 Store 或原始 Deflate，準確尺寸與 CRC-32, ZipCrypto | 不支援 | 不支援 |
+| [EGG](docs/zh-TW/engineering/ace-alz-egg-format-sources.md) | EGG 的單區塊 Store 和原始 Deflate 支援 ZipCrypto 及 AES-128／256。 | 不支援 | 不支援 |
 | [PEA](docs/zh-TW/engineering/disk-image-archive-format-sources.md) | PEA 1.x 單卷、UTF-8 名稱、無加密 PCOMPRESS0 儲存檔案與目錄，不含物件、流或卷校驗 | 不支援 | 不支援 |
 | [複合檔案（MSI）](docs/zh-TW/engineering/wim-msi-installer-format-sources.md#xdzip-compound-file-%E4%B8%8E-msi) | 瀏覽儲存目錄、提取原始資料流，檢查結構和可讀性 | 不支援 | 不支援 |
 | [NSIS（`.exe`）](docs/zh-TW/engineering/wim-msi-installer-format-sources.md#xdzip-nsis-%E4%B8%8E%E5%85%B6%E4%BB%96-sfx) | 僅檢視靜態 `firstheader` 後設資料。不支援解壓或整包測試。 | 不支援 | 不支援 |
@@ -93,7 +93,7 @@ Microsoft Store 負責該渠道的更新，與 GitHub 獨立釋出。GitHub 版�
 | UDF | 支援 UDF | 不支援 | 不支援 |
 | ZIP SFX | 經校驗的 ZIP 自解壓包 | Windows x64，Store/Deflate，`.sfx.exe` | 不支援 |
 
-- ZIP 的 AES-256 只加密內容，檔名仍可見；不支援 AES-128／192 或傳統 ZipCrypto。分卷讀取支援 `.zip.001` 及 PKZIP `.z01` 等命名，建立使用編號分卷。詳見[密碼解壓](docs/zh-TW/engineering/password-extraction.md)和[分卷開啟](docs/zh-TW/engineering/archive-opening.md)。
+- ZIP 讀取支援傳統 ZipCrypto 及 WinZip AES-128／192／256。加密涵蓋檔案內容，檔名仍可見。分卷讀取支援 `.zip.001` 及 PKZIP `.z01` 等命名，建立使用編號分卷。詳見[密碼解壓](docs/zh-TW/engineering/password-extraction.md)和[分卷開啟](docs/zh-TW/engineering/archive-opening.md)。
 - 獨立的 BZip2、LZMA Alone 和 Lzip v1 為唯讀。LZMA 沒有內容總和檢查碼，檢查會驗證結構、大小與可讀性。副檔名、項目、記憶體上限和支援範圍見[單檔案流契約](docs/zh-TW/engineering/single-file-streams.md)。
 - XZ 會執行各串流宣告的內容檢查。宣告 None 的串流只檢查結構與可讀性。ZIPX 可讀取表列 ZIP 方法，PPMd、JPEG 和 WavPack 變體仍不支援。修改 ZIP/ZIPX 時會保留未移除項目的原始壓縮資料及方法，新項目使用 Deflate。
 - 7z 修改透過重建完成，保留及新增檔案內容的工作集上限為 512 MiB；新建使用流式輸入，不受此重建限制。加密和分卷的 ZIP、7z 不支援修改。詳見[歸檔修改](docs/zh-TW/engineering/archive-transfers.md)。

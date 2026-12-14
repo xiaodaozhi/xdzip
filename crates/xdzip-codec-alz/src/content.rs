@@ -3,7 +3,8 @@ use xdzip_codec_api::{
     Cancellation, ReadSource, ScanLimits,
     payload::{DecodeError, DecodedSink},
 };
-use xdzip_codec_deflate_member::{Member, MemberReader, Method, scan_error};
+use xdzip_codec_deflate_member::{Member, MemberCipher, MemberReader, Method, scan_error};
+use xdzip_crypto::zip_crypto::ZipCrypto;
 
 /// One frozen ALZ container instance with cumulative input, work and output budgets.
 pub struct Reader<'a> {
@@ -42,27 +43,51 @@ impl<'a> Reader<'a> {
         sink: &mut dyn DecodedSink,
         cancel: &Cancellation,
     ) -> Result<(), DecodeError> {
-        let member = self
-            .index
-            .records
-            .get(at)
-            .ok_or(DecodeError::Integrity)
-            .and_then(|record| {
-                if !record.payload_supported() {
-                    return Err(DecodeError::Unsupported);
-                }
-                Ok(Member {
-                    offset: record.payload_offset,
-                    packed_size: record.packed_size,
-                    size: record.size,
-                    crc32: record.crc32,
-                    method: if record.method == 0 {
-                        Method::Store
-                    } else {
-                        Method::Deflate
-                    },
-                })
-            });
-        self.payload.decode(member, sink, cancel)
+        self.decode_with_password(at, sink, cancel, None)
+    }
+    pub(crate) fn decode_with_password(
+        &mut self,
+        at: usize,
+        sink: &mut dyn DecodedSink,
+        cancel: &Cancellation,
+        password: Option<&str>,
+    ) -> Result<(), DecodeError> {
+        let result = (|| {
+            cancel.check().map_err(scan_error)?;
+            let record = self.index.records.get(at).ok_or(DecodeError::Integrity)?;
+            if !record.payload_supported() {
+                return Err(DecodeError::Unsupported);
+            }
+            if record.method == 0 && record.packed_size != record.size {
+                return Err(DecodeError::Integrity);
+            }
+            let cipher = if let Some(header) = record.encryption_header {
+                let password = password.ok_or(DecodeError::PasswordRequired)?;
+                Some(MemberCipher::ZipCrypto(
+                    ZipCrypto::new(password.as_bytes(), header, (record.crc32 >> 24) as u8)
+                        .ok_or(DecodeError::WrongPassword)?,
+                ))
+            } else {
+                None
+            };
+            let member = Member {
+                offset: record.payload_offset,
+                packed_size: record.packed_size,
+                size: record.size,
+                crc32: record.crc32,
+                method: if record.method == 0 {
+                    Method::Store
+                } else {
+                    Method::Deflate
+                },
+            };
+            Ok((member, cipher))
+        })();
+        match result {
+            Ok((member, cipher)) => self
+                .payload
+                .decode_encrypted(Ok(member), sink, cancel, cipher),
+            Err(error) => self.payload.decode(Err(error), sink, cancel),
+        }
     }
 }

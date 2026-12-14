@@ -36,6 +36,21 @@ struct Span<'a> {
     input: &'a mut u64,
     opened: &'a Cancellation,
     task: &'a Cancellation,
+    garble: Option<Garble<'a>>,
+}
+struct Garble<'a> {
+    password: &'a [u8],
+    modifier: u8,
+    position: usize,
+}
+impl Garble<'_> {
+    fn decode(&mut self, bytes: &mut [u8]) {
+        let keys = self.password.iter().cycle().skip(self.position);
+        for (byte, key) in bytes.iter_mut().zip(keys) {
+            *byte ^= key.wrapping_add(self.modifier);
+        }
+        self.position = (self.position + bytes.len()) % self.password.len();
+    }
 }
 impl Read for Span<'_> {
     fn read(&mut self, out: &mut [u8]) -> io::Result<usize> {
@@ -66,6 +81,9 @@ impl Read for Span<'_> {
             }
             self.left -= n as u64;
             *self.input -= n as u64;
+            if let Some(garble) = &mut self.garble {
+                garble.decode(&mut out[..n]);
+            }
             return Ok(n);
         }
     }
@@ -193,11 +211,22 @@ impl<'a> Reader<'a> {
         sink: &mut dyn DecodedSink,
         cancel: &Cancellation,
     ) -> Result<(), DecodeError> {
+        self.decode_with_password(at, sink, cancel, None)
+    }
+    pub(crate) fn decode_with_password(
+        &mut self,
+        at: usize,
+        sink: &mut dyn DecodedSink,
+        cancel: &Cancellation,
+        password: Option<&str>,
+    ) -> Result<(), DecodeError> {
         if let Some(error) = self.failure {
             return Err(error);
         }
-        let result = self.deliver(at, sink, cancel);
-        if let Err(error) = result {
+        let result = self.deliver(at, sink, cancel, password);
+        if let Err(error) = result
+            && !error.allows_password_retry()
+        {
             self.failure = Some(error);
         }
         result
@@ -207,6 +236,7 @@ impl<'a> Reader<'a> {
         at: usize,
         sink: &mut dyn DecodedSink,
         cancel: &Cancellation,
+        password: Option<&str>,
     ) -> Result<(), DecodeError> {
         self.cancel
             .check()
@@ -219,14 +249,45 @@ impl<'a> Reader<'a> {
         if record.kind == 3 {
             return Ok(());
         }
+        let garble = if record.classic_encryption() {
+            let password = password
+                .filter(|password| !password.is_empty())
+                .ok_or(DecodeError::PasswordRequired)?;
+            Some(Garble {
+                password: password.as_bytes(),
+                modifier: record.password_modifier,
+                position: 0,
+            })
+        } else {
+            None
+        };
+        let payload_error = |error| match error {
+            DecodeError::Integrity if record.classic_encryption() => {
+                DecodeError::PasswordOrIntegrity
+            }
+            other => other,
+        };
         if record.packed_size > self.input || record.size > self.decoded {
             return Err(DecodeError::Limit);
         }
         // Reserve the exact successful CRC bit-step cost before lending the remaining
         // work to a stateful decoder; later model updates cannot refund this reserve.
-        let crc_work = record.size.checked_mul(8).ok_or(DecodeError::Limit)?;
-        self.work = self.work.checked_sub(crc_work).ok_or(DecodeError::Limit)?;
-        sink.charge_auxiliary(crc_work)?;
+        let reserved_work = record
+            .size
+            .checked_mul(8)
+            .and_then(|crc| {
+                crc.checked_add(if garble.is_some() {
+                    record.packed_size
+                } else {
+                    0
+                })
+            })
+            .ok_or(DecodeError::Limit)?;
+        self.work = self
+            .work
+            .checked_sub(reserved_work)
+            .ok_or(DecodeError::Limit)?;
+        sink.charge_auxiliary(reserved_work)?;
         if self
             .source
             .seek(SeekFrom::Start(record.payload_offset))
@@ -241,6 +302,7 @@ impl<'a> Reader<'a> {
             input: &mut self.input,
             opened: self.cancel,
             task: cancel,
+            garble,
         };
         let opened = self.cancel;
         let poll = move || {
@@ -267,7 +329,8 @@ impl<'a> Reader<'a> {
                     self.work,
                     poll,
                 )
-                .map_err(io_error)?,
+                .map_err(io_error)
+                .map_err(payload_error)?,
             )
         };
         self.work = reader.work_left();
@@ -280,5 +343,6 @@ impl<'a> Reader<'a> {
             sink,
             cancel,
         )
+        .map_err(payload_error)
     }
 }

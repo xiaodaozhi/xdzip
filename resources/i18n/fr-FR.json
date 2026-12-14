@@ -608,6 +608,7 @@
     "settings.compact": "Compacte",
     "settings.recent": "Conserver l’historique des fichiers sur cet appareil",
     "settings.clearRecent": "Effacer l’historique des fichiers récents",
+    "error.unsupportedEncryption": "La sélection utilise une méthode de chiffrement non prise en charge.",
     "error.unsupportedLink": "Impossible de restaurer les liens sélectionnés en toute sécurité. Seuls les liens symboliques ZIP relatifs dont la cible reste dans cette extraction sont pris en charge. Les liens sortants, cycliques, orphelins, relatifs à un dossier parent ou physiques sont refusés. Windows ne restaure pas les liens symboliques.",
     "welcome.opening.note": "Lecture du répertoire de l’archive. La liste des fichiers s’affichera dès qu’elle sera prête.",
     "welcome.opening.progress": "Progression de la lecture",

@@ -62,7 +62,7 @@ Use a tabela para saber se o xdzip pode abrir, criar ou alterar um arquivo compa
 
 | Formato | Navegar, extrair e verificar | Criar | Alterar |
 | --- | --- | --- | --- |
-| ZIP e candidatos ZIPX/XPI/APK/IPA/CBZ | Store, Deflate, Deflate64, BZip2, LZMA e XZ, com perfis admitidos de AES-256 e volumes divididos | ZIP com Store, Deflate, AES-256 e volumes numerados | Arquivos ZIP/ZIPX compatíveis que usam os métodos listados |
+| ZIP e candidatos ZIPX/XPI/APK/IPA/CBZ | Store, Deflate, Deflate64, BZip2, LZMA e XZ, com perfis admitidos de ZipCrypto, AES-128/192/256 e volumes divididos | ZIP com Store, Deflate, AES-256 e volumes numerados | Arquivos ZIP/ZIPX compatíveis que usam os métodos listados |
 | TAR, TAR.GZ (incluindo `.tgz`) | Arquivos comuns e pastas | Compatível. TAR reúne arquivos sem compactá-los | Arquivos comuns compatíveis em um só arquivo |
 | GZIP (`.gz`) | Um arquivo lógico, incluindo membros GZIP concatenados. Um TAR dentro de GZIP exibe sua árvore TAR | Um arquivo comum, Deflate 0/1/6/9 | Sem suporte |
 | BZip2, LZMA Alone, Lzip v1 | Um arquivo comum dentro dos limites de fluxo e memória | Sem suporte | Sem suporte |
@@ -74,11 +74,11 @@ Use a tabela para saber se o xdzip pode abrir, criar ou alterar um arquivo compa
 | DEB | Membros ar comuns, visualizações TAR de controle e dados, perfis admitidos de GZIP/XZ/Zstandard/BZip2/LZMA | Sem suporte | Sem suporte |
 | LHA/LZH | Cabeçalhos de nível 0–3, Store, LH1–LH7, LZS/LZ5 e CRCs declarados | LH5 nos níveis 1/6/9, cabeçalhos de nível 2, arquivos comuns e pastas | Arquivos de nível 2 compatíveis com CRC por entrada |
 | [PMA](docs/pt-BR/engineering/pma-streams.md) | Nível 0, PM0/PM1/PM2, estrutura CP/M exata e CRCs declarados | Sem suporte | Sem suporte |
-| [ARJ](docs/pt-BR/engineering/arj-streams.md) | Store e métodos 1–4, cabeçalhos validados e CRC-32 completo do membro | Sem suporte | Sem suporte |
+| [ARJ](docs/pt-BR/engineering/arj-streams.md) | Store e métodos 1–4, cabeçalhos validados e CRC-32 completo do membro, XOR | Sem suporte | Sem suporte |
 | [ARC](docs/pt-BR/engineering/arc-streams.md) | Store antigo e novo, métodos 3–9, estrutura exata e CRC-16 completo do membro | Sem suporte | Sem suporte |
 | [BH](docs/pt-BR/engineering/bh-containers.md) | Membros comuns `BH 05 07`, método 8 Deflate bruto, tamanhos exatos e CRC-32 | Sem suporte | Sem suporte |
-| [ALZ](docs/pt-BR/engineering/ace-alz-egg-format-sources.md) | Membros comuns de volume único com Store ou Deflate bruto, tamanhos exatos e CRC-32 | Sem suporte | Sem suporte |
-| [EGG](docs/pt-BR/engineering/ace-alz-egg-format-sources.md) | Membros de volume único sem criptografia e não sólidos com Store ou Deflate bruto, tamanhos exatos e CRC-32 | Sem suporte | Sem suporte |
+| [ALZ](docs/pt-BR/engineering/ace-alz-egg-format-sources.md) | Membros comuns de volume único com Store ou Deflate bruto, tamanhos exatos e CRC-32, ZipCrypto | Sem suporte | Sem suporte |
+| [EGG](docs/pt-BR/engineering/ace-alz-egg-format-sources.md) | EGG aceita ZipCrypto e AES-128/256 com Store e Deflate bruto de bloco único. | Sem suporte | Sem suporte |
 | [PEA](docs/pt-BR/engineering/disk-image-archive-format-sources.md) | PEA 1.x de volume único, nomes UTF-8, arquivos e pastas PCOMPRESS0 armazenados sem criptografia. Sem verificações de objetos, fluxos ou volumes | Sem suporte | Sem suporte |
 | [Compound File (MSI)](docs/pt-BR/engineering/wim-msi-installer-format-sources.md#xdzip-compound-file-and-msi) | Navegue pelos armazenamentos e extraia fluxos brutos. Verifique a estrutura e a legibilidade | Sem suporte | Sem suporte |
 | [NSIS (`.exe`)](docs/pt-BR/engineering/wim-msi-installer-format-sources.md#xdzip-nsis-and-other-sfx) | Apenas metadados estáticos `firstheader`. A extração e o teste completo do arquivo estão indisponíveis | Sem suporte | Sem suporte |
@@ -93,7 +93,7 @@ Use a tabela para saber se o xdzip pode abrir, criar ou alterar um arquivo compa
 | UDF | UDF | Sem suporte | Sem suporte |
 | ZIP SFX | Arquivos ZIP autoextraíveis validados | Windows x64, Store/Deflate, `.sfx.exe` | Sem suporte |
 
-- ZIP AES-256 criptografa apenas o conteúdo. Os nomes dos arquivos ficam visíveis. AES-128/192 e ZipCrypto tradicional são incompatíveis. É possível ler arquivos divididos com `.zip.001`, PKZIP `.z01` e convenções relacionadas. A criação usa volumes numerados. Consulte [extração com senha](docs/pt-BR/engineering/password-extraction.md) e [abertura de arquivos multivolume](docs/pt-BR/engineering/archive-opening.md).
+- A leitura de ZIP aceita ZipCrypto tradicional e WinZip AES-128/192/256. A criptografia cobre o conteúdo dos arquivos e os nomes continuam visíveis. É possível ler arquivos divididos com `.zip.001`, PKZIP `.z01` e convenções relacionadas. A criação usa volumes numerados. Consulte [extração com senha](docs/pt-BR/engineering/password-extraction.md) e [abertura de arquivos multivolume](docs/pt-BR/engineering/archive-opening.md).
 - BZip2, LZMA Alone e Lzip v1 independentes são somente para leitura. LZMA não tem soma de verificação de conteúdo. O teste verifica estrutura, tamanhos e legibilidade. Veja [especificação de fluxos de um único arquivo](docs/pt-BR/engineering/single-file-streams.md) para extensões, entradas, limites de memória e admissão.
 - XZ verifica o conteúdo conforme as checagens declaradas no fluxo. Se o fluxo declarar None, a verificação abrange apenas estrutura e legibilidade. ZIPX lê os métodos ZIP da tabela. As variantes PPMd, JPEG e WavPack continuam sem suporte. A edição mantém os dados compactados e o método das entradas ZIP/ZIPX preservadas. Novas entradas usam Deflate.
 - Alterar um 7z reconstrói o arquivo compactado. O conjunto de trabalho para o conteúdo preservado e adicionado tem limite de 512 MiB. Arquivos novos leem a entrada em fluxo e não têm esse limite de reconstrução. ZIP e 7z criptografados ou divididos não podem ser alterados. Consulte [alteração de arquivos compactados](docs/pt-BR/engineering/archive-transfers.md).

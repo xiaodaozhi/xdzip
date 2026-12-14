@@ -24,7 +24,7 @@ La documentación técnica permite definir cabeceras de bloques, CRC, entradas a
 - SHA-256 de `alz.md` `CBD35E77AB53CFD08C0FF192FA2793438150E4935522608936B1A0942560E237`.
 - El documento especifica las firmas de ALZ y de archivos locales, tamaños de ancho variable, CRC-32, nombres UTF-8/CP949, Store, Deflate sin envoltura según RFC 1951 y un flujo BZip2 modificado por ALZ. También especifica el cifrado tradicional de PKWARE y la disposición de los volúmenes divididos.
 
-xdzip admite un conjunto limitado de ALZ de solo lectura. Los archivos normales de un único volumen pueden usar Store o Deflate sin envoltura, sin cifrado y con comprobación exacta de CRC, tamaños y terminación. Las pruebas automáticas cubren el códec, el entorno de ejecución, la CLI y las asociaciones. BZip2 modificado, ZipCrypto y los volúmenes divididos requieren muestras completas independientes y pruebas separadas de recursos y seguridad. Una licencia documental CC0 no acredita por sí sola que todos los detalles de implementación estén libres de obligaciones de patentes o marcas de terceros.
+ALZ admite ZipCrypto con Store y Deflate sin envoltura. Las pruebas automáticas cubren el códec, el entorno de ejecución, la CLI y las asociaciones. BZip2 modificado y los volúmenes divididos requieren muestras completas independientes y pruebas de recursos propias. Una licencia documental CC0 no acredita por sí sola que todos los detalles de implementación estén libres de obligaciones de patentes o marcas de terceros.
 
 <a name="xdzip-egg"></a>
 
@@ -37,7 +37,7 @@ xdzip admite un conjunto limitado de ALZ de solo lectura. Los archivos normales 
 
 La licencia de UnEGG exige autorización de ESTsoft para el uso comercial, restringe la redistribución a fines no comerciales y prohíbe usar el módulo para desarrollar un compresor EGG. ESTsoft se reserva todos los derechos. Por ello, el módulo solo sirve como referencia de pruebas. No se puede copiar, enlazar ni incluir como dependencia del producto.
 
-El formato se puede implementar por separado del módulo restringido. xdzip admite una implementación independiente de Store y Deflate sin envoltura en un solo volumen, sin cifrado ni modo sólido. Las pruebas del códec, el entorno de ejecución, la CLI y las asociaciones comprueban tamaños exactos de bloque y CRC-32. BZip2 estándar y las tramas LZMA documentadas aún requieren muestras completas separadas y revisión. AZO, AES/LEA, ZipCrypto y los archivos divididos y sólidos quedan fuera del alcance actual.
+EGG admite ZipCrypto y AES-128/256 con Store y Deflate sin envoltura de un solo bloque. Las pruebas del códec, el entorno de ejecución, la CLI y las asociaciones comprueban tamaños exactos de bloque y CRC-32. LEA, AZO, BZip2, LZMA, volúmenes divididos y archivos sólidos quedan fuera de este perfil.
 
 ALZ y EGG validan por separado las cabeceras del contenedor y cotejan las entradas físicas con sus respectivas instantáneas de metadatos. Una vez admitida la entrada, ambos usan el mismo lector acotado para Store y Deflate sin envoltura. El lector comprueba la longitud declarada y el CRC-32 y contabiliza la entrada, los bytes decodificados y el trabajo acumulado.
 

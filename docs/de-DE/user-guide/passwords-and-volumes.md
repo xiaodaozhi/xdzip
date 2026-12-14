@@ -6,7 +6,7 @@
 
 ## Passwörter
 
-AES Crypt und Archive mit verschlüsselten Dateinamen, etwa ein 7z-Archiv mit Namensverschlüsselung, benötigen vor dem Anzeigen der Dateiliste ein Passwort. Andere Archive können beim Entpacken, Prüfen oder Öffnen der Vorschau danach fragen. Beachten Sie bei der Eingabe Leerzeichen sowie Groß- und Kleinschreibung. ZIP AES-256 wird in unterstützten Profilen verarbeitet. ZIP AES-128/192 und klassisches ZipCrypto werden nicht unterstützt. Schlägt die Verarbeitung mit dem richtigen Passwort weiterhin fehl, prüfen Sie, ob die Verschlüsselung unterstützt und die Datei beschädigt ist. [Unterstützte Verschlüsselung](../engineering/password-extraction.md)
+AES Crypt und Archive mit verschlüsselten Dateinamen, etwa ein 7z-Archiv mit Namensverschlüsselung, benötigen vor dem Anzeigen der Dateiliste ein Passwort. Andere Archive können beim Entpacken, Prüfen oder Öffnen der Vorschau danach fragen. Beachten Sie bei der Eingabe Leerzeichen sowie Groß- und Kleinschreibung. ZIP unterstützt beim Lesen klassisches ZipCrypto und WinZip AES-128/192/256. Schlägt die Verarbeitung mit dem richtigen Passwort weiterhin fehl, prüfen Sie, ob die Verschlüsselung unterstützt und die Datei beschädigt ist. [Unterstützte Verschlüsselung](../engineering/password-extraction.md)
 
 Wählen Sie für ein passwortgeschütztes Archiv ein Format mit Verschlüsselung. ZIP AES-256 schützt den Dateiinhalt, während Dateinamen sichtbar bleiben. Soll auch die Dateiliste geschützt sein, wählen Sie 7z und aktivieren Sie die Namensverschlüsselung. Bewahren Sie das Passwort getrennt vom Archiv auf.
 

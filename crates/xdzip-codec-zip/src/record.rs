@@ -36,6 +36,29 @@ impl Record {
     pub fn encrypted(&self) -> bool {
         self.flags & 1 != 0
     }
+    pub fn zip_crypto(&self) -> bool {
+        self.encrypted() && self.method != 99 && self.flags & 0x2040 == 0
+    }
+    pub fn password_supported(&self) -> bool {
+        if !self.encrypted() || self.flags & !0x080f != 0 {
+            return false;
+        }
+        if self.method == 99 {
+            return crate::aes::profile(ExtraFields::new(&self.extra)).is_ok_and(|profile| {
+                profile.is_some_and(|profile| {
+                    (profile.version == 1 || self.crc == 0)
+                        && self.supports_payload_method(profile.method)
+                })
+            });
+        }
+        let symlink = matches!(self.version_made_by >> 8, 3 | 19)
+            && (self.external_attributes >> 16) & 0o170000 == 0o120000;
+        // An encrypted link target requires authenticated encryption.
+        self.zip_crypto() && !symlink && self.supports_payload_method(self.method)
+    }
+    fn supports_payload_method(&self, method: u16) -> bool {
+        crate::rewritable_method(method) && !(method == 14 && self.flags & 0x0a == 8)
+    }
     pub fn is_dir(&self) -> bool {
         self.name.ends_with(b"/") || self.external_attributes & 0x10 != 0
     }

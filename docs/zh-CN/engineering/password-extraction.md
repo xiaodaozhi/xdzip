@@ -6,9 +6,15 @@
 
 ## 能力与格式边界
 
-支持 ZIP／ZIP64 的 WinZip AES-256，AE-1 和 AE-2，实际压缩方法为 Store 或 Deflate。可以选择明文、加密及混合条目，空文件也须验证认证码；各文件密码可以不同。AES-128／192、传统 ZipCrypto、其他加密方式仍不支持；受支持分卷使用[统一逻辑输入](archive-opening.md)，密码和认证规则不变。文件名、目录结构和普通 ZIP 元数据可见，密码功能不为它们提供加密或真实性保证。
+ZIP 和 ZIP64 可读取传统 ZipCrypto 及 WinZip AES-128／192／256（AE-1 和 AE-2），支持 Store、Deflate、Deflate64、BZip2、LZMA 和 XZ。一次选择可以包含明文和使用不同密码的文件。空的 AES 文件也验证认证码。受支持分卷使用[统一逻辑输入](archive-opening.md)，遵循相同的密码和认证规则。文件名、目录结构和普通 ZIP 元数据仍可见。
 
-AES 字段遵循 [WinZip 格式规范](https://www.winzip.com/en/support/aes-encryption/)：标记方法为 99、加密位开启，唯一的 AES extra 使用 AE vendor、已知版本、256-bit strength 和受支持的实际方法。当前只接受 7 字节已定义数据，未知扩展保持拒绝。AE-1 另外核对解码内容 CRC，AE-2 的存储 CRC 必须为零。中央目录、本地头、数据描述符的声明一致性仍独立检查，不以认证码代替结构验证。
+ALZ 的 Store 和原始 Deflate 支持 ZipCrypto。EGG 的单块 Store 和原始 Deflate 支持 ZipCrypto 及 AES-128／256。ARJ 的 Store 和方法 1–4 支持传统 XOR。ZipCrypto 和 ARJ XOR 对完整明文核对 CRC-32，WinZip 和 EGG 的 AES 还校验密文认证码。
+
+传统 ZIP 解密遵循 [PKWARE APPNOTE](https://pkware.cachefly.net/webdocs/casestudies/APPNOTE.TXT)。12 字节加密头的最后一字节通常与 CRC 的高字节比对。使用数据描述符时，改用本地头 DOS 时间字段的高字节。比对通过后仍需验证压缩流结束、准确大小和完整 CRC。加密的 ZIP 符号链接仅接受能验证认证码的 AES 配置。创建加密 ZIP 使用 WinZip AES-256。
+
+所选条目使用不受支持的加密方式时，解压计划返回 `unsupported_encryption`。拒绝发生在询问密码和写入文件之前。
+
+AES 字段遵循 [WinZip 格式规范](https://www.winzip.com/en/support/aes-encryption/)：标记方法为 99、加密位开启，唯一的 AES extra 使用 AE vendor、已知版本、128／192／256-bit strength 和受支持的实际方法。当前只接受 7 字节已定义数据，未知扩展保持拒绝。AE-1 另外核对解码内容 CRC，AE-2 的存储 CRC 必须为零。中央目录、本地头、数据描述符的声明一致性仍独立检查，不以认证码代替结构验证。
 
 格式适配器先对照冻结快照的物理记录身份、原始名称、类型、大小、方法、加密位和密码支持标记，再为本次任务记录完整 flags 与 AES profile，验证本地头、中央目录、描述符与负载范围的一致性。最初快照不保存完整 flags／profile，来源变化仍依赖既有身份与版本的尽力检测，不构成输入内容的原子快照。局部或中央目录的 ZIP64 大小哨兵均参与描述符宽度判定。ZIP 容器与 AES 封装由项目独立实现，密码学原语使用[已准入基础库](dependencies.md)，不调用格式库的解包功能。
 

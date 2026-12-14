@@ -6,7 +6,7 @@
 
 ## Contraseñas
 
-AES Crypt y los archivos comprimidos que cifran los nombres, como 7z con cifrado de nombres, requieren una contraseña para mostrar la lista de archivos. Otros pueden pedirla al extraer, verificar o previsualizar. Respeta los espacios y las mayúsculas y minúsculas al introducirla. Se admiten los perfiles compatibles de ZIP AES-256. ZIP AES-128/192 y ZipCrypto tradicional no se admiten. Si la contraseña es correcta y sigue fallando, comprueba si se admite el cifrado y si el archivo está dañado. [Cifrado compatible](../engineering/password-extraction.md)
+AES Crypt y los archivos comprimidos que cifran los nombres, como 7z con cifrado de nombres, requieren una contraseña para mostrar la lista de archivos. Otros pueden pedirla al extraer, verificar o previsualizar. Respeta los espacios y las mayúsculas y minúsculas al introducirla. La lectura de ZIP admite ZipCrypto tradicional y WinZip AES-128/192/256. Si la contraseña es correcta y sigue fallando, comprueba si se admite el cifrado y si el archivo está dañado. [Cifrado compatible](../engineering/password-extraction.md)
 
 Para crear un archivo comprimido protegido por contraseña, elige un formato con cifrado. ZIP AES-256 protege el contenido y deja visibles los nombres. Si necesitas proteger también la lista, elige 7z y activa el cifrado de nombres. Guarda la contraseña en un lugar distinto del archivo.
 

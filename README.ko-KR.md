@@ -62,7 +62,7 @@ Microsoft Store는 GitHub와 독립적으로 해당 버전을 게시하고 업�
 
 | 형식 | 탐색, 압축 풀기 및 검사 | 만들기 | 수정 |
 | --- | --- | --- | --- |
-| ZIP 및 ZIPX/XPI/APK/IPA/CBZ 후보 | Store, Deflate, Deflate64, BZip2, LZMA, XZ 및 지원되는 AES-256과 분할 프로필 | Store, Deflate, AES-256, 번호를 붙인 볼륨을 사용하는 ZIP | 표의 방식을 사용하는 적격 ZIP/ZIPX 압축 파일 |
+| ZIP 및 ZIPX/XPI/APK/IPA/CBZ 후보 | Store, Deflate, Deflate64, BZip2, LZMA, XZ 및 지원되는 ZipCrypto, AES-128/192/256과 분할 프로필 | Store, Deflate, AES-256, 번호를 붙인 볼륨을 사용하는 ZIP | 표의 방식을 사용하는 적격 ZIP/ZIPX 압축 파일 |
 | TAR, TAR.GZ (`.tgz` 포함) | 일반 파일과 폴더 | 지원. TAR는 압축 없이 파일을 묶음 | 조건에 맞는 일반 단일 파일 압축 파일 |
 | GZIP (`.gz`) | 연결된 GZIP 멤버를 포함하는 논리 파일 하나. GZIP에 들어 있는 TAR는 TAR 트리로 표시 | 일반 파일 하나, Deflate 0/1/6/9 | 지원하지 않음 |
 | BZip2, LZMA Alone, Lzip v1 | 스트림과 메모리 한도 내 일반 파일 하나 | 지원하지 않음 | 지원하지 않음 |
@@ -74,11 +74,11 @@ Microsoft Store는 GitHub와 독립적으로 해당 버전을 게시하고 업�
 | DEB | 일반 ar 멤버, 제어와 데이터 TAR 보기, 허용된 GZIP/XZ/Zstandard/BZip2/LZMA 프로필 | 지원하지 않음 | 지원하지 않음 |
 | LHA/LZH | 레벨 0–3 헤더, Store, LH1–LH7, LZS/LZ5와 선언된 CRC | LH5 레벨 1/6/9, 레벨 2 헤더, 일반 파일과 폴더 | 항목 CRC가 있는 적격 레벨 2 압축 파일 |
 | [PMA](docs/ko-KR/engineering/pma-streams.md) | 레벨 0 PM0/PM1/PM2, 정확한 CP/M 구조와 선언된 CRC | 지원하지 않음 | 지원하지 않음 |
-| [ARJ](docs/ko-KR/engineering/arj-streams.md) | Store 및 방식 1–4, 검증된 헤더와 멤버 전체의 CRC-32 | 지원하지 않음 | 지원하지 않음 |
+| [ARJ](docs/ko-KR/engineering/arj-streams.md) | Store 및 방식 1–4, 검증된 헤더와 멤버 전체의 CRC-32, XOR | 지원하지 않음 | 지원하지 않음 |
 | [ARC](docs/ko-KR/engineering/arc-streams.md) | 구형 및 신형 Store와 방식 3–9, 정확한 프레이밍과 멤버 전체의 CRC-16 | 지원하지 않음 | 지원하지 않음 |
 | [BH](docs/ko-KR/engineering/bh-containers.md) | `BH 05 07` 일반 멤버, 방식 8 raw Deflate, 정확한 크기와 CRC-32 | 지원하지 않음 | 지원하지 않음 |
-| [ALZ](docs/ko-KR/engineering/ace-alz-egg-format-sources.md) | Store 또는 raw Deflate를 사용하는 일반 단일 볼륨 멤버, 정확한 크기와 CRC-32 | 지원하지 않음 | 지원하지 않음 |
-| [EGG](docs/ko-KR/engineering/ace-alz-egg-format-sources.md) | Store 또는 raw Deflate를 사용하는 암호화되지 않은 비솔리드 단일 볼륨 멤버, 정확한 크기와 CRC-32 | 지원하지 않음 | 지원하지 않음 |
+| [ALZ](docs/ko-KR/engineering/ace-alz-egg-format-sources.md) | Store 또는 raw Deflate를 사용하는 일반 단일 볼륨 멤버, 정확한 크기와 CRC-32, ZipCrypto | 지원하지 않음 | 지원하지 않음 |
+| [EGG](docs/ko-KR/engineering/ace-alz-egg-format-sources.md) | EGG의 단일 블록 Store와 raw Deflate는 ZipCrypto 및 AES-128/256을 지원합니다. | 지원하지 않음 | 지원하지 않음 |
 | [PEA](docs/ko-KR/engineering/disk-image-archive-format-sources.md) | PEA 1.x 단일 볼륨, UTF-8 이름, 암호화되지 않은 PCOMPRESS0 저장 파일과 폴더. 개체, 스트림, 볼륨 검증은 제외 | 지원하지 않음 | 지원하지 않음 |
 | [Compound File (MSI)](docs/ko-KR/engineering/wim-msi-installer-format-sources.md#xdzip-compound-file-and-msi) | 스토리지 탐색과 원시 스트림 추출. 구조와 읽기 가능 여부 확인 | 지원하지 않음 | 지원하지 않음 |
 | [NSIS (`.exe`)](docs/ko-KR/engineering/wim-msi-installer-format-sources.md#xdzip-nsis-and-other-sfx) | 정적 `firstheader` 메타데이터만 제공. 추출과 전체 검사 불가 | 지원하지 않음 | 지원하지 않음 |
@@ -93,7 +93,7 @@ Microsoft Store는 GitHub와 독립적으로 해당 버전을 게시하고 업�
 | UDF | UDF | 지원하지 않음 | 지원하지 않음 |
 | ZIP SFX | 검증 가능한 ZIP 자동 압축 풀기 파일 | Windows x64, Store/Deflate, `.sfx.exe` | 지원하지 않음 |
 
-- ZIP AES-256은 내용만 암호화합니다. 파일 이름은 그대로 보입니다. AES-128/192와 기존 ZipCrypto는 지원하지 않습니다. `.zip.001`, PKZIP의 `.z01` 및 관련 이름 규칙으로 된 분할 압축 파일을 읽을 수 있습니다. 만들 때는 번호를 붙인 볼륨을 사용합니다. [암호가 있는 파일 풀기](docs/ko-KR/engineering/password-extraction.md) 및 [분할 압축 파일 열기](docs/ko-KR/engineering/archive-opening.md)를 참조하세요.
+- ZIP 읽기는 기존 ZipCrypto와 WinZip AES-128/192/256을 지원합니다. 파일 내용이 암호화되며 파일 이름은 그대로 보입니다. `.zip.001`, PKZIP의 `.z01` 및 관련 이름 규칙으로 된 분할 압축 파일을 읽을 수 있습니다. 만들 때는 번호를 붙인 볼륨을 사용합니다. [암호가 있는 파일 풀기](docs/ko-KR/engineering/password-extraction.md) 및 [분할 압축 파일 열기](docs/ko-KR/engineering/archive-opening.md)를 참조하세요.
 - 독립 BZip2, LZMA Alone 및 Lzip v1은 읽기 전용입니다. LZMA에는 콘텐츠 체크섬이 없으므로 구조, 크기 및 읽기 가능 여부를 검사합니다. 확장자, 항목, 메모리 제한 및 허용 범위는 [단일 파일 스트림 규칙](docs/ko-KR/engineering/single-file-streams.md)을 참조하세요.
 - XZ는 스트림에 선언된 콘텐츠 검사를 수행합니다. None을 선언한 스트림에서는 구조와 읽기 가능 여부를 확인합니다. ZIPX는 표에 나온 ZIP 방식을 읽으며 PPMd, JPEG 및 WavPack 변형은 지원하지 않습니다. ZIP/ZIPX 수정 시 유지하는 항목의 압축 데이터와 방식을 보존하고 새 항목에는 Deflate를 사용합니다.
 - 7z를 수정할 때는 압축 파일을 다시 만듭니다. 유지되거나 추가되는 내용의 작업 메모리 한도는 512 MiB입니다. 새로 만들 때는 입력을 스트림으로 읽으므로 이 재구성 한도가 적용되지 않습니다. 암호화되었거나 분할된 ZIP 및 7z는 수정할 수 없습니다. [압축 파일 수정](docs/ko-KR/engineering/archive-transfers.md)을 참조하세요.

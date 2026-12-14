@@ -11,7 +11,7 @@ Z 与 TAR.Z 验证 Unix compress LZW 码、字典边界、CLEAR/码宽对齐及�
 
 普通 GZIP、BZip2、LZMA Alone 和 Lzip v1 解码到同一有界丢弃接收器，验证精确终止和观察尺寸。GZIP 检查逐成员 CRC/ISIZE，BZip2 检查块与组合 CRC，Lzip 检查 CRC、数据尺寸和完整成员尺寸。LZMA Alone 无内容校验和，成功只表示结构与可读性成立。压缩 TAR 组合重新扫描完整容器及压缩 EOF，不再另解一次负载。检查强度由[内置能力表](format-registry.md)登记，边界及组合见[压缩流契约](single-file-streams.md)。
 
-ZIP 检查适用于符合条件的 ZIP／ZIP64，包括支持的编号分卷和 PKZIP 分卷。解码器将受支持的条目负载写入有界丢弃接收器，校验中央目录、本地头、描述符、流精确终止、声明大小、CRC 及已支持的 AES-256 认证。未加密的 Deflate64、BZip2、LZMA、XZ 条目还须符合下文的方法限制。名称安全的 ZIP 符号链接只校验负载，不解析目标或创建链接。未知方法、未支持的加密、危险名称及其他不符合条件的记录会导致检查失败。
+ZIP 检查适用于符合条件的 ZIP／ZIP64，包括支持的编号分卷和 PKZIP 分卷。解码器将受支持的条目负载写入有界丢弃接收器，校验中央目录、本地头、描述符、流精确终止、声明大小、CRC 及已支持的 WinZip AES 认证。未加密的 Deflate64、BZip2、LZMA、XZ 条目还须符合下文的方法限制。名称安全的 ZIP 符号链接只校验负载，不解析目标或创建链接。未知方法、未支持的加密、危险名称及其他不符合条件的记录会导致检查失败。
 
 7z 和 RAR 使用隔离工作进程中的独立 Rust 后端，逐物理条目解码到同一个有界丢弃接收器，验证解码终止、声明大小和容器实际提供的校验。固实块内为到达当前选择而解码的其他数据只累计工作量，不增加当前文件的已验证计数。目录、空文件和加密条目均不能跳过后报告整包成功。RAR 旧版、RAR5 和 RAR 7 新算法分别使用独立已知内容样本验收，不能仅以相同魔数代表版本兼容。
 
@@ -57,6 +57,6 @@ ARC 使用 `supported_content`，完整验证物理结构，通过旧/新 Store 
 
 BH 使用 `supported_content`，完整验证 `BH 05 07` 成员结构、方法 8 raw Deflate 结束、准确解码长度和必需 CRC-32。未知方法、固定字段错误、可疑名称和不支持配置仍保持可见，但会阻止整包检查成功，详见 [BH 契约](bh-containers.md)。
 
-ALZ 使用 `supported_content`，完整验证单卷结构、Store 或原始 Deflate 的载荷结束、准确解码长度和必需 CRC-32。加密、数据描述符、改造 BZip2、分卷和未知方法记录保持可见，但会阻止整包检查成功，详见 [ACE、ALZ 与 EGG 资料门槛](ace-alz-egg-format-sources.md)。
+ALZ 使用 `supported_content`。检查验证完整单卷结构、Store 或原始 Deflate 的结束、准确解码长度和 CRC-32，覆盖 ZipCrypto 成员。配置限制见 [ACE、ALZ 与 EGG 资料门槛](ace-alz-egg-format-sources.md)。
 
-EGG 使用 `supported_content`，完整验证无加密、非固实普通单卷结构、Store 或原始 Deflate 块结束、准确块尺寸和必需 CRC-32。AZO、BZip2、LZMA、加密、分卷、固实和未知方法记录保持可见，但会阻止整包检查成功，详见 [ACE、ALZ 与 EGG 资料门槛](ace-alz-egg-format-sources.md)。
+EGG 使用 `supported_content`。检查验证完整的非固实单卷结构、Store 或原始 Deflate 的块结束、准确尺寸和 CRC-32，覆盖 ZipCrypto 及 AES-128／256 成员，并验证 AES 认证码。配置限制见 [ACE、ALZ 与 EGG 资料门槛](ace-alz-egg-format-sources.md)。

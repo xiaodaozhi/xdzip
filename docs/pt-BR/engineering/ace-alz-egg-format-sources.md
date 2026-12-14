@@ -24,7 +24,7 @@ A documentação técnica basta para definir cabeçalhos de blocos, CRCs, entrad
 - SHA-256 de `alz.md` `CBD35E77AB53CFD08C0FF192FA2793438150E4935522608936B1A0942560E237`.
 - O documento especifica assinaturas de ALZ e de arquivos locais, tamanhos de largura variável, CRC-32, nomes UTF-8/CP949, Store, Deflate bruto conforme RFC 1951 e um fluxo BZip2 modificado pelo ALZ. Também especifica a criptografia tradicional PKWARE e a estrutura dos volumes divididos.
 
-O xdzip admite um escopo limitado de ALZ somente para leitura. Arquivos compactados comuns, de volume único, podem usar Store ou Deflate bruto sem criptografia, com verificação exata de CRC, tamanho e término. Os testes automatizados cobrem o codec, o ambiente de execução, a CLI e as associações. BZip2 modificado, ZipCrypto e volumes divididos exigem amostras completas independentes e testes separados de recursos e segurança. A licença CC0 do documento não comprova, por si só, que todos os detalhes de implementação estejam livres de obrigações de patentes ou marcas de terceiros.
+ALZ aceita ZipCrypto com Store e Deflate bruto. Os testes automatizados cobrem o codec, o ambiente de execução, a CLI e as associações. BZip2 modificado e volumes divididos exigem amostras completas independentes e testes específicos de recursos. A licença CC0 do documento não comprova, por si só, que todos os detalhes de implementação estejam livres de obrigações de patentes ou marcas de terceiros.
 
 <a name="xdzip-egg"></a>
 
@@ -37,7 +37,7 @@ O xdzip admite um escopo limitado de ALZ somente para leitura. Arquivos compacta
 
 A licença UnEGG exige aprovação da ESTsoft para uso comercial, restringe a redistribuição a fins não comerciais e proíbe usar o módulo para desenvolver um compactador EGG. A ESTsoft mantém todos os direitos. O módulo serve apenas de referência para testes. Ele não pode ser copiado, vinculado ou usado como dependência do produto.
 
-É possível implementar o formato independentemente do módulo restrito. O xdzip admite uma implementação própria de Store e Deflate bruto em volume único, sem criptografia ou modo sólido. Testes do codec, do ambiente de execução, da CLI e das associações verificam tamanhos exatos de blocos e CRC-32. BZip2 padrão e o enquadramento LZMA documentado ainda exigem amostras completas separadas e revisão. AZO, AES/LEA, ZipCrypto e arquivos divididos ou sólidos continuam fora do escopo atual.
+EGG aceita ZipCrypto e AES-128/256 com Store e Deflate bruto de bloco único. Testes do codec, do ambiente de execução, da CLI e das associações verificam tamanhos exatos de blocos e CRC-32. LEA, AZO, BZip2, LZMA, volumes divididos e arquivos sólidos ficam fora deste perfil.
 
 ALZ e EGG validam separadamente os cabeçalhos do contêiner e conferem as entradas físicas com seus respectivos instantâneos de metadados. Após a admissão, ambos usam o mesmo leitor com limites para Store e Deflate bruto. Ele confere o tamanho declarado e o CRC-32 e contabiliza entrada, bytes decodificados e trabalho acumulado entre as entradas.
 

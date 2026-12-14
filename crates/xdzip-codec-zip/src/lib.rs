@@ -81,7 +81,7 @@ pub(crate) fn metadata(
     let aes = aes::display_profile(record::ExtraFields::new(&record.extra));
     let encryption = if encrypted && record.method == 99 {
         aes.map(|(_, strength)| format!("AES-{}", [128, 192, 256][usize::from(strength - 1)]))
-    } else if encrypted && record.method != 99 && record.flags & 0x40 == 0 {
+    } else if record.zip_crypto() {
         Some("ZipCrypto".to_owned())
     } else {
         None
@@ -95,6 +95,7 @@ pub(crate) fn metadata(
         .then(|| names::unicode_comment(&record.comment, &record.extra))
         .flatten();
     let comment_utf8 = utf8 || unicode_comment.is_some();
+    let password_supported = record.password_supported();
     let entry = Entry {
         details: xdzip_codec_api::EntryDetails {
             encryption,
@@ -123,9 +124,7 @@ pub(crate) fn metadata(
         method: record.method,
         modified_dos: validated_dos(record.modified_dos),
         encrypted,
-        password_supported: encrypted
-            && record.method == 99
-            && aes::supported(record::ExtraFields::new(&record.extra), record.crc),
+        password_supported,
         warning,
     };
     Ok((entry, !utf8))

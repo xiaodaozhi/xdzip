@@ -28,7 +28,7 @@ GZIP 인식은 압축 데이터를 최대 256 KiB 읽어 디코딩된 접두부 
 
 ## ZIP 파생 후보
 
-`.xpi`, `.apk`, `.ipa`, `.cbz`는 기존 ZIP 판독기의 진입점 후보입니다. 콘텐츠 검증, Store/Deflate, 허용된 WinZip AES-256 프로필, 경로 처리와 리소스 제한은 ZIP과 같습니다. 확장자만으로 다른 방식이나 암호화 체계를 허용하지 않습니다. 이 작업은 패키지 매니페스트, 애플리케이션 설치, 패키지 서명을 해석하지 않습니다. 이 별칭은 생성 확장자를 추가하지 않습니다. Windows 별칭은 ZIP 아이콘을 재사용하고 macOS는 확장자를 선언하여 할당된 형식을 확인하되 모든 ZIP 기본값을 교체하지 않습니다. Linux는 사용 가능한 해당 MIME 후보를 사용하고 IPA는 일반 ZIP 연결을 유지합니다.
+`.xpi`, `.apk`, `.ipa`, `.cbz`는 기존 ZIP 판독기의 진입점 후보입니다. 콘텐츠 검증, Store/Deflate, 허용된 WinZip AES 프로필, 경로 처리와 리소스 제한은 ZIP과 같습니다. 확장자만으로 다른 방식이나 암호화 체계를 허용하지 않습니다. 이 작업은 패키지 매니페스트, 애플리케이션 설치, 패키지 서명을 해석하지 않습니다. 이 별칭은 생성 확장자를 추가하지 않습니다. Windows 별칭은 ZIP 아이콘을 재사용하고 macOS는 확장자를 선언하여 할당된 형식을 확인하되 모든 ZIP 기본값을 교체하지 않습니다. Linux는 사용 가능한 해당 MIME 후보를 사용하고 IPA는 일반 ZIP 연결을 유지합니다.
 
 <a name="xdzip-xz-admission-and-wire-contract"></a>
 
@@ -40,7 +40,7 @@ XZ 프로필은 [Tukaani 형식 1.2.1](https://tukaani.org/xz/xz-file-format-1.2
 
 ZIPX는 기존 ZIP 레코드와 물리적 식별 정보를 사용합니다. 방식별 허용은 BZip2 12, LZMA 14, XZ 95를 포함해 [APPNOTE 6.3.10](https://pkware.cachefly.net/webdocs/casestudies/APPNOTE.TXT)을 따릅니다. LZMA 속성 헤더는 LZMA Alone과 다르며 일반 목적 플래그 비트 1이 EOS 요구 여부를 제어합니다. 허용된 데이터 디스크립터 프로필에는 EOS가 필요하며 크기가 있는 로컬 레코드는 생략할 수 있습니다. 정확한 페이로드 범위, 로컬/중앙 일관성, 디스크립터, 디코딩 크기와 ZIP CRC는 계속 필수입니다. 검증된 구현이 없는 방식은 레코드별로 지원하지 않으며 확장자로 다른 알고리즘이나 암호화 프로필을 활성화하지 않습니다.
 
-XZ (`.xz`)와 TAR.XZ (`.tar.xz`, `.txz`)는 이 프로필을 읽기, 검사, 추출에 구현합니다. 생성은 CRC64, 최대 16 MiB의 독립 블록, LZMA2 수준 1/6/9를 사용하며 수준 0, 암호, 분할을 거부합니다. 일반 XZ는 정확히 하나의 일반 입력을 받아 호스트 기본 이름에서 가상 출력 이름을 얻습니다. TAR.XZ는 기존 TAR 기록기를 통해 일반 파일과 디렉터리를 받아 압축 파일 편집을 지원합니다. ZIPX는 `.zipx`를 ZIP 후보로 추가하고 기존 Store/Deflate와 함께 암호화되지 않은 방식 9, 12, 14, 95를 읽습니다. 이 방식을 사용하는 적격 ZIP과 ZIPX도 편집할 수 있습니다. 유지된 멤버는 압축 데이터와 방식을 보존합니다. AES-256은 기존 Store/Deflate 프로필로 제한됩니다. PPMd I, JPEG, WavPack은 명시적으로 지원하지 않습니다.
+XZ (`.xz`)와 TAR.XZ (`.tar.xz`, `.txz`)는 이 프로필을 읽기, 검사, 추출에 구현합니다. 생성은 CRC64, 최대 16 MiB의 독립 블록, LZMA2 수준 1/6/9를 사용하며 수준 0, 암호, 분할을 거부합니다. 일반 XZ는 정확히 하나의 일반 입력을 받아 호스트 기본 이름에서 가상 출력 이름을 얻습니다. TAR.XZ는 기존 TAR 기록기를 통해 일반 파일과 디렉터리를 받아 압축 파일 편집을 지원합니다. ZIPX는 `.zipx`를 ZIP 후보로 추가하고 기존 Store/Deflate와 함께 암호화되지 않은 방식 9, 12, 14, 95를 읽습니다. 이 방식을 사용하는 적격 ZIP과 ZIPX도 편집할 수 있습니다. 유지된 멤버는 압축 데이터와 방식을 보존합니다. PPMd I, JPEG, WavPack은 명시적으로 지원하지 않습니다. ZIP/ZIP64에서 Store, Deflate, Deflate64, BZip2, LZMA, XZ와 함께 사용한 기존 ZipCrypto와 WinZip AES-128/192/256(AE-1 및 AE-2)을 읽을 수 있습니다.
 
 <a name="xdzip-filtered-stream-profiles"></a>
 

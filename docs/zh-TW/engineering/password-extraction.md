@@ -10,9 +10,13 @@
 
 ## 能力與格式邊界
 
-支援 ZIP／ZIP64 的 WinZip AES-256，AE-1 和 AE-2，實際壓縮方法為 Store 或 Deflate。可以選擇明文、加密及混合條目，空檔案也須驗證認證碼；各檔案密碼可以不同。AES-128／192、傳統 ZipCrypto、其他加密方式仍不支援；受支援分卷使用[統一邏輯輸入](archive-opening.md)，密碼和認證規則不變。檔名、目錄結構和普通 ZIP 後設資料可見，密碼功能不為它們提供加密或真實性保證。
+ZIP 和 ZIP64 可讀取傳統 ZipCrypto 及 WinZip AES-128／192／256（AE-1 和 AE-2），支援 Store、Deflate、Deflate64、BZip2、LZMA 和 XZ。可以選擇明文、加密及混合條目，空檔案也須驗證認證碼；各檔案密碼可以不同。受支援分卷使用[統一邏輯輸入](archive-opening.md)，密碼和認證規則不變。檔名、目錄結構和普通 ZIP 後設資料可見，密碼功能不為它們提供加密或真實性保證。
 
-AES 欄位遵循 [WinZip 格式規範](https://www.winzip.com/en/support/aes-encryption/)：標記方法為 99、加密位開啟，唯一的 AES extra 使用 AE vendor、已知版本、256-bit strength 和受支援的實際方法。目前只接受 7 位元組已定義資料，未知擴充套件保持拒絕。AE-1 另外核對解碼內容 CRC，AE-2 的儲存 CRC 必須為零。中央目錄、本地頭、資料描述符的宣告一致性仍獨立檢查，不以認證碼代替結構驗證。
+ALZ 的 Store 和原始 Deflate 支援 ZipCrypto。EGG 的單區塊 Store 和原始 Deflate 支援 ZipCrypto 及 AES-128／256。ARJ 的 Store 和方法 1–4 支援傳統 XOR。ZipCrypto 和 ARJ XOR 對完整明文核對 CRC-32，WinZip 和 EGG 的 AES 還會驗證密文認證碼。
+
+所選條目使用不受支援的加密方式時，解壓縮計畫會傳回 `unsupported_encryption`。拒絕發生在詢問密碼和寫入檔案之前。
+
+AES 欄位遵循 [WinZip 格式規範](https://www.winzip.com/en/support/aes-encryption/)：標記方法為 99、加密位開啟，唯一的 AES extra 使用 AE vendor、已知版本、128／192／256-bit strength 和受支援的實際方法。目前只接受 7 位元組已定義資料，未知擴充套件保持拒絕。AE-1 另外核對解碼內容 CRC，AE-2 的儲存 CRC 必須為零。中央目錄、本地頭、資料描述符的宣告一致性仍獨立檢查，不以認證碼代替結構驗證。
 
 格式介面卡先對照凍結快照的物理記錄身份、原始名稱、型別、大小、方法、加密位和密碼支援標記，再為本次任務記錄完整 flags 與 AES profile，驗證本地頭、中央目錄、描述符與負載範圍的一致性。最初快照不儲存完整 flags／profile，來源變化仍依賴既有身份與版本的盡力檢測，不構成輸入內容的原子快照。本機檔頭或中央目錄中的 ZIP64 大小哨兵值均參與描述符寬度判定。ZIP 容器與 AES 封裝由專案獨立實現，密碼學原語使用[已准入基礎庫](dependencies.md)，不呼叫格式庫的解包功能。
 

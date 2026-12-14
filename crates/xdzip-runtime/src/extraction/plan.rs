@@ -116,11 +116,10 @@ pub(crate) fn prepare(
         {
             return Err("unsupported_link");
         }
-        if !entry.size_known
-            || entry.warning
-            || (entry.encrypted && !entry.password_supported)
-            || (!entry.directory && !entry.payload_supported())
-        {
+        if entry.encrypted && !entry.password_supported {
+            return Err("unsupported_encryption");
+        }
+        if !entry.size_known || entry.warning || (!entry.directory && !entry.payload_supported()) {
             return Err("unsupported_entry");
         }
         let relative = entry

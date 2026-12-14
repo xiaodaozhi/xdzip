@@ -6,7 +6,7 @@
 
 ## Senhas
 
-AES Crypt e arquivos compactados com nomes criptografados, como 7z com criptografia de nomes, exigem uma senha para mostrar a lista de arquivos. Outros podem pedir a senha durante a extração, verificação ou visualização. Mantenha os espaços e respeite as maiúsculas e minúsculas ao digitar a senha. ZIP AES-256 é aceito nos perfis compatíveis. ZIP AES-128/192 e ZipCrypto tradicional não são aceitos. Se a senha estiver correta e ainda assim houver falha, confira se a criptografia é compatível e se o arquivo está danificado. [Criptografia compatível](../engineering/password-extraction.md)
+AES Crypt e arquivos compactados com nomes criptografados, como 7z com criptografia de nomes, exigem uma senha para mostrar a lista de arquivos. Outros podem pedir a senha durante a extração, verificação ou visualização. Mantenha os espaços e respeite as maiúsculas e minúsculas ao digitar a senha. A leitura de ZIP aceita ZipCrypto tradicional e WinZip AES-128/192/256. Se a senha estiver correta e ainda assim houver falha, confira se a criptografia é compatível e se o arquivo está danificado. [Criptografia compatível](../engineering/password-extraction.md)
 
 Para criar um arquivo compactado protegido por senha, escolha um formato com criptografia. ZIP AES-256 protege o conteúdo e deixa os nomes visíveis. Se precisar proteger também a lista de arquivos, escolha 7z e ative a criptografia de nomes. Mantenha a senha em um local separado do arquivo compactado.
 
