@@ -136,7 +136,20 @@ pub fn resolve(
     control: &Cancellation,
     limits: ScanLimits,
 ) -> Result<(), ScanError> {
-    resolve_internal(rows, legacy, zip, false, control, limits)
+    resolve_with_encoding(rows, legacy, zip, None, control, limits)
+}
+
+/// Resolve names using an explicit charset for unlabelled records when supplied.
+/// Explicit fields retain their own declarations.
+pub fn resolve_with_encoding(
+    rows: &mut [Entry],
+    legacy: &[bool],
+    zip: bool,
+    encoding: Option<&'static str>,
+    control: &Cancellation,
+    limits: ScanLimits,
+) -> Result<(), ScanError> {
+    resolve_internal(rows, legacy, zip, false, encoding, control, limits)
 }
 
 /// CAB paths use backslashes as separators. Convert only decoded characters, so a
@@ -147,7 +160,7 @@ pub fn resolve_cab(
     control: &Cancellation,
     limits: ScanLimits,
 ) -> Result<(), ScanError> {
-    resolve_internal(rows, legacy, false, true, control, limits)
+    resolve_internal(rows, legacy, false, true, None, control, limits)
 }
 
 /// Resolve an unlabelled CAB volume reference without consulting the host locale.
@@ -163,6 +176,7 @@ fn resolve_internal(
     legacy: &[bool],
     zip: bool,
     cab_separators: bool,
+    encoding: Option<&'static str>,
     control: &Cancellation,
     limits: ScanLimits,
 ) -> Result<(), ScanError> {
@@ -174,7 +188,7 @@ fn resolve_internal(
         control.check()?;
         sample.observe(row, *allowed);
     }
-    let resolution = sample.finish(zip);
+    let resolution = sample.finish(zip).with_encoding(encoding);
     let mut text_bytes = 0usize;
     for (row, allowed) in rows.iter_mut().zip(legacy) {
         control.check()?;
@@ -231,6 +245,7 @@ impl NameSample {
             encoding: guess(&self.detector, zip),
             sampled: self.bytes != 0,
             zip,
+            selected: None,
         }
     }
 }
@@ -239,8 +254,15 @@ pub struct NameResolution {
     encoding: &'static str,
     sampled: bool,
     zip: bool,
+    selected: Option<&'static str>,
 }
 impl NameResolution {
+    /// Apply an explicit selection without changing the format's declared names.
+    pub fn with_encoding(mut self, encoding: Option<&'static str>) -> Self {
+        self.selected = encoding;
+        self
+    }
+
     /// Strictly resolve one complete unlabelled field without joining adjacent raw bytes.
     /// The caller still admits per-name and retained text allocation budgets.
     pub fn decode_unmarked(&self, raw: &[u8]) -> Option<(String, NameEncoding)> {
@@ -248,6 +270,9 @@ impl NameResolution {
             return std::str::from_utf8(raw)
                 .ok()
                 .map(|name| (name.to_owned(), NameEncoding::Utf8));
+        }
+        if let Some(encoding) = self.selected {
+            return decode_legacy(raw, encoding).map(|name| (name, NameEncoding::Legacy(encoding)));
         }
         if !self.sampled
             && let Ok(name) = std::str::from_utf8(raw)
@@ -279,7 +304,7 @@ impl NameResolution {
         if row.name_encoding != NameEncoding::Unresolved && row.decoded_name.is_none() {
             match std::str::from_utf8(&row.raw_name) {
                 Ok(_) if !*allowed || row.raw_name.is_ascii() => {}
-                Ok(text) if !self.sampled => {
+                Ok(text) if !self.sampled && self.selected.is_none() => {
                     row.decoded_name = Some(text.to_owned());
                     row.name_encoding = NameEncoding::UnmarkedUtf8;
                 }
@@ -332,6 +357,20 @@ pub fn encoding_label(label: &str) -> Option<&'static str> {
     } else {
         Encoding::for_label(label.as_bytes()).map(Encoding::name)
     }
+}
+
+/// Validate a user-selected legacy charset. Stateful and UTF-16 encodings are
+/// unsuitable for these byte-oriented undeclared filename fields.
+pub fn filename_encoding(label: &str) -> Option<&'static str> {
+    if label.eq_ignore_ascii_case("cp437") || label.eq_ignore_ascii_case("ibm437") {
+        return Some("CP437");
+    }
+    encoding_label(label).filter(|label| {
+        !matches!(
+            *label,
+            "UTF-16LE" | "UTF-16BE" | "ISO-2022-JP" | "replacement"
+        )
+    })
 }
 
 #[cfg(test)]

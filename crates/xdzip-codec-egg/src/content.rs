@@ -90,23 +90,27 @@ impl<'a> Reader<'a> {
             } else {
                 None
             };
-            let member = Member {
-                offset: record.payload_offset,
-                packed_size: record.packed_size,
-                size: record.size,
-                crc32: record.crc32,
-                method: if record.method == 0 {
-                    Method::Store
-                } else {
-                    Method::Deflate
-                },
-            };
-            Ok((member, cipher))
+            Ok((record, cipher))
         })();
         match result {
-            Ok((member, cipher)) => self
-                .payload
-                .decode_encrypted(Ok(member), sink, cancel, cipher),
+            Ok((record, cipher)) => self.payload.decode_encrypted(
+                Ok(Member {
+                    offset: record.payload_offset,
+                    packed_size: record.packed_size,
+                    size: record.size,
+                    crc32: record.crc32,
+                    method: match record.method {
+                        0 => Method::Store,
+                        1 => Method::Deflate,
+                        2 => Method::Bzip2,
+                        4 => Method::EggLzma,
+                        _ => unreachable!("physical methods have already been admitted"),
+                    },
+                }),
+                sink,
+                cancel,
+                cipher,
+            ),
             Err(error) => self.payload.decode(Err(error), sink, cancel),
         }
     }

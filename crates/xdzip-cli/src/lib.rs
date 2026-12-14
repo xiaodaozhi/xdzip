@@ -158,7 +158,11 @@ fn execute(name: &str, matches: &ArgMatches, interactive: bool, chinese: bool) -
     let mut runtime =
         runtime::Runtime::for_command(interactive, chinese, password_stdin, name == "list")?;
     if name != "create" {
-        runtime.open(path_text(&archive)?)?;
+        let encoding = matches
+            .try_get_one::<String>("filename-encoding")
+            .ok()
+            .flatten();
+        runtime.open(path_text(&archive)?, encoding.map(String::as_str))?;
     }
     match name {
         "list" => runtime.list(

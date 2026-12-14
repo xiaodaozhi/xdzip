@@ -6,9 +6,9 @@ This contract supplements [safe extraction](zip-safe-extraction.md), defining pa
 
 ## Capability and format boundaries
 
-ZIP and ZIP64 can read traditional ZipCrypto and WinZip AES-128/192/256 (AE-1 and AE-2) with Store, Deflate, Deflate64, BZip2, LZMA and XZ. A selection can include plaintext and encrypted files with different passwords. AES tags are verified even for empty files. Supported split volumes use [unified logical input](archive-opening.md) with the same password and authentication rules. Filenames, directory structure, and ordinary ZIP metadata remain visible.
+ZIP and ZIP64 can read traditional ZipCrypto and WinZip AES-128/192/256 (AE-1 and AE-2) with Store, Deflate, Zstandard, Deflate64, BZip2, LZMA and XZ. A selection can include plaintext and encrypted files with different passwords. AES tags are verified even for empty files. Supported split volumes use [unified logical input](archive-opening.md) with the same password and authentication rules. Filenames, directory structure, and ordinary ZIP metadata remain visible.
 
-ALZ supports ZipCrypto with Store and raw Deflate. EGG supports ZipCrypto and AES-128/256 with single-block Store and raw Deflate. ARJ supports classic XOR with Store and methods 1–4. ZipCrypto and ARJ XOR rely on complete plaintext CRC-32, while WinZip and EGG AES also verify the ciphertext authentication tag.
+ALZ supports ZipCrypto with Store and raw Deflate. EGG reads single-block Store, raw Deflate, BZip2, and LZMA in non-solid single-volume archives, including ZipCrypto and AES-128/256 profiles. ARJ supports classic XOR with Store and methods 1–4. ZipCrypto and ARJ XOR rely on complete plaintext CRC-32, while WinZip and EGG AES also verify the ciphertext authentication tag.
 
 Traditional ZIP decryption follows the [PKWARE APPNOTE](https://pkware.cachefly.net/webdocs/casestudies/APPNOTE.TXT). It checks the last byte of the 12-byte encrypted header using the high byte of the CRC, or the high byte of the local DOS time when the data-descriptor flag is set. A matching verifier still requires complete stream, size and CRC checks. Traditional ZIP encryption has no authentication tag, so encrypted symbolic-link payloads require the supported AES profile. Password-encrypted ZIP creation uses WinZip AES-256.
 

@@ -113,6 +113,9 @@ impl Read for Counted<'_> {
     }
 }
 impl xdzip_codec_api::ReadSource for Counted<'_> {
+    fn filename_encoding(&self) -> Option<&'static str> {
+        xdzip_codec_api::ReadSource::filename_encoding(self.source)
+    }
     fn source_name_hint(&self) -> Option<&str> {
         xdzip_codec_api::ReadSource::source_name_hint(self.source)
     }
@@ -269,6 +272,9 @@ pub(crate) fn run(job: Job, id: u64, control: &Control, publish: &mut dyn FnMut(
             for entry in job.rows.iter() {
                 control.cancel.check().map_err(|_| "cancelled")?;
                 stats.current = entry.display_name.clone();
+                if let Some(reason) = crate::task_interaction::entry_rejection(entry) {
+                    return Err(reason);
+                }
                 emit(&mut stats, start, publish);
                 interaction.decode(
                     entry,
@@ -339,6 +345,10 @@ pub(crate) fn run(job: Job, id: u64, control: &Control, publish: &mut dyn FnMut(
                 return Err("integrity_error");
             }
             for entry in scanned {
+                if let Some(reason) = crate::task_interaction::entry_rejection(&entry) {
+                    stats.current = entry.display_name;
+                    return Err(reason);
+                }
                 if entry.warning {
                     stats.current = entry.display_name;
                     return Err("unsupported_entry");

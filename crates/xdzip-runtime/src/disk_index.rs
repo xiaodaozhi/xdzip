@@ -457,6 +457,16 @@ fn encode(e: &Entry) -> Vec<u8> {
         NameEncoding::Legacy(_) => 3,
         NameEncoding::Unresolved => 4,
     });
+    use xdzip_codec_api::EntryRejection;
+    out.push(match e.details.rejection {
+        None => 0,
+        Some(EntryRejection::Method) => 1,
+        Some(EntryRejection::Encryption) => 2,
+        Some(EntryRejection::Object) => 3,
+        Some(EntryRejection::Integrity) => 4,
+    });
+    let method = e.details.effective_method.map_or(u32::MAX, u32::from);
+    out.extend_from_slice(&method.to_le_bytes());
     let crc = e.details.crc.map(|(value, bits)| format!("{bits}:{value}"));
     for bytes in [
         e.raw_name.as_slice(),
@@ -491,6 +501,8 @@ struct DiskRecord<'a> {
     unix_mode: u32,
     modified_dos: u32,
     method: u16,
+    effective_method: Option<u16>,
+    rejection: Option<xdzip_codec_api::EntryRejection>,
     flags: u8,
     raw_name: &'a [u8],
     decoded_name: Option<&'a str>,
@@ -515,12 +527,15 @@ impl DiskRecord<'_> {
         Entry {
             details: xdzip_codec_api::EntryDetails {
                 encryption: (!self.encryption.is_empty()).then(|| self.encryption.to_owned()),
+                effective_method: self.effective_method,
+                rejection: self.rejection,
                 crc: self.crc,
                 attributes: (!self.attributes.is_empty()).then(|| self.attributes.to_owned()),
                 comment: self.comment.to_vec(),
                 comment_utf8: self.flags & 128 != 0,
                 comment_region: None,
                 comment_truncated: false,
+                ..Default::default()
             },
             format: Format::Zip,
             id: self.id,
@@ -572,16 +587,29 @@ fn read_record<'a>(
     let mut len = [0; 4];
     io(reader.read_exact(&mut len))?;
     let len = u32::from_le_bytes(len) as usize;
-    if !(68..=160 * 1024).contains(&len) {
+    if !(73..=160 * 1024).contains(&len) {
         return Err(ScanError::Invalid);
     }
     buffer.resize(len, 0);
     io(reader.read_exact(buffer))?;
-    let (fixed, mut fields) = buffer.split_at(36);
+    let (fixed, mut fields) = buffer.split_at(41);
     let id = u64::from_le_bytes(fixed[..8].try_into().unwrap())
         .try_into()
         .map_err(|_| ScanError::Invalid)?;
     let flags = fixed[34];
+    use xdzip_codec_api::EntryRejection;
+    let rejection = match fixed[36] {
+        0 => None,
+        1 => Some(EntryRejection::Method),
+        2 => Some(EntryRejection::Encryption),
+        3 => Some(EntryRejection::Object),
+        4 => Some(EntryRejection::Integrity),
+        _ => return Err(ScanError::Invalid),
+    };
+    let effective_method = match u32::from_le_bytes(fixed[37..41].try_into().unwrap()) {
+        u32::MAX => None,
+        value => Some(u16::try_from(value).map_err(|_| ScanError::Invalid)?),
+    };
     let raw_name = read_field(&mut fields, 4096)?;
     let decoded = read_field(&mut fields, 4096)?;
     let display = read_field(&mut fields, 32 * 1024)?;
@@ -624,6 +652,8 @@ fn read_record<'a>(
         unix_mode: u32::from_le_bytes(fixed[24..28].try_into().unwrap()),
         modified_dos: u32::from_le_bytes(fixed[28..32].try_into().unwrap()),
         method: u16::from_le_bytes(fixed[32..34].try_into().unwrap()),
+        effective_method,
+        rejection,
         flags,
         raw_name,
         decoded_name: (flags & 64 != 0)

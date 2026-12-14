@@ -108,6 +108,8 @@ class BrowserController : public QObject {
     Q_PROPERTY(QAbstractItemModel *entries READ entries CONSTANT)
     Q_PROPERTY(QAbstractItemModel *directories READ directories CONSTANT)
     Q_PROPERTY(QString formatLabel READ formatLabel NOTIFY changed)
+    Q_PROPERTY(bool filenameEncodingSupported READ filenameEncodingSupported NOTIFY changed)
+    Q_PROPERTY(QString filenameEncoding READ filenameEncoding NOTIFY changed)
     Q_PROPERTY(bool archiveCommentSupported READ archiveCommentSupported NOTIFY changed)
     Q_PROPERTY(QString directoryId READ directoryId NOTIFY changed)
     Q_PROPERTY(QVariantList breadcrumbs READ breadcrumbs NOTIFY changed)
@@ -415,6 +417,12 @@ class BrowserController : public QObject {
     Q_INVOKABLE void showRoot();
     Q_INVOKABLE void search(const QString &text);
     Q_INVOKABLE void openPath(const QString &path);
+    Q_INVOKABLE void changeFilenameEncoding(const QString &encoding);
+    bool filenameEncodingSupported() const {
+        return m_ready && (m_format == QStringLiteral("ZIP") || m_format == QStringLiteral("TAR") ||
+                           m_format.startsWith(QStringLiteral("TAR.")));
+    }
+    QString filenameEncoding() const { return m_filenameEncoding; }
     Q_INVOKABLE void chooseArchive(QWindow *owner = nullptr);
     Q_INVOKABLE QString chooseWallpaper(QWindow *owner = nullptr);
     Q_INVOKABLE bool canOpenDroppedUrls(const QList<QUrl> &urls) const;
@@ -599,6 +607,7 @@ class BrowserController : public QObject {
     mutable QString m_summaryBytes;
     mutable bool m_summaryPhysical = true;
     void start(const QString &path, const QString &password = {}, bool withPassword = false);
+    void openPathWithEncoding(const QString &path, const QString &encoding);
     static QString explain(const QString &code);
     void replaceDirectories(const QList<DirectoryRow> &rows);
     ArchiveTableModel m_model;
@@ -678,6 +687,7 @@ class BrowserController : public QObject {
     QVariantMap m_extractionIntent, m_targetCheck, m_creationTargetCheck;
     QStringList m_extractionSelectors;
     QString m_extractionDirectory, m_sourcePath;
+    QString m_filenameEncoding;
     QMap<quint64, QVariantMap> m_tasks;
     QSet<quint64> m_hiddenFinishedTasks;
     QSet<quint64> m_cancellingTasks;

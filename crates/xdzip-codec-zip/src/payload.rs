@@ -12,6 +12,7 @@ use std::rc::Rc;
 use xdzip_codec_api::payload::{DecodeError, DecodedSink, PayloadCodec, PayloadReader};
 use xdzip_codec_api::{Cancellation, Entry, ReadSource, ScanError, ScanLimits};
 use xdzip_codec_stream::xz::XzReader;
+use xdzip_codec_stream::zstd::ZstdReader;
 use xdzip_compression::{Bzip2Reader, Crc32, DeflateReader, LzmaReader};
 use xdzip_crypto::zip_crypto::{HEADER_LEN, ZipCrypto};
 
@@ -74,6 +75,7 @@ struct ZipPayload<'a> {
     output: Vec<u8>,
 }
 fn matches_snapshot(expected: &Entry, header: &record::Record) -> bool {
+    let (rejection, effective_method) = header.payload_profile();
     header.name == expected.raw_name
         && crate::names::matches(expected, header.utf8(), &header.extra)
         && header.is_dir() == expected.directory
@@ -81,7 +83,9 @@ fn matches_snapshot(expected: &Entry, header: &record::Record) -> bool {
         && header.packed_size == expected.packed_size
         && header.method == expected.method
         && header.encrypted() == expected.encrypted
-        && header.password_supported() == expected.password_supported
+        && (header.encrypted() && rejection.is_none()) == expected.password_supported
+        && rejection == expected.details.rejection
+        && effective_method == expected.details.effective_method
 }
 impl PayloadCodec for ZipCodec {
     fn open_payload<'a>(
@@ -267,7 +271,8 @@ impl PayloadReader for ZipPayload<'_> {
         password: Option<&str>,
     ) -> Result<(), DecodeError> {
         check(control)?;
-        if expected.warning || !matches!(expected.method, 0 | 8 | 9 | 12 | 14 | 95 | 99) {
+        if expected.warning || !(crate::rewritable_method(expected.method) || expected.method == 99)
+        {
             return Err(DecodeError::Unsupported);
         }
         let index = expected
@@ -457,6 +462,7 @@ fn method_reader<'a, R: Read + 'a>(
                 .map_err(decoder_error)?,
             )
         }
+        20 | 93 => Box::new(ZstdReader::new(source, packed, MEMORY).map_err(decoder_error)?),
         95 => Box::new(XzReader::new(source, packed, MEMORY).map_err(decoder_error)?),
         _ => return Err(DecodeError::Unsupported),
     };

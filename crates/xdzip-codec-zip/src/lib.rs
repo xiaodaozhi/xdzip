@@ -35,14 +35,21 @@ impl MetadataCodec for ZipCodec {
             legacy.push(allowed);
             rows.push(entry);
         }
-        xdzip_codec_api::names::resolve(&mut rows, &legacy, true, control, limits)?;
+        xdzip_codec_api::names::resolve_with_encoding(
+            &mut rows,
+            &legacy,
+            true,
+            source.filename_encoding(),
+            control,
+            limits,
+        )?;
         Ok(rows)
     }
 }
 
 /// Unencrypted methods with complete decoders and a lossless record-copy rewrite.
 pub fn rewritable_method(method: u16) -> bool {
-    matches!(method, 0 | 8 | 9 | 12 | 14 | 95)
+    matches!(method, 0 | 8 | 9 | 12 | 14 | 20 | 93 | 95)
 }
 
 pub(crate) fn metadata(
@@ -95,10 +102,13 @@ pub(crate) fn metadata(
         .then(|| names::unicode_comment(&record.comment, &record.extra))
         .flatten();
     let comment_utf8 = utf8 || unicode_comment.is_some();
-    let password_supported = record.password_supported();
+    let (rejection, effective_method) = record.payload_profile();
+    let password_supported = encrypted && rejection.is_none();
     let entry = Entry {
         details: xdzip_codec_api::EntryDetails {
             encryption,
+            effective_method,
+            rejection,
             crc,
             attributes: Some(xdzip_codec_api::display_dos_attributes(
                 directory,
@@ -108,6 +118,7 @@ pub(crate) fn metadata(
             comment_utf8,
             comment_region: None,
             comment_truncated: false,
+            ..Default::default()
         },
         format: xdzip_codec_api::Format::Zip,
         id,

@@ -37,7 +37,7 @@ ALZ prend en charge ZipCrypto avec Store et Deflate brut. Des tests automatiques
 
 La licence UnEGG exige l’accord d’ESTsoft pour un usage commercial, limite la redistribution à un usage non commercial et interdit d’utiliser le module pour développer un compresseur EGG. Elle indique qu’ESTsoft conserve tous les droits. Le module sert uniquement de référence de test et ne peut être copié, lié ou utilisé comme dépendance du produit.
 
-EGG prend en charge ZipCrypto et AES-128/256 pour Store et Deflate brut à bloc unique. Les tests du codec, de l’exécution, de la CLI et des associations couvrent l’exactitude des tailles de blocs et le CRC-32. Le profil exclut LEA, AZO, BZip2, LZMA, les volumes divisés et les archives solides.
+EGG prend en charge Store, Deflate brut, BZip2 et LZMA à bloc unique dans un volume non solide, y compris avec ZipCrypto ou AES-128/256. LEA, AZO, les fichiers multiblocs, les volumes divisés et les archives solides restent exclus.
 
 ALZ et EGG valident séparément leurs en-têtes de conteneur et vérifient les entrées physiques par rapport à leurs instantanés de métadonnées. Après admission, les deux formats utilisent le même lecteur borné pour Store et Deflate brut. Il contrôle la longueur déclarée et le CRC-32 et comptabilise les entrées, les octets décodés et le travail au fil des éléments.
 

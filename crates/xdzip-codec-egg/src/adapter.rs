@@ -12,7 +12,7 @@ use xdzip_codec_api::{
 use xdzip_codec_deflate_member::source_error;
 use xdzip_domain::identity::EntryId;
 
-/// Independent read-only EGG profiles for ordinary single-block files.
+/// Independent read-only EGG profiles for ordinary non-solid files.
 pub struct EggCodec;
 impl EggCodec {
     /// Propose an EGG stream from its strong prefix, then require complete framing.
@@ -91,7 +91,14 @@ fn project(
                     .encryption
                     .as_ref()
                     .map(|profile| profile.name().to_owned()),
-                crc: (!record.directory).then_some((record.crc32, 32)),
+                rejection: if record.link || record.special_object {
+                    Some(xdzip_codec_api::EntryRejection::Object)
+                } else if !record.methods_supported() {
+                    Some(xdzip_codec_api::EntryRejection::Method)
+                } else {
+                    None
+                },
+                crc: record.has_block.then_some((record.crc32, 32)),
                 attributes: record.attributes.map(|value| {
                     xdzip_codec_api::display_dos_attributes(
                         record.directory || value & 0x80 != 0,
@@ -108,7 +115,7 @@ fn project(
             name_encoding,
             display_name,
             directory: record.directory,
-            link: false,
+            link: record.link,
             unix_mode: 0,
             size: record.size,
             size_known: true,

@@ -5,3 +5,5 @@
 7-Zip 26.06 wrote the data using `-tzip`, `-mm=Copy` or `-mm=Deflate`, and `-mem=ZipCrypto`, `-mem=AES128` or `-mem=AES256`. The public EGG format document was used to construct each complete EGG file record from the corresponding ciphertext, verifier and authentication tag. AES tags are carried in the encryption subheader. The block CRC is the CRC-32 of the original plaintext.
 
 ESTsoft's UnEGG reference module, called through its public password and extraction callbacks, extracted all six files. The output was checked byte for byte against the input.
+
+The project-owned `bzip2.egg`, `lzma.egg`, and `aes-compressed.egg` inputs use Python's BZip2 and LZMA encoders and the plaintext `EGG compression method audit\n` repeated 128 times per member. The encrypted blocks reuse 7-Zip 26.06 WinZip AES-256 Store payloads around the compressed bytes. ESTsoft UnEGG independently extracted each specimen and the output matched the plaintext in full. The reference executable stays in the local toolchain.

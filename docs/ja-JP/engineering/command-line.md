@@ -33,7 +33,9 @@ xdzip gui archive.zip
 
 引数なしまたは `--help` ではヘルプを表示します。`version`、`--version`、`--version-json` は `VERSION.json` とビルド時の Git 状態に基づく識別情報を報告します。`--version-json` は product、version、build、revision、dirty、component、channel、configuration、distribution、platform、architecture を含む独立したオブジェクトを出力します。ヘルプとメッセージの言語は `--language zh-CN|en-US` で選べます。既定では `LC_ALL`、`LC_MESSAGES`、`LANG` を順に調べ、選択値が `zh` で始まる場合は中国語を使います。公開識別子とエラーコードは英語です。`l`、`x`、`c`、`a`、`t` はそれぞれ `list`、`extract`、`create`、`add`、`test` の別名です。ファイル引数をそのまま渡すには `--` を使います。
 
-すべての操作コマンドは `--json` を受け付けます。stdout は固定フィールド schema_version（1）、command、status、error_code、data、summary、warnings を持つ JSON オブジェクトを必ず一つ出力します。不明なサイズは null です。共通の圧縮 TAR ストリームを共有する子も含まれます。DEB の生 ar メンバーは正確な圧縮後サイズを保持します。リストの data は形式とエントリーを含み、各エントリーには id、path、display_name、size、packed_size、method、directory、link、payload_supported、encrypted、warning が含まれます。path は固定された有効な名前で、不正または解決できない名前は null です。display_name はエスケープ表示専用です。タスクの summary は実際に読んだ、デコードした、検証した、確定した、スキップした件数と、ディレクトリー・分割数を含み、クリーンアップ警告や不確かな結果も保持します。
+すべての操作コマンドは `--json` を受け付けます。stdout は固定フィールド schema_version（1）、command、status、error_code、data、summary、warnings を持つ JSON オブジェクトを必ず一つ出力します。不明なサイズは null です。共通の圧縮 TAR ストリームを共有する子も含まれます。DEB の生 ar メンバーは正確な圧縮後サイズを保持します。リストの data は形式とエントリーを含み、各エントリーには id、path、display_name、size、packed_size、method、effective_method、directory、link、payload_supported、encrypted、warning が含まれます。path は固定された有効な名前で、不正または解決できない名前は null です。display_name はエスケープ表示専用です。タスクの summary は実際に読んだ、デコードした、検証した、確定した、スキップした件数と、ディレクトリー・分割数を含み、クリーンアップ警告や不確かな結果も保持します。
+
+WinZip AES 項目では method は ZIP ヘッダーの方式 ID、effective_method は判明した内部圧縮方式の ID です。独立した内部方式がなければ null です。
 
 進捗、エラー、対話的な問い合わせは stderr に出力します。JSON、非端末、または `--non-interactive` の呼び出しでは問い合わせません。パスワードや競合の判断が不足すると、待機中のタスクをキャンセルしてクリーンアップを待ち、interaction_required を返します。終了コードは 0 が成功または明示的な引き渡し、1 が失敗・部分完了・クリーンアップ警告、2 が不正な引数、3 が必要な対話・権限・インストール条件の不足、130 が確認済みキャンセルです。明示的なスキップは実行された方針で、スキップ数は別に報告します。キャンセルが受け入れられず確定が完了している場合は、実際の完了結果を保持します。
 

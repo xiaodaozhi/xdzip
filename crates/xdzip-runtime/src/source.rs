@@ -55,6 +55,7 @@ pub(crate) struct Source {
     name: PathBuf,
     position: u64,
     tail: Option<std::sync::Arc<xdzip_codec_zip::split::NormalizedTail>>,
+    filename_encoding: Option<&'static str>,
 }
 #[derive(Clone)]
 struct Part {
@@ -180,6 +181,7 @@ impl Source {
             }],
             position: 0,
             tail: None,
+            filename_encoding: None,
         }
     }
     pub fn open(
@@ -232,6 +234,7 @@ impl Source {
                 volume_directory: directory.map(Arc::new),
                 position: 0,
                 tail: None,
+                filename_encoding: None,
             };
             source.validate()?;
             return Ok(source);
@@ -354,6 +357,7 @@ impl Source {
             name,
             position: 0,
             tail: None,
+            filename_encoding: None,
         }
     }
     pub fn validate(&self) -> Result<(), ScanError> {
@@ -391,12 +395,16 @@ impl Source {
             name: self.name.clone(),
             position: 0,
             tail: self.tail.clone(),
+            filename_encoding: self.filename_encoding,
         };
         source.validate()?;
         Ok(source)
     }
     pub fn file(&mut self) -> &mut Self {
         self
+    }
+    pub(crate) fn set_filename_encoding(&mut self, encoding: Option<&'static str>) {
+        self.filename_encoding = encoding;
     }
     pub fn identities(&self) -> Result<Vec<xdzip_io::FileIdentity>, ScanError> {
         Ok(self
@@ -471,6 +479,9 @@ impl Source {
     }
 }
 impl xdzip_codec_api::ReadSource for Source {
+    fn filename_encoding(&self) -> Option<&'static str> {
+        self.filename_encoding
+    }
     fn source_name_hint(&self) -> Option<&str> {
         self.name.file_name()?.to_str()
     }

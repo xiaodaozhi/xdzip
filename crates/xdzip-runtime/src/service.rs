@@ -168,6 +168,13 @@ pub enum Command {
         /// Header secret retained only by the private session and its admitted tasks.
         password: crate::extraction::Password,
     },
+    /// Open a ZIP or TAR session using a caller-selected charset for unlabelled names.
+    OpenWithFilenameEncoding {
+        /// Original user-selected source.
+        path: String,
+        /// Canonical or aliased charset label.
+        encoding: String,
+    },
     /// Query an immutable session; session mismatch fails before reading metadata.
     Browse {
         /// Session identity checked before acting.
@@ -270,6 +277,7 @@ impl Command {
             Self::OpenEntry { cache, .. } => cache.capacity(),
             Self::Open(path) | Self::CheckTarget { path, .. } => path.len(),
             Self::OpenWithPassword { path, password } => path.len() + password.expose().len(),
+            Self::OpenWithFilenameEncoding { path, encoding } => path.len() + encoding.len(),
             Self::OpenVerifiedArchive { path, sha256, .. } => path.len() + sha256.len(),
             Self::Browse {
                 directory, text, ..
@@ -343,7 +351,9 @@ impl Command {
                     && !cache.contains('\0')
                     && Path::new(cache).is_absolute()
             }
-            Self::Open(path) | Self::OpenWithPassword { path, .. } => {
+            Self::Open(path)
+            | Self::OpenWithPassword { path, .. }
+            | Self::OpenWithFilenameEncoding { path, .. } => {
                 !path.is_empty() && path.len() <= 4096 && !path.contains('\0')
             }
             Self::OpenVerifiedArchive { path, size, sha256 } => {
@@ -400,7 +410,7 @@ pub struct Row {
     pub size_known: bool,
     /// Declared compressed bytes.
     pub packed_size: u64,
-    /// ZIP method, not an assertion of decode support.
+    /// Effective compression method identifier, independent of decode support.
     pub method: u16,
     /// ZIP local DOS date/time without an inferred timezone.
     pub modified_dos: u32,
@@ -721,6 +731,7 @@ fn start_worker(catalog_only: bool) -> std::io::Result<(Client, Receiver)> {
                 &command,
                 Command::Open(_)
                     | Command::OpenWithPassword { .. }
+                    | Command::OpenWithFilenameEncoding { .. }
                     | Command::Catalog { .. }
                     | Command::CloseSession(_)
             )
@@ -1414,13 +1425,25 @@ fn execute(
             }
             opening @ (Command::Open(_)
             | Command::OpenWithPassword { .. }
+            | Command::OpenWithFilenameEncoding { .. }
             | Command::OpenVerifiedArchive { .. }) => {
                 *archive = None;
-                let (path, password, verification) = match opening {
-                    Command::Open(path) => (path, None, None),
-                    Command::OpenWithPassword { path, password } => (path, Some(password), None),
+                let (path, password, verification, encoding) = match opening {
+                    Command::Open(path) => (path, None, None, None),
+                    Command::OpenWithPassword { path, password } => {
+                        (path, Some(password), None, None)
+                    }
+                    Command::OpenWithFilenameEncoding { path, encoding } => (
+                        path,
+                        None,
+                        None,
+                        Some(
+                            xdzip_codec_api::names::filename_encoding(&encoding)
+                                .ok_or("invalid_filename_encoding")?,
+                        ),
+                    ),
                     Command::OpenVerifiedArchive { path, size, sha256 } => {
-                        (path, None, Some((size, sha256)))
+                        (path, None, Some((size, sha256)), None)
                     }
                     _ => unreachable!(),
                 };
@@ -1432,6 +1455,7 @@ fn execute(
                     verification
                         .as_ref()
                         .map(|(size, digest)| (*size, digest.as_str())),
+                    encoding,
                 )
                 .map_err(fail)?;
                 let session = opened.key().session.get();
@@ -1546,7 +1570,7 @@ fn execute(
                     size: entry.size,
                     size_known: entry.size_known,
                     packed_size: entry.packed_size,
-                    method: entry.method,
+                    method: entry.details.effective_method.unwrap_or(entry.method),
                     modified_dos: entry.modified_dos,
                     directory: entry.directory,
                     encrypted: entry.encrypted,

@@ -30,6 +30,7 @@ pub(super) static DESCRIPTORS: &[FormatDescriptor] = &[
             "deflate64",
             "bzip2",
             "lzma",
+            "zstd",
             "xz",
         ],
         write_methods: &[
@@ -895,6 +896,8 @@ pub(super) static DESCRIPTORS: &[FormatDescriptor] = &[
         read_methods: &[
             "store",
             "deflate",
+            "bzip2",
+            "lzma",
         ],
         write_methods: &[],
         read_encryption: &[

@@ -40,24 +40,45 @@ impl Record {
         self.encrypted() && self.method != 99 && self.flags & 0x2040 == 0
     }
     pub fn password_supported(&self) -> bool {
-        if !self.encrypted() || self.flags & !0x080f != 0 {
-            return false;
-        }
-        if self.method == 99 {
-            return crate::aes::profile(ExtraFields::new(&self.extra)).is_ok_and(|profile| {
-                profile.is_some_and(|profile| {
-                    (profile.version == 1 || self.crc == 0)
-                        && self.supports_payload_method(profile.method)
-                })
-            });
-        }
-        let symlink = matches!(self.version_made_by >> 8, 3 | 19)
-            && (self.external_attributes >> 16) & 0o170000 == 0o120000;
-        // An encrypted link target requires authenticated encryption.
-        self.zip_crypto() && !symlink && self.supports_payload_method(self.method)
+        self.encrypted() && self.payload_profile().0.is_none()
     }
-    fn supports_payload_method(&self, method: u16) -> bool {
-        crate::rewritable_method(method) && !(method == 14 && self.flags & 0x0a == 8)
+    pub fn payload_profile(&self) -> (Option<xdzip_codec_api::EntryRejection>, Option<u16>) {
+        use xdzip_codec_api::{EntryRejection, payload::DecodeError};
+        if self.encrypted() && self.flags & 0x2040 != 0 {
+            return (Some(EntryRejection::Encryption), None);
+        }
+        let aes_method = if self.method == 99 {
+            if !self.encrypted() {
+                return (Some(EntryRejection::Encryption), None);
+            }
+            match crate::aes::profile(ExtraFields::new(&self.extra)) {
+                Ok(Some(profile)) if profile.version == 1 || self.crc == 0 => Some(profile.method),
+                Err(DecodeError::Unsupported) => return (Some(EntryRejection::Encryption), None),
+                _ => return (Some(EntryRejection::Integrity), None),
+            }
+        } else {
+            None
+        };
+        let unix_type = if matches!(self.version_made_by >> 8, 3 | 19) {
+            (self.external_attributes >> 16) & 0o170000
+        } else {
+            0
+        };
+        let method = aes_method.unwrap_or(self.method);
+        let rejection = if !matches!(unix_type, 0 | 0o040000 | 0o100000 | 0o120000)
+            || (unix_type == 0o120000 && self.zip_crypto())
+            || (self.is_dir() && self.size != 0)
+        {
+            Some(EntryRejection::Object)
+        } else if self.flags & !0x080f != 0
+            || !crate::rewritable_method(method)
+            || (method == 14 && self.flags & 0x0a == 8)
+        {
+            Some(EntryRejection::Method)
+        } else {
+            None
+        };
+        (rejection, aes_method)
     }
     pub fn is_dir(&self) -> bool {
         self.name.ends_with(b"/") || self.external_attributes & 0x10 != 0

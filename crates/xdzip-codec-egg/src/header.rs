@@ -54,18 +54,27 @@ pub struct Record {
     /// Validated file-subheader range containing at least one comment.
     pub comment_region: Option<(u64, u64)>,
     pub directory: bool,
+    pub link: bool,
+    pub special_object: bool,
     pub encrypted: bool,
     pub(crate) encryption: Option<Encryption>,
     pub solid: bool,
     pub split: bool,
+    pub(crate) has_block: bool,
 }
 impl Record {
     pub fn payload_supported(&self) -> bool {
-        !self.directory
+        (!self.directory || (!self.has_block && !self.encrypted))
+            && !self.link
+            && !self.special_object
             && (!self.encrypted || self.encryption.is_some())
             && !self.solid
             && !self.split
-            && matches!(self.method, 0 | 1)
+            && self.methods_supported()
+    }
+
+    pub(crate) fn methods_supported(&self) -> bool {
+        matches!(self.method, 0..=2 | 4)
     }
 }
 
@@ -380,7 +389,7 @@ pub fn inspect(
         let mut entry_encrypted = encrypted;
         let mut has_encryption_header = false;
         let mut entry_encryption = None;
-        let mut directory = false;
+        let mut posix_kind = None;
         let mut attributes = None;
         let mut has_comment = false;
         loop {
@@ -432,15 +441,20 @@ pub fn inspect(
                     return Err(ScanError::Invalid);
                 }
                 raw_name = Some(body[cursor..].to_vec());
-            } else if marker == WINDOWS_INFO && length >= 4 {
-                let mut attrs = [0u8; 4];
-                input.read(payload, &mut attrs)?;
-                directory = dword(&attrs) & 0x10 != 0;
-                if length >= 9 {
-                    let mut value = [0];
-                    input.read(payload + 8, &mut value)?;
-                    attributes = Some(value[0]);
+            } else if marker == WINDOWS_INFO {
+                if length != 9 || attributes.is_some() {
+                    return Err(ScanError::Invalid);
                 }
+                let mut value = [0];
+                input.read(payload + 8, &mut value)?;
+                attributes = Some(value[0]);
+            } else if marker == POSIX_INFO {
+                if length != 20 || posix_kind.is_some() {
+                    return Err(ScanError::Invalid);
+                }
+                let mut value = [0; 4];
+                input.read(payload, &mut value)?;
+                posix_kind = Some(dword(&value) & 0o170000);
             } else if marker == ENCRYPT_INFO {
                 if has_encryption_header {
                     return Err(ScanError::Invalid);
@@ -461,17 +475,14 @@ pub fn inspect(
         if names > limits.total_name_bytes.min(16 * 1024 * 1024) {
             return Err(ScanError::Limit);
         }
-        let mut blocks = 0usize;
+        let mut has_block = false;
         let mut method = 0u8;
         let mut packed_size = 0u64;
         let mut size_decoded = 0u64;
         let mut crc32 = 0u32;
         let mut payload_offset = at;
-        loop {
-            input.read(at, &mut marker)?;
-            if marker != BLOCK {
-                break;
-            }
+        input.read(at, &mut marker)?;
+        if marker == BLOCK {
             let mut bh = [0u8; 14];
             input.read(at + 4, &mut bh)?;
             let block_method = bh[0];
@@ -487,24 +498,26 @@ pub fn inspect(
             if data.checked_add(pack).is_none_or(|end| end > size) {
                 return Err(ScanError::Invalid);
             }
-            blocks += 1;
-            if blocks == 1 {
-                method = block_method;
-                size_decoded = unpack;
-                packed_size = pack;
-                crc32 = block_crc;
-                payload_offset = data;
-            } else {
+            has_block = true;
+            method = block_method;
+            crc32 = block_crc;
+            payload_offset = data;
+            size_decoded = unpack;
+            packed_size = pack;
+            at = data + pack;
+            input.read(at, &mut marker)?;
+            if marker == BLOCK {
                 return Err(ScanError::Unsupported);
             }
-            at = data + pack;
         }
-        if blocks == 0 {
-            directory = true;
-            size_decoded = 0;
-            packed_size = 0;
-            payload_offset = at;
-        }
+        let link = attributes.is_some_and(|value| value & 8 != 0) || posix_kind == Some(0o120000);
+        let special_object =
+            posix_kind.is_some_and(|kind| !matches!(kind, 0 | 0o040000 | 0o100000 | 0o120000));
+        let directory = !link
+            && !special_object
+            && (attributes.is_some_and(|value| value & 0x80 != 0)
+                || posix_kind == Some(0o040000)
+                || (attributes.is_none() && posix_kind.is_none() && !has_block));
         if decoded_size != size_decoded {
             return Err(ScanError::Invalid);
         }
@@ -522,10 +535,13 @@ pub fn inspect(
             attributes,
             comment_region,
             directory,
+            link,
+            special_object,
             encrypted: entry_encrypted || has_encryption_header,
             encryption: entry_encryption.filter(|_| !entry_encrypted),
             solid,
             split,
+            has_block,
         });
     }
     if records.is_empty() {

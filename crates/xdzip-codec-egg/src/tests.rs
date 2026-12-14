@@ -12,6 +12,66 @@ const FILENAME_SIG: [u8; 4] = [0xac, 0x91, 0x85, 0x0a];
 const BLOCK_SIG: [u8; 4] = [0x13, 0x0c, 0xb5, 0x02];
 
 #[test]
+fn reference_bzip2_and_lzma_members_match_their_original_contents() {
+    for (method, bytes) in [
+        (
+            2,
+            include_bytes!("../../../tests/fixtures/egg/bzip2.egg").as_slice(),
+        ),
+        (
+            4,
+            include_bytes!("../../../tests/fixtures/egg/lzma.egg").as_slice(),
+        ),
+    ] {
+        let mut source = Cursor::new(bytes);
+        let cancel = Cancellation::default();
+        let entries = EggCodec
+            .scan(&mut source, &cancel, ScanLimits::default())
+            .unwrap();
+        assert_eq!(entries[0].method, method);
+        assert!(entries[0].payload_supported());
+        let mut reader = EggCodec
+            .open_payload(&mut source, &entries, &cancel)
+            .unwrap();
+        let mut result = Sink(Vec::new());
+        reader.decode(&entries[0], &mut result, &cancel).unwrap();
+        assert_eq!(result.0, b"EGG compression method audit\n".repeat(128));
+    }
+}
+
+#[test]
+fn reference_aes_bzip2_and_lzma_require_the_correct_password_and_authenticate() {
+    let bytes = include_bytes!("../../../tests/fixtures/egg/aes-compressed.egg");
+    let control = Cancellation::default();
+    let mut source = Cursor::new(bytes);
+    let rows = EggCodec
+        .scan(&mut source, &control, ScanLimits::default())
+        .unwrap();
+    let mut reader = EggCodec.open_payload(&mut source, &rows, &control).unwrap();
+    assert_eq!(
+        rows.iter().map(|row| row.method).collect::<Vec<_>>(),
+        [2, 4]
+    );
+    for row in &rows {
+        let mut sink = Sink(Vec::new());
+        assert!(row.encrypted && row.payload_supported());
+        assert_eq!(
+            reader.decode(row, &mut sink, &control),
+            Err(DecodeError::PasswordRequired)
+        );
+        assert_eq!(
+            reader.decode_with_password(row, &mut sink, &control, Some("wrong-password")),
+            Err(DecodeError::WrongPassword)
+        );
+        assert!(sink.0.is_empty());
+        reader
+            .decode_with_password(row, &mut sink, &control, Some("fixture-password"))
+            .unwrap();
+        assert_eq!(sink.0, b"EGG compression method audit\n".repeat(128));
+    }
+}
+
+#[test]
 fn reference_zipcrypto_and_aes_entries_verify_before_success() {
     let fixture = include_bytes!("../../../tests/fixtures/egg/zipcrypto-aes.egg");
     let cancel = Cancellation::default();

@@ -62,8 +62,8 @@ Microsoft Store 版は GitHub とは別に公開され、更新は Microsoft Sto
 
 | 形式 | 閲覧、展開、検証 | 作成 | 変更 |
 | --- | --- | --- | --- |
-| ZIP および ZIPX/XPI/APK/IPA/CBZ の候補 | Store、Deflate、Deflate64、BZip2、LZMA、XZ。対応する ZipCrypto, AES-128/192/256 と分割プロファイル | Store、Deflate、AES-256、連番ボリュームを使用した ZIP | 表の方式を使う条件適合の ZIP/ZIPX |
-| TAR、TAR.GZ（`.tgz` を含む） | 通常ファイルとディレクトリ | 対応。TAR は圧縮せずに格納 | 条件を満たす通常の単一ファイルアーカイブ |
+| ZIP および ZIPX/XPI/APK/IPA/CBZ の候補 | Store、Deflate、Deflate64、BZip2、LZMA、Zstandard、XZ。対応する ZipCrypto, AES-128/192/256 と分割プロファイル | Store、Deflate、AES-256、連番ボリュームを使用した ZIP | 表の方式を使う条件適合の ZIP/ZIPX |
+| TAR、TAR.GZ（`.tgz` を含む） | 通常ファイルとディレクトリ TAR の GNU PAX 1.0 スパース項目は論理ファイルとして読み込みます。Linux と macOS は選択したファイルやディレクトリー内を指す TAR シンボリックリンクを復元できます。 | 対応。TAR は圧縮せずに格納 | 条件を満たす通常の単一ファイルアーカイブ |
 | GZIP（`.gz`） | 連結された GZIP メンバーを含む 1 個の論理ファイル。GZIP 内の TAR は TAR ツリーとして表示 | 通常ファイル 1 個、Deflate 0/1/6/9 | 非対応 |
 | BZip2、LZMA Alone、Lzip v1 | ストリームとメモリの上限内で通常ファイル 1 個 | 非対応 | 非対応 |
 | TAR.BZ2、TAR.LZMA、TAR.LZ | 通常ファイルとディレクトリ | 非対応 | 条件を満たすアーカイブ |
@@ -78,7 +78,7 @@ Microsoft Store 版は GitHub とは別に公開され、更新は Microsoft Sto
 | [ARC](docs/ja-JP/engineering/arc-streams.md) | 旧式と新式の Store、方式 3–9、厳密なフレーミング、メンバー全体の CRC-16 | 非対応 | 非対応 |
 | [BH](docs/ja-JP/engineering/bh-containers.md) | `BH 05 07` の通常メンバー、方式 8 の raw Deflate、厳密なサイズ、CRC-32 | 非対応 | 非対応 |
 | [ALZ](docs/ja-JP/engineering/ace-alz-egg-format-sources.md) | Store または raw Deflate を使う通常の単一ボリュームメンバー、厳密なサイズ、CRC-32, ZipCrypto | 非対応 | 非対応 |
-| [EGG](docs/ja-JP/engineering/ace-alz-egg-format-sources.md) | EGG の単一ブロックの Store と raw Deflate は ZipCrypto と AES-128/256 に対応します。 | 非対応 | 非対応 |
+| [EGG](docs/ja-JP/engineering/ace-alz-egg-format-sources.md) | EGG は非ソリッドの単一ボリュームで、単一ブロックの Store、raw Deflate、BZip2、LZMA を ZipCrypto および AES-128/256 とともに読み取れます。 | 非対応 | 非対応 |
 | [PEA](docs/ja-JP/engineering/disk-image-archive-format-sources.md) | PEA 1.x の単一ボリューム、UTF-8 の名前、暗号化されていない PCOMPRESS0 のファイルとディレクトリ。オブジェクト、ストリーム、ボリュームの検証は対象外 | 非対応 | 非対応 |
 | [Compound File (MSI)](docs/ja-JP/engineering/wim-msi-installer-format-sources.md#xdzip-compound-file-and-msi) | ストレージの閲覧、raw ストリームの展開。構造と読み取り可能性の検証 | 非対応 | 非対応 |
 | [NSIS（`.exe`）](docs/ja-JP/engineering/wim-msi-installer-format-sources.md#xdzip-nsis-and-other-sfx) | 静的な `firstheader` メタデータのみ。展開とアーカイブ全体の検証は利用不可 | 非対応 | 非対応 |
@@ -105,7 +105,7 @@ Microsoft Store 版は GitHub とは別に公開され、更新は Microsoft Sto
 - 読み取り専用の ASAR を開いたり展開したりしても、アプリは起動しません。外部の `unpacked` データと宣言されたリンクは表示されますが、処理の対象外です。隣接ディレクトリへのアクセスや実行属性の復元は行いません。任意のハッシュがある場合は破損を検出し、ハッシュがないレコードは構造と読み取り可能性だけを検証します。[ASAR の仕様](docs/ja-JP/engineering/asar-containers.md)を参照してください。
 - NSIS は、PE オーバーレイに上限内の有効な `firstheader` レコードがある場合のみ検出します。xdzip はその静的メタデータ行を表示します。PE スタブ、インストーラースクリプト、プラグイン、ペイロードを実行しません。インストーラーヘッダーの解凍やペイロードの展開も行いません。`.exe` はドラッグ＆ドロップとシェルの関連付けには表示されません。一般の実行ファイルを扱う機能ではありません。
 - LHA/LZH の作成には LH5、レベル 2 のヘッダー、UTF-8 の名前を使います。古い Windows ツールでは旧コードページで名前が表示される場合があります。条件を満たすレベル 2 のアーカイブは編集できます。旧形式の名前は区切り文字を解釈する前にデコードし、内容のデコード時に存在する CRC を検証します。CRC のない古い項目では構造と読み取り可否を検証します。パスワード、分割ボリューム、修復には対応していません。PMA は別の読み取り専用プロファイルです。[LHA の仕様](docs/ja-JP/engineering/lha-containers.md)を参照してください。
-- ARJ は読み取り専用です。バイナリと従来のテキストのメンバーは、OS による改行変換を行わず、CRC の対象になっているアーカイブのバイト列をそのまま返します。パスワード、分割ボリューム、復旧またはセキュリティに関するプロファイル、リンク、特殊オブジェクトは対象外です。不明な方式は表示され、アーカイブ全体の検証は失敗します。
+- ARJ は読み取り専用です。バイナリと従来のテキストのメンバーは、OS による改行変換を行わず、CRC の対象になっているアーカイブのバイト列をそのまま返します。分割ボリューム、復旧またはセキュリティに関するプロファイル、リンク、特殊オブジェクトは対象外です。不明な方式は表示され、アーカイブ全体の検証は失敗します。
 - ARC は読み取り専用です。通常ファイルは順に処理し、終端を厳密に検証します。パスワードによるデコード、分割ボリューム、SFX、Spark 拡張は対象外です。不明な方式は ZIP 方式に読み替えずに表示し、アーカイブ全体の検証は失敗します。旧式の XOR 暗号にはヘッダーフラグがありません。デコードには有効なストリーム、厳密なサイズ、CRC が必要です。パスワードや修復で代用することはありません。
 - BH は `BH 05 07` の方式 8 の raw Deflate プロファイルを読み取れます。不明な方式、暗号化、ディレクトリ、ボリューム、末尾データ、SFX 接頭部は対象外です。
 

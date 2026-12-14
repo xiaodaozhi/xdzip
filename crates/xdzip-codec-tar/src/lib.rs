@@ -1,6 +1,7 @@
 //! Bounded TAR scanning and GZIP composition. Codecs never receive filesystem paths.
 mod record;
 mod rewrite;
+mod sparse;
 mod writer;
 use std::io::{Read, SeekFrom};
 use std::{cell::Cell, rc::Rc};
@@ -95,7 +96,7 @@ impl TarCodec {
         source: &mut dyn ReadSource,
         control: &Cancellation,
         limits: ScanLimits,
-    ) -> Result<(Vec<Entry>, Vec<u64>), ScanError> {
+    ) -> Result<(Vec<Entry>, Vec<PayloadLocation>), ScanError> {
         self.inspect_metered(source, control, limits, None)
     }
     fn inspect_metered(
@@ -104,12 +105,13 @@ impl TarCodec {
         control: &Cancellation,
         limits: ScanLimits,
         budget: Option<Rc<Cell<u64>>>,
-    ) -> Result<(Vec<Entry>, Vec<u64>), ScanError> {
+    ) -> Result<(Vec<Entry>, Vec<PayloadLocation>), ScanError> {
+        let encoding = source.filename_encoding();
         let mut stream = self.stream(source, control, limits.read_bytes)?;
         if let Some(budget) = budget {
             stream = stream.with_output_budget(budget);
         }
-        let result = scan(&mut stream, self.format(), limits);
+        let result = scan(&mut stream, self.format(), limits, encoding);
         stream.failure().map_or(result, Err)
     }
     /// Scan nested TAR content against an additional aggregate decoded-work budget.
@@ -146,7 +148,7 @@ impl TarCodec {
         snapshot: &[Entry],
         control: &Cancellation,
         budget: Option<Rc<Cell<u64>>>,
-    ) -> Result<(Vec<Entry>, Vec<u64>), DecodeError> {
+    ) -> Result<(Vec<Entry>, Vec<PayloadLocation>), DecodeError> {
         let limits = ScanLimits {
             read_bytes: STREAM_LIMIT,
             ..ScanLimits::default()
@@ -170,8 +172,9 @@ impl TarCodec {
         work: Rc<Cell<u64>>,
     ) -> Result<Box<dyn PayloadReader + 'a>, DecodeError> {
         if matches!(self.filter, Filter::Identity) {
+            let encoding = source.filename_encoding();
             let mut input = PlainInput::new(source, control).map_err(decode_error)?;
-            let (rows, offsets) = scan(&mut input, Format::Tar, ScanLimits::default())
+            let (rows, offsets) = scan(&mut input, Format::Tar, ScanLimits::default(), encoding)
                 .map_err(|error| decode_error(input.failure.unwrap_or(error)))?;
             if rows != snapshot {
                 return Err(DecodeError::Integrity);
@@ -252,6 +255,11 @@ trait ScanInput: Read {
     fn scan_control(&self) -> &Cancellation;
     fn scan_position(&self) -> u64;
     fn skip_bytes(&mut self, count: u64) -> Result<(), ScanError>;
+}
+
+struct PayloadLocation {
+    offset: u64,
+    sparse: Option<Vec<sparse::Extent>>,
 }
 
 impl ScanInput for Stream<'_> {
@@ -398,7 +406,8 @@ fn scan(
     stream: &mut impl ScanInput,
     format: Format,
     limits: ScanLimits,
-) -> Result<(Vec<Entry>, Vec<u64>), ScanError> {
+    encoding: Option<&'static str>,
+) -> Result<(Vec<Entry>, Vec<PayloadLocation>), ScanError> {
     let mut rows = Vec::new();
     let mut offsets = Vec::new();
     let mut names = 0usize;
@@ -406,9 +415,12 @@ fn scan(
     let mut next_utf8 = false;
     let mut next_binary = None;
     let mut next_name: Option<Vec<u8>> = None;
+    let mut next_link: Option<Vec<u8>> = None;
     let mut next_size = None;
     let mut next_time = None;
     let mut next_special = false;
+    let mut sparse_header = sparse::PaxSparse::default();
+    let mut sparse_extents_left = sparse::MAX_EXTENTS;
     let mut extensions = 0usize;
     let mut local_extensions = 0usize;
     loop {
@@ -432,10 +444,11 @@ fn scan(
             loop {
                 let n = stream.read(&mut tail).map_err(|_| ScanError::Invalid)?;
                 if n == 0 {
-                    xdzip_codec_api::names::resolve(
+                    xdzip_codec_api::names::resolve_with_encoding(
                         &mut rows,
                         &legacy,
                         false,
+                        encoding,
                         stream.scan_control(),
                         limits,
                     )?;
@@ -455,10 +468,6 @@ fn scan(
             if extensions > 4 || size > EXTENSION_LIMIT {
                 return Err(ScanError::Limit);
             }
-            // Long link targets change payload interpretation and remain unsupported.
-            if kind == b'K' {
-                return Err(ScanError::Unsupported);
-            }
             let mut data = vec![0; size as usize];
             stream
                 .read_exact(&mut data)
@@ -472,14 +481,22 @@ fn scan(
                 continue;
             }
             local_extensions += 1;
-            if kind == b'L' {
-                if next_name.is_some() {
+            if matches!(kind, b'L' | b'K') {
+                if data.is_empty() {
+                    return Err(ScanError::Invalid);
+                }
+                let field = if kind == b'L' {
+                    &mut next_name
+                } else {
+                    &mut next_link
+                };
+                if field.is_some() {
                     return Err(ScanError::Invalid);
                 }
                 if data.last() == Some(&0) {
                     data.pop();
                 }
-                next_name = Some(data);
+                *field = Some(data);
             } else {
                 for item in record::Pax(&data) {
                     let item = item.map_err(|_| ScanError::Invalid)?;
@@ -501,6 +518,11 @@ fn scan(
                                 _ => return Err(ScanError::Unsupported),
                             });
                         }
+                        b"linkpath" => {
+                            if next_link.replace(item.1.to_vec()).is_some() {
+                                return Err(ScanError::Invalid);
+                            }
+                        }
                         b"mtime" => {
                             next_time = std::str::from_utf8(item.1)
                                 .ok()
@@ -518,21 +540,63 @@ fn scan(
                                     .map_err(|_| ScanError::Invalid)?,
                             );
                         }
-                        key if key.starts_with(b"GNU.sparse") || key == b"SCHILY.filetype" => {
-                            next_special = true
+                        key if key.starts_with(b"GNU.sparse.") => {
+                            next_special |= !sparse_header.read(key, item.1)?;
                         }
+                        b"SCHILY.filetype" => next_special = true,
                         _ => {}
                     }
                 }
             }
             continue;
         }
-        let unlabelled = !next_utf8 || next_binary.unwrap_or(false);
-        let mut name = next_name.take().unwrap_or_else(|| header.name());
+        let info = std::mem::take(&mut sparse_header);
+        let (logical, sparse_name) = if (info.major, info.minor) == (Some(1), Some(0))
+            && !next_special
+            && matches!(kind, 0 | b'0')
+        {
+            let name = info.name.ok_or(ScanError::Invalid)?;
+            if next_name.as_ref().is_some_and(|path| path != &name) {
+                return Err(ScanError::Invalid);
+            }
+            (Some(info.size.ok_or(ScanError::Invalid)?), Some(name))
+        } else {
+            next_special |= info.seen;
+            (None, None)
+        };
+        let unlabelled = (!next_utf8 && sparse_name.is_none()) || next_binary.unwrap_or(false);
+        let mut name = sparse_name
+            .or_else(|| next_name.take())
+            .unwrap_or_else(|| header.name());
+        next_name = None;
         if name.len() > limits.name_bytes {
             return Err(ScanError::Limit);
         }
-        let size = next_size.take().unwrap_or(size);
+        let packed = next_size.take().unwrap_or(size);
+        let target = next_link.take();
+        if target.is_some() && !matches!(kind, b'1' | b'2') {
+            return Err(ScanError::Invalid);
+        }
+        let link_target = if kind == b'2' && packed == 0 && !next_special {
+            let raw = target.unwrap_or_else(|| {
+                let field = &header.0[157..257];
+                let end = field
+                    .iter()
+                    .position(|&byte| byte == 0)
+                    .unwrap_or(field.len());
+                field[..end].to_vec()
+            });
+            if raw.is_empty() || raw.len() > limits.name_bytes.min(4096) || raw.contains(&0) {
+                None
+            } else {
+                Some(raw)
+            }
+        } else {
+            None
+        };
+        let size = link_target
+            .as_ref()
+            .map_or(logical.unwrap_or(packed), |target| target.len() as u64);
         let modified = next_time
             .take()
             .or_else(|| header.timestamp().ok())
@@ -556,19 +620,33 @@ fn scan(
         if directory && !name.ends_with(b"/") {
             name.push(b'/');
         }
-        names = names.checked_add(name.len()).ok_or(ScanError::Limit)?;
+        names = names
+            .checked_add(name.len())
+            .and_then(|names| names.checked_add(link_target.as_ref().map_or(0, Vec::len)))
+            .ok_or(ScanError::Limit)?;
         if rows.len() >= limits.entries
             || name.len() > limits.name_bytes
             || names > limits.total_name_bytes
         {
             return Err(ScanError::Limit);
         }
-        let warning =
-            next_special || !(matches!(kind, 0 | b'0') || directory) || (directory && size != 0);
+        let warning = next_special
+            || !(matches!(kind, 0 | b'0') || directory || link_target.is_some())
+            || (directory && size != 0);
         legacy.push(unlabelled);
-        offsets.push(stream.scan_position());
+        let start = stream.scan_position();
+        let sparse = logical
+            .map(|logical| sparse::map(stream, packed, logical, &mut sparse_extents_left))
+            .transpose()?;
+        offsets.push(PayloadLocation {
+            offset: stream.scan_position(),
+            sparse,
+        });
         rows.push(Entry {
             details: xdzip_codec_api::EntryDetails {
+                rejection: warning.then_some(xdzip_codec_api::EntryRejection::Object),
+                sparse: logical.is_some(),
+                link_target,
                 attributes: record::number(&header.0[100..108])
                     .ok()
                     .and_then(|mode| u32::try_from(mode).ok())
@@ -585,7 +663,7 @@ fn scan(
             unix_mode: 0,
             size,
             size_known: true,
-            packed_size: if format == Format::Tar { size } else { 0 },
+            packed_size: if format == Format::Tar { packed } else { 0 },
             method: match format {
                 Format::Tar => 0,
                 Format::TarBzip2 => 12,
@@ -603,7 +681,7 @@ fn scan(
             warning,
             format,
         });
-        stream.skip_bytes(padded(size)?)?;
+        stream.skip_bytes(padded(packed)? - (stream.scan_position() - start))?;
         extensions = 0;
         local_extensions = 0;
         next_special = false;
@@ -624,12 +702,12 @@ impl MetadataCodec for TarCodec {
 struct Reader<'a> {
     stream: Stream<'a>,
     rows: Vec<Entry>,
-    offsets: Vec<u64>,
+    offsets: Vec<PayloadLocation>,
 }
 struct PlainPayload<'a> {
     input: PlainInput<'a>,
     rows: Vec<Entry>,
-    offsets: Vec<u64>,
+    offsets: Vec<PayloadLocation>,
 }
 fn decode_error(error: ScanError) -> DecodeError {
     match error {
@@ -671,7 +749,13 @@ impl PayloadReader for Reader<'_> {
         if entry.warning {
             return Err(DecodeError::Unsupported);
         }
-        let distance = self.offsets[at]
+        if let Some(target) = &entry.details.link_target {
+            control.check().map_err(decode_error)?;
+            return sink.write_chunk(target);
+        }
+        let location = &self.offsets[at];
+        let distance = location
+            .offset
             .checked_sub(self.stream.position())
             .ok_or(DecodeError::Integrity)?;
         let result = skip(&mut self.stream, distance);
@@ -679,8 +763,12 @@ impl PayloadReader for Reader<'_> {
             return Err(decode_error(e));
         }
         result.map_err(decode_error)?;
-        deliver(&mut self.stream, entry.size, sink, control)
-            .map_err(|error| self.stream.failure().map_or(error, decode_error))
+        let result = if let Some(extents) = &location.sparse {
+            sparse::decode(&mut self.stream, extents, entry.size, sink, control)
+        } else {
+            deliver(&mut self.stream, entry.size, sink, control)
+        };
+        result.map_err(|error| self.stream.failure().map_or(error, decode_error))
     }
 }
 
@@ -698,9 +786,18 @@ impl PayloadReader for PlainPayload<'_> {
         if !entry.payload_supported() {
             return Err(DecodeError::Unsupported);
         }
-        self.input.seek_to(self.offsets[at]).map_err(decode_error)?;
-        deliver(&mut self.input, entry.size, sink, control)
-            .map_err(|error| self.input.failure.map_or(error, decode_error))
+        if let Some(target) = &entry.details.link_target {
+            control.check().map_err(decode_error)?;
+            return sink.write_chunk(target);
+        }
+        let location = &self.offsets[at];
+        self.input.seek_to(location.offset).map_err(decode_error)?;
+        let result = if let Some(extents) = &location.sparse {
+            sparse::decode(&mut self.input, extents, entry.size, sink, control)
+        } else {
+            deliver(&mut self.input, entry.size, sink, control)
+        };
+        result.map_err(|error| self.input.failure.map_or(error, decode_error))
     }
 }
 
@@ -748,6 +845,43 @@ mod tests {
             self.0.extend_from_slice(bytes);
             Ok(())
         }
+    }
+
+    #[test]
+    fn gnu_pax_sparse_1_reads_logical_bytes_and_rejects_overlapping_extents() {
+        use std::io::Write;
+        let bytes = include_bytes!("../../../tests/fixtures/streams/tar-pax-sparse.tar");
+        let mut gzip = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+        gzip.write_all(bytes).unwrap();
+        let gzip = gzip.finish().unwrap();
+        for (filter, contents) in [(Filter::Identity, bytes.as_slice()), (Filter::Gzip, &gzip)] {
+            let codec = TarCodec { filter };
+            let mut source = Cursor::new(contents);
+            let cancel = Cancellation::default();
+            let rows = codec
+                .scan(&mut source, &cancel, ScanLimits::default())
+                .unwrap();
+            assert_eq!(rows.len(), 1);
+            assert!(rows[0].details.sparse && rows[0].payload_supported());
+            assert_eq!(rows[0].size, 1_048_588);
+            let mut reader = codec.open_payload(&mut source, &rows, &cancel).unwrap();
+            let mut output = Sink(Vec::new());
+            reader.decode(&rows[0], &mut output, &cancel).unwrap();
+            let mut expected = b"first extent\n".to_vec();
+            expected.resize(1_048_576, 0);
+            expected.extend_from_slice(b"last extent\n");
+            assert_eq!(output.0, expected);
+        }
+        let mut overlapping = bytes.to_vec();
+        let map = overlapping
+            .windows(b"3\n0\n4096\n1048576\n".len())
+            .position(|part| part == b"3\n0\n4096\n1048576\n")
+            .unwrap();
+        overlapping[map + 9..map + 16].copy_from_slice(b"0002048");
+        assert!(matches!(
+            scan_bytes(overlapping, false),
+            Err(ScanError::Invalid)
+        ));
     }
     fn input() -> Inputs {
         Inputs {
@@ -827,7 +961,7 @@ mod tests {
                 .inspect(&mut source, &control, ScanLimits::default())
                 .unwrap();
             let preparation = Rc::new(Cell::new(2 * work));
-            let first_work = offsets[1] + rows[1].size;
+            let first_work = offsets[1].offset + rows[1].size;
             let delivery = Rc::new(Cell::new(2 * first_work - 1));
             let mut first = codec
                 .open_payload_owned(
@@ -1269,7 +1403,7 @@ mod tests {
         header.set_cksum();
         assert_eq!(
             scan_bytes(header.as_bytes().to_vec(), false).unwrap_err(),
-            ScanError::Unsupported
+            ScanError::Invalid
         );
     }
     #[test]

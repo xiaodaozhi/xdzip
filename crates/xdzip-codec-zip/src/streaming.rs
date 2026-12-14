@@ -45,7 +45,9 @@ impl ZipCodec {
             },
         )?;
         let expected_count = index;
-        let resolution = sample.finish(true);
+        let resolution = sample
+            .finish(true)
+            .with_encoding(source.filename_encoding());
         index = 0;
         decoded = 0;
         let mut text_bytes = 0;

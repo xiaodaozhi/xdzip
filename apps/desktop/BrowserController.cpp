@@ -476,6 +476,10 @@ QString BrowserController::explain(const QString &code) {
         {"unsupported_filesystem", qtTrId("ui.74b624993d20")},
         {"unsupported_link", qtTrId("error.unsupportedLink")},
         {"unsupported_encryption", qtTrId("error.unsupportedEncryption")},
+        {"unsupported_method", qtTrId("error.unsupportedMethod")},
+        {"unresolved_filename_encoding", qtTrId("error.unresolvedFilenameEncoding")},
+        {"invalid_filename_encoding", qtTrId("error.invalidFilenameEncoding")},
+        {"unsupported_object", qtTrId("error.unsupportedObject")},
         {"unsupported_entry", qtTrId("ui.491bda01a7fa")},
         {"empty_input", qtTrId("error.emptyArchiveInput")},
         {"unsafe_input", qtTrId("ui.2c68fedd118c")},
@@ -571,6 +575,13 @@ bool BrowserController::openDroppedUrls(const QList<QUrl> &urls) {
     return true;
 }
 void BrowserController::openPath(const QString &path) {
+    openPathWithEncoding(path, {});
+}
+void BrowserController::changeFilenameEncoding(const QString &encoding) {
+    if (filenameEncodingSupported() && encoding != m_filenameEncoding)
+        openPathWithEncoding(m_sourcePath, encoding);
+}
+void BrowserController::openPathWithEncoding(const QString &path, const QString &encoding) {
     if (m_busy || m_closing || path.isEmpty())
         return;
     if (QString::fromUtf8(path.toUtf8()) != path || path.contains(QChar::Null)) {
@@ -606,6 +617,7 @@ void BrowserController::openPath(const QString &path) {
     m_detail.clear();
     m_title = QFileInfo(path).fileName();
     m_sourcePath = path;
+    m_filenameEncoding = encoding;
     m_ready = false;
     m_openPasswordPrompt.clear();
     emit tasksChanged();
@@ -1933,6 +1945,8 @@ void BrowserController::start(const QString &path, const QString &password, bool
     xdzip::reader::Command command{};
     command.kind = path.isEmpty() ? xdzip::reader::CommandKind::Browse
                    : withPassword ? xdzip::reader::CommandKind::OpenWithPassword
+                   : !m_filenameEncoding.isEmpty()
+                       ? xdzip::reader::CommandKind::OpenWithFilenameEncoding
                                   : xdzip::reader::CommandKind::Open;
     if (withPassword) {
         auto secret = password.toUtf8();
@@ -1944,7 +1958,8 @@ void BrowserController::start(const QString &path, const QString &password, bool
     const auto bytes = path.toUtf8();
     command.path = rust::String(bytes.constData(), static_cast<std::size_t>(bytes.size()));
     command.directory = rust::String(m_directory.toStdString());
-    command.text = rust::String(m_search.toStdString());
+    command.text = rust::String((command.kind == xdzip::reader::CommandKind::OpenWithFilenameEncoding
+                                    ? m_filenameEncoding : m_search).toStdString());
     command.sort = static_cast<std::uint8_t>(m_sort);
     if (!path.isEmpty())
         m_generation = 0;
@@ -1988,6 +2003,7 @@ BrowserController::RequestKind BrowserController::requestKind(xdzip::reader::Com
     switch (command) {
     case CommandKind::Open:
     case CommandKind::OpenWithPassword:
+    case CommandKind::OpenWithFilenameEncoding:
         return RequestKind::Open;
     case CommandKind::Browse:
         return RequestKind::Query;
@@ -2377,7 +2393,9 @@ void BrowserController::receivePage(const xdzip::reader::Event &event) {
         const bool lz4 = m_format == QStringLiteral("LZ4") || m_format == QStringLiteral("TAR.LZ4");
         const bool zstd = m_format == QStringLiteral("ZSTD") ||
                           m_format == QStringLiteral("TAR.ZST") ||
+                          m_format == QStringLiteral("ZIP") ||
                           m_format == QStringLiteral("DEB");
+        const bool egg = m_format == QStringLiteral("EGG");
         const bool textEnvelope =
             m_format == QStringLiteral("UU") || m_format == QStringLiteral("XXE");
         const bool unixCompress =
@@ -2410,7 +2428,13 @@ void BrowserController::receivePage(const xdzip::reader::Event &event) {
                             : textEnvelope && row.method == 2   ? QStringLiteral("Base64")
                             : unixCompress && row.method == 257 ? QStringLiteral("LZW")
                             : brotli && row.method == 258       ? QStringLiteral("Brotli")
-                            : zstd && row.method == 93          ? QStringLiteral("Zstandard")
+                            : egg && row.method == 1            ? QStringLiteral("Deflate")
+                            : egg && row.method == 2            ? QStringLiteral("BZip2")
+                            : egg && row.method == 4            ? QStringLiteral("LZMA")
+                            : row.method == 98 && m_format == QStringLiteral("ZIP")
+                                ? QStringLiteral("PPMd")
+                            : zstd && (row.method == 20 || row.method == 93)
+                                ? QStringLiteral("Zstandard")
                             : lz4 && row.method == 256          ? QStringLiteral("LZ4")
                             : nativeFormat                      ? m_format
                             : m_format == QStringLiteral("TAR") ? qtTrId("ui.695e3ecda20b")

@@ -87,7 +87,7 @@ impl Archive {
         password: Option<extraction::Password>,
     ) -> Result<Self, ScanError> {
         control.check()?;
-        Self::scan_source(path, control, password, true, None)
+        Self::scan_source(path, control, password, true, None, None)
     }
     fn scan_source(
         path: &Path,
@@ -95,6 +95,7 @@ impl Archive {
         password: Option<extraction::Password>,
         browse: bool,
         verification: Option<(u64, &str)>,
+        encoding: Option<&'static str>,
     ) -> Result<Self, ScanError> {
         let mut source = if let Some((size, digest)) = verification {
             // Managed updates use single-volume archives. Authenticate the same
@@ -107,6 +108,7 @@ impl Archive {
         } else {
             source::Source::open(path, control)?
         };
+        source.set_filename_encoding(encoding);
         let mut format = formats::detect(&mut source, control)?;
         if verification.is_some()
             && !matches!(
@@ -168,6 +170,12 @@ impl Archive {
         control.check()?;
         source.validate()?;
         let (rows, disk, zip_comment) = scanned?;
+        if encoding.is_some()
+            && format != xdzip_codec_api::Format::Zip
+            && format.descriptor().container != "tar"
+        {
+            return Err(ScanError::Unsupported);
+        }
         if source.is_split()
             && !matches!(
                 format,
@@ -208,12 +216,12 @@ impl Archive {
         };
         let edit_restriction = u8::from(password.is_some() || rows.iter().any(|r| r.encrypted))
             | (u8::from(source.is_split()) << 1)
-            | (u8::from(
-                rows.iter()
-                    .any(|r| r.link || r.warning || (!r.directory && !r.payload_supported())),
-            ) << 2);
+            | (u8::from(rows.iter().any(|r| {
+                r.link || r.warning || r.details.sparse || (!r.directory && !r.payload_supported())
+            })) << 2);
         let edit_restriction = edit_restriction | (u8::from(!format.descriptor().rewrite) << 2);
-        let edit_restriction = edit_restriction | (u8::from(disk.is_some()) << 2);
+        let edit_restriction =
+            edit_restriction | (u8::from(disk.is_some() || encoding.is_some()) << 2);
         let edit_restriction = edit_restriction
             | (u8::from(
                 format == xdzip_codec_api::Format::SevenZip
@@ -378,7 +386,7 @@ impl Archive {
             }
         })?;
         if !prefixes.is_empty() && unresolved {
-            return Err("unsupported_entry");
+            return Err("unresolved_filename_encoding");
         }
         Ok(Self {
             source: self.source.fork().map_err(|_| "source_changed")?,

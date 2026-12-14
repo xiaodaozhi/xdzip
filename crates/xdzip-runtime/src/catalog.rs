@@ -19,6 +19,8 @@ pub struct PhysicalEntry {
     pub packed_size: Option<u64>,
     /// Container-specific method identifier.
     pub method: u16,
+    /// Inner compression method where encryption supplies its own method identifier.
+    pub effective_method: Option<u16>,
     /// Explicit directory record.
     pub directory: bool,
     /// Declared link record, with output admission decided by the task planner.
@@ -68,6 +70,7 @@ impl Archive {
                 size: entry.size_known.then_some(entry.size),
                 packed_size: entry.packed_size_known().then_some(entry.packed_size),
                 method: entry.method,
+                effective_method: entry.details.effective_method,
                 directory: entry.directory,
                 link: entry.link,
                 payload_supported: entry.payload_supported(),

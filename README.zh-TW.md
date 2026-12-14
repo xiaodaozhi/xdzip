@@ -62,8 +62,8 @@ Microsoft Store 負責該渠道的更新，與 GitHub 獨立釋出。GitHub 版�
 
 | 格式 | 瀏覽、解壓和檢查 | 建立 | 修改 |
 | --- | --- | --- | --- |
-| ZIP 及 ZIPX、XPI、APK、IPA、CBZ 候選 | Store、Deflate、Deflate64、BZip2、LZMA、XZ，已准入 ZipCrypto, AES-128/192/256 和分卷配置 | 支援 ZIP，Store、Deflate、AES-256 和編號分卷 | 使用表列方法且符合條件的 ZIP/ZIPX 壓縮檔 |
-| TAR、TAR.GZ（含 `.tgz`） | 支援普通檔案與目錄 | 支援，TAR 僅打包 | 符合條件的普通單檔案包 |
+| ZIP 及 ZIPX、XPI、APK、IPA、CBZ 候選 | Store、Deflate、Deflate64、BZip2、LZMA、Zstandard、XZ，已准入 ZipCrypto, AES-128/192/256 和分卷配置 | 支援 ZIP，Store、Deflate、AES-256 和編號分卷 | 使用表列方法且符合條件的 ZIP/ZIPX 壓縮檔 |
+| TAR、TAR.GZ（含 `.tgz`） | 支援普通檔案與目錄 TAR 的 GNU PAX 1.0 稀疏項目按邏輯檔案位元組讀取。Linux 和 macOS 可還原目標位於選取檔案及目錄內的 TAR 符號連結。 | 支援，TAR 僅打包 | 符合條件的普通單檔案包 |
 | GZIP（`.gz`） | 一個邏輯檔案，可由串聯的 GZIP 成員組成。內部為 TAR 時按目錄樹瀏覽。 | 一個普通檔案，Deflate 0/1/6/9 | 不支援 |
 | BZip2、獨立 LZMA、Lzip v1 | 在流與記憶體限制內讀取一個普通檔案 | 不支援 | 不支援 |
 | TAR.BZ2、TAR.LZMA、TAR.LZ | 支援普通檔案與目錄 | 不支援 | 符合條件的壓縮檔 |
@@ -78,7 +78,7 @@ Microsoft Store 負責該渠道的更新，與 GitHub 獨立釋出。GitHub 版�
 | [ARC](docs/zh-TW/engineering/arc-streams.md) | 舊/新 Store 與方法 3–9，完整結構及成員 CRC-16 | 不支援 | 不支援 |
 | [BH](docs/zh-TW/engineering/bh-containers.md) | `BH 05 07` 普通成員、方法 8 raw Deflate、準確長度與 CRC-32 | 不支援 | 不支援 |
 | [ALZ](docs/zh-TW/engineering/ace-alz-egg-format-sources.md) | 普通單捲成員，支援 Store 或原始 Deflate，準確尺寸與 CRC-32, ZipCrypto | 不支援 | 不支援 |
-| [EGG](docs/zh-TW/engineering/ace-alz-egg-format-sources.md) | EGG 的單區塊 Store 和原始 Deflate 支援 ZipCrypto 及 AES-128／256。 | 不支援 | 不支援 |
+| [EGG](docs/zh-TW/engineering/ace-alz-egg-format-sources.md) | EGG 支援非固實普通單卷中的單區塊 Store、原始 Deflate、BZip2 和 LZMA，含 ZipCrypto 及 AES-128／256。 | 不支援 | 不支援 |
 | [PEA](docs/zh-TW/engineering/disk-image-archive-format-sources.md) | PEA 1.x 單卷、UTF-8 名稱、無加密 PCOMPRESS0 儲存檔案與目錄，不含物件、流或卷校驗 | 不支援 | 不支援 |
 | [複合檔案（MSI）](docs/zh-TW/engineering/wim-msi-installer-format-sources.md#xdzip-compound-file-%E4%B8%8E-msi) | 瀏覽儲存目錄、提取原始資料流，檢查結構和可讀性 | 不支援 | 不支援 |
 | [NSIS（`.exe`）](docs/zh-TW/engineering/wim-msi-installer-format-sources.md#xdzip-nsis-%E4%B8%8E%E5%85%B6%E4%BB%96-sfx) | 僅檢視靜態 `firstheader` 後設資料。不支援解壓或整包測試。 | 不支援 | 不支援 |
@@ -103,7 +103,7 @@ Microsoft Store 負責該渠道的更新，與 GitHub 獨立釋出。GitHub 版�
 - Z 和 TAR.Z 檢查結構與可讀性，格式沒有總和檢查碼。無法建立獨立的 Z 檔案或修復損壞的舊式串流。詳見[Unix compress 契約](docs/zh-TW/engineering/compress-streams.md)。
 - UU/UUE 與 XXE 只檢查結構與可讀性，不提供校驗和。頭部路徑和許可權不直接授予輸出或執行能力；GNU 編碼檔名和多段修復不屬於已准入的[文字封裝配置](docs/zh-TW/engineering/text-envelopes.md)。
 - 建立 LHA/LZH 時使用 LH5、第 2 級標頭及 UTF-8 名稱。舊版 Windows 工具仍可能依舊字碼頁顯示名稱。符合條件的第 2 級壓縮檔可以修改。讀取時先解碼舊名稱，再解讀分隔符號。解碼內容時會驗證已有的 CRC。沒有 CRC 的早期項目只檢查結構與可讀性。密碼、分卷和修復不在支援範圍內。PMA 採獨立的唯讀設定檔。詳見[LHA 契約](docs/zh-TW/engineering/lha-containers.md)。
-- ARJ 為只讀格式，二進位制及舊文字成員均交付歸檔中 CRC 覆蓋的原始位元組，不按平臺轉換換行。密碼、分卷、恢復/安全配置、連結和特殊物件尚未准入。未知方法保持可見，並阻止整包檢查成功。
+- ARJ 為只讀格式，二進位制及舊文字成員均交付歸檔中 CRC 覆蓋的原始位元組，不按平臺轉換換行。分卷、恢復/安全配置、連結和特殊物件尚未准入。未知方法保持可見，並阻止整包檢查成功。
 - ARC 採用只讀順序普通檔案配置，驗證精確結束。密碼解碼、分卷、SFX 和 Spark 擴充套件尚未准入。未知方法保留原始編號，不使用 ZIP 方法別名，並阻止整包檢查成功。舊 XOR 加密沒有頭部標記，解碼仍須透過碼流、尺寸和 CRC 檢查，不進行密碼或修復回退。
 - BH 僅支援讀取 `BH 05 07` 方法 8 的原始 Deflate 配置。未知方法、加密、目錄、分卷、尾部和自解壓字首不在範圍內。
 

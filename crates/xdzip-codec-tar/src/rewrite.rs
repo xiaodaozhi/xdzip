@@ -180,6 +180,9 @@ fn copy_records(
             if kind == b'x' {
                 for field in record::Pax(&pending[start..start + size as usize]) {
                     let (key, value) = field.map_err(|_| EncodeError::Invalid)?;
+                    if key.starts_with(b"GNU.sparse.") {
+                        return Err(EncodeError::Unsupported);
+                    }
                     if key == b"size" {
                         if next_size.is_some() {
                             return Err(EncodeError::Invalid);

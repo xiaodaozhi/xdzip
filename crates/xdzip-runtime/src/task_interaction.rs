@@ -4,6 +4,22 @@ use crate::extraction::{Control, Password, PasswordPrompt, Snapshot, Status};
 use std::time::Instant;
 use xdzip_codec_api::payload::DecodeError;
 
+pub(crate) fn entry_rejection(entry: &xdzip_codec_api::Entry) -> Option<&'static str> {
+    use xdzip_codec_api::{EntryRejection, names::NameEncoding};
+    if entry.name_encoding == NameEncoding::Unresolved {
+        return Some("unresolved_filename_encoding");
+    }
+    match entry.details.rejection {
+        Some(EntryRejection::Method) => Some("unsupported_method"),
+        Some(EntryRejection::Encryption) => Some("unsupported_encryption"),
+        Some(EntryRejection::Object) if entry.link => Some("unsupported_link"),
+        Some(EntryRejection::Object) => Some("unsupported_object"),
+        Some(EntryRejection::Integrity) => Some("integrity_error"),
+        None if entry.encrypted && !entry.password_supported => Some("unsupported_encryption"),
+        None => None,
+    }
+}
+
 pub(crate) fn decoding(error: DecodeError) -> &'static str {
     match error {
         DecodeError::SourceIo => "source_io",

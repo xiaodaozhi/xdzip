@@ -26,6 +26,7 @@ mod ffi {
         Preview,
         Open,
         OpenWithPassword,
+        OpenWithFilenameEncoding,
         Browse,
         Preflight,
         CloseSession,
@@ -657,6 +658,10 @@ impl CommandClient {
             ffi::CommandKind::OpenWithPassword => Command::OpenWithPassword {
                 path: command.path,
                 password: opening_password.expect("header secret admitted"),
+            },
+            ffi::CommandKind::OpenWithFilenameEncoding => Command::OpenWithFilenameEncoding {
+                path: command.path,
+                encoding: command.text,
             },
             ffi::CommandKind::Browse => Command::Browse {
                 session: command.session,

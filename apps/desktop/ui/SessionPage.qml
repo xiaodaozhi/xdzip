@@ -967,6 +967,9 @@ Item {
             canTest: reader.ready && reader.browserQueryAvailable && !reader.taskStarting
             archiveCommentSupported: reader.archiveCommentSupported
             canOpenArchiveComment: reader.ready && reader.browserQueryAvailable && !reader.busy
+            filenameEncodingSupported: reader.filenameEncodingSupported
+            filenameEncoding: reader.filenameEncoding
+            onFilenameEncodingRequested: encoding => reader.changeFilenameEncoding(encoding)
             preserveActionAppearance: archiveCommentWindow.visible
             onArchiveCommentRequested: archiveCommentWindow.openForCurrentArchive()
             canInspect: reader.ready && reader.browserQueryAvailable && reader.canPreflight

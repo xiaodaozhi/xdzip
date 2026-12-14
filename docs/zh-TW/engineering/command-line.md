@@ -37,7 +37,9 @@ xdzip gui archive.zip
 
 不帶引數或使用 `--help` 時顯示幫助。`version`、`--version` 和 `--version-json` 根據 `VERSION.json` 及構建時的 Git 狀態報告版本身份。`--version-json` 返回獨立物件，包含 product、version、build、revision、dirty、component、channel、configuration、distribution、platform 和 architecture。可用 `--language zh-CN|en-US` 選擇幫助和訊息的語言。預設按 `LC_ALL`、`LC_MESSAGES`、`LANG` 的順序取值，所用值以 `zh` 開頭時使用中文。公開標識和錯誤碼使用英文。`l`、`x`、`c`、`a`、`t` 分別是 `list`、`extract`、`create`、`add`、`test` 的別名。用 `--` 傳遞字面檔案引數。
 
-所有業務命令接受 `--json`。stdout 只輸出一個 JSON 物件，欄位固定為 schema_version（1）、command、status、error_code、data、summary、warnings。未知大小使用 null，包括共享壓縮 TAR 流的子項；原始 DEB ar 成員保留精確壓縮尺寸。列表 data 包含 format 和 entries；每條保留 id、path、display_name、size、packed_size、method、directory、link、payload_supported、encrypted、warning。path 是凍結的有效名稱，異常或未解析名稱為 null；display_name 只用於轉義展示。任務 summary 包含實際讀取、解碼、校驗、提交、跳過、目錄與分卷計數，並保留清理警告及不確定結果。
+所有業務命令接受 `--json`。stdout 只輸出一個 JSON 物件，欄位固定為 schema_version（1）、command、status、error_code、data、summary、warnings。未知大小使用 null，包括共享壓縮 TAR 流的子項；原始 DEB ar 成員保留精確壓縮尺寸。列表 data 包含 format 和 entries；每條保留 id、path、display_name、size、packed_size、method、effective_method、directory、link、payload_supported、encrypted、warning。path 是凍結的有效名稱，異常或未解析名稱為 null；display_name 只用於轉義展示。任務 summary 包含實際讀取、解碼、校驗、提交、跳過、目錄與分卷計數，並保留清理警告及不確定結果。
+
+對 WinZip AES 項目，method 保留 ZIP 標頭的方法編號，effective_method 提供可辨識的實際壓縮方法編號。沒有獨立內層方法時為 null。
 
 進度、錯誤和互動提示寫入 stderr。JSON、非終端或 `--non-interactive` 禁止詢問，缺少密碼或衝突決定時取消等待中的任務，等待清理後返回 interaction_required。退出碼為 0（成功或明確交接）、1（失敗、部分完成或清理警告）、2（引數錯誤）、3（缺少互動、授權或安裝條件）、130（已確認取消）。顯式 skip 是已執行的策略，跳過數量仍單獨報告。取消未被接納且提交已完成時保留真實完成結果。
 

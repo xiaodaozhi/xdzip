@@ -88,7 +88,7 @@ pub(crate) fn prepare(
             .iter()
             .any(|entry| entry.name_encoding == xdzip_codec_api::names::NameEncoding::Unresolved)
     {
-        return Err("unsupported_entry");
+        return Err("unresolved_filename_encoding");
     }
     // Prefix membership never scans 100,000 selectors for every physical row.
     let mut prefix_keys = BTreeSet::new();
@@ -109,15 +109,15 @@ pub(crate) fn prepare(
         if !options.all && !selected.contains(&entry.id) && !descendant {
             continue;
         }
-        if entry.link
-            && (!cfg!(unix)
-                || entry.format != xdzip_codec_api::Format::Zip
-                || entry.unix_mode & 0o170000 != 0o120000)
-        {
+        let supported_link = (entry.format == xdzip_codec_api::Format::Zip
+            && entry.unix_mode & 0o170000 == 0o120000)
+            || (entry.format.descriptor().container == "tar"
+                && entry.details.link_target.is_some());
+        if entry.link && (!cfg!(unix) || !supported_link) {
             return Err("unsupported_link");
         }
-        if entry.encrypted && !entry.password_supported {
-            return Err("unsupported_encryption");
+        if let Some(reason) = crate::task_interaction::entry_rejection(entry) {
+            return Err(reason);
         }
         if !entry.size_known || entry.warning || (!entry.directory && !entry.payload_supported()) {
             return Err("unsupported_entry");

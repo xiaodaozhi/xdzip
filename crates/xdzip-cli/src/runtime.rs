@@ -103,7 +103,17 @@ impl Runtime {
             }
         }
     }
-    pub fn open(&mut self, path: String) -> Result<()> {
+    pub fn open(&mut self, path: String, filename_encoding: Option<&str>) -> Result<()> {
+        if let Some(encoding) = filename_encoding {
+            if xdzip_codec_api::names::filename_encoding(encoding).is_none() {
+                return Err(Failure::usage("invalid_filename_encoding"));
+            }
+            let pages = self.call(Command::OpenWithFilenameEncoding {
+                path,
+                encoding: encoding.to_owned(),
+            })?;
+            return self.opened(pages);
+        }
         let mut attempted = false;
         loop {
             let command = if let Some(secret) = &self.secret {
@@ -221,7 +231,20 @@ impl Runtime {
                             if entry.warning { "[warning] " } else { "" },
                             entry.display_name
                         );
-                        let value = json!({"id":entry.id, "path":entry.path, "display_name":entry.display_name, "size":entry.size, "packed_size":entry.packed_size, "method":entry.method, "directory":entry.directory, "link":entry.link, "payload_supported":entry.payload_supported, "encrypted":entry.encrypted, "warning":entry.warning});
+                        let value = json!({
+                            "id": entry.id,
+                            "path": entry.path,
+                            "display_name": entry.display_name,
+                            "size": entry.size,
+                            "packed_size": entry.packed_size,
+                            "method": entry.method,
+                            "effective_method": entry.effective_method,
+                            "directory": entry.directory,
+                            "link": entry.link,
+                            "payload_supported": entry.payload_supported,
+                            "encrypted": entry.encrypted,
+                            "warning": entry.warning,
+                        });
                         retained_bytes += serde_json::to_vec(&value)
                             .map_err(|_| Failure::new("invalid_runtime_reply"))?
                             .len();

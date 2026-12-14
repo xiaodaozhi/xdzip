@@ -377,6 +377,9 @@ impl Archive {
     ) -> Result<Content, &'static str> {
         control.check().map_err(|_| "cancelled")?;
         let entry = self.entry(id).map_err(|_| "source_changed")?;
+        if let Some(reason) = crate::task_interaction::entry_rejection(&entry) {
+            return Err(reason);
+        }
         if entry.directory
             || entry.link
             || entry.warning

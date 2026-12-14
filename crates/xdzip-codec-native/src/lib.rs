@@ -443,6 +443,7 @@ impl NativeCodec {
                             comment_utf8: true,
                             comment_region: (flags & 0x80 != 0).then_some((0, 0)),
                             comment_truncated: false,
+                            ..Default::default()
                         },
                         format: self.format,
                         id: EntryId::try_from(index + 1).map_err(|_| Fault::Limit)?,

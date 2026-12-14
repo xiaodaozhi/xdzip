@@ -52,6 +52,28 @@ fn decode(bytes: &[u8], password: Option<&str>) -> Result<Vec<u8>, DecodeError> 
     decoder.decode_with_password(&rows[0], &mut output, &control, password)?;
     Ok(output.0)
 }
+
+#[test]
+fn zstandard_zip_methods_read_exact_member_bytes() {
+    for (method, bytes) in [
+        (
+            93,
+            include_bytes!("../../../tests/fixtures/streams/zipx-zstd.zipx").as_slice(),
+        ),
+        (
+            20,
+            include_bytes!("../../../tests/fixtures/streams/zipx-zstd-legacy.zipx").as_slice(),
+        ),
+    ] {
+        let entry = &rows(bytes)[0];
+        assert_eq!(entry.method, method);
+        assert!(entry.payload_supported());
+        assert_eq!(
+            decode(bytes, None).unwrap(),
+            b"Owned format interoperability input.\n".repeat(100)
+        );
+    }
+}
 fn central(bytes: &[u8]) -> usize {
     bytes.windows(4).position(|b| b == b"PK\x01\x02").unwrap()
 }

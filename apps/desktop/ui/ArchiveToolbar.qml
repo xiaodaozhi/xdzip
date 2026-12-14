@@ -26,6 +26,9 @@ Rectangle {
     signal archiveCommentRequested
     property bool archiveCommentSupported: false
     property bool canOpenArchiveComment: false
+    property bool filenameEncodingSupported: false
+    property string filenameEncoding: ""
+    signal filenameEncodingRequested(string encoding)
     property bool preserveActionAppearance: false
     function focusMore() { moreButton.forceActiveFocus(Qt.OtherFocusReason); }
     signal recentArchiveRequested(string path)
@@ -233,6 +236,26 @@ Rectangle {
                         commandVisible: root.archiveCommentSupported
                         enabled: root.canOpenArchiveComment
                         onTriggered: root.archiveCommentRequested()
+                    }
+                    CommandMenu {
+                        id: encodingMenu
+                        objectName: "toolbarFilenameEncodingMenu"
+                        title: qsTrId("archive.filenameEncoding")
+                        commandVisible: root.filenameEncodingSupported
+                        enabled: root.canSelect
+                        Instantiator {
+                            model: ["", "UTF-8", "GB18030", "Big5", "Shift_JIS", "EUC-KR",
+                                    "windows-1251", "windows-1252", "CP437"]
+                            delegate: CommandMenuItem {
+                                required property string modelData
+                                text: modelData || qsTrId("archive.filenameEncodingAutomatic")
+                                checkable: true
+                                checked: root.filenameEncoding === modelData
+                                onTriggered: root.filenameEncodingRequested(modelData)
+                            }
+                            onObjectAdded: (index, item) => encodingMenu.insertItem(index, item)
+                            onObjectRemoved: (index, item) => encodingMenu.removeItem(item)
+                        }
                     }
                     CommandMenuItem {
                         text: qsTrId("settings.title")

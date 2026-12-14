@@ -56,8 +56,8 @@ Use the table to check whether xdzip can open, create or edit an archive. “Mod
 
 | Format | Browse, extract, and check | Create | Modify |
 | --- | --- | --- | --- |
-| ZIP and ZIPX/XPI/APK/IPA/CBZ candidates | Store, Deflate, Deflate64, BZip2, LZMA, XZ; admitted ZipCrypto, AES-128/192/256 and split profiles | ZIP with Store, Deflate, AES-256 and numbered volumes | Eligible ZIP/ZIPX archives using the listed methods |
-| TAR, TAR.GZ (including `.tgz`) | Regular files and directories | Supported; TAR only packs files | Eligible regular single-file archives |
+| ZIP and ZIPX/XPI/APK/IPA/CBZ candidates | Store, Deflate, Deflate64, Zstandard, BZip2, LZMA, XZ; admitted ZipCrypto, AES-128/192/256 and split profiles | ZIP with Store, Deflate, AES-256 and numbered volumes | Eligible ZIP/ZIPX archives using the listed methods |
+| TAR, TAR.GZ (including `.tgz`) | Regular files and directories GNU PAX sparse 1.0 TAR entries are read as logical file bytes. POSIX TAR symbolic links can be restored on Linux and macOS when their targets resolve inside the selected files and directories. | Supported; TAR only packs files | Eligible regular single-file archives |
 | GZIP (`.gz`) | One logical file, including concatenated GZIP members. TAR inside GZIP exposes a TAR tree. | One regular file, Deflate 0/1/6/9 | Not supported |
 | BZip2, LZMA Alone, Lzip v1 | One regular file, within stream and memory limits | Not supported | Not supported |
 | TAR.BZ2, TAR.LZMA, TAR.LZ | Regular files and directories | Not supported | Eligible archives |
@@ -72,7 +72,7 @@ Use the table to check whether xdzip can open, create or edit an archive. “Mod
 | [ARC](docs/engineering/arc-streams.md) | Old/new Store and methods 3–9, exact framing and full member CRC-16 | Not supported | Not supported |
 | [BH](docs/engineering/bh-containers.md) | `BH 05 07` ordinary members, method 8 raw Deflate, exact sizes and CRC-32 | Not supported | Not supported |
 | [ALZ](docs/engineering/ace-alz-egg-format-sources.md) | Ordinary single-volume members using Store or raw Deflate, exact sizes and CRC-32, ZipCrypto | Not supported | Not supported |
-| [EGG](docs/engineering/ace-alz-egg-format-sources.md) | EGG supports ZipCrypto and AES-128/256 with single-block Store and raw Deflate. | Not supported | Not supported |
+| [EGG](docs/engineering/ace-alz-egg-format-sources.md) | EGG reads single-block Store, raw Deflate, BZip2, and LZMA in non-solid single-volume archives, including ZipCrypto and AES-128/256 profiles. | Not supported | Not supported |
 | [PEA](docs/engineering/disk-image-archive-format-sources.md) | PEA 1.x single-volume, UTF-8 names, unencrypted PCOMPRESS0 stored files/directories; no object, stream or volume checks | Not supported | Not supported |
 | [Compound File (MSI)](docs/engineering/wim-msi-installer-format-sources.md#compound-file-and-msi) | Browse storages and extract raw streams. Check structure and readability. | Not supported | Not supported |
 | [NSIS (`.exe`)](docs/engineering/wim-msi-installer-format-sources.md#nsis-and-other-sfx) | Static `firstheader` metadata only. Extraction and whole-archive testing are unavailable. | Not supported | Not supported |
@@ -99,7 +99,7 @@ Use the table to check whether xdzip can open, create or edit an archive. “Mod
 - Opening or extracting read-only ASAR does not launch its application. External `unpacked` data and declared links are visible but unsupported; no adjacent directory access or executable-mode restoration is granted. Optional hashes detect corruption, and hashless records provide structure/readability only. See the [ASAR contract](docs/engineering/asar-containers.md).
 - NSIS is recognized only when its PE overlay contains a bounded, valid `firstheader` record. xdzip publishes that static metadata row and never executes the PE stub, installer script, plug-in or payload, decompresses the installer header, or exposes payload extraction. The `.exe` entry is hidden from drag-and-drop and shell associations; this is not a general executable handler.
 - LHA/LZH creation uses LH5 and UTF-8 names with level-2 headers. Legacy Windows tools may display these names using their old code page. Eligible level-2 archives can be modified. Legacy names are decoded before separators, and present CRCs are verified during actual decoding; ancient members without CRC provide structure/readability only. Passwords, volumes and repair profiles are not admitted. PMA has a separate read-only profile. See the [LHA contract](docs/engineering/lha-containers.md).
-- ARJ is read only. Binary and legacy text members deliver the archive's CRC-covered bytes without platform newline conversion. Passwords, volumes, recovery/security profiles, links and special objects are not admitted. Unknown methods remain visible and prevent whole-archive check success.
+- ARJ is read only. Binary and legacy text members deliver the archive's CRC-covered bytes without platform newline conversion. Volumes, recovery/security profiles, links and special objects are not admitted. Unknown methods remain visible and prevent whole-archive check success.
 - ARC is read only, with sequential regular files and exact termination. Password decoding, volumes, SFX and Spark extensions are not admitted. Unknown methods remain visible without ZIP method aliases and prevent whole-archive check success. Old XOR encryption has no header flag; decoding still requires a valid stream, exact size and CRC, without password or repair fallback.
 - BH reading supports the `BH 05 07` method-8 raw Deflate profile. It excludes unknown methods, encryption, directories, volumes, trailers and SFX prefixes.
 

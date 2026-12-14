@@ -15545,6 +15545,31 @@ QtObject {
         QFile extracted(QDir(destination).filePath(nested ? QStringLiteral("目录/a.txt") : leaf));
         QVERIFY(extracted.open(QIODevice::ReadOnly));
         QCOMPARE(extracted.readAll(), expected);
+        if (!nested) {
+            auto *encoding = window->findChild<QObject *>("toolbarFilenameEncodingMenu");
+            QVERIFY(encoding);
+            QVERIFY(encoding->property("commandVisible").toBool());
+            QTRY_COMPARE(encoding->property("count").toInt(), 9);
+            QQuickItem *cp437 = nullptr;
+            QVERIFY(QMetaObject::invokeMethod(encoding, "itemAt", Q_RETURN_ARG(QQuickItem *, cp437),
+                                              Q_ARG(int, 8)));
+            QVERIFY(cp437);
+            QCOMPARE(cp437->property("text").toString(), QStringLiteral("CP437"));
+            QVERIFY(QMetaObject::invokeMethod(cp437, "triggered"));
+            QTRY_VERIFY(controller->ready() && !controller->busy());
+            QCOMPARE(controller->filenameEncoding(), QStringLiteral("CP437"));
+            QCOMPARE(controller->m_model.rowAt(0)->cells[0], QStringLiteral("╓╨╬─ab.txt"));
+            QVERIFY(cp437->property("checked").toBool());
+            QQuickItem *automatic = nullptr;
+            QVERIFY(QMetaObject::invokeMethod(encoding, "itemAt",
+                                              Q_RETURN_ARG(QQuickItem *, automatic), Q_ARG(int, 0)));
+            QVERIFY(automatic);
+            QVERIFY(QMetaObject::invokeMethod(automatic, "triggered"));
+            QTRY_VERIFY(controller->ready() && !controller->busy());
+            QVERIFY(controller->filenameEncoding().isEmpty());
+            QCOMPARE(controller->m_model.rowAt(0)->cells[0], QStringLiteral("中文ab.txt"));
+            QVERIFY(automatic->property("checked").toBool());
+        }
         QTRY_VERIFY(controller->requestClose());
     }
     void rightClickOpenAndDropAddition_data() {

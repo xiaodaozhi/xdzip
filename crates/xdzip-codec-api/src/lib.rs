@@ -12,6 +12,11 @@ use xdzip_domain::identity::EntryId;
 
 /// Seekable input supplied by the host; codecs do not open arbitrary paths.
 pub trait ReadSource: Read + Seek {
+    /// Host-selected charset for unlabelled filenames in this immutable archive session.
+    fn filename_encoding(&self) -> Option<&'static str> {
+        None
+    }
+
     /// Optional host basename for a stream's virtual row or a fully validated
     /// zero-only TAR/ordinary-file ambiguity. Never path access or output authority.
     fn source_name_hint(&self) -> Option<&str> {
@@ -209,6 +214,14 @@ impl Format {
 pub struct EntryDetails {
     /// Identified encryption algorithm, if the container exposes it.
     pub encryption: Option<String>,
+    /// Compression method inside an encryption envelope whose marker is stored in `Entry::method`.
+    pub effective_method: Option<u16>,
+    /// A format-specific reason why this record cannot deliver its payload.
+    pub rejection: Option<EntryRejection>,
+    /// A regular file whose stored data omits zero-filled ranges.
+    pub sparse: bool,
+    /// Link target stored in archive metadata, with no filesystem authority.
+    pub link_target: Option<Vec<u8>>,
     /// Declared CRC and its bit width; zero is a valid checksum.
     pub crc: Option<(u32, u8)>,
     /// Container-specific declared attributes, with no output authority.
@@ -221,6 +234,19 @@ pub struct EntryDetails {
     pub comment_region: Option<(u64, u64)>,
     /// The displayed comment is intentionally shortened.
     pub comment_truncated: bool,
+}
+
+/// A known reason for rejecting an entry before requesting a password or output.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum EntryRejection {
+    /// The payload's compression method or method-specific profile is unavailable.
+    Method,
+    /// The encryption envelope is unavailable.
+    Encryption,
+    /// The declared filesystem object has no admitted extraction behavior.
+    Object,
+    /// The record contains inconsistent format metadata.
+    Integrity,
 }
 
 /// Render known DOS-shaped flags as directory/archive, system, hidden, read-only.
@@ -324,15 +350,18 @@ impl Entry {
     }
     /// Container-specific payload admission; ZIP method numbers never describe other containers.
     pub fn payload_supported(&self) -> bool {
-        if !self.size_known {
+        if !self.size_known || self.details.rejection.is_some() {
             return false;
+        }
+        if self.details.link_target.is_some() {
+            return self.link && !self.warning && self.format.descriptor().container == "tar";
         }
         match self.format {
             Format::Zip => {
                 if self.encrypted {
                     self.password_supported
                 } else {
-                    matches!(self.method, 0 | 8 | 9 | 12 | 14 | 95)
+                    matches!(self.method, 0 | 8 | 9 | 12 | 14 | 20 | 93 | 95)
                 }
             }
             Format::Tar
@@ -383,7 +412,7 @@ impl Entry {
                 !self.warning
                     && !self.link
                     && (!self.encrypted || self.password_supported)
-                    && matches!(self.method, 0 | 1)
+                    && matches!(self.method, 0..=2 | 4)
             }
             Format::Nsis => false,
             Format::AesCrypt
@@ -406,6 +435,7 @@ impl Entry {
             + self.details.encryption.as_ref().map_or(0, String::capacity)
             + self.details.attributes.as_ref().map_or(0, String::capacity)
             + self.details.comment.capacity()
+            + self.details.link_target.as_ref().map_or(0, Vec::capacity)
     }
 }
 

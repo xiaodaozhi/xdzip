@@ -33,7 +33,9 @@ xdzip gui archive.zip
 
 인수가 없거나 `--help`를 지정하면 도움말을 표시합니다. `version`, `--version`, `--version-json`은 `VERSION.json`과 빌드의 Git 상태에 따른 ID를 보고합니다. `--version-json`은 product, version, build, revision, dirty, component, channel, configuration, distribution, platform과 architecture를 포함하는 독립 객체를 출력합니다. 도움말과 메시지는 `--language zh-CN|en-US`로 선택합니다. 기본적으로 `LC_ALL`, `LC_MESSAGES`, `LANG`을 차례로 확인하며 선택된 값이 `zh`로 시작하면 중국어를 사용합니다. 공개 식별자와 오류 코드는 영어입니다. `l`, `x`, `c`, `a`, `t`는 각각 `list`, `extract`, `create`, `add`, `test`의 별칭입니다. 파일 인수를 그대로 전달하려면 `--`를 사용합니다.
 
-모든 업무 명령은 `--json`을 받습니다. stdout은 고정 필드 schema_version(1), command, status, error_code, data, summary, warnings를 가진 JSON 객체를 정확히 하나 출력합니다. 알 수 없는 크기는 null이며 압축된 TAR 스트림을 공유하는 하위 항목도 포함됩니다. 원시 DEB ar 멤버는 정확한 압축 크기를 유지합니다. 목록 data에는 형식과 항목이 있으며 각 항목은 id, path, display_name, size, packed_size, method, directory, link, payload_supported, encrypted, warning을 유지합니다. path는 고정된 유효 이름이며 잘못되었거나 해결되지 않은 이름은 null입니다. display_name은 이스케이프 표시 전용입니다. 작업 요약에는 실제 읽기, 디코딩, 검증, 확정, 건너뛰기, 디렉터리와 분할 개수가 포함되고 정리 경고와 불확실한 결과도 유지됩니다.
+모든 업무 명령은 `--json`을 받습니다. stdout은 고정 필드 schema_version(1), command, status, error_code, data, summary, warnings를 가진 JSON 객체를 정확히 하나 출력합니다. 알 수 없는 크기는 null이며 압축된 TAR 스트림을 공유하는 하위 항목도 포함됩니다. 원시 DEB ar 멤버는 정확한 압축 크기를 유지합니다. 목록 data에는 형식과 항목이 있으며 각 항목은 id, path, display_name, size, packed_size, method, effective_method, directory, link, payload_supported, encrypted, warning을 유지합니다. path는 고정된 유효 이름이며 잘못되었거나 해결되지 않은 이름은 null입니다. display_name은 이스케이프 표시 전용입니다. 작업 요약에는 실제 읽기, 디코딩, 검증, 확정, 건너뛰기, 디렉터리와 분할 개수가 포함되고 정리 경고와 불확실한 결과도 유지됩니다.
+
+WinZip AES 항목에서 method는 ZIP 헤더의 방식 ID이며 effective_method는 확인된 내부 압축 방식 ID입니다. 별도 내부 방식이 없으면 null입니다.
 
 진행 상황, 오류와 대화형 질문은 stderr로 보냅니다. JSON, 비터미널 또는 `--non-interactive` 호출은 질문하지 않습니다. 암호나 충돌 결정이 없으면 대기 중 작업을 취소하고 정리를 기다린 뒤 interaction_required를 반환합니다. 종료 코드는 0이 성공 또는 명시적 전달, 1이 실패·부분 완료·정리 경고, 2가 잘못된 인수, 3이 상호작용·권한·설치 조건 부족, 130이 확인된 취소입니다. 명시적 건너뛰기는 실행된 정책이며 건너뛴 개수를 별도로 보고합니다. 취소가 수락되지 않았고 확정이 끝났다면 실제 완료 결과를 유지합니다.
 

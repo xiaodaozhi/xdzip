@@ -62,8 +62,8 @@ Microsoft Store는 GitHub와 독립적으로 해당 버전을 게시하고 업�
 
 | 형식 | 탐색, 압축 풀기 및 검사 | 만들기 | 수정 |
 | --- | --- | --- | --- |
-| ZIP 및 ZIPX/XPI/APK/IPA/CBZ 후보 | Store, Deflate, Deflate64, BZip2, LZMA, XZ 및 지원되는 ZipCrypto, AES-128/192/256과 분할 프로필 | Store, Deflate, AES-256, 번호를 붙인 볼륨을 사용하는 ZIP | 표의 방식을 사용하는 적격 ZIP/ZIPX 압축 파일 |
-| TAR, TAR.GZ (`.tgz` 포함) | 일반 파일과 폴더 | 지원. TAR는 압축 없이 파일을 묶음 | 조건에 맞는 일반 단일 파일 압축 파일 |
+| ZIP 및 ZIPX/XPI/APK/IPA/CBZ 후보 | Store, Deflate, Deflate64, Zstandard, BZip2, LZMA, XZ 및 지원되는 ZipCrypto, AES-128/192/256과 분할 프로필 | Store, Deflate, AES-256, 번호를 붙인 볼륨을 사용하는 ZIP | 표의 방식을 사용하는 적격 ZIP/ZIPX 압축 파일 |
+| TAR, TAR.GZ (`.tgz` 포함) | 일반 파일과 폴더 TAR의 GNU PAX 1.0 희소 항목은 논리 파일 바이트로 읽습니다. Linux와 macOS는 선택한 파일과 디렉터리 내부를 가리키는 TAR 심볼릭 링크를 복원할 수 있습니다. | 지원. TAR는 압축 없이 파일을 묶음 | 조건에 맞는 일반 단일 파일 압축 파일 |
 | GZIP (`.gz`) | 연결된 GZIP 멤버를 포함하는 논리 파일 하나. GZIP에 들어 있는 TAR는 TAR 트리로 표시 | 일반 파일 하나, Deflate 0/1/6/9 | 지원하지 않음 |
 | BZip2, LZMA Alone, Lzip v1 | 스트림과 메모리 한도 내 일반 파일 하나 | 지원하지 않음 | 지원하지 않음 |
 | TAR.BZ2, TAR.LZMA, TAR.LZ | 일반 파일과 폴더 | 지원하지 않음 | 조건을 충족하는 압축 파일 |
@@ -78,7 +78,7 @@ Microsoft Store는 GitHub와 독립적으로 해당 버전을 게시하고 업�
 | [ARC](docs/ko-KR/engineering/arc-streams.md) | 구형 및 신형 Store와 방식 3–9, 정확한 프레이밍과 멤버 전체의 CRC-16 | 지원하지 않음 | 지원하지 않음 |
 | [BH](docs/ko-KR/engineering/bh-containers.md) | `BH 05 07` 일반 멤버, 방식 8 raw Deflate, 정확한 크기와 CRC-32 | 지원하지 않음 | 지원하지 않음 |
 | [ALZ](docs/ko-KR/engineering/ace-alz-egg-format-sources.md) | Store 또는 raw Deflate를 사용하는 일반 단일 볼륨 멤버, 정확한 크기와 CRC-32, ZipCrypto | 지원하지 않음 | 지원하지 않음 |
-| [EGG](docs/ko-KR/engineering/ace-alz-egg-format-sources.md) | EGG의 단일 블록 Store와 raw Deflate는 ZipCrypto 및 AES-128/256을 지원합니다. | 지원하지 않음 | 지원하지 않음 |
+| [EGG](docs/ko-KR/engineering/ace-alz-egg-format-sources.md) | EGG는 비솔리드 단일 볼륨의 단일 블록 Store, raw Deflate, BZip2, LZMA와 ZipCrypto 및 AES-128/256을 지원합니다. | 지원하지 않음 | 지원하지 않음 |
 | [PEA](docs/ko-KR/engineering/disk-image-archive-format-sources.md) | PEA 1.x 단일 볼륨, UTF-8 이름, 암호화되지 않은 PCOMPRESS0 저장 파일과 폴더. 개체, 스트림, 볼륨 검증은 제외 | 지원하지 않음 | 지원하지 않음 |
 | [Compound File (MSI)](docs/ko-KR/engineering/wim-msi-installer-format-sources.md#xdzip-compound-file-and-msi) | 스토리지 탐색과 원시 스트림 추출. 구조와 읽기 가능 여부 확인 | 지원하지 않음 | 지원하지 않음 |
 | [NSIS (`.exe`)](docs/ko-KR/engineering/wim-msi-installer-format-sources.md#xdzip-nsis-and-other-sfx) | 정적 `firstheader` 메타데이터만 제공. 추출과 전체 검사 불가 | 지원하지 않음 | 지원하지 않음 |
@@ -105,7 +105,7 @@ Microsoft Store는 GitHub와 독립적으로 해당 버전을 게시하고 업�
 - 읽기 전용 ASAR를 열거나 풀어도 해당 앱을 실행하지 않습니다. 외부 `unpacked` 데이터와 선언된 링크는 보이지만 처리하지 않습니다. 인접 폴더에 접근하거나 실행 권한을 복원하지 않습니다. 선택적 해시는 손상을 검출합니다. 해시가 없는 레코드는 구조와 읽기 가능 여부만 확인합니다. [ASAR 규칙](docs/ko-KR/engineering/asar-containers.md)을 참조하세요.
 - NSIS는 PE 오버레이에 크기가 제한된 유효한 `firstheader` 레코드가 있을 때만 인식합니다. xdzip은 해당 정적 메타데이터 행을 표시합니다. PE 스텁, 설치 스크립트, 플러그인 또는 페이로드는 실행하지 않습니다. 설치 프로그램 헤더의 압축 해제나 페이로드 추출은 지원하지 않습니다. `.exe` 항목은 끌어다 놓기와 셸 파일 연결에 표시하지 않습니다. 일반 실행 파일은 처리하지 않습니다.
 - LHA/LZH를 만들 때 LH5, 레벨 2 헤더, UTF-8 이름을 사용합니다. 이전 Windows 도구는 오래된 코드 페이지로 이름을 표시할 수 있습니다. 조건을 충족하는 레벨 2 압축 파일은 수정할 수 있습니다. 이전 이름은 구분 기호를 해석하기 전에 디코딩하고, 내용 디코딩 시 존재하는 CRC를 검증합니다. CRC가 없는 오래된 항목은 구조와 읽기 가능 여부만 검사합니다. 암호, 분할 볼륨 및 복구는 지원하지 않습니다. PMA는 별도의 읽기 전용 프로필입니다. [LHA 규칙](docs/ko-KR/engineering/lha-containers.md)을 참조하세요.
-- ARJ는 읽기 전용입니다. 바이너리와 기존 텍스트 멤버에서는 플랫폼에 따른 줄바꿈 변환 없이 CRC가 적용된 바이트를 그대로 제공합니다. 암호, 분할 볼륨, 복구 및 보안 프로필, 링크와 특수 개체는 허용되지 않습니다. 알 수 없는 방식도 표시되지만 전체 압축 파일 검사는 성공할 수 없습니다.
+- ARJ는 읽기 전용입니다. 바이너리와 기존 텍스트 멤버에서는 플랫폼에 따른 줄바꿈 변환 없이 CRC가 적용된 바이트를 그대로 제공합니다. 분할 볼륨, 복구 및 보안 프로필, 링크와 특수 개체는 허용되지 않습니다. 알 수 없는 방식도 표시되지만 전체 압축 파일 검사는 성공할 수 없습니다.
 - ARC는 읽기 전용입니다. 일반 파일을 순차 처리하고 정확한 종료를 확인합니다. 암호 디코딩, 분할 볼륨, SFX 및 Spark 확장은 허용되지 않습니다. 알 수 없는 방식은 ZIP 별칭 없이 표시되며 전체 검사가 성공할 수 없습니다. 이전 XOR 암호화에는 헤더 플래그가 없습니다. 암호나 복구로 대체하지 않고 유효한 스트림, 정확한 크기, CRC를 요구합니다.
 - BH는 읽기에서 `BH 05 07` 방식 8 raw Deflate 프로필을 지원합니다. 알 수 없는 방식, 암호화, 폴더, 분할 볼륨, 후행 데이터와 SFX 접두부는 제외합니다.
 
