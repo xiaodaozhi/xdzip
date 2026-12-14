@@ -49,7 +49,7 @@ AES 密碼複用[密碼協議](password-extraction.md)：獨立控制槽、一�
 
 包含未知原始大小的歸檔仍可瀏覽；整包檢查的總量標為未知，並在開啟載荷或請求密碼前以 `unsupported_feature` 失敗，已驗證和解碼產量保持實際值。未知大小不按空檔案驗證，也不將內部哨兵值用作進度分母。
 
-XZ 和 TAR.XZ 使用 `format_declared_checks`，須驗證宣告的 CRC32、CRC64、SHA-256 和結構欄位；宣告 None 的流沒有內容校驗和。介面須說明此區別，不承諾每份輸入都有內容校驗和。新增未加密 ZIP 方法 9、12、14、95 仍須滿足精確解碼尺寸及外層 ZIP CRC，LZMA 資料描述符配置須有 EOS。未知方法可展示，但不能計為內容驗證成功。
+XZ 和 TAR.XZ 使用 `format_declared_checks`，須驗證宣告的 CRC32、CRC64、SHA-256 和結構欄位；宣告 None 的流沒有內容校驗和。介面須說明此區別，不承諾每份輸入都有內容校驗和。新增未加密 ZIP 方法 9、12、14、95 仍須滿足精確解碼尺寸及外層 ZIP CRC。未知方法可展示，但不能計為內容驗證成功。
 
 AES Crypt 使用 `format_declared_checks` 和保留的開啟密碼。後設資料准入之前與實際任務解碼之後，都必須通過完整密文 HMAC 驗證。0–2 版不認證尾部長度模值，擴充欄位也未認證。檢查成功僅表示格式宣告的檢查透過，範圍見 [AES Crypt 契約](aescrypt-envelopes.md)。
 

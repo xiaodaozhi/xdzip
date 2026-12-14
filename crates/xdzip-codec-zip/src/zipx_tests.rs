@@ -30,9 +30,6 @@ fn independent_methods_descriptors_and_physical_duplicates_decode_exactly() {
         (98, "ppmd"),
     ] {
         for descriptor in [false, true] {
-            if name == "lzma-no-eos" && descriptor {
-                continue;
-            }
             let name = format!(
                 "zipx-{name}{}.zipx",
                 if descriptor { "-descriptor" } else { "" }
@@ -43,7 +40,7 @@ fn independent_methods_descriptors_and_physical_duplicates_decode_exactly() {
                 .unwrap();
             assert_eq!(rows.len(), 1);
             assert_eq!(rows[0].method, method);
-            assert!(rows[0].payload_supported());
+            assert!(rows[0].payload_supported(), "{name}");
             let mut reader = ZipCodec.open_payload(&mut source, &rows, &control).unwrap();
             let mut bytes = Bytes(Vec::new());
             reader.decode(&rows[0], &mut bytes, &control).unwrap();
@@ -67,6 +64,28 @@ fn independent_methods_descriptors_and_physical_duplicates_decode_exactly() {
         selected.decode(entry, &mut bytes, &control).unwrap();
         assert_eq!(bytes.0, expected);
     }
+}
+
+#[test]
+fn sized_lzma_without_eos_still_requires_a_matching_descriptor() {
+    let control = Cancellation::default();
+    let mut bytes = fixture("zipx-lzma-no-eos-descriptor.zipx");
+    let packed = bytes
+        .windows(4)
+        .position(|part| part == b"PK\x07\x08")
+        .expect("owned signed descriptor");
+    bytes[packed + 12] ^= 1;
+    let mut source = Cursor::new(bytes);
+    let rows = ZipCodec
+        .scan(&mut source, &control, ScanLimits::default())
+        .unwrap();
+    let mut reader = ZipCodec.open_payload(&mut source, &rows, &control).unwrap();
+    let mut output = Bytes(Vec::new());
+    assert_eq!(
+        reader.decode(&rows[0], &mut output, &control),
+        Err(xdzip_codec_api::payload::DecodeError::Integrity)
+    );
+    assert!(output.0.is_empty());
 }
 #[test]
 fn lzma_flag_sizes_properties_and_all_content_checks_are_mandatory() {

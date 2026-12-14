@@ -70,10 +70,7 @@ impl Record {
             || (self.is_dir() && self.size != 0)
         {
             Some(EntryRejection::Object)
-        } else if self.flags & !0x080f != 0
-            || !crate::rewritable_method(method)
-            || (method == 14 && self.flags & 0x0a == 8)
-        {
+        } else if self.flags & !0x080f != 0 || !crate::rewritable_method(method) {
             Some(EntryRejection::Method)
         } else {
             None

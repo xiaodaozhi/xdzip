@@ -456,11 +456,8 @@ fn method_reader<'a, R: Read + 'a>(
         9 => Box::new(DeflateReader::new_deflate64(source, packed)),
         12 => Box::new(Bzip2Reader::new(source, packed, size, MEMORY).map_err(decoder_error)?),
         14 => {
-            // A descriptor defers local sizes. This profile requires an EOS
-            // marker, matching the independently verified streaming writers.
-            if flags & 8 != 0 && flags & 2 == 0 {
-                return Err(DecodeError::Unsupported);
-            }
+            // The local span and any descriptor already agree with the central
+            // sizes. Bit 1 determines the termination rule for this exact span.
             let mut header = [0; 9];
             if packed < header.len() as u64 {
                 return Err(DecodeError::Integrity);
@@ -838,7 +835,7 @@ mod tests {
         }
         assert!(matches!(
             method_reader(
-                Cursor::new([]),
+                Cursor::new([9, 4, 4, 0]),
                 14,
                 8,
                 9,

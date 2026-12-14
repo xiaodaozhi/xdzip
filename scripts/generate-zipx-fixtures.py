@@ -85,6 +85,8 @@ def samples(tool):
         mixed.append(('hello.txt',0,0,b'distinct physical duplicate\n',b'distinct physical duplicate\n'))
         result['zipx-mixed.zipx'] = archive(mixed, descriptor=True)
         result['zipx-lzma-no-eos.zipx'] = archive([('hello.txt',14,0,no_eos,PHRASE)])
+        result['zipx-lzma-no-eos-descriptor.zipx'] = archive(
+            [('hello.txt', 14, 0, no_eos, PHRASE)], descriptor=True)
         restore_input = ppmd_restore_input()
         (directory/'restore.txt').write_bytes(restore_input)
         for mode, name in enumerate(('restart', 'cutoff')):
@@ -105,7 +107,13 @@ def samples(tool):
             expected = PHRASE*4+b'distinct physical duplicate\n' if name=='zipx-mixed.zipx' else PHRASE
             if name in ('zipx-ppmd-restart.zipx', 'zipx-ppmd-cutoff.zipx'):
                 expected = restore_input
-            assert run(tool, 'x', '-so', '-bd', path) == expected, name
+            if name == 'zipx-lzma-no-eos-descriptor.zipx':
+                # 7-Zip 26.06 refuses this combination. Python reads the sized
+                # LZMA payload and verifies the CRC from the central directory.
+                with zipfile.ZipFile(path) as zipped:
+                    assert zipped.read('hello.txt') == expected and zipped.testzip() is None
+            else:
+                assert run(tool, 'x', '-so', '-bd', path) == expected, name
         return result
 
 

@@ -38,7 +38,7 @@ XZ 能力須遵循 [Tukaani 格式 1.2.1](https://tukaani.org/xz/xz-file-format-
 
 驗證塊填充、宣告的內容校驗（None、CRC32、CRC64 或 SHA-256）、索引各記錄與實際未填充尺寸和解碼尺寸、索引填充和 CRC、流尾反向尺寸、標誌、CRC 和魔數，以及串聯流和四位元組全零流填充。None 沒有內容校驗和，不得展示為內容校驗保證。流數和每流塊數分別限制為十萬，固定解析和過濾緩衝計入 128 MiB 工作記憶體准入，並保留取消及獨立輸入輸出預算。失敗後流不可繼續，完整驗證及源檢查前解碼內容只能保留在宿主暫存區。建立須執行真實 LZMA2 壓縮，使用有界且獨立重置的塊並宣告內容校驗和；獨立工具解碼並核對輸出後才能認定編碼器驗收透過。
 
-ZIPX 沿用 ZIP 記錄語法與物理身份。按 [APPNOTE 6.3.10](https://pkware.cachefly.net/webdocs/casestudies/APPNOTE.TXT) 分方法准入，包括 BZip2 12、LZMA 14、XZ 95。LZMA 屬性頭與獨立 LZMA 不同，通用標誌第 1 位控制 EOS 要求。已准入的資料描述符配置必須使用 EOS，本地記錄已知尺寸時可省略。仍須驗證精確負載範圍、本地與中央記錄一致性、描述符、解碼尺寸和 ZIP CRC。沒有已驗證實現的方法保持逐記錄不支援，字尾不能啟用其他演算法或加密配置。
+ZIPX 沿用 ZIP 記錄語法與物理身份。按 [APPNOTE 6.3.10](https://pkware.cachefly.net/webdocs/casestudies/APPNOTE.TXT) 分方法准入，包括 BZip2 12、LZMA 14、XZ 95。LZMA 屬性頭與獨立 LZMA 不同，通用標誌第 1 位控制 EOS 要求。沒有 EOS 的 LZMA 項目採用經中央目錄及資料描述符（若有）核對的尺寸。仍須驗證精確負載範圍、本地與中央記錄一致性、描述符、解碼尺寸和 ZIP CRC。沒有已驗證實現的方法保持逐記錄不支援，字尾不能啟用其他演算法或加密配置。
 
 XZ（`.xz`）與 TAR.XZ（`.tar.xz`、`.txz`）依上述設定檔提供瀏覽、檢查和解壓。建立時使用 CRC64、不超過 16 MiB 的獨立區塊，以及 LZMA2 第 1/6/9 級。第 0 級、密碼和分卷不受支援。獨立 XZ 只接收一個普通輸入檔，虛擬輸出名稱取自來源檔名。TAR.XZ 透過既有 TAR 寫入器接收普通檔案和資料夾，並支援修改。`.zipx` 是 ZIP 偵測入口。使用未加密 Store、Deflate 或方法 9、12、14、95 的合格 ZIP 和 ZIPX 可讀取並修改。改寫時保留現有項目的壓縮資料，新項目使用 Deflate。PPMd I、JPEG 和 WavPack 仍不支援。ZIP 和 ZIP64 可讀取傳統 ZipCrypto 及 WinZip AES-128／192／256（AE-1 和 AE-2），支援 Store、Deflate、Deflate64、BZip2、LZMA 和 XZ。
 
