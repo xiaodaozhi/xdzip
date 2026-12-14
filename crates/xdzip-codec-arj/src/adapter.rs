@@ -130,9 +130,11 @@ fn project(
         if retained > limits.display_name_bytes.min(16 * 1024 * 1024) {
             return Err(ScanError::Limit);
         }
+        let encryption = record.encryption();
+        let supported = record.payload_supported();
         rows.push(Entry {
             details: xdzip_codec_api::EntryDetails {
-                encryption: record.classic_encryption().then(|| "ARJ XOR".to_owned()),
+                encryption: encryption.map(|profile| profile.label().to_owned()),
                 crc: Some((record.crc32, 32)),
                 attributes: match record.host {
                     2 => Some(xdzip_codec_api::display_posix_attributes(
@@ -163,8 +165,8 @@ fn project(
             method: u16::from(record.method),
             modified_dos: record.modified_dos,
             encrypted: record.flags & 1 != 0,
-            password_supported: record.classic_encryption() && record.payload_supported(),
-            warning: name_warning || !record.payload_supported(),
+            password_supported: encryption.is_some() && supported,
+            warning: name_warning || !supported,
         });
     }
     Ok(rows)

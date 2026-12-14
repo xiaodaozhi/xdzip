@@ -24,7 +24,7 @@ Le tableau utilise les sens suivants. **Admis** signifie que le registre actuel,
 | ACE | Exclu | Décision produit : abandon définitif d’ACE ; aucun décodeur, détecteur, suffixe, MIME ni association ne sera ajouté. |
 | AES | Admis | AES Crypt v0–v3, profil de mot de passe et HMAC ; il s’agit de l’enveloppe `.aes`, pas d’archives chiffrées arbitraires. |
 | ALZ | Admis | ALZ prend en charge ZipCrypto avec Store et Deflate brut. |
-| ARJ | Admis | ARJ prend en charge le XOR classique avec Store et les méthodes 1 à 4. |
+| ARJ | Admis | ARJ prend en charge le XOR classique, GOST-40 et les deux profils de mot de passe GOST-256 avec Store et les méthodes 1 à 4. |
 | BH | Admis | Membres ordinaires `BH 05 07` en lecture seule, méthode 8 Deflate brut, tailles exactes et CRC-32. Store, chiffrement, volumes et autres méthodes sont exclus. |
 | BIN | Candidat | Extension ambiguë entre disque, exécutable et données. Détecter seulement un format interne validé ; ne jamais enregistrer BIN générique comme décodeur d’archive. |
 | BR | Admis | Flux Brotli borné et profils TAR.BR. |

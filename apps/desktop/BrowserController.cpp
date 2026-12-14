@@ -2441,6 +2441,7 @@ void BrowserController::receivePage(const xdzip::reader::Event &event) {
                 ? QStringLiteral("Reduce %1").arg(row.method - 1)
             : row.method == 6 && m_format == QStringLiteral("ZIP")  ? QStringLiteral("Implode")
             : row.method == 10 && m_format == QStringLiteral("ZIP") ? QStringLiteral("DCL Implode")
+            : row.method == 96 && m_format == QStringLiteral("ZIP") ? QStringLiteral("JPEG")
             : row.method == 97 && m_format == QStringLiteral("ZIP") ? QStringLiteral("WavPack")
             : row.method == 98 && m_format == QStringLiteral("ZIP") ? QStringLiteral("PPMd")
             : zstd && (row.method == 20 || row.method == 93)        ? QStringLiteral("Zstandard")

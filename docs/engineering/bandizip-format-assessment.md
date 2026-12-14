@@ -20,7 +20,7 @@ The table uses the following meanings. **Admitted** means the current registry, 
 | ACE | Excluded | Product decision: permanently abandon ACE support; no decoder, detector, suffix, MIME or association entry will be added. |
 | AES | Admitted | AES Crypt v0–v3, password and HMAC profile; this is the `.aes` envelope, not arbitrary encrypted archives. |
 | ALZ | Admitted | ALZ supports ZipCrypto with Store and raw Deflate. |
-| ARJ | Admitted | ARJ supports classic XOR with Store and methods 1–4. |
+| ARJ | Admitted | ARJ supports classic XOR, GOST-40, and both GOST-256 password profiles with Store and methods 1–4. |
 | BH | Admitted | Read-only `BH 05 07` ordinary members, method 8 raw Deflate, exact sizes and CRC-32. Store, encryption, volumes and other methods are excluded. |
 | BIN | Candidate | Extension is ambiguous across disk, executable and data formats. Detect only a validated inner format; never register generic BIN as an archive decoder. |
 | BR | Admitted | Bounded Brotli stream and TAR.BR profiles. |

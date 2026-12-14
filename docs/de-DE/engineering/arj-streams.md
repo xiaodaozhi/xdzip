@@ -56,7 +56,7 @@ Metadatenlesungen sind auf 64 MiB, physische Einträge auf 100000, rohe Namen au
 
 Das Mitgliedsprofil lässt erforderliche Versionen bis 11, Hosts DOS/Unix/OS2/Win95/WinNT, Binär-/Alttextmethoden 0–4 und leere Store-Verzeichnisse zu. Nicht unterstützte Methoden, künftige Versionen, Spezialtypen, Unix-Spezialmodi und nicht unterstützte Verschlüsselungs-/Fortsetzungs-/Kapitelfelder bleiben ausdrücklich und können nicht decodieren. Hauptprofile für Volume/Schutz/Sicherheit/Doppelnamen/Kapitel und Dateilayouts mit Doppelnamen sind nicht zugelassen. Zugriffsmodi und Attribute berechtigen nie zu Rechten oder Spezialdateierstellung. Historischer Text wird als von Archivgröße und CRC abgedeckte Bytes wie bei 7-Zip geliefert; natives Win32 ARJ erweitert für das Textprofil dagegen LF zu CRLF. Eine hostabhängige Zeilenumwandlung erfolgt nicht.
 
-ARJ unterstützt klassisches XOR mit Store und den Methoden 1–4.
+ARJ unterstützt klassisches XOR, GOST-40 und beide GOST-256-Passwortprofile mit Store und den Methoden 1–4.
 
 Ein Leser behält kumuliert 24 GiB tatsächliche Eingabe einschließlich des neuen Metadatenscans, 24 GiB decodierte Ausgabe und 96 GiB Arbeit. CRC-Bitschritt-Arbeit für die angegebene Ausgabe wird reserviert, bevor verbleibende Arbeit an den zustandsbehafteten Decoder verliehen wird. Erfolgreiche Mitglieder rechnen genau diese Reserve plus tatsächliche Konstruktions-/Modell-/Store-Arbeit ab; Fehler beendet ohne Erstattung. Senkenabrechnung des Aufrufers enthält Konstruktion und beginnt nicht erst nach Initialisierung. Alle Lesungen bleiben auf 8192 Bytes begrenzt, Snapshots und physische Indizes werden geprüft und jeder Nutzlast-/CRC-/Senken-/Abbruch-/Quotenfehler vergiftet die Instanz.
 

@@ -56,7 +56,7 @@ Lecturas de metadatos se limitan a 64 MiB, entradas físicas a 100000, nombres b
 
 El perfil de miembro admite versiones requeridas hasta 11, hosts DOS/Unix/OS2/Win95/WinNT, métodos 0–4 binarios o de texto antiguo y directorios Store vacíos. Métodos no admitidos, versiones futuras, tipos especiales, modos especiales Unix y campos de cifrado no admitido/continuación/capítulo permanecen explícitos y no pueden decodificarse. No se admiten perfiles principales de volumen/protección/seguridad/doble nombre/capítulo ni estructuras de archivo de doble nombre. Modos y atributos nunca autorizan permisos o creación de archivos especiales. El texto antiguo se entrega como bytes cubiertos por tamaño y CRC del archivo, igual que 7-Zip; ARJ Win32 nativo amplía LF a CRLF para el perfil de texto. No se hace conversión de saltos de línea dependiente del host.
 
-ARJ admite XOR clásico con Store y los métodos del 1 al 4.
+ARJ admite XOR clásico, GOST-40 y ambos perfiles de contraseña GOST-256 con Store y los métodos del 1 al 4.
 
 Un lector conserva 24 GiB de entrada real acumulada, incluido el nuevo examen de metadatos, 24 GiB de salida decodificada y 96 GiB de trabajo. El trabajo por pasos de bits CRC de la salida declarada se reserva antes de prestar el resto al decodificador con estado. Los miembros correctos contabilizan exactamente esa reserva más el trabajo real de construcción/modelo/Store; un fallo termina sin devolución. La contabilidad del sumidero del llamante incluye la construcción y no comienza después de inicializar. Todas las lecturas siguen limitadas a 8192 bytes, se comprueban instantáneas e índices físicos y cualquier fallo de contenido/CRC/sumidero/cancelación/cuota invalida la instancia.
 

@@ -12,7 +12,7 @@ Este contrato complementa a [extração segura](zip-safe-extraction.md) e define
 
 A leitura de ZIP e ZIP64 aceita ZipCrypto tradicional e WinZip AES-128/192/256 (AE-1 e AE-2) com Store, Deflate, Deflate64, Shrink, Reduce, Implode, DCL Implode, PPMd, BZip2, LZMA e XZ. Entradas em claro, criptografadas e mistas podem ser selecionadas; arquivos vazios também devem verificar autenticação. Arquivos podem ter senhas diferentes. Volumes divididos suportados usam [entrada lógica unificada](archive-opening.md) com as mesmas regras de senha e autenticação. Nomes, estrutura de diretórios e metadados ZIP comuns permanecem visíveis; a função de senha não os criptografa nem autentica.
 
-ALZ aceita ZipCrypto com Store, Deflate bruto e BZip2 modificado pelo ALZ. EGG aceita Store, Deflate bruto, BZip2 e LZMA com um ou vários blocos em um volume não sólido, inclusive com ZipCrypto ou AES-128/256, LEA-128/256. ARJ aceita XOR clássico com Store e os métodos de 1 a 4. ZipCrypto e ARJ XOR verificam o CRC-32 de todo o texto em claro. WinZip e EGG AES também verificam o código de autenticação do conteúdo criptografado.
+ALZ aceita ZipCrypto com Store, Deflate bruto e BZip2 modificado pelo ALZ. EGG aceita Store, Deflate bruto, BZip2 e LZMA com um ou vários blocos em um volume não sólido, inclusive com ZipCrypto ou AES-128/256, LEA-128/256. ARJ aceita XOR clássico, GOST-40 e os dois perfis de senha GOST-256 com Store e os métodos de 1 a 4. ZipCrypto e a criptografia ARJ verificam o CRC-32 de todo o texto em claro. WinZip e EGG AES também verificam o código de autenticação do conteúdo criptografado.
 
 Se uma entrada selecionada usar criptografia não compatível, o planejamento da extração retorna `unsupported_encryption` antes de solicitar uma senha ou gravar arquivos.
 

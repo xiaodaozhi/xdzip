@@ -24,7 +24,7 @@ Die Tabelle verwendet folgende Bedeutungen. **Zugelassen** bedeutet, dass aktuel
 | ACE | Ausgeschlossen | Produktentscheidung: ACE dauerhaft aufgeben; kein Decoder, Detektor, keine Endung, kein MIME- oder Zuordnungseintrag. |
 | AES | Zugelassen | AES Crypt v0–v3, Passwort- und HMAC-Profil; dies ist der `.aes`-Umschlag, keine beliebigen verschlüsselten Archive. |
 | ALZ | Zugelassen | ALZ unterstützt ZipCrypto mit Store und Raw Deflate. |
-| ARJ | Zugelassen | ARJ unterstützt klassisches XOR mit Store und den Methoden 1–4. |
+| ARJ | Zugelassen | ARJ unterstützt klassisches XOR, GOST-40 und beide GOST-256-Passwortprofile mit Store und den Methoden 1–4. |
 | BH | Zugelassen | Schreibgeschützt gewöhnliche `BH 05 07`-Mitglieder, Methode 8 rohes Deflate, exakte Größen und CRC-32. Store, Verschlüsselung, Teilarchive und andere Methoden ausgeschlossen. |
 | BIN | Kandidat | Endung ist für Disk-, ausführbare und Datendateien mehrdeutig. Nur ein validiertes inneres Format erkennen; generisches BIN nie als Archivdecoder registrieren. |
 | BR | Zugelassen | Begrenzter Brotli-Strom und TAR.BR-Profile. |

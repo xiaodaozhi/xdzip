@@ -1,4 +1,8 @@
-use crate::{Index, Record, header::source_error, inspect};
+use crate::{
+    Index, Record, gost,
+    header::{Encryption, source_error},
+    inspect,
+};
 use std::io::{self, Read, SeekFrom};
 use xdzip_codec_api::{
     Cancellation, ReadSource, ScanError, ScanLimits,
@@ -38,12 +42,16 @@ struct Span<'a> {
     task: &'a Cancellation,
     garble: Option<Garble<'a>>,
 }
-struct Garble<'a> {
+enum Garble<'a> {
+    Classic(Xor<'a>),
+    Gost(gost::Reader),
+}
+struct Xor<'a> {
     password: &'a [u8],
     modifier: u8,
     position: usize,
 }
-impl Garble<'_> {
+impl Xor<'_> {
     fn decode(&mut self, bytes: &mut [u8]) {
         let keys = self.password.iter().cycle().skip(self.position);
         for (byte, key) in bytes.iter_mut().zip(keys) {
@@ -82,7 +90,10 @@ impl Read for Span<'_> {
             self.left -= n as u64;
             *self.input -= n as u64;
             if let Some(garble) = &mut self.garble {
-                garble.decode(&mut out[..n]);
+                match garble {
+                    Garble::Classic(reader) => reader.decode(&mut out[..n]),
+                    Garble::Gost(reader) => reader.decode(&mut out[..n]),
+                }
             }
             return Ok(n);
         }
@@ -249,39 +260,38 @@ impl<'a> Reader<'a> {
         if record.kind == 3 {
             return Ok(());
         }
-        let garble = if record.classic_encryption() {
-            let password = password
-                .filter(|password| !password.is_empty())
-                .ok_or(DecodeError::PasswordRequired)?;
-            Some(Garble {
-                password: password.as_bytes(),
-                modifier: record.password_modifier,
-                position: 0,
-            })
+        let encryption = if let Some(profile) = record.encryption() {
+            let secret = password
+                .filter(|secret| !secret.is_empty())
+                .ok_or(DecodeError::PasswordRequired)?
+                .as_bytes();
+            if matches!(profile, Encryption::Gost(_)) && secret.contains(&0) {
+                return Err(DecodeError::PasswordOrIntegrity);
+            }
+            Some((profile, secret))
         } else {
             None
         };
         let payload_error = |error| match error {
-            DecodeError::Integrity if record.classic_encryption() => {
-                DecodeError::PasswordOrIntegrity
-            }
+            DecodeError::Integrity if encryption.is_some() => DecodeError::PasswordOrIntegrity,
             other => other,
         };
         if record.packed_size > self.input || record.size > self.decoded {
             return Err(DecodeError::Limit);
         }
-        // Reserve the exact successful CRC bit-step cost before lending the remaining
-        // work to a stateful decoder; later model updates cannot refund this reserve.
+        let cipher_work = match encryption {
+            None => 0,
+            Some((Encryption::Classic, _)) => record.packed_size,
+            Some((Encryption::Gost(profile), secret)) => profile
+                .work(secret, record.packed_size)
+                .ok_or(DecodeError::Limit)?,
+        };
+        // Reserve CRC and cipher work before starting either operation. Retries
+        // and partial failures do not refund these costs.
         let reserved_work = record
             .size
             .checked_mul(8)
-            .and_then(|crc| {
-                crc.checked_add(if garble.is_some() {
-                    record.packed_size
-                } else {
-                    0
-                })
-            })
+            .and_then(|crc| crc.checked_add(cipher_work))
             .ok_or(DecodeError::Limit)?;
         self.work = self
             .work
@@ -296,6 +306,22 @@ impl<'a> Reader<'a> {
         {
             return Err(DecodeError::SourceIo);
         }
+        let garble = match encryption {
+            None => None,
+            Some((Encryption::Classic, password)) => Some(Garble::Classic(Xor {
+                password,
+                modifier: record.password_modifier,
+                position: 0,
+            })),
+            Some((Encryption::Gost(profile), password)) => Some(Garble::Gost(gost::Reader::new(
+                profile,
+                password,
+                record.timestamp,
+                record.password_modifier,
+                self.cancel,
+                cancel,
+            )?)),
+        };
         let source = Span {
             source: self.source,
             left: record.packed_size,

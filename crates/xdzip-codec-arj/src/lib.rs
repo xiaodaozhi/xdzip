@@ -1,6 +1,7 @@
 //! Independent ARJ framing and member decoding over host-owned input capabilities.
 mod adapter;
 mod content;
+mod gost;
 mod header;
 pub use adapter::ArjCodec;
 pub use content::Reader;

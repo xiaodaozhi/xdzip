@@ -1,3 +1,4 @@
+use crate::gost;
 use std::io::{self, SeekFrom};
 use xdzip_codec_api::{Cancellation, ReadSource, ScanError, ScanLimits, time};
 use xdzip_compression::crc32;
@@ -52,6 +53,7 @@ pub struct Record {
     pub crc32: u32,
     /// Host-projected DOS-shaped local display time; zero is unavailable.
     pub modified_dos: u32,
+    pub(crate) timestamp: u32,
     /// Original access mode or platform attributes, never applied to output.
     pub attributes: u16,
     /// Added to each password byte in the classic ARJ garble stream.
@@ -68,8 +70,17 @@ pub struct Record {
     pub extended_bytes: u64,
 }
 impl Record {
-    pub(crate) fn classic_encryption(&self) -> bool {
-        self.flags & 1 != 0 && matches!(self.encryption_version, Some(0 | 1))
+    pub(crate) fn encryption(&self) -> Option<Encryption> {
+        if self.flags & 1 == 0 {
+            return None;
+        }
+        match self.encryption_version {
+            Some(0 | 1) => Some(Encryption::Classic),
+            Some(2) => Some(Encryption::Gost(gost::Profile::FullKey)),
+            Some(3) => Some(Encryption::Gost(gost::Profile::ExtendedPassword)),
+            Some(4) => Some(Encryption::Gost(gost::Profile::ShortKey)),
+            _ => None,
+        }
     }
 
     /// Whether this physical record has an admitted data profile, before name review.
@@ -78,7 +89,7 @@ impl Record {
             || !matches!(self.host, 0 | 2 | 5 | 10 | 11)
             || self.flags & !(0x01 | 0x02 | 0x10 | 0x20) != 0
             || self.extended_flags != 0
-            || (self.flags & 1 != 0 && !self.classic_encryption())
+            || (self.flags & 1 != 0 && self.encryption().is_none())
             || self.chapter != 0
             || self.resume_position != 0
         {
@@ -104,6 +115,22 @@ impl Record {
                     && matches!(unix_kind, 0 | 0x4000)
             }
             _ => false,
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(crate) enum Encryption {
+    Classic,
+    Gost(gost::Profile),
+}
+
+impl Encryption {
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            Self::Classic => "ARJ XOR",
+            Self::Gost(gost::Profile::ShortKey) => "ARJ GOST-40",
+            Self::Gost(gost::Profile::FullKey | gost::Profile::ExtendedPassword) => "ARJ GOST-256",
         }
     }
 }
@@ -384,6 +411,7 @@ pub fn inspect(
             name_position: word(body, 24)?,
             crc32: dword(body, 20)?,
             modified_dos,
+            timestamp,
             attributes: word(body, 26)?,
             password_modifier: body[7],
             extended_flags: body[28],

@@ -441,7 +441,7 @@ fn method_reader<'a, R: Read + 'a>(
     flags: u16,
     packed: u64,
     size: u64,
-    model_work: PpmdZipWork<'a>,
+    mut model_work: PpmdZipWork<'a>,
 ) -> Result<Box<dyn Read + 'a>, DecodeError> {
     const MEMORY: u64 = 128 << 20;
     let reader: Box<dyn Read + 'a> = match method {
@@ -481,6 +481,12 @@ fn method_reader<'a, R: Read + 'a>(
         }
         20 | 93 => Box::new(ZstdReader::new(source, packed, MEMORY).map_err(decoder_error)?),
         95 => Box::new(XzReader::new(source, packed, MEMORY).map_err(decoder_error)?),
+        96 => Box::new(crate::jpeg::Reader::new(
+            source,
+            packed,
+            model_work.control,
+            move |work| model_work.reserve_initialization(work),
+        )),
         97 => Box::new(crate::wavpack::WavPackReader::new(
             source,
             packed,

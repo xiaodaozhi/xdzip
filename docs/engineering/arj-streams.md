@@ -42,7 +42,7 @@ Metadata reads are capped at 64 MiB, physical entries at 100000, raw names at 40
 
 The member profile admits required versions through 11, hosts DOS/Unix/OS2/Win95/WinNT, binary/legacy-text methods 0–4 and empty Store directories. Unsupported methods, future versions, special types, Unix special modes, unsupported encryption/continuation/chapter fields remain explicit and cannot decode. Main volume/protection/security/dual-name/chapter profiles and dual-name file layouts are not admitted. Access modes and attributes never authorize permissions or special-file creation. Legacy text is delivered as the bytes covered by the archive size and CRC, matching 7-Zip; native Win32 ARJ instead expands LF to CRLF for the text profile. No host-dependent newline translation is performed.
 
-ARJ supports classic XOR with Store and methods 1–4.
+ARJ supports classic XOR, GOST-40, and both GOST-256 password profiles with Store and methods 1–4.
 
 One reader retains 24 GiB cumulative actual input, including the fresh metadata scan, 24 GiB decoded output and 96 GiB work. CRC bit-step work for the declared output is reserved before lending the remaining work to the stateful decoder. Successful members account exactly for that reserve plus actual construction/model/Store work; failure terminates without refund. Caller sink accounting includes construction, rather than starting after initialization. All reads remain bounded to 8192 bytes, snapshots and physical indices are checked, and any payload/CRC/sink/cancellation/quota failure poisons the instance.
 

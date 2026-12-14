@@ -78,6 +78,55 @@ fn classic_passwords_decode_every_native_arj_method() {
         );
     }
 }
+
+#[test]
+fn gost_profiles_decode_owned_libgcrypt_archives_and_validate_crc() {
+    let cancel = Cancellation::default();
+    let password = "fixture-password-for-arj-gost-with-second-half";
+    for (version, method, label) in [
+        (2, 0, "ARJ GOST-256"),
+        (3, 1, "ARJ GOST-256"),
+        (4, 4, "ARJ GOST-40"),
+    ] {
+        let mut bytes = fixture(&format!("arj-gost-{version}.arj"));
+        let mut source = Cursor::new(&bytes);
+        let index = inspect(&mut source, &cancel, ScanLimits::default()).unwrap();
+        let rows = ArjCodec
+            .scan(&mut source, &cancel, ScanLimits::default())
+            .unwrap();
+        let row = &rows[0];
+        assert_eq!(row.method, method);
+        assert!(row.encrypted && row.password_supported && row.payload_supported());
+        assert_eq!(row.details.encryption.as_deref(), Some(label));
+
+        let mut decoder = ArjCodec.open_payload(&mut source, &rows, &cancel).unwrap();
+        let mut sink = Sink::default();
+        assert_eq!(
+            decoder.decode(row, &mut sink, &cancel),
+            Err(DecodeError::PasswordRequired)
+        );
+        assert!(sink.0.is_empty());
+        assert_eq!(
+            decoder.decode_with_password(row, &mut sink, &cancel, Some("incorrect")),
+            Err(DecodeError::PasswordOrIntegrity)
+        );
+        let mut sink = Sink::default();
+        decoder
+            .decode_with_password(row, &mut sink, &cancel, Some(password))
+            .unwrap();
+        assert_eq!(sink.0, b"abracadabra abracadabra\n".repeat(128));
+        drop(decoder);
+
+        bytes[index.records[0].payload_offset as usize + 7] ^= 0xf1;
+        let mut source = Cursor::new(&bytes);
+        let mut decoder = ArjCodec.open_payload(&mut source, &rows, &cancel).unwrap();
+        assert_eq!(
+            decoder.decode_with_password(row, &mut Sink::default(), &cancel, Some(password)),
+            Err(DecodeError::PasswordOrIntegrity)
+        );
+    }
+}
+
 #[test]
 fn every_native_method_projects_and_decodes_with_exact_frozen_rows() {
     let cancel = Cancellation::default();

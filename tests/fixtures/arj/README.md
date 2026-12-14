@@ -20,6 +20,12 @@ Run `python scripts/generate-arj-fixtures.py --check` with the fixed references 
 
 The five `arj-xor-0.arj` through `arj-xor-4.arj` files exercise native ARJ methods 0–4 with classic XOR encryption. Create `garble.txt` from 128 repetitions of the ASCII bytes `ARJ classic encryption fixture 0123456789` with no separators. For each method number, run the pinned Win32 reference above using `arj a -m<number> -gfixture-password arj-xor-<number>.arj garble.txt`. Check with `arj t -gfixture-password arj-xor-<number>.arj`. Keep the original modifier and ciphertext. Time-derived headers can differ when regenerated. These samples are separate from the forty normalized, unencrypted inputs.
 
+## GOST password samples
+
+`arj-gost-2.arj`, `arj-gost-3.arj` and `arj-gost-4.arj` cover GOST-256, GOST-256 with a long password, and GOST-40 with Store, method 1 and method 4 respectively. Their packed data is taken from the owned ARJ phrase archives and encrypted independently using libgcrypt 1.10.3 with the GOST R 34.11-94 test parameter set and 64-bit ciphertext feedback.
+
+Run `python3 scripts/generate-arj-gost-fixtures.py --check` on Linux or WSL with libgcrypt installed to reproduce the bytes. The long-password fixture uses the unmodified Unix timestamp as the key seed and all three fixtures use a negative signed modifier. Each decodes to the existing phrase input, SHA-256 `76daae74a426fff44e3f59bf4efee3ec15a5661966b5000982674f2030c24ad4`.
+
 ## Authored metadata profiles
 
 Container tests derive bounded metadata profiles from the owned method-1 phrase or empty Store archive, update base-header CRCs and preserve packed content. Canonical complete-input SHA-256 values bind those test constructions to independently read inputs:

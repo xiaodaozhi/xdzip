@@ -20,7 +20,7 @@
 | ACE | 明确不支持 | 产品决定永久放弃 ACE，不增加解码器、探测器、后缀、MIME 或关联入口。 |
 | AES | 已准入 | AES Crypt 0–3 版、密码和 HMAC 配置；这是 `.aes` 封装，不是任意加密归档。 |
 | ALZ | 已准入 | ALZ 的 Store 和原始 Deflate 支持 ZipCrypto。 |
-| ARJ | 已准入 | ARJ 的 Store 和方法 1–4 支持传统 XOR。 |
+| ARJ | 已准入 | ARJ 的 Store 和方法 1–4 支持传统 XOR、GOST-40 和两种 GOST-256 密码配置。 |
 | BH | 已准入 | 只读 `BH 05 07` 普通成员、方法 8 raw Deflate、准确尺寸和 CRC-32，不含 Store、加密、分卷及其他方法。 |
 | BIN | 候选 | 扩展名可能表示磁盘、可执行文件或普通数据，只能在验证内部格式后处理，不能注册通用 BIN 归档解码。 |
 | BR | 已准入 | 有界 Brotli 流和 TAR.BR。 |

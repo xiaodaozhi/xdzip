@@ -8,7 +8,7 @@
 
 ZIP 和 ZIP64 可读取传统 ZipCrypto 及 WinZip AES-128／192／256（AE-1 和 AE-2），支持 Store、Deflate、Zstandard, Deflate64、Shrink、Reduce、Implode、DCL Implode、PPMd、BZip2、LZMA 和 XZ。一次选择可以包含明文和使用不同密码的文件。空的 AES 文件也验证认证码。受支持分卷使用[统一逻辑输入](archive-opening.md)，遵循相同的密码和认证规则。文件名、目录结构和普通 ZIP 元数据仍可见。
 
-ALZ 的 Store、原始 Deflate 和 ALZ 改造 BZip2 支持 ZipCrypto。EGG 支持非固实普通单卷中的单块或多块 Store、原始 Deflate、BZip2 和 LZMA，含 ZipCrypto 及 AES-128／256、LEA-128／256 配置。ARJ 的 Store 和方法 1–4 支持传统 XOR。ZipCrypto 和 ARJ XOR 对完整明文核对 CRC-32，WinZip 和 EGG 的 AES 还校验密文认证码。
+ALZ 的 Store、原始 Deflate 和 ALZ 改造 BZip2 支持 ZipCrypto。EGG 支持非固实普通单卷中的单块或多块 Store、原始 Deflate、BZip2 和 LZMA，含 ZipCrypto 及 AES-128／256、LEA-128／256 配置。ARJ 的 Store 和方法 1–4 支持传统 XOR、GOST-40 和两种 GOST-256 密码配置。ZipCrypto 和 ARJ 加密 对完整明文核对 CRC-32，WinZip 和 EGG 的 AES 还校验密文认证码。
 
 传统 ZIP 解密遵循 [PKWARE APPNOTE](https://pkware.cachefly.net/webdocs/casestudies/APPNOTE.TXT)。12 字节加密头的最后一字节通常与 CRC 的高字节比对。使用数据描述符时，改用本地头 DOS 时间字段的高字节。比对通过后仍需验证压缩流结束、准确大小和完整 CRC。加密的 ZIP 符号链接仅接受能验证认证码的 AES 配置。创建加密 ZIP 使用 WinZip AES-256。
 

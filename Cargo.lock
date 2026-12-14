@@ -1941,6 +1941,7 @@ dependencies = [
  "xdzip-compression",
  "xdzip-crypto",
  "xdzip-domain",
+ "zeroize",
 ]
 
 [[package]]

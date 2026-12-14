@@ -24,7 +24,7 @@ La tabla usa estos significados. **Admitido** indica que el registro actual, run
 | ACE | Excluido | Decisión de producto: abandonar ACE permanentemente; no se añadirán descodificador, detector, sufijo, MIME ni asociación. |
 | AES | Admitido | AES Crypt v0–v3, perfil de contraseña y HMAC; es la envoltura `.aes`, no archivos cifrados arbitrarios. |
 | ALZ | Admitido | ALZ admite ZipCrypto con Store y Deflate sin envoltura. |
-| ARJ | Admitido | ARJ admite XOR clásico con Store y los métodos del 1 al 4. |
+| ARJ | Admitido | ARJ admite XOR clásico, GOST-40 y ambos perfiles de contraseña GOST-256 con Store y los métodos del 1 al 4. |
 | BH | Admitido | Miembros ordinarios `BH 05 07` de solo lectura, método 8 Deflate sin procesar, tamaños exactos y CRC-32. Store, cifrado, volúmenes y otros métodos se excluyen. |
 | BIN | Candidato | Extensión ambigua entre disco, ejecutables y datos. Detectar solo un formato interno validado; nunca registrar BIN genérico como descodificador de archivos. |
 | BR | Admitido | Flujo Brotli acotado y perfiles TAR.BR. |

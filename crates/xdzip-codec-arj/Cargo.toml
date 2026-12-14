@@ -11,6 +11,7 @@ xdzip-codec-api = { path = "../xdzip-codec-api" }
 xdzip-compression = { path = "../xdzip-compression" }
 xdzip-crypto = { path = "../xdzip-crypto" }
 xdzip-domain = { path = "../xdzip-domain" }
+zeroize = "=1.9.1"
 
 [lints]
 workspace = true

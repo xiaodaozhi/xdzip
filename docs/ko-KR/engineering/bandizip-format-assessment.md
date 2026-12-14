@@ -24,7 +24,7 @@
 | ACE | 제외 | 제품 결정으로 ACE 지원을 영구 포기하며 디코더, 탐지기, 확장자, MIME 또는 연결 항목을 추가하지 않음. |
 | AES | 허용 | AES Crypt v0–v3, 암호 및 HMAC 프로필. 임의의 암호화 압축 파일이 아닌 `.aes` 엔벨로프. |
 | ALZ | 허용 | ALZ의 Store와 raw Deflate는 ZipCrypto를 지원합니다. |
-| ARJ | 허용 | ARJ의 Store와 방식 1–4는 기존 XOR을 지원합니다. |
+| ARJ | 허용 | ARJ의 Store와 방식 1–4는 기존 XOR, GOST-40 및 두 가지 GOST-256 암호 프로필을 지원합니다. |
 | BH | 허용 | 일반 `BH 05 07` 멤버, 방식 8 raw Deflate, 정확한 크기와 CRC-32를 읽기 전용으로 지원. Store, 암호화, 분할과 다른 방식은 제외. |
 | BIN | 후보 | 디스크, 실행 파일, 데이터에 걸쳐 모호한 확장자. 검증된 내부 형식만 탐지하며 일반 BIN을 압축 디코더로 등록하지 않음. |
 | BR | 허용 | 제한된 Brotli 스트림과 TAR.BR 프로필. |
