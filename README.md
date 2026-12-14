@@ -56,7 +56,7 @@ Use the table to check whether xdzip can open, create or edit an archive. “Mod
 
 | Format | Browse, extract, and check | Create | Modify |
 | --- | --- | --- | --- |
-| ZIP and ZIPX/XPI/APK/IPA/CBZ candidates | Store, Deflate, Deflate64, PPMd, Zstandard, BZip2, LZMA, XZ; admitted ZipCrypto, AES-128/192/256 and split profiles | ZIP with Store, Deflate, AES-256 and numbered volumes | Eligible ZIP/ZIPX archives using the listed methods |
+| ZIP and ZIPX/XPI/APK/IPA/CBZ candidates | Store, Deflate, Deflate64, Shrink, Reduce, Implode, DCL Implode, PPMd, Zstandard, BZip2, LZMA, XZ; admitted ZipCrypto, AES-128/192/256 and split profiles | ZIP with Store, Deflate, AES-256 and numbered volumes | Eligible ZIP/ZIPX archives using the listed methods |
 | TAR, TAR.GZ (including `.tgz`) | Regular files and directories GNU PAX sparse 1.0 TAR entries are read as logical file bytes. POSIX TAR symbolic links can be restored on Linux and macOS when their targets resolve inside the selected files and directories. | Supported; TAR only packs files | Eligible regular single-file archives |
 | GZIP (`.gz`) | One logical file, including concatenated GZIP members. TAR inside GZIP exposes a TAR tree. | One regular file, Deflate 0/1/6/9 | Not supported |
 | BZip2, LZMA Alone, Lzip v1 | One regular file, within stream and memory limits | Not supported | Not supported |

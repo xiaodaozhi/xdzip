@@ -62,7 +62,7 @@ Use a tabela para saber se o xdzip pode abrir, criar ou alterar um arquivo compa
 
 | Formato | Navegar, extrair e verificar | Criar | Alterar |
 | --- | --- | --- | --- |
-| ZIP e candidatos ZIPX/XPI/APK/IPA/CBZ | Store, Deflate, Deflate64, PPMd, Zstandard, BZip2, LZMA e XZ, com perfis admitidos de ZipCrypto, AES-128/192/256 e volumes divididos | ZIP com Store, Deflate, AES-256 e volumes numerados | Arquivos ZIP/ZIPX compatíveis que usam os métodos listados |
+| ZIP e candidatos ZIPX/XPI/APK/IPA/CBZ | Store, Deflate, Deflate64, Shrink, Reduce, Implode, DCL Implode, PPMd, Zstandard, BZip2, LZMA e XZ, com perfis admitidos de ZipCrypto, AES-128/192/256 e volumes divididos | ZIP com Store, Deflate, AES-256 e volumes numerados | Arquivos ZIP/ZIPX compatíveis que usam os métodos listados |
 | TAR, TAR.GZ (incluindo `.tgz`) | Arquivos comuns e pastas As entradas esparsas GNU PAX 1.0 de TAR são lidas como bytes lógicos. Linux e macOS podem restaurar links simbólicos TAR com destinos nos arquivos e diretórios selecionados. | Compatível. TAR reúne arquivos sem compactá-los | Arquivos comuns compatíveis em um só arquivo |
 | GZIP (`.gz`) | Um arquivo lógico, incluindo membros GZIP concatenados. Um TAR dentro de GZIP exibe sua árvore TAR | Um arquivo comum, Deflate 0/1/6/9 | Sem suporte |
 | BZip2, LZMA Alone, Lzip v1 | Um arquivo comum dentro dos limites de fluxo e memória | Sem suporte | Sem suporte |

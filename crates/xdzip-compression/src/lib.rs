@@ -39,6 +39,7 @@ mod raw;
 mod stream_io;
 mod xxhash;
 mod xxhash64;
+mod zip_legacy;
 pub mod zstd;
 pub use arc::{ArcReader, arc_memory_required};
 pub use arj::{ArjReader, arj_memory_required};
@@ -69,6 +70,7 @@ pub use quantum::QuantumDecoder;
 pub use raw::{DeflateReader, DeflateWriter};
 pub use xxhash::{Xxh32, xxhash32};
 pub use xxhash64::{Xxh64, xxhash64};
+pub use zip_legacy::LegacyZipReader;
 
 /// Incremental IEEE CRC-32 used by ZIP and GZIP containers.
 #[derive(Clone, Copy, Debug)]

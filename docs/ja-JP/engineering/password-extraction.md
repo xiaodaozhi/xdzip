@@ -10,7 +10,7 @@
 
 ## 機能と形式の境界
 
-ZIP/ZIP64 では、Store、Deflate、Zstandard, Deflate64、PPMd、BZip2、LZMA、XZ と組み合わせた従来の ZipCrypto と WinZip AES-128/192/256（AE-1、AE-2）を読み取れます。平文、暗号化、混在した項目を選択でき、空ファイルも認証を検証する必要があります。ファイルごとに異なるパスワードを使えます。対応する分割ボリュームは[統一された論理入力](archive-opening.md)を使い、パスワードと認証の規則は変わりません。ファイル名、ディレクトリ構造、通常の ZIP メタデータは見えたままであり、パスワード機能はこれらを暗号化または認証しません。
+ZIP/ZIP64 では、Store、Deflate、Zstandard, Deflate64、Shrink、Reduce、Implode、DCL Implode、PPMd、BZip2、LZMA、XZ と組み合わせた従来の ZipCrypto と WinZip AES-128/192/256（AE-1、AE-2）を読み取れます。平文、暗号化、混在した項目を選択でき、空ファイルも認証を検証する必要があります。ファイルごとに異なるパスワードを使えます。対応する分割ボリュームは[統一された論理入力](archive-opening.md)を使い、パスワードと認証の規則は変わりません。ファイル名、ディレクトリ構造、通常の ZIP メタデータは見えたままであり、パスワード機能はこれらを暗号化または認証しません。
 
 ALZ の Store と raw Deflate は ZipCrypto に対応します。EGG は非ソリッドの単一ボリュームで、単一ブロックの Store、raw Deflate、BZip2、LZMA を ZipCrypto および AES-128/256 とともに読み取れます。ARJ の Store と方式 1–4 は従来の XOR に対応します。ZipCrypto と ARJ XOR は平文全体の CRC-32 を検証し、WinZip と EGG の AES は暗号文の認証タグも検証します。
 

@@ -26,6 +26,10 @@ pub(super) static DESCRIPTORS: &[FormatDescriptor] = &[
         filters: &[],
         read_methods: &[
             "store",
+            "shrink",
+            "reduce",
+            "implode",
+            "dcl-implode",
             "deflate",
             "deflate64",
             "bzip2",

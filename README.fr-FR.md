@@ -62,7 +62,7 @@ Le tableau indique si xdzip peut ouvrir, créer ou modifier une archive. « Modi
 
 | Format | Parcourir, extraire et vérifier | Créer | Modifier |
 | --- | --- | --- | --- |
-| ZIP et fichiers candidats ZIPX/XPI/APK/IPA/CBZ | Store, Deflate, Deflate64, PPMd, Zstandard, BZip2, LZMA, XZ. Profils ZipCrypto, AES-128/192/256 et multivolumes admis | ZIP avec Store, Deflate, AES-256 et volumes numérotés | Archives ZIP/ZIPX admissibles utilisant les méthodes indiquées |
+| ZIP et fichiers candidats ZIPX/XPI/APK/IPA/CBZ | Store, Deflate, Deflate64, Shrink, Reduce, Implode, DCL Implode, PPMd, Zstandard, BZip2, LZMA, XZ. Profils ZipCrypto, AES-128/192/256 et multivolumes admis | ZIP avec Store, Deflate, AES-256 et volumes numérotés | Archives ZIP/ZIPX admissibles utilisant les méthodes indiquées |
 | TAR, TAR.GZ (dont `.tgz`) | Fichiers ordinaires et dossiers Les entrées TAR creuses GNU PAX 1.0 sont lues sous forme d’octets logiques. Linux et macOS peuvent restaurer les liens symboliques TAR dont les cibles restent dans les fichiers et dossiers sélectionnés. | Pris en charge. TAR archive les fichiers sans compression | Archives ordinaires en un seul fichier admissibles |
 | GZIP (`.gz`) | Un fichier logique, y compris les membres GZIP concaténés. Un TAR dans GZIP expose son arborescence TAR | Un fichier ordinaire, Deflate 0/1/6/9 | Non pris en charge |
 | BZip2, LZMA Alone, Lzip v1 | Un fichier ordinaire, dans les limites du flux et de la mémoire | Non pris en charge | Non pris en charge |

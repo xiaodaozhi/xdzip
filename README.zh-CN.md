@@ -56,7 +56,7 @@ Microsoft Store 负责该渠道的更新，与 GitHub 独立发布。GitHub 版�
 
 | 格式 | 浏览、解压和检查 | 创建 | 修改 |
 | --- | --- | --- | --- |
-| ZIP 及 ZIPX、XPI、APK、IPA、CBZ 候选 | Store、Deflate、Deflate64、PPMd、BZip2、LZMA、Zstandard、XZ，已准入 ZipCrypto, AES-128/192/256 和分卷配置 | 支持 ZIP，Store、Deflate、AES-256 和编号分卷 | 使用表内方法的符合条件的 ZIP/ZIPX 包 |
+| ZIP 及 ZIPX、XPI、APK、IPA、CBZ 候选 | Store、Deflate、Deflate64、Shrink、Reduce、Implode、DCL Implode、PPMd、BZip2、LZMA、Zstandard、XZ，已准入 ZipCrypto, AES-128/192/256 和分卷配置 | 支持 ZIP，Store、Deflate、AES-256 和编号分卷 | 使用表内方法的符合条件的 ZIP/ZIPX 包 |
 | TAR、TAR.GZ（含 `.tgz`） | 支持普通文件与目录 TAR 的 GNU PAX 1.0 稀疏条目按逻辑文件字节读取。Linux 和 macOS 可还原目标位于本次所选文件和目录内的 TAR 符号链接。 | 支持，TAR 仅打包 | 符合条件的普通单文件包 |
 | GZIP（`.gz`） | 一个逻辑文件，可由串联的 GZIP 成员组成。内部为 TAR 时按目录树浏览。 | 一个普通文件，Deflate 0/1/6/9 | 不支持 |
 | BZip2、独立 LZMA、Lzip v1 | 在流与内存限制内读取一个普通文件 | 不支持 | 不支持 |

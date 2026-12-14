@@ -162,3 +162,58 @@ fn dictionary_admission_fails_before_output_and_preserves_limit_classification()
     );
     assert!(output.0.is_empty());
 }
+
+#[test]
+fn legacy_methods_decode_owned_fixtures_and_refuse_damaged_spans() {
+    let control = Cancellation::default();
+    let mut cases = vec![
+        ("shrink".to_owned(), 1, b"AAABAABAX".to_vec()),
+        ("dcl".to_owned(), 10, b"AIAIAIAIAIAIA".to_vec()),
+        ("dcl-coded".to_owned(), 10, b"ABABAB".to_vec()),
+    ];
+    for factor in 1..=4 {
+        let size = (255 >> factor) + 9;
+        let mut original = b"AB".repeat(usize::div_ceil(size, 2));
+        original.truncate(size);
+        original.push(144);
+        cases.push((format!("reduce-{factor}"), factor as u16 + 1, original));
+    }
+    for profile in 0..4 {
+        let size = 78 + usize::from(profile & 2 != 0);
+        let mut original = b"AB".repeat(size.div_ceil(2));
+        original.truncate(size);
+        cases.push((format!("implode-{profile}"), 6, original));
+    }
+    for (label, method, expected) in cases {
+        let contents = fixture(&format!("zip-legacy-{label}.zip"));
+        let mut source = Cursor::new(contents.clone());
+        let rows = ZipCodec
+            .scan(&mut source, &control, ScanLimits::default())
+            .unwrap();
+        assert_eq!(rows[0].method, method);
+        assert!(rows[0].payload_supported());
+        let mut reader = ZipCodec.open_payload(&mut source, &rows, &control).unwrap();
+        let mut output = Bytes(Vec::new());
+        reader.decode(&rows[0], &mut output, &control).unwrap();
+        assert_eq!(output.0, expected, "{label}");
+        let packed = rows[0].packed_size;
+        let start = 30
+            + usize::from(u16::from_le_bytes([contents[26], contents[27]]))
+            + usize::from(u16::from_le_bytes([contents[28], contents[29]]));
+        let payload = &contents[start..start + packed as usize];
+        let flags = u16::from_le_bytes([contents[6], contents[7]]);
+        let mut short = xdzip_compression::LegacyZipReader::new(
+            payload,
+            method,
+            flags,
+            packed - 1,
+            rows[0].size,
+            || Ok(()),
+        )
+        .unwrap();
+        assert!(
+            std::io::Read::read_to_end(&mut short, &mut Vec::new()).is_err(),
+            "{label}"
+        );
+    }
+}

@@ -105,6 +105,8 @@ Zstandard/FSE/Huffman/XXH64、LZ4/XXH32、LZMA1/2、BZip2、PPMd I、PPMd7 與�
 
 ZIP 方法 98 使用 PPMd I 修訂 1。支援重啟和裁剪兩種模型恢復方式，包括符合條件的 ZipCrypto 和 WinZip AES 項目。解碼會核對完整壓縮範圍、宣告大小和結束標記。安全模型限制為實際記憶體 256 MiB、每個 ZIP 讀取器的模型工作量 8 GiB。凍結方式尚未支援。 [PKWARE APPNOTE 5.10](https://pkware.cachefly.net/webdocs/casestudies/APPNOTE.TXT)
 
+ZIP 透過有界位元流和字典讀取 Shrink（1）、Reduce（2–5）、Implode（6）和 DCL Implode（10）。檢查精確壓縮範圍、解碼大小和各設定的 CRC 或驗證碼。DCL 還須有結束碼。Implode 的最短比對長度遵循 APPNOTE。 [PKWARE APPNOTE 5.1–5.3](https://pkware.cachefly.net/webdocs/casestudies/APPNOTE.TXT)
+
 AES 使用已准入的通用 AES、SHA-256、隨機數及 zeroize 原語。獨立實現格式屬性、UTF-16LE 密碼 KDF、CBC 組合及塊裁剪，不引入 7z 格式庫。CBC 本身沒有認證能力，容器仍須完成實際提供的 CRC 及尺寸校驗；不能把任意完整性失敗冒充確定的錯誤密碼。建立 profile、秘密清理和最終釋出仍需宿主全鏈路驗收。
 
 建立按 Copy 或 LZMA2 級別 1/6/9 流式寫入宿主隨機暫存，solid 只改變檔案分組。每個加密 folder 與加密頭使用新隨機 IV，任務內複用匹配的 KDF 身份，頭部名稱在加密區內。輸入讀取精確宣告長度後還須檢查真實 EOF 和凍結來源身份，包含空檔案；不能合成 EOF。宿主和工作程序均限制讀寫塊、偏移、累計工作及實際輸出，進度訊息不增加讀寫許可權。

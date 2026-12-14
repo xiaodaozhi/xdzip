@@ -62,7 +62,7 @@ Microsoft Store 版は GitHub とは別に公開され、更新は Microsoft Sto
 
 | 形式 | 閲覧、展開、検証 | 作成 | 変更 |
 | --- | --- | --- | --- |
-| ZIP および ZIPX/XPI/APK/IPA/CBZ の候補 | Store、Deflate、Deflate64、PPMd、BZip2、LZMA、Zstandard、XZ。対応する ZipCrypto, AES-128/192/256 と分割プロファイル | Store、Deflate、AES-256、連番ボリュームを使用した ZIP | 表の方式を使う条件適合の ZIP/ZIPX |
+| ZIP および ZIPX/XPI/APK/IPA/CBZ の候補 | Store、Deflate、Deflate64、Shrink、Reduce、Implode、DCL Implode、PPMd、BZip2、LZMA、Zstandard、XZ。対応する ZipCrypto, AES-128/192/256 と分割プロファイル | Store、Deflate、AES-256、連番ボリュームを使用した ZIP | 表の方式を使う条件適合の ZIP/ZIPX |
 | TAR、TAR.GZ（`.tgz` を含む） | 通常ファイルとディレクトリ TAR の GNU PAX 1.0 スパース項目は論理ファイルとして読み込みます。Linux と macOS は選択したファイルやディレクトリー内を指す TAR シンボリックリンクを復元できます。 | 対応。TAR は圧縮せずに格納 | 条件を満たす通常の単一ファイルアーカイブ |
 | GZIP（`.gz`） | 連結された GZIP メンバーを含む 1 個の論理ファイル。GZIP 内の TAR は TAR ツリーとして表示 | 通常ファイル 1 個、Deflate 0/1/6/9 | 非対応 |
 | BZip2、LZMA Alone、Lzip v1 | ストリームとメモリの上限内で通常ファイル 1 個 | 非対応 | 非対応 |

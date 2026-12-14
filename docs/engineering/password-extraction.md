@@ -6,7 +6,7 @@ This contract supplements [safe extraction](zip-safe-extraction.md), defining pa
 
 ## Capability and format boundaries
 
-ZIP and ZIP64 can read traditional ZipCrypto and WinZip AES-128/192/256 (AE-1 and AE-2) with Store, Deflate, Zstandard, Deflate64, PPMd, BZip2, LZMA and XZ. A selection can include plaintext and encrypted files with different passwords. AES tags are verified even for empty files. Supported split volumes use [unified logical input](archive-opening.md) with the same password and authentication rules. Filenames, directory structure, and ordinary ZIP metadata remain visible.
+ZIP and ZIP64 can read traditional ZipCrypto and WinZip AES-128/192/256 (AE-1 and AE-2) with Store, Deflate, Zstandard, Deflate64, Shrink, Reduce, Implode, DCL Implode, PPMd, BZip2, LZMA and XZ. A selection can include plaintext and encrypted files with different passwords. AES tags are verified even for empty files. Supported split volumes use [unified logical input](archive-opening.md) with the same password and authentication rules. Filenames, directory structure, and ordinary ZIP metadata remain visible.
 
 ALZ supports ZipCrypto with Store and raw Deflate. EGG reads single-block Store, raw Deflate, BZip2, and LZMA in non-solid single-volume archives, including ZipCrypto and AES-128/256 profiles. ARJ supports classic XOR with Store and methods 1–4. ZipCrypto and ARJ XOR rely on complete plaintext CRC-32, while WinZip and EGG AES also verify the ciphertext authentication tag.
 

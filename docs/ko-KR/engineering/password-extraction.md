@@ -10,7 +10,7 @@
 
 ## 기능과 형식 경계
 
-ZIP/ZIP64에서 Store, Deflate, Zstandard, Deflate64, PPMd, BZip2, LZMA, XZ와 함께 사용한 기존 ZipCrypto와 WinZip AES-128/192/256(AE-1 및 AE-2)을 읽을 수 있습니다. 평문, 암호화 및 혼합 항목을 선택할 수 있으며 빈 파일도 인증을 검증해야 합니다. 파일마다 암호가 다를 수 있습니다. 지원되는 분할 볼륨은 [통합 논리 입력](archive-opening.md)을 사용하며 암호 및 인증 규칙은 변하지 않습니다. 파일 이름, 디렉터리 구조와 일반 ZIP 메타데이터는 계속 보이며 암호 기능은 이를 암호화하거나 인증하지 않습니다.
+ZIP/ZIP64에서 Store, Deflate, Zstandard, Deflate64, Shrink, Reduce, Implode, DCL Implode, PPMd, BZip2, LZMA, XZ와 함께 사용한 기존 ZipCrypto와 WinZip AES-128/192/256(AE-1 및 AE-2)을 읽을 수 있습니다. 평문, 암호화 및 혼합 항목을 선택할 수 있으며 빈 파일도 인증을 검증해야 합니다. 파일마다 암호가 다를 수 있습니다. 지원되는 분할 볼륨은 [통합 논리 입력](archive-opening.md)을 사용하며 암호 및 인증 규칙은 변하지 않습니다. 파일 이름, 디렉터리 구조와 일반 ZIP 메타데이터는 계속 보이며 암호 기능은 이를 암호화하거나 인증하지 않습니다.
 
 ALZ의 Store와 raw Deflate는 ZipCrypto를 지원합니다. EGG는 비솔리드 단일 볼륨의 단일 블록 Store, raw Deflate, BZip2, LZMA와 ZipCrypto 및 AES-128/256을 지원합니다. ARJ의 Store와 방식 1–4는 기존 XOR을 지원합니다. ZipCrypto와 ARJ XOR은 전체 평문의 CRC-32를 검사하며 WinZip 및 EGG의 AES는 암호문의 인증 태그도 검증합니다.
 

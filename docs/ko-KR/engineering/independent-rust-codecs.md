@@ -95,6 +95,8 @@ Zstandard/FSE/Huffman/XXH64, LZ4/XXH32, LZMA1/2, BZip2, PPMd I, PPMd7 및 공유
 
 ZIP 방식 98은 PPMd I 개정 1을 사용합니다. 모델 재시작 및 가지치기 복원을 지원하며, 조건을 충족하는 ZipCrypto와 WinZip AES 항목도 읽습니다. 전체 압축 범위, 선언 크기, 종료 표시를 검증합니다. 실제 메모리 한도는 256 MiB, ZIP 읽기 작업의 모델 처리 한도는 8 GiB입니다. 동결 복원은 지원하지 않습니다. [PKWARE APPNOTE 5.10](https://pkware.cachefly.net/webdocs/casestudies/APPNOTE.TXT)
 
+ZIP은 제한된 비트스트림과 사전으로 Shrink(1), Reduce(2–5), Implode(6), DCL Implode(10)를 읽습니다. 정확한 압축 범위, 해제 크기, 프로필의 CRC 또는 인증 태그를 검증합니다. DCL에는 종료 코드도 필요합니다. Implode 최소 일치 길이는 APPNOTE를 따릅니다. [PKWARE APPNOTE 5.1–5.3](https://pkware.cachefly.net/webdocs/casestudies/APPNOTE.TXT)
+
 AES는 승인된 범용 AES, SHA-256, 난수 및 zeroize 기본 기능을 사용합니다. 형식 속성, UTF-16LE 비밀번호 KDF, CBC 조합 및 블록 잘라내기는 독립 구현이며 7z 라이브러리를 도입하지 않습니다. CBC 자체는 인증을 제공하지 않으므로 컨테이너가 실제 제공된 CRC와 크기 검사를 완료해야 합니다. 임의의 무결성 실패를 확정적인 비밀번호 오류로 보고해서는 안 됩니다. 생성 프로파일, 비밀 정리 및 최종 게시에는 여전히 호스트 종단 간 검증이 필요합니다.
 
 생성은 Copy 또는 LZMA2 레벨 1/6/9를 호스트의 임의 접근 스테이징에 스트리밍하며 솔리드는 파일 그룹화에만 영향을 줍니다. 암호화된 각 폴더와 헤더는 새로운 임의 IV를 사용하고 일치하는 KDF 식별은 작업 내에서 재사용하며 헤더 이름은 암호화 영역에 남습니다. 선언된 입력 길이를 읽은 뒤 빈 파일을 포함해 실제 EOF와 고정된 원본 식별을 확인하며 EOF를 만들어 내지 않습니다. 호스트와 워커는 모두 읽기/쓰기 블록, 오프셋, 누적 작업 및 실제 출력을 제한합니다. 진행 메시지는 읽기/쓰기 권한을 부여하지 않습니다.

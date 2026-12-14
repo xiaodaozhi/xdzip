@@ -13,7 +13,9 @@ use xdzip_codec_api::payload::{DecodeError, DecodedSink, PayloadCodec, PayloadRe
 use xdzip_codec_api::{Cancellation, Entry, ReadSource, ScanError, ScanLimits};
 use xdzip_codec_stream::xz::XzReader;
 use xdzip_codec_stream::zstd::ZstdReader;
-use xdzip_compression::{Bzip2Reader, Crc32, DeflateReader, LzmaReader, PpmdIReader, PpmdWork};
+use xdzip_compression::{
+    Bzip2Reader, Crc32, DeflateReader, LegacyZipReader, LzmaReader, PpmdIReader, PpmdWork,
+};
 use xdzip_crypto::zip_crypto::{HEADER_LEN, ZipCrypto};
 
 const BLOCK: usize = 128 * 1024;
@@ -444,6 +446,12 @@ fn method_reader<'a, R: Read + 'a>(
     const MEMORY: u64 = 128 << 20;
     let reader: Box<dyn Read + 'a> = match method {
         0 => Box::new(source),
+        1..=6 | 10 => Box::new(
+            LegacyZipReader::new(source, method, flags, packed, size, move || {
+                model_work.control.check().map_err(io::Error::other)
+            })
+            .map_err(decoder_error)?,
+        ),
         8 => Box::new(DeflateReader::new(source, packed)),
         9 => Box::new(DeflateReader::new_deflate64(source, packed)),
         12 => Box::new(Bzip2Reader::new(source, packed, size, MEMORY).map_err(decoder_error)?),
