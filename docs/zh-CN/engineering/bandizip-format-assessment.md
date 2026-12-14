@@ -53,7 +53,7 @@
 | ZIP | 已准入 | ZIP/ZIP64、AES-256、支持的分卷、方法及修改配置。 |
 | ZIPX | 别名/配置 | ZIPX 通过已验证的 ZIP 方法（如 XZ）准入，不是独立容器；当前不提供 ZIPX 创建。 |
 | ZPAQ | 明确不支持 | 产品决定不实现该固实、日志式格式所需的 ZPAQL 虚拟机。 |
-| PEA | 已准入 | PEA 1.x 单卷、UTF-8、无加密 PCOMPRESS0–3 文件与目录只读配置，校验、加密、分卷、创建和修改仍不在范围。 |
+| PEA | 已准入 | PEA 1.x 单卷、UTF-8 名称和 PCOMPRESS0–3。密码支持 AES、Twofish 和 Serpent 的 128 位及 256 位 EAX，以及 AES-128 HMAC-SHA1。 |
 | UU / UUE | 已准入 | 有界 UU/UUE 封装、物理成员和行结构验证。 |
 | XXE | 已准入 | 有界 XXE 封装。 |
 | ASAR | 已准入 | 有序元数据、存储范围和声明 SHA-256 检查。 |

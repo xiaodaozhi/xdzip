@@ -53,7 +53,7 @@ The table uses the following meanings. **Admitted** means the current registry, 
 | ZIP | Admitted | ZIP/ZIP64, AES-256 and supported volumes, methods and rewrite profiles. |
 | ZIPX | Alias/profile | ZIPX is admitted for validated ZIP methods such as XZ; it is not a separate container implementation. ZIPX creation is not currently exposed. |
 | ZPAQ | Excluded | Product decision: do not implement the ZPAQL virtual machine required by this solid, journaled format. |
-| PEA | Admitted | Read-only PEA 1.x single-volume UTF-8, unencrypted PCOMPRESS0–3 files/directories; checks, encryption, volumes, creation and modification remain outside the profile. |
+| PEA | Admitted | PEA 1.x single volume, UTF-8 names and PCOMPRESS0–3. Password support covers AES, Twofish and Serpent EAX at 128 and 256 bits, plus AES-128 HMAC-SHA1. |
 | UU / UUE | Admitted | Bounded UU/UUE envelopes with physical member and line validation. |
 | XXE | Admitted | Bounded XXE envelope profile. |
 | ASAR | Admitted | Ordered metadata, stored ranges and declared SHA-256 checks. |

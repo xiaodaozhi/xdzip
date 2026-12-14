@@ -47,12 +47,12 @@
 ## PEA
 
 - **공개 명세:** PeaZip의 *Pack, Encrypt, Authenticate* 명세는 PEA 1.x와 아직 제안 단계인 PEA 2.0, 스트림, 볼륨 및 객체 제어, 종료 표식, PCOMPRESS 수준을 다룹니다. 명세는 [`pea_help.pdf`](https://peazip.github.io/pea_help.pdf)로 공개되고 [pea-file-format.html](https://peazip.github.io/pea-file-format.html)에 요약되어 있습니다. 현재 공식 페이지는 PEA와 PCOMPRESS 명세를 명시적으로 퍼블릭 도메인에 공개합니다.
-- **참조 구현:** `peazip/PeaZip` 커밋 `81b31f7e487b462980a52ac0f2e0b3cf700fe799`이며 `peazip-sources/dev/pea_utils.pas`와 `unit_pea.pas`를 포함합니다. 구현은 LGPLv3이고 포함된 Wolfgang Ehrhardt 암호화 유닛은 zlib/libpng 라이선스를 사용합니다. 소스 릴리스 URL은 [peazip-11.4.0.src.zip](https://github.com/peazip/PeaZip/releases/download/11.4.0/peazip-11.4.0.src.zip)입니다. 고정 소스는 참조 분석 자료로만 사용합니다.
+- **참조 구현:** `peazip/PeaZip` 커밋 `0b9724245c50db0b5c085d771ab1c9615c34e00e`이며 `peazip-sources/dev/pea_utils.pas`와 `pea.pas`를 포함합니다. 구현은 LGPLv3이고 포함된 Wolfgang Ehrhardt 암호화 유닛은 zlib/libpng 라이선스를 사용합니다. 소스 릴리스 URL은 [peazip-11.5.0.src.zip](https://github.com/peazip/PeaZip/releases/download/11.5.0/peazip-11.5.0.src.zip)입니다. 고정 소스는 참조 분석 자료로만 사용합니다.
 - **라이선스와 재배포:** 형식 명세 자체에는 제품 라이선스 장애가 없지만 LGPLv3 엔진과 암호화 의존성을 현재 제품에 기본적으로 복사하거나 링크할 수 없습니다. 클린룸 Rust 구현은 퍼블릭 도메인 형식 기록과 독립적으로 선택한 알고리즘을 사용해야 하며 참조 바이너리는 테스트 전용입니다.
-- **완전한 샘플:** 허용된 프로필에는 파일, 디렉터리, 유효한 UTF-8 이름, 빈 데이터와 비어 있지 않은 데이터, 잘림, 후행 바이트, 원본 변경과 제한을 다루는 자체 작성 완전 Store 테스트 자료가 있습니다. 더 넓은 코퍼스에는 PEA 1.x와 2.0, 여러 스트림, 볼륨 경계, PCOMP 수준, 인증 실패, 암호화 헤더, 잘못된 종료 표식, 큰 선언 크기가 필요하며 이 프로필은 제품 범위 밖입니다.
-- **클린룸 실현 가능성:** 암호화되지 않은 단일 스트림 Store/Deflate 판독기는 기술적으로 가능하지만 인증과 암호화는 별도 보안 작업으로 다뤄야 합니다. 이 형식의 무결성 설계상 구조 파싱만으로 콘텐츠 검증을 주장할 수 없습니다.
-- **기능 범위:** 향후 허용은 먼저 읽기 전용으로 하고 암호, 암호화, 다중 볼륨, 생성, 수정을 제공하지 않습니다. 추출한 각 스트림은 게시 전에 선언된 다이제스트와 종료 인증 검사를 통과해야 합니다.
-- **결론:** **보수적 읽기 전용 프로필로 허용됨.** xdzip은 현재 PEA 1.x, 물리 볼륨 하나, UTF-8 이름, PCOMPRESS0–3 파일과 디렉터리를 허용하며 객체, 스트림, 볼륨 검사는 하지 않습니다. 암호, 인증/암호화 스트림, 체크섬 알고리즘, 분할 볼륨, PEA 2.0, 생성과 수정은 지원하지 않습니다. LGPL 참조는 테스트 전용이며 제품에 링크하지 않습니다.
+
+PEA 1.x 단일 볼륨, UTF-8 이름 및 PCOMPRESS0–3을 지원합니다. 암호를 사용하는 AES, Twofish, Serpent의 128비트 및 256비트 EAX와 AES-128 HMAC-SHA1을 읽을 수 있습니다.
+
+XDZip은 전체 인증 태그를 검증한 뒤 이름이나 데이터를 제공합니다. 키 파일, 연쇄 암호화, 별도의 개체 및 볼륨 검사, 분할 볼륨, PEA 2.0, 생성 및 수정은 지원 범위에 포함되지 않습니다.
 
 PEA PCOMPRESS1–3은 블록 경계와 zlib 스트림의 Adler-32를 검증합니다. 같은 아카이브 루트의 절대 경로는 공통 상위 디렉터리 기준의 상대 경로로 바꾸어 선택한 대상 폴더에 기록합니다.
 

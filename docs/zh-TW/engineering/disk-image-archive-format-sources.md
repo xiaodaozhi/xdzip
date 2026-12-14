@@ -47,12 +47,12 @@
 ## PEA
 
 - **公開規範**：PeaZip，《Pack, Encrypt, Authenticate》規範，覆蓋 PEA 1.x、仍處於提案狀態的 PEA 2.0 流、多流和分卷控制、物件控制、結束標記以及 PCOMPRESS 級別。規範見 [`pea_help.pdf`](https://peazip.github.io/pea_help.pdf)，摘要見 [pea-file-format.html](https://peazip.github.io/pea-file-format.html)。目前官方頁面明確說明 PEA 和 PCOMPRESS 規範屬於公有領域。
-- **參考實現**：`peazip/PeaZip`，提交 `81b31f7e487b462980a52ac0f2e0b3cf700fe799`，包含 `peazip-sources/dev/pea_utils.pas` 和 `unit_pea.pas`。實現使用 LGPLv3，隨附的 Wolfgang Ehrhardt 密碼單元使用 zlib/libpng 許可。原始碼釋出地址為 [peazip-11.4.0.src.zip](https://github.com/peazip/PeaZip/releases/download/11.4.0/peazip-11.4.0.src.zip)。固定原始碼只作參考分析材料。
+- **參考實現**：`peazip/PeaZip`，提交 `0b9724245c50db0b5c085d771ab1c9615c34e00e`，包含 `peazip-sources/dev/pea_utils.pas` 和 `pea.pas`。實現使用 LGPLv3，隨附的 Wolfgang Ehrhardt 密碼單元使用 zlib/libpng 許可。原始碼釋出地址為 [peazip-11.5.0.src.zip](https://github.com/peazip/PeaZip/releases/download/11.5.0/peazip-11.5.0.src.zip)。固定原始碼只作參考分析材料。
 - **許可和再分發**：格式規範本身沒有產品許可阻塞，但 LGPLv3 引擎和密碼依賴不能預設複製或連結進目前產品。淨室 Rust 實現應依據公有領域格式記錄並獨立選擇演算法，參考程式只用於測試，不能成為執行時依賴。
-- **完整樣本**：已准入配置使用自有完整 Store 夾具，覆蓋檔案、目錄、UTF-8 有效名稱、空與非空資料、截斷、尾隨位元組、來源變化和限額。更廣的語料庫仍需包含 PEA 1.x 和 2.0、多流、分卷邊界、PCOMP 級別、認證失敗、加密頭部、畸形結束標記和大尺寸宣告，這些配置仍在產品邊界外。
-- **淨室可行性**：無加密、單流、Store 或 Deflate 讀取器在技術上可行，但認證和加密必須作為獨立安全工作。由於該格式有完整性設計，僅做結構解析不能宣稱內容驗證完成。
-- **能力邊界**：未來應先只讀，不開放密碼、加密、多卷、建立或修改。每個流都要在釋出前透過宣告的摘要和終止認證。
-- **結論**：**已准入保守只讀配置**。xdzip 目前准入 PEA 1.x、單一物理卷、UTF-8 名稱、PCOMPRESS0–3 檔案與目錄，不含物件、流或卷校驗。密碼、認證/加密流、校驗演算法、分卷、PEA 2.0、建立和修改仍不支援。LGPL 參考實現只作測試材料，不連結進產品。
+
+PEA 1.x 單卷、UTF-8 名稱和 PCOMPRESS0–3。密碼支援 AES、Twofish 和 Serpent 的 128 位元與 256 位元 EAX，以及 AES-128 HMAC-SHA1。
+
+XDZip 驗證完整認證標籤後才提供名稱或資料。金鑰檔、串接加密、個別物件與磁碟區檢查、分卷、PEA 2.0、建立及修改尚未支援。
 
 PEA PCOMPRESS1–3 驗證各塊邊界以及 zlib 流的 Adler-32。同一歸檔根目錄下的絕對路徑依共同父目錄調整為相對路徑，只寫入選定的解壓縮目標。
 

@@ -1,4 +1,4 @@
-# Owned PCOMPRESS files
+# Owned PEA files
 
 `scripts/generate-pea-fixtures.py` builds the three PEA 1.6 archives with
 PeaZip 11.5.0. Each contains a two-block file, a short compressed file and an
@@ -10,3 +10,11 @@ The generator replaces physical input paths and metadata with fixed
 archive paths under `C:\XDZipFixture\inputs`. After this change, the
 official PEA extractor reads all three files and matches the original
 input bytes. No private paths or reference executables are included.
+
+The seven `fixture-*.pea` files wrap the same records from `pcompress1.pea`
+with the PEA 1.x single-cipher stream profile. The password is
+`fixture-password`. The fixed salts comprise 12 consecutive bytes per
+profile, starting with 0, 12, 24, 36, 48, 60 and 72 for HMAC, EAX, TF, SP,
+EAX256, TF256 and SP256 respectively. libgcrypt 1.10 generated the encrypted
+payload and authentication tags. PeaZip 11.5.0 can independently extract
+each fixture to the same three files.

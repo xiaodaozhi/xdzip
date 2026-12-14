@@ -7,6 +7,7 @@
 
 mod blake;
 mod lea;
+pub mod pea;
 mod sha256;
 mod sha512;
 pub mod winzip_aes;

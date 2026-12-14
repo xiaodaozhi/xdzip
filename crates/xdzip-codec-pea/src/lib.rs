@@ -1,7 +1,7 @@
 //! Bounded read-only PEA 1.x parsing.
 //!
-//! The admitted profile has one volume, no encryption or container checks,
-//! and supports PCOMPRESS0–3 storage and compression. The public
+//! The admitted profile has one volume and supports PCOMPRESS0–3 and
+//! single-cipher authenticated streams. The public
 //! PEA specification is the wire-format authority; the LGPL reference
 //! implementation is never linked or copied into the product.
 
@@ -21,6 +21,7 @@ use xdzip_codec_api::payload::{DecodeError, DecodedSink, PayloadCodec, PayloadRe
 use xdzip_codec_api::{
     Cancellation, Entry, Format, MetadataCodec, ReadSource, ScanError, ScanLimits,
 };
+use xdzip_crypto::pea::{self, OpenError, StreamControl};
 use xdzip_domain::{identity::EntryId, path::archive_components};
 
 const MAGIC: u8 = 0xea;
@@ -35,7 +36,7 @@ const PCOMPRESS0: u8 = 0;
 const MAX_INPUT: u64 = 512 * 1024 * 1024;
 const MAX_PAYLOAD: u64 = 512 * 1024 * 1024;
 
-/// Read-only PEA codec for admitted unencrypted profiles.
+/// Read-only PEA codec for admitted single-volume profiles.
 pub struct PeaCodec;
 
 struct Record {
@@ -96,8 +97,18 @@ impl MetadataCodec for PeaCodec {
         control: &Cancellation,
         limits: ScanLimits,
     ) -> Result<Vec<Entry>, ScanError> {
-        let bytes = read_source(source, control, MAX_INPUT)?;
-        parse(&bytes, control, limits).map(|parsed| parsed.rows)
+        self.scan_with_password(source, control, limits, None)
+    }
+
+    fn scan_with_password(
+        &self,
+        source: &mut dyn ReadSource,
+        control: &Cancellation,
+        limits: ScanLimits,
+        password: Option<&str>,
+    ) -> Result<Vec<Entry>, ScanError> {
+        let mut bytes = read_source(source, control, MAX_INPUT)?;
+        parse(&mut bytes, control, limits, password).map(|parsed| parsed.rows)
     }
 }
 
@@ -108,8 +119,19 @@ impl PayloadCodec for PeaCodec {
         snapshot: &[Entry],
         control: &'a Cancellation,
     ) -> Result<Box<dyn PayloadReader + 'a>, DecodeError> {
-        let bytes = read_source(source, control, MAX_INPUT).map_err(decode_error)?;
-        let parsed = parse(&bytes, control, ScanLimits::default()).map_err(decode_error)?;
+        self.open_payload_with_password(source, snapshot, control, None)
+    }
+
+    fn open_payload_with_password<'a>(
+        &self,
+        source: &'a mut dyn ReadSource,
+        snapshot: &[Entry],
+        control: &'a Cancellation,
+        password: Option<&str>,
+    ) -> Result<Box<dyn PayloadReader + 'a>, DecodeError> {
+        let mut bytes = read_source(source, control, MAX_INPUT).map_err(decode_error)?;
+        let parsed =
+            parse(&mut bytes, control, ScanLimits::default(), password).map_err(decode_error)?;
         if parsed.rows != snapshot {
             return Err(DecodeError::Integrity);
         }
@@ -207,6 +229,8 @@ fn decode_error(error: ScanError) -> DecodeError {
         ScanError::Limit => DecodeError::Limit,
         ScanError::Cancelled => DecodeError::Cancelled,
         ScanError::Unsupported => DecodeError::Unsupported,
+        ScanError::PasswordRequired => DecodeError::PasswordRequired,
+        ScanError::WrongPassword => DecodeError::WrongPassword,
         _ => DecodeError::Integrity,
     }
 }
@@ -254,7 +278,12 @@ fn read_source(
     Ok(bytes)
 }
 
-fn parse(bytes: &[u8], control: &Cancellation, limits: ScanLimits) -> Result<Parsed, ScanError> {
+fn parse(
+    bytes: &mut [u8],
+    control: &Cancellation,
+    limits: ScanLimits,
+    password: Option<&str>,
+) -> Result<Parsed, ScanError> {
     if bytes.len() < HEADER_SIZE + STREAM_HEADER_SIZE
         || bytes[0] != MAGIC
         || bytes[1] != VERSION
@@ -265,13 +294,13 @@ fn parse(bytes: &[u8], control: &Cancellation, limits: ScanLimits) -> Result<Par
         || bytes[10..16] != [0, 0, POD[0], POD[1], POD[2], POD[3]]
         || bytes[16] > 3
         || bytes[17] != NOALGO
-        || bytes[18] != NOALGO
         || bytes[19] != NOALGO
     {
         return Err(ScanError::Unsupported);
     }
     let method = bytes[16];
-    let mut cursor = HEADER_SIZE + STREAM_HEADER_SIZE;
+    let (mut cursor, end, encryption) = authenticate_stream(bytes, control, password)?;
+    let bytes = &bytes[..end];
     let mut blocks_left = pcompress::MAX_BLOCKS;
     let buffer = if method != PCOMPRESS0 {
         let size = read_u32(bytes, cursor)? as usize;
@@ -363,7 +392,10 @@ fn parse(bytes: &[u8], control: &Cancellation, limits: ScanLimits) -> Result<Par
         let id = EntryId::try_from(records.len() as u64 + 1).map_err(|_| ScanError::Limit)?;
         records.push(Record {
             entry: Entry {
-                details: Default::default(),
+                details: xdzip_codec_api::EntryDetails {
+                    encryption: encryption.map(str::to_owned),
+                    ..Default::default()
+                },
                 format: Format::Pea,
                 id,
                 raw_name,
@@ -378,8 +410,8 @@ fn parse(bytes: &[u8], control: &Cancellation, limits: ScanLimits) -> Result<Par
                 packed_size,
                 method: u16::from(method),
                 modified_dos: 0,
-                encrypted: false,
-                password_supported: false,
+                encrypted: encryption.is_some(),
+                password_supported: encryption.is_some(),
                 warning: false,
             },
             data,
@@ -391,6 +423,35 @@ fn parse(bytes: &[u8], control: &Cancellation, limits: ScanLimits) -> Result<Par
     resolve_paths(&mut records, control, limits)?;
     let rows = records.iter().map(|record| record.entry.clone()).collect();
     Ok(Parsed { rows, records })
+}
+
+fn authenticate_stream(
+    bytes: &mut [u8],
+    control: &Cancellation,
+    password: Option<&str>,
+) -> Result<(usize, usize, Option<&'static str>), ScanError> {
+    if bytes[18] == NOALGO {
+        return Ok((HEADER_SIZE + STREAM_HEADER_SIZE, bytes.len(), None));
+    }
+    let cipher = StreamControl::from_byte(bytes[18]).ok_or(ScanError::Unsupported)?;
+    let end = bytes.len();
+    let (header, sealed) = bytes
+        .split_first_chunk_mut::<{ pea::HEADER_SIZE }>()
+        .ok_or(ScanError::Invalid)?;
+    if sealed.len() < pea::TAG_SIZE + 6 || header[20..22] != [0, 0] {
+        return Err(ScanError::Invalid);
+    }
+    let password = password
+        .filter(|value| !value.is_empty())
+        .ok_or(ScanError::PasswordRequired)?;
+    cipher
+        .open(password, header, sealed, || control.check().is_err())
+        .map_err(|error| match error {
+            OpenError::WrongPassword => ScanError::WrongPassword,
+            OpenError::Cancelled => ScanError::Cancelled,
+            OpenError::Integrity | OpenError::Invalid => ScanError::Invalid,
+        })?;
+    Ok((pea::HEADER_SIZE, end - pea::TAG_SIZE, Some(cipher.name())))
 }
 
 fn split_root(name: &str) -> (Option<u8>, &str) {
@@ -492,6 +553,16 @@ mod tests {
     use super::*;
     use std::io::Cursor;
 
+    #[derive(Default)]
+    struct Sink(Vec<u8>);
+
+    impl DecodedSink for Sink {
+        fn write_chunk(&mut self, data: &[u8]) -> Result<(), DecodeError> {
+            self.0.extend_from_slice(data);
+            Ok(())
+        }
+    }
+
     fn fixture() -> Vec<u8> {
         let mut bytes = vec![MAGIC, VERSION, MAX_REVISION, 0, 0, 0, 0, 1, 0x21, 0];
         bytes.extend_from_slice(&[0, 0, POD[0], POD[1], POD[2], POD[3], 0, 0, 0, 0]);
@@ -561,14 +632,6 @@ mod tests {
 
     #[test]
     fn reference_pcompress_levels_and_absolute_names_extract_exactly() {
-        struct Sink(Vec<u8>);
-        impl DecodedSink for Sink {
-            fn write_chunk(&mut self, data: &[u8]) -> Result<(), DecodeError> {
-                self.0.extend_from_slice(data);
-                Ok(())
-            }
-        }
-
         let cancel = Cancellation::default();
         let mut expected = vec![b'A'; 1024 * 1024];
         expected.extend(0..=250);
@@ -607,7 +670,8 @@ mod tests {
                 assert_eq!(sink.0, data);
             }
             let mut corrupted = fixture.to_vec();
-            let parsed = parse(fixture, &cancel, ScanLimits::default()).unwrap();
+            let parsed =
+                parse(&mut fixture.to_vec(), &cancel, ScanLimits::default(), None).unwrap();
             let Some(ObjectData::Compressed(blocks)) = &parsed.records[1].data else {
                 panic!("short reference member has compressed blocks");
             };
@@ -618,6 +682,69 @@ mod tests {
                 reader.decode(&rows[1], &mut Sink(Vec::new()), &cancel),
                 Err(DecodeError::Integrity)
             );
+        }
+    }
+
+    #[test]
+    fn single_cipher_profiles_authenticate_before_exposing_rows_or_payload() {
+        const PASSWORD: &str = "fixture-password";
+        macro_rules! fixture {
+            ($name:literal) => {
+                include_bytes!(concat!(
+                    "../../../tests/fixtures/pea/fixture-",
+                    $name,
+                    ".pea"
+                ))
+                .as_slice()
+            };
+        }
+        let cancel = Cancellation::default();
+        let limits = ScanLimits::default();
+        let short = b"PEA block fixture\n".repeat(40);
+        for (data, encryption) in [
+            (fixture!("hmac"), "AES-128 HMAC-SHA1"),
+            (fixture!("eax"), "AES-128 EAX"),
+            (fixture!("tf"), "Twofish-128 EAX"),
+            (fixture!("sp"), "Serpent-128 EAX"),
+            (fixture!("eax256"), "AES-256 EAX"),
+            (fixture!("tf256"), "Twofish-256 EAX"),
+            (fixture!("sp256"), "Serpent-256 EAX"),
+        ] {
+            let mut source = Cursor::new(data);
+            assert_eq!(
+                PeaCodec.scan(&mut source, &cancel, limits),
+                Err(ScanError::PasswordRequired)
+            );
+            assert_eq!(
+                PeaCodec.scan_with_password(&mut source, &cancel, limits, Some("wrong")),
+                Err(ScanError::WrongPassword)
+            );
+            let rows = PeaCodec
+                .scan_with_password(&mut source, &cancel, limits, Some(PASSWORD))
+                .unwrap();
+            let row = &rows[1];
+            assert!(row.encrypted && row.password_supported);
+            assert_eq!(row.details.encryption.as_deref(), Some(encryption));
+            assert_eq!(row.display_name, "short.txt");
+            let mut sink = Sink::default();
+            PeaCodec
+                .open_payload_with_password(&mut source, &rows, &cancel, Some(PASSWORD))
+                .unwrap()
+                .decode(row, &mut sink, &cancel)
+                .unwrap();
+            assert_eq!(sink.0, short);
+
+            let mut corrupted = data.to_vec();
+            corrupted[data.len() - 1] ^= 1;
+            let mut source = Cursor::new(corrupted);
+            assert_eq!(
+                PeaCodec.scan_with_password(&mut source, &cancel, limits, Some(PASSWORD)),
+                Err(ScanError::Invalid)
+            );
+            assert!(matches!(
+                PeaCodec.open_payload_with_password(&mut source, &rows, &cancel, Some(PASSWORD)),
+                Err(DecodeError::Integrity)
+            ));
         }
     }
 

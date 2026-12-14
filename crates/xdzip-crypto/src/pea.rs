@@ -1,0 +1,218 @@
+//! Password-only, single-cipher authenticated streams in PEA 1.x.
+
+use aes::cipher::{Block, BlockCipherEncrypt, KeyInit, consts::U16};
+use aes::{Aes128, Aes256};
+use cmac::digest::common::InnerInit;
+use cmac::{Cmac, Mac};
+use constant_time_eq::constant_time_eq;
+use hmac::Hmac;
+use serpent::Serpent;
+use sha1::Sha1;
+use twofish::Twofish;
+use whirlpool::Whirlpool;
+use zeroize::Zeroizing;
+
+/// Size of the archive and stream headers, followed by the single-cipher subheader.
+pub const HEADER_SIZE: usize = 36;
+/// Size of the full EAX tag or the PEA HMAC-SHA1-128 tag.
+pub const TAG_SIZE: usize = 16;
+const WORK_CHUNK: usize = 64 * 1024;
+
+/// Admitted password-only PEA stream controls.
+#[derive(Clone, Copy)]
+pub enum StreamControl {
+    /// AES-128 CTR with HMAC-SHA1-128.
+    AesHmac,
+    /// AES-128 EAX.
+    Aes128Eax,
+    /// Twofish-128 EAX.
+    Twofish128Eax,
+    /// Serpent-128 EAX.
+    Serpent128Eax,
+    /// AES-256 EAX.
+    Aes256Eax,
+    /// Twofish-256 EAX.
+    Twofish256Eax,
+    /// Serpent-256 EAX.
+    Serpent256Eax,
+}
+
+/// Authentication failures that callers can map at their archive boundary.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum OpenError {
+    /// The verifier is inconsistent with the supplied password.
+    WrongPassword,
+    /// The ciphertext authentication failed.
+    Integrity,
+    /// The subheader or credential is outside the admitted profile.
+    Invalid,
+    /// The caller requested cancellation.
+    Cancelled,
+}
+
+impl StreamControl {
+    /// Map the stream control byte to an implemented encryption profile.
+    pub fn from_byte(value: u8) -> Option<Self> {
+        Some(match value {
+            0x30 => Self::AesHmac,
+            0x31 => Self::Aes128Eax,
+            0x32 => Self::Twofish128Eax,
+            0x33 => Self::Serpent128Eax,
+            0x41 => Self::Aes256Eax,
+            0x42 => Self::Twofish256Eax,
+            0x43 => Self::Serpent256Eax,
+            _ => return None,
+        })
+    }
+
+    /// Stable format designation for archive details.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::AesHmac => "AES-128 HMAC-SHA1",
+            Self::Aes128Eax => "AES-128 EAX",
+            Self::Twofish128Eax => "Twofish-128 EAX",
+            Self::Serpent128Eax => "Serpent-128 EAX",
+            Self::Aes256Eax => "AES-256 EAX",
+            Self::Twofish256Eax => "Twofish-256 EAX",
+            Self::Serpent256Eax => "Serpent-256 EAX",
+        }
+    }
+
+    /// Authenticate the complete stream before decrypting it in place.
+    pub fn open(
+        self,
+        password: &str,
+        header: &[u8; HEADER_SIZE],
+        sealed: &mut [u8],
+        cancelled: impl Fn() -> bool,
+    ) -> Result<(), OpenError> {
+        check_cancel(&cancelled)?;
+        let (data, tag) = sealed
+            .split_last_chunk_mut::<TAG_SIZE>()
+            .ok_or(OpenError::Invalid)?;
+        if header[20..22] != [0, 0] || password.is_empty() || password.len() > 1024 {
+            return Err(OpenError::Invalid);
+        }
+        // PEA appends the plaintext headers and the subheader's two reserved
+        // bytes to the UTF-8 password before derivation, with empty EAX AAD.
+        let mut input = Zeroizing::new([0u8; 1024 + 22]);
+        let end = password.len();
+        input[..end].copy_from_slice(password.as_bytes());
+        input[end..end + 22].copy_from_slice(&header[..22]);
+        let input = &input[..end + 22];
+        let salt = &header[22..34];
+        let mut material = Zeroizing::new([0u8; 66]);
+        let key_len = match self {
+            Self::Aes256Eax | Self::Twofish256Eax | Self::Serpent256Eax => {
+                pbkdf2::pbkdf2_hmac::<Whirlpool>(input, salt, 1000, &mut material[..]);
+                32
+            }
+            _ => {
+                pbkdf2::pbkdf2_hmac::<Sha1>(input, salt, 1000, &mut material[..34]);
+                16
+            }
+        };
+        let (key, rest) = material.split_at(key_len);
+        let (nonce, verifier) = rest.split_at(key_len);
+        if !constant_time_eq(&verifier[..2], &header[34..]) {
+            return Err(OpenError::WrongPassword);
+        }
+        match self {
+            Self::AesHmac => {
+                let mut mac = <Hmac<Sha1> as KeyInit>::new_from_slice(nonce)
+                    .map_err(|_| OpenError::Invalid)?;
+                for chunk in data.chunks(WORK_CHUNK) {
+                    check_cancel(&cancelled)?;
+                    mac.update(chunk);
+                }
+                if !constant_time_eq(&mac.finalize().into_bytes()[..TAG_SIZE], tag) {
+                    return Err(OpenError::Integrity);
+                }
+                apply_ctr(&cipher::<Aes128>(key)?, 0, data, &cancelled)
+            }
+            Self::Aes128Eax => open_eax::<Aes128>(key, nonce, data, tag, &cancelled),
+            Self::Aes256Eax => open_eax::<Aes256>(key, nonce, data, tag, &cancelled),
+            Self::Twofish128Eax | Self::Twofish256Eax => {
+                open_eax::<Twofish>(key, nonce, data, tag, &cancelled)
+            }
+            Self::Serpent128Eax | Self::Serpent256Eax => {
+                open_eax::<Serpent>(key, nonce, data, tag, &cancelled)
+            }
+        }
+    }
+}
+
+fn check_cancel(cancelled: &impl Fn() -> bool) -> Result<(), OpenError> {
+    if cancelled() {
+        Err(OpenError::Cancelled)
+    } else {
+        Ok(())
+    }
+}
+
+fn cipher<C: KeyInit>(key: &[u8]) -> Result<C, OpenError> {
+    C::new_from_slice(key).map_err(|_| OpenError::Invalid)
+}
+
+fn open_eax<C>(
+    key: &[u8],
+    nonce: &[u8],
+    data: &mut [u8],
+    tag: &[u8; TAG_SIZE],
+    cancelled: &impl Fn() -> bool,
+) -> Result<(), OpenError>
+where
+    C: KeyInit + BlockCipherEncrypt<BlockSize = U16> + Clone,
+{
+    let cipher = cipher::<C>(key)?;
+    let nonce = eax_mac(&cipher, 0, nonce, cancelled)?;
+    let header = eax_mac(&cipher, 1, &[], cancelled)?;
+    let mut actual = eax_mac(&cipher, 2, data, cancelled)?;
+    for index in 0..TAG_SIZE {
+        actual[index] ^= nonce[index] ^ header[index];
+    }
+    if !constant_time_eq(&actual, tag) {
+        return Err(OpenError::Integrity);
+    }
+    apply_ctr(&cipher, u128::from_be_bytes(nonce), data, cancelled)
+}
+
+fn eax_mac<C>(
+    cipher: &C,
+    domain: u8,
+    data: &[u8],
+    cancelled: &impl Fn() -> bool,
+) -> Result<[u8; TAG_SIZE], OpenError>
+where
+    C: BlockCipherEncrypt<BlockSize = U16> + Clone,
+{
+    let mut prefix = [0; TAG_SIZE];
+    prefix[TAG_SIZE - 1] = domain;
+    let mut mac = Cmac::<C>::inner_init(cipher.clone());
+    mac.update(&prefix);
+    for chunk in data.chunks(WORK_CHUNK) {
+        check_cancel(cancelled)?;
+        mac.update(chunk);
+    }
+    Ok(mac.finalize().into_bytes().into())
+}
+
+fn apply_ctr<C: BlockCipherEncrypt<BlockSize = U16>>(
+    cipher: &C,
+    mut counter: u128,
+    data: &mut [u8],
+    cancelled: &impl Fn() -> bool,
+) -> Result<(), OpenError> {
+    for chunk in data.chunks_mut(WORK_CHUNK) {
+        check_cancel(cancelled)?;
+        for piece in chunk.chunks_mut(TAG_SIZE) {
+            let mut mask = Zeroizing::new(Block::<C>::from(counter.to_be_bytes()));
+            cipher.encrypt_block(&mut mask);
+            for (byte, key) in piece.iter_mut().zip(mask.iter()) {
+                *byte ^= *key;
+            }
+            counter = counter.wrapping_add(1);
+        }
+    }
+    Ok(())
+}
