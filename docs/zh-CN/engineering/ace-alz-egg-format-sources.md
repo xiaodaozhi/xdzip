@@ -18,7 +18,7 @@
 - `alz.md` SHA-256 为 `CBD35E77AB53CFD08C0FF192FA2793438150E4935522608936B1A0942560E237`。
 - 资料定义 ALZ 和本地文件签名、可变宽度尺寸、CRC-32、UTF-8/CP949 名称、Store、原始 RFC 1951 Deflate 和 ALZ 改造的 BZip2 流，也定义 PKWARE 传统加密和分卷布局。
 
-ALZ 的 Store 和原始 Deflate 支持 ZipCrypto。codec、runtime、CLI 和关联入口均有自动化验证。改造 BZip2 和分卷须有独立完整样本及单独的资源验证。CC0 文档本身不能证明所有实现细节都没有第三方专利或商标义务。
+ALZ 的 Store、原始 Deflate 和 ALZ 改造 BZip2 支持 ZipCrypto。codec、runtime、CLI 和关联入口均有自动化验证。分卷须有独立完整样本及单独的资源验证。CC0 文档本身不能证明所有实现细节都没有第三方专利或商标义务。
 
 ## EGG
 

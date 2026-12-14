@@ -66,6 +66,6 @@ ARC usa `supported_content`: admissão física completa, decodificação real po
 
 BH usa `supported_content`: estrutura completa de membros `BH 05 07`, término de Deflate bruto do método 8, tamanho exato e CRC-32 obrigatório. Métodos desconhecidos, constantes inválidas, nomes suspeitos e perfis sem suporte permanecem visíveis, mas impedem sucesso completo. Veja o [contrato BH](bh-containers.md).
 
-ALZ aceita ZipCrypto com Store e Deflate bruto. [critérios de fonte ACE, ALZ e EGG](ace-alz-egg-format-sources.md)
+ALZ aceita ZipCrypto com Store, Deflate bruto e BZip2 modificado pelo ALZ. [critérios de fonte ACE, ALZ e EGG](ace-alz-egg-format-sources.md)
 
 EGG aceita Store, Deflate bruto, BZip2 e LZMA de bloco único em um volume não sólido, inclusive com ZipCrypto ou AES-128/256, LEA-128/256. [critérios de fonte ACE, ALZ e EGG](ace-alz-egg-format-sources.md)

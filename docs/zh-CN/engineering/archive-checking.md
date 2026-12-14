@@ -57,6 +57,6 @@ ARC 使用 `supported_content`，完整验证物理结构，通过旧/新 Store 
 
 BH 使用 `supported_content`，完整验证 `BH 05 07` 成员结构、方法 8 raw Deflate 结束、准确解码长度和必需 CRC-32。未知方法、固定字段错误、可疑名称和不支持配置仍保持可见，但会阻止整包检查成功，详见 [BH 契约](bh-containers.md)。
 
-ALZ 使用 `supported_content`。检查验证完整单卷结构、Store 或原始 Deflate 的结束、准确解码长度和 CRC-32，覆盖 ZipCrypto 成员。配置限制见 [ACE、ALZ 与 EGG 资料门槛](ace-alz-egg-format-sources.md)。
+ALZ 使用 `supported_content`。检查验证完整单卷结构、Store、原始 Deflate 和 ALZ 改造 BZip2 的结束、准确解码长度和 CRC-32，覆盖 ZipCrypto 成员。配置限制见 [ACE、ALZ 与 EGG 资料门槛](ace-alz-egg-format-sources.md)。
 
 EGG 支持非固实普通单卷中的单块 Store、原始 Deflate、BZip2 和 LZMA，含 ZipCrypto 及 AES-128／256、LEA-128／256 配置。 [ACE、ALZ 与 EGG 资料门槛](ace-alz-egg-format-sources.md)

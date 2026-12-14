@@ -160,7 +160,7 @@ pub(crate) fn crc_byte(crc: u32, byte: u8) -> u32 {
 struct Block {
     remaining: usize,
     cursor: usize,
-    expected_crc: u32,
+    expected_crc: Option<u32>,
     crc: u32,
     randomized: bool,
     random_count: u16,
@@ -218,7 +218,9 @@ impl Block {
             }
             break byte;
         };
-        self.crc = crc_byte(self.crc, byte);
+        if self.expected_crc.is_some() {
+            self.crc = crc_byte(self.crc, byte);
+        }
         Ok(Some(byte))
     }
 }
@@ -237,43 +239,62 @@ pub struct Bzip2Reader<R> {
     selectors: Vec<u8>,
     block: Option<Block>,
     expected: Option<u64>,
-    member: bool,
+    framing: Framing,
     decoded: u64,
     combined: u32,
     ended: bool,
     failed: bool,
 }
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Framing {
+    Bzip2,
+    Member,
+    Alz,
+}
+
 impl<R: Read> Bzip2Reader<R> {
     /// Read the four-byte BZhN header within the authorized packed range, then
     /// admit the actual level's full working memory before allocating it.
     /// Typed initialization I/O errors preserve their concrete error object.
     pub fn new(source: R, packed: u64, expected: u64, memory_limit: u64) -> io::Result<Self> {
-        Self::initialize(source, packed, Some(expected), memory_limit, false)
+        Self::initialize(source, packed, Some(expected), memory_limit, Framing::Bzip2)
     }
     /// Decode one complete member with an unknown output size, without
     /// consuming any following member/container byte. The caller should buffer
     /// the source, bound total output and drain to validated EOF before reuse.
     /// `packed_limit` bounds reads; it is not the member's declared length.
     pub fn new_member(source: R, packed_limit: u64, memory_limit: u64) -> io::Result<Self> {
-        Self::initialize(source, packed_limit, None, memory_limit, true)
+        Self::initialize(source, packed_limit, None, memory_limit, Framing::Member)
+    }
+    /// Decode ALZ method 1 using its DLZ framing and fixed 900,000-byte block limit.
+    /// The ALZ host verifies the member CRC-32 after decoding.
+    pub fn new_alz(source: R, packed: u64, expected: u64, memory_limit: u64) -> io::Result<Self> {
+        Self::initialize(source, packed, Some(expected), memory_limit, Framing::Alz)
     }
     fn initialize(
         source: R,
         packed: u64,
         expected: Option<u64>,
         memory_limit: u64,
-        member: bool,
+        framing: Framing,
     ) -> io::Result<Self> {
-        let mut input = if member {
+        let mut input = if framing == Framing::Member {
             Input::unbuffered(source, packed)
         } else {
             Input::new(source, packed)
         };
-        if input.byte(packed)? != b'B' || input.byte(packed)? != b'Z' || input.byte(packed)? != b'h'
-        {
-            return Err(invalid());
-        }
-        let level = input.byte(packed)?.checked_sub(b'0').ok_or_else(invalid)?;
+        let level = if framing == Framing::Alz {
+            9
+        } else {
+            if input.byte(packed)? != b'B'
+                || input.byte(packed)? != b'Z'
+                || input.byte(packed)? != b'h'
+            {
+                return Err(invalid());
+            }
+            input.byte(packed)?.checked_sub(b'0').ok_or_else(invalid)?
+        };
         if bzip2_memory_required(level)? > memory_limit {
             return Err(resource());
         }
@@ -289,7 +310,7 @@ impl<R: Read> Bzip2Reader<R> {
             selectors: filled(SELECTORS, 0)?,
             block: None,
             expected,
-            member,
+            framing,
             decoded: 0,
             combined: 0,
             ended: false,
@@ -307,7 +328,7 @@ impl<R: Read> Bzip2Reader<R> {
     /// Recover the exact source after a member reader reached validated EOF.
     /// Ordinary full-span readers, unfinished readers and failed readers refuse.
     pub fn into_member_source(self) -> io::Result<R> {
-        if !self.member || !self.ended || self.failed {
+        if self.framing != Framing::Member || !self.ended || self.failed {
             return Err(invalid());
         }
         self.bits.input.into_unbuffered()
@@ -367,23 +388,33 @@ impl<R: Read> Bzip2Reader<R> {
         })
     }
     fn load_block(&mut self) -> io::Result<()> {
-        let magic = self.bits.magic()?;
-        if magic == END_MAGIC {
-            if self.bits.take(32)? != self.combined
+        let alz = self.framing == Framing::Alz;
+        let (magic, block_magic, end_magic) = if alz {
+            (
+                u64::from(self.bits.take(32)?),
+                u64::from(u32::from_be_bytes(*b"DLZ\x01")),
+                u64::from(u32::from_be_bytes(*b"DLZ\x02")),
+            )
+        } else {
+            (self.bits.magic()?, BLOCK_MAGIC, END_MAGIC)
+        };
+        if magic == end_magic {
+            let member = self.framing == Framing::Member;
+            if (!alz && self.bits.take(32)? != self.combined)
                 || self.expected.is_some_and(|size| self.decoded != size)
-                || (!self.member && !self.bits.end())
-                || (self.member && self.bits.pending != 0)
+                || (!member && !self.bits.end())
+                || (member && self.bits.pending != 0)
             {
                 return Err(invalid());
             }
             self.ended = true;
             return Ok(());
         }
-        if magic != BLOCK_MAGIC || self.expected == Some(self.decoded) {
+        if magic != block_magic || self.expected == Some(self.decoded) {
             return Err(invalid());
         }
-        let expected_crc = self.bits.take(32)?;
-        let randomized = self.bits.take(1)? != 0;
+        let expected_crc = if alz { None } else { Some(self.bits.take(32)?) };
+        let randomized = !alz && self.bits.take(1)? != 0;
         let origin = self.bits.take(24)? as usize;
         if origin >= self.last.len() {
             return Err(invalid());
@@ -477,11 +508,13 @@ impl<R: Read> Bzip2Reader<R> {
                 if let Some(byte) = block.next(&self.last, &self.permutation)? {
                     return Ok(Some(byte));
                 }
-                let crc = !block.crc;
-                if crc != block.expected_crc {
-                    return Err(invalid());
+                if let Some(expected) = block.expected_crc {
+                    let crc = !block.crc;
+                    if crc != expected {
+                        return Err(invalid());
+                    }
+                    self.combined = self.combined.rotate_left(1) ^ crc;
                 }
-                self.combined = self.combined.rotate_left(1) ^ crc;
                 self.block = None;
             }
             self.load_block()?;

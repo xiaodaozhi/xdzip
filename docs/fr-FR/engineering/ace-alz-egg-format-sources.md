@@ -24,7 +24,7 @@ La documentation technique permet de définir les en-têtes de blocs, les CRC, l
 - SHA-256 de `alz.md` `CBD35E77AB53CFD08C0FF192FA2793438150E4935522608936B1A0942560E237`.
 - Le document spécifie les signatures ALZ et de fichiers locaux, les tailles de largeur variable, CRC-32, les noms UTF-8/CP949, Store, le Deflate brut de RFC 1951 et un flux BZip2 modifié par ALZ. Il décrit aussi le chiffrement traditionnel PKWARE et la disposition des volumes fractionnés.
 
-ALZ prend en charge ZipCrypto avec Store et Deflate brut. Des tests automatiques couvrent le codec, l’exécution, la CLI et les associations. BZip2 modifié et les volumes divisés exigent des exemples indépendants complets et des tests de ressources distincts. La licence CC0 du document ne suffit pas à établir l’absence d’obligations de tiers en matière de brevets ou de marques pour tous les détails d’implémentation.
+ALZ prend en charge ZipCrypto avec Store, Deflate brut et BZip2 modifié par ALZ. Des tests automatiques couvrent le codec, l’exécution, la CLI et les associations. Les volumes divisés exigent des exemples indépendants complets et des tests de ressources distincts. La licence CC0 du document ne suffit pas à établir l’absence d’obligations de tiers en matière de brevets ou de marques pour tous les détails d’implémentation.
 
 <a name="xdzip-egg"></a>
 

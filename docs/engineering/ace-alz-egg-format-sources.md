@@ -18,7 +18,7 @@ The technical record is enough to define block headers, CRCs, stored members and
 - `alz.md` SHA-256 `CBD35E77AB53CFD08C0FF192FA2793438150E4935522608936B1A0942560E237`.
 - The document specifies the ALZ and local-file signatures, variable-width sizes, CRC-32, UTF-8/CP949 names, Store, raw RFC 1951 Deflate and an ALZ-modified BZip2 stream. It also specifies PKWARE traditional encryption and split-volume layout.
 
-ALZ supports ZipCrypto with Store and raw Deflate. The codec, runtime, CLI and association paths are covered by automatic tests. Modified BZip2 and split volumes require independent complete samples and separate resource validation. A CC0 document does not by itself prove that every implementation detail is free of third-party patent or trademark obligations.
+ALZ supports ZipCrypto with Store, raw Deflate and ALZ-modified BZip2. The codec, runtime, CLI and association paths are covered by automatic tests. Split volumes require independent complete samples and separate resource validation. A CC0 document does not by itself prove that every implementation detail is free of third-party patent or trademark obligations.
 
 ## EGG
 

@@ -77,7 +77,7 @@ Consulta la tabla para saber si xdzip puede abrir, crear o modificar un archivo.
 | [ARJ](docs/es-ES/engineering/arj-streams.md) | Store y métodos 1–4, cabeceras verificadas y CRC-32 completo de los miembros, XOR | No compatible | No compatible |
 | [ARC](docs/es-ES/engineering/arc-streams.md) | Store antiguo y nuevo, métodos 3–9, estructura exacta y CRC-16 completo de los miembros | No compatible | No compatible |
 | [BH](docs/es-ES/engineering/bh-containers.md) | Miembros ordinarios `BH 05 07`, método 8 Deflate sin envoltura, tamaños exactos y CRC-32 | No compatible | No compatible |
-| [ALZ](docs/es-ES/engineering/ace-alz-egg-format-sources.md) | Miembros normales de un solo volumen con Store o Deflate sin envoltura, tamaños exactos y CRC-32, ZipCrypto | No compatible | No compatible |
+| [ALZ](docs/es-ES/engineering/ace-alz-egg-format-sources.md) | Miembros normales de un solo volumen con Store, Deflate sin envoltura y BZip2 modificado por ALZ, tamaños exactos y CRC-32, ZipCrypto | No compatible | No compatible |
 | [EGG](docs/es-ES/engineering/ace-alz-egg-format-sources.md) | EGG admite Store, Deflate sin envoltura, BZip2 y LZMA de un solo bloque en un volumen no sólido, incluso con ZipCrypto o AES-128/256, LEA-128/256. | No compatible | No compatible |
 | [PEA](docs/es-ES/engineering/disk-image-archive-format-sources.md) | PEA 1.x de volumen único, nombres UTF-8, archivos y carpetas PCOMPRESS0 almacenados sin cifrar. Sin comprobaciones de objetos, flujos ni volúmenes | No compatible | No compatible |
 | [Compound File (MSI)](docs/es-ES/engineering/wim-msi-installer-format-sources.md#xdzip-compound-file-and-msi) | Explora almacenamientos y extrae flujos sin interpretar. Comprueba la estructura y la legibilidad | No compatible | No compatible |

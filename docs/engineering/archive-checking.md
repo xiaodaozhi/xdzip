@@ -58,6 +58,6 @@ ARC uses `supported_content`: complete physical admission, actual decoding throu
 
 BH uses `supported_content`: complete `BH 05 07` member framing, method-8 raw Deflate termination, exact decoded size and required CRC-32. Unknown methods, invalid constants, suspicious names and unsupported profiles remain visible but block whole-archive success. See the [BH contract](bh-containers.md).
 
-ALZ uses `supported_content`. It verifies complete single-volume framing, Store or raw Deflate termination, exact decoded size and CRC-32, including ZipCrypto members. See the [ACE, ALZ and EGG source gates](ace-alz-egg-format-sources.md) for profile limits.
+ALZ uses `supported_content`. It verifies complete single-volume framing, Store, raw Deflate and ALZ-modified BZip2 termination, exact decoded size and CRC-32, including ZipCrypto members. See the [ACE, ALZ and EGG source gates](ace-alz-egg-format-sources.md) for profile limits.
 
 EGG reads single-block Store, raw Deflate, BZip2, and LZMA in non-solid single-volume archives, including ZipCrypto and AES-128/256, LEA-128/256 profiles. [ACE, ALZ and EGG source gates](ace-alz-egg-format-sources.md)

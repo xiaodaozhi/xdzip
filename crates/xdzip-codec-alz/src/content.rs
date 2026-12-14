@@ -75,10 +75,11 @@ impl<'a> Reader<'a> {
                 packed_size: record.packed_size,
                 size: record.size,
                 crc32: record.crc32,
-                method: if record.method == 0 {
-                    Method::Store
-                } else {
-                    Method::Deflate
+                method: match record.method {
+                    0 => Method::Store,
+                    1 => Method::AlzBzip2,
+                    2 => Method::Deflate,
+                    _ => return Err(DecodeError::Unsupported),
                 },
             };
             Ok((member, cipher))

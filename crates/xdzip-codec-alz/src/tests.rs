@@ -119,6 +119,51 @@ fn unknown_method_is_visible_but_not_extractable() {
 }
 
 #[test]
+fn modified_bzip2_reads_both_blocks_and_validates_the_alz_crc_and_end_marker() {
+    let fixture = include_bytes!("../../../tests/fixtures/alz/bzip2.alz");
+    let cancel = Cancellation::default();
+    let limits = ScanLimits::default();
+    let index = inspect(&mut Cursor::new(fixture), &cancel, limits).unwrap();
+    let expected: Vec<_> = (0..=255)
+        .cycle()
+        .take(256 * 19)
+        .chain(b"ALZ modified BZip2 block\0".repeat(213))
+        .collect();
+    let decode = |bytes: &[u8], at: usize, password| {
+        let rows = AlzCodec
+            .scan(&mut Cursor::new(bytes), &cancel, limits)
+            .unwrap();
+        assert!(
+            rows.iter()
+                .all(|row| row.payload_supported() && row.method == 1)
+        );
+        let mut source = Cursor::new(bytes);
+        let mut reader = AlzCodec.open_payload(&mut source, &rows, &cancel).unwrap();
+        let mut sink = Sink::default();
+        reader.decode_with_password(&rows[at], &mut sink, &cancel, password)?;
+        Ok(sink.0)
+    };
+    assert_eq!(decode(fixture, 0, None).unwrap(), expected);
+    assert_eq!(
+        decode(fixture, 1, Some("fixture-password")).unwrap(),
+        expected
+    );
+    assert_eq!(decode(fixture, 1, None), Err(DecodeError::PasswordRequired));
+    assert!(matches!(
+        decode(fixture, 1, Some("incorrect")),
+        Err(DecodeError::WrongPassword | DecodeError::PasswordOrIntegrity)
+    ));
+
+    let record = &index.records[0];
+    let mut mutated = *fixture;
+    mutated[record.header_offset as usize + 15] ^= 1;
+    assert_eq!(decode(&mutated, 0, None), Err(DecodeError::Integrity));
+    mutated = *fixture;
+    mutated[(record.payload_offset + record.packed_size - 3) as usize] ^= 1;
+    assert_eq!(decode(&mutated, 0, None), Err(DecodeError::Integrity));
+}
+
+#[test]
 fn rejects_wrong_header_constants_and_crc() {
     let mut bytes = archive(&[(b"bad", b"body", 2)]);
     bytes[0] ^= 1;

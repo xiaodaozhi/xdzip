@@ -66,6 +66,6 @@ ARC は `supported_content` を使い、完全な物理受け入れ、旧・新 
 
 BH は `supported_content` を使い、完全な `BH 05 07` メンバー構造、方式 8 の生 Deflate 終端、正確なデコードサイズ、必須 CRC-32 を検証します。未知の方式、不正な定数、疑わしい名前、未対応プロファイルは表示されますが全体成功を妨げます。[BH 契約](bh-containers.md)を参照してください。
 
-ALZ の Store と raw Deflate は ZipCrypto に対応します。 [ACE、ALZ、EGG のソース条件](ace-alz-egg-format-sources.md)
+ALZ の Store、raw Deflate と ALZ 版 BZip2 は ZipCrypto に対応します。 [ACE、ALZ、EGG のソース条件](ace-alz-egg-format-sources.md)
 
 EGG は非ソリッドの単一ボリュームで、単一ブロックの Store、raw Deflate、BZip2、LZMA を ZipCrypto および AES-128/256, LEA-128/256 とともに読み取れます。 [ACE、ALZ、EGG のソース条件](ace-alz-egg-format-sources.md)

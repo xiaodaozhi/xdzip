@@ -124,6 +124,8 @@ pub enum Method {
     Deflate,
     /// Standard BZip2 framing.
     Bzip2,
+    /// ALZ's DLZ block framing with member-level CRC verification.
+    AlzBzip2,
     /// EGG's four reserved bytes, five LZMA properties and sized raw stream.
     EggLzma,
 }
@@ -264,6 +266,11 @@ impl<'a> MemberReader<'a> {
             }
             Method::Bzip2 => {
                 let reader = Bzip2Reader::new(span, member.packed_size, member.size, 128 << 20)
+                    .map_err(io_error)?;
+                drain(reader, self.opened, task, member.size, sink)?
+            }
+            Method::AlzBzip2 => {
+                let reader = Bzip2Reader::new_alz(span, member.packed_size, member.size, 128 << 20)
                     .map_err(io_error)?;
                 drain(reader, self.opened, task, member.size, sink)?
             }

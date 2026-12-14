@@ -26,7 +26,7 @@ pub struct Record {
 }
 impl Record {
     pub fn payload_supported(&self) -> bool {
-        !self.directory && matches!(self.method, 0 | 2)
+        !self.directory && matches!(self.method, 0..=2)
     }
 }
 

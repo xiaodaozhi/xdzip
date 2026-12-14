@@ -406,7 +406,7 @@ impl Entry {
                 !self.warning
                     && !self.link
                     && (!self.encrypted || self.password_supported)
-                    && matches!(self.method, 0 | 2)
+                    && matches!(self.method, 0..=2)
             }
             Format::Egg => {
                 !self.warning

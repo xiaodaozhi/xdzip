@@ -66,6 +66,6 @@ ARC verwendet `supported_content`: vollständige physische Zulassung, tatsächli
 
 BH verwendet `supported_content`: vollständige `BH 05 07`-Mitgliedsstruktur, Ende von rohem Deflate der Methode 8, exakte decodierte Größe und verpflichtendes CRC-32. Unbekannte Methoden, ungültige Konstanten, verdächtige Namen und nicht unterstützte Profile bleiben sichtbar, verhindern aber Gesamterfolg. Siehe [BH-Vertrag](bh-containers.md).
 
-ALZ unterstützt ZipCrypto mit Store und Raw Deflate. [Quellbedingungen für ACE, ALZ und EGG](ace-alz-egg-format-sources.md)
+ALZ unterstützt ZipCrypto mit Store, Raw Deflate und ALZ-spezifisches BZip2. [Quellbedingungen für ACE, ALZ und EGG](ace-alz-egg-format-sources.md)
 
 EGG unterstützt Store, Raw Deflate, BZip2 und LZMA mit einem Block in einem einzelnen, nicht soliden Archiv, auch mit ZipCrypto und AES-128/256, LEA-128/256. [Quellbedingungen für ACE, ALZ und EGG](ace-alz-egg-format-sources.md)

@@ -396,7 +396,7 @@
     {
       "id": "alz", "rust_variant": "Alz", "label": "ALZ", "container": "alz", "filters": [], "worker_id": null,
       "check_kind": "supported_content", "creation_levels": [],
-      "read_methods": ["store", "deflate"], "write_methods": [], "rewrite": false,
+      "read_methods": ["store", "deflate", "alz-bzip2"], "write_methods": [], "rewrite": false,
       "read_encryption": ["zipcrypto"], "write_encryption": [], "read_volumes": [], "write_volumes": [],
       "creation_suffixes": [], "shell_mime_types": [],
       "extensions": [

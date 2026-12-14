@@ -875,6 +875,7 @@ pub(super) static DESCRIPTORS: &[FormatDescriptor] = &[
         read_methods: &[
             "store",
             "deflate",
+            "alz-bzip2",
         ],
         write_methods: &[],
         read_encryption: &[

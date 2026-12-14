@@ -2396,6 +2396,7 @@ void BrowserController::receivePage(const xdzip::reader::Event &event) {
                           m_format == QStringLiteral("ZIP") ||
                           m_format == QStringLiteral("DEB");
         const bool egg = m_format == QStringLiteral("EGG");
+        const bool alz = m_format == QStringLiteral("ALZ");
         const bool textEnvelope =
             m_format == QStringLiteral("UU") || m_format == QStringLiteral("XXE");
         const bool unixCompress =
@@ -2431,6 +2432,8 @@ void BrowserController::receivePage(const xdzip::reader::Event &event) {
                             : egg && row.method == 1            ? QStringLiteral("Deflate")
                             : egg && row.method == 2            ? QStringLiteral("BZip2")
                             : egg && row.method == 4            ? QStringLiteral("LZMA")
+                            : alz && row.method == 1            ? QStringLiteral("BZip2")
+                            : alz && row.method == 2            ? QStringLiteral("Deflate")
                             : row.method == 1 && m_format == QStringLiteral("ZIP")
                                 ? QStringLiteral("Shrink")
                             : row.method >= 2 && row.method <= 5 && m_format == QStringLiteral("ZIP")

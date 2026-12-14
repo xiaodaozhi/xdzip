@@ -77,7 +77,7 @@ Microsoft Store 負責該渠道的更新，與 GitHub 獨立釋出。GitHub 版�
 | [ARJ](docs/zh-TW/engineering/arj-streams.md) | Store 和方法 1–4，完整頭部校驗及成員 CRC-32, XOR | 不支援 | 不支援 |
 | [ARC](docs/zh-TW/engineering/arc-streams.md) | 舊/新 Store 與方法 3–9，完整結構及成員 CRC-16 | 不支援 | 不支援 |
 | [BH](docs/zh-TW/engineering/bh-containers.md) | `BH 05 07` 普通成員、方法 8 raw Deflate、準確長度與 CRC-32 | 不支援 | 不支援 |
-| [ALZ](docs/zh-TW/engineering/ace-alz-egg-format-sources.md) | 普通單捲成員，支援 Store 或原始 Deflate，準確尺寸與 CRC-32, ZipCrypto | 不支援 | 不支援 |
+| [ALZ](docs/zh-TW/engineering/ace-alz-egg-format-sources.md) | 普通單捲成員，支援 Store、原始 Deflate 和 ALZ 改造 BZip2，準確尺寸與 CRC-32, ZipCrypto | 不支援 | 不支援 |
 | [EGG](docs/zh-TW/engineering/ace-alz-egg-format-sources.md) | EGG 支援非固實普通單卷中的單區塊 Store、原始 Deflate、BZip2 和 LZMA，含 ZipCrypto 及 AES-128／256、LEA-128／256。 | 不支援 | 不支援 |
 | [PEA](docs/zh-TW/engineering/disk-image-archive-format-sources.md) | PEA 1.x 單卷、UTF-8 名稱、無加密 PCOMPRESS0 儲存檔案與目錄，不含物件、流或卷校驗 | 不支援 | 不支援 |
 | [複合檔案（MSI）](docs/zh-TW/engineering/wim-msi-installer-format-sources.md#xdzip-compound-file-%E4%B8%8E-msi) | 瀏覽儲存目錄、提取原始資料流，檢查結構和可讀性 | 不支援 | 不支援 |
