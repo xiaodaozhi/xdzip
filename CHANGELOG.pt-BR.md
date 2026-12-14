@@ -8,6 +8,12 @@
 
 - Adicionar um SDK experimental independente e somente para leitura, com processamento limitado de CBOR, E/S controlada, duas implementações independentes do protocolo e uma verificação de isolamento que recusa execuções inseguras. As extensões de terceiros continuam desativadas no produto.
 
+## 0.3.11
+
+- Melhora as verificações de arquivos compactados, operações de arquivos, atualizações e tarefas da área de trabalho; corrige a resposta dos menus e o fechamento de janelas nativas; ajusta ícones e a exibição de arquivos ZIP autoextraíveis.
+
+Consulte as [notas de versão](release-notes/0.3.11.md) e a [versão no GitHub](https://github.com/xiaodaozhi/xdzip/releases/tag/v0.3.11) para plataformas, verificações e limitações conhecidas.
+
 ## 0.3.10
 
 - Adiciona editor de texto e visualizador de imagens integrados, com busca e substituição, navegação entre páginas, rotação, zoom, exportação e salvamento de entradas compatíveis no arquivo compactado.

@@ -8,6 +8,12 @@
 
 - Einen eigenständigen, schreibgeschützten SDK-Versuch mit begrenzter CBOR-Verarbeitung, kontrollierter Ein-/Ausgabe, zwei unabhängigen Protokollimplementierungen und einer Sandbox-Prüfung hinzufügen, die unsichere Ausführung ablehnt. Drittanbietererweiterungen bleiben im Produkt deaktiviert.
 
+## 0.3.11
+
+- Grenzprüfungen für Archive, Dateioperationen, Updates und Desktop-Aufgaben verbessert; Menüreaktionen und das Schließen nativer Fenster korrigiert; Symbole und die Anzeige selbstentpackender ZIP-Dateien angepasst.
+
+Plattformunterstützung, Prüfumfang und bekannte Einschränkungen stehen in den [Versionshinweisen](release-notes/0.3.11.md) und der [GitHub-Veröffentlichung](https://github.com/xiaodaozhi/xdzip/releases/tag/v0.3.11).
+
 ## 0.3.10
 
 - Integrierten Texteditor und Bildbetrachter ergänzt: Suchen und Ersetzen, Seitennavigation, Drehen, Zoomen, Exportieren und Zurückspeichern geeigneter Einträge ins Archiv.
