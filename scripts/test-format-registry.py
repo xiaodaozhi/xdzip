@@ -91,9 +91,10 @@ class RegistryTests(unittest.TestCase):
         self.assertEqual(set(declared), set(expected))
         self.assertEqual(len(declared), len(set(declared)))
 
-    def test_nsis_entry_is_metadata_only_and_never_an_association(self):
+    def test_nsis_entry_reads_supported_payloads_without_an_association(self):
         nsis = next(item for item in self.source['formats'] if item['id'] == 'nsis')
-        self.assertEqual(nsis['read_methods'], ['firstheader'])
+        self.assertEqual(nsis['read_methods'], ['firstheader', 'store', 'deflate', 'nsis-bzip2', 'lzma'])
+        self.assertEqual(nsis['check_kind'], 'format_declared_checks')
         self.assertEqual(nsis['write_methods'], [])
         self.assertFalse(nsis['rewrite'])
         self.assertEqual(nsis['shell_mime_types'], [])
@@ -148,8 +149,10 @@ class RegistryTests(unittest.TestCase):
 
     def test_check_strength_distinguishes_formats_without_content_checksums(self):
         by_id = {item['id']: item for item in self.source['formats']}
-        for identity in ['tar', 'lzma', 'tar-lzma', 'iso', 'udf', 'pea']:
+        for identity in ['tar', 'lzma', 'tar-lzma', 'iso', 'udf']:
             self.assertEqual(by_id[identity]['check_kind'], 'structure_and_readability')
+        for identity in ['nsis', 'pea']:
+            self.assertEqual(by_id[identity]['check_kind'], 'format_declared_checks')
         for identity in ['gzip', 'bzip2', 'tar-bzip2', 'lzip', 'tar-lzip']:
             self.assertEqual(by_id[identity]['check_kind'], 'supported_content')
         self.reject(lambda source: source['formats'][0].update(check_kind='unknown'))
