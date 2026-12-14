@@ -87,6 +87,7 @@ fn project(
         }
         rows.push(Entry {
             details: xdzip_codec_api::EntryDetails {
+                layout_digest: (record.blocks.len() > 1).then_some(index.metadata_digest),
                 encryption: record
                     .encryption
                     .as_ref()
@@ -98,7 +99,10 @@ fn project(
                 } else {
                     None
                 },
-                crc: record.has_block.then_some((record.crc32, 32)),
+                crc: match record.blocks.as_slice() {
+                    [block] => Some((block.crc32, 32)),
+                    _ => None,
+                },
                 attributes: record.attributes.map(|value| {
                     xdzip_codec_api::display_dos_attributes(
                         record.directory || value & 0x80 != 0,
@@ -120,7 +124,7 @@ fn project(
             size: record.size,
             size_known: true,
             packed_size: record.packed_size,
-            method: u16::from(record.method),
+            method: record.method,
             modified_dos: 0,
             encrypted: record.encrypted,
             password_supported: record.encryption.is_some() && record.payload_supported(),

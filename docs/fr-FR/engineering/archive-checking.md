@@ -68,4 +68,4 @@ BH utilise `supported_content` : structure complète des membres `BH 05 07`, fin
 
 ALZ prend en charge ZipCrypto avec Store, Deflate brut et BZip2 modifié par ALZ. [conditions de source ACE, ALZ et EGG](ace-alz-egg-format-sources.md)
 
-EGG prend en charge Store, Deflate brut, BZip2 et LZMA à bloc unique dans un volume non solide, y compris avec ZipCrypto ou AES-128/256, LEA-128/256. [conditions de source ACE, ALZ et EGG](ace-alz-egg-format-sources.md)
+EGG prend en charge Store, Deflate brut, BZip2 et LZMA en un ou plusieurs blocs dans un volume non solide, y compris avec ZipCrypto ou AES-128/256, LEA-128/256. [conditions de source ACE, ALZ et EGG](ace-alz-egg-format-sources.md)

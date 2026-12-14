@@ -9,3 +9,8 @@ ESTsoft's UnEGG reference module, called through its public password and extract
 The project-owned `bzip2.egg`, `lzma.egg`, and `aes-compressed.egg` inputs use Python's BZip2 and LZMA encoders and the plaintext `EGG compression method audit\n` repeated 128 times per member. The encrypted blocks reuse 7-Zip 26.06 WinZip AES-256 Store payloads around the compressed bytes. ESTsoft UnEGG independently extracted each specimen and the output matched the plaintext in full. The reference executable stays in the local toolchain.
 
 `scripts/generate-egg-lea-fixture.py` writes `lea.egg` with LEA-128 and LEA-256 members for Store, Deflate, BZip2, and LZMA. Each member contains `EGG LEA interoperability input.\n` repeated 64 times. The test password is `fixture-password`. [UnEgg at 9929009c](https://github.com/alkegi/unegg/tree/9929009ca4d010e8cd88bb796f7a1868162026d4) independently extracted and verified all eight plaintext files. The test package uses deterministic salts and remains separate from production encryption.
+
+`scripts/generate-egg-multiblock-fixture.py` builds `multiblock.egg` with
+Store, Deflate, BZip2, and LZMA blocks in each of two files.
+One file uses LEA-256 with a single ciphertext tag and the same fixture
+password. UnEgg at 9929009c extracted both files byte for byte.

@@ -29,8 +29,8 @@ impl Lea {
             _ => return Err(io::ErrorKind::InvalidData.into()),
         };
         let mut words = Zeroizing::new([0u32; 8]);
-        for (word, bytes) in words.iter_mut().zip(key.chunks_exact(4)) {
-            *word = u32::from_le_bytes(bytes.try_into().expect("four-byte key word"));
+        for (word, bytes) in words.iter_mut().zip(key.as_chunks::<4>().0) {
+            *word = u32::from_le_bytes(*bytes);
         }
         let mut keys = Zeroizing::new([[0u32; 6]; 32]);
         for (round, round_key) in keys[..rounds].iter_mut().enumerate() {
@@ -62,8 +62,8 @@ impl Lea {
 
     pub(super) fn encrypt_block(&self, block: &mut [u8; 16]) {
         let mut state = Zeroizing::new([0u32; 4]);
-        for (word, bytes) in state.iter_mut().zip(block.chunks_exact(4)) {
-            *word = u32::from_le_bytes(bytes.try_into().expect("four-byte state word"));
+        for (word, bytes) in state.iter_mut().zip(block.as_chunks::<4>().0) {
+            *word = u32::from_le_bytes(*bytes);
         }
         for key in &self.keys[..self.rounds] {
             let a = (state[0] ^ key[0])
@@ -80,8 +80,8 @@ impl Lea {
             state[1] = b;
             state[2] = c;
         }
-        for (bytes, word) in block.chunks_exact_mut(4).zip(state.iter()) {
-            bytes.copy_from_slice(&word.to_le_bytes());
+        for (bytes, word) in block.as_chunks_mut::<4>().0.iter_mut().zip(state.iter()) {
+            *bytes = word.to_le_bytes();
         }
     }
 }

@@ -58,7 +58,11 @@ impl<'a> Reader<'a> {
             if !record.payload_supported() {
                 return Err(DecodeError::Unsupported);
             }
-            if record.method == 0 && record.packed_size != record.size {
+            if record
+                .blocks
+                .iter()
+                .any(|block| block.method == 0 && block.packed_size != block.size)
+            {
                 return Err(DecodeError::Integrity);
             }
             let cipher = if let Some(profile) = &record.encryption {
@@ -93,20 +97,20 @@ impl<'a> Reader<'a> {
             Ok((record, cipher))
         })();
         match result {
-            Ok((record, cipher)) => self.payload.decode_encrypted(
-                Ok(Member {
-                    offset: record.payload_offset,
-                    packed_size: record.packed_size,
-                    size: record.size,
-                    crc32: record.crc32,
-                    method: match record.method {
+            Ok((record, cipher)) => self.payload.decode_encrypted_blocks(
+                Ok(record.blocks.iter().map(|block| Member {
+                    offset: block.offset,
+                    packed_size: u64::from(block.packed_size),
+                    size: u64::from(block.size),
+                    crc32: block.crc32,
+                    method: match block.method {
                         0 => Method::Store,
                         1 => Method::Deflate,
                         2 => Method::Bzip2,
                         4 => Method::EggLzma,
                         _ => unreachable!("physical methods have already been admitted"),
                     },
-                }),
+                })),
                 sink,
                 cancel,
                 cipher,

@@ -72,7 +72,7 @@ Microsoft Store 负责该渠道的更新，与 GitHub 独立发布。GitHub 版�
 | [ARC](docs/zh-CN/engineering/arc-streams.md) | 旧/新 Store 与方法 3–9，完整结构及成员 CRC-16 | 不支持 | 不支持 |
 | [BH](docs/zh-CN/engineering/bh-containers.md) | `BH 05 07` 普通成员、方法 8 raw Deflate、准确长度与 CRC-32 | 不支持 | 不支持 |
 | [ALZ](docs/zh-CN/engineering/ace-alz-egg-format-sources.md) | 普通单卷成员，支持 Store、原始 Deflate 和 ALZ 改造 BZip2，准确尺寸与 CRC-32, ZipCrypto | 不支持 | 不支持 |
-| [EGG](docs/zh-CN/engineering/ace-alz-egg-format-sources.md) | EGG 支持非固实普通单卷中的单块 Store、原始 Deflate、BZip2 和 LZMA，含 ZipCrypto 及 AES-128／256、LEA-128／256 配置。 | 不支持 | 不支持 |
+| [EGG](docs/zh-CN/engineering/ace-alz-egg-format-sources.md) | EGG 支持非固实普通单卷中的单块或多块 Store、原始 Deflate、BZip2 和 LZMA，含 ZipCrypto 及 AES-128／256、LEA-128／256 配置。 | 不支持 | 不支持 |
 | [PEA](docs/zh-CN/engineering/disk-image-archive-format-sources.md) | PEA 1.x 单卷、UTF-8 名称、无加密 PCOMPRESS0 存储文件与目录，不含对象、流或卷校验 | 不支持 | 不支持 |
 | [复合文件（MSI）](docs/zh-CN/engineering/wim-msi-installer-format-sources.md#compound-file-与-msi) | 浏览存储目录、提取原始数据流，检查结构和可读性 | 不支持 | 不支持 |
 | [NSIS（`.exe`）](docs/zh-CN/engineering/wim-msi-installer-format-sources.md#nsis-与其他-sfx) | 仅查看静态 `firstheader` 元数据。不支持解压或整包测试。 | 不支持 | 不支持 |

@@ -46,6 +46,7 @@
     "entryView.previous": "上一頁",
     "entryView.next": "下一頁",
     "entryView.readFailed": "無法讀取此檔案。",
+    "archive.method.mixed": "混合壓縮方法",
     "entryView.mixed": "混合換行",
     "entryView.large": "檔案較大，目前為唯讀",
     "entryView.readOnly": "唯讀封存檔",

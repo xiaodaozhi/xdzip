@@ -46,6 +46,7 @@
     "entryView.previous": "이전 페이지",
     "entryView.next": "다음 페이지",
     "entryView.readFailed": "이 파일을 읽을 수 없습니다.",
+    "archive.method.mixed": "혼합 압축 방식",
     "entryView.mixed": "혼합 줄 바꿈",
     "entryView.large": "대용량 파일, 읽기 전용",
     "entryView.readOnly": "읽기 전용 압축 파일",

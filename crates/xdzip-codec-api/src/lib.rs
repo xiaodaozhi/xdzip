@@ -89,6 +89,9 @@ impl Cancellation {
 /// Default record/task admission; streaming ZIP indexing has a separate larger bound.
 pub const MAX_ENTRIES: usize = 100_000;
 
+/// EGG entry composed of blocks with different on-disk compression methods.
+pub const EGG_MIXED_METHOD: u16 = 256;
+
 /// Streaming ZIP metadata admission. Write/task limits remain independent.
 pub const MAX_INDEX_ENTRIES: usize = 1_000_000;
 
@@ -209,9 +212,11 @@ impl Format {
     }
 }
 
-/// Optional display-only metadata declared by a container, not a content verification.
+/// Optional container metadata. Declared fields do not verify content.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct EntryDetails {
+    /// Validated layout fingerprint when one logical entry spans multiple physical records.
+    pub layout_digest: Option<[u8; 32]>,
     /// Identified encryption algorithm, if the container exposes it.
     pub encryption: Option<String>,
     /// Compression method inside an encryption envelope whose marker is stored in `Entry::method`.
@@ -412,7 +417,7 @@ impl Entry {
                 !self.warning
                     && !self.link
                     && (!self.encrypted || self.password_supported)
-                    && matches!(self.method, 0..=2 | 4)
+                    && matches!(self.method, 0..=2 | 4 | EGG_MIXED_METHOD)
             }
             Format::Nsis => false,
             Format::AesCrypt

@@ -46,6 +46,7 @@
     "entryView.previous": "Vorherige Seite",
     "entryView.next": "Nächste Seite",
     "entryView.readFailed": "Diese Datei konnte nicht gelesen werden.",
+    "archive.method.mixed": "Gemischte Methoden",
     "entryView.mixed": "Gemischte Zeilenenden",
     "entryView.large": "Große Datei, schreibgeschützt",
     "entryView.readOnly": "Schreibgeschütztes Archiv",

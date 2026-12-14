@@ -1,0 +1,51 @@
+"""Generate a non-solid EGG fixture with plain and encrypted multi-block files."""
+
+import argparse
+import bz2
+from importlib import import_module
+import lzma
+from pathlib import Path
+import struct
+import zlib
+
+lea = import_module("generate-egg-lea-fixture")
+END = lea.END
+FIRST = bytes(range(251))
+SECOND = b"raw deflate block\0" * 37
+THIRD = b"BZip2 block\r\n" * 51
+FOURTH = b"LZMA block\xff" * 72
+
+
+def archive():
+    deflate = zlib.compressobj(wbits=-15)
+    alone = lzma.compress(FOURTH, format=lzma.FORMAT_ALONE)
+    blocks = [(0, FIRST, FIRST), (1, SECOND, deflate.compress(SECOND) + deflate.flush()),
+              (2, THIRD, bz2.compress(THIRD)), (4, FOURTH, bytes(4) + alone[:5] + alone[13:])]
+    data = bytearray(b"EGGA\0\1\1\0\0\0\0\0\0\0" + END)
+    for number, name, profile in [(0, b"plain.bin", 0), (1, b"encrypted.bin", 6)]:
+        packed = b"".join(packed for _, _, packed in blocks)
+        data += bytes.fromhex("e390850a") + struct.pack("<IQ", number, sum(len(p) for _, p, _ in blocks))
+        data += bytes.fromhex("ac91850a") + struct.pack("<BH", 0, len(name)) + name
+        if profile:
+            encryption, packed = lea.encrypted_body(name, 32, packed)
+            data += bytes.fromhex("0f47d108") + struct.pack("<BHB", 0, len(encryption)+1, profile)
+            data += encryption
+        data += END
+        offset = 0
+        for method, plain, payload in blocks:
+            size = len(payload)
+            data += bytes.fromhex("130cb502") + struct.pack("<BBIII", method, 0, len(plain), size, zlib.crc32(plain))
+            data += END + packed[offset:offset+size]
+            offset += size
+    return data + END
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("output", type=Path)
+    args = parser.parse_args()
+    args.output.write_bytes(archive())
+
+
+if __name__ == "__main__":
+    main()

@@ -37,7 +37,7 @@ ALZ 的 Store、原始 Deflate 和 ALZ 改造 BZip2 支援 ZipCrypto。codec、r
 
 UnEGG 許可寫明商業使用需要 ESTsoft 批准，模組可在非商業條件下使用和分發，並禁止用模組開發 EGG 壓縮器，同時保留 ESTsoft 的全部權利。因此只能把它作為測試參考，不能複製、連結或作為產品依賴。
 
-EGG 支援非固實普通單卷中的單區塊 Store、原始 Deflate、BZip2 和 LZMA，含 ZipCrypto 及 AES-128／256、LEA-128／256。 AZO、單一檔案多區塊、分卷和固實仍不支援。
+EGG 支援非固實普通單卷中的單區塊或多區塊 Store、原始 Deflate、BZip2 和 LZMA，含 ZipCrypto 及 AES-128／256、LEA-128／256。 AZO、分卷和固實仍不支援。
 
 ALZ 與 EGG 分別驗證容器標頭，並依各自的中繼資料快照確認實體項目。項目通過檢查後，Store 和原始 Deflate 共用有界讀取器，核對宣告的長度及 CRC-32，並累計各項目的輸入、解碼位元組與工作量。
 

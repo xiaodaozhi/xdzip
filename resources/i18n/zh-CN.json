@@ -46,6 +46,7 @@
     "entryView.previous": "上一页",
     "entryView.next": "下一页",
     "entryView.readFailed": "无法读取此文件。",
+    "archive.method.mixed": "混合压缩方法",
     "entryView.mixed": "混合换行",
     "entryView.large": "文件较大，当前为只读",
     "entryView.readOnly": "只读压缩包",

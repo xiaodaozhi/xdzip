@@ -1,9 +1,10 @@
 use std::io::{self, SeekFrom};
-use xdzip_codec_api::{Cancellation, ReadSource, ScanError, ScanLimits};
+use xdzip_codec_api::{Cancellation, EGG_MIXED_METHOD, ReadSource, ScanError, ScanLimits};
 use xdzip_codec_deflate_member::source_error;
 use xdzip_crypto::{SecretSha256, winzip_aes::Strength, zip_crypto::HEADER_LEN};
 
 const MAX_INPUT: u64 = 24 * 1024 * 1024 * 1024;
+const MAX_BLOCKS: usize = 200_000;
 const EGG_MAGIC: [u8; 4] = [0x45, 0x47, 0x47, 0x41];
 const END: [u8; 4] = [0x22, 0x82, 0xe2, 0x08];
 const FILE: [u8; 4] = [0xe3, 0x90, 0x85, 0x0a];
@@ -55,9 +56,8 @@ pub struct Record {
     pub payload_offset: u64,
     pub packed_size: u64,
     pub size: u64,
-    pub method: u8,
+    pub method: u16,
     pub raw_name: Vec<u8>,
-    pub crc32: u32,
     pub attributes: Option<u8>,
     /// Validated file-subheader range containing at least one comment.
     pub comment_region: Option<(u64, u64)>,
@@ -68,11 +68,11 @@ pub struct Record {
     pub(crate) encryption: Option<Encryption>,
     pub solid: bool,
     pub split: bool,
-    pub(crate) has_block: bool,
+    pub(crate) blocks: Vec<Block>,
 }
 impl Record {
     pub fn payload_supported(&self) -> bool {
-        (!self.directory || (!self.has_block && !self.encrypted))
+        (!self.directory || (self.blocks.is_empty() && !self.encrypted))
             && !self.link
             && !self.special_object
             && (!self.encrypted || self.encryption.is_some())
@@ -82,8 +82,19 @@ impl Record {
     }
 
     pub(crate) fn methods_supported(&self) -> bool {
-        matches!(self.method, 0..=2 | 4)
+        self.blocks
+            .iter()
+            .all(|block| matches!(block.method, 0..=2 | 4))
     }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct Block {
+    pub offset: u64,
+    pub packed_size: u32,
+    pub size: u32,
+    pub method: u8,
+    pub crc32: u32,
 }
 
 fn read_encryption(
@@ -377,6 +388,7 @@ pub fn inspect(
     }
     let mut records = Vec::new();
     let mut names = 0usize;
+    let mut block_count = 0;
     loop {
         input.read(at, &mut marker)?;
         if marker == END {
@@ -484,19 +496,22 @@ pub fn inspect(
         if names > limits.total_name_bytes.min(16 * 1024 * 1024) {
             return Err(ScanError::Limit);
         }
-        let mut has_block = false;
-        let mut method = 0u8;
+        let mut blocks = Vec::<Block>::new();
+        let mut method = 0u16;
         let mut packed_size = 0u64;
         let mut size_decoded = 0u64;
-        let mut crc32 = 0u32;
         let mut payload_offset = at;
         input.read(at, &mut marker)?;
-        if marker == BLOCK {
+        while marker == BLOCK {
+            if block_count == MAX_BLOCKS {
+                return Err(ScanError::Limit);
+            }
+            block_count += 1;
             let mut bh = [0u8; 14];
             input.read(at + 4, &mut bh)?;
             let block_method = bh[0];
-            let unpack = u64::from(dword(&bh[2..6]));
-            let pack = u64::from(dword(&bh[6..10]));
+            let unpack = dword(&bh[2..6]);
+            let pack = dword(&bh[6..10]);
             let block_crc = dword(&bh[10..14]);
             let mut end = [0u8; 4];
             input.read(at + 18, &mut end)?;
@@ -504,20 +519,35 @@ pub fn inspect(
                 return Err(ScanError::Invalid);
             }
             let data = at + 22;
-            if data.checked_add(pack).is_none_or(|end| end > size) {
+            if data
+                .checked_add(u64::from(pack))
+                .is_none_or(|end| end > size)
+            {
                 return Err(ScanError::Invalid);
             }
-            has_block = true;
-            method = block_method;
-            crc32 = block_crc;
-            payload_offset = data;
-            size_decoded = unpack;
-            packed_size = pack;
-            at = data + pack;
-            input.read(at, &mut marker)?;
-            if marker == BLOCK {
-                return Err(ScanError::Unsupported);
+            if blocks.is_empty() {
+                method = u16::from(block_method);
+                payload_offset = data;
+            } else if method != u16::from(block_method) {
+                method = EGG_MIXED_METHOD;
             }
+            size_decoded = size_decoded
+                .checked_add(u64::from(unpack))
+                .ok_or(ScanError::Limit)?;
+            if size_decoded > decoded_size {
+                return Err(ScanError::Invalid);
+            }
+            packed_size += u64::from(pack);
+            blocks.try_reserve(1).map_err(|_| ScanError::Limit)?;
+            blocks.push(Block {
+                offset: data,
+                packed_size: pack,
+                size: unpack,
+                method: block_method,
+                crc32: block_crc,
+            });
+            at = data + u64::from(pack);
+            input.read(at, &mut marker)?;
         }
         let link = attributes.is_some_and(|value| value & 8 != 0) || posix_kind == Some(0o120000);
         let special_object =
@@ -526,7 +556,7 @@ pub fn inspect(
             && !special_object
             && (attributes.is_some_and(|value| value & 0x80 != 0)
                 || posix_kind == Some(0o040000)
-                || (attributes.is_none() && posix_kind.is_none() && !has_block));
+                || (attributes.is_none() && posix_kind.is_none() && blocks.is_empty()));
         if decoded_size != size_decoded {
             return Err(ScanError::Invalid);
         }
@@ -540,7 +570,6 @@ pub fn inspect(
             size: size_decoded,
             method,
             raw_name,
-            crc32,
             attributes,
             comment_region,
             directory,
@@ -550,7 +579,7 @@ pub fn inspect(
             encryption: entry_encryption.filter(|_| !entry_encrypted),
             solid,
             split,
-            has_block,
+            blocks,
         });
     }
     if records.is_empty() {

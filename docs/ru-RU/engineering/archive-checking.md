@@ -68,4 +68,4 @@ BH использует `supported_content`: полная структура э�
 
 ALZ поддерживает ZipCrypto с методами Store, Deflate без обёртки и вариант BZip2 для ALZ. [условия источников ACE, ALZ и EGG](ace-alz-egg-format-sources.md)
 
-EGG поддерживает одноблочные Store, Deflate без обёртки, BZip2 и LZMA для однотомного архива без непрерывного сжатия, в том числе с ZipCrypto и AES-128/256, LEA-128/256. [условия источников ACE, ALZ и EGG](ace-alz-egg-format-sources.md)
+EGG поддерживает Store, Deflate без обёртки, BZip2 и LZMA с одним или несколькими блоками для однотомного архива без непрерывного сжатия, в том числе с ZipCrypto и AES-128/256, LEA-128/256. [условия источников ACE, ALZ и EGG](ace-alz-egg-format-sources.md)

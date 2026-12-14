@@ -46,6 +46,7 @@
     "entryView.previous": "Previous page",
     "entryView.next": "Next page",
     "entryView.readFailed": "Could not read this file.",
+    "archive.method.mixed": "Mixed methods",
     "entryView.mixed": "Mixed line endings",
     "entryView.large": "Large file, read-only",
     "entryView.readOnly": "Read-only archive",

@@ -46,6 +46,7 @@
     "entryView.previous": "Предыдущая страница",
     "entryView.next": "Следующая страница",
     "entryView.readFailed": "Не удалось прочитать этот файл.",
+    "archive.method.mixed": "Смешанные методы",
     "entryView.mixed": "Смешанные окончания строк",
     "entryView.large": "Большой файл, только чтение",
     "entryView.readOnly": "Архив только для чтения",

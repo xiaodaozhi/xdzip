@@ -5,7 +5,9 @@ use xdzip_codec_api::{
     Cancellation, ReadSource, ScanError,
     payload::{DecodeError, DecodedSink},
 };
-use xdzip_compression::{Bzip2Reader, Crc32, DeflateReader, LzmaReader};
+use xdzip_compression::{
+    Bzip2Reader, Crc32, DeflateReader, LzmaReader, bzip2_memory_required, lzma_memory_required,
+};
 use xdzip_crypto::{winzip_aes::AuthenticatedCtr, zip_crypto::ZipCrypto};
 
 const INPUT_LIMIT: u64 = 24 * 1024 * 1024 * 1024;
@@ -189,6 +191,17 @@ impl<'a> MemberReader<'a> {
         member: Result<Member, DecodeError>,
         sink: &mut dyn DecodedSink,
         task: &Cancellation,
+        cipher: Option<MemberCipher>,
+    ) -> Result<(), DecodeError> {
+        self.decode_encrypted_blocks(member.map(std::iter::once), sink, task, cipher)
+    }
+
+    /// Decode separate physical blocks with one continuous cipher and one final tag.
+    pub fn decode_encrypted_blocks(
+        &mut self,
+        blocks: Result<impl IntoIterator<Item = Member>, DecodeError>,
+        sink: &mut dyn DecodedSink,
+        task: &Cancellation,
         mut cipher: Option<MemberCipher>,
     ) -> Result<(), DecodeError> {
         if let Some(error) = self.failure {
@@ -197,7 +210,9 @@ impl<'a> MemberReader<'a> {
         let classic = matches!(cipher, Some(MemberCipher::ZipCrypto(_)));
         let result = (|| {
             check_cancel(self.opened, task).map_err(scan_error)?;
-            self.deliver(member?, sink, task, cipher.as_mut())?;
+            for block in blocks? {
+                self.deliver(block, sink, task, cipher.as_mut())?;
+            }
             if let Some(cipher) = cipher {
                 cipher.finish()?;
             }
@@ -226,9 +241,13 @@ impl<'a> MemberReader<'a> {
         if member.packed_size > self.input || member.size > self.decoded {
             return Err(DecodeError::Limit);
         }
-        let cost = member
-            .packed_size
-            .checked_add(member.size)
+        let initialization = match member.method {
+            Method::Bzip2 | Method::AlzBzip2 => bzip2_memory_required(9).map_err(io_error)?,
+            _ => 0,
+        };
+        let cost = initialization
+            .checked_add(member.packed_size)
+            .and_then(|cost| cost.checked_add(member.size))
             .and_then(|cost| {
                 cost.checked_add(if cipher.is_some() {
                     member.packed_size
@@ -282,6 +301,12 @@ impl<'a> MemberReader<'a> {
                     .ok_or(DecodeError::Integrity)?;
                 let mut header = [0u8; 9];
                 span.read_exact(&mut header).map_err(io_error)?;
+                let initialization = lzma_memory_required(&header[4..]).map_err(io_error)?;
+                self.work = self
+                    .work
+                    .checked_sub(initialization)
+                    .ok_or(DecodeError::Limit)?;
+                sink.charge_auxiliary(initialization)?;
                 let reader =
                     LzmaReader::new(span, packed, Some(member.size), &header[4..], 128 << 20)
                         .map_err(io_error)?;

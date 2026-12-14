@@ -68,4 +68,4 @@ BH usa `supported_content`: estructura completa de miembros `BH 05 07`, terminac
 
 ALZ admite ZipCrypto con Store, Deflate sin envoltura y BZip2 modificado por ALZ. [condiciones de fuentes ACE, ALZ y EGG](ace-alz-egg-format-sources.md)
 
-EGG admite Store, Deflate sin envoltura, BZip2 y LZMA de un solo bloque en un volumen no sólido, incluso con ZipCrypto o AES-128/256, LEA-128/256. [condiciones de fuentes ACE, ALZ y EGG](ace-alz-egg-format-sources.md)
+EGG admite Store, Deflate sin envoltura, BZip2 y LZMA con uno o varios bloques en un volumen no sólido, incluso con ZipCrypto o AES-128/256, LEA-128/256. [condiciones de fuentes ACE, ALZ y EGG](ace-alz-egg-format-sources.md)

@@ -12,6 +12,81 @@ const FILENAME_SIG: [u8; 4] = [0xac, 0x91, 0x85, 0x0a];
 const BLOCK_SIG: [u8; 4] = [0x13, 0x0c, 0xb5, 0x02];
 
 #[test]
+fn mixed_blocks_validate_crc_layout_and_the_complete_lea_ciphertext() {
+    let fixture = include_bytes!("../../../tests/fixtures/egg/multiblock.egg");
+    let cancel = Cancellation::default();
+    let limits = ScanLimits::default();
+    let index = inspect(&mut Cursor::new(fixture), &cancel, limits).unwrap();
+    let rows = EggCodec
+        .scan(&mut Cursor::new(fixture), &cancel, limits)
+        .unwrap();
+    assert_eq!(rows.len(), 2);
+    for row in &rows {
+        assert!(row.payload_supported());
+        assert_eq!(row.method, xdzip_codec_api::EGG_MIXED_METHOD);
+        assert_eq!(row.details.crc, None);
+    }
+    let expected: Vec<_> = (0..251)
+        .chain(b"raw deflate block\0".repeat(37))
+        .chain(b"BZip2 block\r\n".repeat(51))
+        .chain(b"LZMA block\xff".repeat(72))
+        .collect();
+    let decode = |bytes: &[u8], at: usize, password| {
+        let rows = EggCodec
+            .scan(&mut Cursor::new(bytes), &cancel, limits)
+            .unwrap();
+        let mut source = Cursor::new(bytes);
+        let mut reader = EggCodec.open_payload(&mut source, &rows, &cancel).unwrap();
+        let mut sink = Sink(Vec::new());
+        reader.decode_with_password(&rows[at], &mut sink, &cancel, password)?;
+        Ok(sink.0)
+    };
+    assert_eq!(decode(fixture, 0, None).unwrap(), expected);
+    assert_eq!(
+        decode(fixture, 1, Some("fixture-password")).unwrap(),
+        expected
+    );
+    assert_eq!(
+        decode(fixture, 1, Some("incorrect")),
+        Err(DecodeError::WrongPassword)
+    );
+
+    let mut damaged = *fixture;
+    damaged[index.records[1].payload_offset as usize - 27] ^= 1;
+    assert_eq!(
+        decode(&damaged, 1, Some("fixture-password")),
+        Err(DecodeError::Integrity)
+    );
+
+    let last = &index.records[0].blocks[3];
+    damaged = *fixture;
+    damaged[last.offset as usize - 8] ^= 1;
+    assert_eq!(decode(&damaged, 0, None), Err(DecodeError::Integrity));
+    assert!(matches!(
+        EggCodec.open_payload(&mut Cursor::new(damaged), &rows, &cancel),
+        Err(DecodeError::Integrity)
+    ));
+
+    damaged = *fixture;
+    damaged[last.offset as usize - 18] = 50;
+    let unsupported = EggCodec
+        .scan(&mut Cursor::new(damaged), &cancel, limits)
+        .unwrap();
+    assert!(!unsupported[0].payload_supported() && unsupported[1].payload_supported());
+    assert_eq!(
+        unsupported[0].details.rejection,
+        Some(xdzip_codec_api::EntryRejection::Method)
+    );
+
+    damaged = *fixture;
+    damaged[index.records[0].header_offset as usize + 8] ^= 1;
+    assert_eq!(
+        inspect(&mut Cursor::new(damaged), &cancel, limits),
+        Err(xdzip_codec_api::ScanError::Invalid)
+    );
+}
+
+#[test]
 fn lea_reference_members_validate_ciphertext_and_output_under_each_compression_method() {
     let fixture = include_bytes!("../../../tests/fixtures/egg/lea.egg");
     let cancel = Cancellation::default();

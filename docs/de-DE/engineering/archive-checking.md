@@ -68,4 +68,4 @@ BH verwendet `supported_content`: vollständige `BH 05 07`-Mitgliedsstruktur, En
 
 ALZ unterstützt ZipCrypto mit Store, Raw Deflate und ALZ-spezifisches BZip2. [Quellbedingungen für ACE, ALZ und EGG](ace-alz-egg-format-sources.md)
 
-EGG unterstützt Store, Raw Deflate, BZip2 und LZMA mit einem Block in einem einzelnen, nicht soliden Archiv, auch mit ZipCrypto und AES-128/256, LEA-128/256. [Quellbedingungen für ACE, ALZ und EGG](ace-alz-egg-format-sources.md)
+EGG unterstützt Store, Raw Deflate, BZip2 und LZMA mit einem oder mehreren Blöcken in einem einzelnen, nicht soliden Archiv, auch mit ZipCrypto und AES-128/256, LEA-128/256. [Quellbedingungen für ACE, ALZ und EGG](ace-alz-egg-format-sources.md)

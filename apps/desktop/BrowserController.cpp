@@ -2432,6 +2432,7 @@ void BrowserController::receivePage(const xdzip::reader::Event &event) {
                             : egg && row.method == 1            ? QStringLiteral("Deflate")
                             : egg && row.method == 2            ? QStringLiteral("BZip2")
                             : egg && row.method == 4            ? QStringLiteral("LZMA")
+                            : egg && row.method == 256          ? qtTrId("archive.method.mixed")
                             : alz && row.method == 1            ? QStringLiteral("BZip2")
                             : alz && row.method == 2            ? QStringLiteral("Deflate")
                             : row.method == 1 && m_format == QStringLiteral("ZIP")
