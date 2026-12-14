@@ -6,6 +6,7 @@
 //! to callers. No filesystem, process or archive authority is exposed here.
 
 mod blake;
+mod lea;
 mod sha256;
 mod sha512;
 pub mod winzip_aes;

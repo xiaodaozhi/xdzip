@@ -60,4 +60,4 @@ BH uses `supported_content`: complete `BH 05 07` member framing, method-8 raw De
 
 ALZ uses `supported_content`. It verifies complete single-volume framing, Store or raw Deflate termination, exact decoded size and CRC-32, including ZipCrypto members. See the [ACE, ALZ and EGG source gates](ace-alz-egg-format-sources.md) for profile limits.
 
-EGG reads single-block Store, raw Deflate, BZip2, and LZMA in non-solid single-volume archives, including ZipCrypto and AES-128/256 profiles. [ACE, ALZ and EGG source gates](ace-alz-egg-format-sources.md)
+EGG reads single-block Store, raw Deflate, BZip2, and LZMA in non-solid single-volume archives, including ZipCrypto and AES-128/256, LEA-128/256 profiles. [ACE, ALZ and EGG source gates](ace-alz-egg-format-sources.md)

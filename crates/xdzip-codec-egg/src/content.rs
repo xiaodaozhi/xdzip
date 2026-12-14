@@ -4,7 +4,7 @@ use xdzip_codec_api::{
     payload::{DecodeError, DecodedSink},
 };
 use xdzip_codec_deflate_member::{Member, MemberCipher, MemberReader, Method, scan_error};
-use xdzip_crypto::{winzip_aes::WinZipAes, zip_crypto::ZipCrypto};
+use xdzip_crypto::{winzip_aes::AuthenticatedCtr, zip_crypto::ZipCrypto};
 
 /// One frozen EGG container instance with cumulative input, work and output budgets.
 pub struct Reader<'a> {
@@ -68,24 +68,24 @@ impl<'a> Reader<'a> {
                         ZipCrypto::new(password.as_bytes(), *header, *verifier)
                             .ok_or(DecodeError::WrongPassword)?,
                     ),
-                    Encryption::Aes {
+                    Encryption::Authenticated {
+                        lea,
                         strength,
                         salt,
                         verifier,
                         tag,
-                    } => MemberCipher::Aes(
-                        Box::new(
-                            WinZipAes::open(
-                                *strength,
-                                password,
-                                &salt[..strength.salt_len()],
-                                *verifier,
-                            )
-                            .map_err(|_| DecodeError::Integrity)?
-                            .ok_or(DecodeError::WrongPassword)?,
-                        ),
-                        *tag,
-                    ),
+                    } => {
+                        let open = if *lea {
+                            AuthenticatedCtr::open_egg_lea
+                        } else {
+                            AuthenticatedCtr::open
+                        };
+                        let cipher =
+                            open(*strength, password, &salt[..strength.salt_len()], *verifier)
+                                .map_err(|_| DecodeError::Integrity)?
+                                .ok_or(DecodeError::WrongPassword)?;
+                        MemberCipher::Authenticated(Box::new(cipher), *tag)
+                    }
                 })
             } else {
                 None

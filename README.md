@@ -72,7 +72,7 @@ Use the table to check whether xdzip can open, create or edit an archive. “Mod
 | [ARC](docs/engineering/arc-streams.md) | Old/new Store and methods 3–9, exact framing and full member CRC-16 | Not supported | Not supported |
 | [BH](docs/engineering/bh-containers.md) | `BH 05 07` ordinary members, method 8 raw Deflate, exact sizes and CRC-32 | Not supported | Not supported |
 | [ALZ](docs/engineering/ace-alz-egg-format-sources.md) | Ordinary single-volume members using Store or raw Deflate, exact sizes and CRC-32, ZipCrypto | Not supported | Not supported |
-| [EGG](docs/engineering/ace-alz-egg-format-sources.md) | EGG reads single-block Store, raw Deflate, BZip2, and LZMA in non-solid single-volume archives, including ZipCrypto and AES-128/256 profiles. | Not supported | Not supported |
+| [EGG](docs/engineering/ace-alz-egg-format-sources.md) | EGG reads single-block Store, raw Deflate, BZip2, and LZMA in non-solid single-volume archives, including ZipCrypto and AES-128/256, LEA-128/256 profiles. | Not supported | Not supported |
 | [PEA](docs/engineering/disk-image-archive-format-sources.md) | PEA 1.x single-volume, UTF-8 names, unencrypted PCOMPRESS0 stored files/directories; no object, stream or volume checks | Not supported | Not supported |
 | [Compound File (MSI)](docs/engineering/wim-msi-installer-format-sources.md#compound-file-and-msi) | Browse storages and extract raw streams. Check structure and readability. | Not supported | Not supported |
 | [NSIS (`.exe`)](docs/engineering/wim-msi-installer-format-sources.md#nsis-and-other-sfx) | Static `firstheader` metadata only. Extraction and whole-archive testing are unavailable. | Not supported | Not supported |

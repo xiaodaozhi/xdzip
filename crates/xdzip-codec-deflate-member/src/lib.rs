@@ -6,7 +6,7 @@ use xdzip_codec_api::{
     payload::{DecodeError, DecodedSink},
 };
 use xdzip_compression::{Bzip2Reader, Crc32, DeflateReader, LzmaReader};
-use xdzip_crypto::{winzip_aes::WinZipAes, zip_crypto::ZipCrypto};
+use xdzip_crypto::{winzip_aes::AuthenticatedCtr, zip_crypto::ZipCrypto};
 
 const INPUT_LIMIT: u64 = 24 * 1024 * 1024 * 1024;
 const WORK_LIMIT: u64 = 96 * 1024 * 1024 * 1024;
@@ -58,12 +58,12 @@ struct Span<'a> {
     cipher: Option<&'a mut MemberCipher>,
 }
 
-/// A member's password state and, for AES, its expected ciphertext tag.
+/// A member's password state and any expected ciphertext tag.
 pub enum MemberCipher {
     /// Traditional encryption, checked by decoded length, termination and CRC.
     ZipCrypto(ZipCrypto),
     /// Authenticate the full ciphertext before declaring the member complete.
-    Aes(Box<WinZipAes>, [u8; 10]),
+    Authenticated(Box<AuthenticatedCtr>, [u8; 10]),
 }
 impl MemberCipher {
     fn decrypt(&mut self, bytes: &mut [u8]) -> io::Result<()> {
@@ -72,14 +72,14 @@ impl MemberCipher {
                 cipher.decrypt(bytes);
                 Ok(())
             }
-            Self::Aes(cipher, _) => cipher.decrypt(bytes),
+            Self::Authenticated(cipher, _) => cipher.decrypt(bytes),
         }
     }
 
     fn finish(self) -> Result<(), DecodeError> {
         match self {
             Self::ZipCrypto(_) => Ok(()),
-            Self::Aes(cipher, tag) => cipher.verify(&tag).map_err(io_error),
+            Self::Authenticated(cipher, tag) => cipher.verify(&tag).map_err(io_error),
         }
     }
 }

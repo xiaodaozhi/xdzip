@@ -21,7 +21,8 @@ const SKIP: [u8; 4] = [0x00, 0x00, 0xff, 0xff];
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum Encryption {
     ZipCrypto([u8; HEADER_LEN], u8),
-    Aes {
+    Authenticated {
+        lea: bool,
         strength: Strength,
         salt: [u8; 16],
         verifier: [u8; 2],
@@ -32,11 +33,18 @@ impl Encryption {
     pub(crate) fn name(&self) -> &'static str {
         match self {
             Self::ZipCrypto(..) => "ZipCrypto",
-            Self::Aes {
+            Self::Authenticated {
+                lea: false,
                 strength: Strength::Bits128,
                 ..
             } => "AES-128",
-            Self::Aes { .. } => "AES-256",
+            Self::Authenticated { lea: false, .. } => "AES-256",
+            Self::Authenticated {
+                lea: true,
+                strength: Strength::Bits128,
+                ..
+            } => "LEA-128",
+            Self::Authenticated { lea: true, .. } => "LEA-256",
         }
     }
 }
@@ -96,8 +104,8 @@ fn read_encryption(
         return Ok(Some(Encryption::ZipCrypto(header, data[16])));
     }
     let strength = match (data[0], length) {
-        (1, 21) => Strength::Bits128,
-        (2, 29) => Strength::Bits256,
+        (1 | 5, 21) => Strength::Bits128,
+        (2 | 6, 29) => Strength::Bits256,
         _ => return Ok(None),
     };
     let salt_end = 1 + strength.salt_len();
@@ -106,7 +114,8 @@ fn read_encryption(
     let verifier = [data[salt_end], data[salt_end + 1]];
     let mut tag = [0; 10];
     tag.copy_from_slice(&data[salt_end + 2..]);
-    Ok(Some(Encryption::Aes {
+    Ok(Some(Encryption::Authenticated {
+        lea: matches!(data[0], 5 | 6),
         strength,
         salt,
         verifier,

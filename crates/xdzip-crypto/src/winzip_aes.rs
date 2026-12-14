@@ -1,6 +1,7 @@
-//! AES-CTR and HMAC-SHA1 with the WinZip AE key derivation and counter.
-//! ZIP and EGG supply their own bounded ranges, verifier and tag framing.
+//! Authenticated CTR with the WinZip AE derivation. EGG LEA uses its own
+//! counter convention and shares the verifier and ciphertext authentication.
 
+use crate::lea::Lea;
 use aes::cipher::{BlockCipherEncrypt, KeyInit};
 use aes::{Aes128, Aes192, Aes256};
 use hmac::{Hmac, Mac};
@@ -33,19 +34,32 @@ enum Cipher {
     Bits128(Aes128),
     Bits192(Aes192),
     Bits256(Aes256),
+    Lea(Box<Lea>),
 }
 
 /// Stream state for a single file. The caller must verify the final tag.
-pub struct WinZipAes {
+pub struct AuthenticatedCtr {
     cipher: Cipher,
     mac: Hmac<Sha1>,
     next: u128,
     stream: Zeroizing<[u8; 16]>,
     used: usize,
 }
-impl WinZipAes {
+/// WinZip and EGG AES retain the WinZip key derivation and counter convention.
+pub type WinZipAes = AuthenticatedCtr;
+
+impl AuthenticatedCtr {
     /// Derive two keys and the password verifier for the given salt.
     pub fn new(strength: Strength, password: &str, salt: &[u8]) -> io::Result<(Self, [u8; 2])> {
+        Self::derive(strength, password, salt, false)
+    }
+
+    fn derive(
+        strength: Strength,
+        password: &str,
+        salt: &[u8],
+        lea: bool,
+    ) -> io::Result<(Self, [u8; 2])> {
         if salt.len() != strength.salt_len() {
             return Err(invalid("aes_salt_length"));
         }
@@ -54,12 +68,16 @@ impl WinZipAes {
         let mut keys = Zeroizing::new([0; 66]);
         pbkdf2::pbkdf2_hmac::<Sha1>(password.as_bytes(), salt, 1000, &mut keys[..mac_end + 2]);
         let key = &keys[..key_len];
-        let cipher = match strength {
-            Strength::Bits128 => Aes128::new_from_slice(key).map(Cipher::Bits128),
-            Strength::Bits192 => Aes192::new_from_slice(key).map(Cipher::Bits192),
-            Strength::Bits256 => Aes256::new_from_slice(key).map(Cipher::Bits256),
-        }
-        .map_err(|_| invalid("aes_key_length"))?;
+        let cipher = if lea {
+            Cipher::Lea(Box::new(Lea::new(key)?))
+        } else {
+            match strength {
+                Strength::Bits128 => Aes128::new_from_slice(key).map(Cipher::Bits128),
+                Strength::Bits192 => Aes192::new_from_slice(key).map(Cipher::Bits192),
+                Strength::Bits256 => Aes256::new_from_slice(key).map(Cipher::Bits256),
+            }
+            .map_err(|_| invalid("aes_key_length"))?
+        };
         let mac = <Hmac<Sha1> as hmac::KeyInit>::new_from_slice(&keys[key_len..mac_end])
             .map_err(|_| invalid("aes_authentication_key"))?;
         let verifier = [keys[mac_end], keys[mac_end + 1]];
@@ -67,7 +85,7 @@ impl WinZipAes {
             Self {
                 cipher,
                 mac,
-                next: 1,
+                next: u128::from(!lea),
                 stream: Zeroizing::new([0; 16]),
                 used: 16,
             },
@@ -86,6 +104,17 @@ impl WinZipAes {
         Ok(constant_time_eq::constant_time_eq(&derived, &verifier).then_some(state))
     }
 
+    /// Open an EGG LEA-128/256 stream, starting at a zero big-endian counter.
+    pub fn open_egg_lea(
+        strength: Strength,
+        password: &str,
+        salt: &[u8],
+        verifier: [u8; 2],
+    ) -> io::Result<Option<Self>> {
+        let (state, derived) = Self::derive(strength, password, salt, true)?;
+        Ok(constant_time_eq::constant_time_eq(&derived, &verifier).then_some(state))
+    }
+
     fn xor(&mut self, bytes: &mut [u8]) -> io::Result<()> {
         for byte in bytes {
             if self.used == 16 {
@@ -94,6 +123,11 @@ impl WinZipAes {
                     Cipher::Bits128(cipher) => cipher.encrypt_block(&mut block),
                     Cipher::Bits192(cipher) => cipher.encrypt_block(&mut block),
                     Cipher::Bits256(cipher) => cipher.encrypt_block(&mut block),
+                    Cipher::Lea(cipher) => {
+                        let mut counter = Zeroizing::new(self.next.to_be_bytes());
+                        cipher.encrypt_block(&mut counter);
+                        block.copy_from_slice(counter.as_ref());
+                    }
                 }
                 self.stream.copy_from_slice(&block);
                 block.as_mut_slice().zeroize();

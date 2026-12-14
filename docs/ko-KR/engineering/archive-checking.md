@@ -68,4 +68,4 @@ BH는 `supported_content`를 사용합니다. 완전한 `BH 05 07` 멤버 구조
 
 ALZ는 `supported_content`를 사용합니다. 완전한 단일 볼륨 구조, Store 또는 원시 Deflate 페이로드 종료, 정확한 디코딩 크기와 필수 CRC-32를 검증합니다. 암호화, 디스크립터, 수정된 BZip2, 분할과 알 수 없는 방식의 레코드는 보이지만 전체 성공을 막습니다. [ACE, ALZ, EGG 소스 기준](ace-alz-egg-format-sources.md)을 참고하세요.
 
-EGG는 비솔리드 단일 볼륨의 단일 블록 Store, raw Deflate, BZip2, LZMA와 ZipCrypto 및 AES-128/256을 지원합니다. [ACE, ALZ, EGG 소스 기준](ace-alz-egg-format-sources.md)
+EGG는 비솔리드 단일 볼륨의 단일 블록 Store, raw Deflate, BZip2, LZMA와 ZipCrypto 및 AES-128/256, LEA-128/256을 지원합니다. [ACE, ALZ, EGG 소스 기준](ace-alz-egg-format-sources.md)

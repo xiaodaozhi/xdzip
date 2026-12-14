@@ -67,4 +67,4 @@ BH 使用 `supported_content`，完整驗證 `BH 05 07` 成員結構、方法 8 
 
 ALZ 的 Store 和原始 Deflate 支援 ZipCrypto。 [ACE、ALZ 與 EGG 資料門檻](ace-alz-egg-format-sources.md)
 
-EGG 支援非固實普通單卷中的單區塊 Store、原始 Deflate、BZip2 和 LZMA，含 ZipCrypto 及 AES-128／256。 [ACE、ALZ 與 EGG 資料門檻](ace-alz-egg-format-sources.md)
+EGG 支援非固實普通單卷中的單區塊 Store、原始 Deflate、BZip2 和 LZMA，含 ZipCrypto 及 AES-128／256、LEA-128／256。 [ACE、ALZ 與 EGG 資料門檻](ace-alz-egg-format-sources.md)

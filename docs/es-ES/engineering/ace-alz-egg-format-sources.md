@@ -37,7 +37,7 @@ ALZ admite ZipCrypto con Store y Deflate sin envoltura. Las pruebas automáticas
 
 La licencia de UnEGG exige autorización de ESTsoft para el uso comercial, restringe la redistribución a fines no comerciales y prohíbe usar el módulo para desarrollar un compresor EGG. ESTsoft se reserva todos los derechos. Por ello, el módulo solo sirve como referencia de pruebas. No se puede copiar, enlazar ni incluir como dependencia del producto.
 
-EGG admite Store, Deflate sin envoltura, BZip2 y LZMA de un solo bloque en un volumen no sólido, incluso con ZipCrypto o AES-128/256. LEA, AZO, varios bloques por archivo, volúmenes divididos y archivos sólidos quedan fuera de este perfil.
+EGG admite Store, Deflate sin envoltura, BZip2 y LZMA de un solo bloque en un volumen no sólido, incluso con ZipCrypto o AES-128/256, LEA-128/256. AZO, varios bloques por archivo, volúmenes divididos y archivos sólidos quedan fuera de este perfil.
 
 ALZ y EGG validan por separado las cabeceras del contenedor y cotejan las entradas físicas con sus respectivas instantáneas de metadatos. Una vez admitida la entrada, ambos usan el mismo lector acotado para Store y Deflate sin envoltura. El lector comprueba la longitud declarada y el CRC-32 y contabiliza la entrada, los bytes decodificados y el trabajo acumulado.
 

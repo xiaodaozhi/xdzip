@@ -584,6 +584,8 @@ Windows、Linux 及其他非 macOS 平台的托盘须在支持的显示尺寸下
 
 验证旧 ZIP 方法 1–6 和 10 的列表显示及完整解压字节，覆盖 Shrink 码宽变更与部分清表、Reduce 四种因子、Implode 两种窗口与两种字面量模式，以及 DCL 的两种字面量模式和结束码。压缩范围被截断时必须拒绝发布相应条目。
 
+验证 EGG LEA-128 和 LEA-256 的文件名、加密方式显示、密码重试、解码长度、块 CRC 和密文认证码，覆盖 Store、Deflate、BZip2 和 LZMA。正确密码的输出与独立参考工具逐字节一致。错误密码或认证码损坏时不得留下输出。
+
 **FORMAT-EGG：** 验证 EGG 前缀、文件／子头／块／结束签名，UTF-8 文件名扩展字段，非固实普通单卷准入，Store、原始 Deflate、BZip2 和 LZMA 块尺寸、准确块结束、CRC-32 及重复物理身份。覆盖未支持的加密、分卷、固实、AZO 和未知方法可见但无载荷权限，多块拒绝、块越界、截断、来源变化、取消、累计输入／工作／输出限额和冻结元数据。产品 runtime、CLI、关联候选和双语登记检查与原始 codec 测试分开，未支持的加密、分卷、固实、AZO 和创建仍不在准入范围。详见 [ACE、ALZ 与 EGG 资料门槛](../../../docs/zh-CN/engineering/ace-alz-egg-format-sources.md)。
 
 **FORMAT-CFB：** 验证 CFB 3.0 和 4.0 头部，包括 512 字节和 4096 字节扇区基址、FAT/DIFAT 分配、目录树顺序、mini-stream 与普通流跨度、物理重复身份、环、源快照和取消。使用真实 MSI 形态的 CFB 输入通过 runtime 和 CLI 列举，同时保持 MSI 表解释、内嵌 CAB 展开、变换、自定义动作、安装和回写在契约之外。特殊元数据流保持可见但没有载荷权限，绝不运行安装器或提取出的可执行文件。详见 [M9 候选资料门槛](../../../docs/zh-CN/engineering/wim-msi-installer-format-sources.md)。

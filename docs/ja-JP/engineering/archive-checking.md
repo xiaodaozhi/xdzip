@@ -68,4 +68,4 @@ BH は `supported_content` を使い、完全な `BH 05 07` メンバー構造�
 
 ALZ の Store と raw Deflate は ZipCrypto に対応します。 [ACE、ALZ、EGG のソース条件](ace-alz-egg-format-sources.md)
 
-EGG は非ソリッドの単一ボリュームで、単一ブロックの Store、raw Deflate、BZip2、LZMA を ZipCrypto および AES-128/256 とともに読み取れます。 [ACE、ALZ、EGG のソース条件](ace-alz-egg-format-sources.md)
+EGG は非ソリッドの単一ボリュームで、単一ブロックの Store、raw Deflate、BZip2、LZMA を ZipCrypto および AES-128/256, LEA-128/256 とともに読み取れます。 [ACE、ALZ、EGG のソース条件](ace-alz-egg-format-sources.md)

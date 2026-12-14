@@ -12,6 +12,55 @@ const FILENAME_SIG: [u8; 4] = [0xac, 0x91, 0x85, 0x0a];
 const BLOCK_SIG: [u8; 4] = [0x13, 0x0c, 0xb5, 0x02];
 
 #[test]
+fn lea_reference_members_validate_ciphertext_and_output_under_each_compression_method() {
+    let fixture = include_bytes!("../../../tests/fixtures/egg/lea.egg");
+    let cancel = Cancellation::default();
+    let mut source = Cursor::new(fixture);
+    let rows = EggCodec
+        .scan(&mut source, &cancel, ScanLimits::default())
+        .unwrap();
+    let index = inspect(&mut source, &cancel, ScanLimits::default()).unwrap();
+    let mut reader = EggCodec.open_payload(&mut source, &rows, &cancel).unwrap();
+    assert_eq!(rows.len(), 8);
+    for (at, row) in rows.iter().enumerate() {
+        assert!(row.encrypted && row.payload_supported());
+        assert_eq!(row.method, [0, 1, 2, 4][at % 4]);
+        assert_eq!(
+            row.details.encryption.as_deref(),
+            Some(["LEA-128", "LEA-256"][at / 4])
+        );
+        let mut sink = Sink(Vec::new());
+        assert_eq!(
+            reader.decode(row, &mut sink, &cancel),
+            Err(DecodeError::PasswordRequired)
+        );
+        assert_eq!(
+            reader.decode_with_password(row, &mut sink, &cancel, Some("wrong-password")),
+            Err(DecodeError::WrongPassword)
+        );
+        assert!(sink.0.is_empty());
+        reader
+            .decode_with_password(row, &mut sink, &cancel, Some("fixture-password"))
+            .unwrap();
+        assert_eq!(sink.0, b"EGG LEA interoperability input.\n".repeat(64));
+
+        let mut damaged = *fixture;
+        damaged[index.records[at].payload_offset as usize - 27] ^= 1;
+        let mut invalid = Cursor::new(damaged);
+        let mut reader = EggCodec.open_payload(&mut invalid, &rows, &cancel).unwrap();
+        assert_eq!(
+            reader.decode_with_password(
+                row,
+                &mut Sink(Vec::new()),
+                &cancel,
+                Some("fixture-password")
+            ),
+            Err(DecodeError::Integrity)
+        );
+    }
+}
+
+#[test]
 fn reference_bzip2_and_lzma_members_match_their_original_contents() {
     for (method, bytes) in [
         (

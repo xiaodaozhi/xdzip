@@ -909,6 +909,8 @@ pub(super) static DESCRIPTORS: &[FormatDescriptor] = &[
             "zipcrypto",
             "aes128",
             "aes256",
+            "lea128",
+            "lea256",
         ],
         write_encryption: &[],
         read_volumes: &[],
