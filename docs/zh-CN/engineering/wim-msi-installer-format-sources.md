@@ -26,7 +26,7 @@
 - NSIS 文件是带脚本和内嵌载荷语义的可执行安装器。解析器必须停留在执行边界之下，限制头部和载荷跨度，并把压缩方法与安装器行为分开。
 - 公开源码定义了固定的 `firstheader` 记录：`flags`、`0xDEADBEEF`、`NullsoftInstallSystem` 签名字、`length_of_header` 和 `length_of_all_following_data`。静态读取器可以在不打开 PE stub 的情况下定位并验证它，但仍需要独立的压缩头部模型和完整自有安装器样本。
 
-NSIS **已按只读静态元数据配置准入**。codec 只扫描有界 PE overlay 中按 512 字节对齐的记录，接受已记录的两个 `firstheader` 魔数，限制 flags 和长度，并要求声明的后续区间落在输入的物理范围内，然后发布一个 `NSIS/firstheader` 元数据行。不解压安装器头部，也不暴露任何载荷字节。登记的 `.exe` 故意不参与拖放和系统关联，仍以内容识别为准。解析器独立于 Qt 和安装器执行 API，绝不运行 PE stub、脚本、自定义页面、插件或提取出的载荷。其他 SFX 仍只能在内部归档通过内容验证时作为别名处理。
+XDZip 读取标准 NSIS 3 Unicode 安装包中的普通文件记录，支持 Store、Deflate、NSIS BZip2 和 LZMA，也支持后三种方法的固实归档。读取时核对实际字节范围及安装包声明的 CRC。归档路径来自 `$INSTDIR` 下的字面名称，无法确定的输出路径使用 `NSIS/entries` 下的编号名称。其他布局可显示有界的 `NSIS/firstheader` 元数据。静态解压的输入预算为 64 MiB，解码数据预算为 128 MiB。安装器代码和包内文件均按数据处理。可通过文件选择器或命令行打开安装包。
 
 ## 准入门槛
 

@@ -81,7 +81,7 @@ Microsoft Store 版は GitHub とは別に公開され、更新は Microsoft Sto
 | [EGG](docs/ja-JP/engineering/ace-alz-egg-format-sources.md) | EGG は非ソリッドのアーカイブで、単一または複数ブロックの Store、raw Deflate、BZip2、AZO、LZMA を ZipCrypto および AES-128/256, LEA-128/256 とともに読み取れます。同じディレクトリーにある EGG 分割アーカイブは、どのボリュームからでも開けます。XDZip はヘッダーの ID で各ボリュームを連結します。ソリッドグループも同じ圧縮方式と暗号化方式に対応し、暗号化されたすべての区間に同じパスワードが必要です。 | 非対応 | 非対応 |
 | [PEA](docs/ja-JP/engineering/disk-image-archive-format-sources.md) | PEA 1.x の単一ボリューム、UTF-8 の名前、PCOMPRESS0–3 に対応します。パスワード付きの AES、Twofish、Serpent の 128 ビットおよび 256 ビット EAX と AES-128 HMAC-SHA1 を読み取れます。三重 EAX は PBKDF2、scrypt、ハイブリッドの鍵導出にも対応します。 | 非対応 | 非対応 |
 | [Compound File (MSI)](docs/ja-JP/engineering/wim-msi-installer-format-sources.md#xdzip-compound-file-and-msi) | ストレージの閲覧、raw ストリームの展開。構造と読み取り可能性の検証 | 非対応 | 非対応 |
-| [NSIS（`.exe`）](docs/ja-JP/engineering/wim-msi-installer-format-sources.md#xdzip-nsis-and-other-sfx) | 静的な `firstheader` メタデータのみ。展開とアーカイブ全体の検証は利用不可 | 非対応 | 非対応 |
+| [NSIS（`.exe`）](docs/ja-JP/engineering/wim-msi-installer-format-sources.md#xdzip-nsis-and-other-sfx) | 対応する NSIS 3 Unicode インストーラー内の通常ファイルを閲覧、検証、展開できます。 | 非対応 | 非対応 |
 | ASAR | 格納されたファイルとディレクトリ、共有ペイロード範囲、宣言されたファイルとブロックの SHA-256 | 非対応 | 非対応 |
 | Z、TAR.Z（`.taz` を含む） | Unix compress の LZW、9–16 ビット辞書、対応する CLEAR とアラインメントのプロファイル | 非対応 | TAR.Z |
 | Brotli、TAR.BR | 通常の RFC 7932 ストリーム、10–24 ビットのウィンドウ、すべての静的辞書変換 | 非対応 | TAR.BR |
@@ -103,7 +103,7 @@ Microsoft Store 版は GitHub とは別に公開され、更新は Microsoft Sto
 - Z と TAR.Z は構造と読み取り可否を検証します。チェックサムはありません。単独の Z の作成と、壊れた旧形式ストリームの修復には対応しません。[Unix compress の仕様](docs/ja-JP/engineering/compress-streams.md)を参照してください。
 - UU/UUE と XXE はチェックサム無しで構造と読み取り可能性を検証します。ヘッダー内のパスやモードは、出力や実行の権限を与えません。GNU のエンコード済みファイル名と複数部分の修復は、対応する[テキストエンベロープのプロファイル](docs/ja-JP/engineering/text-envelopes.md)の範囲外です。
 - 読み取り専用の ASAR を開いたり展開したりしても、アプリは起動しません。外部の `unpacked` データと宣言されたリンクは表示されますが、処理の対象外です。隣接ディレクトリへのアクセスや実行属性の復元は行いません。任意のハッシュがある場合は破損を検出し、ハッシュがないレコードは構造と読み取り可能性だけを検証します。[ASAR の仕様](docs/ja-JP/engineering/asar-containers.md)を参照してください。
-- NSIS は、PE オーバーレイに上限内の有効な `firstheader` レコードがある場合のみ検出します。xdzip はその静的メタデータ行を表示します。PE スタブ、インストーラースクリプト、プラグイン、ペイロードを実行しません。インストーラーヘッダーの解凍やペイロードの展開も行いません。`.exe` はドラッグ＆ドロップとシェルの関連付けには表示されません。一般の実行ファイルを扱う機能ではありません。
+- 対応する NSIS インストーラーはファイル選択ダイアログから開きます。XDZip は収録ファイルをアーカイブデータとして読み取り、インストーラーの CRC があれば検証します。
 - LHA/LZH の作成には LH5、レベル 2 のヘッダー、UTF-8 の名前を使います。古い Windows ツールでは旧コードページで名前が表示される場合があります。条件を満たすレベル 2 のアーカイブは編集できます。旧形式の名前は区切り文字を解釈する前にデコードし、内容のデコード時に存在する CRC を検証します。CRC のない古い項目では構造と読み取り可否を検証します。パスワード、分割ボリューム、修復には対応していません。PMA は別の読み取り専用プロファイルです。[LHA の仕様](docs/ja-JP/engineering/lha-containers.md)を参照してください。
 - ARJ は読み取り専用です。バイナリと従来のテキストのメンバーは、OS による改行変換を行わず、CRC の対象になっているアーカイブのバイト列をそのまま返します。分割ボリューム、復旧またはセキュリティに関するプロファイル、リンク、特殊オブジェクトは対象外です。不明な方式は表示され、アーカイブ全体の検証は失敗します。
 - ARC は読み取り専用です。`xdzip test` または `xdzip extract` の `--password-stdin` で ASCII パスワード付き ARC Garble を読み取れます。パスワードなしでは通常の ARC として検証します。 [ARC](docs/ja-JP/engineering/arc-streams.md)

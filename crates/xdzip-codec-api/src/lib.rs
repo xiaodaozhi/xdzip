@@ -203,7 +203,7 @@ pub enum Format {
     Udf,
     /// Read-only PEA 1.x archives with PCOMPRESS0–3 and optional integrity controls.
     Pea,
-    /// NSIS executable installers, static firstheader metadata only.
+    /// NSIS executable installers read as static archive data.
     Nsis,
 }
 impl Format {
@@ -425,7 +425,7 @@ impl Entry {
                     && (!self.encrypted || self.password_supported)
                     && matches!(self.method, 0..=4 | EGG_MIXED_METHOD)
             }
-            Format::Nsis => false,
+            Format::Nsis => !self.warning && !self.link && !self.encrypted,
             Format::AesCrypt
             | Format::SevenZip
             | Format::Rar

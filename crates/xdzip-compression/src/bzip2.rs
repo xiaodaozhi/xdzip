@@ -251,6 +251,7 @@ enum Framing {
     Bzip2,
     Member,
     Alz,
+    Nsis,
 }
 
 impl<R: Read> Bzip2Reader<R> {
@@ -272,6 +273,11 @@ impl<R: Read> Bzip2Reader<R> {
     pub fn new_alz(source: R, packed: u64, expected: u64, memory_limit: u64) -> io::Result<Self> {
         Self::initialize(source, packed, Some(expected), memory_limit, Framing::Alz)
     }
+    /// Decode the NSIS BZip2 stream with one-byte block markers and no internal CRC.
+    /// The installer framing supplies the packed span and its optional CRC-32.
+    pub fn new_nsis(source: R, packed: u64, memory_limit: u64) -> io::Result<Self> {
+        Self::initialize(source, packed, None, memory_limit, Framing::Nsis)
+    }
     fn initialize(
         source: R,
         packed: u64,
@@ -284,7 +290,7 @@ impl<R: Read> Bzip2Reader<R> {
         } else {
             Input::new(source, packed)
         };
-        let level = if framing == Framing::Alz {
+        let level = if matches!(framing, Framing::Alz | Framing::Nsis) {
             9
         } else {
             if input.byte(packed)? != b'B'
@@ -388,19 +394,19 @@ impl<R: Read> Bzip2Reader<R> {
         })
     }
     fn load_block(&mut self) -> io::Result<()> {
-        let alz = self.framing == Framing::Alz;
-        let (magic, block_magic, end_magic) = if alz {
-            (
+        let crc = matches!(self.framing, Framing::Bzip2 | Framing::Member);
+        let (magic, block_magic, end_magic) = match self.framing {
+            Framing::Alz => (
                 u64::from(self.bits.take(32)?),
                 u64::from(u32::from_be_bytes(*b"DLZ\x01")),
                 u64::from(u32::from_be_bytes(*b"DLZ\x02")),
-            )
-        } else {
-            (self.bits.magic()?, BLOCK_MAGIC, END_MAGIC)
+            ),
+            Framing::Nsis => (u64::from(self.bits.take(8)?), 0x31, 0x17),
+            Framing::Member | Framing::Bzip2 => (self.bits.magic()?, BLOCK_MAGIC, END_MAGIC),
         };
         if magic == end_magic {
             let member = self.framing == Framing::Member;
-            if (!alz && self.bits.take(32)? != self.combined)
+            if (crc && self.bits.take(32)? != self.combined)
                 || self.expected.is_some_and(|size| self.decoded != size)
                 || (!member && !self.bits.end())
                 || (member && self.bits.pending != 0)
@@ -413,8 +419,8 @@ impl<R: Read> Bzip2Reader<R> {
         if magic != block_magic || self.expected == Some(self.decoded) {
             return Err(invalid());
         }
-        let expected_crc = if alz { None } else { Some(self.bits.take(32)?) };
-        let randomized = !alz && self.bits.take(1)? != 0;
+        let expected_crc = if crc { Some(self.bits.take(32)?) } else { None };
+        let randomized = crc && self.bits.take(1)? != 0;
         let origin = self.bits.take(24)? as usize;
         if origin >= self.last.len() {
             return Err(invalid());

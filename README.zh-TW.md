@@ -81,7 +81,7 @@ Microsoft Store 負責該渠道的更新，與 GitHub 獨立釋出。GitHub 版�
 | [EGG](docs/zh-TW/engineering/ace-alz-egg-format-sources.md) | EGG 支援非固實封存中的單區塊或多區塊 Store、原始 Deflate、BZip2、AZO 和 LZMA，含 ZipCrypto 及 AES-128／256、LEA-128／256。同一目錄的 EGG 分卷可從任一卷開啟，XDZip 依卷首中的 ID 組合。固實群組亦支援上述壓縮方式與密碼配置，各加密區段須使用相同密碼。 | 不支援 | 不支援 |
 | [PEA](docs/zh-TW/engineering/disk-image-archive-format-sources.md) | PEA 1.x 單卷、UTF-8 名稱和 PCOMPRESS0–3。密碼支援 AES、Twofish 和 Serpent 的 128 位元與 256 位元 EAX，以及 AES-128 HMAC-SHA1。三重 EAX 亦支援 PBKDF2、scrypt 與混合金鑰衍生。 | 不支援 | 不支援 |
 | [複合檔案（MSI）](docs/zh-TW/engineering/wim-msi-installer-format-sources.md#xdzip-compound-file-%E4%B8%8E-msi) | 瀏覽儲存目錄、提取原始資料流，檢查結構和可讀性 | 不支援 | 不支援 |
-| [NSIS（`.exe`）](docs/zh-TW/engineering/wim-msi-installer-format-sources.md#xdzip-nsis-%E4%B8%8E%E5%85%B6%E4%BB%96-sfx) | 僅檢視靜態 `firstheader` 後設資料。不支援解壓或整包測試。 | 不支援 | 不支援 |
+| [NSIS（`.exe`）](docs/zh-TW/engineering/wim-msi-installer-format-sources.md#xdzip-nsis-%E4%B8%8E%E5%85%B6%E4%BB%96-sfx) | 瀏覽、檢查和解壓受支援的 NSIS 3 Unicode 安裝程式中的一般檔案。 | 不支援 | 不支援 |
 | ASAR | 儲存檔案與目錄、共享載荷區間及宣告的檔案/塊 SHA-256 | 不支援 | 不支援 |
 | Z、TAR.Z（包括 `.taz`） | Unix compress LZW、9–16 位字典及已准入 CLEAR/對齊配置 | 不支援 | TAR.Z |
 | Brotli、TAR.BR | 普通 RFC 7932 流，10–24 位視窗和全部靜態詞典變換 | 不支援 | TAR.BR |
@@ -108,7 +108,7 @@ Microsoft Store 負責該渠道的更新，與 GitHub 獨立釋出。GitHub 版�
 - BH 僅支援讀取 `BH 05 07` 方法 8 的原始 Deflate 配置。未知方法、加密、目錄、分卷、尾部和自解壓字首不在範圍內。
 
 - 瀏覽或提取只讀 ASAR 不啟動其中的應用。外接 `unpacked` 資料和宣告的連結可見但不支援提取，不授予相鄰目錄訪問或可執行許可權恢復能力。可選摘要檢查損壞，無摘要條目只提供結構與可讀性檢查，詳見 [ASAR 契約](docs/zh-TW/engineering/asar-containers.md)。
-- NSIS 只有在 PE overlay 中發現有界且有效的 `firstheader` 記錄時才按內容識別。xdzip 只發布靜態後設資料行，絕不執行 PE stub、安裝器指令碼、外掛或載荷，不解壓安裝器頭部，也不提供載荷提取；`.exe` 登記項不參與拖放和系統關聯，這不是通用可執行檔案處理器。
+- 可透過檔案選擇器開啟受支援的 NSIS 安裝程式。XDZip 按壓縮檔資料讀取內部檔案，並驗證已有的安裝程式 CRC。
 - 進入磁碟索引的大型 ZIP 暫不支援整包測試或修改，所選普通檔案仍可按任務上限解壓；詳見[大歸檔索引](docs/zh-TW/engineering/large-index.md)。
 - 普通 GZIP 及 XPI/APK/IPA/CBZ 候選遵循[單檔案流契約](docs/zh-TW/engineering/single-file-streams.md)。舊編碼檔名會嘗試識別，但短名稱或混合編碼無法保證唯一識別，詳見[檔名編碼](docs/zh-TW/engineering/filename-encoding.md)。
 

@@ -6,7 +6,7 @@
 
 內建格式以 [archive-formats.json](../../../specs/engineering/archive-formats.json) 為登記來源，記錄穩定格式標識、標籤、容器族、壓縮外層、既有私有工作程序編號、支援的方法族、建立字尾、檢查強度及入口候選。方法族是對應格式契約的摘要，不承諾全部引數、歷史變體或組合；實際條目、宿主策略和平臺能力仍在任務開始前進一步收斂准入範圍。
 
-檢查強度描述成功完成[完整性檢查](archive-checking.md)所提供的保證。`supported_content` 校驗受支援的負載，`structure_and_readability` 檢查結構和可讀取性，`format_declared_checks` 校驗流實際攜帶的校驗欄位，也允許無校驗欄位的配置。能否執行檢查由獨立的能力欄位決定。例如 NSIS 只識別有界的安裝器後設資料，無法執行檢查。建立方法編號只在對應格式獲准的寫入方法中解析。
+檢查強度描述成功完成[完整性檢查](archive-checking.md)所提供的保證。`supported_content` 校驗受支援的負載，`structure_and_readability` 檢查結構和可讀取性，`format_declared_checks` 校驗流實際攜帶的校驗欄位，也允許無校驗欄位的配置。能否執行檢查由獨立的能力欄位決定。安裝程式的資料配置受支援時，可檢查 NSIS 內部檔案。建立方法編號只在對應格式獲准的寫入方法中解析。
 
 `creation_methods` 為方法名指定宿主傳輸編號，`creation_levels` 按格式限定級別，生成的介面選項與 Rust 描述同時攜帶這兩項。CLI、GUI 和宿主解析同一份登記，不再假定壓縮方法只能是 Deflate 或 LZMA2。Store、Copy 保留編號 0，Deflate 保留 8，LZMA2 保留 32；Zstandard 使用宿主編號 93，LZ4 使用 256，僅在其容器內解釋，不代表 ZIP 方法。不支援建立的格式沒有建立層級，改寫能力與建立能力各自判定。生成器拒絕缺失或格式內歧義的方法編號及非法級別。
 

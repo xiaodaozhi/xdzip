@@ -2048,6 +2048,7 @@ name = "xdzip-codec-nsis"
 version = "0.3.11"
 dependencies = [
  "xdzip-codec-api",
+ "xdzip-compression",
  "xdzip-domain",
 ]
 

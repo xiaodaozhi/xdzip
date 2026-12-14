@@ -4,7 +4,7 @@
 
 内置格式以 [archive-formats.json](../../../specs/engineering/archive-formats.json) 为登记来源，记录稳定格式标识、标签、容器族、压缩外层、既有私有工作进程编号、支持的方法族、创建后缀、检查强度及入口候选。方法族是对应格式契约的摘要，不承诺全部参数、历史变体或组合；实际条目、宿主策略和平台能力仍在任务开始前进一步收敛准入范围。
 
-检查强度描述成功完成[完整性检查](archive-checking.md)所提供的保证。`supported_content` 校验受支持的负载，`structure_and_readability` 检查结构和可读取性，`format_declared_checks` 校验流实际携带的校验字段，也允许无校验字段的配置。能否运行检查由独立的能力字段决定。例如 NSIS 只识别有界的安装器元数据，无法执行检查。创建方法编号只在对应格式获准的写入方法中解析。
+检查强度描述成功完成[完整性检查](archive-checking.md)所提供的保证。`supported_content` 校验受支持的负载，`structure_and_readability` 检查结构和可读取性，`format_declared_checks` 校验流实际携带的校验字段，也允许无校验字段的配置。能否运行检查由独立的能力字段决定。安装包的数据布局受支持时，可检查 NSIS 的包内文件。创建方法编号只在对应格式获准的写入方法中解析。
 
 `creation_methods` 为方法名指定宿主传输编号，`creation_levels` 按格式限定级别，生成的界面选项与 Rust 描述同时携带这两项。CLI、GUI 和宿主解析同一份登记，不再假定压缩方法只能是 Deflate 或 LZMA2。Store、Copy 保留编号 0，Deflate 保留 8，LZMA2 保留 32；Zstandard 使用宿主编号 93，LZ4 使用 256，仅在其容器内解释，不代表 ZIP 方法。未提供创建能力的格式没有创建级别。改写和创建是独立能力。生成器拒绝缺失或格式内歧义的方法编号及非法级别。
 

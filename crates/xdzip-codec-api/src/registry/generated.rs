@@ -980,6 +980,10 @@ pub(super) static DESCRIPTORS: &[FormatDescriptor] = &[
         filters: &[],
         read_methods: &[
             "firstheader",
+            "store",
+            "deflate",
+            "nsis-bzip2",
+            "lzma",
         ],
         write_methods: &[],
         read_encryption: &[],
@@ -989,7 +993,7 @@ pub(super) static DESCRIPTORS: &[FormatDescriptor] = &[
         creation_suffixes: &[],
         rewrite: false,
         creation_levels: &[],
-        check_kind: "structure_and_readability",
+        check_kind: "format_declared_checks",
         extensions: &[
             ".exe",
         ],

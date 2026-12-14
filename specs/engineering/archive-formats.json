@@ -426,8 +426,8 @@
     },
     {
       "id": "nsis", "rust_variant": "Nsis", "label": "NSIS", "container": "nsis", "filters": [], "worker_id": null,
-      "check_kind": "structure_and_readability", "creation_levels": [],
-      "read_methods": ["firstheader"], "write_methods": [], "rewrite": false,
+      "check_kind": "format_declared_checks", "creation_levels": [],
+      "read_methods": ["firstheader", "store", "deflate", "nsis-bzip2", "lzma"], "write_methods": [], "rewrite": false,
       "read_encryption": [], "write_encryption": [], "read_volumes": [], "write_volumes": [],
       "creation_suffixes": [], "shell_mime_types": [],
       "extensions": [

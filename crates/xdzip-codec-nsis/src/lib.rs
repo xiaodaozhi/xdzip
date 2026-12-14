@@ -1,10 +1,6 @@
-//! Bounded NSIS `firstheader` metadata inspection.
-//!
-//! NSIS files are executable installers.  This codec deliberately stops at
-//! the PE and installer metadata boundary: it never decompresses the header,
-//! interprets installer instructions, opens a plug-in, or exposes a payload
-//! decoder.  A matching PE overlay and fixed `firstheader` record are enough
-//! to publish one static row for browsing.
+//! Bounded static metadata and file-record reading for NSIS installers.
+
+mod files;
 
 use std::io::{ErrorKind, SeekFrom};
 
@@ -38,11 +34,12 @@ const NSIS_SIGNATURE: [u32; 3] = [
     u32::from_le_bytes(*b"Inst"),
 ];
 
-/// Read-only static NSIS metadata codec.
+/// Read-only static NSIS file and metadata codec.
 pub struct NsisCodec;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 struct FirstHeader {
+    offset: u64,
     flags: u32,
     header_length: u32,
     following_length: u32,
@@ -71,39 +68,46 @@ impl MetadataCodec for NsisCodec {
         limits: ScanLimits,
     ) -> Result<Vec<Entry>, ScanError> {
         let header = inspect(source, control)?;
-        if limits.entries == 0 || FIRSTHEADER_NAME.len() > limits.name_bytes {
-            return Err(ScanError::Limit);
+        if let Some(files) = files::read(source, control, limits, header)? {
+            return Ok(files.rows);
         }
-        let display_name = names::display(FIRSTHEADER_NAME);
-        if display_name.len() > limits.display_name_bytes
-            || FIRSTHEADER_NAME.len() > limits.total_name_bytes
-        {
-            return Err(ScanError::Limit);
-        }
-        let id = EntryId::try_from(1u64).map_err(|_| ScanError::Limit)?;
-        Ok(vec![Entry {
-            details: Default::default(),
-            format: Format::Nsis,
-            id,
-            raw_name: FIRSTHEADER_NAME.as_bytes().to_vec(),
-            decoded_name: None,
-            name_encoding: NameEncoding::Utf8,
-            display_name,
-            directory: false,
-            link: false,
-            unix_mode: 0,
-            size: u64::from(header.header_length),
-            size_known: true,
-            packed_size: u64::from(header.following_length),
-            method: u16::try_from(header.flags & u32::from(u16::MAX)).unwrap_or(u16::MAX),
-            modified_dos: 0,
-            encrypted: false,
-            password_supported: false,
-            // The row is metadata only.  Mark it visibly unsupported so no
-            // generic extraction/check path can mistake it for a file.
-            warning: true,
-        }])
+        metadata_row(header, limits)
     }
+}
+
+fn metadata_row(header: FirstHeader, limits: ScanLimits) -> Result<Vec<Entry>, ScanError> {
+    if limits.entries == 0 || FIRSTHEADER_NAME.len() > limits.name_bytes {
+        return Err(ScanError::Limit);
+    }
+    let display_name = names::display(FIRSTHEADER_NAME);
+    if display_name.len() > limits.display_name_bytes
+        || FIRSTHEADER_NAME.len() > limits.total_name_bytes
+    {
+        return Err(ScanError::Limit);
+    }
+    let id = EntryId::try_from(1u64).map_err(|_| ScanError::Limit)?;
+    Ok(vec![Entry {
+        details: Default::default(),
+        format: Format::Nsis,
+        id,
+        raw_name: FIRSTHEADER_NAME.as_bytes().to_vec(),
+        decoded_name: None,
+        name_encoding: NameEncoding::Utf8,
+        display_name,
+        directory: false,
+        link: false,
+        unix_mode: 0,
+        size: u64::from(header.header_length),
+        size_known: true,
+        packed_size: u64::from(header.following_length),
+        method: u16::try_from(header.flags & u32::from(u16::MAX)).unwrap_or(u16::MAX),
+        modified_dos: 0,
+        encrypted: false,
+        password_supported: false,
+        // The row is metadata only.  Mark it visibly unsupported so no
+        // generic extraction/check path can mistake it for a file.
+        warning: true,
+    }])
 }
 
 impl PayloadCodec for NsisCodec {
@@ -113,13 +117,16 @@ impl PayloadCodec for NsisCodec {
         snapshot: &[Entry],
         control: &'a Cancellation,
     ) -> Result<Box<dyn PayloadReader + 'a>, DecodeError> {
-        let rows = self
-            .scan(source, control, ScanLimits::default())
-            .map_err(decode_error)?;
-        if rows != snapshot {
-            return Err(DecodeError::Integrity);
+        let header = inspect(source, control).map_err(decode_error)?;
+        let limits = ScanLimits::default();
+        let files = files::read(source, control, limits, header).map_err(decode_error)?;
+        match files {
+            Some(files) if files.rows == snapshot => Ok(Box::new(files)),
+            None if metadata_row(header, limits).map_err(decode_error)? == snapshot => {
+                Ok(Box::new(StaticMetadataReader))
+            }
+            _ => Err(DecodeError::Integrity),
         }
-        Ok(Box::new(StaticMetadataReader))
     }
 }
 
@@ -290,7 +297,7 @@ fn scan_overlay(
             if absolute & 0x1ff != 0 {
                 continue;
             }
-            if let Some(header) = parse_firstheader(window, physical_length - absolute) {
+            if let Some(header) = parse_firstheader(window, absolute, physical_length - absolute) {
                 return Ok(Some(header));
             }
         }
@@ -301,7 +308,7 @@ fn scan_overlay(
     Ok(None)
 }
 
-fn parse_firstheader(bytes: &[u8], available: u64) -> Option<FirstHeader> {
+fn parse_firstheader(bytes: &[u8], offset: u64, available: u64) -> Option<FirstHeader> {
     if bytes.len() < FIRSTHEADER_SIZE
         || u32::from_le_bytes(bytes[..4].try_into().ok()?) & !FIRSTHEADER_FLAGS_MASK != 0
         || !matches!(
@@ -321,12 +328,13 @@ fn parse_firstheader(bytes: &[u8], available: u64) -> Option<FirstHeader> {
     let following_length = u32::from_le_bytes(bytes[24..28].try_into().ok()?);
     if header_length < FIRSTHEADER_SIZE as u32
         || header_length > MAX_HEADER
-        || following_length < header_length
+        || following_length < FIRSTHEADER_SIZE as u32
         || u64::from(following_length) > available
     {
         return None;
     }
     Some(FirstHeader {
+        offset,
         flags: u32::from_le_bytes(bytes[..4].try_into().ok()?),
         header_length,
         following_length,
@@ -362,6 +370,79 @@ fn reset(source: &mut dyn ReadSource) -> Result<(), ScanError> {
 mod tests {
     use super::*;
     use std::io::Cursor;
+
+    #[test]
+    fn native_3_unicode_installer_overlays_decode_exact_ordinary_files() {
+        struct Bytes(Vec<u8>);
+        impl DecodedSink for Bytes {
+            fn write_chunk(&mut self, bytes: &[u8]) -> Result<(), DecodeError> {
+                self.0.extend_from_slice(bytes);
+                Ok(())
+            }
+        }
+
+        let control = Cancellation::default();
+        let limits = ScanLimits::default();
+        let note = b"XDZip owned installer payload\n".repeat(128);
+        let binary: Vec<_> = (0..817).map(|n| ((n * n + n) % 251) as u8).collect();
+        for (profile, overlay) in [
+            (
+                "zlib solid",
+                include_bytes!("../../../tests/fixtures/nsis/zlib-solid.overlay").as_slice(),
+            ),
+            (
+                "zlib non-solid",
+                include_bytes!("../../../tests/fixtures/nsis/zlib-non-solid.overlay").as_slice(),
+            ),
+            (
+                "bzip2 solid",
+                include_bytes!("../../../tests/fixtures/nsis/bzip2-solid.overlay").as_slice(),
+            ),
+            (
+                "bzip2 non-solid",
+                include_bytes!("../../../tests/fixtures/nsis/bzip2-non-solid.overlay").as_slice(),
+            ),
+            (
+                "lzma solid",
+                include_bytes!("../../../tests/fixtures/nsis/lzma-solid.overlay").as_slice(),
+            ),
+            (
+                "lzma non-solid",
+                include_bytes!("../../../tests/fixtures/nsis/lzma-non-solid.overlay").as_slice(),
+            ),
+        ] {
+            let mut bytes = fixture();
+            bytes.truncate(0x400);
+            bytes.extend_from_slice(overlay);
+            let mut crc = xdzip_compression::Crc32::new();
+            crc.update(&bytes[512..]);
+            bytes.extend_from_slice(&crc.checksum().to_le_bytes());
+            let mut source = Cursor::new(&bytes);
+            let rows = NsisCodec.scan(&mut source, &control, limits).unwrap();
+            assert_eq!(rows.len(), 2, "{profile}");
+            let mut reader = NsisCodec
+                .open_payload(&mut source, &rows, &control)
+                .unwrap();
+            for (row, (expected_name, expected_data)) in rows
+                .iter()
+                .zip([("docs/note.txt", &note), ("random.bin", &binary)])
+            {
+                assert_eq!(row.display_name, expected_name, "{profile}");
+                assert!(row.payload_supported());
+                assert_eq!(row.packed_size_known(), profile.ends_with("non-solid"));
+                let mut result = Bytes(Vec::new());
+                reader.decode(row, &mut result, &control).unwrap();
+                assert_eq!(&result.0, expected_data, "{profile}");
+            }
+            drop(reader);
+            let last = bytes.len() - 1;
+            bytes[last] ^= 1;
+            assert!(matches!(
+                NsisCodec.scan(&mut Cursor::new(bytes), &control, limits),
+                Err(ScanError::Invalid)
+            ));
+        }
+    }
 
     fn fixture() -> Vec<u8> {
         let pe_offset = 0x80usize;

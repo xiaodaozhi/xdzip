@@ -81,7 +81,7 @@ Microsoft Store는 GitHub와 독립적으로 해당 버전을 게시하고 업�
 | [EGG](docs/ko-KR/engineering/ace-alz-egg-format-sources.md) | EGG는 비솔리드 아카이브의 단일 또는 다중 블록 Store, raw Deflate, BZip2, AZO, LZMA와 ZipCrypto 및 AES-128/256, LEA-128/256을 지원합니다. 같은 디렉터리의 EGG 분할 볼륨 중 어느 것에서든 열 수 있습니다. XDZip은 볼륨 헤더에 기록된 ID로 연결합니다. 솔리드 그룹도 같은 압축 및 암호화 방식을 지원하며 모든 암호화 구간에 같은 암호가 필요합니다. | 지원하지 않음 | 지원하지 않음 |
 | [PEA](docs/ko-KR/engineering/disk-image-archive-format-sources.md) | PEA 1.x 단일 볼륨, UTF-8 이름 및 PCOMPRESS0–3을 지원합니다. 암호를 사용하는 AES, Twofish, Serpent의 128비트 및 256비트 EAX와 AES-128 HMAC-SHA1을 읽을 수 있습니다. 삼중 EAX의 PBKDF2, scrypt 및 혼합 키 파생도 지원합니다. | 지원하지 않음 | 지원하지 않음 |
 | [Compound File (MSI)](docs/ko-KR/engineering/wim-msi-installer-format-sources.md#xdzip-compound-file-and-msi) | 스토리지 탐색과 원시 스트림 추출. 구조와 읽기 가능 여부 확인 | 지원하지 않음 | 지원하지 않음 |
-| [NSIS (`.exe`)](docs/ko-KR/engineering/wim-msi-installer-format-sources.md#xdzip-nsis-and-other-sfx) | 정적 `firstheader` 메타데이터만 제공. 추출과 전체 검사 불가 | 지원하지 않음 | 지원하지 않음 |
+| [NSIS (`.exe`)](docs/ko-KR/engineering/wim-msi-installer-format-sources.md#xdzip-nsis-and-other-sfx) | 지원되는 NSIS 3 Unicode 설치 프로그램에 포함된 일반 파일을 탐색, 검사 및 추출합니다. | 지원하지 않음 | 지원하지 않음 |
 | ASAR | 저장된 파일과 폴더, 공유 페이로드 범위, 파일 및 블록에 선언된 SHA-256 | 지원하지 않음 | 지원하지 않음 |
 | Z, TAR.Z (`.taz` 포함) | Unix compress LZW, 9–16비트 사전 및 허용된 CLEAR와 정렬 프로필 | 지원하지 않음 | TAR.Z |
 | Brotli, TAR.BR | 일반 RFC 7932 스트림, 10–24비트 윈도, 모든 정적 사전 변환 | 지원하지 않음 | TAR.BR |
@@ -103,7 +103,7 @@ Microsoft Store는 GitHub와 독립적으로 해당 버전을 게시하고 업�
 - Z와 TAR.Z는 체크섬 없이 구조 및 읽기 가능 여부를 검사합니다. 독립 Z 생성 및 손상된 이전 스트림 복구는 지원하지 않습니다. [Unix compress 규칙](docs/ko-KR/engineering/compress-streams.md)을 참조하세요.
 - UU/UUE 및 XXE는 체크섬 없이 구조와 읽기 가능 여부를 검증합니다. 헤더의 경로와 모드는 파일 출력이나 실행 권한을 주지 않습니다. GNU 방식으로 인코딩한 파일 이름과 여러 부분으로 나뉜 파일의 복구는 [텍스트 봉투 프로필](docs/ko-KR/engineering/text-envelopes.md)의 지원 범위 밖입니다.
 - 읽기 전용 ASAR를 열거나 풀어도 해당 앱을 실행하지 않습니다. 외부 `unpacked` 데이터와 선언된 링크는 보이지만 처리하지 않습니다. 인접 폴더에 접근하거나 실행 권한을 복원하지 않습니다. 선택적 해시는 손상을 검출합니다. 해시가 없는 레코드는 구조와 읽기 가능 여부만 확인합니다. [ASAR 규칙](docs/ko-KR/engineering/asar-containers.md)을 참조하세요.
-- NSIS는 PE 오버레이에 크기가 제한된 유효한 `firstheader` 레코드가 있을 때만 인식합니다. xdzip은 해당 정적 메타데이터 행을 표시합니다. PE 스텁, 설치 스크립트, 플러그인 또는 페이로드는 실행하지 않습니다. 설치 프로그램 헤더의 압축 해제나 페이로드 추출은 지원하지 않습니다. `.exe` 항목은 끌어다 놓기와 셸 파일 연결에 표시하지 않습니다. 일반 실행 파일은 처리하지 않습니다.
+- 파일 선택기로 지원되는 NSIS 설치 프로그램을 엽니다. XDZip은 포함된 파일을 압축 데이터로 읽고 설치 프로그램에 CRC가 있으면 검사합니다.
 - LHA/LZH를 만들 때 LH5, 레벨 2 헤더, UTF-8 이름을 사용합니다. 이전 Windows 도구는 오래된 코드 페이지로 이름을 표시할 수 있습니다. 조건을 충족하는 레벨 2 압축 파일은 수정할 수 있습니다. 이전 이름은 구분 기호를 해석하기 전에 디코딩하고, 내용 디코딩 시 존재하는 CRC를 검증합니다. CRC가 없는 오래된 항목은 구조와 읽기 가능 여부만 검사합니다. 암호, 분할 볼륨 및 복구는 지원하지 않습니다. PMA는 별도의 읽기 전용 프로필입니다. [LHA 규칙](docs/ko-KR/engineering/lha-containers.md)을 참조하세요.
 - ARJ는 읽기 전용입니다. 바이너리와 기존 텍스트 멤버에서는 플랫폼에 따른 줄바꿈 변환 없이 CRC가 적용된 바이트를 그대로 제공합니다. 분할 볼륨, 복구 및 보안 프로필, 링크와 특수 개체는 허용되지 않습니다. 알 수 없는 방식도 표시되지만 전체 압축 파일 검사는 성공할 수 없습니다.
 - ARC는 읽기 전용입니다. `xdzip test` 또는 `xdzip extract`의 `--password-stdin`으로 ASCII 암호를 쓰는 ARC Garble 항목을 읽을 수 있습니다. 암호를 제공하지 않으면 일반 ARC로 검사합니다. [ARC](docs/ko-KR/engineering/arc-streams.md)
