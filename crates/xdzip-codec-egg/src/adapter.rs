@@ -183,9 +183,10 @@ fn project(
         }
         rows.push(Entry {
             details: xdzip_codec_api::EntryDetails {
-                layout_digest: (record.blocks.len() > 1).then(|| {
+                layout_digest: (record.solid || record.blocks.len() > 1).then(|| {
                     Arc::clone(layout_digest.get_or_insert_with(|| Arc::new(index.metadata_digest)))
                 }),
+                shared_packed_data: record.solid && !record.directory,
                 encryption: record
                     .encryption
                     .as_ref()

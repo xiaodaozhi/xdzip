@@ -12,6 +12,50 @@ const FILENAME_SIG: [u8; 4] = [0xac, 0x91, 0x85, 0x0a];
 const BLOCK_SIG: [u8; 4] = [0x13, 0x0c, 0xb5, 0x02];
 
 #[test]
+fn solid_stream_ranges_share_packed_data_and_validate_every_crc() {
+    let cancel = Cancellation::default();
+    let alpha = b"Alpha solid data\n".repeat(97);
+    let omega = (0..241).collect::<Vec<_>>().repeat(7);
+    for data in [
+        include_bytes!("../../../tests/fixtures/egg/solid/store.egg").as_slice(),
+        include_bytes!("../../../tests/fixtures/egg/solid/deflate.egg").as_slice(),
+        include_bytes!("../../../tests/fixtures/egg/solid/bzip2.egg").as_slice(),
+        include_bytes!("../../../tests/fixtures/egg/solid/bzip2-members.egg").as_slice(),
+        include_bytes!("../../../tests/fixtures/egg/solid/lzma.egg").as_slice(),
+    ] {
+        let mut input = Cursor::new(data);
+        let rows = EggCodec
+            .scan(&mut input, &cancel, ScanLimits::default())
+            .unwrap();
+        assert!(rows[0].directory && !rows[2].directory);
+        assert!(
+            rows[1..]
+                .iter()
+                .all(|row| row.payload_supported() && !row.packed_size_known())
+        );
+        let mut reader = EggCodec.open_payload(&mut input, &rows, &cancel).unwrap();
+        for (at, expected) in [(3, omega.as_slice()), (1, alpha.as_slice()), (2, &[][..])] {
+            let mut sink = Sink(Vec::new());
+            reader.decode(&rows[at], &mut sink, &cancel).unwrap();
+            assert_eq!(sink.0, expected);
+        }
+    }
+
+    let mut damaged = include_bytes!("../../../tests/fixtures/egg/solid/deflate.egg").to_vec();
+    let index = inspect(&mut Cursor::new(&damaged), &cancel, ScanLimits::default()).unwrap();
+    let last = index.solid.unwrap().blocks.pop().unwrap();
+    damaged[last.offset as usize - 8] ^= 1;
+    let mut input = Cursor::new(damaged);
+    let mut reader = Reader::fresh(&mut input, &cancel).unwrap();
+    let mut sink = Sink(Vec::new());
+    assert_eq!(
+        reader.decode(1, &mut sink, &cancel),
+        Err(DecodeError::Integrity)
+    );
+    assert!(sink.0.is_empty());
+}
+
+#[test]
 fn filename_declarations_and_parent_ids_resolve_before_extraction() {
     use xdzip_codec_api::names::NameEncoding;
 

@@ -21,6 +21,12 @@ The generator's `--split-dir` option writes three EGG volumes for this
 same archive. The first boundary is inside plain AZO bytes, and the
 second is inside encrypted bytes. The fixed volume IDs link both ways.
 
+`scripts/generate-egg-solid-fixtures.py` builds unencrypted solid EGG
+fixtures with different file, compressed-fragment and CRC boundaries.
+It covers an empty file and a directory as well as Store, Deflate, BZip2,
+concatenated BZip2 members, LZMA and AZO. The optional large fixture is
+for local verification of extraction above the cache threshold.
+
 `scripts/generate-egg-filename-fixture.py` builds `filenames.egg` with
 declared Shift-JIS, CP949 and UTF-8 names. The Shift-JIS entry contains
 a multibyte character ending in byte `0x5c` and refers to a folder ID

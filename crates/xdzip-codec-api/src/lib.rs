@@ -226,6 +226,8 @@ pub struct EntryDetails {
     pub rejection: Option<EntryRejection>,
     /// A regular file whose stored data omits zero-filled ranges.
     pub sparse: bool,
+    /// This record shares its encoded stream with other records.
+    pub shared_packed_data: bool,
     /// Link target stored in archive metadata, with no filesystem authority.
     pub link_target: Option<Vec<u8>>,
     /// Declared CRC and its bit width; zero is a valid checksum.
@@ -345,7 +347,8 @@ impl Entry {
     /// share a stream; DEB's raw ar members still have exact stored sizes.
     pub fn packed_size_known(&self) -> bool {
         let descriptor = self.format.descriptor();
-        !(descriptor.container == "tar" && !descriptor.filters.is_empty()
+        !(self.details.shared_packed_data
+            || descriptor.container == "tar" && !descriptor.filters.is_empty()
             || self.format == Format::Deb && self.method != 0)
     }
     /// Effective archive-relative name. Never use escaped display text as a path.

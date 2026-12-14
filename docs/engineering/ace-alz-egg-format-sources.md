@@ -31,7 +31,7 @@ The UnEGG license says commercial use requires ESTsoft approval, redistribution 
 
 EGG reads Store, raw Deflate, BZip2, AZO and LZMA blocks in non-solid archives, including ZipCrypto and AES-128/256, LEA-128/256 profiles. Open any part of a same-directory EGG volume set. XDZip follows linked IDs recorded in the volume headers.
 
-Solid archives remain outside this profile.
+Unencrypted solid EGG supports Store, Deflate, BZip2, AZO and LZMA. XDZip verifies the declared CRC of each block before publishing a selected file. Encrypted solid groups remain outside this profile.
 
 AZO v1 admits raw and range-coded blocks, including the x86 filter. Decoded blocks are limited to 64 MiB.
 

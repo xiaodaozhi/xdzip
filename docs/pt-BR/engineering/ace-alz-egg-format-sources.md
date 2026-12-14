@@ -39,7 +39,7 @@ A licença UnEGG exige aprovação da ESTsoft para uso comercial, restringe a re
 
 EGG aceita Store, Deflate bruto, BZip2, AZO e LZMA com um ou vários blocos em arquivos não sólidos, inclusive com ZipCrypto ou AES-128/256, LEA-128/256. Um arquivo EGG dividido pode ser aberto a partir de qualquer volume no mesmo diretório. O XDZip une os volumes pelos IDs dos cabeçalhos.
 
-Arquivos sólidos ficam fora deste perfil.
+EGG sólido sem criptografia aceita Store, Deflate, BZip2, AZO e LZMA. O XDZip verifica o CRC de cada bloco antes de disponibilizar o arquivo selecionado. Grupos sólidos criptografados continuam fora deste perfil.
 
 AZO v1 aceita blocos sem compressão e com codificação aritmética, incluindo o filtro x86. Cada bloco decodificado tem limite de 64 MiB.
 

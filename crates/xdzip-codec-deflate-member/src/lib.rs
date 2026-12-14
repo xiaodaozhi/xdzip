@@ -1,6 +1,6 @@
 //! Bounded Store and raw Deflate payloads shared by the internal ALZ and EGG codecs.
 
-use std::io::{self, Read, SeekFrom};
+use std::io::{self, BufReader, Read, SeekFrom};
 use xdzip_codec_api::{
     Cancellation, ReadSource, ScanError,
     payload::{DecodeError, DecodedSink},
@@ -55,6 +55,7 @@ fn check_cancel(opened: &Cancellation, task: &Cancellation) -> Result<(), ScanEr
 struct Span<'a> {
     source: &'a mut dyn ReadSource,
     left: u64,
+    following: std::slice::Iter<'a, Member>,
     input: &'a mut u64,
     opened: &'a Cancellation,
     task: &'a Cancellation,
@@ -90,8 +91,18 @@ impl MemberCipher {
 impl Read for Span<'_> {
     fn read(&mut self, out: &mut [u8]) -> io::Result<usize> {
         check_cancel(self.opened, self.task).map_err(io::Error::other)?;
-        if out.is_empty() || self.left == 0 {
+        if out.is_empty() {
             return Ok(0);
+        }
+        while self.left == 0 {
+            let Some(part) = self.following.next() else {
+                return Ok(0);
+            };
+            check_cancel(self.opened, self.task).map_err(io::Error::other)?;
+            self.source
+                .seek(SeekFrom::Start(part.offset))
+                .map_err(|error| io::Error::other(source_error(&error)))?;
+            self.left = part.packed_size;
         }
         let size = (out.len().min(8192) as u64).min(self.left).min(*self.input) as usize;
         if size == 0 {
@@ -120,6 +131,7 @@ impl Read for Span<'_> {
 }
 
 /// Payload method selected by the owning container after validating its wire method number.
+#[derive(Clone, Copy, Eq, PartialEq)]
 pub enum Method {
     /// Uncompressed bytes.
     Store,
@@ -233,6 +245,77 @@ impl<'a> MemberReader<'a> {
         result
     }
 
+    /// Decode one uninterrupted solid stream. Packed spans can be separated by
+    /// container headers. Every declared output span has an independent CRC.
+    pub fn decode_solid(
+        &mut self,
+        blocks: &[Member],
+        sink: &mut dyn DecodedSink,
+        task: &Cancellation,
+    ) -> Result<(), DecodeError> {
+        if let Some(error) = self.failure {
+            return Err(error);
+        }
+        let result = (|| {
+            check_cancel(self.opened, task).map_err(scan_error)?;
+            let Some((first, rest)) = blocks.split_first() else {
+                return Ok(());
+            };
+            let (packed_size, size) =
+                blocks
+                    .iter()
+                    .try_fold((0u64, 0u64), |(packed, size), block| {
+                        if block.method != first.method {
+                            return Err(DecodeError::Unsupported);
+                        }
+                        Ok((
+                            packed
+                                .checked_add(block.packed_size)
+                                .ok_or(DecodeError::Limit)?,
+                            size.checked_add(block.size).ok_or(DecodeError::Limit)?,
+                        ))
+                    })?;
+            let stream = Member {
+                offset: first.offset,
+                packed_size,
+                size,
+                crc32: 0,
+                method: first.method,
+            };
+            self.admit(&stream, sink, false)?;
+            self.seek(first.offset)?;
+            let span = Span {
+                source: self.source,
+                left: first.packed_size,
+                following: rest.iter(),
+                input: &mut self.input,
+                opened: self.opened,
+                task,
+                cipher: None,
+            };
+            let mut checks = BlockIntegrity {
+                sink,
+                blocks,
+                position: 0,
+                crc: Crc32::new(),
+            };
+            let decoded = if stream.method == Method::Bzip2 {
+                decode_solid_bzip2(span, &stream, &mut self.work, &mut checks)?
+            } else {
+                decode_span(span, &stream, &mut self.work, &mut checks)?.0
+            };
+            checks.advance()?;
+            if decoded != stream.size || !checks.blocks.is_empty() {
+                return Err(DecodeError::Integrity);
+            }
+            Ok(())
+        })();
+        if let Err(error) = result {
+            self.failure = Some(error);
+        }
+        result
+    }
+
     fn deliver(
         &mut self,
         member: Member,
@@ -241,6 +324,37 @@ impl<'a> MemberReader<'a> {
         cipher: Option<&mut MemberCipher>,
     ) -> Result<(), DecodeError> {
         check_cancel(self.opened, task).map_err(scan_error)?;
+        self.admit(&member, sink, cipher.is_some())?;
+        self.seek(member.offset)?;
+        let span = Span {
+            source: self.source,
+            left: member.packed_size,
+            following: [].iter(),
+            input: &mut self.input,
+            opened: self.opened,
+            task,
+            cipher,
+        };
+        let (total, checksum) = decode_span(span, &member, &mut self.work, sink)?;
+        if total != member.size || checksum != member.crc32 {
+            return Err(DecodeError::Integrity);
+        }
+        Ok(())
+    }
+
+    fn seek(&mut self, offset: u64) -> Result<(), DecodeError> {
+        self.source
+            .seek(SeekFrom::Start(offset))
+            .map_err(|e| scan_error(source_error(&e)))?;
+        Ok(())
+    }
+
+    fn admit(
+        &mut self,
+        member: &Member,
+        sink: &mut dyn DecodedSink,
+        encrypted: bool,
+    ) -> Result<(), DecodeError> {
         if member.packed_size > self.input || member.size > self.decoded {
             return Err(DecodeError::Limit);
         }
@@ -251,82 +365,139 @@ impl<'a> MemberReader<'a> {
         let cost = initialization
             .checked_add(member.packed_size)
             .and_then(|cost| cost.checked_add(member.size))
-            .and_then(|cost| {
-                cost.checked_add(if cipher.is_some() {
-                    member.packed_size
-                } else {
-                    0
-                })
-            })
+            .and_then(|cost| cost.checked_add(if encrypted { member.packed_size } else { 0 }))
             .ok_or(DecodeError::Limit)?;
         if cost > self.work {
             return Err(DecodeError::Limit);
         }
         self.decoded -= member.size;
         self.work -= cost;
-        sink.charge_auxiliary(cost)?;
-        self.source
-            .seek(SeekFrom::Start(member.offset))
-            .map_err(|e| scan_error(source_error(&e)))?;
-        let span = Span {
-            source: self.source,
-            left: member.packed_size,
-            input: &mut self.input,
-            opened: self.opened,
-            task,
-            cipher,
-        };
-        let (total, checksum) = match member.method {
-            Method::Store => drain(span, self.opened, task, member.size, sink)?,
-            Method::Deflate => {
-                let mut reader = DeflateReader::new(span, member.packed_size);
-                let result = drain(&mut reader, self.opened, task, member.size, sink)?;
-                if reader.consumed_bytes() != member.packed_size {
-                    return Err(DecodeError::Integrity);
-                }
-                result
+        sink.charge_auxiliary(cost)
+    }
+}
+
+fn decode_span(
+    span: Span<'_>,
+    member: &Member,
+    work: &mut u64,
+    sink: &mut dyn DecodedSink,
+) -> Result<(u64, u32), DecodeError> {
+    let opened = span.opened;
+    let task = span.task;
+    match member.method {
+        Method::Store => drain(span, opened, task, member.size, sink),
+        Method::Deflate => {
+            let mut reader = DeflateReader::new(span, member.packed_size);
+            let result = drain(&mut reader, opened, task, member.size, sink)?;
+            if reader.consumed_bytes() != member.packed_size {
+                return Err(DecodeError::Integrity);
             }
-            Method::Bzip2 => {
-                let reader = Bzip2Reader::new(span, member.packed_size, member.size, 128 << 20)
-                    .map_err(io_error)?;
-                drain(reader, self.opened, task, member.size, sink)?
-            }
-            Method::AlzBzip2 => {
-                let reader = Bzip2Reader::new_alz(span, member.packed_size, member.size, 128 << 20)
-                    .map_err(io_error)?;
-                drain(reader, self.opened, task, member.size, sink)?
-            }
-            Method::EggAzo => {
-                let reader = AzoReader::new(span, member.packed_size, member.size, || {
-                    check_cancel(self.opened, task).map_err(io::Error::other)
-                })
+            Ok(result)
+        }
+        Method::Bzip2 => {
+            let reader = Bzip2Reader::new(span, member.packed_size, member.size, 128 << 20)
                 .map_err(io_error)?;
-                drain(reader, self.opened, task, member.size, sink)?
-            }
-            Method::EggLzma => {
-                let mut span = span;
-                let packed = member
-                    .packed_size
-                    .checked_sub(9)
-                    .ok_or(DecodeError::Integrity)?;
-                let mut header = [0u8; 9];
-                span.read_exact(&mut header).map_err(io_error)?;
-                let initialization = lzma_memory_required(&header[4..]).map_err(io_error)?;
-                self.work = self
-                    .work
-                    .checked_sub(initialization)
-                    .ok_or(DecodeError::Limit)?;
-                sink.charge_auxiliary(initialization)?;
-                let reader =
-                    LzmaReader::new(span, packed, Some(member.size), &header[4..], 128 << 20)
-                        .map_err(io_error)?;
-                drain(reader, self.opened, task, member.size, sink)?
-            }
-        };
-        if total != member.size || checksum != member.crc32 {
+            drain(reader, opened, task, member.size, sink)
+        }
+        Method::AlzBzip2 => {
+            let reader = Bzip2Reader::new_alz(span, member.packed_size, member.size, 128 << 20)
+                .map_err(io_error)?;
+            drain(reader, opened, task, member.size, sink)
+        }
+        Method::EggAzo => {
+            let reader = AzoReader::new(span, member.packed_size, member.size, || {
+                check_cancel(opened, task).map_err(io::Error::other)
+            })
+            .map_err(io_error)?;
+            drain(reader, opened, task, member.size, sink)
+        }
+        Method::EggLzma => {
+            let mut span = span;
+            let packed = member
+                .packed_size
+                .checked_sub(9)
+                .ok_or(DecodeError::Integrity)?;
+            let mut header = [0u8; 9];
+            span.read_exact(&mut header).map_err(io_error)?;
+            let initialization = lzma_memory_required(&header[4..]).map_err(io_error)?;
+            *work = work.checked_sub(initialization).ok_or(DecodeError::Limit)?;
+            sink.charge_auxiliary(initialization)?;
+            let reader = LzmaReader::new(span, packed, Some(member.size), &header[4..], 128 << 20)
+                .map_err(io_error)?;
+            drain(reader, opened, task, member.size, sink)
+        }
+    }
+}
+
+fn decode_solid_bzip2(
+    span: Span<'_>,
+    member: &Member,
+    work: &mut u64,
+    sink: &mut dyn DecodedSink,
+) -> Result<u64, DecodeError> {
+    let opened = span.opened;
+    let task = span.task;
+    let mut input = BufReader::new(span.take(member.packed_size));
+    let mut remaining = member.packed_size;
+    let mut decoded = 0u64;
+    while remaining != 0 {
+        if remaining != member.packed_size {
+            let startup = bzip2_memory_required(9).map_err(io_error)?;
+            *work = work.checked_sub(startup).ok_or(DecodeError::Limit)?;
+            sink.charge_auxiliary(startup)?;
+        }
+        let reader = Bzip2Reader::new_member(&mut input, remaining, 128 << 20).map_err(io_error)?;
+        decoded += drain(reader, opened, task, member.size - decoded, sink)?.0;
+        let next = input.get_ref().limit() + input.buffer().len() as u64;
+        if next >= remaining {
             return Err(DecodeError::Integrity);
         }
+        remaining = next;
+    }
+    Ok(decoded)
+}
+
+struct BlockIntegrity<'a> {
+    sink: &'a mut dyn DecodedSink,
+    blocks: &'a [Member],
+    position: u64,
+    crc: Crc32,
+}
+
+impl BlockIntegrity<'_> {
+    fn advance(&mut self) -> Result<(), DecodeError> {
+        while let Some((block, rest)) = self.blocks.split_first()
+            && self.position == block.size
+        {
+            if self.crc.checksum() != block.crc32 {
+                return Err(DecodeError::Integrity);
+            }
+            self.blocks = rest;
+            self.position = 0;
+            self.crc = Crc32::new();
+        }
         Ok(())
+    }
+}
+
+impl DecodedSink for BlockIntegrity<'_> {
+    fn write_chunk(&mut self, mut data: &[u8]) -> Result<(), DecodeError> {
+        while !data.is_empty() {
+            self.advance()?;
+            let remaining = self.blocks.first().ok_or(DecodeError::Integrity)?.size - self.position;
+            let count = (data.len() as u64).min(remaining) as usize;
+            let (chunk, rest) = data.split_at(count);
+            self.crc.update(chunk);
+            self.position += count as u64;
+            self.advance()?;
+            self.sink.write_chunk(chunk)?;
+            data = rest;
+        }
+        Ok(())
+    }
+
+    fn charge_auxiliary(&mut self, bytes: u64) -> Result<(), DecodeError> {
+        self.sink.charge_auxiliary(bytes)
     }
 }
 

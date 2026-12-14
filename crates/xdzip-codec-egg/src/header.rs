@@ -71,6 +71,7 @@ pub struct Record {
     pub encrypted: bool,
     pub(crate) encryption: Option<Encryption>,
     pub solid: bool,
+    pub(crate) solid_offset: u64,
     pub split: bool,
     pub(crate) blocks: Vec<Block>,
 }
@@ -80,14 +81,17 @@ impl Record {
             && !self.link
             && !self.special_object
             && (!self.encrypted || self.encryption.is_some())
-            && !self.solid
             && self.methods_supported()
     }
 
     pub(crate) fn methods_supported(&self) -> bool {
-        self.blocks
-            .iter()
-            .all(|block| matches!(block.method, 0..=4))
+        if self.solid {
+            self.directory || matches!(self.method, 0..=4)
+        } else {
+            self.blocks
+                .iter()
+                .all(|block| matches!(block.method, 0..=4))
+        }
     }
 }
 
@@ -147,9 +151,16 @@ fn read_encryption(
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Index {
     pub records: Vec<Record>,
+    pub(crate) solid: Option<SolidStream>,
     pub source_size: u64,
     pub input_used: u64,
     pub metadata_digest: [u8; 32],
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct SolidStream {
+    pub(crate) blocks: Vec<Block>,
+    pub(crate) size: u64,
 }
 
 /// The link IDs and continuation payload boundary from a physical EGG volume.
@@ -491,6 +502,10 @@ pub fn inspect(
         return Err(ScanError::Invalid);
     }
     let mut records = Vec::new();
+    let mut solid_blocks = Vec::new();
+    let mut solid_declared = 0u64;
+    let mut solid_decoded = 0u64;
+    let mut solid_encrypted = encrypted;
     let mut names = 0usize;
     let mut block_count = 0;
     loop {
@@ -657,7 +672,7 @@ pub fn inspect(
             size_decoded = size_decoded
                 .checked_add(u64::from(unpack))
                 .ok_or(ScanError::Limit)?;
-            if size_decoded > decoded_size {
+            if !solid && size_decoded > decoded_size {
                 return Err(ScanError::Invalid);
             }
             packed_size += u64::from(pack);
@@ -679,18 +694,36 @@ pub fn inspect(
             && !special_object
             && (attributes.is_some_and(|value| value & 0x80 != 0)
                 || posix_kind == Some(0o040000)
-                || (attributes.is_none() && posix_kind.is_none() && blocks.is_empty()));
-        if decoded_size != size_decoded {
+                || (attributes.is_none()
+                    && posix_kind.is_none()
+                    && blocks.is_empty()
+                    && (!solid || raw_name.ends_with(b"/") || raw_name.ends_with(b"\\"))));
+        if (!solid && decoded_size != size_decoded) || (solid && directory && decoded_size != 0) {
             return Err(ScanError::Invalid);
         }
         if records.len() >= limits.entries.min(xdzip_codec_api::MAX_ENTRIES) {
             return Err(ScanError::Limit);
         }
+        let solid_offset = solid_declared;
+        if solid {
+            solid_declared = solid_declared
+                .checked_add(decoded_size)
+                .ok_or(ScanError::Limit)?;
+            solid_decoded = solid_decoded
+                .checked_add(size_decoded)
+                .ok_or(ScanError::Limit)?;
+            solid_encrypted |= entry_encrypted || has_encryption_header;
+            solid_blocks
+                .try_reserve(blocks.len())
+                .map_err(|_| ScanError::Limit)?;
+            solid_blocks.append(&mut blocks);
+            packed_size = 0;
+        }
         records.push(Record {
             header_offset: header_at,
             payload_offset,
             packed_size,
-            size: size_decoded,
+            size: decoded_size,
             method,
             raw_name,
             file_id,
@@ -704,6 +737,7 @@ pub fn inspect(
             encrypted: entry_encrypted || has_encryption_header,
             encryption: entry_encryption.filter(|_| !entry_encrypted),
             solid,
+            solid_offset,
             split,
             blocks,
         });
@@ -711,8 +745,31 @@ pub fn inspect(
     if records.is_empty() {
         return Err(ScanError::Invalid);
     }
+    if solid {
+        if solid_declared != solid_decoded {
+            return Err(ScanError::Invalid);
+        }
+        let first = solid_blocks.first().map_or(0, |block| block.method);
+        let method = if solid_blocks.iter().all(|block| block.method == first) {
+            u16::from(first)
+        } else {
+            EGG_MIXED_METHOD
+        };
+        for record in &mut records {
+            if !record.directory {
+                record.method = method;
+                record.encrypted = solid_encrypted;
+                // No verified encrypted solid profile has been admitted.
+                record.encryption = None;
+            }
+        }
+    }
     Ok(Index {
         records,
+        solid: solid.then_some(SolidStream {
+            blocks: solid_blocks,
+            size: solid_decoded,
+        }),
         source_size: size,
         input_used: input.used,
         metadata_digest: *input.hash.finish(),

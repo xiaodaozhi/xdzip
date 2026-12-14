@@ -1,4 +1,9 @@
-use crate::{Index, header::Encryption, inspect};
+use crate::{
+    Index,
+    header::{Block, Encryption, Record, SolidStream},
+    inspect,
+};
+use std::ops::Range;
 use xdzip_codec_api::{
     Cancellation, ReadSource, ScanLimits,
     payload::{DecodeError, DecodedSink},
@@ -6,10 +11,14 @@ use xdzip_codec_api::{
 use xdzip_codec_deflate_member::{Member, MemberCipher, MemberReader, Method, scan_error};
 use xdzip_crypto::{winzip_aes::AuthenticatedCtr, zip_crypto::ZipCrypto};
 
+const SOLID_CACHE_BYTES: u64 = 16 * 1024 * 1024;
+
 /// One frozen EGG container instance with cumulative input, work and output budgets.
 pub struct Reader<'a> {
     index: Index,
     payload: MemberReader<'a>,
+    solid_cache: Option<Vec<u8>>,
+    solid_credit: u64,
 }
 impl<'a> Reader<'a> {
     /// Rescan complete metadata and bind it to the caller's exact snapshot before output.
@@ -30,7 +39,12 @@ impl<'a> Reader<'a> {
     ) -> Result<Self, DecodeError> {
         let index = inspect(source, cancel, ScanLimits::default()).map_err(scan_error)?;
         let payload = MemberReader::new(source, cancel, index.input_used)?;
-        Ok(Self { index, payload })
+        Ok(Self {
+            index,
+            payload,
+            solid_cache: None,
+            solid_credit: 0,
+        })
     }
     /// Return the frozen physical index.
     pub fn index(&self) -> &Index {
@@ -97,26 +111,135 @@ impl<'a> Reader<'a> {
             Ok((record, cipher))
         })();
         match result {
+            Ok((record, _)) if record.solid => {
+                let group = self.index.solid.as_ref().ok_or(DecodeError::Integrity)?;
+                deliver_solid(
+                    &mut self.payload,
+                    group,
+                    record,
+                    sink,
+                    cancel,
+                    &mut self.solid_cache,
+                    &mut self.solid_credit,
+                )
+            }
             Ok((record, cipher)) => self.payload.decode_encrypted_blocks(
-                Ok(record.blocks.iter().map(|block| Member {
-                    offset: block.offset,
-                    packed_size: u64::from(block.packed_size),
-                    size: u64::from(block.size),
-                    crc32: block.crc32,
-                    method: match block.method {
-                        0 => Method::Store,
-                        1 => Method::Deflate,
-                        2 => Method::Bzip2,
-                        3 => Method::EggAzo,
-                        4 => Method::EggLzma,
-                        _ => unreachable!("physical methods have already been admitted"),
-                    },
-                })),
+                Ok(record.blocks.iter().map(member)),
                 sink,
                 cancel,
                 cipher,
             ),
             Err(error) => self.payload.decode(Err(error), sink, cancel),
         }
+    }
+}
+
+fn member(block: &Block) -> Member {
+    Member {
+        offset: block.offset,
+        packed_size: u64::from(block.packed_size),
+        size: u64::from(block.size),
+        crc32: block.crc32,
+        method: match block.method {
+            0 => Method::Store,
+            1 => Method::Deflate,
+            2 => Method::Bzip2,
+            3 => Method::EggAzo,
+            4 => Method::EggLzma,
+            _ => unreachable!("physical methods have already been admitted"),
+        },
+    }
+}
+
+fn deliver_solid(
+    payload: &mut MemberReader<'_>,
+    group: &SolidStream,
+    record: &Record,
+    sink: &mut dyn DecodedSink,
+    cancel: &Cancellation,
+    cache: &mut Option<Vec<u8>>,
+    credit: &mut u64,
+) -> Result<(), DecodeError> {
+    if record.directory {
+        return Ok(());
+    }
+    let start = record.solid_offset;
+    let end = start
+        .checked_add(record.size)
+        .filter(|end| *end <= group.size)
+        .ok_or(DecodeError::Integrity)?;
+    if cache.is_none() {
+        let mut blocks = Vec::new();
+        blocks
+            .try_reserve_exact(group.blocks.len())
+            .map_err(|_| DecodeError::Limit)?;
+        blocks.extend(group.blocks.iter().map(member));
+        if group.size > SOLID_CACHE_BYTES {
+            let mut output = SolidOutput {
+                host: sink,
+                collected: None,
+                wanted: start..end,
+                position: 0,
+            };
+            return payload.decode_solid(&blocks, &mut output, cancel);
+        }
+        let mut bytes = Vec::new();
+        bytes
+            .try_reserve_exact(group.size as usize)
+            .map_err(|_| DecodeError::Limit)?;
+        let mut output = SolidOutput {
+            host: sink,
+            collected: Some(&mut bytes),
+            wanted: 0..group.size,
+            position: 0,
+        };
+        payload.decode_solid(&blocks, &mut output, cancel)?;
+        if bytes.len() as u64 != group.size {
+            return Err(DecodeError::Integrity);
+        }
+        *credit = group.size;
+        *cache = Some(bytes);
+    }
+    let bytes = &cache.as_ref().ok_or(DecodeError::Integrity)?[start as usize..end as usize];
+    for chunk in bytes.chunks(8192) {
+        cancel.check().map_err(scan_error)?;
+        if *credit >= chunk.len() as u64 {
+            sink.write_precharged_chunk(chunk)?;
+            *credit -= chunk.len() as u64;
+        } else {
+            sink.write_chunk(chunk)?;
+        }
+    }
+    Ok(())
+}
+
+struct SolidOutput<'a> {
+    host: &'a mut dyn DecodedSink,
+    collected: Option<&'a mut Vec<u8>>,
+    wanted: Range<u64>,
+    position: u64,
+}
+
+impl DecodedSink for SolidOutput<'_> {
+    fn write_chunk(&mut self, data: &[u8]) -> Result<(), DecodeError> {
+        self.host.charge_skipped(data.len() as u64)?;
+        if let Some(bytes) = &mut self.collected {
+            bytes.extend_from_slice(data);
+        } else {
+            let limit = self.position + data.len() as u64;
+            let start = self.wanted.start.max(self.position);
+            let end = self.wanted.end.min(limit);
+            if start < end {
+                self.host.write_precharged_chunk(
+                    &data[(start - self.position) as usize..(end - self.position) as usize],
+                )?;
+            }
+        }
+        self.position += data.len() as u64;
+        Ok(())
+    }
+
+    fn charge_auxiliary(&mut self, bytes: u64) -> Result<(), DecodeError> {
+        self.host.charge_auxiliary(bytes)
     }
 }
