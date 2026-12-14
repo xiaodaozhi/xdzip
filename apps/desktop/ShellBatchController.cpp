@@ -295,5 +295,8 @@ void ShellBatchController::openTarget(int index) {
     if (item.value("status") != "succeeded" || target.isEmpty())
         return;
     const auto folder = QFileInfo(target).isDir() ? target : QFileInfo(target).absolutePath();
-    openOutputDirectory(folder);
+    if (m_directoryOpener)
+        m_directoryOpener(folder);
+    else
+        openOutputDirectory(folder);
 }

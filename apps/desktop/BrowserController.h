@@ -449,6 +449,8 @@ class BrowserController : public QObject {
   private:
     friend class EntryViewDocument;
     friend class BrowserRequestTests;
+    bool openDirectory(const QString &directory);
+    std::function<bool(const QString &)> m_directoryOpener;
     friend class BrowserTest;          // The native test suite injects a receiver-fault event.
     friend class UpdateControllerTest; // Controlled task states exercise the global update barrier.
     struct DirectoryRow {

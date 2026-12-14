@@ -604,8 +604,10 @@ class DesktopUrlRecorder : public QObject {
     Q_OBJECT
   public:
     int count = 0;
+    QUrl last;
   public slots:
-    void record(const QUrl &) {
+    void record(const QUrl &url) {
+        last = url;
         ++count;
     }
 };
@@ -15206,6 +15208,14 @@ QtObject {
         QTemporaryDir destination;
         QVERIFY(destination.isValid());
         BrowserController controller;
+#ifdef Q_OS_MACOS
+        controller.m_directoryOpener = [&recorder](const QString &directory) {
+            if (!QFileInfo(directory).isDir())
+                return false;
+            recorder.record(QUrl::fromLocalFile(directory));
+            return true;
+        };
+#endif
         QSignalSpy extractionStarted(&controller, &BrowserController::extractionStarted);
         controller.m_pending = 9001;
         controller.m_busy = true;
@@ -15232,6 +15242,9 @@ QtObject {
         finished.request_id = 9001;
         controller.receive(finished);
         QCOMPARE(recorder.count, !exporting && status == "succeeded" ? 1 : 0);
+        if (!exporting && status == "succeeded")
+            QCOMPARE(QFileInfo(recorder.last.toLocalFile()).canonicalFilePath(),
+                     QFileInfo(destination.path()).canonicalFilePath());
         QCOMPARE(extractionStarted.count(), exporting ? 0 : 1);
         QVERIFY(controller.m_openAfterTasks.isEmpty());
         QTRY_VERIFY(controller.requestClose());
@@ -15243,6 +15256,14 @@ QtObject {
         QTemporaryDir fixture;
         QVERIFY(fixture.isValid());
         BrowserController controller;
+#ifdef Q_OS_MACOS
+        controller.m_directoryOpener = [&recorder](const QString &directory) {
+            if (!QFileInfo(directory).isDir())
+                return false;
+            recorder.record(QUrl::fromLocalFile(directory));
+            return true;
+        };
+#endif
         controller.openPath(QStringLiteral(XDZIP_FIXTURES "/../extract/stored.zip"));
         QTRY_VERIFY(controller.ready() && !controller.busy());
         const auto extractionTarget = fixture.filePath("explicit-extract");
@@ -15254,6 +15275,8 @@ QtObject {
         controller.startExtraction(extractionTarget, true, false, 0, false, true);
         QTRY_VERIFY(!controller.busy() && controller.activeTaskCount() == 0);
         QTRY_COMPARE(recorder.count, 1);
+        QCOMPARE(QFileInfo(recorder.last.toLocalFile()).canonicalFilePath(),
+                 QFileInfo(extractionTarget).canonicalFilePath());
         QQuickWindow owner;
         owner.show();
         controller.beginExport(0, &owner);

@@ -1122,6 +1122,10 @@ void BrowserController::quickExtract(const QString &destination) {
     }
     prepareExtractionIntent(selectedCount() == 0, {}, QuickExtraction{target, createFolder});
 }
+bool BrowserController::openDirectory(const QString &directory) {
+    return m_directoryOpener ? m_directoryOpener(directory) : openOutputDirectory(directory);
+}
+
 void BrowserController::revealArchiveLocation() {
     if (!m_ready || m_sourcePath.isEmpty())
         return;
@@ -1133,7 +1137,7 @@ void BrowserController::revealArchiveLocation() {
     const QFileInfo source(m_sourcePath);
     const auto folder = source.absolutePath();
     const auto openFolder = [this, folder, session = m_session] {
-        if (m_session == session && !openOutputDirectory(folder)) {
+        if (m_session == session && !openDirectory(folder)) {
             m_toolbarError = qtTrId("desktop.cannotRevealArchive");
             emit changed();
         }
@@ -1572,9 +1576,9 @@ void BrowserController::openOutput(const QString &id) {
         return;
     }
     if (!task.isEmpty())
-        openOutputDirectory(task.value("creating").toBool()
-                                ? QFileInfo(task.value("target").toString()).absolutePath()
-                                : task.value("target").toString());
+        openDirectory(task.value("creating").toBool()
+                          ? QFileInfo(task.value("target").toString()).absolutePath()
+                          : task.value("target").toString());
 }
 bool BrowserController::openTemporaryOutput(quint64 id) {
     auto it = m_tasks.find(id);
@@ -2306,7 +2310,7 @@ void BrowserController::receiveTaskUpdate(const xdzip::reader::Event &event) {
         emit changed();
     }
     if (terminal && m_openAfterTasks.remove(t.id) && status == "succeeded" && !t.creating)
-        openOutputDirectory(eventText(t.target));
+        openDirectory(eventText(t.target));
     emit tasksChanged();
 }
 
@@ -2831,7 +2835,7 @@ void BrowserController::receive(const xdzip::reader::Event &event) {
             const auto existing = m_tasks.value(event.task.id);
             if (existing.value("terminal").toBool()) {
                 if (existing.value("status") == "succeeded" && !existing.value("creating").toBool())
-                    openOutputDirectory(existing.value("target").toString());
+                    openDirectory(existing.value("target").toString());
             } else
                 m_openAfterTasks.insert(event.task.id);
         }
