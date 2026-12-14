@@ -427,7 +427,8 @@ impl Archive {
             control,
             exhausted: &exhausted,
         };
-        let secret = password.or(self.password.as_ref()).map(Password::expose);
+        let credential = password.or(self.password.as_ref());
+        let secret = credential.map(Password::expose);
         let zip = self.format == xdzip_codec_api::Format::Zip;
         let mut decoder = if zip {
             xdzip_codec_zip::ZipCodec.open_selected_payload(
@@ -438,12 +439,7 @@ impl Archive {
         } else if let Some(tar) = xdzip_codec_tar::TarCodec::for_format(self.format) {
             tar.open_preview_payload(&mut bounded, &self.rows, control, Rc::clone(&tar_work))
         } else {
-            crate::formats::codec(self.format).open_payload_with_password(
-                &mut bounded,
-                &self.rows,
-                control,
-                secret,
-            )
+            crate::formats::open_payload(self.format, &mut bounded, &self.rows, control, credential)
         }
         .map_err(|error| explain(error, zip.then_some("preview_metadata_limit")))?;
         let mut sink = Sink {

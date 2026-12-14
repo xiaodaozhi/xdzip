@@ -110,6 +110,13 @@ impl Archive {
         };
         source.set_filename_encoding(encoding);
         let mut format = formats::detect(&mut source, control)?;
+        if format != xdzip_codec_api::Format::Pea
+            && password
+                .as_ref()
+                .is_some_and(|value| !value.pea_keyfile().is_empty())
+        {
+            return Err(ScanError::Unsupported);
+        }
         if verification.is_some()
             && !matches!(
                 format,
@@ -123,13 +130,8 @@ impl Archive {
         let scanned = if format == xdzip_codec_api::Format::Zip {
             Self::scan_zip(&mut source, control)
         } else {
-            formats::scan(
-                &mut format,
-                &mut source,
-                control,
-                password.as_ref().map(extraction::Password::expose),
-            )
-            .map(|rows| (rows, None, None))
+            formats::scan(&mut format, &mut source, control, password.as_ref())
+                .map(|rows| (rows, None, None))
         };
         // Preserve validated self-extracting ZIP sources without using the suffix.
         // Budget/cancel/unsupported failures are authoritative and never retried.

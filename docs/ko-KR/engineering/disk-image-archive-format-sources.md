@@ -52,7 +52,7 @@
 
 PEA 1.x 단일 볼륨과 번호가 붙은 분할 볼륨, UTF-8 이름 및 이전 인코딩 이름 및 PCOMPRESS0–3을 지원합니다. 암호를 사용하는 AES, Twofish, Serpent의 128비트 및 256비트 EAX와 AES-128 HMAC-SHA1을 읽을 수 있습니다. 삼중 EAX의 PBKDF2, scrypt 및 혼합 키 파생도 지원합니다.
 
-XDZip은 파일 이름을 표시하기 전에 볼륨과 스트림을 검사하고 추출 파일을 확정하기 전에 개체를 검사합니다. 세 수준 모두 Adler-32, CRC-32, CRC-64/WE, MD5, RIPEMD-160, SHA-1, SHA-256, SHA-512, Whirlpool, SHA3-256, SHA3-512, BLAKE2s, BLAKE2b를 지원합니다. 볼륨 및 개체 검사는 인증 암호화 스트림에도 적용할 수 있습니다. 키 파일, PEA 2.0, 생성 및 수정은 지원 범위에 포함되지 않습니다.
+XDZip은 파일 이름을 표시하기 전에 볼륨과 스트림을 검사하고 추출 파일을 확정하기 전에 개체를 검사합니다. 세 수준 모두 Adler-32, CRC-32, CRC-64/WE, MD5, RIPEMD-160, SHA-1, SHA-256, SHA-512, Whirlpool, SHA3-256, SHA3-512, BLAKE2s, BLAKE2b를 지원합니다. 볼륨 및 개체 검사는 인증 암호화 스트림에도 적용할 수 있습니다. `list`, `test`, `extract` 명령에서 `--keyfile 경로`로 PEA 키 파일을 지정할 수 있습니다. 암호문도 필요하면 `--password-stdin`을 추가합니다. XDZip은 Pea와 같이 키 파일의 처음 2048바이트를 사용합니다. PEA 2.0, 생성 및 수정은 지원 범위에서 제외됩니다.
 
 `name.000001.pea`, `name.000002.pea` 등의 볼륨을 같은 폴더에 모아 둔 뒤 아무 볼륨이나 엽니다. XDZip은 선언된 볼륨 태그를 각각 검증한 후 스트림을 조립합니다.
 

@@ -52,7 +52,7 @@ Diese Seite beschreibt öffentliche technische Referenzen, Lizenzbeschränkungen
 
 PEA 1.x als einzelnes Volume oder nummerierter Satz, Namen in UTF-8 und älteren Kodierungen und PCOMPRESS0–3. Mit Passwort werden AES, Twofish und Serpent in EAX mit 128 und 256 Bit sowie AES-128 HMAC-SHA1 unterstützt. Dreifaches EAX unterstützt auch PBKDF2, scrypt und hybride Schlüsselableitung.
 
-XDZip prüft Volumes und Datenströme vor der Anzeige der Dateinamen und Objekte vor der Freigabe extrahierter Dateien. Alle drei Ebenen unterstützen Adler-32, CRC-32, CRC-64/WE, MD5, RIPEMD-160, SHA-1, SHA-256, SHA-512, Whirlpool, SHA3-256, SHA3-512, BLAKE2s und BLAKE2b. Volume- und Objektprüfungen können auch mit authentifiziert verschlüsselten Datenströmen verwendet werden. Schlüsseldateien, PEA 2.0, Erstellung und Änderung sind derzeit nicht verfügbar.
+XDZip prüft Volumes und Datenströme vor der Anzeige der Dateinamen und Objekte vor der Freigabe extrahierter Dateien. Alle drei Ebenen unterstützen Adler-32, CRC-32, CRC-64/WE, MD5, RIPEMD-160, SHA-1, SHA-256, SHA-512, Whirlpool, SHA3-256, SHA3-512, BLAKE2s und BLAKE2b. Volume- und Objektprüfungen können auch mit authentifiziert verschlüsselten Datenströmen verwendet werden. Für PEA-Schlüsseldateien unterstützen `list`, `test` und `extract` die Option `--keyfile PFAD`. Bei einer zusätzlichen Passphrase verwenden Sie auch `--password-stdin`. XDZip liest wie Pea die ersten 2048 Bytes der Schlüsseldatei. PEA 2.0, Erstellung und Änderung bleiben außerhalb dieses Profils.
 
 Legen Sie `name.000001.pea`, `name.000002.pea` und weitere Volumes in denselben Ordner und öffnen Sie ein beliebiges Volume. XDZip prüft jedes deklarierte Volume-Tag vor dem Zusammenfügen des Datenstroms.
 

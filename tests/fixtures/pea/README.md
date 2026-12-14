@@ -27,6 +27,13 @@ EAX256, TF256 and SP256 respectively. libgcrypt 1.10 generated the encrypted
 payload and authentication tags. PeaZip 11.5.0 can independently extract
 each fixture to the same three files.
 
+The `fixture-keyfile-*.pea` samples use the same three files with AES-256
+EAX, the AES/Twofish/Serpent PBKDF2 cascade, and AES-128 CTR with HMAC-SHA1.
+The 2048 key-file bytes repeat values 0 through 250 from the start. EAX and
+the cascade use `fixture-password`. The HMAC sample uses the Pea UI's
+key-file-only passphrase `default`. libgcrypt supplies key derivation and
+the ciphers. Each sample keeps the same fixed paths as `pcompress1.pea`.
+
 The `fixture-{tri,sri,hri}*.pea` cases reuse these three files with all
 documented EAX cascade orders and PBKDF2, scrypt or hybrid derivation. The
 numeric suffix is the work level. The password remains `fixture-password`.

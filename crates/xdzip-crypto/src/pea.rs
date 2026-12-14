@@ -1,4 +1,4 @@
-//! Password-only authenticated streams in PEA 1.x.
+//! Authenticated streams in PEA 1.x.
 
 mod cascade;
 
@@ -23,8 +23,11 @@ pub const TAG_SIZE: usize = 16;
 const WORK_CHUNK: usize = 64 * 1024;
 const MAX_PASSWORD: usize = 1024;
 const BINDING_BYTES: usize = 22;
+/// PEA uses only the first 2048 bytes of the selected key file.
+pub const MAX_KEYFILE: usize = 2048;
+const MAX_BOUND: usize = MAX_PASSWORD + BINDING_BYTES + MAX_KEYFILE;
 
-/// Admitted password-only PEA stream controls.
+/// Admitted PEA stream controls.
 #[derive(Clone, Copy)]
 pub enum StreamControl {
     /// AES-128 CTR with HMAC-SHA1-128.
@@ -90,6 +93,7 @@ impl StreamControl {
     pub fn open(
         self,
         password: &str,
+        keyfile: &[u8],
         header: &[u8; HEADER_SIZE],
         sealed: &mut [u8],
         cancelled: impl Fn() -> bool,
@@ -102,9 +106,9 @@ impl StreamControl {
             return Err(OpenError::Invalid);
         }
         // PEA appends the plaintext headers and the subheader's two reserved
-        // bytes to the UTF-8 password before derivation, with empty EAX AAD.
-        let bound = bind_password(password, &header[..BINDING_BYTES])?;
-        let input = &bound[..password.len() + BINDING_BYTES];
+        // bytes to the password, then appends the key-file prefix before derivation.
+        let bound = bind_password(password, &header[..BINDING_BYTES], keyfile)?;
+        let input = &bound[..password.len() + BINDING_BYTES + keyfile.len()];
         let salt = &header[22..34];
         let mut material = Zeroizing::new([0u8; 66]);
         let key_len = match self {
@@ -150,14 +154,17 @@ impl StreamControl {
 fn bind_password(
     password: &str,
     header: &[u8],
-) -> Result<Zeroizing<[u8; MAX_PASSWORD + BINDING_BYTES]>, OpenError> {
-    if password.is_empty() || password.len() > MAX_PASSWORD {
+    keyfile: &[u8],
+) -> Result<Zeroizing<[u8; MAX_BOUND]>, OpenError> {
+    if password.is_empty() || password.len() > MAX_PASSWORD || keyfile.len() > MAX_KEYFILE {
         return Err(OpenError::Invalid);
     }
-    let mut bound = Zeroizing::new([0; MAX_PASSWORD + BINDING_BYTES]);
+    let mut bound = Zeroizing::new([0; MAX_BOUND]);
     let len = password.len();
     bound[..len].copy_from_slice(password.as_bytes());
-    bound[len..len + BINDING_BYTES].copy_from_slice(header);
+    let end = len + BINDING_BYTES;
+    bound[len..end].copy_from_slice(header);
+    bound[end..end + keyfile.len()].copy_from_slice(keyfile);
     Ok(bound)
 }
 

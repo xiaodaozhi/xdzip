@@ -52,7 +52,7 @@ Esta página descreve referências técnicas públicas, restrições de licença
 
 PEA 1.x de volume único ou em volumes numerados, nomes em UTF-8 e em codificações antigas e PCOMPRESS0–3. Aceita senha com AES, Twofish e Serpent em EAX de 128 e 256 bits, além de AES-128 HMAC-SHA1. O EAX triplo também aceita derivação de chaves por PBKDF2, scrypt e modo híbrido.
 
-O XDZip verifica volumes e fluxos antes de exibir os nomes e verifica objetos antes de disponibilizar os arquivos extraídos. Os três níveis aceitam Adler-32, CRC-32, CRC-64/WE, MD5, RIPEMD-160, SHA-1, SHA-256, SHA-512, Whirlpool, SHA3-256, SHA3-512, BLAKE2s e BLAKE2b. As verificações de volumes e objetos também podem acompanhar um fluxo com criptografia autenticada. Arquivos de chave, PEA 2.0, criação e alteração seguem pendentes.
+O XDZip verifica volumes e fluxos antes de exibir os nomes e verifica objetos antes de disponibilizar os arquivos extraídos. Os três níveis aceitam Adler-32, CRC-32, CRC-64/WE, MD5, RIPEMD-160, SHA-1, SHA-256, SHA-512, Whirlpool, SHA3-256, SHA3-512, BLAKE2s e BLAKE2b. As verificações de volumes e objetos também podem acompanhar um fluxo com criptografia autenticada. Os comandos `list`, `test` e `extract` aceitam `--keyfile CAMINHO` para um arquivo de chave PEA. Se também houver uma senha, acrescente `--password-stdin`. Assim como Pea, o XDZip usa os primeiros 2048 bytes do arquivo de chave. PEA 2.0, criação e alteração ficam fora deste perfil.
 
 Mantenha `name.000001.pea`, `name.000002.pea` e os demais volumes na mesma pasta e abra qualquer um deles. O XDZip verifica cada etiqueta declarada antes de montar o fluxo.
 

@@ -157,6 +157,9 @@ fn execute(name: &str, matches: &ArgMatches, interactive: bool, chinese: bool) -
         .unwrap_or(false);
     let mut runtime =
         runtime::Runtime::for_command(interactive, chinese, password_stdin, name == "list")?;
+    if let Some(path) = matches.try_get_one::<PathBuf>("keyfile").ok().flatten() {
+        runtime.pea_keyfile = Some(extraction::PeaKeyfile::open(path)?);
+    }
     if name != "create" {
         let encoding = matches
             .try_get_one::<String>("filename-encoding")

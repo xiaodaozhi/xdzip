@@ -42,7 +42,7 @@ This page describes public technical references, licensing restrictions, and sup
 
 PEA 1.x single volume or numbered set, UTF-8 and legacy names and PCOMPRESS0–3. Password support covers AES, Twofish and Serpent EAX at 128 and 256 bits, plus AES-128 HMAC-SHA1. Triple EAX also supports PBKDF2, scrypt and hybrid key derivation.
 
-XDZip verifies volume and stream checks before exposing filenames, and object checks before publishing file output. Supported checks at all three levels are Adler-32, CRC-32, CRC-64/WE, MD5, RIPEMD-160, SHA-1, SHA-256, SHA-512, Whirlpool, SHA3-256, SHA3-512, BLAKE2s and BLAKE2b. The same volume and object checks can accompany an authenticated stream. Keyfiles, PEA 2.0, creation and modification remain outside the read profile.
+XDZip verifies volume and stream checks before exposing filenames, and object checks before publishing file output. Supported checks at all three levels are Adler-32, CRC-32, CRC-64/WE, MD5, RIPEMD-160, SHA-1, SHA-256, SHA-512, Whirlpool, SHA3-256, SHA3-512, BLAKE2s and BLAKE2b. The same volume and object checks can accompany an authenticated stream. With `list`, `test` and `extract`, pass `--keyfile PATH` for a PEA key file and add `--password-stdin` when there is also a passphrase. XDZip uses the first 2048 bytes of the key file, as Pea does. PEA 2.0, creation and modification remain outside this profile.
 
 Keep numbered volumes together. Open any member of a set named `name.000001.pea`, `name.000002.pea` and so on. XDZip checks each declared volume tag before assembling one stream.
 

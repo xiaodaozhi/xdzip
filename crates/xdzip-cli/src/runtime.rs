@@ -21,6 +21,7 @@ pub struct Runtime {
     pub chinese: bool,
     pub secret: Option<Zeroizing<String>>,
     pub secret_from_stdin: bool,
+    pub pea_keyfile: Option<extraction::PeaKeyfile>,
 }
 impl Runtime {
     pub fn new(interactive: bool, chinese: bool, secret_from_stdin: bool) -> Result<Self> {
@@ -62,6 +63,7 @@ impl Runtime {
             chinese,
             secret: None,
             secret_from_stdin,
+            pea_keyfile: None,
         })
     }
     fn next(&mut self, request: Option<u64>, task: Option<u64>) -> Result<service::Event> {
@@ -109,13 +111,23 @@ impl Runtime {
         {
             return Err(Failure::usage("invalid_filename_encoding"));
         }
-        let mut attempted = false;
+        let mut attempted = self.pea_keyfile.is_some();
+        if attempted && self.secret_from_stdin && self.secret.is_none() {
+            self.secret = Some(terminal::password(true, self.interactive, self.chinese)?);
+        }
         loop {
-            let command = if let Some(secret) = &self.secret {
+            let command = if self.secret.is_some() || self.pea_keyfile.is_some() {
+                let text = self
+                    .secret
+                    .as_ref()
+                    .map_or_else(String::new, |secret| secret.as_str().to_owned());
+                let mut password = extraction::Password::new(text).map_err(Failure::from)?;
+                if let Some(keyfile) = &self.pea_keyfile {
+                    password = password.with_pea_keyfile(keyfile.clone());
+                }
                 Command::OpenWithPassword {
                     path: path.clone(),
-                    password: extraction::Password::new(secret.to_string())
-                        .map_err(Failure::from)?,
+                    password,
                     encoding: filename_encoding.map(str::to_owned),
                 }
             } else if let Some(encoding) = filename_encoding {

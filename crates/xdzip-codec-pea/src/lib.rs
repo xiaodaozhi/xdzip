@@ -64,6 +64,8 @@ struct Parsed {
 impl PeaCodec {
     /// Maximum number of physical volumes admitted per numbered set.
     pub const MAX_VOLUMES: usize = 1000;
+    /// Key-file bytes used by the PEA key derivation.
+    pub const MAX_KEYFILE: usize = pea::MAX_KEYFILE;
 
     /// Confirm the PEA header. The POD marker may cross a physical volume boundary.
     pub fn candidate(
@@ -89,60 +91,40 @@ impl PeaCodec {
         control.check()?;
         result
     }
-}
 
-impl MetadataCodec for PeaCodec {
-    fn scan(
+    /// Authenticate with the password and optional binary key-file prefix before listing.
+    pub fn scan_with_credential(
         &self,
         source: &mut dyn ReadSource,
         control: &Cancellation,
         limits: ScanLimits,
-    ) -> Result<Vec<Entry>, ScanError> {
-        self.scan_with_password(source, control, limits, None)
-    }
-
-    fn scan_with_password(
-        &self,
-        source: &mut dyn ReadSource,
-        control: &Cancellation,
-        limits: ScanLimits,
-        password: Option<&str>,
+        credential: Option<(&str, &[u8])>,
     ) -> Result<Vec<Entry>, ScanError> {
         let mut bytes = read_source(source, control, MAX_INPUT)?;
         parse(
             &mut bytes,
             control,
             limits,
-            password,
+            credential,
             source.filename_encoding(),
         )
         .map(|parsed| parsed.rows)
     }
-}
 
-impl PayloadCodec for PeaCodec {
-    fn open_payload<'a>(
+    /// Reauthenticate the archive and verify that its physical entries match the snapshot.
+    pub fn open_payload_with_credential<'a>(
         &self,
         source: &'a mut dyn ReadSource,
         snapshot: &[Entry],
         control: &'a Cancellation,
-    ) -> Result<Box<dyn PayloadReader + 'a>, DecodeError> {
-        self.open_payload_with_password(source, snapshot, control, None)
-    }
-
-    fn open_payload_with_password<'a>(
-        &self,
-        source: &'a mut dyn ReadSource,
-        snapshot: &[Entry],
-        control: &'a Cancellation,
-        password: Option<&str>,
+        credential: Option<(&str, &[u8])>,
     ) -> Result<Box<dyn PayloadReader + 'a>, DecodeError> {
         let mut bytes = read_source(source, control, MAX_INPUT).map_err(decode_error)?;
         let parsed = parse(
             &mut bytes,
             control,
             ScanLimits::default(),
-            password,
+            credential,
             source.filename_encoding(),
         )
         .map_err(decode_error)?;
@@ -154,6 +136,58 @@ impl PayloadCodec for PeaCodec {
             records: parsed.records,
             failure: None,
         }))
+    }
+}
+
+impl MetadataCodec for PeaCodec {
+    fn scan(
+        &self,
+        source: &mut dyn ReadSource,
+        control: &Cancellation,
+        limits: ScanLimits,
+    ) -> Result<Vec<Entry>, ScanError> {
+        self.scan_with_credential(source, control, limits, None)
+    }
+
+    fn scan_with_password(
+        &self,
+        source: &mut dyn ReadSource,
+        control: &Cancellation,
+        limits: ScanLimits,
+        password: Option<&str>,
+    ) -> Result<Vec<Entry>, ScanError> {
+        self.scan_with_credential(
+            source,
+            control,
+            limits,
+            password.map(|text| (text, &[][..])),
+        )
+    }
+}
+
+impl PayloadCodec for PeaCodec {
+    fn open_payload<'a>(
+        &self,
+        source: &'a mut dyn ReadSource,
+        snapshot: &[Entry],
+        control: &'a Cancellation,
+    ) -> Result<Box<dyn PayloadReader + 'a>, DecodeError> {
+        self.open_payload_with_credential(source, snapshot, control, None)
+    }
+
+    fn open_payload_with_password<'a>(
+        &self,
+        source: &'a mut dyn ReadSource,
+        snapshot: &[Entry],
+        control: &'a Cancellation,
+        password: Option<&str>,
+    ) -> Result<Box<dyn PayloadReader + 'a>, DecodeError> {
+        self.open_payload_with_credential(
+            source,
+            snapshot,
+            control,
+            password.map(|text| (text, &[][..])),
+        )
     }
 }
 
@@ -384,7 +418,7 @@ fn parse(
     bytes: &mut [u8],
     control: &Cancellation,
     limits: ScanLimits,
-    password: Option<&str>,
+    credential: Option<(&str, &[u8])>,
     encoding: Option<&'static str>,
 ) -> Result<Parsed, ScanError> {
     if bytes.len() < HEADER_SIZE + STREAM_HEADER_SIZE
@@ -402,7 +436,7 @@ fn parse(
     let method = bytes[16];
     let windows_attributes = matches!(bytes[5], 0x10..=0x13);
     let object_profile = check::Profile::from_byte(bytes[19])?;
-    let (mut cursor, end, encryption) = authenticate_stream(bytes, control, password)?;
+    let (mut cursor, end, encryption) = authenticate_stream(bytes, control, credential)?;
     let bytes = &bytes[..end];
     let mut blocks_left = pcompress::MAX_BLOCKS;
     let buffer = if method != PCOMPRESS0 {
@@ -598,16 +632,15 @@ fn decode_name(
 fn authenticate_stream(
     bytes: &mut [u8],
     control: &Cancellation,
-    password: Option<&str>,
+    credential: Option<(&str, &[u8])>,
 ) -> Result<(usize, usize, Option<&'static str>), ScanError> {
     if bytes[18] == NOALGO {
         return Ok((HEADER_SIZE + STREAM_HEADER_SIZE, bytes.len(), None));
     }
     if let Some(cascade) = Cascade::from_byte(bytes[18]) {
+        let (password, keyfile) = required_credential(credential)?;
         let range = cascade
-            .open(required_password(password)?, bytes, || {
-                control.check().is_err()
-            })
+            .open(password, keyfile, bytes, || control.check().is_err())
             .map_err(auth_error)?;
         return Ok((range.start, range.end, Some(cascade.name())));
     }
@@ -623,18 +656,24 @@ fn authenticate_stream(
     if sealed.len() < pea::TAG_SIZE + 6 || header[20..22] != [0, 0] {
         return Err(ScanError::Invalid);
     }
+    let (password, keyfile) = required_credential(credential)?;
     cipher
-        .open(required_password(password)?, header, sealed, || {
+        .open(password, keyfile, header, sealed, || {
             control.check().is_err()
         })
         .map_err(auth_error)?;
     Ok((pea::HEADER_SIZE, end - pea::TAG_SIZE, Some(cipher.name())))
 }
 
-fn required_password(password: Option<&str>) -> Result<&str, ScanError> {
-    password
-        .filter(|value| !value.is_empty())
-        .ok_or(ScanError::PasswordRequired)
+fn required_credential<'a>(
+    credential: Option<(&'a str, &'a [u8])>,
+) -> Result<(&'a str, &'a [u8]), ScanError> {
+    match credential {
+        Some((password, keyfile)) if !password.is_empty() => Ok((password, keyfile)),
+        // Pea supplies this literal passphrase for the key-file-only UI profile.
+        Some((_, keyfile)) if !keyfile.is_empty() => Ok(("default", keyfile)),
+        _ => Err(ScanError::PasswordRequired),
+    }
 }
 
 fn auth_error(error: OpenError) -> ScanError {
@@ -758,6 +797,68 @@ mod tests {
 
     #[derive(Default)]
     struct Sink(Vec<u8>);
+
+    #[test]
+    fn binary_keyfile_authenticates_single_ciphers_and_cascade() {
+        let keyfile: Vec<_> = (0..PeaCodec::MAX_KEYFILE)
+            .map(|n| (n % 251) as u8)
+            .collect();
+        let control = Cancellation::default();
+        let limits = ScanLimits::default();
+        let expected = b"PEA block fixture\n".repeat(40);
+        for (bytes, password) in [
+            (
+                include_bytes!("../../../tests/fixtures/pea/fixture-keyfile-eax256.pea").as_slice(),
+                "fixture-password",
+            ),
+            (
+                include_bytes!("../../../tests/fixtures/pea/fixture-keyfile-triats.pea").as_slice(),
+                "fixture-password",
+            ),
+            (
+                include_bytes!("../../../tests/fixtures/pea/fixture-keyfile-hmac.pea").as_slice(),
+                "",
+            ),
+        ] {
+            let mut input = Cursor::new(bytes);
+            assert!(matches!(
+                PeaCodec.scan(&mut input, &control, limits),
+                Err(ScanError::PasswordRequired)
+            ));
+            let mut wrong = keyfile.clone();
+            wrong[2047] ^= 1;
+            assert!(matches!(
+                PeaCodec.scan_with_credential(
+                    &mut input,
+                    &control,
+                    limits,
+                    Some((password, &wrong))
+                ),
+                Err(ScanError::WrongPassword),
+            ));
+            let auth = Some((password, keyfile.as_slice()));
+            let rows = PeaCodec
+                .scan_with_credential(&mut input, &control, limits, auth)
+                .unwrap();
+            let row = rows
+                .iter()
+                .find(|entry| entry.display_name == "short.txt")
+                .unwrap();
+            let mut payload = PeaCodec
+                .open_payload_with_credential(&mut input, &rows, &control, auth)
+                .unwrap();
+            let mut output = Sink(Vec::new());
+            payload.decode(row, &mut output, &control).unwrap();
+            assert_eq!(output.0, expected);
+
+            let mut corrupted = bytes.to_vec();
+            *corrupted.last_mut().unwrap() ^= 1;
+            assert!(matches!(
+                PeaCodec.scan_with_credential(&mut Cursor::new(corrupted), &control, limits, auth),
+                Err(ScanError::Invalid),
+            ));
+        }
+    }
 
     impl DecodedSink for Sink {
         fn write_chunk(&mut self, data: &[u8]) -> Result<(), DecodeError> {

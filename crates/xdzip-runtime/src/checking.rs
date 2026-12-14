@@ -254,16 +254,14 @@ pub(crate) fn run(job: Job, id: u64, control: &Control, publish: &mut dyn FnMut(
                 bytes: &read,
                 progress: &mut ignore_progress,
             };
-            let mut decoder = crate::formats::codec(job.format)
-                .open_payload_with_password(
-                    &mut input,
-                    &job.rows,
-                    &control.cancel,
-                    job.password
-                        .as_ref()
-                        .map(crate::extraction::Password::expose),
-                )
-                .map_err(decoding)?;
+            let mut decoder = crate::formats::open_payload(
+                job.format,
+                &mut input,
+                &job.rows,
+                &control.cancel,
+                job.password.as_ref(),
+            )
+            .map_err(decoding)?;
             let mut interaction = Interaction::with_password(job.password.clone());
             let mut last = Instant::now();
             let mut precharged = 0;

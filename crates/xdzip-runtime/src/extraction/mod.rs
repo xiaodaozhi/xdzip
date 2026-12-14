@@ -29,9 +29,33 @@ pub const MAX_TASKS: usize = 32;
 /// UTF-8 bytes accepted from a password response, independently of creation policy.
 pub const MAX_PASSWORD_BYTES: usize = 1024;
 
-/// One task-local extraction secret. It is never cloned into events or commands.
+/// A private opening or extraction credential. Events carry no credential data.
 #[derive(Clone)]
-pub struct Password(zeroize::Zeroizing<String>);
+pub struct Password {
+    text: zeroize::Zeroizing<String>,
+    pea_keyfile: Option<PeaKeyfile>,
+}
+
+/// Shared zeroizing contents of a PEA key file selected by the host.
+#[derive(Clone)]
+pub struct PeaKeyfile(std::sync::Arc<zeroize::Zeroizing<Vec<u8>>>);
+
+impl PeaKeyfile {
+    /// Read the fixed-length format prefix from an ordinary file without following links.
+    pub fn open(path: &std::path::Path) -> Result<Self, &'static str> {
+        use std::io::Read;
+        let limit = xdzip_codec_pea::PeaCodec::MAX_KEYFILE;
+        let mut contents = zeroize::Zeroizing::new(Vec::with_capacity(limit));
+        xdzip_io::open_regular_nofollow(path)
+            .and_then(|file| file.take(limit as u64).read_to_end(&mut contents))
+            .map_err(|_| "keyfile_unreadable")?;
+        if contents.is_empty() {
+            return Err("keyfile_empty");
+        }
+        Ok(Self(std::sync::Arc::new(contents)))
+    }
+}
+
 impl Password {
     /// Preserve all UTF-8 bytes, including empty values, whitespace and controls.
     pub fn new(value: String) -> Result<Self, &'static str> {
@@ -40,11 +64,27 @@ impl Password {
             return Err("invalid_password");
         }
         // Copy only the bounded contents, rather than retaining an oversized caller capacity.
-        Ok(Self(zeroize::Zeroizing::new(value.as_str().to_owned())))
+        Ok(Self {
+            text: zeroize::Zeroizing::new(value.as_str().to_owned()),
+            pea_keyfile: None,
+        })
     }
     /// Borrow only for the synchronous codec call.
     pub fn expose(&self) -> &str {
-        &self.0
+        &self.text
+    }
+    /// Preserve the previously opened key file across the session and its tasks.
+    pub fn with_pea_keyfile(mut self, keyfile: PeaKeyfile) -> Self {
+        self.pea_keyfile = Some(keyfile);
+        self
+    }
+    pub(crate) fn pea_keyfile(&self) -> &[u8] {
+        self.pea_keyfile
+            .as_ref()
+            .map_or(&[], |value| value.0.as_slice())
+    }
+    pub(crate) fn bytes(&self) -> usize {
+        self.text.len() + self.pea_keyfile().len()
     }
 }
 impl std::fmt::Debug for Password {

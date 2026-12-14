@@ -1,11 +1,12 @@
 //! Built-in capability routing. The host retains all paths and source authority.
+use crate::extraction::Password;
 use std::io::{Read, SeekFrom};
 use xdzip_codec_aescrypt::AesCryptCodec;
 use xdzip_codec_alz::AlzCodec;
 use xdzip_codec_api::{
     Cancellation, Entry, Format, MetadataCodec, ReadSource, ScanError,
     encode::{CreationCodec, RewriteCodec},
-    payload::{PayloadCodec, PayloadReader},
+    payload::{DecodeError, PayloadCodec, PayloadReader},
 };
 use xdzip_codec_arc::ArcCodec;
 use xdzip_codec_arj::ArjCodec;
@@ -174,7 +175,7 @@ pub(crate) fn scan(
     format: &mut Format,
     source: &mut dyn ReadSource,
     control: &xdzip_codec_api::Cancellation,
-    password: Option<&str>,
+    password: Option<&Password>,
 ) -> Result<Vec<xdzip_codec_api::Entry>, ScanError> {
     if format.descriptor().container == "single-file" {
         let stream = StreamCodec { format: *format };
@@ -198,8 +199,44 @@ pub(crate) fn scan(
         } else {
             Ok(vec![info.entry])
         }
+    } else if *format == Format::Pea {
+        PeaCodec.scan_with_credential(
+            source,
+            control,
+            limits(*format),
+            password.map(|value| (value.expose(), value.pea_keyfile())),
+        )
     } else {
-        codec(*format).scan_with_password(source, control, limits(*format), password)
+        codec(*format).scan_with_password(
+            source,
+            control,
+            limits(*format),
+            password.map(Password::expose),
+        )
+    }
+}
+
+pub(crate) fn open_payload<'a>(
+    format: Format,
+    source: &'a mut dyn ReadSource,
+    rows: &[Entry],
+    control: &'a Cancellation,
+    password: Option<&Password>,
+) -> Result<Box<dyn PayloadReader + 'a>, DecodeError> {
+    if format == Format::Pea {
+        PeaCodec.open_payload_with_credential(
+            source,
+            rows,
+            control,
+            password.map(|value| (value.expose(), value.pea_keyfile())),
+        )
+    } else {
+        codec(format).open_payload_with_password(
+            source,
+            rows,
+            control,
+            password.map(Password::expose),
+        )
     }
 }
 // Unlike marked GZIP, the other outer frames do not distinguish an empty

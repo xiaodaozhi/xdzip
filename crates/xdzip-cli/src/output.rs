@@ -241,6 +241,11 @@ fn explanation(code: &str, chinese: bool) -> &'static str {
             "Cancelled; already committed files remain",
         ),
         "source_io" => ("无法读取输入文件", "The input file could not be read"),
+        "keyfile_unreadable" => (
+            "无法打开 PEA 密钥文件",
+            "The PEA key file could not be opened",
+        ),
+        "keyfile_empty" => ("PEA 密钥文件为空", "The PEA key file is empty"),
         "network" => (
             "无法连接更新服务",
             "The update service could not be reached",

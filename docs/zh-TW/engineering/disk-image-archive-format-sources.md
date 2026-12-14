@@ -52,7 +52,7 @@
 
 PEA 1.x 單卷或依序編號的分卷、UTF-8 和舊編碼名稱和 PCOMPRESS0–3。密碼支援 AES、Twofish 和 Serpent 的 128 位元與 256 位元 EAX，以及 AES-128 HMAC-SHA1。三重 EAX 亦支援 PBKDF2、scrypt 與混合金鑰衍生。
 
-XDZip 在顯示檔名之前驗證磁碟區與串流，在發布解壓縮檔案之前驗證物件。三個層級均支援 Adler-32、CRC-32、CRC-64/WE、MD5、RIPEMD-160、SHA-1、SHA-256、SHA-512、Whirlpool、SHA3-256、SHA3-512、BLAKE2s 和 BLAKE2b。認證加密串流也可同時使用磁碟區與物件檢查。金鑰檔、PEA 2.0、建立及修改尚未支援。
+XDZip 在顯示檔名之前驗證磁碟區與串流，在發布解壓縮檔案之前驗證物件。三個層級均支援 Adler-32、CRC-32、CRC-64/WE、MD5、RIPEMD-160、SHA-1、SHA-256、SHA-512、Whirlpool、SHA3-256、SHA3-512、BLAKE2s 和 BLAKE2b。認證加密串流也可同時使用磁碟區與物件檢查。命令列的 `list`、`test` 和 `extract` 可用 `--keyfile 路徑` 指定 PEA 金鑰檔。另有通行片語時加上 `--password-stdin`。XDZip 與 Pea 一樣，只讀取金鑰檔的前 2048 個位元組。暫不支援 PEA 2.0、建立及修改。
 
 將 `name.000001.pea`、`name.000002.pea` 等分卷放在同一目錄後，可開啟其中任一卷。XDZip 先逐卷核對已宣告的檢查標籤，再組成單一串流。
 

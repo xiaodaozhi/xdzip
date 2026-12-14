@@ -93,11 +93,12 @@ pub(crate) fn run(mut job: Job, id: u64, control: &Control, publish: &mut dyn Fn
                 &control.cancel,
             )
         } else {
-            crate::formats::codec(job.format).open_payload_with_password(
+            crate::formats::open_payload(
+                job.format,
                 source.file(),
                 &job.rows,
                 &control.cancel,
-                job.password.as_ref().map(super::Password::expose),
+                job.password.as_ref(),
             )
         };
         job.source.validate().map_err(|_| "source_changed")?;

@@ -260,7 +260,7 @@ impl Command {
             Self::FreezeSelection { selectors, .. } => {
                 selectors.iter().map(|s| s.capacity() + 24).sum()
             }
-            Self::Preview { password, .. } => password.as_ref().map_or(0, |p| p.expose().len()),
+            Self::Preview { password, .. } => password.as_ref().map_or(0, |value| value.bytes()),
             Self::SelectMembers {
                 members,
                 entry_ids,
@@ -282,7 +282,7 @@ impl Command {
                 path,
                 password,
                 encoding,
-            } => path.len() + password.expose().len() + encoding.as_ref().map_or(0, String::len),
+            } => path.len() + password.bytes() + encoding.as_ref().map_or(0, String::len),
             Self::OpenWithFilenameEncoding { path, encoding } => path.len() + encoding.len(),
             Self::OpenVerifiedArchive { path, sha256, .. } => path.len() + sha256.len(),
             Self::Browse {

@@ -91,6 +91,7 @@ impl Cascade {
     pub fn open(
         self,
         password: &str,
+        keyfile: &[u8],
         bytes: &mut [u8],
         cancelled: impl Fn() -> bool,
     ) -> Result<Range<usize>, OpenError> {
@@ -113,8 +114,8 @@ impl Cascade {
             return Err(OpenError::Invalid);
         }
 
-        let bound = bind_password(password, &header[..BINDING_BYTES])?;
-        let size = password.len() + BINDING_BYTES;
+        let bound = bind_password(password, &header[..BINDING_BYTES], keyfile)?;
+        let size = password.len() + BINDING_BYTES + keyfile.len();
         let mut keys = Zeroizing::new([[0; 2 * KEY_SIZE + 2]; 3]);
         let mut verifier = [0; 2];
         {
@@ -130,7 +131,7 @@ impl Cascade {
                 self.order.into_iter().zip(subheaders).enumerate()
             {
                 check_cancel(&cancelled)?;
-                let mut input = Zeroizing::new([0; super::MAX_PASSWORD + BINDING_BYTES]);
+                let mut input = Zeroizing::new([0; super::MAX_BOUND]);
                 let input = &mut input[..size];
                 input.copy_from_slice(&bound[..size]);
                 // PEA's wire-defined XOR bindings distinguish the two later keys.

@@ -42,7 +42,7 @@
 
 PEA 1.x 单卷或顺序编号的分卷、UTF-8 和旧编码名称和 PCOMPRESS0–3。密码支持 AES、Twofish 和 Serpent 的 128 位及 256 位 EAX，以及 AES-128 HMAC-SHA1。三重 EAX 还支持 PBKDF2、scrypt 和混合密钥派生。
 
-XDZip 在展示文件名之前检查卷和流，在发布解压文件之前检查对象。三个层级均支持 Adler-32、CRC-32、CRC-64/WE、MD5、RIPEMD-160、SHA-1、SHA-256、SHA-512、Whirlpool、SHA3-256、SHA3-512、BLAKE2s 和 BLAKE2b。认证加密流也可同时使用卷和对象校验。密钥文件、PEA 2.0、创建和修改仍有待支持。
+XDZip 在展示文件名之前检查卷和流，在发布解压文件之前检查对象。三个层级均支持 Adler-32、CRC-32、CRC-64/WE、MD5、RIPEMD-160、SHA-1、SHA-256、SHA-512、Whirlpool、SHA3-256、SHA3-512、BLAKE2s 和 BLAKE2b。认证加密流也可同时使用卷和对象校验。命令行的 `list`、`test` 和 `extract` 可用 `--keyfile 路径` 指定 PEA 密钥文件。另有口令时加上 `--password-stdin`。XDZip 与 Pea 一样，只读取密钥文件的前 2048 字节。暂不支持 PEA 2.0、创建和修改。
 
 将 `name.000001.pea`、`name.000002.pea` 等分卷放在同一目录后，可打开其中任意一卷。XDZip 先逐卷核对已声明的校验，再组装为一个流。
 

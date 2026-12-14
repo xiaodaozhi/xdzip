@@ -20,6 +20,10 @@ fn filename_encoding() -> Arg {
         "指定 ZIP、TAR 或 PEA 未标记文件名的编码 / Charset for unlabelled ZIP, TAR or PEA filenames",
     )
 }
+fn pea_keyfile() -> Arg {
+    value("keyfile", "PEA 密钥文件路径 / PEA key file path")
+        .value_parser(clap::value_parser!(std::path::PathBuf))
+}
 fn inputs() -> Arg {
     Arg::new("inputs")
         .required(true)
@@ -44,11 +48,12 @@ pub fn command(chinese: bool) -> Command {
         .arg(flag("non-interactive", "不询问输入 / Never prompt").global(true))
         .arg(value("language", "帮助语言 / Help language").value_parser(["zh-CN", "en-US"]).global(true))
         .subcommand(Command::new("version").about("查询版本与构建身份 / Version and build identity"))
-        .subcommand(Command::new("list").visible_alias("l").about("列举压缩包条目 / List physical archive entries").arg(archive()).arg(filename_encoding()).arg(flag("password-stdin", "从标准输入读取密码 / Read password from stdin"))
+        .subcommand(Command::new("list").visible_alias("l").about("列举压缩包条目 / List physical archive entries").arg(archive()).arg(filename_encoding()).arg(pea_keyfile()).arg(flag("password-stdin", "从标准输入读取密码 / Read password from stdin"))
             .arg(Arg::new("offset").long("offset").value_parser(clap::value_parser!(u64).range(0..=1_000_000)).help("物理行偏移，从 0 开始 / Physical row offset, starting at 0"))
             .arg(Arg::new("limit").long("limit").value_parser(clap::value_parser!(u64).range(1..=4096)).help("分页条目数 1–4096 / Page size 1–4096")))
         .subcommand(Command::new("extract").visible_alias("x").about("安全解压 / Safely extract files").arg(archive())
             .arg(filename_encoding())
+            .arg(pea_keyfile())
             .arg(Arg::new("members").num_args(0..).help("精确包内路径 / Exact member paths"))
             .arg(value("directory", "目标目录 / Destination directory").short('C').default_value("."))
             .arg(value("entry-id", "物理条目 ID / Physical entry ID").action(ArgAction::Append).value_parser(clap::value_parser!(u64)))
@@ -62,7 +67,7 @@ pub fn command(chinese: bool) -> Command {
             .arg(flag("password-stdin", "从标准输入读取密码 / Read password from stdin").requires("encrypt"))
             .arg(value("volume-size", "分卷字节数，可用 KiB/MiB/GiB / Volume size")))
         .subcommand(Command::new("add").visible_alias("a").about("添加文件到普通压缩包 / Add files to an ordinary archive").arg(archive()).arg(inputs()).arg(conflict().help("兼容选项，添加时包内同名路径会被拒绝 / Compatibility option; adding an existing member path is rejected")).arg(value("into", "已有包内目录 / Existing member directory").default_value("")))
-        .subcommand(Command::new("test").visible_alias("t").about("测试压缩包 / Test an archive").arg(archive()).arg(filename_encoding()).arg(flag("password-stdin", "从标准输入读取密码 / Read password from stdin")))
+        .subcommand(Command::new("test").visible_alias("t").about("测试压缩包 / Test an archive").arg(archive()).arg(filename_encoding()).arg(pea_keyfile()).arg(flag("password-stdin", "从标准输入读取密码 / Read password from stdin")))
         .subcommand(Command::new("gui").about("打开桌面版 / Open the desktop application").arg(Arg::new("archives").num_args(0..)))
         .subcommand(Command::new("setup").about("显式安装或移除用户级命令入口 / Register or remove the user command")
             .arg(flag("remove", "移除本工具创建的命令入口 / Remove an owned registration"))
