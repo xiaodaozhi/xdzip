@@ -174,6 +174,7 @@ Popup {
                 width: viewport.width
                 height: root.rowHeight
                 enabled: loadMore || archivePath.length > 0
+                hoverEnabled: true
                 text: archivePath.length ? archivePath.replace(/\\/g, "/").split("/").pop()
                     : loadMore ? qsTrId("welcome.recentLoadMore") : ""
                 accessibleLabel: archivePath
@@ -200,7 +201,9 @@ Popup {
                     active: !entry.pooled && entry.userData && entry.hovered
                     sourceComponent: CommandTooltip {
                         parent: entry
+                        objectName: "welcomeRecentPathTooltip"
                         requested: !entry.down
+                        deferMeasurement: true
                         text: entry.archivePath
                         userData: true
                     }
@@ -256,6 +259,7 @@ Popup {
             height: root.rowHeight
             width: parent.width
             enabled: root.paths.length > 0
+            hoverEnabled: true
             text: qsTrId("welcome.recentClear")
             asset: "remove"
             Keys.onReturnPressed: click()

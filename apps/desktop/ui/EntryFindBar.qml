@@ -96,7 +96,7 @@ FocusScope {
                 objectName: "entryFindQuery"
                 Layout.fillWidth: true
                 leftPadding: searchIcon.width + 14
-                rightPadding: counter.width + 14
+                rightPadding: counter.visible ? counter.width + 14 : 8
                 placeholderText: qsTrId("entryView.find")
                 Accessible.name: placeholderText
                 Accessible.description: counter.Accessible.name
@@ -120,7 +120,7 @@ FocusScope {
                     anchors.verticalCenter: parent.verticalCenter
                     width: 1
                     height: counter.implicitHeight
-                    visible: queryField.text.length > 0
+                    visible: counter.visible
                     color: Theme.border
                 }
                 Text {
@@ -129,12 +129,13 @@ FocusScope {
                     anchors.right: parent.right
                     anchors.rightMargin: 7
                     anchors.verticalCenter: parent.verticalCenter
-                    text: root.pending ? "…" : root.failed || !root.query.length ? "—"
+                    visible: root.query.length > 0
+                    text: !root.query.length ? "" : root.pending ? "…" : root.failed ? "—"
                         : qsTrId("entryView.findCount").arg(String(root.current)).arg(String(root.total))
                     font.pixelSize: Theme.mainStatusSize
                     font.features: ({ "tnum": 1 })
                     color: root.noMatch || root.failed ? Theme.menuDanger : Theme.textSecondary
-                    Accessible.name: root.failed ? qsTrId("entryView.readFailed")
+                    Accessible.name: !visible ? "" : root.failed ? qsTrId("entryView.readFailed")
                         : root.pending ? qsTrId("entryView.finding")
                         : root.noMatch ? qsTrId("entryView.noMatch") : text
                     CommandTooltip {

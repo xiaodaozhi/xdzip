@@ -16,6 +16,7 @@
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QLocale>
+#include <QMimeDatabase>
 #include <QPointer>
 #include <QRegularExpression>
 #include <QScopeGuard>
@@ -843,6 +844,25 @@ void BrowserController::copySelection(bool includeArchivePath) {
     if (!names.empty())
         QGuiApplication::clipboard()->setText(names.join('\n'));
 }
+static bool supportsBuiltInEntry(const BrowserRow &item) {
+    if (!item.physical || item.directory || item.navigable)
+        return false;
+    const auto name = item.cells.value(0);
+    if (xdzip::reader::supports_preview_name(name.toStdString()))
+        return true;
+    // Classify named non-text formats without reading archive bytes. Unknown names
+    // still qualify for the editor's content check, including dotfiles and custom extensions.
+    const auto types = QMimeDatabase().mimeTypesForFileName(name);
+    return types.isEmpty() || std::any_of(types.cbegin(), types.cend(), [](const QMimeType &type) {
+               return type.inherits(QStringLiteral("text/plain"));
+           });
+}
+
+bool BrowserController::canOpenEntryBuiltIn(int row) const {
+    const auto *item = m_model.rowAt(row);
+    return item && supportsBuiltInEntry(*item);
+}
+
 void BrowserController::openContextEntry(const QString &session, const QString &entry,
                                          EntryOpenMode mode) {
     if (session != m_session || (m_busy && m_result.kind != RequestKind::ViewportPage) || !m_ready)
@@ -851,6 +871,8 @@ void BrowserController::openContextEntry(const QString &session, const QString &
         const auto *item = m_model.rowAt(row);
         const auto identity = item->navigationId.isEmpty() ? item->id : item->navigationId;
         if (identity == entry) {
+            if (mode == UseBuiltIn && !supportsBuiltInEntry(*item))
+                return;
             activateRow(row, mode);
             return;
         }

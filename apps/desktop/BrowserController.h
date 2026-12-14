@@ -409,6 +409,7 @@ class BrowserController : public QObject {
     Q_INVOKABLE void selectAll(bool selected);
     Q_INVOKABLE void copySelection(bool includeArchivePath);
     Q_INVOKABLE void enterDirectory(int row);
+    Q_INVOKABLE bool canOpenEntryBuiltIn(int row) const;
     Q_INVOKABLE void openContextEntry(const QString &session, const QString &entry,
                                       EntryOpenMode mode = UsePreference);
     Q_INVOKABLE void showRoot();

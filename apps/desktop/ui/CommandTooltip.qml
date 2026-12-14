@@ -7,6 +7,7 @@ ToolTip {
     id: root
     property bool requested: false
     property bool userData: false
+    property bool deferMeasurement: false
     property bool suppressed: false
     property bool needsFreshPointer: false
     readonly property Item focusItem: parent && parent.Window.window ? parent.Window.window.activeFocusItem : null
@@ -99,7 +100,7 @@ ToolTip {
     }
     contentItem: Text {
         id: label
-        text: root.text
+        text: !root.deferMeasurement || root.dwellReady ? root.text : ""
         // Archive display names must remain text, including angle brackets.
         textFormat: Text.PlainText
         font.pixelSize: Theme.menuShortcutSize

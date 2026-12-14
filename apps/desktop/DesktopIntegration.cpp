@@ -540,6 +540,14 @@ void DesktopIntegration::hideWindows() {
         }
     }
     m_hidden = true;
+#ifdef Q_OS_WIN
+    if (m_sessions && QGuiApplication::platformName() == QStringLiteral("windows")) {
+        // Close the native surface while retaining the QML shell and its sessions.
+        // Restoring creates a new surface, so there is no cached DWM frame to mask.
+        m_window->destroy();
+        return;
+    }
+#endif
     hideForTray(m_window);
 }
 void DesktopIntegration::restore() {

@@ -1510,6 +1510,8 @@ class BrowserTest : public BrowserRequestTests {
         auto *counter = findVisual(bar, "entryFindCounter");
         QVERIFY(query && replacement && previous && next && replace && replaceAll && close &&
                 counter);
+        QVERIFY(!counter->isVisible());
+        QCOMPARE(counter->property("text").toString(), QString());
         QVERIFY(query->setProperty("text", QStringLiteral("步道")));
         QVERIFY(replacement->setProperty("text", QStringLiteral("小径")));
         QTRY_COMPARE(document->findCount(), qint64(5));
@@ -8660,8 +8662,8 @@ QtObject {
         // QTest's input flushing consuming a delayed native Leave first.
         QVERIFY(QMetaObject::invokeMethod(close, "click", Qt::DirectConnection));
         QVERIFY(!window->isVisible());
-        if (QGuiApplication::platformName() == QStringLiteral("windows"))
-            QCOMPARE(window->opacity(), 0.); // The retained image is masked until a fresh swap.
+        QVERIFY(!window->handle());
+        QCOMPARE(window->opacity(), originalOpacity);
         QVERIFY(!close->property("hovered").toBool());
         const auto normalColor = close->property("faceColor").value<QColor>();
         QVERIFY(normalColor != hoverColor);
@@ -11649,6 +11651,60 @@ QtObject {
         QVERIFY(preferences->recentArchives().isEmpty());
         QVERIFY(!json.exists());
         sessions.confirmQuit(false);
+    }
+    void recentMenuFirstHover_data() {
+        QTest::addColumn<bool>("toolbar");
+        QTest::newRow("welcome") << false;
+        QTest::newRow("toolbar") << true;
+    }
+    void recentMenuFirstHover() {
+        QFETCH(bool, toolbar);
+        QTemporaryDir profile;
+        QVERIFY(profile.isValid());
+        test_environment::ScopedVariable path("XDZIP_SETTINGS_PATH",
+                                              profile.filePath("settings.ini"));
+        QVERIFY2(path.valid(), qPrintable(path.error()));
+        QFile history(profile.filePath("recent.json"));
+        QVERIFY(history.open(QIODevice::WriteOnly));
+        const auto recent = profile.filePath(QString::fromUtf8(u8"履歴/한글.zip"));
+        const auto data = QJsonDocument(QJsonArray{recent}).toJson(QJsonDocument::Compact);
+        QCOMPARE(history.write(data), data.size());
+        history.close();
+
+        QQmlApplicationEngine engine;
+        engine.load(QUrl("qrc:/xdzip/ui/Browser.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(window && QTest::qWaitForWindowExposed(window));
+        if (toolbar) {
+            auto *controller = window->findChild<BrowserController *>();
+            QVERIFY(controller);
+            controller->openPath(QStringLiteral(XDZIP_FIXTURES "/normal.zip"));
+            QTRY_VERIFY(controller->ready() && !controller->busy());
+        }
+        auto *toggle = findVisual(window->contentItem(),
+                                  toolbar ? "toolbarRecentToggle" : "welcomeRecentToggle");
+        QVERIFY(toggle && QMetaObject::invokeMethod(toggle, "click"));
+        QQuickItem *entry = nullptr;
+        QTRY_VERIFY((entry = findVisual(window->contentItem(), "welcomeRecentEntry-0")) &&
+                    entry->isVisible());
+        const auto point = entry->mapToScene(QPointF(entry->width() / 2, entry->height() / 2));
+        QMouseEvent move(QEvent::MouseMove, point, point, window->mapToGlobal(point), Qt::NoButton,
+                         Qt::NoButton, Qt::NoModifier);
+        QElapsedTimer dispatch;
+        dispatch.start();
+        QCoreApplication::sendEvent(window, &move);
+        qInfo() << "First recent-row hover dispatch (ms):" << dispatch.elapsed();
+        QVERIFY(entry->property("hovered").toBool());
+        auto *tooltip = entry->findChild<QObject *>("welcomeRecentPathTooltip");
+        QVERIFY(tooltip && !tooltip->property("visible").toBool());
+        auto *label = tooltip->property("contentItem").value<QQuickItem *>();
+        QVERIFY(label);
+        QCOMPARE(label->property("text").toString(), QString());
+        if (const auto audit = qEnvironmentVariable("XDZIP_WELCOME_RECENT_AUDIT"); !audit.isEmpty())
+            QVERIFY(visual_audit::save(window, audit,
+                                       toolbar ? "toolbar-recent-first-hover"
+                                               : "welcome-recent-first-hover"));
     }
     void recentHistoryRetainsNewestRecordsWithinItsFileBudget() {
         QTemporaryDir profile;
@@ -18765,7 +18821,7 @@ QtObject {
         QTemporaryDir fixture;
         QVERIFY(fixture.isValid());
         const auto note = fixture.filePath("note");
-        const auto opaque = fixture.filePath("opaque.bin");
+        const auto opaque = fixture.filePath("opaque.pdf");
         const QByteArray text("Open this as text\n");
         const QByteArray binary("\0\1\2", 3);
         const auto writeFixture = [](const QString &path, const QByteArray &bytes) {
@@ -18785,6 +18841,34 @@ QtObject {
         const auto session = controller->sessionId();
         const auto entry = controller->m_model.rowAt(0)->id;
         const auto binaryEntry = controller->m_model.rowAt(1)->id;
+        QVERIFY(controller->canOpenEntryBuiltIn(0));
+        QVERIFY(!controller->canOpenEntryBuiltIn(1));
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(window && QTest::qWaitForWindowExposed(window));
+        auto *menu = window->findChild<QObject *>("browserEntryMenu");
+        auto *openWith = window->findChild<QObject *>("contextOpenWith");
+        auto *builtIn = window->findChild<QQuickItem *>("contextOpenBuiltIn");
+        auto *associated = window->findChild<QQuickItem *>("contextOpenAssociated");
+        QVERIFY(menu && openWith && builtIn && associated);
+        for (int row : {1, 0}) {
+            QQuickItem *cell = nullptr;
+            const auto name = QStringLiteral("entry-%1-0").arg(row);
+            QTRY_VERIFY((cell = findVisual(window->contentItem(), name)));
+            QTest::mouseClick(window, Qt::RightButton, Qt::NoModifier,
+                              cell->mapToScene(QPointF(80, cell->height() / 2)).toPoint());
+            QTRY_VERIFY(menu->property("visible").toBool());
+            QVERIFY(QMetaObject::invokeMethod(openWith, "open"));
+            QTRY_VERIFY(openWith->property("visible").toBool());
+            QCOMPARE(builtIn->isEnabled(), row == 0);
+            QVERIFY(associated->isEnabled());
+            if (row == 1)
+                if (const auto audit = qEnvironmentVariable("XDZIP_OPEN_WITH_AUDIT");
+                    !audit.isEmpty())
+                    QVERIFY(visual_audit::save(window, audit, "entry-open-with-unsupported"));
+            QVERIFY(QMetaObject::invokeMethod(openWith, "close"));
+            QVERIFY(QMetaObject::invokeMethod(menu, "close"));
+            QTRY_VERIFY(!menu->property("visible").toBool());
+        }
         QByteArray opened;
         controller->m_fileOpener = [&](const QUrl &url) {
             QFile file(url.toLocalFile());
@@ -18809,13 +18893,12 @@ QtObject {
         QVERIFY(!controller->property("openTextInternally").toBool());
 
         controller->openContextEntry(session, binaryEntry, BrowserController::UseBuiltIn);
-        QTRY_COMPARE(ready.size(), 2);
+        QVERIFY(!controller->busy());
+        QCOMPARE(ready.size(), 1);
+        controller->openContextEntry(session, binaryEntry, BrowserController::UseAssociation);
+        QTRY_COMPARE(opened, binary);
         QTRY_VERIFY(!controller->busy());
-        auto *document = ready.last().constFirst().value<EntryViewDocument *>();
-        QVERIFY(document);
-        QCOMPARE(document->message(), qtTrId("entryView.unsupported"));
-        QVERIFY(!document->writable());
-        QCOMPARE(opened, text);
+        QCOMPARE(ready.size(), 1);
     }
     void archiveEntryEditMenus_data() {
         QTest::addColumn<QString>("language");

@@ -402,6 +402,7 @@ Item {
             id: entryId,
             directory: directory,
             navigable: navigable,
+            canOpenBuiltIn: reader.canOpenEntryBuiltIn(row),
             session: reader.sessionId
         };
         reader.selectForContext(row);
@@ -801,6 +802,8 @@ Item {
             CommandMenuItem {
                 objectName: "contextOpenBuiltIn"
                 text: qsTrId("entryView.openBuiltIn")
+                enabled: Boolean(root.contextEntry.canOpenBuiltIn)
+                disabledReason: qsTrId("entryView.unsupported")
                 onTriggered: reader.openContextEntry(root.contextEntry.session, root.contextEntry.id,
                     BrowserController.UseBuiltIn)
             }

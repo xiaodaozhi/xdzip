@@ -609,7 +609,9 @@ void ApplicationSessions::closeWindow(QQuickWindow *window) {
         return;
     }
     window->setProperty("retiredWindow", true);
-    window->hide();
+    // Session decisions have accepted this close. Release the platform surface
+    // as Qt does after an accepted close event, even inside that event's callback.
+    window->destroy();
     for (const auto &session : m_sessions)
         if (session->window == window) {
             session->closed = true;
