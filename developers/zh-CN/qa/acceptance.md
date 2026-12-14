@@ -204,6 +204,7 @@ T01～T18 的映射见[需求与验证追踪](../../../docs/zh-CN/design/require
 | PASSWORD-ZIP | 检查并解压由独立工具生成的 ZipCrypto 和 WinZip AES-128／192／256 ZIP，覆盖已支持的压缩方法、ZipCrypto 的 CRC 与数据描述符两种校验，以及两种 AES 封装版本 | 正确密码得到一致的字节。错误密码和损坏密文不发布文件。AE-1 核对 CRC，AE-2 要求 CRC 为零，全部 AES 强度都验证认证码 |
 | PASSWORD-LEGACY-CONTAINERS | 检查并解压 ARJ 传统 XOR 方法 0–4、GOST-40 与两种 GOST-256 密码配置、ALZ ZipCrypto Store／Deflate，以及 EGG 的 ZipCrypto、AES-128、AES-256 单块 Store／Deflate。先不输入密码，再输错，最后重试正确密码 | 与独立验证过的明文逐字节一致。重试使用新暂存并计入累计预算。解码失败或 EGG AES 认证码损坏时不发布文件 |
 | ZIPX-JPEG | 检查并解压 WinZip 方法 96 条目，覆盖直接存储及 LZMA 压缩的元数据、多个切片和损坏载荷 | 恢复原始 JPEG 字节且通过 ZIP CRC 校验。截断或损坏时不得发布部分文件 |
+| ZIPX-MP3 | 检查和解压方法 94 的 MPEG-1 Layer III 条目，覆盖固定和可变码率、单声道和立体声、帧 CRC 与 ID3 数据 | 还原的 MP3 字节与 ZIP CRC 相符，包含原有的 MPEG 帧头和附加数据。截断或损坏时不得发布文件 |
 | PASSWORD-UNSUPPORTED | 为使用 PKWARE 强加密标记或其他未支持加密方式的 ZIP 条目创建解压计划 | 在询问密码或写入文件前返回 `unsupported_encryption` |
 | AES-02 | 无密码开始、错误密码、正确重试、不同文件使用不同密码、明密混合与同名物理记录 | 新 token 只消费一次，缓存仅当前任务；重试正确时逐文件提交，不将其他物理项内容混入当前项 |
 | AES-03 | 空密码、空格／控制字符、1,024 字节边界、过长或过大容量输入 | 解压独立规则有效，原样传递；超限拒绝且不保留秘密，不套用创建密码限制 |

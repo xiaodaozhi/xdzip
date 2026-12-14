@@ -32,6 +32,8 @@ ZIPX 沿用 ZIP 记录语法与物理身份。按 [APPNOTE 6.3.10](https://pkwar
 
 XZ（`.xz`）和 TAR.XZ（`.tar.xz`、`.txz`）按上述配置提供浏览、检查和提取。创建使用 CRC64、不超过 16 MiB 的独立块以及 LZMA2 1/6/9 级，拒绝级别 0、密码和分卷。普通 XZ 仅接受一个普通输入文件，虚拟输出名称来自宿主文件名；TAR.XZ 通过既有 TAR 写入器接受普通文件和目录，TAR.XZ 支持归档修改。ZIPX 将 `.zipx` 登记为 ZIP 候选。ZIP 和 ZIPX 可读取并修改使用未加密 Store、Deflate 和方法 9、12、14、95 的合格压缩包，重写会保留现有条目的压缩数据，新加条目使用 Deflate。ZIP 方法 97 按原始 RIFF/WAVE 封装还原无损 WavPack，支持 8–32 位整数 PCM 和 32 位浮点。方法 98 支持重启和裁剪的 PPMd I。ZIP 方法 96 按 [WinZip 方法 96 规范](https://www.winzip.com/static/wz/docs/wz-jpg-comp.pdf)恢复基线及扩展顺序 JPEG 文件的原始字节。编辑归档时，符合条件的未加密条目保留原压缩数据。ZIP 和 ZIP64 可读取传统 ZipCrypto 及 WinZip AES-128／192／256（AE-1 和 AE-2），支持 Store、Deflate、Deflate64、BZip2、LZMA 和 XZ。
 
+ZIP 方法 94 读取 packMP3 1.0 数据流，恢复原始 MPEG-1 Layer III 帧、附加字节和 ID3 元数据。编辑归档时，符合条件的未加密条目保留原压缩数据。
+
 ## 压缩过滤器的准入契约
 
 BZip2（`.bz2`、`.bz`）、LZMA Alone（`.lzma`）和 Lzip v1（`.lz`）作为独立的单文件流只读，TAR 组合接受 `.tar.bz2`、`.tar.bz`、`.tbz`、`.tbz2`、`.tar.lzma`、`.tlz` 和 `.tar.lz`。后缀只提供入口，歧义缩写由实际字节决定。适配复用独立算法，在分配前准入算法工作内存，限制为 128 MiB，沿用既有流字节预算，串联成员最多 100,000 个。BZip2 校验逐块和组合 CRC，允许串联完整流。LZMA Alone 遵守 [13 字节格式](https://github.com/tukaani-project/xz/blob/master/doc/lzma-file-format.txt)，前五字节为属性和字典，后八字节为小端原始尺寸。全一尺寸必须有 EOS，已知尺寸允许合法 range 终止或 EOS，拒绝尾随数据。此格式只提供结构和可读性校验，不提供内容校验和。Lzip v1 遵守[格式规范](https://datatracker.ietf.org/doc/draft-diaz-lzip/02/)，检查固定 LZMA 属性、编码字典边界、EOS 以及尾部 CRC32、解码尺寸和完整成员尺寸，其他版本明确拒绝。串联 Lzip 成员组成一个逻辑文件。

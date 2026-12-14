@@ -42,6 +42,8 @@ ZIPX는 기존 ZIP 레코드와 물리적 식별 정보를 사용합니다. 방�
 
 XZ (`.xz`)와 TAR.XZ (`.tar.xz`, `.txz`)는 이 프로필을 읽기, 검사, 추출에 구현합니다. 생성은 CRC64, 최대 16 MiB의 독립 블록, LZMA2 수준 1/6/9를 사용하며 수준 0, 암호, 분할을 거부합니다. 일반 XZ는 정확히 하나의 일반 입력을 받아 호스트 기본 이름에서 가상 출력 이름을 얻습니다. TAR.XZ는 기존 TAR 기록기를 통해 일반 파일과 디렉터리를 받아 압축 파일 편집을 지원합니다. ZIPX는 `.zipx`를 ZIP 후보로 추가하고 기존 Store/Deflate와 함께 암호화되지 않은 방식 9, 12, 14, 95를 읽습니다. 이 방식을 사용하는 적격 ZIP과 ZIPX도 편집할 수 있습니다. 유지된 멤버는 압축 데이터와 방식을 보존합니다. ZIP 방식 97은 원본 RIFF/WAVE 컨테이너로 무손실 WavPack을 복원합니다. 8~32비트 정수 PCM 및 32비트 부동 소수점을 지원합니다. 방식 98은 모델을 재시작하거나 가지치기하는 PPMd I를 지원합니다. ZIP 방식 96은 [WinZip 방식 96 규격](https://www.winzip.com/static/wz/docs/wz-jpg-comp.pdf)에 따라 베이스라인 및 확장 순차 JPEG 파일의 원본 바이트를 복원합니다. 편집 시 조건에 맞는 비암호화 항목의 압축 데이터가 유지됩니다. ZIP/ZIP64에서 Store, Deflate, Deflate64, BZip2, LZMA, XZ와 함께 사용한 기존 ZipCrypto와 WinZip AES-128/192/256(AE-1 및 AE-2)을 읽을 수 있습니다.
 
+ZIP 방식 94는 packMP3 1.0 스트림을 읽어 원본 MPEG-1 Layer III 프레임, 부가 바이트, ID3 메타데이터를 복원합니다. 편집 시 조건에 맞는 비암호화 항목의 압축 데이터가 유지됩니다.
+
 <a name="xdzip-filtered-stream-profiles"></a>
 
 ## 필터 적용 스트림 프로필

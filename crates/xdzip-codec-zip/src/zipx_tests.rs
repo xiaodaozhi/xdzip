@@ -150,6 +150,76 @@ fn wavpack_restores_bit_exact_wave_and_rejects_a_damaged_block() {
 }
 
 #[test]
+fn mp3_restores_mpeg_frames_id3_and_implicit_arithmetic_padding() {
+    use xdzip_codec_api::payload::DecodeError;
+    use xdzip_crypto::SecretSha256;
+
+    let control = Cancellation::default();
+    for (name, size, expected) in [
+        (
+            "mono",
+            32640,
+            "fe99b37b077e520e06c84335e8e5a678de091473cddc0168111f1d24445bc2d6",
+        ),
+        (
+            "stereo",
+            32600,
+            "d8f434fa82c6575e4f3f323d6cd89cc2b530be38ba40e34cf4f5aac9f12db542",
+        ),
+        (
+            "vbr",
+            22491,
+            "a06d7b59d54217e35c4e2ad20510bdc2ca94db195ee86a56ddbe9e9bdd679cb7",
+        ),
+        (
+            "crc",
+            32832,
+            "14189dc16d747b260d13c198fe916d86408de80365677aedbb7b695362753378",
+        ),
+        (
+            "silence",
+            56295,
+            "1622e8e8da666e6b902581939539e5a869d0109579eeccda78567333f864da7e",
+        ),
+    ] {
+        let bytes = fixture(&format!("zipx-mp3-{name}.zipx"));
+        let mut source = Cursor::new(&bytes);
+        let rows = ZipCodec
+            .scan(&mut source, &control, ScanLimits::default())
+            .unwrap();
+        assert_eq!(rows[0].method, 94);
+        assert!(rows[0].payload_supported());
+        let mut opened = ZipCodec.open_payload(&mut source, &rows, &control).unwrap();
+        let mut out = Bytes(Vec::new());
+        opened.decode(&rows[0], &mut out, &control).unwrap();
+        assert_eq!(out.0.len(), size);
+        let mut hash = SecretSha256::new();
+        hash.update(&out.0);
+        let digest: String = hash
+            .finish()
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect();
+        assert_eq!(digest, expected, "{name}");
+        drop(opened);
+
+        let mut damaged = bytes;
+        let start = damaged
+            .windows(3)
+            .position(|part| part == b"MS\x0a")
+            .unwrap();
+        damaged[start + rows[0].packed_size as usize / 2] ^= 0xa5;
+        let mut source = Cursor::new(damaged);
+        let mut opened = ZipCodec.open_payload(&mut source, &rows, &control).unwrap();
+        assert_eq!(
+            opened.decode(&rows[0], &mut Bytes(Vec::new()), &control),
+            Err(DecodeError::Integrity),
+            "{name}"
+        );
+    }
+}
+
+#[test]
 fn lzma_flag_sizes_properties_and_all_content_checks_are_mandatory() {
     let control = Cancellation::default();
     for name in ["deflate64", "bzip2", "lzma", "xz"] {

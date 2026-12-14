@@ -42,6 +42,8 @@ ZIPX usa registros ZIP e identidades físicas existentes. A admissão por métod
 
 XZ (`.xz`) e TAR.XZ (`.tar.xz`, `.txz`) implementam esse perfil para leitura, verificação e extração. A criação usa CRC64, blocos independentes de até 16 MiB e níveis LZMA2 1/6/9; nível 0, senhas e volumes são recusados. XZ comum aceita exatamente um arquivo regular de entrada e deriva o nome virtual de saída do nome base do hospedeiro. TAR.XZ aceita arquivos e diretórios regulares pelo gravador TAR existente e permite editar arquivos compactados. ZIPX adiciona `.zipx` como candidato ZIP e lê métodos não criptografados 9, 12, 14 e 95 junto a Store/Deflate existentes. Arquivos ZIP e ZIPX elegíveis que usam esses métodos também permitem edição. Membros mantidos preservam seus dados compactados e método. O método ZIP 97 restaura WavPack sem perdas com o contêiner RIFF/WAVE original, incluindo PCM inteiro de 8 a 32 bits e ponto flutuante de 32 bits. O método 98 aceita PPMd I com reinício ou poda do modelo. O método ZIP 96 restaura os bytes originais dos JPEGs sequenciais de linha de base ou estendidos conforme a [especificação do método 96 da WinZip](https://www.winzip.com/static/wz/docs/wz-jpg-comp.pdf). A edição do arquivo preserva os dados compactados das entradas não criptografadas elegíveis. A leitura de ZIP e ZIP64 aceita ZipCrypto tradicional e WinZip AES-128/192/256 (AE-1 e AE-2) com Store, Deflate, Deflate64, BZip2, LZMA e XZ.
 
+O método ZIP 94 lê fluxos packMP3 1.0 e restaura os quadros MPEG-1 Layer III, os bytes auxiliares e os metadados ID3 originais. A edição preserva os dados compactados das entradas não criptografadas elegíveis.
+
 <a name="xdzip-filtered-stream-profiles"></a>
 
 ## Perfis de fluxos filtrados

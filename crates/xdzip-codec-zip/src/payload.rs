@@ -480,6 +480,12 @@ fn method_reader<'a, R: Read + 'a>(
             )
         }
         20 | 93 => Box::new(ZstdReader::new(source, packed, MEMORY).map_err(decoder_error)?),
+        94 => Box::new(
+            crate::mp3::Reader::new(source, packed, size, model_work.control, move |work| {
+                model_work.reserve_initialization(work)
+            })
+            .map_err(decoder_error)?,
+        ),
         95 => Box::new(XzReader::new(source, packed, MEMORY).map_err(decoder_error)?),
         96 => Box::new(crate::jpeg::Reader::new(
             source,

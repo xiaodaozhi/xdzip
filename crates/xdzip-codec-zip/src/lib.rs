@@ -4,6 +4,7 @@
 mod admission;
 mod aes;
 mod jpeg;
+mod mp3;
 mod names;
 mod payload;
 pub(crate) mod record;
@@ -51,7 +52,7 @@ impl MetadataCodec for ZipCodec {
 
 /// Unencrypted methods with complete decoders and a lossless record-copy rewrite.
 pub fn rewritable_method(method: u16) -> bool {
-    matches!(method, 0..=6 | 8..=10 | 12 | 14 | 20 | 93 | 95..=98)
+    matches!(method, 0..=6 | 8..=10 | 12 | 14 | 20 | 93..=98)
 }
 
 pub(crate) fn metadata(

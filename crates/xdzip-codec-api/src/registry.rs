@@ -224,7 +224,10 @@ mod tests {
         assert_eq!(arj.read_methods, ["store", "arj1", "arj2", "arj3", "arj4"]);
         assert!(arj.write_methods.is_empty() && arj.creation_suffixes.is_empty());
         assert!(!arj.rewrite && arj.worker_id.is_none());
-        assert_eq!(arj.read_encryption, ["arj-xor"]);
+        assert_eq!(
+            arj.read_encryption,
+            ["arj-xor", "arj-gost40", "arj-gost256", "arj-gost256-long"]
+        );
         assert!(arj.read_volumes.is_empty());
         let arc = Format::Arc.descriptor();
         assert_eq!(arc.read_methods.len(), 9);
