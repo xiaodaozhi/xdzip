@@ -481,6 +481,12 @@ fn method_reader<'a, R: Read + 'a>(
         }
         20 | 93 => Box::new(ZstdReader::new(source, packed, MEMORY).map_err(decoder_error)?),
         95 => Box::new(XzReader::new(source, packed, MEMORY).map_err(decoder_error)?),
+        97 => Box::new(crate::wavpack::WavPackReader::new(
+            source,
+            packed,
+            size,
+            model_work.control,
+        )),
         98 => Box::new(
             PpmdIReader::new(source, packed, size, 256 << 20, model_work).map_err(decoder_error)?,
         ),

@@ -7,7 +7,7 @@
       "id": "zip", "rust_variant": "Zip", "label": "ZIP", "container": "zip", "filters": [], "worker_id": null,
       "check_kind": "supported_content",
       "creation_levels": [1, 6, 9],
-      "read_methods": ["store", "shrink", "reduce", "implode", "dcl-implode", "deflate", "deflate64", "bzip2", "lzma", "zstd", "xz", "ppmd"], "write_methods": ["store", "deflate"], "rewrite": true,
+      "read_methods": ["store", "shrink", "reduce", "implode", "dcl-implode", "deflate", "deflate64", "bzip2", "lzma", "zstd", "xz", "wavpack", "ppmd"], "write_methods": ["store", "deflate"], "rewrite": true,
       "read_encryption": ["zipcrypto", "winzip-aes128", "winzip-aes192", "winzip-aes256"], "write_encryption": ["winzip-aes256"], "read_volumes": ["numbered", "pkzip"], "write_volumes": ["numbered"],
       "creation_suffixes": [".zip", ".sfx.exe"], "shell_mime_types": ["application/zip", "application/x-xpinstall", "application/vnd.android.package-archive", "application/vnd.comicbook+zip", "application/x-cbz"],
       "extensions": [

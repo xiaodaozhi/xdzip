@@ -9,6 +9,7 @@ pub(crate) mod record;
 mod rewrite;
 pub mod split;
 mod streaming;
+mod wavpack;
 mod writer;
 #[cfg(test)]
 use std::io::{Read, Seek, SeekFrom};
@@ -49,7 +50,7 @@ impl MetadataCodec for ZipCodec {
 
 /// Unencrypted methods with complete decoders and a lossless record-copy rewrite.
 pub fn rewritable_method(method: u16) -> bool {
-    matches!(method, 0..=6 | 8..=10 | 12 | 14 | 20 | 93 | 95 | 98)
+    matches!(method, 0..=6 | 8..=10 | 12 | 14 | 20 | 93 | 95 | 97 | 98)
 }
 
 pub(crate) fn metadata(

@@ -2127,6 +2127,7 @@ version = "0.3.11"
 dependencies = [
  "flate2",
  "getrandom 0.4.2",
+ "md-5",
  "rawzip",
  "xdzip-codec-api",
  "xdzip-codec-stream",

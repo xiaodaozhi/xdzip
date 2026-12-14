@@ -36,6 +36,7 @@ pub(super) static DESCRIPTORS: &[FormatDescriptor] = &[
             "lzma",
             "zstd",
             "xz",
+            "wavpack",
             "ppmd",
         ],
         write_methods: &[

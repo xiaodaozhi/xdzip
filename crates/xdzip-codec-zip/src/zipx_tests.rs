@@ -87,6 +87,68 @@ fn sized_lzma_without_eos_still_requires_a_matching_descriptor() {
     );
     assert!(output.0.is_empty());
 }
+
+#[test]
+fn wavpack_restores_bit_exact_wave_and_rejects_a_damaged_block() {
+    use xdzip_codec_api::payload::DecodeError;
+    use xdzip_crypto::SecretSha256;
+
+    let control = Cancellation::default();
+    for (name, size, expected) in [
+        (
+            "mono8",
+            340,
+            "d81fe81b6886d4fb3f5c16987a828f46743f5d721ef343dc0c1148074082781d",
+        ),
+        (
+            "float",
+            3168,
+            "de3c5fabeb7c4439e4830628c9310bd473398d049e788cf586e9769054a5d4c3",
+        ),
+        (
+            "stereo32",
+            3162,
+            "61539bee73496ad634a1e988b445d034a7a5933e6d7bab5d32ddf7a5558cedf5",
+        ),
+    ] {
+        let packed = fixture(&format!("zipx-wavpack-{name}.zipx"));
+        let mut source = Cursor::new(&packed);
+        let rows = ZipCodec
+            .scan(&mut source, &control, ScanLimits::default())
+            .unwrap();
+        assert_eq!(rows[0].method, 97);
+        assert!(rows[0].payload_supported());
+        let mut reader = ZipCodec.open_payload(&mut source, &rows, &control).unwrap();
+        let mut output = Bytes(Vec::new());
+        reader.decode(&rows[0], &mut output, &control).unwrap();
+        assert_eq!(output.0.len(), size, "{name}");
+        let mut hash = SecretSha256::new();
+        hash.update(&output.0);
+        let actual: String = hash
+            .finish()
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect();
+        assert_eq!(actual, expected, "{name}");
+        drop(reader);
+
+        let mut corrupted = packed;
+        let header = corrupted
+            .windows(4)
+            .position(|bytes| bytes == b"wvpk")
+            .unwrap();
+        corrupted[header + 28] ^= 1;
+        let mut source = Cursor::new(corrupted);
+        let mut reader = ZipCodec.open_payload(&mut source, &rows, &control).unwrap();
+        let mut output = Bytes(Vec::new());
+        assert_eq!(
+            reader.decode(&rows[0], &mut output, &control),
+            Err(DecodeError::Integrity)
+        );
+        assert!(output.0.is_empty());
+    }
+}
+
 #[test]
 fn lzma_flag_sizes_properties_and_all_content_checks_are_mandatory() {
     let control = Cancellation::default();
