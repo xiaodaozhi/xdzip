@@ -251,15 +251,13 @@ impl Inflate {
         Self::with_mode(false)
     }
     pub(crate) fn with_mode(deflate64: bool) -> Self {
-        let history: Box<[u8]> = if deflate64 {
-            Box::new([0; 65536])
-        } else {
-            Box::new([0; 32768])
-        };
+        Self::with_window(if deflate64 { 65536 } else { 32768 }, deflate64)
+    }
+    pub(crate) fn with_window(window: usize, deflate64: bool) -> Self {
         Self {
             block: Block::Header,
             last: false,
-            history,
+            history: vec![0; window].into_boxed_slice(),
             deflate64,
             position: 0,
             available: 0,

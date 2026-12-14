@@ -42,7 +42,9 @@ This page describes public technical references, licensing restrictions, and sup
 - **Complete samples:** The admitted profile has self-authored complete Store fixtures covering files, directories, UTF-8-valid names, empty and nonempty data, truncation, trailing bytes, source mutation and limits. A broader corpus must still include PEA 1.x and 2.0, multiple streams, volume boundaries, PCOMP levels, authentication failures, encrypted headers, malformed end markers and large declared sizes; those profiles remain outside the product boundary.
 - **Clean-room feasibility:** A non-encrypted, single-stream, Store/Deflate reader is technically plausible, but authentication and encryption must be treated as separate security work. The format's integrity design means that structural parsing alone cannot be advertised as content verification.
 - **Capability boundary:** Future admission would be read-only first, with no password, encryption, multi-volume, creation or modification. Every extracted stream would require its declared digest and terminal authentication checks before publication.
-- **Conclusion:** **Admitted as a conservative read-only profile.** xdzip now admits PEA 1.x, one physical volume, UTF-8 names, PCOMPRESS0 stored files/directories and no object, stream or volume checks. Passwords, authenticated/encrypted streams, checksum algorithms, PCOMPRESS1–3, split volumes, PEA 2.0, creation and modification remain unsupported. The LGPL reference remains test-only and is not linked into the product.
+- **Conclusion:** **Admitted as a conservative read-only profile.** xdzip now admits PEA 1.x, one physical volume, UTF-8 names, PCOMPRESS0–3 files and directories and no object, stream or volume checks. Passwords, authenticated/encrypted streams, checksum algorithms, split volumes, PEA 2.0, creation and modification remain unsupported. The LGPL reference remains test-only and is not linked into the product.
+
+PEA PCOMPRESS1–3 validates each block and the Adler-32 value of each zlib stream. For absolute paths from the same archive root, extraction places entries relative to their common parent inside the chosen destination.
 
 ## BOND
 

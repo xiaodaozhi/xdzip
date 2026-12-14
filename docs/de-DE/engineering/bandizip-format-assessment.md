@@ -57,7 +57,7 @@ Die Tabelle verwendet folgende Bedeutungen. **Zugelassen** bedeutet, dass aktuel
 | ZIP | Zugelassen | ZIP/ZIP64, AES-256 und unterstützte Teilarchiv-, Methoden- und Umschreibprofile. |
 | ZIPX | Alias/Profil | ZIPX ist für validierte ZIP-Methoden wie XZ zugelassen; keine eigene Containerimplementierung. ZIPX-Erstellung wird derzeit nicht angeboten. |
 | ZPAQ | Ausgeschlossen | Produktentscheidung: die für dieses solide, journalbasierte Format nötige virtuelle Maschine ZPAQL nicht implementieren. |
-| PEA | Zugelassen | Schreibgeschütztes PEA-1.x-Einzelvolumenprofil mit UTF-8 und unverschlüsselten gespeicherten PCOMPRESS0-Dateien/-Verzeichnissen; Prüfungen, Verschlüsselung, Kompression, Teilarchive, Erstellung und Änderung bleiben außerhalb. |
+| PEA | Zugelassen | Schreibgeschütztes PEA-1.x-Einzelvolumenprofil mit UTF-8 und unverschlüsselten PCOMPRESS0–3-Dateien/-Verzeichnissen; Prüfungen, Verschlüsselung, Teilarchive, Erstellung und Änderung bleiben außerhalb. |
 | UU / UUE | Zugelassen | Begrenzte UU/UUE-Umschläge mit Validierung physischer Mitglieder und Zeilen. |
 | XXE | Zugelassen | Begrenztes XXE-Umschlagprofil. |
 | ASAR | Zugelassen | Geordnete Metadaten, gespeicherte Bereiche und deklarierte SHA-256-Prüfungen. |

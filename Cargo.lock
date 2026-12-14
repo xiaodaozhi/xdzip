@@ -1934,6 +1934,7 @@ name = "xdzip-codec-pea"
 version = "0.3.11"
 dependencies = [
  "xdzip-codec-api",
+ "xdzip-compression",
  "xdzip-domain",
 ]
 

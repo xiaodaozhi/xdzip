@@ -598,7 +598,7 @@ Windows、Linux 及其他非 macOS 平台的托盘须在支持的显示尺寸下
 
 **FORMAT-CFB：** 验证 CFB 3.0 和 4.0 头部，包括 512 字节和 4096 字节扇区基址、FAT/DIFAT 分配、目录树顺序、mini-stream 与普通流跨度、物理重复身份、环、源快照和取消。使用真实 MSI 形态的 CFB 输入通过 runtime 和 CLI 列举，同时保持 MSI 表解释、内嵌 CAB 展开、变换、自定义动作、安装和回写在契约之外。特殊元数据流保持可见但没有载荷权限，绝不运行安装器或提取出的可执行文件。详见 [M9 候选资料门槛](../../../docs/zh-CN/engineering/wim-msi-installer-format-sources.md)。
 
-**FORMAT-PEA：** 验证 PEA 1.x 到 1.6 版头部、单一物理卷、`POD`/`EOA` 结构、UTF-8 对象名称、存储文件和目录对象、准确 qword 尺寸、重复物理身份、源快照和终止。拒绝 PEA 2.0 流、未知版本、卷／ECC 控制、密码、认证或对象／流／卷哈希控制、PCOMPRESS1–3、畸形名称、截断、尾随字节、来源变化、取消和累计输入／输出／名称限额。实际 runtime、CLI、关联候选和双语登记检查与原始 codec 分开，创建、修改、分卷及所有压缩或认证配置仍不在准入切片。详见 [M10 候选格式资料和许可门槛](../../../docs/zh-CN/engineering/disk-image-archive-format-sources.md)。
+**FORMAT-PEA** 验证 PEA 1.x 到 1.6 版头部、单一物理卷、`POD` 和 `EOA` 结构、UTF-8 名称、尺寸、物理身份、来源检查和准确终止。验证 PCOMPRESS0 与三种压缩级别、原始块回退、跨块解压、空文件、末块尺寸和 zlib Adler-32。使用官方 PEA 生成的归档实测，核对档内绝对名称仅按共同父目录写到用户选择的目标内。拒绝畸形路径、未知版本、卷和 ECC 控制、密码配置、对象或流控制码、截断、尾随字节及来源变化。覆盖取消和累计输入、输出、块数及名称限额。详见 [PEA 资料与许可](../../../docs/zh-CN/engineering/disk-image-archive-format-sources.md)。
 
 **FORMAT-NSIS：** 验证 `MZ`/`PE\0\0` 外层、有界节表和 overlay 扫描、512 字节对齐的 `firstheader` 候选、两个准入魔数、`NullsoftInstallSystem` 签名字、flags、头部/后续长度限额及后续数据的物理可用长度、取消和来源限额。只发布 `NSIS/firstheader` 静态元数据行，拒绝畸形 PE 或签名、不可能的长度和固定记录截断。`.exe` 登记项不具有拖放或系统关联权限。打开和解码载荷必须返回 `unsupported_feature`，绝不执行或暴露 PE stub、脚本、插件、安装动作、压缩头部或提取载荷。runtime 识别、CLI 列举和双语登记检查与原始 codec 分开。详见 [M9 候选资料门槛](../../../docs/zh-CN/engineering/wim-msi-installer-format-sources.md)。
 

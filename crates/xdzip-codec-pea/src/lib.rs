@@ -1,11 +1,16 @@
 //! Bounded read-only PEA 1.x parsing.
 //!
-//! The admitted profile is deliberately small: one volume, no encryption,
-//! no object/stream/volume checks and PCOMPRESS0 stored objects. The public
+//! The admitted profile has one volume, no encryption or container checks,
+//! and supports PCOMPRESS0–3 storage and compression. The public
 //! PEA specification is the wire-format authority; the LGPL reference
 //! implementation is never linked or copied into the product.
 
-use std::io::{ErrorKind, SeekFrom};
+mod pcompress;
+
+use std::{
+    io::{ErrorKind, SeekFrom},
+    ops::Range,
+};
 
 use xdzip_codec_api::encode::{
     CreationCodec, EncodeError, EncodeInput, EncodeOutput, EncodeProgress, EncodeSettings,
@@ -16,7 +21,7 @@ use xdzip_codec_api::payload::{DecodeError, DecodedSink, PayloadCodec, PayloadRe
 use xdzip_codec_api::{
     Cancellation, Entry, Format, MetadataCodec, ReadSource, ScanError, ScanLimits,
 };
-use xdzip_domain::identity::EntryId;
+use xdzip_domain::{identity::EntryId, path::archive_components};
 
 const MAGIC: u8 = 0xea;
 const VERSION: u8 = 1;
@@ -30,13 +35,17 @@ const PCOMPRESS0: u8 = 0;
 const MAX_INPUT: u64 = 512 * 1024 * 1024;
 const MAX_PAYLOAD: u64 = 512 * 1024 * 1024;
 
-/// Read-only PEA codec for the admitted unencrypted stored profile.
+/// Read-only PEA codec for admitted unencrypted profiles.
 pub struct PeaCodec;
 
-#[derive(Clone)]
 struct Record {
     entry: Entry,
-    offset: Option<usize>,
+    data: Option<ObjectData>,
+}
+
+enum ObjectData {
+    Stored(Range<usize>),
+    Compressed(Vec<pcompress::Block>),
 }
 
 struct Parsed {
@@ -169,13 +178,20 @@ impl PayloadReader for Payload {
             if entry.directory || !entry.payload_supported() {
                 return Err(DecodeError::Unsupported);
             }
-            let offset = record.offset.ok_or(DecodeError::Integrity)?;
-            let end = offset
-                .checked_add(usize::try_from(entry.size).map_err(|_| DecodeError::Limit)?)
-                .ok_or(DecodeError::Limit)?;
-            let data = self.bytes.get(offset..end).ok_or(DecodeError::Integrity)?;
-            control.check().map_err(decode_error)?;
-            sink.write_chunk(data)?;
+            match record.data.as_ref().ok_or(DecodeError::Integrity)? {
+                ObjectData::Stored(range) => {
+                    let data = self
+                        .bytes
+                        .get(range.clone())
+                        .ok_or(DecodeError::Integrity)?;
+                    pcompress::deliver(data, sink, control)?;
+                }
+                ObjectData::Compressed(blocks) => {
+                    for block in blocks {
+                        block.decode(&self.bytes, sink, control)?;
+                    }
+                }
+            }
             Ok(())
         })();
         if let Err(error) = result {
@@ -247,20 +263,31 @@ fn parse(bytes: &[u8], control: &Cancellation, limits: ScanLimits) -> Result<Par
         || bytes[4] != NOALGO
         || bytes[7] != 1
         || bytes[10..16] != [0, 0, POD[0], POD[1], POD[2], POD[3]]
-        || bytes[16] != PCOMPRESS0
+        || bytes[16] > 3
         || bytes[17] != NOALGO
         || bytes[18] != NOALGO
         || bytes[19] != NOALGO
     {
         return Err(ScanError::Unsupported);
     }
+    let method = bytes[16];
     let mut cursor = HEADER_SIZE + STREAM_HEADER_SIZE;
+    let mut blocks_left = pcompress::MAX_BLOCKS;
+    let buffer = if method != PCOMPRESS0 {
+        let size = read_u32(bytes, cursor)? as usize;
+        if size == 0 {
+            return Err(ScanError::Invalid);
+        }
+        cursor += 4;
+        size
+    } else {
+        0
+    };
     let mut records = Vec::new();
     records
         .try_reserve(limits.entries)
         .map_err(|_| ScanError::Limit)?;
     let mut total_names = 0usize;
-    let mut total_display_names = 0usize;
     let mut total_payload = 0u64;
     loop {
         control.check()?;
@@ -303,8 +330,8 @@ fn parse(bytes: &[u8], control: &Cancellation, limits: ScanLimits) -> Result<Par
         let _modified = read_u32(bytes, modified_offset)?;
         let _attributes = read_u32(bytes, modified_offset + 4)?;
         cursor = metadata_end;
-        let offset = if directory {
-            None
+        let (size, packed_size, data) = if directory {
+            (0, 0, None)
         } else {
             let size = read_u64(bytes, cursor)?;
             cursor = cursor.checked_add(8).ok_or(ScanError::Limit)?;
@@ -313,54 +340,134 @@ fn parse(bytes: &[u8], control: &Cancellation, limits: ScanLimits) -> Result<Par
                 return Err(ScanError::Limit);
             }
             let data_offset = cursor;
-            cursor = cursor
-                .checked_add(usize::try_from(size).map_err(|_| ScanError::Limit)?)
-                .ok_or(ScanError::Limit)?;
-            bytes.get(data_offset..cursor).ok_or(ScanError::Invalid)?;
-            Some((data_offset, size))
+            let decoded = usize::try_from(size).map_err(|_| ScanError::Limit)?;
+            let data = if method == PCOMPRESS0 {
+                cursor = cursor.checked_add(decoded).ok_or(ScanError::Limit)?;
+                bytes.get(data_offset..cursor).ok_or(ScanError::Invalid)?;
+                ObjectData::Stored(data_offset..cursor)
+            } else {
+                ObjectData::Compressed(pcompress::scan(
+                    bytes,
+                    &mut cursor,
+                    decoded,
+                    buffer,
+                    &mut blocks_left,
+                    control,
+                )?)
+            };
+            (size, (cursor - data_offset) as u64, Some(data))
         };
         if records.len() >= limits.entries {
             return Err(ScanError::Limit);
         }
         let id = EntryId::try_from(records.len() as u64 + 1).map_err(|_| ScanError::Limit)?;
-        let warning = names::suspicious(&name, directory);
-        let display_name = names::display(&name);
-        total_display_names = total_display_names
-            .checked_add(display_name.len())
-            .ok_or(ScanError::Limit)?;
-        if total_display_names > limits.display_name_bytes {
-            return Err(ScanError::Limit);
-        }
-        let (size, offset) = offset.map_or((0, None), |(offset, size)| (size, Some(offset)));
         records.push(Record {
             entry: Entry {
                 details: Default::default(),
                 format: Format::Pea,
                 id,
                 raw_name,
-                decoded_name: None,
+                decoded_name: Some(name.replace('\\', "/")),
                 name_encoding: NameEncoding::Utf8,
-                display_name,
+                display_name: String::new(),
                 directory,
                 link: false,
                 unix_mode: 0,
                 size,
                 size_known: true,
-                packed_size: size,
-                method: 0,
+                packed_size,
+                method: u16::from(method),
                 modified_dos: 0,
                 encrypted: false,
                 password_supported: false,
-                warning,
+                warning: false,
             },
-            offset,
+            data,
         });
     }
     if records.is_empty() {
         return Err(ScanError::Invalid);
     }
+    resolve_paths(&mut records, control, limits)?;
     let rows = records.iter().map(|record| record.entry.clone()).collect();
     Ok(Parsed { rows, records })
+}
+
+fn split_root(name: &str) -> (Option<u8>, &str) {
+    if let [drive, b':', b'/', ..] = name.as_bytes()
+        && drive.is_ascii_alphabetic()
+    {
+        (Some(drive.to_ascii_uppercase()), &name[3..])
+    } else if let Some(path) = name.strip_prefix('/') {
+        (Some(b'/'), path)
+    } else {
+        (None, name)
+    }
+}
+
+fn resolve_paths(
+    records: &mut [Record],
+    control: &Cancellation,
+    limits: ScanLimits,
+) -> Result<(), ScanError> {
+    let mut common = Vec::<String>::new();
+    let mut root = None;
+    let mut mixed = false;
+    for record in records.iter_mut() {
+        control.check()?;
+        let entry = &mut record.entry;
+        let name = entry.decoded_name.as_ref().expect("parsed filename");
+        let (origin, path) = split_root(name);
+        let Some(parts) = archive_components(path.as_bytes(), entry.directory) else {
+            entry.warning = true;
+            continue;
+        };
+        let parent = &parts[..parts.len() - 1];
+        match root {
+            None => {
+                root = Some(origin);
+                if origin.is_some() {
+                    common.extend(parent.iter().map(|part| (*part).to_owned()));
+                }
+            }
+            Some(expected) if expected != origin => mixed = true,
+            Some(_) => {
+                let length = common
+                    .iter()
+                    .zip(parent)
+                    .take_while(|(a, b)| a.as_str() == **b)
+                    .count();
+                common.truncate(length);
+            }
+        }
+    }
+    let mut prefix = common.join("/");
+    if !prefix.is_empty() {
+        prefix.push('/');
+    }
+    let mut retained = 0;
+    for record in records {
+        control.check()?;
+        let entry = &mut record.entry;
+        let mut name = entry.decoded_name.take().expect("parsed filename");
+        let (origin, path) = split_root(&name);
+        if origin.is_some() {
+            if mixed || entry.warning {
+                entry.warning = true;
+            } else {
+                let relative = path.strip_prefix(&prefix).ok_or(ScanError::Invalid)?;
+                name.drain(..name.len() - relative.len());
+            }
+        }
+        entry.display_name = names::display(&name);
+        entry.decoded_name = (entry.raw_name != name.as_bytes()).then_some(name);
+        retained +=
+            entry.display_name.capacity() + entry.decoded_name.as_ref().map_or(0, String::capacity);
+        if retained > limits.display_name_bytes {
+            return Err(ScanError::Limit);
+        }
+    }
+    Ok(())
 }
 
 fn read_u16(bytes: &[u8], offset: usize) -> Result<u16, ScanError> {
@@ -431,7 +538,7 @@ mod tests {
     #[test]
     fn rejects_compression_checks_encryption_and_trailing_bytes() {
         let mut compressed = fixture();
-        compressed[16] = 1;
+        compressed[16] = 4;
         assert_eq!(
             PeaCodec.scan(
                 &mut Cursor::new(compressed),
@@ -450,6 +557,68 @@ mod tests {
             ),
             Err(ScanError::Invalid)
         );
+    }
+
+    #[test]
+    fn reference_pcompress_levels_and_absolute_names_extract_exactly() {
+        struct Sink(Vec<u8>);
+        impl DecodedSink for Sink {
+            fn write_chunk(&mut self, data: &[u8]) -> Result<(), DecodeError> {
+                self.0.extend_from_slice(data);
+                Ok(())
+            }
+        }
+
+        let cancel = Cancellation::default();
+        let mut expected = vec![b'A'; 1024 * 1024];
+        expected.extend(0..=250);
+        let short = b"PEA block fixture\n".repeat(40);
+        for (method, fixture) in [
+            (
+                1,
+                include_bytes!("../../../tests/fixtures/pea/pcompress1.pea").as_slice(),
+            ),
+            (
+                2,
+                include_bytes!("../../../tests/fixtures/pea/pcompress2.pea").as_slice(),
+            ),
+            (
+                3,
+                include_bytes!("../../../tests/fixtures/pea/pcompress3.pea").as_slice(),
+            ),
+        ] {
+            let mut input = Cursor::new(fixture);
+            let rows = PeaCodec
+                .scan(&mut input, &cancel, ScanLimits::default())
+                .unwrap();
+            assert_eq!(rows.len(), 3);
+            let mut payload = PeaCodec.open_payload(&mut input, &rows, &cancel).unwrap();
+            for (entry, name, data) in [
+                (&rows[0], "many.bin", expected.as_slice()),
+                (&rows[1], "short.txt", short.as_slice()),
+                (&rows[2], "empty.txt", &[][..]),
+            ] {
+                assert!(entry.payload_supported());
+                assert_eq!(entry.method, method);
+                assert_eq!(entry.name_bytes(), name.as_bytes());
+                assert!(entry.raw_name.starts_with(b"C:\\XDZipFixture\\inputs\\"));
+                let mut sink = Sink(Vec::new());
+                payload.decode(entry, &mut sink, &cancel).unwrap();
+                assert_eq!(sink.0, data);
+            }
+            let mut corrupted = fixture.to_vec();
+            let parsed = parse(fixture, &cancel, ScanLimits::default()).unwrap();
+            let Some(ObjectData::Compressed(blocks)) = &parsed.records[1].data else {
+                panic!("short reference member has compressed blocks");
+            };
+            blocks[0].damage_checksum(&mut corrupted);
+            let mut input = Cursor::new(corrupted);
+            let mut reader = PeaCodec.open_payload(&mut input, &rows, &cancel).unwrap();
+            assert_eq!(
+                reader.decode(&rows[1], &mut Sink(Vec::new()), &cancel),
+                Err(DecodeError::Integrity)
+            );
+        }
     }
 
     #[test]

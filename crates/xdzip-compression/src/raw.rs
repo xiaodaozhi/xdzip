@@ -28,6 +28,19 @@ impl<R: Read> DeflateReader<R> {
             failed: false,
         }
     }
+    /// Restrict the history to the RFC 1950 window declared by a verified header.
+    pub fn with_window_bits(source: R, packed: u64, bits: u8) -> io::Result<Self> {
+        if !(8..=15).contains(&bits) {
+            return Err(invalid());
+        }
+        Ok(Self {
+            bits: Bits::new(source.take(packed)),
+            inflater: Inflate::with_window(1 << bits, false),
+            packed,
+            ended: false,
+            failed: false,
+        })
+    }
     /// Decode the enhanced 64 KiB Deflate profile with the shared state machine.
     /// Only window/distance admission and length code 285 differ from RFC 1951.
     /// This does not enable Deflate64 in ZIP or grant container capabilities.
