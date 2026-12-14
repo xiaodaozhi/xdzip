@@ -830,7 +830,9 @@ pub(super) static DESCRIPTORS: &[FormatDescriptor] = &[
             "squashed",
         ],
         write_methods: &[],
-        read_encryption: &[],
+        read_encryption: &[
+            "arc-garble",
+        ],
         write_encryption: &[],
         read_volumes: &[],
         write_volumes: &[],

@@ -163,6 +163,10 @@ fn execute(name: &str, matches: &ArgMatches, interactive: bool, chinese: bool) -
             .ok()
             .flatten();
         runtime.open(path_text(&archive)?, encoding.map(String::as_str))?;
+        if runtime.format == "ARC" && password_stdin && matches!(name, "test" | "extract") {
+            runtime.secret = Some(terminal::password(true, interactive, chinese)?);
+            runtime.open(path_text(&archive)?, None)?;
+        }
     }
     match name {
         "list" => runtime.list(

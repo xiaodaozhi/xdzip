@@ -175,6 +175,16 @@ impl PayloadReader for Payload<'_> {
         sink: &mut dyn DecodedSink,
         cancel: &Cancellation,
     ) -> Result<(), DecodeError> {
+        self.decode_with_password(entry, sink, cancel, None)
+    }
+
+    fn decode_with_password(
+        &mut self,
+        entry: &Entry,
+        sink: &mut dyn DecodedSink,
+        cancel: &Cancellation,
+        password: Option<&str>,
+    ) -> Result<(), DecodeError> {
         if let Some(error) = self.failure {
             return Err(error);
         }
@@ -186,7 +196,7 @@ impl PayloadReader for Payload<'_> {
             if !entry.payload_supported() {
                 return Err(DecodeError::Unsupported);
             }
-            self.reader.decode(at, sink, cancel)
+            self.reader.decode_with_password(at, sink, cancel, password)
         })();
         if let Err(error) = result {
             self.failure = Some(error);

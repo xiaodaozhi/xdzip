@@ -4,7 +4,9 @@
 
 [English](../../engineering/arc-streams.md) | [简体中文](../../zh-CN/engineering/arc-streams.md) | [繁體中文](../../zh-TW/engineering/arc-streams.md) | [日本語](../../ja-JP/engineering/arc-streams.md) | 한국어 | [Français](../../fr-FR/engineering/arc-streams.md) | [Deutsch](../../de-DE/engineering/arc-streams.md) | [Español](../../es-ES/engineering/arc-streams.md) | [Português (Brasil)](../../pt-BR/engineering/arc-streams.md) | [Русский](../../ru-RU/engineering/arc-streams.md)
 
-`ArcReader`는 ARC 방식 3–9의 제한된 원시 디코딩을 구현합니다. 방식 1과 2는 컨테이너의 Store 프로필입니다. `xdzip-codec-arc`와 `ArcCodec`은 완전한 구조와 필수 CRC-16을 런타임, CLI와 데스크톱 탐색, 검사 및 추출에 연결합니다. [형식 레지스트리](../../../specs/engineering/archive-formats.json)는 이 읽기 전용 범위를 선언하며 생성, 수정, 암호와 볼륨은 사용할 수 없습니다.
+`ArcReader`는 ARC 방식 3–9의 제한된 원시 디코딩을 구현합니다. 방식 1과 2는 컨테이너의 Store 프로필입니다. `xdzip-codec-arc`와 `ArcCodec`은 완전한 구조와 필수 CRC-16을 런타임, CLI와 데스크톱 탐색, 검사 및 추출에 연결합니다. [형식 레지스트리](../../../specs/engineering/archive-formats.json)는 이 읽기 전용 범위를 선언하며 생성, 수정과 볼륨은 사용할 수 없습니다.
+
+`xdzip test` 또는 `xdzip extract`에서 `--password-stdin`을 사용하면 ASCII 암호를 쓰는 구형 ARC Garble 항목을 읽을 수 있습니다. 헤더에 표시가 없으므로 같은 암호를 사용하는 것으로 확인된 항목에만 암호를 입력합니다. 암호를 대문자로 바꿔 압축 데이터에 적용한 뒤 완전한 스트림, 정확한 크기와 CRC-16을 검증합니다. 실패는 잘못된 암호 또는 데이터 손상을 뜻할 수 있습니다.
 
 <a name="xdzip-container-and-host-admission"></a>
 

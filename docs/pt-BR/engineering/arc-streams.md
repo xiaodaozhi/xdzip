@@ -4,7 +4,9 @@
 
 [English](../../engineering/arc-streams.md) | [简体中文](../../zh-CN/engineering/arc-streams.md) | [繁體中文](../../zh-TW/engineering/arc-streams.md) | [日本語](../../ja-JP/engineering/arc-streams.md) | [한국어](../../ko-KR/engineering/arc-streams.md) | [Français](../../fr-FR/engineering/arc-streams.md) | [Deutsch](../../de-DE/engineering/arc-streams.md) | [Español](../../es-ES/engineering/arc-streams.md) | Português (Brasil) | [Русский](../../ru-RU/engineering/arc-streams.md)
 
-`ArcReader` implementa decodificação bruta limitada dos métodos ARC 3–9. Os métodos 1 e 2 são perfis Store do contêiner. `xdzip-codec-arc` e `ArcCodec` conectam estrutura completa e CRC-16 obrigatório ao runtime, CLI e navegação, verificação e extração no desktop. O [registro de formatos](../../../specs/engineering/archive-formats.json) declara esse escopo somente de leitura; criação, modificação, senhas e volumes não estão disponíveis.
+`ArcReader` implementa decodificação bruta limitada dos métodos ARC 3–9. Os métodos 1 e 2 são perfis Store do contêiner. `xdzip-codec-arc` e `ArcCodec` conectam estrutura completa e CRC-16 obrigatório ao runtime, CLI e navegação, verificação e extração no desktop. O [registro de formatos](../../../specs/engineering/archive-formats.json) declara esse escopo somente de leitura; criação, modificação e volumes não estão disponíveis.
+
+Use `--password-stdin` com `xdzip test` ou `xdzip extract` para ler entradas ARC Garble com senha ASCII. O cabeçalho não indica Garble. Forneça a chave somente para entradas que usam a mesma senha. A chave em maiúsculas é aplicada aos dados compactados antes da verificação do fluxo completo, do tamanho exato e do CRC-16. Uma falha pode indicar senha incorreta ou dados danificados.
 
 <a name="xdzip-container-and-host-admission"></a>
 

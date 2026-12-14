@@ -4,7 +4,9 @@
 
 [English](../../engineering/arc-streams.md) | [简体中文](../../zh-CN/engineering/arc-streams.md) | [繁體中文](../../zh-TW/engineering/arc-streams.md) | [日本語](../../ja-JP/engineering/arc-streams.md) | [한국어](../../ko-KR/engineering/arc-streams.md) | [Français](../../fr-FR/engineering/arc-streams.md) | Deutsch | [Español](../../es-ES/engineering/arc-streams.md) | [Português (Brasil)](../../pt-BR/engineering/arc-streams.md) | [Русский](../../ru-RU/engineering/arc-streams.md)
 
-`ArcReader` implementiert begrenzte rohe Decodierung der ARC-Methoden 3–9. Methoden 1 und 2 sind Store-Profile des Containers. `xdzip-codec-arc` und `ArcCodec` verbinden vollständige Struktur und erforderlichen CRC-16 mit Laufzeit, CLI und Desktop-Navigation, Prüfung und Entpacken. Das [Formatregister](../../../specs/engineering/archive-formats.json) erklärt den schreibgeschützten Umfang; Erstellen, Ändern, Passwörter und Volumes sind nicht verfügbar.
+`ArcReader` implementiert begrenzte rohe Decodierung der ARC-Methoden 3–9. Methoden 1 und 2 sind Store-Profile des Containers. `xdzip-codec-arc` und `ArcCodec` verbinden vollständige Struktur und erforderlichen CRC-16 mit Laufzeit, CLI und Desktop-Navigation, Prüfung und Entpacken. Das [Formatregister](../../../specs/engineering/archive-formats.json) erklärt den schreibgeschützten Umfang; Erstellen, Ändern und Volumes sind nicht verfügbar.
+
+Mit `--password-stdin` für `xdzip test` oder `xdzip extract` lassen sich ARC-Garble-Einträge mit einem ASCII-Passwort lesen. Der Header kennzeichnet Garble nicht, deshalb gilt der Schlüssel nur für bekannte Einträge mit demselben Passwort. Der Schlüssel wird in Großbuchstaben auf die komprimierten Daten angewendet. Danach werden der vollständige Stream, die Größe und CRC-16 geprüft. Ein Fehler kann ein falsches Passwort oder beschädigte Daten bedeuten.
 
 <a name="xdzip-container-and-host-admission"></a>
 

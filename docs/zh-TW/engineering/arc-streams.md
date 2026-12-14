@@ -4,7 +4,9 @@
 
 [English](../../engineering/arc-streams.md) | [简体中文](../../zh-CN/engineering/arc-streams.md) | 繁體中文 | [日本語](../../ja-JP/engineering/arc-streams.md) | [한국어](../../ko-KR/engineering/arc-streams.md) | [Français](../../fr-FR/engineering/arc-streams.md) | [Deutsch](../../de-DE/engineering/arc-streams.md) | [Español](../../es-ES/engineering/arc-streams.md) | [Português (Brasil)](../../pt-BR/engineering/arc-streams.md) | [Русский](../../ru-RU/engineering/arc-streams.md)
 
-`ArcReader` 提供 ARC 方法 3–9 的有界原始解碼，方法 1、2 由容器按 Store 處理。`xdzip-codec-arc` 和 `ArcCodec` 將完整結構及必需 CRC-16 接入 runtime、CLI 和桌面的瀏覽、檢查與提取。[格式登記](../../../specs/engineering/archive-formats.json)宣告該只讀範圍，不支援建立、修改、密碼或分卷。
+`ArcReader` 提供 ARC 方法 3–9 的有界原始解碼，方法 1、2 由容器按 Store 處理。`xdzip-codec-arc` 和 `ArcCodec` 將完整結構及必需 CRC-16 接入 runtime、CLI 和桌面的瀏覽、檢查與提取。[格式登記](../../../specs/engineering/archive-formats.json)宣告該只讀範圍，不支援建立、修改或分卷。
+
+以 `xdzip test` 或 `xdzip extract` 的 `--password-stdin` 讀取使用 ASCII 密碼的舊 ARC Garble 項目。Garble 沒有標頭標記，只應對已知使用同一密碼的項目提供金鑰。讀取器將金鑰依 ASCII 轉為大寫，對壓縮資料解碼，再核對完整碼流、精確尺寸與 CRC-16。明確提供金鑰後失敗可能表示密碼錯誤或資料損壞。
 
 <a name="xdzip-容器与主机准入"></a>
 

@@ -98,7 +98,7 @@ Microsoft Store 负责该渠道的更新，与 GitHub 独立发布。GitHub 版�
 - UU/UUE 与 XXE 只检查结构与可读性，不提供校验和。头部路径和权限不直接授予输出或执行能力；GNU 编码文件名和多段修复不属于已准入的[文本封装配置](docs/zh-CN/engineering/text-envelopes.md)。
 - LHA/LZH 创建采用 LH5、2 级头部和 UTF-8 名称，旧 Windows 工具可能按旧代码页显示这些名称；符合条件的 2 级头部归档可修改。读取时先解码旧名称再解释分隔符，实际解码时验证存在的 CRC，无 CRC 的古老成员只提供结构与可读性检查。密码、分卷和修复配置尚未准入，PMA 使用独立只读配置，详见 [LHA 契约](docs/zh-CN/engineering/lha-containers.md)。
 - ARJ 为只读格式，二进制及旧文本成员均交付归档中 CRC 覆盖的原始字节，不按平台转换换行。分卷、恢复/安全配置、链接和特殊对象尚未准入。未知方法保持可见，并阻止整包检查成功。
-- ARC 采用只读顺序普通文件配置，验证精确结束。密码解码、分卷、SFX 和 Spark 扩展尚未准入。未知方法保留原始编号，不使用 ZIP 方法别名，并阻止整包检查成功。旧 XOR 加密没有头部标记，解码仍须通过码流、尺寸和 CRC 检查，不进行密码或修复回退。
+- ARC 保持只读。用 `xdzip test` 或 `xdzip extract` 的 `--password-stdin` 读取使用 ASCII 密码的 ARC Garble 条目。未提供密码时按普通 ARC 校验。 [ARC](docs/zh-CN/engineering/arc-streams.md)
 - BH 仅支持读取 `BH 05 07` 方法 8 的原始 Deflate 配置。未知方法、加密、目录、分卷、尾部和自解压前缀不在范围内。
 
 - 浏览或提取只读 ASAR 不启动其中的应用。外置 `unpacked` 数据和声明的链接可见但不支持提取，不授予相邻目录访问或可执行权限恢复能力。可选摘要检查损坏，无摘要条目只提供结构与可读性检查，详见 [ASAR 契约](docs/zh-CN/engineering/asar-containers.md)。

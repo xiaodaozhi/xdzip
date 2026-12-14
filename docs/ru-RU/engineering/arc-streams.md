@@ -4,7 +4,9 @@
 
 [English](../../engineering/arc-streams.md) | [简体中文](../../zh-CN/engineering/arc-streams.md) | [繁體中文](../../zh-TW/engineering/arc-streams.md) | [日本語](../../ja-JP/engineering/arc-streams.md) | [한국어](../../ko-KR/engineering/arc-streams.md) | [Français](../../fr-FR/engineering/arc-streams.md) | [Deutsch](../../de-DE/engineering/arc-streams.md) | [Español](../../es-ES/engineering/arc-streams.md) | [Português (Brasil)](../../pt-BR/engineering/arc-streams.md) | Русский
 
-`ArcReader` реализует ограниченное сырое декодирование методов ARC 3–9. Методы 1 и 2 — профили Store контейнера. `xdzip-codec-arc` и `ArcCodec` подключают полную структуру и обязательный CRC-16 к среде выполнения, CLI и просмотру, проверке и извлечению в приложении. [Реестр форматов](../../../specs/engineering/archive-formats.json) объявляет область только для чтения; создание, изменение, пароли и тома недоступны.
+`ArcReader` реализует ограниченное сырое декодирование методов ARC 3–9. Методы 1 и 2 — профили Store контейнера. `xdzip-codec-arc` и `ArcCodec` подключают полную структуру и обязательный CRC-16 к среде выполнения, CLI и просмотру, проверке и извлечению в приложении. [Реестр форматов](../../../specs/engineering/archive-formats.json) объявляет область только для чтения; создание, изменение и тома недоступны.
+
+Используйте `--password-stdin` с `xdzip test` или `xdzip extract` для чтения записей ARC Garble с паролем ASCII. Заголовок не отмечает Garble. Указывайте ключ только для записей, использующих один и тот же пароль. Ключ в верхнем регистре применяется к сжатым данным, после чего проверяются полный поток, точный размер и CRC-16. Ошибка может означать неверный пароль или повреждение данных.
 
 <a name="xdzip-container-and-host-admission"></a>
 

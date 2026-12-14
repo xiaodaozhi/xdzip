@@ -2,6 +2,7 @@ use crate::header::FilenameEncoding;
 use crate::{Index, Reader, inspect};
 use std::collections::{HashMap, VecDeque};
 use std::io::{ErrorKind, SeekFrom};
+use std::sync::Arc;
 use xdzip_codec_api::{
     Cancellation, Entry, Format, MetadataCodec, ReadSource, ScanError, ScanLimits,
     encode::{
@@ -156,6 +157,7 @@ fn project(
     rows.try_reserve_exact(index.records.len())
         .map_err(|_| ScanError::Limit)?;
     let mut retained = 0usize;
+    let mut layout_digest = None;
     for (at, (record, name)) in index.records.iter().zip(resolved).enumerate() {
         cancel.check()?;
         let (decoded_name, name_encoding, display_name, name_warning) =
@@ -181,7 +183,9 @@ fn project(
         }
         rows.push(Entry {
             details: xdzip_codec_api::EntryDetails {
-                layout_digest: (record.blocks.len() > 1).then_some(index.metadata_digest),
+                layout_digest: (record.blocks.len() > 1).then(|| {
+                    Arc::clone(layout_digest.get_or_insert_with(|| Arc::new(index.metadata_digest)))
+                }),
                 encryption: record
                     .encryption
                     .as_ref()

@@ -36,6 +36,7 @@ struct Span<'a> {
     input: &'a mut u64,
     opened: &'a Cancellation,
     task: &'a Cancellation,
+    garble: Option<(&'a [u8], usize)>,
 }
 impl Read for Span<'_> {
     fn read(&mut self, out: &mut [u8]) -> io::Result<usize> {
@@ -66,6 +67,15 @@ impl Read for Span<'_> {
             }
             self.left -= n as u64;
             *self.input -= n as u64;
+            if let Some((key, position)) = &mut self.garble {
+                for byte in &mut out[..n] {
+                    *byte ^= key[*position].to_ascii_uppercase();
+                    *position += 1;
+                    if *position == key.len() {
+                        *position = 0;
+                    }
+                }
+            }
             return Ok(n);
         }
     }
@@ -193,10 +203,26 @@ impl<'a> Reader<'a> {
         sink: &mut dyn DecodedSink,
         cancel: &Cancellation,
     ) -> Result<(), DecodeError> {
+        self.decode_with_password(at, sink, cancel, None)
+    }
+
+    pub(crate) fn decode_with_password(
+        &mut self,
+        at: usize,
+        sink: &mut dyn DecodedSink,
+        cancel: &Cancellation,
+        password: Option<&str>,
+    ) -> Result<(), DecodeError> {
         if let Some(error) = self.failure {
             return Err(error);
         }
-        let result = self.deliver(at, sink, cancel);
+        let result = self.deliver(at, sink, cancel, password).map_err(|error| {
+            if password.is_some() && error == DecodeError::Integrity {
+                DecodeError::PasswordOrIntegrity
+            } else {
+                error
+            }
+        });
         if let Err(error) = result {
             self.failure = Some(error);
         }
@@ -207,6 +233,7 @@ impl<'a> Reader<'a> {
         at: usize,
         sink: &mut dyn DecodedSink,
         cancel: &Cancellation,
+        password: Option<&str>,
     ) -> Result<(), DecodeError> {
         self.cancel
             .check()
@@ -219,11 +246,28 @@ impl<'a> Reader<'a> {
         if record.packed_size > self.input || record.size > self.decoded {
             return Err(DecodeError::Limit);
         }
-        // Reserve the exact successful table-CRC byte cost before lending the remaining
-        // work to a stateful decoder; later model updates cannot refund this reserve.
-        let crc_work = record.size;
-        self.work = self.work.checked_sub(crc_work).ok_or(DecodeError::Limit)?;
-        sink.charge_auxiliary(crc_work)?;
+        // ARC records carry no encryption marker. A supplied key applies only to
+        // this physical member, starting over before its first compressed byte.
+        let garble = match password {
+            Some(key) if !key.is_empty() && key.is_ascii() && !key.as_bytes().contains(&0) => {
+                Some((key.as_bytes(), 0))
+            }
+            Some(_) => return Err(DecodeError::Unsupported),
+            None => None,
+        };
+        let fixed_work = record
+            .size
+            .checked_add(if garble.is_some() {
+                record.packed_size
+            } else {
+                0
+            })
+            .ok_or(DecodeError::Limit)?;
+        self.work = self
+            .work
+            .checked_sub(fixed_work)
+            .ok_or(DecodeError::Limit)?;
+        sink.charge_auxiliary(fixed_work)?;
         if self
             .source
             .seek(SeekFrom::Start(record.payload_offset))
@@ -238,6 +282,7 @@ impl<'a> Reader<'a> {
             input: &mut self.input,
             opened: self.cancel,
             task: cancel,
+            garble,
         };
         let opened = self.cancel;
         let poll = move || {

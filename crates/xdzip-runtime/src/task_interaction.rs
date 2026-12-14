@@ -104,6 +104,13 @@ impl Interaction {
             control.cancel.check().map_err(|_| "cancelled")?;
             let result = attempt(self.password.as_ref().map(Password::expose), stats, publish);
             match result {
+                // ARC's optional Garble key was supplied before the task.
+                // A payload failure carries no reliable clue that a prompt would help.
+                Err(error @ "password_or_integrity")
+                    if entry.format == xdzip_codec_api::Format::Arc =>
+                {
+                    return Err(error);
+                }
                 Err(error @ ("password_required" | "wrong_password" | "password_or_integrity")) => {
                     if !entry.password_supported {
                         return Err("unsupported_feature");

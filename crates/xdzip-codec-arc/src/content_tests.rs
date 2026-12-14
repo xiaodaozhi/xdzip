@@ -85,6 +85,35 @@ fn every_owned_old_and_compressed_member_has_exact_framing_and_verified_bytes() 
     });
 }
 #[test]
+fn explicit_garble_key_is_applied_before_decode_and_reset_for_each_member() {
+    let bytes = fixture("garble.arc");
+    let index = scan(&bytes).unwrap();
+    assert_eq!(index.records.len(), 2);
+    assert_eq!(index.records[0].method, 8);
+    assert_eq!(index.records[1].method, 2);
+    let cancel = Cancellation::default();
+    let mut source = Cursor::new(&bytes);
+    let mut reader = Reader::open(&mut source, &index, &cancel).unwrap();
+    let mut sink = Sink::default();
+    reader
+        .decode_with_password(0, &mut sink, &cancel, Some("fixture"))
+        .unwrap();
+    assert_eq!(sink.bytes, b"ARC Garble compatibility input\n".repeat(512));
+    sink.bytes.clear();
+    reader
+        .decode_with_password(1, &mut sink, &cancel, Some("FIXTURE"))
+        .unwrap();
+    assert_eq!(sink.bytes, (0..=255).collect::<Vec<u8>>());
+
+    assert_eq!(decoded(&bytes, &index, 1), Err(DecodeError::Integrity));
+    let mut source = Cursor::new(&bytes);
+    let mut reader = Reader::open(&mut source, &index, &cancel).unwrap();
+    assert_eq!(
+        reader.decode_with_password(1, &mut Sink::default(), &cancel, Some("incorrect")),
+        Err(DecodeError::PasswordOrIntegrity)
+    );
+}
+#[test]
 fn physical_duplicates_preserve_selection_and_later_damage_cannot_publish_a_partial_index() {
     let first = fixture("m2-phrase.arc");
     let second = fixture("m8-random.arc");

@@ -1,5 +1,11 @@
 # Owned ARC inputs
 
+`garble.arc` has a Crunched and a Store member protected with the
+ASCII test key `fixture`. The pinned ARC 5.21q reference wrote the Crunched
+member and the Store container. The Store payload uses the documented
+uppercase repeating key. The native reference tested both CRCs and
+extracted both complete members, matching the owned input bytes.
+
 All `HELLO.BIN` contents and wire-authored inputs are project-owned, redistributable under the repository license. No third-party archive, source file or executable is included here. `known.rs` and `scripts/generate-arc-fixtures.py` independently express complete known bytes.
 
 The 69 archives cover methods 1–9, old Store framing, complete byte values, long runs, DLE escaping, fixed dictionary fill and dynamic width growth/reset. Six ordinary patterns request each method, except empty method 7, plus sixteen authored CLEAR profiles for methods 8 and 9 at each eight-code group position. Filenames begin with the requested method; native encoder fallback is retained in the actual header and generated descriptor.

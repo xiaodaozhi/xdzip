@@ -4,7 +4,9 @@
 
 [English](../../engineering/arc-streams.md) | [简体中文](../../zh-CN/engineering/arc-streams.md) | [繁體中文](../../zh-TW/engineering/arc-streams.md) | 日本語 | [한국어](../../ko-KR/engineering/arc-streams.md) | [Français](../../fr-FR/engineering/arc-streams.md) | [Deutsch](../../de-DE/engineering/arc-streams.md) | [Español](../../es-ES/engineering/arc-streams.md) | [Português (Brasil)](../../pt-BR/engineering/arc-streams.md) | [Русский](../../ru-RU/engineering/arc-streams.md)
 
-`ArcReader` は ARC 方式 3–9 の上限付き生デコードを実装します。方式 1 と 2 はコンテナーの Store プロファイルです。`xdzip-codec-arc` と `ArcCodec` は完全な構造と必須 CRC-16 をランタイム、CLI、デスクトップの閲覧、検査、展開に接続します。[形式レジストリ](../../../specs/engineering/archive-formats.json)は読み取り専用の範囲を宣言し、作成、変更、パスワード、分割は利用できません。
+`ArcReader` は ARC 方式 3–9 の上限付き生デコードを実装します。方式 1 と 2 はコンテナーの Store プロファイルです。`xdzip-codec-arc` と `ArcCodec` は完全な構造と必須 CRC-16 をランタイム、CLI、デスクトップの閲覧、検査、展開に接続します。[形式レジストリ](../../../specs/engineering/archive-formats.json)は読み取り専用の範囲を宣言し、作成、変更、分割は利用できません。
+
+`xdzip test` または `xdzip extract` の `--password-stdin` で、ASCII パスワードを使う旧式の ARC Garble 項目を読み取れます。Garble にはヘッダーの目印がないため、同じパスワードを使うと分かっている項目だけを指定してください。パスワードを大文字にして圧縮データに適用し、完全なストリーム、正確なサイズと CRC-16 を検証します。失敗はパスワードの誤りまたはデータ破損を示す場合があります。
 
 <a name="xdzip-container-and-host-admission"></a>
 

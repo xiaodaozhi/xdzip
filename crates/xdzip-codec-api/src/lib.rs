@@ -7,6 +7,7 @@ pub mod payload;
 pub mod registry;
 pub mod time;
 use std::io::{Read, Seek};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use xdzip_domain::identity::EntryId;
 
@@ -216,7 +217,7 @@ impl Format {
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct EntryDetails {
     /// Validated layout fingerprint when one logical entry spans multiple physical records.
-    pub layout_digest: Option<[u8; 32]>,
+    pub layout_digest: Option<Arc<[u8; 32]>>,
     /// Identified encryption algorithm, if the container exposes it.
     pub encryption: Option<String>,
     /// Compression method inside an encryption envelope whose marker is stored in `Entry::method`.
@@ -441,6 +442,11 @@ impl Entry {
             + self.details.attributes.as_ref().map_or(0, String::capacity)
             + self.details.comment.capacity()
             + self.details.link_target.as_ref().map_or(0, Vec::capacity)
+            + self
+                .details
+                .layout_digest
+                .as_ref()
+                .map_or(0, |digest| digest.len())
     }
 }
 

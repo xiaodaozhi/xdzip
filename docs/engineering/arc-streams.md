@@ -2,7 +2,9 @@
 
 English | [简体中文](../zh-CN/engineering/arc-streams.md) | [繁體中文](../zh-TW/engineering/arc-streams.md) | [日本語](../ja-JP/engineering/arc-streams.md) | [한국어](../ko-KR/engineering/arc-streams.md) | [Français](../fr-FR/engineering/arc-streams.md) | [Deutsch](../de-DE/engineering/arc-streams.md) | [Español](../es-ES/engineering/arc-streams.md) | [Português (Brasil)](../pt-BR/engineering/arc-streams.md) | [Русский](../ru-RU/engineering/arc-streams.md)
 
-`ArcReader` implements bounded raw decoding for ARC methods 3–9. Methods 1 and 2 are container Store profiles. `xdzip-codec-arc` and `ArcCodec` connect complete framing and required CRC-16 to runtime, CLI and desktop browsing, checking and extraction. The [format registry](../../specs/engineering/archive-formats.json) declares this read-only scope; creation, modification, passwords and volumes are unavailable.
+`ArcReader` implements bounded raw decoding for ARC methods 3–9. Methods 1 and 2 are container Store profiles. `xdzip-codec-arc` and `ArcCodec` connect complete framing and required CRC-16 to runtime, CLI and desktop browsing, checking and extraction. The [format registry](../../specs/engineering/archive-formats.json) declares this read-only scope; creation, modification and volumes are unavailable.
+
+Use `--password-stdin` with `xdzip test` or `xdzip extract` to read legacy ARC Garble entries with an ASCII password. Garble has no header marker, so supply it only for entries you know use the same password. The reader applies the uppercase key to packed bytes and validates the complete stream, exact size and CRC-16. A failure with an explicit key may mean a wrong password or damaged data.
 
 ## Container and host admission
 
