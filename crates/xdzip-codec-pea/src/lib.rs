@@ -116,7 +116,14 @@ impl MetadataCodec for PeaCodec {
         password: Option<&str>,
     ) -> Result<Vec<Entry>, ScanError> {
         let mut bytes = read_source(source, control, MAX_INPUT)?;
-        parse(&mut bytes, control, limits, password).map(|parsed| parsed.rows)
+        parse(
+            &mut bytes,
+            control,
+            limits,
+            password,
+            source.filename_encoding(),
+        )
+        .map(|parsed| parsed.rows)
     }
 }
 
@@ -138,8 +145,14 @@ impl PayloadCodec for PeaCodec {
         password: Option<&str>,
     ) -> Result<Box<dyn PayloadReader + 'a>, DecodeError> {
         let mut bytes = read_source(source, control, MAX_INPUT).map_err(decode_error)?;
-        let parsed =
-            parse(&mut bytes, control, ScanLimits::default(), password).map_err(decode_error)?;
+        let parsed = parse(
+            &mut bytes,
+            control,
+            ScanLimits::default(),
+            password,
+            source.filename_encoding(),
+        )
+        .map_err(decode_error)?;
         if parsed.rows != snapshot {
             return Err(DecodeError::Integrity);
         }
@@ -339,6 +352,7 @@ fn parse(
     control: &Cancellation,
     limits: ScanLimits,
     password: Option<&str>,
+    encoding: Option<&'static str>,
 ) -> Result<Parsed, ScanError> {
     if bytes.len() < HEADER_SIZE + STREAM_HEADER_SIZE
         || bytes[0] != MAGIC
@@ -353,6 +367,7 @@ fn parse(
         return Err(ScanError::Unsupported);
     }
     let method = bytes[16];
+    let windows_attributes = matches!(bytes[5], 0x10..=0x13);
     let object_profile = check::Profile::from_byte(bytes[19])?;
     let volume_end = match check::Profile::from_byte(bytes[3])? {
         Some(profile) => profile.verify_footer(bytes, control)?.len(),
@@ -408,17 +423,19 @@ fn parse(
         if total_names > limits.total_name_bytes {
             return Err(ScanError::Limit);
         }
-        let name = std::str::from_utf8(&raw_name)
-            .map_err(|_| ScanError::Unsupported)?
-            .to_owned();
+        let modified_offset = cursor;
+        let metadata_end = cursor.checked_add(8).ok_or(ScanError::Limit)?;
+        let _modified = read_u32(bytes, modified_offset)?;
+        let attributes = read_u32(bytes, modified_offset + 4)?;
+        let (name, name_encoding) = decode_name(
+            &raw_name,
+            encoding,
+            windows_attributes && attributes & 0x10 == 0,
+        )?;
         if name.contains('\0') || name.is_empty() {
             return Err(ScanError::Invalid);
         }
         let directory = name.ends_with('/') || name.ends_with('\\');
-        let modified_offset = cursor;
-        let metadata_end = cursor.checked_add(8).ok_or(ScanError::Limit)?;
-        let _modified = read_u32(bytes, modified_offset)?;
-        let _attributes = read_u32(bytes, modified_offset + 4)?;
         cursor = metadata_end;
         let (size, header_end, data) = if directory {
             (0, cursor, None)
@@ -484,7 +501,7 @@ fn parse(
                 id,
                 raw_name,
                 decoded_name: Some(name.replace('\\', "/")),
-                name_encoding: NameEncoding::Utf8,
+                name_encoding,
                 display_name: String::new(),
                 directory,
                 link: false,
@@ -508,6 +525,46 @@ fn parse(
     resolve_paths(&mut records, control, limits)?;
     let rows = records.iter().map(|record| record.entry.clone()).collect();
     Ok(Parsed { rows, records })
+}
+
+fn decode_name(
+    raw: &[u8],
+    encoding: Option<&'static str>,
+    regular_windows_entry: bool,
+) -> Result<(String, NameEncoding), ScanError> {
+    // PEA 1.x names have an ANSI marker without a code page. Real writers use
+    // UTF-8 or their local encoding. The spelling also determines object framing.
+    if let Some(label) = encoding {
+        return names::decode_legacy(raw, label)
+            .map(|name| (name, NameEncoding::Legacy(label)))
+            .ok_or(ScanError::Unsupported);
+    }
+    if let Ok(name) = std::str::from_utf8(raw) {
+        let origin = if raw.is_ascii() {
+            NameEncoding::Utf8
+        } else {
+            NameEncoding::UnmarkedUtf8
+        };
+        return Ok((name.to_owned(), origin));
+    }
+    let mut sample = names::NameSample::default();
+    sample.observe_bytes(raw);
+    let resolved = sample
+        .finish(false)
+        .decode_unmarked(raw)
+        .ok_or(ScanError::Unsupported)?;
+    // An undecorated Windows file may end with 0x5c as a DBCS trail byte.
+    // A real directory's DOS attribute preserves its trailing separator.
+    if regular_windows_entry && resolved.0.ends_with('\\') {
+        for label in ["Shift_JIS", "GB18030", "Big5"] {
+            if let Some(name) = names::decode_legacy(raw, label)
+                && !name.ends_with('\\')
+            {
+                return Ok((name, NameEncoding::Legacy(label)));
+            }
+        }
+    }
+    Ok(resolved)
 }
 
 fn authenticate_stream(
@@ -725,6 +782,34 @@ mod tests {
     }
 
     #[test]
+    fn legacy_multibyte_names_are_decoded_before_classifying_directories() {
+        let mut bytes = fixture()[..20].to_vec();
+        bytes[5] = 0x12;
+        push_file(&mut bytes, b"C:\\Fixture\\\x95\x5c", b"contents");
+        push_dir(&mut bytes, b"C:\\Fixture\\\x93\xfa\x96\x7b\\");
+        let last = bytes.len();
+        bytes[last - 4] = 0x10;
+        bytes.extend_from_slice(b"\0\0EOA\0");
+        let cancel = Cancellation::default();
+        let limits = ScanLimits::default();
+        let parsed = parse(&mut bytes, &cancel, limits, None, Some("Shift_JIS")).unwrap();
+        assert_eq!(parsed.rows[0].display_name, "表");
+        assert!(!parsed.rows[0].directory);
+        assert_eq!(parsed.rows[0].raw_name, b"C:\\Fixture\\\x95\x5c");
+        assert_eq!(parsed.rows[1].display_name, "日本/");
+        assert!(parsed.rows[1].directory);
+        assert_eq!(
+            parsed.rows[1].name_encoding,
+            NameEncoding::Legacy("Shift_JIS")
+        );
+        assert_eq!(parsed.rows[0].size, 8);
+        let auto = parse(&mut bytes, &cancel, limits, None, None).unwrap();
+        assert_eq!(auto.rows[0].display_name, "表");
+        assert!(!auto.rows[0].directory);
+        assert!(auto.rows[1].directory);
+    }
+
+    #[test]
     fn rejects_compression_checks_encryption_and_trailing_bytes() {
         let mut compressed = fixture();
         compressed[16] = 4;
@@ -788,8 +873,14 @@ mod tests {
                 assert_eq!(sink.0, data);
             }
             let mut corrupted = fixture.to_vec();
-            let parsed =
-                parse(&mut fixture.to_vec(), &cancel, ScanLimits::default(), None).unwrap();
+            let parsed = parse(
+                &mut fixture.to_vec(),
+                &cancel,
+                ScanLimits::default(),
+                None,
+                None,
+            )
+            .unwrap();
             let Some(ObjectData::Compressed(blocks)) = &parsed.records[1].data else {
                 panic!("short reference member has compressed blocks");
             };
@@ -868,7 +959,7 @@ mod tests {
         );
 
         let mut damaged = OBJECT.to_vec();
-        let parsed = parse(&mut damaged, &cancel, limits, None).unwrap();
+        let parsed = parse(&mut damaged, &cancel, limits, None, None).unwrap();
         let file_check = parsed.records[1].check.as_ref().unwrap();
         damaged[file_check.tag.start] ^= 1;
         let mut input = Cursor::new(damaged);

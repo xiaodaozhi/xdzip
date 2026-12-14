@@ -167,8 +167,10 @@ pub enum Command {
         path: String,
         /// Header secret retained only by the private session and its admitted tasks.
         password: crate::extraction::Password,
+        /// Optional filename encoding retained when reopening encrypted metadata.
+        encoding: Option<String>,
     },
-    /// Open a ZIP or TAR session using a caller-selected charset for unlabelled names.
+    /// Open a ZIP, TAR or PEA session with a charset for unlabelled names.
     OpenWithFilenameEncoding {
         /// Original user-selected source.
         path: String,
@@ -276,7 +278,11 @@ impl Command {
             Self::Export { options, .. } | Self::ExportManifest { options, .. } => options.bytes(),
             Self::OpenEntry { cache, .. } => cache.capacity(),
             Self::Open(path) | Self::CheckTarget { path, .. } => path.len(),
-            Self::OpenWithPassword { path, password } => path.len() + password.expose().len(),
+            Self::OpenWithPassword {
+                path,
+                password,
+                encoding,
+            } => path.len() + password.expose().len() + encoding.as_ref().map_or(0, String::len),
             Self::OpenWithFilenameEncoding { path, encoding } => path.len() + encoding.len(),
             Self::OpenVerifiedArchive { path, sha256, .. } => path.len() + sha256.len(),
             Self::Browse {
@@ -1430,23 +1436,26 @@ fn execute(
                 *archive = None;
                 let (path, password, verification, encoding) = match opening {
                     Command::Open(path) => (path, None, None, None),
-                    Command::OpenWithPassword { path, password } => {
-                        (path, Some(password), None, None)
-                    }
-                    Command::OpenWithFilenameEncoding { path, encoding } => (
+                    Command::OpenWithPassword {
                         path,
-                        None,
-                        None,
-                        Some(
-                            xdzip_codec_api::names::filename_encoding(&encoding)
-                                .ok_or("invalid_filename_encoding")?,
-                        ),
-                    ),
+                        password,
+                        encoding,
+                    } => (path, Some(password), None, encoding),
+                    Command::OpenWithFilenameEncoding { path, encoding } => {
+                        (path, None, None, Some(encoding))
+                    }
                     Command::OpenVerifiedArchive { path, size, sha256 } => {
                         (path, None, Some((size, sha256)), None)
                     }
                     _ => unreachable!(),
                 };
+                let encoding = encoding
+                    .as_deref()
+                    .map(|label| {
+                        xdzip_codec_api::names::filename_encoding(label)
+                            .ok_or("invalid_filename_encoding")
+                    })
+                    .transpose()?;
                 let opened = Archive::scan_source(
                     Path::new(&path),
                     control,

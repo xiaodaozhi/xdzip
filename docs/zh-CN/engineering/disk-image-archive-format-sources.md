@@ -40,7 +40,7 @@
 - **参考实现**：`peazip/PeaZip`，提交 `0b9724245c50db0b5c085d771ab1c9615c34e00e`，包含 `peazip-sources/dev/pea_utils.pas` 和 `pea.pas`。实现使用 LGPLv3，随附的 Wolfgang Ehrhardt 密码单元使用 zlib/libpng 许可。源码发布地址为 [peazip-11.5.0.src.zip](https://github.com/peazip/PeaZip/releases/download/11.5.0/peazip-11.5.0.src.zip)。固定源码只作参考分析材料。
 - **许可和再分发**：格式规范本身没有产品许可阻塞，但 LGPLv3 引擎和密码依赖不能默认复制或链接进当前产品。净室 Rust 实现应依据公有领域格式记录并独立选择算法，参考程序只用于测试，不能成为运行时依赖。
 
-PEA 1.x 单卷、UTF-8 名称和 PCOMPRESS0–3。密码支持 AES、Twofish 和 Serpent 的 128 位及 256 位 EAX，以及 AES-128 HMAC-SHA1。三重 EAX 还支持 PBKDF2、scrypt 和混合密钥派生。
+PEA 1.x 单卷、UTF-8 和旧编码名称和 PCOMPRESS0–3。密码支持 AES、Twofish 和 Serpent 的 128 位及 256 位 EAX，以及 AES-128 HMAC-SHA1。三重 EAX 还支持 PBKDF2、scrypt 和混合密钥派生。
 
 XDZip 在展示文件名之前检查卷和流，在发布解压文件之前检查对象。三个层级均支持 Adler-32、CRC-32、CRC-64/WE、MD5、RIPEMD-160、SHA-1、SHA-256、SHA-512、Whirlpool、SHA3-256、SHA3-512、BLAKE2s 和 BLAKE2b。认证加密流也可同时使用卷和对象校验。密钥文件、分卷、PEA 2.0、创建和修改仍有待支持。
 

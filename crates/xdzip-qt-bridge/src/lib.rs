@@ -658,6 +658,7 @@ impl CommandClient {
             ffi::CommandKind::OpenWithPassword => Command::OpenWithPassword {
                 path: command.path,
                 password: opening_password.expect("header secret admitted"),
+                encoding: (!command.text.is_empty()).then_some(command.text),
             },
             ffi::CommandKind::OpenWithFilenameEncoding => Command::OpenWithFilenameEncoding {
                 path: command.path,

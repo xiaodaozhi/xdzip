@@ -57,7 +57,7 @@ Le tableau utilise les sens suivants. **Admis** signifie que le registre actuel,
 | ZIP | Admis | ZIP/ZIP64, AES-256 et profils pris en charge de volumes, méthodes et réécriture. |
 | ZIPX | Alias/profil | ZIPX est admis pour des méthodes ZIP validées telles que XZ ; ce n’est pas une implémentation de conteneur distincte. La création ZIPX n’est pas actuellement exposée. |
 | ZPAQ | Exclu | Décision produit : ne pas implémenter la machine virtuelle ZPAQL requise par ce format solide et journalisé. |
-| PEA | Admis | PEA 1.x à volume unique, noms UTF-8 et PCOMPRESS0–3. Prise en charge des mots de passe avec AES, Twofish et Serpent en mode EAX à 128 et 256 bits, ainsi qu’avec AES-128 HMAC-SHA1. L’EAX triple prend aussi en charge la dérivation PBKDF2, scrypt et hybride. Intégrité vérifiable au niveau des volumes, des flux et des objets. |
+| PEA | Admis | PEA 1.x à volume unique, noms en UTF-8 et dans des encodages anciens et PCOMPRESS0–3. Prise en charge des mots de passe avec AES, Twofish et Serpent en mode EAX à 128 et 256 bits, ainsi qu’avec AES-128 HMAC-SHA1. L’EAX triple prend aussi en charge la dérivation PBKDF2, scrypt et hybride. Intégrité vérifiable au niveau des volumes, des flux et des objets. |
 | UU / UUE | Admis | Enveloppes UU/UUE bornées avec validation des membres physiques et lignes. |
 | XXE | Admis | Profil d’enveloppe XXE borné. |
 | ASAR | Admis | Métadonnées ordonnées, plages stockées et contrôles SHA-256 déclarés. |

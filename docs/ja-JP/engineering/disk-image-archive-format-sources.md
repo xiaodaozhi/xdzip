@@ -50,7 +50,7 @@
 - **参照実装:** `peazip/PeaZip`、コミット `0b9724245c50db0b5c085d771ab1c9615c34e00e`。`peazip-sources/dev/pea_utils.pas` と `pea.pas` を含みます。実装は LGPLv3 で、同梱の Wolfgang Ehrhardt 暗号ユニットは zlib/libpng ライセンスです。ソースの公開 URL は [peazip-11.5.0.src.zip](https://github.com/peazip/PeaZip/releases/download/11.5.0/peazip-11.5.0.src.zip) です。固定ソースは参照分析にのみ使用します。
 - **ライセンスと再配布:** 形式仕様自体には製品ライセンス上の障害はありませんが、LGPLv3 エンジンと暗号依存関係を現在の製品に既定でコピーやリンクすることはできません。クリーンルームの Rust 実装はパブリックドメインの形式記録と独立して選択したアルゴリズムを使用し、参照バイナリはテスト専用にします。
 
-PEA 1.x の単一ボリューム、UTF-8 の名前、PCOMPRESS0–3 に対応します。パスワード付きの AES、Twofish、Serpent の 128 ビットおよび 256 ビット EAX と AES-128 HMAC-SHA1 を読み取れます。三重 EAX は PBKDF2、scrypt、ハイブリッドの鍵導出にも対応します。
+PEA 1.x の単一ボリューム、UTF-8 と旧来の文字コードの名前、PCOMPRESS0–3 に対応します。パスワード付きの AES、Twofish、Serpent の 128 ビットおよび 256 ビット EAX と AES-128 HMAC-SHA1 を読み取れます。三重 EAX は PBKDF2、scrypt、ハイブリッドの鍵導出にも対応します。
 
 XDZip はファイル名を表示する前にボリュームとストリームを検証し、展開したファイルを確定する前にオブジェクトを検証します。3 つのレベルで Adler-32、CRC-32、CRC-64/WE、MD5、RIPEMD-160、SHA-1、SHA-256、SHA-512、Whirlpool、SHA3-256、SHA3-512、BLAKE2s、BLAKE2b に対応します。認証付き暗号化ストリームにもボリュームとオブジェクトの検証を組み合わせられます。キーファイル、分割ボリューム、PEA 2.0、作成、変更は未対応です。
 

@@ -104,15 +104,10 @@ impl Runtime {
         }
     }
     pub fn open(&mut self, path: String, filename_encoding: Option<&str>) -> Result<()> {
-        if let Some(encoding) = filename_encoding {
-            if xdzip_codec_api::names::filename_encoding(encoding).is_none() {
-                return Err(Failure::usage("invalid_filename_encoding"));
-            }
-            let pages = self.call(Command::OpenWithFilenameEncoding {
-                path,
-                encoding: encoding.to_owned(),
-            })?;
-            return self.opened(pages);
+        if filename_encoding
+            .is_some_and(|label| xdzip_codec_api::names::filename_encoding(label).is_none())
+        {
+            return Err(Failure::usage("invalid_filename_encoding"));
         }
         let mut attempted = false;
         loop {
@@ -121,6 +116,12 @@ impl Runtime {
                     path: path.clone(),
                     password: extraction::Password::new(secret.to_string())
                         .map_err(Failure::from)?,
+                    encoding: filename_encoding.map(str::to_owned),
+                }
+            } else if let Some(encoding) = filename_encoding {
+                Command::OpenWithFilenameEncoding {
+                    path: path.clone(),
+                    encoding: encoding.to_owned(),
                 }
             } else {
                 Command::Open(path.clone())

@@ -17,7 +17,7 @@ fn archive() -> Arg {
 fn filename_encoding() -> Arg {
     value(
         "filename-encoding",
-        "指定 ZIP 或 TAR 未标记文件名的编码 / Charset for unlabelled ZIP or TAR filenames",
+        "指定 ZIP、TAR 或 PEA 未标记文件名的编码 / Charset for unlabelled ZIP, TAR or PEA filenames",
     )
 }
 fn inputs() -> Arg {

@@ -1958,8 +1958,7 @@ void BrowserController::start(const QString &path, const QString &password, bool
     const auto bytes = path.toUtf8();
     command.path = rust::String(bytes.constData(), static_cast<std::size_t>(bytes.size()));
     command.directory = rust::String(m_directory.toStdString());
-    command.text = rust::String((command.kind == xdzip::reader::CommandKind::OpenWithFilenameEncoding
-                                    ? m_filenameEncoding : m_search).toStdString());
+    command.text = rust::String((path.isEmpty() ? m_search : m_filenameEncoding).toStdString());
     command.sort = static_cast<std::uint8_t>(m_sort);
     if (!path.isEmpty())
         m_generation = 0;

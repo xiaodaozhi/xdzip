@@ -171,7 +171,10 @@ impl Archive {
         source.validate()?;
         let (rows, disk, zip_comment) = scanned?;
         if encoding.is_some()
-            && format != xdzip_codec_api::Format::Zip
+            && !matches!(
+                format,
+                xdzip_codec_api::Format::Zip | xdzip_codec_api::Format::Pea
+            )
             && format.descriptor().container != "tar"
         {
             return Err(ScanError::Unsupported);
