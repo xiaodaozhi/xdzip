@@ -270,7 +270,9 @@ pub(crate) fn detect(
         0x184d2204 | 0x184c2102 | 0xfd2fb528 | 0x184d2a50..=0x184d2a5f
     ) {
         match framed_magic(source, control)? {
-            0x184d2204 => compressed_format(source, control, Filter::Lz4, Format::Lz4)?,
+            0x184d2204 | 0x184c2102 => {
+                compressed_format(source, control, Filter::Lz4, Format::Lz4)?
+            }
             0xfd2fb528 => compressed_format(source, control, Filter::Zstd, Format::Zstd)?,
             _ => return Err(ScanError::Unsupported),
         }
@@ -360,7 +362,7 @@ fn framed_magic(
     let mut position = 0u64;
     for _ in 0..100_000 {
         control.check()?;
-        if position.checked_add(8).is_none_or(|end| end > length) {
+        if position.checked_add(4).is_none_or(|end| end > length) {
             return Err(ScanError::Invalid);
         }
         if position > 8 * 1024 * 1024 - 8 {
@@ -369,7 +371,7 @@ fn framed_magic(
         source
             .seek(SeekFrom::Start(position))
             .map_err(|_| ScanError::Io)?;
-        let mut header = [0; 8];
+        let mut header = [0; 4];
         source.read_exact(&mut header).map_err(|error| {
             if error.kind() == std::io::ErrorKind::UnexpectedEof {
                 ScanError::Invalid
@@ -377,17 +379,20 @@ fn framed_magic(
                 ScanError::Io
             }
         })?;
-        let magic = u32::from_le_bytes(header[..4].try_into().expect("fixed slice"));
+        let magic = u32::from_le_bytes(header);
         if !(0x184d2a50..=0x184d2a5f).contains(&magic) {
             source.seek(SeekFrom::Start(0)).map_err(|_| ScanError::Io)?;
             return Ok(magic);
         }
+        source.read_exact(&mut header).map_err(|error| {
+            if error.kind() == std::io::ErrorKind::UnexpectedEof {
+                ScanError::Invalid
+            } else {
+                ScanError::from_source_error(&error)
+            }
+        })?;
         position = position
-            .checked_add(
-                8 + u64::from(u32::from_le_bytes(
-                    header[4..].try_into().expect("fixed slice"),
-                )),
-            )
+            .checked_add(8 + u64::from(u32::from_le_bytes(header)))
             .ok_or(ScanError::Invalid)?;
     }
     Err(ScanError::Limit)
@@ -401,7 +406,11 @@ fn compressed_format(
 ) -> Result<Format, ScanError> {
     let input_limit = if filter == Filter::Brotli {
         24 * 1024 * 1024 * 1024
-    } else if matches!(filter, Filter::Lz4 | Filter::Zstd) {
+    } else if filter == Filter::Lz4 {
+        // The first legacy block can be larger than 8 MiB, after a bounded
+        // skippable prefix. Classification still requests at most 512 output bytes.
+        17 * 1024 * 1024
+    } else if filter == Filter::Zstd {
         8 * 1024 * 1024
     } else if filter == Filter::Bzip2 {
         2 * 1024 * 1024
@@ -858,21 +867,33 @@ mod tests {
         }
     }
     #[test]
-    fn lz4_discovery_bounds_shared_skippable_prefix_and_refuses_legacy() {
+    fn lz4_discovery_bounds_shared_skippable_prefix_and_reads_legacy() {
         use std::io::Cursor;
         let frame = include_bytes!("../../../tests/fixtures/streams/phrase.lz4");
         let cancel = Default::default();
         assert_eq!(detect(&mut Cursor::new(frame), &cancel), Ok(Format::Lz4));
+        for (bytes, format) in [
+            (
+                include_bytes!("../../../tests/fixtures/streams/legacy.lz4").as_slice(),
+                Format::Lz4,
+            ),
+            (
+                include_bytes!("../../../tests/fixtures/streams/legacy-empty.lz4").as_slice(),
+                Format::Lz4,
+            ),
+            (
+                include_bytes!("../../../tests/fixtures/streams/legacy-files.tar.lz4").as_slice(),
+                Format::TarLz4,
+            ),
+        ] {
+            assert_eq!(detect(&mut Cursor::new(bytes), &cancel), Ok(format));
+        }
         let mut skipped = 0x184d2a5fu32.to_le_bytes().to_vec();
         skipped.extend(16u32.to_le_bytes());
         skipped.extend([0; 16]);
         skipped.extend(frame);
         assert_eq!(detect(&mut Cursor::new(&skipped), &cancel), Ok(Format::Lz4));
         for (bytes, error) in [
-            (
-                include_bytes!("../../../tests/fixtures/streams/legacy.lz4").as_slice(),
-                ScanError::Unsupported,
-            ),
             (
                 include_bytes!("../../../tests/fixtures/streams/only-skip.lz4").as_slice(),
                 ScanError::Invalid,

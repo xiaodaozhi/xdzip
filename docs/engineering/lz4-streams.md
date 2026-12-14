@@ -6,9 +6,11 @@ The standard-frame profile follows the author's [Frame format 1.6.5](https://git
 
 ## Admission and framing
 
-Standard version-1 frames validate reserved bits, BD values 4–7, header XXH32, optional content size, every declared block/content XXH32, and the end marker. Block data lengths cannot exceed the declared 64 KiB–4 MiB maximum. Independent blocks reset history; linked blocks retain only the preceding 64 KiB. Raw blocks and zero-length raw blocks follow the same checks and accounting. External dictionary profiles and legacy frames are unsupported. Dictionary declarations never authorize reading another file.
+Standard version-1 frames validate reserved bits, BD values 4–7, header XXH32, optional content size, every declared block/content XXH32, and the end marker. Block data lengths cannot exceed the declared 64 KiB–4 MiB maximum. Independent blocks reset history; linked blocks retain only the preceding 64 KiB. Raw blocks and zero-length raw blocks follow the same checks and accounting. External dictionary profiles are unsupported. Dictionary declarations never authorize reading another file.
 
-Concatenated standard frames and intervening skippable frames are bounded by physical input, task budgets, cancellation and a 100,000-frame/block policy. A successful standalone file contains at least one standard data frame; arbitrary tails and skippable-only inputs do not become successful files. Discovery can inspect at most 8 MiB of actual compressed input before producing a 512-byte content prefix. Strong identification or identified TAR damage cannot downgrade to another format on failure. Full scanning validates all frames before publishing the observed size and virtual row.
+Legacy frames use independent compressed blocks of up to 8 MiB. Every block before the last must decode to 8 MiB. EOF, another frame, or the Linux zero end marker can terminate a legacy frame. The format supplies no content checksum.
+
+Concatenated standard and legacy frames and intervening skippable frames are bounded by physical input, task budgets, cancellation and a 100,000-frame/block policy. A successful standalone file contains at least one data frame; arbitrary tails and skippable-only inputs do not become successful files. Discovery can inspect at most 17 MiB of actual compressed input before producing a 512-byte content prefix. Strong identification or identified TAR damage cannot downgrade to another format on failure. Full scanning validates all frames before publishing the observed size and virtual row.
 
 ## Block processing and creation
 

@@ -56,12 +56,47 @@ fn independent_frames_checks_history_blocks_and_skippable_members_match() {
             assert_eq!(decoded(&encoded, chunk).unwrap(), expected, "{name}");
         }
     }
-    for name in ["legacy.lz4", "only-skip.lz4"] {
-        assert_eq!(
-            decoded(&fixture(name), 8192).unwrap_err().kind(),
-            io::ErrorKind::Unsupported
-        );
-    }
+    assert_eq!(
+        decoded(&fixture("only-skip.lz4"), 8192).unwrap_err().kind(),
+        io::ErrorKind::Unsupported
+    );
+}
+
+#[test]
+fn legacy_frames_verify_block_boundaries_and_coexist_with_modern_frames() {
+    let legacy = fixture("legacy.lz4");
+    let standard = fixture("phrase.lz4");
+    let phrase = b"abracadabra abracadabra\n".repeat(6);
+    assert_eq!(decoded(&legacy, 7).unwrap(), phrase);
+    assert_eq!(
+        decoded(&fixture("legacy-zero-end.lz4"), 73).unwrap(),
+        phrase
+    );
+    assert!(
+        decoded(&fixture("legacy-empty.lz4"), 23)
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(
+        decoded(&fixture("legacy-multiblock.lz4"), 65536).unwrap(),
+        phrase.repeat(70000)
+    );
+    assert_eq!(
+        decoded(&[legacy.as_slice(), &standard, &legacy].concat(), 607).unwrap(),
+        phrase.repeat(3)
+    );
+    assert!(decoded(&[legacy.as_slice(), &legacy[4..]].concat(), 23).is_err());
+    assert!(decoded(&legacy[..legacy.len() - 1], 23).is_err());
+    assert!(decoded(&[legacy.as_slice(), b"x"].concat(), 23).is_err());
+    let mut too_large = LEGACY.to_le_bytes().to_vec();
+    too_large.extend(((LEGACY_PACKED + 1) as u32).to_le_bytes());
+    assert!(decoded(&too_large, 23).is_err());
+    let mut reader =
+        Lz4Reader::new(Cursor::new(&legacy), legacy.len() as u64, LEGACY_MEMORY - 1).unwrap();
+    assert_eq!(
+        reader.read(&mut [0]).unwrap_err().kind(),
+        io::ErrorKind::OutOfMemory
+    );
 }
 #[test]
 fn every_truncation_check_damage_and_trailing_garbage_fail_without_resuming() {

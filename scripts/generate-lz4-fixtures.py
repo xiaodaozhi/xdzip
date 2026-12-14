@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate owned standard LZ4 inputs and full XXH32 vectors with the author CLI."""
+"""Generate owned standard and legacy LZ4 inputs and XXH32 vectors with the author CLI."""
 import argparse
 import io
 from pathlib import Path
@@ -45,6 +45,8 @@ def samples(tool):
             'linked.lz4':compress(random_prefix()*5,'-B4','-BD','-BX','--content-size'),
             'large-block.lz4':compress(PHRASE*10000,'-B7','-BI','-BX'),
             'legacy.lz4':compress(PHRASE,'-l'),
+            'legacy-empty.lz4':compress(b'','-l'),
+            'legacy-multiblock.lz4':compress(PHRASE*70000,'-l'),
         }
         skip=struct.pack('<II',0x184d2a57,8)+b'metadata'
         result['multiple.lz4']=result['phrase.lz4']+skip+result['empty.lz4']+result['phrase-no-checksum.lz4']
@@ -54,11 +56,15 @@ def samples(tool):
         with tarfile.open(fileobj=tar,mode='w',format=tarfile.USTAR_FORMAT) as archive:
             item=tarfile.TarInfo('hello.txt');item.size=len(PHRASE);archive.addfile(item,io.BytesIO(PHRASE))
         result['files.tar.lz4']=compress(tar.getvalue(),'-BX')
+        result['legacy-files.tar.lz4']=compress(tar.getvalue(),'-l')
+        result['legacy-zero-end.lz4']=result['legacy.lz4']+bytes(4)
         broken=bytearray(tar.getvalue());broken[0]^=1
         result['bad-header.tar.lz4']=compress(broken,'-BX')
         expected={name:PHRASE for name in result}
         expected.update({'empty.lz4':b'','linked.lz4':random_prefix()*5,'large-block.lz4':PHRASE*10000,
                          'multiple.lz4':PHRASE*2,'only-skip.lz4':b'',
+                         'legacy-empty.lz4':b'','legacy-multiblock.lz4':PHRASE*70000,
+                         'legacy-files.tar.lz4':tar.getvalue(),
                          'files.tar.lz4':tar.getvalue(),'bad-header.tar.lz4':bytes(broken)})
         for name,data in result.items():
             assert command('-d','-c','-q',data=data)==expected[name],name

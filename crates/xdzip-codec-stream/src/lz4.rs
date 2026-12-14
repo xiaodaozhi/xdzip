@@ -1,4 +1,4 @@
-//! Standard LZ4 frames with bounded block storage and independent/shared history.
+//! Standard and legacy LZ4 frames with bounded block storage.
 mod writer;
 use crate::frame_io::FrameInput;
 use std::io::{self, Cursor, Read};
@@ -8,6 +8,9 @@ const MAGIC: u32 = 0x184d2204;
 const LEGACY: u32 = 0x184c2102;
 const MAX_ITEMS: usize = 100_000;
 const MEMORY: u64 = 8 << 20;
+const LEGACY_MEMORY: u64 = 9 << 20;
+const LEGACY_BLOCK: usize = 8 << 20;
+const LEGACY_PACKED: usize = LEGACY_BLOCK + LEGACY_BLOCK / 255 + 16;
 fn invalid() -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, "invalid_lz4_frame")
 }
@@ -34,11 +37,18 @@ impl Read for Block {
         }
     }
 }
-/// Standard version-1 frame reader. Dictionaries and legacy frames are refused.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Frame {
+    Standard,
+    Legacy,
+}
+
+/// Version-1 and legacy frame reader. External dictionaries are unsupported.
 /// All declared checks and physical boundaries must validate before EOF succeeds.
 pub struct Lz4Reader<R> {
     source: FrameInput<R>,
     packed: u64,
+    memory_limit: u64,
     block: Option<Block>,
     history: Vec<u8>,
     content: Xxh32,
@@ -48,7 +58,8 @@ pub struct Lz4Reader<R> {
     independent: bool,
     block_check: bool,
     content_check: bool,
-    in_frame: bool,
+    frame: Option<Frame>,
+    block_output: usize,
     data_frames: usize,
     items: usize,
     blocks: usize,
@@ -66,6 +77,7 @@ impl<R: Read> Lz4Reader<R> {
         Ok(Self {
             source: FrameInput::new(source, packed),
             packed,
+            memory_limit,
             block: None,
             history,
             content: Xxh32::new(),
@@ -75,7 +87,8 @@ impl<R: Read> Lz4Reader<R> {
             independent: true,
             block_check: false,
             content_check: false,
-            in_frame: false,
+            frame: None,
+            block_output: 0,
             data_frames: 0,
             items: 0,
             blocks: 0,
@@ -94,11 +107,14 @@ impl<R: Read> Lz4Reader<R> {
             self.ended = true;
             return Ok(());
         }
+        let magic = word(&mut self.source)?;
+        self.start_item(magic)
+    }
+    fn start_item(&mut self, magic: u32) -> io::Result<()> {
         if self.items >= MAX_ITEMS {
             return Err(limit());
         }
         self.items += 1;
-        let magic = word(&mut self.source)?;
         if magic & 0xfffffff0 == 0x184d2a50 {
             let length = u64::from(word(&mut self.source)?);
             if length > self.packed.saturating_sub(self.source.position) {
@@ -108,7 +124,15 @@ impl<R: Read> Lz4Reader<R> {
             return Ok(());
         }
         if magic == LEGACY {
-            return Err(unsupported());
+            if self.memory_limit < LEGACY_MEMORY {
+                return Err(limit());
+            }
+            self.expected = None;
+            self.independent = true;
+            self.block_check = false;
+            self.content_check = false;
+            self.start_frame(Frame::Legacy, LEGACY_BLOCK);
+            return Ok(());
         }
         if magic != MAGIC {
             return Err(invalid());
@@ -148,17 +172,29 @@ impl<R: Read> Lz4Reader<R> {
         self.independent = flags & 32 != 0;
         self.block_check = flags & 16 != 0;
         self.content_check = flags & 4 != 0;
+        self.start_frame(Frame::Standard, maximum);
+        Ok(())
+    }
+    fn start_frame(&mut self, frame: Frame, maximum: usize) {
         self.history.clear();
         self.content = Xxh32::new();
         self.decoded = 0;
         self.block_max = maximum;
-        self.in_frame = true;
+        self.frame = Some(frame);
         self.data_frames += 1;
         self.blocks = 0;
-        Ok(())
     }
-    fn next_block(&mut self) -> io::Result<()> {
+    fn next_block(&mut self, frame: Frame) -> io::Result<()> {
+        let legacy = frame == Frame::Legacy;
+        if legacy && self.source.peek()?.is_none() {
+            self.frame = None;
+            return Ok(());
+        }
         let encoded = word(&mut self.source)?;
+        if legacy && (matches!(encoded, LEGACY | MAGIC) || encoded & 0xfffffff0 == 0x184d2a50) {
+            self.frame = None;
+            return self.start_item(encoded);
+        }
         if encoded == 0 {
             if self.expected.is_some_and(|n| n != self.decoded) {
                 return Err(invalid());
@@ -166,17 +202,28 @@ impl<R: Read> Lz4Reader<R> {
             if self.content_check && word(&mut self.source)? != self.content.checksum() {
                 return Err(invalid());
             }
-            self.in_frame = false;
+            self.frame = None;
             return Ok(());
+        }
+        if legacy && self.blocks != 0 && self.block_output != LEGACY_BLOCK {
+            return Err(invalid());
         }
         if self.blocks >= MAX_ITEMS {
             return Err(limit());
         }
         self.blocks += 1;
-        let length = (encoded & 0x7fffffff) as usize;
-        if length > self.block_max
-            || length as u64 > self.packed.saturating_sub(self.source.position)
-        {
+        let raw = !legacy && encoded >> 31 != 0;
+        let length = if legacy {
+            encoded
+        } else {
+            encoded & 0x7fffffff
+        } as usize;
+        let maximum = if legacy {
+            LEGACY_PACKED
+        } else {
+            self.block_max
+        };
+        if length > maximum || length as u64 > self.packed.saturating_sub(self.source.position) {
             return Err(invalid());
         }
         let mut data = Vec::new();
@@ -189,7 +236,8 @@ impl<R: Read> Lz4Reader<R> {
         if self.independent {
             self.history.clear();
         }
-        self.block = Some(if encoded >> 31 != 0 {
+        self.block_output = 0;
+        self.block = Some(if raw {
             Block::Raw(Cursor::new(data))
         } else {
             Block::Compressed(Box::new(Lz4BlockReader::new(
@@ -224,19 +272,27 @@ impl<R: Read> Lz4Reader<R> {
                 let take = output.len().min(8192);
                 let n = block.read(&mut output[..take])?;
                 if n == 0 {
+                    if self.frame == Some(Frame::Legacy) && self.block_output == 0 {
+                        return Err(invalid());
+                    }
                     self.block = None;
                     continue;
                 }
+                self.block_output += n;
                 self.decoded = self.decoded.checked_add(n as u64).ok_or_else(invalid)?;
                 if self.expected.is_some_and(|size| self.decoded > size) {
                     return Err(invalid());
                 }
-                self.content.update(&output[..n]);
-                self.history(&output[..n]);
+                if self.content_check {
+                    self.content.update(&output[..n]);
+                }
+                if !self.independent {
+                    self.history(&output[..n]);
+                }
                 return Ok(n);
             }
-            if self.in_frame {
-                self.next_block()?;
+            if let Some(frame) = self.frame {
+                self.next_block(frame)?;
             } else {
                 self.start()?;
             }
