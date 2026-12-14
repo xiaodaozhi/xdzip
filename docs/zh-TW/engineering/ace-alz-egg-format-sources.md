@@ -39,7 +39,7 @@ UnEGG 許可寫明商業使用需要 ESTsoft 批准，模組可在非商業條�
 
 EGG 支援非固實封存中的單區塊或多區塊 Store、原始 Deflate、BZip2、AZO 和 LZMA，含 ZipCrypto 及 AES-128／256、LEA-128／256。 同一目錄的 EGG 分卷可從任一卷開啟，XDZip 依卷首中的 ID 組合。
 
-未加密的固實 EGG 支援 Store、Deflate、BZip2、AZO 和 LZMA。XDZip 驗證每個區塊的 CRC 後才交付所選檔案。加密固實群組尚未支援。
+固實 EGG 支援 Store、Deflate、BZip2、AZO 和 LZMA。XDZip 驗證每個區塊的 CRC 後才交付所選檔案。ZipCrypto、AES-128／256 和 LEA-128／256 可保護固實串流中的不同區段。同一密碼須能開啟群組內所有加密區段。保留的全域加密欄位尚未支援。
 
 AZO v1 可讀取原始區塊和算術編碼區塊，支援 x86 篩選。單區塊解碼最多 64 MiB。
 

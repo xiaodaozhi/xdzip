@@ -8,17 +8,19 @@ use xdzip_codec_api::{
     Cancellation, ReadSource, ScanLimits,
     payload::{DecodeError, DecodedSink},
 };
-use xdzip_codec_deflate_member::{Member, MemberCipher, MemberReader, Method, scan_error};
+use xdzip_codec_deflate_member::{
+    Member, MemberCipher, MemberReader, Method, SolidCipher, scan_error,
+};
 use xdzip_crypto::{winzip_aes::AuthenticatedCtr, zip_crypto::ZipCrypto};
 
 const SOLID_CACHE_BYTES: u64 = 16 * 1024 * 1024;
+const SOLID_PASSWORD_ATTEMPTS: usize = 8192;
 
 /// One frozen EGG container instance with cumulative input, work and output budgets.
 pub struct Reader<'a> {
     index: Index,
     payload: MemberReader<'a>,
-    solid_cache: Option<Vec<u8>>,
-    solid_credit: u64,
+    solid: SolidPayload,
 }
 impl<'a> Reader<'a> {
     /// Rescan complete metadata and bind it to the caller's exact snapshot before output.
@@ -42,8 +44,11 @@ impl<'a> Reader<'a> {
         Ok(Self {
             index,
             payload,
-            solid_cache: None,
-            solid_credit: 0,
+            solid: SolidPayload {
+                cache: None,
+                credit: 0,
+                derivations_left: SOLID_PASSWORD_ATTEMPTS,
+            },
         })
     }
     /// Return the frozen physical index.
@@ -81,30 +86,7 @@ impl<'a> Reader<'a> {
             }
             let cipher = if let Some(profile) = &record.encryption {
                 let password = password.ok_or(DecodeError::PasswordRequired)?;
-                Some(match profile {
-                    Encryption::ZipCrypto(header, verifier) => MemberCipher::ZipCrypto(
-                        ZipCrypto::new(password.as_bytes(), *header, *verifier)
-                            .ok_or(DecodeError::WrongPassword)?,
-                    ),
-                    Encryption::Authenticated {
-                        lea,
-                        strength,
-                        salt,
-                        verifier,
-                        tag,
-                    } => {
-                        let open = if *lea {
-                            AuthenticatedCtr::open_egg_lea
-                        } else {
-                            AuthenticatedCtr::open
-                        };
-                        let cipher =
-                            open(*strength, password, &salt[..strength.salt_len()], *verifier)
-                                .map_err(|_| DecodeError::Integrity)?
-                                .ok_or(DecodeError::WrongPassword)?;
-                        MemberCipher::Authenticated(Box::new(cipher), *tag)
-                    }
-                })
+                Some(open_cipher(profile, password)?)
             } else {
                 None
             };
@@ -113,15 +95,8 @@ impl<'a> Reader<'a> {
         match result {
             Ok((record, _)) if record.solid => {
                 let group = self.index.solid.as_ref().ok_or(DecodeError::Integrity)?;
-                deliver_solid(
-                    &mut self.payload,
-                    group,
-                    record,
-                    sink,
-                    cancel,
-                    &mut self.solid_cache,
-                    &mut self.solid_credit,
-                )
+                self.solid
+                    .deliver(&mut self.payload, group, record, sink, cancel, password)
             }
             Ok((record, cipher)) => self.payload.decode_encrypted_blocks(
                 Ok(record.blocks.iter().map(member)),
@@ -132,6 +107,32 @@ impl<'a> Reader<'a> {
             Err(error) => self.payload.decode(Err(error), sink, cancel),
         }
     }
+}
+
+fn open_cipher(profile: &Encryption, password: &str) -> Result<MemberCipher, DecodeError> {
+    Ok(match profile {
+        Encryption::ZipCrypto(header, verifier) => MemberCipher::ZipCrypto(
+            ZipCrypto::new(password.as_bytes(), *header, *verifier)
+                .ok_or(DecodeError::WrongPassword)?,
+        ),
+        Encryption::Authenticated {
+            lea,
+            strength,
+            salt,
+            verifier,
+            tag,
+        } => {
+            let open = if *lea {
+                AuthenticatedCtr::open_egg_lea
+            } else {
+                AuthenticatedCtr::open
+            };
+            let cipher = open(*strength, password, &salt[..strength.salt_len()], *verifier)
+                .map_err(|_| DecodeError::Integrity)?
+                .ok_or(DecodeError::WrongPassword)?;
+            MemberCipher::Authenticated(Box::new(cipher), *tag)
+        }
+    })
 }
 
 fn member(block: &Block) -> Member {
@@ -151,66 +152,99 @@ fn member(block: &Block) -> Member {
     }
 }
 
-fn deliver_solid(
-    payload: &mut MemberReader<'_>,
-    group: &SolidStream,
-    record: &Record,
-    sink: &mut dyn DecodedSink,
-    cancel: &Cancellation,
-    cache: &mut Option<Vec<u8>>,
-    credit: &mut u64,
-) -> Result<(), DecodeError> {
-    if record.directory {
-        return Ok(());
-    }
-    let start = record.solid_offset;
-    let end = start
-        .checked_add(record.size)
-        .filter(|end| *end <= group.size)
-        .ok_or(DecodeError::Integrity)?;
-    if cache.is_none() {
-        let mut blocks = Vec::new();
-        blocks
-            .try_reserve_exact(group.blocks.len())
-            .map_err(|_| DecodeError::Limit)?;
-        blocks.extend(group.blocks.iter().map(member));
-        if group.size > SOLID_CACHE_BYTES {
+struct SolidPayload {
+    cache: Option<Vec<u8>>,
+    credit: u64,
+    derivations_left: usize,
+}
+
+impl SolidPayload {
+    fn deliver(
+        &mut self,
+        payload: &mut MemberReader<'_>,
+        group: &SolidStream,
+        record: &Record,
+        sink: &mut dyn DecodedSink,
+        cancel: &Cancellation,
+        password: Option<&str>,
+    ) -> Result<(), DecodeError> {
+        if record.directory {
+            return Ok(());
+        }
+        let start = record.solid_offset;
+        let end = start
+            .checked_add(record.size)
+            .filter(|end| *end <= group.size)
+            .ok_or(DecodeError::Integrity)?;
+        if self.cache.is_none() {
+            let mut blocks = Vec::new();
+            blocks
+                .try_reserve_exact(group.blocks.len())
+                .map_err(|_| DecodeError::Limit)?;
+            blocks.extend(group.blocks.iter().map(member));
+            if record.encrypted || group.size > SOLID_CACHE_BYTES {
+                let mut output = SolidOutput {
+                    host: sink,
+                    collected: None,
+                    wanted: start..end,
+                    position: 0,
+                };
+                if !record.encrypted {
+                    return payload.decode_solid(&blocks, &mut output, cancel);
+                }
+                let password = password.ok_or(DecodeError::PasswordRequired)?;
+                let mut ciphers = Vec::new();
+                ciphers
+                    .try_reserve_exact(group.portions.len())
+                    .map_err(|_| DecodeError::Limit)?;
+                for portion in &group.portions {
+                    cancel.check().map_err(scan_error)?;
+                    let cipher = if let Some(profile) = &portion.encryption {
+                        self.derivations_left = self
+                            .derivations_left
+                            .checked_sub(1)
+                            .ok_or(DecodeError::Limit)?;
+                        Some(open_cipher(profile, password)?)
+                    } else {
+                        None
+                    };
+                    ciphers.push(SolidCipher {
+                        blocks: portion.blocks,
+                        cipher,
+                    });
+                }
+                return payload.decode_solid_encrypted(&blocks, &mut output, cancel, ciphers);
+            }
+            let mut bytes = Vec::new();
+            bytes
+                .try_reserve_exact(group.size as usize)
+                .map_err(|_| DecodeError::Limit)?;
             let mut output = SolidOutput {
                 host: sink,
-                collected: None,
-                wanted: start..end,
+                collected: Some(&mut bytes),
+                wanted: 0..group.size,
                 position: 0,
             };
-            return payload.decode_solid(&blocks, &mut output, cancel);
+            payload.decode_solid(&blocks, &mut output, cancel)?;
+            if bytes.len() as u64 != group.size {
+                return Err(DecodeError::Integrity);
+            }
+            self.credit = group.size;
+            self.cache = Some(bytes);
         }
-        let mut bytes = Vec::new();
-        bytes
-            .try_reserve_exact(group.size as usize)
-            .map_err(|_| DecodeError::Limit)?;
-        let mut output = SolidOutput {
-            host: sink,
-            collected: Some(&mut bytes),
-            wanted: 0..group.size,
-            position: 0,
-        };
-        payload.decode_solid(&blocks, &mut output, cancel)?;
-        if bytes.len() as u64 != group.size {
-            return Err(DecodeError::Integrity);
+        let bytes =
+            &self.cache.as_ref().ok_or(DecodeError::Integrity)?[start as usize..end as usize];
+        for chunk in bytes.chunks(8192) {
+            cancel.check().map_err(scan_error)?;
+            if self.credit >= chunk.len() as u64 {
+                sink.write_precharged_chunk(chunk)?;
+                self.credit -= chunk.len() as u64;
+            } else {
+                sink.write_chunk(chunk)?;
+            }
         }
-        *credit = group.size;
-        *cache = Some(bytes);
+        Ok(())
     }
-    let bytes = &cache.as_ref().ok_or(DecodeError::Integrity)?[start as usize..end as usize];
-    for chunk in bytes.chunks(8192) {
-        cancel.check().map_err(scan_error)?;
-        if *credit >= chunk.len() as u64 {
-            sink.write_precharged_chunk(chunk)?;
-            *credit -= chunk.len() as u64;
-        } else {
-            sink.write_chunk(chunk)?;
-        }
-    }
-    Ok(())
 }
 
 struct SolidOutput<'a> {

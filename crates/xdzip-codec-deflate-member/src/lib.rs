@@ -60,6 +60,7 @@ struct Span<'a> {
     opened: &'a Cancellation,
     task: &'a Cancellation,
     cipher: Option<&'a mut MemberCipher>,
+    solid_cipher: Option<SolidCipherCursor<'a>>,
 }
 
 /// A member's password state and any expected ciphertext tag.
@@ -88,6 +89,35 @@ impl MemberCipher {
     }
 }
 
+/// One file owner's consecutive packed fragments and optional encryption state.
+pub struct SolidCipher {
+    /// Number of consecutive fragments using this state.
+    pub blocks: usize,
+    /// A plaintext segment has no cipher.
+    pub cipher: Option<MemberCipher>,
+}
+
+struct SolidCipherCursor<'a> {
+    groups: &'a mut [SolidCipher],
+    current: usize,
+    remaining: usize,
+}
+
+impl SolidCipherCursor<'_> {
+    fn advance(&mut self) -> io::Result<()> {
+        self.remaining -= 1;
+        if self.remaining == 0 {
+            self.current += 1;
+            self.remaining = self
+                .groups
+                .get(self.current)
+                .ok_or(io::ErrorKind::InvalidData)?
+                .blocks;
+        }
+        Ok(())
+    }
+}
+
 impl Read for Span<'_> {
     fn read(&mut self, out: &mut [u8]) -> io::Result<usize> {
         check_cancel(self.opened, self.task).map_err(io::Error::other)?;
@@ -103,6 +133,9 @@ impl Read for Span<'_> {
                 .seek(SeekFrom::Start(part.offset))
                 .map_err(|error| io::Error::other(source_error(&error)))?;
             self.left = part.packed_size;
+            if let Some(solid) = &mut self.solid_cipher {
+                solid.advance()?;
+            }
         }
         let size = (out.len().min(8192) as u64).min(self.left).min(*self.input) as usize;
         if size == 0 {
@@ -124,6 +157,11 @@ impl Read for Span<'_> {
         self.left -= n as u64;
         *self.input -= n as u64;
         if let Some(cipher) = &mut self.cipher {
+            cipher.decrypt(&mut out[..n])?;
+        }
+        if let Some(solid) = &mut self.solid_cipher
+            && let Some(cipher) = &mut solid.groups[solid.current].cipher
+        {
             cipher.decrypt(&mut out[..n])?;
         }
         Ok(n)
@@ -253,11 +291,36 @@ impl<'a> MemberReader<'a> {
         sink: &mut dyn DecodedSink,
         task: &Cancellation,
     ) -> Result<(), DecodeError> {
+        self.decode_solid_encrypted(blocks, sink, task, Vec::new())
+    }
+
+    /// Join a solid stream after applying each file owner's continuous cipher.
+    /// The caller's staging sink may publish only after all fragment checks and
+    /// ciphertext tags succeed.
+    pub fn decode_solid_encrypted(
+        &mut self,
+        blocks: &[Member],
+        sink: &mut dyn DecodedSink,
+        task: &Cancellation,
+        mut groups: Vec<SolidCipher>,
+    ) -> Result<(), DecodeError> {
         if let Some(error) = self.failure {
             return Err(error);
         }
+        let classic = groups
+            .iter()
+            .any(|group| matches!(group.cipher, Some(MemberCipher::ZipCrypto(_))));
         let result = (|| {
             check_cancel(self.opened, task).map_err(scan_error)?;
+            let count = groups.iter().try_fold(0usize, |sum, group| {
+                if group.blocks == 0 {
+                    return Err(DecodeError::Integrity);
+                }
+                sum.checked_add(group.blocks).ok_or(DecodeError::Limit)
+            })?;
+            if count != 0 && count != blocks.len() {
+                return Err(DecodeError::Integrity);
+            }
             let Some((first, rest)) = blocks.split_first() else {
                 return Ok(());
             };
@@ -282,8 +345,21 @@ impl<'a> MemberReader<'a> {
                 crc32: 0,
                 method: first.method,
             };
-            self.admit(&stream, sink, false)?;
+            self.admit(
+                &stream,
+                sink,
+                groups.iter().any(|group| group.cipher.is_some()),
+            )?;
             self.seek(first.offset)?;
+            let solid_cipher =
+                groups
+                    .first()
+                    .map(|group| group.blocks)
+                    .map(|remaining| SolidCipherCursor {
+                        groups: &mut groups,
+                        current: 0,
+                        remaining,
+                    });
             let span = Span {
                 source: self.source,
                 left: first.packed_size,
@@ -292,6 +368,7 @@ impl<'a> MemberReader<'a> {
                 opened: self.opened,
                 task,
                 cipher: None,
+                solid_cipher,
             };
             let mut checks = BlockIntegrity {
                 sink,
@@ -309,8 +386,20 @@ impl<'a> MemberReader<'a> {
                 return Err(DecodeError::Integrity);
             }
             Ok(())
-        })();
-        if let Err(error) = result {
+        })()
+        .map_err(|error| match error {
+            DecodeError::Integrity if classic => DecodeError::PasswordOrIntegrity,
+            other => other,
+        });
+        let result = result.and_then(|()| {
+            groups
+                .into_iter()
+                .filter_map(|group| group.cipher)
+                .try_for_each(MemberCipher::finish)
+        });
+        if let Err(error) = result
+            && !error.allows_password_retry()
+        {
             self.failure = Some(error);
         }
         result
@@ -334,6 +423,7 @@ impl<'a> MemberReader<'a> {
             opened: self.opened,
             task,
             cipher,
+            solid_cipher: None,
         };
         let (total, checksum) = decode_span(span, &member, &mut self.work, sink)?;
         if total != member.size || checksum != member.crc32 {

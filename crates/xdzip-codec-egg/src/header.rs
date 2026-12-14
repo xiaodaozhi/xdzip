@@ -72,6 +72,7 @@ pub struct Record {
     pub(crate) encryption: Option<Encryption>,
     pub solid: bool,
     pub(crate) solid_offset: u64,
+    pub(crate) solid_encryption: Option<&'static str>,
     pub split: bool,
     pub(crate) blocks: Vec<Block>,
 }
@@ -80,8 +81,13 @@ impl Record {
         (!self.directory || (self.blocks.is_empty() && !self.encrypted))
             && !self.link
             && !self.special_object
-            && (!self.encrypted || self.encryption.is_some())
+            && (!self.encrypted || self.encryption_name().is_some())
             && self.methods_supported()
+    }
+
+    pub(crate) fn encryption_name(&self) -> Option<&'static str> {
+        self.solid_encryption
+            .or_else(|| self.encryption.as_ref().map(Encryption::name))
     }
 
     pub(crate) fn methods_supported(&self) -> bool {
@@ -161,6 +167,13 @@ pub struct Index {
 pub(crate) struct SolidStream {
     pub(crate) blocks: Vec<Block>,
     pub(crate) size: u64,
+    pub(crate) portions: Vec<SolidPortion>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct SolidPortion {
+    pub(crate) blocks: usize,
+    pub(crate) encryption: Option<Encryption>,
 }
 
 /// The link IDs and continuation payload boundary from a physical EGG volume.
@@ -506,6 +519,8 @@ pub fn inspect(
     let mut solid_declared = 0u64;
     let mut solid_decoded = 0u64;
     let mut solid_encrypted = encrypted;
+    let mut solid_unsupported_encryption = encrypted;
+    let mut solid_portions = Vec::new();
     let mut names = 0usize;
     let mut block_count = 0;
     loop {
@@ -713,6 +728,17 @@ pub fn inspect(
                 .checked_add(size_decoded)
                 .ok_or(ScanError::Limit)?;
             solid_encrypted |= entry_encrypted || has_encryption_header;
+            solid_unsupported_encryption |=
+                entry_encrypted || (has_encryption_header && entry_encryption.is_none());
+            if !blocks.is_empty() {
+                solid_portions
+                    .try_reserve(1)
+                    .map_err(|_| ScanError::Limit)?;
+                solid_portions.push(SolidPortion {
+                    blocks: blocks.len(),
+                    encryption: entry_encryption.take(),
+                });
+            }
             solid_blocks
                 .try_reserve(blocks.len())
                 .map_err(|_| ScanError::Limit)?;
@@ -738,6 +764,7 @@ pub fn inspect(
             encryption: entry_encryption.filter(|_| !entry_encrypted),
             solid,
             solid_offset,
+            solid_encryption: None,
             split,
             blocks,
         });
@@ -755,12 +782,26 @@ pub fn inspect(
         } else {
             EGG_MIXED_METHOD
         };
+        let mut names = solid_portions
+            .iter()
+            .filter_map(|part| part.encryption.as_ref().map(Encryption::name));
+        let label = if solid_unsupported_encryption {
+            None
+        } else {
+            names.next().map(|first| {
+                if names.all(|name| name == first) {
+                    first
+                } else {
+                    "Mixed EGG encryption"
+                }
+            })
+        };
         for record in &mut records {
             if !record.directory {
                 record.method = method;
                 record.encrypted = solid_encrypted;
-                // No verified encrypted solid profile has been admitted.
                 record.encryption = None;
+                record.solid_encryption = label;
             }
         }
     }
@@ -769,6 +810,7 @@ pub fn inspect(
         solid: solid.then_some(SolidStream {
             blocks: solid_blocks,
             size: solid_decoded,
+            portions: solid_portions,
         }),
         source_size: size,
         input_used: input.used,

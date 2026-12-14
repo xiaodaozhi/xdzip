@@ -187,10 +187,7 @@ fn project(
                     Arc::clone(layout_digest.get_or_insert_with(|| Arc::new(index.metadata_digest)))
                 }),
                 shared_packed_data: record.solid && !record.directory,
-                encryption: record
-                    .encryption
-                    .as_ref()
-                    .map(|profile| profile.name().to_owned()),
+                encryption: record.encryption_name().map(str::to_owned),
                 rejection: if record.link || record.special_object {
                     Some(xdzip_codec_api::EntryRejection::Object)
                 } else if !record.methods_supported() {
@@ -226,7 +223,7 @@ fn project(
             method: record.method,
             modified_dos: 0,
             encrypted: record.encrypted,
-            password_supported: record.encryption.is_some() && record.payload_supported(),
+            password_supported: record.encryption_name().is_some() && record.payload_supported(),
             warning: name_warning || !record.payload_supported(),
         });
     }

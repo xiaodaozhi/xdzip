@@ -56,6 +56,82 @@ fn solid_stream_ranges_share_packed_data_and_validate_every_crc() {
 }
 
 #[test]
+fn encrypted_solid_authenticates_all_portions_for_each_selected_file() {
+    let cancel = Cancellation::default();
+    let limits = ScanLimits::default();
+    let password = "fixture-password";
+    let expected = b"Alpha solid data\n".repeat(97);
+    for (bytes, label) in [
+        (
+            include_bytes!("../../../tests/fixtures/egg/solid/encrypted-zipcrypto.egg").as_slice(),
+            "ZipCrypto",
+        ),
+        (
+            include_bytes!("../../../tests/fixtures/egg/solid/encrypted-aes128.egg").as_slice(),
+            "AES-128",
+        ),
+        (
+            include_bytes!("../../../tests/fixtures/egg/solid/encrypted-aes256.egg").as_slice(),
+            "AES-256",
+        ),
+        (
+            include_bytes!("../../../tests/fixtures/egg/solid/encrypted-lea128.egg").as_slice(),
+            "LEA-128",
+        ),
+        (
+            include_bytes!("../../../tests/fixtures/egg/solid/encrypted-lea256.egg").as_slice(),
+            "LEA-256",
+        ),
+        (
+            include_bytes!("../../../tests/fixtures/egg/solid/encrypted-mixed.egg").as_slice(),
+            "Mixed EGG encryption",
+        ),
+    ] {
+        let mut source = Cursor::new(bytes);
+        let rows = EggCodec.scan(&mut source, &cancel, limits).unwrap();
+        assert!(
+            rows[1..]
+                .iter()
+                .all(|row| row.encrypted && row.password_supported)
+        );
+        assert_eq!(rows[1].details.encryption.as_deref(), Some(label));
+        let mut reader = EggCodec.open_payload(&mut source, &rows, &cancel).unwrap();
+        let mut sink = Sink(Vec::new());
+        assert_eq!(
+            reader.decode(&rows[1], &mut sink, &cancel),
+            Err(DecodeError::PasswordRequired)
+        );
+        reader
+            .decode_with_password(&rows[1], &mut sink, &cancel, Some(password))
+            .unwrap();
+        assert_eq!(sink.0, expected);
+        // A previously successful decode does not bypass password admission.
+        assert_eq!(
+            reader.decode(&rows[1], &mut Sink(Vec::new()), &cancel),
+            Err(DecodeError::PasswordRequired)
+        );
+    }
+
+    let mut damaged =
+        include_bytes!("../../../tests/fixtures/egg/solid/encrypted-mixed.egg").to_vec();
+    let header = damaged
+        .windows(4)
+        .rposition(|part| part == [0x0f, 0x47, 0xd1, 0x08])
+        .unwrap();
+    let length = usize::from(u16::from_le_bytes([
+        damaged[header + 5],
+        damaged[header + 6],
+    ]));
+    damaged[header + 7 + length - 1] ^= 1;
+    let mut source = Cursor::new(damaged);
+    let mut reader = Reader::fresh(&mut source, &cancel).unwrap();
+    assert_eq!(
+        reader.decode_with_password(1, &mut Sink(Vec::new()), &cancel, Some(password)),
+        Err(DecodeError::Integrity)
+    );
+}
+
+#[test]
 fn filename_declarations_and_parent_ids_resolve_before_extraction() {
     use xdzip_codec_api::names::NameEncoding;
 

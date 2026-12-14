@@ -39,7 +39,7 @@ UnEGG 라이선스는 상업적 사용에 ESTsoft 승인을 요구하며 비상�
 
 EGG는 비솔리드 아카이브의 단일 또는 다중 블록 Store, raw Deflate, BZip2, AZO, LZMA와 ZipCrypto 및 AES-128/256, LEA-128/256을 지원합니다. 같은 디렉터리의 EGG 분할 볼륨 중 어느 것에서든 열 수 있습니다. XDZip은 볼륨 헤더에 기록된 ID로 연결합니다.
 
-암호화되지 않은 솔리드 EGG에서 Store, Deflate, BZip2, AZO 및 LZMA를 지원합니다. XDZip은 각 블록의 CRC를 검증한 뒤 선택한 파일을 저장합니다. 암호화된 솔리드 그룹은 지원 범위에 포함되지 않습니다.
+솔리드 EGG에서 Store, Deflate, BZip2, AZO 및 LZMA를 지원합니다. XDZip은 각 블록의 CRC를 검증한 뒤 선택한 파일을 저장합니다. ZipCrypto, AES-128/256, LEA-128/256은 공유 스트림의 각 구간을 보호할 수 있습니다. 모든 암호화 구간에 같은 암호가 필요합니다. 예약된 전역 암호화 필드는 지원하지 않습니다.
 
 AZO v1의 원시 블록, 산술 부호화 블록과 x86 필터를 지원합니다. 디코딩한 블록은 최대 64 MiB입니다.
 

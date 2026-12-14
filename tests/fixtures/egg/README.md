@@ -27,6 +27,14 @@ It covers an empty file and a directory as well as Store, Deflate, BZip2,
 concatenated BZip2 members, LZMA and AZO. The optional large fixture is
 for local verification of extraction above the cache threshold.
 
+With `--seven-zip`, the solid fixture generator also creates six encrypted
+groups. 7-Zip 26.06 produces the ZipCrypto and AES-128/256 ciphertext
+around Store records, while the LEA vectors use the project-owned fixture
+encoder. The mixed group uses AES-128 and LEA-256 for different portions
+of one raw Deflate stream. The password is `fixture-password`. UnEgg at
+9929009c can extract all six groups and can select the earlier member even
+when the only encryption header belongs to a later member.
+
 `scripts/generate-egg-filename-fixture.py` builds `filenames.egg` with
 declared Shift-JIS, CP949 and UTF-8 names. The Shift-JIS entry contains
 a multibyte character ending in byte `0x5c` and refers to a folder ID
