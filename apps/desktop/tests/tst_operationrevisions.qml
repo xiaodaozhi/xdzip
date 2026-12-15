@@ -79,6 +79,33 @@ Item {
             const heading=findChild(extract,"extractWindowHeading");
             verify(heading!==null); compare(heading.text,extract.title);
         }
+        function test_destination_uses_native_separators_data() {
+            return [
+                {tag: "drive", path: "C:/用户/Downloads", joined: "C:/用户/Downloads/bundle", nativePath: "C:\\用户\\Downloads", nativeJoined: "C:\\用户\\Downloads\\bundle"},
+                {tag: "unc", path: "//server/share/", joined: "//server/share/bundle", nativePath: "\\\\server\\share\\", nativeJoined: "\\\\server\\share\\bundle"}
+            ];
+        }
+        function test_destination_uses_native_separators(data) {
+            const originalIntent = controller.extractionIntent;
+            const windows = Qt.platform.os === "windows";
+            const base = windows ? data.nativePath : data.path;
+            try {
+                controller.extractionIntent = Object.assign({}, originalIntent, {target: data.path, folder: "bundle"});
+                extract.configure();
+                const field = findChild(extract, "extractTarget");
+                const sameFolder = findChild(extract, "extractSameFolder");
+                verify(field && sameFolder);
+                compare(field.text, base);
+                compare(field.previewText, windows ? data.nativeJoined : data.joined);
+                field.text = data.path;
+                field.editingFinished();
+                compare(field.text, base);
+                sameFolder.checked = false;
+                compare(field.previewText, base);
+            } finally {
+                controller.extractionIntent = originalIntent;
+            }
+        }
         function test_primary_states_data() { return [{tag: "light", dark: false}, {tag: "dark", dark: true}]; }
         function test_primary_states(data) {
             Ui.Theme.dark = data.dark;
