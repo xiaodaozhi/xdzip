@@ -16,7 +16,8 @@ import uuid
 import xml.etree.ElementTree as ET
 import zipfile
 
-from desktop_environment import PYTHON_PACKAGES, QT_VERSION, check_environment, image_plugins, locked_rust_version
+from desktop_environment import PYTHON_PACKAGES, QT_VERSION, check_environment, image_plugins
+from install_rust import install as install_rust
 from association_types import WINDOWS_ICONS
 from windows_ninja_safety import check_dependencies, utf8_console
 from qt_network_security import identity as qt_network_identity
@@ -274,12 +275,7 @@ class Workflow:
         if candidate_network and self.system not in ('windows', 'macos'):
             raise ValueError('Candidate Qt Network preparation requires Windows or macOS')
         if self.args.install_rust:
-            rustup = shutil.which('rustup', path=self.env.get('PATH', ''))
-            if rustup is None:
-                raise ValueError('Install rustup and expose it in PATH before using --install-rust.')
-            channel = locked_rust_version()
-            self.run([rustup, 'toolchain', 'install', channel, '--profile', 'minimal',
-                      '--component', 'rustfmt', '--component', 'clippy'])
+            install_rust(env=self.env)
         self.doctor('prepare')
         self.prepare_tools_and_qt()
         self.script('ui-fonts.py', 'prepare')
