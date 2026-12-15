@@ -215,14 +215,17 @@ class BrowserSuiteTest(unittest.TestCase):
             'settingsSelectorsHaveConsistentGeometry',
         ]
         names = slow + [f'otherTest{index}' for index in range(120)]
-        for workers in (2, 3):
-            with self.subTest(workers=workers), mock.patch.object(runner, 'worker_count',
-                                                                  return_value=workers):
-                groups = runner.partition(names)
-            self.assertCountEqual([name for group in groups for name in group], names)
-            self.assertTrue(all(not all(name in group for name in slow[:2]) for group in groups))
-        self.assertEqual(len({next(index for index, group in enumerate(groups) if name in group)
-                              for name in slow[:3]}), 3)
+        for platform, intel in [('linux', ''), ('darwin', ''), ('darwin', '1')]:
+            for workers in (2, 3, 4, 5):
+                with (self.subTest(platform=platform, intel=intel, workers=workers),
+                      mock.patch.object(runner.sys, 'platform', platform),
+                      mock.patch.dict(runner.os.environ, {'GITHUB_ACTIONS': 'true', 'XDZIP_MACOS_INTEL_CI': intel}),
+                      mock.patch.object(runner, 'worker_count', return_value=workers)):
+                    groups = runner.partition(names)
+                    self.assertCountEqual([name for group in groups for name in group], names)
+                    count = min(workers, 3)
+                    self.assertEqual(len({next(index for index, group in enumerate(groups) if name in group)
+                                          for name in slow[:count]}), count)
 
     def test_a_missing_function_and_a_failed_worker_fail_the_suite(self):
         self.env['PROBE_OMIT'] = 'testGamma'

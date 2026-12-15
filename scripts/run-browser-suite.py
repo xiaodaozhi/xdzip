@@ -277,7 +277,15 @@ def partition(names):
     costs, default = (MACOS_WEIGHTS, 1) if sys.platform == 'darwin' else (WEIGHTS, 2)
     if hosted_intel():
         costs, default = INTEL_WEIGHTS, 3
-    for name in sorted(names, key=lambda item: -costs.get(item, default)):
+    # Seed separate workers for the two scrollbar matrices and the stream
+    # matrix even when localized windows have higher measured Intel costs.
+    seeds = ('settingsChromeAndScrollbar', 'settingsChromeAndScrollbarExtended',
+             'filteredStreamsUseSharedBrowserAndTasks')
+
+    def priority(name):
+        return (0, seeds.index(name)) if name in seeds else (1, -costs.get(name, default))
+
+    for name in sorted(names, key=priority):
         index = min(range(len(groups)), key=weights.__getitem__)
         groups[index].append(name)
         weights[index] += costs.get(name, default)
