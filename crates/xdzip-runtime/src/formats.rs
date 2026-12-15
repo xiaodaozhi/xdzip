@@ -263,21 +263,7 @@ pub(crate) fn detect(
 ) -> Result<Format, ScanError> {
     source.seek(SeekFrom::Start(0)).map_err(|_| ScanError::Io)?;
     let mut magic = [0; 8];
-    let mut length = 0;
-    while length != magic.len() {
-        control.check()?;
-        match source.read(&mut magic[length..]) {
-            Ok(0) => break,
-            Ok(count) if count <= magic.len() - length => length += count,
-            Ok(_) => return Err(ScanError::Io),
-            Err(error)
-                if error.kind() == std::io::ErrorKind::Interrupted && error.get_ref().is_none() =>
-            {
-                continue;
-            }
-            Err(error) => return Err(ScanError::from_source_error(&error)),
-        }
-    }
+    let length = read_probe(source, control, &mut magic)?;
     if length == 0 {
         return Err(ScanError::Invalid);
     }
@@ -331,24 +317,25 @@ pub(crate) fn detect(
     {
         Format::Rar
     } else if magic[..4] == [4, 0, 0, 0] {
-        let mut header = [0; 16];
-        source.read_exact(&mut header).map_err(|error| {
-            if error.kind() == std::io::ErrorKind::UnexpectedEof {
-                ScanError::Invalid
-            } else {
-                ScanError::from_source_error(&error)
-            }
-        })?;
-        source
-            .seek(SeekFrom::Start(0))
-            .map_err(|error| ScanError::from_source_error(&error))?;
-        if xdzip_codec_asar::index::recognizes_header(&header) {
+        let mut header = [0; xdzip_codec_asar::index::PROBE_BYTES];
+        let size = read_probe(source, control, &mut header)?;
+        source.seek(SeekFrom::Start(0)).map_err(|_| ScanError::Io)?;
+        if xdzip_codec_asar::index::recognizes_header(&header[..size]) {
             Format::Asar
         } else {
             detect_optical(source)?.unwrap_or(Format::Tar)
         }
     } else if magic == *b"!<arch>\n" || magic == *b"!<thin>\n" {
-        Format::Deb
+        let mut header = [0; xdzip_codec_deb::envelope::PROBE_BYTES];
+        let size = read_probe(source, control, &mut header)?;
+        source.seek(SeekFrom::Start(0)).map_err(|_| ScanError::Io)?;
+        if xdzip_codec_deb::envelope::recognizes_header(&header[..size]) {
+            Format::Deb
+        } else if recognized_tar(source, control)? {
+            Format::Tar
+        } else {
+            return Err(ScanError::Unsupported);
+        }
     } else if magic[..4] == *b"MSCF" {
         Format::Cab
     } else if magic == [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1] {
@@ -393,6 +380,29 @@ pub(crate) fn detect(
 
 /// LZ4 and Zstandard share skippable magic. Locate a data-frame signature
 /// inside an independently bounded prefix without granting another source.
+fn read_probe(
+    source: &mut dyn ReadSource,
+    control: &Cancellation,
+    buffer: &mut [u8],
+) -> Result<usize, ScanError> {
+    let mut length = 0;
+    while length != buffer.len() {
+        control.check()?;
+        match source.read(&mut buffer[length..]) {
+            Ok(0) => break,
+            Ok(count) if count <= buffer.len() - length => length += count,
+            Ok(_) => return Err(ScanError::Io),
+            Err(error)
+                if error.kind() == std::io::ErrorKind::Interrupted && error.get_ref().is_none() =>
+            {
+                continue;
+            }
+            Err(error) => return Err(ScanError::from_source_error(&error)),
+        }
+    }
+    Ok(length)
+}
+
 fn framed_magic(
     source: &mut dyn ReadSource,
     control: &xdzip_codec_api::Cancellation,
@@ -751,6 +761,43 @@ pub(crate) fn limits(format: Format) -> xdzip_codec_api::ScanLimits {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn distinguishes_debian_and_asar_headers_from_other_inputs() {
+        use std::io::Cursor;
+        let cancel = Cancellation::default();
+        let deb = |name: &[u8], version: &[u8]| {
+            let mut input = vec![b' '; 68];
+            input[..8].copy_from_slice(b"!<arch>\n");
+            input[8..8 + name.len()].copy_from_slice(name);
+            let length = version.len().to_string();
+            input[56..56 + length.len()].copy_from_slice(length.as_bytes());
+            input[66..68].copy_from_slice(b"`\n");
+            input.extend_from_slice(version);
+            input
+        };
+        let mut source = Cursor::new(deb(b"debian-binary/", b"2.1\n"));
+        assert_eq!(detect(&mut source, &cancel), Ok(Format::Deb));
+        assert_eq!(source.position(), 0);
+        for bytes in [
+            deb(b"member.o/", b"2.0\n"),
+            deb(b"debian-binary", b"3.0\n"),
+            b"!<thin>\n".to_vec(),
+        ] {
+            assert_eq!(
+                detect(&mut Cursor::new(bytes), &cancel),
+                Err(ScanError::Unsupported)
+            );
+        }
+
+        let mut asar = [
+            4, 0, 0, 0, 12, 0, 0, 0, 8, 0, 0, 0, 2, 0, 0, 0, b'{', b'}', 0, 0,
+        ];
+        assert_eq!(detect(&mut Cursor::new(asar), &cancel), Ok(Format::Asar));
+        asar[16] = b'[';
+        assert_ne!(detect(&mut Cursor::new(asar), &cancel), Ok(Format::Asar));
+    }
+
     use super::*;
     #[test]
     fn weak_stream_discovery_retains_one_exact_input_ledger_and_never_retries_host_failures() {

@@ -25,9 +25,29 @@ fn header_words(bytes: &[u8]) -> Result<[u64; 4], ScanError> {
     }
     Ok(words)
 }
-/// Recognize the coherent fixed Pickle envelope only; full schema and bounds remain mandatory.
+/// Maximum bytes read by the ASAR recognition probe.
+pub const PROBE_BYTES: usize = 512;
+
+/// Recognize an ASAR Pickle envelope with a JSON object prefix. A full probe
+/// containing only JSON whitespace may be followed by an object in the index.
 pub fn recognizes_header(bytes: &[u8]) -> bool {
-    header_words(bytes).is_ok()
+    let Some(fixed) = bytes.get(..16) else {
+        return false;
+    };
+    let Ok([_, _, _, json_size]) = header_words(fixed) else {
+        return false;
+    };
+    if !(2..=HEADER_LIMIT).contains(&json_size) {
+        return false;
+    }
+    let prefix = &bytes[16..bytes.len().min(PROBE_BYTES).min(16 + json_size as usize)];
+    match prefix
+        .iter()
+        .find(|byte| !matches!(byte, b' ' | b'\t' | b'\r' | b'\n'))
+    {
+        Some(&byte) => byte == b'{',
+        None => bytes.len() >= PROBE_BYTES && json_size > (PROBE_BYTES - 16) as u64,
+    }
 }
 /// Supported optional SHA-256 declaration, without application authentication.
 #[derive(Clone, Debug, Eq, PartialEq)]
