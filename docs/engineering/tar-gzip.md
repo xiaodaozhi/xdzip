@@ -4,6 +4,8 @@ English | [简体中文](../zh-CN/engineering/tar-gzip.md) | [繁體中文](../z
 
 This contract defines TAR/TAR.GZ browsing, creation, and safe extraction boundaries. Platform results and manual acceptance are recorded in issues/CI artifacts. It retains input authorization, staging, conflicts, cancellation, and whole-archive commit from [safe extraction](zip-safe-extraction.md) and [ZIP creation](zip-creation.md).
 
+A V7 TAR header with a NUL type flag, a trailing slash, and zero stored size is a directory.
+
 ## Scope and capabilities
 
 TAR and TAR.GZ browsing, creation, and safe extraction are supported. TAR is a container and GZIP one compression filter; reading probes content instead of selecting a backend by extension. ZIP behavior remains compatible. Automatic nested expansion, encryption and split TAR are not enabled. Ordinary single-file GZIP uses the separate [stream contract](single-file-streams.md).

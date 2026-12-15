@@ -18,6 +18,8 @@ Check that a completed private TAR stage is indexed once before verifying its me
 
 Check that ZIP/ZIP64 with a large central directory and plain TAR with large neighboring entries can preview a selected small file without reading unrelated payloads. In solid archives, charge each actual decoded byte once and check both sides of the automatic budget. In compressed TAR, include both directory verification and delivery in the same budget. Verify explicit continuation, hard limits, cancellation, selection changes, source changes, integrity and password handling. Exercise the preview action and its status text in the main and standalone properties cards, using Chinese and English at standard and enlarged font sizes.
 
+Verify a V7 TAR with a zero-length NUL-type directory, a regular child, and a root marker. A ustar record with a NUL type keeps its regular-file interpretation.
+
 ## Independent text and image windows
 
 Open a large editable text file, a paged text file and an image. Verify that the window first shows the filename, archive path and loading state, then displays verified content in the same window. During initial loading, exercise title-bar dragging, minimize, maximize, restore and close. Verify that content actions, their menus and shortcuts remain disabled. Query the editor's accessible text interface while loading and again after readiness, and check that the accessible text and character count reflect the loaded document. Exercise a read or decode failure and closing during extraction and initial text layout. Verify that cancellation affects the original open task and late results do not reopen the viewer or launch the associated application.

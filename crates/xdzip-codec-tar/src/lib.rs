@@ -636,7 +636,13 @@ fn scan(
             .or_else(|| header.timestamp().ok())
             .map(display_time)
             .unwrap_or(0);
-        let directory = kind == b'5';
+        // V7 represents directories with a NUL flag and a trailing slash.
+        let directory = kind == b'5'
+            || (kind == 0
+                && packed == 0
+                && logical.is_none()
+                && !header.0[257..263].starts_with(b"ustar")
+                && name.ends_with(b"/"));
         // Common system-tar roots are structural markers, not output directories.
         let mut prefix = 0;
         while name[prefix..].starts_with(b"./") {
@@ -1392,6 +1398,40 @@ mod tests {
             assert_eq!(rows[0].name_bytes(), "中文.txt".as_bytes());
         }
     }
+    #[test]
+    fn recognizes_v7_directory_markers_without_treating_regular_members_as_directories() {
+        let mut archive = Vec::new();
+        for (name, kind, modern) in [
+            (b"./".as_slice(), 0, false),
+            (b"./directory/", 0, false),
+            (b"./directory/empty", 0, false),
+            (b"./modern/", 0, true),
+        ] {
+            let mut header = record::header(name, kind, 0, 0, 0o755).unwrap();
+            if !modern {
+                header[257..].fill(0);
+                record::seal(&mut header);
+            }
+            archive.extend_from_slice(&header);
+        }
+        archive.extend_from_slice(&[0; 1024]);
+        let rows = TarCodec {
+            filter: Filter::Identity,
+        }
+        .scan(
+            &mut std::io::Cursor::new(archive),
+            &Cancellation::default(),
+            ScanLimits::default(),
+        )
+        .unwrap();
+        assert_eq!(rows.len(), 3);
+        assert_eq!(rows[0].raw_name, b"directory/");
+        assert!(rows[0].directory);
+        assert_eq!(rows[1].raw_name, b"directory/empty");
+        assert!(!rows[1].directory);
+        assert!(!rows[2].directory);
+    }
+
     #[test]
     fn git_global_comments_preserve_local_paths_and_payload_offsets() {
         let mut comment = pax_record("comment", "0123456789abcdef0123456789abcdef01234567");

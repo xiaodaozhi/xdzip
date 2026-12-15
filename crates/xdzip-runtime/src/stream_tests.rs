@@ -82,6 +82,49 @@ fn verify(name: &str, format: Format, output_name: &str, expected: &[u8]) {
     );
 }
 #[test]
+fn v7_tar_root_and_child_directory_are_identified_through_archive_open() {
+    fn header(name: &[u8], size: usize) -> [u8; 512] {
+        let mut block = [0u8; 512];
+        block[..name.len()].copy_from_slice(name);
+        block[100..108].copy_from_slice(b"0000755\0");
+        block[124..136].copy_from_slice(format!("{size:011o}\0").as_bytes());
+        block[148..156].fill(b' ');
+        let checksum: u32 = block.iter().map(|&byte| u32::from(byte)).sum();
+        block[148..156].copy_from_slice(format!("{checksum:06o}\0 ").as_bytes());
+        block
+    }
+
+    let scratch = Scratch::new();
+    let path = scratch.0.join("v7.tar");
+    let mut bytes = Vec::new();
+    bytes.extend_from_slice(&header(b"./", 0));
+    bytes.extend_from_slice(&header(b"./dir/", 0));
+    bytes.extend_from_slice(&header(b"./dir/file", 4));
+    bytes.extend_from_slice(b"data");
+    bytes.resize(bytes.len() + 508 + 1024, 0);
+    std::fs::write(&path, bytes).unwrap();
+
+    let cancel = Cancellation::default();
+    let archive = Archive::open(&path, &cancel).unwrap();
+    assert_eq!(archive.format, Format::Tar);
+    assert_eq!(archive.rows.len(), 2);
+    assert_eq!(archive.rows[0].name_bytes(), b"dir/");
+    assert!(archive.rows[0].directory);
+    assert_eq!(archive.rows[1].name_bytes(), b"dir/file");
+    let mut checked = None;
+    crate::checking::run(
+        archive.check_job(&cancel).unwrap(),
+        1,
+        &Control::default(),
+        &mut |result| checked = Some(result),
+    );
+    let checked = checked.unwrap();
+    assert_eq!(checked.status, Status::Succeeded, "{}", checked.error);
+    assert_eq!(checked.verified_files, 1);
+    assert_eq!(checked.verified_bytes, 4);
+}
+
+#[test]
 fn ordinary_streams_browse_check_and_extract_real_content() {
     let phrase = b"abracadabra abracadabra\n".repeat(6);
     for (name, format, output_name, expected) in [
