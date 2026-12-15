@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Prepare fixed inputs and execute the complete real-worker runtime test inventory."""
 import argparse
+from concurrent.futures import ThreadPoolExecutor, as_completed
 import csv
 import hashlib
 import importlib.util
@@ -166,6 +167,56 @@ def execute(binary, arguments, names, environment, log, timeout):
     return time.monotonic() - started
 
 
+# These checks use distinct pinned files, with no output destination. Keep
+# all creation, mutation and index tests serial, even on the hosted runners.
+RAR_STREAMS = {
+    'native_backend_tests::rust_rar26_large_check_keeps_u64_counters_without_staging_content',
+    'rar7_genuine_tests::full_check_keeps_memory_and_u64_counters',
+}
+
+
+def run_cases(binary, selected, environment, run, report, save, parallel_rar):
+    paired = parallel_rar and RAR_STREAMS <= {case['name'] for case in selected}
+    for index, case in enumerate(selected):
+        if report['cases'][index]['status'] == 'passed':
+            continue
+        indices = [index]
+        if paired and case['name'] in RAR_STREAMS:
+            indices = [i for i, item in enumerate(selected) if item['name'] in RAR_STREAMS]
+        with ThreadPoolExecutor(max_workers=len(indices)) as pool:
+            pending = {}
+            for i in indices:
+                item = selected[i]
+                name = item['name']
+                label = name.replace('::', '-')
+                env = environment
+                if len(indices) > 1:
+                    tmp = run/label
+                    private_directory(tmp)
+                    env = dict(environment, TEMP=str(tmp), TMP=str(tmp), TMPDIR=str(tmp))
+                print('Running ' + name, flush=True)
+                report['cases'][i]['status'] = 'running'
+                pending[pool.submit(execute, binary, ['--ignored', '--exact', name], {name},
+                                     env, run/(label+'.log'), item['timeout_seconds'])] = i
+            save()
+            # Only the coordinator writes the report. Preserve both outcomes
+            # even if one independent stream times out before the other ends.
+            failure = None
+            for future in as_completed(pending):
+                outcome = report['cases'][pending[future]]
+                try:
+                    elapsed = future.result()
+                except Exception as error:
+                    outcome['status'] = 'failed'
+                    failure = failure or error
+                else:
+                    outcome.update(status='passed', seconds=elapsed)
+                    report['passed'] += 1
+                save()
+            if failure:
+                raise failure
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--worker', type=Path, required=True)
@@ -173,12 +224,16 @@ def main():
     parser.add_argument('--profile', choices=['all', 'worker', 'large'])
     parser.add_argument('--case', action='append', default=[])
     parser.add_argument('--include-regular', action='store_true', help='also run the ordinary runtime suite, without ignores')
+    parser.add_argument('--parallel-rar', action='store_true',
+                        help='Overlap only the two read-only large RAR checks')
     parser.add_argument('--rar-cache', type=Path)
     parser.add_argument('--rar7-cache', type=Path)
     parser.add_argument('--offline', action='store_true')
     args = parser.parse_args()
     cases = inventory()
     selected = select(cases, args.profile, args.case)
+    if args.include_regular and args.parallel_rar:
+        parser.error('--parallel-rar requires individually launched integration tests')
     if args.include_regular and (args.case or len(selected) != len(cases)):
         parser.error('--include-regular requires the complete inventory')
     output = args.output.resolve()
@@ -221,16 +276,7 @@ def main():
             report['cases'] = [{'name': case['name'], 'status': 'passed'} for case in selected]
             report['passed'] = len(selected)
         else:
-            for case, outcome in zip(selected, report['cases']):
-                label = case['name'].replace('::', '-')
-                print('Running ' + case['name'], flush=True)
-                outcome['status'] = 'running'
-                save()
-                elapsed = execute(binary, ['--ignored', '--exact', case['name']], {case['name']}, environment,
-                                  run/(label+'.log'), case['timeout_seconds'])
-                outcome.update(status='passed', seconds=elapsed)
-                report['passed'] += 1
-                save()
+            run_cases(binary, selected, environment, run, report, save, args.parallel_rar)
         report['status'] = 'passed'
         save()
     except Exception as error:

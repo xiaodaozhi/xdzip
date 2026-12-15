@@ -156,12 +156,21 @@ class BrowserSuiteTest(unittest.TestCase):
         self.assertEqual(len(manifest['shards']), 4)
         self.assertEqual(self.output.read_text().count('() entering'), 6)
 
-    def test_three_core_macos_actions_runner_uses_three_workers(self):
+    def test_macos_actions_overlaps_offscreen_waits_on_both_architectures(self):
         with mock.patch.object(runner.os, 'cpu_count', return_value=3), \
              mock.patch.object(runner.os, 'sched_getaffinity', return_value={0, 1, 2}, create=True), \
              mock.patch.object(runner.sys, 'platform', 'darwin'), \
              mock.patch.dict(runner.os.environ, {'GITHUB_ACTIONS': 'true'}):
-            self.assertEqual(runner.worker_count(), 3)
+            self.assertEqual(runner.worker_count(), 5)
+            with mock.patch.object(runner.os, 'sched_getaffinity', return_value=set(range(4))):
+                self.assertEqual(runner.worker_count(), 5)
+                names = [*runner.MACOS_WEIGHTS, 'newCase']
+                groups = runner.partition(names)
+                self.assertCountEqual([case for group in groups for case in group], names)
+                longest = set(names[:5])
+                for group in groups:
+                    self.assertEqual(len(longest.intersection(group)), 1)
+                    self.assertEqual(group, sorted(group, key=names.index))
             with mock.patch.dict(runner.os.environ, {'GITHUB_ACTIONS': 'false'}):
                 self.assertEqual(runner.worker_count(), 2)
             with mock.patch.object(runner.sys, 'platform', 'linux'):

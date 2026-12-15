@@ -64,6 +64,47 @@ WEIGHTS = {
     'backgroundTasksKeepSessionIdentityAndSerialAdmission': 6,
     'settingsWindowPersistsAndRollsBack': 5,
 }
+# macOS offscreen Qt timings, rounded to seconds. The long document and
+# settings cases would otherwise compete on a shard with many short cases.
+MACOS_WEIGHTS = {
+    'settingsChromeAndScrollbar': 104,
+    'settingsChromeAndScrollbarExtended': 102,
+    'filteredStreamsUseSharedBrowserAndTasks': 50,
+    'treeMoveRejectsEverySelectedFolderAndDescendant': 40,
+    'entryViewerShowsBeforeLoading': 37,
+    'settingsAllPagesLayout': 33,
+    'localizedMainWindowAndMenuLayout': 32,
+    'closingWindowClearsTabsBeforeTrayRestore': 31,
+    'packagedAssociationSettings': 25,
+    'settingsSelectorsHaveConsistentGeometry': 24,
+    'settingsAssociationFollowsSystemResult': 22,
+    'readonlyFormatsUseSharedBrowserAndTasks': 21,
+    'aesCryptUsesOpeningPasswordAndSharedTasks': 19,
+    'sessionLimitKeepsBackgroundTaskEntryReachable': 16,
+    'entryEditorFindAndReplace': 14,
+    'destinationStatusMatchesCreation': 14,
+    'taskMenuScrollsAboveItsFixedClearButton': 13,
+    'sessionTabReorderingPreservesControllers': 12,
+    'taskMenuProgressPreservesHoverAndFocus': 12,
+    'internalMoveDrag': 12,
+    'singleStreamCreationUsesStableCapability': 11,
+    'nativeDragSuppressesSourceNameTooltips': 11,
+    'tabCloseTracksWelcomeAndSessionState': 11,
+    'archiveEntryEditMenus': 10,
+    'directoryContextExpansionReasons': 10,
+    'rightClickOpenAndDropAddition': 9,
+    'textEnvelopesUseSharedBrowserAndTasks': 8,
+    'settingsWindowPersistsAndRollsBack': 7,
+    'creationPreservesSelectedDestination': 7,
+    'verifiedRasterPreviewLoadsAsynchronouslyFromAnOpaqueToken': 7,
+    'archiveCommentWindowFlows': 7,
+    'sevenZipCreationLayout': 6,
+    'readonlyFormatLabelsAndIntegrityNoteLayout': 5,
+    'taskMenuLabelsMatchOpenedTaskKinds': 5,
+    'expandedImagesUseVerifiedArchiveBytesAndTheSharedInspector': 5,
+    'entryEditorSavesReopensAndKeepsDirtyDraftDuringAssociatedOpen': 5,
+    'sequentialContentPreviewContinuesAndCancelsOnSelection': 5,
+}
 FUNCTION = re.compile(r'^[A-Za-z_]\w*\(\)$')
 ENTERED = re.compile(r'^INFO\s+: BrowserTest::(\w+)\(\) entering\s*$', re.MULTILINE)
 
@@ -188,11 +229,10 @@ def worker_count():
             available = len(os.sched_getaffinity(0))
         except OSError:
             pass
-    # The three-core macOS Actions runner has little deadline margin with two
-    # Qt workers. Offscreen cases spend time waiting on their own event loops;
-    # use all three there, while leaving the normal local policy unchanged.
-    if sys.platform == 'darwin' and os.environ.get('GITHUB_ACTIONS') == 'true' and available == 3:
-        return 3
+    # The three ARM shards spent 906s in aggregate, including independent
+    # Qt event-loop waits. Overlap those waits on both hosted Mac architectures.
+    if sys.platform == 'darwin' and os.environ.get('GITHUB_ACTIONS') == 'true' and available >= 3:
+        return 5
     # Leave a core for Qt and codec helper processes on other small runners.
     return min(4, max(2, available - 1))
 
@@ -200,10 +240,11 @@ def worker_count():
 def partition(names):
     groups = [[] for _ in range(min(worker_count(), len(names)))]
     weights = [0] * len(groups)
-    for name in sorted(names, key=lambda item: -WEIGHTS.get(item, 2)):
+    costs, default = (MACOS_WEIGHTS, 1) if sys.platform == 'darwin' else (WEIGHTS, 2)
+    for name in sorted(names, key=lambda item: -costs.get(item, default)):
         index = min(range(len(groups)), key=weights.__getitem__)
         groups[index].append(name)
-        weights[index] += WEIGHTS.get(name, 2)
+        weights[index] += costs.get(name, default)
     order = {name: index for index, name in enumerate(names)}
     for group in groups:
         group.sort(key=order.__getitem__)

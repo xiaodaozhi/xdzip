@@ -7,6 +7,7 @@ import re
 from pathlib import Path
 import sys
 import tempfile
+import threading
 from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
@@ -24,6 +25,55 @@ class RuntimeInventoryTests(unittest.TestCase):
             text = CHECK.sanitized(str(private) + '\n' + json.dumps(str(private)))
         self.assertNotIn('private-test', text)
         self.assertEqual(text.count('<home>'), 2)
+
+    def test_parallel_rar_uses_separate_temp_dirs_and_preserves_each_result(self):
+        (ROOT/'build').mkdir(exist_ok=True)
+        cases = CHECK.inventory()
+        pair = [item for item in cases if item['name'] in CHECK.RAR_STREAMS]
+        self.assertEqual(len(pair), 2)
+        selected = [pair[0], cases[0], pair[1]]
+        for fail in (False, True):
+            with self.subTest(fail=fail), tempfile.TemporaryDirectory(dir=ROOT/'build') as directory:
+                barrier = threading.Barrier(2, timeout=5)
+                seen = {}
+                report = {'passed': 0, 'cases': [{'status': 'not_run'} for _ in selected]}
+
+                def execute(binary, arguments, names, env, log, timeout):
+                    name, = names
+                    self.assertEqual(arguments, ['--ignored', '--exact', name])
+                    self.assertEqual(timeout, next(item['timeout_seconds'] for item in selected
+                                                   if item['name'] == name))
+                    seen[name] = env.get('TMPDIR')
+                    if name in CHECK.RAR_STREAMS:
+                        self.assertTrue(Path(env['TMPDIR']).is_dir())
+                        barrier.wait()
+                        if fail and name == pair[0]['name']:
+                            raise subprocess.TimeoutExpired(name, timeout)
+                    else:
+                        self.assertEqual(report['passed'], 2)
+                    return 1.0
+
+                with patch.object(CHECK, 'execute', execute):
+                    args = ('worker', selected, {}, Path(directory), report, lambda: None, True)
+                    if fail:
+                        with self.assertRaises(subprocess.TimeoutExpired):
+                            CHECK.run_cases(*args)
+                    else:
+                        CHECK.run_cases(*args)
+                self.assertNotEqual(seen[pair[0]['name']], seen[pair[1]['name']])
+                self.assertEqual(report['passed'], 1 if fail else 3)
+                self.assertEqual([item['status'] for item in report['cases']],
+                                 ['failed', 'not_run', 'passed'] if fail else ['passed'] * 3)
+
+    def test_only_hosted_macos_desktop_requests_the_read_only_pair(self):
+        for system, hosted in [('windows', 'true'), ('macos', 'false'), ('macos', 'true')]:
+            workflow = self.workflow()
+            workflow.system = system
+            workflow.env['GITHUB_ACTIONS'] = hosted
+            workflow.test()
+            call = next(call for call in workflow.script.call_args_list
+                        if call.args[0] == 'check-runtime-worker-tests.py')
+            self.assertEqual('--parallel-rar' in call.args, system == 'macos' and hosted == 'true')
 
     def test_timeout_fails_and_stops_the_owned_test_process(self):
         parent = ROOT/'build/test-tmp'
