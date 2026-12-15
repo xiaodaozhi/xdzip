@@ -134,6 +134,31 @@ fn version(bytes: &[u8]) -> Result<(), ScanError> {
     }
     Ok(())
 }
+const VERSION_LIMIT: usize = 4096;
+const AR_MAGIC: &[u8; 8] = b"!<arch>\n";
+const MEMBER_HEADER_BYTES: usize = 60;
+
+/// Maximum prefix needed to classify the first common-ar member of a Debian package.
+pub const PROBE_BYTES: usize = AR_MAGIC.len() + MEMBER_HEADER_BYTES + VERSION_LIMIT;
+
+/// Size of the prefix needed to verify the Debian version member.
+pub fn probe_size(bytes: &[u8]) -> Option<usize> {
+    let header = bytes.strip_prefix(AR_MAGIC)?.get(..MEMBER_HEADER_BYTES)?;
+    if &header[58..] != b"`\n" || name(&header[..16]).ok()? != "debian-binary" {
+        return None;
+    }
+    let size = usize::try_from(number(&header[48..58], 10).ok()?).ok()?;
+    (size <= VERSION_LIMIT).then_some(AR_MAGIC.len() + MEMBER_HEADER_BYTES + size)
+}
+
+/// Recognize a Debian 2.x version member. Full archive validation also checks
+/// member order, padding and the required control and data archives.
+pub fn recognizes_header(bytes: &[u8]) -> bool {
+    probe_size(bytes)
+        .and_then(|end| bytes.get(AR_MAGIC.len() + MEMBER_HEADER_BYTES..end))
+        .is_some_and(|body| version(body).is_ok())
+}
+
 /// Parse the complete common-ar envelope with exact bounds and DEB member ordering.
 pub fn read_envelope(
     source: &mut dyn ReadSource,
@@ -162,7 +187,7 @@ pub fn read_envelope(
     input.at(0)?;
     let mut magic = [0; 8];
     input.exact(&mut magic)?;
-    if &magic != b"!<arch>\n" {
+    if &magic != AR_MAGIC {
         return Err(ScanError::Unsupported);
     }
     let mut position = 8;
@@ -203,7 +228,7 @@ pub fn read_envelope(
             if member_name != "debian-binary" {
                 return Err(ScanError::Unsupported);
             }
-            if size > 4096 {
+            if size > VERSION_LIMIT as u64 {
                 return Err(ScanError::Limit);
             }
             let mut bytes = vec![0; size as usize];
