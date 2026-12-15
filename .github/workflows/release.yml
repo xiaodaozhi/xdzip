@@ -171,11 +171,13 @@ jobs:
         if: runner.os == 'Linux' && needs.resolve.outputs.snap_stable == 'true'
         run: bash scripts/ci-release-snap.sh prepare
       - name: Build and package the native desktop and CLI candidate once
+        id: build
         shell: pwsh
         env:
+          XDZIP_SAVE_MISSES: ${{ !inputs.candidate && inputs.dependencies == 'auto' && github.ref == 'refs/heads/main' && needs.resolve.outputs.revision == github.sha }}
           XDZIP_DEPENDENCY_MODE: ${{ inputs.dependencies }}
           XDZIP_RELEASE_QT_NETWORK_TOKEN: ${{ inputs.dependencies == 'auto' && github.token || '' }}
-        run: ./scripts/ci-release.ps1 -Stage Build -DependencyMode $env:XDZIP_DEPENDENCY_MODE
+        run: ./scripts/ci-release.ps1 -Stage Build -DependencyMode $env:XDZIP_DEPENDENCY_MODE -PublishDependencies:($env:XDZIP_SAVE_MISSES -eq 'true')
       - name: Pack the stable Snap from the same Linux build
         if: runner.os == 'Linux' && needs.resolve.outputs.snap_stable == 'true'
         run: bash scripts/ci-release-snap.sh pack
@@ -212,6 +214,39 @@ jobs:
           if-no-files-found: error
           overwrite: true
           retention-days: 30
+      - name: Preserve verified Qt Network
+        if: steps.build.outputs.network != ''
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.build.outputs.network }}
+          path: build/review/dependencies/qt-network.zip
+          if-no-files-found: error
+          compression-level: 0
+          overwrite: true
+          retention-days: 30
+      - name: Preserve verified Qt ImageFormats
+        if: steps.build.outputs.images != ''
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.build.outputs.images }}
+          path: build/review/dependencies/qt-image.zip
+          if-no-files-found: error
+          compression-level: 0
+          overwrite: true
+          retention-days: 30
+      - name: Preserve verified Sparkle
+        if: steps.build.outputs.sparkle != ''
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.build.outputs.sparkle }}
+          path: build/review/dependencies/sparkle-sdk.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          overwrite: true
+          retention-days: 30
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -219,6 +254,8 @@ jobs:
           path: |
             build/review/*.json
             build/review/dependencies/dependencies.json
+            build/review/browser-timings/
+            build/review/runtime-worker-tests/report.json
             build/release-package/*.json
             build/release-package/*.log
             build/review/native-sessions*.log
@@ -494,7 +531,7 @@ jobs:
           python3 scripts/sync-version.py --check
           python3 scripts/test-version.py
           python3 scripts/test-release-protocol.py
-          rustup toolchain install 1.99.0 --profile minimal --component rustfmt --component clippy
+          python3 scripts/install_rust.py
           python3 scripts/prepare-native-codecs.py
           cmake -S . -B build/release-contract-worker -G Ninja -DCMAKE_BUILD_TYPE=Release -DXDZIP_BUILD_QT_PROBE=OFF
           cmake --build build/release-contract-worker --target xdzip-native-codec --parallel 2
@@ -591,7 +628,7 @@ jobs:
         run: |
           python3 scripts/native_session_handoff.py gate
           python3 scripts/release_handoff.py collect
-          rustup toolchain install 1.99.0 --profile minimal
+          python3 scripts/install_rust.py --minimal
       - name: Assemble complete immutable release
         env:
           XDZIP_UPDATE_KEY_ID: ${{ vars.XDZIP_UPDATE_KEY_ID }}
@@ -650,7 +687,7 @@ jobs:
           revision=$(git ls-remote origin "$name^{}" | cut -f1)
           if [[ -z "$revision" ]]; then revision=$(git ls-remote origin "$name" | cut -f1); fi
           [[ "$revision" == "$(git rev-parse HEAD)" ]]
-          rustup toolchain install 1.99.0 --profile minimal
+          python3 scripts/install_rust.py --minimal
           publication=--defer-public-check
           if [[ "$SNAP_STABLE" == true && "$GITHUB_RUN_ATTEMPT" != 1 ]]; then
             if [[ "$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" == false ]]; then

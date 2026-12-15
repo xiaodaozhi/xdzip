@@ -12,6 +12,7 @@ from unittest.mock import patch
 import zipfile
 
 import desktop
+import install_rust
 
 
 class WorkflowTests(unittest.TestCase):
@@ -89,7 +90,7 @@ class WorkflowTests(unittest.TestCase):
         workflow.args.install_qt = False
         workflow.args.packaging = False
         events = []
-        with patch.object(desktop.shutil, 'which', return_value='rustup'), \
+        with patch.object(desktop, 'install_rust', side_effect=lambda **kwargs: events.append('install')), \
                 patch.object(workflow, 'run',
                              side_effect=lambda command, **kwargs: events.append(
                                  ('run', [str(value) for value in command]))), \
@@ -99,10 +100,30 @@ class WorkflowTests(unittest.TestCase):
                              side_effect=lambda name, *args, **kwargs: events.append(
                                  ('script', name))):
             workflow.prepare()
-        install = ('run', ['rustup', 'toolchain', 'install', '1.99.0', '--profile', 'minimal',
-                           '--component', 'rustfmt', '--component', 'clippy'])
-        self.assertEqual(events[0], install)
+        self.assertEqual(events[0], 'install')
         self.assertLess(events.index(('doctor', 'prepare')), events.index(('doctor', 'build')))
+
+    def test_rust_install_retries_only_transient_downloads_with_identical_inputs(self):
+        dns = subprocess.CompletedProcess([], 1, stderr='client error (Connect): dns error: failed to lookup address')
+        bad = subprocess.CompletedProcess([], 1, stderr='checksum failed')
+        ok = subprocess.CompletedProcess([], 0, stderr='')
+        for results, waits, minimal in [([dns, ok], [5], False), ([dns] * 3, [5, 15], True),
+                                        ([bad], [], False), ([ok], [], True)]:
+            with (self.subTest(waits=waits, minimal=minimal),
+                  patch.object(install_rust.shutil, 'which', return_value='rustup'),
+                  patch.object(install_rust.subprocess, 'run', side_effect=results) as run,
+                  patch.object(install_rust.time, 'sleep') as sleep,
+                  contextlib.redirect_stderr(io.StringIO())):
+                if results[-1].returncode:
+                    with self.assertRaises(ValueError):
+                        install_rust.install(minimal=minimal)
+                else:
+                    install_rust.install(minimal=minimal)
+                self.assertEqual([c.args[0] for c in sleep.call_args_list], waits)
+                command = ['rustup', 'toolchain', 'install', install_rust.locked_rust_version(), '--profile', 'minimal']
+                if not minimal:
+                    command += ['--component', 'rustfmt', '--component', 'clippy']
+                self.assertEqual([c.args[0] for c in run.call_args_list], [command] * len(results))
 
     def test_candidate_network_preparation_keeps_the_token_scoped_and_probe_stops(self):
         for mode, probe, system in (('auto', True, 'windows'), ('auto', False, 'macos'),

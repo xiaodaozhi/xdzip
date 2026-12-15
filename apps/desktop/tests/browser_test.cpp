@@ -457,6 +457,30 @@ static QQuickItem *findVisual(QQuickItem *item, const QString &name) {
     return nullptr;
 }
 
+static QQuickWindow *loadSettingsWindow(QQmlApplicationEngine &engine) {
+    if (QGuiApplication::platformName() != QStringLiteral("offscreen")) {
+        engine.load(QUrl("qrc:/xdzip/ui/Browser.qml"));
+        const auto roots = engine.rootObjects();
+        return roots.isEmpty() ? nullptr
+                               : roots.first()->findChild<QQuickWindow *>("settingsWindow");
+    }
+    // The offscreen settings matrices need SessionPage's appearance bindings, but not
+    // an archive session and a second rendered window for every language/theme/scale.
+    engine.loadData(R"(import QtQuick
+        import Xdzip.Settings 1.0
+        import "qrc:/xdzip/ui" as Ui
+        QtObject {
+            Component.onCompleted: {
+                Ui.Theme.dark = Qt.binding(function() { return AppSettings.dark })
+                Ui.Theme.fontScale = Qt.binding(function() { return AppSettings.textScale })
+            }
+        })");
+    if (engine.rootObjects().isEmpty())
+        return nullptr;
+    engine.load(QUrl("qrc:/xdzip/ui/SettingsWindow.qml"));
+    return qobject_cast<QQuickWindow *>(engine.rootObjects().last());
+}
+
 static QSizeF operationClientSize(const QQuickWindow *window) {
     if (!window->property("waylandFrame").toBool())
         return window->size();
@@ -864,18 +888,21 @@ class BrowserTest : public BrowserRequestTests {
         QTest::addColumn<int>("closePhase");
         QTest::addColumn<bool>("invalid");
         QTest::addColumn<bool>("paged");
+        QTest::addColumn<bool>("resizeDuringLayout");
         QTest::newRow("large-editable-text")
-            << QStringLiteral("zh-CN") << 1.0 << false << int(KeepOpen) << false << false;
+            << QStringLiteral("zh-CN") << 1.0 << false << int(KeepOpen) << false << false << false;
+        QTest::newRow("resize-during-layout")
+            << QStringLiteral("zh-CN") << 1.0 << false << int(KeepOpen) << false << false << true;
         QTest::newRow("large-paged-text")
-            << QStringLiteral("en-US") << 1.25 << false << int(KeepOpen) << false << true;
+            << QStringLiteral("en-US") << 1.25 << false << int(KeepOpen) << false << true << false;
         QTest::newRow("large-image")
-            << QStringLiteral("en-US") << 1.5 << true << int(KeepOpen) << false << false;
-        QTest::newRow("close-while-loading")
-            << QStringLiteral("zh-CN") << 1.25 << false << int(DuringExtraction) << false << false;
-        QTest::newRow("close-during-layout")
-            << QStringLiteral("zh-CN") << 1.25 << false << int(DuringTextLayout) << false << false;
+            << QStringLiteral("en-US") << 1.5 << true << int(KeepOpen) << false << false << false;
+        QTest::newRow("close-while-loading") << QStringLiteral("zh-CN") << 1.25 << false
+                                             << int(DuringExtraction) << false << false << false;
+        QTest::newRow("close-during-layout") << QStringLiteral("zh-CN") << 1.25 << false
+                                             << int(DuringTextLayout) << false << false << false;
         QTest::newRow("image-decode-fails")
-            << QStringLiteral("en-US") << 1.25 << true << int(KeepOpen) << true << false;
+            << QStringLiteral("en-US") << 1.25 << true << int(KeepOpen) << true << false << false;
     }
 
     void entryViewerShowsBeforeLoading() {
@@ -885,6 +912,8 @@ class BrowserTest : public BrowserRequestTests {
         QFETCH(int, closePhase);
         QFETCH(bool, invalid);
         QFETCH(bool, paged);
+        QFETCH(bool, resizeDuringLayout);
+        const int editableLines = resizeDuringLayout ? 24000 : 390000;
         const auto restoreLanguage = qScopeGuard([] { initializeUiText("zh-CN"); });
         QVERIFY(initializeUiText(language));
         QTemporaryDir fixture;
@@ -906,8 +935,8 @@ class BrowserTest : public BrowserRequestTests {
             }
             QVERIFY(sample.save(path));
         } else {
-            const auto bytes =
-                invalid ? QByteArray("invalid bitmap") : line.repeated(paged ? 450000 : 390000);
+            const auto bytes = invalid ? QByteArray("invalid bitmap")
+                                       : line.repeated(paged ? 450000 : editableLines);
             QFile sample(path);
             QVERIFY(sample.open(QIODevice::WriteOnly));
             QCOMPARE(sample.write(bytes), bytes.size());
@@ -943,7 +972,7 @@ class BrowserTest : public BrowserRequestTests {
         QSignalSpy opened(controller, &BrowserController::entryViewOpening);
         QSignalSpy ready(controller, &BrowserController::entryViewReady);
         QSignalSpy extractionStarted(controller, &BrowserController::extractionStarted);
-        if (!captures.isEmpty() && closePhase == KeepOpen && !invalid) {
+        if (!captures.isEmpty() && closePhase == KeepOpen && !invalid && !resizeDuringLayout) {
             connect(controller, &BrowserController::entryViewOpening, this,
                     [&](EntryViewDocument *) {
                         auto *viewer = window->findChild<QQuickWindow *>("entryViewerWindow");
@@ -1023,6 +1052,13 @@ class BrowserTest : public BrowserRequestTests {
             connect(document, &EntryViewDocument::initialTextAvailable, &watch, [&] {
                 QVERIFY(document->loading() && !document->contentReady() && !document->writable());
                 QVERIFY(!exportAction->isEnabled() && !moreAction->isEnabled());
+                // Resize before Qt.callLater starts the full-size layout. Exercise a stale
+                // in-flight layout separately so loading 390k lines only needs one pass.
+                if (closePhase == KeepOpen && !resizeDuringLayout) {
+                    viewer->resize(viewer->width() + 30, viewer->height() + 10);
+                    resizedWhileLoading = true;
+                    return;
+                }
                 QTimer::singleShot(0, &watch, [&] {
                     if (closePhase == DuringTextLayout) {
                         QVERIFY(viewer && document->loading());
@@ -1051,6 +1087,7 @@ class BrowserTest : public BrowserRequestTests {
         } else {
             QTRY_VERIFY2_WITH_TIMEOUT(!document->loading(), qPrintable(document->message()), 40000);
             watch.stop();
+            qInfo() << "entry loading elapsed (ms)" << heartbeat.elapsed();
             qInfo() << "entry loading longest UI event gap (ms)"
                     << std::max(longestGap, heartbeat.elapsed() - lastTick);
             QVERIFY2(ready.size() == 1, qPrintable(document->message()));
@@ -1070,6 +1107,10 @@ class BrowserTest : public BrowserRequestTests {
                 QVERIFY(document->text().startsWith(QString::fromLatin1(line)));
                 auto *editor = findVisual(viewer->contentItem(), "entryTextEditor");
                 QVERIFY(editor);
+                if (!paged) {
+                    QCOMPARE(document->text().size(), editableLines * line.size());
+                    QCOMPARE(editor->width(), editor->property("requestedWidth").toReal());
+                }
                 QCOMPARE(editor->property("text").toString(), document->text());
                 QVERIFY(loadingInterface && !QAccessible::accessibleInterface(loadingInterface));
                 auto *accessible = QAccessible::queryAccessibleInterface(editor);
@@ -9992,10 +10033,7 @@ QtObject {
         QVERIFY2(service, qPrintable(fixture.errorString()));
         engine.rootContext()->setContextProperty(QStringLiteral("FileAssociationService"),
                                                  service.get());
-        engine.load(QUrl("qrc:/xdzip/ui/Browser.qml"));
-        QVERIFY(!engine.rootObjects().isEmpty());
-        auto *owner = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
-        auto *settings = owner->findChild<QQuickWindow *>("settingsWindow");
+        auto *settings = loadSettingsWindow(engine);
         QVERIFY(settings && QMetaObject::invokeMethod(settings, "configure"));
         auto *prefs = engine.singletonInstance<UiPreferences *>("Xdzip.Settings", "AppSettings");
         QVERIFY(prefs);
@@ -10079,10 +10117,7 @@ QtObject {
         QVERIFY2(service, qPrintable(fixture.errorString()));
         engine.rootContext()->setContextProperty(QStringLiteral("FileAssociationService"),
                                                  service.get());
-        engine.load(QUrl("qrc:/xdzip/ui/Browser.qml"));
-        QVERIFY(!engine.rootObjects().isEmpty());
-        auto *owner = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
-        auto *settings = owner->findChild<QQuickWindow *>("settingsWindow");
+        auto *settings = loadSettingsWindow(engine);
         QVERIFY(settings && QMetaObject::invokeMethod(settings, "configure"));
         auto *prefs = engine.singletonInstance<UiPreferences *>("Xdzip.Settings", "AppSettings");
         QVERIFY(prefs);
@@ -10269,11 +10304,8 @@ QtObject {
         const auto restore = qScopeGuard([] { initializeUiText("zh-CN"); });
         QVERIFY(initializeUiText(language));
         QQmlApplicationEngine engine;
-        engine.load(QUrl("qrc:/xdzip/ui/Browser.qml"));
-        QVERIFY(!engine.rootObjects().isEmpty());
-        auto *owner = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        auto *settings = loadSettingsWindow(engine);
         auto *prefs = engine.singletonInstance<UiPreferences *>("Xdzip.Settings", "AppSettings");
-        auto *settings = owner->findChild<QQuickWindow *>("settingsWindow");
         QVERIFY(settings && QMetaObject::invokeMethod(settings, "configure"));
         QVERIFY(QTest::qWaitForWindowExposed(settings));
         prefs->preview(dark ? QStringLiteral("dark") : QStringLiteral("light"), scale);
@@ -10428,11 +10460,8 @@ QtObject {
         const auto restore = qScopeGuard([] { initializeUiText(QStringLiteral("zh-CN")); });
         QVERIFY(initializeUiText(language));
         QQmlApplicationEngine engine;
-        engine.load(QUrl("qrc:/xdzip/ui/Browser.qml"));
-        QVERIFY(!engine.rootObjects().isEmpty());
-        auto *owner = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        auto *settings = loadSettingsWindow(engine);
         auto *prefs = engine.singletonInstance<UiPreferences *>("Xdzip.Settings", "AppSettings");
-        auto *settings = owner->findChild<QQuickWindow *>("settingsWindow");
         QVERIFY(settings && QMetaObject::invokeMethod(settings, "configure"));
         QVERIFY(QTest::qWaitForWindowExposed(settings));
         prefs->preview(dark ? QStringLiteral("dark") : QStringLiteral("light"), scale);
@@ -10705,11 +10734,8 @@ QtObject {
                         QUrl());
         std::unique_ptr<QObject> service(fixture.create());
         QVERIFY2(service, qPrintable(fixture.errorString()));
-        engine.load(QUrl("qrc:/xdzip/ui/Browser.qml"));
-        QVERIFY(!engine.rootObjects().isEmpty());
-        auto *owner = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        auto *settings = loadSettingsWindow(engine);
         auto *prefs = engine.singletonInstance<UiPreferences *>("Xdzip.Settings", "AppSettings");
-        auto *settings = owner->findChild<QQuickWindow *>("settingsWindow");
         QVERIFY(settings && settings->setProperty("updater", QVariant::fromValue(service.get())));
         QVERIFY(QMetaObject::invokeMethod(settings, "configure"));
         QVERIFY(QTest::qWaitForWindowExposed(settings));
@@ -17858,6 +17884,11 @@ QtObject {
     }
 
     void archiveCommentWindowFlows() {
+        QTemporaryDir profile;
+        QVERIFY(profile.isValid());
+        test_environment::ScopedVariable settingsPath("XDZIP_SETTINGS_PATH",
+                                                      profile.filePath("settings.ini"));
+        QVERIFY2(settingsPath.valid(), qPrintable(settingsPath.error()));
         QFETCH(QString, language);
         QFETCH(QString, theme);
         QFETCH(double, scale);
@@ -18697,6 +18728,11 @@ QtObject {
         }
     }
     void treeWidthTracksOnlyExpandedNodes() {
+        QTemporaryDir profile;
+        QVERIFY(profile.isValid());
+        test_environment::ScopedVariable settingsPath("XDZIP_SETTINGS_PATH",
+                                                      profile.filePath("settings.ini"));
+        QVERIFY2(settingsPath.valid(), qPrintable(settingsPath.error()));
         QQmlApplicationEngine engine;
         engine.load(QUrl("qrc:/xdzip/ui/Browser.qml"));
         QVERIFY(!engine.rootObjects().isEmpty());

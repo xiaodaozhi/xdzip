@@ -16,7 +16,8 @@ import uuid
 import xml.etree.ElementTree as ET
 import zipfile
 
-from desktop_environment import PYTHON_PACKAGES, QT_VERSION, check_environment, image_plugins, locked_rust_version
+from desktop_environment import PYTHON_PACKAGES, QT_VERSION, check_environment, image_plugins
+from install_rust import install as install_rust
 from association_types import WINDOWS_ICONS
 from windows_ninja_safety import check_dependencies, utf8_console
 from qt_network_security import identity as qt_network_identity
@@ -274,12 +275,7 @@ class Workflow:
         if candidate_network and self.system not in ('windows', 'macos'):
             raise ValueError('Candidate Qt Network preparation requires Windows or macOS')
         if self.args.install_rust:
-            rustup = shutil.which('rustup', path=self.env.get('PATH', ''))
-            if rustup is None:
-                raise ValueError('Install rustup and expose it in PATH before using --install-rust.')
-            channel = locked_rust_version()
-            self.run([rustup, 'toolchain', 'install', channel, '--profile', 'minimal',
-                      '--component', 'rustfmt', '--component', 'clippy'])
+            install_rust(env=self.env)
         self.doctor('prepare')
         self.prepare_tools_and_qt()
         self.script('ui-fonts.py', 'prepare')
@@ -289,7 +285,7 @@ class Workflow:
                 env['GITHUB_TOKEN'] = self.qt_network_token
             options = ['--probe'] if self.args.dependencies_only else []
             if self.args.publish_dependencies:
-                options += ['--publish']
+                options += ['--publish' if self.args.dependencies_only else '--publish-misses']
             self.script('ci-release-dependencies.py', '--qt-prefix', self.qt,
                         '--output', self.output/'dependencies', '--mode', self.args.release_dependencies,
                         *options, env=env)
@@ -375,8 +371,10 @@ class Workflow:
                     '--output', self.output/'image-preview.json', env=env)
         if not self.args.skip_rust:
             self.run(['cargo', 'test', '--workspace', '--locked'], env=env)
+            parallel_rar = self.system == 'macos' and env.get('GITHUB_ACTIONS') == 'true'
             self.script('check-runtime-worker-tests.py', '--worker', env['XDZIP_NATIVE_CODEC'],
-                        '--output', self.output/'runtime-worker-tests', env=env)
+                        '--output', self.output/'runtime-worker-tests',
+                        *(['--parallel-rar'] if parallel_rar else []), env=env)
         self.script('cli.py', 'test', '--build-dir', self.build/'cli', env=env)
         self.script('check-ui-i18n.py', env=env)
         self.script('check-window-contracts.py', '--self-test', env=env)
@@ -710,7 +708,7 @@ def main(argv=None):
         raise SystemExit('Qt Network preparation options require the prepare stage')
     if ((args.release_dependencies and (args.stage != 'prepare' or args.qt_network_only or args.qt_network_mode != 'cold'))
             or (args.dependencies_only and not args.release_dependencies)
-            or (args.publish_dependencies and not args.dependencies_only)):
+            or (args.publish_dependencies and not args.dependencies_only and args.release_dependencies != 'auto')):
         raise SystemExit('Select one Release dependency preparation path')
     try:
         workflow = Workflow(args)

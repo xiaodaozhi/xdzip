@@ -8,6 +8,7 @@ import subprocess
 import tempfile
 import tomllib
 import unittest
+from unittest import mock
 
 import yaml
 
@@ -360,6 +361,75 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(build['env']['XDZIP_RELEASE_QT_NETWORK_TOKEN'],
                          "${{ inputs.dependencies == 'auto' && github.token || '' }}")
         self.assertIn('-DependencyMode $env:XDZIP_DEPENDENCY_MODE', build['run'])
+
+    def test_formal_build_saves_only_fresh_dependencies_for_the_frozen_main_commit(self):
+        steps = self.workflows['release.yml']['jobs']['native']['steps']
+        build = next(step for step in steps if step.get('id') == 'build')
+        guard = build['env']['XDZIP_SAVE_MISSES']
+        for condition in ('!inputs.candidate', "inputs.dependencies == 'auto'",
+                          "github.ref == 'refs/heads/main'", 'needs.resolve.outputs.revision == github.sha'):
+            self.assertIn(condition, guard)
+        self.assertIn("-PublishDependencies:($env:XDZIP_SAVE_MISSES -eq 'true')", build['run'])
+        for key, label in [('network', 'Qt Network'), ('images', 'Qt ImageFormats'), ('sparkle', 'Sparkle')]:
+            upload = next(step for step in steps if step.get('name') == 'Preserve verified ' + label)
+            self.assertEqual(upload['if'], f"steps.build.outputs.{key} != ''")
+            self.assertEqual(upload['with']['name'], '${{ steps.build.outputs.' + key + ' }}')
+            self.assertEqual(upload['continue-on-error'], 'true')
+
+    def test_dependency_producer_must_match_the_runner_upload_and_main_history(self):
+        from ci_dependency_artifact import release_producer
+        sha = '1' * 40
+        repo = {'id': 1}
+        artifact = {'workflow_run': {'id': 2, 'head_sha': sha, 'repository_id': 1, 'head_repository_id': 1}}
+        run = {'id': 2, 'head_sha': sha, 'workflow_id': 3, 'repository': repo, 'head_repository': repo,
+               'path': '.github/workflows/release.yml', 'event': 'workflow_dispatch', 'run_attempt': 1,
+               'status': 'completed', 'conclusion': 'failure', 'head_branch': 'main'}
+        compare = {'merge_base_commit': {'sha': sha}, 'status': 'ahead'}
+        upload = {'name': 'Preserve verified Qt Network', 'conclusion': 'success'}
+        job = {'name': 'native (macos-15-intel)', 'conclusion': 'success', 'steps': [upload]}
+        responses = {'/actions/runs/2': run, '/compare/' + sha + '...main?per_page=1': compare,
+                     '/actions/runs/2/attempts/1/jobs?per_page=50': {'jobs': [job]}}
+
+        def trusted():
+            return release_producer(responses.__getitem__, artifact, repo, {'id': 3},
+                                    'macos-15-intel', 'Preserve verified Qt Network')
+
+        self.assertTrue(trusted())
+        for obj, key, other in [(job, 'name', 'native (macos-15)'), (job, 'conclusion', 'failure'),
+                                (run, 'head_branch', 'candidate'), (run, 'head_sha', '2' * 40),
+                                (upload, 'conclusion', 'skipped'), (upload, 'name', 'Preserve verified Sparkle'),
+                                (compare, 'status', 'diverged'), (compare, 'merge_base_commit', {'sha': '2' * 40})]:
+            with self.subTest(key=key, other=other), mock.patch.dict(obj, {key: other}):
+                self.assertFalse(trusted())
+        with mock.patch.dict(job, name='Native dependencies (macos-15-intel)'), mock.patch.dict(run, head_branch='seed'):
+            self.assertTrue(trusted())
+
+    def test_release_misses_export_only_cold_keys_and_require_image_decode(self):
+        deps = import_script('release_dependencies', 'ci-release-dependencies.py')
+        (ROOT/'build').mkdir(exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=ROOT/'build') as folder:
+            root = Path(folder)
+            argv = ['prepare', '--qt-prefix', folder, '--output', folder, '--mode', 'auto', '--publish-misses']
+            with (mock.patch.object(deps.sys, 'argv', argv),
+                  mock.patch.object(deps, 'os', environ={'GITHUB_OUTPUT': str(root/'keys')}),
+                  mock.patch.object(deps.network, 'inputs', return_value={'os': 'darwin', 'arch': 'x86_64'}),
+                  mock.patch.object(deps.images, 'inputs', return_value={}),
+                  mock.patch.object(deps.sparkle, 'inputs', return_value={}),
+                  mock.patch.object(deps, 'prepare_network', return_value={'status': 'hit', 'key': 'old'}),
+                  mock.patch.object(deps, 'prepare_sparkle', return_value={'status': 'rejected-cold', 'key': 'sdk'}),
+                  mock.patch.object(deps.images, 'key', return_value='image'),
+                  mock.patch.object(deps, 'start_component', return_value=(root/'missing', {'key': 'image'})),
+                  mock.patch.object(deps.image_build, 'prepare', return_value={'module_sha256': {}}),
+                  mock.patch.object(deps.images, 'check_decode', return_value=1) as decode,
+                  mock.patch.object(deps.images, 'pack') as pack):
+                deps.main()
+                decode.assert_called_once()
+                pack.assert_called_once()
+                self.assertEqual((root/'keys').read_text().splitlines(), ['images=image', 'sparkle=sdk'])
+                decode.side_effect = ValueError('decode failed')
+                with self.assertRaisesRegex(ValueError, 'decode failed'):
+                    deps.main()
+                pack.assert_called_once()
 
     def test_native_dependency_probe_uses_release_runner_and_excludes_packaging(self):
         workflow = self.workflows['release.yml']

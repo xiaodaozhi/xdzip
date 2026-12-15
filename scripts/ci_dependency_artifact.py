@@ -60,7 +60,7 @@ def download_archive(request, artifact, output, member, maximum):
         temporary.unlink(missing_ok=True)
 
 
-def release_producer(request, artifact, repo, workflow, job_name, upload_step):
+def release_producer(request, artifact, repo, workflow, runner, upload_step):
     producer = artifact['workflow_run']
     if producer['repository_id'] != repo['id'] or producer['head_repository_id'] != repo['id']:
         return False
@@ -81,7 +81,12 @@ def release_producer(request, artifact, repo, workflow, job_name, upload_step):
         return False
     attempt = str(int(run['run_attempt']))
     jobs = request(run_path+'/attempts/'+attempt+'/jobs?per_page=50')['jobs']
-    return any(job['name'] == job_name and job['conclusion'] == 'success' and
+    accepted = {f'Native dependencies ({runner})'}
+    # Only a main dispatch building its own frozen HEAD can publish from
+    # the formal build. Branch candidates never supply native build inputs.
+    if run.get('head_branch') == 'main':
+        accepted.add(f'native ({runner})')
+    return any(job['name'] in accepted and job['conclusion'] == 'success' and
                any(step['name'] == upload_step and step['conclusion'] == 'success' for step in job['steps'])
                for job in jobs)
 
@@ -94,7 +99,7 @@ def fetch_release_bundle(request, name, output, runner, upload_step, maximum):
     artifacts = request('/actions/artifacts?' + urlencode({'name': name, 'per_page': 10}))['artifacts']
     for artifact in sorted(artifacts, key=lambda item: item['id'], reverse=True):
         if (artifact['name'] == name and not artifact['expired'] and 0 < artifact['size_in_bytes'] <= maximum and
-                release_producer(request, artifact, repo, workflow, f'Native dependencies ({runner})', upload_step)):
+                release_producer(request, artifact, repo, workflow, runner, upload_step)):
             download_archive(request, artifact, output, output.name, maximum)
             return {'status': 'downloaded', 'run_id': artifact['workflow_run']['id'], 'artifact_id': artifact['id']}
     return {'status': 'miss'}

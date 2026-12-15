@@ -81,6 +81,8 @@ gh workflow run release.yml --ref main -f candidate=true -f native_dependencies=
 
 The default `dependencies=auto` admits exact dependency keys from successful native producer jobs at a commit contained in `main`. The archive digest, stock Qt SDK, ABI and native architecture are checked before use. Sparkle also requires its pinned framework receipt and strict code signature. Ubuntu release jobs use a native-runner artifact. Missing or rejected bundles fall back to the pinned source build. `dependencies=cold` forces the source path. `dependencies.json` records each result. The probe runs the PNG and TIFF pixel checks, while normal candidates and formal packages still build, deploy and verify their own same-run application and CLI packages.
 
+When a formal `dependencies=auto` build uses the exact `main` dispatch commit, it saves freshly compiled dependencies for 30 days. Only successful native jobs with a successful matching upload can supply a later build. Cached hits, candidate builds and forced cold builds do not refresh the artifacts. The optional upload can fail without blocking publication. Use the seed command to replace missing artifacts before a release.
+
 To benchmark Qt ImageFormats reuse on Windows x64 and native macOS Intel, dispatch the image module probe:
 
 ```sh

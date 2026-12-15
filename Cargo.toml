@@ -23,3 +23,20 @@ all = "warn"
 [profile.relwithdebinfo]
 inherits = "release"
 debug = 2
+
+# Exercise the real PEA KDF work factors without paying debug-mode costs for
+# the hash and mixing loops. Keep test assertions and overflow checks enabled.
+[profile.test.package.xdzip-crypto]
+opt-level = 2
+
+[profile.test.package.scrypt]
+opt-level = 2
+
+[profile.test.package.salsa20]
+opt-level = 2
+
+[profile.test.package.keccak]
+opt-level = 2
+
+[profile.test.package.whirlpool]
+opt-level = 2

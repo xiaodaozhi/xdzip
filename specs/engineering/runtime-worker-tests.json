@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "profiles": {
-    "worker": "27 real-worker checks with bounded/generated or pinned small archives.",
-    "large": "4 large streaming/creation/index checks, run serially."
+    "worker": "28 real-worker checks with bounded/generated or pinned small archives.",
+    "large": "4 large streaming/creation/index checks, serial except for the optional pair of read-only RAR streams."
   },
   "cases": [
     {

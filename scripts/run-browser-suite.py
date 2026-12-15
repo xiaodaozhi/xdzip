@@ -64,6 +64,74 @@ WEIGHTS = {
     'backgroundTasksKeepSessionIdentityAndSerialAdmission': 6,
     'settingsWindowPersistsAndRollsBack': 5,
 }
+# macOS offscreen Qt timings, rounded to seconds. The long document and
+# settings cases would otherwise compete on a shard with many short cases.
+MACOS_WEIGHTS = {
+    'settingsChromeAndScrollbar': 104,
+    'settingsChromeAndScrollbarExtended': 102,
+    'filteredStreamsUseSharedBrowserAndTasks': 50,
+    'treeMoveRejectsEverySelectedFolderAndDescendant': 40,
+    'entryViewerShowsBeforeLoading': 37,
+    'settingsAllPagesLayout': 33,
+    'localizedMainWindowAndMenuLayout': 32,
+    'closingWindowClearsTabsBeforeTrayRestore': 31,
+    'packagedAssociationSettings': 25,
+    'settingsSelectorsHaveConsistentGeometry': 24,
+    'settingsAssociationFollowsSystemResult': 22,
+    'readonlyFormatsUseSharedBrowserAndTasks': 21,
+    'aesCryptUsesOpeningPasswordAndSharedTasks': 19,
+    'sessionLimitKeepsBackgroundTaskEntryReachable': 16,
+    'entryEditorFindAndReplace': 14,
+    'destinationStatusMatchesCreation': 14,
+    'taskMenuScrollsAboveItsFixedClearButton': 13,
+    'sessionTabReorderingPreservesControllers': 12,
+    'taskMenuProgressPreservesHoverAndFocus': 12,
+    'internalMoveDrag': 12,
+    'singleStreamCreationUsesStableCapability': 11,
+    'nativeDragSuppressesSourceNameTooltips': 11,
+    'tabCloseTracksWelcomeAndSessionState': 11,
+    'archiveEntryEditMenus': 10,
+    'directoryContextExpansionReasons': 10,
+    'rightClickOpenAndDropAddition': 9,
+    'textEnvelopesUseSharedBrowserAndTasks': 8,
+    'settingsWindowPersistsAndRollsBack': 7,
+    'creationPreservesSelectedDestination': 7,
+    'verifiedRasterPreviewLoadsAsynchronouslyFromAnOpaqueToken': 7,
+    'archiveCommentWindowFlows': 7,
+    'sevenZipCreationLayout': 6,
+    'readonlyFormatLabelsAndIntegrityNoteLayout': 5,
+    'taskMenuLabelsMatchOpenedTaskKinds': 5,
+    'expandedImagesUseVerifiedArchiveBytesAndTheSharedInspector': 5,
+    'entryEditorSavesReopensAndKeepsDirtyDraftDuringAssociatedOpen': 5,
+    'sequentialContentPreviewContinuesAndCancelsOnSelection': 5,
+}
+# Intel spends relatively more time in localized windows than in timer waits.
+INTEL_WEIGHTS = {
+    **MACOS_WEIGHTS,
+    'localizedMainWindowAndMenuLayout': 148,
+    'settingsChromeAndScrollbarExtended': 143,
+    'settingsChromeAndScrollbar': 137,
+    'packagedAssociationSettings': 128,
+    'filteredStreamsUseSharedBrowserAndTasks': 122,
+    'settingsAssociationFollowsSystemResult': 117,
+    'closingWindowClearsTabsBeforeTrayRestore': 116,
+    'settingsAllPagesLayout': 104,
+    'settingsSelectorsHaveConsistentGeometry': 99,
+    'sessionLimitKeepsBackgroundTaskEntryReachable': 66,
+    'treeMoveRejectsEverySelectedFolderAndDescendant': 50,
+    'sessionTabReorderingPreservesControllers': 48,
+    'internalMoveDrag': 44,
+    'taskMenuScrollsAboveItsFixedClearButton': 44,
+    'tabCloseTracksWelcomeAndSessionState': 37,
+    'aesCryptUsesOpeningPasswordAndSharedTasks': 31,
+    'rightClickOpenAndDropAddition': 29,
+    'destinationStatusMatchesCreation': 27,
+    'directoryContextExpansionReasons': 27,
+    'readonlyFormatsUseSharedBrowserAndTasks': 25,
+    'sevenZipCreationLayout': 24,
+    'taskMenuLabelsMatchOpenedTaskKinds': 24,
+}
+VIEWER = 'entryViewerShowsBeforeLoading'
 FUNCTION = re.compile(r'^[A-Za-z_]\w*\(\)$')
 ENTERED = re.compile(r'^INFO\s+: BrowserTest::(\w+)\(\) entering\s*$', re.MULTILINE)
 
@@ -181,6 +249,11 @@ def discover(command, env, cwd):
     return names
 
 
+def hosted_intel():
+    return (sys.platform == 'darwin' and os.environ.get('GITHUB_ACTIONS') == 'true'
+            and os.environ.get('XDZIP_MACOS_INTEL_CI') == '1')
+
+
 def worker_count():
     available = os.cpu_count() or 2
     if hasattr(os, 'sched_getaffinity'):
@@ -188,11 +261,12 @@ def worker_count():
             available = len(os.sched_getaffinity(0))
         except OSError:
             pass
-    # The three-core macOS Actions runner has little deadline margin with two
-    # Qt workers. Offscreen cases spend time waiting on their own event loops;
-    # use all three there, while leaving the normal local policy unchanged.
-    if sys.platform == 'darwin' and os.environ.get('GITHUB_ACTIONS') == 'true' and available == 3:
-        return 3
+    # The three ARM shards spent 906s in aggregate, including independent
+    # Qt event-loop waits. Intel regressed with five concurrent renderers.
+    if hosted_intel():
+        return min(4, max(2, available))
+    if sys.platform == 'darwin' and os.environ.get('GITHUB_ACTIONS') == 'true' and available >= 3:
+        return 5
     # Leave a core for Qt and codec helper processes on other small runners.
     return min(4, max(2, available - 1))
 
@@ -200,10 +274,21 @@ def worker_count():
 def partition(names):
     groups = [[] for _ in range(min(worker_count(), len(names)))]
     weights = [0] * len(groups)
-    for name in sorted(names, key=lambda item: -WEIGHTS.get(item, 2)):
+    costs, default = (MACOS_WEIGHTS, 1) if sys.platform == 'darwin' else (WEIGHTS, 2)
+    if hosted_intel():
+        costs, default = INTEL_WEIGHTS, 3
+    # Seed separate workers for the two scrollbar matrices and the stream
+    # matrix even when localized windows have higher measured Intel costs.
+    seeds = ('settingsChromeAndScrollbar', 'settingsChromeAndScrollbarExtended',
+             'filteredStreamsUseSharedBrowserAndTasks')
+
+    def priority(name):
+        return (0, seeds.index(name)) if name in seeds else (1, -costs.get(name, default))
+
+    for name in sorted(names, key=priority):
         index = min(range(len(groups)), key=weights.__getitem__)
         groups[index].append(name)
-        weights[index] += WEIGHTS.get(name, 2)
+        weights[index] += costs.get(name, default)
     order = {name: index for index, name in enumerate(names)}
     for group in groups:
         group.sort(key=order.__getitem__)
@@ -235,7 +320,11 @@ def run_suite(command, output, env=None, cwd=None):
             process = processes.start([*command, '-v1', '-o', str(output) + ',txt'], env=env, cwd=cwd)
             return process.wait()
         names = discover(command, env, cwd)
-        groups = partition(names)
+        # The 390k-line editable document lays out twice during resize. Give
+        # it exclusive CPU on Intel, still inside the same CTest deadline.
+        exclusive = hosted_intel() and VIEWER in names
+        groups = ([[VIEWER]] + partition([name for name in names if name != VIEWER])
+                  if exclusive else partition(names))
         suite_id = str(uuid.uuid4())
         timing_dir = Path(env['XDZIP_BROWSER_TIMING_DIR']).resolve() if env.get('XDZIP_BROWSER_TIMING_DIR') else None
         manifest_path = timing_dir / ('browser-suite-' + suite_id + '.json') if timing_dir else None
@@ -248,6 +337,8 @@ def run_suite(command, output, env=None, cwd=None):
         logs = []
         start = time.monotonic()
         for index, group in enumerate(groups):
+            if exclusive and index == 1:
+                processes.items[0].wait()
             log = output.with_name(output.stem + f'-shard-{index}.log')
             # A failed or silent launch must never reuse a previous run's results.
             log.write_text('', encoding='utf-8')

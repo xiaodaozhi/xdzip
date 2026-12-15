@@ -81,6 +81,8 @@ gh workflow run release.yml --ref main -f candidate=true -f native_dependencies=
 
 默认 `dependencies=auto` 接收依赖键完全匹配的工件，工件的原生生产作业必须成功，且生产提交须已进入 `main`。使用前校验工件摘要、原始 Qt SDK、ABI 和原生架构。Sparkle 还要验证锁定的框架回执和严格代码签名。Ubuntu 使用宿主 runner 生成的工件。缺失或拒收时从锁定源码构建，`dependencies=cold` 可直接走源码。`dependencies.json` 记录每个依赖的结果。探针验证 PNG 和 TIFF 解码像素，常规候选和正式发行仍在当次运行构建、部署并验证应用和 CLI 包。
 
+正式发行使用 `dependencies=auto` 且标签指向本次调度的 `main` 提交时，构建会将新编译的依赖保存 30 天。后续构建只接收原生作业和对应上传步骤均成功的工件。命中已有依赖、普通候选构建和强制冷编译均不刷新工件。可选上传失败不阻断发行，可在发行前用 seed 命令补齐缺失的工件。
+
 在 Windows x64 和原生 macOS Intel 上测量 Qt ImageFormats 复用时，运行图片模块探针：
 
 ```sh

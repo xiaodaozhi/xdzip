@@ -108,6 +108,9 @@ Item {
         }
         function test_primary_states_data() { return [{tag: "light", dark: false}, {tag: "dark", dark: true}]; }
         function test_primary_states(data) {
+            // A preceding dialog can leave the offscreen keyboard on its owner.
+            fixture.Window.window.requestActivate();
+            tryCompare(fixture.Window.window, "active", true);
             Ui.Theme.dark = data.dark;
             const bg = primary.background;
             mouseMove(fixture, 590, 390);
@@ -120,6 +123,7 @@ Item {
             const normalBorder = bg.border.color;
             const normalWidth = bg.border.width;
             primary.forceActiveFocus();
+            tryCompare(primary, "activeFocus", true);
             compare(bg.border.color, normalBorder);
             compare(bg.border.width, normalWidth);
             keyPress(Qt.Key_Space);

@@ -72,7 +72,7 @@ def prepare_network(args, runner, token, expected):
         raise ValueError('Release dependency reuse requires a stock Qt Network SDK')
     work, cache = output/'network', ROOT/'build/source-cache'
     status = 'cold'
-    target = output/filename if args.publish else None
+    target = output/filename if args.publish or args.publish_misses else None
     if incoming.is_file():
         try:
             result = network_build.prepare(prefix, work/'restore', cache, bundle=incoming, bundle_identity=expected)
@@ -81,7 +81,7 @@ def prepare_network(args, runner, token, expected):
                 raise ValueError('Qt Network rollback did not restore the stock SDK') from error
             status = 'rejected-cold'
         else:
-            if target:
+            if args.publish:
                 shutil.copyfile(incoming, target)
             finish_component(receipt, 'hit', start)
             return {**receipt, 'sha256': result['network_sha256']}
@@ -113,9 +113,10 @@ def prepare_images(args, runner, token, expected):
     if status != 'hit':
         result = image_build.prepare(prefix, work, 6)
     finish_component(receipt, status, start)
-    if args.probe:
+    export = args.publish or (args.publish_misses and status != 'hit')
+    if args.probe or export:
         receipt['decode_seconds'] = images.check_decode(prefix, work)
-    if args.publish:
+    if export:
         images.pack(output/filename, prefix, expected)
     return {**receipt, 'sha256': result['module_sha256']}
 
@@ -143,7 +144,7 @@ def prepare_sparkle(args, runner, token, expected):
                           args.output/'sparkle-prepare.log')
         sparkle.verify(sdk, expected)
     finish_component(receipt, status, start)
-    if args.publish:
+    if args.publish or (args.publish_misses and status in ('cold', 'rejected-cold')):
         sparkle.pack(args.output/filename, sdk, expected)
     return receipt
 
@@ -155,7 +156,10 @@ def main():
     parser.add_argument('--mode', choices=('auto', 'cold'), required=True)
     parser.add_argument('--probe', action='store_true')
     parser.add_argument('--publish', action='store_true')
+    parser.add_argument('--publish-misses', action='store_true')
     args = parser.parse_args()
+    if args.publish_misses and (args.probe or args.mode != 'auto' or args.publish):
+        parser.error('Only automatic builds can publish missing dependencies')
     if args.publish and not args.probe:
         parser.error('Publish dependencies from the native dependency probe')
     args.qt_prefix, args.output = args.qt_prefix.resolve(), args.output.resolve()
@@ -172,10 +176,10 @@ def main():
     if net['os'] == 'darwin':
         record['sparkle'] = prepare_sparkle(args, runner, token, sparkle.inputs(net))
     write_json(args.output/'dependencies.json', record)
-    if args.publish and (github_output := os.environ.get('GITHUB_OUTPUT')):
+    if (args.publish or args.publish_misses) and (github_output := os.environ.get('GITHUB_OUTPUT')):
         with Path(github_output).open('a', encoding='utf-8') as stream:
             for component in ('network', 'images', 'sparkle'):
-                if component in record:
+                if component in record and (args.publish or record[component]['status'] in ('cold', 'rejected-cold')):
                     print(f'{component}={record[component]["key"]}', file=stream)
 
 
