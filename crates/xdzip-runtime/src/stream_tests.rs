@@ -76,8 +76,10 @@ fn verify(name: &str, format: Format, output_name: &str, expected: &[u8]) {
     );
     let result = result.unwrap();
     assert_eq!(result.status, Status::Succeeded, "{name}: {}", result.error);
+    assert_eq!(result.committed_files, 1, "{name}");
+    // A shared Windows destination may use a private archive-named child.
     assert_eq!(
-        std::fs::read(scratch.0.join(output_name)).unwrap(),
+        std::fs::read(Path::new(&result.target).join(output_name)).unwrap(),
         expected
     );
 }
@@ -439,15 +441,17 @@ fn changed_stream_payload_cannot_publish_a_file_even_if_source_timestamps_are_re
         let done = done.unwrap();
         assert_eq!(done.status, Status::Failed);
         assert_eq!(done.committed_files, 0);
+        let output_name = if name == "known-size.lzma" {
+            "known-size"
+        } else {
+            "phrase"
+        };
         assert!(
-            !target
-                .0
-                .join(if name == "known-size.lzma" {
-                    "known-size"
-                } else {
-                    "phrase"
-                })
-                .exists()
+            !Path::new(&done.target)
+                .join(output_name)
+                .try_exists()
+                .unwrap(),
+            "{name}"
         );
     }
 }
