@@ -9,6 +9,7 @@ import plistlib
 import shutil
 import subprocess
 import sys
+import time
 from deployment_audit import audit, digest, mac_rpaths, native, within
 from sbom import artifact_bom
 from macos_launch_services import temporary_bundle_path, transient_registrations
@@ -22,9 +23,39 @@ from sparkle_bundle import (attribute as attribute_sparkle, embed as embed_spark
 ROOT = Path(__file__).resolve().parents[1]
 
 
+class ImageToolError(ValueError):
+    def __init__(self, action, result):
+        # Only report fixed categories. Raw diagnostics can contain private paths.
+        reasons = {'resource busy': 'busy', 'device busy': 'busy',
+                   'no space left on device': 'no-space', 'permission denied': 'permission-denied',
+                   'operation not permitted': 'not-permitted', 'input/output error': 'io-error',
+                   'file exists': 'already-exists', 'operation timed out': 'timeout'}
+        detail = result.stderr.strip().lower().splitlines()
+        prefix = f'hdiutil: {action} failed - '
+        self.reason = reasons.get(detail[-1].removeprefix(prefix), 'unknown') if detail else 'unknown'
+        super().__init__(f'hdiutil {action} failed (exit {result.returncode}, {self.reason})')
+
+
+def create_image(stage, output):
+    for attempt in range(3):
+        try:
+            checked(['hdiutil', 'create', '-volname', 'xdzip', '-srcfolder', stage,
+                     '-format', 'UDZO', '-fs', 'HFS+', output])
+            break
+        except ImageToolError as error:
+            if error.reason != 'busy' or attempt == 2 or os.path.lexists(output):
+                raise
+            delay = 2 ** (attempt + 1)
+            print(f'{error}, retrying creation in {delay}s', file=sys.stderr, flush=True)
+            time.sleep(delay)
+    checked(['hdiutil', 'verify', output])
+
+
 def checked(command, **kwargs):
     result = subprocess.run([str(x) for x in command], capture_output=True, text=True, **kwargs)
     if result.returncode:
+        if command[0] == 'hdiutil' and command[1] in ('create', 'verify'):
+            raise ImageToolError(command[1], result)
         raise ValueError(Path(str(command[0])).name + ' failed; inspect local build log')
     return result.stdout
 
@@ -220,9 +251,7 @@ def build(source, qt, output, release_distribution=False):
             '本镜像为开发构建，仅 ad-hoc 本地完整性签名，未经 Developer ID 签名或 Apple 公证。\n'
             '如系统阻止运行，请按系统安全设置确认来源，不要关闭系统安全保护。\n'
             '设置与最近记录保存在用户配置目录，移除应用不会自动删除。\n', encoding='utf-8')
-        checked(['hdiutil', 'create', '-volname', 'xdzip', '-srcfolder', stage,
-                 '-format', 'UDZO', '-fs', 'HFS+', output])
-        checked(['hdiutil', 'verify', output])
+        create_image(stage, output)
         if release_distribution:
             export_release_app(app, output)
         report.update(identity_text=identity, file=output.name, sha256=digest(output),

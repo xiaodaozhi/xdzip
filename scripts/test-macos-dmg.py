@@ -23,6 +23,63 @@ IDENTITY = {'version': '0.1.0-dev.9', 'build': 9, 'revision': '0123456789ab', 'd
 
 
 class DmgVerificationTests(unittest.TestCase):
+    def test_create_retries_only_a_busy_device_and_verifies_once(self):
+        dmg = verify.macdmg
+        calls = []
+
+        def run(args, **kwargs):
+            calls.append(args)
+            if len(calls) == 1:
+                return subprocess.CompletedProcess(args, 1, '', 'hdiutil: create failed - Resource busy\n')
+            return subprocess.CompletedProcess(args, 0, '', '')
+
+        with tempfile.TemporaryDirectory() as temp, patch.object(dmg.subprocess, 'run', run), \
+                patch('time.sleep') as sleep:
+            stage, output = Path(temp)/'stage', Path(temp)/'owned.dmg'
+            dmg.create_image(stage, output)
+            self.assertEqual([args[1] for args in calls], ['create', 'create', 'verify'])
+            self.assertEqual(calls[0], calls[1])
+            self.assertEqual(calls[0][-1], str(output))
+            self.assertEqual(calls[-1], ['hdiutil', 'verify', str(output)])
+            sleep.assert_called_once()
+
+    def test_image_failure_is_bounded_and_never_leaks_local_output(self):
+        dmg = verify.macdmg
+        for action, detail, expected, count in [
+            ('create', 'Resource busy', 'busy', 3),
+            ('create', 'No space left on device', 'no-space', 1),
+            ('create', 'Permission denied', 'permission-denied', 1),
+            ('create', 'unknown error', 'unknown', 1),
+            ('verify', 'Resource busy', 'busy', 2),
+        ]:
+            def run(args, **kwargs):
+                if args[1] != action:
+                    return subprocess.CompletedProcess(args, 0, '', '')
+                return subprocess.CompletedProcess(args, 1, 'private-output',
+                    'private-directory\nhdiutil: '+action+' failed - '+detail+'\n')
+
+            with self.subTest(action=action, detail=detail), tempfile.TemporaryDirectory() as temp, \
+                    patch.object(dmg.subprocess, 'run', side_effect=run) as process, patch('time.sleep'):
+                with self.assertRaisesRegex(ValueError, 'hdiutil '+action+' failed.*'+expected) as error:
+                    dmg.create_image(Path(temp)/'stage', Path(temp)/'owned.dmg')
+                self.assertNotIn('private', str(error.exception))
+                self.assertEqual(process.call_count, count)
+
+    def test_busy_create_does_not_overwrite_a_partial_image(self):
+        dmg = verify.macdmg
+        with tempfile.TemporaryDirectory() as temp:
+            output = Path(temp)/'partial.dmg'
+
+            def run(args, **kwargs):
+                output.write_bytes(b'partial')
+                return subprocess.CompletedProcess(args, 1, '', 'hdiutil: create failed - Resource busy')
+
+            with patch.object(dmg.subprocess, 'run', side_effect=run) as process, patch('time.sleep'):
+                with self.assertRaisesRegex(ValueError, 'busy'):
+                    dmg.create_image(Path(temp)/'stage', output)
+                process.assert_called_once()
+                self.assertEqual(output.read_bytes(), b'partial')
+
     def test_signs_helpers_before_bundle_without_signing_main_executable_as_bundle(self):
         with tempfile.TemporaryDirectory() as temp:
             app = Path(temp)/'xdzip.app'
