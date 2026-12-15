@@ -8,6 +8,12 @@
 
 - Añadir un SDK experimental independiente de solo lectura con procesamiento de CBOR acotado, E/S controlada, dos implementaciones independientes del protocolo y una comprobación del aislamiento que rechaza las ejecuciones inseguras. Las extensiones de terceros siguen desactivadas en el producto.
 
+## 0.3.12
+
+- Se amplió la compatibilidad con los formatos de archivo y se añadió la lectura de archivos normales de instaladores NSIS 3 Unicode. Se mejoraron la detección de DEB y ASAR, las etiquetas de los métodos de compresión, los campos de nombre de archivo y la presentación de rutas en Windows.
+
+Consulta las [notas de la versión](release-notes/0.3.12.md) y la [versión de GitHub](https://github.com/xiaodaozhi/xdzip/releases/tag/v0.3.12) para conocer plataformas, verificaciones y limitaciones.
+
 ## 0.3.11
 
 - Mejora las comprobaciones de archivos, operaciones, actualizaciones y tareas de escritorio; corrige la respuesta de los menús y el cierre de ventanas nativas; ajusta los iconos y la visualización de archivos ZIP autoextraíbles.

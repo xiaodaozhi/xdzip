@@ -8,6 +8,12 @@
 
 - Einen eigenständigen, schreibgeschützten SDK-Versuch mit begrenzter CBOR-Verarbeitung, kontrollierter Ein-/Ausgabe, zwei unabhängigen Protokollimplementierungen und einer Sandbox-Prüfung hinzufügen, die unsichere Ausführung ablehnt. Drittanbietererweiterungen bleiben im Produkt deaktiviert.
 
+## 0.3.12
+
+- Die Kompatibilität mit verschiedenen Archivformaten wurde erweitert. Reguläre Dateien aus NSIS 3 Unicode-Installationsprogrammen lassen sich jetzt lesen. Die Erkennung von DEB und ASAR, die Beschriftung der Kompressionsverfahren, die Eingabefelder für Dateinamen und die Anzeige von Windows-Pfaden wurden verbessert.
+
+Plattformunterstützung, Prüfumfang und bekannte Einschränkungen stehen in den [Versionshinweisen](release-notes/0.3.12.md) und der [GitHub-Veröffentlichung](https://github.com/xiaodaozhi/xdzip/releases/tag/v0.3.12).
+
 ## 0.3.11
 
 - Grenzprüfungen für Archive, Dateioperationen, Updates und Desktop-Aufgaben verbessert; Menüreaktionen und das Schließen nativer Fenster korrigiert; Symbole und die Anzeige selbstentpackender ZIP-Dateien angepasst.
