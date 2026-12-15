@@ -156,11 +156,11 @@ class BrowserSuiteTest(unittest.TestCase):
         self.assertEqual(len(manifest['shards']), 4)
         self.assertEqual(self.output.read_text().count('() entering'), 6)
 
-    def test_macos_actions_overlaps_offscreen_waits_on_both_architectures(self):
+    def test_macos_actions_overlaps_offscreen_waits_on_arm(self):
         with mock.patch.object(runner.os, 'cpu_count', return_value=3), \
              mock.patch.object(runner.os, 'sched_getaffinity', return_value={0, 1, 2}, create=True), \
              mock.patch.object(runner.sys, 'platform', 'darwin'), \
-             mock.patch.dict(runner.os.environ, {'GITHUB_ACTIONS': 'true'}):
+             mock.patch.dict(runner.os.environ, {'GITHUB_ACTIONS': 'true', 'XDZIP_MACOS_INTEL_CI': ''}):
             self.assertEqual(runner.worker_count(), 5)
             with mock.patch.object(runner.os, 'sched_getaffinity', return_value=set(range(4))):
                 self.assertEqual(runner.worker_count(), 5)
@@ -177,6 +177,34 @@ class BrowserSuiteTest(unittest.TestCase):
                 self.assertEqual(runner.worker_count(), 2)
             with mock.patch.object(runner.os, 'sched_getaffinity', return_value={0, 1}):
                 self.assertEqual(runner.worker_count(), 2)
+
+    def test_intel_viewer_finishes_before_parallel_workers_and_failure_is_preserved(self):
+        names = [*runner.INTEL_WEIGHTS, 'newCase']
+        launched = []
+        start = runner.Processes.start
+
+        def launch(processes, *args, **kwargs):
+            if launched:
+                self.assertIsNotNone(launched[0].poll())
+            process = start(processes, *args, **kwargs)
+            launched.append(process)
+            return process
+
+        self.env['PROBE_FAILURE'] = runner.VIEWER
+        with (mock.patch.object(runner.sys, 'platform', 'darwin'),
+              mock.patch.dict(runner.os.environ, {'GITHUB_ACTIONS': 'true', 'XDZIP_MACOS_INTEL_CI': '1'}),
+              mock.patch.object(runner.os, 'cpu_count', return_value=4),
+              mock.patch.object(runner.os, 'sched_getaffinity', return_value=set(range(4)), create=True),
+              mock.patch.object(runner, 'discover', return_value=names),
+              mock.patch.object(runner.Processes, 'start', launch)):
+            self.assertEqual(self.run_probe(), 1)
+        manifest = json.loads(next((self.root / 'timings').glob('browser-suite-*.json')).read_text())
+        shards = manifest['shards']
+        self.assertEqual(len(shards), 5)
+        self.assertEqual(shards[0]['functions'], [runner.VIEWER])
+        self.assertEqual(shards[0]['status'], 'failed')
+        self.assertTrue(all(row['status'] == 'passed' for row in shards[1:]))
+        self.assertCountEqual([name for row in shards for name in row['functions']], names)
 
     def test_expensive_localization_and_format_tests_are_spread_across_workers(self):
         slow = [

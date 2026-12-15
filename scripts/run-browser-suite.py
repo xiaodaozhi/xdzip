@@ -105,6 +105,33 @@ MACOS_WEIGHTS = {
     'entryEditorSavesReopensAndKeepsDirtyDraftDuringAssociatedOpen': 5,
     'sequentialContentPreviewContinuesAndCancelsOnSelection': 5,
 }
+# Intel spends relatively more time in localized windows than in timer waits.
+INTEL_WEIGHTS = {
+    **MACOS_WEIGHTS,
+    'localizedMainWindowAndMenuLayout': 148,
+    'settingsChromeAndScrollbarExtended': 143,
+    'settingsChromeAndScrollbar': 137,
+    'packagedAssociationSettings': 128,
+    'filteredStreamsUseSharedBrowserAndTasks': 122,
+    'settingsAssociationFollowsSystemResult': 117,
+    'closingWindowClearsTabsBeforeTrayRestore': 116,
+    'settingsAllPagesLayout': 104,
+    'settingsSelectorsHaveConsistentGeometry': 99,
+    'sessionLimitKeepsBackgroundTaskEntryReachable': 66,
+    'treeMoveRejectsEverySelectedFolderAndDescendant': 50,
+    'sessionTabReorderingPreservesControllers': 48,
+    'internalMoveDrag': 44,
+    'taskMenuScrollsAboveItsFixedClearButton': 44,
+    'tabCloseTracksWelcomeAndSessionState': 37,
+    'aesCryptUsesOpeningPasswordAndSharedTasks': 31,
+    'rightClickOpenAndDropAddition': 29,
+    'destinationStatusMatchesCreation': 27,
+    'directoryContextExpansionReasons': 27,
+    'readonlyFormatsUseSharedBrowserAndTasks': 25,
+    'sevenZipCreationLayout': 24,
+    'taskMenuLabelsMatchOpenedTaskKinds': 24,
+}
+VIEWER = 'entryViewerShowsBeforeLoading'
 FUNCTION = re.compile(r'^[A-Za-z_]\w*\(\)$')
 ENTERED = re.compile(r'^INFO\s+: BrowserTest::(\w+)\(\) entering\s*$', re.MULTILINE)
 
@@ -222,6 +249,11 @@ def discover(command, env, cwd):
     return names
 
 
+def hosted_intel():
+    return (sys.platform == 'darwin' and os.environ.get('GITHUB_ACTIONS') == 'true'
+            and os.environ.get('XDZIP_MACOS_INTEL_CI') == '1')
+
+
 def worker_count():
     available = os.cpu_count() or 2
     if hasattr(os, 'sched_getaffinity'):
@@ -230,7 +262,9 @@ def worker_count():
         except OSError:
             pass
     # The three ARM shards spent 906s in aggregate, including independent
-    # Qt event-loop waits. Overlap those waits on both hosted Mac architectures.
+    # Qt event-loop waits. Intel regressed with five concurrent renderers.
+    if hosted_intel():
+        return min(4, max(2, available))
     if sys.platform == 'darwin' and os.environ.get('GITHUB_ACTIONS') == 'true' and available >= 3:
         return 5
     # Leave a core for Qt and codec helper processes on other small runners.
@@ -241,6 +275,8 @@ def partition(names):
     groups = [[] for _ in range(min(worker_count(), len(names)))]
     weights = [0] * len(groups)
     costs, default = (MACOS_WEIGHTS, 1) if sys.platform == 'darwin' else (WEIGHTS, 2)
+    if hosted_intel():
+        costs, default = INTEL_WEIGHTS, 3
     for name in sorted(names, key=lambda item: -costs.get(item, default)):
         index = min(range(len(groups)), key=weights.__getitem__)
         groups[index].append(name)
@@ -276,7 +312,11 @@ def run_suite(command, output, env=None, cwd=None):
             process = processes.start([*command, '-v1', '-o', str(output) + ',txt'], env=env, cwd=cwd)
             return process.wait()
         names = discover(command, env, cwd)
-        groups = partition(names)
+        # The 390k-line editable document lays out twice during resize. Give
+        # it exclusive CPU on Intel, still inside the same CTest deadline.
+        exclusive = hosted_intel() and VIEWER in names
+        groups = ([[VIEWER]] + partition([name for name in names if name != VIEWER])
+                  if exclusive else partition(names))
         suite_id = str(uuid.uuid4())
         timing_dir = Path(env['XDZIP_BROWSER_TIMING_DIR']).resolve() if env.get('XDZIP_BROWSER_TIMING_DIR') else None
         manifest_path = timing_dir / ('browser-suite-' + suite_id + '.json') if timing_dir else None
@@ -289,6 +329,8 @@ def run_suite(command, output, env=None, cwd=None):
         logs = []
         start = time.monotonic()
         for index, group in enumerate(groups):
+            if exclusive and index == 1:
+                processes.items[0].wait()
             log = output.with_name(output.stem + f'-shard-{index}.log')
             # A failed or silent launch must never reuse a previous run's results.
             log.write_text('', encoding='utf-8')
