@@ -1,13 +1,14 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
+import "DiskPaths.js" as DiskPaths
 
 Rectangle {
     id: root
     required property real density
     required property string fieldAccessibleName
     property alias text: path.text
-    property alias previewText: path.previewText
+    property string previewText: text
     readonly property alias input: path
     readonly property real iconInset: contentRow.x + folder.x
     readonly property real textInset: contentRow.x + path.x + path.leftPadding
@@ -20,6 +21,9 @@ Rectangle {
     signal changeRequested()
 
     function unit(value: real): real { return value * density; }
+    function setPath(value: string) {
+        path.text = DiskPaths.toNativeSeparators(value);
+    }
 
     implicitHeight: Math.max(unit(44), path.contentHeight + unit(10), changeTarget.implicitHeight + unit(10))
     radius: unit(6)
@@ -48,11 +52,15 @@ Rectangle {
             id: path
             density: root.density
             framed: false
+            previewText: DiskPaths.toNativeSeparators(root.previewText)
             font.family: Theme.userDataFontFamily
             Layout.fillWidth: true
             Layout.fillHeight: true
             Accessible.name: root.fieldAccessibleName
-            onEditingFinished: root.editingFinished()
+            onEditingFinished: {
+                root.setPath(text);
+                root.editingFinished();
+            }
             Keys.enabled: root.finishEditingOnKeys
             Keys.priority: Keys.BeforeItem
             Keys.onPressed: event => {

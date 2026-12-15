@@ -22,8 +22,13 @@ OperationWindow {
     onVisibleChanged: if (!visible) controller.invalidateTarget()
     escapeClosesWindow: !target.input.activeFocus
     readonly property string archiveFolder: String(intent.folder || intent.archive || "")
-    readonly property string destinationPreview: target.text + (sameFolder.checked && target.text
-        ? (target.text.includes("\\") ? "\\" : "/") + archiveFolder : "")
+    readonly property string destinationPreview: {
+        const base = target.text;
+        if (!sameFolder.checked || !base || !archiveFolder)
+            return base;
+        const trailingSeparator = base.endsWith("/") || (Qt.platform.os === "windows" && base.endsWith("\\"));
+        return base + (trailingSeparator ? "" : "/") + archiveFolder;
+    }
     function finishTargetEditing() {
         target.input.focus = false;
         focusSink.forceActiveFocus(Qt.OtherFocusReason);
@@ -37,7 +42,7 @@ OperationWindow {
     function configure() {
         controller.invalidateTarget();
         allFiles = Boolean(intent.all);
-        target.text = intent.target || "";
+        target.setPath(intent.target || "");
         sameFolder.checked = true;
         conflict.currentIndex = 2;
         highRatio.checked = false;
@@ -110,8 +115,8 @@ OperationWindow {
                                 onChangeRequested: {
                                     const path = root.controller.chooseTarget(text, root);
                                     if (path) {
-                                        text = path;
-                                        root.controller.checkTarget(path);
+                                        setPath(path);
+                                        root.controller.checkTarget(text);
                                     }
                                 }
                             }

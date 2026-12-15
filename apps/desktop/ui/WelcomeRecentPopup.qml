@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import Xdzip.Settings 1.0
+import "DiskPaths.js" as DiskPaths
 
 Popup {
     id: root
@@ -177,7 +178,7 @@ Popup {
                 hoverEnabled: true
                 text: archivePath.length ? archivePath.replace(/\\/g, "/").split("/").pop()
                     : loadMore ? qsTrId("welcome.recentLoadMore") : ""
-                accessibleLabel: archivePath
+                accessibleLabel: DiskPaths.toNativeSeparators(archivePath)
                 userData: archivePath.length > 0
                 asset: loadMore ? "chevron-down" : archivePath.length ? "file-archive" : ""
                 rightPadding: Theme.menuLabelInset + (viewport.interactive ? scrollBar.width : 0)
@@ -204,7 +205,7 @@ Popup {
                         objectName: "welcomeRecentPathTooltip"
                         requested: !entry.down
                         deferMeasurement: true
-                        text: entry.archivePath
+                        text: DiskPaths.toNativeSeparators(entry.archivePath)
                         userData: true
                     }
                 }

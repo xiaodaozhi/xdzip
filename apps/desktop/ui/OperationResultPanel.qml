@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "DiskPaths.js" as DiskPaths
 
 ColumnLayout {
     id: root
@@ -153,7 +154,7 @@ ColumnLayout {
                     UiIcon { source: AssetLibrary.fileIcon("", true, false); Layout.preferredWidth: 28; Layout.preferredHeight: 28 }
                     ColumnLayout {
                         Layout.fillWidth: true; spacing: 3
-                        Text { Layout.fillWidth: true; text: root.task.target || ""; textFormat: Text.PlainText; elide: Text.ElideMiddle; font.family: Theme.userDataFontFamily; font.pixelSize: Math.round(Theme.operationResultBodySize); color: Theme.text }
+                        Text { Layout.fillWidth: true; text: DiskPaths.toNativeSeparators(root.task.target || ""); textFormat: Text.PlainText; elide: Text.ElideMiddle; font.family: Theme.userDataFontFamily; font.pixelSize: Math.round(Theme.operationResultBodySize); color: Theme.text }
                         Text {
                             objectName: "resultSavedCaption"
                             Layout.fillWidth: true; wrapMode: Text.Wrap

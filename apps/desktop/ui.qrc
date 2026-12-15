@@ -151,6 +151,7 @@
     <file>ui/ArchiveInputPanel.qml</file>
     <file>ui/CreateWindow.qml</file>
     <file>ui/ArchiveFormats.js</file>
+    <file>ui/DiskPaths.js</file>
     <file>ui/UpdateWindow.qml</file>
     <file alias="assets/archive-add-large.png">../../design/assets/png/light/archive-add@9x.png</file>
     <file alias="assets/dark/archive-add-large.png">../../design/assets/png/dark/archive-add@9x.png</file>

@@ -80,7 +80,7 @@ OperationWindow {
         inputs = [];
         formatGroup.currentIndex = formatIndex("zip");
         fileName.text = qsTrId("ui.58ca935c9fbf");
-        target.text = initialTarget;
+        target.setPath(initialTarget);
         level.currentIndex = 2;
         volume.currentIndex = 0;
         volumeUnit.currentIndex = 2;
@@ -94,10 +94,10 @@ OperationWindow {
     function configureSelection(items: var, targetPath: string, name: string, seven: bool) {
         configureTarget(targetPath);
         inputs = items;
-        target.text = targetPath;
+        target.setPath(targetPath);
         formatGroup.currentIndex = formatIndex(seven ? "7z" : "zip");
         fileName.text = name;
-        controller.checkCreationTarget(targetPath);
+        controller.checkCreationTarget(target.text);
     }
     function addInputPaths(paths: var, directory: bool) {
         inputPanel.addInputPaths(paths, directory);
@@ -187,14 +187,13 @@ OperationWindow {
                                 fieldObjectName: "createTarget"
                                 fieldAccessibleName: qsTrId("ui.18e7649764bb")
                                 changeButtonObjectName: "createChangeTarget"
-                                previewText: text
                                 onTextChanged: if (root.visible) root.controller.invalidateCreationTarget()
                                 onEditingFinished: if (root.visible) root.controller.checkCreationTarget(text)
                                 onChangeRequested: {
                                     const path = root.controller.chooseTarget(text, root);
                                     if (path) {
-                                        text = path;
-                                        root.controller.checkCreationTarget(path);
+                                        setPath(path);
+                                        root.controller.checkCreationTarget(text);
                                     }
                                 }
                             }

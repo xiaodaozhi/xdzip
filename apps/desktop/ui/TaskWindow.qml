@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import "ArchiveFormats.js" as ArchiveFormats
+import "DiskPaths.js" as DiskPaths
 import QtQuick.Controls
 import QtQuick.Layouts
 
@@ -89,7 +90,7 @@ OperationWindow {
                         density: root.density; Layout.fillWidth: true
                         singleLine: root.checking
                         heading: root.checking ? qsTrId("ui.c0dbe7153a05") : root.creating ? qsTrId("ui.e31cccd7bba0") : qsTrId("ui.8d7e2c47b34e")
-                        value: root.destination
+                        value: DiskPaths.toNativeSeparators(root.destination)
                         iconSource: "qrc:/xdzip/assets/folder.png"
                     }
                     Rectangle {

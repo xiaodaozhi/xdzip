@@ -100,12 +100,14 @@ Item {
                 verify(setLanguage(data.language));
                 Ui.Theme.fontScale = data.scale;
                 task.sampleData = false;
-                task.destination = "C:/Downloads/Archive-check/Diagnostics/2026/Windows-function-monitoring.zip";
+                task.destination = "C:/Downloads/Archive-check/Diagnostics/2026/December/Windows-function-monitoring.zip";
+                const displayedPath = Qt.platform.os === "windows" ? task.destination.replace(/\//g, "\\") : task.destination;
                 const path = findChild(task, "taskDestinationCard").valueItem;
                 tryCompare(path, "truncated", true);
                 compare(path.elide, Text.ElideMiddle);
                 compare(path.lineCount, 1);
-                compare(path.Accessible.name, task.destination);
+                compare(path.text, displayedPath);
+                compare(path.Accessible.name, displayedPath);
 
                 task.resultSummary = qsTrId("integrity.result").arg(123).arg(0);
                 task.taskStatus = "succeeded";
