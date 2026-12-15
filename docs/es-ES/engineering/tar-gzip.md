@@ -8,6 +8,8 @@ Este contrato define los límites de navegación, creación y extracción segura
 
 <a name="xdzip-scope-and-capabilities"></a>
 
+Una entrada TAR V7 con tipo NUL, nombre terminado en barra y tamaño almacenado cero se lee como directorio.
+
 ## Alcance y capacidades
 
 Se admiten navegación, creación y extracción segura de TAR y TAR.GZ. TAR es un contenedor y GZIP un filtro de compresión; la lectura detecta el contenido en lugar de elegir un backend por extensión. El comportamiento ZIP sigue siendo compatible. No se habilitan expansión anidada automática, cifrado ni TAR dividido. GZIP ordinario de un solo archivo usa el [contrato de flujo](single-file-streams.md) independiente.

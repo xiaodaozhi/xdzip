@@ -8,6 +8,8 @@ Dieser Vertrag definiert Grenzen für Browsen, Erstellen und sicheres Extrahiere
 
 <a name="xdzip-scope-and-capabilities"></a>
 
+Ein V7-TAR-Eintrag mit Typkennung NUL, einem abschließenden Schrägstrich und gespeicherter Größe null gilt als Verzeichnis.
+
 ## Umfang und Fähigkeiten
 
 Browsen, Erstellen und sicheres Extrahieren von TAR und TAR.GZ werden unterstützt. TAR ist ein Container und GZIP ein Kompressionsfilter; beim Lesen wird Inhalt erkannt statt ein Backend anhand der Endung gewählt. ZIP-Verhalten bleibt kompatibel. Automatisches verschachteltes Entfalten, Verschlüsselung und geteiltes TAR sind nicht aktiviert. Gewöhnliches GZIP für eine Datei verwendet den separaten [Stromvertrag](single-file-streams.md).

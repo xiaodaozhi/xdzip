@@ -4,6 +4,8 @@
 
 本契约定义 TAR／TAR.GZ 的浏览、创建和安全解压边界，平台执行结果与人工验收在 issue／CI 工件登记。沿用 [安全解压](zip-safe-extraction.md)与 [ZIP 创建](zip-creation.md)的输入授权、暂存、冲突、取消及整体提交。
 
+V7 TAR 中，类型标志为 NUL、名称以斜杠结尾且存储大小为零的条目按目录读取。
+
 ## 范围与能力
 
 支持 TAR、TAR.GZ 浏览、创建和安全解压。TAR 为容器，GZIP 为一层压缩过滤器，按内容探测，不按后缀选择读取后端。ZIP 行为保持兼容。当前不启用嵌套自动展开、加密或分卷 TAR。普通 GZIP 单文件模式遵守独立的[压缩流契约](single-file-streams.md)。
