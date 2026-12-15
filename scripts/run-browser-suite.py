@@ -105,33 +105,58 @@ MACOS_WEIGHTS = {
     'entryEditorSavesReopensAndKeepsDirtyDraftDuringAssociatedOpen': 5,
     'sequentialContentPreviewContinuesAndCancelsOnSelection': 5,
 }
-# Intel spends relatively more time in localized windows than in timer waits.
-INTEL_WEIGHTS = {
-    **MACOS_WEIGHTS,
-    'localizedMainWindowAndMenuLayout': 148,
-    'settingsChromeAndScrollbarExtended': 143,
-    'settingsChromeAndScrollbar': 137,
-    'packagedAssociationSettings': 128,
-    'filteredStreamsUseSharedBrowserAndTasks': 122,
-    'settingsAssociationFollowsSystemResult': 117,
-    'closingWindowClearsTabsBeforeTrayRestore': 116,
-    'settingsAllPagesLayout': 104,
-    'settingsSelectorsHaveConsistentGeometry': 99,
-    'sessionLimitKeepsBackgroundTaskEntryReachable': 66,
-    'treeMoveRejectsEverySelectedFolderAndDescendant': 50,
-    'sessionTabReorderingPreservesControllers': 48,
-    'internalMoveDrag': 44,
-    'taskMenuScrollsAboveItsFixedClearButton': 44,
-    'tabCloseTracksWelcomeAndSessionState': 37,
-    'aesCryptUsesOpeningPasswordAndSharedTasks': 31,
-    'rightClickOpenAndDropAddition': 29,
-    'destinationStatusMatchesCreation': 27,
-    'directoryContextExpansionReasons': 27,
-    'readonlyFormatsUseSharedBrowserAndTasks': 25,
-    'sevenZipCreationLayout': 24,
-    'taskMenuLabelsMatchOpenedTaskKinds': 24,
-}
 VIEWER = 'entryViewerShowsBeforeLoading'
+# Intel weights use the post-isolation settings fixtures. Blend a normal
+# runner with the slower Release #109 profile at the same time scale.
+# Allow 1.7x the probe cost for long cases cut short by the release deadline.
+# Keep these independent of ARM timings, including the short-case default.
+INTEL_WEIGHTS = {
+    VIEWER: 50,
+    'filteredStreamsUseSharedBrowserAndTasks': 153,
+    'closingWindowClearsTabsBeforeTrayRestore': 147,
+    'localizedMainWindowAndMenuLayout': 136,
+    'settingsChromeAndScrollbarExtended': 117,
+    'settingsChromeAndScrollbar': 112,
+    'sessionLimitKeepsBackgroundTaskEntryReachable': 84,
+    'treeMoveRejectsEverySelectedFolderAndDescendant': 76,
+    'sessionTabReorderingPreservesControllers': 53,
+    'tabCloseTracksWelcomeAndSessionState': 53,
+    'taskMenuScrollsAboveItsFixedClearButton': 47,
+    'aesCryptUsesOpeningPasswordAndSharedTasks': 47,
+    'readonlyFormatsUseSharedBrowserAndTasks': 38,
+    'settingsAllPagesLayout': 36,
+    'archiveEntryEditMenus': 37,
+    'internalMoveDrag': 31,
+    'singleStreamCreationUsesStableCapability': 30,
+    'settingsAssociationFollowsSystemResult': 28,
+    'rightClickOpenAndDropAddition': 26,
+    'entryEditorFindAndReplace': 24,
+    'readonlyFormatLabelsAndIntegrityNoteLayout': 24,
+    'destinationStatusMatchesCreation': 24,
+    'taskMenuLabelsMatchOpenedTaskKinds': 23,
+    'sevenZipCreationLayout': 23,
+    'archiveCommentWindowFlows': 23,
+    'packagedAssociationSettings': 22,
+    'creationPreservesSelectedDestination': 22,
+    'directoryContextExpansionReasons': 25,
+    'settingsSelectorsHaveConsistentGeometry': 20,
+    'textEnvelopesUseSharedBrowserAndTasks': 20,
+    'operationHeadersUseSharedGeometry': 19,
+    'retainedArchiveDoesNotLeaveAutomaticWelcome': 18,
+    'nativeDragSuppressesSourceNameTooltips': 17,
+    'closedBrowsingStateIsDiscarded': 17,
+    'entryEditorSavesReopensAndKeepsDirtyDraftDuringAssociatedOpen': 16,
+    'browserEmptyStates': 16,
+    'verifiedRasterPreviewLoadsAsynchronouslyFromAnOpaqueToken': 15,
+    'globalQuitReturnsToPasswordTaskThenCancelsAndJoinsEverySession': 15,
+    'extendedArchiveFormatsExposeRealRenameMenu': 18,
+    'createOptionsLayoutSettles': 14,
+    'settingsWindowPersistsAndRollsBack': 14,
+    'asarArchivesUseSharedBrowserAndTasks': 14,
+    'accentSelectorUpdatesOpenWindows': 13,
+    'taskMenuProgressPreservesHoverAndFocus': 13,
+    'backgroundTasksKeepSessionIdentityAndSerialAdmission': 12,
+}
 FUNCTION = re.compile(r'^[A-Za-z_]\w*\(\)$')
 ENTERED = re.compile(r'^INFO\s+: BrowserTest::(\w+)\(\) entering\s*$', re.MULTILINE)
 
@@ -320,7 +345,7 @@ def run_suite(command, output, env=None, cwd=None):
             process = processes.start([*command, '-v1', '-o', str(output) + ',txt'], env=env, cwd=cwd)
             return process.wait()
         names = discover(command, env, cwd)
-        # The 390k-line editable document lays out twice during resize. Give
+        # The 390k-line editable document has a separate load deadline. Give
         # it exclusive CPU on Intel, still inside the same CTest deadline.
         exclusive = hosted_intel() and VIEWER in names
         groups = ([[VIEWER]] + partition([name for name in names if name != VIEWER])

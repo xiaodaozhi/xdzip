@@ -227,6 +227,29 @@ class BrowserSuiteTest(unittest.TestCase):
                     self.assertEqual(len({next(index for index, group in enumerate(groups) if name in group)
                                           for name in slow[:count]}), count)
 
+    def test_intel_release_balances_slow_session_and_window_cases(self):
+        # Independent timings from the twelve longest completed cases on Release #109.
+        seconds = {
+            'closingWindowClearsTabsBeforeTrayRestore': 157,
+            'filteredStreamsUseSharedBrowserAndTasks': 156,
+            'localizedMainWindowAndMenuLayout': 143,
+            'settingsChromeAndScrollbarExtended': 96,
+            'settingsChromeAndScrollbar': 94,
+            'sessionLimitKeepsBackgroundTaskEntryReachable': 83,
+            'treeMoveRejectsEverySelectedFolderAndDescendant': 70,
+            'tabCloseTracksWelcomeAndSessionState': 62,
+            'sessionTabReorderingPreservesControllers': 57,
+            'taskMenuScrollsAboveItsFixedClearButton': 46,
+            'aesCryptUsesOpeningPasswordAndSharedTasks': 43,
+            'settingsAllPagesLayout': 39,
+        }
+        with mock.patch.object(runner, 'hosted_intel', return_value=True), \
+                mock.patch.object(runner, 'worker_count', return_value=4):
+            groups = runner.partition(list(seconds))
+        self.assertCountEqual([name for group in groups for name in group], list(seconds))
+        loads = [sum(seconds[name] for name in group) for group in groups]
+        self.assertLessEqual(max(loads), 1.1 * sum(loads) / len(loads), loads)
+
     def test_a_missing_function_and_a_failed_worker_fail_the_suite(self):
         self.env['PROBE_OMIT'] = 'testGamma'
         self.assertEqual(self.run_probe(), 1)
