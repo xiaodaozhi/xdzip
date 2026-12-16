@@ -6,6 +6,7 @@ import QtQml.Models
 
 RowLayout {
     id: root
+    property color secondaryInk: Theme.textSecondary
     property var entries: []
     property bool available: true
     signal activated(string nodeId)
@@ -33,7 +34,7 @@ RowLayout {
                 visible: segment.index > 0
                 text: "/"
                 font.pixelSize: Theme.mainPaneTitleSize
-                color: Theme.textSecondary
+                color: root.secondaryInk
             }
             ToolButton {
                 id: button
@@ -50,7 +51,7 @@ RowLayout {
                     objectName: segment.modelData.current ? "filePaneTitle" : "breadcrumbSegment-" + segment.index
                     text: segment.modelData.label
                     textFormat: Text.PlainText
-                    color: segment.modelData.current ? Theme.text : Theme.textSecondary
+                    color: segment.modelData.current ? Theme.text : root.secondaryInk
                     font.family: segment.modelData.more || segment.modelData.userData === false ? Theme.uiFontFamily : Theme.userDataFontFamily
                     font.pixelSize: Theme.mainPaneTitleSize
                     font.bold: segment.modelData.current

@@ -9687,7 +9687,8 @@ QtObject {
             QCOMPARE(body->property("backdrop").value<QObject *>(), projection);
             QCOMPARE(body->property("backdropOffset").toPointF(),
                      body->mapToItem(projection, QPointF()));
-            QVERIFY(!body->property("blurred").toBool());
+            QCOMPARE(body->property("blurred").toBool(),
+                     QLatin1StringView(bodyName) == QLatin1StringView("archiveWallpaper"));
             QCOMPARE(titlebarGlass->property("backdropOffset").toPointF(), QPointF());
         };
         const auto borderWidth = [drop] {
@@ -9768,6 +9769,32 @@ QtObject {
         const auto auditImage = qEnvironmentVariable("XDZIP_WALLPAPER_AUDIT_IMAGE");
         if (!auditImage.isEmpty())
             QVERIFY(prefs->applyWallpaper(auditImage));
+        {
+            auto *page = first->property("activePage").value<QObject *>();
+            auto *projection = findVisual(first->contentItem(), "mainWallpaperProjection");
+            auto *veil = findVisual(first->contentItem(), "welcomeOpeningGlass");
+            auto *card = findVisual(first->contentItem(), "welcomeOpeningCardGlass");
+            QVERIFY(page && projection && veil && card);
+            QVERIFY(page->setProperty("waitingArchiveName", QStringLiteral("visual-main.zip")));
+            QVERIFY(page->setProperty("waitingArchiveUpdate", true));
+            const auto reset = qScopeGuard([&] {
+                page->setProperty("waitingArchiveUpdate", false);
+                prefs->cancelPreview();
+            });
+            for (auto *glass : {veil, card}) {
+                QTRY_VERIFY(glass->isVisible());
+                QCOMPARE(glass->property("backdrop").value<QObject *>(), projection);
+                QCOMPARE(glass->property("backdropOffset").toPointF(),
+                         glass->mapToItem(projection, QPointF()));
+                QVERIFY(glass->property("blurred").toBool());
+                const auto tint = glass->property("tint").value<QColor>();
+                QVERIFY(tint.alpha() > 0 && tint.alpha() < 255);
+            }
+            if (!audit.isEmpty())
+                QVERIFY(visual_audit::save(first, audit, "welcome-opening-wallpaper-light"));
+            prefs->preview("dark", 1);
+            QTRY_VERIFY(!veil->isVisible() && !card->isVisible());
+        }
         auto *controller = other->findChild<BrowserController *>();
         QVERIFY(controller);
         controller->requestOpen(QStringLiteral(XDZIP_FIXTURES "/visual-main.zip"));
@@ -9776,8 +9803,6 @@ QtObject {
         auto *workspace = findVisual(other->contentItem(), "archiveWorkspace");
         QVERIFY(archiveWallpaper && workspace);
         QTRY_VERIFY(archiveWallpaper->isVisible() && !secondWallpaper->isVisible());
-        QCOMPARE(archiveWallpaper->size(), workspace->size());
-        QCOMPARE(archiveWallpaper->opacity(), 0.27);
         checkChrome(other, "archiveWallpaper", true);
 
         auto *projection = findVisual(other->contentItem(), "mainWallpaperProjection");
@@ -9786,6 +9811,36 @@ QtObject {
         auto *imageMatte = findVisual(other->contentItem(), "contentPreviewImageMatte");
         auto *inspectorScroll = findVisual(other->contentItem(), "inspectorScroll");
         QVERIFY(projection && previewGlass && previewImage && imageMatte && inspectorScroll);
+        const auto glassNames = {"archiveToolbarGlass", "archiveSidebarGlass", "archiveWallpaper",
+                                 "archiveTableHeaderGlass", "archiveInspectorGlass"};
+        const auto checkArchiveGlass = [&](bool enabled) {
+            for (const auto *name : glassNames) {
+                auto *glass = findVisual(other->contentItem(), name);
+                QVERIFY2(glass, name);
+                QTRY_COMPARE(glass->isVisible(), enabled);
+                if (enabled) {
+                    QTRY_VERIFY(!glass->size().isEmpty());
+                    QVERIFY2(glass->property("blurred").toBool(), name);
+                    QCOMPARE(glass->property("backdrop").value<QObject *>(), projection);
+                    QTRY_COMPARE(glass->property("backdropOffset").toPointF(),
+                                 glass->mapToItem(projection, QPointF()));
+                    const auto tint = glass->property("tint").value<QColor>();
+                    QVERIFY2(tint.alpha() > 0 && tint.alpha() < 255, name);
+                }
+            }
+        };
+        checkArchiveGlass(true);
+        QCOMPARE(archiveWallpaper->height(), workspace->height());
+        QVERIFY(archiveWallpaper->width() < workspace->width());
+        const auto visibleTint = archiveWallpaper->property("tint").value<QColor>();
+        QVERIFY(prefs->applyWallpaperOptions(true, 35));
+        QTRY_VERIFY(archiveWallpaper->property("tint").value<QColor>().alpha() <
+                    visibleTint.alpha());
+        QVERIFY(prefs->applyWallpaperOptions(true, 10));
+        QTRY_VERIFY(archiveWallpaper->property("tint").value<QColor>().alpha() >
+                    visibleTint.alpha());
+        QVERIFY(prefs->applyWallpaperOptions(true, 27));
+        checkArchiveGlass(true);
         QTRY_VERIFY(previewGlass->isVisible() && !imageMatte->isVisible());
         QCOMPARE(previewGlass->property("backdrop").value<QObject *>(), projection);
         QVERIFY(previewGlass->property("blurred").toBool());
@@ -9907,6 +9962,7 @@ QtObject {
         QCOMPARE(title->property("color").value<QColor>(), titleBaseline);
         controller->requestOpen(QStringLiteral(XDZIP_FIXTURES "/visual-main.zip"));
         QTRY_VERIFY(controller->ready() && !controller->busy());
+        checkArchiveGlass(false);
         QVERIFY(!previewGlass->isVisible() && !imageMatte->isVisible());
         UiPreferences reread;
         QVERIFY(!reread.hasWallpaper());
@@ -11620,6 +11676,24 @@ QtObject {
         QVERIFY(!shown("welcomeRecentEntry-19"));
         QVERIFY(!shown("welcomeRecentEntry-20"));
         QVERIFY(!shown("welcomeLoadMore"));
+        auto *welcomeContent = item("welcomeContent");
+        auto *openingOverlay = item("welcomeOpeningOverlay");
+        auto *feedback = item("welcomeFeedback");
+        auto *controller = window->findChild<BrowserController *>();
+        QVERIFY(welcomeContent && welcomeContent->isVisible() && openingOverlay && feedback &&
+                controller);
+        QVERIFY(!QFileInfo::exists(expected.first()));
+        QSignalSpy welcomeVisibility(welcomeContent, &QQuickItem::visibleChanged);
+        QSignalSpy openingVisibility(openingOverlay, &QQuickItem::visibleChanged);
+        QVERIFY(invoke("welcomeRecentEntry-0"));
+        QCOMPARE(feedback->property("text").toString(), qtTrId("welcome.recentMissing"));
+        QVERIFY(feedback->isVisible() && welcomeContent->isVisible());
+        QVERIFY(!controller->browsingBusy() && !openingOverlay->isVisible());
+        QCOMPARE(welcomeVisibility.count(), 0);
+        QCOMPARE(openingVisibility.count(), 0);
+        QCOMPARE(preferences->recentArchives(), expected);
+        QVERIFY(invoke("welcomeRecentToggle"));
+        QTRY_VERIFY(shown("welcomeRecentEntry-0"));
         auto *list = item("welcomeRecentList");
         QVERIFY(list);
         QCOMPARE(list->property("count").toInt(), 21);

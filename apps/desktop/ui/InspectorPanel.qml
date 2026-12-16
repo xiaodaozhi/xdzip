@@ -23,6 +23,7 @@ Rectangle {
     property bool showCloseAction: true
     property bool canExtract: false
     property WallpaperView wallpaperBackdrop: null
+    readonly property color secondaryInk: wallpaperBackdrop ? Theme.wallpaperGlassInk : Theme.textSecondary
     property point wallpaperOrigin
     signal extractRequested(string id)
     signal closeRequested
@@ -113,7 +114,8 @@ Rectangle {
                         scroll.flickable.contentY + scroll.y + previewCard.y) : Qt.point(0, 0)
                     radius: previewCard.radius - anchors.margins
                     tint: Qt.rgba(Theme.canvas.r, Theme.canvas.g, Theme.canvas.b,
-                                  Math.max(Theme.wallpaperGlassTint, 1 - AppSettings.wallpaperVisibility / 100))
+                                  1 - AppSettings.wallpaperVisibility / Theme.wallpaperArchiveVisibilityMaximum
+                                  * (1 - Theme.wallpaperGlassTint))
                 }
                 ColumnLayout {
                     anchors.fill: parent
@@ -185,7 +187,7 @@ Rectangle {
                                 font.pixelSize: Theme.mainPropertySize
                                 color: panel.preview.state === "error"
                                        ? (panel.wallpaperBackdrop ? Theme.wallpaperGlassDangerInk : Theme.menuDanger)
-                                       : (panel.wallpaperBackdrop ? Theme.wallpaperGlassInk : Theme.textSecondary)
+                                       : panel.secondaryInk
                                 horizontalAlignment: Text.AlignHCenter
                                 wrapMode: Text.Wrap
                             }
@@ -297,7 +299,7 @@ Rectangle {
                         anchors.centerIn: parent
                         width: Theme.contentPreviewRefreshGlyphSize
                         height: width
-                        readonly property color stroke: refresh.enabled ? Theme.text : Theme.textSecondary
+                        readonly property color stroke: refresh.enabled ? Theme.text : panel.secondaryInk
                         onStrokeChanged: requestPaint()
                         onPaint: {
                             const ctx = getContext("2d");
@@ -337,7 +339,7 @@ Rectangle {
                 Layout.fillWidth: true
                 Layout.topMargin: Theme.mainUnits(6)
                 text: panel.selectionCount > 1 ? qsTrId("ui.43850dc99c15") : panel.detail.type ? panel.detail.type + (panel.detail.directory ? "" : qsTrId("ui.8915e82b0e8f")) : qsTrId("ui.a853163f3d9c")
-                color: Theme.textSecondary
+                color: panel.secondaryInk
                 font.pixelSize: Theme.mainDetailTypeSize
                 wrapMode: Text.Wrap
             }
@@ -408,7 +410,7 @@ Rectangle {
                         Layout.preferredWidth: parent.columns === 2 ? Math.max(0, (scroll.availableWidth - parent.columnSpacing) / 2) : scroll.availableWidth
                         Layout.maximumWidth: Layout.preferredWidth
                         wrapMode: Text.Wrap
-                        color: Theme.textSecondary
+                        color: panel.secondaryInk
                         font.pixelSize: Theme.mainPropertySize
                     }
                     Text {

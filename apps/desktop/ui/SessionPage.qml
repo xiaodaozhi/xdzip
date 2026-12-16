@@ -21,7 +21,9 @@ Item {
     readonly property bool archiveInternalDragging: moveDrag.Drag.active
     readonly property bool archiveTransferActive: moveDrag.Drag.active || moveDrag.promoting || reader.nativeDragActive
     readonly property WallpaperView wallpaperBackdrop: windowHost.wallpaperBackdrop
+    readonly property real archiveWallpaperVisibility: AppSettings.wallpaperVisibility / Theme.wallpaperArchiveVisibilityMaximum
     readonly property bool archiveWallpaperActive: !!wallpaperBackdrop && !welcomeVisible
+    readonly property color archiveSecondaryInk: archiveWallpaperActive ? Theme.wallpaperGlassInk : Theme.textSecondary
     readonly property var contentItem: root
     readonly property int visibility: windowHost.visibility
     readonly property bool windowsTitlebar: windowHost.windowsTitlebar
@@ -911,17 +913,21 @@ Item {
             onTriggered: root.toggleInspector()
         }
     }
-    WallpaperView {
-        objectName: "archiveWallpaper"
+    component ArchiveGlass: WallpaperView {
+        required property color surfaceColor
         visible: root.archiveWallpaperActive
-        x: pageColumn.x + archiveWorkspace.x
-        y: pageColumn.y + archiveWorkspace.y
-        width: archiveWorkspace.width
-        height: archiveWorkspace.height
-        opacity: AppSettings.wallpaperVisibility / 100
-        backdrop: root.wallpaperBackdrop
+        backdrop: visible ? root.wallpaperBackdrop : null
+        tint: Qt.rgba(surfaceColor.r, surfaceColor.g, surfaceColor.b,
+                      1 - root.archiveWallpaperVisibility * (1 - Theme.wallpaperGlassTint))
+    }
+    ArchiveGlass {
+        objectName: "archiveWallpaper"
+        x: pageColumn.x + archiveWorkspace.x + filePane.x
+        y: pageColumn.y + archiveWorkspace.y + filePane.y
+        width: filePane.width
+        height: filePane.height
         backdropOffset: Qt.point(x, y)
-        blurred: false
+        surfaceColor: Theme.surface
     }
     ColumnLayout {
         id: pageColumn
@@ -979,7 +985,7 @@ Item {
             hasSelection: reader.selectedCount > 0
             onNewRequested: root.dispatchDesktopCommand("new")
             onOpenRequested: root.dispatchDesktopCommand("open")
-            onRecentArchiveRequested: path => reader.requestOpen(path)
+            onRecentArchiveRequested: path => reader.requestOpenRecent(path)
             onRevealRequested: reader.revealArchiveLocation()
             onQuickExtractRequested: destination => reader.quickExtract(destination)
             onTestRequested: root.dispatchDesktopCommand("testArchive")
@@ -991,6 +997,14 @@ Item {
             onClearSelectionRequested: reader.selectAll(false)
             onDetailsRequested: root.dispatchDesktopCommand("inspector")
             onSettingsRequested: root.dispatchDesktopCommand("settings")
+            color: root.archiveWallpaperActive ? "transparent" : Theme.surface
+            ArchiveGlass {
+                objectName: "archiveToolbarGlass"
+                anchors.fill: parent
+                z: -1
+                backdropOffset: Qt.point(pageColumn.x + toolbar.x, pageColumn.y + toolbar.y)
+                surfaceColor: Theme.surface
+            }
         }
         WelcomePage {
             id: welcomePage
@@ -1006,7 +1020,7 @@ Item {
             openingName: root.waitingArchiveUpdate ? root.waitingArchiveName : reader.title
             message: root.closedPage || reader.browsingBusy ? "" : reader.message || AppSettings.error
             onOpenRequested: root.dispatchDesktopCommand("open")
-            onRecentArchiveRequested: path => reader.requestOpen(path)
+            onRecentArchiveRequested: path => reader.requestOpenRecent(path)
             onCreateRequested: createWindow.configure()
             onFormatsRequested: root.dispatchDesktopCommand("settingsAssociations")
             onCancelRequested: {
@@ -1038,12 +1052,20 @@ Item {
             Layout.fillHeight: true
             spacing: 0
             Rectangle {
+                id: archiveSidebar
                 objectName: "archiveSidebar"
                 Layout.preferredWidth: Math.round(Theme.sidebarWidth)
                 Layout.minimumWidth: Math.round(Theme.sidebarWidth)
                 Layout.maximumWidth: Math.round(Theme.sidebarWidth)
                 Layout.fillHeight: true
-                color: root.archiveWallpaperActive ? Qt.rgba(Theme.sidebar.r, Theme.sidebar.g, Theme.sidebar.b, 0.33) : Theme.sidebar
+                color: root.archiveWallpaperActive ? "transparent" : Theme.sidebar
+                ArchiveGlass {
+                    objectName: "archiveSidebarGlass"
+                    anchors.fill: parent
+                    backdropOffset: Qt.point(pageColumn.x + archiveWorkspace.x + archiveSidebar.x,
+                                             pageColumn.y + archiveWorkspace.y + archiveSidebar.y)
+                    surfaceColor: Theme.sidebar
+                }
                 Rectangle {
                     anchors.right: parent.right
                     width: 1
@@ -1066,7 +1088,7 @@ Item {
                             objectName: "archiveCaption"
                             y: (fileHeader.height - height) / 2
                             text: qsTrId("ui.1674a0c33f35")
-                            color: Theme.textSecondary
+                            color: root.archiveSecondaryInk
                             font.pixelSize: Theme.mainArchiveCaptionSize
                         }
                         Text {
@@ -1107,7 +1129,7 @@ Item {
                             Text {
                                 text: reader.ready || root.archiveOperationVisible ? qsTrId("ui.569488175a99", Number(reader.archiveTotal)) : qsTrId("ui.7fe646004f2a")
                                 font.family: reader.ready || root.archiveOperationVisible ? Theme.userDataFontFamily : Theme.uiFontFamily
-                                color: Theme.textSecondary
+                                color: root.archiveSecondaryInk
                                 font.pixelSize: Theme.mainSummarySize
                             }
                         }
@@ -1301,7 +1323,7 @@ Item {
                             topPadding: 0
                             bottomPadding: 0
                             rightPadding: Theme.mainUnits(8)
-                            palette.windowText: Theme.textSecondary
+                            palette.windowText: root.archiveSecondaryInk
                             indicator: ToolButton {
                                 id: directoryDisclosure
                                 objectName: "directoryDisclosure-" + directoryNode.nodeId
@@ -1435,12 +1457,13 @@ Item {
                         visible: reader.navigationLimited
                         text: qsTrId("ui.a2bec6b91db6")
                         wrapMode: Text.Wrap
-                        color: Theme.textSecondary
+                        color: root.archiveSecondaryInk
                         font.pixelSize: Theme.mainSecondarySize
                     }
                 }
             }
             ColumnLayout {
+                id: filePane
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 spacing: 0
@@ -1456,6 +1479,7 @@ Item {
                         Layout.minimumWidth: 0
                         Breadcrumb {
                             anchors.fill: parent
+                            secondaryInk: root.archiveSecondaryInk
                             available: reader.browserQueryAvailable
                             entries: reader.title.length ? [
                                 {
@@ -1501,7 +1525,7 @@ Item {
                             verticalAlignment: Text.AlignVCenter
                             text: reader.ready || root.archiveOperationVisible ? qsTrId("ui.569488175a99", Number(reader.total)) : ""
                             font.family: Theme.userDataFontFamily
-                            color: Theme.textSecondary
+                            color: root.archiveSecondaryInk
                             font.pixelSize: Theme.mainSummarySize
                         }
                         ArchiveAction {
@@ -1583,12 +1607,20 @@ Item {
                     }
                 }
                 Rectangle {
+                    id: tableHeader
                     objectName: "fileTableHeader"
                     visible: root.viewMode === "list"
                     Layout.fillWidth: true
                     implicitHeight: Math.round(Math.max(Theme.mainTableHeaderHeight, Theme.mainHeaderSize * 1.6 + Theme.mainUnits(12)))
-                    color: Theme.canvas
+                    color: root.archiveWallpaperActive ? "transparent" : Theme.canvas
                     clip: true
+                    ArchiveGlass {
+                        objectName: "archiveTableHeaderGlass"
+                        anchors.fill: parent
+                        backdropOffset: Qt.point(pageColumn.x + archiveWorkspace.x + filePane.x + tableHeader.x,
+                                                 pageColumn.y + archiveWorkspace.y + filePane.y + tableHeader.y)
+                        surfaceColor: Theme.canvas
+                    }
                     Row {
                         x: -table.contentX
                         Repeater {
@@ -2094,7 +2126,7 @@ Item {
                                 : reader.ready && reader.searchActive ? qsTrId("browser.emptySearchHint")
                                 : !reader.ready && !reader.browsingBusy ? qsTrId("ui.6a9e92783d20") : ""
                             visible: text.length > 0
-                            color: Theme.textSecondary
+                            color: root.archiveSecondaryInk
                             font.pixelSize: Theme.mainBodySize
                             wrapMode: Text.Wrap
                             horizontalAlignment: Text.AlignHCenter
@@ -2109,8 +2141,9 @@ Item {
                 }
             }
             InspectorPanel {
+                id: archiveInspector
                 objectName: "archiveInspector"
-                color: root.archiveWallpaperActive ? Qt.rgba(Theme.inspector.r, Theme.inspector.g, Theme.inspector.b, 0.44) : Theme.inspector
+                color: root.archiveWallpaperActive ? "transparent" : Theme.inspector
                 wallpaperBackdrop: visible && root.archiveWallpaperActive ? root.wallpaperBackdrop : null
                 wallpaperOrigin: Qt.point(pageColumn.x + archiveWorkspace.x + x, pageColumn.y + archiveWorkspace.y + y)
                 visible: root.inspectorVisible
@@ -2132,6 +2165,13 @@ Item {
                 canExtract: reader.ready && !reader.browsingBusy
                 onExtractRequested: id => reader.prepareExtraction(false, [id])
                 onCloseRequested: root.inspectorRequested = false
+                ArchiveGlass {
+                    objectName: "archiveInspectorGlass"
+                    anchors.fill: parent
+                    z: -1
+                    backdropOffset: archiveInspector.wallpaperOrigin
+                    surfaceColor: Theme.inspector
+                }
             }
         }
         Rectangle {

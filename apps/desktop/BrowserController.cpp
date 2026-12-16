@@ -12,6 +12,7 @@
 #include <QDateTime>
 #include <QDesktopServices>
 #include <QDir>
+#include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QGuiApplication>
@@ -24,6 +25,7 @@
 #include <QTime>
 #include <QUrl>
 #include <algorithm>
+#include <filesystem>
 #include <limits>
 #include <utility>
 #include <vector>
@@ -576,6 +578,27 @@ bool BrowserController::openDroppedUrls(const QList<QUrl> &urls) {
 }
 void BrowserController::openPath(const QString &path) {
     openPathWithEncoding(path, {});
+}
+void BrowserController::requestOpenRecent(const QString &path) {
+    if (path.isEmpty() || path.contains(QChar::Null)) {
+        requestOpen(path);
+        return;
+    }
+#ifdef Q_OS_WIN
+    const std::filesystem::path source(path.toStdWString());
+#else
+    const std::filesystem::path source(QFile::encodeName(path).constData());
+#endif
+    std::error_code error;
+    const auto status = std::filesystem::status(source, error);
+    if (status.type() != std::filesystem::file_type::not_found &&
+        error != std::errc::no_such_file_or_directory && error != std::errc::not_a_directory) {
+        requestOpen(path);
+        return;
+    }
+    auto &message = m_ready ? m_toolbarError : m_message;
+    message = qtTrId("welcome.recentMissing");
+    emit changed();
 }
 void BrowserController::changeFilenameEncoding(const QString &encoding) {
     if (filenameEncodingSupported() && encoding != m_filenameEncoding)

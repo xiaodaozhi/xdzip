@@ -483,6 +483,7 @@
     },
     "welcome.recentLoadMore": "Load more",
     "welcome.recentClear": "Clear list",
+    "welcome.recentMissing": "This file no longer exists.",
     "format.group.archives": "Archives",
     "format.group.compressed-tar": "Compressed TAR",
     "format.group.compressed-streams": "Compressed streams",

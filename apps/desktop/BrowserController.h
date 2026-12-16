@@ -190,6 +190,7 @@ class BrowserController : public QObject {
         else
             openPath(path);
     }
+    Q_INVOKABLE void requestOpenRecent(const QString &path);
     ~BrowserController() override;
     QAbstractItemModel *entries() {
         return &m_model;

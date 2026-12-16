@@ -483,6 +483,7 @@
     },
     "welcome.recentLoadMore": "加载更多",
     "welcome.recentClear": "清空列表",
+    "welcome.recentMissing": "该文件已不存在。",
     "format.group.archives": "压缩包",
     "format.group.compressed-tar": "压缩 TAR",
     "format.group.compressed-streams": "压缩流",

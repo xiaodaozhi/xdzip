@@ -493,6 +493,7 @@
     },
     "welcome.recentLoadMore": "Загрузить ещё",
     "welcome.recentClear": "Очистить список",
+    "welcome.recentMissing": "Этот файл больше не существует.",
     "format.group.archives": "Архивы",
     "format.group.compressed-tar": "Сжатые архивы TAR",
     "format.group.compressed-streams": "Сжатые потоки",

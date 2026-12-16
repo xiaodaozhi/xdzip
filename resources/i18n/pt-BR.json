@@ -493,6 +493,7 @@
     },
     "welcome.recentLoadMore": "Carregar mais",
     "welcome.recentClear": "Limpar lista",
+    "welcome.recentMissing": "O arquivo não existe mais.",
     "format.group.archives": "Arquivos compactados",
     "format.group.compressed-tar": "Arquivos TAR compactados",
     "format.group.compressed-streams": "Fluxos compactados",

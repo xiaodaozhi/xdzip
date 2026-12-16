@@ -546,7 +546,7 @@ OperationWindow {
                         objectName: "settingsWallpaperVisibility"
                         Layout.fillWidth: true
                         from: 10
-                        to: 35
+                        to: Theme.wallpaperArchiveVisibilityMaximum
                         stepSize: 1
                         snapMode: Slider.SnapAlways
                         value: AppSettings.wallpaperVisibility

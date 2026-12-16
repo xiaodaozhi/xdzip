@@ -51,7 +51,8 @@ Rectangle {
         return Qt.point(wallpaperOrigin.x + point.x, wallpaperOrigin.y + point.y);
     }
     function wallpaperInk(item, role, centered) {
-        if (!wallpaperActive || wallpaperBackdrop.revision === 0)
+        const backdrop = wallpaperBackdrop;
+        if (!backdrop || backdrop.revision === 0)
             return null;
         const width = Math.min(item.width, item.implicitWidth || item.width);
         // These layout values also invalidate the sample when the controls wrap or move.
@@ -62,7 +63,7 @@ Rectangle {
             : role === "secondary" ? Theme.wallpaperLightTextSecondary : Theme.wallpaperLightText;
         const dark = role === "accent" ? (accent ? accent.dark.accentInk : Theme.wallpaperDarkAccentInk)
             : role === "secondary" ? Theme.wallpaperDarkTextSecondary : Theme.wallpaperDarkText;
-        return wallpaperBackdrop.inkFor(Qt.rect(point.x, point.y, width, item.height), Theme.wallpaperLightText,
+        return backdrop.inkFor(Qt.rect(point.x, point.y, width, item.height), Theme.wallpaperLightText,
                                 Theme.wallpaperDarkText, light, dark, Theme.wallpaperPreferredContrast);
     }
     component WallpaperLabel: Text {
@@ -352,6 +353,8 @@ Rectangle {
     BrowserBusyOverlay {
         id: openingOverlay
         anchors.fill: parent
+        wallpaperBackdrop: root.wallpaperBackdrop
+        wallpaperOffset: root.wallpaperOrigin
         busy: root.busy
         archiveName: root.openingName
         titleLabel: root.waitingForUpdate ? qsTrId("sessions.waitForArchive") : qsTrId("ui.821ffb8cd6a2")

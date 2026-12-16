@@ -473,6 +473,7 @@
     },
     "welcome.recentLoadMore": "載入更多",
     "welcome.recentClear": "清空清單",
+    "welcome.recentMissing": "此檔案已不存在。",
     "format.group.archives": "壓縮檔",
     "format.group.compressed-tar": "壓縮 TAR 封存檔",
     "format.group.compressed-streams": "壓縮串流",

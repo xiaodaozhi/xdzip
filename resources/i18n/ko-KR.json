@@ -473,6 +473,7 @@
     },
     "welcome.recentLoadMore": "더 불러오기",
     "welcome.recentClear": "목록 지우기",
+    "welcome.recentMissing": "이 파일은 더 이상 존재하지 않습니다.",
     "format.group.archives": "압축 파일",
     "format.group.compressed-tar": "압축된 TAR 아카이브",
     "format.group.compressed-streams": "압축 스트림",

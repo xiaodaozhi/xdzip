@@ -222,6 +222,7 @@ for name, palette in [('Light', 'light'), ('Dark', 'dark')]:
         prop = role[0].upper() + role[1:]
         lines.append(f'    readonly property color wallpaper{name}{prop}: "{tokens[palette][role]}"')
 for prop, key in [('GlassTint', 'glass_tint_opacity'), ('GlassDangerInk', 'glass_danger_ink'),
+                  ('ArchiveVisibilityMaximum', 'archive_visibility_maximum'),
                   ('GlassDividerOpacity', 'glass_divider_opacity'),
                   ('CreateTint', 'create_tint_opacity'), ('DropTint', 'drop_tint_opacity'),
                   ('DropBorderWidth', 'drop_border_width'),
