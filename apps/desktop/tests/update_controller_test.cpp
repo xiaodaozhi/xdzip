@@ -170,6 +170,14 @@ class UpdateControllerTest final : public QObject {
     Q_OBJECT
     QTemporaryDir m_profile;
     QList<QUrl> m_openedUrls;
+#ifdef Q_OS_WIN
+    struct StoreQueue final : StoreUpdateSource {
+        int queries = 0;
+        void query() override {
+            ++queries;
+        }
+    };
+#endif
 
   public:
     Q_INVOKABLE void recordUrl(const QUrl &url) {
@@ -312,14 +320,48 @@ class UpdateControllerTest final : public QObject {
         QVERIFY(installUiFont());
     }
 #ifdef Q_OS_WIN
+    void storeDeploymentTracksActivityWithoutOverlappingSlowQueries() {
+        using State = StoreUpdateSource::State;
+        auto queue = std::make_shared<StoreQueue>();
+        QQmlApplicationEngine engine;
+        UiPreferences settings;
+        DesktopIntegration desktop(nullptr, nullptr, &settings, true, [] { return true; });
+        ApplicationSessions sessions(&engine, &settings);
+        sessions.setDesktop(&desktop);
+        QWindow window;
+        window.show();
+        new WindowsStoreUpdate(&sessions, queue);
+        // Deployment can begin before the queue item exists, even while busy.
+        emit queue->deploymentChanged(true);
+        QTRY_COMPARE_WITH_TIMEOUT(queue->queries, 1, 1500);
+        emit queue->checked(State::Missing);
+        QTRY_COMPARE_WITH_TIMEOUT(queue->queries, 2, 3500);
+        emit queue->checked(State::Active);
+        QTRY_COMPARE_WITH_TIMEOUT(queue->queries, 3, 3500);
+        QTest::qWait(2300);
+        QCOMPARE(queue->queries, 3);
+        emit queue->checked(State::Blocked);
+        QTest::qWait(350);
+        QVERIFY(!sessions.isClosing());
+        window.hide();
+        QTRY_COMPARE(queue->queries, 4);
+        emit queue->checked(State::Active);
+        emit queue->deploymentChanged(false);
+        QTRY_COMPARE_WITH_TIMEOUT(queue->queries, 5, 1500);
+        emit queue->checked(State::Missing);
+        QTest::qWait(2350);
+        QCOMPARE(queue->queries, 5);
+        QVERIFY(!sessions.isClosing());
+        emit queue->deploymentChanged(true);
+        QTRY_COMPARE_WITH_TIMEOUT(queue->queries, 6, 1500);
+        emit queue->checked(State::Inactive);
+        QTest::qWait(2350);
+        QCOMPARE(queue->queries, 6);
+        QVERIFY(!sessions.isClosing());
+    }
     void storeWaitsForTrayAndRechecksBeforeQuit() {
-        struct Queue final : StoreUpdateSource {
-            int queries = 0;
-            void query() override {
-                ++queries;
-            }
-        };
-        auto queue = std::make_shared<Queue>();
+        using State = StoreUpdateSource::State;
+        auto queue = std::make_shared<StoreQueue>();
         QQmlApplicationEngine engine;
         engine.load(QUrl("qrc:/xdzip/ui/Browser.qml"));
         QVERIFY(!engine.rootObjects().isEmpty());
@@ -352,41 +394,41 @@ class UpdateControllerTest final : public QObject {
         event.task.status = rust::String("succeeded");
         controller->receive(event);
         QTRY_COMPARE(queue->queries, 1);
-        emit queue->checked(true);
+        emit queue->checked(State::Blocked);
         QTRY_COMPARE(queue->queries, 2);
-        emit queue->checked(false); // Update withdrawn before confirmation.
+        emit queue->checked(State::Inactive); // Update withdrawn before confirmation.
         QTest::qWait(300);
         QVERIFY(!sessions.isClosing());
         emit queue->changed();
         QTRY_COMPARE(queue->queries, 3);
-        emit queue->checked(true);
+        emit queue->checked(State::Blocked);
         QTRY_COMPARE(queue->queries, 4);
         QWindow settingsWindow;
         settingsWindow.show();
-        emit queue->checked(true);
+        emit queue->checked(State::Blocked);
         QTest::qWait(300);
         QVERIFY(!sessions.isClosing());
         settingsWindow.hide();
         QTRY_COMPARE(queue->queries, 5);
         emit queue->changed(); // Invalidate an outstanding positive result.
-        emit queue->checked(true);
+        emit queue->checked(State::Blocked);
         QTRY_COMPARE(queue->queries, 6);
-        emit queue->checked(true);
+        emit queue->checked(State::Blocked);
         QTRY_COMPARE(queue->queries, 7);
         QVERIFY(!sessions.isClosing());
         event.task.id = 32;
         event.task.status = rust::String("running");
         controller->receive(event);
-        emit queue->checked(true);
+        emit queue->checked(State::Blocked);
         QTest::qWait(300);
         QCOMPARE(sessions.activeTaskCount(), 1);
         QVERIFY(!sessions.isClosing());
         event.task.status = rust::String("succeeded");
         controller->receive(event);
         QTRY_COMPARE(queue->queries, 8);
-        emit queue->checked(true);
+        emit queue->checked(State::Blocked);
         QTRY_COMPARE(queue->queries, 9);
-        emit queue->checked(true);
+        emit queue->checked(State::Blocked);
         QTRY_COMPARE(quit.count(), 1);
         QVERIFY(controller->shutdownComplete());
         QVERIFY(install.isEmpty());

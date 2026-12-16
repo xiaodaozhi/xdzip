@@ -1,4 +1,5 @@
 #pragma once
+#include <QDeadlineTimer>
 #include <QObject>
 #include <QTimer>
 #include <memory>
@@ -9,10 +10,13 @@ class ApplicationSessions;
 class StoreUpdateSource : public QObject {
     Q_OBJECT
   public:
+    enum class State { Missing, Active, Blocked, Inactive };
+    Q_ENUM(State)
     virtual void query() = 0;
   signals:
+    void deploymentChanged(bool active);
     void changed();
-    void checked(bool blocked);
+    void checked(State state);
     void unavailable();
 };
 
@@ -25,10 +29,12 @@ class WindowsStoreUpdate final : public QObject {
     void activityChanged();
     void schedule();
     void check();
-    void checked(bool blocked);
+    void checked(StoreUpdateSource::State state);
     ApplicationSessions *m_sessions;
     std::shared_ptr<StoreUpdateSource> m_source;
     QTimer m_poll, m_debounce;
+    QDeadlineTimer m_discovery;
+    bool m_active = false;
     bool m_idle = false, m_checking = false, m_invalidated = false, m_confirming = false;
 };
 
