@@ -20,9 +20,16 @@ pub struct DeflateReader<R> {
 impl<R: Read> DeflateReader<R> {
     /// Restrict reads to the admitted compressed length. This does not grant seek or paths.
     pub fn new(source: R, packed: u64) -> Self {
+        Self::with_inflater(source, packed, Inflate::new())
+    }
+    /// NSIS only. Stored blocks omit the two-byte complement of LEN.
+    pub fn new_nsis(source: R, packed: u64) -> Self {
+        Self::with_inflater(source, packed, Inflate::nsis())
+    }
+    fn with_inflater(source: R, packed: u64, inflater: Inflate) -> Self {
         Self {
             bits: Bits::new(source.take(packed)),
-            inflater: Inflate::new(),
+            inflater,
             packed,
             ended: false,
             failed: false,
@@ -33,25 +40,17 @@ impl<R: Read> DeflateReader<R> {
         if !(8..=15).contains(&bits) {
             return Err(invalid());
         }
-        Ok(Self {
-            bits: Bits::new(source.take(packed)),
-            inflater: Inflate::with_window(1 << bits, false),
+        Ok(Self::with_inflater(
+            source,
             packed,
-            ended: false,
-            failed: false,
-        })
+            Inflate::with_window(1 << bits, false),
+        ))
     }
     /// Decode the enhanced 64 KiB Deflate profile with the shared state machine.
     /// Only window/distance admission and length code 285 differ from RFC 1951.
     /// This does not enable Deflate64 in ZIP or grant container capabilities.
     pub fn new_deflate64(source: R, packed: u64) -> Self {
-        Self {
-            bits: Bits::new(source.take(packed)),
-            inflater: Inflate::with_mode(true),
-            packed,
-            ended: false,
-            failed: false,
-        }
+        Self::with_inflater(source, packed, Inflate::with_mode(true))
     }
     /// Start an independent raw stream with an admitted chronological dictionary.
     /// Dictionary bytes are history, never emitted output. The container must
@@ -183,6 +182,28 @@ impl<W: Write> Write for DeflateWriter<W> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn omitted_nlen_is_exclusive_to_nsis() {
+        let packed = &[1, 3, 0, 42, 43, 44][..];
+        let len = packed.len() as u64;
+        for mut reader in [
+            DeflateReader::new(packed, len),
+            DeflateReader::new_deflate64(packed, len),
+            DeflateReader::with_window_bits(packed, len, 15).unwrap(),
+        ] {
+            assert!(reader.read_to_end(&mut Vec::new()).is_err());
+        }
+        let mut out = Vec::new();
+        DeflateReader::new_nsis(packed, len)
+            .read_to_end(&mut out)
+            .unwrap();
+        assert_eq!(out, [42, 43, 44]);
+        assert!(
+            DeflateReader::new_nsis(packed, len - 1)
+                .read_to_end(&mut Vec::new())
+                .is_err()
+        );
+    }
     #[test]
     fn preset_history_is_not_output_and_admits_the_full_rfc_distance() {
         // RFC 1951 fixed tree: length 3, distance 32768, then EOB. This wire

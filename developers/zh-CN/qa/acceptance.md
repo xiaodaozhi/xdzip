@@ -611,6 +611,8 @@ Windows、Linux 及其他非 macOS 平台的托盘须在支持的显示尺寸下
 
 **FORMAT-NSIS：** 核对 PE 外层、节表、对齐的 firstheader、物理范围与安装包 CRC，覆盖头部解码长度大于安装包归档数据的情况。用完整的 NSIS 3 Unicode 安装包验证 Store、Deflate、BZip2 和 LZMA，包括固实配置和无 CRC 配置。核对普通文件的准确字节、`$INSTDIR` 下的名称、物理重复条目和来源快照。CRC 错误、范围重叠或尺寸畸形须在发布前失败。不支持的布局仍须可查看元数据。通过文件选择器或 CLI 打开，测试不执行 PE stub、包内文件、脚本或插件。详见 [NSIS 资料](../../../docs/zh-CN/engineering/wim-msi-installer-format-sources.md)。
 
+验证 NSIS 分块头、独立文件和固实流中带或不带 NLEN 的 Deflate 未压缩块，其他格式仍须校验 NLEN。覆盖包内目录 `$EXEDIR`、`$TEMP` 和 `$PLUGINSDIR`、未解析变量、拒绝路径穿越、重复指令及存储与解码成员共用的 128 MiB 上限。
+
 **FORMAT-M10-SOURCE-GATES：** DAA、ISZ、ZPAQ、BOND、J2J 永久排除，必须保持未登记状态。已准入的 PEA 配置及另行授权的扩展必须记录权威规范、不可变参考版本或内容哈希、适用许可、完整可再分发夹具矩阵和有界净室能力契约。公开扩展名列表、GPL 参考可执行文件、只有头部的样本或只有 Store 的样本都不能授予探测或载荷权限。阻塞和未确认候选继续不进入 runtime、CLI、MIME 和关联消费者。详见 [M10 候选格式资料和许可门槛](../../../docs/zh-CN/engineering/disk-image-archive-format-sources.md)。
 
 **FORMAT-ISO-CREATE：** CLI 与桌面创建单卷 ISO9660 + Joliet 数据映像，覆盖精确名称、嵌套和空目录、空文件及跨扇区数据。独立读取两套命名空间并比较文件字节。不可表示名称、深度／尺寸限制和非法参数不得产生最终文件；覆盖源变更、取消、输出错误与同名保留。

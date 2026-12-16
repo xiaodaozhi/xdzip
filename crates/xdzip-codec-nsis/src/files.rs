@@ -19,12 +19,12 @@ const COMPRESSED: u32 = 1 << 31;
 const ENTRY_SIZE: usize = 28;
 const SET_OUT_PATH: u32 = 11;
 const FILE: u32 = 20;
-const INSTDIR: [u16; 2] = [3, 0x8095];
 
 pub(super) struct Files {
     pub(super) rows: Vec<Entry>,
     contents: Vec<Range<usize>>,
-    bytes: Vec<u8>,
+    decoded: Vec<u8>,
+    stored: Vec<u8>,
 }
 
 impl PayloadReader for Files {
@@ -41,7 +41,12 @@ impl PayloadReader for Files {
         if &self.rows[index] != entry {
             return Err(DecodeError::Integrity);
         }
-        for chunk in self.bytes[self.contents[index].clone()].chunks(64 * 1024) {
+        let buffer = if entry.method == Codec::Store as u16 {
+            &self.stored
+        } else {
+            &self.decoded
+        };
+        for chunk in buffer[self.contents[index].clone()].chunks(64 * 1024) {
             control.check().map_err(decode_error)?;
             sink.write_chunk(chunk)?;
         }
@@ -128,15 +133,32 @@ fn read_index(
     if header.len() != expected {
         return Err(ScanError::Invalid);
     }
-    match collect(&header, &mut payload, control, limits) {
-        Ok((rows, contents, bytes)) if !rows.is_empty() => Ok(Some(Files {
-            rows,
-            contents,
-            bytes,
-        })),
-        Ok(_) => Ok(None),
-        Err(error) => Err(error),
+    let (rows, mut contents, decoded) = collect(&header, &mut payload, control, limits)?;
+    if rows.is_empty() {
+        return Ok(None);
     }
+    // Stored ranges are relative to the tail after the split header. Keep the
+    // verified input allocation only when it backs a member.
+    let mut stored = Vec::new();
+    if let Payload::Split(tail) = payload {
+        let base = length - footer as usize - tail.len();
+        let mut used = false;
+        for (row, range) in rows.iter().zip(&mut contents) {
+            if row.method == Codec::Store as u16 {
+                *range = base + range.start..base + range.end;
+                used = true;
+            }
+        }
+        if used {
+            stored = data;
+        }
+    }
+    Ok(Some(Files {
+        rows,
+        contents,
+        decoded,
+        stored,
+    }))
 }
 
 enum Payload<'a> {
@@ -229,8 +251,16 @@ impl Codec {
         control: &Cancellation,
     ) -> Result<(), ScanError> {
         let span = bytes.len() as u64;
-        let mut reader: Box<dyn Read> = match self {
-            Self::Deflate => Box::new(DeflateReader::new(bytes, span)),
+        let reader: Box<dyn Read> = match self {
+            Self::Deflate => {
+                let start = out.len();
+                let standard = DeflateReader::new(bytes, span);
+                match Self::drain(standard, out, limit, control) {
+                    Err(ScanError::Invalid) => out.truncate(start),
+                    result => return result,
+                }
+                Box::new(DeflateReader::new_nsis(bytes, span))
+            }
             Self::Bzip2 => {
                 Box::new(Bzip2Reader::new_nsis(bytes, span, DECODER_MEMORY).map_err(codec_error)?)
             }
@@ -243,6 +273,15 @@ impl Codec {
             }
             Self::Store => Box::new(bytes),
         };
+        Self::drain(reader, out, limit, control)
+    }
+
+    fn drain(
+        mut reader: impl Read,
+        out: &mut Vec<u8>,
+        limit: usize,
+        control: &Cancellation,
+    ) -> Result<(), ScanError> {
         let mut buffer = [0; 16 * 1024];
         loop {
             control.check()?;
@@ -269,6 +308,7 @@ struct Frame {
 fn frame(
     payload: &Payload<'_>,
     decoded: &mut Vec<u8>,
+    decoded_limit: &mut usize,
     prior: &BTreeMap<usize, Frame>,
     offset: usize,
     control: &Cancellation,
@@ -299,14 +339,23 @@ fn frame(
             packed: 0,
             codec,
         }),
+        None if !block.compressed => {
+            // Each distinct stored frame still consumes the shared output budget.
+            *decoded_limit = decoded_limit
+                .checked_sub(block.bytes.len())
+                .filter(|&limit| limit >= decoded.len())
+                .ok_or(ScanError::Limit)?;
+            Ok(Frame {
+                content: offset + 4..block.end,
+                wire_end,
+                packed: block.bytes.len(),
+                codec: Codec::Store,
+            })
+        }
         None => {
-            let codec = if block.compressed {
-                Codec::of(block.bytes)?
-            } else {
-                Codec::Store
-            };
+            let codec = Codec::of(block.bytes)?;
             let start = decoded.len();
-            codec.decode(block.bytes, decoded, MAX_DATA, control)?;
+            codec.decode(block.bytes, decoded, *decoded_limit, control)?;
             Ok(Frame {
                 content: start..decoded.len(),
                 wire_end,
@@ -346,6 +395,7 @@ fn collect(
     let mut rows = Vec::new();
     let mut contents = Vec::new();
     let mut decoded = Vec::new();
+    let mut decoded_limit = MAX_DATA;
     let mut frames = BTreeMap::<usize, Frame>::new();
     let mut name_bytes = limits.total_name_bytes;
     let mut display_bytes = limits.display_name_bytes;
@@ -353,7 +403,10 @@ fn collect(
         control.check()?;
         match word(command, 0)? {
             SET_OUT_PATH if word(command, 8)? == 1 => {
-                output_prefix = name_at(names, word(command, 4)?)?.and_then(|name| rooted(&name));
+                output_prefix = match name_at(names, word(command, 4)?)? {
+                    Some(name) => rooted(&name)?,
+                    None => None,
+                };
             }
             FILE => {
                 let id =
@@ -375,7 +428,14 @@ fn collect(
                     .ok_or(ScanError::Limit)?;
                 let offset = word(command, 12)? as usize;
                 if !frames.contains_key(&offset) {
-                    let file = frame(payload, &mut decoded, &frames, offset, control)?;
+                    let file = frame(
+                        payload,
+                        &mut decoded,
+                        &mut decoded_limit,
+                        &frames,
+                        offset,
+                        control,
+                    )?;
                     frames.insert(offset, file);
                 }
                 let file = &frames[&offset];
@@ -433,7 +493,10 @@ fn name_at(strings: &[u8], index: u32) -> Result<Option<Vec<u16>>, ScanError> {
 }
 
 fn literal(units: &[u16]) -> Option<String> {
-    if units.iter().any(|&unit| unit <= 4) {
+    if units
+        .iter()
+        .any(|&unit| matches!(unit, 0..=4 | 0xe000..=0xe003))
+    {
         return None;
     }
     String::from_utf16(units)
@@ -441,17 +504,46 @@ fn literal(units: &[u16]) -> Option<String> {
         .map(|value| value.replace('\\', "/"))
 }
 
-fn rooted(units: &[u16]) -> Option<String> {
-    let suffix = units.strip_prefix(&INSTDIR)?;
-    if suffix.is_empty() {
-        return Some(String::new());
+fn rooted(units: &[u16]) -> Result<Option<String>, ScanError> {
+    const SEPARATOR: u16 = b'\\' as u16;
+    // Only fixed directory identifiers have a static archive representation.
+    // NSIS 3 packs two 7-bit chunks, older Unicode strings use a tagged word.
+    let (variable, tail) = match units {
+        [3, code, tail @ ..] if code & 0x8080 == 0x8080 => {
+            ((code & 0x7f) | ((code & 0x7f00) >> 1), tail)
+        }
+        [0xe001, code, tail @ ..] if code & 0x8000 != 0 => (code & 0x7fff, tail),
+        _ => return Ok(None),
+    };
+    let root = match variable {
+        21 => "",
+        23 => "$EXEDIR",
+        25 => "$TEMP",
+        26 => "$PLUGINSDIR",
+        _ => return Ok(None),
+    };
+    match tail {
+        [] | [SEPARATOR] => Ok(Some(root.to_owned())),
+        [SEPARATOR, rest @ ..] => {
+            let Some(path) = literal(rest) else {
+                return Ok(None);
+            };
+            if archive_components(path.as_bytes(), false).is_none() {
+                return Err(ScanError::Invalid);
+            }
+            Ok(Some(if root.is_empty() {
+                path
+            } else {
+                format!("{root}/{path}")
+            }))
+        }
+        _ => Ok(None),
     }
-    literal(suffix.strip_prefix(&[b'\\' as u16])?)
 }
 
 fn member_name(units: &[u16], directory: Option<&str>, id: EntryId) -> Result<String, ScanError> {
-    if units.starts_with(&INSTDIR) {
-        return rooted(units).ok_or(ScanError::Invalid);
+    if let Some(path) = rooted(units)? {
+        return Ok(path);
     }
     let Some(name) = literal(units) else {
         return Ok(format!("NSIS/entries/{}.bin", id.get()));
@@ -479,5 +571,189 @@ fn codec_error(error: std::io::Error) -> ScanError {
         std::io::ErrorKind::OutOfMemory => ScanError::Limit,
         std::io::ErrorKind::Unsupported => ScanError::Unsupported,
         _ => ScanError::Invalid,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn split_and_solid_frames_preserve_each_file_instruction() {
+        struct Sink(Vec<u8>);
+        impl DecodedSink for Sink {
+            fn write_chunk(&mut self, bytes: &[u8]) -> Result<(), DecodeError> {
+                self.0.extend_from_slice(bytes);
+                Ok(())
+            }
+        }
+        fn put(bytes: &mut [u8], at: usize, value: u32) {
+            bytes[at..at + 4].copy_from_slice(&value.to_le_bytes());
+        }
+        fn compressed(plain: &[u8]) -> Vec<u8> {
+            let mut block = vec![1];
+            block.extend(u16::try_from(plain.len()).unwrap().to_le_bytes());
+            block.extend(plain);
+            block
+        }
+        let mut header = vec![0; 68 + 4 * ENTRY_SIZE];
+        let strings = header.len() as u32;
+        for unit in [0u16, 3, 0x8099, 0, 97, 0, 98, 0] {
+            header.extend(unit.to_le_bytes());
+        }
+        let size = header.len() as u32;
+        for (at, value) in [(20, 68), (24, 4), (28, strings), (36, size)] {
+            put(&mut header, at, value);
+        }
+        put(&mut header, 68, SET_OUT_PATH);
+        put(&mut header, 72, 1);
+        put(&mut header, 76, 1);
+        for (i, name, offset) in [(1, 4, 0), (2, 4, 0), (3, 6, 7)] {
+            let at = 68 + i * ENTRY_SIZE;
+            put(&mut header, at, FILE);
+            put(&mut header, at + 8, name);
+            put(&mut header, at + 12, offset);
+        }
+        let control = Cancellation::default();
+        for solid in [false, true] {
+            let mut body = if solid {
+                [size.to_le_bytes().as_slice(), &header].concat()
+            } else {
+                let block = compressed(&header);
+                let len = COMPRESSED | block.len() as u32;
+                [len.to_le_bytes().as_slice(), &block].concat()
+            };
+            body.extend(b"\x03\0\0\0abc");
+            if solid {
+                body.extend(b"\x02\0\0\0de");
+                body = compressed(&body);
+            } else {
+                body.extend((COMPRESSED | 5).to_le_bytes());
+                body.extend(compressed(b"de"));
+            }
+            let first = FirstHeader {
+                flags: 4,
+                offset: 512,
+                header_length: size,
+                following_length: FIRSTHEADER_SIZE as u32 + body.len() as u32,
+            };
+            let mut bytes = vec![0; 512 + FIRSTHEADER_SIZE];
+            bytes.extend(body);
+            let mut input = std::io::Cursor::new(bytes);
+            let mut files = read(&mut input, &control, ScanLimits::default(), first)
+                .unwrap()
+                .unwrap();
+            assert_eq!(files.rows.len(), 3);
+            if !solid {
+                assert_eq!(files.decoded, b"de");
+                assert_eq!(files.contents[0], files.contents[1]);
+            }
+            for (i, row) in files.rows.clone().iter().enumerate() {
+                assert_eq!(row.id.get(), i as u64 + 1);
+                assert_eq!(row.display_name, if i < 2 { "$TEMP/a" } else { "$TEMP/b" });
+                let mut sink = Sink(Vec::new());
+                files.decode(row, &mut sink, &control).unwrap();
+                assert_eq!(sink.0, if i < 2 { &b"abc"[..] } else { b"de" });
+                let mut changed = row.clone();
+                changed.size += 1;
+                assert_eq!(
+                    files.decode(&changed, &mut sink, &control),
+                    Err(DecodeError::Integrity)
+                );
+            }
+            let limits = ScanLimits {
+                read_bytes: u64::from(first.following_length) - 1,
+                ..Default::default()
+            };
+            assert!(read(&mut input, &control, limits, first).unwrap().is_none());
+        }
+    }
+
+    #[test]
+    fn stored_and_compressed_frames_share_the_output_limit() {
+        let blocks = Payload::Split(b"\x03\0\0\0abc\x05\0\0\x80\x01\x02\0de");
+        for offsets in [[0, 7], [7, 0]] {
+            let mut limit = 4;
+            let mut bytes = Vec::new();
+            let frames = BTreeMap::new();
+            let control = Cancellation::default();
+            frame(
+                &blocks, &mut bytes, &mut limit, &frames, offsets[0], &control,
+            )
+            .unwrap();
+            assert!(matches!(
+                frame(
+                    &blocks, &mut bytes, &mut limit, &frames, offsets[1], &control
+                ),
+                Err(ScanError::Limit)
+            ));
+        }
+    }
+
+    #[test]
+    fn deflate_handles_both_stored_layouts_and_preserves_prior_output() {
+        let control = Cancellation::default();
+        for stream in [&[1, 3, 0, 0xfc, 0xff, 1, 2, 3][..], &[1, 3, 0, 1, 2, 3]] {
+            let mut out = vec![42];
+            Codec::Deflate
+                .decode(stream, &mut out, 4, &control)
+                .unwrap();
+            assert_eq!(out, [42, 1, 2, 3]);
+            assert_eq!(
+                Codec::Deflate.decode(stream, &mut Vec::new(), 2, &control),
+                Err(ScanError::Limit)
+            );
+            let mut extra = stream.to_vec();
+            extra.push(0);
+            assert_eq!(
+                Codec::Deflate.decode(&extra, &mut Vec::new(), 10, &control),
+                Err(ScanError::Invalid)
+            );
+        }
+        let mut stream = vec![0, 0, 0x40, 0xff, 0xbf];
+        // The first two bytes mimic NLEN. Standard decoding emits a full buffer
+        // before the following block reveals the different framing.
+        stream.resize(3 + 16384, 7);
+        stream.extend([1, 3, 0, 1, 0, 8]);
+        let mut out = vec![42];
+        Codec::Deflate
+            .decode(&stream, &mut out, 16388, &control)
+            .unwrap();
+        assert_eq!(out.len(), 16388);
+        assert_eq!(&out[..4], &[42, 0xff, 0xbf, 7]);
+        assert_eq!(out.last(), Some(&8));
+        control.cancel();
+        assert_eq!(
+            Codec::Deflate.decode(&stream, &mut Vec::new(), MAX_DATA, &control),
+            Err(ScanError::Cancelled)
+        );
+    }
+
+    #[test]
+    fn static_roots_are_archive_names_only() {
+        let id = EntryId::try_from(1u64).unwrap();
+        for (index, path) in [
+            (21, "a"),
+            (23, "$EXEDIR/a"),
+            (25, "$TEMP/a"),
+            (26, "$PLUGINSDIR/a"),
+        ] {
+            for prefix in [[3, 0x8080 | index], [0xe001, 0x8000 | index]] {
+                let mut name = prefix.to_vec();
+                name.extend("\\a".encode_utf16());
+                assert_eq!(member_name(&name, Some("unused"), id).unwrap(), path);
+            }
+        }
+        assert_eq!(
+            member_name(&[3, 0x8096], None, id).unwrap(),
+            "NSIS/entries/1.bin"
+        );
+        assert_eq!(
+            member_name(&[0xe001, 0x8016], None, id).unwrap(),
+            "NSIS/entries/1.bin"
+        );
+        let mut unsafe_name = vec![3, 0x8099];
+        unsafe_name.extend("\\..\\x".encode_utf16());
+        assert_eq!(member_name(&unsafe_name, None, id), Err(ScanError::Invalid));
     }
 }

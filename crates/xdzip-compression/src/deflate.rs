@@ -241,6 +241,7 @@ pub(crate) struct Inflate {
     last: bool,
     history: Box<[u8]>,
     deflate64: bool,
+    omit_nlen: bool,
     position: usize,
     available: usize,
     distance: usize,
@@ -249,6 +250,12 @@ pub(crate) struct Inflate {
 impl Inflate {
     pub(crate) fn new() -> Self {
         Self::with_mode(false)
+    }
+    pub(crate) fn nsis() -> Self {
+        Self {
+            omit_nlen: true,
+            ..Self::new()
+        }
     }
     pub(crate) fn with_mode(deflate64: bool) -> Self {
         Self::with_window(if deflate64 { 65536 } else { 32768 }, deflate64)
@@ -259,6 +266,7 @@ impl Inflate {
             last: false,
             history: vec![0; window].into_boxed_slice(),
             deflate64,
+            omit_nlen: false,
             position: 0,
             available: 0,
             distance: 0,
@@ -307,7 +315,7 @@ impl Inflate {
                         0 => {
                             bits.align();
                             let length = bits.get(16)?;
-                            if bits.get(16)? != length ^ 65535 {
+                            if !self.omit_nlen && bits.get(16)? != length ^ 65535 {
                                 return Err(invalid());
                             }
                             Block::Stored(length as usize)
