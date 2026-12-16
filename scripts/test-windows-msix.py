@@ -21,6 +21,21 @@ spec.loader.exec_module(msix)
 
 
 class MsixTests(unittest.TestCase):
+    def test_only_store_defers_updates_while_in_use(self):
+        for channel in ('store', 'sideload'):
+            root = ET.fromstring(msix.manifest('xdzip.Test', 'CN=test', 28, 'xdzip', channel))
+            props = root.find(msix.tag(msix.NS, 'Properties'))
+            tag = msix.tag(msix.UAP17, 'UpdateWhileInUse')
+            self.assertEqual('uap17' in root.get('IgnorableNamespaces').split(), channel == 'store')
+            if channel == 'store':
+                self.assertEqual(props.findtext(tag), 'defer')
+                props.find(tag).text = 'allow'
+            else:
+                self.assertIsNone(props.find(tag))
+                ET.SubElement(props, tag).text = 'defer'
+            with self.assertRaisesRegex(ValueError, 'update deferral'):
+                msix.verify_manifest(root, channel)
+
     def test_associations_declare_format_icons_in_both_channels(self):
         for channel in ('store', 'sideload'):
             root = ET.fromstring(msix.manifest('xdzip.Test', 'CN=test', 28, 'xdzip', channel))

@@ -176,8 +176,13 @@ target_link_libraries(xdzip-desktop-session
     PUBLIC xdzip-reader-rust Qt6::Widgets Qt6::Network Qt6::Quick
     PRIVATE xdzip-ui-resources ${CMAKE_DL_LIBS})
 if(WIN32)
-    target_sources(xdzip-desktop-session PRIVATE NativeExportWindows.cpp)
-    target_link_libraries(xdzip-desktop-session PRIVATE ole32 shell32 shlwapi)
+    # Only the SDK C++/WinRT probe requires standard coroutine support.
+    add_library(xdzip-store-probe OBJECT WindowsStoreProbe.cpp WindowsStoreRegistration.h)
+    target_compile_features(xdzip-store-probe PRIVATE cxx_std_20)
+    target_link_libraries(xdzip-store-probe PRIVATE Qt6::Core)
+    target_sources(xdzip-desktop-session PRIVATE NativeExportWindows.cpp
+        WindowsStoreUpdate.h WindowsStoreUpdate.cpp)
+    target_link_libraries(xdzip-desktop-session PRIVATE xdzip-store-probe ole32 shell32 shlwapi windowsapp)
 elseif(APPLE)
     enable_language(OBJCXX)
     target_sources(xdzip-desktop-session PRIVATE MacTitlebar.mm MacWindowActivation.mm MacQuitMenu.mm NativeExportMac.mm MacArchiveLocation.h MacArchiveLocation.mm)

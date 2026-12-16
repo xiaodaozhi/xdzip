@@ -818,7 +818,7 @@ void ApplicationSessions::requestRestart() {
     m_restart = true;
     requestQuit();
 }
-bool ApplicationSessions::prepareForUpdate() {
+bool ApplicationSessions::canPrepareForUpdate() const {
     if (m_quitting || activeTaskCount() || QApplication::activeModalWidget() ||
         QGuiApplication::modalWindow())
         return false;
@@ -831,6 +831,41 @@ bool ApplicationSessions::prepareForUpdate() {
             for (const auto *document : session->controller->entryDocuments())
                 if (document->dirty() || document->busy())
                     return false;
+    return true;
+}
+
+#ifdef Q_OS_WIN
+bool ApplicationSessions::idleForStoreUpdate() const {
+    if (!shellTrayAvailable() || m_desktop->trayInteraction() || m_wait || m_restart ||
+        m_quitDecisionPending || m_afterEntryClose || m_pendingOpenDrainScheduled ||
+        QApplication::activePopupWidget() || !canPrepareForUpdate())
+        return false;
+    // Includes minimized windows, standalone tray settings and task dialogs.
+    for (auto *window : QGuiApplication::topLevelWindows())
+        if (window->isVisible())
+            return false;
+    for (const auto &session : m_sessions)
+        if (!session->pendingPath.isEmpty() ||
+            (session->controller &&
+             (session->controller->busy() || session->controller->nativeDragActive())))
+            return false;
+    return true;
+}
+
+bool ApplicationSessions::quitForStoreUpdate() {
+    if (!idleForStoreUpdate())
+        return false;
+    // The Store owns installation. Close IPC and join through normal quit, without
+    // entering the standalone installer's readyForUpdate handoff.
+    cancelPendingActivation();
+    confirmQuit(false);
+    return true;
+}
+#endif
+
+bool ApplicationSessions::prepareForUpdate() {
+    if (!canPrepareForUpdate())
+        return false;
     m_updatePending = true;
     m_restart = false;
     m_quitting = true;

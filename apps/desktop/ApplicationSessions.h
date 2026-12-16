@@ -54,6 +54,10 @@ class ApplicationSessions final : public QObject {
     // Called only after an update provider has prepared its installation handoff.
     // Busy tasks are never cancelled implicitly for an update.
     bool prepareForUpdate();
+#ifdef Q_OS_WIN
+    bool idleForStoreUpdate() const;
+    bool quitForStoreUpdate();
+#endif
     bool updatePending() const {
         return m_updatePending;
     }
@@ -122,6 +126,7 @@ class ApplicationSessions final : public QObject {
     bool deferEntryWindowClose(const std::vector<Session *> &sessions, std::function<void()> retry);
     void continueEntryWindowClose(bool accepted);
     void checkQuit();
+    bool canPrepareForUpdate() const;
     void setQuitDecisionPending(bool pending) {
         if (m_quitDecisionPending == pending)
             return;

@@ -14,7 +14,7 @@ import hashlib
 from association_types import WINDOWS_ICONS
 from deployment_audit import digest
 from installer_payload import verify_payload
-from msix_shell_policy import COM, D4, D5, D9, CLASSIC_STORE, CLASSIC_SIDELOAD, MODERN, marker, verify_manifest
+from msix_shell_policy import COM, D4, D5, D9, UAP17, CLASSIC_STORE, CLASSIC_SIDELOAD, MODERN, marker, verify_manifest
 from msix_icon_assets import (POLICY, ROOT as ICON_ROOT, association_logo,
                               prepare_associations, verify_manifest_icons, verify_package_icons)
 from packaging_languages import packaging_catalogs, packaging_languages
@@ -26,6 +26,7 @@ UAP = 'http://schemas.microsoft.com/appx/manifest/uap/windows10'
 RESCAP = 'http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities'
 ET.register_namespace('', NS)
 ET.register_namespace('uap', UAP)
+ET.register_namespace('uap17', UAP17)
 ET.register_namespace('rescap', RESCAP)
 for prefix, uri in [('com', COM), ('desktop4', D4), ('desktop5', D5), ('desktop9', D9)]:
     ET.register_namespace(prefix, uri)
@@ -48,13 +49,15 @@ def manifest(name, publisher, build, publisher_display_name, channel='sideload',
         raise ValueError('Invalid publisher display name')
     if type(build) is not int or not 1 <= build <= 65535:
         raise ValueError('Product build must fit the MSIX version')
-    package = ET.Element(tag(NS, 'Package'), {'IgnorableNamespaces': 'uap rescap com' + (' desktop4 desktop5' if channel == 'store' else ' desktop9')})
+    package = ET.Element(tag(NS, 'Package'), {'IgnorableNamespaces': 'uap rescap com' + (' desktop4 desktop5 uap17' if channel == 'store' else ' desktop9')})
     ET.SubElement(package, tag(NS, 'Identity'), Name=name, Publisher=publisher,
                   Version=f'1.0.{build}.0', ProcessorArchitecture='x64')
     props = ET.SubElement(package, tag(NS, 'Properties'))
     ET.SubElement(props, tag(NS, 'DisplayName')).text = 'xdzip'
     ET.SubElement(props, tag(NS, 'PublisherDisplayName')).text = publisher_display_name
     ET.SubElement(props, tag(NS, 'Logo')).text = 'Assets\\logo50.png'
+    if channel == 'store':
+        ET.SubElement(props, tag(UAP17, 'UpdateWhileInUse')).text = 'defer'
     deps = ET.SubElement(package, tag(NS, 'Dependencies'))
     ET.SubElement(deps, tag(NS, 'TargetDeviceFamily'), Name='Windows.Desktop',
                   MinVersion='10.0.19045.0', MaxVersionTested='10.0.22621.1555')

@@ -10,6 +10,10 @@
 #include "UpdateController.h"
 #include "UpdateNetwork.h"
 #include "UpdateProbeDiagnostics.h"
+#ifdef Q_OS_WIN
+#include "DesktopIntegration.h"
+#include "WindowsStoreUpdate.h"
+#endif
 #include <QNetworkProxyFactory>
 #ifdef Q_OS_MACOS
 #include "MacUpdateProvider.h"
@@ -307,6 +311,90 @@ class UpdateControllerTest final : public QObject {
         QVERIFY(initializeUiText());
         QVERIFY(installUiFont());
     }
+#ifdef Q_OS_WIN
+    void storeWaitsForTrayAndRechecksBeforeQuit() {
+        struct Queue final : StoreUpdateSource {
+            int queries = 0;
+            void query() override {
+                ++queries;
+            }
+        };
+        auto queue = std::make_shared<Queue>();
+        QQmlApplicationEngine engine;
+        engine.load(QUrl("qrc:/xdzip/ui/Browser.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        auto *settings = engine.singletonInstance<UiPreferences *>("Xdzip.Settings", "AppSettings");
+        auto *controller = window->findChild<BrowserController *>();
+        DesktopIntegration desktop(window, controller, settings, true, [] { return true; });
+        ApplicationSessions sessions(&engine, settings);
+        sessions.adopt(window);
+        sessions.setDesktop(&desktop);
+        QSignalSpy quit(&sessions, &ApplicationSessions::readyToQuit);
+        QSignalSpy install(&sessions, &ApplicationSessions::readyForUpdate);
+        new WindowsStoreUpdate(&sessions, queue);
+        QTRY_VERIFY(controller->runtimeAvailable());
+        QVERIFY(window->isVisible());
+        QVERIFY(!sessions.quitForStoreUpdate());
+        window->showMinimized();
+        QVERIFY(!sessions.quitForStoreUpdate());
+        xdzip::reader::Event event{};
+        event.kind = xdzip::reader::EventKind::TaskUpdate;
+        event.task.id = 31;
+        event.task.kind = rust::String("check");
+        event.task.status = rust::String("waiting_password");
+        controller->receive(event);
+        sessions.closeWindow(window);
+        QVERIFY(!window->isVisible());
+        QVERIFY(!sessions.quitForStoreUpdate());
+        QCOMPARE(sessions.activeTaskCount(), 1);
+        QCOMPARE(queue->queries, 0);
+        event.task.status = rust::String("succeeded");
+        controller->receive(event);
+        QTRY_COMPARE(queue->queries, 1);
+        emit queue->checked(true);
+        QTRY_COMPARE(queue->queries, 2);
+        emit queue->checked(false); // Update withdrawn before confirmation.
+        QTest::qWait(300);
+        QVERIFY(!sessions.isClosing());
+        emit queue->changed();
+        QTRY_COMPARE(queue->queries, 3);
+        emit queue->checked(true);
+        QTRY_COMPARE(queue->queries, 4);
+        QWindow settingsWindow;
+        settingsWindow.show();
+        emit queue->checked(true);
+        QTest::qWait(300);
+        QVERIFY(!sessions.isClosing());
+        settingsWindow.hide();
+        QTRY_COMPARE(queue->queries, 5);
+        emit queue->changed(); // Invalidate an outstanding positive result.
+        emit queue->checked(true);
+        QTRY_COMPARE(queue->queries, 6);
+        emit queue->checked(true);
+        QTRY_COMPARE(queue->queries, 7);
+        QVERIFY(!sessions.isClosing());
+        event.task.id = 32;
+        event.task.status = rust::String("running");
+        controller->receive(event);
+        emit queue->checked(true);
+        QTest::qWait(300);
+        QCOMPARE(sessions.activeTaskCount(), 1);
+        QVERIFY(!sessions.isClosing());
+        event.task.status = rust::String("succeeded");
+        controller->receive(event);
+        QTRY_COMPARE(queue->queries, 8);
+        emit queue->checked(true);
+        QTRY_COMPARE(queue->queries, 9);
+        emit queue->checked(true);
+        QTRY_COMPARE(quit.count(), 1);
+        QVERIFY(controller->shutdownComplete());
+        QVERIFY(install.isEmpty());
+        QVERIFY(!sessions.restartRequested());
+        QVERIFY(!sessions.updatePending());
+        QVERIFY(!sessions.quitForStoreUpdate());
+    }
+#endif
     void updateBarrierKeepsTasksAndWaitsForEveryRuntimeJoin() {
         QQmlApplicationEngine engine;
         engine.load(QUrl("qrc:/xdzip/ui/Browser.qml"));

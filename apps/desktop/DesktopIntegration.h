@@ -33,6 +33,9 @@ class DesktopIntegration final : public QObject {
     bool trayAvailable() const {
         return m_available;
     }
+    bool trayInteraction() const {
+        return m_trayInteraction;
+    }
     Q_INVOKABLE void restore();
     void hideToTray() {
         hideWindows();

@@ -21,6 +21,9 @@
 #include "UiPreferences.h"
 #include "UiText.h"
 #include "UpdateController.h"
+#ifdef Q_OS_WIN
+#include "WindowsStoreUpdate.h"
+#endif
 #include <QUuid>
 #ifdef Q_OS_LINUX
 #include "UpdateProbeDiagnostics.h"
@@ -424,6 +427,10 @@ int main(int argc, char *argv[]) {
             installShellProbe(sessions.get(), shellProbe);
         instance.attachShell(
             [&](const QJsonObject &request) { return sessions->shellAction(request); });
+#ifdef Q_OS_WIN
+        if (BuildInfo::packaged())
+            watchWindowsStoreUpdates(sessions.get());
+#endif
     }
     std::unique_ptr<DesktopProbe> probe;
 #ifdef XDZIP_NATIVE_MAC_UPDATE_FIXTURE
