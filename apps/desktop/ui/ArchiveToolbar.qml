@@ -30,6 +30,8 @@ Rectangle {
     property string filenameEncoding: ""
     signal filenameEncodingRequested(string encoding)
     property bool preserveActionAppearance: false
+    property bool wallpaperGlass: false
+    readonly property color dividerColor: wallpaperGlass ? Theme.wallpaperGlassBorder : Theme.border
     function focusMore() { moreButton.forceActiveFocus(Qt.OtherFocusReason); }
     signal recentArchiveRequested(string path)
     signal revealRequested
@@ -183,9 +185,10 @@ Rectangle {
                 onClicked: root.newRequested()
             }
             Rectangle {
+                objectName: "archiveToolbarGroupDivider"
                 Layout.preferredWidth: 1
                 Layout.preferredHeight: Theme.mainToolbarIconSize
-                color: Theme.border
+                color: root.dividerColor
                 Layout.leftMargin: Theme.mainToolbarActionInset
                 Layout.rightMargin: Theme.mainToolbarSeparatorGap
             }
@@ -426,9 +429,10 @@ Rectangle {
         }
     }
     Rectangle {
+        objectName: "archiveToolbarDivider"
         anchors.bottom: parent.bottom
         width: parent.width
         height: 1
-        color: Theme.border
+        color: root.dividerColor
     }
 }

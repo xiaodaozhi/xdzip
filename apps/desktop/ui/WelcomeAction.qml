@@ -93,7 +93,8 @@ Button {
         readonly property color surface: !root.enabled ? Theme.accentDisabled : root.primary ? (root.down ? Theme.accentPressed : root.hovered ? Theme.accentHover : Theme.accent) : root.down ? Theme.selection : root.hovered ? Theme.canvas : Theme.surface
         radius: Theme.welcomeActionRadius
         color: root.wallpaper ? "transparent" : surface
-        border.color: !root.enabled ? Theme.accentDisabled : root.primary ? color : root.hovered ? Theme.operationFieldBorder : Theme.border
+        border.color: root.wallpaper ? Theme.wallpaperGlassBorder
+            : !root.enabled ? Theme.accentDisabled : root.primary ? color : root.hovered ? Theme.operationFieldBorder : Theme.border
         WallpaperView {
             objectName: "welcomeCreateGlass"
             visible: root.wallpaper !== null

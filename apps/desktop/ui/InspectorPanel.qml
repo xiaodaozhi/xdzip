@@ -24,6 +24,7 @@ Rectangle {
     property bool canExtract: false
     property WallpaperView wallpaperBackdrop: null
     readonly property color secondaryInk: wallpaperBackdrop ? Theme.wallpaperGlassInk : Theme.textSecondary
+    readonly property color dividerColor: wallpaperBackdrop ? Theme.wallpaperGlassBorder : Theme.border
     property point wallpaperOrigin
     signal extractRequested(string id)
     signal closeRequested
@@ -36,9 +37,10 @@ Rectangle {
 
     color: Theme.inspector
     Rectangle {
+        objectName: "inspectorDivider"
         width: 1
         height: parent.height
-        color: Theme.border
+        color: panel.dividerColor
     }
     PaneHeader {
         id: header
@@ -102,7 +104,7 @@ Rectangle {
                 implicitHeight: Math.round(Theme.mainPreviewHeight)
                 radius: Theme.mainPreviewRadius
                 color: panel.wallpaperBackdrop ? "transparent" : Theme.canvas
-                border.color: Theme.border
+                border.color: panel.dividerColor
                 HoverHandler { id: previewHover; acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad }
                 WallpaperView {
                     objectName: "contentPreviewGlass"
@@ -354,11 +356,12 @@ Rectangle {
                 wrapMode: Text.Wrap
             }
             Rectangle {
+                objectName: "inspectorDetailsDivider"
                 Layout.fillWidth: true
                 Layout.topMargin: Theme.mainUnits(16)
                 Layout.bottomMargin: Theme.mainUnits(10)
                 implicitHeight: 1
-                color: Theme.border
+                color: panel.dividerColor
             }
             Text {
                 visible: panel.detail.attention || false

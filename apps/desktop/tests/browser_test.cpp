@@ -9659,6 +9659,17 @@ QtObject {
         auto *secondWallpaper = findVisual(other->contentItem(), "welcomeWallpaper");
         QVERIFY(create && drop && title && summary && brand && createGlass && dropGlass &&
                 dashedOutline && secondWallpaper);
+        const auto dividerColor = [](QQuickWindow *window) {
+            const auto *divider = findVisual(window->contentItem(), "titlebarDivider");
+            if (!divider)
+                return QColor{};
+            auto color = divider->property("color").value<QColor>();
+            color.setAlphaF(color.alphaF() * divider->opacity());
+            return color;
+        };
+        const auto frameColor = [](QQuickItem *item) {
+            return QQmlProperty::read(item, "border.color").value<QColor>();
+        };
         const auto checkChrome = [&](QQuickWindow *window, const char *bodyName, bool enabled) {
             auto *content = window->contentItem();
             auto *projection = findVisual(content, "mainWallpaperProjection");
@@ -9708,6 +9719,7 @@ QtObject {
             const auto clearDrag = qScopeGuard([&] { QCoreApplication::sendEvent(first, &leave); });
             QTRY_COMPARE(borderWidth(), 2.);
             QVERIFY(!dashedOutline->isVisible());
+            QCOMPARE(frameColor(drop).alpha(), 255);
         };
         auto *createSurface = create->property("background").value<QQuickItem *>();
         QVERIFY(createSurface);
@@ -9740,6 +9752,9 @@ QtObject {
         checkDropOutline(1.);
         checkChrome(first, "welcomeWallpaper", true);
         checkChrome(other, "welcomeWallpaper", true);
+        QCOMPARE(dividerColor(first).alpha(), 38);
+        QTRY_COMPARE(frameColor(createSurface), dividerColor(first));
+        QTRY_COMPARE(frameColor(drop), dividerColor(first));
         const QSize normalSize = first->size();
         first->resize(normalSize + QSize(72, 40));
         checkChrome(first, "welcomeWallpaper", true);
@@ -9774,7 +9789,8 @@ QtObject {
             auto *projection = findVisual(first->contentItem(), "mainWallpaperProjection");
             auto *veil = findVisual(first->contentItem(), "welcomeOpeningGlass");
             auto *card = findVisual(first->contentItem(), "welcomeOpeningCardGlass");
-            QVERIFY(page && projection && veil && card);
+            auto *cardFrame = findVisual(first->contentItem(), "welcomeOpeningCard");
+            QVERIFY(page && projection && veil && card && cardFrame);
             QVERIFY(page->setProperty("waitingArchiveName", QStringLiteral("visual-main.zip")));
             QVERIFY(page->setProperty("waitingArchiveUpdate", true));
             const auto reset = qScopeGuard([&] {
@@ -9790,10 +9806,12 @@ QtObject {
                 const auto tint = glass->property("tint").value<QColor>();
                 QVERIFY(tint.alpha() > 0 && tint.alpha() < 255);
             }
+            QTRY_COMPARE(frameColor(cardFrame), dividerColor(first));
             if (!audit.isEmpty())
                 QVERIFY(visual_audit::save(first, audit, "welcome-opening-wallpaper-light"));
             prefs->preview("dark", 1);
             QTRY_VERIFY(!veil->isVisible() && !card->isVisible());
+            QCOMPARE(frameColor(cardFrame).alpha(), 255);
         }
         auto *controller = other->findChild<BrowserController *>();
         QVERIFY(controller);
@@ -9806,11 +9824,29 @@ QtObject {
         checkChrome(other, "archiveWallpaper", true);
 
         auto *projection = findVisual(other->contentItem(), "mainWallpaperProjection");
+        auto *previewFrame = findVisual(other->contentItem(), "previewContent");
         auto *previewGlass = findVisual(other->contentItem(), "contentPreviewGlass");
         auto *previewImage = findVisual(other->contentItem(), "contentPreviewImage");
         auto *imageMatte = findVisual(other->contentItem(), "contentPreviewImageMatte");
         auto *inspectorScroll = findVisual(other->contentItem(), "inspectorScroll");
-        QVERIFY(projection && previewGlass && previewImage && imageMatte && inspectorScroll);
+        QVERIFY(projection && previewFrame && previewGlass && previewImage && imageMatte &&
+                inspectorScroll);
+        const auto checkArchiveDividers = [&](bool wallpaper) {
+            const auto expected = dividerColor(other);
+            QVERIFY(expected.isValid());
+            for (const auto *name :
+                 {"archiveToolbarDivider", "archiveToolbarGroupDivider", "archiveSidebarDivider",
+                  "archiveSummaryDivider", "archiveColumnDivider-0", "inspectorDivider",
+                  "inspectorDetailsDivider"}) {
+                auto *line = findVisual(other->contentItem(), name);
+                QVERIFY2(line, name);
+                QTRY_COMPARE(line->property("color").value<QColor>(), expected);
+            }
+            QTRY_COMPARE(frameColor(previewFrame), expected);
+            QQuickItem *entrySeparator = nullptr;
+            QTRY_VERIFY((entrySeparator = findVisual(other->contentItem(), "entrySeparator-0-0")));
+            QCOMPARE(entrySeparator->opacity(), wallpaper ? 0.15 : 0.45);
+        };
         const std::pair<const char *, qreal> glassPanels[] = {{"archiveToolbarGlass", 0.08},
                                                               {"archiveSidebarGlass", 0.67},
                                                               {"archiveWallpaper", 1.},
@@ -9837,6 +9873,13 @@ QtObject {
         checkArchiveGlass(true);
         QCOMPARE(archiveWallpaper->height(), workspace->height());
         QVERIFY(archiveWallpaper->width() < workspace->width());
+        checkArchiveDividers(true);
+        QVERIFY(other->setProperty("viewMode", QStringLiteral("grid")));
+        QQuickItem *gridEntry = nullptr;
+        QTRY_VERIFY((gridEntry = findVisual(other->contentItem(), "grid-entry-0")) &&
+                    gridEntry->isVisible());
+        QCOMPARE(frameColor(gridEntry), dividerColor(other));
+        QVERIFY(other->setProperty("viewMode", QStringLiteral("list")));
         const auto visibleTint = archiveWallpaper->property("tint").value<QColor>();
         QVERIFY(prefs->applyWallpaperOptions(true, 35));
         QTRY_VERIFY(archiveWallpaper->property("tint").value<QColor>().alpha() <
@@ -9903,6 +9946,7 @@ QtObject {
             controller->selectAll(false);
             prefs->preview("dark", 1);
             checkArchiveGlass(true, 0.24);
+            checkArchiveDividers(true);
             QTRY_VERIFY(qAbs(previewGlass->property("tint").value<QColor>().alphaF() - 0.794) <
                         0.002);
             QVERIFY(visual_audit::save(other, audit, "archive-wallpaper-dark"));
@@ -9972,6 +10016,7 @@ QtObject {
         controller->requestOpen(QStringLiteral(XDZIP_FIXTURES "/visual-main.zip"));
         QTRY_VERIFY(controller->ready() && !controller->busy());
         checkArchiveGlass(false);
+        checkArchiveDividers(false);
         QVERIFY(!previewGlass->isVisible() && !imageMatte->isVisible());
         UiPreferences reread;
         QVERIFY(!reread.hasWallpaper());

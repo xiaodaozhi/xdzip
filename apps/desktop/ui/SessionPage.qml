@@ -23,6 +23,7 @@ Item {
     readonly property WallpaperView wallpaperBackdrop: windowHost.wallpaperBackdrop
     readonly property bool archiveWallpaperActive: !!wallpaperBackdrop && !welcomeVisible
     readonly property color archiveSecondaryInk: archiveWallpaperActive ? Theme.wallpaperGlassInk : Theme.textSecondary
+    readonly property color archiveDividerColor: archiveWallpaperActive ? Theme.wallpaperGlassBorder : Theme.border
     readonly property var contentItem: root
     readonly property int visibility: windowHost.visibility
     readonly property bool windowsTitlebar: windowHost.windowsTitlebar
@@ -967,6 +968,7 @@ Item {
             objectName: "archiveToolbar"
             visible: !root.welcomeVisible
             Layout.fillWidth: true
+            wallpaperGlass: root.archiveWallpaperActive
             canOpen: reader.runtimeAvailable && reader.browserQueryAvailable
             canSelect: reader.ready && reader.browserQueryAvailable
             canSearch: reader.browserQueryAvailable
@@ -1069,10 +1071,11 @@ Item {
                     exposureFactor: Theme.wallpaperArchiveSidebarExposure
                 }
                 Rectangle {
+                    objectName: "archiveSidebarDivider"
                     anchors.right: parent.right
                     width: 1
                     height: parent.height
-                    color: Theme.border
+                    color: root.archiveDividerColor
                 }
                 ColumnLayout {
                     anchors.fill: parent
@@ -1136,11 +1139,12 @@ Item {
                             }
                         }
                         Rectangle {
+                            objectName: "archiveSummaryDivider"
                             x: Theme.mainUnits(8)
                             width: parent.width - Theme.mainUnits(16)
                             y: parent.height - Theme.mainUnits(16)
                             height: 1
-                            color: Theme.border
+                            color: root.archiveDividerColor
                         }
                     }
                     Button {
@@ -1692,12 +1696,13 @@ Item {
                                     font.pixelSize: Theme.mainHeaderSize
                                 }
                                 Rectangle {
+                                    objectName: "archiveColumnDivider-" + columnHeader.index
                                     anchors.right: parent.right
                                     anchors.verticalCenter: parent.verticalCenter
                                     width: 1
                                     height: Theme.mainUnits(22)
                                     visible: columnHeader.index < 4
-                                    color: Theme.border
+                                    color: root.archiveDividerColor
                                 }
                                 MouseArea {
                                     id: resizeHandle
@@ -1919,7 +1924,7 @@ Item {
                                 width: parent.width
                                 height: Theme.mainEntrySeparatorHeight
                                 color: Theme.border
-                                opacity: 0.45
+                                opacity: root.archiveWallpaperActive ? Theme.wallpaperGlassDividerOpacity : 0.45
                             }
                             SelectionCheck {
                                 id: entryCheck
@@ -2012,7 +2017,7 @@ Item {
                             height: grid.cellHeight - Theme.mainGridGap
                             radius: Theme.mainControlRadius
                             color: (moveDrag.Drag.active && moveDrag.permitted && gridEntry.isDirectory && moveDrag.targetId === gridMoveTarget.directoryId) || gridEntry.chosen ? Theme.selection : gridHover.hovered ? Theme.controlHover : root.archiveWallpaperActive ? "transparent" : Theme.surface
-                            border.color: Theme.border
+                            border.color: root.archiveDividerColor
                             HoverHandler {
                                 id: gridHover
                             }

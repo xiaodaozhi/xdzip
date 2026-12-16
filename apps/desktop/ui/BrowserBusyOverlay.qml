@@ -51,7 +51,7 @@ FocusScope {
         height: Math.min(openingContent.implicitHeight + openingFooter.implicitHeight + Theme.welcomeOpeningGap + Theme.welcomeOpeningInset * 2, parent.height - 16)
         radius: Theme.welcomeOpeningRadius
         color: root.wallpaperGlass ? "transparent" : Theme.surface
-        border.color: Theme.border
+        border.color: root.wallpaperGlass ? Theme.wallpaperGlassBorder : Theme.border
         Accessible.role: Accessible.Dialog
         Accessible.name: root.titleLabel
         WallpaperView {

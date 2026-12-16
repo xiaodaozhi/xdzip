@@ -236,6 +236,8 @@ for prop, key in [('GlassTint', 'glass_tint_opacity'), ('GlassDangerInk', 'glass
         lines.append(f'    readonly property {kind} wallpaper{prop}: dark ? {dark} : {light}')
     else:
         lines.append(f'    readonly property real wallpaper{prop}: {value}')
+lines.append('    readonly property color wallpaperGlassBorder: Qt.rgba(border.r, border.g, border.b,'
+             ' border.a * wallpaperGlassDividerOpacity)')
 for region, factor in welcome['wallpaper']['archive_exposure_factors'].items():
     name = ''.join(part.capitalize() for part in region.split('_'))
     lines.append(f'    readonly property real wallpaperArchive{name}Exposure: {factor}')

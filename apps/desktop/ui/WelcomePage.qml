@@ -192,7 +192,7 @@ Rectangle {
                     readonly property bool acceptingDrop: dropArea.containsDrag && root.dropSupported
                     readonly property color backgroundTint: acceptingDrop ? Theme.selection : Theme.canvas
                     color: root.wallpaperActive ? "transparent" : backgroundTint
-                    border.color: acceptingDrop ? Theme.accentInk : Theme.operationFieldBorder
+                    border.color: acceptingDrop ? Theme.accentInk : root.wallpaperActive ? Theme.wallpaperGlassBorder : Theme.operationFieldBorder
                     border.width: acceptingDrop ? 2 : root.wallpaperActive ? Theme.wallpaperDropBorderWidth : 0
                     WallpaperView {
                         objectName: "welcomeDropGlass"

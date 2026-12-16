@@ -576,6 +576,7 @@ QtObject {
     readonly property color wallpaperGlassInk: dark ? "#D0D7E5" : "#34415A"
     readonly property real wallpaperBlurSigma: 12
     readonly property real wallpaperPreferredContrast: 4.5
+    readonly property color wallpaperGlassBorder: Qt.rgba(border.r, border.g, border.b, border.a * wallpaperGlassDividerOpacity)
     readonly property real wallpaperArchiveToolbarExposure: 0.08
     readonly property real wallpaperArchiveTableHeaderExposure: 0.12
     readonly property real wallpaperArchiveSidebarExposure: 0.67
