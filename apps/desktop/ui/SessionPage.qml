@@ -21,7 +21,6 @@ Item {
     readonly property bool archiveInternalDragging: moveDrag.Drag.active
     readonly property bool archiveTransferActive: moveDrag.Drag.active || moveDrag.promoting || reader.nativeDragActive
     readonly property WallpaperView wallpaperBackdrop: windowHost.wallpaperBackdrop
-    readonly property real archiveWallpaperVisibility: AppSettings.wallpaperVisibility / Theme.wallpaperArchiveVisibilityMaximum
     readonly property bool archiveWallpaperActive: !!wallpaperBackdrop && !welcomeVisible
     readonly property color archiveSecondaryInk: archiveWallpaperActive ? Theme.wallpaperGlassInk : Theme.textSecondary
     readonly property var contentItem: root
@@ -915,10 +914,11 @@ Item {
     }
     component ArchiveGlass: WallpaperView {
         required property color surfaceColor
+        property real exposureFactor: 1
         visible: root.archiveWallpaperActive
         backdrop: visible ? root.wallpaperBackdrop : null
         tint: Qt.rgba(surfaceColor.r, surfaceColor.g, surfaceColor.b,
-                      1 - root.archiveWallpaperVisibility * (1 - Theme.wallpaperGlassTint))
+                      1 - Theme.wallpaperArchiveExposure * exposureFactor)
     }
     ArchiveGlass {
         objectName: "archiveWallpaper"
@@ -1004,6 +1004,7 @@ Item {
                 z: -1
                 backdropOffset: Qt.point(pageColumn.x + toolbar.x, pageColumn.y + toolbar.y)
                 surfaceColor: Theme.surface
+                exposureFactor: Theme.wallpaperArchiveToolbarExposure
             }
         }
         WelcomePage {
@@ -1065,6 +1066,7 @@ Item {
                     backdropOffset: Qt.point(pageColumn.x + archiveWorkspace.x + archiveSidebar.x,
                                              pageColumn.y + archiveWorkspace.y + archiveSidebar.y)
                     surfaceColor: Theme.sidebar
+                    exposureFactor: Theme.wallpaperArchiveSidebarExposure
                 }
                 Rectangle {
                     anchors.right: parent.right
@@ -1620,6 +1622,7 @@ Item {
                         backdropOffset: Qt.point(pageColumn.x + archiveWorkspace.x + filePane.x + tableHeader.x,
                                                  pageColumn.y + archiveWorkspace.y + filePane.y + tableHeader.y)
                         surfaceColor: Theme.canvas
+                        exposureFactor: Theme.wallpaperArchiveTableHeaderExposure
                     }
                     Row {
                         x: -table.contentX
@@ -2171,6 +2174,7 @@ Item {
                     z: -1
                     backdropOffset: archiveInspector.wallpaperOrigin
                     surfaceColor: Theme.inspector
+                    exposureFactor: Theme.wallpaperArchiveInspectorExposure
                 }
             }
         }

@@ -223,6 +223,7 @@ for name, palette in [('Light', 'light'), ('Dark', 'dark')]:
         lines.append(f'    readonly property color wallpaper{name}{prop}: "{tokens[palette][role]}"')
 for prop, key in [('GlassTint', 'glass_tint_opacity'), ('GlassDangerInk', 'glass_danger_ink'),
                   ('ArchiveVisibilityMaximum', 'archive_visibility_maximum'),
+                  ('ArchiveExposureMaximum', 'archive_exposure_maximum'),
                   ('GlassDividerOpacity', 'glass_divider_opacity'),
                   ('CreateTint', 'create_tint_opacity'), ('DropTint', 'drop_tint_opacity'),
                   ('DropBorderWidth', 'drop_border_width'),
@@ -235,6 +236,11 @@ for prop, key in [('GlassTint', 'glass_tint_opacity'), ('GlassDangerInk', 'glass
         lines.append(f'    readonly property {kind} wallpaper{prop}: dark ? {dark} : {light}')
     else:
         lines.append(f'    readonly property real wallpaper{prop}: {value}')
+for region, factor in welcome['wallpaper']['archive_exposure_factors'].items():
+    name = ''.join(part.capitalize() for part in region.split('_'))
+    lines.append(f'    readonly property real wallpaperArchive{name}Exposure: {factor}')
+lines.append('    readonly property real wallpaperArchiveExposure: AppSettings.wallpaperVisibility'
+             ' / wallpaperArchiveVisibilityMaximum * wallpaperArchiveExposureMaximum')
 for index, mode in enumerate(('light', 'dark')):
     wallpaper = welcome['wallpaper']
     tint = round(wallpaper['glass_tint_opacity'][index] * 100)

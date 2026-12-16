@@ -568,6 +568,7 @@ QtObject {
     readonly property real wallpaperGlassTint: dark ? 0.76 : 0.7
     readonly property color wallpaperGlassDangerInk: dark ? "#FFC8D1" : "#741727"
     readonly property real wallpaperArchiveVisibilityMaximum: 35
+    readonly property real wallpaperArchiveExposureMaximum: dark ? 0.24 : 0.35
     readonly property real wallpaperGlassDividerOpacity: 0.15
     readonly property real wallpaperCreateTint: dark ? 0.73 : 0.66
     readonly property real wallpaperDropTint: dark ? 0.76 : 0.63
@@ -575,6 +576,12 @@ QtObject {
     readonly property color wallpaperGlassInk: dark ? "#D0D7E5" : "#34415A"
     readonly property real wallpaperBlurSigma: 12
     readonly property real wallpaperPreferredContrast: 4.5
+    readonly property real wallpaperArchiveToolbarExposure: 0.08
+    readonly property real wallpaperArchiveTableHeaderExposure: 0.12
+    readonly property real wallpaperArchiveSidebarExposure: 0.67
+    readonly property real wallpaperArchiveInspectorExposure: 0.56
+    readonly property real wallpaperArchivePreviewExposure: 0.86
+    readonly property real wallpaperArchiveExposure: AppSettings.wallpaperVisibility / wallpaperArchiveVisibilityMaximum * wallpaperArchiveExposureMaximum
     readonly property real bodySize: 14 * fontScale
     readonly property real mainBodySize: 11 * fontScale
     readonly property real tableSize: 16 * fontScale

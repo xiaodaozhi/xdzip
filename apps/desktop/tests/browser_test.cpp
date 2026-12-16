@@ -9811,10 +9811,13 @@ QtObject {
         auto *imageMatte = findVisual(other->contentItem(), "contentPreviewImageMatte");
         auto *inspectorScroll = findVisual(other->contentItem(), "inspectorScroll");
         QVERIFY(projection && previewGlass && previewImage && imageMatte && inspectorScroll);
-        const auto glassNames = {"archiveToolbarGlass", "archiveSidebarGlass", "archiveWallpaper",
-                                 "archiveTableHeaderGlass", "archiveInspectorGlass"};
-        const auto checkArchiveGlass = [&](bool enabled) {
-            for (const auto *name : glassNames) {
+        const std::pair<const char *, qreal> glassPanels[] = {{"archiveToolbarGlass", 0.08},
+                                                              {"archiveSidebarGlass", 0.67},
+                                                              {"archiveWallpaper", 1.},
+                                                              {"archiveTableHeaderGlass", 0.12},
+                                                              {"archiveInspectorGlass", 0.56}};
+        const auto checkArchiveGlass = [&](bool enabled, qreal maximumExposure = 0.35) {
+            for (const auto &[name, factor] : glassPanels) {
                 auto *glass = findVisual(other->contentItem(), name);
                 QVERIFY2(glass, name);
                 QTRY_COMPARE(glass->isVisible(), enabled);
@@ -9825,7 +9828,9 @@ QtObject {
                     QTRY_COMPARE(glass->property("backdropOffset").toPointF(),
                                  glass->mapToItem(projection, QPointF()));
                     const auto tint = glass->property("tint").value<QColor>();
-                    QVERIFY2(tint.alpha() > 0 && tint.alpha() < 255, name);
+                    const qreal expectedExposure =
+                        (prefs->wallpaperVisibility() / 35.) * maximumExposure * factor;
+                    QVERIFY2(qAbs(1 - tint.alphaF() - expectedExposure) < 0.002, name);
                 }
             }
         };
@@ -9844,6 +9849,7 @@ QtObject {
         QTRY_VERIFY(previewGlass->isVisible() && !imageMatte->isVisible());
         QCOMPARE(previewGlass->property("backdrop").value<QObject *>(), projection);
         QVERIFY(previewGlass->property("blurred").toBool());
+        QVERIFY(qAbs(previewGlass->property("tint").value<QColor>().alphaF() - 0.768) < 0.002);
         const auto checkPreviewOffset = [&] {
             QTRY_COMPARE(previewGlass->property("backdropOffset").toPointF(),
                          previewGlass->mapToItem(projection, QPointF()));
@@ -9896,6 +9902,9 @@ QtObject {
             QVERIFY(QMetaObject::invokeMethod(menu, "close"));
             controller->selectAll(false);
             prefs->preview("dark", 1);
+            checkArchiveGlass(true, 0.24);
+            QTRY_VERIFY(qAbs(previewGlass->property("tint").value<QColor>().alphaF() - 0.794) <
+                        0.002);
             QVERIFY(visual_audit::save(other, audit, "archive-wallpaper-dark"));
             prefs->cancelPreview();
         }

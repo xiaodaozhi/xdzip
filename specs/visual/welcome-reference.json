@@ -48,6 +48,14 @@
   "wallpaper": {
     "glass_tint_opacity": [0.7, 0.76],
     "archive_visibility_maximum": 35,
+    "archive_exposure_maximum": [0.35, 0.24],
+    "archive_exposure_factors": {
+      "toolbar": 0.08,
+      "table_header": 0.12,
+      "sidebar": 0.67,
+      "inspector": 0.56,
+      "preview": 0.86
+    },
     "glass_divider_opacity": 0.15,
     "glass_danger_ink": ["#741727", "#FFC8D1"],
     "create_tint_opacity": [0.66, 0.73],

@@ -114,8 +114,7 @@ Rectangle {
                         scroll.flickable.contentY + scroll.y + previewCard.y) : Qt.point(0, 0)
                     radius: previewCard.radius - anchors.margins
                     tint: Qt.rgba(Theme.canvas.r, Theme.canvas.g, Theme.canvas.b,
-                                  1 - AppSettings.wallpaperVisibility / Theme.wallpaperArchiveVisibilityMaximum
-                                  * (1 - Theme.wallpaperGlassTint))
+                                  1 - Theme.wallpaperArchiveExposure * Theme.wallpaperArchivePreviewExposure)
                 }
                 ColumnLayout {
                     anchors.fill: parent
