@@ -218,6 +218,52 @@ Item {
             const iconCenter = icon.mapToItem(row, 0, icon.height / 2).y;
             verify(Math.abs(glyphCenter - iconCenter) <= 0.5, "Status glyph center: " + glyphCenter + ", icon center: " + iconCenter);
         }
+        function test_preview_loading_message_stays_in_place_data() {
+            const cases = [];
+            for (const language of ["zh-CN", "en-US"])
+                for (const scale of [1, 1.25, 1.5])
+                    cases.push({tag: language + "-" + scale, language, scale});
+            return cases;
+        }
+        function test_preview_loading_message_stays_in_place(data) {
+            const detail = inspector.detail;
+            const originalLanguage = AppSettings.language;
+            const setLanguage = language => AppSettings.applyDetails(
+                AppSettings.savedTheme, AppSettings.savedTextScale, language, AppSettings.savedDensity,
+                AppSettings.recentEnabled, AppSettings.trayEnabled, AppSettings.openMode);
+            try {
+                verify(setLanguage(data.language));
+                Ui.Theme.fontScale = data.scale;
+                inspector.detail = Object.assign({}, detail, {previewSupported: true});
+                inspector.selectionCount = 1;
+                inspector.previewActive = true;
+                const card = findChild(inspector, "previewContent");
+                const status = findChild(card, "contentPreviewStatus");
+                const cancel = findChild(card, "contentPreviewCancel");
+                compare(status.text, qsTrId("preview.loading"));
+                verify(waitForRendering(status));
+                const initial = status.mapToItem(card, 0, 0);
+                const spinner = findChild(card, "contentPreviewSpinner");
+                const spinnerWasRunning = spinner && spinner.visible && spinner.running;
+                verify(!cancel.visible);
+
+                inspector.preview = {state: "loading"};
+                verify(waitForRendering(status));
+                compare(status.mapToItem(card, 0, 0), initial);
+                verify(spinnerWasRunning);
+                verify(cancel.visible);
+
+                inspector.preview = {state: "cancelled"};
+                compare(status.text, qsTrId("preview.cancelled"));
+                verify(!spinner.visible && !cancel.visible);
+            } finally {
+                inspector.detail = detail;
+                inspector.selectionCount = 0;
+                inspector.previewActive = false;
+                inspector.preview = {};
+                verify(setLanguage(originalLanguage));
+            }
+        }
         function test_inspector_optional_properties_data() {
             return [{tag: "normal", scale: 1}, {tag: "large", scale: 1.25}, {tag: "larger", scale: 1.5}];
         }

@@ -124,6 +124,8 @@ Rectangle {
                     Item {
                         id: previewBody
                         readonly property bool decodingImage: panel.preview.state === "image" && contentImage.status === Image.Loading
+                        readonly property bool showingLoading: (!panel.preview.state && panel.supportsPreview)
+                            || panel.preview.state === "loading" || decodingImage
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         clip: true
@@ -163,8 +165,9 @@ Rectangle {
                                 }
                             }
                             BusyIndicator {
+                                objectName: "contentPreviewSpinner"
                                 Layout.alignment: Qt.AlignHCenter
-                                visible: panel.preview.state === "loading" || previewBody.decodingImage
+                                visible: previewBody.showingLoading
                                 running: visible
                                 implicitWidth: Theme.contentPreviewSpinnerSize
                                 implicitHeight: implicitWidth
@@ -266,12 +269,20 @@ Rectangle {
                             font.pixelSize: Theme.mainPropertySize
                         }
                     }
-                    ArchiveAction {
-                        objectName: "contentPreviewCancel"
+                    Item {
                         Layout.alignment: Qt.AlignHCenter
-                        visible: panel.previewPending
-                        text: qsTrId("common.cancel")
-                        onClicked: panel.previewCancelled()
+                        // Keep the loading message centered in the same area before a read can be cancelled.
+                        visible: previewBody.showingLoading || panel.previewPending
+                        implicitWidth: cancelPreview.implicitWidth
+                        implicitHeight: cancelPreview.implicitHeight
+                        ArchiveAction {
+                            id: cancelPreview
+                            objectName: "contentPreviewCancel"
+                            anchors.fill: parent
+                            visible: panel.previewPending
+                            text: qsTrId("common.cancel")
+                            onClicked: panel.previewCancelled()
+                        }
                     }
                 }
                 ArchiveAction {
