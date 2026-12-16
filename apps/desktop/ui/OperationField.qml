@@ -17,16 +17,29 @@ TextField {
     leftPadding: root.framed ? Theme.operationControlFieldTextInset : 0
     rightPadding: root.framed ? Theme.operationControlFieldTextInset : 0
     implicitHeight: root.framed ? Math.max(Theme.operationFieldHeight * root.density, contentHeight + 16 * root.density) : contentHeight
-    Text {
+    TextInput {
         visible: !root.activeFocus && root.previewText.length > 0
-        x: root.leftPadding
-        width: root.width - root.leftPadding - root.rightPadding
-        anchors.verticalCenter: parent.verticalCenter
-        text: root.previewText
-        textFormat: Text.PlainText
+        anchors.fill: parent
+        // Match the editor's glyph placement and pixel rounding at every scale.
+        enabled: false
+        Accessible.ignored: true
+        leftPadding: root.leftPadding
+        rightPadding: root.rightPadding
+        topPadding: root.topPadding
+        bottomPadding: root.bottomPadding
+        horizontalAlignment: root.horizontalAlignment
+        verticalAlignment: root.verticalAlignment
         font: root.font
+        renderType: root.renderType
         color: Theme.text
-        elide: Text.ElideMiddle
+        text: previewMetrics.elidedText
+        TextMetrics {
+            id: previewMetrics
+            font: root.font
+            text: root.previewText
+            elide: Qt.ElideMiddle
+            elideWidth: Math.max(0, root.width - root.leftPadding - root.rightPadding)
+        }
     }
     background: OperationFrame {
         objectName: root.objectName + "Background"

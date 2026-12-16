@@ -40,6 +40,14 @@ Item {
         id: resultFileRow
         Ui.ResultFileRow { width: 440; height: implicitHeight }
     }
+    Component {
+        id: destinationField
+        Ui.OperationDestinationField {
+            x: 20; y: 220; width: 410; height: implicitHeight
+            density: Ui.Theme.operationCreateDensity
+            fieldAccessibleName: "Destination"
+        }
+    }
     Ui.ExtractWindow { id: extract; owner: ownerWindow; controller: controller }
     Ui.ConflictWindow {
         id: conflict; owner: ownerWindow
@@ -105,6 +113,53 @@ Item {
             } finally {
                 controller.extractionIntent = originalIntent;
             }
+        }
+        function test_destination_text_keeps_vertical_position_data() {
+            return [{tag: "100", scale: 1}, {tag: "125", scale: 1.25}, {tag: "150", scale: 1.5}];
+        }
+        function test_destination_text_keeps_vertical_position(data) {
+            fixture.Window.window.requestActivate();
+            tryCompare(fixture.Window.window, "active", true);
+            Ui.Theme.fontScale = data.scale;
+            const destination = createTemporaryObject(destinationField, fixture);
+            verify(destination);
+            destination.setPath("C:/资料/Downloads/gy");
+            const field = destination.input;
+            fixture.forceActiveFocus();
+            tryCompare(field, "activeFocus", false);
+            verify(waitForRendering(field));
+            const origin = field.mapToItem(fixture, 0, 0);
+            const dpr = Screen.devicePixelRatio;
+            const left = Math.ceil(origin.x * dpr);
+            // Sample the same text in both states, leaving the end cursor outside the sample.
+            const right = Math.floor((origin.x + field.positionToRectangle(field.length - 1).x) * dpr);
+            const top = Math.ceil((origin.y + 1) * dpr);
+            const bottom = Math.floor((origin.y + field.height - 1) * dpr);
+            function inkRows() {
+                const image = grabImage(fixture);
+                const rows = [];
+                for (let y = top; y < Math.min(bottom, image.height); ++y) {
+                    for (let x = left; x < Math.min(right, image.width); ++x) {
+                        if (image.red(x, y) < 128) {
+                            rows.push(y);
+                            break;
+                        }
+                    }
+                }
+                return rows;
+            }
+            const previewRows = inkRows();
+            verify(previewRows.length > 0);
+            mouseClick(field, field.width / 2, field.height / 2);
+            tryCompare(field, "activeFocus", true);
+            field.cursorPosition = field.length;
+            verify(waitForRendering(field));
+            compare(inkRows(), previewRows);
+
+            fixture.forceActiveFocus();
+            tryCompare(field, "activeFocus", false);
+            verify(waitForRendering(field));
+            compare(inkRows(), previewRows);
         }
         function test_primary_states_data() { return [{tag: "light", dark: false}, {tag: "dark", dark: true}]; }
         function test_primary_states(data) {
