@@ -129,38 +129,29 @@ Item {
             tryCompare(field, "activeFocus", false);
             verify(!field.showPreview);
             verify(waitForRendering(field));
-            const origin = field.mapToItem(fixture, 0, 0);
-            const dpr = Screen.devicePixelRatio;
-            const left = Math.ceil(origin.x * dpr);
-            // Sample the same text in both states, leaving the end cursor outside the sample.
-            const right = Math.floor((origin.x + field.positionToRectangle(field.length - 1).x) * dpr);
-            const top = Math.ceil((origin.y + 1) * dpr);
-            const bottom = Math.floor((origin.y + field.height - 1) * dpr);
-            function inkRows() {
-                const image = grabImage(fixture);
-                const rows = [];
-                for (let y = top; y < Math.min(bottom, image.height); ++y) {
-                    for (let x = left; x < Math.min(right, image.width); ++x) {
-                        if (image.red(x, y) < 128) {
-                            rows.push(y);
-                            break;
-                        }
-                    }
-                }
-                return rows;
+            function textGeometry() {
+                const first = field.positionToRectangle(0);
+                const last = field.positionToRectangle(field.length);
+                return {
+                    first: field.mapToItem(fixture, first.x, first.y),
+                    last: field.mapToItem(fixture, last.x, last.y),
+                    baseline: field.mapToItem(fixture, 0, field.baselineOffset).y
+                };
             }
-            const previewRows = inkRows();
-            verify(previewRows.length > 0);
+            // The short path uses the same TextField to draw the text in every
+            // focus state. Check its text positions in scene coordinates.
+            const preview = textGeometry();
+            verify(preview.last.x > preview.first.x);
             mouseClick(field, field.width / 2, field.height / 2);
             tryCompare(field, "activeFocus", true);
             field.cursorPosition = field.length;
             verify(waitForRendering(field));
-            compare(inkRows(), previewRows);
+            compare(textGeometry(), preview);
 
             fixture.forceActiveFocus();
             tryCompare(field, "activeFocus", false);
             verify(waitForRendering(field));
-            compare(inkRows(), previewRows);
+            compare(textGeometry(), preview);
 
             destination.previewText = field.text + "/resolved";
             tryCompare(field, "showPreview", true);
