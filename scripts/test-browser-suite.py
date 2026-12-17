@@ -250,6 +250,36 @@ class BrowserSuiteTest(unittest.TestCase):
         loads = [sum(seconds[name] for name in group) for group in groups]
         self.assertLessEqual(max(loads), 1.1 * sum(loads) / len(loads), loads)
 
+    def test_linux_release_spreads_measured_browser_work(self):
+        # Completed slow cases from the Ubuntu 0.3.13 release attempt.
+        seconds = {
+            'settingsChromeAndScrollbar': 54.68,
+            'settingsChromeAndScrollbarExtended': 55.03,
+            'filteredStreamsUseSharedBrowserAndTasks': 35.74,
+            'treeMoveRejectsEverySelectedFolderAndDescendant': 34.83,
+            'closingWindowClearsTabsBeforeTrayRestore': 31.36,
+            'localizedMainWindowAndMenuLayout': 31.42,
+            'sessionLimitKeepsBackgroundTaskEntryReachable': 17.87,
+            'tabCloseTracksWelcomeAndSessionState': 15.43,
+            'sessionTabReorderingPreservesControllers': 14.38,
+            'readonlyFormatsUseSharedBrowserAndTasks': 12.73,
+            'entryViewerShowsBeforeLoading': 11.98,
+            'aesCryptUsesOpeningPasswordAndSharedTasks': 11.24,
+            'entryEditorFindAndReplace': 10.66,
+            'internalMoveDrag': 11.35,
+            'nativeDragSuppressesSourceNameTooltips': 11.28,
+            'archiveEntryEditMenus': 10.31,
+            'settingsAllPagesLayout': 8.89,
+            'taskMenuScrollsAboveItsFixedClearButton': 9.18,
+        }
+        with (mock.patch.object(runner.sys, 'platform', 'linux'),
+              mock.patch.dict(runner.os.environ, {'GITHUB_ACTIONS': 'true'}),
+              mock.patch.object(runner, 'worker_count', return_value=3)):
+            groups = runner.partition(list(seconds))
+        self.assertCountEqual([name for group in groups for name in group], list(seconds))
+        loads = [sum(seconds[name] for name in group) for group in groups]
+        self.assertLessEqual(max(loads), 1.1 * sum(loads) / len(loads), loads)
+
     def test_a_missing_function_and_a_failed_worker_fail_the_suite(self):
         self.env['PROBE_OMIT'] = 'testGamma'
         self.assertEqual(self.run_probe(), 1)

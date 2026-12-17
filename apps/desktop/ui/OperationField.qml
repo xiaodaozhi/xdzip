@@ -7,9 +7,11 @@ TextField {
     property bool framed: true
     // Show the resolved destination while retaining an editable base directory.
     property string previewText: ""
+    readonly property bool showPreview: !activeFocus && previewText.length > 0
+        && (previewText !== text || previewMetrics.advanceWidth > previewMetrics.elideWidth)
     font.family: Theme.userDataFontFamily
     font.pixelSize: Math.round(Theme.operationBodySize * density)
-    color: !root.activeFocus && root.previewText ? "transparent" : Theme.text
+    color: root.showPreview ? "transparent" : Theme.text
     placeholderTextColor: Theme.textSecondary
     selectionColor: Theme.accent
     selectedTextColor: Theme.accentText
@@ -18,7 +20,7 @@ TextField {
     rightPadding: root.framed ? Theme.operationControlFieldTextInset : 0
     implicitHeight: root.framed ? Math.max(Theme.operationFieldHeight * root.density, contentHeight + 16 * root.density) : contentHeight
     TextInput {
-        visible: !root.activeFocus && root.previewText.length > 0
+        visible: root.showPreview
         anchors.fill: parent
         // Match the editor's glyph placement and pixel rounding at every scale.
         enabled: false
