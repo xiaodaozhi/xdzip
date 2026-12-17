@@ -393,9 +393,10 @@
           <div class="text-lines" aria-label="文件内容">${text}</div>
         </div>
       </div>
-      <div class="statusbar"><span>${readonly ? lines.length + " 行" : "未保存的修改"}</span>
-        <span>UTF-8<span class="status-separator"></span>LF${readonly ? "" : '<span class="status-separator"></span>第 11 行，16 列'}</span>
-      </div>
+      <footer class="statusbar"><span>${readonly ? lines.length + " 行" : "未保存的修改"}</span>
+        <span><span>第 11 行，第 16 列</span><span class="status-separator" aria-hidden="true"></span>
+          <span>UTF-8</span><span class="status-separator" aria-hidden="true"></span><span>LF</span></span>
+      </footer>
       ${id === "confirm" ? confirmation(theme) : ""}`;
   }
 

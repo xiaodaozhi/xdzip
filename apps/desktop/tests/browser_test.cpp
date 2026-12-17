@@ -1536,12 +1536,26 @@ class BrowserTest : public BrowserRequestTests {
         auto *editor = findVisual(viewer->contentItem(), "entryTextEditor");
         auto *bar = findVisual(viewer->contentItem(), "entryFindBar");
         QVERIFY(editor && bar);
+        auto *cursor = findVisual(viewer->contentItem(), "entryFooterCursor");
+        auto *encoding = findVisual(viewer->contentItem(), "entryFooterEncoding");
+        auto *newline = findVisual(viewer->contentItem(), "entryFooterNewline");
+        auto *encodingDivider = findVisual(viewer->contentItem(), "entryFooterEncodingDivider");
+        auto *newlineDivider = findVisual(viewer->contentItem(), "entryFooterNewlineDivider");
+        QVERIFY(cursor && encoding && newline && encodingDivider && newlineDivider);
+        QCOMPARE(encoding->property("text").toString(), document->encoding());
+        QCOMPARE(newline->property("text").toString(), document->newline());
         const QString original = QStringLiteral(
             "# 旅行清单\n\n## 湖畔步道\n\n- 08:30 到步道入口集合。\n- 沿步道步行约 40 分钟。"
             "\n- 步道途中有两处休息点。\n\n## 随身用品\n\n- 饮用水、雨衣、纸质地图。"
             "\n- 充电宝和备用电池。\n\n## 出发前\n\n- 出发前查看步道开放情况。");
         QVERIFY(editor->setProperty("text", original));
         QVERIFY(editor->setProperty("cursorPosition", 0));
+        QTRY_COMPARE(cursor->property("text").toString(), qtTrId("entryView.cursor").arg(1).arg(1));
+        const auto captures = qEnvironmentVariable("XDZIP_ENTRY_VIEWER_CAPTURE_DIR");
+        if (!captures.isEmpty() && language == "zh-CN" && factor == 1.0) {
+            QVERIFY(QTest::qWaitForWindowExposed(viewer));
+            QVERIFY(viewer->grabWindow().save(QDir(captures).filePath("editor-footer.png")));
+        }
         QVERIFY(QMetaObject::invokeMethod(viewer, "openFind", Q_ARG(bool, true)));
         auto *query = findVisual(bar, "entryFindQuery");
         auto *replacement = findVisual(bar, "entryFindReplacement");
@@ -1573,7 +1587,6 @@ class BrowserTest : public BrowserRequestTests {
         QTest::qWait(200);
         QCOMPARE(counter->property("text").toString(), QStringLiteral("2 / 5"));
         QVERIFY(!document->dirty());
-        const auto captures = qEnvironmentVariable("XDZIP_ENTRY_VIEWER_CAPTURE_DIR");
         if (!captures.isEmpty() && language == "zh-CN" && factor == 1.0) {
             QVERIFY(QTest::qWaitForWindowExposed(viewer));
             QVERIFY(viewer->grabWindow().save(QDir(captures).filePath("editor-find-replace.png")));
@@ -1602,6 +1615,15 @@ class BrowserTest : public BrowserRequestTests {
         QVERIFY(viewport);
         QTRY_VERIFY(viewport->mapToScene(QPointF()).y() >= bar->mapToScene(QPointF(0, height)).y());
         QVERIFY(replaceAll->mapToItem(bar, QPointF(replaceAll->width(), 0)).x() <= bar->width());
+        qreal rightEdge = 0;
+        for (auto *field : {cursor, encodingDivider, encoding, newlineDivider, newline}) {
+            QVERIFY(field->isVisible());
+            QVERIFY(field->width() > 0 && field->height() > 0);
+            const qreal leftEdge = field->mapToScene(QPointF()).x();
+            QVERIFY(leftEdge > rightEdge);
+            rightEdge = leftEdge + field->width();
+        }
+        QVERIFY(rightEdge < viewer->width());
         QVERIFY(QMetaObject::invokeMethod(close, "clicked"));
         QVERIFY(!bar->isVisible());
         QCOMPARE(document->findCount(), qint64(0));

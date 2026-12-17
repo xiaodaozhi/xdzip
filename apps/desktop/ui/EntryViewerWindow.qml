@@ -316,6 +316,17 @@ Window {
             Layout.fillWidth: true
             color: Theme.border
         }
+        component FooterDivider: Rectangle {
+            Layout.leftMargin: Theme.entryViewerFooterDividerMargin
+            Layout.rightMargin: Theme.entryViewerFooterDividerMargin
+            implicitWidth: Theme.entryViewerFooterDividerWidth
+            implicitHeight: Theme.entryViewerFooterDividerHeight
+            color: Theme.border
+        }
+        component FooterValue: Text {
+            color: Theme.textSecondary
+            font.pixelSize: Theme.mainStatusSize
+        }
         component ViewerButton: Button {
             id: iconButton
             required property string asset
@@ -900,39 +911,28 @@ Window {
                         spacing: Theme.entryViewerFooterGroupGap
                         readonly property bool hasDimensions: root.document.imageSize.width > 0
                                                                && root.document.imageSize.height > 0
-                        Text {
+                        FooterValue {
                             objectName: "entryFooterImageFormat"
                             text: root.document.imageFormat
-                            color: Theme.textSecondary
-                            font.pixelSize: Theme.mainStatusSize
                         }
-                        Rectangle {
+                        FooterDivider {
                             objectName: "entryFooterImageDivider"
                             visible: imageDetails.hasDimensions
-                            Layout.leftMargin: Theme.entryViewerFooterDividerMargin
-                            Layout.rightMargin: Theme.entryViewerFooterDividerMargin
-                            implicitWidth: Theme.entryViewerFooterDividerWidth
-                            implicitHeight: Theme.entryViewerFooterDividerHeight
-                            color: Theme.border
                         }
-                        Text {
+                        FooterValue {
                             objectName: "entryFooterImageDimensions"
                             visible: imageDetails.hasDimensions
                             Layout.fillWidth: true
                             text: qsTrId("entryView.imageDimensions")
                                 .arg(root.document.imageSize.width).arg(root.document.imageSize.height)
                             elide: Text.ElideRight
-                            color: Theme.textSecondary
-                            font.pixelSize: Theme.mainStatusSize
                         }
                     }
-                    Text {
+                    FooterValue {
                         visible: !root.document.imageView
                         Layout.fillWidth: true
                         text: root.document.busy ? qsTrId("entryView.working")
                             : root.document.dirty ? qsTrId("entryView.dirty") : ""
-                        color: Theme.textSecondary
-                        font.pixelSize: Theme.mainStatusSize
                     }
                     ViewerButton {
                         visible: root.document.paged
@@ -946,18 +946,35 @@ Window {
                         enabled: root.document.hasNext && !root.document.finding
                         onClicked: root.document.page(true)
                     }
+                    RowLayout {
+                        id: textDetails
+                        visible: !root.document.imageView && root.document.contentReady
+                        spacing: Theme.entryViewerFooterGroupGap
+                        FooterValue {
+                            objectName: "entryFooterCursor"
+                            text: {
+                                if (!textDetails.visible)
+                                    return "";
+                                const cursor = root.document.cursorLocation(editor.textDocument, editor.cursorPosition);
+                                return qsTrId("entryView.cursor").arg(cursor.y).arg(cursor.x);
+                            }
+                        }
+                        FooterDivider { objectName: "entryFooterEncodingDivider" }
+                        FooterValue {
+                            objectName: "entryFooterEncoding"
+                            text: root.document.encoding
+                        }
+                        FooterDivider { objectName: "entryFooterNewlineDivider" }
+                        FooterValue {
+                            objectName: "entryFooterNewline"
+                            text: root.document.newline
+                        }
+                    }
                     Text {
                         objectName: "entryFooterZoom"
-                        text: {
-                            if (!root.document.contentReady)
-                                return "";
-                            if (root.document.imageView)
-                                return imageDetails.hasDimensions ? root.zoomPercent + "%" : "—";
-                            const cursor = root.document.cursorLocation(editor.textDocument, editor.cursorPosition);
-                            return qsTrId("entryView.cursor").arg(cursor.y).arg(cursor.x)
-                                + "   " + root.document.encoding + "   " + root.document.newline;
-                        }
-                        color: root.document.imageView ? Theme.text : Theme.textSecondary
+                        visible: imageDetails.visible
+                        text: imageDetails.hasDimensions ? root.zoomPercent + "%" : "—"
+                        color: Theme.text
                         font.pixelSize: Theme.mainStatusSize
                     }
                 }
