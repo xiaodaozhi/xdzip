@@ -3,7 +3,6 @@
 #include <array>
 #include <atomic>
 #include <cwctype>
-#include <limits>
 #include <new>
 #include <shlobj.h>
 
@@ -143,11 +142,18 @@ class Menu final : public IShellExtInit, public IContextMenu, public IExplorerCo
                      nullptr, &value, &size);
         return value != 0;
     }
-    static constexpr size_t RootCommand = std::numeric_limits<size_t>::max();
-    size_t commandIndex = RootCommand;
+    // Explorer can reuse a child with a new selection. Menu positions change
+    // between single and multiple selections, but the verb must stay fixed.
+    const std::string commandAction;
+    auto selectedCommand() const {
+        return std::find_if(entries.begin(), entries.end(),
+                            [&](const auto &entry) { return entry.action == commandAction; });
+    }
     HRESULT select(IShellItemArray *selection) {
         if (!selection)
             return paths.empty() ? E_INVALIDARG : S_OK;
+        paths.clear();
+        entries.clear();
         IDataObject *data = nullptr;
         auto result = selection->BindToHandler(nullptr, BHID_DataObject, IID_PPV_ARGS(&data));
         if (FAILED(result))
@@ -203,7 +209,7 @@ class Menu final : public IShellExtInit, public IContextMenu, public IExplorerCo
     }
     Menu(const Menu &source, size_t index)
         : paths(source.paths), entries(source.entries), archiveCandidates(source.archiveCandidates),
-          kind(source.kind), commandIndex(index) {
+          kind(source.kind), commandAction(source.entries[index].action) {
         ++objects;
     }
     ~Menu() {
@@ -239,6 +245,8 @@ class Menu final : public IShellExtInit, public IContextMenu, public IExplorerCo
     }
     HRESULT STDMETHODCALLTYPE Initialize(PCIDLIST_ABSOLUTE, IDataObject *data, HKEY) override {
         paths.clear();
+        entries.clear();
+        archiveCandidates = false;
         if (!data)
             return E_INVALIDARG;
         FORMATETC format{CF_HDROP, nullptr, DVASPECT_CONTENT, -1, TYMED_HGLOBAL};
@@ -399,12 +407,10 @@ class Menu final : public IShellExtInit, public IContextMenu, public IExplorerCo
             const auto result = select(selection);
             if (FAILED(result))
                 return result;
-            if (commandIndex != RootCommand && commandIndex >= entries.size())
-                return E_INVALIDARG;
-            return copyText(wide(commandIndex == RootCommand
-                                     ? xdzip_shell::text(language(), "shell.title")
-                                     : entries[commandIndex].label),
-                            title);
+            if (commandAction.empty())
+                return copyText(wide(xdzip_shell::text(language(), "shell.title")), title);
+            const auto entry = selectedCommand();
+            return entry == entries.end() ? E_INVALIDARG : copyText(wide(entry->label), title);
         } catch (...) {
             return E_FAIL;
         }
@@ -415,11 +421,8 @@ class Menu final : public IShellExtInit, public IContextMenu, public IExplorerCo
         *icon = nullptr;
         try {
             int resource = 101;
-            if (commandIndex != RootCommand) {
-                if (commandIndex >= entries.size())
-                    return E_INVALIDARG;
-                const auto &action = entries[commandIndex].action;
-                if (action.rfind("extract-", 0) == 0) {
+            if (!commandAction.empty()) {
+                if (commandAction.rfind("extract-", 0) == 0) {
                     SHSTOCKICONINFO stock{};
                     stock.cbSize = sizeof(stock);
                     const auto result = SHGetStockIconInfo(SIID_FOLDER, SHGSI_ICONLOCATION, &stock);
@@ -428,7 +431,7 @@ class Menu final : public IShellExtInit, public IContextMenu, public IExplorerCo
                     return copyText(
                         std::wstring(stock.szPath) + L"," + std::to_wstring(stock.iIcon), icon);
                 }
-                resource = action == "7z" ? 103 : 102;
+                resource = commandAction == "7z" ? 103 : 102;
             }
             std::wstring path(32768, L'\0');
             const auto size = GetModuleFileNameW(module, path.data(), DWORD(path.size()));
@@ -450,9 +453,7 @@ class Menu final : public IShellExtInit, public IContextMenu, public IExplorerCo
         if (!name)
             return E_POINTER;
         *name = CommandClassId;
-        if (commandIndex != RootCommand) {
-            if (commandIndex >= entries.size())
-                return E_INVALIDARG;
+        if (!commandAction.empty()) {
             static const std::array<const char *, 8> actions{"zip",
                                                              "7z",
                                                              "create",
@@ -461,8 +462,7 @@ class Menu final : public IShellExtInit, public IContextMenu, public IExplorerCo
                                                              "extract-smart",
                                                              "extract-separate",
                                                              "extract-to"};
-            const auto found =
-                std::find(actions.begin(), actions.end(), entries[commandIndex].action);
+            const auto found = std::find(actions.begin(), actions.end(), commandAction);
             if (found == actions.end())
                 return E_INVALIDARG;
             name->Data1 ^= DWORD(found - actions.begin() + 1);
@@ -493,7 +493,7 @@ class Menu final : public IShellExtInit, public IContextMenu, public IExplorerCo
             if (!packaged() && rolledBack)
                 return S_OK;
             if ((packaged() || enabled) && SUCCEEDED(select(selection)) && !entries.empty() &&
-                (commandIndex == RootCommand || commandIndex < entries.size()))
+                (commandAction.empty() || selectedCommand() != entries.end()))
                 *state = ECS_ENABLED;
             return S_OK;
         } catch (...) {
@@ -502,14 +502,17 @@ class Menu final : public IShellExtInit, public IContextMenu, public IExplorerCo
     }
     HRESULT STDMETHODCALLTYPE Invoke(IShellItemArray *selection, IBindCtx *) override {
         try {
-            if (commandIndex == RootCommand)
+            if (commandAction.empty())
                 return E_NOTIMPL;
             const auto result = select(selection);
-            if (FAILED(result) || commandIndex >= entries.size())
+            if (FAILED(result))
+                return E_INVALIDARG;
+            const auto entry = selectedCommand();
+            if (entry == entries.end())
                 return E_INVALIDARG;
             CMINVOKECOMMANDINFO info{};
             info.cbSize = sizeof(info);
-            info.lpVerb = MAKEINTRESOURCEA(commandIndex);
+            info.lpVerb = MAKEINTRESOURCEA(entry - entries.cbegin());
             return InvokeCommand(&info);
         } catch (...) {
             return E_FAIL;
@@ -518,7 +521,7 @@ class Menu final : public IShellExtInit, public IContextMenu, public IExplorerCo
     HRESULT STDMETHODCALLTYPE GetFlags(EXPCMDFLAGS *flags) override {
         if (!flags)
             return E_POINTER;
-        *flags = commandIndex == RootCommand ? ECF_HASSUBCOMMANDS : ECF_DEFAULT;
+        *flags = commandAction.empty() ? ECF_HASSUBCOMMANDS : ECF_DEFAULT;
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE EnumSubCommands(IEnumExplorerCommand **commands) override;
@@ -610,7 +613,7 @@ HRESULT Menu::EnumSubCommands(IEnumExplorerCommand **commands) {
     if (!commands)
         return E_POINTER;
     *commands = nullptr;
-    if (commandIndex != RootCommand)
+    if (!commandAction.empty())
         return E_NOTIMPL;
     try {
         *commands = new CommandEnumerator(*this);

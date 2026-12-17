@@ -33,19 +33,23 @@ inline std::vector<MenuEntry> menu(const std::vector<fs::path> &paths, std::stri
     if (base.empty())
         base = "archive";
     const auto add = [&](const char *extension) {
-        auto label = text(language, "shell.addNamed");
+        auto label = xdzip_shell::text(language, "shell.addNamed");
         label.replace(label.find("%1"), 2, base + extension);
         return label;
     };
-    std::vector<MenuEntry> result{
-        {"zip", add(".zip")}, {"7z", add(".7z")}, {"create", text(language, "shell.create")}};
-    if (paths.size() > 1)
-        result.push_back({"separate-zip", text(language, "shell.separateZip")});
+    std::vector<MenuEntry> result{{"zip", add(".zip")},
+                                  {"7z", add(".7z")},
+                                  {"create", xdzip_shell::text(language, "shell.create")}};
+    const bool multiple = paths.size() > 1;
+    if (multiple)
+        result.push_back({"separate-zip", xdzip_shell::text(language, "shell.separateZip")});
     if (archiveCandidates || std::all_of(paths.begin(), paths.end(), archiveCandidate)) {
-        result.push_back({"extract-here", text(language, "shell.extractHere")});
-        result.push_back({"extract-smart", text(language, "shell.extractSmart")});
-        result.push_back({"extract-separate", text(language, "shell.extractSeparate")});
-        result.push_back({"extract-to", text(language, "shell.extractTo")});
+        result.push_back({"extract-here", xdzip_shell::text(language, "shell.extractHere")});
+        result.push_back({"extract-smart", xdzip_shell::text(language, "shell.extractSmart")});
+        if (multiple)
+            result.push_back(
+                {"extract-separate", xdzip_shell::text(language, "shell.extractSeparate")});
+        result.push_back({"extract-to", xdzip_shell::text(language, "shell.extractTo")});
     }
     return result;
 }

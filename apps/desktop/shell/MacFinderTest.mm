@@ -94,9 +94,10 @@ int main(int argc, char **argv) {
               "full filename");
         for (const auto &language : xdzip_i18n::languages) {
             entries(@[ file ], language.id, 3);
-            entries(@[ archive ], language.id, 7);
+            entries(@[ archive ], language.id, 6);
             entries(@[ archive, volume ], language.id, 8);
             entries(@[ archive, file ], language.id, 4);
+            entries(@[ file, directory ], language.id, 4);
             entries(@[ directory ], language.id, 3);
         }
         check(!xdzip_shell::finderMenu(@[], "zh-CN", nil, nullptr), "empty selection");

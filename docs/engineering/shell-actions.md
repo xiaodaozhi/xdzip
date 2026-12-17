@@ -10,7 +10,7 @@ The no-paid-account Finder Sync implementation and local verification are tracke
 
 ## macOS Finder Sync
 
-`Contents/PlugIns/xdzip-finder-sync.appex` is a native extension that links neither Qt, Rust nor format libraries. It covers all local Finder directories with `/` as the observed root, handles only Finder's selection, never traverses directories, and adds no toolbar, badges or synchronization tasks. One ordinary item offers three creation actions; multiple selections add ZIP-per-item; four extraction actions are added when all items are archive candidates. No menu is created for an empty selection, nonlocal URL or more than 128 items. Native menus use system dimensions; standalone operations use the shared normal-density window.
+`Contents/PlugIns/xdzip-finder-sync.appex` is a native extension that links neither Qt, Rust nor format libraries. It covers all local Finder directories with `/` as the observed root, handles only Finder's selection, never traverses directories, and adds no toolbar, badges or synchronization tasks. No menu is created for an empty selection, nonlocal URL or more than 128 items. Native menus use system dimensions; standalone operations use the shared normal-density window.
 
 The extension reads only its own JSON configuration at `xdzip/finder-sync.json` in the user's Application Support directory. It contains the current app location, toggle, language, registration revision and locally random handoff token. The file is limited to 8 KiB, owned by the current user, and a 0600 regular file; writes use atomic replacement and links or foreign configuration are rejected. It is not a CFPreferences file. The sandbox grants a read-only temporary exception only for this exact file, without sharing the user directory, App Groups or a network listener. Path entitlements must start with `/`; see [Apple's temporary exception specification](https://developer.apple.com/library/archive/documentation/Miscellaneous/Reference/EntitlementKeyReference/Chapters/AppSandboxTemporaryExceptionEntitlements.html).
 
@@ -44,9 +44,11 @@ Shell creation confirmation directly checks the prefilled source directory or se
 
 Creation offers quick ZIP, 7z, creation confirmation and ZIP-per-item for multiple selections. A single regular file keeps its full name, such as `a.txt.zip`; a folder uses `foo.zip`; a combined selection in one directory uses that directory's name. A cross-directory combined selection opens the standalone creation window for destination confirmation. Quick creation uses the normal level without encryption or volumes; existing conflict prompts handle destination name collisions.
 
+For one archive, choose the current folder, an automatic folder or a destination you specify. Selecting multiple archives adds the option to extract each into its own folder. A mixed selection of archives and other items offers only creation actions.
+
 Extraction actions appear when every selected item is an archive candidate by supported suffix or volume naming. The menu does not scan file contents. On actual open, Rust discovers the complete volume group, identifies contents and validates source and format capability. Identical complete source groups execute once per extraction batch; the in-process opaque source-group marker holds file identities and is not write authorization.
 
-- Current directory: extract each archive directly into its own containing directory.
+- **Extract here** writes each archive’s contents beside the archive and preserves its internal folders. On Windows, if other accounts can modify the destination, XDZip creates a protected subfolder named after the archive.
 - Smart directory: add no wrapper only if the complete validated output graph has one top-level directory, including implicit top-level directories. Root files or multiple top-level items require an archive-named wrapper. Internal directories are not stripped or renamed.
 - Per-archive directory adds an archive-named outer folder.
 - Selected directory: select a common destination in the standalone extraction window. Per-archive directories are the default, with smart or direct merge alternatives.

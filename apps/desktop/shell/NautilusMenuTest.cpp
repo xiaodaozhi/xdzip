@@ -103,10 +103,12 @@ int main(int argc, char **argv) {
         ++checks;
         return found == expected;
     };
-    if (!check({"file:///tmp/xdzip-test.txt"}, 3) || !check({"file:///tmp/xdzip-test.zip"}, 7) ||
+    if (!check({"file:///tmp/xdzip-test.txt"}, 3) || !check({"file:///tmp/xdzip-test.zip"}, 6) ||
+        !check({"file:///tmp/xdzip-test.txt", "file:///tmp/xdzip-test.csv"}, 4) ||
         !check({"file:///tmp/xdzip-test.zip", "file:///tmp/xdzip-test.7z"}, 8) ||
         !check({"file:///tmp/xdzip-test.zip", "file:///tmp/xdzip-test.txt"}, 4) ||
-        !check({"file:///tmp/xdzip-test.opaque"}, 7) ||
+        !check({"file:///tmp/xdzip-test.opaque"}, 6) ||
+        !check({"file:///tmp/xdzip-test.opaque", "file:///tmp/xdzip-test.txt"}, 4) ||
         !check({"smb://example.invalid/archive.zip"}, 0) || !check({}, 0) ||
         !check(std::vector<std::string>(129, "file:///tmp/xdzip-test.txt"), 0))
         return 1;

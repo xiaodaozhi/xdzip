@@ -146,6 +146,9 @@ int wmain(int argc, wchar_t **argv) {
         return 1;
     const auto root = marker.parent_path();
     const auto one = root / L"中文 & one.zip", two = root / L"two.7z", text = root / L"notes.txt";
+    const auto folder = root / L"folder.zip";
+    if (!xdzip_shell::fs::create_directory(folder))
+        return 1;
     for (const auto &path : {one, two, text}) {
         std::ofstream file(path);
         file << "fixture";
@@ -175,8 +178,10 @@ int wmain(int argc, wchar_t **argv) {
             DestroyIcon(icon);
         return ok;
     };
-    const auto check = [&](const std::vector<xdzip_shell::fs::path> &paths, UINT expected,
-                           bool withOpenWith = false) {
+    const auto check = [&](const std::vector<xdzip_shell::fs::path> &paths,
+                           const std::vector<std::string> &actions, bool withOpenWith = false) {
+        const auto expected = UINT(actions.size());
+        std::vector<std::wstring> captions;
         std::vector<PIDLIST_ABSOLUTE> ids;
         for (const auto &path : paths)
             ids.push_back(ILCreateFromPathW(path.c_str()));
@@ -217,8 +222,17 @@ int wmain(int argc, wchar_t **argv) {
                 MENUITEMINFOW child{};
                 child.cbSize = sizeof(child);
                 child.fMask = MIIM_BITMAP;
+                char verb[64]{};
+                wchar_t caption[512]{};
                 ok = GetMenuItemInfoW(rootItem.hSubMenu, i, TRUE, &child) && child.hbmpItem &&
-                     GetObjectType(child.hbmpItem) == OBJ_BITMAP;
+                     GetObjectType(child.hbmpItem) == OBJ_BITMAP &&
+                     SUCCEEDED(menu->GetCommandString(i, GCS_VERBA, nullptr, verb, sizeof(verb))) &&
+                     verb == "xdzip." + actions[i] &&
+                     GetMenuStringW(rootItem.hSubMenu, i, caption, int(std::size(caption)),
+                                    MF_BYPOSITION);
+                auto &label = captions.emplace_back(caption);
+                for (size_t at = 0; (at = label.find(L"&&", at)) != std::wstring::npos; ++at)
+                    label.erase(at, 1);
             }
             if (withOpenWith)
                 ok = ok && GetMenuItemID(popup, 1) == 99;
@@ -250,6 +264,9 @@ int wmain(int argc, wchar_t **argv) {
         // Enumerated commands keep their selection alive after the root releases.
         if (command)
             command->Release();
+        IShellItemArray *firstOnly = nullptr;
+        if (ok && paths.size() > 1)
+            ok = SUCCEEDED(SHCreateShellItemArrayFromIDLists(1, views.data(), &firstOnly));
         std::set<DWORD> names;
         for (UINT i = 0; ok && i < expected; ++i) {
             IExplorerCommand *child = nullptr;
@@ -258,13 +275,35 @@ int wmain(int argc, wchar_t **argv) {
             GUID name{};
             ok = commands->Next(1, &child, &fetched) == S_OK && fetched == 1;
             if (ok)
-                ok = SUCCEEDED(child->GetTitle(nullptr, &title)) && title && *title &&
+                ok = SUCCEEDED(child->GetTitle(nullptr, &title)) && title && captions[i] == title &&
                      SUCCEEDED(child->GetCanonicalName(&name)) && names.insert(name.Data1).second &&
                      SUCCEEDED(child->GetFlags(&flags)) && flags == ECF_DEFAULT && validIcon(child);
             CoTaskMemFree(title);
+            // Explorer may query a retained command with a different selection. Never
+            // let a newly visible command inherit the old command's slot.
+            if (ok && firstOnly) {
+                const bool batchOnly =
+                    actions[i] == "separate-zip" || actions[i] == "extract-separate";
+                GUID refreshed{};
+                ok = SUCCEEDED(child->GetState(firstOnly, FALSE, &state)) &&
+                     state == (batchOnly ? ECS_HIDDEN : ECS_ENABLED) &&
+                     SUCCEEDED(child->GetCanonicalName(&refreshed)) && IsEqualGUID(name, refreshed);
+                if (ok && batchOnly)
+                    ok = child->Invoke(firstOnly, nullptr) == E_INVALIDARG;
+                if (ok && !batchOnly && actions[i].rfind("extract-", 0) == 0) {
+                    title = nullptr;
+                    ok = SUCCEEDED(child->GetTitle(firstOnly, &title)) && title &&
+                         captions[i] == title;
+                    CoTaskMemFree(title);
+                }
+                ok = ok && SUCCEEDED(child->GetState(selection, FALSE, &state)) &&
+                     state == ECS_ENABLED;
+            }
             if (child)
                 child->Release();
         }
+        if (firstOnly)
+            firstOnly->Release();
         if (ok) {
             IExplorerCommand *child = nullptr;
             ULONG fetched = 42;
@@ -297,9 +336,24 @@ int wmain(int argc, wchar_t **argv) {
         ++checks;
         return ok;
     };
-    const bool passed = check({text}, 3) && check({one}, 7) && check({one, two}, 8) &&
-                        check({one, text}, 4) && check({one}, 7, true);
-    for (const auto &path : {one, two, text, marker})
+    const std::vector<std::string> single{"zip", "7z", "create"};
+    const std::vector<std::string> multiple{"zip", "7z", "create", "separate-zip"};
+    const std::vector<std::string> archive{"zip",           "7z",        "create", "extract-here",
+                                           "extract-smart", "extract-to"};
+    const std::vector<std::string> archives{"zip",
+                                            "7z",
+                                            "create",
+                                            "separate-zip",
+                                            "extract-here",
+                                            "extract-smart",
+                                            "extract-separate",
+                                            "extract-to"};
+    const bool passed = check({text}, single) && check({one}, archive) &&
+                        check({one, two}, archives) && check({one, text}, multiple) &&
+                        check({text, one}, multiple) && check({folder}, single) &&
+                        check({text, folder}, multiple) && check({one, folder, two}, multiple) &&
+                        check({one}, archive, true);
+    for (const auto &path : {one, two, text, folder, marker})
         xdzip_shell::fs::remove(path);
     xdzip_shell::fs::remove(root);
     factory->Release();

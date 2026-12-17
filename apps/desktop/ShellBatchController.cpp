@@ -1,13 +1,11 @@
 #include "ShellBatchController.h"
 #include "NativeDialogPolicy.h"
 #include "shell/MenuModel.h"
+#include <QCoreApplication>
 #include <QFileInfo>
 #include <QTimer>
 
 namespace {
-bool archiveCandidate(const QString &path) {
-    return xdzip_shell::archiveCandidate(xdzip_shell::fs::u8path(path.toUtf8().toStdString()));
-}
 QString base(const QStringList &paths) {
     const auto name = paths.size() == 1
                           ? QFileInfo(paths.first()).fileName()
@@ -30,23 +28,15 @@ bool ShellBatchController::active() const {
 }
 QVariantList ShellBatchController::actions() const {
     QVariantList result;
-    if (m_request.paths.isEmpty())
-        return result;
-    auto append = [&](const QString &action, const QString &label) {
-        result.append(QVariantMap{{"action", action}, {"label", label}});
-    };
-    append("zip", qtTrId("shell.addNamed").arg(base(m_request.paths) + ".zip"));
-    append("7z", qtTrId("shell.addNamed").arg(base(m_request.paths) + ".7z"));
-    append("create", qtTrId("shell.create"));
-    if (m_request.paths.size() > 1)
-        append("separate-zip", qtTrId("shell.separateZip"));
-    if (m_request.archiveCandidates ||
-        std::all_of(m_request.paths.begin(), m_request.paths.end(), archiveCandidate)) {
-        append("extract-here", qtTrId("shell.extractHere"));
-        append("extract-smart", qtTrId("shell.extractSmart"));
-        append("extract-separate", qtTrId("shell.extractSeparate"));
-        append("extract-to", qtTrId("shell.extractTo"));
-    }
+    std::vector<xdzip_shell::fs::path> paths;
+    paths.reserve(m_request.paths.size());
+    for (const auto &path : m_request.paths)
+        paths.push_back(xdzip_shell::fs::u8path(path.toStdString()));
+    const auto language = QCoreApplication::instance()->property("xdzipUiLanguage").toString();
+    for (const auto &entry :
+         xdzip_shell::menu(paths, language.toStdString(), m_request.archiveCandidates))
+        result.append(QVariantMap{{"action", QString::fromStdString(entry.action)},
+                                  {"label", QString::fromStdString(entry.label)}});
     return result;
 }
 QString ShellBatchController::summary() const {

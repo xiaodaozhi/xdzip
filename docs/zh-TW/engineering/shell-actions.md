@@ -14,7 +14,7 @@ Finder Sync 的零付費實現與本機驗證見 [#273](https://github.com/xiaod
 
 ## macOS Finder Sync
 
-`Contents/PlugIns/xdzip-finder-sync.appex` 是不連結 Qt、Rust 或格式庫的原生擴充套件。選單覆蓋全部本地 Finder 目錄，觀察根為 `/`，僅處理 Finder 提供的選擇，不遍歷目錄，不新增工具欄、徽標或同步任務。單選普通項提供三項建立操作，多選增加逐項 ZIP，全部為歸檔候選時再增加四項解壓操作。空選擇、非本地 URL 或超過 128 項時不生成選單。原生選單使用系統尺寸，獨立操作繼續使用共享正常密度視窗。
+`Contents/PlugIns/xdzip-finder-sync.appex` 是不連結 Qt、Rust 或格式庫的原生擴充套件。選單覆蓋全部本地 Finder 目錄，觀察根為 `/`，僅處理 Finder 提供的選擇，不遍歷目錄，不新增工具欄、徽標或同步任務。空選擇、非本地 URL 或超過 128 項時不生成選單。原生選單使用系統尺寸，獨立操作繼續使用共享正常密度視窗。
 
 擴充套件只讀獨立 JSON 配置，位於使用者 Application Support 下的 `xdzip/finder-sync.json`，包含目前應用位置、開關、語言、登記修訂與本機隨機交接令牌。檔案限 8 KiB、目前使用者所有、0600 普通檔案，寫入使用原子替換，拒絕連結和外來配置。它不是 CFPreferences 檔案。沙箱僅增加該精確檔案的只讀臨時例外，不共享整個使用者目錄、不使用 App Groups 或網路監聽。路徑 entitlement 必須以 `/` 起始，見 [Apple 臨時例外規範](https://developer.apple.com/library/archive/documentation/Miscellaneous/Reference/EntitlementKeyReference/Chapters/AppSandboxTemporaryExceptionEntitlements.html)。
 
@@ -54,9 +54,11 @@ python scripts/msix-origin-probe.py --name xdzip.Example --scenario store-instal
 
 壓縮提供快捷 ZIP、7z、建立確認及多選逐項 ZIP。單個普通檔案保留完整名稱，例如 `a.txt.zip`；資料夾使用 `foo.zip`；同目錄多選合包使用所在目錄名。跨目錄合包進入獨立建立視窗確認目標。快捷建立採用正常級別，不加密、不分卷，目標重名使用現有詢問機制。
 
+選取單一壓縮檔時，可解壓縮到目前資料夾、自動解壓縮到獨立資料夾，或指定目標資料夾。選取多個壓縮檔時，才會另外提供將每個壓縮檔解壓縮到個別資料夾的命令。若同時選取一般檔案或資料夾，則只顯示壓縮命令。
+
 全部所選項是受支援字尾或分卷命名的歸檔候選時，顯示解壓操作。選單不掃描檔案內容，真正開啟時仍由 Rust 發現完整卷組、識別內容、校驗來源和格式能力。相同完整來源組在一批解壓中只執行一次；來源組標記是持有檔案身份的程序內不透明標記，不是寫入授權。
 
-- 目前目錄：各歸檔內容直接輸出到各自所在目錄。
+- 解壓縮到目前資料夾時，內容會直接寫入各壓縮檔所在的資料夾，並保留原有的目錄結構。在 Windows 上，如果其他帳戶也能修改目標資料夾，XDZip 會在其中建立受保護的同名子資料夾。
 - 智慧目錄：完整已驗證輸出圖僅含一個頂層目錄時不增加外層目錄，隱式頂層目錄也參與判斷；根目錄檔案或多個頂層項需要歸檔同名外層目錄。不剝除或重新命名包內目錄。
 - 逐包目錄一律使用以封存檔命名的外層目錄。
 - 指定目錄：獨立解壓視窗選擇共同目標，預設逐包目錄，可改為智慧或直接合並。

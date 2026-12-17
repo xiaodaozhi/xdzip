@@ -10,7 +10,7 @@ Finder Sync 的零付费实现与本机验证见 [#273](https://github.com/xiaod
 
 ## macOS Finder Sync
 
-`Contents/PlugIns/xdzip-finder-sync.appex` 是不链接 Qt、Rust 或格式库的原生扩展。菜单覆盖全部本地 Finder 目录，观察根为 `/`，仅处理 Finder 提供的选择，不遍历目录，不添加工具栏、徽标或同步任务。单选普通项提供三项创建操作，多选增加逐项 ZIP，全部为归档候选时再增加四项解压操作。空选择、非本地 URL 或超过 128 项时不生成菜单。原生菜单使用系统尺寸，独立操作继续使用共享正常密度窗口。
+`Contents/PlugIns/xdzip-finder-sync.appex` 是不链接 Qt、Rust 或格式库的原生扩展。菜单覆盖全部本地 Finder 目录，观察根为 `/`，仅处理 Finder 提供的选择，不遍历目录，不添加工具栏、徽标或同步任务。空选择、非本地 URL 或超过 128 项时不生成菜单。原生菜单使用系统尺寸，独立操作继续使用共享正常密度窗口。
 
 扩展只读独立 JSON 配置，位于用户 Application Support 下的 `xdzip/finder-sync.json`，包含当前应用位置、开关、语言、登记修订与本机随机交接令牌。文件限 8 KiB、当前用户所有、0600 普通文件，写入使用原子替换，拒绝链接和外来配置。它不是 CFPreferences 文件。沙箱仅增加该精确文件的只读临时例外，不共享整个用户目录、不使用 App Groups 或网络监听。路径 entitlement 必须以 `/` 起始，见 [Apple 临时例外规范](https://developer.apple.com/library/archive/documentation/Miscellaneous/Reference/EntitlementKeyReference/Chapters/AppSandboxTemporaryExceptionEntitlements.html)。
 
@@ -46,9 +46,11 @@ python scripts/msix-origin-probe.py --name xdzip.Example --scenario store-instal
 
 压缩提供快捷 ZIP、7z、创建确认及多选逐项 ZIP。单个普通文件保留完整名称，例如 `a.txt.zip`；文件夹使用 `foo.zip`；同目录多选合包使用所在目录名。跨目录合包进入独立创建窗口确认目标。快捷创建采用正常级别，不加密、不分卷，目标重名使用现有询问机制。
 
+单选压缩包时，可以解压到当前文件夹、自动解压到单独的文件夹，或指定目标文件夹。多选且全部为压缩包时，才会再显示“解压每个压缩文件到单独的文件夹”。压缩包与普通文件或文件夹混选时，只显示压缩命令。
+
 全部所选项是受支持后缀或分卷命名的归档候选时，显示解压操作。菜单不扫描文件内容，真正打开时仍由 Rust 发现完整卷组、识别内容、校验来源和格式能力。相同完整来源组在一批解压中只执行一次；来源组标记是持有文件身份的进程内不透明标记，不是写入授权。
 
-- 当前目录：各归档内容直接输出到各自所在目录。
+- “解压到当前文件夹”将内容直接写入各压缩包所在的目录，保留包内原有的目录结构。在 Windows 上，如果其他账户也能修改目标目录，XDZip 会在其中新建受保护的同名子文件夹。
 - 智能目录：完整已验证输出图仅含一个顶层目录时不增加外层目录，隐式顶层目录也参与判断；根目录文件或多个顶层项需要归档同名外层目录。不剥除或重命名包内目录。
 - 逐包目录始终使用归档同名的外层目录。
 - 指定目录：独立解压窗口选择共同目标，默认逐包目录，可改为智能或直接合并。

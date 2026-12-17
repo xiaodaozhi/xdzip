@@ -101,6 +101,39 @@ class ShellTest : public QObject {
         QVERIFY(!xdzip_shell::archiveMime("application/octet-stream"));
         QVERIFY(!xdzip_shell::archiveMime("application/zip; charset=utf-8"));
     }
+    void menuActionsFollowSelection() {
+        QTemporaryDir source;
+        QVERIFY(source.isValid());
+        const auto file = source.filePath("notes.txt"), folder = source.filePath("folder.zip"),
+                   archive = source.filePath("a.ZIP"), volume = source.filePath("b.7z.001");
+        QVERIFY(QDir().mkdir(folder));
+        const QStringList single{"zip", "7z", "create"};
+        const QStringList multiple{"zip", "7z", "create", "separate-zip"};
+        const QStringList extract{"extract-here", "extract-smart", "extract-to"};
+        const QStringList batch{"extract-here", "extract-smart", "extract-separate", "extract-to"};
+        const auto check = [&](const QStringList &paths, const QStringList &expected) {
+            ShellBatchController panel;
+            panel.begin(request("choose", paths));
+            QStringList actions;
+            for (const auto &entry : panel.actions())
+                actions.append(entry.toMap().value("action").toString());
+            QCOMPARE(actions, expected);
+            if (!expected.contains("extract-separate")) {
+                panel.choose("extract-separate");
+                QVERIFY(panel.choosing());
+                QVERIFY(panel.m_jobs.isEmpty());
+            }
+        };
+        check({file}, single);
+        check({folder}, single);
+        check({archive}, single + extract);
+        check({volume}, single + extract);
+        check({file, folder}, multiple);
+        check({archive, volume}, multiple + batch);
+        check({archive, file}, multiple);
+        check({file, archive}, multiple);
+        check({archive, folder, volume}, multiple);
+    }
     void boundedRequestAndNativeHandoff() {
         QTemporaryDir source;
         const auto path = source.filePath(QString::fromUtf8("中文 & notes.txt"));
@@ -135,7 +168,7 @@ class ShellTest : public QObject {
         QVERIFY(hintedRead.archiveCandidates);
         ShellBatchController hintedBatch;
         hintedBatch.begin(ShellActionRequest::parse(hinted));
-        QCOMPARE(hintedBatch.actions().size(), 7);
+        QCOMPARE(hintedBatch.actions().size(), 6);
         hintedBatch.choose("extract-here");
         QTRY_VERIFY_WITH_TIMEOUT(hintedBatch.finished(), 10000);
         QCOMPARE(hintedBatch.results().first().toMap().value("status").toString(),
@@ -146,13 +179,16 @@ class ShellTest : public QObject {
             const auto candidate = source.filePath(name);
             ShellBatchController batch;
             batch.begin(request("choose", {candidate}));
-            QCOMPARE(batch.actions().size(), 7);
+            QCOMPARE(batch.actions().size(), 6);
             const auto nativePath = xdzip_shell::fs::u8path(candidate.toUtf8().toStdString());
             for (const auto &language : xdzip_i18n::languages) {
                 const auto entries = xdzip_shell::menu({nativePath}, language.id, false);
-                QCOMPARE(entries.size(), size_t(7));
+                QCOMPARE(entries.size(), size_t(6));
                 QVERIFY(entries[3].action == "extract-here");
                 QVERIFY(entries[3].label == xdzip_shell::text(language.id, "shell.extractHere"));
+                QVERIFY(entries[4].action == "extract-smart");
+                QVERIFY(entries[5].action == "extract-to");
+                QVERIFY(entries[5].label == xdzip_shell::text(language.id, "shell.extractTo"));
             }
         }
         const auto native =
@@ -289,6 +325,24 @@ class ShellTest : public QObject {
         QTRY_COMPARE_WITH_TIMEOUT(client.state(), QProcess::NotRunning, 10000);
         QCOMPARE(client.exitCode(), 0);
         QCOMPARE(received, 1);
+    }
+    void extractHereKeepsRootFilesBesideTheArchive() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const auto archive = root.filePath("example.zip");
+        QVERIFY(QFile::copy(QStringLiteral(XDZIP_SHELL_FIXTURES "/stored.zip"), archive));
+        ShellBatchController batch;
+        batch.begin(request("extract-here", {archive}));
+        QTRY_VERIFY_WITH_TIMEOUT(batch.finished(), 15000);
+        QCOMPARE(batch.results().size(), 1);
+        const auto result = batch.results().first().toMap();
+        QCOMPARE(result.value("status").toString(), QStringLiteral("succeeded"));
+        QCOMPARE(QFileInfo(result.value("target").toString()).canonicalFilePath(),
+                 QFileInfo(root.path()).canonicalFilePath());
+        QVERIFY(!QFileInfo::exists(root.filePath("example")));
+        QFile output(root.filePath(QStringLiteral("说明.txt")));
+        QVERIFY(output.open(QIODevice::ReadOnly));
+        QCOMPARE(output.readAll(), QByteArray("xdzip 实际解压\n").repeated(100));
     }
     void sharedWindowsDestinationUsesActualBatchOutputPaths() {
 #ifdef Q_OS_WIN
