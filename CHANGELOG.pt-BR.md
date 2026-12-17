@@ -8,6 +8,12 @@
 
 - Adicionar um SDK experimental independente e somente para leitura, com processamento limitado de CBOR, E/S controlada, duas implementações independentes do protocolo e uma verificação de isolamento que recusa execuções inseguras. As extensões de terceiros continuam desativadas no produto.
 
+## 0.3.13
+
+- Corrigimos a estrutura de extração e os comandos do gerenciador de arquivos no Windows, melhoramos a leitura de instaladores NSIS e ajustamos os campos de destino, os avisos da prévia e os painéis sobre o papel de parede.
+
+Consulte as [notas de versão](release-notes/0.3.13.md) e a [versão no GitHub](https://github.com/xiaodaozhi/xdzip/releases/tag/v0.3.13) para plataformas, verificações e limitações conhecidas.
+
 ## 0.3.12
 
 - Ampliamos a compatibilidade com formatos de arquivo compactado e adicionamos a leitura de arquivos comuns de instaladores NSIS 3 Unicode. Melhoramos a detecção de DEB e ASAR, os rótulos dos métodos de compactação, os campos de nome de arquivo e a exibição de caminhos no Windows.

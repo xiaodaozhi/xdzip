@@ -8,6 +8,12 @@
 
 - 提供独立只读 SDK 试验，包含有界 CBOR、受控 I/O、两个独立协议实现与失败关闭的沙箱门禁；产品继续禁用第三方扩展。
 
+## 0.3.13
+
+- 修复 Windows 解压布局和文件管理器命令，改进 NSIS 安装包读取兼容性，并调整目标路径输入框、预览状态和壁纸面板。
+
+平台支持、验证范围和已知限制见[发行说明](release-notes/0.3.13.md)及 [GitHub 发行页](https://github.com/xiaodaozhi/xdzip/releases/tag/v0.3.13)。
+
 ## 0.3.12
 
 - 扩展多种归档格式的兼容性，支持读取 NSIS 3 Unicode 安装程序中的普通文件，改进 DEB 和 ASAR 识别。优化压缩方法标签、文件名输入框和 Windows 路径显示。

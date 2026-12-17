@@ -8,6 +8,12 @@
 
 - Ajouter un SDK autonome expérimental en lecture seule avec un traitement CBOR borné, des entrées-sorties contrôlées, deux implémentations indépendantes du protocole et un contrôle de bac à sable qui refuse les exécutions dangereuses. Les extensions tierces restent désactivées dans le produit.
 
+## 0.3.13
+
+- Correction de la disposition des dossiers d’extraction et des commandes du gestionnaire de fichiers sous Windows, amélioration de la lecture des installateurs NSIS et ajustement des champs de destination, des indications d’aperçu et des panneaux sur le fond d’écran.
+
+Consultez les [notes de version](release-notes/0.3.13.md) et la [version GitHub](https://github.com/xiaodaozhi/xdzip/releases/tag/v0.3.13) pour les plateformes, vérifications et limites connues.
+
 ## 0.3.12
 
 - La compatibilité avec les formats d’archive a été étendue. Les fichiers ordinaires des programmes d’installation NSIS 3 Unicode sont désormais lisibles. La détection des formats DEB et ASAR, les libellés des méthodes de compression, les champs de nom de fichier et l’affichage des chemins Windows ont été améliorés.
