@@ -594,9 +594,13 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn("'^qt_task_components$'", commands)
         self.assertIn("'^(qt_task_components|qt_zip_browser)$'", commands)
         self.assertIn('ctest --test-dir build/desktop -R $suite --no-tests=error --output-on-failure', commands)
+        self.assertIn("foreach ($density in @('1.25', '2'))", commands)
+        self.assertIn('$env:QT_SCALE_FACTOR = $density', commands)
+        self.assertIn("ctest --test-dir build/desktop -R '^qt_task_components$' --no-tests=error --output-on-failure", commands)
         self.assertNotIn('ci-release.ps1', commands)
         self.assertNotIn('--packaging', commands)
         self.assertIn('build/review/component-source.json', job['steps'][-1]['with']['path'])
+        self.assertIn('build/review/component-logs/', job['steps'][-1]['with']['path'])
 
     def test_qt_desktop_and_native_coverage_remains(self):
         source = (ROOT / 'scripts/ci-desktop.ps1').read_text(encoding='utf-8')

@@ -93,6 +93,7 @@ jobs:
             platform = '${{ matrix.os }}'
             architecture = $env:RUNNER_ARCH
             suite_regex = $suite
+            component_scale_factors = @('default', '1.25', '2')
           } |
             ConvertTo-Json | Set-Content -LiteralPath build/review/component-source.json -Encoding utf8
           $testStarted = Get-Date
@@ -106,6 +107,21 @@ jobs:
           if ($env:CHECK_BROWSER_SUITE -eq 'true' -and !(Test-Path -LiteralPath $env:XDZIP_BROWSER_TIMING_DIR)) {
             throw 'A successful browser run must retain its timing records'
           }
+          $logs = (New-Item -ItemType Directory -Force build/review/component-logs).FullName
+          Copy-Item -LiteralPath $qmlLog.FullName -Destination (Join-Path $logs 'qml-default.log')
+          foreach ($density in @('1.25', '2')) {
+            $env:QT_SCALE_FACTOR = $density
+            Remove-Item -LiteralPath $qmlLog.FullName
+            ctest --test-dir build/desktop -R '^qt_task_components$' --no-tests=error --output-on-failure
+            $testExit = $LASTEXITCODE
+            if (Test-Path -LiteralPath $qmlLog.FullName) {
+              Copy-Item -LiteralPath $qmlLog.FullName -Destination (Join-Path $logs "qml-scale-$density.log")
+            }
+            if ($testExit -ne 0) { exit $testExit }
+            if (!(Test-Path -LiteralPath (Join-Path $logs "qml-scale-$density.log"))) {
+              throw "A successful component run must retain its log for scale $density"
+            }
+          }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
@@ -117,5 +133,6 @@ jobs:
             build/review/browser-timings/
             build/review/dependencies/dependencies.json
             build/review/component-source.json
+            build/review/component-logs/
           if-no-files-found: error
           retention-days: 14
