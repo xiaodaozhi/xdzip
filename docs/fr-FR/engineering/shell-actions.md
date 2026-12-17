@@ -48,7 +48,7 @@ Pour une archive, choisissez le dossier courant, un dossier déterminé automati
 
 Les actions d’extraction apparaissent lorsque chaque élément sélectionné peut être une archive selon son suffixe ou son nom de volume. Le menu n’analyse pas le contenu. À l’ouverture réelle, Rust découvre le groupe complet de volumes, identifie le contenu et vérifie les capacités de la source et du format. Les groupes complets identiques ne sont exécutés qu’une fois par lot d’extraction ; le marqueur opaque de groupe dans le processus contient les identités de fichiers et ne constitue pas une autorisation d’écriture.
 
-- L’extraction dans le dossier courant place le contenu à côté de chaque archive et conserve les chemins internes. Sous Windows, si d’autres comptes peuvent modifier la destination, XDZip crée un sous-dossier protégé portant le nom de l’archive.
+- L’extraction dans le dossier courant place le contenu à côté de chaque archive et conserve les chemins internes.
 - Dossier intelligent : aucun dossier englobant n’est ajouté uniquement si le graphe complet de sortie validé possède un seul dossier de premier niveau, y compris implicite. Des fichiers à la racine ou plusieurs éléments de premier niveau nécessitent un dossier portant le nom de l’archive. Les dossiers internes ne sont ni supprimés ni renommés.
 - Le mode par archive utilise toujours un dossier externe portant le nom de l’archive.
 - Dossier choisi : une destination commune est choisie dans la fenêtre autonome d’extraction. Les dossiers par archive sont proposés par défaut, avec les alternatives de fusion intelligente ou directe.

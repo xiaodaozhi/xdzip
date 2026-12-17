@@ -39,22 +39,13 @@ struct UnixShared {
 #[derive(Clone, Copy)]
 enum SharedTarget {
     Creation,
+    Extraction,
     Update,
 }
 
-/// The host-selected extraction location, with authority to write directly or
-/// to reserve one protected child. A shared parent never becomes a write grant.
+/// The selected destination, before applying the requested archive layout.
 pub struct ExtractionTarget {
-    kind: ExtractionTargetKind,
-}
-
-enum ExtractionTargetKind {
-    Direct(Arc<Grant>),
-    #[cfg(windows)]
-    Shared(
-        Arc<crate::windows_extraction::Selected>,
-        Arc<[FileIdentity]>,
-    ),
+    grant: Arc<Grant>,
 }
 
 impl ExtractionTarget {
@@ -64,95 +55,45 @@ impl ExtractionTarget {
             return Err(OutputError::UnsafeTarget);
         }
         let sources: Arc<[FileIdentity]> = Arc::from(sources);
-        match Grant::authorize(path, Arc::clone(&sources)) {
-            Ok(grant) => Ok(Self {
-                kind: ExtractionTargetKind::Direct(grant),
-            }),
+        let grant = match Grant::authorize(path, Arc::clone(&sources)) {
             #[cfg(windows)]
             Err(OutputError::UnsafeTarget | OutputError::Io) => {
-                let selected = Arc::new(crate::windows_extraction::Selected::open(path)?);
-                let kind = match private::check(selected.file(), true) {
-                    Ok(()) => ExtractionTargetKind::Direct(Grant::from_selected(
-                        Arc::clone(&selected),
-                        selected.resolved().to_path_buf(),
-                        selected.file().try_clone().map_err(extraction_failure)?,
-                        sources,
-                        0,
-                    )?),
-                    Err(OutputError::UnsafeTarget) => {
-                        selected.check_create_access()?;
-                        ExtractionTargetKind::Shared(selected, sources)
-                    }
-                    Err(error) => return Err(error),
-                };
-                Ok(Self { kind })
+                Grant::selected_windows_target(path, sources, SharedTarget::Extraction)
             }
             #[cfg(any(target_os = "linux", target_os = "macos"))]
-            Err(error) if can_use_shared_target(&error) => Ok(Self {
-                kind: ExtractionTargetKind::Direct(Grant::unix_shared(path, sources, false)?),
-            }),
-            Err(error) => Err(error),
-        }
+            Err(error) if can_use_shared_target(&error) => Grant::unix_shared(path, sources, false),
+            result => result,
+        }?;
+        Ok(Self { grant })
     }
 
     /// Identity of the selected directory, before choosing any child layout.
     pub fn identity(&self) -> FileIdentity {
-        match &self.kind {
-            ExtractionTargetKind::Direct(grant) => grant.identity(),
-            #[cfg(windows)]
-            ExtractionTargetKind::Shared(selected, _) => selected.identity(),
-        }
+        self.grant.identity()
     }
 
     /// Require the same directory that was checked for this request.
     pub fn require_identity(&self, expected: Option<FileIdentity>) -> Result<(), OutputError> {
-        if expected.is_some_and(|identity| identity != self.identity()) {
-            return Err(OutputError::TargetChanged);
-        }
-        Ok(())
+        self.grant.require_identity(expected)
     }
 
-    /// Probe direct staging or verify shared-directory creation access without
-    /// reserving an output folder during UI preflight.
-    pub fn probe(&self) -> Result<usize, OutputError> {
-        let leftovers = self.leftover_count()?;
-        match &self.kind {
-            ExtractionTargetKind::Direct(grant) => {
-                let workspace = grant.workspace(0)?;
-                workspace.cleanup().map_err(|_| OutputError::Cleanup)?;
-            }
-            #[cfg(windows)]
-            ExtractionTargetKind::Shared(selected, _) => selected.check_create_access()?,
-        }
-        Ok(leftovers)
+    /// Count possible leftovers without creating a test workspace.
+    pub fn leftover_count(&self) -> usize {
+        self.grant.leftover_count()
     }
 
-    /// Count leftovers only for directories admitted as direct workspaces.
-    pub fn leftover_count(&self) -> Result<usize, OutputError> {
-        match &self.kind {
-            ExtractionTargetKind::Direct(grant) => grant.leftover_count(),
-            #[cfg(windows)]
-            ExtractionTargetKind::Shared(..) => Ok(0),
-        }
-    }
-
-    /// Whether a fresh child is required before the first payload write.
+    /// Unix link publication needs a private directory for the complete link tree.
     pub fn needs_isolated_folder(&self, contains_links: bool) -> bool {
-        match &self.kind {
-            ExtractionTargetKind::Direct(grant) => {
-                #[cfg(any(target_os = "linux", target_os = "macos"))]
-                if contains_links && grant.unix_shared.is_some() {
-                    return true;
-                }
-                let _ = (grant, contains_links);
-                false
-            }
-            #[cfg(windows)]
-            ExtractionTargetKind::Shared(..) => true,
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        return contains_links && self.grant.unix_shared.is_some();
+        #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+        {
+            let _ = contains_links;
+            false
         }
     }
 
-    /// Acquire the final output capability before staging or publishing data.
+    /// A shared directory changes how we publish, never the requested layout.
     pub fn output(
         self,
         folder: Option<&PortablePath>,
@@ -162,64 +103,20 @@ impl ExtractionTarget {
         if check_cancelled() {
             return Err(OutputError::Cancelled);
         }
-        match self.kind {
-            ExtractionTargetKind::Direct(grant) => match folder {
-                Some(name) if unique => grant.unique_subdirectory(name),
-                Some(name) => {
-                    #[cfg(any(target_os = "linux", target_os = "macos"))]
-                    if grant.unix_shared.is_some() {
-                        return grant.unique_subdirectory(name);
-                    }
-                    grant.subdirectory(name)
-                }
-                None => Ok(grant),
-            },
-            #[cfg(windows)]
-            ExtractionTargetKind::Shared(selected, sources) => {
-                let name = folder.ok_or(OutputError::UnsafeTarget)?;
-                let [base] = name.parts() else {
-                    return Err(OutputError::UnsafeTarget);
-                };
-                for index in 0..10_000 {
-                    if check_cancelled() {
-                        return Err(OutputError::Cancelled);
-                    }
-                    let text = numbered_folder(base, index);
-                    let length = text.encode_utf16().count();
-                    if length > 255 {
-                        return Err(OutputError::Limit);
-                    }
-                    match selected.create_child(&text) {
-                        Ok((path, file)) => {
-                            return Grant::from_selected(selected, path, file, sources, 1);
-                        }
-                        Err(OutputError::Conflict) => continue,
-                        Err(error) => return Err(error),
-                    }
-                }
-                Err(OutputError::Limit)
+        match folder {
+            None => Ok(self.grant),
+            Some(name) if unique || !self.grant.allows_replacement() => {
+                self.grant.reserve_subdirectory(name, check_cancelled)
             }
+            Some(name) => self.grant.subdirectory(name),
         }
     }
 
     /// Create one explicitly requested missing CLI component using this parent.
     pub fn create_requested_child(self, name: &PortablePath) -> Result<Self, OutputError> {
-        let kind = match self.kind {
-            ExtractionTargetKind::Direct(grant) => {
-                ExtractionTargetKind::Direct(grant.create_subdirectory(name)?)
-            }
-            #[cfg(windows)]
-            ExtractionTargetKind::Shared(selected, sources) => {
-                let [leaf] = name.parts() else {
-                    return Err(OutputError::UnsafeTarget);
-                };
-                let (path, file) = selected.create_child(leaf)?;
-                ExtractionTargetKind::Direct(Grant::from_selected(
-                    selected, path, file, sources, 1,
-                )?)
-            }
-        };
-        Ok(Self { kind })
+        Ok(Self {
+            grant: self.grant.create_subdirectory(name)?,
+        })
     }
 }
 
@@ -233,6 +130,9 @@ pub(crate) fn extraction_failure(error: io::Error) -> OutputError {
 struct Parent {
     dir: Dir,
     identities: Vec<FileIdentity>,
+    // Keep every opened Windows ancestor pinned through pathname-based publication.
+    #[cfg(windows)]
+    _ancestors: Vec<Dir>,
 }
 impl Drop for Grant {
     fn drop(&mut self) {
@@ -365,7 +265,7 @@ impl Grant {
         let grant = Self::authorize(path, Arc::clone(&sources));
         #[cfg(windows)]
         if matches!(grant, Err(OutputError::UnsafeTarget | OutputError::Io)) {
-            return Self::shared_creation(path, sources);
+            return Self::selected_windows_target(path, sources, SharedTarget::Creation);
         }
         #[cfg(any(target_os = "linux", target_os = "macos"))]
         return Self::selected_unix_target(grant, path, sources, false);
@@ -386,11 +286,6 @@ impl Grant {
         archive_update: bool,
     ) -> Result<Arc<Self>, OutputError> {
         match grant {
-            #[cfg(target_os = "linux")]
-            Ok(grant) => {
-                unix_shared::probe(&grant.dir)?;
-                Ok(grant)
-            }
             Err(error) if can_use_shared_target(&error) => {
                 Self::unix_shared(path, sources, archive_update)
             }
@@ -410,8 +305,6 @@ impl Grant {
             _ => OutputError::UnsafeTarget,
         })?;
         let file = directory_file(&dir)?;
-        #[cfg(target_os = "linux")]
-        unix_shared::probe(&dir)?;
         #[cfg(target_os = "macos")]
         unix_shared::check_target(&file)?;
         let staging = Arc::new(unix_shared::StagingBase::select(&path, &file)?);
@@ -433,15 +326,18 @@ impl Grant {
     }
 
     #[cfg(windows)]
-    fn shared_creation(path: &Path, source: Arc<[FileIdentity]>) -> Result<Arc<Self>, OutputError> {
-        let path: PathBuf = path.components().collect();
-        let selected = crate::windows_extraction::Selected::open_ordinary(&path)?;
-        // Staging exercises directory creation. Also ask the OS for the
-        // separate right needed to publish a file in the selected parent.
-        selected.check_file_creation_access()?;
-        let grant = Self::from_shared(selected, path, source, SharedTarget::Creation)?;
-        grant.validate()?;
-        Ok(grant)
+    fn selected_windows_target(
+        path: &Path,
+        source: Arc<[FileIdentity]>,
+        purpose: SharedTarget,
+    ) -> Result<Arc<Self>, OutputError> {
+        let selected = crate::windows_extraction::Selected::open(path)?;
+        let shared = match private::check(selected.file(), true) {
+            Ok(()) => None,
+            Err(OutputError::UnsafeTarget) => Some(purpose),
+            Err(error) => return Err(error),
+        };
+        Self::from_selected(selected, source, shared)
     }
     fn authorize(path: &Path, source: Arc<[FileIdentity]>) -> Result<Arc<Self>, OutputError> {
         // Ignore syntactic trailing separators and "." before inspecting the leaf.
@@ -479,62 +375,38 @@ impl Grant {
             Err(OutputError::Unsupported) => return Self::for_creation(path),
             Err(error) => return Err(error),
         };
-        let resolved = selected.resolved().to_path_buf();
-        Self::from_shared(selected, resolved, Arc::from([]), SharedTarget::Update)
+        Self::from_selected(selected, Arc::from([]), Some(SharedTarget::Update))
     }
     #[cfg(windows)]
-    fn from_shared(
+    fn from_selected(
         selected: crate::windows_extraction::Selected,
-        path: PathBuf,
         source: Arc<[FileIdentity]>,
-        purpose: SharedTarget,
+        shared_target: Option<SharedTarget>,
     ) -> Result<Arc<Self>, OutputError> {
         let file = selected.file().try_clone().map_err(extraction_failure)?;
-        let identity = selected.identity();
         Ok(Arc::new(Self {
             dir: Dir::from_std_file(file),
-            path,
-            identity,
+            path: selected.resolved().to_path_buf(),
+            identity: selected.identity(),
             source,
             created_directories: Arc::new(AtomicU64::new(0)),
             parent_grant: None,
             selected: Some(Arc::new(selected)),
-            shared_target: Some(purpose),
+            shared_target,
             _temporary_lock: None,
         }))
-    }
-    #[cfg(windows)]
-    fn from_selected(
-        selected: Arc<crate::windows_extraction::Selected>,
-        path: PathBuf,
-        file: File,
-        source: Arc<[FileIdentity]>,
-        created: u64,
-    ) -> Result<Arc<Self>, OutputError> {
-        let identity = FileIdentity::read(&file).map_err(extraction_failure)?;
-        let grant = Arc::new(Self {
-            dir: Dir::from_std_file(file),
-            path,
-            identity,
-            source,
-            created_directories: Arc::new(AtomicU64::new(created)),
-            parent_grant: None,
-            selected: Some(selected),
-            shared_target: None,
-            _temporary_lock: None,
-        });
-        grant.validate()?;
-        Ok(grant)
     }
     /// Human-visible location only; codecs never receive this path.
     pub fn display_path(&self) -> &Path {
         &self.path
     }
-    /// Shared creation can reserve a new name, but cannot atomically
-    /// tie replacement to an existing leaf that other users can change.
+    /// A new shared output can claim a free name without replacing a changed occupant.
     pub fn allows_replacement(&self) -> bool {
         #[cfg(windows)]
-        if matches!(self.shared_target, Some(SharedTarget::Creation)) {
+        if matches!(
+            self.shared_target,
+            Some(SharedTarget::Creation | SharedTarget::Extraction)
+        ) {
             return false;
         }
         #[cfg(any(target_os = "linux", target_os = "macos"))]
@@ -608,7 +480,22 @@ impl Grant {
         }
         private::check(&file, true)
     }
+    fn check_output_directory(&self, file: &File) -> Result<(), OutputError> {
+        #[cfg(windows)]
+        if matches!(self.shared_target, Some(SharedTarget::Extraction)) {
+            return crate::windows_extraction::check_ordinary(file);
+        }
+        private::check(file, true)
+    }
     fn mkdir(&self, dir: &Dir, leaf: &str) -> Result<Option<FileIdentity>, OutputError> {
+        #[cfg(windows)]
+        if matches!(self.shared_target, Some(SharedTarget::Extraction)) {
+            let parent = directory_file(dir)?;
+            let child = crate::windows_extraction::create_protected_directory(&parent, leaf)?;
+            return FileIdentity::read(&child)
+                .map(Some)
+                .map_err(extraction_failure);
+        }
         #[cfg(any(target_os = "linux", target_os = "macos"))]
         if let Some(shared) = &self.unix_shared
             && FileIdentity::read(&directory_file(dir)?).map_err(failure)? == self.identity
@@ -628,7 +515,7 @@ impl Grant {
                 let identity = FileIdentity::read(&file).map_err(failure)?;
                 self.validate()?;
                 unix_shared::rename(&base.dir, &temporary, dir, leaf, false)
-                    .map_err(|error| output_leaf_failure(error, leaf))?;
+                    .map_err(|error| crate::leaf_failure(error, leaf))?;
                 Ok(Some(identity))
             })();
             if result.is_err() {
@@ -659,11 +546,17 @@ impl Grant {
     fn parent(&self, path: &PortablePath, create: bool) -> Result<Parent, OutputError> {
         self.validate()?;
         #[cfg(windows)]
-        if self.shared_target.is_some() && path.parts().len() != 1 {
+        if matches!(
+            self.shared_target,
+            Some(SharedTarget::Creation | SharedTarget::Update)
+        ) && path.parts().len() != 1
+        {
             return Err(OutputError::UnsafeTarget);
         }
         let mut dir = self.dir.try_clone().map_err(failure)?;
         let mut identities = Vec::new();
+        #[cfg(windows)]
+        let mut ancestors = Vec::new();
         for part in &path.parts()[..path.parts().len() - 1] {
             let expected = if create {
                 self.create_or_keep_directory(&dir, part)?
@@ -678,11 +571,20 @@ impl Grant {
                 }
             })?;
             let file = directory_file(&next)?;
-            private::check(&file, true)?;
+            self.check_output_directory(&file)?;
             identities.push(require_directory_identity(&file, expected)?);
+            #[cfg(windows)]
+            if matches!(self.shared_target, Some(SharedTarget::Extraction)) {
+                ancestors.push(dir);
+            }
             dir = next;
         }
-        Ok(Parent { dir, identities })
+        Ok(Parent {
+            dir,
+            identities,
+            #[cfg(windows)]
+            _ancestors: ancestors,
+        })
     }
     fn revalidate_parent(&self, path: &PortablePath, parent: &Parent) -> Result<(), OutputError> {
         let current = self.parent(path, false)?;
@@ -761,7 +663,7 @@ impl Grant {
             .open_dir_nofollow(leaf)
             .map_err(|_| OutputError::UnsafeTarget)?;
         let file = directory_file(&dir)?;
-        private::check(&file, true)?;
+        self.check_output_directory(&file)?;
         self.revalidate_parent(path, parent)?;
         require_directory_identity(&file, expected)
     }
@@ -823,11 +725,21 @@ impl Grant {
         self: &Arc<Self>,
         name: &PortablePath,
     ) -> Result<Arc<Grant>, OutputError> {
+        self.reserve_subdirectory(name, || false)
+    }
+    fn reserve_subdirectory(
+        self: &Arc<Self>,
+        name: &PortablePath,
+        check_cancelled: impl Fn() -> bool,
+    ) -> Result<Arc<Grant>, OutputError> {
         if name.parts().len() != 1 {
             return Err(OutputError::UnsafeTarget);
         }
         let base = &name.parts()[0];
         for index in 0..10_000 {
+            if check_cancelled() {
+                return Err(OutputError::Cancelled);
+            }
             let text = numbered_folder(base, index);
             let candidate = PortablePath::parse(&text).ok_or(OutputError::Limit)?;
             match self.create_subdirectory(&candidate) {
@@ -1019,25 +931,28 @@ impl Grant {
             .map_err(failure)?
             .map(|entry| entry.map(|item| item.file_name()).map_err(failure)))
     }
-    /// Count possible leftovers without deleting or trusting their transaction records.
-    pub fn leftover_count(&self) -> Result<usize, OutputError> {
+    /// Leftovers are advisory. A large or unlistable directory can still accept writes.
+    pub fn leftover_count(&self) -> usize {
+        #[cfg(windows)]
+        if self.shared_target.is_some() {
+            return 0;
+        }
         #[cfg(any(target_os = "linux", target_os = "macos"))]
         if self.unix_shared.is_some() {
-            return Ok(0);
+            return 0;
         }
-        let mut count = 0;
-        for (index, item) in self.dir.entries().map_err(failure)?.enumerate() {
-            if index >= 100_000 {
-                return Err(OutputError::Limit);
-            }
-            let item = item.map_err(failure)?;
-            let name = item.file_name();
-            let name = name.to_string_lossy();
-            if name.starts_with(".xdzip-work-") || name.starts_with("xdzip-work-") {
-                count += 1;
-            }
-        }
-        Ok(count)
+        let Ok(entries) = self.dir.entries() else {
+            return 0;
+        };
+        entries
+            .take(100_000)
+            .flatten()
+            .filter(|item| {
+                let name = item.file_name();
+                let name = name.to_string_lossy();
+                name.starts_with(".xdzip-work-") || name.starts_with("xdzip-work-")
+            })
+            .count()
     }
     /// Allocate a private persistent temporary output. Expired unlocked outputs
     /// are swept only below an authorized application cache, never a user target.
@@ -1195,14 +1110,6 @@ fn random_name(prefix: &str) -> Result<String, OutputError> {
         .map(|b| format!("{b:02x}"))
         .collect::<String>();
     Ok(format!("{prefix}{suffix}"))
-}
-
-#[cfg(any(target_os = "linux", target_os = "macos"))]
-fn output_leaf_failure(error: io::Error, leaf: &str) -> OutputError {
-    match error.kind() {
-        io::ErrorKind::PermissionDenied => OutputError::AccessDenied,
-        _ => crate::leaf_failure(error, leaf),
-    }
 }
 
 #[cfg(any(target_os = "linux", target_os = "macos"))]
@@ -1511,7 +1418,7 @@ impl Workspace {
         self.grant.revalidate_parent(path, parent)?;
         self.validate_stage(stage)?;
         unix_shared::rename(self.dir(), &stage.name, &parent.dir, leaf, true)
-            .map_err(|error| output_leaf_failure(error, leaf))?;
+            .map_err(|error| crate::leaf_failure(error, leaf))?;
 
         // The displaced inode remains in the private workspace. Check which
         // file the filesystem actually exchanged before permitting deletion. If anything
@@ -1644,7 +1551,7 @@ impl Workspace {
         } else {
             self.dir()
                 .hard_link(&stage.name, &parent.dir, leaf)
-                .map_err(|error| self.leaf_failure(error, leaf))?;
+                .map_err(|error| crate::leaf_failure(error, leaf))?;
         }
         let clean = stage.remove_known();
         let recorded = self.record(&format!("committed {} {}\n", stage.name, path.display()));
@@ -1704,7 +1611,7 @@ impl Workspace {
                 let leaf = &path.parts()[0];
                 self.dir()
                     .hard_link(&stage.name, &self.grant.dir, leaf)
-                    .map_err(|error| self.leaf_failure(error, leaf))?;
+                    .map_err(|error| crate::leaf_failure(error, leaf))?;
                 linked.push(index);
             }
             check()
@@ -1737,13 +1644,6 @@ impl Workspace {
                 .is_err();
         }
         Ok(CommitReceipt { cleanup_warning })
-    }
-    fn leaf_failure(&self, error: io::Error, leaf: &str) -> OutputError {
-        #[cfg(any(target_os = "linux", target_os = "macos"))]
-        if self.grant.unix_shared.is_some() {
-            return output_leaf_failure(error, leaf);
-        }
-        crate::leaf_failure(error, leaf)
     }
     fn validate_stage(&self, stage: &Stage) -> Result<(), OutputError> {
         if FileIdentity::read(&directory_file(&stage.dir)?).map_err(failure)? != self.identity {

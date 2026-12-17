@@ -304,6 +304,48 @@ fn creation_requires_the_checked_directory_identity() {
     }
 }
 
+#[cfg(windows)]
+#[test]
+fn creation_reports_the_actual_shared_directory_write_result() {
+    let f = Fixture::new();
+    let target = f.0.join("output");
+    let acl = |action: &str, entry: &str| {
+        assert!(
+            std::process::Command::new("icacls")
+                .arg(&target)
+                .args([action, entry])
+                .output()
+                .unwrap()
+                .status
+                .success()
+        );
+    };
+    acl("/grant:r", "*S-1-1-0:(OI)(CI)(M)");
+    // Allow staging, deny only the final file, then retry on the same checked directory.
+    acl("/deny", "*S-1-1-0:(WD)");
+    let identity = Grant::for_selected_creation(&target).unwrap().identity();
+    let create = |name: &str, file: bool| {
+        let mut job = f.job(8);
+        job.target_identity = Some(identity);
+        job.options.name = name.into();
+        if file {
+            job.options.inputs = vec![f.0.join("输入/文件.txt").to_string_lossy().into_owned()];
+        }
+        execute(job, &Control::default(), |_| {})
+    };
+    let denied = create("archive.zip", false);
+    acl("/remove:d", "*S-1-1-0");
+    assert_eq!(denied.status, Status::Failed);
+    assert_eq!(denied.error, "destination_access_denied");
+    assert_eq!(std::fs::read_dir(&target).unwrap().count(), 0);
+    for (name, file) in [("archive.zip", false), ("file.zip", true)] {
+        let saved = create(name, file);
+        assert_eq!(saved.status, Status::Succeeded, "{}", saved.error);
+        assert!(std::fs::metadata(target.join(name)).unwrap().len() > 0);
+    }
+    assert_eq!(std::fs::read_dir(target).unwrap().count(), 2);
+}
+
 fn archive_contents(bytes: Vec<u8>, format: Format) -> std::collections::BTreeMap<String, Vec<u8>> {
     struct Bytes(Vec<u8>);
     impl DecodedSink for Bytes {

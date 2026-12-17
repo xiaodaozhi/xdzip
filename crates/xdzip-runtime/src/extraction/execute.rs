@@ -167,13 +167,13 @@ pub(crate) fn run(mut job: Job, id: u64, control: &Control, publish: &mut dyn Fn
             temporary
                 .require_identity(job.target_identity)
                 .map_err(output)?;
-            stats.leftovers = temporary.leftover_count().map_err(output)? as u64;
+            stats.leftovers = temporary.leftover_count() as u64;
             temporary.clone()
         } else {
             let root = ExtractionTarget::open(Path::new(&job.options.target), &source_ids)
                 .map_err(output)?;
             root.require_identity(job.target_identity).map_err(output)?;
-            stats.leftovers = root.leftover_count().map_err(output)? as u64;
+            stats.leftovers = root.leftover_count() as u64;
             let isolated = root.needs_isolated_folder(has_links);
             let smart_wrapper = job.options.shell_layout == 1 && !single_top_directory(&job);
             let wrapper = if isolated

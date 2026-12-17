@@ -48,7 +48,7 @@ Para un solo archivo comprimido se puede elegir la carpeta actual, una carpeta a
 
 Las acciones de extracción aparecen si cada elemento seleccionado puede ser un archivo comprimido por su sufijo compatible o nombre de volumen. El menú no analiza el contenido. Al abrir realmente, Rust descubre el grupo completo de volúmenes, identifica el contenido y valida la fuente y la capacidad del formato. Los grupos completos idénticos se ejecutan una vez por lote de extracción; el marcador opaco del grupo dentro del proceso mantiene identidades de archivos y no autoriza escritura.
 
-- La extracción en la carpeta actual coloca el contenido junto a cada archivo comprimido y conserva las rutas internas. En Windows, si otras cuentas pueden modificar el destino, XDZip crea una subcarpeta protegida con el nombre del archivo comprimido.
+- La extracción en la carpeta actual coloca el contenido junto a cada archivo comprimido y conserva las rutas internas.
 - Directorio inteligente: no añade carpeta envolvente solo si el grafo completo de salida validado tiene un único directorio de nivel superior, incluidos los implícitos. Los archivos en la raíz o varios elementos de primer nivel requieren una carpeta con el nombre del archivo comprimido. Los directorios internos no se eliminan ni renombran.
 - El modo por archivo siempre usa una carpeta contenedora con el nombre del archivo comprimido.
 - Directorio elegido: permite elegir un destino común en la ventana independiente de extracción. Por defecto se crean directorios por archivo, con alternativas de combinación inteligente o directa.

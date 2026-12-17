@@ -139,10 +139,10 @@ def check(binary, worker, output, payload=None, install_fixture=False, default_w
             shared.mkdir()
             (shared / 'shared-fixture').write_bytes(b'occupied')
             extracted = invoke('extract', archive, 'one.txt', '-C', shared)
-            result = shared / 'shared-fixture (2)'
-            assert Path(extracted['data']['output']) == result, extracted
-            assert Path(extracted['summary']['target']) == result, extracted
-            assert {item.name: item.read_bytes() for item in result.iterdir()} == {'one.txt': b'owned data'}
+            assert Path(extracted['data']['output']) == shared, extracted
+            assert Path(extracted['summary']['target']) == shared, extracted
+            assert (shared / 'one.txt').read_bytes() == b'owned data'
+            assert {item.name for item in shared.iterdir()} == {'shared-fixture', 'one.txt'}
             assert (shared / 'shared-fixture').read_bytes() == b'occupied'
             requested = shared / 'requested' / 'child'
             extracted = invoke('extract', archive, '-C', requested)

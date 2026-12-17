@@ -333,19 +333,11 @@ fn fresh_name(
         cancel.check().map_err(|_| "cancelled")?;
         let path =
             PortablePath::parse(&format!("{stem} ({suffix}){extension}")).ok_or("unsafe_name")?;
-        if root.existing(&path).map_err(output_code)?.is_none() {
+        if root.existing(&path).map_err(OutputError::code)?.is_none() {
             return Ok(path);
         }
     }
     Err("resource_limit")
-}
-fn output_code(e: OutputError) -> &'static str {
-    match e {
-        #[cfg(not(target_os = "linux"))]
-        OutputError::AccessDenied => "output_io",
-        OutputError::TargetMissing => "output_io",
-        other => other.code(),
-    }
 }
 pub(crate) fn run(job: Job, id: u64, control: &Control, publish: &mut dyn FnMut(Snapshot)) {
     let start = Instant::now();
@@ -355,12 +347,12 @@ pub(crate) fn run(job: Job, id: u64, control: &Control, publish: &mut dyn FnMut(
         control.cancel.check().map_err(|_| "cancelled")?;
         stats.status = Status::Preparing;
         emit(&mut stats, start, publish);
-        let root =
-            Grant::for_selected_creation(Path::new(&job.options.target)).map_err(output_code)?;
+        let root = Grant::for_selected_creation(Path::new(&job.options.target))
+            .map_err(OutputError::code)?;
         root.require_identity(job.target_identity)
-            .map_err(output_code)?;
-        stats.leftovers = root.leftover_count().map_err(output_code)? as u64;
-        workspace = Some(root.workspace(id).map_err(output_code)?);
+            .map_err(OutputError::code)?;
+        stats.leftovers = root.leftover_count() as u64;
+        workspace = Some(root.workspace(id).map_err(OutputError::code)?);
         let w = workspace.as_mut().expect("workspace created");
         let (excluded, identity) = w.input_exclusion();
         let paths: Vec<_> = job.options.inputs.iter().map(PathBuf::from).collect();
@@ -405,7 +397,7 @@ pub(crate) fn run(job: Job, id: u64, control: &Control, publish: &mut dyn FnMut(
             entries,
             error: Cell::new(None),
         };
-        let mut stage = w.stage().map_err(output_code)?;
+        let mut stage = w.stage().map_err(OutputError::code)?;
         let written = Cell::new(0);
         let extent = Cell::new(0);
         let output_error = Cell::new(None);
@@ -464,7 +456,7 @@ pub(crate) fn run(job: Job, id: u64, control: &Control, publish: &mut dyn FnMut(
                 EncodeError::Source => sources.error.get().unwrap_or("source_changed"),
                 EncodeError::Output => output_error
                     .get()
-                    .map(output_code)
+                    .map(OutputError::code)
                     .unwrap_or(if stopped() { "cancelled" } else { "output_io" }),
                 EncodeError::Invalid => "integrity_error",
                 EncodeError::Name => "entry_name_unrepresentable",
@@ -482,7 +474,7 @@ pub(crate) fn run(job: Job, id: u64, control: &Control, publish: &mut dyn FnMut(
         stats.status = Status::Verifying;
         emit(&mut stats, start, publish);
         let verify_work = Cell::new(0u64);
-        let mut reader = stage.verification_reader().map_err(output_code)?;
+        let mut reader = stage.verification_reader().map_err(OutputError::code)?;
         if sfx {
             crate::sfx::validate_reader(&mut reader, &control.cancel)?;
         }
@@ -629,7 +621,7 @@ pub(crate) fn run(job: Job, id: u64, control: &Control, publish: &mut dyn FnMut(
         }
         let mut path = PortablePath::parse(&job.options.name).ok_or("unsafe_name")?;
         let mut overwrite: Option<ExistingFile> = None;
-        if let Some(existing) = root.existing(&path).map_err(output_code)? {
+        if let Some(existing) = root.existing(&path).map_err(OutputError::code)? {
             let protected = tree.contains_identity(existing.version.identity);
             let policy = if job.options.conflict == ConflictPolicy::Ask {
                 control.arm(1);
@@ -680,7 +672,7 @@ pub(crate) fn run(job: Job, id: u64, control: &Control, publish: &mut dyn FnMut(
         // cancel cannot turn a successfully published archive into cancellation.
         let receipt = w
             .commit(stage, &path, overwrite.as_ref())
-            .map_err(output_code)?;
+            .map_err(OutputError::code)?;
         control.mark_terminal();
         stats.cleanup_warning |= receipt.cleanup_warning;
         stats.committed_files = stats.files;
@@ -749,12 +741,12 @@ fn publish_volumes(
     }
     let mut group = job.options.name.clone();
     let mut occupied = std::collections::BTreeMap::new();
-    for (index, name) in root.names().map_err(output_code)?.enumerate() {
+    for (index, name) in root.names().map_err(OutputError::code)?.enumerate() {
         control.cancel.check().map_err(|_| "cancelled")?;
         if index >= 100_000 {
             return Err("resource_limit");
         }
-        let name = name.map_err(output_code)?;
+        let name = name.map_err(OutputError::code)?;
         if let Some((base, _)) = name.to_str().and_then(crate::source::numbered_volume_name) {
             occupied.entry(base.to_ascii_lowercase()).or_insert(name);
         }
@@ -765,7 +757,7 @@ fn publish_volumes(
             let path = PortablePath::parse(name).ok_or("unsafe_name")?;
             let existing = root
                 .existing(&path)
-                .map_err(output_code)?
+                .map_err(OutputError::code)?
                 .ok_or("target_changed")?;
             control.arm(1);
             stats.status = Status::Waiting;
@@ -801,13 +793,13 @@ fn publish_volumes(
     let paths = volume_paths(&group, count as usize)?;
     stats.status = Status::Verifying;
     emit(stats, start, publish);
-    let mut reader = stage.verification_reader().map_err(output_code)?;
+    let mut reader = stage.verification_reader().map_err(OutputError::code)?;
     let mut parts = Vec::with_capacity(count as usize);
     let mut remaining = archive_bytes;
     let mut buffer = [0u8; 64 * 1024];
     for _ in &paths {
         control.cancel.check().map_err(|_| "cancelled")?;
-        let mut part = workspace.stage().map_err(output_code)?;
+        let mut part = workspace.stage().map_err(OutputError::code)?;
         let mut bytes = remaining.min(limit);
         remaining -= bytes;
         while bytes > 0 {
@@ -817,11 +809,11 @@ fn publish_volumes(
                 .read_exact(&mut buffer[..amount])
                 .map_err(|_| "integrity_error")?;
             part.write_all(&buffer[..amount])
-                .map_err(|e| output_code(xdzip_io_failure(e)))?;
+                .map_err(|e| xdzip_io_failure(e).code())?;
             bytes -= amount as u64;
         }
         // Close each file after sync so 1024 parts do not require 1024 open files.
-        part.finish().map_err(output_code)?;
+        part.finish().map_err(OutputError::code)?;
         parts.push(part);
     }
     if remaining != 0
@@ -870,7 +862,7 @@ fn publish_volumes(
         .map_err(|failure| {
             stats.cleanup_warning |= failure.rollback_failed;
             stats.outcome_uncertain |= failure.rollback_failed;
-            output_code(failure.error)
+            failure.error.code()
         })?;
     stats.cleanup_warning |= receipt.cleanup_warning;
     stats.committed_files = stats.files;

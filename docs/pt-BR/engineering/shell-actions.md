@@ -48,7 +48,7 @@ Para um arquivo compactado, escolha a pasta atual, uma pasta definida automatica
 
 As ações de extração aparecem quando todos os itens selecionados são candidatos a arquivos compactados pelo sufixo suportado ou nome de volume. O menu não examina o conteúdo. Na abertura efetiva, Rust descobre o grupo completo de volumes, identifica o conteúdo e valida a origem e a capacidade do formato. Grupos completos idênticos são executados uma vez por lote de extração; o marcador opaco do grupo no processo contém identidades de arquivos e não autoriza escrita.
 
-- A extração na pasta atual coloca o conteúdo ao lado de cada arquivo compactado e preserva os caminhos internos. No Windows, se outras contas puderem modificar o destino, o XDZip cria uma subpasta protegida com o nome do arquivo compactado.
+- A extração na pasta atual coloca o conteúdo ao lado de cada arquivo compactado e preserva os caminhos internos.
 - Diretório inteligente: não acrescenta pasta externa somente se o grafo completo de saída validado tiver um único diretório de primeiro nível, incluindo os implícitos. Arquivos na raiz ou vários itens de primeiro nível exigem uma pasta com o nome do arquivo compactado. Diretórios internos não são removidos nem renomeados.
 - O modo por arquivo sempre usa uma pasta externa com o nome do arquivo compactado.
 - Diretório escolhido: seleciona um destino comum na janela independente de extração. Diretórios por arquivo são o padrão, com alternativas de mesclagem inteligente ou direta.

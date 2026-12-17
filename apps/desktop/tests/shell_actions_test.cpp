@@ -357,7 +357,7 @@ class ShellTest : public QObject {
         const auto two = firstUse + "/two.zip";
         const auto fixture = QStringLiteral(XDZIP_SHELL_FIXTURES "/stored.zip");
         QVERIFY(QFile::copy(fixture, one));
-        QVERIFY(QFile::copy(fixture, two));
+        QVERIFY(QFile::copy(QStringLiteral(XDZIP_SHELL_FIXTURES "/tree.zip"), two));
         write(firstUse + "/one", "occupied");
 
         ShellBatchController batch;
@@ -365,18 +365,19 @@ class ShellTest : public QObject {
         QTRY_VERIFY_WITH_TIMEOUT(batch.finished(), 15000);
         const auto results = batch.results();
         QCOMPARE(results.size(), 2);
-        QStringList actual;
         for (const auto &item : results) {
             const auto result = item.toMap();
             QCOMPARE(result.value("status").toString(), QStringLiteral("succeeded"));
             const auto target = QDir::fromNativeSeparators(result.value("target").toString());
-            actual.append(target);
-            QFile output(target + QStringLiteral("/说明.txt"));
-            QVERIFY(output.open(QIODevice::ReadOnly));
-            QCOMPARE(output.readAll(), QByteArray("xdzip 实际解压\n").repeated(100));
+            QCOMPARE(target, firstUse);
         }
-        actual.sort();
-        QCOMPARE(actual, (QStringList{firstUse + "/one (2)", firstUse + "/two"}));
+        QFile output(firstUse + QStringLiteral("/说明.txt"));
+        QVERIFY(output.open(QIODevice::ReadOnly));
+        QCOMPARE(output.readAll(), QByteArray("xdzip 实际解压\n").repeated(100));
+        QCOMPARE(QFileInfo(firstUse + "/data.bin").size(), 262144);
+        QVERIFY(QFile::exists(firstUse + QStringLiteral("/照片/说明.txt")));
+        QVERIFY(!QFile::exists(firstUse + "/one (2)"));
+        QVERIFY(!QFile::exists(firstUse + "/two"));
         QFile occupied(firstUse + "/one");
         QVERIFY(occupied.open(QIODevice::ReadOnly));
         QCOMPARE(occupied.readAll(), QByteArray("occupied"));

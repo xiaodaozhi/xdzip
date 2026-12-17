@@ -90,7 +90,9 @@ impl Archive {
             .extension()
             .and_then(|s| s.to_str())
             .is_some_and(|s| s.eq_ignore_ascii_case("zip") || s.eq_ignore_ascii_case("zipx"));
-        let eligible = comment.ordinary_layout
+        // Opening the editor does not need write access. The save task binds
+        // the actual file and rechecks the version before replacing it.
+        Ok(comment.ordinary_layout
             && ordinary_suffix
             && !self.source.is_split()
             && self.disk.is_none()
@@ -99,16 +101,7 @@ impl Archive {
                 .rows
                 .iter()
                 .any(|entry| entry.encrypted || entry.method == 99)
-            && !self.source.is_read_only()?;
-        if !eligible {
-            return Ok(false);
-        }
-        let id = self.source.identities()?[0];
-        match ArchiveUpdate::open(self.source.display_path(), id) {
-            Ok(_) => Ok(true),
-            Err(xdzip_io::OutputError::TargetChanged) => Err(ScanError::SourceChanged),
-            Err(_) => Ok(false),
-        }
+            && !self.source.is_read_only()?)
     }
 
     pub(crate) fn archive_comment(&self, control: &Cancellation) -> Result<Comment, ScanError> {

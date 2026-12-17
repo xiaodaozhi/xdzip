@@ -176,7 +176,7 @@ fn safe_acl_allows_staging_inherited_output_and_replacement() {
         workspace.commit(staged, &target, Some(&existing)).unwrap();
         workspace.cleanup().unwrap();
         assert_eq!(fs::read(root.0.join("nested/result.txt")).unwrap(), b"replacement bytes");
-        assert_eq!(grant.leftover_count().unwrap(), 0);
+        assert_eq!(grant.leftover_count(), 0);
         assert!(Grant::for_creation(&root.0).is_ok());
         assert!(acl_before == acl_listing(&root.0), "original ACL preserved");
     }
@@ -265,7 +265,7 @@ fn acl_changes_are_rechecked_on_root_parents_and_existing_files() {
     );
     assert!(!root.0.join("nested/child").exists());
     workspace.cleanup().unwrap();
-    assert_eq!(grant.leftover_count().unwrap(), 0);
+    assert_eq!(grant.leftover_count(), 0);
     add_acl(
         &root.0,
         "group:everyone allow write,file_inherit,directory_inherit,only_inherit",

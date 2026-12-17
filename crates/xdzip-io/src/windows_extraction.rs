@@ -18,11 +18,11 @@ use windows_sys::Win32::Foundation::{
     STATUS_OBJECT_NAME_COLLISION, STATUS_REPARSE_POINT_ENCOUNTERED, UNICODE_STRING,
 };
 use windows_sys::Win32::Storage::FileSystem::{
-    FILE_ADD_FILE, FILE_ADD_SUBDIRECTORY, FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_REPARSE_POINT,
-    FILE_ATTRIBUTE_TAG_INFO, FILE_DISPOSITION_FLAG_DELETE, FILE_DISPOSITION_FLAG_POSIX_SEMANTICS,
-    FILE_DISPOSITION_INFO_EX, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT,
-    FILE_GENERIC_READ, FILE_GENERIC_WRITE, FILE_READ_ATTRIBUTES, FILE_SHARE_READ, FILE_SHARE_WRITE,
-    FILE_TRAVERSE, FileAttributeTagInfo, FileDispositionInfoEx, GetFileInformationByHandleEx,
+    FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_REPARSE_POINT, FILE_ATTRIBUTE_TAG_INFO,
+    FILE_DISPOSITION_FLAG_DELETE, FILE_DISPOSITION_FLAG_POSIX_SEMANTICS, FILE_DISPOSITION_INFO_EX,
+    FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT, FILE_GENERIC_READ,
+    FILE_GENERIC_WRITE, FILE_READ_ATTRIBUTES, FILE_SHARE_READ, FILE_SHARE_WRITE, FILE_TRAVERSE,
+    FileAttributeTagInfo, FileDispositionInfoEx, GetFileInformationByHandleEx,
     GetFinalPathNameByHandleW, GetVolumeInformationByHandleW, SYNCHRONIZE,
     SetFileInformationByHandle, VOLUME_NAME_DOS,
 };
@@ -64,26 +64,8 @@ pub(crate) struct Selected {
 
 impl Selected {
     pub(crate) fn open(path: &Path) -> Result<Self, OutputError> {
-        Self::open_with(path, selected_directory)
-    }
-
-    pub(crate) fn open_ordinary(path: &Path) -> Result<Self, OutputError> {
-        Self::open_with(path, |path| {
-            let file = open_directory(path, FILE_GENERIC_READ, true)?;
-            check_ordinary(&file).map_err(|error| match error {
-                OutputError::UnsafeTarget => OutputError::TargetType,
-                error => error,
-            })?;
-            Ok(file)
-        })
-    }
-
-    fn open_with(
-        path: &Path,
-        open: impl FnOnce(&Path) -> Result<File, OutputError>,
-    ) -> Result<Self, OutputError> {
         let requested = std::path::absolute(path).map_err(extraction_failure)?;
-        let file = open(&requested)?;
+        let file = selected_directory(&requested)?;
         let identity = FileIdentity::read(&file).map_err(extraction_failure)?;
         let resolved = final_path(&file)?;
         verify_local_ntfs(&file)?;
@@ -143,25 +125,9 @@ impl Selected {
         self.check_identity(&resolved)
     }
 
-    pub(crate) fn check_create_access(&self) -> Result<(), OutputError> {
-        self.check_child_access(FILE_ADD_SUBDIRECTORY)
-    }
-
-    pub(crate) fn check_file_creation_access(&self) -> Result<(), OutputError> {
-        self.check_child_access(FILE_ADD_FILE)
-    }
-
-    fn check_child_access(&self, access: u32) -> Result<(), OutputError> {
-        self.validate()?;
-        let file = open_directory(&self.resolved, access | FILE_READ_ATTRIBUTES, true)?;
-        check_ordinary(&file)?;
-        self.check_identity(&file)
-    }
-
     pub(crate) fn create_child(&self, leaf: &str) -> Result<(PathBuf, File), OutputError> {
         self.validate()?;
         let dir = create_protected_directory(&self.file, leaf)?;
-        private::check_protected_directory(&dir)?;
         self.validate()?;
         Ok((self.resolved.join(leaf), dir))
     }
@@ -226,7 +192,7 @@ fn selected_directory(path: &Path) -> Result<File, OutputError> {
     Ok(resolved)
 }
 
-fn check_ordinary(file: &File) -> Result<(), OutputError> {
+pub(crate) fn check_ordinary(file: &File) -> Result<(), OutputError> {
     let metadata = file.metadata().map_err(extraction_failure)?;
     if !metadata.is_dir() || metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
         return Err(OutputError::UnsafeTarget);
@@ -298,7 +264,7 @@ fn verify_local_ntfs(file: &File) -> Result<(), OutputError> {
     Ok(())
 }
 
-fn create_protected_directory(parent: &File, leaf: &str) -> Result<File, OutputError> {
+pub(crate) fn create_protected_directory(parent: &File, leaf: &str) -> Result<File, OutputError> {
     let leaf_path =
         xdzip_domain::path::PortablePath::parse(leaf).ok_or(OutputError::UnsafeTarget)?;
     if leaf_path.parts().len() != 1 {
@@ -361,5 +327,6 @@ fn create_protected_directory(parent: &File, leaf: &str) -> Result<File, OutputE
     }
     // SAFETY: NtCreateFile transferred ownership of this live directory handle.
     let directory = unsafe { File::from_raw_handle(handle) };
+    private::check_protected_directory(&directory)?;
     Ok(directory)
 }

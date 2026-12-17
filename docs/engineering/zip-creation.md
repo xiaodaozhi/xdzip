@@ -38,7 +38,7 @@ After data and compression-stream completion and writing the central directory, 
 
 Use M3-verified directory authorization, private same-volume staging, and whole-file commit primitives. On Windows, an ordinary local NTFS directory that permits the current user to create children may be selected even when its inherited sharing ACL is broader than the private-output policy. The selected directory and every final output are still identity-checked, and staging uses an exclusively created protected child. Name conflicts default to Ask, with a new name or replacement of a confirmed regular file supported. Do not overwrite directories, links, special objects, or file identities participating as inputs. Conflict decisions bind task and prompt IDs; recheck existing targets before commit. If the filesystem lacks the required primitive, fail without simulating atomic save via copy/delete.
 
-In a shared Windows destination, checking the location creates and removes a protected workspace. If an ordinary file already uses the requested name, choose a new name or keep the existing file.
+XDZip checks the identity of the chosen directory, including a directory junction on local NTFS. It creates a private workspace only when the task runs and reports any write errors. If an ordinary file already uses the requested name, choose a new name or keep the existing file.
 
 macOS also supports [explicitly selected shared local APFS output](zip-safe-extraction.md#macos-shared-output). Verified new archives can be saved there. Keep existing archives or choose a new name.
 

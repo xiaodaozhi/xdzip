@@ -48,7 +48,7 @@ For one archive, choose the current folder, an automatic folder or a destination
 
 Extraction actions appear when every selected item is an archive candidate by supported suffix or volume naming. The menu does not scan file contents. On actual open, Rust discovers the complete volume group, identifies contents and validates source and format capability. Identical complete source groups execute once per extraction batch; the in-process opaque source-group marker holds file identities and is not write authorization.
 
-- **Extract here** writes each archive’s contents beside the archive and preserves its internal folders. On Windows, if other accounts can modify the destination, XDZip creates a protected subfolder named after the archive.
+- **Extract here** writes each archive’s contents beside the archive and preserves its internal folders.
 - Smart directory: add no wrapper only if the complete validated output graph has one top-level directory, including implicit top-level directories. Root files or multiple top-level items require an archive-named wrapper. Internal directories are not stripped or renamed.
 - Per-archive directory adds an archive-named outer folder.
 - Selected directory: select a common destination in the standalone extraction window. Per-archive directories are the default, with smart or direct merge alternatives.

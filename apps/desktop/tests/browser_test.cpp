@@ -14484,36 +14484,25 @@ QtObject {
         QVERIFY(field->setProperty("text", denied));
         QVERIFY(!start->isEnabled());
         QTest::keyClick(extract, Qt::Key_Tab);
-        QTRY_VERIFY_WITH_TIMEOUT(
-            !controller->busy() && !controller->targetCheck().value("checking").toBool() &&
-                !controller->targetCheck().value("errorCode").toString().isEmpty(),
-            10000);
-        QCOMPARE(controller->targetCheck().value("path").toString(), QDir::cleanPath(denied));
-        QCOMPARE(controller->targetCheck().value("errorCode").toString(),
-                 QStringLiteral("destination_access_denied"));
-        QVERIFY(!controller->targetMatches(denied));
-        QVERIFY(!start->isEnabled());
-        QCOMPARE(status->property("text").toString(),
-                 controller->targetCheck().value("error").toString());
-        QVERIFY(!status->property("text").toString().isEmpty());
-        const auto tasks = controller->taskModel()->rowCount();
+        QTRY_VERIFY_WITH_TIMEOUT(!controller->busy() && controller->targetMatches(denied), 10000);
+        QTRY_VERIFY(start->isEnabled());
+        QCOMPARE(status->property("text").toString(), qtTrId("ui.059a6ea7ca12"));
         controller->startExtraction(denied, true, false, 0, false, false);
-        QCOMPARE(controller->taskModel()->rowCount(), tasks);
-        QVERIFY(!controller->busy());
+        QTRY_VERIFY_WITH_TIMEOUT(!controller->tasks().isEmpty() &&
+                                     controller->tasks().first().toMap().value("terminal").toBool(),
+                                 10000);
+        const auto failure = controller->tasks().first().toMap();
+        QCOMPARE(failure.value("status").toString(), QStringLiteral("failed"));
+        QCOMPARE(failure.value("errorCode").toString(),
+                 QStringLiteral("destination_access_denied"));
+        QCOMPARE(failure.value("committedFiles").toInt(), 0);
+        QVERIFY(QDir(denied).isEmpty());
 
         QVERIFY(removeDeny());
         denyPresent = false;
         QVERIFY(probe.open(QIODevice::WriteOnly | QIODevice::NewOnly));
         probe.close();
         QVERIFY(probe.remove());
-        field->forceActiveFocus();
-        QTRY_VERIFY(field->hasActiveFocus());
-        QVERIFY(field->setProperty("text", owned.path()));
-        QVERIFY(!start->isEnabled());
-        QTest::keyClick(extract, Qt::Key_Tab);
-        QTRY_VERIFY_WITH_TIMEOUT(!controller->busy() && controller->targetMatches(owned.path()),
-                                 10000);
-        QTRY_VERIFY(start->isEnabled());
         extract->close();
         window->close();
 #else
@@ -17075,9 +17064,8 @@ QtObject {
         const auto result = controller->tasks().first().toMap();
         QCOMPARE(result.value("status").toString(), "succeeded");
         QCOMPARE(result.value("committedFiles").toInt(), selected ? 1 : 3);
-        const QDir destination(shared     ? QDir(parent).filePath("sample (2)")
-                               : selected ? parent
-                                          : QDir(parent).filePath("sample"));
+        const QDir destination(selected ? parent
+                                        : QDir(parent).filePath(shared ? "sample (2)" : "sample"));
         QCOMPARE(QDir::fromNativeSeparators(result.value("target").toString()), destination.path());
         QCOMPARE(QFileInfo(destination.filePath("data.bin")).size(), 262144);
         QCOMPARE(QFile::exists(destination.filePath(QStringLiteral("照片/说明.txt"))), !selected);

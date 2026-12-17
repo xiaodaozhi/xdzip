@@ -56,20 +56,6 @@ pub(crate) fn check_target(file: &File) -> Result<(), OutputError> {
     {
         return Err(OutputError::Unsupported);
     }
-    // SAFETY: "." is NUL-terminated and resolves through the borrowed
-    // descriptor. Effective access is a preflight; publication still uses the
-    // actual filesystem operation and can fail independently.
-    if unsafe {
-        libc::faccessat(
-            file.as_raw_fd(),
-            c".".as_ptr(),
-            libc::W_OK | libc::X_OK,
-            libc::AT_EACCESS,
-        )
-    } != 0
-    {
-        return Err(extraction_failure(io::Error::last_os_error()));
-    }
     Ok(())
 }
 

@@ -1374,7 +1374,7 @@ fn execute(
                     target
                         .require_identity(target_identity)
                         .map_err(xdzip_io::OutputError::code)?;
-                    let leftovers = target.probe().map_err(xdzip_io::OutputError::code)?;
+                    let leftovers = target.leftover_count();
                     return Ok(Payload::TargetChecked(leftovers as u64, target.identity()));
                 }
                 let grant = xdzip_io::Grant::for_selected_creation(path)
@@ -1382,9 +1382,7 @@ fn execute(
                 grant
                     .require_identity(target_identity)
                     .map_err(|_| "target_changed")?;
-                let leftovers = grant.leftover_count().map_err(|_| "output_io")?;
-                let workspace = grant.workspace(0).map_err(xdzip_io::OutputError::code)?;
-                workspace.cleanup().map_err(|_| "cleanup_error")?;
+                let leftovers = grant.leftover_count();
                 return Ok(Payload::TargetChecked(leftovers as u64, grant.identity()));
             }
             Command::Extract {

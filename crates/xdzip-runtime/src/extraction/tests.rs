@@ -177,7 +177,22 @@ fn windows_shared_destination_preserves_extraction_results_and_cleanup() {
     assert_eq!(failed.status, Status::Failed);
     assert_eq!(failed.committed_files, 0);
     assert!(!failed.cleanup_warning);
-    assert_eq!(std::fs::read_dir(failed.target).unwrap().count(), 0);
+    assert_eq!(Path::new(&failed.target), target.0);
+    assert_eq!(std::fs::read_dir(&target.0).unwrap().count(), 3);
+
+    let here = execute(&archive, target.options(), &Control::default(), |_| {});
+    assert_eq!(here.status, Status::Succeeded, "{}", here.error);
+    assert_eq!(Path::new(&here.target), target.0);
+    assert_eq!(here.created_directories, 0);
+    assert_eq!(
+        std::fs::read(target.0.join(name)).unwrap(),
+        std::fs::read(direct.0.join(name)).unwrap()
+    );
+    let mut skip = target.options();
+    skip.conflict = ConflictPolicy::Skip;
+    let skipped = execute(&archive, skip, &Control::default(), |_| {});
+    assert_eq!(skipped.committed_files, 0);
+    assert_eq!(std::fs::read_dir(&target.0).unwrap().count(), 4);
 }
 #[test]
 fn actual_store_deflate_and_both_descriptor_widths_match_independent_fixture_bytes() {

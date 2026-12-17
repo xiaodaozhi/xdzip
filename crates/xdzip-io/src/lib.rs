@@ -172,6 +172,9 @@ impl std::fmt::Display for OutputError {
     }
 }
 pub(crate) fn leaf_failure(error: std::io::Error, leaf: &str) -> OutputError {
+    if error.kind() == std::io::ErrorKind::PermissionDenied {
+        return OutputError::AccessDenied;
+    }
     if error.kind() == std::io::ErrorKind::InvalidInput
         && leaf.contains(xdzip_domain::path::DESTINATION_PUNCTUATION)
     {

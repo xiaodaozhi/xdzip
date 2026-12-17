@@ -332,6 +332,30 @@ fn archive_comment_commit_conflict_cannot_overwrite_a_changed_file() {
 
 #[cfg(windows)]
 #[test]
+fn archive_comment_checks_replacement_on_save_and_preserves_both_links() {
+    let fixture = Fixture::new();
+    let path = fixture.archive("zip");
+    let alias = fixture.0.join("alias.zip");
+    fs::hard_link(&path, &alias).unwrap();
+    let original = fs::read(&path).unwrap();
+    let control = Control::default();
+    let archive = Archive::open(&path, &control.cancel).unwrap();
+    assert!(archive.archive_comment(&control.cancel).unwrap().editable);
+    let job = archive
+        .comment_job("draft".into(), &control.cancel)
+        .unwrap();
+    drop(archive);
+    let mut result = None;
+    comment::run(job, 2, &control, &mut |snap| result = Some(snap));
+    let result = result.unwrap();
+    assert_eq!(result.status, Status::Failed);
+    assert_eq!(result.error, "unsafe_target");
+    assert_eq!(fs::read(&path).unwrap(), original);
+    assert_eq!(fs::read(alias).unwrap(), original);
+}
+
+#[cfg(windows)]
+#[test]
 fn zip_update_preserves_the_archive_origin_zone() {
     let fixture = Fixture::new();
     let path = fixture.archive("zip");

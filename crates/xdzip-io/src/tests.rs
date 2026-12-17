@@ -68,7 +68,7 @@ fn selected_linux_shared_destination_can_create_extract_and_edit() {
     let group = fs::metadata(&archive).unwrap().gid();
     let target = ExtractionTarget::open(&shared, &[identity]).unwrap();
     assert!(target.needs_isolated_folder(true));
-    target.probe().unwrap();
+    assert_eq!(target.leftover_count(), 0);
     let extraction = target.output(None, false, || false).unwrap();
     let mut workspace = extraction.workspace(2).unwrap();
     let mut stage = workspace.stage().unwrap();
@@ -204,7 +204,7 @@ fn verified_publication_conflict_and_conditional_replace_keep_old_bytes() {
         b"authorized replacement"
     );
     workspace.cleanup().unwrap();
-    assert_eq!(grant.leftover_count().unwrap(), 0);
+    assert_eq!(grant.leftover_count(), 0);
 }
 #[test]
 fn dropped_stage_is_unpublished_and_source_cannot_be_replaced() {
@@ -424,7 +424,7 @@ fn windows_shared_creation_target_allows_private_staging_and_publication() {
         fs::read(root.0.join("created.zip")).unwrap(),
         b"created archive"
     );
-    assert_eq!(grant.leftover_count(), Ok(0));
+    assert_eq!(grant.leftover_count(), 0);
 }
 
 #[cfg(windows)]
@@ -518,8 +518,8 @@ fn windows_shared_extraction_reserves_a_private_numbered_directory() {
         Err(OutputError::UnsafeTarget)
     ));
     let target = ExtractionTarget::open(&inherited, &[identity]).unwrap();
-    assert!(target.needs_isolated_folder(false));
-    assert_eq!(target.probe(), Ok(0));
+    assert!(!target.needs_isolated_folder(false));
+    assert_eq!(target.leftover_count(), 0);
     assert_eq!(fs::read_dir(&inherited).unwrap().count(), 4);
     let output = target
         .output(Some(&path("sample")), false, || false)
@@ -537,13 +537,49 @@ fn windows_shared_extraction_reserves_a_private_numbered_directory() {
         fs::read(output.display_path().join("nested/result.txt")).unwrap(),
         b"verified bytes"
     );
-    assert_eq!(output.leftover_count(), Ok(0));
+    assert_eq!(output.leftover_count(), 0);
     assert_eq!(
         fs::read(inherited.join("sample")).unwrap(),
         b"existing name"
     );
     assert_eq!(fs::read(source).unwrap(), b"archive");
     assert_eq!(fs::read_dir(&outside.0).unwrap().count(), 0);
+}
+
+#[cfg(windows)]
+#[test]
+fn windows_direct_shared_extraction_keeps_the_requested_tree_and_refuses_redirects() {
+    let root = Owned::new();
+    let outside = Owned::new();
+    set_acl(&root.0, "/grant:r", "*S-1-1-0:(OI)(CI)(M,DC)");
+    fs::create_dir(root.0.join("existing")).unwrap();
+    junction(&root.0, "redirect", &outside.0);
+    let source = root.0.join("input.zip");
+    fs::write(&source, b"archive").unwrap();
+    let identity = FileIdentity::read(&File::open(&source).unwrap()).unwrap();
+    let grant = ExtractionTarget::open(&root.0, &[identity])
+        .unwrap()
+        .output(None, false, || false)
+        .unwrap();
+    assert_eq!(grant.display_path(), root.0);
+    assert!(!grant.allows_replacement());
+    let mut work = grant.workspace(7).unwrap();
+    for name in ["root.txt", "existing/nested/file.txt"] {
+        let mut stage = work.stage().unwrap();
+        stage.write_all(b"payload").unwrap();
+        work.commit(stage, &path(name), None).unwrap();
+        assert_eq!(fs::read(root.0.join(name)).unwrap(), b"payload");
+    }
+    for name in ["input.zip", "redirect/escape.txt", "root.txt"] {
+        let mut stage = work.stage().unwrap();
+        stage.write_all(b"unexpected").unwrap();
+        assert!(work.commit(stage, &path(name), None).is_err());
+    }
+    work.cleanup().unwrap();
+    assert_eq!(fs::read(source).unwrap(), b"archive");
+    assert_eq!(fs::read(root.0.join("root.txt")).unwrap(), b"payload");
+    assert_eq!(fs::read_dir(&outside.0).unwrap().count(), 0);
+    assert_eq!(fs::read_dir(&root.0).unwrap().count(), 4);
 }
 
 #[cfg(windows)]
@@ -556,12 +592,22 @@ fn windows_selected_junction_resolves_to_its_checked_identity() {
     let alias = parent.0.join("selected");
     let selected = ExtractionTarget::open(&alias, &[]).unwrap();
     assert!(!selected.needs_isolated_folder(false));
-    assert_eq!(selected.probe(), Ok(0));
+    let creation = Grant::for_selected_creation(&alias).unwrap();
+    let mut work = creation.workspace(8).unwrap();
+    let mut stage = work.stage().unwrap();
+    stage.write_all(b"archive").unwrap();
+    work.commit(stage, &path("created.zip"), None).unwrap();
+    work.cleanup().unwrap();
+    assert_eq!(
+        fs::read(destination.0.join("created.zip")).unwrap(),
+        b"archive"
+    );
     let identity = selected.identity();
     let grant = selected.output(None, false, || false).unwrap();
     assert_eq!(grant.display_path(), destination.0);
     fs::remove_dir(&alias).unwrap();
     junction(&parent.0, "selected", &different.0);
+    assert_eq!(creation.validate(), Err(OutputError::TargetChanged));
     assert_eq!(grant.validate(), Err(OutputError::TargetChanged));
     let checked = ExtractionTarget::open(&alias, &[]).unwrap();
     assert_eq!(
@@ -591,11 +637,23 @@ fn windows_extraction_reports_unwritable_and_non_directory_targets() {
     fs::create_dir(&denied).unwrap();
     set_acl(&denied, "/deny", "*S-1-1-0:(AD)");
     let direct = ExtractionTarget::open(&denied, &[]).unwrap();
-    assert_eq!(direct.probe(), Err(OutputError::AccessDenied));
-    drop(direct);
-    set_acl(&denied, "/grant:r", "*S-1-1-0:(OI)(CI)(M)");
+    let direct = direct.output(None, false, || false).unwrap();
     assert!(matches!(
-        ExtractionTarget::open(&denied, &[]),
+        direct.workspace(1),
+        Err(OutputError::AccessDenied)
+    ));
+    set_acl(&denied, "/grant:r", "*S-1-1-0:(OI)(CI)(M)");
+    let shared = ExtractionTarget::open(&denied, &[])
+        .unwrap()
+        .output(None, false, || false)
+        .unwrap();
+    assert!(matches!(
+        shared.workspace(2),
+        Err(OutputError::AccessDenied)
+    ));
+    let creation = Grant::for_selected_creation(&denied).unwrap();
+    assert!(matches!(
+        creation.workspace(3),
         Err(OutputError::AccessDenied)
     ));
     assert_eq!(fs::read_dir(denied).unwrap().count(), 0);
@@ -613,7 +671,7 @@ fn snap_home_workspace_is_accessible_and_leftovers_are_reported() {
         let mut stage = workspace.stage().unwrap();
         stage.write_all(b"snap staging").unwrap();
         drop(stage);
-        assert_eq!(grant.leftover_count().unwrap(), 2);
+        assert_eq!(grant.leftover_count(), 2);
         assert!(
             fs::read_dir(&root)
                 .unwrap()
@@ -626,7 +684,7 @@ fn snap_home_workspace_is_accessible_and_leftovers_are_reported() {
                 })
         );
         workspace.cleanup().unwrap();
-        assert_eq!(grant.leftover_count().unwrap(), 1);
+        assert_eq!(grant.leftover_count(), 1);
         assert!(root.join(".xdzip-work-previous").is_dir());
         return;
     }
@@ -673,7 +731,7 @@ fn crashed_private_stage_is_reported_and_never_auto_removed() {
         .unwrap();
     assert_eq!(result.status.code(), Some(73));
     let grant = root.grant();
-    assert_eq!(grant.leftover_count().unwrap(), 1);
+    assert_eq!(grant.leftover_count(), 1);
     let crashed = fs::read_dir(&root.0)
         .unwrap()
         .filter_map(Result::ok)
@@ -687,6 +745,6 @@ fn crashed_private_stage_is_reported_and_never_auto_removed() {
     );
     // Starting and cleaning a new transaction preserves the previous one.
     grant.workspace(71).unwrap().cleanup().unwrap();
-    assert_eq!(grant.leftover_count().unwrap(), 1);
+    assert_eq!(grant.leftover_count(), 1);
     assert!(!root.0.join("result.txt").exists());
 }

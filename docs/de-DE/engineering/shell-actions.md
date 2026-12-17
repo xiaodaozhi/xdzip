@@ -48,7 +48,7 @@ Für ein Archiv stehen der aktuelle Ordner, die automatische Ordnerwahl und ein 
 
 Entpackaktionen erscheinen, wenn jedes ausgewählte Element anhand unterstützter Endung oder Volume-Benennung ein Archivkandidat ist. Das Menü untersucht keinen Dateiinhalt. Beim tatsächlichen Öffnen ermittelt Rust die vollständige Volumegruppe, erkennt den Inhalt und prüft Quelle und Formatfähigkeit. Identische vollständige Quellgruppen werden pro Entpackstapel einmal ausgeführt; die prozessinterne undurchsichtige Gruppenmarkierung enthält Dateiidentitäten und ist keine Schreibberechtigung.
 
-- Beim Entpacken in den aktuellen Ordner wird jedes Archiv neben der Archivdatei entpackt. Die internen Pfade bleiben erhalten. Können andere Konten den Zielordner unter Windows ändern, erstellt XDZip einen geschützten Unterordner mit dem Archivnamen.
+- Beim Entpacken in den aktuellen Ordner wird jedes Archiv neben der Archivdatei entpackt. Die internen Pfade bleiben erhalten.
 - Intelligentes Verzeichnis: Nur dann keinen umhüllenden Ordner hinzufügen, wenn der vollständige geprüfte Ausgabegraph genau ein Verzeichnis auf oberster Ebene einschließlich impliziter Verzeichnisse hat. Dateien an der Wurzel oder mehrere Elemente der obersten Ebene erfordern einen nach dem Archiv benannten Ordner. Interne Verzeichnisse werden weder entfernt noch umbenannt.
 - Das Verzeichnis pro Archiv verwendet immer einen nach dem Archiv benannten äußeren Ordner.
 - Ausgewähltes Verzeichnis: Im eigenständigen Entpackfenster ein gemeinsames Ziel wählen. Standard sind Verzeichnisse pro Archiv; intelligente oder direkte Zusammenführung sind Alternativen.
