@@ -1,0 +1,121 @@
+name: Release component checks
+on:
+  workflow_dispatch:
+    inputs:
+      revision:
+        description: Full source commit SHA intended for the release tag
+        type: string
+        required: true
+      platform:
+        description: Native platform to check, or all four platforms
+        type: choice
+        options: [all, windows-2022, ubuntu-24.04, macos-15, macos-15-intel]
+        default: all
+      browser:
+        description: Also run the complete Qt browser suite
+        type: boolean
+        default: false
+permissions:
+  contents: read
+  actions: read
+jobs:
+  qt-regression:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(inputs.platform == 'all' && '["windows-2022","ubuntu-24.04","macos-15","macos-15-intel"]' || format('["{0}"]', inputs.platform)) }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 50
+    env:
+      CANDIDATE_REVISION: ${{ inputs.revision }}
+      CHECK_BROWSER_SUITE: ${{ inputs.browser }}
+      XDZIP_MACOS_INTEL_CI: ${{ matrix.os == 'macos-15-intel' && '1' || '' }}
+      QT_QPA_PLATFORM: offscreen
+      QT_QUICK_BACKEND: software
+    steps:
+      - name: Check candidate commit input
+        shell: bash
+        run: '[[ "$CANDIDATE_REVISION" =~ ^[0-9a-f]{40}$ ]]'
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ inputs.revision }}
+          persist-credentials: false
+      - name: Confirm checkout identity
+        shell: bash
+        run: '[[ "$(git rev-parse HEAD)" == "$CANDIDATE_REVISION" ]]'
+      - if: runner.os == 'Linux'
+        run: bash scripts/ci-release-snap.sh mirror
+      - if: runner.os == 'Linux'
+        uses: ./.github/actions/linux-release-dependencies
+      - name: Prepare locked SDK and build test targets
+        shell: pwsh
+        env:
+          XDZIP_RELEASE_QT_NETWORK_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          if ($IsWindows) {
+            $vswhere = "${env:ProgramFiles(x86)}/Microsoft Visual Studio/Installer/vswhere.exe"
+            $installation = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+            Import-Module "$installation/Common7/Tools/Microsoft.VisualStudio.DevShell.dll"
+            Enter-VsDevShell -VsInstallPath $installation -SkipAutomaticLocation -DevCmdArguments '-arch=x64 -host_arch=x64'
+          }
+          $qtRoot = Join-Path $env:RUNNER_TEMP 'Qt'
+          $tools = Join-Path $env:RUNNER_TEMP 'desktop-tools'
+          $folder = if ($IsWindows) { 'msvc2022_64' } elseif ($IsMacOS) { 'macos' } else { 'gcc_64' }
+          $qt = Join-Path $qtRoot "6.8.2/$folder"
+          python scripts/desktop.py prepare --install-qt --install-rust --release-dependencies auto --qt-root $qtRoot --qt-prefix $qt --tools-dir $tools --output-dir build/review
+          $pythonExe = if ($IsWindows) { Join-Path $tools 'Scripts/python.exe' } else { Join-Path $tools 'bin/python' }
+          $options = @()
+          if ($IsMacOS) {
+            $arch = if ($env:XDZIP_MACOS_INTEL_CI -eq '1') { 'x86_64' } else { 'arm64' }
+            if ((uname -m) -ne $arch) { throw 'Wrong native architecture' }
+            $options = @("-DCMAKE_OSX_ARCHITECTURES=$arch", '-DCMAKE_OSX_DEPLOYMENT_TARGET=14.0', '-DXDZIP_MACOS_HANDLER_RANK=Alternate')
+          }
+          cmake -S . -B build/desktop -G Ninja -DCMAKE_BUILD_TYPE=Release -DXDZIP_BUILD_DESKTOP_PREVIEW=ON -DBUILD_TESTING=ON "-DCMAKE_PREFIX_PATH=$qt" "-DPython3_EXECUTABLE=$pythonExe" @options
+          $targets = @('xdzip-ui-tests')
+          if ($env:CHECK_BROWSER_SUITE -eq 'true') { $targets += 'xdzip-browser-tests' }
+          cmake --build build/desktop --parallel 3 --target @targets
+      - name: Run the same CTest suites and deadlines
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $folder = if ($IsWindows) { 'msvc2022_64' } elseif ($IsMacOS) { 'macos' } else { 'gcc_64' }
+          $qt = Join-Path $env:RUNNER_TEMP "Qt/6.8.2/$folder"
+          $env:PATH = "$(Join-Path $qt 'bin')$([IO.Path]::PathSeparator)$env:PATH"
+          if ($IsLinux) { $env:LD_LIBRARY_PATH = Join-Path $qt 'lib' }
+          $env:XDZIP_NATIVE_CODEC = Join-Path $PWD 'build/desktop/apps/desktop/xdzip-native-codec'
+          if ($IsWindows) { $env:XDZIP_NATIVE_CODEC += '.exe' }
+          $env:XDZIP_BROWSER_TIMING_DIR = Join-Path $PWD 'build/review/browser-timings'
+          $suite = if ($env:CHECK_BROWSER_SUITE -eq 'true') { '^(qt_task_components|qt_zip_browser)$' } else { '^qt_task_components$' }
+          @{
+            revision = $env:CANDIDATE_REVISION
+            platform = '${{ matrix.os }}'
+            architecture = $env:RUNNER_ARCH
+            suite_regex = $suite
+          } |
+            ConvertTo-Json | Set-Content -LiteralPath build/review/component-source.json -Encoding utf8
+          $testStarted = Get-Date
+          ctest --test-dir build/desktop -R $suite --no-tests=error --output-on-failure
+          $testExit = $LASTEXITCODE
+          if ($testExit -ne 0) { exit $testExit }
+          $qmlLog = Get-Item -LiteralPath build/desktop/apps/desktop/qml-tests.log
+          if ($qmlLog.LastWriteTime -lt $testStarted.AddSeconds(-2) -or $qmlLog.Length -eq 0) {
+            throw 'A successful run must retain its QML test log'
+          }
+          if ($env:CHECK_BROWSER_SUITE -eq 'true' -and !(Test-Path -LiteralPath $env:XDZIP_BROWSER_TIMING_DIR)) {
+            throw 'A successful browser run must retain its timing records'
+          }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: release-component-checks-${{ matrix.os }}-${{ github.run_attempt }}
+          path: |
+            build/desktop/apps/desktop/qml-tests.log
+            build/desktop/apps/desktop/browser-tests-shard-*.log
+            build/desktop/Testing/Temporary/LastTest.log
+            build/review/browser-timings/
+            build/review/dependencies/dependencies.json
+            build/review/component-source.json
+          if-no-files-found: error
+          retention-days: 14

@@ -569,6 +569,35 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn(f"'install','{version}','--profile','minimal','--component','rust-src',"
                       "'--component','rustfmt','--component','clippy'", script)
 
+    def test_release_component_checks_use_the_candidate_and_complete_suites(self):
+        workflow = self.workflows['release-components.yml']
+        self.assertEqual(set(workflow['on']), {'workflow_dispatch'})
+        inputs = workflow['on']['workflow_dispatch']['inputs']
+        self.assertEqual(inputs['revision']['required'], 'true')
+        self.assertEqual(set(inputs['platform']['options']), {
+            'all', 'windows-2022', 'ubuntu-24.04', 'macos-15', 'macos-15-intel',
+        })
+        self.assertEqual(inputs['browser']['default'], 'false')
+        self.assertEqual(workflow['permissions'], {'contents': 'read', 'actions': 'read'})
+        job = workflow['jobs']['qt-regression']
+        self.assertNotIn('environment', job)
+        self.assertEqual(job['env']['QT_QPA_PLATFORM'], 'offscreen')
+        self.assertEqual(job['env']['QT_QUICK_BACKEND'], 'software')
+        validity, checkout, identity = job['steps'][:3]
+        self.assertIn('^[0-9a-f]{40}$', validity['run'])
+        self.assertEqual(checkout['with'], {
+            'ref': '${{ inputs.revision }}', 'persist-credentials': 'false',
+        })
+        self.assertIn('git rev-parse HEAD', identity['run'])
+        commands = '\n'.join(step.get('run', '') for step in job['steps'])
+        self.assertIn('desktop.py prepare --install-qt --install-rust --release-dependencies auto', commands)
+        self.assertIn("'^qt_task_components$'", commands)
+        self.assertIn("'^(qt_task_components|qt_zip_browser)$'", commands)
+        self.assertIn('ctest --test-dir build/desktop -R $suite --no-tests=error --output-on-failure', commands)
+        self.assertNotIn('ci-release.ps1', commands)
+        self.assertNotIn('--packaging', commands)
+        self.assertIn('build/review/component-source.json', job['steps'][-1]['with']['path'])
+
     def test_qt_desktop_and_native_coverage_remains(self):
         source = (ROOT / 'scripts/ci-desktop.ps1').read_text(encoding='utf-8')
         for required in ['qt_zip_browser', 'until-fail:10', 'qt_task_components',

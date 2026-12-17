@@ -31,6 +31,16 @@ python3 scripts/publish-release.py --check-notes
 
 上次发行后修改过 QML 时，冻结前还须执行 `scripts/desktop.py test` 中完整的 `qmllint` 入口：使用锁定的 Qt SDK、`--max-warnings 0`、已配置的 `build/desktop/qml` 导入路径及 `apps/desktop/ui/*.qml` 的全部文件。复用兼容的现有配置；离屏渲染检查不能代替此 lint 入口。
 
+上次发行后修改过共享控件、窗口交互或相关测试时，冻结前必须在拟打标签的最终源码提交上运行受影响的完整组件套件。沿用正式 Release 的 CTest 入口、锁定 Qt SDK、测试环境和时限。Qt Quick 组件改动运行完整的 `qt_task_components`，覆盖用例执行顺序和共享状态。受影响的交互由其他套件覆盖时也运行对应的完整套件，例如归档浏览与窗口交互涉及的 `qt_zip_browser`。
+
+已有通过记录的提交、平台、环境及套件覆盖范围与最终候选一致时直接复用。缺少的证据在冻结前通过本地或定向 CI 补齐。在发行议题登记源码 SHA、平台、套件名称、通过日志或运行链接。后续改动影响测试输入时，在更新后的候选提交上重跑受影响套件。Lint、契约检查和单个用例结果不能作为完整组件套件通过的证据。
+
+[发行组件检查工作流](../../../.github/workflows/release-components.yml)按候选完整 SHA 检出源码，构建受影响的测试目标，并保留所选平台的日志。例如在 Ubuntu 上运行两套测试时使用以下命令。
+
+```sh
+gh workflow run release-components.yml --ref main -f revision=FULL_CANDIDATE_SHA -f platform=ubuntu-24.04 -f browser=true
+```
+
 获得明确发行授权后，推送指向目标源码提交的版本标签。从 `main` 触发 [Release](../../../.github/workflows/release.yml)。将 `vX.Y.Z` 换成完整标签，预发布时保留后缀：
 
 ```sh

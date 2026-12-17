@@ -31,6 +31,16 @@ python3 scripts/publish-release.py --check-notes
 
 When QML has changed since the preceding release, also run the complete `qmllint` invocation from `scripts/desktop.py test` before freezing: use the pinned Qt SDK, `--max-warnings 0`, the configured `build/desktop/qml` imports and every `apps/desktop/ui/*.qml` file. Reuse a compatible configured build; an offscreen rendering check does not exercise this lint entry point.
 
+Changes to shared controls, window interactions, or their tests since the previous release require the full affected component suites on the final source commit intended for the release tag. Run the same CTest entries as the formal Release, with the pinned Qt SDK and the same test environment and time limits. For Qt Quick component changes, run the full `qt_task_components` entry so the suite exercises test order and shared state. Add other complete suites when the affected interaction is covered there, such as `qt_zip_browser` for browser and window interactions.
+
+Reuse passing evidence for the final candidate when the commit, platform, environment, and suite coverage match. Fill any gaps locally or with a targeted CI run before freezing. Record the source SHA, platform, suite names, and passing logs or run links in the release issue. If a subsequent change affects the tested inputs, rerun the affected suites against the updated candidate. Lint, contract checks, and individual test cases do not establish a full component-suite pass.
+
+The [Release component checks workflow](../../.github/workflows/release-components.yml) checks out the full candidate SHA, builds the affected test targets, and records logs for the selected platforms. For example, to check both suites on Ubuntu:
+
+```sh
+gh workflow run release-components.yml --ref main -f revision=FULL_CANDIDATE_SHA -f platform=ubuntu-24.04 -f browser=true
+```
+
 For an explicitly authorized release, push the existing version tag for the intended source commit. Dispatch [Release](../../.github/workflows/release.yml) from `main`. Replace `vX.Y.Z` with the complete tag, including the prerelease suffix when applicable:
 
 ```sh
