@@ -66,21 +66,33 @@ def run_cases(executable, cases, log, env, timeout):
             'elapsed_ms': round((time.monotonic()-start)*1000)}
 
 
-def browser_runs(executable, cases, log, env):
-    if sys.platform != 'darwin' or platform.machine() != 'x86_64':
-        return [run_cases(executable, cases, log, env, 150)]
-    # Give the slow background, password/quit and bilingual directory cases
-    # independent deadlines without dropping or reordering coverage.
+def browser_groups(cases, *, intel_macos):
+    if not intel_macos:
+        return [('browser', cases)]
+    # Keep settings, session lifecycle and instance recovery on separate
+    # deadlines. A slow settings or tray case must not consume recovery's time.
     sessions = cases.index('globalSettingsKeepDraftAndAboutCallerAcrossWindows')
+    lifecycle = cases.index('closingWindowClearsTabsBeforeTrayRestore')
+    instance = cases.index('singleInstanceStructuredForwarding')
     background = cases.index('backgroundTasksKeepSessionIdentityAndSerialAdmission')
     password_quit = cases.index('globalQuitReturnsToPasswordTaskThenCancelsAndJoinsEverySession')
     directory = cases.index('directoryContextExpansionReasons')
+    return [('window', cases[:sessions]),
+            ('settings', cases[sessions:lifecycle]),
+            ('lifecycle', cases[lifecycle:instance]),
+            ('instance', cases[instance:background]),
+            ('background', cases[background:password_quit]),
+            ('password-quit', cases[password_quit:directory]),
+            ('directory', cases[directory:])]
+
+
+def browser_runs(executable, cases, log, env):
+    intel_macos = sys.platform == 'darwin' and platform.machine() == 'x86_64'
+    groups = browser_groups(cases, intel_macos=intel_macos)
+    if not intel_macos:
+        return [run_cases(executable, groups[0][1], log, env, 150)]
     runs = [run_cases(executable, group, log.with_name(f'{log.stem}-{name}.log'), env, 150)
-            for name, group in (('window', cases[:sessions]),
-                                ('sessions', cases[sessions:background]),
-                                ('background', cases[background:password_quit]),
-                                ('password-quit', cases[password_quit:directory]),
-                                ('directory', cases[directory:]))]
+            for name, group in groups]
     for suffix in ('.log', '.console.log'):
         combined = '\n'.join(log.with_name(run['log']).with_suffix(suffix).read_text(encoding='utf-8') for run in runs)
         log.with_suffix(suffix).write_text(combined, encoding='utf-8')

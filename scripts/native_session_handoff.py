@@ -185,11 +185,11 @@ def attest(system):
     platform_key = {'windows': 'win32', 'linux': 'linux', 'macos': 'darwin', 'macos-intel': 'darwin'}[system]
     cases = native.CASES + native.PLATFORM_CASES[platform_key]
     runs = report['browser_runs']
-    expected_count = 5 if system == 'macos-intel' else 1
+    groups = native.browser_groups(cases, intel_macos=system == 'macos-intel')
     if (report.get('status') != 'passed' or report.get('shell_status') != 'passed'
             or report.get('timed_out') is not False or report.get('cases') != cases
             or report.get('native_plugin') != {'win32': 'windows', 'linux': 'xcb', 'darwin': 'cocoa'}[platform_key]
-            or len(runs) != expected_count or sum((run['cases'] for run in runs), []) != cases):
+            or [run['cases'] for run in runs] != [group for _, group in groups]):
         raise ValueError('Incomplete native-session coverage')
     if report.get('shell_cases') != native.SHELL_CASES:
         raise ValueError('Incomplete native shell coverage')
