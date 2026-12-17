@@ -127,6 +127,7 @@ Item {
             const field = destination.input;
             fixture.forceActiveFocus();
             tryCompare(field, "activeFocus", false);
+            verify(!field.showPreview);
             verify(waitForRendering(field));
             const origin = field.mapToItem(fixture, 0, 0);
             const dpr = Screen.devicePixelRatio;
@@ -160,6 +161,14 @@ Item {
             tryCompare(field, "activeFocus", false);
             verify(waitForRendering(field));
             compare(inkRows(), previewRows);
+
+            destination.previewText = field.text + "/resolved";
+            tryCompare(field, "showPreview", true);
+            destination.previewText = field.text;
+            tryCompare(field, "showPreview", false);
+            destination.setPath("C:/" + "long-directory/".repeat(20) + "leaf");
+            destination.previewText = field.text;
+            tryCompare(field, "showPreview", true);
         }
         function test_primary_states_data() { return [{tag: "light", dark: false}, {tag: "dark", dark: true}]; }
         function test_primary_states(data) {
@@ -343,6 +352,8 @@ Item {
             Ui.Theme.fontScale = data.scale;
             extract.shellMode = true;
             extract.configure();
+            extract.present();
+            tryCompare(extract, "visible", true);
             verify(waitForRendering(extract.contentItem));
             const layout = findChild(extract, "extractShellLayout");
             const policy = findChild(extract, "extractConflictPolicy");
@@ -352,11 +363,14 @@ Item {
             compare(layout.font.pixelSize, policy.font.pixelSize);
             compare(layout.height, policy.height);
             layout.popup.open();
-            tryCompare(layout.popup.contentItem, "count", 3);
-            tryVerify(() => findChild(layout.popup.contentItem, "extractShellLayoutOption-0") !== null);
-            for (let i = 0; i < layout.count; ++i) {
-                const option = findChild(layout.popup.contentItem, "extractShellLayoutOption-" + i);
-                verify(option !== null);
+            tryCompare(layout.popup, "opened", true);
+            const options = layout.popup.contentItem;
+            tryCompare(options, "count", 3);
+            for (let i = 0; i < options.count; ++i) {
+                options.positionViewAtIndex(i, ListView.Contain);
+                tryVerify(() => options.itemAtIndex(i) !== null, 5000, "Missing option " + i);
+                const option = options.itemAtIndex(i);
+                compare(option.objectName, "extractShellLayoutOption-" + i);
                 const label = findChild(option, option.objectName + "Label");
                 verify(label !== null);
                 compare(label.font.pixelSize, layout.font.pixelSize);

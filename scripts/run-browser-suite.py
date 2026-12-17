@@ -64,6 +64,49 @@ WEIGHTS = {
     'backgroundTasksKeepSessionIdentityAndSerialAdmission': 6,
     'settingsWindowPersistsAndRollsBack': 5,
 }
+# Ubuntu uses three workers on the hosted four-core runner. Use measured
+# release timings so settings, archive mutations and large views balance
+# across those workers. The remaining cases default to two seconds.
+LINUX_WEIGHTS = {
+    'settingsChromeAndScrollbar': 55,
+    'settingsChromeAndScrollbarExtended': 55,
+    'filteredStreamsUseSharedBrowserAndTasks': 36,
+    'treeMoveRejectsEverySelectedFolderAndDescendant': 35,
+    'closingWindowClearsTabsBeforeTrayRestore': 31,
+    'localizedMainWindowAndMenuLayout': 31,
+    'sessionLimitKeepsBackgroundTaskEntryReachable': 18,
+    'tabCloseTracksWelcomeAndSessionState': 15,
+    'sessionTabReorderingPreservesControllers': 14,
+    'readonlyFormatsUseSharedBrowserAndTasks': 13,
+    'entryViewerShowsBeforeLoading': 12,
+    'aesCryptUsesOpeningPasswordAndSharedTasks': 11,
+    'entryEditorFindAndReplace': 11,
+    'internalMoveDrag': 11,
+    'nativeDragSuppressesSourceNameTooltips': 11,
+    'archiveEntryEditMenus': 10,
+    'settingsAllPagesLayout': 9,
+    'taskMenuScrollsAboveItsFixedClearButton': 9,
+    'destinationStatusMatchesCreation': 8,
+    'rightClickOpenAndDropAddition': 8,
+    'singleStreamCreationUsesStableCapability': 8,
+    'archiveCommentWindowFlows': 7,
+    'directoryContextExpansionReasons': 7,
+    'operationHeadersUseSharedGeometry': 7,
+    'packagedAssociationSettings': 6,
+    'readonlyFormatLabelsAndIntegrityNoteLayout': 6,
+    'retainedArchiveDoesNotLeaveAutomaticWelcome': 6,
+    'settingsSelectorsHaveConsistentGeometry': 6,
+    'sevenZipCreationLayout': 6,
+    'taskMenuLabelsMatchOpenedTaskKinds': 6,
+    'textEnvelopesUseSharedBrowserAndTasks': 6,
+    'verifiedRasterPreviewLoadsAsynchronouslyFromAnOpaqueToken': 5,
+    'backgroundTasksKeepSessionIdentityAndSerialAdmission': 4,
+    'closedBrowsingStateIsDiscarded': 4,
+    'extendedArchiveFormatsExposeRealRenameMenu': 4,
+    'globalQuitReturnsToPasswordTaskThenCancelsAndJoinsEverySession': 4,
+    'settingsAssociationFollowsSystemResult': 5,
+    'taskMenuProgressPreservesHoverAndFocus': 6,
+}
 # macOS offscreen Qt timings, rounded to seconds. The long document and
 # settings cases would otherwise compete on a shard with many short cases.
 MACOS_WEIGHTS = {
@@ -300,6 +343,8 @@ def partition(names):
     groups = [[] for _ in range(min(worker_count(), len(names)))]
     weights = [0] * len(groups)
     costs, default = (MACOS_WEIGHTS, 1) if sys.platform == 'darwin' else (WEIGHTS, 2)
+    if sys.platform == 'linux' and os.environ.get('GITHUB_ACTIONS') == 'true':
+        costs = LINUX_WEIGHTS
     if hosted_intel():
         costs, default = INTEL_WEIGHTS, 3
     # Seed separate workers for the two scrollbar matrices and the stream
