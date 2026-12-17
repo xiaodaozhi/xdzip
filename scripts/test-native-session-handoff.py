@@ -138,7 +138,8 @@ class SessionHandoffTests(unittest.TestCase):
         review = self.build / 'review'
         review.mkdir()
         def run(cases): return {'cases': cases, 'exit_code': 0, 'timed_out': False}
-        browser = [run(native.CASES[a:b]) for a, b in ((0, 7), (7, 15), (15, 17), (17, 18), (18, None))]
+        browser = [run(native.CASES[a:b]) for a, b in ((0, 7), (7, 10), (10, 13), (13, 15),
+                                                     (15, 17), (17, 18), (18, None))]
         shell = [run(native.SHELL_CASES[a:b]) for a, b in ((0, 5), (5, 6), (6, None))]
         cocoa = [run(cases) for cases in (native.COCOA_CONFLICT_CASES, native.COCOA_RESTORE_CASES, native.COCOA_ENTRY_CASES)]
         report = {'status': 'passed', 'shell_status': 'passed', 'timed_out': False,
@@ -149,6 +150,11 @@ class SessionHandoffTests(unittest.TestCase):
         output.write_text(json.dumps(report))
         handoff.attest('macos-intel')
         shutil.rmtree(self.build / 'session-verified')
+        report['browser_runs'] = [browser[0], run(native.CASES[7:15]), *browser[4:]]
+        output.write_text(json.dumps(report))
+        with self.assertRaisesRegex(ValueError, 'Incomplete native-session coverage'):
+            handoff.attest('macos-intel')
+        report['browser_runs'] = browser
         report['shell_runs'] = shell[:-1]
         output.write_text(json.dumps(report))
         with self.assertRaisesRegex(ValueError, 'shell groups'):
