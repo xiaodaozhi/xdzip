@@ -153,12 +153,13 @@
     .find-panel { position: relative; inset: auto; margin: 8px 12px 3px auto; }
   }
   .line-gutter, .text-lines {
-    font-family: Consolas, "Microsoft YaHei UI", "PingFang SC", monospace;
+    font-family: "Xdzip Editor Mono", Consolas, "Microsoft YaHei UI", "PingFang SC", monospace;
     font-size: 14px; line-height: 26px; padding: 6px 0 16px; min-height: max-content;
   }
   .line-gutter {
     text-align: right; padding-inline: 8px; background: var(--sidebar);
     border-right: 1px solid var(--border); color: var(--secondary); font-size: 12px; user-select: none;
+    font-family: "Xdzip Editor Mono", Consolas, Menlo, "DejaVu Sans Mono", monospace;
   }
   .text-lines div { padding-inline: 14px; white-space: pre-wrap; overflow-wrap: anywhere; min-height: 26px; }
   .text-lines .current-line { background: var(--selection); }
@@ -167,7 +168,8 @@
   .line-highlight-row > div { min-height: 26px; }
   .line-highlight-row > button {
     position: relative; border: 0; padding: 0 8px; text-align: right; align-content: start;
-    color: var(--secondary); background: var(--sidebar); font: inherit; font-size: 12px; cursor: pointer;
+    color: var(--secondary); background: var(--sidebar); font: inherit; font-size: 13px; cursor: pointer;
+    font-family: "Xdzip Editor Mono", Consolas, Menlo, "DejaVu Sans Mono", monospace;
   }
   .line-highlight-row > button:hover { background: var(--control-hover); }
   .line-highlight-row > button:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: -2px; }

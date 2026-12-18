@@ -31,3 +31,9 @@ To import an existing complete upstream font, use `python scripts/ui-fonts.py pr
 The source is [Google Fonts](https://github.com/google/fonts/tree/a85815a42757630ce188fdad368c2dfc444d4773/ofl/notosanssc) commit `a85815a42757630ce188fdad368c2dfc444d4773`. Upstream `NotoSansSC[wght].ttf` has SHA-256 `a3041811a78c361b1de50f953c805e0244951c21c5bd412f7232ef0d899af0da`. The pinned configuration records original provenance, version and tools; each build's `manifest.json` records generated hashes and actual requested characters.
 
 Copyright is Adobe 2014–2021, with Reserved Font Name `Source`; the derivative uses a distinct family name. Fonts and derivatives use [OFL-1.1](OFL.txt), not the project's Apache-2.0 license. Product notices preserve complete copyright and license text. A shared font does not establish identity with unknown fonts in historical images; platform antialiasing and user-data glyph rendering still vary.
+
+## Editor font
+
+Xdzip Editor Mono is a printable ASCII subset of [JetBrains Mono 2.304](https://github.com/JetBrains/JetBrainsMono/tree/cd5227bd1f61dff3bbd6c814ceaf7ffd95e947d9). The desktop editor uses it for line numbers and printable ASCII in the text body. Other characters use the system family and its fallback. The subset omits programming ligatures so character boundaries remain easy to see.
+
+The same preparation command verifies the pinned editor font source. An offline build generates `xdzip-editor-mono.ttf` and records the source and output hashes in the font manifest. Distribution notices include the original [JetBrains Mono copyright and OFL-1.1 license](JetBrainsMono-OFL.txt).

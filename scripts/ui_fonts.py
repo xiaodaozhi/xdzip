@@ -16,6 +16,8 @@ import uuid
 ROOT = Path(__file__).resolve().parents[1]
 SPEC = Path('specs/dependencies/ui-font.json')
 FONT_NAME = 'xdzip-design-sans-sc'
+EDITOR_FONT = 'xdzip-editor-mono.ttf'
+EDITOR_CODEPOINTS = list(range(0x20, 0x7F))
 DEFAULT_OUTPUT = ROOT / 'build/generated/fonts'
 DEFAULT_CACHE = ROOT / 'build/toolchain/fonts'
 
@@ -111,17 +113,22 @@ def prepare(cache=DEFAULT_CACHE, *, source=None, offline=False, root=ROOT):
     return target
 
 
-def localized_sources(cache, spec, *, offline):
+def supplemental_sources(cache, spec, *, offline):
     upstream = spec['upstream']
+    recipes = dict(spec.get('localized_fonts', {}))
+    if 'editor_font' in spec:
+        recipes['editor'] = spec['editor_font']
     sources = {}
     with locked(cache.parent / '.ui-font-prepare.lock'):
-        for group, data in spec.get('localized_fonts', {}).items():
+        for group, data in recipes.items():
             target = cache / data['sha256'] / 'source.ttf'
             if not target.is_file():
                 if offline:
                     raise ValueError(f'Pinned UI font {group} is missing; run scripts/ui-fonts.py prepare')
-                url = 'https://raw.githubusercontent.com/google/fonts/' + upstream['commit'] + '/'
-                with urllib.request.urlopen(url + quote(data['path']), timeout=40) as response:
+                url = data.get('url')
+                if url is None:
+                    url = 'https://raw.githubusercontent.com/google/fonts/' + upstream['commit'] + '/' + quote(data['path'])
+                with urllib.request.urlopen(url, timeout=40) as response:
                     contents = response.read(32 * 1024 * 1024 + 1)
                 if hashlib.sha256(contents).hexdigest() != data['sha256']:
                     raise ValueError(f'Upstream UI font {group} differs from the pinned SHA-256')
@@ -226,6 +233,13 @@ def input_identity(root=ROOT):
     return hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest(), codepoints
 
 
+def native_fonts(manifest):
+    files = [manifest['native'], *manifest.get('localized', {}).values()]
+    if 'editor' in manifest:
+        files.append(manifest['editor'])
+    return files
+
+
 def load_manifest(directory, *, root=ROOT, expected_key=None):
     """Bind consumers to a complete generation; never regenerate while packaging."""
     directory = generated_directory(directory, root)
@@ -257,10 +271,19 @@ def load_manifest(directory, *, root=ROOT, expected_key=None):
                 or item['license'] != license_info or digest(root / license_info['path']) != license_info['sha256']
                 or item['requested_codepoints'] != codepoints or digest(directory / path) != item['sha256']):
             raise ValueError(f'Generated UI font {group} differs from its build manifest')
+    if 'editor_font' in spec:
+        item = manifest['editor']
+        recipe = spec['editor_font']
+        license_info = recipe['license']
+        if (item['path'] != EDITOR_FONT or item['source_sha256'] != recipe['sha256']
+                or item['license'] != license_info or digest(root / license_info['path']) != license_info['sha256']
+                or item['requested_codepoints'] != EDITOR_CODEPOINTS
+                or digest(directory / EDITOR_FONT) != item['sha256']):
+            raise ValueError('Generated editor font differs from its build manifest')
     return manifest
 
 
-def localized_font(source, codepoints, recipe, axis):
+def supplemental_font(source, codepoints, recipe, axis):
     from fontTools import subset
     from fontTools.ttLib import TTFont
     from fontTools.varLib.instancer import instantiateVariableFont
@@ -273,6 +296,7 @@ def localized_font(source, codepoints, recipe, axis):
     options.recommended_glyphs = True
     options.name_IDs = [0, 1, 2, 3, 4, 5, 6, 13, 14, 16, 17, 25]
     options.name_languages = [0x409]
+    options.drop_tables += recipe.get('drop_tables', [])
     subsetter = subset.Subsetter(options=options)
     subsetter.populate(unicodes=codepoints)
     subsetter.subset(font)
@@ -347,14 +371,14 @@ def generate(output=DEFAULT_OUTPUT, *, cache=DEFAULT_CACHE, check=False, root=RO
             manifest[kind] = {'path': filename, 'sha256': hashlib.sha256(data).hexdigest(), 'bytes': len(data)}
             atomic_write(output / filename, data)
         groups = localized_characters(root)
+        active = {group: spec['localized_fonts'][group] for group in groups}
+        sources = supplemental_sources(generated_directory(cache, root), {**spec, 'localized_fonts': active},
+                                       offline=True)
         if groups:
-            active = {group: spec['localized_fonts'][group] for group in groups}
-            sources = localized_sources(generated_directory(cache, root), {**spec, 'localized_fonts': active},
-                                        offline=True)
             manifest['localized'] = {}
             for group, points in groups.items():
                 recipe = active[group]
-                data = localized_font(sources[group], points, recipe, axis)
+                data = supplemental_font(sources[group], points, recipe, axis)
                 filename = f'xdzip-design-sans-{group}.ttf'
                 manifest['localized'][group] = {
                     'path': filename, 'sha256': hashlib.sha256(data).hexdigest(), 'bytes': len(data),
@@ -362,6 +386,15 @@ def generate(output=DEFAULT_OUTPUT, *, cache=DEFAULT_CACHE, check=False, root=RO
                     'requested_codepoints': points,
                 }
                 atomic_write(output / filename, data)
+        if 'editor_font' in spec:
+            recipe = spec['editor_font']
+            data = supplemental_font(sources['editor'], EDITOR_CODEPOINTS, recipe, axis)
+            manifest['editor'] = {
+                'path': EDITOR_FONT, 'sha256': hashlib.sha256(data).hexdigest(), 'bytes': len(data),
+                'source_sha256': recipe['sha256'], 'license': recipe['license'],
+                'requested_codepoints': EDITOR_CODEPOINTS,
+            }
+            atomic_write(output / EDITOR_FONT, data)
         atomic_write(output / 'manifest.json', (json.dumps(manifest, ensure_ascii=False, indent=2) + '\n').encode())
         return load_manifest(output, root=root, expected_key=key)
 
@@ -378,7 +411,7 @@ def main():
     try:
         if args.operation == 'prepare':
             prepare(args.cache_dir, source=args.source, offline=args.offline)
-            localized_sources(generated_directory(args.cache_dir), configuration(), offline=args.offline)
+            supplemental_sources(generated_directory(args.cache_dir), configuration(), offline=args.offline)
         elif args.operation == 'localized-files':
             print(';'.join(f'xdzip-design-sans-{group}.ttf' for group in localized_catalogs(ROOT)))
         else:

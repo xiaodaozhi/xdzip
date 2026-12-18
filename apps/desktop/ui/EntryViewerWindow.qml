@@ -680,9 +680,10 @@ Window {
                         ListModel { id: gutterRows }
                         FontMetrics {
                             id: lineNumberMetrics
-                            font: editor.font
+                            font.family: UiFonts.editorFamily || Theme.userDataFontFamily
+                            font.pixelSize: editor.font.pixelSize
                             readonly property real widestDigit: {
-                                if (font.pixelSize <= 0)
+                                if (font.pixelSize <= 0 || highlightedNumberMetrics.font.pixelSize <= 0)
                                     return 0;
                                 let widest = 0;
                                 for (const digit of "0123456789")
@@ -692,8 +693,8 @@ Window {
                         }
                         FontMetrics {
                             id: highlightedNumberMetrics
-                            font.family: editor.font.family
-                            font.pixelSize: editor.font.pixelSize
+                            font.family: lineNumberMetrics.font.family
+                            font.pixelSize: lineNumberMetrics.font.pixelSize
                             font.weight: Font.DemiBold
                         }
                         Item {
@@ -747,8 +748,9 @@ Window {
                                         contentItem: Text {
                                             objectName: "entryTextLineNumber" + line.number
                                             horizontalAlignment: Text.AlignRight
+                                            verticalAlignment: Text.AlignVCenter
                                             text: String(line.number)
-                                            font: line.highlighted ? highlightedNumberMetrics.font : editor.font
+                                            font: line.highlighted ? highlightedNumberMetrics.font : lineNumberMetrics.font
                                             color: line.highlighted ? Theme.accentInk : Theme.textSecondary
                                             Accessible.ignored: true
                                         }
@@ -914,8 +916,7 @@ Window {
                                 selectByMouse: true
                                 persistentSelection: root.findVisible || largeDocument || root.document.reflowing
                                 wrapMode: root.wrapText ? TextEdit.Wrap : TextEdit.NoWrap
-                                font.family: Theme.userDataFontFamily
-                                font.pixelSize: 14 * Theme.fontScale
+                                font: UiFonts.editorTextFont(14 * Theme.fontScale)
                                 color: Theme.text
                                 selectionColor: matchSelected ? root.findCurrentColor : Theme.accent
                                 selectedTextColor: matchSelected ? Theme.text : Theme.accentText

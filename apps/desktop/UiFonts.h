@@ -18,6 +18,7 @@ class UiFonts : public QObject {
     QML_NAMED_ELEMENT(UiFonts)
     QML_SINGLETON
     Q_PROPERTY(QString systemFamily READ systemFamily CONSTANT)
+    Q_PROPERTY(QString editorFamily READ editorFamily CONSTANT)
     Q_PROPERTY(QString uiFamily READ uiFamily NOTIFY uiFamilyChanged)
 
   public:
@@ -27,6 +28,8 @@ class UiFonts : public QObject {
     QString systemFamily() const {
         return systemUserDataFamily();
     }
+    QString editorFamily() const;
+    Q_INVOKABLE QFont editorTextFont(qreal pixelSize) const;
     QString uiFamily() const {
         return QGuiApplication::font().family();
     }

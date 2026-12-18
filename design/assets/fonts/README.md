@@ -31,3 +31,9 @@ build/toolchain/desktop-tools/bin/python scripts/ui-fonts.py check
 固定来源为 [Google Fonts](https://github.com/google/fonts/tree/a85815a42757630ce188fdad368c2dfc444d4773/ofl/notosanssc) 提交 `a85815a42757630ce188fdad368c2dfc444d4773`，上游 `NotoSansSC[wght].ttf` 的 SHA-256 为 `a3041811a78c361b1de50f953c805e0244951c21c5bd412f7232ef0d899af0da`。原始来源、版本和工具版本见固定配置，生成结果的哈希和实际字符清单见构建目录中的 `manifest.json`。
 
 版权为 Adobe 2014–2021，保留字体名为 `Source`，派生字体采用独立家族名。字体及其派生字体遵循 [OFL-1.1](OFL.txt)，不适用项目 Apache-2.0。产品许可材料保留完整版权及许可。字体统一不代表与历史图片的未知原始字体完全一致，平台抗锯齿和用户数据的实际字形仍有差异。
+
+## 编辑器字体
+
+Xdzip Editor Mono 是 [JetBrains Mono 2.304](https://github.com/JetBrains/JetBrainsMono/tree/cd5227bd1f61dff3bbd6c814ceaf7ffd95e947d9) 的可打印 ASCII 子集。桌面编辑器的行号和正文可打印 ASCII 使用该字体，其他字符使用系统字体及其字形回退。子集去掉了编程连字，以便辨认各字符的边界。
+
+同一准备命令会验证固定来源的编辑器字体。离线构建生成 `xdzip-editor-mono.ttf`，并在字体清单中记录来源及产物哈希。分发包的许可说明包含原始 [JetBrains Mono 版权和 OFL-1.1 许可](JetBrainsMono-OFL.txt)。

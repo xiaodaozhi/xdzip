@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 import xml.etree.ElementTree as ET
 from deployment_audit import ROOT, digest, within
-from ui_fonts import load_manifest
+from ui_fonts import load_manifest, native_fonts
 
 
 def check(report, font_dir=ROOT/'build/desktop/generated/fonts'):
@@ -32,7 +32,7 @@ def check(report, font_dir=ROOT/'build/desktop/generated/fonts'):
                       'sha256':expected[resource],'license_reference':'LICENSE',
                       'scope':'Source/compiled-byte correspondence for the product language catalog'})
     manifest = load_manifest(font_dir)
-    for font in [manifest['native'], *manifest.get('localized', {}).values()]:
+    for font in native_fonts(manifest):
         resource = ':/xdzip/fonts/' + font['path']
         expected[resource] = font['sha256']
         files.append({'resource':resource,'source':'generated/fonts/'+font['path'],'sha256':font['sha256'],

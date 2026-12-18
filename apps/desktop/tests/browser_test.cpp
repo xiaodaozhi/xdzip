@@ -50,6 +50,7 @@
 #include <QElapsedTimer>
 #include <QEventLoop>
 #include <QFile>
+#include <QFontInfo>
 #include <QFontMetricsF>
 #include <QInputMethodEvent>
 #include <QItemSelectionModel>
@@ -712,6 +713,11 @@ class BrowserTest : public BrowserRequestTests {
         QVERIFY(appearance);
         QQuickItem *firstNumber = nullptr;
         QTRY_VERIFY((firstNumber = findVisual(viewer->contentItem(), "entryTextLineNumber1")));
+        const auto gutterFont = firstNumber->property("font").value<QFont>();
+        QCOMPARE(QFontInfo(gutterFont).family(), QStringLiteral("Xdzip Editor Mono"));
+        const QFontMetricsF gutterMetrics(gutterFont);
+        QCOMPARE(gutterMetrics.horizontalAdvance(QStringLiteral("111111")),
+                 gutterMetrics.horizontalAdvance(QStringLiteral("888888")));
         for (const double scale : {1., 1.25, 1.5}) {
             QVERIFY(appearance->setProperty("scale", scale));
             QRectF firstLine;
@@ -1566,6 +1572,32 @@ class BrowserTest : public BrowserRequestTests {
         auto *editor = findVisual(viewer->contentItem(), "entryTextEditor");
         auto *bar = findVisual(viewer->contentItem(), "entryFindBar");
         QVERIFY(editor && bar);
+        const auto editorFont = editor->property("font").value<QFont>();
+        QCOMPARE(editorFont.families(),
+                 (QStringList{QStringLiteral("Xdzip Editor Mono"), systemUserDataFamily()}));
+        if (language == "zh-CN" && factor == 1.0 &&
+            QGuiApplication::platformName() != QStringLiteral("offscreen")) {
+            const auto quickDocument =
+                editor->property("textDocument").value<QQuickTextDocument *>();
+            QVERIFY(quickDocument && quickDocument->textDocument());
+            const QString mixed = QStringLiteral("AZ19->é中:文(字)Ж");
+            QVERIFY(editor->setProperty("text", mixed));
+            auto *layout = quickDocument->textDocument()->firstBlock().layout();
+            QTRY_VERIFY(layout && layout->lineCount() > 0);
+            for (int i = 0; i < mixed.size(); ++i) {
+                const auto runs = layout->glyphRuns(i, 1);
+                QVERIFY(!runs.isEmpty());
+                const auto raw = runs.first().rawFont();
+                const bool ascii = mixed[i].unicode() < 128;
+                QCOMPARE(raw.familyName() == QStringLiteral("Xdzip Editor Mono"), ascii);
+                QVERIFY(raw.supportsCharacter(mixed[i]));
+                if (mixed[i] == u'é') {
+                    const auto systemFont = QRawFont::fromFont(systemUserDataFont(editorFont));
+                    if (systemFont.supportsCharacter(mixed[i]))
+                        QCOMPARE(raw.familyName(), systemFont.familyName());
+                }
+            }
+        }
         auto *cursor = findVisual(viewer->contentItem(), "entryFooterCursor");
         auto *encoding = findVisual(viewer->contentItem(), "entryFooterEncoding");
         auto *newline = findVisual(viewer->contentItem(), "entryFooterNewline");

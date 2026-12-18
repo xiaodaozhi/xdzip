@@ -13,7 +13,7 @@ from runtime_rust import runtime_candidates
 from native_runtime_materials import prepare
 from rar_mapping_materials import collect as collect_rar_mapping_materials
 from brotli_data_materials import collect as collect_brotli_data_materials
-from ui_fonts import load_manifest
+from ui_fonts import load_manifest, native_fonts
 
 root = Path(__file__).resolve().parents[1]
 parser = argparse.ArgumentParser(description=__doc__)
@@ -78,7 +78,7 @@ shutil.copytree(root / 'third_party/qt', out / 'Qt-6.8.2', dirs_exist_ok=True)
 notice_files += [out/'Qt-6.8.2'/p.relative_to(root/'third_party/qt') for p in (root/'third_party/qt').rglob('*') if p.is_file()]
 shutil.copyfile(root / 'design/assets/fonts/OFL.txt', out / 'Xdzip-Design-Sans-SC-OFL.txt')
 notice_files.append(out / 'Xdzip-Design-Sans-SC-OFL.txt')
-for item in font_manifest.get('localized', {}).values():
+for item in native_fonts(font_manifest)[1:]:
     notice = out / (Path(item['path']).stem + '-OFL.txt')
     shutil.copyfile(root / item['license']['path'], notice)
     notice_files.append(notice)
@@ -95,7 +95,7 @@ for relative, license_id in [('design/assets/brand/xdzip.svg','Apache-2.0'),
                              ('design/assets/file-associations/xdzip-zip-master.svg','Apache-2.0'),
                              ('third_party/brotli-rfc7932/dictionary.bin','BSD-3-Clause')]:
     assets.append({'path':relative, 'license':license_id, 'sha256':hashlib.sha256((root/relative).read_bytes()).hexdigest()})
-for item in [font_manifest['subset'], font_manifest['native'], *font_manifest.get('localized', {}).values()]:
+for item in [font_manifest['subset'], *native_fonts(font_manifest)]:
     assets.append({'path':'generated/fonts/'+item['path'], 'license':'OFL-1.1', 'sha256':item['sha256']})
 revision = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=root, text=True).strip()
 source_inventory = {

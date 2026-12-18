@@ -18,6 +18,20 @@
     "derivative_family": "Xdzip Design Sans SC"
   },
   "family": "Xdzip Design Sans SC",
+  "editor_font": {
+    "repository": "https://github.com/JetBrains/JetBrainsMono",
+    "commit": "cd5227bd1f61dff3bbd6c814ceaf7ffd95e947d9",
+    "version": "2.304",
+    "url": "https://raw.githubusercontent.com/JetBrains/JetBrainsMono/cd5227bd1f61dff3bbd6c814ceaf7ffd95e947d9/fonts/variable/JetBrainsMono%5Bwght%5D.ttf",
+    "sha256": "662a196d58f1183bf2d77428b6d5283fe3f45161ab021bea4036bc98e5cac016",
+    "family": "Xdzip Editor Mono",
+    "drop_tables": ["GSUB", "GPOS"],
+    "license": {
+      "spdx": "OFL-1.1",
+      "path": "design/assets/fonts/JetBrainsMono-OFL.txt",
+      "sha256": "30f0c136e3c88e422d0791acd97238870f9054a9729bc34cf2ff0d4ed8cac4ad"
+    }
+  },
   "localized_fonts": {
     "tc": {
       "path": "ofl/notosanstc/NotoSansTC[wght].ttf",

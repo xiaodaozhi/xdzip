@@ -41,6 +41,7 @@ set_property(SOURCE BuildInfo.cpp APPEND PROPERTY OBJECT_DEPENDS
     "${XDZIP_BUILD_INFO_DIR}/BuildVersion.h")
 set(XDZIP_FONT_DIR "${PROJECT_BINARY_DIR}/generated/fonts")
 set(XDZIP_FONT_TTF "${XDZIP_FONT_DIR}/xdzip-design-sans-sc.ttf")
+set(XDZIP_EDITOR_FONT_TTF "${XDZIP_FONT_DIR}/xdzip-editor-mono.ttf")
 file(GLOB XDZIP_LANGUAGE_CATALOGS CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/resources/i18n/*.json")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
     "${PROJECT_SOURCE_DIR}/scripts/ui_fonts.py" "${PROJECT_SOURCE_DIR}/specs/dependencies/ui-font.json")
@@ -57,10 +58,10 @@ endforeach()
 # The generator preserves unchanged output bytes and timestamps.
 add_custom_target(xdzip-ui-font
     COMMAND Python3::Interpreter "${PROJECT_SOURCE_DIR}/scripts/ui-fonts.py" build --output-dir "${XDZIP_FONT_DIR}"
-    BYPRODUCTS "${XDZIP_FONT_TTF}" ${XDZIP_LOCALIZED_FONT_FILES}
+    BYPRODUCTS "${XDZIP_FONT_TTF}" "${XDZIP_EDITOR_FONT_TTF}" ${XDZIP_LOCALIZED_FONT_FILES}
         "${XDZIP_FONT_DIR}/xdzip-design-sans-sc.woff2" "${XDZIP_FONT_DIR}/manifest.json"
     VERBATIM)
-set_source_files_properties("${XDZIP_FONT_TTF}" ${XDZIP_LOCALIZED_FONT_FILES} PROPERTIES GENERATED TRUE)
+set_source_files_properties("${XDZIP_FONT_TTF}" "${XDZIP_EDITOR_FONT_TTF}" ${XDZIP_LOCALIZED_FONT_FILES} PROPERTIES GENERATED TRUE)
 # Preserve the existing ui resource initialization and aliases. Source asset
 # paths become absolute because this combined qrc lives in the build tree.
 file(READ "${CMAKE_CURRENT_SOURCE_DIR}/ui.qrc" XDZIP_UI_QRC)
@@ -75,7 +76,7 @@ set(XDZIP_PACKAGING_GENERATOR "${PROJECT_SOURCE_DIR}/scripts/packaging_languages
 set(XDZIP_PACKAGING_TRANSLATIONS "${XDZIP_BUILD_INFO_DIR}/packaging-localizations")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
     "${XDZIP_PACKAGING_GENERATOR}" "${PROJECT_SOURCE_DIR}/resources/packaging-i18n.json")
-string(REPLACE "</RCC>" "  <qresource prefix=\"/xdzip\">${XDZIP_I18N_RESOURCES}<file alias=\"fonts/xdzip-design-sans-sc.ttf\">${XDZIP_FONT_TTF}</file>${XDZIP_LOCALIZED_FONT_RESOURCES}</qresource>\n</RCC>" XDZIP_UI_QRC "${XDZIP_UI_QRC}")
+string(REPLACE "</RCC>" "  <qresource prefix=\"/xdzip\">${XDZIP_I18N_RESOURCES}<file alias=\"fonts/xdzip-design-sans-sc.ttf\">${XDZIP_FONT_TTF}</file><file alias=\"fonts/xdzip-editor-mono.ttf\">${XDZIP_EDITOR_FONT_TTF}</file>${XDZIP_LOCALIZED_FONT_RESOURCES}</qresource>\n</RCC>" XDZIP_UI_QRC "${XDZIP_UI_QRC}")
 file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/ui.qrc" CONTENT "${XDZIP_UI_QRC}" @ONLY)
 qt_add_resources(ui_resources "${CMAKE_CURRENT_BINARY_DIR}/ui.qrc")
 add_library(xdzip-ui-resources STATIC ${ui_resources})

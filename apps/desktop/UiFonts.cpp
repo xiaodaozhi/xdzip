@@ -3,6 +3,22 @@
 #include <QStringList>
 #include <QTimer>
 
+QString UiFonts::editorFamily() const {
+    static const QString family =
+        QFontDatabase::applicationFontFamilies(QFontDatabase::addApplicationFont(QStringLiteral(
+                                                   ":/xdzip/fonts/xdzip-editor-mono.ttf")))
+            .value(0);
+    return family;
+}
+
+QFont UiFonts::editorTextFont(qreal pixelSize) const {
+    QFont font;
+    font.setFamilies(editorFamily().isEmpty() ? QStringList{systemFamily()}
+                                              : QStringList{editorFamily(), systemFamily()});
+    font.setPixelSize(qRound(pixelSize));
+    return font;
+}
+
 bool UiFonts::prepareRecentFonts(const QStringList &paths, qreal scale) {
 #ifdef Q_OS_WIN
     if (QGuiApplication::platformName() != "windows")

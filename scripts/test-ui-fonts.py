@@ -29,7 +29,9 @@ class FontTests(unittest.TestCase):
         spec['inputs'] = ['resources/i18n/*.json', 'apps/desktop/ui/**/*.qml',
                           'apps/desktop/**/*.cpp', 'apps/desktop/**/*.h']
         for name, data in [(fonts.SPEC, json.dumps(spec).encode()),
-                           (Path(spec['license']['path']), (ROOT / spec['license']['path']).read_bytes())]:
+                           (Path(spec['license']['path']), (ROOT / spec['license']['path']).read_bytes()),
+                           (Path(spec['editor_font']['license']['path']),
+                            (ROOT / spec['editor_font']['license']['path']).read_bytes())]:
             target = self.root / name
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(data)
@@ -44,6 +46,9 @@ class FontTests(unittest.TestCase):
         return target
 
     def prepare(self):
+        recipe = fonts.configuration(self.root)['editor_font']
+        path = Path(recipe['sha256']) / 'source.ttf'
+        fonts.atomic_write(self.cache / path, (fonts.DEFAULT_CACHE / path).read_bytes())
         return fonts.prepare(self.cache, source=fonts.source_path(), root=self.root)
 
     def build(self, **options):
@@ -86,7 +91,7 @@ class FontTests(unittest.TestCase):
         other = self.root / 'build/second-fonts'
         second = fonts.generate(other, cache=self.cache, root=self.root)
         self.assertEqual(first, second)
-        for kind in ('subset', 'native'):
+        for kind in ('subset', 'native', 'editor'):
             self.assertEqual((self.output / first[kind]['path']).read_bytes(),
                              (other / second[kind]['path']).read_bytes())
         font = TTFont(self.output / first['subset']['path'], recalcTimestamp=False)
@@ -94,6 +99,12 @@ class FontTests(unittest.TestCase):
         data = io.BytesIO()
         font.save(data)
         self.assertEqual(data.getvalue(), (self.output / first['native']['path']).read_bytes())
+        with TTFont(self.output / first['editor']['path']) as editor:
+            self.assertEqual(sorted(editor.getBestCmap()), list(range(0x20, 0x7F)))
+            self.assertEqual(editor['name'].getDebugName(1), 'Xdzip Editor Mono')
+            self.assertNotIn('GSUB', editor)
+            advances = {editor['hmtx'][glyph][0] for glyph in editor.getBestCmap().values()}
+            self.assertEqual(len(advances), 1)
 
     def test_corrupt_generated_bytes_fail_check_and_are_repaired_by_build(self):
         self.prepare()
@@ -158,7 +169,7 @@ class FontTests(unittest.TestCase):
         for catalog in (ROOT / 'resources/i18n').glob('*.json'):
             files.append({'resource': ':/xdzip/i18n/' + catalog.name, 'sha256': fonts.digest(catalog)})
         manifest = fonts.load_manifest(fonts.DEFAULT_OUTPUT)
-        for font in [manifest['native'], *manifest.get('localized', {}).values()]:
+        for font in fonts.native_fonts(manifest):
             files.append({'resource': ':/xdzip/fonts/' + font['path'], 'sha256': font['sha256']})
         report = {'runs': [{'events': [{'event': 'resource_manifest', 'files': files}]}]}
         self.assertEqual(len(resources.check(report, fonts.DEFAULT_OUTPUT)), len(files))
