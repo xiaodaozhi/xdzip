@@ -224,6 +224,7 @@ for name, palette in [('Light', 'light'), ('Dark', 'dark')]:
 for prop, key in [('GlassTint', 'glass_tint_opacity'), ('GlassDangerInk', 'glass_danger_ink'),
                   ('ArchiveVisibilityMaximum', 'archive_visibility_maximum'),
                   ('ArchiveExposureMaximum', 'archive_exposure_maximum'),
+                  ('ArchiveHighlightOpacity', 'archive_highlight_opacity'),
                   ('GlassDividerOpacity', 'glass_divider_opacity'),
                   ('CreateTint', 'create_tint_opacity'), ('DropTint', 'drop_tint_opacity'),
                   ('DropBorderWidth', 'drop_border_width'),
@@ -238,6 +239,11 @@ for prop, key in [('GlassTint', 'glass_tint_opacity'), ('GlassDangerInk', 'glass
         lines.append(f'    readonly property real wallpaper{prop}: {value}')
 lines.append('    readonly property color wallpaperGlassBorder: Qt.rgba(border.r, border.g, border.b,'
              ' border.a * wallpaperGlassDividerOpacity)')
+lines.extend([
+    '    function wallpaperArchiveHighlight(fill: color): color {',
+    '        return Qt.rgba(fill.r, fill.g, fill.b, fill.a * wallpaperArchiveHighlightOpacity);',
+    '    }',
+])
 for region, factor in welcome['wallpaper']['archive_exposure_factors'].items():
     name = ''.join(part.capitalize() for part in region.split('_'))
     lines.append(f'    readonly property real wallpaperArchive{name}Exposure: {factor}')
