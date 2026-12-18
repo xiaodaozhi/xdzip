@@ -46,6 +46,8 @@ Las llamadas de cambio de volumen del proceso solo pueden seleccionar nombres de
 
 ## Doble clic en archivos normales
 
+El doble clic, la tecla Intro y el comando **Abrir** del menú contextual comprueban el tipo de archivo con las mismas reglas que la apertura con la aplicación integrada. Los tipos conocidos no compatibles se abren directamente con la aplicación asociada. El contenido de los archivos sin extensión o de tipo desconocido aún se puede comprobar para determinar si es texto.
+
 El editor y el visor integrados leen una copia temporal verificada. El texto se identifica por su contenido, incluido UTF-8 sin extensión y UTF-16 con BOM. El texto de más de 16 MiB se lee y se busca por páginas. Una edición admitida sustituye una entrada tras verificarla. La exportación protege los volúmenes de origen, y la aplicación asociada recibe el último contenido guardado. El editor conserva los espacios de no separación y los separadores de línea Unicode. Los archivos que contienen el separador de párrafo Unicode U+2029 se abren en modo de solo lectura y se pueden exportar con sus bytes originales.
 
 Un doble clic en un directorio sigue entrando en él. En un archivo normal, envía una tarea de extracción en segundo plano con esa única entrada física a un directorio de nombre aleatorio en la caché privada del usuario. Los enlaces y objetos especiales no se pueden abrir por esta vía. Siguen aplicándose la contraseña, CRC, autenticación, cancelación y admisión secuencial de tareas pesadas de la aplicación; no hace falta elegir un destino.

@@ -19039,6 +19039,93 @@ QtObject {
         QTest::keyClick(window, Qt::Key_Escape);
     }
 
+    void defaultEntryOpenRoutesByType_data() {
+        QTest::addColumn<bool>("encrypted");
+        QTest::newRow("ordinary") << false;
+        QTest::newRow("encrypted") << true;
+    }
+
+    void defaultEntryOpenRoutesByType() {
+        QFETCH(bool, encrypted);
+        QTemporaryDir fixture;
+        QVERIFY(fixture.isValid());
+        const QStringList unsupported = {"payload.bin", "document.pdf", "document.docx",
+                                         "program.exe", "picture.avif", "audio.mp3"};
+        const QStringList textFiles = {"README", ".xdzip-test-dotfile", "draft.xdzip-test-custom",
+                                       "note.txt"};
+        // Give unsupported names valid text bytes too, so the content check cannot mask
+        // an incorrect dispatch to the editor.
+        const QByteArray contents("Archive entry routing test\n");
+        QStringList inputs;
+        for (const auto &name : unsupported + textFiles) {
+            QFile file(fixture.filePath(name));
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            QCOMPARE(file.write(contents), contents.size());
+            inputs.append(file.fileName());
+        }
+        const QString imageName("supported.png");
+        const auto imagePath = fixture.filePath(imageName);
+        QImage image(2, 3, QImage::Format_RGB32);
+        image.fill(Qt::blue);
+        QVERIFY(image.save(imagePath));
+        inputs.append(imagePath);
+
+        BrowserController controller;
+        controller.setProperty("openTextInternally", true);
+        controller.setProperty("openImagesInternally", true);
+        controller.m_temporaryCacheOverride = fixture.filePath("private-cache");
+        const QString password = encrypted ? QStringLiteral("owned routing fixture") : QString();
+        controller.startCreation(inputs, fixture.path(), "entry-routing.zip", 8, 6, 0, password);
+        QTRY_VERIFY(controller.ready() && !controller.busy() &&
+                    controller.archiveTotal() == inputs.size());
+
+        QString associatedName;
+        QByteArray associatedBytes;
+        controller.m_fileOpener = [&](const QUrl &url) {
+            QFile file(url.toLocalFile());
+            if (!file.open(QIODevice::ReadOnly))
+                return false;
+            associatedName = QFileInfo(file).fileName();
+            associatedBytes = file.readAll();
+            return true;
+        };
+        QSignalSpy opening(&controller, &BrowserController::entryViewOpening);
+        QSignalSpy ready(&controller, &BrowserController::entryViewReady);
+        QCOMPARE(controller.m_model.rowCount(), inputs.size());
+        for (int row = 0; row < controller.m_model.rowCount(); ++row) {
+            const auto name = controller.m_model.rowAt(row)->cells[0];
+            const bool builtIn = !unsupported.contains(name);
+            QCOMPARE(controller.canOpenEntryBuiltIn(row), builtIn);
+            associatedName.clear();
+            opening.clear();
+            ready.clear();
+            controller.enterDirectory(row);
+            QCOMPARE(opening.size(), builtIn ? 1 : 0);
+            if (encrypted) {
+                QTRY_VERIFY(!controller.passwordPrompt().isEmpty());
+                const auto prompt = controller.passwordPrompt();
+                QVERIFY(controller.submitPassword(prompt.value("taskId").toString(),
+                                                  prompt.value("promptId").toString(), password));
+            }
+            if (builtIn) {
+                QTRY_COMPARE(ready.size(), 1);
+                QVERIFY(associatedName.isEmpty());
+                QCOMPARE(controller.entryDocuments().size(), 1);
+                auto *document = controller.entryDocuments().constFirst();
+                QCOMPARE(document->imageView(), name == imageName);
+                QVERIFY(document->contentReady());
+                document->editorClosed();
+                QTRY_VERIFY(controller.entryDocuments().isEmpty());
+            } else {
+                QTRY_COMPARE(associatedName, name);
+                QCOMPARE(associatedBytes, contents);
+                QVERIFY(controller.entryDocuments().isEmpty());
+                QVERIFY(opening.isEmpty() && ready.isEmpty());
+            }
+            QTRY_VERIFY(!controller.busy() && controller.activeTaskCount() == 0);
+        }
+    }
+
     void explicitEntryOpenModeOverridesPreference() {
         QTemporaryDir fixture;
         QVERIFY(fixture.isValid());

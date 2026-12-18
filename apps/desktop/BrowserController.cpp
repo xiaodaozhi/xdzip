@@ -880,23 +880,30 @@ void BrowserController::copySelection(bool includeArchivePath) {
     if (!names.empty())
         QGuiApplication::clipboard()->setText(names.join('\n'));
 }
-static bool supportsBuiltInEntry(const BrowserRow &item) {
+enum class BuiltInEntryKind { Unsupported, Text, Image };
+
+static BuiltInEntryKind builtInEntryKind(const BrowserRow &item) {
     if (!item.physical || item.directory || item.navigable)
-        return false;
+        return BuiltInEntryKind::Unsupported;
     const auto name = item.cells.value(0);
-    if (xdzip::reader::supports_preview_name(name.toStdString()))
-        return true;
+    const auto filename = name.toStdString();
+    if (xdzip::reader::viewer_image_kind(filename))
+        return BuiltInEntryKind::Image;
+    if (xdzip::reader::supports_preview_name(filename))
+        return BuiltInEntryKind::Text;
     // Classify named non-text formats without reading archive bytes. Unknown names
     // still qualify for the editor's content check, including dotfiles and custom extensions.
     const auto types = QMimeDatabase().mimeTypesForFileName(name);
-    return types.isEmpty() || std::any_of(types.cbegin(), types.cend(), [](const QMimeType &type) {
-               return type.inherits(QStringLiteral("text/plain"));
-           });
+    if (types.isEmpty() || std::any_of(types.cbegin(), types.cend(), [](const QMimeType &type) {
+            return type.inherits(QStringLiteral("text/plain"));
+        }))
+        return BuiltInEntryKind::Text;
+    return BuiltInEntryKind::Unsupported;
 }
 
 bool BrowserController::canOpenEntryBuiltIn(int row) const {
     const auto *item = m_model.rowAt(row);
-    return item && supportsBuiltInEntry(*item);
+    return item && builtInEntryKind(*item) != BuiltInEntryKind::Unsupported;
 }
 
 void BrowserController::openContextEntry(const QString &session, const QString &entry,
@@ -907,8 +914,6 @@ void BrowserController::openContextEntry(const QString &session, const QString &
         const auto *item = m_model.rowAt(row);
         const auto identity = item->navigationId.isEmpty() ? item->id : item->navigationId;
         if (identity == entry) {
-            if (mode == UseBuiltIn && !supportsBuiltInEntry(*item))
-                return;
             activateRow(row, mode);
             return;
         }
@@ -938,10 +943,14 @@ void BrowserController::activateEntry(const BrowserRow &item, EntryOpenMode mode
             return;
         auto view = std::optional<EntryViewDocument::Source>{};
         const auto name = item.cells.value(0);
-        const auto image = xdzip::reader::viewer_image_kind(name.toStdString()) != 0;
+        const auto kind =
+            mode == UseAssociation ? BuiltInEntryKind::Unsupported : builtInEntryKind(item);
         const bool builtInOnly = mode == UseBuiltIn;
-        const bool preferBuiltIn = image ? m_openImagesInternally : m_openTextInternally;
-        if (builtInOnly || (mode == UsePreference && preferBuiltIn)) {
+        if (builtInOnly && kind == BuiltInEntryKind::Unsupported)
+            return;
+        const bool preferBuiltIn = (kind == BuiltInEntryKind::Text && m_openTextInternally) ||
+                                   (kind == BuiltInEntryKind::Image && m_openImagesInternally);
+        if (builtInOnly || preferBuiltIn) {
             for (auto *document : entryDocuments()) {
                 if (document->m_current->load() && document->m_source.session == m_session &&
                     document->m_source.entry == item.id) {
