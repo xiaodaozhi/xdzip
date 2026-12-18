@@ -10041,6 +10041,58 @@ QtObject {
         QVERIFY(flickable->setProperty("contentY", 0.));
         checkPreviewOffset();
 
+        const auto wallpaperItem = [other](const QString &name) {
+            return findVisual(other->contentItem(), name);
+        };
+        const auto color = [](const QQuickItem *item) {
+            return item->property("color").value<QColor>();
+        };
+        const auto highlightAlpha = QColor::fromRgbF(0, 0, 0, 0.68f).alpha();
+        auto *directoryRoot = wallpaperItem("directoryRootBackground");
+        QVERIFY(directoryRoot);
+        QTRY_COMPARE(color(directoryRoot).alpha(), highlightAlpha);
+        const auto directoryId =
+            controller->directories()->index(0, 0).data(Qt::UserRole).toString();
+        QVERIFY(!directoryId.isEmpty());
+        controller->navigateDirectory(directoryId);
+        QTRY_VERIFY(!controller->busy() && controller->directoryId() == directoryId);
+        auto *directoryBand = wallpaperItem("directoryBackground-" + directoryId);
+        QVERIFY(directoryBand);
+        QTRY_COMPARE(color(directoryBand).alpha(), highlightAlpha);
+        if (!audit.isEmpty())
+            QVERIFY(visual_audit::save(other, audit, "archive-wallpaper-directory-selection"));
+        controller->showRoot();
+        QTRY_VERIFY(!controller->busy() && controller->directoryId().isEmpty());
+
+        auto *table = wallpaperItem("archiveTable");
+        auto *refresh = wallpaperItem("contentPreviewRefresh");
+        auto *refreshGlass = wallpaperItem("contentPreviewRefreshGlass");
+        auto *extractBackground = wallpaperItem("inspectorExtractBackground");
+        QQuickItem *band = nullptr;
+        QVERIFY(table && refresh && refreshGlass && extractBackground);
+        QTRY_VERIFY((band = wallpaperItem("entryBand-0-0")));
+        QVERIFY(table->setProperty("hoveredRow", 0));
+        QCOMPARE(color(band).alpha(), highlightAlpha);
+        const auto hoverColor = color(band);
+        if (!audit.isEmpty())
+            QVERIFY(visual_audit::save(other, audit, "archive-wallpaper-row-hover"));
+        controller->selectOnlyRow(0);
+        QTRY_VERIFY(color(band) != hoverColor);
+        QCOMPARE(color(band).alpha(), highlightAlpha);
+        QVERIFY(table->setProperty("hoveredRow", -1));
+
+        const auto checkPreviewActions = [&] {
+            // Exercise the revealed button independently of desktop pointer and focus timing.
+            QVERIFY(QQmlProperty::write(refresh, "opacity", 1.));
+            QTRY_VERIFY(refreshGlass->isVisible());
+            QCOMPARE(refreshGlass->property("backdrop").value<QObject *>(), projection);
+            QVERIFY(refreshGlass->property("blurred").toBool());
+            QTRY_COMPARE(refreshGlass->property("backdropOffset").toPointF(),
+                         refreshGlass->mapToItem(projection, QPointF()));
+            QTRY_COMPARE(refreshGlass->property("tint").value<QColor>().alpha(),
+                         previewGlass->property("tint").value<QColor>().alpha());
+            QCOMPARE(color(extractBackground).alpha(), highlightAlpha);
+        };
         auto *model = qobject_cast<ArchiveTableModel *>(controller->entries());
         QVERIFY(model);
         int imageRow = -1, textRow = -1;
@@ -10052,6 +10104,9 @@ QtObject {
                 textRow = row;
         }
         QVERIFY(imageRow >= 0 && textRow >= 0);
+        const auto archiveWindowSize = other->size();
+        if (!audit.isEmpty())
+            other->resize(archiveWindowSize + QSize(0, 64));
         controller->selectOnlyRow(imageRow);
         QTRY_COMPARE(previewImage->property("status").toInt(), 1); // Image.Ready
         QVERIFY(previewGlass->isVisible() && imageMatte->isVisible());
@@ -10059,11 +10114,20 @@ QtObject {
         QCOMPARE(imageMatte->size(), QSizeF(previewImage->property("paintedWidth").toReal(),
                                             previewImage->property("paintedHeight").toReal()));
         QCOMPARE(imageMatte->property("color").value<QColor>().alpha(), 255);
+        checkPreviewActions();
         if (!audit.isEmpty())
             QVERIFY(visual_audit::save(other, audit, "archive-wallpaper-image-preview"));
         controller->selectOnlyRow(textRow);
         QTRY_COMPARE(controller->contentPreview().value("state").toString(), "text");
         QTRY_VERIFY(previewGlass->isVisible() && !imageMatte->isVisible());
+        checkPreviewActions();
+        if (!audit.isEmpty()) {
+            QVERIFY(visual_audit::save(other, audit, "archive-wallpaper-text-preview"));
+            prefs->preview("dark", 1);
+            QVERIFY(visual_audit::save(other, audit, "archive-wallpaper-controls-dark"));
+            prefs->cancelPreview();
+            other->resize(archiveWindowSize);
+        }
         controller->selectAll(false);
         QTRY_VERIFY(controller->contentPreview().isEmpty());
         if (!audit.isEmpty()) {
@@ -10153,6 +10217,10 @@ QtObject {
         checkArchiveGlass(false);
         checkArchiveDividers(false);
         QVERIFY(!previewGlass->isVisible() && !imageMatte->isVisible());
+        QVERIFY(!refreshGlass->isVisible());
+        QTRY_COMPARE(color(directoryRoot).alpha(), 255);
+        controller->selectOnlyRow(0);
+        QTRY_COMPARE(color(extractBackground).alpha(), 255);
         UiPreferences reread;
         QVERIFY(!reread.hasWallpaper());
     }

@@ -24,6 +24,8 @@ Item {
     readonly property bool archiveWallpaperActive: !!wallpaperBackdrop && !welcomeVisible
     readonly property color archiveSecondaryInk: archiveWallpaperActive ? Theme.wallpaperGlassInk : Theme.textSecondary
     readonly property color archiveDividerColor: archiveWallpaperActive ? Theme.wallpaperGlassBorder : Theme.border
+    readonly property color directorySelectionFill: archiveWallpaperActive
+        ? Theme.wallpaperArchiveHighlight(Theme.treeSelectionColor) : Theme.treeSelectionColor
     readonly property var contentItem: root
     readonly property int visibility: windowHost.visibility
     readonly property bool windowsTitlebar: windowHost.windowsTitlebar
@@ -1159,10 +1161,13 @@ Item {
                         onClicked: reader.showRoot()
                         Accessible.name: qsTrId("ui.42ee2863b6d7")
                         background: Rectangle {
+                            objectName: "directoryRootBackground"
                             radius: Theme.mainControlRadius
                             topLeftRadius: 0
                             bottomLeftRadius: 0
-                            color: (moveDrag.Drag.active && moveDrag.permitted && moveDrag.targetId === "" && moveDrag.feedbackOwner !== null) || reader.location.length === 0 ? Theme.treeSelectionColor : allFiles.hovered ? Theme.treeHoverColor : "transparent"
+                            color: moveDrag.Drag.active && moveDrag.permitted && moveDrag.targetId === "" && moveDrag.feedbackOwner !== null ? Theme.treeSelectionColor
+                                : reader.location.length === 0 ? root.directorySelectionFill
+                                : allFiles.hovered ? Theme.treeHoverColor : "transparent"
                             border.width: 0
                             border.color: Theme.accentIndicator
                             Rectangle {
@@ -1373,11 +1378,14 @@ Item {
                             Accessible.description: directoryNode.fullPath
                             background: Rectangle {
                                 id: directoryBackground
+                                objectName: "directoryBackground-" + directoryNode.nodeId
                                 readonly property real rowOffset: x + directoryNode.x
                                 radius: Theme.mainControlRadius
                                 topLeftRadius: 0
                                 bottomLeftRadius: 0
-                                color: (moveDrag.Drag.active && moveDrag.permitted && moveDrag.targetId === directoryNode.nodeId) || reader.directoryId === directoryNode.nodeId ? Theme.treeSelectionColor : directoryNode.hovered ? Theme.treeHoverColor : "transparent"
+                                color: moveDrag.Drag.active && moveDrag.permitted && moveDrag.targetId === directoryNode.nodeId ? Theme.treeSelectionColor
+                                    : reader.directoryId === directoryNode.nodeId ? root.directorySelectionFill
+                                    : directoryNode.hovered ? Theme.treeHoverColor : "transparent"
                                 border.width: 0
                                 border.color: Theme.accentIndicator
                                 Rectangle {
@@ -1885,7 +1893,15 @@ Item {
                                 anchors.rightMargin: cell.column === 4 ? Theme.mainEntryBandSideInset : 0
                                 anchors.topMargin: Theme.mainEntryBandTopInset
                                 anchors.bottomMargin: Theme.mainEntryBandBottomInset
-                                color: (moveDrag.Drag.active && moveDrag.permitted && cell.isDirectory && moveDrag.targetId === cellMoveTarget.directoryId) || cell.chosen ? Theme.selection : table.hoveredRow === cell.row ? Theme.controlHover : root.archiveWallpaperActive ? "transparent" : Theme.surface
+                                color: {
+                                    if (moveDrag.Drag.active && moveDrag.permitted && cell.isDirectory && moveDrag.targetId === cellMoveTarget.directoryId)
+                                        return Theme.selection;
+                                    if (cell.chosen || table.hoveredRow === cell.row) {
+                                        const fill = cell.chosen ? Theme.selection : Theme.controlHover;
+                                        return root.archiveWallpaperActive ? Theme.wallpaperArchiveHighlight(fill) : fill;
+                                    }
+                                    return root.archiveWallpaperActive ? "transparent" : Theme.surface;
+                                }
                             }
                             HoverHandler {
                                 id: hover

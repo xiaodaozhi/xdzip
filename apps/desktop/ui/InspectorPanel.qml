@@ -23,15 +23,16 @@ Rectangle {
     property bool showCloseAction: true
     property bool canExtract: false
     property WallpaperView wallpaperBackdrop: null
+    readonly property real previewTintOpacity: 1 - Theme.wallpaperArchiveExposure * Theme.wallpaperArchivePreviewExposure
     readonly property color secondaryInk: wallpaperBackdrop ? Theme.wallpaperGlassInk : Theme.textSecondary
     readonly property color dividerColor: wallpaperBackdrop ? Theme.wallpaperGlassBorder : Theme.border
     property point wallpaperOrigin
     signal extractRequested(string id)
     signal closeRequested
 
-    function previewBackdropPosition(inset, scrollPosition) {
+    function previewBackdropPosition(item, inset, scrollPosition) {
         // Track the Flickable's position so the photo stays aligned during scrolling.
-        const offset = previewCard.mapToItem(panel, inset, inset);
+        const offset = item.mapToItem(panel, inset, inset);
         return Qt.point(wallpaperOrigin.x + offset.x, wallpaperOrigin.y + offset.y);
     }
 
@@ -112,11 +113,10 @@ Rectangle {
                     anchors.margins: previewCard.border.width
                     visible: !!panel.wallpaperBackdrop
                     backdrop: visible ? panel.wallpaperBackdrop : null
-                    backdropOffset: visible ? panel.previewBackdropPosition(anchors.margins,
+                    backdropOffset: visible ? panel.previewBackdropPosition(previewCard, anchors.margins,
                         scroll.flickable.contentY + scroll.y + previewCard.y) : Qt.point(0, 0)
                     radius: previewCard.radius - anchors.margins
-                    tint: Qt.rgba(Theme.canvas.r, Theme.canvas.g, Theme.canvas.b,
-                                  1 - Theme.wallpaperArchiveExposure * Theme.wallpaperArchivePreviewExposure)
+                    tint: Qt.rgba(Theme.canvas.r, Theme.canvas.g, Theme.canvas.b, panel.previewTintOpacity)
                 }
                 ColumnLayout {
                     anchors.fill: parent
@@ -302,9 +302,22 @@ Rectangle {
                     explanation: Accessible.name
                     onClicked: panel.previewRequested(String(panel.detail.id))
                     background: Rectangle {
-                        color: refresh.down ? Theme.controlPressed : refresh.hovered ? Theme.controlHover : Theme.surface
+                        id: refreshBackground
+                        readonly property color fill: refresh.down ? Theme.controlPressed : refresh.hovered ? Theme.controlHover : Theme.surface
+                        color: panel.wallpaperBackdrop ? "transparent" : fill
                         radius: Theme.contentPreviewRefreshRadius
-                        border.color: refresh.visualFocus ? Theme.accent : Theme.border
+                        border.color: refresh.visualFocus ? Theme.accent : panel.dividerColor
+                        WallpaperView {
+                            objectName: "contentPreviewRefreshGlass"
+                            anchors.fill: parent
+                            anchors.margins: refreshBackground.border.width
+                            visible: !!panel.wallpaperBackdrop && refresh.opacity > 0
+                            backdrop: visible ? panel.wallpaperBackdrop : null
+                            backdropOffset: visible ? panel.previewBackdropPosition(refreshBackground, anchors.margins,
+                                scroll.flickable.contentY + scroll.y + previewCard.y + refresh.x + refresh.y) : Qt.point(0, 0)
+                            radius: refreshBackground.radius - anchors.margins
+                            tint: Qt.rgba(refreshBackground.fill.r, refreshBackground.fill.g, refreshBackground.fill.b, panel.previewTintOpacity)
+                        }
                     }
                     Canvas {
                         objectName: "contentPreviewRefreshGlyph"
@@ -453,9 +466,10 @@ Rectangle {
                 onClicked: panel.extractRequested(String(panel.detail.id))
                 background: Rectangle {
                     objectName: "inspectorExtractBackground"
+                    readonly property color fill: !panel.canExtract ? Theme.surface : extractAction.down ? Theme.controlPressed : extractAction.hovered ? Theme.controlHover : Theme.surface
                     radius: Theme.mainUnits(6)
-                    color: !panel.canExtract ? Theme.surface : extractAction.down ? Theme.controlPressed : extractAction.hovered ? Theme.controlHover : Theme.surface
-                    border.color: Theme.border
+                    color: panel.wallpaperBackdrop ? Theme.wallpaperArchiveHighlight(fill) : fill
+                    border.color: panel.dividerColor
                     border.width: 1
                 }
             }
