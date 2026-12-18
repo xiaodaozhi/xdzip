@@ -4,6 +4,14 @@
 
 [English](../../engineering/icu-cldr-rebuild.md) | [简体中文](../../zh-CN/engineering/icu-cldr-rebuild.md) | [繁體中文](../../zh-TW/engineering/icu-cldr-rebuild.md) | 日本語 | [한국어](../../ko-KR/engineering/icu-cldr-rebuild.md) | [Français](../../fr-FR/engineering/icu-cldr-rebuild.md) | [Deutsch](../../de-DE/engineering/icu-cldr-rebuild.md) | [Español](../../es-ES/engineering/icu-cldr-rebuild.md) | [Português (Brasil)](../../pt-BR/engineering/icu-cldr-rebuild.md) | [Русский](../../ru-RU/engineering/icu-cldr-rebuild.md)
 
+ローカルで Docker を使って再構築する場合は、リポジトリのルートから Python 3.11 以降で次のコマンドを実行し、信頼できるソース配布ディレクトリを指定します。コンテナは Ubuntu 24.04 で必要なツールと ICU データをビルドします。
+
+```sh
+python scripts/rebuild-icu-cldr.py --delivery "/path/to/source-delivery"
+```
+
+実行ごとに一時作業ボリュームを自動削除し、Maven のダウンロードキャッシュを再利用します。ログ、チェックサム、本番用 CLDR データ、ICU リソース、検証済みの `icudt73l.dat` は `build/icu-cldr-rebuild/` 内の実行別ディレクトリに保存されます。`--cldr-patch` で生成前に展開済みの CLDR ツリーに unified diff を適用できます。ツールイメージと Maven キャッシュの準備後は `--offline` を使用できます。以下のコマンドは Linux での手動手順です。
+
 この Linux 手順では、提供された ICU ソース、CLDR 43.1 のサブセット、ICU 73.1 のブートストラップソースを使用して ICU 73.2 のロケールリソースを再構築します。サブセットには 5 個の ISO 639-3 ファイル、標準文書の `docs/ldml` ディレクトリー、ドキュメントのスクリーンショット 2 枚が含まれず、Web ツールの画像 963 点が置き換えられています。[Unicode が公開する UTS #35 バージョン 43.1](https://www.unicode.org/reports/tr35/tr35-69/tr35.html) は権利者の条件に従って別途利用できます。その他の用途や追加データには、出所と条件の個別確認が必要です。JDK 17、Ant、Maven、Python 3、C/C++ ツールチェーン、`make`、UTF-8 ロケールを備えた Ubuntu 24.04 x86_64 を使用してください。Maven は最初に依存関係のリポジトリーへのアクセスが必要です。`XDZIP_DELIVERY` に信頼できる配布物、`JAVA_HOME` に JDK 17 を設定します。既存のソースやビルド結果を上書きしないよう、新しい作業ディレクトリーを使用してください。ローカルでビルドしたブートストラップ JAR が上流公開物とバイト単位で一致するとは主張しません。CLDR サブセットの gzip バイト列はビルド環境によって変わることがあるため、信頼できる経路で取得したその配布物のマニフェストと照合してください。
 
 サブセットの他のファイルには、ISO 639-3 と一致する多数の言語識別子と別名、および言語サブタグのレジストリーが残っています。元の 5 表を除外するだけでは、それらの出所や使用許諾は解決しません。[ソース配布ガイド](source-delivery.md)と [#140](https://github.com/xiaodaozhi/xdzip/issues/140#issuecomment-6589292716) に比較とバージョン間の制約を記載しています。

@@ -2,6 +2,14 @@
 
 English | [简体中文](../zh-CN/engineering/icu-cldr-rebuild.md) | [繁體中文](../zh-TW/engineering/icu-cldr-rebuild.md) | [日本語](../ja-JP/engineering/icu-cldr-rebuild.md) | [한국어](../ko-KR/engineering/icu-cldr-rebuild.md) | [Français](../fr-FR/engineering/icu-cldr-rebuild.md) | [Deutsch](../de-DE/engineering/icu-cldr-rebuild.md) | [Español](../es-ES/engineering/icu-cldr-rebuild.md) | [Português (Brasil)](../pt-BR/engineering/icu-cldr-rebuild.md) | [Русский](../ru-RU/engineering/icu-cldr-rebuild.md)
 
+For local Docker rebuilds, run this command from the repository root with Python 3.11 or later. Point it at a trusted source delivery directory. The container builds the required tools and ICU data on Ubuntu 24.04.
+
+```sh
+python scripts/rebuild-icu-cldr.py --delivery "/path/to/source-delivery"
+```
+
+Each run automatically removes its temporary workspace volume and reuses the Maven download cache. Its own directory under `build/icu-cldr-rebuild/` contains the log, checksums, production CLDR data, ICU resources and the verified `icudt73l.dat` package. Use `--cldr-patch` to apply a unified diff to the extracted CLDR tree before generation, and `--offline` after the tools image and Maven cache are ready. The commands below show the manual Linux procedure.
+
 This Linux workflow rebuilds ICU 73.2 locale resources using the delivered ICU source, a CLDR 43.1 subset and ICU 73.1 bootstrap source. The subset omits five ISO 639-3 files, the `docs/ldml` standards directory and two documentation screenshots, and replaces 963 web tool images. The [Unicode-published UTS #35 version 43.1](https://www.unicode.org/reports/tr35/tr35-69/tr35.html) is available separately under its owner's terms. Other uses or added data need separate provenance and terms review. Use Ubuntu 24.04 x86_64 with JDK 17, Ant, Maven, Python 3, a C/C++ toolchain, `make` and a UTF-8 locale. Maven initially needs its dependency repositories. Set `XDZIP_DELIVERY` to the trusted delivery and `JAVA_HOME` to JDK 17. Use a new working directory to avoid overwriting existing source or build results. The locally built bootstrap JARs are not claimed to be byte-identical to upstream published artifacts. Gzip bytes for the CLDR subset may vary across build environments, so verify it against that delivery's manifest; obtain the manifest through a trusted channel.
 
 Other files in the subset retain many language identifiers and aliases matching ISO 639-3, as well as a language-subtag registry; omitting the five original tables does not by itself resolve their provenance or authorization. The [source delivery guide](source-delivery.md) and [#140](https://github.com/xiaodaozhi/xdzip/issues/140#issuecomment-6589292716) describe the comparison and its cross-version limits.

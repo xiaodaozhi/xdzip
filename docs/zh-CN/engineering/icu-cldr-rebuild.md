@@ -2,6 +2,14 @@
 
 [English](../../engineering/icu-cldr-rebuild.md) | 简体中文 | [繁體中文](../../zh-TW/engineering/icu-cldr-rebuild.md) | [日本語](../../ja-JP/engineering/icu-cldr-rebuild.md) | [한국어](../../ko-KR/engineering/icu-cldr-rebuild.md) | [Français](../../fr-FR/engineering/icu-cldr-rebuild.md) | [Deutsch](../../de-DE/engineering/icu-cldr-rebuild.md) | [Español](../../es-ES/engineering/icu-cldr-rebuild.md) | [Português (Brasil)](../../pt-BR/engineering/icu-cldr-rebuild.md) | [Русский](../../ru-RU/engineering/icu-cldr-rebuild.md)
 
+本地使用 Docker 重建时，在仓库根目录用 Python 3.11 或更新版本运行以下命令，指定可信的源码交付目录。容器在 Ubuntu 24.04 中构建所需工具和 ICU 数据。
+
+```sh
+python scripts/rebuild-icu-cldr.py --delivery "/path/to/source-delivery"
+```
+
+每轮自动回收临时工作卷并复用 Maven 下载缓存。日志、校验和、CLDR 生产数据、ICU 资源和经验证的 `icudt73l.dat` 数据包保存在 `build/icu-cldr-rebuild/` 下的独立目录。用 `--cldr-patch` 在生成前将统一差异补丁应用到解包的 CLDR 树，工具镜像和 Maven 缓存准备好后可用 `--offline`。以下命令说明手工 Linux 重建步骤。
+
 本流程用于编辑和重建 Linux ICU 73.2 的区域资源。源码交付包括固定的 ICU 73.2 源码树、CLDR 43.1 子集，以及构建 CLDR 工具所需的 ICU 73.1 源码树。CLDR 子集有意排除五个 ISO 639-3 文件、`docs/ldml` 标准文档目录和两张文档截图，并替换 963 张网页工具图片，不是完整上游树。标准文本可查看 [Unicode 发布的 43.1 版 UTS #35](https://www.unicode.org/reports/tr35/tr35-69/tr35.html)，其使用条件由权利人说明；其他工具用途或新增数据仍须单独检查来源和条款。
 
 以下命令针对 Ubuntu 24.04 x86_64，要求 JDK 17、Ant、Maven、Python 3、C/C++ 编译工具、`make` 和 UTF-8 locale。Maven 首次构建需要访问其依赖仓库；ICU 73.1 的两个本地构建 JAR 只用于本流程，不能称为上游发布 JAR 的逐字节副本。先将 `XDZIP_DELIVERY` 指向可信源码交付目录，`JAVA_HOME` 指向 JDK 17；使用新目录，避免覆盖已有源码或构建结果。CLDR 子集的 gzip 字节可能随生成环境变化，按该次交付的清单核验；清单本身也须来自可信渠道。

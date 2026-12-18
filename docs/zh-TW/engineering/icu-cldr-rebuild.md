@@ -4,6 +4,14 @@
 
 [English](../../engineering/icu-cldr-rebuild.md) | [简体中文](../../zh-CN/engineering/icu-cldr-rebuild.md) | 繁體中文 | [日本語](../../ja-JP/engineering/icu-cldr-rebuild.md) | [한국어](../../ko-KR/engineering/icu-cldr-rebuild.md) | [Français](../../fr-FR/engineering/icu-cldr-rebuild.md) | [Deutsch](../../de-DE/engineering/icu-cldr-rebuild.md) | [Español](../../es-ES/engineering/icu-cldr-rebuild.md) | [Português (Brasil)](../../pt-BR/engineering/icu-cldr-rebuild.md) | [Русский](../../ru-RU/engineering/icu-cldr-rebuild.md)
 
+在本機使用 Docker 重建時，請在儲存庫根目錄以 Python 3.11 或更新版本執行以下命令，指定可信的原始碼交付目錄。容器在 Ubuntu 24.04 中建置所需工具和 ICU 資料。
+
+```sh
+python scripts/rebuild-icu-cldr.py --delivery "/path/to/source-delivery"
+```
+
+每輪會自動回收暫存工作卷並重用 Maven 下載快取。日誌、校驗和、CLDR 正式環境資料、ICU 資源和已驗證的 `icudt73l.dat` 資料套件保存在 `build/icu-cldr-rebuild/` 下的獨立目錄。可用 `--cldr-patch` 在產生資料前將統一差異修補程式套用至解壓縮的 CLDR 樹。工具映像和 Maven 快取備妥後可用 `--offline`。以下命令說明手動 Linux 重建步驟。
+
 此 Linux 流程使用交付的 ICU 原始碼、CLDR 43.1 子集與 ICU 73.1 引導程式原始碼，重新建置 ICU 73.2 地區設定資源。CLDR 子集排除五個 ISO 639-3 檔案、標準文件目錄 `docs/ldml` 和兩張文件截圖，並替換 963 張網頁工具圖片。[Unicode 發布的 43.1 版 UTS #35](https://www.unicode.org/reports/tr35/tr35-69/tr35.html)可依權利人的條件另行取得。其他用途或新增資料仍須分別檢查來源及條款。
 
 以下命令適用於 Ubuntu 24.04 x86_64，要求 JDK 17、Ant、Maven、Python 3、C/C++ 編譯工具、`make` 和 UTF-8 地區設定。Maven 初次建置時需要存取相依套件儲存庫。請將 `XDZIP_DELIVERY` 指向可信的交付內容，`JAVA_HOME` 指向 JDK 17；使用新工作目錄，避免覆寫現有原始碼或建置結果。不能宣稱本機建置的引導程式 JAR 與上游發布的成果逐位元組相同。CLDR 子集的 gzip 位元組可能因建置環境而異，請依該次交付的資訊清單核對，並透過可信管道取得清單。
