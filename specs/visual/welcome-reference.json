@@ -49,6 +49,7 @@
     "glass_tint_opacity": [0.7, 0.76],
     "archive_visibility_maximum": 35,
     "archive_exposure_maximum": [0.35, 0.24],
+    "archive_highlight_opacity": 0.68,
     "archive_exposure_factors": {
       "toolbar": 0.08,
       "table_header": 0.12,
