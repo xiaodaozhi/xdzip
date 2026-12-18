@@ -162,6 +162,21 @@
   }
   .text-lines div { padding-inline: 14px; white-space: pre-wrap; overflow-wrap: anywhere; min-height: 26px; }
   .text-lines .current-line { background: var(--selection); }
+  .line-highlight-body { display: block; }
+  .line-highlight-row { display: grid; grid-template-columns: 42px minmax(0, 1fr); }
+  .line-highlight-row > div { min-height: 26px; }
+  .line-highlight-row > button {
+    position: relative; border: 0; padding: 0 8px; text-align: right; align-content: start;
+    color: var(--secondary); background: var(--sidebar); font: inherit; font-size: 12px; cursor: pointer;
+  }
+  .line-highlight-row > button:hover { background: var(--control-hover); }
+  .line-highlight-row > button:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: -2px; }
+  .line-highlight-row:has(> button[aria-pressed="true"]) { background: color-mix(in srgb, var(--surface), var(--accent-ink) 8%); }
+  [data-theme="dark"] .line-highlight-row:has(> button[aria-pressed="true"]) { background: color-mix(in srgb, var(--surface), var(--accent-ink) 16%); }
+  .line-highlight-row > button[aria-pressed="true"] { color: var(--accent-ink); font-weight: 600; background: var(--selection); }
+  .line-highlight-row > button[aria-pressed="true"]::before {
+    content: ""; position: absolute; width: 2px; inset: 3px auto 3px 0; background: var(--accent-ink);
+  }
   .caret { border-left: 1px solid var(--accent-ink); margin-left: 1px; }
   .stage { display: grid; place-items: center; container-type: size; overflow: hidden; background: var(--stage); }
   .stage img {
@@ -269,6 +284,7 @@
     { id: "viewer-loading", title: "图片加载中", description: "先显示查看器和加载提示，完成后在原画布显示图片。", theme: "dark", width: 864, height: 560 },
     { id: "editor-menu", title: "文本编辑器更多操作", description: "可查找、替换、切换自动换行，或用关联程序打开。", theme: "light", width: 832, height: 544 },
     { id: "editor-find", title: "查找与替换", description: "查找栏显示当前命中与总数，可展开替换。窄窗中面板移到正文上方。", theme: "light", width: 832, height: 544 },
+    { id: "editor-line-highlight", title: "点击行号高亮", description: "点击行号切换整行高亮，可同时标记多行。查找命中与整行底色叠加显示。", theme: "light", width: 832, height: 544 },
     { id: "editor-find-readonly", title: "只读查找", description: "在只读文本中查找与跳转。", theme: "light", width: 600, height: 544 },
     { id: "viewer-menu", title: "图片查看器更多操作", description: "可切换查看比例，或用关联程序打开。", theme: "dark", width: 864, height: 560 },
     { id: "confirm", title: "关闭时确认保存", description: "文本有未保存的修改时，关闭窗口会显示三个选项。", theme: "light", width: 832, height: 544 },
@@ -350,15 +366,15 @@
     "随身带好防风外套、保温杯和头灯。"
   ];
 
-  function findPanel(theme, readonly) {
+  function findPanel(theme, readonly, showReplace = true) {
     return `<div class="find-panel" role="search" aria-label="查找与替换">
       <div class="find-row">
-        ${readonly ? "" : iconAction(icon("chevron-down", theme), "收起替换")}
+        ${readonly ? "" : iconAction(icon(showReplace ? "chevron-down" : "chevron-right", theme), showReplace ? "收起替换" : "展开替换")}
         <label class="find-field">${icon("entry-find", theme, 14)}<input aria-label="查找" value="步道"><span class="find-count">2 / 5</span></label>
         ${iconAction(icon("chevron-up", theme), "上一个")}${iconAction(icon("chevron-down", theme), "下一个")}
         <span class="find-divider"></span>${iconAction(icon("close", theme), "关闭查找")}
       </div>
-      ${readonly ? "" : `<div class="find-row replace-row">
+      ${readonly || !showReplace ? "" : `<div class="find-row replace-row">
         <label class="find-field"><input aria-label="替换为" value="小径"></label>
         <button class="replace-action">替换</button><button class="replace-action">全部替换</button>
       </div>`}
@@ -367,7 +383,8 @@
 
   function editor(id, theme) {
     const readonly = id === "readonly" || id === "editor-find-readonly";
-    const finding = id === "editor-find" || id === "editor-find-readonly";
+    const lineHighlight = id === "editor-line-highlight";
+    const finding = id === "editor-find" || id === "editor-find-readonly" || lineHighlight;
     const filename = "旅行清单.txt";
     const lines = finding ? [...travelText, "", "步道注意事项", "  步道沿湖一侧有护栏。", "  傍晚从西岸步道返回。"] : travelText;
     let match = 0;
@@ -375,6 +392,10 @@
       const active = !readonly && !finding && index === 10;
       const content = finding ? line.replaceAll(/步道/g, term => `<mark${++match === 2 ? ' class="current"' : ""}>${term}</mark>`)
         : active ? `${line}<span class="caret" aria-hidden="true"></span>` : line;
+      if (lineHighlight) {
+        const number = index + 1;
+        return `<section class="line-highlight-row"><button type="button" aria-label="第 ${number} 行高亮" aria-pressed="${number === 4 || number === 12}">${number}</button><div>${content}</div></section>`;
+      }
       return `<div${active ? ' class="current-line"' : ""}>${content}</div>`;
     }).join("");
     const menu = `
@@ -382,18 +403,18 @@
       ${readonly ? "" : `<div class="menu-item">${icon("entry-find", theme)}替换<span class="shortcut">${platform === "mac" ? "⌘H" : "Ctrl+H"}</span></div>`}
       <div class="menu-item">${icon("check", theme)}自动换行</div>`;
     const actions = iconAction(icon("task-export", theme), "导出") +
-      (readonly ? "" : iconAction(saveGlyph, "保存")) +
+      (readonly ? "" : iconAction(saveGlyph, "保存", lineHighlight)) +
       overflow(menu, theme, id === "editor-menu" || showMenu);
-    return `${titlebar(filename, !readonly, theme, actions)}
+    return `${titlebar(filename, !readonly && !lineHighlight, theme, actions)}
       ${sourcebar(readonly ? "北境旅行.rar" : "北境旅行.zip", "02 文档", filename, theme, readonly)}
       <div class="entry-body editor-body">
-        ${finding ? findPanel(theme, readonly) : ""}
-        <div class="entry-body text-body">
-          <div class="line-gutter" aria-hidden="true">${lines.map((_, index) => `<div>${index + 1}</div>`).join("")}</div>
+        ${finding ? findPanel(theme, readonly, !lineHighlight) : ""}
+        <div class="entry-body text-body${lineHighlight ? " line-highlight-body" : ""}">
+          ${lineHighlight ? "" : `<div class="line-gutter" aria-hidden="true">${lines.map((_, index) => `<div>${index + 1}</div>`).join("")}</div>`}
           <div class="text-lines" aria-label="文件内容">${text}</div>
         </div>
       </div>
-      <footer class="statusbar"><span>${readonly ? lines.length + " 行" : "未保存的修改"}</span>
+      <footer class="statusbar"><span>${readonly ? lines.length + " 行" : lineHighlight ? "" : "未保存的修改"}</span>
         <span><span>第 11 行，第 16 列</span><span class="status-separator" aria-hidden="true"></span>
           <span>UTF-8</span><span class="status-separator" aria-hidden="true"></span><span>LF</span></span>
       </footer>
@@ -497,6 +518,11 @@
   }
 
   document.querySelector("#screens").innerHTML = (view ? [view] : states).map(render).join("");
+  for (const button of document.querySelectorAll(".line-highlight-row > button")) {
+    button.addEventListener("click", () => {
+      button.setAttribute("aria-pressed", String(button.getAttribute("aria-pressed") !== "true"));
+    });
+  }
   const zoomObserver = new ResizeObserver(entries => {
     for (const { target: image, contentRect } of entries) {
       const readout = image.closest(".entry-window").querySelector(".zoom-value");

@@ -589,6 +589,9 @@ Window {
                         id: gutter
                         objectName: "entryTextLineGutter"
                         readonly property int digits: String(root.document.firstLineNumber + editor.logicalLineCount - 1).length
+                        readonly property color highlightColor: Qt.tint(Theme.surface,
+                            Qt.rgba(Theme.accentInk.r, Theme.accentInk.g, Theme.accentInk.b, Theme.dark ? 0.16 : 0.08))
+                        readonly property var highlightedNumbers: new Set()
                         property real bufferedTop: 0
                         property real bufferedBottom: -1
                         Layout.fillHeight: true
@@ -602,6 +605,26 @@ Window {
                         }
                         function remeasure() {
                             refresh(true);
+                        }
+                        function measure(line, highlighted) {
+                            const first = editor.positionToRectangle(line.position);
+                            const last = highlighted && line.endPosition > line.position
+                                ? editor.positionToRectangle(line.endPosition) : first;
+                            return { number: line.number, position: line.position, endPosition: line.endPosition,
+                                rowY: first.y, lineHeight: first.height,
+                                rowHeight: Math.max(first.height, last.y + last.height - first.y), highlighted: highlighted };
+                        }
+                        function setHighlight(number, highlighted) {
+                            if (!root.canFind || gutterRows.count === 0)
+                                return;
+                            const index = number - gutterRows.get(0).number;
+                            if (index < 0 || index >= gutterRows.count)
+                                return;
+                            if (highlighted)
+                                highlightedNumbers.add(number);
+                            else
+                                highlightedNumbers.delete(number);
+                            gutterRows.set(index, measure(gutterRows.get(index), highlighted));
                         }
                         function refresh(remeasureRows: bool) {
                             const viewportHeight = editorView.availableHeight;
@@ -640,12 +663,9 @@ Window {
                                 for (let i = 0; i < lines.length; ++i) {
                                     const line = lines[i];
                                     if (i >= gutterRows.count || gutterRows.get(i).number !== line.number) {
-                                        gutterRows.insert(i, {number: line.number,
-                                            rowY: editor.positionToRectangle(line.position).y});
+                                        gutterRows.insert(i, measure(line, highlightedNumbers.has(line.number)));
                                     } else if (remeasureRows) {
-                                        const y = editor.positionToRectangle(line.position).y;
-                                        if (gutterRows.get(i).rowY !== y)
-                                            gutterRows.setProperty(i, "rowY", y);
+                                        gutterRows.set(i, measure(line, highlightedNumbers.has(line.number)));
                                     }
                                 }
                             }
@@ -666,26 +686,82 @@ Window {
                                     return 0;
                                 let widest = 0;
                                 for (const digit of "0123456789")
-                                    widest = Math.max(widest, advanceWidth(digit));
+                                    widest = Math.max(widest, advanceWidth(digit), highlightedNumberMetrics.advanceWidth(digit));
                                 return widest;
                             }
+                        }
+                        FontMetrics {
+                            id: highlightedNumberMetrics
+                            font.family: editor.font.family
+                            font.pixelSize: editor.font.pixelSize
+                            font.weight: Font.DemiBold
                         }
                         Item {
                             width: parent.width
                             y: -root.editorScrollY
                             Repeater {
                                 model: gutterRows
-                                delegate: Text {
+                                delegate: Item {
+                                    id: line
                                     required property real number
                                     required property real rowY
-                                    objectName: "entryTextLineNumber" + number
-                                    x: Theme.entryViewerLineNumberHorizontalInset
+                                    required property real lineHeight
+                                    required property real rowHeight
+                                    required property bool highlighted
                                     y: rowY
-                                    width: parent.width - 2 * Theme.entryViewerLineNumberHorizontalInset
-                                    horizontalAlignment: Text.AlignRight
-                                    text: String(number)
-                                    font: editor.font
-                                    color: Theme.textSecondary
+                                    width: parent.width
+                                    height: rowHeight
+                                    Rectangle {
+                                        anchors.fill: parent
+                                        visible: line.highlighted
+                                        color: Theme.selection
+                                    }
+                                    Button {
+                                        id: lineToggle
+                                        objectName: "entryTextLineToggle" + line.number
+                                        width: parent.width
+                                        height: line.lineHeight
+                                        padding: 0
+                                        leftPadding: Theme.entryViewerLineNumberHorizontalInset
+                                        rightPadding: leftPadding
+                                        hoverEnabled: true
+                                        enabled: root.canFind
+                                        checkable: true
+                                        checked: line.highlighted
+                                        focusPolicy: line.y - root.editorScrollY < gutter.height &&
+                                            line.y - root.editorScrollY + height > 0 ? Qt.TabFocus : Qt.NoFocus
+                                        Accessible.name: qsTrId("entryView.lineHighlight").arg(line.number)
+                                        Accessible.onPressAction: lineToggle.click()
+                                        Accessible.onToggleAction: lineToggle.click()
+                                        onClicked: gutter.setHighlight(line.number, checked)
+                                        ToolTip.visible: hovered && enabled && !down
+                                        ToolTip.delay: Theme.hoverDelayMs
+                                        ToolTip.text: line.highlighted ? qsTrId("entryView.removeLineHighlight")
+                                            : qsTrId("entryView.addLineHighlight")
+                                        background: Rectangle {
+                                            color: lineToggle.down ? Theme.controlPressed
+                                                : lineToggle.hovered ? Theme.controlHover : "transparent"
+                                            border.width: lineToggle.visualFocus ? 1 : 0
+                                            border.color: Theme.accentInk
+                                        }
+                                        contentItem: Text {
+                                            objectName: "entryTextLineNumber" + line.number
+                                            horizontalAlignment: Text.AlignRight
+                                            text: String(line.number)
+                                            font: line.highlighted ? highlightedNumberMetrics.font : editor.font
+                                            color: line.highlighted ? Theme.accentInk : Theme.textSecondary
+                                            Accessible.ignored: true
+                                        }
+                                    }
+                                    Rectangle {
+                                        visible: line.highlighted
+                                        anchors.top: parent.top
+                                        anchors.bottom: parent.bottom
+                                        anchors.topMargin: Theme.entryViewerLineHighlightMarkerInset
+                                        anchors.bottomMargin: anchors.topMargin
+                                        width: Theme.entryViewerLineHighlightMarkerWidth
+                                        color: Theme.accentInk
+                                    }
                                 }
                             }
                         }
@@ -695,6 +771,7 @@ Window {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         clip: true
+                        background: Rectangle { color: Theme.surface }
                         onAvailableHeightChanged: gutter.scheduleLayout()
                         Flickable {
                             id: textViewport
@@ -708,6 +785,28 @@ Window {
                             topMargin: Theme.entryViewerTextTopInset
                             bottomMargin: Theme.entryViewerTextBottomInset
                             Component.onCompleted: contentY = -topMargin
+                            Item {
+                                parent: textViewport
+                                anchors.fill: parent
+                                z: -1
+                                clip: true
+                                Repeater {
+                                    model: gutterRows
+                                    delegate: Rectangle {
+                                        required property real number
+                                        required property real rowY
+                                        required property real rowHeight
+                                        required property bool highlighted
+                                        objectName: "entryTextLineHighlight" + number
+                                        x: 0
+                                        y: rowY - root.editorScrollY
+                                        width: parent.width
+                                        height: rowHeight
+                                        visible: highlighted
+                                        color: gutter.highlightColor
+                                    }
+                                }
+                            }
                             TextArea {
                                 id: editor
                                 objectName: "entryTextEditor"
@@ -823,7 +922,7 @@ Window {
                                 padding: Theme.mainStatusbarHorizontalInset
                                 topPadding: 0
                                 bottomPadding: 0
-                                background: Rectangle { color: Theme.surface }
+                                background: null
                                 Accessible.name: qsTrId("entryView.textEditor")
                                 Connections {
                                     target: editor.textDocument

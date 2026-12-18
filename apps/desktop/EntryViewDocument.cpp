@@ -1159,8 +1159,9 @@ QVariantList EntryViewDocument::lineNumbers(QQuickTextDocument *document, int fi
     const auto start = firstLineNumber();
     for (auto block = document->textDocument()->findBlock(first);
          block.isValid() && block.position() <= last; block = block.next()) {
-        lines.append(
-            QVariantMap{{"position", block.position()}, {"number", start + block.blockNumber()}});
+        lines.append(QVariantMap{{"position", block.position()},
+                                 {"endPosition", block.position() + block.length() - 1},
+                                 {"number", start + block.blockNumber()}});
     }
     return lines;
 }

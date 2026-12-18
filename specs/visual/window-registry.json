@@ -45,6 +45,7 @@
       "find_panel_policy": "查找栏在宽窗的正文右上角浮动，窄窗或浮层会遮住当前匹配时停靠在正文上方。仅可写文本显示替换入口。查询为空时隐藏计数和输入框内的分隔线。计数和导航覆盖全文件，结果背景高亮随视口更新。尺寸依据 layout-scale.json，参考设计为 design/hifi/entry-viewers.html?view=editor-find。",
       "text_footer_policy": "文本就绪后，底栏右侧依次显示光标行列、字符集和换行方式，使用与图片查看器底栏相同的竖向分隔符和状态栏字号。参考设计为 design/hifi/entry-viewers.html?view=editor。",
       "text_body_policy": "正文与行号共用上下裁剪边界，文档首尾留白随正文滚动。行号使用完整十进制数字，区内左右内边距一致，宽度按当前文档或分页最大逻辑行号的位数和字体字宽调整，页内滚动时保持稳定。复用视口缓冲区内的行号，并按逻辑行首对齐。尺寸由 layout-scale.json 定义。",
+      "text_line_highlight_policy": "行号按钮可切换当前逻辑行的临时高亮，支持多行、只读和分页。主题强调色细条、行号底色和正文浅色底共同标记；自动换行时覆盖整个逻辑行。正文高亮绘制于选区及查找命中下方。按绝对行号保留至窗口关闭，不参与文本修改、保存或导出。分隔尺寸依据 layout-scale.json，参考 design/hifi/entry-viewers.html?view=editor-line-highlight。",
       "reason": "按文件内容选择独立窗口尺寸，复用主窗标题栏、可调整边框和状态栏，右侧放置文件操作按钮"
     },
     "Browser": {

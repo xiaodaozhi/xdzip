@@ -9,6 +9,8 @@
 
 Doppelklicken Sie auf eine Datei, drücken Sie die Eingabetaste oder wählen Sie **Öffnen** im Dateimenü. Unterstützte Texte und Bilder öffnen sich standardmäßig in den integrierten Werkzeugen. Unter **Einstellungen → Allgemein** wählen Sie die Öffnungsart für Text und Bilder getrennt. Beide Fenster bieten **Exportieren** und **Weitere Aktionen → Mit zugeordneter Anwendung öffnen**. Die zugeordnete Anwendung erhält eine temporäre Kopie des gespeicherten Eintrags. **Speichern** im integrierten Editor ersetzt den Archiveintrag. Texte über 16 MiB und Texte in schreibgeschützten Archiven lassen sich anzeigen und exportieren. [Temporäres Öffnen](../engineering/archive-opening.md)
 
+Klicken Sie auf eine Zeilennummer, um die gesamte logische Zeile einschließlich umgebrochener Abschnitte hervorzuheben. Ein weiterer Klick hebt die Markierung auf. Auch in schreibgeschützten Dateien lassen sich mehrere Zeilen markieren. Die Zeilenmarkierungen bleiben neben Suchtreffern sichtbar und werden beim Schließen des Editorfensters gelöscht.
+
 Für einen einzelnen Vorgang wählen Sie im Kontextmenü der Datei **Öffnen mit → Mit integriertem Programm öffnen** oder **Öffnen mit → Mit zugeordneter Anwendung öffnen**.
 
 Archive öffnen sich standardmäßig in Tabs. In den Einstellungen können Sie separate Fenster wählen. Ein gewöhnliches ZIP/ZIP64 in einer einzelnen Datei kann bis zu eine Million tatsächliche Einträge indizieren. Bei großen Indizes werden Zeilen nach Bedarf geladen. ZIP-Archive mit Index auf der Festplatte können das Entpacken ausgewählter Dateien unterstützen. Das Prüfen des gesamten Archivs und das Ändern bleiben deaktiviert. [Grenzen für große Archive](../engineering/large-index.md)

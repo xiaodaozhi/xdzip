@@ -259,6 +259,8 @@ QtObject {
     readonly property int entryViewerTextBottomInset: 16
     readonly property int entryViewerLineNumberMinimumWidth: 42
     readonly property int entryViewerLineNumberHorizontalInset: 8
+    readonly property int entryViewerLineHighlightMarkerWidth: 2
+    readonly property int entryViewerLineHighlightMarkerInset: 3
     readonly property int entryViewerFindWidth: 446
     readonly property int entryViewerFindDockWidth: 640
     readonly property int entryViewerFindTopInset: 8

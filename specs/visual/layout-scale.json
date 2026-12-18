@@ -14,6 +14,8 @@
     "textBottomInset": 16,
     "lineNumberMinimumWidth": 42,
     "lineNumberHorizontalInset": 8,
+    "lineHighlightMarkerWidth": 2,
+    "lineHighlightMarkerInset": 3,
     "findWidth": 446,
     "findDockWidth": 640,
     "findTopInset": 8,

@@ -753,6 +753,14 @@ class BrowserTest : public BrowserRequestTests {
         QCOMPARE(secondNumber.data(), findVisual(viewer->contentItem(), "entryTextLineNumber2"));
         QCOMPARE(secondNumber->mapToScene(QPointF()).y(),
                  editor->mapToScene(secondLine.topLeft()).y());
+        auto *firstToggle = findVisual(viewer->contentItem(), "entryTextLineToggle1");
+        auto *wrappedHighlight = findVisual(viewer->contentItem(), "entryTextLineHighlight1");
+        QVERIFY(firstToggle && wrappedHighlight);
+        QVERIFY(QMetaObject::invokeMethod(firstToggle, "click"));
+        QTRY_VERIFY(wrappedHighlight->isVisible() &&
+                    wrappedHighlight->height() > firstToggle->height());
+        QVERIFY(qAbs(wrappedHighlight->mapToScene(QPointF(0, wrappedHighlight->height())).y() -
+                     secondNumber->mapToScene(QPointF()).y()) < 0.5);
         QVERIFY(viewer->setProperty("wrapText", false));
         QTRY_VERIFY(viewport->property("contentWidth").toReal() > viewport->width());
         QVERIFY(editor->setProperty("cursorPosition", int(wrappedLine.size() - 1)));
@@ -1117,6 +1125,26 @@ class BrowserTest : public BrowserRequestTests {
                 QVERIFY(accessible && accessible->textInterface());
                 QCOMPARE(accessible->textInterface()->characterCount(), document->text().size());
                 QCOMPARE(accessible->textInterface()->text(0, 6), QStringLiteral("A line"));
+                if (paged) {
+                    const auto highlightFor = [&](qint64 number) {
+                        return findVisual(viewer->contentItem(),
+                                          "entryTextLineHighlight" + QString::number(number));
+                    };
+                    QQuickItem *toggle = nullptr;
+                    QTRY_VERIFY(
+                        (toggle = findVisual(viewer->contentItem(), "entryTextLineToggle1")));
+                    QVERIFY(QMetaObject::invokeMethod(toggle, "click"));
+                    QTRY_VERIFY(highlightFor(1) && highlightFor(1)->isVisible());
+                    document->page(true);
+                    QTRY_VERIFY(document->firstLineNumber() > 1);
+                    const auto nextPageLine = document->firstLineNumber();
+                    QTRY_VERIFY(highlightFor(nextPageLine));
+                    QVERIFY(!highlightFor(nextPageLine)->isVisible());
+                    document->page(false);
+                    QTRY_COMPARE(document->firstLineNumber(), 1);
+                    QTRY_VERIFY(highlightFor(1) && highlightFor(1)->isVisible());
+                    QVERIFY(!document->dirty() && !document->canSave());
+                }
                 if (!paged && QGuiApplication::platformName() == QStringLiteral("windows")) {
                     QTest::qWait(50);
                     auto *quickDocument =
@@ -1513,10 +1541,12 @@ class BrowserTest : public BrowserRequestTests {
         engine.load(QUrl("qrc:/xdzip/ui/Browser.qml"));
         QVERIFY(!engine.rootObjects().isEmpty());
         QQmlComponent appearance(&engine);
-        appearance.setData("import QtQuick\nimport \"qrc:/xdzip/ui\" as Ui\n"
-                           "QtObject { property real factor: 1; "
-                           "onFactorChanged: Ui.Theme.fontScale = factor }",
-                           QUrl());
+        appearance.setData(
+            "import QtQuick\nimport \"qrc:/xdzip/ui\" as Ui\n"
+            "QtObject { property real factor: 1; "
+            "onFactorChanged: Ui.Theme.fontScale = factor; property bool dark: false; "
+            "onDarkChanged: Ui.Theme.dark = dark }",
+            QUrl());
         const std::unique_ptr<QObject> theme(appearance.create());
         QVERIFY(theme);
         QVERIFY(theme->setProperty("factor", factor));
@@ -1551,6 +1581,31 @@ class BrowserTest : public BrowserRequestTests {
         QVERIFY(editor->setProperty("text", original));
         QVERIFY(editor->setProperty("cursorPosition", 0));
         QTRY_COMPARE(cursor->property("text").toString(), qtTrId("entryView.cursor").arg(1).arg(1));
+        QQuickItem *thirdToggle = nullptr;
+        QTRY_VERIFY((thirdToggle = findVisual(viewer->contentItem(), "entryTextLineToggle3")));
+        auto *thirdHighlight = findVisual(viewer->contentItem(), "entryTextLineHighlight3");
+        auto *fifthToggle = findVisual(viewer->contentItem(), "entryTextLineToggle5");
+        auto *fifthHighlight = findVisual(viewer->contentItem(), "entryTextLineHighlight5");
+        QVERIFY(thirdHighlight && fifthToggle && fifthHighlight);
+        QVERIFY(!thirdHighlight->isVisible() && !fifthHighlight->isVisible());
+        QTest::mouseClick(
+            viewer, Qt::LeftButton, Qt::NoModifier,
+            thirdToggle->mapToScene(QPointF(thirdToggle->width() / 2, thirdToggle->height() / 2))
+                .toPoint());
+        QTRY_VERIFY(thirdHighlight->isVisible());
+        auto *toggleInterface = QAccessible::queryAccessibleInterface(fifthToggle);
+        QVERIFY(toggleInterface && toggleInterface->actionInterface());
+        QVERIFY(toggleInterface->state().checkable && !toggleInterface->state().checked);
+        toggleInterface->actionInterface()->doAction(QAccessibleActionInterface::pressAction());
+        QTRY_VERIFY(fifthHighlight->isVisible());
+        QVERIFY(toggleInterface->state().checked);
+        fifthToggle->forceActiveFocus(Qt::TabFocusReason);
+        QTest::keyClick(viewer, Qt::Key_Space);
+        QTRY_VERIFY(!fifthHighlight->isVisible());
+        QTest::keyClick(viewer, Qt::Key_Space);
+        QTRY_VERIFY(fifthHighlight->isVisible());
+        QCOMPARE(editor->property("cursorPosition").toInt(), 0);
+        QVERIFY(!document->dirty() && !document->canSave());
         const auto captures = qEnvironmentVariable("XDZIP_ENTRY_VIEWER_CAPTURE_DIR");
         if (!captures.isEmpty() && language == "zh-CN" && factor == 1.0) {
             QVERIFY(QTest::qWaitForWindowExposed(viewer));
@@ -1576,6 +1631,7 @@ class BrowserTest : public BrowserRequestTests {
         QVERIFY(textDocument && textDocument->textDocument());
         auto *text = textDocument->textDocument();
         QTRY_VERIFY(!text->findBlockByNumber(2).layout()->formats().isEmpty());
+        QVERIFY(thirdHighlight->isVisible());
         QCOMPARE(document->findIndex(), qint64(1));
         QVERIFY(QMetaObject::invokeMethod(previous, "clicked"));
         QCOMPARE(document->findIndex(), qint64(5));
@@ -1584,13 +1640,24 @@ class BrowserTest : public BrowserRequestTests {
         QVERIFY(QMetaObject::invokeMethod(next, "clicked"));
         QCOMPARE(document->findIndex(), qint64(2));
         QCOMPARE(editor->property("selectedText").toString(), QStringLiteral("步道"));
+        QVERIFY(fifthHighlight->isVisible());
         QTest::qWait(200);
         QCOMPARE(counter->property("text").toString(), QStringLiteral("2 / 5"));
         QVERIFY(!document->dirty());
         if (!captures.isEmpty() && language == "zh-CN" && factor == 1.0) {
             QVERIFY(QTest::qWaitForWindowExposed(viewer));
             QVERIFY(viewer->grabWindow().save(QDir(captures).filePath("editor-find-replace.png")));
+            const auto lightTint = thirdHighlight->property("color").value<QColor>();
+            QVERIFY(theme->setProperty("dark", true));
+            QTRY_VERIFY(thirdHighlight->property("color").value<QColor>() != lightTint);
+            QVERIFY(viewer->grabWindow().save(
+                QDir(captures).filePath("editor-line-highlight-dark.png")));
+            QVERIFY(theme->setProperty("dark", false));
         }
+        toggleInterface->actionInterface()->doAction(QAccessibleActionInterface::toggleAction());
+        QTRY_VERIFY(!fifthHighlight->isVisible());
+        QVERIFY(thirdHighlight->isVisible() && !toggleInterface->state().checked);
+        QCOMPARE(editor->property("selectedText").toString(), QStringLiteral("步道"));
         QVERIFY(QMetaObject::invokeMethod(replace, "clicked"));
         QTRY_COMPARE(document->findCount(), qint64(4));
         QVERIFY(editor->property("text").toString().contains(QStringLiteral("到小径入口集合")));
@@ -1646,6 +1713,20 @@ class BrowserTest : public BrowserRequestTests {
             QVERIFY(top.layout()->formats().isEmpty());
             QVERIFY(QMetaObject::invokeMethod(close, "clicked"));
             QVERIFY(bottom.layout()->formats().isEmpty());
+            QVERIFY(viewport->setProperty("contentY", -viewport->property("topMargin").toReal()));
+            QTRY_VERIFY(findVisual(viewer->contentItem(), "entryTextLineHighlight3") &&
+                        findVisual(viewer->contentItem(), "entryTextLineHighlight3")->isVisible());
+            textDocument->setModified(false);
+            QPointer<QQuickWindow> originalWindow = viewer;
+            viewer->close();
+            QTRY_VERIFY(originalWindow.isNull() && controller->entryDocuments().isEmpty());
+            viewer = nullptr;
+            controller->enterDirectory(0);
+            QTRY_VERIFY((viewer = window->findChild<QQuickWindow *>("entryViewerWindow")));
+            QQuickItem *reopenedHighlight = nullptr;
+            QTRY_VERIFY(
+                (reopenedHighlight = findVisual(viewer->contentItem(), "entryTextLineHighlight3")));
+            QVERIFY(!reopenedHighlight->isVisible());
         }
     }
 
