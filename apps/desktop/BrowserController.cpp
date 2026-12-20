@@ -894,6 +894,16 @@ static BuiltInEntryKind builtInEntryKind(const BrowserRow &item) {
     // Classify named non-text formats without reading archive bytes. Unknown names
     // still qualify for the editor's content check, including dotfiles and custom extensions.
     const auto types = QMimeDatabase().mimeTypesForFileName(name);
+    static const QSet<QString> knownNonTextSuffixes = {
+        QStringLiteral("avif"), QStringLiteral("bin"),  QStringLiteral("com"),
+        QStringLiteral("dll"),  QStringLiteral("doc"),  QStringLiteral("docx"),
+        QStringLiteral("exe"),  QStringLiteral("flac"), QStringLiteral("mp3"),
+        QStringLiteral("mp4"),  QStringLiteral("pdf"),  QStringLiteral("ppt"),
+        QStringLiteral("pptx"), QStringLiteral("wav"),  QStringLiteral("xls"),
+        QStringLiteral("xlsx")};
+    const auto suffix = QFileInfo(name).suffix().toLower();
+    if (knownNonTextSuffixes.contains(suffix))
+        return BuiltInEntryKind::Unsupported;
     if (types.isEmpty() || std::any_of(types.cbegin(), types.cend(), [](const QMimeType &type) {
             return type.inherits(QStringLiteral("text/plain"));
         }))
