@@ -8,6 +8,10 @@
 
 - Einen eigenständigen, schreibgeschützten SDK-Versuch mit begrenzter CBOR-Verarbeitung, kontrollierter Ein-/Ausgabe, zwei unabhängigen Protokollimplementierungen und einer Sandbox-Prüfung hinzufügen, die unsichere Ausführung ablehnt. Drittanbietererweiterungen bleiben im Produkt deaktiviert.
 
+## 0.3.14
+
+- Temporäre Zeilenhervorhebungen im Editor hinzufügen, die Layouts der Text- und Bildbetrachter anpassen und eine eindeutig lizenzierte ASCII-Schrift mit fester Breite bündeln. Archiv-Steuerelemente über Hintergrundbildern, gemeinsame Eintragstypprüfungen und die reproduzierbare Isolation von ICU/CLDR-Neuaufbauten verbessern.
+
 ## 0.3.13
 
 - Die Ordnerstruktur beim Entpacken und die Dateimanager-Befehle unter Windows wurden korrigiert. Die Kompatibilität beim Lesen von NSIS-Installationsprogrammen wurde verbessert. Zielfelder, Vorschaumeldungen und Bereiche über dem Hintergrundbild wurden angepasst.

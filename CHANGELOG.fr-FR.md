@@ -8,6 +8,10 @@
 
 - Ajouter un SDK autonome expérimental en lecture seule avec un traitement CBOR borné, des entrées-sorties contrôlées, deux implémentations indépendantes du protocole et un contrôle de bac à sable qui refuse les exécutions dangereuses. Les extensions tierces restent désactivées dans le produit.
 
+## 0.3.14
+
+- Ajouter la surbrillance temporaire des lignes dans l’éditeur, ajuster les mises en page des visionneuses de texte et d’images, et inclure une police monospace ASCII sous licence claire. Améliorer les contrôles d’archive sur fond d’image, les vérifications de type d’entrée partagées et l’isolation reproductible des reconstructions ICU/CLDR.
+
 ## 0.3.13
 
 - Correction de la disposition des dossiers d’extraction et des commandes du gestionnaire de fichiers sous Windows, amélioration de la lecture des installateurs NSIS et ajustement des champs de destination, des indications d’aperçu et des panneaux sur le fond d’écran.

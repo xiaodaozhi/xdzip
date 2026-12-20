@@ -8,6 +8,10 @@
 
 - Adicionar um SDK experimental independente e somente para leitura, com processamento limitado de CBOR, E/S controlada, duas implementações independentes do protocolo e uma verificação de isolamento que recusa execuções inseguras. As extensões de terceiros continuam desativadas no produto.
 
+## 0.3.14
+
+- Adicionar realces temporários de linhas ao editor, ajustar os layouts dos visualizadores de texto e imagem e incluir uma fonte monoespaçada ASCII com licencia clara. Melhorar os controles de arquivo sobre fundos de tela, as verificações compartilhadas de tipos de entrada e o isolamento reproduzível das reconstruções de ICU/CLDR.
+
 ## 0.3.13
 
 - Corrigimos a estrutura de extração e os comandos do gerenciador de arquivos no Windows, melhoramos a leitura de instaladores NSIS e ajustamos os campos de destino, os avisos da prévia e os painéis sobre o papel de parede.

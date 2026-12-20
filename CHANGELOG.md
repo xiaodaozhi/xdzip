@@ -6,6 +6,10 @@ English | [简体中文](CHANGELOG.zh-CN.md) | [繁體中文](CHANGELOG.zh-TW.md
 
 - Add a standalone read-only SDK trial with bounded CBOR, controlled I/O, two independent protocol implementations and a sandbox gate that refuses unsafe execution. Third-party extensions remain disabled in the product.
 
+## 0.3.14
+
+- Add editor line highlights, refine text and image viewer layouts, and bundle a licensed ASCII monospace font. Improve wallpaper-backed archive controls, shared entry-type checks, and reproducible ICU/CLDR rebuild isolation.
+
 ## 0.3.13
 
 - Fixed extraction layouts and file manager commands on Windows, improved NSIS installer compatibility, and refined destination fields, preview feedback, and wallpaper panels.
