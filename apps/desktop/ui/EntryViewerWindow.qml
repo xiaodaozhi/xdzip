@@ -729,6 +729,7 @@ Window {
                                         enabled: root.canFind
                                         checkable: true
                                         checked: line.highlighted
+                                        Accessible.role: Accessible.CheckBox
                                         focusPolicy: line.y - root.editorScrollY < gutter.height &&
                                             line.y - root.editorScrollY + height > 0 ? Qt.TabFocus : Qt.NoFocus
                                         Accessible.name: qsTrId("entryView.lineHighlight").arg(line.number)

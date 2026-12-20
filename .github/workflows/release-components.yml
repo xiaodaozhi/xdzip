@@ -75,6 +75,7 @@ jobs:
           cmake -S . -B build/desktop -G Ninja -DCMAKE_BUILD_TYPE=Release -DXDZIP_BUILD_DESKTOP_PREVIEW=ON -DBUILD_TESTING=ON "-DCMAKE_PREFIX_PATH=$qt" "-DPython3_EXECUTABLE=$pythonExe" @options
           $targets = @('xdzip-ui-tests')
           if ($env:CHECK_BROWSER_SUITE -eq 'true') { $targets += 'xdzip-browser-tests' }
+          if ($IsWindows) { $targets += 'xdzip-command' }
           cmake --build build/desktop --parallel 3 --target @targets
       - name: Run the same CTest suites and deadlines
         shell: pwsh
