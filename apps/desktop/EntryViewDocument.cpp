@@ -724,7 +724,8 @@ QString EntryViewDocument::encoding() const {
     return m_encoding >= Utf16Le ? QStringLiteral("UTF-16") : QStringLiteral("UTF-8");
 }
 QString EntryViewDocument::location() const {
-    return QFileInfo(m_source.archive).fileName() + QStringLiteral(" / ") + m_source.path;
+    const auto path = m_source.path.split(u'/', Qt::KeepEmptyParts).join(QStringLiteral(" / "));
+    return QFileInfo(m_source.archive).fileName() + QStringLiteral(" / ") + path;
 }
 QString EntryViewDocument::imageFormat() const {
     if (m_imageKind == 6)

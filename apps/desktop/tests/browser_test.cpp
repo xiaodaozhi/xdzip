@@ -1816,6 +1816,17 @@ class BrowserTest : public BrowserRequestTests {
         QVERIFY(!document.finding());
     }
 
+    void entryViewLocationUsesUniformSeparators() {
+        BrowserController browser;
+        EntryViewDocument::Source source;
+        source.archive = QStringLiteral("C:/archives/OpenDNS-URC-win-3.0.279.zip");
+        source.path = QStringLiteral("OpenDNS-URC-win-3.0.279/OrgInfo.json");
+        EntryViewDocument document(&browser, source);
+        QCOMPARE(
+            document.location(),
+            QStringLiteral("OpenDNS-URC-win-3.0.279.zip / OpenDNS-URC-win-3.0.279 / OrgInfo.json"));
+    }
+
     void inlineContentPreviewUsesTheRealRuntimeAndClearsOnSelection() {
         QQmlApplicationEngine engine;
         engine.load(QUrl("qrc:/xdzip/ui/Browser.qml"));
