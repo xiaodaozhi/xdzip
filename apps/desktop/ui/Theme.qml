@@ -561,6 +561,7 @@ QtObject {
     readonly property color accentDisabledText: dark ? "#8C9AB2" : "#738098"
     readonly property color captionCloseHover: dark ? "#C42B1C" : "#C42B1C"
     readonly property color captionClosePressed: dark ? "#A12317" : "#A12317"
+    readonly property color captionGlyph: dark ? "#ECEEF3" : "#20232A"
     readonly property color wallpaperLightText: "#141827"
     readonly property color wallpaperLightTextSecondary: "#626B86"
     readonly property color wallpaperLightAccentInk: "#1956FF"
@@ -730,6 +731,8 @@ QtObject {
     readonly property real mainEntrySeparatorHeight: 1
     readonly property real mainCaptionButtonWidth: 46
     readonly property real mainCaptionIconSize: 18
+    readonly property real mainCaptionRestoreInset: 3.125
+    readonly property real mainCaptionRestoreStroke: 1.125
     readonly property real mainCaptionRestoreOffset: 3
     readonly property real mainLinuxCornerRadius: 10
     readonly property real mainLinuxOutlineWidth: 1

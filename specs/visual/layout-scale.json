@@ -100,6 +100,8 @@
       "entrySeparatorHeight": 1,
       "captionButtonWidth": 46,
       "captionIconSize": 18,
+      "captionRestoreInset": 3.125,
+      "captionRestoreStroke": 1.125,
       "captionRestoreOffset": 3
     },
     "operation_overlay": {

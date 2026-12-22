@@ -32,53 +32,35 @@ Button {
             UiIcon {
                 visible: root.captionAction !== "restore"
                 anchors.fill: parent
-                source: "qrc:/xdzip/assets/" + root.iconTheme + (root.captionAction === "restore" ? "maximize" : root.captionAction) + ".png"
+                source: visible ? "qrc:/xdzip/assets/" + root.iconTheme + root.captionAction + ".png" : ""
             }
-            Item {
+            Canvas {
+                id: restoreGlyph
+                objectName: "restoreCaptionGlyph"
                 visible: root.captionAction === "restore"
                 anchors.fill: parent
-                UiIcon {
-                    id: rearSquare
-                    visible: !root.exposedGlass
-                    x: Theme.mainCaptionRestoreOffset
-                    width: parent.width - x
-                    height: width
-                    source: "qrc:/xdzip/assets/" + root.iconTheme + "maximize.png"
-                }
-                // Keep only the exposed parts of the rear square when its background is glass.
-                Item {
-                    visible: root.exposedGlass
-                    x: rearSquare.x
-                    width: rearSquare.width
-                    height: rearSquare.x
-                    clip: true
-                    UiIcon { width: rearSquare.width; height: width; source: rearSquare.source }
-                }
-                Item {
-                    id: rearEdge
-                    visible: root.exposedGlass
-                    x: rearSquare.width
-                    y: rearSquare.x
-                    width: rearSquare.x
-                    height: rearSquare.width - y
-                    clip: true
-                    UiIcon {
-                        x: rearSquare.x - rearEdge.x
-                        y: -rearEdge.y
-                        width: rearSquare.width
-                        height: width
-                        source: rearSquare.source
-                    }
-                }
-                Rectangle {
-                    y: Theme.mainCaptionRestoreOffset
-                    width: parent.width - y
-                    height: width
-                    color: root.linuxStyle && !root.hovered && !root.down ? Theme.controlHover : root.faceColor
-                    UiIcon {
-                        anchors.fill: parent
-                        source: "qrc:/xdzip/assets/" + root.iconTheme + "maximize.png"
-                    }
+                readonly property color ink: Theme.captionGlyph
+                onInkChanged: requestPaint()
+                onVisibleChanged: if (visible) requestPaint()
+                onPaint: {
+                    const ctx = getContext("2d");
+                    const inset = Theme.mainCaptionRestoreInset;
+                    const offset = Theme.mainCaptionRestoreOffset;
+                    const rearRight = width - inset;
+                    const side = rearRight - inset - offset;
+
+                    ctx.reset();
+                    ctx.strokeStyle = restoreGlyph.ink;
+                    ctx.lineWidth = Theme.mainCaptionRestoreStroke;
+                    ctx.lineCap = "round";
+                    ctx.lineJoin = "round";
+                    ctx.beginPath();
+                    ctx.rect(inset, inset + offset, side, side);
+                    // Draw the visible fold directly so neither stroke is cropped.
+                    ctx.moveTo(inset + offset, inset);
+                    ctx.lineTo(rearRight, inset);
+                    ctx.lineTo(rearRight, inset + side);
+                    ctx.stroke();
                 }
             }
         }

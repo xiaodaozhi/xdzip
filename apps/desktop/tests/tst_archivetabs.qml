@@ -106,6 +106,54 @@ Item {
             tryCompare(restore, "hovered", false);
             compare(restore.faceColor, Ui.Theme.canvas);
         }
+        function test_restore_caption_strokes_match_data() {
+            return [
+                {tag: "light", dark: false, glass: false},
+                {tag: "dark", dark: true, glass: false},
+                {tag: "light-glass", dark: false, glass: true},
+                {tag: "dark-glass", dark: true, glass: true}
+            ];
+        }
+        function test_restore_caption_strokes_match(data) {
+            bar.width = 400;
+            bar.windowsControls = true;
+            bar.maximized = true;
+            Ui.Theme.dark = data.dark;
+            surface.Window.window.color = Ui.Theme.canvas;
+            bar.wallpaperBackdrop = data.glass ? testBackdrop : null;
+            mouseMove(surface, 4, bar.height + 20);
+            const restore = findChild(bar, "windowMaximize");
+            verify(restore && waitForRendering(restore));
+            const size = 18;
+            const origin = restore.contentItem.mapToItem(surface,
+                (restore.contentItem.width - size) / 2, (restore.contentItem.height - size) / 2);
+            const dpr = Screen.devicePixelRatio;
+            const image = grabImage(surface);
+            const background = image.red(Math.floor(origin.x * dpr), Math.floor(origin.y * dpr));
+            function strokeWeight(x, y, horizontal) {
+                const fixed = Math.floor((horizontal ? origin.x + x : origin.y + y) * dpr);
+                const center = horizontal ? origin.y + y : origin.x + x;
+                let weight = 0;
+                for (let sample = Math.floor((center - 1.3) * dpr); sample < Math.ceil((center + 1.3) * dpr); ++sample) {
+                    const red = horizontal ? image.red(fixed, sample) : image.red(sample, fixed);
+                    weight += Math.abs(red - background);
+                }
+                return weight;
+            }
+            for (const horizontal of [true, false]) {
+                const front = horizontal ? strokeWeight(9, 6.125, true) : strokeWeight(11.875, 9, false);
+                const rear = horizontal ? strokeWeight(9, 3.125, true) : strokeWeight(14.875, 9, false);
+                verify(front > 100);
+                verify(Math.abs(rear - front) <= front * 0.15,
+                    "Restore stroke weights at DPR " + dpr + ": front " + front + ", rear " + rear);
+            }
+            if (!data.glass) {
+                const controls = findChild(bar, "windowCaptionControls");
+                let saved = false;
+                verify(controls.grabToImage(result => { saved = result.saveToFile("restore-caption-" + data.tag + ".png"); }));
+                tryVerify(() => saved);
+            }
+        }
         function test_close_hover_is_circular_data() {
             const rows=[];
             for (const dark of [false,true])
