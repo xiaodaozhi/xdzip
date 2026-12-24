@@ -350,23 +350,34 @@ Rectangle {
                 }
             }
             Text {
+                objectName: "inspectorDetailTitle"
                 Layout.fillWidth: true
                 Layout.topMargin: Theme.mainUnits(14)
+                Layout.preferredHeight: Math.max(1, lineCount) * lineHeight
                 text: panel.selectionCount > 1 ? qsTrId("ui.aeb126abb448", Number(panel.selectionCount)) : panel.detail.name || qsTrId("ui.ce2a58ab4ccf")
                 textFormat: Text.PlainText
                 wrapMode: Text.WrapAnywhere
+                verticalAlignment: Text.AlignVCenter
                 font.family: panel.selectionCount > 1 || panel.detail.name ? Theme.userDataFontFamily : Theme.uiFontFamily
                 font.pixelSize: Theme.mainDetailTitleSize
                 font.weight: Font.DemiBold
+                // Reserve the same line height for system filenames and UI labels.
+                lineHeight: Math.ceil(UiFonts.maxUiLineHeight(UiFonts.useFamily(font, Theme.userDataFontFamily)))
+                lineHeightMode: Text.FixedHeight
                 color: Theme.text
             }
             Text {
+                objectName: "inspectorDetailType"
                 Layout.fillWidth: true
                 Layout.topMargin: Theme.mainUnits(6)
+                Layout.preferredHeight: Math.max(1, lineCount) * lineHeight
                 text: panel.selectionCount > 1 ? qsTrId("ui.43850dc99c15") : panel.detail.type ? panel.detail.type + (panel.detail.directory ? "" : qsTrId("ui.8915e82b0e8f")) : qsTrId("ui.a853163f3d9c")
                 color: panel.secondaryInk
                 font.pixelSize: Theme.mainDetailTypeSize
                 wrapMode: Text.Wrap
+                verticalAlignment: Text.AlignVCenter
+                lineHeight: Math.ceil(UiFonts.maxUiLineHeight(font))
+                lineHeightMode: Text.FixedHeight
             }
             Rectangle {
                 objectName: "inspectorDetailsDivider"

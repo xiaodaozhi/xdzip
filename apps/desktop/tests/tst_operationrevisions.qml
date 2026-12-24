@@ -319,6 +319,49 @@ Item {
                 verify(setLanguage(originalLanguage));
             }
         }
+        function test_inspector_single_line_summary_height_data() {
+            const rows = [];
+            for (const language of ["zh-CN", "en-US"])
+                for (const scale of [1, 1.25, 1.5])
+                    rows.push({tag: language + "-" + scale, language, scale});
+            return rows;
+        }
+        function test_inspector_single_line_summary_height(data) {
+            const originalDetail = inspector.detail;
+            const originalLanguage = AppSettings.language;
+            const setLanguage = language => AppSettings.applyDetails(
+                AppSettings.savedTheme, AppSettings.savedTextScale, language, AppSettings.savedDensity,
+                AppSettings.recentEnabled, AppSettings.trayEnabled, AppSettings.openMode);
+            try {
+                verify(setLanguage(data.language));
+                Ui.Theme.fontScale = data.scale;
+                inspector.selectionCount = 0;
+                inspector.detail = {};
+                const title = findChild(inspector, "inspectorDetailTitle");
+                const type = findChild(inspector, "inspectorDetailType");
+                const divider = findChild(inspector, "inspectorDetailsDivider");
+                verify(title && type && divider && waitForRendering(inspector));
+                const geometry = () => [title.y, title.height, type.y, type.height, divider.y];
+                compare(title.lineCount, 1);
+                compare(type.lineCount, 1);
+                const empty = geometry();
+
+                inspector.selectionCount = 1;
+                inspector.detail = {id: "1", name: "agents", directory: true,
+                                    type: data.language === "zh-CN" ? "文件夹" : "Folder"};
+                verify(waitForRendering(inspector));
+                compare(title.lineCount, 1);
+                compare(type.lineCount, 1);
+                compare(geometry(), empty);
+
+                inspector.detail = Object.assign({}, inspector.detail, {name: "目录 agents ".repeat(6)});
+                tryVerify(() => title.lineCount > 1 && title.height > empty[1] && divider.y > empty[4]);
+            } finally {
+                inspector.detail = originalDetail;
+                inspector.selectionCount = 0;
+                verify(setLanguage(originalLanguage));
+            }
+        }
         function test_inspector_optional_properties_data() {
             return [{tag: "normal", scale: 1}, {tag: "large", scale: 1.25}, {tag: "larger", scale: 1.5}];
         }
