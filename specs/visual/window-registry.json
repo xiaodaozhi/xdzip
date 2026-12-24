@@ -9,6 +9,7 @@
   "icon_sampling_policy": "应用内的光栅图标使用共享 UiIcon 按所在窗口的 DPR 量测目标像素。跨屏或窗口的 DPR 改变时重新采样，仍使用原有逻辑图标槽、素材和主题配色。预览内容、窗框和菜单阴影沿用各自的渲染方式。",
   "windows": {
     "OperationWindow": {
+      "read_only_path_policy": "所有只读路径、目录和文件名只占一行，过长时中间省略，辅助功能保留完整值。说明、警告与统计独立换行，不改变输入框。",
       "parent": "Window",
       "role": "base",
       "design": "design/hifi/screens/create.png",
@@ -20,12 +21,14 @@
       "owner_policy": "Owner is optional for shell operations. Shell windows center their native frame in the selected screen's available geometry; prompts belong to the visible operation window."
     },
     "OperationConfirmationWindow": {
+      "read_only_path_policy": "沿用操作窗口的只读路径单行规则和现有尺寸。",
       "parent": "OperationWindow",
       "role": "base",
       "width": "Theme.confirmationLogicalWidth",
       "reason": "退出、重启与归档条目编辑共用确认布局"
     },
     "SaveEntryTextWindow": {
+      "read_only_path_policy": "沿用操作窗口的只读路径单行规则和现有尺寸。",
       "parent": "OperationConfirmationWindow",
       "role": "confirmation",
       "design": "design/hifi/entry-viewers.html?view=confirm",
@@ -33,6 +36,7 @@
       "reason": "关闭未保存的文本时使用现有确认内容与底栏的固定尺寸和字号"
     },
     "EntryViewerWindow": {
+      "read_only_path_policy": "沿用操作窗口的只读路径单行规则和现有尺寸。",
       "text_tools_policy": "更改预览在工具栏以标签和方向图标标明编码变化，正文分栏展示行号、增删标记和内容。设计入口为 design/hifi/entry-viewers.html?view=editor-review。在现有查看器内复用路径栏、底栏、查找栏及命令菜单。编码、跳行、只读十六进制与比较更改不创建独立窗口。保留原尺寸和高保真入口，工具可切换并支持键盘退出。",
       "image_reader_policy": "沿用查看器初始尺寸及共享状态栏、菜单和图标按钮。图片支持方向键、滚轮、缩略图、连续和双页阅读，全屏隐藏标题、路径及页脚，Esc 或双击返回。单页保持原缩放。",
       "text_submission_policy": "保存和导出已编辑文本读取当前编辑器的原始字符。Qt 无法区分的 Unicode 段落分隔符内容以只读显示，仍可按原字节导出。原有窗口尺寸、密度及设计入口适用。",
@@ -51,6 +55,7 @@
       "reason": "按文件内容选择独立窗口尺寸，复用主窗标题栏、可调整边框和状态栏，右侧放置文件操作按钮"
     },
     "Browser": {
+      "read_only_path_policy": "最近记录等弹出界面中的只读路径和文件名使用单行，长路径从中间省略并保留完整的辅助功能名称。",
       "selection_menu_policy": "沿用主窗口和共享菜单的密度，文件列表优先显示复制，空白处始终显示粘贴，不可用时禁用。",
       "copy_policy": "跨标签页和窗口复制使用现有文件菜单、标签页、目录树、拖动预览与选中反馈。复制名称和复制路径保留独立命令，不改变行高和图标槽。",
       "conversion_policy": "工具栏更多菜单提供格式转换及当前窗口批量转换。文件列表右键菜单提供另存选中内容，沿用原菜单行高、图标槽和间距。",
@@ -78,7 +83,7 @@
       "owned_dialog_policy": "Closing the main window dismisses all its dialogs and releases their native surfaces; retained tasks reopen views only on explicit task activation.",
       "operation_overlay_policy": "Archive edits retain the file page below a transparent blocking overlay using the existing welcome opening card metrics and operation-specific text. Rename and Delete share the list and grid context menu and preserve the existing menu density.",
       "operation_overlay_design": "design/hifi/screens/main-capsule-light.png",
-      "task_menu_policy": "Task rows show an operation-specific shared icon, archive filename, and shared status tag. The accessible name includes the operation, backend number, filename, and status.",
+      "task_menu_policy": "Task rows show an operation-specific shared icon, archive filename, and shared status tag. The accessible name includes the operation, backend number, filename, and status. The menu lists active work first, waiting tasks by queue position, then completed results. Use queue positions before backend admission.",
       "reason": "主窗口独立密度与最小尺寸，胶囊标签支持按稳定身份关闭、关闭其他和关闭右侧，文件操作按钮采用固定尺寸与间距，列宽在本次运行各窗口共享，大小列排序箭头位于右对齐标题左侧，其他列位于标题右侧，均保留 6 逻辑像素间距，选框到文件图标槽的留白为 12 逻辑像素，图标、文件名和名称表头同步左移，关闭窗口清除标签并保留后台任务入口，移动文件复用文件行和树行既有密度，拖入高亮及拒绝说明见 docs/ux/main-window-components.md。CAB、ISO、UDF 只读接入沿用格式徽标及欢迎页既有字号和间距，不增加创建选项或窗口",
       "design": "design/hifi/screens/main-capsule-light.png",
       "content_preview_policy": "可见属性卡自动预览单个受支持的文件，悬停或键盘聚焦时显示右上角刷新图标。多选、读取、密码和失败共用原卡片。主窗口背景图模式下预览框底板取样自共同背景，已加载图片和其原主题底色在图片画幅内保留。主窗口与菜单密度沿用现有依据。"
@@ -90,6 +95,7 @@
       "reason": "明确标识的组件开发预览，不是产品操作窗口"
     },
     "CreateWindow": {
+      "read_only_path_policy": "沿用操作窗口的只读路径单行规则和现有尺寸。",
       "conversion_policy": "转换与另存沿用创建窗口的尺寸、高保真入口和滚动正文。源文件摘要和元数据提示替换磁盘输入区，批量模式列出自动生成的目标名称，目标、格式、压缩、加密、分卷和底部按钮使用现有共享控件。",
       "parent": "OperationWindow",
       "role": "operation",
@@ -105,6 +111,7 @@
       "header_body_policy": "Header-to-body gap is 0 logical units; paragraph/card spacing stays inside the body group."
     },
     "ExtractWindow": {
+      "read_only_path_policy": "沿用操作窗口的只读路径单行规则和现有尺寸。",
       "output_policy": "沿用解压原稿宽度和高度上限，使用共享选择框设置输出规则和目录层数，预览与提交复用同一份选择，底栏固定。",
       "parent": "OperationWindow",
       "role": "operation",
@@ -119,6 +126,8 @@
       "header_body_policy": "Header-to-body gap is 0 logical units; paragraph/card spacing stays inside the body group."
     },
     "TaskWindow": {
+      "read_only_path_policy": "沿用操作窗口的只读路径单行规则和现有尺寸。",
+      "queue_policy": "等待时沿用任务窗口标题和路径卡片，在进度区域显示队列位置、等待原因及共享上移和下移操作，取消沿用固定底栏。执行时按阶段在底栏提供暂停和继续，保留同一进度卡片与多字号换行。",
       "retry_policy": "未完成的解压任务和失败的批量解压在结果正文中提供重试区域，复用共享路径与操作控件，字号增大时允许换行。沿用原窗口尺寸、滚动正文和固定底栏。",
       "copy_policy": "跨压缩文件复制沿用归档修改的等待、进度、取消与结果布局。",
       "conversion_policy": "转换任务沿用创建任务的进度、结果及目标区域，显示转换标题，提交后保留原标签页。",
@@ -140,11 +149,13 @@
       "header_body_policy": "Header-to-body gap is 0 logical units; paragraph/card spacing stays inside the body group."
     },
     "IntegrityWindow": {
+      "read_only_path_policy": "沿用操作窗口的只读路径单行规则和现有尺寸。",
       "parent": "TaskWindow",
       "role": "inherited",
       "design": "design/hifi/screens/integrity-progress.png"
     },
     "ConflictWindow": {
+      "read_only_path_policy": "沿用操作窗口的只读路径单行规则和现有尺寸。",
       "parent": "OperationWindow",
       "role": "operation",
       "lifecycle_policy": "A decision window owns one task and prompt token. Cancellation, shutdown, task switching or token expiry dismisses it; explicit reopening validates the current token.",
@@ -156,6 +167,7 @@
       "header_body_policy": "Header-to-body gap is 0 logical units; paragraph/card spacing stays inside the body group."
     },
     "PasswordWindow": {
+      "read_only_path_policy": "沿用操作窗口的只读路径单行规则和现有尺寸。",
       "parent": "OperationWindow",
       "role": "operation",
       "width": "Theme.passwordLogicalWidth",
@@ -166,6 +178,7 @@
       "design_reference_scope": "参考图仅为共享窗口基底，具体状态与交互以本登记和视觉规格为准，不视为专用状态图或验收证据。"
     },
     "PreflightWindow": {
+      "read_only_path_policy": "沿用操作窗口的只读路径单行规则和现有尺寸。",
       "reason": "沿用预检原稿 491 宽及 600 高度上限，目标目录和容量共用摘要卡片，目录树按实际层级缩进，改名行使用原名、方向图标和新名称，正文滚动，返回操作固定。",
       "header_design": "design/hifi/screens/extract-macos.png",
       "header_policy": "OperationHeader: icon48, title20, subtitle13, minimum height96; shared insets, long text and larger fonts grow by measured content.",
@@ -233,13 +246,15 @@
       "design_reference_scope": "共享确认布局参考。"
     },
     "ArchiveEntryEditWindow": {
+      "read_only_path_policy": "沿用操作窗口的只读路径单行规则和现有尺寸。",
       "parent": "OperationConfirmationWindow",
       "role": "confirmation",
-      "reason": "重命名和删除压缩包中的文件复用 491 逻辑宽度、可滚动正文和固定共享 footer。重命名使用共享输入框，删除默认聚焦取消。",
+      "reason": "重命名和删除压缩包中的文件复用 491 逻辑宽度、可滚动正文和固定共享 footer。重命名使用共享输入框，删除默认聚焦取消，按一次 Escape 即取消删除。",
       "design": "design/hifi/screens/conflict.png",
       "design_reference_scope": "参考图仅为共享窗口基底，具体状态与交互以本登记和视觉规格为准，不视为专用状态图或验收证据。"
     },
     "UpdateWindow": {
+      "read_only_path_policy": "沿用操作窗口的只读路径单行规则和现有尺寸。",
       "copy_policy": "确认复制沿用添加窗口与共享控件。顶部显示冻结来源与选择数量，位置卡片显示目标与目录，重名时按现有冲突窗口处理。",
       "parent": "OperationWindow",
       "role": "operation",
@@ -266,6 +281,7 @@
   },
   "inline_windows": {
     "SessionPage.inspectorWindow": {
+      "read_only_path_policy": "沿用操作窗口的只读路径单行规则和现有尺寸。",
       "source": "SessionPage",
       "object_name": "inspectorWindow",
       "width": 360,

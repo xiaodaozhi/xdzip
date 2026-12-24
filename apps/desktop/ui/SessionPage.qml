@@ -395,6 +395,12 @@ Item {
     function taskStatus(task: var): string { return operationTasks.taskStatus(task); }
     function taskLabel(task: var): string { return operationTasks.taskLabel(task); }
     function showTask(id: string) { operationTasks.showTask(id); }
+    function showStartedTask(id: string) {
+        // A queued window follows its ticket. Respect a user who already hid it.
+        const task = reader.tasks.find(t => t.id === id);
+        if (!sessionClosed && task && !task.ticket && !task.openAccepted)
+            showTask(id);
+    }
     function taskFraction(): real { return operationTasks.taskFraction(); }
     function averageSpeed(): string { return operationTasks.averageSpeed(); }
     function remainingTime(): string { return operationTasks.remainingTime(); }
@@ -517,21 +523,17 @@ Item {
         }
         onAdditionRequested: paths => { if (!root.sessionClosed) updateWindow.configure(paths); }
         onUpdateStarted: id => { updateWindow.close(); if (!root.sessionClosed) root.showTask(id); }
-        onCreationStarted: id => {
-            createWindow.close();
-            if (!root.sessionClosed)
-                root.showTask(id);
-        }
-        onExtractionStarted: id => {
-            extractWindow.close();
+        onTaskQueued: id => {
+            if (root.sessionClosed) return;
             const task = reader.tasks.find(t => t.id === id);
-            if (!root.sessionClosed && !(task && task.openAccepted))
-                root.showTask(id);
+            if (!task) return;
+            if (task.creating) createWindow.close();
+            else if (task.kind === "extract") extractWindow.close();
+            root.showTask(id);
         }
-        onArchiveTestStarted: id => {
-            if (!root.sessionClosed)
-                root.showTask(id);
-        }
+        onCreationStarted: id => { createWindow.close(); root.showStartedTask(id); }
+        onExtractionStarted: id => { extractWindow.close(); root.showStartedTask(id); }
+        onArchiveTestStarted: id => root.showStartedTask(id)
         onTasksChanged: {
             if (!root.sessionManager && root.waitBeforeExit && activeTaskCount === 0) {
                 root.allowExit = true;
@@ -644,7 +646,7 @@ Item {
             onActivated: inspectorWindow.close()
         }
         InspectorPanel {
-            showCloseAction: false
+            standalone: true
             anchors.fill: parent
             detail: reader.detail
             preview: reader.contentPreview
@@ -2503,7 +2505,7 @@ Item {
                                 userData: true
                                 accessibleLabel: root.taskLabel(taskData) + qsTrId("common.separator") + text
                                 asset: taskData.kind === "check" ? "task-check" : ["update", "copy-entries"].includes(taskData.kind) ? "task-add" : ["move", "rename", "comment"].includes(taskData.kind) ? "task-move" : taskData.kind === "delete" ? "remove" : ["export", "export-copy"].includes(taskData.kind) ? "task-export" : taskData.creating ? "task-create" : "task-extract"
-                                statusLabel: root.taskStateLabel(root.taskStatus(taskData))
+                                statusLabel: root.taskStateLabel(root.taskStatus(taskData)) + (taskData.position ? " " + taskData.position : "")
                                 statusInk: taskData.status === "failed" ? Theme.menuDanger
                                            : ["waiting", "waiting_password"].includes(taskData.status) ? Theme.resultWarningInk
                                            : taskData.status === "cancelled" ? Theme.textSecondary

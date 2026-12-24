@@ -4145,6 +4145,22 @@ QtObject {
         window->setProperty("dark", dark);
         window->show();
         QVERIFY(QTest::qWaitForWindowExposed(window));
+        auto *destination = findVisual(window->contentItem(), "taskDestinationCard");
+        QVERIFY(destination);
+        auto *pathLabel =
+            qobject_cast<QQuickItem *>(destination->property("valueItem").value<QObject *>());
+        QVERIFY(pathLabel);
+        QTRY_VERIFY(destination->height() > 0 && pathLabel->width() > 0);
+        const auto originalTarget = window->property("destination");
+        const auto previousHeight = destination->height();
+        const auto longTarget =
+            QStringLiteral("C:/") + QStringLiteral("photos/").repeated(40) + "summer.zip";
+        QVERIFY(window->setProperty("destination", longTarget));
+        QTRY_VERIFY(pathLabel->property("truncated").toBool());
+        QCOMPARE(pathLabel->property("lineCount").toInt(), 1);
+        QCOMPARE(pathLabel->property("text").toString(), QDir::toNativeSeparators(longTarget));
+        QCOMPARE(destination->height(), previousHeight);
+        QVERIFY(window->setProperty("destination", originalTarget));
         auto *card = findVisual(window->contentItem(), "currentFileCard");
         QVERIFY(card);
         auto *label = qobject_cast<QQuickItem *>(card->property("valueItem").value<QObject *>());
@@ -4778,6 +4794,165 @@ QtObject {
         QTRY_COMPARE(primary.state(), QProcess::NotRunning);
         SingleInstance recovery;
         QCOMPARE(recovery.start({}, crashSpace), SingleInstance::Primary);
+    }
+    void pauseCreationAtStreamCheckpoint() {
+        // A real-time capture requires a stream lasting several progress ticks.
+        // Deterministic cancellation and shutdown checks live in service::tasks.
+        const auto audit = qEnvironmentVariable("XDZIP_QUEUE_AUDIT");
+        if (audit.isEmpty())
+            QSKIP("Real-time pause capture needs XDZIP_QUEUE_AUDIT");
+        QTemporaryDir output;
+        QVERIFY(output.isValid());
+        test_environment::ScopedVariable config("XDZIP_SETTINGS_PATH",
+                                                output.filePath("settings.ini"));
+        QVERIFY(config.valid());
+        QFile input(output.filePath("export.bin"));
+        QVERIFY(input.open(QIODevice::WriteOnly));
+        QByteArray block(1024 * 1024, Qt::Uninitialized);
+        quint32 seed = 1;
+        for (auto &byte : block) {
+            seed ^= seed << 13;
+            seed ^= seed >> 17;
+            seed ^= seed << 5;
+            byte = char(seed);
+        }
+        for (int i = 0; i < 64; ++i)
+            QCOMPARE(input.write(block), block.size());
+        input.close();
+        QQmlApplicationEngine engine;
+        engine.load(QUrl("qrc:/xdzip/ui/Browser.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        auto *reader = window->findChild<BrowserController *>();
+        auto *dialog = window->findChild<QQuickWindow *>("taskWindow");
+        QVERIFY(reader && dialog);
+        auto *button = dialog->findChild<QQuickItem *>("pauseTaskButton");
+        QVERIFY(button);
+        auto *settings = engine.singletonInstance<UiPreferences *>("Xdzip.Settings", "AppSettings");
+        QVERIFY(
+            settings->saveDetails("system", 1., "zh-CN", "standard", true, false, false, "tabs"));
+        const auto click = [&] {
+            QTRY_VERIFY(dialog->isVisible() && button->isVisible() && button->isEnabled() &&
+                        button->width() > 0);
+            QTest::mouseClick(
+                dialog, Qt::LeftButton, Qt::NoModifier,
+                button->mapToScene(QPointF(button->width() / 2, button->height() / 2)).toPoint());
+        };
+        // Deflate keeps this sample running across multiple checkpoints even on a fast disk.
+        reader->startCreation({input.fileName()}, output.path(), "backup.zip", 8, 9);
+        click();
+        const auto current = [&] { return reader->tasks().value(0).toMap(); };
+        QTRY_COMPARE(current().value("status").toString(), QStringLiteral("paused"));
+        const auto bytes = current().value("decodedBytes");
+        QTest::qWait(250);
+        QCOMPARE(current().value("decodedBytes"), bytes);
+        QVERIFY(!QFileInfo::exists(output.filePath("backup.zip")));
+        QTRY_VERIFY(visibleImagesReady(dialog->contentItem()));
+        QVERIFY(visual_audit::save(dialog, audit, "paused-zh-CN"));
+        click();
+        QTRY_COMPARE_WITH_TIMEOUT(reader->activeTaskCount(), 0, 30000);
+        QCOMPARE(current().value("status").toString(), QStringLiteral("succeeded"));
+        QVERIFY(QFileInfo::exists(output.filePath("backup.zip")));
+    }
+    void queuedTaskControls_data() {
+        QTest::addColumn<QString>("language");
+        QTest::newRow("zh") << QStringLiteral("zh-CN");
+        QTest::newRow("en-large") << QStringLiteral("en-US");
+    }
+    void queuedTaskControls() {
+        QFETCH(QString, language);
+        const auto restore = qScopeGuard([] { initializeUiText("zh-CN"); });
+        QVERIFY(initializeUiText(language));
+        QTemporaryDir output;
+        QVERIFY(output.isValid());
+        test_environment::ScopedVariable config("XDZIP_SETTINGS_PATH",
+                                                output.filePath("settings.ini"));
+        QVERIFY(config.valid());
+        QFile input(output.filePath("notes.txt"));
+        QVERIFY(input.open(QIODevice::WriteOnly));
+        QCOMPARE(input.write("test"), 4);
+        input.close();
+        QFile existing(output.filePath("first.zip"));
+        QVERIFY(existing.open(QIODevice::WriteOnly));
+        QCOMPARE(existing.write("keep"), 4);
+        existing.close();
+        QQmlApplicationEngine engine;
+        engine.load(QUrl("qrc:/xdzip/ui/Browser.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        auto *settings = engine.singletonInstance<UiPreferences *>("Xdzip.Settings", "AppSettings");
+        QVERIFY(settings->saveDetails("system", language == "en-US" ? 1.5 : 1., language,
+                                      "standard", true, false, false, "tabs"));
+        ApplicationSessions sessions(&engine, settings);
+        sessions.adopt(window);
+        QList<BrowserController *> readers;
+        QList<QQuickWindow *> dialogs;
+        for (int i = 0; i < 4; ++i) {
+            if (i)
+                sessions.newSession();
+            auto *page = sessions.activeWindow()->property("activePage").value<QObject *>();
+            QVERIFY(page);
+            readers.append(page->findChild<BrowserController *>());
+            dialogs.append(page->findChild<QQuickWindow *>("taskWindow"));
+            QVERIFY(readers.last() && dialogs.last());
+        }
+        readers[3]->openPath(QStringLiteral(XDZIP_FIXTURES "/../extract/tree.zip"));
+        QTRY_VERIFY(readers[3]->ready() && !readers[3]->busy());
+        QStringList order;
+        const QStringList names{"first.zip", "photos.zip", "discard.zip", "project.zip"};
+        for (int i = 0; i < readers.size(); ++i) {
+            connect(readers[i], &BrowserController::creationStarted, &sessions,
+                    [&, i] { order.append(names[i]); });
+            readers[i]->startCreation({input.fileName()}, output.path(), names[i], 0, 6);
+        }
+        const auto task = [&](int index) { return readers[index]->tasks().value(0).toMap(); };
+        QTRY_COMPARE(task(0).value("status").toString(), QStringLiteral("waiting"));
+        QTRY_COMPARE(task(3).value("blocker").toString(), QStringLiteral("waiting"));
+        QCOMPARE(sessions.activeTaskCount(), 4);
+        QCOMPARE(task(1).value("position").toInt(), 1);
+        QCOMPARE(task(3).value("position").toInt(), 3);
+        QVERIFY(!readers[3]->queryAvailable());
+        readers[3]->search("data");
+        readers[3]->sortByColumn(1);
+        QCOMPARE(task(3).value("position").toInt(), 3);
+        const auto stale = task(2).value("id").toString();
+        readers[3]->moveQueuedTask(stale, -1);
+        QCOMPARE(task(3).value("position").toInt(), 3);
+        auto *dialog = dialogs.last();
+        const auto click = [](QQuickWindow *view, const char *name) {
+            auto *item = view->findChild<QQuickItem *>(name);
+            QTRY_VERIFY(item && item->isVisible() && item->isEnabled() && item->width() > 0);
+            QTest::mouseClick(
+                view, Qt::LeftButton, Qt::NoModifier,
+                item->mapToScene(QPointF(item->width() / 2, item->height() / 2)).toPoint());
+        };
+        QTRY_VERIFY(dialog->isVisible() && visibleImagesReady(dialog->contentItem()));
+        click(dialog, "moveTaskUp");
+        QCOMPARE(task(3).value("position").toInt(), 2);
+        const auto audit = qEnvironmentVariable("XDZIP_QUEUE_AUDIT");
+        if (!audit.isEmpty()) {
+            QTest::qWait(120);
+            QVERIFY(visual_audit::save(dialog, audit, "queue-" + language));
+        }
+        click(dialog, "moveTaskDown");
+        QCOMPARE(task(3).value("position").toInt(), 3);
+        click(dialog, "moveTaskUp");
+        click(dialog, "moveTaskUp");
+        QCOMPARE(sessions.tasks().at(1).toMap().value("archive").toString(), names[3]);
+        sessions.showTask(sessions.tasks().at(3).toMap().value("id").toString());
+        click(dialogs[2], "cancelButton");
+        QTRY_COMPARE(sessions.activeTaskCount(), 3);
+        QVERIFY(readers[2]->tasks().isEmpty());
+        QCOMPARE(task(3).value("queueSize").toInt(), 2);
+        dialog->close();
+        readers[0]->cancelTask(task(0).value("id").toString());
+        QTRY_COMPARE_WITH_TIMEOUT(sessions.activeTaskCount(), 0, 15000);
+        QVERIFY(!dialog->isVisible());
+        QCOMPARE(order, QStringList({names[0], names[3], names[1]}));
+        QCOMPARE(existing.size(), 4);
+        QVERIFY(!QFileInfo::exists(output.filePath(names[2])));
+        QCOMPARE(task(1).value("status").toString(), QStringLiteral("succeeded"));
+        QCOMPARE(task(3).value("status").toString(), QStringLiteral("succeeded"));
     }
     void backgroundTasksKeepSessionIdentityAndSerialAdmission_data() {
         QTest::addColumn<bool>("separateWindows");
@@ -11441,15 +11616,18 @@ QtObject {
         QTRY_VERIFY(controller->ready() && !controller->busy());
         QVERIFY(QTest::qWaitForWindowExposed(window));
 
+        // The initial exposure can precede the first layout with archive actions visible.
+        window->contentItem()->ensurePolished();
         qreal previousRight = 0;
         for (const auto *name : {"archiveOpen", "archiveNew", "archiveTest", "archiveMore",
                                  "archiveSearch", "archiveExtract"}) {
             auto *button = findVisual(window->contentItem(), QString::fromLatin1(name));
             QVERIFY(button && button->isVisible());
-            const auto left = button->mapToScene(QPointF()).x();
-            QVERIFY2(left + .5 >= previousRight && left + button->width() <= window->width() + .5,
-                     name);
-            previousRight = left + button->width();
+            const auto left = [button] { return button->mapToScene(QPointF()).x(); };
+            QTRY_VERIFY2(left() + .5 >= previousRight &&
+                             left() + button->width() <= window->width() + .5,
+                         name);
+            previousRight = left() + button->width();
             auto *accessible = QAccessible::queryAccessibleInterface(button);
             QVERIFY2(accessible && !accessible->text(QAccessible::Name).isEmpty(), name);
         }

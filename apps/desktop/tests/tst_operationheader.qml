@@ -12,7 +12,7 @@ Item {
     }
     TestCase {
         name: "OperationHeader"; when: windowShown
-        function cleanup() { Ui.Theme.fontScale = 1; Ui.Theme.dark = false; }
+        function cleanup() { header.subtitleUserData=false; Ui.Theme.fontScale = 1; Ui.Theme.dark = false; }
         function test_content_growth_data() {
             const rows=[];
             for (const english of [false,true])
@@ -25,7 +25,7 @@ Item {
             Ui.Theme.fontScale=data.factor; Ui.Theme.dark=data.dark;
             header.title=data.english?"Extract files":"解压文件";
             header.subtitle="archive.zip";
-            wait(0);
+            verify(waitForRendering(header));
             const normal=header.implicitHeight;
             verify(normal>=96);
             compare(header.iconItem.width,48); compare(header.iconItem.height,48);
@@ -36,6 +36,13 @@ Item {
             compare(header.subtitleItem.textFormat,Text.PlainText);
             verify(!header.subtitleItem.truncated);
             verify(header.subtitleItem.mapToItem(header,0,header.subtitleItem.height).y<=header.height-20+.5);
+            header.subtitleUserData=true;
+            tryCompare(header.subtitleItem,"lineCount",1);
+            tryVerify(()=>header.subtitleItem.truncated);
+            compare(header.subtitleItem.Accessible.name,header.subtitle);
+            compare(header.subtitleItem.elide,Text.ElideMiddle);
+            tryCompare(header,"implicitHeight",normal);
+            header.subtitleUserData=false;
             header.subtitle="";
             tryVerify(()=>header.implicitHeight<=normal);
         }

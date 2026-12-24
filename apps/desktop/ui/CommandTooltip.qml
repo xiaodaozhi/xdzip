@@ -7,6 +7,7 @@ ToolTip {
     id: root
     property bool requested: false
     property bool userData: false
+    property bool singleLine: false
     property bool deferMeasurement: false
     property bool suppressed: false
     property bool needsFreshPointer: false
@@ -81,7 +82,9 @@ ToolTip {
     margins: Theme.menuViewportInset + (parent?.Window.window?.WindowInsets.frameInset ?? 0)
     padding: Theme.tooltipPadding
     // Measure wrapped text independently of the popup's own content geometry.
-    implicitWidth: Math.min(Theme.tooltipMaxWidth, naturalText.advanceWidth + padding * 2)
+    implicitWidth: Math.min(singleLine && parent?.Window.window
+        ? Math.max(0, parent.Window.window.width - 2 * margins) : Theme.tooltipMaxWidth,
+        naturalText.advanceWidth + padding * 2)
     implicitHeight: Math.min(Theme.treeTooltipMaxHeight * Theme.fontScale, wrappedText.contentHeight + padding * 2)
     TextMetrics {
         id: naturalText
@@ -95,7 +98,8 @@ ToolTip {
         text: label.text
         textFormat: Text.PlainText
         font: label.font
-        wrapMode: Text.WrapAnywhere
+        wrapMode: root.singleLine ? Text.NoWrap : Text.WrapAnywhere
+        maximumLineCount: root.singleLine ? 1 : 2147483647
         Accessible.ignored: true
     }
     contentItem: Text {
@@ -106,7 +110,9 @@ ToolTip {
         font.pixelSize: Theme.menuShortcutSize
         font.family: root.userData ? Theme.userDataFontFamily : Theme.uiFontFamily
         color: Theme.tooltipText
-        wrapMode: Text.WrapAnywhere
+        wrapMode: root.singleLine ? Text.NoWrap : Text.WrapAnywhere
+        maximumLineCount: root.singleLine ? 1 : 2147483647
+        elide: root.singleLine ? Text.ElideMiddle : Text.ElideNone
         clip: true
     }
     background: Rectangle {

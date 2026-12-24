@@ -190,7 +190,7 @@ Rectangle {
                             Layout.preferredWidth: Theme.operationAddingSourceIconSize
                             Layout.preferredHeight: Theme.operationAddingSourceIconSize
                         }
-                        Text {
+                        OperationPathText {
                             Layout.fillWidth: true
                             text: inputRow.modelData.name
                             textFormat: Text.PlainText
@@ -198,6 +198,7 @@ Rectangle {
                             font.family: Theme.userDataFontFamily
                             font.pixelSize: Theme.operationCreateBodySize
                             color: Theme.text
+                            fullPath: inputRow.modelData.path
                             Accessible.description: inputRow.modelData.path
                         }
                         Text {

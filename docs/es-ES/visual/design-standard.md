@@ -2,6 +2,8 @@
 
 [English](../../visual/design-standard.md) | [简体中文](../../zh-CN/visual/design-standard.md) | [繁體中文](../../zh-TW/visual/design-standard.md) | [日本語](../../ja-JP/visual/design-standard.md) | [한국어](../../ko-KR/visual/design-standard.md) | [Français](../../fr-FR/visual/design-standard.md) | [Deutsch](../../de-DE/visual/design-standard.md) | Español | [Português (Brasil)](../../pt-BR/visual/design-standard.md) | [Русский](../../ru-RU/visual/design-standard.md)
 
+Las rutas y los nombres de archivo de solo lectura en los diálogos ocupan una sola línea. Se abrevia el centro y se conserva el valor completo para las tecnologías de asistencia. Los avisos se muestran aparte y pueden ocupar varias líneas.
+
 Esta norma rige la creación de la interfaz y la implementación Qt. Las conversiones de dimensiones siguen [layout-scale.json](../../../specs/visual/layout-scale.json); los colores, controles compartidos y árboles de directorios siguen respectivamente [tokens.json](../../../specs/visual/tokens.json), [controls.json](../../../specs/visual/controls.json) y [directory-tree.json](../../../specs/visual/directory-tree.json). Las medidas originales están en [qt-main-reference.json](../../../specs/visual/qt-main-reference.json); no reescribir los originales a partir de los resultados de la implementación.
 
 <a id="主动内容预览"></a>

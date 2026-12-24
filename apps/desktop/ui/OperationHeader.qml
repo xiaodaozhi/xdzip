@@ -46,8 +46,9 @@ Item {
             wrapMode: Text.Wrap
             color: Theme.text
         }
-        Text {
+        OperationPathText {
             id: description
+            pathMode: root.subtitleUserData
             objectName: "operationHeaderSubtitle"
             width: parent.width
             visible: text.length > 0
@@ -57,7 +58,6 @@ Item {
             font.family: root.subtitleUserData ? Theme.userDataFontFamily : Theme.uiFontFamily
             lineHeight: Math.round(font.pixelSize * Theme.operationHeaderSubtitleLineFactor)
             lineHeightMode: Text.FixedHeight
-            wrapMode: Text.WrapAnywhere
             color: Theme.textSecondary
         }
     }

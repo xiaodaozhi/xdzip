@@ -2,6 +2,8 @@
 
 [English](../../visual/design-standard.md) | [简体中文](../../zh-CN/visual/design-standard.md) | [繁體中文](../../zh-TW/visual/design-standard.md) | [日本語](../../ja-JP/visual/design-standard.md) | [한국어](../../ko-KR/visual/design-standard.md) | [Français](../../fr-FR/visual/design-standard.md) | [Deutsch](../../de-DE/visual/design-standard.md) | [Español](../../es-ES/visual/design-standard.md) | [Português (Brasil)](../../pt-BR/visual/design-standard.md) | Русский
 
+В диалоговых окнах пути и имена файлов только для чтения всегда занимают одну строку. Длинные значения сокращаются в середине и передаются вспомогательным технологиям целиком. Предупреждения выводятся отдельно и допускают перенос строк.
+
 Стандарт регулирует создание интерфейса и реализацию Qt. Преобразование размеров следует [layout-scale.json](../../../specs/visual/layout-scale.json); цвета, общие элементы и деревья каталогов — соответственно [tokens.json](../../../specs/visual/tokens.json), [controls.json](../../../specs/visual/controls.json) и [directory-tree.json](../../../specs/visual/directory-tree.json). Исходные измерения находятся в [qt-main-reference.json](../../../specs/visual/qt-main-reference.json); не переписывайте оригиналы по результатам реализации.
 
 <a id="主动内容预览"></a>

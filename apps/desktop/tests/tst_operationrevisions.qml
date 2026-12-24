@@ -56,6 +56,21 @@ Item {
     }
     TestCase {
         name: "OperationRevisions"; when: windowShown
+        function test_long_conflict_path() {
+            const previous = conflict.task;
+            try {
+                const path = "documents/".repeat(45) + "notes.txt";
+                conflict.task = Object.assign({}, previous, {promptName: path});
+                conflict.show();
+                const label = findChild(conflict, "conflictPath");
+                tryVerify(() => label.truncated);
+                compare(label.lineCount, 1);
+                compare(label.Accessible.name, path);
+            } finally {
+                conflict.hide();
+                conflict.task = previous;
+            }
+        }
         function init() { Ui.Theme.dark = false; Ui.Theme.fontScale = 1; primary.enabled = true; segments.width = 300; }
         function cleanup() { positioningWindow.close(); positioningWindow.requestedHeight = 240; extract.close(); extract.shellMode = false; conflict.close(); Ui.Theme.fontScale = 1; }
         function test_visible_window_keeps_position_when_resized() {
@@ -356,7 +371,14 @@ Item {
 
                 inspector.detail = Object.assign({}, inspector.detail, {name: "目录 agents ".repeat(6)});
                 tryVerify(() => title.lineCount > 1 && title.height > empty[1] && divider.y > empty[4]);
+
+                inspector.standalone = true;
+                tryVerify(() => title.lineCount === 1 && title.truncated);
+                compare(title.Accessible.name, inspector.detail.name);
+                compare(title.elide, Text.ElideMiddle);
+                tryCompare(divider, "y", empty[4]);
             } finally {
+                inspector.standalone = false;
                 inspector.detail = originalDetail;
                 inspector.selectionCount = 0;
                 verify(setLanguage(originalLanguage));

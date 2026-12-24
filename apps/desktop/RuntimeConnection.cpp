@@ -153,6 +153,9 @@ void RuntimeConnection::releaseExport(quint64 task) {
     if (m_client && !m_stopped)
         (*m_client)->release_export(task);
 }
+bool RuntimeConnection::setTaskPaused(quint64 task, bool paused) {
+    return m_client && !m_stopped && (*m_client)->set_task_paused(task, paused);
+}
 bool RuntimeConnection::cancelTask(quint64 task) {
     return m_client && !m_stopped && (*m_client)->cancel_task(task);
 }

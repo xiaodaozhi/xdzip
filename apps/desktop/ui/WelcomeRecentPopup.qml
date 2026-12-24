@@ -203,6 +203,7 @@ Popup {
                     sourceComponent: CommandTooltip {
                         parent: entry
                         objectName: "welcomeRecentPathTooltip"
+                        singleLine: true
                         requested: !entry.down
                         deferMeasurement: true
                         text: DiskPaths.toNativeSeparators(entry.archivePath)

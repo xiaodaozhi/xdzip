@@ -2,6 +2,10 @@
 
 English | [简体中文](../zh-CN/qa/acceptance.md)
 
+**DIALOG-PATHS**  Check long read-only paths in dialogs, including conflict, password, progress, result and confirmation views. Require one line, middle elision, the original accessible value and stable height. Verify warnings remain readable. With Cancel focused, one Escape must dismiss the deletion prompt and leave the archive untouched.
+
+**TASK-QUEUE**  Reorder waiting jobs across sessions, cancel a queued job, reject stale tickets and verify serial starts across prompts and cleanup. Pause at a running checkpoint, resume, cancel and shut down. Check committed files, private stages and rate estimates after waits. Unknown totals must have no ETA. Exercise menu and task actions at each supported font scale.
+
 **EXTRACTION-RETRY**  Use a task with more than 128 outcomes. Cancel at commit, inject disk full, skip an existing file and change the destination. Check physical IDs and output bytes, retries after a retry, source and directory replacement, and that only failed archives run again in a batch. Verify result controls and retry via the native interface.
 
 **EXTRACTION-PLAN**  Compare preview and actual output paths for the full archive, implicit folders, more than 128 selected entries, extension filters, update-only, new-only, stripping and flattening. Check existing and internal collisions, blocked items, limits, unknown space, cancellation and changed targets. CLI dry runs must leave even missing directories untouched. Verify right-click Copy and Paste using only the mouse.

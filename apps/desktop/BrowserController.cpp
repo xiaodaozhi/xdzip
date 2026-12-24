@@ -347,6 +347,13 @@ void TaskListModel::sync(const QVariantList &snapshots) {
     }
 }
 
+// GUI-thread only. Commands stay with their controllers, including private input
+// selections. The line contains no paths, credentials or backend task handles.
+namespace {
+QPointer<BrowserController> taskOwner;
+QList<QPointer<BrowserController>> taskLine;
+} // namespace
+
 BrowserController::BrowserController(QObject *parent)
     : QObject(parent), m_model(this), m_taskModel(this), m_directories(this),
       m_connection(std::make_unique<RuntimeConnection>(this)) {
@@ -375,7 +382,7 @@ BrowserController::BrowserController(QObject *parent)
         m_openCancellation = OpenCancellation::None;
         m_cancelledOpenSession = 0;
         m_deferredQuery.reset();
-        m_waiting.reset();
+        clearWaiting();
         m_admissionRetry.stop();
         if (!graceful) {
             m_faulted = true;
@@ -411,6 +418,7 @@ BrowserController::BrowserController(QObject *parent)
     });
 }
 BrowserController::~BrowserController() {
+    taskLine.removeAll(this);
     PreviewImages::remove(m_contentPreview.value("image").toString());
     if (m_export) {
         m_export->cancelled = true;
@@ -1226,8 +1234,8 @@ void BrowserController::navigateDirectory(const QString &id) {
     }
     if (archiveMutationPending())
         return;
-    if (!m_ready || m_closing || m_result.kind == RequestKind::Preflight ||
-        m_result.isExtractionTask() || m_result.kind == RequestKind::CheckTarget)
+    if (!m_ready || m_closing || m_result.kind == RequestKind::Preflight || taskStarting() ||
+        m_result.kind == RequestKind::CheckTarget)
         return;
     const auto *item = m_directoryItems.value(id, nullptr);
     if (!item)
@@ -1239,9 +1247,8 @@ void BrowserController::navigateDirectory(const QString &id) {
 void BrowserController::sortByColumn(int column) {
     if (archiveMutationPending())
         return;
-    if (!m_ready || m_closing || m_result.kind == RequestKind::Preflight ||
-        m_result.isExtractionTask() || m_result.kind == RequestKind::CheckTarget || column < -1 ||
-        column > 4)
+    if (!m_ready || m_closing || m_result.kind == RequestKind::Preflight || taskStarting() ||
+        m_result.kind == RequestKind::CheckTarget || column < -1 || column > 4)
         return;
     const int ascending = column < 3 ? column * 2 + 1 : column == 3 ? 9 : 11;
     m_sort = column == -1 ? 0 : (m_sort == ascending ? ascending + 1 : ascending);
@@ -1250,8 +1257,8 @@ void BrowserController::sortByColumn(int column) {
 void BrowserController::showRoot() {
     if (archiveMutationPending())
         return;
-    if (!m_ready || m_closing || m_result.kind == RequestKind::Preflight ||
-        m_result.isExtractionTask() || m_result.kind == RequestKind::CheckTarget)
+    if (!m_ready || m_closing || m_result.kind == RequestKind::Preflight || taskStarting() ||
+        m_result.kind == RequestKind::CheckTarget)
         return;
     m_directory.clear();
     m_location.clear();
@@ -1306,9 +1313,8 @@ void BrowserController::extractMatches() {
 void BrowserController::search(const QString &text) {
     if (archiveMutationPending())
         return;
-    if (!m_ready || m_closing || m_result.kind == RequestKind::Preflight ||
-        m_result.isExtractionTask() || m_result.kind == RequestKind::CheckTarget ||
-        text.toUtf8().size() > 1024)
+    if (!m_ready || m_closing || m_result.kind == RequestKind::Preflight || taskStarting() ||
+        m_result.kind == RequestKind::CheckTarget || text.toUtf8().size() > 1024)
         return;
     m_toolbarError.clear();
     m_search = text;
@@ -1316,6 +1322,11 @@ void BrowserController::search(const QString &text) {
 }
 QVariantList BrowserController::tasks() const {
     QVariantList result;
+    if (!m_queuedTask.isEmpty())
+        result.append(m_queuedTask);
+    else if (taskStarting() && !m_result.ticket.isEmpty() && !m_result.observedTask &&
+             m_result.taskId.isEmpty())
+        result.append(m_result.preparingTask);
     for (auto it = m_tasks.cend(); it != m_tasks.cbegin();) {
         --it;
         if (m_hiddenFinishedTasks.contains(it.key()) && it.value().value("terminal").toBool())
@@ -1855,7 +1866,16 @@ void BrowserController::startArchiveTest() {
     command.session = m_session.toULongLong();
     submit(std::move(command));
 }
+void BrowserController::setTaskPaused(const QString &id, bool paused) {
+    const auto task = id.toULongLong();
+    if (task && runtimeAvailable() && !m_cancellingTasks.contains(task))
+        m_connection->setTaskPaused(task, paused);
+}
 void BrowserController::cancelTask(const QString &id) {
+    if (!id.isEmpty() && taskStarting() && id == m_result.ticket) {
+        cancel();
+        return;
+    }
     if (id == QStringLiteral("preview")) {
         cancelContentPreview();
         return;
@@ -2027,7 +2047,7 @@ void BrowserController::cancel() {
         }
     }
     // An accepted edit outlives its registration request, including hidden conflict waits.
-    if (m_updateActive)
+    if (m_updateActive && m_queuedTask.isEmpty())
         for (auto task = m_tasks.cbegin(); task != m_tasks.cend(); ++task)
             if (!task->value("terminal").toBool() &&
                 task->value("session").toString() == m_session &&
@@ -2036,8 +2056,21 @@ void BrowserController::cancel() {
                 return;
             }
     if (m_waiting) {
+        const bool queued = !m_queuedTask.isEmpty();
         m_admissionRetry.stop();
-        m_waiting.reset();
+        clearWaiting();
+        if (queued) {
+            m_pendingOpenAfter = false;
+            if (m_result.entryDocument)
+                m_result.entryDocument->taskFinished(m_result.entrySave, false,
+                                                     explain("cancelled"));
+            if (m_result.kind == RequestKind::Export && m_export)
+                m_export->finish({}, "cancelled");
+            if (m_exportCopy) {
+                m_exportCopy->finish("cancelled");
+                m_exportCopy.reset();
+            }
+        }
         if (m_result.entryView && m_result.entryView->document)
             m_result.entryView->document->failLoading(explain("cancelled"));
         m_result.entryView.reset();
@@ -2057,6 +2090,11 @@ void BrowserController::cancel() {
         if (cancellingComment) {
             m_result = {};
             emit archiveCommentSaveChanged({{"status", "cancelled"}, {"error", m_message}});
+        }
+        if (queued) {
+            m_result = {};
+            emit tasksChanged();
+            QTimer::singleShot(0, this, &BrowserController::drainCreationUiWhenIdle);
         }
         emit changed();
         return;
@@ -2109,7 +2147,7 @@ bool BrowserController::requestClose() {
     m_openCancellation = OpenCancellation::None;
     m_cancelledOpenSession = 0;
     m_admissionRetry.stop();
-    m_waiting.reset();
+    clearWaiting();
     m_preflightReport.clear();
     m_message = qtTrId("ui.0ae60dd37b14");
     m_connection->shutdown();
@@ -2342,7 +2380,7 @@ void BrowserController::start(const QString &path, const QString &password, bool
         m_deferredQuery.emplace(DeferredQuery{std::move(command), criteria});
         if (m_waiting) {
             m_admissionRetry.stop();
-            m_waiting.reset();
+            clearWaiting();
             if (m_result.entryView && m_result.entryView->document)
                 m_result.entryView->document->failLoading(explain("cancelled"));
             auto latest = std::move(*m_deferredQuery);
@@ -2462,21 +2500,106 @@ void BrowserController::submitPrepared(xdzip::reader::Command command, Result re
     m_admissionAttempts = 0;
     attemptSubmission();
 }
-void BrowserController::attemptSubmission() {
-    if (!m_waiting)
-        return;
-    // One process-wide heavy operation, including preparation and cleanup. A
-    // queued controller retains its bounded command and remains cancellable.
-    static QPointer<BrowserController> heavyOwner;
-    const bool heavy = m_result.startsTask();
-    if (heavy && heavyOwner && heavyOwner != this &&
-        (heavyOwner->activeTaskCount() > 0 || heavyOwner->taskStarting())) {
-        m_admissionRetry.start(100);
-        emit changed();
-        return;
+static QString eventText(const rust::String &value) {
+    return QString::fromUtf8(value.data(), static_cast<qsizetype>(value.size()));
+}
+
+void BrowserController::refreshQueue() {
+    QString blocker;
+    if (taskOwner) {
+        for (const auto &task : std::as_const(taskOwner->m_tasks))
+            if (!task.value("terminal").toBool()) {
+                blocker = task.value("status").toString();
+                break;
+            }
     }
-    if (heavy)
-        heavyOwner = this;
+    QList<QPointer<BrowserController>> changed;
+    for (int i = 0; i < taskLine.size(); ++i) {
+        auto &entry = taskLine[i]->m_queuedTask;
+        if (entry.value("position").toInt() == i + 1 &&
+            entry.value("queueSize").toInt() == taskLine.size() &&
+            entry.value("blocker").toString() == blocker)
+            continue;
+        entry.insert("position", i + 1);
+        entry.insert("queueSize", int(taskLine.size()));
+        entry.insert("blocker", blocker);
+        changed.append(taskLine[i]);
+    }
+    for (const auto &controller : std::as_const(changed))
+        if (controller)
+            emit controller->tasksChanged();
+}
+
+void BrowserController::moveQueuedTask(const QString &id, int step) {
+    if (!runtimeAvailable() || id.isEmpty() || id != m_queuedTask.value("id").toString() ||
+        (step != 1 && step != -1))
+        return;
+    const auto index = taskLine.indexOf(this);
+    if (index < 0 || index + step < 0 || index + step >= taskLine.size())
+        return;
+    taskLine.move(index, index + step);
+    refreshQueue();
+}
+
+void BrowserController::clearWaiting() {
+    m_waiting.reset();
+    if (taskLine.removeAll(this)) {
+        m_queuedTask.clear();
+        refreshQueue();
+    }
+}
+
+bool BrowserController::acquireTaskSlot() {
+    // A transient try_lock collision must not put the first arrival behind a later one.
+    if (m_admissionAttempts && taskOwner == this && m_queuedTask.isEmpty())
+        return true;
+    // A second request from the owner counts as preparation but must neither
+    // jump the line nor keep the previous task's slot alive by itself.
+    const bool preparing = taskOwner && taskOwner->taskStarting() && taskOwner->m_waiting &&
+                           (taskOwner == this || !taskOwner->m_queuedTask.isEmpty());
+    const bool occupied = taskOwner && (taskOwner->activeTaskCount() > (preparing ? 1 : 0) ||
+                                        (taskOwner->taskStarting() && !preparing));
+    if (!occupied && (taskLine.isEmpty() || taskLine.front() == this)) {
+        taskOwner = this;
+        return true;
+    }
+    m_admissionRetry.start(100);
+    if (!m_queuedTask.isEmpty()) {
+        if (taskLine.front() == this)
+            refreshQueue();
+        return false;
+    }
+    using xdzip::reader::CommandKind;
+    const auto &command = *m_waiting;
+    const auto kind =
+        m_result.kind == RequestKind::ArchiveEdit
+            ? (m_archiveOperation == "add" ? QStringLiteral("update") : m_archiveOperation)
+        : command.kind == CommandKind::Convert ? QStringLiteral("convert")
+        : command.kind == CommandKind::Create  ? QStringLiteral("create")
+        : command.kind == CommandKind::Check   ? QStringLiteral("check")
+        : m_result.kind == RequestKind::Export || m_result.kind == RequestKind::EntryExport
+            ? QStringLiteral("export")
+            : QStringLiteral("extract");
+    static quint64 sequence = 0;
+    const auto ticket = QStringLiteral("q%1").arg(++sequence);
+    m_result.ticket = ticket;
+    const auto creating = m_result.kind == RequestKind::Creation;
+    const auto name = creating ? eventText(command.text) : m_title;
+    m_queuedTask = {{"id", ticket},           {"archive", name},
+                    {"kind", kind},           {"creating", creating},
+                    {"source", m_sourcePath}, {"target", eventText(command.path)},
+                    {"status", "queued"},     {"terminal", false}};
+    taskLine.append(this);
+    refreshQueue();
+    emit changed();
+    if (creating || kind == "check" || (kind == "extract" && !m_result.entryView))
+        emit taskQueued(ticket);
+    return false;
+}
+
+void BrowserController::attemptSubmission() {
+    if (!m_waiting || (m_result.startsTask() && !acquireTaskSlot()))
+        return;
     // A short try_lock collision is not a failed user operation. Keep only this bounded DTO
     // and retry on a later event-loop turn; persistent saturation still reports Busy.
     auto *copy = m_copySource.data();
@@ -2489,10 +2612,20 @@ void BrowserController::attemptSubmission() {
         emit changed();
         return;
     }
-    m_waiting.reset();
+    const bool wasQueued = !m_queuedTask.isEmpty();
+    if (wasQueued && result.status == xdzip::reader::Admission::Accepted) {
+        m_result.preparingTask = m_queuedTask;
+        m_result.preparingTask.remove("position");
+        m_result.preparingTask.remove("queueSize");
+        m_result.preparingTask.remove("blocker");
+        m_result.preparingTask.insert("status", "preparing");
+    }
+    clearWaiting();
     if (result.status != xdzip::reader::Admission::Accepted) {
         setNativeDragActive(false);
         m_busy = false;
+        if (wasQueued)
+            emit tasksChanged();
         const auto code = result.status == xdzip::reader::Admission::Closed ? "runtime_unavailable"
                           : result.status == xdzip::reader::Admission::Invalid ? "invalid_request"
                           : result.status == xdzip::reader::Admission::Exhausted
@@ -2557,12 +2690,10 @@ void BrowserController::attemptSubmission() {
         return;
     }
     m_pending = result.request_id;
+    if (wasQueued)
+        emit tasksChanged();
     emit changed();
 }
-static QString eventText(const rust::String &value) {
-    return QString::fromUtf8(value.data(), static_cast<qsizetype>(value.size()));
-}
-
 QVariantMap BrowserController::projectTaskSnapshot(const xdzip::reader::TaskSnapshot &t,
                                                    const QString &status, bool terminal) const {
     const auto previous = m_tasks.value(t.id);
@@ -2612,6 +2743,8 @@ QVariantMap BrowserController::projectTaskSnapshot(const xdzip::reader::TaskSnap
         {"skippedFiles", QString::number(t.skipped_files)},
         {"createdDirectories", QString::number(t.created_directories)},
         {"elapsedMs", QString::number(t.elapsed_ms)},
+        {"canPause", t.can_pause},
+        {"ticket", previous.value("ticket")},
         {"errorCode", eventText(t.error)},
         {"error", t.error.empty()                     ? previous.value("openError").toString()
                   : eventText(t.error) == "cancelled" ? qtTrId("ui.d7df27ca8d31")
@@ -2662,7 +2795,26 @@ void BrowserController::receiveTaskUpdate(const xdzip::reader::Event &event) {
         m_cancellingTasks.remove(t.id);
     const bool firstSuccess =
         status == "succeeded" && !m_tasks.value(t.id).value("terminal").toBool();
-    m_tasks.insert(t.id, projectTaskSnapshot(t, status, terminal));
+    auto snapshot = projectTaskSnapshot(t, status, terminal);
+    if (m_pending && event.request_id == m_pending && t.session == m_result.taskSession &&
+        t.id == m_result.observedTask && !m_result.ticket.isEmpty())
+        snapshot.insert("ticket", m_result.ticket);
+    // Restart the rate sample after an interactive wait. Elapsed time itself
+    // remains the runtime's wall clock and includes all waits.
+    const auto old = m_tasks.value(t.id);
+    const auto phase = old.value("status").toString();
+    const bool reset = phase == "paused" || phase == "pausing" || phase == "waiting" ||
+                       phase == "waiting_password" || old.value("awaitingSample").toBool();
+    // Resume acknowledgements reuse the last parked counters. The next real
+    // checkpoint carries the wait in its elapsed time and starts the new sample.
+    if (reset && old.value("elapsedMs") == snapshot.value("elapsedMs"))
+        snapshot.insert("awaitingSample", true);
+    for (const auto *field :
+         {"elapsedMs", "readBytes", "verifiedBytes", "writtenBytes", "decodedBytes"}) {
+        const auto key = QStringLiteral("base_") + field;
+        snapshot.insert(key, reset ? snapshot.value(field) : old.value(key, 0));
+    }
+    m_tasks.insert(t.id, snapshot);
     if (eventText(t.kind) == "comment" && QString::number(t.session) == m_session)
         emit archiveCommentSaveChanged(m_tasks.value(t.id));
     if (firstSuccess && !t.open_path.empty()) {
@@ -3273,7 +3425,7 @@ void BrowserController::receive(const xdzip::reader::Event &event) {
     if (event.kind == EventKind::RuntimeFault) {
         setNativeDragActive(false);
         m_admissionRetry.stop();
-        m_waiting.reset();
+        clearWaiting();
         m_faulted = true;
         m_openCancellation = OpenCancellation::None;
         m_cancelledOpenSession = 0;
@@ -3323,6 +3475,12 @@ void BrowserController::receive(const xdzip::reader::Event &event) {
         return;
     if (event.kind == EventKind::TaskAccepted) {
         m_result.taskId = QString::number(event.task.id);
+        if (!m_result.preparingTask.isEmpty() && !m_tasks.contains(event.task.id)) {
+            auto pending = m_result.preparingTask;
+            pending.insert("id", m_result.taskId);
+            pending.insert("ticket", m_result.ticket);
+            m_tasks.insert(event.task.id, pending);
+        }
         if (!event.image_pages.empty() && m_result.entryView && m_result.entryView->document) {
             auto *doc = m_result.entryView->document.data();
             for (const auto &page : event.image_pages) {

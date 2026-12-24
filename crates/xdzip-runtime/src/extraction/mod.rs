@@ -173,6 +173,10 @@ pub enum Status {
     Preparing,
     /// Decoding a verified admitted file.
     Running,
+    /// A pause is requested but the worker has not reached a safe boundary yet.
+    Pausing,
+    /// The worker is parked at a progress checkpoint, retaining its serial slot.
+    Paused,
     /// Re-reading a complete private archive before whole-file publication.
     Verifying,
     /// Awaiting an explicit conflict response.
@@ -199,6 +203,8 @@ impl Status {
             Self::Queued => "queued",
             Self::Preparing => "preparing",
             Self::Running => "running",
+            Self::Pausing => "pausing",
+            Self::Paused => "paused",
             Self::Verifying => "verifying",
             Self::Waiting => "waiting",
             Self::WaitingPassword => "waiting_password",
@@ -388,6 +394,18 @@ pub struct Snapshot {
     pub output_parts: u64,
 }
 impl Snapshot {
+    /// Only in-process streams can park without violating worker timeouts.
+    pub fn can_pause(&self) -> bool {
+        self.status == Status::Running
+            && matches!(
+                self.kind,
+                TaskKind::Extract | TaskKind::Create | TaskKind::Check
+            )
+            && xdzip_codec_api::registry::formats()
+                .iter()
+                .any(|f| f.label == self.format && f.worker_id.is_none())
+    }
+
     /// Physical records still pending in this session, independent of display history.
     pub fn retry_count(&self) -> u64 {
         self.retry.as_ref().map_or(0, |r| r.remaining() as u64)

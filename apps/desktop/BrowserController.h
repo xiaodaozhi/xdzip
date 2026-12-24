@@ -241,8 +241,7 @@ class BrowserController : public QObject {
     bool queryAvailable() const {
         return m_ready && !archiveMutationPending() && !m_closing &&
                m_result.kind != RequestKind::Nested && m_result.kind != RequestKind::Preflight &&
-               m_result.kind != RequestKind::CloseSession && !m_result.isExtractionTask() &&
-               m_result.kind != RequestKind::ArchiveCheck &&
+               m_result.kind != RequestKind::CloseSession && !taskStarting() &&
                m_result.kind != RequestKind::CheckTarget;
     }
     bool taskStarting() const {
@@ -426,6 +425,8 @@ class BrowserController : public QObject {
                                      int conflict, bool allowHighRatio, bool openAfter,
                                      int shellLayout = 0, const QVariantMap &rules = {});
     Q_INVOKABLE void startArchiveTest();
+    Q_INVOKABLE void moveQueuedTask(const QString &id, int step);
+    Q_INVOKABLE void setTaskPaused(const QString &id, bool paused);
     Q_INVOKABLE void cancelTask(const QString &id);
     Q_INVOKABLE bool decideTask(const QString &id, const QString &prompt, int policy, bool all);
     Q_INVOKABLE bool submitPassword(const QString &id, const QString &prompt,
@@ -480,6 +481,7 @@ class BrowserController : public QObject {
     void preflightReady();
     void extractionChanged();
     void extractionReady();
+    void taskQueued(const QString &id);
     void extractionStarted(const QString &task);
     void creationStarted(const QString &task);
     void updateStarted(const QString &task);
@@ -579,6 +581,8 @@ class BrowserController : public QObject {
         std::optional<QuickExtraction> quickExtraction;
         QStringList previewPaths;
         QVariantList inputInfo;
+        QString ticket;
+        QVariantMap preparingTask;
         QString taskId;
         quint64 observedTask = 0;
         quint64 taskSession = 0;
@@ -717,6 +721,10 @@ class BrowserController : public QObject {
     void submitQuery(xdzip::reader::Command command, QueryState criteria);
     void submitPrepared(xdzip::reader::Command command, Result result);
     void attemptSubmission();
+    bool acquireTaskSlot();
+    void clearWaiting();
+    static void refreshQueue();
+    QVariantMap m_queuedTask;
     bool m_busy = false;
     bool m_ready = false;
     bool m_browsingDetached = false;

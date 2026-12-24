@@ -20,6 +20,7 @@
 #include <QTimer>
 #include <QUuid>
 #include <algorithm>
+#include <limits>
 #include <utility>
 #ifdef Q_OS_MACOS
 void integrateMacTitlebar(QQuickWindow *window);
@@ -748,6 +749,13 @@ QVariantList ApplicationSessions::tasks() const {
                 result.append(task);
             }
         }
+    const auto rank = [](const QVariant &item) {
+        const auto task = item.toMap();
+        return task.value("terminal").toBool() ? std::numeric_limits<int>::max()
+                                               : task.value("position").toInt();
+    };
+    std::stable_sort(result.begin(), result.end(),
+                     [&](const auto &a, const auto &b) { return rank(a) < rank(b); });
     return result;
 }
 int ApplicationSessions::activeTaskCount() const {

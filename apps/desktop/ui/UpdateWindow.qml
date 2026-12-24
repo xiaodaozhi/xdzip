@@ -98,7 +98,7 @@ OperationWindow {
                                 Layout.preferredWidth: Theme.operationControlSelectIndicatorSize
                                 Layout.preferredHeight: Theme.operationControlSelectIndicatorSize
                             }
-                            Text {
+                            OperationPathText {
                                 objectName: "copySourceName"
                                 Layout.fillWidth: true
                                 text: root.copying ? root.copyDraft.title : ""
@@ -107,7 +107,6 @@ OperationWindow {
                                 font.bold: true
                                 color: Theme.text
                                 textFormat: Text.PlainText
-                                wrapMode: Text.WrapAnywhere
                             }
                             CommandMenuTag {
                                 text: root.copying ? qsTrId("convert.count").arg(root.copyDraft.count) : ""
@@ -170,14 +169,13 @@ OperationWindow {
                                             Layout.preferredWidth: Theme.operationControlSelectIndicatorSize
                                             Layout.preferredHeight: Theme.operationControlSelectIndicatorSize
                                         }
-                                        Text {
+                                        OperationPathText {
                                             id: archiveName
                                             objectName: "updateArchiveName"
                                             Layout.fillWidth: true
                                             text: root.archiveLabel
                                             font.family: Theme.userDataFontFamily
                                             textFormat: Text.PlainText
-                                            wrapMode: Text.WrapAnywhere
                                             font.pixelSize: Theme.operationCreateBodySize
                                             color: Theme.text
                                             Accessible.name: qsTrId("update.archive") + ": " + text
@@ -205,14 +203,13 @@ OperationWindow {
                                             Layout.preferredWidth: Theme.operationControlSelectIndicatorSize
                                             Layout.preferredHeight: Theme.operationControlSelectIndicatorSize
                                         }
-                                        Text {
+                                        OperationPathText {
                                             id: directoryName
                                             objectName: "updateDirectoryName"
                                             Layout.fillWidth: true
                                             text: root.targetLabel
                                             font.family: root.targetDirectory.length ? Theme.userDataFontFamily : Theme.uiFontFamily
                                             textFormat: Text.PlainText
-                                            wrapMode: Text.WrapAnywhere
                                             font.pixelSize: Theme.operationCreateBodySize
                                             color: Theme.text
                                             Accessible.name: qsTrId("update.destination") + ": " + text

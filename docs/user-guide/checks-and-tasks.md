@@ -16,6 +16,8 @@ Open the task menu to return to work in progress or view results. Closing an arc
 
 Choose **Cancel** in the task window to request a stop. Wait until the task reports its final state. Files already committed can remain. Expand the result details to distinguish completed, skipped and unfinished items, then use the displayed counts and reasons when deciding what to retry. Clearing finished history removes its task entries and keeps files on disk. [Task window behavior](../ux/task-windows.md)
 
+Open a waiting task in the task menu to see its position and why it is waiting. Move it up or down, or cancel it before it starts. When Pause is available, the current task stops at the next safe checkpoint and keeps its place. Choose Resume or cancel it to let later tasks proceed. Remaining time appears only when the total is known and enough progress has been measured.
+
 ## Retry an extraction
 
 After an extraction fails or is cancelled, keep the archive open. In the result window, choose **Retry** to continue at the original destination or **Change folder** first. Only unfinished entries are retried. Completed and skipped entries stay where they are. For a batch, only failed archives are retried.

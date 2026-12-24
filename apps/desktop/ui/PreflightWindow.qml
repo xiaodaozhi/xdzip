@@ -135,7 +135,7 @@ OperationWindow {
                                     Layout.preferredWidth: Theme.mainViewIconSize
                                     Layout.preferredHeight: Theme.mainViewIconSize
                                 }
-                                Text {
+                                OperationPathText {
                                     Layout.fillWidth: true
                                     id: targetPath
                                     text: root.report.target || ""
@@ -144,12 +144,6 @@ OperationWindow {
                                     font.pixelSize: Theme.preflightBodySize
                                     elide: Text.ElideMiddle
                                     color: Theme.text
-                                    HoverHandler { id: locationHover }
-                                    CommandTooltip {
-                                        requested: locationHover.hovered && targetPath.truncated
-                                        userData: true
-                                        text: targetPath.text
-                                    }
                                 }
                             }
                             Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.operationCardBorder }
@@ -264,7 +258,8 @@ OperationWindow {
                                     requested: hover.hovered && (row.indent > 0 || row.renamed || fileLabel.truncated || oldLabel.truncated)
                                     userData: true
                                     deferMeasurement: true
-                                    text: (row.modelData.source && row.modelData.source !== row.modelData.path ? row.modelData.source + "\n" : "") + row.modelData.path
+                                    singleLine: true
+                                    text: (row.modelData.source && row.modelData.source !== row.modelData.path ? row.modelData.source + qsTrId("common.separator") : "") + row.modelData.path
                                 }
                                 Rectangle {
                                     visible: row.index > 0
@@ -317,6 +312,7 @@ OperationWindow {
                                                 font.family: Theme.userDataFontFamily
                                                 font.pixelSize: Theme.preflightBodySize
                                                 textFormat: Text.PlainText
+                                                maximumLineCount: 1
                                                 elide: Text.ElideMiddle
                                                 color: Theme.textSecondary
                                             }
@@ -336,6 +332,7 @@ OperationWindow {
                                                 font.pixelSize: Theme.preflightBodySize
                                                 font.bold: row.modelData.directory
                                                 color: row.renamed ? Theme.accentInk : Theme.text
+                                                maximumLineCount: 1
                                                 elide: Text.ElideMiddle
                                             }
                                         }

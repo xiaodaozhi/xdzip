@@ -20,6 +20,8 @@ Ouvrez le menu des tâches pour revenir à une tâche en cours ou consulter ses 
 
 Choisissez **Annuler** dans la fenêtre de la tâche pour demander l’arrêt et attendez l’état final. Les fichiers déjà enregistrés peuvent rester en place. Développez les détails du résultat pour distinguer les éléments terminés, ignorés et inachevés. Consultez les nombres et les raisons affichés avant de décider quoi réessayer. Effacer l’historique des tâches terminées retire les entrées de tâches et conserve les fichiers sur le disque. [Fenêtre de tâche](../ux/task-windows.md)
 
+Ouvrez une tâche en attente dans le menu des tâches pour connaître sa position et le motif de l’attente. Vous pouvez la monter, la descendre ou l’annuler avant son démarrage. La suspension prend effet au prochain point sûr. Les autres tâches attendent la reprise ou l’annulation. Le temps restant s’affiche quand le total est connu et la progression suffisante.
+
 ## Reprendre une extraction
 
 Après un échec ou une annulation, gardez l’archive ouverte. Dans la fenêtre de résultat, choisissez **Réessayer** ou d’abord **Changer de dossier**. Seuls les éléments inachevés sont repris. Les fichiers enregistrés restent en place et les éléments ignorés restent exclus. Pour un lot, seules les archives en échec sont reprises.

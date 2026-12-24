@@ -20,6 +20,8 @@ Abre el menú de tareas para volver a una operación en curso o consultar sus re
 
 Elige **Cancelar** en la ventana de la tarea para solicitar la detención. Espera a que llegue al estado final. Los archivos que ya se hayan guardado de forma definitiva pueden permanecer en el destino. Amplía los detalles para distinguir elementos completados, omitidos y pendientes. Consulta las cantidades y los motivos antes de decidir qué repetir. Borrar el historial de tareas completadas elimina sus entradas y conserva los archivos en el disco. [Ventana de tareas](../ux/task-windows.md)
 
+Abre una tarea en espera en el menú de tareas para ver su posición y el motivo. Puedes subirla, bajarla o cancelarla antes de que empiece. La pausa se aplica en el siguiente punto seguro. Las demás tareas esperan hasta que reanudes o canceles la actual. El tiempo restante aparece cuando se conoce el total y se ha medido suficiente progreso.
+
 ## Reintentar una extracción
 
 Si la extracción falla o se cancela, mantén abierto el archivo comprimido. En el resultado, elige **Reintentar** o primero **Cambiar carpeta**. Solo se procesan los elementos pendientes. Los archivos guardados no se mueven y los omitidos siguen excluidos. En un lote solo se reintentan los archivos comprimidos que fallaron.

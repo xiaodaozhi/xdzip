@@ -32,7 +32,7 @@ While a task is running, Current file occupies one line and elides in the middle
 
 The status-bar button counts retained task rows across the application. The active count is separate and drives the tooltip and exit policy. Per-controller history is pruned when it exceeds 64 by dropping eligible terminal records. A task uses its session UUID and task ID when reopened, including after its browsing page has closed.
 
-Task discovery retains entry identity by task ID. Progress and state update in place without rebuilding the list or interrupting hover, highlight or keyboard focus. New tasks and history eviction insert or remove only affected entries, preserving the identity and selection of others. Sort remains descending by task ID; mouse or keyboard activation always reopens the matching ID. The QML data model is only a UI projection of task history and changes no snapshot, cancellation, commit, terminal or exit-barrier semantics.
+Task discovery retains entry identity by task ID. Progress and state update in place without rebuilding the list or interrupting hover, highlight or keyboard focus. New tasks and history eviction insert or remove only affected entries, preserving the identity and selection of others. The global menu lists active work first, then queued tasks in execution order, followed by results. Mouse or keyboard activation always reopens the matching ID. The QML data model is only a UI projection of task history and changes no snapshot, cancellation, commit, terminal or exit-barrier semantics.
 
 This update does not change existing window/menu layouts, logical units or visual states. Runtime verification still covers stationary hover, keyboard navigation, in-place state updates, task addition and history eviction.
 

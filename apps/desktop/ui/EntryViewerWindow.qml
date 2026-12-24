@@ -570,7 +570,7 @@ Window {
                                                      : Theme.titlebarWordmarkHeight
                         }
                     }
-                    Text {
+                    OperationPathText {
                         Layout.fillWidth: true
                         Layout.leftMargin: Theme.mainToolbarContentGap
                         text: root.document.filename
@@ -828,7 +828,7 @@ Window {
                     anchors.fill: parent
                     anchors.leftMargin: Theme.mainStatusbarHorizontalInset
                     anchors.rightMargin: anchors.leftMargin
-                    Text {
+                    OperationPathText {
                         id: locationLabel
                         Layout.fillWidth: true
                         text: root.document.location; textFormat: Text.PlainText
@@ -1601,6 +1601,7 @@ Window {
                             Accessible.onPressAction: root.document.goToImage(page)
                             CommandTooltip {
                                 requested: thumbHover.hovered
+                                singleLine: true
                                 text: root.document.pageName(thumb.page)
                             }
                         }

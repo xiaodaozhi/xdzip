@@ -20,6 +20,8 @@ Einige Archive lassen sich nicht prüfen. Ein ZIP-Archiv mit Index auf der Festp
 
 Wählen Sie im Aufgabenfenster **Abbrechen**, um einen Stopp anzufordern, und warten Sie auf den Endstatus. Bereits endgültig gespeicherte Dateien können erhalten bleiben. Klappen Sie die Ergebnisdetails auf, um abgeschlossene, übersprungene und noch nicht fertiggestellte Einträge zu unterscheiden. Entscheiden Sie anhand der Anzahlen und Ursachen, was Sie erneut ausführen möchten. Das Löschen des Verlaufs abgeschlossener Aufgaben entfernt deren Aufgabeneinträge. Die Dateien bleiben auf der Festplatte. [Aufgabenfenster](../ux/task-windows.md)
 
+Öffnen Sie eine wartende Aufgabe im Aufgabenmenü, um Position und Grund zu sehen. Verschieben Sie sie nach oben oder unten oder brechen Sie sie vor dem Start ab. Eine Pause greift am nächsten sicheren Punkt. Weitere Aufgaben warten, bis Sie fortsetzen oder abbrechen. Eine Restzeit erscheint erst bei bekannter Gesamtmenge und ausreichendem Fortschritt.
+
 ## Entpacken wiederholen
 
 Lassen Sie das Archiv nach einem Fehler oder Abbruch geöffnet. Wählen Sie im Ergebnisfenster **Wiederholen** oder zuerst **Ordner ändern**. Nur offene Einträge werden erneut verarbeitet. Bereits gespeicherte Dateien bleiben am bisherigen Ort, übersprungene Einträge bleiben ausgelassen. Bei Stapeln werden nur fehlgeschlagene Archive wiederholt.

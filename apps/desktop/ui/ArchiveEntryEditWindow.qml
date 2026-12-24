@@ -9,6 +9,7 @@ OperationConfirmationWindow {
     property var intent: ({})
     readonly property string token: intent.token || ""
     readonly property bool renaming: Boolean(intent.rename)
+    readonly property bool escapeClosesFocusedWindow: !renaming
     readonly property string originalName: intent.name || ""
     readonly property ArchiveNameEditor nameEditor: extraItem as ArchiveNameEditor
     readonly property string proposedName: renaming && nameEditor ? nameEditor.name : ""
@@ -20,12 +21,12 @@ OperationConfirmationWindow {
         if (renaming || !token)
             return "";
         const count = Number(intent.count);
-        const question = count === 1 ? qsTrId("entry.edit.deleteOne").arg(originalName)
+        const question = count === 1 ? qsTrId("entry.edit.deleteOne")
                                      : qsTrId("entry.edit.deleteMany", count);
         return intent.includesDirectory ? question + "\n" + qsTrId("entry.edit.deleteDescendants")
                                         : question;
     }
-    messageUserData: !renaming
+    itemPath: !renaming && Number(intent.count) === 1 ? originalName : ""
     extraContent: renaming ? nameContent : null
 
     function configure(value: var) {

@@ -19,6 +19,8 @@ ShellBatchController::ShellBatchController(QObject *parent) : QObject(parent), m
     connect(&m_reader, &BrowserController::extractionChanged, this,
             &ShellBatchController::schedule);
     connect(&m_reader, &BrowserController::tasksChanged, this, &ShellBatchController::schedule);
+    // A queue ticket can present the waiting view but cannot complete a batch item.
+    connect(&m_reader, &BrowserController::taskQueued, this, &ShellBatchController::showTask);
     connect(&m_reader, &BrowserController::creationStarted, this, &ShellBatchController::accepted);
     connect(&m_reader, &BrowserController::extractionStarted, this,
             &ShellBatchController::accepted);

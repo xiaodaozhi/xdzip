@@ -29,7 +29,7 @@ Rectangle {
             RowLayout {
                 Layout.fillWidth: true
                 spacing: Theme.mainToolbarContentGap
-                Text {
+                OperationPathText {
                     visible: text.length > 0
                     Layout.maximumWidth: labels.width * 0.42
                     text: root.entry.originalName || ""
@@ -45,7 +45,7 @@ Rectangle {
                     Layout.preferredHeight: Theme.mainViewIconSize
                     source: "qrc:/xdzip/assets/" + (Theme.dark ? "dark/" : "light/") + "arrow-right.png"
                 }
-                Text {
+                OperationPathText {
                     Layout.fillWidth: true; text: root.entry.name
                     font.family: Theme.userDataFontFamily
                     textFormat: Text.PlainText; elide: Text.ElideMiddle

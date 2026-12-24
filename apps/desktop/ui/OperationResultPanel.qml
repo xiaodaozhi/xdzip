@@ -178,7 +178,7 @@ ColumnLayout {
                     UiIcon { source: AssetLibrary.fileIcon("", true, false); Layout.preferredWidth: 28; Layout.preferredHeight: 28 }
                     ColumnLayout {
                         Layout.fillWidth: true; spacing: 3
-                        Text { Layout.fillWidth: true; text: DiskPaths.toNativeSeparators(root.task.target || ""); textFormat: Text.PlainText; elide: Text.ElideMiddle; font.family: Theme.userDataFontFamily; font.pixelSize: Math.round(Theme.operationResultBodySize); color: Theme.text }
+                        OperationPathText { Layout.fillWidth: true; text: DiskPaths.toNativeSeparators(root.task.target || ""); textFormat: Text.PlainText; elide: Text.ElideMiddle; font.family: Theme.userDataFontFamily; font.pixelSize: Math.round(Theme.operationResultBodySize); color: Theme.text }
                         Text {
                             objectName: "resultSavedCaption"
                             Layout.fillWidth: true; wrapMode: Text.Wrap
@@ -206,7 +206,7 @@ ColumnLayout {
                         color: Theme.text
                         wrapMode: Text.Wrap
                     }
-                    Text {
+                    OperationPathText {
                         id: destinationLabel
                         objectName: "retryDestination"
                         Layout.fillWidth: true
@@ -216,12 +216,6 @@ ColumnLayout {
                         font.family: root.retryTarget ? Theme.userDataFontFamily : Theme.uiFontFamily
                         font.pixelSize: Math.round(Theme.operationResultNoteSize)
                         color: Theme.textSecondary
-                        HoverHandler { id: locationHover }
-                        CommandTooltip {
-                            userData: true
-                            requested: locationHover.hovered && destinationLabel.truncated
-                            text: destinationLabel.text
-                        }
                     }
                 }
                 OperationButton {

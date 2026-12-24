@@ -188,9 +188,32 @@ impl Shared {
         // At most 32 tasks, bounded 128-record display history (1024-byte names).
         // Arc-backed records are shared by latest/pending snapshots; chunks do
         // not append events or history. No secret ever enters a snapshot.
-        state.tasks.latest.insert(snapshot.id, snapshot.clone());
-        state.tasks.pending.insert(snapshot.id, snapshot);
+        let id = snapshot.id;
+        let park = state
+            .tasks
+            .latest
+            .get(&id)
+            .is_some_and(|s| s.status == Status::Pausing)
+            && snapshot.can_pause();
+        if park {
+            snapshot.status = Status::Paused;
+        }
+        state.tasks.latest.insert(id, snapshot.clone());
+        state.tasks.pending.insert(id, snapshot);
         self.changed.notify_all();
+        // Only the task worker parks here. The condvar releases the state lock,
+        // leaving browsing, prompt responses, cancellation and shutdown live.
+        while park
+            && state.shutdown.is_none()
+            && state.receiver_alive
+            && state
+                .tasks
+                .latest
+                .get(&id)
+                .is_some_and(|s| s.status == Status::Paused)
+        {
+            state = self.changed.wait(state).expect("runtime mutex poisoned");
+        }
     }
 }
 pub(super) fn worker(shared: Arc<Shared>) {
@@ -260,6 +283,25 @@ impl Client {
     /// finished. It never deletes data; the normal grace-period sweep owns cleanup.
     pub fn release_export(&self, id: u64) -> bool {
         self.0.lock().tasks.export_leases.remove(&id).is_some()
+    }
+
+    /// Request a pause at the next running checkpoint, or release a parked worker.
+    /// A change of phase before the checkpoint supersedes a pending request.
+    pub fn set_task_paused(&self, id: u64, paused: bool) -> Result<(), Rejection> {
+        let mut state = self.0.lock();
+        if state.shutdown.is_some() || !state.receiver_alive {
+            return Err(Rejection::Closed);
+        }
+        let current = state.tasks.latest.get_mut(&id).ok_or(Rejection::Invalid)?;
+        current.status = match (paused, current.status) {
+            (true, _) if current.can_pause() => Status::Pausing,
+            (false, Status::Pausing | Status::Paused) => Status::Running,
+            _ => return Err(Rejection::Invalid),
+        };
+        let update = current.clone();
+        state.tasks.pending.insert(id, update);
+        self.0.changed.notify_all();
+        Ok(())
     }
 
     /// Independent task cancellation; accepted tasks survive closing their source session.
@@ -337,6 +379,93 @@ mod tests {
         }
     }
     #[test]
+    fn pause_keeps_committed_files_and_wakes_for_resume_cancel_and_shutdown() {
+        for action in ["resume", "cancel", "shutdown"] {
+            let target =
+                std::env::temp_dir().join(format!("xdzip-park-{action}-{}", std::process::id()));
+            std::fs::create_dir(&target).unwrap();
+            let shared = Arc::new(Shared {
+                state: Mutex::new(State::default()),
+                changed: Condvar::new(),
+                admission_closed: AtomicBool::new(false),
+            });
+            let client = Arc::new(Client(shared.clone(), Weak::new()));
+            let input =
+                Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/extract/tree.zip");
+            let archive = Archive::open(&input, &Cancellation::default()).unwrap();
+            let options = extraction::Options {
+                target: target.to_string_lossy().into(),
+                all: true,
+                selected: vec![],
+                directory: String::new(),
+                create_folder: false,
+                shell_layout: 0,
+                conflict: ConflictPolicy::Ask,
+                allow_high_ratio: false,
+            };
+            let job = archive
+                .extraction_job(options, &Cancellation::default())
+                .unwrap();
+            let id = shared.enqueue_task(1, Job::Extract(job)).unwrap();
+            assert!(client.set_task_paused(id, true).is_err());
+            let (_, job, control) = shared.lock().tasks.jobs.pop_front().unwrap();
+            let worker = shared.clone();
+            let requester = client.clone();
+            let handle = thread::spawn(move || {
+                let mut requested = false;
+                job.run(id, &control, &mut |s| {
+                    // Force the request between two checkpoints, independent of disk speed.
+                    if !requested && s.committed_files == 1 && s.can_pause() {
+                        worker.publish_task(s.clone());
+                        requester.set_task_paused(id, true).unwrap();
+                        requested = true;
+                    }
+                    worker.publish_task(s);
+                });
+            });
+            let (state, timeout) = shared
+                .changed
+                .wait_timeout_while(shared.lock(), Duration::from_secs(10), |state| {
+                    state.tasks.latest[&id].status != Status::Paused
+                })
+                .unwrap();
+            let checkpoint = state.tasks.latest[&id].clone();
+            drop(state);
+            assert!(!timeout.timed_out(), "{checkpoint:?}");
+            assert_eq!(checkpoint.committed_files, 1);
+            assert!(client.set_task_paused(id, true).is_err());
+            match action {
+                "resume" => client.set_task_paused(id, false).unwrap(),
+                "cancel" => client.cancel_task(id).unwrap(),
+                _ => {
+                    client.shutdown();
+                }
+            }
+            handle.join().unwrap();
+            let result = shared.lock().tasks.latest[&id].clone();
+            let resumed = action == "resume";
+            assert_eq!(
+                result.status,
+                if resumed {
+                    Status::Succeeded
+                } else {
+                    Status::Cancelled
+                }
+            );
+            assert_eq!(result.committed_files, if resumed { 3 } else { 1 });
+            assert!(target.join("照片/说明.txt").is_file());
+            assert_eq!(target.join("data.bin").exists(), resumed);
+            assert!(!result.cleanup_warning);
+            assert_eq!(
+                std::fs::read_dir(&target).unwrap().count(),
+                if resumed { 3 } else { 1 }
+            );
+            assert!(client.set_task_paused(id, false).is_err());
+            std::fs::remove_dir_all(target).unwrap();
+        }
+    }
+
+    #[test]
     fn waiting_task_allows_browsing_and_session_close_then_shutdown_wakes_prompt() {
         let target =
             std::env::temp_dir().join(format!("xdzip-task-service-{}", std::process::id()));
@@ -397,6 +526,7 @@ mod tests {
                 _ => {}
             }
         }
+        assert!(client.set_task_paused(task, true).is_err());
         let close = submit(&client, || Command::CloseSession(session));
         loop {
             let e = rx.recv_timeout(Duration::from_secs(5)).unwrap();

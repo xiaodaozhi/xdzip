@@ -158,7 +158,7 @@ OperationWindow {
                         color: Theme.textSecondary
                         wrapMode: Text.Wrap
                     }
-                    Text {
+                    OperationPathText {
                         objectName: "passwordFileName"
                         Layout.fillWidth: true
                         text: root.prompt.name || ""
@@ -169,7 +169,6 @@ OperationWindow {
                         lineHeightMode: Text.FixedHeight
                         Layout.preferredHeight: Math.max(1, lineCount) * lineHeight
                         color: Theme.text
-                        wrapMode: Text.WrapAnywhere
                     }
                     ColumnLayout {
                         Layout.fillWidth: true

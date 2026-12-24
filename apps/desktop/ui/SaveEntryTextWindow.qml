@@ -10,8 +10,8 @@ OperationConfirmationWindow {
     signal decided(int choice)
     title: qsTrId("entryView.confirm")
     heading: qsTrId("entryView.confirmHeading")
-    message: qsTrId("entryView.confirmMessage").arg(archiveLocation)
-    messageUserData: true
+    itemPath: archiveLocation
+    message: qsTrId("entryView.confirmMessage")
     function ask() {
         decisionMade = false;
         present();

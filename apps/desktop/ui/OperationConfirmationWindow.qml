@@ -8,7 +8,7 @@ OperationWindow {
     id: root
     property string heading: ""
     property string message: ""
-    property bool messageUserData: false
+    property string itemPath: ""
     property Component extraContent
     readonly property alias extraItem: extraLoader.item
     property real availableClientHeight: Screen.desktopAvailableHeight - Theme.confirmationScreenMargin
@@ -53,6 +53,15 @@ OperationWindow {
                         color: Theme.text
                         wrapMode: Text.Wrap
                     }
+                    OperationPathText {
+                        objectName: "confirmationPath"
+                        visible: text.length > 0
+                        Layout.fillWidth: true
+                        text: root.itemPath
+                        font.pixelSize: Theme.confirmationBodySize
+                        font.family: Theme.userDataFontFamily
+                        color: Theme.text
+                    }
                     Text {
                         id: messageLabel
                         visible: text.length > 0
@@ -60,7 +69,7 @@ OperationWindow {
                         text: root.message
                         textFormat: Text.PlainText
                         font.pixelSize: Theme.confirmationBodySize
-                        font.family: root.messageUserData ? Theme.userDataFontFamily : Theme.uiFontFamily
+                        font.family: Theme.uiFontFamily
                         color: Theme.textSecondary
                         wrapMode: Text.Wrap
                     }

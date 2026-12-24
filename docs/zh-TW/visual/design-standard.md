@@ -4,6 +4,8 @@
 
 [English](../../visual/design-standard.md) | [简体中文](../../zh-CN/visual/design-standard.md) | 繁體中文 | [日本語](../../ja-JP/visual/design-standard.md) | [한국어](../../ko-KR/visual/design-standard.md) | [Français](../../fr-FR/visual/design-standard.md) | [Deutsch](../../de-DE/visual/design-standard.md) | [Español](../../es-ES/visual/design-standard.md) | [Português (Brasil)](../../pt-BR/visual/design-standard.md) | [Русский](../../ru-RU/visual/design-standard.md)
 
+對話方塊中的唯讀路徑和檔名一律以單行顯示。較長時省略中間部分並保留兩端，輔助功能可讀取完整值。警告文字與路徑分開顯示，允許換行。
+
 任務路徑與結果摘要修訂將進行中的“當前檔案”限制為單行、中間省略，保留完整純文字輔助功能名稱，路徑長度不改變卡片或視窗高度。普通解壓結果摘要僅含完整任務統計中的已提交檔案數，不依賴保留的明細記錄；壓縮結果摘要僅顯示“N 個檔案”，不顯示名稱或容量；普通壓縮使用 outputParts，批次壓縮使用成功任務數。批次壓縮結果不顯示卷組去重計數，批次解壓結果仍顯示該計數；可展開明細保留現有行為。邏輯尺寸、密度與大字號適配繼續沿用既有規範。
 
 本規範約束介面創作和 Qt 實現。尺寸換算以 [layout-scale.json](../../../specs/visual/layout-scale.json) 為準；顏色、共享控制元件和目錄樹分別以 [tokens.json](../../../specs/visual/tokens.json)、[controls.json](../../../specs/visual/controls.json)、[directory-tree.json](../../../specs/visual/directory-tree.json) 為準。原稿量測儲存在 [qt-main-reference.json](../../../specs/visual/qt-main-reference.json)，不以實現結果反向改寫原圖。

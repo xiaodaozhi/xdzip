@@ -126,9 +126,15 @@ QString text(const QString &command) {
     const auto translate = labels.value(command, nullptr);
     return translate ? translate() : QString{};
 }
+QString taskNumber(const QVariantMap &task) {
+    if (task.contains("position"))
+        return task.value("position").toString();
+    return task.value("backendId", task.value("id")).toString();
+}
 QString taskStateText(const QString &status) {
     static const QHash<QString, const char *> labels{
         {"queued", "ui.d6f766f2adf5"},     {"preparing", "ui.b53be09930f4"},
+        {"pausing", "tasks.pausing"},      {"paused", "tasks.paused"},
         {"running", "ui.dc9591e56d50"},    {"verifying", "ui.784f9b54ae2b"},
         {"waiting", "ui.8fb3a3261b43"},    {"waiting_password", "password.waiting"},
         {"committing", "ui.a1a1720d3eb5"}, {"cancelling", "ui.72eea71385de"},
@@ -661,9 +667,7 @@ void DesktopIntegration::syncActions() {
                         continue;
                     const auto state = taskStateText(task.value("status").toString());
                     item->setText(
-                        text("task").arg(text(taskActionKey(task)),
-                                         task.value("backendId", task.value("id")).toString(),
-                                         state) +
+                        text("task").arg(text(taskActionKey(task)), taskNumber(task), state) +
                         (m_sessions ? qtTrId("common.separator") + task.value("archive").toString()
                                     : QString{}));
                     item->setIcon(statusIcon(task.value("status").toString()));
@@ -693,8 +697,7 @@ void DesktopIntegration::rebuildTasks(QMenu *menu) {
         const auto task = value.toMap();
         const auto state = taskStateText(task.value("status").toString());
         auto *item = menu->addAction(
-            text("task").arg(text(taskActionKey(task)),
-                             task.value("backendId", task.value("id")).toString(), state) +
+            text("task").arg(text(taskActionKey(task)), taskNumber(task), state) +
             (m_sessions ? qtTrId("common.separator") + task.value("archive").toString()
                         : QString{}));
         item->setData(task.value("id"));

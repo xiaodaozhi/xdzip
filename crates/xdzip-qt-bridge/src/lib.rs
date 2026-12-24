@@ -165,6 +165,7 @@ mod ffi {
         format: String,
         creating: bool,
         total_known: bool,
+        can_pause: bool,
         id: u64,
         session: u64,
         status: String,
@@ -293,6 +294,7 @@ mod ffi {
             command: Command,
         ) -> Submission;
         fn cancel(self: &CommandClient, request_id: u64) -> Submission;
+        fn set_task_paused(self: &CommandClient, task: u64, paused: bool) -> bool;
         fn cancel_task(self: &CommandClient, task: u64) -> bool;
         fn release_export(self: &CommandClient, task: u64) -> bool;
         fn decide_task(self: &CommandClient, task: u64, prompt: u64, policy: u8, all: bool)
@@ -921,6 +923,10 @@ impl CommandClient {
     pub fn release_export(&self, task: u64) -> bool {
         self.0.release_export(task)
     }
+    /// Pass pause intent directly to the owning task lane.
+    pub fn set_task_paused(&self, task: u64, paused: bool) -> bool {
+        self.0.set_task_paused(task, paused).is_ok()
+    }
     /// Cancel a heavy task without queueing a normal command.
     pub fn cancel_task(&self, task: u64) -> bool {
         self.0.cancel_task(task).is_ok()
@@ -1263,6 +1269,7 @@ fn empty_task() -> ffi::TaskSnapshot {
         format: String::new(),
         creating: false,
         total_known: false,
+        can_pause: false,
         id: 0,
         session: 0,
         status: String::new(),
@@ -1307,6 +1314,7 @@ fn empty_task() -> ffi::TaskSnapshot {
     }
 }
 fn task_snapshot(s: xdzip_runtime::extraction::Snapshot) -> ffi::TaskSnapshot {
+    let can_pause = s.can_pause();
     let retry_count = s.retry_count();
     let prompt = s.prompt;
     let password = s.password_prompt;
@@ -1316,6 +1324,7 @@ fn task_snapshot(s: xdzip_runtime::extraction::Snapshot) -> ffi::TaskSnapshot {
         format: s.format.into(),
         creating: s.creating,
         total_known: s.total_known,
+        can_pause,
         id: s.id,
         session: s.session,
         status: s.status.code().into(),

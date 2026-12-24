@@ -2,6 +2,7 @@
   <qresource prefix="/xdzip">
     <file>ui/UiIcon.qml</file>
     <file>ui/OperationHeader.qml</file>
+    <file>ui/OperationPathText.qml</file>
     <file>ui/EntryViewerWindow.qml</file>
     <file>ui/EntryFindBar.qml</file>
     <file>ui/SaveEntryTextWindow.qml</file>

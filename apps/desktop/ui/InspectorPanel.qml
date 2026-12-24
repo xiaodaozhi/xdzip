@@ -20,7 +20,8 @@ Rectangle {
     signal previewCancelled
     property int selectionCount: 0
     required property var previewSelectionEntries
-    property bool showCloseAction: true
+    property bool standalone: false
+    readonly property bool showCloseAction: !standalone
     property bool canExtract: false
     property WallpaperView wallpaperBackdrop: null
     readonly property real previewTintOpacity: 1 - Theme.wallpaperArchiveExposure * Theme.wallpaperArchivePreviewExposure
@@ -349,14 +350,14 @@ Rectangle {
                     }
                 }
             }
-            Text {
+            OperationPathText {
                 objectName: "inspectorDetailTitle"
                 Layout.fillWidth: true
                 Layout.topMargin: Theme.mainUnits(14)
                 Layout.preferredHeight: Math.max(1, lineCount) * lineHeight
                 text: panel.selectionCount > 1 ? qsTrId("ui.aeb126abb448", Number(panel.selectionCount)) : panel.detail.name || qsTrId("ui.ce2a58ab4ccf")
                 textFormat: Text.PlainText
-                wrapMode: Text.WrapAnywhere
+                pathMode: panel.standalone && panel.selectionCount === 1 && Boolean(panel.detail.name)
                 verticalAlignment: Text.AlignVCenter
                 font.family: panel.selectionCount > 1 || panel.detail.name ? Theme.userDataFontFamily : Theme.uiFontFamily
                 font.pixelSize: Theme.mainDetailTitleSize

@@ -31,7 +31,10 @@ Item {
         target: root.controller
         function onTasksChanged() {
             const previous = root.taskSnapshot;
-            root.taskSnapshot = root.controller.tasks.find(t => t.id === root.activeTaskId) || {};
+            const next = root.controller.tasks.find(t => t.id === root.activeTaskId
+                || (t.ticket && t.ticket === root.activeTaskId));
+            if (next && next.id !== root.activeTaskId) root.activeTaskId = next.id;
+            root.taskSnapshot = next || {};
             if (root.activeTaskId.length && !root.taskSnapshot.id) { taskWindow.close(); root.activeTaskId = ""; }
             if (root.taskSnapshot.openAccepted && (!previous.openAccepted || previous.id !== root.taskSnapshot.id)) taskWindow.close();
             if (root.automaticPresentation && !root.presentationBlocked && root.controller.runtimeAvailable && !root.taskSnapshot.cancelRequested && root.taskSnapshot.status === "waiting" && root.taskSnapshot.promptId && !conflictWindow.visible)
@@ -41,6 +44,8 @@ Item {
     }
     function phaseLabel(status: string): string {
         return ({
+                pausing: qsTrId("tasks.pausing"),
+                paused: qsTrId("tasks.paused"),
                 queued: qsTrId("ui.03f07c12d5fa"),
                 preparing: qsTrId("ui.a1b9ba49c8a2"),
                 running: taskSnapshot.kind === "copy-entries" ? qsTrId("copyEntries.progress") : taskSnapshot.creating ? qsTrId("ui.f066ff44699e") : qsTrId("ui.8865f5103610"),
@@ -57,6 +62,8 @@ Item {
     }
     function taskStateLabel(status: string): string {
         return ({
+                pausing: qsTrId("tasks.pausing"),
+                paused: qsTrId("tasks.paused"),
                 queued: qsTrId("ui.d6f766f2adf5"),
                 preparing: qsTrId("ui.b53be09930f4"),
                 running: qsTrId("ui.dc9591e56d50"),
@@ -87,7 +94,7 @@ Item {
             : task.kind === "update" ? qsTrId("tasks.add")
             : ["export", "export-copy"].includes(task.kind) ? qsTrId("tasks.export")
             : task.creating ? qsTrId("ui.9a63e2cb4339") : qsTrId("ui.fb4b66729449");
-        return label.arg(task.backendId || task.id);
+        return label.arg(task.position || task.backendId || task.id);
     }
     function showTask(id: string) {
         const task = root.controller.tasks.find(t => t.id === id);
@@ -151,26 +158,25 @@ Item {
             return Math.min(.99, bytes ? Number(t.verifiedBytes || 0) / bytes : files ? Number(t.verifiedFiles || 0) / files : 0);
         return Math.min(.99, bytes ? Number(t.decodedBytes || 0) / bytes : files ? (Number(t.committedFiles || 0) + Number(t.skippedFiles || 0)) / files : 0);
     }
+    function rate(field: string): real {
+        const t = taskSnapshot;
+        const seconds = (Number(t.elapsedMs || 0) - Number(t.base_elapsedMs || 0)) / 1000;
+        const bytes = Number(t[field] || 0) - Number(t["base_" + field] || 0);
+        return seconds >= 2 && bytes > 0 ? bytes / seconds : 0;
+    }
     function averageSpeed(): string {
-        const seconds = Number(taskSnapshot.elapsedMs || 0) / 1000;
-        if (taskSnapshot.terminal && seconds < 2)
-            return "";
-        const processed = Number(taskSnapshot.kind === "check" ? taskSnapshot.readBytes || 0 : taskSnapshot.writtenBytes || 0);
-        return seconds >= 2 && processed > 0 ? formatSize(String(Math.round(processed / seconds))) + "/s" : qsTrId("ui.f4199761edc9");
+        if (taskStatus(taskSnapshot) !== "running") return "";
+        const speed = Math.round(rate(taskSnapshot.kind === "check" ? "readBytes" : "writtenBytes"));
+        return speed > 0 ? formatSize(String(speed)) + "/s" : qsTrId("ui.f4199761edc9");
     }
     function remainingTime(): string {
         const t = taskSnapshot;
-        const seconds = Number(t.elapsedMs || 0) / 1000;
-        if (t.kind === "check" && !t.totalKnown)
-            return "";
-        if (t.kind === "check") {
-            const verified = Number(t.verifiedBytes || 0);
-            return seconds >= 2 && verified > 0 && t.status === "running" ? qsTrId("ui.d6c40aaea130").arg(Math.ceil(Math.max(0, Number(t.declaredBytes || 0) - verified) / (verified / seconds))) : "";
-        }
-        const written = Number(t.creating ? t.decodedBytes || 0 : t.writtenBytes || 0);
-        if (seconds < 2 || !written || t.status !== "running")
-            return "";
-        return qsTrId("ui.d6c40aaea130").arg(Math.ceil(Math.max(0, Number(t.declaredBytes || 0) - Number(t.decodedBytes || 0)) / (written / seconds)));
+        if (!t.totalKnown || taskStatus(t) !== "running") return "";
+        const field = t.kind === "check" ? "verifiedBytes" : "decodedBytes";
+        const remaining = Number(t.declaredBytes || 0) - Number(t[field] || 0);
+        const speed = rate(field);
+        return remaining > 0 && speed > 0
+            ? qsTrId("ui.d6c40aaea130").arg(Math.ceil(remaining / speed)) : "";
     }
     function formatSize(value: string): string {
         if (!/^\d+$/.test(value))
@@ -228,6 +234,8 @@ Item {
         }
         speedSummary: root.averageSpeed()
         remainingSummary: root.remainingTime()
+        onMoveRequested: step => root.controller.moveQueuedTask(root.activeTaskId, step)
+        onPauseRequested: paused => root.controller.setTaskPaused(root.activeTaskId, paused)
         onCancelRequested: root.cancelCurrent()
         onOpenOutputRequested: {
             if (root.batchSnapshot && root.shellBatch) {

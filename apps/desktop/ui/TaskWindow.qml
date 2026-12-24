@@ -53,6 +53,10 @@ OperationWindow {
     onResultIdChanged: retryTarget = ""
     readonly property bool terminal: ["succeeded", "failed", "cancelled"].includes(taskStatus)
     readonly property bool largeType: Theme.fontScale > 1.35
+    readonly property bool paused: taskStatus === "paused" || taskStatus === "pausing"
+    readonly property bool inQueue: taskStatus === "queued" && Number(resultTask.position || 0) > 0
+    signal moveRequested(int step)
+    signal pauseRequested(bool paused)
     signal cancelRequested()
     signal openOutputRequested()
     signal conflictRequested()
@@ -62,7 +66,10 @@ OperationWindow {
         function onActiveFocusItemChanged() { root.revealFocus(scroll); }
     }
     readonly property alias timingHint: timingHint
-    readonly property string heading: operationKind === "copy-entries" ? (terminal ? qsTrId("copyEntries.result") : qsTrId("copyEntries.progress")) : operationKind === "convert" ? qsTrId("convert.archive") : entryEdit ? entryEditHeading : operationKind === "move" ? (terminal ? qsTrId("move.result") : qsTrId("move.progress")) : operationKind === "update" ? (terminal ? qsTrId("update.result") : qsTrId("update.progress")) : operationKind === "export" || operationKind === "export-copy" ? (terminal ? qsTrId("export.result") : qsTrId("export.preparing")) : checking ? taskStatus === "succeeded" ? qsTrId("ui.67ec0b18537f") : taskStatus === "failed" ? qsTrId("ui.b327e25dbc82") : taskStatus === "cancelled" ? qsTrId("ui.ce9bc029cc7e") : stopping ? qsTrId("ui.619dd70cb582") : taskStatus === "waiting_password" ? qsTrId("password.waiting") : taskStatus === "queued" ? qsTrId("ui.56bbef5868e7") : qsTrId("ui.2ef948f6a64e") : taskStatus === "succeeded" ? (creating ? qsTrId("ui.b58663721975") : qsTrId("ui.49e8128e1a96"))
+    readonly property string heading: inQueue ? qsTrId("ui.402ce5b3351f")
+        : taskStatus === "paused" ? qsTrId("tasks.paused")
+        : taskStatus === "pausing" ? qsTrId("tasks.pausing")
+        : operationKind === "copy-entries" ? (terminal ? qsTrId("copyEntries.result") : qsTrId("copyEntries.progress")) : operationKind === "convert" ? qsTrId("convert.archive") : entryEdit ? entryEditHeading : operationKind === "move" ? (terminal ? qsTrId("move.result") : qsTrId("move.progress")) : operationKind === "update" ? (terminal ? qsTrId("update.result") : qsTrId("update.progress")) : operationKind === "export" || operationKind === "export-copy" ? (terminal ? qsTrId("export.result") : qsTrId("export.preparing")) : checking ? taskStatus === "succeeded" ? qsTrId("ui.67ec0b18537f") : taskStatus === "failed" ? qsTrId("ui.b327e25dbc82") : taskStatus === "cancelled" ? qsTrId("ui.ce9bc029cc7e") : stopping ? qsTrId("ui.619dd70cb582") : taskStatus === "waiting_password" ? qsTrId("password.waiting") : taskStatus === "queued" ? qsTrId("ui.56bbef5868e7") : qsTrId("ui.2ef948f6a64e") : taskStatus === "succeeded" ? (creating ? qsTrId("ui.b58663721975") : qsTrId("ui.49e8128e1a96"))
         : taskStatus === "failed" ? (creating ? qsTrId("ui.b5926b78a037") : Number(resultTask.committedFiles || 0) > 0 ? qsTrId("ui.cf06124d3ffd") : qsTrId("ui.5bef0b169e84")) : taskStatus === "cancelled" ? qsTrId("ui.6f96c2add214")
         : taskStatus === "waiting" ? qsTrId("ui.00b405cb9dd9") : taskStatus === "waiting_password" ? qsTrId("password.waiting") : stopping ? qsTrId("ui.af48159f380f")
         : taskStatus === "queued" ? qsTrId("ui.402ce5b3351f") : taskStatus === "verifying" ? qsTrId("ui.ceecf5089636") : (creating ? qsTrId("ui.34ee864936c6") : qsTrId("ui.09eb6850c88c"))
@@ -96,13 +103,68 @@ OperationWindow {
                     Layout.bottomMargin: root.unit(12); spacing: root.unit(12)
                     TaskPathCard {
                         objectName: "taskDestinationCard"
+                        visible: !root.inQueue || root.destination.length > 0
                         density: root.density; Layout.fillWidth: true
-                        singleLine: root.checking
                         heading: root.checking ? qsTrId("ui.c0dbe7153a05") : root.creating ? qsTrId("ui.e31cccd7bba0") : qsTrId("ui.8d7e2c47b34e")
                         value: DiskPaths.toNativeSeparators(root.destination)
                         iconSource: "qrc:/xdzip/assets/folder.png"
                     }
                     Rectangle {
+                        objectName: "taskQueueCard"
+                        visible: root.inQueue
+                        Layout.fillWidth: true
+                        implicitHeight: queueContent.implicitHeight + root.unit(38)
+                        color: Theme.taskPanel
+                        border.color: Theme.taskBorder
+                        radius: Theme.controlRadius
+                        ColumnLayout {
+                            id: queueContent
+                            anchors.fill: parent
+                            anchors.margins: root.unit(19)
+                            spacing: root.unit(8)
+                            Text {
+                                objectName: "taskQueuePosition"
+                                Layout.fillWidth: true
+                                text: qsTrId("tasks.position").arg(root.resultTask.position || 0).arg(root.resultTask.queueSize || 0)
+                                textFormat: Text.PlainText
+                                wrapMode: Text.Wrap
+                                font.pixelSize: Math.round(root.unit(Theme.operationMetricValueSize))
+                                font.weight: Font.DemiBold
+                                color: Theme.text
+                            }
+                            Text {
+                                objectName: "taskQueueReason"
+                                Layout.fillWidth: true
+                                text: root.resultTask.blocker === "paused" ? qsTrId("tasks.waitPaused")
+                                    : root.resultTask.blocker === "waiting_password" ? qsTrId("tasks.waitPassword")
+                                    : root.resultTask.blocker === "waiting" ? qsTrId("tasks.waitConflict")
+                                    : qsTrId("tasks.waitTurn")
+                                textFormat: Text.PlainText
+                                wrapMode: Text.Wrap
+                                font.pixelSize: Math.round(root.unit(Theme.operationBodySize))
+                                color: Theme.textSecondary
+                            }
+                            RowLayout {
+                                visible: Number(root.resultTask.queueSize || 0) > 1
+                                Layout.topMargin: root.unit(8)
+                                spacing: root.unit(10)
+                                OperationButton {
+                                    objectName: "moveTaskUp"
+                                    text: qsTrId("tasks.up")
+                                    enabled: Number(root.resultTask.position || 0) > 1
+                                    onClicked: root.moveRequested(-1)
+                                }
+                                OperationButton {
+                                    objectName: "moveTaskDown"
+                                    text: qsTrId("tasks.down")
+                                    enabled: Number(root.resultTask.position || 0) < Number(root.resultTask.queueSize || 0)
+                                    onClicked: root.moveRequested(1)
+                                }
+                            }
+                        }
+                    }
+                    Rectangle {
+                        visible: !root.inQueue
                         Layout.fillWidth: true; implicitHeight: progressColumn.implicitHeight + root.unit(38)
                         color: Theme.taskPanel; border.color: Theme.taskBorder; radius: Theme.controlRadius
                         ColumnLayout {
@@ -202,8 +264,9 @@ OperationWindow {
                                 Text { Layout.fillWidth: true; Layout.preferredHeight: Math.max(1, lineCount) * lineHeight; lineHeight: Math.round(root.unit(Theme.operationProgressBodyLineHeight) * Theme.fontScale); lineHeightMode: Text.FixedHeight; objectName: "processedLabel"; text: root.processedSummary; textFormat: Text.PlainText; font.family: Theme.userDataFontFamily; font.pixelSize: Math.round(root.unit(Theme.operationBodySize)); color: Theme.textSecondary; wrapMode: Text.Wrap }
                                 Text { Layout.preferredHeight: lineHeight; lineHeight: Math.round(root.unit(Theme.operationProgressBodyLineHeight) * Theme.fontScale); lineHeightMode: Text.FixedHeight; text: root.fileCountSummary; textFormat: Text.PlainText; font.family: Theme.userDataFontFamily; font.pixelSize: Math.round(root.unit(Theme.operationBodySize)); color: Theme.textSecondary }
                             }
-                            Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.taskBorder }
+                            Rectangle { visible: !root.paused; Layout.fillWidth: true; implicitHeight: 1; color: Theme.taskBorder }
                             GridLayout {
+                                visible: !root.paused
                                 Layout.fillWidth: true; columns: root.largeType ? 1 : 5; columnSpacing: root.unit(18); rowSpacing: root.unit(12)
                                 TaskMetric { density: root.density; Layout.fillWidth: true; Layout.preferredWidth: 1; heading: root.checking ? qsTrId("ui.21e080cef726") : qsTrId("ui.725c2dd76eaa"); value: root.stopping ? "" : root.speedSummary; labelSize: Math.round(root.unit(Theme.operationMetricLabelSize)); valueSize: Math.round(root.unit(Theme.operationMetricValueSize)) }
                                 Rectangle { visible: !root.largeType; Layout.fillHeight: true; implicitWidth: 1; color: Theme.taskBorder }
@@ -215,17 +278,18 @@ OperationWindow {
                     }
                     TaskPathCard { density: root.density;
                         Layout.fillWidth: true; objectName: "currentFileCard"
-                        singleLine: !root.terminal
+                        visible: !root.inQueue
+                        summary: root.terminal
                         valueSize: Math.round(root.checking && root.terminal ? Theme.operationSupportFontSize : root.unit(Theme.operationPathFontSize))
                         heading: root.terminal ? root.checking ? qsTrId("ui.7c5569c38a3c") : qsTrId("ui.bb7ef73495dd") : qsTrId("ui.33e19add5200")
                         value: root.checking && root.terminal ? root.resultSummary : root.outcomeUncertain ? qsTrId("ui.e43731762133") : root.terminal ? root.resultSummary : root.currentFile
                         valueUserData: root.terminal ? root.resultSummary.length > 0 : !root.outcomeUncertain && root.currentFileUserData
                         iconSource: root.terminal ? "qrc:/xdzip/assets/" + (root.taskStatus === "succeeded" ? "success-large" : root.taskStatus === "cancelled" ? "cancelled-large" : "document-warning") + ".png" : AssetLibrary.fileIcon(root.currentFile, root.currentFile.endsWith("/"), false)
                     }
-                    Text { objectName: "checkFailureEntry"; Layout.fillWidth: true; visible: root.checking && root.terminal && root.taskStatus !== "succeeded" && !!root.currentFile; text: qsTrId("integrity.stoppedAt").arg(root.currentFile); textFormat: Text.PlainText; color: Theme.textSecondary; wrapMode: Text.Wrap; font.family: root.currentFileUserData ? Theme.userDataFontFamily : Theme.uiFontFamily; font.pixelSize: Math.round(root.unit(Theme.operationNoteSize)) }
+                    OperationPathText { objectName: "checkFailureEntry"; Layout.fillWidth: true; visible: root.checking && root.terminal && root.taskStatus !== "succeeded" && !!root.currentFile; text: qsTrId("integrity.stoppedAt").arg(root.currentFile); color: Theme.textSecondary; font.family: root.currentFileUserData ? Theme.userDataFontFamily : Theme.uiFontFamily; font.pixelSize: Math.round(root.unit(Theme.operationNoteSize)) }
                     Text { Layout.fillWidth: true; visible: !!root.errorSummary; text: root.errorSummary; textFormat: Text.PlainText; font.family: Theme.userDataFontFamily; color: Theme.menuDanger; wrapMode: Text.Wrap; font.pixelSize: Math.round(root.unit(Theme.operationNoteSize)) }
                     Text { Layout.fillWidth: true; visible: root.cleanupWarning; text: qsTrId("ui.6739af981bf5"); color: Theme.menuDanger; wrapMode: Text.Wrap; font.pixelSize: Math.round(root.unit(Theme.operationNoteSize)) }
-                    InfoRow { id: timingHint; Layout.fillWidth: true; text: qsTrId("ui.77ec1e1ef2e8"); labelSize: Math.round(root.unit(Theme.operationMetricLabelSize)); lineFactor: 1.4; iconSize: Theme.operationSupportIconSize }
+                    InfoRow { id: timingHint; visible: !root.inQueue && !root.paused; Layout.fillWidth: true; text: qsTrId("ui.77ec1e1ef2e8"); labelSize: Math.round(root.unit(Theme.operationMetricLabelSize)); lineFactor: 1.4; iconSize: Theme.operationSupportIconSize }
                 }
                 OperationResultPanel {
                     objectName: "taskResultPanel"
@@ -251,6 +315,9 @@ OperationWindow {
                     labelSize: Theme.operationSupportFontSize
                     iconSize: Theme.operationSupportIconSize
                     text: {
+                        if (root.inQueue) return "";
+                        if (root.paused)
+                            return qsTrId("tasks.holdsQueue");
                         if (root.checking) {
                             if (root.sampleData)
                                 return qsTrId("ui.13c5ccd127db");
@@ -291,6 +358,15 @@ OperationWindow {
                 text: qsTrId("retry.action")
                 primary: true
                 onClicked: root.retryRequested()
+            }
+            OperationFooterButton {
+                objectName: "pauseTaskButton"
+                visible: (root.taskStatus === "running" && root.resultTask.canPause === true)
+                    || root.taskStatus === "paused" || root.taskStatus === "pausing"
+                enabled: root.taskStatus !== "pausing"
+                primary: root.taskStatus === "paused"
+                text: primary ? qsTrId("tasks.resume") : qsTrId("tasks.pause")
+                onClicked: root.pauseRequested(root.taskStatus === "running")
             }
             OperationFooterButton {
                 objectName: "cancelButton"

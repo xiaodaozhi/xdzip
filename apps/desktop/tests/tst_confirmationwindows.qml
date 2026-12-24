@@ -6,6 +6,12 @@ Item {
     Window { id: ownerWindow; visible: true; width: 1024; height: 720 }
     Ui.QuitWindow { id: quit; owner: ownerWindow }
     Ui.RestartWindow { id: restart; owner: ownerWindow }
+    Ui.SaveEntryTextWindow {
+        id: save
+        owner: ownerWindow
+        archiveLocation: "project.zip / notes.txt"
+        saveAvailable: true
+    }
     SignalSpy { id: waitSpy; target: quit; signalName: "waitRequested" }
     SignalSpy { id: cancelSpy; target: quit; signalName: "cancelAndQuitRequested" }
     SignalSpy { id: restartSpy; target: restart; signalName: "restartRequested" }
@@ -13,7 +19,7 @@ Item {
         name: "ConfirmationWindows"
         when: windowShown
         function cleanup() {
-            quit.close(); restart.close(); quit.stopping = false;
+            quit.close(); restart.close(); save.close(); quit.stopping = false;
             quit.availableClientHeight = Screen.desktopAvailableHeight - 80;
             restart.availableClientHeight = Screen.desktopAvailableHeight - 80;
             Ui.Theme.fontScale = 1; Ui.Theme.dark = false;
@@ -77,6 +83,24 @@ Item {
             }
             console.info("CONFIRMATION_GEOMETRY " + JSON.stringify({kind:data.kind,dark:data.dark,english:data.english,fontScale:data.scale,dpr:Screen.devicePixelRatio,width:client.width,height:client.height,footerHeight:footer.height,titleSize:window.headingItem.font.pixelSize,bodySize:window.messageItem.font.pixelSize}));
             grabImage(window.contentItem).save("confirmation-"+data.tag+".png");
+        }
+        function test_save_path_and_warning() {
+            Ui.Theme.fontScale = 1.5;
+            save.ask();
+            verify(waitForRendering(save.contentItem));
+            const label = findChild(save, "confirmationPath");
+            const height = save.requestedHeight;
+            const message = save.messageItem.text;
+            verify(message.length > 0);
+            save.archiveLocation = "project.zip / " + "folder/".repeat(50) + "<notes>.txt";
+            tryVerify(() => label.truncated);
+            verify(waitForRendering(save.contentItem));
+            compare(label.lineCount, 1);
+            compare(label.Accessible.name, save.archiveLocation);
+            compare(save.requestedHeight, height);
+            compare(save.messageItem.text, message);
+            verify(save.messageItem.visible && !save.messageItem.truncated);
+            verify(label.y + label.height <= save.messageItem.y);
         }
         function test_small_screen_scroll_keeps_footer_reachable() {
             Ui.Theme.fontScale = 1.5;

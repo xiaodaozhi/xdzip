@@ -32,6 +32,16 @@ Item {
             tryCompare(passwordWindow,"visible",true);
             verify(waitForRendering(passwordWindow.contentItem));
         }
+        function test_long_path() {
+            const name = "档案 / ".repeat(60) + "notes.txt";
+            testController.passwordPrompt = {taskId:"task-1", promptId:"40", name: name};
+            tryCompare(passwordWindow, "visible", true);
+            const label = findChild(passwordWindow, "passwordFileName");
+            tryVerify(() => label.truncated);
+            compare(label.lineCount, 1);
+            compare(label.elide, Text.ElideMiddle);
+            compare(label.Accessible.name, name);
+        }
         function cleanup() {
             testController.passwordPrompt = {};
             testController.accept = true;

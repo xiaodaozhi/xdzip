@@ -11,6 +11,16 @@ Item {
         height: 760
         visible: true
     }
+    Ui.OperationTasks {
+        id: presenter
+        controller: QtObject {
+            readonly property var extractionIntent: ({})
+            readonly property var passwordPrompt: ({})
+            readonly property bool runtimeAvailable: true
+            readonly property bool ready: false
+            signal tasksChanged()
+        }
+    }
     Ui.TaskWindow {
         id: task
         owner: ownerWindow
@@ -38,6 +48,7 @@ Item {
         target: task
         signalName: "cancelRequested"
     }
+    SignalSpy { id: pauseSpy; target: task; signalName: "pauseRequested" }
     Component {
         id: mixedMetricRow
         Row {
@@ -64,6 +75,70 @@ Item {
         function cleanup() {
             findChild(task, "taskScroll").contentItem.contentY = 0;
             task.close();
+        }
+
+        function test_rates_require_measured_progress() {
+            const snapshot = {status: "running", kind: "extract", totalKnown: false,
+                              elapsedMs: "4000", writtenBytes: "200", decodedBytes: "400", declaredBytes: "1000"};
+            presenter.taskSnapshot = snapshot;
+            compare(presenter.remainingTime(), "");
+            compare(presenter.averageSpeed(), "50 B/s");
+            presenter.taskSnapshot = Object.assign({}, snapshot, {totalKnown: true});
+            compare(presenter.remainingTime(), qsTrId("ui.d6c40aaea130").arg(6));
+            presenter.taskSnapshot = Object.assign({}, snapshot, {totalKnown: true, status: "paused"});
+            compare(presenter.remainingTime(), "");
+            compare(presenter.averageSpeed(), "");
+            presenter.taskSnapshot = Object.assign({}, snapshot, {totalKnown: true, base_elapsedMs: "3500"});
+            compare(presenter.remainingTime(), "");
+            presenter.taskSnapshot = Object.assign({}, snapshot, {totalKnown: true, base_elapsedMs: "2000",
+                base_decodedBytes: "300", base_writtenBytes: "100"});
+            compare(presenter.remainingTime(), qsTrId("ui.d6c40aaea130").arg(12));
+            presenter.taskSnapshot = Object.assign({}, snapshot, {kind: "check", totalKnown: true, verifiedBytes: "1000"});
+            compare(presenter.remainingTime(), "");
+            presenter.taskSnapshot = {};
+        }
+
+        function test_pause_and_queue_data() {
+            return test_retry_controls_data();
+        }
+        function test_pause_and_queue(data) {
+            const previous = task.resultTask;
+            try {
+                Ui.Theme.fontScale = data.scale;
+                task.taskStatus = "queued";
+                task.resultTask = {position: 1, queueSize: 3, blocker: "waiting_password"};
+                const up = findChild(task, "moveTaskUp");
+                const down = findChild(task, "moveTaskDown");
+                const pause = findChild(task, "pauseTaskButton");
+                tryVerify(() => down.visible && down.enabled && !up.enabled);
+                verify(!findChild(task, "taskProgressBar").visible && !pause.visible);
+                compare(findChild(task, "taskQueueReason").text, qsTrId("tasks.waitPassword"));
+                task.resultTask = {position: 3, queueSize: 3, blocker: "paused"};
+                verify(!down.enabled && up.enabled);
+                compare(findChild(task, "taskQueueReason").text, qsTrId("tasks.waitPaused"));
+                task.resultTask = {canPause: true};
+                task.taskStatus = "running";
+                pauseSpy.clear();
+                tryVerify(() => pause.visible && pause.width > 0 && pause.enabled);
+                mouseClick(pause);
+                compare(pauseSpy.signalArguments[0][0], true);
+                task.taskStatus = "pausing";
+                verify(!pause.enabled);
+                task.taskStatus = "paused";
+                tryVerify(() => pause.enabled && pause.primary);
+                mouseClick(pause);
+                compare(pauseSpy.signalArguments[1][0], false);
+                for (const phase of ["waiting", "waiting_password", "committing", "cleaning", "verifying", "failed"]) {
+                    task.taskStatus = phase;
+                    verify(!pause.visible);
+                }
+                task.resultTask = {};
+                task.taskStatus = "running";
+                verify(!pause.visible);
+            } finally {
+                task.resultTask = previous;
+                task.taskStatus = Qt.binding(() => task.stopping ? "cancelling" : "running");
+            }
         }
 
         function test_retry_controls_data() {
