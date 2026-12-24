@@ -437,7 +437,12 @@ if(BUILD_TESTING)
     add_custom_command(OUTPUT ${XDZIP_READONLY_OUTPUTS}
         COMMAND Python3::Interpreter "${PROJECT_SOURCE_DIR}/scripts/prepare-cab-iso-fixtures.py" --output "${XDZIP_READONLY_FIXTURES}"
         DEPENDS "${PROJECT_SOURCE_DIR}/scripts/prepare-cab-iso-fixtures.py" ${XDZIP_CAB_ISO_INPUTS} VERBATIM)
-    add_custom_target(xdzip-readonly-fixtures DEPENDS ${XDZIP_READONLY_OUTPUTS})
+    set(XDZIP_NESTED_FIXTURE "${XDZIP_READONLY_FIXTURES}/nested.zip")
+    add_custom_command(OUTPUT "${XDZIP_NESTED_FIXTURE}"
+        COMMAND Python3::Interpreter "${PROJECT_SOURCE_DIR}/scripts/generate-nested-fixture.py" --output "${XDZIP_NESTED_FIXTURE}"
+        DEPENDS "${PROJECT_SOURCE_DIR}/scripts/generate-nested-fixture.py"
+                "${PROJECT_SOURCE_DIR}/tests/fixtures/aescrypt/v2-phrase.aes" VERBATIM)
+    add_custom_target(xdzip-readonly-fixtures DEPENDS ${XDZIP_READONLY_OUTPUTS} "${XDZIP_NESTED_FIXTURE}")
     add_dependencies(xdzip-browser-tests xdzip-readonly-fixtures)
     target_compile_definitions(xdzip-browser-tests PRIVATE XDZIP_READONLY_FIXTURES="${XDZIP_READONLY_FIXTURES}")
     add_dependencies(xdzip-browser-tests xdzip-m2-fixtures)

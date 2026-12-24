@@ -15,6 +15,10 @@ Pour choisir le mode d’ouverture pour cette fois, faites un clic droit et choi
 
 Les archives s’ouvrent par défaut dans des onglets. Un réglage permet de les ouvrir dans des fenêtres distinctes. Un ZIP/ZIP64 ordinaire sous forme de fichier unique peut indexer jusqu’à un million d’enregistrements physiques. Les grands index chargent les lignes à la demande. Un ZIP indexé sur disque peut toujours permettre d’extraire des fichiers sélectionnés. La vérification de toute l’archive et les modifications sont désactivées. [Limites des grandes archives](../engineering/large-index.md)
 
+## Parcourir les archives imbriquées
+
+Double-cliquez sur une archive compatible ou appuyez sur Entrée pour l’ouvrir dans le même onglet. Utilisez le fil d’Ariane pour revenir en arrière ou Alt+↑ (⌘↑ sur macOS) pour remonter d’un niveau. La recherche, l’aperçu et l’extraction restent disponibles en lecture seule. Le menu contextuel permet d’ouvrir une copie dans l’application associée.
+
 ## Afficher le commentaire de l’archive
 
 Ouvrez une archive ZIP ou RAR, puis choisissez **Plus → Voir le commentaire de l’archive** dans la barre d’outils. Vous pouvez sélectionner et copier le texte. Pour un ZIP, ZIP64 ou ZIPX ordinaire accessible en écriture, modifiez le texte puis choisissez **Enregistrer**. Videz le texte puis enregistrez pour supprimer le commentaire. La limite est de 65 535 octets en UTF-8. Les ZIP fractionnés, autoextractibles, chiffrés ou indexés sur disque, les paquets signés ou dérivés et les commentaires RAR sont en lecture seule.

@@ -643,6 +643,180 @@ class BrowserTest : public BrowserRequestTests {
     Q_OBJECT
   private slots:
 
+    void nestedArchivesPreserveParentsAndReadOnlyBoundaries() {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const auto path = dir.filePath("nested.zip");
+        QVERIFY(QFile::copy(QStringLiteral(XDZIP_READONLY_FIXTURES "/nested.zip"), path));
+        QFile original(path);
+        QVERIFY(original.open(QIODevice::ReadOnly));
+        const auto bytes = original.readAll();
+        original.close();
+        BrowserController reader;
+        reader.m_temporaryCacheOverride = dir.filePath("private-cache");
+        int launches = 0;
+        reader.m_fileOpener = [&](const QUrl &) {
+            ++launches;
+            return true;
+        };
+        QSignalSpy opened(&reader, &BrowserController::archiveOpened);
+        reader.openPath(path);
+        QTRY_VERIFY(reader.ready() && !reader.busy());
+        const auto outer = reader.sessionId();
+        const auto row = [&](const QString &name) {
+            for (int i = 0; i < reader.entries()->rowCount(); ++i)
+                if (reader.m_model.rowAt(i)->cells[0] == name)
+                    return i;
+            return -1;
+        };
+        QVERIFY(reader.canUpdateArchive());
+        reader.enterDirectory(row("folder"));
+        QTRY_VERIFY(!reader.busy() && row("middle.tar") >= 0);
+        const auto folder = reader.directoryId();
+        reader.enterDirectory(row("middle.tar"));
+        QTRY_VERIFY2(!reader.busy() && reader.formatLabel() == "TAR",
+                     qPrintable(reader.toolbarError()));
+        QCOMPARE(reader.parentBreadcrumbs().size(), 2);
+        const auto middle = reader.sessionId();
+        QVERIFY(!reader.canUpdateArchive());
+        reader.enterDirectory(row("docs"));
+        QTRY_VERIFY(!reader.busy() && row("inside.ZIP") >= 0);
+        const auto docs = reader.directoryId();
+        reader.openContextEntry(middle, reader.m_model.rowAt(row("inside.ZIP"))->id,
+                                BrowserController::UseBuiltIn);
+        QTRY_VERIFY2(!reader.busy() && reader.archiveTotal() == 142,
+                     qPrintable(reader.toolbarError()));
+        QCOMPARE(reader.entries()->rowCount(), 142);
+        QCOMPARE(reader.parentBreadcrumbs().size(), 4);
+        QCOMPARE(reader.title(), QStringLiteral("inside.ZIP"));
+        QCOMPARE(reader.sourcePath(), path);
+        QVERIFY(!reader.canUpdateArchive());
+        QVERIFY(!reader.filenameEncodingSupported());
+        reader.search("note");
+        QTRY_VERIFY(!reader.busy() && reader.entries()->rowCount() == 1);
+        reader.selectOnlyRow(0);
+        QVERIFY(reader.canPreview());
+        reader.requestPreview(reader.m_model.rowAt(0)->id);
+        QTRY_COMPARE(reader.contentPreview().value("text").toString(),
+                     QStringLiteral("inner bytes"));
+        const auto extract = [&](int index) {
+            QVERIFY(index >= 0);
+            reader.prepareExtraction(false, {reader.m_model.rowAt(index)->id});
+            reader.checkTarget(dir.path());
+            QTRY_VERIFY(!reader.busy());
+            QVERIFY(checkedTarget(&reader, dir.path()));
+            reader.startExtraction(dir.path(), false, false, 3, false, false);
+            QTRY_VERIFY(!reader.busy() && reader.activeTaskCount() == 0);
+        };
+        extract(row("note.txt"));
+        QFile note(dir.filePath("note.txt"));
+        QVERIFY2(note.open(QIODevice::ReadOnly), qPrintable(reader.message()));
+        QCOMPARE(note.readAll(), QByteArray("inner bytes"));
+        reader.search("nested.zip");
+        QTRY_VERIFY(!reader.busy() && row("nested.zip") >= 0);
+        extract(row("nested.zip"));
+        QVERIFY(original.open(QIODevice::ReadOnly));
+        QCOMPARE(original.readAll(), bytes);
+        original.close();
+        reader.navigateUp();
+        QTRY_VERIFY(!reader.busy() && reader.sessionId() == middle);
+        QCOMPARE(reader.directoryId(), docs);
+        QVERIFY(!reader.canUpdateArchive());
+        reader.navigateDirectory(reader.parentBreadcrumbs().last().toMap().value("id").toString());
+        QTRY_VERIFY(!reader.busy() && reader.sessionId() == outer);
+        QCOMPARE(reader.directoryId(), folder);
+        QVERIFY(reader.canUpdateArchive());
+        QCOMPARE(opened.count(), 1);
+        QCOMPARE(launches, 0);
+        reader.navigateUp();
+        QTRY_VERIFY(!reader.busy() && reader.directoryId().isEmpty());
+        reader.enterDirectory(row("broken.zip"));
+        QTRY_VERIFY(!reader.busy() && !reader.toolbarError().isEmpty());
+        QCOMPARE(reader.sessionId(), outer);
+        QCOMPARE(launches, 0);
+        reader.enterDirectory(row("private.aes"));
+        QTRY_VERIFY(!reader.passwordPrompt().isEmpty());
+        reader.cancelTask("open");
+        QVERIFY(reader.passwordPrompt().isEmpty());
+        QCOMPARE(reader.sessionId(), outer);
+        reader.enterDirectory(row("private.aes"));
+        QTRY_VERIFY(!reader.passwordPrompt().isEmpty());
+        QVERIFY(reader.submitPassword("open", reader.passwordPrompt().value("promptId").toString(),
+                                      "owned-aes-fixture"));
+        QTRY_VERIFY(!reader.busy() && reader.formatLabel() == "AES Crypt");
+        reader.navigateUp();
+        QTRY_VERIFY(!reader.busy() && reader.sessionId() == outer);
+        QCOMPARE(launches, 0);
+        reader.openContextEntry(outer, reader.m_model.rowAt(row("broken.zip"))->id,
+                                BrowserController::UseAssociation);
+        QTRY_COMPARE(launches, 1);
+        reader.requestClose();
+        QTRY_VERIFY(reader.requestClose());
+    }
+
+    void nestedArchiveDepthAndBreadcrumbs() {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        QQmlApplicationEngine engine;
+        engine.load(QUrl("qrc:/xdzip/ui/Browser.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(window);
+        auto *reader = window->findChild<BrowserController *>();
+        QVERIFY(reader);
+        reader->m_temporaryCacheOverride = dir.filePath("private-cache");
+        reader->m_fileOpener = [](const QUrl &) { return false; };
+        reader->openPath(QStringLiteral(XDZIP_READONLY_FIXTURES "/nested.zip"));
+        QTRY_VERIFY(reader->ready() && !reader->busy());
+        const auto outer = reader->sessionId();
+        reader->search("deep.zip");
+        QTRY_VERIFY(!reader->busy() && reader->entries()->rowCount() == 1);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        QQuickItem *cell = nullptr;
+        QTRY_VERIFY((cell = findVisual(window->contentItem(), "entry-0-0")) && cell->isVisible());
+        QTest::mouseDClick(window, Qt::LeftButton, Qt::NoModifier,
+                           cell->mapToScene(QPointF(80, cell->height() / 2)).toPoint());
+        QTRY_VERIFY2(!reader->busy() && reader->parentBreadcrumbs().size() == 1,
+                     qPrintable(reader->toolbarError()));
+        QVERIFY(window->setProperty("viewMode", "grid"));
+        QQuickItem *card = nullptr;
+        QTRY_VERIFY((card = findVisual(window->contentItem(), "grid-entry-0")) &&
+                    card->isVisible());
+        card->forceActiveFocus();
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_VERIFY(!reader->busy() && reader->parentBreadcrumbs().size() == 2);
+        QTRY_VERIFY((card = findVisual(window->contentItem(), "grid-entry-0")) &&
+                    card->isVisible());
+        card->forceActiveFocus();
+        QTest::keyClick(window, Qt::Key_Backspace);
+        QTRY_VERIFY(!reader->busy() && reader->parentBreadcrumbs().size() == 1);
+        for (int depth = 2; depth <= 8; ++depth) {
+            reader->enterDirectory(0);
+            QTRY_VERIFY2(!reader->busy() && reader->parentBreadcrumbs().size() == depth,
+                         qPrintable(reader->toolbarError()));
+            QCOMPARE(reader->entries()->rowCount(), 1);
+        }
+        reader->enterDirectory(0);
+        QCOMPARE(reader->toolbarError(), reader->explain("resource_limit"));
+        QCOMPARE(reader->parentBreadcrumbs().size(), 8);
+        QTRY_VERIFY(findVisual(window->contentItem(), "breadcrumbSegment-0"));
+        auto *first = findVisual(window->contentItem(), "breadcrumbSegment-0");
+        QCOMPARE(first->property("text").toString(), QStringLiteral("nested.zip"));
+        QVERIFY(QMetaObject::invokeMethod(first->parentItem(), "click"));
+        QTRY_VERIFY(!reader->busy() && reader->sessionId() == outer);
+        QVERIFY(reader->parentBreadcrumbs().isEmpty());
+        QCOMPARE(reader->entries()->rowCount(), 4);
+        reader->search("deep.zip");
+        QTRY_VERIFY(!reader->busy() && reader->entries()->rowCount() == 1);
+        reader->enterDirectory(0);
+        reader->discardBrowsing();
+        QTRY_VERIFY(!reader->busy() && reader->activeTaskCount() == 0);
+        QVERIFY(!reader->ready());
+        QVERIFY(reader->parentBreadcrumbs().isEmpty());
+        reader->requestClose();
+        QTRY_VERIFY(reader->requestClose());
+    }
+
     void entryEditorSavesReopensAndKeepsDirtyDraftDuringAssociatedOpen() {
         QTemporaryDir fixture;
         QVERIFY(fixture.isValid());

@@ -92,7 +92,8 @@ impl Archive {
             .is_some_and(|s| s.eq_ignore_ascii_case("zip") || s.eq_ignore_ascii_case("zipx"));
         // Opening the editor does not need write access. The save task binds
         // the actual file and rechecks the version before replacing it.
-        Ok(comment.ordinary_layout
+        Ok(!self.source.nested()
+            && comment.ordinary_layout
             && ordinary_suffix
             && !self.source.is_split()
             && self.disk.is_none()

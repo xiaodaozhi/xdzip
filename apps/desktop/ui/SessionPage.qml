@@ -643,6 +643,11 @@ Item {
         }
     }
     Shortcut {
+        sequence: Qt.platform.os === "osx" ? "Ctrl+Up" : "Alt+Up"
+        enabled: root.visible && reader.browserQueryAvailable && (reader.parentBreadcrumbs.length || reader.breadcrumbs.length)
+        onActivated: reader.navigateUp()
+    }
+    Shortcut {
         sequence: StandardKey.Preferences
         enabled: root.visible && !root.nativeMenuAvailable
         onActivated: root.dispatchDesktopCommand("settings")
@@ -1496,12 +1501,13 @@ Item {
                             secondaryInk: root.archiveSecondaryInk
                             available: reader.browserQueryAvailable
                             entries: reader.title.length ? [
+                                ...reader.parentBreadcrumbs,
                                 {
                                     id: "",
                                     label: reader.title,
-                                    current: false
+                                    current: reader.parentBreadcrumbs.length > 0 && !reader.breadcrumbs.length
                                 },
-                                ...(reader.breadcrumbs.length ? reader.breadcrumbs : [
+                                ...(reader.breadcrumbs.length || reader.parentBreadcrumbs.length ? reader.breadcrumbs : [
                                         {
                                             id: "",
                                             label: qsTrId("ui.42ee2863b6d7"),
@@ -1926,6 +1932,9 @@ Item {
                                 if (event.key === Qt.Key_Menu || (event.key === Qt.Key_F10 && (event.modifiers & Qt.ShiftModifier))) {
                                     root.entryMenuAt(cell, cell.row, cell.entryId, cell.isDirectory, cell.canNavigate, 0, cell.height);
                                     event.accepted = true;
+                                } else if (event.key === Qt.Key_Backspace) {
+                                    reader.navigateUp();
+                                    event.accepted = true;
                                 } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
                                     reader.enterDirectory(cell.row);
                                     event.accepted = true;
@@ -2091,6 +2100,9 @@ Item {
                             Keys.onPressed: function (event) {
                                 if (event.key === Qt.Key_Menu || (event.key === Qt.Key_F10 && (event.modifiers & Qt.ShiftModifier))) {
                                     root.entryMenuAt(gridEntry, gridEntry.index, gridEntry.entryId, gridEntry.isDirectory, gridEntry.canNavigate, 0, gridEntry.height);
+                                    event.accepted = true;
+                                } else if (event.key === Qt.Key_Backspace) {
+                                    reader.navigateUp();
                                     event.accepted = true;
                                 } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
                                     reader.enterDirectory(gridEntry.index);

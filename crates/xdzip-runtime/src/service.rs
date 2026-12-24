@@ -150,6 +150,28 @@ pub enum Command {
         /// Verified replacement identity for a reopened edited entry.
         expected_source: Option<TargetIdentity>,
     },
+    /// Inspect one verified private copy while retaining its parent.
+    OpenNested {
+        /// Current parent session.
+        session: u64,
+        /// Host-created private temporary file.
+        path: String,
+        /// Header secret supplied only after an explicit prompt.
+        password: Option<crate::extraction::Password>,
+    },
+    /// Restore the requested ancestor and its directory.
+    ReturnNested {
+        /// Source level, distinct from the destination even when names repeat.
+        from: u64,
+        /// Destination ancestor.
+        session: u64,
+        /// Destination navigation identity.
+        directory: String,
+        /// Restored sort order.
+        sort: u8,
+        /// New query generation for this ancestor.
+        generation: u64,
+    },
     /// Replace the single development-stage session and return its first page.
     Open(String),
     /// Open a private, single-volume update package using the publisher-bound digest.
@@ -236,6 +258,32 @@ pub enum Command {
     Snapshot,
 }
 impl Command {
+    fn navigation_session(&self) -> Option<u64> {
+        match self {
+            Self::ArchiveComment { session, .. }
+            | Self::SaveArchiveComment { session, .. }
+            | Self::ReplaceEntryText { session, .. }
+            | Self::FreezeSelection { session, .. }
+            | Self::Preview { session, .. }
+            | Self::Catalog { session, .. }
+            | Self::SelectMembers { session, .. }
+            | Self::Move { session, .. }
+            | Self::EditEntries { session, .. }
+            | Self::Update { session, .. }
+            | Self::ExportManifest { session, .. }
+            | Self::Export { session, .. }
+            | Self::OpenEntry { session, .. }
+            | Self::OpenNested { session, .. }
+            | Self::ReturnNested { from: session, .. }
+            | Self::Browse { session, .. }
+            | Self::Preflight { session, .. }
+            | Self::Extract { session, .. }
+            | Self::Check { session, .. }
+            | Self::CheckTarget { session, .. }
+            | Self::CloseSession(session) => Some(*session),
+            _ => None,
+        }
+    }
     fn bytes(&self) -> usize {
         match self {
             Self::SaveArchiveComment { text, .. } => text.capacity(),
@@ -276,6 +324,10 @@ impl Command {
             Self::Move { options, .. } => options.bytes(),
             Self::EditEntries { options, .. } => options.bytes(),
             Self::Export { options, .. } | Self::ExportManifest { options, .. } => options.bytes(),
+            Self::OpenNested { path, password, .. } => {
+                path.len() + password.as_ref().map_or(0, |secret| secret.bytes())
+            }
+            Self::ReturnNested { directory, .. } => directory.len(),
             Self::OpenEntry { cache, .. } => cache.capacity(),
             Self::Open(path) | Self::CheckTarget { path, .. } => path.len(),
             Self::OpenWithPassword {
@@ -349,6 +401,25 @@ impl Command {
             Self::EditEntries { options, .. } => options.bounded(),
             Self::Export { options, .. } | Self::ExportManifest { options, .. } => {
                 options.bounded()
+            }
+            Self::OpenNested { path, session, .. } => {
+                *session != 0
+                    && path.len() <= 4096
+                    && !path.contains('\0')
+                    && Path::new(path).is_absolute()
+            }
+            Self::ReturnNested {
+                from,
+                session,
+                directory,
+                sort,
+                generation,
+            } => {
+                *from != 0
+                    && *session != 0
+                    && directory.len() <= 21
+                    && *sort <= 12
+                    && *generation != 0
             }
             Self::OpenEntry { cache, entry, .. } => {
                 *entry > 0
@@ -729,8 +800,14 @@ pub fn start() -> std::io::Result<(Client, Receiver)> {
 pub fn start_catalog() -> std::io::Result<(Client, Receiver)> {
     start_worker(true)
 }
+fn nested_fits(depth: usize, retained: u64, next: u64) -> bool {
+    depth < 8 && retained.saturating_add(next) <= crate::extraction::MAX_FILE_BYTES
+}
+
 fn start_worker(catalog_only: bool) -> std::io::Result<(Client, Receiver)> {
-    let mut archive = None;
+    let mut levels: Vec<Option<Archive>> = vec![None];
+    let mut active = 0;
+    let mut staged: Option<usize> = None;
     spawn_with_shared(move |request, command, control, shared, input_selection| {
         if catalog_only
             && !matches!(
@@ -744,8 +821,88 @@ fn start_worker(catalog_only: bool) -> std::io::Result<(Client, Receiver)> {
         {
             return Err("invalid_command");
         }
-        let result = execute(
-            &mut archive,
+        // Page delivery can be cancelled after execute succeeds. Keep the prior
+        // snapshot until a request names the session actually shown by the UI.
+        let session_at = |i: usize| levels[i].as_ref().map(|a| a.key().session.get());
+        let mut slot = active;
+        if let (Some(candidate), Some(session)) = (staged, command.navigation_session()) {
+            if session_at(candidate) == Some(session) {
+                slot = candidate;
+            } else if session_at(active) != Some(session) {
+                return Err("stale_session");
+            }
+            if !matches!(command, Command::Browse { query, .. } if query != 0) {
+                active = slot;
+                staged = None;
+                levels.truncate(active + 1);
+            }
+        }
+        let mut entering = None;
+        let mut returning = false;
+        let command = match command {
+            Command::OpenNested {
+                session,
+                path,
+                password,
+            } => {
+                let parent = levels[active]
+                    .as_ref()
+                    .filter(|a| a.key().session.get() == session)
+                    .ok_or("stale_session")?;
+                parent.source.validate().map_err(|_| "source_changed")?;
+                let size = std::fs::metadata(&path).map_err(|_| "source_io")?.len();
+                let prior = levels
+                    .iter()
+                    .skip(1)
+                    .flatten()
+                    .map(|a| a.source.length())
+                    .fold(0, u64::saturating_add);
+                if !nested_fits(active, prior, size) {
+                    return Err("resource_limit");
+                }
+                entering = Some(prior);
+                slot = levels.len();
+                levels.push(None);
+                match password {
+                    Some(password) => Command::OpenWithPassword {
+                        path,
+                        password,
+                        encoding: None,
+                    },
+                    None => Command::Open(path),
+                }
+            }
+            Command::ReturnNested { from, session, .. } => {
+                if !levels[active]
+                    .as_ref()
+                    .is_some_and(|a| a.key().session.get() == from)
+                {
+                    return Err("stale_session");
+                }
+                slot = levels
+                    .iter()
+                    .position(|a| a.as_ref().is_some_and(|a| a.key().session.get() == session))
+                    .ok_or("stale_session")?;
+                if slot >= active {
+                    return Err("stale_session");
+                }
+                returning = true;
+                command
+            }
+            Command::Open(_)
+            | Command::OpenVerifiedArchive { .. }
+            | Command::OpenWithPassword { .. }
+            | Command::OpenWithFilenameEncoding { .. } => {
+                levels.truncate(1);
+                active = 0;
+                slot = 0;
+                staged = None;
+                command
+            }
+            _ => command,
+        };
+        let mut result = execute(
+            &mut levels[slot],
             request,
             command,
             control,
@@ -753,8 +910,43 @@ fn start_worker(catalog_only: bool) -> std::io::Result<(Client, Receiver)> {
             catalog_only,
             input_selection,
         );
-        if matches!(result, Err("source_changed")) {
-            archive = None;
+        if let Some(prior) = entering {
+            if let Ok(Payload::Page {
+                update_allowed,
+                edit_restriction,
+                ..
+            }) = &mut result
+            {
+                // Check the source actually opened as well as the pre-open metadata.
+                let length = levels[slot]
+                    .as_ref()
+                    .ok_or("stale_session")?
+                    .source
+                    .length();
+                if !nested_fits(active, prior, length) {
+                    levels.pop();
+                    return Err("resource_limit");
+                }
+                let (parents, child) = levels.split_at_mut(slot);
+                let child = child[0].as_mut().ok_or("stale_session")?;
+                child
+                    .source
+                    .protect_parents(&parents[active].as_ref().ok_or("stale_session")?.source);
+                child.update_allowed = false;
+                child.edit_restriction |= 4;
+                *update_allowed = false;
+                *edit_restriction = child.edit_restriction;
+                staged = Some(slot);
+            } else {
+                levels.pop();
+            }
+        } else if returning && result.is_ok() {
+            staged = Some(slot);
+        } else if levels[slot].is_none() || matches!(result, Err("source_changed")) {
+            levels.clear();
+            levels.push(None);
+            active = 0;
+            staged = None;
         }
         result
     })
@@ -1427,6 +1619,24 @@ fn execute(
                     archive.as_ref().map_or(0, |a| a.key().session.get()),
                 ));
             }
+            Command::ReturnNested {
+                session,
+                from: _,
+                directory,
+                sort,
+                generation,
+            } => (
+                session,
+                directory,
+                String::new(),
+                0,
+                sort,
+                0,
+                generation,
+                0,
+                true,
+            ),
+            Command::OpenNested { .. } => return Err("invalid_command"),
             opening @ (Command::Open(_)
             | Command::OpenWithPassword { .. }
             | Command::OpenWithFilenameEncoding { .. }
@@ -1928,6 +2138,99 @@ mod tests {
             Payload::ShutdownReady
         ));
     }
+    #[test]
+    fn nested_limits_apply_to_the_whole_path() {
+        let limit = 8_u64 << 30;
+        assert!(nested_fits(0, 0, limit));
+        assert!(nested_fits(7, limit - 32, 32));
+        assert!(!nested_fits(7, limit - 32, 33));
+        assert!(!nested_fits(8, 0, 1));
+        assert!(!nested_fits(1, 1, u64::MAX));
+    }
+
+    #[test]
+    fn nested_navigation_commits_only_the_session_the_browser_keeps() {
+        let (client, mut receiver) = start().unwrap();
+        let fixture = |name: &str| {
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../tests/fixtures")
+                .join(name)
+                .to_string_lossy()
+                .into_owned()
+        };
+        let mut page = |command| {
+            let id = client.submit_wait(command).unwrap();
+            let event = receiver.receive().unwrap();
+            assert_eq!(event.request, id);
+            let Payload::Page {
+                session,
+                update_allowed,
+                ..
+            } = event.payload
+            else {
+                panic!("unexpected page response {:?}", event.payload);
+            };
+            assert!(matches!(
+                receiver.receive().unwrap().payload,
+                Payload::Finished("")
+            ));
+            (session, update_allowed)
+        };
+        let (outer, _) = page(Command::Open(fixture("zip/normal.zip")));
+        let enter = || Command::OpenNested {
+            session: outer,
+            path: fixture("extract/stored.zip"),
+            password: None,
+        };
+        let browse = |session| Command::Browse {
+            session,
+            directory: String::new(),
+            text: String::new(),
+            sort: 0,
+            offset: 0,
+            query: 0,
+            generation: 0,
+            revision: 0,
+        };
+        let (abandoned, writable) = page(enter());
+        assert!(!writable);
+        // Simulate cancellation after receiving the page but before installing it.
+        assert_eq!(page(browse(outer)).0, outer);
+        let (child, writable) = page(enter());
+        assert_ne!(child, abandoned);
+        assert!(!writable);
+        let back = |generation| Command::ReturnNested {
+            from: child,
+            session: outer,
+            directory: String::new(),
+            sort: 0,
+            generation,
+        };
+        assert_eq!(page(back(3)).0, outer);
+        assert_eq!(page(browse(child)), (child, false));
+        assert_eq!(page(back(4)).0, outer);
+        assert_eq!(page(browse(outer)).0, outer);
+        let (reopened, _) = page(enter());
+        client
+            .submit_wait(Command::ArchiveComment { session: reopened })
+            .unwrap();
+        let Payload::ArchiveComment(comment) = receiver.receive().unwrap().payload else {
+            panic!("expected the nested ZIP comment");
+        };
+        assert!(!comment.editable);
+        assert!(matches!(
+            receiver.receive().unwrap().payload,
+            Payload::Finished("")
+        ));
+        client.submit_wait(browse(child)).unwrap();
+        assert!(matches!(
+            receiver.receive().unwrap().payload,
+            Payload::Finished("stale_session")
+        ));
+        client.shutdown();
+        drain(receiver);
+    }
+
     #[test]
     fn real_commands_preserve_session_and_payload_before_terminal() {
         let (client, mut receiver) = start().unwrap();

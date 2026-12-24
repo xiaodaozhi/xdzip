@@ -12,6 +12,10 @@ Si un en-tête présente les caractéristiques de TAR mais que l’analyse compl
 
 Sous Windows, l’extraction et l’ouverture temporaire conservent la zone d’origine Windows de l’archive (Mark of the Web). Pour une archive fractionnée, la zone la plus élevée de tous les volumes autorisés s’applique. XDZip écrit la zone dans le fichier temporaire privé avant de le publier. Si la destination ne peut pas stocker le marquage requis, le fichier n’est pas publié.
 
+## Parcourir les archives imbriquées
+
+L’application vérifie le fichier sélectionné avant d’ouvrir sa copie privée. Un chemin peut contenir huit archives imbriquées pour un total de 8 GiB. Les chemins temporaires sont exclus de l’historique. L’extraction utilise par défaut le dossier de l’archive externe et protège tous les volumes parents. En cas d’échec, la vue parente reste affichée. Les règles de nettoyage habituelles s’appliquent.
+
 ## ZIP fractionné
 
 La couche de lecture prend en charge les flux continus numérotés comme `name.zip.001`, `.002` et les volumes PKZIP comme `name.z01`, `.z02` et le dernier `name.zip`. L’ouverture peut partir de n’importe quel volume. Les volumes doivent se trouver dans le même dossier, avec des noms consécutifs, et leur nombre est limité à 1 024 ; les volumes manquants, liens et fichiers spéciaux sont refusés. Les extensions servent uniquement à découvrir les volumes voisins. Le conteneur réel est identifié par ses octets sources puis intégralement analysé par son moteur.

@@ -51,6 +51,7 @@ impl SourceVersion {
 }
 pub(crate) struct Source {
     parts: Vec<Part>,
+    ancestors: Vec<Part>,
     lengths: Vec<u64>,
     cab_names: Option<Vec<Vec<u8>>>,
     cached: Option<(usize, File)>,
@@ -191,6 +192,7 @@ impl Source {
             position: 0,
             tail: None,
             filename_encoding: None,
+            ancestors: Vec::new(),
         }
     }
     pub fn open(
@@ -240,6 +242,7 @@ impl Source {
                 position: 0,
                 tail: None,
                 filename_encoding: None,
+                ancestors: Vec::new(),
             };
             source.validate()?;
             return Ok(source);
@@ -389,6 +392,7 @@ impl Source {
             position: 0,
             tail: None,
             filename_encoding: None,
+            ancestors: Vec::new(),
         }
     }
     pub fn validate(&self) -> Result<(), ScanError> {
@@ -402,6 +406,13 @@ impl Source {
             && version(file)? != self.parts[*index].version
         {
             return Err(ScanError::SourceChanged);
+        }
+        for part in &self.ancestors {
+            let file = xdzip_io::open_regular_readonly(&part.path)
+                .map_err(|_| ScanError::SourceChanged)?;
+            if version(&file)? != part.version {
+                return Err(ScanError::SourceChanged);
+            }
         }
         for part in &self.parts {
             let current = self
@@ -427,6 +438,7 @@ impl Source {
             position: 0,
             tail: self.tail.clone(),
             filename_encoding: self.filename_encoding,
+            ancestors: self.ancestors.clone(),
         };
         source.validate()?;
         Ok(source)
@@ -437,15 +449,27 @@ impl Source {
     pub(crate) fn set_filename_encoding(&mut self, encoding: Option<&'static str>) {
         self.filename_encoding = encoding;
     }
+    // Keep parent volumes protected even in a task that outlives the browser page.
+    pub(crate) fn protect_parents(&mut self, parent: &Self) {
+        self.ancestors.extend_from_slice(&parent.parts);
+        self.ancestors.extend_from_slice(&parent.ancestors);
+    }
+    pub(crate) fn nested(&self) -> bool {
+        !self.ancestors.is_empty()
+    }
     pub fn identities(&self) -> Result<Vec<xdzip_io::FileIdentity>, ScanError> {
         Ok(self
             .parts
             .iter()
+            .chain(&self.ancestors)
             .map(|p| p.version.protected_identity)
             .collect())
     }
     pub fn protected_paths(&self) -> impl Iterator<Item = &Path> {
-        self.parts.iter().map(|part| part.path.as_path())
+        self.parts
+            .iter()
+            .chain(&self.ancestors)
+            .map(|part| part.path.as_path())
     }
     pub fn is_read_only(&self) -> Result<bool, ScanError> {
         let part = &self.parts[0];
@@ -478,6 +502,7 @@ impl Source {
     pub fn retained_bytes(&self) -> usize {
         self.parts
             .iter()
+            .chain(&self.ancestors)
             .map(|p| std::mem::size_of::<Part>() + p.path.as_os_str().len() * 2)
             .sum::<usize>()
             + self.tail.as_ref().map_or(0, |t| t.bytes.capacity())

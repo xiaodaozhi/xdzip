@@ -15,6 +15,10 @@ Para escolher o modo apenas desta vez, clique com o botão direito no arquivo e 
 
 Por padrão, os arquivos compactados abrem em abas. Altere a configuração para abri-los em janelas separadas. Um ZIP/ZIP64 comum em arquivo único pode indexar até um milhão de registros físicos. Índices grandes carregam linhas sob demanda. Arquivos ZIP com índice em disco podem aceitar a extração de itens selecionados. A verificação do arquivo inteiro e as modificações ficam desativadas. [Limites de arquivos grandes](../engineering/large-index.md)
 
+## Explorar arquivos compactados aninhados
+
+Clique duas vezes em um arquivo compatível ou pressione Enter para abri-lo na mesma aba. Use a barra de caminho para voltar ou Alt+↑ (⌘↑ no macOS) para subir um nível. Você pode pesquisar, visualizar e extrair em cada nível. Os arquivos internos são somente leitura. O menu de contexto permite abrir uma cópia no aplicativo associado.
+
 ## Ver o comentário do arquivo
 
 Abra um arquivo ZIP ou RAR e escolha **Mais → Ver comentário do arquivo** na barra de ferramentas. Você pode selecionar e copiar o texto. Em um ZIP, ZIP64 ou ZIPX comum que permita gravação, edite o texto e escolha **Salvar**. Para excluir o comentário, apague o texto e salve. O limite é de 65.535 bytes em UTF-8. ZIPs divididos, autoextraíveis, criptografados ou com índice em disco, pacotes assinados ou derivados e comentários de RAR são somente leitura.

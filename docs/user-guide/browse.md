@@ -15,6 +15,10 @@ For a single open, right-click the file and choose **Open with → Open with bui
 
 Archives open in tabs by default. Change the setting to open them in separate windows. An ordinary single-file ZIP/ZIP64 can index up to one million physical records. Large indexes load rows on demand. Disk-indexed ZIP archives can still support selected-file extraction, but whole-archive testing and modification are disabled. [Large archive limits](../engineering/large-index.md)
 
+## Browse archives inside archives
+
+Double-click a supported archive file or press Enter to open it in the same tab. Use the breadcrumb to jump back, or go up one level with Alt+Up (⌘↑ on macOS). You can search, preview and extract files at each level. Nested archives open read-only. Choose the associated application explicitly to open a separate copy.
+
 ## View the archive comment
 
 Open a ZIP or RAR archive and choose **More → View archive comment** in the toolbar. You can select and copy the text. For a writable, ordinary ZIP, ZIP64 or ZIPX archive, edit the text and choose **Save**. Clear it and save to remove it. The limit is 65,535 bytes in UTF-8. Split, self-extracting, encrypted and large disk-indexed ZIPs, signed or derived packages, and RAR comments are read-only.

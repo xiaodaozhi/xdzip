@@ -113,6 +113,7 @@ class BrowserController : public QObject {
     Q_PROPERTY(bool archiveCommentSupported READ archiveCommentSupported NOTIFY changed)
     Q_PROPERTY(QString directoryId READ directoryId NOTIFY changed)
     Q_PROPERTY(QVariantList breadcrumbs READ breadcrumbs NOTIFY changed)
+    Q_PROPERTY(QVariantList parentBreadcrumbs READ parentBreadcrumbs NOTIFY changed)
     Q_PROPERTY(bool navigationLimited READ navigationLimited NOTIFY changed)
     Q_PROPERTY(int navigationWidth READ navigationWidth NOTIFY changed)
     Q_PROPERTY(int sortOrder READ sortOrder NOTIFY changed)
@@ -202,6 +203,8 @@ class BrowserController : public QObject {
         return m_directory;
     }
     QVariantList breadcrumbs() const;
+    QVariantList parentBreadcrumbs() const;
+    Q_INVOKABLE void navigateUp();
     bool navigationLimited() const {
         return m_navigationLimited;
     }
@@ -233,7 +236,7 @@ class BrowserController : public QObject {
     }
     bool queryAvailable() const {
         return m_ready && !archiveMutationPending() && !m_closing &&
-               m_result.kind != RequestKind::Preflight &&
+               m_result.kind != RequestKind::Nested && m_result.kind != RequestKind::Preflight &&
                m_result.kind != RequestKind::CloseSession && !m_result.isExtractionTask() &&
                m_result.kind != RequestKind::ArchiveCheck &&
                m_result.kind != RequestKind::CheckTarget;
@@ -420,7 +423,7 @@ class BrowserController : public QObject {
     Q_INVOKABLE void openPath(const QString &path);
     Q_INVOKABLE void changeFilenameEncoding(const QString &encoding);
     bool filenameEncodingSupported() const {
-        return m_ready &&
+        return m_ready && m_parents.isEmpty() &&
                (m_format == QStringLiteral("ZIP") || m_format == QStringLiteral("TAR") ||
                 m_format == QStringLiteral("PEA") || m_format.startsWith(QStringLiteral("TAR.")));
     }
@@ -476,6 +479,7 @@ class BrowserController : public QObject {
     enum class RequestKind {
         None,
         Open,
+        Nested,
         Query,
         ViewportPage,
         Snapshot,
@@ -497,15 +501,32 @@ class BrowserController : public QObject {
         QString target;
         bool createFolder = false;
     };
+    struct ArchiveParent {
+        QString session, title, encoding;
+        QueryState query;
+        QVariantList trail;
+        quint64 bytes;
+    };
+    struct NestedFile {
+        QString parentSession, name, path;
+        quint64 query, bytes;
+    };
+    QList<ArchiveParent> m_parents;
+    std::optional<NestedFile> m_nestedFile;
+    void openNestedFile(const QString &password = {});
+    void returnToArchive(const QString &id);
+    void clearNestedState();
     struct EntryOpen {
         QPointer<EntryViewDocument> document;
         // A closing viewer must not remove a directory still owned by the runtime task.
         std::shared_ptr<QTemporaryDir> workspace;
+        std::optional<NestedFile> nested;
     };
     struct Result {
         RequestKind kind = RequestKind::None;
         bool isQuery() const {
-            return kind == RequestKind::Open || kind == RequestKind::Query;
+            return kind == RequestKind::Open || kind == RequestKind::Nested ||
+                   kind == RequestKind::Query;
         }
         bool isCreationTask() const {
             return kind == RequestKind::Creation || kind == RequestKind::ArchiveEdit;
@@ -534,6 +555,10 @@ class BrowserController : public QObject {
         QList<BrowserRow> rows;
         QList<DirectoryRow> directories;
         bool replaceDirectories = false;
+        int parentIndex = -1;
+        QString format, archiveFolder, sourceGroup;
+        bool updateAllowed = false;
+        int editRestriction = 4;
         bool navigationLimited = false;
         QString error;
         QString session;
@@ -572,7 +597,7 @@ class BrowserController : public QObject {
     void submitContentPreview();
     bool submitEntryOpen(const QString &session, const QString &entry,
                          std::optional<EntryViewDocument::Source> view,
-                         const QString &identity = {});
+                         const QString &identity = {}, std::optional<NestedFile> nested = {});
     void cancelEntryOpen(EntryViewDocument *document);
     void trackEntryTask(quint64 task);
     bool finishEntryOpen(quint64 task, const QString &path, QStringList paths,

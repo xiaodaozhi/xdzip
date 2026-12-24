@@ -16,6 +16,7 @@ RowLayout {
         return entries.length <= 3 ? entries : [entries[0],
             {
                 label: "…",
+                current: false,
                 more: true
             },
             ...entries.slice(-2)];

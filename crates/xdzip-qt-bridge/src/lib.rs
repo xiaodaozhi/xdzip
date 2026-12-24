@@ -26,6 +26,9 @@ mod ffi {
         Preview,
         Open,
         OpenWithPassword,
+        OpenNested,
+        OpenNestedWithPassword,
+        ReturnNested,
         OpenWithFilenameEncoding,
         Browse,
         Preflight,
@@ -439,7 +442,9 @@ impl CommandClient {
         // It never becomes a progress field, debug string or retained event.
         let header_open = matches!(
             command.kind,
-            ffi::CommandKind::OpenWithPassword | ffi::CommandKind::Preview
+            ffi::CommandKind::OpenWithPassword
+                | ffi::CommandKind::OpenNestedWithPassword
+                | ffi::CommandKind::Preview
         );
         let empty_password = command.password.is_empty() || header_open;
         let (candidate, opening_password) = if header_open {
@@ -654,6 +659,20 @@ impl CommandClient {
                     target_identity,
                 )
             }
+            ffi::CommandKind::OpenNested | ffi::CommandKind::OpenNestedWithPassword => {
+                Command::OpenNested {
+                    session: command.session,
+                    path: command.path,
+                    password: opening_password,
+                }
+            }
+            ffi::CommandKind::ReturnNested => Command::ReturnNested {
+                from: command.session,
+                session: command.offset,
+                directory: command.directory,
+                sort: command.sort,
+                generation: command.generation,
+            },
             ffi::CommandKind::Open => Command::Open(command.path),
             ffi::CommandKind::OpenWithPassword => Command::OpenWithPassword {
                 path: command.path,

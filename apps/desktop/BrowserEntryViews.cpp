@@ -6,7 +6,7 @@
 
 bool BrowserController::submitEntryOpen(const QString &session, const QString &entry,
                                         std::optional<EntryViewDocument::Source> view,
-                                        const QString &identity) {
+                                        const QString &identity, std::optional<NestedFile> nested) {
     if (!m_ready || m_closing || m_browsingDetached || m_busy || taskStarting() ||
         archiveMutationPending() || session != m_session || !entry.toULongLong())
         return false;
@@ -21,8 +21,10 @@ bool BrowserController::submitEntryOpen(const QString &session, const QString &e
         m_temporaryCacheOverride.isEmpty()
             ? QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/opened-files"
             : m_temporaryCacheOverride;
-    const auto reportCacheFailure = [this, document] {
+    const auto reportCacheFailure = [this, document, &nested] {
         m_message = explain("output_io");
+        if (nested)
+            m_toolbarError = m_message;
         if (document)
             document->failLoading(m_message);
         emit changed();
@@ -48,7 +50,9 @@ bool BrowserController::submitEntryOpen(const QString &session, const QString &e
     request.kind = RequestKind::Extraction;
     request.taskSession = command.session;
     if (document)
-        request.entryView = EntryOpen{document, document->m_source.workspace};
+        request.entryView = EntryOpen{document, document->m_source.workspace, {}};
+    else if (nested)
+        request.entryView = EntryOpen{{}, {}, std::move(nested)};
     submitPrepared(std::move(command), std::move(request));
     return true;
 }
@@ -111,7 +115,7 @@ void BrowserController::trackEntryTask(quint64 task) {
         return;
     if (m_result.entryView && !m_entryReadTasks.contains(task)) {
         m_entryReadTasks.insert(task, *m_result.entryView);
-        if (!m_result.entryView->document)
+        if (!m_result.entryView->document && !m_result.entryView->nested)
             cancelTask(QString::number(task));
     }
     if (m_result.entryDocument)
@@ -141,6 +145,25 @@ bool BrowserController::finishEntryOpen(quint64 task, const QString &path, QStri
         return false;
     const auto open = *it;
     m_entryReadTasks.erase(it);
+    if (open.nested) {
+        // An archive entry is never handed to the OS, including on a stale or failed open.
+        auto &state = m_tasks[task];
+        state.remove("openPath");
+        state.insert("openAccepted", true);
+        m_hiddenFinishedTasks.insert(task);
+        const auto file = *open.nested;
+        QTimer::singleShot(0, this, [this, file, path] {
+            if (m_closing || m_browsingDetached || !m_ready || m_session != file.parentSession ||
+                m_pageQuery != file.query || m_nestedFile)
+                return;
+            m_nestedFile = file;
+            m_nestedFile->path = path;
+            // Task completion can precede its registration acknowledgement.
+            if (!taskStarting())
+                openNestedFile();
+        });
+        return true;
+    }
     auto *document = open.document.data();
     if (!document) {
         m_tasks[task].remove("openPath");
@@ -184,6 +207,11 @@ bool BrowserController::finishEntryOpen(quint64 task, const QString &path, QStri
 void BrowserController::finishEntryTask(quint64 task, bool succeeded, const QString &error,
                                         quint64 replacement, const QString &identity) {
     const auto open = m_entryReadTasks.take(task);
+    if (open.nested && m_session == open.nested->parentSession && !succeeded) {
+        m_tasks[task].remove("openPath");
+        m_toolbarError = error.isEmpty() ? qtTrId("entryView.readFailed") : error;
+        emit changed();
+    }
     if (open.document)
         open.document->failLoading(error.isEmpty() ? qtTrId("entryView.readFailed") : error);
     const auto [document, save] = m_entryWriteTasks.take(task);

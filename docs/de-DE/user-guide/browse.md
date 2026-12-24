@@ -15,6 +15,10 @@ Für einen einzelnen Vorgang wählen Sie im Kontextmenü der Datei **Öffnen mit
 
 Archive öffnen sich standardmäßig in Tabs. In den Einstellungen können Sie separate Fenster wählen. Ein gewöhnliches ZIP/ZIP64 in einer einzelnen Datei kann bis zu eine Million tatsächliche Einträge indizieren. Bei großen Indizes werden Zeilen nach Bedarf geladen. ZIP-Archive mit Index auf der Festplatte können das Entpacken ausgewählter Dateien unterstützen. Das Prüfen des gesamten Archivs und das Ändern bleiben deaktiviert. [Grenzen für große Archive](../engineering/large-index.md)
 
+## Verschachtelte Archive durchsuchen
+
+Öffnen Sie ein unterstütztes Archiv per Doppelklick oder Eingabetaste im selben Tab. Über die Pfadleiste gelangen Sie zurück, mit Alt+↑ (unter macOS ⌘↑) eine Ebene höher. Sie können Dateien suchen, in der Vorschau ansehen und entpacken. Innere Archive sind schreibgeschützt. Über das Kontextmenü öffnen Sie eine Kopie im zugeordneten Programm.
+
 ## Archivkommentar anzeigen
 
 Öffnen Sie ein ZIP- oder RAR-Archiv und wählen Sie in der Symbolleiste **Mehr → Archivkommentar anzeigen**. Sie können den Text auswählen und kopieren. Bearbeiten Sie den Text bei einem gewöhnlichen, beschreibbaren ZIP-, ZIP64- oder ZIPX-Archiv und wählen Sie **Speichern**. Zum Löschen leeren Sie das Feld und speichern es. Die Grenze beträgt 65.535 Bytes in UTF-8. Geteilte, selbstentpackende, verschlüsselte und auf dem Datenträger indizierte ZIPs, signierte oder abgeleitete Pakete und RAR-Kommentare sind schreibgeschützt.

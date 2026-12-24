@@ -627,6 +627,7 @@ void BrowserController::openPathWithEncoding(const QString &path, const QString 
     // This comparison only deduplicates UI intents; it grants no output authority.
     const auto key = openKey(path);
     m_createdArchivesToOpen.removeIf([&](const QString &queued) { return openKey(queued) == key; });
+    clearNestedState();
     m_toolbarError.clear();
     invalidateTarget();
     m_restoreAfterUpdate = false;
@@ -654,6 +655,7 @@ void BrowserController::discardBrowsing() {
     if (m_browsingDetached)
         return;
     m_browsingDetached = true;
+    clearNestedState();
     m_deferredQuery.reset();
     invalidateTarget();
     invalidateCreationTarget();
@@ -911,9 +913,15 @@ static BuiltInEntryKind builtInEntryKind(const BrowserRow &item) {
     return BuiltInEntryKind::Unsupported;
 }
 
+static bool nestedArchiveCandidate(const BrowserRow &item) {
+    return item.physical && !item.directory &&
+           xdzip_formats::hasSuffix(item.path.toStdString(), xdzip_formats::DropSuffixes);
+}
+
 bool BrowserController::canOpenEntryBuiltIn(int row) const {
     const auto *item = m_model.rowAt(row);
-    return item && builtInEntryKind(*item) != BuiltInEntryKind::Unsupported;
+    return item && (nestedArchiveCandidate(*item) ||
+                    builtInEntryKind(*item) != BuiltInEntryKind::Unsupported);
 }
 
 void BrowserController::openContextEntry(const QString &session, const QString &entry,
@@ -951,6 +959,27 @@ void BrowserController::activateEntry(const BrowserRow &item, EntryOpenMode mode
     if (!item.navigable) {
         if (!item.physical || item.directory || taskStarting() || m_closing || !runtimeAvailable())
             return;
+        if (mode != UseAssociation && nestedArchiveCandidate(item)) {
+            if (m_nestedFile ||
+                std::any_of(m_entryReadTasks.cbegin(), m_entryReadTasks.cend(),
+                            [](const EntryOpen &open) { return open.nested.has_value(); }))
+                return;
+            bool known = false;
+            const auto size = item.cells.value(1).toULongLong(&known);
+            quint64 remaining = 8ULL << 30;
+            for (const auto &parent : m_parents)
+                remaining -= parent.bytes;
+            if (!known || m_parents.size() >= 8 || size > remaining) {
+                m_toolbarError = explain("resource_limit");
+                emit changed();
+                return;
+            }
+            m_toolbarError.clear();
+            submitEntryOpen(
+                m_session, item.id, std::nullopt, {},
+                NestedFile{m_session, item.path.section('/', -1), {}, m_pageQuery, size});
+            return;
+        }
         auto view = std::optional<EntryViewDocument::Source>{};
         const auto name = item.cells.value(0);
         const auto kind =
@@ -989,6 +1018,99 @@ void BrowserController::activateEntry(const BrowserRow &item, EntryOpenMode mode
     m_location = item.path;
     start({});
 }
+void BrowserController::clearNestedState() {
+    m_parents.clear();
+    m_nestedFile.reset();
+}
+
+void BrowserController::openNestedFile(const QString &password) {
+    if (!m_nestedFile)
+        return;
+    if (m_closing || m_browsingDetached || m_busy || !m_ready ||
+        m_nestedFile->parentSession != m_session || m_nestedFile->query != m_pageQuery) {
+        m_nestedFile.reset();
+        return;
+    }
+    xdzip::reader::Command command{};
+    command.kind = password.isNull() ? xdzip::reader::CommandKind::OpenNested
+                                     : xdzip::reader::CommandKind::OpenNestedWithPassword;
+    command.session = m_session.toULongLong();
+    command.path = m_nestedFile->path.toStdString();
+    if (!password.isNull()) {
+        auto bytes = password.toUtf8();
+        command.password = rust::String(bytes.constData(), static_cast<std::size_t>(bytes.size()));
+        bytes.fill('\0');
+    }
+    command.generation = 1;
+    submitQuery(std::move(command), {});
+}
+
+QVariantList BrowserController::parentBreadcrumbs() const {
+    QVariantList entries;
+    for (const auto &parent : m_parents) {
+        const auto prefix = QStringLiteral("archive:") + parent.session + ":";
+        entries.append(QVariantMap{{"id", prefix}, {"label", parent.title}, {"current", false}});
+        for (const auto &crumb : parent.trail) {
+            auto item = crumb.toMap();
+            item["id"] = prefix + item.value("id").toString();
+            item["current"] = false;
+            entries.append(item);
+        }
+    }
+    return entries;
+}
+
+void BrowserController::navigateUp() {
+    if (!m_ready || m_busy || m_closing || archiveMutationPending())
+        return;
+    if (!m_directory.isEmpty()) {
+        const auto *node = m_directoryItems.value(m_directory);
+        if (node && node->parent())
+            navigateDirectory(node->parent()->data(Qt::UserRole).toString());
+        else
+            showRoot();
+    } else if (!m_parents.isEmpty()) {
+        const auto &parent = m_parents.constLast();
+        returnToArchive(QStringLiteral("archive:") + parent.session + ":" + parent.query.directory);
+    }
+}
+
+void BrowserController::returnToArchive(const QString &id) {
+    if (!m_ready || m_busy || m_closing || m_browsingDetached || archiveMutationPending() ||
+        m_nestedFile || m_generation == std::numeric_limits<quint64>::max())
+        return;
+    const auto session = id.section(':', 1, 1);
+    const auto directory = id.section(':', 2);
+    for (int i = 0; i < m_parents.size(); ++i) {
+        const auto &parent = m_parents.at(i);
+        if (parent.session != session)
+            continue;
+        QueryState criteria = parent.query;
+        criteria.search.clear();
+        criteria.directory = directory;
+        criteria.location.clear();
+        for (const auto &crumb : parent.trail)
+            if (crumb.toMap().value("id").toString() == directory)
+                criteria.location = crumb.toMap().value("path").toString();
+        if (!directory.isEmpty() && criteria.location.isEmpty())
+            return;
+        xdzip::reader::Command command{};
+        command.kind = xdzip::reader::CommandKind::ReturnNested;
+        command.session = m_session.toULongLong();
+        command.offset = session.toULongLong();
+        command.directory = directory.toStdString();
+        command.sort = static_cast<std::uint8_t>(criteria.sort);
+        command.generation = ++m_generation;
+        Result result;
+        result.kind = RequestKind::Nested;
+        result.parentIndex = i;
+        result.criteria = std::move(criteria);
+        result.generation = command.generation;
+        submitPrepared(std::move(command), std::move(result));
+        return;
+    }
+}
+
 QVariantList BrowserController::breadcrumbs() const {
     QVariantList result;
     auto *item = m_directoryItems.value(m_directory, nullptr);
@@ -998,6 +1120,7 @@ QVariantList BrowserController::breadcrumbs() const {
         result.prepend(
             QVariantMap{{"id", item->data(Qt::UserRole)},
                         {"label", item->text()},
+                        {"path", item->data(Qt::UserRole + 2)},
                         {"current", item->data(Qt::UserRole).toString() == m_directory}});
         item = item->parent();
     }
@@ -1054,6 +1177,10 @@ QStringList BrowserController::directoryAncestors(const QString &id) const {
     return ancestors;
 }
 void BrowserController::navigateDirectory(const QString &id) {
+    if (id.startsWith("archive:")) {
+        returnToArchive(id);
+        return;
+    }
     if (archiveMutationPending())
         return;
     if (!m_ready || m_closing || m_result.kind == RequestKind::Preflight ||
@@ -1550,6 +1677,7 @@ void BrowserController::cancelTask(const QString &id) {
     }
     if (id == QStringLiteral("open")) {
         m_openPasswordPrompt.clear();
+        m_nestedFile.reset();
         emit tasksChanged();
         return;
     }
@@ -1610,7 +1738,10 @@ bool BrowserController::submitPassword(const QString &id, const QString &prompt,
             return false;
         m_openPasswordPrompt.clear();
         emit tasksChanged();
-        start(m_sourcePath, password, true);
+        if (m_nestedFile)
+            openNestedFile(password);
+        else
+            start(m_sourcePath, password, true);
         return true;
     }
     const auto task = m_tasks.constFind(id.toULongLong());
@@ -1680,6 +1811,7 @@ void BrowserController::clearListing() {
 }
 
 void BrowserController::invalidateSnapshot() {
+    clearNestedState();
     m_archiveOperation.clear();
     m_ready = false;
     m_committedQuery = {};
@@ -1720,6 +1852,10 @@ void BrowserController::cancel() {
         if (m_result.entryView && m_result.entryView->document)
             m_result.entryView->document->failLoading(explain("cancelled"));
         m_result.entryView.reset();
+        if (m_result.kind == RequestKind::Nested) {
+            m_nestedFile.reset();
+            m_result = {};
+        }
         if (m_result.kind == RequestKind::Open) {
             beginCancelledOpenCleanup();
             return;
@@ -1982,7 +2118,7 @@ void BrowserController::fetchPage(int offset) {
     submitPrepared(std::move(command), std::move(result));
 }
 void BrowserController::start(const QString &path, const QString &password, bool withPassword) {
-    if (archiveMutationPending())
+    if (archiveMutationPending() || m_result.kind == RequestKind::Nested)
         return;
     xdzip::reader::Command command{};
     command.kind = path.isEmpty() ? xdzip::reader::CommandKind::Browse
@@ -2046,6 +2182,10 @@ BrowserController::RequestKind BrowserController::requestKind(xdzip::reader::Com
     case CommandKind::OpenWithPassword:
     case CommandKind::OpenWithFilenameEncoding:
         return RequestKind::Open;
+    case CommandKind::OpenNested:
+    case CommandKind::OpenNestedWithPassword:
+    case CommandKind::ReturnNested:
+        return RequestKind::Nested;
     case CommandKind::Browse:
         return RequestKind::Query;
     case CommandKind::Snapshot:
@@ -2182,6 +2322,8 @@ void BrowserController::attemptSubmission() {
         }
         restoreQuery();
         m_message = explain(code);
+        if (m_result.entryView && m_result.entryView->nested)
+            m_toolbarError = m_message;
         if (m_result.entryView && m_result.entryView->document)
             m_result.entryView->document->failLoading(m_message);
         m_result.entryView.reset();
@@ -2190,6 +2332,11 @@ void BrowserController::attemptSubmission() {
         if (m_result.kind == RequestKind::ArchiveComment) {
             m_result = {};
             emit archiveCommentLoaded({{"error", m_message}});
+        }
+        if (m_result.kind == RequestKind::Nested) {
+            m_nestedFile.reset();
+            m_result = {};
+            m_toolbarError = m_message;
         }
         if (m_result.quickExtraction)
             m_toolbarError = m_message;
@@ -2415,35 +2562,34 @@ void BrowserController::receivePage(const xdzip::reader::Event &event) {
     }
     m_result.total = static_cast<int>(event.total);
     m_result.archiveTotal = static_cast<int>(event.archive_total);
-    m_format = eventText(event.format);
-    m_updateAllowed = event.update_allowed;
-    m_editRestriction = event.edit_restriction;
-    m_archiveFolder = eventText(event.folder_name);
-    m_sourceGroup = eventText(event.source_group);
+    m_result.format = eventText(event.format);
+    const auto &format = m_result.format;
+    m_result.updateAllowed = event.update_allowed;
+    m_result.editRestriction = event.edit_restriction;
+    m_result.archiveFolder = eventText(event.folder_name);
+    m_result.sourceGroup = eventText(event.source_group);
     m_result.session = QString::number(event.session);
     const bool nativeFormat =
         QStringList{QStringLiteral("7z"), QStringLiteral("RAR"), QStringLiteral("CAB"),
                     QStringLiteral("ISO"), QStringLiteral("UDF")}
-            .contains(m_format, Qt::CaseInsensitive);
-    const auto formatLabel = m_format.toStdString();
+            .contains(format, Qt::CaseInsensitive);
+    const auto formatLabel = format.toStdString();
     const bool unknownPacked =
         std::find(xdzip_formats::UnknownPackedLabels.begin(),
                   xdzip_formats::UnknownPackedLabels.end(),
                   std::string_view(formatLabel)) != xdzip_formats::UnknownPackedLabels.end();
     for (const auto &row : event.rows) {
-        const bool lz4 = m_format == QStringLiteral("LZ4") || m_format == QStringLiteral("TAR.LZ4");
-        const bool zstd = m_format == QStringLiteral("ZSTD") ||
-                          m_format == QStringLiteral("TAR.ZST") ||
-                          m_format == QStringLiteral("ZIP") || m_format == QStringLiteral("DEB");
-        const bool egg = m_format == QStringLiteral("EGG");
-        const bool alz = m_format == QStringLiteral("ALZ");
-        const bool textEnvelope =
-            m_format == QStringLiteral("UU") || m_format == QStringLiteral("XXE");
+        const bool lz4 = format == QStringLiteral("LZ4") || format == QStringLiteral("TAR.LZ4");
+        const bool zstd = format == QStringLiteral("ZSTD") || format == QStringLiteral("TAR.ZST") ||
+                          format == QStringLiteral("ZIP") || format == QStringLiteral("DEB");
+        const bool egg = format == QStringLiteral("EGG");
+        const bool alz = format == QStringLiteral("ALZ");
+        const bool textEnvelope = format == QStringLiteral("UU") || format == QStringLiteral("XXE");
         const bool unixCompress =
-            m_format == QStringLiteral("Z") || m_format == QStringLiteral("TAR.Z");
+            format == QStringLiteral("Z") || format == QStringLiteral("TAR.Z");
         const bool brotli =
-            m_format == QStringLiteral("Brotli") || m_format == QStringLiteral("TAR.BR");
-        const bool lha = m_format == QStringLiteral("LZH");
+            format == QStringLiteral("Brotli") || format == QStringLiteral("TAR.BR");
+        const bool lha = format == QStringLiteral("LZH");
         const auto lhaMethod = row.method >= 1 && row.method <= 7
                                    ? QStringLiteral("LH%1").arg(row.method)
                                : row.method == 8                     ? QStringLiteral("LZS")
@@ -2458,10 +2604,10 @@ void BrowserController::receivePage(const xdzip::reader::Event &event) {
                                    ? QStringLiteral("ARC%1").arg(row.method)
                                    : QString::number(row.method);
         const auto method =
-            m_format == QStringLiteral("ARC")                      ? arcMethod
-            : m_format == QStringLiteral("ARJ")                    ? arjMethod
-            : m_format == QStringLiteral("PMA") && row.method == 0 ? QStringLiteral("Store")
-            : m_format == QStringLiteral("PMA") && row.method <= 2
+            format == QStringLiteral("ARC")                      ? arcMethod
+            : format == QStringLiteral("ARJ")                    ? arjMethod
+            : format == QStringLiteral("PMA") && row.method == 0 ? QStringLiteral("Store")
+            : format == QStringLiteral("PMA") && row.method <= 2
                 ? QStringLiteral("PM%1").arg(row.method)
             : lha                               ? lhaMethod
             : textEnvelope && row.method == 0   ? QStringLiteral("UU")
@@ -2476,28 +2622,28 @@ void BrowserController::receivePage(const xdzip::reader::Event &event) {
             : egg && row.method == 256          ? qtTrId("archive.method.mixed")
             : alz && row.method == 1            ? QStringLiteral("BZip2")
             : alz && row.method == 2            ? QStringLiteral("Deflate")
-            : m_format == QStringLiteral("PEA") && row.method <= 3
+            : format == QStringLiteral("PEA") && row.method <= 3
                 ? QStringLiteral("PCOMPRESS%1").arg(row.method)
-            : row.method == 1 && m_format == QStringLiteral("ZIP") ? QStringLiteral("Shrink")
-            : row.method >= 2 && row.method <= 5 && m_format == QStringLiteral("ZIP")
+            : row.method == 1 && format == QStringLiteral("ZIP") ? QStringLiteral("Shrink")
+            : row.method >= 2 && row.method <= 5 && format == QStringLiteral("ZIP")
                 ? QStringLiteral("Reduce %1").arg(row.method - 1)
-            : row.method == 6 && m_format == QStringLiteral("ZIP")  ? QStringLiteral("Implode")
-            : row.method == 10 && m_format == QStringLiteral("ZIP") ? QStringLiteral("DCL Implode")
-            : row.method == 94 && m_format == QStringLiteral("ZIP") ? QStringLiteral("MP3")
-            : row.method == 96 && m_format == QStringLiteral("ZIP") ? QStringLiteral("JPEG")
-            : row.method == 97 && m_format == QStringLiteral("ZIP") ? QStringLiteral("WavPack")
-            : row.method == 98 && m_format == QStringLiteral("ZIP") ? QStringLiteral("PPMd")
-            : zstd && (row.method == 20 || row.method == 93)        ? QStringLiteral("Zstandard")
-            : lz4 && row.method == 256                              ? QStringLiteral("LZ4")
-            : nativeFormat                                          ? m_format
-            : m_format == QStringLiteral("TAR")                     ? qtTrId("ui.695e3ecda20b")
-            : row.method == 0                                       ? QStringLiteral("Store")
-            : row.method == 8                                       ? QStringLiteral("Deflate")
-            : row.method == 9                                       ? QStringLiteral("Deflate64")
-            : row.method == 12                                      ? QStringLiteral("BZip2")
-            : row.method == 14                                      ? QStringLiteral("LZMA")
-            : row.method == 95                                      ? QStringLiteral("XZ")
-                                                                    : QString::number(row.method);
+            : row.method == 6 && format == QStringLiteral("ZIP")  ? QStringLiteral("Implode")
+            : row.method == 10 && format == QStringLiteral("ZIP") ? QStringLiteral("DCL Implode")
+            : row.method == 94 && format == QStringLiteral("ZIP") ? QStringLiteral("MP3")
+            : row.method == 96 && format == QStringLiteral("ZIP") ? QStringLiteral("JPEG")
+            : row.method == 97 && format == QStringLiteral("ZIP") ? QStringLiteral("WavPack")
+            : row.method == 98 && format == QStringLiteral("ZIP") ? QStringLiteral("PPMd")
+            : zstd && (row.method == 20 || row.method == 93)      ? QStringLiteral("Zstandard")
+            : lz4 && row.method == 256                            ? QStringLiteral("LZ4")
+            : nativeFormat                                        ? format
+            : format == QStringLiteral("TAR")                     ? qtTrId("ui.695e3ecda20b")
+            : row.method == 0                                     ? QStringLiteral("Store")
+            : row.method == 8                                     ? QStringLiteral("Deflate")
+            : row.method == 9                                     ? QStringLiteral("Deflate64")
+            : row.method == 12                                    ? QStringLiteral("BZip2")
+            : row.method == 14                                    ? QStringLiteral("LZMA")
+            : row.method == 95                                    ? QStringLiteral("XZ")
+                                                                  : QString::number(row.method);
         QStringList status;
         if (row.directory)
             status << qtTrId("ui.52daa71ebc31");
@@ -2530,7 +2676,7 @@ void BrowserController::receivePage(const xdzip::reader::Event &event) {
             {eventText(row.id),
              {name, row.physical && row.size_known ? QString::number(row.size) : QString{},
               row.physical && !unknownPacked &&
-                      !(m_format == QStringLiteral("DEB") && row.method != 0)
+                      !(format == QStringLiteral("DEB") && row.method != 0)
                   ? QString::number(row.packed_size)
                   : QString{},
               type, modified},
@@ -2593,7 +2739,8 @@ void BrowserController::finishRequest(const xdzip::reader::Event &event) {
     m_deferredQuery.reset();
     if (!event.error.empty())
         m_result.error = eventText(event.error);
-    if (m_result.kind == RequestKind::Open &&
+    if ((m_result.kind == RequestKind::Open ||
+         (m_result.kind == RequestKind::Nested && m_nestedFile)) &&
         (m_result.error == "password_required" || m_result.error == "wrong_password" ||
          m_result.error == "password_or_integrity")) {
         if (m_openPasswordGeneration == std::numeric_limits<quint64>::max()) {
@@ -2601,7 +2748,7 @@ void BrowserController::finishRequest(const xdzip::reader::Event &event) {
         } else {
             m_openPasswordPrompt = {{"taskId", "open"},
                                     {"promptId", QString::number(++m_openPasswordGeneration)},
-                                    {"name", m_title},
+                                    {"name", m_nestedFile ? m_nestedFile->name : m_title},
                                     {"kind", "open"},
                                     {"retry", m_result.error != "password_required"}};
             m_result = {};
@@ -2722,6 +2869,9 @@ void BrowserController::finishRequest(const xdzip::reader::Event &event) {
     if (m_result.startsTask()) {
         const bool extraction = m_result.kind == RequestKind::Extraction;
         const bool openingEntry = m_result.entryView.has_value();
+        const bool nested = openingEntry && m_result.entryView->nested.has_value();
+        if (nested && !m_result.error.isEmpty())
+            m_toolbarError = m_message;
         const bool creating = m_result.isCreationTask();
         const bool updating = m_result.kind == RequestKind::ArchiveEdit;
         const bool savingComment = updating && m_archiveOperation == "comment";
@@ -2750,6 +2900,19 @@ void BrowserController::finishRequest(const xdzip::reader::Event &event) {
         emit changed();
         emit extractionChanged();
         emit tasksChanged();
+        if (nested && m_nestedFile)
+            openNestedFile();
+        if (nested && !taskId.isEmpty()) {
+            // Quick entries behave like folders. Keep progress and cancellation
+            // reachable for longer reads, without flashing a window on each click.
+            QTimer::singleShot(400, this, [this, taskId] {
+                const auto it = m_entryReadTasks.constFind(taskId.toULongLong());
+                if (!m_closing && !m_browsingDetached && it != m_entryReadTasks.cend() &&
+                    it->nested && it->nested->parentSession == m_session &&
+                    it->nested->query == m_pageQuery)
+                    emit extractionStarted(taskId);
+            });
+        }
         if (extraction && !openingEntry && !taskId.isEmpty())
             emit extractionStarted(taskId);
         if (savingComment || savingEntry)
@@ -2764,6 +2927,7 @@ void BrowserController::finishRequest(const xdzip::reader::Event &event) {
         return;
     }
     if (m_result.kind == RequestKind::CloseSession && m_result.error.isEmpty()) {
+        clearNestedState();
         m_ready = false;
         m_title.clear();
         m_session.clear();
@@ -2788,6 +2952,16 @@ void BrowserController::finishRequest(const xdzip::reader::Event &event) {
         if (alive)
             emit preflightReady();
     } else {
+        if (m_result.kind == RequestKind::Nested && !m_result.error.isEmpty()) {
+            m_nestedFile.reset();
+            m_toolbarError = m_message;
+            if (m_result.error == "source_changed" || m_result.error == "stale_session" ||
+                m_result.error == "runtime_unavailable")
+                invalidateSnapshot();
+            m_result = {};
+            emit changed();
+            return;
+        }
         if (!m_result.error.isEmpty() && m_ready && !m_result.replaceDirectories &&
             m_result.error != "source_changed" && m_result.error != "stale_session" &&
             m_result.error != "runtime_unavailable") {
@@ -2802,8 +2976,32 @@ void BrowserController::finishRequest(const xdzip::reader::Event &event) {
             emit changed();
             return;
         }
+        if (m_result.kind == RequestKind::Nested) {
+            invalidateTarget();
+            m_toolbarError.clear();
+            if (m_result.parentIndex >= 0) {
+                const auto &parent = m_parents.at(m_result.parentIndex);
+                m_title = parent.title;
+                m_filenameEncoding = parent.encoding;
+                m_parents.resize(m_result.parentIndex);
+            } else {
+                if (!m_nestedFile || m_browsingDetached)
+                    return;
+                m_parents.append(ArchiveParent{m_session, m_title, m_filenameEncoding,
+                                               m_committedQuery, breadcrumbs(),
+                                               m_nestedFile->bytes});
+                m_title = m_nestedFile->name;
+                m_filenameEncoding.clear();
+                m_nestedFile.reset();
+            }
+        }
         m_ready = true;
-        if (m_result.replaceDirectories)
+        m_format = m_result.format;
+        m_updateAllowed = m_result.updateAllowed;
+        m_editRestriction = m_result.editRestriction;
+        m_archiveFolder = m_result.archiveFolder;
+        m_sourceGroup = m_result.sourceGroup;
+        if (m_result.replaceDirectories && m_result.kind == RequestKind::Open)
             emit archiveOpened(m_sourcePath);
         m_committedQuery = m_result.criteria;
         restoreQuery();

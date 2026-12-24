@@ -14,6 +14,10 @@ Check group-name collisions against old tails and occupied rename candidates for
 
 Check that a completed private TAR stage is indexed once before verifying its members in order. Verify that a changed ZIP end record invalidates the two-pass index and that CFB storage paths retain sibling order at the entry and name limits.
 
+## Nested archive browsing
+
+Use an owned ZIP containing a TAR directory and another ZIP. Check list and grid activation, ancestor breadcrumbs, keyboard return, search, preview and actual extracted bytes. Verify read-only entries and comments, source protection, password cancellation and retry, invalid data, depth and aggregate size limits. A failed or abandoned open must leave the parent usable without launching an external application. Check recent-file history and close the tab during a pending operation.
+
 ## Large archive previews
 
 Check that ZIP/ZIP64 with a large central directory and plain TAR with large neighboring entries can preview a selected small file without reading unrelated payloads. In solid archives, charge each actual decoded byte once and check both sides of the automatic budget. In compressed TAR, include both directory verification and delivery in the same budget. Verify explicit continuation, hard limits, cancellation, selection changes, source changes, integrity and password handling. Exercise the preview action and its status text in the main and standalone properties cards, using Chinese and English at standard and enlarged font sizes.
