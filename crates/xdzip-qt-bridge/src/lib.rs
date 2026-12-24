@@ -39,6 +39,7 @@ mod ffi {
         Create,
         InspectInputs,
         OpenEntry,
+        OpenImage,
         Check,
         PublishExport,
         Update,
@@ -198,6 +199,11 @@ mod ffi {
         ExportManifest,
         ArchiveComment,
     }
+    struct ImagePage {
+        id: u64,
+        path: String,
+        encrypted: bool,
+    }
     struct Event {
         kind: EventKind,
         sequence: u64,
@@ -218,6 +224,7 @@ mod ffi {
         revision: u64,
         rows: Vec<Row>,
         inputs: Vec<InputInfo>,
+        image_pages: Vec<ImagePage>,
         directories: Vec<Directory>,
         replace_directories: bool,
         navigation_limited: bool,
@@ -731,7 +738,9 @@ impl CommandClient {
                     selected,
                 }
             }
-            ffi::CommandKind::OpenEntry => Command::OpenEntry {
+            ffi::CommandKind::OpenEntry | ffi::CommandKind::OpenImage => Command::OpenEntry {
+                image_sequence: (command.kind == ffi::CommandKind::OpenImage)
+                    .then_some(command.all),
                 session: command.session,
                 entry: command.offset,
                 cache: command.path,
@@ -1004,6 +1013,18 @@ impl EventReceiver {
                     })
                     .collect();
             }
+            service::Payload::ImageAccepted(id, pages) => {
+                event.kind = ffi::EventKind::TaskAccepted;
+                event.task.id = id;
+                event.image_pages = pages
+                    .into_iter()
+                    .map(|page| ffi::ImagePage {
+                        id: page.id,
+                        path: page.path,
+                        encrypted: page.encrypted,
+                    })
+                    .collect();
+            }
             service::Payload::TaskAccepted(id) => {
                 event.kind = ffi::EventKind::TaskAccepted;
                 event.task.id = id;
@@ -1056,6 +1077,7 @@ fn empty_event() -> ffi::Event {
         revision: 0,
         rows: Vec::new(),
         inputs: Vec::new(),
+        image_pages: Vec::new(),
         directories: Vec::new(),
         replace_directories: false,
         navigation_limited: false,

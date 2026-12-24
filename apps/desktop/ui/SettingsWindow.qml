@@ -640,6 +640,14 @@ OperationWindow {
             }
             PageSeparator {}
             SettingsSelectRow {
+                Layout.fillWidth: true; controlName: "settingsArchiveOpenMode"
+                label: qsTrId("reader.archiveMode"); description: qsTrId("entryView.openDescription")
+                options: [qsTrId("reader.browseHere"), qsTrId("reader.openApp"), qsTrId("entryView.systemProgram")]
+                selectedIndex: ["browse", "xdzip", "system"].indexOf(AppSettings.archiveOpenMode)
+                onSelectionRequested: index => AppSettings.applyArchiveOpenMode(["browse", "xdzip", "system"][index])
+            }
+            PageSeparator {}
+            SettingsSelectRow {
                 Layout.fillWidth: true; controlName: "settingsLanguage"
                 label: qsTrId("settings.language"); description: qsTrId("settings.languageDescription")
                 options: [qsTrId("language.auto")].concat(Array.from(AppSettings.languageNames))

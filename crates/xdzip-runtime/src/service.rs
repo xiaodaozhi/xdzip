@@ -149,6 +149,8 @@ pub enum Command {
         entry: u64,
         /// Absolute application-private cache root selected by the host.
         cache: String,
+        /// On first image open, request sibling pages or a recursive comic sequence.
+        image_sequence: Option<bool>,
         /// Verified replacement identity for a reopened edited entry.
         expected_source: Option<TargetIdentity>,
     },
@@ -618,6 +620,8 @@ pub enum Payload {
     ShutdownReady,
     /// One accepted heavy task identity, returned before its request terminal.
     TaskAccepted(u64),
+    /// Initial image task and the bounded, naturally ordered reading list.
+    ImageAccepted(u64, Vec<crate::catalog::ImagePage>),
     /// Target staging check succeeded, with untouched workspace count and selected identity.
     TargetChecked(u64, TargetIdentity),
     /// Latest coalesced task state; Event.request retains its originating request.
@@ -630,6 +634,10 @@ impl Payload {
     /// Count retained string bytes for end-to-end mailbox admission (containers separately bounded).
     pub fn bytes(&self) -> usize {
         match self {
+            Self::ImageAccepted(_, pages) => {
+                pages.capacity() * std::mem::size_of::<crate::catalog::ImagePage>()
+                    + pages.iter().map(|page| page.path.capacity()).sum::<usize>()
+            }
             Self::ArchiveComment(comment) => comment.text.capacity(),
             Self::Preview(content) => {
                 content.bytes.capacity() + std::mem::size_of::<crate::preview::Content>()
@@ -1550,6 +1558,7 @@ fn execute(
                 session,
                 entry,
                 cache,
+                image_sequence,
                 expected_source,
             } => {
                 let archive = archive
@@ -1567,6 +1576,13 @@ fn execute(
                     return Err("source_changed");
                 }
                 let job = archive.open_entry_job(entry, Path::new(&cache), control)?;
+                if let Some(recursive) = image_sequence {
+                    let pages = archive
+                        .image_pages(entry, recursive, control)
+                        .map_err(fail)?;
+                    let id = shared.enqueue_task(request, tasks::Job::Extract(job))?;
+                    return Ok(Payload::ImageAccepted(id, pages));
+                }
                 return shared
                     .enqueue_task(request, tasks::Job::Extract(job))
                     .map(Payload::TaskAccepted);

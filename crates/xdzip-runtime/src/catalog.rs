@@ -38,7 +38,98 @@ fn path(entry: &xdzip_codec_api::Entry) -> Option<String> {
     String::from_utf8(entry.name_bytes().to_vec()).ok()
 }
 
+/// A physical member, never a path-based extraction request.
+#[derive(Debug)]
+pub struct ImagePage {
+    /// Stable member identity in the current session.
+    pub id: u64,
+    /// Validated effective archive-relative name.
+    pub path: String,
+    /// Background reading must not ask for a password.
+    pub encrypted: bool,
+}
+
+// Compare digit runs by significant length and bytes. Never parse a potentially
+// unbounded chapter number as a machine integer.
+fn natural_order(mut a: &[u8], mut b: &[u8]) -> std::cmp::Ordering {
+    use std::cmp::Ordering;
+    while !a.is_empty() && !b.is_empty() {
+        let order = if a[0].is_ascii_digit() && b[0].is_ascii_digit() {
+            let left = a.iter().take_while(|c| c.is_ascii_digit()).count();
+            let right = b.iter().take_while(|c| c.is_ascii_digit()).count();
+            let x = &a[..left];
+            let y = &b[..right];
+            let x = &x[x.iter().take_while(|c| **c == b'0').count()..];
+            let y = &y[y.iter().take_while(|c| **c == b'0').count()..];
+            a = &a[left..];
+            b = &b[right..];
+            x.len().cmp(&y.len()).then(x.cmp(y)).then(left.cmp(&right))
+        } else {
+            let cmp = a[0].cmp(&b[0]);
+            a = &a[1..];
+            b = &b[1..];
+            cmp
+        };
+        if order != Ordering::Equal {
+            return order;
+        }
+    }
+    a.len().cmp(&b.len())
+}
+
 impl Archive {
+    /// Freeze an independent reading order without replacing the browser's
+    /// current query. Fall back to one image rather than a partial book.
+    pub(crate) fn image_pages(
+        &self,
+        selected: u64,
+        recursive: bool,
+        control: &Cancellation,
+    ) -> Result<Vec<ImagePage>, ScanError> {
+        if self.len() > 100_000 {
+            return Ok(vec![]);
+        }
+        let Some(current) = path(&self.entry(selected)?) else {
+            return Ok(vec![]);
+        };
+        let directory = current.rsplit_once('/').map(|(dir, _)| dir);
+        let mut pages = Vec::new();
+        let mut bytes = 0;
+        for offset in (0..self.len()).step_by(128) {
+            for item in self.catalog(offset as u64, 128, control)? {
+                let Some(path) = item.path else { continue };
+                if item.directory
+                    || item.link
+                    || !item.payload_supported
+                    || item
+                        .size
+                        .is_none_or(|n| n > crate::preview::IMAGE_BYTES as u64)
+                    || (!recursive && path.rsplit_once('/').map(|(dir, _)| dir) != directory)
+                    || crate::preview::viewer_image_kind(&path) == 0
+                {
+                    continue;
+                }
+                bytes += path.len();
+                if pages.len() == 4096 || bytes > 1024 * 1024 {
+                    return Ok(vec![]);
+                }
+                pages.push((
+                    path.to_lowercase(),
+                    ImagePage {
+                        id: item.id,
+                        path,
+                        encrypted: item.encrypted,
+                    },
+                ));
+            }
+        }
+        pages.sort_unstable_by(|(a, x), (b, y)| {
+            natural_order(a.as_bytes(), b.as_bytes()).then(x.id.cmp(&y.id))
+        });
+        control.check()?;
+        Ok(pages.into_iter().map(|(_, page)| page).collect())
+    }
+
     /// Return at most 128 physical records after validating the frozen source.
     pub fn catalog(
         &self,
@@ -188,6 +279,28 @@ impl Archive {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn image_order_compares_numeric_runs_without_integer_overflow() {
+        let mut names = [
+            "ch10/1.jpg",
+            "ch2/10.jpg",
+            "ch2/02.jpg",
+            "ch2/2.jpg",
+            "ch2/11111111111111111111111.jpg",
+        ];
+        names.sort_by(|a, b| natural_order(a.as_bytes(), b.as_bytes()));
+        assert_eq!(
+            names,
+            [
+                "ch2/2.jpg",
+                "ch2/02.jpg",
+                "ch2/10.jpg",
+                "ch2/11111111111111111111111.jpg",
+                "ch10/1.jpg"
+            ]
+        );
+    }
+
     fn archive() -> Archive {
         Archive::open(
             &std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -196,6 +309,38 @@ mod tests {
         )
         .unwrap()
     }
+    #[test]
+    fn image_sequence_filters_unsafe_and_large_entries_and_never_truncates_a_book() {
+        let mut archive = archive();
+        let control = Cancellation::default();
+        // Reuse the verified fixture's file records to exercise metadata only.
+        let mut file = archive.rows[1].clone();
+        file.decoded_name = Some("Chapter2/1.png".into());
+        let mut duplicate = file.clone();
+        duplicate.id = archive.rows[2].id;
+        let mut too_large = file.clone();
+        too_large.size = crate::preview::IMAGE_BYTES as u64 + 1;
+        let mut unsafe_name = file.clone();
+        unsafe_name.decoded_name = Some("../unsafe.png".into());
+        let mut link = file.clone();
+        link.link = true;
+        let mut other = file.clone();
+        other.decoded_name = Some("Chapter10/2.png".into());
+        archive.rows = vec![duplicate, file.clone(), link, unsafe_name, too_large, other].into();
+        let pages = archive.image_pages(2, false, &control).unwrap();
+        assert_eq!(pages.iter().map(|p| p.id).collect::<Vec<_>>(), [2, 3]);
+        assert_eq!(archive.image_pages(2, true, &control).unwrap().len(), 3);
+        archive.rows = vec![file.clone(); 4096].into();
+        assert_eq!(archive.image_pages(2, true, &control).unwrap().len(), 4096);
+        std::sync::Arc::make_mut(&mut archive.rows).push(file.clone());
+        assert!(archive.image_pages(2, true, &control).unwrap().is_empty());
+        file.decoded_name = Some(format!("{}1.png", "part/".repeat(60)));
+        archive.rows = vec![file; 3600].into();
+        assert!(archive.image_pages(2, true, &control).unwrap().is_empty());
+        control.cancel();
+        assert!(archive.image_pages(2, true, &control).is_err());
+    }
+
     #[test]
     fn physical_pages_and_exact_selectors_preserve_duplicates_and_unicode() {
         let archive = archive();

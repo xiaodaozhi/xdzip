@@ -2,6 +2,10 @@
 
 English | [简体中文](../zh-CN/qa/acceptance.md)
 
+**NESTED-OPEN**  Verify default browsing, the three archive-only menu choices, settings reload, an explicit override, identical verified bytes at the xdzip and association entry points and preservation of the outer session. Exercise both application window modes. Keep text and image menus unchanged.
+
+**IMAGE-SEQUENCE**  Compare folder-only ZIP and recursive CBZ reading with mixed content, natural order and stable duplicates. Exercise first and last, rapid reversal, cancellation on close, arrows, wheel, full screen and restore, thumbnails, slideshow, continuous and two-page layouts, right-to-left mode and EXIF rotation. Check sequence and image limits, encrypted preloading, original bytes and read-only controls.
+
 **CREATE-PRESETS**  Save, update and delete named creation presets, reload a fresh profile and check naming, levels, custom volumes and 7z flags. Verify that no password or selected paths are stored and that switching formats clears incompatible options. Compare nested, overlapping and fully excluded inputs against actual member lists via Qt and repeatable CLI `--exclude`. Verify unchanged old outputs, invalid rules and frozen directory revalidation.
 
 SNAP-HOME: Verify the strict Snap can prepare and extract to the user's actual home directory and an existing child directory. Check that the visible private workspace is cleaned on success and that both workspace prefixes are counted after interruption.

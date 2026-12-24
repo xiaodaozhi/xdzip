@@ -921,6 +921,22 @@ static bool nestedArchiveCandidate(const BrowserRow &item) {
            xdzip_formats::hasSuffix(item.path.toStdString(), xdzip_formats::DropSuffixes);
 }
 
+QVariantMap BrowserController::entryMenuContext(int row) const {
+    // A delegate can still hold the previous directory's roles until the next
+    // layout pass. Resolve the whole menu against one current model row.
+    const auto *item = m_model.rowAt(row);
+    if (!item)
+        return {};
+    return {{"session", m_session},
+            {"row", row},
+            {"id", item->navigationId.isEmpty() ? item->id : item->navigationId},
+            {"directory", item->directory},
+            {"navigable", item->navigable},
+            {"archive", nestedArchiveCandidate(*item)},
+            {"locatable", canLocateResult(row)},
+            {"canOpenBuiltIn", canOpenEntryBuiltIn(row)}};
+}
+
 bool BrowserController::canOpenEntryBuiltIn(int row) const {
     const auto *item = m_model.rowAt(row);
     return item && (nestedArchiveCandidate(*item) ||
@@ -962,13 +978,27 @@ void BrowserController::activateEntry(const BrowserRow &item, EntryOpenMode mode
     if (!item.navigable) {
         if (!item.physical || item.directory || taskStarting() || m_closing || !runtimeAvailable())
             return;
-        if (mode != UseAssociation && nestedArchiveCandidate(item)) {
+        const bool archive = nestedArchiveCandidate(item);
+        if (archive && mode == UsePreference)
+            mode = m_archiveOpenMode == "system"  ? UseAssociation
+                   : m_archiveOpenMode == "xdzip" ? UseApplication
+                                                  : UseBuiltIn;
+        if (mode == UseApplication && !archive)
+            return;
+        if (archive && mode != UseAssociation) {
             if (m_nestedFile ||
                 std::any_of(m_entryReadTasks.cbegin(), m_entryReadTasks.cend(),
                             [](const EntryOpen &open) { return open.nested.has_value(); }))
                 return;
             bool known = false;
             const auto size = item.cells.value(1).toULongLong(&known);
+            const bool separate = mode == UseApplication;
+            if (separate) {
+                submitEntryOpen(
+                    m_session, item.id, std::nullopt, {},
+                    NestedFile{m_session, item.path.section('/', -1), {}, m_pageQuery, size, true});
+                return;
+            }
             quint64 remaining = 8ULL << 30;
             for (const auto &parent : m_parents)
                 remaining -= parent.bytes;
@@ -3193,6 +3223,19 @@ void BrowserController::receive(const xdzip::reader::Event &event) {
         return;
     if (event.kind == EventKind::TaskAccepted) {
         m_result.taskId = QString::number(event.task.id);
+        if (!event.image_pages.empty() && m_result.entryView && m_result.entryView->document) {
+            auto *doc = m_result.entryView->document.data();
+            for (const auto &page : event.image_pages) {
+                const auto id = QString::number(page.id);
+                if (id == doc->m_source.entry)
+                    doc->m_imageIndex = doc->m_displayedImage = int(doc->m_sequence.size());
+                doc->m_sequence.append({id, eventText(page.path), page.encrypted});
+            }
+            if (doc->m_imageIndex < 0)
+                doc->m_sequence.clear();
+            emit doc->sequenceChanged();
+            emit doc->changed();
+        }
         trackEntryTask(event.task.id);
         if (m_result.kind == RequestKind::ArchiveEdit) {
             if (m_result.entrySave) {

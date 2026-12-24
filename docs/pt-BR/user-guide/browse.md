@@ -34,7 +34,13 @@ Clique com o botão direito e escolha **Abrir pasta do arquivo**. **Voltar aos r
 
 ## Explorar arquivos compactados aninhados
 
-Clique duas vezes em um arquivo compatível ou pressione Enter para abri-lo na mesma aba. Use a barra de caminho para voltar ou Alt+↑ (⌘↑ no macOS) para subir um nível. Você pode pesquisar, visualizar e extrair em cada nível. Os arquivos internos são somente leitura. O menu de contexto permite abrir uma cópia no aplicativo associado.
+Escolha a abertura em **Configurações → Geral** ou use o botão direito para mudar apenas desta vez. Por padrão, a navegação continua na aba atual. **Abrir com xdzip** abre uma cópia verificada conforme a preferência de abas ou janelas. O aplicativo associado pelo sistema também pode ser o xdzip. Alterações na cópia não afetam o arquivo externo.
+
+Use a barra de caminho para voltar ou Alt+↑ (⌘↑ no macOS) para subir um nível. Você pode pesquisar, visualizar e extrair em cada nível. Os arquivos internos são somente leitura.
+
+## Ver imagens e ler quadrinhos CBZ
+
+Abra uma imagem no visualizador integrado. A ordem natural (2 antes de 10) vale na pasta ou no CBZ inteiro. Vire páginas com ←/→ ou a roda do mouse. Use Ctrl com a roda para ampliar uma página. Home/End vão ao início e ao fim. Espaço alterna a apresentação de quatro segundos por página. F11 alterna a tela cheia e Esc sai dela. Mostre miniaturas na barra inferior e escolha uma página, rolagem contínua, duas páginas ou leitura da direita para a esquerda em **Mais → Modo de leitura**.
 
 ## Ver o comentário do arquivo
 

@@ -34,7 +34,13 @@ Haz clic derecho en un resultado y elige **Abrir carpeta principal**. **Volver a
 
 ## Explorar archivos comprimidos anidados
 
-Haga doble clic en un archivo compatible o pulse Intro para abrirlo en la misma pestaña. Use la ruta de navegación para volver o Alt+↑ (⌘↑ en macOS) para subir un nivel. Puede buscar, previsualizar y extraer en cada nivel. Los archivos internos son de solo lectura. El menú contextual permite abrir una copia con la aplicación asociada.
+Elija el modo de apertura en **Configuración → General** o cámbielo una vez con el botón derecho. Por defecto se usa la pestaña actual. **Abrir con xdzip** abre una copia verificada según sus preferencias de pestañas o ventanas. La aplicación asociada depende del sistema y también puede ser xdzip. Los cambios en la copia no afectan al archivo contenedor.
+
+Use la ruta de navegación para volver o Alt+↑ (⌘↑ en macOS) para subir un nivel. Puede buscar, previsualizar y extraer en cada nivel. Los archivos internos son de solo lectura.
+
+## Ver imágenes y leer cómics CBZ
+
+Abra una imagen en el visor integrado. El orden natural (2 antes de 10) abarca la carpeta o todo el CBZ. Pase páginas con ←/→ o la rueda y use Ctrl con la rueda para ampliar una página. Inicio/Fin saltan a los extremos. Espacio alterna la presentación de cuatro segundos por página. F11 alterna la pantalla completa y Esc sale. Muestre las miniaturas en la barra inferior. En **Más → Modo de lectura** elija una página, desplazamiento continuo, dos páginas o lectura de derecha a izquierda.
 
 ## Ver el comentario del archivo
 

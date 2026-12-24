@@ -398,18 +398,13 @@ Item {
                 reader.discardEntryEdit(intent.token);
         });
     }
-    function entryMenuAt(item, row, entryId, directory, navigable, x, y) {
+    function entryMenuAt(item, row, x, y) {
         if (!reader.ready || reader.browsingBusy)
             return;
-        root.contextEntry = {
-            row: row,
-            id: entryId,
-            directory: directory,
-            navigable: navigable,
-            locatable: reader.canLocateResult(row),
-            canOpenBuiltIn: reader.canOpenEntryBuiltIn(row),
-            session: reader.sessionId
-        };
+        const context = reader.entryMenuContext(row);
+        if (!context.session)
+            return;
+        root.contextEntry = context;
         reader.selectForContext(row);
         item.forceActiveFocus(Qt.MouseFocusReason);
         const point = item.mapToItem(root.contentItem, x, y);
@@ -440,6 +435,7 @@ Item {
         id: reader
         objectName: "browserController"
         openTextInternally: AppSettings.builtinText
+        archiveOpenMode: AppSettings.archiveOpenMode
         openImagesInternally: AppSettings.builtinImages
         onEntryViewOpening: document => {
             if (root.sessionClosed) {
@@ -825,11 +821,18 @@ Item {
             enabled: root.contextAvailable && !reader.taskStarting
             CommandMenuItem {
                 objectName: "contextOpenBuiltIn"
-                text: qsTrId("entryView.openBuiltIn")
+                text: root.contextEntry.archive ? qsTrId("reader.browseHere") : qsTrId("entryView.openBuiltIn")
                 enabled: Boolean(root.contextEntry.canOpenBuiltIn)
                 disabledReason: qsTrId("entryView.unsupported")
                 onTriggered: reader.openContextEntry(root.contextEntry.session, root.contextEntry.id,
                     BrowserController.UseBuiltIn)
+            }
+            CommandMenuItem {
+                objectName: "contextOpenApplication"
+                commandVisible: Boolean(root.contextEntry.archive)
+                text: qsTrId("reader.openApp")
+                onTriggered: reader.openContextEntry(root.contextEntry.session, root.contextEntry.id,
+                    BrowserController.UseApplication)
             }
             CommandMenuItem {
                 objectName: "contextOpenAssociated"
@@ -1954,8 +1957,7 @@ Item {
                                 onTransferMovedTo: point => root.continueTransfer(cellPointer, point)
                                 onTransferReleased: root.finishTransfer()
                                 onTransferCancelled: root.deferCancelledTransfer()
-                                onContextRequested: point => root.entryMenuAt(cell, cell.row, cell.entryId,
-                                    cell.isDirectory, cell.canNavigate, point.x, point.y)
+                                onContextRequested: point => root.entryMenuAt(cell, cell.row, point.x, point.y)
                                 onSelectionRequested: modifiers => {
                                     root.selectWithModifiers(cell.row, modifiers);
                                     cell.forceActiveFocus(Qt.MouseFocusReason);
@@ -1964,7 +1966,7 @@ Item {
                             }
                             Keys.onPressed: function (event) {
                                 if (event.key === Qt.Key_Menu || (event.key === Qt.Key_F10 && (event.modifiers & Qt.ShiftModifier))) {
-                                    root.entryMenuAt(cell, cell.row, cell.entryId, cell.isDirectory, cell.canNavigate, 0, cell.height);
+                                    root.entryMenuAt(cell, cell.row, 0, cell.height);
                                     event.accepted = true;
                                 } else if (event.key === Qt.Key_Backspace) {
                                     reader.navigateUp();
@@ -2088,8 +2090,7 @@ Item {
                                 onTransferMovedTo: point => root.continueTransfer(gridPointer, point)
                                 onTransferReleased: root.finishTransfer()
                                 onTransferCancelled: root.deferCancelledTransfer()
-                                onContextRequested: point => root.entryMenuAt(gridEntry, gridEntry.index, gridEntry.entryId,
-                                    gridEntry.isDirectory, gridEntry.canNavigate, point.x, point.y)
+                                onContextRequested: point => root.entryMenuAt(gridEntry, gridEntry.index, point.x, point.y)
                                 onSelectionRequested: modifiers => {
                                     root.selectWithModifiers(gridEntry.index, modifiers);
                                     gridEntry.forceActiveFocus(Qt.MouseFocusReason);
@@ -2133,7 +2134,7 @@ Item {
                             }
                             Keys.onPressed: function (event) {
                                 if (event.key === Qt.Key_Menu || (event.key === Qt.Key_F10 && (event.modifiers & Qt.ShiftModifier))) {
-                                    root.entryMenuAt(gridEntry, gridEntry.index, gridEntry.entryId, gridEntry.isDirectory, gridEntry.canNavigate, 0, gridEntry.height);
+                                    root.entryMenuAt(gridEntry, gridEntry.index, 0, gridEntry.height);
                                     event.accepted = true;
                                 } else if (event.key === Qt.Key_Backspace) {
                                     reader.navigateUp();

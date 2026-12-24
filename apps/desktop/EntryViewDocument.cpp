@@ -26,6 +26,7 @@
 #include <QTransform>
 #include <algorithm>
 #include <optional>
+#include <utility>
 
 #ifdef Q_OS_MACOS
 void integrateMacTitlebar(QQuickWindow *window);
@@ -333,8 +334,12 @@ Loaded loadFile(const QString &path, const EntryViewDocument::Source &source,
         bytes.fill('\0');
         if (result.image.isNull())
             result.error = qtTrId("entryView.readFailed");
-        else if (current.load() &&
-                 std::max(result.image.width(), result.image.height()) > FitImageSide)
+        else if (source.previewSide > 0) {
+            if (std::max(result.image.width(), result.image.height()) > source.previewSide)
+                result.image = result.image.scaled(source.previewSide, source.previewSide,
+                                                   Qt::KeepAspectRatio, Qt::SmoothTransformation);
+        } else if (current.load() &&
+                   std::max(result.image.width(), result.image.height()) > FitImageSide)
             result.fitImage = result.image.scaled(FitImageSide, FitImageSide, Qt::KeepAspectRatio,
                                                   Qt::SmoothTransformation);
         return result;
@@ -497,6 +502,7 @@ EntryViewDocument::EntryViewDocument(BrowserController *reader, Source source, Q
 }
 
 EntryViewDocument::~EntryViewDocument() {
+    clearPreviews();
     m_current->store(false);
     if (m_find) {
         m_find->request->store(false);
@@ -1194,7 +1200,167 @@ void EntryViewDocument::taskFinished(bool save, bool succeeded, const QString &e
     if (save)
         emit saveFinished(succeeded);
 }
+bool EntryViewDocument::canNavigateImages() const {
+    return m_sequence.size() > 1 && !m_loading && !m_busy && m_current->load() &&
+           m_reader->ready() && !m_reader->m_closing && !m_reader->m_browsingDetached &&
+           m_source.session == m_reader->sessionId();
+}
+
+QString EntryViewDocument::pageName(int index) const {
+    return index >= 0 && index < m_sequence.size() ? m_sequence.at(index).path : QString{};
+}
+
+QImage EntryViewDocument::pageImage(int index) const {
+    return index == m_displayedImage ? m_image : m_previews.value(index);
+}
+
+void EntryViewDocument::clearPreviews() {
+    for (const auto &image : std::as_const(m_previews))
+        residentFitImages -= image.sizeInBytes();
+    m_previews.clear();
+    ++m_previewRevision;
+}
+
+void EntryViewDocument::cancelImage() {
+    if (auto *pending = m_pendingPage.data()) {
+        m_pendingPage.clear();
+        pending->editorClosed();
+    }
+}
+
+void EntryViewDocument::goToImage(int index) {
+    if (!canNavigateImages() || index < 0 || index >= imageCount() ||
+        (index == m_imageIndex && (m_imagePending || m_contentReady)))
+        return;
+    cancelImage();
+    m_imageIndex = index;
+    m_imagePending = index != m_displayedImage || !m_contentReady;
+    m_message.clear();
+    clearPreviews();
+    emit sequenceChanged();
+    emit changed();
+    scheduleImage();
+}
+
+void EntryViewDocument::setReadingLayout(bool thumbnails, bool continuous, bool spread) {
+    if (m_thumbnails == thumbnails && m_continuous == continuous && m_spread == spread)
+        return;
+    m_thumbnails = thumbnails;
+    m_continuous = continuous;
+    m_spread = spread;
+    if (!m_imagePending)
+        cancelImage();
+    clearPreviews();
+    emit sequenceChanged();
+    scheduleImage();
+}
+
+void EntryViewDocument::scheduleImage() {
+    if (m_pageScheduled || m_pendingPage || !canNavigateImages())
+        return;
+    m_pageScheduled = true;
+    QTimer::singleShot(30, this, [this] {
+        m_pageScheduled = false;
+        if (m_pendingPage || !canNavigateImages() || m_reader->busy() ||
+            m_reader->archiveMutationPending())
+            return; // updateSource resumes on the acknowledgement.
+        if (m_imagePending) {
+            requestImage(m_imageIndex, 0);
+            return;
+        }
+        // Only the visible neighbours are eligible for speculative reads.
+        // Encrypted pages always wait for explicit navigation.
+        for (const int offset : {1, -1, 2, -2}) {
+            const int index = m_imageIndex + offset;
+            const bool large = (m_spread && offset == 1) || (m_continuous && qAbs(offset) == 1);
+            if ((!large && !m_thumbnails) || index < 0 || index >= imageCount() ||
+                m_sequence.at(index).encrypted || m_previews.contains(index))
+                continue;
+            requestImage(index, large ? 1280 : 160);
+            return;
+        }
+    });
+}
+
+void EntryViewDocument::requestImage(int index, int previewSide) {
+    const auto &entry = m_sequence.at(index);
+    Source source{m_source.session,
+                  m_source.archive,
+                  entry.entry,
+                  entry.path.section('/', -1),
+                  entry.path,
+                  false,
+                  false,
+                  true,
+                  true,
+                  {},
+                  previewSide};
+    auto *page = new EntryViewDocument(m_reader, std::move(source));
+    page->setParent(this);
+    page->m_auxiliary = true;
+    m_pendingPage = page;
+    connect(
+        page, &EntryViewDocument::changed, this,
+        [this, page = QPointer(page), index] {
+            if (page && m_pendingPage == page && !page->loading())
+                completeImage(page, index);
+        },
+        Qt::QueuedConnection);
+    if (!m_reader->submitEntryOpen(m_source.session, entry.entry, {}, {}, {}, page))
+        page->failLoading(qtTrId("entryView.readFailed"));
+}
+
+void EntryViewDocument::completeImage(EntryViewDocument *page, int index) {
+    m_pendingPage.clear();
+    page->deleteLater();
+    if (!canNavigateImages())
+        return;
+    if (page->m_source.previewSide) {
+        // A null slot also records a failed attempt, so a bad image cannot
+        // cause an endless retry or block its neighbours.
+        auto &cached = m_previews[index];
+        const auto bytes = page->m_image.sizeInBytes();
+        if (bytes <= FitImageCacheBytes - residentFitImages) {
+            cached = std::move(page->m_image);
+            residentImages -= bytes;
+            residentFitImages += bytes;
+        }
+    } else {
+        residentImages -= m_image.sizeInBytes();
+        residentFitImages -= m_fitImage.sizeInBytes();
+        m_image = std::exchange(page->m_image, {});
+        m_fitImage = std::exchange(page->m_fitImage, {});
+        m_source = std::move(page->m_source);
+        m_imageKind = page->m_imageKind;
+        m_file = m_originalFile = page->m_originalFile;
+        m_archivePaths = std::move(page->m_archivePaths);
+        m_archiveIdentities = std::move(page->m_archiveIdentities);
+        m_size = page->m_size;
+        m_message = page->m_message;
+        m_contentReady = page->m_contentReady;
+        m_displayedImage = index;
+        m_imagePending = false;
+        emit pageChanged();
+    }
+    ++m_previewRevision;
+    emit sequenceChanged();
+    emit changed();
+    scheduleImage();
+}
+
 void EntryViewDocument::updateSource() {
+    if (!m_sequence.isEmpty()) {
+        if (m_reader->m_closing || m_reader->m_browsingDetached ||
+            m_reader->sessionId() != m_source.session) {
+            cancelImage();
+            clearPreviews();
+            m_imagePending = false;
+            m_imageIndex = m_displayedImage = -1;
+            m_sequence.clear();
+            emit sequenceChanged();
+        } else if (m_imagePending || m_thumbnails || m_continuous || m_spread)
+            scheduleImage();
+    }
     if (m_rebind && m_reader->ready() && !m_reader->browsingBusy() &&
         m_reader->sourcePath() == m_source.archive && m_reader->sessionId() != m_source.session) {
         m_source.session = m_reader->sessionId();
@@ -1218,6 +1384,7 @@ void EntryViewDocument::raise() {
 }
 void EntryViewDocument::editorClosed() {
     m_current->store(false);
+    cancelImage();
     m_window.clear();
     if (m_loading)
         m_reader->cancelEntryOpen(this);
@@ -1234,7 +1401,10 @@ void EntryViewDocument::finalizeClose() {
 }
 
 void EntryImageSurface::setImage(const QImage &image) {
+    const bool resized = m_image.size() != image.size();
     m_image = image;
+    if (resized)
+        emit pixelSizeChanged();
     emit changed();
     update();
 }

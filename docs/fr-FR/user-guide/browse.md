@@ -34,7 +34,13 @@ Faites un clic droit et choisissez **Ouvrir le dossier parent**. **Retour aux r�
 
 ## Parcourir les archives imbriquées
 
-Double-cliquez sur une archive compatible ou appuyez sur Entrée pour l’ouvrir dans le même onglet. Utilisez le fil d’Ariane pour revenir en arrière ou Alt+↑ (⌘↑ sur macOS) pour remonter d’un niveau. La recherche, l’aperçu et l’extraction restent disponibles en lecture seule. Le menu contextuel permet d’ouvrir une copie dans l’application associée.
+Dans **Paramètres → Général**, choisissez le mode d’ouverture des archives imbriquées. Le clic droit permet un choix ponctuel. Par défaut, vous restez dans l’onglet actuel. **Ouvrir avec xdzip** ouvre une copie vérifiée selon vos préférences d’onglets ou de fenêtres. L’application associée dépend du système et peut être xdzip. Les modifications de la copie ne touchent pas l’archive parente.
+
+Utilisez le fil d’Ariane pour revenir en arrière ou Alt+↑ (⌘↑ sur macOS) pour remonter d’un niveau. La recherche, l’aperçu et l’extraction restent disponibles en lecture seule.
+
+## Parcourir des images et lire des CBZ
+
+Ouvrez une image dans la visionneuse intégrée. L’ordre naturel (2 avant 10) couvre le dossier ou tout le CBZ. Tournez les pages avec ←/→ ou la molette, zoomez avec Ctrl et la molette en page simple. Début/Fin permettent de sauter aux extrémités. Espace lance ou arrête le diaporama de 4 secondes par page. F11 active le plein écran et Échap le ferme. Affichez les miniatures en bas. Dans **Plus → Mode de lecture**, choisissez une page, le défilement continu, deux pages ou la lecture de droite à gauche.
 
 ## Afficher le commentaire de l’archive
 

@@ -2,6 +2,7 @@
 
 #include <QColor>
 #include <QImage>
+#include <QMap>
 #include <QObject>
 #include <QPointer>
 #include <QQuickPaintedItem>
@@ -23,15 +24,20 @@ class EntryViewDocument : public QObject {
     Q_OBJECT
     QML_ELEMENT
     QML_UNCREATABLE("The archive reader creates entry documents")
-    Q_PROPERTY(QString filename READ filename CONSTANT)
-    Q_PROPERTY(QString location READ location CONSTANT)
+    Q_PROPERTY(QString filename READ filename NOTIFY pageChanged)
+    Q_PROPERTY(int imageIndex READ imageIndex NOTIFY sequenceChanged)
+    Q_PROPERTY(int imageCount READ imageCount NOTIFY sequenceChanged)
+    Q_PROPERTY(bool canNavigateImages READ canNavigateImages NOTIFY changed)
+    Q_PROPERTY(bool imagePending READ imagePending NOTIFY sequenceChanged)
+    Q_PROPERTY(int previewRevision READ previewRevision NOTIFY sequenceChanged)
+    Q_PROPERTY(QString location READ location NOTIFY pageChanged)
     Q_PROPERTY(QString text READ text NOTIFY pageChanged)
     Q_PROPERTY(QString encoding READ encoding NOTIFY pageChanged)
     Q_PROPERTY(QString newline READ newline NOTIFY pageChanged)
     Q_PROPERTY(QImage image READ image NOTIFY pageChanged)
     Q_PROPERTY(QImage fitImage READ fitImage NOTIFY pageChanged)
     Q_PROPERTY(QSize imageSize READ imageSize NOTIFY pageChanged)
-    Q_PROPERTY(QString imageFormat READ imageFormat CONSTANT)
+    Q_PROPERTY(QString imageFormat READ imageFormat NOTIFY pageChanged)
     Q_PROPERTY(bool imageView READ imageView CONSTANT)
     Q_PROPERTY(bool writable READ writable NOTIFY changed)
     Q_PROPERTY(bool canSave READ canSave NOTIFY changed)
@@ -60,6 +66,7 @@ class EntryViewDocument : public QObject {
         bool images = false;
         bool builtInOnly = false;
         std::shared_ptr<QTemporaryDir> workspace;
+        int previewSide = 0;
     };
     explicit EntryViewDocument(BrowserController *reader, Source source, QString file = {});
     ~EntryViewDocument() override;
@@ -105,7 +112,7 @@ class EntryViewDocument : public QObject {
         return m_reflowing;
     }
     bool fileAvailable() const {
-        return !m_loading && !m_originalFile.isEmpty();
+        return !m_loading && !m_imagePending && !m_originalFile.isEmpty();
     }
     bool contentReady() const {
         return m_contentReady;
@@ -132,6 +139,23 @@ class EntryViewDocument : public QObject {
     Q_INVOKABLE void exportToDisk(QWindow *owner);
     Q_INVOKABLE void openAssociated();
     Q_INVOKABLE void page(bool forward);
+    int imageIndex() const {
+        return m_imageIndex;
+    }
+    int imageCount() const {
+        return int(m_sequence.size());
+    }
+    bool canNavigateImages() const;
+    bool imagePending() const {
+        return m_imagePending;
+    }
+    int previewRevision() const {
+        return m_previewRevision;
+    }
+    Q_INVOKABLE void goToImage(int index);
+    Q_INVOKABLE void setReadingLayout(bool thumbnails, bool continuous, bool spread);
+    Q_INVOKABLE QImage pageImage(int index) const;
+    Q_INVOKABLE QString pageName(int index) const;
     qint64 findCount() const;
     qint64 findIndex() const;
     bool finding() const;
@@ -158,6 +182,7 @@ class EntryViewDocument : public QObject {
 
   signals:
     void pageChanged();
+    void sequenceChanged();
     void initialTextAvailable(int lineCount);
     void textReflowed();
     void matchFound(int position, int length);
@@ -171,6 +196,21 @@ class EntryViewDocument : public QObject {
 
   private:
     friend class BrowserController;
+    struct ImagePage {
+        QString entry, path;
+        bool encrypted;
+    };
+    QList<ImagePage> m_sequence;
+    QPointer<EntryViewDocument> m_pendingPage;
+    QMap<int, QImage> m_previews;
+    int m_imageIndex = -1, m_displayedImage = -1, m_previewRevision = 0;
+    bool m_imagePending = false, m_thumbnails = false, m_continuous = false, m_spread = false;
+    bool m_pageScheduled = false, m_auxiliary = false;
+    void scheduleImage();
+    void requestImage(int index, int previewSide);
+    void completeImage(EntryViewDocument *page, int index);
+    void cancelImage();
+    void clearPreviews();
     void failLoading(const QString &error);
     void finishLoading(bool internal, bool ready);
     void prepareInitialTextLayout(QTextDocument *reusable = nullptr);
@@ -216,6 +256,7 @@ class EntryImageSurface : public QQuickPaintedItem {
     QML_ELEMENT
     Q_PROPERTY(QImage image READ image WRITE setImage NOTIFY changed)
     Q_PROPERTY(QImage fitImage READ fitImage WRITE setFitImage NOTIFY changed)
+    Q_PROPERTY(QSize pixelSize READ pixelSize NOTIFY pixelSizeChanged)
     Q_PROPERTY(qreal scaleFactor READ scaleFactor WRITE setScaleFactor NOTIFY changed)
     Q_PROPERTY(int turns READ turns WRITE setTurns NOTIFY changed)
     Q_PROPERTY(QPointF offset READ offset WRITE setOffset NOTIFY changed)
@@ -224,6 +265,9 @@ class EntryImageSurface : public QQuickPaintedItem {
     using QQuickPaintedItem::QQuickPaintedItem;
     QImage image() const {
         return m_image;
+    }
+    QSize pixelSize() const {
+        return m_image.size();
     }
     void setImage(const QImage &image);
     QImage fitImage() const {
@@ -245,6 +289,7 @@ class EntryImageSurface : public QQuickPaintedItem {
     void paint(QPainter *painter) override;
   signals:
     void changed();
+    void pixelSizeChanged();
 
   private:
     QImage m_image, m_fitImage;

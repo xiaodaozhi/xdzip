@@ -37,6 +37,95 @@ Window {
     property real selectedZoom: 1
     property int turns: 0
     property point imageOffset: Qt.point(0, 0)
+    readonly property bool immersive: document.imageView && visibility === Window.FullScreen
+    readonly property bool sequence: document.imageView && document.imageCount > 1
+    readonly property bool reading: sequence && layoutMode !== 0
+    readonly property bool spread: sequence && layoutMode === 2
+    readonly property bool continuous: sequence && layoutMode === 1
+    readonly property bool canGoBack: document.canNavigateImages && document.imageIndex > 0
+    readonly property bool canGoForward: document.canNavigateImages && document.imageIndex + (spread ? 2 : 1) < document.imageCount
+    property bool wasMaximized: false
+    property bool rightToLeft: false
+    property bool showStrip: false
+    property bool slideshow: false
+    property int layoutMode: 0
+
+    function turnPage(forward: bool) {
+        if (forward ? !canGoForward : !canGoBack) {
+            slideshow = false;
+            return;
+        }
+        const stride = spread ? 2 : 1;
+        document.goToImage(Math.max(0, document.imageIndex + (forward ? stride : -stride)));
+    }
+    function toggleFullScreen() {
+        if (immersive) {
+            if (wasMaximized) showMaximized();
+            else showNormal();
+        } else {
+            wasMaximized = visibility === Window.Maximized;
+            showFullScreen();
+        }
+    }
+    function syncReading() {
+        document.setReadingLayout(showStrip && !immersive, continuous, spread);
+    }
+    onShowStripChanged: syncReading()
+    onContinuousChanged: syncReading()
+    onSpreadChanged: syncReading()
+    onImmersiveChanged: syncReading()
+    Timer {
+        interval: 4000
+        repeat: true
+        running: root.slideshow && root.visible && !root.document.imagePending && root.document.canNavigateImages
+        onTriggered: root.turnPage(true)
+    }
+    Shortcut {
+        sequence: "F11"
+        enabled: root.document.imageView && !root.document.loading
+        onActivated: root.toggleFullScreen()
+    }
+    Shortcut {
+        sequence: "Escape"
+        enabled: root.immersive || root.slideshow
+        onActivated: { root.slideshow = false; if (root.immersive) root.toggleFullScreen(); }
+    }
+    Shortcut {
+        sequence: "Space"
+        enabled: root.document.canNavigateImages
+        onActivated: root.slideshow = !root.slideshow
+    }
+    Shortcut {
+        sequence: "Left"
+        enabled: root.document.canNavigateImages
+        onActivated: root.turnPage(root.rightToLeft)
+    }
+    Shortcut {
+        sequence: "Right"
+        enabled: root.document.canNavigateImages
+        onActivated: root.turnPage(!root.rightToLeft)
+    }
+    Shortcut {
+        sequence: "PgUp"
+        enabled: root.document.canNavigateImages
+        onActivated: root.turnPage(false)
+    }
+    Shortcut {
+        sequence: "PgDown"
+        enabled: root.document.canNavigateImages
+        onActivated: root.turnPage(true)
+    }
+    Shortcut {
+        sequence: "Home"
+        enabled: root.document.canNavigateImages
+        onActivated: root.document.goToImage(0)
+    }
+    Shortcut {
+        sequence: "End"
+        enabled: root.document.canNavigateImages
+        onActivated: root.document.goToImage(root.document.imageCount - 1)
+    }
+
     readonly property real pixelRatio: Screen.devicePixelRatio > 0 ? Screen.devicePixelRatio : 1
     readonly property size orientedImage: turns % 2 ? Qt.size(document.imageSize.height, document.imageSize.width) : document.imageSize
     readonly property real logicalScale: !fit ? selectedZoom / pixelRatio
@@ -78,12 +167,14 @@ Window {
         close();
     }
     function setFit() {
+        layoutMode = 0;
         if (!document.contentReady)
             return;
         fit = true;
         imageOffset = Qt.point(0, 0);
     }
     function zoom(step: real) {
+        layoutMode = 0;
         if (!document.contentReady)
             return;
         const current = fit ? logicalScale * pixelRatio : selectedZoom;
@@ -92,6 +183,7 @@ Window {
         imageOffset = Qt.point(0, 0);
     }
     function rotate(direction: int) {
+        layoutMode = 0;
         if (!document.contentReady)
             return;
         turns = (turns + direction + 4) % 4;
@@ -223,8 +315,12 @@ Window {
             Qt.callLater(root.prepareText);
         }
         function onPageChanged() {
-            if (root.document.imageView)
+            if (root.document.imageView) {
+                root.turns = 0;
+                root.fit = true;
+                root.imageOffset = Qt.point(0, 0);
                 return;
+            }
             if (!root.document.loading)
                 editor.text = root.document.text;
             editor.textDocument.modified = false;
@@ -312,6 +408,7 @@ Window {
         border.width: root.restoredFrame ? Theme.mainLinuxOutlineWidth : 0
 
         component Divider: Rectangle {
+            visible: !root.immersive
             implicitHeight: 1
             Layout.fillWidth: true
             color: Theme.border
@@ -326,6 +423,23 @@ Window {
         component FooterValue: Text {
             color: Theme.textSecondary
             font.pixelSize: Theme.mainStatusSize
+        }
+        component PageSurface: EntryImageSurface {
+            id: panel
+            required property int pageIndex
+            image: {
+                const revision = root.document.previewRevision;
+                return root.document.pageImage(pageIndex);
+            }
+            scaleFactor: pixelSize.width && pixelSize.height
+                ? Math.min(width / pixelSize.width, height / pixelSize.height) : 1
+            Text {
+                anchors.centerIn: parent
+                visible: !panel.pixelSize.width && panel.pageIndex >= 0 && panel.pageIndex < root.document.imageCount
+                text: String(panel.pageIndex + 1)
+                font.pixelSize: Theme.mainBodySize
+                color: Theme.textSecondary
+            }
         }
         component ViewerButton: Button {
             id: iconButton
@@ -360,6 +474,7 @@ Window {
             spacing: 0
             Rectangle {
                 id: titleBar
+                visible: !root.immersive
                 objectName: "archiveTitlebar"
                 Layout.fillWidth: true
                 Layout.preferredHeight: Theme.mainTitleHeight
@@ -524,8 +639,54 @@ Window {
                         enabled: root.document.contentReady
                         objectName: "entryActualScale"
                         text: qsTrId("entryView.actual")
-                        onTriggered: { root.fit = false; root.selectedZoom = 1; root.imageOffset = Qt.point(0, 0); }
+                        onTriggered: { root.layoutMode = 0; root.fit = false; root.selectedZoom = 1; root.imageOffset = Qt.point(0, 0); }
                     }
+                    CommandMenuItem {
+                        objectName: "readerFullScreenMenu"
+                        commandVisible: root.document.imageView
+                        text: qsTrId("reader.fullScreen")
+                        shortcutLabel: "F11"
+                        onTriggered: root.toggleFullScreen()
+                    }
+                    CommandMenuItem {
+                        objectName: "readerSlideshow"
+                        commandVisible: root.sequence
+                        enabled: root.document.canNavigateImages
+                        checkable: true; checked: root.slideshow
+                        text: qsTrId("reader.slideshow")
+                        onTriggered: root.slideshow = checked
+                    }
+                    CommandMenu {
+                        objectName: "readerModeMenu"
+                        commandVisible: root.sequence
+                        title: qsTrId("reader.layout")
+                        CommandMenuItem {
+                            objectName: "readerSingle"
+                            text: qsTrId("reader.single")
+                            checkable: true; checked: root.layoutMode === 0
+                            onTriggered: root.layoutMode = 0
+                        }
+                        CommandMenuItem {
+                            objectName: "readerContinuous"
+                            text: qsTrId("reader.continuous")
+                            checkable: true; checked: root.continuous
+                            onTriggered: root.layoutMode = 1
+                        }
+                        CommandMenuItem {
+                            objectName: "readerSpread"
+                            text: qsTrId("reader.spread")
+                            checkable: true; checked: root.spread
+                            onTriggered: root.layoutMode = 2
+                        }
+                        CommandMenuSeparator {}
+                        CommandMenuItem {
+                            objectName: "readerRightToLeft"
+                            text: qsTrId("reader.rightToLeft")
+                            checkable: true; checked: root.rightToLeft
+                            onTriggered: root.rightToLeft = checked
+                        }
+                    }
+
                     CommandMenuSeparator {}
                     CommandMenuItem {
                         objectName: "entryOpenAssociated"
@@ -538,6 +699,7 @@ Window {
             Divider {}
             Rectangle {
                 Layout.fillWidth: true
+                visible: !root.immersive
                 Layout.preferredHeight: Math.max(36, locationLabel.implicitHeight + 12)
                 color: Theme.sidebar
                 RowLayout {
@@ -967,6 +1129,7 @@ Window {
                 color: Theme.dark ? Theme.canvas : Theme.sidebar
                 clip: true
                 EntryImageSurface {
+                    visible: !root.reading
                     anchors.fill: parent
                     image: root.document.image
                     fitImage: root.document.fitImage
@@ -974,9 +1137,67 @@ Window {
                     turns: root.turns
                     offset: root.imageOffset
                 }
+                Item {
+                    id: book
+                    anchors.fill: parent
+                    visible: root.spread
+                    readonly property bool paired: root.document.imageIndex + 1 < root.document.imageCount
+                    readonly property real pageWidth: paired ? (width - Theme.mainToolbarContentGap) / 2 : width
+                    Repeater {
+                        model: root.spread ? (book.paired ? 2 : 1) : 0
+                        PageSurface {
+                            id: spreadPage
+                            required property int index
+                            objectName: "readerSpreadPage" + index
+                            readonly property bool onLeft: (index === 0) !== root.rightToLeft
+                            width: pixelSize.height ? Math.min(book.pageWidth, height * pixelSize.width / pixelSize.height) : book.pageWidth
+                            height: book.height
+                            x: !book.paired ? (book.width - width) / 2
+                               : onLeft ? book.pageWidth - width : book.width - book.pageWidth
+                            pageIndex: root.document.imageIndex + index
+                            TapHandler {
+                                onTapped: if (spreadPage.index === 1) root.document.goToImage(spreadPage.pageIndex)
+                            }
+                        }
+                    }
+                }
+                ListView {
+                    id: pages
+                    objectName: "readerContinuousPages"
+                    anchors.fill: parent
+                    visible: root.continuous
+                    model: visible ? root.document.imageCount : 0
+                    boundsBehavior: Flickable.StopAtBounds
+                    keyNavigationEnabled: false
+                    currentIndex: root.document.imageIndex
+                    onVisibleChanged: if (visible) Qt.callLater(positionCurrent)
+                    onCurrentIndexChanged: if (visible && !moving) Qt.callLater(positionCurrent)
+                    onHeightChanged: if (visible) Qt.callLater(positionCurrent)
+                    function positionCurrent() {
+                        if (visible && currentIndex >= 0 && !moving)
+                            positionViewAtIndex(currentIndex, ListView.Center);
+                    }
+                    onContentYChanged: {
+                        if (!moving || !visible) return;
+                        const target = indexAt(width / 2, contentY + height / 2);
+                        if (target >= 0 && target !== root.document.imageIndex)
+                            root.document.goToImage(target);
+                    }
+                    delegate: PageSurface {
+                        required property int index
+                        width: pages.width
+                        height: pages.height
+                        pageIndex: index
+                    }
+                    ScrollBar.vertical: ScrollBar {}
+                }
+                TapHandler {
+                    onDoubleTapped: root.toggleFullScreen()
+                }
+
                 DragHandler {
                     target: null
-                    enabled: root.document.contentReady
+                    enabled: root.document.contentReady && !root.reading
                     property point origin
                     onActiveChanged: if (active) origin = root.imageOffset
                     onActiveTranslationChanged: if (active && !root.fit) {
@@ -989,14 +1210,65 @@ Window {
                 }
                 WheelHandler {
                     target: null
-                    enabled: root.document.contentReady
-                    onWheel: event => { root.zoom(event.angleDelta.y > 0 ? 1.25 : 0.8); event.accepted = true; }
+                    enabled: !root.continuous && (root.document.contentReady || root.sequence)
+                    onWheel: event => {
+                        const delta = event.angleDelta.y || event.pixelDelta.y;
+                        if (!delta) return;
+                        if (root.sequence && !(event.modifiers & Qt.ControlModifier))
+                            root.turnPage(delta < 0);
+                        else
+                            root.zoom(delta > 0 ? 1.25 : 0.8);
+                        event.accepted = true;
+                    }
                 }
             }
+            Rectangle {
+                objectName: "readerStrip"
+                visible: root.sequence && root.showStrip && !root.immersive
+                Layout.fillWidth: true
+                Layout.preferredHeight: Theme.mainToolbarHeight + 2 * Theme.mainToolbarContentGap
+                color: Theme.sidebar
+                Row {
+                    anchors.centerIn: parent
+                    spacing: Theme.mainToolbarContentGap
+                    layoutDirection: root.rightToLeft ? Qt.RightToLeft : Qt.LeftToRight
+                    Repeater {
+                        model: root.sequence && root.showStrip && !root.immersive ? 5 : 0
+                        Rectangle {
+                            id: thumb
+                            required property int index
+                            readonly property int page: root.document.imageIndex + index - 2
+                            visible: page >= 0 && page < root.document.imageCount
+                            height: Theme.mainToolbarHeight
+                            width: Math.min(height * 1.35, (stage.width - 6 * Theme.mainToolbarContentGap) / 5)
+                            radius: Theme.mainControlRadius
+                            color: thumbHover.hovered ? Theme.controlHover : Theme.canvas
+                            border.width: index === 2 ? 2 : 1
+                            border.color: index === 2 ? Theme.accentInk : Theme.border
+                            PageSurface {
+                                anchors.fill: parent
+                                anchors.margins: 3
+                                pageIndex: thumb.page
+                            }
+                            HoverHandler { id: thumbHover }
+                            TapHandler { onTapped: root.document.goToImage(thumb.page) }
+                            Accessible.role: Accessible.Button
+                            Accessible.name: root.document.pageName(page)
+                            Accessible.onPressAction: root.document.goToImage(page)
+                            CommandTooltip {
+                                requested: thumbHover.hovered
+                                text: root.document.pageName(thumb.page)
+                            }
+                        }
+                    }
+                }
+            }
+
             Divider {}
             Pane {
                 Layout.fillWidth: true
                 Layout.preferredHeight: Math.max(Theme.mainStatusbarHeight, footer.implicitHeight)
+                visible: !root.immersive
                 padding: 0
                 leftPadding: Theme.mainStatusbarHorizontalInset
                 rightPadding: leftPadding
@@ -1071,9 +1343,47 @@ Window {
                             text: root.document.newline
                         }
                     }
+                    RowLayout {
+                        visible: root.sequence
+                        spacing: Theme.entryViewerFooterGroupGap
+                        layoutDirection: root.rightToLeft ? Qt.RightToLeft : Qt.LeftToRight
+                        ViewerButton {
+                            objectName: "readerPrevious"
+                            asset: "chevron-right"; rotation: root.rightToLeft ? 0 : 180
+                            text: qsTrId("entryView.previous")
+                            enabled: root.canGoBack
+                            onClicked: root.turnPage(false)
+                        }
+                        FooterValue {
+                            objectName: "readerPosition"
+                            text: (root.document.imageIndex + 1) + " / " + root.document.imageCount
+                        }
+                        ViewerButton {
+                            objectName: "readerNext"
+                            asset: "chevron-right"; rotation: root.rightToLeft ? 180 : 0
+                            text: qsTrId("entryView.next")
+                            enabled: root.canGoForward
+                            onClicked: root.turnPage(true)
+                        }
+                    }
+                    ViewerButton {
+                        objectName: "readerThumbnails"
+                        visible: root.sequence
+                        asset: root.showStrip ? "view-grid-selected" : "view-grid"
+                        text: qsTrId("reader.thumbnails")
+                        onClicked: root.showStrip = !root.showStrip
+                    }
+                    ViewerButton {
+                        objectName: "readerFullScreen"
+                        visible: root.document.imageView && root.document.contentReady
+                        asset: "maximize"
+                        text: qsTrId("reader.fullScreen")
+                        onClicked: root.toggleFullScreen()
+                    }
+
                     Text {
                         objectName: "entryFooterZoom"
-                        visible: imageDetails.visible
+                        visible: imageDetails.visible && !root.reading
                         text: imageDetails.hasDimensions ? root.zoomPercent + "%" : "—"
                         color: Theme.text
                         font.pixelSize: Theme.mainStatusSize
@@ -1085,7 +1395,7 @@ Window {
             parent: root.document.imageView ? stage : editorBody
             anchors.fill: parent
             z: 1
-            visible: !root.document.contentReady || root.document.reflowing
+            visible: !root.document.contentReady || root.document.reflowing || (root.document.imagePending && !root.reading)
             color: root.document.imageView ? (Theme.dark ? Theme.canvas : Theme.sidebar) : Theme.surface
             clip: true
             Image {
@@ -1101,12 +1411,12 @@ Window {
                 anchors.centerIn: parent
                 width: Math.min(implicitWidth, Math.max(0, parent.width - 2 * Theme.mainStatusbarHorizontalInset))
                 spacing: Theme.contentPreviewGap
-                visible: root.document.loading || root.document.reflowing
+                visible: root.document.loading || root.document.reflowing || root.document.imagePending
                 BusyIndicator {
                     Layout.alignment: Qt.AlignHCenter
                     implicitWidth: Theme.contentPreviewSpinnerSize
                     implicitHeight: implicitWidth
-                    running: root.document.loading || root.document.reflowing
+                    running: root.document.loading || root.document.reflowing || root.document.imagePending
                     Accessible.ignored: true
                 }
                 Text {

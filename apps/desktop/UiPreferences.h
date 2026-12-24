@@ -38,12 +38,14 @@ class UiPreferences : public QObject {
     Q_PROPERTY(bool trayEnabled READ trayEnabled NOTIFY savedChanged)
     Q_PROPERTY(QString openMode READ openMode NOTIFY savedChanged)
     Q_PROPERTY(bool builtinText READ builtinText NOTIFY savedChanged)
+    Q_PROPERTY(QString archiveOpenMode READ archiveOpenMode NOTIFY savedChanged)
     Q_PROPERTY(bool builtinImages READ builtinImages NOTIFY savedChanged)
     Q_PROPERTY(QString proxyMode READ proxyMode NOTIFY savedChanged)
     Q_PROPERTY(QString proxyAddress READ proxyAddress NOTIFY savedChanged)
     Q_PROPERTY(QString mirrorAddress READ mirrorAddress NOTIFY savedChanged)
     QString m_openMode = QStringLiteral("tabs");
     bool m_builtinText = true;
+    QString m_archiveOpenMode = QStringLiteral("browse");
     bool m_builtinImages = true;
     bool m_trayEnabled = true;
     bool m_shellEnabled = true;
@@ -122,6 +124,10 @@ class UiPreferences : public QObject {
     bool builtinText() const {
         return m_builtinText;
     }
+    QString archiveOpenMode() const {
+        return m_archiveOpenMode;
+    }
+    Q_INVOKABLE bool applyArchiveOpenMode(const QString &mode);
     bool builtinImages() const {
         return m_builtinImages;
     }

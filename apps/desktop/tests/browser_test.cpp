@@ -643,6 +643,245 @@ class BrowserTest : public BrowserRequestTests {
     Q_OBJECT
   private slots:
 
+    void nestedArchiveOpenChoices() {
+        QTemporaryDir fixture;
+        QVERIFY(fixture.isValid());
+        test_environment::ScopedVariable settingsPath("XDZIP_SETTINGS_PATH",
+                                                      fixture.filePath("settings.ini"));
+        QVERIFY(settingsPath.valid());
+        const auto path = fixture.filePath("nested.zip");
+        QVERIFY(QFile::copy(QStringLiteral(XDZIP_READONLY_FIXTURES "/nested.zip"), path));
+        QStringList appPaths, systemPaths;
+        QQmlApplicationEngine engine;
+        engine.load(QUrl("qrc:/xdzip/ui/Browser.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(window && QTest::qWaitForWindowExposed(window));
+        auto *prefs = engine.singletonInstance<UiPreferences *>("Xdzip.Settings", "AppSettings");
+        auto *reader = window->findChild<BrowserController *>();
+        QVERIFY(reader && prefs);
+        QCOMPARE(prefs->archiveOpenMode(), QStringLiteral("browse"));
+        reader->m_temporaryCacheOverride = fixture.filePath("private-cache");
+        reader->openIntent = [&](const QString &file) { appPaths << file; };
+        reader->m_fileOpener = [&](const QUrl &url) {
+            systemPaths << url.toLocalFile();
+            return true;
+        };
+        const auto row = [&](const QString &name) {
+            for (int i = 0; i < reader->entries()->rowCount(); ++i)
+                if (reader->m_model.rowAt(i)->cells[0] == name)
+                    return i;
+            return -1;
+        };
+        reader->openPath(path);
+        QTRY_VERIFY(reader->ready() && !reader->busy() && row("folder") >= 0);
+        reader->enterDirectory(row("folder"));
+        QTRY_VERIFY(!reader->busy() && row("middle.tar") >= 0);
+        const auto session = reader->sessionId();
+        const int position = row("middle.tar");
+        const auto entry = reader->m_model.rowAt(position)->id;
+        QVERIFY(reader->entryMenuContext(position).value("archive").toBool());
+        auto *menu = window->findChild<QObject *>("browserEntryMenu");
+        auto *openWith = window->findChild<QObject *>("contextOpenWith");
+        QVERIFY(menu && openWith);
+        QQuickItem *cell = nullptr;
+        QTRY_VERIFY(
+            (cell = findVisual(window->contentItem(), QStringLiteral("entry-%1-0").arg(position))));
+        QTest::mouseClick(window, Qt::RightButton, Qt::NoModifier,
+                          cell->mapToScene(QPointF(80, cell->height() / 2)).toPoint());
+        QTRY_VERIFY(menu->property("visible").toBool());
+        QQuickItem *openWithRow = nullptr;
+        QVERIFY(QMetaObject::invokeMethod(menu, "itemAt", Q_RETURN_ARG(QQuickItem *, openWithRow),
+                                          Q_ARG(int, 1)));
+        QTRY_VERIFY(openWithRow && openWithRow->isVisible() && openWithRow->height() > 0);
+        QVERIFY(menu->setProperty("currentIndex", 1));
+        openWithRow->forceActiveFocus(Qt::TabFocusReason);
+        QTest::keyClick(window, Qt::Key_Right);
+        QTRY_VERIFY(openWith->property("visible").toBool());
+        for (const auto *name :
+             {"contextOpenBuiltIn", "contextOpenApplication", "contextOpenAssociated"}) {
+            auto *choice = window->findChild<QQuickItem *>(name);
+            QVERIFY(choice && choice->isEnabled() && choice->property("commandVisible").toBool());
+        }
+        if (const auto audit = qEnvironmentVariable("XDZIP_READER_AUDIT"); !audit.isEmpty()) {
+            QVERIFY(QDir().mkpath(audit));
+            QVERIFY(visual_audit::save(window, audit, "archive-open-with"));
+        }
+        QVERIFY(QMetaObject::invokeMethod(openWith, "close"));
+        QVERIFY(QMetaObject::invokeMethod(menu, "close"));
+        QTRY_VERIFY(!menu->property("visible").toBool());
+        auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
+        QVERIFY(settings && QMetaObject::invokeMethod(settings, "configure"));
+        QVERIFY(QTest::qWaitForWindowExposed(settings));
+        settings->setProperty("currentTab", 1);
+        QQuickItem *choice = nullptr;
+        QTRY_VERIFY((choice = findVisual(settings->contentItem(), "settingsArchiveOpenMode")));
+        QCOMPARE(choice->property("currentIndex").toInt(), 0);
+        QVERIFY(QMetaObject::invokeMethod(choice, "activated", Q_ARG(int, 1)));
+        QTRY_COMPARE(prefs->archiveOpenMode(), QStringLiteral("xdzip"));
+        if (const auto audit = qEnvironmentVariable("XDZIP_READER_AUDIT"); !audit.isEmpty())
+            QVERIFY(visual_audit::save(settings, audit, "archive-settings"));
+        settings->close();
+        QVERIFY(!prefs->applyArchiveOpenMode("other"));
+        QCOMPARE(UiPreferences().archiveOpenMode(), QStringLiteral("xdzip"));
+        reader->enterDirectory(position);
+        QTRY_COMPARE(appPaths.size(), 1);
+        QVERIFY(systemPaths.isEmpty());
+        QTRY_VERIFY(!reader->busy());
+        reader->openContextEntry(session, entry, BrowserController::UseAssociation);
+        QTRY_COMPARE(systemPaths.size(), 1);
+        QCOMPARE(reader->sessionId(), session);
+        QFile app(appPaths.first()), associated(systemPaths.first());
+        QCOMPARE(QFileInfo(app).fileName(), QStringLiteral("middle.tar"));
+        QVERIFY(app.open(QIODevice::ReadOnly) && associated.open(QIODevice::ReadOnly));
+        QVERIFY(app.size() > 0);
+        QCOMPARE(app.readAll(), associated.readAll());
+        app.close();
+        associated.close();
+        QVERIFY(prefs->applyArchiveOpenMode("system"));
+        QCOMPARE(UiPreferences().archiveOpenMode(), QStringLiteral("system"));
+        QTRY_VERIFY(!reader->busy());
+        reader->enterDirectory(position);
+        QTRY_COMPARE(systemPaths.size(), 2);
+        QTRY_VERIFY(!reader->busy());
+        reader->openContextEntry(session, entry, BrowserController::UseBuiltIn);
+        QTRY_VERIFY(!reader->busy() && reader->formatLabel() == "TAR");
+        QVERIFY(!reader->canUpdateArchive());
+        QCOMPARE(appPaths.size(), 1);
+        QCOMPARE(systemPaths.size(), 2);
+    }
+
+    void imageSequenceAndComicReader() {
+        QTemporaryDir fixture;
+        QVERIFY(fixture.isValid());
+        test_environment::ScopedVariable settingsPath("XDZIP_SETTINGS_PATH",
+                                                      fixture.filePath("settings.ini"));
+        QVERIFY(settingsPath.valid());
+        QVERIFY(QDir(fixture.path()).mkdir("pages"));
+        QStringList paths;
+        const QStringList files{"1.png", "10.png", "2.png", "pages/3.png"};
+        for (int n = 0; n < files.size(); ++n) {
+            const auto path = fixture.filePath(files.at(n));
+            QImage image(480, 640, QImage::Format_RGB32);
+            image.fill(QColor::fromHsv(200 + n * 9, 130, 120));
+            QPainter painter(&image);
+            painter.setRenderHint(QPainter::Antialiasing);
+            painter.setPen(Qt::NoPen);
+            painter.setBrush(QColor("#ffdd9a"));
+            painter.drawEllipse(QPoint(340 - 100 * n, 175), 82, 82);
+            for (int hill = 0; hill < 3; ++hill) {
+                painter.setBrush(QColor::fromHsv(185 + n * 8, 165, 160 - hill * 40));
+                painter.drawEllipse(QPoint((hill + n) % 2 ? 470 : 10, 810 + 85 * hill), 670, 530);
+            }
+            painter.end();
+            QVERIFY(image.save(path));
+            if (n < 3)
+                paths << path;
+        }
+        QFile note(fixture.filePath("1.txt"));
+        QVERIFY(note.open(QIODevice::WriteOnly));
+        note.write("skip");
+        note.close();
+        paths << note.fileName() << fixture.filePath("pages");
+        QQmlApplicationEngine engine;
+        engine.load(QUrl("qrc:/xdzip/ui/Browser.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(window && QTest::qWaitForWindowExposed(window));
+        auto *reader = window->findChild<BrowserController *>();
+        QVERIFY(reader);
+        reader->m_temporaryCacheOverride = fixture.filePath("private-cache");
+        const auto first = [&] {
+            for (int i = 0; i < reader->entries()->rowCount(); ++i)
+                if (reader->m_model.rowAt(i)->cells[0] == "1.png")
+                    return i;
+            return -1;
+        };
+        reader->startCreation(paths, fixture.path(), "comic.zip", 8, 6);
+        QTRY_VERIFY_WITH_TIMEOUT(reader->ready() && !reader->busy() && first() >= 0, 15000);
+        reader->enterDirectory(first());
+        QTRY_VERIFY(!reader->entryDocuments().isEmpty());
+        auto *doc = reader->entryDocuments().first();
+        QTRY_VERIFY(!doc->loading());
+        QCOMPARE(doc->imageCount(), 3);
+        QCOMPARE(doc->pageName(1), QStringLiteral("2.png"));
+        QCOMPARE(doc->pageName(2), QStringLiteral("10.png"));
+        auto *viewer = window->findChild<QQuickWindow *>("entryViewerWindow");
+        QVERIFY(viewer);
+        viewer->close();
+        QTRY_VERIFY(reader->entryDocuments().isEmpty());
+        const auto comic = fixture.filePath("comic.cbz");
+        QVERIFY(QFile::copy(fixture.filePath("comic.zip"), comic));
+        QFile original(comic);
+        QVERIFY(original.open(QIODevice::ReadOnly));
+        const auto bytes = original.readAll();
+        original.close();
+        reader->openPath(comic);
+        QTRY_VERIFY(reader->ready() && !reader->busy() &&
+                    QFileInfo(reader->sourcePath()) == QFileInfo(comic) && first() >= 0);
+        reader->enterDirectory(first());
+        QTRY_VERIFY(!reader->entryDocuments().isEmpty());
+        doc = reader->entryDocuments().first();
+        QTRY_VERIFY(!doc->loading());
+        QVERIFY(doc->contentReady() && !doc->writable() && !doc->canSave());
+        QCOMPARE(doc->imageCount(), 4);
+        QCOMPARE(doc->imageIndex(), 0);
+        QCOMPARE(doc->pageName(3), QStringLiteral("pages/3.png"));
+        viewer = window->findChild<QQuickWindow *>("entryViewerWindow");
+        QVERIFY(viewer && QTest::qWaitForWindowExposed(viewer));
+        viewer->requestActivate();
+        QTRY_VERIFY(viewer->isActive());
+        QTest::keyClick(viewer, Qt::Key_Left);
+        QCOMPARE(doc->imageIndex(), 0);
+        QTest::keyClick(viewer, Qt::Key_Right);
+        QTRY_VERIFY(!doc->imagePending() && doc->filename() == "2.png");
+        QCOMPARE(doc->image(), QImage(paths.at(2)).convertToFormat(doc->image().format()));
+        const QPoint center(viewer->width() / 2, viewer->height() / 2);
+        QWheelEvent wheel(center, viewer->mapToGlobal(center), {}, QPoint(0, -120), Qt::NoButton,
+                          Qt::NoModifier, Qt::NoScrollPhase, false);
+        wheel.setTimestamp(QTest::lastMouseTimestamp + 1);
+        QCoreApplication::sendEvent(viewer, &wheel);
+        QTRY_VERIFY(!doc->imagePending() && doc->filename() == "10.png");
+        QTest::keyClick(viewer, Qt::Key_End);
+        QTRY_VERIFY(!doc->imagePending() && doc->filename() == "3.png");
+        QTest::keyClick(viewer, Qt::Key_Right);
+        QCOMPARE(doc->imageIndex(), 3);
+        QTest::keyClick(viewer, Qt::Key_Home);
+        doc->goToImage(1);
+        doc->goToImage(2);
+        QTRY_VERIFY(!doc->imagePending() && doc->filename() == "10.png");
+        QCOMPARE(reader->entryDocuments().size(), 1);
+        QTest::keyClick(viewer, Qt::Key_F11);
+        QTRY_COMPARE(viewer->visibility(), QWindow::FullScreen);
+        QTest::keyClick(viewer, Qt::Key_Escape);
+        QTRY_VERIFY(viewer->visibility() != QWindow::FullScreen);
+        viewer->setProperty("layoutMode", 2);
+        viewer->setProperty("showStrip", true);
+        viewer->setProperty("rightToLeft", true);
+        QTest::keyClick(viewer, Qt::Key_Right);
+        QTRY_VERIFY(!doc->imagePending() && doc->imageIndex() == 0 && !doc->pageImage(1).isNull() &&
+                    !doc->pageImage(2).isNull());
+        QVERIFY(doc->pageImage(2).width() <= 160);
+        if (const auto audit = qEnvironmentVariable("XDZIP_READER_AUDIT"); !audit.isEmpty()) {
+            QVERIFY(QDir().mkpath(audit));
+            QVERIFY(visual_audit::save(viewer, audit, "comic-spread"));
+        }
+        QTest::keyClick(viewer, Qt::Key_Left);
+        QTRY_VERIFY(!doc->imagePending() && doc->filename() == "10.png");
+        viewer->setProperty("layoutMode", 1);
+        QTRY_VERIFY(doc->pageImage(1).height() > 160 && doc->pageImage(3).height() > 160);
+        QTest::keyClick(viewer, Qt::Key_Space);
+        QTRY_VERIFY(viewer->property("slideshow").toBool());
+        QTRY_VERIFY_WITH_TIMEOUT(doc->imageIndex() == 3 && !doc->imagePending(), 7000);
+        QTest::keyClick(viewer, Qt::Key_Escape);
+        QVERIFY(!viewer->property("slideshow").toBool());
+        doc->goToImage(0);
+        viewer->close();
+        QTRY_VERIFY(reader->entryDocuments().isEmpty() && !reader->busy());
+        QVERIFY(original.open(QIODevice::ReadOnly));
+        QCOMPARE(original.readAll(), bytes);
+    }
+
     void nestedArchivesPreserveParentsAndReadOnlyBoundaries() {
         QTemporaryDir dir;
         QVERIFY(dir.isValid());
@@ -1365,9 +1604,12 @@ class BrowserTest : public BrowserRequestTests {
                     QTRY_COMPARE(viewer->visibility(), QWindow::Minimized);
                     viewer->showNormal();
                     QTRY_COMPARE(viewer->visibility(), QWindow::Windowed);
-                    QTRY_VERIFY_WITH_TIMEOUT(!reflowed.isEmpty() && !document->reflowing(), 35000);
-                    QTRY_COMPARE_WITH_TIMEOUT(editor->width(),
-                                              editor->property("requestedWidth").toReal(), 35000);
+                    // Restoring the window can start a second reflow. Its placeholder
+                    // already has the final width while the edited document is off-thread.
+                    QTRY_VERIFY_WITH_TIMEOUT(!reflowed.isEmpty() && !document->reflowing() &&
+                                                 editor->width() ==
+                                                     editor->property("requestedWidth").toReal(),
+                                             35000);
                     watch.stop();
                     qInfo() << "entry window geometry longest UI event gap (ms)" << longestGap;
                     QVERIFY2(longestGap < 1000, "Window geometry blocked the UI thread");
@@ -19905,6 +20147,8 @@ QtObject {
             QTRY_VERIFY(menu->property("visible").toBool());
             QVERIFY(QMetaObject::invokeMethod(openWith, "open"));
             QTRY_VERIFY(openWith->property("visible").toBool());
+            auto *app = window->findChild<QQuickItem *>("contextOpenApplication");
+            QVERIFY(app && !app->property("commandVisible").toBool());
             QCOMPARE(builtIn->isEnabled(), row == 0);
             QVERIFY(associated->isEnabled());
             if (row == 1)

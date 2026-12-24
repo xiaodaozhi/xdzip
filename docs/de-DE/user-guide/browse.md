@@ -34,7 +34,13 @@ Im Kontextmenü öffnet **Ordner öffnen** den übergeordneten Ordner. **Zurück
 
 ## Verschachtelte Archive durchsuchen
 
-Öffnen Sie ein unterstütztes Archiv per Doppelklick oder Eingabetaste im selben Tab. Über die Pfadleiste gelangen Sie zurück, mit Alt+↑ (unter macOS ⌘↑) eine Ebene höher. Sie können Dateien suchen, in der Vorschau ansehen und entpacken. Innere Archive sind schreibgeschützt. Über das Kontextmenü öffnen Sie eine Kopie im zugeordneten Programm.
+Wählen Sie unter **Einstellungen → Allgemein** das Öffnungsverhalten. Per Rechtsklick ändern Sie es einmalig. Standardmäßig bleiben Sie im aktuellen Tab. **Mit xdzip öffnen** öffnet eine geprüfte Kopie gemäß Ihren Tab- oder Fenstereinstellungen. Die Systemzuordnung kann ebenfalls auf xdzip verweisen. Änderungen an der Kopie bleiben außerhalb des äußeren Archivs.
+
+Über die Pfadleiste gelangen Sie zurück, mit Alt+↑ (unter macOS ⌘↑) eine Ebene höher. Sie können Dateien suchen, in der Vorschau ansehen und entpacken. Innere Archive sind schreibgeschützt.
+
+## Bilder und CBZ-Comics lesen
+
+Öffnen Sie ein Bild im integrierten Betrachter. Die natürliche Reihenfolge (2 vor 10) gilt im Ordner oder für die gesamte CBZ-Datei. Blättern Sie mit ←/→ oder dem Mausrad, zoomen Sie auf Einzelseiten mit Strg und Mausrad. Pos1/Ende springen zur ersten oder letzten Seite. Die Leertaste schaltet die Diashow im Viersekundentakt um. F11 schaltet das Vollbild um, Esc beendet es. Unten finden Sie die Miniaturansichten. **Mehr → Lesemodus** bietet Einzelseiten, fortlaufendes Scrollen, Doppelseiten und die Leserichtung von rechts nach links.
 
 ## Archivkommentar anzeigen
 

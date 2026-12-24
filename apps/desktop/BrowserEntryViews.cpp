@@ -6,11 +6,12 @@
 
 bool BrowserController::submitEntryOpen(const QString &session, const QString &entry,
                                         std::optional<EntryViewDocument::Source> view,
-                                        const QString &identity, std::optional<NestedFile> nested) {
+                                        const QString &identity, std::optional<NestedFile> nested,
+                                        EntryViewDocument *page) {
     if (!m_ready || m_closing || m_browsingDetached || m_busy || taskStarting() ||
         archiveMutationPending() || session != m_session || !entry.toULongLong())
         return false;
-    QPointer<EntryViewDocument> document;
+    QPointer<EntryViewDocument> document = page;
     if (view) {
         document = new EntryViewDocument(this, std::move(*view));
         emit entryViewOpening(document);
@@ -41,6 +42,10 @@ bool BrowserController::submitEntryOpen(const QString &session, const QString &e
     }
     xdzip::reader::Command command{};
     command.kind = xdzip::reader::CommandKind::OpenEntry;
+    if (document && document->imageView() && !page) {
+        command.kind = xdzip::reader::CommandKind::OpenImage;
+        command.all = m_title.endsWith(".cbz", Qt::CaseInsensitive);
+    }
     command.session = session.toULongLong();
     command.offset = entry.toULongLong();
     command.path = cache.toStdString();
@@ -156,6 +161,16 @@ bool BrowserController::finishEntryOpen(quint64 task, const QString &path, QStri
             if (m_closing || m_browsingDetached || !m_ready || m_session != file.parentSession ||
                 m_pageQuery != file.query || m_nestedFile)
                 return;
+            if (file.separate) {
+                const QFileInfo output(path);
+                if (output.isFile() && !output.isSymLink())
+                    requestOpen(path);
+                else {
+                    m_toolbarError = qtTrId("error.temporaryFileExpired");
+                    emit changed();
+                }
+                return;
+            }
             m_nestedFile = file;
             m_nestedFile->path = path;
             // Task completion can precede its registration acknowledgement.
@@ -177,6 +192,13 @@ bool BrowserController::finishEntryOpen(quint64 task, const QString &path, QStri
     document->m_file = document->m_originalFile = path;
     document->m_archivePaths = std::move(paths);
     document->m_archiveIdentities = std::move(identities);
+    if (document->m_auxiliary) {
+        m_tasks[task].remove("openPath");
+        m_tasks[task].insert("openAccepted", true);
+        m_hiddenFinishedTasks.insert(task);
+        document->load();
+        return true;
+    }
     connect(
         document, &EntryViewDocument::ready, this, [this, document, task, session](bool internal) {
             const bool sourceActive = !m_closing && !m_browsingDetached && m_session == session;
@@ -212,6 +234,8 @@ void BrowserController::finishEntryTask(quint64 task, bool succeeded, const QStr
         m_toolbarError = error.isEmpty() ? qtTrId("entryView.readFailed") : error;
         emit changed();
     }
+    if (open.document && open.document->m_auxiliary)
+        m_hiddenFinishedTasks.insert(task);
     if (open.document)
         open.document->failLoading(error.isEmpty() ? qtTrId("entryView.readFailed") : error);
     const auto [document, save] = m_entryWriteTasks.take(task);

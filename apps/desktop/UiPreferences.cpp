@@ -16,6 +16,7 @@
 #include <QQmlEngine>
 #include <QSaveFile>
 #include <QSet>
+#include <QStandardPaths>
 #include <QStyleHints>
 #include <QTemporaryDir>
 #include <QtQml/qqml.h>
@@ -170,6 +171,9 @@ UiPreferences::UiPreferences(QObject *parent)
         m_openMode =
             settings.value("desktop/openMode").toString() == "windows" ? "windows" : "tabs";
         m_builtinText = settings.value("desktop/textOpenMode").toString() != "system";
+        const auto archiveMode = settings.value("desktop/archiveOpenMode").toString();
+        if (archiveMode == "xdzip" || archiveMode == "system")
+            m_archiveOpenMode = archiveMode;
         m_builtinImages = settings.value("desktop/imageOpenMode").toString() != "system";
         m_shellEnabled = settings.value("desktop/shellEnabled", true).toBool();
         m_trayEnabled = settings.value("desktop/trayEnabled", true).toBool();
@@ -510,6 +514,12 @@ bool UiPreferences::setSearchSaved(const QString &text, bool saved) {
 void UiPreferences::rememberArchive(const QString &path) {
     if (!m_recentEnabled || path.isEmpty() || path.contains(QChar::Null))
         return;
+    // System association can hand our own temporary copy back to this instance.
+    const QDir opened(QStandardPaths::writableLocation(QStandardPaths::CacheLocation) +
+                      "/opened-files");
+    const auto relative = opened.relativeFilePath(QFileInfo(path).absoluteFilePath());
+    if (QDir::isRelativePath(relative) && !relative.startsWith("../"))
+        return;
     const auto directory = QFileInfo(uiSettingsPath()).dir();
     if (!QDir().mkpath(directory.absolutePath()))
         return;
@@ -603,6 +613,19 @@ QStringList UiPreferences::recentArchives() const {
         }
     }
     return result;
+}
+
+bool UiPreferences::applyArchiveOpenMode(const QString &mode) {
+    if (mode != "browse" && mode != "xdzip" && mode != "system")
+        return false;
+    if (mode == m_archiveOpenMode)
+        return true;
+    if (!writeProfile(
+            [&](QSettings &settings) { settings.setValue("desktop/archiveOpenMode", mode); }))
+        return false;
+    m_archiveOpenMode = mode;
+    emit savedChanged();
+    return true;
 }
 
 bool UiPreferences::applyEntryOpenMode(bool image, bool builtin) {

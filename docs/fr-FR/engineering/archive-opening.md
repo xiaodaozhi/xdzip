@@ -16,6 +16,8 @@ Sous Windows, l’extraction et l’ouverture temporaire conservent la zone d’
 
 L’application vérifie le fichier sélectionné avant d’ouvrir sa copie privée. Un chemin peut contenir huit archives imbriquées pour un total de 8 GiB. Les chemins temporaires sont exclus de l’historique. L’extraction utilise par défaut le dossier de l’archive externe et protège tous les volumes parents. En cas d’échec, la vue parente reste affichée. Les règles de nettoyage habituelles s’appliquent.
 
+Pour une ouverture séparée, xdzip ou l’application associée reçoit une copie vérifiée sans modifier l’archive parente. La visionneuse en lecture seule respecte l’orientation EXIF et charge les pages voisines à la demande sans anticiper les entrées chiffrées. La séquence ignore les images de plus de 16 Mio. Au-delà de 100 000 entrées, de 4 096 images admissibles ou de 1 Mio de chemins, seule l’image sélectionnée s’ouvre.
+
 ## ZIP fractionné
 
 La couche de lecture prend en charge les flux continus numérotés comme `name.zip.001`, `.002` et les volumes PKZIP comme `name.z01`, `.z02` et le dernier `name.zip`. L’ouverture peut partir de n’importe quel volume. Les volumes doivent se trouver dans le même dossier, avec des noms consécutifs, et leur nombre est limité à 1 024 ; les volumes manquants, liens et fichiers spéciaux sont refusés. Les extensions servent uniquement à découvrir les volumes voisins. Le conteneur réel est identifié par ses octets sources puis intégralement analysé par son moteur.

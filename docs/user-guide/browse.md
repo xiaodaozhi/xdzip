@@ -34,7 +34,13 @@ Right-click a result and choose **Open containing folder**. **Back to results** 
 
 ## Browse archives inside archives
 
-Double-click a supported archive file or press Enter to open it in the same tab. Use the breadcrumb to jump back, or go up one level with Alt+Up (⌘↑ on macOS). You can search, preview and extract files at each level. Nested archives open read-only. Choose the associated application explicitly to open a separate copy.
+Under **Settings → General**, choose how to open nested archives. Right-click **Open with** to override it once. The default browses the current tab. **Open with xdzip** sends a verified copy through the normal tab or window preference. The associated application follows the system default, which can also be xdzip. Changes to a copy stay outside the parent archive.
+
+Use the breadcrumb to jump back, or go up one level with Alt+Up (⌘↑ on macOS). You can search, preview and extract files at each level. Nested archives open read-only.
+
+## Read images and CBZ comics
+
+Open an image in the built-in viewer. It follows natural filename order (2 before 10) within the folder, or across the entire CBZ. Use ←/→ or the wheel to turn pages, Ctrl+wheel to zoom in single-page mode, Home/End to jump and Space to toggle a four-second slideshow. F11 toggles full screen and Esc exits. Show thumbnails in the footer. Under **More → Reading mode**, choose one page, continuous scrolling, two pages or right-to-left reading.
 
 ## View the archive comment
 
