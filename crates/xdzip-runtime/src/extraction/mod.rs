@@ -10,7 +10,9 @@ mod output_plan;
 #[cfg(test)]
 pub(crate) mod password_tests;
 mod plan;
+mod retry;
 pub use output_plan::{OutputItem, OutputPlan, OutputRules, WriteMode};
+pub(crate) use retry::Retry;
 #[cfg(test)]
 mod sevenzip_password_tests;
 #[cfg(test)]
@@ -308,6 +310,8 @@ impl TaskKind {
 /// Bounded replaceable display snapshot. Counters describe actual work, not a timer simulation.
 #[derive(Clone, Debug)]
 pub struct Snapshot {
+    // Kept in the runtime only. No paths, selectors or handles cross the UI bridge for retry.
+    pub(crate) retry: Option<Arc<Retry>>,
     /// Operation identity. Checking never grants output authority.
     pub kind: TaskKind,
     /// Original check input for display, never a destination or output authority.
@@ -384,6 +388,10 @@ pub struct Snapshot {
     pub output_parts: u64,
 }
 impl Snapshot {
+    /// Physical records still pending in this session, independent of display history.
+    pub fn retry_count(&self) -> u64 {
+        self.retry.as_ref().map_or(0, |r| r.remaining() as u64)
+    }
     pub(crate) fn record(
         &mut self,
         name: &str,
@@ -540,6 +548,9 @@ impl Archive {
         rules: &OutputRules,
     ) -> Result<Job, &'static str> {
         rules.apply(&mut options)?;
+        if options.selected.iter().any(|v| v.starts_with('q')) {
+            options.selected = self.resolve_query_selectors(&options.selected, cancel)?;
+        }
 
         if self.disk.is_some() {
             options.selected = self.resolve_query_selectors(&options.selected, cancel)?;
@@ -563,7 +574,8 @@ impl Archive {
             rows: Arc::clone(&self.rows),
             subset: self.payload_subset,
             planned,
-            mode: rules.mode,
+            rules: rules.clone(),
+            resume: None,
             options,
             session: self.key.session.get(),
             links_pending,

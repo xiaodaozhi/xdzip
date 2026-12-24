@@ -91,3 +91,7 @@ Quick extract from the archive toolbar uses the whole archive when there is no s
 ## Windows extraction destinations
 
 On local NTFS, a selected directory junction or directory symlink can resolve to an ordinary directory. The extraction task verifies the resolved directory identity against the target check. Shared write access leaves the chosen layout unchanged. Direct extraction keeps the archive’s original paths. A requested separate folder gets a number if its name is taken. XDZip stages files privately and publishes them under unused names. Existing files can be skipped or incoming files renamed. A broken redirection, changed destination, or lack of creation permission stops the operation. The desktop and self-extractor report the actual destination. CLI `extract --json` reports it in `data.output` on success.
+
+## Retry an extraction
+
+A retry uses the ordered physical entry IDs and the last confirmed commit or skip, independently of the 128 displayed records. It rechecks the source, output rules and destination identity. Checkpoints stay in memory for this session and can expire. A changed source, an uncertain outcome or a symbolic link plan prevents automatic continuation.

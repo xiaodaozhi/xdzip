@@ -3,6 +3,13 @@
   "locale": "en-US",
   "name": "English (US)",
   "messages": {
+    "retry.action": "Retry",
+    "retry.items": "Retry unfinished items (%1)",
+    "retry.archives": "Retry failed archives (%1)",
+    "retry.original": "Use original destination",
+    "retry.choose": "Change folder",
+    "retry.expired": "This retry has expired. Start a new extraction.",
+    "retry.changed": "The source archive changed. Open it again.",
     "plan.files": "Files and folders",
     "plan.note": "Preview writes no files. Extraction checks the destination again.",
     "plan.preview": "Preview",

@@ -264,6 +264,17 @@ pub enum Command {
         /// Previously checked output object, when supplied by the selecting host.
         target_identity: Option<TargetIdentity>,
     },
+    /// Continue the unfinished records of a previous extraction in this runtime.
+    RetryExtraction {
+        /// Current immutable archive session, checked against the saved source.
+        session: u64,
+        /// Previous terminal task.
+        task: u64,
+        /// Empty reuses the original destination.
+        target: String,
+        /// Checked identity when choosing a new directory.
+        target_identity: Option<TargetIdentity>,
+    },
     /// Queue a whole-archive read-only integrity check of the frozen source.
     Check {
         /// Immutable source session.
@@ -318,6 +329,7 @@ impl Command {
             | Self::Browse { session, .. }
             | Self::Preflight { session, .. }
             | Self::Convert { session, .. }
+            | Self::RetryExtraction { session, .. }
             | Self::Output { session, .. }
             | Self::Extract { session, .. }
             | Self::Check { session, .. }
@@ -383,6 +395,7 @@ impl Command {
                 directory, text, ..
             } => directory.len() + text.len(),
             Self::Preflight { selected, .. } => selected.len() * 8,
+            Self::RetryExtraction { target, .. } => target.capacity(),
             Self::Output { options, rules, .. } => options.bytes() + rules.bytes(),
             Self::Extract { options, .. } => options.bytes(),
             Self::Convert {
@@ -503,6 +516,12 @@ impl Command {
             } => directory.len() <= 21 && text.len() <= 1024 && *sort <= 12,
             Self::Preflight { selected, .. } => {
                 !selected.is_empty() && selected.len() <= xdzip_codec_api::MAX_ENTRIES
+            }
+            Self::RetryExtraction { task, target, .. } => {
+                *task != 0
+                    && target.len() <= 4096
+                    && !target.contains('\0')
+                    && (target.is_empty() || Path::new(target).is_absolute())
             }
             Self::Output { options, .. } | Self::Extract { options, .. } => options.bounded(),
             Self::Convert {
@@ -1738,6 +1757,20 @@ fn execute(
                     .map_err(|_| "target_changed")?;
                 let leftovers = grant.leftover_count();
                 return Ok(Payload::TargetChecked(leftovers as u64, grant.identity()));
+            }
+            Command::RetryExtraction {
+                session,
+                task,
+                target,
+                target_identity,
+            } => {
+                let archive = archive
+                    .as_ref()
+                    .filter(|a| a.key().session.get() == session)
+                    .ok_or("stale_session")?;
+                return shared
+                    .retry_extraction(request, task, archive, target, target_identity, control)
+                    .map(Payload::TaskAccepted);
             }
             Command::Output {
                 session,

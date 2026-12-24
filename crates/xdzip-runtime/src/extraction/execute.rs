@@ -35,11 +35,13 @@ pub(crate) fn initial(job: &Job, id: u64) -> Snapshot {
         files: job
             .planned
             .iter()
+            .skip(job.first_pending())
             .filter(|p| !job.rows[p.index].directory)
             .count() as u64,
         declared_bytes: job
             .planned
             .iter()
+            .skip(job.first_pending())
             .filter(|p| !job.rows[p.index].directory)
             .map(|p| job.rows[p.index].size)
             .sum(),
@@ -61,6 +63,7 @@ pub(crate) fn initial(job: &Job, id: u64) -> Snapshot {
         password_prompt: None,
         details: Default::default(),
         omitted_details: 0,
+        retry: None,
         external_reader: false,
         output_parts: 0,
     }
@@ -71,6 +74,8 @@ pub(crate) fn run(mut job: Job, id: u64, control: &Control, publish: &mut dyn Fn
     let mut stats = initial(&job, id);
     stats.status = Status::Preparing;
     emit(&mut stats, start, publish);
+    let mut next = job.first_pending();
+    let mut names = None;
     let mut workspace = None;
     let mut grant = None;
     let mut pending_file = None;
@@ -157,7 +162,7 @@ pub(crate) fn run(mut job: Job, id: u64, control: &Control, publish: &mut dyn Fn
         let first_link = job.planned.partition_point(|p| p.link_target.is_none());
         let has_links = first_link < job.planned.len();
         let mut links = has_links.then(super::links::Output::default);
-        let mut names = if has_links || job.temporary.is_none() {
+        names = if has_links || job.temporary.is_none() {
             Some(Names::new(&job, &control.cancel)?)
         } else {
             None
@@ -170,6 +175,13 @@ pub(crate) fn run(mut job: Job, id: u64, control: &Control, publish: &mut dyn Fn
                 .map_err(output)?;
             stats.leftovers = temporary.leftover_count() as u64;
             temporary.clone()
+        } else if let Some(previous) = job.previous_target() {
+            let root =
+                ExtractionTarget::open(Path::new(&previous.path), &source_ids).map_err(output)?;
+            root.require_identity(Some(previous.identity))
+                .map_err(output)?;
+            root.output(None, false, || control.cancel.check().is_err())
+                .map_err(output)?
         } else {
             let root = ExtractionTarget::open(Path::new(&job.options.target), &source_ids)
                 .map_err(output)?;
@@ -183,7 +195,7 @@ pub(crate) fn run(mut job: Job, id: u64, control: &Control, publish: &mut dyn Fn
                 isolated,
                 smart_wrapper,
             )?;
-            if job.mode == super::WriteMode::Update {
+            if job.rules.mode == super::WriteMode::Update {
                 let (_, existing) = root
                     .preview_folder(wrapper.as_ref(), false, || control.cancel.check().is_err())
                     .map_err(output)?;
@@ -204,7 +216,7 @@ pub(crate) fn run(mut job: Job, id: u64, control: &Control, publish: &mut dyn Fn
         workspace = Some(target.workspace(id).map_err(output)?);
         let workspace = workspace.as_mut().expect("workspace just created");
         let mut policy = job.options.conflict;
-        for planned in &job.planned[..first_link] {
+        for planned in &job.planned[next..first_link] {
             control.cancel.check().map_err(|_| "cancelled")?;
             job.source.validate().map_err(|_| "source_changed")?;
             let entry = &job.rows[planned.index];
@@ -267,11 +279,13 @@ pub(crate) fn run(mut job: Job, id: u64, control: &Control, publish: &mut dyn Fn
                 } else {
                     target.ensure_directory(&planned.path).map_err(output)?;
                 }
+                next += 1;
                 continue;
             }
-            if job.mode != super::WriteMode::All
-                && !super::output_plan::include_file(&target, &planned.path, job.mode)?
+            if job.rules.mode != super::WriteMode::All
+                && !super::output_plan::include_file(&target, &planned.path, job.rules.mode)?
             {
+                next += 1;
                 stats.skipped_files += 1;
                 stats.record(&entry.display_name, entry.size, "skipped", "");
                 emit(&mut stats, start, publish);
@@ -310,7 +324,8 @@ pub(crate) fn run(mut job: Job, id: u64, control: &Control, publish: &mut dyn Fn
             };
             // Recheck the mode after resolution. A disappearing occupant cannot
             // turn an update into a create or redirect it to a generated name.
-            if job.mode == super::WriteMode::Update && (existing.is_none() || path != planned.path)
+            if job.rules.mode == super::WriteMode::Update
+                && (existing.is_none() || path != planned.path)
             {
                 return Err("target_changed");
             }
@@ -350,6 +365,7 @@ pub(crate) fn run(mut job: Job, id: u64, control: &Control, publish: &mut dyn Fn
                 }
                 match decision {
                     ConflictPolicy::Skip => {
+                        next += 1;
                         stats.skipped_files += 1;
                         stats.record(&entry.display_name, entry.size, "skipped", "");
                         pending_file = None;
@@ -453,6 +469,7 @@ pub(crate) fn run(mut job: Job, id: u64, control: &Control, publish: &mut dyn Fn
                 break (committed, cancelled);
             };
             if let Ok(receipt) = &committed {
+                next += 1;
                 stats.committed_files += 1;
                 stats.committed_bytes += actual;
                 stats.cleanup_warning |= receipt.cleanup_warning;
@@ -553,6 +570,7 @@ pub(crate) fn run(mut job: Job, id: u64, control: &Control, publish: &mut dyn Fn
                     break (committed, cancelled);
                 };
                 let receipt = committed?;
+                next += 1;
                 stats.committed_files += 1;
                 if !job.links_pending {
                     stats.decoded_bytes += entry.size;
@@ -581,7 +599,7 @@ pub(crate) fn run(mut job: Job, id: u64, control: &Control, publish: &mut dyn Fn
         Status::Cleaning
     };
     emit(&mut stats, start, publish);
-    if let Some(root) = grant {
+    if let Some(root) = &grant {
         stats.created_directories = root.created_directories();
     }
     if let Some(workspace) = workspace {
@@ -616,6 +634,7 @@ pub(crate) fn run(mut job: Job, id: u64, control: &Control, publish: &mut dyn Fn
             result.err().unwrap_or("internal_error"),
         );
     }
+    stats.retry = super::Retry::capture(&job, &stats, next, grant.as_deref(), names);
     control.mark_terminal();
     emit(&mut stats, start, publish);
 }

@@ -66,6 +66,42 @@ Item {
             task.close();
         }
 
+        function test_retry_controls_data() {
+            return [{tag: "100", scale: 1}, {tag: "125", scale: 1.25}, {tag: "150", scale: 1.5}];
+        }
+        function test_retry_controls(data) {
+            const previous = task.resultTask;
+            try {
+                Ui.Theme.fontScale = data.scale;
+                task.taskStatus = "failed";
+                task.resultTask = {id: "42", target: "output", kind: "extract", terminal: true,
+                                   committedFiles: 136, skippedFiles: 1, files: 200};
+                task.retryCount = 63;
+                task.retryReady = true;
+                const retry = findChild(task, "retryExtractionButton");
+                const change = findChild(task, "changeRetryTarget");
+                const scope = findChild(task, "retryScope");
+                const open = findChild(task, "openOutputButton");
+                tryVerify(() => retry.visible && retry.enabled && change.visible);
+                tryVerify(() => retry.x >= open.x + open.width && retry.width > 0);
+                tryVerify(() => scope.mapToItem(change, scope.width, 0).x <= 0);
+                task.retryTarget = "output/" + "folder/".repeat(60) + "second";
+                tryVerify(() => findChild(task, "retryDestination").truncated);
+                task.retryReady = false;
+                verify(!retry.enabled && !change.enabled);
+                task.resultTask = {id: "43", kind: "extract"};
+                compare(task.retryTarget, "");
+                task.retryCount = 0;
+                verify(!retry.visible && !change.visible);
+            } finally {
+                task.retryCount = 0;
+                task.retryReady = false;
+                task.retryTarget = "";
+                task.resultTask = previous;
+                task.taskStatus = Qt.binding(() => task.stopping ? "cancelling" : "running");
+            }
+        }
+
         function test_mixed_font_metric_baselines_align() {
             const row = createTemporaryObject(mixedMetricRow, fixture);
             verify(row !== null);

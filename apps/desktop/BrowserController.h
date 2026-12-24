@@ -420,6 +420,8 @@ class BrowserController : public QObject {
     Q_INVOKABLE bool creationTargetMatches(const QString &path) const;
     Q_INVOKABLE void invalidateTarget();
     Q_INVOKABLE void invalidateCreationTarget();
+    Q_INVOKABLE bool retryExtraction(const QString &id, const QString &target = {});
+    bool submitExtractionRetry(quint64 task, const QString &target, const QString &identity);
     Q_INVOKABLE void startExtraction(const QString &target, bool all, bool createFolder,
                                      int conflict, bool allowHighRatio, bool openAfter,
                                      int shellLayout = 0, const QVariantMap &rules = {});
@@ -580,6 +582,7 @@ class BrowserController : public QObject {
         QString taskId;
         quint64 observedTask = 0;
         quint64 taskSession = 0;
+        quint64 retryTask = 0;
         quint64 leftovers = 0;
         QString targetIdentity;
         QVariantMap report;

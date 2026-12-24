@@ -3,6 +3,13 @@
   "locale": "zh-CN",
   "name": "中文 (简体)",
   "messages": {
+    "retry.action": "重试",
+    "retry.items": "仅重试未完成的 %1 项",
+    "retry.archives": "仅重试失败的 %1 个压缩包",
+    "retry.original": "使用原解压位置",
+    "retry.choose": "更改位置",
+    "retry.expired": "重试记录已失效，请重新发起解压。",
+    "retry.changed": "源压缩包已更改，请重新打开。",
     "plan.files": "文件和目录",
     "plan.note": "预览不会写入文件。解压时将重新检查目标位置。",
     "plan.preview": "预览",

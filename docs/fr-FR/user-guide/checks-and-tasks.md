@@ -19,3 +19,7 @@ Certaines archives ne peuvent pas être vérifiées. Par exemple, un ZIP indexé
 Ouvrez le menu des tâches pour revenir à une tâche en cours ou consulter ses résultats. Fermer un onglet d’archive n’annule pas sa tâche en arrière-plan. L’opération peut attendre une réponse à une demande de mot de passe ou à un conflit de noms.
 
 Choisissez **Annuler** dans la fenêtre de la tâche pour demander l’arrêt et attendez l’état final. Les fichiers déjà enregistrés peuvent rester en place. Développez les détails du résultat pour distinguer les éléments terminés, ignorés et inachevés. Consultez les nombres et les raisons affichés avant de décider quoi réessayer. Effacer l’historique des tâches terminées retire les entrées de tâches et conserve les fichiers sur le disque. [Fenêtre de tâche](../ux/task-windows.md)
+
+## Reprendre une extraction
+
+Après un échec ou une annulation, gardez l’archive ouverte. Dans la fenêtre de résultat, choisissez **Réessayer** ou d’abord **Changer de dossier**. Seuls les éléments inachevés sont repris. Les fichiers enregistrés restent en place et les éléments ignorés restent exclus. Pour un lot, seules les archives en échec sont reprises.

@@ -523,6 +523,16 @@ impl Source {
     pub fn display_path(&self) -> &std::path::Path {
         &self.name
     }
+    pub(crate) fn retry_versions(&self) -> Vec<SourceVersion> {
+        self.parts
+            .iter()
+            .chain(&self.ancestors)
+            .map(|p| p.version.clone())
+            .collect()
+    }
+    pub(crate) fn retry_encoding(&self) -> Option<&'static str> {
+        self.filename_encoding
+    }
     pub fn group_key(&self) -> String {
         self.parts
             .iter()

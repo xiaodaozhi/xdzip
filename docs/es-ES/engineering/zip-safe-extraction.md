@@ -91,3 +91,7 @@ La extracción rápida de la barra de herramientas extrae todo el archivo compri
 ## Destinos de extracción en Windows
 
 En un volumen NTFS local, una unión de directorio o un enlace simbólico de directorio elegido puede resolver a una carpeta ordinaria. La tarea compara su identidad con la comprobación del destino. El acceso de escritura compartido respeta la estructura elegida. La extracción directa conserva las rutas internas. Si se pide una carpeta independiente y su nombre está ocupado, se añade un número. XDZip verifica los archivos en un directorio privado y los guarda con nombres libres. En caso de conflicto, se puede omitir el archivo o cambiar el nombre del nuevo. Una redirección rota, un cambio del destino o la falta de permisos de creación detienen la tarea. La aplicación de escritorio y el autoextractor muestran el destino real. Si `extract --json` finaliza correctamente, lo devuelve en `data.output`.
+
+## Reintentar una extracción
+
+Se comprueban los identificadores físicos en orden y se continúa después de la última escritura u omisión confirmada, independientemente de las 128 filas visibles. Se vuelven a comprobar el origen, las reglas y la identidad del destino. Los registros se guardan en memoria durante la sesión y pueden caducar. Los cambios en el origen, los resultados inciertos o los enlaces simbólicos impiden continuar automáticamente.

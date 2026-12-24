@@ -105,7 +105,7 @@ Item {
     function showBatchResult(present: bool) {
         if (!shellBatch || !shellBatch.results.length) return;
         const results = shellBatch.results;
-        if (results.length === 1 && taskSnapshot.id && taskSnapshot.terminal &&
+        if (results.length === 1 && taskSnapshot.id && taskSnapshot.id === results[0].taskId && taskSnapshot.terminal &&
                 taskSnapshot.status === results[0].status) {
             batchSnapshot = null;
         } else {
@@ -130,6 +130,16 @@ Item {
                 outcomeUncertain: results.some(r => r.outcomeUncertain)};
         }
         if (present) taskWindow.present();
+        // A running shell task can already own the visible window. Its result
+        // has a different height, so settle that layout before centering it.
+        if (taskWindow.visible && taskWindow.centerOnScreen)
+            Qt.callLater(root.centerBatchResult);
+    }
+    function centerBatchResult() {
+        if (!taskWindow.visible || !root.shellBatch || !root.shellBatch.finished) return;
+        PopupPresentation.polish(taskWindow.contentItem);
+        taskWindow.applyRequestedHeight();
+        BuildInfo.centerOnScreen(taskWindow, taskWindow.owner);
     }
     function taskFraction(): real {
         const t = taskSnapshot;
@@ -201,6 +211,21 @@ Item {
             : taskWindow.checking ? qsTrId("integrity.files").arg(root.taskSnapshot.verifiedFiles || "0").arg(root.taskSnapshot.files || "0") : taskWindow.creating ? qsTrId("ui.1f43814c240b").arg(root.taskSnapshot.files || "0").arg(root.taskSnapshot.terminal ? qsTrId("ui.b61825c80ed6") : qsTrId("ui.483f8dd01321")) : qsTrId("ui.ed52971e9256").arg(root.taskSnapshot.committedFiles || "0").arg(root.taskSnapshot.files || "0").arg(root.taskSnapshot.skippedFiles || "0")
         resultSummary: taskWindow.checking ? qsTrId("integrity.result").arg(root.presentationSnapshot.verifiedFiles || "0").arg(Math.max(0, Number(root.presentationSnapshot.files || 0) - Number(root.presentationSnapshot.verifiedFiles || 0))) : qsTrId("ui.51fe7c80c764").arg(root.presentationSnapshot.committedFiles || "0").arg(root.presentationSnapshot.skippedFiles || "0").arg(root.presentationSnapshot.createdDirectories || "0")
         resultTask: root.presentationSnapshot
+        retryBatch: Boolean(root.shellBatch && (root.shellBatch.archiveCount > 1 || root.batchSnapshot))
+        retryCount: !terminal ? 0 : root.shellBatch ? (retryBatch ? root.shellBatch.retryCount : root.shellBatch.retryCount ? Number(root.taskSnapshot.retryCount || 0) : 0)
+            : root.controller.ready && root.taskSnapshot.session === root.controller.sessionId
+                ? Number(root.taskSnapshot.retryCount || 0) : 0
+        retryReady: retryCount > 0 && !root.presentationBlocked && root.controller.runtimeAvailable && !root.controller.busy
+        onChangeRetryTarget: {
+            const id = resultId;
+            const selected = root.controller.chooseTarget(retryTarget || destination, taskWindow);
+            if (selected && retryReady && id === resultId) retryTarget = selected;
+        }
+        onRetryRequested: {
+            if (!retryReady) return;
+            if (root.shellBatch) root.shellBatch.retryFailed(retryTarget);
+            else root.controller.retryExtraction(root.activeTaskId, retryTarget);
+        }
         speedSummary: root.averageSpeed()
         remainingSummary: root.remainingTime()
         onCancelRequested: root.cancelCurrent()

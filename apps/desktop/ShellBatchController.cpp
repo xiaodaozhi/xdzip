@@ -117,6 +117,37 @@ void ShellBatchController::configureExtraction(const QString &target, int layout
     emit changed();
     schedule();
 }
+int ShellBatchController::retryCount() const {
+    if (!finished() || creating())
+        return 0;
+    int count = 0;
+    for (const auto &result : m_results)
+        count += result.toMap().value("retryable").toBool();
+    return count;
+}
+void ShellBatchController::retryFailed(const QString &target) {
+    if (!retryCount())
+        return;
+    QList<QStringList> jobs;
+    m_retryJobs.clear();
+    for (int i = 0; i < m_results.size(); ++i) {
+        if (m_results.at(i).toMap().value("retryable").toBool()) {
+            jobs.append(m_jobs.at(i));
+            m_retryJobs.append(m_results.at(i));
+        }
+    }
+    m_retryTargetChanged = !target.isEmpty();
+    if (m_retryTargetChanged) {
+        m_target = target;
+        m_targetIdentity.clear();
+    }
+    m_index = 0;
+    m_cancelled = false;
+    m_groups.clear();
+    m_results.clear();
+    m_jobs = std::move(jobs);
+    next();
+}
 void ShellBatchController::next() {
     if (m_cancelled || m_index >= m_jobs.size()) {
         while (m_index < m_jobs.size()) {
@@ -153,13 +184,30 @@ void ShellBatchController::accepted(const QString &id) {
     schedule();
 }
 void ShellBatchController::record(const QString &status, const QString &error,
-                                  const QString &target, bool cleanupWarning,
-                                  bool outcomeUncertain) {
+                                  const QString &target, bool cleanupWarning, bool outcomeUncertain,
+                                  const QVariantMap &resultTask) {
     const auto destination =
         target.isEmpty()
             ? (m_target.isEmpty() ? QFileInfo(m_jobs.at(m_index).first()).absolutePath() : m_target)
             : target;
+    // Keep the original task identity through a rejected retry. Never fall back
+    // to a whole-archive extraction after a partial commit.
+    const auto previous = m_retryJobs.value(m_index).toMap();
+    auto task = previous.value("retryTask").toString();
+    auto group = previous.value("group").toString();
+    bool canRetry = !creating() && !outcomeUncertain &&
+                    (status == "failed" || (m_request.paths.size() == 1 && status == "cancelled"));
+    if (!resultTask.isEmpty()) {
+        task = m_task;
+        canRetry = canRetry && resultTask.value("retryCount").toInt() > 0;
+    }
+    if (m_stage != Opening && group.isEmpty())
+        group = m_reader.sourceGroup();
     m_results.append(QVariantMap{{"name", base(m_jobs.at(m_index))},
+                                 {"taskId", resultTask.value("id")},
+                                 {"retryable", canRetry},
+                                 {"retryTask", task},
+                                 {"group", group},
                                  {"status", status},
                                  {"error", error},
                                  {"target", destination},
@@ -186,7 +234,7 @@ void ShellBatchController::step() {
                 continue;
             record(task.value("status").toString(), task.value("error").toString(),
                    task.value("target").toString(), task.value("cleanupWarning").toBool(),
-                   task.value("outcomeUncertain").toBool());
+                   task.value("outcomeUncertain").toBool(), task);
             ++m_index;
             next();
             return;
@@ -204,6 +252,16 @@ void ShellBatchController::step() {
             return;
         if (!m_reader.ready()) {
             record("failed", m_reader.message());
+            ++m_index;
+            next();
+            return;
+        }
+        const auto expected = m_retryJobs.value(m_index).toMap().value("group").toString();
+        if (!expected.isEmpty() && expected != m_reader.sourceGroup()) {
+            record("failed", qtTrId("retry.changed"));
+            auto result = m_results.last().toMap();
+            result.insert("retryable", false);
+            m_results.last() = result;
             ++m_index;
             next();
             return;
@@ -239,8 +297,15 @@ void ShellBatchController::step() {
             return;
         }
         m_stage = Submitting;
-        m_reader.startExtraction(target, true, false, m_conflict, m_highRatio, m_openAfter,
-                                 m_layout);
+        const auto retry = m_retryJobs.value(m_index).toMap().value("retryTask").toULongLong();
+        if (retry)
+            m_reader.submitExtractionRetry(retry, m_retryTargetChanged ? target : QString{},
+                                           m_retryTargetChanged
+                                               ? m_reader.targetCheck().value("identity").toString()
+                                               : QString{});
+        else
+            m_reader.startExtraction(target, true, false, m_conflict, m_highRatio, m_openAfter,
+                                     m_layout);
         schedule();
         return;
     }

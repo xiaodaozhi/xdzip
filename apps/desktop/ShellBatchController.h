@@ -15,6 +15,7 @@ class ShellBatchController : public QObject {
     Q_PROPERTY(QString summary READ summary NOTIFY changed)
     Q_PROPERTY(int archiveCount READ archiveCount NOTIFY changed)
     Q_PROPERTY(bool creating READ creating NOTIFY changed)
+    Q_PROPERTY(int retryCount READ retryCount NOTIFY changed)
   public:
     explicit ShellBatchController(QObject *parent = nullptr);
     BrowserController *reader() {
@@ -42,6 +43,8 @@ class ShellBatchController : public QObject {
     QString summary() const;
     Q_INVOKABLE void choose(const QString &action);
     Q_INVOKABLE void cancel();
+    int retryCount() const;
+    Q_INVOKABLE void retryFailed(const QString &target);
     Q_INVOKABLE void openTarget(int index);
     Q_INVOKABLE void configureExtraction(const QString &target, int layout, int conflict,
                                          bool highRatio, bool openAfter,
@@ -64,13 +67,16 @@ class ShellBatchController : public QObject {
     void step();
     void next();
     void record(const QString &status, const QString &error = {}, const QString &target = {},
-                bool cleanupWarning = false, bool outcomeUncertain = false);
+                bool cleanupWarning = false, bool outcomeUncertain = false,
+                const QVariantMap &task = {});
     void accepted(const QString &id);
     BrowserController m_reader;
     ShellActionRequest m_request;
     Stage m_stage = Choosing;
     QList<QStringList> m_jobs;
     QVariantList m_results;
+    QVariantList m_retryJobs;
+    bool m_retryTargetChanged = false;
     QSet<QString> m_groups;
     QString m_task, m_target, m_targetIdentity;
     int m_index = 0, m_layout = 2, m_conflict = 0;

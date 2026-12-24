@@ -3,6 +3,13 @@
   "locale": "pt-BR",
   "name": "Português (Brasil)",
   "messages": {
+    "retry.action": "Tentar de novo",
+    "retry.items": "Repetir apenas itens pendentes (%1)",
+    "retry.archives": "Repetir apenas arquivos compactados com falha (%1)",
+    "retry.original": "Destino original",
+    "retry.choose": "Alterar pasta",
+    "retry.expired": "O prazo para tentar novamente expirou. Inicie outra extração.",
+    "retry.changed": "O arquivo de origem mudou. Abra-o novamente.",
     "plan.files": "Arquivos e pastas",
     "plan.note": "A prévia não grava arquivos. O destino será verificado novamente na extração.",
     "plan.preview": "Visualizar",

@@ -19,7 +19,8 @@ pub(crate) struct Job {
     pub subset: bool,
     pub planned: Vec<Planned>,
     pub options: Options,
-    pub mode: super::WriteMode,
+    pub rules: super::OutputRules,
+    pub resume: Option<Arc<super::Retry>>,
     pub session: u64,
     pub links_pending: bool,
     pub temporary: Option<Arc<xdzip_io::Grant>>,
@@ -350,6 +351,8 @@ impl Job {
                 })
                 .sum::<usize>()
             + self.options.bytes()
+            + self.rules.bytes()
+            + self.resume.as_ref().map_or(0, |r| r.bytes())
             + self.open_path.capacity()
             + self.source.retained_bytes()
             + self.password.as_ref().map_or(0, |p| p.expose().len())

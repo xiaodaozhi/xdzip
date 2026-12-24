@@ -119,6 +119,7 @@
       "header_body_policy": "Header-to-body gap is 0 logical units; paragraph/card spacing stays inside the body group."
     },
     "TaskWindow": {
+      "retry_policy": "未完成的解压任务和失败的批量解压在结果正文中提供重试区域，复用共享路径与操作控件，字号增大时允许换行。沿用原窗口尺寸、滚动正文和固定底栏。",
       "copy_policy": "跨压缩文件复制沿用归档修改的等待、进度、取消与结果布局。",
       "conversion_policy": "转换任务沿用创建任务的进度、结果及目标区域，显示转换标题，提交后保留原标签页。",
       "renamed_result_policy": "原文件名和新文件名使用主题方向图标连接，两端分别折叠，保留结果行现有高度。",

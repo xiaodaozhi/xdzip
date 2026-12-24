@@ -456,6 +456,7 @@ QString BrowserController::explain(const QString &code) {
     if (code.isEmpty())
         return {};
     const QHash<QString, QString> taskErrors = {
+        {"retry_expired", qtTrId("retry.expired")},
         {"invalid_search", qtTrId("search.invalid")},
         {"no_matching_files", qtTrId("search.noFiles")},
         {"comment_invalid", qtTrId("archive.comment.invalid")},
@@ -1825,6 +1826,26 @@ void BrowserController::startExtraction(const QString &target, bool all, bool cr
     m_pendingOpenAfter = openAfter;
     submit(std::move(command));
 }
+bool BrowserController::retryExtraction(const QString &id, const QString &target) {
+    const auto task = m_tasks.value(id.toULongLong());
+    if (task.value("session") != m_session || task.value("retryCount").toInt() <= 0 ||
+        m_hiddenFinishedTasks.contains(id.toULongLong()))
+        return false;
+    return submitExtractionRetry(id.toULongLong(), target, {});
+}
+bool BrowserController::submitExtractionRetry(quint64 task, const QString &target,
+                                              const QString &identity) {
+    if (!task || m_busy || !m_ready || m_closing || !runtimeAvailable())
+        return false;
+    xdzip::reader::Command command{};
+    command.kind = xdzip::reader::CommandKind::RetryExtraction;
+    command.retry_task = task;
+    command.session = m_session.toULongLong();
+    command.path = target.toStdString();
+    command.target_identity = identity.toStdString();
+    submit(std::move(command));
+    return true;
+}
 void BrowserController::startArchiveTest() {
     if (m_busy || !m_ready || !runtimeAvailable())
         return;
@@ -2369,6 +2390,7 @@ BrowserController::RequestKind BrowserController::requestKind(xdzip::reader::Com
         return RequestKind::CheckTarget;
     case CommandKind::InspectInputs:
         return RequestKind::InspectInputs;
+    case CommandKind::RetryExtraction:
     case CommandKind::Extract:
     case CommandKind::OpenEntry:
         return RequestKind::Extraction;
@@ -2404,6 +2426,7 @@ void BrowserController::submit(xdzip::reader::Command command) {
     Result result;
     result.kind = requestKind(command.kind);
     result.taskSession = command.session;
+    result.retryTask = command.retry_task;
     submitPrepared(std::move(command), std::move(result));
 }
 void BrowserController::submitPrepared(xdzip::reader::Command command, Result result) {
@@ -2556,6 +2579,7 @@ QVariantMap BrowserController::projectTaskSnapshot(const xdzip::reader::TaskSnap
         {"openAccepted", previous.value("openAccepted", false)},
         {"openError", previous.value("openError")},
         {"details", details},
+        {"retryCount", int(t.retry_count)},
         {"omittedDetails", QString::number(t.omitted_details)},
         {"externalReader", t.external_reader},
         {"outputParts", QString::number(t.output_parts)},
@@ -3062,6 +3086,13 @@ void BrowserController::finishRequest(const xdzip::reader::Event &event) {
         if (creating)
             m_creationError = m_result.error.isEmpty() ? QString{} : m_message;
         const QString taskId = m_result.taskId;
+        if (m_result.retryTask && m_tasks.contains(m_result.retryTask)) {
+            auto &previous = m_tasks[m_result.retryTask];
+            if (!taskId.isEmpty() || m_result.observedTask || m_result.error == "retry_expired" ||
+                m_result.error == "source_changed")
+                previous.insert("retryCount", 0);
+            previous.insert("retryError", m_message);
+        }
         if (m_result.entryView && m_result.entryView->document && taskId.isEmpty() &&
             !m_result.observedTask)
             m_result.entryView->document->failLoading(m_message);

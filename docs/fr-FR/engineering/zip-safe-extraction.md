@@ -91,3 +91,7 @@ L’extraction rapide depuis la barre d’outils extrait toute l’archive si la
 ## Destinations d’extraction sous Windows
 
 Sur un volume NTFS local, une jonction ou un lien symbolique de répertoire choisi peut pointer vers un dossier ordinaire. La tâche compare son identité au résultat de la vérification de la destination. Le partage des droits d’écriture conserve la disposition choisie. L’extraction directe préserve les chemins internes. Si un dossier distinct est demandé et que son nom est pris, il reçoit un numéro. XDZip vérifie les fichiers dans un dossier privé puis les enregistre sous des noms disponibles. En cas de conflit, on peut ignorer le fichier ou renommer le nouveau. Une redirection rompue, une destination modifiée ou des droits de création insuffisants arrêtent la tâche. L’application de bureau et l’autoextracteur affichent la destination réelle. En cas de réussite, `extract --json` la renvoie dans `data.output`.
+
+## Reprendre une extraction
+
+La reprise vérifie les identifiants physiques ordonnés et repart après le dernier enregistrement ou saut confirmé, indépendamment des 128 lignes affichées. La source, les règles de sortie et l’identité de la destination sont revérifiées. Les données de reprise sont en mémoire pour la session et peuvent expirer. Une source modifiée, un résultat incertain ou des liens symboliques empêchent la reprise automatique.

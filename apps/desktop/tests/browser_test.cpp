@@ -14481,6 +14481,73 @@ QtObject {
             QTRY_VERIFY(controller->requestClose());
         }
     }
+    void retryUnfinishedExtraction_data() {
+        QTest::addColumn<QString>("language");
+        QTest::newRow("zh") << QStringLiteral("zh-CN");
+        QTest::newRow("en-large") << QStringLiteral("en-US");
+    }
+    void retryUnfinishedExtraction() {
+        QFETCH(QString, language);
+        const auto restore = qScopeGuard([] { initializeUiText("zh-CN"); });
+        QVERIFY(initializeUiText(language));
+        QTemporaryDir source, first, moved;
+        QVERIFY(source.isValid() && first.isValid() && moved.isValid());
+        test_environment::ScopedVariable config("XDZIP_SETTINGS_PATH",
+                                                source.filePath("settings.ini"));
+        QVERIFY(config.valid());
+        const auto archive = source.filePath("photos.zip");
+        QVERIFY(QFile::copy(QStringLiteral(XDZIP_FIXTURES "/../extract/tree.zip"), archive));
+        QFile existing(first.filePath("data.bin"));
+        QVERIFY(existing.open(QIODevice::WriteOnly));
+        QCOMPARE(existing.write("keep"), 4);
+        existing.close();
+        QQmlApplicationEngine engine;
+        engine.load(QUrl("qrc:/xdzip/ui/Browser.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        auto *reader = window->findChild<BrowserController *>();
+        auto *task = window->findChild<QQuickWindow *>("taskWindow");
+        auto *settings = engine.singletonInstance<UiPreferences *>("Xdzip.Settings", "AppSettings");
+        QVERIFY(reader && task && settings);
+        QVERIFY(settings->saveDetails("system", language == "en-US" ? 1.5 : 1., language,
+                                      "standard", true, false, false, "tabs"));
+        reader->openPath(archive);
+        QTRY_VERIFY(reader->ready() && !reader->busy());
+        reader->prepareExtraction(true);
+        QTRY_VERIFY(!reader->busy());
+        reader->checkTarget(first.path());
+        QTRY_VERIFY(!reader->busy() && checkedTarget(reader, first.path()));
+        reader->startExtraction(first.path(), true, false, 0, false, false);
+        QTRY_VERIFY(!reader->tasks().isEmpty() &&
+                    reader->tasks().first().toMap().value("status") == "waiting");
+        const auto id = reader->tasks().first().toMap().value("id").toString();
+        reader->cancelTask(id);
+        QTRY_COMPARE(reader->tasks().first().toMap().value("status").toString(),
+                     QStringLiteral("cancelled"));
+        QTRY_VERIFY(task->isVisible() && task->property("retryCount").toInt() > 0);
+        auto *retry = findVisual(task->contentItem(), "retryExtractionButton");
+        auto *change = findVisual(task->contentItem(), "changeRetryTarget");
+        QVERIFY(retry && change);
+        QTRY_VERIFY(retry->isEnabled() && retry->isVisible() && change->isVisible());
+        QTRY_VERIFY(visibleImagesReady(task->contentItem()));
+        if (const auto audit = qEnvironmentVariable("XDZIP_RETRY_AUDIT"); !audit.isEmpty()) {
+            QTest::qWait(120);
+            QVERIFY(visual_audit::save(task, audit, "retry-" + language));
+        }
+        const int remaining = task->property("retryCount").toInt();
+        QVERIFY(task->setProperty("retryTarget", moved.path()));
+        QTest::mouseClick(
+            task, Qt::LeftButton, Qt::NoModifier,
+            retry->mapToScene(QPointF(retry->width() / 2, retry->height() / 2)).toPoint());
+        QTRY_COMPARE(reader->tasks().size(), 2);
+        QTRY_COMPARE(reader->tasks().first().toMap().value("status").toString(),
+                     QStringLiteral("succeeded"));
+        QCOMPARE(reader->tasks().first().toMap().value("committedFiles").toInt(), remaining);
+        QVERIFY(QFileInfo(moved.filePath("data.bin")).size() > 4);
+        QCOMPARE(existing.size(), 4);
+        QVERIFY(!reader->retryExtraction(id, moved.path()));
+        QTRY_VERIFY(!retry->isVisible());
+    }
     void outputPlanWindow_data() {
         QTest::addColumn<QString>("language");
         QTest::newRow("zh") << QStringLiteral("zh-CN");

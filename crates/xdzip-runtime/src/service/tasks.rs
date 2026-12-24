@@ -61,6 +61,7 @@ impl Job {
 }
 #[derive(Default)]
 pub(super) struct Queue {
+    retries: BTreeMap<u64, Arc<extraction::Retry>>,
     export_leases: BTreeMap<u64, Arc<xdzip_io::Grant>>,
     next_id: u64,
     retained: BTreeMap<u64, usize>,
@@ -128,6 +129,29 @@ impl Shared {
         self.changed.notify_all();
         Ok(id)
     }
+    pub(super) fn retry_extraction(
+        &self,
+        request: u64,
+        task: u64,
+        archive: &Archive,
+        target: String,
+        identity: Option<TargetIdentity>,
+        cancel: &Cancellation,
+    ) -> Result<u64, &'static str> {
+        // Commands execute on one metadata worker. Validate outside the queue
+        // lock and consume the checkpoint only once a new task owns it.
+        let retry = self
+            .lock()
+            .tasks
+            .retries
+            .get(&task)
+            .cloned()
+            .ok_or("retry_expired")?;
+        let job = retry.prepare(archive, target, identity, cancel)?;
+        let id = self.enqueue_task(request, Job::Extract(job))?;
+        self.lock().tasks.retries.remove(&task);
+        Ok(id)
+    }
     fn publish_task(&self, mut snapshot: Snapshot) {
         let mut state = self.lock();
         if !state.receiver_alive {
@@ -144,6 +168,22 @@ impl Shared {
             snapshot.status = Status::Cancelling;
             snapshot.prompt = None;
             snapshot.password_prompt = None;
+        }
+        if let Some(retry) = &snapshot.retry {
+            let history = &mut state.tasks.retries;
+            const LIMIT: usize = 64 * 1024 * 1024;
+            if retry.bytes() <= LIMIT {
+                let mut total = history.values().map(|r| r.bytes()).sum::<usize>() + retry.bytes();
+                while history.len() >= 128 || total > LIMIT {
+                    let Some((_, old)) = history.pop_first() else {
+                        break;
+                    };
+                    total -= old.bytes();
+                }
+                history.insert(snapshot.id, Arc::clone(retry));
+            } else {
+                snapshot.retry = None;
+            }
         }
         // At most 32 tasks, bounded 128-record display history (1024-byte names).
         // Arc-backed records are shared by latest/pending snapshots; chunks do

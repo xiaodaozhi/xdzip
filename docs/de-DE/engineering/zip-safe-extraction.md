@@ -91,3 +91,7 @@ Beim schnellen Entpacken über die Symbolleiste wird ohne Auswahl das gesamte Ar
 ## Entpackziele unter Windows
 
 Auf lokalem NTFS kann eine ausdrücklich ausgewählte Verzeichnisverknüpfung zu einem gewöhnlichen Ordner führen. Der Auftrag vergleicht dessen Identität mit der Zielprüfung. Auch bei gemeinsamem Schreibzugriff gilt die gewählte Ordnerstruktur. Direktes Entpacken erhält die Pfade im Archiv. Ein gewünschter separater Ordner erhält bei Namenskonflikten eine Nummer. XDZip prüft die Dateien in einem privaten Arbeitsordner und speichert sie unter freien Namen. Bei Konflikten lassen sich Dateien überspringen oder umbenennen. Ungültige Umleitungen, Zieländerungen und fehlende Erstellungsrechte führen zum Abbruch. Desktop und selbstentpackendes Archiv zeigen den tatsächlichen Ordner an. Bei erfolgreichem `extract --json` steht er in `data.output`.
+
+## Entpacken wiederholen
+
+Die Wiederholung prüft die geordneten physischen Eintrags-IDs und setzt nach dem letzten bestätigten Speichern oder Überspringen fort, unabhängig von der Anzeigegrenze von 128 Einträgen. Quelle, Ausgaberegeln und Zielidentität werden erneut geprüft. Die Daten bleiben nur im Arbeitsspeicher der Sitzung und können verfallen. Geänderte Quellen, unklare Ergebnisse oder symbolische Links verhindern eine automatische Fortsetzung.

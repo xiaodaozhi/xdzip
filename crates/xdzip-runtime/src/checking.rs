@@ -90,6 +90,7 @@ pub(crate) fn initial(job: &Job, id: u64) -> Snapshot {
         password_prompt: None,
         details: Default::default(),
         omitted_details: 0,
+        retry: None,
         external_reader: false,
         output_parts: 0,
     }

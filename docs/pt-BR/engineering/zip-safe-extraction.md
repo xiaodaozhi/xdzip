@@ -91,3 +91,7 @@ A extração rápida na barra de ferramentas extrai todo o arquivo compactado qu
 ## Destinos de extração no Windows
 
 Em um volume NTFS local, uma junção ou um link simbólico de diretório escolhido pode apontar para uma pasta comum. A tarefa compara a identidade da pasta resolvida com a verificação do destino. O acesso de gravação compartilhado mantém a estrutura escolhida. A extração direta preserva os caminhos internos. Se for solicitada uma pasta separada e o nome estiver em uso, a pasta recebe um número. O XDZip verifica os arquivos em uma pasta privada e os salva com nomes disponíveis. Em caso de conflito, é possível ignorar o arquivo ou renomear o novo. Redirecionamento inválido, destino alterado ou falta de permissão para criação interrompem a tarefa. O aplicativo e o autoextrator mostram o destino real. Em caso de sucesso, `extract --json` o retorna em `data.output`.
+
+## Repetir uma extração
+
+A retomada verifica os IDs físicos em ordem e continua após a última gravação ou omissão confirmada, independentemente das 128 linhas exibidas. A origem, as regras e a identidade do destino são verificadas novamente. Os registros ficam na memória durante a sessão e podem expirar. Alterações na origem, resultados incertos ou links simbólicos impedem a retomada automática.

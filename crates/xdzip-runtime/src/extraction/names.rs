@@ -5,15 +5,23 @@ use xdzip_domain::path::{DESTINATION_PUNCTUATION, PortablePath};
 use xdzip_io::{ExistingFile, FileIdentity, Grant, OutputError};
 
 /// Keeps archive paths distinct until the destination accepts or rejects a name.
+pub(super) type Claims = BTreeMap<String, (PortablePath, FileIdentity)>;
 pub(super) struct Names {
     originals: BTreeSet<String>,
-    directories: BTreeMap<String, (PortablePath, FileIdentity)>,
+    pub(super) directories: Claims,
     directory_identities: HashSet<FileIdentity>,
 }
 
 impl Names {
     pub(super) fn new(job: &plan::Job, cancel: &Cancellation) -> Result<Self, &'static str> {
-        Self::from_entries(&job.planned, cancel)
+        let mut names = Self::from_entries(&job.planned, cancel)?;
+        if let Some(previous) = job.previous_target() {
+            names.directories.clone_from(&previous.directories);
+            names
+                .directory_identities
+                .extend(previous.directories.values().map(|(_, id)| *id));
+        }
+        Ok(names)
     }
     pub(super) fn from_entries(
         entries: &[plan::Planned],

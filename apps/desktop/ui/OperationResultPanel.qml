@@ -7,6 +7,12 @@ import "DiskPaths.js" as DiskPaths
 ColumnLayout {
     id: root
     required property var task
+    property int retryCount: 0
+    property bool retryBatch: false
+    property bool retryReady: false
+    property string retryTarget: ""
+    signal changeRetryTarget()
+    readonly property bool showTaskError: Boolean(task.error) && !(retryCount > 0 && task.errorCode === "cancelled")
     property bool expanded: false
     property bool statsExpanded: false
     readonly property string taskId: String(task.id || "")
@@ -54,7 +60,7 @@ ColumnLayout {
             GridLayout {
                 id: counts
                 Layout.fillWidth: true
-                columns: root.task.batchResults ? Theme.operationResultBatchColumns : Theme.fontScale > 1.35 ? 1 : 3
+                columns: root.task.batchResults ? Theme.operationResultBatchColumns : Theme.fontScale > 1.35 && !root.retryCount ? 1 : 3
                 columnSpacing: 0; rowSpacing: Theme.operationResultCardGap
                 Repeater {
                     model: root.metrics
@@ -66,14 +72,32 @@ ColumnLayout {
                         visible: !root.task.batchResults || root.statsExpanded || index < counts.columns * Theme.operationResultCollapsedRows
                         Layout.fillWidth: true; Layout.preferredWidth: 1
                         Layout.alignment: Qt.AlignTop
+                        Layout.fillHeight: root.retryCount > 0
                         implicitHeight: stat.implicitHeight
                         ColumnLayout {
                             id: stat
-                            width: parent.width; spacing: 5
-                            RowLayout {
-                                Layout.alignment: Qt.AlignHCenter; spacing: 8
-                                UiIcon { source: "qrc:/xdzip/assets/" + (Theme.dark ? "dark/" : "light/") + metric.modelData.icon + ".png"; Layout.preferredWidth: 24; Layout.preferredHeight: 24 }
-                                Text { text: metric.modelData.label; Layout.maximumWidth: Math.max(60, metric.width - 40); wrapMode: Text.Wrap; font.pixelSize: Math.round(Theme.operationResultBodySize); color: Theme.textSecondary }
+                            width: parent.width; height: parent.height; spacing: 5
+                            GridLayout {
+                                id: metricTitle
+                                Layout.fillHeight: root.retryCount > 0
+                                Layout.alignment: Qt.AlignHCenter
+                                columns: root.retryCount > 0 && Theme.fontScale > 1.35 ? 1 : 2
+                                columnSpacing: 8
+                                rowSpacing: 2
+                                UiIcon {
+                                    source: "qrc:/xdzip/assets/" + (Theme.dark ? "dark/" : "light/") + metric.modelData.icon + ".png"
+                                    Layout.preferredWidth: 24
+                                    Layout.preferredHeight: 24
+                                    Layout.alignment: Qt.AlignHCenter | Qt.AlignVCenter
+                                }
+                                Text {
+                                    text: metric.modelData.label
+                                    Layout.maximumWidth: Math.max(60, metric.width - (metricTitle.columns === 1 ? 6 : 40))
+                                    horizontalAlignment: Text.AlignHCenter
+                                    wrapMode: Text.Wrap
+                                    font.pixelSize: Math.round(Theme.operationResultBodySize)
+                                    color: Theme.textSecondary
+                                }
                             }
                             Text { Layout.alignment: Qt.AlignHCenter; Layout.preferredHeight: Math.round(Theme.operationResultCountSize); text: metric.modelData.value; font.family: Theme.userDataFontFamily; font.pixelSize: Math.round(Theme.operationResultCountSize); verticalAlignment: Text.AlignVCenter; lineHeight: Math.round(Theme.operationResultCountSize); lineHeightMode: Text.FixedHeight; font.bold: true; color: Theme.text }
                         }
@@ -115,7 +139,7 @@ ColumnLayout {
     }
     Rectangle {
         objectName: "resultFailures"
-        visible: (!root.useDetailsForFailures && root.failures.length > 0) || Boolean(root.task.error)
+        visible: (!root.useDetailsForFailures && root.failures.length > 0) || root.showTaskError
         Layout.fillWidth: true; implicitHeight: failed.implicitHeight + 24
         color: Theme.operationCard; border.color: Theme.operationCardBorder; radius: Theme.operationResultCardRadius
         ColumnLayout {
@@ -124,7 +148,7 @@ ColumnLayout {
             Text { visible: !root.useDetailsForFailures; text: root.task.openError ? qsTrId("result.fileOpenFailed") : qsTrId("ui.3ce2b5b2c6e8"); font.pixelSize: Math.round(Theme.operationResultSectionSize); font.bold: true; color: Theme.text }
             Repeater { model: root.useDetailsForFailures ? [] : root.failures; delegate: ResultFileRow { required property var modelData; Layout.fillWidth: true; entry: modelData; showReason: true } }
             Rectangle {
-                visible: Boolean(root.task.error); Layout.fillWidth: true
+                visible: root.showTaskError; Layout.fillWidth: true
                 implicitHeight: message.implicitHeight + 16
                 color: Theme.resultWarningSurface; radius: 5
                 InfoRow {
@@ -165,6 +189,58 @@ ColumnLayout {
                         }
                     }
                 }
+            }
+            RowLayout {
+                objectName: "retryOptions"
+                visible: root.retryCount > 0
+                Layout.fillWidth: true
+                spacing: Theme.operationResultCardGap
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 3
+                    Text {
+                        objectName: "retryScope"
+                        Layout.fillWidth: true
+                        text: (root.retryBatch ? qsTrId("retry.archives") : qsTrId("retry.items")).arg(root.retryCount)
+                        font.pixelSize: Math.round(Theme.operationResultBodySize)
+                        color: Theme.text
+                        wrapMode: Text.Wrap
+                    }
+                    Text {
+                        id: destinationLabel
+                        objectName: "retryDestination"
+                        Layout.fillWidth: true
+                        text: root.retryTarget ? DiskPaths.toNativeSeparators(root.retryTarget) : qsTrId("retry.original")
+                        textFormat: Text.PlainText
+                        elide: Text.ElideMiddle
+                        font.family: root.retryTarget ? Theme.userDataFontFamily : Theme.uiFontFamily
+                        font.pixelSize: Math.round(Theme.operationResultNoteSize)
+                        color: Theme.textSecondary
+                        HoverHandler { id: locationHover }
+                        CommandTooltip {
+                            userData: true
+                            requested: locationHover.hovered && destinationLabel.truncated
+                            text: destinationLabel.text
+                        }
+                    }
+                }
+                OperationButton {
+                    objectName: "changeRetryTarget"
+                    enabled: root.retryReady
+                    Layout.maximumWidth: destination.width * 0.45
+                    wrapLabel: true
+                    text: qsTrId("retry.choose")
+                    onClicked: root.changeRetryTarget()
+                }
+            }
+            Text {
+                Layout.fillWidth: true
+                text: root.task.retryError || ""
+                visible: text.length > 0
+                textFormat: Text.PlainText
+                color: Theme.menuDanger
+                wrapMode: Text.Wrap
+                font.pixelSize: Math.round(Theme.operationResultNoteSize)
             }
         }
     }

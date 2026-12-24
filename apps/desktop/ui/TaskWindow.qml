@@ -42,6 +42,15 @@ OperationWindow {
     property string remainingSummary: qsTrId("ui.f4199761edc9")
     property string phaseSummary: qsTrId("ui.b53be09930f4")
     property var resultTask: ({})
+    property int retryCount: 0
+    property bool retryBatch: false
+    property bool retryReady: false
+    property string retryTarget: ""
+    signal changeRetryTarget()
+    signal retryRequested()
+    onRetryCountChanged: if (!retryCount) retryTarget = ""
+    readonly property string resultId: String(resultTask.id || "")
+    onResultIdChanged: retryTarget = ""
     readonly property bool terminal: ["succeeded", "failed", "cancelled"].includes(taskStatus)
     readonly property bool largeType: Theme.fontScale > 1.35
     signal cancelRequested()
@@ -226,6 +235,11 @@ OperationWindow {
                     Layout.rightMargin: root.unit(Theme.operationProgressContentInset)
                     Layout.bottomMargin: 12
                     task: root.resultTask
+                    retryCount: root.retryCount
+                    retryBatch: root.retryBatch
+                    retryTarget: root.retryTarget
+                    retryReady: root.retryReady
+                    onChangeRetryTarget: root.changeRetryTarget()
                 }
                 InfoRow {
                     objectName: "taskBodyNote"
@@ -270,6 +284,14 @@ OperationWindow {
             OperationFooterButton { visible: root.taskStatus === "waiting"; text: qsTrId("ui.26bd480adc53"); primary: true; onClicked: root.conflictRequested() }
             OperationFooterButton { visible: root.taskStatus === "waiting_password"; text: qsTrId("password.open"); primary: true; onClicked: root.passwordRequested() }
             OperationFooterButton { objectName: "openOutputButton"; visible: root.terminal && !root.checking && !root.entryEdit; enabled: !root.resultTask.openPath || root.taskStatus === "succeeded"; text: root.resultTask.openPath ? qsTrId("action.openExtractedFile") : qsTrId("ui.aee023c587c7"); onClicked: root.openOutputRequested() }
+            OperationFooterButton {
+                objectName: "retryExtractionButton"
+                visible: root.terminal && root.retryCount > 0
+                enabled: root.retryReady
+                text: qsTrId("retry.action")
+                primary: true
+                onClicked: root.retryRequested()
+            }
             OperationFooterButton {
                 objectName: "cancelButton"
                 visible: !root.terminal

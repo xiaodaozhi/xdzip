@@ -3,6 +3,13 @@
   "locale": "es-ES",
   "name": "Español",
   "messages": {
+    "retry.action": "Reintentar",
+    "retry.items": "Reintentar solo elementos pendientes (%1)",
+    "retry.archives": "Reintentar solo archivos comprimidos fallidos (%1)",
+    "retry.original": "Destino original",
+    "retry.choose": "Cambiar carpeta",
+    "retry.expired": "El reintento ha caducado. Inicia una nueva extracción.",
+    "retry.changed": "El archivo de origen ha cambiado. Vuelve a abrirlo.",
     "plan.files": "Archivos y carpetas",
     "plan.note": "La vista previa no escribe archivos. Se volverá a comprobar el destino al extraer.",
     "plan.preview": "Vista previa",

@@ -1248,3 +1248,138 @@ fn preview_covers_large_selection_and_rechecks_after_changes() {
     assert_eq!(done.skipped_files, 1);
     assert_eq!(std::fs::read(&file).unwrap(), b"added after preview");
 }
+
+#[test]
+fn retry_uses_physical_progress_after_history_overflows() {
+    let cancel = Cancellation::default();
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/zip/pages.zip");
+    let archive = Archive::open(&path, &cancel).unwrap();
+    let first = Target::new();
+    let second = Target::new();
+    let mut options = first.options();
+    options.all = false;
+    options.selected = archive
+        .rows
+        .iter()
+        .take(200)
+        .map(|e| e.id.get().to_string())
+        .collect();
+    let rules = OutputRules::parse(WriteMode::New, 0, true, "").unwrap();
+    let job = archive
+        .extraction_with_rules(options, &cancel, false, &rules)
+        .unwrap();
+    let paths: Vec<_> = job.planned.iter().map(|p| p.path.display()).collect();
+    std::fs::write(first.0.join(&paths[0]), b"skip").unwrap();
+    let control = Control::default();
+    let mut last = None;
+    run(job, 1, &control, &mut |s| {
+        if s.status == Status::Committing && s.committed_files == 135 {
+            control.cancel();
+        }
+        last = Some(s)
+    });
+    let done = last.unwrap();
+    assert_eq!(done.status, Status::Cancelled);
+    assert!(done.omitted_details > 0);
+    assert_eq!(done.skipped_files, 1);
+    assert_eq!(done.committed_files, 136);
+    assert_eq!(done.retry_count(), 63);
+    let retry = done.retry.unwrap();
+    let moved = retry
+        .prepare(&archive, second.options().target, None, &cancel)
+        .unwrap();
+    let mut last = None;
+    let control = Control::default();
+    run(moved, 2, &control, &mut |s| {
+        if s.status == Status::Committing && s.committed_files == 9 {
+            control.cancel();
+        }
+        last = Some(s);
+    });
+    let interrupted = last.unwrap();
+    assert_eq!(interrupted.status, Status::Cancelled);
+    assert_eq!((interrupted.files, interrupted.retry_count()), (63, 53));
+    let resumed = interrupted
+        .retry
+        .unwrap()
+        .prepare(&archive, String::new(), None, &cancel)
+        .unwrap();
+    let mut last = None;
+    run(resumed, 3, &Control::default(), &mut |s| last = Some(s));
+    let result = last.unwrap();
+    assert_eq!(result.status, Status::Succeeded, "{}", result.error);
+    assert_eq!(
+        (result.files, result.committed_files, result.retry_count()),
+        (53, 53, 0)
+    );
+    for (i, path) in paths.iter().enumerate() {
+        assert_eq!(first.0.join(path).exists(), i < 137);
+        assert_eq!(second.0.join(path).exists(), i >= 137);
+    }
+    assert_eq!(std::fs::read(first.0.join(&paths[0])).unwrap(), b"skip");
+}
+
+#[test]
+fn retry_binds_the_new_destination_before_queueing() {
+    let archive = archive("deflate.zip");
+    let first = Target::new();
+    let second = Target::new();
+    let control = Control::default();
+    control.cancel();
+    let cancelled = execute(&archive, first.options(), &control, |_| {});
+    let retry = cancelled.retry.unwrap();
+    let selected = second.0.join("output");
+    std::fs::create_dir(&selected).unwrap();
+    let job = retry
+        .prepare(
+            &archive,
+            selected.to_string_lossy().into_owned(),
+            None,
+            &Cancellation::default(),
+        )
+        .unwrap();
+    std::fs::rename(&selected, second.0.join("original")).unwrap();
+    std::fs::create_dir(&selected).unwrap();
+    let mut last = None;
+    run(job, 2, &Control::default(), &mut |s| last = Some(s));
+    let result = last.unwrap();
+    assert_eq!(result.error, "target_changed");
+    assert_eq!(result.committed_files, 0);
+    assert_eq!(std::fs::read_dir(&selected).unwrap().count(), 0);
+}
+
+#[test]
+fn retry_reuses_verified_directory_and_rejects_a_changed_source() {
+    let cancel = Cancellation::default();
+    let input = Target::new();
+    let path = input.0.join("work.zip");
+    std::fs::copy(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/extract/tree.zip"),
+        &path,
+    )
+    .unwrap();
+    let a = Archive::open(&path, &cancel).unwrap();
+    let target = Target::new();
+    let mut options = target.options();
+    options.conflict = ConflictPolicy::Rename;
+    options.shell_layout = 2;
+    execute::inject_disk_full(Some(1));
+    let done = execute(&a, options, &Control::default(), |_| {});
+    execute::inject_disk_full(None);
+    assert_eq!(done.error, "disk_full");
+    let retry = done.retry.unwrap();
+    let job = retry.prepare(&a, String::new(), None, &cancel).unwrap();
+    let mut last = None;
+    run(job, 2, &Control::default(), &mut |s| last = Some(s));
+    let result = last.unwrap();
+    assert_eq!(result.status, Status::Succeeded, "{}", result.error);
+    assert_eq!(done.target, result.target);
+    assert_eq!(std::fs::read_dir(&target.0).unwrap().count(), 1);
+    assert!(Path::new(&result.target).join("照片/说明.txt").exists());
+    assert!(!Path::new(&result.target).join("照片 (1)").exists());
+    std::fs::write(&path, b"changed").unwrap();
+    assert!(matches!(
+        retry.prepare(&a, String::new(), None, &cancel),
+        Err("source_changed")
+    ));
+}

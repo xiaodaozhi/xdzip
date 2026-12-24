@@ -684,6 +684,44 @@ class ShellTest : public QObject {
         sessions.confirmQuit(false);
         QTRY_COMPARE_WITH_TIMEOUT(joined.count(), 1, 10000);
     }
+    void retryOnlyFailedArchives() {
+        QQmlApplicationEngine engine;
+        UiPreferences settings;
+        ApplicationSessions sessions(&engine, &settings);
+        QTemporaryDir source, moved;
+        QVERIFY(source.isValid() && moved.isValid());
+        const auto good = source.filePath("good.zip");
+        const auto broken = source.filePath("broken.zip");
+        QVERIFY(QFile::copy(QStringLiteral(XDZIP_SHELL_FIXTURES "/tree.zip"), good));
+        write(broken, "invalid archive");
+        QVERIFY(sessions.shellAction(request("extract-here", {good, broken}).json()));
+        auto *batch = sessions.findChild<ShellBatchController *>();
+        auto *task = sessions.findChild<QQuickWindow *>("taskWindow");
+        QVERIFY(batch && task);
+        QTRY_VERIFY_WITH_TIMEOUT(batch->finished(), 15000);
+        QCOMPARE(batch->results().size(), 2);
+        QCOMPARE(batch->results().first().toMap().value("status").toString(), QString("succeeded"));
+        QCOMPARE(batch->retryCount(), 1);
+        QTRY_VERIFY(task->isVisible() && task->property("retryBatch").toBool());
+        auto *retry = task->findChild<QQuickItem *>("retryExtractionButton");
+        QVERIFY(retry);
+        QTRY_VERIFY(retry->isVisible() && retry->isEnabled());
+        QVERIFY(QFile::remove(broken));
+        QVERIFY(QFile::copy(QStringLiteral(XDZIP_SHELL_FIXTURES "/deflate.zip"), broken));
+        QVERIFY(task->setProperty("retryTarget", moved.path()));
+        QTest::mouseClick(
+            task, Qt::LeftButton, Qt::NoModifier,
+            retry->mapToScene(QPointF(retry->width() / 2, retry->height() / 2)).toPoint());
+        QTRY_VERIFY_WITH_TIMEOUT(batch->finished() && batch->results().size() == 1, 15000);
+        QCOMPARE(batch->results().first().toMap().value("status").toString(), QString("succeeded"));
+        QCOMPARE(batch->retryCount(), 0);
+        QVERIFY(QFile::exists(moved.filePath("说明.txt")));
+        QVERIFY(!QFile::exists(moved.filePath("data.bin")));
+        QVERIFY(QFile::exists(source.filePath("data.bin")));
+        QSignalSpy joined(&sessions, &ApplicationSessions::readyToQuit);
+        sessions.confirmQuit(false);
+        QTRY_COMPARE_WITH_TIMEOUT(joined.count(), 1, 10000);
+    }
     void shellResultsReuseTaskWindow() {
         QQmlApplicationEngine engine;
         UiPreferences settings;

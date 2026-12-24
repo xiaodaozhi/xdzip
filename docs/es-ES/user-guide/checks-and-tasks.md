@@ -19,3 +19,7 @@ Hay archivos comprimidos que no se pueden verificar. Por ejemplo, un ZIP con ín
 Abre el menú de tareas para volver a una operación en curso o consultar sus resultados. Cerrar la pestaña de un archivo comprimido no cancela la tarea en segundo plano. Puede que tengas que responder a una solicitud de contraseña o resolver un conflicto antes de que continúe.
 
 Elige **Cancelar** en la ventana de la tarea para solicitar la detención. Espera a que llegue al estado final. Los archivos que ya se hayan guardado de forma definitiva pueden permanecer en el destino. Amplía los detalles para distinguir elementos completados, omitidos y pendientes. Consulta las cantidades y los motivos antes de decidir qué repetir. Borrar el historial de tareas completadas elimina sus entradas y conserva los archivos en el disco. [Ventana de tareas](../ux/task-windows.md)
+
+## Reintentar una extracción
+
+Si la extracción falla o se cancela, mantén abierto el archivo comprimido. En el resultado, elige **Reintentar** o primero **Cambiar carpeta**. Solo se procesan los elementos pendientes. Los archivos guardados no se mueven y los omitidos siguen excluidos. En un lote solo se reintentan los archivos comprimidos que fallaron.

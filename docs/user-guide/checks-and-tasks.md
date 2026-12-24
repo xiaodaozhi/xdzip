@@ -15,3 +15,7 @@ Some archives cannot be tested. For example, disk-indexed ZIP supports selected-
 Open the task menu to return to work in progress or view results. Closing an archive tab does not cancel its background task. Password and conflict dialogs may need a response before work can continue.
 
 Choose **Cancel** in the task window to request a stop. Wait until the task reports its final state. Files already committed can remain. Expand the result details to distinguish completed, skipped and unfinished items, then use the displayed counts and reasons when deciding what to retry. Clearing finished history removes its task entries and keeps files on disk. [Task window behavior](../ux/task-windows.md)
+
+## Retry an extraction
+
+After an extraction fails or is cancelled, keep the archive open. In the result window, choose **Retry** to continue at the original destination or **Change folder** first. Only unfinished entries are retried. Completed and skipped entries stay where they are. For a batch, only failed archives are retried.

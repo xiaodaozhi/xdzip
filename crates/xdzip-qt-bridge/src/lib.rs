@@ -36,6 +36,7 @@ mod ffi {
         CloseSession,
         Snapshot,
         Extract,
+        RetryExtraction,
         CheckTarget,
         Create,
         InspectInputs,
@@ -70,6 +71,7 @@ mod ffi {
         directory: String,
         text: String,
         offset: u64,
+        retry_task: u64,
         focus_entry: u64,
         query: u64,
         generation: u64,
@@ -190,6 +192,7 @@ mod ffi {
         outcome_uncertain: bool,
         leftovers: u64,
         details: Vec<TaskOutcome>,
+        retry_count: u64,
         omitted_details: u64,
         external_reader: bool,
         output_parts: u64,
@@ -843,6 +846,12 @@ impl CommandClient {
                 cache: command.path,
                 expected_source: target_identity,
             },
+            ffi::CommandKind::RetryExtraction => Command::RetryExtraction {
+                session: command.session,
+                task: command.retry_task,
+                target: command.path,
+                target_identity,
+            },
             ffi::CommandKind::Extract | ffi::CommandKind::PreviewOutput => {
                 use xdzip_runtime::extraction::{OutputRules, WriteMode};
                 let mode = match command.output_mode {
@@ -1281,6 +1290,7 @@ fn empty_task() -> ffi::TaskSnapshot {
         outcome_uncertain: false,
         leftovers: 0,
         details: Vec::new(),
+        retry_count: 0,
         omitted_details: 0,
         external_reader: false,
         output_parts: 0,
@@ -1297,6 +1307,7 @@ fn empty_task() -> ffi::TaskSnapshot {
     }
 }
 fn task_snapshot(s: xdzip_runtime::extraction::Snapshot) -> ffi::TaskSnapshot {
+    let retry_count = s.retry_count();
     let prompt = s.prompt;
     let password = s.password_prompt;
     ffi::TaskSnapshot {
@@ -1342,6 +1353,7 @@ fn task_snapshot(s: xdzip_runtime::extraction::Snapshot) -> ffi::TaskSnapshot {
                 error: d.error.into(),
             })
             .collect(),
+        retry_count,
         omitted_details: s.omitted_details,
         external_reader: s.external_reader,
         output_parts: s.output_parts,
@@ -1456,6 +1468,7 @@ mod tests {
         }
         fn command(kind: ffi::CommandKind, session: u64, path: String) -> ffi::Command {
             ffi::Command {
+                retry_task: 0,
                 focus_entry: 0,
                 kind,
                 session,
@@ -1578,6 +1591,7 @@ mod tests {
             output_mode: 0,
             strip: 0,
             flat: false,
+            retry_task: 0,
             focus_entry: 0,
             query: 0,
             generation: 0,

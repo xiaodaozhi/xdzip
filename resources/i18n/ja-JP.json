@@ -3,6 +3,13 @@
   "locale": "ja-JP",
   "name": "日本語",
   "messages": {
+    "retry.action": "再試行",
+    "retry.items": "未完了の %1 件のみ再試行",
+    "retry.archives": "失敗した %1 個のアーカイブのみ再試行",
+    "retry.original": "元の展開先を使用",
+    "retry.choose": "展開先を変更",
+    "retry.expired": "再試行の期限が切れました。もう一度展開してください。",
+    "retry.changed": "元のアーカイブが変更されました。もう一度開いてください。",
     "plan.files": "ファイルとフォルダー",
     "plan.note": "プレビューでは書き込みません。展開時に出力先を再確認します。",
     "plan.preview": "プレビュー",

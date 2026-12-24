@@ -3,6 +3,13 @@
   "locale": "de-DE",
   "name": "Deutsch",
   "messages": {
+    "retry.action": "Wiederholen",
+    "retry.items": "Nur offene Einträge wiederholen (%1)",
+    "retry.archives": "Nur fehlgeschlagene Archive wiederholen (%1)",
+    "retry.original": "Ursprünglicher Zielordner",
+    "retry.choose": "Ordner ändern",
+    "retry.expired": "Der erneute Versuch ist abgelaufen. Starten Sie das Entpacken neu.",
+    "retry.changed": "Das Quellarchiv wurde geändert. Öffnen Sie es erneut.",
     "plan.files": "Dateien und Ordner",
     "plan.note": "Die Vorschau schreibt keine Dateien. Das Ziel wird beim Entpacken erneut geprüft.",
     "plan.preview": "Vorschau",

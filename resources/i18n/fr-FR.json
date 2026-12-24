@@ -3,6 +3,13 @@
   "locale": "fr-FR",
   "name": "Français",
   "messages": {
+    "retry.action": "Réessayer",
+    "retry.items": "Réessayer les éléments inachevés (%1)",
+    "retry.archives": "Réessayer les archives en échec (%1)",
+    "retry.original": "Destination initiale",
+    "retry.choose": "Changer de dossier",
+    "retry.expired": "La reprise a expiré. Relancez l’extraction.",
+    "retry.changed": "L’archive source a changé. Ouvrez-la à nouveau.",
     "plan.files": "Fichiers et dossiers",
     "plan.note": "L’aperçu n’écrit aucun fichier. La destination sera vérifiée à nouveau.",
     "plan.preview": "Aperçu",
