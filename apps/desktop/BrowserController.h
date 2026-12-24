@@ -422,7 +422,7 @@ class BrowserController : public QObject {
     Q_INVOKABLE void invalidateCreationTarget();
     Q_INVOKABLE void startExtraction(const QString &target, bool all, bool createFolder,
                                      int conflict, bool allowHighRatio, bool openAfter,
-                                     int shellLayout = 0);
+                                     int shellLayout = 0, const QVariantMap &rules = {});
     Q_INVOKABLE void startArchiveTest();
     Q_INVOKABLE void cancelTask(const QString &id);
     Q_INVOKABLE bool decideTask(const QString &id, const QString &prompt, int policy, bool all);

@@ -45,10 +45,25 @@ OperationWindow {
         target.setPath(intent.target || "");
         sameFolder.checked = true;
         conflict.currentIndex = 2;
+        writeMode.currentIndex = 0;
+        paths.currentIndex = 0;
+        levels.text = "1";
+        excluded.text = "";
         highRatio.checked = false;
         openAfter.checked = !shellMode;
         present();
         controller.checkTarget(target.text);
+    }
+    readonly property bool rulesReady: root.shellMode || (paths.currentIndex !== 1 || levels.acceptableInput)
+    function submitOutput(preview: bool) {
+        if (controller.busy || !rulesReady || !targetReady) return;
+        if (shellSubmit) {
+            if (!preview) shellSubmit(target.text, shellLayout, conflict.currentIndex, highRatio.checked, openAfter.checked);
+            return;
+        }
+        controller.startExtraction(target.text, allFiles, sameFolder.checked, conflict.currentIndex, highRatio.checked, openAfter.checked, 0,
+            { preview: preview, types: excluded.text, mode: writeMode.currentIndex,
+              strip: paths.currentIndex === 1 ? Number(levels.text) : 0, flat: paths.currentIndex === 2 });
     }
     readonly property bool targetReady: Boolean(targetState.valid) && controller.targetMatches(target.text)
     Connections {
@@ -227,7 +242,75 @@ OperationWindow {
                         }
                     }
                     Rectangle {
+                        objectName: "extractRulesCard"
+                        visible: !root.shellMode
+                        Layout.fillWidth: true
+                        implicitHeight: ruleContent.implicitHeight + root.unit(Theme.operationCardInset * 2)
+                        color: Theme.operationCard
+                        radius: root.unit(Theme.operationFieldRadius)
+                        border.color: Theme.operationCardBorder
+                        ColumnLayout {
+                            id: ruleContent
+                            anchors.fill: parent
+                            anchors.margins: root.unit(Theme.operationCardInset)
+                            spacing: root.unit(10)
+                            Text {
+                                text: qsTrId("plan.rules")
+                                color: Theme.text
+                                font.pixelSize: Math.round(root.unit(Theme.operationBodySize))
+                                font.bold: true
+                            }
+                            OperationSelect {
+                                id: writeMode
+                                objectName: "outputMode"
+                                Layout.fillWidth: true
+                                density: root.density
+                                model: [qsTrId("plan.all"), qsTrId("plan.update"), qsTrId("plan.new")]
+                            }
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: root.unit(10)
+                                OperationSelect {
+                                    id: paths
+                                    objectName: "outputLayout"
+                                    Layout.fillWidth: true
+                                    density: root.density
+                                    model: [qsTrId("plan.keep"), qsTrId("plan.strip"), qsTrId("plan.flat")]
+                                }
+                                OperationField {
+                                    id: levels
+                                    objectName: "outputLevels"
+                                    visible: paths.currentIndex === 1
+                                    Layout.preferredWidth: root.unit(76)
+                                    density: root.density
+                                    Accessible.name: qsTrId("plan.strip")
+                                    horizontalAlignment: TextInput.AlignHCenter
+                                    validator: IntValidator { bottom: 1; top: 63 }
+                                    maximumLength: 2
+                                    text: "1"
+                                }
+                            }
+                            Text {
+                                text: qsTrId("plan.exclude")
+                                font.pixelSize: Theme.operationExtractNoteSize
+                                color: Theme.textSecondary
+                                Layout.fillWidth: true
+                                wrapMode: Text.Wrap
+                            }
+                            OperationField {
+                                id: excluded
+                                objectName: "outputExcludedTypes"
+                                Layout.fillWidth: true
+                                density: root.density
+                                maximumLength: 1024
+                                Accessible.name: qsTrId("plan.exclude")
+                                placeholderText: "tmp, log, bak"
+                            }
+                        }
+                    }
+                    Rectangle {
                         objectName: "extractConflictCard"
+                        visible: root.shellMode || writeMode.currentIndex === 0
                         Layout.fillWidth: true; implicitHeight: policyContent.implicitHeight + root.unit(32)
                         color: Theme.operationCard; radius: root.unit(Theme.operationFieldRadius); border.color: Theme.operationCardBorder
                         ColumnLayout {
@@ -261,12 +344,19 @@ OperationWindow {
             id: footer
             Layout.fillWidth: true
             contentInset: root.unit(24); verticalInset: root.unit(13); minimumFooterHeight: root.unit(67)
+            OperationFooterButton {
+                objectName: "previewExtract"
+                visible: !root.shellMode
+                text: qsTrId("plan.preview")
+                enabled: root.targetReady && root.rulesReady && !root.controller.busy && root.intent.session === root.controller.sessionId
+                onClicked: root.submitOutput(true)
+            }
             OperationFooterButton { text: qsTrId("common.cancel"); onClicked: root.close() }
             OperationFooterButton {
                 objectName: "startExtract"
                 text: qsTrId("ui.d63e300f62a9"); primary: true
-                enabled: root.targetReady && (!root.controller.busy || Boolean(root.controller.taskStarting)) && root.intent.session === root.controller.sessionId
-                onClicked: { if (!root.controller.busy) { if (root.shellSubmit) root.shellSubmit(target.text, root.shellLayout, conflict.currentIndex, highRatio.checked, openAfter.checked); else root.controller.startExtraction(target.text, root.allFiles, sameFolder.checked, conflict.currentIndex, highRatio.checked, openAfter.checked); } }
+                enabled: root.rulesReady && root.targetReady && (!root.controller.busy || Boolean(root.controller.taskStarting)) && root.intent.session === root.controller.sessionId
+                onClicked: root.submitOutput(false)
             }
         }
     }

@@ -18,6 +18,39 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def check_extraction_plan(work, invoke):
+    source = work / 'output-plan.zip'
+    with zipfile.ZipFile(source, 'w', zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr('left/a.txt', b'first')
+        archive.writestr('right/a.txt', b'second')
+        archive.writestr('left/scratch.LOG', b'excluded')
+        archive.writestr('empty/', b'')
+    target = work / 'planned-output'
+    initial = invoke('extract', source, '-C', target, '--dry-run')
+    assert not target.exists()
+    assert initial['data']['dry_run'] and initial['summary']['required_bytes'] == 19
+    assert any(e['path'] == 'right' and e['directory'] for e in initial['data']['entries'])
+    target.mkdir()
+    old = target / 'a.txt'
+    old.write_bytes(b'old')
+    args = ('extract', source, '-C', target, '--flat', '--exclude-type', 'log')
+    plan = invoke(*args, '--dry-run')
+    assert plan['summary']['conflicts'] == 2 and plan['summary']['required_bytes'] == 11
+    names = [item['path'] for item in plan['data']['entries'] if item['action'] == 'rename']
+    assert len(set(names)) == 2 and list(target.iterdir()) == [old]
+    invoke(*args)
+    assert sorted(path.name for path in target.iterdir()) == sorted(['a.txt', *names])
+    assert old.read_bytes() == b'old'
+    invoke(*args, '--new-only')
+    assert old.read_bytes() == b'old'
+    invoke(*args, '--update-only')
+    assert old.read_bytes() == b'second'
+    stripped = invoke('extract', source, '-C', target, '--strip-components', '1', '--dry-run')
+    assert any(entry['path'] == 'scratch.LOG' for entry in stripped['data']['entries'])
+    invoke(*args, '--strip-components', '1', code=2)
+    invoke(*args, '--new-only', '--update-only', code=2)
+
+
 def check_creation_exclusions(work, invoke):
     source = work / "project"
     nested = source / "src" / "deep"
@@ -239,6 +272,7 @@ def check(binary, worker, output, payload=None, install_fixture=False, default_w
             assert (requested / 'two.txt').read_bytes() == b'other data'
             record('windows_shared_target_reports_actual_output_and_creates_requested_folders')
         source = work/'输入 files';source.mkdir()
+        check_extraction_plan(work, invoke)
         check_creation_exclusions(work, invoke)
         record("creation_globs_nested_members_and_empty_input")
         check_conversion(work, invoke)

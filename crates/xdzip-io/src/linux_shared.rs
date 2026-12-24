@@ -60,7 +60,11 @@ pub(crate) struct StagingBase {
 }
 
 impl StagingBase {
-    pub(crate) fn select(target: &Path, file: &File) -> Result<Self, OutputError> {
+    pub(crate) fn select(
+        target: &Path,
+        file: &File,
+        check_write: bool,
+    ) -> Result<Self, OutputError> {
         let device = file.metadata().map_err(failure)?.dev();
         let temp = std::path::absolute(std::env::temp_dir()).map_err(extraction_failure)?;
         for path in target
@@ -71,7 +75,10 @@ impl StagingBase {
             let Ok(dir) = open(path) else { continue };
             let file = crate::target::directory_file(&dir)?;
             let metadata = file.metadata().map_err(failure)?;
-            if metadata.dev() == device && protects_children(&metadata) && probe(&dir).is_ok() {
+            if metadata.dev() == device
+                && protects_children(&metadata)
+                && (!check_write || probe(&dir).is_ok())
+            {
                 return Ok(Self {
                     dir,
                     path: path.to_owned(),

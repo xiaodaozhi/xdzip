@@ -177,23 +177,21 @@ pub(crate) fn run(mut job: Job, id: u64, control: &Control, publish: &mut dyn Fn
             stats.leftovers = root.leftover_count() as u64;
             let isolated = root.needs_isolated_folder(has_links);
             let smart_wrapper = job.options.shell_layout == 1 && !single_top_directory(&job);
-            let wrapper = if isolated
-                || job.options.create_folder
-                || smart_wrapper
-                || job.options.shell_layout == 2
-            {
-                let name =
-                    PortablePath::parse(job.source.name()).filter(|name| name.parts().len() == 1);
-                Some(if isolated {
-                    name.unwrap_or_else(|| {
-                        PortablePath::parse("archive").expect("fixed portable name")
-                    })
-                } else {
-                    name.ok_or("unsafe_folder_name")?
-                })
-            } else {
-                None
-            };
+            let wrapper = super::output_plan::wrapper(
+                job.source.name(),
+                &job.options,
+                isolated,
+                smart_wrapper,
+            )?;
+            if job.mode == super::WriteMode::Update {
+                let (_, existing) = root
+                    .preview_folder(wrapper.as_ref(), false, || control.cancel.check().is_err())
+                    .map_err(output)?;
+                if existing.is_none() {
+                    stats.skipped_files = job.planned.len() as u64;
+                    return Ok(());
+                }
+            }
             let unique_wrapper = job.options.shell_layout != 0
                 && (has_links || job.options.conflict != ConflictPolicy::Overwrite);
             root.output(wrapper.as_ref(), unique_wrapper, || {
@@ -271,6 +269,14 @@ pub(crate) fn run(mut job: Job, id: u64, control: &Control, publish: &mut dyn Fn
                 }
                 continue;
             }
+            if job.mode != super::WriteMode::All
+                && !super::output_plan::include_file(&target, &planned.path, job.mode)?
+            {
+                stats.skipped_files += 1;
+                stats.record(&entry.display_name, entry.size, "skipped", "");
+                emit(&mut stats, start, publish);
+                continue;
+            }
             pending_file = Some(entry.size);
             let candidate = if let Some(names) = &mut names {
                 names.resolve(
@@ -302,6 +308,12 @@ pub(crate) fn run(mut job: Job, id: u64, control: &Control, publish: &mut dyn Fn
                     .map_err(output)?;
                 (candidate, existing)
             };
+            // Recheck the mode after resolution. A disappearing occupant cannot
+            // turn an update into a create or redirect it to a generated name.
+            if job.mode == super::WriteMode::Update && (existing.is_none() || path != planned.path)
+            {
+                return Err("target_changed");
+            }
             let mut overwrite = None;
             if let Some(existing) = existing {
                 if has_links && policy != ConflictPolicy::Rename {

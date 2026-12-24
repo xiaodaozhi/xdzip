@@ -51,6 +51,7 @@
       "reason": "按文件内容选择独立窗口尺寸，复用主窗标题栏、可调整边框和状态栏，右侧放置文件操作按钮"
     },
     "Browser": {
+      "selection_menu_policy": "沿用主窗口和共享菜单的密度，文件列表优先显示复制，空白处始终显示粘贴，不可用时禁用。",
       "copy_policy": "跨标签页和窗口复制使用现有文件菜单、标签页、目录树、拖动预览与选中反馈。复制名称和复制路径保留独立命令，不改变行高和图标槽。",
       "conversion_policy": "工具栏更多菜单提供格式转换及当前窗口批量转换。文件列表右键菜单提供另存选中内容，沿用原菜单行高、图标槽和间距。",
       "direction_icons_policy": "排序与展开方向使用共享图标，表头按图标实际逻辑宽度留白，键盘提示使用按键名称。保持主窗口和菜单原尺寸。",
@@ -104,6 +105,7 @@
       "header_body_policy": "Header-to-body gap is 0 logical units; paragraph/card spacing stays inside the body group."
     },
     "ExtractWindow": {
+      "output_policy": "沿用解压原稿宽度和高度上限，使用共享选择框设置输出规则和目录层数，预览与提交复用同一份选择，底栏固定。",
       "parent": "OperationWindow",
       "role": "operation",
       "width": "Theme.operationExtractWidth",
@@ -163,6 +165,10 @@
       "design_reference_scope": "参考图仅为共享窗口基底，具体状态与交互以本登记和视觉规格为准，不视为专用状态图或验收证据。"
     },
     "PreflightWindow": {
+      "reason": "沿用预检原稿 491 宽及 600 高度上限，目标目录和容量共用摘要卡片，目录树按实际层级缩进，改名行使用原名、方向图标和新名称，正文滚动，返回操作固定。",
+      "header_design": "design/hifi/screens/extract-macos.png",
+      "header_policy": "OperationHeader: icon48, title20, subtitle13, minimum height96; shared insets, long text and larger fonts grow by measured content.",
+      "header_body_policy": "Header-to-body gap is 0 logical units; paragraph/card spacing stays inside the body group.",
       "parent": "OperationWindow",
       "role": "operation",
       "width": "Theme.preflightLogicalWidth",

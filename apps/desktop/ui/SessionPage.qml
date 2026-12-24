@@ -625,6 +625,7 @@ Item {
         id: preflightWindow
         owner: root.windowHost
         report: reader.preflightReport
+        formatSource: operationTasks
     }
     Window {
         id: inspectorWindow
@@ -897,6 +898,13 @@ Item {
             }
         }
         CommandMenuItem {
+            objectName: "contextCopyEntries"
+            text: qsTrId("desktop.copy")
+            shortcutLabel: Qt.platform.os === "osx" ? "⌘C" : "Ctrl+C"
+            enabled: root.contextAvailable && reader.selectedCount > 0
+            onTriggered: root.runDesktopCommand("copy")
+        }
+        CommandMenuItem {
             objectName: "contextOpenHex"
             commandVisible: !root.contextEntry.directory && !root.contextEntry.archive && !root.contextEntry.canOpenBuiltIn
             text: qsTrId("editor.hex")
@@ -936,13 +944,6 @@ Item {
             onTriggered: reader.inspectSelection()
         }
         CommandMenuSeparator {}
-        CommandMenuItem {
-            objectName: "contextCopyEntries"
-            text: qsTrId("desktop.copy")
-            shortcutLabel: Qt.platform.os === "osx" ? "⌘C" : "Ctrl+C"
-            enabled: root.contextAvailable && reader.selectedCount > 0
-            onTriggered: root.runDesktopCommand("copy")
-        }
         CommandMenuItem {
             objectName: "contextPasteEntries"
             text: qsTrId("desktop.paste")
@@ -999,9 +1000,10 @@ Item {
             objectName: "backgroundPasteEntries"
             text: qsTrId("desktop.paste")
             shortcutLabel: Qt.platform.os === "osx" ? "⌘V" : "Ctrl+V"
-            commandVisible: root.canPasteEntries
+            enabled: root.canPasteEntries
             onTriggered: root.runDesktopCommand("paste")
         }
+        CommandMenuSeparator {}
         CommandMenuItem {
             text: qsTrId("ui.64f51f30dabc")
             enabled: reader.ready && !reader.browsingBusy

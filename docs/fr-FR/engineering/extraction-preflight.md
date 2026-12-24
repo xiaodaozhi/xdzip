@@ -1,10 +1,10 @@
 <a name="xdzip-extraction-preflight-metadata-phase"></a>
 
-# Précontrôle d’extraction : phase de métadonnées
+# Aperçu de l’extraction
 
 [English](../../engineering/extraction-preflight.md) | [简体中文](../../zh-CN/engineering/extraction-preflight.md) | [繁體中文](../../zh-TW/engineering/extraction-preflight.md) | [日本語](../../ja-JP/engineering/extraction-preflight.md) | [한국어](../../ko-KR/engineering/extraction-preflight.md) | Français | [Deutsch](../../de-DE/engineering/extraction-preflight.md) | [Español](../../es-ES/engineering/extraction-preflight.md) | [Português (Brasil)](../../pt-BR/engineering/extraction-preflight.md) | [Русский](../../ru-RU/engineering/extraction-preflight.md)
 
-Ce module fournit des règles de précontrôle des métadonnées. Il ne peut pas autoriser une destination, décoder, écrire, préparer temporairement ou valider une sortie.
+Excluez des extensions, remplacez uniquement les fichiers existants ou ajoutez uniquement les nouveaux. Retirez les premiers niveaux ou regroupez les fichiers dans un dossier. Les chemins devenus vides sont ignorés. Le regroupement omet les dossiers vides.
 
 <a name="xdzip-implementation-and-boundaries"></a>
 
@@ -12,7 +12,7 @@ Ce module fournit des règles de précontrôle des métadonnées. Il ne peut pas
 
 `xdzip-extract-plan` dépend uniquement des interfaces de domaine et de métadonnées, sans Qt, analyseur de format ou dépendance tierce supplémentaire. L’entrée est un instantané de session, un ensemble d’EntryId physiques et l’annulation ; la sortie est seulement un rapport borné, sans chemins utilisables pour écrire ni indicateur d’approbation de sécurité. `xdzip-runtime` détient l’instantané ; Qt l’appelle via le pont du thread de travail.
 
-La sélection doit être non vide, contenir au plus 128 ID physiques et appartenir entièrement à l’instantané courant. Sélectionner un répertoire développe tous ses descendants selon les séparateurs obliques des noms d’origine, indépendamment de la recherche, pagination ou portée du répertoire courant. Un enfant sélectionné avec son répertoire n’est compté qu’une fois. Les enregistrements physiques de même nom ne sont pas fusionnés par chemin. Les statistiques de répertoires ne comptent que les enregistrements explicites et ne créent pas d’objets de répertoire synthétiques.
+Sans sélection, l’aperçu couvre toute l’archive. Vous pouvez choisir des fichiers et des dossiers, y compris les dossiers implicites. La limite après développement est de 100 000 entrées.
 
 Le précontrôle passe par le service de commandes et événements avec admission bornée et annulation indépendante. Le runtime vérifie l’identité de la source ouverte avant et après inspection. Pour un ZIP indexé sur disque, il charge depuis l’index les enregistrements physiques sélectionnés et les descendants nécessaires. Un changement de sélection, requête ou session efface le rapport. Les résultats sont des estimations des métadonnées enregistrées. Le précontrôle ne décode jamais les données des membres, ne réserve pas de chemins de destination et n’autorise aucune écriture.
 
@@ -35,7 +35,7 @@ La comparaison Unicode en minuscules n’est ni un repli complet de casse ni l�
 
 Vérifier au plus 100 000 enregistrements de l’instantané ; les noms sélectionnés ou développés totalisent au plus 4 MiB. Les clés de comparaison et graphies originales stockées dans l’index de collisions totalisent au plus 8 MiB, hors surcharge du conteneur. La profondeur de parcours des composants est bornée et l’annulation est vérifiée à chaque enregistrement externe. Les rapports comptent tous les constats, mais au plus 64 problèmes représentatifs traversent le pont, avec seulement les ID physiques et raisons stables, sans texte d’erreur arbitraire de l’archive.
 
-Une sélection vide, des ID étrangers, des limites d’index ou une annulation renvoient des erreurs, pas des rapports partiellement réussis. Les totaux en débordement affichent « Indisponible » au lieu d’être tronqués à zéro. Les constats élémentaires sont seulement signalés ; ils n’écrasent, ne renomment, n’ignorent ni ne sautent automatiquement rien.
+Une sélection périmée, des ID étrangers, des limites d’index ou une annulation renvoient des erreurs, pas des rapports partiellement réussis. Les totaux en débordement affichent « Indisponible » au lieu d’être tronqués à zéro. Les constats élémentaires sont seulement signalés ; ils n’écrasent, ne renomment, n’ignorent ni ne sautent automatiquement rien.
 
 Les tailles non compressées inconnues signalent la raison stable `unknown_size`. `declared_bytes=None` indique un total inconnu, distinct de `Some(0)` pour un fichier vide de taille connue. Les valeurs inconnues ne fabriquent pas de constats de taille totale dépassée ou de méthode inconnue ; un véritable débordement entier produit toujours un constat de limite totale. Les tâches de sortie refusent séparément les enregistrements de taille inconnue avant décodage, préparation ou interaction de mot de passe.
 
@@ -43,13 +43,13 @@ Les tailles non compressées inconnues signalent la raison stable `unknown_size`
 
 ## Entrée bureau
 
-Sélectionnez des entrées puis cliquez sur « Vérifier les métadonnées avant extraction… ». Les résultats utilisent une fenêtre supérieure `OperationWindow` indépendante et non modale, avec la fenêtre principale comme propriétaire transitoire et la barre de titre native conservée ; l’application ne dessine pas les boutons de fenêtre macOS. Fermer les résultats ne ferme que cette fenêtre. La fermeture de la fenêtre principale utilise l’annulation coopérative sans attendre les workers sur le thread graphique.
+[Aperçu de l’extraction](../user-guide/extract.md)  Choisissez la destination et les règles, puis utilisez **Aperçu** pour consulter les chemins, les conflits et les éléments ignorés ou bloqués. L’aperçu ne crée aucun fichier ni dossier.
 
 <a name="xdzip-boundary-with-actual-extraction"></a>
 
 ## Limite avec l’extraction réelle
 
-L’[extraction sûre réelle](zip-safe-extraction.md) implémente indépendamment la comptabilisation de sortie, la vérification CRC et structurelle, l’autorisation de destination, les nouvelles vérifications de chemins par plateforme, les conflits, la préparation et la validation des fichiers. Elle n’est pas limitée aux 128 sélections du précontrôle et prend en charge des plans de 100 000 enregistrements physiques et des sélections de répertoires virtuels. Un rapport de précontrôle n’est pas réutilisé comme autorisation d’écriture. Le démarrage d’une tâche doit obtenir à nouveau l’autorisation de destination, revalider les sources et vérifier le contenu réel selon la [spécification de sécurité des fichiers](../design/file-security.md). Les comportements d’échec natifs et défauts connus sont suivis par les contrats et tickets concernés.
+L’estimation inclut les remplacements complets et exclut les frais du système de fichiers. Une valeur indisponible est indiquée comme inconnue. L’extraction revérifie la source, la destination et les conflits. Les modifications et vos choix peuvent changer les chemins finaux. Les règles personnalisées ne restaurent pas les liens. [extraction sûre réelle](zip-safe-extraction.md)
 
 <a name="xdzip-window-and-result-presentation"></a>
 

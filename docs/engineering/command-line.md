@@ -17,6 +17,9 @@ xdzip list archive.zip --json
 xdzip find archive.zip "ext:txt,md -draft" --in docs --limit 20 --json
 xdzip extract archive.zip docs/ -C output
 xdzip extract archive.zip --entry-id 3 -C output
+xdzip extract archive.zip -C output --dry-run --json
+xdzip extract archive.zip -C output --exclude-type log --strip-components 1 --new-only
+xdzip extract archive.zip -C output --flat --update-only --dry-run
 xdzip create backup.7z docs/ --level normal
 xdzip create data.iso docs/
 xdzip create portable.sfx.exe docs/ --level normal
@@ -29,6 +32,20 @@ xdzip update --yes
 xdzip update --status
 xdzip gui archive.zip
 ```
+
+**Extraction preview**  With no selection, preview the entire archive. You can also select files and folders, including implicit folders. The expanded scope is limited to 100,000 records. The estimate includes the full size of replacements and excludes filesystem overhead. Unavailable values appear as unknown. Extraction rechecks the source, destination and conflicts. Changes or interactive decisions can affect final paths. Custom output rules do not restore links.
+
+`--dry-run`  Preview without writing files. Add `--json` for planned actions in `data.entries` and totals in `summary`.
+
+| Option | Effect |
+| --- | --- |
+| `--exclude-type log,tmp` | Exclude extensions |
+| `--update-only` | Replace existing files only |
+| `--new-only` | Add missing files only |
+| `--strip-components 1` | Remove leading path components |
+| `--flat` | Put files in one folder |
+
+Entries with no remaining components are skipped. Flat output omits empty folders.
 
 `--output` is available with `update --download`. Managed installation uses a private cache and verifies the signed package digest on the source actually decoded. An interrupted `setup` can resume a matching registration or remove its orphaned registration file.
 

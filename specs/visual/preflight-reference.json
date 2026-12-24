@@ -12,7 +12,8 @@
   "card_inset": 12,
   "source": "design/hifi/screens/preflight-light.png",
   "notes": [
-    "Metadata findings only, never an output authorization",
+    "Advisory metadata and destination preview only, never an output authorization",
+    "Use the operation header, a destination and capacity card, nested file rows, and inline original and renamed filenames with the shared direction icon",
     "Content-driven height, fixed shared footer, scroll bounded body",
     "Main density 0.8, menu density 1; native titlebar excluded from client measurements",
     "2026-10-15 revision: metadata disclaimer belongs at the end of the scrollable body; the action-only footer uses the shared minimum height, independent of report content"

@@ -17,6 +17,9 @@ xdzip list archive.zip --json
 xdzip find archive.zip "ext:txt,md -draft" --in docs --limit 20 --json
 xdzip extract archive.zip docs/ -C output
 xdzip extract archive.zip --entry-id 3 -C output
+xdzip extract archive.zip -C output --dry-run --json
+xdzip extract archive.zip -C output --exclude-type log --strip-components 1 --new-only
+xdzip extract archive.zip -C output --flat --update-only --dry-run
 xdzip create backup.7z docs/ --level normal
 xdzip create data.iso docs/
 xdzip create portable.sfx.exe docs/ --level normal
@@ -29,6 +32,20 @@ xdzip update --yes
 xdzip update --status
 xdzip gui archive.zip
 ```
+
+**압축 풀기 미리 보기**  선택한 항목이 없으면 전체를 미리 봅니다. 암시적 폴더를 포함한 파일과 폴더를 선택할 수 있습니다. 펼친 결과는 최대 100,000개입니다. 예상 크기는 바꿀 파일 전체를 포함하며 파일 시스템 오버헤드는 제외합니다. 조회할 수 없으면 알 수 없음으로 표시됩니다. 압축을 풀 때 원본과 대상, 충돌을 다시 확인합니다. 변경 사항이나 사용자 선택에 따라 최종 경로가 달라질 수 있습니다. 사용자 지정 규칙은 링크를 복원하지 않습니다.
+
+`--dry-run`  미리 보기에서는 파일을 쓰지 않습니다. `--json` 옵션을 추가하면 `data.entries` 항목에 작업 내역이, `summary` 항목에 집계 결과가 표시됩니다.
+
+| 옵션 | 동작 |
+| --- | --- |
+| `--exclude-type log,tmp` | 확장자로 제외 |
+| `--update-only` | 기존 파일만 교체 |
+| `--new-only` | 없는 파일만 추가 |
+| `--strip-components 1` | 경로 앞부분 제거 |
+| `--flat` | 모든 파일을 한 폴더에 저장 |
+
+경로가 남지 않으면 건너뛰며 한 폴더에 풀면 빈 폴더를 제외합니다.
 
 `--output`은 `update --download`에서 사용할 수 있습니다. 관리형 설치는 비공개 캐시를 사용하며 실제로 디코딩하는 파일의 다이제스트를 서명된 매니페스트와 대조합니다. `setup`이 중단되면 일치하는 등록을 재개하거나 남은 등록 파일을 제거할 수 있습니다.
 

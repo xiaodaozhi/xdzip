@@ -51,6 +51,17 @@ pub struct ExtractionTarget {
 impl ExtractionTarget {
     /// Bind the selected location and protect the supplied input identities.
     pub fn open(path: &Path, sources: &[FileIdentity]) -> Result<Self, OutputError> {
+        Self::bind(path, sources, true)
+    }
+    /// Inspect an existing destination without a write-permission probe.
+    pub fn inspect(path: &Path, sources: &[FileIdentity]) -> Result<Self, OutputError> {
+        Self::bind(path, sources, false)
+    }
+    /// Recheck the selected directory after a potentially long enumeration.
+    pub fn validate(&self) -> Result<(), OutputError> {
+        self.grant.validate()
+    }
+    fn bind(path: &Path, sources: &[FileIdentity], _probe: bool) -> Result<Self, OutputError> {
         if sources.len() > 1024 {
             return Err(OutputError::UnsafeTarget);
         }
@@ -61,7 +72,9 @@ impl ExtractionTarget {
                 Grant::selected_windows_target(path, sources, SharedTarget::Extraction)
             }
             #[cfg(any(target_os = "linux", target_os = "macos"))]
-            Err(error) if can_use_shared_target(&error) => Grant::unix_shared(path, sources, false),
+            Err(error) if can_use_shared_target(&error) => {
+                Grant::unix_shared(path, sources, false, _probe)
+            }
             result => result,
         }?;
         Ok(Self { grant })
@@ -75,6 +88,74 @@ impl ExtractionTarget {
     /// Require the same directory that was checked for this request.
     pub fn require_identity(&self, expected: Option<FileIdentity>) -> Result<(), OutputError> {
         self.grant.require_identity(expected)
+    }
+
+    /// Read the user's available space. Failure is an unknown estimate, never zero.
+    pub fn available_bytes(&self) -> Option<u64> {
+        #[cfg(unix)]
+        {
+            let file = directory_file(&self.grant.dir).ok()?;
+            let info = rustix::fs::fstatvfs(file).ok()?;
+            info.f_bavail.checked_mul(info.f_frsize)
+        }
+        #[cfg(windows)]
+        {
+            use std::os::windows::ffi::OsStrExt;
+            let path: Vec<u16> = self
+                .grant
+                .display_path()
+                .as_os_str()
+                .encode_wide()
+                .chain([0])
+                .collect();
+            let mut value = 0;
+            // SAFETY: the terminated UTF-16 buffer and output live through this
+            // synchronous query. Both omitted counters are optional. Failure
+            // leaves the estimate unknown and never authorizes publication.
+            #[allow(unsafe_code)]
+            let ok = unsafe {
+                windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW(
+                    path.as_ptr(),
+                    &mut value,
+                    std::ptr::null_mut(),
+                    std::ptr::null_mut(),
+                )
+            };
+            (ok != 0).then_some(value)
+        }
+    }
+
+    /// Inspect the wrapper without creating or claiming it. None represents a
+    /// new subtree, whose children have no existing occupants.
+    pub fn preview_folder(
+        &self,
+        folder: Option<&PortablePath>,
+        unique: bool,
+        cancelled: impl Fn() -> bool,
+    ) -> Result<(String, Option<&Grant>), OutputError> {
+        let Some(folder) = folder else {
+            return Ok((String::new(), Some(&self.grant)));
+        };
+        let [base] = folder.parts() else {
+            return Err(OutputError::UnsafeTarget);
+        };
+        for i in 0..10_000 {
+            if cancelled() {
+                return Err(OutputError::Cancelled);
+            }
+            let name = numbered_folder(base, i);
+            let path = PortablePath::parse(&name).ok_or(OutputError::Limit)?;
+            match self.grant.leaf_metadata(&path)? {
+                None => return Ok((name, None)),
+                Some(_) if unique || !self.grant.allows_replacement() => continue,
+                Some(kind) if kind.is_dir() => {
+                    self.grant.existing_directory(&path, None)?;
+                    return Ok((name, Some(&self.grant)));
+                }
+                _ => return Err(OutputError::Conflict),
+            }
+        }
+        Err(OutputError::Limit)
     }
 
     /// Count possible leftovers without creating a test workspace.
@@ -287,7 +368,7 @@ impl Grant {
     ) -> Result<Arc<Self>, OutputError> {
         match grant {
             Err(error) if can_use_shared_target(&error) => {
-                Self::unix_shared(path, sources, archive_update)
+                Self::unix_shared(path, sources, archive_update, true)
             }
             result => result,
         }
@@ -298,6 +379,7 @@ impl Grant {
         path: &Path,
         source: Arc<[FileIdentity]>,
         archive_update: bool,
+        _probe: bool,
     ) -> Result<Arc<Self>, OutputError> {
         let path = std::path::absolute(path).map_err(extraction_failure)?;
         let dir = unix_shared::open(&path).map_err(|error| match error.kind() {
@@ -307,7 +389,7 @@ impl Grant {
         let file = directory_file(&dir)?;
         #[cfg(target_os = "macos")]
         unix_shared::check_target(&file)?;
-        let staging = Arc::new(unix_shared::StagingBase::select(&path, &file)?);
+        let staging = Arc::new(unix_shared::StagingBase::select(&path, &file, _probe)?);
         let grant = Arc::new(Self {
             identity: FileIdentity::read(&file).map_err(failure)?,
             dir,
@@ -681,6 +763,13 @@ impl Grant {
         };
         self.revalidate_parent(path, &parent)?;
         Ok(kind)
+    }
+    /// Read an occupant under an existing parent without creating ancestors.
+    pub fn inspect_file(&self, path: &PortablePath) -> Result<Option<ExistingFile>, OutputError> {
+        let parent = self.parent(path, false)?;
+        let existing = self.existing_at(&parent, path.parts().last().expect("validated leaf"))?;
+        self.revalidate_parent(path, &parent)?;
+        Ok(existing)
     }
     /// Number of visible directories actually created through this grant tree.
     pub fn created_directories(&self) -> u64 {

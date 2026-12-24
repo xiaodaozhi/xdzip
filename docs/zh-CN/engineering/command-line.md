@@ -17,6 +17,9 @@ xdzip list archive.zip --json
 xdzip find archive.zip "ext:txt,md -draft" --in docs --limit 20 --json
 xdzip extract archive.zip docs/ -C output
 xdzip extract archive.zip --entry-id 3 -C output
+xdzip extract archive.zip -C output --dry-run --json
+xdzip extract archive.zip -C output --exclude-type log --strip-components 1 --new-only
+xdzip extract archive.zip -C output --flat --update-only --dry-run
 xdzip create backup.7z docs/ --level normal
 xdzip create data.iso docs/
 xdzip create portable.sfx.exe docs/ --level normal
@@ -29,6 +32,20 @@ xdzip update --yes
 xdzip update --status
 xdzip gui archive.zip
 ```
+
+**解压预览**  不选择条目时预览整个压缩包。也可以选择文件或目录，包括没有独立记录的目录。展开后最多处理 100,000 条记录。预计写入量包含替换文件的全部数据，不含文件系统开销。无法查询时显示未知。实际解压会重新检查来源、目标和重名，文件变化或交互选择都可能影响最终路径。自定义输出规则不支持恢复链接。
+
+`--dry-run`  预览不会写入文件。加上 `--json` 后，在 `data.entries` 中查看每个条目的处理方式，在 `summary` 中查看空间估算、冲突和无法处理的条目数。
+
+| 选项 | 作用 |
+| --- | --- |
+| `--exclude-type log,tmp` | 按扩展名排除文件 |
+| `--update-only` | 仅替换已有文件 |
+| `--new-only` | 仅添加缺失文件 |
+| `--strip-components 1` | 去掉指定层数的目录 |
+| `--flat` | 将文件平铺到同一目录 |
+
+去掉全部路径组件的条目会跳过，平铺不保留空目录。
 
 `--output` 仅用于 `update --download`。托管安装使用私有缓存，在实际解码的文件上核对签名清单中的摘要。`setup` 中断后可继续匹配的登记，或移除遗留的登记文件。
 

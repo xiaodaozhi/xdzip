@@ -17,6 +17,9 @@ xdzip list archive.zip --json
 xdzip find archive.zip "ext:txt,md -draft" --in docs --limit 20 --json
 xdzip extract archive.zip docs/ -C output
 xdzip extract archive.zip --entry-id 3 -C output
+xdzip extract archive.zip -C output --dry-run --json
+xdzip extract archive.zip -C output --exclude-type log --strip-components 1 --new-only
+xdzip extract archive.zip -C output --flat --update-only --dry-run
 xdzip create backup.7z docs/ --level normal
 xdzip create data.iso docs/
 xdzip create portable.sfx.exe docs/ --level normal
@@ -29,6 +32,20 @@ xdzip update --yes
 xdzip update --status
 xdzip gui archive.zip
 ```
+
+**Просмотр распаковки**  Без выделения показывается весь архив. Можно выбрать файлы и папки, включая неявные. После раскрытия допускается до 100 000 записей. Оценка включает полный размер заменяемых файлов без накладных расходов файловой системы. Недоступные значения отмечены как неизвестные. При распаковке источник, назначение и конфликты проверяются заново. Изменения и решения пользователя могут повлиять на пути. Особые правила не восстанавливают ссылки.
+
+`--dry-run`  Предпросмотр без записи файлов. С параметром `--json` действия указаны в `data.entries`, а итоги в `summary`.
+
+| Параметр | Действие |
+| --- | --- |
+| `--exclude-type log,tmp` | Исключить расширения |
+| `--update-only` | Заменить только существующие файлы |
+| `--new-only` | Добавить только отсутствующие файлы |
+| `--strip-components 1` | Убрать начальные компоненты пути |
+| `--flat` | Поместить файлы в одну папку |
+
+Записи без оставшихся компонентов пути пропускаются. В режиме одной папки пустые папки не сохраняются.
 
 `--output` доступен с `update --download`. Управляемая установка использует закрытый кеш и сверяет хеш фактически декодируемого файла с подписанным манифестом. После прерывания `setup` можно продолжить подходящую регистрацию или удалить оставшийся файл регистрации.
 

@@ -32,6 +32,7 @@ mod ffi {
         OpenWithFilenameEncoding,
         Browse,
         Preflight,
+        PreviewOutput,
         CloseSession,
         Snapshot,
         Extract,
@@ -90,6 +91,9 @@ mod ffi {
         all: bool,
         create_folder: bool,
         shell_layout: u8,
+        output_mode: u8,
+        strip: u8,
+        flat: bool,
         conflict: u8,
         allow_high_ratio: bool,
         extended_preview: bool,
@@ -124,7 +128,22 @@ mod ffi {
         directory: bool,
         bytes: u64,
     }
+    struct PlannedPath {
+        source: String,
+        path: String,
+        action: String,
+        reason: String,
+        directory: bool,
+        conflict: bool,
+    }
+    #[derive(Default)]
     struct PreflightReport {
+        target: String,
+        available: String,
+        conflicts: u64,
+        blocked: u64,
+        insufficient: bool,
+        items: Vec<PlannedPath>,
         entries: u64,
         declared_bytes: String,
         findings: Vec<String>,
@@ -298,6 +317,8 @@ fn event_mailbox_bytes(event: &ffi::Event) -> usize {
         &event.source_group,
         &event.error,
         &event.report.declared_bytes,
+        &event.report.target,
+        &event.report.available,
         &task.kind,
         &task.source,
         &task.format,
@@ -314,6 +335,13 @@ fn event_mailbox_bytes(event: &ffi::Event) -> usize {
     .into_iter()
     .map(String::capacity)
     .sum::<usize>();
+    bytes += event.report.items.capacity() * size_of::<ffi::PlannedPath>();
+    for item in &event.report.items {
+        bytes += item.path.capacity()
+            + item.source.capacity()
+            + item.action.capacity()
+            + item.reason.capacity();
+    }
     bytes += event.content.capacity();
     bytes += event.inputs.capacity() * size_of::<ffi::InputInfo>();
     bytes += event.rows.capacity() * size_of::<ffi::Row>();
@@ -554,7 +582,7 @@ impl CommandClient {
             || command.path.len() > 4096
             || command.directory.len() > 21
             || command.text.len() > max_text
-            || command.selected.len() > 128
+            || command.selected.len() > xdzip_codec_api::MAX_ENTRIES
             || command.sort > 12
             || command.selectors.len() > xdzip_codec_api::MAX_ENTRIES
             || command.selectors.iter().any(|s| s.len() > 96)
@@ -815,13 +843,27 @@ impl CommandClient {
                 cache: command.path,
                 expected_source: target_identity,
             },
-            ffi::CommandKind::Extract => {
+            ffi::CommandKind::Extract | ffi::CommandKind::PreviewOutput => {
+                use xdzip_runtime::extraction::{OutputRules, WriteMode};
+                let mode = match command.output_mode {
+                    0 => WriteMode::All,
+                    1 => WriteMode::Update,
+                    2 => WriteMode::New,
+                    _ => return admission(Err(Rejection::Invalid)),
+                };
+                let Ok(rules) =
+                    OutputRules::parse(mode, command.strip, command.flat, &command.exclusions)
+                else {
+                    return admission(Err(Rejection::Invalid));
+                };
                 let Some(conflict) =
                     xdzip_runtime::extraction::ConflictPolicy::from_code(command.conflict)
                 else {
                     return admission(Err(Rejection::Invalid));
                 };
-                Command::Extract {
+                Command::Output {
+                    preview: command.kind == ffi::CommandKind::PreviewOutput,
+                    rules,
                     session: command.session,
                     target_identity,
                     options: xdzip_runtime::extraction::Options {
@@ -1054,6 +1096,43 @@ impl EventReceiver {
                     })
                     .collect();
             }
+            service::Payload::OutputPlan(plan) => {
+                event.kind = ffi::EventKind::Preflight;
+                let insufficient = plan.insufficient();
+                event.report = ffi::PreflightReport {
+                    target: plan.target,
+                    entries: plan.entries,
+                    conflicts: plan.conflicts,
+                    blocked: plan.blocked,
+                    insufficient,
+                    declared_bytes: plan
+                        .required
+                        .map_or_else(|| "unknown".into(), |n| n.to_string()),
+                    available: plan
+                        .available
+                        .map_or_else(|| "unknown".into(), |n| n.to_string()),
+                    findings: plan
+                        .metadata
+                        .findings
+                        .into_iter()
+                        .map(|f| format!("{}:{}", f.entry.get(), f.reason))
+                        .collect(),
+                    finding_count: plan.metadata.finding_count as u64,
+                    unicode_review: plan.metadata.unicode_review,
+                    items: plan
+                        .items
+                        .into_iter()
+                        .map(|item| ffi::PlannedPath {
+                            source: item.source,
+                            path: item.path,
+                            action: item.action.into(),
+                            reason: item.reason.into(),
+                            directory: item.directory,
+                            conflict: item.conflict,
+                        })
+                        .collect(),
+                };
+            }
             service::Payload::Preflight(report) => {
                 event.kind = ffi::EventKind::Preflight;
                 event.report = ffi::PreflightReport {
@@ -1069,6 +1148,7 @@ impl EventReceiver {
                         .collect(),
                     finding_count: report.finding_count as u64,
                     unicode_review: report.unicode_review,
+                    ..Default::default()
                 };
             }
             service::Payload::Inputs(rows) => {
@@ -1162,6 +1242,7 @@ fn empty_event() -> ffi::Event {
             findings: Vec::new(),
             finding_count: 0,
             unicode_review: false,
+            ..Default::default()
         },
     }
 }
@@ -1403,6 +1484,9 @@ mod tests {
                 all: false,
                 create_folder: false,
                 shell_layout: 0,
+                output_mode: 0,
+                strip: 0,
+                flat: false,
                 conflict: 0,
                 allow_high_ratio: false,
                 extended_preview: false,
@@ -1491,6 +1575,9 @@ mod tests {
         assert!(runtime.take_receiver().is_err());
         drop(runtime);
         let invalid = ffi::Command {
+            output_mode: 0,
+            strip: 0,
+            flat: false,
             focus_entry: 0,
             query: 0,
             generation: 0,

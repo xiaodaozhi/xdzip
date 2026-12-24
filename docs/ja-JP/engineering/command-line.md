@@ -17,6 +17,9 @@ xdzip list archive.zip --json
 xdzip find archive.zip "ext:txt,md -draft" --in docs --limit 20 --json
 xdzip extract archive.zip docs/ -C output
 xdzip extract archive.zip --entry-id 3 -C output
+xdzip extract archive.zip -C output --dry-run --json
+xdzip extract archive.zip -C output --exclude-type log --strip-components 1 --new-only
+xdzip extract archive.zip -C output --flat --update-only --dry-run
 xdzip create backup.7z docs/ --level normal
 xdzip create data.iso docs/
 xdzip create portable.sfx.exe docs/ --level normal
@@ -29,6 +32,20 @@ xdzip update --yes
 xdzip update --status
 xdzip gui archive.zip
 ```
+
+**展開プレビュー**  選択がない場合はアーカイブ全体を確認します。暗黙のフォルダーを含むファイルやフォルダーも選択できます。展開後の上限は 100,000 件です。見積もりには置換ファイルの全サイズが含まれ、ファイルシステムの負荷は含まれません。取得できない場合は不明と表示されます。展開時に元ファイル、出力先、競合を再確認します。変更や操作により最終パスが変わる場合があります。カスタムルールではリンクを復元できません。
+
+`--dry-run`  プレビューではファイルを書き込みません。`--json` を指定すると、`data.entries` に各項目の処理、`summary` に集計結果が表示されます。
+
+| オプション | 動作 |
+| --- | --- |
+| `--exclude-type log,tmp` | 拡張子で除外 |
+| `--update-only` | 既存ファイルのみ置換 |
+| `--new-only` | 存在しないファイルのみ追加 |
+| `--strip-components 1` | 先頭のパス要素を削除 |
+| `--flat` | すべてのファイルを同じフォルダーに配置 |
+
+パスが残らない項目はスキップします。同じフォルダーにまとめると空のフォルダーは残りません。
 
 `--output` は `update --download` で使用できます。管理対象のインストールは専用キャッシュを使い、実際にデコードするファイルのダイジェストを署名済みマニフェストと照合します。`setup` が中断した場合は、一致する登録を再開するか、残った登録ファイルを削除できます。
 

@@ -42,14 +42,17 @@ pub fn inspect(
     control: &Cancellation,
 ) -> Result<Report, ScanError> {
     control.check()?;
-    if rows.len() > xdzip_codec_api::MAX_ENTRIES || selected.is_empty() || selected.len() > 128 {
+    if rows.len() > xdzip_codec_api::MAX_ENTRIES
+        || selected.is_empty()
+        || selected.len() > xdzip_codec_api::MAX_ENTRIES
+    {
         return Err(ScanError::Limit);
     }
     let ids: BTreeSet<_> = selected.iter().copied().collect();
-    if ids.iter().any(|id| !rows.iter().any(|row| row.id == *id)) {
+    if rows.iter().filter(|row| ids.contains(&row.id)).count() != ids.len() {
         return Err(ScanError::Invalid);
     }
-    let directories: Vec<_> = rows
+    let directories: BTreeSet<_> = rows
         .iter()
         .filter(|row| ids.contains(&row.id) && row.directory)
         .map(|row| row.name_bytes())
@@ -66,9 +69,11 @@ pub fn inspect(
     for row in rows {
         control.check()?;
         if !ids.contains(&row.id)
-            && !directories
+            && !row
+                .name_bytes()
                 .iter()
-                .any(|prefix| prefix.ends_with(b"/") && row.name_bytes().starts_with(prefix))
+                .enumerate()
+                .any(|(i, b)| *b == b'/' && directories.contains(&row.name_bytes()[..=i]))
         {
             // A damaged declaration may belong under a decoded selected directory.
             // Surface this uncertainty even when its original bytes do not match

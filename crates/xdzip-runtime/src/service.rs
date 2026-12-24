@@ -240,6 +240,19 @@ pub enum Command {
         /// Bounded physical record selection.
         selected: Vec<EntryId>,
     },
+    /// Preview or execute the same bounded extraction request.
+    Output {
+        /// Current reader identity.
+        session: u64,
+        /// Scope, destination and conflict decisions.
+        options: crate::extraction::Options,
+        /// Additional output rules.
+        rules: crate::extraction::OutputRules,
+        /// Checked directory when the host already bound one.
+        target_identity: Option<TargetIdentity>,
+        /// Return only a read-only report.
+        preview: bool,
+    },
     /// Release the session only if its identity still matches.
     CloseSession(u64),
     /// Freeze a source-bound plan and queue a real heavy task.
@@ -305,6 +318,7 @@ impl Command {
             | Self::Browse { session, .. }
             | Self::Preflight { session, .. }
             | Self::Convert { session, .. }
+            | Self::Output { session, .. }
             | Self::Extract { session, .. }
             | Self::Check { session, .. }
             | Self::CheckTarget { session, .. }
@@ -369,6 +383,7 @@ impl Command {
                 directory, text, ..
             } => directory.len() + text.len(),
             Self::Preflight { selected, .. } => selected.len() * 8,
+            Self::Output { options, rules, .. } => options.bytes() + rules.bytes(),
             Self::Extract { options, .. } => options.bytes(),
             Self::Convert {
                 selection, output, ..
@@ -486,8 +501,10 @@ impl Command {
                 sort,
                 ..
             } => directory.len() <= 21 && text.len() <= 1024 && *sort <= 12,
-            Self::Preflight { selected, .. } => !selected.is_empty() && selected.len() <= 128,
-            Self::Extract { options, .. } => options.bounded(),
+            Self::Preflight { selected, .. } => {
+                !selected.is_empty() && selected.len() <= xdzip_codec_api::MAX_ENTRIES
+            }
+            Self::Output { options, .. } | Self::Extract { options, .. } => options.bounded(),
             Self::Convert {
                 selection, output, ..
             } => {
@@ -649,6 +666,8 @@ pub enum Payload {
     },
     /// Bounded metadata report.
     Preflight(xdzip_extract_plan::Report),
+    /// Read-only extraction destination and projected records.
+    OutputPlan(Box<crate::extraction::OutputPlan>),
     /// Current session, or zero when no session is open.
     Snapshot(u64),
     /// Request terminal; an empty error code means success.
@@ -717,6 +736,7 @@ impl Payload {
                         .map(|node| node.name.len() + node.path.len())
                         .sum::<usize>()
             }
+            Self::OutputPlan(plan) => plan.bytes(),
             Self::Preflight(report) => report.findings.len() * 64,
             Self::Inputs(rows) => rows.len() * std::mem::size_of::<InputInfo>(),
             _ => 0,
@@ -1718,6 +1738,29 @@ fn execute(
                     .map_err(|_| "target_changed")?;
                 let leftovers = grant.leftover_count();
                 return Ok(Payload::TargetChecked(leftovers as u64, grant.identity()));
+            }
+            Command::Output {
+                session,
+                options,
+                rules,
+                target_identity,
+                preview,
+            } => {
+                let archive = archive
+                    .as_ref()
+                    .filter(|a| a.key().session.get() == session)
+                    .ok_or("stale_session")?;
+                if preview {
+                    return archive
+                        .output_plan(options, &rules, target_identity, control)
+                        .map(Box::new)
+                        .map(Payload::OutputPlan);
+                }
+                let mut job = archive.extraction_with_rules(options, control, false, &rules)?;
+                job.target_identity = target_identity;
+                return shared
+                    .enqueue_task(request, tasks::Job::Extract(job))
+                    .map(Payload::TaskAccepted);
             }
             Command::Extract {
                 session,

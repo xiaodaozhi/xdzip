@@ -1,10 +1,10 @@
 <a name="xdzip-extraction-preflight-metadata-phase"></a>
 
-# Pré-verificação de extração: fase de metadados
+# Prévia da extração
 
 [English](../../engineering/extraction-preflight.md) | [简体中文](../../zh-CN/engineering/extraction-preflight.md) | [繁體中文](../../zh-TW/engineering/extraction-preflight.md) | [日本語](../../ja-JP/engineering/extraction-preflight.md) | [한국어](../../ko-KR/engineering/extraction-preflight.md) | [Français](../../fr-FR/engineering/extraction-preflight.md) | [Deutsch](../../de-DE/engineering/extraction-preflight.md) | [Español](../../es-ES/engineering/extraction-preflight.md) | Português (Brasil) | [Русский](../../ru-RU/engineering/extraction-preflight.md)
 
-Este módulo fornece regras de pré-verificação de metadados. Ele não tem capacidade de autorizar destinos, decodificar, gravar, preparar temporariamente ou confirmar resultados.
+Exclua extensões, substitua somente arquivos existentes ou adicione apenas novos. Remova níveis iniciais ou use uma única pasta. Caminhos vazios são ignorados. Ao agrupar, as pastas vazias são omitidas.
 
 <a name="xdzip-implementation-and-boundaries"></a>
 
@@ -12,7 +12,7 @@ Este módulo fornece regras de pré-verificação de metadados. Ele não tem cap
 
 `xdzip-extract-plan` depende apenas de interfaces de domínio e metadados, sem Qt, analisadores de formato ou dependências extras de terceiros. A entrada é um retrato de sessão, um conjunto de EntryIds físicos e cancelamento; a saída é apenas um relatório limitado, não caminhos utilizáveis para gravação nem um indicador de aprovação de segurança. `xdzip-runtime` mantém o retrato; o Qt o chama pela ponte da thread de trabalho.
 
-A seleção deve ser não vazia, é limitada a 128 IDs físicos e todos devem pertencer ao retrato atual. Selecionar um diretório expande todos os descendentes usando os limites de barra nos nomes originais, independentemente da pesquisa, paginação ou escopo do diretório atual. Selecionar diretório e filho conta o filho uma vez. Registros físicos com mesmo nome não são mesclados pelo caminho. Estatísticas de diretório contam apenas registros explícitos e não criam objetos de diretório sintéticos.
+Sem seleção, a prévia abrange todo o arquivo compactado. Você pode selecionar arquivos e pastas, inclusive as implícitas. O limite após a expansão é de 100.000 entradas.
 
 A pré-verificação usa o serviço de comandos e eventos, com admissão limitada e cancelamento independente. O ambiente verifica a identidade da origem aberta antes e depois da inspeção. Para ZIP indexado em disco, carrega do índice os registros físicos selecionados e descendentes necessários. Alterar seleção, consulta ou sessão limpa o relatório. Os resultados são estimativas dos metadados registrados. A pré-verificação nunca decodifica conteúdo de membros, reserva caminhos de destino ou autoriza gravações.
 
@@ -35,7 +35,7 @@ Comparação Unicode em minúsculas não é conversão completa de caixa nem equ
 
 Verificar no máximo 100.000 registros do retrato; nomes selecionados ou expandidos totalizam no máximo 4 MiB. Chaves de comparação e grafias originais no índice de colisões totalizam no máximo 8 MiB, sem sobrecarga do contêiner. A profundidade de percurso é limitada e o cancelamento é verificado em cada registro externo. Relatórios contam todos os achados, mas no máximo 64 problemas representativos atravessam a ponte, com apenas IDs físicos e motivos estáveis, sem texto arbitrário de erro do arquivo compactado.
 
-Seleção vazia, IDs externos, limites do índice ou cancelamento retornam erros, não relatórios parcialmente bem-sucedidos. Totais com estouro exibem “Indisponível” em vez de serem truncados para zero. Achados básicos são apenas informados; não sobrescrevem, renomeiam, ignoram ou pulam automaticamente.
+Seleção expirada, IDs externos, limites do índice ou cancelamento retornam erros, não relatórios parcialmente bem-sucedidos. Totais com estouro exibem “Indisponível” em vez de serem truncados para zero. Achados básicos são apenas informados; não sobrescrevem, renomeiam, ignoram ou pulam automaticamente.
 
 Tamanhos descompactados desconhecidos informam o motivo estável `unknown_size`. `declared_bytes=None` significa total desconhecido e é diferente de `Some(0)` para arquivo vazio conhecido. Valores desconhecidos não inventam achados de tamanho total ou método desconhecido; estouro real ainda produz achado de limite total. Tarefas de saída rejeitam separadamente registros de tamanho desconhecido antes de decodificar, preparar ou interagir com senha.
 
@@ -43,13 +43,13 @@ Tamanhos descompactados desconhecidos informam o motivo estável `unknown_size`.
 
 ## Entrada de desktop
 
-Selecione entradas e clique em “Verificar metadados antes de extrair…”. Os resultados usam uma `OperationWindow` superior independente e não modal, com a janela principal como proprietária transitória e barra de título nativa preservada; o aplicativo não desenha os botões de janela do macOS. Fechar os resultados fecha apenas essa janela. Fechar a janela principal usa cancelamento cooperativo e não espera trabalhadores na thread gráfica.
+[Prévia da extração](../user-guide/extract.md)  Escolha o destino e as regras. **Visualizar** mostra caminhos, conflitos e entradas ignoradas ou bloqueadas sem criar arquivos ou pastas.
 
 <a name="xdzip-boundary-with-actual-extraction"></a>
 
 ## Limite com a extração real
 
-A [extração segura real](zip-safe-extraction.md) implementa independentemente contabilização de saída, verificação CRC e estrutural, autorização de destino, novas verificações de caminho por plataforma, conflitos, preparação e confirmações de arquivos. Ela não se limita às 128 seleções da pré-verificação e suporta planos para 100.000 registros físicos e seleções de diretórios virtuais. Um relatório prévio não é reutilizado como permissão de gravação. Ao iniciar uma tarefa, é necessário obter novamente autorização de destino, revalidar origens e verificar conteúdo real conforme a [especificação de segurança de arquivos](../design/file-security.md). Falhas nativas e defeitos conhecidos são acompanhados pelos contratos e issues correspondentes.
+A estimativa inclui substituições completas e exclui a sobrecarga do sistema de arquivos. Valores indisponíveis aparecem como desconhecidos. A extração verifica novamente a origem, o destino e os conflitos. Alterações e decisões podem mudar os caminhos finais. Regras personalizadas não restauram links. [extração segura real](zip-safe-extraction.md)
 
 <a name="xdzip-window-and-result-presentation"></a>
 

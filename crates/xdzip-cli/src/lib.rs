@@ -478,24 +478,51 @@ fn execute(name: &str, matches: &ArgMatches, interactive: bool, chinese: bool) -
             // Resolution completes before creating even the requested output directory.
             let (selected, _) = runtime.select(members, ids, String::new())?;
             let path = absolute(Path::new(matches.get_one::<String>("directory").unwrap()))?;
-            let target = extraction_target(&path)?;
-            runtime.task(
-                name,
-                Command::Extract {
-                    session: runtime.session,
-                    target_identity: Some(target.identity()),
-                    options: extraction::Options {
-                        target: path_text(&path)?,
-                        all: selected.is_empty(),
-                        selected,
-                        directory: String::new(),
-                        create_folder: false,
-                        shell_layout: 0,
-                        conflict: policy(matches),
-                        allow_high_ratio: matches.get_flag("allow-high-ratio"),
-                    },
-                },
+            let mode = if matches.get_flag("update-only") {
+                extraction::WriteMode::Update
+            } else if matches.get_flag("new-only") {
+                extraction::WriteMode::New
+            } else {
+                extraction::WriteMode::All
+            };
+            let rules = extraction::OutputRules::parse(
+                mode,
+                matches
+                    .get_one::<u8>("strip-components")
+                    .copied()
+                    .unwrap_or(0),
+                matches.get_flag("flat"),
+                &strings(matches, "exclude-type").join(","),
             )
+            .map_err(Failure::usage)?;
+            let preview = matches.get_flag("dry-run");
+            let options = extraction::Options {
+                target: path_text(&path)?,
+                all: selected.is_empty(),
+                selected,
+                directory: String::new(),
+                create_folder: false,
+                shell_layout: 0,
+                conflict: policy(matches),
+                allow_high_ratio: matches.get_flag("allow-high-ratio"),
+            };
+            let target_identity = if preview {
+                None
+            } else {
+                Some(extraction_target(&path)?.identity())
+            };
+            let request = Command::Output {
+                session: runtime.session,
+                target_identity,
+                options,
+                rules,
+                preview,
+            };
+            if preview {
+                runtime.preview_output(request)
+            } else {
+                runtime.task(name, request)
+            }
         }
         "add" => {
             let (_, directory) = runtime.select(

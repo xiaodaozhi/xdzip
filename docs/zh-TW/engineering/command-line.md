@@ -21,6 +21,9 @@ xdzip list archive.zip --json
 xdzip find archive.zip "ext:txt,md -draft" --in docs --limit 20 --json
 xdzip extract archive.zip docs/ -C output
 xdzip extract archive.zip --entry-id 3 -C output
+xdzip extract archive.zip -C output --dry-run --json
+xdzip extract archive.zip -C output --exclude-type log --strip-components 1 --new-only
+xdzip extract archive.zip -C output --flat --update-only --dry-run
 xdzip create backup.7z docs/ --level normal
 xdzip create data.iso docs/
 xdzip create portable.sfx.exe docs/ --level normal
@@ -33,6 +36,20 @@ xdzip update --yes
 xdzip update --status
 xdzip gui archive.zip
 ```
+
+**解壓縮預覽**  未選取項目時預覽整個壓縮檔。也可選取檔案和目錄，包含沒有獨立記錄的目錄。展開後上限為 100,000 筆。預計寫入量包含取代檔案的全部資料，不含檔案系統額外開銷。無法查詢時顯示未知。解壓縮時重新檢查來源、目的地和衝突。檔案變更或互動決定可能影響最終路徑。自訂輸出規則不支援還原連結。
+
+`--dry-run`  預覽不會寫入檔案。加上 `--json` 後，在 `data.entries` 中查看各項目的處理方式，在 `summary` 中查看空間估算、衝突和無法處理的項目數。
+
+| 選項 | 作用 |
+| --- | --- |
+| `--exclude-type log,tmp` | 依副檔名排除檔案 |
+| `--update-only` | 僅取代現有檔案 |
+| `--new-only` | 僅新增缺少的檔案 |
+| `--strip-components 1` | 去掉指定層數的資料夾 |
+| `--flat` | 將檔案放入同一個資料夾 |
+
+移除所有路徑元件的項目會略過，平鋪時不保留空目錄。
 
 `--output` 僅用於 `update --download`。受管理的安裝使用私有快取，並在實際解碼的檔案上核對簽章資訊清單中的摘要。`setup` 中斷後可繼續相符的登記，或移除遺留的登記檔。
 

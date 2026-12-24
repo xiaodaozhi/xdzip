@@ -1,14 +1,14 @@
-# Extraction preflight: metadata phase
+# Extraction preview
 
 English | [简体中文](../zh-CN/engineering/extraction-preflight.md) | [繁體中文](../zh-TW/engineering/extraction-preflight.md) | [日本語](../ja-JP/engineering/extraction-preflight.md) | [한국어](../ko-KR/engineering/extraction-preflight.md) | [Français](../fr-FR/engineering/extraction-preflight.md) | [Deutsch](../de-DE/engineering/extraction-preflight.md) | [Español](../es-ES/engineering/extraction-preflight.md) | [Português (Brasil)](../pt-BR/engineering/extraction-preflight.md) | [Русский](../ru-RU/engineering/extraction-preflight.md)
 
-This module provides metadata preflight rules. It has no destination authorization, decoding, writing, staging, or commit capability.
+Exclude extensions, replace existing files only or add missing files only. Remove leading folders or use a single folder. Entries with no remaining components are skipped. Flat output omits empty folders.
 
 ## Implementation and boundaries
 
 `xdzip-extract-plan` depends only on domain and metadata interfaces, without Qt, format parsers, or additional third-party dependencies. Input is a session snapshot, a set of physical EntryIds, and cancellation; output is only a bounded report, not paths usable for writing or a “safety approved” flag. `xdzip-runtime` holds the snapshot; Qt calls it through the worker-thread bridge.
 
-Selection is limited to 128 physical IDs, must be nonempty, and all IDs must belong to the current snapshot. Selecting a directory expands all descendants using slash boundaries in original names, independent of search, pagination, or current directory scope. Selecting a directory and child counts the child once. Same-name physical records are not merged by path. Directory statistics count only explicit records and do not synthesize directory objects.
+With no selection, preview the entire archive. You can also select files and folders, including implicit folders. The expanded scope is limited to 100,000 records.
 
 Preflight runs through the command/event service with bounded admission and independent cancellation. The runtime checks the open source identity before and after inspection. For disk-indexed ZIP, it loads the selected physical records and needed descendants from the index. Changing the selection, query or session clears the report. Results are estimates from recorded metadata. Preflight never decodes member payloads, reserves destination paths or authorizes writes.
 
@@ -27,17 +27,17 @@ Unicode lowercase comparison is not full case folding or NFC/NFD filesystem equi
 
 Check at most 100,000 snapshot records; selected/expanded names total at most 4 MiB. Comparison keys and original spelling stored in the collision index total at most 8 MiB, excluding container overhead. Component traversal depth is bounded, and cancellation is checked for each outer record. Reports count all findings, but at most 64 representative issues cross the bridge, containing only physical record IDs and stable reasons, not arbitrary archive error text.
 
-Empty selection, foreign IDs, index limits, or cancellation return errors rather than partially successful reports. Overflowing totals display “Unavailable” rather than truncating to zero. Basic findings are only reported; they do not automatically overwrite, rename, ignore, or skip.
+Stale selections, foreign IDs, index limits, or cancellation return errors rather than partially successful reports. Overflowing totals display “Unavailable” rather than truncating to zero. Basic findings are only reported; they do not automatically overwrite, rename, ignore, or skip.
 
 Unknown uncompressed sizes report the stable reason `unknown_size`. `declared_bytes=None` means an unknown total and is distinct from `Some(0)` for a known empty file. Unknown values do not fabricate total-size or unknown-method findings; actual integer overflow still produces a total-limit finding. Output tasks separately reject unknown-size records before decoding, staging, or password interaction.
 
 ## Desktop entry point
 
-Select entries and click “Extraction Metadata Preflight…”. Results use an independent non-modal top-level `OperationWindow`, with the main window as transient owner and the native title bar retained; macOS traffic-light buttons are not drawn by the application. Closing results closes only that window. Main-window closure uses cooperative cancellation and does not wait for workers on the GUI thread.
+[Extraction preview](../user-guide/extract.md)  Choose a destination and output rules in the extraction window. Click **Preview** to review projected paths, conflicts, skipped and blocked entries. Preview creates no folders or files.
 
 ## Boundary with actual extraction
 
-[Actual safe extraction](zip-safe-extraction.md) independently implements output accounting, CRC/structural verification, destination authorization, platform path rechecks, conflicts, staging, and file commits. It is not limited to preflight's 128 selections and supports plans for 100,000 physical records and virtual-directory selections. A preflight report is not reused as write permission. Starting a task must reacquire destination authorization, revalidate sources, and check actual content under the [file security specification](../design/file-security.md). Native failure behavior and current known defects are tracked by the relevant contracts and issues.
+The estimate includes the full size of replacements and excludes filesystem overhead. Unavailable values appear as unknown. Extraction rechecks the source, destination and conflicts. Changes or interactive decisions can affect final paths. Custom output rules do not restore links. [Actual safe extraction](zip-safe-extraction.md)
 
 ## Window and result presentation
 

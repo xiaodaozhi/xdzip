@@ -456,7 +456,7 @@ impl Archive {
         self.source.validate()?;
         let view;
         let rows = if self.disk.is_some() {
-            if selected.len() > 128 {
+            if selected.len() > xdzip_codec_api::MAX_ENTRIES {
                 return Err(ScanError::Limit);
             }
             let ids = selected

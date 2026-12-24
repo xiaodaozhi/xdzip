@@ -17,6 +17,9 @@ xdzip list archive.zip --json
 xdzip find archive.zip "ext:txt,md -draft" --in docs --limit 20 --json
 xdzip extract archive.zip docs/ -C output
 xdzip extract archive.zip --entry-id 3 -C output
+xdzip extract archive.zip -C output --dry-run --json
+xdzip extract archive.zip -C output --exclude-type log --strip-components 1 --new-only
+xdzip extract archive.zip -C output --flat --update-only --dry-run
 xdzip create backup.7z docs/ --level normal
 xdzip create data.iso docs/
 xdzip create portable.sfx.exe docs/ --level normal
@@ -29,6 +32,20 @@ xdzip update --yes
 xdzip update --status
 xdzip gui archive.zip
 ```
+
+**Vista previa de extracción**  Sin selección se muestra todo el archivo. Puede elegir ficheros y carpetas, incluidas las implícitas. El límite tras expandir es de 100 000 entradas. La estimación incluye reemplazos completos y excluye la sobrecarga del sistema de archivos. Los valores no disponibles se indican como desconocidos. La extracción vuelve a comprobar origen, destino y conflictos. Los cambios y sus decisiones pueden afectar a las rutas finales. Las reglas personalizadas no restauran enlaces.
+
+`--dry-run`  Vista previa sin escribir archivos. Con `--json`, consulte las acciones previstas en `data.entries` y los totales en `summary`.
+
+| Opción | Efecto |
+| --- | --- |
+| `--exclude-type log,tmp` | Excluir extensiones |
+| `--update-only` | Reemplazar solo archivos existentes |
+| `--new-only` | Añadir solo archivos que falten |
+| `--strip-components 1` | Eliminar los primeros componentes de la ruta |
+| `--flat` | Guardar los archivos en una sola carpeta |
+
+Se omiten las rutas que quedan vacías. Al agrupar se omiten las carpetas vacías.
 
 `--output` está disponible con `update --download`. La instalación gestionada usa una caché privada y verifica el resumen del archivo que realmente se decodifica contra el manifiesto firmado. Si `setup` se interrumpe, se puede reanudar el registro coincidente o eliminar su archivo de registro residual.
 

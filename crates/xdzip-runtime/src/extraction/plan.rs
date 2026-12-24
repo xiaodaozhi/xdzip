@@ -19,6 +19,7 @@ pub(crate) struct Job {
     pub subset: bool,
     pub planned: Vec<Planned>,
     pub options: Options,
+    pub mode: super::WriteMode,
     pub session: u64,
     pub links_pending: bool,
     pub temporary: Option<Arc<xdzip_io::Grant>>,
@@ -35,6 +36,19 @@ pub(crate) fn prepare(
     cancel: &Cancellation,
     fixed_names: bool,
 ) -> Result<Vec<Planned>, &'static str> {
+    prepare_with(
+        archive,
+        options,
+        cancel,
+        fixed_names,
+        &super::OutputRules::default(),
+    )
+}
+pub(super) fn selected<'a>(
+    archive: &'a Archive,
+    options: &Options,
+    cancel: &Cancellation,
+) -> Result<(&'a [u8], Vec<usize>), &'static str> {
     let mut resolved = options.clone();
     resolved.selected = archive.resolve_query_selectors(&options.selected, cancel)?;
     let options = &resolved;
@@ -95,9 +109,7 @@ pub(crate) fn prepare(
     for prefix in prefixes {
         prefix_keys.insert(prefix);
     }
-    let mut result = Vec::new();
-    let mut bytes = 0usize;
-    let mut declared = 0u64;
+    let mut indices = Vec::new();
     for (index, entry) in archive.rows.iter().enumerate() {
         cancel.check().map_err(|_| "cancelled")?;
         let descendant = entry
@@ -109,64 +121,95 @@ pub(crate) fn prepare(
         if !options.all && !selected.contains(&entry.id) && !descendant {
             continue;
         }
-        let supported_link = (entry.format == xdzip_codec_api::Format::Zip
-            && entry.unix_mode & 0o170000 == 0o120000)
-            || (entry.format.descriptor().container == "tar"
-                && entry.details.link_target.is_some());
-        if entry.link && (!cfg!(unix) || !supported_link) {
-            return Err("unsupported_link");
-        }
-        if let Some(reason) = crate::task_interaction::entry_rejection(entry) {
-            return Err(reason);
-        }
-        if !entry.size_known || entry.warning || (!entry.directory && !entry.payload_supported()) {
-            return Err("unsupported_entry");
-        }
-        let relative = entry
-            .name_bytes()
-            .strip_prefix(base)
-            .ok_or("invalid_selection")?;
-        if relative.is_empty() && entry.directory {
-            continue;
-        }
-        let text = std::str::from_utf8(relative).map_err(|_| "unsafe_name")?;
-        let text = if entry.directory {
-            text.strip_suffix('/').ok_or("unsafe_name")?
-        } else {
-            text
-        };
-        let path = PortablePath::parse_extraction(text).ok_or("unsafe_name")?;
-        if !entry.directory {
-            if entry.size > MAX_FILE_BYTES {
-                return Err("file_quota");
-            }
-            declared = declared
-                .checked_add(entry.size)
-                .filter(|n| *n <= MAX_TASK_BYTES)
-                .ok_or("task_quota")?;
-            let format = entry.format.descriptor();
-            let has_packed_size = entry.format == xdzip_codec_api::Format::Zip
-                || (format.container == "single-file" && !format.filters.is_empty());
-            if has_packed_size
-                && !options.allow_high_ratio
-                && entry.size > entry.packed_size.saturating_mul(1000)
-                && entry.size > 1024 * 1024
-            {
-                return Err("high_ratio");
-            }
-        }
-        let display = path.display();
-        bytes = bytes
-            .checked_add(display.len())
-            .filter(|n| *n <= 4 * 1024 * 1024)
-            .ok_or("resource_limit")?;
-        result.push(Planned {
-            index,
-            link_target: None,
-            path,
-        });
+        indices.push(index);
     }
-    review_names(&mut result, &archive.rows, fixed_names, cancel)?;
+    Ok((base, indices))
+}
+pub(super) fn project(
+    entry: &Entry,
+    base: &[u8],
+    options: &Options,
+    rules: &super::OutputRules,
+    declared: &mut u64,
+) -> Result<Option<PortablePath>, &'static str> {
+    let relative = entry
+        .name_bytes()
+        .strip_prefix(base)
+        .ok_or("invalid_selection")?;
+    if relative.is_empty() && entry.directory {
+        return Ok(None);
+    }
+    let text = std::str::from_utf8(relative).map_err(|_| "unsafe_name")?;
+    let text = if entry.directory {
+        text.strip_suffix('/').ok_or("unsafe_name")?
+    } else {
+        text
+    };
+    let path = PortablePath::parse_extraction(text).ok_or("unsafe_name")?;
+    // Check the full untrusted spelling before dropping any component.
+    if rules.excludes(&path, entry.directory) {
+        return Ok(None);
+    }
+    let remove = if rules.flat {
+        if entry.directory {
+            return Ok(None);
+        }
+        path.parts().len() - 1
+    } else {
+        usize::from(rules.strip)
+    };
+    if remove >= path.parts().len() || (entry.directory && rules.mode == super::WriteMode::Update) {
+        return Ok(None);
+    }
+    let path = if remove == 0 {
+        path
+    } else {
+        PortablePath::parse_extraction(&path.parts()[remove..].join("/")).ok_or("unsafe_name")?
+    };
+    let supported_link = (entry.format == xdzip_codec_api::Format::Zip
+        && entry.unix_mode & 0o170000 == 0o120000)
+        || (entry.format.descriptor().container == "tar" && entry.details.link_target.is_some());
+    if entry.link && (!cfg!(unix) || !supported_link) {
+        return Err("unsupported_link");
+    }
+    if entry.link && !rules.is_default() {
+        return Err("unsupported_link");
+    }
+    if let Some(reason) = crate::task_interaction::entry_rejection(entry) {
+        return Err(reason);
+    }
+    if !entry.size_known {
+        return Err("unknown_size");
+    }
+    if entry.warning || (!entry.directory && !entry.payload_supported()) {
+        return Err("unsupported_entry");
+    }
+    if !entry.directory {
+        if entry.size > MAX_FILE_BYTES {
+            return Err("file_quota");
+        }
+        *declared = declared
+            .checked_add(entry.size)
+            .filter(|n| *n <= MAX_TASK_BYTES)
+            .ok_or("task_quota")?;
+        let format = entry.format.descriptor();
+        let has_packed_size = entry.format == xdzip_codec_api::Format::Zip
+            || (format.container == "single-file" && !format.filters.is_empty());
+        if has_packed_size
+            && !options.allow_high_ratio
+            && entry.size > entry.packed_size.saturating_mul(1000)
+            && entry.size > 1024 * 1024
+        {
+            return Err("high_ratio");
+        }
+    }
+    Ok(Some(path))
+}
+pub(super) fn check_total(
+    archive: &Archive,
+    options: &Options,
+    declared: u64,
+) -> Result<(), &'static str> {
     // GZIP has no per-entry compressed sizes. Use the immutable whole-source
     // size for a conservative selected-output ratio gate; work quotas still apply.
     if (archive.format.descriptor().container == "tar"
@@ -186,6 +229,45 @@ pub(crate) fn prepare(
     {
         return Err("high_ratio");
     }
+    Ok(())
+}
+pub(super) fn prepare_with(
+    archive: &Archive,
+    options: &Options,
+    cancel: &Cancellation,
+    fixed_names: bool,
+    rules: &super::OutputRules,
+) -> Result<Vec<Planned>, &'static str> {
+    let (base, indices) = selected(archive, options, cancel)?;
+    let mut result = Vec::new();
+    let mut bytes = 0usize;
+    let mut declared = 0u64;
+    for index in indices {
+        cancel.check().map_err(|_| "cancelled")?;
+        let Some(path) = project(&archive.rows[index], base, options, rules, &mut declared)
+            .map_err(|e| {
+                if e == "unknown_size" {
+                    "unsupported_entry"
+                } else {
+                    e
+                }
+            })?
+        else {
+            continue;
+        };
+        let display = path.display();
+        bytes = bytes
+            .checked_add(display.len())
+            .filter(|n| *n <= 4 * 1024 * 1024)
+            .ok_or("resource_limit")?;
+        result.push(Planned {
+            index,
+            link_target: None,
+            path,
+        });
+    }
+    review_names(&mut result, &archive.rows, fixed_names, cancel)?;
+    check_total(archive, options, declared)?;
     // Encrypted link targets require an interactive task. Keep the whole graph private
     // until Preparing can authenticate all targets before any output capability is used.
     if !result
@@ -199,7 +281,7 @@ pub(crate) fn prepare(
     Ok(result)
 }
 
-fn review_names(
+pub(super) fn review_names(
     result: &mut [Planned],
     rows: &[Entry],
     fixed_names: bool,

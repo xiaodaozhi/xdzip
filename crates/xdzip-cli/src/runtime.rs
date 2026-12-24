@@ -179,6 +179,57 @@ impl Runtime {
         }
         Err("invalid_archive".into())
     }
+    pub fn preview_output(&mut self, request: Command) -> Result<Response> {
+        use std::fmt::Write;
+        let Some(Payload::OutputPlan(plan)) = self.call(request)?.pop() else {
+            return Err("invalid_runtime_reply".into());
+        };
+        let number = |n: Option<u64>| {
+            n.map(|v| v.to_string()).unwrap_or_else(|| {
+                if self.chinese {
+                    "未知".into()
+                } else {
+                    "unknown".into()
+                }
+            })
+        };
+        let mut text = if self.chinese {
+            format!(
+                "解压预览  {:?}\n预计写入 {} B，可用 {} B，冲突 {}，无法处理 {}\n",
+                plan.target,
+                number(plan.required),
+                number(plan.available),
+                plan.conflicts,
+                plan.blocked
+            )
+        } else {
+            format!(
+                "Extraction preview  {:?}\nRequired {} B, available {} B, conflicts {}, blocked {}\n",
+                plan.target,
+                number(plan.required),
+                number(plan.available),
+                plan.conflicts,
+                plan.blocked
+            )
+        };
+        let entries=plan.items.iter().map(|item|{
+            let _=writeln!(text,"{}\t{:?}\t{:?}\t{}",item.action,item.source,item.path,item.reason);
+            serde_json::json!({"id":item.id,"source":item.source,"path":item.path,"directory":item.directory,"action":item.action,"reason":item.reason,"conflict":item.conflict})
+        }).collect::<Vec<_>>();
+        let mut response = Response::success(
+            "extract",
+            serde_json::json!({"dry_run":true,"target":plan.target,"entries":entries}),
+            text,
+        );
+        response.summary = serde_json::json!({"entries":plan.entries,"required_bytes":plan.required,"available_bytes":plan.available,"insufficient_space":plan.insufficient(),"conflicts":plan.conflicts,"blocked":plan.blocked,"committed_files":0,"findings":plan.metadata.finding_count});
+        if plan.insufficient() {
+            response.warnings.push("disk_full".into());
+        }
+        if plan.blocked != 0 {
+            response.warnings.push("blocked_entries".into());
+        }
+        Ok(response)
+    }
     pub fn select(
         &mut self,
         members: Vec<String>,

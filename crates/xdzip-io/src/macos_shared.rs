@@ -67,7 +67,11 @@ pub(crate) struct StagingBase {
 }
 
 impl StagingBase {
-    pub(crate) fn select(_target: &Path, destination: &File) -> Result<Self, OutputError> {
+    pub(crate) fn select(
+        _target: &Path,
+        destination: &File,
+        _check_write: bool,
+    ) -> Result<Self, OutputError> {
         let path = std::path::absolute(std::env::temp_dir()).map_err(extraction_failure)?;
         let dir = open_selected_directory(&path).map_err(extraction_failure)?;
         let file = directory_file(&dir)?;

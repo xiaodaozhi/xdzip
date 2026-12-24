@@ -42,6 +42,30 @@ Item {
             mouseClick(button);
             compare(reportWindow.visible,false);
         }
+        function test_projected_names_and_hierarchy_data() {
+            return [{tag:"100",scale:1},{tag:"125",scale:1.25},{tag:"150",scale:1.5}];
+        }
+        function test_projected_names_and_hierarchy(data) {
+            Ui.Theme.fontScale = data.scale;
+            reportWindow.report = {archive:"photos.zip", target:"example", entries:"2", conflicts:"1",
+                blocked:"0", bytes:"5120", available:"unknown", findingCount:"0", findings:[],
+                items:[{source:"docs",path:"docs",directory:true,leaf:"docs",action:"Create",reason:"",conflict:false,depth:0},
+                    {source:"docs/readme.txt",path:"docs/readme (1).txt",directory:false,leaf:"readme (1).txt",
+                     action:"Rename",reason:"",conflict:true,depth:1,originalName:"readme.txt"}]};
+            const list = findChild(reportWindow, "plannedPaths");
+            tryCompare(list,"count",2);
+            tryVerify(() => list.itemAtIndex(1) !== null);
+            const folder = list.itemAtIndex(0);
+            const row = list.itemAtIndex(1);
+            verify(row.indent > folder.indent);
+            const original = findChild(row,"planOriginalName");
+            const output = findChild(row,"planOutputName");
+            verify(original.visible && output.visible);
+            compare(original.text,"readme.txt");
+            compare(output.text,"readme (1).txt");
+            tryVerify(() => original.mapToItem(row,original.width,0).x < output.mapToItem(row,0,0).x);
+            verify(row.y+row.height <= list.height+1);
+        }
         function test_footer_height_data() {
             return [{tag:"100",scale:1},{tag:"125",scale:1.25},{tag:"150",scale:1.5}];
         }

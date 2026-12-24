@@ -17,6 +17,9 @@ xdzip list archive.zip --json
 xdzip find archive.zip "ext:txt,md -draft" --in docs --limit 20 --json
 xdzip extract archive.zip docs/ -C output
 xdzip extract archive.zip --entry-id 3 -C output
+xdzip extract archive.zip -C output --dry-run --json
+xdzip extract archive.zip -C output --exclude-type log --strip-components 1 --new-only
+xdzip extract archive.zip -C output --flat --update-only --dry-run
 xdzip create backup.7z docs/ --level normal
 xdzip create data.iso docs/
 xdzip create portable.sfx.exe docs/ --level normal
@@ -29,6 +32,20 @@ xdzip update --yes
 xdzip update --status
 xdzip gui archive.zip
 ```
+
+**Entpackvorschau**  Ohne Auswahl gilt die Vorschau für das ganze Archiv. Sie können auch Dateien und implizite Ordner auswählen. Nach dem Erweitern gilt eine Grenze von 100.000 Einträgen. Die Schätzung umfasst vollständige Ersatzdateien ohne Dateisystemaufwand. Nicht verfügbare Werte erscheinen als unbekannt. Beim Entpacken werden Quelle, Ziel und Konflikte erneut geprüft. Änderungen und Entscheidungen können die Pfade beeinflussen. Eigene Regeln stellen keine Links wieder her.
+
+`--dry-run`  Vorschau ohne Schreibzugriffe. Mit `--json` stehen die geplanten Aktionen unter `data.entries` und die Summen unter `summary`.
+
+| Option | Wirkung |
+| --- | --- |
+| `--exclude-type log,tmp` | Dateiendungen ausschließen |
+| `--update-only` | Nur vorhandene Dateien ersetzen |
+| `--new-only` | Nur fehlende Dateien hinzufügen |
+| `--strip-components 1` | Führende Pfadkomponenten entfernen |
+| `--flat` | Dateien in einem Ordner ablegen |
+
+Leere Pfade werden übersprungen. Im Einzelordner entfallen leere Ordner.
 
 `--output` steht mit `update --download` zur Verfügung. Die verwaltete Installation nutzt einen privaten Cache und prüft den Hash der tatsächlich dekodierten Datei gegen das signierte Manifest. Nach einem Abbruch von `setup` lässt sich eine passende Registrierung fortsetzen oder ihre verbliebene Registrierungsdatei entfernen.
 

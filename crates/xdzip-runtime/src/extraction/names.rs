@@ -13,9 +13,15 @@ pub(super) struct Names {
 
 impl Names {
     pub(super) fn new(job: &plan::Job, cancel: &Cancellation) -> Result<Self, &'static str> {
+        Self::from_entries(&job.planned, cancel)
+    }
+    pub(super) fn from_entries(
+        entries: &[plan::Planned],
+        cancel: &Cancellation,
+    ) -> Result<Self, &'static str> {
         let mut originals = BTreeSet::new();
         let mut bytes = 0usize;
-        for item in &job.planned {
+        for item in entries {
             cancel.check().map_err(|_| "cancelled")?;
             let mut path = String::new();
             for part in item.path.parts() {
@@ -199,7 +205,7 @@ impl Names {
         .map(|(path, ())| path)
     }
 
-    fn sanitized<T>(
+    pub(super) fn sanitized<T>(
         &self,
         source: &str,
         path: &PortablePath,
@@ -213,7 +219,7 @@ impl Names {
         self.available(source, &safe_path, directory, 0, cancel, try_name)
     }
 
-    fn available<T>(
+    pub(super) fn available<T>(
         &self,
         source: &str,
         path: &PortablePath,
@@ -276,7 +282,7 @@ pub(super) fn punctuation(path: &PortablePath) -> bool {
         .is_some_and(|leaf| leaf.contains(DESTINATION_PUNCTUATION))
 }
 
-fn win32_rejects(path: &PortablePath) -> bool {
+pub(super) fn win32_rejects(path: &PortablePath) -> bool {
     cfg!(windows) && punctuation(path)
 }
 
@@ -287,7 +293,7 @@ fn push_part(path: &mut String, component: &str) {
     path.push_str(component);
 }
 
-fn child_path(parent: &str, leaf: &str) -> Result<PortablePath, &'static str> {
+pub(super) fn child_path(parent: &str, leaf: &str) -> Result<PortablePath, &'static str> {
     let mut path = parent.to_owned();
     push_part(&mut path, leaf);
     PortablePath::parse_extraction(&path).ok_or("unsafe_name")

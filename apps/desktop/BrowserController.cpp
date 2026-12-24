@@ -798,10 +798,7 @@ void BrowserController::updateSelectionSummary() const {
     m_summaryBytes = QString::fromUtf8(sum.data(), static_cast<qsizetype>(sum.size()));
 }
 bool BrowserController::canPreflight() const {
-    if (m_model.selectedCount() == 0 || m_model.selectedCount() > 128)
-        return false;
-    updateSelectionSummary();
-    return m_summaryPhysical;
+    return m_ready && !m_closing && m_model.selectedCount() <= 100000;
 }
 QString BrowserController::selectedBytes() const {
     updateSelectionSummary();
@@ -1800,13 +1797,18 @@ void BrowserController::deferActiveTarget() {
 }
 void BrowserController::startExtraction(const QString &target, bool all, bool createFolder,
                                         int conflict, bool allowHighRatio, bool openAfter,
-                                        int shellLayout) {
+                                        int shellLayout, const QVariantMap &rules) {
     if (m_busy || !m_ready || !runtimeAvailable() ||
         m_extractionIntent.value("session") != m_session || !targetMatches(target) ||
         conflict < 0 || conflict > 3 || shellLayout < 0 || shellLayout > 2)
         return;
     xdzip::reader::Command command{};
-    command.kind = xdzip::reader::CommandKind::Extract;
+    command.kind = rules.value("preview").toBool() ? xdzip::reader::CommandKind::PreviewOutput
+                                                   : xdzip::reader::CommandKind::Extract;
+    command.exclusions = rules.value("types").toString().toStdString();
+    command.output_mode = rules.value("mode").toUInt();
+    command.strip = rules.value("strip").toUInt();
+    command.flat = rules.value("flat").toBool();
     command.session = m_session.toULongLong();
     command.path = rust::String(m_targetCheck.value("path").toString().toStdString());
     command.target_identity =
@@ -1948,15 +1950,19 @@ bool BrowserController::openTemporaryOutput(quint64 id) {
     return accepted;
 }
 void BrowserController::inspectSelection() {
-    if (!canPreflight())
-        return;
-    if (m_busy || !m_ready || m_closing || m_model.selectedCount() == 0)
+    if (!canPreflight() || m_busy)
         return;
     xdzip::reader::Command command{};
-    command.kind = xdzip::reader::CommandKind::Preflight;
+    command.kind = xdzip::reader::CommandKind::PreviewOutput;
     command.session = m_session.toULongLong();
-    for (const auto &id : m_model.physicalSelectedIds())
-        command.selected.push_back(id.toULongLong());
+    command.path = QFileInfo(m_sourcePath).absolutePath().toStdString();
+    command.all = m_model.selectedCount() == 0;
+    command.create_folder = true;
+    command.conflict = 2;
+    command.directory = m_directory.toStdString();
+    if (!command.all)
+        for (const auto &id : m_model.selectedIds())
+            command.selectors.push_back(id.toStdString());
     submit(std::move(command));
 }
 void BrowserController::restoreQuery() {
@@ -2356,6 +2362,7 @@ BrowserController::RequestKind BrowserController::requestKind(xdzip::reader::Com
         return RequestKind::CloseSession;
     case CommandKind::FreezeSelection:
         return RequestKind::FreezeSelection;
+    case CommandKind::PreviewOutput:
     case CommandKind::Preflight:
         return RequestKind::Preflight;
     case CommandKind::CheckTarget:
@@ -3388,6 +3395,67 @@ void BrowserController::receive(const xdzip::reader::Event &event) {
                            {"findingCount", QString::number(report.finding_count)},
                            {"findings", findings},
                            {"unicodeReview", report.unicode_review}};
+        if (!report.target.empty()) {
+            const QHash<QString, QString> labels{
+                {"create", qtTrId("plan.create")},     {"merge", qtTrId("plan.merge")},
+                {"ask", qtTrId("plan.ask")},           {"overwrite", qtTrId("plan.overwrite")},
+                {"rename", qtTrId("plan.rename")},     {"skip", qtTrId("plan.skip")},
+                {"excluded", qtTrId("plan.excluded")}, {"blocked", qtTrId("plan.blocked")}};
+            // Group children with their projected directory without changing
+            // the execution order or collapsing duplicate physical records.
+            struct PreviewLine {
+                QString key;
+                QVariantMap fields;
+            };
+            std::vector<PreviewLine> lines;
+            lines.reserve(report.items.size());
+            for (const auto &item : report.items) {
+                const auto reason = eventText(item.reason);
+                const auto path = eventText(item.path);
+                auto source = eventText(item.source);
+                if (source.endsWith('/'))
+                    source.chop(1);
+                const auto action = eventText(item.action);
+                const bool projected = !path.isEmpty() && reason.isEmpty();
+                const auto leaf = projected ? path.section('/', -1) : source;
+                const auto oldLeaf = source.section('/', -1);
+                QString key;
+                if (projected) {
+                    const auto parts = path.split('/');
+                    for (qsizetype i = 0; i < parts.size(); ++i) {
+                        key += QChar(i + 1 < parts.size() || item.directory ? 1 : 2);
+                        key += parts[i];
+                        key += QChar(0);
+                    }
+                } else {
+                    key = QChar(3) + source;
+                }
+                lines.push_back(
+                    {key,
+                     {{"source", source},
+                      {"path", path.isEmpty() ? source : path},
+                      {"leaf", leaf},
+                      {"depth", projected ? path.count('/') : 0},
+                      {"originalName", action == "rename" && oldLeaf != leaf ? oldLeaf : QString{}},
+                      {"directory", item.directory},
+                      {"conflict", item.conflict},
+                      {"action", labels.value(action)},
+                      {"reason", reason.isEmpty() ? QString{} : explain(reason)}}});
+            }
+            std::stable_sort(lines.begin(), lines.end(),
+                             [](const auto &a, const auto &b) { return a.key < b.key; });
+            QVariantList items;
+            items.reserve(static_cast<qsizetype>(lines.size()));
+            for (auto &line : lines)
+                items.append(std::move(line.fields));
+            m_result.report.insert("items", items);
+            m_result.report.insert("archive", m_title);
+            m_result.report.insert("target", QDir::toNativeSeparators(eventText(report.target)));
+            m_result.report.insert("available", eventText(report.available));
+            m_result.report.insert("conflicts", QString::number(report.conflicts));
+            m_result.report.insert("blocked", QString::number(report.blocked));
+            m_result.report.insert("insufficient", report.insufficient);
+        }
         m_hasPayload = true;
     } else if (event.kind == EventKind::Finished) {
         finishRequest(event);

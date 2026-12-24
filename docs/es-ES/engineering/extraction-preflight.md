@@ -1,10 +1,10 @@
 <a name="xdzip-extraction-preflight-metadata-phase"></a>
 
-# Comprobación previa de extracción: fase de metadatos
+# Vista previa de extracción
 
 [English](../../engineering/extraction-preflight.md) | [简体中文](../../zh-CN/engineering/extraction-preflight.md) | [繁體中文](../../zh-TW/engineering/extraction-preflight.md) | [日本語](../../ja-JP/engineering/extraction-preflight.md) | [한국어](../../ko-KR/engineering/extraction-preflight.md) | [Français](../../fr-FR/engineering/extraction-preflight.md) | [Deutsch](../../de-DE/engineering/extraction-preflight.md) | Español | [Português (Brasil)](../../pt-BR/engineering/extraction-preflight.md) | [Русский](../../ru-RU/engineering/extraction-preflight.md)
 
-Este módulo proporciona reglas de comprobación previa de metadatos. No tiene capacidad de autorizar destinos, decodificar, escribir, preparar temporalmente ni confirmar resultados.
+Puede excluir extensiones, reemplazar solo los archivos existentes o añadir solo los nuevos. Quite niveles iniciales o use una sola carpeta. Se omiten las rutas que quedan vacías. Al agrupar se omiten las carpetas vacías.
 
 <a name="xdzip-implementation-and-boundaries"></a>
 
@@ -12,7 +12,7 @@ Este módulo proporciona reglas de comprobación previa de metadatos. No tiene c
 
 `xdzip-extract-plan` depende solo de interfaces de dominio y metadatos, sin Qt, analizadores de formato ni dependencias de terceros adicionales. La entrada es una instantánea de sesión, un conjunto de EntryId físicos y cancelación; la salida es solo un informe acotado, no rutas utilizables para escribir ni un indicador de aprobación de seguridad. `xdzip-runtime` conserva la instantánea; Qt lo llama mediante el puente del hilo de trabajo.
 
-La selección debe ser no vacía, está limitada a 128 ID físicos y todos deben pertenecer a la instantánea actual. Al seleccionar un directorio se expanden todos sus descendientes según los límites de barras de los nombres originales, independientemente de búsqueda, paginación o alcance del directorio actual. Si se seleccionan directorio e hijo, el hijo se cuenta una vez. Los registros físicos con el mismo nombre no se fusionan por ruta. Las estadísticas de directorios cuentan solo registros explícitos y no crean objetos de directorio sintéticos.
+Sin selección se muestra todo el archivo. Puede elegir ficheros y carpetas, incluidas las implícitas. El límite tras expandir es de 100 000 entradas.
 
 La comprobación previa se ejecuta mediante el servicio de comandos y eventos con admisión acotada y cancelación independiente. El entorno verifica la identidad de la fuente abierta antes y después de la inspección. Para ZIP con índice en disco, carga del índice los registros físicos seleccionados y los descendientes necesarios. Un cambio de selección, consulta o sesión borra el informe. Los resultados son estimaciones de los metadatos registrados. La comprobación previa nunca decodifica contenido de miembros, reserva rutas de destino ni autoriza escrituras.
 
@@ -35,7 +35,7 @@ La comparación Unicode en minúsculas no es plegado completo de mayúsculas ni 
 
 Comprobar como máximo 100 000 registros de la instantánea; los nombres seleccionados o expandidos suman como máximo 4 MiB. Las claves de comparación y grafías originales almacenadas en el índice de colisiones suman como máximo 8 MiB, sin contar la sobrecarga del contenedor. La profundidad de recorrido está acotada y se comprueba la cancelación en cada registro externo. Los informes cuentan todos los hallazgos, pero como máximo 64 problemas representativos cruzan el puente, con solo ID físicos y razones estables, sin texto arbitrario de error del archivo comprimido.
 
-Una selección vacía, ID ajenos, límites del índice o cancelación devuelven errores, no informes parcialmente satisfactorios. Los totales desbordados muestran «No disponible» en lugar de truncarse a cero. Los hallazgos básicos solo se informan; no sobrescriben, renombran, ignoran ni omiten automáticamente.
+Una selección caducada, ID ajenos, límites del índice o cancelación devuelven errores, no informes parcialmente satisfactorios. Los totales desbordados muestran «No disponible» en lugar de truncarse a cero. Los hallazgos básicos solo se informan; no sobrescriben, renombran, ignoran ni omiten automáticamente.
 
 Los tamaños sin comprimir desconocidos informan la razón estable `unknown_size`. `declared_bytes=None` significa total desconocido y es distinto de `Some(0)` para un archivo vacío conocido. Los valores desconocidos no inventan hallazgos por tamaño total ni por método desconocido; un desbordamiento real sigue produciendo un hallazgo de límite total. Las tareas de salida rechazan por separado registros de tamaño desconocido antes de decodificar, preparar temporalmente o interactuar con contraseñas.
 
@@ -43,13 +43,13 @@ Los tamaños sin comprimir desconocidos informan la razón estable `unknown_size
 
 ## Entrada de escritorio
 
-Selecciona entradas y pulsa «Comprobar los metadatos antes de extraer…». Los resultados usan una `OperationWindow` superior independiente y no modal, con la ventana principal como propietaria transitoria y la barra de título nativa conservada; la aplicación no dibuja los botones de ventana de macOS. Cerrar resultados solo cierra esa ventana. El cierre de la ventana principal usa cancelación cooperativa y no espera a los trabajadores en el hilo gráfico.
+[Vista previa de extracción](../user-guide/extract.md)  Elija destino y reglas. **Vista previa** muestra rutas, conflictos y entradas omitidas o bloqueadas sin crear archivos ni carpetas.
 
 <a name="xdzip-boundary-with-actual-extraction"></a>
 
 ## Límite con la extracción real
 
-La [extracción segura real](zip-safe-extraction.md) implementa independientemente el cómputo de salida, la verificación CRC y estructural, autorización de destino, nuevas comprobaciones de rutas por plataforma, conflictos, preparación temporal y confirmaciones de archivos. No está limitada a las 128 selecciones de la comprobación previa y admite planes de 100 000 registros físicos y selecciones de directorios virtuales. Un informe previo no se reutiliza como permiso de escritura. Al iniciar una tarea deben obtenerse de nuevo la autorización de destino, validarse las fuentes y comprobarse el contenido real según la [especificación de seguridad de archivos](../design/file-security.md). Los fallos nativos y defectos conocidos se siguen en los contratos e incidencias correspondientes.
+La estimación incluye reemplazos completos y excluye la sobrecarga del sistema de archivos. Los valores no disponibles se indican como desconocidos. La extracción vuelve a comprobar origen, destino y conflictos. Los cambios y sus decisiones pueden afectar a las rutas finales. Las reglas personalizadas no restauran enlaces. [extracción segura real](zip-safe-extraction.md)
 
 <a name="xdzip-window-and-result-presentation"></a>
 

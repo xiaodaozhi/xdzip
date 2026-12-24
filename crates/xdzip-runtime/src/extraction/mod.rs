@@ -6,9 +6,11 @@ mod links;
 mod names;
 #[cfg(test)]
 mod opening_tests;
+mod output_plan;
 #[cfg(test)]
 pub(crate) mod password_tests;
 mod plan;
+pub use output_plan::{OutputItem, OutputPlan, OutputRules, WriteMode};
 #[cfg(test)]
 mod sevenzip_password_tests;
 #[cfg(test)]
@@ -524,22 +526,33 @@ impl Archive {
 
     pub(crate) fn extraction_job_with_names(
         &self,
-        mut options: Options,
+        options: Options,
         cancel: &Cancellation,
         fixed_names: bool,
     ) -> Result<Job, &'static str> {
+        self.extraction_with_rules(options, cancel, fixed_names, &OutputRules::default())
+    }
+    pub(crate) fn extraction_with_rules(
+        &self,
+        mut options: Options,
+        cancel: &Cancellation,
+        fixed_names: bool,
+        rules: &OutputRules,
+    ) -> Result<Job, &'static str> {
+        rules.apply(&mut options)?;
+
         if self.disk.is_some() {
             options.selected = self.resolve_query_selectors(&options.selected, cancel)?;
             return self
                 .task_view(&options.selected, options.all, &options.directory, cancel)?
-                .extraction_job_with_names(options, cancel, fixed_names);
+                .extraction_with_rules(options, cancel, fixed_names, rules);
         }
         if self.payload_subset && self.rows.iter().any(|e| e.link) {
             return Err("unsupported_link");
         }
         self.source.validate().map_err(|_| "source_changed")?;
         let source = self.source.fork().map_err(|_| "source_changed")?;
-        let planned = plan::prepare(self, &options, cancel, fixed_names)?;
+        let planned = plan::prepare_with(self, &options, cancel, fixed_names, rules)?;
         let links_pending = planned
             .iter()
             .any(|p| self.rows[p.index].link && self.rows[p.index].encrypted);
@@ -550,6 +563,7 @@ impl Archive {
             rows: Arc::clone(&self.rows),
             subset: self.payload_subset,
             planned,
+            mode: rules.mode,
             options,
             session: self.key.session.get(),
             links_pending,

@@ -2,6 +2,8 @@
 
 English | [简体中文](../zh-CN/qa/acceptance.md)
 
+**EXTRACTION-PLAN**  Compare preview and actual output paths for the full archive, implicit folders, more than 128 selected entries, extension filters, update-only, new-only, stripping and flattening. Check existing and internal collisions, blocked items, limits, unknown space, cancellation and changed targets. CLI dry runs must leave even missing directories untouched. Verify right-click Copy and Paste using only the mouse.
+
 **ARCHIVE-COPY**  Copy a multiple selection and empty folders to another tab and window by drag and clipboard. Check destination identity, frozen selectors, password prompts, merging and all four conflict policies. Verify the source stays unchanged, expired and same-file requests fail and cancellation or failed verification leaves the destination untouched.
 
 **TEXT-TOOLS**  Open GB18030, UTF-8, UTF-16 and invalid byte samples. Check strict reopen and conversion, CRLF and BOM bytes after a real archive save, unchanged output on loss, and a read-only hexadecimal view. Cover line jumps and literal matches across pages, page-local regular expressions, capture replacement, syntax highlighting without edits, JSON formatting, change review, undo and redo.

@@ -17,6 +17,9 @@ xdzip list archive.zip --json
 xdzip find archive.zip "ext:txt,md -draft" --in docs --limit 20 --json
 xdzip extract archive.zip docs/ -C output
 xdzip extract archive.zip --entry-id 3 -C output
+xdzip extract archive.zip -C output --dry-run --json
+xdzip extract archive.zip -C output --exclude-type log --strip-components 1 --new-only
+xdzip extract archive.zip -C output --flat --update-only --dry-run
 xdzip create backup.7z docs/ --level normal
 xdzip create data.iso docs/
 xdzip create portable.sfx.exe docs/ --level normal
@@ -29,6 +32,20 @@ xdzip update --yes
 xdzip update --status
 xdzip gui archive.zip
 ```
+
+**Aperçu de l’extraction**  Sans sélection, l’aperçu couvre toute l’archive. Vous pouvez choisir des fichiers et des dossiers, y compris les dossiers implicites. La limite après développement est de 100 000 entrées. L’estimation inclut les remplacements complets et exclut les frais du système de fichiers. Une valeur indisponible est indiquée comme inconnue. L’extraction revérifie la source, la destination et les conflits. Les modifications et vos choix peuvent changer les chemins finaux. Les règles personnalisées ne restaurent pas les liens.
+
+`--dry-run`  Aperçu sans écriture. Avec `--json`, consultez les actions prévues dans `data.entries` et les totaux dans `summary`.
+
+| Option | Effet |
+| --- | --- |
+| `--exclude-type log,tmp` | Exclure des extensions |
+| `--update-only` | Remplacer uniquement les fichiers existants |
+| `--new-only` | Ajouter uniquement les fichiers manquants |
+| `--strip-components 1` | Supprimer les premiers éléments du chemin |
+| `--flat` | Placer les fichiers dans un même dossier |
+
+Les chemins devenus vides sont ignorés. Le regroupement omet les dossiers vides.
 
 `--output` s’utilise avec `update --download`. L’installation gérée utilise un cache privé et vérifie l’empreinte du fichier effectivement décodé à partir du manifeste signé. Après une interruption de `setup`, l’enregistrement correspondant peut reprendre ou son fichier résiduel être supprimé.
 

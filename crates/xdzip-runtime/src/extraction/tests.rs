@@ -1112,3 +1112,139 @@ fn shell_layout_rejects_unknown_modes_and_partial_selection() {
     ));
     assert_eq!(std::fs::read_dir(&target.0).unwrap().count(), 0);
 }
+
+#[test]
+fn preview_and_execution_share_paths_filters_and_conflict_rules() {
+    let a = archive("tree.zip");
+    let cancel = Cancellation::default();
+    for mode in [WriteMode::All, WriteMode::Update, WriteMode::New] {
+        let root = Target::new();
+        let occupant = root.0.join("说明.txt");
+        std::fs::write(&occupant, b"old").unwrap();
+        let mut options = root.options();
+        options.conflict = ConflictPolicy::Rename;
+        let rules = OutputRules::parse(mode, 0, true, "*.BIN").unwrap();
+        let preview = a
+            .output_plan(options.clone(), &rules, None, &cancel)
+            .unwrap();
+        assert_eq!(preview.blocked, 0);
+        assert!(preview.conflicts > 0);
+        assert!(
+            preview
+                .items
+                .iter()
+                .any(|r| r.action == "excluded" && r.source.ends_with("data.bin"))
+        );
+        assert_eq!(std::fs::read_dir(&root.0).unwrap().count(), 1);
+        assert_eq!(std::fs::read(&occupant).unwrap(), b"old");
+        let expected = match mode {
+            WriteMode::All => "rename",
+            WriteMode::Update => "overwrite",
+            WriteMode::New => "skip",
+        };
+        assert!(
+            preview
+                .items
+                .iter()
+                .any(|r| r.source.ends_with("说明.txt") && r.action == expected)
+        );
+        let job = a
+            .extraction_with_rules(options, &cancel, false, &rules)
+            .unwrap();
+        let mut last = None;
+        run(job, 1, &Control::default(), &mut |s| last = Some(s));
+        let done = last.unwrap();
+        assert_eq!(done.status, Status::Succeeded, "{}", done.error);
+        assert_eq!(
+            std::fs::read(&occupant).unwrap() == b"old",
+            mode != WriteMode::Update
+        );
+        for item in preview
+            .items
+            .iter()
+            .filter(|i| matches!(i.action, "create" | "rename" | "overwrite"))
+        {
+            assert!(root.0.join(&item.path).is_file(), "{}", item.path);
+        }
+        assert!(!root.0.join("data.bin").exists());
+        assert!(!root.0.join("照片").exists());
+    }
+}
+#[test]
+fn preview_expands_virtual_directories_without_creating_any_output() {
+    let a = archive("tree.zip");
+    let cancel = Cancellation::default();
+    let target = Target::new();
+    let mut options = target.options();
+    options.all = false;
+    options.selected = vec![format!(
+        "d{}",
+        a.directories()
+            .unwrap()
+            .iter()
+            .find(|d| d.name == "照片")
+            .unwrap()
+            .id
+    )];
+    options.target = target.0.join("future").to_string_lossy().into_owned();
+    let mut report = a
+        .output_plan(options.clone(), &OutputRules::default(), None, &cancel)
+        .unwrap();
+    assert!(report.items.iter().any(|r| r.path == "照片" && r.directory));
+    assert!(report.items.iter().any(|r| r.path == "照片/说明.txt"));
+    report.available = None;
+    assert!(!report.insufficient());
+    report.available = Some(0);
+    assert!(report.insufficient());
+    let stripped = a
+        .output_plan(
+            options.clone(),
+            &OutputRules::parse(WriteMode::All, 1, false, "").unwrap(),
+            None,
+            &cancel,
+        )
+        .unwrap();
+    assert!(stripped.items.iter().any(|r| r.path == "说明.txt"));
+    assert_eq!(std::fs::read_dir(&target.0).unwrap().count(), 0);
+    options.selected = vec!["1".into(); 100_001];
+    assert_eq!(
+        a.output_plan(options, &OutputRules::default(), None, &cancel)
+            .unwrap_err(),
+        "invalid_options"
+    );
+    assert!(OutputRules::parse(WriteMode::All, 64, false, "").is_err());
+    assert!(OutputRules::parse(WriteMode::All, 1, true, "").is_err());
+}
+
+#[test]
+fn preview_covers_large_selection_and_rechecks_after_changes() {
+    let cancel = Cancellation::default();
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/zip/pages.zip");
+    let archive = Archive::open(&path, &cancel).unwrap();
+    let target = Target::new();
+    let mut options = target.options();
+    options.all = false;
+    options.selected = archive
+        .rows
+        .iter()
+        .take(200)
+        .map(|e| e.id.get().to_string())
+        .collect();
+    let rules = OutputRules::parse(WriteMode::New, 0, true, "").unwrap();
+    let plan = archive
+        .output_plan(options.clone(), &rules, None, &cancel)
+        .unwrap();
+    assert_eq!(plan.entries, 200);
+    assert_eq!(plan.items.len(), 200);
+    let file = target.0.join(&plan.items[0].path);
+    let job = archive
+        .extraction_with_rules(options, &cancel, false, &rules)
+        .unwrap();
+    std::fs::write(&file, b"added after preview").unwrap();
+    let mut last = None;
+    run(job, 1, &Control::default(), &mut |s| last = Some(s));
+    let done = last.unwrap();
+    assert_eq!(done.status, Status::Succeeded, "{}", done.error);
+    assert_eq!(done.skipped_files, 1);
+    assert_eq!(std::fs::read(&file).unwrap(), b"added after preview");
+}
