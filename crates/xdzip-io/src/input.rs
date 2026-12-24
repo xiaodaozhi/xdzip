@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 use unicode_normalization::UnicodeNormalization;
 use xdzip_domain::path::{archive_components, components};
+use xdzip_domain::pattern::Exclusions;
 
 /// Stable source failures; paths and OS error text never enter task diagnostics.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -25,7 +26,7 @@ pub enum InputError {
     Collision,
     /// A source admission budget was exceeded.
     Limit,
-    /// Every selected input was removed by the archive metadata policy.
+    /// Every selected input was removed by the archive input filters.
     Empty,
     /// Cooperative cancellation was observed.
     Cancelled,
@@ -97,6 +98,8 @@ pub struct InputTree {
     total_bytes: u64,
     visited: usize,
     policy: ScanPolicy,
+    rules: Exclusions,
+    protected_selections: HashSet<FileIdentity>,
 }
 fn id(dir: &Dir) -> Result<FileIdentity, InputError> {
     FileIdentity::read(&dir.try_clone().map_err(|_| InputError::Io)?.into_std_file())
@@ -246,7 +249,14 @@ impl InputTree {
         excluded: Vec<(PathBuf, FileIdentity)>,
         stop: &dyn Fn() -> bool,
     ) -> Result<Self, InputError> {
-        Self::scan_with_policy(paths, None, excluded, stop, ScanPolicy::Portable)
+        Self::scan_with_policy(
+            paths,
+            None,
+            excluded,
+            stop,
+            ScanPolicy::Portable,
+            Exclusions::default(),
+        )
     }
     /// Freeze portable archive inputs, excluding macOS metadata.
     /// Existing archives and ordinary file publication use the unfiltered scan.
@@ -255,7 +265,14 @@ impl InputTree {
         excluded: Vec<(PathBuf, FileIdentity)>,
         stop: &dyn Fn() -> bool,
     ) -> Result<Self, InputError> {
-        Self::scan_with_policy(paths, None, excluded, stop, ScanPolicy::ArchiveUpdate)
+        Self::scan_with_policy(
+            paths,
+            None,
+            excluded,
+            stop,
+            ScanPolicy::ArchiveUpdate,
+            Exclusions::default(),
+        )
     }
     /// Freeze inputs to a named archive, preserving original member names.
     pub fn scan_for_named_archive(
@@ -263,7 +280,14 @@ impl InputTree {
         excluded: Vec<(PathBuf, FileIdentity)>,
         stop: &dyn Fn() -> bool,
     ) -> Result<Self, InputError> {
-        Self::scan_with_policy(paths, None, excluded, stop, ScanPolicy::NamedArchive)
+        Self::scan_with_policy(
+            paths,
+            None,
+            excluded,
+            stop,
+            ScanPolicy::NamedArchive,
+            Exclusions::default(),
+        )
     }
     /// Recheck the confirmation-time input identities while building the archive tree.
     pub fn scan_selected_for_archive(
@@ -272,13 +296,14 @@ impl InputTree {
         excluded: Vec<(PathBuf, FileIdentity)>,
         stop: &dyn Fn() -> bool,
         named: bool,
+        rules: Exclusions,
     ) -> Result<Self, InputError> {
         let policy = if named {
             ScanPolicy::NamedArchive
         } else {
             ScanPolicy::ArchiveUpdate
         };
-        Self::scan_with_policy(paths, selection, excluded, stop, policy)
+        Self::scan_with_policy(paths, selection, excluded, stop, policy, rules)
     }
     fn scan_with_policy(
         paths: &[PathBuf],
@@ -286,6 +311,7 @@ impl InputTree {
         excluded: Vec<(PathBuf, FileIdentity)>,
         stop: &dyn Fn() -> bool,
         policy: ScanPolicy,
+        rules: Exclusions,
     ) -> Result<Self, InputError> {
         if paths.is_empty() || paths.len() > 100_000 {
             return Err(InputError::Limit);
@@ -366,6 +392,8 @@ impl InputTree {
             total_bytes: 0,
             visited: 0,
             policy,
+            rules,
+            protected_selections: HashSet::new(),
         };
         let mut top_level = Vec::new();
         for (path, &(directory, identity)) in &selected {
@@ -373,7 +401,7 @@ impl InputTree {
             let Some(identity) = identity else {
                 continue;
             };
-            let mut covered = false;
+            let mut selected_root = path.as_path();
             let mut filtered = false;
             let mut filtered_on_walk = false;
             for ancestor in path.ancestors().skip(1) {
@@ -385,11 +413,32 @@ impl InputTree {
                         .iter()
                         .any(|(excluded, _)| excluded == ancestor);
                 if let Some(&(true, ancestor_identity)) = selected.get(ancestor) {
-                    covered = true;
+                    selected_root = ancestor;
                     filtered = filtered_on_walk || ancestor_identity.is_none();
                 }
             }
-            if covered {
+            // Use the same archive path as the recursive walk. Selecting a child
+            // separately must never reintroduce it below an excluded directory.
+            if !tree.rules.is_empty() {
+                let base = selected_root.parent().ok_or(InputError::Name)?;
+                let relative = path.strip_prefix(base).map_err(|_| InputError::Name)?;
+                if relative
+                    .ancestors()
+                    .take_while(|p| !p.as_os_str().is_empty())
+                    .any(|p| {
+                        p.to_str().is_some_and(|s| {
+                            tree.rules.matches(
+                                &s.replace(std::path::MAIN_SEPARATOR, "/"),
+                                p != relative || directory,
+                            )
+                        })
+                    })
+                {
+                    tree.protected_selections.insert(identity);
+                    continue;
+                }
+            }
+            if selected_root != path {
                 if !filtered {
                     let name = path
                         .file_name()
@@ -458,7 +507,8 @@ impl InputTree {
     }
     /// Whether a publication candidate has one of the frozen source identities.
     pub fn contains_identity(&self, identity: FileIdentity) -> bool {
-        self.entries.iter().any(|e| e.version.identity == identity)
+        self.protected_selections.contains(&identity)
+            || self.entries.iter().any(|e| e.version.identity == identity)
     }
     fn open_dir(&self, root: usize, relative: &Path) -> Result<Dir, InputError> {
         let mut dir = self.roots[root]
@@ -492,7 +542,11 @@ impl InputTree {
         stop: &dyn Fn() -> bool,
     ) -> Result<(Vec<Child>, bool, PathBuf), InputError> {
         let mut children = Vec::new();
-        let mut filtered_metadata = false;
+        let mut filtered = false;
+        let archive_dir = relative
+            .to_str()
+            .ok_or(InputError::Name)?
+            .replace(std::path::MAIN_SEPARATOR, "/");
         let absolute = self.roots[root]
             .path
             .join(relative)
@@ -503,9 +557,9 @@ impl InputTree {
         if id(&resolved)? != id(dir)? || id(&self.open_dir(root, relative)?)? != id(dir)? {
             return Err(InputError::Changed);
         }
-        for item in dir.entries().map_err(|_| InputError::Io)? {
+        for (index, item) in dir.entries().map_err(|_| InputError::Io)?.enumerate() {
             check(stop)?;
-            if children.len() >= 100_000 {
+            if children.len() >= 100_000 || (!self.rules.is_empty() && index >= 100_000) {
                 return Err(InputError::Limit);
             }
             let name = item.map_err(|_| InputError::Io)?.file_name();
@@ -533,8 +587,13 @@ impl InputTree {
                     return Err(InputError::Unsafe);
                 }
             }
-            if Self::ignores_metadata(self.policy, std::ffi::OsStr::new(&name), m.is_dir()) {
-                filtered_metadata = true;
+            if Self::ignores_metadata(self.policy, std::ffi::OsStr::new(&name), m.is_dir())
+                || (!self.rules.is_empty()
+                    && self
+                        .rules
+                        .matches(&format!("{archive_dir}/{name}"), m.is_dir()))
+            {
+                filtered = true;
                 continue;
             }
             let identity = if m.is_dir() {
@@ -551,7 +610,7 @@ impl InputTree {
             });
         }
         children.sort_by(|a, b| a.name.cmp(&b.name));
-        Ok((children, filtered_metadata, absolute))
+        Ok((children, filtered, absolute))
     }
     fn visit(
         &mut self,
@@ -627,8 +686,7 @@ impl InputTree {
             if identity != expected {
                 return Err(InputError::Changed);
             }
-            let (children, filtered_metadata, absolute) =
-                self.children(root, &relative, &dir, stop)?;
+            let (children, filtered, absolute) = self.children(root, &relative, &dir, stop)?;
             if let Some(selected) = self.overlapping.remove(&absolute) {
                 verify_selected_children(&dir, &children, selected, stop)?;
             }
@@ -641,8 +699,8 @@ impl InputTree {
                 children: children.clone(),
             });
             // Keep truly empty directories. A directory made empty only by
-            // metadata filtering is pruned, including its now-empty ancestors.
-            let mut retained = children.is_empty() && !filtered_metadata;
+            // input filtering is pruned, including its now-empty ancestors.
+            let mut retained = children.is_empty() && !filtered;
             for child in children {
                 retained |= self.visit(
                     root,

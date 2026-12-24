@@ -18,13 +18,17 @@ Encoding writes only private staging files and enters the final conflict guard a
 
 The name-conflict window retains its established logical width and shared footer. Titles and protection text wrap within available body width; accessibility font sizes must not enlarge the layout minimum width and cause horizontal clipping. An overheight body scrolls while decision buttons remain reachable.
 
+## Presets and exclusions
+
+Only creation uses custom rules. Matching is case-sensitive. A name applies at any depth, a trailing `/` selects folders and paths start at the selected root name. `?` matches one character, `*` stays within one component and `**` spans zero or more components. Scanning and revalidation share the rules. Excluded subtrees and folders emptied by filtering are omitted. Up to 64 rules, 256 UTF-8 bytes each, 4096 bytes total.
+
 <a id="macos-元数据输入过滤"></a>
 
 ## macOS metadata input filtering
 
 ZIP, AES-256 ZIP, numbered ZIP volumes, TAR, TAR.GZ creation, and addition to regular archives share Rust `InputTree` policy. On every host platform, exact case-sensitive leaf-name matches exclude regular files `.DS_Store` and entire directory subtrees `__MACOSX` and `_MACOSX` at all levels, including explicitly selected roots and recursive traversal. This does not expand to `._*`, hidden files, or prefix wildcards. Regular files named `_MACOSX`/`__MACOSX` remain inputs. Descendants of explicitly selected excluded directories are not re-added by duplicate selection. Selected/discovered links, reparse points, and special objects retain existing no-follow rejection and gain no read authority from filtering.
 
-Filtering applies only to this archive's inputs; host originals are not deleted or modified, and existing archive records are not cleaned. Directories made empty solely by metadata filtering and their empty ancestors are not written. Truly empty directories and zero-byte regular files remain. If no effective entries remain, fail with `empty_input` before encoding or conflict prompts. The existing result window displays “No files or folders remain to compress after excluding macOS metadata.” Do not publish a new archive or modify an existing one. Selection summaries remain bounded metadata previews; background task scanning determines final effective content without recursive GUI scanning.
+Filtering applies only to this archive's inputs; host originals are not deleted or modified, and existing archive records are not cleaned. Directories made empty solely by metadata filtering and their empty ancestors are not written. Truly empty directories and zero-byte regular files remain. If no effective entries remain, fail with `empty_input` before encoding or conflict prompts. The existing result window displays “No files or folders remain to archive after exclusions.” Do not publish a new archive or modify an existing one. Selection summaries remain bounded metadata previews; background task scanning determines final effective content without recursive GUI scanning.
 
 Use the same filtering for frozen membership and before-save revalidation. Metadata content or presence changes do not fail effective inputs, but changes to ordinary entries and ordinary children of pruned directories still trigger source changes. Scan budgets also constrain ordinary directories eventually pruned; filtering cannot bypass entry/name budgets. Extraction, temporary opening, internal moves, and macOS file-promise publication do not apply new-input filtering. Ordinary `InputTree::scan` retains all content.
 

@@ -13,6 +13,12 @@
 
 <a name="xdzip-add-replace-or-move-files"></a>
 
+## Ajustes y exclusiones
+
+En las opciones de compresión, elige **Gestionar**, escribe un nombre y guarda. Tras reiniciar puedes elegir el ajuste, actualizarlo con el mismo nombre o borrarlo. Incluye formato, nivel, tamaño de volumen, opciones de cifrado, compresión sólida, nombre automático y exclusiones. Elige un nombre manual o el del primer elemento con o sin fecha. Introduce la contraseña cada vez. No se guardan contraseñas, rutas de entrada, destinos ni nombres de salida concretos.
+
+Separa las reglas con punto y coma, por ejemplo `*.tmp; cache/; **/build/*.o`. Comprueba el contenido en el archivo creado. XDZip no lee `.gitignore`.
+
 ## Añadir, sustituir o mover archivos
 
 Abre un archivo ZIP/ZIPX, 7z, LHA/LZH, TAR o TAR comprimido compatible y ve a la carpeta de destino dentro de él. Arrastra archivos o carpetas locales a la lista o cuadrícula, revisa la selección y confirma la adición. Una ruta idéntica detiene la adición y conserva el archivo original. Para mover una entrada existente, arrástrala a otra carpeta del mismo archivo comprimido y confirma. Si la arrastras fuera de la ventana, exportas una copia. [Arrastrar y soltar según la plataforma](../engineering/archive-transfers.md)

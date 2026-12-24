@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import Xdzip.Settings 1.0
 import "ArchiveFormats.js" as ArchiveFormats
 
 OperationWindow {
@@ -34,6 +35,76 @@ OperationWindow {
     readonly property bool supportsPasswordAndVolumes: selectedFormat.encryption.length > 0 && selectedFormat.volumes.length > 0
     readonly property string formatExtension: selectedFormat.suffix
     readonly property bool inputsValid: inputs.length > 0 && (selectedFormat.container !== "single-file" || (inputs.length === 1 && !inputs[0].directory))
+    property bool managingPresets: false
+    property string presetError: ""
+    readonly property var presets: AppSettings.creationPresets
+    readonly property var namingModes: ["manual", "source", "dated"]
+    readonly property var volumeSizes: [0, 3000000, 4000000, 5000000, 10000000, 20000000, 25000000, 100000000, 300000000, 650000000, 700000000, 4000000000, 4700000000]
+    readonly property bool rulesValid: !exclusions.text.length || controller.validCreationExclusions(exclusions.text)
+    readonly property string presetLabel: presetName.text.trim()
+    readonly property bool existingPreset: presets.some(p => p.label === presetLabel)
+    readonly property string firstInput: inputs.length > 0 ? inputs[0].name : ""
+    onFirstInputChanged: updateName()
+    function updateName() {
+        if (!naming || !fileName || naming.currentIndex <= 0) return;
+        const source = firstInput || nameStem(qsTrId("ui.58ca935c9fbf"));
+        const stem = firstInput && !inputs[0].directory && source.lastIndexOf(".") > 0
+            ? source.slice(0, source.lastIndexOf(".")) : source;
+        fileName.text = stem + (naming.currentIndex === 2 ? "-" + Qt.formatDate(new Date(), "yyyy-MM-dd") : "") + formatExtension;
+    }
+    function applyPreset(index: int) {
+        const p = presets[index - 1];
+        presetError = "";
+        presetName.text = p ? p.label : "";
+        const format = formatIndex(p ? p.formatId : "zip");
+        const choice = formatChoices[format];
+        if (!choice || (p && (!controller.validCreationExclusions(p.exclusions)
+                || (p.encrypt && !choice.encryption.length)
+                || (p.volumeBytes && !choice.volumes.length)
+                || ((p.encryptHeaders || p.solid) && choice.id !== "7z")))) {
+            presetError = qsTrId("create.unavailablePreset");
+            presetChoice.currentIndex = 0;
+            return;
+        }
+        password.text = "";
+        formatGroup.currentIndex = format;
+        level.currentIndex = p ? (p.level === 0 && hasStoreMethod ? 0 : levelValues.lastIndexOf(p.level)) : defaultLevelIndex;
+        if (level.currentIndex < 0) level.currentIndex = defaultLevelIndex;
+        const bytes = p && supportsPasswordAndVolumes ? p.volumeBytes : 0;
+        const sizeIndex = volumeSizes.indexOf(bytes);
+        volume.currentIndex = sizeIndex >= 0 ? sizeIndex : 13;
+        volumeUnit.currentIndex = 2;
+        if (sizeIndex < 0) {
+            const units = [1, 1000, 1000000, 1000000000];
+            let unit = 3;
+            while (unit > 0 && bytes % units[unit] !== 0) --unit;
+            volumeUnit.currentIndex = unit;
+            volume.editText = String(bytes / units[unit]);
+        }
+        usePassword.checked = !!p && supportsPasswordAndVolumes && p.encrypt;
+        encryptHeader.checked = !!p && sevenZip && usePassword.checked && p.encryptHeaders;
+        solid.checked = !!p && sevenZip && p.solid;
+        exclusions.text = p ? p.exclusions : "";
+        naming.currentIndex = p ? namingModes.indexOf(p.naming) : 0;
+        updateName();
+    }
+    function storePreset(remove: bool) {
+        const options = remove ? {} : {
+            formatId, level: hasStoreMethod && level.currentIndex === 0 ? 0 : levelValues[level.currentIndex],
+            volumeBytes, encrypt: supportsPasswordAndVolumes && usePassword.checked,
+            encryptHeaders: sevenZip && usePassword.checked && encryptHeader.checked,
+            solid: sevenZip && solid.checked, naming: namingModes[naming.currentIndex],
+            exclusions: exclusions.text.trim()
+        };
+        if (!AppSettings.setCreationPreset(presetLabel, options)) {
+            presetError = qsTrId("create.presetFailure");
+            return;
+        }
+        presetError = "";
+        presetChoice.currentIndex = remove ? 0 : 1;
+        presetName.text = remove ? "" : presetLabel;
+        managingPresets = false;
+    }
     function formatIndex(id: string): int {
         return formatChoices.findIndex(choice => choice.id === id);
     }
@@ -46,7 +117,7 @@ OperationWindow {
     readonly property real volumeBytes: {
         if (!supportsPasswordAndVolumes) return 0;
         if (volume.currentIndex !== 13)
-            return [0, 3000000, 4000000, 5000000, 10000000, 20000000, 25000000, 100000000, 300000000, 650000000, 700000000, 4000000000, 4700000000][volume.currentIndex];
+            return volumeSizes[volume.currentIndex];
         if (!/^[0-9]+$/.test(volume.editText)) return -1;
         const bytes = Number(volume.editText) * [1, 1000, 1000000, 1000000000][volumeUnit.currentIndex];
         return Number.isSafeInteger(bytes) && bytes > 0 && bytes <= 25769803776 ? bytes : -1;
@@ -55,7 +126,7 @@ OperationWindow {
         try { return unescape(encodeURIComponent(text)).length; } catch (_) { return -1; }
     }
     readonly property bool passwordValid: !supportsPasswordAndVolumes || !usePassword.checked || (passwordBytes(password.text) > 0 && passwordBytes(password.text) <= 128 && !/[\x00-\x1f\x7f-\x9f]/.test(password.text))
-    readonly property bool optionsValid: volumeBytes >= 0 && passwordValid
+    readonly property bool optionsValid: volumeBytes >= 0 && passwordValid && rulesValid
     readonly property real minimumFormatWidth: Math.ceil(formatTextMetrics.advanceWidth) + formatGroup.leftPadding + formatGroup.rightPadding
     // The grid's own width changes while it rearranges its labels.
     readonly property real optionLabelMaximumWidth: Math.max(0, optionsContent.width - minimumFormatWidth - optionsGrid.columnSpacing)
@@ -78,16 +149,11 @@ OperationWindow {
         controller.clearCreationError();
         controller.invalidateCreationTarget();
         inputs = [];
-        formatGroup.currentIndex = formatIndex("zip");
+        managingPresets = false;
+        presetChoice.currentIndex = 0;
+        applyPreset(0);
         fileName.text = qsTrId("ui.58ca935c9fbf");
         target.setPath(initialTarget);
-        level.currentIndex = 2;
-        volume.currentIndex = 0;
-        volumeUnit.currentIndex = 2;
-        usePassword.checked = false;
-        solid.checked = false;
-        encryptHeader.checked = false;
-        password.text = "";
         present();
         controller.checkCreationTarget(target.text);
     }
@@ -160,6 +226,7 @@ OperationWindow {
                             OperationField {
                                 id: fileName
                                 objectName: "createName"
+                                onTextEdited: naming.currentIndex = 0
                                 font.family: Theme.userDataFontFamily
                                 Layout.fillWidth: true
                                 density: root.density
@@ -220,12 +287,73 @@ OperationWindow {
                             anchors.fill: parent
                             anchors.margins: Theme.operationCreateCardInset
                             spacing: 8
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: optionsGrid.columnSpacing
+                                Text {
+                                    objectName: "createOptionsHeading"
+                                    text: qsTrId("ui.28c4470de92d")
+                                    font.pixelSize: Theme.operationCreateBodySize
+                                    font.bold: true
+                                    color: Theme.text
+                                    Layout.maximumWidth: optionsContent.width * 0.4
+                                    wrapMode: Text.Wrap
+                                }
+                                OperationSelect {
+                                    id: presetChoice
+                                    objectName: "createPreset"
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    density: root.density
+                                    implicitHeight: formatGroup.implicitHeight
+                                    Accessible.name: qsTrId("create.preset")
+                                    optionFonts: [""].concat(root.presets.map(() => Theme.userDataFontFamily))
+                                    model: [qsTrId("create.preset")].concat(root.presets.map(p => p.label))
+                                    onActivated: index => root.applyPreset(index)
+                                }
+                                OperationButton {
+                                    objectName: "createManagePresets"
+                                    text: root.managingPresets ? qsTrId("create.collapse") : qsTrId("create.manage")
+                                    onClicked: root.managingPresets = !root.managingPresets
+                                }
+                            }
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 8
+                                visible: root.managingPresets
+                                OperationField {
+                                    id: presetName
+                                    objectName: "createPresetName"
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    density: root.density
+                                    implicitHeight: formatGroup.implicitHeight
+                                    maximumLength: 48
+                                    placeholderText: qsTrId("create.presetName")
+                                    Accessible.name: placeholderText
+                                    onTextEdited: root.presetError = ""
+                                }
+                                OperationButton {
+                                    objectName: "createDeletePreset"
+                                    visible: root.existingPreset
+                                    text: qsTrId("create.deletePreset")
+                                    dangerous: true
+                                    onClicked: root.storePreset(true)
+                                }
+                                OperationButton {
+                                    objectName: "createSavePreset"
+                                    text: root.existingPreset ? qsTrId("create.updatePreset") : qsTrId("create.savePreset")
+                                    enabled: root.presetLabel.length > 0 && root.rulesValid && root.volumeBytes >= 0
+                                    onClicked: root.storePreset(false)
+                                }
+                            }
                             Text {
-                                objectName: "createOptionsHeading"
-                                text: qsTrId("ui.28c4470de92d")
-                                font.pixelSize: Theme.operationCreateBodySize
-                                font.bold: true
-                                color: Theme.text
+                                Layout.fillWidth: true
+                                visible: root.managingPresets || root.presetError.length > 0
+                                text: root.presetError || qsTrId("create.presetHint")
+                                wrapMode: Text.Wrap
+                                font.pixelSize: Theme.operationCreateNoteSize
+                                color: root.presetError ? Theme.menuDanger : Theme.textSecondary
                             }
                             GridLayout {
                                 id: optionsGrid
@@ -300,7 +428,12 @@ OperationWindow {
                                         model: [qsTrId("ui.13fa566b385e"), "3MB", "4MB", "5MB", "10MB", "20MB", "25MB (Gmail)", "100MB", "300MB", "650MB (CD)", "700MB (CD)", "4GB (FAT32)", "4.7GB (DVE)", qsTrId("ui.4eafa9e925b3")]
                                         editable: currentIndex === 13
                                         numericOnly: true
-                                        onCurrentIndexChanged: if (currentIndex === 13) Qt.callLater(function () { volume.editText = ""; });
+                                        // ComboBox copies the custom option label after the index changes.
+                                        // A preset may already have filled in a numeric size by then.
+                                        onCurrentIndexChanged: if (currentIndex === 13) Qt.callLater(function () {
+                                            if (volume.currentIndex === 13 && volume.editText === volume.textAt(13))
+                                                volume.editText = "";
+                                        })
                                     }
                                     OperationSelect {
                                         id: volumeUnit
@@ -313,6 +446,47 @@ OperationWindow {
                                         model: [qsTrId("ui.b1c5e73e1471"), "KB", "MB", "GB"]
                                     }
                                 }
+                                Text {
+                                    Layout.maximumWidth: root.optionLabelMaximumWidth
+                                    text: qsTrId("create.naming")
+                                    wrapMode: Text.Wrap
+                                    font.pixelSize: Theme.operationCreateBodySize
+                                    color: Theme.text
+                                }
+                                OperationSelect {
+                                    id: naming
+                                    objectName: "createNaming"
+                                    Layout.fillWidth: true
+                                    density: root.density
+                                    implicitHeight: formatGroup.implicitHeight
+                                    Accessible.name: qsTrId("create.naming")
+                                    model: [qsTrId("create.manualName"), qsTrId("create.sourceName"), qsTrId("create.datedName")]
+                                    onActivated: root.updateName()
+                                }
+                                Text {
+                                    Layout.maximumWidth: root.optionLabelMaximumWidth
+                                    text: qsTrId("create.exclude")
+                                    wrapMode: Text.Wrap
+                                    font.pixelSize: Theme.operationCreateBodySize
+                                    color: Theme.text
+                                }
+                                OperationField {
+                                    id: exclusions
+                                    objectName: "createExclusions"
+                                    Layout.fillWidth: true
+                                    density: root.density
+                                    implicitHeight: formatGroup.implicitHeight
+                                    Accessible.name: qsTrId("create.exclude")
+                                    placeholderText: "*.tmp; cache/; **/build/*.o"
+                                }
+                            }
+                            Text {
+                                Layout.fillWidth: true
+                                visible: exclusions.activeFocus || exclusions.text.length > 0 || root.managingPresets
+                                text: root.rulesValid ? qsTrId("create.rulesHint") : qsTrId("create.invalidRules")
+                                wrapMode: Text.Wrap
+                                font.pixelSize: Theme.operationCreateNoteSize
+                                color: root.rulesValid ? Theme.textSecondary : Theme.menuDanger
                             }
                             Text {
                                 Layout.fillWidth: true
@@ -397,7 +571,7 @@ OperationWindow {
                 onClicked: {
                     const method = root.hasStoreMethod && (root.compressedMethod === 0 || level.currentIndex === 0) ? 0 : root.compressedMethod;
                     root.submitting();
-                    root.controller.startCreation(root.inputs.map(item => item.path), target.text, fileName.text.trim(), method, root.levelValues[level.currentIndex], root.volumeBytes, root.supportsPasswordAndVolumes && usePassword.checked ? password.text : "", root.sevenZip && solid.checked, root.sevenZip && usePassword.checked && encryptHeader.checked);
+                    root.controller.startCreation(root.inputs.map(item => item.path), target.text, fileName.text.trim(), method, root.levelValues[level.currentIndex], root.volumeBytes, root.supportsPasswordAndVolumes && usePassword.checked ? password.text : "", root.sevenZip && solid.checked, root.sevenZip && usePassword.checked && encryptHeader.checked, exclusions.text);
                     password.text = "";
                 }
             }

@@ -58,6 +58,12 @@ extract 預設輸出到目前目錄，`-C` 指定缺失目錄時，從最近已�
 
 `create` 按輸出[字尾](format-registry.md)選擇建立配置，要求目標父目錄已經存在。`--level store|fast|normal|best` 按所選配置校驗。普通 TAR 和 ISO 可省略級別，或顯式使用 `store`。LHA（`.lzh` 或 `.lha`）的 `fast`、`normal`、`best` 對應 LH5 的 1、6、9 級。ZIP 和 7z 支援 `--encrypt`、`--volume-size`。7z 還可按配置使用 `--encrypt-names`、`--solid`。分卷大小接受正整數字節數，或帶 `KiB`、`MiB`、`GiB` 字尾的值。不適用於所選配置的引數會在寫入前被拒絕。
 
+每條[建立排除規則](zip-creation.md)使用一個 `--exclude`。以引號包住模式避免命令列提前展開。無效規則傳回 `invalid_exclusion`。
+
+```sh
+xdzip create project.zip project --exclude "*.tmp" --exclude "cache/" --json
+```
+
 密碼只透過終端隱藏輸入或 `--password-stdin` 的一行 UTF-8 輸入傳遞，移除行結束符但不裁剪密碼本身。建立互動加密包時確認兩次。拒絕明文密碼引數，不讀取密碼環境變數，不寫設定或日誌。密碼長度與歸零規則沿用[密碼契約](password-extraction.md)和[建立契約](zip-creation.md)。
 
 `add` 提交宿主更新，預設寫入包內根目錄。`--into` 按包內相對名稱選擇已有的安全目錄。包內路徑完全重名時，新增會回報錯誤。包內移動是桌面操作。CLI 複用[歸檔修改](archive-transfers.md)的格式與記錄限制，以及輸入保護、臨時重建和最終替換流程。`test` 檢查整包，不寫出歸檔條目。檢查成功後，JSON 的 `data.check_kind` 報告實際檢查強度，見[完整性檢查](archive-checking.md)。

@@ -1,6 +1,7 @@
 //! Metadata-only matching shared by in-memory and borrowed disk records.
 use std::borrow::Cow;
 use xdzip_codec_api::{Entry, ScanError, time::Calendar};
+use xdzip_domain::pattern::glob;
 
 pub(crate) struct Metadata<'a> {
     pub name: &'a str,
@@ -132,36 +133,6 @@ fn term(token: &str) -> Option<Term> {
         _ if token.contains(['*', '?']) => Term::Glob(token.into()),
         _ => Term::Contains(token.into()),
     })
-}
-
-// Advance the most recent star only. No recursion or exponential branching.
-// '?' consumes a Unicode scalar, not one byte of a UTF-8 file name.
-fn glob(mut pattern: &str, mut name: &str) -> bool {
-    let mut restart = None;
-    while let Some(c) = name.chars().next() {
-        match pattern.chars().next() {
-            Some('*') => {
-                pattern = &pattern[1..];
-                restart = Some((pattern, name));
-            }
-            Some(p) if p == '?' || p == c => {
-                pattern = &pattern[p.len_utf8()..];
-                name = &name[c.len_utf8()..];
-            }
-            _ => {
-                let Some((suffix, old)) = restart else {
-                    return false;
-                };
-                let Some(first) = old.chars().next() else {
-                    return false;
-                };
-                name = &old[first.len_utf8()..];
-                pattern = suffix;
-                restart = Some((suffix, name));
-            }
-        }
-    }
-    pattern.trim_matches('*').is_empty()
 }
 
 impl Search {

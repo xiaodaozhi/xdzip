@@ -54,6 +54,12 @@ extract usa por padrão o diretório atual. Se `-C` indicar um diretório ausent
 
 `create` escolhe o perfil pelo [sufixo](format-registry.md) de saída e exige que o diretório pai exista. `--level store|fast|normal|best` é validado contra o perfil selecionado. Para TAR simples e ISO, omita o nível ou escolha `store`. LHA (`.lzh` ou `.lha`) usa níveis LH5 1, 6 e 9 para `fast`, `normal` e `best`. ZIP e 7z aceitam `--encrypt` e `--volume-size`; 7z também aceita `--encrypt-names` e `--solid` conforme seu perfil. Tamanhos de volume aceitam bytes inteiros positivos ou sufixos `KiB`, `MiB` e `GiB`. Argumentos não suportados pelo perfil falham antes da escrita.
 
+Repita `--exclude` para cada [regra de exclusão](zip-creation.md). Use aspas para evitar a expansão pelo shell. Regras inválidas retornam `invalid_exclusion`.
+
+```sh
+xdzip create project.zip project --exclude "*.tmp" --exclude "cache/" --json
+```
+
 Senhas são passadas somente por entrada oculta do terminal ou uma linha UTF-8 de `--password-stdin`; finais de linha são removidos sem aparar a senha. A criação criptografada interativa exige confirmação duas vezes. Argumentos com senha em texto simples são recusados; senhas não são lidas de variáveis de ambiente nem gravadas em configurações ou registros. Comprimento e zeragem seguem o [contrato de senhas](password-extraction.md) e o [contrato de criação](zip-creation.md).
 
 `add` envia uma atualização ao hospedeiro e usa a raiz do arquivo compactado por padrão. `--into` seleciona um diretório seguro existente pelo nome relativo ao arquivo. Um caminho idêntico no arquivo compactado interrompe a adição. Movimentações internas são uma operação do desktop. O CLI compartilha as verificações de [modificação de arquivos](archive-transfers.md) para formatos e registros elegíveis, proteção de entradas, reconstrução temporária e substituição final. `test` verifica todo o arquivo sem produzir arquivos de membros. `data.check_kind` no JSON informa a força de uma verificação concluída conforme [verificação de arquivos](archive-checking.md).

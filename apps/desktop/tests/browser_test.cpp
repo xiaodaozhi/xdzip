@@ -9481,6 +9481,130 @@ QtObject {
         sessions.confirmQuit(false);
         QTRY_VERIFY(!joined.isEmpty());
     }
+    void creationPresetRoundTrip() {
+        QTemporaryDir profile;
+        QVERIFY(profile.isValid());
+        const auto path = profile.filePath("settings.ini");
+        test_environment::ScopedVariable settingsPath("XDZIP_SETTINGS_PATH", path);
+        QVERIFY2(settingsPath.valid(), qPrintable(settingsPath.error()));
+        const auto secret = QStringLiteral("NeverPersistThisPassword702");
+        const auto label = QStringLiteral("Project 7z");
+        const auto rules = QStringLiteral("*.tmp; cache/; **/build/*.o");
+        const auto folder = profile.filePath("Source702");
+        QVERIFY(QDir().mkpath(folder));
+        for (const auto &name : {"kept.txt", "excluded.tmp"}) {
+            QFile file(QDir(folder).filePath(name));
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            QCOMPARE(file.write("archive"), 7);
+        }
+        for (const bool restart : {false, true}) {
+            QQmlApplicationEngine engine;
+            engine.load(QUrl("qrc:/xdzip/ui/Browser.qml"));
+            QVERIFY(!engine.rootObjects().isEmpty());
+            auto *window = engine.rootObjects().first();
+            auto *create = window->findChild<QQuickWindow *>("createWindow");
+            auto *controller = window->findChild<BrowserController *>();
+            auto *prefs =
+                engine.singletonInstance<UiPreferences *>("Xdzip.Settings", "AppSettings");
+            QVERIFY(create && controller && prefs);
+            QVERIFY(QMetaObject::invokeMethod(create, "configureTarget",
+                                              Q_ARG(QString, profile.path())));
+            QVERIFY(QTest::qWaitForWindowExposed(create));
+            const auto closeCreate = qScopeGuard([create] { create->close(); });
+            auto item = [&](const char *name) { return findVisual(create->contentItem(), name); };
+            auto *preset = item("createPreset");
+            auto *format = item("createFormat");
+            auto *level = item("createLevel");
+            auto *volume = item("createVolume");
+            auto *password = item("createPassword");
+            auto *usePassword = item("createUsePassword");
+            auto *encrypt = item("createEncryptHeader");
+            auto *solid = item("createSolid");
+            auto *exclude = item("createExclusions");
+            auto *naming = item("createNaming");
+            auto *save = item("createSavePreset");
+            auto *start = item("startCreate");
+            QVERIFY(preset && format && level && volume && password && usePassword && encrypt &&
+                    solid && exclude && naming && save && start);
+            QVERIFY(QMetaObject::invokeMethod(item("createManagePresets"), "click"));
+            if (!restart) {
+                format->setProperty("currentIndex", 3);
+                level->setProperty("currentIndex", 3);
+                volume->setProperty("currentIndex", 13);
+                volume->setProperty("editText", "33");
+                QCOMPARE(create->property("volumeBytes").toLongLong(), 33000000);
+                usePassword->setProperty("checked", true);
+                password->setProperty("text", secret);
+                encrypt->setProperty("checked", true);
+                solid->setProperty("checked", true);
+                naming->setProperty("currentIndex", 1);
+                item("createPresetName")->setProperty("text", label);
+                item("createName")->setProperty("text", "Confidential702.7z");
+                exclude->setProperty("text", "../bad");
+                QVERIFY(!save->isEnabled());
+                exclude->setProperty("text", rules);
+                QTRY_VERIFY(save->isEnabled());
+                QVERIFY(QMetaObject::invokeMethod(save, "click"));
+                QTRY_COMPARE(prefs->creationPresets().size(), 1);
+                auto bad = prefs->creationPresets().first().toMap();
+                bad.insert("password", secret);
+                QVERIFY(!prefs->setCreationPreset(label, bad));
+                QFile file(path);
+                QVERIFY(file.open(QIODevice::ReadOnly));
+                const auto data = file.readAll();
+                QVERIFY(!data.contains(secret.toUtf8()) && !data.contains("Confidential702") &&
+                        !data.contains(QFileInfo(profile.path()).fileName().toUtf8()));
+                continue;
+            }
+            QCOMPARE(preset->property("count").toInt(), 2);
+            QVERIFY(QMetaObject::invokeMethod(create, "addInputPaths",
+                                              Q_ARG(QVariant, QVariant(QStringList{folder})),
+                                              Q_ARG(bool, true)));
+            password->setProperty("text", "previous");
+            QVERIFY(QMetaObject::invokeMethod(preset, "activateOption", Q_ARG(QVariant, 1)));
+            QTRY_COMPARE(create->property("formatId").toString(), "7z");
+            QCOMPARE(item("createName")->property("text").toString(), "Source702.7z");
+            QCOMPARE(level->property("currentIndex").toInt(), 3);
+            QCoreApplication::processEvents();
+            QCOMPARE(create->property("volumeBytes").toLongLong(), 33000000);
+            QCOMPARE(exclude->property("text").toString(), rules);
+            QVERIFY(QMetaObject::invokeMethod(naming, "activateOption", Q_ARG(QVariant, 2)));
+            QVERIFY(
+                QRegularExpression(QStringLiteral("^Source702-[0-9]{4}-[0-9]{2}-[0-9]{2}[.]7z$"))
+                    .match(item("createName")->property("text").toString())
+                    .hasMatch());
+            QVERIFY(QMetaObject::invokeMethod(naming, "activateOption", Q_ARG(QVariant, 1)));
+            QVERIFY(usePassword->property("checked").toBool() &&
+                    encrypt->property("checked").toBool() && solid->property("checked").toBool());
+            QVERIFY(password->property("text").toString().isEmpty());
+            QVERIFY(!start->isEnabled());
+            format->setProperty("currentIndex", 1);
+            QVERIFY(!usePassword->property("checked").toBool() &&
+                    !encrypt->property("checked").toBool() && !solid->property("checked").toBool());
+            QCOMPARE(create->property("volumeBytes").toLongLong(), 0);
+            format->setProperty("currentIndex", 0);
+            QCOMPARE(item("createName")->property("text").toString(), "Source702.zip");
+            QVERIFY(QMetaObject::invokeMethod(save, "click"));
+            QCOMPARE(prefs->creationPresets().size(), 1);
+            QCOMPARE(prefs->creationPresets().first().toMap().value("formatId").toString(), "zip");
+            QVERIFY(QMetaObject::invokeMethod(item("createManagePresets"), "click"));
+            QVERIFY(QMetaObject::invokeMethod(item("createDeletePreset"), "click"));
+            QVERIFY(prefs->creationPresets().isEmpty());
+            QTRY_VERIFY(start->isEnabled());
+            QVERIFY(QMetaObject::invokeMethod(start, "click"));
+            const auto output = profile.filePath("Source702.zip");
+            QTRY_VERIFY_WITH_TIMEOUT(QFileInfo::exists(output) && !controller->busy() &&
+                                         !controller->activeTaskCount(),
+                                     10000);
+            controller->openPath(output);
+            QTRY_VERIFY(controller->ready() && !controller->busy());
+            controller->enterDirectory(0);
+            QTRY_VERIFY(!controller->busy() && controller->entries()->rowCount() == 1);
+            QCOMPARE(controller->m_model.rowAt(0)->cells[0], "kept.txt");
+        }
+        UiPreferences reloaded;
+        QVERIFY(reloaded.creationPresets().isEmpty());
+    }
     void createOptionsLayoutSettles_data() {
         QTest::addColumn<QString>("language");
         QTest::addColumn<double>("scale");
@@ -9512,12 +9636,34 @@ QtObject {
         QVERIFY(window);
         auto *create = window->findChild<QQuickWindow *>("createWindow");
         QVERIFY(create);
-        QVERIFY(QMetaObject::invokeMethod(create, "configure"));
+        QVERIFY(QMetaObject::invokeMethod(create, "configureTarget",
+                                          Q_ARG(QString, QDir::currentPath())));
         QVERIFY(QTest::qWaitForWindowExposed(create));
         QTest::qWait(100);
         auto *format = findVisual(create->contentItem(), "createFormat");
         QVERIFY(format);
         QVERIFY(format->width() >= create->property("minimumFormatWidth").toReal() - 1);
+        QVERIFY(QMetaObject::invokeMethod(findVisual(create->contentItem(), "createManagePresets"),
+                                          "click"));
+        auto *presetName = findVisual(create->contentItem(), "createPresetName");
+        auto *rules = findVisual(create->contentItem(), "createExclusions");
+        QVERIFY(presetName && rules);
+        presetName->setProperty("text", "Project");
+        rules->setProperty("text", "*.tmp; cache/; **/build/*.o");
+        QTest::qWait(100);
+        for (const auto &name : {"createPreset", "createManagePresets", "createPresetName",
+                                 "createSavePreset", "createNaming", "createExclusions"}) {
+            auto *control = findVisual(create->contentItem(), name);
+            QVERIFY(control && control->isVisible() && control->width() > 0);
+            QVERIFY(control->mapToScene(QPointF(0, 0)).x() >= 0);
+            QVERIFY(control->mapToScene(QPointF(control->width(), 0)).x() <= create->width());
+        }
+        const auto audit = qEnvironmentVariable("XDZIP_CREATION_PRESETS_AUDIT");
+        if (!audit.isEmpty()) {
+            QVERIFY(QDir().mkpath(audit));
+            QVERIFY(visual_audit::save(create, audit,
+                                       QStringLiteral("presets-") + QTest::currentDataTag()));
+        }
         create->close();
     }
     void userDataFontInRealBrowser() {
@@ -14316,9 +14462,8 @@ QtObject {
         QCOMPARE(task.value("errorCode").toString(), "empty_input");
         const auto expected =
             language == "zh-CN"
-                ? QString::fromUtf8("排除 macOS 元数据后，没有可压缩的文件或文件夹。")
-                : QStringLiteral(
-                      "No files or folders remain to archive after excluding macOS metadata.");
+                ? QString::fromUtf8("应用排除规则后，没有可压缩的文件或文件夹。")
+                : QStringLiteral("No files or folders remain to archive after exclusions.");
         QCOMPARE(task.value("error").toString(), expected);
         QCOMPARE(task.value("committedFiles").toString(), "0");
         QVERIFY(!conflict->isVisible());

@@ -222,6 +222,7 @@ impl Fixture {
         volume: u64,
     ) -> Snapshot {
         let options = creation::Options {
+            exclusions: Default::default(),
             inputs: vec![self.0.join("input").to_string_lossy().into()],
             target: self.0.join("output").to_string_lossy().into(),
             name: name.into(),

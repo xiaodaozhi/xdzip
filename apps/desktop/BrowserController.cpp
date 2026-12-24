@@ -1561,10 +1561,15 @@ void BrowserController::drainCreationUiWhenIdle() {
 void BrowserController::checkCreationTarget(const QString &path) {
     queueTargetCheck(path, true);
 }
+bool BrowserController::validCreationExclusions(const QString &text) const {
+    const auto utf8 = text.toUtf8();
+    return QString::fromUtf8(utf8) == text &&
+           xdzip::reader::valid_creation_exclusions(rust::Str(utf8.constData(), utf8.size()));
+}
 void BrowserController::startCreation(const QStringList &inputs, const QString &target,
                                       const QString &name, int method, int level,
                                       qulonglong volumeBytes, const QString &password, bool solid,
-                                      bool encryptHeaders) {
+                                      bool encryptHeaders, const QString &exclusions) {
     if (m_busy || !runtimeAvailable() || m_closing)
         return;
     const auto validText = [](const QString &value) {
@@ -1577,6 +1582,11 @@ void BrowserController::startCreation(const QStringList &inputs, const QString &
             return !validText(path);
         })) {
         m_creationError = explain("invalid_path");
+        emit extractionChanged();
+        return;
+    }
+    if (!validCreationExclusions(exclusions)) {
+        m_creationError = qtTrId("create.invalidRules");
         emit extractionChanged();
         return;
     }
@@ -1603,6 +1613,7 @@ void BrowserController::startCreation(const QStringList &inputs, const QString &
     command.encrypt = !password.isEmpty();
     command.solid = solid;
     command.encrypt_headers = encryptHeaders;
+    command.exclusions = rust::String(exclusions.toStdString());
     command.password = rust::String(password.toUtf8().toStdString());
     command.conflict = 0;
     m_creationError.clear();

@@ -74,6 +74,7 @@ mod ffi {
         selected: Vec<u64>,
         selectors: Vec<String>,
         inputs: Vec<String>,
+        exclusions: String,
         input_selection: Vec<String>,
         input_selection_error: bool,
         method: u16,
@@ -242,6 +243,7 @@ mod ffi {
         fn supports_preview_name(name: &str) -> bool;
         fn viewer_image_kind(name: &str) -> u8;
         fn valid_viewer_image(kind: u8, bytes: &[u8]) -> bool;
+        fn valid_creation_exclusions(text: &str) -> bool;
         fn valid_entry_name(name: &str) -> bool;
         fn valid_archive_comment(text: &str) -> bool;
         fn sum_declared_sizes(values: &[u64]) -> String;
@@ -352,6 +354,20 @@ pub fn metadata_limits() -> ffi::MetadataLimits {
         rows_per_batch: 128,
     }
 }
+/// The desktop editor accepts both Western and full-width separators.
+fn creation_exclusions(text: &str) -> Option<xdzip_domain::pattern::Exclusions> {
+    if text.len() > 4096 {
+        return None;
+    }
+    xdzip_domain::pattern::Exclusions::parse(
+        text.split([';', '；']).filter(|s| !s.trim().is_empty()),
+    )
+}
+
+fn valid_creation_exclusions(text: &str) -> bool {
+    creation_exclusions(text).is_some()
+}
+
 /// Syntax-only check for immediate feedback in the rename field.
 fn valid_entry_name(name: &str) -> bool {
     xdzip_runtime::updating::valid_entry_name(name)
@@ -641,6 +657,9 @@ impl CommandClient {
             },
             ffi::CommandKind::InspectInputs => Command::InspectInputs(command.inputs),
             ffi::CommandKind::Create => {
+                let Some(exclusions) = creation_exclusions(&command.exclusions) else {
+                    return admission(Err(Rejection::Invalid));
+                };
                 let Some(conflict) =
                     xdzip_runtime::extraction::ConflictPolicy::from_code(command.conflict)
                 else {
@@ -649,6 +668,7 @@ impl CommandClient {
                 Command::Create(
                     xdzip_runtime::creation::Options {
                         inputs: command.inputs,
+                        exclusions,
                         target: command.path,
                         name: command.text,
                         method: command.method,
@@ -1175,6 +1195,16 @@ fn task_snapshot(s: xdzip_runtime::extraction::Snapshot) -> ffi::TaskSnapshot {
 mod tests {
     use super::*;
     #[test]
+    fn creation_editor_uses_the_same_rules_for_validation_and_submission() {
+        let rules = super::creation_exclusions("  *.tmp；cache/; **/test/?.txt; ").unwrap();
+        assert!(rules.matches("dir/x.tmp", false));
+        assert!(rules.matches("cache", true));
+        assert!(rules.matches("test/例.txt", false));
+        assert!(!super::valid_creation_exclusions("../private;*.tmp"));
+        assert!(super::valid_creation_exclusions(""));
+    }
+
+    #[test]
     fn mailbox_accounts_for_converted_metadata_and_task_detail_allocations() {
         let mut event = empty_event();
         let baseline = event_mailbox_bytes(&event);
@@ -1273,6 +1303,7 @@ mod tests {
                 input_selection_error: false,
                 method: 0,
                 level: 0,
+                exclusions: String::new(),
                 volume_bytes: 0,
                 solid: false,
                 encrypt_headers: false,
@@ -1390,6 +1421,7 @@ mod tests {
             level: 6,
             volume_bytes: 0,
             solid: false,
+            exclusions: String::new(),
             encrypt_headers: false,
             encrypt: false,
             password: String::new(),

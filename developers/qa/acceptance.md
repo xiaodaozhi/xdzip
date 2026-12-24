@@ -2,6 +2,8 @@
 
 English | [简体中文](../zh-CN/qa/acceptance.md)
 
+**CREATE-PRESETS**  Save, update and delete named creation presets, reload a fresh profile and check naming, levels, custom volumes and 7z flags. Verify that no password or selected paths are stored and that switching formats clears incompatible options. Compare nested, overlapping and fully excluded inputs against actual member lists via Qt and repeatable CLI `--exclude`. Verify unchanged old outputs, invalid rules and frozen directory revalidation.
+
 SNAP-HOME: Verify the strict Snap can prepare and extract to the user's actual home directory and an existing child directory. Check that the visible private workspace is cleaned on success and that both workspace prefixes are counted after interruption.
 
 On Linux, run creation, extraction and archive editing as an ordinary account on a local filesystem. Compare actual system writes in a group-writable directory, a directory writable through a POSIX ACL, and a denied directory. Verify single files and nested directories, exact output bytes, name-conflict handling, unchanged old files on failure, workspace cleanup, and retention of the edited archive's ordinary mode, group and access ACL. Include a shared directory owned by a different account, with the archive itself owned by the editing account.

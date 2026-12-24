@@ -239,6 +239,14 @@ fn execute(name: &str, matches: &ArgMatches, interactive: bool, chinese: bool) -
             )
         }
         "create" => {
+            let exclusions = xdzip_domain::pattern::Exclusions::parse(
+                matches
+                    .get_many::<String>("exclude")
+                    .into_iter()
+                    .flatten()
+                    .map(String::as_str),
+            )
+            .ok_or_else(|| Failure::usage("invalid_exclusion"))?;
             let name_lower = archive
                 .file_name()
                 .and_then(|s| s.to_str())
@@ -332,6 +340,7 @@ fn execute(name: &str, matches: &ArgMatches, interactive: bool, chinese: bool) -
                 Command::Create(
                     creation::Options {
                         inputs,
+                        exclusions,
                         target: path_text(target)?,
                         name: filename,
                         method,

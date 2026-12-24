@@ -13,6 +13,12 @@
 
 <a name="xdzip-add-replace-or-move-files"></a>
 
+## Vorlagen und Ausschlüsse
+
+Wählen Sie in den Komprimierungsoptionen **Verwalten**, vergeben Sie einen Namen und speichern Sie die Vorlage. Nach einem Neustart können Sie sie auswählen, unter demselben Namen ändern oder löschen. Gespeichert werden Format, Stufe, Teilgröße, Verschlüsselungsoptionen, solide Komprimierung, Benennung und Ausschlüsse. Geben Sie einen Namen ein oder verwenden Sie den ersten Eintrag mit oder ohne Datum. Geben Sie das Passwort jedes Mal ein. Passwörter, Quellpfade, Zielordner und tatsächliche Dateinamen werden nicht gespeichert.
+
+Trennen Sie Regeln durch Semikolon, etwa `*.tmp; cache/; **/build/*.o`. Prüfen Sie den Inhalt im fertigen Archiv. XDZip liest keine `.gitignore`.
+
 ## Dateien hinzufügen, ersetzen oder verschieben
 
 Öffnen Sie ein geeignetes Archiv im Format ZIP/ZIPX, 7z, LHA/LZH, TAR oder komprimiertes TAR und wechseln Sie darin zum Zielordner. Ziehen Sie lokale Dateien oder Ordner auf die Liste oder das Raster und prüfen und bestätigen Sie das Hinzufügen. Ein identischer Archivpfad bricht das Hinzufügen ab und erhält das ursprüngliche Archiv. Ziehen Sie einen vorhandenen Eintrag zum Verschieben in einen anderen Ordner desselben Archivs und bestätigen Sie. Beim Ziehen aus dem Fenster wird eine Kopie exportiert. [Ziehen und Ablegen je nach Plattform](../engineering/archive-transfers.md)

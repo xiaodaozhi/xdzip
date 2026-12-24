@@ -13,6 +13,12 @@
 
 <a name="xdzip-add-replace-or-move-files"></a>
 
+## Profils et exclusions
+
+Dans les options de compression, choisissez **Gérer**, entrez un nom et enregistrez le profil. Après redémarrage, vous pouvez le sélectionner, le modifier sous le même nom ou le supprimer. Il contient le format, le niveau, la taille des volumes, les options de chiffrement, la compression solide, la règle de nommage et les exclusions. Saisissez un nom ou utilisez celui du premier élément avec ou sans date. Ressaisissez le mot de passe à chaque fois. Les mots de passe, chemins sources, destinations et noms de sortie réels sont exclus du profil.
+
+Séparez les règles par un point-virgule, par exemple `*.tmp; cache/; **/build/*.o`. Vérifiez le contenu de l’archive créée. XDZip ne lit pas `.gitignore`.
+
 ## Ajouter, remplacer ou déplacer des fichiers
 
 Ouvrez une archive ZIP/ZIPX, 7z, LHA/LZH ou TAR (avec ou sans compression) compatible et accédez au dossier de destination dans l’archive. Déposez des fichiers ou dossiers locaux sur la liste ou la grille, puis vérifiez et confirmez l’ajout. Un chemin identique interrompt l’ajout et préserve l’archive d’origine. Pour déplacer une entrée existante, faites-la glisser vers un autre dossier de la même archive et confirmez. Faire glisser un élément hors de la fenêtre exporte une copie. [Glisser-déposer selon le système](../engineering/archive-transfers.md)

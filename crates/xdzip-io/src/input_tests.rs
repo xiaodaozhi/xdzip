@@ -157,3 +157,32 @@ fn ordinary_publication_scan_keeps_all_metadata() {
         assert!(names.contains(name));
     }
 }
+
+#[test]
+fn creation_exclusions_prune_overlaps_and_recheck_effective_children() {
+    let f = Fixture::new();
+    let dir = f.0.join("project");
+    fs::create_dir_all(dir.join("docs/cache")).unwrap();
+    fs::create_dir_all(dir.join("empty")).unwrap();
+    fs::write(dir.join("docs/cache/also-selected"), b"duplicate").unwrap();
+    fs::write(dir.join("docs/temp.txt"), b"skip").unwrap();
+    fs::write(dir.join("keep.txt"), b"keep").unwrap();
+    let paths = [
+        dir.join("docs/cache/also-selected"),
+        dir.clone(),
+        dir.join("docs/temp.txt"),
+    ];
+    let rules = xdzip_domain::pattern::Exclusions::parse(["cache/", "project/docs/*.txt"]).unwrap();
+    let tree =
+        InputTree::scan_selected_for_archive(&paths, None, vec![], &|| false, true, rules).unwrap();
+    assert_eq!(
+        names(&tree),
+        BTreeSet::from(["project", "project/empty", "project/keep.txt"])
+    );
+    assert_eq!(tree.total_bytes(), 4);
+    fs::write(dir.join("docs/more.txt"), b"more").unwrap();
+    fs::remove_file(dir.join("docs/temp.txt")).unwrap();
+    tree.validate(&|| false).unwrap();
+    fs::write(dir.join("docs/new.md"), b"changed").unwrap();
+    assert_eq!(tree.validate(&|| false), Err(InputError::Changed));
+}

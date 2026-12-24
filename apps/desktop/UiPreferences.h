@@ -2,6 +2,7 @@
 #include <QImage>
 #include <QObject>
 #include <QStringList>
+#include <QVariantList>
 #include <QtQml/qqmlregistration.h>
 #include <functional>
 
@@ -30,6 +31,7 @@ class UiPreferences : public QObject {
     Q_PROPERTY(QString error READ error NOTIFY errorChanged)
     Q_PROPERTY(QString density READ density NOTIFY appearanceChanged)
     Q_PROPERTY(QString savedDensity READ savedDensity NOTIFY savedChanged)
+    Q_PROPERTY(QVariantList creationPresets READ creationPresets NOTIFY creationPresetsChanged)
     Q_PROPERTY(QStringList savedSearches READ savedSearches NOTIFY savedSearchesChanged)
     Q_PROPERTY(bool recentEnabled READ recentEnabled NOTIFY savedChanged)
     Q_PROPERTY(bool shellEnabled READ shellEnabled NOTIFY savedChanged)
@@ -47,6 +49,7 @@ class UiPreferences : public QObject {
     bool m_shellEnabled = true;
     QString m_density = QStringLiteral("standard");
     QString m_savedDensity = QStringLiteral("standard");
+    QVariantList m_creationPresets;
     QStringList m_savedSearches;
     bool m_recentEnabled = true;
     QString m_theme = QStringLiteral("system");
@@ -140,6 +143,10 @@ class UiPreferences : public QObject {
     Q_INVOKABLE bool saveDetails(const QString &theme, double textScale, const QString &language,
                                  const QString &density, bool recentEnabled, bool clearRecent,
                                  bool trayEnabled, const QString &openMode);
+    QVariantList creationPresets() const {
+        return m_creationPresets;
+    }
+    Q_INVOKABLE bool setCreationPreset(const QString &label, const QVariantMap &options);
     QStringList savedSearches() const {
         return m_savedSearches;
     }
@@ -178,6 +185,7 @@ class UiPreferences : public QObject {
     void wallpaperChanged();
     void wallpaperOptionsChanged();
     void savedChanged();
+    void creationPresetsChanged();
     void savedSearchesChanged();
     void errorChanged();
 };

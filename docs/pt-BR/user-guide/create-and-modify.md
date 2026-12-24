@@ -13,6 +13,12 @@
 
 <a name="xdzip-add-replace-or-move-files"></a>
 
+## Perfis e exclusões
+
+Nas opções de compactação, escolha **Gerenciar**, digite um nome e salve. Depois de reiniciar, você pode selecionar o perfil, atualizá-lo pelo nome ou excluí-lo. Ele guarda formato, nível, tamanho do volume, opções de criptografia, compactação sólida, regra de nome e exclusões. Digite o nome ou use o primeiro item com ou sem data. Informe a senha a cada uso. Senhas, caminhos de entrada, destinos e nomes reais de saída não são salvos.
+
+Separe as regras com ponto e vírgula, por exemplo `*.tmp; cache/; **/build/*.o`. Confira o conteúdo no arquivo criado. O XDZip não lê `.gitignore`.
+
 ## Adicionar, substituir ou mover arquivos
 
 Abra um ZIP/ZIPX, 7z, LHA/LZH, TAR ou TAR compactado compatível e acesse a pasta de destino dentro dele. Arraste arquivos ou pastas locais para a lista ou a grade, depois confira e confirme a inclusão. Um caminho idêntico interrompe a adição e preserva o arquivo compactado original. Para mover uma entrada, arraste-a para outra pasta do mesmo arquivo compactado e confirme. Arrastar para fora da janela exporta uma cópia. [Como arrastar e soltar em cada plataforma](../engineering/archive-transfers.md)

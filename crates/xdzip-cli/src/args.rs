@@ -71,6 +71,7 @@ pub fn command(chinese: bool) -> Command {
             .arg(flag("encrypt-names", "7z 文件名加密 / Encrypt 7z filenames").requires("encrypt"))
             .arg(flag("solid", "7z 固实压缩 / Solid 7z archive"))
             .arg(flag("password-stdin", "从标准输入读取密码 / Read password from stdin").requires("encrypt"))
+            .arg(value("exclude", "排除名称或包内路径，可重复 / Exclude a name or archive path glob, repeatable").action(ArgAction::Append))
             .arg(value("volume-size", "分卷字节数，可用 KiB/MiB/GiB / Volume size")))
         .subcommand(Command::new("add").visible_alias("a").about("添加文件到普通压缩包 / Add files to an ordinary archive").arg(archive()).arg(inputs()).arg(conflict().help("兼容选项，添加时包内同名路径会被拒绝 / Compatibility option; adding an existing member path is rejected")).arg(value("into", "已有包内目录 / Existing member directory").default_value("")))
         .subcommand(Command::new("test").visible_alias("t").about("测试压缩包 / Test an archive").arg(archive()).arg(filename_encoding()).arg(pea_keyfile()).arg(flag("password-stdin", "从标准输入读取密码 / Read password from stdin")))

@@ -27,6 +27,7 @@ impl Fixture {
         let name = format!("archive.{extension}");
         let path = self.0.join(&name);
         let options = creation::Options {
+            exclusions: Default::default(),
             inputs: vec![self.0.join("inputs/资料").to_string_lossy().into()],
             target: self.0.to_string_lossy().into(),
             name,
@@ -1529,6 +1530,7 @@ fn extended_archive(
             target_identity: None,
             input_selection: None,
             options: creation::Options {
+                exclusions: Default::default(),
                 inputs: vec![host.to_string_lossy().into_owned()],
                 target: fixture.0.to_string_lossy().into_owned(),
                 name: name.into(),

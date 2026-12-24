@@ -259,6 +259,7 @@ impl Fixture {
             target_identity: None,
             input_selection: None,
             options: Options {
+                exclusions: Default::default(),
                 inputs: vec![self.0.join("输入").to_string_lossy().into_owned()],
                 target: self.0.join("output").to_string_lossy().into_owned(),
                 name: "archive.zip".into(),
@@ -1912,4 +1913,48 @@ fn lzh_source_change_or_cancel_during_verification_preserves_old_destination_and
         assert_eq!(std::fs::read(path).unwrap(), b"owned old destination");
         assert_eq!(std::fs::read_dir(f.0.join("output")).unwrap().count(), 1);
     }
+}
+
+#[test]
+fn custom_exclusions_apply_before_encoding_and_conflict() {
+    let f = Fixture::new();
+    let dir = f.0.join("输入/子目录");
+    std::fs::create_dir_all(dir.join("cache")).unwrap();
+    std::fs::write(dir.join("cache/keep.txt"), b"cached").unwrap();
+    std::fs::write(dir.join("local.tmp"), b"temporary").unwrap();
+    std::fs::write(dir.join("keep.txt"), b"kept").unwrap();
+    let mut job = f.job(8);
+    job.options.exclusions =
+        xdzip_domain::pattern::Exclusions::parse(["*.tmp", "cache/", "输入/文件.txt", "empty.bin"])
+            .unwrap();
+    let result = execute(job, &Control::default(), |_| {});
+    assert_eq!(result.status, Status::Succeeded, "{}", result.error);
+    assert_eq!(result.committed_files, 1);
+    assert_eq!(result.created_directories, 3);
+    let original = std::fs::read(f.output()).unwrap();
+    let contents = archive_contents(original.clone(), Format::Zip);
+    assert_eq!(contents["输入/子目录/keep.txt"], b"kept");
+    let mut job = f.job(8);
+    job.options.exclusions = xdzip_domain::pattern::Exclusions::parse(["输入/"]).unwrap();
+    let result = execute(job, &Control::default(), |s| {
+        assert_ne!(s.status, Status::Waiting)
+    });
+    assert_eq!(result.error, "empty_input");
+    assert_eq!(result.committed_files, 0);
+    assert_eq!(std::fs::read(f.output()).unwrap(), original);
+}
+
+#[test]
+fn excluded_explicit_input_still_protects_its_output_identity() {
+    let f = Fixture::new();
+    std::fs::write(f.output(), b"previous").unwrap();
+    let mut job = f.job(8);
+    job.options
+        .inputs
+        .push(f.output().to_string_lossy().into_owned());
+    job.options.conflict = ConflictPolicy::Overwrite;
+    job.options.exclusions = xdzip_domain::pattern::Exclusions::parse(["*.zip"]).unwrap();
+    let result = execute(job, &Control::default(), |_| {});
+    assert_eq!(result.error, "protected_source");
+    assert_eq!(std::fs::read(f.output()).unwrap(), b"previous");
 }

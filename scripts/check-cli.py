@@ -18,6 +18,29 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def check_creation_exclusions(work, invoke):
+    source = work / "project"
+    nested = source / "src" / "deep"
+    cache = nested / "cache"
+    cache.mkdir(parents=True)
+    (cache / "copy.txt").write_bytes(b"excluded directory")
+    (nested / "debug.tmp").write_bytes(b"temporary")
+    (nested / "local.o").write_bytes(b"object")
+    (nested / "keep.txt").write_bytes(b"keep")
+    archive = work / "filtered.zip"
+    invoke("create", archive, source, cache / "copy.txt", "--exclude", "*.tmp",
+           "--exclude", "cache/", "--exclude", "project/**/*.o")
+    with zipfile.ZipFile(archive) as reader:
+        assert set(reader.namelist()) == {"project/", "project/src/", "project/src/deep/",
+                                           "project/src/deep/keep.txt"}
+        assert reader.read("project/src/deep/keep.txt") == b"keep"
+    old = archive.read_bytes()
+    result = invoke("create", archive, source, "--exclude", "*", "--conflict", "overwrite", code=1)
+    assert result["error_code"] == "empty_input" and archive.read_bytes() == old
+    result = invoke("create", archive, source, "--exclude", "../bad", code=2)
+    assert result["error_code"] == "invalid_exclusion" and archive.read_bytes() == old
+
+
 def check_desktop_worker(binary, worker, work, environment, source):
     """Exercise fixed deployment lookup without the ordinary worker overrides."""
     root=work/'desktop-worker-layout';root.mkdir()
@@ -163,6 +186,8 @@ def check(binary, worker, output, payload=None, install_fixture=False, default_w
             assert (requested / 'two.txt').read_bytes() == b'other data'
             record('windows_shared_target_reports_actual_output_and_creates_requested_folders')
         source = work/'输入 files';source.mkdir()
+        check_creation_exclusions(work, invoke)
+        record("creation_globs_nested_members_and_empty_input")
         (source/'你好.txt').write_bytes('归档内容\n'.encode())
         (source/'empty').mkdir()
         (source/'.DS_Store').write_bytes(b'ignored metadata')

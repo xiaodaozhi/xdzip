@@ -45,6 +45,8 @@ impl std::fmt::Debug for Password {
 pub struct Options {
     /// Selected absolute files/directories, with bounded aggregate path bytes.
     pub inputs: Vec<String>,
+    /// Validated exclusion globs for this creation only.
+    pub exclusions: xdzip_domain::pattern::Exclusions,
     /// Existing, explicitly selected output directory.
     pub target: String,
     /// Portable basename with a registered creation suffix, never a subpath.
@@ -104,6 +106,7 @@ impl Options {
             .iter()
             .map(|s| s.capacity() + std::mem::size_of::<String>())
             .sum::<usize>()
+            + self.exclusions.retained_bytes()
             + self.name.capacity()
             + self.target.capacity()
             + self.password.as_ref().map_or(0, |p| p.0.capacity())
@@ -365,6 +368,7 @@ pub(crate) fn run(job: Job, id: u64, control: &Control, publish: &mut dyn FnMut(
             excluded,
             &stopped,
             format.descriptor().container != "single-file",
+            job.options.exclusions.clone(),
         )
         .map_err(|e| e.code())?;
         stats.files = tree.entries().iter().filter(|e| !e.directory).count() as u64;

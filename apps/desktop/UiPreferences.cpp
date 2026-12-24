@@ -11,6 +11,7 @@
 #include <QImageWriter>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QJsonObject>
 #include <QLockFile>
 #include <QQmlEngine>
 #include <QSaveFile>
@@ -29,6 +30,29 @@ constexpr qint64 wallpaperByteLimit = 32 * 1024 * 1024;
 constexpr qint64 wallpaperPixelLimit = 24 * 1024 * 1024;
 constexpr int wallpaperMaximumSide = 2560;
 constexpr auto wallpaperNameKey = "XDZipOriginalName";
+
+// Keep the profile independent of the creation command. Reject unknown fields
+// (including paths and secrets) on both read and write.
+constexpr int maximumCreationPresets = 24;
+bool validCreationPreset(const QJsonObject &p) {
+    const auto label = p.value("label").toString();
+    const auto format = p.value("formatId").toString();
+    const auto naming = p.value("naming").toString();
+    const auto level = p.value("level").toInt(-1);
+    const auto volume = p.value("volumeBytes").toInteger(-1);
+    const auto rules = p.value("exclusions");
+    return p.size() == 9 && !label.isEmpty() && label.size() <= 48 && label == label.trimmed() &&
+           std::none_of(label.cbegin(), label.cend(),
+                        [](QChar c) { return c.category() == QChar::Other_Control; }) &&
+           !format.isEmpty() && format.size() <= 32 && !format.contains('/') &&
+           !format.contains('\\') &&
+           (naming == "manual" || naming == "source" || naming == "dated") &&
+           (level == 0 || level == 1 || level == 6 || level == 9) && volume >= 0 &&
+           volume <= 24LL * 1024 * 1024 * 1024 && p.value("encrypt").isBool() &&
+           p.value("solid").isBool() && p.value("encryptHeaders").isBool() &&
+           (!p.value("encryptHeaders").toBool() || p.value("encrypt").toBool()) &&
+           rules.isString() && rules.toString().toUtf8().size() <= 4096;
+}
 
 QString wallpaperPath() {
     return QFileInfo(uiSettingsPath()).dir().filePath(QStringLiteral("wallpaper.png"));
@@ -149,6 +173,19 @@ UiPreferences::UiPreferences(QObject *parent)
         m_builtinImages = settings.value("desktop/imageOpenMode").toString() != "system";
         m_shellEnabled = settings.value("desktop/shellEnabled", true).toBool();
         m_trayEnabled = settings.value("desktop/trayEnabled", true).toBool();
+        const auto presets =
+            QJsonDocument::fromJson(settings.value("creation/presets").toString().toUtf8()).array();
+        QSet<QString> labels;
+        for (const auto &value : presets) {
+            const auto preset = value.toObject();
+            const auto label = preset.value("label").toString();
+            if (!validCreationPreset(preset) || labels.contains(label))
+                continue;
+            labels.insert(label);
+            m_creationPresets.append(preset.toVariantMap());
+            if (m_creationPresets.size() == maximumCreationPresets)
+                break;
+        }
         for (const auto &filter : settings.value("search/saved").toStringList()) {
             if (!filter.trimmed().isEmpty() && filter.size() <= 256 &&
                 !filter.contains(QChar::Null) && !m_savedSearches.contains(filter))
@@ -427,6 +464,31 @@ void UiPreferences::previewDensity(const QString &density) {
     m_density = density;
     emit appearanceChanged();
 }
+bool UiPreferences::setCreationPreset(const QString &label, const QVariantMap &options) {
+    auto presets = m_creationPresets;
+    const auto removed = presets.removeIf(
+        [&](const QVariant &item) { return item.toMap().value("label").toString() == label; });
+    if (options.isEmpty()) {
+        if (!removed)
+            return false;
+    } else {
+        auto preset = QJsonObject::fromVariantMap(options);
+        preset.insert("label", label);
+        if (!validCreationPreset(preset) || presets.size() >= maximumCreationPresets)
+            return false;
+        presets.prepend(preset.toVariantMap());
+    }
+    const auto json =
+        QJsonDocument(QJsonArray::fromVariantList(presets)).toJson(QJsonDocument::Compact);
+    if (!writeProfile([&](QSettings &settings) {
+            settings.setValue("creation/presets", QString::fromUtf8(json));
+        }))
+        return false;
+    m_creationPresets = presets;
+    emit creationPresetsChanged();
+    return true;
+}
+
 bool UiPreferences::setSearchSaved(const QString &text, bool saved) {
     if (text.trimmed().isEmpty() || text.size() > 256 || text.contains(QChar::Null))
         return false;

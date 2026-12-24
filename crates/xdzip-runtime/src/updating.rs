@@ -224,6 +224,7 @@ fn initial_for(
             target_identity: None,
             input_selection: None,
             options: creation::Options {
+                exclusions: Default::default(),
                 inputs: vec![],
                 target: path.parent().unwrap_or(path).to_string_lossy().into(),
                 name: path
@@ -494,6 +495,7 @@ pub(crate) fn run(mut job: Job, id: u64, control: &Control, publish: &mut dyn Fn
                 vec![w.input_exclusion()],
                 &stopped,
                 true,
+                Default::default(),
             )
             .map_err(|e| e.code())?;
             if tree.contains_identity(authority.version().identity) {

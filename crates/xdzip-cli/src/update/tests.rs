@@ -334,6 +334,7 @@ fn native_payload_install_switches_pointer_after_validation_and_keeps_old_runtim
             "create",
             xdzip_runtime::service::Command::Create(
                 xdzip_runtime::creation::Options {
+                    exclusions: Default::default(),
                     inputs: vec![
                         bin.to_str().unwrap().into(),
                         source.join(installation::PAYLOAD).to_str().unwrap().into(),

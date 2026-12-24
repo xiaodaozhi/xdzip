@@ -54,6 +54,12 @@ extract defaults to the current directory. If `-C` names a missing directory, ob
 
 `create` chooses its profile from the output [suffix](format-registry.md) and requires the destination parent to exist. `--level store|fast|normal|best` is validated against the selected profile. Omit the level or choose `store` for plain TAR and ISO. LHA (`.lzh` or `.lha`) uses LH5 levels 1, 6 and 9 for `fast`, `normal` and `best`. ZIP and 7z support `--encrypt` and `--volume-size`; 7z also supports `--encrypt-names` and `--solid` subject to its profile. Volume sizes accept positive integer bytes or the `KiB`, `MiB` and `GiB` suffixes. Arguments unsupported by the selected profile fail before writing.
 
+Repeat `--exclude` for each [creation rule](zip-creation.md). Quote patterns to prevent shell expansion. Invalid rules return `invalid_exclusion`.
+
+```sh
+xdzip create project.zip project --exclude "*.tmp" --exclude "cache/" --json
+```
+
 Passwords are passed only through hidden terminal input or one UTF-8 line from `--password-stdin`, removing line endings without trimming the password itself. Interactive encrypted creation requires confirmation twice. Reject plaintext password arguments; do not read password environment variables or write passwords to settings or logs. Length and zeroization follow the [password contract](password-extraction.md) and [creation contract](zip-creation.md).
 
 `add` submits a host update and defaults to the archive root. `--into` selects an existing safe directory by archive-relative name. An exact matching path aborts the addition. Internal moves are a desktop operation. The CLI shares the [archive modification](archive-transfers.md) checks for eligible formats and records, input protection, temporary rebuild and final replacement. `test` checks the full archive without producing member files. JSON `data.check_kind` reports the strength of a completed check, as defined in [archive checking](archive-checking.md).

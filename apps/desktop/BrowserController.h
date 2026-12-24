@@ -404,10 +404,12 @@ class BrowserController : public QObject {
         m_creationError.clear();
         emit changed();
     }
+    Q_INVOKABLE bool validCreationExclusions(const QString &text) const;
     Q_INVOKABLE void startCreation(const QStringList &inputs, const QString &target,
                                    const QString &name, int method, int level,
                                    qulonglong volumeBytes = 0, const QString &password = QString(),
-                                   bool solid = false, bool encryptHeaders = false);
+                                   bool solid = false, bool encryptHeaders = false,
+                                   const QString &exclusions = {});
     Q_INVOKABLE void checkTarget(const QString &path, const QString &identity = {});
     Q_INVOKABLE void checkCreationTarget(const QString &path);
     Q_INVOKABLE bool targetMatches(const QString &path) const;

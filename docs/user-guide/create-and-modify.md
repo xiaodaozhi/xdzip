@@ -9,6 +9,12 @@ English | [简体中文](../zh-CN/user-guide/create-and-modify.md) | [繁體中�
 3. ZIP and 7z offer encryption and split volumes where the selected options allow them. For a data disc image, select ISO. For a self-extracting ZIP, use the Windows x64 SFX profile. Start the operation and check the task result for the files actually saved. [Passwords and volumes](passwords-and-volumes.md)
 4. If you have to cancel or retry, check the result first. An archive being built is staged before the finished result is published.
 
+## Presets and exclusions
+
+In compression options, choose **Manage**, enter a preset name and save. Pick it again after restarting, update it by name or delete it. Presets store format, level, volume size, encryption options, solid mode, naming and exclusions. Choose a manual name, the first item’s name or that name with the date. Enter the password each time. Presets omit passwords, input and destination paths and the actual output name.
+
+Separate rules with semicolons, for example `*.tmp; cache/; **/build/*.o`. Check the finished archive for the actual contents. XDZip does not read `.gitignore`.
+
 ## Add, replace or move files
 
 Open an eligible ZIP/ZIPX, 7z, LHA/LZH, TAR or compressed TAR archive and navigate to the destination folder inside it. Drop local files or folders onto the list or grid, then review and confirm the addition. An exact archive path match stops the addition and preserves the original archive. To move an existing entry, drag it to another folder inside the same archive and confirm. Dragging outside exports a copy. [Drag-and-drop behavior by platform](../engineering/archive-transfers.md)
