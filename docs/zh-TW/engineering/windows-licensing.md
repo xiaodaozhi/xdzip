@@ -40,7 +40,7 @@ CI 記錄實際 VS 產品、版本、編譯器相對位置、工具版本及 SDK
 
 新開發包不攜帶 Windows SDK 的 `d3dcompiler_47.dll`、`dxcompiler.dll` 和 `dxil.dll`，也不交付 Mesa 軟體 OpenGL 庫。歷史包中這三份檔案來自顯式 SDK 的 `Redist/D3D/x64`。[SDK REDIST 清單](https://learn.microsoft.com/en-us/legal/windows-sdk/redist)允許在有效 SDK 許可下原樣隨 Classic Windows 應用分發這些檔案，禁止隨 UWP 應用分發；xdzip 是 Classic Windows 桌面應用。歷史包原有 SDK 許可與通知及其分發條件繼續獨立處理，不因未來包移除檔案而改變。
 
-包內 `share/notices/Windows-runtime-NOTICE.txt` 雙語說明各元件許可邊界。Microsoft CRT 原始條款位於 `Microsoft-VC-runtime/license.rtf`。安裝器展示原始 CRT 協議並要求接受，隨後展示元件說明；便攜包使用者同樣需要閱讀並遵守隨包 Microsoft 條款。兩種包都保留原始許可及來源，下游再分發者應自行滿足適用資格和分發條件，不能僅憑專案 Apache-2.0 許可轉發 Microsoft 元件。
+應用程式中的 `share/notices/Windows-runtime-NOTICE.txt` 雙語說明各元件許可邊界。Microsoft CRT 原始條款位於 `Microsoft-VC-runtime/license.rtf`。安裝器展示原始 CRT 協議並要求接受，隨後展示元件說明；便攜包使用者同樣需要閱讀並遵守隨包 Microsoft 條款。兩種包都保留原始許可及來源，下游再分發者應自行滿足適用資格和分發條件，不能僅憑專案 Apache-2.0 許可轉發 Microsoft 元件。
 
 展示或附帶 SDK 原文不自動證明外部分發者和終端使用者已同意 SDK 要求的保護條款，也不能代替發行者的有效許可與責任判斷。目前安裝器的接受頁僅針對 CRT；如未來再次分發 SDK 圖形 DLL，安裝器和便攜包應分別核對適用條款及接受方式，並在對應發行記錄儲存實際證據，歷史版本見 [#135](https://github.com/xiaodaozhi/xdzip/issues/135)。
 

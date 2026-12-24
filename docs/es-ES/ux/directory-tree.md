@@ -15,15 +15,15 @@ Qt usa directamente los valores lógicos siguientes. La referencia de 1548 píxe
 El índice completo proporciona directorios explícitos e implícitos. Una hoja significa **sin subdirectorios**, no sin archivos. Si Glacier Lake contiene un subdirectorio, tiene su propia flecha de expansión, independiente de la de su padre.
 
 ```text
-Root                               ← current directory
+Root                               # current directory
 ▼ 01 Photos                     12
   ▼ Glacier Lake                 6
-    ▸ Lakeside Trail             3  ← deeper directory, not expanded
-      Snow Mountain View          3  ← files only, retains empty arrow slot
+    ▸ Lakeside Trail             3  # deeper directory, not expanded
+      Snow Mountain View          3  # files only, retains empty arrow slot
   ▸ Mountain Sunrise             4
-    Other Photos                 2  ← no subdirectories
+    Other Photos                 2  # no subdirectories
 ▸ 02 Documents                   8
-  03 Maps                        4  ← no subdirectories
+  03 Maps                        4  # no subdirectories
 ```
 
 El archivo de ejemplo contiene 12 fotos, 8 documentos, 4 mapas y 6 archivos raíz; la lista raíz muestra tres directorios y seis archivos directos sin expandir descendientes. Los descendientes de ramas contraídas también se enumeran por completo en el archivo de parámetros para no adornar las hojas con flechas falsas. El directorio vacío explícito de otra mesa es un ejemplo de estado independiente, no añadido a este ejemplo de 30 entradas.

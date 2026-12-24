@@ -15,15 +15,15 @@ Qt utilise directement les valeurs logiques ci-dessous. La référence de 1548 p
 L’index complet fournit les répertoires explicites et implicites. Une feuille signifie **sans sous-répertoires**, pas sans fichiers. Si Glacier Lake contient un sous-répertoire, il possède sa propre flèche de développement, indépendamment de celle de son parent.
 
 ```text
-Root                               ← current directory
+Root                               # current directory
 ▼ 01 Photos                     12
   ▼ Glacier Lake                 6
-    ▸ Lakeside Trail             3  ← deeper directory, not expanded
-      Snow Mountain View          3  ← files only, retains empty arrow slot
+    ▸ Lakeside Trail             3  # deeper directory, not expanded
+      Snow Mountain View          3  # files only, retains empty arrow slot
   ▸ Mountain Sunrise             4
-    Other Photos                 2  ← no subdirectories
+    Other Photos                 2  # no subdirectories
 ▸ 02 Documents                   8
-  03 Maps                        4  ← no subdirectories
+  03 Maps                        4  # no subdirectories
 ```
 
 L’archive d’exemple contient 12 photos, 8 documents, 4 cartes et 6 fichiers à la racine ; la liste racine montre trois répertoires directs et six fichiers directs sans développer les descendants. Les descendants des branches repliées figurent aussi entièrement dans le fichier de paramètres afin de ne pas décorer les feuilles de fausses flèches. Le répertoire vide explicite d’une autre planche est un exemple d’état séparé, non ajouté à cet exemple de 30 entrées.

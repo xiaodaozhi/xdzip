@@ -15,15 +15,15 @@ Qt uses the logical values below directly. The 1548-pixel reference maps to 1024
 The complete index provides explicit and implicit directories. A leaf means **no subdirectories**, not no files. If Glacier Lake contains a subdirectory it has its own expansion arrow, independent of its parent's arrow.
 
 ```text
-Root                               ← current directory
+Root                               # current directory
 ▼ 01 Photos                     12
   ▼ Glacier Lake                 6
-    ▸ Lakeside Trail             3  ← deeper directory, not expanded
-      Snow Mountain View          3  ← files only, retains empty arrow slot
+    ▸ Lakeside Trail             3  # deeper directory, not expanded
+      Snow Mountain View          3  # files only, retains empty arrow slot
   ▸ Mountain Sunrise             4
-    Other Photos                 2  ← no subdirectories
+    Other Photos                 2  # no subdirectories
 ▸ 02 Documents                   8
-  03 Maps                        4  ← no subdirectories
+  03 Maps                        4  # no subdirectories
 ```
 
 The example archive contains 12 photos, 8 documents, 4 maps and 6 root files; the root list shows three direct directories and six direct files without expanding descendants. Descendants of collapsed branches are also listed fully in the parameter file so leaves are not decorated with fake arrows. The explicit empty directory in another board is a separate state example, not added to this 30-entry example.

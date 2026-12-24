@@ -33,6 +33,7 @@
       "reason": "关闭未保存的文本时使用现有确认内容与底栏的固定尺寸和字号"
     },
     "EntryViewerWindow": {
+      "text_tools_policy": "更改预览在工具栏以标签和方向图标标明编码变化，正文分栏展示行号、增删标记和内容。设计入口为 design/hifi/entry-viewers.html?view=editor-review。在现有查看器内复用路径栏、底栏、查找栏及命令菜单。编码、跳行、只读十六进制与比较更改不创建独立窗口。保留原尺寸和高保真入口，工具可切换并支持键盘退出。",
       "image_reader_policy": "沿用查看器初始尺寸及共享状态栏、菜单和图标按钮。图片支持方向键、滚轮、缩略图、连续和双页阅读，全屏隐藏标题、路径及页脚，Esc 或双击返回。单页保持原缩放。",
       "text_submission_policy": "保存和导出已编辑文本读取当前编辑器的原始字符。Qt 无法区分的 Unicode 段落分隔符内容以只读显示，仍可按原字节导出。原有窗口尺寸、密度及设计入口适用。",
       "parent": "Window",
@@ -50,6 +51,7 @@
       "reason": "按文件内容选择独立窗口尺寸，复用主窗标题栏、可调整边框和状态栏，右侧放置文件操作按钮"
     },
     "Browser": {
+      "direction_icons_policy": "排序与展开方向使用共享图标，表头按图标实际逻辑宽度留白，键盘提示使用按键名称。保持主窗口和菜单原尺寸。",
       "nested_menu_policy": "列表和网格共用打开方式菜单，压缩文件可选择当前窗口浏览、用 xdzip 打开或用关联程序打开，沿用共享菜单行高与宽度测量。",
       "parent": "ApplicationWindow",
       "role": "main",
@@ -74,7 +76,7 @@
       "operation_overlay_policy": "Archive edits retain the file page below a transparent blocking overlay using the existing welcome opening card metrics and operation-specific text. Rename and Delete share the list and grid context menu and preserve the existing menu density.",
       "operation_overlay_design": "design/hifi/screens/main-capsule-light.png",
       "task_menu_policy": "Task rows show an operation-specific shared icon, archive filename, and shared status tag. The accessible name includes the operation, backend number, filename, and status.",
-      "reason": "主窗口独立密度与最小尺寸，胶囊标签支持按稳定身份关闭、关闭其他和关闭右侧，文件操作按钮采用固定尺寸与间距，列宽在本次运行各窗口共享，大小列排序箭头位于右对齐标题左侧，其他列位于标题右侧，均保留 6 逻辑像素间距，选框到文件图标槽的留白为 12 逻辑像素，图标、文件名和名称表头同步左移，关闭窗口清除标签并保留后台任务入口，包内移动复用文件行和树行既有密度，拖入高亮及拒绝说明见 docs/ux/main-window-components.md。CAB、ISO、UDF 只读接入沿用格式徽标及欢迎页既有字号和间距，不增加创建选项或窗口",
+      "reason": "主窗口独立密度与最小尺寸，胶囊标签支持按稳定身份关闭、关闭其他和关闭右侧，文件操作按钮采用固定尺寸与间距，列宽在本次运行各窗口共享，大小列排序箭头位于右对齐标题左侧，其他列位于标题右侧，均保留 6 逻辑像素间距，选框到文件图标槽的留白为 12 逻辑像素，图标、文件名和名称表头同步左移，关闭窗口清除标签并保留后台任务入口，移动文件复用文件行和树行既有密度，拖入高亮及拒绝说明见 docs/ux/main-window-components.md。CAB、ISO、UDF 只读接入沿用格式徽标及欢迎页既有字号和间距，不增加创建选项或窗口",
       "design": "design/hifi/screens/main-capsule-light.png",
       "content_preview_policy": "可见属性卡自动预览单个受支持的文件，悬停或键盘聚焦时显示右上角刷新图标。多选、读取、密码和失败共用原卡片。主窗口背景图模式下预览框底板取样自共同背景，已加载图片和其原主题底色在图片画幅内保留。主窗口与菜单密度沿用现有依据。"
     },
@@ -112,6 +114,7 @@
       "header_body_policy": "Header-to-body gap is 0 logical units; paragraph/card spacing stays inside the body group."
     },
     "TaskWindow": {
+      "renamed_result_policy": "原文件名和新文件名使用主题方向图标连接，两端分别折叠，保留结果行现有高度。",
       "parent": "OperationWindow",
       "role": "operation",
       "integrity_text_policy": "完整性检查的对象路径使用单行中间省略，保留完整的文本和辅助功能名称。检查结果正文使用共享说明文字字号，默认 12 个逻辑像素，随辅助字号设置缩放并允许换行。",
@@ -119,7 +122,7 @@
       "current_file_policy": "进行中的当前文件使用单行、中间省略，完整路径保留在文本数据与辅助功能名称中；相同状态和字号下路径长度不改变卡片或窗口高度。普通解压结果摘要仅显示 committedFiles 的数量；压缩结果摘要仅显示 N 个文件，普通压缩使用 outputParts，批量压缩使用成功任务数；批量解压同样按成功任务数显示 N 个文件，不拼接名称或容量。",
       "content_design": "design/hifi/screens/task-states.png",
       "batch_result_policy": "批量统计每行三列，默认显示已完成、未完成和已取消，卡片底部使用共享 OperationButton 的胶囊形展开按钮查看其余统计，按钮仅显示水平和垂直居中的箭头，展开后箭头向上，悬停说明和辅助功能名称保留展开或收起含义；切换任务时恢复折叠，同一任务更新保留展开状态；批量压缩只显示完成、未完成、已取消和未执行计数，批量压缩及批量解压的目标位置摘要均按成功任务数显示 N 个文件；批量解压将同一分卷组重复选择而跳过的文件计为“同组跳过”；压缩和解压的未完成文件及原因显示在处理明细中，任务级错误仍单独提示；处理明细列表只在相邻行之间显示分隔线，最后一项不显示底部边框。",
-      "reason": "复用既有解压进度尺寸，承载真实只读完整性检查及其密码等待和结果。临时打开任务在系统接受打开后自动隐藏，失败保留并可重试打开文件，更新归档和外部拖放沿用同一任务尺寸与独立操作类型，不把准备完成宣称为系统复制完成，包内移动沿用归档更新的校验及结果布局，保留独立移动任务标识。校验范围按归档格式说明，必要提示在可滚动正文末尾换行",
+      "reason": "复用既有解压进度尺寸，承载真实只读完整性检查及其密码等待和结果。临时打开任务在系统接受打开后自动隐藏，失败保留并可重试打开文件，更新归档和外部拖放沿用同一任务尺寸与独立操作类型，不把准备完成宣称为系统复制完成，移动文件沿用归档更新的校验及结果布局，保留独立移动任务标识。校验范围按归档格式说明，必要提示在可滚动正文末尾换行",
       "design": "design/hifi/screens/progress.png",
       "progress_design": "design/hifi/screens/task-progress-bar.png",
       "progress_policy": "The shared archive task bar uses operation.task_progress geometry. Its centered percentage follows the filled shape for light-theme ink, with one light ink color in the dark theme. An unknown total uses the centered status label. Software updates use their separate progress presentation.",
@@ -138,7 +141,7 @@
       "role": "operation",
       "lifecycle_policy": "A decision window owns one task and prompt token. Cancellation, shutdown, task switching or token expiry dismisses it; explicit reopening validates the current token.",
       "width": "Theme.operationConflictWidth",
-      "reason": "重名守卫保持 491 宽、最高 560，长标题与说明在正文内换行，禁止辅助字号撑宽内容，共享 footer 固定可达，包内添加和移动使用文件重名分支及应用到后续冲突，普通创建仍使用整包重名分支",
+      "reason": "重名守卫保持 491 宽、最高 560，长标题与说明在正文内换行，禁止辅助字号撑宽内容，共享 footer 固定可达，压缩包中的添加和移动使用文件重名分支及应用到后续冲突，普通创建仍使用整包重名分支",
       "design": "design/hifi/screens/conflict.png",
       "header_design": "design/hifi/screens/create.png",
       "header_policy": "OperationHeader: icon48, title20, subtitle13, minimum height96; shared insets, long text and larger fonts grow by measured content.",
@@ -161,7 +164,7 @@
       "design": "design/hifi/screens/preflight-light.png"
     },
     "SettingsWindow": {
-      "archive_open_mode_policy": "通用设置中，包内压缩文件沿用文本和图片的共享选择行，选项与右键打开方式一致。",
+      "archive_open_mode_policy": "通用设置依次列出打开压缩文件、打开文本文件、打开图片文件。嵌套压缩包沿用文本和图片的共享选择行，选项与右键打开方式一致。",
       "parent": "OperationWindow",
       "role": "settings",
       "placement_policy": "无 owner 的托盘设置和关于窗口首次显示时按指针所在显示器的可用区域居中；显示后尺寸变化或再次呈现不重设位置。高度按实际 QScreen 可用工作区限制，不取虚拟桌面合并高度。",
@@ -220,7 +223,7 @@
     "ArchiveEntryEditWindow": {
       "parent": "OperationConfirmationWindow",
       "role": "confirmation",
-      "reason": "包内重命名和删除复用 491 逻辑宽度、可滚动正文和固定共享 footer。重命名使用共享输入框，删除默认聚焦取消。",
+      "reason": "重命名和删除压缩包中的文件复用 491 逻辑宽度、可滚动正文和固定共享 footer。重命名使用共享输入框，删除默认聚焦取消。",
       "design": "design/hifi/screens/conflict.png",
       "design_reference_scope": "参考图仅为共享窗口基底，具体状态与交互以本登记和视觉规格为准，不视为专用状态图或验收证据。"
     },
@@ -229,8 +232,8 @@
       "role": "operation",
       "width": "Theme.operationCreateWidth",
       "input_panel_policy": "添加按钮在标题同一行右对齐。非空列表独占白底框，上下各留 2 个逻辑像素，只在相邻文件项之间显示分割线。摘要在框外，移除末项后跟随标题行。",
-      "readonly_field_policy": "归档名和包内目录直接使用添加位置卡片的内边距。两个只读字段使用共享输入框的禁用和只读填充。",
-      "reason": "以 C01 创建原稿为依据，491 逻辑宽度，图标标题与三块卡片，第三块说明完全重名时保留原归档。共享输入选择区和 footer，正文自适应并滚动，最高沿用创建窗上限，目标归档及包内目录只读。用户目录路径使用系统字体，静态根目录说明使用界面字体，尺寸沿用原规范",
+      "readonly_field_policy": "归档名和压缩包中的目录直接使用添加位置卡片的内边距。两个只读字段使用共享输入框的禁用和只读填充。",
+      "reason": "以 C01 创建原稿为依据，491 逻辑宽度，图标标题与三块卡片，第三块说明完全重名时保留原归档。共享输入选择区和 footer，正文自适应并滚动，最高沿用创建窗上限，目标归档及压缩包中的目录只读。用户目录路径使用系统字体，静态根目录说明使用界面字体，尺寸沿用原规范",
       "design": "design/hifi/screens/create.png",
       "header_design": "design/hifi/screens/create.png",
       "header_policy": "OperationHeader: icon48, title20, subtitle13, minimum height96; shared insets, long text and larger fonts grow by measured content.",

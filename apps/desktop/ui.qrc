@@ -228,6 +228,8 @@
     <file>ui/CommandTooltip.qml</file>
     <file alias="assets/light/check.png">../../design/assets/png/light/check@3x.png</file>
     <file alias="assets/dark/check.png">../../design/assets/png/dark/check@3x.png</file>
+    <file alias="assets/light/arrow-right.png">../../design/assets/png/light/arrow-right@3x.png</file>
+    <file alias="assets/dark/arrow-right.png">../../design/assets/png/dark/arrow-right@3x.png</file>
     <file alias="assets/light/chevron-right.png">../../design/assets/png/light/chevron-right@3x.png</file>
     <file alias="assets/dark/chevron-right.png">../../design/assets/png/dark/chevron-right@3x.png</file>
     <file alias="assets/light/chevron-down.png">../../design/assets/png/light/chevron-down@3x.png</file>

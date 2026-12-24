@@ -2265,8 +2265,10 @@ dependencies = [
 name = "xdzip-runtime"
 version = "0.3.14"
 dependencies = [
+ "encoding_rs",
  "flate2",
  "libc",
+ "serde_json",
  "sha2 0.10.9",
  "unicode-normalization",
  "winapi-util",

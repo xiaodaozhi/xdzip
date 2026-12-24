@@ -18,6 +18,8 @@ Die Desktop-App prüft den Eintrag, bevor sie die private Kopie öffnet. Pro Pfa
 
 Beim separaten Öffnen erhält xdzip oder das zugeordnete Programm eine geprüfte Kopie. Das äußere Archiv bleibt unverändert. Der schreibgeschützte Betrachter berücksichtigt die EXIF-Ausrichtung und lädt Nachbarseiten bei Bedarf, verschlüsselte Einträge nie vorab. Die Folge überspringt Bilder über 16 MiB. Bei mehr als 100.000 Einträgen, 4.096 geeigneten Bildern oder 1 MiB Bildpfaden öffnet sich nur das gewählte Bild.
 
+Der Editor unterstützt UTF-8 und UTF-16 mit oder ohne BOM, GB18030, Big5, Shift_JIS und Windows-1252. Er verhindert verlustbehaftetes Speichern. Über 16 MiB bleibt Text schreibgeschützt. Die einfache Suche läuft über Seitengrenzen hinweg, reguläre Ausdrücke gelten pro 512-KiB-Seite. Die JSON-Formatierung ändert nur Leerraum bei höchstens 1 MiB UTF-8-Eingabe. Die Vorschau zeigt den geänderten Bereich mit bis zu 256 Zeilen je Fassung und 512 Zeichen je Zeile. Die Hexadezimalansicht liest je 4 KiB.
+
 ## Geteilte ZIP-Archive
 
 Die Leseschicht unterstützt fortlaufende nummerierte Bytefolgen wie `name.zip.001`, `.002` sowie PKZIP-Teile wie `name.z01`, `.z02` und die abschließende `name.zip`. Jeder Teil kann als Einstieg zum Öffnen dienen. Die Teile müssen im selben Verzeichnis liegen und fortlaufend benannt sein; höchstens 1.024 Teile sind zulässig. Fehlende Teile, Links und Spezialdateien werden abgelehnt. Erweiterungen dienen nur zum Auffinden benachbarter Teile. Der tatsächliche Container wird anhand der Quellbytes erkannt und vom Backend vollständig geprüft.

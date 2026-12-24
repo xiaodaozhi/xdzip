@@ -6,13 +6,13 @@
 
 Las interfaces de referencia están descritas en [dominio y datos](../design/domain-data.md), el [puente Qt/Rust](../design/qt-rust-bridge.md), el [diseño de extensiones de formato](../design/codec-extension-sdk.md) y la [planificación de tareas](../design/task-scheduling.md). Esta página define las comprobaciones antes de fijar las interfaces. El puente interno, los dos identificadores de recursos y el ciclo de vida ya están implementados. Consulta el [contrato de ejecución](product-runtime.md) para sus límites. También están implementadas las generaciones de consultas, las comprobaciones de versión del origen y las tareas de creación y extracción. Consulta la [navegación](readonly-browser.md), la [extracción segura](zip-safe-extraction.md) y la [creación](zip-creation.md). El protocolo de procesos de terceros tiene un [ensayo independiente de SDK de solo lectura](sdk-trial.md). Todavía no se publica como SDK estable ni se integra en el producto. La tabla establece las condiciones de integración.
 
-| Límite | Qué confirmar antes de implementar | Fallos que se deben probar |
-| --- | --- | --- |
-| Interfaz → puente | Propiedad de identificadores de recursos, RequestId, envío sin bloqueo, rechazo durante el cierre | Cola llena, cierre repetido, objeto destruido |
-| Puente → interfaz | session/query/generation/revision, páginas por lotes, secuencia de eventos | Respuestas obsoletas descartadas, fallo al reducir un entero, estado final conservado |
-| Ejecución → códec | Capacidades, lector de entrada, receptor de salida, testigo de cancelación | Funciones incompatibles, errores de CRC, lecturas o escrituras incompletas |
-| Ejecución → E/S segura | Raíz autorizada, correspondencia, preparación, permiso y recibo de confirmación | Carreras de enlaces, disco lleno, destino de reemplazo modificado |
-| Extensión → host | Versión de negociación, límites de trama, capacidades, ciclo de vida de sesión | Tramas incorrectas o demasiado grandes, espera agotada, reordenación, rechazo de cancelación |
+| Origen | Destino | Qué confirmar antes de implementar | Fallos que se deben probar |
+| --- | --- | --- | --- |
+| Interfaz | puente | Propiedad de identificadores de recursos, RequestId, envío sin bloqueo, rechazo durante el cierre | Cola llena, cierre repetido, objeto destruido |
+| Puente | interfaz | session/query/generation/revision, páginas por lotes, secuencia de eventos | Respuestas obsoletas descartadas, fallo al reducir un entero, estado final conservado |
+| Ejecución | códec | Capacidades, lector de entrada, receptor de salida, testigo de cancelación | Funciones incompatibles, errores de CRC, lecturas o escrituras incompletas |
+| Ejecución | E/S segura | Raíz autorizada, correspondencia, preparación, permiso y recibo de confirmación | Carreras de enlaces, disco lleno, destino de reemplazo modificado |
+| Extensión | host | Versión de negociación, límites de trama, capacidades, ciclo de vida de sesión | Tramas incorrectas o demasiado grandes, espera agotada, reordenación, rechazo de cancelación |
 
 Cada interfaz define la validez de entrada, la propiedad, los hilos, los presupuestos, las categorías de error, la idempotencia y los límites de cancelación. Un valor desconocido es distinto de cero. TaskId y EntryId cumplen funciones distintas. La selección está vinculada a las entradas, con independencia del número actual de cada fila.
 

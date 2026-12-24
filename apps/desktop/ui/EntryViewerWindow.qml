@@ -26,7 +26,63 @@ Window {
     property bool dockForMatch: false
     property int matchSelectionStart: -1
     property int matchSelectionEnd: -1
-    readonly property bool textReady: document.contentReady && !document.imageView
+    property string textTool: document.hexOnly ? "hex" : ""
+    property bool syntax: /\.(json|js|jsx|ts|tsx|cpp|c|h|hpp|py|java|rs|qml|yaml|yml|toml|css)$/i.test(document.filename)
+    property int bytePage: 0
+    readonly property bool inspecting: textTool === "hex" || textTool === "diff"
+    readonly property bool selectingCodec: textTool === "read" || textTool === "write"
+
+    function showTextTool(tool: string) {
+        if (findVisible) closeFind();
+        bytePage = 0;
+        if (textTool === "diff" && tool !== "diff")
+            review.model = null;
+        textTool = tool;
+        if (tool === "line") {
+            lineInput.clear();
+            lineInput.invalid = false;
+            Qt.callLater(() => lineInput.forceActiveFocus());
+        } else if (selectingCodec) {
+            codec.currentIndex = tool === "read" ? document.inputFormat : document.outputFormat;
+            Qt.callLater(() => codec.forceActiveFocus());
+        } else if (tool === "diff") {
+            review.model = document.compareDraft();
+            review.positionViewAtBeginning();
+            review.forceActiveFocus();
+        } else if (tool === "hex") {
+            inspection.text = document.hexPage(bytePage);
+            inspection.cursorPosition = 0;
+            inspection.forceActiveFocus();
+        } else {
+            editor.forceActiveFocus();
+            gutter.scheduleLayout();
+        }
+    }
+    function seekLine() {
+        const pos = document.jumpToLine(editor.textDocument, Number(lineInput.text));
+        lineInput.invalid = pos < 0;
+        if (pos >= 0) {
+            showTextTool("");
+            editor.cursorPosition = pos;
+            Qt.callLater(root.revealCursor);
+        }
+    }
+    function turnBytes(delta: int) {
+        bytePage += delta;
+        inspection.text = document.hexPage(bytePage);
+        inspection.cursorPosition = 0;
+    }
+    Shortcut {
+        sequence: "Ctrl+G"
+        enabled: root.canFind
+        onActivated: root.showTextTool("line")
+    }
+    Shortcut {
+        sequence: "Escape"
+        enabled: root.textTool.length > 0 && !root.document.hexOnly && !root.findVisible
+        onActivated: root.showTextTool("")
+    }
+    readonly property bool textReady: document.contentReady && !document.imageView && !document.loading && !inspecting
     readonly property bool canFind: textReady && !document.reflowing
     readonly property bool canReplace: canFind && document.writable && !document.busy
     readonly property color findColor: Theme.dark ? "#544729" : "#FFEDB8"
@@ -196,6 +252,7 @@ Window {
     function openFind(replace: bool) {
         if (!canFind || (replace && !canReplace))
             return;
+        if (textTool.length) showTextTool("");
         const wasVisible = findVisible;
         findVisible = true;
         if (replace || !wasVisible)
@@ -294,7 +351,7 @@ Window {
         id: findDelay
         property int position: 0
         interval: 140
-        onTriggered: root.document.startFind(editor.textDocument, findBar.query, position, root.findColor)
+        onTriggered: root.document.startFind(editor.textDocument, findBar.query, position, root.findColor, findBar.regex)
     }
     onClosing: event => {
         event.accepted = closeApproved || document.loading;
@@ -307,7 +364,11 @@ Window {
     }
     Connections {
         target: root.document
-        function onChanged() { editor.scheduleWidth(); }
+        function onChanged() {
+            editor.scheduleWidth();
+            if (root.document.hexOnly && root.document.fileAvailable && !inspection.text.length)
+                root.showTextTool("hex");
+        }
         function onFindChanged() { editor.scheduleWidth(); }
         function onTextReflowed() { editor.restoreAfterReflow(); }
         function onInitialTextAvailable(lineCount) {
@@ -335,7 +396,10 @@ Window {
         function onCloseRequested() { root.beginClose(true); }
         function onCloseFinalized() { root.finishClose(); }
         function onSaveFinished(succeeded) {
-            if (succeeded) editor.textDocument.modified = false;
+            if (succeeded) {
+                editor.textDocument.modified = false;
+                if (root.inspecting) root.showTextTool("");
+            }
             if (root.closeAfterSave) {
                 root.closeAfterSave = false;
                 root.decideClose(succeeded);
@@ -610,8 +674,66 @@ Window {
                         onTriggered: root.openFind(true)
                     }
                     CommandMenuItem {
-                        commandVisible: !root.document.imageView
-                        enabled: root.document.contentReady
+                        objectName: "editorJump"
+                        commandVisible: !root.document.imageView && !root.document.hexOnly
+                        enabled: root.canFind
+                        text: qsTrId("editor.jump")
+                        shortcutLabel: "Ctrl+G"
+                        onTriggered: root.showTextTool("line")
+                    }
+                    CommandMenuItem {
+                        objectName: "editorReadAs"
+                        commandVisible: !root.document.imageView && !root.document.hexOnly
+                        enabled: root.document.fileAvailable && !root.document.busy && !root.document.dirty
+                        text: qsTrId("editor.read")
+                        onTriggered: root.showTextTool("read")
+                    }
+                    CommandMenuItem {
+                        objectName: "editorWriteAs"
+                        commandVisible: root.document.writable
+                        enabled: !root.document.busy
+                        text: qsTrId("editor.write")
+                        onTriggered: root.showTextTool("write")
+                    }
+                    CommandMenuItem {
+                        objectName: "editorHighlight"
+                        commandVisible: !root.document.imageView && !root.document.hexOnly
+                        enabled: root.canFind
+                        text: qsTrId("editor.syntax")
+                        checkable: true
+                        checked: root.syntax
+                        onTriggered: {
+                            root.syntax = checked;
+                            gutter.scheduleLayout();
+                        }
+                    }
+                    CommandMenuItem {
+                        objectName: "editorFormatJson"
+                        commandVisible: root.document.writable
+                        enabled: root.canReplace
+                        text: qsTrId("editor.json")
+                        onTriggered: {
+                            if (root.findVisible) root.closeFind();
+                            root.document.formatJson();
+                        }
+                    }
+                    CommandMenuItem {
+                        objectName: "editorCompare"
+                        commandVisible: root.document.writable
+                        enabled: root.document.dirty && !root.document.busy
+                        text: qsTrId("editor.diff")
+                        onTriggered: root.showTextTool("diff")
+                    }
+                    CommandMenuItem {
+                        objectName: "editorHex"
+                        commandVisible: !root.document.imageView && !root.document.hexOnly
+                        enabled: root.document.fileAvailable && !root.document.busy
+                        text: qsTrId("editor.hex")
+                        onTriggered: root.showTextTool("hex")
+                    }
+                    CommandMenuItem {
+                        commandVisible: !root.document.imageView && !root.document.hexOnly
+                        enabled: root.canFind
                         text: qsTrId("entryView.wrap")
                         checkable: true; checked: root.wrapText
                         onTriggered: root.wrapText = checked
@@ -735,9 +857,229 @@ Window {
                 font.pixelSize: Theme.mainStatusSize
                 Accessible.role: Accessible.AlertMessage
             }
+            RowLayout {
+                visible: root.textTool.length > 0 && root.document.fileAvailable
+                Layout.fillWidth: true
+                Layout.leftMargin: Theme.mainStatusbarHorizontalInset
+                Layout.rightMargin: Theme.mainStatusbarHorizontalInset
+                Layout.topMargin: Theme.mainToolbarContentGap
+                Layout.bottomMargin: Theme.mainToolbarContentGap
+                spacing: Theme.mainToolbarContentGap
+                Text {
+                    id: toolLabel
+                    visible: root.textTool !== "diff" || !encodingChange.visible || !root.compact
+                    font.weight: root.textTool === "diff" ? Font.DemiBold : Font.Normal
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    color: lineInput.invalid && root.textTool === "line" ? Theme.menuDanger : Theme.text
+                    font.pixelSize: Theme.mainToolbarSize
+                    wrapMode: Text.Wrap
+                    text: root.textTool === "read" ? qsTrId("editor.read")
+                        : root.textTool === "write" ? qsTrId("editor.write")
+                        : root.textTool === "hex" ? qsTrId("editor.savedBytes")
+                        : root.textTool === "diff" ? qsTrId("editor.diff")
+                        : lineInput.invalid ? qsTrId("editor.invalidLine") : qsTrId("editor.jump")
+                }
+                RowLayout {
+                    id: encodingChange
+                    visible: root.textTool === "diff" && root.document.inputFormat !== root.document.outputFormat
+                    Layout.fillWidth: root.compact
+                    Layout.rightMargin: Theme.mainToolbarContentGap
+                    spacing: Theme.mainToolbarContentGap
+                    readonly property bool captions: client.width >= Theme.entryViewerFindDockWidth * Theme.fontScale
+                    Text {
+                        visible: encodingChange.captions
+                        text: qsTrId("editor.originalCodec")
+                        color: Theme.textSecondary
+                        font.pixelSize: Theme.mainStatusSize
+                    }
+                    CommandMenuTag {
+                        objectName: "reviewOriginalCodec"
+                        text: root.document.encodings()[root.document.inputFormat] || ""
+                        ink: Theme.textSecondary
+                        Accessible.name: qsTrId("editor.originalCodec") + " " + text
+                    }
+                    UiIcon {
+                        source: "qrc:/xdzip/assets/" + (Theme.dark ? "dark/" : "light/") + "arrow-right.png"
+                        Layout.preferredWidth: Theme.mainViewIconSize
+                        Layout.preferredHeight: Theme.mainViewIconSize
+                    }
+                    Text {
+                        visible: encodingChange.captions
+                        text: qsTrId("editor.saveCodec")
+                        color: Theme.textSecondary
+                        font.pixelSize: Theme.mainStatusSize
+                    }
+                    CommandMenuTag {
+                        objectName: "reviewSaveCodec"
+                        text: root.document.encoding
+                        Accessible.name: qsTrId("editor.saveCodec") + " " + text
+                    }
+                    Item { visible: root.compact; Layout.fillWidth: true }
+                }
+                OperationField {
+                    id: lineInput
+                    objectName: "editorLineNumber"
+                    property bool invalid: false
+                    visible: root.textTool === "line"
+                    Layout.preferredWidth: Theme.entryViewerFindWidth / 4
+                    placeholderText: "1"
+                    validator: IntValidator { bottom: 1; top: 2147483647 }
+                    onTextChanged: invalid = false
+                    onAccepted: root.seekLine()
+                    Accessible.name: toolLabel.text
+                }
+                OperationSelect {
+                    id: codec
+                    objectName: "editorEncoding"
+                    visible: root.selectingCodec
+                    model: root.document.encodings()
+                    Layout.preferredWidth: Math.max(Theme.entryViewerFindWidth / 3, widestOption + leftPadding + rightPadding)
+                    Accessible.name: toolLabel.text
+                }
+                OperationButton {
+                    objectName: "editorApply"
+                    visible: root.textTool === "line" || root.selectingCodec
+                    enabled: root.textTool === "line" ? lineInput.acceptableInput
+                        : root.textTool === "read" ? !root.document.dirty : root.document.writable
+                    text: qsTrId("editor.apply")
+                    onClicked: {
+                        if (root.textTool === "line") {
+                            root.seekLine();
+                        } else {
+                            const reading = root.textTool === "read";
+                            root.showTextTool("");
+                            if (reading) root.document.reopenText(codec.currentIndex);
+                            else root.document.setOutputFormat(codec.currentIndex);
+                        }
+                    }
+                }
+                ViewerButton {
+                    visible: root.textTool === "hex"
+                    asset: "chevron-right"; rotation: 180; text: qsTrId("entryView.previous")
+                    enabled: root.bytePage > 0
+                    onClicked: root.turnBytes(-1)
+                }
+                FooterValue {
+                    visible: root.textTool === "hex"
+                    text: String(root.bytePage + 1) + " / " + root.document.hexPages
+                }
+                ViewerButton {
+                    visible: root.textTool === "hex"
+                    asset: "chevron-right"; text: qsTrId("entryView.next")
+                    enabled: root.bytePage + 1 < root.document.hexPages
+                    onClicked: root.turnBytes(1)
+                }
+                OperationButton {
+                    objectName: "editorReturn"
+                    visible: !root.document.hexOnly
+                    text: qsTrId("editor.back")
+                    onClicked: root.showTextTool("")
+                }
+            }
+            Divider { visible: root.textTool.length > 0 && root.document.fileAvailable }
+            Rectangle {
+                visible: root.textTool === "diff" && root.document.fileAvailable
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                color: Theme.surface
+                Text {
+                    anchors.centerIn: parent
+                    width: parent.width - 2 * Theme.mainStatusbarHorizontalInset
+                    visible: !review.count && encodingChange.visible
+                    text: qsTrId("editor.onlyCodec")
+                    wrapMode: Text.Wrap
+                    horizontalAlignment: Text.AlignHCenter
+                    font.pixelSize: Theme.mainToolbarSize
+                    color: Theme.textSecondary
+                }
+                ListView {
+                    id: review
+                    objectName: "editorReview"
+                    anchors.fill: parent
+                    clip: true
+                    boundsBehavior: Flickable.StopAtBounds
+                    Accessible.name: qsTrId("editor.diff")
+                    ScrollBar.vertical: ScrollBar {}
+                    Keys.onEscapePressed: root.showTextTool("")
+                    readonly property color added: Theme.accentPalettes.green[Theme.dark ? "dark" : "light"].accentInk
+                    readonly property real gutterWidth: Math.max(Theme.entryViewerLineNumberMinimumWidth,
+                        Math.ceil(String(root.document.firstLineNumber + editor.logicalLineCount + count).length * lineNumberMetrics.widestDigit)
+                        + 2 * Theme.entryViewerLineNumberHorizontalInset)
+                    delegate: Rectangle {
+                        id: change
+                        required property var modelData
+                        readonly property bool added: modelData.kind === "add"
+                        readonly property bool removed: modelData.kind === "remove"
+                        readonly property color ink: added ? review.added : removed ? Theme.menuDanger : Theme.textSecondary
+                        width: review.width
+                        height: Math.max(content.implicitHeight, lineNumber.implicitHeight) + Theme.mainToolbarContentGap
+                        color: added || removed ? Qt.rgba(ink.r, ink.g, ink.b, 0.075) : Theme.surface
+                        Rectangle {
+                            width: review.gutterWidth
+                            height: parent.height
+                            color: Qt.rgba(change.ink.r, change.ink.g, change.ink.b, 0.08)
+                            Text {
+                                id: lineNumber
+                                anchors.right: parent.right
+                                anchors.rightMargin: Theme.entryViewerLineNumberHorizontalInset
+                                y: Theme.mainToolbarContentGap / 2
+                                text: change.modelData.number || ""
+                                font: content.font
+                                color: change.ink
+                            }
+                        }
+                        Text {
+                            x: review.gutterWidth
+                            y: lineNumber.y
+                            width: Theme.entryViewerLineNumberHorizontalInset * 3
+                            horizontalAlignment: Text.AlignHCenter
+                            text: change.added ? "+" : change.removed ? "−" : ""
+                            font: content.font
+                            color: change.ink
+                        }
+                        TextEdit {
+                            id: content
+                            anchors.left: parent.left
+                            anchors.leftMargin: review.gutterWidth + Theme.entryViewerLineNumberHorizontalInset * 3
+                            anchors.right: parent.right
+                            anchors.rightMargin: Theme.mainStatusbarHorizontalInset
+                            y: lineNumber.y
+                            readOnly: true
+                            selectByMouse: true
+                            wrapMode: TextEdit.Wrap
+                            textFormat: TextEdit.PlainText
+                            font: UiFonts.editorTextFont(14 * Theme.fontScale)
+                            text: change.modelData.text
+                            color: Theme.text
+                        }
+                    }
+                }
+            }
+            ScrollView {
+                visible: root.textTool === "hex" && root.document.fileAvailable
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                clip: true
+                background: Rectangle { color: Theme.surface }
+                TextArea {
+                    id: inspection
+                    objectName: "editorInspection"
+                    Keys.onEscapePressed: if (!root.document.hexOnly) root.showTextTool("")
+                    readOnly: true
+                    textFormat: TextEdit.PlainText
+                    wrapMode: TextEdit.NoWrap
+                    font: UiFonts.editorTextFont(14 * Theme.fontScale)
+                    color: Theme.text
+                    selectByMouse: true
+                    padding: Theme.mainStatusbarHorizontalInset
+                    background: null
+                    Accessible.name: toolLabel.text
+                }
+            }
             Item {
                 id: editorBody
-                visible: !root.document.imageView
+                visible: !root.document.imageView && !(root.inspecting && root.document.fileAvailable)
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 property var reflowPreview: null
@@ -803,6 +1145,7 @@ Window {
                             const first = bufferedTop === 0 ? 0 : Math.max(0, editor.positionAt(0, bufferedTop));
                             const last = bufferedBottom === editor.contentHeight ? editor.length :
                                 Math.max(first, editor.positionAt(editor.width, bufferedBottom));
+                            root.document.highlightCode(editor.textDocument, first, last, root.syntax, Theme.dark);
                             const lines = root.document.lineNumbers(editor.textDocument, first, last);
                             if (lines.length === 0) {
                                 gutterRows.clear();
@@ -1115,6 +1458,7 @@ Window {
                     total: root.document.findCount
                     pending: findDelay.running || root.document.finding
                     failed: root.document.findFailed
+                    onRegexChanged: root.queueFind(editor.matchSelected ? editor.selectionStart : editor.cursorPosition)
                     onQueryChanged: root.queueFind(editor.matchSelected ? editor.selectionStart : editor.cursorPosition)
                     onNavigate: forward => root.document.moveMatch(forward)
                     onReplaceRequested: all => root.replaceFound(all)
@@ -1308,20 +1652,20 @@ Window {
                             : root.document.dirty ? qsTrId("entryView.dirty") : ""
                     }
                     ViewerButton {
-                        visible: root.document.paged
+                        visible: root.document.paged && !root.inspecting
                         asset: "chevron-right"; rotation: 180; text: qsTrId("entryView.previous")
-                        enabled: root.document.hasPrevious && !root.document.finding
+                        enabled: root.canFind && root.document.hasPrevious && !root.document.finding
                         onClicked: root.document.page(false)
                     }
                     ViewerButton {
-                        visible: root.document.paged
+                        visible: root.document.paged && !root.inspecting
                         asset: "chevron-right"; text: qsTrId("entryView.next")
-                        enabled: root.document.hasNext && !root.document.finding
+                        enabled: root.canFind && root.document.hasNext && !root.document.finding
                         onClicked: root.document.page(true)
                     }
                     RowLayout {
                         id: textDetails
-                        visible: !root.document.imageView && root.document.contentReady
+                        visible: !root.document.imageView && root.document.contentReady && !root.inspecting
                         spacing: Theme.entryViewerFooterGroupGap
                         FooterValue {
                             objectName: "entryFooterCursor"

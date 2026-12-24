@@ -42,4 +42,4 @@ node scripts/build-linux-store-assets.cjs --output build/linux-store-assets
 
 首个修订可用后，从发布后台打开 [XDZip Listing](https://snapcraft.io/xdzip/listing)。录入文案和链接，上传图标及图片，调整顺序并预览。保存后刷新页面，核对实际文案和图片。公开渠道可用后，核对[公开页面](https://snapcraft.io/xdzip)及目标渠道。商店资料与渠道变更在不同页面保存。
 
-可以在发布后台维护素材，也可以用 Canonical 的[文字和图片元数据 API](https://dashboard.snapcraft.io/docs/reference/v1/snap.html#managing-snap-metadata)。`snapcraft upload-metadata` 可以从包内同步它支持的字段。在有人工编辑的 Listing 上使用前，先核对会覆盖哪些内容。素材没有变化时沿用已审阅的图片。
+可以在发布后台维护素材，也可以用 Canonical 的[文字和图片元数据 API](https://dashboard.snapcraft.io/docs/reference/v1/snap.html#managing-snap-metadata)。`snapcraft upload-metadata` 可以从 Snap 软件包同步它支持的字段。在有人工编辑的 Listing 上使用前，先核对会覆盖哪些内容。素材没有变化时沿用已审阅的图片。

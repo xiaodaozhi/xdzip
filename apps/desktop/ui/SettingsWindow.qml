@@ -625,7 +625,7 @@ OperationWindow {
             PageSeparator {}
             SettingsSelectRow {
                 Layout.fillWidth: true; controlName: "settingsTextOpenMode"
-                label: qsTrId("entryView.settingsText"); description: qsTrId("entryView.openDescription")
+                label: qsTrId("entryView.settingsText"); description: qsTrId("entryView.textDescription")
                 options: [qsTrId("entryView.textEditor"), qsTrId("entryView.systemProgram")]
                 selectedIndex: AppSettings.builtinText ? 0 : 1
                 onSelectionRequested: index => AppSettings.applyEntryOpenMode(false, index === 0)
@@ -633,7 +633,7 @@ OperationWindow {
             PageSeparator {}
             SettingsSelectRow {
                 Layout.fillWidth: true; controlName: "settingsImageOpenMode"
-                label: qsTrId("entryView.settingsImage"); description: qsTrId("entryView.openDescription")
+                label: qsTrId("entryView.settingsImage"); description: qsTrId("entryView.imageDescription")
                 options: [qsTrId("entryView.imageViewer"), qsTrId("entryView.systemProgram")]
                 selectedIndex: AppSettings.builtinImages ? 0 : 1
                 onSelectionRequested: index => AppSettings.applyEntryOpenMode(true, index === 0)

@@ -7,11 +7,15 @@
 3. Selecciona entradas mediante las casillas o las teclas de selección de tu sistema. **Seleccionar todo** se aplica a la consulta actual e incluye las filas fuera de la vista. Antes de extraer, comprueba cuántos elementos has seleccionado.
 4. Con las propiedades visibles, selecciona un solo archivo para ver su vista previa. Pasa el puntero sobre la vista previa y pulsa el icono de recarga de la esquina superior derecha. Si seleccionas varios elementos, la tarjeta mostrará un aviso. Los textos compatibles deben usar UTF-8 o UTF-16 con BOM y ocupar hasta 256 KiB. Las imágenes tienen otros límites de tamaño. Solo se admite un subconjunto de SVG estático. HEIC/HEIF está disponible en macOS. Si el archivo no se puede previsualizar, puedes extraerlo si su entrada lo permite. [Formatos y límites de la vista previa](../engineering/content-preview.md)
 
-Haz doble clic en un archivo, pulsa Intro o elige **Abrir** en su menú. El texto y las imágenes compatibles se abren de forma predeterminada con las herramientas integradas. En **Configuración → General**, elige por separado cómo abrir texto e imágenes. Ambas ventanas ofrecen **Exportar** y **Más acciones → Abrir con la aplicación asociada**. La aplicación asociada recibe una copia temporal de la entrada guardada. **Guardar** en el editor integrado reemplaza la entrada del archivo comprimido. Puedes consultar y exportar el texto de más de 16 MiB o de un archivo comprimido de solo lectura. [Apertura temporal](../engineering/archive-opening.md)
+Haz doble clic en un archivo, pulsa Intro o elige **Abrir** en su menú. El texto y las imágenes compatibles se abren de forma predeterminada con las herramientas integradas. En **Configuración / General**, elige por separado cómo abrir texto e imágenes. Ambas ventanas ofrecen **Exportar** y **Más acciones / Abrir con la aplicación asociada**. La aplicación asociada recibe una copia temporal de la entrada guardada. **Guardar** en el editor integrado reemplaza la entrada del archivo comprimido. Puedes consultar y exportar el texto de más de 16 MiB o de un archivo comprimido de solo lectura. [Apertura temporal](../engineering/archive-opening.md)
+
+En el editor, Ctrl+G salta a una línea. El pie indica línea, columna, codificación y fin de línea. En **Más** puede ajustar líneas, resaltar sintaxis y formatear JSON. Active `.*` para expresiones regulares. Al reemplazar, `$1` inserta el primer grupo y `$$` un signo de dólar.
+
+Si el texto se ve mal, vuelva a abrirlo con otra codificación antes de editar. Elija la codificación al guardar y revise los cambios. La vista hexadecimal muestra los bytes guardados. Si se perderían datos, elija UTF-8. Para archivos no compatibles, abra la vista hexadecimal desde el menú contextual.
 
 Haz clic en un número de línea para resaltar toda la línea lógica, incluidas las partes que se ajustan al ancho. Vuelve a hacer clic para quitar el resaltado. Puedes marcar varias líneas, incluso en archivos de solo lectura. El resaltado de líneas se muestra junto con las coincidencias de búsqueda y se elimina al cerrar la ventana del editor.
 
-Para elegir cómo abrir un archivo una sola vez, usa el menú contextual **Abrir con → Abrir con la herramienta integrada** o **Abrir con → Abrir con la aplicación asociada**.
+Para elegir cómo abrir un archivo una sola vez, usa el menú contextual **Abrir con / Abrir con la herramienta integrada** o **Abrir con / Abrir con la aplicación asociada**.
 
 Los archivos comprimidos se abren en pestañas de forma predeterminada. Puedes cambiar el ajuste para abrirlos en ventanas separadas. Un ZIP/ZIP64 normal en un único archivo puede indexar hasta un millón de registros físicos. En los índices grandes, las filas se cargan cuando hacen falta. El índice en disco de un ZIP puede permitir la extracción de archivos seleccionados. La comprobación de todo el archivo comprimido y la modificación están desactivadas. [Límites de los archivos grandes](../engineering/large-index.md)
 
@@ -34,14 +38,14 @@ Haz clic derecho en un resultado y elige **Abrir carpeta principal**. **Volver a
 
 ## Explorar archivos comprimidos anidados
 
-Elija el modo de apertura en **Configuración → General** o cámbielo una vez con el botón derecho. Por defecto se usa la pestaña actual. **Abrir con xdzip** abre una copia verificada según sus preferencias de pestañas o ventanas. La aplicación asociada depende del sistema y también puede ser xdzip. Los cambios en la copia no afectan al archivo contenedor.
+Elija el modo de apertura en **Configuración / General** o cámbielo una vez con el botón derecho. Por defecto se usa la pestaña actual. **Abrir con xdzip** abre una copia verificada según sus preferencias de pestañas o ventanas. La aplicación asociada depende del sistema y también puede ser xdzip. Los cambios en la copia no afectan al archivo contenedor.
 
-Use la ruta de navegación para volver o Alt+↑ (⌘↑ en macOS) para subir un nivel. Puede buscar, previsualizar y extraer en cada nivel. Los archivos internos son de solo lectura.
+Use la ruta de navegación para volver o Alt+Up (Command+Up en macOS) para subir un nivel. Puede buscar, previsualizar y extraer en cada nivel. Los archivos internos son de solo lectura.
 
 ## Ver imágenes y leer cómics CBZ
 
-Abra una imagen en el visor integrado. El orden natural (2 antes de 10) abarca la carpeta o todo el CBZ. Pase páginas con ←/→ o la rueda y use Ctrl con la rueda para ampliar una página. Inicio/Fin saltan a los extremos. Espacio alterna la presentación de cuatro segundos por página. F11 alterna la pantalla completa y Esc sale. Muestre las miniaturas en la barra inferior. En **Más → Modo de lectura** elija una página, desplazamiento continuo, dos páginas o lectura de derecha a izquierda.
+Abra una imagen en el visor integrado. El orden natural (2 antes de 10) abarca la carpeta o todo el CBZ. Pase páginas con las teclas izquierda y derecha o la rueda y use Ctrl con la rueda para ampliar una página. Inicio/Fin saltan a los extremos. Espacio alterna la presentación de cuatro segundos por página. F11 alterna la pantalla completa y Esc sale. Muestre las miniaturas en la barra inferior. En **Más / Modo de lectura** elija una página, desplazamiento continuo, dos páginas o lectura de derecha a izquierda.
 
 ## Ver el comentario del archivo
 
-Abre un archivo ZIP o RAR y elige **Más → Ver comentario del archivo** en la barra de herramientas. Puedes seleccionar y copiar el texto. En un ZIP, ZIP64 o ZIPX normal con permisos de escritura, edita el texto y elige **Guardar**. Para eliminar el comentario, borra el texto y guarda. El límite es de 65 535 bytes en UTF-8. Los ZIP divididos, autoextraíbles, cifrados o indexados en disco, los paquetes firmados o derivados y los comentarios RAR son de solo lectura.
+Abre un archivo ZIP o RAR y elige **Más / Ver comentario del archivo** en la barra de herramientas. Puedes seleccionar y copiar el texto. En un ZIP, ZIP64 o ZIPX normal con permisos de escritura, edita el texto y elige **Guardar**. Para eliminar el comentario, borra el texto y guarda. El límite es de 65 535 bytes en UTF-8. Los ZIP divididos, autoextraíbles, cifrados o indexados en disco, los paquetes firmados o derivados y los comentarios RAR son de solo lectura.

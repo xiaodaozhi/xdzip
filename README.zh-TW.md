@@ -8,7 +8,7 @@
 
 <p align="center"><strong>打包與解壓，都簡單一點。</strong></p>
 
-<p align="center">xdzip 是一款開源跨平臺壓縮檔管理工具。它使用 Rust 實現格式處理，無需依賴外部解壓程式；支援瀏覽和搜尋包內檔案、選擇性解壓，以及加密、分卷和受支援格式的包內修改。<br>支援 ZIP、7z、RAR、TAR、CAB、ISO/UDF 等格式，適用於 Windows、macOS 和 Linux。</p>
+<p align="center">xdzip 是一款開源跨平臺壓縮檔管理工具。它使用 Rust 實現格式處理，無需依賴外部解壓程式；支援瀏覽和搜尋壓縮檔中的檔案、選擇性解壓，還可加密、分卷，或直接編輯受支援格式壓縮檔中的檔案。<br>支援 ZIP、7z、RAR、TAR、CAB、ISO/UDF 等格式，適用於 Windows、macOS 和 Linux。</p>
 
 <p align="center">
   <a href="https://github.com/xiaodaozhi/xdzip/actions/workflows/docs.yml"><img src="https://github.com/xiaodaozhi/xdzip/actions/workflows/docs.yml/badge.svg?branch=main" alt="持续集成"></a>

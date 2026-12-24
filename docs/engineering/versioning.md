@@ -18,7 +18,7 @@ Historical compatibility checks use fixed source baselines together with the cur
 
 QML module, bridge protocol and settings schema versions are independent of the product version and do not automatically change with it.
 
-`xdzip --version` and Settings → About xdzip read the same build information, as does the preview application. CLI version arguments are handled before creating the GUI. About displays version, build, commit, actual Qt, system and architecture, explicitly marking development channels and uncommitted modifications. Copied JSON contains no personal files, paths, machine names or credentials. The project-home button opens a browser only on user action.
+`xdzip --version` and Settings / About xdzip read the same build information, as does the preview application. CLI version arguments are handled before creating the GUI. About displays version, build, commit, actual Qt, system and architecture, explicitly marking development channels and uncommitted modifications. Copied JSON contains no personal files, paths, machine names or credentials. The project-home button opens a browser only on user action.
 
 The large About icon uses the platform's corresponding 512 px PNG.
 

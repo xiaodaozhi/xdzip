@@ -6,13 +6,13 @@
 
 Les interfaces de référence sont décrites dans le [modèle de domaine et de données](../design/domain-data.md), la [passerelle Qt/Rust](../design/qt-rust-bridge.md), la [conception des extensions de format](../design/codec-extension-sdk.md) et l’[ordonnancement des tâches](../design/task-scheduling.md). Cette page énumère les contrôles avant de figer les interfaces. La passerelle interne, les deux poignées et le cycle de vie sont implémentés. Voir le [contrat d’exécution](product-runtime.md) pour leurs limites. Les générations de requêtes, la vérification de la version de la source et les tâches de création et d’extraction sont aussi implémentées. Voir le [contrat de navigation](readonly-browser.md), l’[extraction sûre](zip-safe-extraction.md) et le [contrat de création](zip-creation.md). Le protocole des processus tiers fait l’objet d’un [essai indépendant de SDK en lecture seule](sdk-trial.md). Il n’est ni publié comme SDK stable ni intégré au produit. Le tableau indique les conditions d’intégration.
 
-| Interface | Points à confirmer avant l’implémentation | Échecs à vérifier |
-| --- | --- | --- |
-| Interface → passerelle | Propriété des poignées, RequestId, soumission non bloquante, refus pendant l’arrêt | File pleine, arrêts répétés, objet détruit |
-| Passerelle → interface | session/query/generation/revision, pages par lots, séquence d’événements | Réponses obsolètes écartées, échec de conversion vers un entier plus petit, état final conservé |
-| Exécution → codec | Capacités plutôt qu’extensions, lecteur, sortie, jeton d’annulation | Fonctions non prises en charge, échecs CRC, lectures ou écritures incomplètes |
-| Exécution → E/S sécurisées | Racine autorisée, correspondance, préparation temporaire, autorisation et reçu de validation | Courses sur les liens, disque plein, cible de remplacement modifiée |
-| Extension → hôte | Version de négociation, limites de trame, capacités, durée de vie de la session | Trames incorrectes ou trop grandes, expiration, réordonnancement, refus d’annuler |
+| Source | Destination | Points à confirmer avant l’implémentation | Échecs à vérifier |
+| --- | --- | --- | --- |
+| Interface | passerelle | Propriété des poignées, RequestId, soumission non bloquante, refus pendant l’arrêt | File pleine, arrêts répétés, objet détruit |
+| Passerelle | interface | session/query/generation/revision, pages par lots, séquence d’événements | Réponses obsolètes écartées, échec de conversion vers un entier plus petit, état final conservé |
+| Exécution | codec | Capacités plutôt qu’extensions, lecteur, sortie, jeton d’annulation | Fonctions non prises en charge, échecs CRC, lectures ou écritures incomplètes |
+| Exécution | E/S sécurisées | Racine autorisée, correspondance, préparation temporaire, autorisation et reçu de validation | Courses sur les liens, disque plein, cible de remplacement modifiée |
+| Extension | hôte | Version de négociation, limites de trame, capacités, durée de vie de la session | Trames incorrectes ou trop grandes, expiration, réordonnancement, refus d’annuler |
 
 Chaque interface définit la validité des entrées, la propriété, les fils d’exécution, les budgets, les catégories d’erreur, l’idempotence et les limites de l’annulation. Une valeur inconnue est distincte de zéro. TaskId et EntryId ont des usages distincts. Une sélection est liée aux entrées et reste indépendante de leurs numéros de ligne actuels.
 

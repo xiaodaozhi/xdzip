@@ -9,7 +9,7 @@ Windows MSIX 使用包清单声明同一组扩展作为打开方式候选，不�
 
 逐格式图标素材及平台映射见[文件关联图标规范](../visual/file-association-icons.md)。Linux 保留系统 MIME 图标，安装不改变默认选择或现有注册范围。
 
-MSIX 文件关联引用逐格式 PNG，直接提取自普通 Windows 安装版使用的同一套 ICO 帧。ZIP、7z、RAR 等已映射格式保留各自的文档图案、尺寸配置和透明边距；应用标志另有独立的无底板目标尺寸资源。两组资源均编入包内的 `resources.pri`，修改商店一览图片不会替换这些已安装图标。图标缓存和默认处理程序由 Windows 管理，安装不会自动更改默认选择。
+MSIX 文件关联引用逐格式 PNG，直接提取自普通 Windows 安装版使用的同一套 ICO 帧。ZIP、7z、RAR 等已映射格式保留各自的文档图案、尺寸配置和透明边距；应用标志另有独立的无底板目标尺寸资源。两组资源均编入应用的 `resources.pri`，修改商店一览图片不会替换这些已安装图标。图标缓存和默认处理程序由 Windows 管理，安装不会自动更改默认选择。
 
 自 `v0.2.0` 起的桌面包及当前源码构建将命令行程序放在独立的 `cli/` 目录，macOS 位于 `Contents/Helpers/cli/`，保留原 GUI 与文件关联入口。更早版本的附件不追溯加入该功能。Windows 安装器提供默认关闭的当前用户 PATH 选项，检测同名命令冲突；卸载只撤销本安装目录。Mac/Linux 显式运行私有 CLI 的 `setup`，独立 CLI 包也通过 `setup` 安装用户级版本目录和稳定启动入口，不改 Shell 配置。撤销用 `setup --remove`，保留版本目录供核查。详见 [CLI 安装契约](command-line.md#构建与命令安装)。
 
@@ -85,7 +85,7 @@ DEB 将 [AppStream 目录记录](../../../apps/desktop/packaging/linux/xdzip-loc
 
 CAB、ISO 和 UDF 使用同一个 Viewer 角色，ISO 使用 `public.iso-image`。应用不注册 `.img` 或通用 `public.disk-image`。Viewer 是 Launch Services 中的关联角色，实际可执行的操作由[格式后端](native-codecs.md)决定。[ISO 创建配置](iso-creation.md)可单独写入新映像。
 
-文档声明覆盖[格式注册表](format-registry.md)中所有系统关联候选的最终扩展名，并使用应用包内对应的 ICNS。复合后缀使用最后一段扩展名对应的系统类型。例如，`.tar.gz` 和 `.gz` 共用 GZIP 默认应用，`.tgz` 使用系统的压缩 TAR 类型。Finder 缓存、默认应用选择和系统类型识别影响实际显示。
+文档声明覆盖[格式注册表](format-registry.md)中所有系统关联候选的最终扩展名，并使用应用中对应的 ICNS。复合后缀使用最后一段扩展名对应的系统类型。例如，`.tar.gz` 和 `.gz` 共用 GZIP 默认应用，`.tgz` 使用系统的压缩 TAR 类型。Finder 缓存、默认应用选择和系统类型识别影响实际显示。
 
 macOS 的 RAR、CAB 和 UDF 导入类型声明均须符合 `public.data`，使系统能将实际文件识别为相应类型。CAB 同时声明系统使用的 `com.microsoft.cab` 和兼容标识 `com.microsoft.cab-archive`；设置页在系统首选类型是这两者之一时查询并更改该实际类型，否则沿用兼容标识。UDF 的 Viewer 声明使用 `.udf` 扩展名而不指定 `LSItemContentTypes`，使旧安装的无效 UTI 声明仍被系统采用时，实际文件也能发现候选；此[扩展名声明键](https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html)已被 Apple 标记为弃用，必须持续在受支持的 macOS 版本验证。设置页按系统实际识别的 `.udf` 类型查询和更改，类型不可用时回退至既有标识。已有默认选择不由安装或注册主动覆盖。此前没有处理器时，Launch Services 可能按[隐式规则](https://developer.apple.com/library/archive/documentation/Carbon/Conceptual/LaunchServicesConcepts/LSCGlossary/LSCGlossary.html)将新候选解析为当前处理器；撤销临时注册后应恢复原状，此解析不等于应用主动写入用户偏好。
 

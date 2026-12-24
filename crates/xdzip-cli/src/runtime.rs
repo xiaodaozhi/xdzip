@@ -463,9 +463,10 @@ impl Runtime {
                 }
                 for detail in snapshot.details.iter() {
                     if let Some(original) = &detail.original_name {
+                        let label = if self.chinese { "原名" } else { "original" };
                         response
                             .text
-                            .push_str(&format!("\n{} → {}", original, detail.name));
+                            .push_str(&format!("\n{} ({label}: {original})", detail.name));
                     }
                 }
                 if command == "test" {

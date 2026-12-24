@@ -6,13 +6,13 @@
 
 As interfaces de referência estão descritas no [domínio e dados](../design/domain-data.md), na [ponte Qt/Rust](../design/qt-rust-bridge.md), no [projeto de extensões de formato](../design/codec-extension-sdk.md) e no [agendamento](../design/task-scheduling.md). Esta página define as verificações antes de fixar interfaces. A ponte interna, os dois identificadores de recursos e seu ciclo de vida já estão implementados. Veja os limites no [contrato de execução](product-runtime.md). As gerações de consultas, verificações de versão da origem e tarefas de criação e extração também estão implementadas. Veja [navegação](readonly-browser.md), [extração segura](zip-safe-extraction.md) e [criação](zip-creation.md). O protocolo de processos de terceiros tem um [experimento independente de SDK somente para leitura](sdk-trial.md). Ele ainda não foi lançado como SDK estável nem integrado ao produto. A tabela lista os requisitos de integração.
 
-| Interface | O que confirmar antes da implementação | Falhas a testar |
-| --- | --- | --- |
-| Interface → ponte | Propriedade dos identificadores, RequestId, envio sem bloqueio, rejeição durante o encerramento | Fila cheia, encerramento repetido, objeto destruído |
-| Ponte → interface | session/query/generation/revision, páginas em lotes, sequência de eventos | Respostas antigas descartadas, falha ao reduzir inteiro, estado terminal preservado |
-| Execução → codec | Capacidades em vez de extensões, leitor de entrada, destino de saída, token de cancelamento | Recursos sem suporte, erros de CRC, leitura ou gravação incompleta |
-| Execução → E/S segura | Raiz autorizada, mapeamento, preparação, autorização e recibo de gravação final | Corridas em links, disco cheio, destino de substituição alterado |
-| Extensão → host | Versão da negociação, limites de quadros, capacidades, ciclo de vida da sessão | Quadros inválidos ou grandes demais, tempo esgotado, reordenação, recusa de cancelamento |
+| Origem | Destino | O que confirmar antes da implementação | Falhas a testar |
+| --- | --- | --- | --- |
+| Interface | ponte | Propriedade dos identificadores, RequestId, envio sem bloqueio, rejeição durante o encerramento | Fila cheia, encerramento repetido, objeto destruído |
+| Ponte | interface | session/query/generation/revision, páginas em lotes, sequência de eventos | Respostas antigas descartadas, falha ao reduzir inteiro, estado terminal preservado |
+| Execução | codec | Capacidades em vez de extensões, leitor de entrada, destino de saída, token de cancelamento | Recursos sem suporte, erros de CRC, leitura ou gravação incompleta |
+| Execução | E/S segura | Raiz autorizada, mapeamento, preparação, autorização e recibo de gravação final | Corridas em links, disco cheio, destino de substituição alterado |
+| Extensão | host | Versão da negociação, limites de quadros, capacidades, ciclo de vida da sessão | Quadros inválidos ou grandes demais, tempo esgotado, reordenação, recusa de cancelamento |
 
 Cada interface define validade de entrada, propriedade, threads, orçamentos, categorias de erro, idempotência e limites de cancelamento. Um valor desconhecido é diferente de zero. TaskId e EntryId têm papéis distintos. A seleção fica vinculada às entradas e independe dos números de linha atuais.
 

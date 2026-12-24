@@ -15,15 +15,15 @@ O Qt usa diretamente os valores lógicos abaixo. A referência de 1548 pixels co
 O índice completo fornece diretórios explícitos e implícitos. Uma folha significa **sem subdiretórios**, não sem arquivos. Se Glacier Lake contiver um subdiretório, ele terá sua própria seta de expansão, independentemente da seta do pai.
 
 ```text
-Root                               ← current directory
+Root                               # current directory
 ▼ 01 Photos                     12
   ▼ Glacier Lake                 6
-    ▸ Lakeside Trail             3  ← deeper directory, not expanded
-      Snow Mountain View          3  ← files only, retains empty arrow slot
+    ▸ Lakeside Trail             3  # deeper directory, not expanded
+      Snow Mountain View          3  # files only, retains empty arrow slot
   ▸ Mountain Sunrise             4
-    Other Photos                 2  ← no subdirectories
+    Other Photos                 2  # no subdirectories
 ▸ 02 Documents                   8
-  03 Maps                        4  ← no subdirectories
+  03 Maps                        4  # no subdirectories
 ```
 
 O arquivo de exemplo contém 12 fotos, 8 documentos, 4 mapas e 6 arquivos na raiz; a lista raiz mostra três diretórios e seis arquivos diretos sem expandir os descendentes. Os descendentes de ramos recolhidos também são listados integralmente no arquivo de parâmetros para que folhas não recebam setas falsas. O diretório vazio explícito de outra prancha é um exemplo de estado separado, não acrescentado a este exemplo de 30 entradas.

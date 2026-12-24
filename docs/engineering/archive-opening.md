@@ -14,6 +14,8 @@ The desktop app checks the selected member before opening its private copy. The 
 
 Separate opens use the xdzip file-open route or the system association on a verified copy. Neither writes back to the parent. The read-only viewer uses EXIF orientation and reads adjacent pages on demand, without preloading encrypted entries. It skips images over 16 MiB in the sequence. Above 100,000 entries, 4,096 eligible images or 1 MiB of image paths, only the selected image opens.
 
+The editor reads UTF-8 and UTF-16 with optional BOMs, GB18030, Big5, Shift_JIS and Windows-1252. Lossy writes are blocked. Above 16 MiB, text stays read-only. Literal search crosses pages, while regular expressions match within each 512 KiB page. JSON formatting accepts up to 1 MiB of UTF-8 and changes only whitespace. Change review shows the changed region, limited to 256 lines per side and 512 characters per line. Hex view reads 4 KiB of saved bytes at a time.
+
 ## Split ZIP
 
 The read layer supports numbered continuous byte streams such as `name.zip.001`, `.002`, and PKZIP volumes such as `name.z01`, `.z02`, and final `name.zip`. Any volume may be used as the open entry point. Volumes must be in the same directory with consecutive names, at most 1,024 volumes; missing volumes, links, and special files are rejected. Extensions are used only to discover adjacent volume sets. The actual container is probed from source bytes and fully scanned by its backend.

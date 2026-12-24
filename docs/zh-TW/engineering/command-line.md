@@ -50,7 +50,7 @@ xdzip gui archive.zip
 
 `find` 與桌面版共用搜尋規則。`--in` 限定資料夾，`--offset` 和 `--limit` 將結果分頁。同名時用 `id` 區分。`find` 支援萬用字元，`extract` 採用精確路徑。 [進階搜尋與快速篩選](../user-guide/browse.md)
 
-`list` 返回物理記錄並保留重名條目。`extract` 接受完整、精確、區分大小寫的有效包內路徑，使用正斜槓。目錄遞迴展開，保留根目錄下的層級。精確重名返回 `ambiguous_member`。可用 `--entry-id` 傳入 `list` 返回的數字 ID（從 1 開始），選擇多個 ID 時重複該引數。無法解析指定路徑或 ID 時，會在建立目標目錄前失敗。目前不支援從 stdin 讀取整個歸檔，或將解壓內容寫到 stdout。
+`list` 返回物理記錄並保留重名條目。`extract` 接受完整、精確、區分大小寫的有效壓縮檔中的路徑，使用正斜槓。目錄遞迴展開，保留根目錄下的層級。精確重名返回 `ambiguous_member`。可用 `--entry-id` 傳入 `list` 返回的數字 ID（從 1 開始），選擇多個 ID 時重複該引數。無法解析指定路徑或 ID 時，會在建立目標目錄前失敗。目前不支援從 stdin 讀取整個歸檔，或將解壓內容寫到 stdout。
 
 指定 `--limit` 或 `--offset` 均啟用分頁。偏移量從 0 開始，最大為 1,000,000。只指定 `--limit` 時從 0 開始，只指定 `--offset` 時每頁最多返回 128 條。`--limit` 的取值為 1～4,096。JSON 的 `data` 包含 `offset`、`total` 和可為空的 `next_offset`，`summary.entries` 是實際返回的行數。普通單檔案 ZIP／ZIP64 可索引一百萬條，未分頁的列舉在總量超過十萬條時失敗。兩種模式下，序列化後的 JSON 行與格式化文字合計均限 16 MiB。超限返回 `resource_limit`，不返回部分結果。分頁不改變物理 ID，詳見[大歸檔索引](large-index.md)。
 
@@ -66,7 +66,7 @@ xdzip create project.zip project --exclude "*.tmp" --exclude "cache/" --json
 
 密碼只透過終端隱藏輸入或 `--password-stdin` 的一行 UTF-8 輸入傳遞，移除行結束符但不裁剪密碼本身。建立互動加密包時確認兩次。拒絕明文密碼引數，不讀取密碼環境變數，不寫設定或日誌。密碼長度與歸零規則沿用[密碼契約](password-extraction.md)和[建立契約](zip-creation.md)。
 
-`add` 提交宿主更新，預設寫入包內根目錄。`--into` 按包內相對名稱選擇已有的安全目錄。包內路徑完全重名時，新增會回報錯誤。包內移動是桌面操作。CLI 複用[歸檔修改](archive-transfers.md)的格式與記錄限制，以及輸入保護、臨時重建和最終替換流程。`test` 檢查整包，不寫出歸檔條目。檢查成功後，JSON 的 `data.check_kind` 報告實際檢查強度，見[完整性檢查](archive-checking.md)。
+`add` 提交宿主更新，預設寫入壓縮檔中的根目錄。`--into` 按壓縮檔中的相對名稱選擇已有的安全目錄。壓縮檔中的路徑完全重名時，新增會回報錯誤。移動檔案是桌面操作。CLI 複用[歸檔修改](archive-transfers.md)的格式與記錄限制，以及輸入保護、臨時重建和最終替換流程。`test` 檢查整包，不寫出歸檔條目。檢查成功後，JSON 的 `data.check_kind` 報告實際檢查強度，見[完整性檢查](archive-checking.md)。
 
 每次 CLI 操作擁有獨立執行時，不加入桌面瀏覽會話。Ctrl+C／終止訊號請求協作取消，等待任務終態、清理和執行時 join；先前已提交的檔案保留。共享服務的 submit_wait 僅序列獲得短狀態鎖，不等待佇列容量，不改變 GUI 的非阻塞准入。Catalog 每頁最多 128 個物理條目，SelectMembers 的數量和名稱預算沿用既有上限，所有請求繫結不可變會話身份。
 
@@ -103,7 +103,7 @@ Windows 撤銷正在執行的啟動器時，將雜湊仍匹配的自有副本移
 
 ## 更新、桌面交接與恢復
 
-update 針對目前安裝，獨立 CLI 只升級 CLI，桌面包內的 CLI 更新整套桌面版。--check 查詢，--download 下載並驗證，預設確認後安裝，--status 核對回執和實際身份。--yes 只確認本次更新，不替代系統授權。便攜、dirty、原始碼或身份不明構建只允許檢查和下載；獨立自動替換要求管理式、乾淨 Release 安裝。
+update 針對目前安裝，獨立 CLI 只升級 CLI，桌面版隨附的 CLI 更新整套桌面版。--check 查詢，--download 下載並驗證，預設確認後安裝，--status 核對回執和實際身份。--yes 只確認本次更新，不替代系統授權。便攜、dirty、原始碼或身份不明構建只允許檢查和下載；獨立自動替換要求管理式、乾淨 Release 安裝。
 
 CLI 使用固定公開 GitHub Releases、渠道與單調 build 規則。CLI 三平臺資產使用單獨的 cli-release.json 與 cli-release.json.sig，內建公鑰驗證原始位元組，再檢查大小與 SHA-256。缺簽名或未受信金鑰只提供人工獲取資訊，錯誤簽名明確失敗。桌面六包 release.json 不加入 CLI 條目，舊客戶端繼續使用原協議。
 

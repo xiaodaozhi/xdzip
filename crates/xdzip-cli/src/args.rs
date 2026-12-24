@@ -37,7 +37,7 @@ fn conflict() -> Arg {
 }
 pub fn command(chinese: bool) -> Command {
     let description = if chinese {
-        "xdzip 命令行压缩工具\n不带参数显示帮助。包内路径使用正斜杠。密码不会作为命令行参数接收。"
+        "xdzip 命令行压缩工具\n不带参数显示帮助。压缩包中的路径使用正斜杠。密码不会作为命令行参数接收。"
     } else {
         "xdzip command-line archive tool\nNo arguments shows help. Member paths use forward slashes. Password values are never accepted in arguments."
     };
@@ -54,13 +54,13 @@ pub fn command(chinese: bool) -> Command {
         .subcommand(Command::new("find").about("按名称和元数据搜索 / Find entries by name and metadata")
             .arg(archive()).arg(filename_encoding()).arg(pea_keyfile()).arg(flag("password-stdin", "从标准输入读取密码 / Read password from stdin"))
             .arg(Arg::new("query").required(true).help("搜索条件，例如 *.txt -draft 或 ext:jpg,png size:>1M / Filter such as *.txt -draft or ext:jpg,png size:>1M"))
-            .arg(value("in", "限定包内目录 / Search below this archive folder").default_value(""))
+            .arg(value("in", "限定压缩包中的目录 / Search below this archive folder").default_value(""))
             .arg(Arg::new("offset").long("offset").value_parser(clap::value_parser!(u64).range(0..=1_000_000)).help("匹配行偏移，从 0 开始 / Match offset, starting at 0"))
             .arg(Arg::new("limit").long("limit").value_parser(clap::value_parser!(u64).range(1..=4096)).help("分页条目数 1–4096 / Page size 1–4096")))
         .subcommand(Command::new("extract").visible_alias("x").about("安全解压 / Safely extract files").arg(archive())
             .arg(filename_encoding())
             .arg(pea_keyfile())
-            .arg(Arg::new("members").num_args(0..).help("精确包内路径 / Exact member paths"))
+            .arg(Arg::new("members").num_args(0..).help("压缩包中的精确路径 / Exact member paths"))
             .arg(value("directory", "目标目录 / Destination directory").short('C').default_value("."))
             .arg(value("entry-id", "物理条目 ID / Physical entry ID").action(ArgAction::Append).value_parser(clap::value_parser!(u64)))
             .arg(conflict().default_value("rename")).arg(flag("password-stdin", "从标准输入读取密码 / Read password from stdin"))
@@ -71,9 +71,9 @@ pub fn command(chinese: bool) -> Command {
             .arg(flag("encrypt-names", "7z 文件名加密 / Encrypt 7z filenames").requires("encrypt"))
             .arg(flag("solid", "7z 固实压缩 / Solid 7z archive"))
             .arg(flag("password-stdin", "从标准输入读取密码 / Read password from stdin").requires("encrypt"))
-            .arg(value("exclude", "排除名称或包内路径，可重复 / Exclude a name or archive path glob, repeatable").action(ArgAction::Append))
+            .arg(value("exclude", "排除名称或压缩包中的路径，可重复 / Exclude a name or archive path glob, repeatable").action(ArgAction::Append))
             .arg(value("volume-size", "分卷字节数，可用 KiB/MiB/GiB / Volume size")))
-        .subcommand(Command::new("add").visible_alias("a").about("添加文件到普通压缩包 / Add files to an ordinary archive").arg(archive()).arg(inputs()).arg(conflict().help("兼容选项，添加时包内同名路径会被拒绝 / Compatibility option; adding an existing member path is rejected")).arg(value("into", "已有包内目录 / Existing member directory").default_value("")))
+        .subcommand(Command::new("add").visible_alias("a").about("添加文件到普通压缩包 / Add files to an ordinary archive").arg(archive()).arg(inputs()).arg(conflict().help("兼容选项，添加时压缩包中的同名路径会被拒绝 / Compatibility option; adding an existing member path is rejected")).arg(value("into", "压缩包已有的目录 / Existing member directory").default_value("")))
         .subcommand(Command::new("test").visible_alias("t").about("测试压缩包 / Test an archive").arg(archive()).arg(filename_encoding()).arg(pea_keyfile()).arg(flag("password-stdin", "从标准输入读取密码 / Read password from stdin")))
         .subcommand(Command::new("gui").about("打开桌面版 / Open the desktop application").arg(Arg::new("archives").num_args(0..)))
         .subcommand(Command::new("setup").about("显式安装或移除用户级命令入口 / Register or remove the user command")

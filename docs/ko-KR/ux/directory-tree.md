@@ -15,15 +15,15 @@ Qt는 아래 논리 값을 직접 사용합니다. 1548픽셀 참조는 layout-s
 완전한 인덱스는 명시적 및 암묵적 디렉터리를 제공합니다. 리프는 **하위 디렉터리가 없음**을 뜻하며 파일이 없다는 뜻은 아닙니다. Glacier Lake에 하위 디렉터리가 있으면 부모 화살표와 별개로 자체 확장 화살표가 있습니다.
 
 ```text
-Root                               ← current directory
+Root                               # current directory
 ▼ 01 Photos                     12
   ▼ Glacier Lake                 6
-    ▸ Lakeside Trail             3  ← deeper directory, not expanded
-      Snow Mountain View          3  ← files only, retains empty arrow slot
+    ▸ Lakeside Trail             3  # deeper directory, not expanded
+      Snow Mountain View          3  # files only, retains empty arrow slot
   ▸ Mountain Sunrise             4
-    Other Photos                 2  ← no subdirectories
+    Other Photos                 2  # no subdirectories
 ▸ 02 Documents                   8
-  03 Maps                        4  ← no subdirectories
+  03 Maps                        4  # no subdirectories
 ```
 
 예제 아카이브에는 사진 12개, 문서 8개, 지도 4개와 루트 파일 6개가 있습니다. 루트 목록은 직속 디렉터리 3개와 직속 파일 6개를 표시하며 하위 항목을 펼치지 않습니다. 접힌 가지의 하위 항목도 매개변수 파일에 모두 기록하여 리프에 가짜 화살표를 붙이지 않습니다. 다른 보드의 명시적 빈 디렉터리는 별도의 상태 예제이며 이 30개 항목 예제에 추가하지 않습니다.

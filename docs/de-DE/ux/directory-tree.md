@@ -15,15 +15,15 @@ Qt verwendet die folgenden logischen Werte direkt. Die Referenz mit 1548 Pixeln 
 Der vollständige Index liefert explizite und implizite Verzeichnisse. Ein Blatt bedeutet **keine Unterverzeichnisse**, nicht keine Dateien. Hat Glacier Lake ein Unterverzeichnis, besitzt es unabhängig vom Pfeil des Elternknotens einen eigenen Aufklapppfeil.
 
 ```text
-Root                               ← current directory
+Root                               # current directory
 ▼ 01 Photos                     12
   ▼ Glacier Lake                 6
-    ▸ Lakeside Trail             3  ← deeper directory, not expanded
-      Snow Mountain View          3  ← files only, retains empty arrow slot
+    ▸ Lakeside Trail             3  # deeper directory, not expanded
+      Snow Mountain View          3  # files only, retains empty arrow slot
   ▸ Mountain Sunrise             4
-    Other Photos                 2  ← no subdirectories
+    Other Photos                 2  # no subdirectories
 ▸ 02 Documents                   8
-  03 Maps                        4  ← no subdirectories
+  03 Maps                        4  # no subdirectories
 ```
 
 Das Beispielarchiv enthält 12 Fotos, 8 Dokumente, 4 Karten und 6 Dateien in der Wurzel; die Wurzelliste zeigt drei direkte Verzeichnisse und sechs direkte Dateien ohne aufgeklappte Nachfahren. Auch Nachfahren zugeklappter Zweige sind vollständig in der Parameterdatei aufgeführt, damit Blätter keine falschen Pfeile erhalten. Das explizit leere Verzeichnis auf einem anderen Board ist ein separates Zustandsbeispiel und wird diesem Beispiel mit 30 Einträgen nicht hinzugefügt.

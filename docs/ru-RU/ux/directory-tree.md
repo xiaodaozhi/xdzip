@@ -15,15 +15,15 @@ Qt напрямую использует приведённые ниже лог�
 Полный индекс предоставляет явные и неявные каталоги. Лист означает **отсутствие подкаталогов**, а не файлов. Если Glacier Lake содержит подкаталог, у него есть собственная стрелка раскрытия независимо от стрелки родителя.
 
 ```text
-Root                               ← current directory
+Root                               # current directory
 ▼ 01 Photos                     12
   ▼ Glacier Lake                 6
-    ▸ Lakeside Trail             3  ← deeper directory, not expanded
-      Snow Mountain View          3  ← files only, retains empty arrow slot
+    ▸ Lakeside Trail             3  # deeper directory, not expanded
+      Snow Mountain View          3  # files only, retains empty arrow slot
   ▸ Mountain Sunrise             4
-    Other Photos                 2  ← no subdirectories
+    Other Photos                 2  # no subdirectories
 ▸ 02 Documents                   8
-  03 Maps                        4  ← no subdirectories
+  03 Maps                        4  # no subdirectories
 ```
 
 Архив примера содержит 12 фотографий, 8 документов, 4 карты и 6 файлов в корне; корневой список показывает три непосредственных каталога и шесть непосредственных файлов без раскрытия потомков. Потомки свёрнутых ветвей также полностью перечислены в файле параметров, чтобы листья не получали ложные стрелки. Явный пустой каталог на другой области — отдельный пример состояния, он не добавлен в этот пример из 30 записей.

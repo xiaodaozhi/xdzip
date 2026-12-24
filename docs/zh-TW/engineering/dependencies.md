@@ -24,7 +24,7 @@ ureq 與 ureq-proto 來源為 [algesten/ureq](https://github.com/algesten/ureq)�
 
 Native TLS 的 Linux 構建透過 pkg-config 查詢系統 OpenSSL，不啟用 vendored，不下載或編譯一份私有 OpenSSL；Mac/Windows 使用系統 TLS。必要的 Cargo 構建指令碼、原生連結、目標條件和已知公告按實際鎖定版本檢查，查詢記錄留在本地／CI，摘要登記 CLI issue，不將單次無匹配公告寫成永久安全保證。CLI 自有終端、訊號與 OS 查詢 FFI 限定在平臺適配模組，失敗拒絕操作，密碼容器沿用歸零約束。
 
-包內通知分別從 CLI 與 worker 的普通依賴閉包收集，排除 build/dev/proc-macro 作為執行歸屬證據。桌面執行歸屬增加 CLI 根。Windows 公共啟動器單獨靜態連結編譯器 CRT，使入口在版本化 app-local DLL 尚未載入時可啟動；實際載荷和 worker 繼續攜帶固定 VC++ 執行庫及原始許可，不攜帶 SDK 圖形庫。依賴來源、靜態／動態機器碼保留和許可義務仍以實際發行材料複核。
+應用程式中的通知分別從 CLI 與 worker 的普通依賴閉包收集，排除 build/dev/proc-macro 作為執行歸屬證據。桌面執行歸屬增加 CLI 根。Windows 公共啟動器單獨靜態連結編譯器 CRT，使入口在版本化 app-local DLL 尚未載入時可啟動；實際載荷和 worker 繼續攜帶固定 VC++ 執行庫及原始許可，不攜帶 SDK 圖形庫。依賴來源、靜態／動態機器碼保留和許可義務仍以實際發行材料複核。
 
 首次新增任何依賴，記錄用途、替代方案、版本、來源、許可證、傳遞依賴、特性、原生構建行為、已知漏洞和維護情況。僅有 crate 名稱不算準入完成。目前不列虛構的已審計版本。
 
@@ -36,7 +36,7 @@ Native TLS 的 Linux 構建透過 pkg-config 查詢系統 OpenSSL，不啟用 ve
 | Qt 模組 | 實際執行與傳遞依賴、可替換部署、許可證和安全更新渠道 |
 | 圖示集合 | 明確再分發許可、統一線寬、可訪問性與資產清單 |
 
-驗證順序：最小互操作 → 惡意/截斷輸入 → 取消/資源上限 → 許可/SBOM → 乾淨構建 → 記錄決定。不能透過呼叫庫的通用 unpack 繞過宿主路徑保護。
+驗證順序：最小互操作、惡意/截斷輸入、取消/資源上限、許可/SBOM、乾淨構建、記錄決定。不能透過呼叫庫的通用 unpack 繞過宿主路徑保護。
 
 應用型 Rust workspace 提交 Cargo.lock。新增原生庫和網路下載 build script 需專門審查；禁用未使用 features。棄用或漏洞無修復時按實際可達性決定升級、替換或關閉能力，記錄原因。
 

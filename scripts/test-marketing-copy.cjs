@@ -35,7 +35,7 @@ for (const platform of ['windows', 'macos', 'linux']) {
     assert.deepEqual(candidate.promotions.map(item => item.id), scenes);
     assert.equal(candidate.promotions[0].screenshot_eyebrow, copy.promotions[0].screenshot_eyebrow);
     if (language === 'zh-CN' || language === 'zh-TW') {
-      assert.doesNotMatch(JSON.stringify(draft), /包內|包内/u);
+      assert.doesNotMatch(JSON.stringify(draft), /包[內内]/u);
     }
     for (let index = 0; index < scenes.length; index++) {
       assert.ok(copy.promotions[index].headline.at(-1).endsWith(['zh-CN','zh-TW','ja-JP'].includes(language) ? '。' : '.'), `${platform} ${language} punctuation`);

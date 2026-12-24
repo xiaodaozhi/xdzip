@@ -18,6 +18,8 @@ La aplicación verifica la entrada antes de abrir su copia privada. Cada ruta ad
 
 Al abrir por separado, xdzip o la aplicación asociada recibe una copia verificada sin modificar el archivo contenedor. El visor de solo lectura respeta la orientación EXIF y carga páginas cercanas bajo demanda sin precargar entradas cifradas. La secuencia omite imágenes de más de 16 MiB. Si se superan las 100 000 entradas, las 4 096 imágenes válidas o 1 MiB de rutas, solo se abre la imagen seleccionada.
 
+El editor admite UTF-8 y UTF-16 con o sin BOM, GB18030, Big5, Shift_JIS y Windows-1252. Bloquea la escritura con pérdida. Por encima de 16 MiB, el texto es de solo lectura. La búsqueda literal cruza páginas y las expresiones regulares se limitan a cada página de 512 KiB. JSON solo cambia los espacios y saltos de línea, con hasta 1 MiB de entrada UTF-8. La vista de cambios muestra hasta 256 líneas por versión y 512 caracteres por línea. La vista hexadecimal lee 4 KiB por página.
+
 ## ZIP dividido
 
 La capa de lectura admite flujos continuos numerados como `name.zip.001`, `.002` y volúmenes PKZIP como `name.z01`, `.z02` y el último `name.zip`. Puede abrirse desde cualquier volumen. Deben estar en la misma carpeta, con nombres consecutivos y un máximo de 1 024 volúmenes; se rechazan los volúmenes ausentes, enlaces y archivos especiales. Las extensiones solo se usan para descubrir conjuntos adyacentes. El contenedor real se identifica por sus bytes de origen y su motor lo examina por completo.

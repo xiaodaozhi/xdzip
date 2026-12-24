@@ -18,9 +18,9 @@ Windows 使用 `python` 和 `.exe`。`test` 构建原生参考程序，执行 Ru
 
 ## 包准入
 
-严格 JSON manifest 使用 `deny_unknown_fields`。字段为 `manifest_version=1`、`plugin_id`、`version`、`author`、`protocol_majors=[1]`、`targets`、包内 `entrypoint`、小写十六进制 `sha256`、`formats=["xdp1"]`、`permissions`、`resources`、`license_files`、HTTPS `source_url`。参考 manifest 由上面的 `example` 生成，是当前 schema 的可运行入口。
+严格 JSON manifest 使用 `deny_unknown_fields`。字段为 `manifest_version=1`、`plugin_id`、`version`、`author`、`protocol_majors=[1]`、`targets`、应用中的 `entrypoint`、小写十六进制 `sha256`、`formats=["xdp1"]`、`permissions`、`resources`、`license_files`、HTTPS `source_url`。参考 manifest 由上面的 `example` 生成，是当前 schema 的可运行入口。
 
-`permissions` 恰为 `broker_source_read=true`、`broker_output_write=true`、`network=false`；`resources` 恰为 `memory_bytes=536870912`、`threads=1`。manifest ≤32KiB，原生程序 ≤64MiB，许可文件最多四个、各 ≤128KiB。入口与许可文件不能绝对寻址、包含父目录或链接／reparse 逃逸；每个包成员均通过持有的 cap-std 目录逐层 no-follow 打开，核对后不再按原字符串重开。宿主通过持有的普通文件复制、校验实际字节数、SHA-256 与前后文件版本，复制到私有临时目录后才执行，保持副本至进程与 IPC 结束。哈希声明证明选择的包内容一致，不认证发布者，也不证明代码安全。
+`permissions` 恰为 `broker_source_read=true`、`broker_output_write=true`、`network=false`；`resources` 恰为 `memory_bytes=536870912`、`threads=1`。manifest ≤32KiB，原生程序 ≤64MiB，许可文件最多四个、各 ≤128KiB。入口与许可文件不能绝对寻址、包含父目录或链接／reparse 逃逸；每个包成员均通过持有的 cap-std 目录逐层 no-follow 打开，核对后不再按原字符串重开。宿主通过持有的普通文件复制、校验实际字节数、SHA-256 与前后文件版本，复制到私有临时目录后才执行，保持副本至进程与 IPC 结束。哈希声明证明所选软件包的内容一致，不认证发布者，也不证明代码安全。
 
 ## 线协议与状态
 

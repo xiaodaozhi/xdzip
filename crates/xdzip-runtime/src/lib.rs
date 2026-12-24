@@ -23,6 +23,7 @@ pub mod creation;
 #[cfg(test)]
 mod deb_tests;
 mod disk_index;
+pub mod editor;
 #[cfg(test)]
 mod egg_tests;
 mod exporting;

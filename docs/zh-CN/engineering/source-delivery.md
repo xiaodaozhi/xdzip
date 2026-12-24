@@ -70,7 +70,7 @@ python3 scripts/convert-iso-codes-for-qt.py \
   --output build/qt-iso-peer/qt-locale-codes.tsv
 ```
 
-已核验两份输入的 SHA-256 分别为 `fa83810fdb59f9d84b4d58486d5e5e48e807d82a98d6a39ef0ba4fc57c2a9327` 和 `9636ce5266053867627140ce5ada1f9aa897ca07a7501302c1b14b8d1147cdda`，转换输出为 `85457a36e013e053b70dea19d500ebec2ae6bedf5dad9af0035b973c8db6a60a`。Ubuntu 包内 `usr/share/doc/iso-codes/copyright` 声明 LGPL-2.1-or-later；这项包级声明不单独证明 SIL 代码表的历史授权或完整代码集再分发权。项目不将该包或完整转换结果放入源码交付，使用者应分别核对来源、适用条款及后续分发范围。
+已核验两份输入的 SHA-256 分别为 `fa83810fdb59f9d84b4d58486d5e5e48e807d82a98d6a39ef0ba4fc57c2a9327` 和 `9636ce5266053867627140ce5ada1f9aa897ca07a7501302c1b14b8d1147cdda`，转换输出为 `85457a36e013e053b70dea19d500ebec2ae6bedf5dad9af0035b973c8db6a60a`。Ubuntu 软件包中的 `usr/share/doc/iso-codes/copyright` 声明 LGPL-2.1-or-later；这项包级声明不单独证明 SIL 代码表的历史授权或完整代码集再分发权。项目不将该包或完整转换结果放入源码交付，使用者应分别核对来源、适用条款及后续分发范围。
 
 也可自行取得 [IANA 语言子标签注册表](https://www.iana.org/assignments/language-subtag-registry/language-subtag-registry)和[美国国会图书馆 ISO 639-2 列表](https://loc.gov/standards/iso639-2/ISO-639-2_utf-8.txt)，使用以下命令生成另一份输入。工具只提取代码，不保留名称；它报告未匹配的代码、输入与输出摘要，并拒绝无效或有歧义的记录。下面的 Linux／macOS shell 示例使用新目录，校验本次核验的两个原始文件后才转换：
 

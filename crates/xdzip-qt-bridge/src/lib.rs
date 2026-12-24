@@ -131,6 +131,7 @@ mod ffi {
     }
     struct TaskOutcome {
         name: String,
+        original_name: String,
         size: u64,
         status: String,
         error: String,
@@ -247,6 +248,9 @@ mod ffi {
         fn metadata_limits() -> MetadataLimits;
         fn mailbox_byte_limit() -> usize;
         fn event_mailbox_bytes(event: &Event) -> usize;
+        fn editor_decode(bytes: &[u8], label: &str) -> String;
+        fn editor_encode(text: &str, label: &str) -> Vec<u8>;
+        fn editor_json(text: &str) -> String;
         fn supports_preview_name(name: &str) -> bool;
         fn viewer_image_kind(name: &str) -> u8;
         fn valid_viewer_image(kind: u8, bytes: &[u8]) -> bool;
@@ -333,9 +337,26 @@ fn event_mailbox_bytes(event: &ffi::Event) -> usize {
             + node.path.capacity();
     }
     for detail in &task.details {
-        bytes += detail.name.capacity() + detail.status.capacity() + detail.error.capacity();
+        bytes += detail.name.capacity()
+            + detail.original_name.capacity()
+            + detail.status.capacity()
+            + detail.error.capacity();
     }
     bytes
+}
+
+/// Input slices live only through the call. A nonempty input never
+/// converts to an empty string or buffer, so empty signals rejection.
+pub fn editor_decode(bytes: &[u8], label: &str) -> String {
+    xdzip_runtime::editor::decode(bytes, label).unwrap_or_default()
+}
+/// No lossy substitution or filesystem side effects on rejection.
+pub fn editor_encode(text: &str, label: &str) -> Vec<u8> {
+    xdzip_runtime::editor::encode(text, label).unwrap_or_default()
+}
+/// Empty means invalid JSON or a size limit. Keep the draft intact.
+pub fn editor_json(text: &str) -> String {
+    xdzip_runtime::editor::pretty_json(text).unwrap_or_default()
 }
 
 /// Borrow the display name for a format allowlist check, with no I/O or retained data.
@@ -1185,10 +1206,8 @@ fn task_snapshot(s: xdzip_runtime::extraction::Snapshot) -> ffi::TaskSnapshot {
             .details
             .iter()
             .map(|d| ffi::TaskOutcome {
-                name: d.original_name.as_ref().map_or_else(
-                    || d.name.clone(),
-                    |original| format!("{original} → {}", d.name),
-                ),
+                name: d.name.clone(),
+                original_name: d.original_name.clone().unwrap_or_default(),
                 size: d.size,
                 status: d.status.into(),
                 error: d.error.into(),
@@ -1234,6 +1253,7 @@ mod tests {
         event.task.open_path = String::with_capacity(211);
         event.task.details.push(ffi::TaskOutcome {
             name: String::from("result name"),
+            original_name: String::from("source name"),
             size: 0,
             status: String::from("completed"),
             error: String::new(),
@@ -1246,6 +1266,7 @@ mod tests {
                 + event.task.replacement_identity.capacity()
                 + event.task.details.capacity() * std::mem::size_of::<ffi::TaskOutcome>()
                 + detail.name.capacity()
+                + detail.original_name.capacity()
                 + detail.status.capacity()
         );
     }

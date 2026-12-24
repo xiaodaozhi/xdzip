@@ -165,7 +165,7 @@ class BrowserController : public QObject {
     Q_PROPERTY(QString archiveOpenMode MEMBER m_archiveOpenMode)
     Q_PROPERTY(bool openImagesInternally MEMBER m_openImagesInternally)
   public:
-    enum EntryOpenMode { UsePreference, UseBuiltIn, UseAssociation, UseApplication };
+    enum EntryOpenMode { UsePreference, UseBuiltIn, UseAssociation, UseApplication, UseHex };
     Q_ENUM(EntryOpenMode)
     explicit BrowserController(QObject *parent = nullptr);
     std::function<void(const QString &)> openIntent;

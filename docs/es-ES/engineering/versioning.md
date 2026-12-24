@@ -20,7 +20,7 @@ Las comprobaciones de compatibilidad usan bases históricas fijas y la compilaci
 
 Las versiones del módulo QML, del protocolo del puente y del esquema de ajustes son independientes de la versión del producto.
 
-`xdzip --version`, Configuración → Acerca de y la aplicación de vista previa leen la misma información de compilación. La CLI procesa los argumentos de versión antes de crear la interfaz gráfica. Acerca de muestra versión, compilación, commit, Qt utilizado, sistema y arquitectura. Indica el canal de desarrollo y los cambios sin confirmar. El JSON copiado no contiene archivos personales, rutas, nombres de máquina ni credenciales. El botón del proyecto solo abre el navegador si el usuario lo pulsa.
+`xdzip --version`, Configuración / Acerca de y la aplicación de vista previa leen la misma información de compilación. La CLI procesa los argumentos de versión antes de crear la interfaz gráfica. Acerca de muestra versión, compilación, commit, Qt utilizado, sistema y arquitectura. Indica el canal de desarrollo y los cambios sin confirmar. El JSON copiado no contiene archivos personales, rutas, nombres de máquina ni credenciales. El botón del proyecto solo abre el navegador si el usuario lo pulsa.
 
 El icono grande de Acerca de usa el PNG de 512 px de la plataforma.
 

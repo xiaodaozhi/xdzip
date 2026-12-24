@@ -128,7 +128,7 @@ impl Response {
             printed.and_then(|_| {
                 if self.command == "add" && self.error_code == "name_collision" {
                     let hint = if chinese {
-                        "请更改输入名称，或选择已有的其他包内目录，例如"
+                        "请更改输入名称，或选择压缩包中已有的其他目录，例如"
                     } else {
                         "Rename the input or select another existing archive directory, for example"
                     };
@@ -182,9 +182,10 @@ fn explanation(code: &str, chinese: bool) -> &'static str {
             "存在同名物理记录，请使用 --entry-id 选择",
             "Duplicate members require --entry-id",
         ),
-        "member_not_found" | "directory_not_found" => {
-            ("包内路径不存在", "The archive member path does not exist")
-        }
+        "member_not_found" | "directory_not_found" => (
+            "压缩包中的路径不存在",
+            "The archive member path does not exist",
+        ),
         "unsupported_feature" => (
             "该格式或归档特性不支持本次操作",
             "The archive format or feature does not support this operation",
@@ -198,7 +199,7 @@ fn explanation(code: &str, chinese: bool) -> &'static str {
             "Input names conflict in the archive. Rename one before continuing",
         ),
         "name_collision" | "entry_name_exists" => (
-            "压缩包内已有相同路径的条目",
+            "压缩包中已有相同路径的条目",
             "An entry with the same archive path already exists",
         ),
         "protected_source" => (

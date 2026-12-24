@@ -7,11 +7,15 @@ English | [简体中文](../zh-CN/user-guide/browse.md) | [繁體中文](../zh-T
 3. Select entries with their checkboxes or use your platform's selection keys. **Select All** applies to the current query, including rows outside the visible view. Check the selection count before extracting.
 4. With file properties visible, select one file to see its preview. Hover over the preview and use the refresh icon at the upper right to reload it. If you select several items, the card shows a selection message. Supported text must be UTF-8 or BOM-marked UTF-16 and at most 256 KiB. Images have separate size limits. Static SVG is limited to the supported subset, and HEIC/HEIF is available on macOS. If a preview is unavailable, you can still extract the file when its archive entry supports extraction. [Preview formats and limits](../engineering/content-preview.md)
 
-Double-click a file, press Enter, or choose **Open** from its menu. Supported text and images open in their built-in windows by default. Under **Settings → General**, choose separately whether text and images open with the built-in tools or the system. Both windows offer **Export** and **More → Open with associated application**. The associated application opens a temporary copy of the saved entry. **Save** in the built-in editor replaces the archive entry. Text larger than 16 MiB and text in read-only archives can be browsed and exported. [Temporary opening](../engineering/archive-opening.md)
+Double-click a file, press Enter, or choose **Open** from its menu. Supported text and images open in their built-in windows by default. Under **Settings / General**, choose separately whether text and images open with the built-in tools or the system. Both windows offer **Export** and **More / Open with associated application**. The associated application opens a temporary copy of the saved entry. **Save** in the built-in editor replaces the archive entry. Text larger than 16 MiB and text in read-only archives can be browsed and exported. [Temporary opening](../engineering/archive-opening.md)
+
+In the built-in text editor, press Ctrl+G to jump to a line. The footer shows the line, column, encoding and line ending. Use **More** for word wrap, syntax highlighting and JSON formatting. Select `.*` in Find for regular expressions. In replacements, `$1` inserts the first group and `$$` inserts a dollar sign.
+
+If text looks wrong, choose **Reopen with encoding** before editing. **Save with encoding** changes the draft’s output encoding. **Review changes** compares the draft with saved text. **Hex view** shows the saved bytes. If conversion would lose data, choose UTF-8. For unsupported files, open the hex view from the context menu.
 
 Click a line number to highlight the entire logical line, including any wrapped text. Click it again to remove the highlight. You can mark multiple lines, including in read-only files. Line highlights can appear alongside search matches and are cleared when the editor window closes.
 
-For a single open, right-click the file and choose **Open with → Open with built-in viewer** or **Open with → Open with associated application**.
+For a single open, right-click the file and choose **Open with / Open with built-in viewer** or **Open with / Open with associated application**.
 
 Archives open in tabs by default. Change the setting to open them in separate windows. An ordinary single-file ZIP/ZIP64 can index up to one million physical records. Large indexes load rows on demand. Disk-indexed ZIP archives can still support selected-file extraction, but whole-archive testing and modification are disabled. [Large archive limits](../engineering/large-index.md)
 
@@ -34,14 +38,14 @@ Right-click a result and choose **Open containing folder**. **Back to results** 
 
 ## Browse archives inside archives
 
-Under **Settings → General**, choose how to open nested archives. Right-click **Open with** to override it once. The default browses the current tab. **Open with xdzip** sends a verified copy through the normal tab or window preference. The associated application follows the system default, which can also be xdzip. Changes to a copy stay outside the parent archive.
+Under **Settings / General**, choose how to open nested archives. Right-click **Open with** to override it once. The default browses the current tab. **Open with xdzip** sends a verified copy through the normal tab or window preference. The associated application follows the system default, which can also be xdzip. Changes to a copy stay outside the parent archive.
 
-Use the breadcrumb to jump back, or go up one level with Alt+Up (⌘↑ on macOS). You can search, preview and extract files at each level. Nested archives open read-only.
+Use the breadcrumb to jump back, or go up one level with Alt+Up (Command+Up on macOS). You can search, preview and extract files at each level. Nested archives open read-only.
 
 ## Read images and CBZ comics
 
-Open an image in the built-in viewer. It follows natural filename order (2 before 10) within the folder, or across the entire CBZ. Use ←/→ or the wheel to turn pages, Ctrl+wheel to zoom in single-page mode, Home/End to jump and Space to toggle a four-second slideshow. F11 toggles full screen and Esc exits. Show thumbnails in the footer. Under **More → Reading mode**, choose one page, continuous scrolling, two pages or right-to-left reading.
+Open an image in the built-in viewer. It follows natural filename order (2 before 10) within the folder, or across the entire CBZ. Use the Left and Right keys or the wheel to turn pages, Ctrl+wheel to zoom in single-page mode, Home/End to jump and Space to toggle a four-second slideshow. F11 toggles full screen and Esc exits. Show thumbnails in the footer. Under **More / Reading mode**, choose one page, continuous scrolling, two pages or right-to-left reading.
 
 ## View the archive comment
 
-Open a ZIP or RAR archive and choose **More → View archive comment** in the toolbar. You can select and copy the text. For a writable, ordinary ZIP, ZIP64 or ZIPX archive, edit the text and choose **Save**. Clear it and save to remove it. The limit is 65,535 bytes in UTF-8. Split, self-extracting, encrypted and large disk-indexed ZIPs, signed or derived packages, and RAR comments are read-only.
+Open a ZIP or RAR archive and choose **More / View archive comment** in the toolbar. You can select and copy the text. For a writable, ordinary ZIP, ZIP64 or ZIPX archive, edit the text and choose **Save**. Clear it and save to remove it. The limit is 65,535 bytes in UTF-8. Split, self-extracting, encrypted and large disk-indexed ZIPs, signed or derived packages, and RAR comments are read-only.

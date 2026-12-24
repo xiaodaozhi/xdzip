@@ -983,7 +983,7 @@ void BrowserController::activateEntry(const BrowserRow &item, EntryOpenMode mode
             mode = m_archiveOpenMode == "system"  ? UseAssociation
                    : m_archiveOpenMode == "xdzip" ? UseApplication
                                                   : UseBuiltIn;
-        if (mode == UseApplication && !archive)
+        if ((mode == UseApplication && !archive) || (mode == UseHex && archive))
             return;
         if (archive && mode != UseAssociation) {
             if (m_nestedFile ||
@@ -1022,10 +1022,11 @@ void BrowserController::activateEntry(const BrowserRow &item, EntryOpenMode mode
             return;
         const bool preferBuiltIn = (kind == BuiltInEntryKind::Text && m_openTextInternally) ||
                                    (kind == BuiltInEntryKind::Image && m_openImagesInternally);
-        if (builtInOnly || preferBuiltIn) {
+        if (builtInOnly || preferBuiltIn || mode == UseHex) {
             for (auto *document : entryDocuments()) {
                 if (document->m_current->load() && document->m_source.session == m_session &&
-                    document->m_source.entry == item.id) {
+                    document->m_source.entry == item.id &&
+                    document->hexOnly() == (mode == UseHex)) {
                     document->raise();
                     return;
                 }
@@ -1038,8 +1039,10 @@ void BrowserController::activateEntry(const BrowserRow &item, EntryOpenMode mode
                                              m_updateAllowed,
                                              builtInOnly || m_openTextInternally,
                                              builtInOnly || m_openImagesInternally,
-                                             builtInOnly,
-                                             {}};
+                                             builtInOnly || mode == UseHex,
+                                             {},
+                                             0,
+                                             mode == UseHex};
         }
         submitEntryOpen(m_session, item.id, std::move(view));
         return;
@@ -2478,6 +2481,7 @@ QVariantMap BrowserController::projectTaskSnapshot(const xdzip::reader::TaskSnap
     QVariantList details;
     for (const auto &entry : t.details)
         details.append(QVariantMap{{"name", eventText(entry.name)},
+                                   {"originalName", eventText(entry.original_name)},
                                    {"size", QString::number(entry.size)},
                                    {"status", eventText(entry.status)},
                                    {"errorCode", eventText(entry.error)},

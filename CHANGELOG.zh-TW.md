@@ -133,7 +133,7 @@
 - macOS 安裝版支援透過自訂 HTTP CONNECT 或 SOCKS5 代理伺服器，以及直接連線進行原生更新。
 - 提供 Windows、macOS 和 Linux 獨立 CLI，支援壓縮檔操作、JSON 輸出、顯式命令註冊及受簽章清單保護的更新。
 - QtNetwork 應用官方修補程式修復 CVE-2026-116337 和 CVE-2026-105946，保留完整修補程式、來源與取代說明。
-- 修正 macOS 包內 CLI 中繼資料位置，使其作為普通資源納入應用完整性簽章。
+- 修正 macOS 應用程式中的 CLI 中繼資料位置，使其作為普通資源納入應用完整性簽章。
 
 平台支援和驗收範圍見[發布說明](release-notes/0.2.0.md)和 [GitHub Release](https://github.com/xiaodaozhi/xdzip/releases/tag/v0.2.0)。
 

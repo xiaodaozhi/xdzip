@@ -4,13 +4,13 @@ English | [简体中文](../zh-CN/engineering/contracts.md) | [繁體中文](../
 
 Authoritative interfaces are described in [domain and data](../design/domain-data.md), the [Qt/Rust bridge](../design/qt-rust-bridge.md), the [format extension design](../design/codec-extension-sdk.md), and [task scheduling](../design/task-scheduling.md). This page defines freeze checks rather than duplicating signatures. The internal bridge, dual handles, and lifecycle are implemented; see the [runtime contract](product-runtime.md) for boundaries. Query generations, source-version checks, and creation/extraction tasks have also been implemented; see the [browser contract](readonly-browser.md), [safe extraction](zip-safe-extraction.md), and [creation contract](zip-creation.md). The third-party process protocol has an independent [read-only SDK trial](sdk-trial.md), but is not released as a stable SDK or integrated into the product. The table defines integration gates.
 
-| Boundary | Confirm before work | Failure behavior to test |
-| --- | --- | --- |
-| UI → bridge | Handle ownership, RequestId, nonblocking submission, rejection during shutdown | Full queue, repeated shutdown, destroyed object |
-| bridge → UI | session/query/generation/revision, batched pages, event sequence | Stale responses dropped, integer narrowing failure, terminal state retained |
-| runtime → codec | Capabilities rather than extensions, input reader, output sink, cancellation token | Unsupported features, CRC errors, short reads/writes |
-| runtime → secure I/O | Authorized root, mapping, staging, commit permit, commit receipt | Link races, full disk, changed overwrite destination |
-| plugin → host | Handshake version, frame limits, capabilities, session lifecycle | Malformed/oversized frames, timeout, reordering, refusal to cancel |
+| From | To | Confirm before work | Failure behavior to test |
+| --- | --- | --- | --- |
+| UI | bridge | Handle ownership, RequestId, nonblocking submission, rejection during shutdown | Full queue, repeated shutdown, destroyed object |
+| bridge | UI | session/query/generation/revision, batched pages, event sequence | Stale responses dropped, integer narrowing failure, terminal state retained |
+| runtime | codec | Capabilities rather than extensions, input reader, output sink, cancellation token | Unsupported features, CRC errors, short reads/writes |
+| runtime | secure I/O | Authorized root, mapping, staging, commit permit, commit receipt | Link races, full disk, changed overwrite destination |
+| plugin | host | Handshake version, frame limits, capabilities, session lifecycle | Malformed/oversized frames, timeout, reordering, refusal to cancel |
 
 Each interface explains input validity, ownership, threading, resource budgets, error categories, idempotency, and cancellation boundaries. Unknown values are separate from zero. TaskId and EntryId are not interchangeable. Selection identity binds entries rather than current row numbers.
 

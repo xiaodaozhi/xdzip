@@ -30,7 +30,7 @@ Bei der erstmaligen Aufnahme einer Abhängigkeit sind Zweck, Alternativen, Versi
 | Qt-Module | Tatsächliche Laufzeit- und transitive Abhängigkeiten, austauschbare Bereitstellung, Lizenz und Sicherheitsupdatekanäle |
 | Icon-Satz | Ausdrückliche Weiterverbreitungslizenz, einheitliche Strichstärke, Barrierefreiheit und Asset-Inventar |
 
-Prüfreihenfolge: minimale Interoperabilität → bösartige oder abgeschnittene Eingaben → Abbruch und Ressourcenlimits → Lizenz/SBOM → sauberer Build → Entscheidung dokumentieren. Host-Pfadschutz nicht durch generisches Entpacken einer Bibliothek umgehen.
+Prüfreihenfolge: minimale Interoperabilität, bösartige oder abgeschnittene Eingaben, Abbruch und Ressourcenlimits, Lizenz/SBOM, sauberer Build, Entscheidung dokumentieren. Host-Pfadschutz nicht durch generisches Entpacken einer Bibliothek umgehen.
 
 Ein Rust-Anwendungsworkspace versioniert Cargo.lock. Neue native Bibliotheken und Build-Skripte mit Netzwerkdownloads erfordern eigene Prüfung; ungenutzte Funktionen deaktivieren. Wird eine Abhängigkeit aufgegeben oder fehlt ein Schwachstellen-Fix, anhand tatsächlicher Erreichbarkeit über Aktualisierung, Ersatz oder Abschaltung entscheiden und den Grund dokumentieren.
 

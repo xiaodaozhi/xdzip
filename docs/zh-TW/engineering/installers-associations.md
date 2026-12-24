@@ -11,7 +11,7 @@ Windows MSIX 使用包清單宣告同一組擴充套件作為開啟方式候選�
 
 逐格式圖示素材及平臺對映見[檔案關聯圖示規範](../visual/file-association-icons.md)。Linux 保留系統 MIME 圖示，安裝不改變預設選擇或現有註冊範圍。
 
-MSIX 檔案關聯引用逐格式 PNG，直接提取自普通 Windows 安裝版使用的同一套 ICO 幀。ZIP、7z、RAR 等已對映格式保留各自的文件圖案、尺寸配置和透明邊距；應用標誌另有獨立的無底板目標尺寸資源。兩組資源均編入包內的 `resources.pri`，修改商店一覽圖片不會替換這些已安裝圖示。圖示快取和預設處理程式由 Windows 管理，安裝不會自動更改預設選擇。
+MSIX 檔案關聯引用逐格式 PNG，直接提取自普通 Windows 安裝版使用的同一套 ICO 幀。ZIP、7z、RAR 等已對映格式保留各自的文件圖案、尺寸配置和透明邊距；應用標誌另有獨立的無底板目標尺寸資源。兩組資源均編入應用程式的 `resources.pri`，修改商店一覽圖片不會替換這些已安裝圖示。圖示快取和預設處理程式由 Windows 管理，安裝不會自動更改預設選擇。
 
 自 `v0.2.0` 起的桌面包及當前原始碼構建將命令列程式放在獨立的 `cli/` 目錄，macOS 位於 `Contents/Helpers/cli/`，保留原 GUI 與檔案關聯入口。更早版本的附件不追溯加入該功能。Windows 安裝器提供預設關閉的當前使用者 PATH 選項，檢測同名命令衝突；解除安裝只撤銷本安裝目錄。Mac/Linux 顯式執行私有 CLI 的 `setup`，獨立 CLI 包也透過 `setup` 安裝使用者級版本目錄和穩定啟動入口，不改 Shell 配置。撤銷用 `setup --remove`，保留版本目錄供核查。詳見 [CLI 安裝契約](command-line.md#xdzip-%E6%9E%84%E5%BB%BA%E4%B8%8E%E5%91%BD%E4%BB%A4%E5%AE%89%E8%A3%85)。
 
@@ -95,7 +95,7 @@ DEB 將 [AppStream 目錄記錄](../../../apps/desktop/packaging/linux/xdzip-loc
 
 CAB、ISO 和 UDF 使用同一個 Viewer 角色，ISO 使用 `public.iso-image`。應用不註冊 `.img` 或通用 `public.disk-image`。Viewer 是 Launch Services 中的關聯角色，實際可執行的操作由[格式後端](native-codecs.md)決定。[ISO 建立配置](iso-creation.md)可單獨寫入新映像。
 
-文件宣告覆蓋[格式登錄檔](format-registry.md)中所有系統關聯候選的最終副檔名，並使用應用包內對應的 ICNS。複合字尾使用最後一段副檔名對應的系統型別。例如，`.tar.gz` 和 `.gz` 共用 GZIP 預設應用，`.tgz` 使用系統的壓縮 TAR 型別。Finder 快取、預設應用選擇和系統型別識別影響實際顯示。
+文件宣告覆蓋[格式登錄檔](format-registry.md)中所有系統關聯候選的最終副檔名，並使用應用程式中對應的 ICNS。複合字尾使用最後一段副檔名對應的系統型別。例如，`.tar.gz` 和 `.gz` 共用 GZIP 預設應用，`.tgz` 使用系統的壓縮 TAR 型別。Finder 快取、預設應用選擇和系統型別識別影響實際顯示。
 
 macOS 的 RAR、CAB 和 UDF 匯入型別宣告均須符合 `public.data`，使系統能將實際檔案識別為相應型別。CAB 同時宣告系統使用的 `com.microsoft.cab` 和相容標識 `com.microsoft.cab-archive`；設定頁在系統首選型別是這兩者之一時查詢並更改該實際型別，否則沿用相容標識。UDF 的 Viewer 宣告使用 `.udf` 副檔名而不指定 `LSItemContentTypes`，使舊安裝的無效 UTI 宣告仍被系統採用時，實際檔案也能發現候選；此[副檔名宣告鍵](https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html)已被 Apple 標記為棄用，必須持續在受支援的 macOS 版本驗證。設定頁按系統實際識別的 `.udf` 型別查詢和更改，型別不可用時回退至既有標識。已有預設選擇不由安裝或註冊主動覆蓋。此前沒有處理器時，Launch Services 可能按[隱式規則](https://developer.apple.com/library/archive/documentation/Carbon/Conceptual/LaunchServicesConcepts/LSCGlossary/LSCGlossary.html)將新候選解析為當前處理器；撤銷臨時註冊後應恢復原狀，此解析不等於應用主動寫入使用者偏好。
 

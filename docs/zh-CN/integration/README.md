@@ -8,7 +8,7 @@
 
 ## 创建和检查
 
-选一个新的私有可写目录作为工作目录。在其中创建 `docs` 文件夹并放入 `hello.txt`，再把另一份文件 `notes.txt` 放在文件夹旁。下面的命令依次创建 ZIP、把第二份文件添加到已有的包内目录 `docs/`，并检查结果。
+选一个新的私有可写目录作为工作目录。在其中创建 `docs` 文件夹并放入 `hello.txt`，再把另一份文件 `notes.txt` 放在文件夹旁。下面的命令依次创建 ZIP、把第二份文件添加到压缩包已有的目录 `docs/`，并检查结果。
 
 ```sh
 xdzip create sample.zip docs --level normal --json
@@ -16,7 +16,7 @@ xdzip add sample.zip notes.txt --into docs --json
 xdzip test sample.zip --json
 ```
 
-可从[格式支持表](../../../README.zh-CN.md#格式支持)选择创建后缀和选项。输出须放在输入树外，且上级目录已存在。`add` 仅用于符合条件的现有归档，`--into` 指定已有包内目录，省略时添加到根目录。`test` 不写出解压文件，成功时由 `data.check_kind` 说明检查强度。详见[格式登记](../engineering/format-registry.md)与[完整性检查](../engineering/archive-checking.md)。
+可从[格式支持表](../../../README.zh-CN.md#格式支持)选择创建后缀和选项。输出须放在输入树外，且上级目录已存在。`add` 仅用于符合条件的现有归档，`--into` 指定压缩包已有的目录，省略时添加到根目录。`test` 不写出解压文件，成功时由 `data.check_kind` 说明检查强度。详见[格式登记](../engineering/format-registry.md)与[完整性检查](../engineering/archive-checking.md)。
 
 ## 列出、选择和解压
 
@@ -28,7 +28,7 @@ xdzip find sample.zip "*.txt -draft" --limit 20 --json
 xdzip extract sample.zip docs/hello.txt -C output --conflict skip --json
 ```
 
-包内路径必须精确匹配、区分大小写并使用正斜杠。有多条记录使用同一路径时，可用 `list` 返回的 `id` 选择。ID 从 1 开始。例如，如果列表中目标文件的 ID 为 2，就把第二条命令中的 `docs/hello.txt` 换成 `--entry-id 2`。选择多个条目时重复 `--entry-id`。用 `path` 匹配条目，用 `display_name` 展示。归档变化后重新列出。
+压缩包中的路径必须精确匹配、区分大小写并使用正斜杠。有多条记录使用同一路径时，可用 `list` 返回的 `id` 选择。ID 从 1 开始。例如，如果列表中目标文件的 ID 为 2，就把第二条命令中的 `docs/hello.txt` 换成 `--entry-id 2`。选择多个条目时重复 `--entry-id`。用 `path` 匹配条目，用 `display_name` 展示。归档变化后重新列出。
 
 第一页从偏移量 0 开始。读取下一页时，把 `data.next_offset` 传给 `--offset`，并保持 `--limit` 不变，直到 `next_offset` 为 null。偏移量是从 0 开始的行位置，ID 标识物理记录。每条命令都会重新打开归档，分页期间应保持来源不变。[CLI 选择与列举限制](../engineering/command-line.md#归档行为)
 

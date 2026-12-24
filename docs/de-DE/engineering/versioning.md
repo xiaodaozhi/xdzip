@@ -20,7 +20,7 @@ Kompatibilitätsprüfungen verwenden festgelegte frühere Quellstände zusammen 
 
 Die Versionen von QML-Modul, Brückenprotokoll und Einstellungsschema sind unabhängig von der Produktversion.
 
-`xdzip --version`, Einstellungen → Über xdzip und die Vorschauanwendung lesen dieselben Buildinformationen. Die CLI verarbeitet Versionsargumente vor dem Anlegen der GUI. Über xdzip zeigt Version, Build, Commit, tatsächlich verwendetes Qt, System und Architektur. Entwicklungskanäle und nicht eingecheckte Änderungen werden ausdrücklich angezeigt. Kopiertes JSON enthält keine persönlichen Dateien, Pfade, Rechnernamen oder Zugangsdaten. Die Projektschaltfläche öffnet den Browser nur bei Bedienung.
+`xdzip --version`, Einstellungen / Über xdzip und die Vorschauanwendung lesen dieselben Buildinformationen. Die CLI verarbeitet Versionsargumente vor dem Anlegen der GUI. Über xdzip zeigt Version, Build, Commit, tatsächlich verwendetes Qt, System und Architektur. Entwicklungskanäle und nicht eingecheckte Änderungen werden ausdrücklich angezeigt. Kopiertes JSON enthält keine persönlichen Dateien, Pfade, Rechnernamen oder Zugangsdaten. Die Projektschaltfläche öffnet den Browser nur bei Bedienung.
 
 Das große Info-Symbol verwendet das plattformspezifische PNG mit 512 px.
 

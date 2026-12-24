@@ -15,15 +15,15 @@ Qt は以下の論理値を直接使用します。1548 ピクセルの参照は
 完全なインデックスは明示的および暗黙的なディレクトリを提供します。リーフとは**サブディレクトリがない**ことであり、ファイルがないことではありません。Glacier Lake にサブディレクトリがある場合、親の矢印とは別に独自の展開矢印があります。
 
 ```text
-Root                               ← current directory
+Root                               # current directory
 ▼ 01 Photos                     12
   ▼ Glacier Lake                 6
-    ▸ Lakeside Trail             3  ← deeper directory, not expanded
-      Snow Mountain View          3  ← files only, retains empty arrow slot
+    ▸ Lakeside Trail             3  # deeper directory, not expanded
+      Snow Mountain View          3  # files only, retains empty arrow slot
   ▸ Mountain Sunrise             4
-    Other Photos                 2  ← no subdirectories
+    Other Photos                 2  # no subdirectories
 ▸ 02 Documents                   8
-  03 Maps                        4  ← no subdirectories
+  03 Maps                        4  # no subdirectories
 ```
 
 例のアーカイブには写真 12 件、文書 8 件、地図 4 件、ルート直下のファイル 6 件があります。ルートのリストは直下の三つのディレクトリと六つのファイルを表示し、子孫を展開しません。閉じた枝の子孫もパラメーターファイルにすべて記載し、リーフに偽の矢印を付けないようにします。別のボードにある明示的な空ディレクトリは独立した状態例であり、この 30 件の例には追加しません。

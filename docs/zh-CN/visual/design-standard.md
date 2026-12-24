@@ -253,13 +253,13 @@ UpdateWindow 以 C01 [创建原稿](../../../design/hifi/screens/create.png)为�
 
 权威参数位于 layout-scale.json 的 operation.adding，并复用现有 create 和共享控件参数，独立映射见 [add-reference.json](../../../specs/visual/add-reference.json)。核对中英文、浅深色、100%/125%/150% 字号、长名称与空选择下 Qt 的卡片、控件、滚动和 footer，主窗口与菜单比例继续单独测量，不能用离屏通过代替原生桌面验收。
 
-## 包内移动状态
+## 在压缩包中移动文件的状态
 
-包内拖动不改变主窗口、菜单或行高比例。目标使用已有列表 selection 和树 treeSelectionColor，反馈使用 tooltipSurface/tooltipText、tooltipMaxWidth、tooltipPadding 和 mainBodySize，最多四行并在客户区内翻转/约束，不增加固定操作窗口。无效目标显示具体拒绝原因，源行保留既有选择色。复用进度和冲突窗口的尺寸，文件冲突分支提供跳过、改名、替换及应用到后续冲突。
+拖动文件不改变主窗口、菜单或行高比例。目标使用已有列表 selection 和树 treeSelectionColor，反馈使用 tooltipSurface/tooltipText、tooltipMaxWidth、tooltipPadding 和 mainBodySize，最多四行并在客户区内翻转/约束，不增加固定操作窗口。无效目标显示具体拒绝原因，源行保留既有选择色。复用进度和冲突窗口的尺寸，文件冲突分支提供跳过、改名、替换及应用到后续冲突。
 
 文件拖动一旦超过系统阈值，即显示跟随指针的图标与名称卡片，不等待目标目录。单项显示文件类型图标和名称，多项增加选中数量，名称按纯文本并从中间省略；目标说明最多四行。卡片无输入处理，不遮挡投放检测，允许／禁止投放仍由目标光标及具体文字说明。指针右下偏移 16，客户区边界约束，取消或结束立即清除。卡片最大宽 280、图标 24、内距 10、间距 8、圆角 8，使用共享提示色与菜单文字，辅助字号增大文字及最大宽度。权威参数见 [drag-preview.json](../../../specs/visual/drag-preview.json)。
 
-外部复制交由平台拖放会话：Windows Shell 与 Linux QDrag 使用 64 逻辑单位透明预览、48 图标及多选数量徽标；计数超过 99 显示 99+。仅位图存储按窗口 DPR 取样，不改变逻辑尺寸。Mac 保留 AppKit 原生文件 promise 图像与系统反馈。原生系统光标表达复制或拒绝，不把外部复制画成包内移动；没有收到成功结果前不显示已完成。原生图像准备失败保留安全传输与系统默认光标，不降级内容校验。参考 [Windows Shell 拖动反馈](https://learn.microsoft.com/en-us/windows/win32/shell/dataobject)与 [Qt 6.8 QDrag](https://doc.qt.io/qt-6.8/qdrag.html)。
+外部复制交由平台拖放会话：Windows Shell 与 Linux QDrag 使用 64 逻辑单位透明预览、48 图标及多选数量徽标；计数超过 99 显示 99+。仅位图存储按窗口 DPR 取样，不改变逻辑尺寸。Mac 保留 AppKit 原生文件 promise 图像与系统反馈。原生系统光标表达复制或拒绝，不把外部复制画成移动文件；没有收到成功结果前不显示已完成。原生图像准备失败保留安全传输与系统默认光标，不降级内容校验。参考 [Windows Shell 拖动反馈](https://learn.microsoft.com/en-us/windows/win32/shell/dataobject)与 [Qt 6.8 QDrag](https://doc.qt.io/qt-6.8/qdrag.html)。
 
 
 解压确认窗口的原生与正文标题均为“解压文件”，英文为“Extract files”；工具栏“解压”动作名称保持独立翻译项，不与窗口标题共用。窗口尺寸、正文与 footer 不因标题修订改变。

@@ -12,6 +12,7 @@
 #include <QStringList>
 #include <QTemporaryDir>
 #include <QTemporaryFile>
+#include <QTextCursor>
 #include <QVariantList>
 #include <QVector>
 #include <QtQml/qqmlregistration.h>
@@ -32,7 +33,11 @@ class EntryViewDocument : public QObject {
     Q_PROPERTY(int previewRevision READ previewRevision NOTIFY sequenceChanged)
     Q_PROPERTY(QString location READ location NOTIFY pageChanged)
     Q_PROPERTY(QString text READ text NOTIFY pageChanged)
-    Q_PROPERTY(QString encoding READ encoding NOTIFY pageChanged)
+    Q_PROPERTY(QString encoding READ encoding NOTIFY changed)
+    Q_PROPERTY(int inputFormat READ inputFormat NOTIFY changed)
+    Q_PROPERTY(int outputFormat READ outputFormat NOTIFY changed)
+    Q_PROPERTY(qint64 hexPages READ hexPages NOTIFY changed)
+    Q_PROPERTY(bool hexOnly READ hexOnly CONSTANT)
     Q_PROPERTY(QString newline READ newline NOTIFY pageChanged)
     Q_PROPERTY(QImage image READ image NOTIFY pageChanged)
     Q_PROPERTY(QImage fitImage READ fitImage NOTIFY pageChanged)
@@ -67,10 +72,11 @@ class EntryViewDocument : public QObject {
         bool builtInOnly = false;
         std::shared_ptr<QTemporaryDir> workspace;
         int previewSide = 0;
+        bool hexOnly = false;
     };
     explicit EntryViewDocument(BrowserController *reader, Source source, QString file = {});
     ~EntryViewDocument() override;
-    void load();
+    void load(int format = -1);
     void taskFinished(bool save, bool succeeded, const QString &error, quint64 replacement = 0,
                       const QString &identity = {});
     QString filename() const {
@@ -96,11 +102,11 @@ class EntryViewDocument : public QObject {
         return m_imageKind != 0;
     }
     bool writable() const {
-        return m_contentReady && m_editable;
+        return m_contentReady && m_editable && !m_loading;
     }
     bool canSave() const;
     bool dirty() const {
-        return m_editable && m_dirty;
+        return m_editable && (m_dirty || m_output != m_encoding);
     }
     bool busy() const {
         return m_busy;
@@ -135,6 +141,25 @@ class EntryViewDocument : public QObject {
     }
     QString readOnlyReason() const;
     Q_INVOKABLE void setDirty(bool dirty);
+    Q_INVOKABLE QStringList encodings() const;
+    int inputFormat() const {
+        return m_encoding;
+    }
+    int outputFormat() const {
+        return m_output;
+    }
+    Q_INVOKABLE void reopenText(int format);
+    Q_INVOKABLE void setOutputFormat(int format);
+    Q_INVOKABLE int jumpToLine(QQuickTextDocument *document, qint64 line);
+    Q_INVOKABLE bool formatJson();
+    Q_INVOKABLE QVariantList compareDraft() const;
+    Q_INVOKABLE QString hexPage(qint64 page) const;
+    qint64 hexPages() const;
+    bool hexOnly() const {
+        return m_source.hexOnly;
+    }
+    Q_INVOKABLE void highlightCode(QQuickTextDocument *document, int first, int last, bool enabled,
+                                   bool dark);
     Q_INVOKABLE bool save();
     Q_INVOKABLE void exportToDisk(QWindow *owner);
     Q_INVOKABLE void openAssociated();
@@ -161,7 +186,7 @@ class EntryViewDocument : public QObject {
     bool finding() const;
     bool findFailed() const;
     Q_INVOKABLE void startFind(QQuickTextDocument *document, const QString &query, int position,
-                               const QColor &highlight);
+                               const QColor &highlight, bool regex = false);
     Q_INVOKABLE void moveMatch(bool forward);
     Q_INVOKABLE void cancelFind();
     Q_INVOKABLE bool findTextChanged();
@@ -230,6 +255,8 @@ class EntryViewDocument : public QObject {
     QStringList m_archivePaths, m_archiveIdentities;
     QString m_expectedIdentity;
     QPointer<QQuickWindow> m_window;
+    QList<QTextCursor> m_codeBlocks;
+    QPointer<QTextDocument> m_ownedText;
     QPointer<QQuickTextDocument> m_initialTarget;
     QPointer<QQuickItem> m_initialEditor;
     std::shared_ptr<std::atomic_bool> m_current = std::make_shared<std::atomic_bool>(true);
@@ -243,6 +270,7 @@ class EntryViewDocument : public QObject {
     struct FindState;
     std::unique_ptr<FindState> m_find;
     int m_findViewportFirst = 0, m_findViewportLast = -1;
+    int m_output = 0;
     int m_encoding = 0, m_newline = 0, m_imageKind = 0;
     bool m_editable = false, m_paged = false, m_dirty = false, m_busy = false;
     bool m_loading = true, m_contentReady = false;

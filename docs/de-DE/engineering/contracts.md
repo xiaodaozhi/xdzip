@@ -6,13 +6,13 @@
 
 Die maßgeblichen Schnittstellen stehen in [Domäne und Daten](../design/domain-data.md), der [Qt/Rust-Brücke](../design/qt-rust-bridge.md), dem [Entwurf der Formaterweiterung](../design/codec-extension-sdk.md) und der [Aufgabenplanung](../design/task-scheduling.md). Diese Seite beschreibt die Prüfungen vor dem Festschreiben der Schnittstellen. Die interne Brücke, die beiden Handles und der Lebenszyklus sind implementiert. Ihre Grenzen stehen im [Laufzeitvertrag](product-runtime.md). Abfragegenerationen, Quellversionsprüfungen sowie Erstellungs- und Entpackaufgaben sind ebenfalls implementiert. Siehe [Archivansicht](readonly-browser.md), [sicheres Entpacken](zip-safe-extraction.md) und [Erstellung](zip-creation.md). Das Protokoll für externe Prozesse hat einen eigenständigen [schreibgeschützten SDK-Versuch](sdk-trial.md). Es ist weder als stabiles SDK veröffentlicht noch ins Produkt integriert. Die Tabelle nennt die Integrationsbedingungen.
 
-| Schnittstelle | Vor der Implementierung bestätigen | Zu prüfende Fehlerfälle |
-| --- | --- | --- |
-| UI → Brücke | Handle-Besitz, RequestId, nichtblockierendes Einreichen, Ablehnung beim Beenden | Volle Warteschlange, wiederholtes Beenden, zerstörtes Objekt |
-| Brücke → UI | session/query/generation/revision, Seitenblöcke, Ereignisfolge | Veraltete Antworten verwerfen, Fehler bei engerer Ganzzahlkonvertierung, Endzustand erhalten |
-| Laufzeit → Codec | Funktionen statt Endungen, Eingabeleser, Ausgabesenke, Abbruchtoken | Nicht unterstützte Funktionen, CRC-Fehler, unvollständiges Lesen oder Schreiben |
-| Laufzeit → sichere E/A | Autorisierter Stamm, Zuordnung, Vorbereitung, Freigabe und Beleg für die Übernahme | Rennen um Links, voller Datenträger, geändertes Ziel beim Überschreiben |
-| Erweiterung → Host | Handshake-Version, Frame-Grenzen, Fähigkeiten, Sitzungslebenszyklus | Fehlerhafte oder zu große Frames, Zeitüberschreitung, Reihenfolgeänderung, verweigerter Abbruch |
+| Von | An | Vor der Implementierung bestätigen | Zu prüfende Fehlerfälle |
+| --- | --- | --- | --- |
+| UI | Brücke | Handle-Besitz, RequestId, nichtblockierendes Einreichen, Ablehnung beim Beenden | Volle Warteschlange, wiederholtes Beenden, zerstörtes Objekt |
+| Brücke | UI | session/query/generation/revision, Seitenblöcke, Ereignisfolge | Veraltete Antworten verwerfen, Fehler bei engerer Ganzzahlkonvertierung, Endzustand erhalten |
+| Laufzeit | Codec | Funktionen statt Endungen, Eingabeleser, Ausgabesenke, Abbruchtoken | Nicht unterstützte Funktionen, CRC-Fehler, unvollständiges Lesen oder Schreiben |
+| Laufzeit | sichere E/A | Autorisierter Stamm, Zuordnung, Vorbereitung, Freigabe und Beleg für die Übernahme | Rennen um Links, voller Datenträger, geändertes Ziel beim Überschreiben |
+| Erweiterung | Host | Handshake-Version, Frame-Grenzen, Fähigkeiten, Sitzungslebenszyklus | Fehlerhafte oder zu große Frames, Zeitüberschreitung, Reihenfolgeänderung, verweigerter Abbruch |
 
 Jede Schnittstelle definiert gültige Eingaben, Besitz, Threads, Ressourcenbudgets, Fehlerkategorien, Idempotenz und Abbruchgrenzen. Unbekannte Werte unterscheiden sich von null. TaskId und EntryId haben unterschiedliche Aufgaben. Die Identität einer Auswahl bezieht sich auf die Einträge und ist unabhängig von den aktuellen Zeilennummern.
 

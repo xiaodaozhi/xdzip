@@ -30,7 +30,7 @@ Ao adicionar uma dependência pela primeira vez, registre finalidade, alternativ
 | Módulos Qt | Dependências reais de execução e transitivas, implantação substituível, licenciamento e canais de atualização de segurança |
 | Conjunto de ícones | Licença explícita de redistribuição, espessura de traços consistente, acessibilidade e inventário de recursos |
 
-Ordem de verificação: interoperabilidade mínima → entradas maliciosas ou truncadas → cancelamento e limites de recursos → licença/SBOM → compilação limpa → registro da decisão. Não contorne a proteção de caminhos do host por meio de descompactação genérica de uma biblioteca.
+Ordem de verificação: interoperabilidade mínima, entradas maliciosas ou truncadas, cancelamento e limites de recursos, licença/SBOM, compilação limpa, registro da decisão. Não contorne a proteção de caminhos do host por meio de descompactação genérica de uma biblioteca.
 
 Um workspace Rust de aplicativo mantém Cargo.lock no Git. Novas bibliotecas nativas e scripts de compilação que baixam pela rede exigem revisão específica; desative recursos não usados. Quando uma dependência é abandonada ou uma vulnerabilidade não tem correção, decida atualizar, substituir ou desativar a capacidade segundo o alcance real e registre o motivo.
 

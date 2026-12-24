@@ -6,13 +6,13 @@
 
 權威介面見[領域與資料](../design/domain-data.md)、[Qt/Rust 橋接](../design/qt-rust-bridge.md)、[格式擴充套件設計](../design/codec-extension-sdk.md)和[任務排程](../design/task-scheduling.md)；本頁定義凍結檢查，不復制另一套簽名。內部橋接、雙控制代碼和生命週期已實現，具體邊界見[執行時契約](product-runtime.md)。查詢代際、來源版本檢查、建立與解壓任務已分別落地，見[瀏覽契約](readonly-browser.md)、[安全解壓](zip-safe-extraction.md)及[建立契約](zip-creation.md)。第三方程序協議已有獨立[只讀 SDK 試驗](sdk-trial.md)，尚未作為穩定 SDK 釋出或接入產品；下表規定的是接入門檻。
 
-| 邊界 | 開工前確認 | 必測失敗行為 |
-| --- | --- | --- |
-| UI → bridge | 控制代碼所有權、RequestId、非阻塞提交、關閉時拒絕 | 佇列滿、重複關閉、物件已銷燬 |
-| bridge → UI | session/query/generation/revision、批次頁面、事件序號 | 舊響應丟棄、整數窄化失敗、終態不丟失 |
-| runtime → codec | 能力而非字尾、輸入 reader、輸出 sink、取消令牌 | 不支援特性、CRC 錯誤、短讀/短寫 |
-| runtime → 安全 I/O | 授權根、對映、暫存、提交許可、提交回執 | 連結競態、磁碟滿、覆蓋目標已變化 |
-| plugin → host | 握手版本、幀上限、能力、會話生命週期 | 畸形/超長幀、超時、亂序、拒絕取消 |
+| 來源 | 目標 | 開工前確認 | 必測失敗行為 |
+| --- | --- | --- | --- |
+| UI | bridge | 控制代碼所有權、RequestId、非阻塞提交、關閉時拒絕 | 佇列滿、重複關閉、物件已銷燬 |
+| bridge | UI | session/query/generation/revision、批次頁面、事件序號 | 舊響應丟棄、整數窄化失敗、終態不丟失 |
+| runtime | codec | 能力而非字尾、輸入 reader、輸出 sink、取消令牌 | 不支援特性、CRC 錯誤、短讀/短寫 |
+| runtime | 安全 I/O | 授權根、對映、暫存、提交許可、提交回執 | 連結競態、磁碟滿、覆蓋目標已變化 |
+| plugin | host | 握手版本、幀上限、能力、會話生命週期 | 畸形/超長幀、超時、亂序、拒絕取消 |
 
 每個介面說明輸入有效性、所有權、執行緒、資源預算、錯誤種類、冪等性和取消邊界。未知值與零分開；TaskId 與 EntryId 不可混用；選擇身份繫結條目而非目前行號。
 

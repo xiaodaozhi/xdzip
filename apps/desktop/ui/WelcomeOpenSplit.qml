@@ -78,7 +78,7 @@ FocusScope {
         hoverEnabled: true
         focusPolicy: Qt.StrongFocus
         Accessible.name: qsTrId("desktop.recent")
-        Accessible.description: "Alt+↓"
+        Accessible.description: "Alt+Down"
         onClicked: root.showRecent()
         Keys.onReturnPressed: root.showRecent()
         Keys.onDownPressed: root.showRecent()

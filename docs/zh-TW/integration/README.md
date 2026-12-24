@@ -12,7 +12,7 @@
 
 ## 建立和檢查
 
-選一個新的私有可寫目錄作為工作目錄。在其中建立 `docs` 資料夾並放入 `hello.txt`，再把另一份檔案 `notes.txt` 放在資料夾旁。下面的命令依次建立 ZIP、把第二份檔案新增到已有的包內目錄 `docs/`，並檢查結果。
+選一個新的私有可寫目錄作為工作目錄。在其中建立 `docs` 資料夾並放入 `hello.txt`，再把另一份檔案 `notes.txt` 放在資料夾旁。下面的命令依次建立 ZIP、把第二份檔案新增到壓縮檔已有的目錄 `docs/`，並檢查結果。
 
 ```sh
 xdzip create sample.zip docs --level normal --json
@@ -20,7 +20,7 @@ xdzip add sample.zip notes.txt --into docs --json
 xdzip test sample.zip --json
 ```
 
-可從[格式支援表](../../../README.zh-TW.md#xdzip-%E6%A0%BC%E5%BC%8F%E6%94%AF%E6%8C%81)選擇建立字尾和選項。輸出須放在輸入樹外，且上級目錄已存在。`add` 僅用於符合條件的現有歸檔，`--into` 指定已有包內目錄，省略時新增到根目錄。`test` 不寫出解壓檔案，成功時由 `data.check_kind` 說明檢查強度。詳見[格式登記](../engineering/format-registry.md)與[完整性檢查](../engineering/archive-checking.md)。
+可從[格式支援表](../../../README.zh-TW.md#xdzip-%E6%A0%BC%E5%BC%8F%E6%94%AF%E6%8C%81)選擇建立字尾和選項。輸出須放在輸入樹外，且上級目錄已存在。`add` 僅用於符合條件的現有歸檔，`--into` 指定壓縮檔已有的目錄，省略時新增到根目錄。`test` 不寫出解壓檔案，成功時由 `data.check_kind` 說明檢查強度。詳見[格式登記](../engineering/format-registry.md)與[完整性檢查](../engineering/archive-checking.md)。
 
 <a name="xdzip-列出选择和解压"></a>
 
@@ -34,7 +34,7 @@ xdzip find sample.zip "*.txt -draft" --limit 20 --json
 xdzip extract sample.zip docs/hello.txt -C output --conflict skip --json
 ```
 
-包內路徑必須精確匹配、區分大小寫並使用正斜槓。有多條記錄使用同一路徑時，可用 `list` 返回的 `id` 選擇。ID 從 1 開始。例如，如果列表中目標檔案的 ID 為 2，就把第二條命令中的 `docs/hello.txt` 換成 `--entry-id 2`。選擇多個條目時重複 `--entry-id`。用 `path` 匹配條目，用 `display_name` 展示。歸檔變化後重新列出。
+壓縮檔中的路徑必須精確匹配、區分大小寫並使用正斜槓。有多條記錄使用同一路徑時，可用 `list` 返回的 `id` 選擇。ID 從 1 開始。例如，如果列表中目標檔案的 ID 為 2，就把第二條命令中的 `docs/hello.txt` 換成 `--entry-id 2`。選擇多個條目時重複 `--entry-id`。用 `path` 匹配條目，用 `display_name` 展示。歸檔變化後重新列出。
 
 第一頁從偏移量 0 開始。讀取下一頁時，把 `data.next_offset` 傳給 `--offset`，並保持 `--limit` 不變，直到 `next_offset` 為 null。偏移量是從 0 開始的行位置，ID 標識物理記錄。每條命令都會重新開啟歸檔，分頁期間應保持來源不變。[CLI 選擇與列舉限制](../engineering/command-line.md#xdzip-%E5%BD%92%E6%A1%A3%E8%A1%8C%E4%B8%BA)
 

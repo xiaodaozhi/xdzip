@@ -44,7 +44,7 @@
 
 普通 Windows 安裝版使用逐副檔名 ProgID 和 ICO。MSIX 為“開啟方式”候選使用從對應 ICO 幀提取的 PNG。兩者使用生成的關聯對映，多個字尾可以共用圖示。macOS 按文件型別使用 ICNS，包括壓縮 TAR 和獨立 GZIP。Linux 使用系統 MIME 圖示。實際顯示受預設應用和系統圖示快取影響，見[安裝與關聯](../engineering/installers-associations.md)。
 
-MSIX 為每個格式關聯單獨宣告 `uap:Logo`，各目標尺寸 PNG 逐位元組複用 Windows 標準 ICO 幀，保留小尺寸簡化、大尺寸格式標籤、可見邊界及居中位置。應用標誌使用獨立資源，提供預設和兩種主題的無底板變體。[msix-icons.json](../../../specs/visual/msix-icons.json) 定義包內尺寸與變體，由 MakePRI 建立索引後再交給 MakeAppx 打包。文件圖示的預期設計不包含系統底板，也不以應用標誌作為後備圖案。
+MSIX 為每個格式關聯單獨宣告 `uap:Logo`，各目標尺寸 PNG 逐位元組複用 Windows 標準 ICO 幀，保留小尺寸簡化、大尺寸格式標籤、可見邊界及居中位置。應用標誌使用獨立資源，提供預設和兩種主題的無底板變體。[msix-icons.json](../../../specs/visual/msix-icons.json) 定義應用程式中的尺寸與變體，由 MakePRI 建立索引後再交給 MakeAppx 打包。文件圖示的預期設計不包含系統底板，也不以應用標誌作為後備圖案。
 
 Windows 預設應用與“開啟方式”裡的應用入口使用 [品牌應用 ICO](../../../design/assets/brand/xdzip.ico)，主程式和關聯啟動器均嵌入此資源；不使用逐格式文件圖示代替應用身份。系統應只展示一個名稱為 xdzip、帶品牌圖示的可選入口，舊共享命令僅用於相容既有選擇。該調整複用已有素材，不改變主視窗、選單或 QML 邏輯幾何。原生應用圖示、文件圖示及候選數量分別驗收，不能將作業系統的通用應用方框判作格式文件圖示問題。
 

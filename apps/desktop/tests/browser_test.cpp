@@ -86,6 +86,7 @@
 #include <QTemporaryDir>
 #include <QTextBlock>
 #include <QTextDocument>
+#include <QTextLayout>
 #include <QTextStream>
 #include <QTimer>
 #include <QUuid>
@@ -1054,6 +1055,156 @@ class BrowserTest : public BrowserRequestTests {
         QVERIFY(reader->parentBreadcrumbs().isEmpty());
         reader->requestClose();
         QTRY_VERIFY(reader->requestClose());
+    }
+
+    void editorToolsPreserveBytesUndoAndDraft() {
+        QTemporaryDir fixture;
+        QVERIFY(fixture.isValid());
+        const QByteArray source = QByteArray("{\"title\":\"") + QByteArray::fromHex("d6d0cec4") +
+                                  "\",\"n\":12,\"n\":345}\r\n";
+        const QString original =
+            QStringLiteral("{\"title\":\"\u4e2d\u6587\",\"n\":12,\"n\":345}\n");
+        QFile input(fixture.filePath("project.json"));
+        QVERIFY(input.open(QIODevice::WriteOnly));
+        QCOMPARE(input.write(source), source.size());
+        input.close();
+        QByteArray reopened;
+        QQmlApplicationEngine engine;
+        engine.load(QUrl("qrc:/xdzip/ui/Browser.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        auto *reader = window->findChild<BrowserController *>();
+        QVERIFY(reader);
+        reader->m_temporaryCacheOverride = fixture.filePath("private-cache");
+        reader->m_fileOpener = [&](const QUrl &url) {
+            QFile file(url.toLocalFile());
+            if (!file.open(QIODevice::ReadOnly))
+                return false;
+            reopened = file.readAll();
+            return true;
+        };
+        reader->startCreation({input.fileName()}, fixture.path(), "project.zip", 8, 6);
+        QTRY_VERIFY_WITH_TIMEOUT(reader->ready() && !reader->busy(), 15000);
+        const auto entry = reader->m_model.rowAt(0)->id;
+        reader->openContextEntry(reader->sessionId(), entry, BrowserController::UseBuiltIn);
+        QTRY_VERIFY(!reader->entryDocuments().isEmpty());
+        auto *doc = reader->entryDocuments().first();
+        QTRY_VERIFY(!doc->loading());
+        QVERIFY(!doc->writable() && doc->fileAvailable());
+        QVERIFY(doc->hexPage(0).contains("D6 D0 CE C4"));
+        auto *viewer = window->findChild<QQuickWindow *>("entryViewerWindow");
+        QVERIFY(viewer && QTest::qWaitForWindowExposed(viewer));
+        auto *editor = findVisual(viewer->contentItem(), "entryTextEditor");
+        QVERIFY(editor);
+        auto *quick = editor->property("textDocument").value<QQuickTextDocument *>();
+        QVERIFY(quick);
+        const auto codecs = doc->encodings();
+        doc->reopenText(codecs.indexOf("GB18030"));
+        QTRY_VERIFY(!doc->loading() && doc->writable());
+        QCOMPARE(doc->text(), original);
+        QCOMPARE(doc->newline(), QStringLiteral("CRLF"));
+        QCOMPARE(doc->encoding(), QStringLiteral("GB18030"));
+        doc->reopenText(codecs.indexOf("UTF-8"));
+        QTRY_VERIFY(!doc->loading());
+        QCOMPARE(doc->text(), original);
+        QVERIFY(!doc->message().isEmpty());
+        QVERIFY(doc->formatJson());
+        const QString pretty = quick->textDocument()->toPlainText();
+        QVERIFY(pretty.contains(QStringLiteral("\n  \"n\": 345\n")));
+        const auto rows = doc->compareDraft();
+        QVERIFY(doc->dirty() && rows.size() > 2);
+        QCOMPARE(rows.first().toMap().value("kind").toString(), QStringLiteral("remove"));
+        QCOMPARE(rows.first().toMap().value("text").toString(), original.chopped(1));
+        QCOMPARE(rows.at(2).toMap().value("kind").toString(), QStringLiteral("add"));
+        QCOMPARE(rows.at(2).toMap().value("number").toInt(), 2);
+        quick->textDocument()->undo();
+        QCOMPARE(quick->textDocument()->toPlainText(), original);
+        quick->textDocument()->redo();
+        QVERIFY(doc->dirty());
+        doc->reopenText(codecs.indexOf("windows-1252"));
+        QVERIFY(!doc->loading());
+        QCOMPARE(doc->encoding(), QStringLiteral("GB18030"));
+        doc->highlightCode(quick, 0, pretty.size(), true, false);
+        QVERIFY(!quick->textDocument()->findBlockByNumber(1).layout()->formats().isEmpty());
+        QVERIFY(doc->jumpToLine(quick, 3) > 0);
+        QCOMPARE(doc->jumpToLine(quick, 900), -1);
+        viewer->requestActivate();
+        QTRY_VERIFY(viewer->isActive());
+        QTest::keyClick(viewer, Qt::Key_G, Qt::ControlModifier);
+        QTRY_COMPARE(viewer->property("textTool").toString(), QStringLiteral("line"));
+        auto *line = findVisual(viewer->contentItem(), "editorLineNumber");
+        QVERIFY(line);
+        QVERIFY(line->setProperty("text", "3"));
+        QTRY_VERIFY(line->hasActiveFocus());
+        QTest::keyClick(viewer, Qt::Key_Return);
+        QTRY_COMPARE(doc->cursorLocation(quick, editor->property("cursorPosition").toInt()).y(), 3);
+        doc->startFind(quick, "(", 0, Qt::yellow, true);
+        QTRY_VERIFY(doc->findFailed());
+        doc->startFind(quick, QStringLiteral("(\\d+)"), 0, Qt::yellow, true);
+        QTRY_COMPARE(doc->findCount(), 2);
+        QVERIFY(doc->replaceMatches("9$1", true) >= 0);
+        QVERIFY(quick->textDocument()->toPlainText().contains("9345"));
+        quick->textDocument()->undo();
+        QCOMPARE(quick->textDocument()->toPlainText(), pretty);
+        doc->setOutputFormat(codecs.indexOf("windows-1252"));
+        QVERIFY(doc->canSave() && !doc->save());
+        QCOMPARE(doc->message(), qtTrId("editor.loss"));
+        QVERIFY(doc->dirty() && doc->hexPage(0).contains("D6 D0 CE C4"));
+        doc->setOutputFormat(codecs.indexOf("UTF-8 BOM"));
+        const auto capture = [&](const QString &name) {
+            const auto audit = qEnvironmentVariable("XDZIP_EDITOR_AUDIT");
+            if (audit.isEmpty())
+                return;
+            QVERIFY(QDir().mkpath(audit));
+            QTest::qWait(150);
+            QVERIFY(visual_audit::save(viewer, audit, name));
+        };
+        capture("text-editor");
+        auto *compare = viewer->findChild<QObject *>("editorCompare");
+        QVERIFY(compare && QMetaObject::invokeMethod(compare, "triggered"));
+        QTRY_COMPARE(viewer->property("textTool").toString(), QStringLiteral("diff"));
+        auto *review = findVisual(viewer->contentItem(), "editorReview");
+        QVERIFY(review && review->isVisible());
+        QTRY_COMPARE(review->property("count").toInt(), rows.size());
+        auto *from = findVisual(viewer->contentItem(), "reviewOriginalCodec");
+        auto *to = findVisual(viewer->contentItem(), "reviewSaveCodec");
+        QVERIFY(from && to && from->isVisible() && to->isVisible());
+        QCOMPARE(from->property("text").toString(), QStringLiteral("GB18030"));
+        QCOMPARE(to->property("text").toString(), QStringLiteral("UTF-8 BOM"));
+        capture("text-review");
+        auto *back = findVisual(viewer->contentItem(), "editorReturn");
+        QVERIFY(back && back->isVisible() && QMetaObject::invokeMethod(back, "click"));
+        QTRY_VERIFY(viewer->property("textTool").toString().isEmpty());
+        QCOMPARE(quick->textDocument()->toPlainText(), pretty);
+        QSignalSpy saved(doc, &EntryViewDocument::saveFinished);
+        QVERIFY(doc->save());
+        QTRY_COMPARE(saved.size(), 1);
+        QVERIFY(saved.first().first().toBool());
+        QTRY_VERIFY(reader->ready() && !reader->busy() && !reader->archiveMutationPending());
+        QVERIFY(!doc->dirty() && doc->compareDraft().isEmpty());
+        doc->openAssociated();
+        const QByteArray expected =
+            QByteArray::fromHex("efbbbf") + QString(pretty).replace("\n", "\r\n").toUtf8();
+        QTRY_COMPARE(reopened, expected);
+        QTRY_VERIFY(!reader->busy());
+        viewer->close();
+        QTRY_VERIFY(reader->entryDocuments().isEmpty());
+        reader->openContextEntry(reader->sessionId(), reader->m_model.rowAt(0)->id,
+                                 BrowserController::UseHex);
+        QTRY_VERIFY(!reader->entryDocuments().isEmpty());
+        doc = reader->entryDocuments().first();
+        QTRY_VERIFY(!doc->loading());
+        QVERIFY(doc->hexOnly() && !doc->writable() && !doc->canSave());
+        QVERIFY(doc->hexPage(0).startsWith("00000000  EF BB BF"));
+        QVERIFY(doc->hexPage(1).isEmpty());
+        viewer = window->findChild<QQuickWindow *>("entryViewerWindow");
+        QVERIFY(viewer && QTest::qWaitForWindowExposed(viewer));
+        auto *hex = findVisual(viewer->contentItem(), "editorInspection");
+        QVERIFY(hex && hex->property("readOnly").toBool());
+        QTRY_VERIFY(hex->property("text").toString().contains("EF BB BF"));
+        capture("text-hex");
+        viewer->close();
+        QTRY_VERIFY(reader->entryDocuments().isEmpty());
     }
 
     void entryEditorSavesReopensAndKeepsDirtyDraftDuringAssociatedOpen() {
@@ -2230,6 +2381,14 @@ class BrowserTest : public BrowserRequestTests {
         document.cancelFind();
         QCOMPARE(document.findCount(), qint64(0));
         QVERIFY(!document.finding());
+        QCOMPARE(document.jumpToLine(nullptr, 1), 0);
+        QVERIFY(!document.hasPrevious());
+        QVERIFY(document.jumpToLine(nullptr, 524291) > 0);
+        QVERIFY(document.text().endsWith("last line"));
+        QCOMPARE(document.jumpToLine(nullptr, 524292), -1);
+        document.startFind(nullptr, QStringLiteral("needle on (last|first)"), 0, Qt::yellow, true);
+        QTRY_COMPARE(document.findCount(), 1);
+        QVERIFY(!document.writable());
     }
 
     void entryViewLocationUsesUniformSeparators() {
@@ -5932,7 +6091,7 @@ QtObject {
             auto *handle = item(QString("column-resize-%1").arg(column));
             auto *arrow = item(QString("sort-indicator-%1").arg(column));
             QVERIFY(header && handle && arrow);
-            QString previousArrow;
+            qreal previousRotation = 0;
             for (int direction = 0; direction < 2; ++direction) {
                 controller->sortByColumn(column);
                 QTRY_VERIFY(!controller->busy());
@@ -5949,10 +6108,11 @@ QtObject {
                 QVERIFY(arrow->x() >= 0 && arrow->x() + arrow->width() <= header->width());
                 if (rightAligned)
                     QVERIFY(!header->property("truncated").toBool());
-                const auto currentArrow = arrow->property("text").toString();
+                QVERIFY(arrow->property("source").toUrl().path().endsWith("/sort-ascending.png"));
+                QTRY_COMPARE(arrow->property("status").toInt(), 1);
                 if (direction)
-                    QVERIFY(currentArrow != previousArrow);
-                previousArrow = currentArrow;
+                    QCOMPARE(qAbs(arrow->rotation() - previousRotation), 180.);
+                previousRotation = arrow->rotation();
             }
             // Scroll the right boundary into view before delivering actual pointer input.
             const auto viewLeft = table->mapToScene(QPointF()).x();

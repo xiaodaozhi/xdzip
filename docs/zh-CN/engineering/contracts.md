@@ -4,13 +4,13 @@
 
 权威接口见[领域与数据](../design/domain-data.md)、[Qt/Rust 桥接](../design/qt-rust-bridge.md)、[格式扩展设计](../design/codec-extension-sdk.md)和[任务调度](../design/task-scheduling.md)；本页定义冻结检查，不复制另一套签名。内部桥接、双句柄和生命周期已实现，具体边界见[运行时契约](product-runtime.md)。查询代际、来源版本检查、创建与解压任务已分别落地，见[浏览契约](readonly-browser.md)、[安全解压](zip-safe-extraction.md)及[创建契约](zip-creation.md)。第三方进程协议已有独立[只读 SDK 试验](sdk-trial.md)，尚未作为稳定 SDK 发布或接入产品；下表规定的是接入门槛。
 
-| 边界 | 开工前确认 | 必测失败行为 |
-| --- | --- | --- |
-| UI → bridge | 句柄所有权、RequestId、非阻塞提交、关闭时拒绝 | 队列满、重复关闭、对象已销毁 |
-| bridge → UI | session/query/generation/revision、批量页面、事件序号 | 旧响应丢弃、整数窄化失败、终态不丢失 |
-| runtime → codec | 能力而非后缀、输入 reader、输出 sink、取消令牌 | 不支持特性、CRC 错误、短读/短写 |
-| runtime → 安全 I/O | 授权根、映射、暂存、提交许可、提交回执 | 链接竞态、磁盘满、覆盖目标已变化 |
-| plugin → host | 握手版本、帧上限、能力、会话生命周期 | 畸形/超长帧、超时、乱序、拒绝取消 |
+| 来源 | 目标 | 开工前确认 | 必测失败行为 |
+| --- | --- | --- | --- |
+| UI | bridge | 句柄所有权、RequestId、非阻塞提交、关闭时拒绝 | 队列满、重复关闭、对象已销毁 |
+| bridge | UI | session/query/generation/revision、批量页面、事件序号 | 旧响应丢弃、整数窄化失败、终态不丢失 |
+| runtime | codec | 能力而非后缀、输入 reader、输出 sink、取消令牌 | 不支持特性、CRC 错误、短读/短写 |
+| runtime | 安全 I/O | 授权根、映射、暂存、提交许可、提交回执 | 链接竞态、磁盘满、覆盖目标已变化 |
+| plugin | host | 握手版本、帧上限、能力、会话生命周期 | 畸形/超长帧、超时、乱序、拒绝取消 |
 
 每个接口说明输入有效性、所有权、线程、资源预算、错误种类、幂等性和取消边界。未知值与零分开；TaskId 与 EntryId 不可混用；选择身份绑定条目而非当前行号。
 

@@ -18,7 +18,7 @@ ureq 与 ureq-proto 来源为 [algesten/ureq](https://github.com/algesten/ureq)�
 
 Native TLS 的 Linux 构建通过 pkg-config 查找系统 OpenSSL，不启用 vendored，不下载或编译一份私有 OpenSSL；Mac/Windows 使用系统 TLS。必要的 Cargo 构建脚本、原生链接、目标条件和已知公告按实际锁定版本检查，查询记录留在本地／CI，摘要登记 CLI issue，不将单次无匹配公告写成永久安全保证。CLI 自有终端、信号与 OS 查询 FFI 限定在平台适配模块，失败拒绝操作，密码容器沿用归零约束。
 
-包内通知分别从 CLI 与 worker 的普通依赖闭包收集，排除 build/dev/proc-macro 作为运行归属证据。桌面运行归属增加 CLI 根。Windows 公共启动器单独静态链接编译器 CRT，使入口在版本化 app-local DLL 尚未加载时可启动；实际载荷和 worker 继续携带固定 VC++ 运行库及原始许可，不携带 SDK 图形库。依赖来源、静态／动态机器码保留和许可义务仍以实际发行材料复核。
+应用中的通知分别从 CLI 与 worker 的普通依赖闭包收集，排除 build/dev/proc-macro 作为运行归属证据。桌面运行归属增加 CLI 根。Windows 公共启动器单独静态链接编译器 CRT，使入口在版本化 app-local DLL 尚未加载时可启动；实际载荷和 worker 继续携带固定 VC++ 运行库及原始许可，不携带 SDK 图形库。依赖来源、静态／动态机器码保留和许可义务仍以实际发行材料复核。
 
 首次添加任何依赖，记录用途、替代方案、版本、来源、许可证、传递依赖、特性、原生构建行为、已知漏洞和维护情况。仅有 crate 名称不算准入完成。当前不列虚构的已审计版本。
 
@@ -30,7 +30,7 @@ Native TLS 的 Linux 构建通过 pkg-config 查找系统 OpenSSL，不启用 ve
 | Qt 模块 | 实际运行与传递依赖、可替换部署、许可证和安全更新渠道 |
 | 图标集合 | 明确再分发许可、统一线宽、可访问性与资产清单 |
 
-验证顺序：最小互操作 → 恶意/截断输入 → 取消/资源上限 → 许可/SBOM → 干净构建 → 记录决定。不能通过调用库的通用 unpack 绕过宿主路径保护。
+验证顺序：最小互操作、恶意/截断输入、取消/资源上限、许可/SBOM、干净构建、记录决定。不能通过调用库的通用 unpack 绕过宿主路径保护。
 
 应用型 Rust workspace 提交 Cargo.lock。新增原生库和网络下载 build script 需专门审查；禁用未使用 features。弃用或漏洞无修复时按实际可达性决定升级、替换或关闭能力，记录原因。
 

@@ -20,7 +20,7 @@ As verificações de compatibilidade usam fontes históricas fixas junto da comp
 
 As versões do módulo QML, protocolo da ponte e esquema das configurações são independentes da versão do produto.
 
-`xdzip --version`, Configurações → Sobre e o aplicativo de prévia leem a mesma informação. A CLI processa argumentos de versão antes de criar a interface gráfica. Sobre mostra versão, compilação, commit, versão Qt efetiva, sistema e arquitetura. Canais de desenvolvimento e alterações ainda não registradas são identificados. O JSON copiado não contém arquivos pessoais, caminhos, nomes de máquina ou credenciais. O botão do projeto abre o navegador por ação do usuário.
+`xdzip --version`, Configurações / Sobre e o aplicativo de prévia leem a mesma informação. A CLI processa argumentos de versão antes de criar a interface gráfica. Sobre mostra versão, compilação, commit, versão Qt efetiva, sistema e arquitetura. Canais de desenvolvimento e alterações ainda não registradas são identificados. O JSON copiado não contém arquivos pessoais, caminhos, nomes de máquina ou credenciais. O botão do projeto abre o navegador por ação do usuário.
 
 O ícone grande de Sobre usa o PNG de 512 px da plataforma.
 

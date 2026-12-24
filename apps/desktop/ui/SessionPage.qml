@@ -842,6 +842,13 @@ Item {
             }
         }
         CommandMenuItem {
+            objectName: "contextOpenHex"
+            commandVisible: !root.contextEntry.directory && !root.contextEntry.archive && !root.contextEntry.canOpenBuiltIn
+            text: qsTrId("editor.hex")
+            enabled: root.contextAvailable && !reader.taskStarting
+            onTriggered: reader.openContextEntry(root.contextEntry.session, root.contextEntry.id, BrowserController.UseHex)
+        }
+        CommandMenuItem {
             objectName: "contextEnterDirectory"
             text: qsTrId("ui.fb1eccfe14ea")
             asset: "folder"
@@ -1734,17 +1741,18 @@ Item {
                                     border.width: 0
                                     border.color: Theme.accent
                                 }
-                                Text {
+                                UiIcon {
                                     id: sortIndicator
                                     objectName: "sort-indicator-" + columnHeader.index
                                     anchors.verticalCenter: parent.verticalCenter
                                     x: columnHeader.rightAligned
                                         ? columnHeader.width - columnHeader.rightPadding - columnHeader.displayedTextWidth - width - Theme.mainSortIndicatorGap
                                         : columnHeader.leftPadding + columnHeader.displayedTextWidth + Theme.mainSortIndicatorGap
-                                    text: reader.sortOrder % 2 === 1 ? "↑" : "↓"
+                                    implicitWidth: Theme.mainHeaderSize
+                                    implicitHeight: implicitWidth
                                     visible: columnHeader.sorted
-                                    color: Theme.accentInk
-                                    font.pixelSize: Theme.mainHeaderSize
+                                    source: "qrc:/xdzip/assets/" + (Theme.dark ? "dark/" : "light/") + "sort-ascending.png"
+                                    rotation: reader.sortOrder % 2 === 1 ? 0 : 180
                                 }
                                 Rectangle {
                                     objectName: "archiveColumnDivider-" + columnHeader.index
@@ -1863,11 +1871,9 @@ Item {
                         model: reader.entries
                         TextMetrics { id: originalSizeHeading; font.pixelSize: Theme.mainHeaderSize; text: qsTrId("ui.301a69c74dfc") }
                         TextMetrics { id: packedSizeHeading; font.pixelSize: Theme.mainHeaderSize; text: qsTrId("ui.2582e6a2c9e2") }
-                        TextMetrics { id: sortUpWidth; font.pixelSize: Theme.mainHeaderSize; text: "↑" }
-                        TextMetrics { id: sortDownWidth; font.pixelSize: Theme.mainHeaderSize; text: "↓" }
                         function columnSize(column: int): real {
                             const scale = Math.max(1, Theme.fontScale);
-                            const arrowSpace = Math.max(sortUpWidth.advanceWidth, sortDownWidth.advanceWidth) + Theme.mainSortIndicatorGap + Theme.mainUnits(4);
+                            const arrowSpace = Theme.mainHeaderSize + Theme.mainSortIndicatorGap + Theme.mainUnits(4);
                             const other = [
                                 Math.max(Theme.mainOriginalColumnWidth * scale, Math.ceil(originalSizeHeading.advanceWidth + arrowSpace + Theme.mainOriginalColumnInset)),
                                 Math.max(Theme.mainPackedColumnWidth * scale, Math.ceil(packedSizeHeading.advanceWidth + arrowSpace + Theme.mainPackedColumnInset)),

@@ -24,9 +24,9 @@ Windows 使用 `python` 和 `.exe`。`test` 構建原生參考程式，執行 Ru
 
 ## 包準入
 
-嚴格 JSON manifest 使用 `deny_unknown_fields`。欄位為 `manifest_version=1`、`plugin_id`、`version`、`author`、`protocol_majors=[1]`、`targets`、包內 `entrypoint`、小寫十六進位 `sha256`、`formats=["xdp1"]`、`permissions`、`resources`、`license_files`、HTTPS `source_url`。參考 manifest 由上面的 `example` 生成，是目前 schema 的可執行入口。
+嚴格 JSON manifest 使用 `deny_unknown_fields`。欄位為 `manifest_version=1`、`plugin_id`、`version`、`author`、`protocol_majors=[1]`、`targets`、應用程式中的 `entrypoint`、小寫十六進位 `sha256`、`formats=["xdp1"]`、`permissions`、`resources`、`license_files`、HTTPS `source_url`。參考 manifest 由上面的 `example` 生成，是目前 schema 的可執行入口。
 
-`permissions` 恰為 `broker_source_read=true`、`broker_output_write=true`、`network=false`；`resources` 恰為 `memory_bytes=536870912`、`threads=1`。manifest ≤32KiB，原生程式 ≤64MiB，許可檔案最多四個、各 ≤128KiB。入口與許可檔案不能絕對定址、包含父目錄或連結／reparse 逃逸；每個包成員均透過持有的 cap-std 目錄逐層 no-follow 開啟，核對後不再按原字串重開。宿主透過持有的普通檔案複製、校驗實際位元組數、SHA-256 與前後檔案版本，複製到私有臨時目錄後才執行，保持副本至程序與 IPC 結束。雜湊宣告證明選擇的包內容一致，不認證釋出者，也不證明程式碼安全。
+`permissions` 恰為 `broker_source_read=true`、`broker_output_write=true`、`network=false`；`resources` 恰為 `memory_bytes=536870912`、`threads=1`。manifest ≤32KiB，原生程式 ≤64MiB，許可檔案最多四個、各 ≤128KiB。入口與許可檔案不能絕對定址、包含父目錄或連結／reparse 逃逸；每個包成員均透過持有的 cap-std 目錄逐層 no-follow 開啟，核對後不再按原字串重開。宿主透過持有的普通檔案複製、校驗實際位元組數、SHA-256 與前後檔案版本，複製到私有臨時目錄後才執行，保持副本至程序與 IPC 結束。雜湊宣告證明所選套件的內容一致，不認證釋出者，也不證明程式碼安全。
 
 <a name="xdzip-线协议与状态"></a>
 

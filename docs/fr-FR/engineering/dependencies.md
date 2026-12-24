@@ -30,7 +30,7 @@ Lors du premier ajout d'une dépendance, consignez sa finalité, les alternative
 | Modules Qt | Dépendances réelles d'exécution et transitives, déploiement remplaçable, licence et canaux de mises à jour de sécurité |
 | Jeu d'icônes | Licence explicite de redistribution, épaisseur cohérente des traits, accessibilité et inventaire des ressources |
 
-Ordre de vérification : interopérabilité minimale → entrées malveillantes ou tronquées → annulation et limites de ressources → licences/SBOM → compilation propre → enregistrement de la décision. Ne contournez pas la protection des chemins de l'hôte avec une extraction générique de bibliothèque.
+Ordre de vérification : interopérabilité minimale, entrées malveillantes ou tronquées, annulation et limites de ressources, licences/SBOM, compilation propre, enregistrement de la décision. Ne contournez pas la protection des chemins de l'hôte avec une extraction générique de bibliothèque.
 
 Un espace de travail Rust applicatif conserve Cargo.lock dans Git. Les nouvelles bibliothèques natives et les scripts de compilation qui téléchargent depuis le réseau exigent une revue spécifique ; désactivez les fonctionnalités inutilisées. Si une dépendance est abandonnée ou qu'une vulnérabilité n'a pas de correctif, décidez de mettre à jour, remplacer ou désactiver la capacité selon son accessibilité réelle et consignez la raison.
 

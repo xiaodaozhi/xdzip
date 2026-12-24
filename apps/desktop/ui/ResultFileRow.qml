@@ -26,13 +26,33 @@ Rectangle {
         ColumnLayout {
             id: labels
             Layout.fillWidth: true; spacing: 2
-            Text {
-                Layout.fillWidth: true; text: root.entry.name
-                font.family: Theme.userDataFontFamily
-                textFormat: Text.PlainText; elide: Text.ElideMiddle
-                font.pixelSize: Math.round(Theme.operationResultBodySize)
-                lineHeight: Math.round(18 * Theme.fontScale); lineHeightMode: Text.FixedHeight
-                font.bold: true; color: Theme.text
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: Theme.mainToolbarContentGap
+                Text {
+                    visible: text.length > 0
+                    Layout.maximumWidth: labels.width * 0.42
+                    text: root.entry.originalName || ""
+                    font.family: Theme.userDataFontFamily
+                    font.pixelSize: Math.round(Theme.operationResultBodySize)
+                    textFormat: Text.PlainText
+                    elide: Text.ElideMiddle
+                    color: Theme.textSecondary
+                }
+                UiIcon {
+                    visible: Boolean(root.entry.originalName)
+                    Layout.preferredWidth: Theme.mainViewIconSize
+                    Layout.preferredHeight: Theme.mainViewIconSize
+                    source: "qrc:/xdzip/assets/" + (Theme.dark ? "dark/" : "light/") + "arrow-right.png"
+                }
+                Text {
+                    Layout.fillWidth: true; text: root.entry.name
+                    font.family: Theme.userDataFontFamily
+                    textFormat: Text.PlainText; elide: Text.ElideMiddle
+                    font.pixelSize: Math.round(Theme.operationResultBodySize)
+                    lineHeight: Math.round(18 * Theme.fontScale); lineHeightMode: Text.FixedHeight
+                    font.bold: true; color: Theme.text
+                }
             }
             Text {
                 visible: root.showDetailReason && root.incomplete && root.reason !== (root.entry.statusLabel || qsTrId("ui.6707de42c29d"))

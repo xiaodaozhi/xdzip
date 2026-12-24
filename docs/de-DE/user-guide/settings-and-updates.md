@@ -6,9 +6,9 @@
 
 ## Arbeitsumgebung einrichten
 
-Unter **Einstellungen → Erscheinungsbild → Akzentfarbe** stehen Standardblau, Blaugrün, Kieferngrün, Violett, Graphit, Orange, Rot und Goldgelb zur Wahl. Die Farbe gilt sofort für alle geöffneten XDZip-Fenster und wird beim nächsten Start wiederhergestellt. Sie passt sich an das aktive helle oder dunkle Erscheinungsbild an.
+Unter **Einstellungen / Erscheinungsbild / Akzentfarbe** stehen Standardblau, Blaugrün, Kieferngrün, Violett, Graphit, Orange, Rot und Goldgelb zur Wahl. Die Farbe gilt sofort für alle geöffneten XDZip-Fenster und wird beim nächsten Start wiederhergestellt. Sie passt sich an das aktive helle oder dunkle Erscheinungsbild an.
 
-Wählen Sie unter **Einstellungen → Erscheinungsbild → Hintergrundbild des Hauptfensters** eine PNG-, JPEG-, WebP- oder BMP-Datei. XDZip speichert eine lokale Kopie und wendet sie auf alle Hauptfenster an. Wählen Sie Ausfüllen oder Einpassen und legen Sie die Bildsichtbarkeit in Archiven fest. Die Startseite zeigt die Originalfarben. Mit **Entfernen** stellen Sie den Designhintergrund wieder her.
+Wählen Sie unter **Einstellungen / Erscheinungsbild / Hintergrundbild des Hauptfensters** eine PNG-, JPEG-, WebP- oder BMP-Datei. XDZip speichert eine lokale Kopie und wendet sie auf alle Hauptfenster an. Wählen Sie Ausfüllen oder Einpassen und legen Sie die Bildsichtbarkeit in Archiven fest. Die Startseite zeigt die Originalfarben. Mit **Entfernen** stellen Sie den Designhintergrund wieder her.
 
 Öffnen Sie die **Einstellungen** über das App-Menü oder die Symbolleiste. Wählen Sie Sprache, Farbschema, Schriftgröße und Oberflächendichte in den jeweiligen Einstellungen. Die automatische Sprachauswahl verwendet die Systemsprache, sofern sie unterstützt wird. Legen Sie fest, ob Archive in Tabs oder Fenstern geöffnet werden. Wenn die Plattform dies unterstützt, können Sie zuletzt geöffnete Dateien und das Symbol im Infobereich konfigurieren. Änderungen werden sofort angewendet. Kann eine Einstellung nicht gespeichert werden, lesen Sie die Fehlermeldung auf der Seite. [Verhalten der Einstellungen](../ux/settings-localization.md)
 

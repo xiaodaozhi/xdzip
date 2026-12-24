@@ -30,7 +30,7 @@ When first adding any dependency, record purpose, alternatives, version, source,
 | Qt modules | Actual runtime and transitive dependencies, replaceable deployment, licensing, security-update channels |
 | Icon set | Explicit redistribution license, consistent stroke widths, accessibility, asset inventory |
 
-Verification order: minimal interoperability → malicious/truncated inputs → cancellation/resource limits → licensing/SBOM → clean build → record decision. Do not bypass host path protection through a library's generic unpack.
+Verification order: minimal interoperability, malicious/truncated inputs, cancellation/resource limits, licensing/SBOM, clean build, record decision. Do not bypass host path protection through a library's generic unpack.
 
 An application Rust workspace commits Cargo.lock. New native libraries and build scripts that download over the network require dedicated review; disable unused features. When a dependency is abandoned or a vulnerability lacks a fix, decide whether to upgrade, replace, or disable the capability based on actual reachability and record why.
 

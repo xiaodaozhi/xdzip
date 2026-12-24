@@ -243,13 +243,16 @@ def shell(title: str, body: str, documents: dict[str, etree._Element], *, curren
     navigation = ""
     if not combined:
         position = ORDER.index(current)
+        def navigation_icon(path):
+            return f'<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:middle"><path d="{path}"/></svg>'
+
         neighbors = []
         if position:
             previous = ORDER[position - 1]
-            neighbors.append(f'<a href="{previous}.html">← {escape(documents[previous].find("h1").text_content().removeprefix("xdzip："))}</a>')
+            neighbors.append(f'<a href="{previous}.html">{navigation_icon("M20 12H4 M10 6l-6 6 6 6")} {escape(documents[previous].find("h1").text_content().removeprefix("xdzip："))}</a>')
         if position + 1 < len(ORDER):
             following = ORDER[position + 1]
-            neighbors.append(f'<a href="{following}.html">{escape(documents[following].find("h1").text_content().removeprefix("xdzip："))} →</a>')
+            neighbors.append(f'<a href="{following}.html">{escape(documents[following].find("h1").text_content().removeprefix("xdzip："))} {navigation_icon("M4 12h16 M14 6l6 6-6 6")}</a>')
         navigation = '<nav class="page-navigation" aria-label="前后文档">' + "".join(neighbors) + "</nav>"
     styles = "<style>" + css + "</style>" if combined else '<link rel="stylesheet" href="assets/style.css">'
     scripts = ("<script>" + json_script(records) + js + "</script>") if combined else '<script src="assets/search-index.js"></script><script src="assets/app.js"></script>'

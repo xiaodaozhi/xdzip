@@ -42,9 +42,9 @@ xdzip gui archive.zip
 
 ## 归档行为
 
-`find` 与桌面端共用搜索规则。`--in` 限定包内目录，`--offset` 和 `--limit` 对命中结果分页。重名时用 `id` 区分。`find` 支持通配符，`extract` 仍按精确路径选择。 [高级搜索与快速筛选](../user-guide/browse.md)
+`find` 与桌面端共用搜索规则。`--in` 限定压缩包中的目录，`--offset` 和 `--limit` 对命中结果分页。重名时用 `id` 区分。`find` 支持通配符，`extract` 仍按精确路径选择。 [高级搜索与快速筛选](../user-guide/browse.md)
 
-`list` 返回物理记录并保留重名条目。`extract` 接受完整、精确、区分大小写的有效包内路径，使用正斜杠。目录递归展开，保留根目录下的层级。精确重名返回 `ambiguous_member`。可用 `--entry-id` 传入 `list` 返回的数字 ID（从 1 开始），选择多个 ID 时重复该参数。无法解析指定路径或 ID 时，会在创建目标目录前失败。当前不支持从 stdin 读取整个归档，或将解压内容写到 stdout。
+`list` 返回物理记录并保留重名条目。`extract` 接受完整、精确、区分大小写的有效压缩包中的路径，使用正斜杠。目录递归展开，保留根目录下的层级。精确重名返回 `ambiguous_member`。可用 `--entry-id` 传入 `list` 返回的数字 ID（从 1 开始），选择多个 ID 时重复该参数。无法解析指定路径或 ID 时，会在创建目标目录前失败。当前不支持从 stdin 读取整个归档，或将解压内容写到 stdout。
 
 指定 `--limit` 或 `--offset` 均启用分页。偏移量从 0 开始，最大为 1,000,000。只指定 `--limit` 时从 0 开始，只指定 `--offset` 时每页最多返回 128 条。`--limit` 的取值为 1～4,096。JSON 的 `data` 包含 `offset`、`total` 和可为空的 `next_offset`，`summary.entries` 是实际返回的行数。普通单文件 ZIP／ZIP64 可索引一百万条，未分页的列举在总量超过十万条时失败。两种模式下，序列化后的 JSON 行与格式化文本合计均限 16 MiB。超限返回 `resource_limit`，不返回部分结果。分页不改变物理 ID，详见[大归档索引](large-index.md)。
 
@@ -60,7 +60,7 @@ xdzip create project.zip project --exclude "*.tmp" --exclude "cache/" --json
 
 密码只通过终端隐藏输入或 `--password-stdin` 的一行 UTF-8 输入传递，移除行结束符但不裁剪密码本身。创建交互加密包时确认两次。拒绝明文密码参数，不读取密码环境变量，不写设置或日志。密码长度与归零规则沿用[密码契约](password-extraction.md)和[创建契约](zip-creation.md)。
 
-`add` 提交宿主更新，默认写入包内根目录。`--into` 按包内相对名称选择已有的安全目录。包内路径完全重名时，添加会报错。包内移动是桌面操作。CLI 复用[归档修改](archive-transfers.md)的格式与记录限制，以及输入保护、临时重建和最终替换流程。`test` 检查整包，不写出归档条目。检查成功后，JSON 的 `data.check_kind` 报告实际检查强度，见[完整性检查](archive-checking.md)。
+`add` 提交宿主更新，默认写入压缩包中的根目录。`--into` 按压缩包中的相对名称选择已有的安全目录。压缩包中的路径完全重名时，添加会报错。移动文件是桌面操作。CLI 复用[归档修改](archive-transfers.md)的格式与记录限制，以及输入保护、临时重建和最终替换流程。`test` 检查整包，不写出归档条目。检查成功后，JSON 的 `data.check_kind` 报告实际检查强度，见[完整性检查](archive-checking.md)。
 
 每次 CLI 操作拥有独立运行时，不加入桌面浏览会话。Ctrl+C／终止信号请求协作取消，等待任务终态、清理和运行时 join；先前已提交的文件保留。共享服务的 submit_wait 仅串行获得短状态锁，不等待队列容量，不改变 GUI 的非阻塞准入。Catalog 每页最多 128 个物理条目，SelectMembers 的数量和名称预算沿用既有上限，所有请求绑定不可变会话身份。
 
@@ -93,7 +93,7 @@ Windows 撤销正在运行的启动器时，将哈希仍匹配的自有副本移
 
 ## 更新、桌面交接与恢复
 
-update 针对当前安装，独立 CLI 只升级 CLI，桌面包内的 CLI 更新整套桌面版。--check 查询，--download 下载并验证，默认确认后安装，--status 核对回执和实际身份。--yes 只确认本次更新，不替代系统授权。便携、dirty、源码或身份不明构建只允许检查和下载；独立自动替换要求管理式、干净 Release 安装。
+update 针对当前安装，独立 CLI 只升级 CLI，桌面版自带的 CLI 更新整套桌面版。--check 查询，--download 下载并验证，默认确认后安装，--status 核对回执和实际身份。--yes 只确认本次更新，不替代系统授权。便携、dirty、源码或身份不明构建只允许检查和下载；独立自动替换要求管理式、干净 Release 安装。
 
 CLI 使用固定公开 GitHub Releases、渠道与单调 build 规则。CLI 三平台资产使用单独的 cli-release.json 与 cli-release.json.sig，内置公钥验证原始字节，再检查大小与 SHA-256。缺签名或未受信密钥只提供人工获取信息，错误签名明确失败。桌面六包 release.json 不加入 CLI 条目，旧客户端继续使用原协议。
 

@@ -20,7 +20,7 @@ Les contrôles de compatibilité utilisent des sources historiques figées et le
 
 Les versions du module QML, du protocole de la passerelle et du schéma des paramètres sont indépendantes de celle du produit.
 
-`xdzip --version`, Paramètres → À propos et l’application d’aperçu lisent les mêmes informations. Les arguments de version de la CLI sont traités avant la création de l’interface graphique. À propos affiche version, build, commit, Qt effectivement utilisé, système et architecture. Le canal de développement et les modifications non validées sont signalés. Le JSON copié ne contient ni fichiers personnels, ni chemins, ni noms de machine, ni identifiants. Le bouton du projet ouvre le navigateur à la demande de l’utilisateur.
+`xdzip --version`, Paramètres / À propos et l’application d’aperçu lisent les mêmes informations. Les arguments de version de la CLI sont traités avant la création de l’interface graphique. À propos affiche version, build, commit, Qt effectivement utilisé, système et architecture. Le canal de développement et les modifications non validées sont signalés. Le JSON copié ne contient ni fichiers personnels, ni chemins, ni noms de machine, ni identifiants. Le bouton du projet ouvre le navigateur à la demande de l’utilisateur.
 
 La grande icône À propos utilise le PNG de 512 px de la plateforme.
 

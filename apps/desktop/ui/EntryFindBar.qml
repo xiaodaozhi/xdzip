@@ -10,6 +10,7 @@ FocusScope {
     property bool editable: false
     property bool editEnabled: false
     property bool replacing: false
+    property bool regex: false
     property bool pending: false
     property bool failed: false
     property real current: 0
@@ -135,7 +136,7 @@ FocusScope {
                     font.pixelSize: Theme.mainStatusSize
                     font.features: ({ "tnum": 1 })
                     color: root.noMatch || root.failed ? Theme.menuDanger : Theme.textSecondary
-                    Accessible.name: !visible ? "" : root.failed ? qsTrId("entryView.readFailed")
+                    Accessible.name: !visible ? "" : root.failed ? (root.regex ? qsTrId("editor.regexError") : qsTrId("entryView.readFailed"))
                         : root.pending ? qsTrId("entryView.finding")
                         : root.noMatch ? qsTrId("entryView.noMatch") : text
                     CommandTooltip {
@@ -143,6 +144,21 @@ FocusScope {
                         text: counter.Accessible.name
                     }
                     HoverHandler { id: counterHover }
+                }
+            }
+            ReplaceButton {
+                id: regexButton
+                objectName: "editorRegex"
+                text: ".*"
+                checkable: true
+                checked: root.regex
+                Accessible.name: qsTrId("editor.regex")
+                surfaceColor: checked ? Theme.controlPressed : Theme.canvas
+                outlineColor: checked ? Theme.accentInk : Theme.operationFieldBorder
+                onClicked: root.regex = checked
+                CommandTooltip {
+                    requested: regexButton.hovered
+                    text: qsTrId("editor.regex")
                 }
             }
             FindIcon {

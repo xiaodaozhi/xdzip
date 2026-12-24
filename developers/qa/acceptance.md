@@ -2,6 +2,8 @@
 
 English | [简体中文](../zh-CN/qa/acceptance.md)
 
+**TEXT-TOOLS**  Open GB18030, UTF-8, UTF-16 and invalid byte samples. Check strict reopen and conversion, CRLF and BOM bytes after a real archive save, unchanged output on loss, and a read-only hexadecimal view. Cover line jumps and literal matches across pages, page-local regular expressions, capture replacement, syntax highlighting without edits, JSON formatting, change review, undo and redo.
+
 **NESTED-OPEN**  Verify default browsing, the three archive-only menu choices, settings reload, an explicit override, identical verified bytes at the xdzip and association entry points and preservation of the outer session. Exercise both application window modes. Keep text and image menus unchanged.
 
 **IMAGE-SEQUENCE**  Compare folder-only ZIP and recursive CBZ reading with mixed content, natural order and stable duplicates. Exercise first and last, rapid reversal, cancellation on close, arrows, wheel, full screen and restore, thumbnails, slideshow, continuous and two-page layouts, right-to-left mode and EXIF rotation. Check sequence and image limits, encrypted preloading, original bytes and read-only controls.
@@ -233,7 +235,7 @@ See the [creation contract](../../docs/engineering/zip-creation.md) for rules an
 | AES-05 | Cancel while waiting, close password window, exit, fill ordinary queue; duplicate/stale/cross-type responses | Control channel remains usable without deadlock; input cleared and old responses cannot revive tasks or become conflict decisions. |
 | AES-06 | Consecutive wrong passwords to limit, output before authentication, repeated decoding hitting byte limit, source change during wait | Retry count and cumulative budgets do not reset; source revalidation and authentication failure stop without bypassing quotas or committing old-source contents. |
 | AES-07 | POSIX encrypted link graphs, safe execution permissions, invalid links, occupied leaves, Windows/TAR links | Authenticate link graph before output authorization; no-follow, closed graph, permission filtering and platform refusal remain effective. |
-| AES-08 | Real Qt create → auto-open → extract → wrong password → correct input, close/exit; both languages/themes, 100/125/150%, DPR 1/1.25/2, small screens and long paths | Password window width 491, maximum 600, fixed reachable footer; password role and accessible name correct; show/hide and submit accessibility actions route real requests without logging passwords. |
+| AES-08 | Real Qt create, auto-open, extract, wrong password, correct input, close/exit; both languages/themes, 100/125/150%, DPR 1/1.25/2, small screens and long paths | Password window width 491, maximum 600, fixed reachable footer; password role and accessible name correct; show/hide and submit accessibility actions route real requests without logging passwords. |
 | AES-ACCESSIBLE-NAME | Creation and extraction password inputs in both languages; activate accessibility before creation and after display; check name, password flag, text/value masking and show/hide | Readable names, no input leakage while masked; ordinary inputs unchanged. Record automated interfaces, Windows UI Automation and human screen reading separately without recording input values. |
 
 See the [password extraction contract](../../docs/engineering/password-extraction.md) for format, secret, output and interaction preconditions. Record execution in issue #11 and local/CI artifacts; automated interface checks are not manual system screen-reader acceptance.

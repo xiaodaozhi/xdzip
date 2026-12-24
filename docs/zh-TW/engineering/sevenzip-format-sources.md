@@ -12,7 +12,7 @@
 
 容器欄位、變長整數、方法圖、屬性及檔案對映依據官方 `DOC/7zFormat.txt`、`DOC/Methods.txt`。固定參照為 [7-Zip 26.05 官方原始碼歸檔](https://github.com/ip7z/7zip/releases/download/26.05/7z2605-src.tar.xz)，SHA-256 為 `0b6080b8c3e7a579161d2d495224c0e51c467576cb4c7048b0ab485ef44cc22e`。其中兩個文件的 SHA-256 分別為 `8ec976b73ca88710286be1e991e49dbab485d9c0bf2410a80fa87e657850f82b`、`b16ea5fdc50345fa2cb031f06fe410cea0b089f74a4138ac8141b9e2d816ffc7`。
 
-LZMA 位流另參考 Igor Pavlov 2015-06-14 的[官方規格包](https://www.7-zip.org/a/lzma-specification.7z)，歸檔 SHA-256 為 `4529aca392d6b9598f72086e7d136b1e05d2863bf7a757836d3fd4f49e623b58`，其中規格文字 SHA-256 為 `6a4d441c2fa1d8d37b0189c7147a4b5424d5cdb122a7fc1fbebd022864ed54fb`。僅閱讀格式文字、規範數學與偽碼，不將包內參考解碼器作為 Rust 移植輸入；文件及樣本不因下載而獲得新的再分發許可。
+LZMA 位流另參考 Igor Pavlov 2015-06-14 的[官方規格包](https://www.7-zip.org/a/lzma-specification.7z)，歸檔 SHA-256 為 `4529aca392d6b9598f72086e7d136b1e05d2863bf7a757836d3fd4f49e623b58`，其中規格文字 SHA-256 為 `6a4d441c2fa1d8d37b0189c7147a4b5424d5cdb122a7fc1fbebd022864ed54fb`。僅閱讀格式文字、規範數學與偽碼，不將隨規格提供的參考解碼器作為 Rust 移植輸入；文件及樣本不因下載而獲得新的再分發許可。
 
 通用 Deflate 依據 RFC 1951，與 ZIP、GZIP 和 MSZIP 共用一套實現。Deflate64 在該實現中顯式選擇 64 KiB 歷史、距離碼 30/31 和長度碼 285 的擴展規則，普通 Deflate/MSZIP 不改變。[PKWARE APPNOTE](https://pkware.cachefly.net/webdocs/casestudies/APPNOTE.TXT) 的增強 Deflate 段只提供概述，具體位流差異透過固定參考的事實分析和獨立讀取驗證補足，不能將概述冒充完整規格。AES-CBC 的數學和獨立向量依據 [NIST SP 800-38A](https://nvlpubs.nist.gov/nistpubs/Legacy/SP/nistspecialpublication800-38a.pdf)，7z 的屬性、UTF-16LE 密碼派生和零填充是額外格式規則，不能從 ZIP AES 或 PKCS#7 推導。BZip2 手冊及 PPMd 的格式名稱沒有完整規定歷史位流、模型重啟和結束行為，不能將這些實現描述成只讀手冊即可完成。
 

@@ -11,6 +11,12 @@ ROOT = Path(__file__).resolve().parents[1]
 NAME_FILTER = re.compile(r'\((\*[^()]*)\)\s*$')
 
 
+DIRECTION_GLYPH = re.compile(
+    r'[\u2190-\u21ff\u2794-\u27bf\u27f0-\u27ff\u2900-\u297f'
+    r'\u2b00-\u2b11\u2b30-\u2b4c\u2b60-\u2b95\U0001f800-\U0001f8ff]'
+)
+
+
 def file_dialog_patterns(message):
     patterns = [NAME_FILTER.search(part) for part in message.split(';;')]
     return tuple(pattern[1] for pattern in patterns) if all(patterns) else ()
@@ -42,6 +48,8 @@ def main():
             if not texts or any(not isinstance(text, str) or not text for text in texts):
                 errors.append(f'{locale}/{key}: empty text')
                 continue
+            if any(DIRECTION_GLYPH.search(text) for text in texts):
+                errors.append(f'{locale}/{key}: use a direction icon or a written key name')
             # The historical product still reads one/other from the Simplified Chinese catalog.
             categories = {'one', 'other'} if locale == 'zh-CN' else PLURAL_CATEGORIES[languages[locale]['plural']]
             if isinstance(value, dict) and set(value) != categories:
@@ -63,6 +71,8 @@ def main():
     paths.append(ROOT/'crates/xdzip-cli/src/sfx/windows.rs')
     for path in paths:
         text = path.read_text(encoding='utf-8')
+        if DIRECTION_GLYPH.search(text):
+            errors.append(f'{path.name}: use a direction icon or a written key name')
         for line in text.splitlines():
             if line.lstrip().startswith('//'): continue
             if re.search(r'"(?:[^"\\]|\\.)*[\u3400-\u9fff](?:[^"\\]|\\.)*"', line):
