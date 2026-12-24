@@ -10,7 +10,7 @@ Use an existing project-built `xdzip-native-codec` worker. The following entry p
 python scripts/check-runtime-worker-tests.py --worker build/desktop/tools/native-codec/xdzip-native-codec.exe --output build/runtime-worker-tests
 ```
 
-Omit `.exe` for Linux/macOS. The default selects the complete inventory. `--profile worker` selects 28 worker cases, including text replacement in 7z and LZH. `--profile large` selects four cases: version-26 RAR above 2 GiB, 513 MiB 7z creation, a genuine 4.25 GiB RAR7 stream, and the million-record index. These cases retain their complete sizes and assertions; they are not replaced with small stand-ins. Reserve sufficient temporary storage for the large 7z output and index. The large RAR checks do not write their decoded multi-GiB plaintext to disk.
+Omit `.exe` for Linux/macOS. The default selects the complete inventory. `--profile worker` selects 29 worker cases, including copying files and folders into 7z and LZH archives and replacing text in those formats. `--profile large` selects four cases: version-26 RAR above 2 GiB, 513 MiB 7z creation, a genuine 4.25 GiB RAR7 stream, and the million-record index. These cases retain their complete sizes and assertions; they are not replaced with small stand-ins. Reserve sufficient temporary storage for the large 7z output and index. The large RAR checks do not write their decoded multi-GiB plaintext to disk.
 
 On macOS Actions runners the desktop test entry passes `--parallel-rar` to run the two read-only RAR checks concurrently. Each uses its own process group, private temporary directory, deadline and log. Other cases and the default local command remain serial. This option cannot be combined with `--include-regular`.
 

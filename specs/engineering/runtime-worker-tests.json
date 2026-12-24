@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "profiles": {
-    "worker": "28 real-worker checks with bounded/generated or pinned small archives.",
+    "worker": "29 real-worker checks with bounded/generated or pinned small archives.",
     "large": "4 large streaming/creation/index checks, serial except for the optional pair of read-only RAR streams."
   },
   "cases": [
@@ -221,6 +221,13 @@
     {
       "name": "optical_backend_tests::optical_source_change_at_publish_boundary_keeps_old_destination",
       "source": "crates/xdzip-runtime/src/optical_backend_tests.rs",
+      "profile": "worker",
+      "prerequisites": [],
+      "timeout_seconds": 180
+    },
+    {
+      "name": "updating::tests::copies_to_native_archives",
+      "source": "crates/xdzip-runtime/src/updating/tests.rs",
       "profile": "worker",
       "prerequisites": [],
       "timeout_seconds": 180
