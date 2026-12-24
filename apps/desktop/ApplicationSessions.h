@@ -20,6 +20,7 @@ class ApplicationSessions final : public QObject {
     Q_PROPERTY(bool hasFinishedTasks READ hasFinishedTasks NOTIFY tasksChanged)
     Q_PROPERTY(QAbstractItemModel *taskModel READ taskModel CONSTANT)
     Q_PROPERTY(int activeTaskCount READ activeTaskCount NOTIFY tasksChanged)
+    Q_PROPERTY(QString copyOrigin READ copyOrigin NOTIFY sessionsChanged)
     Q_PROPERTY(int sessionCount READ sessionCount NOTIFY sessionsChanged)
     Q_PROPERTY(bool quitDecisionPending READ quitDecisionPending NOTIFY quitDecisionPendingChanged)
   public:
@@ -40,6 +41,13 @@ class ApplicationSessions final : public QObject {
     Q_INVOKABLE void newSession();
     Q_INVOKABLE void activateId(const QString &id);
     Q_INVOKABLE QVariantList conversionControllers(QQuickWindow *window) const;
+    QString copyOrigin() const;
+    bool canPaste(BrowserController *target) const;
+    Q_INVOKABLE void copyEntries(const QString &id);
+    Q_INVOKABLE bool pasteEntries(const QString &id, const QString &directory);
+    Q_INVOKABLE QVariantMap copyTargetAt(const QString &id, const QPointF &global) const;
+    Q_INVOKABLE bool dropEntries(const QString &id, const QString &token,
+                                 const QVariantMap &destination);
     Q_INVOKABLE void moveTab(const QString &id, int targetIndex);
     Q_INVOKABLE void closeSession(const QString &id);
     Q_INVOKABLE void closeOtherSessions(const QString &id);
@@ -110,6 +118,10 @@ class ApplicationSessions final : public QObject {
         bool closed = false;
         bool retiring = false;
     };
+    Session *copySession(const QString &id) const;
+    QString m_copyOrigin;
+    QByteArray m_copyToken;
+    QVariantMap m_copySelection;
     Session *add(QQuickWindow *window, QObject *page);
     Session *create(bool newWindow, QQuickWindow *target = nullptr);
     void ensureWelcome(QQuickWindow *window);

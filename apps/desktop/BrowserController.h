@@ -436,6 +436,11 @@ class BrowserController : public QObject {
     Q_INVOKABLE void selectForContext(int row);
     Q_INVOKABLE void selectAll(bool selected);
     Q_INVOKABLE void copySelection(bool includeArchivePath);
+    QString selectionText(bool includeArchivePath) const;
+    bool offerCopy(BrowserController *source, const QVariantMap &selection,
+                   const QString &directory);
+    Q_INVOKABLE void confirmCopy(const QString &token, int conflict);
+    Q_INVOKABLE void discardCopy(const QString &token);
     Q_INVOKABLE void enterDirectory(int row);
     Q_INVOKABLE QVariantMap entryMenuContext(int row) const;
     Q_INVOKABLE bool canOpenEntryBuiltIn(int row) const;
@@ -481,6 +486,7 @@ class BrowserController : public QObject {
     void entryViewOpening(EntryViewDocument *document);
     void entryViewReady(EntryViewDocument *document);
     void additionRequested(const QStringList &paths);
+    void copyRequested(const QVariantMap &draft);
     void archiveTestStarted(const QString &task);
     void creationInputsChanged();
     void tasksChanged();
@@ -730,6 +736,13 @@ class BrowserController : public QObject {
     };
     std::optional<EntryEditIntent> m_entryEdit;
     int m_editRestriction = 4;
+    struct CopyDraft {
+        QPointer<BrowserController> source;
+        QString token, sourceSession, directory, targetSession, targetDirectory;
+        QStringList selectors;
+    };
+    std::optional<CopyDraft> m_copyDraft;
+    QPointer<BrowserController> m_copySource;
     QString m_moveToken, m_moveSession, m_moveDirectory, m_moveAnchor;
     QStringList m_moveSelectors;
     std::shared_ptr<void> m_moveGesture;

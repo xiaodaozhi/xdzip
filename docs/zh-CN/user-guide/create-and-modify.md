@@ -2,6 +2,10 @@
 
 [English](../../user-guide/create-and-modify.md) | 简体中文 | [繁體中文](../../zh-TW/user-guide/create-and-modify.md) | [日本語](../../ja-JP/user-guide/create-and-modify.md) | [한국어](../../ko-KR/user-guide/create-and-modify.md) | [Français](../../fr-FR/user-guide/create-and-modify.md) | [Deutsch](../../de-DE/user-guide/create-and-modify.md) | [Español](../../es-ES/user-guide/create-and-modify.md) | [Português (Brasil)](../../pt-BR/user-guide/create-and-modify.md) | [Русский](../../ru-RU/user-guide/create-and-modify.md)
 
+## 在压缩包之间复制文件和目录
+
+在同一 XDZip 实例中打开两个压缩包。选中文件或文件夹，复制后切换到另一个标签页或窗口，进入目标目录并粘贴。也可以将所选内容拖到目标标签页，或拖到另一个窗口的文件列表、文件夹或目录树。确认目标位置和重名处理方式后点**复制**。同名目录合并，普通文件可询问、跳过、自动改名或覆盖。保留源文件，读取加密内容时按提示输入密码。
+
 ## 创建压缩包
 
 1. 从起始页或“新建”打开创建窗口，添加文件或文件夹，并核对输入列表。

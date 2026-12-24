@@ -33,7 +33,8 @@ class RuntimeConnection final : public QObject {
   public:
     explicit RuntimeConnection(QObject *parent = nullptr);
     ~RuntimeConnection() override;
-    xdzip::reader::Submission submit(xdzip::reader::Command command);
+    xdzip::reader::Submission submit(xdzip::reader::Command command,
+                                     RuntimeConnection *copySource = nullptr);
     void cancel(quint64 request);
     bool cancelTask(quint64 task);
     void releaseExport(quint64 task);

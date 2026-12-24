@@ -4,6 +4,10 @@
 
 „Öffnen“ im Kontextmenü wirkt auf den rechts angeklickten Eintrag, ohne die Mehrfachauswahl zu ändern, und verwendet den Einstiegspunkt von Doppelklick und Eingabetaste wieder. Verzeichnisse werden betreten; reguläre Dateien folgen den Regeln für privaten Cache, Passwort und zugeordnete Anwendung beim [temporären Öffnen](archive-opening.md). Sitzungs- oder Abfrageänderungen schließen das Menü; bei der Ausführung wird die stabile Eintragsidentität weiterhin geprüft.
 
+## Dateien und Ordner zwischen Archiven kopieren
+
+Die Zwischenablage enthält nur Namen und eine temporäre Kennung. Kopieren Sie bei ungültiger Sitzung, Auswahl oder Datei erneut. Das Ziel muss bearbeitbar und von Quelle und übergeordneten Archiven verschieden sein. Reguläre Dateien und Ordner behalten relative Pfade und leere Ordner. Nach geschütztem Lesen wird das Ziel in einem privaten Bereich neu geschrieben, zurückgelesen, verglichen und vollständig ersetzt. Bei vorherigem Abbruch oder Prüffehlern bleibt es unverändert.
+
 ## Herausziehen
 
 Sobald Ziehen in Liste oder Raster die Systemschwelle erreicht, Auswahl und Archivverzeichnis fixieren. Ziehen eines nicht ausgewählten Elements wählt zuerst nur dieses aus; Ziehen eines ausgewählten Elements behält die Auswahl. Verzeichnisnachfahren erweitern, Eltern-/Kind-Doppelauswahlen entfernen, relative Hierarchie unter dem aktuellen Verzeichnis und leere Verzeichnisse erhalten und keinen Archivinhalt löschen. Links werden nicht durch Herausziehen veröffentlicht. Das Manifest ist auf 100.000 Einträge und 4 MiB Namen/Struktur begrenzt und unterliegt weiterhin den Byte-, Pfad-, Passwort- und Quotengrenzen der sicheren Extraktion.

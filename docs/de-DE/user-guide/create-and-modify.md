@@ -4,6 +4,10 @@
 
 <a name="xdzip-create-an-archive"></a>
 
+## Dateien und Ordner zwischen Archiven kopieren
+
+Öffnen Sie beide Archive in derselben XDZip-Instanz. Kopieren Sie die Auswahl, wechseln Sie zum anderen Tab oder Fenster und fügen Sie sie im Zielordner ein. Ziehen Sie die Auswahl alternativ auf einen Tab oder in die Dateiliste, einen Ordner oder den Verzeichnisbaum eines anderen Fensters. Prüfen Sie Ziel und Namenskonflikte und klicken Sie auf **Kopieren**. Gleichnamige Ordner werden zusammengeführt. Für Dateien können Sie nachfragen, überspringen, umbenennen oder überschreiben lassen. Die Quelle bleibt erhalten. Geben Sie bei Bedarf das Passwort ein.
+
 ## Ein Archiv erstellen
 
 1. Öffnen Sie das Erstellungsfenster auf der Startseite oder über **Neu**. Fügen Sie Dateien oder Ordner hinzu und prüfen Sie die Liste.

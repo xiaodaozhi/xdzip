@@ -8,6 +8,7 @@ DropArea {
     required property var controller
     required property var dragSource
     required property string directoryId
+    readonly property string copyTargetDirectory: directoryId
     property var dropState: ({permitted: false, message: ""})
     keys: ["xdzip-internal-move"]
     HoverHandler { enabled: target.containsDrag; cursorShape: target.dropState.permitted ? Qt.DragMoveCursor : Qt.ForbiddenCursor }

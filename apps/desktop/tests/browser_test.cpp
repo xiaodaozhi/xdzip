@@ -14481,6 +14481,174 @@ QtObject {
             QTRY_VERIFY(controller->requestClose());
         }
     }
+    void copyBetweenReaders_data() {
+        QTest::addColumn<QString>("mode");
+        QTest::newRow("clipboard") << QStringLiteral("clipboard");
+        QTest::newRow("large") << QStringLiteral("large");
+        QTest::newRow("tab") << QStringLiteral("tab");
+        QTest::newRow("window") << QStringLiteral("window");
+    }
+    void copyBetweenReaders() {
+        QFETCH(QString, mode);
+        const bool separate = mode == "window";
+        const bool large = mode == "large";
+        const bool clipboard = mode == "clipboard" || large;
+        const auto restore = qScopeGuard([] { initializeUiText("zh-CN"); });
+        const QString language = large ? "en-US" : "zh-CN";
+        QVERIFY(initializeUiText(language));
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        test_environment::ScopedVariable config("XDZIP_SETTINGS_PATH",
+                                                dir.filePath("settings.ini"));
+        QVERIFY(config.valid());
+        const auto original = dir.filePath("project.zip"), output = dir.filePath("backup.zip");
+        QVERIFY(QFile::copy(QStringLiteral(XDZIP_READONLY_FIXTURES "/nested.zip"), original));
+        QVERIFY(QFile::copy(QStringLiteral(XDZIP_FIXTURES "/visual-main.zip"), output));
+        const auto bytes = [](const QString &path) {
+            QFile file(path);
+            return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray{};
+        };
+        const auto before = bytes(original), prior = bytes(output);
+        QVERIFY(!before.isEmpty() && !prior.isEmpty());
+        QQmlApplicationEngine engine;
+        engine.load(QUrl("qrc:/xdzip/ui/Browser.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        auto *preferences =
+            engine.singletonInstance<UiPreferences *>("Xdzip.Settings", "AppSettings");
+        QVERIFY(preferences->saveDetails("system", large ? 1.5 : 1.0, language, "standard", true,
+                                         false, false, "tabs"));
+        ApplicationSessions sessions(&engine, preferences);
+        sessions.adopt(window);
+        DesktopIntegration desktop(window, window->findChild<BrowserController *>(), preferences,
+                                   false);
+        sessions.setDesktop(&desktop);
+        sessions.open({original});
+        auto *page = window->property("activePage").value<QObject *>();
+        QVERIFY(page);
+        auto *from = page->findChild<BrowserController *>();
+        QVERIFY(from);
+        QTRY_VERIFY(from->ready() && !from->busy());
+        const auto sourceId = page->property("sessionIdentity").toString();
+        if (separate)
+            QVERIFY(preferences->saveDetails("system", 1, "zh-CN", "standard", true, false, false,
+                                             "windows"));
+        sessions.openPath(output);
+        QTRY_COMPARE(sessions.sessionCount(), 2);
+        QTRY_COMPARE(sessions.windows().size(), separate ? 2 : 1);
+        auto *other = sessions.activeWindow();
+        QVERIFY(other);
+        auto *targetPage = other->property("activePage").value<QObject *>();
+        QVERIFY(targetPage && targetPage != page);
+        auto *to = targetPage->findChild<BrowserController *>();
+        auto *dialog = targetPage->findChild<QQuickWindow *>("updateWindow");
+        QVERIFY(to && dialog);
+        QTRY_VERIFY(to->canUpdateArchive() && !to->busy());
+        const auto targetId = targetPage->property("sessionIdentity").toString();
+        const auto count = to->archiveTotal();
+        sessions.activateId(sourceId);
+        QTRY_VERIFY(page->property("visible").toBool());
+        QVERIFY(from->m_model.rowAt(0) && from->m_model.rowAt(0)->directory);
+        from->selectOnlyRow(0);
+        from->selectRow(1);
+        const auto center = [](QQuickItem *item) {
+            return item->mapToScene(QPointF(item->width() / 2, item->height() / 2)).toPoint();
+        };
+        if (clipboard) {
+            const bool keyboard = QGuiApplication::platformName() == "windows" && !large;
+            if (keyboard) {
+                window->requestActivate();
+                QVERIFY(QTest::qWaitForWindowActive(window));
+                auto *table = findVisual(window->contentItem(), "archiveTable");
+                QVERIFY(table);
+                table->forceActiveFocus();
+                QTest::keyClick(window, Qt::Key_C, Qt::ControlModifier);
+            } else {
+                sessions.copyEntries(sourceId);
+            }
+            QTRY_COMPARE(sessions.copyOrigin(), sourceId);
+            from->selectOnlyRow(2);
+            sessions.activateId(targetId);
+            QTRY_VERIFY(targetPage->property("canPasteEntries").toBool());
+            if (keyboard) {
+                auto *table = findVisual(window->contentItem(), "archiveTable");
+                QVERIFY(table);
+                table->forceActiveFocus();
+                QTest::keyClick(window, Qt::Key_V, Qt::ControlModifier);
+            } else {
+                QVERIFY(QMetaObject::invokeMethod(targetPage, "runDesktopCommand",
+                                                  Q_ARG(QVariant, QVariant("paste"))));
+            }
+            QTRY_VERIFY(dialog->isVisible());
+            QCOMPARE(dialog->property("copyDraft").toMap().value("count").toInt(), 2);
+            dialog->close();
+            QTRY_VERIFY(!dialog->isVisible());
+            QCOMPARE(bytes(output), prior);
+            QVERIFY(sessions.pasteEntries(targetId, to->directoryId()));
+        } else if (!separate) {
+            QQuickItem *entry = nullptr, *tab = nullptr;
+            QTRY_VERIFY((entry = findVisual(window->contentItem(), "entry-0-0")));
+            QTRY_VERIFY((tab = findVisual(window->contentItem(), "archiveTab-1")));
+            QTRY_COMPARE(tab->property("copyTargetTab").toString(), targetId);
+            const auto a = center(entry), b = center(tab);
+            QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, a);
+            QTest::mouseMove(window, a + QPoint(24, 0), 20);
+            QTest::mouseMove(window, b, 35);
+            QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, b);
+        } else {
+            auto *folder = findVisual(other->contentItem(), "entry-0-0");
+            QVERIFY(folder && to->m_model.rowAt(0)->directory);
+            const auto token = from->beginInternalDrag(0, window);
+            QVERIFY(!token.isEmpty());
+            other->raise();
+            other->requestActivate();
+            QVERIFY(QTest::qWaitForWindowExposed(other));
+            const auto global = other->mapToGlobal(center(folder));
+            QVariantMap dest;
+            QTRY_VERIFY(
+                (dest = sessions.copyTargetAt(sourceId, global)).value("permitted").toBool());
+            QCOMPARE(dest.value("directory").toString(), to->directoryForRow(0));
+            QVERIFY(sessions.dropEntries(sourceId, token, dest));
+            QVERIFY(!sessions.dropEntries(sourceId, token, dest));
+        }
+        QTRY_VERIFY(dialog->isVisible());
+        QVERIFY(dialog->property("copying").toBool());
+        QCOMPARE(dialog->property("copyDraft").toMap().value("count").toInt(), 2);
+        auto *start = findVisual(dialog->contentItem(), "startUpdate");
+        auto *policy = findVisual(dialog->contentItem(), "copyConflictPolicy");
+        QVERIFY(start && start->isEnabled() && policy && policy->isVisible());
+        QCOMPARE(policy->property("currentIndex").toInt(), 0);
+        QTRY_VERIFY(visibleImagesReady(dialog->contentItem()));
+        if (const auto audit = qEnvironmentVariable("XDZIP_COPY_AUDIT"); !audit.isEmpty()) {
+            QVERIFY(QDir().mkpath(audit));
+            QTest::qWait(100);
+            QVERIFY(visual_audit::save(dialog, audit, "copy-" + mode));
+        }
+        QSignalSpy accepted(to, &BrowserController::updateStarted);
+        QVERIFY(QMetaObject::invokeMethod(start, "click"));
+        QTRY_COMPARE(accepted.count(), 1);
+        QTRY_VERIFY_WITH_TIMEOUT(!to->busy() && !to->activeTaskCount() && to->canUpdateArchive(),
+                                 20000);
+        const auto task = to->tasks().first().toMap();
+        QCOMPARE(task.value("kind").toString(), "copy-entries");
+        QCOMPARE(task.value("status").toString(), "succeeded");
+        QVERIFY(to->archiveTotal() > count);
+        QCOMPARE(bytes(original), before);
+        QVERIFY(bytes(output) != prior);
+        if (clipboard) {
+            QVERIFY(sessions.pasteEntries(targetId, to->directoryId()));
+            QTRY_VERIFY(dialog->isVisible());
+            sessions.closeSession(sourceId);
+            QTRY_VERIFY(sessions.copyOrigin().isEmpty());
+            QVERIFY(!sessions.pasteEntries(targetId, {}));
+            const auto completed = bytes(output);
+            QVERIFY(QMetaObject::invokeMethod(start, "click"));
+            QTRY_COMPARE(to->creationError(), qtTrId("copyEntries.expired"));
+            QCOMPARE(accepted.count(), 1);
+            QCOMPARE(bytes(output), completed);
+            dialog->close();
+        }
+    }
     void convertArchivesAndSelection_data() {
         QTest::addColumn<bool>("selection");
         QTest::addColumn<bool>("batch");

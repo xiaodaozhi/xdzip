@@ -4,6 +4,10 @@
 
 <a name="xdzip-create-an-archive"></a>
 
+## Copiar arquivos e pastas entre arquivos compactados
+
+Abra os dois arquivos na mesma instância do XDZip. Copie a seleção, mude de aba ou janela e cole na pasta de destino. Também é possível arrastá-la para outra aba ou para a lista, uma pasta ou a árvore de outra janela. Confira o destino e os conflitos e clique em **Copiar**. Pastas com o mesmo nome são mescladas. Para arquivos, escolha perguntar, ignorar, renomear ou substituir. A origem é preservada. Digite a senha quando solicitado.
+
 ## Criar um arquivo compactado
 
 1. Abra a janela de criação na tela inicial ou com **Novo**. Adicione arquivos ou pastas e confira a lista de entrada.

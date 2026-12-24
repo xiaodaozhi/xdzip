@@ -32,10 +32,21 @@ Item {
     readonly property bool integratedTitlebar: windowHost.integratedTitlebar
     width: windowHost.sessionContent.width
     height: windowHost.sessionContent.height
-    HoverHandler { enabled: moveDrag.Drag.active; cursorShape: Qt.ForbiddenCursor }
+    property var incomingCopy: null
+    function copyHighlights(directory: string): bool {
+        return incomingCopy !== null && incomingCopy.folder && incomingCopy.directory === directory;
+    }
+    readonly property bool canPasteEntries: Boolean(sessionManager && sessionManager.copyOrigin &&
+        sessionManager.copyOrigin !== sessionIdentity && reader.canUpdateArchive && !reader.busy)
+    HoverHandler { enabled: moveDrag.Drag.active; cursorShape: moveDrag.destination.permitted ? Qt.DragCopyCursor : Qt.ForbiddenCursor }
     Shortcut { sequence: "Escape"; enabled: moveDrag.Drag.active; onActivated: root.cancelTransfer() }
-    // Keep a gesture internal until it leaves this window. Crossing the window
-    // hands the same frozen selection to the existing native copy/export path.
+    // Allow a pointer to cross the gap between XDZip windows before handing
+    // the original gesture to the platform's external export implementation.
+    Timer {
+        id: exportDelay
+        interval: 450
+        onTriggered: if (moveDrag.Drag.active && !moveDrag.destination.inside) root.promoteTransfer()
+    }
     Item {
         id: moveDrag
         objectName: "archiveMoveDrag"
@@ -46,6 +57,14 @@ Item {
         property var feedbackOwner: null
         property bool permitted: false
         property bool promoting: false
+        property var destination: ({})
+        property var highlightedPage: null
+        onDestinationChanged: {
+            if (highlightedPage) highlightedPage.incomingCopy = null;
+            highlightedPage = destination.permitted && destination.receiver ? destination.receiver : null;
+            if (highlightedPage)
+                highlightedPage.incomingCopy = { folder: destination.folder, directory: destination.directory, tab: destination.tab };
+        }
         property var preview: ({})
         Drag.source: moveDrag
         Drag.keys: ["xdzip-internal-move"]
@@ -66,8 +85,9 @@ Item {
         fileName: moveDrag.preview.name || ""
         directory: moveDrag.preview.directory || false
         itemCount: moveDrag.preview.count || 0
-        message: moveDrag.message
-        permitted: moveDrag.permitted
+        message: moveDrag.destination.target ? (moveDrag.destination.permitted ?
+            qsTrId("copyEntries.to").arg(moveDrag.destination.title) : moveDrag.destination.message) : moveDrag.message
+        permitted: moveDrag.destination.target ? Boolean(moveDrag.destination.permitted) : moveDrag.permitted
         availableWidth: root.width - Theme.mainGridInset * 2
         x: Math.max(Theme.mainGridInset, Math.min(moveDrag.x + Theme.dragPreviewPointerOffset, root.width - width - Theme.mainGridInset))
         y: Math.max(Theme.mainGridInset, Math.min(moveDrag.y + Theme.dragPreviewPointerOffset, root.height - height - Theme.mainGridInset))
@@ -84,19 +104,25 @@ Item {
         if (!moveDrag.Drag.active) return;
         const point = item.mapToItem(root, mouse.x, mouse.y);
         moveDrag.x = point.x; moveDrag.y = point.y;
-        if (point.x < 0 || point.y < 0 || point.x >= root.width || point.y >= root.height || !root.windowHost.active) {
-            root.promoteTransfer();
-        }
+        const outside = point.x < 0 || point.y < 0 || point.x >= root.width || point.y >= root.height;
+        moveDrag.destination = root.sessionManager && (outside || point.y <= titlebar.height)
+            ? root.sessionManager.copyTargetAt(root.sessionIdentity, item.mapToGlobal(mouse.x, mouse.y)) : {};
+        if (outside && !moveDrag.destination.inside) {
+            if (!moveDrag.destination.multiple) root.promoteTransfer();
+            else if (!exportDelay.running) exportDelay.start();
+        } else exportDelay.stop();
     }
     Connections {
         target: root.windowHost
         function onActiveChanged() {
-            if (!root.windowHost.active && moveDrag.Drag.active) { if (root.visible && !root.sessionClosed) root.promoteTransfer(); else root.cancelTransfer(); }
+            if (!root.windowHost.active && moveDrag.Drag.active && !moveDrag.destination.target) { if (root.visible && !root.sessionClosed) root.promoteTransfer(); else root.cancelTransfer(); }
         }
     }
     function promoteTransfer() {
         if (!moveDrag.Drag.active) return;
         const token = moveDrag.token;
+        exportDelay.stop();
+        moveDrag.destination = {};
         moveDrag.promoting = true;
         moveDrag.Drag.cancel();
         moveDrag.clearFeedback(moveDrag.feedbackOwner);
@@ -113,11 +139,19 @@ Item {
         });
     }
     function finishTransfer() {
-        if (moveDrag.Drag.active) moveDrag.Drag.drop();
+        if (moveDrag.Drag.active && moveDrag.destination.target) {
+            const token = moveDrag.token;
+            const destination = moveDrag.destination;
+            moveDrag.Drag.cancel();
+            if (destination.permitted && root.sessionManager)
+                root.sessionManager.dropEntries(root.sessionIdentity, token, destination);
+        } else if (moveDrag.Drag.active) moveDrag.Drag.drop();
         cancelTransfer();
     }
     function cancelTransfer() {
         if (moveDrag.promoting) return;
+        exportDelay.stop();
+        moveDrag.destination = {};
         moveDrag.Drag.cancel();
         reader.cancelInternalDrag(moveDrag.token);
         moveDrag.token = "";
@@ -212,6 +246,8 @@ Item {
     }
     readonly property bool archiveOperationVisible: reader.archiveOperation.length > 0
     readonly property var archiveOperationText: ({
+        "copy-entries": {title: qsTrId("copyEntries.progress"), note: qsTrId("entry.edit.refreshNote"),
+            progress: qsTrId("copyEntries.progress"), cancel: qsTrId("common.cancel")},
         add: {title: qsTrId("archive.operation.adding"), note: qsTrId("archive.operation.addNote"),
               progress: qsTrId("archive.operation.addProgress"), cancel: qsTrId("archive.operation.cancelAdd")},
         move: {title: qsTrId("archive.operation.moving"), note: qsTrId("archive.operation.moveNote"),
@@ -310,8 +346,12 @@ Item {
         case "copy":
             if (ready && reader.selectedCount > 0) {
                 entryMenu.close();
-                reader.copySelection(false);
+                if (sessionManager) sessionManager.copyEntries(sessionIdentity);
+                else reader.copySelection(false);
             }
+            break;
+        case "paste":
+            if (canPasteEntries) sessionManager.pasteEntries(sessionIdentity, reader.directoryId);
             break;
         case "selectAll":
             if (ready)
@@ -471,6 +511,10 @@ Item {
             preflightWindow.present()
         onExtractionReady: if (!root.sessionClosed)
             extractWindow.configure()
+        onCopyRequested: draft => {
+            if (!root.sessionClosed && !updateWindow.visible) updateWindow.configureCopy(draft);
+            else reader.discardCopy(draft.token);
+        }
         onAdditionRequested: paths => { if (!root.sessionClosed) updateWindow.configure(paths); }
         onUpdateStarted: id => { updateWindow.close(); if (!root.sessionClosed) root.showTask(id); }
         onCreationStarted: id => {
@@ -695,6 +739,11 @@ Item {
             root.dispatchDesktopCommand("copy");
         }
     }
+    Shortcut {
+        sequences: [StandardKey.Paste]
+        enabled: root.visible && !root.nativeMenuAvailable && root.canPasteEntries
+        onActivated: root.dispatchDesktopCommand("paste")
+    }
     CommandMenu {
         id: directoryMenu
         objectName: "browserDirectoryMenu"
@@ -707,6 +756,12 @@ Item {
                 else
                     reader.showRoot();
             }
+        }
+        CommandMenuItem {
+            objectName: "directoryPasteEntries"
+            text: qsTrId("desktop.paste")
+            commandVisible: root.canPasteEntries
+            onTriggered: root.sessionManager.pasteEntries(root.sessionIdentity, root.contextDirectoryId)
         }
         CommandMenuItem {
             objectName: "directoryExpansionCommand"
@@ -882,9 +937,23 @@ Item {
         }
         CommandMenuSeparator {}
         CommandMenuItem {
+            objectName: "contextCopyEntries"
+            text: qsTrId("desktop.copy")
+            shortcutLabel: Qt.platform.os === "osx" ? "⌘C" : "Ctrl+C"
+            enabled: root.contextAvailable && reader.selectedCount > 0
+            onTriggered: root.runDesktopCommand("copy")
+        }
+        CommandMenuItem {
+            objectName: "contextPasteEntries"
+            text: qsTrId("desktop.paste")
+            shortcutLabel: Qt.platform.os === "osx" ? "⌘V" : "Ctrl+V"
+            commandVisible: root.canPasteEntries
+            onTriggered: root.sessionManager.pasteEntries(root.sessionIdentity,
+                root.contextEntry.directory && root.contextEntry.navigable ? reader.directoryForRow(root.contextEntry.row) : reader.directoryId)
+        }
+        CommandMenuItem {
             objectName: "contextCopyName"
             text: qsTrId("ui.a77a6cca3ce2")
-            shortcutLabel: Qt.platform.os === "osx" ? "⌘C" : "Ctrl+C"
             enabled: root.contextAvailable && reader.selectedCount > 0
             onTriggered: reader.copySelection(false)
         }
@@ -926,6 +995,13 @@ Item {
     CommandMenu {
         id: emptyMenu
         objectName: "browserBackgroundMenu"
+        CommandMenuItem {
+            objectName: "backgroundPasteEntries"
+            text: qsTrId("desktop.paste")
+            shortcutLabel: Qt.platform.os === "osx" ? "⌘V" : "Ctrl+V"
+            commandVisible: root.canPasteEntries
+            onTriggered: root.runDesktopCommand("paste")
+        }
         CommandMenuItem {
             text: qsTrId("ui.64f51f30dabc")
             enabled: reader.ready && !reader.browsingBusy
@@ -982,6 +1058,7 @@ Item {
         spacing: 0
         ArchiveTabs {
             id: titlebar
+            copyHover: root.incomingCopy ? root.incomingCopy.tab : moveDrag.destination.permitted ? moveDrag.destination.target : ""
             Layout.fillWidth: true
             wallpaperBackdrop: root.wallpaperBackdrop
             wallpaperOffset: Qt.point(pageColumn.x + x, pageColumn.y + y)
@@ -1215,7 +1292,7 @@ Item {
                             radius: Theme.mainControlRadius
                             topLeftRadius: 0
                             bottomLeftRadius: 0
-                            color: moveDrag.Drag.active && moveDrag.permitted && moveDrag.targetId === "" && moveDrag.feedbackOwner !== null ? Theme.treeSelectionColor
+                            color: root.copyHighlights("") || (moveDrag.Drag.active && moveDrag.permitted && moveDrag.targetId === "" && moveDrag.feedbackOwner !== null) ? Theme.treeSelectionColor
                                 : reader.location.length === 0 ? root.directorySelectionFill
                                 : allFiles.hovered ? Theme.treeHoverColor : "transparent"
                             border.width: 0
@@ -1433,7 +1510,7 @@ Item {
                                 radius: Theme.mainControlRadius
                                 topLeftRadius: 0
                                 bottomLeftRadius: 0
-                                color: moveDrag.Drag.active && moveDrag.permitted && moveDrag.targetId === directoryNode.nodeId ? Theme.treeSelectionColor
+                                color: root.copyHighlights(directoryNode.nodeId) || (moveDrag.Drag.active && moveDrag.permitted && moveDrag.targetId === directoryNode.nodeId) ? Theme.treeSelectionColor
                                     : reader.directoryId === directoryNode.nodeId ? root.directorySelectionFill
                                     : directoryNode.hovered ? Theme.treeHoverColor : "transparent"
                                 border.width: 0
@@ -1829,6 +1906,7 @@ Item {
                     }
                     DropArea {
                         id: archiveDrop
+                        readonly property bool copyTargetArea: true
                         objectName: "archiveAddDropArea"
                         anchors.fill: parent
                         z: 20
@@ -1852,6 +1930,13 @@ Item {
                                 drop.accept(Qt.CopyAction);
                                 reader.addDroppedUrls(drop.urls);
                             } else drop.accepted = false;
+                        }
+                        Rectangle {
+                            anchors.fill: parent
+                            visible: root.incomingCopy !== null && !root.incomingCopy.folder && !root.incomingCopy.tab
+                            color: "transparent"
+                            border.width: 2
+                            border.color: Theme.accent
                         }
                         Rectangle {
                             anchors.fill: parent
@@ -1952,7 +2037,7 @@ Item {
                                 anchors.topMargin: Theme.mainEntryBandTopInset
                                 anchors.bottomMargin: Theme.mainEntryBandBottomInset
                                 color: {
-                                    if (moveDrag.Drag.active && moveDrag.permitted && cell.isDirectory && moveDrag.targetId === cellMoveTarget.directoryId)
+                                    if (cell.isDirectory && (root.copyHighlights(cellMoveTarget.directoryId) || (moveDrag.Drag.active && moveDrag.permitted && moveDrag.targetId === cellMoveTarget.directoryId)))
                                         return Theme.selection;
                                     if (cell.chosen || table.hoveredRow === cell.row) {
                                         const fill = cell.chosen ? Theme.selection : Theme.controlHover;
@@ -2092,7 +2177,7 @@ Item {
                             width: grid.cellWidth - Theme.mainGridGap
                             height: grid.cellHeight - Theme.mainGridGap
                             radius: Theme.mainControlRadius
-                            color: (moveDrag.Drag.active && moveDrag.permitted && gridEntry.isDirectory && moveDrag.targetId === gridMoveTarget.directoryId) || gridEntry.chosen ? Theme.selection : gridHover.hovered ? Theme.controlHover : root.archiveWallpaperActive ? "transparent" : Theme.surface
+                            color: (gridEntry.isDirectory && (root.copyHighlights(gridMoveTarget.directoryId) || (moveDrag.Drag.active && moveDrag.permitted && moveDrag.targetId === gridMoveTarget.directoryId))) || gridEntry.chosen ? Theme.selection : gridHover.hovered ? Theme.controlHover : root.archiveWallpaperActive ? "transparent" : Theme.surface
                             border.color: root.archiveDividerColor
                             HoverHandler {
                                 id: gridHover
@@ -2415,7 +2500,7 @@ Item {
                                 text: taskData.archive || ""
                                 userData: true
                                 accessibleLabel: root.taskLabel(taskData) + qsTrId("common.separator") + text
-                                asset: taskData.kind === "check" ? "task-check" : taskData.kind === "update" ? "task-add" : ["move", "rename", "comment"].includes(taskData.kind) ? "task-move" : taskData.kind === "delete" ? "remove" : ["export", "export-copy"].includes(taskData.kind) ? "task-export" : taskData.creating ? "task-create" : "task-extract"
+                                asset: taskData.kind === "check" ? "task-check" : ["update", "copy-entries"].includes(taskData.kind) ? "task-add" : ["move", "rename", "comment"].includes(taskData.kind) ? "task-move" : taskData.kind === "delete" ? "remove" : ["export", "export-copy"].includes(taskData.kind) ? "task-export" : taskData.creating ? "task-create" : "task-extract"
                                 statusLabel: root.taskStateLabel(root.taskStatus(taskData))
                                 statusInk: taskData.status === "failed" ? Theme.menuDanger
                                            : ["waiting", "waiting_password"].includes(taskData.status) ? Theme.resultWarningInk

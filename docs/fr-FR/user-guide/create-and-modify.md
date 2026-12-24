@@ -4,6 +4,10 @@
 
 <a name="xdzip-create-an-archive"></a>
 
+## Copier des fichiers et dossiers entre archives
+
+Ouvrez les deux archives dans la même instance de XDZip. Copiez la sélection, passez à l’autre onglet ou fenêtre et collez dans le dossier cible. Vous pouvez aussi déposer la sélection sur un onglet ou sur la liste, un dossier ou l’arborescence d’une autre fenêtre. Vérifiez la destination et les conflits puis cliquez sur **Copier**. Les dossiers homonymes fusionnent. Pour les fichiers, choisissez de demander, ignorer, renommer ou remplacer. La source est préservée. Saisissez son mot de passe si nécessaire.
+
 ## Créer une archive
 
 1. Ouvrez la fenêtre de création depuis la page d’accueil ou la commande **Créer**. Ajoutez les fichiers ou dossiers et vérifiez la liste des sources.

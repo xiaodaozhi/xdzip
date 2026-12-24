@@ -2,6 +2,10 @@
 
 English | [简体中文](../zh-CN/user-guide/create-and-modify.md) | [繁體中文](../zh-TW/user-guide/create-and-modify.md) | [日本語](../ja-JP/user-guide/create-and-modify.md) | [한국어](../ko-KR/user-guide/create-and-modify.md) | [Français](../fr-FR/user-guide/create-and-modify.md) | [Deutsch](../de-DE/user-guide/create-and-modify.md) | [Español](../es-ES/user-guide/create-and-modify.md) | [Português (Brasil)](../pt-BR/user-guide/create-and-modify.md) | [Русский](../ru-RU/user-guide/create-and-modify.md)
 
+## Copy files and folders between archives
+
+Open both archives in the same XDZip instance. Copy the selected files or folders, switch to the other tab or window and paste in the destination folder. You can also drag the selection onto a tab or onto the file list, a folder or the directory tree in another window. Check the destination and conflict policy, then click **Copy**. Matching folders merge. For files, choose to ask, skip, rename or overwrite. The source is preserved. Enter the source password when prompted.
+
 ## Create an archive
 
 1. Open the creation window from the welcome page or the New command. Add files or folders and review the input list.

@@ -272,6 +272,8 @@ pub enum TaskKind {
     Export,
     /// Publish selected archive entries.
     Extract,
+    /// Verified additions from another reader.
+    CopyEntries,
     /// Convert archive entries without replacing the source.
     Convert,
     /// Publish a new complete archive.
@@ -288,6 +290,7 @@ impl TaskKind {
             Self::ExportCopy => "export-copy",
             Self::Export => "export",
             Self::Extract => "extract",
+            Self::CopyEntries => "copy-entries",
             Self::Convert => "convert",
             Self::Create => "create",
             Self::Update => "update",

@@ -6,6 +6,10 @@ English | [简体中文](../zh-CN/engineering/archive-transfers.md) | [繁體中
 
 Context-menu “Open” acts on the right-clicked entry without changing multiple selection, reusing the double-click and Enter entry point. Directories are entered; regular files use the private cache, password, and associated-application rules for [temporary opening](archive-opening.md). Session or query changes close the menu; execution still verifies stable entry identity.
 
+## Copy files and folders between archives
+
+The clipboard carries only names and a temporary identifier. Copy again if the session, selection or source identity expires. The destination must be editable and distinct from the source and its enclosing archives. Only ordinary files and folders are accepted, preserving relative paths and empty folders. Reads use the protected extraction path. The destination is rewritten in private staging and replaced as a whole after readback and comparison. Cancellation before commit or failed verification leaves the original destination intact.
+
 ## External drag-out
 
 Once list or grid dragging reaches the system threshold, freeze the selection and archive directory. Dragging an unselected item first selects only that item; dragging a selected item preserves the selection. Expand directory descendants, deduplicate parent/child selections, retain relative hierarchy below the current directory and empty directories, and do not delete archive content. Links are not published through drag-out. The manifest is limited to 100,000 entries and a 4 MiB name/structure budget and remains subject to safe-extraction byte, path, password, and quota constraints.

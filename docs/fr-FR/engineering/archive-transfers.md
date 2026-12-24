@@ -4,6 +4,10 @@
 
 « Ouvrir » dans le menu contextuel agit sur l’entrée cliquée avec le bouton droit sans modifier la sélection multiple et réutilise le point d’entrée du double-clic et d’Entrée. Les répertoires sont ouverts ; les fichiers ordinaires suivent les règles de cache privé, de mot de passe et d’application associée pour l’[ouverture temporaire](archive-opening.md). Un changement de session ou de requête ferme le menu ; l’exécution vérifie toujours l’identité stable de l’entrée.
 
+## Copier des fichiers et dossiers entre archives
+
+Le presse-papiers ne contient que les noms et un identifiant temporaire. Recommencez si la session, la sélection ou le fichier change. La cible doit être modifiable et distincte de la source et des archives qui la contiennent. Seuls les fichiers ordinaires et dossiers sont copiés, avec les chemins relatifs et dossiers vides. Après lecture protégée, la cible est réécrite en zone privée, relue et comparée avant remplacement intégral. Une annulation avant validation ou un échec de vérification préserve la cible.
+
 ## Glissement vers l’extérieur
 
 Dès que le glissement dans la liste ou la grille atteint le seuil système, figer la sélection et le répertoire de l’archive. Faire glisser un élément non sélectionné le sélectionne d’abord seul ; faire glisser un élément sélectionné conserve la sélection. Développer les descendants des répertoires, dédupliquer les sélections parent/enfant, conserver la hiérarchie relative sous le répertoire courant et les répertoires vides, sans supprimer le contenu de l’archive. Les liens ne sont pas publiés par le glissement. Le manifeste est limité à 100 000 entrées et à un budget de 4 MiB pour noms et structure, et reste soumis aux contraintes de l’extraction sécurisée concernant octets, chemins, mots de passe et quotas.

@@ -2,6 +2,8 @@
 
 English | [简体中文](../zh-CN/qa/acceptance.md)
 
+**ARCHIVE-COPY**  Copy a multiple selection and empty folders to another tab and window by drag and clipboard. Check destination identity, frozen selectors, password prompts, merging and all four conflict policies. Verify the source stays unchanged, expired and same-file requests fail and cancellation or failed verification leaves the destination untouched.
+
 **TEXT-TOOLS**  Open GB18030, UTF-8, UTF-16 and invalid byte samples. Check strict reopen and conversion, CRLF and BOM bytes after a real archive save, unchanged output on loss, and a read-only hexadecimal view. Cover line jumps and literal matches across pages, page-local regular expressions, capture replacement, syntax highlighting without edits, JSON formatting, change review, undo and redo.
 
 **NESTED-OPEN**  Verify default browsing, the three archive-only menu choices, settings reload, an explicit override, identical verified bytes at the xdzip and association entry points and preservation of the outer session. Exercise both application window modes. Keep text and image menus unchanged.

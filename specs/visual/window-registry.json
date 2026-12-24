@@ -51,6 +51,7 @@
       "reason": "按文件内容选择独立窗口尺寸，复用主窗标题栏、可调整边框和状态栏，右侧放置文件操作按钮"
     },
     "Browser": {
+      "copy_policy": "跨标签页和窗口复制使用现有文件菜单、标签页、目录树、拖动预览与选中反馈。复制名称和复制路径保留独立命令，不改变行高和图标槽。",
       "conversion_policy": "工具栏更多菜单提供格式转换及当前窗口批量转换。文件列表右键菜单提供另存选中内容，沿用原菜单行高、图标槽和间距。",
       "direction_icons_policy": "排序与展开方向使用共享图标，表头按图标实际逻辑宽度留白，键盘提示使用按键名称。保持主窗口和菜单原尺寸。",
       "nested_menu_policy": "列表和网格共用打开方式菜单，压缩文件可选择当前窗口浏览、用 xdzip 打开或用关联程序打开，沿用共享菜单行高与宽度测量。",
@@ -116,6 +117,7 @@
       "header_body_policy": "Header-to-body gap is 0 logical units; paragraph/card spacing stays inside the body group."
     },
     "TaskWindow": {
+      "copy_policy": "跨压缩文件复制沿用归档修改的等待、进度、取消与结果布局。",
       "conversion_policy": "转换任务沿用创建任务的进度、结果及目标区域，显示转换标题，提交后保留原标签页。",
       "renamed_result_policy": "原文件名和新文件名使用主题方向图标连接，两端分别折叠，保留结果行现有高度。",
       "parent": "OperationWindow",
@@ -231,6 +233,7 @@
       "design_reference_scope": "参考图仅为共享窗口基底，具体状态与交互以本登记和视觉规格为准，不视为专用状态图或验收证据。"
     },
     "UpdateWindow": {
+      "copy_policy": "确认复制沿用添加窗口与共享控件。顶部显示冻结来源与选择数量，位置卡片显示目标与目录，重名时按现有冲突窗口处理。",
       "parent": "OperationWindow",
       "role": "operation",
       "width": "Theme.operationCreateWidth",

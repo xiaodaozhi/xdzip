@@ -11,6 +11,7 @@ Rectangle {
     objectName: "archiveTitlebar"
     required property string archiveTitle
     property var tabs: []
+    property string copyHover: ""
     property bool sessionControls: false
     property bool idleWelcome: false
     property bool integratedTitlebar: false
@@ -334,12 +335,13 @@ Rectangle {
                     selected: selected
                 })
             required property int index
+            readonly property string copyTargetTab: identity
             objectName: modelData.selected ? "activeArchiveTab" : "archiveTab-" + index
             width: root.capsuleWidth
             height: root.capsuleHeight
             opacity: root.draggedId === modelData.id && root.reordering ? 0.35 : 1
             radius: height / 2
-            color: pointer.pressed && !pointer.reordering ? Theme.controlPressed : modelData.selected ? Theme.surface : hover.hovered ? Theme.controlHover : "transparent"
+            color: root.copyHover.length && root.copyHover === identity ? Theme.selection : pointer.pressed && !pointer.reordering ? Theme.controlPressed : modelData.selected ? Theme.surface : hover.hovered ? Theme.controlHover : "transparent"
             border.color: modelData.selected ? Theme.border : "transparent"
             Accessible.role: Accessible.PageTab
             Accessible.name: root.labelFor(modelData)

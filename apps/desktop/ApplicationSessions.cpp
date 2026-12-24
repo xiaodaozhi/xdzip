@@ -7,11 +7,13 @@
 #include "UiPreferences.h"
 #include "WindowActivation.h"
 #include <QApplication>
+#include <QClipboard>
 #include <QDialog>
 #include <QDir>
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QMessageBox>
+#include <QMimeData>
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQuickItem>
@@ -23,6 +25,39 @@
 void integrateMacTitlebar(QQuickWindow *window);
 #endif
 namespace {
+const QString copyMime = QStringLiteral("application/x-xdzip-selection");
+
+struct CopyHit {
+    QString tab;
+    QString directory;
+    bool folder = false;
+    bool area = false;
+};
+bool findCopyHit(QQuickItem *item, const QPointF &scene, CopyHit &hit) {
+    if (!item || !item->isVisible() || !item->isEnabled())
+        return false;
+    // Flickable content items can have zero size. Only clipped ancestors
+    // constrain the visible part of their delegates.
+    if (item->contains(item->mapFromScene(scene))) {
+        hit.tab = item->property("copyTargetTab").toString();
+        if (!hit.tab.isEmpty())
+            return true;
+        const auto directory = item->property("copyTargetDirectory");
+        if (directory.isValid()) {
+            hit.directory = directory.toString();
+            hit.folder = true;
+            return true;
+        }
+        hit.area |= item->property("copyTargetArea").toBool();
+    } else if (item->clip()) {
+        return false;
+    }
+    for (auto *child : item->childItems())
+        if (findCopyHit(child, scene, hit))
+            return true;
+    return false;
+}
+
 QString key(const QString &path) {
     const QFileInfo file(path);
     auto value = file.canonicalFilePath();
@@ -38,6 +73,17 @@ ApplicationSessions::ApplicationSessions(QQmlEngine *engine, UiPreferences *sett
                                          QObject *parent)
     : QObject(parent), m_engine(engine), m_settings(settings) {
     QQmlEngine::setObjectOwnership(this, QQmlEngine::CppOwnership);
+    connect(QGuiApplication::clipboard(), &QClipboard::dataChanged, this, [this] {
+        if (m_copyToken.isEmpty())
+            return;
+        const auto *data = QGuiApplication::clipboard()->mimeData();
+        if (!data || data->data(copyMime) != m_copyToken) {
+            m_copyToken.clear();
+            m_copyOrigin.clear();
+            m_copySelection.clear();
+            emit sessionsChanged();
+        }
+    });
 }
 ApplicationSessions::~ApplicationSessions() {
     m_quitting = true;
@@ -759,6 +805,121 @@ ApplicationSessions::visibleTabs(QQuickWindow *window) const {
         return left->tabOrder < right->tabOrder;
     });
     return result;
+}
+ApplicationSessions::Session *ApplicationSessions::copySession(const QString &id) const {
+    for (const auto &s : m_sessions)
+        if (s->id == id && !s->closed && !s->retiring && s->controller && s->controller->ready())
+            return s.get();
+    return nullptr;
+}
+QString ApplicationSessions::copyOrigin() const {
+    const auto *s = copySession(m_copyOrigin);
+    return s && s->controller->sessionId() == m_copySelection.value("session").toString()
+               ? s->id
+               : QString{};
+}
+bool ApplicationSessions::canPaste(BrowserController *target) const {
+    const auto *source = copySession(copyOrigin());
+    return source && target && source->controller != target && target->canUpdateArchive() &&
+           !target->busy();
+}
+void ApplicationSessions::copyEntries(const QString &id) {
+    const auto *s = copySession(id);
+    if (!s)
+        return;
+    const auto selection = s->controller->conversionSource(false);
+    if (selection.isEmpty())
+        return;
+    auto *data = new QMimeData;
+    const auto names = s->controller->selectionText(false);
+    if (!names.isEmpty())
+        data->setText(names);
+    // The system clipboard receives names and a nonce only. Selectors and
+    // credentials cannot be reconstructed from a foreign MIME payload.
+    const auto token = QUuid::createUuid().toByteArray();
+    data->setData(copyMime, token);
+    QGuiApplication::clipboard()->setMimeData(data);
+    m_copyOrigin = id;
+    m_copyToken = token;
+    m_copySelection = selection;
+    emit sessionsChanged();
+}
+bool ApplicationSessions::pasteEntries(const QString &id, const QString &directory) {
+    auto *target = copySession(id);
+    const auto *source = copySession(copyOrigin());
+    const auto *data = QGuiApplication::clipboard()->mimeData();
+    if (!target || !source || !data || data->data(copyMime) != m_copyToken)
+        return false;
+    return target->controller->offerCopy(source->controller, m_copySelection, directory);
+}
+QVariantMap ApplicationSessions::copyTargetAt(const QString &id, const QPointF &global) const {
+    const auto *source = copySession(id);
+    if (!source)
+        return {};
+    const QWindow *window = QGuiApplication::topLevelAt(global.toPoint());
+    if (!window) {
+        // Some platforms cannot resolve a native top-level while a mouse grab
+        // is active. Prefer the focused client, otherwise require a unique hit.
+        bool ambiguous = false;
+        for (auto *candidate : windows()) {
+            if (!candidate->isVisible() || candidate->visibility() == QWindow::Minimized ||
+                !candidate->geometry().contains(global.toPoint()))
+                continue;
+            if (candidate == QGuiApplication::focusWindow()) {
+                window = candidate;
+                ambiguous = false;
+                break;
+            }
+            ambiguous |= window && window != candidate;
+            window = candidate;
+        }
+        if (ambiguous)
+            return {{"multiple", true}};
+    }
+    QVariantMap state;
+    for (const auto &s : m_sessions) {
+        if (s->closed || s->retiring || !s->window || !s->window->isVisible())
+            continue;
+        if (s->window != source->window)
+            state.insert("multiple", true);
+        if (s->window != window || !s->page || !s->page->property("visible").toBool())
+            continue;
+        state.insert("inside", true);
+        CopyHit hit;
+        findCopyHit(qobject_cast<QQuickItem *>(s->page.data()),
+                    window->mapFromGlobal(global.toPoint()), hit);
+        auto *target = hit.tab.isEmpty() ? s.get() : copySession(hit.tab);
+        if (!target || target == source || !target->controller ||
+            (!hit.area && !hit.folder && hit.tab.isEmpty()))
+            continue;
+        auto *reader = target->controller.data();
+        state.insert("target", target->id);
+        state.insert("receiver", s->page.data() == source->page.data()
+                                     ? QVariant{}
+                                     : QVariant::fromValue(s->page.data()));
+        state.insert("tab", hit.tab);
+        state.insert("folder", hit.folder);
+        state.insert("session", reader->sessionId());
+        state.insert("directory", hit.folder ? hit.directory : reader->directoryId());
+        state.insert("title", reader->title());
+        state.insert("permitted", reader->canUpdateArchive() && !reader->busy());
+        state.insert("message", reader->addDropMessage());
+    }
+    return state;
+}
+bool ApplicationSessions::dropEntries(const QString &id, const QString &token,
+                                      const QVariantMap &destination) {
+    const auto *source = copySession(id);
+    auto *target = copySession(destination.value("target").toString());
+    if (!source || !target || source == target || !source->controller->internalDragCurrent(token) ||
+        target->controller->sessionId() != destination.value("session").toString() ||
+        !target->controller->canUpdateArchive() || target->controller->busy())
+        return false;
+    const auto selection = source->controller->conversionSource(false);
+    const auto directory = destination.value("directory").toString();
+    source->controller->cancelInternalDrag(token);
+    activate(target);
+    return target->controller->offerCopy(source->controller, selection, directory);
 }
 QVariantList ApplicationSessions::conversionControllers(QQuickWindow *window) const {
     QVariantList result;

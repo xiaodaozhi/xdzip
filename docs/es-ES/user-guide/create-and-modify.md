@@ -4,6 +4,10 @@
 
 <a name="xdzip-create-an-archive"></a>
 
+## Copiar archivos y carpetas entre archivos comprimidos
+
+Abre ambos archivos en la misma instancia de XDZip. Copia la selección, cambia de pestaña o ventana y pega en la carpeta de destino. También puedes arrastrarla a otra pestaña o a la lista, carpeta o árbol de otra ventana. Revisa el destino y los conflictos y pulsa **Copiar**. Las carpetas con el mismo nombre se combinan. Para los archivos puedes preguntar, omitir, renombrar o sobrescribir. Se conserva el origen. Introduce su contraseña cuando se solicite.
+
 ## Crear un archivo comprimido
 
 1. Abre la ventana de creación desde la página de bienvenida o con **Nuevo**. Añade archivos o carpetas y revisa la lista de orígenes.

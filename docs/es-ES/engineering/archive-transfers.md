@@ -4,6 +4,10 @@
 
 «Abrir» del menú contextual actúa sobre la entrada pulsada con el botón derecho sin cambiar la selección múltiple y reutiliza el punto de entrada del doble clic y de Intro. Se entra en directorios; los archivos ordinarios usan las reglas de caché privada, contraseña y aplicación asociada de la [apertura temporal](archive-opening.md). Los cambios de sesión o consulta cierran el menú; la ejecución sigue verificando la identidad estable de la entrada.
 
+## Copiar archivos y carpetas entre archivos comprimidos
+
+El portapapeles solo contiene nombres y un identificador temporal. Vuelve a copiar si cambia la sesión, la selección o el origen. El destino debe ser editable y distinto del origen y de sus contenedores. Se admiten archivos normales y carpetas, con rutas relativas y carpetas vacías. Tras la lectura protegida, el destino se reescribe en un área privada, se relee y se compara antes de sustituirlo por completo. Si se cancela antes de guardar o falla la verificación, se conserva el destino.
+
 ## Arrastre al exterior
 
 Cuando el arrastre en lista o cuadrícula alcanza el umbral del sistema, se fijan la selección y el directorio del archivo. Arrastrar un elemento no seleccionado primero lo selecciona por sí solo; arrastrar uno seleccionado conserva la selección. Se expanden los descendientes de directorios, se eliminan duplicados de selecciones padre/hijo, se conservan la jerarquía relativa bajo el directorio actual y los directorios vacíos, y no se elimina contenido del archivo. Los enlaces no se publican mediante arrastre. El manifiesto está limitado a 100.000 entradas y a un presupuesto de 4 MiB de nombres y estructura, y sigue sujeto a las restricciones de bytes, rutas, contraseñas y cuotas de extracción segura.

@@ -5,7 +5,7 @@ pub use crate::updating::comment::{MAX_ARCHIVE_COMMENT_BYTES, valid_archive_comm
 use std::collections::{BTreeMap, VecDeque};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, TryLockError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, TryLockError, Weak};
 use std::thread::{self, JoinHandle};
 use xdzip_codec_api::Cancellation;
 use xdzip_domain::identity::{EntryId, QueryGeneration, QueryId, SnapshotRevision};
@@ -98,6 +98,15 @@ pub enum Command {
         entry_ids: Vec<u64>,
         /// Existing archive directory for an add operation, empty for root.
         directory: String,
+    },
+    /// Copy a frozen selection from another live reader into this archive.
+    CopyEntries {
+        /// Immutable destination session.
+        session: u64,
+        /// Read-only source capability, never a pathname from the clipboard.
+        source: CopySource,
+        /// Relative directory identities and the collision policy.
+        options: crate::updating::MoveOptions,
     },
     /// Move frozen selected entries to an archive directory.
     Move {
@@ -284,6 +293,7 @@ impl Command {
             | Self::Preview { session, .. }
             | Self::Catalog { session, .. }
             | Self::SelectMembers { session, .. }
+            | Self::CopyEntries { session, .. }
             | Self::Move { session, .. }
             | Self::EditEntries { session, .. }
             | Self::Update { session, .. }
@@ -339,7 +349,7 @@ impl Command {
             }
             Self::PublishExport { source, target } => source.capacity() + target.capacity(),
             Self::Update { options, .. } => options.bytes(),
-            Self::Move { options, .. } => options.bytes(),
+            Self::Move { options, .. } | Self::CopyEntries { options, .. } => options.bytes(),
             Self::EditEntries { options, .. } => options.bytes(),
             Self::Export { options, .. } | Self::ExportManifest { options, .. } => options.bytes(),
             Self::OpenNested { path, password, .. } => {
@@ -418,7 +428,7 @@ impl Command {
                         .all(|p| !p.contains('\0') && p.len() <= 4096 && Path::new(p).is_absolute())
             }
             Self::Update { options, .. } => options.bounded(),
-            Self::Move { options, .. } => options.bounded(),
+            Self::Move { options, .. } | Self::CopyEntries { options, .. } => options.bounded(),
             Self::EditEntries { options, .. } => options.bounded(),
             Self::Export { options, .. } | Self::ExportManifest { options, .. } => {
                 options.bounded()
@@ -823,8 +833,16 @@ impl Shared {
         id
     }
 }
+type ReaderLevels = Mutex<Vec<Option<Archive>>>;
+
+/// Non-owning, session-scoped permission to freeze a selection for another reader.
+pub struct CopySource {
+    levels: Weak<ReaderLevels>,
+    session: u64,
+}
+
 /// Exclusive producer handle. Send, but foreign callers must not concurrently call it.
-pub struct Client(Arc<Shared>);
+pub struct Client(Arc<Shared>, Weak<ReaderLevels>);
 /// Exclusive receiver. Blocking receive/join belongs on the receiver thread, never the GUI.
 pub struct Receiver {
     shared: Arc<Shared>,
@@ -846,10 +864,14 @@ fn nested_fits(depth: usize, retained: u64, next: u64) -> bool {
 }
 
 fn start_worker(catalog_only: bool) -> std::io::Result<(Client, Receiver)> {
-    let mut levels: Vec<Option<Archive>> = vec![None];
+    let snapshots = Arc::new(Mutex::new(vec![None::<Archive>]));
+    let handle = Arc::downgrade(&snapshots);
     let mut active = 0;
     let mut staged: Option<usize> = None;
     spawn_with_shared(move |request, command, control, shared, input_selection| {
+        // Only metadata workers touch these snapshots. A foreign reader uses try_lock
+        // below, so two opposite transfers never wait for each other's worker.
+        let mut levels = snapshots.lock().map_err(|_| "runtime_fault")?;
         if catalog_only
             && !matches!(
                 &command,
@@ -991,6 +1013,10 @@ fn start_worker(catalog_only: bool) -> std::io::Result<(Client, Receiver)> {
         }
         result
     })
+    .map(|(mut client, receiver)| {
+        client.1 = handle;
+        (client, receiver)
+    })
 }
 #[cfg(test)]
 fn spawn<F>(mut handler: F) -> std::io::Result<(Client, Receiver)>
@@ -1120,7 +1146,7 @@ where
         }
     };
     Ok((
-        Client(Arc::clone(&shared)),
+        Client(Arc::clone(&shared), Weak::new()),
         Receiver {
             shared,
             worker: Some(worker),
@@ -1129,6 +1155,15 @@ where
     ))
 }
 impl Client {
+    /// Bind this reader's immutable session to a subsequent destination command.
+    /// This does not keep a closed reader, its contents or its credentials alive.
+    pub fn copy_source(&self, session: u64) -> CopySource {
+        CopySource {
+            levels: self.1.clone(),
+            session,
+        }
+    }
+
     /// Normal admission never waits for queue capacity. Create and Add capture
     /// the explicitly selected roots before enqueueing any background work.
     pub fn submit(&self, command: Command) -> Result<u64, Rejection> {
@@ -1526,6 +1561,32 @@ fn execute(
                         }),
                     )
                     .map(Payload::TaskAccepted);
+            }
+            Command::CopyEntries {
+                session,
+                source,
+                options,
+            } => {
+                let target = archive
+                    .as_ref()
+                    .filter(|a| a.key().session.get() == session)
+                    .ok_or("stale_session")?;
+                let job = {
+                    let owner = source.levels.upgrade().ok_or("copy_source_changed")?;
+                    let levels = owner.try_lock().map_err(|e| match e {
+                        TryLockError::WouldBlock => "busy",
+                        TryLockError::Poisoned(_) => "copy_source_changed",
+                    })?;
+                    let from = levels
+                        .iter()
+                        .flatten()
+                        .find(|a| a.key().session.get() == source.session)
+                        .ok_or("copy_source_changed")?;
+                    target.copy_entries_job(from, options, control)?
+                };
+                let id = shared.enqueue_task(request, tasks::Job::Update(job))?;
+                *archive = None;
+                return Ok(Payload::TaskAccepted(id));
             }
             Command::Move { session, options } => {
                 let current = archive

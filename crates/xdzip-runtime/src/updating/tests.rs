@@ -1988,3 +1988,163 @@ fn bare_stream_suffix_rejects_empty_tar_before_commit() {
     assert_eq!(result.error, "empty_tar_suffix");
     assert_eq!(fs::read(&path).unwrap(), original);
 }
+
+#[test]
+fn copies_preserve_selection_empty_folders_and_both_archive_identities() {
+    copy_between_formats(&["zip", "tar", "tar.gz"]);
+}
+#[test]
+#[ignore = "requires built isolated codec worker"]
+fn copies_to_native_archives() {
+    copy_between_formats(&["7z", "lzh"]);
+}
+fn copy_between_formats(formats: &[&str]) {
+    let source_fixture = Fixture::new();
+    let path = source_fixture.archive("zip");
+    let before = fs::read(&path).unwrap();
+    let cancel = Cancellation::default();
+    let source = Archive::open(&path, &cancel).unwrap();
+    let mut options = move_options(
+        &source,
+        &["资料/空目录/", "资料/原文件.txt"],
+        "",
+        ConflictPolicy::Ask,
+    );
+    assert!(matches!(
+        source.copy_entries_job(&source, options.clone(), &cancel),
+        Err("protected_source")
+    ));
+    for ext in formats {
+        let f = Fixture::new();
+        let dest = f.archive(ext);
+        let target = Archive::open(&dest, &cancel).unwrap();
+        let task = target
+            .copy_entries_job(&source, options.clone(), &cancel)
+            .unwrap();
+        let done = execute(task, &Control::default(), |_| {});
+        assert_eq!(done.status, Status::Succeeded, "{ext}: {}", done.error);
+        assert_eq!(done.kind, TaskKind::CopyEntries);
+        let updated = Archive::open(&dest, &cancel).unwrap();
+        for name in ["空目录/", "原文件.txt", "资料/原文件.txt", "资料/空目录/"] {
+            row_id(&updated, name);
+        }
+        assert_eq!(fs::read(&path).unwrap(), before);
+    }
+    options.selected = vec![row_id(&source, "资料/")];
+    options.directory.clear();
+    let f = Fixture::new();
+    let dest = f.archive("tar");
+    let target = Archive::open(&dest, &cancel).unwrap();
+    options.target = row_id(&target, "资料/");
+    let done = execute(
+        target.copy_entries_job(&source, options, &cancel).unwrap(),
+        &Control::default(),
+        |_| {},
+    );
+    assert_eq!(done.status, Status::Succeeded);
+    let updated = Archive::open(&dest, &cancel).unwrap();
+    row_id(&updated, "资料/资料/空目录/");
+    row_id(&updated, "资料/资料/原文件.txt");
+    assert_eq!(fs::read(&path).unwrap(), before);
+}
+
+#[test]
+fn copy_password_conflict_cancel_and_stale_source_preserve_the_originals() {
+    let f = Fixture::new();
+    let source_path = f.0.join("protected.zip");
+    let bytes = extraction::password_tests::archive_bytes(
+        &[("原文件.txt", b"copied payload", Some("test-secret"), false)],
+        8,
+    );
+    fs::write(&source_path, &bytes).unwrap();
+    let cancel = Cancellation::default();
+    let source = Archive::open(&source_path, &cancel).unwrap();
+    let dest = f.archive("zip");
+    for mode in [
+        "cancel",
+        "password",
+        "skip",
+        "rename",
+        "overwrite",
+        "changed",
+    ] {
+        let target = Archive::open(&dest, &cancel).unwrap();
+        let before = fs::read(&dest).unwrap();
+        let options = MoveOptions {
+            directory: String::new(),
+            target: row_id(&target, "资料/"),
+            selected: vec![row_id(&source, "原文件.txt")],
+            conflict: ConflictPolicy::Ask,
+        };
+        let job = target.copy_entries_job(&source, options, &cancel).unwrap();
+        let control = Control::default();
+        let mut asked = false;
+        let mut conflict = false;
+        let result = execute(job, &control, |s| {
+            if let Some(prompt) = &s.password_prompt
+                && !asked
+            {
+                asked = true;
+                if mode == "password" {
+                    assert!(control.cancel());
+                } else {
+                    assert!(control.respond_password(
+                        prompt.id,
+                        extraction::Password::new("test-secret".into()).unwrap()
+                    ));
+                }
+            }
+            if let Some(prompt) = &s.prompt
+                && !conflict
+            {
+                conflict = true;
+                assert!(prompt.overwrite_allowed);
+                let answer = match mode {
+                    "skip" => ConflictPolicy::Skip,
+                    "rename" => ConflictPolicy::Rename,
+                    _ => ConflictPolicy::Overwrite,
+                };
+                assert!(control.decide(prompt.id, answer, false));
+            }
+            if s.status == Status::Verifying {
+                if mode == "cancel" {
+                    control.cancel();
+                }
+                if mode == "changed" {
+                    fs::write(&source_path, b"changed source").unwrap();
+                }
+            }
+        });
+        assert!(asked);
+        assert_eq!(conflict, mode != "password");
+        assert!(!result.cleanup_warning);
+        if mode != "changed" {
+            assert_eq!(fs::read(&source_path).unwrap(), bytes);
+        }
+        match mode {
+            "rename" | "overwrite" => {
+                assert_eq!(result.status, Status::Succeeded, "{}", result.error);
+                let out = Archive::open(&dest, &cancel).unwrap();
+                let id = row_id(
+                    &out,
+                    if mode == "rename" {
+                        "资料/原文件 (2).txt"
+                    } else {
+                        "资料/原文件.txt"
+                    },
+                );
+                assert_eq!(out.rows[id.parse::<usize>().unwrap() - 1].size, 14);
+            }
+            _ => {
+                assert_eq!(fs::read(&dest).unwrap(), before);
+                if mode == "skip" {
+                    assert_eq!(result.skipped_files, 1);
+                } else if mode == "changed" {
+                    assert_eq!(result.error, "copy_source_changed");
+                } else {
+                    assert_eq!(result.status, Status::Cancelled);
+                }
+            }
+        }
+    }
+}

@@ -132,9 +132,17 @@ RuntimeConnection::~RuntimeConnection() {
     // Qt removes receiver notifications targeting this object. The QThread deletes itself on
     // finish.
 }
-xdzip::reader::Submission RuntimeConnection::submit(xdzip::reader::Command command) {
+xdzip::reader::Submission RuntimeConnection::submit(xdzip::reader::Command command,
+                                                    RuntimeConnection *copySource) {
     if (!m_client || m_stopped)
         return {xdzip::reader::Admission::Closed, 0};
+    if (command.kind == xdzip::reader::CommandKind::CopyEntries) {
+        if (!copySource || copySource == this || !copySource->m_client || copySource->m_stopped)
+            return {xdzip::reader::Admission::Invalid, 0};
+        // Both clients are GUI-owned. Rust retains only a weak reference to the
+        // source reader and checks its session on the destination worker.
+        return (*m_client)->submit_copy(**copySource->m_client, std::move(command));
+    }
     return (*m_client)->submit(std::move(command));
 }
 void RuntimeConnection::cancel(quint64 request) {

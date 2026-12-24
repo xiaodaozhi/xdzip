@@ -426,6 +426,8 @@ static QString archiveEditOperation(xdzip::reader::CommandKind kind) {
     switch (kind) {
     case CommandKind::Update:
         return QStringLiteral("add");
+    case CommandKind::CopyEntries:
+        return QStringLiteral("copy-entries");
     case CommandKind::Move:
         return QStringLiteral("move");
     case CommandKind::RenameEntry:
@@ -446,8 +448,8 @@ static bool isEntryEdit(const QString &kind) {
 }
 
 static bool isArchiveEditTask(const QString &kind) {
-    return kind == "update" || kind == "move" || kind == "comment" || kind == "replace-text" ||
-           isEntryEdit(kind);
+    return kind == "update" || kind == "copy-entries" || kind == "move" || kind == "comment" ||
+           kind == "replace-text" || isEntryEdit(kind);
 }
 
 QString BrowserController::explain(const QString &code) {
@@ -458,6 +460,7 @@ QString BrowserController::explain(const QString &code) {
         {"no_matching_files", qtTrId("search.noFiles")},
         {"comment_invalid", qtTrId("archive.comment.invalid")},
         {"comment_unchanged", qtTrId("archive.comment.unchanged")},
+        {"copy_source_changed", qtTrId("copyEntries.expired")},
         {"move_same_directory", qtTrId("move.same")},
         {"entry_name_invalid", qtTrId("entry.edit.invalidName")},
         {"entry_name_unrepresentable", qtTrId("archive.create.nameUnrepresentable")},
@@ -864,8 +867,17 @@ void BrowserController::selectAll(bool selected) {
     emit changed();
 }
 void BrowserController::copySelection(bool includeArchivePath) {
+    const auto text = selectionText(includeArchivePath);
+    if (!text.isEmpty())
+        QGuiApplication::clipboard()->setText(text);
+    else if (m_model.paged() && m_model.selectedCount() && !m_busy) {
+        m_message = explain("resource_limit");
+        emit changed();
+    }
+}
+QString BrowserController::selectionText(bool includeArchivePath) const {
     if ((m_busy && m_result.kind != RequestKind::ViewportPage) || m_deferredQuery || !m_ready)
-        return;
+        return {};
     QStringList names;
     for (int row : m_model.cachedRows()) {
         if (!m_model.isSelected(row))
@@ -877,13 +889,9 @@ void BrowserController::copySelection(bool includeArchivePath) {
             name.chop(1);
         names.append(includeArchivePath ? display : name.section('/', -1));
     }
-    if (m_model.paged() && names.size() != m_model.selectedCount()) {
-        m_message = explain("resource_limit");
-        emit changed();
-        return;
-    }
-    if (!names.empty())
-        QGuiApplication::clipboard()->setText(names.join('\n'));
+    if (m_model.paged() && names.size() != m_model.selectedCount())
+        return {};
+    return names.join('\n');
 }
 enum class BuiltInEntryKind { Unsupported, Text, Image };
 
@@ -2361,6 +2369,7 @@ BrowserController::RequestKind BrowserController::requestKind(xdzip::reader::Com
     case CommandKind::Create:
         return RequestKind::Creation;
     case CommandKind::Update:
+    case CommandKind::CopyEntries:
     case CommandKind::Move:
     case CommandKind::RenameEntry:
     case CommandKind::DeleteEntries:
@@ -2440,7 +2449,11 @@ void BrowserController::attemptSubmission() {
         heavyOwner = this;
     // A short try_lock collision is not a failed user operation. Keep only this bounded DTO
     // and retry on a later event-loop turn; persistent saturation still reports Busy.
-    const auto result = m_connection->submit(*m_waiting);
+    auto *copy = m_copySource.data();
+    if (copy && (!copy->ready() || !copy->runtimeAvailable() || copy->archiveMutationPending() ||
+                 copy->sessionId().toULongLong() != m_waiting->offset))
+        copy = nullptr;
+    const auto result = m_connection->submit(*m_waiting, copy ? copy->m_connection.get() : nullptr);
     if (result.status == xdzip::reader::Admission::Busy && ++m_admissionAttempts < 32) {
         m_admissionRetry.start(1);
         emit changed();

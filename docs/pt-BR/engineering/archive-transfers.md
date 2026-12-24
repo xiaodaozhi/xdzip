@@ -4,6 +4,10 @@
 
 “Abrir” no menu de contexto atua na entrada clicada com o botão direito sem mudar a seleção múltipla e reutiliza o ponto de entrada do clique duplo e Enter. Diretórios são abertos; arquivos comuns usam as regras de cache privado, senha e aplicativo associado de [abertura temporária](archive-opening.md). Mudanças de sessão ou consulta fecham o menu; a execução continua verificando a identidade estável da entrada.
 
+## Copiar arquivos e pastas entre arquivos compactados
+
+A área de transferência contém apenas nomes e um identificador temporário. Copie novamente se a sessão, a seleção ou a origem mudar. O destino deve ser editável e diferente da origem e dos arquivos que a contêm. Apenas pastas e arquivos comuns são aceitos, mantendo caminhos relativos e pastas vazias. Após a leitura protegida, o destino é regravado em área privada, relido e comparado antes da substituição integral. Cancelar antes de salvar ou falhar na verificação preserva o destino.
+
 ## Arraste para fora
 
 Quando o arraste na lista ou grade atinge o limite do sistema, fixe a seleção e o diretório do arquivo. Arrastar um item não selecionado primeiro seleciona apenas ele; arrastar um item selecionado mantém a seleção. Expanda descendentes de diretórios, elimine duplicações de seleções pai/filho, preserve a hierarquia relativa abaixo do diretório atual e diretórios vazios, sem excluir conteúdo do arquivo. Links não são publicados pelo arraste. O manifesto é limitado a 100.000 entradas e a 4 MiB para nomes e estrutura e continua sujeito às restrições de bytes, caminhos, senha e cotas da extração segura.

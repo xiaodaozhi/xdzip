@@ -43,7 +43,7 @@ Item {
         return ({
                 queued: qsTrId("ui.03f07c12d5fa"),
                 preparing: qsTrId("ui.a1b9ba49c8a2"),
-                running: taskSnapshot.creating ? qsTrId("ui.f066ff44699e") : qsTrId("ui.8865f5103610"),
+                running: taskSnapshot.kind === "copy-entries" ? qsTrId("copyEntries.progress") : taskSnapshot.creating ? qsTrId("ui.f066ff44699e") : qsTrId("ui.8865f5103610"),
                 verifying: qsTrId("ui.b87ef7da7959"),
                 waiting: qsTrId("ui.9a6cfa6abc53"),
                 waiting_password: qsTrId("password.waiting"),
@@ -78,6 +78,7 @@ Item {
         if (task.kind === "replace-text")
             return qsTrId("entryView.saving");
         const label = task.kind === "check" ? qsTrId("tasks.check")
+            : task.kind === "copy-entries" ? qsTrId("copyEntries.task")
             : task.kind === "convert" ? qsTrId("convert.task")
             : task.kind === "move" ? qsTrId("move.task")
             : task.kind === "rename" ? qsTrId("entry.edit.renameTask")

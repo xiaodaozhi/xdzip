@@ -16,8 +16,25 @@ OperationWindow {
     property string archiveLabel: ""
     clientWidth: Theme.operationCreateWidth
     requestedHeight: Math.min(Math.ceil(updateContent.implicitHeight + footer.implicitHeight), Theme.operationCreateClientHeight, Screen.desktopAvailableHeight - Theme.operationAddingScreenMargin)
-    title: qsTrId("update.title")
+    property var copyDraft: null
+    readonly property bool copying: copyDraft !== null
+    title: copying ? qsTrId("copyEntries.title") : qsTrId("update.title")
+    onVisibleChanged: if (!visible && copying) {
+        controller.discardCopy(copyDraft.token);
+        copyDraft = null;
+    }
+    function configureCopy(draft: var) {
+        copyDraft = draft;
+        sourceSession = controller.sessionId;
+        targetDirectory = draft.directory;
+        targetLabel = draft.target;
+        archiveLabel = controller.title;
+        copyConflict.currentIndex = 0;
+        controller.clearCreationError();
+        present();
+    }
     function configure(paths) {
+        if (visible) { present(); return; }
         sourceSession = controller.sessionId;
         targetDirectory = controller.directoryId;
         targetLabel = controller.location || qsTrId("update.root");
@@ -51,8 +68,8 @@ OperationWindow {
                 OperationHeader {
                     Layout.fillWidth: true
                     source: Theme.dark ? "qrc:/xdzip/assets/dark/archive-add-large.png" : "qrc:/xdzip/assets/archive-add-large.png"
-                    title: qsTrId("update.title")
-                    subtitle: qsTrId("update.subtitle")
+                    title: root.title
+                    subtitle: root.copying ? qsTrId("copyEntries.note") : qsTrId("update.subtitle")
                     objectName: "updateHero"
                     titleObjectName: "updateHeading"
                 }
@@ -63,8 +80,43 @@ OperationWindow {
                     Layout.rightMargin: Theme.operationCreateContentInset
                     Layout.bottomMargin: Theme.operationAddingBodyBottomInset
                     spacing: Theme.operationAddingCardGap
+                    Rectangle {
+                        objectName: "copySourceCard"
+                        visible: root.copying
+                        Layout.fillWidth: true
+                        implicitHeight: copySummary.implicitHeight + 2 * Theme.operationCreateCardInset
+                        color: Theme.operationCard
+                        border.color: Theme.operationCardBorder
+                        radius: Theme.operationAddingCardRadius
+                        RowLayout {
+                            id: copySummary
+                            anchors.fill: parent
+                            anchors.margins: Theme.operationCreateCardInset
+                            spacing: Theme.operationAddingRowGap
+                            UiIcon {
+                                source: AssetLibrary.fileIcon(root.copying ? root.copyDraft.title : "", false, false)
+                                Layout.preferredWidth: Theme.operationControlSelectIndicatorSize
+                                Layout.preferredHeight: Theme.operationControlSelectIndicatorSize
+                            }
+                            Text {
+                                objectName: "copySourceName"
+                                Layout.fillWidth: true
+                                text: root.copying ? root.copyDraft.title : ""
+                                font.family: Theme.userDataFontFamily
+                                font.pixelSize: Theme.operationCreateBodySize
+                                font.bold: true
+                                color: Theme.text
+                                textFormat: Text.PlainText
+                                wrapMode: Text.WrapAnywhere
+                            }
+                            CommandMenuTag {
+                                text: root.copying ? qsTrId("convert.count").arg(root.copyDraft.count) : ""
+                            }
+                        }
+                    }
                     ArchiveInputPanel {
                         id: inputPanel
+                        visible: !root.copying
                         objectName: "updateInputPanel"
                         Layout.fillWidth: true
                         controller: root.controller
@@ -86,7 +138,7 @@ OperationWindow {
                             spacing: Theme.operationAddingCardContentGap
                             Text {
                                 Layout.fillWidth: true
-                                text: qsTrId("update.location")
+                                text: root.copying ? qsTrId("copyEntries.destination") : qsTrId("update.location")
                                 font.pixelSize: Theme.operationCreateBodySize
                                 font.bold: true
                                 color: Theme.text
@@ -188,10 +240,19 @@ OperationWindow {
                                 font.bold: true
                                 color: Theme.text
                             }
+                            OperationSelect {
+                                id: copyConflict
+                                objectName: "copyConflictPolicy"
+                                visible: root.copying
+                                Layout.fillWidth: true
+                                density: Theme.operationCreateDensity
+                                Accessible.name: qsTrId("update.conflicts")
+                                model: [qsTrId("ui.391c0a1218e5"), qsTrId("ui.8c0a6ad95b61"), qsTrId("ui.48acdef565d8"), qsTrId("ui.02557cf5252b")]
+                            }
                             Text {
                                 objectName: "updateConflictNote"
                                 Layout.fillWidth: true
-                                text: qsTrId("update.hint")
+                                text: root.copying ? qsTrId("copyEntries.conflicts") : qsTrId("update.hint")
                                 font.pixelSize: Theme.operationCreateNoteSize
                                 color: Theme.textSecondary
                                 wrapMode: Text.Wrap
@@ -220,10 +281,13 @@ OperationWindow {
             OperationFooterButton { objectName: "updateCancel"; text: qsTrId("update.cancel"); onClicked: root.close() }
             OperationFooterButton {
                 objectName: "startUpdate"
-                text: qsTrId("update.add")
+                text: root.copying ? qsTrId("desktop.copy") : qsTrId("update.add")
                 primary: true
-                enabled: root.inputs.length > 0 && root.controller.canUpdateArchive && !root.controller.busy && root.controller.sessionId === root.sourceSession
-                onClicked: root.controller.startUpdate(root.inputs, root.sourceSession, root.targetDirectory, 0)
+                enabled: (root.copying || root.inputs.length > 0) && root.controller.canUpdateArchive && !root.controller.busy && root.controller.sessionId === root.sourceSession
+                onClicked: {
+                    if (root.copying) root.controller.confirmCopy(root.copyDraft.token, copyConflict.currentIndex);
+                    else root.controller.startUpdate(root.inputs, root.sourceSession, root.targetDirectory, 0);
+                }
             }
         }
     }

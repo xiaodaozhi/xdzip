@@ -53,6 +53,7 @@ mod ffi {
         ReplaceEntryText,
         ExportEntryContent,
         Convert,
+        CopyEntries,
     }
     struct MetadataLimits {
         entries: u64,
@@ -264,6 +265,11 @@ mod ffi {
         fn take_client(self: &mut Runtime) -> Result<Box<CommandClient>>;
         fn take_receiver(self: &mut Runtime) -> Result<Box<EventReceiver>>;
         fn submit(self: &CommandClient, command: Command) -> Submission;
+        fn submit_copy(
+            self: &CommandClient,
+            source: &CommandClient,
+            command: Command,
+        ) -> Submission;
         fn cancel(self: &CommandClient, request_id: u64) -> Submission;
         fn cancel_task(self: &CommandClient, task: u64) -> bool;
         fn release_export(self: &CommandClient, task: u64) -> bool;
@@ -485,6 +491,19 @@ fn freeze_input_selection(command: &mut ffi::Command) {
 impl CommandClient {
     /// Validate bounded foreign DTOs before admitting any work. Rejection consumes no ID.
     pub fn submit(&self, command: ffi::Command) -> ffi::Submission {
+        self.submit_from(None, command)
+    }
+
+    /// Borrow the live reader only during admission. No secret crosses the C++ bridge.
+    pub fn submit_copy(&self, source: &CommandClient, command: ffi::Command) -> ffi::Submission {
+        self.submit_from(Some(source), command)
+    }
+
+    fn submit_from(
+        &self,
+        source: Option<&CommandClient>,
+        command: ffi::Command,
+    ) -> ffi::Submission {
         // Move the ABI-owned secret into zeroizing storage before any rejection.
         // It never becomes a progress field, debug string or retained event.
         let header_open = matches!(
@@ -611,20 +630,32 @@ impl CommandClient {
                 source: command.text,
                 target: command.path,
             },
-            ffi::CommandKind::Move => {
+            ffi::CommandKind::Move | ffi::CommandKind::CopyEntries => {
                 let Some(conflict) =
                     xdzip_runtime::extraction::ConflictPolicy::from_code(command.conflict)
                 else {
                     return admission(Err(Rejection::Invalid));
                 };
-                Command::Move {
-                    session: command.session,
-                    options: xdzip_runtime::updating::MoveOptions {
-                        selected: command.selectors,
-                        target: command.path,
-                        directory: command.directory,
-                        conflict,
-                    },
+                let options = xdzip_runtime::updating::MoveOptions {
+                    selected: command.selectors,
+                    target: command.path,
+                    directory: command.directory,
+                    conflict,
+                };
+                if command.kind == ffi::CommandKind::CopyEntries {
+                    let Some(source) = source.filter(|s| !std::ptr::eq(*s, self)) else {
+                        return admission(Err(Rejection::Invalid));
+                    };
+                    Command::CopyEntries {
+                        session: command.session,
+                        source: source.0.copy_source(command.offset),
+                        options,
+                    }
+                } else {
+                    Command::Move {
+                        session: command.session,
+                        options,
+                    }
                 }
             }
             ffi::CommandKind::RenameEntry | ffi::CommandKind::DeleteEntries => {

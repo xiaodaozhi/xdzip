@@ -210,6 +210,60 @@ void BrowserController::startUpdate(const QStringList &inputs, const QString &se
         command.inputs.emplace_back(path.toStdString());
     submitArchiveEdit(std::move(command));
 }
+bool BrowserController::offerCopy(BrowserController *source, const QVariantMap &selection,
+                                  const QString &directory) {
+    if (!source || source == this || !canUpdateArchive() || m_busy || m_copyDraft ||
+        !source->ready() || source->archiveMutationPending() ||
+        selection.value("session").toString() != source->sessionId() ||
+        selection.value("selectors").toStringList().isEmpty() ||
+        (!directory.isEmpty() && !m_directoryItems.contains(directory)))
+        return false;
+    const auto token = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    m_copyDraft = CopyDraft{source,
+                            token,
+                            source->sessionId(),
+                            selection.value("directory").toString(),
+                            m_session,
+                            directory,
+                            selection.value("selectors").toStringList()};
+    const auto location =
+        directory.isEmpty() ? qtTrId("update.root")
+                            : m_directoryItems.value(directory)->data(Qt::UserRole + 2).toString();
+    emit copyRequested({{"token", token},
+                        {"title", selection.value("title")},
+                        {"count", selection.value("count")},
+                        {"target", location},
+                        {"directory", directory}});
+    return true;
+}
+void BrowserController::discardCopy(const QString &token) {
+    if (m_copyDraft && m_copyDraft->token == token)
+        m_copyDraft.reset();
+}
+void BrowserController::confirmCopy(const QString &token, int conflict) {
+    if (!m_copyDraft || m_copyDraft->token != token || m_busy || conflict < 0 || conflict > 3)
+        return;
+    const auto &draft = *m_copyDraft;
+    auto *source = draft.source.data();
+    if (!source || !source->ready() || !source->runtimeAvailable() ||
+        source->archiveMutationPending() || source->sessionId() != draft.sourceSession ||
+        !canUpdateArchive() || m_session != draft.targetSession) {
+        m_creationError = qtTrId("copyEntries.expired");
+        emit changed();
+        return;
+    }
+    xdzip::reader::Command command{};
+    command.kind = xdzip::reader::CommandKind::CopyEntries;
+    command.session = m_session.toULongLong();
+    command.offset = draft.sourceSession.toULongLong();
+    command.directory = draft.directory.toStdString();
+    command.path = draft.targetDirectory.toStdString();
+    command.conflict = static_cast<std::uint8_t>(conflict);
+    for (const auto &id : draft.selectors)
+        command.selectors.emplace_back(id.toStdString());
+    m_copySource = source;
+    submitArchiveEdit(std::move(command));
+}
 void BrowserController::submitArchiveEdit(xdzip::reader::Command command) {
     m_updateLocation = m_location;
     m_updateSort = m_sort;

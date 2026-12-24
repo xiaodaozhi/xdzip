@@ -2,7 +2,7 @@
 
 //! Whole-archive edit with frozen source, input tree, full verification and one commit.
 use crate::extraction::{ConflictPolicy, Control, Prompt, Snapshot, Status, TaskKind};
-use crate::{Archive, creation, formats::codec, source::Source};
+use crate::{Archive, creation, extraction, formats::codec, source::Source};
 use std::{
     collections::BTreeMap,
     io::Read,
@@ -60,6 +60,7 @@ pub(crate) struct Job {
 }
 enum Operation {
     Add(Option<Vec<xdzip_io::InputSelection>>),
+    CopyEntries(Option<Box<extraction::Job>>),
     Move(moving::Moves),
     Edit(entries::Edit),
     Replace { index: usize, content: Vec<u8> },
@@ -77,6 +78,7 @@ impl Job {
                 Operation::Add(selection) => selection.as_ref().map_or(0, |s| {
                     s.capacity() * std::mem::size_of::<xdzip_io::InputSelection>()
                 }),
+                Operation::CopyEntries(input) => input.as_ref().map_or(0, |j| j.retained_bytes()),
                 Operation::Move(moves) => moves.bytes(),
                 Operation::Edit(edit) => edit.bytes(),
                 Operation::Replace { content, .. } => content.capacity(),
@@ -172,6 +174,64 @@ impl Archive {
     ) -> Result<Job, &'static str> {
         self.update_selected_job(options, None, cancel)
     }
+    pub(crate) fn copy_entries_job(
+        &self,
+        from: &Archive,
+        options: MoveOptions,
+        cancel: &Cancellation,
+    ) -> Result<Job, &'static str> {
+        if !options.bounded() || !self.can_update() {
+            return Err("unsupported_feature");
+        }
+        let prefix = std::str::from_utf8(
+            self.directory_prefix(&options.target)
+                .map_err(|_| "invalid_selection")?,
+        )
+        .map_err(|_| "unsafe_name")?
+        .to_owned();
+        let source = self.source.fork().map_err(|_| "source_changed")?;
+        let protected = from
+            .source
+            .identities()
+            .map_err(|_| "copy_source_changed")?;
+        if source
+            .identities()
+            .map_err(|_| "source_changed")?
+            .iter()
+            .any(|id| protected.contains(id))
+        {
+            return Err("protected_source");
+        }
+        let input = from
+            .extraction_job_with_names(
+                extraction::Options {
+                    selected: options.selected,
+                    directory: options.directory,
+                    all: false,
+                    target: source.display_path().to_string_lossy().into_owned(),
+                    create_folder: false,
+                    shell_layout: 0,
+                    conflict: options.conflict,
+                    allow_high_ratio: false,
+                },
+                cancel,
+                true,
+            )
+            .map_err(copy_input_error)?;
+        Ok(Job {
+            source,
+            rows: Arc::clone(&self.rows),
+            format: self.format,
+            options: Options {
+                inputs: vec![],
+                directory: options.target,
+                conflict: options.conflict,
+            },
+            prefix,
+            session: self.key.session.get(),
+            operation: Operation::CopyEntries(Some(Box::new(input))),
+        })
+    }
     pub(crate) fn update_selected_job(
         &self,
         options: Options,
@@ -205,6 +265,7 @@ impl Archive {
 pub(crate) fn initial(job: &Job, id: u64) -> Snapshot {
     let kind = match &job.operation {
         Operation::Add(_) => TaskKind::Update,
+        Operation::CopyEntries(_) => TaskKind::CopyEntries,
         Operation::Move(_) => TaskKind::Move,
         Operation::Edit(edit) => edit.kind(),
         Operation::Replace { .. } => TaskKind::ReplaceText,
@@ -251,6 +312,7 @@ fn initial_for(
 }
 struct Additions<'a> {
     tree: Option<&'a InputTree>,
+    copied: Option<&'a extraction::conversion::Prepared>,
     content: Option<&'a [u8]>,
     entries: Vec<EncodeEntry>,
     indices: Vec<usize>,
@@ -260,6 +322,11 @@ impl EncodeInput for Additions<'_> {
         &self.entries
     }
     fn open(&self, index: usize) -> Result<Box<dyn Read + '_>, EncodeError> {
+        if let Some(copied) = self.copied {
+            return copied
+                .open(self.indices[index], self.entries[index].size)
+                .map_err(|_| EncodeError::Source);
+        }
         if let Some(content) = self.content {
             return Ok(Box::new(std::io::Cursor::new(content)));
         }
@@ -272,6 +339,7 @@ impl EncodeInput for Additions<'_> {
     }
 }
 struct Verify<'a> {
+    original: Option<Box<dyn Read + 'a>>,
     work: &'a std::cell::Cell<u64>,
     bytes: u64,
     limit: u64,
@@ -298,12 +366,31 @@ impl DecodedSink for Verify<'_> {
         if self.bytes > self.limit {
             return Err(DecodeError::Limit);
         }
+        if let Some(original) = &mut self.original {
+            let mut buffer = [0; 8192];
+            for chunk in data.chunks(buffer.len()) {
+                let part = &mut buffer[..chunk.len()];
+                original
+                    .read_exact(part)
+                    .map_err(|_| DecodeError::SourceIo)?;
+                if part != chunk {
+                    return Err(DecodeError::Integrity);
+                }
+            }
+        }
         if let Some(content) = self.content
             && content.get(offset as usize..self.bytes as usize) != Some(data)
         {
             return Err(DecodeError::Integrity);
         }
         Ok(())
+    }
+}
+// A changed input invalidates the copy, not the destination reader's session.
+fn copy_input_error(error: &'static str) -> &'static str {
+    match error {
+        "source_changed" | "stale_session" => "copy_source_changed",
+        other => other,
     }
 }
 fn output(e: xdzip_io::OutputError) -> &'static str {
@@ -505,6 +592,31 @@ pub(crate) fn run(mut job: Job, id: u64, control: &Control, publish: &mut dyn Fn
         } else {
             None
         };
+        let copied = if let Operation::CopyEntries(input) = &mut job.operation {
+            let input = *input.take().ok_or("invalid_selection")?;
+            if input
+                .source
+                .identities()
+                .map_err(|_| "copy_source_changed")?
+                .contains(&ids[0])
+            {
+                return Err("protected_source");
+            }
+            Some(
+                extraction::conversion::prepare(
+                    input,
+                    w.stage().map_err(output)?,
+                    false,
+                    control,
+                    &mut s,
+                    start,
+                    publish,
+                )
+                .map_err(copy_input_error)?,
+            )
+        } else {
+            None
+        };
         let mut planner = Planner {
             rows: &job.rows,
             names: BTreeMap::new(),
@@ -533,11 +645,34 @@ pub(crate) fn run(mut job: Job, id: u64, control: &Control, publish: &mut dyn Fn
         }
         let mut additions = Additions {
             tree: tree.as_ref(),
+            copied: copied.as_ref().map(|(input, _)| input),
             content: None,
             entries: vec![],
             indices: vec![],
         };
-        if let Operation::Edit(edit) = &job.operation {
+        if let Some((_, entries)) = &copied {
+            for (index, entry) in entries.iter().enumerate() {
+                control.cancel.check().map_err(|_| "cancelled")?;
+                let name = format!("{}{}", job.prefix, entry.name);
+                let Some(resolved) = planner.resolve(name, entry.directory, entry.size)? else {
+                    continue;
+                };
+                if resolved.directory_record {
+                    continue;
+                }
+                additions.entries.push(EncodeEntry {
+                    name: resolved.name,
+                    directory: entry.directory,
+                    size: entry.size,
+                    modified_unix: entry.modified_unix,
+                });
+                additions.indices.push(index);
+            }
+            if additions.entries.is_empty() {
+                control.cancel.check().map_err(|_| "cancelled")?;
+                return Ok(());
+            }
+        } else if let Operation::Edit(edit) = &job.operation {
             edit.plan(&mut planner, &mut additions)?;
         } else if let Operation::Move(moves) = &job.operation {
             moving::plan(&job, moves, &mut planner, &mut additions)?;
@@ -740,6 +875,16 @@ pub(crate) fn run(mut job: Job, id: u64, control: &Control, publish: &mut dyn Fn
             } else {
                 Default::default()
             };
+        // Native codecs may change record order. Compare by the resolved name,
+        // including any suffix selected in the collision prompt.
+        let mut incoming = BTreeMap::new();
+        if copied.is_some() {
+            for (index, entry) in additions.entries.iter().enumerate() {
+                if !entry.directory {
+                    incoming.insert(entry.name.as_bytes(), index);
+                }
+            }
+        }
         let mut replacement_entry = 0;
         for (row, ordered_record) in rows.iter().zip(&expected) {
             let (name, directory, size) = if job.format == xdzip_codec_api::Format::SevenZip {
@@ -755,6 +900,11 @@ pub(crate) fn run(mut job: Job, id: u64, control: &Control, publish: &mut dyn Fn
             }
             if !directory {
                 let mut sink = Verify {
+                    original: incoming
+                        .remove(name.as_slice())
+                        .map(|index| additions.open(index))
+                        .transpose()
+                        .map_err(|_| "source_io")?,
                     work: &verify_work,
                     bytes: 0,
                     limit: *size,
@@ -778,13 +928,16 @@ pub(crate) fn run(mut job: Job, id: u64, control: &Control, publish: &mut dyn Fn
                 s.verified_bytes += sink.bytes;
             }
         }
-        if !native_expected.is_empty() {
+        if !native_expected.is_empty() || !incoming.is_empty() {
             return Err("integrity_error");
         }
         drop(decoder);
         drop(reader);
         if let Some(tree) = &tree {
             tree.validate(&stopped).map_err(|e| e.code())?;
+        }
+        if let Some((input, _)) = &copied {
+            input.source.validate().map_err(|_| "copy_source_changed")?;
         }
         job.source.validate().map_err(|_| "source_changed")?;
         #[cfg(windows)]

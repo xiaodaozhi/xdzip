@@ -429,13 +429,15 @@ bool DesktopIntegration::enabled(const QString &command) const {
         return false;
     const bool ready = m_controller->ready() && !m_controller->browsingBusy() &&
                        !m_window->property("welcomeVisible").toBool();
-    if (QStringList{"copy", "selectAll", "find"}.contains(command) &&
+    if (QStringList{"copy", "paste", "selectAll", "find"}.contains(command) &&
         QGuiApplication::focusWindow() != m_window)
         return false;
     if (command == "open" || command == "new")
         return m_controller->runtimeAvailable() && !m_controller->browsingBusy();
     if (command == "closeArchive" || command == "extractAll" || command == "selectAll")
         return ready;
+    if (command == "paste")
+        return ready && m_sessions && m_sessions->canPaste(m_controller);
     if (command == "extractSelected" || command == "copy")
         return ready && m_controller->selectedCount() > 0;
     if (command == "testArchive")
@@ -444,7 +446,7 @@ bool DesktopIntegration::enabled(const QString &command) const {
         return ready && m_controller->canPreflight();
     if (command == "find")
         return m_controller->browserQueryAvailable();
-    if (QStringList{"undo", "redo", "cut", "paste"}.contains(command))
+    if (QStringList{"undo", "redo", "cut"}.contains(command))
         return false;
     if (command == "list" || command == "grid" || command == "inspector")
         return ready;
