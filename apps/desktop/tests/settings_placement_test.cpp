@@ -25,6 +25,16 @@ class SettingsPlacementTest : public QObject {
         auto *window = qobject_cast<QQuickWindow *>(object.get());
         QVERIFY(window);
         const bool gated = QGuiApplication::platformName() == QStringLiteral("windows");
+        if (gated) {
+            // A cold native show can take longer than the first-frame fallback.
+            connect(
+                window, &QWindow::visibleChanged, window,
+                [](bool visible) {
+                    if (visible)
+                        QTest::qSleep(600);
+                },
+                Qt::SingleShotConnection);
+        }
 
         for (const qreal opacity : {1.0, 0.85}) {
             window->setOpacity(opacity);

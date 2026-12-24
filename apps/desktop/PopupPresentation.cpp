@@ -1,6 +1,7 @@
 #include "PopupPresentation.h"
 
 #include <QGuiApplication>
+#include <QPointer>
 #include <QTimer>
 
 namespace {
@@ -30,10 +31,13 @@ class FirstFrame : public QObject {
                                                     Qt::SingleShotConnection));
             },
             static_cast<Qt::ConnectionType>(Qt::DirectConnection | Qt::SingleShotConnection));
-        // A minimized owner, suspended renderer or lost surface can prevent
-        // swaps. Do not leave an invisible modal window blocking input.
-        QTimer::singleShot(500, this, [this] { finish(); });
         window->setOpacity(0);
+    }
+
+    void startFallbackTimer() {
+        // Count time spent waiting for a frame, including when a minimized
+        // owner or suspended renderer prevents swaps.
+        QTimer::singleShot(500, this, [this] { finish(); });
     }
 
     bool pending() const {
@@ -89,10 +93,13 @@ void PopupPresentation::present(QQuickWindow *window, bool activate) {
     // while Qt Quick renders. Use normal platform presentation elsewhere.
     const bool waitForFrame =
         QGuiApplication::platformName() == QStringLiteral("windows") && window->opacity() > 0;
-    if (waitForFrame)
-        new FirstFrame(window, activate);
+    const QPointer<FirstFrame> firstFrame =
+        waitForFrame ? new FirstFrame(window, activate) : nullptr;
     window->show();
-    if (!waitForFrame && activate)
+    // Native creation can consume the entire fallback interval on a cold show.
+    if (firstFrame)
+        firstFrame->startFallbackTimer();
+    else if (!waitForFrame && activate)
         activateWindow(window);
 }
 
