@@ -18,6 +18,10 @@ A codificação grava somente em arquivos privados de preparação e entra na pr
 
 A janela de conflito de nomes mantém sua largura lógica estabelecida e o rodapé compartilhado. Títulos e textos de proteção quebram dentro da largura disponível do corpo; fontes de acessibilidade não devem aumentar a largura mínima e provocar corte horizontal. Um corpo alto demais rola enquanto os botões de decisão permanecem acessíveis.
 
+## Converter ou salvar a seleção
+
+A conversão fixa a seleção, rejeita links e nomes ambíguos e decodifica entradas comuns em intervalos limitados de um arquivo temporário privado. O resultado é verificado antes da publicação. As identidades protegem as origens, os volumes e os arquivos externos. Cancelar antes de confirmar descarta dados temporários e mantém resultados anteriores.
+
 ## Perfis e exclusões
 
 As regras valem apenas na criação e diferenciam maiúsculas de minúsculas. Nomes valem em qualquer nível, e `/` no fim indica pastas. Os caminhos começam pelo nome da raiz selecionada. `?` representa um caractere, `*` fica no mesmo nível e `**` como componente cobre zero ou mais níveis. A análise e a reverificação usam as mesmas regras e omitem subárvores excluídas e pastas esvaziadas pelo filtro. Até 64 regras de 256 bytes UTF-8 cada, com 4096 bytes no total.

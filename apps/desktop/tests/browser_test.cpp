@@ -14481,6 +14481,98 @@ QtObject {
             QTRY_VERIFY(controller->requestClose());
         }
     }
+    void convertArchivesAndSelection_data() {
+        QTest::addColumn<bool>("selection");
+        QTest::addColumn<bool>("batch");
+        QTest::newRow("selection") << true << false;
+        QTest::newRow("archive") << false << false;
+        QTest::newRow("tabs") << false << true;
+    }
+    void convertArchivesAndSelection() {
+        QFETCH(bool, selection);
+        QFETCH(bool, batch);
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        test_environment::ScopedVariable config("XDZIP_SETTINGS_PATH",
+                                                dir.filePath("settings.ini"));
+        QVERIFY(config.valid());
+        const QString input = dir.filePath("report.zip"), other = dir.filePath("photos.zip");
+        QVERIFY(QFile::copy(QStringLiteral(XDZIP_READONLY_FIXTURES "/nested.zip"), input));
+        if (batch)
+            QVERIFY(QFile::copy(input, other));
+        QFile original(input);
+        QVERIFY(original.open(QIODevice::ReadOnly));
+        const auto before = original.readAll();
+        original.close();
+        QQmlApplicationEngine engine;
+        engine.load(QUrl("qrc:/xdzip/ui/Browser.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        auto *preferences =
+            engine.singletonInstance<UiPreferences *>("Xdzip.Settings", "AppSettings");
+        QVERIFY(
+            preferences->saveDetails("system", 1, "zh-CN", "standard", true, false, false, "tabs"));
+        ApplicationSessions sessions(&engine, preferences);
+        sessions.adopt(window);
+        DesktopIntegration desktop(window, window->findChild<BrowserController *>(), preferences,
+                                   false);
+        sessions.setDesktop(&desktop);
+        sessions.open(batch ? QStringList{input, other} : QStringList{input});
+        const auto controllers = window->findChildren<BrowserController *>();
+        QCOMPARE(controllers.size(), batch ? 2 : 1);
+        for (auto *c : controllers)
+            QTRY_VERIFY(c->ready() && !c->busy());
+        auto *page = window->property("activePage").value<QObject *>();
+        QVERIFY(page);
+        auto *reader = page->findChild<BrowserController *>();
+        auto *create = page->findChild<QQuickWindow *>("createWindow");
+        QVERIFY(reader && create);
+        if (selection) {
+            QVERIFY(reader->m_model.rowAt(0)->directory);
+            reader->selectRow(0);
+        }
+        auto *action = page->findChild<QObject *>(selection ? "contextConvertSelection"
+                                                  : batch   ? "toolbarConvertTabs"
+                                                            : "toolbarConvert");
+        QVERIFY(action && QMetaObject::invokeMethod(action, "triggered"));
+        QTRY_VERIFY(create->isVisible());
+        QCOMPARE(create->property("batch").toBool(), batch);
+        QCOMPARE(create->property("selection").toBool(), selection);
+        QCOMPARE(create->property("formatId").toString(), QStringLiteral("7z"));
+        auto *notice = findVisual(create->contentItem(), "conversionNotice");
+        QVERIFY(notice && notice->isVisible() && !notice->property("text").toString().isEmpty());
+        auto *start = findVisual(create->contentItem(), "startCreate");
+        QVERIFY(start);
+        QTRY_VERIFY(start->isEnabled());
+        auto *inputs = findVisual(create->contentItem(), "createInputPanel");
+        QVERIFY(inputs && !inputs->isVisible());
+        QTRY_VERIFY(visibleImagesReady(create->contentItem()));
+        if (const auto audit = qEnvironmentVariable("XDZIP_CONVERT_AUDIT"); !audit.isEmpty()) {
+            QVERIFY(QDir().mkpath(audit));
+            QTest::qWait(100);
+            QVERIFY(visual_audit::save(create, audit,
+                                       QStringLiteral("convert-") + QTest::currentDataTag()));
+        }
+        if (selection)
+            reader->selectRow(1); // A later view selection cannot change the frozen request.
+        QVERIFY(QMetaObject::invokeMethod(start, "click"));
+        QTRY_VERIFY(!create->isVisible());
+        for (auto *c : controllers) {
+            QTRY_VERIFY_WITH_TIMEOUT(!c->tasks().isEmpty() && !c->activeTaskCount() && !c->busy(),
+                                     20000);
+            auto task = c->tasks().first().toMap();
+            QCOMPARE(task.value("kind").toString(), "convert");
+            QCOMPARE(task.value("status").toString(), "succeeded");
+            QCOMPARE(task.value("committedFiles").toString(), selection ? "1" : "4");
+            QVERIFY(c->title().endsWith(".zip"));
+        }
+        QVERIFY(QFileInfo::exists(dir.filePath("report.7z")));
+        if (batch)
+            QVERIFY(QFileInfo::exists(dir.filePath("photos.7z")));
+        QVERIFY(original.open(QIODevice::ReadOnly));
+        QCOMPARE(original.readAll(), before);
+    }
+
     void m4CreationWindowAndRoundTrip() {
         QTemporaryDir input, output;
         QVERIFY(input.isValid() && output.isValid());

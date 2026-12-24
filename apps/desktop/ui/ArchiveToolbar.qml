@@ -46,6 +46,8 @@ Rectangle {
     signal detailsRequested
     signal settingsRequested
     signal archiveCommentRequested
+    signal convertRequested(bool batch)
+    property bool canConvertBatch: false
     property bool archiveCommentSupported: false
     property bool canOpenArchiveComment: false
     property bool filenameEncodingSupported: false
@@ -254,6 +256,19 @@ Rectangle {
                         text: qsTrId("desktop.revealArchive")
                         enabled: root.canReveal
                         onTriggered: root.revealRequested()
+                    }
+                    CommandMenuItem {
+                        objectName: "toolbarConvert"
+                        text: qsTrId("convert.archive")
+                        enabled: root.canTest
+                        onTriggered: root.convertRequested(false)
+                    }
+                    CommandMenuItem {
+                        objectName: "toolbarConvertTabs"
+                        text: qsTrId("convert.tabs")
+                        commandVisible: root.canConvertBatch
+                        enabled: root.canTest
+                        onTriggered: root.convertRequested(true)
                     }
                     CommandMenuItem {
                         objectName: "toolbarArchiveComment"

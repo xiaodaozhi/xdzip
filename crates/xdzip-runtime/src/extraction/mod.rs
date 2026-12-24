@@ -15,7 +15,7 @@ mod sevenzip_password_tests;
 mod tests;
 use crate::Archive;
 pub use control::Control;
-pub(crate) use execute::{initial, run};
+pub(crate) use execute::{conversion, initial, run};
 pub(crate) use plan::Job;
 use std::sync::Arc;
 use xdzip_codec_api::Cancellation;
@@ -272,6 +272,8 @@ pub enum TaskKind {
     Export,
     /// Publish selected archive entries.
     Extract,
+    /// Convert archive entries without replacing the source.
+    Convert,
     /// Publish a new complete archive.
     Create,
     /// Atomically replace an explicitly selected archive after full validation.
@@ -286,6 +288,7 @@ impl TaskKind {
             Self::ExportCopy => "export-copy",
             Self::Export => "export",
             Self::Extract => "extract",
+            Self::Convert => "convert",
             Self::Create => "create",
             Self::Update => "update",
             Self::Move => "move",
@@ -516,7 +519,7 @@ impl Archive {
         self.extraction_job_with_names(options, cancel, false)
     }
 
-    fn extraction_job_with_names(
+    pub(crate) fn extraction_job_with_names(
         &self,
         mut options: Options,
         cancel: &Cancellation,

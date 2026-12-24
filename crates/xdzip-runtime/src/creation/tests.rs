@@ -1958,3 +1958,61 @@ fn excluded_explicit_input_still_protects_its_output_identity() {
     assert_eq!(result.error, "protected_source");
     assert_eq!(std::fs::read(f.output()).unwrap(), b"previous");
 }
+
+#[test]
+fn conversion_protects_source_and_cancels_before_publication() {
+    let f = Fixture::new();
+    let made = execute(f.job(8), &Control::default(), |_| {});
+    assert_eq!(made.status, Status::Succeeded);
+    let path = f.output();
+    let original = std::fs::read(&path).unwrap();
+    let archive = crate::Archive::open(&path, &Cancellation::default()).unwrap();
+    for cancel in [true, false] {
+        let mut job = f.job(8);
+        job.options.inputs.clear();
+        job.options.conflict = ConflictPolicy::Overwrite;
+        if cancel {
+            job.options.name = "converted.zip".into();
+        }
+        let selection = extraction::Options {
+            target: job.options.target.clone(),
+            all: true,
+            selected: vec![],
+            directory: String::new(),
+            create_folder: false,
+            shell_layout: 0,
+            conflict: ConflictPolicy::Overwrite,
+            allow_high_ratio: false,
+        };
+        let input = archive
+            .extraction_job_with_names(selection, &Cancellation::default(), true)
+            .unwrap();
+        let control = Control::default();
+        let mut terminal = None;
+        run_with_input(job, Some(input), 42, &control, &mut |s| {
+            if cancel && s.status == Status::Verifying {
+                assert!(control.cancel());
+            }
+            if s.status.terminal() {
+                terminal = Some(s);
+            }
+        });
+        let result = terminal.unwrap();
+        assert_eq!(result.kind, extraction::TaskKind::Convert);
+        assert_eq!(
+            result.error,
+            if cancel {
+                "cancelled"
+            } else {
+                "protected_source"
+            }
+        );
+        assert_eq!(result.committed_files, 0);
+        assert!(!result.cleanup_warning);
+        assert_eq!(std::fs::read(&path).unwrap(), original);
+        assert_eq!(
+            std::fs::read_dir(path.parent().unwrap()).unwrap().count(),
+            1
+        );
+    }
+}

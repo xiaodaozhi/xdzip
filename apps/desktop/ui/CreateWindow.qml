@@ -11,13 +11,60 @@ OperationWindow {
     required property var controller
     signal submitting()
     property alias inputs: inputPanel.inputs
+    property var conversionSources: []
+    readonly property bool converting: conversionSources.length > 0
+    readonly property bool batch: conversionSources.length > 1
+    readonly property bool selection: converting && !conversionSources[0].intent.all
+    readonly property bool sourcesReady: converting && conversionSources.every(item =>
+        item.reader && item.reader.ready && item.reader.sessionId === item.intent.session &&
+        !item.reader.busy && !item.reader.taskStarting)
+    readonly property string conversionTitle: batch ? qsTrId("convert.tabs") :
+        selection ? qsTrId("convert.selection") : qsTrId("convert.archive")
+
+    function convertedName(title: string): string {
+        const stem = nameStem(title);
+        const base = stem !== title ? stem : title.lastIndexOf(".") > 0 ? title.slice(0, title.lastIndexOf(".")) : title;
+        return (base || "archive") + formatExtension;
+    }
+    function configureConversion(readers: var, all: bool) {
+        if (visible) { present(); return; }
+        const sources = readers.map(reader => ({ reader, intent: reader.conversionSource(all) }));
+        if (!sources.length || sources.some(item => !item.intent.session)) {
+            controller.reportConversionUnavailable();
+            return;
+        }
+        const current = sources.find(item => item.reader === controller);
+        configureTarget(current ? current.intent.folder : controller.defaultTargetDirectory());
+        conversionSources = sources;
+        formatGroup.currentIndex = formatIndex(controller.title.toLowerCase().endsWith(".zip") ? "7z" : "zip");
+        fileName.text = convertedName(controller.title);
+    }
+    function submitArchive(method: int) {
+        const secret = supportsPasswordAndVolumes && usePassword.checked ? password.text : "";
+        const params = { folder: target.text, level: levelValues[level.currentIndex], bytes: volumeBytes,
+                         solid: sevenZip && solid.checked, headers: sevenZip && usePassword.checked && encryptHeader.checked };
+        submitting();
+        if (!converting) {
+            controller.startCreation(inputs.map(item => item.path), params.folder, fileName.text.trim(), method,
+                params.level, params.bytes, secret, params.solid, params.headers, exclusions.text);
+        } else {
+            const identity = controller.creationTargetCheck.identity;
+            for (const item of conversionSources) {
+                const intent = Object.assign({}, item.intent, { batch: batch, identity: identity });
+                const name = batch ? convertedName(intent.title) : fileName.text.trim();
+                item.reader.startCreation([], params.folder, name, method, params.level, params.bytes,
+                    secret, params.solid, params.headers, "", intent);
+            }
+        }
+        password.text = "";
+    }
     readonly property real density: Theme.operationCreateDensity
     function unit(value: real): real {
         return value * density;
     }
     clientWidth: Theme.operationCreateWidth
     requestedHeight: Math.min(Theme.operationCreateClientHeight, Screen.desktopAvailableHeight - 60)
-    title: qsTrId("ui.fe189b616c1d")
+    title: root.converting ? root.conversionTitle : qsTrId("ui.fe189b616c1d")
     readonly property bool targetReady: Boolean(controller.creationTargetCheck.valid) && controller.creationTargetMatches(target.text)
     readonly property var formatChoices: ArchiveFormats.creationFormats
         .filter(choice => !choice.platforms || choice.platforms.includes(Qt.platform.os))
@@ -34,7 +81,9 @@ OperationWindow {
     readonly property int compressedMethod: selectedFormat.methodIds.find(id => id !== 0) || 0
     readonly property bool supportsPasswordAndVolumes: selectedFormat.encryption.length > 0 && selectedFormat.volumes.length > 0
     readonly property string formatExtension: selectedFormat.suffix
-    readonly property bool inputsValid: inputs.length > 0 && (selectedFormat.container !== "single-file" || (inputs.length === 1 && !inputs[0].directory))
+    readonly property bool inputsValid: converting ? sourcesReady &&
+        (selectedFormat.container !== "single-file" || conversionSources.every(item => item.intent.singleFile))
+        : inputs.length > 0 && (selectedFormat.container !== "single-file" || (inputs.length === 1 && !inputs[0].directory))
     property bool managingPresets: false
     property string presetError: ""
     readonly property var presets: AppSettings.creationPresets
@@ -146,6 +195,7 @@ OperationWindow {
             present();
             return;
         }
+        conversionSources = [];
         controller.clearCreationError();
         controller.invalidateCreationTarget();
         inputs = [];
@@ -189,8 +239,8 @@ OperationWindow {
                 OperationHeader {
                     Layout.fillWidth: true
                     source: Theme.dark ? "qrc:/xdzip/assets/dark/archive-add-large.png" : "qrc:/xdzip/assets/archive-add-large.png"
-                    title: qsTrId("ui.fe189b616c1d")
-                    subtitle: qsTrId("ui.24d107333a04")
+                    title: root.converting ? root.conversionTitle : qsTrId("ui.fe189b616c1d")
+                    subtitle: root.converting ? qsTrId("convert.subtitle") : qsTrId("ui.24d107333a04")
                 }
                 ColumnLayout {
                     objectName: "operationHeaderBody"
@@ -199,8 +249,55 @@ OperationWindow {
                     Layout.rightMargin: Theme.operationCreateContentInset
                     Layout.bottomMargin: 12
                     spacing: 10
+                    Rectangle {
+                        objectName: "conversionSummary"
+                        visible: root.converting
+                        Layout.fillWidth: true
+                        implicitHeight: sourceDetails.implicitHeight + 2 * Theme.operationCreateCardInset
+                        color: Theme.operationCard
+                        border.color: Theme.operationCardBorder
+                        radius: Theme.operationResultCardRadius
+                        ColumnLayout {
+                            id: sourceDetails
+                            anchors.fill: parent
+                            anchors.margins: Theme.operationCreateCardInset
+                            spacing: Theme.mainToolbarContentGap
+                            RowLayout {
+                                Layout.fillWidth: true
+                                UiIcon {
+                                    source: "qrc:/xdzip/assets/" + (Theme.dark ? "dark/" : "light/") + "archive.png"
+                                    Layout.preferredWidth: Theme.mainViewIconSize
+                                    Layout.preferredHeight: Theme.mainViewIconSize
+                                }
+                                Text {
+                                    Layout.fillWidth: true
+                                    textFormat: Text.PlainText
+                                    font.family: Theme.userDataFontFamily
+                                    font.pixelSize: Theme.operationCreateBodySize
+                                    font.bold: true
+                                    elide: Text.ElideMiddle
+                                    color: Theme.text
+                                    text: root.batch ? qsTrId("convert.batchCount").arg(root.conversionSources.length) :
+                                        root.converting ? root.conversionSources[0].intent.title : ""
+                                }
+                                CommandMenuTag {
+                                    visible: root.selection
+                                    text: root.selection ? qsTrId("convert.count").arg(root.conversionSources[0].intent.count) : ""
+                                }
+                            }
+                            Text {
+                                objectName: "conversionNotice"
+                                Layout.fillWidth: true
+                                wrapMode: Text.Wrap
+                                color: Theme.textSecondary
+                                font.pixelSize: Theme.operationCreateNoteSize
+                                text: qsTrId("convert.notice")
+                            }
+                        }
+                    }
                     ArchiveInputPanel {
                         id: inputPanel
+                        visible: !root.converting
                         objectName: "createInputPanel"
                         Layout.fillWidth: true
                         controller: root.controller
@@ -223,8 +320,19 @@ OperationWindow {
                                 font.bold: true
                                 color: Theme.text
                             }
+                            Text {
+                                Layout.fillWidth: true
+                                visible: root.batch
+                                wrapMode: Text.Wrap
+                                textFormat: Text.PlainText
+                                text: root.batch ? root.conversionSources.map(item => root.convertedName(item.intent.title)).join(", ") : ""
+                                font.family: Theme.userDataFontFamily
+                                color: Theme.text
+                                font.pixelSize: Theme.operationCreateBodySize
+                            }
                             OperationField {
                                 id: fileName
+                                visible: !root.batch
                                 objectName: "createName"
                                 onTextEdited: naming.currentIndex = 0
                                 font.family: Theme.userDataFontFamily
@@ -301,6 +409,7 @@ OperationWindow {
                                 }
                                 OperationSelect {
                                     id: presetChoice
+                                    visible: !root.converting
                                     objectName: "createPreset"
                                     Layout.fillWidth: true
                                     Layout.minimumWidth: 0
@@ -313,6 +422,7 @@ OperationWindow {
                                 }
                                 OperationButton {
                                     objectName: "createManagePresets"
+                                    visible: !root.converting
                                     text: root.managingPresets ? qsTrId("create.collapse") : qsTrId("create.manage")
                                     onClicked: root.managingPresets = !root.managingPresets
                                 }
@@ -448,6 +558,7 @@ OperationWindow {
                                 }
                                 Text {
                                     Layout.maximumWidth: root.optionLabelMaximumWidth
+                                    visible: !root.converting
                                     text: qsTrId("create.naming")
                                     wrapMode: Text.Wrap
                                     font.pixelSize: Theme.operationCreateBodySize
@@ -455,6 +566,7 @@ OperationWindow {
                                 }
                                 OperationSelect {
                                     id: naming
+                                    visible: !root.converting
                                     objectName: "createNaming"
                                     Layout.fillWidth: true
                                     density: root.density
@@ -465,6 +577,7 @@ OperationWindow {
                                 }
                                 Text {
                                     Layout.maximumWidth: root.optionLabelMaximumWidth
+                                    visible: !root.converting
                                     text: qsTrId("create.exclude")
                                     wrapMode: Text.Wrap
                                     font.pixelSize: Theme.operationCreateBodySize
@@ -472,6 +585,7 @@ OperationWindow {
                                 }
                                 OperationField {
                                     id: exclusions
+                                    visible: !root.converting
                                     objectName: "createExclusions"
                                     Layout.fillWidth: true
                                     density: root.density
@@ -542,8 +656,8 @@ OperationWindow {
                     }
                     Text {
                         Layout.fillWidth: true
-                        visible: root.controller.creationError.length > 0
-                        text: root.controller.creationError
+                        visible: root.controller.creationError.length > 0 || (root.converting && !root.sourcesReady && !root.controller.busy)
+                        text: root.controller.creationError || qsTrId("convert.unavailable")
                         font.family: Theme.userDataFontFamily
                         textFormat: Text.PlainText
                         wrapMode: Text.Wrap
@@ -565,14 +679,12 @@ OperationWindow {
             }
             OperationFooterButton {
                 objectName: "startCreate"
-                text: qsTrId("ui.e185d04bcc5f")
+                text: root.converting ? qsTrId("convert.start") : qsTrId("ui.e185d04bcc5f")
                 primary: true
                 enabled: root.inputsValid && root.validName && root.targetReady && root.optionsValid && !root.controller.busy
                 onClicked: {
                     const method = root.hasStoreMethod && (root.compressedMethod === 0 || level.currentIndex === 0) ? 0 : root.compressedMethod;
-                    root.submitting();
-                    root.controller.startCreation(root.inputs.map(item => item.path), target.text, fileName.text.trim(), method, root.levelValues[level.currentIndex], root.volumeBytes, root.supportsPasswordAndVolumes && usePassword.checked ? password.text : "", root.sevenZip && solid.checked, root.sevenZip && usePassword.checked && encryptHeader.checked, exclusions.text);
-                    password.text = "";
+                    root.submitArchive(method);
                 }
             }
         }

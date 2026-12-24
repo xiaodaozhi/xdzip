@@ -18,6 +18,15 @@ xdzip test sample.zip --json
 
 可从[格式支持表](../../../README.zh-CN.md#格式支持)选择创建后缀和选项。输出须放在输入树外，且上级目录已存在。`add` 仅用于符合条件的现有归档，`--into` 指定压缩包已有的目录，省略时添加到根目录。`test` 不写出解压文件，成功时由 `data.check_kind` 说明检查强度。详见[格式登记](../engineering/format-registry.md)与[完整性检查](../engineering/archive-checking.md)。
 
+## 转换格式或另存所选内容
+
+输出扩展名决定格式。可重复使用 `--member` 或 `--entry-id` 选择条目。使用 `--to` 时，一次可转换最多 32 个源文件，分别输出到已有目录。多个源文件只允许重名自动改名（默认 `rename`）或跳过（`skip`）。`--source-password-stdin` 读取源密码，`--encrypt --password-stdin` 读取输出密码，两者不能同时占用标准输入。
+
+```sh
+xdzip convert sample.zip docs.7z --member docs/ --solid --json
+xdzip convert sample.zip docs.7z --to tar.gz -C . --json
+```
+
 ## 列出、选择和解压
 
 继续在同一工作目录使用刚创建的归档。请选择新的目标位置，或明确如何处理同名文件。

@@ -22,6 +22,15 @@ Wählen Sie die Dateiendung und Optionen aus der [Formattabelle](../../../README
 
 <a name="xdzip-list-select-and-extract"></a>
 
+## Konvertieren oder Auswahl speichern
+
+Die Endung bestimmt das Format. Wiederholen Sie `--member` oder `--entry-id` für die Auswahl. `--to` konvertiert bis zu 32 Quellen getrennt in ein vorhandenes Verzeichnis. Mehrere Quellen erlauben nur `rename` (Standard) oder `skip`. Nutzen Sie entweder `--source-password-stdin` für die Quelle oder `--encrypt --password-stdin` für die Ausgabe.
+
+```sh
+xdzip convert sample.zip docs.7z --member docs/ --solid --json
+xdzip convert sample.zip docs.7z --to tar.gz -C . --json
+```
+
 ## Auflisten, auswählen und entpacken
 
 Verwenden Sie das obige Archiv im selben Arbeitsverzeichnis. Verwenden Sie einen neuen Zielordner oder wählen Sie ausdrücklich, wie vorhandene Dateien behandelt werden.

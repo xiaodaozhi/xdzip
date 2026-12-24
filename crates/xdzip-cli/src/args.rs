@@ -65,14 +65,17 @@ pub fn command(chinese: bool) -> Command {
             .arg(value("entry-id", "物理条目 ID / Physical entry ID").action(ArgAction::Append).value_parser(clap::value_parser!(u64)))
             .arg(conflict().default_value("rename")).arg(flag("password-stdin", "从标准输入读取密码 / Read password from stdin"))
             .arg(flag("allow-high-ratio", "允许高压缩比，保留硬限制 / Allow high ratios within hard limits")))
-        .subcommand(Command::new("create").visible_alias("c").about("创建压缩包 / Create an archive").arg(archive()).arg(inputs()).arg(conflict())
-            .arg(value("level", "压缩级别 / Compression level").value_parser(["store", "fast", "normal", "best"]).default_value("normal"))
-            .arg(flag("encrypt", "加密文件内容 / Encrypt contents"))
-            .arg(flag("encrypt-names", "7z 文件名加密 / Encrypt 7z filenames").requires("encrypt"))
-            .arg(flag("solid", "7z 固实压缩 / Solid 7z archive"))
-            .arg(flag("password-stdin", "从标准输入读取密码 / Read password from stdin").requires("encrypt"))
-            .arg(value("exclude", "排除名称或压缩包中的路径，可重复 / Exclude a name or archive path glob, repeatable").action(ArgAction::Append))
-            .arg(value("volume-size", "分卷字节数，可用 KiB/MiB/GiB / Volume size")))
+        .subcommand(output_options(Command::new("create").visible_alias("c").about("创建压缩包 / Create an archive").arg(archive()).arg(inputs()).arg(conflict())
+            .arg(value("exclude", "排除名称或压缩包中的路径，可重复 / Exclude a name or archive path glob, repeatable").action(ArgAction::Append))))
+        .subcommand(output_options(Command::new("convert").about("转换压缩包格式或另存选中内容 / Convert archives or save selected entries")
+            .arg(archive()).arg(Arg::new("paths").num_args(0..).help("输出文件，或使用 --to 时的其他源文件 / Output file, or more sources with --to"))
+            .arg(value("to", "批量转换的目标扩展名，例如 7z / Batch output extension, for example 7z"))
+            .arg(value("directory","输出目录 / Output directory").short('C').requires("to"))
+            .arg(value("member","选中的文件或目录路径，可重复 / Exact file or directory path, repeatable").action(ArgAction::Append))
+            .arg(value("entry-id","物理条目 ID / Physical entry ID").action(ArgAction::Append).value_parser(clap::value_parser!(u64)))
+            .arg(flag("source-password-stdin","从标准输入读取源密码 / Read the source password from stdin").conflicts_with("password-stdin"))
+            .arg(flag("allow-high-ratio","允许高压缩比，保留硬限制 / Allow high ratios within hard limits"))
+            .arg(filename_encoding()).arg(pea_keyfile()).arg(conflict().default_value("rename"))))
         .subcommand(Command::new("add").visible_alias("a").about("添加文件到普通压缩包 / Add files to an ordinary archive").arg(archive()).arg(inputs()).arg(conflict().help("兼容选项，添加时压缩包中的同名路径会被拒绝 / Compatibility option; adding an existing member path is rejected")).arg(value("into", "压缩包已有的目录 / Existing member directory").default_value("")))
         .subcommand(Command::new("test").visible_alias("t").about("测试压缩包 / Test an archive").arg(archive()).arg(filename_encoding()).arg(pea_keyfile()).arg(flag("password-stdin", "从标准输入读取密码 / Read password from stdin")))
         .subcommand(Command::new("gui").about("打开桌面版 / Open the desktop application").arg(Arg::new("archives").num_args(0..)))
@@ -89,8 +92,31 @@ pub fn command(chinese: bool) -> Command {
             .arg(value("proxy", "无凭据的 HTTP/SOCKS5 代理 / Credential-free proxy").conflicts_with("no-proxy"))
             .arg(flag("no-proxy", "直连 / Direct connection"))
             .arg(value("mirror", "HTTPS 镜像前缀 / HTTPS mirror prefix")))
-        .after_help(if chinese { "示例：\n  xdzip list archive.zip\n  xdzip extract archive.zip docs/ -C output\n  xdzip create backup.7z docs/ --level normal\n  xdzip add backup.zip notes.txt\n  xdzip test archive.zip --json\n  xdzip update --check" } else { "Examples:\n  xdzip list archive.zip\n  xdzip extract archive.zip docs/ -C output\n  xdzip create backup.7z docs/ --level normal\n  xdzip add backup.zip notes.txt\n  xdzip test archive.zip --json\n  xdzip update --check" });
+        .after_help(if chinese { "示例：\n  xdzip list archive.zip\n  xdzip extract archive.zip docs/ -C output\n  xdzip convert archive.zip backup.7z --member docs/\n  xdzip create backup.7z docs/ --level normal\n  xdzip add backup.zip notes.txt\n  xdzip test archive.zip --json\n  xdzip update --check" } else { "Examples:\n  xdzip list archive.zip\n  xdzip extract archive.zip docs/ -C output\n  xdzip convert archive.zip backup.7z --member docs/\n  xdzip create backup.7z docs/ --level normal\n  xdzip add backup.zip notes.txt\n  xdzip test archive.zip --json\n  xdzip update --check" });
     localize(command, chinese)
+}
+
+fn output_options(command: Command) -> Command {
+    command
+        .arg(
+            value("level", "压缩级别 / Compression level")
+                .value_parser(["store", "fast", "normal", "best"])
+                .default_value("normal"),
+        )
+        .arg(flag("encrypt", "加密文件内容 / Encrypt contents"))
+        .arg(flag("encrypt-names", "7z 文件名加密 / Encrypt 7z filenames").requires("encrypt"))
+        .arg(flag("solid", "7z 固实压缩 / Solid 7z archive"))
+        .arg(
+            flag(
+                "password-stdin",
+                "从标准输入读取密码 / Read password from stdin",
+            )
+            .requires("encrypt"),
+        )
+        .arg(value(
+            "volume-size",
+            "分卷字节数，可用 KiB/MiB/GiB / Volume size",
+        ))
 }
 
 fn localize(command: Command, chinese: bool) -> Command {

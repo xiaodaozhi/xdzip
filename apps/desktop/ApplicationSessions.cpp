@@ -760,6 +760,14 @@ ApplicationSessions::visibleTabs(QQuickWindow *window) const {
     });
     return result;
 }
+QVariantList ApplicationSessions::conversionControllers(QQuickWindow *window) const {
+    QVariantList result;
+    for (const auto *session : visibleTabs(window)) {
+        if (session->controller && session->controller->ready() && !session->retiring)
+            result.append(QVariant::fromValue(session->controller.data()));
+    }
+    return result;
+}
 void ApplicationSessions::refresh() {
     for (auto *window : windows()) {
         QVariantList tabs;
@@ -767,6 +775,7 @@ void ApplicationSessions::refresh() {
         for (const auto *session : visibleTabs(window))
             tabs.append(QVariantMap{{"id", session->id},
                                     {"title", session->controller->title()},
+                                    {"ready", session->controller->ready() && !session->retiring},
                                     {"selected", session->page == page}});
         if (window->property("sessionTabs").toList() != tabs)
             window->setProperty("sessionTabs", tabs);

@@ -22,6 +22,15 @@ xdzip test sample.zip --json
 
 <a name="xdzip-list-select-and-extract"></a>
 
+## 형식 변환 및 선택 항목 저장
+
+출력 확장자가 형식을 결정합니다. `--member` 또는 `--entry-id`를 반복해 항목을 선택합니다. `--to`는 기존 폴더에 최대 32개 원본을 각각 변환합니다. 여러 원본에는 기본값 `rename` 또는 `skip`만 사용할 수 있습니다. 입력용 `--source-password-stdin`과 출력용 `--encrypt --password-stdin`은 동시에 사용할 수 없습니다.
+
+```sh
+xdzip convert sample.zip docs.7z --member docs/ --solid --json
+xdzip convert sample.zip docs.7z --to tar.gz -C . --json
+```
+
 ## 목록 표시, 선택 및 압축 풀기
 
 같은 작업 디렉터리에서 위의 압축 파일을 계속 사용합니다. 새 대상을 사용하거나 기존 파일 처리 방법을 명시하세요.

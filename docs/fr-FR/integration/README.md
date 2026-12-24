@@ -22,6 +22,15 @@ Choisissez l’extension et les options de création dans le [tableau des format
 
 <a name="xdzip-list-select-and-extract"></a>
 
+## Convertir ou enregistrer une sélection
+
+Le suffixe détermine le format. Répétez `--member` ou `--entry-id` pour sélectionner des entrées. `--to` convertit séparément jusqu’à 32 sources dans un dossier existant. Seuls `rename` (par défaut) et `skip` sont admis pour plusieurs sources. Utilisez soit `--source-password-stdin` en entrée, soit `--encrypt --password-stdin` en sortie.
+
+```sh
+xdzip convert sample.zip docs.7z --member docs/ --solid --json
+xdzip convert sample.zip docs.7z --to tar.gz -C . --json
+```
+
 ## Lister, sélectionner et extraire
 
 Poursuivez avec l’archive créée ci-dessus, dans le même répertoire de travail. Utilisez une nouvelle destination ou choisissez explicitement le traitement des fichiers existants.

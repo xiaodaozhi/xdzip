@@ -13,6 +13,10 @@
 
 <a name="xdzip-add-replace-or-move-files"></a>
 
+## Convertir ou enregistrer une sélection
+
+Dans **Plus**, choisissez **Convertir une archive** ou convertissez les archives de la fenêtre ensemble. Pour certains fichiers ou dossiers, utilisez **Enregistrer la sélection en archive** dans le menu contextuel. Choisissez la destination, le format et la compression. Redéfinissez le mot de passe et le découpage si nécessaire. Les originaux et les dossiers vides sont conservés. Les commentaires, les droits et la précision des dates peuvent être perdus.
+
 ## Profils et exclusions
 
 Dans les options de compression, choisissez **Gérer**, entrez un nom et enregistrez le profil. Après redémarrage, vous pouvez le sélectionner, le modifier sous le même nom ou le supprimer. Il contient le format, le niveau, la taille des volumes, les options de chiffrement, la compression solide, la règle de nommage et les exclusions. Saisissez un nom ou utilisez celui du premier élément avec ou sans date. Ressaisissez le mot de passe à chaque fois. Les mots de passe, chemins sources, destinations et noms de sortie réels sont exclus du profil.

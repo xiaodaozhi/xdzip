@@ -559,11 +559,12 @@ impl<R: Seek> Seek for Source<R> {
     }
 }
 impl<R: Read + Seek> ReadSource for Source<R> {}
-struct VerifySink {
+struct VerifySink<'a> {
     bytes: u64,
     expected: u64,
+    original: Option<Box<dyn Read + 'a>>,
 }
-impl DecodedSink for VerifySink {
+impl DecodedSink for VerifySink<'_> {
     fn write_chunk(&mut self, bytes: &[u8]) -> Result<(), DecodeError> {
         self.bytes = self
             .bytes
@@ -571,6 +572,18 @@ impl DecodedSink for VerifySink {
             .ok_or(DecodeError::Integrity)?;
         if self.bytes > self.expected {
             return Err(DecodeError::Integrity);
+        }
+        if let Some(original) = &mut self.original {
+            let mut buffer = [0; 8192];
+            for chunk in bytes.chunks(buffer.len()) {
+                let part = &mut buffer[..chunk.len()];
+                original
+                    .read_exact(part)
+                    .map_err(|_| DecodeError::SourceIo)?;
+                if part != chunk {
+                    return Err(DecodeError::Integrity);
+                }
+            }
         }
         Ok(())
     }
@@ -581,6 +594,28 @@ impl ZipCodec {
         &self,
         reader: R,
         entries: &[EncodeEntry],
+        password: &str,
+        cancel: &Cancellation,
+    ) -> Result<(), EncodeError> {
+        self.verify_encrypted_records(reader, entries, None, password, cancel)
+    }
+
+    /// Also compare plaintext against the frozen input when converting an archive.
+    pub fn verify_encrypted_input<R: Read + Seek>(
+        &self,
+        reader: R,
+        input: &dyn EncodeInput,
+        password: &str,
+        cancel: &Cancellation,
+    ) -> Result<(), EncodeError> {
+        self.verify_encrypted_records(reader, input.entries(), Some(input), password, cancel)
+    }
+
+    fn verify_encrypted_records<R: Read + Seek>(
+        &self,
+        reader: R,
+        entries: &[EncodeEntry],
+        original: Option<&dyn EncodeInput>,
         password: &str,
         cancel: &Cancellation,
     ) -> Result<(), EncodeError> {
@@ -613,11 +648,15 @@ impl ZipCodec {
         let mut payload = self
             .open_payload(&mut source, &snapshot, cancel)
             .map_err(|error| decode_error(error, cancel))?;
-        for entry in &snapshot {
+        for (index, entry) in snapshot.iter().enumerate() {
             check(cancel)?;
             let mut sink = VerifySink {
                 bytes: 0,
                 expected: entry.size,
+                original: match original {
+                    Some(input) if !entry.directory => Some(input.open(index)?),
+                    _ => None,
+                },
             };
             payload
                 .decode_with_password(entry, &mut sink, cancel, Some(password))
@@ -693,6 +732,31 @@ mod tests {
             ],
         }
     }
+    #[test]
+    fn encrypted_conversion_checks_plaintext_even_with_matching_names_and_sizes() {
+        let mut input = inputs();
+        let mut output = Vec::new();
+        let cancel = Cancellation::default();
+        let password = "test-only";
+        ZipCodec
+            .encode(
+                &input,
+                &mut output,
+                settings("deflate", 6, Some(password)),
+                &cancel,
+                &mut |_| {},
+            )
+            .unwrap();
+        ZipCodec
+            .verify_encrypted_input(Cursor::new(&output), &input, password, &cancel)
+            .unwrap();
+        input.bodies[2][17] ^= 1;
+        assert_eq!(
+            ZipCodec.verify_encrypted_input(Cursor::new(output), &input, password, &cancel),
+            Err(EncodeError::Invalid)
+        );
+    }
+
     #[test]
     fn streaming_creation_store_deflate_and_aes_are_independently_readable() {
         let input = inputs();

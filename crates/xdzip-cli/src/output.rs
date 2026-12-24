@@ -115,7 +115,9 @@ impl Response {
                 .and_then(|_| writeln!(io::stdout().lock()))
         } else if self.exit != 0 {
             let mut stderr = io::stderr().lock();
-            let printed = if self.error_code.is_empty() {
+            let printed = if self.error_code.is_empty()
+                || (self.command == "convert" && self.data["results"].is_array())
+            {
                 writeln!(stderr, "{}", self.text)
             } else {
                 writeln!(

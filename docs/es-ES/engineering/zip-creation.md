@@ -18,6 +18,10 @@ La codificación escribe solo archivos privados de preparación y accede a la pr
 
 La ventana de conflicto de nombres mantiene su ancho lógico establecido y el pie compartido. Los títulos y textos de protección se ajustan al ancho del cuerpo disponible; las fuentes de accesibilidad no deben ampliar el ancho mínimo y causar recortes horizontales. Un cuerpo demasiado alto se desplaza mientras los botones de decisión siguen accesibles.
 
+## Convertir o guardar una selección
+
+La conversión fija la selección, rechaza enlaces y nombres ambiguos y decodifica entradas normales en intervalos limitados de un archivo temporal privado. Verifica el resultado antes de publicarlo. Las identidades protegen los originales, los volúmenes y los archivos contenedores. Cancelar antes de confirmar descarta los datos temporales y conserva los resultados anteriores.
+
 ## Ajustes y exclusiones
 
 Las reglas solo se aplican al crear y distinguen mayúsculas. Un nombre se busca a cualquier nivel y `/` al final limita la regla a carpetas. Las rutas empiezan por el nombre de la raíz seleccionada. `?` equivale a un carácter, `*` se limita al mismo nivel y `**` como componente abarca cero o más niveles. El análisis y la verificación usan las mismas reglas y omiten subárboles excluidos y carpetas vaciadas por el filtro. Hasta 64 reglas de 256 bytes UTF-8 cada una y 4096 bytes en total.

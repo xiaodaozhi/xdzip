@@ -18,6 +18,10 @@ Die Kodierung schreibt ausschließlich in private Staging-Dateien und erreicht d
 
 Das Namenskonfliktfenster behält seine festgelegte logische Breite und gemeinsame Fußleiste. Titel und Schutztexte umbrechen innerhalb der verfügbaren Inhaltsbreite; barrierefreie große Schrift darf die minimale Layoutbreite nicht vergrößern und horizontal abschneiden. Ein zu hoher Inhalt scrollt, während Entscheidungsbuttons erreichbar bleiben.
 
+## Konvertieren oder Auswahl speichern
+
+Die Konvertierung fixiert die Auswahl, lehnt Links und mehrdeutige Namen ab und dekodiert reguläre Einträge in begrenzte Bereiche einer privaten temporären Datei. Das Ergebnis wird vor der Veröffentlichung geprüft. Dateiidentitäten schützen Quellen, Teile und äußere Archive. Ein Abbruch vor dem Speichern verwirft temporäre Daten. Fertige Ergebnisse bleiben erhalten.
+
 ## Vorlagen und Ausschlüsse
 
 Eigene Regeln gelten nur beim Erstellen und beachten Groß- und Kleinschreibung. Namen gelten auf jeder Ebene, `/` am Ende nur für Ordner. Pfade beginnen mit dem gewählten Stammnamen. `?` steht für ein Zeichen, `*` bleibt auf einer Ebene und `**` als eigenes Segment erfasst null oder mehr Ebenen. Scan und erneute Prüfung verwenden dieselben Regeln und lassen ausgeschlossene Teilbäume sowie durch Filter geleerte Ordner aus. Maximal 64 Regeln mit je 256 UTF-8-Byte und insgesamt 4096 Byte.

@@ -24,6 +24,15 @@ xdzip test sample.zip --json
 
 <a name="xdzip-列出选择和解压"></a>
 
+## 轉換格式或另存選取的內容
+
+輸出副檔名決定格式。重複使用 `--member` 或 `--entry-id` 選取項目。`--to` 一次最多轉換 32 個來源，分別輸出至既有目錄。多個來源只允許自動重新命名（預設 `rename`）或略過（`skip`）。`--source-password-stdin` 讀取來源密碼，`--encrypt --password-stdin` 讀取輸出密碼，不能同時使用。
+
+```sh
+xdzip convert sample.zip docs.7z --member docs/ --solid --json
+xdzip convert sample.zip docs.7z --to tar.gz -C . --json
+```
+
 ## 列出、選擇和解壓
 
 繼續在同一工作目錄使用剛建立的歸檔。請選擇新的目標位置，或明確如何處理同名檔案。

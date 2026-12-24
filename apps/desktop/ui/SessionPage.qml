@@ -899,6 +899,12 @@ Item {
             enabled: root.contextAvailable && reader.selectedCount > 0
             onTriggered: reader.prepareExtraction(false)
         }
+        CommandMenuItem {
+            objectName: "contextConvertSelection"
+            text: qsTrId("convert.selection")
+            enabled: root.contextAvailable && reader.selectedCount > 0 && !reader.busy
+            onTriggered: createWindow.configureConversion([reader], false)
+        }
         CommandMenuSeparator { commandVisible: reader.canUpdateArchive }
         CommandMenuItem {
             objectName: "contextRenameEntry"
@@ -1020,6 +1026,9 @@ Item {
             onFilenameEncodingRequested: encoding => reader.changeFilenameEncoding(encoding)
             preserveActionAppearance: archiveCommentWindow.visible
             onArchiveCommentRequested: archiveCommentWindow.openForCurrentArchive()
+            canConvertBatch: root.sessionManager !== null && root.windowHost.sessionTabs.filter(tab => tab.ready).length > 1
+            onConvertRequested: batch => createWindow.configureConversion(
+                batch ? root.sessionManager.conversionControllers(root.windowHost) : [reader], true)
             canInspect: reader.ready && reader.browserQueryAvailable && reader.canPreflight
             canQuickExtract: reader.ready && reader.browserQueryAvailable && !reader.busy && !extractWindow.visible && (!reader.searchActive || reader.total > 0)
             canReveal: reader.ready

@@ -9,6 +9,7 @@ pub(super) enum Job {
     Export(extraction::Job),
     Extract(extraction::Job),
     Create(crate::creation::Job),
+    Convert(Box<(crate::creation::Job, extraction::Job)>),
     Check(crate::checking::Job),
 }
 impl Job {
@@ -19,6 +20,7 @@ impl Job {
             Self::Comment(j) => j.retained_bytes(),
             Self::Export(j) => j.retained_bytes(),
             Self::Extract(j) => j.retained_bytes(),
+            Self::Convert(j) => j.0.retained_bytes() + j.1.retained_bytes(),
             Self::Create(j) => j.retained_bytes(),
             Self::Check(j) => j.retained_bytes(),
         }
@@ -34,6 +36,7 @@ impl Job {
                 s
             }
             Self::Extract(j) => extraction::initial(j, id),
+            Self::Convert(j) => crate::creation::initial_conversion(&j.0, id),
             Self::Create(j) => crate::creation::initial(j, id),
             Self::Check(j) => crate::checking::initial(j, id),
         }
@@ -48,6 +51,9 @@ impl Job {
                 publish(s);
             }),
             Self::Extract(j) => extraction::run(j, id, control, publish),
+            Self::Convert(j) => {
+                crate::creation::run_with_input(j.0, Some(j.1), id, control, publish)
+            }
             Self::Create(j) => crate::creation::run(j, id, control, publish),
             Self::Check(j) => crate::checking::run(j, id, control, publish),
         }

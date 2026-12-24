@@ -18,6 +18,10 @@ Encoding writes only private staging files and enters the final conflict guard a
 
 The name-conflict window retains its established logical width and shared footer. Titles and protection text wrap within available body width; accessibility font sizes must not enlarge the layout minimum width and cause horizontal clipping. An overheight body scrolls while decision buttons remain reachable.
 
+## Convert or save a selection
+
+Conversion freezes the selection, rejects links and ambiguous names, and decodes ordinary entries into bounded ranges of a private staging file. The creation task verifies the new archive before publishing. Source file identities, including volumes and outer archives, are protected. Cancellation before commit discards staging. Earlier completed outputs in a batch remain.
+
 ## Presets and exclusions
 
 Only creation uses custom rules. Matching is case-sensitive. A name applies at any depth, a trailing `/` selects folders and paths start at the selected root name. `?` matches one character, `*` stays within one component and `**` spans zero or more components. Scanning and revalidation share the rules. Excluded subtrees and folders emptied by filtering are omitted. Up to 64 rules, 256 UTF-8 bytes each, 4096 bytes total.

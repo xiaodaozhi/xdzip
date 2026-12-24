@@ -13,6 +13,10 @@
 
 <a name="xdzip-add-replace-or-move-files"></a>
 
+## Convertir o guardar una selección
+
+En **Más**, elige **Convertir archivo** o convierte todos los archivos comprimidos de la ventana. Para una parte, selecciona los archivos o carpetas y elige **Guardar la selección como archivo** en el menú contextual. Define destino, formato, compresión y, si procede, una nueva contraseña y el tamaño de los volúmenes. Se conservan los originales y las carpetas vacías. Pueden perderse comentarios, permisos y precisión de las fechas.
+
 ## Ajustes y exclusiones
 
 En las opciones de compresión, elige **Gestionar**, escribe un nombre y guarda. Tras reiniciar puedes elegir el ajuste, actualizarlo con el mismo nombre o borrarlo. Incluye formato, nivel, tamaño de volumen, opciones de cifrado, compresión sólida, nombre automático y exclusiones. Elige un nombre manual o el del primer elemento con o sin fecha. Introduce la contraseña cada vez. No se guardan contraseñas, rutas de entrada, destinos ni nombres de salida concretos.

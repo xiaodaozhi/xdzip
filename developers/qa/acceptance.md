@@ -22,6 +22,10 @@ Check group-name collisions against old tails and occupied rename candidates for
 
 Check that a completed private TAR stage is indexed once before verifying its members in order. Verify that a changed ZIP end record invalidates the two-pass index and that CFB storage paths retain sibling order at the entry and name limits.
 
+## Archive conversion and saving a selection
+
+Use owned archives with explicit empty folders, implicit parents and ordinary files. Check the More menu, the selection context menu and batch conversion in a tabbed window. Confirm the metadata and encryption notice, stable selection, independent results and retained sources. Run the CLI conversion checks against the built worker. Reopen ZIP and 7z outputs and compare bytes, names and directories, including encrypted split output. Verify skip, rename, protected input and cancellation before publication, with no partial output.
+
 ## Archive search and location
 
 Use the same owned archive with duplicate names on the desktop and in `find`. Compare physical IDs for wildcard and extension combinations, date and byte ranges, encryption, method, warning and exclusion filters. Check directory scope, saved filters, locating the second duplicate and returning to it, including an off-screen row. Verify that extracting matches skips directory expansion and honors targets and selection. Compare in-memory and disk query pages, select all across pages, cancel and reject stale selectors. Check keyboard access, menu proportions, translations and large text.

@@ -1,5 +1,5 @@
 //! Whole-archive creation: input capabilities, streaming codec, validation and one commit.
-use crate::extraction::{ConflictPolicy, Control, Prompt, Snapshot, Status};
+use crate::extraction::{self, ConflictPolicy, Control, Prompt, Snapshot, Status, conversion};
 use crate::formats::{codec, creation_format};
 use std::cell::Cell;
 use std::io::{self, Read, Write};
@@ -74,7 +74,10 @@ impl Options {
                 !s.is_empty() && s.len() <= 4096 && !s.contains('\0') && Path::new(s).is_absolute()
             })
             && self.inputs.iter().map(String::len).sum::<usize>() <= 4 * 1024 * 1024
-            && self.target.len() <= 4096
+            && self.valid_output()
+    }
+    pub(crate) fn valid_output(&self) -> bool {
+        self.target.len() <= 4096
             && self.target.len() + self.name.len() < 4096
             && Path::new(&self.target).is_absolute()
             && !self.target.contains('\0')
@@ -169,13 +172,23 @@ pub(crate) fn initial(job: &Job, id: u64) -> Snapshot {
         output_parts: 0,
     }
 }
-struct Sources<'a> {
-    tree: &'a InputTree,
+pub(crate) fn initial_conversion(job: &Job, id: u64) -> Snapshot {
+    let mut stats = initial(job, id);
+    stats.kind = extraction::TaskKind::Convert;
+    stats
+}
+
+enum Inputs {
+    Disk(Box<InputTree>),
+    Conversion(Box<conversion::Prepared>),
+}
+struct Sources {
+    tree: Inputs,
     entries: Vec<EncodeEntry>,
     error: Cell<Option<&'static str>>,
 }
 struct CheckedRead<'a> {
-    reader: xdzip_io::InputReader,
+    reader: Box<dyn Read + 'a>,
     error: &'a Cell<Option<&'static str>>,
 }
 impl Read for CheckedRead<'_> {
@@ -189,13 +202,44 @@ impl Read for CheckedRead<'_> {
         })
     }
 }
-impl EncodeInput for Sources<'_> {
+impl Sources {
+    fn validate(&self, stopped: &dyn Fn() -> bool) -> Result<(), &'static str> {
+        if stopped() {
+            return Err("cancelled");
+        }
+        match &self.tree {
+            Inputs::Disk(tree) => tree.validate(stopped).map_err(|e| e.code()),
+            Inputs::Conversion(input) => input.source.validate().map_err(|_| "source_changed"),
+        }
+    }
+    fn protected(&self, id: xdzip_io::FileIdentity) -> Result<bool, &'static str> {
+        match &self.tree {
+            Inputs::Disk(tree) => Ok(tree.contains_identity(id)),
+            Inputs::Conversion(input) => Ok(input
+                .source
+                .identities()
+                .map_err(|_| "source_changed")?
+                .contains(&id)),
+        }
+    }
+}
+impl EncodeInput for Sources {
     fn entries(&self) -> &[EncodeEntry] {
         &self.entries
     }
     fn open(&self, index: usize) -> Result<Box<dyn Read + '_>, EncodeError> {
-        let reader = self.tree.open(index).map_err(|e| {
-            self.error.set(Some(e.code()));
+        let reader = match &self.tree {
+            Inputs::Disk(tree) => tree
+                .open(index)
+                .map(|file| Box::new(file) as Box<dyn Read>)
+                .map_err(|e| e.code()),
+            Inputs::Conversion(input) => input.open(
+                index,
+                self.entries.get(index).ok_or(EncodeError::Invalid)?.size,
+            ),
+        }
+        .map_err(|e| {
+            self.error.set(Some(e));
             EncodeError::Source
         })?;
         Ok(Box::new(CheckedRead {
@@ -277,7 +321,7 @@ struct VerifySink<'a> {
     bytes: u64,
     limit: u64,
     cancel: &'a Cancellation,
-    expected: Option<CheckedRead<'a>>,
+    expected: Option<Box<dyn Read + 'a>>,
 }
 impl DecodedSink for VerifySink<'_> {
     fn charge_skipped(&mut self, bytes: u64) -> Result<(), DecodeError> {
@@ -343,8 +387,22 @@ fn fresh_name(
     Err("resource_limit")
 }
 pub(crate) fn run(job: Job, id: u64, control: &Control, publish: &mut dyn FnMut(Snapshot)) {
+    run_with_input(job, None, id, control, publish);
+}
+
+pub(crate) fn run_with_input(
+    job: Job,
+    conversion: Option<extraction::Job>,
+    id: u64,
+    control: &Control,
+    publish: &mut dyn FnMut(Snapshot),
+) {
     let start = Instant::now();
-    let mut stats = initial(&job, id);
+    let mut stats = if conversion.is_some() {
+        initial_conversion(&job, id)
+    } else {
+        initial(&job, id)
+    };
     let mut workspace = None;
     let result = (|| -> Result<(), &'static str> {
         control.cancel.check().map_err(|_| "cancelled")?;
@@ -357,22 +415,55 @@ pub(crate) fn run(job: Job, id: u64, control: &Control, publish: &mut dyn FnMut(
         stats.leftovers = root.leftover_count() as u64;
         workspace = Some(root.workspace(id).map_err(OutputError::code)?);
         let w = workspace.as_mut().expect("workspace created");
-        let (excluded, identity) = w.input_exclusion();
-        let paths: Vec<_> = job.options.inputs.iter().map(PathBuf::from).collect();
         let stopped = || control.cancel.check().is_err();
         let format = creation_format(&job.options.name).ok_or("unsupported_feature")?;
-        let excluded = vec![(excluded, identity)];
-        let tree = InputTree::scan_selected_for_archive(
-            &paths,
-            job.input_selection.as_deref(),
-            excluded,
-            &stopped,
-            format.descriptor().container != "single-file",
-            job.options.exclusions.clone(),
-        )
-        .map_err(|e| e.code())?;
+        let (tree, entries) = if let Some(input) = conversion {
+            let (prepared, entries) = conversion::prepare(
+                input,
+                w.stage().map_err(OutputError::code)?,
+                format.descriptor().container == "single-file",
+                control,
+                &mut stats,
+                start,
+                publish,
+            )?;
+            (Inputs::Conversion(Box::new(prepared)), entries)
+        } else {
+            let (excluded, identity) = w.input_exclusion();
+            let paths: Vec<_> = job.options.inputs.iter().map(PathBuf::from).collect();
+            let excluded = vec![(excluded, identity)];
+            let tree = InputTree::scan_selected_for_archive(
+                &paths,
+                job.input_selection.as_deref(),
+                excluded,
+                &stopped,
+                format.descriptor().container != "single-file",
+                job.options.exclusions.clone(),
+            )
+            .map_err(|e| e.code())?;
+            let entries = tree
+                .entries()
+                .iter()
+                .map(|e| EncodeEntry {
+                    name: e.name.clone(),
+                    directory: e.directory,
+                    size: e.size,
+                    modified_unix: e
+                        .modified
+                        .duration_since(UNIX_EPOCH)
+                        .map(|d| d.as_secs().min(i64::MAX as u64) as i64)
+                        .unwrap_or(0),
+                })
+                .collect();
+            (Inputs::Disk(Box::new(tree)), entries)
+        };
+        let tree = Sources {
+            tree,
+            entries,
+            error: Cell::new(None),
+        };
         stats.files = tree.entries().iter().filter(|e| !e.directory).count() as u64;
-        stats.declared_bytes = tree.total_bytes();
+        stats.declared_bytes = tree.entries().iter().map(|e| e.size).sum();
         stats.total_known = true;
         // Store cannot make the data smaller. Reject a provably impossible
         // volume budget before reading potentially many gigabytes of inputs.
@@ -382,25 +473,6 @@ pub(crate) fn run(job: Job, id: u64, control: &Control, publish: &mut dyn FnMut(
         {
             return Err("resource_limit");
         }
-        let entries = tree
-            .entries()
-            .iter()
-            .map(|e| EncodeEntry {
-                name: e.name.clone(),
-                directory: e.directory,
-                size: e.size,
-                modified_unix: e
-                    .modified
-                    .duration_since(UNIX_EPOCH)
-                    .map(|d| d.as_secs().min(i64::MAX as u64) as i64)
-                    .unwrap_or(0),
-            })
-            .collect();
-        let sources = Sources {
-            tree: &tree,
-            entries,
-            error: Cell::new(None),
-        };
         let mut stage = w.stage().map_err(OutputError::code)?;
         let written = Cell::new(0);
         let extent = Cell::new(0);
@@ -426,7 +498,7 @@ pub(crate) fn run(job: Job, id: u64, control: &Control, publish: &mut dyn FnMut(
         };
         encoder
             .encode(
-                &sources,
+                &tree,
                 &mut Output {
                     stage: &mut stage,
                     bytes: &written,
@@ -457,7 +529,7 @@ pub(crate) fn run(job: Job, id: u64, control: &Control, publish: &mut dyn FnMut(
             )
             .map_err(|e| match e {
                 EncodeError::Cancelled => "cancelled",
-                EncodeError::Source => sources.error.get().unwrap_or("source_changed"),
+                EncodeError::Source => tree.error.get().unwrap_or("source_changed"),
                 EncodeError::Output => output_error
                     .get()
                     .map(OutputError::code)
@@ -474,7 +546,7 @@ pub(crate) fn run(job: Job, id: u64, control: &Control, publish: &mut dyn FnMut(
         }
         stats.written_bytes = written.get();
         stats.decoded_bytes = stats.declared_bytes;
-        tree.validate(&stopped).map_err(|e| e.code())?;
+        tree.validate(&stopped)?;
         stats.status = Status::Verifying;
         emit(&mut stats, start, publish);
         let verify_work = Cell::new(0u64);
@@ -485,20 +557,28 @@ pub(crate) fn run(job: Job, id: u64, control: &Control, publish: &mut dyn FnMut(
         if let Some(password) = &job.options.password
             && format == Format::Zip
         {
-            ZipCodec
-                .verify_encrypted(
+            if matches!(tree.tree, Inputs::Conversion(_)) {
+                ZipCodec.verify_encrypted_input(
                     &mut reader,
-                    &sources.entries,
+                    &tree,
                     password.expose(),
                     &control.cancel,
                 )
-                .map_err(|e| {
-                    if e == EncodeError::Cancelled {
-                        "cancelled"
-                    } else {
-                        "integrity_error"
-                    }
-                })?;
+            } else {
+                ZipCodec.verify_encrypted(
+                    &mut reader,
+                    &tree.entries,
+                    password.expose(),
+                    &control.cancel,
+                )
+            }
+            .map_err(|e| {
+                if e == EncodeError::Cancelled {
+                    "cancelled"
+                } else {
+                    "integrity_error"
+                }
+            })?;
         } else {
             {
                 let (rows, mut decoder) = codec(format)
@@ -565,23 +645,26 @@ pub(crate) fn run(job: Job, id: u64, control: &Control, publish: &mut dyn FnMut(
                         emit(&mut stats, start, publish);
                         last = Instant::now();
                     }
+                    let mut sink = VerifySink {
+                        work: &verify_work,
+                        bytes: 0,
+                        limit: input.size,
+                        cancel: &control.cancel,
+                        expected: if !input.directory
+                            && (format == Format::Iso || matches!(tree.tree, Inputs::Conversion(_)))
+                        {
+                            Some(
+                                tree.open(input_index)
+                                    .map_err(|_| tree.error.get().unwrap_or("source_io"))?,
+                            )
+                        } else {
+                            None
+                        },
+                    };
                     decoder
                         .decode_with_password(
                             row,
-                            &mut VerifySink {
-                                work: &verify_work,
-                                bytes: 0,
-                                limit: input.size,
-                                cancel: &control.cancel,
-                                expected: if format == Format::Iso && !input.directory {
-                                    Some(CheckedRead {
-                                        reader: tree.open(input_index).map_err(|e| e.code())?,
-                                        error: &sources.error,
-                                    })
-                                } else {
-                                    None
-                                },
-                            },
+                            &mut sink,
                             &control.cancel,
                             job.options.password.as_ref().map(Password::expose),
                         )
@@ -589,9 +672,12 @@ pub(crate) fn run(job: Job, id: u64, control: &Control, publish: &mut dyn FnMut(
                             if stopped() {
                                 "cancelled"
                             } else {
-                                sources.error.get().unwrap_or("integrity_error")
+                                tree.error.get().unwrap_or("integrity_error")
                             }
                         })?;
+                    if sink.bytes != input.size {
+                        return Err("integrity_error");
+                    }
                     if !input.directory {
                         stats.verified_files += 1;
                         stats.verified_bytes += input.size;
@@ -607,7 +693,7 @@ pub(crate) fn run(job: Job, id: u64, control: &Control, publish: &mut dyn FnMut(
             stats.verified_bytes = stats.declared_bytes;
         }
         drop(reader);
-        tree.validate(&stopped).map_err(|e| e.code())?;
+        tree.validate(&stopped)?;
         if job.options.volume_bytes != 0 {
             publish_volumes(
                 &job,
@@ -626,7 +712,7 @@ pub(crate) fn run(job: Job, id: u64, control: &Control, publish: &mut dyn FnMut(
         let mut path = PortablePath::parse(&job.options.name).ok_or("unsafe_name")?;
         let mut overwrite: Option<ExistingFile> = None;
         if let Some(existing) = root.existing(&path).map_err(OutputError::code)? {
-            let protected = tree.contains_identity(existing.version.identity);
+            let protected = tree.protected(existing.version.identity)?;
             let policy = if job.options.conflict == ConflictPolicy::Ask {
                 control.arm(1);
                 stats.status = Status::Waiting;
@@ -663,7 +749,7 @@ pub(crate) fn run(job: Job, id: u64, control: &Control, publish: &mut dyn FnMut(
                 ConflictPolicy::Ask => return Err("invalid_decision"),
             }
         }
-        tree.validate(&stopped).map_err(|e| e.code())?;
+        tree.validate(&stopped)?;
         stats.target = root
             .display_path()
             .join(path.display())
@@ -728,7 +814,7 @@ fn volume_paths(name: &str, count: usize) -> Result<Vec<PortablePath>, &'static 
 #[allow(clippy::too_many_arguments)]
 fn publish_volumes(
     job: &Job,
-    tree: &InputTree,
+    tree: &Sources,
     root: &Grant,
     workspace: &mut xdzip_io::Workspace,
     stage: &mut Stage,
@@ -829,8 +915,7 @@ fn publish_volumes(
         return Err("integrity_error");
     }
     drop(reader);
-    tree.validate(&|| control.cancel.check().is_err())
-        .map_err(|e| e.code())?;
+    tree.validate(&|| control.cancel.check().is_err())?;
     stats.target = root
         .display_path()
         .join(paths[0].display())

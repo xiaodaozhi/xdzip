@@ -22,6 +22,15 @@ xdzip test sample.zip --json
 
 <a name="xdzip-list-select-and-extract"></a>
 
+## 形式変換と選択項目の保存
+
+出力拡張子で形式を指定します。`--member` または `--entry-id` は複数回指定できます。`--to` は最大 32 件を既存のディレクトリに個別に変換します。複数入力では `rename`（既定）か `skip` を使用します。入力用の `--source-password-stdin` と出力用の `--encrypt --password-stdin` は併用できません。
+
+```sh
+xdzip convert sample.zip docs.7z --member docs/ --solid --json
+xdzip convert sample.zip docs.7z --to tar.gz -C . --json
+```
+
 ## 一覧表示、選択、展開
 
 同じ作業ディレクトリで先ほどのアーカイブを使用します。空の展開先を使うか、既存ファイルの扱いを明示的に選んでください。

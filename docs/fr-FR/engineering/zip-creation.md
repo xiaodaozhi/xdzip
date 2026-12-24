@@ -18,6 +18,10 @@ L'encodage écrit uniquement dans des fichiers privés de préparation et n'entr
 
 La fenêtre de conflit de noms conserve sa largeur logique établie et son pied de page partagé. Les titres et textes de protection se replient dans la largeur disponible ; les grandes polices d'accessibilité ne doivent pas augmenter la largeur minimale et provoquer une coupure horizontale. Un corps trop haut défile tandis que les boutons de décision restent accessibles.
 
+## Convertir ou enregistrer une sélection
+
+La conversion fige la sélection, refuse les liens et les noms ambigus et décode les entrées ordinaires dans des plages bornées d’un fichier temporaire privé. Le résultat est vérifié avant publication. Les identités protègent les sources, les volumes et les archives parentes. Une annulation avant validation écarte les données temporaires et conserve les résultats précédents.
+
 ## Profils et exclusions
 
 Ces règles s’appliquent uniquement à la création et respectent la casse. Un nom est recherché à tous les niveaux. Un `/` final limite la règle aux dossiers. Les chemins commencent par le nom de la racine choisie. `?` représente un caractère, `*` reste dans un niveau et `**` comme segment couvre zéro ou plusieurs niveaux. L’analyse et la vérification utilisent les mêmes règles et omettent les sous-arbres exclus et les dossiers vidés par le filtre. Maximum de 64 règles de 256 octets UTF-8 chacune, 4096 octets au total.

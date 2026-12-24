@@ -52,6 +52,7 @@ mod ffi {
         SaveArchiveComment,
         ReplaceEntryText,
         ExportEntryContent,
+        Convert,
     }
     struct MetadataLimits {
         entries: u64,
@@ -684,7 +685,7 @@ impl CommandClient {
                 session: command.session,
             },
             ffi::CommandKind::InspectInputs => Command::InspectInputs(command.inputs),
-            ffi::CommandKind::Create => {
+            ffi::CommandKind::Create | ffi::CommandKind::Convert => {
                 let Some(exclusions) = creation_exclusions(&command.exclusions) else {
                     return admission(Err(Rejection::Invalid));
                 };
@@ -693,22 +694,38 @@ impl CommandClient {
                 else {
                     return admission(Err(Rejection::Invalid));
                 };
-                Command::Create(
-                    xdzip_runtime::creation::Options {
-                        inputs: command.inputs,
-                        exclusions,
-                        target: command.path,
-                        name: command.text,
-                        method: command.method,
-                        level: command.level,
-                        conflict,
-                        volume_bytes: command.volume_bytes,
-                        solid: command.solid,
-                        encrypt_headers: command.encrypt_headers,
-                        password,
-                    },
-                    target_identity,
-                )
+                let output = xdzip_runtime::creation::Options {
+                    inputs: command.inputs,
+                    exclusions,
+                    target: command.path,
+                    name: command.text,
+                    method: command.method,
+                    level: command.level,
+                    conflict,
+                    volume_bytes: command.volume_bytes,
+                    solid: command.solid,
+                    encrypt_headers: command.encrypt_headers,
+                    password,
+                };
+                if command.kind == ffi::CommandKind::Convert {
+                    Command::Convert {
+                        session: command.session,
+                        selection: xdzip_runtime::extraction::Options {
+                            target: output.target.clone(),
+                            all: command.all,
+                            selected: command.selectors,
+                            directory: command.directory,
+                            create_folder: false,
+                            shell_layout: 0,
+                            conflict,
+                            allow_high_ratio: command.allow_high_ratio,
+                        },
+                        output,
+                        target_identity,
+                    }
+                } else {
+                    Command::Create(output, target_identity)
+                }
             }
             ffi::CommandKind::OpenNested | ffi::CommandKind::OpenNestedWithPassword => {
                 Command::OpenNested {

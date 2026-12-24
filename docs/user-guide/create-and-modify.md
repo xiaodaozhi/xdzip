@@ -9,6 +9,10 @@ English | [简体中文](../zh-CN/user-guide/create-and-modify.md) | [繁體中�
 3. ZIP and 7z offer encryption and split volumes where the selected options allow them. For a data disc image, select ISO. For a self-extracting ZIP, use the Windows x64 SFX profile. Start the operation and check the task result for the files actually saved. [Passwords and volumes](passwords-and-volumes.md)
 4. If you have to cancel or retry, check the result first. An archive being built is staged before the finished result is published.
 
+## Convert or save a selection
+
+In **More**, choose **Convert archive**, or convert the open archives in this window together. To save part of an archive, select files or folders and right-click **Save selection as archive**. Choose the destination, format and compression options. Set encryption and volumes again if needed. Each output is independent. Originals and empty folders are kept, but comments, permissions and time precision may be lost.
+
 ## Presets and exclusions
 
 In compression options, choose **Manage**, enter a preset name and save. Pick it again after restarting, update it by name or delete it. Presets store format, level, volume size, encryption options, solid mode, naming and exclusions. Choose a manual name, the first item’s name or that name with the date. Enter the password each time. Presets omit passwords, input and destination paths and the actual output name.

@@ -13,6 +13,10 @@
 
 <a name="xdzip-add-replace-or-move-files"></a>
 
+## Converter ou salvar a seleção
+
+Em **Mais**, escolha **Converter arquivo** ou converta juntos os arquivos compactados da janela. Para parte do conteúdo, selecione arquivos ou pastas e escolha **Salvar seleção como arquivo compactado** no menu de contexto. Defina destino, formato e compactação. Configure novamente a senha e os volumes se necessário. Os originais e as pastas vazias são mantidos. Comentários, permissões e precisão das datas podem ser perdidos.
+
 ## Perfis e exclusões
 
 Nas opções de compactação, escolha **Gerenciar**, digite um nome e salve. Depois de reiniciar, você pode selecionar o perfil, atualizá-lo pelo nome ou excluí-lo. Ele guarda formato, nível, tamanho do volume, opções de criptografia, compactação sólida, regra de nome e exclusões. Digite o nome ou use o primeiro item com ou sem data. Informe a senha a cada uso. Senhas, caminhos de entrada, destinos e nomes reais de saída não são salvos.

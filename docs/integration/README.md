@@ -18,6 +18,15 @@ xdzip test sample.zip --json
 
 Choose a creation suffix and options from the [format table](../../README.md#format-support). Keep the output outside the input tree and use an existing output parent. `add` requires an eligible existing archive. Use `--into` for an existing archive directory or omit it to add at the root. `test` produces no extracted files. Its `data.check_kind` indicates the strength of a successful check. [Format registry](../engineering/format-registry.md). See also [Integrity checks](../engineering/archive-checking.md)
 
+## Convert or save a selection
+
+Use the output suffix to select a format. Repeat `--member` or `--entry-id` to select entries. With `--to`, convert up to 32 sources to separate files. The directory must exist. Multiple sources allow only `rename` (default) or `skip`. Use `--source-password-stdin` for input or `--encrypt --password-stdin` for output. These cannot share stdin.
+
+```sh
+xdzip convert sample.zip docs.7z --member docs/ --solid --json
+xdzip convert sample.zip docs.7z --to tar.gz -C . --json
+```
+
 ## List, select and extract
 
 Continue with the archive above in the same working directory. Use a fresh destination or explicitly choose how to handle existing files.

@@ -13,6 +13,10 @@
 
 <a name="xdzip-add-replace-or-move-files"></a>
 
+## Konvertieren oder Auswahl speichern
+
+Wählen Sie im Menü **Mehr** die Option **Archiv konvertieren** oder konvertieren Sie die Archive im Fenster zusammen. Für einzelne Dateien oder Ordner wählen Sie im Kontextmenü **Auswahl als Archiv speichern**. Legen Sie Ziel, Format, Komprimierung, Passwort und Teilgröße neu fest. Originale und leere Ordner bleiben erhalten. Kommentare, Rechte und Zeitgenauigkeit können verloren gehen.
+
 ## Vorlagen und Ausschlüsse
 
 Wählen Sie in den Komprimierungsoptionen **Verwalten**, vergeben Sie einen Namen und speichern Sie die Vorlage. Nach einem Neustart können Sie sie auswählen, unter demselben Namen ändern oder löschen. Gespeichert werden Format, Stufe, Teilgröße, Verschlüsselungsoptionen, solide Komprimierung, Benennung und Ausschlüsse. Geben Sie einen Namen ein oder verwenden Sie den ersten Eintrag mit oder ohne Datum. Geben Sie das Passwort jedes Mal ein. Passwörter, Quellpfade, Zielordner und tatsächliche Dateinamen werden nicht gespeichert.

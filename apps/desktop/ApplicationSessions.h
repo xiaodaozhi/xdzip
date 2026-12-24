@@ -39,6 +39,7 @@ class ApplicationSessions final : public QObject {
     Q_INVOKABLE void cancelPendingOpen(const QString &id);
     Q_INVOKABLE void newSession();
     Q_INVOKABLE void activateId(const QString &id);
+    Q_INVOKABLE QVariantList conversionControllers(QQuickWindow *window) const;
     Q_INVOKABLE void moveTab(const QString &id, int targetIndex);
     Q_INVOKABLE void closeSession(const QString &id);
     Q_INVOKABLE void closeOtherSessions(const QString &id);

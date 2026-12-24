@@ -1599,10 +1599,34 @@ bool BrowserController::validCreationExclusions(const QString &text) const {
     return QString::fromUtf8(utf8) == text &&
            xdzip::reader::valid_creation_exclusions(rust::Str(utf8.constData(), utf8.size()));
 }
+void BrowserController::reportConversionUnavailable() {
+    m_toolbarError = qtTrId("convert.unavailable");
+    emit changed();
+}
+QVariantMap BrowserController::conversionSource(bool all) const {
+    if (!m_ready || m_busy || m_closing || !runtimeAvailable() || m_session.isEmpty() ||
+        (!all && !m_model.selectedCount()))
+        return {};
+    const auto selectors = all ? QStringList{} : m_model.selectedIds();
+    if (!all && selectors.isEmpty())
+        return {};
+    const auto single = all ? (m_archiveTotal == 1 ? 0 : -1) : m_model.singleSelectedRow();
+    const auto *row = single >= 0 ? m_model.rowAt(single) : nullptr;
+    return {{"session", m_session},
+            {"singleFile", row && !row->directory && row->physical},
+            {"title", m_title},
+            {"folder", QFileInfo(m_sourcePath).absolutePath()},
+            {"all", all},
+            {"count", all ? m_archiveTotal : m_model.selectedCount()},
+            {"directory", all ? QString{} : m_directory},
+            {"selectors", selectors}};
+}
+
 void BrowserController::startCreation(const QStringList &inputs, const QString &target,
                                       const QString &name, int method, int level,
                                       qulonglong volumeBytes, const QString &password, bool solid,
-                                      bool encryptHeaders, const QString &exclusions) {
+                                      bool encryptHeaders, const QString &exclusions,
+                                      const QVariantMap &conversion) {
     if (m_busy || !runtimeAvailable() || m_closing)
         return;
     const auto validText = [](const QString &value) {
@@ -1632,9 +1656,28 @@ void BrowserController::startCreation(const QStringList &inputs, const QString &
         return;
     }
     xdzip::reader::Command command{};
-    command.kind = xdzip::reader::CommandKind::Create;
+    const bool converting = !conversion.isEmpty();
+    if (converting) {
+        const auto selectors = conversion.value("selectors").toStringList();
+        command.all = conversion.value("all").toBool();
+        if (!m_ready || conversion.value("session").toString() != m_session ||
+            command.all != selectors.isEmpty() || !inputs.isEmpty() || !exclusions.isEmpty()) {
+            m_creationError = explain("stale_session");
+            emit extractionChanged();
+            return;
+        }
+        command.kind = xdzip::reader::CommandKind::Convert;
+        command.session = m_session.toULongLong();
+        command.directory = rust::String(conversion.value("directory").toString().toStdString());
+        for (const auto &selector : selectors)
+            command.selectors.push_back(rust::String(selector.toStdString()));
+        command.target_identity =
+            rust::String(conversion.value("identity").toString().toStdString());
+    } else {
+        command.kind = xdzip::reader::CommandKind::Create;
+    }
     command.path = rust::String(QDir::cleanPath(target).toStdString());
-    if (creationTargetMatches(target))
+    if (!converting && creationTargetMatches(target))
         command.target_identity =
             rust::String(m_creationTargetCheck.value("identity").toString().toStdString());
     command.text = rust::String(name.toStdString());
@@ -1648,7 +1691,8 @@ void BrowserController::startCreation(const QStringList &inputs, const QString &
     command.encrypt_headers = encryptHeaders;
     command.exclusions = rust::String(exclusions.toStdString());
     command.password = rust::String(password.toUtf8().toStdString());
-    command.conflict = 0;
+    // A batch must not replace another tab's source, including aliases and volume sets.
+    command.conflict = conversion.value("batch").toBool() ? 2 : 0;
     m_creationError.clear();
     submit(std::move(command));
 }
@@ -2313,6 +2357,7 @@ BrowserController::RequestKind BrowserController::requestKind(xdzip::reader::Com
     case CommandKind::Extract:
     case CommandKind::OpenEntry:
         return RequestKind::Extraction;
+    case CommandKind::Convert:
     case CommandKind::Create:
         return RequestKind::Creation;
     case CommandKind::Update:

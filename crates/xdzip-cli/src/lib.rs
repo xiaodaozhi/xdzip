@@ -130,6 +130,284 @@ fn extraction_target(path: &Path) -> Result<xdzip_io::ExtractionTarget> {
     Ok(target)
 }
 
+fn output_options(
+    archive: &Path,
+    matches: &ArgMatches,
+    interactive: bool,
+    chinese: bool,
+) -> Result<creation::Options> {
+    let password_stdin = matches.get_flag("password-stdin");
+    let name_lower = archive
+        .file_name()
+        .and_then(|s| s.to_str())
+        .ok_or("invalid_archive_name")?
+        .to_lowercase();
+    let format = xdzip_codec_api::registry::creation_format(&name_lower)
+        .ok_or_else(|| Failure::usage("unsupported_format"))?;
+    let seven = format == xdzip_codec_api::Format::SevenZip;
+    if xdzip_codec_api::registry::is_sfx_creation(&name_lower)
+        && (matches.get_flag("encrypt") || matches.get_one::<String>("volume-size").is_some())
+    {
+        return Err(Failure::usage("unsupported_options"));
+    }
+    let tar = format == xdzip_codec_api::Format::Tar;
+    let declaration = format.descriptor();
+    let stored = declaration.creation_method(0).is_some();
+    let zero_level = declaration.creation_levels.contains(&0);
+    if (matches.get_flag("solid") || matches.get_flag("encrypt-names")) && !seven {
+        return Err(Failure::usage("unsupported_options"));
+    }
+    if (format.descriptor().write_encryption.is_empty() && matches.get_flag("encrypt"))
+        || (format.descriptor().write_volumes.is_empty()
+            && matches.get_one::<String>("volume-size").is_some())
+    {
+        return Err(Failure::usage("unsupported_options"));
+    }
+    let mut password = None;
+    if matches.get_flag("encrypt") {
+        let mut secret = terminal::password(password_stdin, interactive, chinese)?;
+        if !password_stdin {
+            let second = terminal::line(
+                if chinese {
+                    "再次输入密码："
+                } else {
+                    "Confirm password: "
+                },
+                true,
+                128,
+            )?;
+            if *second != *secret {
+                return Err("password_mismatch".into());
+            }
+        }
+        password =
+            Some(creation::Password::new(std::mem::take(&mut *secret)).map_err(Failure::from)?);
+    }
+    let level = matches.get_one::<String>("level").unwrap().as_str();
+    if !stored && !zero_level && level == "store" {
+        return Err(Failure::usage("unsupported_options"));
+    }
+    let method = if tar || level == "store" && stored {
+        0
+    } else {
+        declaration
+            .write_methods
+            .iter()
+            .find_map(|name| declaration.creation_method_id(name).filter(|id| *id != 0))
+            .ok_or_else(|| Failure::usage("unsupported_options"))?
+    };
+    let numeric_level = if declaration.creation_levels == [0] {
+        if level != "store"
+            && matches.value_source("level") == Some(clap::parser::ValueSource::CommandLine)
+        {
+            return Err(Failure::usage("unsupported_options"));
+        }
+        0
+    } else {
+        match level {
+            "fast" => 1,
+            "best" => 9,
+            "store" if zero_level => 0,
+            _ => 6,
+        }
+    };
+    // Creation's existing-parent requirement is intentional; extraction
+    // alone creates its explicitly requested missing destination.
+    let target = archive.parent().ok_or("invalid_archive_name")?;
+    let filename = archive
+        .file_name()
+        .and_then(|s| s.to_str())
+        .ok_or("invalid_archive_name")?
+        .to_owned();
+    Ok(creation::Options {
+        inputs: Vec::new(),
+        exclusions: Default::default(),
+        target: path_text(target)?,
+        name: filename,
+        method,
+        level: numeric_level,
+        conflict: policy(matches),
+        volume_bytes: volume(matches.get_one::<String>("volume-size"))?,
+        solid: matches.get_flag("solid"),
+        encrypt_headers: matches.get_flag("encrypt-names"),
+        password,
+    })
+}
+
+fn convert(
+    matches: &ArgMatches,
+    interactive: bool,
+    chinese: bool,
+    first: PathBuf,
+) -> Result<Response> {
+    let rest = strings(matches, "paths");
+    let mut pairs = Vec::new();
+    if let Some(ext) = matches.get_one::<String>("to") {
+        let ext = ext.trim_start_matches('.');
+        if ext.is_empty()
+            || !ext.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'.')
+            || rest.len() >= 32
+        {
+            return Err(Failure::usage("invalid_options"));
+        }
+        let dest = matches
+            .get_one::<String>("directory")
+            .map(absolute)
+            .transpose()?;
+        for source in std::iter::once(Ok(first)).chain(rest.into_iter().map(absolute)) {
+            let source = source?;
+            let stem = source.file_stem().ok_or("invalid_archive_name")?;
+            let target = dest
+                .as_deref()
+                .or_else(|| source.parent())
+                .ok_or("invalid_archive_name")?
+                .join(format!("{}.{ext}", stem.to_str().ok_or("non_utf8_path")?));
+            pairs.push((source, target));
+        }
+    } else if let [out] = rest.as_slice() {
+        pairs.push((first, absolute(out)?));
+    } else {
+        return Err(Failure::usage("invalid_arguments"));
+    }
+    let members = strings(matches, "member");
+    let ids: Vec<u64> = matches
+        .get_many::<u64>("entry-id")
+        .map(|v| v.copied().collect())
+        .unwrap_or_default();
+    let batch = pairs.len() > 1;
+    if batch
+        && (!members.is_empty()
+            || !ids.is_empty()
+            || !matches!(
+                policy(matches),
+                ConflictPolicy::Rename | ConflictPolicy::Skip
+            ))
+    {
+        return Err(Failure::usage("unsupported_options"));
+    }
+    let settings = output_options(&pairs[0].1, matches, interactive, chinese)?;
+    let source_secret = if matches.get_flag("source-password-stdin") {
+        Some(terminal::password(true, interactive, chinese)?)
+    } else {
+        None
+    };
+    let mut outputs = Vec::new();
+    let mut result = Response::success("convert", serde_json::json!({}), String::new());
+    let warning = if chinese {
+        "转换仅保留普通文件和目录。注释、权限及时间精度可能丢失，原加密设置不会继承。"
+    } else {
+        "Only regular files and directories are converted. Comments, permissions and timestamp precision may be lost. Source encryption is not inherited."
+    };
+    result.warnings.push("metadata_may_change".into());
+    result.text.push_str(warning);
+    // A newly created output must never turn a missing later argument into an input.
+    let available: Vec<_> = pairs
+        .iter()
+        .map(|(path, _)| !batch || path.is_file())
+        .collect();
+    let mut completed = 0;
+    for ((source, destination), available) in pairs.into_iter().zip(available) {
+        let run = || -> Result<Response> {
+            if !available {
+                return Err("source_io".into());
+            }
+            let mut output = settings.clone();
+            output.name = destination
+                .file_name()
+                .and_then(|v| v.to_str())
+                .ok_or("invalid_archive_name")?
+                .to_owned();
+            let parent = destination.parent().ok_or("invalid_archive_name")?;
+            output.target = path_text(parent)?;
+            let target_identity = Some(
+                xdzip_io::Grant::for_selected_creation(parent)
+                    .map_err(xdzip_io::OutputError::code)?
+                    .identity(),
+            );
+            let mut runtime = runtime::Runtime::new(interactive, chinese, false)?;
+            runtime.secret = source_secret.clone();
+            if let Some(path) = matches.get_one::<PathBuf>("keyfile") {
+                runtime.pea_keyfile = Some(extraction::PeaKeyfile::open(path)?);
+            }
+            runtime.open(
+                path_text(&source)?,
+                matches
+                    .get_one::<String>("filename-encoding")
+                    .map(String::as_str),
+            )?;
+            let (selected, _) = runtime.select(members.clone(), ids.clone(), String::new())?;
+            let selection = extraction::Options {
+                target: output.target.clone(),
+                all: selected.is_empty(),
+                selected,
+                directory: String::new(),
+                create_folder: false,
+                shell_layout: 0,
+                conflict: output.conflict,
+                allow_high_ratio: matches.get_flag("allow-high-ratio"),
+            };
+            runtime.task(
+                "convert",
+                Command::Convert {
+                    session: runtime.session,
+                    selection,
+                    output,
+                    target_identity,
+                },
+            )
+        };
+        let response = match run() {
+            Ok(response) => response,
+            Err(e) if !batch => return Err(e),
+            Err(e) => Response::failure("convert", e),
+        };
+        result.text.push_str(&format!(
+            "\n{}  {}  {}",
+            source.display(),
+            response.data["output"].as_str().unwrap_or_default(),
+            if response.error_code.is_empty() {
+                &response.text
+            } else {
+                &response.error_code
+            }
+        ));
+        if !batch {
+            return Ok(Response {
+                text: result.text,
+                warnings: result
+                    .warnings
+                    .into_iter()
+                    .chain(response.warnings)
+                    .collect(),
+                ..response
+            });
+        }
+        let cancelled = response.exit == 130;
+        if response.exit != 0 {
+            result.exit = response.exit;
+            result.error_code = response.error_code.clone();
+        } else {
+            completed += 1;
+        }
+        outputs.push(serde_json::json!({"source":source,"result":response}));
+        if cancelled {
+            break;
+        }
+    }
+    if result.exit != 0 {
+        result.status = match (result.exit, completed) {
+            (130, _) => "cancelled",
+            (_, 0) => "failed",
+            _ => "partial",
+        }
+        .into();
+    }
+    result.summary =
+        serde_json::json!({"succeeded": completed, "failed": outputs.len() - completed});
+    result.data = serde_json::json!({"results":outputs});
+    Ok(result)
+}
+
 fn execute(name: &str, matches: &ArgMatches, interactive: bool, chinese: bool) -> Result<Response> {
     match name {
         "version" => {
@@ -149,6 +427,9 @@ fn execute(name: &str, matches: &ArgMatches, interactive: bool, chinese: bool) -
             .get_one::<String>("archive")
             .ok_or("invalid_options")?,
     )?;
+    if name == "convert" {
+        return convert(matches, interactive, chinese, archive);
+    }
     let password_stdin = matches
         .try_get_one::<bool>("password-stdin")
         .ok()
@@ -247,110 +528,18 @@ fn execute(name: &str, matches: &ArgMatches, interactive: bool, chinese: bool) -
                     .map(String::as_str),
             )
             .ok_or_else(|| Failure::usage("invalid_exclusion"))?;
-            let name_lower = archive
-                .file_name()
-                .and_then(|s| s.to_str())
-                .ok_or("invalid_archive_name")?
-                .to_lowercase();
-            let format = xdzip_codec_api::registry::creation_format(&name_lower)
-                .ok_or_else(|| Failure::usage("unsupported_format"))?;
-            let seven = format == xdzip_codec_api::Format::SevenZip;
-            if xdzip_codec_api::registry::is_sfx_creation(&name_lower)
-                && (matches.get_flag("encrypt")
-                    || matches.get_one::<String>("volume-size").is_some())
-            {
-                return Err(Failure::usage("unsupported_options"));
-            }
-            let tar = format == xdzip_codec_api::Format::Tar;
-            let declaration = format.descriptor();
-            let stored = declaration.creation_method(0).is_some();
-            let zero_level = declaration.creation_levels.contains(&0);
-            if (matches.get_flag("solid") || matches.get_flag("encrypt-names")) && !seven {
-                return Err(Failure::usage("unsupported_options"));
-            }
-            if (format.descriptor().write_encryption.is_empty() && matches.get_flag("encrypt"))
-                || (format.descriptor().write_volumes.is_empty()
-                    && matches.get_one::<String>("volume-size").is_some())
-            {
-                return Err(Failure::usage("unsupported_options"));
-            }
-            let mut password = None;
-            if matches.get_flag("encrypt") {
-                let mut secret = terminal::password(password_stdin, interactive, chinese)?;
-                if !password_stdin {
-                    let second = terminal::line(
-                        if chinese {
-                            "再次输入密码："
-                        } else {
-                            "Confirm password: "
-                        },
-                        true,
-                        128,
-                    )?;
-                    if *second != *secret {
-                        return Err("password_mismatch".into());
-                    }
-                }
-                password = Some(
-                    creation::Password::new(std::mem::take(&mut *secret)).map_err(Failure::from)?,
-                );
-            }
-            let level = matches.get_one::<String>("level").unwrap().as_str();
-            if !stored && !zero_level && level == "store" {
-                return Err(Failure::usage("unsupported_options"));
-            }
-            let method = if tar || level == "store" && stored {
-                0
-            } else {
-                declaration
-                    .write_methods
-                    .iter()
-                    .find_map(|name| declaration.creation_method_id(name).filter(|id| *id != 0))
-                    .ok_or_else(|| Failure::usage("unsupported_options"))?
-            };
-            let numeric_level = if declaration.creation_levels == [0] {
-                if level != "store"
-                    && matches.value_source("level") == Some(clap::parser::ValueSource::CommandLine)
-                {
-                    return Err(Failure::usage("unsupported_options"));
-                }
-                0
-            } else {
-                match level {
-                    "fast" => 1,
-                    "best" => 9,
-                    "store" if zero_level => 0,
-                    _ => 6,
-                }
-            };
             let inputs = strings(matches, "inputs")
                 .into_iter()
                 .map(|p| absolute(p).and_then(|p| path_text(&p)))
                 .collect::<Result<Vec<_>>>()?;
-            // Creation's existing-parent requirement is intentional; extraction
-            // alone creates its explicitly requested missing destination.
+            let mut output = output_options(&archive, matches, interactive, chinese)?;
+            output.inputs = inputs;
+            output.exclusions = exclusions;
             let target = archive.parent().ok_or("invalid_archive_name")?;
-            let filename = archive
-                .file_name()
-                .and_then(|s| s.to_str())
-                .ok_or("invalid_archive_name")?
-                .to_owned();
             runtime.task(
                 "create",
                 Command::Create(
-                    creation::Options {
-                        inputs,
-                        exclusions,
-                        target: path_text(target)?,
-                        name: filename,
-                        method,
-                        level: numeric_level,
-                        conflict: policy(matches),
-                        volume_bytes: volume(matches.get_one::<String>("volume-size"))?,
-                        solid: matches.get_flag("solid"),
-                        encrypt_headers: matches.get_flag("encrypt-names"),
-                        password,
-                    },
+                    output,
                     Some(
                         xdzip_io::Grant::for_selected_creation(target)
                             .map_err(xdzip_io::OutputError::code)?

@@ -78,6 +78,7 @@ Item {
         if (task.kind === "replace-text")
             return qsTrId("entryView.saving");
         const label = task.kind === "check" ? qsTrId("tasks.check")
+            : task.kind === "convert" ? qsTrId("convert.task")
             : task.kind === "move" ? qsTrId("move.task")
             : task.kind === "rename" ? qsTrId("entry.edit.renameTask")
             : task.kind === "delete" ? qsTrId("entry.edit.deleteTask")

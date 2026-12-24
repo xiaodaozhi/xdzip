@@ -256,6 +256,17 @@ pub enum Command {
         /// Previously confirmed object through a shell handoff, when applicable.
         target_identity: Option<TargetIdentity>,
     },
+    /// Create a new archive from an immutable selection in the current session.
+    Convert {
+        /// Session owning the entry identifiers.
+        session: u64,
+        /// Extraction selection and limits. No entries are published to this directory.
+        selection: crate::extraction::Options,
+        /// Output settings only. Disk inputs and exclusions must be empty.
+        output: crate::creation::Options,
+        /// Identity of the selected parent if the host already confirmed it.
+        target_identity: Option<TargetIdentity>,
+    },
     /// Queue a whole-archive creation independent of an open archive session.
     Create(crate::creation::Options, Option<TargetIdentity>),
     /// Read nonrecursive selection sizes for display, never creation authority.
@@ -283,6 +294,7 @@ impl Command {
             | Self::ReturnNested { from: session, .. }
             | Self::Browse { session, .. }
             | Self::Preflight { session, .. }
+            | Self::Convert { session, .. }
             | Self::Extract { session, .. }
             | Self::Check { session, .. }
             | Self::CheckTarget { session, .. }
@@ -348,6 +360,9 @@ impl Command {
             } => directory.len() + text.len(),
             Self::Preflight { selected, .. } => selected.len() * 8,
             Self::Extract { options, .. } => options.bytes(),
+            Self::Convert {
+                selection, output, ..
+            } => selection.bytes() + output.bytes(),
             Self::Create(options, _) => options.bytes(),
             Self::InspectInputs(paths) => paths
                 .iter()
@@ -463,6 +478,18 @@ impl Command {
             } => directory.len() <= 21 && text.len() <= 1024 && *sort <= 12,
             Self::Preflight { selected, .. } => !selected.is_empty() && selected.len() <= 128,
             Self::Extract { options, .. } => options.bounded(),
+            Self::Convert {
+                selection, output, ..
+            } => {
+                selection.bounded()
+                    && selection.all == selection.selected.is_empty()
+                    && !selection.create_folder
+                    && selection.shell_layout == 0
+                    && selection.target == output.target
+                    && output.inputs.is_empty()
+                    && output.exclusions.is_empty()
+                    && output.valid_output()
+            }
             Self::Create(options, _) => options.bounded(),
             Self::InspectInputs(paths) => {
                 !paths.is_empty()
@@ -1644,6 +1671,26 @@ fn execute(
                 job.target_identity = target_identity;
                 return shared
                     .enqueue_task(request, tasks::Job::Extract(job))
+                    .map(Payload::TaskAccepted);
+            }
+            Command::Convert {
+                session,
+                selection,
+                output,
+                target_identity,
+            } => {
+                let archive = archive
+                    .as_ref()
+                    .filter(|a| a.key().session.get() == session)
+                    .ok_or("stale_session")?;
+                let input = archive.extraction_job_with_names(selection, control, true)?;
+                let job = crate::creation::Job {
+                    options: output,
+                    target_identity,
+                    input_selection: None,
+                };
+                return shared
+                    .enqueue_task(request, tasks::Job::Convert(Box::new((job, input))))
                     .map(Payload::TaskAccepted);
             }
             Command::Create(options, target_identity) => {

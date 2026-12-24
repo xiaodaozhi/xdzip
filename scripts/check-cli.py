@@ -41,6 +41,59 @@ def check_creation_exclusions(work, invoke):
     assert result["error_code"] == "invalid_exclusion" and archive.read_bytes() == old
 
 
+def check_conversion(work, invoke):
+    root = work / "conversion"
+    root.mkdir()
+    source = root / "documents.zip"
+    with zipfile.ZipFile(source, "w") as archive:
+        archive.writestr("docs/empty/", b"")
+        archive.writestr("docs/文件.txt", b"selected\n")
+        archive.writestr("notes.txt", b"not selected")
+        archive.comment = b"original metadata"
+    original = source.read_bytes()
+    selected = root / "selected.7z"
+    response = invoke("convert", source, selected, "--member", "docs/", "--solid")
+    assert "metadata_may_change" in response["warnings"]
+    assert response["summary"]["verified_files"] == 1
+    restored = root / "restored.zip"
+    invoke("convert", selected, restored, "--level", "store")
+    with zipfile.ZipFile(restored) as archive:
+        assert set(archive.namelist()) == {"docs/", "docs/empty/", "docs/文件.txt"}
+        assert archive.read("docs/文件.txt") == b"selected\n"
+    prior = restored.read_bytes()
+    assert invoke("convert", source, restored, "--conflict", "skip")["summary"]["skipped_files"] == 1
+    assert restored.read_bytes() == prior
+    renamed = invoke("convert", source, restored, "--conflict", "rename")
+    assert Path(renamed["data"]["output"]) != restored and restored.read_bytes() == prior
+    blocked = invoke("convert", source, source, "--conflict", "overwrite", code=1)
+    assert blocked["error_code"] == "protected_source"
+    assert source.read_bytes() == original
+    response = invoke("convert", source, selected, "--to", "tar", "-C", root)
+    assert len(response["data"]["results"]) == 2
+    for stem in ("documents", "selected"):
+        with tarfile.open(root / (stem + ".tar")) as archive:
+            assert archive.getmember("docs/empty").isdir()
+            assert archive.extractfile("docs/文件.txt").read() == b"selected\n"
+            assert ("notes.txt" in archive.getnames()) == (stem == "documents")
+    missing = root / "absent.zip"
+    failed = invoke("convert", missing, root / "absent.7z", "--to", "tar", code=1)
+    assert failed["status"] == "failed" and failed["summary"]["failed"] == 2
+    mixed = invoke("convert", source, root / "documents.tar.gz", "--to", "tar.gz", code=1)
+    assert mixed["status"] == "partial" and mixed["summary"] == {"succeeded": 1, "failed": 1}
+    assert mixed["data"]["results"][1]["result"]["error_code"] == "source_io"
+    assert not (root / "documents.tar.tar.gz").exists()
+    secret = b"test-only-pass\n"
+    parts = invoke("convert", source, root / "secure.zip", "--encrypt", "--password-stdin",
+                   "--volume-size", "128", stdin=secret)
+    assert parts["summary"]["output_parts"] > 1
+    invoke("convert", root / "secure.zip.001", root / "roundtrip.zip",
+           "--source-password-stdin", stdin=secret)
+    with zipfile.ZipFile(root / "roundtrip.zip") as archive:
+        assert archive.read("notes.txt") == b"not selected"
+        assert archive.read("docs/文件.txt") == b"selected\n"
+    assert source.read_bytes() == original
+
+
 def check_desktop_worker(binary, worker, work, environment, source):
     """Exercise fixed deployment lookup without the ordinary worker overrides."""
     root=work/'desktop-worker-layout';root.mkdir()
@@ -188,6 +241,8 @@ def check(binary, worker, output, payload=None, install_fixture=False, default_w
         source = work/'输入 files';source.mkdir()
         check_creation_exclusions(work, invoke)
         record("creation_globs_nested_members_and_empty_input")
+        check_conversion(work, invoke)
+        record("conversion_selection_batch_conflicts_and_encrypted_volumes")
         (source/'你好.txt').write_bytes('归档内容\n'.encode())
         (source/'empty').mkdir()
         (source/'.DS_Store').write_bytes(b'ignored metadata')
