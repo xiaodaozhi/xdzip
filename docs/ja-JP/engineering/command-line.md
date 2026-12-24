@@ -14,6 +14,7 @@ CLI は独立した Rust ホストで、同じ `xdzip-runtime` を通して形�
 xdzip --help
 xdzip version
 xdzip list archive.zip --json
+xdzip find archive.zip "ext:txt,md -draft" --in docs --limit 20 --json
 xdzip extract archive.zip docs/ -C output
 xdzip extract archive.zip --entry-id 3 -C output
 xdzip create backup.7z docs/ --level normal
@@ -43,7 +44,9 @@ WinZip AES 項目では method は ZIP ヘッダーの方式 ID、effective_meth
 
 ## アーカイブの動作
 
-`list` は物理レコードを返し、重複を保持します。`extract` はスラッシュ区切りで、大文字小文字を区別した完全かつ正確な有効メンバーパスを受け付けます。ディレクトリーは再帰的に展開し、ルート以下の階層を保持します。重複パスには `ambiguous_member` を返します。`list` が返す 1 から始まる数値 ID を `--entry-id` で指定し、複数 ID にはフラグを繰り返します。明示されたパスや ID を解決できなければ、出力先ディレクトリーの作成前に失敗します。ワイルドカード、stdin からのアーカイブ読み取り、展開内容の stdout 出力は対応していません。
+`find` はデスクトップと同じ検索規則です。`--in` でフォルダー、`--offset` と `--limit` で結果ページを指定します。同名項目は `id` で区別します。`find` はワイルドカード、`extract` は正確なパスを使用します。 [詳細検索とクイックフィルター](../user-guide/browse.md)
+
+`list` は物理レコードを返し、重複を保持します。`extract` はスラッシュ区切りで、大文字小文字を区別した完全かつ正確な有効メンバーパスを受け付けます。ディレクトリーは再帰的に展開し、ルート以下の階層を保持します。重複パスには `ambiguous_member` を返します。`list` が返す 1 から始まる数値 ID を `--entry-id` で指定し、複数 ID にはフラグを繰り返します。明示されたパスや ID を解決できなければ、出力先ディレクトリーの作成前に失敗します。stdin からのアーカイブ読み取り、展開内容の stdout 出力は対応していません。
 
 `--limit` または `--offset` を指定するとページ分割します。オフセットは 0 から始まり、最大 1,000,000 です。`--limit` のみならオフセットは 0、`--offset` のみならリミットは 128 です。リミットの有効範囲は 1～4,096 です。JSON の `data` は `offset`、`total`、null になり得る `next_offset` を含みます。`summary.entries` は実際に返した行数です。通常の単一ファイル ZIP/ZIP64 は 100 万件をインデックスできますが、ページ分割しない一覧は合計 100,000 件を超えると拒否します。どちらもシリアライズした JSON 行と表示テキストを合わせて 16 MiB の予算を使います。超過時は部分行を返さず `resource_limit` を返します。ページ境界によって物理 ID は変わりません。[大規模アーカイブのインデックス](large-index.md)を参照してください。
 

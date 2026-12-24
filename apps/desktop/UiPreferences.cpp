@@ -149,6 +149,13 @@ UiPreferences::UiPreferences(QObject *parent)
         m_builtinImages = settings.value("desktop/imageOpenMode").toString() != "system";
         m_shellEnabled = settings.value("desktop/shellEnabled", true).toBool();
         m_trayEnabled = settings.value("desktop/trayEnabled", true).toBool();
+        for (const auto &filter : settings.value("search/saved").toStringList()) {
+            if (!filter.trimmed().isEmpty() && filter.size() <= 256 &&
+                !filter.contains(QChar::Null) && !m_savedSearches.contains(filter))
+                m_savedSearches.append(filter);
+            if (m_savedSearches.size() == 12)
+                break;
+        }
         m_recentEnabled = settings.value("privacy/recentEnabled", true).toBool();
         const auto proxyMode = settings.value("network/proxyMode", "system").toString();
         const auto proxyAddress = settings.value("network/proxyAddress").toString();
@@ -420,6 +427,24 @@ void UiPreferences::previewDensity(const QString &density) {
     m_density = density;
     emit appearanceChanged();
 }
+bool UiPreferences::setSearchSaved(const QString &text, bool saved) {
+    if (text.trimmed().isEmpty() || text.size() > 256 || text.contains(QChar::Null))
+        return false;
+    auto filters = m_savedSearches;
+    filters.removeAll(text);
+    if (saved) {
+        if (filters.size() >= 12)
+            return false;
+        filters.prepend(text);
+    }
+    if (!writeProfile(
+            [&filters](QSettings &settings) { settings.setValue("search/saved", filters); }))
+        return false;
+    m_savedSearches = filters;
+    emit savedSearchesChanged();
+    return true;
+}
+
 void UiPreferences::rememberArchive(const QString &path) {
     if (!m_recentEnabled || path.isEmpty() || path.contains(QChar::Null))
         return;

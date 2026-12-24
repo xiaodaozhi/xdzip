@@ -17942,6 +17942,232 @@ QtObject {
         QCOMPARE(controller.entries()->rowCount(), 0);
         QVERIFY(!controller.message().isEmpty());
     }
+    void metadataSearchAndMatchExtraction() {
+        BrowserController reader;
+        reader.openPath(QStringLiteral(XDZIP_FIXTURES "/normal.zip"));
+        QTRY_VERIFY(reader.ready() && !reader.busy());
+        const auto query = QStringLiteral(
+            "ext:txt,jpg size:5..6 date:2026-01-01 encrypted:no warning:no method:store");
+        reader.search(query);
+        QTRY_VERIFY(!reader.busy());
+        QCOMPARE(reader.total(), 2);
+        QCOMPARE(reader.m_model.rowAt(0)->id, QStringLiteral("3"));
+        QCOMPARE(reader.m_model.rowAt(1)->id, QStringLiteral("4"));
+        reader.selectAll(true);
+        QCOMPARE(reader.selectedCount(), 2);
+        reader.locateResult(1, "4");
+        QTRY_VERIFY(!reader.busy() && reader.canReturnToResults());
+        QCOMPARE(reader.detail().value("id").toString(), QStringLiteral("4"));
+        QCOMPARE(reader.selectedCount(), 1);
+        QVERIFY(!reader.searchActive());
+        reader.returnToResults();
+        QTRY_VERIFY(!reader.busy() && reader.searchActive());
+        QCOMPARE(reader.searchText(), query);
+        QCOMPARE(reader.detail().value("id").toString(), QStringLiteral("4"));
+        QCOMPARE(reader.m_model.singleSelectedRow(), 1);
+        reader.search("date:2025-02-29");
+        QTRY_VERIFY(!reader.busy());
+        QCOMPARE(reader.searchText(), query);
+        QVERIFY(!reader.toolbarError().isEmpty());
+        reader.search("* -notes.txt -empty.txt");
+        QTRY_VERIFY(!reader.busy());
+        QCOMPARE(reader.total(), 2);
+        QSignalSpy ready(&reader, &BrowserController::extractionReady);
+        reader.extractMatches();
+        QTRY_COMPARE(ready.size(), 1);
+        QCOMPARE(reader.m_extractionSelectors, QStringList{"2"});
+        QTemporaryDir target;
+        QVERIFY(target.isValid());
+        reader.checkTarget(target.path());
+        QTRY_VERIFY(!reader.busy());
+        QVERIFY(checkedTarget(&reader, target.path()));
+        reader.startExtraction(target.path(), false, false, 3, false, false);
+        QTRY_VERIFY(!reader.busy() && reader.activeTaskCount() == 0);
+        QFile note(target.filePath(QStringLiteral("旅行/说明.txt")));
+        QVERIFY(note.open(QIODevice::ReadOnly));
+        QCOMPARE(note.readAll().size(), 12);
+        QVERIFY(!QFile::exists(target.filePath("notes.txt")));
+        reader.search("type:dir");
+        QTRY_VERIFY(!reader.busy());
+        reader.extractMatches();
+        QTRY_VERIFY(!reader.busy() && !reader.toolbarError().isEmpty());
+        QCOMPARE(ready.size(), 1);
+        reader.search("");
+        QTRY_VERIFY(!reader.busy());
+        reader.enterDirectory(0);
+        QTRY_VERIFY(!reader.busy());
+        reader.search("*.txt");
+        QTRY_VERIFY(!reader.busy());
+        QCOMPARE(reader.total(), 1);
+        QCOMPARE(reader.m_model.rowAt(0)->id, QStringLiteral("2"));
+        reader.requestClose();
+        QTRY_VERIFY(reader.requestClose());
+    }
+
+    void quickExtractionRespectsSearchScope() {
+        QTemporaryDir temp;
+        QVERIFY(temp.isValid());
+        const auto archive = temp.filePath("ordinary.zip");
+        QVERIFY(QFile::copy(QStringLiteral(XDZIP_FIXTURES "/normal.zip"), archive));
+        BrowserController reader;
+        reader.m_directoryOpener = [](const QString &) { return true; };
+        reader.openPath(archive);
+        QTRY_VERIFY(reader.ready() && !reader.busy());
+        reader.search("*.txt size:5");
+        QTRY_VERIFY(!reader.busy() && reader.total() == 1);
+        reader.quickExtract("here");
+        const auto output = temp.filePath("notes.txt");
+        QTRY_VERIFY(QFileInfo::exists(output) && !reader.busy() && reader.activeTaskCount() == 0);
+        QFile file(output);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QCOMPARE(file.readAll(), QByteArray("first"));
+        QVERIFY(!QFileInfo::exists(temp.filePath("empty.txt")));
+        QVERIFY(!QFileInfo::exists(temp.filePath("旅行")));
+        reader.requestClose();
+        QTRY_VERIFY(reader.requestClose());
+    }
+
+    void pagedSearchLocationAndCancellation() {
+        BrowserController reader;
+        reader.openPath(QStringLiteral(XDZIP_M2_FIXTURE));
+        QTRY_VERIFY_WITH_TIMEOUT(reader.ready() && !reader.busy(), 30000);
+        reader.search("item-09*.txt method:store size:0");
+        QTRY_VERIFY_WITH_TIMEOUT(!reader.busy(), 30000);
+        QCOMPARE(reader.total(), 10000);
+        reader.selectAll(true);
+        QCOMPARE(reader.selectedCount(), 10000);
+        reader.locateResult(0, "90001");
+        QTRY_VERIFY_WITH_TIMEOUT(!reader.busy() && reader.canReturnToResults() &&
+                                     reader.detail().value("id").toString() == "90001",
+                                 30000);
+        QCOMPARE(reader.m_model.singleSelectedRow(), 90000);
+        reader.returnToResults();
+        QTRY_VERIFY_WITH_TIMEOUT(!reader.busy() && reader.searchActive(), 30000);
+        QCOMPARE(reader.m_model.singleSelectedRow(), 0);
+        QCOMPARE(reader.detail().value("id").toString(), QStringLiteral("90001"));
+        reader.search("*.txt");
+        reader.cancel();
+        reader.search("item-009999.*");
+        QTRY_VERIFY_WITH_TIMEOUT(!reader.busy(), 30000);
+        QCOMPARE(reader.total(), 1);
+        QCOMPARE(reader.m_model.rowAt(0)->id, QStringLiteral("10000"));
+        reader.requestClose();
+        QTRY_VERIFY(reader.requestClose());
+    }
+
+    void filterMenuAndResultNavigation() {
+        QTemporaryDir temp;
+        QVERIFY(temp.isValid());
+        test_environment::ScopedVariable pathOverride("XDZIP_SETTINGS_PATH",
+                                                      temp.filePath("settings.ini"));
+        QVERIFY(pathOverride.valid());
+        QQmlApplicationEngine engine;
+        engine.load(QUrl("qrc:/xdzip/ui/Browser.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        auto *reader = window->findChild<BrowserController *>();
+        QVERIFY(reader);
+        reader->openPath(QStringLiteral(XDZIP_FIXTURES "/normal.zip"));
+        QTRY_VERIFY(reader->ready() && !reader->busy());
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        auto *filter = findVisual(window->contentItem(), "archiveFilters");
+        auto *menu = window->findChild<QObject *>("archiveFilterMenu");
+        auto *input = findVisual(window->contentItem(), "archiveSearch");
+        QVERIFY(filter && menu && input);
+        auto openMenu = [&] {
+            QTest::mouseClick(
+                window, Qt::LeftButton, Qt::NoModifier,
+                filter->mapToScene(QPointF(filter->width() / 2, filter->height() / 2)).toPoint());
+            QTRY_VERIFY(menu->property("visible").toBool());
+        };
+        openMenu();
+        if (const auto audit = qEnvironmentVariable("XDZIP_SEARCH_AUDIT"); !audit.isEmpty())
+            QVERIFY(visual_audit::save(window, audit, "filters"));
+        auto *conditions = window->findChild<QObject *>("searchConditions");
+        QVERIFY(conditions);
+        QQuickItem *first = nullptr;
+        QVERIFY(QMetaObject::invokeMethod(menu, "itemAt", Q_RETURN_ARG(QQuickItem *, first),
+                                          Q_ARG(int, 0)));
+        QVERIFY(first && first->property("subMenu").value<QObject *>() == conditions);
+        QVERIFY(menu->setProperty("currentIndex", 0));
+        first->forceActiveFocus(Qt::TabFocusReason);
+        QTest::keyClick(window, Qt::Key_Right);
+        QTRY_VERIFY(conditions->property("visible").toBool());
+        QTest::keyClick(window, Qt::Key_Left);
+        QTRY_VERIFY(!conditions->property("visible").toBool());
+        auto *images = window->findChild<QQuickItem *>("filterImages");
+        QVERIFY(images && images->isEnabled());
+        QVERIFY(QMetaObject::invokeMethod(images, "click"));
+        QTRY_VERIFY(!reader->busy() && reader->searchActive());
+        QCOMPARE(reader->total(), 0);
+        QVERIFY(input->setProperty("text", "*.txt -notes* -empty*"));
+        input->forceActiveFocus();
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_VERIFY(!reader->busy() && reader->total() == 1);
+        const auto search = reader->searchText();
+        openMenu();
+        auto *save = window->findChild<QQuickItem *>("saveSearch");
+        QVERIFY(save && save->isEnabled());
+        QVERIFY(QMetaObject::invokeMethod(save, "click"));
+        QTRY_VERIFY(!menu->property("visible").toBool());
+        QCOMPARE(UiPreferences().savedSearches(), QStringList{search});
+        auto *saved = window->findChild<QObject *>("savedSearchMenu");
+        QVERIFY(saved);
+        QTRY_COMPARE(saved->property("count").toInt(), 1);
+        QQuickItem *choice = nullptr;
+        QVERIFY(QMetaObject::invokeMethod(saved, "itemAt", Q_RETURN_ARG(QQuickItem *, choice),
+                                          Q_ARG(int, 0)));
+        QVERIFY(choice && choice->property("text") == search);
+        reader->search("");
+        QTRY_VERIFY(!reader->busy() && reader->total() == 4);
+        openMenu();
+        const int subIndex = menu->property("count").toInt() - 1;
+        QQuickItem *savedRow = nullptr;
+        QVERIFY(QMetaObject::invokeMethod(menu, "itemAt", Q_RETURN_ARG(QQuickItem *, savedRow),
+                                          Q_ARG(int, subIndex)));
+        QVERIFY(savedRow && savedRow->property("subMenu").value<QObject *>() == saved);
+        QVERIFY(menu->setProperty("currentIndex", subIndex));
+        savedRow->forceActiveFocus(Qt::TabFocusReason);
+        QTest::keyClick(window, Qt::Key_Right);
+        QTRY_VERIFY(saved->property("opened").toBool() && choice->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(choice, "click"));
+        QTRY_VERIFY(!menu->property("visible").toBool() && !saved->property("visible").toBool());
+        QTRY_VERIFY(!reader->busy() && reader->total() == 1 && reader->searchText() == search);
+        QVERIFY(reader->canLocateResult(0));
+        auto *table = findVisual(window->contentItem(), "archiveTable");
+        QVERIFY(table && QMetaObject::invokeMethod(table, "forceLayout"));
+        QQuickItem *cell = nullptr;
+        QTRY_VERIFY((cell = findVisual(window->contentItem(), "entry-0-0")) && cell->isVisible() &&
+                    cell->property("entryId").toString() == "2" &&
+                    !cell->property("isDirectory").toBool());
+        QTest::mouseClick(window, Qt::RightButton, Qt::NoModifier,
+                          cell->mapToScene(QPointF(80, cell->height() / 2)).toPoint());
+        auto *context = window->findChild<QObject *>("browserEntryMenu");
+        QTRY_VERIFY(context && context->property("opened").toBool());
+        auto *locate = window->findChild<QQuickItem *>("contextLocateResult");
+        if (const auto audit = qEnvironmentVariable("XDZIP_SEARCH_AUDIT"); !audit.isEmpty())
+            QVERIFY(visual_audit::save(window, audit, "context"));
+        QTRY_VERIFY(locate && locate->isVisible() && locate->isEnabled());
+        QVERIFY(QMetaObject::invokeMethod(locate, "click"));
+        QTRY_VERIFY(!reader->busy() && reader->canReturnToResults());
+        QCOMPARE(reader->location(), QStringLiteral("旅行/"));
+        QCOMPARE(reader->detail().value("id").toString(), QStringLiteral("2"));
+        QVERIFY(input->property("text").toString().isEmpty());
+        QQuickItem *back = nullptr;
+        QTRY_VERIFY((back = findVisual(window->contentItem(), "breadcrumbSegment-0")) &&
+                    back->property("text").toString() == qtTrId("search.back"));
+        QVERIFY(QMetaObject::invokeMethod(back->parentItem(), "click"));
+        QTRY_VERIFY(!reader->busy() && reader->searchActive());
+        QCOMPARE(input->property("text").toString(), search);
+        QCOMPARE(reader->detail().value("id").toString(), QStringLiteral("2"));
+        openMenu();
+        QVERIFY(QMetaObject::invokeMethod(save, "click"));
+        QTRY_VERIFY(!menu->property("visible").toBool());
+        QVERIFY(UiPreferences().savedSearches().isEmpty());
+        reader->requestClose();
+        QTRY_VERIFY(reader->requestClose());
+    }
+
     void selectionSearchAndDirectoryNavigation() {
         BrowserController controller;
         controller.openPath(QStringLiteral(XDZIP_FIXTURES "/normal.zip"));

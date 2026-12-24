@@ -68,6 +68,8 @@ impl QueryRow {
 }
 /// A complete identity and bounded slice of one worker-owned result.
 pub struct QueryPage {
+    /// Zero-based position of the requested physical entry in a newly sorted result.
+    pub focus: Option<usize>,
     /// Stable across all batches of this query.
     pub key: QueryKey,
     /// Total presentation rows before transport slicing.
@@ -79,7 +81,7 @@ pub struct QueryPage {
 pub struct QueryRequest<'a> {
     /// Session-local directory ID, or root.
     pub directory: &'a str,
-    /// Literal archive-relative name search.
+    /// Archive-relative substring or metadata search.
     pub text: &'a str,
     /// Shared sort code.
     pub sort: u8,
@@ -191,6 +193,16 @@ impl Archive {
         request: QueryRequest<'_>,
         control: &Cancellation,
     ) -> Result<QueryPage, QueryError> {
+        self.query_with_focus(request, 0, control)
+    }
+
+    pub(crate) fn query_with_focus(
+        &mut self,
+        request: QueryRequest<'_>,
+        focus_entry: u64,
+        control: &Cancellation,
+    ) -> Result<QueryPage, QueryError> {
+        let mut focus = None;
         let QueryRequest {
             directory,
             text,
@@ -250,6 +262,28 @@ impl Archive {
                     None,
                 )
             };
+            if focus_entry != 0 {
+                // Resolve the exact physical token in the final order before replacing
+                // the old result. Names can be identical, even in the same directory.
+                if let Some(order) = &disk {
+                    for offset in (0..order.total).step_by(128) {
+                        control.check()?;
+                        if let Some(at) =
+                            order.page(offset)?.iter().position(|&id| id == focus_entry)
+                        {
+                            focus = Some(offset + at);
+                            break;
+                        }
+                    }
+                } else {
+                    focus = rows.iter().position(
+                        |row| matches!(row, RowRef::Physical(at) if *at as u64 + 1 == focus_entry),
+                    );
+                }
+                if focus.is_none() {
+                    return Err(QueryError::Stale);
+                }
+            }
             self.source.validate()?;
             control.check()?;
             self.cached_query = Some(QuerySnapshot {
@@ -384,6 +418,7 @@ impl Archive {
         }
         self.source.validate()?;
         Ok(QueryPage {
+            focus,
             key: cache.key,
             total,
             rows,
@@ -574,6 +609,40 @@ mod tests {
             .unwrap();
         assert_eq!(latest.total, 1);
         assert_ne!(latest.key, key);
+        let filter = "item-09*.txt ext:txt,png -item-099999.txt";
+        let filtered = archive
+            .query_with_focus(request(0, None, 3, filter), 90001, &control)
+            .unwrap();
+        assert_eq!(filtered.total, 9999);
+        assert_eq!(filtered.focus, Some(9998));
+        let saved = filtered.key;
+        let last = archive
+            .query_page(request(9998, Some(saved), 3, filter), &control)
+            .unwrap();
+        assert_eq!(last.rows[0].path(), "item-090000.txt");
+        let all = format!(
+            "q{}.{}.{}:0:9998",
+            saved.query.get(),
+            saved.generation.get(),
+            saved.revision.get()
+        );
+        let ids = archive.resolve_query_selectors(&[all], &control).unwrap();
+        assert_eq!(ids.len(), 9999);
+        assert!(ids.iter().any(|id| id == "90001"));
+        assert!(!ids.iter().any(|id| id == "100000"));
+        let stopped = Cancellation::default();
+        stopped.cancel();
+        assert!(matches!(
+            archive.query_page(request(0, None, 4, "*.txt"), &stopped),
+            Err(QueryError::Scan(ScanError::Cancelled))
+        ));
+        assert_eq!(
+            archive
+                .query_page(request(0, Some(saved), 3, filter), &control)
+                .unwrap()
+                .total,
+            9999
+        );
         assert!(matches!(
             archive.query_page(request(128, Some(key), 1, ""), &control),
             Err(QueryError::Stale)

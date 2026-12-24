@@ -15,6 +15,23 @@ Für einen einzelnen Vorgang wählen Sie im Kontextmenü der Datei **Öffnen mit
 
 Archive öffnen sich standardmäßig in Tabs. In den Einstellungen können Sie separate Fenster wählen. Ein gewöhnliches ZIP/ZIP64 in einer einzelnen Datei kann bis zu eine Million tatsächliche Einträge indizieren. Bei großen Indizes werden Zeilen nach Bedarf geladen. ZIP-Archive mit Index auf der Festplatte können das Entpacken ausgewählter Dateien unterstützen. Das Prüfen des gesamten Archivs und das Ändern bleiben deaktiviert. [Grenzen für große Archive](../engineering/large-index.md)
 
+## Suche und Schnellfilter
+
+Öffnen Sie den Pfeil neben der Lupe. Wählen Sie einen Filter oder **Bedingung hinzufügen**, bearbeiten Sie den markierten Wert und drücken Sie die Eingabetaste. Sie können 12 angewendete Filter lokal speichern. Zum Löschen den Filter anwenden und **Filter entfernen** wählen.
+
+Die Suche prüft Pfadteile im aktuellen Ordner und seinen Unterordnern ohne Beachtung der Großschreibung. `*` steht für beliebig viele Zeichen, `?` für eines. Muster mit `/` prüfen den ganzen Pfad. Trennen Sie Bedingungen mit Leerzeichen, setzen Sie Phrasen in Anführungszeichen und verwenden Sie `-` zum Ausschließen. `literal:` sucht wörtlich.
+
+```text
+ext:jpg,png size:>=1M -draft
+*.txt date:2025-01-01..2025-12-31
+type:file encrypted:yes -warning:yes
+method:store size:1K..10M
+```
+
+Größen sind ganze Bytes oder binäre `K`, `M`, `G`. Für Datumswerte zählt der angezeigte Tag. Grenzen sind eingeschlossen. Unbekannte Werte treffen nicht zu. `method:store` wählt die effektive Methode 0.
+
+Im Kontextmenü öffnet **Ordner öffnen** den übergeordneten Ordner. **Zurück zu Treffern** stellt Suche, Sortierung und die genaue Datei auch bei Namensgleichheit wieder her. Ohne Auswahl entpacken Schnellaktion und **Treffer entpacken** nur passende Dateien. Ordnertreffer fügen keine weiteren Dateien hinzu.
+
 ## Verschachtelte Archive durchsuchen
 
 Öffnen Sie ein unterstütztes Archiv per Doppelklick oder Eingabetaste im selben Tab. Über die Pfadleiste gelangen Sie zurück, mit Alt+↑ (unter macOS ⌘↑) eine Ebene höher. Sie können Dateien suchen, in der Vorschau ansehen und entpacken. Innere Archive sind schreibgeschützt. Über das Kontextmenü öffnen Sie eine Kopie im zugeordneten Programm.

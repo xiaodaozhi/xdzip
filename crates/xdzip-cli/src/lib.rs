@@ -172,6 +172,12 @@ fn execute(name: &str, matches: &ArgMatches, interactive: bool, chinese: bool) -
         }
     }
     match name {
+        "find" => runtime.find(
+            matches.get_one::<String>("query").unwrap(),
+            matches.get_one::<String>("in").unwrap(),
+            matches.get_one::<u64>("offset").copied(),
+            matches.get_one::<u64>("limit").copied(),
+        ),
         "list" => runtime.list(
             matches.get_one::<u64>("offset").copied(),
             matches.get_one::<u64>("limit").copied(),

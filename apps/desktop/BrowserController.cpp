@@ -131,7 +131,8 @@ bool ArchiveTableModel::isSelected(int row) const {
 }
 void ArchiveTableModel::selectOnly(int row) {
     const auto *item = rowAt(row);
-    if (!item)
+    // A worker-resolved physical ID can be outside the resident page.
+    if (!item && (!paged() || row < 0 || row >= rowCount()))
         return;
     if (paged()) {
         m_ranges.clear();
@@ -453,6 +454,8 @@ QString BrowserController::explain(const QString &code) {
     if (code.isEmpty())
         return {};
     const QHash<QString, QString> taskErrors = {
+        {"invalid_search", qtTrId("search.invalid")},
+        {"no_matching_files", qtTrId("search.noFiles")},
         {"comment_invalid", qtTrId("archive.comment.invalid")},
         {"comment_unchanged", qtTrId("archive.comment.unchanged")},
         {"move_same_directory", qtTrId("move.same")},
@@ -1019,6 +1022,7 @@ void BrowserController::activateEntry(const BrowserRow &item, EntryOpenMode mode
     start({});
 }
 void BrowserController::clearNestedState() {
+    m_returnSearch.reset();
     m_parents.clear();
     m_nestedFile.reset();
 }
@@ -1214,6 +1218,52 @@ void BrowserController::showRoot() {
     m_location.clear();
     start({});
 }
+bool BrowserController::canLocateResult(int row) const {
+    const auto *item = m_model.rowAt(row);
+    if (!searchActive() || !item || !item->physical || item->directory)
+        return false;
+    const auto end = item->path.lastIndexOf('/');
+    return end < 0 || m_directoryPaths.contains(item->path.left(end + 1));
+}
+
+void BrowserController::locateResult(int row, const QString &id) {
+    if (!canLocateResult(row) || m_model.rowAt(row)->id != id)
+        return;
+    const auto &path = m_model.rowAt(row)->path;
+    const auto parent = path.left(path.lastIndexOf('/') + 1);
+    positionSearch({m_directoryPaths.value(parent), parent, {}, m_sort}, id.toULongLong());
+}
+
+void BrowserController::returnToResults() {
+    if (canReturnToResults())
+        positionSearch(m_returnSearch->query, m_returnSearch->entry);
+}
+
+void BrowserController::positionSearch(const QueryState &criteria, quint64 entry) {
+    if (!entry || !m_ready || m_busy || m_closing || m_browsingDetached ||
+        archiveMutationPending() || m_generation == std::numeric_limits<quint64>::max())
+        return;
+    xdzip::reader::Command command{};
+    command.kind = xdzip::reader::CommandKind::Browse;
+    command.session = m_session.toULongLong();
+    command.directory = criteria.directory.toStdString();
+    command.text = criteria.search.toStdString();
+    command.sort = static_cast<std::uint8_t>(criteria.sort);
+    command.generation = ++m_generation;
+    command.focus_entry = entry;
+    Result result;
+    result.kind = RequestKind::Query;
+    result.criteria = criteria;
+    result.focusEntry = entry;
+    result.generation = command.generation;
+    clearContentPreview();
+    submitPrepared(std::move(command), std::move(result));
+}
+
+void BrowserController::extractMatches() {
+    prepareExtractionIntent(false, {}, std::nullopt, true);
+}
+
 void BrowserController::search(const QString &text) {
     if (archiveMutationPending())
         return;
@@ -1221,6 +1271,7 @@ void BrowserController::search(const QString &text) {
         m_result.isExtractionTask() || m_result.kind == RequestKind::CheckTarget ||
         text.toUtf8().size() > 1024)
         return;
+    m_toolbarError.clear();
     m_search = text;
     start({});
 }
@@ -1302,7 +1353,9 @@ void BrowserController::quickExtract(const QString &destination) {
             return;
         target = QStandardPaths::writableLocation(*location);
     }
-    prepareExtractionIntent(selectedCount() == 0, {}, QuickExtraction{target, createFolder});
+    const bool unselected = selectedCount() == 0;
+    prepareExtractionIntent(unselected && !searchActive(), {},
+                            QuickExtraction{target, createFolder}, unselected && searchActive());
 }
 bool BrowserController::openDirectory(const QString &directory) {
     return m_directoryOpener ? m_directoryOpener(directory) : openOutputDirectory(directory);
@@ -1365,11 +1418,22 @@ void BrowserController::revealArchiveLocation() {
     openFolder();
 }
 void BrowserController::prepareExtractionIntent(bool all, const QStringList &selectors,
-                                                std::optional<QuickExtraction> quick) {
-    if (!m_ready || m_busy || !runtimeAvailable())
+                                                std::optional<QuickExtraction> quick,
+                                                bool matches) {
+    if (!m_ready || m_busy || m_closing || !runtimeAvailable())
         return;
     m_toolbarError.clear();
-    m_extractionSelectors = selectors.isEmpty() ? m_model.selectedIds() : selectors;
+    if (matches) {
+        if (!searchActive() || m_total <= 0)
+            return;
+        m_extractionSelectors = {QStringLiteral("q%1.%2.%3:0:%4")
+                                     .arg(m_pageQuery)
+                                     .arg(m_pageGeneration)
+                                     .arg(m_pageRevision)
+                                     .arg(m_total - 1)};
+    } else {
+        m_extractionSelectors = selectors.isEmpty() ? m_model.selectedIds() : selectors;
+    }
     if (!all && m_extractionSelectors.isEmpty())
         return;
     m_extractionDirectory = selectors.isEmpty() ? m_directory : QString{};
@@ -1377,6 +1441,8 @@ void BrowserController::prepareExtractionIntent(bool all, const QStringList &sel
                             [](const QString &id) { return id.startsWith('q'); })) {
         xdzip::reader::Command command{};
         command.kind = xdzip::reader::CommandKind::FreezeSelection;
+        command.all =
+            matches; // Exclude directory hits from the frozen set to avoid recursive expansion.
         command.session = m_session.toULongLong();
         for (const auto &id : m_extractionSelectors)
             command.selectors.push_back(rust::String(id.toStdString()));
@@ -2545,6 +2611,13 @@ void BrowserController::receivePage(const xdzip::reader::Event &event) {
         return;
     }
     if (!m_result.query) {
+        if (m_result.focusEntry) {
+            if (!event.focus_row || event.focus_row > event.total) {
+                m_result.error = "stale_query";
+                return;
+            }
+            m_result.focusRow = static_cast<int>(event.focus_row - 1);
+        }
         m_result.query = event.query;
         m_result.revision = event.revision;
         m_result.rows.reserve(static_cast<qsizetype>(std::min<std::uint64_t>(event.total, 1024)));
@@ -2783,8 +2856,7 @@ void BrowserController::finishRequest(const xdzip::reader::Event &event) {
             presentExtractionIntent(false, quick);
         } else {
             m_message = explain(m_result.error);
-            if (m_result.quickExtraction)
-                m_toolbarError = m_message;
+            m_toolbarError = m_message;
             m_result = {};
             emit changed();
         }
@@ -2965,6 +3037,8 @@ void BrowserController::finishRequest(const xdzip::reader::Event &event) {
         if (!m_result.error.isEmpty() && m_ready && !m_result.replaceDirectories &&
             m_result.error != "source_changed" && m_result.error != "stale_session" &&
             m_result.error != "runtime_unavailable") {
+            if (m_result.error == "invalid_search" || m_result.focusEntry)
+                m_toolbarError = m_message;
             restoreQuery();
             m_result = {};
             emit changed();
@@ -3003,6 +3077,11 @@ void BrowserController::finishRequest(const xdzip::reader::Event &event) {
         m_sourceGroup = m_result.sourceGroup;
         if (m_result.replaceDirectories && m_result.kind == RequestKind::Open)
             emit archiveOpened(m_sourcePath);
+        const int focusRow = m_result.focusRow;
+        if (focusRow >= 0 && m_result.criteria.search.isEmpty())
+            m_returnSearch = SavedResult{m_committedQuery, m_result.focusEntry};
+        else if (!m_result.criteria.search.isEmpty() || m_result.replaceDirectories)
+            m_returnSearch.reset();
         m_committedQuery = m_result.criteria;
         restoreQuery();
         if (m_result.replaceDirectories)
@@ -3030,7 +3109,16 @@ void BrowserController::finishRequest(const xdzip::reader::Event &event) {
         m_detail.clear();
         m_total = m_ready ? m_result.total : 0;
         m_session = m_ready ? m_result.session : QString{};
+        const auto focusEntry = m_result.focusEntry;
         m_result = {};
+        if (focusRow >= 0) {
+            m_toolbarError.clear();
+            m_selectionAnchor = QString::number(focusEntry);
+            m_selectionAnchorRow = focusRow;
+            m_model.selectOnly(focusRow);
+            showRowDetail(focusRow);
+            emit searchPositioned(focusRow, m_search);
+        }
         if (restoreUpdatedLocation())
             return;
         m_archiveOperation.clear();

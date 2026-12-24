@@ -28,6 +28,7 @@ Verwenden Sie das obige Archiv im selben Arbeitsverzeichnis. Verwenden Sie einen
 
 ```sh
 xdzip list sample.zip --limit 2 --json
+xdzip find sample.zip "*.txt -draft" --limit 20 --json
 xdzip extract sample.zip docs/hello.txt -C output --conflict skip --json
 ```
 

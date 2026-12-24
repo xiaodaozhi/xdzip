@@ -14,6 +14,7 @@ Al crear un archivo o añadir entradas, `data.output` contiene la ruta final, in
 xdzip --help
 xdzip version
 xdzip list archive.zip --json
+xdzip find archive.zip "ext:txt,md -draft" --in docs --limit 20 --json
 xdzip extract archive.zip docs/ -C output
 xdzip extract archive.zip --entry-id 3 -C output
 xdzip create backup.7z docs/ --level normal
@@ -43,7 +44,9 @@ El progreso, los errores y las preguntas interactivas van a stderr. Las llamadas
 
 ## Comportamiento de archivos comprimidos
 
-`list` devuelve registros físicos y conserva duplicados. `extract` acepta rutas efectivas completas y exactas de miembros, sensibles a mayúsculas y con barras diagonales. Los directorios se expanden recursivamente y conservan la jerarquía bajo la raíz. Una ruta duplicada devuelve `ambiguous_member`. Pase el ID numérico de `list`, que comienza en 1, con `--entry-id`; repita la opción para varios ID. Las rutas o ID explícitos que no se resuelvan fallan antes de crear el directorio de destino. No se admiten comodines, leer un archivo comprimido de stdin ni escribir el contenido extraído en stdout.
+`find` usa las reglas de la aplicación. `--in` restringe la carpeta y `--offset` y `--limit` paginan los resultados. Usa `id` para duplicados. `find` admite comodines y `extract` requiere rutas exactas. [Búsqueda y filtros rápidos](../user-guide/browse.md)
+
+`list` devuelve registros físicos y conserva duplicados. `extract` acepta rutas efectivas completas y exactas de miembros, sensibles a mayúsculas y con barras diagonales. Los directorios se expanden recursivamente y conservan la jerarquía bajo la raíz. Una ruta duplicada devuelve `ambiguous_member`. Pase el ID numérico de `list`, que comienza en 1, con `--entry-id`; repita la opción para varios ID. Las rutas o ID explícitos que no se resuelvan fallan antes de crear el directorio de destino. No se admite leer un archivo comprimido de stdin ni escribir el contenido extraído en stdout.
 
 `--limit` o `--offset` habilitan la paginación. El desplazamiento empieza en cero y no puede superar 1 000 000. Con solo `--limit`, el desplazamiento es cero; con solo `--offset`, el límite es 128. Los límites válidos son 1–4 096. `data` de JSON contiene `offset`, `total` y `next_offset`, que puede ser null. `summary.entries` cuenta filas realmente devueltas. Un ZIP/ZIP64 ordinario de un solo archivo puede indexar un millón de entradas, pero la lista sin páginas rechaza más de 100 000. Ambos modos tienen un presupuesto de 16 MiB para filas JSON serializadas y texto renderizado. Si se supera, se devuelve `resource_limit` sin filas parciales. Las páginas no cambian los ID físicos. Véase [indexación de archivos grandes](large-index.md).
 

@@ -14,6 +14,7 @@ For a successful create or add, `data.output` is the final archive path, includi
 xdzip --help
 xdzip version
 xdzip list archive.zip --json
+xdzip find archive.zip "ext:txt,md -draft" --in docs --limit 20 --json
 xdzip extract archive.zip docs/ -C output
 xdzip extract archive.zip --entry-id 3 -C output
 xdzip create backup.7z docs/ --level normal
@@ -43,7 +44,9 @@ Progress, errors, and interactive prompts go to stderr. JSON, nonterminal, or `-
 
 ## Archive behavior
 
-`list` returns physical records and preserves duplicates. `extract` accepts full, exact and case-sensitive effective member paths using forward slashes. Directories expand recursively and retain hierarchy below the root. A duplicate path returns `ambiguous_member`. Pass the numeric ID returned by `list`, starting at 1, using `--entry-id`. Repeat the flag for multiple IDs. Explicit paths or IDs that cannot be resolved fail before destination directory creation. Wildcards, reading an archive from stdin and writing extracted contents to stdout are unsupported.
+`find` uses the desktop search rules. `--in` restricts the folder. `--offset` and `--limit` page through matches. Use `id` to select a duplicate. Wildcards apply to `find`, while `extract` takes exact paths. [Search and filter entries](../user-guide/browse.md)
+
+`list` returns physical records and preserves duplicates. `extract` accepts full, exact and case-sensitive effective member paths using forward slashes. Directories expand recursively and retain hierarchy below the root. A duplicate path returns `ambiguous_member`. Pass the numeric ID returned by `list`, starting at 1, using `--entry-id`. Repeat the flag for multiple IDs. Explicit paths or IDs that cannot be resolved fail before destination directory creation. Reading an archive from stdin and writing extracted contents to stdout are unsupported.
 
 Either `--limit` or `--offset` enables pagination. Offset starts at zero and must be at most 1,000,000. With `--limit` alone the offset is zero. With `--offset` alone the limit is 128. Valid limits are 1–4,096. JSON `data` includes `offset`, `total` and nullable `next_offset`. `summary.entries` counts rows actually returned. Ordinary single-file ZIP/ZIP64 can index a million entries, while unpaged listing rejects totals over 100,000. Both modes budget 16 MiB for serialized JSON rows plus rendered text. Exceeding a limit returns `resource_limit` without partial rows. Page boundaries do not change physical IDs. See [large archive indexing](large-index.md).
 

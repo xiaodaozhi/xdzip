@@ -15,6 +15,23 @@ Para escolher o modo apenas desta vez, clique com o botão direito no arquivo e 
 
 Por padrão, os arquivos compactados abrem em abas. Altere a configuração para abri-los em janelas separadas. Um ZIP/ZIP64 comum em arquivo único pode indexar até um milhão de registros físicos. Índices grandes carregam linhas sob demanda. Arquivos ZIP com índice em disco podem aceitar a extração de itens selecionados. A verificação do arquivo inteiro e as modificações ficam desativadas. [Limites de arquivos grandes](../engineering/large-index.md)
 
+## Busca e filtros rápidos
+
+Clique na seta ao lado da lupa para escolher um filtro ou **Adicionar condição**. Edite o valor selecionado e pressione Enter. Salve até 12 filtros aplicados no dispositivo. Para remover um deles, aplique-o e escolha **Remover este filtro**.
+
+A busca compara trechos do caminho na pasta atual e nas subpastas sem diferenciar maiúsculas. `*` corresponde a qualquer sequência e `?` a um caractere. Padrões com `/` comparam o caminho completo. Separe condições com espaços, use aspas para frases e `-` para excluir. `literal:` busca texto literal.
+
+```text
+ext:jpg,png size:>=1M -draft
+*.txt date:2025-01-01..2025-12-31
+type:file encrypted:yes -warning:yes
+method:store size:1K..10M
+```
+
+Use tamanhos em bytes inteiros ou unidades binárias `K`, `M`, `G`. Datas usam o dia exibido. Intervalos incluem os limites. Valores desconhecidos não correspondem ao critério associado. `method:store` seleciona o método efetivo 0.
+
+Clique com o botão direito e escolha **Abrir pasta do arquivo**. **Voltar aos resultados** restaura a busca, a ordenação e o arquivo exato mesmo com nomes repetidos. Sem seleção, a extração rápida e **Extrair resultados** processam apenas os arquivos correspondentes. Uma pasta encontrada não inclui seus descendentes.
+
 ## Explorar arquivos compactados aninhados
 
 Clique duas vezes em um arquivo compatível ou pressione Enter para abri-lo na mesma aba. Use a barra de caminho para voltar ou Alt+↑ (⌘↑ no macOS) para subir um nível. Você pode pesquisar, visualizar e extrair em cada nível. Os arquivos internos são somente leitura. O menu de contexto permite abrir uma cópia no aplicativo associado.

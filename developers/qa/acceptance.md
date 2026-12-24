@@ -14,6 +14,10 @@ Check group-name collisions against old tails and occupied rename candidates for
 
 Check that a completed private TAR stage is indexed once before verifying its members in order. Verify that a changed ZIP end record invalidates the two-pass index and that CFB storage paths retain sibling order at the entry and name limits.
 
+## Archive search and location
+
+Use the same owned archive with duplicate names on the desktop and in `find`. Compare physical IDs for wildcard and extension combinations, date and byte ranges, encryption, method, warning and exclusion filters. Check directory scope, saved filters, locating the second duplicate and returning to it, including an off-screen row. Verify that extracting matches skips directory expansion and honors targets and selection. Compare in-memory and disk query pages, select all across pages, cancel and reject stale selectors. Check keyboard access, menu proportions, translations and large text.
+
 ## Nested archive browsing
 
 Use an owned ZIP containing a TAR directory and another ZIP. Check list and grid activation, ancestor breadcrumbs, keyboard return, search, preview and actual extracted bytes. Verify read-only entries and comments, source protection, password cancellation and retry, invalid data, depth and aggregate size limits. A failed or abandoned open must leave the parent usable without launching an external application. Check recent-file history and close the tab during a pending operation.

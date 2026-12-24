@@ -202,6 +202,92 @@ impl Runtime {
         }
         Err("invalid_runtime_reply".into())
     }
+    pub fn find(
+        &mut self,
+        filter: &str,
+        scope: &str,
+        start: Option<u64>,
+        page_limit: Option<u64>,
+    ) -> Result<Response> {
+        use std::fmt::Write;
+        if filter.trim().is_empty() || filter.len() > 1024 {
+            return Err(Failure::usage("invalid_search"));
+        }
+        let (_, directory) = self.select(Vec::new(), Vec::new(), scope.to_owned())?;
+        let paged = start.is_some() || page_limit.is_some();
+        let start = start.unwrap_or(0);
+        let limit = page_limit.unwrap_or(if paged { 128 } else { 100_000 });
+        let mut entries = Vec::new();
+        let mut text = String::new();
+        let mut retained = 0usize;
+        let (mut query, mut generation, mut revision, mut offset) = (0, 0, 0, 0);
+        let total = loop {
+            let replies = self.call(Command::Browse {
+                session: self.session,
+                directory: directory.clone(),
+                text: filter.to_owned(),
+                sort: 0,
+                focus_entry: 0,
+                query,
+                generation,
+                revision,
+                offset,
+            })?;
+            let Some(Payload::Page {
+                key, rows, total, ..
+            }) = replies.into_iter().next()
+            else {
+                return Err("invalid_runtime_reply".into());
+            };
+            if !paged && total > limit {
+                return Err("resource_limit".into());
+            }
+            query = key.query.get();
+            generation = key.generation.get();
+            revision = key.revision.get();
+            if offset < start {
+                // A new result always starts at zero. Seek directly within its frozen order.
+                offset = start;
+                if offset >= total {
+                    break total;
+                }
+                continue;
+            }
+            if rows.is_empty() && offset < total {
+                return Err("invalid_runtime_reply".into());
+            }
+            for row in rows.into_iter().take(limit as usize - entries.len()) {
+                let size = row.size_known.then_some(row.size);
+                let _ = writeln!(
+                    text,
+                    "{:>6} {:>12} {}",
+                    row.id,
+                    size.map_or("?".into(), |v| v.to_string()),
+                    row.name
+                );
+                let value = json!({"id":row.id,"display_name":row.name,"size":size,
+                    "method":row.method,"modified_dos":row.modified_dos,"directory":row.directory,
+                    "encrypted":row.encrypted,"warning":row.warning});
+                retained += serde_json::to_vec(&value)?.len();
+                if retained + text.len() > 16 * 1024 * 1024 {
+                    return Err("resource_limit".into());
+                }
+                entries.push(value);
+                offset += 1;
+            }
+            if offset >= total || entries.len() as u64 >= limit {
+                break total;
+            }
+        };
+        let mut response = Response::success(
+            "find",
+            json!({"format":self.format,"offset":start,"total":total,
+            "next_offset":(offset<total).then_some(offset),"entries":entries}),
+            text.trim_end().into(),
+        );
+        response.summary = json!({"entries":entries.len()});
+        Ok(response)
+    }
     pub fn list(&mut self, start: Option<u64>, page_limit: Option<u64>) -> Result<Response> {
         let mut rows = vec![];
         let mut text = String::new();

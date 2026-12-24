@@ -14,6 +14,7 @@ Bei erfolgreichem Erstellen oder Hinzufügen enthält `data.output` den endgült
 xdzip --help
 xdzip version
 xdzip list archive.zip --json
+xdzip find archive.zip "ext:txt,md -draft" --in docs --limit 20 --json
 xdzip extract archive.zip docs/ -C output
 xdzip extract archive.zip --entry-id 3 -C output
 xdzip create backup.7z docs/ --level normal
@@ -43,7 +44,9 @@ Fortschritt, Fehler und interaktive Fragen gehen an stderr. JSON-Aufrufe, Aufruf
 
 ## Archivverhalten
 
-`list` gibt physische Datensätze zurück und behält Duplikate. `extract` akzeptiert vollständige, exakte und groß-/kleinschreibungssensitive effektive Mitgliedspfade mit Schrägstrichen. Verzeichnisse werden rekursiv erweitert und behalten die Hierarchie unter der Wurzel. Ein doppelter Pfad ergibt `ambiguous_member`. Mit `--entry-id` die von `list` gelieferte numerische ID ab 1 übergeben; für mehrere IDs den Schalter wiederholen. Nicht auflösbare ausdrückliche Pfade oder IDs schlagen vor Erstellung des Zielverzeichnisses fehl. Platzhalter, Archivlesen von stdin und Ausgabe extrahierter Inhalte an stdout werden nicht unterstützt.
+`find` verwendet die Regeln der Desktop-App. `--in` grenzt den Ordner ein, `--offset` und `--limit` blättern durch Treffer. Bei gleichen Namen hilft `id`. `find` erlaubt Platzhalter, `extract` erwartet genaue Pfade. [Suche und Schnellfilter](../user-guide/browse.md)
+
+`list` gibt physische Datensätze zurück und behält Duplikate. `extract` akzeptiert vollständige, exakte und groß-/kleinschreibungssensitive effektive Mitgliedspfade mit Schrägstrichen. Verzeichnisse werden rekursiv erweitert und behalten die Hierarchie unter der Wurzel. Ein doppelter Pfad ergibt `ambiguous_member`. Mit `--entry-id` die von `list` gelieferte numerische ID ab 1 übergeben; für mehrere IDs den Schalter wiederholen. Nicht auflösbare ausdrückliche Pfade oder IDs schlagen vor Erstellung des Zielverzeichnisses fehl. Archivlesen von stdin und Ausgabe extrahierter Inhalte an stdout werden nicht unterstützt.
 
 `--limit` oder `--offset` aktiviert Seitenaufteilung. Der Offset beginnt bei null und darf höchstens 1.000.000 sein. Bei nur `--limit` ist er null, bei nur `--offset` beträgt das Limit 128. Gültige Limits sind 1–4.096. JSON `data` enthält `offset`, `total` und `next_offset`, das null sein kann. `summary.entries` zählt tatsächlich zurückgegebene Zeilen. Ein gewöhnliches einteiliges ZIP/ZIP64 kann eine Million Einträge indexieren; eine Liste ohne Seiten lehnt mehr als 100.000 ab. Beide Modi haben ein Budget von 16 MiB für serialisierte JSON-Zeilen und gerenderten Text. Bei Überschreitung wird `resource_limit` ohne Teilzeilen zurückgegeben. Seitengrenzen ändern physische IDs nicht. Siehe [Indexierung großer Archive](large-index.md).
 

@@ -174,7 +174,7 @@ impl DiskIndex {
         let mut batch = Vec::new();
         let mut key_bytes = 0;
         let mut disk_bytes = 0;
-        let needle = text.to_lowercase();
+        let filter = crate::search::Search::parse(text)?;
         let mut virtuals: BTreeMap<&[u8], &Directory> = directories
             .iter()
             .filter(|d| parent(d.path.as_bytes()) == Some(prefix))
@@ -190,7 +190,15 @@ impl DiskIndex {
             } else {
                 name.starts_with(prefix)
                     && (prefix.is_empty() || name != prefix)
-                    && contains_folded_name(entry.display_name, &needle)
+                    && filter.matches(crate::search::Metadata {
+                        name: entry.display_name,
+                        directory: entry.directory(),
+                        size: (entry.flags & 4 != 0).then_some(entry.size),
+                        date: entry.modified_dos,
+                        method: entry.effective_method.unwrap_or(entry.method),
+                        encrypted: entry.flags & 8 != 0,
+                        warning: entry.flags & 32 != 0,
+                    })
             };
             if matches {
                 let key = SortRow::physical(entry, sort);
@@ -558,17 +566,6 @@ impl DiskRecord<'_> {
     }
 }
 
-fn contains_folded_name(name: &str, needle: &str) -> bool {
-    if name
-        .bytes()
-        .all(|byte| byte.is_ascii() && !byte.is_ascii_uppercase())
-    {
-        name.contains(needle)
-    } else {
-        name.to_lowercase().contains(needle)
-    }
-}
-
 fn read_field<'a>(record: &mut &'a [u8], max: usize) -> Result<&'a [u8], ScanError> {
     let (length, bytes) = record.split_first_chunk().ok_or(ScanError::Io)?;
     let len = u32::from_le_bytes(*length) as usize;
@@ -799,6 +796,19 @@ mod tests {
 
     #[test]
     fn borrowed_search_preserves_unicode_case_matching() {
+        let contains_folded_name = |name: &str, needle: &str| {
+            crate::search::Search::parse(needle)
+                .unwrap()
+                .matches(crate::search::Metadata {
+                    name,
+                    directory: false,
+                    size: None,
+                    date: 0,
+                    method: 0,
+                    encrypted: false,
+                    warning: false,
+                })
+        };
         for (name, needle, expected) in [
             ("item-000.txt", "item-000", true),
             ("ITEM-000.txt", "item-000", true),
@@ -829,7 +839,16 @@ mod tests {
         archive.disk = Some(builder.finish().unwrap());
         archive.rows = std::sync::Arc::new(Vec::new());
         for directory in ["", "d1"] {
-            for text in ["", "notes", "说明", "missing"] {
+            for text in [
+                "",
+                "notes",
+                "说明",
+                "missing",
+                "ext:txt,png -missing",
+                "*.txt size:>=0",
+                "encrypted:no warning:no",
+                "method:store",
+            ] {
                 for sort in 0..=12 {
                     let expected = memory
                         .listing_sorted(directory, text, 0, 128, sort, &control)

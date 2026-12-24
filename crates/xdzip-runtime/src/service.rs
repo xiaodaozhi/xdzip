@@ -67,6 +67,8 @@ pub enum Command {
         session: u64,
         /// Complete query identities and inclusive logical ranges.
         selectors: Vec<String>,
+        /// Do not turn a matching directory into an implicit recursive selection.
+        files_only: bool,
     },
     /// Decode a user-requested bounded content preview without writing files.
     Preview {
@@ -205,7 +207,9 @@ pub enum Command {
         session: u64,
         /// Physical directory EntryId or virtual d-prefixed node ID; empty means all records.
         directory: String,
-        /// Bounded literal name search.
+        /// Physical entry to locate after sorting, or zero.
+        focus_entry: u64,
+        /// Bounded name or metadata search.
         text: String,
         /// Offset within the immutable result.
         offset: u64,
@@ -585,6 +589,8 @@ pub enum Payload {
         total: u64,
         /// Complete physical record count, independent of the current directory.
         archive_total: u64,
+        /// One-based target position, zero when no location was requested.
+        focus_row: u64,
         /// Whole-source editing admission, independent of the displayed page.
         update_allowed: bool,
         /// Bit 0 encrypted, bit 1 split, bit 2 unsupported records.
@@ -1320,6 +1326,20 @@ fn execute(
         xdzip_codec_api::ScanError::WrongPassword => "wrong_password",
         xdzip_codec_api::ScanError::PasswordOrIntegrity => "password_or_integrity",
     };
+    let focus = match &command {
+        Command::Browse {
+            focus_entry,
+            text,
+            query,
+            ..
+        } => {
+            if *query == 0 && crate::search::Search::parse(text).is_err() {
+                return Err("invalid_search");
+            }
+            *focus_entry
+        }
+        _ => 0,
+    };
     let (session, directory, text, offset, sort, query, generation, revision, replace_navigation) =
         match command {
             Command::ArchiveComment { session } => {
@@ -1387,13 +1407,31 @@ fn execute(
                     )
                     .map(Payload::TaskAccepted);
             }
-            Command::FreezeSelection { session, selectors } => {
+            Command::FreezeSelection {
+                session,
+                selectors,
+                files_only,
+            } => {
                 let current = archive
                     .as_ref()
                     .filter(|a| a.key().session.get() == session)
                     .ok_or("stale_session")?;
                 current.source.validate().map_err(|_| "source_changed")?;
-                let selected = current.resolve_query_selectors(&selectors, control)?;
+                let mut selected = current.resolve_query_selectors(&selectors, control)?;
+                if files_only {
+                    let mut files = Vec::new();
+                    for token in selected {
+                        control.check().map_err(fail)?;
+                        let id = token.parse().map_err(|_| "invalid_selection")?;
+                        if !current.entry(id).map_err(fail)?.directory {
+                            files.push(token);
+                        }
+                    }
+                    if files.is_empty() {
+                        return Err("no_matching_files");
+                    }
+                    selected = files;
+                }
                 current.source.validate().map_err(|_| "source_changed")?;
                 return Ok(Payload::Selected {
                     selected,
@@ -1684,6 +1722,7 @@ fn execute(
                 (session, String::new(), String::new(), 0, 0, 0, 1, 0, true)
             }
             Command::Browse {
+                focus_entry: _,
                 session,
                 directory,
                 text,
@@ -1748,7 +1787,7 @@ fn execute(
     let update_allowed = archive.can_update();
     let edit_restriction = archive.edit_restriction;
     let page = archive
-        .query_page(
+        .query_with_focus(
             crate::query::QueryRequest {
                 directory: &directory,
                 text: &text,
@@ -1757,6 +1796,7 @@ fn execute(
                 expected,
                 generation,
             },
+            focus,
             control,
         )
         .map_err(|error| match error {
@@ -1768,6 +1808,7 @@ fn execute(
         edit_restriction,
         session,
         key: page.key,
+        focus_row: page.focus.map_or(0, |i| i as u64 + 1),
         offset,
         total: page.total as u64,
         archive_total,
@@ -1998,6 +2039,7 @@ mod tests {
                 offset: 0,
                 total: 1,
                 archive_total: 1,
+                focus_row: 0,
                 format: xdzip_codec_api::Format::Zip,
                 folder_name: "archive".into(),
                 source_group: "test".into(),
@@ -2183,6 +2225,7 @@ mod tests {
             password: None,
         };
         let browse = |session| Command::Browse {
+            focus_entry: 0,
             session,
             directory: String::new(),
             text: String::new(),
@@ -2261,6 +2304,7 @@ mod tests {
             Payload::Finished("")
         ));
         submit(&client, || Command::Browse {
+            focus_entry: 0,
             query: 0,
             generation: 0,
             revision: 0,
@@ -2289,6 +2333,7 @@ mod tests {
         ));
         assert_eq!(
             client.submit(Command::Browse {
+                focus_entry: 0,
                 query: 0,
                 generation: 0,
                 revision: 0,
@@ -2301,6 +2346,7 @@ mod tests {
             Err(Rejection::Invalid)
         );
         let stale = submit(&client, || Command::Browse {
+            focus_entry: 0,
             query: 0,
             generation: 0,
             revision: 0,

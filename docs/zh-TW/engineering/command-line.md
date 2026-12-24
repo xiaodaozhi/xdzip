@@ -18,6 +18,7 @@ CLI 是獨立的 Rust 宿主，透過同一個 `xdzip-runtime` 服務呼叫格�
 xdzip --help
 xdzip version
 xdzip list archive.zip --json
+xdzip find archive.zip "ext:txt,md -draft" --in docs --limit 20 --json
 xdzip extract archive.zip docs/ -C output
 xdzip extract archive.zip --entry-id 3 -C output
 xdzip create backup.7z docs/ --level normal
@@ -47,7 +48,9 @@ xdzip gui archive.zip
 
 ## 歸檔行為
 
-`list` 返回物理記錄並保留重名條目。`extract` 接受完整、精確、區分大小寫的有效包內路徑，使用正斜槓。目錄遞迴展開，保留根目錄下的層級。精確重名返回 `ambiguous_member`。可用 `--entry-id` 傳入 `list` 返回的數字 ID（從 1 開始），選擇多個 ID 時重複該引數。無法解析指定路徑或 ID 時，會在建立目標目錄前失敗。目前不支援萬用字元、從 stdin 讀取整個歸檔，或將解壓內容寫到 stdout。
+`find` 與桌面版共用搜尋規則。`--in` 限定資料夾，`--offset` 和 `--limit` 將結果分頁。同名時用 `id` 區分。`find` 支援萬用字元，`extract` 採用精確路徑。 [進階搜尋與快速篩選](../user-guide/browse.md)
+
+`list` 返回物理記錄並保留重名條目。`extract` 接受完整、精確、區分大小寫的有效包內路徑，使用正斜槓。目錄遞迴展開，保留根目錄下的層級。精確重名返回 `ambiguous_member`。可用 `--entry-id` 傳入 `list` 返回的數字 ID（從 1 開始），選擇多個 ID 時重複該引數。無法解析指定路徑或 ID 時，會在建立目標目錄前失敗。目前不支援從 stdin 讀取整個歸檔，或將解壓內容寫到 stdout。
 
 指定 `--limit` 或 `--offset` 均啟用分頁。偏移量從 0 開始，最大為 1,000,000。只指定 `--limit` 時從 0 開始，只指定 `--offset` 時每頁最多返回 128 條。`--limit` 的取值為 1～4,096。JSON 的 `data` 包含 `offset`、`total` 和可為空的 `next_offset`，`summary.entries` 是實際返回的行數。普通單檔案 ZIP／ZIP64 可索引一百萬條，未分頁的列舉在總量超過十萬條時失敗。兩種模式下，序列化後的 JSON 行與格式化文字合計均限 16 MiB。超限返回 `resource_limit`，不返回部分結果。分頁不改變物理 ID，詳見[大歸檔索引](large-index.md)。
 

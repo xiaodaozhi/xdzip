@@ -15,6 +15,23 @@ Pour choisir le mode d’ouverture pour cette fois, faites un clic droit et choi
 
 Les archives s’ouvrent par défaut dans des onglets. Un réglage permet de les ouvrir dans des fenêtres distinctes. Un ZIP/ZIP64 ordinaire sous forme de fichier unique peut indexer jusqu’à un million d’enregistrements physiques. Les grands index chargent les lignes à la demande. Un ZIP indexé sur disque peut toujours permettre d’extraire des fichiers sélectionnés. La vérification de toute l’archive et les modifications sont désactivées. [Limites des grandes archives](../engineering/large-index.md)
 
+## Recherche et filtres rapides
+
+Cliquez sur la flèche près de la loupe pour choisir un filtre ou **Ajouter un critère**. Modifiez la valeur sélectionnée et appuyez sur Entrée. Vous pouvez enregistrer 12 filtres appliqués en local. Pour en supprimer un, appliquez-le et choisissez **Supprimer ce filtre**.
+
+La recherche ignore la casse et porte sur les chemins du dossier courant et de ses descendants. `*` représente une suite quelconque et `?` un caractère. Un motif contenant `/` compare le chemin entier. Séparez les critères par des espaces, mettez les expressions entre guillemets et utilisez `-` pour exclure. `literal:` recherche le texte littéral.
+
+```text
+ext:jpg,png size:>=1M -draft
+*.txt date:2025-01-01..2025-12-31
+type:file encrypted:yes -warning:yes
+method:store size:1K..10M
+```
+
+Indiquez une taille entière en octets ou en unités binaires `K`, `M`, `G`. Les dates utilisent le jour affiché. Les bornes sont incluses. Une valeur inconnue ne satisfait pas le critère correspondant. `method:store` sélectionne la méthode effective 0.
+
+Faites un clic droit et choisissez **Ouvrir le dossier parent**. **Retour aux résultats** rétablit la recherche, le tri et la sélection exacte même en cas de doublons. Sans sélection, l’extraction rapide et **Extraire les résultats** ne traitent que les fichiers correspondants. Un dossier trouvé n’ajoute pas son contenu.
+
 ## Parcourir les archives imbriquées
 
 Double-cliquez sur une archive compatible ou appuyez sur Entrée pour l’ouvrir dans le même onglet. Utilisez le fil d’Ariane pour revenir en arrière ou Alt+↑ (⌘↑ sur macOS) pour remonter d’un niveau. La recherche, l’aperçu et l’extraction restent disponibles en lecture seule. Le menu contextuel permet d’ouvrir une copie dans l’application associée.

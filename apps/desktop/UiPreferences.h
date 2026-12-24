@@ -30,6 +30,7 @@ class UiPreferences : public QObject {
     Q_PROPERTY(QString error READ error NOTIFY errorChanged)
     Q_PROPERTY(QString density READ density NOTIFY appearanceChanged)
     Q_PROPERTY(QString savedDensity READ savedDensity NOTIFY savedChanged)
+    Q_PROPERTY(QStringList savedSearches READ savedSearches NOTIFY savedSearchesChanged)
     Q_PROPERTY(bool recentEnabled READ recentEnabled NOTIFY savedChanged)
     Q_PROPERTY(bool shellEnabled READ shellEnabled NOTIFY savedChanged)
     Q_PROPERTY(bool trayEnabled READ trayEnabled NOTIFY savedChanged)
@@ -46,6 +47,7 @@ class UiPreferences : public QObject {
     bool m_shellEnabled = true;
     QString m_density = QStringLiteral("standard");
     QString m_savedDensity = QStringLiteral("standard");
+    QStringList m_savedSearches;
     bool m_recentEnabled = true;
     QString m_theme = QStringLiteral("system");
     QString m_savedTheme = QStringLiteral("system");
@@ -138,6 +140,10 @@ class UiPreferences : public QObject {
     Q_INVOKABLE bool saveDetails(const QString &theme, double textScale, const QString &language,
                                  const QString &density, bool recentEnabled, bool clearRecent,
                                  bool trayEnabled, const QString &openMode);
+    QStringList savedSearches() const {
+        return m_savedSearches;
+    }
+    Q_INVOKABLE bool setSearchSaved(const QString &text, bool saved);
     Q_INVOKABLE QStringList recentArchives() const;
     Q_INVOKABLE void previewDensity(const QString &density);
     Q_INVOKABLE void rememberArchive(const QString &path);
@@ -172,5 +178,6 @@ class UiPreferences : public QObject {
     void wallpaperChanged();
     void wallpaperOptionsChanged();
     void savedChanged();
+    void savedSearchesChanged();
     void errorChanged();
 };

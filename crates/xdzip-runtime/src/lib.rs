@@ -37,6 +37,7 @@ pub mod navigation;
 mod nsis_tests;
 pub mod preview;
 pub mod query;
+mod search;
 pub mod service;
 pub mod sfx;
 mod source;
@@ -563,13 +564,13 @@ impl Archive {
         control: &Cancellation,
     ) -> Result<Vec<&Entry>, ScanError> {
         let prefix = self.directory_prefix(directory)?;
-        let needle = text.to_lowercase();
+        let filter = search::Search::parse(text)?;
         let mut rows = Vec::new();
         for entry in self.rows.iter() {
             control.check()?;
             if entry.name_bytes().starts_with(prefix)
                 && (prefix.is_empty() || entry.name_bytes() != prefix)
-                && (needle.is_empty() || entry.display_name.to_lowercase().contains(&needle))
+                && (text.is_empty() || filter.matches(entry.into()))
             {
                 rows.push(entry);
             }

@@ -19,6 +19,28 @@ Rectangle {
     signal resetSortRequested
     signal inspectRequested
     signal searchRequested(string query)
+    property string appliedSearch: ""
+    property bool hasMatches: false
+    signal extractMatchesRequested()
+    function showSearch(query) {
+        searchField.text = query;
+        searchField.cursorPosition = query.length;
+    }
+    function applySearch(query) {
+        showSearch(query);
+        searchRequested(query);
+    }
+    function addCondition(prefix, example) {
+        const draft = searchField.text.trim();
+        const start = (draft.length ? draft + " " : "") + prefix;
+        if (start.length + example.length > searchField.maximumLength)
+            return;
+        showSearch(start + example);
+        Qt.callLater(function () {
+            searchField.forceActiveFocus(Qt.ShortcutFocusReason);
+            searchField.select(start.length, start.length + example.length);
+        });
+    }
     signal selectAllRequested
     signal clearSelectionRequested
     signal detailsRequested
@@ -280,7 +302,7 @@ Rectangle {
             Layout.fillWidth: true
             Layout.maximumWidth: Theme.mainSearchWidth
             implicitHeight: Math.max(Theme.mainToolbarControlHeight, contentHeight + Theme.mainUnits(12))
-            leftPadding: Theme.mainSearchTextInset
+            leftPadding: filters.x + filters.width + Theme.mainUnits(10)
             rightPadding: text.length ? Theme.mainUnits(42) : Theme.mainUnits(12)
             font.pixelSize: Theme.mainToolbarSize
             font.family: Theme.userDataFontFamily
@@ -302,13 +324,137 @@ Rectangle {
                 radius: Theme.mainToolbarRadius
                 border.color: Theme.border
             }
-            UiIcon {
+            ToolButton {
+                id: filters
+                objectName: "archiveFilters"
+                Accessible.name: qsTrId("search.filters")
                 anchors.left: parent.left
-                anchors.leftMargin: Theme.mainSearchIconInset
+                anchors.leftMargin: Theme.mainUnits(4)
                 anchors.verticalCenter: parent.verticalCenter
-                width: Theme.mainSearchIconSize
-                height: Theme.mainSearchIconSize
-                source: "qrc:/xdzip/assets/" + (Theme.dark ? "dark/" : "light/") + "search.png"
+                width: filterIcons.implicitWidth + Theme.mainUnits(12)
+                height: parent.height - 2 * Theme.mainUnits(4)
+                padding: 0
+                focusPolicy: Qt.StrongFocus
+                Keys.onReturnPressed: filterMenu.open()
+                Keys.onDownPressed: filterMenu.open()
+                onClicked: filterMenu.open()
+                background: Rectangle {
+                    radius: Theme.mainToolbarRadius
+                    color: filters.down || filterMenu.opened ? Theme.controlPressed : filters.hovered ? Theme.controlHover : "transparent"
+                }
+                contentItem: Item {
+                    Row {
+                        id: filterIcons
+                        objectName: "archiveFilterIcons"
+                        anchors.centerIn: parent
+                        spacing: Theme.mainUnits(3)
+                        UiIcon {
+                            width: Theme.mainSearchIconSize
+                            height: width
+                            source: "qrc:/xdzip/assets/" + (Theme.dark ? "dark/" : "light/") + "search.png"
+                        }
+                        UiIcon {
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: Theme.taskIndicatorGlyphSize
+                            height: width
+                            source: "qrc:/xdzip/assets/" + (Theme.dark ? "dark/" : "light/") + "chevron-down.png"
+                            fillMode: Image.PreserveAspectFit
+                        }
+                    }
+                }
+                CommandTooltip {
+                    requested: filters.hovered && !filterMenu.visible
+                    text: filters.Accessible.name
+                }
+                CommandMenu {
+                    id: filterMenu
+                    objectName: "archiveFilterMenu"
+                    x: -filters.x
+                    y: searchField.height - filters.y + Theme.mainPopupGap
+                    CommandMenu {
+                        title: qsTrId("search.add")
+                        objectName: "searchConditions"
+                        CommandMenuItem {
+                            text: qsTrId("search.extensions")
+                            onTriggered: root.addCondition("ext:", "jpg,png")
+                        }
+                        CommandMenuItem {
+                            text: qsTrId("search.size")
+                            onTriggered: root.addCondition("size:", "1M..10M")
+                        }
+                        CommandMenuItem {
+                            text: qsTrId("search.date")
+                            onTriggered: root.addCondition("date:", ">=" + Qt.formatDate(new Date(), "yyyy-MM-dd"))
+                        }
+                        CommandMenuItem {
+                            text: qsTrId("search.exclude")
+                            onTriggered: root.addCondition("-", "*.tmp")
+                        }
+                        CommandMenuItem {
+                            text: qsTrId("search.encrypted")
+                            onTriggered: root.addCondition("encrypted:", "yes")
+                        }
+                        CommandMenuItem {
+                            text: qsTrId("search.stored")
+                            onTriggered: root.addCondition("method:", "store")
+                        }
+                        CommandMenuItem {
+                            text: qsTrId("search.warning")
+                            onTriggered: root.addCondition("warning:", "yes")
+                        }
+                    }
+                    CommandMenuSeparator {}
+                    CommandMenuItem {
+                        objectName: "filterImages"
+                        text: qsTrId("search.images")
+                        onTriggered: root.applySearch("ext:jpg,jpeg,png,gif,bmp,webp,svg,heic,avif,tif,tiff")
+                    }
+                    CommandMenuItem {
+                        text: qsTrId("search.documents")
+                        onTriggered: root.applySearch("ext:pdf,doc,docx,xls,xlsx,ppt,pptx,txt,md,rtf,odt")
+                    }
+                    CommandMenuItem {
+                        text: qsTrId("search.large")
+                        onTriggered: root.applySearch("size:>=100M")
+                    }
+                    CommandMenuItem {
+                        text: qsTrId("search.encrypted")
+                        onTriggered: root.applySearch("encrypted:yes")
+                    }
+                    CommandMenuItem {
+                        text: qsTrId("search.stored")
+                        onTriggered: root.applySearch("method:store")
+                    }
+                    CommandMenuItem {
+                        text: qsTrId("search.warning")
+                        onTriggered: root.applySearch("warning:yes")
+                    }
+                    CommandMenuSeparator {}
+                    CommandMenuItem {
+                        objectName: "saveSearch"
+                        readonly property bool saved: AppSettings.savedSearches.includes(searchField.text)
+                        text: saved ? qsTrId("search.remove") : qsTrId("search.save")
+                        enabled: saved || (root.appliedSearch.length > 0 && root.appliedSearch === searchField.text && AppSettings.savedSearches.length < 12)
+                        onTriggered: AppSettings.setSearchSaved(searchField.text, !saved)
+                    }
+                    CommandMenu {
+                        id: savedMenu
+                        objectName: "savedSearchMenu"
+                        title: qsTrId("search.saved")
+                        enabled: AppSettings.savedSearches.length > 0
+                        Instantiator {
+                            model: AppSettings.savedSearches
+                            delegate: CommandMenuItem {
+                                required property string modelData
+                                userData: true
+                                text: modelData
+                                onTriggered: root.applySearch(modelData)
+                            }
+                            onObjectAdded: (index, item) => savedMenu.insertItem(index, item)
+                            onObjectRemoved: (index, item) => savedMenu.removeItem(item)
+                        }
+                    }
+                }
             }
             ToolButton {
                 id: searchClear
@@ -346,14 +492,20 @@ Rectangle {
                 anchors.fill: parent
                 toolbarStyle: true
                 tooltipEnabled: false
-                text: root.hasSelection ? qsTrId("ui.a1fca7bde5d2") : qsTrId("ui.0af5cbabf545")
+                text: root.hasSelection ? qsTrId("ui.a1fca7bde5d2")
+                      : root.appliedSearch.length ? qsTrId("search.extract") : qsTrId("ui.0af5cbabf545")
                 objectName: "archiveExtract"
                 primary: true
                 splitIndicator: true
                 explanation: qsTrId("ui.96eaa0499c11")
-                enabled: root.canSearch && root.canSelect
+                enabled: root.canSearch && root.canSelect && (!root.appliedSearch.length || root.hasMatches)
                 appearanceEnabled: root.preserveActionAppearance || enabled
-                onClicked: root.extractRequested(!root.hasSelection)
+                onClicked: {
+                    if (root.appliedSearch.length && !root.hasSelection)
+                        root.extractMatchesRequested();
+                    else
+                        root.extractRequested(!root.hasSelection);
+                }
             }
             ToolButton {
                 id: scopeButton
@@ -377,6 +529,17 @@ Rectangle {
                     objectName: "archiveExtractMenu"
                     x: parent.width - width
                     y: parent.height + Theme.mainPopupGap
+                    Instantiator {
+                        model: root.appliedSearch.length > 0 ? 1 : 0
+                        delegate: CommandMenuItem {
+                            objectName: "extractSearchMatches"
+                            text: qsTrId("search.extract")
+                            enabled: root.canSearch && root.canSelect && root.hasMatches
+                            onTriggered: root.extractMatchesRequested()
+                        }
+                        onObjectAdded: (index, item) => scopes.insertItem(index, item)
+                        onObjectRemoved: (index, item) => scopes.removeItem(item)
+                    }
                     CommandMenuItem {
                         text: qsTrId("ui.0af5cbabf545")
                         enabled: root.canSearch && root.canSelect

@@ -59,6 +59,19 @@ def check_desktop_worker(binary, worker, work, environment, source):
     command('create',root/'standalone.7z',source);command('test',root/'standalone.7z')
 
 
+def check_search(invoke, duplicate):
+    search = 'ext:txt,jpg size:5..6 date:2026-01-01 encrypted:no warning:no method:store'
+    found = invoke('find', duplicate, search)
+    assert found['command'] == 'find' and found['data']['total'] == 2
+    assert [row['id'] for row in found['data']['entries']] == [3, 4]
+    page = invoke('find', duplicate, search, '--offset', '1', '--limit', '1')['data']
+    assert page['entries'] == found['data']['entries'][1:] and page['next_offset'] is None
+    scoped = invoke('find', duplicate, '*.txt', '--in', '旅行')['data']
+    assert [row['id'] for row in scoped['entries']] == [2]
+    assert invoke('find', duplicate, '*.txt -notes* -empty*')['data']['entries'] == scoped['entries']
+    assert invoke('find', duplicate, 'size:bad', code=2)['error_code'] == 'invalid_search'
+
+
 def check(binary, worker, output, payload=None, install_fixture=False, default_worker=False):
     binary, worker, output = binary.resolve(), worker.resolve(), output.resolve()
     if not output.is_relative_to(ROOT/'build') or output == ROOT/'build':
@@ -604,6 +617,8 @@ def check(binary, worker, output, payload=None, install_fixture=False, default_w
         assert invoke('list', duplicate, '--offset', str(len(complete)))['data']['entries'] == []
         assert invoke('list', duplicate, '--limit', '0', code=2)['error_code'] == 'invalid_arguments'
         record('bounded_physical_listing_pages_and_argument_limits')
+        check_search(invoke, duplicate)
+        record('metadata_search_identity_scope_and_paging')
         assert invoke('extract',duplicate,'notes.txt','-C',work/'ambiguous',code=1)['error_code'] == 'ambiguous_member'
         assert not (work/'ambiguous').exists()
         invoke('extract',duplicate,'--entry-id','3','-C',work/'physical')

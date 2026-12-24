@@ -66,6 +66,7 @@ mod ffi {
         directory: String,
         text: String,
         offset: u64,
+        focus_entry: u64,
         query: u64,
         generation: u64,
         revision: u64,
@@ -204,6 +205,7 @@ mod ffi {
         offset: u64,
         total: u64,
         archive_total: u64,
+        focus_row: u64,
         update_allowed: bool,
         edit_restriction: u8,
         format: String,
@@ -546,6 +548,7 @@ impl CommandClient {
                 }
             }
             ffi::CommandKind::FreezeSelection => Command::FreezeSelection {
+                files_only: command.all,
                 session: command.session,
                 selectors: command.selectors,
             },
@@ -684,6 +687,7 @@ impl CommandClient {
                 encoding: command.text,
             },
             ffi::CommandKind::Browse => Command::Browse {
+                focus_entry: command.focus_entry,
                 session: command.session,
                 directory: command.directory,
                 text: command.text,
@@ -880,6 +884,7 @@ impl EventReceiver {
                 offset,
                 total,
                 archive_total,
+                focus_row,
                 update_allowed,
                 edit_restriction,
                 format,
@@ -895,6 +900,7 @@ impl EventReceiver {
                 event.offset = offset;
                 event.total = total;
                 event.archive_total = archive_total;
+                event.focus_row = focus_row;
                 event.update_allowed = update_allowed;
                 event.edit_restriction = edit_restriction;
                 event.format = format.label().into();
@@ -1018,6 +1024,7 @@ fn empty_event() -> ffi::Event {
         offset: 0,
         total: 0,
         archive_total: 0,
+        focus_row: 0,
         update_allowed: false,
         edit_restriction: 4,
         format: String::new(),
@@ -1247,6 +1254,7 @@ mod tests {
         }
         fn command(kind: ffi::CommandKind, session: u64, path: String) -> ffi::Command {
             ffi::Command {
+                focus_entry: 0,
                 kind,
                 session,
                 path,
@@ -1361,6 +1369,7 @@ mod tests {
         assert!(runtime.take_receiver().is_err());
         drop(runtime);
         let invalid = ffi::Command {
+            focus_entry: 0,
             query: 0,
             generation: 0,
             revision: 0,

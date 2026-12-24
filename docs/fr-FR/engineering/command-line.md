@@ -14,6 +14,7 @@ Après une création ou un ajout, `data.output` contient le chemin final de l’
 xdzip --help
 xdzip version
 xdzip list archive.zip --json
+xdzip find archive.zip "ext:txt,md -draft" --in docs --limit 20 --json
 xdzip extract archive.zip docs/ -C output
 xdzip extract archive.zip --entry-id 3 -C output
 xdzip create backup.7z docs/ --level normal
@@ -43,7 +44,9 @@ La progression, les erreurs et les demandes interactives sont envoyées à stder
 
 ## Comportement des archives
 
-`list` renvoie les enregistrements physiques en conservant les doublons. `extract` accepte des chemins effectifs complets, exacts et sensibles à la casse avec des barres obliques. Les dossiers sont développés récursivement et conservent leur hiérarchie sous la racine. Un chemin en double renvoie `ambiguous_member`. Passez l’ID numérique renvoyé par `list`, à partir de 1, avec `--entry-id` ; répétez le drapeau pour plusieurs ID. Les chemins ou ID explicites non résolus échouent avant la création du dossier cible. Les jokers, la lecture d’une archive sur stdin et l’écriture du contenu extrait sur stdout ne sont pas pris en charge.
+`find` utilise les règles de l’application. `--in` délimite le dossier, `--offset` et `--limit` paginent les résultats. `id` distingue les doublons. `find` accepte les jokers et `extract` exige des chemins exacts. [Recherche et filtres rapides](../user-guide/browse.md)
+
+`list` renvoie les enregistrements physiques en conservant les doublons. `extract` accepte des chemins effectifs complets, exacts et sensibles à la casse avec des barres obliques. Les dossiers sont développés récursivement et conservent leur hiérarchie sous la racine. Un chemin en double renvoie `ambiguous_member`. Passez l’ID numérique renvoyé par `list`, à partir de 1, avec `--entry-id` ; répétez le drapeau pour plusieurs ID. Les chemins ou ID explicites non résolus échouent avant la création du dossier cible. La lecture d’une archive sur stdin et l’écriture du contenu extrait sur stdout ne sont pas pris en charge.
 
 `--limit` ou `--offset` active la pagination. L’offset commence à zéro et ne dépasse pas 1 000 000. Avec `--limit` seul, l’offset vaut zéro ; avec `--offset` seul, la limite vaut 128. Les limites valides vont de 1 à 4 096. Le `data` JSON contient `offset`, `total` et `next_offset` pouvant valoir null. `summary.entries` compte les lignes réellement renvoyées. Un ZIP/ZIP64 ordinaire en un fichier peut indexer un million d’entrées, tandis qu’une liste non paginée refuse plus de 100 000 entrées. Les deux modes disposent de 16 MiB pour les lignes JSON sérialisées et le texte rendu. Tout dépassement renvoie `resource_limit` sans lignes partielles. Les limites de page ne changent pas les ID physiques. Voir [indexation des grandes archives](large-index.md).
 

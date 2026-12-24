@@ -406,6 +406,7 @@ Item {
             id: entryId,
             directory: directory,
             navigable: navigable,
+            locatable: reader.canLocateResult(row),
             canOpenBuiltIn: reader.canOpenEntryBuiltIn(row),
             session: reader.sessionId
         };
@@ -456,6 +457,20 @@ Item {
         onReadyToClose: if (!root.sessionManager)
             root.close()
         onArchiveOpened: path => AppSettings.rememberArchive(path)
+        onSearchPositioned: (row, text) => {
+            toolbar.showSearch(text);
+            const query = reader.queryToken;
+            Qt.callLater(function () {
+                if (reader.queryToken !== query || !reader.ready)
+                    return;
+                if (root.viewMode === "grid")
+                    grid.positionViewAtIndex(row, GridView.Contain);
+                else {
+                    table.forceLayout();
+                    table.positionViewAtRow(row, TableView.Contain);
+                }
+            });
+        }
         onPreflightReady: if (!root.sessionClosed)
             preflightWindow.present()
         onExtractionReady: if (!root.sessionClosed)
@@ -833,6 +848,14 @@ Item {
             onTriggered: reader.enterDirectory(root.contextEntry.row)
         }
         CommandMenuItem {
+            objectName: "contextLocateResult"
+            text: qsTrId("search.locate")
+            asset: "folder"
+            commandVisible: reader.searchActive && !root.contextEntry.directory
+            enabled: root.contextAvailable && Boolean(root.contextEntry.locatable)
+            onTriggered: reader.locateResult(root.contextEntry.row, root.contextEntry.id)
+        }
+        CommandMenuItem {
             objectName: "contextProperties"
             text: qsTrId("ui.19ca3df6c82f")
             enabled: root.contextAvailable
@@ -988,7 +1011,7 @@ Item {
             preserveActionAppearance: archiveCommentWindow.visible
             onArchiveCommentRequested: archiveCommentWindow.openForCurrentArchive()
             canInspect: reader.ready && reader.browserQueryAvailable && reader.canPreflight
-            canQuickExtract: reader.ready && reader.browserQueryAvailable && !reader.busy && !extractWindow.visible
+            canQuickExtract: reader.ready && reader.browserQueryAvailable && !reader.busy && !extractWindow.visible && (!reader.searchActive || reader.total > 0)
             canReveal: reader.ready
             archiveFolder: reader.archiveFolder
             hasSelection: reader.selectedCount > 0
@@ -1001,7 +1024,10 @@ Item {
             onInspectRequested: root.dispatchDesktopCommand("preflight")
             onExtractRequested: all => root.dispatchDesktopCommand(all ? "extractAll" : "extractSelected")
             onResetSortRequested: reader.sortByColumn(-1)
+            appliedSearch: reader.searchText
+            hasMatches: reader.total > 0
             onSearchRequested: query => reader.search(query)
+            onExtractMatchesRequested: reader.extractMatches()
             onSelectAllRequested: root.dispatchDesktopCommand("selectAll")
             onClearSelectionRequested: reader.selectAll(false)
             onDetailsRequested: root.dispatchDesktopCommand("inspector")
@@ -1501,6 +1527,12 @@ Item {
                             secondaryInk: root.archiveSecondaryInk
                             available: reader.browserQueryAvailable
                             entries: reader.title.length ? [
+                                ...(reader.canReturnToResults ? [{
+                                    id: "results",
+                                    label: qsTrId("search.back"),
+                                    userData: false,
+                                    current: false
+                                }] : []),
                                 ...reader.parentBreadcrumbs,
                                 {
                                     id: "",
@@ -1523,7 +1555,9 @@ Item {
                                 }
                             ]
                             onActivated: function (nodeId) {
-                                if (nodeId.length)
+                                if (nodeId === "results")
+                                    reader.returnToResults();
+                                else if (nodeId.length)
                                     reader.navigateDirectory(nodeId);
                                 else
                                     reader.showRoot();

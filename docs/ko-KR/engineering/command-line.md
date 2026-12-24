@@ -14,6 +14,7 @@ CLI는 독립 Rust 호스트로, 같은 `xdzip-runtime`을 통해 형식과 안�
 xdzip --help
 xdzip version
 xdzip list archive.zip --json
+xdzip find archive.zip "ext:txt,md -draft" --in docs --limit 20 --json
 xdzip extract archive.zip docs/ -C output
 xdzip extract archive.zip --entry-id 3 -C output
 xdzip create backup.7z docs/ --level normal
@@ -43,7 +44,9 @@ WinZip AES 항목에서 method는 ZIP 헤더의 방식 ID이며 effective_method
 
 ## 압축 파일 동작
 
-`list`는 물리적 레코드를 반환하고 중복을 유지합니다. `extract`는 슬래시를 사용하는 완전하고 정확하며 대소문자를 구분하는 유효 멤버 경로를 받습니다. 디렉터리는 재귀적으로 확장하고 루트 아래 계층을 유지합니다. 중복 경로는 `ambiguous_member`를 반환합니다. `list`가 반환하는 1부터 시작하는 숫자 ID를 `--entry-id`로 전달하고 여러 ID는 옵션을 반복합니다. 명시된 경로나 ID를 해결할 수 없으면 대상 디렉터리 생성 전에 실패합니다. 와일드카드, stdin에서 압축 파일 읽기, 추출 내용을 stdout으로 쓰기는 지원하지 않습니다.
+`find`는 데스크톱과 같은 검색 규칙을 사용합니다. `--in`으로 폴더를, `--offset`과 `--limit`으로 결과 페이지를 지정합니다. 중복 이름은 `id`로 구분합니다. `find`는 와일드카드, `extract`는 정확한 경로를 사용합니다. [고급 검색과 빠른 필터](../user-guide/browse.md)
+
+`list`는 물리적 레코드를 반환하고 중복을 유지합니다. `extract`는 슬래시를 사용하는 완전하고 정확하며 대소문자를 구분하는 유효 멤버 경로를 받습니다. 디렉터리는 재귀적으로 확장하고 루트 아래 계층을 유지합니다. 중복 경로는 `ambiguous_member`를 반환합니다. `list`가 반환하는 1부터 시작하는 숫자 ID를 `--entry-id`로 전달하고 여러 ID는 옵션을 반복합니다. 명시된 경로나 ID를 해결할 수 없으면 대상 디렉터리 생성 전에 실패합니다. stdin에서 압축 파일 읽기, 추출 내용을 stdout으로 쓰기는 지원하지 않습니다.
 
 `--limit` 또는 `--offset`을 지정하면 페이지를 나눕니다. 오프셋은 0부터 시작하며 최대 1,000,000입니다. `--limit`만 지정하면 오프셋은 0이고 `--offset`만 지정하면 한도는 128입니다. 유효한 한도는 1–4,096입니다. JSON `data`에는 `offset`, `total`, null일 수 있는 `next_offset`이 있습니다. `summary.entries`는 실제 반환한 행을 셉니다. 일반 단일 파일 ZIP/ZIP64는 100만 항목을 인덱싱할 수 있지만 페이지 없는 목록은 100,000개 초과를 거부합니다. 두 방식 모두 직렬화된 JSON 행과 렌더링 텍스트에 16 MiB 예산을 사용합니다. 한도 초과 시 부분 행 없이 `resource_limit`을 반환합니다. 페이지 경계는 물리 ID를 바꾸지 않습니다. [대형 압축 파일 인덱싱](large-index.md)을 참조하세요.
 

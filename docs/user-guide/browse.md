@@ -15,6 +15,23 @@ For a single open, right-click the file and choose **Open with → Open with bui
 
 Archives open in tabs by default. Change the setting to open them in separate windows. An ordinary single-file ZIP/ZIP64 can index up to one million physical records. Large indexes load rows on demand. Disk-indexed ZIP archives can still support selected-file extraction, but whole-archive testing and modification are disabled. [Large archive limits](../engineering/large-index.md)
 
+## Search and filter entries
+
+Click the arrow by the magnifier for a quick filter or choose **Add condition**. Edit the highlighted value and press Enter. Save up to 12 applied filters locally. To remove one, apply it and choose **Remove this filter**.
+
+Search includes the current folder and its descendants. Plain text matches part of the path, ignoring case. Use `*` for any sequence and `?` for one character. A pattern containing `/` matches the full path. Combine conditions with spaces, quote phrases and use `-` to exclude. Prefix a literal search with `literal:`.
+
+```text
+ext:jpg,png size:>=1M -draft
+*.txt date:2025-01-01..2025-12-31
+type:file encrypted:yes -warning:yes
+method:store size:1K..10M
+```
+
+Use integer sizes in bytes or binary `K`, `M`, `G`. Dates use the displayed calendar day. Ranges include both ends. Unknown values do not match a size or date test. `method:store` selects effective method 0.
+
+Right-click a result and choose **Open containing folder**. **Back to results** restores the search, sort and exact file, including duplicate names. With nothing selected, **Extract matches** and quick extraction use matching files only. A folder hit does not add its descendants.
+
 ## Browse archives inside archives
 
 Double-click a supported archive file or press Enter to open it in the same tab. Use the breadcrumb to jump back, or go up one level with Alt+Up (⌘↑ on macOS). You can search, preview and extract files at each level. Nested archives open read-only. Choose the associated application explicitly to open a separate copy.

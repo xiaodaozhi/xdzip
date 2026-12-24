@@ -139,7 +139,10 @@ class BrowserController : public QObject {
     Q_PROPERTY(bool browserQueryAvailable READ browserQueryAvailable NOTIFY changed)
     Q_PROPERTY(bool queryAvailable READ queryAvailable NOTIFY changed)
     Q_PROPERTY(bool ready READ ready NOTIFY changed)
+    Q_PROPERTY(QString queryToken READ queryToken NOTIFY changed)
     Q_PROPERTY(bool searchActive READ searchActive NOTIFY changed)
+    Q_PROPERTY(QString searchText READ searchText NOTIFY changed)
+    Q_PROPERTY(bool canReturnToResults READ canReturnToResults NOTIFY changed)
     Q_PROPERTY(QString title READ title NOTIFY changed)
     Q_PROPERTY(QString archiveFolder READ archiveFolder NOTIFY changed)
     Q_PROPERTY(QString toolbarError READ toolbarError NOTIFY changed)
@@ -274,9 +277,22 @@ class BrowserController : public QObject {
     bool ready() const {
         return m_ready;
     }
+    QString queryToken() const {
+        return QString::number(m_pageQuery);
+    }
     quint64 committedQueryId() const {
         return m_pageQuery;
     }
+    QString searchText() const {
+        return m_ready ? m_committedQuery.search : QString{};
+    }
+    bool canReturnToResults() const {
+        return m_ready && m_returnSearch.has_value();
+    }
+    Q_INVOKABLE bool canLocateResult(int row) const;
+    Q_INVOKABLE void locateResult(int row, const QString &id);
+    Q_INVOKABLE void returnToResults();
+    Q_INVOKABLE void extractMatches();
     bool searchActive() const {
         // The visible rows still belong to the last committed query during a retry or cancellation.
         return m_ready && !m_committedQuery.search.isEmpty();
@@ -444,6 +460,7 @@ class BrowserController : public QObject {
     QList<EntryViewDocument *> entryDocuments() const;
   signals:
     void changed();
+    void searchPositioned(int row, const QString &text);
     void readyToClose();
     void archiveOpened(const QString &path);
     void preflightReady();
@@ -563,6 +580,8 @@ class BrowserController : public QObject {
         QString error;
         QString session;
         QueryState criteria;
+        quint64 focusEntry = 0;
+        int focusRow = -1;
         quint64 query = 0, generation = 0, revision = 0;
         int total = 0;
         int archiveTotal = 0;
@@ -587,10 +606,16 @@ class BrowserController : public QObject {
     std::optional<DeferredQuery> m_deferredQuery;
     quint64 m_generation = 0;
     QueryState m_committedQuery;
+    struct SavedResult {
+        QueryState query;
+        quint64 entry;
+    };
+    std::optional<SavedResult> m_returnSearch;
+    void positionSearch(const QueryState &criteria, quint64 entry);
     void restoreQuery();
     void fetchPage(int offset);
     void prepareExtractionIntent(bool all, const QStringList &selectors,
-                                 std::optional<QuickExtraction> quick);
+                                 std::optional<QuickExtraction> quick, bool matches = false);
     void presentExtractionIntent(bool all, const std::optional<QuickExtraction> &quick);
     void startContentPreview(quint64 entry, const QString &password = {}, bool supplied = false,
                              bool extended = false);

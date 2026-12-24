@@ -15,6 +15,7 @@ impl Failure {
         let code = code.into();
         let exit = match code.as_str() {
             "cancelled" => 130,
+            "invalid_search" => 2,
             "unsupported_system"
             | "interaction_required"
             | "authorization_required"
