@@ -52,6 +52,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     let options = Options {
         inputs: vec![args[0].clone()],
+        exclusions: Default::default(),
         target: args[1].clone(),
         name: args[2].clone(),
         method: args[3].parse()?,
