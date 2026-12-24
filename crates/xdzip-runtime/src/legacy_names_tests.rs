@@ -403,6 +403,22 @@ fn decoded_aliases_reenter_collision_policy_and_unsafe_names_never_start_writes(
     fs::write(&path, fixture::zip(&[(b"safe.txt", 0, &extra)])).unwrap();
     let archive = Archive::open(&path, &cancel).unwrap();
     let options = temp.options("refused");
+    for rules in [
+        extraction::OutputRules::default(),
+        extraction::OutputRules::parse(extraction::WriteMode::All, 1, false, "").unwrap(),
+    ] {
+        let report = archive
+            .output_plan(options.clone(), &rules, None, &cancel)
+            .unwrap();
+        assert_eq!(report.blocked, 1);
+        assert_eq!(report.items[0].reason, "unsupported_entry");
+        assert!(report.items[0].path.is_empty());
+        assert!(matches!(
+            archive.extraction_with_rules(options.clone(), &cancel, false, &rules),
+            Err("unsupported_entry")
+        ));
+    }
+    assert!(!temp.0.join("outside.txt").exists());
     assert!(matches!(
         archive.extraction_job(options, &cancel),
         Err("unsupported_entry")

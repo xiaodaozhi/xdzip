@@ -132,6 +132,25 @@ pub(super) fn project(
     rules: &super::OutputRules,
     declared: &mut u64,
 ) -> Result<Option<PortablePath>, &'static str> {
+    // Preserve the archive rejection reason before interpreting or stripping any name.
+    let supported_link = (entry.format == xdzip_codec_api::Format::Zip
+        && entry.unix_mode & 0o170000 == 0o120000)
+        || (entry.format.descriptor().container == "tar" && entry.details.link_target.is_some());
+    if entry.link && (!cfg!(unix) || !supported_link) {
+        return Err("unsupported_link");
+    }
+    if entry.link && !rules.is_default() {
+        return Err("unsupported_link");
+    }
+    if let Some(reason) = crate::task_interaction::entry_rejection(entry) {
+        return Err(reason);
+    }
+    if !entry.size_known {
+        return Err("unknown_size");
+    }
+    if entry.warning || (!entry.directory && !entry.payload_supported()) {
+        return Err("unsupported_entry");
+    }
     let relative = entry
         .name_bytes()
         .strip_prefix(base)
@@ -166,24 +185,6 @@ pub(super) fn project(
     } else {
         PortablePath::parse_extraction(&path.parts()[remove..].join("/")).ok_or("unsafe_name")?
     };
-    let supported_link = (entry.format == xdzip_codec_api::Format::Zip
-        && entry.unix_mode & 0o170000 == 0o120000)
-        || (entry.format.descriptor().container == "tar" && entry.details.link_target.is_some());
-    if entry.link && (!cfg!(unix) || !supported_link) {
-        return Err("unsupported_link");
-    }
-    if entry.link && !rules.is_default() {
-        return Err("unsupported_link");
-    }
-    if let Some(reason) = crate::task_interaction::entry_rejection(entry) {
-        return Err(reason);
-    }
-    if !entry.size_known {
-        return Err("unknown_size");
-    }
-    if entry.warning || (!entry.directory && !entry.payload_supported()) {
-        return Err("unsupported_entry");
-    }
     if !entry.directory {
         if entry.size > MAX_FILE_BYTES {
             return Err("file_quota");
