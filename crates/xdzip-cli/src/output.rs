@@ -196,6 +196,10 @@ fn explanation(code: &str, chinese: bool) -> &'static str {
             "该归档格式无法原样保存一个或多个输入名称",
             "The archive format cannot store one or more input names exactly",
         ),
+        "input_changed" => (
+            "要添加的文件或文件夹已变化，请重新选择",
+            "A file or folder selected for addition changed. Select it again",
+        ),
         "input_collision" => (
             "多个输入名称在归档内冲突，请先调整名称",
             "Input names conflict in the archive. Rename one before continuing",

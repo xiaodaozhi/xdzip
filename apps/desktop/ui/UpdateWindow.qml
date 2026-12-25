@@ -19,9 +19,16 @@ OperationWindow {
     property var copyDraft: null
     readonly property bool copying: copyDraft !== null
     title: copying ? qsTrId("copyEntries.title") : qsTrId("update.title")
-    onVisibleChanged: if (!visible && copying) {
-        controller.discardCopy(copyDraft.token);
-        copyDraft = null;
+    readonly property var review: copying ? ({}) : controller.additionReview
+    readonly property var conflicts: review.conflicts || []
+    readonly property bool stale: controller.sessionId !== sourceSession || controller.directoryId !== targetDirectory
+    onVisibleChanged: if (!visible) {
+        if (copying) {
+            controller.discardCopy(copyDraft.token);
+            copyDraft = null;
+        } else {
+            controller.discardAddition();
+        }
     }
     function configureCopy(draft: var) {
         copyDraft = draft;
@@ -45,6 +52,105 @@ OperationWindow {
     }
     function addInputPaths(paths: var, directory: bool) {
         inputPanel.addInputPaths(paths, directory);
+    }
+    component DestinationText: OperationFieldLabel {
+        pathMode: true
+        font.pixelSize: Theme.operationCreateBodySize
+        color: Theme.text
+    }
+    component DestinationField: OperationFrame {
+        id: field
+        required property string namePrefix
+        required property string caption
+        required property string value
+        required property bool directory
+        readonly property real textHeight: Math.max(valueLabel.fieldLineHeight, valueLabel.implicitHeight)
+        objectName: namePrefix + "Frame"
+        control: field
+        readOnly: true
+        Layout.fillWidth: true
+        implicitHeight: destinationGrid.fieldHeight
+        RowLayout {
+            anchors.fill: parent
+            anchors.margins: Theme.operationControlVerticalInset
+            spacing: Theme.operationAddingRowGap
+            UiIcon {
+                objectName: field.namePrefix + "Icon"
+                source: AssetLibrary.fileIcon(field.directory ? "" : field.value, field.directory, false)
+                Layout.preferredWidth: Theme.operationControlSelectIndicatorSize
+                Layout.preferredHeight: Theme.operationControlSelectIndicatorSize
+            }
+            DestinationText {
+                id: valueLabel
+                objectName: field.namePrefix + "Name"
+                Layout.fillWidth: true
+                text: field.value
+                font.family: !field.directory || root.targetDirectory.length ? Theme.userDataFontFamily : Theme.uiFontFamily
+                Accessible.name: field.caption + ": " + text
+            }
+        }
+    }
+    component ConflictRow: Rectangle {
+        id: conflictRow
+        required property var modelData
+        required property int index
+        width: conflictList.width
+        height: conflictContent.implicitHeight + Theme.operationAddingRowVerticalInset
+        color: conflictHover.hovered ? Theme.controlHover : Theme.surface
+        HoverHandler { id: conflictHover }
+        Rectangle {
+            visible: conflictRow.index > 0
+            width: parent.width
+            height: 1
+            color: Theme.operationCardBorder
+        }
+        RowLayout {
+            id: conflictContent
+            anchors.fill: parent
+            spacing: Theme.operationAddingRowGap
+            UiIcon {
+                source: AssetLibrary.fileIcon(conflictRow.modelData.path, conflictRow.modelData.directory, false)
+                Layout.preferredWidth: Theme.operationAddingSourceIconSize
+                Layout.preferredHeight: Theme.operationAddingSourceIconSize
+            }
+            ColumnLayout {
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                spacing: Theme.operationAddingSourceRowGap
+                OperationPathText {
+                    objectName: "updateConflictPath-" + conflictRow.index
+                    Layout.fillWidth: true
+                    text: conflictRow.modelData.path
+                    font.family: Theme.userDataFontFamily
+                    font.pixelSize: Theme.operationCreateBodySize
+                    color: Theme.text
+                }
+                Text {
+                    id: reason
+                    objectName: "updateConflictReason-" + conflictRow.index
+                    Layout.fillWidth: true
+                    text: {
+                        const row = conflictRow.modelData;
+                        const reasons = [];
+                        if (row.unavailable) reasons.push(qsTrId("addition.unavailable"));
+                        if (row.existing) reasons.push(qsTrId("addition.exists"));
+                        if (row.duplicate) reasons.push(qsTrId("addition.duplicate"));
+                        if (row.directoryConflict) reasons.push(qsTrId("addition.directory"));
+                        return reasons.join(qsTrId("common.separator"));
+                    }
+                    font.pixelSize: Theme.operationCreateNoteSize
+                    color: Theme.menuDanger
+                    wrapMode: Text.Wrap
+                }
+            }
+            OperationRemoveButton {
+                objectName: "updateRemoveConflict-" + conflictRow.index
+                entryName: conflictRow.modelData.path
+                Accessible.description: reason.text
+                enabled: root.controller.inputActionsEnabled
+                onClicked: inputPanel.removeInput(conflictRow.modelData.index)
+            }
+        }
     }
     Connections {
         target: root
@@ -121,6 +227,9 @@ OperationWindow {
                         controller: root.controller
                         dialogOwner: root
                         namePrefix: "update"
+                        active: root.visible && !root.copying
+                        reviewAddition: true
+                        onReviewRequested: paths => root.controller.inspectAddition(paths, root.sourceSession, root.targetDirectory)
                         heading: qsTrId("update.inputs")
                     }
                     Rectangle {
@@ -144,83 +253,47 @@ OperationWindow {
                                 wrapMode: Text.Wrap
                             }
                             GridLayout {
+                                id: destinationGrid
+                                readonly property real fieldHeight: Math.max(Theme.operationCreateFieldHeight,
+                                    Math.max(archiveCaption.implicitHeight, directoryCaption.implicitHeight,
+                                        archiveFrame.textHeight, directoryFrame.textHeight,
+                                        Theme.operationControlSelectIndicatorSize) + 2 * Theme.operationControlVerticalInset)
                                 Layout.fillWidth: true
                                 columns: 2
                                 columnSpacing: Theme.operationAddingRowGap
                                 rowSpacing: Theme.operationAddingRowGap
-                                Text {
+                                DestinationText {
+                                    id: archiveCaption
+                                    objectName: "updateArchiveCaption"
+                                    Layout.minimumWidth: implicitWidth
                                     text: qsTrId("update.archive")
-                                    color: Theme.text
-                                    font.pixelSize: Theme.operationCreateBodySize
                                 }
-                                OperationFrame {
+                                DestinationField {
                                     id: archiveFrame
-                                    objectName: "updateArchiveFrame"
-                                    control: archiveFrame
-                                    readOnly: true
-                                    Layout.fillWidth: true
-                                    implicitHeight: Math.max(Theme.operationCreateFieldHeight, archiveName.implicitHeight + Theme.operationControlVerticalInset * 2)
-                                    RowLayout {
-                                        anchors.fill: parent
-                                        anchors.margins: Theme.operationControlVerticalInset
-                                        spacing: Theme.operationAddingRowGap
-                                        UiIcon {
-                                            source: AssetLibrary.fileIcon(root.archiveLabel, false, false)
-                                            Layout.preferredWidth: Theme.operationControlSelectIndicatorSize
-                                            Layout.preferredHeight: Theme.operationControlSelectIndicatorSize
-                                        }
-                                        OperationPathText {
-                                            id: archiveName
-                                            objectName: "updateArchiveName"
-                                            Layout.fillWidth: true
-                                            text: root.archiveLabel
-                                            font.family: Theme.userDataFontFamily
-                                            textFormat: Text.PlainText
-                                            font.pixelSize: Theme.operationCreateBodySize
-                                            color: Theme.text
-                                            Accessible.name: qsTrId("update.archive") + ": " + text
-                                        }
-                                    }
+                                    namePrefix: "updateArchive"
+                                    caption: archiveCaption.text
+                                    value: root.archiveLabel
+                                    directory: false
                                 }
-                                Text {
+                                DestinationText {
+                                    id: directoryCaption
+                                    objectName: "updateDirectoryCaption"
+                                    Layout.minimumWidth: implicitWidth
                                     text: qsTrId("update.destination")
-                                    color: Theme.text
-                                    font.pixelSize: Theme.operationCreateBodySize
                                 }
-                                OperationFrame {
+                                DestinationField {
                                     id: directoryFrame
-                                    objectName: "updateDirectoryFrame"
-                                    control: directoryFrame
-                                    readOnly: true
-                                    Layout.fillWidth: true
-                                    implicitHeight: Math.max(Theme.operationCreateFieldHeight, directoryName.implicitHeight + Theme.operationControlVerticalInset * 2)
-                                    RowLayout {
-                                        anchors.fill: parent
-                                        anchors.margins: Theme.operationControlVerticalInset
-                                        spacing: Theme.operationAddingRowGap
-                                        UiIcon {
-                                            source: AssetLibrary.fileIcon("", true, false)
-                                            Layout.preferredWidth: Theme.operationControlSelectIndicatorSize
-                                            Layout.preferredHeight: Theme.operationControlSelectIndicatorSize
-                                        }
-                                        OperationPathText {
-                                            id: directoryName
-                                            objectName: "updateDirectoryName"
-                                            Layout.fillWidth: true
-                                            text: root.targetLabel
-                                            font.family: root.targetDirectory.length ? Theme.userDataFontFamily : Theme.uiFontFamily
-                                            textFormat: Text.PlainText
-                                            font.pixelSize: Theme.operationCreateBodySize
-                                            color: Theme.text
-                                            Accessible.name: qsTrId("update.destination") + ": " + text
-                                        }
-                                    }
+                                    namePrefix: "updateDirectory"
+                                    caption: directoryCaption.text
+                                    value: root.targetLabel
+                                    directory: true
                                 }
                             }
                         }
                     }
                     Rectangle {
                         objectName: "updateOptionsCard"
+                        visible: root.copying || root.inputs.length > 0
                         Layout.fillWidth: true
                         implicitHeight: optionsContent.implicitHeight + Theme.operationCreateCardInset * 2
                         color: Theme.operationCard
@@ -231,11 +304,35 @@ OperationWindow {
                             anchors.fill: parent
                             anchors.margins: Theme.operationCreateCardInset
                             spacing: Theme.operationAddingCardContentGap
-                            Text {
-                                text: qsTrId("update.conflicts")
-                                font.pixelSize: Theme.operationCreateBodySize
-                                font.bold: true
-                                color: Theme.text
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: Theme.operationAddingRowGap
+                                Text {
+                                    Layout.minimumWidth: 0
+                                    Layout.fillWidth: true
+                                    Layout.maximumWidth: implicitWidth
+                                    wrapMode: Text.Wrap
+                                    text: qsTrId("update.conflicts")
+                                    font.pixelSize: Theme.operationCreateBodySize
+                                    font.bold: true
+                                    color: Theme.text
+                                }
+                                CommandMenuTag {
+                                    visible: root.conflicts.length > 0
+                                    text: String(root.conflicts.length)
+                                    ink: Theme.menuDanger
+                                }
+                                Item { Layout.fillWidth: true }
+                                OperationButton {
+                                    objectName: "updateRecheck"
+                                    Layout.maximumWidth: implicitWidth
+                                    Layout.fillWidth: true
+                                    wrapLabel: true
+                                    visible: !root.copying && root.inputs.length > 0
+                                    enabled: !root.review.checking && root.controller.inputActionsEnabled && !root.stale
+                                    text: qsTrId("addition.recheck")
+                                    onClicked: inputPanel.requestPreview(true)
+                                }
                             }
                             OperationSelect {
                                 id: copyConflict
@@ -249,10 +346,37 @@ OperationWindow {
                             Text {
                                 objectName: "updateConflictNote"
                                 Layout.fillWidth: true
-                                text: root.copying ? qsTrId("copyEntries.conflicts") : qsTrId("update.hint")
+                                text: root.copying ? qsTrId("copyEntries.conflicts")
+                                    : root.stale ? qsTrId("update.unavailable")
+                                    : root.review.error || (root.review.checking ? qsTrId("addition.checking")
+                                    : root.conflicts.length ? qsTrId("addition.resolve") : qsTrId("update.hint"))
+                                textFormat: Text.PlainText
                                 font.pixelSize: Theme.operationCreateNoteSize
-                                color: Theme.textSecondary
+                                color: !root.copying && (root.stale || root.review.error) ? Theme.menuDanger : Theme.textSecondary
                                 wrapMode: Text.Wrap
+                            }
+                            Rectangle {
+                                Layout.fillWidth: true
+                                visible: root.conflicts.length > 0 && !root.stale
+                                implicitHeight: conflictList.implicitHeight + Theme.operationAddingSourceListVerticalInset * 2
+                                color: Theme.surface
+                                border.color: Theme.operationCardBorder
+                                radius: Theme.operationAddingCardRadius
+                                ListView {
+                                    id: conflictList
+                                    objectName: "updateConflictList"
+                                    anchors.fill: parent
+                                    anchors.leftMargin: Theme.operationAddingSourceListInset
+                                    anchors.rightMargin: Theme.operationAddingSourceListInset
+                                    anchors.topMargin: Theme.operationAddingSourceListVerticalInset
+                                    anchors.bottomMargin: Theme.operationAddingSourceListVerticalInset
+                                    implicitHeight: Math.min(Theme.operationAddingSourceListMaximumHeight, contentHeight)
+                                    clip: true
+                                    boundsBehavior: Flickable.StopAtBounds
+                                    model: root.conflicts
+                                    ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+                                    delegate: ConflictRow {}
+                                }
                             }
                         }
                     }
@@ -280,10 +404,11 @@ OperationWindow {
                 objectName: "startUpdate"
                 text: root.copying ? qsTrId("desktop.copy") : qsTrId("update.add")
                 primary: true
-                enabled: (root.copying || root.inputs.length > 0) && root.controller.canUpdateArchive && !root.controller.busy && root.controller.sessionId === root.sourceSession
+                enabled: root.controller.canUpdateArchive && !root.controller.busy && root.controller.sessionId === root.sourceSession
+                    && (root.copying || (!root.stale && root.inputs.length > 0 && root.review.ready === true))
                 onClicked: {
                     if (root.copying) root.controller.confirmCopy(root.copyDraft.token, copyConflict.currentIndex);
-                    else root.controller.startUpdate(root.inputs, root.sourceSession, root.targetDirectory, 0);
+                    else root.controller.confirmAddition(root.inputs);
                 }
             }
         }

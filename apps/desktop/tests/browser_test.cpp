@@ -10235,6 +10235,17 @@ QtObject {
             QVERIFY(control->mapToScene(QPointF(0, 0)).x() >= 0);
             QVERIFY(control->mapToScene(QPointF(control->width(), 0)).x() <= create->width());
         }
+        auto *preset = findVisual(create->contentItem(), "createPreset");
+        auto *presetText = findVisual(create->contentItem(), "createPresetEditor");
+        auto *manage = findVisual(create->contentItem(), "createManagePresets");
+        auto *save = findVisual(create->contentItem(), "createSavePreset");
+        QVERIFY(preset && presetText && manage && save);
+        QCOMPARE(presetText->property("text").toString(),
+                 preset->property("displayText").toString());
+        QCOMPARE(preset->height(), format->height());
+        QCOMPARE(rules->height(), format->height());
+        QVERIFY(qAbs(manage->mapToScene({manage->width(), 0}).x() -
+                     save->mapToScene({save->width(), 0}).x()) <= 1);
         const auto audit = qEnvironmentVariable("XDZIP_CREATION_PRESETS_AUDIT");
         if (!audit.isEmpty()) {
             QVERIFY(QDir().mkpath(audit));
@@ -13704,10 +13715,17 @@ QtObject {
             if (nativeSystemPointer())
                 QCursor::setPos(originalCursor);
         });
-        moveTestPointer(
-            create,
-            remove->mapToScene(QPointF(remove->width() / 2, remove->height() / 2)).toPoint());
-        QTRY_VERIFY(remove->property("hovered").toBool());
+        promoteObscuredHoverTarget(create, remove);
+        const auto hoverRemove = [&] {
+            const auto point =
+                remove->mapToScene(QPointF(remove->width() / 2, remove->height() / 2)).toPoint();
+            moveTestPointer(create, point);
+            return remove->property("hovered").toBool() &&
+                   (!nativeSystemPointer() ||
+                    (QCursor::pos() == create->mapToGlobal(point) &&
+                     QGuiApplication::topLevelAt(QCursor::pos()) == create));
+        };
+        QTRY_VERIFY(hoverRemove());
         QVERIFY(capture("create-remove-hover"));
         name->forceActiveFocus(Qt::TabFocusReason);
         QVERIFY(capture("create-field-focus"));
@@ -15176,6 +15194,15 @@ QtObject {
         auto *start = findVisual(create->contentItem(), "startCreate");
         QVERIFY(start);
         QTRY_VERIFY(start->isEnabled());
+        auto *progress = window->findChild<QQuickWindow *>("taskWindow");
+        QVERIFY(progress);
+        const auto creationFrame = create->frameGeometry();
+        QRect progressFrame;
+        QObject frameObserver;
+        connect(progress, &QWindow::visibleChanged, &frameObserver, [&](bool visible) {
+            if (visible && !progressFrame.isValid())
+                progressFrame = progress->frameGeometry();
+        });
         QSignalSpy started(controller, &BrowserController::creationStarted);
         QTest::mouseClick(
             create, Qt::LeftButton, Qt::NoModifier,
@@ -15200,11 +15227,17 @@ QtObject {
         controller->enterDirectory(0);
         QTRY_VERIFY(!controller->busy());
         QCOMPARE(controller->entries()->rowCount(), 2);
+        QTRY_VERIFY(progress->isVisible() && progress->property("terminal").toBool());
+        QTRY_COMPARE(progress->height(), progress->property("surfaceHeight").toInt());
         if (!captures.isEmpty()) {
-            auto *progress = window->findChild<QQuickWindow *>("taskWindow");
-            QVERIFY(progress);
             QVERIFY(visual_audit::save(progress, captures, "create-completed"));
             QVERIFY(visual_audit::save(window, captures, "created-archive-open"));
+        }
+        if (QGuiApplication::platformName() == QStringLiteral("windows")) {
+            qInfo() << "Creation, progress and result frames" << creationFrame << progressFrame
+                    << progress->frameGeometry();
+            QTRY_VERIFY(qAbs(progress->frameGeometry().center().y() - creationFrame.center().y()) <=
+                        2);
         }
         QFile archiveFile(archive);
         QVERIFY(archiveFile.open(QIODevice::ReadOnly));
@@ -17452,9 +17485,20 @@ QtObject {
         auto *note = findVisual(addition->contentItem(), "updateConflictNote");
         auto *start = findVisual(addition->contentItem(), "startUpdate");
         QVERIFY(note && start);
-        QTRY_VERIFY(start->isEnabled());
+        auto *list = findVisual(addition->contentItem(), "updateConflictList");
+        QVERIFY(list);
+        QTRY_COMPARE(list->property("count").toInt(), 1);
+        QTRY_VERIFY(!controller->busy() && list->isVisible() && list->height() > 0);
+        QVERIFY(!start->isEnabled());
+        auto *path = findVisual(list, "updateConflictPath-0");
+        auto *reason = findVisual(list, "updateConflictReason-0");
+        QVERIFY(path && reason);
+        QCOMPARE(path->property("lineCount").toInt(), 1);
+        QCOMPARE(path->property("text").toString(), QDir::toNativeSeparators(input.fileName()));
+        QCOMPARE(reason->property("text").toString(), qtTrId("addition.exists"));
+        QVERIFY(reason->property("contentWidth").toReal() <= reason->width() + .5);
         QCOMPARE(operationClientSize(addition).width(), 491);
-        QCOMPARE(note->property("text").toString(), qtTrId("update.hint"));
+        QCOMPARE(note->property("text").toString(), qtTrId("addition.resolve"));
         QVERIFY(note->property("contentWidth").toReal() <= note->width() + 0.5);
         QVERIFY(note->property("contentHeight").toReal() <= note->height() + 0.5);
         if (!qEnvironmentVariableIsEmpty("XDZIP_OPERATION_VISUAL_AUDIT"))
@@ -17466,6 +17510,16 @@ QtObject {
         QTest::mouseClick(
             addition, Qt::LeftButton, Qt::NoModifier,
             start->mapToScene(QPointF(start->width() / 2, start->height() / 2)).toPoint());
+        controller->confirmAddition({input.fileName()});
+        QCOMPARE(accepted.count(), 0);
+        QVERIFY(addition->isVisible() && !controller->busy() && controller->tasks().isEmpty());
+        QVERIFY(original.open(QIODevice::ReadOnly));
+        QCOMPARE(original.readAll(), before);
+        original.close();
+        addition->close();
+        // Non-dialog callers still reach the independent task-side rejection.
+        controller->startUpdate({input.fileName()}, controller->sessionId(),
+                                controller->directoryId(), 0);
         QTRY_COMPARE(accepted.count(), 1);
         QTRY_VERIFY(controller->activeTaskCount() == 0 && !controller->busy() &&
                     controller->browserQueryAvailable());
@@ -17476,6 +17530,107 @@ QtObject {
         QVERIFY(!window->findChild<QQuickWindow *>("conflictWindow")->isVisible());
         QVERIFY(original.open(QIODevice::ReadOnly));
         QCOMPARE(original.readAll(), before);
+    }
+    void additionReviewRefreshAndRemoval_data() {
+        QTest::addColumn<bool>("replace");
+        QTest::newRow("remove-and-add") << false;
+        QTest::newRow("replace-after-review") << true;
+    }
+    void additionReviewRefreshAndRemoval() {
+        QFETCH(bool, replace);
+        QTemporaryDir fixture;
+        QVERIFY(fixture.isValid());
+        const auto source = fixture.filePath("reports.zip");
+        QVERIFY(QFile::copy(QStringLiteral(XDZIP_FIXTURES "/../extract/stored.zip"), source));
+        QFile original(source);
+        QVERIFY(original.open(QIODevice::ReadOnly));
+        const auto before = original.readAll();
+        original.close();
+        QQmlApplicationEngine engine;
+        engine.load(QUrl("qrc:/xdzip/ui/Browser.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        auto *controller = window->findChild<BrowserController *>();
+        auto *dialog = window->findChild<QQuickWindow *>("updateWindow");
+        QVERIFY(controller && dialog);
+        controller->openPath(source);
+        QTRY_VERIFY(controller->ready() && !controller->busy());
+        const auto one = fixture.filePath("draft/report.txt");
+        const auto two = fixture.filePath("final/report.txt");
+        const auto folder = fixture.filePath(QStringLiteral("docs/说明.txt"));
+        QVERIFY(QDir().mkpath(folder));
+        for (const auto &path : {one, two}) {
+            QVERIFY(QDir().mkpath(QFileInfo(path).absolutePath()));
+            QFile file(path);
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            QCOMPARE(file.write("original"), 8);
+        }
+        controller->addDroppedUrls(
+            {QUrl::fromLocalFile(one), QUrl::fromLocalFile(two), QUrl::fromLocalFile(folder)});
+        QTRY_VERIFY(dialog->isVisible());
+        auto *start = findVisual(dialog->contentItem(), "startUpdate");
+        auto *list = findVisual(dialog->contentItem(), "updateConflictList");
+        auto *refresh = findVisual(dialog->contentItem(), "updateRecheck");
+        QVERIFY(start && list && refresh);
+        QTRY_VERIFY(!controller->busy() && list->property("count").toInt() == 3 &&
+                    list->height() > 0);
+        QVERIFY(!start->isEnabled());
+        const auto conflicts = controller->additionReview().value("conflicts").toList();
+        QCOMPARE(conflicts.size(), 3);
+        QVERIFY(conflicts[0].toMap().value("duplicate").toBool());
+        QVERIFY(conflicts[1].toMap().value("duplicate").toBool());
+        QVERIFY(conflicts[2].toMap().value("directoryConflict").toBool());
+        const auto audit = qEnvironmentVariable("XDZIP_OPERATION_VISUAL_AUDIT");
+        if (!audit.isEmpty())
+            QVERIFY(visual_audit::save(dialog, audit, "addition-conflicts"));
+        const auto press = [&](QQuickItem *button) {
+            QVERIFY(button && button->isEnabled());
+            auto *accessible = QAccessible::queryAccessibleInterface(button);
+            QVERIFY(accessible && accessible->actionInterface());
+            accessible->actionInterface()->doAction(QAccessibleActionInterface::pressAction());
+        };
+        press(findVisual(list, "updateRemoveConflict-0"));
+        QTRY_VERIFY(!controller->busy() && list->property("count").toInt() == 1);
+        QTRY_VERIFY(findVisual(list, "updateRemoveConflict-0"));
+        press(findVisual(list, "updateRemoveConflict-0"));
+        QTRY_VERIFY(start->isEnabled());
+        QCOMPARE(controller->creationInputs().first().toMap().value("path").toString(), two);
+        QVERIFY(QFile::rename(two, two + ".old"));
+        press(refresh);
+        QVERIFY(!start->isEnabled());
+        QTRY_VERIFY(list->property("count").toInt() == 1 && !controller->busy());
+        QVERIFY(controller->additionReview()
+                    .value("conflicts")
+                    .toList()
+                    .first()
+                    .toMap()
+                    .value("unavailable")
+                    .toBool());
+        QVERIFY(QFile::rename(two + ".old", two));
+        press(refresh);
+        QTRY_VERIFY(start->isEnabled());
+        if (replace) {
+            QVERIFY(QFile::rename(two, two + ".old"));
+            QFile other(two);
+            QVERIFY(other.open(QIODevice::WriteOnly));
+            QCOMPARE(other.write("replaced"), 8);
+        }
+        QSignalSpy accepted(controller, &BrowserController::updateStarted);
+        press(start);
+        QTRY_COMPARE(accepted.count(), 1);
+        QTRY_VERIFY(controller->activeTaskCount() == 0 && !controller->busy() &&
+                    controller->browserQueryAvailable());
+        const auto result = controller->tasks().first().toMap();
+        if (replace) {
+            QCOMPARE(result.value("errorCode").toString(), "input_changed");
+            QCOMPARE(result.value("error").toString(), qtTrId("addition.changed"));
+            QVERIFY(controller->canUpdateArchive());
+            QVERIFY(original.open(QIODevice::ReadOnly));
+            QCOMPARE(original.readAll(), before);
+        } else {
+            QCOMPARE(result.value("status").toString(), "succeeded");
+            QCOMPARE(controller->m_model.rowCount(), 2);
+        }
     }
     void conflictDialogOwnsPrompt() {
         QQmlApplicationEngine engine;

@@ -8,6 +8,9 @@ import QtQuick.Layouts
 OperationWindow {
     id: root
     objectName: "taskWindow"
+    onTerminalChanged: requestCenter()
+    onInQueueChanged: requestCenter()
+    onOperationKindChanged: requestCenter()
     readonly property real density: Theme.operationProgressDensity
     function unit(value: real): real { return value * density; }
     clientWidth: Theme.operationProgressWidth

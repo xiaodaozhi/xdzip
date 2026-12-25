@@ -477,6 +477,156 @@ fn three_formats_preserve_old_content_and_add_to_current_directory() {
     }
 }
 #[test]
+fn addition_review_checks_names_past_the_size_summary_limit() {
+    let f = Fixture::new();
+    let path = f.archive("zip");
+    let cancel = Cancellation::default();
+    let archive = Archive::open(&path, &cancel).unwrap();
+    let mut inputs = (0..256)
+        .map(|i| {
+            let file = f.0.join(format!("add/file-{i}"));
+            fs::write(&file, b"").unwrap();
+            file.to_str().unwrap().to_owned()
+        })
+        .collect::<Vec<_>>();
+    let last = f.0.join("add/资料");
+    fs::create_dir(&last).unwrap();
+    inputs.push(last.to_str().unwrap().to_owned());
+    let mut options = Options {
+        inputs,
+        directory: String::new(),
+        conflict: ConflictPolicy::Ask,
+    };
+    let rows = archive.inspect_addition(&options, &cancel).unwrap();
+    assert_eq!(rows.len(), 257);
+    assert!(
+        rows[..256]
+            .iter()
+            .all(|r| !r.existing && !r.duplicate && !r.unavailable)
+    );
+    assert!(rows[256].existing && rows[256].directory_conflict);
+    options.directory = "d999999".into();
+    assert_eq!(
+        archive.inspect_addition(&options, &cancel).unwrap_err(),
+        "invalid_selection"
+    );
+}
+
+#[test]
+fn addition_review_classifies_exact_effective_roots_and_binds_stale_inputs() {
+    let f = Fixture::new();
+    let path = f.0.join("review.zip");
+    let cancel = Cancellation::default();
+    let entries = [
+        "target/existing",
+        "target/implicit/child",
+        "target/Case",
+        "target/é",
+    ]
+    .map(|name| EncodeEntry {
+        name: name.to_owned(),
+        directory: false,
+        size: 0,
+        modified_unix: 0,
+    });
+    let mut original = Vec::new();
+    xdzip_codec_zip::ZipCodec
+        .encode(
+            &EmptyFiles(entries.into()),
+            &mut original,
+            EncodeSettings {
+                solid: false,
+                encrypt_headers: false,
+                method: "store",
+                level: 6,
+                password: None,
+            },
+            &cancel,
+            &mut |_| {},
+        )
+        .unwrap();
+    fs::write(&path, &original).unwrap();
+    let archive = Archive::open(&path, &cancel).unwrap();
+    let directory = format!(
+        "d{}",
+        archive
+            .directories
+            .as_ref()
+            .unwrap()
+            .iter()
+            .find(|d| d.path == "target/")
+            .unwrap()
+            .id
+    );
+    let relative = [
+        "a/existing",
+        "b/existing",
+        "a/implicit",
+        "c/Case",
+        "a/case",
+        "a/e\u{301}",
+        "a/folder",
+        "a/folder/existing",
+        "b/missing",
+        "a/.DS_Store",
+        "c/twin",
+        "b/twin",
+    ];
+    let inputs = relative
+        .iter()
+        .enumerate()
+        .map(|(i, name)| {
+            let source = f.0.join(name);
+            fs::create_dir_all(source.parent().unwrap()).unwrap();
+            match i {
+                3 | 6 | 10 => fs::create_dir(&source).unwrap(),
+                8 => (),
+                _ => fs::write(&source, b"test").unwrap(),
+            }
+            source.to_str().unwrap().to_owned()
+        })
+        .collect::<Vec<_>>();
+    let mut options = Options {
+        inputs,
+        directory,
+        conflict: ConflictPolicy::Ask,
+    };
+    let rows = archive.inspect_addition(&options, &cancel).unwrap();
+    assert_eq!(rows.len(), relative.len());
+    for row in &rows[..2] {
+        assert!(row.existing && row.duplicate && !row.directory_conflict);
+    }
+    for row in &rows[2..4] {
+        assert!(row.existing && row.directory_conflict && !row.duplicate);
+    }
+    for i in [4, 5, 6, 7, 9] {
+        assert!(!rows[i].existing && !rows[i].duplicate && !rows[i].unavailable);
+    }
+    assert!(rows[8].unavailable);
+    for row in &rows[10..] {
+        assert!(row.duplicate && row.directory_conflict && !row.existing);
+    }
+    assert_eq!(fs::read(&path).unwrap(), original);
+    let replacement = options.inputs[4].clone();
+    options.inputs = vec![replacement.clone()];
+    let receipts = archive
+        .inspect_addition(&options, &cancel)
+        .unwrap()
+        .into_iter()
+        .map(|r| r.selection.unwrap())
+        .collect();
+    fs::rename(&replacement, f.0.join("old")).unwrap();
+    fs::write(&replacement, b"test").unwrap();
+    let job = archive
+        .update_selected_job(options, Some(receipts), &cancel)
+        .unwrap();
+    drop(archive);
+    let result = execute(job, &Control::default(), |_| {});
+    assert_eq!(result.error, "input_changed");
+    assert_eq!(fs::read(&path).unwrap(), original);
+}
+
+#[test]
 fn exact_addition_conflicts_refuse_all_legacy_policies_before_publication() {
     for policy in [
         ConflictPolicy::Skip,

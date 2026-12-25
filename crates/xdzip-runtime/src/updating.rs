@@ -232,12 +232,11 @@ impl Archive {
             operation: Operation::CopyEntries(Some(Box::new(input))),
         })
     }
-    pub(crate) fn update_selected_job(
+    fn addition_prefix(
         &self,
-        options: Options,
-        selection: Option<Vec<xdzip_io::InputSelection>>,
+        options: &Options,
         cancel: &Cancellation,
-    ) -> Result<Job, &'static str> {
+    ) -> Result<String, &'static str> {
         if !options.bounded() {
             return Err("invalid_options");
         }
@@ -251,6 +250,98 @@ impl Archive {
         .map_err(|_| "unsafe_name")?
         .to_string();
         cancel.check().map_err(|_| "cancelled")?;
+        Ok(prefix)
+    }
+
+    pub(crate) fn inspect_addition(
+        &self,
+        options: &Options,
+        cancel: &Cancellation,
+    ) -> Result<Vec<crate::service::InputInfo>, &'static str> {
+        use crate::service::InputInfo;
+        use std::collections::BTreeSet;
+        let prefix = self.addition_prefix(options, cancel)?;
+        self.source.validate().map_err(|_| "source_changed")?;
+        let protected = self.source.identities().map_err(|_| "source_changed")?;
+        let (names, _) = existing_names(&self.rows, cancel)?;
+        let mut rows = Vec::with_capacity(options.inputs.len());
+        let mut roots = Vec::new();
+        let mut directories = BTreeSet::new();
+        for (i, path) in options.inputs.iter().enumerate() {
+            cancel.check().map_err(|_| "cancelled")?;
+            let Ok(input) = xdzip_io::InputSelection::inspect(std::path::Path::new(path)) else {
+                rows.push(InputInfo {
+                    unavailable: true,
+                    ..InputInfo::default()
+                });
+                continue;
+            };
+            let identity = input.selection.identity();
+            rows.push(InputInfo {
+                known: !input.directory,
+                directory: input.directory,
+                bytes: input.bytes,
+                selection: Some(input.selection),
+                unavailable: identity.is_some_and(|id| protected.contains(&id)),
+                ..InputInfo::default()
+            });
+            if input.directory {
+                directories.insert(input.path.clone());
+            }
+            if identity.is_some() {
+                roots.push((i, input.path));
+            }
+        }
+
+        // Each selected directory reserves its entire subtree. An occupied
+        // descendant already reserves the root via existing_names, so no disk
+        // recursion or lossy name normalization is needed here.
+        let mut groups = BTreeMap::<String, Vec<usize>>::new();
+        for (i, path) in roots {
+            cancel.check().map_err(|_| "cancelled")?;
+            if path.ancestors().skip(1).any(|p| directories.contains(p)) {
+                continue;
+            }
+            let leaf = path
+                .file_name()
+                .and_then(|v| v.to_str())
+                .ok_or("unsafe_name")?;
+            let name = format!("{prefix}{leaf}");
+            if archive_components(name.as_bytes(), false).is_none() {
+                rows[i].unavailable = true;
+                continue;
+            }
+            groups.entry(leaf.to_owned()).or_default().push(i);
+        }
+        if groups.is_empty() && !rows.iter().any(|row| row.unavailable) {
+            return Err("empty_input");
+        }
+        for (leaf, group) in groups {
+            cancel.check().map_err(|_| "cancelled")?;
+            let existing = names.get(&format!("{prefix}{leaf}"));
+            let duplicate = group.len() > 1;
+            if existing.is_none() && !duplicate {
+                continue;
+            }
+            let directory =
+                existing.is_some_and(|e| e.0) || group.iter().any(|&i| rows[i].directory);
+            for i in group {
+                rows[i].existing = existing.is_some();
+                rows[i].duplicate = duplicate;
+                rows[i].directory_conflict = directory;
+            }
+        }
+        self.source.validate().map_err(|_| "source_changed")?;
+        Ok(rows)
+    }
+
+    pub(crate) fn update_selected_job(
+        &self,
+        options: Options,
+        selection: Option<Vec<xdzip_io::InputSelection>>,
+        cancel: &Cancellation,
+    ) -> Result<Job, &'static str> {
+        let prefix = self.addition_prefix(&options, cancel)?;
         Ok(Job {
             source: self.source.fork().map_err(|_| "source_changed")?,
             rows: Arc::clone(&self.rows),
@@ -387,6 +478,15 @@ impl DecodedSink for Verify<'_> {
     }
 }
 // A changed input invalidates the copy, not the destination reader's session.
+// Only changes to the archive itself invalidate the browser's session.
+// A replaced local input must leave that archive available for reopening.
+fn addition_input_error(error: xdzip_io::InputError) -> &'static str {
+    match error {
+        xdzip_io::InputError::Changed => "input_changed",
+        other => other.code(),
+    }
+}
+
 fn copy_input_error(error: &'static str) -> &'static str {
     match error {
         "source_changed" | "stale_session" => "copy_source_changed",
@@ -413,6 +513,20 @@ fn emit(s: &mut Snapshot, start: Instant, publish: &mut dyn FnMut(Snapshot)) {
 // Each exact path has one kind and at most one physical record. Implicit
 // ancestors also occupy paths, so a file cannot hide existing descendants.
 type Names = BTreeMap<String, (bool, Option<usize>)>;
+
+fn existing_names(rows: &[Entry], cancel: &Cancellation) -> Result<(Names, usize), &'static str> {
+    let mut names = BTreeMap::new();
+    let mut budget = 0;
+    for (index, row) in rows.iter().enumerate() {
+        cancel.check().map_err(|_| "cancelled")?;
+        let name = std::str::from_utf8(row.name_bytes())
+            .map_err(|_| "unsafe_name")?
+            .trim_end_matches('/');
+        archive_components(name.as_bytes(), false).ok_or("unsafe_name")?;
+        insert_name(&mut names, &mut budget, name, row.directory, Some(index))?;
+    }
+    Ok((names, budget))
+}
 
 fn insert_name(
     map: &mut Names,
@@ -584,7 +698,7 @@ pub(crate) fn run(mut job: Job, id: u64, control: &Control, publish: &mut dyn Fn
                 true,
                 Default::default(),
             )
-            .map_err(|e| e.code())?;
+            .map_err(addition_input_error)?;
             if tree.contains_identity(authority.version().identity) {
                 return Err("protected_source");
             }
@@ -617,10 +731,11 @@ pub(crate) fn run(mut job: Job, id: u64, control: &Control, publish: &mut dyn Fn
         } else {
             None
         };
+        let (names, namespace_bytes) = existing_names(&job.rows, &control.cancel)?;
         let mut planner = Planner {
             rows: &job.rows,
-            names: BTreeMap::new(),
-            namespace_bytes: 0,
+            names,
+            namespace_bytes,
             keep: vec![true; job.rows.len()],
             renames: vec![None; job.rows.len()],
             policy: job.options.conflict,
@@ -630,19 +745,6 @@ pub(crate) fn run(mut job: Job, id: u64, control: &Control, publish: &mut dyn Fn
             start,
             publish,
         };
-        for (index, row) in job.rows.iter().enumerate() {
-            let name = std::str::from_utf8(row.name_bytes())
-                .map_err(|_| "unsafe_name")?
-                .trim_end_matches('/');
-            archive_components(name.as_bytes(), false).ok_or("unsafe_name")?;
-            insert_name(
-                &mut planner.names,
-                &mut planner.namespace_bytes,
-                name,
-                row.directory,
-                Some(index),
-            )?;
-        }
         let mut additions = Additions {
             tree: tree.as_ref(),
             copied: copied.as_ref().map(|(input, _)| input),
@@ -934,7 +1036,7 @@ pub(crate) fn run(mut job: Job, id: u64, control: &Control, publish: &mut dyn Fn
         drop(decoder);
         drop(reader);
         if let Some(tree) = &tree {
-            tree.validate(&stopped).map_err(|e| e.code())?;
+            tree.validate(&stopped).map_err(addition_input_error)?;
         }
         if let Some((input, _)) = &copied {
             input.source.validate().map_err(|_| "copy_source_changed")?;

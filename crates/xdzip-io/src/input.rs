@@ -161,7 +161,25 @@ pub struct InputSelection {
     leaf: Option<FileIdentity>,
 }
 
+/// Nonrecursive metadata for a selected archive input. A covered child is
+/// still bound to its original identity when the host scans the whole tree.
+pub struct InspectedInput {
+    /// Parent aliases are resolved, but the selected leaf is never followed.
+    pub path: PathBuf,
+    /// True for a selected directory.
+    pub directory: bool,
+    /// Ordinary file length, zero for directories.
+    pub bytes: u64,
+    /// Identity receipt rechecked on task execution.
+    pub selection: InputSelection,
+}
+
 impl InputSelection {
+    /// A filtered metadata object has no selected leaf to publish.
+    pub fn identity(&self) -> Option<FileIdentity> {
+        self.leaf
+    }
+
     /// Capture selected roots within the archive command's existing path budgets.
     pub fn capture_paths(paths: &[String]) -> Result<Vec<Self>, InputError> {
         if paths.is_empty()
@@ -181,6 +199,11 @@ impl InputSelection {
 
     /// Capture the selected object without following a leaf link or walking a tree.
     pub fn capture(path: &Path) -> Result<Self, InputError> {
+        Ok(Self::inspect(path)?.selection)
+    }
+
+    /// Inspect one selected root with the same no-follow checks as admission.
+    pub fn inspect(path: &Path) -> Result<InspectedInput, InputError> {
         let path = parent_resolved(path)?;
         let name = path.file_name().ok_or(InputError::Unsafe)?;
         let parent = Dir::open_ambient_dir(
@@ -189,8 +212,15 @@ impl InputSelection {
         )
         .map_err(|_| InputError::Io)?;
         let metadata = parent.symlink_metadata(name).map_err(|_| InputError::Io)?;
-        if metadata.file_type().is_symlink() {
+        if metadata.file_type().is_symlink() || (!metadata.is_dir() && !metadata.is_file()) {
             return Err(InputError::Unsafe);
+        }
+        #[cfg(windows)]
+        {
+            use cap_std::fs::MetadataExt;
+            if metadata.file_attributes() & 0x400 != 0 {
+                return Err(InputError::Unsafe);
+            }
         }
         let leaf = if InputTree::ignores_metadata(ScanPolicy::NamedArchive, name, metadata.is_dir())
         {
@@ -198,9 +228,18 @@ impl InputSelection {
         } else {
             Some(input_identity(&parent, name, metadata.is_dir())?)
         };
-        Ok(Self {
-            parent: id(&parent)?,
-            leaf,
+        Ok(InspectedInput {
+            path,
+            directory: metadata.is_dir(),
+            bytes: if metadata.is_file() {
+                metadata.len()
+            } else {
+                0
+            },
+            selection: Self {
+                parent: id(&parent)?,
+                leaf,
+            },
         })
     }
 

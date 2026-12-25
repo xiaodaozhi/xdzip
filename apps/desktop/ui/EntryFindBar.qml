@@ -49,8 +49,6 @@ FocusScope {
         font.pixelSize: Theme.mainToolbarSize
         leftPadding: 8
         rightPadding: 8
-        topPadding: 4
-        bottomPadding: 4
         background: OperationFrame {
             control: parent
             outlineColor: parent.activeFocus ? Theme.accentInk : Theme.operationFieldBorder

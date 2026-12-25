@@ -31,6 +31,8 @@ Separe as regras com ponto e vírgula, por exemplo `*.tmp; cache/; **/build/*.o`
 
 Abra um ZIP/ZIPX, 7z, LHA/LZH, TAR ou TAR compactado compatível e acesse a pasta de destino dentro dele. Arraste arquivos ou pastas locais para a lista ou a grade, depois confira e confirme a inclusão. Um caminho idêntico interrompe a adição e preserva o arquivo compactado original. Para mover uma entrada, arraste-a para outra pasta do mesmo arquivo compactado e confirme. Arrastar para fora da janela exporta uma cópia. [Como arrastar e soltar em cada plataforma](../engineering/archive-transfers.md)
 
+Antes de adicionar, confira os caminhos de origem na lista de conflitos de nomes. Ela mostra nomes em uso no destino, nomes repetidos na seleção e caminhos ocupados por pastas. Remova os itens em conflito ou renomeie-os no disco e selecione-os novamente. Quando a origem voltar a ficar disponível, clique em “Verificar de novo”. Se o formato permitir, nomes que diferem apenas em maiúsculas ou na representação Unicode podem coexistir.
+
 A criação e a inclusão ignoram arquivos `.DS_Store` e pastas `__MACOSX` e `_MACOSX`. As opções de modificação dependem do formato, do conteúdo e da origem. O fluxo normal de modificação não aceita arquivos criptografados, divididos ou indexados em disco. Quando não for possível editar, extraia o conteúdo em uma nova pasta e crie outro arquivo compactado. [Regras de modificação e arraste](../engineering/archive-transfers.md)
 
 <a name="xdzip-rename-or-delete-entries"></a>

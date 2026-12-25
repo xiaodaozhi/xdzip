@@ -149,6 +149,7 @@ class BrowserController : public QObject {
     Q_PROPERTY(QString message READ message NOTIFY changed)
     Q_PROPERTY(QString creationError READ creationError NOTIFY changed)
     Q_PROPERTY(QVariantList creationInputs READ creationInputs NOTIFY creationInputsChanged)
+    Q_PROPERTY(QVariantMap additionReview READ additionReview NOTIFY additionReviewChanged)
     Q_PROPERTY(int total READ total NOTIFY changed)
     Q_PROPERTY(int archiveTotal READ archiveTotal NOTIFY changed)
     Q_PROPERTY(QVariantMap extractionIntent READ extractionIntent NOTIFY extractionChanged)
@@ -360,8 +361,15 @@ class BrowserController : public QObject {
     QString addDropMessage() const;
     Q_INVOKABLE bool canAddDroppedUrls(const QList<QUrl> &urls) const;
     Q_INVOKABLE void addDroppedUrls(const QList<QUrl> &urls);
-    Q_INVOKABLE void startUpdate(const QStringList &inputs, const QString &session,
-                                 const QString &directory, int conflict);
+    QVariantMap additionReview() const {
+        return m_addition.review;
+    }
+    Q_INVOKABLE void inspectAddition(const QStringList &paths, const QString &session,
+                                     const QString &directory);
+    Q_INVOKABLE void discardAddition();
+    Q_INVOKABLE void confirmAddition(const QStringList &paths);
+    void startUpdate(const QStringList &inputs, const QString &session, const QString &directory,
+                     int conflict, const QStringList &receipts = {});
     Q_INVOKABLE QVariantMap prepareEntryEdit(int row, const QString &session,
                                              const QString &entryId, bool rename);
     Q_INVOKABLE bool entryEditCurrent(const QString &token) const;
@@ -493,6 +501,7 @@ class BrowserController : public QObject {
     void copyRequested(const QVariantMap &draft);
     void archiveTestStarted(const QString &task);
     void creationInputsChanged();
+    void additionReviewChanged();
     void tasksChanged();
 
   private:
@@ -581,6 +590,9 @@ class BrowserController : public QObject {
         std::optional<QuickExtraction> quickExtraction;
         QStringList previewPaths;
         QVariantList inputInfo;
+        quint64 additionRevision = 0;
+        QVariantList inputConflicts;
+        QStringList inputReceipts;
         QString ticket;
         QVariantMap preparingTask;
         QString taskId;
@@ -787,6 +799,16 @@ class BrowserController : public QObject {
     bool m_pendingOpenAfter = false;
     QString m_creationError;
     QVariantList m_creationInputs;
+    struct AdditionDraft {
+        QString session;
+        QString directory;
+        QStringList paths;
+        QStringList receipts;
+        QVariantMap review;
+        bool pending = false;
+    } m_addition;
+    quint64 m_additionRevision = 0;
+    void finishAdditionReview(const QString &error);
     QStringList m_creationPreviewPaths;
     bool m_creationPreviewPending = false;
     quint64 m_creationTargetRevision = 0, m_targetRevision = 0, m_targetSequence = 0;

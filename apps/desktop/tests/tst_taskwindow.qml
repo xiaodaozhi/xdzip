@@ -77,6 +77,41 @@ Item {
             task.close();
         }
 
+        function test_result_recenters_data() {
+            return test_retry_controls_data();
+        }
+        function test_result_recenters(data) {
+            if (task.waylandFrame) skip("The compositor places Wayland windows");
+            task.close();
+            try {
+                Ui.Theme.fontScale = data.scale;
+                task.creating = true;
+                task.taskStatus = "running";
+                task.present();
+                verify(waitForRendering(task.contentItem));
+                tryCompare(task, "height", task.surfaceHeight);
+                const x = task.x + task.width / 2;
+                const y = task.y + task.height / 2;
+                task.x += 30;
+                task.y += 20;
+                const movedX = task.x;
+                const movedY = task.y;
+                task.fraction = 0.9;
+                task.currentFile = "another.txt";
+                verify(waitForRendering(task.contentItem));
+                compare(task.x, movedX);
+                compare(task.y, movedY);
+                task.taskStatus = "succeeded";
+                verify(waitForRendering(task.contentItem));
+                tryVerify(() => task.height === task.surfaceHeight
+                    && Math.abs(task.x + task.width / 2 - x) <= 1
+                    && Math.abs(task.y + task.height / 2 - y) <= 1);
+            } finally {
+                task.creating = false;
+                task.taskStatus = Qt.binding(() => task.stopping ? "cancelling" : "running");
+                Ui.Theme.fontScale = 1;
+            }
+        }
         function test_rates_require_measured_progress() {
             const snapshot = {status: "running", kind: "extract", totalKnown: false,
                               elapsedMs: "4000", writtenBytes: "200", decodedBytes: "400", declaredBytes: "1000"};

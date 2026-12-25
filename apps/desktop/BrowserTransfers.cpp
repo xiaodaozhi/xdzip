@@ -196,8 +196,67 @@ void BrowserController::addDroppedUrls(const QList<QUrl> &urls) {
         paths.append(url.toLocalFile());
     emit additionRequested(paths);
 }
+void BrowserController::discardAddition() {
+    ++m_additionRevision;
+    m_addition = {};
+    emit additionReviewChanged();
+}
+void BrowserController::inspectAddition(const QStringList &paths, const QString &session,
+                                        const QString &directory) {
+    ++m_additionRevision;
+    m_addition = {};
+    if (!paths.isEmpty()) {
+        if (!runtimeAvailable() || m_closing || session != m_session || directory != m_directory) {
+            m_addition.review = {{"error", qtTrId("update.unavailable")}};
+        } else if (paths.size() > 100000 ||
+                   !std::all_of(paths.cbegin(), paths.cend(), [](const auto &path) {
+                       return !path.contains(QChar::Null) &&
+                              QString::fromUtf8(path.toUtf8()) == path;
+                   })) {
+            m_addition.review = {{"error", explain("invalid_request")}};
+        } else {
+            m_addition.session = session;
+            m_addition.directory = directory;
+            m_addition.paths = paths;
+            m_addition.pending = true;
+            m_addition.review = {{"checking", true}};
+            QTimer::singleShot(0, this, &BrowserController::drainCreationUiWhenIdle);
+        }
+    }
+    emit additionReviewChanged();
+}
+void BrowserController::finishAdditionReview(const QString &error) {
+    if (m_result.additionRevision != m_additionRevision)
+        return;
+    if (m_addition.session != m_session || m_addition.directory != m_directory)
+        m_addition.review = {{"error", qtTrId("update.unavailable")}};
+    else if (!error.isEmpty() || m_result.inputReceipts.size() != m_addition.paths.size())
+        m_addition.review = {
+            {"error", explain(error.isEmpty() ? QStringLiteral("invalid_request") : error)}};
+    else {
+        const bool ready =
+            m_result.inputConflicts.isEmpty() && !m_result.inputReceipts.contains(QString());
+        if (ready)
+            m_addition.receipts = std::move(m_result.inputReceipts);
+        m_addition.review = {{"ready", ready}, {"conflicts", m_result.inputConflicts}};
+        // The creation and addition panels share only bounded size metadata.
+        // A pending creation draft still owns its queued paths.
+        if (!m_creationPreviewPending)
+            m_creationPreviewPaths.clear();
+        m_creationInputs = m_result.inputInfo;
+        emit creationInputsChanged();
+    }
+    emit additionReviewChanged();
+}
+void BrowserController::confirmAddition(const QStringList &paths) {
+    if (!m_addition.review.value("ready").toBool() || paths != m_addition.paths ||
+        m_addition.receipts.size() != paths.size())
+        return;
+    startUpdate(paths, m_addition.session, m_addition.directory, 0, m_addition.receipts);
+}
 void BrowserController::startUpdate(const QStringList &inputs, const QString &session,
-                                    const QString &directory, int conflict) {
+                                    const QString &directory, int conflict,
+                                    const QStringList &receipts) {
     if (!canUpdateArchive() || m_busy || session != m_session || directory != m_directory ||
         inputs.isEmpty() || conflict < 0 || conflict > 3)
         return;
@@ -208,6 +267,8 @@ void BrowserController::startUpdate(const QStringList &inputs, const QString &se
     command.conflict = static_cast<std::uint8_t>(conflict);
     for (const auto &path : inputs)
         command.inputs.emplace_back(path.toStdString());
+    for (const auto &receipt : receipts)
+        command.input_selection.emplace_back(receipt.toStdString());
     submitArchiveEdit(std::move(command));
 }
 bool BrowserController::offerCopy(BrowserController *source, const QVariantMap &selection,

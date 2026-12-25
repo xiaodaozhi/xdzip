@@ -9,6 +9,7 @@
   "icon_sampling_policy": "应用内的光栅图标使用共享 UiIcon 按所在窗口的 DPR 量测目标像素。跨屏或窗口的 DPR 改变时重新采样，仍使用原有逻辑图标槽、素材和主题配色。预览内容、窗框和菜单阴影沿用各自的渲染方式。",
   "windows": {
     "OperationWindow": {
+      "geometry_policy": "同组字段按界面字体和用户数据字体共同决定高度，外侧标签和字段文字按字形与图标对中。窗口尺寸发生变化时在布局完成后按原生窗框重新居中，有主窗口的操作以其中心为准，独立窗口使用所在显示器工作区。相同尺寸和视图的普通刷新保留位置。原生 Wayland 由合成器决定位置。",
       "read_only_path_policy": "所有只读路径、目录和文件名只占一行，过长时中间省略，辅助功能保留完整值。说明、警告与统计独立换行，不改变输入框。",
       "parent": "Window",
       "role": "base",
@@ -55,6 +56,7 @@
       "reason": "按文件内容选择独立窗口尺寸，复用主窗标题栏、可调整边框和状态栏，右侧放置文件操作按钮"
     },
     "Browser": {
+      "search_alignment_policy": "搜索框按共享输入框规则计算行高和垂直位置，保留主工具栏密度、搜索图标和菜单区域。",
       "read_only_path_policy": "最近记录等弹出界面中的只读路径和文件名使用单行，长路径从中间省略并保留完整的辅助功能名称。",
       "selection_menu_policy": "沿用主窗口和共享菜单的密度，文件列表优先显示复制，空白处始终显示粘贴，不可用时禁用。",
       "copy_policy": "跨标签页和窗口复制使用现有文件菜单、标签页、目录树、拖动预览与选中反馈。复制名称和复制路径保留独立命令，不改变行高和图标槽。",
@@ -95,6 +97,7 @@
       "reason": "明确标识的组件开发预览，不是产品操作窗口"
     },
     "CreateWindow": {
+      "geometry_policy": "压缩选项按两种字体所需行高统一字段高度，标签和字段共用垂直中心。保留创建窗口密度和下拉菜单外观。",
       "read_only_path_policy": "沿用操作窗口的只读路径单行规则和现有尺寸。",
       "conversion_policy": "转换与另存沿用创建窗口的尺寸、高保真入口和滚动正文。源文件摘要和元数据提示替换磁盘输入区，批量模式列出自动生成的目标名称，目标、格式、压缩、加密、分卷和底部按钮使用现有共享控件。",
       "parent": "OperationWindow",
@@ -111,6 +114,7 @@
       "header_body_policy": "Header-to-body gap is 0 logical units; paragraph/card spacing stays inside the body group."
     },
     "ExtractWindow": {
+      "geometry_policy": "同组输入框与下拉框按共享表单规则对齐，路径框保持可编辑。",
       "read_only_path_policy": "沿用操作窗口的只读路径单行规则和现有尺寸。",
       "output_policy": "沿用解压原稿宽度和高度上限，使用共享选择框设置输出规则和目录层数，预览与提交复用同一份选择，底栏固定。",
       "parent": "OperationWindow",
@@ -126,6 +130,7 @@
       "header_body_policy": "Header-to-body gap is 0 logical units; paragraph/card spacing stays inside the body group."
     },
     "TaskWindow": {
+      "geometry_policy": "在等待、进度和结果之间切换时，即使外框尺寸相同也重新居中。进度数值和当前文件刷新保持位置。地址行按共用文字和图标中心对齐。",
       "read_only_path_policy": "沿用操作窗口的只读路径单行规则和现有尺寸。",
       "queue_policy": "等待时沿用任务窗口标题和路径卡片，在进度区域显示队列位置、等待原因及共享上移和下移操作，取消沿用固定底栏。执行时按阶段在底栏提供暂停和继续，保留同一进度卡片与多字号换行。",
       "retry_policy": "未完成的解压任务和失败的批量解压在结果正文中提供重试区域，复用共享路径与操作控件，字号增大时允许换行。沿用原窗口尺寸、滚动正文和固定底栏。",
@@ -167,6 +172,7 @@
       "header_body_policy": "Header-to-body gap is 0 logical units; paragraph/card spacing stays inside the body group."
     },
     "PasswordWindow": {
+      "geometry_policy": "密码框保留专用密度和掩码，按共用表单行高测量。",
       "read_only_path_policy": "沿用操作窗口的只读路径单行规则和现有尺寸。",
       "parent": "OperationWindow",
       "role": "operation",
@@ -189,10 +195,11 @@
       "design": "design/hifi/screens/preflight-light.png"
     },
     "SettingsWindow": {
+      "field_alignment_policy": "下拉框保留设置页密度和语言选项高度上限所需的行高，单行标签与选中值按字形对齐。",
       "archive_open_mode_policy": "通用设置依次列出打开压缩文件、打开文本文件、打开图片文件。嵌套压缩包沿用文本和图片的共享选择行，选项与右键打开方式一致。",
       "parent": "OperationWindow",
       "role": "settings",
-      "placement_policy": "无 owner 的托盘设置和关于窗口首次显示时按指针所在显示器的可用区域居中；显示后尺寸变化或再次呈现不重设位置。高度按实际 QScreen 可用工作区限制，不取虚拟桌面合并高度。",
+      "placement_policy": "无 owner 的托盘设置和关于窗口首次显示时按指针所在显示器的可用区域居中；显示后尺寸变化重新居中，同尺寸再次呈现保留位置。高度按实际 QScreen 可用工作区限制，不取虚拟桌面合并高度。",
       "width": "Theme.settingsLogicalWidth",
       "reason": "设置与关于共用 612 宽窗口，六个左侧标签，首项贴齐顶部及右分隔线；侧栏基准宽 144，大字号按最长单词增宽；正文独立滚动，无固定 footer，变更即时提交。文件关联候选由统一格式能力表生成，新增候选沿用既有行组件和滚动区域。",
       "design": "design/hifi/screens/settings-appearance-light.png",
@@ -254,13 +261,14 @@
       "design_reference_scope": "参考图仅为共享窗口基底，具体状态与交互以本登记和视觉规格为准，不视为专用状态图或验收证据。"
     },
     "UpdateWindow": {
+      "addition_policy": "添加到已有压缩文件时，沿用名称冲突卡片和输入列表的行高、分隔线、图标及移除按钮。按输入顺序列出冲突来源，路径单行中间省略，原因独立显示。检查中、检查失败或有冲突时禁止确认。允许重新检查。复制沿用原有冲突策略。",
       "read_only_path_policy": "沿用操作窗口的只读路径单行规则和现有尺寸。",
       "copy_policy": "确认复制沿用添加窗口与共享控件。顶部显示冻结来源与选择数量，位置卡片显示目标与目录，重名时按现有冲突窗口处理。",
       "parent": "OperationWindow",
       "role": "operation",
       "width": "Theme.operationCreateWidth",
       "input_panel_policy": "添加按钮在标题同一行右对齐。非空列表独占白底框，上下各留 2 个逻辑像素，只在相邻文件项之间显示分割线。摘要在框外，移除末项后跟随标题行。",
-      "readonly_field_policy": "归档名和压缩包中的目录直接使用添加位置卡片的内边距。两个只读字段使用共享输入框的禁用和只读填充。",
+      "readonly_field_policy": "添加位置的两行只读字段共用按标签、路径与图标测得的最大行高，使用共享只读填充。每行外侧标签和框内文字按实际字形中心与图标和边框中心对齐，长路径单行中间省略。",
       "reason": "以 C01 创建原稿为依据，491 逻辑宽度，图标标题与三块卡片，第三块说明完全重名时保留原归档。共享输入选择区和 footer，正文自适应并滚动，最高沿用创建窗上限，目标归档及压缩包中的目录只读。用户目录路径使用系统字体，静态根目录说明使用界面字体，尺寸沿用原规范",
       "design": "design/hifi/screens/create.png",
       "header_design": "design/hifi/screens/create.png",

@@ -307,7 +307,7 @@ Rectangle {
         Item {
             Layout.fillWidth: true
         }
-        TextField {
+        OperationField {
             id: searchField
             Layout.minimumHeight: root.controlHeight
             Layout.maximumHeight: root.controlHeight
@@ -316,7 +316,7 @@ Rectangle {
             Layout.minimumWidth: Theme.mainUnits(180)
             Layout.fillWidth: true
             Layout.maximumWidth: Theme.mainSearchWidth
-            implicitHeight: Math.max(Theme.mainToolbarControlHeight, contentHeight + Theme.mainUnits(12))
+            implicitHeight: Math.max(Theme.mainToolbarControlHeight, fieldLineHeight + Theme.mainUnits(12))
             leftPadding: filters.x + filters.width + Theme.mainUnits(10)
             rightPadding: text.length ? Theme.mainUnits(42) : Theme.mainUnits(12)
             font.pixelSize: Theme.mainToolbarSize

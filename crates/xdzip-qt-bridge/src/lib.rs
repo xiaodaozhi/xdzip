@@ -126,6 +126,11 @@ mod ffi {
         count: u64,
     }
     struct InputInfo {
+        selection: String,
+        existing: bool,
+        duplicate: bool,
+        directory_conflict: bool,
+        unavailable: bool,
         known: bool,
         directory: bool,
         bytes: u64,
@@ -349,6 +354,11 @@ fn event_mailbox_bytes(event: &ffi::Event) -> usize {
     }
     bytes += event.content.capacity();
     bytes += event.inputs.capacity() * size_of::<ffi::InputInfo>();
+    bytes += event
+        .inputs
+        .iter()
+        .map(|row| row.selection.capacity())
+        .sum::<usize>();
     bytes += event.rows.capacity() * size_of::<ffi::Row>();
     bytes += event.directories.capacity() * size_of::<ffi::Directory>();
     bytes += task.details.capacity() * size_of::<ffi::TaskOutcome>();
@@ -747,6 +757,14 @@ impl CommandClient {
             }
             ffi::CommandKind::Check => Command::Check {
                 session: command.session,
+            },
+            ffi::CommandKind::InspectInputs if command.session != 0 => Command::InspectAddition {
+                session: command.session,
+                options: xdzip_runtime::updating::Options {
+                    inputs: command.inputs,
+                    directory: command.directory,
+                    conflict: xdzip_runtime::extraction::ConflictPolicy::Ask,
+                },
             },
             ffi::CommandKind::InspectInputs => Command::InspectInputs(command.inputs),
             ffi::CommandKind::Create | ffi::CommandKind::Convert => {
@@ -1171,6 +1189,11 @@ impl EventReceiver {
                 event.inputs = rows
                     .into_iter()
                     .map(|r| ffi::InputInfo {
+                        selection: r.selection.map(|s| s.encode()).unwrap_or_default(),
+                        existing: r.existing,
+                        duplicate: r.duplicate,
+                        directory_conflict: r.directory_conflict,
+                        unavailable: r.unavailable,
                         known: r.known,
                         directory: r.directory,
                         bytes: r.bytes,

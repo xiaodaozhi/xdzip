@@ -304,6 +304,13 @@ pub enum Command {
     Create(crate::creation::Options, Option<TargetIdentity>),
     /// Read nonrecursive selection sizes for display, never creation authority.
     InspectInputs(Vec<String>),
+    /// Check every effective addition root against the selected archive directory.
+    InspectAddition {
+        /// Session owning the target directory.
+        session: u64,
+        /// Local inputs and the frozen destination.
+        options: crate::updating::Options,
+    },
     /// Return the current session identity without filesystem work.
     Snapshot,
 }
@@ -320,6 +327,7 @@ impl Command {
             | Self::CopyEntries { session, .. }
             | Self::Move { session, .. }
             | Self::EditEntries { session, .. }
+            | Self::InspectAddition { session, .. }
             | Self::Update { session, .. }
             | Self::ExportManifest { session, .. }
             | Self::Export { session, .. }
@@ -374,7 +382,7 @@ impl Command {
                     + directory.len()
             }
             Self::PublishExport { source, target } => source.capacity() + target.capacity(),
-            Self::Update { options, .. } => options.bytes(),
+            Self::InspectAddition { options, .. } | Self::Update { options, .. } => options.bytes(),
             Self::Move { options, .. } | Self::CopyEntries { options, .. } => options.bytes(),
             Self::EditEntries { options, .. } => options.bytes(),
             Self::Export { options, .. } | Self::ExportManifest { options, .. } => options.bytes(),
@@ -455,7 +463,9 @@ impl Command {
                         .chain([source, original, target])
                         .all(|p| !p.contains('\0') && p.len() <= 4096 && Path::new(p).is_absolute())
             }
-            Self::Update { options, .. } => options.bounded(),
+            Self::InspectAddition { options, .. } | Self::Update { options, .. } => {
+                options.bounded()
+            }
             Self::Move { options, .. } | Self::CopyEntries { options, .. } => options.bounded(),
             Self::EditEntries { options, .. } => options.bounded(),
             Self::Export { options, .. } | Self::ExportManifest { options, .. } => {
@@ -609,8 +619,18 @@ fn display_comment(entry: &xdzip_codec_api::Entry) -> String {
     result
 }
 /// Advisory selection metadata. Creation always takes a new frozen input tree.
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub struct InputInfo {
+    /// Present only for successfully inspected addition inputs.
+    pub selection: Option<xdzip_io::InputSelection>,
+    /// An archive record or implicit directory occupies the destination.
+    pub existing: bool,
+    /// Another effective input has exactly this target name.
+    pub duplicate: bool,
+    /// At least one occupant of a conflicting path is a directory.
+    pub directory_conflict: bool,
+    /// This input cannot be admitted, including a missing or protected source.
+    pub unavailable: bool,
     /// An ordinary file size is available; directory totals are deliberately unknown.
     pub known: bool,
     /// Selected leaf is a directory; no descendants were scanned.
@@ -1714,6 +1734,15 @@ fn execute(
                     .enqueue_task(request, tasks::Job::Extract(job))
                     .map(Payload::TaskAccepted);
             }
+            Command::InspectAddition { session, options } => {
+                let current = archive
+                    .as_ref()
+                    .filter(|a| a.key().session.get() == session)
+                    .ok_or("stale_session")?;
+                return current
+                    .inspect_addition(&options, control)
+                    .map(Payload::Inputs);
+            }
             Command::InspectInputs(paths) => {
                 let mut rows = Vec::with_capacity(paths.len());
                 for path in paths {
@@ -1725,6 +1754,7 @@ fn execute(
                         known: metadata.as_ref().is_some_and(|m| m.is_file()),
                         directory: metadata.as_ref().is_some_and(|m| m.is_dir()),
                         bytes: metadata.filter(|m| m.is_file()).map_or(0, |m| m.len()),
+                        ..InputInfo::default()
                     });
                 }
                 return Ok(Payload::Inputs(rows));

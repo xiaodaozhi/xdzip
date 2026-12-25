@@ -18,14 +18,27 @@ ComboBox {
         // Custom menu delegates bypass ComboBox's native activation path.
         activated(index);
     }
-    implicitHeight: Math.max(Theme.operationFieldHeight * density, contentItem.implicitHeight + 16 * density)
+    readonly property real fieldLineHeight: metrics.lineHeight
+    implicitHeight: Math.max(Theme.operationFieldHeight * density, fieldLineHeight + 16 * density)
+    topPadding: 0
+    bottomPadding: 0
     font.pixelSize: Math.round(Theme.operationBodySize * density)
     leftPadding: Theme.operationControlFieldTextInset
     rightPadding: Theme.operationControlSelectIndicatorSize + Theme.operationControlSelectIndicatorRightInset + Theme.operationControlSelectIndicatorTextGap
+    OperationTextMetrics {
+        id: metrics
+        font: editor.font
+        editing: editor.activeFocus && root.editable
+        text: root.editable ? editor.text || root.editPlaceholder : root.displayText
+        elide: root.editable ? Qt.ElideMiddle : Qt.ElideRight
+        elideWidth: Math.max(0, editor.width)
+    }
     contentItem: TextInput {
+        id: editor
         objectName: root.objectName + "Editor"
         enabled: root.editable
-        text: root.editable ? root.editText : root.displayText
+        text: root.editable ? root.editText : metrics.elidedText
+        autoScroll: root.editable
         readOnly: !root.editable
         selectByMouse: root.editable
         validator: root.numericOnly ? digits : null
@@ -34,7 +47,8 @@ ComboBox {
         color: root.enabled ? Theme.text : Theme.textSecondary
         selectionColor: Theme.accent
         selectedTextColor: Theme.accentText
-        verticalAlignment: Text.AlignVCenter
+        topPadding: Math.max(0, Math.round(metrics.topInset(height)))
+        verticalAlignment: TextInput.AlignTop
         clip: true
         onTextEdited: root.editText = text
         Text {
@@ -43,7 +57,7 @@ ComboBox {
             text: root.editPlaceholder
             font: parent.font
             color: Theme.textSecondary
-            verticalAlignment: Text.AlignVCenter
+            topPadding: editor.topPadding
         }
     }
     RegularExpressionValidator { id: digits; regularExpression: /[0-9]*/ }

@@ -27,6 +27,8 @@ Separate rules with semicolons, for example `*.tmp; cache/; **/build/*.o`. Check
 
 Open an eligible ZIP/ZIPX, 7z, LHA/LZH, TAR or compressed TAR archive and navigate to the destination folder inside it. Drop local files or folders onto the list or grid, then review and confirm the addition. An exact archive path match stops the addition and preserves the original archive. To move an existing entry, drag it to another folder inside the same archive and confirm. Dragging outside exports a copy. [Drag-and-drop behavior by platform](../engineering/archive-transfers.md)
 
+Before you choose Add, review the source paths under Name conflicts. The list shows names already taken at the destination, duplicate names in your selection and paths occupied by folders. Remove the affected items or rename them locally and select them again. Use Check again after fixing an unavailable source. Names that differ only in case or Unicode spelling can coexist if the format supports them.
+
 Creation and addition omit `.DS_Store` files and `__MACOSX` and `_MACOSX` directories. Archive modification depends on the format, contents and source. Encrypted, split and disk-indexed archives cannot be edited through the normal modification flow. When editing is unavailable, extract to a new folder and create a new archive. [Modification and drag-and-drop rules](../engineering/archive-transfers.md)
 
 

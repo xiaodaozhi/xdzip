@@ -137,16 +137,7 @@ Item {
                 outcomeUncertain: results.some(r => r.outcomeUncertain)};
         }
         if (present) taskWindow.present();
-        // A running shell task can already own the visible window. Its result
-        // has a different height, so settle that layout before centering it.
-        if (taskWindow.visible && taskWindow.centerOnScreen)
-            Qt.callLater(root.centerBatchResult);
-    }
-    function centerBatchResult() {
-        if (!taskWindow.visible || !root.shellBatch || !root.shellBatch.finished) return;
-        PopupPresentation.polish(taskWindow.contentItem);
-        taskWindow.applyRequestedHeight();
-        BuildInfo.centerOnScreen(taskWindow, taskWindow.owner);
+        taskWindow.requestCenter();
     }
     function taskFraction(): real {
         const t = taskSnapshot;

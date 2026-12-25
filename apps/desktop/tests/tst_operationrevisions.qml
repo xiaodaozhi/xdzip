@@ -73,28 +73,26 @@ Item {
         }
         function init() { Ui.Theme.dark = false; Ui.Theme.fontScale = 1; primary.enabled = true; segments.width = 300; }
         function cleanup() { positioningWindow.close(); positioningWindow.requestedHeight = 240; extract.close(); extract.shellMode = false; conflict.close(); Ui.Theme.fontScale = 1; }
-        function test_visible_window_keeps_position_when_resized() {
-            positioningWindow.present();
-            tryVerify(() => positioningWindow.visible);
-            wait(100);
-            positioningWindow.x += 30;
-            positioningWindow.y += 20;
-            const x = positioningWindow.x;
-            const y = positioningWindow.y;
-            positioningWindow.requestedHeight = 360;
-            tryCompare(positioningWindow, "height", 360);
-            wait(100);
-            compare(positioningWindow.x, x);
-            compare(positioningWindow.y, y);
-            positioningWindow.present();
-            wait(100);
-            compare(positioningWindow.x, x);
-            compare(positioningWindow.y, y);
-            positioningWindow.requestedHeight = 240;
-            tryCompare(positioningWindow, "height", 240);
-            wait(100);
-            compare(positioningWindow.x, x);
-            compare(positioningWindow.y, y);
+        function test_visible_window_recenters_after_resize() {
+            if (positioningWindow.waylandFrame) skip("The compositor places Wayland windows");
+            const dialog = positioningWindow;
+            dialog.present();
+            tryVerify(() => dialog.visible);
+            const centerX = dialog.x + dialog.width / 2;
+            const centerY = dialog.y + dialog.height / 2;
+            for (const next of [360, 240]) {
+                dialog.x += 30;
+                dialog.y += 20;
+                const movedX = dialog.x;
+                const movedY = dialog.y;
+                dialog.present();
+                compare(dialog.x, movedX);
+                compare(dialog.y, movedY);
+                dialog.requestedHeight = next;
+                tryCompare(dialog, "height", next);
+                tryVerify(() => Math.abs(dialog.x + dialog.width / 2 - centerX) <= 1);
+                tryVerify(() => Math.abs(dialog.y + dialog.height / 2 - centerY) <= 1);
+            }
         }
         function test_extract_window_title_is_distinct_from_toolbar_action() {
             compare(extract.title, qsTrId("extract.windowTitle"));

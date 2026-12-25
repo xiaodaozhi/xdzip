@@ -62,7 +62,7 @@ bool BuildInfo::linuxX11() {
     return false;
 #endif
 }
-void BuildInfo::centerOnScreen(QWindow *window, QWindow *owner) const {
+void BuildInfo::centerOnScreen(QWindow *window, QWindow *owner, bool relativeToOwner) const {
     if (!window)
         return;
     auto *screen =
@@ -77,9 +77,15 @@ void BuildInfo::centerOnScreen(QWindow *window, QWindow *owner) const {
     const auto margins = window->frameMargins();
     const QSize frame(window->width() + margins.left() + margins.right(),
                       window->height() + margins.top() + margins.bottom());
-    const auto x = area.x() + qMax(0, (area.width() - frame.width()) / 2);
-    const auto y = area.y() + qMax(0, (area.height() - frame.height()) / 2);
-    window->setFramePosition(QPoint(x, y));
+    const auto anchor =
+        relativeToOwner && owner && owner->isVisible() && owner->visibility() != QWindow::Minimized
+            ? owner->frameGeometry()
+            : area;
+    const auto x = anchor.x() + (anchor.width() - frame.width()) / 2;
+    const auto y = anchor.y() + (anchor.height() - frame.height()) / 2;
+    window->setFramePosition(
+        QPoint(qBound(area.x(), x, area.x() + qMax(0, area.width() - frame.width())),
+               qBound(area.y(), y, area.y() + qMax(0, area.height() - frame.height()))));
 }
 int BuildInfo::availableScreenHeight(QWindow *window) const {
     auto *screen = window && window->screen() ? window->screen() : QGuiApplication::primaryScreen();

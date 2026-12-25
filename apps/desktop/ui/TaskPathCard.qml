@@ -54,9 +54,11 @@ Rectangle {
                     fillMode: Image.PreserveAspectFit
                     Accessible.ignored: true
                 }
-                OperationPathText {
+                OperationFieldLabel {
                     id: valueLabel
                     pathMode: !root.summary
+                    wrapMode: pathMode ? Text.NoWrap : Text.WrapAnywhere
+                    Layout.minimumHeight: fieldLineHeight
                     Layout.fillWidth: true
                     text: root.value
                     font.pixelSize: root.valueSize

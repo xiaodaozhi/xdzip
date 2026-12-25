@@ -35,8 +35,9 @@ GridLayout {
         Layout.fillWidth: true
         Layout.minimumWidth: 0
         spacing: 4
-        Text {
+        OperationFieldLabel {
             id: labelText
+            Layout.fillHeight: false
             Layout.fillWidth: true
             text: root.label
             textFormat: Text.PlainText
@@ -65,7 +66,7 @@ GridLayout {
         Layout.alignment: Qt.AlignRight
         density: Theme.settingsBodySize * Theme.fontScale / Theme.operationBodySize
         implicitHeight: Math.ceil(Math.max(Theme.operationControlBodyButtonHeight,
-                                           UiFonts.maxUiLineHeight(font) + 8))
+                                           Math.max(fieldLineHeight, UiFonts.maxUiLineHeight(font)) + 8))
         model: root.options
         optionFonts: root.optionFonts
         currentIndex: root.selectedIndex

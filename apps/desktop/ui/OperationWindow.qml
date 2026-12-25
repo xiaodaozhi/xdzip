@@ -45,38 +45,43 @@ Window {
         if (maximumHeight !== desired) maximumHeight = desired;
     }
     Component.onCompleted: applyRequestedHeight()
-    onSurfaceHeightChanged: Qt.callLater(applyRequestedHeight)
+    onSurfaceHeightChanged: {
+        if (visible) requestCenter();
+        else Qt.callLater(applyRequestedHeight);
+    }
+    onSurfaceWidthChanged: requestCenter()
     onScreenChanged: screenAvailableHeight = BuildInfo.availableScreenHeight(root)
     // Cocoa can deliver an older resize after the content limits have changed.
     onHeightChanged: if (visible) {
         if (height !== surfaceHeight) Qt.callLater(applyRequestedHeight);
     }
 
+    // Coalesce layout changes. Ordinary refreshes must not undo a manual move.
+    function requestCenter() {
+        if (visible) Qt.callLater(settleAndCenter);
+    }
+    function settleAndCenter() {
+        if (visible) layoutAndCenter();
+    }
+    function layoutAndCenter() {
+        PopupPresentation.polish(body);
+        applyRequestedHeight();
+        if (!waylandFrame)
+            BuildInfo.centerOnScreen(root, owner || root, !centerOnScreen && !!owner);
+    }
     function present() {
         if (visible) {
             applyRequestedHeight();
             PopupPresentation.present(root, true);
             return;
         }
-        // Reopening preserves view state and uses the owner's current display.
         if (owner) screen = owner.screen;
-        // Select the display before constraining content to its actual work area.
-        if (centerOnScreen) BuildInfo.centerOnScreen(root, owner);
+        if (centerOnScreen && !waylandFrame) BuildInfo.centerOnScreen(root, owner);
         screenAvailableHeight = BuildInfo.availableScreenHeight(root);
-        PopupPresentation.polish(body);
-        applyRequestedHeight();
-        if (centerOnScreen) {
-            BuildInfo.centerOnScreen(root, owner);
-            PopupPresentation.present(root, true);
-            BuildInfo.centerOnScreen(root, owner);
-            return;
-        }
-        const area = { x: Screen.virtualX, y: Screen.virtualY, width: Screen.desktopAvailableWidth, height: Screen.desktopAvailableHeight };
-        const centerX = owner ? owner.x + owner.width / 2 : area.x + area.width / 2;
-        const centerY = owner ? owner.y + owner.height / 2 : area.y + area.height / 2;
-        x = Math.max(area.x, Math.min(centerX - width / 2, area.x + area.width - width));
-        y = Math.max(area.y, Math.min(centerY - height / 2, area.y + area.height - height));
+        layoutAndCenter();
         PopupPresentation.present(root, true);
+        // Native title bar margins can first become available when shown.
+        settleAndCenter();
     }
     function revealFocus(scroll: var) {
         const item = root.activeFocusItem;

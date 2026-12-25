@@ -193,7 +193,7 @@ OperationWindow {
                                 property string xdzipAccessiblePasswordLabel: qsTrId("password.label")
                                 Layout.fillWidth: true
                                 implicitHeight: Math.max(Theme.passwordFieldHeight,
-                                                         contentHeight + Theme.passwordFieldVerticalInset * 2)
+                                                         fieldLineHeight + Theme.passwordFieldVerticalInset * 2)
                                 font.pixelSize: Math.round(Theme.passwordBodySize)
                                 echoMode: root.showPassword ? TextInput.Normal : TextInput.Password
                                 inputMethodHints: Qt.ImhSensitiveData | Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase

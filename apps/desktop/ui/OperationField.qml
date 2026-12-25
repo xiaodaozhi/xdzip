@@ -18,7 +18,23 @@ TextField {
     selectByMouse: true
     leftPadding: root.framed ? Theme.operationControlFieldTextInset : 0
     rightPadding: root.framed ? Theme.operationControlFieldTextInset : 0
-    implicitHeight: root.framed ? Math.max(Theme.operationFieldHeight * root.density, contentHeight + 16 * root.density) : contentHeight
+    readonly property real fieldLineHeight: metrics.lineHeight
+    implicitHeight: root.framed ? Math.max(Theme.operationFieldHeight * root.density, fieldLineHeight + 16 * root.density) : fieldLineHeight
+    verticalAlignment: TextInput.AlignTop
+    // Qt recomputes the editor's text geometry while setting its padding.
+    Binding on topPadding {
+        delayed: true
+        value: Math.max(0, Math.round(metrics.topInset(root.height)))
+    }
+    bottomPadding: 0
+    OperationTextMetrics {
+        id: metrics
+        font: root.font
+        editing: root.activeFocus && !root.readOnly
+        text: root.showPreview ? previewMetrics.elidedText : !root.length ? root.placeholderText
+            : root.echoMode === TextInput.Normal ? root.text : root.passwordCharacter
+        elideWidth: Math.max(0, root.width - root.leftPadding - root.rightPadding)
+    }
     TextInput {
         visible: root.showPreview
         anchors.fill: parent

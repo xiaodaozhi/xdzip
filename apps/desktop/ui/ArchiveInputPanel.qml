@@ -14,6 +14,8 @@ Rectangle {
     property bool active: dialogOwner.visible
     property var inputs: []
     property string requestedKey: ""
+    property bool reviewAddition: false
+    signal reviewRequested(var paths)
     readonly property var inputPaths: inputs.map(item => item.path)
     readonly property real rowHeight: Math.max(Theme.operationCreateInputRowHeight,
         Theme.operationCreateBodySize * Theme.operationAddingRowLineFactor + Theme.operationAddingRowVerticalInset)
@@ -63,13 +65,20 @@ Rectangle {
         inputs = [];
         addInputPaths(paths, false);
     }
+    function removeInput(index: int) {
+        inputs = inputs.filter((_, i) => i !== index);
+    }
     function requestPreview(force: bool) {
         if (!active) return;
-        const key = JSON.stringify(inputPaths.slice(0, 256));
+        const key = JSON.stringify(reviewAddition ? inputPaths : inputPaths.slice(0, 256));
         if (!force && requestedKey === key) return;
         requestedKey = key;
-        controller.inspectCreationInputs(inputPaths);
-        applyMetadata();
+        if (reviewAddition) {
+            reviewRequested(inputPaths);
+        } else {
+            controller.inspectCreationInputs(inputPaths);
+            applyMetadata();
+        }
     }
     function applyMetadata() {
         if (!active) return;
@@ -214,7 +223,7 @@ Rectangle {
                             objectName: root.namePrefix + "RemoveInput-" + inputRow.index
                             entryName: inputRow.modelData.name
                             enabled: root.controller.inputActionsEnabled
-                            onClicked: root.inputs = root.inputs.filter((_, i) => i !== inputRow.index)
+                            onClicked: root.removeInput(inputRow.index)
                         }
                     }
                 }

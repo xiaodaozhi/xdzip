@@ -25,7 +25,7 @@ Rectangle {
         path.text = DiskPaths.toNativeSeparators(value);
     }
 
-    implicitHeight: Math.max(unit(44), path.contentHeight + unit(10), changeTarget.implicitHeight + unit(10))
+    implicitHeight: Math.max(unit(44), path.fieldLineHeight + unit(10), changeTarget.implicitHeight + unit(10))
     radius: unit(6)
     color: Theme.surface
     border.color: Theme.operationFieldBorder

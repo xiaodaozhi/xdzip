@@ -470,6 +470,7 @@ QString BrowserController::explain(const QString &code) {
         {"comment_invalid", qtTrId("archive.comment.invalid")},
         {"comment_unchanged", qtTrId("archive.comment.unchanged")},
         {"copy_source_changed", qtTrId("copyEntries.expired")},
+        {"input_changed", qtTrId("addition.changed")},
         {"move_same_directory", qtTrId("move.same")},
         {"entry_name_invalid", qtTrId("entry.edit.invalidName")},
         {"entry_name_unrepresentable", qtTrId("archive.create.nameUnrepresentable")},
@@ -674,6 +675,7 @@ void BrowserController::discardBrowsing() {
     m_deferredQuery.reset();
     invalidateTarget();
     invalidateCreationTarget();
+    discardAddition();
     m_creationPreviewPending = false;
     m_creationPreviewPaths.clear();
     m_creationInputs.clear();
@@ -1599,6 +1601,18 @@ void BrowserController::drainCreationUiWhenIdle() {
         command.path = rust::String(m_activeTarget->path.toStdString());
         command.target_identity = rust::String(m_activeTarget->identity.toStdString());
         submit(std::move(command));
+    } else if (std::exchange(m_addition.pending, false)) {
+        xdzip::reader::Command command{};
+        command.kind = xdzip::reader::CommandKind::InspectInputs;
+        command.session = m_addition.session.toULongLong();
+        command.directory = m_addition.directory.toStdString();
+        for (const auto &path : m_addition.paths)
+            command.inputs.emplace_back(path.toStdString());
+        Result result;
+        result.kind = RequestKind::InspectInputs;
+        result.additionRevision = m_additionRevision;
+        result.previewPaths = m_addition.paths;
+        submitPrepared(std::move(command), std::move(result));
     } else if (std::exchange(m_creationPreviewPending, false)) {
         xdzip::reader::Command command{};
         command.kind = xdzip::reader::CommandKind::InspectInputs;
@@ -2493,8 +2507,9 @@ void BrowserController::submitPrepared(xdzip::reader::Command command, Result re
                     : m_result.isExtractionTask()                ? qtTrId("ui.8cf09709f8f6")
                     : m_result.kind == RequestKind::Preflight    ? qtTrId("ui.d37d23d13df0")
                                                                  : qtTrId("ui.5126629edae6");
+    // A reviewed addition must retain the identities observed before confirmation.
     if (command.kind == xdzip::reader::CommandKind::Create ||
-        command.kind == xdzip::reader::CommandKind::Update)
+        (command.kind == xdzip::reader::CommandKind::Update && command.input_selection.empty()))
         xdzip::reader::freeze_input_selection(command);
     m_waiting.emplace(std::move(command));
     m_admissionAttempts = 0;
@@ -2640,6 +2655,8 @@ void BrowserController::attemptSubmission() {
             return;
         }
         if (m_result.kind == RequestKind::InspectInputs) {
+            if (m_result.additionRevision)
+                finishAdditionReview(QString::fromLatin1(code));
             m_result = {};
             emit creationInputsChanged();
             emit changed();
@@ -3089,7 +3106,12 @@ void BrowserController::finishRequest(const xdzip::reader::Event &event) {
         if (m_result.entryView && m_result.entryView->document && m_result.taskId.isEmpty() &&
             !m_result.observedTask)
             m_result.entryView->document->failLoading(explain("cancelled"));
-        m_creationPreviewPending |= m_result.kind == RequestKind::InspectInputs;
+        if (m_result.additionRevision) {
+            if (m_result.additionRevision == m_additionRevision)
+                m_addition.pending = true;
+        } else {
+            m_creationPreviewPending |= m_result.kind == RequestKind::InspectInputs;
+        }
         auto latest = std::move(*m_deferredQuery);
         m_deferredQuery.reset();
         submitQuery(std::move(latest.command), std::move(latest.criteria));
@@ -3149,7 +3171,9 @@ void BrowserController::finishRequest(const xdzip::reader::Event &event) {
         return;
     }
     if (m_result.kind == RequestKind::InspectInputs) {
-        if (m_result.previewPaths == m_creationPreviewPaths && m_result.error.isEmpty()) {
+        if (m_result.additionRevision)
+            finishAdditionReview(m_result.error);
+        else if (m_result.previewPaths == m_creationPreviewPaths && m_result.error.isEmpty()) {
             m_creationInputs = m_result.inputInfo;
             emit creationInputsChanged();
         }
@@ -3530,11 +3554,27 @@ void BrowserController::receive(const xdzip::reader::Event &event) {
         else {
             for (std::size_t i = 0; i < event.inputs.size(); ++i) {
                 const auto &row = event.inputs[i];
-                m_result.inputInfo.append(
-                    QVariantMap{{"path", m_result.previewPaths.at(static_cast<qsizetype>(i))},
-                                {"known", row.known},
-                                {"directory", row.directory},
-                                {"sizeBytes", QString::number(row.bytes)}});
+                const auto index = static_cast<qsizetype>(i);
+                const auto &path = m_result.previewPaths.at(index);
+                if (m_result.additionRevision) {
+                    m_result.inputReceipts.append(eventText(row.selection));
+                    if (row.existing || row.duplicate || row.unavailable) {
+                        m_result.inputConflicts.append(
+                            QVariantMap{{"index", index},
+                                        {"path", QDir::toNativeSeparators(path)},
+                                        {"directory", row.directory},
+                                        {"existing", row.existing},
+                                        {"duplicate", row.duplicate},
+                                        {"directoryConflict", row.directory_conflict},
+                                        {"unavailable", row.unavailable}});
+                    }
+                }
+                if (i >= 256)
+                    continue;
+                m_result.inputInfo.append(QVariantMap{{"path", path},
+                                                      {"known", row.known},
+                                                      {"directory", row.directory},
+                                                      {"sizeBytes", QString::number(row.bytes)}});
             }
         }
         m_hasPayload = true;
