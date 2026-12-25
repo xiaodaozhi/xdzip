@@ -14,6 +14,7 @@ import subprocess
 import sys
 import time
 import uuid
+import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 SPEC = ROOT / 'specs/engineering/runtime-worker-tests.json'
@@ -40,12 +41,13 @@ def inventory():
     spec = json.loads(SPEC.read_text(encoding='utf-8'))
     cases = spec['cases']
     names = [case['name'] for case in cases]
-    if spec['schema_version'] != 1 or len(names) != 33 or len(set(names)) != len(names):
-        raise ValueError('Runtime inventory must contain the 33 distinct tracked cases')
+    if spec['schema_version'] != 1 or len(names) != 34 or len(set(names)) != len(names):
+        raise ValueError('Runtime inventory must contain the 34 distinct tracked cases')
     for case in cases:
         if (case['profile'] not in spec['profiles'] or not 1 <= case['timeout_seconds'] <= 900
                 or not re.fullmatch(r'[a-z_][\w]*(?:::[a-z_][\w]*)+', case['name'])
-                or not set(case['prerequisites']) <= {'rar-fixed', 'rar-comments', 'rar7-genuine', 'million-index'}
+                or not set(case['prerequisites']) <= {
+                    'rar-fixed', 'rar-comments', 'rar7-genuine', 'million-index', 'zip64-boundary'}
                 or not (ROOT/case['source']).resolve().is_relative_to(ROOT/'crates/xdzip-runtime/src')):
             raise ValueError('Invalid runtime case declaration')
     return cases
@@ -81,6 +83,24 @@ def private_directory(path):
                         '/grant:r', 'SYSTEM:(OI)(CI)F'], capture_output=True, check=True)
 
 
+def generate_zip64_boundary(path):
+    # Stream one byte past the default limit without staging the plaintext.
+    # Level 1 keeps this fixture below the independent 1000:1 ratio gate.
+    block = b'z' * (1 << 20)
+    with zipfile.ZipFile(path, 'x', zipfile.ZIP_DEFLATED, compresslevel=1) as archive:
+        with archive.open('data.bin', 'w', force_zip64=True) as entry:
+            for _ in range(8192):
+                entry.write(block)
+            entry.write(b'!')
+    with zipfile.ZipFile(path) as archive:
+        entry, = archive.infolist()
+        if (entry.file_size != (8 << 30) + 1 or entry.CRC != 1067365814
+                or entry.compress_size * 1000 < entry.file_size):
+            raise ValueError('Invalid ZIP64 extraction boundary fixture')
+        return {'output_bytes': entry.file_size, 'bytes': path.stat().st_size,
+                'sha256': digest(path), 'recipe_sha256': digest(Path(__file__))}
+
+
 def prepare(selected, output, args):
     required = {value for case in selected for value in case['prerequisites']}
     environment, sources = {}, {}
@@ -106,6 +126,11 @@ def prepare(selected, output, args):
         sources['index'] = {'records': 1_000_000, 'bytes': path.stat().st_size,
                             'sha256': digest(path), 'recipe_sha256': digest(ROOT/'scripts/probe-large-index.py')}
         environment['XDZIP_LARGE_INDEX_FIXTURE'] = str(path)
+    if 'zip64-boundary' in required:
+        path = output/'fixtures/owned-boundary.zip'
+        path.parent.mkdir(parents=True, exist_ok=True)
+        sources['zip64'] = generate_zip64_boundary(path)
+        environment['XDZIP_LARGE_ZIP_FIXTURE'] = str(path)
     write_json(output/'sources.json', sources)
     return environment
 

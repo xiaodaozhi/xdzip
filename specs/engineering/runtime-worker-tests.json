@@ -2,7 +2,7 @@
   "schema_version": 1,
   "profiles": {
     "worker": "29 real-worker checks with bounded/generated or pinned small archives.",
-    "large": "4 large streaming/creation/index checks, serial except for the optional pair of read-only RAR streams."
+    "large": "5 large streaming, creation, extraction and index checks, serial except for the optional pair of read-only RAR streams."
   },
   "cases": [
     {
@@ -60,6 +60,13 @@
       "profile": "worker",
       "prerequisites": [],
       "timeout_seconds": 180
+    },
+    {
+      "name": "extraction::tests::large_zip_actual_bytes_cancel_disk_failure_and_verified_publication",
+      "source": "crates/xdzip-runtime/src/extraction/tests.rs",
+      "profile": "large",
+      "prerequisites": ["zip64-boundary"],
+      "timeout_seconds": 900
     },
     {
       "name": "extraction::tests::million_record_product_index_and_selected_safe_output",

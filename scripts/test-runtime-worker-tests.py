@@ -148,8 +148,22 @@ class RuntimeInventoryTests(unittest.TestCase):
                 actual.add(module+'::'+name)
         self.assertEqual(actual, {case['name'] for case in declared})
         self.assertEqual(len(CHECK.select(declared, 'worker', [])), 29)
-        self.assertEqual(len(CHECK.select(declared, 'large', [])), 4)
-        self.assertEqual(len(CHECK.select(declared, None, [])), 33)
+        self.assertEqual(len(CHECK.select(declared, 'large', [])), 5)
+        self.assertEqual(len(CHECK.select(declared, None, [])), 34)
+
+    def test_zip64_boundary_case_prepares_its_own_local_fixture(self):
+        case = 'extraction::tests::large_zip_actual_bytes_cancel_disk_failure_and_verified_publication'
+        selected = CHECK.select(CHECK.inventory(), None, [case])
+        self.assertEqual(selected[0]['profile'], 'large')
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            with patch.object(CHECK, 'generate_zip64_boundary', return_value={'output_bytes': (8 << 30) + 1}) as gen:
+                env = CHECK.prepare(selected, root, SimpleNamespace(offline=True))
+                path = Path(env['XDZIP_LARGE_ZIP_FIXTURE'])
+                gen.assert_called_once_with(path)
+                self.assertEqual(path.parent, root/'fixtures')
+            sources = json.loads((root/'sources.json').read_text(encoding='utf-8'))
+            self.assertEqual(sources['zip64']['output_bytes'], (8 << 30) + 1)
 
     def test_explicit_retry_cannot_select_nothing_or_duplicate_a_case(self):
         cases = CHECK.inventory()

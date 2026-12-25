@@ -10,7 +10,9 @@
 python scripts/check-runtime-worker-tests.py --worker build/desktop/tools/native-codec/xdzip-native-codec.exe --output build/runtime-worker-tests
 ```
 
-Linux/macOS 去掉 `.exe`。默认选择完整清单。`--profile worker` 选择 29 项工作进程用例，包括向 7z 和 LZH 压缩文件复制文件和目录，以及替换其中的文本。`--profile large` 选择四项大用例：超过 2 GiB 的版本 26 RAR、513 MiB 7z 创建、真实 4.25 GiB RAR7 流和百万条目索引。这些用例保留完整尺寸与断言，不以小样本替代。须为大 7z 输出和索引预留足够临时空间，大 RAR 检查不会将解码后的数 GiB 明文写入磁盘。
+Linux/macOS 去掉 `.exe`。默认选择完整清单。`--profile worker` 选择 29 项工作进程用例，包括向 7z 和 LZH 压缩文件复制文件和目录，以及替换其中的文本。`--profile large` 选择五项完整尺寸的用例，覆盖超过 2 GiB 的版本 26 RAR、513 MiB 7z 创建、真实 4.25 GiB RAR7 流、百万条目索引和超过 8 GiB 一字节的 ZIP64 解压。须为 7z 输出、索引和 ZIP64 解压结果预留临时空间，大 RAR 检查不会将解码后的数 GiB 明文写入磁盘。
+
+单独验证 ZIP64 时，在上述命令末尾添加 `--offline --case extraction::tests::large_zip_actual_bytes_cancel_disk_failure_and_verified_publication`。入口在本地生成压缩文件。用例检查默认限额拒绝、取消和模拟磁盘写满，再在私有临时目录中完整写入并核对 8,589,934,593 字节。运行前请为解压结果和生成的压缩文件预留足够空间。
 
 macOS Actions 上的桌面测试入口传入 `--parallel-rar` 并行执行两项只读大流 RAR 检查。每项使用独立的进程组、私有临时目录、时限和日志。其他测试及本地默认命令仍串行执行。此选项不能与 `--include-regular` 合用。
 
