@@ -196,6 +196,78 @@ fn forward_solid_stream_continues_and_backward_replay_charges_actual_work() {
 }
 
 #[test]
+fn solid_rebuild_visits_each_substream_once_and_checks_unselected_tail() {
+    use crate::encode::tests::{owned, settings, unpack};
+    use xdzip_codec_api::encode::{EncodeError, RewriteCodec, RewriteInput};
+
+    struct Observed {
+        source: IoCursor<Vec<u8>>,
+        payload_reads: usize,
+    }
+    impl Read for Observed {
+        fn read(&mut self, out: &mut [u8]) -> io::Result<usize> {
+            let start = self.source.position();
+            let n = self.source.read(out)?;
+            if (32..41).contains(&start) {
+                self.payload_reads += n;
+            }
+            Ok(n)
+        }
+    }
+    impl Seek for Observed {
+        fn seek(&mut self, p: SeekFrom) -> io::Result<u64> {
+            self.source.seek(p)
+        }
+    }
+    impl ReadSource for Observed {}
+    for corrupt in [false, true] {
+        let bytes = archive(
+            if corrupt { b"abcdefghX" } else { b"abcdefghi" },
+            &[(&[0], &[], 9)],
+            b"abcdefghi",
+            &[2, 0, 2, 2, 3],
+            Checks {
+                pack: false,
+                folder: true,
+                streams: false,
+            },
+        );
+        let mut source = Observed {
+            source: IoCursor::new(bytes),
+            payload_reads: 0,
+        };
+        let mut stage = IoCursor::new(Vec::new());
+        let mut options = settings(0);
+        options.solid = true;
+        let mut progress = Vec::new();
+        let result = SevenZipCodec.rewrite(
+            &mut source,
+            RewriteInput {
+                keep: &[true, true, false, true, false],
+                renames: &[],
+                additions: &owned(&[("extra", false, b"end")]),
+                settings: options,
+            },
+            &mut stage,
+            &Cancellation::default(),
+            &mut |p| progress.push(p.input_bytes),
+        );
+        assert_eq!(source.payload_reads, 9);
+        if corrupt {
+            assert_eq!(result, Err(EncodeError::Invalid));
+            assert_eq!(progress, [2, 4]);
+            assert_eq!(&stage.get_ref()[..32], &[0; 32]);
+        } else {
+            result.unwrap();
+            assert_eq!(progress, [2, 4, 7]);
+            assert_eq!(
+                unpack(stage.get_ref(), None).1,
+                [b"ab".to_vec(), Vec::new(), b"ef".to_vec(), b"end".to_vec()]
+            );
+        }
+    }
+}
+#[test]
 fn independent_crc_can_complete_before_later_corruption_but_missing_crc_drains() {
     let control = Cancellation::default();
     let late = archive(

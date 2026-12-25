@@ -456,6 +456,29 @@ fn seven_zip_solid_add_replace_move_and_cancel_preserve_transactions() {
     );
     assert_eq!(result.unwrap().status, Status::Cancelled);
     assert_eq!(std::fs::read(&path).unwrap(), original);
+    let damaged_path = f.0.join("output/damaged.7z");
+    let mut damaged = original.clone();
+    damaged[32] ^= 1;
+    std::fs::write(&damaged_path, &damaged).unwrap();
+    let broken = Archive::open(&damaged_path, &Default::default()).unwrap();
+    let mut failed = None;
+    updating::run(
+        broken
+            .update_job(options.clone(), &Default::default())
+            .unwrap(),
+        8,
+        &Control::default(),
+        &mut |s| {
+            if s.status.terminal() {
+                failed = Some(s);
+            }
+        },
+    );
+    let failed = failed.unwrap();
+    assert_eq!(failed.status, Status::Failed);
+    assert_eq!(failed.committed_files, 0);
+    assert_eq!(failed.leftovers, 0);
+    assert_eq!(std::fs::read(&damaged_path).unwrap(), damaged);
     task(false, |control, publish| {
         updating::run(
             archive
@@ -773,7 +796,7 @@ fn rust_rar26_large_check_keeps_u64_counters_without_staging_content() {
 
 #[test]
 #[ignore = "requires built isolated codec worker and 514 MiB temporary output"]
-fn seven_zip_streaming_creation_exceeds_former_output_cache() {
+fn seven_zip_streaming_creation_and_rebuild_exceed_former_cache() {
     let f = Fixture::new();
     let size = 513 * 1024 * 1024u64;
     let input = std::fs::File::create(f.0.join("input/large-zero.bin")).unwrap();
@@ -788,6 +811,67 @@ fn seven_zip_streaming_creation_exceeds_former_output_cache() {
     let result = check(&archive, false);
     assert_eq!(result.verified_files, 3);
     assert!(result.verified_bytes >= size);
+    // Add the same source at the root while retaining the nested copy.
+    // Neither 513 MiB stream may have to fit in the worker's old cache.
+    let options = updating::Options {
+        inputs: vec![f.0.join("input/large-zero.bin").to_string_lossy().into()],
+        directory: String::new(),
+        conflict: ConflictPolicy::Ask,
+    };
+    let digest = || {
+        use sha2::{Digest, Sha256};
+        let mut hash = Sha256::new();
+        std::io::copy(&mut std::fs::File::open(&path).unwrap(), &mut hash).unwrap();
+        hash.finalize()
+    };
+    let before = digest();
+    let control = Control::default();
+    let mut requested = false;
+    let mut cancelled = None;
+    updating::run(
+        archive
+            .update_job(options.clone(), &Default::default())
+            .unwrap(),
+        2,
+        &control,
+        &mut |s| {
+            if !requested && s.status == Status::Running && s.decoded_bytes >= 1024 * 1024 {
+                requested = control.cancel();
+            }
+            if s.status.terminal() {
+                cancelled = Some(s);
+            }
+        },
+    );
+    assert!(requested);
+    let cancelled = cancelled.unwrap();
+    assert_eq!(cancelled.status, Status::Cancelled);
+    assert_eq!(cancelled.committed_files, 0);
+    assert_eq!(cancelled.leftovers, 0);
+    assert_eq!(digest(), before);
+    let updated = task(false, |control, publish| {
+        updating::run(
+            archive.update_job(options, &Default::default()).unwrap(),
+            3,
+            control,
+            publish,
+        )
+    });
+    assert_eq!(updated.committed_files, 4);
+    assert_eq!(updated.verified_bytes, result.verified_bytes + size);
+    let rebuilt = Archive::open(&path, &Default::default()).unwrap();
+    for name in ["large-zero.bin", "input/large-zero.bin"] {
+        assert!(
+            rebuilt
+                .rows
+                .iter()
+                .any(|r| r.name_bytes() == name.as_bytes() && r.size == size)
+        );
+    }
+    assert_eq!(
+        check(&rebuilt, false).verified_bytes,
+        updated.verified_bytes
+    );
 }
 
 #[test]

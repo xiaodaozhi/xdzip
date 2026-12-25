@@ -129,11 +129,15 @@ pub(crate) fn source_read(
         }
     }
 }
-pub(crate) fn admit(
-    entries: &[EncodeEntry],
-    settings: EncodeSettings<'_>,
-    retained: u64,
-) -> Result<u64, EncodeError> {
+pub(crate) struct Plan<'a> {
+    entries: &'a [EncodeEntry],
+    settings: EncodeSettings<'a>,
+    pub(crate) decoder_memory: u64,
+}
+pub(crate) fn admit<'a>(
+    entries: &'a [EncodeEntry],
+    settings: EncodeSettings<'a>,
+) -> Result<Plan<'a>, EncodeError> {
     if !matches!(
         (settings.method, settings.level),
         ("copy", 0) | ("lzma2", 1 | 6 | 9)
@@ -184,15 +188,15 @@ pub(crate) fn admit(
     } else {
         0
     };
-    let memory = retained
-        .checked_add(METADATA_MEMORY + AesKeyCache::MEMORY_BYTES)
-        .and_then(|v| v.checked_add(owned))
+    let memory = (METADATA_MEMORY + AesKeyCache::MEMORY_BYTES)
+        .checked_add(owned)
         .and_then(|v| v.checked_add(encoder))
         .ok_or(EncodeError::Limit)?;
-    if memory > MEMORY_LIMIT {
-        return Err(EncodeError::Limit);
-    }
-    Ok(total)
+    Ok(Plan {
+        entries,
+        settings,
+        decoder_memory: MEMORY_LIMIT.checked_sub(memory).ok_or(EncodeError::Limit)?,
+    })
 }
 struct Stage<'a> {
     output: &'a mut dyn EncodeOutput,
@@ -280,12 +284,51 @@ struct WrittenFolder {
     intermediate: u64,
     aes: Option<Vec<u8>>,
 }
+// A retained solid stream pushes bytes directly into the same writer that
+// consumes host files. The callback must succeed before requesting more data.
+pub(crate) type Emit<'a> = dyn FnMut(&[u8]) -> Result<(), EncodeError> + 'a;
+pub(crate) trait FileSource {
+    fn stream(
+        &mut self,
+        index: usize,
+        size: u64,
+        control: &Cancellation,
+        emit: &mut Emit<'_>,
+    ) -> Result<(), EncodeError>;
+}
+impl FileSource for &dyn EncodeInput {
+    fn stream(
+        &mut self,
+        index: usize,
+        mut remaining: u64,
+        control: &Cancellation,
+        emit: &mut Emit<'_>,
+    ) -> Result<(), EncodeError> {
+        let mut source = self.open(index)?;
+        let mut buffer = [0; CHUNK];
+        while remaining != 0 {
+            let width = remaining.min(CHUNK as u64) as usize;
+            let count = source_read(&mut source, &mut buffer[..width], control)?;
+            if count == 0 {
+                return Err(EncodeError::Source);
+            }
+            emit(&buffer[..count])?;
+            remaining -= count as u64;
+        }
+        if source_read(&mut source, &mut buffer[..1], control)? != 0 {
+            return Err(EncodeError::Source);
+        }
+        Ok(())
+    }
+}
 struct InputState<'a> {
-    input: &'a dyn EncodeInput,
+    entries: &'a [EncodeEntry],
+    source: &'a mut dyn FileSource,
     control: &'a Cancellation,
     progress: &'a mut dyn FnMut(EncodeProgress<'_>),
     total: u64,
     crcs: Vec<u32>,
+    next: usize,
 }
 impl InputState<'_> {
     fn file(
@@ -295,39 +338,44 @@ impl InputState<'_> {
         folder_crc: &mut Crc32,
     ) -> Result<(), EncodeError> {
         check(self.control)?;
-        let entry = &self.input.entries()[index];
-        let mut source = self.input.open(index)?;
+        let entry = &self.entries[index];
         let mut remaining = entry.size;
         let mut crc = Crc32::new();
-        let mut buffer = [0; CHUNK];
-        while remaining != 0 {
-            let width = remaining.min(CHUNK as u64) as usize;
-            let count = source_read(&mut source, &mut buffer[..width], self.control)?;
-            if count == 0 {
-                return Err(EncodeError::Source);
-            }
-            self.total = self
-                .total
-                .checked_add(count as u64)
-                .ok_or(EncodeError::Limit)?;
-            if self.total > TASK_LIMIT {
-                return Err(EncodeError::Limit);
-            }
-            (self.progress)(EncodeProgress {
-                name: &entry.name,
-                input_bytes: self.total,
-            });
-            check(self.control)?;
-            write_all(sink, &buffer[..count]).map_err(|e| io_error(e, EncodeError::Output))?;
-            crc.update(&buffer[..count]);
-            folder_crc.update(&buffer[..count]);
-            remaining -= count as u64;
-        }
-        if source_read(&mut source, &mut buffer[..1], self.control)? != 0 {
-            return Err(EncodeError::Source);
+        self.source
+            .stream(index, entry.size, self.control, &mut |bytes| {
+                check(self.control)?;
+                remaining = remaining
+                    .checked_sub(bytes.len() as u64)
+                    .ok_or(EncodeError::Invalid)?;
+                self.total = self
+                    .total
+                    .checked_add(bytes.len() as u64)
+                    .ok_or(EncodeError::Limit)?;
+                (self.progress)(EncodeProgress {
+                    name: &entry.name,
+                    input_bytes: self.total,
+                });
+                check(self.control)?;
+                write_all(sink, bytes).map_err(|e| io_error(e, EncodeError::Output))?;
+                crc.update(bytes);
+                folder_crc.update(bytes);
+                Ok(())
+            })?;
+        if remaining != 0 {
+            return Err(EncodeError::Invalid);
         }
         self.crcs[index] = crc.checksum();
         check(self.control)
+    }
+    // Even a zero-length file can be a substream. Visit it in physical
+    // order so that checking it never rewinds an active solid decoder.
+    fn empty_until(&mut self, end: usize) -> Result<(), EncodeError> {
+        for index in self.next..end {
+            if !self.entries[index].directory {
+                self.file(index, &mut io::sink(), &mut Crc32::new())?;
+            }
+        }
+        Ok(())
     }
     fn files(
         &mut self,
@@ -336,7 +384,9 @@ impl InputState<'_> {
         crc: &mut Crc32,
     ) -> Result<(), EncodeError> {
         for &index in indices {
+            self.empty_until(index)?;
             self.file(index, sink, crc)?;
+            self.next = index + 1;
         }
         Ok(())
     }
@@ -405,7 +455,7 @@ fn folder(
     pack.complete()
         .map_err(|e| io_error(e, EncodeError::Output))?;
     let unpacked = indices.iter().try_fold(0u64, |sum, &index| {
-        sum.checked_add(state.input.entries()[index].size)
+        sum.checked_add(state.entries[index].size)
             .ok_or(EncodeError::Limit)
     })?;
     Ok(WrittenFolder {
@@ -420,17 +470,18 @@ fn folder(
     })
 }
 pub(crate) fn encode_internal(
-    input: &dyn EncodeInput,
+    plan: Plan<'_>,
+    source: &mut dyn FileSource,
     output: &mut dyn EncodeOutput,
-    settings: EncodeSettings<'_>,
     cancel: &Cancellation,
     progress: &mut dyn FnMut(EncodeProgress<'_>),
     properties: Option<&[FileProperties]>,
-    retained: u64,
 ) -> Result<(), EncodeError> {
-    admit(input.entries(), settings, retained)?;
+    let Plan {
+        entries, settings, ..
+    } = plan;
     check(cancel)?;
-    if properties.is_some_and(|properties| properties.len() != input.entries().len()) {
+    if properties.is_some_and(|properties| properties.len() != entries.len()) {
         return Err(EncodeError::Invalid);
     }
     let mut stage = Stage {
@@ -442,27 +493,25 @@ pub(crate) fn encode_internal(
     stage.append(&[0; 32])?;
     let mut nonempty = Vec::new();
     nonempty
-        .try_reserve_exact(input.entries().len())
+        .try_reserve_exact(entries.len())
         .map_err(|_| EncodeError::Limit)?;
     let mut crcs = Vec::new();
-    crcs.try_reserve_exact(input.entries().len())
+    crcs.try_reserve_exact(entries.len())
         .map_err(|_| EncodeError::Limit)?;
-    crcs.resize(input.entries().len(), 0);
+    crcs.resize(entries.len(), 0);
     let mut state = InputState {
-        input,
+        entries,
+        source,
+        next: 0,
         control: cancel,
         progress,
         total: 0,
         crcs,
     };
-    for (index, entry) in input.entries().iter().enumerate() {
+    for (index, entry) in entries.iter().enumerate() {
         check(cancel)?;
-        if !entry.directory {
-            if entry.size == 0 {
-                state.file(index, &mut io::sink(), &mut Crc32::new())?;
-            } else {
-                nonempty.push(index);
-            }
+        if !entry.directory && entry.size != 0 {
+            nonempty.push(index);
         }
     }
     let mut kdf = KdfBudget::new(1 << 26, 1 << 30);
@@ -493,8 +542,9 @@ pub(crate) fn encode_internal(
             )?);
         }
     }
+    state.empty_until(entries.len())?;
     let header = wire::header(
-        input.entries(),
+        entries,
         properties,
         &folders,
         &nonempty,
@@ -559,7 +609,8 @@ impl CreationCodec for SevenZipCodec {
         cancel: &Cancellation,
         progress: &mut dyn FnMut(EncodeProgress<'_>),
     ) -> Result<(), EncodeError> {
-        encode_internal(input, output, settings, cancel, progress, None, 0)
+        let plan = admit(input.entries(), settings)?;
+        encode_internal(plan, &mut { input }, output, cancel, progress, None)
     }
 }
 #[cfg(test)]

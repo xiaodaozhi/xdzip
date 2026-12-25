@@ -1,7 +1,7 @@
 use super::*;
 use crate::encode::tests::{create, owned, settings, unpack};
 use crate::encode::{FileProperties, encode_internal};
-use std::io::{Cursor, Seek, SeekFrom};
+use std::io::{self, Cursor, Read, Seek, SeekFrom};
 fn rewritten(
     original: &[u8],
     keep: &[bool],
@@ -58,13 +58,12 @@ fn rewrite_preserves_physical_duplicates_raw_metadata_order_rename_and_add() {
     let mut options = settings(6);
     options.solid = true;
     encode_internal(
-        &original,
+        encode::admit(&original.entries, options).unwrap(),
+        &mut (&original as &dyn EncodeInput),
         &mut archive,
-        options,
         &Cancellation::default(),
         &mut |_| {},
         Some(&properties),
-        0,
     )
     .unwrap();
     let addition = owned(&[
@@ -144,8 +143,7 @@ fn rewrite_all_removed_and_add_only_empty_records() {
     }
 }
 fn reject(archive: &[u8], keep: &[bool], additions: &dyn EncodeInput, expected: EncodeError) {
-    let sentinel = b"old target stays owned by host".to_vec();
-    let mut output = Cursor::new(sentinel.clone());
+    let mut output = Cursor::new(Vec::new());
     let result = SevenZipCodec.rewrite(
         &mut Cursor::new(archive),
         RewriteInput {
@@ -159,14 +157,18 @@ fn reject(archive: &[u8], keep: &[bool], additions: &dyn EncodeInput, expected: 
         &mut |_| {},
     );
     assert_eq!(result, Err(expected));
-    assert_eq!(
-        output.into_inner(),
-        sentinel,
-        "rebuild admission/old-data verification precedes output writes"
-    );
+    let stage = output.into_inner();
+    if matches!(expected, EncodeError::Limit | EncodeError::Unsupported) {
+        assert!(stage.is_empty(), "admission precedes staging");
+    } else {
+        assert!(
+            !stage.starts_with(b"7z"),
+            "a failed stream must not finalize the header"
+        );
+    }
 }
 #[test]
-fn rewrite_bad_old_crc_does_not_touch_host_staging_output() {
+fn rewrite_bad_old_crc_never_finalizes_private_staging() {
     let mut archive = create(
         &owned(&[("old", false, b"retained content must be checked")]),
         settings(0),
@@ -212,13 +214,12 @@ fn rewrite_rejects_encrypted_unknown_archive_properties_links_and_anti() {
             ..FileProperties::new(&input.entries[0])
         }];
         encode_internal(
-            &input,
+            encode::admit(&input.entries, settings(0)).unwrap(),
+            &mut (&input as &dyn EncodeInput),
             &mut archive,
-            settings(0),
             &Cancellation::default(),
             &mut |_| {},
             Some(&properties),
-            0,
         )
         .unwrap();
         reject(&archive, &[true], &owned(&[]), EncodeError::Unsupported);
@@ -252,7 +253,7 @@ impl ReadSource for Volumes {
     }
 }
 #[test]
-fn rewrite_split_and_working_set_limits_fail_before_open_or_write() {
+fn rewrite_split_and_resource_limits_fail_before_open_or_write() {
     let archive = create(&owned(&[("old", false, b"small")]), settings(0));
     let mut volumes = Volumes {
         source: Cursor::new(archive.clone()),
@@ -279,13 +280,19 @@ fn rewrite_split_and_working_set_limits_fail_before_open_or_write() {
     assert_eq!(volumes.reads, 0);
     assert!(output.into_inner().is_empty());
     let mut addition = owned(&[("large", false, b"")]);
-    addition.entries[0].size = WORKING_SET;
+    addition.entries[0].size = encode::FILE_LIMIT + 1;
     reject(&archive, &[true], &addition, EncodeError::Limit);
     assert_eq!(addition.opens.get(), 0);
+    let mut excess = owned(&[("a", false, b""), ("b", false, b""), ("c", false, b"")]);
+    for entry in &mut excess.entries {
+        entry.size = encode::FILE_LIMIT;
+    }
+    reject(&archive, &[true], &excess, EncodeError::Limit);
+    assert_eq!(excess.opens.get(), 0);
     reject(&archive, &[], &owned(&[]), EncodeError::Unsupported);
 }
 #[test]
-fn rewrite_cancellation_and_grown_addition_leave_staging_untouched() {
+fn rewrite_cancellation_and_grown_addition_do_not_finalize_staging() {
     let archive = create(&owned(&[("old", false, b"small")]), settings(0));
     let mut addition = owned(&[("add", false, b"too many bytes")]);
     addition.entries[0].size = 3;
@@ -349,13 +356,12 @@ fn rewrite_export_physical_selection_and_raw_properties() {
     ];
     let mut archive = Vec::new();
     encode_internal(
-        &input,
+        encode::admit(&input.entries, settings(6)).unwrap(),
+        &mut (&input as &dyn EncodeInput),
         &mut archive,
-        settings(6),
         &Cancellation::default(),
         &mut |_| {},
         Some(&properties),
-        0,
     )
     .unwrap();
     let additions = owned(&[
@@ -470,7 +476,7 @@ impl Seek for ChangingSource {
 }
 impl ReadSource for ChangingSource {}
 #[test]
-fn rewrite_old_payload_typed_failures_after_scan_never_retry_or_touch_output() {
+fn rewrite_old_payload_typed_failures_after_scan_never_retry_or_finalize() {
     let archive = create(&owned(&[("old", false, &vec![7; 9000])]), settings(0));
     let empty = owned(&[]);
     for signal in [
@@ -486,8 +492,7 @@ fn rewrite_old_payload_typed_failures_after_scan_never_retry_or_touch_output() {
                 signal,
                 failed_reads: 0,
             };
-            let sentinel = b"host target remains outside codec authority".to_vec();
-            let mut output = Cursor::new(sentinel.clone());
+            let mut output = Cursor::new(Vec::new());
             assert_eq!(
                 SevenZipCodec.rewrite(
                     &mut source,
@@ -504,23 +509,24 @@ fn rewrite_old_payload_typed_failures_after_scan_never_retry_or_touch_output() {
                 Err(encode::scan_error(signal))
             );
             assert_eq!(source.failed_reads, 1);
-            assert_eq!(output.into_inner(), sentinel);
+            let stage = output.into_inner();
+            assert_eq!(&stage[..32], &[0; 32]);
+            assert_eq!(stage.len(), if partial { 32 + 8192 } else { 32 });
         }
     }
 }
 #[test]
 fn rewrite_private_work_credit_is_admitted_once_and_never_reused() {
-    let control = Cancellation::default();
     let mut bytes = Vec::new();
-    let mut work = Work {
-        remaining: 4,
+    let mut remaining = 4;
+    let mut sink = Forward {
+        remaining: &mut remaining,
         credit: 0,
-    };
-    let mut sink = MemorySink {
-        bytes: &mut bytes,
-        size: 4,
-        work: &mut work,
-        control: &control,
+        emit: &mut |chunk| {
+            bytes.extend_from_slice(chunk);
+            Ok(())
+        },
+        failure: None,
     };
     assert_eq!(
         sink.write_precharged_chunk(b"x"),
@@ -528,15 +534,15 @@ fn rewrite_private_work_credit_is_admitted_once_and_never_reused() {
     );
     sink.charge_skipped(4).unwrap();
     sink.write_precharged_chunk(b"data").unwrap();
-    assert_eq!(sink.work.remaining, 0);
-    assert_eq!(sink.work.credit, 0);
+    assert_eq!(*sink.remaining, 0);
+    assert_eq!(sink.credit, 0);
     assert_eq!(
         sink.write_precharged_chunk(b"x"),
         Err(DecodeError::Integrity)
     );
     assert_eq!(sink.write_chunk(b"x"), Err(DecodeError::Limit));
     assert_eq!(sink.charge_skipped(1), Err(DecodeError::Limit));
-    assert_eq!(sink.work.credit, 0);
+    assert_eq!(sink.credit, 0);
     assert_eq!(bytes, b"data");
 }
 #[test]

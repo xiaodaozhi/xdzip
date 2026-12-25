@@ -14,6 +14,7 @@ struct Active<'a> {
     folder: usize,
     graph: FolderStream<'a>,
     next: usize,
+    needs_folder_check: bool,
     password: Option<Zeroizing<String>>,
 }
 pub(crate) struct Payload<'a> {
@@ -90,12 +91,23 @@ impl<'a> Payload<'a> {
             .check()
             .map_err(decode_error)
     }
+    /// Only a private rebuild may defer a folder-wide CRC until the last
+    /// retained substream. A failure discards the entire staged archive.
+    pub(crate) fn decode_retained(
+        &mut self,
+        entry: &Entry,
+        sink: &mut dyn DecodedSink,
+        more_in_folder: bool,
+    ) -> Result<(), DecodeError> {
+        self.record(entry, sink, self.control, None, more_in_folder)
+    }
     fn record(
         &mut self,
         entry: &Entry,
         sink: &mut dyn DecodedSink,
         control: &Cancellation,
         password: Option<&str>,
+        more_in_folder: bool,
     ) -> Result<(), DecodeError> {
         self.check(control)?;
         let record = entry
@@ -162,6 +174,7 @@ impl<'a> Payload<'a> {
                     folder: folder_index,
                     graph,
                     next: 0,
+                    needs_folder_check: false,
                     password: if folder.encrypted() {
                         secret(password)?
                     } else {
@@ -174,7 +187,8 @@ impl<'a> Payload<'a> {
                 active.consume(folder, false, sink, control)?;
             }
             active.consume(folder, true, sink, control)?;
-            if stream.crc.is_none() {
+            active.needs_folder_check |= stream.crc.is_none();
+            if active.needs_folder_check && !more_in_folder {
                 while active.next < folder.substreams.len() {
                     active.consume(folder, false, sink, control)?;
                 }
@@ -253,7 +267,7 @@ impl PayloadReader for Payload<'_> {
         if self.failed {
             return Err(DecodeError::Integrity);
         }
-        let result = self.record(entry, sink, control, password);
+        let result = self.record(entry, sink, control, password, false);
         if result.is_err() {
             self.failed = true;
             self.active = None;

@@ -149,11 +149,11 @@
       "timeout_seconds": 600
     },
     {
-      "name": "native_backend_tests::seven_zip_streaming_creation_exceeds_former_output_cache",
+      "name": "native_backend_tests::seven_zip_streaming_creation_and_rebuild_exceed_former_cache",
       "source": "crates/xdzip-runtime/src/native_backend_tests.rs",
       "profile": "large",
       "prerequisites": [],
-      "timeout_seconds": 600
+      "timeout_seconds": 900
     },
     {
       "name": "native_backend_tests::rar7_store_roundtrip_and_dictionary_admission_publish_no_failed_output",

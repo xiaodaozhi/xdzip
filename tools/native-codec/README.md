@@ -60,9 +60,7 @@ RAR is read-only and uses separate cumulative auxiliary work, never decoded byte
 
 默认 native 预算为 1 GiB。Windows 用 Job Object 限制提交内存，Linux 用
 RLIMIT_AS，macOS 用启动时虚拟地址基线加预算设置 RLIMIT_AS，排除 dyld 预留。
-Unix 限制不是 RSS 计量。7z 创建按偏移流式写入，修改由工作进程持有最多 512 MiB
-保留及新增内容，连同字典、模型和元数据在 1 GiB 内预检。宿主不再累积一份相同
-内容，仍拥有来源复验、整包验证和最终提交。超限明确失败，不发布新包。
+Unix 限制不是 RSS 计量。7z 创建和修改均按偏移流式写入。修改时，工作进程分块解码保留内容，直接读取新增文件，编码器、解码器、元数据及缓冲区共用 1 GiB 预算。宿主复核来源、验证整个暂存文件，再原子替换原文件。超限或取消时丢弃暂存结果。
 
 执行真实后端回归前，设置 `XDZIP_NATIVE_CODEC_WORKER` 为当前构建的程序，运行
 `cargo test -p xdzip-codec-native --locked`。缺少 worker 会失败，不静默跳过。

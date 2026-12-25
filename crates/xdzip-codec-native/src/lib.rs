@@ -1098,9 +1098,12 @@ impl RewriteCodec for NativeCodec {
         {
             return Err(EncodeError::Unsupported);
         }
-        // The isolated Rust worker owns the bounded reconstruction buffer.
-        // The host sends metadata and authorized addition streams only.
-        let mut remaining = NATIVE_MEMORY_LIMIT / 2;
+        // Only metadata crosses this boundary up front. encode_internal checks
+        // per-file and task totals before starting the streaming worker.
+        let kept = input.keep.iter().filter(|keep| **keep).count();
+        if input.additions.entries().len() > xdzip_codec_api::MAX_ENTRIES.saturating_sub(kept) {
+            return Err(EncodeError::Limit);
+        }
         let mut delivery = RewriteDelivery {
             entries: Vec::new(),
             additions: input.additions,
@@ -1112,7 +1115,6 @@ impl RewriteCodec for NativeCodec {
             .enumerate()
             .filter(|(index, _)| input.keep[*index])
         {
-            remaining = remaining.checked_sub(row.size).ok_or(EncodeError::Limit)?;
             let renamed = input.renames.get(index).and_then(Option::as_deref);
             let name = renamed.map_or_else(
                 || std::str::from_utf8(row.name_bytes()).map_err(|_| EncodeError::Invalid),
@@ -1128,9 +1130,6 @@ impl RewriteCodec for NativeCodec {
             old_indices.push(Some(index));
         }
         for (index, entry) in input.additions.entries().iter().enumerate() {
-            remaining = remaining
-                .checked_sub(entry.size)
-                .ok_or(EncodeError::Limit)?;
             delivery.entries.push(entry.clone());
             delivery.added_indices.push(Some(index));
             old_indices.push(None);

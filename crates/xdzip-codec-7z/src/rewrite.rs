@@ -1,96 +1,89 @@
 //! Bounded ordinary-container rewrite, preserving physical identity and raw properties.
-use crate::encode::{self, FILE_LIMIT, FileProperties, MEMORY_LIMIT, METADATA_MEMORY, TASK_LIMIT};
+use crate::encode::{self, Emit, FileProperties, FileSource, TASK_LIMIT};
 use crate::{DecodeLimits, SevenZipCodec, payload::Payload, read_index};
-use std::io::{self, Read};
 use xdzip_codec_api::encode::{
     EncodeEntry, EncodeError, EncodeInput, EncodeProgress, RewriteCodec, RewriteInput,
     RewriteOutput,
 };
-use xdzip_codec_api::payload::{DecodeError, DecodedSink, PayloadReader};
-use xdzip_codec_api::{Cancellation, ReadSource, ScanLimits};
-const WORKING_SET: u64 = 512 << 20;
-struct BufferedInput {
-    entries: Vec<EncodeEntry>,
-    bytes: Vec<Vec<u8>>,
+use xdzip_codec_api::payload::{DecodeError, DecodedSink};
+use xdzip_codec_api::{Cancellation, Entry, ReadSource, ScanLimits};
+
+struct Retained {
+    physical: usize,
+    more_in_folder: bool,
 }
-impl EncodeInput for BufferedInput {
-    fn entries(&self) -> &[EncodeEntry] {
-        &self.entries
-    }
-    fn open(&self, index: usize) -> Result<Box<dyn Read + '_>, EncodeError> {
-        Ok(Box::new(io::Cursor::new(
-            self.bytes
-                .get(index)
-                .ok_or(EncodeError::Invalid)?
-                .as_slice(),
-        )))
-    }
-}
-struct Work {
+struct Rebuild<'a> {
+    reader: Payload<'a>,
+    rows: &'a [Entry],
+    kept: Vec<Retained>,
+    additions: &'a dyn EncodeInput,
     remaining: u64,
-    credit: u64,
 }
-impl Work {
+impl FileSource for Rebuild<'_> {
+    fn stream(
+        &mut self,
+        index: usize,
+        size: u64,
+        control: &Cancellation,
+        emit: &mut Emit<'_>,
+    ) -> Result<(), EncodeError> {
+        let Some(kept) = self.kept.get(index) else {
+            return self
+                .additions
+                .stream(index - self.kept.len(), size, control, emit);
+        };
+        let mut sink = Forward {
+            remaining: &mut self.remaining,
+            credit: 0,
+            emit,
+            failure: None,
+        };
+        self.reader
+            .decode_retained(&self.rows[kept.physical], &mut sink, kept.more_in_folder)
+            .map_err(|error| sink.failure.unwrap_or_else(|| encode::decode_error(error)))
+    }
+}
+
+struct Forward<'a, 'b> {
+    remaining: &'a mut u64,
+    credit: u64,
+    emit: &'a mut Emit<'b>,
+    failure: Option<EncodeError>,
+}
+impl Forward<'_, '_> {
     fn charge(&mut self, count: u64) -> Result<(), DecodeError> {
-        self.remaining = self
+        *self.remaining = self
             .remaining
             .checked_sub(count)
             .ok_or(DecodeError::Limit)?;
         Ok(())
     }
-}
-struct MemorySink<'a> {
-    bytes: &'a mut Vec<u8>,
-    size: u64,
-    work: &'a mut Work,
-    control: &'a Cancellation,
-}
-impl MemorySink<'_> {
     fn append(&mut self, bytes: &[u8]) -> Result<(), DecodeError> {
-        self.control.check().map_err(crate::decode::decode_error)?;
-        let size = (self.bytes.len() as u64)
-            .checked_add(bytes.len() as u64)
-            .ok_or(DecodeError::Limit)?;
-        if size > self.size {
-            return Err(DecodeError::Integrity);
-        }
-        self.bytes
-            .try_reserve(bytes.len())
-            .map_err(|_| DecodeError::Limit)?;
-        self.bytes.extend_from_slice(bytes);
-        Ok(())
+        (self.emit)(bytes).map_err(|error| {
+            self.failure = Some(error);
+            DecodeError::Output
+        })
     }
 }
-impl DecodedSink for MemorySink<'_> {
+impl DecodedSink for Forward<'_, '_> {
     fn write_chunk(&mut self, bytes: &[u8]) -> Result<(), DecodeError> {
-        self.work.charge(bytes.len() as u64)?;
+        self.charge(bytes.len() as u64)?;
         self.append(bytes)
     }
     fn charge_skipped(&mut self, bytes: u64) -> Result<(), DecodeError> {
-        let credit = self
-            .work
-            .credit
-            .checked_add(bytes)
-            .ok_or(DecodeError::Limit)?;
-        self.work.charge(bytes)?;
-        self.work.credit = credit;
+        self.charge(bytes)?;
+        // Only the latest terminal chunk can be delivered. Skipped solid
+        // bytes consume the shared work budget but confer no later credit.
+        self.credit = bytes;
         Ok(())
     }
     fn write_precharged_chunk(&mut self, bytes: &[u8]) -> Result<(), DecodeError> {
-        self.work.credit = self
-            .work
+        self.credit = self
             .credit
             .checked_sub(bytes.len() as u64)
             .ok_or(DecodeError::Integrity)?;
         self.append(bytes)
     }
-}
-fn allocation(size: u64) -> Result<Vec<u8>, EncodeError> {
-    let mut bytes = Vec::new();
-    bytes
-        .try_reserve_exact(usize::try_from(size).map_err(|_| EncodeError::Limit)?)
-        .map_err(|_| EncodeError::Limit)?;
-    Ok(bytes)
 }
 impl RewriteCodec for SevenZipCodec {
     fn rewrite(
@@ -138,24 +131,21 @@ impl RewriteCodec for SevenZipCodec {
         if count > xdzip_codec_api::MAX_ENTRIES {
             return Err(EncodeError::Limit);
         }
-        let mut buffered = BufferedInput {
-            entries: Vec::new(),
-            bytes: Vec::new(),
-        };
-        buffered
-            .entries
+        let mut entries = Vec::new();
+        entries
             .try_reserve_exact(count)
             .map_err(|_| EncodeError::Limit)?;
-        buffered
-            .bytes
-            .try_reserve_exact(count)
+        let mut retained: Vec<Retained> = Vec::new();
+        retained
+            .try_reserve_exact(kept)
             .map_err(|_| EncodeError::Limit)?;
+        let mut previous: Option<(usize, usize)> = None;
         let mut properties = Vec::new();
         properties
             .try_reserve_exact(count)
             .map_err(|_| EncodeError::Limit)?;
-        let mut total = 0u64;
         for (physical, row) in index.rows.iter().enumerate() {
+            cancel.check().map_err(encode::scan_error)?;
             if !input.keep[physical] {
                 continue;
             }
@@ -169,110 +159,67 @@ impl RewriteCodec for SevenZipCodec {
             } else {
                 name
             };
-            buffered.entries.push(EncodeEntry {
+            entries.push(EncodeEntry {
                 name: name.to_owned(),
                 directory: row.directory,
                 size: row.size,
                 modified_unix: 0,
             });
             let file = &index.files[physical];
+            if let Some(data) = &file.data {
+                if let Some((ordinal, folder)) = previous {
+                    retained[ordinal].more_in_folder = folder == data.folder;
+                }
+                previous = Some((retained.len(), data.folder));
+            }
+            retained.push(Retained {
+                physical,
+                more_in_folder: false,
+            });
             properties.push(FileProperties {
                 attributes: file.attributes,
                 creation_time: file.creation_time,
                 access_time: file.access_time,
                 modified_time: file.modified_time,
             });
-            total = total.checked_add(row.size).ok_or(EncodeError::Limit)?;
-            if row.size > FILE_LIMIT || total > WORKING_SET {
-                return Err(EncodeError::Limit);
-            }
         }
+        // Reserve additions once so skipped solid bytes and retained data
+        // cannot consume their share of the cumulative task allowance.
+        let mut remaining = TASK_LIMIT;
         for entry in input.additions.entries() {
-            total = total.checked_add(entry.size).ok_or(EncodeError::Limit)?;
-            if entry.size > FILE_LIMIT || total > WORKING_SET {
-                return Err(EncodeError::Limit);
-            }
-            buffered.entries.push(entry.clone());
+            cancel.check().map_err(encode::scan_error)?;
+            remaining = remaining
+                .checked_sub(entry.size)
+                .ok_or(EncodeError::Limit)?;
+            entries.push(entry.clone());
             properties.push(FileProperties::new(entry));
         }
-        encode::admit(&buffered.entries, input.settings, total)?;
-        // Both indexes, retained names/properties and traversal overhead have a
-        // separate reserve. The decoder cannot allocate its default 1GiB on top.
+        let plan = encode::admit(&entries, input.settings)?;
+        // Decoder dictionaries coexist with the live encoder. Keep both
+        // within the worker budget, independently of the logical file sizes.
         let limits = DecodeLimits {
-            memory_bytes: MEMORY_LIMIT
-                .checked_sub(total)
-                .and_then(|v| v.checked_sub(METADATA_MEMORY))
-                .ok_or(EncodeError::Limit)?,
+            memory_bytes: plan.decoder_memory,
             ..DecodeLimits::default()
         };
-        let mut reader = Payload::open_with_limits(original, &index.rows, cancel, None, limits)
+        let rows = index.rows;
+        drop(index.streams);
+        drop(index.files);
+        let reader = Payload::open_with_limits(original, &rows, cancel, None, limits)
             .map_err(encode::decode_error)?;
-        let mut work = Work {
-            remaining: TASK_LIMIT,
-            credit: 0,
+        let mut rebuild = Rebuild {
+            reader,
+            rows: &rows,
+            kept: retained,
+            additions: input.additions,
+            remaining,
         };
-        for (physical, row) in index.rows.iter().enumerate() {
-            if !input.keep[physical] {
-                continue;
-            }
-            cancel.check().map_err(encode::scan_error)?;
-            let mut bytes = allocation(row.size)?;
-            if !row.directory {
-                reader
-                    .decode(
-                        row,
-                        &mut MemorySink {
-                            bytes: &mut bytes,
-                            size: row.size,
-                            work: &mut work,
-                            control: cancel,
-                        },
-                        cancel,
-                    )
-                    .map_err(encode::decode_error)?;
-            }
-            if bytes.len() as u64 != row.size {
-                return Err(EncodeError::Invalid);
-            }
-            buffered.bytes.push(bytes);
-        }
-        drop(reader);
-        drop(index);
-        for (physical, entry) in input.additions.entries().iter().enumerate() {
-            cancel.check().map_err(encode::scan_error)?;
-            let mut bytes = allocation(entry.size)?;
-            if !entry.directory {
-                let mut stream = input.additions.open(physical)?;
-                let mut buffer = [0; 8192];
-                let mut remaining = entry.size;
-                while remaining != 0 {
-                    let count = encode::source_read(
-                        &mut stream,
-                        &mut buffer[..remaining.min(8192) as usize],
-                        cancel,
-                    )?;
-                    if count == 0 {
-                        return Err(EncodeError::Source);
-                    }
-                    work.charge(count as u64).map_err(encode::decode_error)?;
-                    bytes.extend_from_slice(&buffer[..count]);
-                    remaining -= count as u64;
-                }
-                if encode::source_read(&mut stream, &mut buffer[..1], cancel)? != 0 {
-                    return Err(EncodeError::Source);
-                }
-            }
-            buffered.bytes.push(bytes);
-        }
-        cancel.check().map_err(encode::scan_error)?;
         encode::encode_internal(
-            &buffered,
+            plan,
+            &mut rebuild,
             &mut { output },
-            input.settings,
             cancel,
             progress,
             Some(&properties),
-            total,
         )
     }
 }
