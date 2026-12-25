@@ -31,6 +31,7 @@ mod egg_tests;
 mod exporting;
 pub mod extraction;
 mod formats;
+pub mod hashing;
 mod index;
 #[cfg(test)]
 mod lha_tests;

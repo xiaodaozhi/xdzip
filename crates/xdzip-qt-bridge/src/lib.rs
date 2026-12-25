@@ -50,6 +50,7 @@ mod ffi {
         Move,
         RenameEntry,
         DeleteEntries,
+        Hash,
         Compare,
         Analyze,
         ArchiveComment,
@@ -87,6 +88,7 @@ mod ffi {
         input_selection_error: bool,
         method: u16,
         level: u8,
+        sha256_manifest: bool,
         volume_bytes: u64,
         solid: bool,
         encrypt_headers: bool,
@@ -241,6 +243,7 @@ mod ffi {
         TargetChecked,
         Inputs,
         ExportManifest,
+        Hash,
         Comparison,
         Analysis,
         ArchiveComment,
@@ -610,7 +613,12 @@ impl CommandClient {
                 .any(|p| p.len() > 4096 || p.contains('\0'))
             || command.inputs.iter().map(String::len).sum::<usize>() > 4 * 1024 * 1024
             || command.path.len() > 4096
-            || command.directory.len() > 21
+            || command.directory.len()
+                > if command.kind == ffi::CommandKind::Hash {
+                    4096
+                } else {
+                    21
+                }
             || command.text.len() > max_text
             || command.selected.len() > xdzip_codec_api::MAX_ENTRIES
             || command.sort > 12
@@ -633,6 +641,14 @@ impl CommandClient {
             return admission(Err(Rejection::Invalid));
         };
         let value = match command.kind {
+            ffi::CommandKind::Hash => Command::Hash(xdzip_runtime::hashing::Request {
+                session: (command.session != 0).then_some(command.session),
+                inputs: command.inputs,
+                selectors: command.selectors,
+                algorithm: command.text,
+                check: command.path,
+                output: command.directory,
+            }),
             ffi::CommandKind::Compare => Command::Compare {
                 session: command.session,
                 path: command.path,
@@ -809,6 +825,7 @@ impl CommandClient {
                     method: command.method,
                     level: command.level,
                     conflict,
+                    sha256_manifest: command.sha256_manifest,
                     volume_bytes: command.volume_bytes,
                     solid: command.solid,
                     encrypt_headers: command.encrypt_headers,
@@ -1074,6 +1091,10 @@ impl EventReceiver {
                 self.export_request = value.request;
                 self.export_rows = rows.into();
                 event.rows = self.export_batch();
+            }
+            service::Payload::Hash(bytes) => {
+                event.kind = ffi::EventKind::Hash;
+                event.content = bytes;
             }
             service::Payload::Comparison(bytes) => {
                 event.kind = ffi::EventKind::Comparison;
@@ -1572,6 +1593,7 @@ mod tests {
                 method: 0,
                 level: 0,
                 exclusions: String::new(),
+                sha256_manifest: false,
                 volume_bytes: 0,
                 solid: false,
                 encrypt_headers: false,
@@ -1696,6 +1718,7 @@ mod tests {
             input_selection_error: false,
             method: 8,
             level: 6,
+            sha256_manifest: false,
             volume_bytes: 0,
             solid: false,
             exclusions: String::new(),

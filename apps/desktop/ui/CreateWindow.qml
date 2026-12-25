@@ -46,7 +46,7 @@ OperationWindow {
         submitting();
         if (!converting) {
             controller.startCreation(inputs.map(item => item.path), params.folder, fileName.text.trim(), method,
-                params.level, params.bytes, secret, params.solid, params.headers, exclusions.text);
+                params.level, params.bytes, secret, params.solid, params.headers, exclusions.text, {}, sha256Manifest.checked);
         } else {
             const identity = controller.creationTargetCheck.identity;
             for (const item of conversionSources) {
@@ -209,6 +209,7 @@ OperationWindow {
         controller.clearCreationError();
         controller.invalidateCreationTarget();
         inputs = [];
+        sha256Manifest.checked = false;
         managingPresets = false;
         presetChoice.currentIndex = 0;
         applyPreset(0);
@@ -608,6 +609,14 @@ OperationWindow {
                                 text: root.formatId === "zip-sfx" ? qsTrId("create.sfxProfile") : root.formatId === "iso" ? qsTrId("create.isoProfile") : root.formatId === "tar" ? qsTrId("ui.a823dd053540") : root.formatId === "tar-gzip" ? qsTrId("ui.8de83aec57d2") : root.selectedFormat.container === "single-file" ? qsTrId("create.singleFileStream").arg(root.selectedFormat.label) : root.compressedOnly ? qsTrId("create.compressionMethod").arg(root.selectedFormat.methods[0].toUpperCase()) : volume.currentIndex === 13 && root.volumeBytes < 0 ? qsTrId("ui.58e4aeca8ddc") : volume.currentIndex > 0 ? (root.sevenZip ? qsTrId("create.sevenZipVolumes") : qsTrId("ui.17f715707e84")) : root.sevenZip ? qsTrId("create.sevenZipMethod") : qsTrId("ui.13e4af7e4901")
                                 font.pixelSize: Theme.operationCreateNoteSize
                                 color: Theme.textSecondary
+                            }
+                            OperationCheck {
+                                id: sha256Manifest
+                                objectName: "createSha256Manifest"
+                                visible: !root.converting
+                                text: qsTrId("hash.sidecar")
+                                density: root.density
+                                Accessible.name: text
                             }
                             OperationCheck {
                                 id: usePassword

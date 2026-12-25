@@ -182,6 +182,7 @@ Item {
         entryEditWindow.close();
         archiveCommentWindow.dismissOwner();
         compareWindow.close();
+        checksumWindow.close();
         analysisWindow.close();
         extractWindow.close();
         operationTasks.taskWindow.close();
@@ -237,6 +238,7 @@ Item {
         if (entryEditWindow) entryEditWindow.close();
         if (archiveCommentWindow) archiveCommentWindow.dismissOwner();
         if (compareWindow) compareWindow.close();
+        if (checksumWindow) checksumWindow.close();
         if (analysisWindow) analysisWindow.close();
         if (moveDrag && moveDrag.Drag.active) root.cancelTransfer();
     }
@@ -573,6 +575,12 @@ Item {
     Component { id: entryViewer; EntryViewerWindow {} }
     UpdateWindow { id: updateWindow; owner: root.windowHost; controller: reader }
     ArchiveEntryEditWindow { id: entryEditWindow; owner: root.windowHost; controller: reader }
+    ChecksumWindow {
+        id: checksumWindow
+        owner: root.windowHost
+        controller: reader
+        onDismissed: if (root.visible && toolbar.visible) Qt.callLater(toolbar.focusMore)
+    }
     ArchiveCompareWindow {
         id: compareWindow
         owner: root.windowHost
@@ -966,6 +974,12 @@ Item {
             enabled: root.contextAvailable && reader.canPreflight
             onTriggered: reader.inspectSelection()
         }
+        CommandMenuItem {
+            objectName: "contextHash"
+            text: qsTrId("hash.title")
+            enabled: root.contextAvailable && reader.selectedCount > 0
+            onTriggered: checksumWindow.openFor(true, true)
+        }
         CommandMenuSeparator {}
         CommandMenuItem {
             objectName: "contextPasteEntries"
@@ -1126,13 +1140,14 @@ Item {
             filenameEncodingSupported: reader.filenameEncodingSupported
             filenameEncoding: reader.filenameEncoding
             onFilenameEncodingRequested: encoding => reader.changeFilenameEncoding(encoding)
-            preserveActionAppearance: archiveCommentWindow.visible || analysisWindow.visible || compareWindow.visible
+            preserveActionAppearance: archiveCommentWindow.visible || analysisWindow.visible || compareWindow.visible || checksumWindow.visible
             canCompare: reader.ready && reader.browserQueryAvailable && !reader.busy
             onCompareRequested: folder => {
                 const path = reader.chooseComparisonBase(folder, root.windowHost);
                 if (path.length) compareWindow.compareWith(path);
             }
             onAnalysisRequested: analysisWindow.openForCurrentArchive()
+            onHashRequested: archive => checksumWindow.openFor(archive, false)
             onArchiveCommentRequested: archiveCommentWindow.openForCurrentArchive()
             canConvertBatch: root.sessionManager !== null && root.windowHost.sessionTabs.filter(tab => tab.ready).length > 1
             onConvertRequested: batch => createWindow.configureConversion(
@@ -1185,6 +1200,7 @@ Item {
             onOpenRequested: root.dispatchDesktopCommand("open")
             onRecentArchiveRequested: path => reader.requestOpenRecent(path)
             onCreateRequested: createWindow.configure()
+            onHashRequested: checksumWindow.openFor(false, false)
             onFormatsRequested: root.dispatchDesktopCommand("settingsAssociations")
             onCancelRequested: {
                 if (root.waitingArchiveUpdate && root.sessionManager)
@@ -2596,7 +2612,7 @@ Item {
         y: pageColumn.y + archiveWorkspace.y
         width: archiveWorkspace.width
         height: archiveWorkspace.height
-        busy: root.archiveOperationVisible && !root.closedPage && !archiveCommentWindow.visible && !analysisWindow.visible && !compareWindow.visible
+        busy: root.archiveOperationVisible && !root.closedPage && !archiveCommentWindow.visible && !analysisWindow.visible && !compareWindow.visible && !checksumWindow.visible
         cancellationPending: reader.archiveCancelling
         backdropColor: "transparent"
         archiveName: reader.title

@@ -67,6 +67,7 @@ pub(crate) fn initial(job: &Job, id: u64) -> Snapshot {
                 method: 8,
                 level: 6,
                 conflict: crate::extraction::ConflictPolicy::Ask,
+                sha256_manifest: false,
                 volume_bytes: 0,
                 solid: false,
                 encrypt_headers: false,

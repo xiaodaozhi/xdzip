@@ -20167,6 +20167,111 @@ QtObject {
         QVERIFY(!controller.navigationLimited());
         QCOMPARE(tree->rowCount(), 0);
     }
+    void checksums_data() {
+        archiveCommentWindowFlows_data();
+    }
+    void checksums() {
+        QFETCH(QString, language);
+        QFETCH(QString, theme);
+        QFETCH(double, scale);
+        QTemporaryDir profile;
+        QVERIFY(profile.isValid());
+        test_environment::ScopedVariable config("XDZIP_SETTINGS_PATH",
+                                                profile.filePath("settings.ini"));
+        QVERIFY(config.valid());
+        const auto restore = qScopeGuard([] { initializeUiText("zh-CN"); });
+        QVERIFY(initializeUiText(language));
+        QQmlApplicationEngine engine;
+        engine.load(QUrl("qrc:/xdzip/ui/Browser.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        auto *reader = window->findChild<BrowserController *>();
+        auto *dialog = window->findChild<QQuickWindow *>("checksumWindow");
+        auto *prefs = engine.singletonInstance<UiPreferences *>("Xdzip.Settings", "AppSettings");
+        QVERIFY(dialog && reader && prefs);
+        QVERIFY(
+            prefs->saveDetails(theme, scale, language, "standard", false, false, false, "tabs"));
+        auto *welcome = findVisual(window->contentItem(), "welcomeHash");
+        QVERIFY(welcome);
+        QVERIFY(QMetaObject::invokeMethod(welcome, "click"));
+        QTRY_VERIFY(dialog->isVisible());
+        QSignalSpy reports(reader, &BrowserController::hashLoaded);
+        const auto local = profile.filePath("sample.txt");
+        QFile sample(local);
+        QVERIFY(sample.open(QIODevice::WriteOnly));
+        QCOMPARE(sample.write("abc"), 3);
+        sample.close();
+        const auto manifest = profile.filePath("checksums.sha256");
+        dialog->setProperty("inputs", QStringList{local});
+        QVERIFY(QMetaObject::invokeMethod(dialog, "run", Q_ARG(QString, QString{}),
+                                          Q_ARG(QString, manifest)));
+        QTRY_COMPARE_WITH_TIMEOUT(reports.size(), 1, 15000);
+        const auto digest = QCryptographicHash::hash("abc", QCryptographicHash::Sha256).toHex();
+        QFile saved(manifest);
+        QVERIFY(saved.open(QIODevice::ReadOnly));
+        QCOMPARE(saved.readAll(), digest + "  sample.txt\n");
+        saved.close();
+        QVERIFY(QMetaObject::invokeMethod(dialog, "run", Q_ARG(QString, manifest),
+                                          Q_ARG(QString, QString{})));
+        QTRY_COMPARE_WITH_TIMEOUT(reports.size(), 2, 15000);
+        const auto verified = reports.last().first().toMap();
+        QVERIFY(verified.value("verified").toBool());
+        QCOMPARE(verified.value("failed").toInt(), 0);
+        auto *algorithm = findVisual(dialog->contentItem(), "hashAlgorithm");
+        auto *files = findVisual(dialog->contentItem(), "hashChoose");
+        auto *check = findVisual(dialog->contentItem(), "hashVerify");
+        QVERIFY(algorithm && files && check);
+        QTRY_VERIFY(qAbs(algorithm->height() - files->height()) <= 1 &&
+                    qAbs(files->height() - check->height()) <= 1);
+        dialog->close();
+        reader->openPath(QStringLiteral(XDZIP_FIXTURES "/../extract/tree.zip"));
+        QTRY_VERIFY_WITH_TIMEOUT(reader->ready() && !reader->busy(), 15000);
+        auto *menu = window->findChild<QObject *>("archiveMoreMenu");
+        auto *hash = window->findChild<QObject *>("toolbarHash");
+        auto *action = window->findChild<QObject *>("hashArchiveAction");
+        QVERIFY(menu && hash && action);
+        QVERIFY(QMetaObject::invokeMethod(menu, "open"));
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QVERIFY(QMetaObject::invokeMethod(hash, "open"));
+        QTRY_VERIFY(action->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(action, "click"));
+        QTRY_COMPARE_WITH_TIMEOUT(reports.size(), 3, 15000);
+        auto *list = findVisual(dialog->contentItem(), "hashRows");
+        QVERIFY(list);
+        QTRY_COMPARE(list->property("count").toInt(), 3);
+        QCOMPARE(reports.last().first().toMap().value("algorithm").toString(), "sha256");
+        const auto captures = qEnvironmentVariable("XDZIP_HASH_AUDIT");
+        if (!captures.isEmpty()) {
+            QVERIFY(QDir().mkpath(captures));
+            QTest::qWait(160);
+            QVERIFY(visual_audit::save(dialog, captures,
+                                       QString("hash-%1-%2-%3").arg(language, theme).arg(scale)));
+        }
+        dialog->close();
+        reader->selectRow(0);
+        QCOMPARE(reader->selectedCount(), 1);
+        auto *context = window->findChild<QObject *>("contextHash");
+        QVERIFY(context);
+        QVERIFY(QMetaObject::invokeMethod(dialog, "openFor", Q_ARG(bool, true), Q_ARG(bool, true)));
+        QTRY_COMPARE_WITH_TIMEOUT(reports.size(), 4, 15000);
+        QTRY_COMPARE(list->property("count").toInt(), 1);
+        QVERIFY(!check->isVisible());
+        dialog->close();
+        auto *create = window->findChild<QQuickWindow *>("createWindow");
+        QVERIFY(create && QMetaObject::invokeMethod(create, "configure"));
+        QTRY_VERIFY(create->isVisible());
+        auto *sidecar = findVisual(create->contentItem(), "createSha256Manifest");
+        QVERIFY(sidecar && !sidecar->property("checked").toBool());
+        auto *accessible = QAccessible::queryAccessibleInterface(sidecar);
+        QVERIFY(accessible && accessible->actionInterface());
+        QVERIFY(!accessible->text(QAccessible::Name).isEmpty());
+        accessible->actionInterface()->doAction(QAccessibleActionInterface::pressAction());
+        QTRY_VERIFY(sidecar->property("checked").toBool());
+        accessible->actionInterface()->doAction(QAccessibleActionInterface::toggleAction());
+        QTRY_VERIFY(!sidecar->property("checked").toBool());
+        create->close();
+    }
+
     void archiveComparison_data() {
         archiveCommentWindowFlows_data();
     }

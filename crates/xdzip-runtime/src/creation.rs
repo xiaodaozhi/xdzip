@@ -1,6 +1,7 @@
 //! Whole-archive creation: input capabilities, streaming codec, validation and one commit.
 use crate::extraction::{self, ConflictPolicy, Control, Prompt, Snapshot, Status, conversion};
 use crate::formats::{codec, creation_format};
+use sha2::{Digest, Sha256};
 use std::cell::Cell;
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
@@ -57,6 +58,8 @@ pub struct Options {
     pub level: u8,
     /// Ask, rename, overwrite or decline the whole archive.
     pub conflict: ConflictPolicy,
+    /// Publish a SHA-256 manifest alongside the final archive or volume set.
+    pub sha256_manifest: bool,
     /// Zero means single ZIP; otherwise the byte ceiling for each numbered part.
     pub volume_bytes: u64,
     /// Enable 7z solid blocks; other formats require false.
@@ -731,7 +734,9 @@ pub(crate) fn run_with_input(
                         .ok()
                         .map(|d| d.as_secs()),
                     incoming_modified_dos: 0,
-                    overwrite_allowed: !protected && root.allows_replacement(),
+                    overwrite_allowed: !job.options.sha256_manifest
+                        && !protected
+                        && root.allows_replacement(),
                 });
                 emit(&mut stats, start, publish);
                 control.wait()?.0
@@ -744,6 +749,9 @@ pub(crate) fn run_with_input(
                 ConflictPolicy::Rename => {
                     path = fresh_name(&root, &job.options.name, &control.cancel)?
                 }
+                ConflictPolicy::Overwrite if job.options.sha256_manifest => {
+                    return Err("output_conflict");
+                }
                 ConflictPolicy::Overwrite if protected => return Err("protected_source"),
                 ConflictPolicy::Overwrite if !root.allows_replacement() => {
                     return Err("output_conflict");
@@ -752,6 +760,27 @@ pub(crate) fn run_with_input(
                 ConflictPolicy::Ask => return Err("invalid_decision"),
             }
         }
+        let manifest = if job.options.sha256_manifest {
+            // Hash the final stream after the codec has patched headers and trailers.
+            let mut reader = stage.verification_reader().map_err(OutputError::code)?;
+            let mut hash = Sha256::new();
+            let mut buf = [0u8; 65536];
+            loop {
+                control.cancel.check().map_err(|_| "cancelled")?;
+                let n = reader.read(&mut buf).map_err(|_| "source_io")?;
+                if n == 0 {
+                    break;
+                }
+                hash.update(&buf[..n]);
+            }
+            Some(stage_manifest(
+                w,
+                &path.display(),
+                &format!("{:x}  {}\n", hash.finalize(), path.display()),
+            )?)
+        } else {
+            None
+        };
         tree.validate(&stopped)?;
         stats.target = root
             .display_path()
@@ -763,9 +792,13 @@ pub(crate) fn run_with_input(
         emit(&mut stats, start, publish);
         // Whole-archive publication is the single commit point. A concurrent late
         // cancel cannot turn a successfully published archive into cancellation.
-        let receipt = w
-            .commit(stage, &path, overwrite.as_ref())
-            .map_err(OutputError::code)?;
+        let receipt = if let Some((sidecar, name)) = manifest {
+            w.commit_set(vec![stage, sidecar], &[path.clone(), name])
+                .map_err(|e| set_failure(&mut stats, e))?
+        } else {
+            w.commit(stage, &path, overwrite.as_ref())
+                .map_err(OutputError::code)?
+        };
         control.mark_terminal();
         stats.cleanup_warning |= receipt.cleanup_warning;
         stats.committed_files = stats.files;
@@ -797,6 +830,25 @@ pub(crate) fn run_with_input(
     }
     control.mark_terminal();
     emit(&mut stats, start, publish);
+}
+
+fn stage_manifest(
+    work: &mut xdzip_io::Workspace,
+    name: &str,
+    contents: &str,
+) -> Result<(Stage, PortablePath), &'static str> {
+    let path = PortablePath::parse(&format!("{name}.sha256")).ok_or("unsafe_name")?;
+    let mut stage = work.stage().map_err(OutputError::code)?;
+    stage
+        .write_all(contents.as_bytes())
+        .map_err(|e| xdzip_io_failure(e).code())?;
+    Ok((stage, path))
+}
+
+fn set_failure(stats: &mut Snapshot, failure: xdzip_io::SetCommitError) -> &'static str {
+    stats.cleanup_warning |= failure.rollback_failed;
+    stats.outcome_uncertain |= failure.rollback_failed;
+    failure.error.code()
 }
 
 fn skipped_output(stats: &mut Snapshot, control: &Control) -> Result<(), &'static str> {
@@ -883,14 +935,16 @@ fn publish_volumes(
             ConflictPolicy::Ask => return Err("invalid_decision"),
         }
     }
-    let paths = volume_paths(&group, count as usize)?;
+    let mut paths = volume_paths(&group, count as usize)?;
+    let mut manifest = String::new();
     stats.status = Status::Verifying;
     emit(stats, start, publish);
     let mut reader = stage.verification_reader().map_err(OutputError::code)?;
     let mut parts = Vec::with_capacity(count as usize);
     let mut remaining = archive_bytes;
     let mut buffer = [0u8; 64 * 1024];
-    for _ in &paths {
+    for path in &paths {
+        let mut hash = job.options.sha256_manifest.then(Sha256::new);
         control.cancel.check().map_err(|_| "cancelled")?;
         let mut part = workspace.stage().map_err(OutputError::code)?;
         let mut bytes = remaining.min(limit);
@@ -901,6 +955,9 @@ fn publish_volumes(
             reader
                 .read_exact(&mut buffer[..amount])
                 .map_err(|_| "integrity_error")?;
+            if let Some(hash) = &mut hash {
+                hash.update(&buffer[..amount]);
+            }
             part.write_all(&buffer[..amount])
                 .map_err(|e| xdzip_io_failure(e).code())?;
             bytes -= amount as u64;
@@ -908,6 +965,9 @@ fn publish_volumes(
         // Close each file after sync so 1024 parts do not require 1024 open files.
         part.finish().map_err(OutputError::code)?;
         parts.push(part);
+        if let Some(hash) = hash {
+            manifest.push_str(&format!("{:x}  {}\n", hash.finalize(), path.display()));
+        }
     }
     if remaining != 0
         || reader
@@ -918,6 +978,14 @@ fn publish_volumes(
         return Err("integrity_error");
     }
     drop(reader);
+    if job.options.sha256_manifest {
+        if count >= 1024 {
+            return Err("resource_limit");
+        }
+        let (stage, name) = stage_manifest(workspace, &group, &manifest)?;
+        parts.push(stage);
+        paths.push(name);
+    }
     tree.validate(&|| control.cancel.check().is_err())?;
     stats.target = root
         .display_path()
@@ -931,8 +999,10 @@ fn publish_volumes(
         .commit_set_checked(parts, &paths, || {
             // A sibling may have appeared while the payload was being staged. A foreign
             // suffix makes the published set unreadable even when no new leaf collided.
-            let mut expected: std::collections::BTreeSet<_> =
-                paths.iter().map(PortablePath::display).collect();
+            let mut expected: std::collections::BTreeSet<_> = paths[..count as usize]
+                .iter()
+                .map(PortablePath::display)
+                .collect();
             for (index, leaf) in root.names()?.enumerate() {
                 if index >= 100_000 {
                     return Err(OutputError::Limit);
@@ -951,16 +1021,12 @@ fn publish_volumes(
             }
             Ok(())
         })
-        .map_err(|failure| {
-            stats.cleanup_warning |= failure.rollback_failed;
-            stats.outcome_uncertain |= failure.rollback_failed;
-            failure.error.code()
-        })?;
+        .map_err(|failure| set_failure(stats, failure))?;
     stats.cleanup_warning |= receipt.cleanup_warning;
     stats.committed_files = stats.files;
     stats.committed_bytes = stats.declared_bytes;
-    stats.output_parts = paths.len() as u64;
-    for (index, path) in paths.iter().enumerate() {
+    stats.output_parts = count;
+    for (index, path) in paths[..count as usize].iter().enumerate() {
         stats.record(
             &path.display(),
             (archive_bytes - index as u64 * limit).min(limit),

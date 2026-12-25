@@ -144,3 +144,17 @@ CLI 使用固定公開 GitHub Releases、渠道與單調 build 規則。CLI 三�
 終端收到 accepted 僅報告 handed_off。實際安裝與恢復由桌面回執和實際執行身份判斷，不能把下載或交接記為 installed。無互動模式拒絕需要圖形介面或系統授權的桌面安裝。安裝安全及原生驗收邊界見[更新契約](software-update.md)。
 
 `.iso` 配置以固定的 0 級建立無壓縮 ISO9660/Joliet 資料映像，可省略 `--level` 或使用 `--level store`。Windows x64 的 `.sfx.exe` 配置使用隨包部署的相鄰 `xdzip-sfx.exe` 封裝 Store 或 Deflate ZIP，拒絕加密、固實和分卷。兩種配置均不支援修改現有歸檔。詳見 [ISO 建立](iso-creation.md)與[自有 SFX 建立](sfx-creation.md)。
+
+## 檔案摘要與校驗清單
+
+預設為 SHA-256。CRC32 使用 SFV，其餘演算法使用十六進位摘要、兩個空格和相對路徑。單一目錄作為根目錄，多個輸入保留各自名稱。驗證時可指定一個本機根目錄。清單須為 UTF-8，禁止絕對路徑、上層目錄、連結和重複名稱。遺失或不符時傳回 1。清單只寫入新檔。建立時清單與壓縮檔一起提交，不支援覆寫。
+
+```text
+xdzip hash -a sha256 -o SHA256SUMS photos
+xdzip hash --check SHA256SUMS photos
+xdzip hash --archive backup.zip --member docs/ -a crc32 -o docs.sfv
+xdzip hash --archive backup.zip --check docs.sfv
+xdzip create backup.zip docs --sha256
+```
+
+`--algorithm` / `-a`  `crc32`, `md5`, `sha1`, `sha256`, `sha512`, `blake3`

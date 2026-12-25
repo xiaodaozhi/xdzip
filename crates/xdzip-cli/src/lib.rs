@@ -227,6 +227,12 @@ fn output_options(
         method,
         level: numeric_level,
         conflict: policy(matches),
+        sha256_manifest: matches
+            .try_get_one::<bool>("sha256")
+            .ok()
+            .flatten()
+            .copied()
+            .unwrap_or(false),
         volume_bytes: volume(matches.get_one::<String>("volume-size"))?,
         solid: matches.get_flag("solid"),
         encrypt_headers: matches.get_flag("encrypt-names"),
@@ -408,6 +414,102 @@ fn convert(
     Ok(result)
 }
 
+fn hash(matches: &ArgMatches, interactive: bool, chinese: bool) -> Result<Response> {
+    use xdzip_runtime::{hashing::Request, service::Payload};
+    let path = |p: &String| absolute(p).and_then(|p| path_text(&p));
+    let option = |key: &str| {
+        matches
+            .get_one::<String>(key)
+            .map(path)
+            .transpose()
+            .map(Option::unwrap_or_default)
+    };
+    let mut req = Request {
+        check: option("check")?,
+        output: option("output")?,
+        algorithm: matches
+            .get_one::<String>("algorithm")
+            .cloned()
+            .unwrap_or_default(),
+        inputs: strings(matches, "inputs")
+            .iter()
+            .map(path)
+            .collect::<Result<Vec<_>>>()?,
+        ..Request::default()
+    };
+    let mut runtime =
+        runtime::Runtime::new(interactive, chinese, matches.get_flag("password-stdin"))?;
+    if let Some(archive) = matches.get_one::<String>("archive") {
+        if let Some(key) = matches.get_one::<PathBuf>("keyfile") {
+            runtime.pea_keyfile = Some(extraction::PeaKeyfile::open(key)?);
+        }
+        if matches.get_flag("password-stdin") {
+            runtime.secret = Some(terminal::password(true, interactive, chinese)?);
+        }
+        runtime.open(
+            path(archive)?,
+            matches
+                .get_one::<String>("filename-encoding")
+                .map(String::as_str),
+        )?;
+        req.session = Some(runtime.session);
+        let members = strings(matches, "member");
+        let ids: Vec<_> = matches
+            .get_many::<u64>("entry-id")
+            .into_iter()
+            .flatten()
+            .copied()
+            .collect();
+        if !members.is_empty() || !ids.is_empty() {
+            req.selectors = runtime.select(members, ids, String::new())?.0;
+            if req.selectors.is_empty() {
+                return Err("no_matching_files".into());
+            }
+        }
+    } else if (req.inputs.is_empty() && req.check.is_empty())
+        || (!req.check.is_empty() && req.inputs.len() > 1)
+    {
+        return Err(Failure::usage("invalid_arguments"));
+    }
+    let Some(Payload::Hash(bytes)) = runtime.call(Command::Hash(req))?.into_iter().next() else {
+        return Err("internal_error".into());
+    };
+    let mut data: serde_json::Value = serde_json::from_slice(&bytes)?;
+    let manifest = data
+        .as_object_mut()
+        .ok_or("invalid_json")?
+        .remove("manifest")
+        .ok_or("invalid_json")?;
+    let rows = data["entries"].as_array().ok_or("invalid_json")?;
+    let output = if data["verified"] == true {
+        rows.iter()
+            .map(|row| {
+                format!(
+                    "{}  {}",
+                    row["status"].as_str().unwrap_or_default(),
+                    row["path"].as_str().unwrap_or_default()
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+    } else {
+        manifest
+            .as_str()
+            .ok_or("invalid_json")?
+            .trim_end_matches('\n')
+            .to_owned()
+    };
+    let summary = serde_json::json!({"files":rows.len(),"failed":data["failed"]});
+    let mut response = Response::success("hash", data, output);
+    response.summary = summary;
+    if response.summary["failed"] != 0 {
+        response.exit = 1;
+        response.error_code = "checksum_mismatch".into();
+        response.status = "failed".into();
+    }
+    Ok(response)
+}
+
 fn execute(name: &str, matches: &ArgMatches, interactive: bool, chinese: bool) -> Result<Response> {
     match name {
         "version" => {
@@ -417,6 +519,7 @@ fn execute(name: &str, matches: &ArgMatches, interactive: bool, chinese: bool) -
                 output::version_text(),
             ));
         }
+        "hash" => return hash(matches, interactive, chinese),
         "setup" => return installation::setup(matches),
         "gui" => return desktop::launch(&strings(matches, "archives")),
         "update" => return update::run(matches, interactive, chinese),

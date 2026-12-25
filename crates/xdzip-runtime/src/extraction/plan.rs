@@ -66,10 +66,20 @@ pub(super) fn selected<'a>(
             .directory_prefix(&options.directory)
             .map_err(|_| "invalid_selection")?
     };
+    let indices = member_indices(archive, &options.selected, options.all, cancel)?;
+    Ok((base, indices))
+}
+
+pub(crate) fn member_indices(
+    archive: &Archive,
+    selectors: &[String],
+    all: bool,
+    cancel: &Cancellation,
+) -> Result<Vec<usize>, &'static str> {
     let mut selected = BTreeSet::new();
     let mut prefixes = Vec::new();
-    if !options.all {
-        for id in &options.selected {
+    if !all {
+        for id in selectors {
             cancel.check().map_err(|_| "cancelled")?;
             if id.starts_with('d') {
                 prefixes.push(
@@ -119,12 +129,12 @@ pub(super) fn selected<'a>(
             .enumerate()
             .filter(|(_, b)| **b == b'/')
             .any(|(at, _)| prefix_keys.contains(&entry.name_bytes()[..=at]));
-        if !options.all && !selected.contains(&entry.id) && !descendant {
+        if !all && !selected.contains(&entry.id) && !descendant {
             continue;
         }
         indices.push(index);
     }
-    Ok((base, indices))
+    Ok(indices)
 }
 #[derive(Default)]
 pub(super) struct Demand {

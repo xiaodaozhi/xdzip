@@ -57,3 +57,7 @@ Escolha **Mais / Análise de espaço**. O mapa agrupa os tamanhos originais conh
 ## Comparar arquivos
 
 Em **Mais / Comparar arquivos**, escolha um arquivo compactado ou uma pasta de referência. O arquivo aberto é a versão atual. Caminhos relativos iguais são pareados por ordem de ocorrência. A comparação rápida detecta diferenças de tamanho ou de somas de verificação comparáveis. Somas iguais ou datas diferentes não confirmam o conteúdo. Use **Comparar conteúdo** e selecione um arquivo alterado para ver as diferenças de texto disponíveis. A extração inclui todos os arquivos novos e alterados, independentemente do filtro. Nada é excluído.
+
+## Somas de verificação e listas
+
+Escolha Somas de verificação na tela inicial para arquivos locais. Clique com o botão direito na seleção ou use Mais para todo o arquivo compactado. Escolha o algoritmo, copie uma soma ou salve a lista. A verificação começa na pasta da lista ou na raiz do arquivo compactado. Ao criar, você pode gerar uma lista SHA-256 com uma entrada por volume.

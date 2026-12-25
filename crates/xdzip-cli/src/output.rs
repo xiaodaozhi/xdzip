@@ -124,6 +124,7 @@ impl Response {
         } else if self.exit != 0 {
             let mut stderr = io::stderr().lock();
             let printed = if self.error_code.is_empty()
+                || (self.command == "hash" && self.error_code == "checksum_mismatch")
                 || (self.command == "convert" && self.data["results"].is_array())
             {
                 writeln!(stderr, "{}", self.text)
@@ -189,6 +190,8 @@ impl Response {
 
 fn explanation(code: &str, chinese: bool, checking: bool) -> &'static str {
     let (zh, en) = match code {
+        "invalid_manifest" => ("校验清单格式无效。", "Invalid checksum manifest."),
+        "invalid_algorithm" => ("不支持此摘要算法。", "Unsupported digest algorithm."),
         "cancelled" if checking => ("已取消完整性检查", "Archive check cancelled"),
         "integrity_error" if checking => {
             ("压缩文件未通过完整性检查", "Archive integrity check failed")

@@ -138,3 +138,17 @@ Desktopprüfung und Download fragen nur den nichtgrafischen Installationsidentit
 Ein Terminal meldet nach angenommener Übergabe nur handed_off. Tatsächliche Installation und Wiederherstellung hängen von Desktopbelegen und der tatsächlich laufenden Identität ab; Download oder Übergabe bedeutet keine Installation. Der nichtinteraktive Modus lehnt Desktopinstallation ab, die GUI oder Systemberechtigung verlangt. Siehe [Updatevertrag](software-update.md) zu Installationssicherheit und nativen Abnahmegrenzen. Automatische, native und manuelle Abnahme bleiben getrennt.
 
 Das `.iso`-Profil erstellt unkomprimierte ISO9660/Joliet-Datenabbilder auf Stufe 0. `--level` weglassen oder `--level store` verwenden. Das Windows-x64-Profil `.sfx.exe` umhüllt Store/Deflate-ZIP mit dem mitgelieferten benachbarten `xdzip-sfx.exe`. Es lehnt Verschlüsselung, Solid-Modus und Volumes ab. Keines der beiden Profile unterstützt das Ändern einer vorhandenen Ausgabe. Siehe [ISO-Erstellung](iso-creation.md) und [eigene SFX-Erstellung](sfx-creation.md).
+
+## Prüfsummen und Listen
+
+Standard ist SHA-256. CRC32 nutzt SFV, die übrigen Formate verwenden einen Hexwert, zwei Leerzeichen und einen relativen Pfad. Ein einzelner Ordner ist die Wurzel. Mehrere Eingaben behalten ihre Namen. Ein Prüfverzeichnis ist optional. UTF-8-Listen dürfen keine absoluten Pfade, übergeordneten Verzeichnisse, Links oder Duplikate enthalten. Fehlende oder abweichende Dateien liefern 1. Nur neue Listen sind zulässig. Archiv und Liste werden gemeinsam ohne Überschreiben gespeichert.
+
+```text
+xdzip hash -a sha256 -o SHA256SUMS photos
+xdzip hash --check SHA256SUMS photos
+xdzip hash --archive backup.zip --member docs/ -a crc32 -o docs.sfv
+xdzip hash --archive backup.zip --check docs.sfv
+xdzip create backup.zip docs --sha256
+```
+
+`--algorithm` / `-a`  `crc32`, `md5`, `sha1`, `sha256`, `sha512`, `blake3`

@@ -28,6 +28,7 @@ Rectangle {
     signal openRequested
     signal recentArchiveRequested(string path)
     signal createRequested
+    signal hashRequested
     signal formatsRequested
     signal cancelRequested
     signal dragEntered(var urls)
@@ -272,6 +273,26 @@ Rectangle {
                         textFormat: Text.PlainText
                         text: qsTrId("welcome.formatSummary", root.readableFormatCount)
                         font.family: Theme.userDataFontFamily
+                    }
+                    FormatTextButton {
+                        id: checksumButton
+                        objectName: "welcomeHash"
+                        enabled: root.canOpen
+                        text: qsTrId("hash.title")
+                        labelSize: Theme.welcomeFormatFontSize * Theme.fontScale
+                        horizontalInset: Theme.welcomeFormatLinkInset
+                        leftPadding: Theme.welcomeFormatLinkInset
+                        rightPadding: Theme.welcomeFormatLinkInset
+                        onClicked: root.hashRequested()
+                        onActiveFocusChanged: if (activeFocus) root.revealAction(checksumButton)
+                        contentItem: WallpaperLabel {
+                            text: checksumButton.text
+                            font.pixelSize: Math.round(checksumButton.labelPixelSize)
+                            normalInk: Theme.accentInk
+                            wallpaperStyle: root.wallpaperInk(this, "accent", false)
+                            verticalAlignment: Text.AlignVCenter
+                            Accessible.ignored: true
+                        }
                     }
                     FormatTextButton {
                         id: formatsSettingsButton

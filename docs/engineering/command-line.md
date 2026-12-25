@@ -138,3 +138,17 @@ Desktop check and download query only the main program's non-GUI installation-id
 A terminal receiving accepted reports only handed_off. Actual installation and recovery depend on desktop receipts and actual running identity; downloading or handing off does not mean installed. Non-interactive mode rejects desktop installation requiring GUI or system authorization. See the [update contract](software-update.md) for installation security and native acceptance boundaries. Automated, native, and manual acceptance remain distinct.
 
 The `.iso` profile creates uncompressed ISO9660/Joliet data images at level 0. Omit `--level` or use `--level store`. The Windows x64 `.sfx.exe` profile wraps Store/Deflate ZIP using the bundled sibling `xdzip-sfx.exe`. It rejects encryption, solid mode and volumes. Neither supports editing an existing output. See [ISO creation](iso-creation.md) and [owned SFX creation](sfx-creation.md).
+
+## Checksums and manifests
+
+SHA-256 is the default. CRC32 uses SFV. Other formats use a hex digest, two spaces and a relative path. A single folder becomes the root. Multiple inputs retain their names. Verification accepts an optional local root folder. UTF-8 manifests must omit absolute paths, parent traversal, links and duplicate names. Missing files or mismatches return 1. Only new manifests can be saved. Creation publishes the archive and manifest together without replacing existing files.
+
+```text
+xdzip hash -a sha256 -o SHA256SUMS photos
+xdzip hash --check SHA256SUMS photos
+xdzip hash --archive backup.zip --member docs/ -a crc32 -o docs.sfv
+xdzip hash --archive backup.zip --check docs.sfv
+xdzip create backup.zip docs --sha256
+```
+
+`--algorithm` / `-a`  `crc32`, `md5`, `sha1`, `sha256`, `sha512`, `blake3`

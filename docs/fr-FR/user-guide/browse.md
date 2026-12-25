@@ -57,3 +57,7 @@ Choisissez **Plus / Analyse de l’espace**. La carte regroupe les tailles initi
 ## Comparer les fichiers
 
 Dans **Plus / Comparer les fichiers**, choisissez une archive ou un dossier de référence. L’archive ouverte est la version actuelle. Les chemins relatifs identiques sont associés dans leur ordre d’apparition. La comparaison rapide détecte les écarts de taille ou de sommes de contrôle comparables. Une même somme ou une différence de date ne suffit pas à vérifier le contenu. Utilisez **Comparer le contenu** puis sélectionnez un fichier modifié pour voir les différences de texte disponibles. Tous les ajouts et changements sont extraits indépendamment du filtre, sans suppression.
+
+## Empreintes et listes
+
+Choisissez Empreintes sur la page d’accueil pour les fichiers locaux. Faites un clic droit sur la sélection ou passez par le menu Plus pour toute l’archive. Choisissez un algorithme, puis copiez une empreinte ou enregistrez une liste. La vérification part du dossier de la liste ou de la racine de l’archive. La création peut produire une liste SHA-256 par ensemble de volumes.

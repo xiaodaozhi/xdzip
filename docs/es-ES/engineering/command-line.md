@@ -138,3 +138,17 @@ La comprobación y descarga de escritorio consultan solo la entrada no gráfica 
 El terminal que recibe una entrega aceptada solo informa handed_off. La instalación y recuperación reales dependen de los recibos del escritorio y de la identidad en ejecución; descargar o entregar no significa que se haya instalado. El modo no interactivo rechaza la instalación de escritorio que requiera GUI o autorización del sistema. Véase el [contrato de actualización](software-update.md) para los límites de seguridad y aceptación nativa. La aceptación automatizada, nativa y manual siguen siendo distintas.
 
 El perfil `.iso` crea imágenes de datos ISO9660/Joliet sin comprimir al nivel 0. Omita `--level` o use `--level store`. El perfil Windows x64 `.sfx.exe` encapsula ZIP Store/Deflate con el `xdzip-sfx.exe` vecino incluido. Rechaza cifrado, modo sólido y volúmenes. Ninguno admite editar una salida existente. Véanse [creación ISO](iso-creation.md) y [creación SFX propia](sfx-creation.md).
+
+## Sumas de control y listas
+
+Se usa SHA-256 por defecto. CRC32 usa SFV. Los demás usan un valor hexadecimal, dos espacios y una ruta relativa. Una carpeta única es la raíz. Varias entradas conservan sus nombres. La raíz de verificación es opcional. Las listas UTF-8 rechazan rutas absolutas, referencias al padre, enlaces y duplicados. Las diferencias y ausencias devuelven 1. Solo se guardan listas nuevas. La creación publica el archivo y la lista juntos sin sobrescribir.
+
+```text
+xdzip hash -a sha256 -o SHA256SUMS photos
+xdzip hash --check SHA256SUMS photos
+xdzip hash --archive backup.zip --member docs/ -a crc32 -o docs.sfv
+xdzip hash --archive backup.zip --check docs.sfv
+xdzip create backup.zip docs --sha256
+```
+
+`--algorithm` / `-a`  `crc32`, `md5`, `sha1`, `sha256`, `sha512`, `blake3`

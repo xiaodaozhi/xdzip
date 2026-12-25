@@ -292,6 +292,14 @@ class BrowserController : public QObject {
     }
     Q_INVOKABLE bool canLocateResult(int row) const;
     Q_INVOKABLE void locateResult(int row, const QString &id);
+    Q_INVOKABLE QStringList chooseHashFiles(QWindow *owner);
+    Q_INVOKABLE QString chooseManifest(bool save, const QString &extension, const QString &folder,
+                                       QWindow *owner);
+    Q_INVOKABLE bool requestHash(const QString &session, bool selection, const QStringList &inputs,
+                                 const QString &algorithm, const QString &check,
+                                 const QString &output);
+    Q_INVOKABLE void cancelHash();
+    Q_INVOKABLE void copyDigest(const QString &text);
     Q_INVOKABLE QString chooseComparisonBase(bool folder, QWindow *owner);
     Q_INVOKABLE bool requestComparison(const QString &path, bool exact);
     Q_INVOKABLE void dismissComparison(const QString &session);
@@ -429,7 +437,7 @@ class BrowserController : public QObject {
                                    qulonglong volumeBytes = 0, const QString &password = QString(),
                                    bool solid = false, bool encryptHeaders = false,
                                    const QString &exclusions = {},
-                                   const QVariantMap &conversion = {});
+                                   const QVariantMap &conversion = {}, bool sha256Manifest = false);
     Q_INVOKABLE void checkTarget(const QString &path, const QString &identity = {});
     Q_INVOKABLE void checkCreationTarget(const QString &path);
     Q_INVOKABLE bool targetMatches(const QString &path) const;
@@ -505,6 +513,7 @@ class BrowserController : public QObject {
     void creationStarted(const QString &task);
     void updateStarted(const QString &task);
     void archiveCommentLoaded(const QVariantMap &comment);
+    void hashLoaded(const QVariantMap &report);
     void comparisonLoaded(const QVariantMap &report);
     void analysisLoaded(const QVariantMap &report);
     void archiveCommentSaveChanged(const QVariantMap &task);
@@ -548,6 +557,7 @@ class BrowserController : public QObject {
         Creation,
         ArchiveEdit,
         ArchiveComment,
+        Hash,
         Comparison,
         Analysis,
         ArchiveCheck,

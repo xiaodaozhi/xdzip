@@ -21,6 +21,8 @@ const MAX_COMMAND_BYTES: usize = 8 * 1024 * 1024;
 
 /// Owned bounded commands. Source paths are user-selected inputs, never output authority.
 pub enum Command {
+    /// Compute or verify checksums on the cancellable reader lane.
+    Hash(crate::hashing::Request),
     /// Compare the open archive with a second, independently opened source.
     Compare {
         /// Current immutable snapshot.
@@ -350,6 +352,7 @@ pub(crate) fn scan_error(error: xdzip_codec_api::ScanError) -> &'static str {
 impl Command {
     fn navigation_session(&self) -> Option<u64> {
         match self {
+            Self::Hash(req) => req.session,
             Self::Compare { session, .. }
             | Self::Analyze { session }
             | Self::ArchiveComment { session, .. }
@@ -383,6 +386,7 @@ impl Command {
     }
     fn bytes(&self) -> usize {
         match self {
+            Self::Hash(req) => req.bytes(),
             Self::SaveArchiveComment { text, .. } => text.capacity(),
             Self::ReplaceEntryText { draft, .. } => draft.capacity(),
             Self::ExportEntryContent {
@@ -456,6 +460,7 @@ impl Command {
     }
     fn bounded(&self) -> bool {
         match self {
+            Self::Hash(req) => req.bounded(),
             Self::SaveArchiveComment { text, .. } => text.len() <= MAX_ARCHIVE_COMMENT_BYTES,
             Self::ReplaceEntryText { entry, draft, .. } => {
                 *entry > 0
@@ -680,6 +685,8 @@ pub struct InputInfo {
 pub enum Payload {
     /// Bounded UTF-8 JSON shared by desktop and CLI.
     Analysis(Vec<u8>),
+    /// Bounded checksum report with per-file outcomes.
+    Hash(Vec<u8>),
     /// Bounded JSON comparison with physical identities.
     Comparison(Vec<u8>),
     /// Plain-text projection and edit capability for the current archive.
@@ -774,7 +781,9 @@ impl Payload {
                 pages.capacity() * std::mem::size_of::<crate::catalog::ImagePage>()
                     + pages.iter().map(|page| page.path.capacity()).sum::<usize>()
             }
-            Self::Comparison(report) | Self::Analysis(report) => report.capacity(),
+            Self::Hash(report) | Self::Comparison(report) | Self::Analysis(report) => {
+                report.capacity()
+            }
             Self::ArchiveComment(comment) => comment.text.capacity(),
             Self::Preview(content) => {
                 content.bytes.capacity() + std::mem::size_of::<crate::preview::Content>()
@@ -1505,6 +1514,18 @@ fn execute(
     };
     let (session, directory, text, offset, sort, query, generation, revision, replace_navigation) =
         match command {
+            Command::Hash(req) => {
+                let current = req
+                    .session
+                    .map(|session| {
+                        archive
+                            .as_ref()
+                            .filter(|a| a.key().session.get() == session)
+                            .ok_or("stale_session")
+                    })
+                    .transpose()?;
+                return req.run(current, control).map(Payload::Hash);
+            }
             Command::Compare {
                 session,
                 path,

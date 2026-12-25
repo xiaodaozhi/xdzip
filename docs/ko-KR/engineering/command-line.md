@@ -138,3 +138,17 @@ Windows에서 `xdzip update --download --output`은 공유 쓰기 권한이 있�
 전달이 수락된 터미널은 handed_off만 보고합니다. 실제 설치와 복구는 데스크톱 접수 기록과 실제 실행 중인 ID에 달려 있으며 다운로드나 전달이 설치 완료를 의미하지 않습니다. 비대화형 모드는 GUI 또는 시스템 권한이 필요한 데스크톱 설치를 거부합니다. 설치 보안과 네이티브 승인 경계는 [업데이트 계약](software-update.md)을 참조하세요. 자동, 네이티브와 수동 승인은 별개입니다.
 
 `.iso` 프로필은 수준 0의 비압축 ISO9660/Joliet 데이터 이미지를 만듭니다. `--level`을 생략하거나 `--level store`를 사용합니다. Windows x64 `.sfx.exe` 프로필은 동봉된 인접 `xdzip-sfx.exe`로 Store/Deflate ZIP을 감쌉니다. 암호화, 솔리드 모드와 분할을 거부합니다. 두 프로필 모두 기존 출력을 편집하지 못합니다. [ISO 생성](iso-creation.md)과 [자체 SFX 생성](sfx-creation.md)을 참조하세요.
+
+## 체크섬과 목록
+
+기본값은 SHA-256입니다. CRC32는 SFV를 사용하고 나머지는 16진수 값, 공백 두 개와 상대 경로를 사용합니다. 단일 폴더는 루트가 되고 여러 입력은 이름을 유지합니다. 검증할 로컬 루트를 지정할 수 있습니다. UTF-8 목록에서 절대 경로, 상위 경로, 링크 및 중복 이름을 거부합니다. 누락이나 불일치는 1을 반환합니다. 새 목록만 저장합니다. 생성 시 압축 파일과 목록을 함께 저장하며 덮어쓰지 않습니다.
+
+```text
+xdzip hash -a sha256 -o SHA256SUMS photos
+xdzip hash --check SHA256SUMS photos
+xdzip hash --archive backup.zip --member docs/ -a crc32 -o docs.sfv
+xdzip hash --archive backup.zip --check docs.sfv
+xdzip create backup.zip docs --sha256
+```
+
+`--algorithm` / `-a`  `crc32`, `md5`, `sha1`, `sha256`, `sha512`, `blake3`

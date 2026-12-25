@@ -57,3 +57,7 @@ Elija **Más / Análisis de espacio**. El mapa agrupa los tamaños originales co
 ## Comparar archivos
 
 En **Más / Comparar archivos**, elija un archivo comprimido o una carpeta de referencia. El archivo abierto es la versión actual. Las rutas relativas iguales se emparejan por orden de aparición. La comparación rápida detecta cambios de tamaño o de sumas comparables. Una suma igual o un cambio de fecha no verifican el contenido. Use **Comparar contenido** y seleccione un archivo modificado para ver las diferencias de texto disponibles. Se extraen todos los archivos nuevos y modificados sin importar el filtro. No se elimina nada.
+
+## Sumas de control y listas
+
+En la pantalla inicial elige Sumas de control para archivos locales. Haz clic derecho en los elementos seleccionados o usa Más para todo el archivo comprimido. Elige un algoritmo, copia una suma o guarda la lista. La verificación parte de la carpeta de la lista o de la raíz del archivo comprimido. Al crear puedes generar una lista SHA-256 con una entrada por volumen.

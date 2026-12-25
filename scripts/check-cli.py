@@ -18,6 +18,93 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def check_hash(work, invoke):
+    import zlib
+    base = work/'checksum inputs'
+    base.mkdir()
+    ordinary = base/'sample 1.txt'
+    ordinary.write_bytes(b'abc')
+    vectors = {name: hashlib.new(name, b'abc').hexdigest() for name in ('md5','sha1','sha256','sha512')}
+    vectors['crc32'] = f'{zlib.crc32(b"abc"):08x}'
+    vectors['blake3'] = '6437b3ac38465133ffb63b75273a8db548c558465d79db03fd359c6cd5bd9d85'
+    for algorithm, expected in vectors.items():
+        report = invoke('hash', '-a', algorithm, ordinary)['data']
+        assert report['algorithm'] == algorithm and report['entries'][0]['digest'] == expected
+    assert invoke('hash','-a','SHA-256',ordinary)['data']['algorithm']=='sha256'
+    alternate=work/'binary.sha256'
+    alternate.write_bytes(('\ufeff'+vectors['sha256'].upper()+' *sample 1.txt\r\n').encode())
+    assert invoke('hash','-c',alternate,base)['summary']=={'files':1,'failed':0}
+    nested = base/'子目录'
+    nested.mkdir()
+    empty = nested/'empty.bin'
+    empty.write_bytes(b'')
+    current = work/'checksums.zip'
+    with zipfile.ZipFile(current, 'x') as z:
+        z.write(ordinary, ordinary.name)
+        z.write(empty, '子目录/empty.bin')
+    for alg, ext in [('crc32','sfv'),('sha256','sha256')]:
+        target = work/('batch.' + ext)
+        report = invoke('hash', base, '-o', target)['data']
+        source = invoke('hash', '--archive', current, '-a', alg)['data']
+        assert report == source and len(report['entries']) == 2
+        expected = ''.join((row['path'] + ' ' + row['digest'].upper() if alg == 'crc32'
+                           else row['digest'] + '  ' + row['path']) + '\n' for row in report['entries'])
+        assert target.read_bytes() == expected.encode()
+        assert invoke('hash', '--check', target, base)['summary'] == {'files':2,'failed':0}
+        assert invoke('hash', '--check', target, '--archive', current)['summary']['failed'] == 0
+        invoke('hash', ordinary, '-o', target, code=1)
+        assert target.read_bytes() == expected.encode()
+    assert invoke('hash','--archive',current,'--member','子目录/')['summary']['files']==1
+    assert invoke('hash','--archive',current,'--entry-id','1')['data']['entries'][0]['digest']==vectors['sha256']
+    empty.unlink()
+    ordinary.write_bytes(b'bad')
+    failed = invoke('hash','-c',target,base,code=1)
+    assert failed['summary']['failed']==2 and [r['status'] for r in failed['data']['entries']]==['mismatch','missing']
+    unsafe = work/'unsafe.sha256'
+    for path in ('../outside','/absolute','C:/drive','folder\\leaf','./dot','a/../b','name:stream','CON','foo//bar'):
+        unsafe.write_text(vectors['sha256']+'  '+path+'\n', encoding='utf-8')
+        assert invoke('hash','-c',unsafe,base,code=1)['error_code']=='unsafe_name'
+    for text in ('','not a manifest\n', (vectors['sha256']+'  dup\n')*2):
+        unsafe.write_text(text, encoding='utf-8')
+        invoke('hash','-c',unsafe,base,code=1)
+    outside = work/'checksum sibling'
+    outside.mkdir()
+    (outside/'sample').write_bytes(b'abc')
+    link = base/'link'
+    if os.name == 'nt':
+        import _winapi
+        _winapi.CreateJunction(str(outside), str(link))
+    else:
+        link.symlink_to(outside, target_is_directory=True)
+    try:
+        unsafe.write_text(vectors['sha256']+'  link/sample\n', encoding='utf-8')
+        assert invoke('hash','-c',unsafe,base,code=1)['error_code']=='unsafe_input'
+    finally:
+        if os.name == 'nt':
+            link.rmdir()
+        else:
+            link.unlink()
+    unsafe.write_bytes(b'0' * ((8 << 20) + 1))
+    assert invoke('hash','-c',unsafe,base,code=1)['error_code']=='resource_limit'
+    broken = work/'broken-checksum.zip'
+    broken.write_bytes(current.read_bytes().replace(b'abc',b'xyz',1))
+    rejected = work/'bad.sha256'
+    invoke('hash','--archive',broken,'-o',rejected,code=1)
+    assert not rejected.exists()
+    for name, options in [('sidecar.zip',[]), ('volumes.zip',['--volume-size','64'])]:
+        archive = work/name
+        invoke('create',archive,ordinary,'--sha256',*options)
+        sidecar = work/(name+'.sha256')
+        assert invoke('hash','-c',sidecar)['summary']['failed']==0
+        for line in sidecar.read_text(encoding='utf-8').splitlines():
+            digest, leaf = line.split('  ',1)
+            assert digest==hashlib.sha256((work/leaf).read_bytes()).hexdigest()
+    reserved = work/'reserved.zip.sha256'
+    reserved.write_text('keep',encoding='utf-8')
+    invoke('create',work/'reserved.zip',ordinary,'--sha256',code=1)
+    assert reserved.read_bytes()==b'keep' and not (work/'reserved.zip').exists()
+
+
 def check_diff(work, invoke):
     import warnings
     before, current = work/'before.zip', work/'current.zip'
@@ -834,6 +921,8 @@ def check(binary, worker, output, payload=None, install_fixture=False, default_w
         invoke('create',work/'literal.zip','--','--input.txt')
         assert invoke('list',work/'literal.zip')['data']['entries'][0]['path'] == '--input.txt'
         duplicate = ROOT/'tests/fixtures/zip/normal.zip'
+        check_hash(work, invoke)
+        record('checksums-and-manifests')
         check_diff(work, invoke)
         record('comparison_metadata_exact_duplicate_identifiers_text_and_selected_output')
         check_analysis(work, invoke, duplicate)

@@ -57,3 +57,7 @@ Wählen Sie **Mehr / Speicheranalyse**. Die Baumkarte zeigt bekannte Originalgr�
 ## Dateien vergleichen
 
 Wählen Sie unter **Mehr / Dateien vergleichen** ein Basisarchiv oder einen lokalen Ordner. Das geöffnete Archiv ist die aktuelle Version. Gleiche relative Pfade werden in Reihenfolge gepaart. Der Schnellvergleich erkennt Änderungen an Größe oder vergleichbaren Prüfsummen. Gleiche Prüfsummen oder abweichende Zeiten allein lassen den Inhalt ungeprüft. Mit **Inhalt vergleichen** prüfen Sie die Bytes und sehen bei Auswahl verfügbare Textänderungen. Entpackt werden alle neuen und geänderten Dateien unabhängig vom Filter. Es wird nichts gelöscht.
+
+## Prüfsummen und Listen
+
+Auf der Startseite unter Prüfsummen lokale Dateien wählen. Im Archiv die Auswahl rechts anklicken oder über Mehr das ganze Archiv prüfen. Einen Algorithmus wählen, Werte kopieren oder eine Liste speichern. Die Prüfung beginnt im Ordner der Liste oder im Archivstamm. Beim Erstellen kann eine SHA-256-Liste mit einem Eintrag je Teil angelegt werden.

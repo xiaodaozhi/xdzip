@@ -266,6 +266,7 @@ impl Fixture {
                 method,
                 level: 6,
                 conflict: ConflictPolicy::Ask,
+                sha256_manifest: false,
                 volume_bytes: 0,
                 solid: false,
                 encrypt_headers: false,

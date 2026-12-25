@@ -467,6 +467,7 @@ QString BrowserController::explain(const QString &code) {
     if (code.isEmpty())
         return {};
     const QHash<QString, QString> taskErrors = {
+        {"invalid_manifest", qtTrId("hash.invalid")},
         {"retry_expired", qtTrId("retry.expired")},
         {"invalid_search", qtTrId("search.invalid")},
         {"no_matching_files", qtTrId("search.noFiles")},
@@ -1291,6 +1292,65 @@ void BrowserController::returnToResults() {
         positionSearch(m_returnSearch->query, m_returnSearch->entry);
 }
 
+QStringList BrowserController::chooseHashFiles(QWindow *owner) {
+    QFileDialog dialog(nullptr, qtTrId("hash.files"));
+    dialog.setFileMode(QFileDialog::ExistingFiles);
+    dialog.setOption(QFileDialog::DontResolveSymlinks);
+    return execOwnedFileDialog(dialog, owner) ? dialog.selectedFiles() : QStringList{};
+}
+QString BrowserController::chooseManifest(bool save, const QString &extension,
+                                          const QString &folder, QWindow *owner) {
+    const QFileInfo source(QFileInfo(folder).isAbsolute() ? folder : m_sourcePath);
+    QFileDialog dialog(nullptr, qtTrId(save ? "hash.save" : "hash.verify"),
+                       source.isAbsolute() ? source.absolutePath() : defaultTargetDirectory());
+    dialog.setOption(QFileDialog::DontResolveSymlinks);
+    if (save) {
+        dialog.setAcceptMode(QFileDialog::AcceptSave);
+        dialog.setDefaultSuffix(extension);
+        dialog.selectFile("checksums." + extension);
+        // Publication is exclusive. Do not offer to replace an existing file.
+        dialog.setOption(QFileDialog::DontConfirmOverwrite);
+    } else {
+        dialog.setFileMode(QFileDialog::ExistingFile);
+    }
+    return execOwnedFileDialog(dialog, owner) && !dialog.selectedFiles().isEmpty()
+               ? dialog.selectedFiles().first()
+               : QString{};
+}
+bool BrowserController::requestHash(const QString &session, bool selection,
+                                    const QStringList &inputs, const QString &algorithm,
+                                    const QString &check, const QString &output) {
+    if (!runtimeAvailable() || m_busy || m_closing || archiveMutationPending() ||
+        (!session.isEmpty() && (!m_ready || m_browsingDetached || session != m_session)) ||
+        (session.isEmpty() && selection))
+        return false;
+    xdzip::reader::Command command{};
+    command.kind = xdzip::reader::CommandKind::Hash;
+    command.session = session.toULongLong();
+    command.text = algorithm.toStdString();
+    command.path = check.toStdString();
+    command.directory = output.toStdString();
+    for (const auto &input : inputs)
+        command.inputs.emplace_back(input.toStdString());
+    if (selection) {
+        const auto ids = m_model.selectedIds();
+        if (ids.isEmpty())
+            return false;
+        for (const auto &id : ids)
+            command.selectors.emplace_back(id.toStdString());
+    }
+    submit(std::move(command));
+    return true;
+}
+void BrowserController::cancelHash() {
+    if (m_result.kind == RequestKind::Hash && m_busy)
+        cancel();
+}
+void BrowserController::copyDigest(const QString &text) {
+    if (!text.isEmpty())
+        QGuiApplication::clipboard()->setText(text);
+}
+
 QString BrowserController::chooseComparisonBase(bool folder, QWindow *owner) {
     QFileDialog dialog(nullptr, qtTrId(folder ? "compare.folder" : "compare.archive"),
                        QFileInfo(m_sourcePath).absolutePath());
@@ -1771,7 +1831,7 @@ void BrowserController::startCreation(const QStringList &inputs, const QString &
                                       const QString &name, int method, int level,
                                       qulonglong volumeBytes, const QString &password, bool solid,
                                       bool encryptHeaders, const QString &exclusions,
-                                      const QVariantMap &conversion) {
+                                      const QVariantMap &conversion, bool sha256Manifest) {
     if (m_busy || !runtimeAvailable() || m_closing)
         return;
     const auto validText = [](const QString &value) {
@@ -1831,6 +1891,7 @@ void BrowserController::startCreation(const QStringList &inputs, const QString &
     command.method = static_cast<std::uint16_t>(method);
     command.level = static_cast<std::uint8_t>(level);
     command.volume_bytes = volumeBytes;
+    command.sha256_manifest = !converting && sha256Manifest;
     command.encrypt = !password.isEmpty();
     command.solid = solid;
     command.encrypt_headers = encryptHeaders;
@@ -2602,6 +2663,8 @@ BrowserController::RequestKind BrowserController::requestKind(xdzip::reader::Com
         return RequestKind::EntryExport;
     case CommandKind::ArchiveComment:
         return RequestKind::ArchiveComment;
+    case CommandKind::Hash:
+        return RequestKind::Hash;
     case CommandKind::Compare:
         return RequestKind::Comparison;
     case CommandKind::Analyze:
@@ -2823,6 +2886,10 @@ void BrowserController::attemptSubmission() {
         m_result.entryView.reset();
         if (m_result.entryDocument)
             m_result.entryDocument->taskFinished(m_result.entrySave, false, m_message);
+        if (m_result.kind == RequestKind::Hash) {
+            m_result = {};
+            emit hashLoaded({{"error", m_message}});
+        }
         if (m_result.kind == RequestKind::Comparison) {
             m_result = {};
             emit comparisonLoaded({{"error", m_message}});
@@ -3297,6 +3364,24 @@ void BrowserController::finishRequest(const xdzip::reader::Event &event) {
     }
     if (!m_hasPayload && m_result.error.isEmpty())
         m_result.error = "runtime_unavailable";
+    if (m_result.kind == RequestKind::Hash) {
+        auto error = m_result.error;
+        if (m_result.taskSession != 0) {
+            if (m_result.taskSession != m_session.toULongLong())
+                error = "stale_session";
+            else if (error == "source_changed" || error == "stale_session")
+                invalidateSnapshot();
+        }
+        auto report = std::move(m_result.report);
+        if (error == "output_conflict")
+            report = {{"error", qtTrId("ui.5673940d4393")}};
+        else if (!error.isEmpty())
+            report = {{"error", explain(error)}};
+        m_result = {};
+        emit changed();
+        emit hashLoaded(report);
+        return;
+    }
     if (m_result.kind == RequestKind::Comparison) {
         const auto error = m_result.error;
         if (error == "source_changed" || error == "stale_session")
@@ -3755,7 +3840,8 @@ void BrowserController::receive(const xdzip::reader::Event &event) {
             } else
                 m_openAfterTasks.insert(event.task.id);
         }
-    } else if (event.kind == EventKind::Comparison && m_result.kind == RequestKind::Comparison) {
+    } else if ((event.kind == EventKind::Hash && m_result.kind == RequestKind::Hash) ||
+               (event.kind == EventKind::Comparison && m_result.kind == RequestKind::Comparison)) {
         const auto bytes =
             QByteArray::fromRawData(reinterpret_cast<const char *>(event.content.data()),
                                     static_cast<qsizetype>(event.content.size()));

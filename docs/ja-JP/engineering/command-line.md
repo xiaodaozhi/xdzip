@@ -138,3 +138,17 @@ Windows では、`xdzip update --download --output` で共有書き込み権限�
 引き渡しが受け入れられた端末は handed_off だけを報告します。実際のインストールと復旧はデスクトップの受領記録と実行中の実際の識別情報に依存します。ダウンロードや引き渡しはインストール完了を意味しません。非対話モードは GUI やシステム権限が必要なデスクトップインストールを拒否します。インストールの安全性とネイティブ受け入れの境界は[更新契約](software-update.md)を参照してください。自動、ネイティブ、手動の受け入れは区別します。
 
 `.iso` プロファイルはレベル 0 の非圧縮 ISO9660/Joliet データ画像を作ります。`--level` を省略するか `--level store` を使います。Windows x64 の `.sfx.exe` プロファイルは同梱された隣接 `xdzip-sfx.exe` を使って Store/Deflate ZIP を包みます。暗号化、ソリッドモード、分割を拒否します。どちらも既存出力の編集には対応しません。[ISO 作成](iso-creation.md)と[自前 SFX 作成](sfx-creation.md)を参照してください。
+
+## チェックサムと一覧
+
+既定は SHA-256 です。CRC32 は SFV、それ以外は 16 進数、空白 2 個、相対パスです。単一フォルダーがルートになり、複数入力では名前を保持します。検証の基準フォルダーを指定できます。UTF-8 一覧では絶対パス、親参照、リンク、重複名を拒否します。欠落や不一致では 1 を返します。一覧は新規保存のみです。作成時に書庫と一覧を一緒に公開し、上書きしません。
+
+```text
+xdzip hash -a sha256 -o SHA256SUMS photos
+xdzip hash --check SHA256SUMS photos
+xdzip hash --archive backup.zip --member docs/ -a crc32 -o docs.sfv
+xdzip hash --archive backup.zip --check docs.sfv
+xdzip create backup.zip docs --sha256
+```
+
+`--algorithm` / `-a`  `crc32`, `md5`, `sha1`, `sha256`, `sha512`, `blake3`

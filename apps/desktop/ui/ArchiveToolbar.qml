@@ -49,6 +49,7 @@ Rectangle {
     property bool canCompare: false
     signal compareRequested(bool folder)
     signal analysisRequested
+    signal hashRequested(bool archive)
     signal convertRequested(bool batch)
     property bool canConvertBatch: false
     property bool archiveCommentSupported: false
@@ -272,6 +273,21 @@ Rectangle {
                         commandVisible: root.canConvertBatch
                         enabled: root.canTest
                         onTriggered: root.convertRequested(true)
+                    }
+                    CommandMenu {
+                        objectName: "toolbarHash"
+                        title: qsTrId("hash.title")
+                        enabled: root.canCompare
+                        CommandMenuItem {
+                            objectName: "hashArchiveAction"
+                            text: qsTrId("hash.archive")
+                            onTriggered: root.hashRequested(true)
+                        }
+                        CommandMenuItem {
+                            objectName: "hashLocalAction"
+                            text: qsTrId("hash.local")
+                            onTriggered: root.hashRequested(false)
+                        }
                     }
                     CommandMenu {
                         objectName: "toolbarCompare"

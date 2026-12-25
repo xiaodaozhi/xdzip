@@ -344,6 +344,7 @@ fn native_payload_install_switches_pointer_after_validation_and_keeps_old_runtim
                     method: 8,
                     level: 1,
                     conflict: xdzip_runtime::extraction::ConflictPolicy::Ask,
+                    sha256_manifest: false,
                     volume_bytes: 0,
                     solid: false,
                     encrypt_headers: false,

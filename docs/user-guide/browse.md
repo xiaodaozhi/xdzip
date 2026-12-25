@@ -57,3 +57,7 @@ Choose **More / Space analysis**. The treemap groups known original sizes by imm
 ## Compare files
 
 Choose **More / Compare files** and select a baseline archive or local folder. The open archive is the current version. Files with the same relative path are paired in occurrence order. Quick comparison flags differences in size or comparable checksums. A matching checksum or a time difference alone leaves content unverified. Choose **Compare contents** to verify bytes and select a changed file to see available text changes. Extraction includes all added and changed files in the current archive, regardless of the display filter. It never deletes files.
+
+## Checksums and manifests
+
+Choose Checksums on the welcome page for local files. Right-click selected files or folders to calculate their digests, or use More to process the entire archive. Choose an algorithm, then copy a digest or save a new manifest. Verification looks up paths relative to the manifest folder or the archive root. When creating an archive, you can include a separate SHA-256 manifest with one record per volume.

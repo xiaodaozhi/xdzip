@@ -9,7 +9,7 @@ mod opening_tests;
 mod output_plan;
 #[cfg(test)]
 pub(crate) mod password_tests;
-mod plan;
+pub(crate) mod plan;
 mod retry;
 pub use output_plan::{OutputItem, OutputPlan, OutputRules, WriteMode};
 pub(crate) use retry::Retry;

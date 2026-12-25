@@ -154,6 +154,46 @@ fn file(dir: &Dir, name: &Path) -> Result<File, InputError> {
     Ok(f)
 }
 
+/// An explicitly selected directory for reading manifest members. Each component
+/// is resolved relative to a held directory without following links.
+pub struct ManifestRoot(Dir);
+impl ManifestRoot {
+    /// Bind the root independently of untrusted manifest names.
+    pub fn open(path: &Path) -> Result<Self, InputError> {
+        crate::target::open_selected_directory(path)
+            .map(Self)
+            .map_err(|_| InputError::Unsafe)
+    }
+    /// Only absence is reported as missing. Unsafe or unreadable paths fail closed.
+    pub fn member(
+        &self,
+        path: &xdzip_domain::path::PortablePath,
+    ) -> Result<Option<InputReader>, InputError> {
+        let (leaf, parts) = path.parts().split_last().ok_or(InputError::Name)?;
+        let mut dir = self.0.try_clone().map_err(|_| InputError::Io)?;
+        for part in parts {
+            dir = match dir.open_dir_nofollow(part) {
+                Ok(next) => next,
+                Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+                Err(_) => return Err(InputError::Unsafe),
+            };
+        }
+        if dir
+            .symlink_metadata(leaf)
+            .is_err_and(|e| e.kind() == io::ErrorKind::NotFound)
+        {
+            return Ok(None);
+        }
+        let file = file(&dir, Path::new(leaf))?;
+        let expected = FileVersion::read(&file).map_err(|_| InputError::Io)?;
+        Ok(Some(InputReader {
+            file,
+            expected,
+            read: 0,
+        }))
+    }
+}
+
 /// Identity of a selected input and its parent before a task can be queued.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct InputSelection {

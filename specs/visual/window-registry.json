@@ -99,6 +99,7 @@
       "reason": "明确标识的组件开发预览，不是产品操作窗口"
     },
     "CreateWindow": {
+      "checksum_policy": "创建选项在滚动正文中使用共享复选控件，确认后随压缩文件生成 SHA-256 清单。",
       "geometry_policy": "压缩选项按两种字体所需行高统一字段高度，预设选择和名称与各自同排按钮使用相同字号和文字垂直中心。单行选项标题与对应字段对齐，多行标题整块居中。保留创建窗口密度和下拉菜单外观。",
       "read_only_path_policy": "沿用操作窗口的只读路径单行规则和现有尺寸。",
       "conversion_policy": "转换与另存沿用创建窗口的尺寸、高保真入口和滚动正文。源文件摘要和元数据提示替换磁盘输入区，批量模式列出自动生成的目标名称，目标、格式、压缩、加密、分卷和底部按钮使用现有共享控件。",
@@ -242,6 +243,13 @@
       "role": "confirmation",
       "design": "design/hifi/screens/conflict.png",
       "design_reference_scope": "参考图仅为共享窗口基底，具体状态与交互以本登记和视觉规格为准，不视为专用状态图或验收证据。"
+    },
+    "ChecksumWindow": {
+      "parent": "OperationWindow",
+      "role": "operation",
+      "width": "Theme.operationChecksumWidth",
+      "reason": "摘要窗口采用 720 逻辑像素宽度，给单行文件名、可复制的长摘要和校验结果留出空间。上方选择算法，结果列表独立滚动，底栏固定。",
+      "design": "design/hifi/screens/checksum-light.svg"
     },
     "ArchiveCompareWindow": {
       "parent": "OperationWindow",

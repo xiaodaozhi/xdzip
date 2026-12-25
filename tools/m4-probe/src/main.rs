@@ -59,6 +59,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         level: args[4].parse()?,
         conflict: ConflictPolicy::Ask,
         volume_bytes: args.get(5).map_or(Ok(0), |v| v.parse())?,
+        sha256_manifest: false,
         solid: false,
         encrypt_headers: false,
         password: fixture_password

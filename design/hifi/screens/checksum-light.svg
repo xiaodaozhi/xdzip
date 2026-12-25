@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="500" viewBox="0 0 720 500">
+  <title>文件摘要，验证清单，浅色主题，标准字号</title>
+  <rect width="720" height="500" fill="#fff"/>
+  <g font-family="Microsoft YaHei UI,sans-serif" font-size="13" fill="#141827">
+    <g fill="#fff" stroke="#dfe5ef">
+      <rect x="24" y="24" width="146" height="34" rx="5"/>
+      <rect x="519" y="24" width="83" height="34" rx="5"/>
+      <rect x="612" y="24" width="84" height="34" rx="5"/>
+      <rect x="24" y="70" width="672" height="342" rx="6" fill="#f4f6fa"/>
+      <rect x="36" y="112" width="648" height="288" rx="5"/>
+    </g>
+    <text x="36" y="46">SHA-256</text><path d="M147 39l5 5 5-5" fill="none" stroke="#141827"/>
+    <text x="534" y="46">选择文件</text><text x="628" y="46">验证清单</text>
+    <text x="36" y="96" fill="#b93848" font-weight="600">已检查 3 个文件，1 个异常</text>
+    <text x="684" y="96" fill="#626b86" text-anchor="end">checksums.sha256</text>
+    <path d="M52 186h612M52 256h612M0 436h720" stroke="#dfe5ef"/>
+    <text x="52" y="144">LICENSE</text><text x="52" y="214">data/report.csv</text><text x="52" y="284">docs/README.txt</text>
+    <g fill="#626b86">
+      <text x="52" y="166">ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad</text>
+      <text x="52" y="236">e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855</text>
+      <text x="52" y="306">a7937b64b8caa58f03721bb6bacf5c78cb235febe0e70b1b84cd99541461a08e</text>
+    </g>
+    <g text-anchor="end" fill="#165aff"><text x="591" y="155">一致</text><text x="591" y="225" fill="#b93848">不匹配</text><text x="591" y="295">一致</text></g>
+    <g fill="#f9faff" stroke="#dfe5ef"><rect x="602" y="134" width="62" height="32" rx="5"/><rect x="602" y="204" width="62" height="32" rx="5"/><rect x="602" y="274" width="62" height="32" rx="5"/></g>
+    <g text-anchor="middle"><text x="633" y="155">复制</text><text x="633" y="225">复制</text><text x="633" y="295">复制</text></g>
+    <rect x="602" y="452" width="94" height="32" rx="5" fill="#165aff"/>
+    <text x="649" y="473" text-anchor="middle" fill="white">关闭</text>
+  </g>
+</svg>
