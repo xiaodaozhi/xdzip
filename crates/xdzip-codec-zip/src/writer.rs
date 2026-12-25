@@ -31,7 +31,7 @@ pub(crate) fn scan_error(error: xdzip_codec_api::ScanError) -> EncodeError {
     }
 }
 pub(crate) fn settings_valid(settings: EncodeSettings<'_>) -> Result<(), EncodeError> {
-    if !matches!(settings.method, "store" | "deflate")
+    if !matches!(settings.method, "store" | "deflate" | "zstd")
         || ![1, 6, 9].contains(&settings.level)
         || settings.solid
         || settings.encrypt_headers
@@ -122,11 +122,13 @@ impl<'a> ArchiveWriter<'a> {
             }
             let method: u16 = if entry.directory || settings.method == "store" {
                 0
+            } else if settings.method == "zstd" {
+                93
             } else {
                 8
             };
             let encrypted = !entry.directory && settings.password.is_some();
-            // A deliberately generous bound covers this encoder's RFC1951 block overhead.
+            // A deliberately generous bound covers Deflate and Zstandard frame/block overhead.
             // Deciding before the local header avoids seeking even for incompressible files.
             let bound = if method == 0 {
                 entry.size
@@ -169,7 +171,13 @@ impl<'a> ArchiveWriter<'a> {
                     },
                 method: if encrypted { 99 } else { method },
                 version_made_by: 0x033f,
-                version_needed: if wide { 45 } else { 20 },
+                version_needed: if method == 93 {
+                    63
+                } else if wide {
+                    45
+                } else {
+                    20
+                },
                 internal_attributes: 0,
                 crc: 0,
                 external_attributes: if entry.directory {
@@ -412,6 +420,12 @@ fn compress(
 ) -> Result<u32, EncodeError> {
     if method == 0 {
         copying(reader, writer, entry, total, cancel, progress)
+    } else if method == 93 {
+        let mut zstd = xdzip_codec_stream::zstd::ZstdWriter::new(writer, level, 128 << 20)
+            .map_err(|_| EncodeError::Output)?;
+        let crc = copying(reader, &mut zstd, entry, total, cancel, progress)?;
+        zstd.finish().map_err(|_| EncodeError::Output)?;
+        Ok(crc)
     } else {
         let mut deflate = DeflateWriter::new(writer, level).map_err(|_| EncodeError::Output)?;
         let crc = copying(reader, &mut deflate, entry, total, cancel, progress)?;
@@ -902,16 +916,18 @@ mod tests {
             }
         }
         impl EncodeOutput for Broken {}
-        assert_eq!(
-            ZipCodec.encode(
-                &input,
-                &mut Broken,
-                settings("store", 6, None),
-                &Cancellation::default(),
-                &mut |_| {}
-            ),
-            Err(EncodeError::Output)
-        );
+        for method in ["store", "zstd"] {
+            assert_eq!(
+                ZipCodec.encode(
+                    &input,
+                    &mut Broken,
+                    settings(method, 6, None),
+                    &Cancellation::default(),
+                    &mut |_| {}
+                ),
+                Err(EncodeError::Output)
+            );
+        }
     }
     #[test]
     fn timestamps_are_utc_bounded_and_extended_when_dos_cannot_represent_them() {

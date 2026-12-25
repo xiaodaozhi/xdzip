@@ -27,6 +27,11 @@ xdzip create backup.7z docs/ --level normal
 xdzip create data.iso docs/
 xdzip create portable.sfx.exe docs/ --level normal
 xdzip create private.zip docs/ --encrypt --password-stdin
+xdzip create project.zip docs --method zstd --level best
+xdzip create notes.txt.bz2 notes.txt
+xdzip create docs.tar.bz2 docs
+xdzip create notes.txt.br notes.txt
+xdzip create docs.tar.br docs
 xdzip add backup.zip notes.txt --into docs
 xdzip add protected.7z notes.txt --password-stdin
 xdzip test backup.zip
@@ -78,6 +83,8 @@ Progresso, erros e solicitações interativas vão para stderr. Chamadas JSON, s
 extract usa por padrão o diretório atual. Se `-C` indicar um diretório ausente, a autorização é obtida componente por componente a partir do ancestral seguro existente mais próximo, em vez de criar diretórios recursivamente sem condições. Destino, identidade da origem, links, colisões Unicode ou de maiúsculas, preparação, verificação e confirmação seguem a [extração segura](zip-safe-extraction.md) e a [codificação de nomes](filename-encoding.md). Na extração, arquivos em conflito são renomeados por padrão. `--conflict ask|skip|rename|overwrite` a seleciona explicitamente. `--allow-high-ratio` confirma apenas a alta taxa de compactação e não remove os limites rígidos de recursos.
 
 `create` escolhe o perfil pelo [sufixo](format-registry.md) de saída e exige que o diretório pai exista. `--level store|fast|normal|best` é validado contra o perfil selecionado. Para TAR simples e ISO, omita o nível ou escolha `store`. LHA (`.lzh` ou `.lha`) usa níveis LH5 1, 6 e 9 para `fast`, `normal` e `best`. ZIP e 7z aceitam `--encrypt` e `--volume-size`; 7z também aceita `--encrypt-names` e `--solid` conforme seu perfil. Tamanhos de volume aceitam bytes inteiros positivos ou sufixos `KiB`, `MiB` e `GiB`. Argumentos não suportados pelo perfil falham antes da escrita.
+
+ZIP usa Deflate por padrão. Selecione **ZIP (Zstandard)** ou `--method zstd` para usar o método 93. O destinatário precisa de um leitor compatível. ZIP SFX aceita apenas Store e Deflate.
 
 Repita `--exclude` para cada [regra de exclusão](zip-creation.md). Use aspas para evitar a expansão pelo shell. Regras inválidas retornam `invalid_exclusion`.
 

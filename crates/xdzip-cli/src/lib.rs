@@ -187,7 +187,20 @@ fn output_options(
     if !stored && !zero_level && level == "store" {
         return Err(Failure::usage("unsupported_options"));
     }
-    let method = if tar || level == "store" && stored {
+    let method = if let Some(name) = matches.get_one::<String>("method") {
+        let id = declaration
+            .creation_method_id(name)
+            .ok_or_else(|| Failure::usage("unsupported_options"))?;
+        if (xdzip_codec_api::registry::is_sfx_creation(&name_lower) && !matches!(id, 0 | 8))
+            || (level == "store" && id != 0 && !zero_level)
+            || (id == 0
+                && level != "store"
+                && matches.value_source("level") == Some(clap::parser::ValueSource::CommandLine))
+        {
+            return Err(Failure::usage("unsupported_options"));
+        }
+        id
+    } else if tar || level == "store" && stored {
         0
     } else {
         declaration

@@ -1078,6 +1078,7 @@
     "update.archive": "追加先アーカイブ",
     "create.sevenZipVolumes": ".7z.001 と後続のボリュームを書き込みます。既存のボリュームの名前を変更するときは、すべてまとめて変更する必要があります。",
     "create.singleFileStream": "%1 は通常ファイル 1 個を圧縮します。フォルダー、分割ボリューム、パスワードは使用できません。",
+    "create.zipZstd": "この ZIP の展開には Zstandard 対応のツールが必要です。",
     "create.compressionMethod": "%1 圧縮を使用します。分割ボリュームとパスワードは使用できません。",
     "integrity.declaredCheckNote": "各ストリームが宣言するチェックサムを検証します。内容のチェックサムがない場合は構造と読み取り可能性を検証します。",
     "create.sevenZipMethod": "レベル 0 では圧縮せずに格納します。他のレベルでは LZMA2 を使います。",

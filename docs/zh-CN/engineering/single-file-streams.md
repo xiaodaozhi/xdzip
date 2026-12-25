@@ -36,7 +36,9 @@ ZIP 方法 94 读取 packMP3 1.0 数据流，恢复原始 MPEG-1 Layer III 帧�
 
 ## 压缩过滤器的准入契约
 
-BZip2（`.bz2`、`.bz`）、LZMA Alone（`.lzma`）和 Lzip v1（`.lz`）作为独立的单文件流只读，TAR 组合接受 `.tar.bz2`、`.tar.bz`、`.tbz`、`.tbz2`、`.tar.lzma`、`.tlz` 和 `.tar.lz`。后缀只提供入口，歧义缩写由实际字节决定。适配复用独立算法，在分配前准入算法工作内存，限制为 128 MiB，沿用既有流字节预算，串联成员最多 100,000 个。BZip2 校验逐块和组合 CRC，允许串联完整流。LZMA Alone 遵守 [13 字节格式](https://github.com/tukaani-project/xz/blob/master/doc/lzma-file-format.txt)，前五字节为属性和字典，后八字节为小端原始尺寸。全一尺寸必须有 EOS，已知尺寸允许合法 range 终止或 EOS，拒绝尾随数据。此格式只提供结构和可读性校验，不提供内容校验和。Lzip v1 遵守[格式规范](https://datatracker.ietf.org/doc/draft-diaz-lzip/02/)，检查固定 LZMA 属性、编码字典边界、EOS 以及尾部 CRC32、解码尺寸和完整成员尺寸，其他版本明确拒绝。串联 Lzip 成员组成一个逻辑文件。
+BZip2 (`.bz2`, `.bz`), TAR.BZ2 (`.tar.bz2`, `.tar.bz`, `.tbz`, `.tbz2`), Brotli (`.br`), TAR.BR (`.tar.br`)。单文件压缩流只接受一个普通文件，压缩目录请选择 TAR 组合。级别 1、6、9 分别控制 BZip2 的块大小或 Brotli 的匹配搜索参数。这些压缩流不支持密码或分卷。
+
+LZMA Alone（`.lzma`）和 Lzip v1（`.lz`）作为独立的单文件流只读，TAR 组合接受 `.tar.bz2`、`.tar.bz`、`.tbz`、`.tbz2`、`.tar.lzma`、`.tlz` 和 `.tar.lz`。后缀只提供入口，歧义缩写由实际字节决定。适配复用独立算法，在分配前准入算法工作内存，限制为 128 MiB，沿用既有流字节预算，串联成员最多 100,000 个。BZip2 校验逐块和组合 CRC，允许串联完整流。LZMA Alone 遵守 [13 字节格式](https://github.com/tukaani-project/xz/blob/master/doc/lzma-file-format.txt)，前五字节为属性和字典，后八字节为小端原始尺寸。全一尺寸必须有 EOS，已知尺寸允许合法 range 终止或 EOS，拒绝尾随数据。此格式只提供结构和可读性校验，不提供内容校验和。Lzip v1 遵守[格式规范](https://datatracker.ietf.org/doc/draft-diaz-lzip/02/)，检查固定 LZMA 属性、编码字典边界、EOS 以及尾部 CRC32、解码尺寸和完整成员尺寸，其他版本明确拒绝。串联 Lzip 成员组成一个逻辑文件。
 
 算法的成员读取器只有在 EOF 验证成功后，才可交还未消费输入，不得吞掉后续容器字节。独立构造入口必须保留既有 7z 读取器对完整压缩范围和已知尺寸的严格约束，并用前缀发现及畸形输入测试证明两种入口隔离。TAR 复用这些过滤器进行读取和修改，压缩 TAR 解析失败不得降级为普通文件成功。LZMA Alone 没有强魔数，不得抢占有效 TAR 头、ZIP SFX 或其他强容器识别。能力表及产品入口声明须有对应实现与自动化验收，并登记检查强度与压缩尺寸未知状态，为 CLI 和界面生成一致信息。弱识别排除已知原始尺寸达到 256 GiB 的 LZMA，实际工作预算仍采用更小的既有边界。Windows 和 macOS 为新增候选复用既有无格式字样的通用归档图标。
 
@@ -50,6 +52,6 @@ Zstandard（`.zst`）与 TAR.ZST（`.tar.zst`、`.tzst`）遵循 [Zstandard 压�
 
 ## 修改带压缩外层的 TAR
 
-归档编辑保留受支持的 TAR 记录，并按原格式重建外层流。TAR.XZ、TAR.LZ4 与 TAR.ZST 以正常压缩级别复用既有帧写入器。TAR.BZ2 写入 BZh1 流，每次处理 64 KiB 原始输入，记录块 CRC 和合并 CRC。TAR.LZMA 与 TAR.LZ 写入使用 8 MiB 字典和结束标记的 LZMA1，其中 Lzip v1 还写入 CRC 与尺寸尾部。TAR.Z 使用块模式 LZW，在 9 位码宽内提前 CLEAR。TAR.BR 使用 [RFC 7932](https://www.rfc-editor.org/rfc/rfc7932) 定义的未压缩元块，输出可能比原 Brotli 流大。
+归档编辑保留受支持的 TAR 记录，并按原格式重建外层流。TAR.XZ、TAR.LZ4 与 TAR.ZST 以正常压缩级别复用既有帧写入器。TAR.BZ2 使用 BZh6 流，每块最多处理 384 KiB 原始数据，记录块 CRC 和合并 CRC。TAR.LZMA 与 TAR.LZ 写入使用 8 MiB 字典和结束标记的 LZMA1，其中 Lzip v1 还写入 CRC 与尺寸尾部。TAR.Z 使用块模式 LZW，在 9 位码宽内提前 CLEAR。[Brotli](https://www.rfc-editor.org/rfc/rfc7932) 写入器使用 64 KiB 窗口、未压缩元块和向后引用，输出可能变大。符合条件的 TAR.BR 可以修改。
 
 宿主重新扫描并解码暂存结果，通过后才替换原归档。TAR 复合后缀可让空归档继续按 TAR 打开。删除最后一条记录时，可能误识别为空单文件流的后缀会在提交前导致失败。详见[归档修改契约](archive-transfers.md)。

@@ -1100,6 +1100,7 @@
     "update.archive": "Archive cible",
     "create.sevenZipVolumes": "Crée .7z.001 et les volumes suivants. Les volumes existants doivent être renommés ensemble.",
     "create.singleFileStream": "%1 compresse un seul fichier ordinaire. Dossiers, volumes et mots de passe indisponibles.",
+    "create.zipZstd": "L’extraction de ce ZIP nécessite un outil compatible avec Zstandard.",
     "create.compressionMethod": "Utilise la compression %1. Volumes et mots de passe indisponibles.",
     "integrity.declaredCheckNote": "Vérifie les sommes de contrôle déclarées par chaque flux. Sans somme de contrôle du contenu, seuls la structure et la lisibilité sont vérifiées.",
     "create.sevenZipMethod": "Le niveau 0 stocke les fichiers sans compression. Les autres niveaux utilisent LZMA2.",

@@ -247,7 +247,7 @@ impl CreationCodec for StreamCodec {
     ) -> Result<(), EncodeError> {
         if !matches!(
             self.format,
-            Format::Gzip | Format::Xz | Format::Lz4 | Format::Zstd
+            Format::Gzip | Format::Xz | Format::Lz4 | Format::Zstd | Format::Bzip2 | Format::Brotli
         ) || !self
             .format
             .descriptor()

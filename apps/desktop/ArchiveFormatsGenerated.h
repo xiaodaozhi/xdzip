@@ -164,14 +164,12 @@ inline constexpr std::array<std::string_view, 44> ShellMimeTypes = {{
     "application/x-iso9660-image",
     "application/x-udf",
 }};
-inline constexpr std::array<std::string_view, 22> ReadOnlyLabels = {{
-    "BZip2",
+inline constexpr std::array<std::string_view, 20> ReadOnlyLabels = {{
     "LZMA",
     "Lzip",
     "Z",
     "UU",
     "XXE",
-    "Brotli",
     "AES Crypt",
     "PMA",
     "ARJ",

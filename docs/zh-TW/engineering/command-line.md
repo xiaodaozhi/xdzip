@@ -31,6 +31,11 @@ xdzip create backup.7z docs/ --level normal
 xdzip create data.iso docs/
 xdzip create portable.sfx.exe docs/ --level normal
 xdzip create private.zip docs/ --encrypt --password-stdin
+xdzip create project.zip docs --method zstd --level best
+xdzip create notes.txt.bz2 notes.txt
+xdzip create docs.tar.bz2 docs
+xdzip create notes.txt.br notes.txt
+xdzip create docs.tar.br docs
 xdzip add backup.zip notes.txt --into docs
 xdzip add protected.7z notes.txt --password-stdin
 xdzip test backup.zip
@@ -82,6 +87,8 @@ xdzip gui archive.zip
 extract 預設輸出到目前目錄，`-C` 指定缺失目錄時，從最近已存在的安全父目錄逐級獲得授權，不使用無條件遞迴建目錄。目標、源身份、連結、Unicode／大小寫碰撞、暫存、校驗及提交繼續遵守[安全解壓](zip-safe-extraction.md)和[檔名編碼](filename-encoding.md)。解壓縮遇到同名時預設使用新名稱，`--conflict ask|skip|rename|overwrite` 顯式選擇策略。`--allow-high-ratio` 只確認高壓縮比，不取消硬資源限制。
 
 `create` 按輸出[字尾](format-registry.md)選擇建立配置，要求目標父目錄已經存在。`--level store|fast|normal|best` 按所選配置校驗。普通 TAR 和 ISO 可省略級別，或顯式使用 `store`。LHA（`.lzh` 或 `.lha`）的 `fast`、`normal`、`best` 對應 LH5 的 1、6、9 級。ZIP 和 7z 支援 `--encrypt`、`--volume-size`。7z 還可按配置使用 `--encrypt-names`、`--solid`。分卷大小接受正整數字節數，或帶 `KiB`、`MiB`、`GiB` 字尾的值。不適用於所選配置的引數會在寫入前被拒絕。
+
+ZIP 預設使用 Deflate。選擇 **ZIP (Zstandard)** 或指定 `--method zstd` 可使用方法 93，收件人需使用支援該方法的解壓縮工具。ZIP 自解壓縮僅支援 Store 和 Deflate。
 
 每條[建立排除規則](zip-creation.md)使用一個 `--exclude`。以引號包住模式避免命令列提前展開。無效規則傳回 `invalid_exclusion`。
 

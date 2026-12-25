@@ -606,11 +606,12 @@ OperationWindow {
                                 Layout.fillWidth: true
                                 objectName: "createProfileNote"
                                 wrapMode: Text.Wrap
-                                text: root.formatId === "zip-sfx" ? qsTrId("create.sfxProfile") : root.formatId === "iso" ? qsTrId("create.isoProfile") : root.formatId === "tar" ? qsTrId("ui.a823dd053540") : root.formatId === "tar-gzip" ? qsTrId("ui.8de83aec57d2") : root.selectedFormat.container === "single-file" ? qsTrId("create.singleFileStream").arg(root.selectedFormat.label) : root.compressedOnly ? qsTrId("create.compressionMethod").arg(root.selectedFormat.methods[0].toUpperCase()) : volume.currentIndex === 13 && root.volumeBytes < 0 ? qsTrId("ui.58e4aeca8ddc") : volume.currentIndex > 0 ? (root.sevenZip ? qsTrId("create.sevenZipVolumes") : qsTrId("ui.17f715707e84")) : root.sevenZip ? qsTrId("create.sevenZipMethod") : qsTrId("ui.13e4af7e4901")
+                                text: root.formatId === "zip-sfx" ? qsTrId("create.sfxProfile") : root.formatId === "iso" ? qsTrId("create.isoProfile") : root.formatId === "tar" ? qsTrId("ui.a823dd053540") : root.formatId === "tar-gzip" ? qsTrId("ui.8de83aec57d2") : root.selectedFormat.container === "single-file" ? qsTrId("create.singleFileStream").arg(root.selectedFormat.label) : root.formatId === "zip-zstd" ? qsTrId("create.zipZstd") : root.compressedOnly ? qsTrId("create.compressionMethod").arg(root.selectedFormat.methods[0].toUpperCase()) : volume.currentIndex === 13 && root.volumeBytes < 0 ? qsTrId("ui.58e4aeca8ddc") : volume.currentIndex > 0 ? (root.sevenZip ? qsTrId("create.sevenZipVolumes") : qsTrId("ui.17f715707e84")) : root.sevenZip ? qsTrId("create.sevenZipMethod") : qsTrId("ui.13e4af7e4901")
                                 font.pixelSize: Theme.operationCreateNoteSize
                                 color: Theme.textSecondary
                             }
                             OperationCheck {
+                                Layout.maximumWidth: optionsContent.width
                                 id: sha256Manifest
                                 objectName: "createSha256Manifest"
                                 visible: !root.converting
@@ -619,6 +620,7 @@ OperationWindow {
                                 Accessible.name: text
                             }
                             OperationCheck {
+                                Layout.maximumWidth: optionsContent.width
                                 id: usePassword
                                 enabled: root.supportsPasswordAndVolumes
                                 objectName: "createUsePassword"
@@ -646,6 +648,7 @@ OperationWindow {
                                 color: root.passwordValid ? Theme.textSecondary : Theme.menuDanger
                             }
                             OperationCheck {
+                                Layout.maximumWidth: optionsContent.width
                                 id: encryptHeader
                                 objectName: "createEncryptHeader"
                                 visible: root.sevenZip
@@ -654,6 +657,7 @@ OperationWindow {
                                 density: root.density
                             }
                             OperationCheck {
+                                Layout.maximumWidth: optionsContent.width
                                 id: solid
                                 objectName: "createSolid"
                                 visible: root.sevenZip

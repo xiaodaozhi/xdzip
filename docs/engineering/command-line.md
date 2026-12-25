@@ -27,6 +27,11 @@ xdzip create backup.7z docs/ --level normal
 xdzip create data.iso docs/
 xdzip create portable.sfx.exe docs/ --level normal
 xdzip create private.zip docs/ --encrypt --password-stdin
+xdzip create project.zip docs --method zstd --level best
+xdzip create notes.txt.bz2 notes.txt
+xdzip create docs.tar.bz2 docs
+xdzip create notes.txt.br notes.txt
+xdzip create docs.tar.br docs
 xdzip add backup.zip notes.txt --into docs
 xdzip add protected.7z notes.txt --password-stdin
 xdzip test backup.zip
@@ -78,6 +83,8 @@ Either `--limit` or `--offset` enables pagination. Offset starts at zero and mus
 extract defaults to the current directory. If `-C` names a missing directory, obtain authorization component by component from the nearest existing safe parent rather than unconditionally creating directories recursively. Destination, source identity, links, Unicode/case collisions, staging, verification, and commit continue to follow [safe extraction](zip-safe-extraction.md) and [filename encoding](filename-encoding.md). Extraction defaults to renaming on conflict. `--conflict ask|skip|rename|overwrite` selects a policy explicitly. `--allow-high-ratio` confirms only the high compression ratio and does not remove hard resource limits.
 
 `create` chooses its profile from the output [suffix](format-registry.md) and requires the destination parent to exist. `--level store|fast|normal|best` is validated against the selected profile. Omit the level or choose `store` for plain TAR and ISO. LHA (`.lzh` or `.lha`) uses LH5 levels 1, 6 and 9 for `fast`, `normal` and `best`. ZIP and 7z support `--encrypt` and `--volume-size`; 7z also supports `--encrypt-names` and `--solid` subject to its profile. Volume sizes accept positive integer bytes or the `KiB`, `MiB` and `GiB` suffixes. Arguments unsupported by the selected profile fail before writing.
+
+ZIP defaults to Deflate. Select **ZIP (Zstandard)** or use `--method zstd` for method 93. The recipient needs a compatible reader. ZIP SFX supports Store and Deflate only.
 
 Repeat `--exclude` for each [creation rule](zip-creation.md). Quote patterns to prevent shell expansion. Invalid rules return `invalid_exclusion`.
 

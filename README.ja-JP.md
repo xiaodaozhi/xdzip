@@ -47,7 +47,7 @@ Microsoft Store 版は GitHub とは別に公開され、更新は Microsoft Sto
 
 - **内容のプレビュー。** プロパティカードが表示されている状態でファイルを 1 つ選択すると、対応するプレーンテキスト、ラスター画像、静的 SVG が自動でプレビューされます。macOS では HEIC/HEIF にも対応します。内容をすべて読み取り、形式が提供する検証が終わるとプレビューが表示されます。処理はキャンセルできます。形式、サイズ、デコードの上限については[プレビュー](docs/ja-JP/engineering/content-preview.md)を参照してください。
 - **展開とファイルを開く操作。** 展開先と名前の競合時の処理を選び、進行状況を確認し、必要に応じてキャンセルできます。対応するテキストと画像は既定で内蔵ウィンドウで開きます。種類ごとに設定で開き方を選べます。関連付けられたアプリは検証済みの一時コピーを開きます。
-- **作成と変更。** ZIP、TAR、TAR.GZ、GZIP、XZ、TAR.XZ、LZ4、TAR.LZ4、Zstandard、TAR.ZST、LZH、7z のアーカイブと ISO9660/Joliet データイメージを作成できます。Windows x64 では ZIP 自己展開ファイルも作成できます。条件を満たす通常の単一ファイルアーカイブでは、項目の追加、置き換え、移動、名前の変更、削除ができます。リストからファイルをドラッグして取り出したり、リストにドラッグして追加を確認したりできます。対応形式と上限は下の表を参照してください。
+- **作成と変更。** ZIP、TAR、TAR.GZ、GZIP、BZip2、TAR.BZ2、Brotli、TAR.BR、XZ、TAR.XZ、LZ4、TAR.LZ4、Zstandard、TAR.ZST、LZH、7z のアーカイブと ISO9660/Joliet データイメージを作成できます。Windows x64 では ZIP 自己展開ファイルも作成できます。条件を満たす通常の単一ファイルアーカイブでは、項目の追加、置き換え、移動、名前の変更、削除ができます。リストからファイルをドラッグして取り出したり、リストにドラッグして追加を確認したりできます。対応形式と上限は下の表を参照してください。
 - **検証。** ファイルを書き込まず、アーカイブ全体をバックグラウンドで検証できます。検証項目は形式によって異なります。TAR、ISO、UDF、Compound File (MSI) などでは構造と読み取り可能性を検証します。ファイル単位の内容チェックサムはありません。[アーカイブの整合性検証](docs/ja-JP/engineering/archive-checking.md)を参照してください。
 - **複数のアーカイブ。** 既定では新しいタブで開きます。新しいウィンドウで開くように設定できます。同じログインセッションではアプリのプロセスとトレイを共有します。閲覧画面を閉じても、タスク一覧からバックグラウンドのタスクを参照できます。
 - **ファイルマネージャーの操作。** インストール版の Windows 11 では **その他のオプションを表示** からクラシックメニューを開けます。Store 版は新しいメニューにも表示されます。Ubuntu では拡張機能をインストールした「ファイル」(Nautilus) を使用します。macOS ではシステム設定で Finder 拡張機能を有効にするか、登録済みの Finder サービスを使用します。[ファイルマネージャーから展開](docs/ja-JP/user-guide/extract.md#xdzip-from-the-file-manager)を参照してください。
@@ -62,11 +62,13 @@ Microsoft Store 版は GitHub とは別に公開され、更新は Microsoft Sto
 
 | 形式 | 閲覧、展開、検証 | 作成 | 変更 |
 | --- | --- | --- | --- |
-| ZIP および ZIPX/XPI/APK/IPA/CBZ の候補 | Store、Deflate、Deflate64、Shrink、Reduce、Implode、DCL Implode、PPMd、BZip2、LZMA、Zstandard、XZ。対応する ZipCrypto, AES-128/192/256 と分割プロファイル | Store、Deflate、AES-256、連番ボリュームを使用した ZIP | 表の方式を使う条件適合の ZIP/ZIPX |
+| ZIP および ZIPX/XPI/APK/IPA/CBZ の候補 | Store、Deflate、Deflate64、Shrink、Reduce、Implode、DCL Implode、PPMd、BZip2、LZMA、Zstandard、XZ。対応する ZipCrypto, AES-128/192/256 と分割プロファイル | Store、Deflate、Zstandard、AES-256、連番ボリュームを使用した ZIP | 表の方式を使う条件適合の ZIP/ZIPX |
 | TAR、TAR.GZ（`.tgz` を含む） | 通常ファイルとディレクトリ。TAR の GNU PAX 0.0、0.1、1.0 と旧 GNU 形式 スパース項目は論理ファイルとして読み込みます。Linux と macOS は選択したファイルやディレクトリー内を指す TAR シンボリックリンクを復元できます。 | 対応。TAR は圧縮せずに格納 | 条件を満たす通常の単一ファイルアーカイブ |
 | GZIP（`.gz`） | 連結された GZIP メンバーを含む 1 個の論理ファイル。GZIP 内の TAR は TAR ツリーとして表示 | 通常ファイル 1 個、Deflate 0/1/6/9 | 非対応 |
-| BZip2、LZMA Alone、Lzip v1 | ストリームとメモリの上限内で通常ファイル 1 個 | 非対応 | 非対応 |
-| TAR.BZ2、TAR.LZMA、TAR.LZ | 通常ファイルとディレクトリ | 非対応 | 条件を満たすアーカイブ |
+| BZip2 | ストリームとメモリの上限内で通常ファイル 1 個 | 1/6/9 | 非対応 |
+| LZMA Alone、Lzip v1 | ストリームとメモリの上限内で通常ファイル 1 個 | 非対応 | 非対応 |
+| TAR.BZ2 | 通常ファイルとディレクトリ | 1/6/9 | 条件を満たすアーカイブ |
+| TAR.LZMA、TAR.LZ | 通常ファイルとディレクトリ | 非対応 | 条件を満たすアーカイブ |
 | XZ、TAR.XZ（`.txz` を含む） | 宣言された検証、LZMA2、Delta/BCJ、連結ストリーム | LZMA2 レベル 1/6/9、XZ は通常ファイル 1 個 | TAR.XZ |
 | LZ4、TAR.LZ4 | 標準フレーム、独立または連結ブロック、フレームの連結、宣言された検証 | LZ4 レベル 1/6/9、通常の LZ4 は通常ファイル 1 個 | TAR.LZ4 |
 | Zstandard、TAR.ZST（`.tzst` を含む） | 標準フレーム、対応するウィンドウ、Huffman/FSE、反復オフセット、宣言された検証 | Zstandard レベル 1/6/9、通常の Zstandard は通常ファイル 1 個 | TAR.ZST |
@@ -84,7 +86,7 @@ Microsoft Store 版は GitHub とは別に公開され、更新は Microsoft Sto
 | [NSIS（`.exe`）](docs/ja-JP/engineering/wim-msi-installer-format-sources.md#xdzip-nsis-and-other-sfx) | 対応する NSIS 3 Unicode インストーラー内の通常ファイルを閲覧、検証、展開できます。 | 非対応 | 非対応 |
 | ASAR | 格納されたファイルとディレクトリ、共有ペイロード範囲、宣言されたファイルとブロックの SHA-256 | 非対応 | 非対応 |
 | Z、TAR.Z（`.taz` を含む） | Unix compress の LZW、9–16 ビット辞書、対応する CLEAR とアラインメントのプロファイル | 非対応 | TAR.Z |
-| Brotli、TAR.BR | 通常の RFC 7932 ストリーム、10–24 ビットのウィンドウ、すべての静的辞書変換 | 非対応 | TAR.BR |
+| Brotli、TAR.BR | 通常の RFC 7932 ストリーム、10–24 ビットのウィンドウ、すべての静的辞書変換 | 1/6/9 | TAR.BR |
 | AES Crypt（`.aes`） | バージョン 0–3、開くときのパスワード、暗号文全体の HMAC、バージョン固有の長さの規則 | 非対応 | 非対応 |
 | UU/UUE、XXE | 従来の文字数付き行と対応する begin-base64 エンベロープ。複数メンバーも扱う | 非対応 | 非対応 |
 | RAR | 従来の形式、RAR5、RAR 7 の形式拡張。パスワード、ソリッド、分割アーカイブも扱う | 非対応 | 非対応 |
@@ -94,7 +96,8 @@ Microsoft Store 版は GitHub とは別に公開され、更新は Microsoft Sto
 | ZIP SFX | 検証済みの ZIP 自己展開アーカイブ | Windows x64、Store/Deflate、`.sfx.exe` | 非対応 |
 
 - ZIP の読み取りは従来の ZipCrypto と WinZip AES-128/192/256 に対応します。暗号化の対象はファイルの内容で、ファイル名は表示されます。`.zip.001`、PKZIP の `.z01` など関連する命名規則の分割アーカイブを読み取れます。作成時は連番ボリュームを使用します。[パスワード付きアーカイブの展開](docs/ja-JP/engineering/password-extraction.md)と[分割アーカイブを開く](docs/ja-JP/engineering/archive-opening.md)を参照してください。
-- 単独の BZip2、LZMA Alone、Lzip v1 は読み取り専用です。LZMA には内容のチェックサムがないため、構造、サイズ、読み取り可否を検証します。拡張子、項目、メモリー上限、受け入れ条件については[単一ファイルストリームの仕様](docs/ja-JP/engineering/single-file-streams.md)を参照してください。
+- ZIP の既定は Deflate です。方式 93 には **ZIP (Zstandard)** または `--method zstd` を選びます。展開側も対応が必要です。ZIP SFX は Store と Deflate のみ対応します。
+- 単独の LZMA Alone、Lzip v1 は読み取り専用です。LZMA には内容のチェックサムがないため、構造、サイズ、読み取り可否を検証します。拡張子、項目、メモリー上限、受け入れ条件については[単一ファイルストリームの仕様](docs/ja-JP/engineering/single-file-streams.md)を参照してください。
 - XZ は各ストリームが宣言する内容の検証を行います。None を宣言したストリームの検証は構造と読み取り可否が対象です。ZIPX は表に記載した ZIP 方式を読み取ります。これには可逆 WAV の WavPack と、モデルの再始動または切り詰めを使う PPMd I が含まれます。ZIP/ZIPX の編集では保持する項目の圧縮データと方式を引き継ぎ、新しい項目は Deflate を使います。
 - 7z の変更時は、保持するファイルと追加するファイルを新しいアーカイブに順次書き込みます。上限はファイルごとに 8 GiB、タスク全体で 20 GiB です。同じパスワードを使う対応形式の AES-256 ZIP（AE-2）と 7z は保護を維持して編集できます。分割ファイルは読み取り専用です。[アーカイブの変更](docs/ja-JP/engineering/archive-transfers.md)を参照してください。
 - RAR、CAB、UDF は読み取り専用です。[ISO の作成](docs/ja-JP/engineering/iso-creation.md)は、通常ファイルとディレクトリ、単一ボリューム、4 GiB 未満のファイルに対応し、Joliet 名は各構成要素が UCS-2 で最大 64 文字です。起動可能イメージ、UDF や Rock Ridge の書き込み、イメージの更新には対応していません。イメージを読み取るときにマウントや実行はしません。[RAR の仕様](docs/ja-JP/engineering/rar-format-sources.md)と[形式バックエンドの仕様](docs/ja-JP/engineering/native-codecs.md)を参照してください。
@@ -113,7 +116,7 @@ Microsoft Store 版は GitHub とは別に公開され、更新は Microsoft Sto
 - 通常の GZIP と ZIP 由来の XPI/APK/IPA/CBZ の候補は[単一ファイルストリームの仕様](docs/ja-JP/engineering/single-file-streams.md)に従います。旧来のファイル名のエンコーディングは可能な範囲で検出します。短い名前や異なるエンコーディングが混在する場合は特定できないことがあります。[ファイル名のエンコーディング](docs/ja-JP/engineering/filename-encoding.md)を参照してください。
 
 - AES Crypt ではメタデータの表示前に、開くためのパスワードが必要です。すべての暗号文の MAC を検証します。バージョン 0–2 では末尾の長さの剰余を認証しません。拡張情報によって権限が付与されることはありません。[AES Crypt の仕様](docs/ja-JP/engineering/aescrypt-envelopes.md)を参照してください。
-- Brotli と TAR.BR は形式を候補として仮検出した場合に内容の完全な検証が必要で、チェックサムはありません。TAR.BR の編集では標準の非圧縮メタブロックで書き込むため、アーカイブが大きくなることがあります。共有辞書と大きなウィンドウの拡張は、対応する[Brotli プロファイル](docs/ja-JP/engineering/brotli-streams.md)の対象外です。
+- Brotli と TAR.BR は形式を候補として仮検出した場合に内容の完全な検証が必要で、チェックサムはありません。Brotli は 64 KiB のウィンドウ、非圧縮メタブロック、後方参照を使います。出力が大きくなることがあります。条件を満たす TAR.BR は編集できます。共有辞書と大きなウィンドウの拡張は、対応する[Brotli プロファイル](docs/ja-JP/engineering/brotli-streams.md)の対象外です。
 
 <a name="xdzip-command-line"></a>
 

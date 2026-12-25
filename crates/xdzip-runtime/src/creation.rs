@@ -55,9 +55,9 @@ pub struct Options {
     pub target: String,
     /// Portable basename with a registered creation suffix, never a subpath.
     pub name: String,
-    /// Registered creation method: 0 Store/Copy, 8 Deflate, or 32 LZMA2.
+    /// Format-scoped method identifier from the creation registry.
     pub method: u16,
-    /// Deflate level: 1 quick, 6 balanced, 9 smaller.
+    /// A level admitted by the selected format.
     pub level: u8,
     /// Ask, rename, overwrite or decline the whole archive.
     pub conflict: ConflictPolicy,
@@ -90,7 +90,8 @@ impl Options {
             && self.name.len() <= 255
             && creation_format(&self.name).is_some()
             && (!xdzip_codec_api::registry::is_sfx_creation(&self.name)
-                || (self.password.is_none()
+                || (matches!(self.method, 0 | 8)
+                    && self.password.is_none()
                     && self.volume_bytes == 0
                     && !self.solid
                     && !self.encrypt_headers))

@@ -47,7 +47,7 @@ Microsoft Store는 GitHub와 독립적으로 해당 버전을 게시하고 업�
 
 - **내용 미리보기.** 속성 카드가 표시된 상태에서 파일 하나를 선택하면 지원하는 일반 텍스트, 래스터 이미지 또는 정적 SVG를 자동으로 미리 볼 수 있습니다. macOS는 HEIC와 HEIF도 지원합니다. 내용을 모두 읽고 형식에서 제공하는 검증을 마친 뒤 미리보기를 표시합니다. 도중에 취소할 수 있습니다. 형식, 크기, 디코딩 한도는 [미리보기](docs/ko-KR/engineering/content-preview.md)를 참조하세요.
 - **압축 풀기와 열기.** 대상 및 이름 충돌 처리 규칙을 선택하고, 진행 상황을 확인하며, 필요한 경우 취소를 요청할 수 있습니다. 지원되는 텍스트와 이미지는 기본적으로 내장 창에서 열립니다. 설정에서 유형별로 열기 방식을 선택할 수 있습니다. 연결된 앱은 검증된 임시 복사본을 엽니다.
-- **만들기와 수정.** ZIP, TAR, TAR.GZ, GZIP, XZ, TAR.XZ, LZ4, TAR.LZ4, Zstandard, TAR.ZST, LZH, 7z 압축 파일과 ISO9660/Joliet 데이터 이미지를 만들 수 있습니다. Windows x64에서는 ZIP 자동 압축 풀기 파일도 만들 수 있습니다. 조건을 충족하는 일반 단일 파일 압축 파일에서 항목을 추가하거나 교체하고, 이동하거나 이름을 바꾸고 삭제할 수 있습니다. 목록에서 파일을 끌어내거나, 파일을 목록으로 끌어다 놓은 뒤 추가를 확인할 수 있습니다. 형식과 한도는 아래 표를 참조하세요.
+- **만들기와 수정.** ZIP, TAR, TAR.GZ, GZIP, BZip2, TAR.BZ2, Brotli, TAR.BR, XZ, TAR.XZ, LZ4, TAR.LZ4, Zstandard, TAR.ZST, LZH, 7z 압축 파일과 ISO9660/Joliet 데이터 이미지를 만들 수 있습니다. Windows x64에서는 ZIP 자동 압축 풀기 파일도 만들 수 있습니다. 조건을 충족하는 일반 단일 파일 압축 파일에서 항목을 추가하거나 교체하고, 이동하거나 이름을 바꾸고 삭제할 수 있습니다. 목록에서 파일을 끌어내거나, 파일을 목록으로 끌어다 놓은 뒤 추가를 확인할 수 있습니다. 형식과 한도는 아래 표를 참조하세요.
 - **검사.** 파일을 쓰지 않고 전체 압축 파일을 백그라운드에서 검사합니다. 검사 항목은 형식에 따라 다릅니다. TAR, ISO, UDF, Compound File (MSI) 등은 파일별 내용 체크섬 없이 구조와 읽기 가능 여부를 확인합니다. [압축 파일 무결성 검사](docs/ko-KR/engineering/archive-checking.md)를 참조하세요.
 - **여러 압축 파일.** 기본적으로 새 탭에서 열리며 새 창에서 열리도록 설정할 수도 있습니다. 한 로그인 세션은 앱 프로세스와 트레이를 공유합니다. 탐색 화면을 닫은 뒤에도 작업 목록에서 백그라운드 작업을 확인할 수 있습니다.
 - **파일 관리자에서 실행.** Windows 11 설치 버전에서는 **더 많은 옵션 표시**에서 클래식 메뉴를 사용하세요. Store 버전은 최신 메뉴에도 표시될 수 있습니다. Ubuntu에서는 확장을 설치한 파일 앱(Nautilus)을 사용하세요. macOS에서는 시스템 설정에서 Finder 확장을 켜거나 등록된 Finder 서비스를 사용하세요. [파일 관리자에서 압축 풀기](docs/ko-KR/user-guide/extract.md#xdzip-from-the-file-manager)를 참조하세요.
@@ -62,11 +62,13 @@ Microsoft Store는 GitHub와 독립적으로 해당 버전을 게시하고 업�
 
 | 형식 | 탐색, 압축 풀기 및 검사 | 만들기 | 수정 |
 | --- | --- | --- | --- |
-| ZIP 및 ZIPX/XPI/APK/IPA/CBZ 후보 | Store, Deflate, Deflate64, Shrink, Reduce, Implode, DCL Implode, PPMd, Zstandard, BZip2, LZMA, XZ 및 지원되는 ZipCrypto, AES-128/192/256과 분할 프로필 | Store, Deflate, AES-256, 번호를 붙인 볼륨을 사용하는 ZIP | 표의 방식을 사용하는 적격 ZIP/ZIPX 압축 파일 |
+| ZIP 및 ZIPX/XPI/APK/IPA/CBZ 후보 | Store, Deflate, Deflate64, Shrink, Reduce, Implode, DCL Implode, PPMd, Zstandard, BZip2, LZMA, XZ 및 지원되는 ZipCrypto, AES-128/192/256과 분할 프로필 | Store, Deflate, Zstandard, AES-256, 번호를 붙인 볼륨을 사용하는 ZIP | 표의 방식을 사용하는 적격 ZIP/ZIPX 압축 파일 |
 | TAR, TAR.GZ (`.tgz` 포함) | 일반 파일과 폴더. TAR의 GNU PAX 0.0, 0.1, 1.0과 구형 GNU 형식의 희소 항목은 논리 파일 바이트로 읽습니다. Linux와 macOS는 선택한 파일과 디렉터리 내부를 가리키는 TAR 심볼릭 링크를 복원할 수 있습니다. | 지원. TAR는 압축 없이 파일을 묶음 | 조건에 맞는 일반 단일 파일 압축 파일 |
 | GZIP (`.gz`) | 연결된 GZIP 멤버를 포함하는 논리 파일 하나. GZIP에 들어 있는 TAR는 TAR 트리로 표시 | 일반 파일 하나, Deflate 0/1/6/9 | 지원하지 않음 |
-| BZip2, LZMA Alone, Lzip v1 | 스트림과 메모리 한도 내 일반 파일 하나 | 지원하지 않음 | 지원하지 않음 |
-| TAR.BZ2, TAR.LZMA, TAR.LZ | 일반 파일과 폴더 | 지원하지 않음 | 조건을 충족하는 압축 파일 |
+| BZip2 | 스트림과 메모리 한도 내 일반 파일 하나 | 1/6/9 | 지원하지 않음 |
+| LZMA Alone, Lzip v1 | 스트림과 메모리 한도 내 일반 파일 하나 | 지원하지 않음 | 지원하지 않음 |
+| TAR.BZ2 | 일반 파일과 폴더 | 1/6/9 | 조건을 충족하는 압축 파일 |
+| TAR.LZMA, TAR.LZ | 일반 파일과 폴더 | 지원하지 않음 | 조건을 충족하는 압축 파일 |
 | XZ, TAR.XZ (`.txz` 포함) | 선언된 검사, LZMA2, Delta/BCJ 및 연결된 스트림 | LZMA2 레벨 1/6/9, XZ는 일반 파일 하나 | TAR.XZ |
 | LZ4, TAR.LZ4 | 표준 프레임, 독립 또는 연결 블록, 프레임 연결과 선언된 검사 | LZ4 레벨 1/6/9, 일반 LZ4는 일반 파일 하나 | TAR.LZ4 |
 | Zstandard, TAR.ZST (`.tzst` 포함) | 표준 프레임, 허용된 윈도, Huffman/FSE, 반복 오프셋과 선언된 검사 | Zstandard 레벨 1/6/9, 일반 Zstandard는 일반 파일 하나 | TAR.ZST |
@@ -84,7 +86,7 @@ Microsoft Store는 GitHub와 독립적으로 해당 버전을 게시하고 업�
 | [NSIS (`.exe`)](docs/ko-KR/engineering/wim-msi-installer-format-sources.md#xdzip-nsis-and-other-sfx) | 지원되는 NSIS 3 Unicode 설치 프로그램에 포함된 일반 파일을 탐색, 검사 및 추출합니다. | 지원하지 않음 | 지원하지 않음 |
 | ASAR | 저장된 파일과 폴더, 공유 페이로드 범위, 파일 및 블록에 선언된 SHA-256 | 지원하지 않음 | 지원하지 않음 |
 | Z, TAR.Z (`.taz` 포함) | Unix compress LZW, 9–16비트 사전 및 허용된 CLEAR와 정렬 프로필 | 지원하지 않음 | TAR.Z |
-| Brotli, TAR.BR | 일반 RFC 7932 스트림, 10–24비트 윈도, 모든 정적 사전 변환 | 지원하지 않음 | TAR.BR |
+| Brotli, TAR.BR | 일반 RFC 7932 스트림, 10–24비트 윈도, 모든 정적 사전 변환 | 1/6/9 | TAR.BR |
 | AES Crypt (`.aes`) | 버전 0–3, 열기 암호, 암호문 전체의 HMAC 및 버전별 길이 규칙 | 지원하지 않음 | 지원하지 않음 |
 | UU/UUE, XXE | 기존 길이 표기 줄과 허용된 begin-base64 봉투, 여러 멤버 포함 | 지원하지 않음 | 지원하지 않음 |
 | RAR | 이전 형식, RAR5 및 RAR 7 형식 확장. 암호와 솔리드 및 분할 압축 파일 포함 | 지원하지 않음 | 지원하지 않음 |
@@ -94,7 +96,8 @@ Microsoft Store는 GitHub와 독립적으로 해당 버전을 게시하고 업�
 | ZIP SFX | 검증 가능한 ZIP 자동 압축 풀기 파일 | Windows x64, Store/Deflate, `.sfx.exe` | 지원하지 않음 |
 
 - ZIP 읽기는 기존 ZipCrypto와 WinZip AES-128/192/256을 지원합니다. 파일 내용이 암호화되며 파일 이름은 그대로 보입니다. `.zip.001`, PKZIP의 `.z01` 및 관련 이름 규칙으로 된 분할 압축 파일을 읽을 수 있습니다. 만들 때는 번호를 붙인 볼륨을 사용합니다. [암호가 있는 파일 풀기](docs/ko-KR/engineering/password-extraction.md) 및 [분할 압축 파일 열기](docs/ko-KR/engineering/archive-opening.md)를 참조하세요.
-- 독립 BZip2, LZMA Alone 및 Lzip v1은 읽기 전용입니다. LZMA에는 콘텐츠 체크섬이 없으므로 구조, 크기 및 읽기 가능 여부를 검사합니다. 확장자, 항목, 메모리 제한 및 허용 범위는 [단일 파일 스트림 규칙](docs/ko-KR/engineering/single-file-streams.md)을 참조하세요.
+- ZIP의 기본값은 Deflate입니다. 방식 93을 사용하려면 **ZIP (Zstandard)** 또는 `--method zstd`를 선택하세요. 받는 쪽도 이 방식을 지원해야 합니다. ZIP SFX는 Store와 Deflate만 지원합니다.
+- 독립 LZMA Alone 및 Lzip v1은 읽기 전용입니다. LZMA에는 콘텐츠 체크섬이 없으므로 구조, 크기 및 읽기 가능 여부를 검사합니다. 확장자, 항목, 메모리 제한 및 허용 범위는 [단일 파일 스트림 규칙](docs/ko-KR/engineering/single-file-streams.md)을 참조하세요.
 - XZ는 스트림에 선언된 콘텐츠 검사를 수행합니다. None을 선언한 스트림에서는 구조와 읽기 가능 여부를 확인합니다. ZIPX는 표에 나온 ZIP 방식을 읽습니다. 여기에는 무손실 WAV용 WavPack과 모델을 재시작하거나 가지치기하는 PPMd I가 포함됩니다. ZIP/ZIPX 수정 시 유지하는 항목의 압축 데이터와 방식을 보존하고 새 항목에는 Deflate를 사용합니다.
 - 7z를 수정할 때는 유지할 파일과 추가할 파일을 새 압축 파일에 순차적으로 씁니다. 파일당 8 GiB, 작업당 20 GiB까지 처리할 수 있습니다. 같은 암호를 사용하는 지원 대상 AES-256 ZIP(AE-2)과 7z는 편집해도 보호 설정이 유지됩니다. 분할 압축 파일은 읽기 전용입니다. [압축 파일 수정](docs/ko-KR/engineering/archive-transfers.md)을 참조하세요.
 - RAR, CAB, UDF는 읽기 전용입니다. [ISO 만들기](docs/ko-KR/engineering/iso-creation.md)는 일반 파일 및 폴더, 단일 볼륨, 4 GiB 미만의 파일, 구성 요소마다 최대 64 UCS-2 문자인 Joliet 이름을 지원합니다. 부팅 이미지, UDF 또는 Rock Ridge 쓰기 및 이미지 업데이트는 지원하지 않습니다. 이미지를 읽을 때 마운트하거나 실행하지 않습니다. [RAR 규칙](docs/ko-KR/engineering/rar-format-sources.md)과 [형식 백엔드 규칙](docs/ko-KR/engineering/native-codecs.md)을 참조하세요.
@@ -114,7 +117,7 @@ Microsoft Store는 GitHub와 독립적으로 해당 버전을 게시하고 업�
 
 - AES Crypt는 메타데이터를 표시하기 전에 열기 암호가 필요합니다. 모든 암호문 MAC을 검증해야 합니다. 버전 0–2는 끝에 있는 길이의 나머지를 인증하지 않으며, 확장은 별도 권한을 주지 않습니다. [AES Crypt 규칙](docs/ko-KR/engineering/aescrypt-envelopes.md)을 참조하세요.
 
-- Brotli와 TAR.BR 후보를 약한 식별 방식으로 발견하면 전체 내용을 검증해야 하며, 형식에는 체크섬이 없습니다. TAR.BR을 수정하면 표준 비압축 메타 블록을 사용하여 결과가 더 커질 수 있습니다. 공유 사전과 큰 윈도 확장은 허용된 [Brotli 프로필](docs/ko-KR/engineering/brotli-streams.md)에 포함되지 않습니다.
+- Brotli와 TAR.BR 후보를 약한 식별 방식으로 발견하면 전체 내용을 검증해야 하며, 형식에는 체크섬이 없습니다. Brotli는 64 KiB 창, 비압축 메타 블록과 역참조를 사용합니다. 출력이 커질 수 있습니다. 조건에 맞는 TAR.BR은 편집할 수 있습니다. 공유 사전과 큰 윈도 확장은 허용된 [Brotli 프로필](docs/ko-KR/engineering/brotli-streams.md)에 포함되지 않습니다.
 
 <a name="xdzip-command-line"></a>
 

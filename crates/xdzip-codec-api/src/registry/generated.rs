@@ -10,6 +10,8 @@ pub(super) static CREATION_METHODS: &[(&str, u16)] = &[
     ("lzma2", 32),
     ("lz4", 256),
     ("zstd", 93),
+    ("bzip2", 12),
+    ("brotli", 258),
     ("lh5", 259),
     ("iso9660", 260),
 ];
@@ -44,6 +46,7 @@ pub(super) static DESCRIPTORS: &[FormatDescriptor] = &[
         write_methods: &[
             "store",
             "deflate",
+            "zstd",
         ],
         read_encryption: &[
             "zipcrypto",
@@ -219,14 +222,19 @@ pub(super) static DESCRIPTORS: &[FormatDescriptor] = &[
         read_methods: &[
             "bzip2",
         ],
-        write_methods: &[],
+        write_methods: &[
+            "bzip2",
+        ],
         read_encryption: &[],
         write_encryption: &[],
         read_volumes: &[],
         write_volumes: &[],
-        creation_suffixes: &[],
+        creation_suffixes: &[
+            ".bz2",
+            ".bz",
+        ],
         rewrite: false,
-        creation_levels: &[],
+        creation_levels: &[1, 6, 9],
         check_kind: "supported_content",
         extensions: &[
             ".bz2",
@@ -245,14 +253,21 @@ pub(super) static DESCRIPTORS: &[FormatDescriptor] = &[
         read_methods: &[
             "bzip2",
         ],
-        write_methods: &[],
+        write_methods: &[
+            "bzip2",
+        ],
         read_encryption: &[],
         write_encryption: &[],
         read_volumes: &[],
         write_volumes: &[],
-        creation_suffixes: &[],
+        creation_suffixes: &[
+            ".tar.bz2",
+            ".tar.bz",
+            ".tbz",
+            ".tbz2",
+        ],
         rewrite: true,
-        creation_levels: &[],
+        creation_levels: &[1, 6, 9],
         check_kind: "supported_content",
         extensions: &[
             ".tar.bz2",
@@ -656,14 +671,18 @@ pub(super) static DESCRIPTORS: &[FormatDescriptor] = &[
         read_methods: &[
             "brotli",
         ],
-        write_methods: &[],
+        write_methods: &[
+            "brotli",
+        ],
         read_encryption: &[],
         write_encryption: &[],
         read_volumes: &[],
         write_volumes: &[],
-        creation_suffixes: &[],
+        creation_suffixes: &[
+            ".br",
+        ],
         rewrite: false,
-        creation_levels: &[],
+        creation_levels: &[1, 6, 9],
         check_kind: "structure_and_readability",
         extensions: &[
             ".br",
@@ -681,14 +700,18 @@ pub(super) static DESCRIPTORS: &[FormatDescriptor] = &[
         read_methods: &[
             "brotli",
         ],
-        write_methods: &[],
+        write_methods: &[
+            "brotli",
+        ],
         read_encryption: &[],
         write_encryption: &[],
         read_volumes: &[],
         write_volumes: &[],
-        creation_suffixes: &[],
+        creation_suffixes: &[
+            ".tar.br",
+        ],
         rewrite: true,
-        creation_levels: &[],
+        creation_levels: &[1, 6, 9],
         check_kind: "structure_and_readability",
         extensions: &[
             ".tar.br",

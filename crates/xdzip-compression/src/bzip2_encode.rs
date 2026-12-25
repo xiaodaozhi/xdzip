@@ -12,16 +12,28 @@ pub struct Bzip2Writer<W: Write> {
     bits: u8,
     input: Vec<u8>,
     combined_crc: u32,
+    block_size: usize,
 }
 impl<W: Write> Bzip2Writer<W> {
     /// Start a BZh1 stream with bounded 64 KiB input blocks.
-    pub fn new(mut out: W) -> io::Result<Self> {
-        out.write_all(b"BZh1")?;
+    pub fn new(out: W) -> io::Result<Self> {
+        Self::with_level(out, 1)
+    }
+
+    /// Keep the worst-case first RLE expansion (5 bytes per 4) below
+    /// the advertised 100,000 bytes per level, including a full final run.
+    pub fn with_level(mut out: W, level: u8) -> io::Result<Self> {
+        if !matches!(level, 1 | 6 | 9) {
+            return Err(io::ErrorKind::InvalidInput.into());
+        }
+        let block_size = BLOCK * usize::from(level);
+        out.write_all(&[b'B', b'Z', b'h', b'0' + level])?;
         Ok(Self {
             out: BufWriter::new(out),
             pending: 0,
             bits: 0,
-            input: Vec::with_capacity(BLOCK),
+            block_size,
+            input: Vec::with_capacity(block_size),
             combined_crc: 0,
         })
     }
@@ -107,9 +119,9 @@ impl<W: Write> Bzip2Writer<W> {
 
 impl<W: Write> Write for Bzip2Writer<W> {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        let take = bytes.len().min(BLOCK - self.input.len());
+        let take = bytes.len().min(self.block_size - self.input.len());
         self.input.extend_from_slice(&bytes[..take]);
-        if self.input.len() == BLOCK {
+        if self.input.len() == self.block_size {
             self.block()?;
         }
         Ok(take)

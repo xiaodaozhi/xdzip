@@ -43,7 +43,7 @@ Open an archive to browse its folders, search and sort entries, and select what 
 
 - **Content preview:** Selecting one file automatically previews supported plain text, raster images, or static SVG in the visible properties card. macOS also supports HEIC/HEIF. Preview appears after the content is fully read and any checks provided by the format are complete, and it can be canceled. See [preview](docs/engineering/content-preview.md) for formats, sizes, and decoding budgets.
 - **Extract and open:** Choose a destination and name-conflict policy, view progress, and request cancellation. Supported text and images open in built-in windows by default. Choose the opening method per type in Settings. An associated application opens a verified temporary copy.
-- **Create and modify:** Create ZIP, TAR, TAR.GZ, GZIP, XZ, TAR.XZ, LZ4, TAR.LZ4, Zstandard, TAR.ZST, LZH and 7z archives, and ISO9660/Joliet data images. Windows x64 can also create ZIP self-extracting files. Add, replace, move, rename, or delete entries in eligible regular single-file archives. You can also drag files out of the list or drag files in and confirm adding them. See the table below for formats and limits.
+- **Create and modify:** Create ZIP, TAR, TAR.GZ, GZIP, BZip2, TAR.BZ2, Brotli, TAR.BR, XZ, TAR.XZ, LZ4, TAR.LZ4, Zstandard, TAR.ZST, LZH and 7z archives, and ISO9660/Joliet data images. Windows x64 can also create ZIP self-extracting files. Add, replace, move, rename, or delete entries in eligible regular single-file archives. You can also drag files out of the list or drag files in and confirm adding them. See the table below for formats and limits.
 - **Check:** Test an entire archive in the background without writing files. The checks depend on the format. Formats such as TAR, ISO, UDF and Compound File (MSI) provide structure and readability checks without per-file content checksums. See [archive integrity checks](docs/engineering/archive-checking.md).
 - **Multiple archives:** Open archives in new tabs by default or configure them to open in new windows. A login session shares the application process and tray; background tasks remain accessible from the task entry point after browser pages close.
 - **File-manager actions.** Use **Show more options** for the classic Windows 11 menu in installed editions. The Store edition can also appear in the modern menu. On Ubuntu use Files (Nautilus) with the installed extension. On macOS enable the Finder extension in system settings or use the registered Finder Service. See [file-manager extraction](docs/user-guide/extract.md#from-the-file-manager).
@@ -56,11 +56,13 @@ Use the table to check whether xdzip can open, create or edit an archive. “Mod
 
 | Format | Browse, extract, and check | Create | Modify |
 | --- | --- | --- | --- |
-| ZIP and ZIPX/XPI/APK/IPA/CBZ candidates | Store, Deflate, Deflate64, Shrink, Reduce, Implode, DCL Implode, PPMd, Zstandard, BZip2, LZMA, XZ; admitted ZipCrypto, AES-128/192/256 and split profiles | ZIP with Store, Deflate, AES-256 and numbered volumes | Eligible ZIP/ZIPX archives using the listed methods |
+| ZIP and ZIPX/XPI/APK/IPA/CBZ candidates | Store, Deflate, Deflate64, Shrink, Reduce, Implode, DCL Implode, PPMd, Zstandard, BZip2, LZMA, XZ; admitted ZipCrypto, AES-128/192/256 and split profiles | ZIP with Store, Deflate, Zstandard, AES-256 and numbered volumes | Eligible ZIP/ZIPX archives using the listed methods |
 | TAR, TAR.GZ (including `.tgz`) | Regular files and directories. GNU PAX sparse 0.0, 0.1 and 1.0, and old GNU sparse TAR entries are read as logical file bytes. POSIX TAR symbolic links can be restored on Linux and macOS when their targets resolve inside the selected files and directories. | Supported; TAR only packs files | Eligible regular single-file archives |
 | GZIP (`.gz`) | One logical file, including concatenated GZIP members. TAR inside GZIP exposes a TAR tree. | One regular file, Deflate 0/1/6/9 | Not supported |
-| BZip2, LZMA Alone, Lzip v1 | One regular file, within stream and memory limits | Not supported | Not supported |
-| TAR.BZ2, TAR.LZMA, TAR.LZ | Regular files and directories | Not supported | Eligible archives |
+| BZip2 | One regular file, within stream and memory limits | 1/6/9 | Not supported |
+| LZMA Alone, Lzip v1 | One regular file, within stream and memory limits | Not supported | Not supported |
+| TAR.BZ2 | Regular files and directories | 1/6/9 | Eligible archives |
+| TAR.LZMA, TAR.LZ | Regular files and directories | Not supported | Eligible archives |
 | XZ, TAR.XZ (including `.txz`) | Declared checks, LZMA2, Delta/BCJ and concatenated streams | LZMA2 levels 1/6/9, XZ with one regular file | TAR.XZ |
 | LZ4, TAR.LZ4 | Standard frames, independent/linked blocks, concatenation and declared checks | LZ4 levels 1/6/9, ordinary LZ4 with one regular file | TAR.LZ4 |
 | Zstandard, TAR.ZST (including `.tzst`) | Standard frames, admitted windows, Huffman/FSE, repeat offsets and declared checks | Zstandard levels 1/6/9, ordinary Zstandard with one regular file | TAR.ZST |
@@ -78,7 +80,7 @@ Use the table to check whether xdzip can open, create or edit an archive. “Mod
 | [NSIS (`.exe`)](docs/engineering/wim-msi-installer-format-sources.md#nsis-and-other-sfx) | Browse, check and extract ordinary files from supported NSIS 3 Unicode installers. | Not supported | Not supported |
 | ASAR | Stored files/directories, shared payload ranges and declared file/block SHA-256 | Not supported | Not supported |
 | Z, TAR.Z (including `.taz`) | Unix compress LZW, 9–16-bit dictionaries and admitted CLEAR/alignment profiles | Not supported | TAR.Z |
-| Brotli, TAR.BR | Ordinary RFC 7932 streams, 10–24-bit windows and all static dictionary transforms | Not supported | TAR.BR |
+| Brotli, TAR.BR | Ordinary RFC 7932 streams, 10–24-bit windows and all static dictionary transforms | 1/6/9 | TAR.BR |
 | AES Crypt (`.aes`) | Versions 0–3, opening password, full ciphertext HMAC and version-specific length rules | Not supported | Not supported |
 | UU/UUE, XXE | Traditional counted lines and admitted begin-base64 envelopes, including multiple members | Not supported | Not supported |
 | RAR | Legacy, RAR5, and RAR 7 format extensions, including passwords, solid and split archives | Not supported | Not supported |
@@ -88,7 +90,8 @@ Use the table to check whether xdzip can open, create or edit an archive. “Mod
 | ZIP SFX | Validated ZIP self-extracting archives | Windows x64, Store/Deflate, `.sfx.exe` | Not supported |
 
 - ZIP reading supports traditional ZipCrypto and WinZip AES-128/192/256. ZIP encryption protects content, and filenames remain visible. Split archives can be read using `.zip.001`, PKZIP `.z01`, and related naming conventions; creation uses numbered volumes. See [password extraction](docs/engineering/password-extraction.md) and [opening split archives](docs/engineering/archive-opening.md).
-- Standalone BZip2, LZMA Alone and Lzip v1 are read-only. LZMA has no content checksum; testing establishes structure, sizes and readability. See the [stream contract](docs/engineering/single-file-streams.md) for suffixes, members, memory limits and admission.
+- ZIP defaults to Deflate. Select **ZIP (Zstandard)** or use `--method zstd` for method 93. The recipient needs a compatible reader. ZIP SFX supports Store and Deflate only.
+- Standalone LZMA Alone and Lzip v1 are read-only. LZMA has no content checksum; testing establishes structure, sizes and readability. See the [stream contract](docs/engineering/single-file-streams.md) for suffixes, members, memory limits and admission.
 - XZ verifies each declared content check; streams declaring None provide structure/readability checks only. ZIPX reads the listed ZIP methods, including WavPack for lossless WAV and PPMd I with restart or cut-off restoration. Edits retain the compressed data and method of kept ZIP/ZIPX records. New entries use Deflate.
 - Modifying a 7z archive streams retained and added files into a new archive. The limits are 8 GiB per file and 20 GiB per task. Eligible AES-256 ZIP (AE-2) and 7z archives using one password retain their protection during edits. Split archives remain read-only. See [archive modification](docs/engineering/archive-transfers.md).
 - RAR, CAB and UDF are read-only. [ISO creation](docs/engineering/iso-creation.md) supports ordinary files and directories, single volume, files smaller than 4 GiB and Joliet names of at most 64 UCS-2 characters per component. No boot images, UDF or Rock Ridge writing or image updates are provided. Reading an image never mounts or executes it. See the [RAR contract](docs/engineering/rar-format-sources.md) and [format backend contract](docs/engineering/native-codecs.md).
@@ -108,7 +111,7 @@ Use the table to check whether xdzip can open, create or edit an archive. “Mod
 
 - AES Crypt requires an opening password before metadata is published. All ciphertext MACs must pass; versions 0–2 leave the final length modulo unauthenticated, and extensions grant no authority. See the [AES Crypt contract](docs/engineering/aescrypt-envelopes.md).
 
-- Brotli and TAR.BR require complete content validation during weak discovery and have no checksum. TAR.BR edits write standard stored meta-blocks, so the resulting archive can be larger. Shared dictionaries and large-window extensions are outside the admitted [Brotli profile](docs/engineering/brotli-streams.md).
+- Brotli and TAR.BR require complete content validation during weak discovery and have no checksum. The Brotli writer uses a 64 KiB window, uncompressed meta-blocks and backward references. Output can grow. Eligible TAR.BR archives can be edited. Shared dictionaries and large-window extensions are outside the admitted [Brotli profile](docs/engineering/brotli-streams.md).
 
 ## Command line
 

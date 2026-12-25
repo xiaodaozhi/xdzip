@@ -123,6 +123,10 @@ pub fn command(chinese: bool) -> Command {
 
 fn output_options(command: Command) -> Command {
     command
+        .arg(value(
+            "method",
+            "压缩方法，例如 ZIP 的 zstd / Compression method, e.g. zstd for ZIP",
+        ))
         .arg(
             value("level", "压缩级别 / Compression level")
                 .value_parser(["store", "fast", "normal", "best"])

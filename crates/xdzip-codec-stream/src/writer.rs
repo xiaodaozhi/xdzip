@@ -1,11 +1,11 @@
 //! Host-owned single-file writer dispatch, with explicit completion only.
 use crate::controlled::Filter;
-use crate::legacy_writer::{BrotliStoreWriter, CompressWriter, LzipWriter};
+use crate::legacy_writer::{CompressWriter, LzipWriter};
 use crate::lz4::Lz4Writer;
 use crate::xz::XzWriter;
 use crate::zstd::ZstdWriter;
 use std::io::{self, Write};
-use xdzip_compression::{Bzip2Writer, GzipWriter, Lzma1Writer};
+use xdzip_compression::{BrotliWriter, Bzip2Writer, GzipWriter, Lzma1Writer};
 /// Shared outer-frame writer. The caller retains host authority and explicit completion.
 pub enum FrameWriter<W: Write> {
     /// GZIP framing.
@@ -24,8 +24,8 @@ pub enum FrameWriter<W: Write> {
     Lzip(Box<LzipWriter<W>>),
     /// Unix compress in block mode.
     Compress(Box<CompressWriter<W>>),
-    /// Brotli stream carrying uncompressed meta-blocks.
-    Brotli(BrotliStoreWriter<W>),
+    /// Ordinary Brotli with bounded backward references.
+    Brotli(BrotliWriter<W>),
 }
 impl<W: Write> FrameWriter<W> {
     /// Admit only implemented outer-frame writers and their actual levels.
@@ -41,7 +41,9 @@ impl<W: Write> FrameWriter<W> {
             Filter::Zstd => ZstdWriter::new(output, level, 128 << 20)
                 .map(Box::new)
                 .map(Self::Zstd),
-            Filter::Bzip2 => Bzip2Writer::new(output).map(Box::new).map(Self::Bzip2),
+            Filter::Bzip2 => Bzip2Writer::with_level(output, level)
+                .map(Box::new)
+                .map(Self::Bzip2),
             Filter::Lzma => {
                 let mut output = output;
                 output.write_all(&Lzma1Writer::<W>::PROPERTIES)?;
@@ -52,7 +54,7 @@ impl<W: Write> FrameWriter<W> {
             Filter::Compress => CompressWriter::new(output)
                 .map(Box::new)
                 .map(Self::Compress),
-            Filter::Brotli => Ok(Self::Brotli(BrotliStoreWriter::new(output))),
+            Filter::Brotli => BrotliWriter::new(output, level).map(Self::Brotli),
             Filter::Identity => Err(io::ErrorKind::Unsupported.into()),
         }
     }
@@ -96,6 +98,27 @@ impl<W: Write> Write for FrameWriter<W> {
             Self::Lzip(writer) => writer.flush(),
             Self::Lzma(writer) => writer.flush(),
             Self::Bzip2(writer) => writer.flush(),
+        }
+    }
+}
+
+#[test]
+fn single_and_tar_frame_writers_propagate_short_output_and_finish_errors() {
+    for filter in [Filter::Bzip2, Filter::Brotli] {
+        for level in [1, 6, 9] {
+            let mut frame = Vec::new();
+            let mut writer = FrameWriter::new(&mut frame, filter, level).unwrap();
+            writer.write_all(&[42; 4096]).unwrap();
+            writer.finish().unwrap();
+            assert!(frame.len() < 4096);
+            for limit in [1, frame.len() - 1] {
+                let result =
+                    FrameWriter::new(&mut frame[..limit], filter, level).and_then(|mut writer| {
+                        writer.write_all(&[42; 4096])?;
+                        writer.finish()
+                    });
+                assert_eq!(result.unwrap_err().kind(), io::ErrorKind::WriteZero);
+            }
         }
     }
 }

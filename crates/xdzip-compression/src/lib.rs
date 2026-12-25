@@ -45,7 +45,7 @@ pub mod zstd;
 pub use arc::{ArcReader, arc_memory_required};
 pub use arj::{ArjReader, arj_memory_required};
 pub use azo::AzoReader;
-pub use brotli::{BrotliReader, brotli_memory_required};
+pub use brotli::{BrotliReader, BrotliWriter, brotli_memory_required};
 pub use byte_filter::{ByteFilter, ByteFilterKind};
 pub use bzip2::{Bzip2Reader, bzip2_memory_required};
 pub use bzip2_encode::Bzip2Writer;

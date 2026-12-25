@@ -27,6 +27,11 @@ xdzip create backup.7z docs/ --level normal
 xdzip create data.iso docs/
 xdzip create portable.sfx.exe docs/ --level normal
 xdzip create private.zip docs/ --encrypt --password-stdin
+xdzip create project.zip docs --method zstd --level best
+xdzip create notes.txt.bz2 notes.txt
+xdzip create docs.tar.bz2 docs
+xdzip create notes.txt.br notes.txt
+xdzip create docs.tar.br docs
 xdzip add backup.zip notes.txt --into docs
 xdzip add protected.7z notes.txt --password-stdin
 xdzip test backup.zip
@@ -78,6 +83,8 @@ WinZip AES 항목에서 method는 ZIP 헤더의 방식 ID이며 effective_method
 extract의 기본 대상은 현재 디렉터리입니다. `-C`가 없는 디렉터리를 지정하면 무조건 재귀 생성하지 않고 가장 가까운 기존 안전 부모부터 구성 요소별로 권한을 얻습니다. 대상, 원본 ID, 링크, Unicode·대소문자 충돌, 준비, 검증과 확정은 계속 [안전한 압축 풀기](zip-safe-extraction.md)와 [파일 이름 인코딩](filename-encoding.md)을 따릅니다. 압축 풀기에서 이름 충돌 시 기본적으로 이름을 바꾸며 `--conflict ask|skip|rename|overwrite`로 명시적으로 선택합니다. `--allow-high-ratio`는 높은 압축률만 확인하며 강제 리소스 한도를 제거하지 않습니다.
 
 `create`는 출력 [접미사](format-registry.md)에서 프로필을 선택하며 대상 부모 디렉터리가 존재해야 합니다. `--level store|fast|normal|best`는 선택한 프로필에 맞는지 검증합니다. 일반 TAR과 ISO에는 수준을 생략하거나 `store`를 선택합니다. LHA(`.lzh` 또는 `.lha`)는 `fast`, `normal`, `best`에 LH5 수준 1, 6, 9를 사용합니다. ZIP과 7z는 `--encrypt`와 `--volume-size`를 지원하며 7z는 프로필에 따라 `--encrypt-names`와 `--solid`도 지원합니다. 분할 크기는 양의 정수 바이트 또는 `KiB`, `MiB`, `GiB` 접미사를 받습니다. 선택 프로필이 지원하지 않는 인수는 쓰기 전에 실패합니다.
+
+ZIP의 기본값은 Deflate입니다. 방식 93을 사용하려면 **ZIP (Zstandard)** 또는 `--method zstd`를 선택하세요. 받는 쪽도 이 방식을 지원해야 합니다. ZIP SFX는 Store와 Deflate만 지원합니다.
 
 [제외 규칙](zip-creation.md)마다 `--exclude`를 사용하고 셸 확장을 막으려면 따옴표로 감싸세요. 잘못된 규칙은 `invalid_exclusion`을 반환합니다.
 

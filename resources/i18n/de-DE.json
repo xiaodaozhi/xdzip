@@ -1089,6 +1089,7 @@
     "update.archive": "Zielarchiv",
     "create.sevenZipVolumes": "Schreibt .7z.001 und die folgenden Teile. Vorhandene Teile lassen sich nur gemeinsam umbenennen.",
     "create.singleFileStream": "%1 komprimiert eine einzelne reguläre Datei. Ordner, Teilarchive und Passwörter sind nicht verfügbar.",
+    "create.zipZstd": "Zum Entpacken dieser ZIP-Datei muss das Programm Zstandard unterstützen.",
     "create.compressionMethod": "Verwendet %1-Komprimierung. Teilarchive und Passwörter sind nicht verfügbar.",
     "integrity.declaredCheckNote": "Prüft die deklarierten Prüfsummen jedes Datenstroms. Ohne Inhaltsprüfsumme werden Struktur und Lesbarkeit geprüft.",
     "create.sevenZipMethod": "Stufe 0 speichert Dateien ohne Komprimierung. Andere Stufen verwenden LZMA2.",

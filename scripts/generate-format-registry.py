@@ -206,6 +206,14 @@ def render(spec):
                     methodIds=[spec['creation_methods'][name] for name in item['write_methods']],
                     levels=item['creation_levels'], encryption=item['write_encryption'],
                     volumes=item['write_volumes']) for item in formats if item['creation_suffixes']]
+    # Keep stored presets and the SFX wrapper on the original ZIP profile.
+    # The Zstandard choice uses the same extension with a distinct preset id.
+    zip_choice = next(item for item in choices if item['id'] == 'zip')
+    if 'zstd' in zip_choice['methods']:
+        choices.append(dict(zip_choice, id='zip-zstd', label='ZIP (Zstandard)',
+                            methods=['zstd'], methodIds=[spec['creation_methods']['zstd']]))
+        zip_choice['methods'] = [m for m in zip_choice['methods'] if m != 'zstd']
+        zip_choice['methodIds'] = [spec['creation_methods'][m] for m in zip_choice['methods']]
     for wrapper in spec['creation_wrappers']:
         choice = next(item for item in choices if item['id'] == wrapper['format']).copy()
         choice.update(id=wrapper['id'], label=wrapper['label'], suffix=wrapper['suffix'],

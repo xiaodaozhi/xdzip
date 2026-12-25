@@ -118,39 +118,3 @@ impl<W: Write> Write for CompressWriter<W> {
         self.output.flush()
     }
 }
-
-pub struct BrotliStoreWriter<W> {
-    output: W,
-    started: bool,
-}
-impl<W: Write> BrotliStoreWriter<W> {
-    pub(crate) fn new(output: W) -> Self {
-        Self {
-            output,
-            started: false,
-        }
-    }
-    pub(crate) fn finish(mut self) -> io::Result<()> {
-        // With WBITS=16, its zero window bit is needed only for empty streams.
-        self.output
-            .write_all(&[if self.started { 0b11 } else { 0b110 }])
-    }
-}
-impl<W: Write> Write for BrotliStoreWriter<W> {
-    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        let count = bytes.len().min(65536);
-        if count == 0 {
-            return Ok(0);
-        }
-        // RFC 7932 §9.2. Non-final block, four MLEN nibbles, then ISUNCOMPRESSED.
-        let shift = if self.started { 3 } else { 4 };
-        let header = (((count as u32 - 1) + (1 << 16)) << shift).to_le_bytes();
-        self.output.write_all(&header[..3])?;
-        self.output.write_all(&bytes[..count])?;
-        self.started = true;
-        Ok(count)
-    }
-    fn flush(&mut self) -> io::Result<()> {
-        self.output.flush()
-    }
-}

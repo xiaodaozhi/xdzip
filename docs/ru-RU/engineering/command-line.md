@@ -27,6 +27,11 @@ xdzip create backup.7z docs/ --level normal
 xdzip create data.iso docs/
 xdzip create portable.sfx.exe docs/ --level normal
 xdzip create private.zip docs/ --encrypt --password-stdin
+xdzip create project.zip docs --method zstd --level best
+xdzip create notes.txt.bz2 notes.txt
+xdzip create docs.tar.bz2 docs
+xdzip create notes.txt.br notes.txt
+xdzip create docs.tar.br docs
 xdzip add backup.zip notes.txt --into docs
 xdzip add protected.7z notes.txt --password-stdin
 xdzip test backup.zip
@@ -78,6 +83,8 @@ xdzip gui archive.zip
 По умолчанию extract использует текущий каталог. Если `-C` указывает на отсутствующий каталог, разрешение получают по компонентам от ближайшего безопасного существующего родителя, а не безусловно создают каталоги рекурсивно. Назначение, идентичность источника, ссылки, коллизии Unicode и регистра, подготовка, проверка и фиксация по-прежнему следуют [безопасному извлечению](zip-safe-extraction.md) и [кодировке имён](filename-encoding.md). При извлечении конфликтующие файлы по умолчанию переименовываются. `--conflict ask|skip|rename|overwrite` явно выбирает её. `--allow-high-ratio` подтверждает только высокую степень сжатия и не отменяет жёсткие ограничения ресурсов.
 
 `create` выбирает профиль по [суффиксу](format-registry.md) результата и требует существующего родительского каталога. `--level store|fast|normal|best` проверяется для выбранного профиля. Для обычного TAR и ISO опустите уровень или выберите `store`. LHA (`.lzh` или `.lha`) использует уровни LH5 1, 6 и 9 для `fast`, `normal` и `best`. ZIP и 7z поддерживают `--encrypt` и `--volume-size`; 7z также поддерживает `--encrypt-names` и `--solid` согласно своему профилю. Размер тома задаётся положительным целым числом байтов или с суффиксами `KiB`, `MiB` и `GiB`. Неподдерживаемые выбранным профилем аргументы отклоняются до записи.
+
+По умолчанию ZIP использует Deflate. Для метода 93 выберите **ZIP (Zstandard)** или `--method zstd`. Получателю нужна совместимая программа. ZIP SFX поддерживает только Store и Deflate.
 
 Для каждого [правила исключения](zip-creation.md) укажите `--exclude`. Заключайте шаблоны в кавычки, чтобы их не раскрывала оболочка. Неверное правило возвращает `invalid_exclusion`.
 

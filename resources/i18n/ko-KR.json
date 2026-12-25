@@ -1078,6 +1078,7 @@
     "update.archive": "대상 압축 파일",
     "create.sevenZipVolumes": ".7z.001과 후속 볼륨을 씁니다. 기존 볼륨의 이름은 한꺼번에만 바꿀 수 있습니다.",
     "create.singleFileStream": "%1은 일반 파일 하나를 압축합니다. 폴더, 분할 볼륨, 암호는 사용할 수 없습니다.",
+    "create.zipZstd": "이 ZIP을 풀려면 Zstandard를 지원하는 도구가 필요합니다.",
     "create.compressionMethod": "%1 압축을 사용합니다. 분할 볼륨과 암호는 사용할 수 없습니다.",
     "integrity.declaredCheckNote": "각 스트림에 선언된 체크섬을 검증합니다. 내용 체크섬이 없는 스트림에서는 구조와 읽기 가능 여부를 확인합니다.",
     "create.sevenZipMethod": "레벨 0은 압축하지 않고 저장합니다. 나머지 레벨은 LZMA2를 사용합니다.",

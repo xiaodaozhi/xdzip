@@ -111,6 +111,44 @@ var creationFormats = [
         "volumes": []
     },
     {
+        "id": "bzip2",
+        "label": "BZip2",
+        "suffix": ".bz2",
+        "container": "single-file",
+        "methods": [
+            "bzip2"
+        ],
+        "methodIds": [
+            12
+        ],
+        "levels": [
+            1,
+            6,
+            9
+        ],
+        "encryption": [],
+        "volumes": []
+    },
+    {
+        "id": "tar-bzip2",
+        "label": "TAR.BZ2",
+        "suffix": ".tar.bz2",
+        "container": "tar",
+        "methods": [
+            "bzip2"
+        ],
+        "methodIds": [
+            12
+        ],
+        "levels": [
+            1,
+            6,
+            9
+        ],
+        "encryption": [],
+        "volumes": []
+    },
+    {
         "id": "xz",
         "label": "XZ",
         "suffix": ".xz",
@@ -225,6 +263,44 @@ var creationFormats = [
         "volumes": []
     },
     {
+        "id": "brotli",
+        "label": "Brotli",
+        "suffix": ".br",
+        "container": "single-file",
+        "methods": [
+            "brotli"
+        ],
+        "methodIds": [
+            258
+        ],
+        "levels": [
+            1,
+            6,
+            9
+        ],
+        "encryption": [],
+        "volumes": []
+    },
+    {
+        "id": "tar-brotli",
+        "label": "TAR.BR",
+        "suffix": ".tar.br",
+        "container": "tar",
+        "methods": [
+            "brotli"
+        ],
+        "methodIds": [
+            258
+        ],
+        "levels": [
+            1,
+            6,
+            9
+        ],
+        "encryption": [],
+        "volumes": []
+    },
+    {
         "id": "lzh",
         "label": "LZH",
         "suffix": ".lzh",
@@ -259,6 +335,29 @@ var creationFormats = [
         ],
         "encryption": [],
         "volumes": []
+    },
+    {
+        "id": "zip-zstd",
+        "label": "ZIP (Zstandard)",
+        "suffix": ".zip",
+        "container": "zip",
+        "methods": [
+            "zstd"
+        ],
+        "methodIds": [
+            93
+        ],
+        "levels": [
+            1,
+            6,
+            9
+        ],
+        "encryption": [
+            "winzip-aes256"
+        ],
+        "volumes": [
+            "numbered"
+        ]
     },
     {
         "id": "zip-sfx",

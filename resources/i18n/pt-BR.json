@@ -1100,6 +1100,7 @@
     "update.archive": "Arquivo compactado de destino",
     "create.sevenZipVolumes": "Grava .7z.001 e os volumes seguintes. Os volumes existentes só podem ser renomeados em conjunto.",
     "create.singleFileStream": "%1 compacta um único arquivo comum. Pastas, volumes e senhas são incompatíveis.",
+    "create.zipZstd": "Para extrair este ZIP, use uma ferramenta compatível com Zstandard.",
     "create.compressionMethod": "Usa a compactação %1. Volumes e senhas são incompatíveis.",
     "integrity.declaredCheckNote": "Valida as somas de verificação declaradas de cada fluxo. Nos fluxos sem soma de conteúdo, verifica a estrutura e a legibilidade.",
     "create.sevenZipMethod": "O nível 0 armazena arquivos sem compactar. Os outros níveis usam LZMA2.",

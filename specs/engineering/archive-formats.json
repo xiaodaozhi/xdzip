@@ -1,13 +1,13 @@
 {
   "schema_version": 1,
   "creation_wrappers": [{"id": "zip-sfx", "format": "zip", "label": "ZIP SFX", "suffix": ".sfx.exe", "platforms": ["windows"]}],
-  "creation_methods": {"store": 0, "copy": 0, "deflate": 8, "lzma2": 32, "lz4": 256, "zstd": 93, "lh5": 259, "iso9660": 260},
+  "creation_methods": {"store": 0, "copy": 0, "deflate": 8, "lzma2": 32, "lz4": 256, "zstd": 93, "bzip2": 12, "brotli": 258, "lh5": 259, "iso9660": 260},
   "formats": [
     {
       "id": "zip", "rust_variant": "Zip", "label": "ZIP", "container": "zip", "filters": [], "worker_id": null,
       "check_kind": "supported_content",
       "creation_levels": [1, 6, 9],
-      "read_methods": ["store", "shrink", "reduce", "implode", "dcl-implode", "deflate", "deflate64", "bzip2", "lzma", "zstd", "mp3", "xz", "jpeg", "wavpack", "ppmd"], "write_methods": ["store", "deflate"], "rewrite": true,
+      "read_methods": ["store", "shrink", "reduce", "implode", "dcl-implode", "deflate", "deflate64", "bzip2", "lzma", "zstd", "mp3", "xz", "jpeg", "wavpack", "ppmd"], "write_methods": ["store", "deflate", "zstd"], "rewrite": true,
       "read_encryption": ["zipcrypto", "winzip-aes128", "winzip-aes192", "winzip-aes256"], "write_encryption": ["winzip-aes256"], "read_volumes": ["numbered", "pkzip"], "write_volumes": ["numbered"],
       "creation_suffixes": [".zip", ".sfx.exe"], "shell_mime_types": ["application/zip", "application/x-xpinstall", "application/vnd.android.package-archive", "application/vnd.comicbook+zip", "application/x-cbz"],
       "extensions": [
@@ -68,10 +68,10 @@
     {
       "id": "bzip2", "rust_variant": "Bzip2", "label": "BZip2", "container": "single-file", "filters": ["bzip2"], "worker_id": null,
       "check_kind": "supported_content",
-      "creation_levels": [],
-      "read_methods": ["bzip2"], "write_methods": [], "rewrite": false,
+      "creation_levels": [1, 6, 9],
+      "read_methods": ["bzip2"], "write_methods": ["bzip2"], "rewrite": false,
       "read_encryption": [], "write_encryption": [], "read_volumes": [], "write_volumes": [],
-      "creation_suffixes": [], "shell_mime_types": ["application/x-bzip2", "application/x-bzip", "application/bzip2"],
+      "creation_suffixes": [".bz2", ".bz"], "shell_mime_types": ["application/x-bzip2", "application/x-bzip", "application/bzip2"],
       "extensions": [
         {"suffix": ".bz2", "drop": true, "shell": true, "windows_icon": "bz2", "macos_icon": "bz2"},
         {"suffix": ".bz", "drop": true, "shell": true, "windows_icon": "bz2", "macos_icon": "bz2"}
@@ -80,10 +80,10 @@
     {
       "id": "tar-bzip2", "rust_variant": "TarBzip2", "label": "TAR.BZ2", "container": "tar", "filters": ["bzip2"], "worker_id": null,
       "check_kind": "supported_content",
-      "creation_levels": [],
-      "read_methods": ["bzip2"], "write_methods": [], "rewrite": true,
+      "creation_levels": [1, 6, 9],
+      "read_methods": ["bzip2"], "write_methods": ["bzip2"], "rewrite": true,
       "read_encryption": [], "write_encryption": [], "read_volumes": [], "write_volumes": [],
-      "creation_suffixes": [], "shell_mime_types": ["application/x-bzip2-compressed-tar", "application/x-bzip-compressed-tar"],
+      "creation_suffixes": [".tar.bz2", ".tar.bz", ".tbz", ".tbz2"], "shell_mime_types": ["application/x-bzip2-compressed-tar", "application/x-bzip-compressed-tar"],
       "extensions": [
         {"suffix": ".tar.bz2", "drop": true, "shell": true, "windows_icon": null, "macos_icon": "tar-bz2"},
         {"suffix": ".tar.bz", "drop": true, "shell": true, "windows_icon": null, "macos_icon": "tar-bz2"},
@@ -312,10 +312,10 @@
     {
       "id": "brotli", "rust_variant": "Brotli", "label": "Brotli", "container": "single-file", "filters": ["brotli"], "worker_id": null,
       "check_kind": "structure_and_readability",
-      "creation_levels": [],
-      "read_methods": ["brotli"], "write_methods": [], "rewrite": false,
+      "creation_levels": [1, 6, 9],
+      "read_methods": ["brotli"], "write_methods": ["brotli"], "rewrite": false,
       "read_encryption": [], "write_encryption": [], "read_volumes": [], "write_volumes": [],
-      "creation_suffixes": [], "shell_mime_types": ["application/x-brotli"],
+      "creation_suffixes": [".br"], "shell_mime_types": ["application/x-brotli"],
       "extensions": [
         {"suffix": ".br", "drop": true, "shell": true, "windows_icon": "br", "macos_icon": "br"}
       ]
@@ -323,10 +323,10 @@
     {
       "id": "tar-brotli", "rust_variant": "TarBrotli", "label": "TAR.BR", "container": "tar", "filters": ["brotli"], "worker_id": null,
       "check_kind": "structure_and_readability",
-      "creation_levels": [],
-      "read_methods": ["brotli"], "write_methods": [], "rewrite": true,
+      "creation_levels": [1, 6, 9],
+      "read_methods": ["brotli"], "write_methods": ["brotli"], "rewrite": true,
       "read_encryption": [], "write_encryption": [], "read_volumes": [], "write_volumes": [],
-      "creation_suffixes": [], "shell_mime_types": [],
+      "creation_suffixes": [".tar.br"], "shell_mime_types": [],
       "extensions": [
         {"suffix": ".tar.br", "drop": true, "shell": true, "windows_icon": null, "macos_icon": null}
       ]

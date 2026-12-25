@@ -27,6 +27,11 @@ xdzip create backup.7z docs/ --level normal
 xdzip create data.iso docs/
 xdzip create portable.sfx.exe docs/ --level normal
 xdzip create private.zip docs/ --encrypt --password-stdin
+xdzip create project.zip docs --method zstd --level best
+xdzip create notes.txt.bz2 notes.txt
+xdzip create docs.tar.bz2 docs
+xdzip create notes.txt.br notes.txt
+xdzip create docs.tar.br docs
 xdzip add backup.zip notes.txt --into docs
 xdzip add protected.7z notes.txt --password-stdin
 xdzip test backup.zip
@@ -78,6 +83,8 @@ Fortschritt, Fehler und interaktive Fragen gehen an stderr. JSON-Aufrufe, Aufruf
 extract verwendet standardmäßig das aktuelle Verzeichnis. Bezeichnet `-C` ein fehlendes Verzeichnis, wird die Berechtigung komponentenweise vom nächsten vorhandenen sicheren Elternverzeichnis eingeholt, statt Verzeichnisse bedingungslos rekursiv anzulegen. Ziel, Quellidentität, Links, Unicode-/Großschreibungskollisionen, Vorbereitung, Prüfung und Commit folgen weiterhin [sicherer Extraktion](zip-safe-extraction.md) und [Dateinamenkodierung](filename-encoding.md). Beim Extrahieren werden Dateien bei Konflikten standardmäßig umbenannt. `--conflict ask|skip|rename|overwrite` wählt die Richtlinie ausdrücklich. `--allow-high-ratio` bestätigt nur das hohe Kompressionsverhältnis und hebt harte Ressourcengrenzen nicht auf.
 
 `create` wählt das Profil anhand der Ausgabe-[Endung](format-registry.md) und verlangt ein vorhandenes Elternverzeichnis. `--level store|fast|normal|best` wird gegen das gewählte Profil geprüft. Für einfaches TAR und ISO die Stufe weglassen oder `store` wählen. LHA (`.lzh` oder `.lha`) verwendet LH5-Stufen 1, 6 und 9 für `fast`, `normal` und `best`. ZIP und 7z unterstützen `--encrypt` und `--volume-size`; 7z unterstützt profilabhängig auch `--encrypt-names` und `--solid`. Volumegrößen akzeptieren positive ganzzahlige Bytes oder die Endungen `KiB`, `MiB` und `GiB`. Vom Profil nicht unterstützte Argumente schlagen vor dem Schreiben fehl.
+
+ZIP verwendet standardmäßig Deflate. **ZIP (Zstandard)** oder `--method zstd` wählt Methode 93. Das Entpackprogramm muss sie unterstützen. ZIP SFX unterstützt nur Store und Deflate.
 
 Verwenden Sie `--exclude` für jede [Ausschlussregel](zip-creation.md). Schützen Sie Muster mit Anführungszeichen vor der Shell-Erweiterung. Ungültige Regeln ergeben `invalid_exclusion`.
 

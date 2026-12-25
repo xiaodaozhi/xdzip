@@ -251,7 +251,6 @@ mod tests {
             assert_eq!(declaration.rewrite, format == Format::TarZstd);
             assert_eq!(declaration.worker_id, None);
         }
-        assert_eq!(Format::Zip.descriptor().creation_method(93), None);
         for format in [Format::Xz, Format::TarXz] {
             assert_eq!(format.descriptor().creation_method(32), Some("lzma2"));
             assert_eq!(format.descriptor().creation_method(0), None);
@@ -265,27 +264,34 @@ mod tests {
             Format::Compound,
             Format::Udf,
             Format::Pea,
-            Format::Bzip2,
             Format::Lzma,
             Format::Lzip,
             Format::Compress,
-            Format::Brotli,
         ] {
             assert!(format.descriptor().write_methods.is_empty());
             assert!(!format.descriptor().rewrite);
         }
-        for format in [
-            Format::TarBzip2,
-            Format::TarLzma,
-            Format::TarLzip,
-            Format::TarCompress,
-            Format::TarBrotli,
-        ] {
+        for format in [Format::TarLzma, Format::TarLzip, Format::TarCompress] {
             let declaration = format.descriptor();
             assert!(declaration.rewrite);
             assert!(declaration.write_methods.is_empty());
             assert!(declaration.creation_suffixes.is_empty());
         }
+        for (single, tar, method) in [
+            (Format::Bzip2, Format::TarBzip2, 12),
+            (Format::Brotli, Format::TarBrotli, 258),
+        ] {
+            for format in [single, tar] {
+                let declaration = format.descriptor();
+                assert_eq!(
+                    declaration.creation_method(method),
+                    Some(single.descriptor().id)
+                );
+                assert_eq!(declaration.creation_levels, [1, 6, 9]);
+                assert_eq!(declaration.rewrite, format == tar);
+            }
+        }
+        assert_eq!(Format::Zip.descriptor().creation_method(93), Some("zstd"));
         let iso = Format::Iso.descriptor();
         assert_eq!(iso.creation_method(260), Some("iso9660"));
         assert_eq!(iso.creation_levels, [0]);

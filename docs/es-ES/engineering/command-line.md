@@ -27,6 +27,11 @@ xdzip create backup.7z docs/ --level normal
 xdzip create data.iso docs/
 xdzip create portable.sfx.exe docs/ --level normal
 xdzip create private.zip docs/ --encrypt --password-stdin
+xdzip create project.zip docs --method zstd --level best
+xdzip create notes.txt.bz2 notes.txt
+xdzip create docs.tar.bz2 docs
+xdzip create notes.txt.br notes.txt
+xdzip create docs.tar.br docs
 xdzip add backup.zip notes.txt --into docs
 xdzip add protected.7z notes.txt --password-stdin
 xdzip test backup.zip
@@ -78,6 +83,8 @@ El progreso, los errores y las preguntas interactivas van a stderr. Las llamadas
 extract usa por defecto el directorio actual. Si `-C` indica un directorio inexistente, obtiene autorización componente por componente desde el padre seguro existente más cercano, en vez de crear directorios recursivamente sin condiciones. Destino, identidad de origen, enlaces, colisiones Unicode o de mayúsculas, preparación, verificación y confirmación siguen la [extracción segura](zip-safe-extraction.md) y la [codificación de nombres](filename-encoding.md). Al extraer, los archivos en conflicto se renombran por defecto. `--conflict ask|skip|rename|overwrite` selecciona la política explícitamente. `--allow-high-ratio` solo confirma una relación de compresión elevada y no elimina límites estrictos de recursos.
 
 `create` elige el perfil según el [sufijo](format-registry.md) de salida y exige que el directorio padre exista. `--level store|fast|normal|best` se valida frente al perfil seleccionado. Para TAR simple e ISO omita el nivel o use `store`. LHA (`.lzh` o `.lha`) usa niveles LH5 1, 6 y 9 para `fast`, `normal` y `best`. ZIP y 7z admiten `--encrypt` y `--volume-size`; 7z también admite `--encrypt-names` y `--solid` según su perfil. El tamaño de volumen acepta bytes enteros positivos o sufijos `KiB`, `MiB` y `GiB`. Los argumentos no admitidos por el perfil fallan antes de escribir.
+
+ZIP usa Deflate de forma predeterminada. Seleccione **ZIP (Zstandard)** o `--method zstd` para el método 93. El destinatario necesita un lector compatible. ZIP SFX solo admite Store y Deflate.
 
 Repite `--exclude` por cada [regla de exclusión](zip-creation.md). Pon los patrones entre comillas para evitar que el intérprete los expanda. Las reglas no válidas devuelven `invalid_exclusion`.
 

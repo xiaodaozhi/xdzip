@@ -2,8 +2,10 @@
 """Exercise real headless CLI commands against owned archive inputs."""
 from __future__ import annotations
 import argparse
+import bz2
 import hashlib
 import gzip
+import io
 import json
 import lzma
 import os
@@ -560,11 +562,11 @@ def check(binary, worker, output, payload=None, install_fixture=False, default_w
             target = work/('filtered-output-'+name)
             invoke('extract',archive,'-C',target)
             assert (target/output_name).read_bytes() == phrase
-        for suffix in ['bz2','lzma','lz']:
+        for suffix in ['lzma','lz']:
             refused = work/('read-only.'+suffix)
             assert invoke('create',refused,single,code=2)['error_code'] == 'unsupported_format'
             assert not refused.exists()
-        record('bzip2_lzma_lzip_and_tar_filters_read_only')
+        record('bzip2_lzma_lzip_and_tar_filter_reading')
         for suffix in ['xz','tar.xz','txz']:
             for level in ['fast','normal','best']:
                 archive=work/('created-'+level+'.'+suffix)
@@ -593,7 +595,6 @@ def check(binary, worker, output, payload=None, install_fixture=False, default_w
                     if suffix=='lz4':
                         assert decoded==single.read_bytes()
                     else:
-                        import io
                         with tarfile.open(fileobj=io.BytesIO(decoded),mode='r:') as independent:
                             assert independent.extractfile(source.name+'/'+single.name).read()==single.read_bytes()
                 target=work/('created-output-'+suffix+'-'+level)
@@ -618,7 +619,6 @@ def check(binary, worker, output, payload=None, install_fixture=False, default_w
                     if suffix=='zst':
                         assert decoded==zstd_single.read_bytes()
                     else:
-                        import io
                         with tarfile.open(fileobj=io.BytesIO(decoded),mode='r:') as independent:
                             assert independent.extractfile(zstd_source.name+'/'+zstd_single.name).read()==zstd_single.read_bytes()
                 target=work/('created-output-'+suffix+'-'+level)
@@ -883,11 +883,53 @@ def check(binary, worker, output, payload=None, install_fixture=False, default_w
                 invoke('add',compressed,source,code=1)
                 assert hashlib.sha256(compressed.read_bytes()).hexdigest()==before
         invoke('list',ROOT/'tests/fixtures/brotli/bad-header.br',code=1)
-        for suffix in ['br','tar.br']:
-            refused=work/('read-only.'+suffix)
-            assert invoke('create',refused,single,code=2)['error_code']=='unsupported_format'
+        empty_source = work/'empty-stream.bin'
+        empty_source.write_bytes(b'')
+        boundary_source = work/'boundary.bin'
+        boundary_source.write_bytes(bytes(range(256))*256+b'!')
+        for suffix in ['br','tar.br','bz2','tar.bz2','zip']:
+            options = ['--method','zstd'] if suffix == 'zip' else []
+            for sample in (empty_source, boundary_source):
+                archive = work/(sample.stem+'-roundtrip.'+suffix)
+                invoke('create',archive,sample,*options)
+                destination = work/('extract-'+archive.name)
+                invoke('extract',archive,'-C',destination)
+                filename = archive.stem if suffix in ('br','bz2') else sample.name
+                assert (destination/filename).read_bytes() == sample.read_bytes()
+            for level, digit in [('fast',1),('normal',6),('best',9)]:
+                archive = work/('interop-'+level+'.'+suffix)
+                invoke('create',archive,zstd_single,'--level',level,*options)
+                invoke('test',archive)
+                target = work/('interop-output-'+level+'-'+suffix)
+                invoke('extract',archive,'-C',target)
+                expected = zstd_single.read_bytes()
+                filename = archive.stem if suffix in ('br','bz2') else zstd_single.name
+                assert (target/filename).read_bytes() == expected
+                if suffix == 'zip':
+                    with zipfile.ZipFile(archive) as independent:
+                        assert independent.getinfo(filename).compress_type == 93
+                        if hasattr(zipfile,'ZIP_ZSTANDARD'):
+                            assert independent.read(filename) == expected
+                    continue
+                if suffix.endswith('bz2'):
+                    assert archive.read_bytes()[:4] == b'BZh'+str(digit).encode()
+                    decoded = bz2.decompress(archive.read_bytes())
+                else:
+                    node = os.environ.get('XDZIP_BROTLI_REFERENCE_NODE')
+                    if not node:
+                        continue
+                    decoder = "process.stdout.write(require('node:zlib').brotliDecompressSync(require('node:fs').readFileSync(process.argv[1])))"
+                    decoded = subprocess.run([node,'-e',decoder,str(archive)],capture_output=True,check=True).stdout
+                if suffix.startswith('tar.'):
+                    with tarfile.open(fileobj=io.BytesIO(decoded),mode='r:') as independent:
+                        assert independent.extractfile(filename).read() == expected
+                else:
+                    assert decoded == expected
+        for suffix,method in [('zip','bzip2'),('br','zstd'),('tar.bz2','brotli')]:
+            refused = work/('invalid-method.'+suffix)
+            assert invoke('create',refused,single,'--method',method,code=2)['error_code'] == 'unsupported_options'
             assert not refused.exists()
-        record('brotli_headerless_streams_tar_edit_and_single_stream_readonly')
+        record('zip_zstd_bzip2_brotli_and_tar_creation_levels')
 
         for version in range(4):
             for profile in ['phrase','empty','tail17','unicode']:

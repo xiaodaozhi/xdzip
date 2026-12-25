@@ -43,7 +43,7 @@ Microsoft Store 负责该渠道的更新，与 GitHub 独立发布。GitHub 版�
 
 - **内容预览**：单选文件时，可见的属性卡自动预览受支持的纯文本、栅格图片或静态 SVG。macOS 还支持 HEIC／HEIF。完整读取并完成格式提供的校验后显示，可取消；格式、大小和解码预算见[预览说明](docs/zh-CN/engineering/content-preview.md)。
 - **解压和打开**：选择目标位置与重名策略，查看进度并可请求取消。支持的文本和图片默认在内置窗口打开，可分别在设置中更改打开方式。系统关联程序打开经过校验的临时副本。
-- **创建和修改**：可创建 ZIP、TAR、TAR.GZ、GZIP、XZ、TAR.XZ、LZ4、TAR.LZ4、Zstandard、TAR.ZST、LZH 和 7z，也能创建 ISO9660/Joliet 数据镜像。Windows x64 还可以创建 ZIP 自解压包。支持对符合条件的普通单文件压缩包添加、替换、移动、重命名和删除条目，也可从列表拖出文件，或拖入文件后确认添加。具体格式和限制见下表。
+- **创建和修改**：可创建 ZIP、TAR、TAR.GZ、GZIP、BZip2、TAR.BZ2、Brotli、TAR.BR、XZ、TAR.XZ、LZ4、TAR.LZ4、Zstandard、TAR.ZST、LZH 和 7z，也能创建 ISO9660/Joliet 数据镜像。Windows x64 还可以创建 ZIP 自解压包。支持对符合条件的普通单文件压缩包添加、替换、移动、重命名和删除条目，也可从列表拖出文件，或拖入文件后确认添加。具体格式和限制见下表。
 - **检查**：可在后台测试整包，不写出文件。校验范围取决于格式。TAR、ISO、UDF 和复合文件（MSI）等格式检查结构与可读性，没有逐文件内容校验和。详见[完整性检查](docs/zh-CN/engineering/archive-checking.md)。
 - **多个归档**：默认在新标签页打开，也可设置为新窗口。同一登录会话共用应用进程和托盘，关闭浏览页面后后台任务仍可从任务入口访问。
 - **文件管理器操作。** Windows 11 安装版可在“显示更多选项”中使用经典菜单，商店版还可以在现代菜单中显示。Ubuntu 通过已安装的 Files（Nautilus）扩展提供操作。macOS 可在系统设置中启用 Finder 扩展，或使用已登记的 Finder 服务。详见[从文件管理器解压](docs/zh-CN/user-guide/extract.md#从文件管理器解压)。
@@ -56,11 +56,13 @@ Microsoft Store 负责该渠道的更新，与 GitHub 独立发布。GitHub 版�
 
 | 格式 | 浏览、解压和检查 | 创建 | 修改 |
 | --- | --- | --- | --- |
-| ZIP 及 ZIPX、XPI、APK、IPA、CBZ 候选 | Store、Deflate、Deflate64、Shrink、Reduce、Implode、DCL Implode、PPMd、BZip2、LZMA、Zstandard、XZ，已准入 ZipCrypto, AES-128/192/256 和分卷配置 | 支持 ZIP，Store、Deflate、AES-256 和编号分卷 | 使用表内方法的符合条件的 ZIP/ZIPX 包 |
+| ZIP 及 ZIPX、XPI、APK、IPA、CBZ 候选 | Store、Deflate、Deflate64、Shrink、Reduce、Implode、DCL Implode、PPMd、BZip2、LZMA、Zstandard、XZ，已准入 ZipCrypto, AES-128/192/256 和分卷配置 | 支持 ZIP，Store、Deflate、Zstandard、AES-256 和编号分卷 | 使用表内方法的符合条件的 ZIP/ZIPX 包 |
 | TAR、TAR.GZ（含 `.tgz`） | 支持普通文件与目录。TAR 的 GNU PAX 0.0、0.1、1.0 及旧 GNU 格式的 稀疏条目按逻辑文件字节读取。Linux 和 macOS 可还原目标位于本次所选文件和目录内的 TAR 符号链接。 | 支持，TAR 仅打包 | 符合条件的普通单文件包 |
 | GZIP（`.gz`） | 一个逻辑文件，可由串联的 GZIP 成员组成。内部为 TAR 时按目录树浏览。 | 一个普通文件，Deflate 0/1/6/9 | 不支持 |
-| BZip2、独立 LZMA、Lzip v1 | 在流与内存限制内读取一个普通文件 | 不支持 | 不支持 |
-| TAR.BZ2、TAR.LZMA、TAR.LZ | 支持普通文件与目录 | 不支持 | 符合条件的归档 |
+| BZip2 | 在流与内存限制内读取一个普通文件 | 1/6/9 | 不支持 |
+| 独立 LZMA、Lzip v1 | 在流与内存限制内读取一个普通文件 | 不支持 | 不支持 |
+| TAR.BZ2 | 支持普通文件与目录 | 1/6/9 | 符合条件的归档 |
+| TAR.LZMA、TAR.LZ | 支持普通文件与目录 | 不支持 | 符合条件的归档 |
 | XZ、TAR.XZ（含 `.txz`） | 声明的校验、LZMA2、Delta/BCJ 和串联流 | LZMA2 1/6/9 级，XZ 仅一个普通文件 | 仅 TAR.XZ |
 | LZ4、TAR.LZ4 | 标准帧、独立块和关联块、串联及声明的校验 | LZ4 1/6/9 级，普通 LZ4 仅一个普通文件 | 仅 TAR.LZ4 |
 | Zstandard、TAR.ZST（含 `.tzst`） | 标准帧、已准入窗口、Huffman/FSE、重复偏移及声明的校验 | Zstandard 1/6/9 级，普通 Zstandard 仅一个普通文件 | 仅 TAR.ZST |
@@ -78,7 +80,7 @@ Microsoft Store 负责该渠道的更新，与 GitHub 独立发布。GitHub 版�
 | [NSIS（`.exe`）](docs/zh-CN/engineering/wim-msi-installer-format-sources.md#nsis-与其他-sfx) | 浏览、检查和解压受支持的 NSIS 3 Unicode 安装包中的普通文件。 | 不支持 | 不支持 |
 | ASAR | 存储文件与目录、共享载荷区间及声明的文件/块 SHA-256 | 不支持 | 不支持 |
 | Z、TAR.Z（包括 `.taz`） | Unix compress LZW、9–16 位字典及已准入 CLEAR/对齐配置 | 不支持 | 仅 TAR.Z |
-| Brotli、TAR.BR | 普通 RFC 7932 流，10–24 位窗口和全部静态词典变换 | 不支持 | 仅 TAR.BR |
+| Brotli、TAR.BR | 普通 RFC 7932 流，10–24 位窗口和全部静态词典变换 | 1/6/9 | 仅 TAR.BR |
 | AES Crypt（`.aes`） | 0–3 版，打开密码、完整密文 HMAC 和逐版本长度规则 | 不支持 | 不支持 |
 | UU/UUE、XXE | 传统计数行与已准入 begin-base64 封装，包括多成员 | 不支持 | 不支持 |
 | RAR | 支持旧版、RAR5 和 RAR 7 格式扩展，包括密码、固实及分卷 | 不支持 | 不支持 |
@@ -88,7 +90,8 @@ Microsoft Store 负责该渠道的更新，与 GitHub 独立发布。GitHub 版�
 | ZIP SFX | 经校验的 ZIP 自解压包 | Windows x64，Store/Deflate，`.sfx.exe` | 不支持 |
 
 - ZIP 读取支持传统 ZipCrypto 及 WinZip AES-128／192／256。加密覆盖文件内容，文件名仍可见。分卷读取支持 `.zip.001` 及 PKZIP `.z01` 等命名，创建使用编号分卷。详见[密码解压](docs/zh-CN/engineering/password-extraction.md)和[分卷打开](docs/zh-CN/engineering/archive-opening.md)。
-- 独立 BZip2、LZMA、Lzip v1 仍为只读格式。LZMA 没有内容校验和，测试检查结构、尺寸和可读性。后缀、成员、内存限制与识别边界见[单文件流契约](docs/zh-CN/engineering/single-file-streams.md)。
+- ZIP 默认使用 Deflate。选择 **ZIP (Zstandard)** 或指定 `--method zstd` 可使用方法 93，接收方需要支持该方法的解压工具。ZIP 自解压仅支持 Store 和 Deflate。
+- 独立 LZMA、Lzip v1 仍为只读格式。LZMA 没有内容校验和，测试检查结构、尺寸和可读性。后缀、成员、内存限制与识别边界见[单文件流契约](docs/zh-CN/engineering/single-file-streams.md)。
 - XZ 验证各流声明的内容校验，声明 None 的流只提供结构与可读性检查。ZIPX 可读取表列方法，包括无损 WAV 的 WavPack 和支持重启、裁剪方式的 PPMd I。编辑时原样保留所留 ZIP/ZIPX 条目的压缩数据和方法，新增条目使用 Deflate。
 - 修改 7z 时，保留和新增的文件会分块写入新的压缩文件。单个文件上限为 8 GiB，每次任务累计上限为 20 GiB。对于采用同一密码的 AES-256 ZIP（AE-2）和 7z，修改时可保留原有加密方式。分卷压缩文件仍为只读。详见[归档修改](docs/zh-CN/engineering/archive-transfers.md)。
 - RAR、CAB 和 UDF 为只读格式。[ISO 创建](docs/zh-CN/engineering/iso-creation.md)支持普通文件与目录、单卷、单文件小于 4 GiB，每个 Joliet 名称分量最多 64 个 UCS-2 字符。不提供启动镜像、UDF 或 Rock Ridge 写入及镜像更新。读取镜像不会挂载或执行内容。格式覆盖和资源限制见 [RAR 契约](docs/zh-CN/engineering/rar-format-sources.md)和[格式后端契约](docs/zh-CN/engineering/native-codecs.md)。
@@ -108,7 +111,7 @@ Microsoft Store 负责该渠道的更新，与 GitHub 独立发布。GitHub 版�
 
 - AES Crypt 在发布元数据前必须提供打开密码并验证完整密文认证码。0–2 版的尾部长度模值未认证，扩展字段不授予权限。详见 [AES Crypt 契约](docs/zh-CN/engineering/aescrypt-envelopes.md)。
 
-- Brotli 和 TAR.BR 的无魔数候选必须完整验证内容，流本身没有校验和。TAR.BR 修改使用标准未压缩元块，产物体积可能增大。共享词典与大窗口扩展不在准入 [Brotli 范围](docs/zh-CN/engineering/brotli-streams.md)内。
+- Brotli 和 TAR.BR 的无魔数候选必须完整验证内容，流本身没有校验和。Brotli 写入器使用 64 KiB 窗口、未压缩元块和向后引用，输出可能变大。符合条件的 TAR.BR 可以修改。共享词典与大窗口扩展不在准入 [Brotli 范围](docs/zh-CN/engineering/brotli-streams.md)内。
 
 ## 命令行
 

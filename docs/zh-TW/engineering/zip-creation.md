@@ -4,7 +4,9 @@
 
 [English](../../engineering/zip-creation.md) | [简体中文](../../zh-CN/engineering/zip-creation.md) | 繁體中文 | [日本語](../../ja-JP/engineering/zip-creation.md) | [한국어](../../ko-KR/engineering/zip-creation.md) | [Français](../../fr-FR/engineering/zip-creation.md) | [Deutsch](../../de-DE/engineering/zip-creation.md) | [Español](../../es-ES/engineering/zip-creation.md) | [Português (Brasil)](../../pt-BR/engineering/zip-creation.md) | [Русский](../../ru-RU/engineering/zip-creation.md)
 
-從明確選擇的檔案與目錄建立新 ZIP；預設 2-正常壓縮，使用 Deflate 6；支援 Store 與 Deflate 1／6／9、WinZip AES-256 內容加密和編號分卷。TAR/GZIP 的建立與解壓見[格式說明](tar-gzip.md)，AES-256 讀取見[密碼解壓](password-extraction.md)；分卷讀取見[分卷契約](archive-opening.md)，普通單檔案歸檔的顯式新增使用[檔案拖放與修改契約](archive-transfers.md)，不復用新建歸檔的源保護例外。輸入授權、暫存、校驗、重名決策和最終儲存由宿主負責，格式層只接收條目、可讀輸入與可寫輸出。
+從明確選擇的檔案與目錄建立新 ZIP；預設 2-正常壓縮，使用 Deflate 6；支援 Store 與 Deflate／Zstandard 1／6／9、WinZip AES-256 內容加密和編號分卷。TAR/GZIP 的建立與解壓見[格式說明](tar-gzip.md)，AES-256 讀取見[密碼解壓](password-extraction.md)；分卷讀取見[分卷契約](archive-opening.md)，普通單檔案歸檔的顯式新增使用[檔案拖放與修改契約](archive-transfers.md)，不復用新建歸檔的源保護例外。輸入授權、暫存、校驗、重名決策和最終儲存由宿主負責，格式層只接收條目、可讀輸入與可寫輸出。
+
+ZIP 預設使用 Deflate。選擇 **ZIP (Zstandard)** 或指定 `--method zstd` 可使用方法 93，收件人需使用支援該方法的解壓縮工具。ZIP 自解壓縮僅支援 Store 和 Deflate。
 
 <a name="xdzip-输入树与预算"></a>
 
@@ -66,7 +68,7 @@ macOS 也支援[明確選取的本機 APFS 共用輸出](zip-safe-extraction.md#
 
 建立與解壓共用有界背景任務通道、控制與退出機制。任務快照明確區分建立／解壓及總量是否已知；掃描階段顯示未知總量，掃描完成後使用凍結檔案數與大小。寫入過程中顯示實際輸入讀取量、輸出寫入量與目前檔案；校驗階段單獨標明，不能把校驗位元組再次計為輸入讀取量。
 
-新建視窗按高保真設計圖實現，複用路徑框、內建下拉、核取方塊、按鈕與 footer。新增檔案、新增目錄、移除、名稱、目標、Store／Deflate、級別、開啟完成結果均可操作。級別為 0-不壓縮、1-快速壓縮、2-正常壓縮、3-最大壓縮，預設 2；分別對映 Store／Deflate 1／6／9。演算法不另設控制元件。分卷和密碼為真實建立引數；TAR/TAR.GZ 在 [WP-11](tar-gzip.md) 中複用此安全建立閉環，格式專屬能力按其契約控制。執行視窗使用修正後的正常密度，關閉視窗後任務繼續；任務可在狀態列重新開啟，並可取消和處理重名。
+新建視窗按高保真設計圖實現，複用路徑框、內建下拉、核取方塊、按鈕與 footer。新增檔案、新增目錄、移除、名稱、目標、Store／Deflate／Zstandard、級別、開啟完成結果均可操作。級別為 0-不壓縮、1-快速壓縮、2-正常壓縮、3-最大壓縮，預設 2；分別對映 Store／Deflate／Zstandard 1／6／9。演算法不另設控制元件。分卷和密碼為真實建立引數；TAR/TAR.GZ 在 [WP-11](tar-gzip.md) 中複用此安全建立閉環，格式專屬能力按其契約控制。執行視窗使用修正後的正常密度，關閉視窗後任務繼續；任務可在狀態列重新開啟，並可取消和處理重名。
 
 <a name="xdzip-选择摘要与共用控件"></a>
 
@@ -82,7 +84,7 @@ macOS 也支援[明確選取的本機 APFS 共用輸出](zip-safe-extraction.md#
 
 ## 驗收
 
-覆蓋後設資料根項、巢狀目錄、混選、僅含後設資料的多層目錄、真正空目錄、加密與編號分卷，以及過濾後為空時沒有新輸出且保留舊輸出。真實 Store／Deflate、Unicode 名稱、空檔案與空目錄的寫入、重新開啟和解壓互操作；獨立 Python zipfile 驗證內容、CRC 與目錄。驗證來源變化、名稱碰撞、連結／特殊物件、輸出在輸入樹內、顯式或目錄發現的舊目標位元組完整入包、父路徑及大小寫／Unicode 別名、異目錄同名輸入、僅選舊目標後的正常改名、輸入身份覆蓋保護、校驗失敗、重名變化與取消保留舊歸檔。三平臺核心／橋接／Qt 構建與背景生命週期檢查，正常密度及高 DPR 實際捕獲。效能記錄實際輸入量、耗時、資源與校驗開銷，不由壓縮級別推定壓縮率。
+覆蓋後設資料根項、巢狀目錄、混選、僅含後設資料的多層目錄、真正空目錄、加密與編號分卷，以及過濾後為空時沒有新輸出且保留舊輸出。真實 Store／Deflate／Zstandard、Unicode 名稱、空檔案與空目錄的寫入、重新開啟和解壓互操作；獨立 Python zipfile 驗證內容、CRC 與目錄。驗證來源變化、名稱碰撞、連結／特殊物件、輸出在輸入樹內、顯式或目錄發現的舊目標位元組完整入包、父路徑及大小寫／Unicode 別名、異目錄同名輸入、僅選舊目標後的正常改名、輸入身份覆蓋保護、校驗失敗、重名變化與取消保留舊歸檔。三平臺核心／橋接／Qt 構建與背景生命週期檢查，正常密度及高 DPR 實際捕獲。效能記錄實際輸入量、耗時、資源與校驗開銷，不由壓縮級別推定壓縮率。
 
 <a name="xdzip-aes-256-内容加密"></a>
 

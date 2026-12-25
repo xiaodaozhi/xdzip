@@ -385,8 +385,8 @@ fn execute(job: Job, control: &Control, mut hook: impl FnMut(&Snapshot)) -> Snap
     final_state.unwrap()
 }
 #[test]
-fn store_and_deflate_write_real_archives_and_decode_every_record() {
-    for method in [0, 8] {
+fn zip_writers_encode_real_archives_and_decode_every_record() {
+    for method in [0, 8, 93] {
         let f = Fixture::new();
         let result = execute(f.job(method), &Control::default(), |_| {});
         assert_eq!(result.status, Status::Succeeded, "{}", result.error);
@@ -1396,22 +1396,35 @@ fn native_archive_names_round_trip_and_report_only_output_renames() {
 
 #[test]
 fn cancellation_during_encoding_never_publishes_a_partial_archive() {
-    let f = Fixture::new();
-    let file = std::fs::File::create(f.0.join("输入/large.bin")).unwrap();
-    file.set_len(64 * 1024 * 1024).unwrap();
-    std::fs::write(f.output(), b"keep").unwrap();
-    let mut job = f.job(8);
-    job.options.conflict = ConflictPolicy::Overwrite;
-    let control = Control::default();
-    let result = execute(job, &control, |s| {
-        if s.status == Status::Running && s.decoded_bytes > 0 {
-            control.cancel();
-        }
-    });
-    assert_eq!(result.status, Status::Cancelled);
-    assert_eq!(result.committed_files, 0);
-    assert_eq!(std::fs::read(f.output()).unwrap(), b"keep");
-    assert_eq!(std::fs::read_dir(f.0.join("output")).unwrap().count(), 1);
+    for (suffix, method) in [
+        ("zip", 8),
+        ("zip", 93),
+        ("bz2", 12),
+        ("tar.bz2", 12),
+        ("br", 258),
+        ("tar.br", 258),
+    ] {
+        let f = Fixture::new();
+        let input = f.0.join("输入/large.bin");
+        let file = std::fs::File::create(&input).unwrap();
+        file.set_len(64 * 1024 * 1024).unwrap();
+        let mut job = f.job(method);
+        job.options.name = format!("archive.{suffix}");
+        job.options.inputs = vec![input.to_string_lossy().into_owned()];
+        let output = f.0.join("output").join(&job.options.name);
+        std::fs::write(&output, b"keep").unwrap();
+        job.options.conflict = ConflictPolicy::Overwrite;
+        let control = Control::default();
+        let result = execute(job, &control, |s| {
+            if s.status == Status::Running && s.decoded_bytes > 0 {
+                control.cancel();
+            }
+        });
+        assert_eq!(result.status, Status::Cancelled);
+        assert_eq!(result.committed_files, 0);
+        assert_eq!(std::fs::read(output).unwrap(), b"keep");
+        assert_eq!(std::fs::read_dir(f.0.join("output")).unwrap().count(), 1);
+    }
 }
 
 #[test]

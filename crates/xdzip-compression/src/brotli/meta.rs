@@ -226,19 +226,19 @@ impl Meta {
         const INSERT: [u8; 24] = [
             0, 0, 0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 7, 8, 9, 10, 12, 14, 24,
         ];
-        const COPY: [u8; 24] = [
-            0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 7, 8, 9, 10, 24,
-        ];
         let kind = self.commands.take(bits)?;
         let code = usize::from(self.command_trees[kind].symbol(bits)?);
         let &(insert, copy) = GROUPS.get(code / 64).ok_or_else(invalid)?;
         let insert = insert + ((code >> 3) & 7);
         let copy = copy + (code & 7);
         let base_insert: usize = INSERT[..insert].iter().map(|&n| 1usize << n).sum();
-        let base_copy: usize = 2 + COPY[..copy].iter().map(|&n| 1usize << n).sum::<usize>();
+        let base_copy: usize = 2 + super::COPY_BITS[..copy]
+            .iter()
+            .map(|&n| 1usize << n)
+            .sum::<usize>();
         Ok((
             base_insert + bits.get(INSERT[insert])? as usize,
-            base_copy + bits.get(COPY[copy])? as usize,
+            base_copy + bits.get(super::COPY_BITS[copy])? as usize,
             code < 128,
         ))
     }

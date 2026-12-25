@@ -27,6 +27,11 @@ xdzip create backup.7z docs/ --level normal
 xdzip create data.iso docs/
 xdzip create portable.sfx.exe docs/ --level normal
 xdzip create private.zip docs/ --encrypt --password-stdin
+xdzip create project.zip docs --method zstd --level best
+xdzip create notes.txt.bz2 notes.txt
+xdzip create docs.tar.bz2 docs
+xdzip create notes.txt.br notes.txt
+xdzip create docs.tar.br docs
 xdzip add backup.zip notes.txt --into docs
 xdzip add protected.7z notes.txt --password-stdin
 xdzip test backup.zip
@@ -78,6 +83,8 @@ WinZip AES 項目では method は ZIP ヘッダーの方式 ID、effective_meth
 extract の既定の出力先は現在のディレクトリーです。`-C` が存在しないディレクトリーを指定した場合、無条件に再帰作成せず、最も近い既存の安全な親からコンポーネントごとに権限を取得します。出力先、ソースの識別情報、リンク、Unicode・大文字小文字の衝突、ステージング、検証、確定は引き続き[安全な展開](zip-safe-extraction.md)と[ファイル名のエンコーディング](filename-encoding.md)に従います。展開で名前が競合すると既定で名前を変更し、`--conflict ask|skip|rename|overwrite` で明示的に方針を選びます。`--allow-high-ratio` は高い圧縮率だけを確認し、厳格なリソース制限を解除しません。
 
 `create` は出力の[拡張子](format-registry.md)からプロファイルを選び、出力先の親ディレクトリーが存在する必要があります。`--level store|fast|normal|best` は選択プロファイルに対して検証します。通常の TAR と ISO はレベルを省略するか `store` を使います。LHA（`.lzh` または `.lha`）は `fast`、`normal`、`best` に LH5 のレベル 1、6、9 を使います。ZIP と 7z は `--encrypt` と `--volume-size` に対応し、7z はプロファイルに応じて `--encrypt-names` と `--solid` にも対応します。分割サイズには正の整数のバイト数または `KiB`、`MiB`、`GiB` の接尾辞を指定できます。選択プロファイルに未対応の引数は書き込み前に失敗します。
+
+ZIP の既定は Deflate です。方式 93 には **ZIP (Zstandard)** または `--method zstd` を選びます。展開側も対応が必要です。ZIP SFX は Store と Deflate のみ対応します。
 
 [除外ルール](zip-creation.md)ごとに `--exclude` を指定し、シェルで展開されないようにパターンを引用符で囲みます。無効な場合は `invalid_exclusion` を返します。
 

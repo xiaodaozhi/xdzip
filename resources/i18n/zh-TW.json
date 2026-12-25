@@ -1078,6 +1078,7 @@
     "update.archive": "目標壓縮檔",
     "create.sevenZipVolumes": "輸出 .7z.001 等分卷，現有分卷只能整組改名。",
     "create.singleFileStream": "%1 只壓縮一個普通檔案，不支援資料夾、分卷和密碼。",
+    "create.zipZstd": "解壓縮此 ZIP 需要支援 Zstandard 的工具。",
     "create.compressionMethod": "使用 %1 壓縮，不支援分卷和密碼。",
     "integrity.declaredCheckNote": "驗證各流宣告的校驗和，未宣告內容校驗和的流只檢查結構和可讀性。",
     "create.sevenZipMethod": "級別 0 不壓縮，其餘級別使用 LZMA2。",

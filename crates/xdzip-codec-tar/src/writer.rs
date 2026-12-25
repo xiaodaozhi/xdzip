@@ -132,7 +132,13 @@ impl CreationCodec for TarCodec {
         let declaration = self.format().descriptor();
         if !matches!(
             self.filter,
-            Filter::Identity | Filter::Gzip | Filter::Xz | Filter::Lz4 | Filter::Zstd
+            Filter::Identity
+                | Filter::Gzip
+                | Filter::Xz
+                | Filter::Lz4
+                | Filter::Zstd
+                | Filter::Bzip2
+                | Filter::Brotli
         ) || settings.password.is_some()
             || settings.solid
             || settings.encrypt_headers

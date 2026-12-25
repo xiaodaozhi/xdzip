@@ -27,6 +27,11 @@ xdzip create backup.7z docs/ --level normal
 xdzip create data.iso docs/
 xdzip create portable.sfx.exe docs/ --level normal
 xdzip create private.zip docs/ --encrypt --password-stdin
+xdzip create project.zip docs --method zstd --level best
+xdzip create notes.txt.bz2 notes.txt
+xdzip create docs.tar.bz2 docs
+xdzip create notes.txt.br notes.txt
+xdzip create docs.tar.br docs
 xdzip add backup.zip notes.txt --into docs
 xdzip add protected.7z notes.txt --password-stdin
 xdzip test backup.zip
@@ -78,6 +83,8 @@ La progression, les erreurs et les demandes interactives sont envoyées à stder
 extract utilise par défaut le dossier courant. Si `-C` désigne un dossier absent, l’autorisation est obtenue composant par composant depuis le parent sûr existant le plus proche, au lieu de créer récursivement des dossiers sans condition. Destination, identité de source, liens, collisions Unicode ou de casse, préparation, vérification et validation continuent de suivre l’[extraction sûre](zip-safe-extraction.md) et l’[encodage des noms](filename-encoding.md). Par défaut, l’extraction renomme les fichiers en conflit. `--conflict ask|skip|rename|overwrite` la choisit explicitement. `--allow-high-ratio` confirme seulement le taux élevé de compression et ne supprime pas les limites strictes de ressources.
 
 `create` choisit son profil selon le [suffixe](format-registry.md) de sortie et exige que le dossier parent existe. `--level store|fast|normal|best` est validé pour le profil choisi. Pour TAR simple et ISO, omettez le niveau ou choisissez `store`. LHA (`.lzh` ou `.lha`) utilise les niveaux LH5 1, 6 et 9 pour `fast`, `normal` et `best`. ZIP et 7z prennent en charge `--encrypt` et `--volume-size` ; 7z prend aussi en charge `--encrypt-names` et `--solid` selon son profil. La taille de volume accepte un nombre entier positif d’octets ou les suffixes `KiB`, `MiB` et `GiB`. Les arguments non pris en charge par le profil sont refusés avant écriture.
+
+ZIP utilise Deflate par défaut. Choisissez **ZIP (Zstandard)** ou `--method zstd` pour la méthode 93. Le destinataire doit disposer d’un lecteur compatible. ZIP SFX se limite à Store et Deflate.
 
 Répétez `--exclude` pour chaque [règle d’exclusion](zip-creation.md). Entourez les motifs de guillemets pour éviter leur expansion par le shell. Une règle incorrecte renvoie `invalid_exclusion`.
 

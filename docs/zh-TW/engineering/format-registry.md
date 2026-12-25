@@ -8,11 +8,11 @@
 
 檢查強度描述成功完成[完整性檢查](archive-checking.md)所提供的保證。`supported_content` 校驗受支援的負載，`structure_and_readability` 檢查結構和可讀取性，`format_declared_checks` 校驗流實際攜帶的校驗欄位，也允許無校驗欄位的配置。能否執行檢查由獨立的能力欄位決定。安裝程式的資料配置受支援時，可檢查 NSIS 內部檔案。建立方法編號只在對應格式獲准的寫入方法中解析。
 
-`creation_methods` 為方法名指定宿主傳輸編號，`creation_levels` 按格式限定級別，生成的介面選項與 Rust 描述同時攜帶這兩項。CLI、GUI 和宿主解析同一份登記，不再假定壓縮方法只能是 Deflate 或 LZMA2。Store、Copy 保留編號 0，Deflate 保留 8，LZMA2 保留 32；Zstandard 使用宿主編號 93，LZ4 使用 256，僅在其容器內解釋，不代表 ZIP 方法。不支援建立的格式沒有建立層級，改寫能力與建立能力各自判定。生成器拒絕缺失或格式內歧義的方法編號及非法級別。
+`creation_methods` 為方法名指定宿主傳輸編號，`creation_levels` 按格式限定級別，生成的介面選項與 Rust 描述同時攜帶這兩項。CLI、GUI 和宿主解析同一份登記，不再假定壓縮方法只能是 Deflate 或 LZMA2。Store/Copy 0, Deflate 8, BZip2 12, LZMA2 32, Zstandard 93 (ZIP, Zstandard, TAR.ZST), LZ4 256, Brotli 258。不支援建立的格式沒有建立層級，改寫能力與建立能力各自判定。生成器拒絕缺失或格式內歧義的方法編號及非法級別。
 
 | 操作 | 內建支援範圍 |
 | --- | --- |
-| 建立新歸檔 | ZIP、7z、TAR、TAR.GZ（`.tar.gz`、`.tgz`）、獨立 GZIP、XZ/TAR.XZ、LZ4/TAR.LZ4、Zstandard/TAR.ZST、LHA（`.lha`、`.lzh`）、ISO9660/Joliet，以及 Windows x64 的 ZIP 自解壓封裝。獨立壓縮流只接收一個普通檔案。詳見[歸檔建立](zip-creation.md)和[單檔案壓縮流](single-file-streams.md)。 |
+| 建立新歸檔 | ZIP、7z、TAR、TAR.GZ（`.tar.gz`、`.tgz`）、獨立 GZIP、XZ/TAR.XZ、LZ4/TAR.LZ4、Zstandard/TAR.ZST、BZip2/TAR.BZ2、Brotli/TAR.BR、LHA（`.lha`、`.lzh`）、ISO9660/Joliet，以及 Windows x64 的 ZIP 自解壓封裝。獨立壓縮流只接收一個普通檔案。詳見[歸檔建立](zip-creation.md)和[單檔案壓縮流](single-file-streams.md)。 |
 | 改寫現有歸檔 | 支援符合條件的 ZIP/ZIPX、7z、第 2 級 LHA/LZH、TAR、TAR.GZ、TAR.XZ、TAR.ZST、TAR.LZ4、TAR.BZ2、TAR.LZMA、TAR.LZ、TAR.Z 和 TAR.BR。加密、分卷或含不支援的記錄或儲存方式的壓縮檔不在範圍內。詳見[歸檔修改契約](archive-transfers.md)。 |
 | 瀏覽、解壓、開啟條目、匯出或檢查 | 每項操作分別核對格式與條目資格。例如，部分安裝器只能檢視後設資料。詳見[只讀瀏覽](readonly-browser.md)和[完整性檢查](archive-checking.md)。 |
 

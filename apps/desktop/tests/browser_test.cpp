@@ -10165,6 +10165,19 @@ QtObject {
             QVERIFY(!usePassword->property("checked").toBool() &&
                     !encrypt->property("checked").toBool() && !solid->property("checked").toBool());
             QCOMPARE(create->property("volumeBytes").toLongLong(), 0);
+            int zstdIndex = -1;
+            QVERIFY(QMetaObject::invokeMethod(create, "formatIndex", Q_RETURN_ARG(int, zstdIndex),
+                                              Q_ARG(QString, QStringLiteral("zip-zstd"))));
+            QVERIFY(zstdIndex >= 0);
+            format->setProperty("currentIndex", zstdIndex);
+            level->setProperty("currentIndex", 2);
+            QVERIFY(QMetaObject::invokeMethod(save, "click"));
+            format->setProperty("currentIndex", 0);
+            QVERIFY(QMetaObject::invokeMethod(preset, "activateOption", Q_ARG(QVariant, 1)));
+            QTRY_COMPARE(create->property("formatId").toString(), "zip-zstd");
+            QCOMPARE(create->property("compressedMethod").toInt(), 93);
+            QCOMPARE(level->property("currentIndex").toInt(), 2);
+            QVERIFY(QMetaObject::invokeMethod(item("createManagePresets"), "click"));
             format->setProperty("currentIndex", 0);
             QCOMPARE(item("createName")->property("text").toString(), "Source702.zip");
             QVERIFY(QMetaObject::invokeMethod(save, "click"));
@@ -10239,7 +10252,11 @@ QtObject {
             auto *control = findVisual(create->contentItem(), name);
             QVERIFY(control && control->isVisible() && control->width() > 0);
             QVERIFY(control->mapToScene(QPointF(0, 0)).x() >= 0);
-            QVERIFY(control->mapToScene(QPointF(control->width(), 0)).x() <= create->width());
+            const auto right = control->mapToScene(QPointF(control->width(), 0)).x();
+            QVERIFY2(
+                right <= create->width(),
+                qPrintable(
+                    QString("%1 right %2, window %3").arg(name).arg(right).arg(create->width())));
         }
         auto *preset = findVisual(create->contentItem(), "createPreset");
         auto *presetText = findVisual(create->contentItem(), "createPresetEditor");
@@ -10515,14 +10532,19 @@ QtObject {
                                      ".tar.gz",
                                      ".7z",
                                      ".gz",
+                                     ".bz2",
+                                     ".tar.bz2",
                                      ".xz",
                                      ".tar.xz",
                                      ".lz4",
                                      ".tar.lz4",
                                      ".zst",
                                      ".tar.zst",
+                                     ".br",
+                                     ".tar.br",
                                      ".lzh",
-                                     ".iso"
+                                     ".iso",
+                                     ".zip"
 #ifdef Q_OS_WIN
                                      ,
                                      ".sfx.exe"
@@ -10533,7 +10555,7 @@ QtObject {
         QCOMPARE(formatInterface->role(), QAccessible::ComboBox);
         QVERIFY(!formatInterface->text(QAccessible::Name).isEmpty());
         QCOMPARE(formats->property("count").toInt(), extensions.size());
-        for (const int index : {1, 2, 3, 4, 11, 0}) {
+        for (const int index : {1, 2, 3, 4, 5, 6, 13, 14, 15, 17, 0}) {
             QVERIFY(QMetaObject::invokeMethod(formats, "activateOption", Q_ARG(QVariant, index)));
             QTRY_COMPARE(formats->property("currentIndex").toInt(), index);
             QTRY_COMPARE(create->property("formatExtension").toString(), extensions[index]);
@@ -13484,9 +13506,9 @@ QtObject {
         QCOMPARE(operationClientSize(create).width(), 491);
         QTRY_VERIFY(formats->width() > 0);
 #ifdef Q_OS_WIN
-        const int expectedFormatCount = 14;
+        const int expectedFormatCount = 19;
 #else
-        const int expectedFormatCount = 13;
+        const int expectedFormatCount = 18;
 #endif
         QCOMPARE(formats->property("count").toInt(), expectedFormatCount);
         for (int index = 0; index < formats->property("count").toInt(); ++index) {
@@ -13497,11 +13519,14 @@ QtObject {
             QTRY_VERIFY2(label->implicitWidth() <= label->width() + 1,
                          qPrintable(QString("format %1 text exceeds selector").arg(index)));
             const auto profile = create->property("formatId").toString();
-            if (profile == "iso" || profile == "zip-sfx") {
+            if (profile == "iso" || profile == "zip-sfx" || profile == "zip-zstd") {
                 auto *note = findVisual(create->contentItem(), "createProfileNote");
                 QVERIFY(note);
                 QTRY_VERIFY(note->height() + 1 >= note->property("contentHeight").toReal());
-                QVERIFY(!create->property("supportsPasswordAndVolumes").toBool());
+                QCOMPARE(create->property("supportsPasswordAndVolumes").toBool(),
+                         profile == "zip-zstd");
+                if (profile == "zip-zstd")
+                    QCOMPARE(note->property("text").toString(), qtTrId("create.zipZstd"));
                 auto *level = findVisual(create->contentItem(), "createLevel");
                 QVERIFY(level);
                 if (profile == "iso") {
@@ -13510,7 +13535,11 @@ QtObject {
                 }
             }
         }
-        formats->setProperty("currentIndex", 11);
+        int lzhIndex = -1;
+        QVERIFY(QMetaObject::invokeMethod(create, "formatIndex", Q_RETURN_ARG(int, lzhIndex),
+                                          Q_ARG(QString, QStringLiteral("lzh"))));
+        QVERIFY(lzhIndex >= 0);
+        formats->setProperty("currentIndex", lzhIndex);
         QCOMPARE(create->property("formatId").toString(), QStringLiteral("lzh"));
         QCOMPARE(create->property("compressedMethod").toInt(), 259);
         QVERIFY(create->property("compressedOnly").toBool());
@@ -13767,6 +13796,21 @@ QtObject {
             QTest::newRow(qPrintable("tar-zstd-" + language))
                 << QStringLiteral("tar-zstd") << QStringLiteral("tar.zst")
                 << QStringLiteral("TAR.ZST") << language;
+            QTest::newRow(qPrintable("zip-zstd-" + language))
+                << QStringLiteral("zip-zstd") << QStringLiteral("zip") << QStringLiteral("ZIP")
+                << language;
+            QTest::newRow(qPrintable("bzip2-" + language))
+                << QStringLiteral("bzip2") << QStringLiteral("bz2") << QStringLiteral("BZip2")
+                << language;
+            QTest::newRow(qPrintable("tar-bzip2-" + language))
+                << QStringLiteral("tar-bzip2") << QStringLiteral("tar.bz2")
+                << QStringLiteral("TAR.BZ2") << language;
+            QTest::newRow(qPrintable("brotli-" + language))
+                << QStringLiteral("brotli") << QStringLiteral("br") << QStringLiteral("Brotli")
+                << language;
+            QTest::newRow(qPrintable("tar-brotli-" + language))
+                << QStringLiteral("tar-brotli") << QStringLiteral("tar.br")
+                << QStringLiteral("TAR.BR") << language;
             QTest::newRow(qPrintable("lzh-" + language))
                 << QStringLiteral("lzh") << QStringLiteral("lzh") << QStringLiteral("LZH")
                 << language;
@@ -13832,13 +13876,18 @@ QtObject {
                                                            ? 4
                                                            : 3);
         QTRY_COMPARE(create->property("formatId").toString(), formatId);
+        if (formatId == "zip-zstd")
+            QCOMPARE(create->property("compressedMethod").toInt(), 93);
+        const auto audit = qEnvironmentVariable("XDZIP_FORMATS_AUDIT");
+        if (!audit.isEmpty())
+            QVERIFY(visual_audit::save(create, audit, formatId + "-" + language));
         QVERIFY(QMetaObject::invokeMethod(create, "addInputPaths",
                                           Q_ARG(QVariant, QVariant(QStringList{input.path()})),
                                           Q_ARG(bool, true)));
         QTRY_COMPARE(create->property("inputs").toList().size(), 1);
         QCOMPARE(create->property("inputsValid").toBool(),
                  formatId.startsWith("tar-") || formatId == "lzh" || formatId == "iso" ||
-                     formatId == "zip-sfx");
+                     formatId == "zip-sfx" || formatId == "zip-zstd");
         create->setProperty("inputs", QVariantList{});
         QVERIFY(QMetaObject::invokeMethod(create, "addInputPaths",
                                           Q_ARG(QVariant, QVariant(QStringList{source})),
@@ -13938,9 +13987,9 @@ QtObject {
         QTRY_COMPARE(password->property("text").toString(), QString{});
         QTRY_VERIFY(start->isEnabled());
 #ifdef Q_OS_WIN
-        QCOMPARE(group->property("count").toInt(), 14);
+        QCOMPARE(group->property("count").toInt(), 19);
 #else
-        QCOMPARE(group->property("count").toInt(), 13);
+        QCOMPARE(group->property("count").toInt(), 18);
 #endif
         group->forceActiveFocus(Qt::TabFocusReason);
         QTest::keyClick(create, Qt::Key_Down);
