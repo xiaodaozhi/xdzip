@@ -144,6 +144,8 @@ pub struct Index {
     pub files: Vec<FileRecord>,
     /// Main compressed-data geometry.
     pub streams: Streams,
+    /// Whether names are protected. None means metadata protection cannot be reproduced.
+    pub(crate) rewrite_headers: Option<bool>,
     /// Readable archive-level properties that a rewrite cannot preserve.
     pub(crate) has_archive_properties: bool,
 }

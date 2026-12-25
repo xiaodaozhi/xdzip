@@ -412,7 +412,7 @@ fn seven_zip_create_open_check_extract_header_password_and_split() {
             Archive::open(&path, &Default::default()).unwrap()
         };
         assert_eq!(archive.format(), Format::SevenZip);
-        assert_eq!(archive.can_update(), !encrypted && volume == 0);
+        assert_eq!(archive.can_update(), volume == 0);
         assert_eq!(check(&archive, false).verified_files, 2);
         assert_eq!(f.extract(&archive, "decoded", false).committed_files, 2);
         assert_eq!(
@@ -426,6 +426,53 @@ fn seven_zip_create_open_check_extract_header_password_and_split() {
         assert!(f.0.join("decoded/input/empty").is_dir());
     }
 }
+#[test]
+#[ignore = "requires built isolated codec worker"]
+fn seven_zip_protected_update_preserves_name_visibility_and_all_payloads() {
+    for headers in [false, true] {
+        let f = Fixture::new();
+        f.create("archive.7z", 32, true, true, headers, 0);
+        let path = f.0.join("output/archive.7z");
+        let input = f.0.join("new.txt");
+        std::fs::write(&input, b"new bytes").unwrap();
+        let open = || {
+            Archive::open_with_password(
+                &path,
+                &Default::default(),
+                headers.then(|| extraction::Password::new("password".into()).unwrap()),
+            )
+            .unwrap()
+        };
+        let archive = open();
+        assert!(archive.can_update());
+        let options = updating::Options {
+            inputs: vec![input.to_string_lossy().into()],
+            directory: String::new(),
+            conflict: ConflictPolicy::Ask,
+        };
+        let job = archive.update_job(options, &Default::default()).unwrap();
+        drop(archive);
+        task(false, |control, publish| {
+            updating::run(job, 4, control, publish)
+        });
+        assert_eq!(
+            matches!(
+                Archive::open(&path, &Default::default()),
+                Err(ScanError::PasswordRequired)
+            ),
+            headers
+        );
+        let updated = open();
+        assert!(updated.can_update());
+        assert_eq!(check(&updated, false).verified_files, 3);
+        assert_eq!(f.extract(&updated, "decoded", false).committed_files, 3);
+        assert_eq!(
+            std::fs::read(f.0.join("decoded/new.txt")).unwrap(),
+            b"new bytes"
+        );
+    }
+}
+
 #[test]
 #[ignore = "requires built isolated codec worker"]
 fn seven_zip_solid_add_replace_move_and_cancel_preserve_transactions() {

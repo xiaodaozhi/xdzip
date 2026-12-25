@@ -312,7 +312,7 @@ fn create(
         return Err(EncodeError::Unsupported);
     }
     let rows = codec
-        .scan(source, control, ScanLimits::default())
+        .scan_with_password(source, control, ScanLimits::default(), password)
         .map_err(|error| match error {
             xdzip_codec_api::ScanError::Limit => EncodeError::Limit,
             xdzip_codec_api::ScanError::Cancelled => EncodeError::Cancelled,

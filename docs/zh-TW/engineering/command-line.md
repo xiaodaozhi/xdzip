@@ -32,6 +32,7 @@ xdzip create data.iso docs/
 xdzip create portable.sfx.exe docs/ --level normal
 xdzip create private.zip docs/ --encrypt --password-stdin
 xdzip add backup.zip notes.txt --into docs
+xdzip add protected.7z notes.txt --password-stdin
 xdzip test backup.zip
 xdzip update --check
 xdzip update --download --output downloads

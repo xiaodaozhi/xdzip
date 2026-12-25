@@ -17616,6 +17616,71 @@ QtObject {
 #endif
         QTRY_VERIFY(controller.requestClose());
     }
+    void protectedArchiveEditPassword_data() {
+        QTest::addColumn<QString>("language");
+        QTest::addColumn<double>("scale");
+        for (const auto &language : {QStringLiteral("zh-CN"), QStringLiteral("en-US")})
+            for (double scale : {1., 1.25, 1.5})
+                QTest::newRow(qPrintable(language + QString::number(scale))) << language << scale;
+    }
+    void protectedArchiveEditPassword() {
+        QFETCH(QString, language);
+        QFETCH(double, scale);
+        const auto restoreLanguage = qScopeGuard([] { initializeUiText(QStringLiteral("zh-CN")); });
+        QVERIFY(initializeUiText(language));
+        QTemporaryDir fixture, archives;
+        QVERIFY(fixture.isValid() && archives.isValid());
+        test_environment::ScopedVariable settingsPath("XDZIP_SETTINGS_PATH",
+                                                      fixture.filePath("settings.ini"));
+        QQmlApplicationEngine engine;
+        engine.load(QUrl("qrc:/xdzip/ui/Browser.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        auto *controller = window->findChild<BrowserController *>();
+        auto *prompt = window->findChild<QQuickWindow *>("passwordWindow");
+        auto *preferences =
+            engine.singletonInstance<UiPreferences *>("Xdzip.Settings", "AppSettings");
+        QVERIFY(controller && prompt && preferences);
+        QVERIFY(preferences->saveDetails(scale > 1. ? "dark" : "light", scale, language, "standard",
+                                         false, false, false, "tabs"));
+        const auto first = fixture.filePath("original.txt");
+        const auto added = fixture.filePath("added.txt");
+        for (const auto &path : {first, added}) {
+            QFile file(path);
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            QCOMPARE(file.write("document"), qint64(8));
+        }
+        const auto secret = QStringLiteral("owned test fixture");
+        controller->startCreation({first}, archives.path(), "protected.zip", 8, 6, 0, secret);
+        QTRY_VERIFY_WITH_TIMEOUT(controller->canUpdateArchive() && !controller->busy() &&
+                                     controller->archiveTotal() == 1,
+                                 15000);
+        controller->startUpdate({added}, controller->sessionId(), controller->directoryId(), 0);
+        QTRY_VERIFY_WITH_TIMEOUT(prompt->isVisible(), 10000);
+        const auto request = controller->passwordPrompt();
+        QCOMPARE(request.value("kind").toString(), QStringLiteral("update"));
+        QCOMPARE(request.value("name").toString(), QStringLiteral("protected.zip"));
+        QCOMPARE(prompt->title(), qtTrId("password.editTitle"));
+        auto *field = findVisual(prompt->contentItem(), "extractionPassword");
+        auto *submit = findVisual(prompt->contentItem(), "passwordSubmit");
+        auto *heading = findVisual(prompt->contentItem(), "passwordHeading");
+        QVERIFY(field && submit && heading);
+        QCOMPARE(heading->property("text").toString(), qtTrId("password.editHeading"));
+        QCOMPARE(submit->property("text").toString(), qtTrId("password.editContinue"));
+        QTRY_VERIFY(heading->height() >= heading->property("paintedHeight").toReal());
+        QCOMPARE(operationClientSize(prompt).width(), 491);
+        if (const auto dir = qEnvironmentVariable("XDZIP_PROTECTED_AUDIT"); !dir.isEmpty())
+            QVERIFY(visual_audit::save(prompt, dir, language + QString::number(scale)));
+        field->setProperty("text", secret);
+        QTRY_VERIFY(submit->isEnabled());
+        QVERIFY(QMetaObject::invokeMethod(submit, "click"));
+        QTRY_VERIFY_WITH_TIMEOUT(controller->canUpdateArchive() && !controller->busy() &&
+                                     controller->archiveTotal() == 2,
+                                 15000);
+        QVERIFY(controller->passwordPrompt().isEmpty());
+        QVERIFY(field->property("text").toString().isEmpty());
+        QTRY_VERIFY(!prompt->isVisible());
+    }
     void additionPreservesCurrentDirectoryAndSort() {
         QTemporaryDir fixture;
         QVERIFY(fixture.isValid());
@@ -18704,7 +18769,7 @@ QtObject {
         const auto encryptedSplit = split(encrypted, "encrypted");
         QVERIFY(!plainSplit.isEmpty() && !encryptedSplit.isEmpty());
         for (const auto &pair :
-             QList<QPair<QString, QString>>{{encrypted, "edit.encrypted"},
+             QList<QPair<QString, QString>>{{encrypted, QString{}},
                                             {plainSplit, "edit.split"},
                                             {encryptedSplit, "edit.encryptedSplit"}}) {
             QQmlApplicationEngine engine;
@@ -18717,6 +18782,12 @@ QtObject {
             controller->openPath(pair.first);
             QTRY_VERIFY2(controller->ready() && !controller->busy(),
                          qPrintable(controller->message()));
+            if (pair.first == encrypted) {
+                QVERIFY(controller->canUpdateArchive());
+                QCOMPARE(controller->addDropMessage(), qtTrId("update.drop"));
+                QTRY_VERIFY(controller->requestClose());
+                continue;
+            }
             QVERIFY(!controller->canUpdateArchive());
             const auto expected = qtTrId(pair.second.toUtf8().constData());
             QCOMPARE(controller->addDropMessage(), expected);

@@ -1600,6 +1600,7 @@ QVariantMap BrowserController::passwordPrompt() const {
                     {"promptId", task.value("passwordPromptId")},
                     {"name", task.value("passwordPromptName")},
                     {"kind", task.value("kind")},
+                    {"editing", isArchiveEditTask(task.value("kind").toString())},
                     {"retry", task.value("passwordRetry")}};
     }
     return {};

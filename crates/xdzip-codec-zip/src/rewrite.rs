@@ -30,10 +30,10 @@ impl RewriteCodec for ZipCodec {
         progress: &mut dyn FnMut(EncodeProgress<'_>),
     ) -> Result<(), EncodeError> {
         settings_valid(input.settings)?;
-        if input.settings.password.is_some()
-            || original
-                .volume_lengths()
-                .is_some_and(|volumes| volumes.len() != 1)
+        let protected = input.settings.password.is_some();
+        if original
+            .volume_lengths()
+            .is_some_and(|volumes| volumes.len() != 1)
         {
             return Err(EncodeError::Unsupported);
         }
@@ -43,7 +43,18 @@ impl RewriteCodec for ZipCodec {
             .map_err(scan_error)?;
         let directory =
             read_directory(original, cancel, ScanLimits::default()).map_err(scan_error)?;
-        if directory.records.len() != input.keep.len()
+        if (protected
+            && (!crate::protected_rewrite(&snapshot)
+                || !(snapshot
+                    .iter()
+                    .zip(input.keep)
+                    .any(|(entry, keep)| *keep && !entry.directory)
+                    || input
+                        .additions
+                        .entries()
+                        .iter()
+                        .any(|entry| !entry.directory))))
+            || directory.records.len() != input.keep.len()
             || directory.base_offset != 0
             || (!input.renames.is_empty() && input.renames.len() != input.keep.len())
             || snapshot.len() != directory.records.len()
@@ -85,14 +96,15 @@ impl RewriteCodec for ZipCodec {
         {
             return Err(EncodeError::Unsupported);
         }
-        // Reject the entire encrypted/special archive, even when an affected record would be removed.
+        // Check every record, even when it would be removed. Retained AES payloads are copied verbatim.
         for (index, (record, entry)) in directory.records.iter().zip(&snapshot).enumerate() {
             check(cancel)?;
-            if record.encrypted()
-                || record.method == 99
-                || filter_extra(&record.extra, &[0x9901])? != record.extra
-                || record.flags & !0x080e != 0
-                || !crate::rewritable_method(record.method)
+            if (record.encrypted() && (!protected || record.flags & !0x080f != 0))
+                || (!record.encrypted()
+                    && (record.method == 99
+                        || filter_extra(&record.extra, &[0x9901])? != record.extra
+                        || record.flags & !0x080e != 0
+                        || !crate::rewritable_method(record.method)))
                 || entry.warning
                 || entry.link
                 || (entry.directory && entry.size != 0)

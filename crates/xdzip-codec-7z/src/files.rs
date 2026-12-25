@@ -108,6 +108,7 @@ pub(crate) fn parse<'a>(
         files: budget.vec(count)?,
         streams,
         has_archive_properties: false,
+        rewrite_headers: Some(false),
     };
     let mut names_value = match names_value {
         Some(values) => values,

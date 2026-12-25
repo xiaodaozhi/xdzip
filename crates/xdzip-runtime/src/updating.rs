@@ -21,9 +21,11 @@ use xdzip_io::{ArchiveUpdate, InputTree};
 pub(crate) mod comment;
 mod entries;
 mod moving;
+mod protection;
 use entries::Selection;
 pub use entries::{EntryEdit, EntryEditOptions, valid_entry_name};
 pub use moving::MoveOptions;
+pub(super) use protection::protected_rewrite;
 
 /// Explicit host edit intent; the runtime resolves the opaque directory identity.
 #[derive(Clone, Debug)]
@@ -53,6 +55,7 @@ pub(crate) struct Job {
     source: Source,
     rows: Arc<Vec<Entry>>,
     format: xdzip_codec_api::Format,
+    password: Option<extraction::Password>,
     options: Options,
     prefix: String,
     session: u64,
@@ -68,6 +71,10 @@ enum Operation {
 impl Job {
     pub fn retained_bytes(&self) -> usize {
         self.options.bytes()
+            + self
+                .password
+                .as_ref()
+                .map_or(0, extraction::Password::bytes)
             + self.source.retained_bytes()
             + self
                 .rows
@@ -156,6 +163,7 @@ impl Archive {
             source: self.source.fork().map_err(|_| "source_changed")?,
             rows: Arc::clone(&self.rows),
             format: self.format,
+            password: self.password.clone(),
             options: Options {
                 inputs: vec![],
                 directory: String::new(),
@@ -222,6 +230,7 @@ impl Archive {
             source,
             rows: Arc::clone(&self.rows),
             format: self.format,
+            password: self.password.clone(),
             options: Options {
                 inputs: vec![],
                 directory: options.target,
@@ -346,6 +355,7 @@ impl Archive {
             source: self.source.fork().map_err(|_| "source_changed")?,
             rows: Arc::clone(&self.rows),
             format: self.format,
+            password: self.password.clone(),
             options,
             prefix,
             session: self.key.session.get(),
@@ -431,6 +441,7 @@ impl EncodeInput for Additions<'_> {
     }
 }
 struct Verify<'a> {
+    digest: Option<Box<blake3::Hasher>>,
     original: Option<Box<dyn Read + 'a>>,
     work: &'a std::cell::Cell<u64>,
     bytes: u64,
@@ -450,6 +461,9 @@ impl DecodedSink for Verify<'_> {
     }
     fn write_chunk(&mut self, data: &[u8]) -> Result<(), DecodeError> {
         self.charge_skipped(data.len() as u64)?;
+        if let Some(digest) = &mut self.digest {
+            digest.update(data);
+        }
         let offset = self.bytes;
         self.bytes = self
             .bytes
@@ -684,6 +698,9 @@ pub(crate) fn run(mut job: Job, id: u64, control: &Control, publish: &mut dyn Fn
         }
         let authority = ArchiveUpdate::open(job.source.display_path(), ids[0]).map_err(output)?;
         job.source.validate().map_err(|_| "source_changed")?;
+        let protection = protection::verify_source(&mut job, control, &mut s, start, publish)?;
+        let password = protection.as_ref().map(|p| p.password.expose());
+        let encrypt_headers = protection.as_ref().is_some_and(|p| p.encrypt_headers);
         workspace = Some(authority.workspace(id).map_err(output)?);
         let w = workspace.as_mut().expect("created workspace");
         let tree = if let Operation::Add(selection) = &job.operation {
@@ -908,14 +925,14 @@ pub(crate) fn run(mut job: Job, id: u64, control: &Control, publish: &mut dyn Fn
                     additions: &additions,
                     settings: EncodeSettings {
                         solid: false,
-                        encrypt_headers: false,
+                        encrypt_headers,
                         method: match job.format {
                             xdzip_codec_api::Format::SevenZip => "lzma2",
                             xdzip_codec_api::Format::Lha => "lh5",
                             _ => "deflate",
                         },
                         level: 6,
-                        password: None,
+                        password,
                     },
                 },
                 &mut out,
@@ -955,25 +972,35 @@ pub(crate) fn run(mut job: Job, id: u64, control: &Control, publish: &mut dyn Fn
         } else {
             String::new()
         };
-        let rows = codec(job.format)
-            .scan(
+        if protection.is_some()
+            && protection::headers(job.format, &mut reader, control)? != encrypt_headers
+        {
+            return Err("integrity_error");
+        }
+        let (rows, mut decoder) = codec(job.format)
+            .open_staged_payload(
                 &mut reader,
                 &control.cancel,
                 crate::formats::limits(job.format),
+                password,
+                expected.len(),
             )
             .map_err(|_| "integrity_error")?;
-        if rows.len() != expected.len() {
+        if protection.is_some() && !protected_rewrite(job.format, &rows) {
             return Err("integrity_error");
         }
         let verify_work = std::cell::Cell::new(0u64);
-        let mut decoder = codec(job.format)
-            .open_payload(&mut reader, &rows, &control.cancel)
-            .map_err(|_| "integrity_error")?;
+        let retained = keep
+            .iter()
+            .enumerate()
+            .filter_map(|(index, kept)| kept.then_some(index))
+            .collect::<Vec<_>>();
         let mut native_expected: BTreeMap<Vec<u8>, _> =
             if job.format == xdzip_codec_api::Format::SevenZip {
                 expected
                     .iter()
-                    .map(|record| (record.0.clone(), record))
+                    .enumerate()
+                    .map(|(i, record)| (record.0.clone(), (i, record)))
                     .collect()
             } else {
                 Default::default()
@@ -981,7 +1008,7 @@ pub(crate) fn run(mut job: Job, id: u64, control: &Control, publish: &mut dyn Fn
         // Native codecs may change record order. Compare by the resolved name,
         // including any suffix selected in the collision prompt.
         let mut incoming = BTreeMap::new();
-        if copied.is_some() {
+        if copied.is_some() || protection.is_some() {
             for (index, entry) in additions.entries.iter().enumerate() {
                 if !entry.directory {
                     incoming.insert(entry.name.as_bytes(), index);
@@ -989,20 +1016,25 @@ pub(crate) fn run(mut job: Job, id: u64, control: &Control, publish: &mut dyn Fn
             }
         }
         let mut replacement_entry = 0;
-        for (row, ordered_record) in rows.iter().zip(&expected) {
-            let (name, directory, size) = if job.format == xdzip_codec_api::Format::SevenZip {
-                native_expected
-                    .remove(row.name_bytes())
-                    .ok_or("integrity_error")?
-            } else {
-                ordered_record
-            };
+        for (order, (row, ordered_record)) in rows.iter().zip(&expected).enumerate() {
+            let (ordinal, (name, directory, size)) =
+                if job.format == xdzip_codec_api::Format::SevenZip {
+                    native_expected
+                        .remove(row.name_bytes())
+                        .ok_or("integrity_error")?
+                } else {
+                    (order, ordered_record)
+                };
             control.cancel.check().map_err(|_| "cancelled")?;
             if row.name_bytes() != name || row.directory != *directory || row.size != *size {
                 return Err("integrity_error");
             }
             if !directory {
+                let digest = protection
+                    .as_ref()
+                    .and_then(|p| retained.get(ordinal).map(|index| p.digests[*index]));
                 let mut sink = Verify {
+                    digest: digest.map(|_| Box::new(blake3::Hasher::new())),
                     original: incoming
                         .remove(name.as_slice())
                         .map(|index| additions.open(index))
@@ -1019,9 +1051,9 @@ pub(crate) fn run(mut job: Job, id: u64, control: &Control, publish: &mut dyn Fn
                     }),
                 };
                 decoder
-                    .decode(row, &mut sink, &control.cancel)
+                    .decode_with_password(row, &mut sink, &control.cancel, password)
                     .map_err(|_| "integrity_error")?;
-                if sink.bytes != *size {
+                if sink.bytes != *size || sink.digest.as_ref().map(|h| h.finalize()) != digest {
                     return Err("integrity_error");
                 }
                 if sink.content.is_some() {
@@ -1064,6 +1096,7 @@ pub(crate) fn run(mut job: Job, id: u64, control: &Control, publish: &mut dyn Fn
         Ok(())
     })();
     s.prompt = None;
+    s.password_prompt = None;
     s.status = Status::Cleaning;
     emit(&mut s, start, publish);
     if let Some(w) = workspace {

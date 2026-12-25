@@ -2300,3 +2300,243 @@ fn copy_password_conflict_cancel_and_stale_source_preserve_the_originals() {
         }
     }
 }
+
+#[test]
+fn protected_zip_authenticates_even_discarded_files_and_never_downgrades() {
+    let fixture = Fixture::new();
+    let path = fixture.0.join("protected.zip");
+    for (mode, second) in [
+        ("mixed", None),
+        ("different", Some("other")),
+        ("wrong", Some("same")),
+        ("prompt", Some("same")),
+        ("verify", Some("same")),
+        ("empty", Some("same")),
+        ("delete", Some("same")),
+    ] {
+        let original = extraction::password_tests::archive_bytes(
+            &[
+                ("one", b"retained", Some("same"), false),
+                ("two", b"deleted", second, false),
+            ],
+            8,
+        );
+        fs::write(&path, &original).unwrap();
+        let control = Control::default();
+        let archive = Archive::open(&path, &control.cancel).unwrap();
+        let selected: &[&str] = if mode == "empty" {
+            &["one", "two"]
+        } else {
+            &["two"]
+        };
+        let options = edit_options(&archive, "", selected, EntryEdit::Delete);
+        if mode == "mixed" {
+            assert!(!archive.can_update());
+            assert!(archive.edit_entries_job(options, &control.cancel).is_err());
+            assert_eq!(fs::read(&path).unwrap(), original);
+            continue;
+        }
+        assert!(archive.can_update());
+        let job = archive.edit_entries_job(options, &control.cancel).unwrap();
+        drop(archive);
+        let mut asked = false;
+        let result = execute(job, &control, |s| {
+            if let Some(prompt) = &s.password_prompt {
+                assert!(!asked);
+                asked = true;
+                if mode == "prompt" {
+                    control.cancel();
+                } else {
+                    let secret = if mode == "wrong" { "wrong" } else { "same" };
+                    assert!(control.respond_password(
+                        prompt.id,
+                        extraction::Password::new(secret.into()).unwrap()
+                    ));
+                }
+            }
+            if mode == "verify" && s.status == Status::Verifying {
+                control.cancel();
+            }
+        });
+        assert!(asked && result.password_prompt.is_none());
+        if mode == "delete" {
+            assert_eq!(result.status, Status::Succeeded, "{}", result.error);
+            let updated = Archive::open(&path, &Cancellation::default()).unwrap();
+            assert_eq!(updated.rows.len(), 1);
+            assert_eq!(updated.rows[0].name_bytes(), b"one");
+            assert!(updated.can_update() && updated.rows[0].encrypted);
+        } else {
+            assert_eq!(
+                result.status,
+                if matches!(mode, "prompt" | "verify") {
+                    Status::Cancelled
+                } else {
+                    Status::Failed
+                },
+                "{mode}: {}",
+                result.error
+            );
+            if matches!(mode, "different" | "wrong") {
+                assert!(
+                    matches!(
+                        result.error.as_str(),
+                        "wrong_password" | "password_or_integrity"
+                    ),
+                    "{}",
+                    result.error
+                );
+            }
+            assert_eq!(fs::read(&path).unwrap(), original, "{mode}");
+        }
+    }
+}
+
+#[test]
+fn protected_zip_rename_and_add_use_the_opening_password() {
+    let fixture = Fixture::new();
+    let path = fixture.0.join("protected.zip");
+    fs::write(
+        &path,
+        extraction::password_tests::archive_bytes(
+            &[("one", b"unchanged content", Some("secret"), false)],
+            8,
+        ),
+    )
+    .unwrap();
+    let open = || {
+        Archive::open_with_password(
+            &path,
+            &Cancellation::default(),
+            Some(extraction::Password::new("secret".into()).unwrap()),
+        )
+        .unwrap()
+    };
+    let archive = open();
+    let renamed = edit_options(
+        &archive,
+        "",
+        &["one"],
+        EntryEdit::Rename("renamed.txt".into()),
+    );
+    let job = archive
+        .edit_entries_job(renamed, &Cancellation::default())
+        .unwrap();
+    drop(archive);
+    let result = execute(job, &Control::default(), |s| {
+        assert!(s.password_prompt.is_none())
+    });
+    assert_eq!(result.status, Status::Succeeded, "{}", result.error);
+    let archive = open();
+    assert_eq!(archive.rows[0].name_bytes(), b"renamed.txt");
+    let job = fixture.job(&archive, "", ConflictPolicy::Ask);
+    drop(archive);
+    let result = execute(job, &Control::default(), |s| {
+        assert!(s.password_prompt.is_none())
+    });
+    assert_eq!(result.status, Status::Succeeded, "{}", result.error);
+    let archive = open();
+    assert_eq!(archive.rows.len(), 2);
+    assert!(
+        archive
+            .rows
+            .iter()
+            .all(|row| row.encrypted && row.details.encryption.as_deref() == Some("AES-256"))
+    );
+}
+
+#[test]
+fn protected_copy_separates_source_and_destination_passwords_then_saves_text() {
+    let f = Fixture::new();
+    let source_path = f.0.join("source.zip");
+    let target_path = f.0.join("target.zip");
+    let bytes = extraction::password_tests::archive_bytes(
+        &[("new.txt", b"copied", Some("source"), false)],
+        8,
+    );
+    fs::write(&source_path, &bytes).unwrap();
+    fs::write(
+        &target_path,
+        extraction::password_tests::archive_bytes(
+            &[("old.txt", b"retained", Some("destination"), false)],
+            8,
+        ),
+    )
+    .unwrap();
+    let control = Control::default();
+    let source = Archive::open(&source_path, &control.cancel).unwrap();
+    let target = Archive::open(&target_path, &control.cancel).unwrap();
+    let job = target
+        .copy_entries_job(
+            &source,
+            MoveOptions {
+                selected: vec![row_id(&source, "new.txt")],
+                directory: String::new(),
+                target: String::new(),
+                conflict: ConflictPolicy::Ask,
+            },
+            &control.cancel,
+        )
+        .unwrap();
+    drop(target);
+    let mut prompts = Vec::new();
+    let result = execute(job, &control, |s| {
+        if let Some(prompt) = &s.password_prompt {
+            let secret = if prompts.is_empty() {
+                assert_eq!(prompt.name, "target.zip");
+                "destination"
+            } else {
+                assert_eq!(prompt.name, "new.txt");
+                assert_ne!(prompts[0], prompt.id);
+                "source"
+            };
+            prompts.push(prompt.id);
+            assert!(
+                control
+                    .respond_password(prompt.id, extraction::Password::new(secret.into()).unwrap())
+            );
+        }
+    });
+    assert_eq!(result.status, Status::Succeeded, "{}", result.error);
+    assert_eq!(prompts.len(), 2);
+    assert_eq!(fs::read(&source_path).unwrap(), bytes);
+    let cancel = Cancellation::default();
+    let password = extraction::Password::new("destination".into()).unwrap();
+    let open =
+        || Archive::open_with_password(&target_path, &cancel, Some(password.clone())).unwrap();
+    let archive = open();
+    let entry = archive
+        .rows
+        .iter()
+        .find(|row| row.name_bytes() == b"new.txt")
+        .unwrap()
+        .id
+        .get();
+    assert_eq!(
+        archive
+            .preview(entry, Some(&password), &cancel)
+            .unwrap()
+            .bytes
+            .as_slice(),
+        b"copied"
+    );
+    let draft = f.0.join("draft");
+    fs::write(&draft, b"edited").unwrap();
+    let job = archive
+        .replace_text_job(entry, &draft, None, &cancel)
+        .unwrap();
+    drop(archive);
+    let result = execute(job, &Control::default(), |s| {
+        assert!(s.password_prompt.is_none())
+    });
+    assert_eq!(result.status, Status::Succeeded, "{}", result.error);
+    let archive = open();
+    assert!(archive.rows.iter().all(|row| row.encrypted));
+    assert_eq!(
+        archive
+            .preview(result.replacement_entry, Some(&password), &cancel)
+            .unwrap()
+            .bytes
+            .as_slice(),
+        b"edited"
+    );
+}

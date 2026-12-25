@@ -190,6 +190,7 @@ impl Archive {
             source: self.source.fork().map_err(|_| "source_changed")?,
             rows: Arc::clone(&self.rows),
             format: self.format,
+            password: self.password.clone(),
             options: Options {
                 inputs: vec![],
                 directory: options.directory,

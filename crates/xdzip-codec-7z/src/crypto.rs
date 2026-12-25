@@ -174,6 +174,9 @@ impl AesProperties {
         result.iv[..iv_len].copy_from_slice(&bytes[2 + salt_len..]);
         Ok(result)
     }
+    pub(crate) fn matches_writer(&self) -> bool {
+        self.cycles == 19 && self.salt.is_empty()
+    }
     /// Compatible author profile: exponent 19, no salt, fresh full-length IV.
     pub fn fresh() -> Result<Self, DecodeError> {
         let mut iv = [0; 16];

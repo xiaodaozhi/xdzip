@@ -101,7 +101,7 @@ pub fn command(chinese: bool) -> Command {
             .arg(flag("source-password-stdin","从标准输入读取源密码 / Read the source password from stdin").conflicts_with("password-stdin"))
             .arg(flag("allow-high-ratio","允许高压缩比，保留硬限制 / Allow high ratios within hard limits"))
             .arg(filename_encoding()).arg(pea_keyfile()).arg(conflict().default_value("rename"))))
-        .subcommand(Command::new("add").visible_alias("a").about("添加文件到普通压缩包 / Add files to an ordinary archive").arg(archive()).arg(inputs()).arg(conflict().help("兼容选项，添加时压缩包中的同名路径会被拒绝 / Compatibility option; adding an existing member path is rejected")).arg(value("into", "压缩包已有的目录 / Existing member directory").default_value("")))
+        .subcommand(Command::new("add").visible_alias("a").about("添加文件到压缩包 / Add files to an archive").arg(archive()).arg(inputs()).arg(flag("password-stdin", "从标准输入读取密码 / Read password from stdin")).arg(conflict().help("兼容选项，添加时压缩包中的同名路径会被拒绝 / Compatibility option; adding an existing member path is rejected")).arg(value("into", "压缩包已有的目录 / Existing member directory").default_value("")))
         .subcommand(Command::new("test").visible_alias("t").about("测试压缩包 / Test an archive").arg(archive()).arg(filename_encoding()).arg(pea_keyfile()).arg(flag("password-stdin", "从标准输入读取密码 / Read password from stdin")))
         .subcommand(Command::new("gui").about("打开桌面版 / Open the desktop application").arg(Arg::new("archives").num_args(0..)))
         .subcommand(Command::new("setup").about("显式安装或移除用户级命令入口 / Register or remove the user command")

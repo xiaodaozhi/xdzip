@@ -12,7 +12,20 @@ struct Retained {
     physical: usize,
     more_in_folder: bool,
 }
+// Only reproduce the writer's protection profile. Fresh IVs are generated on encode.
+pub(super) fn compatible_folder(folder: &crate::Folder) -> bool {
+    let mut aes = folder
+        .coders
+        .iter()
+        .filter(|coder| coder.method.as_bytes() == [0x06, 0xf1, 0x07, 0x01]);
+    aes.next().is_some_and(|coder| {
+        crate::crypto::AesProperties::parse(&coder.properties)
+            .is_ok_and(|profile| profile.matches_writer())
+    }) && aes.next().is_none()
+}
+
 struct Rebuild<'a> {
+    password: Option<&'a str>,
     reader: Payload<'a>,
     rows: &'a [Entry],
     kept: Vec<Retained>,
@@ -39,7 +52,12 @@ impl FileSource for Rebuild<'_> {
             failure: None,
         };
         self.reader
-            .decode_retained(&self.rows[kept.physical], &mut sink, kept.more_in_folder)
+            .decode_retained(
+                &self.rows[kept.physical],
+                &mut sink,
+                kept.more_in_folder,
+                self.password,
+            )
             .map_err(|error| sink.failure.unwrap_or_else(|| encode::decode_error(error)))
     }
 }
@@ -101,26 +119,39 @@ impl RewriteCodec for SevenZipCodec {
         {
             return Err(EncodeError::Unsupported);
         }
-        let index = read_index(original, cancel, ScanLimits::default(), None)
+        let password = input.settings.password;
+        let protected = password.is_some();
+        let index = read_index(original, cancel, ScanLimits::default(), password)
             .map_err(encode::scan_error)?;
         if index.rows.len() != input.keep.len()
             || !input.renames.is_empty() && index.rows.len() != input.renames.len()
             || index.has_archive_properties
+            || index.rewrite_headers != Some(input.settings.encrypt_headers)
+            || (protected
+                && (!index.rows.iter().any(|row| row.size > 0)
+                    || !(index
+                        .rows
+                        .iter()
+                        .zip(input.keep)
+                        .any(|(row, keep)| *keep && row.size > 0)
+                        || input.additions.entries().iter().any(|entry| entry.size > 0))))
             || index
                 .rows
                 .iter()
-                .any(|row| row.encrypted || row.link || row.warning)
+                .any(|row| (row.size > 0 && row.encrypted != protected) || row.link || row.warning)
             || index.files.iter().any(|file| {
                 file.anti
                     || file
                         .attributes
                         .is_some_and(|attributes| attributes & 0x400 != 0)
             })
-            || index
-                .streams
-                .folders
-                .iter()
-                .any(|folder| folder.encrypted())
+            || index.streams.folders.iter().any(|folder| {
+                if protected {
+                    !compatible_folder(folder)
+                } else {
+                    folder.encrypted()
+                }
+            })
         {
             return Err(EncodeError::Unsupported);
         }
@@ -204,9 +235,10 @@ impl RewriteCodec for SevenZipCodec {
         let rows = index.rows;
         drop(index.streams);
         drop(index.files);
-        let reader = Payload::open_with_limits(original, &rows, cancel, None, limits)
+        let reader = Payload::open_with_limits(original, &rows, cancel, password, limits)
             .map_err(encode::decode_error)?;
         let mut rebuild = Rebuild {
+            password,
             reader,
             rows: &rows,
             kept: retained,

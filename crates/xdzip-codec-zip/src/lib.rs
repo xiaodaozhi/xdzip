@@ -56,6 +56,24 @@ pub fn rewritable_method(method: u16) -> bool {
     matches!(method, 0..=6 | 8..=10 | 12 | 14 | 20 | 93..=98)
 }
 
+/// True only for a uniform WinZip AE-2 profile that the writer can reproduce.
+/// Directory records carry no data and must be ordinary, unencrypted records.
+pub fn protected_rewrite(rows: &[Entry]) -> bool {
+    rows.iter().any(|row| !row.directory)
+        && rows.iter().all(|row| {
+            if row.directory {
+                !row.encrypted && rewritable_method(row.method)
+            } else {
+                row.encrypted
+                    && row.password_supported
+                    && row.method == 99
+                    && row.details.encryption.as_deref() == Some("AES-256")
+                    && row.details.crc.is_none()
+                    && row.details.effective_method.is_some_and(rewritable_method)
+            }
+        })
+}
+
 pub(crate) fn metadata(
     record: record::Record,
     index: usize,

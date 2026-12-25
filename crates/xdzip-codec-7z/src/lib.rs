@@ -171,6 +171,13 @@ pub fn read_index_with_decoder(
             return Err(encrypted_scan_error(ScanError::Invalid, encrypted));
         }
         parse_header(header, &mut reader, &mut budget, limits, password, decoder)
+            .map(|mut index| {
+                if encrypted && index.rewrite_headers.is_some() {
+                    index.rewrite_headers =
+                        rewrite::compatible_folder(&encoded.folders[0]).then_some(true);
+                }
+                index
+            })
             .map_err(|error| encrypted_scan_error(error, encrypted))
     } else {
         parse_header(&header, &mut reader, &mut budget, limits, password, decoder)
@@ -182,6 +189,7 @@ fn empty() -> Index {
         files: Vec::new(),
         streams: Streams::default(),
         has_archive_properties: false,
+        rewrite_headers: Some(false),
     }
 }
 fn parse_header(
@@ -247,12 +255,16 @@ fn parse_header(
                 files: Vec::new(),
                 streams,
                 has_archive_properties: false,
+                rewrite_headers: Some(false),
             }
         };
         c.id(0)?;
         c.end()?;
         reader.check()?;
         index.has_archive_properties = has_archive_properties;
+        if encrypted_properties {
+            index.rewrite_headers = None;
+        }
         Ok(index)
     })();
     result.map_err(|error| encrypted_scan_error(error, encrypted_properties))

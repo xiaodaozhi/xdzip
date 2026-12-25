@@ -98,8 +98,9 @@ impl<'a> Payload<'a> {
         entry: &Entry,
         sink: &mut dyn DecodedSink,
         more_in_folder: bool,
+        password: Option<&str>,
     ) -> Result<(), DecodeError> {
-        self.record(entry, sink, self.control, None, more_in_folder)
+        self.record(entry, sink, self.control, password, more_in_folder)
     }
     fn record(
         &mut self,

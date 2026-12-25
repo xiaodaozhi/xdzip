@@ -1087,13 +1087,18 @@ impl RewriteCodec for NativeCodec {
             return Err(EncodeError::Unsupported);
         }
         let rows = self
-            .scan_internal(original, cancel, ScanLimits::default(), None)
+            .scan_internal(
+                original,
+                cancel,
+                ScanLimits::default(),
+                input.settings.password,
+            )
             .map_err(encode_error)?;
         if rows.len() != input.keep.len()
             || (!input.renames.is_empty() && rows.len() != input.renames.len())
-            || rows
-                .iter()
-                .any(|row| row.encrypted || row.link || row.warning)
+            || rows.iter().any(|row| {
+                row.encrypted && input.settings.password.is_none() || row.link || row.warning
+            })
             || original
                 .volume_lengths()
                 .is_some_and(|volumes| volumes.len() > 1)

@@ -25,10 +25,13 @@ impl Password {
     /// Accept 1–128 UTF-8 bytes, excluding controls; never trim a password.
     pub fn new(value: String) -> Result<Self, &'static str> {
         let value = Zeroizing::new(value);
-        if value.is_empty() || value.len() > 128 || value.chars().any(char::is_control) {
+        if !Self::valid(&value) {
             return Err("invalid_password");
         }
         Ok(Self(value))
+    }
+    pub(crate) fn valid(value: &str) -> bool {
+        !value.is_empty() && value.len() <= 128 && !value.chars().any(char::is_control)
     }
     /// Borrow for the codec; never copy into events or logs.
     pub fn expose(&self) -> &str {

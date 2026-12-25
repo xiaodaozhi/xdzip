@@ -53,9 +53,25 @@ impl Interaction {
         self.next_prompt = self.next_prompt.checked_add(1).ok_or("resource_limit")?;
         Ok(self.next_prompt)
     }
+    // Destination and source prompts share a task during cross-archive copies.
+    // Reserve a disjoint id and ask once, never switch passwords between records.
+    pub(crate) fn destination_password(
+        name: &str,
+        control: &Control,
+        stats: &mut Snapshot,
+        start: Instant,
+        publish: &mut dyn FnMut(Snapshot),
+    ) -> Result<Password, &'static str> {
+        let mut request = Self {
+            next_prompt: 1 << 32,
+            password: None,
+        };
+        request.request_password(name, control, stats, start, publish, false)?;
+        request.password.ok_or("password_required")
+    }
     fn request_password(
         &mut self,
-        entry: &xdzip_codec_api::Entry,
+        name: &str,
         control: &Control,
         stats: &mut Snapshot,
         start: Instant,
@@ -69,7 +85,7 @@ impl Interaction {
         stats.status = Status::WaitingPassword;
         stats.password_prompt = Some(PasswordPrompt {
             id,
-            name: entry.display_name.clone(),
+            name: name.to_owned(),
             retry,
         });
         emit(stats, start, publish);
@@ -97,7 +113,7 @@ impl Interaction {
             if !entry.password_supported {
                 return Err("unsupported_feature");
             }
-            self.request_password(entry, control, stats, start, publish, false)?;
+            self.request_password(&entry.display_name, control, stats, start, publish, false)?;
         }
         let mut failures = 0;
         loop {
@@ -122,7 +138,14 @@ impl Interaction {
                             return Err(error);
                         }
                     }
-                    self.request_password(entry, control, stats, start, publish, retry)?;
+                    self.request_password(
+                        &entry.display_name,
+                        control,
+                        stats,
+                        start,
+                        publish,
+                        retry,
+                    )?;
                 }
                 other => return other,
             }

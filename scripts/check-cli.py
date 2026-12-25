@@ -973,14 +973,25 @@ def check(binary, worker, output, payload=None, install_fixture=False, default_w
             invoke('test',archive,'--password-stdin',stdin=secret)
             invoke('extract',archive,'-C',work/('secret-output-'+suffix),'--password-stdin',stdin=secret)
             before = hashlib.sha256(archive.read_bytes()).hexdigest()
-            invoke('add',archive,source,code=3 if suffix == '7z' else 1)
+            addition = work/'protected-addition.txt'
+            addition.write_bytes(b'added with original protection')
+            invoke('add',archive,addition,code=3)
+            invoke('add',archive,addition,'--password-stdin',stdin=b'wrong\n',code=1)
             assert hashlib.sha256(archive.read_bytes()).hexdigest() == before
+            edited = command('add',archive,addition,'--password-stdin','--json',stdin=secret)
+            assert secret.strip() not in edited.stdout+edited.stderr
+            if suffix == '7z':
+                invoke('list',archive,code=3)
+            target = work/('secret-edited-'+suffix)
+            invoke('extract',archive,'-C',target,'--password-stdin',stdin=secret)
+            assert (target/addition.name).read_bytes() == addition.read_bytes()
+            assert (target/source.name/'你好.txt').read_bytes() == (source/'你好.txt').read_bytes()
         wrong = invoke('test',work/'encrypted.zip','--password-stdin',stdin=b'wrong\n',code=1)
         assert wrong['status'] == 'failed'
         with (work/'unreadable-stdin').open('wb') as unreadable:
             refused = subprocess.run([str(binary),'test',str(work/'encrypted.zip'),'--password-stdin','--json'],stdin=unreadable,capture_output=True,env=env,timeout=10)
             assert refused.returncode == 3 and json.loads(refused.stdout)['error_code'] == 'interaction_required'
-        record('password_stdin_aes_header_encryption_and_edit_rejection')
+        record('password_stdin_aes_header_encryption_and_protected_edits')
         if os.name != 'nt':
             import errno
             import pty
@@ -1080,7 +1091,11 @@ def check(binary, worker, output, payload=None, install_fixture=False, default_w
             verified = invoke('test',copied,code=1 if kind == 'UDF' else 0)
             if kind == 'UDF':
                 assert verified['error_code'] == 'unsupported_feature'
-                assert b'files committed' in command('--language','en-US','test',copied,code=1).stderr
+                summary = verified['summary']
+                assert 0 < summary['verified_records'] < summary['physical_records']
+                progress = f"Verified {summary['verified_records']} / {summary['physical_records']} records"
+                diagnostic = command('--language','en-US','test',copied,code=1).stderr
+                assert progress.encode() in diagnostic and b'files committed' not in diagnostic
             if kind == 'RAR':
                 assert (work/('readonly-output-'+kind)/'sample.txt').read_bytes() == b'RAR newest algorithm verification sample'
             else:
