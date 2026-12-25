@@ -504,7 +504,8 @@ Item {
         }
         onReadyToClose: if (!root.sessionManager)
             root.close()
-        onArchiveOpened: path => AppSettings.rememberArchive(path)
+        onArchiveOpened: path => reader.restoreRecentFolder(AppSettings.rememberArchive(path))
+        onRecentFolderVisited: (path, folder) => AppSettings.rememberFolder(path, folder)
         onSearchPositioned: (row, text) => {
             toolbar.showSearch(text);
             const query = reader.queryToken;
@@ -2399,7 +2400,7 @@ Item {
             readonly property color statusInk: root.wallpaperBackdrop ? Theme.wallpaperGlassInk : Theme.textSecondary
             readonly property color dangerInk: root.wallpaperBackdrop ? Theme.wallpaperGlassDangerInk : Theme.menuDanger
             Layout.fillWidth: true
-            implicitHeight: Math.ceil(Math.max(Theme.mainStatusbarHeight, statusActions.implicitHeight + 4))
+            implicitHeight: Math.ceil(Math.max(Theme.mainStatusbarHeight, statusTaskButton.implicitHeight + 4, statusActions.implicitHeight + 4))
             color: root.wallpaperBackdrop ? "transparent" : Theme.surface
             radius: root.windowHost.linuxFrameRadius
             antialiasing: root.windowHost.linuxFrameRadius > 0
@@ -2425,31 +2426,145 @@ Item {
                 color: Theme.border
                 opacity: root.wallpaperBackdrop ? Theme.wallpaperGlassDividerOpacity : 1
             }
-            RowLayout {
-                id: statusActions
+            component StatusText: Text {
+                font.family: Theme.userDataFontFamily
+                font.pixelSize: Theme.mainStatusSize
+                color: statusbar.statusInk
+                elide: Text.ElideRight
+                maximumLineCount: 1
+            }
+            Item {
                 anchors.fill: parent
                 anchors.leftMargin: Theme.mainStatusbarHorizontalInset
                 anchors.rightMargin: Theme.mainStatusbarHorizontalInset
-                spacing: Theme.mainUnits(8)
-                Rectangle {
-                    visible: root.welcomeVisible
-                    Layout.preferredWidth: 6
-                    Layout.preferredHeight: 6
-                    radius: 3
-                    color: Theme.accentInk
-                }
-                Text {
-                    objectName: "browserSelectionSummary"
-                    Layout.fillWidth: true
-                    font.family: root.welcomeVisible ? Theme.uiFontFamily : Theme.userDataFontFamily
-                    text: root.welcomeVisible ? qsTrId("ui.d43d21c6f28f") : qsTrId("ui.aeb126abb448", Number(reader.selectedCount)) + (reader.selectedCount && /^\d+$/.test(reader.selectedBytes) ? qsTrId("common.separator") + root.formatSize(reader.selectedBytes) : "")
-                    color: statusbar.statusInk
-                    font.pixelSize: root.welcomeVisible ? 11 * Theme.fontScale : Theme.mainStatusSize
-                    elide: Text.ElideRight
+                RowLayout {
+                    id: statusActions
+                    anchors.left: parent.left
+                    anchors.right: statusTaskButton.left
+                    anchors.rightMargin: Theme.mainStatusMetricGap
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: root.welcomeVisible ? Theme.mainUnits(8) : Theme.mainStatusMetricGap
+                    Rectangle {
+                        visible: root.welcomeVisible
+                        Layout.preferredWidth: 6
+                        Layout.preferredHeight: 6
+                        radius: 3
+                        color: Theme.accentInk
+                    }
+                    StatusText {
+                        id: listCount
+                        objectName: "browserListingCount"
+                        visible: reader.ready && !root.welcomeVisible
+                        Layout.maximumWidth: statusActions.width * 0.2
+                        text: qsTrId("ui.569488175a99", Number(reader.total))
+                    }
+                    Rectangle {
+                        visible: listCount.visible
+                        Layout.preferredWidth: 1
+                        Layout.preferredHeight: Theme.mainStatusSize
+                        color: Theme.border
+                    }
+                    Text {
+                        id: selectionSummary
+                        objectName: "browserSelectionSummary"
+                        Layout.fillWidth: root.welcomeVisible
+                        Layout.maximumWidth: root.welcomeVisible ? Infinity : statusActions.width * 0.4
+                        font.family: root.welcomeVisible ? Theme.uiFontFamily : Theme.userDataFontFamily
+                        text: root.welcomeVisible ? qsTrId("ui.d43d21c6f28f") : qsTrId("ui.aeb126abb448", Number(reader.selectedCount)) + (reader.selectedCount && /^\d+$/.test(reader.selectedBytes) ? qsTrId("common.separator") + root.formatSize(reader.selectedBytes) : "")
+                        color: statusbar.statusInk
+                        font.pixelSize: root.welcomeVisible ? 11 * Theme.fontScale : Theme.mainStatusSize
+                        elide: Text.ElideRight
+                    }
+                    StatusText {
+                        id: unknownSelection
+                        visible: listCount.visible && reader.selectedCount > 0 && !reader.selectedBytes.length
+                        Layout.maximumWidth: statusActions.width * 0.2
+                        text: qsTrId("archive.unknownSize")
+                    }
+                    Item {
+                        id: metrics
+                        objectName: "browserStatistics"
+                        visible: !root.welcomeVisible
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        implicitHeight: Math.max(metricText.implicitHeight, activity.height)
+                        readonly property var stats: reader.archiveStatistics
+                        readonly property string unknown: qsTrId("about.unknown")
+                        function bytes(value: string): string {
+                            return root.formatSize(value) || unknown;
+                        }
+                        readonly property string ratio: stats.ratio >= 0
+                            ? Number(stats.ratio).toLocaleString(Qt.locale(AppSettings.activeLanguage), "f", 1) + "%" : unknown
+                        readonly property string space: qsTrId("plan.available") + " " + bytes(reader.volumeAvailable)
+                        readonly property string packed: qsTrId("analysis.packed") + " " + bytes(stats.packed ?? "")
+                        readonly property string original: qsTrId("analysis.original") + " " + bytes(stats.size ?? "")
+                        readonly property string percent: qsTrId("analysis.ratio") + " " + ratio
+                        readonly property string message: root.archiveOperationVisible ? root.archiveOperationText.title
+                            : reader.browsingBusy ? qsTrId("ui.86b6d0d63062") : reader.toolbarError || reader.entryEditError
+                            || (!reader.ready ? qsTrId("ui.654a6e182ac7") : stats.ratio === undefined ? qsTrId("ui.332e65565b33") : "")
+                        readonly property string details: [listCount.text, selectionSummary.text,
+                            unknownSelection.visible ? unknownSelection.text : "", original, packed, percent, space]
+                            .filter(part => part.length > 0).join(qsTrId("common.separator"))
+                        Accessible.role: Accessible.StaticText
+                        Accessible.name: message || details
+                        UiIcon {
+                            id: activity
+                            visible: metrics.message.length > 0
+                            width: Theme.mainUnits(22)
+                            height: width
+                            anchors.verticalCenter: parent.verticalCenter
+                            source: "qrc:/xdzip/assets/" + (Theme.dark ? "dark/" : "light/") + (reader.browsingBusy ? "activity.png" : "completed.png")
+                        }
+                        Row {
+                            id: figures
+                            anchors.right: parent.right
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: Theme.mainStatusMetricGap
+                            visible: !metrics.message
+                            StatusText {
+                                id: metricText
+                                objectName: "browserStatusMetrics"
+                                width: Math.min(implicitWidth, metrics.width)
+                                text: metrics.percent
+                                Accessible.ignored: true
+                            }
+                            StatusText {
+                                id: packedText
+                                visible: metricText.implicitWidth + implicitWidth + spaceText.implicitWidth + figures.spacing * 2 <= metrics.width
+                                text: metrics.packed
+                                Accessible.ignored: true
+                            }
+                            StatusText {
+                                id: spaceText
+                                visible: metricText.implicitWidth + implicitWidth + figures.spacing <= metrics.width
+                                text: metrics.space
+                                Accessible.ignored: true
+                            }
+                        }
+                        StatusText {
+                            anchors.left: activity.right
+                            anchors.leftMargin: Theme.menuGap
+                            anchors.right: parent.right
+                            anchors.verticalCenter: parent.verticalCenter
+                            visible: !!metrics.message
+                            text: metrics.message
+                            color: reader.toolbarError || reader.entryEditError ? statusbar.dangerInk : statusbar.statusInk
+                            Accessible.ignored: true
+                        }
+                        HoverHandler { id: metricHover }
+                        CommandTooltip {
+                            parent: metrics
+                            requested: metricHover.hovered
+                            text: metrics.message || metrics.details
+                            userData: true
+                        }
+                    }
                 }
                 ArchiveAction {
                     id: statusTaskButton
                     objectName: "browserTasks"
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
                     taskDisclosure: true
                     labelSize: root.welcomeVisible ? 12 * Theme.fontScale : Theme.mainHeaderSize
                     glyphSize: Theme.mainTaskIconSize
@@ -2582,27 +2697,7 @@ Item {
                     }
                 }
             }
-            RowLayout {
-                visible: !root.welcomeVisible
-                x: parent.width / 2 - Theme.mainUnits(50)
-                width: Math.max(0, statusActions.x + statusTaskButton.x - x - Theme.mainUnits(8))
-                anchors.verticalCenter: parent.verticalCenter
-                spacing: Theme.mainUnits(9)
-                UiIcon {
-                    Layout.preferredWidth: Theme.mainUnits(22)
-                    Layout.preferredHeight: Theme.mainUnits(22)
-                    source: "qrc:/xdzip/assets/" + (Theme.dark ? "dark/" : "light/") + (reader.browsingBusy ? "activity.png" : "completed.png")
-                }
-                Text {
-                    Layout.fillWidth: true
-                    elide: Text.ElideRight
-                    text: root.archiveOperationVisible ? root.archiveOperationText.title : reader.browsingBusy ? qsTrId("ui.86b6d0d63062") : reader.toolbarError || reader.entryEditError || (reader.ready ? qsTrId("ui.332e65565b33") : qsTrId("ui.654a6e182ac7"))
-                    font.family: reader.toolbarError || reader.entryEditError ? Theme.userDataFontFamily : Theme.uiFontFamily
-                    Accessible.name: text
-                    color: reader.toolbarError || reader.entryEditError ? statusbar.dangerInk : statusbar.statusInk
-                    font.pixelSize: Theme.mainStatusSize
-                }
-            }
+
         }
     }
     BrowserBusyOverlay {

@@ -10,7 +10,7 @@ const GROUPS: usize = 8192;
 const LABEL_BYTES: usize = 4 << 20;
 
 #[derive(Default, Clone, Copy)]
-struct Stats {
+pub(crate) struct Stats {
     files: u64,
     size: u64,
     packed: u64,
@@ -43,9 +43,23 @@ impl Stats {
         self.representative = self.representative.max(value.representative);
         Ok(())
     }
+    // A display estimate must never reject an otherwise browsable archive.
+    pub(crate) fn observe(&mut self, row: &Entry) {
+        if !row.directory && !row.link && self.add(Self::file(row)).is_err() {
+            self.unknown = 1;
+            self.shared = 1;
+        }
+    }
+    fn summary(self) -> crate::service::ArchiveSummary {
+        crate::service::ArchiveSummary {
+            size: (self.unknown == 0).then_some(self.size),
+            packed: (self.shared == 0).then_some(self.packed),
+            ratio_percent: (self.unknown == 0 && self.shared == 0 && self.size != 0)
+                .then(|| (u128::from(self.packed) * 10_000 / u128::from(self.size)) as f64 / 100.0),
+        }
+    }
     fn json(&self) -> Value {
-        let ratio = (self.unknown == 0 && self.shared == 0 && self.size != 0)
-            .then(|| (u128::from(self.packed) * 10_000 / u128::from(self.size)) as f64 / 100.0);
+        let ratio = self.summary().ratio_percent;
         json!({
             "files":self.files, "size":(self.unknown==0).then_some(self.size),
             "known_size":self.size, "unknown_sizes":self.unknown,
@@ -237,6 +251,23 @@ impl Analysis {
     }
 }
 impl Archive {
+    pub(crate) fn status_summary(
+        &self,
+        control: &Cancellation,
+    ) -> Result<crate::service::ArchiveSummary, ScanError> {
+        if let Some(index) = &self.disk {
+            return Ok(index.summary.summary());
+        }
+        let mut stats = Stats::default();
+        for rows in self.rows.chunks(1024) {
+            control.check()?;
+            for entry in rows {
+                stats.observe(entry);
+            }
+        }
+        Ok(stats.summary())
+    }
+
     pub(crate) fn analyze(&self, control: &Cancellation) -> Result<Vec<u8>, ScanError> {
         control.check()?;
         self.source.validate()?;
@@ -296,6 +327,25 @@ mod tests {
         assert_eq!(result["total"]["known_size"], 18);
         assert_eq!(result["low_savings"].as_array().unwrap().len(), 1);
         assert_eq!(result["low_savings"][0]["id"], 4);
+    }
+    #[test]
+    fn status_matches_analysis_and_preserves_unknowns() {
+        let a = fixture();
+        let stats = a.status_summary(&Cancellation::default()).unwrap();
+        let full = report(&a);
+        assert_eq!(full["total"]["ratio_percent"].as_f64(), stats.ratio_percent);
+        assert_eq!(full["total"]["size"].as_u64(), stats.size);
+        assert_eq!(full["total"]["packed_size"].as_u64(), stats.packed);
+        let mut row = a.rows.iter().find(|row| !row.directory).unwrap().clone();
+        let mut stats = Stats::default();
+        row.size = 0;
+        stats.observe(&row);
+        assert_eq!(stats.summary().size, Some(0));
+        assert_eq!(stats.summary().ratio_percent, None);
+        row.size_known = false;
+        stats.observe(&row);
+        assert_eq!(stats.summary().size, None);
+        assert_eq!(stats.summary().ratio_percent, None);
     }
     #[test]
     fn crc_candidates_are_metadata_only_and_keep_both_ids() {

@@ -21,6 +21,7 @@ fn scratch<T>(result: Result<T, xdzip_io::OutputError>) -> Result<T, ScanError> 
 }
 
 pub(crate) struct Builder {
+    summary: crate::analysis::Stats,
     totals: crate::checking::Totals,
     writer: BufWriter<Stage>,
     offsets: Vec<u64>,
@@ -31,6 +32,7 @@ impl Builder {
     pub fn new() -> Result<Self, ScanError> {
         let mut space = scratch(ScratchSpace::new())?;
         Ok(Self {
+            summary: Default::default(),
             totals: Default::default(),
             writer: BufWriter::with_capacity(256 * 1024, scratch(space.file())?),
             offsets: Vec::new(),
@@ -53,6 +55,7 @@ impl Builder {
         io(self.writer.write_all(&(bytes.len() as u32).to_le_bytes()))?;
         io(self.writer.write_all(&bytes))?;
         self.totals.observe(entry);
+        self.summary.observe(entry);
         self.offsets.push(self.bytes);
         self.bytes = next;
         Ok(())
@@ -60,6 +63,7 @@ impl Builder {
     pub fn finish(self) -> Result<Arc<DiskIndex>, ScanError> {
         let stage = self.writer.into_inner().map_err(|_| ScanError::Io)?;
         Ok(Arc::new(DiskIndex {
+            summary: self.summary,
             totals: self.totals,
             data: Mutex::new(stage),
             offsets: self.offsets,
@@ -69,6 +73,7 @@ impl Builder {
     }
 }
 pub(crate) struct DiskIndex {
+    pub summary: crate::analysis::Stats,
     pub totals: crate::checking::Totals,
     data: Mutex<Stage>,
     offsets: Vec<u64>,
@@ -846,6 +851,11 @@ mod tests {
         }
         archive.disk = Some(builder.finish().unwrap());
         archive.rows = std::sync::Arc::new(Vec::new());
+        let expected = memory.status_summary(&control).unwrap();
+        let actual = archive.status_summary(&control).unwrap();
+        assert_eq!(actual.size, expected.size);
+        assert_eq!(actual.packed, expected.packed);
+        assert_eq!(actual.ratio_percent, expected.ratio_percent);
         for directory in ["", "d1"] {
             for text in [
                 "",

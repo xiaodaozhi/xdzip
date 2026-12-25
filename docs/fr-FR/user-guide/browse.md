@@ -61,3 +61,9 @@ Dans **Plus / Comparer les fichiers**, choisissez une archive ou un dossier de r
 ## Empreintes et listes
 
 Choisissez Empreintes sur la page d’accueil pour les fichiers locaux. Faites un clic droit sur la sélection ou passez par le menu Plus pour toute l’archive. Choisissez un algorithme, puis copiez une empreinte ou enregistrez une liste. La vérification part du dossier de la liste ou de la racine de l’archive. La création peut produire une liste SHA-256 par ensemble de volumes.
+
+## Archives récentes et barre d’état
+
+Dans la liste des archives récentes, l’étoile ajoute un favori et l’épingle fixe une archive en haut. Les archives épinglées précèdent les favoris. Chaque groupe est classé par date d’ouverture décroissante. Activez **Mémoriser le dernier dossier** dans **Paramètres / Confidentialité**. Si le dossier a disparu, l’archive s’ouvre à la racine. Les archives imbriquées ne modifient pas le dossier mémorisé pour l’archive externe.
+
+La barre d’état indique le nombre et la taille des éléments sélectionnés, le nombre d’éléments de la liste, le pourcentage de la taille initiale après compression, la taille compressée et l’espace libre sur le volume de l’archive externe à l’ouverture. Survolez les valeurs pour plus de détails. Si une taille manque ou si la taille initiale est nulle, le pourcentage est inconnu.

@@ -71,6 +71,7 @@
       "taskIconSize": 16,
       "taskButtonRadiusFactor": 0.5,
       "statusbarHorizontalInset": 14,
+      "statusMetricGap": 12,
       "iconButtonSize": 28,
       "fileActionGap": 6.4,
       "fileSelectionGap": 12,

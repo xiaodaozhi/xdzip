@@ -67,6 +67,9 @@
       "nested_menu_policy": "列表和网格共用打开方式菜单，压缩文件可选择当前窗口浏览、用 xdzip 打开或用关联程序打开，沿用共享菜单行高与宽度测量。",
       "parent": "ApplicationWindow",
       "role": "main",
+      "history_design": "design/hifi/screens/recent-status-light.svg",
+      "history_actions": "最近打开行尾为收藏、固定各预留一个图标按钮，按菜单字号缩放，保留单行文件名和完整路径提示。固定优先，其次为收藏，各组内按最近打开排序。",
+      "status_statistics": "保持原单行高度与任务入口布局，左侧为选择和当前列表数量，右侧为整份压缩文件的压缩率、大小及所在卷可用空间。优先显示错误和进度，空间不足时省略并提供完整提示。",
       "recent_menu_policy": "起始页和工具栏共享历史菜单。每页加入 20 项并按需创建可见行，内部滚动，清空按钮固定在底部。系统字形在后台准备时显示加载状态，菜单仍可关闭或清空。可见行立即提供悬停反馈，完整路径提示在悬停达到提示延时后测量。",
       "close_presentation_policy": "Windows 主窗通过原生窗口关闭流程呈现关闭过渡。关闭到托盘保留任务和会话对象，恢复时重新建立原生窗口表面并展示空白起始页。",
       "width": "Theme.mainWindowWidth + (linuxFrame.wayland ? 0 : 2 * linuxShadowMargin)",
@@ -203,6 +206,7 @@
       "design": "design/hifi/screens/preflight-light.png"
     },
     "SettingsWindow": {
+      "recent_restore_policy": "隐私页使用共享 SettingsToggle，默认不记忆目录，最近记录关闭时不可用。沿用已有窗口和滚动区尺寸。",
       "field_alignment_policy": "下拉框保留设置页密度和语言选项高度上限所需的行高，单行标签与选中值按字形对齐。",
       "archive_open_mode_policy": "通用设置依次列出打开压缩文件、打开文本文件、打开图片文件。嵌套压缩包沿用文本和图片的共享选择行，选项与右键打开方式一致。",
       "parent": "OperationWindow",

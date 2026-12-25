@@ -61,3 +61,9 @@ En **Más / Comparar archivos**, elija un archivo comprimido o una carpeta de re
 ## Sumas de control y listas
 
 En la pantalla inicial elige Sumas de control para archivos locales. Haz clic derecho en los elementos seleccionados o usa Más para todo el archivo comprimido. Elige un algoritmo, copia una suma o guarda la lista. La verificación parte de la carpeta de la lista o de la raíz del archivo comprimido. Al crear puedes generar una lista SHA-256 con una entrada por volumen.
+
+## Archivos recientes y barra de estado
+
+En la lista de recientes, la estrella añade un favorito y la chincheta fija un archivo al principio. Los elementos fijados preceden a los favoritos. En cada grupo aparecen primero los abiertos más recientemente. Activa **Recordar la última carpeta** en **Configuración / Privacidad**. Si la carpeta ya no existe, se abre la raíz. Los archivos anidados no cambian la carpeta guardada del archivo exterior.
+
+La barra de estado muestra el número y tamaño de los elementos seleccionados, la cantidad de elementos de la lista, el tamaño comprimido como porcentaje del original, el tamaño comprimido y el espacio libre al abrir el archivo en la unidad del archivo exterior. Pasa el puntero por los valores para ver detalles. Si falta un tamaño o el original es cero, el porcentaje es desconocido.

@@ -61,3 +61,9 @@ Choose **More / Compare files** and select a baseline archive or local folder. T
 ## Checksums and manifests
 
 Choose Checksums on the welcome page for local files. Right-click selected files or folders to calculate their digests, or use More to process the entire archive. Choose an algorithm, then copy a digest or save a new manifest. Verification looks up paths relative to the manifest folder or the archive root. When creating an archive, you can include a separate SHA-256 manifest with one record per volume.
+
+## Recent archives and status bar
+
+Use the star to add a favorite and the pin to keep an archive at the top of the recent list. Pinned items come first, then favorites. Within each group the most recently opened archive comes first. Under **Settings / Privacy**, turn on **Remember the last folder** to return to it when reopening an archive. If the folder is gone, the archive opens at its root. Nested archives do not change the saved folder.
+
+The status bar shows the selection, the current list count, the packed percentage of original file sizes, packed bytes and free space on the outer archive’s volume at opening. Hover over the figures for details. Missing sizes and ratios with a zero denominator are unknown.

@@ -61,3 +61,9 @@ Em **Mais / Comparar arquivos**, escolha um arquivo compactado ou uma pasta de r
 ## Somas de verificação e listas
 
 Escolha Somas de verificação na tela inicial para arquivos locais. Clique com o botão direito na seleção ou use Mais para todo o arquivo compactado. Escolha o algoritmo, copie uma soma ou salve a lista. A verificação começa na pasta da lista ou na raiz do arquivo compactado. Ao criar, você pode gerar uma lista SHA-256 com uma entrada por volume.
+
+## Arquivos recentes e barra de status
+
+Na lista de recentes, a estrela adiciona um favorito e o alfinete fixa o arquivo no topo. Os itens fixados vêm antes dos favoritos. Cada grupo mostra primeiro os arquivos abertos mais recentemente. Ative **Lembrar a última pasta** em **Configurações / Privacidade**. Se a pasta não existir mais, o arquivo será aberto na raiz. Arquivos aninhados não alteram a pasta salva do arquivo externo.
+
+A barra de status mostra a quantidade e o tamanho dos itens selecionados, o número de itens na lista, o tamanho compactado como porcentagem do original, o tamanho compactado e o espaço livre no volume do arquivo externo na abertura. Passe o ponteiro sobre os valores para ver detalhes. Se faltar um tamanho ou o original for zero, a porcentagem será desconhecida.

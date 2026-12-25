@@ -15,16 +15,20 @@
 #include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QFutureWatcher>
 #include <QGuiApplication>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLocale>
 #include <QMimeDatabase>
 #include <QPointer>
+#include <QPromise>
 #include <QRegularExpression>
 #include <QSaveFile>
 #include <QScopeGuard>
 #include <QStandardPaths>
+#include <QStorageInfo>
+#include <QThreadPool>
 #include <QTime>
 #include <QUrl>
 #include <algorithm>
@@ -600,6 +604,46 @@ bool BrowserController::openDroppedUrls(const QList<QUrl> &urls) {
 void BrowserController::openPath(const QString &path) {
     openPathWithEncoding(path, {});
 }
+void BrowserController::refreshVolumeAvailable() {
+    // Query the outer source volume away from the GUI thread. Nested views use the same
+    // destination by default, never the private directory holding the temporary copy.
+    const auto request = ++m_volumeRequest;
+    m_volumeAvailable.clear();
+    auto *watcher = new QFutureWatcher<qint64>(this);
+    connect(watcher, &QFutureWatcher<qint64>::finished, this, [this, watcher, request] {
+        watcher->deleteLater();
+        if (request != m_volumeRequest || !m_ready)
+            return;
+        const auto bytes = watcher->result();
+        if (bytes >= 0) {
+            m_volumeAvailable = QString::number(bytes);
+            emit changed();
+        }
+    });
+    QPromise<qint64> result;
+    result.start();
+    watcher->setFuture(result.future());
+    QThreadPool::globalInstance()->start(
+        [path = QFileInfo(m_sourcePath).absolutePath(), result = std::move(result)]() mutable {
+            const QStorageInfo storage(path);
+            result.addResult(storage.isValid() && storage.isReady() ? storage.bytesAvailable()
+                                                                    : qint64(-1));
+            result.finish();
+        });
+}
+
+void BrowserController::restoreRecentFolder(const QString &folder) {
+    if (folder.isEmpty() || !m_ready || m_busy || !m_parents.isEmpty() || !m_directory.isEmpty())
+        return;
+    // Resolve the exact safe navigation prefix against this snapshot. Never reuse a previous
+    // session's directory ID or interpret the saved name as a host path.
+    const auto id = m_directoryPaths.value(folder);
+    if (!id.isEmpty())
+        navigateDirectory(id);
+    else if (!m_navigationLimited)
+        emit recentFolderVisited(m_sourcePath, QString{});
+}
+
 void BrowserController::requestOpenRecent(const QString &path) {
     if (path.isEmpty() || path.contains(QChar::Null)) {
         requestOpen(path);
@@ -3161,6 +3205,11 @@ void BrowserController::receivePage(const xdzip::reader::Event &event) {
     }
     m_result.total = static_cast<int>(event.total);
     m_result.archiveTotal = static_cast<int>(event.archive_total);
+    if (event.replace_directories) {
+        m_result.statistics = {{"size", eventText(event.archive_size)},
+                               {"packed", eventText(event.archive_packed)},
+                               {"ratio", event.archive_ratio}};
+    }
     m_result.format = eventText(event.format);
     const auto &format = m_result.format;
     m_result.updateAllowed = event.update_allowed;
@@ -3692,8 +3741,14 @@ void BrowserController::finishRequest(const xdzip::reader::Event &event) {
         m_editRestriction = m_result.editRestriction;
         m_archiveFolder = m_result.archiveFolder;
         m_sourceGroup = m_result.sourceGroup;
-        if (m_result.replaceDirectories && m_result.kind == RequestKind::Open)
-            emit archiveOpened(m_sourcePath);
+        const bool opened = m_result.replaceDirectories && m_result.kind == RequestKind::Open;
+        const bool recordOpen = opened && !m_restoreAfterUpdate;
+        const bool visited = m_result.kind == RequestKind::Query && m_parents.isEmpty() &&
+                             m_committedQuery.location != m_result.criteria.location;
+        if (m_result.replaceDirectories)
+            m_archiveStatistics = m_result.statistics;
+        if (opened)
+            refreshVolumeAvailable();
         const int focusRow = m_result.focusRow;
         if (focusRow >= 0 && m_result.fromSearchResult)
             m_returnSearch = SavedResult{m_committedQuery, m_result.focusEntry};
@@ -3740,6 +3795,10 @@ void BrowserController::finishRequest(const xdzip::reader::Event &event) {
         if (restoreUpdatedLocation())
             return;
         m_archiveOperation.clear();
+        if (recordOpen)
+            emit archiveOpened(m_sourcePath);
+        else if (visited)
+            emit recentFolderVisited(m_sourcePath, m_committedQuery.location);
         emit changed();
     }
     QTimer::singleShot(0, this, &BrowserController::drainCreationUiWhenIdle);

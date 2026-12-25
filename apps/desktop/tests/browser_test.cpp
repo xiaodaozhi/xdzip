@@ -82,6 +82,7 @@
 #include <QScopeGuard>
 #include <QScreen>
 #include <QSignalSpy>
+#include <QStandardPaths>
 #include <QStyleHints>
 #include <QTemporaryDir>
 #include <QTextBlock>
@@ -913,6 +914,9 @@ class BrowserTest : public BrowserRequestTests {
         reader.enterDirectory(row("folder"));
         QTRY_VERIFY(!reader.busy() && row("middle.tar") >= 0);
         const auto folder = reader.directoryId();
+        const auto outerStatistics = reader.archiveStatistics();
+        QSignalSpy recentOpens(&reader, &BrowserController::archiveOpened);
+        QSignalSpy recentFolders(&reader, &BrowserController::recentFolderVisited);
         reader.enterDirectory(row("middle.tar"));
         QTRY_VERIFY2(!reader.busy() && reader.formatLabel() == "TAR",
                      qPrintable(reader.toolbarError()));
@@ -930,6 +934,8 @@ class BrowserTest : public BrowserRequestTests {
         QCOMPARE(reader.parentBreadcrumbs().size(), 4);
         QCOMPARE(reader.title(), QStringLiteral("inside.ZIP"));
         QCOMPARE(reader.sourcePath(), path);
+        QVERIFY(reader.archiveStatistics() != outerStatistics);
+        QVERIFY(recentOpens.isEmpty() && recentFolders.isEmpty());
         QVERIFY(!reader.canUpdateArchive());
         QVERIFY(!reader.filenameEncodingSupported());
         reader.search("note");
@@ -13008,6 +13014,262 @@ QtObject {
             QVERIFY(visual_audit::save(window, audit,
                                        toolbar ? "toolbar-recent-first-hover"
                                                : "welcome-recent-first-hover"));
+    }
+    void recentMarksAndPrivacy() {
+        QTemporaryDir profile;
+        QVERIFY(profile.isValid());
+        test_environment::ScopedVariable config("XDZIP_SETTINGS_PATH",
+                                                profile.filePath("settings.ini"));
+        QVERIFY(config.valid());
+        const auto a = profile.filePath("one.zip"), b = profile.filePath("two.zip"),
+                   c = profile.filePath("three.zip");
+        const auto history = profile.filePath("recent.json");
+        UiPreferences prefs;
+        QVERIFY(!prefs.restoreRecentFolder());
+        prefs.rememberArchive(a);
+        prefs.rememberFolder(a, "secret/");
+        QVERIFY(prefs.rememberArchive(a).isEmpty());
+        prefs.rememberArchive(b);
+        prefs.rememberArchive(c);
+        QVERIFY(prefs.setRecentFavorite(a, true));
+        QVERIFY(prefs.setRecentPinned(b, true));
+        QVERIFY(prefs.setRecentFavorite(b, true));
+        QCOMPARE(prefs.recentArchives(), (QStringList{b, a, c}));
+        QVERIFY(prefs.applyRestoreRecentFolder(true));
+        prefs.rememberFolder(a, "旅行/相片/");
+        for (const auto &unsafe : {"../", "a//", "C:/outside/", "/absolute/", "x\\y/"})
+            prefs.rememberFolder(a, unsafe);
+        UiPreferences reload;
+        QVERIFY(reload.restoreRecentFolder());
+        QCOMPARE(reload.rememberArchive(a), QStringLiteral("旅行/相片/"));
+        QCOMPARE(reload.recentArchives(), (QStringList{b, a, c}));
+        QVERIFY(reload.setRecentPinned(b, false));
+        QCOMPARE(reload.recentArchives(), (QStringList{a, b, c}));
+        QVERIFY(reload.setRecentFavorite(b, false));
+        QCOMPARE(reload.recentArchives(), (QStringList{a, c, b}));
+        QVERIFY(reload.setRecentPinned(b, true));
+        const auto cache = QStandardPaths::writableLocation(QStandardPaths::CacheLocation);
+        reload.rememberArchive(cache + "/opened-files/viewer-test/private.zip");
+        reload.rememberArchive(cache + "/exported-files/job/private.zip");
+        const auto contents = [&] {
+            QFile file(history);
+            return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray{};
+        };
+        const auto bytes = contents();
+        QVERIFY(!bytes.isEmpty() && !bytes.contains("private.zip") && !bytes.contains("secret"));
+        QVERIFY(reload.saveDetails("light", 1., "zh-CN", "standard", false, false));
+        QVERIFY(reload.recentArchives().isEmpty() && reload.recentItems().isEmpty());
+        QVERIFY(reload.rememberArchive(a).isEmpty());
+        reload.rememberArchive(profile.filePath("ignore.zip"));
+        reload.rememberFolder(b, "ignore/");
+        QVERIFY(!reload.setRecentFavorite(c, true));
+        QCOMPARE(contents(), bytes);
+        QVERIFY(reload.saveDetails("light", 1., "zh-CN", "standard", true, false));
+        for (int i = 0; i < 36; ++i)
+            reload.rememberArchive(profile.filePath(QString(1950, 'a') + QString::number(i)));
+        QVERIFY(contents().size() <= 64 * 1024);
+        QCOMPARE(reload.recentArchives().mid(0, 2), (QStringList{b, a}));
+        QLockFile writer(history + ".lock");
+        QVERIFY(writer.tryLock(0));
+        QVERIFY(!reload.setRecentPinned(b, false));
+        writer.unlock();
+        QVERIFY(reload.clearRecentArchives());
+        reload.rememberFolder(a, "after-clear/");
+        QVERIFY(!reload.setRecentFavorite(a, true));
+        QVERIFY(!QFileInfo::exists(history));
+    }
+
+    void recentFoldersStayWithTheirTabs() {
+        QTemporaryDir profile;
+        QVERIFY(profile.isValid());
+        test_environment::ScopedVariable config("XDZIP_SETTINGS_PATH",
+                                                profile.filePath("settings.ini"));
+        QVERIFY(config.valid());
+        QQmlApplicationEngine engine;
+        engine.load(QUrl("qrc:/xdzip/ui/Browser.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        auto *prefs = engine.singletonInstance<UiPreferences *>("Xdzip.Settings", "AppSettings");
+        QVERIFY(window && prefs && prefs->applyRestoreRecentFolder(true));
+        ApplicationSessions sessions(&engine, prefs);
+        sessions.adopt(window);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        const auto a = QStringLiteral(XDZIP_FIXTURES "/normal.zip");
+        const auto b = QStringLiteral(XDZIP_FIXTURES "/visual-main.zip");
+        const auto active = [&]() -> BrowserController * {
+            auto *page = window->property("activePage").value<QObject *>();
+            return page ? page->findChild<BrowserController *>() : nullptr;
+        };
+        sessions.openPath(a);
+        QTRY_VERIFY(active() && active()->ready() && !active()->busy());
+        auto *first = active();
+        first->navigateDirectory(first->m_directoryPaths.value("旅行/"));
+        QTRY_VERIFY(!first->busy() && first->m_committedQuery.location == "旅行/");
+        first->selectOnlyRow(0);
+        const auto before = first->archiveStatistics();
+        QVERIFY(before.value("ratio").toDouble() >= 0);
+        sessions.openPath(b);
+        QTRY_VERIFY(active() && active() != first && active()->ready() && !active()->busy());
+        auto *second = active();
+        QVERIFY(second->directoryId().isEmpty());
+        QCOMPARE(second->selectedCount(), 0);
+        QVERIFY(second->archiveStatistics() != before);
+        second->navigateDirectory(second->m_directoryPaths.value("02 文档/"));
+        QTRY_VERIFY(!second->busy() && second->m_committedQuery.location == "02 文档/");
+        sessions.openPath(a);
+        QTRY_COMPARE(active(), first);
+        QCOMPARE(first->selectedCount(), 1);
+        QCOMPARE(first->archiveStatistics(), before);
+        QCOMPARE(first->m_committedQuery.location, QStringLiteral("旅行/"));
+        QCOMPARE(prefs->rememberArchive(b), QStringLiteral("02 文档/"));
+        QCOMPARE(prefs->rememberArchive(a), QStringLiteral("旅行/"));
+        QVERIFY(prefs->clearRecentArchives());
+        first->showRoot();
+        QTRY_VERIFY(!first->busy() && first->directoryId().isEmpty());
+        QVERIFY(prefs->recentArchives().isEmpty());
+    }
+
+    void recentFolderFallbackAndSettings() {
+        QTemporaryDir profile;
+        QVERIFY(profile.isValid());
+        test_environment::ScopedVariable config("XDZIP_SETTINGS_PATH",
+                                                profile.filePath("settings.ini"));
+        QVERIFY(config.valid());
+        QQmlApplicationEngine engine;
+        auto *settings = loadSettingsWindow(engine);
+        auto *prefs = engine.singletonInstance<UiPreferences *>("Xdzip.Settings", "AppSettings");
+        QVERIFY(settings && prefs && QMetaObject::invokeMethod(settings, "configure"));
+        QVERIFY(QTest::qWaitForWindowExposed(settings));
+        settings->setProperty("currentTab", 2);
+        QQuickItem *toggle = nullptr;
+        QTRY_VERIFY((toggle = findVisual(settings->contentItem(), "settingsRestoreFolder")));
+        auto *accessible = QAccessible::queryAccessibleInterface(toggle);
+        QVERIFY(accessible && accessible->actionInterface() &&
+                !accessible->text(QAccessible::Name).isEmpty());
+        for (const auto &action :
+             {QAccessibleActionInterface::pressAction(), QAccessibleActionInterface::toggleAction(),
+              QAccessibleActionInterface::pressAction()}) {
+            const bool expected = !prefs->restoreRecentFolder();
+            accessible->actionInterface()->doAction(action);
+            QTRY_COMPARE(prefs->restoreRecentFolder(), expected);
+            QCOMPARE(toggle->property("checked").toBool(), expected);
+            QCOMPARE(UiPreferences().restoreRecentFolder(), expected);
+        }
+        QVERIFY(prefs->saveDetails("light", 1., "zh-CN", "standard", false, false));
+        QTRY_VERIFY(!toggle->isEnabled());
+        QVERIFY(prefs->saveDetails("light", 1., "zh-CN", "standard", true, false));
+        QTRY_VERIFY(toggle->isEnabled());
+        settings->close();
+        engine.load(QUrl("qrc:/xdzip/ui/Browser.qml"));
+        auto *reader = engine.rootObjects().last()->findChild<BrowserController *>();
+        QVERIFY(reader);
+        const auto path = QStringLiteral(XDZIP_FIXTURES "/normal.zip");
+        prefs->rememberArchive(path);
+        prefs->rememberFolder(path, "moved/");
+        reader->openPath(path);
+        QTRY_VERIFY(reader->ready() && !reader->busy());
+        QVERIFY(reader->directoryId().isEmpty());
+        QVERIFY(prefs->rememberArchive(path).isEmpty());
+        reader->navigateDirectory(reader->m_directoryPaths.value("旅行/"));
+        QTRY_VERIFY(!reader->busy() && !reader->directoryId().isEmpty());
+        reader->closeArchive();
+        QTRY_VERIFY(!reader->ready() && !reader->busy());
+        QVERIFY(reader->archiveStatistics().isEmpty() && reader->volumeAvailable().isEmpty());
+        reader->openPath(path);
+        QTRY_VERIFY(reader->ready() && !reader->busy() &&
+                    reader->m_committedQuery.location == "旅行/");
+        reader->showRoot();
+        QTRY_VERIFY(!reader->busy() && reader->directoryId().isEmpty());
+        QVERIFY(prefs->rememberArchive(path).isEmpty());
+    }
+
+    void recentActionsAndStatistics_data() {
+        archiveCommentWindowFlows_data();
+    }
+    void recentActionsAndStatistics() {
+        QFETCH(QString, language);
+        QFETCH(QString, theme);
+        QFETCH(double, scale);
+        QTemporaryDir profile;
+        QVERIFY(profile.isValid());
+        test_environment::ScopedVariable config("XDZIP_SETTINGS_PATH",
+                                                profile.filePath("settings.ini"));
+        QVERIFY(config.valid());
+        const auto restore = qScopeGuard([] { initializeUiText("zh-CN"); });
+        QVERIFY(initializeUiText(language));
+        QQmlApplicationEngine engine;
+        engine.load(QUrl("qrc:/xdzip/ui/Browser.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        auto *reader = window->findChild<BrowserController *>();
+        auto *prefs = engine.singletonInstance<UiPreferences *>("Xdzip.Settings", "AppSettings");
+        QVERIFY(reader && prefs);
+        prefs->preview(theme, scale);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        const auto path = QStringLiteral(XDZIP_FIXTURES "/visual-main.zip");
+        prefs->rememberArchive(QStringLiteral(XDZIP_FIXTURES "/normal.zip"));
+        prefs->rememberArchive(QStringLiteral(XDZIP_FIXTURES "/../extract/tree.zip"));
+        reader->openPath(path);
+        QTRY_VERIFY(reader->ready() && !reader->busy());
+        QTRY_VERIFY(!reader->volumeAvailable().isEmpty());
+        auto item = [window](const QString &name) {
+            return findVisual(window->contentItem(), name);
+        };
+        auto *metrics = item("browserStatistics");
+        auto *label = item("browserStatusMetrics");
+        auto *tasks = item("browserTasks");
+        auto *selection = item("browserSelectionSummary");
+        auto *toggle = item("toolbarRecentToggle");
+        QVERIFY(metrics && label && tasks && selection && toggle);
+        QTRY_VERIFY(metrics->property("details").toString().contains(qtTrId("analysis.ratio")));
+        QVERIFY(metrics->property("ratio").toString().endsWith('%'));
+        const auto stats = reader->archiveStatistics();
+        reader->selectOnlyRow(3);
+        QTRY_VERIFY(selection->property("text").toString().contains("B"));
+        QVERIFY(QMetaObject::invokeMethod(toggle, "click"));
+        QQuickItem *pin = nullptr, *favorite = nullptr;
+        QTRY_VERIFY((pin = item("recentPin-1")) && pin->isVisible() &&
+                    (favorite = item("recentFavorite-2")) && favorite->isVisible());
+        const auto left = [](QQuickItem *p) { return p->mapToScene(QPointF()).x(); };
+        auto *row = item("welcomeRecentEntry-1");
+        QVERIFY(row);
+        QVERIFY(qAbs(row->height() - 32 * scale) <= 1);
+        QVERIFY(qAbs(pin->height() - 26 * scale) <= 1);
+        QTRY_VERIFY(left(label) + label->width() <= left(tasks) + .5);
+        QVERIFY(left(selection) + selection->width() <= left(metrics) + .5);
+        auto click = [window](QQuickItem *button) {
+            QTest::mouseClick(
+                window, Qt::LeftButton, Qt::NoModifier,
+                button->mapToScene(QPointF(button->width() / 2, button->height() / 2)).toPoint());
+        };
+        click(pin);
+        QTRY_VERIFY(item("recentPin-0") && item("recentPin-0")->property("marked").toBool());
+        QCOMPARE(QFileInfo(prefs->recentArchives().first()).fileName(), QStringLiteral("tree.zip"));
+        click(favorite);
+        QTRY_VERIFY(item("recentFavorite-1") &&
+                    item("recentFavorite-1")->property("marked").toBool());
+        QCOMPARE(QFileInfo(prefs->recentArchives()[1]).fileName(), QStringLiteral("normal.zip"));
+        QVERIFY(reader->ready() && reader->sourcePath() == path);
+        auto *first = item("welcomeRecentEntry-0");
+        first->forceActiveFocus(Qt::TabFocusReason);
+        QTest::keyClick(window, Qt::Key_Right);
+        QTRY_VERIFY(item("recentFavorite-0")->hasActiveFocus());
+        QTest::keyClick(window, Qt::Key_Space);
+        QTRY_VERIFY(item("recentFavorite-0")->property("marked").toBool());
+        const auto audit = qEnvironmentVariable("XDZIP_RECENT_AUDIT");
+        if (!audit.isEmpty())
+            QVERIFY(visual_audit::save(window, audit,
+                                       QString("recent-%1-%2-%3").arg(language, theme).arg(scale)));
+        QTest::keyClick(window, Qt::Key_Escape);
+        reader->search("png");
+        QTRY_VERIFY(!reader->busy() && reader->searchActive());
+        QCOMPARE(reader->archiveStatistics(), stats);
+        reader->m_archiveStatistics = {{"ratio", -1.}, {"size", ""}, {"packed", ""}};
+        reader->m_volumeAvailable.clear();
+        emit reader->changed();
+        QTRY_COMPARE(metrics->property("ratio").toString(), qtTrId("about.unknown"));
+        QVERIFY(metrics->property("space").toString().contains(qtTrId("about.unknown")));
+        prefs->cancelPreview();
     }
     void recentHistoryRetainsNewestRecordsWithinItsFileBudget() {
         QTemporaryDir profile;

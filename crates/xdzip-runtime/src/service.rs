@@ -680,6 +680,16 @@ pub struct InputInfo {
     /// Current ordinary-file length, valid only when known.
     pub bytes: u64,
 }
+/// Physical file totals for the entire metadata snapshot, excluding directories and links.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct ArchiveSummary {
+    /// Declared uncompressed bytes, absent for incomplete totals.
+    pub size: Option<u64>,
+    /// Packed bytes, absent when storage is shared or unknown.
+    pub packed: Option<u64>,
+    /// Packed percentage of original bytes, absent for a zero or unknown denominator.
+    pub ratio_percent: Option<f64>,
+}
 /// The sole payload event for one accepted request. Finished follows it exactly once.
 #[derive(Debug)]
 pub enum Payload {
@@ -732,6 +742,8 @@ pub enum Payload {
         total: u64,
         /// Complete physical record count, independent of the current directory.
         archive_total: u64,
+        /// Sent with new navigation only. Scrolling never rescans metadata.
+        summary: Option<ArchiveSummary>,
         /// One-based target position, zero when no location was requested.
         focus_row: u64,
         /// Whole-source editing admission, independent of the displayed page.
@@ -2068,6 +2080,10 @@ fn execute(
         .filter(|a| a.key().session.get() == session)
         .ok_or("stale_session")?;
     let archive_total = archive.len() as u64;
+    let summary = replace_navigation
+        .then(|| archive.status_summary(control))
+        .transpose()
+        .map_err(fail)?;
     let format = archive.format();
     let folder_name = archive.output_folder().to_owned();
     let source_group = archive.source.group_key();
@@ -2120,6 +2136,7 @@ fn execute(
         offset,
         total: page.total as u64,
         archive_total,
+        summary,
         format,
         folder_name,
         source_group,
@@ -2347,6 +2364,7 @@ mod tests {
                 offset: 0,
                 total: 1,
                 archive_total: 1,
+                summary: None,
                 focus_row: 0,
                 format: xdzip_codec_api::Format::Zip,
                 folder_name: "archive".into(),

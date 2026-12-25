@@ -33,6 +33,7 @@ class UiPreferences : public QObject {
     Q_PROPERTY(QString savedDensity READ savedDensity NOTIFY savedChanged)
     Q_PROPERTY(QVariantList creationPresets READ creationPresets NOTIFY creationPresetsChanged)
     Q_PROPERTY(QStringList savedSearches READ savedSearches NOTIFY savedSearchesChanged)
+    Q_PROPERTY(bool restoreRecentFolder READ restoreRecentFolder NOTIFY savedChanged)
     Q_PROPERTY(bool recentEnabled READ recentEnabled NOTIFY savedChanged)
     Q_PROPERTY(bool shellEnabled READ shellEnabled NOTIFY savedChanged)
     Q_PROPERTY(bool trayEnabled READ trayEnabled NOTIFY savedChanged)
@@ -54,6 +55,9 @@ class UiPreferences : public QObject {
     QVariantList m_creationPresets;
     QStringList m_savedSearches;
     bool m_recentEnabled = true;
+    bool m_restoreRecentFolder = false;
+    enum class RecentAction { Open, Visit, Pin, Favorite };
+    bool updateRecent(const QString &path, RecentAction action, bool value, QString &folder);
     QString m_theme = QStringLiteral("system");
     QString m_savedTheme = QStringLiteral("system");
     QString m_accentPreset;
@@ -159,7 +163,15 @@ class UiPreferences : public QObject {
     Q_INVOKABLE bool setSearchSaved(const QString &text, bool saved);
     Q_INVOKABLE QStringList recentArchives() const;
     Q_INVOKABLE void previewDensity(const QString &density);
-    Q_INVOKABLE void rememberArchive(const QString &path);
+    bool restoreRecentFolder() const {
+        return m_restoreRecentFolder;
+    }
+    Q_INVOKABLE bool applyRestoreRecentFolder(bool value);
+    Q_INVOKABLE QVariantList recentItems() const;
+    Q_INVOKABLE QString rememberArchive(const QString &path);
+    Q_INVOKABLE void rememberFolder(const QString &path, const QString &folder);
+    Q_INVOKABLE bool setRecentPinned(const QString &path, bool value);
+    Q_INVOKABLE bool setRecentFavorite(const QString &path, bool value);
     Q_INVOKABLE bool saveDetails(const QString &theme, double textScale, const QString &language,
                                  const QString &density, bool recentEnabled, bool clearRecent);
     Q_INVOKABLE bool saveDetails(const QString &theme, double textScale, const QString &language,

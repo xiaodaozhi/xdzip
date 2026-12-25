@@ -61,3 +61,9 @@ Wählen Sie unter **Mehr / Dateien vergleichen** ein Basisarchiv oder einen loka
 ## Prüfsummen und Listen
 
 Auf der Startseite unter Prüfsummen lokale Dateien wählen. Im Archiv die Auswahl rechts anklicken oder über Mehr das ganze Archiv prüfen. Einen Algorithmus wählen, Werte kopieren oder eine Liste speichern. Die Prüfung beginnt im Ordner der Liste oder im Archivstamm. Beim Erstellen kann eine SHA-256-Liste mit einem Eintrag je Teil angelegt werden.
+
+## Zuletzt geöffnete Archive und Statusleiste
+
+Der Stern markiert Favoriten, die Stecknadel heftet Archive oben an. Angeheftete Einträge stehen vor Favoriten. Jede Gruppe ist nach dem letzten Öffnen sortiert. Aktivieren Sie **Letzten Ordner merken** unter **Einstellungen / Datenschutz**. Fehlt der Ordner beim erneuten Öffnen, erscheint das Stammverzeichnis. Verschachtelte Archive ändern den gespeicherten Ordner des äußeren Archivs nicht.
+
+Die Statusleiste zeigt Anzahl und Größe der Auswahl, die Anzahl der Listeneinträge, den Anteil der komprimierten an der ursprünglichen Größe, die komprimierte Größe und den freien Speicher auf dem Laufwerk des äußeren Archivs beim Öffnen. Zeigen Sie für Details auf die Werte. Bei fehlenden Größen oder einer Ausgangsgröße von null bleibt der Prozentsatz unbekannt.

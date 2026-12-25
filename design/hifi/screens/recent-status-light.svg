@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 300" width="960" height="300">
+<title>最近打开与状态栏，浅色，100% 字号</title>
+<rect width="960" height="300" fill="#f6f8fb"/>
+<g font-family="Noto Sans SC, sans-serif" font-size="13" fill="#192334">
+<rect x="19" y="12" width="278" height="144" rx="7" fill="#fff" stroke="#dce3ed"/>
+<rect x="25" y="18" width="266" height="32" rx="4" fill="#e8efff"/>
+<path id="archive" d="M37 26h10l4 4v12H37zM45 26v5h6M42 26v11" fill="none" stroke="#59697e"/>
+<use href="#archive" y="32"/><use href="#archive" y="64"/>
+<text x="62" y="39">资料.zip</text><text x="62" y="71">发布文件.7z</text><text x="62" y="103">备份.tar.gz</text>
+<g stroke="#687b95" fill="none" stroke-linejoin="round">
+<path id="star" d="M240 26l2.6 5 5.4.8-4 4 .9 5.5-4.9-2.6-5 2.6.9-5.5-4-4 5.5-.8Z"/>
+<path id="pin" d="M261 26h10l-2 2v5l3 3h-12l3-3v-5zM266 36v6" stroke="#1c56da" fill="#1c56da"/>
+<use href="#star" y="32" fill="#f0ae20" stroke="#bd8600"/>
+<use href="#star" y="64"/>
+<path id="pin2" d="M261 58h10l-2 2v5l3 3h-12l3-3v-5zM266 68v6"/><use href="#pin2" y="32"/>
+</g>
+<path d="M28 116h258" stroke="#dce3ed"/><text x="62" y="139">清空列表</text>
+<rect y="268" width="960" height="32" fill="#fff"/><path d="M0 268h960" stroke="#dce3ed"/>
+<g font-size="12" fill="#53647c">
+<text x="14" y="289">18 项</text><path d="M58 278v12" stroke="#dce3ed"/><text x="70" y="289">已选择 2 项，12 KiB</text>
+<text x="420" y="289">压缩率 32.5%</text><text x="520" y="289">压缩大小 1.3 MiB</text>
+<text x="644" y="289">可用空间 62.5 GiB</text><text x="882" y="289">任务 (0)</text></g></g></svg>

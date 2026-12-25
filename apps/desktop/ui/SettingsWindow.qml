@@ -686,6 +686,16 @@ OperationWindow {
                 onSelectionRequested: value => root.commit(AppSettings.savedTheme, AppSettings.savedTextScale, AppSettings.language, AppSettings.savedDensity, value, AppSettings.trayEnabled, AppSettings.openMode)
             }
             PageSeparator {}
+            SettingsToggle {
+                Layout.fillWidth: true
+                objectName: "settingsRestoreFolder"
+                text: qsTrId("recent.restore")
+                description: qsTrId("recent.restoreHint")
+                enabled: AppSettings.recentEnabled
+                value: AppSettings.restoreRecentFolder
+                onSelectionRequested: value => AppSettings.applyRestoreRecentFolder(value)
+            }
+            PageSeparator {}
             RowLayout {
                 Layout.fillWidth: true
                 ColumnLayout {

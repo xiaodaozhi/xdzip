@@ -197,6 +197,7 @@ UiPreferences::UiPreferences(QObject *parent)
             if (m_savedSearches.size() == 12)
                 break;
         }
+        m_restoreRecentFolder = settings.value("privacy/restoreRecentFolder", false).toBool();
         m_recentEnabled = settings.value("privacy/recentEnabled", true).toBool();
         const auto proxyMode = settings.value("network/proxyMode", "system").toString();
         const auto proxyAddress = settings.value("network/proxyAddress").toString();
@@ -511,46 +512,202 @@ bool UiPreferences::setSearchSaved(const QString &text, bool saved) {
     return true;
 }
 
-void UiPreferences::rememberArchive(const QString &path) {
+namespace {
+struct RecentItem {
+    QString path;
+    QString folder;
+    bool pinned = false;
+    bool favorite = false;
+    int priority() const {
+        return pinned ? 2 : favorite ? 1 : 0;
+    }
+    QJsonValue json() const {
+        if (!pinned && !favorite && folder.isEmpty())
+            return path; // Preserve the path-only form for ordinary entries.
+        QJsonObject result{{"path", path}};
+        if (pinned)
+            result.insert("pinned", true);
+        if (favorite)
+            result.insert("favorite", true);
+        if (!folder.isEmpty())
+            result.insert("folder", folder);
+        return result;
+    }
+};
+
+QString recentFile() {
+    return QFileInfo(uiSettingsPath()).dir().filePath("recent.json");
+}
+
+bool privateCopy(const QString &path) {
+    static const auto cache =
+        recentPathKey(QStandardPaths::writableLocation(QStandardPaths::CacheLocation));
+    const auto key = recentPathKey(path);
+    return key.startsWith(cache + "/opened-files/") || key.startsWith(cache + "/exported-files/");
+}
+
+bool validRecentFolder(const QString &folder) {
+    if (folder.isEmpty())
+        return true;
+    if (!folder.endsWith('/') || folder.size() > 4096 || folder.contains('\\') ||
+        folder.contains(':') || folder.contains(QChar::Null))
+        return false;
+    const auto parts = folder.chopped(1).split('/');
+    return std::none_of(parts.cbegin(), parts.cend(), [](const auto &part) {
+        return part.isEmpty() || part == "." || part == "..";
+    });
+}
+
+QList<RecentItem> readRecent() {
+    QFile file(recentFile());
+    if (!file.open(QIODevice::ReadOnly) || file.size() > RecentHistoryByteLimit)
+        return {};
+    const auto bytes = file.read(RecentHistoryByteLimit + 1);
+    if (bytes.size() > RecentHistoryByteLimit)
+        return {};
+    QList<RecentItem> result;
+    QSet<QString> seen;
+    for (const auto &entry : QJsonDocument::fromJson(bytes).array()) {
+        const auto object = entry.toObject();
+        const auto path = entry.isString() ? entry.toString() : object.value("path").toString();
+        if (path.isEmpty() || path.contains(QChar::Null) || !QDir::isAbsolutePath(path))
+            continue;
+        const auto normalized = recentPath(path);
+        const auto key = recentPathKey(normalized);
+        if (seen.contains(key) || privateCopy(normalized))
+            continue;
+        seen.insert(key);
+        auto folder = object.value("folder").toString();
+        if (!validRecentFolder(folder))
+            folder.clear();
+        result.append({normalized, folder, object.value("pinned").toBool(),
+                       object.value("favorite").toBool()});
+    }
+    return result;
+}
+
+QList<RecentItem> orderedRecent() {
+    auto items = readRecent();
+    std::stable_sort(items.begin(), items.end(), [](const RecentItem &a, const RecentItem &b) {
+        return a.priority() > b.priority();
+    });
+    return items;
+}
+
+bool writeRecent(const QList<RecentItem> &items, const QString &changed) {
+    // Preserve chronological order on disk so removing a mark restores the original position.
+    // Reserve room for all explicit marks before discarding the oldest ordinary records.
+    QJsonArray entries;
+    qsizetype bytes = 1;
+    QList<qsizetype> sizes;
+    for (const auto &item : items) {
+        const auto value = item.json();
+        const auto size =
+            QJsonDocument(QJsonArray{value}).toJson(QJsonDocument::Compact).size() - 1;
+        sizes.append(size);
+        bytes += size;
+        entries.append(value);
+    }
+    for (auto i = entries.size(); bytes > RecentHistoryByteLimit && i > 0;) {
+        --i;
+        if (items[i].priority() || items[i].path == changed)
+            continue;
+        bytes -= sizes[i];
+        entries.removeAt(i);
+    }
+    return bytes <= RecentHistoryByteLimit &&
+           atomicWrite(recentFile(), QJsonDocument(entries).toJson(QJsonDocument::Compact));
+}
+} // namespace
+
+bool UiPreferences::applyRestoreRecentFolder(bool value) {
+    if (value == m_restoreRecentFolder)
+        return true;
+    if (!writeProfile([value](QSettings &settings) {
+            settings.setValue("privacy/restoreRecentFolder", value);
+        }))
+        return false;
+    m_restoreRecentFolder = value;
+    emit savedChanged();
+    return true;
+}
+
+bool UiPreferences::updateRecent(const QString &path, RecentAction action, bool value,
+                                 QString &folder) {
     if (!m_recentEnabled || path.isEmpty() || path.contains(QChar::Null))
-        return;
-    // System association can hand our own temporary copy back to this instance.
-    const QDir opened(QStandardPaths::writableLocation(QStandardPaths::CacheLocation) +
-                      "/opened-files");
-    const auto relative = opened.relativeFilePath(QFileInfo(path).absoluteFilePath());
-    if (QDir::isRelativePath(relative) && !relative.startsWith("../"))
-        return;
-    const auto directory = QFileInfo(uiSettingsPath()).dir();
-    if (!QDir().mkpath(directory.absolutePath()))
-        return;
-    const auto filePath = directory.filePath("recent.json");
+        return false;
+    const auto normalized = recentPath(path);
+    // A shell association can return an exported or opened private copy, even through an alias.
+    if (privateCopy(normalized) ||
+        (action == RecentAction::Open && privateCopy(QFileInfo(normalized).canonicalFilePath())))
+        return false;
+    const auto filePath = recentFile();
+    if (!QDir().mkpath(QFileInfo(filePath).absolutePath()))
+        return false;
     QLockFile lock(filePath + ".lock");
     if (!lock.tryLock(0))
-        return;
-
-    const auto newest = recentPath(path);
-    const auto newestKey = recentPathKey(newest);
-    auto paths = recentArchives();
-    paths.removeIf([&](const QString &entry) { return recentPathKey(entry) == newestKey; });
-    paths.prepend(newest);
-
-    QJsonArray entries;
-    qsizetype byteCount = 2; // Opening and closing JSON brackets.
-    for (const auto &entry : paths) {
-        const auto stringSize =
-            QJsonDocument(QJsonArray{entry}).toJson(QJsonDocument::Compact).size() - 2;
-        const auto commaSize = entries.isEmpty() ? 0 : 1;
-        if (byteCount + stringSize + commaSize > RecentHistoryByteLimit)
-            break;
-        entries.append(entry);
-        byteCount += stringSize + commaSize;
+        return false;
+    const auto key = recentPathKey(normalized);
+    auto items = readRecent();
+    auto it = std::find_if(items.begin(), items.end(),
+                           [&](const RecentItem &item) { return recentPathKey(item.path) == key; });
+    if (action == RecentAction::Open) {
+        RecentItem item;
+        if (it != items.end()) {
+            item = *it;
+            items.erase(it);
+        }
+        item.path = normalized;
+        if (m_restoreRecentFolder)
+            folder = item.folder;
+        else
+            item.folder.clear();
+        items.prepend(item);
+    } else {
+        // A stale menu or a still-open tab must not recreate cleared history.
+        if (it == items.end())
+            return false;
+        if (action == RecentAction::Visit) {
+            if (it->folder == folder)
+                return true;
+            it->folder = folder;
+        } else if (action == RecentAction::Pin) {
+            it->pinned = value;
+        } else {
+            it->favorite = value;
+        }
     }
-    if (!entries.isEmpty() &&
-        atomicWrite(filePath, QJsonDocument(entries).toJson(QJsonDocument::Compact))) {
-        lock.unlock();
+    if (!writeRecent(items, normalized))
+        return false;
+    lock.unlock();
+    if (action != RecentAction::Visit)
         emit recentChanged();
-    }
+    return true;
 }
+
+QString UiPreferences::rememberArchive(const QString &path) {
+    QString folder;
+    updateRecent(path, RecentAction::Open, false, folder);
+    return folder;
+}
+
+void UiPreferences::rememberFolder(const QString &path, const QString &folder) {
+    if (!m_restoreRecentFolder || !validRecentFolder(folder))
+        return;
+    auto location = folder;
+    updateRecent(path, RecentAction::Visit, false, location);
+}
+
+bool UiPreferences::setRecentPinned(const QString &path, bool value) {
+    QString ignored;
+    return updateRecent(path, RecentAction::Pin, value, ignored);
+}
+
+bool UiPreferences::setRecentFavorite(const QString &path, bool value) {
+    QString ignored;
+    return updateRecent(path, RecentAction::Favorite, value, ignored);
+}
+
 bool UiPreferences::saveDetails(const QString &theme, double scale, const QString &language,
                                 const QString &density, bool recentEnabled, bool clearRecent) {
     return saveDetails(theme, scale, language, density, recentEnabled, clearRecent, m_trayEnabled);
@@ -590,27 +747,20 @@ bool UiPreferences::saveDetails(const QString &theme, double scale, const QStrin
 }
 
 QStringList UiPreferences::recentArchives() const {
-    if (!m_recentEnabled)
-        return {};
-    QFile file(QFileInfo(uiSettingsPath()).dir().filePath("recent.json"));
-    if (!file.open(QIODevice::ReadOnly) || file.size() > RecentHistoryByteLimit)
-        return {};
-    const auto bytes = file.read(RecentHistoryByteLimit + 1);
-    if (bytes.size() > RecentHistoryByteLimit)
-        return {};
+    QStringList paths;
+    if (m_recentEnabled) {
+        for (const auto &item : orderedRecent())
+            paths.append(item.path);
+    }
+    return paths;
+}
 
-    QStringList result;
-    QSet<QString> seen;
-    for (const auto &entry : QJsonDocument::fromJson(bytes).array()) {
-        const auto path = entry.toString();
-        if (path.isEmpty() || path.contains(QChar::Null))
-            continue;
-        const auto normalized = recentPath(path);
-        const auto key = recentPathKey(normalized);
-        if (!seen.contains(key)) {
-            seen.insert(key);
-            result.append(normalized);
-        }
+QVariantList UiPreferences::recentItems() const {
+    QVariantList result;
+    if (m_recentEnabled) {
+        for (const auto &item : orderedRecent())
+            result.append(QVariantMap{
+                {"path", item.path}, {"pinned", item.pinned}, {"favorite", item.favorite}});
     }
     return result;
 }

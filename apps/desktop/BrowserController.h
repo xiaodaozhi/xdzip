@@ -152,6 +152,8 @@ class BrowserController : public QObject {
     Q_PROPERTY(QVariantMap additionReview READ additionReview NOTIFY additionReviewChanged)
     Q_PROPERTY(int total READ total NOTIFY changed)
     Q_PROPERTY(int archiveTotal READ archiveTotal NOTIFY changed)
+    Q_PROPERTY(QVariantMap archiveStatistics READ archiveStatistics NOTIFY changed)
+    Q_PROPERTY(QString volumeAvailable READ volumeAvailable NOTIFY changed)
     Q_PROPERTY(QVariantMap extractionIntent READ extractionIntent NOTIFY extractionChanged)
     Q_PROPERTY(QVariantMap targetCheck READ targetCheck NOTIFY extractionChanged)
     Q_PROPERTY(QVariantMap creationTargetCheck READ creationTargetCheck NOTIFY extractionChanged)
@@ -197,6 +199,13 @@ class BrowserController : public QObject {
             openPath(path);
     }
     Q_INVOKABLE void requestOpenRecent(const QString &path);
+    Q_INVOKABLE void restoreRecentFolder(const QString &folder);
+    QVariantMap archiveStatistics() const {
+        return m_ready ? m_archiveStatistics : QVariantMap{};
+    }
+    QString volumeAvailable() const {
+        return m_ready ? m_volumeAvailable : QString{};
+    }
     ~BrowserController() override;
     QAbstractItemModel *entries() {
         return &m_model;
@@ -505,6 +514,7 @@ class BrowserController : public QObject {
     void searchPositioned(int row, const QString &text);
     void readyToClose();
     void archiveOpened(const QString &path);
+    void recentFolderVisited(const QString &path, const QString &folder);
     void preflightReady();
     void extractionChanged();
     void extractionReady();
@@ -651,6 +661,7 @@ class BrowserController : public QObject {
         quint64 query = 0, generation = 0, revision = 0;
         int total = 0;
         int archiveTotal = 0;
+        QVariantMap statistics;
         int viewportOffset = 0;
         std::optional<BrowserRow> activation;
         EntryOpenMode activationMode = UsePreference;
@@ -740,6 +751,10 @@ class BrowserController : public QObject {
     TaskListModel m_taskModel;
     QString m_selectionAnchor;
     int m_archiveTotal = 0;
+    QVariantMap m_archiveStatistics;
+    QString m_volumeAvailable;
+    void refreshVolumeAvailable();
+    quint64 m_volumeRequest = 0;
     QStandardItemModel m_directories;
     QHash<QString, QStandardItem *> m_directoryItems;
     QHash<QString, QString> m_directoryPaths;

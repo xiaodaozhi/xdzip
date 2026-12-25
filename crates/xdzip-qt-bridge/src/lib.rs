@@ -261,6 +261,9 @@ mod ffi {
         offset: u64,
         total: u64,
         archive_total: u64,
+        archive_size: String,
+        archive_packed: String,
+        archive_ratio: f64,
         focus_row: u64,
         update_allowed: bool,
         edit_restriction: u8,
@@ -1118,6 +1121,7 @@ impl EventReceiver {
                 offset,
                 total,
                 archive_total,
+                summary,
                 focus_row,
                 update_allowed,
                 edit_restriction,
@@ -1134,6 +1138,11 @@ impl EventReceiver {
                 event.offset = offset;
                 event.total = total;
                 event.archive_total = archive_total;
+                if let Some(stats) = summary {
+                    event.archive_size = stats.size.map(|n| n.to_string()).unwrap_or_default();
+                    event.archive_packed = stats.packed.map(|n| n.to_string()).unwrap_or_default();
+                    event.archive_ratio = stats.ratio_percent.unwrap_or(-1.0);
+                }
                 event.focus_row = focus_row;
                 event.update_allowed = update_allowed;
                 event.edit_restriction = edit_restriction;
@@ -1320,6 +1329,9 @@ fn empty_event() -> ffi::Event {
         offset: 0,
         total: 0,
         archive_total: 0,
+        archive_size: String::new(),
+        archive_packed: String::new(),
+        archive_ratio: -1.0,
         focus_row: 0,
         update_allowed: false,
         edit_restriction: 4,

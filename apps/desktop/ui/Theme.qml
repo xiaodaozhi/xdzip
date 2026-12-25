@@ -295,6 +295,8 @@ QtObject {
     readonly property real welcomeRecentPopupMaximumHeight: 288
     readonly property real welcomeRecentFooterGap: 5
     readonly property real welcomeRecentPageSize: 20
+    readonly property real welcomeRecentActionSize: 26
+    readonly property real welcomeRecentActionIcon: 16
     readonly property real welcomeContentTopInset: 28
     readonly property real welcomeFeedbackIconSize: 18
     readonly property real welcomeFeedbackGap: 8
@@ -715,6 +717,7 @@ QtObject {
     readonly property real mainTaskIconSize: 16
     readonly property real mainTaskButtonRadiusFactor: 0.5
     readonly property real mainStatusbarHorizontalInset: 14
+    readonly property real mainStatusMetricGap: 12
     readonly property real mainIconButtonSize: 28
     readonly property real mainFileActionGap: 6.4
     readonly property real mainFileSelectionGap: 12

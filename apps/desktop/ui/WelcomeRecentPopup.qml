@@ -8,7 +8,9 @@ Popup {
     id: root
     objectName: "welcomeRecentMenu"
     required property Item focusReturn
-    property var paths: []
+    property var items: []
+    readonly property var paths: items.map(item => item.path)
+    property bool writeFailed: false
     signal recentSelected(string path)
     signal clearRequested
 
@@ -37,11 +39,99 @@ Popup {
     y: placeAbove ? -height - Theme.mainPopupGap : parent.height + Theme.mainPopupGap
 
     function openRecent() {
-        const recent = AppSettings.recentArchives();
-        preparing = !UiFonts.prepareRecentFonts(recent, Theme.fontScale);
-        paths = recent;
+        writeFailed = false;
+        items = AppSettings.recentItems();
+        preparing = !UiFonts.prepareRecentFonts(paths, Theme.fontScale);
         shownCount = Math.min(pageSize, paths.length);
         open();
+    }
+
+    function mark(path: string, pin: bool, value: bool) {
+        writeFailed = !(pin ? AppSettings.setRecentPinned(path, value)
+                           : AppSettings.setRecentFavorite(path, value));
+        if (writeFailed)
+            items = AppSettings.recentItems();
+        const index = paths.indexOf(path);
+        if (index >= 0) {
+            shownCount = Math.min(paths.length, Math.max(shownCount, pageSize * (1 + Math.floor(index / pageSize))));
+            focusEntry(index);
+        }
+    }
+
+    component MarkButton: Button {
+        id: mark
+        required property bool pin
+        required property bool marked
+        required property string path
+        width: Math.round(Theme.welcomeRecentActionSize * Theme.fontScale)
+        height: width
+        hoverEnabled: true
+        focusPolicy: Qt.StrongFocus
+        padding: 0
+        text: pin ? (marked ? qsTrId("recent.unpin") : qsTrId("recent.pin"))
+                  : (marked ? qsTrId("recent.unfavorite") : qsTrId("recent.favorite"))
+        Accessible.name: text + qsTrId("common.separator") + DiskPaths.toNativeSeparators(path)
+        onClicked: root.mark(path, pin, !marked)
+        Keys.onReturnPressed: click()
+        Keys.onEnterPressed: click()
+        background: Rectangle {
+            radius: Theme.menuTagRadius
+            color: mark.down ? Theme.controlPressed : mark.hovered || mark.visualFocus ? Theme.surface : "transparent"
+            border.color: mark.visualFocus ? Theme.accentInk : "transparent"
+        }
+        contentItem: Item {
+            Canvas {
+                anchors.centerIn: parent
+                width: Math.round(Theme.welcomeRecentActionIcon * Theme.fontScale)
+                height: width
+                readonly property color ink: mark.marked || mark.hovered ? Theme.accentInk : Theme.menuSecondary
+                readonly property bool filled: mark.marked
+                onInkChanged: requestPaint()
+                onFilledChanged: requestPaint()
+                onPaint: {
+                    const p = getContext("2d");
+                    p.reset();
+                    p.scale(width / 16, height / 16);
+                    p.lineJoin = "round";
+                    p.lineCap = "round";
+                    p.lineWidth = 1.35;
+                    p.strokeStyle = ink;
+                    p.fillStyle = ink;
+                    p.beginPath();
+                    if (mark.pin) {
+                        p.moveTo(3.5, 1.75);
+                        p.lineTo(12.5, 1.75);
+                        p.lineTo(11, 3.5);
+                        p.lineTo(11, 7);
+                        p.lineTo(13.25, 9.75);
+                        p.lineTo(2.75, 9.75);
+                        p.lineTo(5, 7);
+                        p.lineTo(5, 3.5);
+                    } else {
+                        for (let i = 0; i < 10; ++i) {
+                            const angle = i * Math.PI / 5;
+                            const radius = i % 2 ? 3.55 : 6.95;
+                            const x = 8 + Math.sin(angle) * radius;
+                            const y = 8.35 - Math.cos(angle) * radius;
+                            if (i) p.lineTo(x, y);
+                            else p.moveTo(x, y);
+                        }
+                    }
+                    p.closePath();
+                    if (filled) p.fill();
+                    if (mark.pin) {
+                        p.moveTo(8, 9.75);
+                        p.lineTo(8, 14.5);
+                    }
+                    p.stroke();
+                }
+            }
+        }
+        CommandTooltip {
+            parent: mark
+            requested: mark.hovered && !mark.down
+            text: mark.text
+        }
     }
 
     function fitViewport() {
@@ -99,6 +189,20 @@ Popup {
             return;
         }
         event.accepted = true;
+    }
+
+    Connections {
+        target: AppSettings
+        function onSavedChanged() {
+            if (root.visible && !AppSettings.recentEnabled)
+                root.close();
+        }
+        function onRecentChanged() {
+            if (root.visible) {
+                root.items = AppSettings.recentItems();
+                root.shownCount = Math.min(root.paths.length, Math.max(root.pageSize, root.shownCount));
+            }
+        }
     }
 
     onAboutToShow: {
@@ -181,7 +285,34 @@ Popup {
                 accessibleLabel: DiskPaths.toNativeSeparators(archivePath)
                 userData: archivePath.length > 0
                 asset: loadMore ? "chevron-down" : archivePath.length ? "file-archive" : ""
-                rightPadding: Theme.menuLabelInset + (viewport.interactive ? scrollBar.width : 0)
+                readonly property real endInset: Theme.menuGap + (viewport.interactive ? scrollBar.width : 0)
+                rightPadding: endInset + (actions.visible ? actions.width + Theme.menuGap : Theme.menuLabelInset)
+                KeyNavigation.right: actions.visible ? favorite : null
+                Row {
+                    id: actions
+                    parent: entry
+                    anchors.right: parent.right
+                    anchors.rightMargin: entry.endInset
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: entry.userData
+                    MarkButton {
+                        id: favorite
+                        objectName: "recentFavorite-" + entry.index
+                        path: entry.archivePath
+                        pin: false
+                        marked: root.items[entry.index]?.favorite ?? false
+                        KeyNavigation.left: entry
+                        KeyNavigation.right: pinButton
+                    }
+                    MarkButton {
+                        id: pinButton
+                        objectName: "recentPin-" + entry.index
+                        path: entry.archivePath
+                        pin: true
+                        marked: root.items[entry.index]?.pinned ?? false
+                        KeyNavigation.left: favorite
+                    }
+                }
                 ListView.onPooled: pooled = true
                 ListView.onReused: pooled = false
                 onActiveFocusChanged: if (activeFocus) root.focusedIndex = index
@@ -204,7 +335,7 @@ Popup {
                         parent: entry
                         objectName: "welcomeRecentPathTooltip"
                         singleLine: true
-                        requested: !entry.down
+                        requested: !entry.down && !favorite.hovered && !pinButton.hovered
                         deferMeasurement: true
                         text: DiskPaths.toNativeSeparators(entry.archivePath)
                         userData: true
@@ -263,6 +394,7 @@ Popup {
             enabled: root.paths.length > 0
             hoverEnabled: true
             text: qsTrId("welcome.recentClear")
+            statusLabel: root.writeFailed ? qsTrId("recent.failed") : ""
             asset: "remove"
             Keys.onReturnPressed: click()
             Keys.onEnterPressed: click()
