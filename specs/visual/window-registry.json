@@ -243,6 +243,13 @@
       "design": "design/hifi/screens/conflict.png",
       "design_reference_scope": "参考图仅为共享窗口基底，具体状态与交互以本登记和视觉规格为准，不视为专用状态图或验收证据。"
     },
+    "ArchiveCompareWindow": {
+      "parent": "OperationWindow",
+      "role": "operation",
+      "width": "Theme.operationCompareWidth",
+      "reason": "对比窗口采用 720 逻辑像素宽度，容纳基准与当前文件的单行路径、状态筛选和两侧大小列。列表和文本差异独立滚动，底栏保持可见。",
+      "design": "design/hifi/screens/archive-compare-light.svg"
+    },
     "ArchiveAnalysisWindow": {
       "parent": "OperationWindow",
       "role": "operation",

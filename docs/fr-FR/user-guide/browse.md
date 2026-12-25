@@ -53,3 +53,7 @@ Ouvrez une archive ZIP ou RAR, puis choisissez **Plus / Voir le commentaire de l
 ## Analyse de l’espace
 
 Choisissez **Plus / Analyse de l’espace**. La carte regroupe les tailles initiales connues par dossier parent direct ou par extension. Une tuile mène au plus gros fichier du groupe, une ligne au fichier indiqué. Exportez le rapport en JSON. Le gain est faible si la taille compressée atteint 90 % de la taille initiale. Une même taille non nulle et un même CRC32 déclaré indiquent des doublons possibles. Deux exemples par groupe sont affichés. Comparez les contenus avant toute suppression.
+
+## Comparer les fichiers
+
+Dans **Plus / Comparer les fichiers**, choisissez une archive ou un dossier de référence. L’archive ouverte est la version actuelle. Les chemins relatifs identiques sont associés dans leur ordre d’apparition. La comparaison rapide détecte les écarts de taille ou de sommes de contrôle comparables. Une même somme ou une différence de date ne suffit pas à vérifier le contenu. Utilisez **Comparer le contenu** puis sélectionnez un fichier modifié pour voir les différences de texte disponibles. Tous les ajouts et changements sont extraits indépendamment du filtre, sans suppression.

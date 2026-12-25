@@ -50,6 +50,7 @@ mod ffi {
         Move,
         RenameEntry,
         DeleteEntries,
+        Compare,
         Analyze,
         ArchiveComment,
         SaveArchiveComment,
@@ -101,6 +102,7 @@ mod ffi {
         allow_high_ratio: bool,
         large_extraction: bool,
         extended_preview: bool,
+        exact: bool,
     }
     struct Row {
         id: String,
@@ -239,6 +241,7 @@ mod ffi {
         TargetChecked,
         Inputs,
         ExportManifest,
+        Comparison,
         Analysis,
         ArchiveComment,
     }
@@ -630,6 +633,13 @@ impl CommandClient {
             return admission(Err(Rejection::Invalid));
         };
         let value = match command.kind {
+            ffi::CommandKind::Compare => Command::Compare {
+                session: command.session,
+                path: command.path,
+                exact: command.exact,
+                text: command.exact,
+                reverse: false,
+            },
             ffi::CommandKind::Analyze => Command::Analyze {
                 session: command.session,
             },
@@ -1064,6 +1074,10 @@ impl EventReceiver {
                 self.export_request = value.request;
                 self.export_rows = rows.into();
                 event.rows = self.export_batch();
+            }
+            service::Payload::Comparison(bytes) => {
+                event.kind = ffi::EventKind::Comparison;
+                event.content = bytes;
             }
             service::Payload::Analysis(bytes) => {
                 event.kind = ffi::EventKind::Analysis;
@@ -1572,6 +1586,7 @@ mod tests {
                 conflict: 0,
                 allow_high_ratio: false,
                 extended_preview: false,
+                exact: false,
                 large_extraction: false,
             }
         }
@@ -1693,6 +1708,7 @@ mod tests {
             conflict: 0,
             allow_high_ratio: false,
             extended_preview: false,
+            exact: false,
             large_extraction: false,
         };
         assert!(client.submit(invalid).status == ffi::Admission::Invalid);

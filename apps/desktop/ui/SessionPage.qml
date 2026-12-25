@@ -181,6 +181,7 @@ Item {
         updateWindow.close();
         entryEditWindow.close();
         archiveCommentWindow.dismissOwner();
+        compareWindow.close();
         analysisWindow.close();
         extractWindow.close();
         operationTasks.taskWindow.close();
@@ -235,6 +236,7 @@ Item {
         if (taskMenu) taskMenu.close();
         if (entryEditWindow) entryEditWindow.close();
         if (archiveCommentWindow) archiveCommentWindow.dismissOwner();
+        if (compareWindow) compareWindow.close();
         if (analysisWindow) analysisWindow.close();
         if (moveDrag && moveDrag.Drag.active) root.cancelTransfer();
     }
@@ -571,6 +573,12 @@ Item {
     Component { id: entryViewer; EntryViewerWindow {} }
     UpdateWindow { id: updateWindow; owner: root.windowHost; controller: reader }
     ArchiveEntryEditWindow { id: entryEditWindow; owner: root.windowHost; controller: reader }
+    ArchiveCompareWindow {
+        id: compareWindow
+        owner: root.windowHost
+        controller: reader
+        onDismissed: if (root.visible && toolbar.visible) Qt.callLater(toolbar.focusMore)
+    }
     ArchiveAnalysisWindow {
         id: analysisWindow
         owner: root.windowHost
@@ -1118,7 +1126,12 @@ Item {
             filenameEncodingSupported: reader.filenameEncodingSupported
             filenameEncoding: reader.filenameEncoding
             onFilenameEncodingRequested: encoding => reader.changeFilenameEncoding(encoding)
-            preserveActionAppearance: archiveCommentWindow.visible || analysisWindow.visible
+            preserveActionAppearance: archiveCommentWindow.visible || analysisWindow.visible || compareWindow.visible
+            canCompare: reader.ready && reader.browserQueryAvailable && !reader.busy
+            onCompareRequested: folder => {
+                const path = reader.chooseComparisonBase(folder, root.windowHost);
+                if (path.length) compareWindow.compareWith(path);
+            }
             onAnalysisRequested: analysisWindow.openForCurrentArchive()
             onArchiveCommentRequested: archiveCommentWindow.openForCurrentArchive()
             canConvertBatch: root.sessionManager !== null && root.windowHost.sessionTabs.filter(tab => tab.ready).length > 1
@@ -2583,7 +2596,7 @@ Item {
         y: pageColumn.y + archiveWorkspace.y
         width: archiveWorkspace.width
         height: archiveWorkspace.height
-        busy: root.archiveOperationVisible && !root.closedPage && !archiveCommentWindow.visible && !analysisWindow.visible
+        busy: root.archiveOperationVisible && !root.closedPage && !archiveCommentWindow.visible && !analysisWindow.visible && !compareWindow.visible
         cancellationPending: reader.archiveCancelling
         backdropColor: "transparent"
         archiveName: reader.title

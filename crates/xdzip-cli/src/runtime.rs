@@ -339,6 +339,86 @@ impl Runtime {
         response.summary = json!({"entries":entries.len()});
         Ok(response)
     }
+    pub fn diff(
+        &mut self,
+        path: String,
+        exact: bool,
+        text: bool,
+        reverse: bool,
+    ) -> Result<Response> {
+        use std::fmt::Write;
+        let Some(Payload::Comparison(bytes)) = self
+            .call(Command::Compare {
+                session: self.session,
+                path,
+                exact,
+                text,
+                reverse,
+            })?
+            .pop()
+        else {
+            return Err("invalid_runtime_reply".into());
+        };
+        let data: Value = serde_json::from_slice(&bytes)?;
+        let mut output = String::new();
+        let statuses = [
+            ("added", "新增"),
+            ("removed", "删除"),
+            ("changed", "变化"),
+            ("unverified", "未核实"),
+            ("failed", "读取失败"),
+            ("equal", "相同"),
+        ];
+        for (key, cn) in statuses {
+            let _ = write!(
+                output,
+                "{} {}  ",
+                if self.chinese { cn } else { key },
+                data["summary"][key]
+            );
+        }
+        for row in data["entries"].as_array().ok_or("invalid_runtime_reply")? {
+            let status = row["status"].as_str().ok_or("invalid_runtime_reply")?;
+            let label = if self.chinese {
+                statuses
+                    .iter()
+                    .find(|(key, _)| *key == status)
+                    .map_or(status, |(_, cn)| *cn)
+            } else {
+                status
+            };
+            let _ = write!(
+                output,
+                "\n{label}  {}",
+                row["path"].as_str().unwrap_or_default()
+            );
+            if row["copies"] != 1 {
+                let _ = write!(output, "  #{}", row["occurrence"]);
+            }
+            if let Some(reason) = row["reason"].as_str() {
+                let _ = write!(output, "  ({reason})");
+            }
+            if let Some(lines) = row["lines"].as_array() {
+                for line in lines {
+                    let _ = write!(
+                        output,
+                        "\n  {}{}  {}",
+                        line["sign"].as_str().unwrap_or_default(),
+                        line["line"],
+                        line["text"].as_str().unwrap_or_default()
+                    );
+                }
+            }
+        }
+        let mut response = Response::success("diff", data, output);
+        response.summary = response.data["summary"].clone();
+        if response.summary["failed"] != 0 {
+            response.status = "failed".into();
+            response.exit = 1;
+            response.error_code = "comparison_incomplete".into();
+        }
+        Ok(response)
+    }
     pub fn analyze(&mut self) -> Result<Response> {
         use std::fmt::Write;
         let Some(Payload::Analysis(bytes)) = self

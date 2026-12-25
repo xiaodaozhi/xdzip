@@ -53,3 +53,7 @@ Open a ZIP or RAR archive and choose **More / View archive comment** in the tool
 ## Space analysis
 
 Choose **More / Space analysis**. The treemap groups known original sizes by immediate parent folder or file extension. Select a tile to locate its largest file, or a row to select a specific file. Export the report as JSON. Low savings means a packed size of at least 90% of the original. Possible duplicates share a nonzero size and declared CRC32. Only two examples per group are shown. Compare their contents before removing anything.
+
+## Compare files
+
+Choose **More / Compare files** and select a baseline archive or local folder. The open archive is the current version. Files with the same relative path are paired in occurrence order. Quick comparison flags differences in size or comparable checksums. A matching checksum or a time difference alone leaves content unverified. Choose **Compare contents** to verify bytes and select a changed file to see available text changes. Extraction includes all added and changed files in the current archive, regardless of the display filter. It never deletes files.

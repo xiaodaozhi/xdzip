@@ -53,3 +53,7 @@ Wählen Sie unter **Einstellungen / Allgemein** das Öffnungsverhalten. Per Rech
 ## Speicheranalyse
 
 Wählen Sie **Mehr / Speicheranalyse**. Die Baumkarte zeigt bekannte Originalgrößen nach direktem Ordner oder Dateiendung. Eine Kachel führt zur größten Datei der Gruppe, eine Zeile zur jeweiligen Datei. Der Bericht lässt sich als JSON exportieren. Ab 90 % der Originalgröße gilt die Ersparnis als gering. Bei gleicher Größe über null und gleicher hinterlegter CRC32 erscheinen zwei Beispiele pro Gruppe als mögliche Duplikate. Vergleichen Sie vor dem Löschen die Inhalte.
+
+## Dateien vergleichen
+
+Wählen Sie unter **Mehr / Dateien vergleichen** ein Basisarchiv oder einen lokalen Ordner. Das geöffnete Archiv ist die aktuelle Version. Gleiche relative Pfade werden in Reihenfolge gepaart. Der Schnellvergleich erkennt Änderungen an Größe oder vergleichbaren Prüfsummen. Gleiche Prüfsummen oder abweichende Zeiten allein lassen den Inhalt ungeprüft. Mit **Inhalt vergleichen** prüfen Sie die Bytes und sehen bei Auswahl verfügbare Textänderungen. Entpackt werden alle neuen und geänderten Dateien unabhängig vom Filter. Es wird nichts gelöscht.

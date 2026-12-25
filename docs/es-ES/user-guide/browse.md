@@ -53,3 +53,7 @@ Abre un archivo ZIP o RAR y elige **Más / Ver comentario del archivo** en la ba
 ## Análisis de espacio
 
 Elija **Más / Análisis de espacio**. El mapa agrupa los tamaños originales conocidos por carpeta inmediata o extensión. Seleccione un bloque para localizar el archivo más grande del grupo o una fila para seleccionar un archivo. Puede exportar el informe en JSON. El ahorro es bajo si el tamaño comprimido alcanza el 90 % del original. Una misma longitud no nula y el mismo CRC32 declarado indican posibles duplicados. Se muestran dos ejemplos por grupo. Compare el contenido antes de borrar.
+
+## Comparar archivos
+
+En **Más / Comparar archivos**, elija un archivo comprimido o una carpeta de referencia. El archivo abierto es la versión actual. Las rutas relativas iguales se emparejan por orden de aparición. La comparación rápida detecta cambios de tamaño o de sumas comparables. Una suma igual o un cambio de fecha no verifican el contenido. Use **Comparar contenido** y seleccione un archivo modificado para ver las diferencias de texto disponibles. Se extraen todos los archivos nuevos y modificados sin importar el filtro. No se elimina nada.

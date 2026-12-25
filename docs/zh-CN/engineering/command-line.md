@@ -15,6 +15,8 @@ xdzip --help
 xdzip version
 xdzip list archive.zip --json
 xdzip analyze archive.zip --json
+xdzip diff old.zip current.zip --text --json
+xdzip diff ./baseline current.zip --extract-to ./changes
 xdzip find archive.zip "ext:txt,md -draft" --in docs --limit 20 --json
 xdzip extract archive.zip docs/ -C output
 xdzip extract archive.zip --entry-id 3 -C output
@@ -59,6 +61,8 @@ xdzip gui archive.zip
 进度、错误和交互提示写入 stderr。JSON、非终端或 `--non-interactive` 禁止询问，缺少密码或冲突决定时取消等待中的任务，等待清理后返回 interaction_required。退出码为 0（成功或明确交接）、1（失败、部分完成或清理警告）、2（参数错误）、3（缺少交互、授权或安装条件）、130（已确认取消）。显式 skip 是已执行的策略，跳过数量仍单独报告。取消未被接纳且提交已完成时保留真实完成结果。
 
 ## 归档行为
+
+`diff`按基准、新版的顺序比较文件，其中一侧可以是目录。`--exact` 读取配对文件，`--text` 额外显示限量的文本差异，`--extract-to` 先精确比对再从第二个压缩包提取。读取失败时退出码为 1，不执行提取。每侧最多 20,000 个文件，路径和显示名共限 4 MiB。精确读取每个文件最多 64 MiB，每次比较双方合计最多 512 MiB。
 
 `analyze`只分析普通文件的索引元数据。JSON 的 `data` 与桌面导出报告一致。`ratio_percent` 是压缩大小占原始大小的百分比。缺失值、无法分摊的共享压缩大小和分母为零的压缩率均为 `null`。每项排行最多列出 20 个文件或分组。目录和类型各保留最多 8192 个不同的标签，标签总长度各限 4 MiB。超出限制或未上榜的分组计入 `other`。
 

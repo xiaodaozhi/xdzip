@@ -19,6 +19,8 @@ xdzip --help
 xdzip version
 xdzip list archive.zip --json
 xdzip analyze archive.zip --json
+xdzip diff old.zip current.zip --text --json
+xdzip diff ./baseline current.zip --extract-to ./changes
 xdzip find archive.zip "ext:txt,md -draft" --in docs --limit 20 --json
 xdzip extract archive.zip docs/ -C output
 xdzip extract archive.zip --entry-id 3 -C output
@@ -65,6 +67,8 @@ xdzip gui archive.zip
 <a name="xdzip-归档行为"></a>
 
 ## 歸檔行為
+
+`diff`依基準、新版的順序比較檔案，其中一方可為目錄。`--exact` 讀取配對檔案，`--text` 另顯示有限的文字差異，`--extract-to` 先精確比對再從第二個壓縮檔解壓縮。讀取失敗時結束代碼為 1，不執行解壓縮。每方最多 20,000 個檔案，名稱共限 4 MiB。精確讀取每個檔案最多 64 MiB，每次比較共 512 MiB。
 
 `analyze`僅分析一般檔案的索引中繼資料。JSON 的 `data` 與桌面版匯出的報告相同。`ratio_percent` 是壓縮後大小佔原始大小的百分比。缺少的值、無法分攤的共用壓縮大小及分母為零的壓縮率均為 `null`。各排行榜最多列出 20 個檔案或群組。目錄與類型各保留最多 8192 個標籤，標籤總長度各限 4 MiB。其餘群組併入 `other`。
 

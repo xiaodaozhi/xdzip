@@ -21,6 +21,19 @@ const MAX_COMMAND_BYTES: usize = 8 * 1024 * 1024;
 
 /// Owned bounded commands. Source paths are user-selected inputs, never output authority.
 pub enum Command {
+    /// Compare the open archive with a second, independently opened source.
+    Compare {
+        /// Current immutable snapshot.
+        session: u64,
+        /// User-selected archive or directory.
+        path: String,
+        /// Verify paired payloads before declaring equality.
+        exact: bool,
+        /// Include bounded text changes for verified differences.
+        text: bool,
+        /// CLI comparison with the local directory as the newer side.
+        reverse: bool,
+    },
     /// Aggregate physical metadata without opening member content.
     Analyze {
         /// Snapshot to inspect.
@@ -319,10 +332,26 @@ pub enum Command {
     /// Return the current session identity without filesystem work.
     Snapshot,
 }
+pub(crate) fn scan_error(error: xdzip_codec_api::ScanError) -> &'static str {
+    match error {
+        xdzip_codec_api::ScanError::Io => "source_io",
+        xdzip_codec_api::ScanError::Invalid => "invalid_archive",
+        xdzip_codec_api::ScanError::Unsupported => "unsupported_feature",
+        xdzip_codec_api::ScanError::Limit => "resource_limit",
+        xdzip_codec_api::ScanError::Cancelled => "cancelled",
+        xdzip_codec_api::ScanError::SourceChanged => "source_changed",
+        xdzip_codec_api::ScanError::MissingVolume => "missing_volume",
+        xdzip_codec_api::ScanError::PasswordRequired => "password_required",
+        xdzip_codec_api::ScanError::WrongPassword => "wrong_password",
+        xdzip_codec_api::ScanError::PasswordOrIntegrity => "password_or_integrity",
+    }
+}
+
 impl Command {
     fn navigation_session(&self) -> Option<u64> {
         match self {
-            Self::Analyze { session }
+            Self::Compare { session, .. }
+            | Self::Analyze { session }
             | Self::ArchiveComment { session, .. }
             | Self::SaveArchiveComment { session, .. }
             | Self::ReplaceEntryText { session, .. }
@@ -397,7 +426,9 @@ impl Command {
             }
             Self::ReturnNested { directory, .. } => directory.len(),
             Self::OpenEntry { cache, .. } => cache.capacity(),
-            Self::Open(path) | Self::CheckTarget { path, .. } => path.len(),
+            Self::Compare { path, .. } | Self::Open(path) | Self::CheckTarget { path, .. } => {
+                path.len()
+            }
             Self::OpenWithPassword {
                 path,
                 password,
@@ -649,6 +680,8 @@ pub struct InputInfo {
 pub enum Payload {
     /// Bounded UTF-8 JSON shared by desktop and CLI.
     Analysis(Vec<u8>),
+    /// Bounded JSON comparison with physical identities.
+    Comparison(Vec<u8>),
     /// Plain-text projection and edit capability for the current archive.
     ArchiveComment(crate::updating::comment::Comment),
     /// Complete authenticated preview. Its bounded bytes participate in mailbox backpressure.
@@ -741,7 +774,7 @@ impl Payload {
                 pages.capacity() * std::mem::size_of::<crate::catalog::ImagePage>()
                     + pages.iter().map(|page| page.path.capacity()).sum::<usize>()
             }
-            Self::Analysis(report) => report.capacity(),
+            Self::Comparison(report) | Self::Analysis(report) => report.capacity(),
             Self::ArchiveComment(comment) => comment.text.capacity(),
             Self::Preview(content) => {
                 content.bytes.capacity() + std::mem::size_of::<crate::preview::Content>()
@@ -948,6 +981,7 @@ fn start_worker(catalog_only: bool) -> std::io::Result<(Client, Receiver)> {
                     | Command::OpenWithFilenameEncoding { .. }
                     | Command::Catalog { .. }
                     | Command::Analyze { .. }
+                    | Command::Compare { .. }
                     | Command::Check { .. }
                     | Command::CloseSession(_)
             )
@@ -1454,18 +1488,7 @@ fn execute(
     catalog_only: bool,
     input_selection: InputSelection,
 ) -> Result<Payload, &'static str> {
-    let fail = |error: xdzip_codec_api::ScanError| match error {
-        xdzip_codec_api::ScanError::Io => "source_io",
-        xdzip_codec_api::ScanError::Invalid => "invalid_archive",
-        xdzip_codec_api::ScanError::Unsupported => "unsupported_feature",
-        xdzip_codec_api::ScanError::Limit => "resource_limit",
-        xdzip_codec_api::ScanError::Cancelled => "cancelled",
-        xdzip_codec_api::ScanError::SourceChanged => "source_changed",
-        xdzip_codec_api::ScanError::MissingVolume => "missing_volume",
-        xdzip_codec_api::ScanError::PasswordRequired => "password_required",
-        xdzip_codec_api::ScanError::WrongPassword => "wrong_password",
-        xdzip_codec_api::ScanError::PasswordOrIntegrity => "password_or_integrity",
-    };
+    let fail = scan_error;
     let focus = match &command {
         Command::Browse {
             focus_entry,
@@ -1482,6 +1505,20 @@ fn execute(
     };
     let (session, directory, text, offset, sort, query, generation, revision, replace_navigation) =
         match command {
+            Command::Compare {
+                session,
+                path,
+                exact,
+                text,
+                reverse,
+            } => {
+                return archive
+                    .as_ref()
+                    .filter(|a| a.key().session.get() == session)
+                    .ok_or("stale_session")?
+                    .compare(Path::new(&path), exact, text, reverse, control)
+                    .map(Payload::Comparison);
+            }
             Command::Analyze { session } => {
                 return archive
                     .as_ref()

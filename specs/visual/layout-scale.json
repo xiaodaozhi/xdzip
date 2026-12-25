@@ -219,6 +219,7 @@
       "progress": 491,
       "archive-test": 491,
       "analysis": 648,
+      "compare": 720,
       "create": 491,
       "result": 491,
       "conflict": 491
@@ -254,6 +255,8 @@
       "extractClientHeight": 866,
       "progressClientHeight": 612,
       "analysisClientHeight": 680,
+      "compareClientHeight": 620,
+      "compareRowHeight": 42,
       "analysisMapHeight": 172,
       "analysisRowHeight": 42,
       "extractNoteSize": 12,

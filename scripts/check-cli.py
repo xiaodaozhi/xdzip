@@ -18,6 +18,65 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def check_diff(work, invoke):
+    import warnings
+    before, current = work/'before.zip', work/'current.zip'
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore', UserWarning)
+        for archive, old in [(before, True), (current, False)]:
+            with zipfile.ZipFile(archive, 'x') as z:
+                z.writestr('docs/readme.txt', b'line\nbefore\n' if old else b'line\nafter\n')
+                z.writestr('same.txt', b'A')
+                z.writestr('same.txt', b'B' if old else b'C')
+                z.writestr('zero.bin', b'')
+                z.writestr('gone' if old else 'new', b'hello')
+                info = zipfile.ZipInfo('timestamp.txt', (2020 if old else 2024, 1, 1, 1, 1, 0))
+                z.writestr(info, b'equal')
+    quick = invoke('diff', before, current)['data']
+    assert quick['summary'] == dict(added=1, removed=1, changed=2, equal=0, failed=0, unverified=3)
+    assert next(row for row in quick['entries'] if row['path'] == 'timestamp.txt')['reason'] == 'time'
+    duplicates = [row for row in quick['entries'] if row['path'] == 'same.txt']
+    assert [(row['new']['id'],row['status']) for row in duplicates] == [(2, 'unverified'),(3, 'changed')]
+    assert duplicates[1]['reason'] == 'crc'
+    target = work/'differences'
+    result = invoke('diff', before, current, '--text', '--extract-to', target)
+    assert result['summary']['equal'] == 3 and result['summary']['unverified'] == 0
+    assert result['summary']['extraction']['committed_files'] == 3
+    assert sorted(f.relative_to(target).as_posix() for f in target.rglob('*') if f.is_file()) == ['docs/readme.txt','new','same.txt']
+    assert (target/'same.txt').read_bytes() == b'C'
+    assert (target/'docs/readme.txt').read_bytes() == b'line\nafter\n'
+    assert result['data']['entries'][0]['lines'] == [
+        dict(sign='-',line=2,text='before'),dict(sign='+',line=2,text='after')]
+    unchanged = work/'nothing-to-copy'
+    invoke('diff', before, before, '--extract-to', unchanged)
+    assert not unchanged.exists()
+
+    folder = work/'baseline'
+    (folder/'docs').mkdir(parents=True)
+    (folder/'docs/readme.txt').write_bytes(b'line\nother\n')
+    (folder/'local-only').write_bytes(b'local')
+    local = invoke('diff', folder, current)['data']['entries'][0]
+    assert local['status'] == 'unverified'
+    local = invoke('diff', folder, current, '--exact')['data']
+    assert local['entries'][0]['status'] == 'changed'
+    assert local['summary']['removed'] == 1 and local['summary']['added'] == 5
+    reverse = invoke('diff', current, folder, '--exact')['data']
+    assert reverse['summary']['removed'] == 5 and reverse['summary']['added'] == 1
+    assert not reverse['extract_ids']
+
+    damaged = work/'damaged-diff.zip'
+    shutil.copyfile(current, damaged)
+    with damaged.open('r+b') as out:
+        out.seek(30 + len('docs/readme.txt'))
+        out.write(b'X')
+    assert invoke('diff', current, damaged)['summary']['unverified'] == 6
+    blocked = work/'failed-diff'
+    failure = invoke('diff', before, damaged, '--extract-to', blocked, code=1)
+    assert failure['error_code'] == 'comparison_incomplete'
+    assert failure['summary']['failed'] == 1 and failure['data']['entries'][0]['status'] == 'failed'
+    assert not failure['data']['extract_ids'] and not blocked.exists()
+
+
 def check_analysis(work, invoke, duplicate):
     report = invoke('analyze', duplicate)['data']
     assert report['metadata_only'] and report['total']['files'] == 4
@@ -775,6 +834,8 @@ def check(binary, worker, output, payload=None, install_fixture=False, default_w
         invoke('create',work/'literal.zip','--','--input.txt')
         assert invoke('list',work/'literal.zip')['data']['entries'][0]['path'] == '--input.txt'
         duplicate = ROOT/'tests/fixtures/zip/normal.zip'
+        check_diff(work, invoke)
+        record('comparison_metadata_exact_duplicate_identifiers_text_and_selected_output')
         check_analysis(work, invoke, duplicate)
         record('metadata_analysis_physical_ids_shared_streams_and_candidates')
         check_zip_test_scope(work, invoke, duplicate)

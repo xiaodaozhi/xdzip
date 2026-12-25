@@ -20167,6 +20167,127 @@ QtObject {
         QVERIFY(!controller.navigationLimited());
         QCOMPARE(tree->rowCount(), 0);
     }
+    void archiveComparison_data() {
+        archiveCommentWindowFlows_data();
+    }
+    void archiveComparison() {
+        QFETCH(QString, language);
+        QFETCH(QString, theme);
+        QFETCH(double, scale);
+        QTemporaryDir profile;
+        QVERIFY(profile.isValid());
+        test_environment::ScopedVariable config("XDZIP_SETTINGS_PATH",
+                                                profile.filePath("settings.ini"));
+        QVERIFY(config.valid());
+        const auto restore = qScopeGuard([] { initializeUiText("zh-CN"); });
+        QVERIFY(initializeUiText(language));
+        QQmlApplicationEngine engine;
+        engine.load(QUrl("qrc:/xdzip/ui/Browser.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        auto *reader = window->findChild<BrowserController *>();
+        auto *dialog = window->findChild<QQuickWindow *>("archiveCompareWindow");
+        auto *prefs = engine.singletonInstance<UiPreferences *>("Xdzip.Settings", "AppSettings");
+        QVERIFY(reader && dialog && prefs);
+        QVERIFY(
+            prefs->saveDetails(theme, scale, language, "standard", false, false, false, "tabs"));
+        const auto fixture = qEnvironmentVariable("XDZIP_COMPARE_FIXTURE");
+        QString base;
+        if (fixture.isEmpty()) {
+            base = profile.filePath("baseline");
+            QVERIFY(QDir().mkpath(base));
+            for (const QString name : {"notes.txt", "empty.txt", "deleted.txt"}) {
+                QFile file(QDir(base).filePath(name));
+                QVERIFY(file.open(QIODevice::WriteOnly));
+                if (name == "notes.txt")
+                    QCOMPARE(file.write("older"), 5);
+            }
+        } else {
+            base = QFileInfo(fixture).dir().filePath("base.zip");
+        }
+        reader->openPath(fixture.isEmpty() ? QStringLiteral(XDZIP_FIXTURES "/normal.zip")
+                                           : fixture);
+        QTRY_VERIFY_WITH_TIMEOUT(reader->ready() && !reader->busy(), 30000);
+        auto *menu = window->findChild<QObject *>("archiveMoreMenu");
+        auto *compare = window->findChild<QObject *>("toolbarCompare");
+        auto *folder = window->findChild<QQuickItem *>("compareFolderAction");
+        QVERIFY(menu && compare && folder);
+        QVERIFY(QMetaObject::invokeMethod(menu, "open"));
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QCOMPARE(compare->property("title").toString(), qtTrId("compare.title"));
+        QVERIFY(QMetaObject::invokeMethod(compare, "open"));
+        QTRY_VERIFY(folder->isVisible() && folder->isEnabled());
+        QCOMPARE(folder->property("text").toString(), qtTrId("compare.folder"));
+        QVERIFY(QMetaObject::invokeMethod(compare, "close"));
+        QVERIFY(QMetaObject::invokeMethod(menu, "close"));
+        if (fixture.isEmpty()) {
+            QVERIFY(reader->requestComparison(base, true));
+            reader->dismissComparison(reader->sessionId());
+            QTRY_VERIFY_WITH_TIMEOUT(!reader->busy(), 30000);
+            QVERIFY(reader->ready());
+            QVERIFY(!reader->extractComparison(reader->sessionId()));
+        }
+        QSignalSpy reports(reader, &BrowserController::comparisonLoaded);
+        QVERIFY(QMetaObject::invokeMethod(dialog, "compareWith", Q_ARG(QVariant, QVariant(base))));
+        QTRY_COMPARE_WITH_TIMEOUT(reports.size(), 1, 30000);
+        const auto quick = reports.first().first().toMap();
+        QVERIFY2(quick.value("summary").toMap().value("unverified").toInt() > 0,
+                 qPrintable(quick.value("error").toString()));
+        QTRY_VERIFY(dialog->isVisible() && dialog->property("ready").toBool());
+        auto *mode = findVisual(dialog->contentItem(), "compareMode");
+        auto *filter = findVisual(dialog->contentItem(), "compareFilter");
+        auto *path = findVisual(dialog->contentItem(), "compareBaseName");
+        QVERIFY(mode && filter && path);
+        QCOMPARE(path->property("maximumLineCount").toInt(), 1);
+        QTRY_VERIFY(qAbs(mode->height() - filter->height()) <= 1);
+        QVERIFY(QMetaObject::invokeMethod(mode, "click"));
+        QTRY_COMPARE_WITH_TIMEOUT(reports.size(), 2, 30000);
+        const auto exact = reports.last().first().toMap();
+        const auto counts = exact.value("summary").toMap();
+        QCOMPARE(counts.value("changed").toInt(), fixture.isEmpty() ? 1 : 3);
+        QCOMPARE(counts.value("removed").toInt(), 1);
+        QCOMPARE(counts.value("failed").toInt(), 0);
+        QCOMPARE(counts.value("unverified").toInt(), 0);
+        auto *changes = findVisual(dialog->contentItem(), "compareText");
+        QVERIFY(changes);
+        QTRY_VERIFY(changes->isVisible() && changes->property("count").toInt() >= 2);
+        const auto captures = qEnvironmentVariable("XDZIP_COMPARE_AUDIT");
+        if (!captures.isEmpty()) {
+            QVERIFY(QDir().mkpath(captures));
+            QTest::qWait(175);
+            QVERIFY(visual_audit::save(
+                dialog, captures, QString("compare-%1-%2-%3").arg(language, theme).arg(scale)));
+        }
+        QVERIFY(filter->setProperty("currentIndex", 3));
+        auto *entries = findVisual(dialog->contentItem(), "compareEntries");
+        QVERIFY(entries);
+        QTRY_COMPARE(entries->property("count").toInt(), counts.value("changed").toInt());
+        QTRY_COMPARE(entries->property("currentIndex").toInt(), 0);
+        if (counts.value("changed").toInt() > 1) {
+            entries->forceActiveFocus();
+            QTest::keyClick(dialog, Qt::Key_Down);
+            QTRY_COMPARE(entries->property("currentIndex").toInt(), 1);
+        }
+        QVERIFY(filter->setProperty("currentIndex", 0));
+        auto *extract = findVisual(dialog->contentItem(), "compareExtract");
+        auto *close = findVisual(dialog->contentItem(), "compareClose");
+        QVERIFY(close && extract && extract->isEnabled());
+        QVERIFY(qAbs(close->height() - extract->height()) <= 1);
+        const auto session = dialog->property("session").toString();
+        QVERIFY(!reader->extractComparison("stale"));
+        QVERIFY(QMetaObject::invokeMethod(extract, "click"));
+        QTRY_VERIFY(!dialog->isVisible());
+        QCOMPARE(reader->m_extractionSelectors.size(),
+                 counts.value("added").toInt() + counts.value("changed").toInt());
+        QVERIFY(!reader->extractionIntent().value("all").toBool());
+        if (fixture.isEmpty()) {
+            QVERIFY(reader->m_extractionSelectors.contains("3") &&
+                    reader->m_extractionSelectors.contains("4"));
+            QVERIFY(!reader->m_extractionSelectors.contains("5"));
+        }
+        QVERIFY(!reader->extractComparison(session));
+    }
+
     void spaceAnalysis_data() {
         archiveCommentWindowFlows_data();
     }

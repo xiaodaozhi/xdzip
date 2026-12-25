@@ -377,7 +377,47 @@ impl Archive {
     ) -> Result<Content, &'static str> {
         control.check().map_err(|_| "cancelled")?;
         let entry = self.entry(id).map_err(|_| "source_changed")?;
-        if let Some(reason) = crate::task_interaction::entry_rejection(&entry) {
+        let (kind, limit) = profile(&entry.display_name).ok_or("preview_unsupported")?;
+        let raw = self.read_verified(&entry, password, control, mode, limit)?;
+        let bytes = if kind == 1 {
+            text(&raw)?
+        } else {
+            image_dimensions(kind, &raw)?;
+            raw.to_vec()
+        };
+        Ok(Content {
+            session: self.key.session.get(),
+            entry: id,
+            kind,
+            bytes,
+        })
+    }
+
+    /// A comparison has no extension restrictions. Keep the preview's decoder,
+    /// authentication, cancellation and read limits, including for solid streams.
+    pub(crate) fn comparison_bytes(
+        &self,
+        id: u64,
+        control: &Cancellation,
+        limit: usize,
+    ) -> Result<zeroize::Zeroizing<Vec<u8>>, &'static str> {
+        let entry = self.entry(id).map_err(|_| "source_changed")?;
+        let mode = if can_extend(self.format) {
+            Mode::Extended
+        } else {
+            Mode::Automatic
+        };
+        self.read_verified(&entry, None, control, mode, limit)
+    }
+    fn read_verified(
+        &self,
+        entry: &xdzip_codec_api::Entry,
+        password: Option<&Password>,
+        control: &Cancellation,
+        mode: Mode,
+        limit: usize,
+    ) -> Result<zeroize::Zeroizing<Vec<u8>>, &'static str> {
+        if let Some(reason) = crate::task_interaction::entry_rejection(entry) {
             return Err(reason);
         }
         if entry.directory
@@ -388,7 +428,6 @@ impl Archive {
         {
             return Err("preview_unsupported");
         }
-        let (kind, limit) = profile(&entry.display_name).ok_or("preview_unsupported")?;
         if entry.size > limit as u64 {
             return Err("preview_limit");
         }
@@ -433,7 +472,7 @@ impl Archive {
         let mut decoder = if zip {
             xdzip_codec_zip::ZipCodec.open_selected_payload(
                 &mut bounded,
-                std::slice::from_ref(&entry),
+                std::slice::from_ref(entry),
                 control,
             )
         } else if let Some(tar) = xdzip_codec_tar::TarCodec::for_format(self.format) {
@@ -452,23 +491,15 @@ impl Archive {
             failure: None,
         };
         decoder
-            .decode_with_password(&entry, &mut sink, control, secret)
+            .decode_with_password(entry, &mut sink, control, secret)
             .map_err(|error| explain(error, sink.failure))?;
         drop(decoder);
         control.check().map_err(|_| "cancelled")?;
         self.source.validate().map_err(|_| "source_changed")?;
-        let bytes = if kind == 1 {
-            text(&sink.bytes)?
-        } else {
-            image_dimensions(kind, &sink.bytes)?;
-            sink.bytes.to_vec()
-        };
-        Ok(Content {
-            session: self.key.session.get(),
-            entry: id,
-            kind,
-            bytes,
-        })
+        if sink.bytes.len() as u64 != entry.size {
+            return Err("integrity_error");
+        }
+        Ok(sink.bytes)
     }
 }
 

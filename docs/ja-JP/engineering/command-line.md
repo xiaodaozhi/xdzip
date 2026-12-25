@@ -15,6 +15,8 @@ xdzip --help
 xdzip version
 xdzip list archive.zip --json
 xdzip analyze archive.zip --json
+xdzip diff old.zip current.zip --text --json
+xdzip diff ./baseline current.zip --extract-to ./changes
 xdzip find archive.zip "ext:txt,md -draft" --in docs --limit 20 --json
 xdzip extract archive.zip docs/ -C output
 xdzip extract archive.zip --entry-id 3 -C output
@@ -61,6 +63,8 @@ WinZip AES 項目では method は ZIP ヘッダーの方式 ID、effective_meth
 <a name="xdzip-archive-behavior"></a>
 
 ## アーカイブの動作
+
+`diff`は基準、現在の順で比較します。片方はフォルダーでも構いません。`--exact` で内容を確認し、`--text` で制限付きのテキスト差分も表示します。`--extract-to` は確認後に 2 番目のアーカイブから展開します。読込失敗時は終了コード 1 で展開しません。各側は 20,000 ファイル、名前は合計 4 MiB までです。内容確認は各ファイル 64 MiB、比較全体 512 MiB までです。
 
 `analyze`は通常ファイルの索引メタデータのみを分析します。JSON の `data` はデスクトップ版の出力と同じです。`ratio_percent` は元サイズに対する圧縮後のサイズの割合です。不明な値、個別に割り当てられない共有サイズ、分母がゼロの比率は `null` です。各ランキングは上位 20 件までです。フォルダーと種類ごとに最大 8192 ラベル、合計 4 MiB まで保持し、残りは `other` にまとめます。
 

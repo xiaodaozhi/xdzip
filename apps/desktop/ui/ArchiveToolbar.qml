@@ -46,6 +46,8 @@ Rectangle {
     signal detailsRequested
     signal settingsRequested
     signal archiveCommentRequested
+    property bool canCompare: false
+    signal compareRequested(bool folder)
     signal analysisRequested
     signal convertRequested(bool batch)
     property bool canConvertBatch: false
@@ -270,6 +272,21 @@ Rectangle {
                         commandVisible: root.canConvertBatch
                         enabled: root.canTest
                         onTriggered: root.convertRequested(true)
+                    }
+                    CommandMenu {
+                        objectName: "toolbarCompare"
+                        title: qsTrId("compare.title")
+                        enabled: root.canCompare
+                        CommandMenuItem {
+                            objectName: "compareArchiveAction"
+                            text: qsTrId("compare.archive")
+                            onTriggered: root.compareRequested(false)
+                        }
+                        CommandMenuItem {
+                            objectName: "compareFolderAction"
+                            text: qsTrId("compare.folder")
+                            onTriggered: root.compareRequested(true)
+                        }
                     }
                     CommandMenuItem {
                         objectName: "toolbarAnalysis"

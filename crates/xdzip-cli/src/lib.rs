@@ -422,11 +422,23 @@ fn execute(name: &str, matches: &ArgMatches, interactive: bool, chinese: bool) -
         "update" => return update::run(matches, interactive, chinese),
         _ => {}
     }
-    let archive = absolute(
+    let mut archive = absolute(
         matches
             .get_one::<String>("archive")
             .ok_or("invalid_options")?,
     )?;
+    let mut baseline = None;
+    let reverse = name == "diff" && archive.is_dir();
+    if name == "diff" {
+        let mut base = absolute(matches.get_one::<String>("base").ok_or("invalid_options")?)?;
+        if reverse {
+            if base.is_dir() || matches.contains_id("extract-to") {
+                return Err(Failure::usage("invalid_arguments"));
+            }
+            std::mem::swap(&mut base, &mut archive);
+        }
+        baseline = Some(path_text(&base)?);
+    }
     if name == "convert" {
         return convert(matches, interactive, chinese, archive);
     }
@@ -455,6 +467,59 @@ fn execute(name: &str, matches: &ArgMatches, interactive: bool, chinese: bool) -
             runtime.secret = Some(terminal::password(true, interactive, chinese)?);
             runtime.open(path_text(&archive)?, None)?;
         }
+    }
+    if let Some(path) = baseline {
+        let output = matches.get_one::<String>("extract-to");
+        let text = matches.get_flag("text");
+        let mut report = runtime.diff(
+            path,
+            matches.get_flag("exact") || text || output.is_some(),
+            text,
+            reverse,
+        )?;
+        if let Some(target) = output
+            && report.exit == 0
+        {
+            let ids = report.data["extract_ids"]
+                .as_array()
+                .ok_or("invalid_runtime_reply")?
+                .iter()
+                .map(|v| v.as_u64().ok_or("invalid_runtime_reply"))
+                .collect::<std::result::Result<Vec<_>, _>>()?;
+            if !ids.is_empty() {
+                let (selected, _) = runtime.select(Vec::new(), ids, String::new())?;
+                if selected.is_empty() {
+                    return Err("invalid_runtime_reply".into());
+                }
+                let path = absolute(target)?;
+                let rules =
+                    extraction::OutputRules::parse(extraction::WriteMode::All, 0, false, "")
+                        .map_err(Failure::usage)?;
+                let task = runtime.task(
+                    "extract",
+                    Command::Output {
+                        session: runtime.session,
+                        target_identity: Some(extraction_target(&path)?.identity()),
+                        options: extraction::Options {
+                            target: path_text(&path)?,
+                            all: false,
+                            selected,
+                            directory: String::new(),
+                            create_folder: false,
+                            shell_layout: 0,
+                            conflict: policy(matches),
+                            allow_high_ratio: false,
+                        },
+                        rules,
+                        preview: false,
+                    },
+                )?;
+                report.summary["extraction"] = task.summary;
+                report.text.push('\n');
+                report.text.push_str(&task.text);
+            }
+        }
+        return Ok(report);
     }
     match name {
         "find" => runtime.find(

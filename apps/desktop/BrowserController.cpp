@@ -1291,6 +1291,52 @@ void BrowserController::returnToResults() {
         positionSearch(m_returnSearch->query, m_returnSearch->entry);
 }
 
+QString BrowserController::chooseComparisonBase(bool folder, QWindow *owner) {
+    QFileDialog dialog(nullptr, qtTrId(folder ? "compare.folder" : "compare.archive"),
+                       QFileInfo(m_sourcePath).absolutePath());
+    dialog.setFileMode(folder ? QFileDialog::Directory : QFileDialog::ExistingFile);
+    dialog.setOption(QFileDialog::ShowDirsOnly, folder);
+    dialog.setOption(QFileDialog::DontResolveSymlinks);
+    return execOwnedFileDialog(dialog, owner) && !dialog.selectedFiles().isEmpty()
+               ? dialog.selectedFiles().first()
+               : QString{};
+}
+
+bool BrowserController::requestComparison(const QString &path, bool exact) {
+    if (!runtimeAvailable() || !m_ready || m_busy || m_closing || archiveMutationPending() ||
+        m_browsingDetached || !QFileInfo(path).isAbsolute())
+        return false;
+    m_compareSelectors.clear();
+    m_compareSession = m_session;
+    xdzip::reader::Command command{};
+    command.kind = xdzip::reader::CommandKind::Compare;
+    command.session = m_session.toULongLong();
+    command.path = path.toStdString();
+    command.exact = exact;
+    submit(std::move(command));
+    return true;
+}
+
+void BrowserController::dismissComparison(const QString &session) {
+    if (m_compareSession != session)
+        return;
+    m_compareSelectors.clear();
+    m_compareSession.clear();
+    if (m_result.kind == RequestKind::Comparison && m_busy)
+        cancel();
+}
+
+bool BrowserController::extractComparison(const QString &session) {
+    if (session != m_session || session != m_compareSession || m_compareSelectors.isEmpty() ||
+        !m_ready || m_busy || m_closing || m_browsingDetached || archiveMutationPending())
+        return false;
+    // Freeze physical IDs before closing the comparison. An empty selection must
+    // never fall back to the browser selection or to extracting every entry.
+    const auto ids = m_compareSelectors;
+    prepareExtraction(false, ids);
+    return true;
+}
+
 bool BrowserController::requestAnalysis() {
     if (!runtimeAvailable() || !m_ready || m_busy || m_closing || archiveMutationPending() ||
         m_browsingDetached)
@@ -2556,6 +2602,8 @@ BrowserController::RequestKind BrowserController::requestKind(xdzip::reader::Com
         return RequestKind::EntryExport;
     case CommandKind::ArchiveComment:
         return RequestKind::ArchiveComment;
+    case CommandKind::Compare:
+        return RequestKind::Comparison;
     case CommandKind::Analyze:
         return RequestKind::Analysis;
     case CommandKind::Check:
@@ -2775,6 +2823,10 @@ void BrowserController::attemptSubmission() {
         m_result.entryView.reset();
         if (m_result.entryDocument)
             m_result.entryDocument->taskFinished(m_result.entrySave, false, m_message);
+        if (m_result.kind == RequestKind::Comparison) {
+            m_result = {};
+            emit comparisonLoaded({{"error", m_message}});
+        }
         if (m_result.kind == RequestKind::Analysis) {
             m_result = {};
             emit analysisLoaded({{"error", m_message}});
@@ -3245,6 +3297,25 @@ void BrowserController::finishRequest(const xdzip::reader::Event &event) {
     }
     if (!m_hasPayload && m_result.error.isEmpty())
         m_result.error = "runtime_unavailable";
+    if (m_result.kind == RequestKind::Comparison) {
+        const auto error = m_result.error;
+        if (error == "source_changed" || error == "stale_session")
+            invalidateSnapshot();
+        QVariantMap report;
+        if (m_compareSession == m_session && m_result.taskSession == m_session.toULongLong() &&
+            error.isEmpty()) {
+            report = std::move(m_result.report);
+            for (const auto &id : report.take("extract_ids").toList())
+                m_compareSelectors.append(id.toString());
+        }
+        m_message = explain(error);
+        if (report.isEmpty())
+            report.insert("error", error.isEmpty() ? explain("stale_session") : m_message);
+        m_result = {};
+        emit changed();
+        emit comparisonLoaded(report);
+        return;
+    }
     if (m_result.kind == RequestKind::Analysis) {
         const auto error = m_result.error;
         QVariantMap report;
@@ -3684,6 +3755,12 @@ void BrowserController::receive(const xdzip::reader::Event &event) {
             } else
                 m_openAfterTasks.insert(event.task.id);
         }
+    } else if (event.kind == EventKind::Comparison && m_result.kind == RequestKind::Comparison) {
+        const auto bytes =
+            QByteArray::fromRawData(reinterpret_cast<const char *>(event.content.data()),
+                                    static_cast<qsizetype>(event.content.size()));
+        m_result.report = QJsonDocument::fromJson(bytes).object().toVariantMap();
+        m_hasPayload = !m_result.report.isEmpty();
     } else if (event.kind == EventKind::Analysis && m_result.kind == RequestKind::Analysis) {
         m_result.analysis = QByteArray(reinterpret_cast<const char *>(event.content.data()),
                                        static_cast<qsizetype>(event.content.size()));

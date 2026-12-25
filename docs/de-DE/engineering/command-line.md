@@ -15,6 +15,8 @@ xdzip --help
 xdzip version
 xdzip list archive.zip --json
 xdzip analyze archive.zip --json
+xdzip diff old.zip current.zip --text --json
+xdzip diff ./baseline current.zip --extract-to ./changes
 xdzip find archive.zip "ext:txt,md -draft" --in docs --limit 20 --json
 xdzip extract archive.zip docs/ -C output
 xdzip extract archive.zip --entry-id 3 -C output
@@ -61,6 +63,8 @@ Fortschritt, Fehler und interaktive Fragen gehen an stderr. JSON-Aufrufe, Aufruf
 <a name="xdzip-archive-behavior"></a>
 
 ## Archivverhalten
+
+`diff` vergleicht Basis und aktuelle Version in dieser Reihenfolge. Eine Seite darf ein Ordner sein. `--exact` prüft Inhalte, `--text` zeigt zusätzlich begrenzte Textänderungen. `--extract-to` entpackt nach Prüfung aus dem zweiten Archiv. Bei Lesefehlern erfolgt keine Ausgabe von Dateien und der Exitcode ist 1. Pro Seite sind 20.000 Dateien und 4 MiB für Namen zulässig. Die Inhaltsprüfung liest bis zu 64 MiB je Datei und insgesamt 512 MiB.
 
 `analyze` wertet nur Indexmetadaten regulärer Dateien aus. `data` in JSON entspricht dem Desktopbericht. `ratio_percent` gibt die komprimierte Größe in Prozent der Originalgröße an. Fehlende Werte, nicht zuordenbare gemeinsame Größen und Quotienten mit Nenner null ergeben `null`. Ranglisten enthalten bis zu 20 Einträge oder Gruppen. Verzeichnisse und Typen sind auf je 8192 Bezeichnungen und 4 MiB beschränkt. Der Rest steht unter `other`.
 

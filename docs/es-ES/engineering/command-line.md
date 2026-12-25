@@ -15,6 +15,8 @@ xdzip --help
 xdzip version
 xdzip list archive.zip --json
 xdzip analyze archive.zip --json
+xdzip diff old.zip current.zip --text --json
+xdzip diff ./baseline current.zip --extract-to ./changes
 xdzip find archive.zip "ext:txt,md -draft" --in docs --limit 20 --json
 xdzip extract archive.zip docs/ -C output
 xdzip extract archive.zip --entry-id 3 -C output
@@ -61,6 +63,8 @@ El progreso, los errores y las preguntas interactivas van a stderr. Las llamadas
 <a name="xdzip-archive-behavior"></a>
 
 ## Comportamiento de archivos comprimidos
+
+`diff` compara la referencia y la versión actual, en ese orden. Una puede ser una carpeta. `--exact` verifica el contenido, `--text` añade diferencias de texto limitadas y `--extract-to` extrae del segundo archivo tras verificar. Un error de lectura impide la extracción y devuelve el código 1. Cada lado admite 20 000 archivos y 4 MiB de nombres. La lectura exacta admite 64 MiB por archivo y 512 MiB en total.
 
 `analyze` solo analiza metadatos del índice de archivos normales. El campo JSON `data` coincide con el informe de escritorio. `ratio_percent` expresa el tamaño comprimido como porcentaje del original. Los valores ausentes, los tamaños compartidos no atribuibles y las proporciones con denominador cero son `null`. Las listas muestran hasta 20 archivos o grupos. Se conservan hasta 8192 etiquetas y 4 MiB por categoría. Las demás carpetas y tipos se agrupan en `other`.
 

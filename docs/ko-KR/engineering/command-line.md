@@ -15,6 +15,8 @@ xdzip --help
 xdzip version
 xdzip list archive.zip --json
 xdzip analyze archive.zip --json
+xdzip diff old.zip current.zip --text --json
+xdzip diff ./baseline current.zip --extract-to ./changes
 xdzip find archive.zip "ext:txt,md -draft" --in docs --limit 20 --json
 xdzip extract archive.zip docs/ -C output
 xdzip extract archive.zip --entry-id 3 -C output
@@ -61,6 +63,8 @@ WinZip AES 항목에서 method는 ZIP 헤더의 방식 ID이며 effective_method
 <a name="xdzip-archive-behavior"></a>
 
 ## 압축 파일 동작
+
+`diff`는 기준과 현재 순서로 비교하며 한쪽은 폴더여도 됩니다. `--exact`는 내용을 확인하며 `--text`는 제한된 텍스트 차이도 표시합니다. `--extract-to`는 확인 후 두 번째 압축 파일에서 추출합니다. 읽기 실패 시 종료 코드는 1이고 추출하지 않습니다. 각 쪽의 제한은 파일 20,000개와 이름 4 MiB입니다. 내용 확인은 파일당 64 MiB, 전체 512 MiB로 제한됩니다.
 
 `analyze`은 일반 파일의 색인 메타데이터만 분석합니다. JSON `data`는 데스크톱에서 내보낸 보고서와 같습니다. `ratio_percent`는 원본 대비 압축 크기의 백분율입니다. 알 수 없는 값, 나눌 수 없는 공유 크기와 분모가 0인 비율은 `null`입니다. 순위는 최대 20개입니다. 폴더와 유형별로 최대 8192개 레이블과 총 4 MiB를 유지하고 나머지는 `other`로 합칩니다.
 

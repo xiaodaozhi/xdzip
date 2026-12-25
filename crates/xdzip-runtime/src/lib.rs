@@ -18,6 +18,7 @@ pub mod catalog;
 #[cfg(test)]
 mod cfb_tests;
 pub mod checking;
+mod comparison;
 #[cfg(test)]
 mod compress_tests;
 pub mod creation;

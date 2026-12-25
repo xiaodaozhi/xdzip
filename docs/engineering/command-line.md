@@ -15,6 +15,8 @@ xdzip --help
 xdzip version
 xdzip list archive.zip --json
 xdzip analyze archive.zip --json
+xdzip diff old.zip current.zip --text --json
+xdzip diff ./baseline current.zip --extract-to ./changes
 xdzip find archive.zip "ext:txt,md -draft" --in docs --limit 20 --json
 xdzip extract archive.zip docs/ -C output
 xdzip extract archive.zip --entry-id 3 -C output
@@ -61,6 +63,8 @@ Progress, errors, and interactive prompts go to stderr. JSON, nonterminal, or `-
 <a id="归档行为"></a>
 
 ## Archive behavior
+
+`diff` compares files in baseline and current order. One side can be a directory. `--exact` reads paired files, `--text` adds bounded text changes and `--extract-to` verifies before extracting from the second archive. A read failure returns exit code 1 and prevents extraction. Limits per side are 20,000 files and 4 MiB for names. Exact reads allow 64 MiB per file and 512 MiB per comparison.
 
 `analyze` reads index metadata for regular files. The JSON `data` matches the desktop report. `ratio_percent` is packed size divided by original size as a percentage. Missing values, unattributable shared sizes and ratios with a zero denominator are `null`. Rankings show up to 20 entries or groups. Additional folders and types are combined under `other` (up to 8192 distinct labels and 4 MiB of labels per dimension).
 

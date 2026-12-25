@@ -292,6 +292,10 @@ class BrowserController : public QObject {
     }
     Q_INVOKABLE bool canLocateResult(int row) const;
     Q_INVOKABLE void locateResult(int row, const QString &id);
+    Q_INVOKABLE QString chooseComparisonBase(bool folder, QWindow *owner);
+    Q_INVOKABLE bool requestComparison(const QString &path, bool exact);
+    Q_INVOKABLE void dismissComparison(const QString &session);
+    Q_INVOKABLE bool extractComparison(const QString &session);
     Q_INVOKABLE bool requestAnalysis();
     Q_INVOKABLE void dismissAnalysis(const QString &session);
     Q_INVOKABLE bool locateAnalysis(const QString &session, const QString &parent, int id);
@@ -501,6 +505,7 @@ class BrowserController : public QObject {
     void creationStarted(const QString &task);
     void updateStarted(const QString &task);
     void archiveCommentLoaded(const QVariantMap &comment);
+    void comparisonLoaded(const QVariantMap &report);
     void analysisLoaded(const QVariantMap &report);
     void archiveCommentSaveChanged(const QVariantMap &task);
     void entryViewOpening(EntryViewDocument *document);
@@ -543,6 +548,7 @@ class BrowserController : public QObject {
         Creation,
         ArchiveEdit,
         ArchiveComment,
+        Comparison,
         Analysis,
         ArchiveCheck,
         EntryExport,
@@ -661,6 +667,8 @@ class BrowserController : public QObject {
         quint64 entry;
     };
     std::optional<SavedResult> m_returnSearch;
+    QString m_compareSession;
+    QStringList m_compareSelectors;
     QByteArray m_analysis;
     QString m_analysisSession;
     void positionSearch(const QueryState &criteria, quint64 entry, bool fromSearchResult = false);

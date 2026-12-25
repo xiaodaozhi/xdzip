@@ -15,6 +15,8 @@ xdzip --help
 xdzip version
 xdzip list archive.zip --json
 xdzip analyze archive.zip --json
+xdzip diff old.zip current.zip --text --json
+xdzip diff ./baseline current.zip --extract-to ./changes
 xdzip find archive.zip "ext:txt,md -draft" --in docs --limit 20 --json
 xdzip extract archive.zip docs/ -C output
 xdzip extract archive.zip --entry-id 3 -C output
@@ -61,6 +63,8 @@ xdzip gui archive.zip
 <a name="xdzip-archive-behavior"></a>
 
 ## Поведение архивов
+
+`diff` сравнивает исходную и текущую версии в этом порядке. Одна из них может быть папкой. `--exact` проверяет данные, `--text` добавляет ограниченное сравнение текста, `--extract-to` после проверки извлекает файлы из второго архива. Ошибка чтения блокирует извлечение и возвращает код 1. Лимиты для каждой стороны составляют 20 000 файлов и 4 МиБ имён. При точном сравнении читается до 64 МиБ на файл и до 512 МиБ всего.
 
 `analyze` использует только метаданные индекса обычных файлов. Поле JSON `data` совпадает с отчётом приложения. `ratio_percent` показывает размер после сжатия в процентах от исходного. Отсутствующие значения, неразделимые общие размеры и отношения с нулевым знаменателем представлены как `null`. Списки содержат до 20 файлов или групп. Для папок и типов сохраняется до 8192 меток и 4 МиБ на категорию. Остальные группы входят в `other`.
 

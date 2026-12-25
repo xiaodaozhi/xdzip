@@ -1,0 +1,341 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import "DiskPaths.js" as DiskPaths
+
+OperationWindow {
+    id: root
+    objectName: "archiveCompareWindow"
+    required property var controller
+    signal dismissed()
+    title: qsTrId("compare.title")
+    modality: Qt.WindowModal
+    clientWidth: Theme.operationCompareWidth
+    requestedHeight: Math.min(Theme.operationCompareClientHeight,
+                              Screen.desktopAvailableHeight - Theme.confirmationScreenMargin)
+    property string session: ""
+    property string baseline: ""
+    property var report: ({})
+    property string error: ""
+    property bool loading: false
+    readonly property bool ready: !!report.summary && session === controller.sessionId
+    readonly property var labels: [qsTrId("compare.all"), qsTrId("compare.added"),
+                                   qsTrId("compare.removed"), qsTrId("compare.changed"),
+                                   qsTrId("compare.unverified"), qsTrId("compare.failed"), qsTrId("compare.equal")]
+    readonly property var keys: ["", "added", "removed", "changed", "unverified", "failed", "equal"]
+    readonly property var options: labels.map((name, i) => ready
+        ? name + " (" + (i ? report.summary[keys[i]] : report.entries.length) + ")" : name)
+    readonly property var rows: !ready ? [] : filter.currentIndex < 1 ? report.entries
+        : report.entries.filter(row => row.status === keys[filter.currentIndex])
+    readonly property var selected: rows[list.currentIndex] || ({})
+    readonly property var lines: selected.lines || []
+    readonly property real statusWidth: Math.ceil(110 * Theme.fontScale)
+    readonly property real numberWidth: Math.ceil(92 * Theme.fontScale)
+    readonly property real rowHeight: Math.max(Theme.operationCompareRowHeight, Theme.operationBodySize + 18)
+    readonly property color addedInk: Theme.dark ? "#72d7b6" : "#087355"
+    function compareWith(path) {
+        if (!path || loading) return;
+        baseline = path;
+        session = controller.sessionId;
+        run(false);
+        present();
+        closeButton.forceActiveFocus();
+    }
+    function run(exact) {
+        error = "";
+        loading = true;
+        report = {};
+        if (session !== controller.sessionId || !controller.requestComparison(baseline, exact)) {
+            loading = false;
+            error = qsTrId("compare.error");
+        }
+    }
+    function colorFor(status) {
+        if (status === "added") return addedInk;
+        if (status === "removed" || status === "failed") return Theme.menuDanger;
+        if (status === "changed") return Theme.resultWarningInk;
+        return Theme.textSecondary;
+    }
+    function sizeLabel(meta) {
+        if (!meta) return "";
+        if (meta.size === null) return qsTrId("about.unknown");
+        let n = meta.size;
+        const units = ["B", "KiB", "MiB", "GiB", "TiB", "PiB", "EiB"];
+        let i = 0;
+        while (n >= 1024 && i < units.length - 1) { n /= 1024; ++i; }
+        return n.toLocaleString(Qt.locale(), "f", Number.isInteger(n) ? 0 : 1) + " " + units[i];
+    }
+    function selectFirstChange() {
+        const index = rows.findIndex(row => !!row.lines);
+        list.currentIndex = rows.length ? Math.max(index, 0) : -1;
+        if (index >= 0) list.positionViewAtIndex(index, ListView.Contain);
+    }
+    onVisibleChanged: {
+        if (!visible && session) {
+            controller.dismissComparison(session);
+            session = "";
+            baseline = "";
+            loading = false;
+            report = {};
+            dismissed();
+        }
+    }
+    Connections {
+        target: root.controller
+        function onComparisonLoaded(data) {
+            if (!root.loading) return;
+            root.loading = false;
+            if (data.error || root.session !== root.controller.sessionId)
+                root.error = data.error || qsTrId("compare.error");
+            else {
+                root.report = data;
+                filter.currentIndex = 0;
+            }
+        }
+    }
+    component LabelText: Text {
+        font.pixelSize: Theme.operationResultBodySize
+        color: Theme.textSecondary
+        textFormat: Text.PlainText
+        elide: Text.ElideRight
+        maximumLineCount: 1
+        verticalAlignment: Text.AlignVCenter
+    }
+    component FileLabel: LabelText {
+        id: fileLabel
+        Layout.fillWidth: true
+        Layout.minimumWidth: 0
+        font.family: Theme.userDataFontFamily
+        color: Theme.text
+        elide: Text.ElideMiddle
+        Accessible.name: text
+        HoverHandler { id: hover }
+        CommandTooltip {
+            requested: hover.hovered && fileLabel.truncated
+            singleLine: true
+            userData: true
+            text: fileLabel.text
+        }
+    }
+    component NumberLabel: LabelText {
+        Layout.preferredWidth: root.numberWidth
+        horizontalAlignment: Text.AlignRight
+        fontSizeMode: Text.HorizontalFit
+        minimumPixelSize: 11
+    }
+    ColumnLayout {
+        anchors.fill: parent
+        spacing: 0
+        ColumnLayout {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            Layout.minimumHeight: 0
+            Layout.margins: Theme.confirmationContentInset
+            spacing: Theme.confirmationSectionGap
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: paths.implicitHeight + 24
+                color: Theme.operationCard
+                radius: Theme.operationResultCardRadius
+                GridLayout {
+                    id: paths
+                    anchors.verticalCenter: parent.verticalCenter
+                    x: 14
+                    width: parent.width - 28
+                    columns: 2
+                    rowSpacing: 8
+                    columnSpacing: 18
+                    LabelText { text: qsTrId("compare.old") }
+                    FileLabel { objectName: "compareBaseName"; text: DiskPaths.toNativeSeparators(root.baseline) }
+                    LabelText { text: qsTrId("compare.new") }
+                    FileLabel { text: root.controller.title }
+                }
+            }
+            RowLayout {
+                visible: root.ready
+                Layout.fillWidth: true
+                spacing: 12
+                OperationSelect {
+                    id: filter
+                    objectName: "compareFilter"
+                    model: root.options
+                    density: Theme.operationProgressDensity
+                    Layout.preferredWidth: Math.min(285, Math.max(180 * Theme.fontScale, implicitWidth + 12))
+                    Layout.preferredHeight: Math.max(implicitHeight, switchMode.implicitHeight)
+                    implicitContentWidthPolicy: ComboBox.WidestText
+                    Accessible.name: qsTrId("compare.status")
+                }
+                LabelText {
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    font.pixelSize: Theme.operationResultNoteSize
+                    text: root.report.exact ? qsTrId("compare.content") : qsTrId("compare.metadata")
+                }
+                OperationButton {
+                    id: switchMode
+                    objectName: "compareMode"
+                    text: root.report.exact ? qsTrId("compare.quick") : qsTrId("compare.exact")
+                    Layout.preferredHeight: Math.max(filter.implicitHeight, implicitHeight)
+                    onClicked: root.run(!root.report.exact)
+                }
+            }
+            Text {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                visible: !root.ready || !root.rows.length
+                text: root.loading ? qsTrId("compare.loading") : root.error || qsTrId("compare.empty")
+                font.pixelSize: Theme.operationBodySize
+                textFormat: Text.PlainText
+                wrapMode: Text.Wrap
+                color: root.error ? Theme.menuDanger : Theme.textSecondary
+                verticalAlignment: Text.AlignVCenter
+                horizontalAlignment: Text.AlignHCenter
+            }
+            ColumnLayout {
+                visible: root.ready && root.rows.length > 0
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                Layout.minimumHeight: 0
+                spacing: 0
+                RowLayout {
+                    Layout.fillWidth: true
+                    Layout.leftMargin: 10
+                    Layout.rightMargin: 16
+                    Layout.preferredHeight: root.rowHeight - 6
+                    spacing: 10
+                    LabelText { Layout.preferredWidth: root.statusWidth; text: qsTrId("compare.status") }
+                    LabelText { Layout.fillWidth: true; text: qsTrId("analysis.file") }
+                    NumberLabel { text: qsTrId("compare.old") }
+                    NumberLabel { text: qsTrId("compare.new") }
+                }
+                ScrollView {
+                    id: listScroll
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    Layout.minimumHeight: 0
+                    clip: true
+                    ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+                    ListView {
+                        id: list
+                        objectName: "compareEntries"
+                        clip: true
+                        model: root.rows
+                        // Apply the default once, before the first key press after filtering.
+                        onModelChanged: if (root.ready) root.selectFirstChange()
+                        readonly property int visibleRows: Math.max(1, Math.floor(height / root.rowHeight))
+                        readonly property real itemHeight: Math.max(root.rowHeight, height / visibleRows)
+                        keyNavigationEnabled: true
+                        activeFocusOnTab: true
+                        snapMode: ListView.SnapToItem
+                        Keys.onDownPressed: incrementCurrentIndex()
+                        Keys.onUpPressed: decrementCurrentIndex()
+                        delegate: ItemDelegate {
+                            id: entry
+                            required property var modelData
+                            required property int index
+                            objectName: "compareEntry" + index
+                            width: list.width
+                            height: list.itemHeight
+                            leftPadding: 10
+                            rightPadding: 16
+                            topPadding: 0
+                            bottomPadding: 0
+                            readonly property string status: modelData.status
+                            readonly property string label: root.labels[root.keys.indexOf(status)] || ""
+                            readonly property string name: modelData.path + (modelData.copies > 1 ? "  #" + modelData.occurrence : "")
+                            Accessible.name: label + ", " + name
+                            onClicked: {
+                                list.currentIndex = index;
+                                list.forceActiveFocus();
+                            }
+                            background: Rectangle {
+                                color: entry.ListView.isCurrentItem ? Theme.selection : entry.hovered ? Theme.controlHover : "transparent"
+                                radius: 4
+                                Rectangle { width: parent.width; height: 1; color: Theme.border }
+                            }
+                            contentItem: RowLayout {
+                                spacing: 10
+                                LabelText {
+                                    Layout.preferredWidth: root.statusWidth
+                                    fontSizeMode: Text.HorizontalFit
+                                    minimumPixelSize: 11
+                                    text: entry.label
+                                    color: root.colorFor(entry.status)
+                                }
+                                FileLabel { text: entry.name }
+                                NumberLabel { text: root.sizeLabel(entry.modelData.old); color: Theme.text }
+                                NumberLabel { text: root.sizeLabel(entry.modelData.new); color: Theme.text }
+                            }
+                        }
+                    }
+                }
+            }
+            LabelText {
+                Layout.fillWidth: true
+                visible: root.ready && !!root.selected.status
+                text: root.lines.length ? qsTrId("compare.lines") : root.selected.status === "failed"
+                    ? qsTrId("compare.failed") + " (" + root.selected.reason + ")"
+                    : root.selected.reason === "time" ? qsTrId("compare.time")
+                    : root.selected.reason === "crc" ? qsTrId("compare.crc")
+                    : root.selected.reason === "size" ? qsTrId("compare.size")
+                    : root.selected.status === "unverified" ? qsTrId("compare.hint")
+                    : root.selected.status === "changed" ? qsTrId("compare.binary")
+                    : root.labels[root.keys.indexOf(root.selected.status)] || ""
+            }
+            ListView {
+                id: changes
+                objectName: "compareText"
+                Layout.fillWidth: true
+                readonly property real lineHeight: Math.ceil(Theme.operationResultBodySize * 1.5) + 10
+                Layout.preferredHeight: lineHeight * Math.min(count, Math.max(1, Math.floor(140 / lineHeight)))
+                Layout.minimumHeight: 0
+                snapMode: ListView.SnapToItem
+                visible: root.lines.length > 0
+                model: root.lines
+                clip: true
+                onModelChanged: positionViewAtBeginning()
+                ScrollBar.vertical: ScrollBar {}
+                delegate: Rectangle {
+                    id: line
+                    required property var modelData
+                    width: changes.width
+                    height: changes.lineHeight
+                    readonly property bool added: modelData.sign === "+"
+                    color: line.added ? (Theme.dark ? "#153b34" : "#e6f6ef") : (Theme.dark ? "#452831" : "#fceeee")
+                    RowLayout {
+                        id: lineBody
+                        anchors.verticalCenter: parent.verticalCenter
+                        x: 10
+                        width: parent.width - 26
+                        spacing: 12
+                        LabelText {
+                            Layout.preferredWidth: 65 * Theme.fontScale
+                            text: line.modelData.sign + line.modelData.line
+                            color: line.added ? root.addedInk : Theme.menuDanger
+                        }
+                        FileLabel { text: line.modelData.text; elide: Text.ElideRight }
+                    }
+                }
+            }
+        }
+        OperationFooter {
+            Layout.fillWidth: true
+            OperationFooterButton {
+                objectName: "compareExtract"
+                visible: root.ready
+                enabled: root.ready && root.report.summary.failed === 0
+                         && root.report.summary.added + root.report.summary.changed > 0
+                text: qsTrId("compare.extract")
+                onClicked: if (root.controller.extractComparison(root.session)) root.close()
+            }
+            OperationFooterButton {
+                id: closeButton
+                objectName: "compareClose"
+                primary: true
+                text: root.loading ? qsTrId("common.cancel") : qsTrId("tabs.closeCommand")
+                onClicked: root.close()
+            }
+        }
+    }
+}
