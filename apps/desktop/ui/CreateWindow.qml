@@ -62,6 +62,16 @@ OperationWindow {
     function unit(value: real): real {
         return value * density;
     }
+    component OptionLabel: OperationFieldLabel {
+        Layout.maximumWidth: root.optionLabelMaximumWidth
+        alignCapHeight: true
+        font.pixelSize: Theme.operationCreateBodySize
+        color: Theme.text
+    }
+    component OptionSelect: OperationSelect {
+        density: root.density
+        alignCapHeight: true
+    }
     clientWidth: Theme.operationCreateWidth
     requestedHeight: Math.min(Theme.operationCreateClientHeight, Screen.desktopAvailableHeight - 60)
     title: root.converting ? root.conversionTitle : qsTrId("ui.fe189b616c1d")
@@ -398,6 +408,7 @@ OperationWindow {
                                 spacing: optionsGrid.columnSpacing
                                 OperationFieldLabel {
                                     objectName: "createOptionsHeading"
+                                    alignCapHeight: true
                                     text: qsTrId("ui.28c4470de92d")
                                     font.pixelSize: Theme.operationCreateBodySize
                                     font.bold: true
@@ -410,7 +421,7 @@ OperationWindow {
                                 }
                                 OperationSelect {
                                     id: presetChoice
-                                    alignWithButton: true
+                                    alignCapHeight: true
                                     visible: !root.converting
                                     objectName: "createPreset"
                                     Layout.fillWidth: true
@@ -438,7 +449,7 @@ OperationWindow {
                                 visible: root.managingPresets
                                 OperationField {
                                     id: presetName
-                                    alignWithButton: true
+                                    alignCapHeight: true
                                     objectName: "createPresetName"
                                     Layout.fillWidth: true
                                     Layout.minimumWidth: 0
@@ -477,19 +488,15 @@ OperationWindow {
                                 columns: 2
                                 columnSpacing: 12
                                 rowSpacing: 8
-                                OperationFieldLabel {
-                                    Layout.maximumWidth: root.optionLabelMaximumWidth
+                                OptionLabel {
+                                    objectName: "createFormatLabel"
                                     text: qsTrId("ui.5e30948d6a8b")
-                                    wrapMode: Text.Wrap
-                                    font.pixelSize: Theme.operationCreateBodySize
-                                    color: Theme.text
                                 }
-                                OperationSelect {
+                                OptionSelect {
                                     id: formatGroup
                                     objectName: "createFormat"
                                     Layout.fillWidth: true
                                     Layout.minimumWidth: root.minimumFormatWidth
-                                    density: root.density
                                     implicitHeight: Math.max(Theme.operationCreateFieldHeight, managePresets.implicitHeight,
                                         fieldLineHeight + 2 * Theme.operationControlVerticalInset)
                                     Accessible.name: qsTrId("ui.5e30948d6a8b")
@@ -508,39 +515,31 @@ OperationWindow {
                                     }
 
                                 }
-                                OperationFieldLabel {
-                                    Layout.maximumWidth: root.optionLabelMaximumWidth
+                                OptionLabel {
+                                    objectName: "createLevelLabel"
                                     text: qsTrId("ui.e7e4273dd4c8")
-                                    wrapMode: Text.Wrap
-                                    font.pixelSize: Theme.operationCreateBodySize
-                                    color: Theme.text
                                 }
-                                OperationSelect {
+                                OptionSelect {
                                     id: level
                                     enabled: root.formatId !== "tar" && root.selectedFormat.levels.length > 1
                                     objectName: "createLevel"
                                     Layout.fillWidth: true
-                                    density: root.density
                                     implicitHeight: formatGroup.implicitHeight
                                     currentIndex: 2
                                     model: root.formatId === "iso" ? [qsTrId("ui.114918a8e262")] : root.compressedOnly ? [qsTrId("ui.0ab258fe71f4"), qsTrId("ui.64209bb8c4df"), qsTrId("ui.bd60ad0e564e")] : [qsTrId("ui.114918a8e262"), qsTrId("ui.0ab258fe71f4"), qsTrId("ui.64209bb8c4df"), qsTrId("ui.bd60ad0e564e")]
                                 }
-                                OperationFieldLabel {
-                                    Layout.maximumWidth: root.optionLabelMaximumWidth
+                                OptionLabel {
+                                    objectName: "createVolumeLabel"
                                     text: qsTrId("ui.5473b9b24a75")
-                                    wrapMode: Text.Wrap
-                                    font.pixelSize: Theme.operationCreateBodySize
-                                    color: Theme.text
                                 }
                                 RowLayout {
                                     Layout.fillWidth: true
                                     spacing: 8
-                                    OperationSelect {
+                                    OptionSelect {
                                         id: volume
                                         enabled: root.supportsPasswordAndVolumes
                                         objectName: "createVolume"
                                         Layout.fillWidth: true
-                                        density: root.density
                                         implicitHeight: formatGroup.implicitHeight
                                         model: [qsTrId("ui.13fa566b385e"), "3MB", "4MB", "5MB", "10MB", "20MB", "25MB (Gmail)", "100MB", "300MB", "650MB (CD)", "700MB (CD)", "4GB (FAT32)", "4.7GB (DVE)", qsTrId("ui.4eafa9e925b3")]
                                         editable: currentIndex === 13
@@ -552,50 +551,43 @@ OperationWindow {
                                                 volume.editText = "";
                                         })
                                     }
-                                    OperationSelect {
+                                    OptionSelect {
                                         id: volumeUnit
                                         objectName: "createVolumeUnit"
                                         visible: volume.currentIndex === 13
                                         Layout.preferredWidth: Math.max(74, widestOption + leftPadding + rightPadding)
-                                        density: root.density
                                         implicitHeight: formatGroup.implicitHeight
                                         currentIndex: 2
                                         model: [qsTrId("ui.b1c5e73e1471"), "KB", "MB", "GB"]
                                     }
                                 }
-                                OperationFieldLabel {
-                                    Layout.maximumWidth: root.optionLabelMaximumWidth
+                                OptionLabel {
+                                    objectName: "createNamingLabel"
                                     visible: !root.converting
                                     text: qsTrId("create.naming")
-                                    wrapMode: Text.Wrap
-                                    font.pixelSize: Theme.operationCreateBodySize
-                                    color: Theme.text
                                 }
-                                OperationSelect {
+                                OptionSelect {
                                     id: naming
                                     visible: !root.converting
                                     objectName: "createNaming"
                                     Layout.fillWidth: true
-                                    density: root.density
                                     implicitHeight: formatGroup.implicitHeight
                                     Accessible.name: qsTrId("create.naming")
                                     model: [qsTrId("create.manualName"), qsTrId("create.sourceName"), qsTrId("create.datedName")]
                                     onActivated: root.updateName()
                                 }
-                                OperationFieldLabel {
-                                    Layout.maximumWidth: root.optionLabelMaximumWidth
+                                OptionLabel {
+                                    objectName: "createExclusionsLabel"
                                     visible: !root.converting
                                     text: qsTrId("create.exclude")
-                                    wrapMode: Text.Wrap
-                                    font.pixelSize: Theme.operationCreateBodySize
-                                    color: Theme.text
                                 }
                                 OperationField {
                                     id: exclusions
+                                    density: root.density
+                                    alignCapHeight: true
                                     visible: !root.converting
                                     objectName: "createExclusions"
                                     Layout.fillWidth: true
-                                    density: root.density
                                     implicitHeight: formatGroup.implicitHeight
                                     Accessible.name: qsTrId("create.exclude")
                                     placeholderText: "*.tmp; cache/; **/build/*.o"

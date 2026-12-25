@@ -56,21 +56,24 @@ IntentCheckBox {
     contentItem: RowLayout {
         spacing: 0
         Item { implicitWidth: root.indicator.width + root.spacing; implicitHeight: 1 }
-        Text {
+        OperationFieldLabel {
+            alignCapHeight: true
             objectName: root.objectName ? root.objectName + "Label" : ""
             Layout.fillWidth: true
-            text: root.text; textFormat: Text.PlainText
-            font.pixelSize: Math.round(Theme.operationBodySize * root.density)
+            text: root.text
+            font.pixelSize: Theme.controlFontSize(Theme.operationBodySize, root.density)
             color: root.enabled ? Theme.text : Theme.textSecondary
-            verticalAlignment: Text.AlignVCenter; wrapMode: Text.Wrap
         }
-        Text {
+        OperationFieldLabel {
+            alignCapHeight: true
             objectName: root.objectName ? root.objectName + "Count" : ""
             visible: root.trailingText.length > 0
             Layout.leftMargin: 12
-            text: root.trailingText; textFormat: Text.PlainText
+            Layout.minimumWidth: implicitWidth
+            wrapMode: Text.NoWrap
+            text: root.trailingText
             font.family: Theme.userDataFontFamily
-            font.pixelSize: Math.round(Theme.operationBodySize * root.density)
+            font.pixelSize: Theme.controlFontSize(Theme.operationBodySize, root.density)
             color: Theme.textSecondary
             horizontalAlignment: Text.AlignRight
         }

@@ -4,6 +4,7 @@ import QtQuick.Layouts
 
 OperationPathText {
     id: label
+    property alias alignCapHeight: metrics.alignCapHeight
     pathMode: false
     wrapMode: pathMode ? Text.NoWrap : Text.Wrap
     Layout.fillHeight: true

@@ -9,7 +9,7 @@
   "icon_sampling_policy": "应用内的光栅图标使用共享 UiIcon 按所在窗口的 DPR 量测目标像素。跨屏或窗口的 DPR 改变时重新采样，仍使用原有逻辑图标槽、素材和主题配色。预览内容、窗框和菜单阴影沿用各自的渲染方式。",
   "windows": {
     "OperationWindow": {
-      "geometry_policy": "同组字段按界面字体和用户数据字体共同决定高度。单行按钮、输入框、下拉框和外侧标签先按密度取整再缩放字号，按实际字形与图标对中。与操作按钮并排的字段按同一字母主体对齐基线，避免下伸字母令整行上移。窗口尺寸发生变化时在布局完成后按原生窗框重新居中，有主窗口的操作以其中心为准，独立窗口使用所在显示器工作区。相同尺寸和视图的普通刷新保留位置。原生 Wayland 由合成器决定位置。",
+      "geometry_policy": "同组字段按界面字体和用户数据字体共同决定高度。单行按钮、输入框、下拉框和外侧标签先按密度取整再缩放字号，按实际字形与图标对中。同排的按钮、字段和选项标签按字母主体对齐基线，避免下伸字母和路径符号令整行上移。复选和单选文字、数量与指示图标居中，多行文字整块居中。窗口尺寸发生变化时在布局完成后按原生窗框重新居中，有主窗口的操作以其中心为准，独立窗口使用所在显示器工作区。相同尺寸和视图的普通刷新保留位置。原生 Wayland 由合成器决定位置。",
       "read_only_path_policy": "所有只读路径、目录和文件名只占一行，过长时中间省略，辅助功能保留完整值。说明、警告与统计独立换行，不改变输入框。",
       "parent": "Window",
       "role": "base",
@@ -37,6 +37,7 @@
       "reason": "关闭未保存的文本时使用现有确认内容与底栏的固定尺寸和字号"
     },
     "EntryViewerWindow": {
+      "geometry_policy": "查找和跳转输入框与同行操作共用文字对齐规则，保留查看器密度。",
       "field_alignment_policy": "查找、替换、行号和编码字段与同排操作按钮共用文字基线规则，保留现有查看器尺寸。",
       "read_only_path_policy": "沿用操作窗口的只读路径单行规则和现有尺寸。",
       "text_tools_policy": "更改预览在工具栏以标签和方向图标标明编码变化，正文分栏展示行号、增删标记和内容。设计入口为 design/hifi/entry-viewers.html?view=editor-review。在现有查看器内复用路径栏、底栏、查找栏及命令菜单。编码、跳行、只读十六进制与比较更改不创建独立窗口。保留原尺寸和高保真入口，工具可切换并支持键盘退出。",
@@ -98,7 +99,7 @@
       "reason": "明确标识的组件开发预览，不是产品操作窗口"
     },
     "CreateWindow": {
-      "geometry_policy": "压缩选项按两种字体所需行高统一字段高度，预设选择和名称与各自同排按钮使用相同字号和文字垂直中心。保留创建窗口密度和下拉菜单外观。",
+      "geometry_policy": "压缩选项按两种字体所需行高统一字段高度，预设选择和名称与各自同排按钮使用相同字号和文字垂直中心。单行选项标题与对应字段对齐，多行标题整块居中。保留创建窗口密度和下拉菜单外观。",
       "read_only_path_policy": "沿用操作窗口的只读路径单行规则和现有尺寸。",
       "conversion_policy": "转换与另存沿用创建窗口的尺寸、高保真入口和滚动正文。源文件摘要和元数据提示替换磁盘输入区，批量模式列出自动生成的目标名称，目标、格式、压缩、加密、分卷和底部按钮使用现有共享控件。",
       "parent": "OperationWindow",
@@ -115,7 +116,7 @@
       "header_body_policy": "Header-to-body gap is 0 logical units; paragraph/card spacing stays inside the body group."
     },
     "ExtractWindow": {
-      "geometry_policy": "同组输入框与下拉框按共享表单规则对齐，路径框保持可编辑。",
+      "geometry_policy": "目录处理方式与层数输入框按同一文字基线对齐，路径框保持可编辑，目标位置、范围选项与数量按相同密度换算字号。",
       "read_only_path_policy": "沿用操作窗口的只读路径单行规则和现有尺寸。",
       "output_policy": "沿用解压原稿宽度和高度上限，使用共享选择框设置输出规则和目录层数，预览与提交复用同一份选择，底栏固定。",
       "parent": "OperationWindow",
@@ -131,7 +132,7 @@
       "header_body_policy": "Header-to-body gap is 0 logical units; paragraph/card spacing stays inside the body group."
     },
     "TaskWindow": {
-      "geometry_policy": "在等待、进度和结果之间切换时，即使外框尺寸相同也重新居中。进度数值和当前文件刷新保持位置。地址行按共用文字和图标中心对齐。",
+      "geometry_policy": "在等待、进度和结果之间切换时，即使外框尺寸相同也重新居中。进度数值和当前文件刷新保持位置。地址行按共用文字和图标中心对齐，进度、指标和路径字号在密度取整后缩放。",
       "read_only_path_policy": "沿用操作窗口的只读路径单行规则和现有尺寸。",
       "queue_policy": "等待时沿用任务窗口标题和路径卡片，在进度区域显示队列位置、等待原因及共享上移和下移操作，取消沿用固定底栏。执行时按阶段在底栏提供暂停和继续，保留同一进度卡片与多字号换行。",
       "retry_policy": "未完成的解压任务和失败的批量解压在结果正文中提供重试区域，复用共享路径与操作控件，字号增大时允许换行。沿用原窗口尺寸、滚动正文和固定底栏。",
@@ -161,6 +162,7 @@
       "design": "design/hifi/screens/integrity-progress.png"
     },
     "ConflictWindow": {
+      "geometry_policy": "文件比较与后续处理选项按同一密度换算字号。",
       "read_only_path_policy": "沿用操作窗口的只读路径单行规则和现有尺寸。",
       "parent": "OperationWindow",
       "role": "operation",
@@ -173,7 +175,7 @@
       "header_body_policy": "Header-to-body gap is 0 logical units; paragraph/card spacing stays inside the body group."
     },
     "PasswordWindow": {
-      "geometry_policy": "密码框保留专用密度和掩码，按共用表单行高测量。",
+      "geometry_policy": "密码框保留专用密度和掩码，按共用表单行高测量，与同行操作共用文字对齐规则。",
       "read_only_path_policy": "沿用操作窗口的只读路径单行规则和现有尺寸。",
       "parent": "OperationWindow",
       "role": "operation",

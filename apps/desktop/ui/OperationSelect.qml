@@ -7,7 +7,7 @@ ComboBox {
     id: root
     focusPolicy: Qt.StrongFocus
     property real density: 1
-    property alias alignWithButton: metrics.alignCapHeight
+    property alias alignCapHeight: metrics.alignCapHeight
     property bool numericOnly: false
     property var optionFonts: []
     function optionFamily(index) { return root.editable ? Theme.userDataFontFamily : root.optionFonts[index] || ""; }

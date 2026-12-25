@@ -4,7 +4,7 @@ import QtQuick.Controls
 TextField {
     id: root
     property real density: 1
-    property alias alignWithButton: metrics.alignCapHeight
+    property alias alignCapHeight: metrics.alignCapHeight
     property bool framed: true
     // Show the resolved destination while retaining an editable base directory.
     property string previewText: ""

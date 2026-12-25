@@ -7,8 +7,8 @@ Rectangle {
     property bool valueUserData: true
     property bool summary: false
     readonly property alias valueItem: valueLabel
-    property real labelSize: Math.round(Theme.operationBodySize * density)
-    property real valueSize: Math.round(Theme.operationPathFontSize * density)
+    property real labelSize: Math.round(Theme.controlFontSize(Theme.operationBodySize, density))
+    property real valueSize: Math.round(Theme.controlFontSize(Theme.operationPathFontSize, density))
     required property string heading
     required property string value
     required property url iconSource

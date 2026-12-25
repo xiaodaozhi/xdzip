@@ -112,7 +112,7 @@ OperationWindow {
                         ColumnLayout {
                             id: targetContent
                             anchors.fill: parent; anchors.margins: root.unit(Theme.operationCardInset); spacing: root.unit(10)
-                            Text { text: qsTrId("ui.8d7e2c47b34e"); font.pixelSize: Math.round(root.unit(Theme.operationBodySize)); font.bold: true; color: Theme.text }
+                            Text { text: qsTrId("ui.8d7e2c47b34e"); font.pixelSize: Theme.controlFontSize(Theme.operationBodySize, root.density); font.bold: true; color: Theme.text }
                             OperationDestinationField {
                                 id: target
                                 objectName: "extractDestinationField"
@@ -198,7 +198,7 @@ OperationWindow {
                             id: scopeContent
                             anchors.fill: parent; anchors.margins: root.unit(Theme.operationCardInset); spacing: root.unit(10)
                             anchors.bottomMargin: scopeCard.bottomInset
-                            Text { id: scopeHeading; Layout.topMargin: -5.5; Layout.bottomMargin: 5.5; text: qsTrId("ui.9a6dab135f17"); font.pixelSize: Math.round(root.unit(Theme.operationBodySize)); font.bold: true; color: Theme.text }
+                            Text { id: scopeHeading; Layout.topMargin: -5.5; Layout.bottomMargin: 5.5; text: qsTrId("ui.9a6dab135f17"); font.pixelSize: Theme.controlFontSize(Theme.operationBodySize, root.density); font.bold: true; color: Theme.text }
                             OperationCheck {
                                 density: root.density; spacing: 13;
                                 objectName: "extractSelectedScope"
@@ -225,7 +225,7 @@ OperationWindow {
                                             Layout.fillWidth: true; Layout.minimumHeight: root.unit(45)
                                             Layout.leftMargin: root.unit(10); Layout.rightMargin: root.unit(10); spacing: root.unit(10)
                                             UiIcon { source: AssetLibrary.fileIcon(String(sampleRow.modelData.name), Boolean(sampleRow.modelData.directory), false); Layout.preferredWidth: root.unit(30); Layout.preferredHeight: root.unit(30) }
-                                            OperationPathText { Layout.fillWidth: true; text: sampleRow.modelData.name; textFormat: Text.PlainText; elide: Text.ElideMiddle; color: Theme.text; font.family: Theme.userDataFontFamily; font.pixelSize: Math.round(root.unit(Theme.operationBodySize)) }
+                                            OperationPathText { Layout.fillWidth: true; text: sampleRow.modelData.name; textFormat: Text.PlainText; elide: Text.ElideMiddle; color: Theme.text; font.family: Theme.userDataFontFamily; font.pixelSize: Theme.controlFontSize(Theme.operationBodySize, root.density) }
                                         }
                                     }
                                 }
@@ -257,7 +257,7 @@ OperationWindow {
                             Text {
                                 text: qsTrId("plan.rules")
                                 color: Theme.text
-                                font.pixelSize: Math.round(root.unit(Theme.operationBodySize))
+                                font.pixelSize: Theme.controlFontSize(Theme.operationBodySize, root.density)
                                 font.bold: true
                             }
                             OperationSelect {
@@ -273,6 +273,7 @@ OperationWindow {
                                 OperationSelect {
                                     id: paths
                                     objectName: "outputLayout"
+                                    alignCapHeight: true
                                     Layout.fillWidth: true
                                     density: root.density
                                     model: [qsTrId("plan.keep"), qsTrId("plan.strip"), qsTrId("plan.flat")]
@@ -280,6 +281,7 @@ OperationWindow {
                                 OperationField {
                                     id: levels
                                     objectName: "outputLevels"
+                                    alignCapHeight: true
                                     visible: paths.currentIndex === 1
                                     Layout.preferredWidth: root.unit(76)
                                     density: root.density
@@ -316,7 +318,7 @@ OperationWindow {
                         ColumnLayout {
                             id: policyContent
                             anchors.fill: parent; anchors.margins: root.unit(Theme.operationCardInset); spacing: root.unit(10)
-                            Text { text: qsTrId("ui.c2d4b5ca3438"); font.pixelSize: Math.round(root.unit(Theme.operationBodySize)); font.bold: true; color: Theme.text }
+                            Text { text: qsTrId("ui.c2d4b5ca3438"); font.pixelSize: Theme.controlFontSize(Theme.operationBodySize, root.density); font.bold: true; color: Theme.text }
                             OperationSelect {
                                 density: root.density;
                                 id: conflict; objectName: "extractConflictPolicy"

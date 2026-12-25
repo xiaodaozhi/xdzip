@@ -438,6 +438,49 @@ Item {
 
             extract.shellMode = false;
         }
+        function test_extraction_levels_data() {
+            return [1, 1.25, 1.5].map(scale => ({tag: String(scale), scale}));
+        }
+        function test_extraction_levels(data) {
+            const language = AppSettings.language;
+            const previousScale = Ui.Theme.fontScale;
+            const layout = findChild(extract, "outputLayout");
+            const levels = findChild(extract, "outputLevels");
+            const previousIndex = layout.currentIndex;
+            function changeLanguage(value) {
+                verify(AppSettings.applyDetails(AppSettings.savedTheme, AppSettings.savedTextScale,
+                    value, AppSettings.savedDensity, AppSettings.recentEnabled,
+                    AppSettings.trayEnabled, AppSettings.openMode));
+            }
+            function baseline(item) {
+                return item.mapToItem(extract.contentItem, 0, item.baselineOffset).y;
+            }
+            try {
+                changeLanguage("en-US");
+                Ui.Theme.fontScale = data.scale;
+                extract.configure();
+                layout.currentIndex = 1;
+                tryVerify(() => levels.visible && levels.width > 0);
+                // Wait for both the newly visible field and its deferred text padding.
+                waitForPolish(layout.parent);
+                verify(waitForRendering(extract.contentItem));
+                wait(0);
+                compare(layout.height, levels.height);
+                compare(layout.contentItem.font.pixelSize, levels.font.pixelSize);
+                tryVerify(() => Math.abs(baseline(layout.contentItem) - baseline(levels)) <= 0.5, 500);
+                const label = findChild(extract, "extractAllScopeLabel");
+                const count = findChild(extract, "extractAllScopeCount");
+                const icon = findChild(extract, "extractAllScopeIndicator");
+                const ink = UiFonts.visualTextBounds(label.text[0], label.font, label.width, false);
+                const center = label.mapToItem(icon, 0, ink.y + ink.height / 2).y;
+                verify(Math.abs(center - icon.height / 2) <= 0.5);
+                verify(Math.abs(baseline(label) - baseline(count)) <= 0.5);
+            } finally {
+                layout.currentIndex = previousIndex;
+                changeLanguage(language);
+                Ui.Theme.fontScale = previousScale;
+            }
+        }
         function test_scope_counts() {
             extract.present();
             const scope = findChild(extract, "extractAllScope");
@@ -466,6 +509,9 @@ Item {
                 const lastOption = findChild(extract, "extractAllScope");
                 const selectedOption = findChild(extract, "extractSelectedScope");
                 verify(card && lastOption && selectedOption);
+                const policy = findChild(extract, "extractConflictPolicy");
+                for (const name of ["extractAllScopeLabel", "extractAllScopeCount"])
+                    compare(findChild(extract, name).font.pixelSize, policy.font.pixelSize, name);
                 compare(selectedOption.visible, data.selected);
                 compare(extract.allFiles, !data.showSamples);
                 tryVerify(() => {

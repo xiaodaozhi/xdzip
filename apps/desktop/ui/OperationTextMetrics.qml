@@ -15,9 +15,12 @@ TextMetrics {
     property real editingCenter: 0
     property bool alignCapHeight: false
     function glyphCenter(): real {
-        // Measure the letter body in the actual fallback font. A descender
-        // in one value must not raise its baseline above the adjacent action.
-        const sample = alignCapHeight ? elidedText.toUpperCase() : elidedText;
+        // Use a flat capital for Latin rows so path separators, wildcards
+        // and descenders do not shift the baseline. Keep fallback glyphs
+        // for other scripts and measure unpaired fields as displayed.
+        let sample = elidedText;
+        if (alignCapHeight)
+            sample = /^[\x20-\x7e\u2026]+$/.test(sample) ? "H" : sample.toUpperCase();
         const ink = UiFonts.visualTextBounds(sample, font, elideWidth, false);
         return ink.height > 0 ? ink.y + ink.height / 2 : lineHeight / 2;
     }

@@ -39,7 +39,7 @@ Item {
         width: parent.width
         Ui.OperationSelect {
             id: preset
-            alignWithButton: true
+            alignCapHeight: true
             Layout.preferredWidth: 230
             density: Ui.Theme.operationCreateDensity
             model: [qsTrId("create.preset")]
@@ -52,7 +52,7 @@ Item {
         }
         Ui.OperationField {
             id: presetName
-            alignWithButton: true
+            alignCapHeight: true
             Layout.preferredWidth: 180
             density: Ui.Theme.operationCreateDensity
             text: "Project"

@@ -254,6 +254,19 @@ Item {
             verify(isFinite(task.x) && isFinite(task.y));
             compare(task.stopping, false);
         }
+        function test_progress_font_sizes_data() {
+            return [1, 1.25, 1.5].map(scale => ({tag: String(scale), scale}));
+        }
+        function test_progress_font_sizes(data) {
+            Ui.Theme.fontScale = data.scale;
+            const body = Math.round(13 * data.scale);
+            compare(findChild(task, "processedLabel").font.pixelSize, body);
+            for (const name of ["taskDestinationCard", "currentFileCard"]) {
+                const card = findChild(task, name);
+                compare(card.labelSize, body, name);
+                compare(card.valueItem.font.pixelSize, Math.round(14 * data.scale), name);
+            }
+        }
         function test_alignment_data() {
             return [{tag: "light", dark: false, scale: 1},
                     {tag: "dark", dark: true, scale: 1},

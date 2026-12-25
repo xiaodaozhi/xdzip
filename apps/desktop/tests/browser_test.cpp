@@ -10244,6 +10244,27 @@ QtObject {
                  preset->property("displayText").toString());
         QCOMPARE(preset->height(), format->height());
         QCOMPARE(rules->height(), format->height());
+        const auto fontSize = [](QQuickItem *item) {
+            return item->property("font").value<QFont>().pixelSize();
+        };
+        auto *passwordLabel = findVisual(create->contentItem(), "createUsePasswordLabel");
+        QVERIFY(passwordLabel);
+        QCOMPARE(fontSize(passwordLabel), fontSize(presetText));
+        for (const QString &name : {QStringLiteral("createFormat"), QStringLiteral("createLevel"),
+                                    QStringLiteral("createVolume"), QStringLiteral("createNaming"),
+                                    QStringLiteral("createExclusions")}) {
+            auto *caption = findVisual(create->contentItem(), name + "Label");
+            auto *editor = name == "createExclusions" ? rules
+                                                      : findVisual(create->contentItem(), name + "Editor");
+            QVERIFY2(caption && editor, qPrintable(name));
+            QCOMPARE(fontSize(caption), fontSize(editor));
+            if (language == "en-US" && caption->property("lineCount").toInt() == 1) {
+                const auto baseline = [](QQuickItem *item) {
+                    return item->mapToScene({0, item->baselineOffset()}).y();
+                };
+                QVERIFY2(qAbs(baseline(caption) - baseline(editor)) <= 1, qPrintable(name));
+            }
+        }
         QVERIFY(qAbs(manage->mapToScene({manage->width(), 0}).x() -
                      save->mapToScene({save->width(), 0}).x()) <= 1);
         const auto audit = qEnvironmentVariable("XDZIP_CREATION_PRESETS_AUDIT");

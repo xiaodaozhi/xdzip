@@ -13,6 +13,7 @@ OperationWindow {
     onOperationKindChanged: requestCenter()
     readonly property real density: Theme.operationProgressDensity
     function unit(value: real): real { return value * density; }
+    function fontSize(size: real): int { return Math.round(Theme.controlFontSize(size, density)); }
     clientWidth: Theme.operationProgressWidth
     requestedHeight: Math.min(Math.ceil(taskContent.implicitHeight + footer.implicitHeight), Theme.operationResultClientHeight, Screen.desktopAvailableHeight - 80)
     property bool creating: false
@@ -131,7 +132,7 @@ OperationWindow {
                                 text: qsTrId("tasks.position").arg(root.resultTask.position || 0).arg(root.resultTask.queueSize || 0)
                                 textFormat: Text.PlainText
                                 wrapMode: Text.Wrap
-                                font.pixelSize: Math.round(root.unit(Theme.operationMetricValueSize))
+                                font.pixelSize: root.fontSize(Theme.operationMetricValueSize)
                                 font.weight: Font.DemiBold
                                 color: Theme.text
                             }
@@ -144,7 +145,7 @@ OperationWindow {
                                     : qsTrId("tasks.waitTurn")
                                 textFormat: Text.PlainText
                                 wrapMode: Text.Wrap
-                                font.pixelSize: Math.round(root.unit(Theme.operationBodySize))
+                                font.pixelSize: root.fontSize(Theme.operationBodySize)
                                 color: Theme.textSecondary
                             }
                             RowLayout {
@@ -264,18 +265,18 @@ OperationWindow {
                             }
                             GridLayout {
                                 Layout.fillWidth: true; columns: root.largeType ? 1 : 2; rowSpacing: root.unit(8)
-                                Text { Layout.fillWidth: true; Layout.preferredHeight: Math.max(1, lineCount) * lineHeight; lineHeight: Math.round(root.unit(Theme.operationProgressBodyLineHeight) * Theme.fontScale); lineHeightMode: Text.FixedHeight; objectName: "processedLabel"; text: root.processedSummary; textFormat: Text.PlainText; font.family: Theme.userDataFontFamily; font.pixelSize: Math.round(root.unit(Theme.operationBodySize)); color: Theme.textSecondary; wrapMode: Text.Wrap }
-                                Text { Layout.preferredHeight: lineHeight; lineHeight: Math.round(root.unit(Theme.operationProgressBodyLineHeight) * Theme.fontScale); lineHeightMode: Text.FixedHeight; text: root.fileCountSummary; textFormat: Text.PlainText; font.family: Theme.userDataFontFamily; font.pixelSize: Math.round(root.unit(Theme.operationBodySize)); color: Theme.textSecondary }
+                                Text { Layout.fillWidth: true; Layout.preferredHeight: Math.max(1, lineCount) * lineHeight; lineHeight: Math.round(root.unit(Theme.operationProgressBodyLineHeight) * Theme.fontScale); lineHeightMode: Text.FixedHeight; objectName: "processedLabel"; text: root.processedSummary; textFormat: Text.PlainText; font.family: Theme.userDataFontFamily; font.pixelSize: root.fontSize(Theme.operationBodySize); color: Theme.textSecondary; wrapMode: Text.Wrap }
+                                Text { Layout.preferredHeight: lineHeight; lineHeight: Math.round(root.unit(Theme.operationProgressBodyLineHeight) * Theme.fontScale); lineHeightMode: Text.FixedHeight; text: root.fileCountSummary; textFormat: Text.PlainText; font.family: Theme.userDataFontFamily; font.pixelSize: root.fontSize(Theme.operationBodySize); color: Theme.textSecondary }
                             }
                             Rectangle { visible: !root.paused; Layout.fillWidth: true; implicitHeight: 1; color: Theme.taskBorder }
                             GridLayout {
                                 visible: !root.paused
                                 Layout.fillWidth: true; columns: root.largeType ? 1 : 5; columnSpacing: root.unit(18); rowSpacing: root.unit(12)
-                                TaskMetric { density: root.density; Layout.fillWidth: true; Layout.preferredWidth: 1; heading: root.checking ? qsTrId("ui.21e080cef726") : qsTrId("ui.725c2dd76eaa"); value: root.stopping ? "" : root.speedSummary; labelSize: Math.round(root.unit(Theme.operationMetricLabelSize)); valueSize: Math.round(root.unit(Theme.operationMetricValueSize)) }
+                                TaskMetric { density: root.density; Layout.fillWidth: true; Layout.preferredWidth: 1; heading: root.checking ? qsTrId("ui.21e080cef726") : qsTrId("ui.725c2dd76eaa"); value: root.stopping ? "" : root.speedSummary; labelSize: root.fontSize(Theme.operationMetricLabelSize); valueSize: root.fontSize(Theme.operationMetricValueSize) }
                                 Rectangle { visible: !root.largeType; Layout.fillHeight: true; implicitWidth: 1; color: Theme.taskBorder }
-                                TaskMetric { density: root.density; Layout.fillWidth: true; Layout.preferredWidth: 1; heading: qsTrId("ui.8db1c6ec1423"); value: root.stopping || !root.totalKnown ? "" : root.remainingSummary; labelSize: Math.round(root.unit(Theme.operationMetricLabelSize)); valueSize: Math.round(root.unit(Theme.operationMetricValueSize)) }
+                                TaskMetric { density: root.density; Layout.fillWidth: true; Layout.preferredWidth: 1; heading: qsTrId("ui.8db1c6ec1423"); value: root.stopping || !root.totalKnown ? "" : root.remainingSummary; labelSize: root.fontSize(Theme.operationMetricLabelSize); valueSize: root.fontSize(Theme.operationMetricValueSize) }
                                 Rectangle { visible: !root.largeType; Layout.fillHeight: true; implicitWidth: 1; color: Theme.taskBorder }
-                                TaskMetric { density: root.density; Layout.fillWidth: true; Layout.preferredWidth: 1; heading: qsTrId("ui.30b7a5d7edaa"); value: root.stopping ? qsTrId("ui.684398ae6c51") : root.phaseSummary; labelSize: Math.round(root.unit(Theme.operationMetricLabelSize)); valueSize: Math.round(root.unit(Theme.operationMetricValueSize)) }
+                                TaskMetric { density: root.density; Layout.fillWidth: true; Layout.preferredWidth: 1; heading: qsTrId("ui.30b7a5d7edaa"); value: root.stopping ? qsTrId("ui.684398ae6c51") : root.phaseSummary; labelSize: root.fontSize(Theme.operationMetricLabelSize); valueSize: root.fontSize(Theme.operationMetricValueSize) }
                             }
                         }
                     }
@@ -283,16 +284,16 @@ OperationWindow {
                         Layout.fillWidth: true; objectName: "currentFileCard"
                         visible: !root.inQueue
                         summary: root.terminal
-                        valueSize: Math.round(root.checking && root.terminal ? Theme.operationSupportFontSize : root.unit(Theme.operationPathFontSize))
+                        valueSize: root.checking && root.terminal ? Math.round(Theme.operationSupportFontSize) : root.fontSize(Theme.operationPathFontSize)
                         heading: root.terminal ? root.checking ? qsTrId("ui.7c5569c38a3c") : qsTrId("ui.bb7ef73495dd") : qsTrId("ui.33e19add5200")
                         value: root.checking && root.terminal ? root.resultSummary : root.outcomeUncertain ? qsTrId("ui.e43731762133") : root.terminal ? root.resultSummary : root.currentFile
                         valueUserData: root.terminal ? root.resultSummary.length > 0 : !root.outcomeUncertain && root.currentFileUserData
                         iconSource: root.terminal ? "qrc:/xdzip/assets/" + (root.taskStatus === "succeeded" ? "success-large" : root.taskStatus === "cancelled" ? "cancelled-large" : "document-warning") + ".png" : AssetLibrary.fileIcon(root.currentFile, root.currentFile.endsWith("/"), false)
                     }
-                    OperationPathText { objectName: "checkFailureEntry"; Layout.fillWidth: true; visible: root.checking && root.terminal && root.taskStatus !== "succeeded" && !!root.currentFile; text: qsTrId("integrity.stoppedAt").arg(root.currentFile); color: Theme.textSecondary; font.family: root.currentFileUserData ? Theme.userDataFontFamily : Theme.uiFontFamily; font.pixelSize: Math.round(root.unit(Theme.operationNoteSize)) }
-                    Text { Layout.fillWidth: true; visible: !!root.errorSummary; text: root.errorSummary; textFormat: Text.PlainText; font.family: Theme.userDataFontFamily; color: Theme.menuDanger; wrapMode: Text.Wrap; font.pixelSize: Math.round(root.unit(Theme.operationNoteSize)) }
-                    Text { Layout.fillWidth: true; visible: root.cleanupWarning; text: qsTrId("ui.6739af981bf5"); color: Theme.menuDanger; wrapMode: Text.Wrap; font.pixelSize: Math.round(root.unit(Theme.operationNoteSize)) }
-                    InfoRow { id: timingHint; visible: !root.inQueue && !root.paused; Layout.fillWidth: true; text: qsTrId("ui.77ec1e1ef2e8"); labelSize: Math.round(root.unit(Theme.operationMetricLabelSize)); lineFactor: 1.4; iconSize: Theme.operationSupportIconSize }
+                    OperationPathText { objectName: "checkFailureEntry"; Layout.fillWidth: true; visible: root.checking && root.terminal && root.taskStatus !== "succeeded" && !!root.currentFile; text: qsTrId("integrity.stoppedAt").arg(root.currentFile); color: Theme.textSecondary; font.family: root.currentFileUserData ? Theme.userDataFontFamily : Theme.uiFontFamily; font.pixelSize: root.fontSize(Theme.operationNoteSize) }
+                    Text { Layout.fillWidth: true; visible: !!root.errorSummary; text: root.errorSummary; textFormat: Text.PlainText; font.family: Theme.userDataFontFamily; color: Theme.menuDanger; wrapMode: Text.Wrap; font.pixelSize: root.fontSize(Theme.operationNoteSize) }
+                    Text { Layout.fillWidth: true; visible: root.cleanupWarning; text: qsTrId("ui.6739af981bf5"); color: Theme.menuDanger; wrapMode: Text.Wrap; font.pixelSize: root.fontSize(Theme.operationNoteSize) }
+                    InfoRow { id: timingHint; visible: !root.inQueue && !root.paused; Layout.fillWidth: true; text: qsTrId("ui.77ec1e1ef2e8"); labelSize: root.fontSize(Theme.operationMetricLabelSize); lineFactor: 1.4; iconSize: Theme.operationSupportIconSize }
                 }
                 OperationResultPanel {
                     objectName: "taskResultPanel"
