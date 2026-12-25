@@ -10254,8 +10254,9 @@ QtObject {
                                     QStringLiteral("createVolume"), QStringLiteral("createNaming"),
                                     QStringLiteral("createExclusions")}) {
             auto *caption = findVisual(create->contentItem(), name + "Label");
-            auto *editor = name == "createExclusions" ? rules
-                                                      : findVisual(create->contentItem(), name + "Editor");
+            auto *editor = name == "createExclusions"
+                               ? rules
+                               : findVisual(create->contentItem(), name + "Editor");
             QVERIFY2(caption && editor, qPrintable(name));
             QCOMPARE(fontSize(caption), fontSize(editor));
             if (language == "en-US" && caption->property("lineCount").toInt() == 1) {
