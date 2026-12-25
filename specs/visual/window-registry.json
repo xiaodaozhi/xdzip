@@ -116,6 +116,7 @@
       "header_body_policy": "Header-to-body gap is 0 logical units; paragraph/card spacing stays inside the body group."
     },
     "ExtractWindow": {
+      "capacity_policy": "在解压选项内说明默认额度，超限时用现有预览窗口显示本次预算。",
       "geometry_policy": "目录处理方式与层数输入框按同一文字基线对齐，路径框保持可编辑，目标位置、范围选项与数量按相同密度换算字号。",
       "read_only_path_policy": "沿用操作窗口的只读路径单行规则和现有尺寸。",
       "output_policy": "沿用解压原稿宽度和高度上限，使用共享选择框设置输出规则和目录层数，预览与提交复用同一份选择，底栏固定。",
@@ -187,6 +188,7 @@
       "design_reference_scope": "参考图仅为共享窗口基底，具体状态与交互以本登记和视觉规格为准，不视为专用状态图或验收证据。"
     },
     "PreflightWindow": {
+      "capacity_policy": "解压前沿用同一窗口和目标卡片。超出默认额度时在卡片内显示预算、空间和限制。确认操作仅适用于当前选择，返回和确认按钮使用共享页脚。",
       "read_only_path_policy": "沿用操作窗口的只读路径单行规则和现有尺寸。",
       "reason": "沿用预检原稿 491 宽及 600 高度上限，目标目录和容量共用摘要卡片，目录树按实际层级缩进，改名行使用原名、方向图标和新名称，正文滚动，返回操作固定。",
       "header_design": "design/hifi/screens/extract-macos.png",

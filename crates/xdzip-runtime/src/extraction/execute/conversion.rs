@@ -189,6 +189,7 @@ pub(crate) fn prepare(
                     auxiliary: &mut auxiliary,
                     file_bytes: 0,
                     file_limit: size,
+                    task_limit: crate::extraction::MAX_TASK_BYTES,
                     count_written: false,
                     error: None,
                     start,

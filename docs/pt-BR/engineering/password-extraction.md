@@ -48,6 +48,8 @@ Cancelamento e saída não dependem de capacidade da fila comum; despertam esper
 
 ## Saída, novas tentativas e links
 
+Os limites abaixo são os padrões. Consulte a [exceção de uso único para ZIP](extraction-preflight.md).
+
 Cada tentativa de arquivo comum usa um novo arquivo privado de preparação. Senha errada, falha de autenticação, erro de fluxo e cancelamento encerram essa vida útil e tentam excluir o arquivo após verificar identidade. Se a exclusão falhar, a limpeza final do espaço de trabalho informa aviso e mantém materiais de recuperação; exclusão imediata não pode ser prometida. Publicar ou substituir pela política existente apenas após verificação completa, sincronização, nova verificação da fonte e permissão de confirmação. Preparação não autenticada nunca é publicada como destino. Destinos existentes permanecem inalterados em falha de autenticação. Contagens reais decodificadas/gravadas das tentativas permanecem e estão sujeitas a 8 GiB por arquivo, 20 GiB por tarefa e limites de leitura da fonte; tentativas não reiniciam orçamentos.
 
 Tarefas ZIP têm orçamento de 64 MiB de leituras reais de metadados durante a criação de decodificadores e depois passam a orçamento compartilhado de 20 GiB de leitura de entrada. Cabeçalhos locais, descritores, texto cifrado e cada tentativa de senha consomem a mesma contagem. Leituras de entrada diferem do comprimento do arquivo de origem e da saída salva; interromper ao exceder, sem reiniciar nas tentativas.

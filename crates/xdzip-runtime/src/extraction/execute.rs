@@ -2,7 +2,9 @@ pub(crate) mod conversion;
 use super::auxiliary::AuxiliaryBudget;
 use super::names::Names;
 use super::plan::Job;
-use super::{ConflictPolicy, Control, MAX_FILE_BYTES, MAX_TASK_BYTES, Prompt, Snapshot, Status};
+use super::{ConflictPolicy, Control, Prompt, Snapshot, Status};
+#[cfg(test)]
+use super::{MAX_FILE_BYTES, MAX_TASK_BYTES};
 use crate::task_interaction::{Interaction, decoding, emit};
 use std::io::Write;
 use std::path::Path;
@@ -82,6 +84,7 @@ pub(crate) fn run(mut job: Job, id: u64, control: &Control, publish: &mut dyn Fn
     let mut precharged = 0u64;
     let mut output_bytes = 0u64;
     let mut auxiliary = AuxiliaryBudget::default();
+    let (file_limit, task_limit) = job.rules.limits(job.format);
     let result = (|| -> Result<(), &'static str> {
         control.cancel.check().map_err(|_| "cancelled")?;
         job.source.validate().map_err(|_| "source_changed")?;
@@ -92,7 +95,14 @@ pub(crate) fn run(mut job: Job, id: u64, control: &Control, publish: &mut dyn Fn
         })?;
         let mut interaction = Interaction::with_password(job.password.clone());
         let mut source = job.source.fork().map_err(|_| "source_changed")?;
-        let opened = if job.subset {
+        let opened = if job.rules.large(job.format) {
+            xdzip_codec_zip::ZipCodec.open_large_payload(
+                source.file(),
+                &job.rows,
+                job.subset,
+                &control.cancel,
+            )
+        } else if job.subset {
             xdzip_codec_zip::ZipCodec.open_selected_payload(
                 source.file(),
                 &job.rows,
@@ -130,6 +140,7 @@ pub(crate) fn run(mut job: Job, id: u64, control: &Control, publish: &mut dyn Fn
                             auxiliary: &mut auxiliary,
                             file_bytes: 0,
                             file_limit: 4096,
+                            task_limit,
                             count_written: false,
                             error: None,
                             start,
@@ -186,6 +197,10 @@ pub(crate) fn run(mut job: Job, id: u64, control: &Control, publish: &mut dyn Fn
             let root = ExtractionTarget::open(Path::new(&job.options.target), &source_ids)
                 .map_err(output)?;
             root.require_identity(job.target_identity).map_err(output)?;
+            if job.rules.large(job.format) {
+                // A queued job cannot rely on free space from the read-only review.
+                super::plan::check_space(stats.declared_bytes, root.available_bytes())?;
+            }
             stats.leftovers = root.leftover_count() as u64;
             let isolated = root.needs_isolated_folder(has_links);
             let smart_wrapper = job.options.shell_layout == 1 && !single_top_directory(&job);
@@ -246,7 +261,8 @@ pub(crate) fn run(mut job: Job, id: u64, control: &Control, publish: &mut dyn Fn
                             output_bytes: &mut output_bytes,
                             auxiliary: &mut auxiliary,
                             file_bytes: 0,
-                            file_limit: MAX_FILE_BYTES,
+                            file_limit,
+                            task_limit,
                             count_written: true,
                             error: None,
                             start,
@@ -407,7 +423,8 @@ pub(crate) fn run(mut job: Job, id: u64, control: &Control, publish: &mut dyn Fn
                         output_bytes: &mut output_bytes,
                         auxiliary: &mut auxiliary,
                         file_bytes: 0,
-                        file_limit: MAX_FILE_BYTES,
+                        file_limit,
+                        task_limit,
                         count_written: true,
                         error: None,
                         start,
@@ -537,7 +554,7 @@ pub(crate) fn run(mut job: Job, id: u64, control: &Control, publish: &mut dyn Fn
                     &control.cancel,
                 )?;
                 let bytes = data.len() as u64;
-                if stats.written_bytes + bytes > MAX_TASK_BYTES {
+                if stats.written_bytes + bytes > task_limit {
                     return Err("task_quota");
                 }
                 let (committed, cancelled) = loop {
@@ -672,6 +689,7 @@ struct Meter<'a, W: Write> {
     auxiliary: &'a mut AuxiliaryBudget,
     file_bytes: u64,
     file_limit: u64,
+    task_limit: u64,
     count_written: bool,
     error: Option<&'static str>,
     start: Instant,
@@ -697,7 +715,7 @@ impl<W: Write> DecodedSink for Meter<'_, W> {
             .stats
             .decoded_bytes
             .checked_add(bytes)
-            .filter(|n| *n <= MAX_TASK_BYTES)
+            .filter(|n| *n <= self.task_limit)
             .ok_or_else(|| {
                 self.error = Some("task_quota");
                 DecodeError::Output
@@ -705,7 +723,7 @@ impl<W: Write> DecodedSink for Meter<'_, W> {
         let credit = self
             .precharged
             .checked_add(bytes)
-            .filter(|n| *n <= MAX_TASK_BYTES)
+            .filter(|n| *n <= self.task_limit)
             .ok_or_else(|| {
                 self.error = Some("task_quota");
                 DecodeError::Output
@@ -747,7 +765,7 @@ impl<W: Write> Meter<'_, W> {
                 .stats
                 .decoded_bytes
                 .checked_add(n)
-                .is_none_or(|n| n > MAX_TASK_BYTES)
+                .is_none_or(|n| n > self.task_limit)
         {
             self.error = Some("task_quota");
             return Err(DecodeError::Output);
@@ -755,7 +773,7 @@ impl<W: Write> Meter<'_, W> {
         let output = self
             .output_bytes
             .checked_add(n)
-            .filter(|n| *n <= MAX_TASK_BYTES)
+            .filter(|n| *n <= self.task_limit)
             .ok_or_else(|| {
                 self.error = Some("task_quota");
                 DecodeError::Output
@@ -867,6 +885,7 @@ mod meter_tests {
             auxiliary: &mut auxiliary,
             file_bytes: 0,
             file_limit: 87,
+            task_limit: MAX_TASK_BYTES,
             count_written: true,
             error: None,
             start: Instant::now(),
@@ -922,6 +941,7 @@ mod meter_tests {
             auxiliary: &mut auxiliary,
             file_bytes: 0,
             file_limit: 87,
+            task_limit: MAX_TASK_BYTES,
             count_written: true,
             error: None,
             start: Instant::now(),
@@ -983,6 +1003,7 @@ mod meter_tests {
                     auxiliary: &mut auxiliary,
                     file_bytes: 0,
                     file_limit: 87,
+                    task_limit: MAX_TASK_BYTES,
                     count_written: true,
                     error: None,
                     start: Instant::now(),
@@ -1028,6 +1049,7 @@ mod meter_tests {
                 auxiliary: &mut auxiliary,
                 file_bytes: 0,
                 file_limit: 2,
+                task_limit: MAX_TASK_BYTES,
                 count_written: true,
                 error: None,
                 start: Instant::now(),
@@ -1058,6 +1080,7 @@ mod meter_tests {
             auxiliary: &mut auxiliary,
             file_bytes: 0,
             file_limit: 4,
+            task_limit: MAX_TASK_BYTES,
             count_written: true,
             error: None,
             start: Instant::now(),
@@ -1074,54 +1097,63 @@ mod meter_tests {
 
     #[test]
     fn precharged_meter_retains_work_file_and_cumulative_output_limits() {
-        let mut stats = ArchiveForTest::snapshot();
-        stats.decoded_bytes = MAX_TASK_BYTES - 1;
-        let control = Control::default();
-        let mut publish = |_| {};
-        let mut credit = 0;
-        let mut output_bytes = 0;
-        let mut auxiliary = AuxiliaryBudget::default();
-        let mut meter = Meter {
-            writer: std::io::sink(),
-            stats: &mut stats,
-            control: &control,
-            precharged: &mut credit,
-            output_bytes: &mut output_bytes,
-            auxiliary: &mut auxiliary,
-            file_bytes: 0,
-            file_limit: MAX_FILE_BYTES,
-            count_written: true,
-            error: None,
-            start: Instant::now(),
-            last: Instant::now(),
-            publish: &mut publish,
-        };
-        assert_eq!(meter.charge_skipped(2), Err(DecodeError::Output));
-        assert_eq!(*meter.precharged, 0);
-        assert_eq!(
-            meter.write_precharged_chunk(b"x"),
-            Err(DecodeError::Integrity)
-        );
-        meter.charge_skipped(1).unwrap();
-        assert_eq!(
-            meter.write_precharged_chunk(b"xx"),
-            Err(DecodeError::Integrity)
-        );
-        meter.file_bytes = MAX_FILE_BYTES;
-        assert_eq!(meter.write_precharged_chunk(b"x"), Err(DecodeError::Output));
-        assert_eq!(meter.error, Some("file_quota"));
-        assert_eq!(*meter.precharged, 1);
-        meter.file_bytes = 0;
-        *meter.output_bytes = MAX_TASK_BYTES;
-        assert_eq!(meter.write_precharged_chunk(b"x"), Err(DecodeError::Output));
-        assert_eq!(meter.error, Some("task_quota"));
-        assert_eq!(*meter.precharged, 1);
-        *meter.output_bytes = 0;
-        meter.write_precharged_chunk(b"x").unwrap();
-        assert_eq!(meter.stats.decoded_bytes, MAX_TASK_BYTES);
-        assert_eq!(meter.stats.written_bytes, 1);
-        assert_eq!(meter.write_chunk(b"x"), Err(DecodeError::Output));
-        assert_eq!(meter.stats.written_bytes, 1);
+        for (file_limit, task_limit) in [
+            (MAX_FILE_BYTES, MAX_TASK_BYTES),
+            (
+                crate::extraction::LARGE_FILE_BYTES,
+                crate::extraction::LARGE_TASK_BYTES,
+            ),
+        ] {
+            let mut stats = ArchiveForTest::snapshot();
+            stats.decoded_bytes = task_limit - 1;
+            let control = Control::default();
+            let mut publish = |_| {};
+            let mut credit = 0;
+            let mut output_bytes = 0;
+            let mut auxiliary = AuxiliaryBudget::default();
+            let mut meter = Meter {
+                writer: std::io::sink(),
+                stats: &mut stats,
+                control: &control,
+                precharged: &mut credit,
+                output_bytes: &mut output_bytes,
+                auxiliary: &mut auxiliary,
+                file_bytes: 0,
+                file_limit,
+                task_limit,
+                count_written: true,
+                error: None,
+                start: Instant::now(),
+                last: Instant::now(),
+                publish: &mut publish,
+            };
+            assert_eq!(meter.charge_skipped(2), Err(DecodeError::Output));
+            assert_eq!(*meter.precharged, 0);
+            assert_eq!(
+                meter.write_precharged_chunk(b"x"),
+                Err(DecodeError::Integrity)
+            );
+            meter.charge_skipped(1).unwrap();
+            assert_eq!(
+                meter.write_precharged_chunk(b"xx"),
+                Err(DecodeError::Integrity)
+            );
+            meter.file_bytes = file_limit;
+            assert_eq!(meter.write_precharged_chunk(b"x"), Err(DecodeError::Output));
+            assert_eq!(meter.error, Some("file_quota"));
+            assert_eq!(*meter.precharged, 1);
+            meter.file_bytes = 0;
+            *meter.output_bytes = task_limit;
+            assert_eq!(meter.write_precharged_chunk(b"x"), Err(DecodeError::Output));
+            assert_eq!(meter.error, Some("task_quota"));
+            assert_eq!(*meter.precharged, 1);
+            *meter.output_bytes = 0;
+            meter.write_precharged_chunk(b"x").unwrap();
+            assert_eq!(meter.stats.decoded_bytes, task_limit);
+            assert_eq!(meter.stats.written_bytes, 1);
+            assert_eq!(meter.write_chunk(b"x"), Err(DecodeError::Output));
+            assert_eq!(meter.stats.written_bytes, 1);
+        }
     }
 
     #[test]
@@ -1155,6 +1187,7 @@ mod meter_tests {
             auxiliary: &mut auxiliary,
             file_bytes: 0,
             file_limit: 4,
+            task_limit: MAX_TASK_BYTES,
             count_written: true,
             error: None,
             start: Instant::now(),
@@ -1219,6 +1252,7 @@ mod meter_tests {
             auxiliary: &mut auxiliary,
             file_bytes: MAX_FILE_BYTES,
             file_limit: MAX_FILE_BYTES,
+            task_limit: MAX_TASK_BYTES,
             count_written: true,
             error: None,
             start: Instant::now(),
@@ -1271,6 +1305,7 @@ mod meter_tests {
                     auxiliary: &mut auxiliary,
                     file_bytes: 0,
                     file_limit: MAX_FILE_BYTES,
+                    task_limit: MAX_TASK_BYTES,
                     count_written: true,
                     error: None,
                     start: Instant::now(),

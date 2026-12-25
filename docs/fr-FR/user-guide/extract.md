@@ -19,6 +19,10 @@ Les grandes archives ZIP indexées sur disque permettent d’extraire une sélec
 
 <a name="xdzip-from-the-file-manager"></a>
 
+Dans la fenêtre d’extraction, choisissez **Aperçu** ou lancez l’extraction. Pour les ZIP et ZIP64 sans liens sélectionnés, une confirmation est nécessaire au-delà de 8 Gio par fichier ou 20 Gio au total. Vérifiez le plus gros fichier, le total et l’espace libre. Prévoyez de la place même pour les fichiers susceptibles d’être ignorés. Si l’espace est insuffisant ou inconnu, changez de destination. Revenez en arrière pour annuler.
+
+La confirmation vaut une fois, pour 32 Gio par fichier et 64 Gio au total. Pour réessayer, rouvrez la fenêtre. Les autres formats, l’extraction rapide, la CLI, l’ouverture temporaire, la vérification et la conversion gardent les limites habituelles.
+
 ## Depuis le gestionnaire de fichiers
 
 Sous Windows 11, choisissez **Afficher plus d’options** pour accéder au menu classique. L’édition du Microsoft Store peut aussi afficher les actions dans le menu moderne. Sous Ubuntu, utilisez l’extension Nautilus. Sous macOS, activez l’extension Finder dans les réglages système ou utilisez le service Finder enregistré. Si le menu est indisponible, ouvrez l’archive dans xdzip et lancez l’extraction depuis sa fenêtre.

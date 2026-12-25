@@ -625,8 +625,13 @@ Item {
     }
     PreflightWindow {
         id: preflightWindow
-        owner: root.windowHost
+        owner: canConfirm && extractWindow.visible ? extractWindow : root.windowHost
         report: reader.preflightReport
+        onApproveCapacity: token => {
+            if (reader.confirmLargeExtraction(token))
+                preflightWindow.close();
+        }
+        onDismissCapacity: reader.dismissLargeExtraction()
         formatSource: operationTasks
     }
     Window {

@@ -19,6 +19,10 @@ Aus großen ZIP-Archiven mit Index auf der Festplatte lassen sich innerhalb der 
 
 <a name="xdzip-from-the-file-manager"></a>
 
+Im Entpackdialog der Desktop-App die **Vorschau** wählen oder das Entpacken starten. Bei ZIP und ZIP64 ohne ausgewählte Verknüpfungen ist über 8 GiB pro Datei oder 20 GiB insgesamt eine Bestätigung erforderlich. Größte Datei, Gesamtgröße und freien Platz prüfen. Auch potenziell übersprungene Dateien einrechnen. Bei zu wenig oder unbekanntem Speicherplatz ein anderes Ziel wählen. Zurück bricht ab.
+
+Die Bestätigung gilt einmal für bis zu 32 GiB pro Datei und 64 GiB pro Auftrag. Für einen neuen Versuch den Dialog erneut öffnen. Andere Formate, Schnellentpacken, CLI, temporäres Öffnen, Integritätsprüfung und Konvertierung behalten die üblichen Grenzen.
+
 ## Aus dem Dateimanager
 
 Unter Windows 11 öffnen Sie das klassische Menü mit **Weitere Optionen anzeigen**. Die Store-Version kann die Aktionen auch im modernen Menü anzeigen. Ubuntu verwendet die Nautilus-Erweiterung. Unter macOS aktivieren Sie die Finder-Erweiterung in den Systemeinstellungen oder verwenden den registrierten Finder-Dienst. Ist das Menü nicht verfügbar, öffnen Sie das Archiv in xdzip und entpacken Sie es dort.

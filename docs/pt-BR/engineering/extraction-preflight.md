@@ -18,6 +18,8 @@ A pré-verificação usa o serviço de comandos e eventos, com admissão limitad
 
 <a name="xdzip-rules-performed"></a>
 
+Em ZIPs grandes, o cálculo ocorre após aplicar as regras de saída. A identidade do destino e o espaço livre são verificados de novo antes da gravação. A decodificação e a saída têm limites de 64 GiB cada, com 32 GiB por arquivo. Todas as tentativas compartilham 65 GiB de leitura ZIP, mesmo com senhas incorretas. Os controles de caminhos, compressão, metadados, memória, cancelamento e integridade continuam ativos.
+
 ## Regras executadas
 
 - Nomes devem ser resolvidos como UTF-8, com no máximo 4 KiB, 64 componentes e 255 bytes por componente; nomes originais não são reparados nem reescritos.

@@ -15,6 +15,10 @@ Exclude extensions, replace existing files only or add missing files only. Remov
 
 Large disk-indexed ZIP archives can extract selected regular files within task limits. When the whole archive exceeds the extraction limit, select a smaller group. If the source changes or is replaced, reopen it and make a new selection. [Large archive limits](../engineering/large-index.md)
 
+In the desktop extraction dialog, choose **Preview** or start extraction. Above 8 GiB per file or 20 GiB per task, ZIP and ZIP64 selections without links require a separate confirmation. Review the largest file, total and available space. Allow room for the entire selection, including files that might be skipped. If space is insufficient or unknown, choose another destination. To cancel, go back without confirming.
+
+Confirmation applies once, up to 32 GiB per file and 64 GiB per task. For another attempt, reopen the extraction dialog. Other formats, quick extraction, the CLI, temporary opening, integrity checks and conversion keep their usual limits.
+
 ## From the file manager
 
 On Windows 11, look under **Show more options** for the classic menu. The Store edition can also show actions in the modern menu. Ubuntu uses the Nautilus extension. On macOS, enable the Finder extension in system settings or use the registered Finder Service. If the menu is unavailable, open the archive in XDZip and extract from its window.

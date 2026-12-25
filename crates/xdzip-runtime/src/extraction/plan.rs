@@ -126,12 +126,31 @@ pub(super) fn selected<'a>(
     }
     Ok((base, indices))
 }
+#[derive(Default)]
+pub(super) struct Demand {
+    pub total: u64,
+    pub largest: u64,
+}
+impl Demand {
+    pub fn exceeds_default(&self) -> bool {
+        self.largest > MAX_FILE_BYTES || self.total > MAX_TASK_BYTES
+    }
+}
+// Count even files that might be skipped. The conflict decision and
+// destination contents may change between preview and the actual write.
+pub(super) fn check_space(required: u64, available: Option<u64>) -> Result<(), &'static str> {
+    match available {
+        None => Err("space_unknown"),
+        Some(free) if free < required => Err("disk_full"),
+        Some(_) => Ok(()),
+    }
+}
 pub(super) fn project(
     entry: &Entry,
     base: &[u8],
     options: &Options,
     rules: &super::OutputRules,
-    declared: &mut u64,
+    demand: &mut Demand,
 ) -> Result<Option<PortablePath>, &'static str> {
     // Preserve the archive rejection reason before interpreting or stripping any name.
     let supported_link = (entry.format == xdzip_codec_api::Format::Zip
@@ -187,13 +206,15 @@ pub(super) fn project(
         PortablePath::parse_extraction(&path.parts()[remove..].join("/")).ok_or("unsafe_name")?
     };
     if !entry.directory {
-        if entry.size > MAX_FILE_BYTES {
+        let (file_limit, task_limit) = rules.limits(entry.format);
+        demand.largest = demand.largest.max(entry.size);
+        demand.total = demand.total.saturating_add(entry.size);
+        if entry.size > file_limit {
             return Err("file_quota");
         }
-        *declared = declared
-            .checked_add(entry.size)
-            .filter(|n| *n <= MAX_TASK_BYTES)
-            .ok_or("task_quota")?;
+        if demand.total > task_limit {
+            return Err("task_quota");
+        }
         let format = entry.format.descriptor();
         let has_packed_size = entry.format == xdzip_codec_api::Format::Zip
             || (format.container == "single-file" && !format.filters.is_empty());
@@ -243,11 +264,11 @@ pub(super) fn prepare_with(
     let (base, indices) = selected(archive, options, cancel)?;
     let mut result = Vec::new();
     let mut bytes = 0usize;
-    let mut declared = 0u64;
+    let mut demand = Demand::default();
     for index in indices {
         cancel.check().map_err(|_| "cancelled")?;
-        let Some(path) = project(&archive.rows[index], base, options, rules, &mut declared)
-            .map_err(|e| {
+        let Some(path) =
+            project(&archive.rows[index], base, options, rules, &mut demand).map_err(|e| {
                 if e == "unknown_size" {
                     "unsupported_entry"
                 } else {
@@ -269,7 +290,14 @@ pub(super) fn prepare_with(
         });
     }
     review_names(&mut result, &archive.rows, fixed_names, cancel)?;
-    check_total(archive, options, declared)?;
+    check_total(archive, options, demand.total)?;
+    if rules.large(archive.format)
+        && (fixed_names
+            || !demand.exceeds_default()
+            || result.iter().any(|p| archive.rows[p.index].link))
+    {
+        return Err("invalid_options");
+    }
     // Encrypted link targets require an interactive task. Keep the whole graph private
     // until Preparing can authenticate all targets before any output capability is used.
     if !result

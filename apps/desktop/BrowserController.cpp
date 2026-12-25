@@ -483,6 +483,7 @@ QString BrowserController::explain(const QString &code) {
         {"integrity_error", qtTrId("ui.6adbf73c75b1")},
         {"output_io", qtTrId("ui.7735b66ae246")},
         {"disk_full", qtTrId("ui.8e2070ff3086")},
+        {"space_unknown", qtTrId("capacity.unknown")},
         {"unsafe_target", qtTrId("ui.123399c0fb8b")},
         {"destination_access_denied", qtTrId("desktop.destinationAccessDenied")},
         {"destination_missing", qtTrId("desktop.destinationMissing")},
@@ -1738,6 +1739,7 @@ bool BrowserController::creationTargetMatches(const QString &path) const {
            QDir::cleanPath(path) == m_creationTargetCheck.value("path");
 }
 void BrowserController::invalidateTarget() {
+    dismissLargeExtraction();
     ++m_targetRevision;
     m_pendingTarget.reset();
     m_targetCheck.clear();
@@ -1849,7 +1851,33 @@ void BrowserController::startExtraction(const QString &target, bool all, bool cr
     command.conflict = static_cast<std::uint8_t>(conflict);
     command.allow_high_ratio = allowHighRatio;
     m_pendingOpenAfter = openAfter;
-    submit(std::move(command));
+    // Only the interactive extraction form may offer a larger budget.
+    // Preserve exactly the reviewed selectors, destination identity and rules.
+    Result result;
+    result.kind = requestKind(command.kind);
+    result.taskSession = command.session;
+    if (!shellLayout && rules.contains("preview")) {
+        result.review.emplace(ExtractionReview{command, m_targetRevision, openAfter});
+        result.review->command.kind = xdzip::reader::CommandKind::Extract;
+    }
+    submitPrepared(std::move(command), std::move(result));
+}
+void BrowserController::dismissLargeExtraction() {
+    m_largeReview.reset();
+}
+bool BrowserController::confirmLargeExtraction(const QString &token) {
+    if (!m_largeReview || token.isEmpty() || token != m_preflightReport.value("capacityToken") ||
+        m_busy || m_closing || m_browsingDetached || !m_ready || !runtimeAvailable() ||
+        m_largeReview->targetRevision != m_targetRevision ||
+        m_largeReview->command.session != m_session.toULongLong() ||
+        !targetMatches(QString::fromStdString(std::string(m_largeReview->command.path))))
+        return false;
+    auto review = std::move(*m_largeReview);
+    dismissLargeExtraction();
+    review.command.large_extraction = true;
+    m_pendingOpenAfter = review.openAfter;
+    submit(std::move(review.command));
+    return true;
 }
 bool BrowserController::retryExtraction(const QString &id, const QString &target) {
     const auto task = m_tasks.value(id.toULongLong());
@@ -2482,6 +2510,7 @@ void BrowserController::submit(xdzip::reader::Command command) {
     submitPrepared(std::move(command), std::move(result));
 }
 void BrowserController::submitPrepared(xdzip::reader::Command command, Result result) {
+    dismissLargeExtraction();
     // Only an explicit Extract request owns the optional folder-opening intent.
     // Native exports and temporary file opens must not inherit an earlier choice.
     if (command.kind != xdzip::reader::CommandKind::Extract)
@@ -3247,6 +3276,22 @@ void BrowserController::finishRequest(const xdzip::reader::Event &event) {
         QTimer::singleShot(0, this, &BrowserController::drainCreationUiWhenIdle);
         return;
     }
+    // A quota refusal during planning has no task or write authority. Reuse
+    // the read-only preview, including when the user chose Start directly.
+    if (m_result.kind == RequestKind::Extraction && m_result.review &&
+        (m_result.error == "file_quota" || m_result.error == "task_quota") &&
+        m_result.taskId.isEmpty() && !m_result.observedTask && !m_closing && !m_browsingDetached &&
+        m_result.review->targetRevision == m_targetRevision) {
+        Result review;
+        review.kind = RequestKind::Preflight;
+        review.taskSession = m_result.taskSession;
+        review.review = std::move(m_result.review);
+        auto preview = review.review->command;
+        preview.kind = xdzip::reader::CommandKind::PreviewOutput;
+        submitPrepared(std::move(preview), std::move(review));
+        emit tasksChanged();
+        return;
+    }
     m_message = explain(m_result.error);
     if (m_result.startsTask()) {
         const bool extraction = m_result.kind == RequestKind::Extraction;
@@ -3332,6 +3377,12 @@ void BrowserController::finishRequest(const xdzip::reader::Event &event) {
     } else if (m_result.kind == RequestKind::Preflight) {
         m_preflightReport =
             m_result.error.isEmpty() ? m_result.report : QVariantMap{{"error", m_message}};
+        if (m_preflightReport.value("capacity") == "confirm" && m_result.review &&
+            m_result.review->targetRevision == m_targetRevision && m_ready && !m_closing &&
+            m_result.taskSession == m_session.toULongLong()) {
+            m_largeReview = std::move(m_result.review);
+            m_preflightReport.insert("capacityToken", QString::number(++m_reviewSequence));
+        }
         if (m_result.error == "source_changed" || m_result.error == "stale_session" ||
             m_result.error == "runtime_unavailable")
             invalidateSnapshot();
@@ -3684,6 +3735,13 @@ void BrowserController::receive(const xdzip::reader::Event &event) {
             m_result.report.insert("conflicts", QString::number(report.conflicts));
             m_result.report.insert("blocked", QString::number(report.blocked));
             m_result.report.insert("insufficient", report.insufficient);
+            m_result.report.insert("capacity", eventText(report.capacity));
+            m_result.report.insert("largest", QString::number(report.largest));
+            m_result.report.insert("demand", QString::number(report.demand));
+            m_result.report.insert("defaultFile", QString::number(report.default_file));
+            m_result.report.insert("defaultTask", QString::number(report.default_task));
+            m_result.report.insert("largeFile", QString::number(report.large_file));
+            m_result.report.insert("largeTask", QString::number(report.large_task));
         }
         m_hasPayload = true;
     } else if (event.kind == EventKind::Finished) {

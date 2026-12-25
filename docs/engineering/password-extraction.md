@@ -40,6 +40,8 @@ Cancellation and exit do not depend on ordinary queue capacity; they wake passwo
 
 ## Output, retries, and links
 
+The following limits are defaults. For the one-time ZIP exception, see [large extraction](extraction-preflight.md).
+
 Every regular-file attempt uses a fresh private staging file. Wrong passwords, authentication failures, stream errors, and cancellation end that staging lifetime and attempt identity-checked deletion. If deletion fails, final workspace cleanup reports a warning and retains recovery materials; immediate deletion cannot be promised. Publish or replace under existing policy only after full verification, synchronization, source revalidation, and commit permission. Unauthenticated staging is never published as the destination. Existing targets remain unchanged on authentication failure. Actual decoded/written counts from retries remain and are subject to 8 GiB per file, 20 GiB per task, and source-read limits; retries cannot reset budgets.
 
 ZIP tasks have a 64 MiB actual metadata-read budget while creating decoders, then switch to a shared 20 GiB input-read budget. Local headers, descriptors, ciphertext, and every password retry consume that same count. Input reads differ from source-file length and saved output; stop on overage without resetting during retries.

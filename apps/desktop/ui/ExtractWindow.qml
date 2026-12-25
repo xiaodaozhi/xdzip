@@ -334,6 +334,14 @@ OperationWindow {
                                 density: root.density; spacing: 13; id: highRatio; objectName: "extractHighRatio"; Layout.fillWidth: true; text: qsTrId("ui.a41e98223fe5") }
                     Text {
                         Layout.fillWidth: true
+                        visible: !root.shellMode
+                        text: qsTrId("capacity.hint")
+                        font.pixelSize: Theme.operationExtractNoteSize
+                        color: Theme.textSecondary
+                        wrapMode: Text.Wrap
+                    }
+                    Text {
+                        Layout.fillWidth: true
                         visible: Boolean(root.intent.error)
                         text: root.intent.error || ""; textFormat: Text.PlainText
                         font.family: Theme.userDataFontFamily

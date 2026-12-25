@@ -432,6 +432,8 @@ class BrowserController : public QObject {
     Q_INVOKABLE void startExtraction(const QString &target, bool all, bool createFolder,
                                      int conflict, bool allowHighRatio, bool openAfter,
                                      int shellLayout = 0, const QVariantMap &rules = {});
+    Q_INVOKABLE bool confirmLargeExtraction(const QString &token);
+    Q_INVOKABLE void dismissLargeExtraction();
     Q_INVOKABLE void startArchiveTest();
     Q_INVOKABLE void moveQueuedTask(const QString &id, int step);
     Q_INVOKABLE void setTaskPaused(const QString &id, bool paused);
@@ -566,7 +568,13 @@ class BrowserController : public QObject {
         std::shared_ptr<QTemporaryDir> workspace;
         std::optional<NestedFile> nested;
     };
+    struct ExtractionReview {
+        xdzip::reader::Command command;
+        quint64 targetRevision;
+        bool openAfter;
+    };
     struct Result {
+        std::optional<ExtractionReview> review;
         RequestKind kind = RequestKind::None;
         bool isQuery() const {
             return kind == RequestKind::Open || kind == RequestKind::Nested ||
@@ -821,6 +829,8 @@ class BrowserController : public QObject {
     QStringList m_createdArchivesToOpen;
     void drainCreationUiWhenIdle();
     QVariantMap m_preflightReport;
+    std::optional<ExtractionReview> m_largeReview;
+    quint64 m_reviewSequence = 0;
     QVariantMap m_detail;
     QString m_directory;
     QString m_location;

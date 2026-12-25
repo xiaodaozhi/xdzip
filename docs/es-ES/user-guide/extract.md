@@ -19,6 +19,10 @@ En archivos ZIP grandes con índice en disco puedes extraer archivos normales se
 
 <a name="xdzip-from-the-file-manager"></a>
 
+En el diálogo de extracción de escritorio, elija **Vista previa** o inicie la extracción. Los ZIP y ZIP64 sin enlaces seleccionados requieren confirmación si superan 8 GiB por archivo o 20 GiB por tarea. Revise el mayor archivo, el total y el espacio libre. Reserve espacio incluso para los archivos que se puedan omitir. Si falta espacio o se desconoce, elija otro destino. Vuelva atrás para cancelar.
+
+La confirmación permite hasta 32 GiB por archivo y 64 GiB por tarea una sola vez. Para reintentar, vuelva a abrir el diálogo. Los demás formatos, la extracción rápida, la CLI, la apertura temporal, la verificación y la conversión conservan los límites habituales.
+
 ## Desde el gestor de archivos
 
 En Windows 11, abre el menú clásico con **Mostrar más opciones**. La edición de Microsoft Store puede mostrar acciones también en el menú moderno. En Ubuntu se usa la extensión de Nautilus. En macOS, activa la extensión de Finder en los ajustes del sistema o usa el servicio registrado de Finder. Si no aparece el menú, abre el archivo comprimido con xdzip y extráelo desde su ventana.

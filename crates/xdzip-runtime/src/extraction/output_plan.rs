@@ -30,6 +30,7 @@ pub struct OutputRules {
     pub flat: bool,
     /// Case-insensitive filename suffixes without the leading dot.
     types: BTreeSet<String>,
+    large_zip: bool,
 }
 impl OutputRules {
     /// Accept comma or whitespace separated extensions, with an optional dot.
@@ -68,7 +69,24 @@ impl OutputRules {
             strip,
             flat,
             types,
+            large_zip: false,
         })
+    }
+    /// Evaluate the bounded ZIP budget. Only a fresh, explicitly confirmed
+    /// extraction may execute with this policy. Reports remain read-only.
+    pub fn with_large_zip(mut self) -> Self {
+        self.large_zip = true;
+        self
+    }
+    pub(super) fn large(&self, format: xdzip_codec_api::Format) -> bool {
+        self.large_zip && format == xdzip_codec_api::Format::Zip
+    }
+    pub(super) fn limits(&self, format: xdzip_codec_api::Format) -> (u64, u64) {
+        if self.large(format) {
+            (super::LARGE_FILE_BYTES, super::LARGE_TASK_BYTES)
+        } else {
+            (super::MAX_FILE_BYTES, super::MAX_TASK_BYTES)
+        }
     }
     pub(crate) fn bytes(&self) -> usize {
         self.types.iter().map(|s| s.capacity() + 64).sum()
@@ -86,6 +104,7 @@ impl OutputRules {
     }
     pub(super) fn apply(&self, options: &mut Options) -> Result<(), &'static str> {
         if self.strip > 63
+            || self.large_zip && options.shell_layout != 0
             || self.flat && self.strip != 0
             || (!self.is_default() && options.shell_layout != 0)
         {
@@ -127,6 +146,12 @@ pub struct OutputPlan {
     pub entries: u64,
     /// Sum of planned writes, or unknown. Replacements include full staging bytes.
     pub required: Option<u64>,
+    /// Conservative decoded demand before conflict decisions, after path filters.
+    pub declared: u64,
+    /// Largest individual file in the projected selection.
+    pub largest: u64,
+    /// Stable reason for the capacity notice, empty within the default limits.
+    pub capacity: &'static str,
     /// Available bytes on the selected volume, when supported.
     pub available: Option<u64>,
     /// Number of conflicts before policy decisions.
@@ -421,7 +446,7 @@ impl Archive {
         };
         let mut planned = Vec::new();
         let mut budget = 0;
-        let mut declared = 0;
+        let mut demand = plan::Demand::default();
         let mut ids = Vec::new();
         let item_for = |index: usize| {
             let e = &self.rows[index];
@@ -439,7 +464,7 @@ impl Archive {
             cancel.check().map_err(|_| "cancelled")?;
             let entry = &self.rows[index];
             let mut item = item_for(index);
-            match plan::project(entry, base, &options, rules, &mut declared) {
+            match plan::project(entry, base, &options, rules, &mut demand) {
                 Ok(Some(path)) => {
                     ids.push(entry.id);
                     planned.push(plan::Planned {
@@ -453,7 +478,7 @@ impl Archive {
                 Err(reason) => {
                     ids.push(entry.id);
                     item.reason = reason;
-                    if !entry.size_known {
+                    if !entry.size_known || matches!(reason, "file_quota" | "task_quota") {
                         report.required = None;
                     }
                 }
@@ -467,7 +492,7 @@ impl Archive {
                     _ => "resource_limit",
                 })?;
         }
-        let total = plan::check_total(self, &options, declared);
+        let total = plan::check_total(self, &options, demand.total);
         let layout = plan::review_names(&mut planned, &self.rows, false, cancel);
         for result in [total, layout] {
             match result {
@@ -560,6 +585,24 @@ impl Archive {
                     .and_then(|bytes| bytes.checked_add(entry.size));
             }
             report.push(item, &mut budget)?;
+        }
+        report.declared = demand.total;
+        report.largest = demand.largest;
+        if demand.exceeds_default() {
+            report.capacity = if !rules.large(self.format) || has_links {
+                "unsupported"
+            } else if demand.total > super::LARGE_TASK_BYTES
+                || demand.largest > super::LARGE_FILE_BYTES
+            {
+                "limit"
+            } else if report.blocked != 0 || report.required.is_none() {
+                "blocked"
+            } else {
+                match plan::check_space(demand.total, report.available) {
+                    Ok(()) => "confirm",
+                    Err(code) => code,
+                }
+            };
         }
         report.items.shrink_to_fit();
         self.source.validate().map_err(|_| "source_changed")?;

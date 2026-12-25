@@ -18,6 +18,8 @@ Die Vorprüfung läuft über den Befehls- und Ereignisdienst mit begrenzter Zula
 
 <a name="xdzip-rules-performed"></a>
 
+Bei großen ZIP-Aufträgen wird die Größe nach den Ausgaberegeln ermittelt. Vor der Ausgabe werden Zielidentität und freier Platz erneut geprüft. Dekodieraufwand und Ausgabe sind jeweils auf 64 GiB begrenzt, einzelne Dateien auf 32 GiB. Alle Versuche teilen sich 65 GiB ZIP-Lesevolumen. Falsche Passwörter setzen es nicht zurück. Prüfungen für Pfade, Kompressionsrate, Metadaten, Speicher, Abbruch und Integrität bleiben aktiv.
+
 ## Ausgeführte Regeln
 
 - Namen müssen als UTF-8 auflösbar sein, höchstens 4 KiB, 64 Komponenten und 255 Bytes je Komponente; Originalnamen werden weder repariert noch umgeschrieben.

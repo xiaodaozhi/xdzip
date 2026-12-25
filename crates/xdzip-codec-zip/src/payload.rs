@@ -98,6 +98,34 @@ impl PayloadCodec for ZipCodec {
         snapshot: &[Entry],
         control: &'a Cancellation,
     ) -> Result<Box<dyn PayloadReader + 'a>, DecodeError> {
+        self.open_full(source, snapshot, INPUT_LIMIT, control)
+    }
+}
+impl ZipCodec {
+    /// Open a confirmed large ZIP with a bounded cumulative input allowance.
+    /// Reserve one GiB above the output ceiling for headers, descriptors and
+    /// compression overhead. Metadata and model-work limits do not change.
+    pub fn open_large_payload<'a>(
+        &self,
+        source: &'a mut dyn ReadSource,
+        snapshot: &[Entry],
+        subset: bool,
+        control: &'a Cancellation,
+    ) -> Result<Box<dyn PayloadReader + 'a>, DecodeError> {
+        const LARGE_INPUT_LIMIT: u64 = 65 << 30;
+        if subset {
+            self.open_subset(source, snapshot, LARGE_INPUT_LIMIT, control)
+        } else {
+            self.open_full(source, snapshot, LARGE_INPUT_LIMIT, control)
+        }
+    }
+    fn open_full<'a>(
+        &self,
+        source: &'a mut dyn ReadSource,
+        snapshot: &[Entry],
+        input_limit: u64,
+        control: &'a Cancellation,
+    ) -> Result<Box<dyn PayloadReader + 'a>, DecodeError> {
         check(control)?;
         if snapshot.len() > xdzip_codec_api::MAX_ENTRIES {
             return Err(DecodeError::Limit);
@@ -155,7 +183,7 @@ impl PayloadCodec for ZipCodec {
                 effective_name: expected.name_bytes().to_vec(),
             });
         }
-        remaining.set(INPUT_LIMIT);
+        remaining.set(input_limit);
         Ok(Box::new(ZipPayload {
             input,
             records,
@@ -171,6 +199,15 @@ impl ZipCodec {
         &self,
         source: &'a mut dyn ReadSource,
         snapshot: &[Entry],
+        control: &'a Cancellation,
+    ) -> Result<Box<dyn PayloadReader + 'a>, DecodeError> {
+        self.open_subset(source, snapshot, INPUT_LIMIT, control)
+    }
+    fn open_subset<'a>(
+        &self,
+        source: &'a mut dyn ReadSource,
+        snapshot: &[Entry],
+        input_limit: u64,
         control: &'a Cancellation,
     ) -> Result<Box<dyn PayloadReader + 'a>, DecodeError> {
         check(control)?;
@@ -252,7 +289,7 @@ impl ZipCodec {
             input: Input {
                 source,
                 control,
-                remaining: Rc::new(Cell::new(INPUT_LIMIT)),
+                remaining: Rc::new(Cell::new(input_limit)),
             },
             records,
             output: vec![0; BLOCK],

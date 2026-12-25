@@ -59,6 +59,226 @@ pub(super) fn execute(
 }
 
 #[test]
+fn large_zip_limits_follow_the_filtered_selection_and_never_change_defaults() {
+    let target = Target::new();
+    let cancel = Cancellation::default();
+    let mut zip = archive("tree.zip");
+    let large = OutputRules::default().with_large_zip();
+    let standard = OutputRules::default();
+    let options = target.options();
+    let set_sizes = |a: &mut Archive, sizes: [u64; 3]| {
+        assert_eq!(a.rows.iter().filter(|e| !e.directory).count(), 3);
+        let files = Arc::make_mut(&mut a.rows)
+            .iter_mut()
+            .filter(|e| !e.directory);
+        for (entry, size) in files.zip(sizes) {
+            entry.size = size;
+            entry.packed_size = size;
+        }
+    };
+    for (sizes, normal, extended) in [
+        (
+            [MAX_FILE_BYTES, MAX_FILE_BYTES, 4 << 30],
+            None,
+            Some("invalid_options"),
+        ),
+        ([MAX_FILE_BYTES + 1, 0, 0], Some("file_quota"), None),
+        (
+            [MAX_FILE_BYTES, MAX_FILE_BYTES, (4 << 30) + 1],
+            Some("task_quota"),
+            None,
+        ),
+        (
+            [LARGE_FILE_BYTES, LARGE_FILE_BYTES, 0],
+            Some("file_quota"),
+            None,
+        ),
+        (
+            [LARGE_FILE_BYTES + 1, 0, 0],
+            Some("file_quota"),
+            Some("file_quota"),
+        ),
+        (
+            [LARGE_FILE_BYTES, LARGE_FILE_BYTES, 1],
+            Some("file_quota"),
+            Some("task_quota"),
+        ),
+        ([u64::MAX, 1, 0], Some("file_quota"), Some("file_quota")),
+    ] {
+        set_sizes(&mut zip, sizes);
+        let check = |rules| {
+            zip.extraction_with_rules(options.clone(), &cancel, false, rules)
+                .err()
+        };
+        assert_eq!(check(&standard), normal);
+        assert_eq!(check(&large), extended);
+        assert_eq!(check(&standard), normal);
+        let report = zip
+            .output_plan(options.clone(), &large, None, &cancel)
+            .unwrap();
+        assert_eq!(report.largest, *sizes.iter().max().unwrap());
+        assert_eq!(
+            report.declared,
+            sizes.into_iter().fold(0u64, u64::saturating_add)
+        );
+        if normal.is_none() {
+            assert_eq!(report.capacity, "");
+        } else if extended.is_some() {
+            assert_eq!(report.capacity, "limit");
+            assert!(report.blocked > 0);
+        } else {
+            assert_eq!(report.required, Some(report.declared));
+            assert_eq!(
+                report.capacity,
+                plan::check_space(report.declared, report.available)
+                    .err()
+                    .unwrap_or("confirm")
+            );
+        }
+    }
+    set_sizes(&mut zip, [MAX_FILE_BYTES + 1, 0, 0]);
+    let first = Arc::make_mut(&mut zip.rows)
+        .iter_mut()
+        .find(|e| !e.directory)
+        .unwrap();
+    first.packed_size = 1;
+    assert!(matches!(
+        zip.extraction_with_rules(options.clone(), &cancel, false, &large),
+        Err("high_ratio")
+    ));
+    let filtered = OutputRules::parse(WriteMode::All, 0, false, "bin,txt").unwrap();
+    let report = zip
+        .output_plan(options.clone(), &filtered, None, &cancel)
+        .unwrap();
+    assert_eq!(report.declared, 0);
+    assert_eq!(report.capacity, "");
+    let mut shell = options.clone();
+    shell.shell_layout = 1;
+    assert!(matches!(
+        zip.extraction_with_rules(shell, &cancel, false, &large),
+        Err("invalid_options")
+    ));
+    let mut other = zip;
+    other.format = xdzip_codec_api::Format::SevenZip;
+    for row in Arc::make_mut(&mut other.rows) {
+        row.format = other.format;
+    }
+    assert!(matches!(
+        other.extraction_with_rules(options.clone(), &cancel, false, &large),
+        Err("file_quota")
+    ));
+    assert_eq!(
+        other
+            .output_plan(options, &large, None, &cancel)
+            .unwrap()
+            .capacity,
+        "unsupported"
+    );
+    assert_eq!(std::fs::read_dir(&target.0).unwrap().count(), 0);
+}
+
+#[test]
+fn large_zip_requires_known_space_and_checks_it_before_creating_output() {
+    assert_eq!(
+        plan::check_space(LARGE_TASK_BYTES, Some(LARGE_TASK_BYTES)),
+        Ok(())
+    );
+    assert_eq!(
+        plan::check_space(LARGE_TASK_BYTES, Some(LARGE_TASK_BYTES - 1)),
+        Err("disk_full")
+    );
+    assert_eq!(
+        plan::check_space(MAX_FILE_BYTES + 1, None),
+        Err("space_unknown")
+    );
+    let mut zip = archive("stored.zip");
+    let target = Target::new();
+    let mut options = target.options();
+    options.create_folder = true;
+    let entry = &mut Arc::make_mut(&mut zip.rows)[0];
+    entry.size = MAX_FILE_BYTES + 1;
+    entry.packed_size = entry.size;
+    entry.decoded_name = None;
+    entry.raw_name = b"../escape".to_vec();
+    let rules = OutputRules::default().with_large_zip();
+    assert!(
+        zip.extraction_with_rules(options, &Cancellation::default(), false, &rules)
+            .is_err()
+    );
+    assert_eq!(std::fs::read_dir(&target.0).unwrap().count(), 0);
+}
+
+#[test]
+#[ignore = "Requires the generated ZIP64 data.bin boundary fixture and 8 GiB of free space"]
+fn large_zip_actual_bytes_cancel_disk_failure_and_verified_publication() {
+    use std::io::{Read, Seek, SeekFrom};
+    let source = PathBuf::from(std::env::var_os("XDZIP_LARGE_ZIP_FIXTURE").unwrap());
+    let cancel = Cancellation::default();
+    let zip = Archive::open(&source, &cancel).unwrap();
+    let size = MAX_FILE_BYTES + 1;
+    let large = OutputRules::default().with_large_zip();
+    for attempt in ["cancel", "short_write", "complete"] {
+        let target = Target::new();
+        let options = target.options();
+        assert!(matches!(
+            zip.extraction_job(options.clone(), &cancel),
+            Err("file_quota")
+        ));
+        let report = zip
+            .output_plan(options.clone(), &large, None, &cancel)
+            .unwrap();
+        assert_eq!(report.capacity, "confirm");
+        assert_eq!(report.required, Some(size));
+        assert_eq!(std::fs::read_dir(&target.0).unwrap().count(), 0);
+        let job = zip
+            .extraction_with_rules(options, &cancel, false, &large)
+            .unwrap();
+        let control = Control::default();
+        let mut last = None;
+        if attempt == "short_write" {
+            execute::inject_disk_full(Some(4096));
+        }
+        run(job, 1, &control, &mut |s| {
+            if attempt == "cancel" && s.written_bytes > 0 && !s.status.terminal() {
+                control.cancel();
+            }
+            last = Some(s);
+        });
+        execute::inject_disk_full(None);
+        let done = last.unwrap();
+        eprintln!(
+            "{attempt} status={:?} decoded={} written={} committed={} error={}",
+            done.status, done.decoded_bytes, done.written_bytes, done.committed_bytes, done.error
+        );
+        assert!(!done.cleanup_warning);
+        assert_eq!(done.retry_count(), 0);
+        if attempt == "complete" {
+            assert_eq!(done.status, Status::Succeeded);
+            assert_eq!(
+                (done.decoded_bytes, done.written_bytes, done.committed_bytes),
+                (size, size, size)
+            );
+            let mut file = std::fs::File::open(target.0.join("data.bin")).unwrap();
+            assert_eq!(file.metadata().unwrap().len(), size);
+            file.seek(SeekFrom::End(-2)).unwrap();
+            let mut tail = [0; 2];
+            file.read_exact(&mut tail).unwrap();
+            assert_eq!(&tail, b"z!");
+        } else {
+            if attempt == "cancel" {
+                assert_eq!(done.status, Status::Cancelled);
+                assert!(done.written_bytes > 0);
+            } else {
+                assert_eq!(done.error, "disk_full");
+                assert_eq!(done.written_bytes, 4096);
+            }
+            assert_eq!(done.committed_files, 0);
+            assert_eq!(std::fs::read_dir(&target.0).unwrap().count(), 0);
+        }
+    }
+}
+
+#[test]
 fn extraction_requires_the_checked_directory_identity() {
     let target = Target::new();
     let other = Target::new();

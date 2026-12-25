@@ -48,6 +48,8 @@ Cancelación y salida no dependen de capacidad en la cola ordinaria: despiertan 
 
 ## Salida, reintentos y enlaces
 
+Se indican los límites predeterminados. Consulte la [excepción de un solo uso para ZIP](extraction-preflight.md).
+
 Cada intento de archivo normal usa un nuevo archivo privado de preparación. Contraseña incorrecta, fallo de autenticación, error de flujo y cancelación terminan esa vida útil e intentan eliminarlo comprobando identidad. Si falla la eliminación, la limpieza final del espacio de trabajo informa una advertencia y conserva material de recuperación; no se puede prometer borrado inmediato. Publicar o reemplazar según la política existente solo tras verificación completa, sincronización, nueva comprobación de fuente y permiso de confirmación. La preparación no autenticada nunca se publica como destino. Los destinos existentes permanecen sin cambios ante fallo de autenticación. Se conservan los recuentos reales decodificados/escritos de los reintentos y están sujetos a 8 GiB por archivo, 20 GiB por tarea y límites de lectura de origen; los reintentos no reinician presupuestos.
 
 Las tareas ZIP tienen un presupuesto de 64 MiB de lecturas reales de metadatos durante la creación de decodificadores y después pasan a un presupuesto compartido de 20 GiB de lectura de entrada. Cabeceras locales, descriptores, texto cifrado y cada reintento de contraseña consumen ese mismo contador. Las lecturas de entrada difieren de la longitud del archivo fuente y de la salida guardada; detener al superar el límite sin reiniciar en reintentos.

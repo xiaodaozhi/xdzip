@@ -48,6 +48,8 @@ Annulation et sortie ne dépendent pas de la capacité de la file ordinaire ; el
 
 ## Sortie, nouvelles tentatives et liens
 
+Les limites ci-dessous sont celles par défaut. Consultez la [dérogation ponctuelle pour ZIP](extraction-preflight.md).
+
 Chaque tentative sur un fichier ordinaire utilise un nouveau fichier privé de préparation. Mauvais mot de passe, échec d’authentification, erreur de flux et annulation terminent sa durée de vie et déclenchent une tentative de suppression après contrôle d’identité. Si la suppression échoue, le nettoyage final de l’espace de travail signale un avertissement et conserve les éléments de récupération ; une suppression immédiate ne peut être promise. Publier ou remplacer selon la politique existante seulement après vérification complète, synchronisation, revérification de la source et autorisation de validation. La préparation non authentifiée n’est jamais publiée comme destination. Une cible existante reste inchangée après échec d’authentification. Les comptes réels décodés/écrits des nouvelles tentatives sont conservés et soumis aux limites de 8 GiB par fichier, 20 GiB par tâche et de lecture source ; les tentatives ne réinitialisent pas les budgets.
 
 Les tâches ZIP ont un budget de 64 MiB de lectures réelles de métadonnées pendant la création des décodeurs, puis passent à un budget partagé de 20 GiB de lectures d’entrée. En-têtes locaux, descripteurs, texte chiffré et chaque nouvelle tentative consomment ce même compteur. Les lectures d’entrée diffèrent de la taille du fichier source et de la sortie enregistrée ; arrêter en cas de dépassement sans réinitialiser au prochain essai.

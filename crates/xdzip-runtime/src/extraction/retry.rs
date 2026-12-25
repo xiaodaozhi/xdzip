@@ -62,7 +62,8 @@ impl Retry {
         grant: Option<&Grant>,
         names: Option<Names>,
     ) -> Option<Arc<Self>> {
-        if !matches!(stats.status, Status::Failed | Status::Cancelled)
+        // A larger budget is one-shot, including when changing the retry target.
+        if job.rules.large(job.format) || !matches!(stats.status, Status::Failed | Status::Cancelled)
             || stats.outcome_uncertain || stats.error == "source_changed"
             || job.temporary.is_some() || !job.open_path.is_empty()
             || done >= job.planned.len()

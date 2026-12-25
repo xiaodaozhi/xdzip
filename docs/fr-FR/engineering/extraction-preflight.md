@@ -18,6 +18,8 @@ Le précontrôle passe par le service de commandes et événements avec admissio
 
 <a name="xdzip-rules-performed"></a>
 
+Pour les gros ZIP, le calcul suit les règles de sortie. L’identité de la destination et l’espace libre sont revérifiés avant toute création. Le décodage et la sortie sont limités chacun à 64 Gio, avec 32 Gio par fichier. Toutes les tentatives se partagent 65 Gio de lecture ZIP, même en cas de mot de passe erroné. Les contrôles des chemins, de compression, des métadonnées, de mémoire, d’annulation et d’intégrité restent actifs.
+
 ## Règles appliquées
 
 - Les noms doivent être résolus en UTF-8, avec au plus 4 KiB, 64 composants et 255 octets par composant ; les noms d’origine ne sont ni réparés ni réécrits.

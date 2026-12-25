@@ -98,6 +98,7 @@ mod ffi {
         flat: bool,
         conflict: u8,
         allow_high_ratio: bool,
+        large_extraction: bool,
         extended_preview: bool,
     }
     struct Row {
@@ -145,6 +146,13 @@ mod ffi {
     }
     #[derive(Default)]
     struct PreflightReport {
+        capacity: String,
+        largest: u64,
+        demand: u64,
+        default_file: u64,
+        default_task: u64,
+        large_file: u64,
+        large_task: u64,
         target: String,
         available: String,
         conflicts: u64,
@@ -890,8 +898,15 @@ impl CommandClient {
                 else {
                     return admission(Err(Rejection::Invalid));
                 };
+                // A preview may price the larger budget, but never enqueues a task.
+                let preview = command.kind == ffi::CommandKind::PreviewOutput;
+                let rules = if preview || command.large_extraction {
+                    rules.with_large_zip()
+                } else {
+                    rules
+                };
                 Command::Output {
-                    preview: command.kind == ffi::CommandKind::PreviewOutput,
+                    preview,
                     rules,
                     session: command.session,
                     target_identity,
@@ -1133,6 +1148,13 @@ impl EventReceiver {
                 event.kind = ffi::EventKind::Preflight;
                 let insufficient = plan.insufficient();
                 event.report = ffi::PreflightReport {
+                    capacity: plan.capacity.into(),
+                    largest: plan.largest,
+                    demand: plan.declared,
+                    default_file: xdzip_runtime::extraction::MAX_FILE_BYTES,
+                    default_task: xdzip_runtime::extraction::MAX_TASK_BYTES,
+                    large_file: xdzip_runtime::extraction::LARGE_FILE_BYTES,
+                    large_task: xdzip_runtime::extraction::LARGE_TASK_BYTES,
                     target: plan.target,
                     entries: plan.entries,
                     conflicts: plan.conflicts,
@@ -1535,6 +1557,7 @@ mod tests {
                 conflict: 0,
                 allow_high_ratio: false,
                 extended_preview: false,
+                large_extraction: false,
             }
         }
         let mut runtime = new_runtime().unwrap();
@@ -1655,6 +1678,7 @@ mod tests {
             conflict: 0,
             allow_high_ratio: false,
             extended_preview: false,
+            large_extraction: false,
         };
         assert!(client.submit(invalid).status == ffi::Admission::Invalid);
         assert!(!client.respond_password(0, 0, String::new()));

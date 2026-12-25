@@ -6,13 +6,41 @@ import QtQuick.Layouts
 OperationWindow {
     id: root
     objectName: "preflightWindow"
-    title: qsTrId("ui.ff6f3ae7c4fb")
+    title: report.capacity ? qsTrId("capacity.title") : qsTrId("ui.ff6f3ae7c4fb")
+    readonly property bool canConfirm: Boolean(report.capacityToken)
+    modality: canConfirm ? Qt.WindowModal : Qt.NonModal
+    signal approveCapacity(string token)
+    signal dismissCapacity()
+    onClosing: if (canConfirm) dismissCapacity()
+    function capacityMessage(): string {
+        switch (report.capacity) {
+        case "unsupported": return qsTrId("capacity.unsupported");
+        case "space_unknown": return qsTrId("capacity.unknown");
+        case "disk_full": return qsTrId("plan.shortage");
+        case "blocked": return qsTrId("capacity.blocked");
+        case "limit": return qsTrId("capacity.limit").arg(byteLabel(report.largeFile)).arg(byteLabel(report.largeTask));
+        case "confirm": return canConfirm
+                ? qsTrId("capacity.once").arg(byteLabel(report.largeFile)).arg(byteLabel(report.largeTask))
+                : qsTrId("capacity.open");
+        default: return "";
+        }
+    }
     property var report: ({})
     property var formatSource: null
     readonly property bool planned: Boolean(report.target)
     readonly property real fileRowHeight: Math.ceil(Math.max(Theme.mainFileIconSize, Theme.preflightBodySize * 1.6) + Theme.preflightSectionGap)
     function byteLabel(value: string): string {
-        return value === "unknown" ? qsTrId("ui.aa524057ccca") : formatSource ? formatSource.formatSize(value) : value + " B";
+        if (value === "unknown") return qsTrId("ui.aa524057ccca");
+        if (!formatSource) return value + " B";
+        // Do not round a selection just over a limit back down to the limit.
+        const gib = 1024 * 1024 * 1024;
+        const bytes = Number(value);
+        const extra = bytes % gib;
+        if (bytes >= gib && extra < gib / 20) {
+            const whole = Math.floor(bytes / gib) + " GiB";
+            return extra ? whole + " + " + formatSource.formatSize(String(extra)) : whole;
+        }
+        return formatSource.formatSize(value);
     }
     clientWidth: Theme.preflightLogicalWidth
     readonly property real heightLimit: Math.min(Theme.preflightMaximumHeight, Screen.desktopAvailableHeight - 80)
@@ -178,8 +206,38 @@ OperationWindow {
                                 }
                             }
                             Text {
+                                objectName: "capacityBudget"
                                 Layout.fillWidth: true
-                                visible: Boolean(root.report.insufficient)
+                                visible: Boolean(root.report.defaultFile)
+                                text: visible ? qsTrId("capacity.standard").arg(root.byteLabel(root.report.defaultFile)).arg(root.byteLabel(root.report.defaultTask)) : ""
+                                font.pixelSize: Theme.preflightNoteSize
+                                color: Theme.textSecondary
+                                wrapMode: Text.Wrap
+                            }
+                            Text {
+                                Layout.fillWidth: true
+                                // A single file already shows its full size in the estimate above.
+                                visible: Boolean(root.report.capacity) && (root.report.largest !== root.report.demand
+                                    || root.report.demand !== root.report.bytes)
+                                text: visible ? qsTrId("capacity.demand")
+                                    .arg(root.byteLabel(root.report.largest).replace(/ /g, "\u00a0"))
+                                    .arg(root.byteLabel(root.report.demand).replace(/ /g, "\u00a0")) : ""
+                                font.pixelSize: Theme.preflightBodySize
+                                color: Theme.text
+                                wrapMode: Text.Wrap
+                            }
+                            Text {
+                                objectName: "capacityNotice"
+                                Layout.fillWidth: true
+                                visible: Boolean(root.report.capacity)
+                                text: root.capacityMessage()
+                                color: root.report.capacity === "confirm" ? Theme.resultWarningInk : Theme.menuDanger
+                                font.pixelSize: Theme.preflightBodySize
+                                wrapMode: Text.Wrap
+                            }
+                            Text {
+                                Layout.fillWidth: true
+                                visible: Boolean(root.report.insufficient) && root.report.capacity !== "disk_full"
                                 text: qsTrId("plan.shortage")
                                 color: Theme.menuDanger
                                 font.pixelSize: Theme.preflightBodySize
@@ -445,8 +503,15 @@ OperationWindow {
             OperationFooterButton {
                 objectName: "preflightClose"
                 text: root.planned ? qsTrId("editor.back") : qsTrId("ui.26867436321f")
-                primary: true
+                primary: !root.canConfirm
                 onClicked: root.close()
+            }
+            OperationFooterButton {
+                objectName: "confirmLargeExtraction"
+                visible: root.canConfirm
+                primary: true
+                text: qsTrId("capacity.confirm")
+                onClicked: root.approveCapacity(root.report.capacityToken)
             }
         }
     }

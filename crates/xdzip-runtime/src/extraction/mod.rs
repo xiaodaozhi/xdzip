@@ -28,6 +28,11 @@ use xdzip_codec_api::Cancellation;
 pub const MAX_FILE_BYTES: u64 = 8 * 1024 * 1024 * 1024;
 /// Per-task decompressed byte ceiling, including failed or repeated decoding.
 pub const MAX_TASK_BYTES: u64 = 20 * 1024 * 1024 * 1024;
+/// Explicitly confirmed ZIP extraction only. Other consumers keep the defaults.
+pub const LARGE_FILE_BYTES: u64 = 32 << 30;
+/// Hard ceiling on cumulative decode and output, including failed attempts.
+pub const LARGE_TASK_BYTES: u64 = 64 << 30;
+
 /// Maximum accepted tasks, including undelivered terminal snapshots.
 pub const MAX_TASKS: usize = 32;
 /// UTF-8 bytes accepted from a password response, independently of creation policy.

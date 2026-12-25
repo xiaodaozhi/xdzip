@@ -48,6 +48,8 @@ Abbruch und Beenden hängen nicht von freier Kapazität der gewöhnlichen Wartes
 
 ## Ausgabe, Wiederholungen und Links
 
+Es folgen die Standardgrenzen. Die einmalige ZIP-Ausnahme erläutert die [Entpackvorschau](extraction-preflight.md).
+
 Jeder Versuch einer gewöhnlichen Datei verwendet eine neue private Vorbereitungsdatei. Falsches Passwort, Authentifizierungsfehler, Streamfehler und Abbruch beenden diese Vorbereitungslebensdauer und versuchen identitätsgeprüfte Löschung. Scheitert diese, meldet die abschließende Arbeitsbereichsbereinigung eine Warnung und behält Wiederherstellungsmaterial; sofortige Löschung kann nicht versprochen werden. Erst nach vollständiger Prüfung, Synchronisation, erneuter Quellprüfung und Übernahmeerlaubnis nach bestehender Regel veröffentlichen oder ersetzen. Nicht authentifizierte Vorbereitung wird nie als Ziel veröffentlicht. Vorhandene Ziele bleiben bei Authentifizierungsfehler unverändert. Tatsächliche Decodier-/Schreibzähler aus Wiederholungen bleiben erhalten und unterliegen 8 GiB pro Datei, 20 GiB pro Aufgabe und Quelllesegrenzen; Wiederholungen setzen Budgets nicht zurück.
 
 ZIP-Aufgaben haben bei Erstellung von Decodern ein Budget von 64 MiB tatsächlicher Metadatenlesungen und wechseln danach zu einem gemeinsamen Eingabelesebudget von 20 GiB. Lokale Header, Deskriptoren, Geheimtext und jeder Passwortversuch verbrauchen denselben Zähler. Eingabelesungen unterscheiden sich von Quelldateilänge und gespeicherter Ausgabe; bei Überschreitung stoppen, ohne bei Wiederholung zurückzusetzen.

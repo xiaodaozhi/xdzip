@@ -14766,6 +14766,110 @@ QtObject {
         QVERIFY(!reader->retryExtraction(id, moved.path()));
         QTRY_VERIFY(!retry->isVisible());
     }
+    void largeExtractionReview_data() {
+        QTest::addColumn<QString>("language");
+        QTest::addColumn<double>("scale");
+        for (const auto &language : {QStringLiteral("zh-CN"), QStringLiteral("en-US")})
+            for (const double scale : {1., 1.25, 1.5})
+                QTest::newRow(qPrintable(language + "-" + QString::number(scale)))
+                    << language << scale;
+    }
+    void largeExtractionReview() {
+        QFETCH(QString, language);
+        QFETCH(double, scale);
+        const auto restore = qScopeGuard([] { initializeUiText("zh-CN"); });
+        QVERIFY(initializeUiText(language));
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        test_environment::ScopedVariable config("XDZIP_SETTINGS_PATH",
+                                                dir.filePath("settings.ini"));
+        QVERIFY(config.valid());
+        // A tiny ZIP64 DEFLATE stream declares 8 GiB + 1 but contains just
+        // four bytes. Approving the size must not bypass ratio or integrity checks.
+        const auto bytes = QByteArray::fromHex(
+            "504b03042d0000000800000021000c7e7fd806000000ffffffff08000c00646174612e62696e"
+            "0100080001000000020000002b492d2e0100504b01022d002d0000000800000021000c7e7fd8"
+            "06000000ffffffff08000c000000000000000000000000000000646174612e62696e01000800"
+            "0100000002000000504b0506000000000100010042000000380000000000");
+        QFile source(dir.filePath("review.zip"));
+        QVERIFY(source.open(QIODevice::WriteOnly));
+        QCOMPARE(source.write(bytes), bytes.size());
+        source.close();
+        QQmlApplicationEngine engine;
+        engine.load(QUrl("qrc:/xdzip/ui/Browser.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        auto *reader = window->findChild<BrowserController *>();
+        auto *extract = window->findChild<QQuickWindow *>("extractWindow");
+        auto *preview = window->findChild<QQuickWindow *>("preflightWindow");
+        auto *settings = engine.singletonInstance<UiPreferences *>("Xdzip.Settings", "AppSettings");
+        QVERIFY(window && reader && extract && preview && settings);
+        QVERIFY(settings->saveDetails("system", scale, language, "standard", true, false, false,
+                                      "tabs"));
+        reader->openPath(source.fileName());
+        QTRY_VERIFY(reader->ready() && !reader->busy());
+        reader->prepareExtraction(true);
+        QTRY_VERIFY(extract->isVisible());
+        auto *start = findVisual(extract->contentItem(), "startExtract");
+        auto *ratio = findVisual(extract->contentItem(), "extractHighRatio");
+        auto *confirm = findVisual(preview->contentItem(), "confirmLargeExtraction");
+        auto *notice = findVisual(preview->contentItem(), "capacityNotice");
+        QVERIFY(start && ratio && confirm && notice);
+        QTRY_VERIFY(start->isEnabled());
+        QVERIFY(QMetaObject::invokeMethod(start, "click"));
+        QTRY_VERIFY(preview->isVisible());
+        QCOMPARE(reader->preflightReport().value("capacity").toString(), "blocked");
+        QVERIFY(!confirm->isVisible());
+        QVERIFY(reader->tasks().isEmpty());
+        preview->close();
+        QVERIFY(QMetaObject::invokeMethod(ratio, "click"));
+        const auto output = dir.filePath(reader->extractionIntent().value("folder").toString());
+        QString previous;
+        for (int attempt = 0; attempt < 2; ++attempt) {
+            auto *button = attempt ? findVisual(extract->contentItem(), "previewExtract") : start;
+            QVERIFY(button && QMetaObject::invokeMethod(button, "click"));
+            QTRY_VERIFY(preview->isVisible());
+            const auto report = reader->preflightReport();
+            QCOMPARE(report.value("demand").toString(), "8589934593");
+            QCOMPARE(report.value("bytes").toString(), "8589934593");
+            QVERIFY(reader->tasks().isEmpty());
+            QVERIFY(!QFileInfo::exists(output));
+            if (report.value("available").toString() == "unknown" ||
+                report.value("available").toULongLong() < 8589934593ULL) {
+                QVERIFY(!confirm->isVisible());
+                QVERIFY(report.value("capacity") == "disk_full" ||
+                        report.value("capacity") == "space_unknown");
+                return;
+            }
+            const auto token = report.value("capacityToken").toString();
+            QVERIFY(!token.isEmpty() && token != previous);
+            QTRY_VERIFY(confirm->isVisible() && notice->isVisible());
+            QVERIFY(!reader->confirmLargeExtraction(previous));
+            QVERIFY(confirm->mapToScene({0, confirm->height()}).y() <= preview->height() + 1);
+            if (!attempt) {
+                if (const auto audit = qEnvironmentVariable("XDZIP_LARGE_AUDIT");
+                    !audit.isEmpty()) {
+                    QVERIFY(QDir().mkpath(audit));
+                    QTest::qWait(160);
+                    QVERIFY(visual_audit::save(
+                        preview, audit, QStringLiteral("capacity-") + QTest::currentDataTag()));
+                }
+                previous = token;
+                preview->close();
+                QVERIFY(!reader->confirmLargeExtraction(token));
+            } else {
+                QVERIFY(QMetaObject::invokeMethod(confirm, "click"));
+                QVERIFY(!reader->confirmLargeExtraction(token));
+                QTRY_VERIFY(!reader->tasks().isEmpty() &&
+                            reader->tasks().first().toMap().value("terminal").toBool());
+                const auto task = reader->tasks().first().toMap();
+                QCOMPARE(task.value("status").toString(), "failed");
+                QCOMPARE(task.value("committedFiles").toString(), "0");
+                QCOMPARE(task.value("retryCount").toInt(), 0);
+                QVERIFY(!QFileInfo::exists(QDir(output).filePath("data.bin")));
+            }
+        }
+    }
     void outputPlanWindow_data() {
         QTest::addColumn<QString>("language");
         QTest::newRow("zh") << QStringLiteral("zh-CN");
