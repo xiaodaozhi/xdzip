@@ -189,6 +189,7 @@ OperationWindow {
                             spacing: Theme.passwordFieldGap
                             OperationField {
                                 id: password
+                                alignWithButton: true
                                 objectName: "extractionPassword"
                                 property string xdzipAccessiblePasswordLabel: qsTrId("password.label")
                                 Layout.fillWidth: true

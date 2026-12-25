@@ -249,6 +249,10 @@ QtObject {
     readonly property real mainDensity: 0.8
     // Converts legacy logical insets; never applies a rendering transform.
     function mainUnits(value: real): real { return value * mainDensity; }
+    // Round the density-adjusted base size before applying the accessibility scale.
+    function controlFontSize(size: real, density: real): real {
+        return Math.round(size / fontScale * density) * fontScale;
+    }
     readonly property int mainWindowWidth: 1024
     readonly property int mainWindowHeight: 622
     readonly property int mainMinimumWidth: 832

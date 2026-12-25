@@ -137,7 +137,11 @@ lines.extend([
 ])
 lines.append(f'    readonly property real mainDensity: {layout["main"]["density"]}')
 lines += ['    // Converts legacy logical insets; never applies a rendering transform.',
-          '    function mainUnits(value: real): real { return value * mainDensity; }']
+          '    function mainUnits(value: real): real { return value * mainDensity; }',
+          '    // Round the density-adjusted base size before applying the accessibility scale.',
+          '    function controlFontSize(size: real, density: real): real {',
+          '        return Math.round(size / fontScale * density) * fontScale;',
+          '    }']
 for name, value in zip(['mainWindowWidth', 'mainWindowHeight'], layout['main']['logical_window']):
     lines.append(f'    readonly property int {name}: {value}')
 for name, value in zip(['mainMinimumWidth', 'mainMinimumHeight'], layout['main']['minimum_window']):

@@ -7,6 +7,7 @@ ComboBox {
     id: root
     focusPolicy: Qt.StrongFocus
     property real density: 1
+    property alias alignWithButton: metrics.alignCapHeight
     property bool numericOnly: false
     property var optionFonts: []
     function optionFamily(index) { return root.editable ? Theme.userDataFontFamily : root.optionFonts[index] || ""; }
@@ -22,7 +23,7 @@ ComboBox {
     implicitHeight: Math.max(Theme.operationFieldHeight * density, fieldLineHeight + 16 * density)
     topPadding: 0
     bottomPadding: 0
-    font.pixelSize: Math.round(Theme.operationBodySize * density)
+    font.pixelSize: Theme.controlFontSize(Theme.operationBodySize, root.density)
     leftPadding: Theme.operationControlFieldTextInset
     rightPadding: Theme.operationControlSelectIndicatorSize + Theme.operationControlSelectIndicatorRightInset + Theme.operationControlSelectIndicatorTextGap
     OperationTextMetrics {
@@ -92,7 +93,7 @@ ComboBox {
         objectName: root.objectName + "Option-" + index
         required property int index
         width: choices.width
-        labelSize: Math.round(Theme.operationBodySize * root.density)
+        labelSize: root.font.pixelSize
         labelFamily: root.optionFamily(index)
         text: root.textAt(index)
         checkable: true

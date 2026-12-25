@@ -4,13 +4,14 @@ import QtQuick.Controls
 TextField {
     id: root
     property real density: 1
+    property alias alignWithButton: metrics.alignCapHeight
     property bool framed: true
     // Show the resolved destination while retaining an editable base directory.
     property string previewText: ""
     readonly property bool showPreview: !activeFocus && previewText.length > 0
         && (previewText !== text || previewMetrics.advanceWidth > previewMetrics.elideWidth)
     font.family: Theme.userDataFontFamily
-    font.pixelSize: Math.round(Theme.operationBodySize * density)
+    font.pixelSize: Theme.controlFontSize(Theme.operationBodySize, root.density)
     color: root.showPreview ? "transparent" : Theme.text
     placeholderTextColor: Theme.textSecondary
     selectionColor: Theme.accent

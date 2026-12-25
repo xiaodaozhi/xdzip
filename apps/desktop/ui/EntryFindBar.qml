@@ -45,6 +45,7 @@ FocusScope {
     }
 
     component FindField: OperationField {
+        alignWithButton: true
         implicitHeight: root.controlHeight
         font.pixelSize: Theme.mainToolbarSize
         leftPadding: 8

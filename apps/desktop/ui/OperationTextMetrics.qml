@@ -13,8 +13,12 @@ TextMetrics {
     property bool editing: false
     // Keep the caret on the same baseline while the user types.
     property real editingCenter: 0
+    property bool alignCapHeight: false
     function glyphCenter(): real {
-        const ink = UiFonts.visualTextBounds(elidedText, font, elideWidth, false);
+        // Measure the letter body in the actual fallback font. A descender
+        // in one value must not raise its baseline above the adjacent action.
+        const sample = alignCapHeight ? elidedText.toUpperCase() : elidedText;
+        const ink = UiFonts.visualTextBounds(sample, font, elideWidth, false);
         return ink.height > 0 ? ink.y + ink.height / 2 : lineHeight / 2;
     }
     onEditingChanged: if (editing) editingCenter = glyphCenter() / Math.max(1, lineHeight)

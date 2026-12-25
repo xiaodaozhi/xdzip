@@ -50,6 +50,7 @@ Rectangle {
         }
         OperationField {
             id: path
+            alignWithButton: true
             density: root.density
             framed: false
             previewText: DiskPaths.toNativeSeparators(root.previewText)

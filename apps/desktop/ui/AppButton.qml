@@ -16,7 +16,7 @@ Button {
     property real cornerRadius: Theme.controlRadius
     property string explanation: ""
     property real density: 1
-    readonly property real labelPixelSize: Math.round(root.labelSize / Theme.fontScale * root.density) * Theme.fontScale
+    readonly property real labelPixelSize: Theme.controlFontSize(root.labelSize, root.density)
     hoverEnabled: true
     implicitHeight: Math.max(root.baseHeight * density, contentItem.implicitHeight + root.verticalInset * 2 * density)
     implicitWidth: Math.max(root.minimumWidth, contentItem.implicitWidth + root.horizontalInset * 2 * density)
@@ -32,11 +32,23 @@ Button {
         text: root.explanation
     }
     contentItem: Text {
+        id: label
         text: root.text
         textFormat: Text.PlainText
         wrapMode: root.wrapLabel ? Text.Wrap : Text.NoWrap
         horizontalAlignment: Text.AlignHCenter
-        verticalAlignment: Text.AlignVCenter
+        verticalAlignment: lineCount === 1 ? Text.AlignTop : Text.AlignVCenter
+        OperationTextMetrics {
+            id: metrics
+            font: label.font
+            alignCapHeight: true
+            text: label.text
+            elide: Qt.ElideNone
+            elideWidth: Math.max(0, label.width)
+        }
+        transform: Translate {
+            y: label.lineCount === 1 ? metrics.topInset(label.height) : 0
+        }
         color: !root.enabled ? (root.primary ? Theme.accentDisabledText : Theme.textSecondary) : root.primary ? Theme.accentText : root.dangerous ? Theme.menuDanger : Theme.text
         font.pixelSize: root.labelPixelSize
     }

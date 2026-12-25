@@ -410,6 +410,7 @@ OperationWindow {
                                 }
                                 OperationSelect {
                                     id: presetChoice
+                                    alignWithButton: true
                                     visible: !root.converting
                                     objectName: "createPreset"
                                     Layout.fillWidth: true
@@ -437,6 +438,7 @@ OperationWindow {
                                 visible: root.managingPresets
                                 OperationField {
                                     id: presetName
+                                    alignWithButton: true
                                     objectName: "createPresetName"
                                     Layout.fillWidth: true
                                     Layout.minimumWidth: 0

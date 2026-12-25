@@ -33,6 +33,36 @@ Item {
             model: ["1024"]
         }
     }
+    RowLayout {
+        id: presets
+        y: 80
+        width: parent.width
+        Ui.OperationSelect {
+            id: preset
+            alignWithButton: true
+            Layout.preferredWidth: 230
+            density: Ui.Theme.operationCreateDensity
+            model: [qsTrId("create.preset")]
+            implicitHeight: Math.max(closeButton.implicitHeight,
+                fieldLineHeight + 2 * Ui.Theme.operationControlVerticalInset)
+        }
+        Ui.OperationButton {
+            id: closeButton
+            text: qsTrId("create.collapse")
+        }
+        Ui.OperationField {
+            id: presetName
+            alignWithButton: true
+            Layout.preferredWidth: 180
+            density: Ui.Theme.operationCreateDensity
+            text: "Project"
+            implicitHeight: preset.implicitHeight
+        }
+        Ui.OperationButton {
+            id: saveButton
+            text: qsTrId("create.savePreset")
+        }
+    }
     TestCase {
         name: "FieldAlignment"
         when: windowShown
@@ -40,6 +70,39 @@ Item {
             verify(AppSettings.applyDetails(AppSettings.savedTheme, AppSettings.savedTextScale,
                 language, AppSettings.savedDensity, AppSettings.recentEnabled,
                 AppSettings.trayEnabled, AppSettings.openMode));
+        }
+        function test_preset_actions_data() {
+            return test_alignment_data().filter(item => item.density === Ui.Theme.operationCreateDensity);
+        }
+        function test_preset_actions(data) {
+            const original = AppSettings.language;
+            try {
+                setLanguage(data.language);
+                Ui.Theme.fontScale = data.scale;
+                waitForPolish(presets);
+                for (const [field, button] of [[preset.contentItem, closeButton], [presetName, saveButton]]) {
+                    const label = button.contentItem;
+                    compare(field.font.pixelSize, label.font.pixelSize);
+                    const center = button.y + button.height / 2;
+                    if (data.language === "en-US") {
+                        tryVerify(() => Math.abs(field.mapToItem(presets, 0, field.baselineOffset).y
+                            - label.mapToItem(presets, 0, label.baselineOffset).y) <= 0.5, 500, label.text);
+                    }
+                    function inkY(item, origin) {
+                        const rect = UiFonts.visualTextBounds(item.text.charAt(0), item.font, item.width, false);
+                        return item.mapToItem(presets, 0, origin + rect.y + rect.height / 2).y;
+                    }
+                    tryVerify(() => {
+                        const valueY = inkY(field, field.cursorRectangle.y);
+                        const buttonY = inkY(label, 0);
+                        return Math.abs(buttonY - center) <= 0.5 && Math.abs(valueY - center) <= 0.5
+                            && Math.abs(valueY - buttonY) <= 0.5;
+                    }, 500, label.text);
+                }
+            } finally {
+                Ui.Theme.fontScale = 1;
+                setLanguage(original);
+            }
         }
         function test_long_selection_keeps_full_value() {
             const original = select.model;

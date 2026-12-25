@@ -919,6 +919,7 @@ Window {
                 }
                 OperationField {
                     id: lineInput
+                    alignWithButton: true
                     objectName: "editorLineNumber"
                     property bool invalid: false
                     visible: root.textTool === "line"
@@ -931,6 +932,7 @@ Window {
                 }
                 OperationSelect {
                     id: codec
+                    alignWithButton: true
                     objectName: "editorEncoding"
                     visible: root.selectingCodec
                     model: root.document.encodings()
