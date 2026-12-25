@@ -243,6 +243,13 @@
       "design": "design/hifi/screens/conflict.png",
       "design_reference_scope": "参考图仅为共享窗口基底，具体状态与交互以本登记和视觉规格为准，不视为专用状态图或验收证据。"
     },
+    "ArchiveAnalysisWindow": {
+      "parent": "OperationWindow",
+      "role": "operation",
+      "width": "Theme.operationAnalysisWidth",
+      "reason": "空间分析采用 648 逻辑像素宽度，给三项总览、矩形树图和双列数值留出空间。按屏幕可用高度限制滚动正文，保留固定操作底栏。路径单行中间省略。",
+      "design": "design/hifi/screens/archive-analysis-light.svg"
+    },
     "ArchiveCommentWindow": {
       "readonly_field_policy": "只读编辑区使用共享输入框的禁用和只读填充。",
       "parent": "OperationWindow",

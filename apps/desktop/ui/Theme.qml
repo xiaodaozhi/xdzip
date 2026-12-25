@@ -372,6 +372,7 @@ QtObject {
     readonly property int operationExtractWidth: 491
     readonly property int operationProgressWidth: 491
     readonly property int operationArchiveTestWidth: 491
+    readonly property int operationAnalysisWidth: 648
     readonly property int operationCreateWidth: 491
     readonly property int operationResultWidth: 491
     readonly property int operationConflictWidth: 491
@@ -507,6 +508,9 @@ QtObject {
     readonly property real operationControlGap: 10
     readonly property real operationExtractClientHeight: 866
     readonly property real operationProgressClientHeight: 612
+    readonly property real operationAnalysisClientHeight: 680
+    readonly property real operationAnalysisMapHeight: 172
+    readonly property real operationAnalysisRowHeight: 42
     readonly property real operationExtractNoteSize: 12 * fontScale
     readonly property real operationDestinationIndicatorSlotSize: 24 * fontScale
     readonly property real operationDestinationIndicatorSize: 16 * fontScale

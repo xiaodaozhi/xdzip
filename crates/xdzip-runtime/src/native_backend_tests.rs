@@ -434,6 +434,11 @@ fn seven_zip_solid_add_replace_move_and_cancel_preserve_transactions() {
     let original = std::fs::read(&path).unwrap();
     std::fs::write(f.0.join("new.txt"), b"new file").unwrap();
     let archive = Archive::open(&path, &Default::default()).unwrap();
+    let report: serde_json::Value =
+        serde_json::from_slice(&archive.analyze(&Default::default()).unwrap()).unwrap();
+    assert_eq!(report["total"]["unknown_packed"], 2);
+    assert!(report["total"]["packed_size"].is_null());
+    assert!(report["low_savings"].as_array().unwrap().is_empty());
     let options = updating::Options {
         inputs: vec![f.0.join("new.txt").to_string_lossy().into()],
         directory: String::new(),

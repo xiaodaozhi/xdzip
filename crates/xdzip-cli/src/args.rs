@@ -48,6 +48,7 @@ pub fn command(chinese: bool) -> Command {
         .arg(flag("non-interactive", "不询问输入 / Never prompt").global(true))
         .arg(value("language", "帮助语言 / Help language").value_parser(["zh-CN", "en-US"]).global(true))
         .subcommand(Command::new("version").about("查询版本与构建身份 / Version and build identity"))
+        .subcommand(Command::new("analyze").about("仅根据元数据分析空间占用 / Analyze space usage from metadata only").arg(archive()).arg(filename_encoding()).arg(pea_keyfile()).arg(flag("password-stdin", "从标准输入读取密码 / Read password from stdin")))
         .subcommand(Command::new("list").visible_alias("l").about("列举压缩包条目 / List physical archive entries").arg(archive()).arg(filename_encoding()).arg(pea_keyfile()).arg(flag("password-stdin", "从标准输入读取密码 / Read password from stdin"))
             .arg(Arg::new("offset").long("offset").value_parser(clap::value_parser!(u64).range(0..=1_000_000)).help("物理行偏移，从 0 开始 / Physical row offset, starting at 0"))
             .arg(Arg::new("limit").long("limit").value_parser(clap::value_parser!(u64).range(1..=4096)).help("分页条目数 1–4096 / Page size 1–4096")))

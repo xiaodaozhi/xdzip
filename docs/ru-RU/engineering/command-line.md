@@ -14,6 +14,7 @@ CLI — независимый хост Rust, который вызывает с
 xdzip --help
 xdzip version
 xdzip list archive.zip --json
+xdzip analyze archive.zip --json
 xdzip find archive.zip "ext:txt,md -draft" --in docs --limit 20 --json
 xdzip extract archive.zip docs/ -C output
 xdzip extract archive.zip --entry-id 3 -C output
@@ -60,6 +61,8 @@ xdzip gui archive.zip
 <a name="xdzip-archive-behavior"></a>
 
 ## Поведение архивов
+
+`analyze` использует только метаданные индекса обычных файлов. Поле JSON `data` совпадает с отчётом приложения. `ratio_percent` показывает размер после сжатия в процентах от исходного. Отсутствующие значения, неразделимые общие размеры и отношения с нулевым знаменателем представлены как `null`. Списки содержат до 20 файлов или групп. Для папок и типов сохраняется до 8192 меток и 4 МиБ на категорию. Остальные группы входят в `other`.
 
 `find` использует правила приложения. `--in` ограничивает папку, `--offset` и `--limit` задают страницу результатов. `id` различает одинаковые имена. `find` поддерживает шаблоны, а `extract` требует точные пути. [Поиск и быстрые фильтры](../user-guide/browse.md)
 

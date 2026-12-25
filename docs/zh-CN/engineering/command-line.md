@@ -14,6 +14,7 @@ CLI 是独立的 Rust 宿主，通过同一个 `xdzip-runtime` 服务调用格�
 xdzip --help
 xdzip version
 xdzip list archive.zip --json
+xdzip analyze archive.zip --json
 xdzip find archive.zip "ext:txt,md -draft" --in docs --limit 20 --json
 xdzip extract archive.zip docs/ -C output
 xdzip extract archive.zip --entry-id 3 -C output
@@ -58,6 +59,8 @@ xdzip gui archive.zip
 进度、错误和交互提示写入 stderr。JSON、非终端或 `--non-interactive` 禁止询问，缺少密码或冲突决定时取消等待中的任务，等待清理后返回 interaction_required。退出码为 0（成功或明确交接）、1（失败、部分完成或清理警告）、2（参数错误）、3（缺少交互、授权或安装条件）、130（已确认取消）。显式 skip 是已执行的策略，跳过数量仍单独报告。取消未被接纳且提交已完成时保留真实完成结果。
 
 ## 归档行为
+
+`analyze`只分析普通文件的索引元数据。JSON 的 `data` 与桌面导出报告一致。`ratio_percent` 是压缩大小占原始大小的百分比。缺失值、无法分摊的共享压缩大小和分母为零的压缩率均为 `null`。每项排行最多列出 20 个文件或分组。目录和类型各保留最多 8192 个不同的标签，标签总长度各限 4 MiB。超出限制或未上榜的分组计入 `other`。
 
 `find` 与桌面端共用搜索规则。`--in` 限定压缩包中的目录，`--offset` 和 `--limit` 对命中结果分页。重名时用 `id` 区分。`find` 支持通配符，`extract` 仍按精确路径选择。 [高级搜索与快速筛选](../user-guide/browse.md)
 

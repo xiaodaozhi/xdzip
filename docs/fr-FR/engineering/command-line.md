@@ -14,6 +14,7 @@ Après une création ou un ajout, `data.output` contient le chemin final de l’
 xdzip --help
 xdzip version
 xdzip list archive.zip --json
+xdzip analyze archive.zip --json
 xdzip find archive.zip "ext:txt,md -draft" --in docs --limit 20 --json
 xdzip extract archive.zip docs/ -C output
 xdzip extract archive.zip --entry-id 3 -C output
@@ -60,6 +61,8 @@ La progression, les erreurs et les demandes interactives sont envoyées à stder
 <a name="xdzip-archive-behavior"></a>
 
 ## Comportement des archives
+
+`analyze` analyse uniquement les métadonnées de l’index des fichiers ordinaires. Le champ JSON `data` correspond au rapport du bureau. `ratio_percent` exprime la taille compressée en pourcentage de la taille initiale. Les valeurs absentes, les tailles partagées non attribuables et les rapports à dénominateur nul valent `null`. Les classements affichent 20 éléments ou groupes au plus. Au-delà de 8192 libellés ou 4 MiB par catégorie, les autres dossiers et types sont regroupés dans `other`.
 
 `find` utilise les règles de l’application. `--in` délimite le dossier, `--offset` et `--limit` paginent les résultats. `id` distingue les doublons. `find` accepte les jokers et `extract` exige des chemins exacts. [Recherche et filtres rapides](../user-guide/browse.md)
 

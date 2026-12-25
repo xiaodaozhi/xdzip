@@ -49,3 +49,7 @@ Open an image in the built-in viewer. It follows natural filename order (2 befor
 ## View the archive comment
 
 Open a ZIP or RAR archive and choose **More / View archive comment** in the toolbar. You can select and copy the text. For a writable, ordinary ZIP, ZIP64 or ZIPX archive, edit the text and choose **Save**. Clear it and save to remove it. The limit is 65,535 bytes in UTF-8. Split, self-extracting, encrypted and large disk-indexed ZIPs, signed or derived packages, and RAR comments are read-only.
+
+## Space analysis
+
+Choose **More / Space analysis**. The treemap groups known original sizes by immediate parent folder or file extension. Select a tile to locate its largest file, or a row to select a specific file. Export the report as JSON. Low savings means a packed size of at least 90% of the original. Possible duplicates share a nonzero size and declared CRC32. Only two examples per group are shown. Compare their contents before removing anything.

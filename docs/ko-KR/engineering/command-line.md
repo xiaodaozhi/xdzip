@@ -14,6 +14,7 @@ CLI는 독립 Rust 호스트로, 같은 `xdzip-runtime`을 통해 형식과 안�
 xdzip --help
 xdzip version
 xdzip list archive.zip --json
+xdzip analyze archive.zip --json
 xdzip find archive.zip "ext:txt,md -draft" --in docs --limit 20 --json
 xdzip extract archive.zip docs/ -C output
 xdzip extract archive.zip --entry-id 3 -C output
@@ -60,6 +61,8 @@ WinZip AES 항목에서 method는 ZIP 헤더의 방식 ID이며 effective_method
 <a name="xdzip-archive-behavior"></a>
 
 ## 압축 파일 동작
+
+`analyze`은 일반 파일의 색인 메타데이터만 분석합니다. JSON `data`는 데스크톱에서 내보낸 보고서와 같습니다. `ratio_percent`는 원본 대비 압축 크기의 백분율입니다. 알 수 없는 값, 나눌 수 없는 공유 크기와 분모가 0인 비율은 `null`입니다. 순위는 최대 20개입니다. 폴더와 유형별로 최대 8192개 레이블과 총 4 MiB를 유지하고 나머지는 `other`로 합칩니다.
 
 `find`는 데스크톱과 같은 검색 규칙을 사용합니다. `--in`으로 폴더를, `--offset`과 `--limit`으로 결과 페이지를 지정합니다. 중복 이름은 `id`로 구분합니다. `find`는 와일드카드, `extract`는 정확한 경로를 사용합니다. [고급 검색과 빠른 필터](../user-guide/browse.md)
 

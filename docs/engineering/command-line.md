@@ -14,6 +14,7 @@ For a successful create or add, `data.output` is the final archive path, includi
 xdzip --help
 xdzip version
 xdzip list archive.zip --json
+xdzip analyze archive.zip --json
 xdzip find archive.zip "ext:txt,md -draft" --in docs --limit 20 --json
 xdzip extract archive.zip docs/ -C output
 xdzip extract archive.zip --entry-id 3 -C output
@@ -60,6 +61,8 @@ Progress, errors, and interactive prompts go to stderr. JSON, nonterminal, or `-
 <a id="归档行为"></a>
 
 ## Archive behavior
+
+`analyze` reads index metadata for regular files. The JSON `data` matches the desktop report. `ratio_percent` is packed size divided by original size as a percentage. Missing values, unattributable shared sizes and ratios with a zero denominator are `null`. Rankings show up to 20 entries or groups. Additional folders and types are combined under `other` (up to 8192 distinct labels and 4 MiB of labels per dimension).
 
 `find` uses the desktop search rules. `--in` restricts the folder. `--offset` and `--limit` page through matches. Use `id` to select a duplicate. Wildcards apply to `find`, while `extract` takes exact paths. [Search and filter entries](../user-guide/browse.md)
 

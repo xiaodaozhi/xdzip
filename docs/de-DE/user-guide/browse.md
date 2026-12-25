@@ -49,3 +49,7 @@ Wählen Sie unter **Einstellungen / Allgemein** das Öffnungsverhalten. Per Rech
 ## Archivkommentar anzeigen
 
 Öffnen Sie ein ZIP- oder RAR-Archiv und wählen Sie in der Symbolleiste **Mehr / Archivkommentar anzeigen**. Sie können den Text auswählen und kopieren. Bearbeiten Sie den Text bei einem gewöhnlichen, beschreibbaren ZIP-, ZIP64- oder ZIPX-Archiv und wählen Sie **Speichern**. Zum Löschen leeren Sie das Feld und speichern es. Die Grenze beträgt 65.535 Bytes in UTF-8. Geteilte, selbstentpackende, verschlüsselte und auf dem Datenträger indizierte ZIPs, signierte oder abgeleitete Pakete und RAR-Kommentare sind schreibgeschützt.
+
+## Speicheranalyse
+
+Wählen Sie **Mehr / Speicheranalyse**. Die Baumkarte zeigt bekannte Originalgrößen nach direktem Ordner oder Dateiendung. Eine Kachel führt zur größten Datei der Gruppe, eine Zeile zur jeweiligen Datei. Der Bericht lässt sich als JSON exportieren. Ab 90 % der Originalgröße gilt die Ersparnis als gering. Bei gleicher Größe über null und gleicher hinterlegter CRC32 erscheinen zwei Beispiele pro Gruppe als mögliche Duplikate. Vergleichen Sie vor dem Löschen die Inhalte.

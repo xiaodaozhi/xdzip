@@ -50,6 +50,7 @@ mod ffi {
         Move,
         RenameEntry,
         DeleteEntries,
+        Analyze,
         ArchiveComment,
         SaveArchiveComment,
         ReplaceEntryText,
@@ -238,6 +239,7 @@ mod ffi {
         TargetChecked,
         Inputs,
         ExportManifest,
+        Analysis,
         ArchiveComment,
     }
     struct ImagePage {
@@ -628,6 +630,9 @@ impl CommandClient {
             return admission(Err(Rejection::Invalid));
         };
         let value = match command.kind {
+            ffi::CommandKind::Analyze => Command::Analyze {
+                session: command.session,
+            },
             ffi::CommandKind::ArchiveComment => Command::ArchiveComment {
                 session: command.session,
             },
@@ -1059,6 +1064,10 @@ impl EventReceiver {
                 self.export_request = value.request;
                 self.export_rows = rows.into();
                 event.rows = self.export_batch();
+            }
+            service::Payload::Analysis(bytes) => {
+                event.kind = ffi::EventKind::Analysis;
+                event.content = bytes;
             }
             service::Payload::ArchiveComment(comment) => {
                 event.kind = ffi::EventKind::ArchiveComment;

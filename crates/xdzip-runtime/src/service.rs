@@ -21,6 +21,11 @@ const MAX_COMMAND_BYTES: usize = 8 * 1024 * 1024;
 
 /// Owned bounded commands. Source paths are user-selected inputs, never output authority.
 pub enum Command {
+    /// Aggregate physical metadata without opening member content.
+    Analyze {
+        /// Snapshot to inspect.
+        session: u64,
+    },
     /// Read the archive-wide comment for the current snapshot.
     ArchiveComment {
         /// Immutable source session.
@@ -317,7 +322,8 @@ pub enum Command {
 impl Command {
     fn navigation_session(&self) -> Option<u64> {
         match self {
-            Self::ArchiveComment { session, .. }
+            Self::Analyze { session }
+            | Self::ArchiveComment { session, .. }
             | Self::SaveArchiveComment { session, .. }
             | Self::ReplaceEntryText { session, .. }
             | Self::FreezeSelection { session, .. }
@@ -641,6 +647,8 @@ pub struct InputInfo {
 /// The sole payload event for one accepted request. Finished follows it exactly once.
 #[derive(Debug)]
 pub enum Payload {
+    /// Bounded UTF-8 JSON shared by desktop and CLI.
+    Analysis(Vec<u8>),
     /// Plain-text projection and edit capability for the current archive.
     ArchiveComment(crate::updating::comment::Comment),
     /// Complete authenticated preview. Its bounded bytes participate in mailbox backpressure.
@@ -733,6 +741,7 @@ impl Payload {
                 pages.capacity() * std::mem::size_of::<crate::catalog::ImagePage>()
                     + pages.iter().map(|page| page.path.capacity()).sum::<usize>()
             }
+            Self::Analysis(report) => report.capacity(),
             Self::ArchiveComment(comment) => comment.text.capacity(),
             Self::Preview(content) => {
                 content.bytes.capacity() + std::mem::size_of::<crate::preview::Content>()
@@ -938,6 +947,7 @@ fn start_worker(catalog_only: bool) -> std::io::Result<(Client, Receiver)> {
                     | Command::OpenWithPassword { .. }
                     | Command::OpenWithFilenameEncoding { .. }
                     | Command::Catalog { .. }
+                    | Command::Analyze { .. }
                     | Command::Check { .. }
                     | Command::CloseSession(_)
             )
@@ -1472,6 +1482,15 @@ fn execute(
     };
     let (session, directory, text, offset, sort, query, generation, revision, replace_navigation) =
         match command {
+            Command::Analyze { session } => {
+                return archive
+                    .as_ref()
+                    .filter(|a| a.key().session.get() == session)
+                    .ok_or("stale_session")?
+                    .analyze(control)
+                    .map(Payload::Analysis)
+                    .map_err(fail);
+            }
             Command::ArchiveComment { session } => {
                 let current = archive
                     .as_ref()

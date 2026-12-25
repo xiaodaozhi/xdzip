@@ -49,3 +49,7 @@ Ouvrez une image dans la visionneuse intégrée. L’ordre naturel (2 avant 10) 
 ## Afficher le commentaire de l’archive
 
 Ouvrez une archive ZIP ou RAR, puis choisissez **Plus / Voir le commentaire de l’archive** dans la barre d’outils. Vous pouvez sélectionner et copier le texte. Pour un ZIP, ZIP64 ou ZIPX ordinaire accessible en écriture, modifiez le texte puis choisissez **Enregistrer**. Videz le texte puis enregistrez pour supprimer le commentaire. La limite est de 65 535 octets en UTF-8. Les ZIP fractionnés, autoextractibles, chiffrés ou indexés sur disque, les paquets signés ou dérivés et les commentaires RAR sont en lecture seule.
+
+## Analyse de l’espace
+
+Choisissez **Plus / Analyse de l’espace**. La carte regroupe les tailles initiales connues par dossier parent direct ou par extension. Une tuile mène au plus gros fichier du groupe, une ligne au fichier indiqué. Exportez le rapport en JSON. Le gain est faible si la taille compressée atteint 90 % de la taille initiale. Une même taille non nulle et un même CRC32 déclaré indiquent des doublons possibles. Deux exemples par groupe sont affichés. Comparez les contenus avant toute suppression.

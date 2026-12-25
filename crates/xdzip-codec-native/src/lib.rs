@@ -397,7 +397,7 @@ impl NativeCodec {
                     let size_known = flags & 0x40 == 0;
                     if (cab && !raw)
                         || (raw && !matches!(self.format, Format::Cab | Format::Iso))
-                        || (!cab && flags & 0x20 != 0)
+                        || (!cab && self.format != Format::SevenZip && flags & 0x20 != 0)
                         || (flags & 0x80 != 0 && self.format != Format::Rar)
                         || (!size_known && (self.format != Format::Rar || size != 0))
                     {
@@ -436,6 +436,8 @@ impl NativeCodec {
                     }
                     rows.push(Entry {
                         details: xdzip_codec_api::EntryDetails {
+                            shared_packed_data: self.format == Format::SevenZip
+                                && flags & 0x20 != 0,
                             encryption: (!encryption.is_empty()).then_some(encryption),
                             crc,
                             attributes: (!attributes.is_empty()).then_some(attributes),

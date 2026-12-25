@@ -14,6 +14,7 @@ CLI は独立した Rust ホストで、同じ `xdzip-runtime` を通して形�
 xdzip --help
 xdzip version
 xdzip list archive.zip --json
+xdzip analyze archive.zip --json
 xdzip find archive.zip "ext:txt,md -draft" --in docs --limit 20 --json
 xdzip extract archive.zip docs/ -C output
 xdzip extract archive.zip --entry-id 3 -C output
@@ -60,6 +61,8 @@ WinZip AES 項目では method は ZIP ヘッダーの方式 ID、effective_meth
 <a name="xdzip-archive-behavior"></a>
 
 ## アーカイブの動作
+
+`analyze`は通常ファイルの索引メタデータのみを分析します。JSON の `data` はデスクトップ版の出力と同じです。`ratio_percent` は元サイズに対する圧縮後のサイズの割合です。不明な値、個別に割り当てられない共有サイズ、分母がゼロの比率は `null` です。各ランキングは上位 20 件までです。フォルダーと種類ごとに最大 8192 ラベル、合計 4 MiB まで保持し、残りは `other` にまとめます。
 
 `find` はデスクトップと同じ検索規則です。`--in` でフォルダー、`--offset` と `--limit` で結果ページを指定します。同名項目は `id` で区別します。`find` はワイルドカード、`extract` は正確なパスを使用します。 [詳細検索とクイックフィルター](../user-guide/browse.md)
 

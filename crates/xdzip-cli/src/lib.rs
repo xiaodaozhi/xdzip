@@ -440,7 +440,7 @@ fn execute(name: &str, matches: &ArgMatches, interactive: bool, chinese: bool) -
         interactive,
         chinese,
         password_stdin,
-        matches!(name, "list" | "test"),
+        matches!(name, "list" | "test" | "analyze"),
     )?;
     if let Some(path) = matches.try_get_one::<PathBuf>("keyfile").ok().flatten() {
         runtime.pea_keyfile = Some(extraction::PeaKeyfile::open(path)?);
@@ -463,6 +463,7 @@ fn execute(name: &str, matches: &ArgMatches, interactive: bool, chinese: bool) -
             matches.get_one::<u64>("offset").copied(),
             matches.get_one::<u64>("limit").copied(),
         ),
+        "analyze" => runtime.analyze(),
         "list" => runtime.list(
             matches.get_one::<u64>("offset").copied(),
             matches.get_one::<u64>("limit").copied(),

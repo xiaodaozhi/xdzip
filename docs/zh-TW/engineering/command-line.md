@@ -18,6 +18,7 @@ CLI 是獨立的 Rust 宿主，透過同一個 `xdzip-runtime` 服務呼叫格�
 xdzip --help
 xdzip version
 xdzip list archive.zip --json
+xdzip analyze archive.zip --json
 xdzip find archive.zip "ext:txt,md -draft" --in docs --limit 20 --json
 xdzip extract archive.zip docs/ -C output
 xdzip extract archive.zip --entry-id 3 -C output
@@ -64,6 +65,8 @@ xdzip gui archive.zip
 <a name="xdzip-归档行为"></a>
 
 ## 歸檔行為
+
+`analyze`僅分析一般檔案的索引中繼資料。JSON 的 `data` 與桌面版匯出的報告相同。`ratio_percent` 是壓縮後大小佔原始大小的百分比。缺少的值、無法分攤的共用壓縮大小及分母為零的壓縮率均為 `null`。各排行榜最多列出 20 個檔案或群組。目錄與類型各保留最多 8192 個標籤，標籤總長度各限 4 MiB。其餘群組併入 `other`。
 
 `find` 與桌面版共用搜尋規則。`--in` 限定資料夾，`--offset` 和 `--limit` 將結果分頁。同名時用 `id` 區分。`find` 支援萬用字元，`extract` 採用精確路徑。 [進階搜尋與快速篩選](../user-guide/browse.md)
 

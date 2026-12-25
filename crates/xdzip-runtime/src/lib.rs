@@ -3,6 +3,7 @@
 mod aescrypt_tests;
 #[cfg(test)]
 mod alz_tests;
+mod analysis;
 #[cfg(test)]
 mod arc_tests;
 #[cfg(test)]

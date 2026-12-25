@@ -16,10 +16,13 @@
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QGuiApplication>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QLocale>
 #include <QMimeDatabase>
 #include <QPointer>
 #include <QRegularExpression>
+#include <QSaveFile>
 #include <QScopeGuard>
 #include <QStandardPaths>
 #include <QTime>
@@ -1280,7 +1283,7 @@ void BrowserController::locateResult(int row, const QString &id) {
         return;
     const auto &path = m_model.rowAt(row)->path;
     const auto parent = path.left(path.lastIndexOf('/') + 1);
-    positionSearch({m_directoryPaths.value(parent), parent, {}, m_sort}, id.toULongLong());
+    positionSearch({m_directoryPaths.value(parent), parent, {}, m_sort}, id.toULongLong(), true);
 }
 
 void BrowserController::returnToResults() {
@@ -1288,7 +1291,70 @@ void BrowserController::returnToResults() {
         positionSearch(m_returnSearch->query, m_returnSearch->entry);
 }
 
-void BrowserController::positionSearch(const QueryState &criteria, quint64 entry) {
+bool BrowserController::requestAnalysis() {
+    if (!runtimeAvailable() || !m_ready || m_busy || m_closing || archiveMutationPending() ||
+        m_browsingDetached)
+        return false;
+    m_analysis.clear();
+    m_analysisSession = m_session;
+    xdzip::reader::Command command{};
+    command.kind = xdzip::reader::CommandKind::Analyze;
+    command.session = m_session.toULongLong();
+    submit(std::move(command));
+    return true;
+}
+
+void BrowserController::dismissAnalysis(const QString &session) {
+    if (m_analysisSession != session)
+        return;
+    m_analysis.clear();
+    m_analysisSession.clear();
+    if (m_result.kind == RequestKind::Analysis && m_busy)
+        cancel();
+}
+
+bool BrowserController::locateAnalysis(const QString &session, const QString &parent, int id) {
+    if (session != m_session || session != m_analysisSession || m_analysis.isEmpty() || !m_ready ||
+        m_busy || m_closing || m_browsingDetached || archiveMutationPending() || id < 1 ||
+        id > m_archiveTotal)
+        return false;
+    const auto path = m_directoryPaths.contains(parent) ? parent : QString{};
+    positionSearch({m_directoryPaths.value(path), path, {}, m_sort}, quint64(id));
+    return true;
+}
+
+bool BrowserController::writeAnalysisReport(const QString &session, const QString &path) const {
+    const QFileInfo target(path);
+    if (session != m_session || session != m_analysisSession || m_analysis.isEmpty() || !m_ready ||
+        m_closing || !target.isAbsolute() || target.isSymLink() ||
+        target.suffix().compare("json", Qt::CaseInsensitive) != 0 ||
+        target == QFileInfo(m_sourcePath))
+        return false;
+    // Keep the previous file intact if writing or committing the adjacent temporary fails.
+    QSaveFile file(path);
+    file.setDirectWriteFallback(false);
+    return file.open(QIODevice::WriteOnly) && file.write(m_analysis) == m_analysis.size() &&
+           file.commit();
+}
+
+bool BrowserController::exportAnalysis(const QString &session, QWindow *owner) {
+    if (session != m_session || m_analysisSession != session || m_analysis.isEmpty())
+        return false;
+    QFileDialog dialog;
+    dialog.setAcceptMode(QFileDialog::AcceptSave);
+    dialog.setFileMode(QFileDialog::AnyFile);
+    dialog.setWindowTitle(qtTrId("analysis.export"));
+    dialog.setNameFilter("JSON (*.json)");
+    dialog.setDefaultSuffix("json");
+    dialog.selectFile("analysis.json");
+    QPointer<BrowserController> guard(this);
+    if (!execOwnedFileDialog(dialog, owner) || dialog.selectedFiles().isEmpty())
+        return true;
+    return guard && guard->writeAnalysisReport(session, dialog.selectedFiles().constFirst());
+}
+
+void BrowserController::positionSearch(const QueryState &criteria, quint64 entry,
+                                       bool fromSearchResult) {
     if (!entry || !m_ready || m_busy || m_closing || m_browsingDetached ||
         archiveMutationPending() || m_generation == std::numeric_limits<quint64>::max())
         return;
@@ -1304,6 +1370,7 @@ void BrowserController::positionSearch(const QueryState &criteria, quint64 entry
     result.kind = RequestKind::Query;
     result.criteria = criteria;
     result.focusEntry = entry;
+    result.fromSearchResult = fromSearchResult;
     result.generation = command.generation;
     clearContentPreview();
     submitPrepared(std::move(command), std::move(result));
@@ -2489,6 +2556,8 @@ BrowserController::RequestKind BrowserController::requestKind(xdzip::reader::Com
         return RequestKind::EntryExport;
     case CommandKind::ArchiveComment:
         return RequestKind::ArchiveComment;
+    case CommandKind::Analyze:
+        return RequestKind::Analysis;
     case CommandKind::Check:
         return RequestKind::ArchiveCheck;
     case CommandKind::ExportManifest:
@@ -2706,6 +2775,10 @@ void BrowserController::attemptSubmission() {
         m_result.entryView.reset();
         if (m_result.entryDocument)
             m_result.entryDocument->taskFinished(m_result.entrySave, false, m_message);
+        if (m_result.kind == RequestKind::Analysis) {
+            m_result = {};
+            emit analysisLoaded({{"error", m_message}});
+        }
         if (m_result.kind == RequestKind::ArchiveComment) {
             m_result = {};
             emit archiveCommentLoaded({{"error", m_message}});
@@ -3172,6 +3245,24 @@ void BrowserController::finishRequest(const xdzip::reader::Event &event) {
     }
     if (!m_hasPayload && m_result.error.isEmpty())
         m_result.error = "runtime_unavailable";
+    if (m_result.kind == RequestKind::Analysis) {
+        const auto error = m_result.error;
+        QVariantMap report;
+        if (error == "source_changed" || error == "stale_session")
+            invalidateSnapshot();
+        if (m_analysisSession == m_session && m_result.taskSession == m_session.toULongLong() &&
+            error.isEmpty()) {
+            m_analysis = std::move(m_result.analysis);
+            report = QJsonDocument::fromJson(m_analysis).object().toVariantMap();
+        }
+        m_message = explain(error);
+        if (report.isEmpty())
+            report.insert("error", error.isEmpty() ? explain("stale_session") : m_message);
+        m_result = {};
+        emit changed();
+        emit analysisLoaded(report);
+        return;
+    }
     if (m_result.kind == RequestKind::ArchiveComment) {
         auto comment = std::move(m_result.report);
         const auto error = m_result.error;
@@ -3448,9 +3539,10 @@ void BrowserController::finishRequest(const xdzip::reader::Event &event) {
         if (m_result.replaceDirectories && m_result.kind == RequestKind::Open)
             emit archiveOpened(m_sourcePath);
         const int focusRow = m_result.focusRow;
-        if (focusRow >= 0 && m_result.criteria.search.isEmpty())
+        if (focusRow >= 0 && m_result.fromSearchResult)
             m_returnSearch = SavedResult{m_committedQuery, m_result.focusEntry};
-        else if (!m_result.criteria.search.isEmpty() || m_result.replaceDirectories)
+        else if (focusRow >= 0 || !m_result.criteria.search.isEmpty() ||
+                 m_result.replaceDirectories)
             m_returnSearch.reset();
         m_committedQuery = m_result.criteria;
         restoreQuery();
@@ -3592,6 +3684,10 @@ void BrowserController::receive(const xdzip::reader::Event &event) {
             } else
                 m_openAfterTasks.insert(event.task.id);
         }
+    } else if (event.kind == EventKind::Analysis && m_result.kind == RequestKind::Analysis) {
+        m_result.analysis = QByteArray(reinterpret_cast<const char *>(event.content.data()),
+                                       static_cast<qsizetype>(event.content.size()));
+        m_hasPayload = true;
     } else if (event.kind == EventKind::ArchiveComment &&
                m_result.kind == RequestKind::ArchiveComment) {
         m_result.report = {

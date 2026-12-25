@@ -339,6 +339,110 @@ impl Runtime {
         response.summary = json!({"entries":entries.len()});
         Ok(response)
     }
+    pub fn analyze(&mut self) -> Result<Response> {
+        use std::fmt::Write;
+        let Some(Payload::Analysis(bytes)) = self
+            .call(Command::Analyze {
+                session: self.session,
+            })?
+            .pop()
+        else {
+            return Err("invalid_runtime_reply".into());
+        };
+        let data: Value =
+            serde_json::from_slice(&bytes).map_err(|_| Failure::new("invalid_runtime_reply"))?;
+        let tr = |zh: &'static str, en: &'static str| if self.chinese { zh } else { en };
+        let stats = |value: &Value| {
+            let number = |key: &str| value[key].as_u64().map_or("?".into(), |n| n.to_string());
+            let ratio = value["ratio_percent"]
+                .as_f64()
+                .map_or("?".into(), |n| format!("{n:.2}%"));
+            format!(
+                "{} {}   {} B   {} B   {}",
+                number("files"),
+                tr("个文件", "files"),
+                number("size"),
+                number("packed_size"),
+                ratio
+            )
+        };
+        let mut text = format!(
+            "{}   {}\n{}\n{}\n",
+            self.format,
+            stats(&data["total"]),
+            tr(
+                "原始大小、压缩大小、压缩率。问号表示未知或不适用。",
+                "Original bytes, packed bytes, packed/original. ? means unknown or undefined."
+            ),
+            tr(
+                "仅分析元数据。大小和 CRC32 相同的候选文件未经内容比对。",
+                "Metadata only. Compare file contents to confirm possible duplicates."
+            )
+        );
+        for (key, title) in [
+            ("directories", tr("目录", "Directories")),
+            ("types", tr("文件类型", "Types")),
+            ("largest", tr("最大文件", "Largest files")),
+            ("low_savings", tr("低收益文件", "Low savings")),
+        ] {
+            let _ = writeln!(text, "\n{title}");
+            for item in data[key].as_array().ok_or("invalid_runtime_reply")? {
+                let name = if item["other"] == true {
+                    tr("其他", "Other")
+                } else {
+                    item["name"]
+                        .as_str()
+                        .filter(|s| !s.is_empty())
+                        .unwrap_or_else(|| {
+                            if key == "types" {
+                                tr("无扩展名", "No extension")
+                            } else {
+                                tr("根目录", "Root")
+                            }
+                        })
+                };
+                let id = if matches!(key, "largest" | "low_savings") {
+                    format!("#{} ", item["id"])
+                } else {
+                    String::new()
+                };
+                let _ = writeln!(text, "  {id}{name}   {}", stats(item));
+            }
+        }
+        let _ = writeln!(
+            text,
+            "\n{}  {}",
+            tr("疑似重复组", "Possible duplicate groups"),
+            data["duplicate_groups"]
+        );
+        for group in data["duplicate_candidates"]
+            .as_array()
+            .ok_or("invalid_runtime_reply")?
+        {
+            let _ = writeln!(
+                text,
+                "  {} B   CRC32 {}   {} {}",
+                group["size"],
+                group["crc32"].as_str().unwrap_or_default(),
+                group["files"],
+                tr("个文件", "files")
+            );
+            for example in group["examples"]
+                .as_array()
+                .ok_or("invalid_runtime_reply")?
+            {
+                let _ = writeln!(
+                    text,
+                    "    #{} {}",
+                    example["id"],
+                    example["name"].as_str().unwrap_or_default()
+                );
+            }
+        }
+        let mut response = Response::success("analyze", data, text.trim_end().into());
+        response.summary = response.data["total"].clone();
+        Ok(response)
+    }
     pub fn list(&mut self, start: Option<u64>, page_limit: Option<u64>) -> Result<Response> {
         let mut rows = vec![];
         let mut text = String::new();

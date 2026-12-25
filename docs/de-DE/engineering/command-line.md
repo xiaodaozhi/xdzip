@@ -14,6 +14,7 @@ Bei erfolgreichem Erstellen oder Hinzufügen enthält `data.output` den endgült
 xdzip --help
 xdzip version
 xdzip list archive.zip --json
+xdzip analyze archive.zip --json
 xdzip find archive.zip "ext:txt,md -draft" --in docs --limit 20 --json
 xdzip extract archive.zip docs/ -C output
 xdzip extract archive.zip --entry-id 3 -C output
@@ -60,6 +61,8 @@ Fortschritt, Fehler und interaktive Fragen gehen an stderr. JSON-Aufrufe, Aufruf
 <a name="xdzip-archive-behavior"></a>
 
 ## Archivverhalten
+
+`analyze` wertet nur Indexmetadaten regulärer Dateien aus. `data` in JSON entspricht dem Desktopbericht. `ratio_percent` gibt die komprimierte Größe in Prozent der Originalgröße an. Fehlende Werte, nicht zuordenbare gemeinsame Größen und Quotienten mit Nenner null ergeben `null`. Ranglisten enthalten bis zu 20 Einträge oder Gruppen. Verzeichnisse und Typen sind auf je 8192 Bezeichnungen und 4 MiB beschränkt. Der Rest steht unter `other`.
 
 `find` verwendet die Regeln der Desktop-App. `--in` grenzt den Ordner ein, `--offset` und `--limit` blättern durch Treffer. Bei gleichen Namen hilft `id`. `find` erlaubt Platzhalter, `extract` erwartet genaue Pfade. [Suche und Schnellfilter](../user-guide/browse.md)
 

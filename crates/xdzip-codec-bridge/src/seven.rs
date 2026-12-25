@@ -230,7 +230,9 @@ pub(super) fn run(
             let flags = u8::from(row.directory)
                 | (u8::from(row.encrypted) << 1)
                 | (u8::from(row.link) << 2)
-                | (u8::from(row.warning) << 3);
+                | (u8::from(row.warning) << 3)
+                // Bit 5 is format-specific. 7z always emits UTF-8 names.
+                | (u8::from(row.details.shared_packed_data) << 5);
             let error = crate::emit_metadata(index as u64, flags, row, &row.raw_name);
             if error != 0 {
                 return Err(error);

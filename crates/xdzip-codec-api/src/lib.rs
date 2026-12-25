@@ -350,6 +350,7 @@ impl Entry {
     pub fn packed_size_known(&self) -> bool {
         let descriptor = self.format.descriptor();
         !(self.details.shared_packed_data
+            || self.format == Format::Cab
             || descriptor.container == "tar" && !descriptor.filters.is_empty()
             || self.format == Format::Deb && self.method != 0)
     }

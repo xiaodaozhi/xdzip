@@ -1206,6 +1206,15 @@ fn million_record_product_index_and_selected_safe_output() {
     assert_eq!(archive.len(), 1_000_000);
     assert!(archive.rows.is_empty());
     assert!(archive.index_disk_bytes() > 0);
+    let report: serde_json::Value =
+        serde_json::from_slice(&archive.analyze(&control).unwrap()).unwrap();
+    assert_eq!(report["records"], 1_000_000);
+    assert_eq!(report["total"]["files"], 1_000_000);
+    assert_eq!(report["total"]["size"], 0);
+    assert!(report["total"]["ratio_percent"].is_null());
+    assert_eq!(report["duplicate_groups"], 0);
+    assert_eq!(report["largest"].as_array().unwrap().len(), 20);
+    assert!(archive.rows.is_empty());
     let mut previous = 0;
     let mut updates = 0;
     let mut terminal = None;

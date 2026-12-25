@@ -18,6 +18,34 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def check_analysis(work, invoke, duplicate):
+    report = invoke('analyze', duplicate)['data']
+    assert report['metadata_only'] and report['total']['files'] == 4
+    assert [entry['id'] for entry in report['largest']] == [2, 4, 3, 5]
+    assert report['largest'][-1]['ratio_percent'] is None
+    assert not report['duplicate_candidates']
+
+    damaged = work / 'analysis.zip'
+    with zipfile.ZipFile(damaged, 'x') as archive:
+        archive.writestr('a/source.Txt', b'candidate')
+        archive.writestr('b/copy.txt', b'candidate')
+    with damaged.open('r+b') as stream:
+        stream.seek(30 + len('a/source.Txt'))
+        stream.write(b'X')
+    data = invoke('analyze', damaged)['data']
+    assert data['types'][0]['name'] == 'txt' and data['types'][0]['files'] == 2
+    assert data['total']['ratio_percent'] == 100 and len(data['low_savings']) == 2
+    assert data['duplicate_groups'] == 1
+    assert [e['id'] for e in data['duplicate_candidates'][0]['examples']] == [1, 2]
+    assert invoke('test', damaged, code=1)['error_code'] == 'integrity_error'
+
+    filtered = work / 'analysis.tar.gz'
+    with tarfile.open(filtered, 'x:gz') as archive:
+        archive.add(damaged, arcname='sample.zip')
+    shared = invoke('analyze', filtered)['data']
+    assert shared['total']['packed_size'] is None and not shared['low_savings']
+
+
 def check_zip_test_scope(work, invoke, duplicate):
     counts = invoke('test', duplicate)['summary']
     assert counts['physical_records'] == counts['verified_records'] == 5
@@ -747,6 +775,8 @@ def check(binary, worker, output, payload=None, install_fixture=False, default_w
         invoke('create',work/'literal.zip','--','--input.txt')
         assert invoke('list',work/'literal.zip')['data']['entries'][0]['path'] == '--input.txt'
         duplicate = ROOT/'tests/fixtures/zip/normal.zip'
+        check_analysis(work, invoke, duplicate)
+        record('metadata_analysis_physical_ids_shared_streams_and_candidates')
         check_zip_test_scope(work, invoke, duplicate)
         record('whole_zip_physical_scope_and_partial_check_counts')
         complete = invoke('list', duplicate)['data']['entries']

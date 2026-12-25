@@ -20167,6 +20167,108 @@ QtObject {
         QVERIFY(!controller.navigationLimited());
         QCOMPARE(tree->rowCount(), 0);
     }
+    void spaceAnalysis_data() {
+        archiveCommentWindowFlows_data();
+    }
+    void spaceAnalysis() {
+        QFETCH(QString, language);
+        QFETCH(QString, theme);
+        QFETCH(double, scale);
+        QTemporaryDir profile;
+        QVERIFY(profile.isValid());
+        test_environment::ScopedVariable config("XDZIP_SETTINGS_PATH",
+                                                profile.filePath("settings.ini"));
+        QVERIFY(config.valid());
+        const auto restore = qScopeGuard([] { initializeUiText("zh-CN"); });
+        QVERIFY(initializeUiText(language));
+        QQmlApplicationEngine engine;
+        engine.load(QUrl("qrc:/xdzip/ui/Browser.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        auto *reader = window->findChild<BrowserController *>();
+        auto *dialog = window->findChild<QQuickWindow *>("archiveAnalysisWindow");
+        auto *prefs = engine.singletonInstance<UiPreferences *>("Xdzip.Settings", "AppSettings");
+        QVERIFY(reader && dialog && prefs);
+        QVERIFY(
+            prefs->saveDetails(theme, scale, language, "standard", false, false, false, "tabs"));
+        const auto fixture = qEnvironmentVariable("XDZIP_ANALYSIS_FIXTURE");
+        reader->openPath(fixture.isEmpty() ? QStringLiteral(XDZIP_FIXTURES "/normal.zip")
+                                           : fixture);
+        QTRY_VERIFY_WITH_TIMEOUT(reader->ready() && !reader->busy(), 30000);
+        if (theme == "dark") {
+            reader->search("*.txt");
+            QTRY_VERIFY(!reader->busy() && reader->searchActive());
+        }
+        auto *menu = window->findChild<QObject *>("archiveMoreMenu");
+        auto *action = window->findChild<QQuickItem *>("toolbarAnalysis");
+        QVERIFY(menu && action);
+        QVERIFY(QMetaObject::invokeMethod(menu, "open"));
+        QTRY_VERIFY(menu->property("opened").toBool() && action->isVisible() &&
+                    action->isEnabled());
+        QCOMPARE(action->property("text").toString(), qtTrId("analysis.title"));
+        QSignalSpy reports(reader, &BrowserController::analysisLoaded);
+        QVERIFY(QMetaObject::invokeMethod(action, "triggered"));
+        QVERIFY(QMetaObject::invokeMethod(menu, "close"));
+        QTRY_COMPARE_WITH_TIMEOUT(reports.size(), 1, 30000);
+        const auto report = reports.first().first().toMap();
+        QVERIFY2(report.value("metadata_only").toBool(),
+                 qPrintable(report.value("error").toString()));
+        QTRY_VERIFY(dialog->isVisible() && dialog->property("ready").toBool());
+        QCOMPARE(dialog->property("clientWidth").toInt(), 648);
+        const auto session = dialog->property("session").toString();
+        const auto path = profile.filePath("space.json");
+        QVERIFY(!reader->writeAnalysisReport("stale", path));
+        QVERIFY(!QFile::exists(path));
+        QVERIFY(reader->writeAnalysisReport(session, path));
+        QFile saved(path);
+        QVERIFY(saved.open(QIODevice::ReadOnly));
+        QCOMPARE(QJsonDocument::fromJson(saved.readAll()).object().toVariantMap(), report);
+        auto *mode = findVisual(dialog->contentItem(), "analysisMode");
+        auto *close = findVisual(dialog->contentItem(), "analysisClose");
+        auto *exportButton = findVisual(dialog->contentItem(), "analysisExport");
+        QVERIFY(mode && close && exportButton);
+        QVERIFY(qAbs(close->height() - exportButton->height()) <= 1);
+        QTRY_VERIFY(findVisual(dialog->contentItem(), "analysisTile0"));
+        const auto captures = qEnvironmentVariable("XDZIP_ANALYSIS_AUDIT");
+        if (!captures.isEmpty() && language == "zh-CN" && theme == "light" && scale == 1.0) {
+            QVERIFY(QDir().mkpath(captures));
+            QVERIFY(reader->writeAnalysisReport(session, QDir(captures).filePath("report.json")));
+        }
+        for (int view : {0, 1, 3, 4, 2}) {
+            QVERIFY(mode->setProperty("currentIndex", view));
+            QTRY_COMPARE(mode->property("currentIndex").toInt(), view);
+            if (view < 2)
+                QTRY_VERIFY(findVisual(dialog->contentItem(), "analysisTile0"));
+            if (!captures.isEmpty() && (view == 0 || scale == 1.0)) {
+                QVERIFY(QDir().mkpath(captures));
+                QTest::qWait(160);
+                QVERIFY(visual_audit::save(
+                    dialog, captures,
+                    QString("analysis-%1-%2-%3-%4").arg(language, theme).arg(scale).arg(view)));
+            }
+        }
+        const bool tile = theme == "dark";
+        if (tile)
+            QVERIFY(mode->setProperty("currentIndex", 0));
+        const int index = !tile && fixture.isEmpty() ? 1 : 0;
+        const auto target =
+            tile ? QStringLiteral("analysisTile0") : QString("analysisEntry%1").arg(index);
+        QTRY_VERIFY(findVisual(dialog->contentItem(), target));
+        auto *first = findVisual(dialog->contentItem(), target);
+        const auto id = report.value(tile ? "directories" : "largest")
+                            .toList()
+                            .at(index)
+                            .toMap()
+                            .value("id")
+                            .toString();
+        QVERIFY(!reader->locateAnalysis("stale", {}, id.toInt()));
+        QVERIFY(QMetaObject::invokeMethod(first, "click"));
+        QTRY_VERIFY(!dialog->isVisible() && !reader->busy());
+        QTRY_COMPARE(static_cast<ArchiveTableModel *>(reader->entries())->selectedIds(),
+                     QStringList{id});
+        QVERIFY(!reader->canReturnToResults());
+        QVERIFY(!reader->writeAnalysisReport(session, path));
+    }
     void archiveCommentWindowFlows_data() {
         QTest::addColumn<QString>("language");
         QTest::addColumn<QString>("theme");

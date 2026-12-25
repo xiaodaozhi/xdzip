@@ -218,6 +218,7 @@
       "extract": 491,
       "progress": 491,
       "archive-test": 491,
+      "analysis": 648,
       "create": 491,
       "result": 491,
       "conflict": 491
@@ -252,6 +253,9 @@
       "controlGap": 10,
       "extractClientHeight": 866,
       "progressClientHeight": 612,
+      "analysisClientHeight": 680,
+      "analysisMapHeight": 172,
+      "analysisRowHeight": 42,
       "extractNoteSize": 12,
       "destinationIndicatorSlotSize": 24,
       "destinationIndicatorSize": 16,

@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="648" height="680" viewBox="0 0 648 680">
+  <title>空间分析，浅色，标准字号</title>
+  <rect width="648" height="680" rx="8" fill="white"/>
+  <g font-family="Noto Sans SC, sans-serif" font-size="14" fill="#141827">
+    <text x="24" y="36" font-weight="600" font-size="18">project.7z</text>
+    <text x="624" y="36" text-anchor="end" fill="#626b86">246 个文件</text>
+    <rect x="24" y="56" width="600" height="76" rx="6" fill="#f4f6fa"/>
+    <path d="M224 72v44M424 72v44" stroke="#dfe5ef"/>
+    <g fill="#626b86" font-size="13"><text x="40" y="82">原始大小</text><text x="240" y="82">压缩大小</text><text x="440" y="82">压缩率</text></g>
+    <g font-size="20" font-weight="600"><text x="40" y="111">400 MiB</text><text x="240" y="111">240 MiB</text><text x="440" y="111">60%</text></g>
+    <rect x="24" y="148" width="210" height="36" rx="4" stroke="#dce2ec" fill="white"/>
+    <text x="37" y="171">按目录</text><path d="M210 164l5 5 5-5" fill="none" stroke="#626b86"/>
+    <text x="624" y="171" text-anchor="end" fill="#626b86">按原始大小绘制</text>
+    <rect x="24" y="200" width="298" height="172" rx="5" fill="#e1ebff"/>
+    <rect x="326" y="200" width="298" height="84" rx="5" fill="#d9f3ef"/>
+    <rect x="326" y="288" width="178" height="84" rx="5" fill="#ede5ff"/>
+    <rect x="508" y="288" width="116" height="84" rx="5" fill="#fce9d2"/>
+    <g font-weight="600"><text x="38" y="280">photos</text><text x="340" y="237">docs</text><text x="340" y="324">video</text><text x="522" y="324">src</text></g>
+    <g fill="#626b86"><text x="38" y="302">50%</text><text x="340" y="259">25%</text><text x="340" y="346">15%</text><text x="522" y="346">10%</text></g>
+    <g fill="#626b86" font-size="13"><text x="24" y="405">目录</text><text x="502" y="405" text-anchor="end">原始大小</text><text x="592" y="405" text-anchor="end">压缩率</text></g>
+    <path d="M24 418h600M24 460h600M24 502h600M24 544h600M24 586h600M0 616h648" stroke="#e3e7ef"/>
+    <g transform="translate(24 444)"><rect y="-10" width="10" height="10" rx="2" fill="#427bde"/><text x="22">photos</text><text x="478" text-anchor="end">200 MiB</text><text x="568" text-anchor="end">60%</text><path d="M588 -10l5 5-5 5" stroke="#626b86" fill="none"/></g>
+    <g transform="translate(24 486)"><rect y="-10" width="10" height="10" rx="2" fill="#298f85"/><text x="22">docs</text><text x="478" text-anchor="end">100 MiB</text><text x="568" text-anchor="end">60%</text><path d="M588 -10l5 5-5 5" stroke="#626b86" fill="none"/></g>
+    <g transform="translate(24 528)"><rect y="-10" width="10" height="10" rx="2" fill="#9570d1"/><text x="22">video</text><text x="478" text-anchor="end">60 MiB</text><text x="568" text-anchor="end">60%</text><path d="M588 -10l5 5-5 5" stroke="#626b86" fill="none"/></g>
+    <g transform="translate(24 570)"><rect y="-10" width="10" height="10" rx="2" fill="#c58c42"/><text x="22">src</text><text x="478" text-anchor="end">40 MiB</text><text x="568" text-anchor="end">60%</text><path d="M588 -10l5 5-5 5" stroke="#626b86" fill="none"/></g>
+    <rect x="416" y="631" width="96" height="34" rx="4" stroke="#dce2ec" fill="#fafbfd"/>
+    <rect x="524" y="631" width="100" height="34" rx="4" fill="#1956ff"/>
+    <text text-anchor="middle" x="464" y="653">导出报告</text><text text-anchor="middle" x="574" y="653" fill="white">关闭</text>
+  </g>
+</svg>

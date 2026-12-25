@@ -46,6 +46,7 @@ Rectangle {
     signal detailsRequested
     signal settingsRequested
     signal archiveCommentRequested
+    signal analysisRequested
     signal convertRequested(bool batch)
     property bool canConvertBatch: false
     property bool archiveCommentSupported: false
@@ -269,6 +270,12 @@ Rectangle {
                         commandVisible: root.canConvertBatch
                         enabled: root.canTest
                         onTriggered: root.convertRequested(true)
+                    }
+                    CommandMenuItem {
+                        objectName: "toolbarAnalysis"
+                        text: qsTrId("analysis.title")
+                        enabled: root.canTest
+                        onTriggered: root.analysisRequested()
                     }
                     CommandMenuItem {
                         objectName: "toolbarArchiveComment"

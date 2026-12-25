@@ -175,6 +175,9 @@ pub(crate) fn parse<'a>(
             || xdzip_domain::path::extraction_components(name.as_bytes(), directory).is_none();
         index.rows.push(Entry {
             details: xdzip_codec_api::EntryDetails {
+                shared_packed_data: data
+                    .as_ref()
+                    .is_some_and(|r| index.streams.folders[r.folder].substreams.len() > 1),
                 encryption: encrypted.then(|| "AES-256".to_owned()),
                 crc: data
                     .as_ref()

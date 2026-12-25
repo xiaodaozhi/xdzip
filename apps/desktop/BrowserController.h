@@ -292,6 +292,11 @@ class BrowserController : public QObject {
     }
     Q_INVOKABLE bool canLocateResult(int row) const;
     Q_INVOKABLE void locateResult(int row, const QString &id);
+    Q_INVOKABLE bool requestAnalysis();
+    Q_INVOKABLE void dismissAnalysis(const QString &session);
+    Q_INVOKABLE bool locateAnalysis(const QString &session, const QString &parent, int id);
+    Q_INVOKABLE bool exportAnalysis(const QString &session, QWindow *owner);
+    bool writeAnalysisReport(const QString &session, const QString &path) const;
     Q_INVOKABLE void returnToResults();
     Q_INVOKABLE void extractMatches();
     bool searchActive() const {
@@ -496,6 +501,7 @@ class BrowserController : public QObject {
     void creationStarted(const QString &task);
     void updateStarted(const QString &task);
     void archiveCommentLoaded(const QVariantMap &comment);
+    void analysisLoaded(const QVariantMap &report);
     void archiveCommentSaveChanged(const QVariantMap &task);
     void entryViewOpening(EntryViewDocument *document);
     void entryViewReady(EntryViewDocument *document);
@@ -537,6 +543,7 @@ class BrowserController : public QObject {
         Creation,
         ArchiveEdit,
         ArchiveComment,
+        Analysis,
         ArchiveCheck,
         EntryExport,
         ExportManifest,
@@ -610,6 +617,7 @@ class BrowserController : public QObject {
         quint64 leftovers = 0;
         QString targetIdentity;
         QVariantMap report;
+        QByteArray analysis;
         QList<BrowserRow> rows;
         QList<DirectoryRow> directories;
         bool replaceDirectories = false;
@@ -622,6 +630,7 @@ class BrowserController : public QObject {
         QString session;
         QueryState criteria;
         quint64 focusEntry = 0;
+        bool fromSearchResult = false;
         int focusRow = -1;
         quint64 query = 0, generation = 0, revision = 0;
         int total = 0;
@@ -652,7 +661,9 @@ class BrowserController : public QObject {
         quint64 entry;
     };
     std::optional<SavedResult> m_returnSearch;
-    void positionSearch(const QueryState &criteria, quint64 entry);
+    QByteArray m_analysis;
+    QString m_analysisSession;
+    void positionSearch(const QueryState &criteria, quint64 entry, bool fromSearchResult = false);
     void restoreQuery();
     void fetchPage(int offset);
     void prepareExtractionIntent(bool all, const QStringList &selectors,

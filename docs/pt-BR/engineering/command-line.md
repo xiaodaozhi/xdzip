@@ -14,6 +14,7 @@ Ao criar um arquivo ou adicionar entradas com sucesso, `data.output` contém o c
 xdzip --help
 xdzip version
 xdzip list archive.zip --json
+xdzip analyze archive.zip --json
 xdzip find archive.zip "ext:txt,md -draft" --in docs --limit 20 --json
 xdzip extract archive.zip docs/ -C output
 xdzip extract archive.zip --entry-id 3 -C output
@@ -60,6 +61,8 @@ Progresso, erros e solicitações interativas vão para stderr. Chamadas JSON, s
 <a name="xdzip-archive-behavior"></a>
 
 ## Comportamento dos arquivos compactados
+
+`analyze` analisa apenas metadados do índice de arquivos comuns. O campo JSON `data` corresponde ao relatório do aplicativo. `ratio_percent` indica o tamanho compactado como porcentagem do original. Valores ausentes, tamanhos compartilhados não atribuíveis e proporções com denominador zero são `null`. As listas exibem até 20 arquivos ou grupos. São mantidos até 8192 rótulos e 4 MiB por categoria. As demais pastas e tipos são agrupados em `other`.
 
 `find` usa as regras do aplicativo. `--in` restringe a pasta e `--offset` e `--limit` paginam os resultados. `id` distingue nomes repetidos. `find` aceita curingas e `extract` requer caminhos exatos. [Busca e filtros rápidos](../user-guide/browse.md)
 

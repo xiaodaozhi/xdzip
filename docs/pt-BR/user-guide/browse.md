@@ -49,3 +49,7 @@ Abra uma imagem no visualizador integrado. A ordem natural (2 antes de 10) vale 
 ## Ver o comentário do arquivo
 
 Abra um arquivo ZIP ou RAR e escolha **Mais / Ver comentário do arquivo** na barra de ferramentas. Você pode selecionar e copiar o texto. Em um ZIP, ZIP64 ou ZIPX comum que permita gravação, edite o texto e escolha **Salvar**. Para excluir o comentário, apague o texto e salve. O limite é de 65.535 bytes em UTF-8. ZIPs divididos, autoextraíveis, criptografados ou com índice em disco, pacotes assinados ou derivados e comentários de RAR são somente leitura.
+
+## Análise de espaço
+
+Escolha **Mais / Análise de espaço**. O mapa agrupa os tamanhos originais conhecidos por pasta imediata ou extensão. Selecione um bloco para localizar o maior arquivo do grupo ou uma linha para selecionar um arquivo. Exporte o relatório em JSON. A economia é baixa quando o tamanho compactado atinge 90% do original. O mesmo tamanho diferente de zero e o mesmo CRC32 declarado indicam possíveis duplicatas. São exibidos dois exemplos por grupo. Compare o conteúdo antes de excluir.
