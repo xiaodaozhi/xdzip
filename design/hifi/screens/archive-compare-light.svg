@@ -2,26 +2,48 @@
   <title>对比文件，浅色主题，标准字号</title>
   <rect width="720" height="620" fill="#fff"/>
   <g font-family="Microsoft YaHei UI, sans-serif" font-size="14" fill="#17223b">
-    <rect x="24" y="24" width="672" height="76" fill="#f4f6fa" rx="7"/>
-    <g fill="#627089"><text x="40" y="52">基准</text><text x="40" y="82">当前</text></g>
-    <text x="120" y="52">project-1.0.zip</text><text x="120" y="82">project-1.1.zip</text>
-    <rect x="24" y="120" width="176" height="34" rx="5" fill="#fff" stroke="#dce2ec"/>
-    <text x="36" y="142">全部文件 (6)</text><path d="M178 135l5 5 5-5" fill="none" stroke="#17223b"/>
-    <text x="216" y="142" fill="#627089">已核对文件内容</text>
-    <rect x="578" y="120" width="118" height="34" rx="5" fill="#fff" stroke="#dce2ec"/>
-    <text x="637" y="142" text-anchor="middle">快速比较</text>
-    <g fill="#627089" font-size="13"><text x="32" y="186">状态</text><text x="142" y="186">文件</text><text x="526" y="186">基准</text><text x="660" y="186">当前</text></g>
-    <path stroke="#e4e9ef" d="M24 200h672M24 242h672M24 284h672M24 326h672M24 368h672M0 556h720"/>
-    <rect x="24" y="243" width="672" height="40" rx="4" fill="#edf3fe"/>
-    <text x="32" y="226" fill="#008060">新增</text><text x="142" y="226">data/2026.csv</text>
-    <text x="32" y="268" fill="#b66308">变化</text><text x="142" y="268">docs/README.txt</text>
-    <text x="32" y="310" fill="#c24444">删除</text><text x="142" y="310">images/old.png</text>
-    <text x="32" y="352" fill="#627089">相同</text><text x="142" y="352">src/main.cpp</text>
-    <g text-anchor="end"><text x="688" y="226">4.7 KiB</text><text x="554" y="268">82 B</text><text x="688" y="268">98 B</text><text x="554" y="310">14 KiB</text><text x="554" y="352">192 B</text><text x="688" y="352">192 B</text></g>
-    <text x="24" y="412">文本差异</text>
-    <rect x="24" y="428" width="672" height="30" rx="3" fill="#fceeee"/>
-    <rect x="24" y="460" width="672" height="30" rx="3" fill="#e6f6ef"/>
-    <text x="38" y="448" fill="#983232">-1　　 version 1.0</text><text x="38" y="480" fill="#146b47">+1　　 version 1.1</text>
+    <rect x="24" y="24" width="672" height="70" fill="#f4f6fa" rx="6"/>
+    <g fill="#626b86"><text x="38" y="50">基准</text><text x="38" y="77">当前</text></g>
+    <text x="82" y="50">project-1.0.zip</text><text x="82" y="77">project-1.1.zip</text>
+    <rect x="24" y="106" width="180" height="33" rx="5" fill="#fff" stroke="#dce2ec"/>
+    <text x="32" y="128">全部文件 (10)</text><path d="M184 120l5 5 5-5" fill="none" stroke="#17223b"/>
+    <text x="216" y="128" fill="#626b86">按内容比对</text>
+    <rect x="620" y="106" width="76" height="33" rx="5" fill="#fff" stroke="#dce2ec"/>
+    <text x="658" y="128" text-anchor="middle">快速比较</text>
+    <g font-size="13" fill="#141827">
+      <path d="M24 183v-26q0-6 6-6h660q6 0 6 6v26Z" fill="#f4f6fa"/>
+      <rect x="24.5" y="151.5" width="671" height="208" rx="6" fill="none" stroke="#dfe5ef"/>
+      <path stroke="#dfe5ef" d="M25 182.5h670"/>
+      <g fill="#626b86" font-weight="600">
+        <text x="36" y="172">状态</text><text x="156" y="172">文件</text>
+        <text x="578" y="172" text-anchor="end">基准</text><text x="680" y="172" text-anchor="end">当前</text>
+      </g>
+      <path stroke="#e3e7ef" d="M36 229.5h644"/>
+      <rect x="28" y="271.5" width="664" height="42.25" rx="5" fill="#e7edff"/>
+      <text x="36" y="213" fill="#626b86">相同</text><text x="156" y="213">LICENSE</text>
+      <text x="36" y="255" fill="#087355">新增</text><text x="156" y="255">data/report.csv</text>
+      <text x="36" y="297" fill="#b86900">变化</text><text x="156" y="297">docs/README.txt</text>
+      <text x="36" y="340" fill="#b93848">删除</text><text x="156" y="340">docs/history.txt</text>
+      <g text-anchor="end">
+        <text x="578" y="213">90 B</text><text x="680" y="213">90 B</text>
+        <text x="680" y="255">1.7 KiB</text>
+        <text x="578" y="297">60 B</text><text x="680" y="297">61 B</text>
+        <text x="578" y="340">68 B</text>
+      </g>
+    </g>
+    <g font-size="13" fill="#141827">
+      <path d="M24 404v-26q0-6 6-6h660q6 0 6 6v26Z" fill="#f4f6fa"/>
+      <rect x="24.5" y="372.5" width="671" height="159" rx="6" fill="none" stroke="#dfe5ef"/>
+      <path stroke="#dfe5ef" d="M25 403.5h670"/>
+      <text x="36" y="393" fill="#626b86" font-weight="600">文本差异</text>
+      <path d="M28 468v-55q0-5 5-5h654q5 0 5 5v55Z" fill="#fceeee"/>
+      <path d="M28 468v55q0 5 5 5h654q5 0 5-5v-55Z" fill="#e6f6ef"/>
+      <g fill="#b93848"><text x="36" y="428">-2</text><text x="36" y="458">-3</text></g>
+      <g fill="#087355"><text x="36" y="488">+2</text><text x="36" y="518">+3</text></g>
+      <text x="113" y="428">version = 1.0</text><text x="113" y="458">theme = dark</text>
+      <text x="113" y="488">version = 1.1</text><text x="113" y="518">theme = light</text>
+    </g>
+    <path stroke="#e4e9ef" d="M0 556h720"/>
     <rect x="433" y="571" width="155" height="34" rx="5" fill="#fff" stroke="#dce2ec"/>
     <text x="510" y="593" text-anchor="middle">提取新增和变化文件</text>
     <rect x="600" y="571" width="96" height="34" rx="5" fill="#165aff"/><text x="648" y="593" text-anchor="middle" fill="white">关闭</text>

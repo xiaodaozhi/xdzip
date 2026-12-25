@@ -124,6 +124,52 @@ OperationWindow {
         fontSizeMode: Text.HorizontalFit
         minimumPixelSize: 11
     }
+    component ComparePanel: Control {
+        id: panel
+        property alias headings: heading.data
+        property bool compact: false
+        readonly property real headingHeight: Math.max(root.rowHeight - Theme.operationResultCardGap,
+                                                       Theme.operationResultBodySize + Theme.operationCardInset)
+        readonly property real startInset: Theme.operationResultCardInset
+        readonly property real endInset: Theme.operationCardInset
+        readonly property real bodyStartInset: startInset - leftPadding
+        readonly property real bodyEndInset: endInset - rightPadding
+        Layout.fillWidth: true
+        Layout.minimumHeight: 0
+        padding: Theme.operationControlVerticalInset
+        topPadding: headingHeight + bottomPadding
+        bottomPadding: compact ? 0 : padding
+        background: Item {
+            Rectangle {
+                width: parent.width
+                height: panel.headingHeight
+                color: Theme.operationCard
+                radius: Theme.operationResultCardRadius
+                bottomLeftRadius: panel.compact ? radius : 0
+                bottomRightRadius: bottomLeftRadius
+                Rectangle {
+                    visible: !panel.compact
+                    anchors.bottom: parent.bottom
+                    width: parent.width
+                    height: 1
+                    color: Theme.operationCardBorder
+                }
+            }
+            RowLayout {
+                id: heading
+                x: panel.startInset
+                width: parent.width - panel.startInset - panel.endInset
+                height: panel.headingHeight
+                spacing: Theme.operationResultCardGap
+            }
+            Rectangle {
+                anchors.fill: parent
+                radius: Theme.operationResultCardRadius
+                color: "transparent"
+                border.color: Theme.operationCardBorder
+            }
+        }
+    }
     ColumnLayout {
         anchors.fill: parent
         spacing: 0
@@ -192,28 +238,18 @@ OperationWindow {
                 verticalAlignment: Text.AlignVCenter
                 horizontalAlignment: Text.AlignHCenter
             }
-            ColumnLayout {
+            ComparePanel {
+                id: filesPanel
+                objectName: "compareFilesPanel"
                 visible: root.ready && root.rows.length > 0
-                Layout.fillWidth: true
                 Layout.fillHeight: true
-                Layout.minimumHeight: 0
-                spacing: 0
-                RowLayout {
-                    Layout.fillWidth: true
-                    Layout.leftMargin: 10
-                    Layout.rightMargin: 16
-                    Layout.preferredHeight: root.rowHeight - 6
-                    spacing: 10
-                    LabelText { Layout.preferredWidth: root.statusWidth; text: qsTrId("compare.status") }
-                    LabelText { Layout.fillWidth: true; text: qsTrId("analysis.file") }
-                    NumberLabel { text: qsTrId("compare.old") }
-                    NumberLabel { text: qsTrId("compare.new") }
-                }
-                ScrollView {
-                    id: listScroll
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    Layout.minimumHeight: 0
+                headings: [
+                    LabelText { Layout.preferredWidth: root.statusWidth; text: qsTrId("compare.status"); font.weight: Font.DemiBold },
+                    LabelText { Layout.fillWidth: true; text: qsTrId("analysis.file"); font.weight: Font.DemiBold },
+                    NumberLabel { text: qsTrId("compare.old"); font.weight: Font.DemiBold },
+                    NumberLabel { text: qsTrId("compare.new"); font.weight: Font.DemiBold }
+                ]
+                contentItem: ScrollView {
                     clip: true
                     ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
                     ListView {
@@ -237,8 +273,8 @@ OperationWindow {
                             objectName: "compareEntry" + index
                             width: list.width
                             height: list.itemHeight
-                            leftPadding: 10
-                            rightPadding: 16
+                            leftPadding: filesPanel.bodyStartInset
+                            rightPadding: filesPanel.bodyEndInset
                             topPadding: 0
                             bottomPadding: 0
                             readonly property string status: modelData.status
@@ -251,11 +287,17 @@ OperationWindow {
                             }
                             background: Rectangle {
                                 color: entry.ListView.isCurrentItem ? Theme.selection : entry.hovered ? Theme.controlHover : "transparent"
-                                radius: 4
-                                Rectangle { width: parent.width; height: 1; color: Theme.border }
+                                radius: Theme.operationControlRadius
+                                Rectangle {
+                                    visible: entry.index > 0 && !entry.ListView.isCurrentItem && entry.index !== list.currentIndex + 1
+                                    x: entry.leftPadding
+                                    width: parent.width - x - entry.rightPadding
+                                    height: 1
+                                    color: Theme.border
+                                }
                             }
                             contentItem: RowLayout {
-                                spacing: 10
+                                spacing: Theme.operationResultCardGap
                                 LabelText {
                                     Layout.preferredWidth: root.statusWidth
                                     fontSizeMode: Text.HorizontalFit
@@ -271,50 +313,60 @@ OperationWindow {
                     }
                 }
             }
-            LabelText {
-                Layout.fillWidth: true
+            ComparePanel {
+                id: detailsPanel
+                objectName: "compareDetailsPanel"
                 visible: root.ready && !!root.selected.status
-                text: root.lines.length ? qsTrId("compare.lines") : root.selected.status === "failed"
-                    ? qsTrId("compare.failed") + " (" + root.selected.reason + ")"
-                    : root.selected.reason === "time" ? qsTrId("compare.time")
-                    : root.selected.reason === "crc" ? qsTrId("compare.crc")
-                    : root.selected.reason === "size" ? qsTrId("compare.size")
-                    : root.selected.status === "unverified" ? qsTrId("compare.hint")
-                    : root.selected.status === "changed" ? qsTrId("compare.binary")
-                    : root.labels[root.keys.indexOf(root.selected.status)] || ""
-            }
-            ListView {
-                id: changes
-                objectName: "compareText"
-                Layout.fillWidth: true
-                readonly property real lineHeight: Math.ceil(Theme.operationResultBodySize * 1.5) + 10
-                Layout.preferredHeight: lineHeight * Math.min(count, Math.max(1, Math.floor(140 / lineHeight)))
-                Layout.minimumHeight: 0
-                snapMode: ListView.SnapToItem
-                visible: root.lines.length > 0
-                model: root.lines
-                clip: true
-                onModelChanged: positionViewAtBeginning()
-                ScrollBar.vertical: ScrollBar {}
-                delegate: Rectangle {
-                    id: line
-                    required property var modelData
-                    width: changes.width
-                    height: changes.lineHeight
-                    readonly property bool added: modelData.sign === "+"
-                    color: line.added ? (Theme.dark ? "#153b34" : "#e6f6ef") : (Theme.dark ? "#452831" : "#fceeee")
-                    RowLayout {
-                        id: lineBody
-                        anchors.verticalCenter: parent.verticalCenter
-                        x: 10
-                        width: parent.width - 26
-                        spacing: 12
-                        LabelText {
-                            Layout.preferredWidth: 65 * Theme.fontScale
-                            text: line.modelData.sign + line.modelData.line
-                            color: line.added ? root.addedInk : Theme.menuDanger
+                compact: !root.lines.length
+                Layout.preferredHeight: topPadding + changes.implicitHeight + bottomPadding
+                headings: LabelText {
+                    Layout.fillWidth: true
+                    font.weight: detailsPanel.compact ? Font.Normal : Font.DemiBold
+                    text: root.lines.length ? qsTrId("compare.lines") : root.selected.status === "failed"
+                        ? qsTrId("compare.failed") + " (" + root.selected.reason + ")"
+                        : root.selected.reason === "time" ? qsTrId("compare.time")
+                        : root.selected.reason === "crc" ? qsTrId("compare.crc")
+                        : root.selected.reason === "size" ? qsTrId("compare.size")
+                        : root.selected.status === "unverified" ? qsTrId("compare.hint")
+                        : root.selected.status === "changed" ? qsTrId("compare.binary")
+                        : root.labels[root.keys.indexOf(root.selected.status)] || ""
+                }
+                contentItem: ListView {
+                    id: changes
+                    objectName: "compareText"
+                    readonly property real lineHeight: Math.ceil(Theme.operationResultBodySize * 1.5) + 10
+                    implicitHeight: lineHeight * Math.min(count, Math.max(1, Math.floor(140 / lineHeight)))
+                    snapMode: ListView.SnapToItem
+                    visible: root.lines.length > 0
+                    model: root.lines
+                    clip: true
+                    onModelChanged: positionViewAtBeginning()
+                    ScrollBar.vertical: ScrollBar {}
+                    delegate: Rectangle {
+                        id: line
+                        required property var modelData
+                        required property int index
+                        topLeftRadius: index === 0 ? Theme.operationControlRadius : 0
+                        topRightRadius: topLeftRadius
+                        bottomLeftRadius: index === changes.count - 1 ? Theme.operationControlRadius : 0
+                        bottomRightRadius: bottomLeftRadius
+                        width: changes.width
+                        height: changes.lineHeight
+                        readonly property bool added: modelData.sign === "+"
+                        color: line.added ? (Theme.dark ? "#153b34" : "#e6f6ef") : (Theme.dark ? "#452831" : "#fceeee")
+                        RowLayout {
+                            id: lineBody
+                            anchors.verticalCenter: parent.verticalCenter
+                            x: detailsPanel.bodyStartInset
+                            width: parent.width - x - detailsPanel.bodyEndInset
+                            spacing: 12
+                            LabelText {
+                                Layout.preferredWidth: 65 * Theme.fontScale
+                                text: line.modelData.sign + line.modelData.line
+                                color: line.added ? root.addedInk : Theme.menuDanger
+                            }
+                            FileLabel { text: line.modelData.text; elide: Text.ElideRight }
                         }
-                        FileLabel { text: line.modelData.text; elide: Text.ElideRight }
                     }
                 }
             }

@@ -247,7 +247,7 @@
       "parent": "OperationWindow",
       "role": "operation",
       "width": "Theme.operationCompareWidth",
-      "reason": "对比窗口采用 720 逻辑像素宽度，容纳基准与当前文件的单行路径、状态筛选和两侧大小列。列表和文本差异独立滚动，底栏保持可见。",
+      "reason": "对比窗口采用 720 逻辑像素宽度，容纳单行路径、状态筛选和两侧大小列。文件列表和文本差异各用一个圆角容器，表头与正文共用列边距。两处标题固定，正文独立滚动，底栏保持可见。",
       "design": "design/hifi/screens/archive-compare-light.svg"
     },
     "ArchiveAnalysisWindow": {
