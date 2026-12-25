@@ -85,6 +85,13 @@
       "timeout_seconds": 180
     },
     {
+      "name": "native_backend_tests::seven_zip_protected_update_preserves_name_visibility_and_all_payloads",
+      "source": "crates/xdzip-runtime/src/native_backend_tests.rs",
+      "profile": "worker",
+      "prerequisites": [],
+      "timeout_seconds": 180
+    },
+    {
       "name": "native_backend_tests::seven_zip_solid_add_replace_move_and_cancel_preserve_transactions",
       "source": "crates/xdzip-runtime/src/native_backend_tests.rs",
       "profile": "worker",

@@ -147,9 +147,9 @@ class RuntimeInventoryTests(unittest.TestCase):
             for name in re.findall(r'#\[ignore[^\n]*\]\s*fn\s+(\w+)', path.read_text(encoding='utf-8')):
                 actual.add(module+'::'+name)
         self.assertEqual(actual, {case['name'] for case in declared})
-        self.assertEqual(len(CHECK.select(declared, 'worker', [])), 29)
+        self.assertEqual(len(CHECK.select(declared, 'worker', [])), 30)
         self.assertEqual(len(CHECK.select(declared, 'large', [])), 5)
-        self.assertEqual(len(CHECK.select(declared, None, [])), 34)
+        self.assertEqual(len(CHECK.select(declared, None, [])), 35)
 
     def test_zip64_boundary_case_prepares_its_own_local_fixture(self):
         case = 'extraction::tests::large_zip_actual_bytes_cancel_disk_failure_and_verified_publication'

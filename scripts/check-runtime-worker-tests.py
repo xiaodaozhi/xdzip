@@ -41,8 +41,8 @@ def inventory():
     spec = json.loads(SPEC.read_text(encoding='utf-8'))
     cases = spec['cases']
     names = [case['name'] for case in cases]
-    if spec['schema_version'] != 1 or len(names) != 34 or len(set(names)) != len(names):
-        raise ValueError('Runtime inventory must contain the 34 distinct tracked cases')
+    if spec['schema_version'] != 1 or len(names) != 35 or len(set(names)) != len(names):
+        raise ValueError('Runtime inventory must contain the 35 distinct tracked cases')
     for case in cases:
         if (case['profile'] not in spec['profiles'] or not 1 <= case['timeout_seconds'] <= 900
                 or not re.fullmatch(r'[a-z_][\w]*(?:::[a-z_][\w]*)+', case['name'])
