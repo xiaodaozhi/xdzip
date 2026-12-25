@@ -14,6 +14,8 @@
 
 每次提交聚焦一项变更，标题说明具体内容，例如 `docs: clarify archive support`、`feat: add an option` 或 `fix: preserve selection`。
 
+每个修复缺陷、改进功能或新增功能的提交都要同时递增产品版本和构建号。仅修改文档、测试或发布流程时保留原值。见[版本选择与合并](developers/zh-CN/engineering/repository-hygiene.md#product-version)。
+
 ## 编码和测试
 
 遵循[质量工程指南](docs/zh-CN/design/quality-engineering.md)，按需说明所有权、不变量和失败边界。性能改动应记录工作负载及前后量测。按 [CI 策略](developers/zh-CN/engineering/ci-policy.md)和[验证指南](developers/zh-CN/qa/README.md)选取与改动范围匹配的检查。

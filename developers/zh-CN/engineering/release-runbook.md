@@ -57,7 +57,7 @@ gh workflow run release.yml --ref main -f tag=vX.Y.Z
 
 GitHub 安装包遵循项目的分发政策。Windows 安装器未签名，macOS 安装包使用 Apple Silicon 所需的 ad-hoc 完整性签名。当前政策不包含 Developer ID、公证和付费签名账号。具体发行仍需明确授权，并核对版本、提交、包哈希、实际许可义务和安全条件。
 
-1. 按[版本机制](../../../docs/zh-CN/engineering/versioning.md)更新 VERSION.json 并同步派生版本，确认版本范围与能力矩阵，关闭或标记未达门槛的特性。准备 `release-notes/<完整版本>.md`，记录一致的 version/build 元数据与中英文说明，按平台和提交引用真实验收；运行 `python3 scripts/publish-release.py --check-notes`，缺失说明时不能沿用旧版内容。
+1. 按[版本机制](../../../docs/zh-CN/engineering/versioning.md)核对功能提交中已递增的版本及派生值。创建 Release 沿用未发布的候选版本。渠道晋级或已公开版本的重新交付按[版本合并规则](repository-hygiene.md#product-version)分配新版本。确认版本范围与能力矩阵，关闭或标记未达门槛的特性。准备 `release-notes/<完整版本>.md`，记录一致的 version/build 元数据与中英文说明，按平台和提交引用真实验收；运行 `python3 scripts/publish-release.py --check-notes`，缺失说明时不能沿用旧版内容。
 2. 核对本次运行提供指定提交的桌面包、独立 CLI 包、SBOM、通知、依赖许可证及验证记录。包通过原生核验后由 Linux 的 `sign` 作业生成更新签名。发行附件禁止生成或上传对应源码压缩包。
 3. 记录工具链、哈希、features、目标和基准环境；验证源码可重建未签名部分。
 4. 核验未正式签名的交付方式：验证 macOS ad-hoc 完整性签名，明确 Windows 安装器未签名，在发布说明中如实说明系统可能出现的安全提示和已验证的安装限制。不要求用户关闭系统安全保护，不宣称获得平台发行者信任。

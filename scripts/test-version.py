@@ -5,6 +5,7 @@ from pathlib import Path
 import runpy
 import shutil
 import subprocess
+import sys
 from tempfile import TemporaryDirectory
 import unittest
 
@@ -88,4 +89,120 @@ class VersionTests(unittest.TestCase):
             with self.subTest(key=key,value=value):
                 data=dict(version='1.2.3',channel='development',build=1);data[key]=value
                 with self.assertRaises(ValueError): self.evaluate(data)
+    def test_bump(self):
+        bump = runpy.run_path(str(ROOT/'scripts/sync-version.py'))['bump']
+        original = self.evaluate(dict(version='1.2.9', channel='stable', build=41))
+        for level, expected in [('patch', '1.2.10'), ('minor', '1.3.0'), ('major', '2.0.0')]:
+            self.assertEqual(bump(original, level), dict(version=expected, channel='stable', build=42))
+        preview = dict(original, channel='alpha', prerelease_number=3)
+        self.assertEqual(bump(preview, 'minor'), dict(version='1.3.0', channel='alpha',
+                                                      prerelease_number=1, build=42))
+        for change in [dict(version='1.2.65535'), dict(build=65535)]:
+            with self.assertRaises(ValueError):
+                bump(dict(original, **change), 'patch')
+
+
+@unittest.skipUnless(shutil.which('git') and sys.version_info >= (3, 11), 'Requires Git and Python 3.11')
+class CommitTests(unittest.TestCase):
+    def setUp(self):
+        temporary = TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        self.git('init', '-q', '-b', 'main')
+        self.git('config', 'user.name', 'Version test')
+        self.git('config', 'user.email', 'ci@example.invalid')
+        self.git('config', 'core.autocrlf', 'false')
+        self.metadata('1.2.9', 9)
+        self.commit('baseline')
+        self.base = self.git('rev-parse', 'HEAD')
+
+    def git(self, *args):
+        return subprocess.check_output(['git', *args], cwd=self.root, text=True).strip()
+
+    def write(self, name, text):
+        path = self.root/name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding='utf-8')
+
+    def metadata(self, version, build):
+        self.write('VERSION.json', json.dumps(dict(version=version, build=build, channel='stable')))
+        self.write('Cargo.toml', f'[workspace.package]\nversion = "{version}"\n')
+        self.write('Cargo.lock', f'[[package]]\nname = "xdzip-cli"\nversion = "{version}"\n')
+
+    def commit(self, message):
+        self.git('add', '.')
+        self.git('commit', '-qm', message)
+
+    def check(self, error=None):
+        result = subprocess.run([sys.executable, ROOT/'scripts/check-version-commits.py', self.base],
+                                cwd=self.root, text=True, capture_output=True)
+        if error:
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(error, result.stderr)
+        else:
+            self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_exemptions_and_mixed_change_cannot_defer_bump(self):
+        for path in ['README.md', 'scripts/publish-release.py', '.github/workflows/release.yml',
+                     'apps/desktop/tests/test.cpp', 'crates/xdzip-cli/src/args_tests.rs']:
+            self.write(path, 'non-functional')
+        self.commit('maintenance')
+        self.write('crates/xdzip-cli/src/lib.rs', '// explanation')
+        self.commit('explain code\n\nNo-Product-Change: comment only')
+        self.check()
+        self.write('apps/desktop/ui/Theme.qml', 'ui')
+        self.write('README.md', 'update')
+        self.commit('fix')
+        self.metadata('1.2.10', 10)
+        self.commit('too late')
+        self.check('functional commit')
+
+    def test_stale_lockfile(self):
+        self.write('crates/xdzip-cli/src/lib.rs', 'feature')
+        self.metadata('1.3.0', 10)
+        self.write('Cargo.lock', '[[package]]\nname = "xdzip-cli"\nversion = "1.2.9"\n')
+        self.commit('feature')
+        self.check('Cargo.lock')
+
+    def test_build_cannot_be_reused(self):
+        self.metadata('1.2.10', 9)
+        self.commit('reuse build')
+        self.check('advance both')
+
+    def test_channel_promotion_requires_a_higher_build_but_keeps_base_version(self):
+        self.metadata('1.3.0-rc.1', 10)
+        self.write('VERSION.json', json.dumps(dict(version='1.3.0', channel='rc', build=10,
+                                                    prerelease_number=1)))
+        self.commit('candidate')
+        self.metadata('1.3.0', 11)
+        self.commit('promote to stable')
+        self.check()
+
+    def test_parallel_bumps_need_a_new_identity_even_on_clean_merge(self):
+        self.git('switch', '-qc', 'topic')
+        self.write('apps/desktop/a.cpp', 'a')
+        self.metadata('1.2.10', 10)
+        self.commit('topic')
+        self.git('switch', '-q', 'main')
+        self.write('crates/xdzip-cli/src/lib.rs', 'b')
+        self.metadata('1.2.10', 10)
+        self.commit('main')
+        self.git('merge', '--no-ff', '-qm', 'merge', 'topic')
+        self.check('functional commit')
+        self.metadata('1.2.11', 11)
+        self.git('add', '.')
+        self.git('commit', '-q', '--amend', '--no-edit')
+        self.check()
+
+    def test_one_sided_merge_does_not_double_bump(self):
+        self.git('switch', '-qc', 'topic')
+        self.metadata('1.3.0', 10)
+        self.write('crates/xdzip-cli/src/lib.rs', 'feature')
+        self.commit('feature')
+        self.git('switch', '-q', 'main')
+        self.write('README.md', 'docs')
+        self.commit('docs')
+        self.git('merge', '--no-ff', '-qm', 'merge', 'topic')
+        self.check()
+
 if __name__ == '__main__':unittest.main()

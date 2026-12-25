@@ -12,7 +12,7 @@
 
 - `version` 使用無前導零的 `major.minor.patch`。不相容變更、相容功能與修復分別按版本範圍管理，0.x 階段仍須說明相容邊界。
 - `channel` 支援 development、alpha、beta、rc、stable。非 stable 顯示為 `version-channel-abbreviation.build`，development 縮寫為 dev；stable 顯示基礎版本。
-- `build` 為 1～65535 的整數。準備新的對外交付構建時遞增，不按本機每次編譯自動遞增，也不自動建立標籤或釋出。數字版本各段同樣不超過 65535，以相容 Windows 資源。
+- `build` 為 1～65535 的整數。每個修正錯誤、改進功能或新增功能的提交都要同時遞增產品版本和 `build`。僅修改文件、測試或發布流程時保留原值。本機編譯和沿用該版本建立 Release 時無須再遞增。數字版本各段同樣不超過 65535，以相容 Windows 資源。
 - CMake 直接讀取 JSON。Cargo workspace 的派生版本由 `python3 scripts/sync-version.py` 更新，`--check` 用於 CI；所有內部 Rust 包繼承 workspace 版本。同步後更新 Cargo.lock，並檢查 `cargo check --workspace --locked`。
 - Windows 四段數值資源為基礎版本加構建號，文字版本保留渠道；macOS 的 `CFBundleShortVersionString` 為基礎版本，`CFBundleVersion` 為構建號，長版本保留渠道。格式遵循 [Apple bundle 版本說明](https://developer.apple.com/documentation/bundleresources/information-property-list/cfbundleversion)；它們使用各平臺允許的數值格式，不把 Git 提交塞入系統數值欄位。
 - Windows 的 `FileDescription` 為 `xdzip Archive Manager`，用於工作管理員等系統位置的程式說明；`ProductName` 保持 `xdzip`，可執行檔名與關聯身份不隨顯示名稱改變。構建檢查從實際 EXE 讀取並核對這些資源。

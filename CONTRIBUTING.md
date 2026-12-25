@@ -14,6 +14,8 @@ For build commands, source entry points and verification, start with [Build and 
 
 Keep each commit focused and use a descriptive subject such as `docs: clarify archive support`, `feat: add an option`, or `fix: preserve selection`.
 
+Include the product version and build increment in each fix, improvement or new feature commit. Documentation, test or release-process changes alone keep both values. See [choosing and merging versions](developers/engineering/repository-hygiene.md#product-version).
+
 ## Code and tests
 
 Follow the [quality engineering guide](docs/design/quality-engineering.md). Explain ownership, invariants and failure boundaries where useful. For performance changes, record the workload and before/after measurements. Choose verification by scope under the [CI policy](developers/engineering/ci-policy.md) and the [verification guide](developers/qa/README.md).

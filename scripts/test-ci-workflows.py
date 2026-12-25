@@ -129,7 +129,9 @@ class WorkflowTests(unittest.TestCase):
         self.assertNotIn('tags', workflow['on']['push'])
         self.assertEqual(set(workflow['jobs']), {'checks'})
         runs = '\n'.join(step.get('run', '') for step in workflow['jobs']['checks']['steps'])
-        for required in ['cargo fmt --all -- --check', 'scripts/check-native-format.py',
+        self.assertEqual(workflow['jobs']['checks']['steps'][0]['with']['fetch-depth'], '0')
+        for required in ['scripts/check-version-commits.py "$BASE"', 'scripts/test-version.py',
+                         'cargo fmt --all -- --check', 'scripts/check-native-format.py',
                          'scripts/check-docs.py', 'scripts/check-ui-i18n.py',
                          'scripts/check-window-contracts.py', 'scripts/check-operation-components.py',
                          'scripts/test-ci-workflows.py']:

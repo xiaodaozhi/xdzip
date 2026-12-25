@@ -4,6 +4,29 @@ English | [简体中文](../zh-CN/engineering/repository-hygiene.md)
 
 The source repository retains durable inputs needed to understand, build, and maintain the product. Issues manage task progress and acceptance conclusions; local or CI artifacts manage execution output. “Generated” alone is not a reason to commit.
 
+<a id="product-version"></a>
+
+## Choosing and merging versions
+
+Classify each commit by its effect on the desktop app, CLI, codecs, updates or other shipped behavior. Include the [product version](../../docs/engineering/versioning.md) and build increment in that commit. Apply the highest applicable increment once for mixed changes. Follow-up fixes and reverts of integrated functionality get new versions too. Keep both numbers for documentation, tests, release procedures or refactoring alone when behavior stays the same.
+
+| Change | Option | Starting at 1.2.9, build 40 |
+| --- | --- | --- |
+| Fix or improvement to existing behavior | `--bump patch` | 1.2.10, build 41 |
+| New compatible feature | `--bump minor` | 1.3.0, build 41 |
+| Incompatible change after compatibility and migration review | `--bump major` | 2.0.0, build 41 |
+
+Before committing, run `python3 scripts/sync-version.py --bump patch` with the appropriate option. This keeps the channel and restarts any explicit prerelease sequence at 1. It updates the sole version source `VERSION.json`, root `Cargo.toml` and `Cargo.lock`. Review dependency changes, run `python3 scripts/sync-version.py --check` and `cargo check --workspace --locked`, and commit all three files with the code. If the offline lockfile update fails, populate the cache and retry only `cargo update --workspace --offline`. Stop and review the range before exceeding 65535. Never wrap the build number.
+
+### Compare both sides before merging
+
+1. Fetch the latest target and find the common ancestor with `git merge-base HEAD origin/main`. Read `git show <commit>:VERSION.json` for the ancestor and both tips, even after a clean automatic merge.
+2. Keep unchanged values or carry forward the only side that advanced. If both advanced independently, prefer replaying unpublished commits on the latest target and recomputing each increment against its new parent. For a squash, calculate once from the latest target and the combined change. Preserve shared history.
+3. To retain two independently advanced histories, inspect the result before committing with `git merge --no-commit --no-ff origin/main`. Increment the higher base version by one patch and the higher build by one. Two tips at 1.2.10, build 41 produce 1.2.11, build 42. Apply a larger increment if the merge itself adds a feature or breaks compatibility. Confirm the target channel if the channels differ. A merge must never implicitly promote a channel.
+4. Reconcile actual dependency edits, resolve `VERSION.json`, then run `python3 scripts/sync-version.py` and `cargo update --workspace --offline` to regenerate derived values. For lockfile conflicts restore a parseable baseline and preserve both sides’ intended dependency choices. Review the diff, repeat the checks above and affected tests, and include the resolution in the merge commit. Avoid overwriting dependency changes by accepting either file wholesale.
+
+After committing and before pushing, run `python3 scripts/check-version-commits.py origin/main` with Python 3.11+. Correct missed increments in the original unpublished commits and recompute later versions. Reuse the unpublished candidate when creating a Release. New prerelease numbers, channel promotions and replacements for published deliveries require a higher full version and build under the [release protocol](../../docs/engineering/release-protocol.md).
+
 ## Content ownership
 
 | Content | Location | Git rule |

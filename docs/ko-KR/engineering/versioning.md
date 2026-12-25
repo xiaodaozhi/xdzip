@@ -12,7 +12,7 @@
 
 - `version`은 앞에 0이 없는 `major.minor.patch`입니다. 비호환 변경, 호환되는 기능, 수정에는 해당 버전 구간을 사용합니다. 0.x에서도 호환성의 경계를 설명해야 합니다.
 - `channel`은 development, alpha, beta, rc, stable을 지원합니다. 안정 버전 전에는 `version-channel-abbreviation.build`로 표시하고 development를 dev로 줄입니다. stable은 기본 버전만 표시합니다.
-- `build`는 1부터 65535까지의 정수입니다. 외부 제공용 새 빌드에 대해 올립니다. 로컬 컴파일마다 자동으로 올리거나 태그나 릴리스를 자동으로 만들지 않습니다. Windows 리소스의 숫자 버전 각 부분도 65535 이하입니다.
+- `build`는 1부터 65535까지의 정수입니다. 버그 수정, 기능 개선 또는 기능 추가를 포함하는 커밋마다 제품 버전과 `build`를 함께 올립니다. 문서, 테스트 또는 릴리스 절차만 바꾸면 두 값을 유지합니다. 로컬 빌드나 해당 버전의 릴리스 생성 시에는 다시 올릴 필요가 없습니다. Windows 리소스의 숫자 버전 각 부분도 65535 이하입니다.
 - CMake는 JSON을 직접 읽습니다. `python3 scripts/sync-version.py`는 파생된 Cargo 작업 공간 버전을 갱신합니다. CI에서는 `--check`를 사용합니다. 내부 Rust 패키지는 작업 공간 버전을 상속합니다. 동기화 후 Cargo.lock을 갱신하고 `cargo check --workspace --locked`를 실행하세요.
 - Windows 네 부분 숫자 리소스는 기본 버전과 빌드 번호를 결합하며 텍스트 버전에는 채널을 유지합니다. macOS에서 `CFBundleShortVersionString`은 기본 버전, `CFBundleVersion`은 빌드 번호이며 긴 버전 표기에는 채널이 남습니다. [Apple 문서](https://developer.apple.com/documentation/bundleresources/information-property-list/cfbundleversion)를 따르세요. 플랫폼이 허용하는 숫자 형식을 사용하고 시스템 숫자 필드에 Git 커밋을 넣지 않습니다.
 - Windows 작업 관리자 등에서 쓰는 `FileDescription`은 `xdzip Archive Manager`입니다. `ProductName`은 `xdzip`을 유지합니다. 실행 파일 이름과 연결 ID는 표시 이름 변경에 영향을 받지 않습니다. 빌드 검사는 실제 EXE 리소스를 읽습니다.

@@ -12,7 +12,7 @@
 
 - `version` は先頭ゼロを付けない `major.minor.patch` です。非互換の変更、互換性を保つ機能追加、修正は各部分に対応します。0.x の間も互換性の境界を説明します。
 - `channel` は development、alpha、beta、rc、stable を扱います。非安定版は `version-channel-abbreviation.build` と表示し、development は dev に短縮します。stable は基本バージョンを表示します。
-- `build` は 1〜65535 の整数です。外部配布用の新規ビルドで増やします。ローカルコンパイルでは自動で増えず、タグやリリースを自動で作りません。Windows のリソース用には、数値バージョンの各部分も 65535 以下です。
+- `build` は 1〜65535 の整数です。不具合の修正、機能の改善や追加を行うコミットごとに、製品バージョンと `build` の両方を増やします。文書、テスト、リリース手順のみの変更では値を維持します。ローカルでのビルドやそのバージョンのリリース時に再度増やす必要はありません。Windows のリソース用には、数値バージョンの各部分も 65535 以下です。
 - CMake は JSON を直接読み取ります。`python3 scripts/sync-version.py` は Cargo ワークスペースの派生バージョンを更新します。CI では `--check` を使います。内部 Rust パッケージはワークスペースのバージョンを継承します。同期後に Cargo.lock を更新し、`cargo check --workspace --locked` を実行します。
 - Windows の四つの数値から成るリソースは基本バージョンとビルド番号を組み合わせます。文字列のバージョンはチャンネルを保持します。macOS の `CFBundleShortVersionString` は基本バージョン、`CFBundleVersion` はビルド番号で、長い表示用バージョンはチャンネルを保持します。[Apple の資料](https://developer.apple.com/documentation/bundleresources/information-property-list/cfbundleversion)を参照してください。各プラットフォームの数値形式に従い、システムの数値項目に Git コミットは入れません。
 - Windows のタスクマネージャーなどで使う `FileDescription` は `xdzip Archive Manager` です。`ProductName` は `xdzip` のままです。実行ファイル名と関連付けの識別情報は表示名に依存しません。ビルドで実際の EXE リソースを検証します。
