@@ -382,6 +382,66 @@ fn footer(
     })
 }
 
+pub(crate) fn read_central(
+    stream: &mut impl Read,
+    position: u64,
+    base_offset: u64,
+    central_offset: u64,
+    records_end: u64,
+    limits: ScanLimits,
+    names: &mut usize,
+) -> Result<(Record, u64), ScanError> {
+    let mut fixed = [0; 46];
+    stream.read_exact(&mut fixed).map_err(io_error)?;
+    if &fixed[..4] != b"PK\x01\x02" {
+        return Err(ScanError::Invalid);
+    }
+    let name_len = usize::from(n16(&fixed, 28));
+    let extra_len = usize::from(n16(&fixed, 30));
+    let comment_len = usize::from(n16(&fixed, 32));
+    *names = names.checked_add(name_len).ok_or(ScanError::Limit)?;
+    if name_len > limits.name_bytes || *names > limits.total_name_bytes {
+        return Err(ScanError::Limit);
+    }
+    let total = 46 + name_len + extra_len + comment_len;
+    let next = position
+        .checked_add(total as u64)
+        .filter(|end| *end <= records_end)
+        .ok_or(ScanError::Invalid)?;
+    let mut variable = vec![0; total - 46];
+    stream.read_exact(&mut variable).map_err(io_error)?;
+    let name = variable[..name_len].to_vec();
+    let extra = variable[name_len..name_len + extra_len].to_vec();
+    let comment = variable[name_len + extra_len..].to_vec();
+    let (size, packed_size, local, disk) = wide_fields(&fixed, &extra)?;
+    super::admission::entry_disk(disk)?;
+    let local_offset = local
+        .checked_add(base_offset)
+        .filter(|at| *at < central_offset)
+        .ok_or(ScanError::Invalid)?;
+    Ok((
+        Record {
+            name,
+            extra,
+            comment,
+            flags: n16(&fixed, 8),
+            method: n16(&fixed, 10),
+            crc: n32(&fixed, 16),
+            size,
+            packed_size,
+            local_offset,
+            central_offset: position,
+            modified_dos: n32(&fixed, 12),
+            version_made_by: n16(&fixed, 4),
+            version_needed: n16(&fixed, 6),
+            internal_attributes: n16(&fixed, 36),
+            external_attributes: n32(&fixed, 38),
+            central_wide_sizes: n32(&fixed, 20) == u32::MAX || n32(&fixed, 24) == u32::MAX,
+        },
+        next,
+    ))
+}
+
 fn parse_directory(
     source: &mut Budget<'_>,
     control: &Cancellation,
@@ -423,53 +483,18 @@ fn parse_directory(
     let mut names = 0usize;
     for _ in 0..footer.count {
         control.check()?;
-        let mut fixed = [0; 46];
-        stream.read_exact(&mut fixed).map_err(io_error)?;
-        if &fixed[..4] != b"PK\x01\x02" {
-            return Err(ScanError::Invalid);
-        }
-        let name_len = usize::from(n16(&fixed, 28));
-        let extra_len = usize::from(n16(&fixed, 30));
-        let comment_len = usize::from(n16(&fixed, 32));
-        names = names.checked_add(name_len).ok_or(ScanError::Limit)?;
-        if name_len > limits.name_bytes || names > limits.total_name_bytes {
-            return Err(ScanError::Limit);
-        }
-        let total = 46 + name_len + extra_len + comment_len;
-        let next = position
-            .checked_add(total as u64)
-            .filter(|end| *end <= footer.records_end)
-            .ok_or(ScanError::Invalid)?;
-        let mut variable = vec![0; total - 46];
-        stream.read_exact(&mut variable).map_err(io_error)?;
-        let name = variable[..name_len].to_vec();
-        let extra = variable[name_len..name_len + extra_len].to_vec();
-        let comment = variable[name_len + extra_len..].to_vec();
-        let (size, packed_size, local, disk) = wide_fields(&fixed, &extra)?;
-        super::admission::entry_disk(disk)?;
-        let local_offset = local
-            .checked_add(base_offset)
-            .filter(|at| *at < central_offset)
-            .ok_or(ScanError::Invalid)?;
+        let (record, next) = read_central(
+            &mut stream,
+            position,
+            base_offset,
+            central_offset,
+            footer.records_end,
+            limits,
+            &mut names,
+        )?;
+        let local_offset = record.local_offset;
         first_local = Some(first_local.map_or(local_offset, |at| at.min(local_offset)));
-        visitor(Record {
-            name,
-            extra,
-            comment,
-            flags: n16(&fixed, 8),
-            method: n16(&fixed, 10),
-            crc: n32(&fixed, 16),
-            size,
-            packed_size,
-            local_offset,
-            central_offset: position,
-            modified_dos: n32(&fixed, 12),
-            version_made_by: n16(&fixed, 4),
-            version_needed: n16(&fixed, 6),
-            internal_attributes: n16(&fixed, 36),
-            external_attributes: n32(&fixed, 38),
-            central_wide_sizes: n32(&fixed, 20) == u32::MAX || n32(&fixed, 24) == u32::MAX,
-        })?;
+        visitor(record)?;
         position = next;
     }
     if position != footer.records_end {

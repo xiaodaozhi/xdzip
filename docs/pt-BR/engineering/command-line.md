@@ -81,6 +81,8 @@ Senhas são passadas somente por entrada oculta do terminal ou uma linha UTF-8 d
 
 `add` envia uma atualização ao hospedeiro e usa a raiz do arquivo compactado por padrão. `--into` seleciona um diretório seguro existente pelo nome relativo ao arquivo. Um caminho idêntico no arquivo compactado interrompe a adição. Movimentações internas são uma operação do desktop. O CLI compartilha as verificações de [modificação de arquivos](archive-transfers.md) para formatos e registros elegíveis, proteção de entradas, reconstrução temporária e substituição final. `test` verifica todo o arquivo sem produzir arquivos de membros. `data.check_kind` no JSON informa a força de uma verificação concluída conforme [verificação de arquivos](archive-checking.md).
 
+`test` mostra o progresso no terminal interativo. No JSON, `summary.physical_records` conta todos os registros, incluindo diretórios explícitos e nomes repetidos. `summary.verified_records` conta apenas os registros verificados por completo, mesmo em caso de erro ou cancelamento. `summary.verified_files` exclui diretórios.
+
 Cada operação CLI tem ambiente de execução próprio e não participa das sessões de navegação do desktop. Ctrl+C e sinais de término solicitam cancelamento cooperativo e aguardam estado final, limpeza e término do ambiente; arquivos já confirmados permanecem. O `submit_wait` do serviço compartilhado adquire sequencialmente apenas um breve bloqueio de estado, sem esperar capacidade da fila ou alterar a admissão não bloqueante da GUI. Páginas de catálogo contêm até 128 entradas físicas. Continuam os limites existentes de quantidade e nomes de SelectMembers; todas as solicitações vinculam uma identidade imutável de sessão.
 
 <a name="xdzip-build-and-command-installation"></a>

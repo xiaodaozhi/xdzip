@@ -361,6 +361,10 @@ pub struct Snapshot {
     pub decoded_bytes: u64,
     /// Actual source reads during a read-only check, including header reads and retries.
     pub read_bytes: u64,
+    /// Number of physical entries in a whole-archive check, including explicit directories.
+    pub physical_records: u64,
+    /// Contiguous prefix of physical entries that finished all required checks.
+    pub verified_records: u64,
     /// Non-directory files whose required checks completed, including empty files.
     pub verified_files: u64,
     /// Declared payload bytes in fully verified non-directory files, never written bytes.

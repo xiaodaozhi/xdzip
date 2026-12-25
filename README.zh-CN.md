@@ -103,7 +103,7 @@ Microsoft Store 负责该渠道的更新，与 GitHub 独立发布。GitHub 版�
 
 - 浏览或提取只读 ASAR 不启动其中的应用。外置 `unpacked` 数据和声明的链接可见但不支持提取，不授予相邻目录访问或可执行权限恢复能力。可选摘要检查损坏，无摘要条目只提供结构与可读性检查，详见 [ASAR 契约](docs/zh-CN/engineering/asar-containers.md)。
 - 可通过文件选择器打开受支持的 NSIS 安装包。XDZip 按归档数据读取压缩包中的文件，并验证已有的安装包 CRC。
-- 进入磁盘索引的大型 ZIP 暂不支持整包测试或修改，所选普通文件仍可按任务上限解压；详见[大归档索引](docs/zh-CN/engineering/large-index.md)。
+- 使用磁盘索引的 ZIP 支持整包测试，也可在任务限额内解压所选普通文件。此类压缩文件仍不支持修改。[大归档索引](docs/zh-CN/engineering/large-index.md)
 - 普通 GZIP 及 XPI/APK/IPA/CBZ 候选遵循[单文件流契约](docs/zh-CN/engineering/single-file-streams.md)。旧编码文件名会尝试识别，但短名称或混合编码无法保证唯一识别，详见[文件名编码](docs/zh-CN/engineering/filename-encoding.md)。
 
 - AES Crypt 在发布元数据前必须提供打开密码并验证完整密文认证码。0–2 版的尾部长度模值未认证，扩展字段不授予权限。详见 [AES Crypt 契约](docs/zh-CN/engineering/aescrypt-envelopes.md)。

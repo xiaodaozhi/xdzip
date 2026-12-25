@@ -85,6 +85,8 @@ xdzip create project.zip project --exclude "*.tmp" --exclude "cache/" --json
 
 `add` 提交宿主更新，預設寫入壓縮檔中的根目錄。`--into` 按壓縮檔中的相對名稱選擇已有的安全目錄。壓縮檔中的路徑完全重名時，新增會回報錯誤。移動檔案是桌面操作。CLI 複用[歸檔修改](archive-transfers.md)的格式與記錄限制，以及輸入保護、臨時重建和最終替換流程。`test` 檢查整包，不寫出歸檔條目。檢查成功後，JSON 的 `data.check_kind` 報告實際檢查強度，見[完整性檢查](archive-checking.md)。
 
+互動式終端機的 `test` 會顯示驗證進度。JSON 的 `summary.physical_records` 計入所有實體記錄，包含明確目錄和同名記錄。`summary.verified_records` 僅計入已驗證的記錄，即使失敗或取消也保留實際數量。`summary.verified_files` 不含目錄。
+
 每次 CLI 操作擁有獨立執行時，不加入桌面瀏覽會話。Ctrl+C／終止訊號請求協作取消，等待任務終態、清理和執行時 join；先前已提交的檔案保留。共享服務的 submit_wait 僅序列獲得短狀態鎖，不等待佇列容量，不改變 GUI 的非阻塞准入。Catalog 每頁最多 128 個物理條目，SelectMembers 的數量和名稱預算沿用既有上限，所有請求繫結不可變會話身份。
 
 <a name="xdzip-构建与命令安装"></a>

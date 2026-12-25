@@ -81,6 +81,8 @@ xdzip create project.zip project --exclude "*.tmp" --exclude "cache/" --json
 
 `add`는 호스트 업데이트를 제출하며 기본적으로 압축 파일 루트를 사용합니다. `--into`는 압축 파일 상대 이름으로 기존 안전 디렉터리를 선택합니다. 압축 파일에 정확히 같은 경로가 있으면 추가가 중단됩니다. 내부 이동은 데스크톱 작업입니다. CLI는 허용 형식과 레코드, 입력 보호, 임시 재구축과 최종 대체에 관한 [압축 파일 수정](archive-transfers.md) 검사를 공유합니다. `test`는 멤버 파일을 만들지 않고 전체 압축 파일을 검증합니다. JSON `data.check_kind`는 [압축 파일 검사](archive-checking.md)에 정의된 완료 검사의 강도를 보고합니다.
 
+대화형 터미널에서는 `test`가 진행률을 표시합니다. JSON의 `summary.physical_records`는 명시적 디렉터리와 중복 이름을 포함한 전체 레코드 수입니다. `summary.verified_records`는 오류나 취소 시에도 검사를 마친 레코드만 셉니다. `summary.verified_files`는 디렉터리를 제외합니다.
+
 각 CLI 작업은 독립 런타임을 소유하고 데스크톱 탐색 세션에 참여하지 않습니다. Ctrl+C와 종료 신호는 협력 취소를 요청하고 종결 상태, 정리와 런타임 종료를 기다립니다. 이전에 확정한 파일은 남습니다. 공유 서비스의 `submit_wait`는 짧은 상태 잠금만 순서대로 얻으며 큐 공간을 기다리거나 GUI의 비차단 승인을 바꾸지 않습니다. 카탈로그 페이지에는 물리 항목이 최대 128개입니다. SelectMembers의 개수와 이름에 대한 기존 한도는 유지되며 모든 요청은 불변 세션 ID에 결합됩니다.
 
 <a name="xdzip-build-and-command-installation"></a>

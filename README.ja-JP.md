@@ -109,7 +109,7 @@ Microsoft Store 版は GitHub とは別に公開され、更新は Microsoft Sto
 - ARC は読み取り専用です。`xdzip test` または `xdzip extract` の `--password-stdin` で ASCII パスワード付き ARC Garble を読み取れます。パスワードなしでは通常の ARC として検証します。 [ARC](docs/ja-JP/engineering/arc-streams.md)
 - BH は `BH 05 07` の方式 8 の raw Deflate プロファイルを読み取れます。不明な方式、暗号化、ディレクトリ、ボリューム、末尾データ、SFX 接頭部は対象外です。
 
-- ディスク上の索引を使用する大規模な ZIP アーカイブでは、現在、全体の検証や変更に対応していません。選択した通常ファイルはタスクの上限内で展開できます。[大規模アーカイブの索引](docs/ja-JP/engineering/large-index.md)を参照してください。
+- ディスク索引を使う ZIP でも全体を検査でき、タスクの上限内で選択した通常ファイルを展開できます。編集には引き続き対応していません。[大規模アーカイブの索引](docs/ja-JP/engineering/large-index.md)
 - 通常の GZIP と ZIP 由来の XPI/APK/IPA/CBZ の候補は[単一ファイルストリームの仕様](docs/ja-JP/engineering/single-file-streams.md)に従います。旧来のファイル名のエンコーディングは可能な範囲で検出します。短い名前や異なるエンコーディングが混在する場合は特定できないことがあります。[ファイル名のエンコーディング](docs/ja-JP/engineering/filename-encoding.md)を参照してください。
 
 - AES Crypt ではメタデータの表示前に、開くためのパスワードが必要です。すべての暗号文の MAC を検証します。バージョン 0–2 では末尾の長さの剰余を認証しません。拡張情報によって権限が付与されることはありません。[AES Crypt の仕様](docs/ja-JP/engineering/aescrypt-envelopes.md)を参照してください。

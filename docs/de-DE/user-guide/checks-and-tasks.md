@@ -10,7 +10,7 @@
 2. Geben Sie bei Aufforderung das Passwort ein und warten Sie auf das Ergebnis. Die Aufgabe prüft unterstützte Inhalte, ohne entpackte Dateien zu schreiben.
 3. Lesen Sie bei einem Fehler die angezeigte Ursache und prüfen Sie gegebenenfalls den betroffenen Eintrag. Manche Formate bieten Prüfsummen oder Authentifizierung, während andere die Struktur und Lesbarkeit prüfen. Eine erfolgreiche Prüfung gilt nur für die vom Format vorgesehenen Kontrollen. [Integritätsprüfung](../engineering/archive-checking.md)
 
-Einige Archive lassen sich nicht prüfen. Ein ZIP-Archiv mit Index auf der Festplatte erlaubt beispielsweise das Entpacken ausgewählter Dateien innerhalb der Aufgabengrenzen. Bei NSIS stehen nur Installationsmetadaten zur Verfügung. Siehe [Grenzen für große Archive](../engineering/large-index.md) und [unterstützte Formate](../../../README.de-DE.md#xdzip-format-support).
+ZIP-Archive mit Festplattenindex lassen sich vollständig prüfen. Sie können ausgewählte reguläre Dateien innerhalb der Auftragsgrenzen entpacken. Änderungen sind weiterhin nicht möglich. Für NSIS sind nur die Metadaten des Installationsprogramms verfügbar. [Grenzen für große Archive](../engineering/large-index.md) und [unterstützte Formate](../../../README.de-DE.md#xdzip-format-support).
 
 <a name="xdzip-progress-cancellation-and-results"></a>
 

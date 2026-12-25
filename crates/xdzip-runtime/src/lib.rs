@@ -70,7 +70,7 @@ pub struct Archive {
     cached_query: Option<query::QuerySnapshot>,
     next_query: u64,
     rows: Arc<Vec<Entry>>,
-    disk: Option<disk_index::DiskIndex>,
+    disk: Option<Arc<disk_index::DiskIndex>>,
     zip_comment: Option<Arc<xdzip_codec_zip::ArchiveComment>>,
     payload_subset: bool,
     key: QueryKey,
@@ -320,7 +320,7 @@ impl Archive {
     }
     /// Private metadata bytes held on disk for this session, reclaimed when the session drops.
     pub fn index_disk_bytes(&self) -> u64 {
-        self.disk.as_ref().map_or(0, disk_index::DiskIndex::bytes)
+        self.disk.as_deref().map_or(0, disk_index::DiskIndex::bytes)
     }
     /// Copy one validated physical record without retaining the whole disk index in memory.
     pub fn entry(&self, id: u64) -> Result<Entry, ScanError> {
@@ -436,7 +436,7 @@ impl Archive {
     /// Exact physical count, including duplicate names and explicit directories.
     pub fn len(&self) -> usize {
         self.disk
-            .as_ref()
+            .as_deref()
             .map_or(self.rows.len(), disk_index::DiskIndex::len)
     }
     /// Whether this is a valid empty archive.
@@ -640,7 +640,7 @@ impl Archive {
 
 type ZipIndex = (
     Vec<Entry>,
-    Option<disk_index::DiskIndex>,
+    Option<Arc<disk_index::DiskIndex>>,
     Option<Arc<xdzip_codec_zip::ArchiveComment>>,
 );
 

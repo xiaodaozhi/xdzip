@@ -10,7 +10,7 @@
 2. Introduce la contraseña si se te solicita y espera el resultado. La tarea comprueba el contenido compatible sin escribir archivos extraídos.
 3. Si hay un fallo, revisa el motivo y la entrada afectada, si aparece. Algunos formatos proporcionan sumas de verificación o autenticación. Otros comprueban la estructura y la legibilidad. Un resultado correcto solo cubre las comprobaciones que admite el formato. [Comprobaciones de integridad](../engineering/archive-checking.md)
 
-Hay archivos comprimidos que no se pueden verificar. Por ejemplo, un ZIP con índice en disco admite extraer archivos seleccionados dentro de los límites de la tarea. De NSIS solo se muestran los metadatos del instalador. Consulta [límites de los archivos grandes](../engineering/large-index.md) y [formatos compatibles](../../../README.es-ES.md#xdzip-format-support).
+Puedes verificar un ZIP con índice en disco completo y extraer los archivos normales seleccionados dentro de los límites de la tarea. La modificación sigue deshabilitada. En NSIS solo se muestran los metadatos del instalador. [límites de los archivos grandes](../engineering/large-index.md) y [formatos compatibles](../../../README.es-ES.md#xdzip-format-support).
 
 <a name="xdzip-progress-cancellation-and-results"></a>
 

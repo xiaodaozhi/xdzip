@@ -81,6 +81,8 @@ Passwords are passed only through hidden terminal input or one UTF-8 line from `
 
 `add` submits a host update and defaults to the archive root. `--into` selects an existing safe directory by archive-relative name. An exact matching path aborts the addition. Internal moves are a desktop operation. The CLI shares the [archive modification](archive-transfers.md) checks for eligible formats and records, input protection, temporary rebuild and final replacement. `test` checks the full archive without producing member files. JSON `data.check_kind` reports the strength of a completed check, as defined in [archive checking](archive-checking.md).
 
+`test` reports progress in an interactive terminal. JSON `summary.physical_records` counts all records, including explicit directories and duplicate names. `summary.verified_records` counts only completed records, even on failure or cancellation. `summary.verified_files` excludes directories.
+
 Each CLI operation owns an independent runtime and does not join desktop browsing sessions. Ctrl+C/termination signals request cooperative cancellation and wait for terminal state, cleanup, and runtime join; previously committed files remain. Shared-service submit_wait serially acquires only a short state lock and does not wait for queue capacity or change GUI nonblocking admission. Catalog pages contain at most 128 physical entries. SelectMembers count and name budgets retain existing limits; all requests bind immutable session identity.
 
 <a id="构建与命令安装"></a>

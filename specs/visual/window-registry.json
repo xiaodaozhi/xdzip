@@ -142,6 +142,7 @@
       "renamed_result_policy": "原文件名和新文件名使用主题方向图标连接，两端分别折叠，保留结果行现有高度。",
       "parent": "OperationWindow",
       "role": "operation",
+      "integrity_metrics_policy": "ZIP 测试按当前界面语言分组显示记录数，结束后在原有三列中显示平均读取速度、实际耗时和最终状态，不增加控件。",
       "integrity_text_policy": "完整性检查的对象路径使用单行中间省略，保留完整的文本和辅助功能名称。检查结果正文使用共享说明文字字号，默认 12 个逻辑像素，随辅助字号设置缩放并允许换行。",
       "width": "Theme.operationProgressWidth",
       "current_file_policy": "进行中的当前文件使用单行、中间省略，完整路径保留在文本数据与辅助功能名称中；相同状态和字号下路径长度不改变卡片或窗口高度。普通解压结果摘要仅显示 committedFiles 的数量；压缩结果摘要仅显示 N 个文件，普通压缩使用 outputParts，批量压缩使用成功任务数；批量解压同样按成功任务数显示 N 个文件，不拼接名称或容量。",
@@ -157,6 +158,7 @@
       "header_body_policy": "Header-to-body gap is 0 logical units; paragraph/card spacing stays inside the body group."
     },
     "IntegrityWindow": {
+      "record_progress_policy": "ZIP 检查在共享进度卡和结果摘要中显示已验证记录数和全部物理记录数，包括目录与同名记录。沿用现有尺寸和字号，结果同时保留已验证文件数。",
       "read_only_path_policy": "沿用操作窗口的只读路径单行规则和现有尺寸。",
       "parent": "TaskWindow",
       "role": "inherited",

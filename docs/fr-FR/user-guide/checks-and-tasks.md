@@ -10,7 +10,7 @@
 2. Saisissez le mot de passe si la boîte de dialogue le demande, puis attendez le résultat. La tâche vérifie le contenu pris en charge sans écrire de fichiers extraits.
 3. En cas d’échec, consultez la raison et l’entrée concernée si elle est indiquée. Certains formats permettent une vérification par somme de contrôle ou une authentification. D’autres permettent uniquement de contrôler la structure et la lisibilité. Une vérification réussie couvre les contrôles prévus par le format. [Contrôles d’intégrité](../engineering/archive-checking.md)
 
-Certaines archives ne peuvent pas être vérifiées. Par exemple, un ZIP indexé sur disque permet d’extraire des fichiers sélectionnés dans les limites de la tâche. Pour NSIS, seules les métadonnées du programme d’installation sont accessibles. Voir [les limites des grandes archives](../engineering/large-index.md) et [les formats pris en charge](../../../README.fr-FR.md#xdzip-format-support).
+Vous pouvez vérifier intégralement un ZIP indexé sur disque et extraire les fichiers ordinaires sélectionnés dans les limites de la tâche. La modification reste indisponible. Pour NSIS, seules les métadonnées du programme d’installation sont disponibles. [les limites des grandes archives](../engineering/large-index.md) et [les formats pris en charge](../../../README.fr-FR.md#xdzip-format-support).
 
 <a name="xdzip-progress-cancellation-and-results"></a>
 

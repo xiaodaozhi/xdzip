@@ -16,7 +16,7 @@ XDZip 分别约束索引、传输、任务执行和图片预览的内存与工�
 
 [磁盘索引实现](https://github.com/xiaodaozhi/xdzip/blob/main/crates/xdzip-runtime/src/disk_index.rs)、[大型归档索引](../engineering/large-index.md)、[Qt/Rust 桥接限额](qt-rust-bridge.md)、[任务准入](task-scheduling.md)、[输出预算](file-security.md)、[预览限额](../engineering/content-preview.md)
 
-内存开销包含 Qt、字体、渲染与模型、归档元数据、位置表和查询缓冲、解码器状态、子进程及 I/O 缓冲。64 MiB 是元数据迁移阈值，进程树内存还包含索引以外的开销。扩大的元数据准入不会提高解压配额，使用磁盘索引的会话也无法执行整包测试或修改。私有索引写入和解压暂存分别产生磁盘开销。
+内存开销包含 Qt、字体、渲染与模型、归档元数据、位置表和查询缓冲、解码器状态、子进程及 I/O 缓冲。64 MiB 是元数据迁移阈值，进程树内存还包含索引以外的开销。解压限额保持不变。私有索引写入和解压暂存分别产生磁盘开销。
 
 ## 测量当前实现
 

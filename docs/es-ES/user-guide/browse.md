@@ -17,7 +17,7 @@ Haz clic en un número de línea para resaltar toda la línea lógica, incluidas
 
 Para elegir cómo abrir un archivo una sola vez, usa el menú contextual **Abrir con / Abrir con la herramienta integrada** o **Abrir con / Abrir con la aplicación asociada**.
 
-Los archivos comprimidos se abren en pestañas de forma predeterminada. Puedes cambiar el ajuste para abrirlos en ventanas separadas. Un ZIP/ZIP64 normal en un único archivo puede indexar hasta un millón de registros físicos. En los índices grandes, las filas se cargan cuando hacen falta. El índice en disco de un ZIP puede permitir la extracción de archivos seleccionados. La comprobación de todo el archivo comprimido y la modificación están desactivadas. [Límites de los archivos grandes](../engineering/large-index.md)
+Los archivos comprimidos se abren en pestañas de forma predeterminada. Puedes cambiar el ajuste para abrirlos en ventanas separadas. Un ZIP/ZIP64 normal en un único archivo puede indexar hasta un millón de registros físicos. En los índices grandes, las filas se cargan cuando hacen falta. Puedes verificar un ZIP con índice en disco completo y extraer los archivos normales seleccionados dentro de los límites de la tarea. La modificación sigue deshabilitada. [Límites de los archivos grandes](../engineering/large-index.md)
 
 ## Búsqueda y filtros rápidos
 

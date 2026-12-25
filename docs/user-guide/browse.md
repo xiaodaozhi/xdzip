@@ -17,7 +17,7 @@ Click a line number to highlight the entire logical line, including any wrapped 
 
 For a single open, right-click the file and choose **Open with / Open with built-in viewer** or **Open with / Open with associated application**.
 
-Archives open in tabs by default. Change the setting to open them in separate windows. An ordinary single-file ZIP/ZIP64 can index up to one million physical records. Large indexes load rows on demand. Disk-indexed ZIP archives can still support selected-file extraction, but whole-archive testing and modification are disabled. [Large archive limits](../engineering/large-index.md)
+Archives open in tabs by default. Change the setting to open them in separate windows. An ordinary single-file ZIP/ZIP64 can index up to one million physical records. Large indexes load rows on demand. You can test an entire disk-indexed ZIP or extract selected regular files within the task limits. Editing remains unavailable. [Large archive limits](../engineering/large-index.md)
 
 ## Search and filter entries
 

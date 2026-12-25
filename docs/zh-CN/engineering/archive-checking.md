@@ -2,7 +2,7 @@
 
 [English](../../engineering/archive-checking.md) | 简体中文 | [繁體中文](../../zh-TW/engineering/archive-checking.md) | [日本語](../../ja-JP/engineering/archive-checking.md) | [한국어](../../ko-KR/engineering/archive-checking.md) | [Français](../../fr-FR/engineering/archive-checking.md) | [Deutsch](../../de-DE/engineering/archive-checking.md) | [Español](../../es-ES/engineering/archive-checking.md) | [Português (Brasil)](../../pt-BR/engineering/archive-checking.md) | [Русский](../../ru-RU/engineering/archive-checking.md)
 
-工具栏“测试”对符合条件的当前归档执行一次真实后台检查，覆盖全部物理记录，包含重复名称、目录和空文件，不受当前目录、搜索或选择影响。进入磁盘索引的归档暂不支持整包检查，见[大归档索引](large-index.md)。检查只持有冻结的输入来源与元数据，不取得目标目录授权、不创建暂存或输出文件，不使用解压路径映射和链接发布流程。
+工具栏“测试”对符合条件的当前归档执行一次真实后台检查，覆盖全部物理记录，包含重复名称、目录和空文件，不受当前目录、搜索或选择影响。检查会先核对整个 ZIP 中各条目的本地文件头偏移，再按中央目录顺序每批读取最多 64 条物理记录。所有批次共用读取与解码限额，遇到错误或取消即停止。[大归档索引](large-index.md)。检查只持有冻结的输入来源与元数据，不取得目标目录授权、不创建暂存或输出文件，不使用解压路径映射和链接发布流程。
 
 UU/UUE 和 XXE 检查文本封装中的每个物理成员，包括空文件与同名记录，验证计数行或已准入的 Base64 填充及精确结束标记。它们不提供校验和或认证，替换有效字母表字符可能改变内容而不报错。头部路径与权限不直接授予输出或执行能力，详见[文本封装契约](text-envelopes.md)。
 
@@ -27,7 +27,7 @@ TAR 与 TAR.GZ 在检查任务内重新顺序扫描完整流，对照冻结的�
 
 `Check { session }` 冻结来源 `Source::fork()`、格式、元数据和原始会话身份，进入与创建、解压相同的有界重任务队列及应用级串行准入。开始、读取后及成功终态前复核来源句柄、全部卷路径的身份、大小和时间信息。来源变化返回 `source_changed`，只失效对应的原会话。此检测是尽力检查，不是输入内容的原子快照，不承诺检测保留身份和时间信息的并发原地修改。
 
-实际解码受单文件 8 GiB、任务累计 20 GiB 限制，错误密码重试不重置累计工作量。ZIP 保留独立 64 MiB 定位元数据预算和共享 20 GiB 实际输入读取预算；TAR／GZIP 保留既有 24 GiB 整流读取上限。7z／RAR／CAB／ISO／UDF 额外使用原生进程 1 GiB 内存上限，输入读取与固实跳过同样有界，超限为资源限制而非完整性通过。任务与事件数量、快照明细和保留内存沿用既有队列上限。成功终态不设置写入、提交、保存目录或输出路径计数。
+实际解码受单文件 8 GiB、任务累计 20 GiB 限制，错误密码重试不重置累计工作量。ZIP 保留独立 64 MiB 定位元数据预算和共享 20 GiB 实际输入读取预算；TAR／GZIP 保留既有 24 GiB 整流读取上限。7z／RAR／CAB／ISO／UDF 额外使用原生进程 1 GiB 内存上限，输入读取与固实跳过同样有界，超限为资源限制而非完整性通过。任务与事件数量、快照明细和保留内存沿用既有队列上限。成功终态不设置写入、提交、保存目录或输出路径计数。磁盘索引模式下，两遍读取 ZIP 中央目录合计最多 512 MiB。64 MiB 定位元数据限额适用于内存索引。
 
 任务种类由 `kind=check` 明确传至 Qt。`read_bytes` 表示实际来源读取量，包含头部与重试；`decoded_bytes` 表示实际解码工作，`verified_bytes`／`verified_files` 只在要求的校验完成后增加。TAR／GZIP 完整扫描期间不编造文件级百分比，实际读取量与速度仍可见，成功后才将整流文件计为已验证。
 

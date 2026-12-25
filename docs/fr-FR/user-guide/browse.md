@@ -17,7 +17,7 @@ Cliquez sur un numéro de ligne pour surligner la ligne logique entière, y comp
 
 Pour choisir le mode d’ouverture pour cette fois, faites un clic droit et choisissez **Ouvrir avec / Ouvrir avec l’outil intégré** ou **Ouvrir avec / Ouvrir avec l’application associée**.
 
-Les archives s’ouvrent par défaut dans des onglets. Un réglage permet de les ouvrir dans des fenêtres distinctes. Un ZIP/ZIP64 ordinaire sous forme de fichier unique peut indexer jusqu’à un million d’enregistrements physiques. Les grands index chargent les lignes à la demande. Un ZIP indexé sur disque peut toujours permettre d’extraire des fichiers sélectionnés. La vérification de toute l’archive et les modifications sont désactivées. [Limites des grandes archives](../engineering/large-index.md)
+Les archives s’ouvrent par défaut dans des onglets. Un réglage permet de les ouvrir dans des fenêtres distinctes. Un ZIP/ZIP64 ordinaire sous forme de fichier unique peut indexer jusqu’à un million d’enregistrements physiques. Les grands index chargent les lignes à la demande. Vous pouvez vérifier intégralement un ZIP indexé sur disque et extraire les fichiers ordinaires sélectionnés dans les limites de la tâche. La modification reste indisponible. [Limites des grandes archives](../engineering/large-index.md)
 
 ## Recherche et filtres rapides
 

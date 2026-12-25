@@ -17,7 +17,7 @@ Klicken Sie auf eine Zeilennummer, um die gesamte logische Zeile einschließlich
 
 Für einen einzelnen Vorgang wählen Sie im Kontextmenü der Datei **Öffnen mit / Mit integriertem Programm öffnen** oder **Öffnen mit / Mit zugeordneter Anwendung öffnen**.
 
-Archive öffnen sich standardmäßig in Tabs. In den Einstellungen können Sie separate Fenster wählen. Ein gewöhnliches ZIP/ZIP64 in einer einzelnen Datei kann bis zu eine Million tatsächliche Einträge indizieren. Bei großen Indizes werden Zeilen nach Bedarf geladen. ZIP-Archive mit Index auf der Festplatte können das Entpacken ausgewählter Dateien unterstützen. Das Prüfen des gesamten Archivs und das Ändern bleiben deaktiviert. [Grenzen für große Archive](../engineering/large-index.md)
+Archive öffnen sich standardmäßig in Tabs. In den Einstellungen können Sie separate Fenster wählen. Ein gewöhnliches ZIP/ZIP64 in einer einzelnen Datei kann bis zu eine Million tatsächliche Einträge indizieren. Bei großen Indizes werden Zeilen nach Bedarf geladen. ZIP-Archive mit Festplattenindex lassen sich vollständig prüfen. Sie können ausgewählte reguläre Dateien innerhalb der Auftragsgrenzen entpacken. Änderungen sind weiterhin nicht möglich. [Grenzen für große Archive](../engineering/large-index.md)
 
 ## Suche und Schnellfilter
 

@@ -2781,6 +2781,8 @@ QVariantMap BrowserController::projectTaskSnapshot(const xdzip::reader::TaskSnap
         {"declaredBytes", QString::number(t.declared_bytes)},
         {"decodedBytes", QString::number(t.decoded_bytes)},
         {"readBytes", QString::number(t.read_bytes)},
+        {"physicalRecords", QString::number(t.physical_records)},
+        {"verifiedRecords", QString::number(t.verified_records)},
         {"verifiedFiles", QString::number(t.verified_files)},
         {"verifiedBytes", QString::number(t.verified_bytes)},
         {"writtenBytes", QString::number(t.written_bytes)},

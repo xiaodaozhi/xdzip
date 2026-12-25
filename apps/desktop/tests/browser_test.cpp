@@ -14766,13 +14766,115 @@ QtObject {
         QVERIFY(!reader->retryExtraction(id, moved.path()));
         QTRY_VERIFY(!retry->isVisible());
     }
-    void largeExtractionReview_data() {
+    void zipCheckScope_data() {
         QTest::addColumn<QString>("language");
         QTest::addColumn<double>("scale");
         for (const auto &language : {QStringLiteral("zh-CN"), QStringLiteral("en-US")})
             for (const double scale : {1., 1.25, 1.5})
                 QTest::newRow(qPrintable(language + "-" + QString::number(scale)))
                     << language << scale;
+    }
+    void zipCheckScope() {
+        QFETCH(QString, language);
+        QFETCH(double, scale);
+        const auto restore = qScopeGuard([] { initializeUiText("zh-CN"); });
+        QVERIFY(initializeUiText(language));
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        test_environment::ScopedVariable config("XDZIP_SETTINGS_PATH",
+                                                dir.filePath("settings.ini"));
+        QVERIFY(config.valid());
+        bool sawProgress = false;
+        QQmlApplicationEngine engine;
+        engine.load(QUrl("qrc:/xdzip/ui/Browser.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        auto *reader = window->findChild<BrowserController *>();
+        auto *task = window->findChild<QQuickWindow *>("taskWindow");
+        auto *page = window->property("activePage").value<QObject *>();
+        auto *settings = engine.singletonInstance<UiPreferences *>("Xdzip.Settings", "AppSettings");
+        QVERIFY(reader && task && page && settings);
+        QVERIFY(settings->saveDetails("system", scale, language, "standard", true, false, false,
+                                      "tabs"));
+        const auto fixture = language == "zh-CN" && scale == 1.0
+                                 ? qEnvironmentVariable("XDZIP_LARGE_INDEX_FIXTURE")
+                                 : QString();
+        const int total = fixture.isEmpty() ? 5 : 1000000;
+        const int files = fixture.isEmpty() ? 4 : 1000000;
+        reader->openPath(fixture.isEmpty() ? QStringLiteral(XDZIP_FIXTURES "/normal.zip")
+                                           : fixture);
+        QTRY_VERIFY_WITH_TIMEOUT(reader->ready() && !reader->busy(), 120000);
+        QCOMPARE(reader->archiveTotal(), total);
+        QSignalSpy checked(reader, &BrowserController::archiveTestStarted);
+        connect(reader, &BrowserController::tasksChanged, task, [reader, &sawProgress] {
+            const auto tasks = reader->tasks();
+            if (tasks.isEmpty())
+                return;
+            const auto t = tasks.first().toMap();
+            const auto verified = t.value("verifiedRecords").toInt();
+            if (verified > 0 && verified < t.value("physicalRecords").toInt() &&
+                !t.value("terminal").toBool())
+                sawProgress = true;
+        });
+        reader->startArchiveTest();
+        QTRY_COMPARE(checked.count(), 1);
+        QTRY_VERIFY_WITH_TIMEOUT(!reader->busy() && reader->activeTaskCount() == 0, 120000);
+        if (!fixture.isEmpty())
+            QVERIFY(sawProgress);
+        const auto result = reader->tasks().first().toMap();
+        QCOMPARE(result.value("status").toString(), "succeeded");
+        QCOMPARE(result.value("verifiedFiles").toInt(), files);
+        QCOMPARE(result.value("physicalRecords").toInt(), total);
+        QCOMPARE(result.value("verifiedRecords").toInt(), total);
+        QTRY_VERIFY(task->isVisible());
+        const QLocale locale(language);
+        const auto progress =
+            qtTrId("integrity.records").arg(locale.toString(total)).arg(locale.toString(total));
+        QTRY_COMPARE(task->property("fileCountSummary").toString(), progress);
+        QTRY_COMPARE(task->property("resultSummary").toString(),
+                     qtTrId("integrity.recordResult").arg(locale.toString(files)).arg(0));
+        QVERIFY(!task->property("speedSummary").toString().isEmpty());
+        QVERIFY(!task->property("remainingSummary").toString().isEmpty());
+        const auto audit = qEnvironmentVariable("XDZIP_CHECK_AUDIT");
+        auto capture = [&](const QString &name) {
+            if (audit.isEmpty())
+                return;
+            QVERIFY(QDir().mkpath(audit));
+            QTest::qWait(150);
+            QVERIFY(visual_audit::save(task, audit, name + QTest::currentDataTag()));
+        };
+        capture("result-");
+        // Freeze a representative partial task so even very fast machines
+        // exercise the full-width counter and the empty-file progress path.
+        auto partial = result;
+        partial["status"] = "running";
+        partial["terminal"] = false;
+        partial["physicalRecords"] = "1000000";
+        partial["verifiedRecords"] = "500000";
+        partial["files"] = "1000000";
+        partial["verifiedFiles"] = "500000";
+        partial["declaredBytes"] = "0";
+        partial["verifiedBytes"] = "0";
+        partial["readBytes"] = "113246208";
+        partial["elapsedMs"] = "6000";
+        partial["current"] = "duplicate.txt";
+        QVERIFY(page->setProperty("taskSnapshot", partial));
+        QTRY_COMPARE(task->property("fraction").toDouble(), 0.5);
+        const auto halfway =
+            qtTrId("integrity.records").arg(locale.toString(500000)).arg(locale.toString(1000000));
+        QTRY_COMPARE(task->property("fileCountSummary").toString(), halfway);
+        capture("progress-");
+        partial["status"] = "failed";
+        partial["terminal"] = true;
+        QVERIFY(page->setProperty("taskSnapshot", partial));
+        QTRY_COMPARE(task->property("resultSummary").toString(), qtTrId("integrity.recordResult")
+                                                                     .arg(locale.toString(500000))
+                                                                     .arg(locale.toString(500000)));
+        QVERIFY(page->setProperty("taskSnapshot", result));
+        task->close();
+    }
+    void largeExtractionReview_data() {
+        zipCheckScope_data();
     }
     void largeExtractionReview() {
         QFETCH(QString, language);

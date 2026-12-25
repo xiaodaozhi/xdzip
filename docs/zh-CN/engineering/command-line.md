@@ -79,6 +79,8 @@ xdzip create project.zip project --exclude "*.tmp" --exclude "cache/" --json
 
 `add` 提交宿主更新，默认写入压缩包中的根目录。`--into` 按压缩包中的相对名称选择已有的安全目录。压缩包中的路径完全重名时，添加会报错。移动文件是桌面操作。CLI 复用[归档修改](archive-transfers.md)的格式与记录限制，以及输入保护、临时重建和最终替换流程。`test` 检查整包，不写出归档条目。检查成功后，JSON 的 `data.check_kind` 报告实际检查强度，见[完整性检查](archive-checking.md)。
 
+交互终端中的 `test` 会显示校验进度。JSON 的 `summary.physical_records` 表示全部物理记录数，包括显式目录和同名记录。`summary.verified_records` 只统计已完成校验的记录，失败或取消时也保留实际数量。`summary.verified_files` 不计目录。
+
 每次 CLI 操作拥有独立运行时，不加入桌面浏览会话。Ctrl+C／终止信号请求协作取消，等待任务终态、清理和运行时 join；先前已提交的文件保留。共享服务的 submit_wait 仅串行获得短状态锁，不等待队列容量，不改变 GUI 的非阻塞准入。Catalog 每页最多 128 个物理条目，SelectMembers 的数量和名称预算沿用既有上限，所有请求绑定不可变会话身份。
 
 ## 构建与命令安装

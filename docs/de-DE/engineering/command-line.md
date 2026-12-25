@@ -81,6 +81,8 @@ Passwörter werden nur über verdeckte Terminaleingabe oder eine UTF-8-Zeile von
 
 `add` reicht eine Hostaktualisierung ein und verwendet standardmäßig die Archivwurzel. `--into` wählt ein vorhandenes sicheres Verzeichnis anhand seines archivrelativen Namens. Ein identischer Archivpfad bricht das Hinzufügen ab. Interne Verschiebungen sind eine Desktopoperation. Das CLI teilt die Prüfungen der [Archivänderung](archive-transfers.md) für zulässige Formate und Datensätze, Eingabeschutz, temporären Neuaufbau und abschließenden Ersatz. `test` prüft das gesamte Archiv ohne Mitgliedsdateien zu erzeugen. JSON `data.check_kind` meldet die Stärke einer abgeschlossenen Prüfung gemäß [Archivprüfung](archive-checking.md).
 
+Im interaktiven Terminal zeigt `test` den Fortschritt an. Im JSON-Ergebnis zählt `summary.physical_records` alle Einträge einschließlich expliziter Verzeichnisse und doppelter Namen. `summary.verified_records` zählt auch bei Fehler oder Abbruch nur vollständig geprüfte Einträge. `summary.verified_files` schließt Verzeichnisse aus.
+
 Jede CLI-Operation besitzt eine eigene Laufzeit und tritt keinen Desktop-Browsersitzungen bei. Ctrl+C und Beendigungssignale fordern kooperativen Abbruch an und warten auf Endzustand, Bereinigung und Abschluss der Laufzeit; bereits bestätigte Dateien bleiben erhalten. `submit_wait` des gemeinsamen Dienstes nimmt seriell nur eine kurze Zustandssperre, wartet nicht auf Warteschlangenkapazität und verändert die nichtblockierende GUI-Aufnahme nicht. Katalogseiten enthalten höchstens 128 physische Einträge. Bestehende Grenzen für Anzahl und Namen von SelectMembers bleiben bestehen; alle Anfragen binden eine unveränderliche Sitzungsidentität.
 
 <a name="xdzip-build-and-command-installation"></a>

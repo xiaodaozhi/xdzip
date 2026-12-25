@@ -13,6 +13,7 @@ pub mod split;
 mod streaming;
 mod wavpack;
 mod writer;
+pub use payload::{CHECK_PAGE, IndexedCheck};
 #[cfg(test)]
 use std::io::{Read, Seek, SeekFrom};
 pub use streaming::ArchiveComment;

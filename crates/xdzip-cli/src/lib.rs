@@ -436,8 +436,12 @@ fn execute(name: &str, matches: &ArgMatches, interactive: bool, chinese: bool) -
         .flatten()
         .copied()
         .unwrap_or(false);
-    let mut runtime =
-        runtime::Runtime::for_command(interactive, chinese, password_stdin, name == "list")?;
+    let mut runtime = runtime::Runtime::for_command(
+        interactive,
+        chinese,
+        password_stdin,
+        matches!(name, "list" | "test"),
+    )?;
     if let Some(path) = matches.try_get_one::<PathBuf>("keyfile").ok().flatten() {
         runtime.pea_keyfile = Some(extraction::PeaKeyfile::open(path)?);
     }

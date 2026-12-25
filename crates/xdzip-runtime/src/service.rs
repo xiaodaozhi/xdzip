@@ -914,7 +914,7 @@ pub fn start() -> std::io::Result<(Client, Receiver)> {
     start_worker(false)
 }
 
-/// Start a physical catalog session without building or publishing navigation models.
+/// Start a read-only physical catalog and check session without navigation models.
 pub fn start_catalog() -> std::io::Result<(Client, Receiver)> {
     start_worker(true)
 }
@@ -938,6 +938,7 @@ fn start_worker(catalog_only: bool) -> std::io::Result<(Client, Receiver)> {
                     | Command::OpenWithPassword { .. }
                     | Command::OpenWithFilenameEncoding { .. }
                     | Command::Catalog { .. }
+                    | Command::Check { .. }
                     | Command::CloseSession(_)
             )
         {

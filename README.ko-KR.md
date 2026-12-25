@@ -109,7 +109,7 @@ Microsoft Store는 GitHub와 독립적으로 해당 버전을 게시하고 업�
 - ARC는 읽기 전용입니다. `xdzip test` 또는 `xdzip extract`의 `--password-stdin`으로 ASCII 암호를 쓰는 ARC Garble 항목을 읽을 수 있습니다. 암호를 제공하지 않으면 일반 ARC로 검사합니다. [ARC](docs/ko-KR/engineering/arc-streams.md)
 - BH는 읽기에서 `BH 05 07` 방식 8 raw Deflate 프로필을 지원합니다. 알 수 없는 방식, 암호화, 폴더, 분할 볼륨, 후행 데이터와 SFX 접두부는 제외합니다.
 
-- 디스크 색인을 사용하는 큰 ZIP은 현재 전체 검사나 수정이 불가능합니다. 작업 한도 내에서 선택한 일반 파일만 풀 수 있습니다. [대용량 압축 파일 색인](docs/ko-KR/engineering/large-index.md)을 참조하세요.
+- 디스크 인덱스를 쓰는 ZIP 전체를 검사하고 작업 한도 안에서 선택한 일반 파일을 풀 수 있습니다. 수정은 여전히 지원하지 않습니다. [대용량 압축 파일 색인](docs/ko-KR/engineering/large-index.md)
 - 일반 GZIP과 ZIP 계열 XPI/APK/IPA/CBZ 후보는 [단일 파일 스트림 규칙](docs/ko-KR/engineering/single-file-streams.md)을 따릅니다. 가능한 경우 이전 파일 이름 인코딩을 추정하지만 짧은 이름이나 혼합 인코딩을 항상 정확히 구분할 수는 없습니다. [파일 이름 인코딩](docs/ko-KR/engineering/filename-encoding.md)을 참조하세요.
 
 - AES Crypt는 메타데이터를 표시하기 전에 열기 암호가 필요합니다. 모든 암호문 MAC을 검증해야 합니다. 버전 0–2는 끝에 있는 길이의 나머지를 인증하지 않으며, 확장은 별도 권한을 주지 않습니다. [AES Crypt 규칙](docs/ko-KR/engineering/aescrypt-envelopes.md)을 참조하세요.

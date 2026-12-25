@@ -103,7 +103,7 @@ Use the table to check whether xdzip can open, create or edit an archive. “Mod
 - ARC remains read only. To read ARC Garble with an ASCII password, pass `--password-stdin` to `xdzip test` or `xdzip extract`. Without that option, the reader checks the data as ordinary ARC. [ARC](docs/engineering/arc-streams.md)
 - BH reading supports the `BH 05 07` method-8 raw Deflate profile. It excludes unknown methods, encryption, directories, volumes, trailers and SFX prefixes.
 
-- Large ZIP archives using the disk-backed index do not currently support whole-archive testing or modification. Selected regular files can still be extracted within task limits; see [large archive indexing](docs/engineering/large-index.md).
+- You can test an entire disk-indexed ZIP or extract selected regular files within the task limits. Editing remains unavailable. [large archive indexing](docs/engineering/large-index.md)
 - Ordinary GZIP and ZIP-derived XPI/APK/IPA/CBZ candidates follow the [single-file stream contract](docs/engineering/single-file-streams.md). Legacy filename encodings are detected where possible, but short names and mixed encodings cannot be identified uniquely in every case; see [filename encoding](docs/engineering/filename-encoding.md).
 
 - AES Crypt requires an opening password before metadata is published. All ciphertext MACs must pass; versions 0–2 leave the final length modulo unauthenticated, and extensions grant no authority. See the [AES Crypt contract](docs/engineering/aescrypt-envelopes.md).

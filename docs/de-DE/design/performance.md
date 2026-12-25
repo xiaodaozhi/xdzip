@@ -20,7 +20,7 @@ XDZip begrenzt Speicher und Arbeit für Indizierung, Transport, Aufgabenausführ
 
 [Festplattenindex](../../../crates/xdzip-runtime/src/disk_index.rs), [Index großer Archive](../engineering/large-index.md), [Qt/Rust-Brückengrenzen](qt-rust-bridge.md), [Aufgabenzulassung](task-scheduling.md), [Ausgabebudgets](file-security.md), [Vorschaubudgets](../engineering/content-preview.md)
 
-Die Speicherkosten umfassen Qt, Schriften, Rendering und Modelle, Archivmetadaten, Positionstabelle und Abfragepuffer, Decoderzustand, Kindprozesse und E/A-Puffer. Der Migrationsauslöser bei 64 MiB ist eine Metadatenschwelle. Prozessbaumspeicher enthält auch alles außerhalb dieses Index. Größere Metadatenzulassung erweitert weder Extraktionsquoten noch aktiviert sie Gesamtarchivprüfung oder -bearbeitung für festplattengestützte Sitzungen. Privates Indexschreiben und Extraktionsvorbereitung verursachen getrennte Festplattenkosten.
+Die Speicherkosten umfassen Qt, Schriften, Rendering und Modelle, Archivmetadaten, Positionstabelle und Abfragepuffer, Decoderzustand, Kindprozesse und E/A-Puffer. Der Migrationsauslöser bei 64 MiB ist eine Metadatenschwelle. Prozessbaumspeicher enthält auch alles außerhalb dieses Index. Die Entpackgrenzen bleiben unverändert. Privates Indexschreiben und Extraktionsvorbereitung verursachen getrennte Festplattenkosten.
 
 <a name="xdzip-measuring-the-current-implementation"></a>
 

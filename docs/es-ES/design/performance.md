@@ -20,7 +20,7 @@ XDZip limita por separado memoria y trabajo de indexación, transporte, ejecuci�
 
 [Índice en disco](../../../crates/xdzip-runtime/src/disk_index.rs), [Índices grandes](../engineering/large-index.md), [Límites del puente Qt/Rust](qt-rust-bridge.md), [Admisión de tareas](task-scheduling.md), [Presupuestos de salida](file-security.md), [Presupuestos de vista previa](../engineering/content-preview.md)
 
-El coste de memoria incluye Qt, fuentes, representación y modelos, metadatos, tabla de posiciones y búferes de consulta, estado de decodificadores, procesos hijos y búferes de E/S. El disparador de migración de 64 MiB es un umbral de metadatos. La memoria del árbol de procesos incluye todo lo que queda fuera de ese índice. Admitir más metadatos no amplía cuotas de extracción ni habilita comprobación o edición del archivo completo en sesiones respaldadas por disco. La escritura del índice privado y la preparación de extracción generan costes de disco separados.
+El coste de memoria incluye Qt, fuentes, representación y modelos, metadatos, tabla de posiciones y búferes de consulta, estado de decodificadores, procesos hijos y búferes de E/S. El disparador de migración de 64 MiB es un umbral de metadatos. La memoria del árbol de procesos incluye todo lo que queda fuera de ese índice. Los límites de extracción no cambian. La escritura del índice privado y la preparación de extracción generan costes de disco separados.
 
 <a name="xdzip-measuring-the-current-implementation"></a>
 

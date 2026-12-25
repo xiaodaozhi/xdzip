@@ -16,7 +16,7 @@ XDZip bounds the memory and work of indexing, transport, task execution and imag
 
 [Disk index implementation](https://github.com/xiaodaozhi/xdzip/blob/main/crates/xdzip-runtime/src/disk_index.rs), [Large archive indexing](../engineering/large-index.md), [Qt/Rust bridge limits](qt-rust-bridge.md), [Task admission](task-scheduling.md), [Output budgets](file-security.md), [Preview budgets](../engineering/content-preview.md)
 
-The memory cost includes Qt, fonts, rendering and models, archive metadata, the position table and query buffers, decoder state, child processes, and I/O buffers. The 64 MiB migration trigger is a metadata threshold. Process-tree memory also includes everything outside that index. Larger metadata admission does not enlarge extraction quotas or enable whole-archive testing and editing for disk-backed sessions. Private indexing writes and extraction staging are separate disk costs.
+The memory cost includes Qt, fonts, rendering and models, archive metadata, the position table and query buffers, decoder state, child processes, and I/O buffers. The 64 MiB migration trigger is a metadata threshold. Process-tree memory also includes everything outside that index. Extraction limits remain unchanged. Private indexing writes and extraction staging are separate disk costs.
 
 ## Measuring the current implementation
 

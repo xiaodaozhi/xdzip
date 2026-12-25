@@ -1206,6 +1206,36 @@ fn million_record_product_index_and_selected_safe_output() {
     assert_eq!(archive.len(), 1_000_000);
     assert!(archive.rows.is_empty());
     assert!(archive.index_disk_bytes() > 0);
+    let mut previous = 0;
+    let mut updates = 0;
+    let mut terminal = None;
+    crate::checking::run(
+        archive.check_job(&control).unwrap(),
+        1,
+        &Control::default(),
+        &mut |s| {
+            assert_eq!(s.physical_records, 1_000_000);
+            assert!(s.verified_records >= previous);
+            assert_eq!((s.written_bytes, s.committed_bytes), (0, 0));
+            previous = s.verified_records;
+            if s.status.terminal() {
+                terminal = Some(s);
+            } else if previous > 0 {
+                updates += 1;
+            }
+        },
+    );
+    let checked = terminal.unwrap();
+    assert_eq!(checked.status, Status::Succeeded, "{}", checked.error);
+    assert_eq!(
+        (checked.verified_files, checked.verified_records),
+        (1_000_000, 1_000_000)
+    );
+    assert_eq!(checked.details.len(), 128);
+    assert_eq!(checked.omitted_details, 1_000_000 - 128);
+    assert!(updates > 0);
+    // The directory must not be reread once for each metadata page.
+    assert!(checked.read_bytes < 3 * std::fs::metadata(&path).unwrap().len());
     let first = archive
         .query_page(
             QueryRequest {

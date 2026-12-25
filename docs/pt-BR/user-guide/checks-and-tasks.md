@@ -10,7 +10,7 @@
 2. Digite a senha se ela for solicitada e aguarde o resultado. A tarefa verifica o conteúdo compatível sem gravar arquivos extraídos.
 3. Em caso de falha, veja o motivo e a entrada afetada, se for exibida. Alguns formatos fornecem somas de verificação ou autenticação. Outros verificam a estrutura e se os dados podem ser lidos. Um resultado bem-sucedido cobre apenas as verificações previstas pelo formato. [Verificação de integridade](../engineering/archive-checking.md)
 
-Alguns arquivos compactados não podem ser verificados. Por exemplo, um ZIP indexado em disco permite extrair arquivos selecionados dentro dos limites da tarefa. O NSIS expõe apenas metadados do instalador. Consulte [limites de arquivos grandes](../engineering/large-index.md) e [formatos compatíveis](../../../README.pt-BR.md#xdzip-format-support).
+Você pode verificar todo o ZIP com índice em disco e extrair arquivos comuns selecionados dentro dos limites da tarefa. A edição continua indisponível. Para NSIS, apenas os metadados do instalador estão disponíveis. [limites de arquivos grandes](../engineering/large-index.md) e [formatos compatíveis](../../../README.pt-BR.md#xdzip-format-support).
 
 <a name="xdzip-progress-cancellation-and-results"></a>
 

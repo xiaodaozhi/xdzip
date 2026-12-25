@@ -10,10 +10,45 @@ use std::cell::Cell;
 use std::io::{self, Read, Seek, SeekFrom};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use xdzip_codec_api::payload::{DecodeError, DecodedSink};
+use xdzip_codec_api::payload::{DecodeError, DecodedSink, PayloadReader};
 use xdzip_codec_api::{Cancellation, Entry, Format};
 
+// Collect the same admission totals while spilling to disk. A queued task
+// can then report its full scope without locking the index for a second scan.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Totals {
+    records: u64,
+    files: u64,
+    declared: u64,
+    error: Option<&'static str>,
+    unknown: bool,
+}
+impl Totals {
+    pub fn observe(&mut self, entry: &Entry) {
+        self.records += 1;
+        if !entry.directory {
+            self.files += 1;
+            self.unknown |= !entry.size_known;
+            if entry.size_known {
+                self.declared = self.declared.saturating_add(entry.size);
+            }
+        }
+        if self.error.is_none() {
+            self.error = if !entry.size_known {
+                Some("unsupported_feature")
+            } else if entry.size > MAX_FILE_BYTES {
+                Some("file_quota")
+            } else if self.declared > MAX_TASK_BYTES {
+                Some("task_quota")
+            } else {
+                None
+            };
+        }
+    }
+}
 pub(crate) struct Job {
+    totals: Totals,
+    disk: Option<Arc<crate::disk_index::DiskIndex>>,
     source: Source,
     password: Option<crate::extraction::Password>,
     rows: Arc<Vec<Entry>>,
@@ -23,6 +58,7 @@ pub(crate) struct Job {
 impl Job {
     pub fn retained_bytes(&self) -> usize {
         self.source.retained_bytes()
+            + self.disk.as_ref().map_or(0, |d| d.retained_bytes())
             + self.password.as_ref().map_or(0, |p| p.expose().len())
             + self
                 .rows
@@ -34,11 +70,26 @@ impl Job {
 impl Archive {
     /// Freeze the existing input identity; checking does not resolve output paths or selectors.
     pub(crate) fn check_job(&self, cancel: &Cancellation) -> Result<Job, &'static str> {
-        if self.disk.is_some() {
-            return Err("resource_limit");
-        }
         cancel.check().map_err(|_| "cancelled")?;
+        if self.payload_subset {
+            return Err("invalid_selection");
+        }
+        let totals = if let Some(disk) = &self.disk {
+            if self.format != Format::Zip || disk.len() as u64 != disk.totals.records {
+                return Err("integrity_error");
+            }
+            disk.totals
+        } else {
+            let mut totals = Totals::default();
+            for entry in self.rows.iter() {
+                cancel.check().map_err(|_| "cancelled")?;
+                totals.observe(entry);
+            }
+            totals
+        };
         Ok(Job {
+            totals,
+            disk: self.disk.clone(),
             source: self.source.fork().map_err(|_| "source_changed")?,
             password: self.password.clone(),
             rows: Arc::clone(&self.rows),
@@ -54,8 +105,7 @@ pub(crate) fn initial(job: &Job, id: u64) -> Snapshot {
         format: job.format.label(),
         creating: false,
         // TAR/GZIP scanning checks the entire stream before reporting verified records.
-        total_known: job.format.descriptor().container != "tar"
-            && job.rows.iter().all(|row| row.directory || row.size_known),
+        total_known: job.format.descriptor().container != "tar" && !job.totals.unknown,
         id,
         session: job.session,
         status: Status::Queued,
@@ -66,12 +116,10 @@ pub(crate) fn initial(job: &Job, id: u64) -> Snapshot {
         replacement_entry: 0,
         replacement_identity: String::new(),
         current: String::new(),
-        files: job.rows.iter().filter(|row| !row.directory).count() as u64,
-        declared_bytes: job
-            .rows
-            .iter()
-            .filter(|row| !row.directory && row.size_known)
-            .fold(0u64, |n, row| n.saturating_add(row.size)),
+        files: job.totals.files,
+        declared_bytes: job.totals.declared,
+        physical_records: job.totals.records,
+        verified_records: 0,
         decoded_bytes: 0,
         read_bytes: 0,
         verified_files: 0,
@@ -227,23 +275,9 @@ pub(crate) fn run(job: Job, id: u64, control: &Control, publish: &mut dyn FnMut(
     let read = Cell::new(0u64);
     let result = (|| -> Result<(), &'static str> {
         control.cancel.check().map_err(|_| "cancelled")?;
-        let mut declared = 0u64;
-        for entry in job.rows.iter() {
-            control.cancel.check().map_err(|_| "cancelled")?;
-            if !entry.size_known {
-                return Err("unsupported_feature");
-            }
-            if entry.size > MAX_FILE_BYTES {
-                return Err("file_quota");
-            }
-            if !entry.directory {
-                declared = declared
-                    .checked_add(entry.size)
-                    .filter(|n| *n <= MAX_TASK_BYTES)
-                    .ok_or("task_quota")?;
-            }
+        if let Some(code) = job.totals.error {
+            return Err(code);
         }
-        stats.declared_bytes = declared;
         job.source.validate().map_err(|_| "source_changed")?;
         let mut source = job.source.fork().map_err(|_| "source_changed")?;
         stats.status = Status::Running;
@@ -255,59 +289,99 @@ pub(crate) fn run(job: Job, id: u64, control: &Control, publish: &mut dyn FnMut(
                 bytes: &read,
                 progress: &mut ignore_progress,
             };
-            let mut decoder = crate::formats::open_payload(
-                job.format,
-                &mut input,
-                &job.rows,
-                &control.cancel,
-                job.password.as_ref(),
-            )
-            .map_err(decoding)?;
             let mut interaction = Interaction::with_password(job.password.clone());
             let mut last = Instant::now();
             let mut precharged = 0;
             let mut output_bytes = 0;
             let mut auxiliary = AuxiliaryBudget::default();
-            for entry in job.rows.iter() {
-                control.cancel.check().map_err(|_| "cancelled")?;
-                stats.current = entry.display_name.clone();
-                if let Some(reason) = crate::task_interaction::entry_rejection(entry) {
-                    return Err(reason);
+            let mut verify =
+                |entry: &Entry, decoder: &mut dyn PayloadReader| -> Result<(), &'static str> {
+                    control.cancel.check().map_err(|_| "cancelled")?;
+                    stats.current = entry.display_name.clone();
+                    if let Some(reason) = crate::task_interaction::entry_rejection(entry) {
+                        return Err(reason);
+                    }
+                    // Empty files and directories produce no sink writes. Publish their
+                    // progress too, without queuing a million UI events.
+                    if job.disk.is_none()
+                        || stats.verified_records == 0
+                        || stats.verified_records == xdzip_codec_zip::CHECK_PAGE as u64
+                        || last.elapsed() >= Duration::from_millis(100)
+                    {
+                        stats.read_bytes = read.get();
+                        emit(&mut stats, start, publish);
+                        last = Instant::now();
+                    }
+                    interaction.decode(
+                        entry,
+                        control,
+                        &mut stats,
+                        start,
+                        publish,
+                        |password, stats, publish| {
+                            let mut sink = Discard {
+                                stats,
+                                read: &read,
+                                file_bytes: 0,
+                                declared: entry.size,
+                                precharged: &mut precharged,
+                                output_bytes: &mut output_bytes,
+                                auxiliary: &mut auxiliary,
+                                control: &control.cancel,
+                                start,
+                                last: &mut last,
+                                publish,
+                            };
+                            let result = decoder
+                                .decode_with_password(entry, &mut sink, &control.cancel, password)
+                                .map_err(decoding);
+                            sink.stats.read_bytes = read.get();
+                            result
+                        },
+                    )?;
+                    stats.read_bytes = read.get();
+                    if !entry.directory {
+                        stats.verified_files += 1;
+                        stats.verified_bytes += entry.size;
+                    }
+                    stats.verified_records += 1;
+                    stats.record(&entry.display_name, entry.size, "completed", "");
+                    Ok(())
+                };
+            if let Some(disk) = &job.disk {
+                let mut reader = xdzip_codec_zip::ZipCodec
+                    .open_indexed_check(&mut input, disk.len(), &control.cancel)
+                    .map_err(decoding)?;
+                for offset in (0..disk.len()).step_by(xdzip_codec_zip::CHECK_PAGE) {
+                    let count = (disk.len() - offset).min(xdzip_codec_zip::CHECK_PAGE);
+                    let page = disk
+                        .physical_page(offset, count, &control.cancel)
+                        .map_err(|e| match e {
+                            xdzip_codec_api::ScanError::Cancelled => "cancelled",
+                            xdzip_codec_api::ScanError::Limit => "resource_limit",
+                            xdzip_codec_api::ScanError::Io => "source_io",
+                            _ => "integrity_error",
+                        })?;
+                    if page.len() != count {
+                        return Err("integrity_error");
+                    }
+                    let decoder = reader.page(&page).map_err(decoding)?;
+                    for entry in &page {
+                        verify(entry, decoder)?;
+                    }
                 }
-                emit(&mut stats, start, publish);
-                interaction.decode(
-                    entry,
-                    control,
-                    &mut stats,
-                    start,
-                    publish,
-                    |password, stats, publish| {
-                        let mut sink = Discard {
-                            stats,
-                            read: &read,
-                            file_bytes: 0,
-                            declared: entry.size,
-                            precharged: &mut precharged,
-                            output_bytes: &mut output_bytes,
-                            auxiliary: &mut auxiliary,
-                            control: &control.cancel,
-                            start,
-                            last: &mut last,
-                            publish,
-                        };
-                        let result = decoder
-                            .decode_with_password(entry, &mut sink, &control.cancel, password)
-                            .map_err(decoding);
-                        sink.stats.read_bytes = read.get();
-                        result
-                    },
-                )?;
-                stats.read_bytes = read.get();
-                if !entry.directory {
-                    stats.verified_files += 1;
-                    stats.verified_bytes += entry.size;
+            } else {
+                let mut decoder = crate::formats::open_payload(
+                    job.format,
+                    &mut input,
+                    &job.rows,
+                    &control.cancel,
+                    job.password.as_ref(),
+                )
+                .map_err(decoding)?;
+                for entry in job.rows.iter() {
+                    verify(entry, decoder.as_mut())?;
                 }
-                stats.record(&entry.display_name, entry.size, "completed", "");
             }
             Ok(())
         } else {
@@ -356,6 +430,7 @@ pub(crate) fn run(job: Job, id: u64, control: &Control, publish: &mut dyn FnMut(
                     stats.verified_files += 1;
                     stats.verified_bytes += entry.size;
                 }
+                stats.verified_records += 1;
                 stats.record(&entry.display_name, entry.size, "completed", "");
             }
             stats.decoded_bytes = stats.verified_bytes;
@@ -365,6 +440,12 @@ pub(crate) fn run(job: Job, id: u64, control: &Control, publish: &mut dyn FnMut(
         source.validate().map_err(|_| "source_changed")?;
         job.source.validate().map_err(|_| "source_changed")?;
         checked?;
+        if stats.verified_records != stats.physical_records
+            || stats.verified_files != stats.files
+            || stats.verified_bytes != stats.declared_bytes
+        {
+            return Err("integrity_error");
+        }
         control.complete()?;
         Ok(())
     })();

@@ -20,7 +20,7 @@ O XDZip limita separadamente memória e trabalho de indexação, transporte, exe
 
 [Índice em disco](../../../crates/xdzip-runtime/src/disk_index.rs), [Índice de arquivos grandes](../engineering/large-index.md), [Limites da ponte Qt/Rust](qt-rust-bridge.md), [Admissão de tarefas](task-scheduling.md), [Orçamentos de saída](file-security.md), [Orçamentos de visualização](../engineering/content-preview.md)
 
-O custo de memória inclui Qt, fontes, renderização e modelos, metadados, tabela de posições e buffers de consulta, estado de decodificadores, processos filhos e buffers de E/S. O gatilho de migração de 64 MiB é um limite de metadados. A memória da árvore de processos também inclui tudo fora desse índice. Maior admissão de metadados não amplia cotas de extração nem habilita teste ou edição do arquivo inteiro em sessões com índice em disco. Escrita do índice privado e preparação de extração têm custos de disco separados.
+O custo de memória inclui Qt, fontes, renderização e modelos, metadados, tabela de posições e buffers de consulta, estado de decodificadores, processos filhos e buffers de E/S. O gatilho de migração de 64 MiB é um limite de metadados. A memória da árvore de processos também inclui tudo fora desse índice. Os limites de extração permanecem os mesmos. Escrita do índice privado e preparação de extração têm custos de disco separados.
 
 <a name="xdzip-measuring-the-current-implementation"></a>
 

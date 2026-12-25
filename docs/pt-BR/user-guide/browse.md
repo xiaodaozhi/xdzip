@@ -17,7 +17,7 @@ Clique no número de uma linha para destacar toda a linha lógica, incluindo as 
 
 Para escolher o modo apenas desta vez, clique com o botão direito no arquivo e escolha **Abrir com / Abrir com a ferramenta integrada** ou **Abrir com / Abrir com o aplicativo associado**.
 
-Por padrão, os arquivos compactados abrem em abas. Altere a configuração para abri-los em janelas separadas. Um ZIP/ZIP64 comum em arquivo único pode indexar até um milhão de registros físicos. Índices grandes carregam linhas sob demanda. Arquivos ZIP com índice em disco podem aceitar a extração de itens selecionados. A verificação do arquivo inteiro e as modificações ficam desativadas. [Limites de arquivos grandes](../engineering/large-index.md)
+Por padrão, os arquivos compactados abrem em abas. Altere a configuração para abri-los em janelas separadas. Um ZIP/ZIP64 comum em arquivo único pode indexar até um milhão de registros físicos. Índices grandes carregam linhas sob demanda. Você pode verificar todo o ZIP com índice em disco e extrair arquivos comuns selecionados dentro dos limites da tarefa. A edição continua indisponível. [Limites de arquivos grandes](../engineering/large-index.md)
 
 ## Busca e filtros rápidos
 

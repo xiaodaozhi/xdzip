@@ -109,7 +109,7 @@ Use a tabela para saber se o xdzip pode abrir, criar ou alterar um arquivo compa
 - ARC continua somente para leitura. Use `--password-stdin` com `xdzip test` ou `xdzip extract` para ler ARC Garble com senha ASCII. Sem senha, a verificação segue o perfil ARC comum. [ARC](docs/pt-BR/engineering/arc-streams.md)
 - A leitura de BH aceita o perfil `BH 05 07` de método 8 Deflate bruto. Métodos desconhecidos, criptografia, pastas, volumes, dados finais e prefixos SFX ficam excluídos.
 
-- ZIP grandes que usam o índice em disco atualmente não podem ser verificados por inteiro nem alterados. Você ainda pode extrair arquivos comuns selecionados dentro dos limites da tarefa. Consulte a [indexação de arquivos grandes](docs/pt-BR/engineering/large-index.md).
+- Você pode verificar todo o ZIP com índice em disco e extrair arquivos comuns selecionados dentro dos limites da tarefa. A edição continua indisponível. [indexação de arquivos grandes](docs/pt-BR/engineering/large-index.md)
 - GZIP normal e candidatos XPI/APK/IPA/CBZ derivados de ZIP seguem a [especificação de fluxos de um único arquivo](docs/pt-BR/engineering/single-file-streams.md). Codificações antigas de nomes são detectadas quando possível. Nomes curtos ou codificações misturadas nem sempre podem ser identificados de forma conclusiva. Veja [codificação de nomes de arquivos](docs/pt-BR/engineering/filename-encoding.md).
 
 - AES Crypt exige a senha de abertura antes de exibir os metadados. Todos os MACs do texto criptografado precisam ser válidos. As versões 0–2 deixam sem autenticação o resto do comprimento final. Extensões não concedem permissões. Consulte a [especificação de AES Crypt](docs/pt-BR/engineering/aescrypt-envelopes.md).

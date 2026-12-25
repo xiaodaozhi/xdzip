@@ -219,13 +219,7 @@ impl ZipCodec {
         if expected.len() != snapshot.len() {
             return Err(DecodeError::Integrity);
         }
-        let limits = ScanLimits {
-            entries: xdzip_codec_api::MAX_INDEX_ENTRIES,
-            total_name_bytes: 128 * 1024 * 1024,
-            display_name_bytes: 128 * 1024 * 1024,
-            read_bytes: 256 * 1024 * 1024,
-            ..Default::default()
-        };
+        let limits = indexed_limits();
         let mut offsets = Vec::new();
         let mut selected = Vec::new();
         let mut ordinal = 0;
@@ -295,6 +289,152 @@ impl ZipCodec {
             output: vec![0; BLOCK],
             model_work: Cell::new(ZIP_MODEL_WORK),
         }))
+    }
+}
+fn indexed_limits() -> ScanLimits {
+    ScanLimits {
+        entries: xdzip_codec_api::MAX_INDEX_ENTRIES,
+        total_name_bytes: 128 * 1024 * 1024,
+        display_name_bytes: 128 * 1024 * 1024,
+        read_bytes: 256 * 1024 * 1024,
+        ..Default::default()
+    }
+}
+
+/// A single read-only check owns both the cross-page layout and the cumulative
+/// decoder budgets. Only the current page retains variable-sized ZIP headers.
+pub struct IndexedCheck<'a> {
+    payload: ZipPayload<'a>,
+    positions: Vec<(u64, u64)>,
+    offsets: Vec<u64>,
+    base: u64,
+    central: u64,
+    end: u64,
+    next: usize,
+    names: usize,
+}
+
+/// Maximum physical records loaded together for a disk-indexed check.
+pub const CHECK_PAGE: usize = 64;
+
+impl ZipCodec {
+    /// Bind central ordinals to their local offsets once, before decoding.
+    /// Local records may appear in a different order from the central directory.
+    pub fn open_indexed_check<'a>(
+        &self,
+        source: &'a mut dyn ReadSource,
+        count: usize,
+        control: &'a Cancellation,
+    ) -> Result<IndexedCheck<'a>, DecodeError> {
+        if count > xdzip_codec_api::MAX_INDEX_ENTRIES {
+            return Err(DecodeError::Limit);
+        }
+        let mut positions = Vec::with_capacity(count);
+        let mut end = 0;
+        let limits = indexed_limits();
+        let directory = record::visit_directory(
+            source,
+            control,
+            limits,
+            limits.entries,
+            limits.read_bytes,
+            &mut |r| {
+                if positions.len() >= count {
+                    return Err(ScanError::Invalid);
+                }
+                positions.push((r.central_offset, r.local_offset));
+                end =
+                    r.central_offset + 46 + (r.name.len() + r.extra.len() + r.comment.len()) as u64;
+                Ok(())
+            },
+        )
+        .map_err(scan_error)?;
+        if positions.len() != count {
+            return Err(DecodeError::Integrity);
+        }
+        let mut offsets: Vec<_> = positions.iter().map(|&(_, local)| local).collect();
+        offsets.sort_unstable();
+        check(control)?;
+        if offsets.windows(2).any(|pair| pair[0] == pair[1]) {
+            return Err(DecodeError::Integrity);
+        }
+        Ok(IndexedCheck {
+            payload: ZipPayload {
+                input: Input {
+                    source,
+                    control,
+                    remaining: Rc::new(Cell::new(INPUT_LIMIT)),
+                },
+                records: Vec::with_capacity(CHECK_PAGE),
+                output: vec![0; BLOCK],
+                model_work: Cell::new(ZIP_MODEL_WORK),
+            },
+            positions,
+            offsets,
+            base: directory.base_offset,
+            central: directory.central_offset,
+            end,
+            next: 0,
+            names: 0,
+        })
+    }
+}
+impl IndexedCheck<'_> {
+    /// Read the next contiguous central range. The second pass is bounded by
+    /// the first pass's disjoint record spans, independent of payload retries.
+    pub fn page(&mut self, entries: &[Entry]) -> Result<&mut dyn PayloadReader, DecodeError> {
+        if entries.is_empty() || entries.len() > CHECK_PAGE {
+            return Err(DecodeError::Limit);
+        }
+        let after = self.next + entries.len();
+        let positions = self
+            .positions
+            .get(self.next..after)
+            .ok_or(DecodeError::Integrity)?;
+        let start = positions[0].0;
+        let end = self.positions.get(after).map_or(self.end, |p| p.0);
+        let control = self.payload.input.control;
+        check(control)?;
+        let source = &mut *self.payload.input.source;
+        source.seek(SeekFrom::Start(start)).map_err(read_error)?;
+        let mut stream = io::BufReader::with_capacity(8192, source.take(end - start));
+        self.payload.records.clear();
+        for (i, (&(at, local), entry)) in positions.iter().zip(entries).enumerate() {
+            check(control)?;
+            let (central, next) = record::read_central(
+                &mut stream,
+                at,
+                self.base,
+                self.central,
+                end,
+                indexed_limits(),
+                &mut self.names,
+            )
+            .map_err(scan_error)?;
+            if next != positions.get(i + 1).map_or(end, |p| p.0)
+                || central.local_offset != local
+                || entry.id.get() != (self.next + i + 1) as u64
+                || !matches_snapshot(entry, &central)
+                || entry
+                    .details
+                    .crc
+                    .is_some_and(|crc| crc != (central.crc, 32))
+            {
+                return Err(DecodeError::Integrity);
+            }
+            let index = self
+                .offsets
+                .binary_search(&local)
+                .map_err(|_| DecodeError::Integrity)?;
+            self.payload.records.push(PayloadRecord {
+                id: entry.id.get(),
+                central,
+                effective_name: entry.name_bytes().to_vec(),
+                boundary: self.offsets.get(index + 1).copied().unwrap_or(self.central),
+            });
+        }
+        self.next = after;
+        Ok(&mut self.payload)
     }
 }
 impl PayloadReader for ZipPayload<'_> {
@@ -997,6 +1137,21 @@ mod tests {
             .unwrap();
         assert_eq!(rows.len(), 2);
         assert_eq!(rows[0].size, u64::from(size));
+        {
+            let mut reader = ZipCodec
+                .open_indexed_check(&mut source, rows.len(), &control)
+                .unwrap();
+            let mut sink = Memory(Vec::new());
+            // The overlapping second header lies outside this one-record page.
+            assert_eq!(
+                reader
+                    .page(&rows[..1])
+                    .unwrap()
+                    .decode(&rows[0], &mut sink, &control),
+                Err(DecodeError::Integrity)
+            );
+            assert!(sink.0.is_empty());
+        }
         let mut decoder = ZipCodec.open_payload(&mut source, &rows, &control).unwrap();
         let mut output = Memory(Vec::new());
         assert_eq!(
@@ -1092,6 +1247,28 @@ mod tests {
             .unwrap();
         assert_eq!(rows[0].raw_name, rows[1].raw_name);
         assert_ne!(rows[0].id, rows[1].id);
+        {
+            let mut reader = ZipCodec
+                .open_indexed_check(&mut source, rows.len(), &control)
+                .unwrap();
+            assert!(matches!(
+                reader.page(&rows[1..]),
+                Err(DecodeError::Integrity)
+            ));
+            for (entry, content) in rows.iter().zip(&expected) {
+                let mut sink = Memory(Vec::new());
+                reader
+                    .page(std::slice::from_ref(entry))
+                    .unwrap()
+                    .decode(entry, &mut sink, &control)
+                    .unwrap();
+                assert_eq!(&sink.0, content);
+            }
+            assert!(matches!(
+                reader.page(&rows[..1]),
+                Err(DecodeError::Integrity)
+            ));
+        }
         let mut decoder = ZipCodec.open_payload(&mut source, &rows, &control).unwrap();
         for (entry, expected) in rows.iter().zip(expected) {
             let mut output = Memory(Vec::new());
@@ -1115,6 +1292,10 @@ mod tests {
                 directory.records[1].central_offset as usize + 42,
                 offset as u32,
             );
+            assert!(matches!(
+                ZipCodec.open_indexed_check(&mut Cursor::new(&bytes), snapshot.len(), &control),
+                Err(DecodeError::Integrity)
+            ));
             assert!(matches!(
                 ZipCodec.open_payload(&mut Cursor::new(bytes), &snapshot, &control),
                 Err(DecodeError::Integrity)

@@ -1,5 +1,5 @@
 use crate::{
-    output::{Failure, Response, Result},
+    output::{Failure, Response, Result, check_progress},
     terminal,
 };
 use serde_json::{Value, json};
@@ -455,12 +455,23 @@ impl Runtime {
                 && last_progress.elapsed() >= Duration::from_millis(500)
                 && !snapshot.status.terminal()
             {
-                eprintln!(
-                    "{}: {} bytes read, {} bytes committed",
-                    snapshot.status.code(),
-                    snapshot.read_bytes,
-                    snapshot.committed_bytes
-                );
+                if command == "test" {
+                    eprintln!(
+                        "{}",
+                        check_progress(
+                            snapshot.verified_records,
+                            snapshot.physical_records,
+                            self.chinese
+                        )
+                    );
+                } else {
+                    eprintln!(
+                        "{}: {} bytes read, {} bytes committed",
+                        snapshot.status.code(),
+                        snapshot.read_bytes,
+                        snapshot.committed_bytes
+                    );
+                }
                 last_progress = std::time::Instant::now();
             }
             if snapshot.status.terminal() {
@@ -529,6 +540,12 @@ impl Runtime {
                         (_, true) => format!("测试完成，已校验 {} 个文件。", snapshot.verified_files),
                         (_, false) => format!("Test completed, {} files verified.", snapshot.verified_files),
                     };
+                    response.text.push('\n');
+                    response.text.push_str(&check_progress(
+                        snapshot.verified_records,
+                        snapshot.physical_records,
+                        self.chinese,
+                    ));
                 }
                 response.summary = summary;
                 if snapshot.cleanup_warning || snapshot.outcome_uncertain {
@@ -627,6 +644,10 @@ impl Drop for Runtime {
 }
 fn summary(s: &Snapshot) -> Value {
     let mut result = json!({"files":s.files, "declared_bytes":s.total_known.then_some(s.declared_bytes), "decoded_bytes":s.decoded_bytes, "read_bytes":s.read_bytes, "verified_files":s.verified_files, "verified_bytes":s.verified_bytes, "committed_files":s.committed_files, "committed_bytes":s.committed_bytes, "skipped_files":s.skipped_files, "created_directories":s.created_directories, "output_parts":s.output_parts, "cleanup_warning":s.cleanup_warning, "outcome_uncertain":s.outcome_uncertain, "leftovers":s.leftovers});
+    if s.kind == extraction::TaskKind::Check {
+        result["physical_records"] = json!(s.physical_records);
+        result["verified_records"] = json!(s.verified_records);
+    }
     if s.kind == xdzip_runtime::extraction::TaskKind::Extract {
         let renamed: Vec<_> = s
             .details

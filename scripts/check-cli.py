@@ -18,6 +18,29 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def check_zip_test_scope(work, invoke, duplicate):
+    counts = invoke('test', duplicate)['summary']
+    assert counts['physical_records'] == counts['verified_records'] == 5
+    assert counts['files'] == counts['verified_files'] == 4
+    assert counts['committed_files'] == counts['committed_bytes'] == 0
+
+    damaged = work / 'test-tail.zip'
+    with zipfile.ZipFile(damaged, 'x') as archive:
+        archive.writestr('empty/', b'')
+        archive.writestr('zero', b'')
+        archive.writestr('last', b'content')
+        offset = archive.getinfo('last').header_offset
+    with damaged.open('r+b') as stream:
+        stream.seek(offset + 30 + len('last'))
+        stream.write(b'X')
+    result = invoke('test', damaged, code=1)
+    assert result['status'] == 'failed' and result['error_code'] == 'integrity_error'
+    counts = result['summary']
+    assert counts['physical_records'] == 3 and counts['verified_records'] == 2
+    assert counts['files'] == 2 and counts['verified_files'] == 1
+    assert counts['verified_bytes'] == counts['committed_bytes'] == 0
+
+
 def check_extraction_plan(work, invoke):
     source = work / 'output-plan.zip'
     with zipfile.ZipFile(source, 'w', zipfile.ZIP_DEFLATED) as archive:
@@ -724,6 +747,8 @@ def check(binary, worker, output, payload=None, install_fixture=False, default_w
         invoke('create',work/'literal.zip','--','--input.txt')
         assert invoke('list',work/'literal.zip')['data']['entries'][0]['path'] == '--input.txt'
         duplicate = ROOT/'tests/fixtures/zip/normal.zip'
+        check_zip_test_scope(work, invoke, duplicate)
+        record('whole_zip_physical_scope_and_partial_check_counts')
         complete = invoke('list', duplicate)['data']['entries']
         page = invoke('list', duplicate, '--offset', '1', '--limit', '1')['data']
         assert page['entries'] == complete[1:2] and page['offset'] == 1

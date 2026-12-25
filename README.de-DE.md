@@ -109,7 +109,7 @@ Die Tabelle zeigt, welche Archive xdzip öffnen, erstellen und ändern kann. „
 - ARC kann nur gelesen werden. Mit `--password-stdin` für `xdzip test` oder `xdzip extract` lassen sich ARC-Garble-Einträge mit ASCII-Passwort lesen. Ohne Passwort wird gewöhnliches ARC geprüft. [ARC](docs/de-DE/engineering/arc-streams.md)
 - BH unterstützt das Raw-Deflate-Profil der Methode 8 mit `BH 05 07`. Andere Methoden, Verschlüsselung, Ordner, Teilarchive, Nachlaufdaten und SFX-Präfixe sind ausgeschlossen.
 
-- Große ZIP-Archive mit einem plattenbasierten Index können derzeit nicht vollständig geprüft oder geändert werden. Ausgewählte reguläre Dateien können innerhalb der Aufgabengrenzen entpackt werden. Siehe [Indizierung großer Archive](docs/de-DE/engineering/large-index.md).
+- ZIP-Archive mit Festplattenindex lassen sich vollständig prüfen. Sie können ausgewählte reguläre Dateien innerhalb der Auftragsgrenzen entpacken. Änderungen sind weiterhin nicht möglich. [Indizierung großer Archive](docs/de-DE/engineering/large-index.md)
 - Gewöhnliches GZIP und als ZIP erkannte XPI/APK/IPA/CBZ-Dateien folgen der [Spezifikation für Ein-Datei-Datenströme](docs/de-DE/engineering/single-file-streams.md). Alte Dateinamenskodierungen werden nach Möglichkeit erkannt. Kurze Namen und gemischte Kodierungen sind nicht immer eindeutig. Siehe [Dateinamenskodierung](docs/de-DE/engineering/filename-encoding.md).
 
 - AES Crypt benötigt vor dem Anzeigen der Metadaten ein Passwort zum Öffnen. Alle MACs des Geheimtexts müssen stimmen. Die Versionen 0–2 authentifizieren den abschließenden Längenrest nicht. Erweiterungen erteilen keine Berechtigungen. Siehe [AES-Crypt-Spezifikation](docs/de-DE/engineering/aescrypt-envelopes.md).

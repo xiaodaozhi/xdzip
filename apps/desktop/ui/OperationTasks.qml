@@ -139,12 +139,32 @@ Item {
         if (present) taskWindow.present();
         taskWindow.requestCenter();
     }
+    function hasZipScope(task: var): bool {
+        return task.kind === "check" && task.format === "ZIP" && task.physicalRecords !== undefined;
+    }
+    function formatCount(count: real): string {
+        return count.toLocaleString(Qt.locale(AppSettings.activeLanguage), "f", 0);
+    }
+    function checkSummary(task: var, result: bool): string {
+        if (hasZipScope(task)) {
+            const total = Number(task.physicalRecords);
+            const verified = Number(task.verifiedRecords || 0);
+            if (result)
+                return qsTrId("integrity.recordResult").arg(formatCount(Number(task.verifiedFiles || 0))).arg(formatCount(total - verified));
+            return qsTrId("integrity.records").arg(formatCount(verified)).arg(formatCount(total));
+        }
+        const verified = task.verifiedFiles || "0";
+        return result ? qsTrId("integrity.result").arg(verified).arg(Math.max(0, Number(task.files || 0) - Number(verified)))
+                      : qsTrId("integrity.files").arg(verified).arg(task.files || "0");
+    }
     function taskFraction(): real {
         const t = taskSnapshot;
         if (t.status === "succeeded")
             return 1;
         const bytes = Number(t.declaredBytes || 0);
         const files = Number(t.files || 0);
+        if (hasZipScope(t) && Number(t.physicalRecords) > 0)
+            return Math.min(.99, Number(t.verifiedRecords || 0) / Number(t.physicalRecords));
         if (t.kind === "check")
             return Math.min(.99, bytes ? Number(t.verifiedBytes || 0) / bytes : files ? Number(t.verifiedFiles || 0) / files : 0);
         return Math.min(.99, bytes ? Number(t.decodedBytes || 0) / bytes : files ? (Number(t.committedFiles || 0) + Number(t.skippedFiles || 0)) / files : 0);
@@ -156,12 +176,27 @@ Item {
         return seconds >= 2 && bytes > 0 ? bytes / seconds : 0;
     }
     function averageSpeed(): string {
+        if (hasZipScope(taskSnapshot) && taskSnapshot.terminal) {
+            const elapsed = Number(taskSnapshot.elapsedMs || 0);
+            return elapsed > 0 ? formatSize(String(Math.round(Number(taskSnapshot.readBytes || 0) * 1000 / elapsed))) + "/s" : "—";
+        }
         if (taskStatus(taskSnapshot) !== "running") return "";
         const speed = Math.round(rate(taskSnapshot.kind === "check" ? "readBytes" : "writtenBytes"));
         return speed > 0 ? formatSize(String(speed)) + "/s" : qsTrId("ui.f4199761edc9");
     }
     function remainingTime(): string {
         const t = taskSnapshot;
+        if (hasZipScope(t)) {
+            const ms = Number(t.elapsedMs || 0);
+            if (t.terminal)
+                return ms < 1000 ? ms + " ms" : (ms / 1000).toLocaleString(Qt.locale(AppSettings.activeLanguage), "f", 1) + " s";
+            if (taskStatus(t) === "running") {
+                const done = Number(t.verifiedRecords || 0);
+                const left = Number(t.physicalRecords) - done;
+                return ms >= 2000 && done > 0 && left > 0
+                    ? qsTrId("ui.d6c40aaea130").arg(Math.ceil(ms * left / done / 1000)) : qsTrId("ui.f4199761edc9");
+            }
+        }
         if (!t.totalKnown || taskStatus(t) !== "running") return "";
         const field = t.kind === "check" ? "verifiedBytes" : "decodedBytes";
         const remaining = Number(t.declaredBytes || 0) - Number(t[field] || 0);
@@ -205,8 +240,8 @@ Item {
         processedSummary: taskWindow.checking ? qsTrId("integrity.processed").arg(root.formatSize(root.taskSnapshot.readBytes || "0")).arg(root.formatSize(root.taskSnapshot.verifiedBytes || "0")) : taskWindow.creating ? qsTrId("ui.a1c9c21cfbef").arg(root.formatSize(root.taskSnapshot.decodedBytes || "0")).arg(root.formatSize(root.taskSnapshot.writtenBytes || "0")) : qsTrId("ui.8bce13df4816").arg(root.formatSize(root.taskSnapshot.writtenBytes || "0")).arg(root.formatSize(root.taskSnapshot.committedBytes || "0"))
         fileCountSummary: taskWindow.entryEdit
             ? qsTrId("entry.edit.filesVerified").arg(root.taskSnapshot.verifiedFiles || "0").arg(root.taskSnapshot.files || "0")
-            : taskWindow.checking ? qsTrId("integrity.files").arg(root.taskSnapshot.verifiedFiles || "0").arg(root.taskSnapshot.files || "0") : taskWindow.creating ? qsTrId("ui.1f43814c240b").arg(root.taskSnapshot.files || "0").arg(root.taskSnapshot.terminal ? qsTrId("ui.b61825c80ed6") : qsTrId("ui.483f8dd01321")) : qsTrId("ui.ed52971e9256").arg(root.taskSnapshot.committedFiles || "0").arg(root.taskSnapshot.files || "0").arg(root.taskSnapshot.skippedFiles || "0")
-        resultSummary: taskWindow.checking ? qsTrId("integrity.result").arg(root.presentationSnapshot.verifiedFiles || "0").arg(Math.max(0, Number(root.presentationSnapshot.files || 0) - Number(root.presentationSnapshot.verifiedFiles || 0))) : qsTrId("ui.51fe7c80c764").arg(root.presentationSnapshot.committedFiles || "0").arg(root.presentationSnapshot.skippedFiles || "0").arg(root.presentationSnapshot.createdDirectories || "0")
+            : taskWindow.checking ? root.checkSummary(root.taskSnapshot, false) : taskWindow.creating ? qsTrId("ui.1f43814c240b").arg(root.taskSnapshot.files || "0").arg(root.taskSnapshot.terminal ? qsTrId("ui.b61825c80ed6") : qsTrId("ui.483f8dd01321")) : qsTrId("ui.ed52971e9256").arg(root.taskSnapshot.committedFiles || "0").arg(root.taskSnapshot.files || "0").arg(root.taskSnapshot.skippedFiles || "0")
+        resultSummary: taskWindow.checking ? root.checkSummary(root.presentationSnapshot, true) : qsTrId("ui.51fe7c80c764").arg(root.presentationSnapshot.committedFiles || "0").arg(root.presentationSnapshot.skippedFiles || "0").arg(root.presentationSnapshot.createdDirectories || "0")
         resultTask: root.presentationSnapshot
         retryBatch: Boolean(root.shellBatch && (root.shellBatch.archiveCount > 1 || root.batchSnapshot))
         retryCount: !terminal ? 0 : root.shellBatch ? (retryBatch ? root.shellBatch.retryCount : root.shellBatch.retryCount ? Number(root.taskSnapshot.retryCount || 0) : 0)

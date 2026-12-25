@@ -49,6 +49,8 @@ pub(crate) fn initial(job: &Job, id: u64) -> Snapshot {
             .sum(),
         decoded_bytes: 0,
         read_bytes: 0,
+        physical_records: 0,
+        verified_records: 0,
         verified_files: 0,
         verified_bytes: 0,
         written_bytes: 0,

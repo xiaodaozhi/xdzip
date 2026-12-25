@@ -72,6 +72,14 @@ pub struct Response {
     #[serde(skip)]
     pub exit: i32,
 }
+pub(crate) fn check_progress(verified: u64, total: u64, chinese: bool) -> String {
+    if chinese {
+        format!("已验证 {verified} / {total} 条记录")
+    } else {
+        format!("Verified {verified} / {total} records")
+    }
+}
+
 impl Response {
     pub fn success(command: &str, data: Value, text: String) -> Self {
         Self {
@@ -123,7 +131,7 @@ impl Response {
                 writeln!(
                     stderr,
                     "xdzip: {} ({})",
-                    explanation(&self.error_code, chinese),
+                    explanation(&self.error_code, chinese, self.command == "test"),
                     self.error_code
                 )
             };
@@ -146,6 +154,15 @@ impl Response {
                         "Run in an interactive terminal"
                     };
                     writeln!(stderr, "{hint}\nxdzip add archive.zip file.txt")?;
+                }
+                if self.command == "test" {
+                    if let (Some(verified), Some(total)) = (
+                        self.summary["verified_records"].as_u64(),
+                        self.summary["physical_records"].as_u64(),
+                    ) {
+                        writeln!(stderr, "{}", check_progress(verified, total, chinese))?;
+                    }
+                    return Ok(());
                 }
                 if self.text.is_empty()
                     && let Some(committed) = self.summary["committed_files"].as_u64()
@@ -170,8 +187,20 @@ impl Response {
     }
 }
 
-fn explanation(code: &str, chinese: bool) -> &'static str {
+fn explanation(code: &str, chinese: bool, checking: bool) -> &'static str {
     let (zh, en) = match code {
+        "cancelled" if checking => ("已取消完整性检查", "Archive check cancelled"),
+        "integrity_error" if checking => {
+            ("压缩文件未通过完整性检查", "Archive integrity check failed")
+        }
+        "source_changed" if checking => (
+            "来源已变化，请重新打开压缩文件再检查",
+            "The source changed. Reopen the archive before checking again",
+        ),
+        "file_quota" | "task_quota" | "resource_limit" if checking => (
+            "检查超出资源限额，未能完成",
+            "The archive check exceeded a resource limit",
+        ),
         "interaction_required" => (
             "需要密码或重名决定，请提供相应选项或在交互终端运行",
             "A password or conflict decision is required; provide options or use an interactive terminal",

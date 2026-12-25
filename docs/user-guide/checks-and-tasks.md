@@ -8,7 +8,7 @@ English | [简体中文](../zh-CN/user-guide/checks-and-tasks.md) | [繁體中�
 2. Follow any password prompt and wait for the result. The task checks eligible contents without writing extracted files.
 3. Review the failure reason and the affected entry, if shown. Some formats provide checksums or authentication, while others check structure and readability. A passed check only covers what the format verifies. [Integrity check behavior](../engineering/archive-checking.md)
 
-Some archives cannot be tested. For example, disk-indexed ZIP supports selected-file extraction within task limits, and NSIS exposes installer metadata only. See [large archive limits](../engineering/large-index.md) and [format support](../../README.md#format-support).
+You can test an entire disk-indexed ZIP or extract selected regular files within the task limits. Editing remains unavailable. For NSIS, only installer metadata is available. [large archive limits](../engineering/large-index.md) and [format support](../../README.md#format-support).
 
 ## Progress, cancellation and results
 

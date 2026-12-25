@@ -3,7 +3,7 @@ use crate::navigation::{self, Directory};
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BinaryHeap};
 use std::io::{BufReader, BufWriter, Read, Seek, SeekFrom, Write};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use xdzip_codec_api::{Cancellation, Entry, Format, ScanError, names::NameEncoding};
 use xdzip_domain::identity::EntryId;
 use xdzip_io::{ScratchSpace, Stage};
@@ -21,6 +21,7 @@ fn scratch<T>(result: Result<T, xdzip_io::OutputError>) -> Result<T, ScanError> 
 }
 
 pub(crate) struct Builder {
+    totals: crate::checking::Totals,
     writer: BufWriter<Stage>,
     offsets: Vec<u64>,
     bytes: u64,
@@ -30,6 +31,7 @@ impl Builder {
     pub fn new() -> Result<Self, ScanError> {
         let mut space = scratch(ScratchSpace::new())?;
         Ok(Self {
+            totals: Default::default(),
             writer: BufWriter::with_capacity(256 * 1024, scratch(space.file())?),
             offsets: Vec::new(),
             bytes: 0,
@@ -50,27 +52,33 @@ impl Builder {
             .ok_or(ScanError::Limit)?;
         io(self.writer.write_all(&(bytes.len() as u32).to_le_bytes()))?;
         io(self.writer.write_all(&bytes))?;
+        self.totals.observe(entry);
         self.offsets.push(self.bytes);
         self.bytes = next;
         Ok(())
     }
-    pub fn finish(self) -> Result<DiskIndex, ScanError> {
+    pub fn finish(self) -> Result<Arc<DiskIndex>, ScanError> {
         let stage = self.writer.into_inner().map_err(|_| ScanError::Io)?;
-        Ok(DiskIndex {
+        Ok(Arc::new(DiskIndex {
+            totals: self.totals,
             data: Mutex::new(stage),
             offsets: self.offsets,
             bytes: self.bytes,
             _space: self.space,
-        })
+        }))
     }
 }
 pub(crate) struct DiskIndex {
+    pub totals: crate::checking::Totals,
     data: Mutex<Stage>,
     offsets: Vec<u64>,
     bytes: u64,
     _space: ScratchSpace,
 }
 impl DiskIndex {
+    pub fn retained_bytes(&self) -> usize {
+        self.offsets.capacity() * std::mem::size_of::<u64>()
+    }
     pub fn len(&self) -> usize {
         self.offsets.len()
     }

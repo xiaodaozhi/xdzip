@@ -78,6 +78,119 @@ fn fixture(name: &str) -> Archive {
     )
     .unwrap()
 }
+fn spill(mut archive: Archive) -> Archive {
+    let mut index = crate::disk_index::Builder::new().unwrap();
+    for row in archive.rows.iter() {
+        index.push(row).unwrap();
+    }
+    archive.disk = Some(index.finish().unwrap());
+    archive.rows = Arc::default();
+    archive
+}
+
+#[test]
+fn indexed_duplicate_pages_check_the_last_payload_and_stop_on_cancellation() {
+    let temp = Temp::new();
+    let count = 2 * xdzip_codec_zip::CHECK_PAGE + 1;
+    let mut entries = vec![("same", &b""[..], None, false); count];
+    entries[count - 1].1 = b"last-payload";
+    let mut bytes = crate::extraction::password_tests::archive_bytes(&entries, 0);
+    let zip = spill(temp.archive(&bytes));
+    let control = Control::default();
+    let stopped = execute(&zip, &control, |s| {
+        if !s.status.terminal() && s.verified_records > 0 {
+            control.cancel();
+        }
+    });
+    assert_eq!(stopped.status, Status::Cancelled);
+    assert!((1..count as u64).contains(&stopped.verified_records));
+    let job = zip.check_job(&Cancellation::default()).unwrap();
+    drop(zip);
+    let mut last = None;
+    run(job, 1, &Control::default(), &mut |s| last = Some(s));
+    let done = last.unwrap();
+    assert_eq!(done.status, Status::Succeeded, "{}", done.error);
+    assert_eq!(done.verified_records, count as u64);
+    assert_eq!(done.verified_bytes, 12);
+    assert_eq!(done.details.len(), 128);
+    assert_eq!(done.omitted_details, 1);
+
+    let at = bytes
+        .windows(12)
+        .position(|w| w == b"last-payload")
+        .unwrap();
+    bytes[at] ^= 1;
+    let damaged = spill(temp.archive(&bytes));
+    let result = execute(&damaged, &Control::default(), |_| {});
+    assert_eq!(result.error, "integrity_error");
+    assert_eq!(result.physical_records, count as u64);
+    assert_eq!(result.verified_records, count as u64 - 1);
+    assert_eq!(result.verified_files, count as u64 - 1);
+    assert_eq!(result.verified_bytes, 0);
+    assert_eq!(std::fs::read_dir(&temp.0).unwrap().count(), 1);
+}
+
+#[test]
+fn indexed_check_enforces_whole_task_quotas_and_frozen_source() {
+    for (size, error) in [
+        (MAX_FILE_BYTES, "task_quota"),
+        (MAX_FILE_BYTES + 1, "file_quota"),
+    ] {
+        let mut zip = fixture("extract/unix_bundle.zip");
+        let row = zip.rows.iter().find(|e| !e.directory).unwrap().clone();
+        zip.rows = Arc::new(
+            (1..=3u64)
+                .map(|id| Entry {
+                    id: id.try_into().unwrap(),
+                    size,
+                    ..row.clone()
+                })
+                .collect(),
+        );
+        let result = execute(&spill(zip), &Control::default(), |_| {});
+        assert_eq!(result.error, error);
+        assert_eq!((result.verified_records, result.read_bytes), (0, 0));
+    }
+    let temp = Temp::new();
+    let bytes =
+        crate::extraction::password_tests::archive_bytes(&[("sample", b"abc", None, false)], 0);
+    let zip = spill(temp.archive(&bytes));
+    let job = zip.check_job(&Cancellation::default()).unwrap();
+    std::fs::write(temp.0.join("input.bin"), b"changed").unwrap();
+    let mut last = None;
+    run(job, 1, &Control::default(), &mut |s| last = Some(s));
+    assert_eq!(last.unwrap().error, "source_changed");
+}
+
+#[test]
+fn indexed_check_preserves_directories_and_authenticates_encrypted_records() {
+    let zip = spill(fixture("zip/normal.zip"));
+    let done = execute(&zip, &Control::default(), |_| {});
+    assert_eq!(done.status, Status::Succeeded, "{}", done.error);
+    assert_eq!(done.verified_records, zip.len() as u64);
+    assert!(done.verified_files < done.verified_records);
+    let temp = Temp::new();
+    let bytes = crate::extraction::password_tests::archive_bytes(
+        &[
+            ("same", b"", None, false),
+            ("same", b"secret", Some("ok"), false),
+        ],
+        8,
+    );
+    let encrypted = spill(temp.archive(&bytes));
+    let control = Control::default();
+    let mut prompts = 0;
+    let done = execute(&encrypted, &control, |s| {
+        if let Some(p) = &s.password_prompt {
+            prompts += 1;
+            assert!(control.respond_password(p.id, Password::new("ok".into()).unwrap()));
+        }
+    });
+    assert_eq!(done.status, Status::Succeeded, "{}", done.error);
+    assert_eq!(prompts, 1);
+    assert_eq!((done.verified_records, done.verified_bytes), (2, 6));
+}
+
 #[test]
 fn whole_zip_checks_empty_duplicate_directory_descriptor_and_link_records_without_output() {
     for name in [
