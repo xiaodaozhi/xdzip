@@ -2427,11 +2427,22 @@ Item {
                 opacity: root.wallpaperBackdrop ? Theme.wallpaperGlassDividerOpacity : 1
             }
             component StatusText: Text {
+                id: statusLabel
                 font.family: Theme.userDataFontFamily
                 font.pixelSize: Theme.mainStatusSize
                 color: statusbar.statusInk
+                textFormat: Text.PlainText
                 elide: Text.ElideRight
                 maximumLineCount: 1
+                anchors.alignWhenCentered: false
+                OperationTextMetrics {
+                    id: glyphs
+                    text: statusLabel.text
+                    font: statusLabel.font
+                    elide: Qt.ElideRight
+                    elideWidth: statusLabel.width
+                }
+                transform: Translate { y: glyphs.topInset(statusLabel.height) }
             }
             Item {
                 anchors.fill: parent
@@ -2443,6 +2454,7 @@ Item {
                     anchors.right: statusTaskButton.left
                     anchors.rightMargin: Theme.mainStatusMetricGap
                     anchors.verticalCenter: parent.verticalCenter
+                    anchors.alignWhenCentered: false
                     spacing: root.welcomeVisible ? Theme.mainUnits(8) : Theme.mainStatusMetricGap
                     Rectangle {
                         visible: root.welcomeVisible
@@ -2464,16 +2476,14 @@ Item {
                         Layout.preferredHeight: Theme.mainStatusSize
                         color: Theme.border
                     }
-                    Text {
+                    StatusText {
                         id: selectionSummary
                         objectName: "browserSelectionSummary"
                         Layout.fillWidth: root.welcomeVisible
                         Layout.maximumWidth: root.welcomeVisible ? Infinity : statusActions.width * 0.4
                         font.family: root.welcomeVisible ? Theme.uiFontFamily : Theme.userDataFontFamily
                         text: root.welcomeVisible ? qsTrId("ui.d43d21c6f28f") : qsTrId("ui.aeb126abb448", Number(reader.selectedCount)) + (reader.selectedCount && /^\d+$/.test(reader.selectedBytes) ? qsTrId("common.separator") + root.formatSize(reader.selectedBytes) : "")
-                        color: statusbar.statusInk
                         font.pixelSize: root.welcomeVisible ? 11 * Theme.fontScale : Theme.mainStatusSize
-                        elide: Text.ElideRight
                     }
                     StatusText {
                         id: unknownSelection
@@ -2519,23 +2529,27 @@ Item {
                             id: figures
                             anchors.right: parent.right
                             anchors.verticalCenter: parent.verticalCenter
+                            anchors.alignWhenCentered: false
                             spacing: Theme.mainStatusMetricGap
                             visible: !metrics.message
                             StatusText {
                                 id: metricText
                                 objectName: "browserStatusMetrics"
+                                anchors.verticalCenter: parent.verticalCenter
                                 width: Math.min(implicitWidth, metrics.width)
                                 text: metrics.percent
                                 Accessible.ignored: true
                             }
                             StatusText {
                                 id: packedText
+                                anchors.verticalCenter: parent.verticalCenter
                                 visible: metricText.implicitWidth + implicitWidth + spaceText.implicitWidth + figures.spacing * 2 <= metrics.width
                                 text: metrics.packed
                                 Accessible.ignored: true
                             }
                             StatusText {
                                 id: spaceText
+                                anchors.verticalCenter: parent.verticalCenter
                                 visible: metricText.implicitWidth + implicitWidth + figures.spacing <= metrics.width
                                 text: metrics.space
                                 Accessible.ignored: true
@@ -2565,6 +2579,7 @@ Item {
                     objectName: "browserTasks"
                     anchors.right: parent.right
                     anchors.verticalCenter: parent.verticalCenter
+                    anchors.alignWhenCentered: false
                     taskDisclosure: true
                     labelSize: root.welcomeVisible ? 12 * Theme.fontScale : Theme.mainHeaderSize
                     glyphSize: Theme.mainTaskIconSize

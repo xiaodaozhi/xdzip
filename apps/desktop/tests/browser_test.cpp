@@ -13218,14 +13218,31 @@ QtObject {
         auto *metrics = item("browserStatistics");
         auto *label = item("browserStatusMetrics");
         auto *tasks = item("browserTasks");
+        auto *count = item("browserListingCount");
         auto *selection = item("browserSelectionSummary");
         auto *toggle = item("toolbarRecentToggle");
-        QVERIFY(metrics && label && tasks && selection && toggle);
+        auto *fonts = engine.singletonInstance<UiFonts *>("Xdzip.Settings", "UiFonts");
+        QVERIFY(metrics && label && tasks && count && selection && toggle && fonts);
         QTRY_VERIFY(metrics->property("details").toString().contains(qtTrId("analysis.ratio")));
         QVERIFY(metrics->property("ratio").toString().endsWith('%'));
         const auto stats = reader->archiveStatistics();
         reader->selectOnlyRow(3);
         QTRY_VERIFY(selection->property("text").toString().contains("B"));
+        const auto glyphCenterOffset = [fonts, tasks](QQuickItem *textItem) {
+            const auto font = textItem->property("font").value<QFont>();
+            const auto value = textItem->property("text").toString();
+            const auto text =
+                QFontMetricsF(font).elidedText(value, Qt::ElideRight, textItem->width());
+            const auto ink = fonts->visualTextBounds(text, font, textItem->width(), false);
+            return textItem->mapToScene(ink.center()).y() -
+                   tasks->mapToScene(QPointF(0, tasks->height() / 2)).y();
+        };
+        for (auto *statusText : {count, selection, label}) {
+            QTRY_VERIFY2(qAbs(glyphCenterOffset(statusText)) <= .5,
+                         qPrintable(QString("%1 glyph center offset: %2")
+                                        .arg(statusText->objectName())
+                                        .arg(glyphCenterOffset(statusText))));
+        }
         QVERIFY(QMetaObject::invokeMethod(toggle, "click"));
         QQuickItem *pin = nullptr, *favorite = nullptr;
         QTRY_VERIFY((pin = item("recentPin-1")) && pin->isVisible() &&
