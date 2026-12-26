@@ -8,6 +8,14 @@
 
 - Añadir un SDK experimental independiente de solo lectura con procesamiento de CBOR acotado, E/S controlada, dos implementaciones independientes del protocolo y una comprobación del aislamiento que rechaza las ejecuciones inseguras. Las extensiones de terceros siguen desactivadas en el producto.
 
+## 0.11.1
+
+- Explorar archivos anidados, guardar búsquedas, fijar archivos recientes y reutilizar ajustes de creación. Copiar entradas entre archivos, convertir formatos, previsualizar conflictos de extracción y reintentar operaciones pendientes.
+- Analizar y comparar archivos, verificar listas de sumas de comprobación, recuperar archivos verificados de ZIP dañados y trabajar con ZIP y 7z de gran tamaño. Unir o volver a dividir volúmenes, crear imágenes UDF, editar imágenes ISO compatibles y usar más métodos de compresión ZIP y TAR.
+- Ampliar el editor de texto y el visor de imágenes. La CLI incorpora edición y filtrado de entradas, canalizaciones binarias y procesamiento por lotes con JSON Lines.
+
+Las plataformas compatibles y el alcance de la verificación se detallan en las [notas de la versión](release-notes/0.11.1.md) y la [publicación de GitHub](https://github.com/xiaodaozhi/xdzip/releases/tag/v0.11.1).
+
 ## 0.3.14
 
 - Añadir resaltados temporales de líneas al editor, ajustar los diseños de los visores de texto e imágenes e incluir una fuente monoespaciada ASCII con licencia clara. Mejorar los controles de archivo sobre fondos de pantalla, las comprobaciones compartidas de tipos de entrada y el aislamiento reproducible de las reconstrucciones de ICU/CLDR.

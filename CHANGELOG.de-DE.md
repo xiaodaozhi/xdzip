@@ -8,6 +8,14 @@
 
 - Einen eigenständigen, schreibgeschützten SDK-Versuch mit begrenzter CBOR-Verarbeitung, kontrollierter Ein-/Ausgabe, zwei unabhängigen Protokollimplementierungen und einer Sandbox-Prüfung hinzufügen, die unsichere Ausführung ablehnt. Drittanbietererweiterungen bleiben im Produkt deaktiviert.
 
+## 0.11.1
+
+- Verschachtelte Archive durchsuchen, Suchfilter speichern, zuletzt geöffnete Archive anheften und Erstellungsvorgaben wiederverwenden. Einträge zwischen Archiven kopieren, Formate umwandeln, Entpackkonflikte vorab prüfen und unvollständige Vorgänge erneut versuchen.
+- Archive analysieren und vergleichen, Prüfsummenlisten prüfen, verifizierte Dateien aus beschädigten ZIP-Archiven wiederherstellen und große ZIP- und 7z-Archive verarbeiten. Volumes zusammenführen oder neu aufteilen, UDF erstellen, geeignete ISO-Abbilder bearbeiten und weitere ZIP- und TAR-Kompressionsmethoden verwenden.
+- Texteditor und Bildbetrachter erweitern. Die CLI unterstützt das Bearbeiten und Filtern von Einträgen, binäre Pipelines und JSON-Lines-Stapelverarbeitung.
+
+Unterstützte Plattformen und Prüfumfang stehen in den [Versionshinweisen](release-notes/0.11.1.md) und im [GitHub-Release](https://github.com/xiaodaozhi/xdzip/releases/tag/v0.11.1).
+
 ## 0.3.14
 
 - Temporäre Zeilenhervorhebungen im Editor hinzufügen, die Layouts der Text- und Bildbetrachter anpassen und eine eindeutig lizenzierte ASCII-Schrift mit fester Breite bündeln. Archiv-Steuerelemente über Hintergrundbildern, gemeinsame Eintragstypprüfungen und die reproduzierbare Isolation von ICU/CLDR-Neuaufbauten verbessern.

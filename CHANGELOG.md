@@ -6,6 +6,14 @@ English | [简体中文](CHANGELOG.zh-CN.md) | [繁體中文](CHANGELOG.zh-TW.md
 
 - Add a standalone read-only SDK trial with bounded CBOR, controlled I/O, two independent protocol implementations and a sandbox gate that refuses unsafe execution. Third-party extensions remain disabled in the product.
 
+## 0.11.1
+
+- Browse nested archives, save searches, pin recent archives, and reuse creation presets. Copy entries between archives, convert formats, preview extraction conflicts, and retry unfinished work.
+- Analyze and compare archives, verify checksum manifests, recover verified files from damaged ZIPs, work with large ZIP and 7z archives, and join or re-split volumes. Add UDF creation, eligible ISO editing, and more ZIP and TAR compression methods.
+- Expand the text editor and image viewer, and add CLI entry editing, filtering, binary pipelines, and JSON Lines batch operations.
+
+See the [release notes](release-notes/0.11.1.md) and [GitHub release](https://github.com/xiaodaozhi/xdzip/releases/tag/v0.11.1) for platform support and verification.
+
 ## 0.3.14
 
 - Add editor line highlights, refine text and image viewer layouts, and bundle a licensed ASCII monospace font. Improve wallpaper-backed archive controls, shared entry-type checks, and reproducible ICU/CLDR rebuild isolation.

@@ -8,6 +8,14 @@
 
 - Ajouter un SDK autonome expérimental en lecture seule avec un traitement CBOR borné, des entrées-sorties contrôlées, deux implémentations indépendantes du protocole et un contrôle de bac à sable qui refuse les exécutions dangereuses. Les extensions tierces restent désactivées dans le produit.
 
+## 0.11.1
+
+- Parcourir les archives imbriquées, enregistrer les recherches, épingler les archives récentes et réutiliser les préréglages. Copier des entrées entre archives, convertir les formats, prévisualiser les conflits d’extraction et relancer les opérations inachevées.
+- Analyser et comparer les archives, vérifier les manifestes de sommes de contrôle, récupérer les fichiers vérifiés des ZIP endommagés et traiter les grandes archives ZIP et 7z. Réunir ou redécouper les volumes, créer des images UDF, modifier les images ISO compatibles et utiliser de nouvelles méthodes de compression ZIP et TAR.
+- Étendre l’éditeur de texte et la visionneuse d’images. Ajouter la modification et le filtrage des entrées, les pipelines binaires et le traitement par lots JSON Lines à l’interface en ligne de commande.
+
+Les plateformes prises en charge et les vérifications figurent dans les [notes de publication](release-notes/0.11.1.md) et la [version GitHub](https://github.com/xiaodaozhi/xdzip/releases/tag/v0.11.1).
+
 ## 0.3.14
 
 - Ajouter la surbrillance temporaire des lignes dans l’éditeur, ajuster les mises en page des visionneuses de texte et d’images, et inclure une police monospace ASCII sous licence claire. Améliorer les contrôles d’archive sur fond d’image, les vérifications de type d’entrée partagées et l’isolation reproductible des reconstructions ICU/CLDR.
