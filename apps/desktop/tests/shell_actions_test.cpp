@@ -1041,8 +1041,15 @@ class ShellTest : public QObject {
             conflict = batch->parent()->findChild<QQuickWindow *>("conflictWindow");
             QVERIFY(progress && conflict);
             QTRY_VERIFY_WITH_TIMEOUT(conflict->isVisible(), 10000);
-            taskIdentity = sessions.tasks().last().toMap().value("id").toString();
-            promptIdentity = batch->reader()->tasks().last().toMap().value("promptId").toString();
+            const auto active = batch->reader()->tasks();
+            QCOMPARE(active.size(), 1);
+            const auto task = active.constFirst().toMap();
+            QCOMPARE(task.value("status").toString(), QString("waiting"));
+            const auto session = batch->parent()->property("sessionIdentity").toString();
+            const auto id = task.value("id").toString();
+            promptIdentity = task.value("promptId").toString();
+            QVERIFY(!session.isEmpty() && !id.isEmpty() && !promptIdentity.isEmpty());
+            taskIdentity = session + '/' + id;
             conflict->close();
             progress->close();
             QTRY_VERIFY(!progress->isVisible());

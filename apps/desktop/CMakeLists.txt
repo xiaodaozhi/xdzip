@@ -458,7 +458,8 @@ if(BUILD_TESTING)
     # All discovered functions run within this single ceiling. Offscreen workers
     # have isolated settings; native and explicitly shared settings run serially.
     if(WIN32)
-        set_tests_properties(qt_zip_browser PROPERTIES TIMEOUT 420)
+        # Hosted Windows can run three shards when its CPU budget is four cores.
+        set_tests_properties(qt_zip_browser PROPERTIES TIMEOUT 540)
     elseif(APPLE)
         # On hosted Intel, the isolated document case runs before four shards.
         # The current suite was cut off at 600s with all four shards still advancing.
