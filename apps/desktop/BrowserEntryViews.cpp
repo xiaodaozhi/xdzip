@@ -52,7 +52,7 @@ bool BrowserController::submitEntryOpen(const QString &session, const QString &e
     command.target_identity = identity.toStdString();
     m_extractionIntent = {{"archive", m_title}};
     Result request;
-    request.kind = RequestKind::Extraction;
+    request.kind = requestKind(command.kind);
     request.taskSession = command.session;
     if (document)
         request.entryView = EntryOpen{document, document->m_source.workspace, {}};

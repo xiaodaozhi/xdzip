@@ -2726,6 +2726,7 @@ BrowserController::RequestKind BrowserController::requestKind(xdzip::reader::Com
     case CommandKind::RetryExtraction:
     case CommandKind::Extract:
     case CommandKind::OpenEntry:
+    case CommandKind::OpenImage:
         return RequestKind::Extraction;
     case CommandKind::Volumes:
     case CommandKind::Convert:
