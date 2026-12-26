@@ -26,6 +26,7 @@
 
 ```sh
 python3 scripts/sync-version.py --check
+python3 scripts/check-version-commits.py --release-candidate
 python3 scripts/publish-release.py --check-notes
 ```
 
@@ -41,9 +42,12 @@ python3 scripts/publish-release.py --check-notes
 gh workflow run release-components.yml --ref main -f revision=FULL_CANDIDATE_SHA -f platform=ubuntu-24.04 -f browser=true
 ```
 
+版本预检需要 Python 3.11+ 和完整 Git 历史。它从确立当前版本的提交开始复查至 HEAD，包含其后的测试和发布准备。回放范围内的提交须满足[版本选择与合并](repository-hygiene.md#product-version)。正式工作流从触发时的 `main` 读取检查脚本，在冻结源码前还要确认完整标签及其指向。创建草稿前拒绝覆盖已公开版本。未公开候选重试无需再次升版。
+
 获得明确发行授权后，推送指向目标源码提交的版本标签。从 `main` 触发 [Release](../../../.github/workflows/release.yml)。将 `vX.Y.Z` 换成完整标签，预发布时保留后缀：
 
 ```sh
+python3 scripts/check-version-commits.py --release-tag vX.Y.Z
 gh workflow run release.yml --ref main -f tag=vX.Y.Z
 ```
 

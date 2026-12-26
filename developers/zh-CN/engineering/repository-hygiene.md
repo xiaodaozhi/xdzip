@@ -25,7 +25,18 @@
 3. 保留两条独立升版历史时，用 `git merge --no-commit --no-ff origin/main` 在提交前检查结果。取较高的基础版本再升一个补丁，构建号取两侧较大值加一。两侧同为 1.2.10、41 时合并为 1.2.11、42。若合并本身引入新功能或不兼容变化，按表提高级别。渠道不同先确认目标渠道，合并不得隐式晋级。
 4. 先合并真实依赖改动，手工确定 `VERSION.json`，再运行 `python3 scripts/sync-version.py` 和 `cargo update --workspace --offline` 生成派生版本。锁文件冲突先恢复可解析的基线，保留双方有意的依赖选择。复查差异，重新执行上述检查和受影响测试，把解决结果纳入合并提交。不得整份选取一侧文件覆盖另一侧的依赖变更。
 
-提交后、推送前用 Python 3.11+ 运行 `python3 scripts/check-version-commits.py origin/main`。发现漏升时修正未共享的原提交，重新计算后续版本。不要留到发布时补升。创建 Release 沿用未发布的候选版本。预发布序号变更、渠道晋级或替换已公开交付物须另行确定更高的完整版本及构建号，遵守[发布协议](../../../docs/zh-CN/engineering/release-protocol.md)。
+### 检查提交和发行例外
+
+提交后、推送前用 Python 3.11+ 运行 `python3 scripts/check-version-commits.py origin/main`。检查范围从最新目标分支之后到当前提交，包含合并引入的提交。功能提交按表升一级，构建号加一。检查器核对 Cargo 版本后忽略派生版本字段，真实依赖差异仍计入产品输入。漏升或多升时修正未共享的原提交，重新计算后续版本。
+
+创建 Release、准备说明和重试未公开候选均沿用原版本。仅当确需单独变更发行版本时，才在提交消息末尾另起一段写一条以下声明，构建号仍加一。
+
+| 声明 | 必须满足的条件 |
+| --- | --- |
+| `Version-Reason: channel-promotion` | 基础版本不变，渠道沿 development、alpha、beta、rc、stable 的顺序向前推进。 |
+| `Version-Reason: release-reissue` | 上一版本已在 GitHub 公开，旧标签指向父提交或其祖先，版本和构建号一致。保持渠道，稳定版升一个补丁，预发布版仅将序号加一。 |
+
+重新交付需要本地旧标签和 GitHub 公共接口的发布记录。查不到记录、接口不可用或仍为草稿时停止，核对后重试。保留已公开资产，遵守[发布协议](../../../docs/zh-CN/engineering/release-protocol.md)。功能提交和合并提交不使用上述声明。合并根据双方和共同祖先自动判定。仅对无需升版的路径误判使用 `No-Product-Change: 具体原因`，不得与升版或发行例外同时使用。
 
 ## 内容归属
 

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Check version contract boundaries without touching repository metadata."""
+import io
 import json
 from pathlib import Path
 import runpy
@@ -8,6 +9,7 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 from build_identity import source_identity
 
@@ -133,8 +135,11 @@ class CommitTests(unittest.TestCase):
         self.git('add', '.')
         self.git('commit', '-qm', message)
 
-    def check(self, error=None):
-        result = subprocess.run([sys.executable, ROOT/'scripts/check-version-commits.py', self.base],
+    def check(self, error=None, *, release=None, candidate=False):
+        args = ['--release-tag', release] if release else [self.base]
+        if candidate:
+            args = ['--release-candidate']
+        result = subprocess.run([sys.executable, ROOT/'scripts/check-version-commits.py', *args],
                                 cwd=self.root, text=True, capture_output=True)
         if error:
             self.assertNotEqual(result.returncode, 0)
@@ -164,6 +169,58 @@ class CommitTests(unittest.TestCase):
         self.commit('feature')
         self.check('Cargo.lock')
 
+    def test_release_maintenance_cannot_bump_even_with_derived_cargo_changes(self):
+        self.metadata('1.2.10', 10)
+        self.write('release-notes/1.2.10.md', 'notes')
+        self.write('.github/workflows/release.yml', 'workflow')
+        self.write('apps/desktop/tests/view.cpp', 'test')
+        self.commit('prepare release')
+        self.check('without a product change')
+
+    def test_version_only_and_false_promotion(self):
+        self.metadata('1.2.10', 10)
+        self.commit('bump')
+        self.check('without a product change')
+        self.git('commit', '--amend', '-qm', 'bump\n\nVersion-Reason: channel-promotion')
+        self.check('channel-promotion')
+
+    def test_real_cargo_dependency_change_counts(self):
+        self.metadata('1.2.10', 10)
+        with (self.root/'Cargo.lock').open('a') as lock:
+            lock.write('[[package]]\nname = "dep"\nversion = "1.2.10"\nsource = "registry"\n')
+        self.commit('dependency change')
+        self.check()
+        with (self.root/'Cargo.toml').open('a') as manifest:
+            manifest.write('[workspace.dependencies]\ndep = "2"\n')
+        self.commit('unversioned dependency change')
+        self.check('functional commit')
+
+    def test_release_replays_the_origin_through_later_maintenance(self):
+        self.metadata('1.2.10', 10)
+        self.commit('bump')
+        self.write('README.md', 'docs')
+        self.commit('notes')
+        self.check('without a product change', candidate=True)
+        self.write('VERSION.json', json.dumps(dict(version='1.2.10', build=10, channel='stable'), indent=2))
+        self.commit('reformat')
+        self.git('tag', 'v1.2.10')
+        self.check('without a product change', release='v1.2.10')
+
+    def test_release_retries_preserve_the_reviewed_identity(self):
+        self.write('apps/desktop/a.cpp', 'fix')
+        self.metadata('1.2.10', 10)
+        self.commit('fix')
+        self.write('scripts/publish-release.py', 'retry')
+        self.commit('maintenance')
+        self.check(candidate=True)
+        self.git('tag', 'v1.2.10')
+        for _ in range(2):
+            self.check(release='v1.2.10')
+        self.check('release tag', release='v1.2.11')
+        self.write('README.md', 'later edit')
+        self.commit('later')
+        self.check('release tag', release='v1.2.10')
+
     def test_browser_ctest_deadline_does_not_bump_the_product(self):
         path = 'apps/desktop/CMakeLists.txt'
         self.write(path, 'set_tests_properties(qt_zip_browser PROPERTIES TIMEOUT 240)\n')
@@ -183,13 +240,46 @@ class CommitTests(unittest.TestCase):
         self.check('advance both')
 
     def test_channel_promotion_requires_a_higher_build_but_keeps_base_version(self):
+        self.write('apps/desktop/a.cpp', 'feature')
         self.metadata('1.3.0-rc.1', 10)
         self.write('VERSION.json', json.dumps(dict(version='1.3.0', channel='rc', build=10,
                                                     prerelease_number=1)))
         self.commit('candidate')
         self.metadata('1.3.0', 11)
         self.commit('promote to stable')
+        self.check('without a product change')
+        self.git('commit', '--amend', '-qm', 'promote\n\nVersion-Reason: channel-promotion')
         self.check()
+
+    def test_reissue_requires_publication_and_a_matching_ancestor(self):
+        gate = runpy.run_path(str(ROOT/'scripts/check-version-commits.py'))
+        check = gate['check_commit']
+        self.git('tag', 'v1.2.9')
+        self.metadata('1.2.10', 10)
+        self.commit('reissue\n\nVersion-Reason: release-reissue')
+        tip = self.git('rev-parse', 'HEAD')
+        state = dict(tag_name='v1.2.9', draft=False, prerelease=False, published_at='2026-01-01T00:00:00Z')
+        with patch.dict(check.__globals__, git=self.git):
+            for override in [dict(draft=True), dict(tag_name='v1.2.8'), dict(published_at=None)]:
+                with self.subTest(override=override), patch.dict(
+                        check.__globals__, urlopen=lambda *a, **kw: io.StringIO(json.dumps(state | override))):
+                    with self.assertRaisesRegex(ValueError, 'published GitHub release'):
+                        check(tip, [self.base])
+            with patch.dict(check.__globals__, urlopen=lambda *a, **kw: io.StringIO(json.dumps(state))):
+                check(tip, [self.base])
+                self.git('tag', '-f', 'v1.2.9', tip)
+                with self.assertRaisesRegex(ValueError, 'previous identity'):
+                    check(tip, [self.base])
+
+    def test_functional_commit_cannot_skip_versions_or_claim_an_exception(self):
+        self.write('apps/desktop/a.cpp', 'fix')
+        self.metadata('1.2.11', 10)
+        self.commit('skip patch')
+        self.check('once')
+        self.git('commit', '--amend', '-qm', 'skip patch\n\nVersion-Reason: release-reissue')
+        self.check('only for non-functional')
+        self.git('commit', '--amend', '-qm', 'skip patch\n\nNo-Product-Change: docs')
+        self.check('No-Product-Change')
 
     def test_parallel_bumps_need_a_new_identity_even_on_clean_merge(self):
         self.git('switch', '-qc', 'topic')
@@ -217,5 +307,9 @@ class CommitTests(unittest.TestCase):
         self.commit('docs')
         self.git('merge', '--no-ff', '-qm', 'merge', 'topic')
         self.check()
+        self.metadata('1.3.1', 11)
+        self.git('add', '.')
+        self.git('commit', '-q', '--amend', '--no-edit')
+        self.check('merge must retain')
 
 if __name__ == '__main__':unittest.main()

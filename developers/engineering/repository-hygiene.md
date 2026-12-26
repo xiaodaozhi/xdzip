@@ -25,7 +25,18 @@ Before committing, run `python3 scripts/sync-version.py --bump patch` with the a
 3. To retain two independently advanced histories, inspect the result before committing with `git merge --no-commit --no-ff origin/main`. Increment the higher base version by one patch and the higher build by one. Two tips at 1.2.10, build 41 produce 1.2.11, build 42. Apply a larger increment if the merge itself adds a feature or breaks compatibility. Confirm the target channel if the channels differ. A merge must never implicitly promote a channel.
 4. Reconcile actual dependency edits, resolve `VERSION.json`, then run `python3 scripts/sync-version.py` and `cargo update --workspace --offline` to regenerate derived values. For lockfile conflicts restore a parseable baseline and preserve both sides’ intended dependency choices. Review the diff, repeat the checks above and affected tests, and include the resolution in the merge commit. Avoid overwriting dependency changes by accepting either file wholesale.
 
-After committing and before pushing, run `python3 scripts/check-version-commits.py origin/main` with Python 3.11+. Correct missed increments in the original unpublished commits and recompute later versions. Reuse the unpublished candidate when creating a Release. New prerelease numbers, channel promotions and replacements for published deliveries require a higher full version and build under the [release protocol](../../docs/engineering/release-protocol.md).
+### Check commits and release exceptions
+
+After committing and before pushing, run `python3 scripts/check-version-commits.py origin/main` with Python 3.11+. The check covers incoming commits through HEAD, including merged history. Each functional commit takes one step from the table and increments the build by one. After checking Cargo versions, the script ignores the derived version fields while counting real dependency changes as product inputs. Correct missed or unnecessary increments in the original unpublished commits and recompute later versions.
+
+Reuse the existing version when preparing notes, creating a Release or retrying an unpublished candidate. For a necessary release transition without product changes, add exactly one of the following trailers in a separate final paragraph of the commit message and increase the build by one.
+
+| Trailer | Required conditions |
+| --- | --- |
+| `Version-Reason: channel-promotion` | Keep the base version and advance in the order development, alpha, beta, rc, stable. |
+| `Version-Reason: release-reissue` | The previous release is public on GitHub. Its tag points to the parent or an ancestor with matching version and build. Keep the channel and increment the stable patch or the prerelease sequence by one. |
+
+A reissue requires the prior tag locally and confirmation from the public GitHub API. Stop and investigate missing data, an unavailable API or a draft before retrying. Preserve public assets under the [release protocol](../../docs/engineering/release-protocol.md). Omit these trailers for functional and merge commits. Merges use the parents and common ancestor. Reserve `No-Product-Change: specific reason` for false positives that keep the version unchanged. Never combine it with a release exception.
 
 ## Content ownership
 

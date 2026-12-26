@@ -26,6 +26,7 @@ Before creating the version tag, run the relevant local checks with the candidat
 
 ```sh
 python3 scripts/sync-version.py --check
+python3 scripts/check-version-commits.py --release-candidate
 python3 scripts/publish-release.py --check-notes
 ```
 
@@ -41,9 +42,12 @@ The [Release component checks workflow](../../.github/workflows/release-componen
 gh workflow run release-components.yml --ref main -f revision=FULL_CANDIDATE_SHA -f platform=ubuntu-24.04 -f browser=true
 ```
 
+Version preflight requires Python 3.11+ and full Git history. It rechecks the commit that established the current version through HEAD, including subsequent tests and release preparation, under the [version rules](repository-hygiene.md#product-version). The formal workflow takes the checker from the dispatch revision on `main` and verifies the complete tag and its target before freezing the source. The draft step refuses to overwrite public releases. Retry an unpublished candidate without incrementing its version.
+
 For an explicitly authorized release, push the existing version tag for the intended source commit. Dispatch [Release](../../.github/workflows/release.yml) from `main`. Replace `vX.Y.Z` with the complete tag, including the prerelease suffix when applicable:
 
 ```sh
+python3 scripts/check-version-commits.py --release-tag vX.Y.Z
 gh workflow run release.yml --ref main -f tag=vX.Y.Z
 ```
 

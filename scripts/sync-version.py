@@ -26,12 +26,15 @@ def validate(info):
     display = info['version'] + (f'-{suffix}.{number}' if suffix else '')
     return dict(info, display_version=display)
 
-def bump(info, part):
+def next_version(version, part):
     index = ('major', 'minor', 'patch').index(part)
-    numbers = list(map(int, info['version'].split('.')))
+    numbers = list(map(int, version.split('.')))
     numbers[index] += 1
     numbers[index + 1:] = [0] * (2 - index)
-    result = dict(info, version='.'.join(map(str, numbers)), build=info['build'] + 1)
+    return '.'.join(map(str, numbers))
+
+def bump(info, part):
+    result = dict(info, version=next_version(info['version'], part), build=info['build'] + 1)
     result.pop('display_version', None)
     if 'prerelease_number' in result:
         result['prerelease_number'] = 1

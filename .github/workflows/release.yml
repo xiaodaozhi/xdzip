@@ -80,6 +80,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.candidate && github.sha || format('refs/tags/{0}', inputs.tag) }}
+          fetch-depth: ${{ inputs.candidate && '1' || '0' }}
+          persist-credentials: false
+      - name: Load version rules from the dispatch revision
+        if: ${{ !inputs.candidate }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          path: release-policy
+          sparse-checkout: scripts
           persist-credentials: false
       - name: Freeze source revision for every job
         id: source
@@ -91,8 +100,7 @@ jobs:
           python3 scripts/sync-version.py --check
           revision=$(git rev-parse HEAD)
           if [[ "$CANDIDATE" == false ]]; then
-            version=$(python3 -c 'import runpy; print(runpy.run_path("scripts/sync-version.py")["version_info"]()["display_version"])')
-            [[ "$RELEASE_TAG" == "v$version" ]]
+            python3 release-policy/scripts/check-version-commits.py --release-tag "$RELEASE_TAG"
           fi
           echo "revision=$revision" >> "$GITHUB_OUTPUT"
           snap_stable=false

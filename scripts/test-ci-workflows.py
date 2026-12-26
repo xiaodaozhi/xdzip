@@ -234,6 +234,16 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(set(workflow['on']), {'workflow_dispatch'})
         self.assertIn('tag', workflow['on']['workflow_dispatch']['inputs'])
         self.assertNotIn('validate_only', workflow['on']['workflow_dispatch']['inputs'])
+        source, policy, freeze = workflow['jobs']['resolve']['steps'][-3:]
+        self.assertIn("inputs.candidate && '1' || '0'", source['with']['fetch-depth'])
+        self.assertEqual(policy['with']['ref'], '${{ github.sha }}')
+        self.assertEqual(policy['with']['path'], 'release-policy')
+        self.assertIn('!inputs.candidate', policy['if'])
+        gate = 'python3 release-policy/scripts/check-version-commits.py --release-tag "$RELEASE_TAG"'
+        self.assertIn(gate, freeze['run'])
+        self.assertLess(freeze['run'].index(gate), freeze['run'].index('echo "revision='))
+        self.assertNotIn('--bump', freeze['run'])
+        self.assertEqual(workflow['jobs']['draft']['needs'], 'resolve')
         native = workflow['jobs']['native']
         preflight = workflow['jobs']['macos-signing-preflight']
         self.assertEqual(set(preflight['strategy']['matrix']['os']), {'macos-15', 'macos-15-intel'})
