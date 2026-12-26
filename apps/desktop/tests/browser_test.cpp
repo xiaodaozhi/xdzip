@@ -7639,7 +7639,13 @@ QtObject {
                 continue;
             QVERIFY(
                 preferences.applyDetails("dark", 1.25, language, "compact", true, true, "tabs"));
-            QSettings written(path, QSettings::IniFormat);
+            // A new file identity models a fresh process reading the saved bytes.
+            // QSettings can reuse an INI cache entry after same-size replacements.
+            const auto readbackPath = profile.filePath(language + ".ini");
+            QVERIFY(QFile::copy(path, readbackPath));
+            test_environment::ScopedVariable readback("XDZIP_SETTINGS_PATH", readbackPath);
+            QVERIFY(readback.valid());
+            QSettings written(readbackPath, QSettings::IniFormat);
             QCOMPARE(written.value("locale/language").toString(), legacyUiLanguage(language));
             QCOMPARE(written.value("locale/extendedLanguage").toString(), language);
             QCOMPARE(written.value("appearance/theme").toString(), QStringLiteral("dark"));
@@ -7649,7 +7655,9 @@ QtObject {
             QCOMPARE(restored.activeLanguage(), language);
         }
         QVERIFY(preferences.applyDetails("dark", 1.25, "en-US", "compact", true, true, "tabs"));
-        QSettings written(path, QSettings::IniFormat);
+        const auto readbackPath = profile.filePath("legacy.ini");
+        QVERIFY(QFile::copy(path, readbackPath));
+        QSettings written(readbackPath, QSettings::IniFormat);
         QCOMPARE(written.value("locale/language").toString(), QStringLiteral("en-US"));
         QVERIFY(!written.contains("locale/extendedLanguage"));
     }
@@ -22339,9 +22347,22 @@ QtObject {
             window->requestUpdate();
             QVERIFY(!frame.isEmpty() || frame.wait(5000));
             const QRectF client(QPointF(), QSizeF(window->size()));
-            const auto bounds = item->mapRectToScene(item->boundingRect());
             const auto viewport = menuViewport->mapRectToScene(menuViewport->boundingRect());
-            const auto point = bounds.center().toPoint();
+            const auto itemCenter = [&] {
+                return item->mapRectToScene(item->boundingRect()).center().toPoint();
+            };
+            const auto visibleViewport = viewport.intersected(client);
+            if (!visibleViewport.contains(itemCenter())) {
+                const auto delta = itemCenter().y() - visibleViewport.center().y();
+                const auto offset = menuViewport->property("contentY").toReal();
+                const auto origin = menuViewport->property("originY").toReal();
+                const auto scroll = std::max<qreal>(
+                    0, menuViewport->property("contentHeight").toReal() - menuViewport->height());
+                QVERIFY(menuViewport->setProperty("contentY", qBound(origin, offset + delta,
+                                                                      origin + scroll)));
+            }
+            QTRY_VERIFY(visibleViewport.contains(itemCenter()));
+            const auto point = itemCenter();
             QVERIFY2(client.contains(point) && viewport.contains(point),
                      qPrintable(QStringLiteral("%1 center (%2, %3) is outside the menu viewport")
                                     .arg(item->objectName())

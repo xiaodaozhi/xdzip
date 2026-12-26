@@ -75,7 +75,10 @@ Item {
             const client = findChild(reportWindow, "operationClientArea");
             const note = findChild(reportWindow,"preflightNote");
             verify(note);
-            compare(findChild(footer, "operationFooterActions").children.length, 1);
+            const actions = findChild(footer, "operationFooterActions");
+            compare(actions.children.filter(action => action.visible).length, 1);
+            verify(findChild(footer, "preflightClose").visible);
+            verify(!findChild(footer, "confirmLargeExtraction").visible);
             tryCompare(footer,"height",referenceFooter.implicitHeight);
             const height = footer.height;
             const body = findChild(reportWindow,"preflightBody");

@@ -319,6 +319,7 @@ void BrowserRequestTests::unknownSizesRemainDistinctFromEmptyFilesAndNavigationS
     QCOMPARE(controller.m_result.rows.size(), 4);
     controller.m_model.replace(std::move(controller.m_result.rows));
     controller.m_pending = 0;
+    controller.m_ready = true;
     QVERIFY(controller.m_model.rowAt(0)->cells[1].isEmpty());
     QVERIFY(controller.m_model.rowAt(0)->status.contains(qtTrId("archive.unknownSize")));
     QVERIFY(!controller.m_model.rowAt(3)->status.contains(qtTrId("archive.unknownSize")));
@@ -336,9 +337,9 @@ void BrowserRequestTests::unknownSizesRemainDistinctFromEmptyFilesAndNavigationS
     QVERIFY(controller.detail().value("modified").toString().isEmpty());
     QVERIFY(controller.m_model.rowAt(0)->cells[4].isEmpty());
     QVERIFY(controller.canPreflight());
-    // A later navigation row must still disable physical preflight after an unknown file.
+    // Output preview accepts implicit folders, while their sizes remain absent.
     controller.m_model.select(3);
-    QVERIFY(!controller.canPreflight());
+    QVERIFY(controller.canPreflight());
     controller.m_model.select(0);
     controller.m_model.select(3);
     controller.m_model.select(2);
