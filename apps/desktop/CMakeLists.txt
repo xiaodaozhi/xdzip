@@ -468,9 +468,9 @@ if(BUILD_TESTING)
             set_tests_properties(qt_zip_browser PROPERTIES TIMEOUT 300)
         endif()
     else()
-        # On hosted Ubuntu, the first shard finished at 234s and the remaining
-        # shards were still advancing through their final cases at 240s.
-        set_tests_properties(qt_zip_browser PROPERTIES TIMEOUT 300)
+        # Hosted Ubuntu completed two shards at 290s and 299s on the same run.
+        # Allow the remaining shard to finish its cases and report assertions.
+        set_tests_properties(qt_zip_browser PROPERTIES TIMEOUT 420)
     endif()
     add_test(NAME qt_browser_load COMMAND xdzip-browser --smoke-test)
     add_executable(xdzip-update-tests tests/update_controller_test.cpp ${xdzip_update_sources})
