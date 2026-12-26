@@ -22358,8 +22358,8 @@ QtObject {
                 const auto origin = menuViewport->property("originY").toReal();
                 const auto scroll = std::max<qreal>(
                     0, menuViewport->property("contentHeight").toReal() - menuViewport->height());
-                QVERIFY(menuViewport->setProperty("contentY", qBound(origin, offset + delta,
-                                                                      origin + scroll)));
+                QVERIFY(menuViewport->setProperty("contentY",
+                                                  qBound(origin, offset + delta, origin + scroll)));
             }
             QTRY_VERIFY(visibleViewport.contains(itemCenter()));
             const auto point = itemCenter();

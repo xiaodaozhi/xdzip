@@ -103,14 +103,18 @@ Item {
                 const positioned = () => {
                     const owner = TestFixture.windowFrame(ownerWindow);
                     const frame = TestFixture.windowFrame(task);
-                    if (task.height !== task.surfaceHeight || frame.x < area.x - 1 || frame.y < area.y - 1
-                            || frame.x + frame.width > area.x + area.width + 1
-                            || frame.y + frame.height > area.y + area.height + 1)
-                        return false;
-                    if (data.edge)
-                        return Math.abs(frame.x - area.x) <= 1 && Math.abs(frame.y - area.y) <= 1;
-                    return Math.abs(frame.x + frame.width / 2 - owner.x - owner.width / 2) <= 1
-                        && Math.abs(frame.y + frame.height / 2 - owner.y - owner.height / 2) <= 1;
+                    // Fractional DPR can round the integer frame position by one logical pixel.
+                    // An oversized frame must start at the work-area edge on the affected axis.
+                    const minX = area.x;
+                    const minY = area.y;
+                    const maxX = minX + Math.max(0, area.width - frame.width);
+                    const maxY = minY + Math.max(0, area.height - frame.height);
+                    const centeredX = owner.x + Math.trunc((owner.width - frame.width) / 2);
+                    const centeredY = owner.y + Math.trunc((owner.height - frame.height) / 2);
+                    const expectedX = data.edge ? minX : Math.max(minX, Math.min(maxX, centeredX));
+                    const expectedY = data.edge ? minY : Math.max(minY, Math.min(maxY, centeredY));
+                    return task.height === task.surfaceHeight && Math.abs(frame.x - expectedX) <= 1
+                        && Math.abs(frame.y - expectedY) <= 1;
                 };
                 Ui.Theme.fontScale = data.scale;
                 task.creating = true;

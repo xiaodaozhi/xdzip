@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Exercise automatic glyph updates, offline integrity, concurrency and consumers."""
 import copy
+import hashlib
 import importlib.util
 import io
 import json
@@ -10,6 +11,7 @@ import sys
 import tempfile
 import unittest
 from unittest.mock import patch
+from urllib.error import HTTPError
 import xml.etree.ElementTree as ET
 
 from fontTools.ttLib import TTFont
@@ -126,6 +128,31 @@ class FontTests(unittest.TestCase):
         source.write_bytes(b'corrupt')
         with self.assertRaisesRegex(ValueError, 'SHA-256'):
             self.build()
+
+    def test_prepare_retries_a_transient_http_failure_before_publishing(self):
+        contents = b'pinned upstream font'
+        pin = hashlib.sha256(contents).hexdigest()
+        recipe_path = self.root / fonts.SPEC
+        spec = fonts.configuration(self.root)
+        spec['upstream']['sha256'] = pin
+        recipe_path.write_text(json.dumps(spec), encoding='utf-8')
+        url = spec['upstream']['url']
+        with patch.object(fonts.urllib.request, 'urlopen', side_effect=[
+                HTTPError(url, 502, 'gateway error', None, None), io.BytesIO(contents)]) as request, \
+                patch.object(fonts.time, 'sleep') as delay:
+            self.assertEqual(fonts.prepare(self.cache, root=self.root).read_bytes(), contents)
+        self.assertEqual(request.call_count, 2)
+        delay.assert_called_once_with(2)
+
+    def test_source_download_rejects_permanent_http_and_invalid_bytes_without_retry(self):
+        url = 'https://invalid.test/font.ttf'
+        for response, message in [(HTTPError(url, 404, 'missing', None, None), 'HTTP 404'),
+                                  (io.BytesIO(b'wrong'), 'pinned SHA-256')]:
+            with self.subTest(message=message), patch.object(fonts.urllib.request, 'urlopen',
+                                                            side_effect=[response]) as request:
+                with self.assertRaisesRegex(ValueError, message):
+                    fonts.fetch_source(url, 'editor', '0' * 64, timeout=40)
+                request.assert_called_once_with(url, timeout=40)
 
     def test_stale_manifest_is_rejected_by_consumers_without_regeneration(self):
         self.prepare()

@@ -1,6 +1,7 @@
 """Pinned UI font preparation and deterministic, offline subset generation."""
 from contextlib import contextmanager
 import hashlib
+import http.client
 import io
 import json
 import os
@@ -9,6 +10,7 @@ import re
 import sys
 import time
 import urllib.request
+from urllib.error import HTTPError, URLError
 from urllib.parse import quote
 from ui_languages import load_languages
 import uuid
@@ -20,6 +22,7 @@ EDITOR_FONT = 'xdzip-editor-mono.ttf'
 EDITOR_CODEPOINTS = list(range(0x20, 0x7F))
 DEFAULT_OUTPUT = ROOT / 'build/generated/fonts'
 DEFAULT_CACHE = ROOT / 'build/toolchain/fonts'
+SOURCE_LIMIT = 32 * 1024 * 1024
 
 
 def digest(path):
@@ -88,6 +91,34 @@ def source_path(cache=DEFAULT_CACHE, root=ROOT):
     return generated_directory(cache, root) / configuration(root)['upstream']['sha256'] / 'source.ttf'
 
 
+def fetch_source(url, group, expected_digest, *, timeout):
+    for attempt in range(3):
+        try:
+            with urllib.request.urlopen(url, timeout=timeout) as response:
+                contents = response.read(SOURCE_LIMIT + 1)
+        except HTTPError as error:
+            code = error.code
+            error.close()
+            failure = f'HTTP {code}'
+            retryable = code in (408, 429, 500, 502, 503, 504)
+        except URLError as error:
+            failure = type(error.reason).__name__
+            retryable = isinstance(error.reason, (TimeoutError, ConnectionError))
+        except (TimeoutError, ConnectionError, http.client.IncompleteRead) as error:
+            failure = type(error).__name__
+            retryable = True
+        else:
+            if len(contents) > SOURCE_LIMIT:
+                raise ValueError(f'Upstream UI font {group} exceeds the download budget')
+            if hashlib.sha256(contents).hexdigest() != expected_digest:
+                raise ValueError(f'Upstream UI font {group} differs from the pinned SHA-256')
+            return contents
+        if not retryable or attempt == 2:
+            raise ValueError(f'UI font {group} download failed: {failure}')
+        print(f'UI font {group} download interrupted ({failure}); retry {attempt + 1}/2', file=sys.stderr, flush=True)
+        time.sleep(2 ** (attempt + 1))
+
+
 def prepare(cache=DEFAULT_CACHE, *, source=None, offline=False, root=ROOT):
     """Only this stage may fetch; both local imports and downloads require the pin."""
     cache = generated_directory(cache, root)
@@ -100,15 +131,12 @@ def prepare(cache=DEFAULT_CACHE, *, source=None, offline=False, root=ROOT):
             return target
         if source is not None:
             data = Path(source).read_bytes()
+            if hashlib.sha256(data).hexdigest() != spec['upstream']['sha256']:
+                raise ValueError('Source UI font SHA-256 does not match the pinned upstream font')
         elif offline:
             raise ValueError('Pinned UI font is missing; run scripts/ui-fonts.py prepare before offline build')
         else:
-            with urllib.request.urlopen(spec['upstream']['url'], timeout=30) as response:
-                data = response.read(32 * 1024 * 1024 + 1)
-            if len(data) > 32 * 1024 * 1024:
-                raise ValueError('Upstream UI font exceeds the download budget')
-        if hashlib.sha256(data).hexdigest() != spec['upstream']['sha256']:
-            raise ValueError('Source UI font SHA-256 does not match the pinned upstream font')
+            data = fetch_source(spec['upstream']['url'], 'sc', spec['upstream']['sha256'], timeout=30)
         atomic_write(target, data)
     return target
 
@@ -128,10 +156,7 @@ def supplemental_sources(cache, spec, *, offline):
                 url = data.get('url')
                 if url is None:
                     url = 'https://raw.githubusercontent.com/google/fonts/' + upstream['commit'] + '/' + quote(data['path'])
-                with urllib.request.urlopen(url, timeout=40) as response:
-                    contents = response.read(32 * 1024 * 1024 + 1)
-                if hashlib.sha256(contents).hexdigest() != data['sha256']:
-                    raise ValueError(f'Upstream UI font {group} differs from the pinned SHA-256')
+                contents = fetch_source(url, group, data['sha256'], timeout=40)
                 atomic_write(target, contents)
             if digest(target) != data['sha256']:
                 raise ValueError(f'Cached UI font {group} differs from the pinned SHA-256')
