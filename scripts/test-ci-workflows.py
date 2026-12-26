@@ -580,6 +580,7 @@ class WorkflowTests(unittest.TestCase):
             'all', 'windows-2022', 'ubuntu-24.04', 'macos-15', 'macos-15-intel',
         })
         self.assertEqual(inputs['browser']['default'], 'false')
+        self.assertEqual(inputs['shell']['default'], 'false')
         self.assertEqual(workflow['permissions'], {'contents': 'read', 'actions': 'read'})
         job = workflow['jobs']['qt-regression']
         self.assertNotIn('environment', job)
@@ -595,6 +596,8 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn('desktop.py prepare --install-qt --install-rust --release-dependencies auto', commands)
         self.assertIn("'^qt_task_components$'", commands)
         self.assertIn("'^(qt_task_components|qt_zip_browser)$'", commands)
+        self.assertIn("$targets += 'xdzip-shell-tests'", commands)
+        self.assertIn("$suite += '|^qt_shell_actions$'", commands)
         self.assertIn('ctest --test-dir build/desktop -R $suite --no-tests=error --output-on-failure', commands)
         self.assertIn("foreach ($density in @('1.25', '2'))", commands)
         self.assertIn('$env:QT_SCALE_FACTOR = $density', commands)
@@ -603,6 +606,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertNotIn('--packaging', commands)
         self.assertIn('build/review/component-source.json', job['steps'][-1]['with']['path'])
         self.assertIn('build/review/component-logs/', job['steps'][-1]['with']['path'])
+        self.assertIn('build/desktop/apps/desktop/shell-actions-tests.log', job['steps'][-1]['with']['path'])
 
     def test_qt_desktop_and_native_coverage_remains(self):
         source = (ROOT / 'scripts/ci-desktop.ps1').read_text(encoding='utf-8')
