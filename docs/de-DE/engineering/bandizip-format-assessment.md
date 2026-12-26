@@ -36,7 +36,7 @@ Die Tabelle verwendet folgende Bedeutungen. **Zugelassen** bedeutet, dass aktuel
 | EGG | Zugelassen | EGG unterstützt Store, Raw Deflate, BZip2, AZO und LZMA mit einem oder mehreren Blöcken in nicht soliden Archiven, auch mit ZipCrypto und AES-128/256, LEA-128/256. Ein geteiltes EGG-Archiv lässt sich aus jedem Teil im selben Verzeichnis öffnen. XDZip verbindet die Teile anhand der IDs in ihren Headern. Solid-Gruppen unterstützen dieselben Profile, wenn alle verschlüsselten Abschnitte dasselbe Passwort verwenden. |
 | GZ | Zugelassen | GZIP-Mitglieder einschließlich verketteter Ströme und TAR.GZ. |
 | IMG | Kandidat | Mehrdeutige Disk-Image-Endung. Inhaltsbasierte ISO-/UDF-Zulassung bedeutet keine generische IMG-Unterstützung. |
-| ISO | Zugelassen | ISO9660/Joliet/Rock-Ridge-Lesen und gewöhnliche ISO9660 + Joliet-Datenabbilderstellung. |
+| ISO | Zugelassen | ISO9660/Joliet/Rock-Ridge-Lesen und gewöhnliche ISO9660 + Joliet-Datenabbilderstellung. Nur [ISO](iso-creation.md)-Abbilder mit dem Datenlayout von XDZip lassen sich bearbeiten. |
 | ISZ | Ausgeschlossen | Produktentscheidung: ISZ aufgeben; kein Detektor, Registereintrag oder Schlüsselbehandlung wird hinzugefügt. |
 | LHA / LZH | Zugelassen | LHA-Level 0–3, Store, LH1–LH7, LZS/LZ5 und LH5-Erstellung. |
 | LZ | Zugelassen | Lzip v1 und TAR.LZ. |
@@ -49,7 +49,7 @@ Die Tabelle verwendet folgende Bedeutungen. **Zugelassen** bedeutet, dass aktuel
 | TGZ | Alias/Profil | GZIP-gefilterter TAR-Alias. |
 | TLZ | Alias/Profil | LZMA-gefilterter TAR-Alias. |
 | TXZ | Alias/Profil | XZ-gefilterter TAR-Alias. |
-| UDF | Zugelassen | Schreibgeschützte UDF-Abbilder einschließlich Namensraumregeln für Hybridabbilder. |
+| UDF | Zugelassen | [UDF 1.02](iso-creation.md)-Datenabbilder können erstellt werden. Bestehende UDF- und Hybridabbilder sind schreibgeschützt. |
 | WIM | Ausgeschlossen | Produktentscheidung: den für WIM benötigten Imaging-spezifischen Leser, das Ressourcenmodell und den Korpus nicht verfolgen. |
 | XPI | Alias/Profil | ZIP-Inhalt unter XPI-Endung; Inhaltsprüfung bleibt maßgeblich. |
 | XZ | Zugelassen | XZ und TAR.XZ mit LZMA2, deklarierten Prüfungen und zugelassenen Filtern. |

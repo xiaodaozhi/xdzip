@@ -986,6 +986,7 @@
     "desktop.checkTask": "检查",
     "create.zipSfxFormat": "ZIP 自解压",
     "create.sfxProfile": "Windows x64 ZIP 自解压包，无需安装 xdzip。仅解压，不自动运行文件。不支持密码或分卷。",
+    "create.udfProfile": "UDF 1.02 单卷数据映像，单个文件小于 4 GiB。名称最多 127 个 UCS-2 字符，且 UTF-8 编码不超过 255 字节。不支持启动映像。",
     "create.isoProfile": "ISO9660 + Joliet 数据映像，单卷，单文件小于 4 GiB。名称最多 64 个 UCS-2 字符，编码路径最多 240 字节，不创建启动镜像。",
     "sfx.target": "选择解压目标目录",
     "sfx.conflict": "已有同名文件时如何处理？",

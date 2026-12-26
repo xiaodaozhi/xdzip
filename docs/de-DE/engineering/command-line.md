@@ -25,6 +25,8 @@ xdzip extract archive.zip -C output --exclude-type log --strip-components 1 --ne
 xdzip extract archive.zip -C output --flat --update-only --dry-run
 xdzip create backup.7z docs/ --level normal
 xdzip create data.iso docs/
+xdzip create data.udf docs/
+xdzip add data.iso extra.txt --into docs
 xdzip create portable.sfx.exe docs/ --level normal
 xdzip create private.zip docs/ --encrypt --password-stdin
 xdzip create project.zip docs --method zstd --level best
@@ -145,7 +147,9 @@ Desktopprüfung und Download fragen nur den nichtgrafischen Installationsidentit
 
 Ein Terminal meldet nach angenommener Übergabe nur handed_off. Tatsächliche Installation und Wiederherstellung hängen von Desktopbelegen und der tatsächlich laufenden Identität ab; Download oder Übergabe bedeutet keine Installation. Der nichtinteraktive Modus lehnt Desktopinstallation ab, die GUI oder Systemberechtigung verlangt. Siehe [Updatevertrag](software-update.md) zu Installationssicherheit und nativen Abnahmegrenzen. Automatische, native und manuelle Abnahme bleiben getrennt.
 
-Das `.iso`-Profil erstellt unkomprimierte ISO9660/Joliet-Datenabbilder auf Stufe 0. `--level` weglassen oder `--level store` verwenden. Das Windows-x64-Profil `.sfx.exe` umhüllt Store/Deflate-ZIP mit dem mitgelieferten benachbarten `xdzip-sfx.exe`. Es lehnt Verschlüsselung, Solid-Modus und Volumes ab. Keines der beiden Profile unterstützt das Ändern einer vorhandenen Ausgabe. Siehe [ISO-Erstellung](iso-creation.md) und [eigene SFX-Erstellung](sfx-creation.md).
+Das `.iso`-Profil erstellt unkomprimierte ISO9660/Joliet-Datenabbilder auf Stufe 0. `--level` weglassen oder `--level store` verwenden. Das Windows-x64-Profil `.sfx.exe` umhüllt Store/Deflate-ZIP mit dem mitgelieferten benachbarten `xdzip-sfx.exe`. Es lehnt Verschlüsselung, Solid-Modus und Volumes ab. Siehe [ISO-Erstellung](iso-creation.md) und [eigene SFX-Erstellung](sfx-creation.md).
+
+UDF-1.02-Datenabbild auf einem Volume. Dateien unter 4 GiB, Namen bis zu 127 UCS-2-Zeichen und 255 UTF-8-Bytes. Nicht bootfähig. Nur ISO-Abbilder im ISO9660/Joliet-Datenlayout von XDZip sind bearbeitbar. Andere ISO-Abbilder und vorhandene UDF-Abbilder bleiben schreibgeschützt.
 
 ## Prüfsummen und Listen
 

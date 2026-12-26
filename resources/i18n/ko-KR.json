@@ -976,6 +976,7 @@
     "desktop.checkTask": "검사",
     "create.zipSfxFormat": "ZIP SFX",
     "create.sfxProfile": "xdzip을 설치하지 않아도 되는 Windows x64용 ZIP 자동 압축 풀기 파일입니다. 푼 파일을 자동 실행하지 않습니다. 암호와 분할 볼륨은 지원하지 않습니다.",
+    "create.udfProfile": "UDF 1.02 단일 볼륨 데이터 이미지입니다. 파일은 4 GiB 미만, 이름은 UCS-2 127자 및 UTF-8 255바이트 이내입니다. 부팅 이미지는 지원하지 않습니다.",
     "create.isoProfile": "ISO9660 + Joliet 데이터 이미지입니다. 단일 볼륨이며 파일은 4 GiB 미만입니다. 이름은 UCS-2 최대 64자, 인코딩된 경로는 최대 240바이트입니다. 부팅 이미지는 지원하지 않습니다.",
     "sfx.target": "압축을 풀 대상 폴더 선택",
     "sfx.conflict": "기존 파일을 어떻게 처리할까요?",

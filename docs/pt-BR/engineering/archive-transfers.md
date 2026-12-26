@@ -30,7 +30,7 @@ No X11, verifique o estado real do botão esquerdo antes de entregar uma cópia 
 
 ## Soltar externamente e confirmar
 
-Arquivos CAB, ISO, UDF e RAR existentes não suportam adição, substituição, movimentos internos, renomeação ou exclusão. A interface e os pontos de entrada de execução Rust impõem essa restrição. Registros suportados ainda podem ser arrastados para fora, abertos temporariamente ou extraídos pelos mesmos caminhos protegidos de leitura. [Criar uma nova imagem ISO](iso-creation.md) é uma operação separada.
+Arquivos CAB, UDF e RAR existentes não suportam adição, substituição, movimentos internos, renomeação ou exclusão. A interface e os pontos de entrada de execução Rust impõem essa restrição. Registros suportados ainda podem ser arrastados para fora, abertos temporariamente ou extraídos pelos mesmos caminhos protegidos de leitura. Somente imagens ISO com a estrutura de dados [ISO9660/Joliet](iso-creation.md) do XDZip podem ser editadas. As demais imagens ISO e as imagens UDF existentes permanecem somente leitura.
 
 O corpo da lista de um arquivo aberto aceita arquivos e diretórios locais reais, apenas para cópia. Arquivos compactados soltos são adicionados como entradas comuns; soltá-los na página inicial continua abrindo-os. Rejeite URLs remotas, anexos virtuais, links e objetos especiais. Fixe sessão, diretório atual e entradas ao soltar; páginas de busca exigem entrar primeiro em um diretório.
 

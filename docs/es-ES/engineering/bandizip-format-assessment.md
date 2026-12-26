@@ -36,7 +36,7 @@ La tabla usa estos significados. **Admitido** indica que el registro actual, run
 | EGG | Admitido | EGG admite Store, Deflate sin envoltura, BZip2, AZO y LZMA con uno o varios bloques en archivos no sólidos, incluso con ZipCrypto o AES-128/256, LEA-128/256. Puede abrir un archivo EGG dividido desde cualquier volumen del mismo directorio. XDZip enlaza los volúmenes por los identificadores de sus cabeceras. Los grupos sólidos admiten los mismos perfiles si todos los segmentos cifrados usan la misma contraseña. |
 | GZ | Admitido | Miembros GZIP, incluidos flujos concatenados y TAR.GZ. |
 | IMG | Candidato | Sufijo ambiguo de imagen de disco. La admisión ISO/UDF por contenido no implica compatibilidad genérica con IMG. |
-| ISO | Admitido | Lectura ISO9660/Joliet/Rock Ridge y creación de imágenes de datos ordinarias ISO9660 + Joliet. |
+| ISO | Admitido | Lectura ISO9660/Joliet/Rock Ridge y creación de imágenes de datos ordinarias ISO9660 + Joliet. Solo se pueden modificar las imágenes [ISO](iso-creation.md) con la estructura de datos de XDZip. |
 | ISZ | Excluido | Decisión de producto: abandonar ISZ; no se añadirán detector, registro ni tratamiento de claves. |
 | LHA / LZH | Admitido | Niveles LHA 0–3, Store, LH1–LH7, LZS/LZ5 y creación LH5. |
 | LZ | Admitido | Lzip v1 y TAR.LZ. |
@@ -49,7 +49,7 @@ La tabla usa estos significados. **Admitido** indica que el registro actual, run
 | TGZ | Alias/perfil | Alias TAR filtrado por GZIP. |
 | TLZ | Alias/perfil | Alias TAR filtrado por LZMA. |
 | TXZ | Alias/perfil | Alias TAR filtrado por XZ. |
-| UDF | Admitido | Imágenes UDF de solo lectura, incluidas las reglas de espacio de nombres de imágenes híbridas. |
+| UDF | Admitido | Permite crear imágenes de datos [UDF 1.02](iso-creation.md). Las imágenes UDF existentes y las híbridas son de solo lectura. |
 | WIM | Excluido | Decisión de producto: no abordar el lector, modelo de recursos y corpus específicos de imágenes que requiere WIM. |
 | XPI | Alias/perfil | Contenido ZIP con sufijo XPI; prevalece la validación del contenido. |
 | XZ | Admitido | XZ y TAR.XZ con LZMA2, comprobaciones declaradas y filtros admitidos. |

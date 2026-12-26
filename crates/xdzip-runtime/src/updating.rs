@@ -916,7 +916,32 @@ pub(crate) fn run(mut job: Job, id: u64, control: &Control, publish: &mut dyn Fn
             error: &output_error,
             cancel: &control.cancel,
         };
-        codec(job.format)
+        // A readable image alone never grants edit authority. Revalidate on
+        // the pinned source just before writing, independent of the UI state.
+        let iso = if job.format == xdzip_codec_api::Format::Iso {
+            Some(
+                xdzip_codec_optical::IsoLayout::inspect(
+                    &mut job.source,
+                    &job.rows,
+                    &control.cancel,
+                )
+                .map_err(|_| {
+                    if stopped() {
+                        "cancelled"
+                    } else {
+                        "source_changed"
+                    }
+                })?
+                .ok_or("unsupported_feature")?,
+            )
+        } else {
+            None
+        };
+        let writer: &dyn RewriteCodec = match &iso {
+            Some(layout) => layout,
+            None => codec(job.format),
+        };
+        writer
             .rewrite(
                 &mut job.source,
                 RewriteInput {
@@ -929,9 +954,10 @@ pub(crate) fn run(mut job: Job, id: u64, control: &Control, publish: &mut dyn Fn
                         method: match job.format {
                             xdzip_codec_api::Format::SevenZip => "lzma2",
                             xdzip_codec_api::Format::Lha => "lh5",
+                            xdzip_codec_api::Format::Iso => "iso9660",
                             _ => "deflate",
                         },
-                        level: 6,
+                        level: if iso.is_some() { 0 } else { 6 },
                         password,
                     },
                 },
@@ -996,7 +1022,7 @@ pub(crate) fn run(mut job: Job, id: u64, control: &Control, publish: &mut dyn Fn
             .filter_map(|(index, kept)| kept.then_some(index))
             .collect::<Vec<_>>();
         let mut native_expected: BTreeMap<Vec<u8>, _> =
-            if job.format == xdzip_codec_api::Format::SevenZip {
+            if job.format == xdzip_codec_api::Format::SevenZip || iso.is_some() {
                 expected
                     .iter()
                     .enumerate()
@@ -1008,7 +1034,7 @@ pub(crate) fn run(mut job: Job, id: u64, control: &Control, publish: &mut dyn Fn
         // Native codecs may change record order. Compare by the resolved name,
         // including any suffix selected in the collision prompt.
         let mut incoming = BTreeMap::new();
-        if copied.is_some() || protection.is_some() {
+        if copied.is_some() || protection.is_some() || iso.is_some() {
             for (index, entry) in additions.entries.iter().enumerate() {
                 if !entry.directory {
                     incoming.insert(entry.name.as_bytes(), index);
@@ -1018,7 +1044,7 @@ pub(crate) fn run(mut job: Job, id: u64, control: &Control, publish: &mut dyn Fn
         let mut replacement_entry = 0;
         for (order, (row, ordered_record)) in rows.iter().zip(&expected).enumerate() {
             let (ordinal, (name, directory, size)) =
-                if job.format == xdzip_codec_api::Format::SevenZip {
+                if job.format == xdzip_codec_api::Format::SevenZip || iso.is_some() {
                     native_expected
                         .remove(row.name_bytes())
                         .ok_or("integrity_error")?
@@ -1035,11 +1061,19 @@ pub(crate) fn run(mut job: Job, id: u64, control: &Control, publish: &mut dyn Fn
                     .and_then(|p| retained.get(ordinal).map(|index| p.digests[*index]));
                 let mut sink = Verify {
                     digest: digest.map(|_| Box::new(blake3::Hasher::new())),
-                    original: incoming
-                        .remove(name.as_slice())
-                        .map(|index| additions.open(index))
-                        .transpose()
-                        .map_err(|_| "source_io")?,
+                    original: if let (Some(layout), Some(&index)) = (&iso, retained.get(ordinal)) {
+                        Some(
+                            layout
+                                .original(&mut job.source, index)
+                                .map_err(|_| "source_changed")?,
+                        )
+                    } else {
+                        incoming
+                            .remove(name.as_slice())
+                            .map(|index| additions.open(index))
+                            .transpose()
+                            .map_err(|_| "source_io")?
+                    },
                     work: &verify_work,
                     bytes: 0,
                     limit: *size,
@@ -1067,6 +1101,19 @@ pub(crate) fn run(mut job: Job, id: u64, control: &Control, publish: &mut dyn Fn
             return Err("integrity_error");
         }
         drop(decoder);
+        if iso.is_some()
+            && xdzip_codec_optical::IsoLayout::inspect(&mut reader, &rows, &control.cancel)
+                .map_err(|_| {
+                    if stopped() {
+                        "cancelled"
+                    } else {
+                        "integrity_error"
+                    }
+                })?
+                .is_none()
+        {
+            return Err("integrity_error");
+        }
         drop(reader);
         if let Some(tree) = &tree {
             tree.validate(&stopped).map_err(addition_input_error)?;

@@ -4,7 +4,7 @@
 
 [English](../../engineering/native-codecs.md) | [简体中文](../../zh-CN/engineering/native-codecs.md) | 繁體中文 | [日本語](../../ja-JP/engineering/native-codecs.md) | [한국어](../../ko-KR/engineering/native-codecs.md) | [Français](../../fr-FR/engineering/native-codecs.md) | [Deutsch](../../de-DE/engineering/native-codecs.md) | [Español](../../es-ES/engineering/native-codecs.md) | [Português (Brasil)](../../pt-BR/engineering/native-codecs.md) | [Русский](../../ru-RU/engineering/native-codecs.md)
 
-7z、RAR、CAB 和 ISO／UDF 的讀取由隔離工作程序內的[內建 Rust 實現](independent-rust-codecs.md)透過共享 CXX 邊界提供。7z 寫入也經該工作程序執行，任務由宿主控制。ZIP、TAR、壓縮流、DEB 和[新建 ISO9660/Joliet 映像](iso-creation.md)在 Rust 宿主程序內處理。格式按內建規則選擇，所有路徑均不會從 PATH 尋找命令列解碼工具。
+7z、RAR、CAB 和 ISO／UDF 的讀取由隔離工作程序內的[內建 Rust 實現](independent-rust-codecs.md)透過共享 CXX 邊界提供。7z 寫入也經該工作程序執行，任務由宿主控制。ZIP、TAR、壓縮流、DEB 和[新建 UDF 1.02 / ISO9660/Joliet 映像](iso-creation.md)在 Rust 宿主程序內處理。格式按內建規則選擇，所有路徑均不會從 PATH 尋找命令列解碼工具。
 
 CAB 產品固定執行獨立 Rust 路由，沒有測試開關、官方處理器或失敗回退。完整幀、共享演算法和資源邊界見[自研契約](independent-rust-codecs.md#xdzip-cab%E5%8F%AA%E8%AF%BB%E8%A7%84%E6%A0%BC)，來源及參考分析角色見[CAB 格式來源](cab-format-sources.md)。
 
@@ -53,7 +53,7 @@ RAR 固定使用 `xdzip-codec-rar`，只讀且沒有官方後端回退。舊格�
 
 CAB 支援 Store、MSZip、Quantum 和 LZX，單卷與同目錄分卷均只讀。分卷先由 Rust 根據頭部關係驗證和凍結授權集合，再向工作程序傳遞原始卷名及各卷邊界。缺卷和不匹配卷不能釋出部分索引，詳見[分卷契約](archive-opening.md)。CAB 原始名字和 UTF-8 宣告保留，舊編碼採用[統一檔名解析](filename-encoding.md)，不呼叫宿主內碼表猜測輸出路徑。
 
-ISO9660、Joliet、Rock Ridge 和 UDF 的解析由 `xdzip-codec-optical` 執行，不連結官方 Iso/Udf 處理器。混合映象優先 UDF 名稱空間，已識別的 UDF 損壞不靜默回退 ISO。按內容識別，不依賴副檔名授權。ISO/UDF 讀取支援瀏覽、解壓、臨時開啟、匯出和測試，不掛載磁碟、不執行啟動映象。程序內 [ISO9660/Joliet 寫入器](iso-creation.md)可建立普通資料映像，UDF 建立與映象更新仍不支援。啟動映象記錄僅作為可讀取檔案，連結及特殊物件保持不可輸出。映象測試檢查結構、範圍及實際內容可讀取性，不聲稱普通檔案具有內容校驗和保證。分割區映射和不支援擴充功能的明確邊界見[自研規格](independent-rust-codecs.md#xdzip-iso%E4%B8%8Eudf%E5%8F%AA%E8%AF%BB%E8%A7%84%E6%A0%BC)。
+ISO9660、Joliet、Rock Ridge 和 UDF 的解析由 `xdzip-codec-optical` 執行，不連結官方 Iso/Udf 處理器。混合映象優先 UDF 名稱空間，已識別的 UDF 損壞不靜默回退 ISO。按內容識別，不依賴副檔名授權。ISO/UDF 讀取支援瀏覽、解壓、臨時開啟、匯出和測試，不掛載磁碟、不執行啟動映象。只有符合 XDZip ISO9660/Joliet 資料配置的 ISO 映像可以修改。其他 ISO 映像及現有 UDF 映像維持唯讀。啟動映象記錄僅作為可讀取檔案，連結及特殊物件保持不可輸出。映象測試檢查結構、範圍及實際內容可讀取性，不聲稱普通檔案具有內容校驗和保證。分割區映射和不支援擴充功能的明確邊界見[自研規格](independent-rust-codecs.md#xdzip-iso%E4%B8%8Eudf%E5%8F%AA%E8%AF%BB%E8%A7%84%E6%A0%BC)。
 
 
 <a name="xdzip-验证与交付"></a>

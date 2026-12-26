@@ -25,6 +25,8 @@ xdzip extract archive.zip -C output --exclude-type log --strip-components 1 --ne
 xdzip extract archive.zip -C output --flat --update-only --dry-run
 xdzip create backup.7z docs/ --level normal
 xdzip create data.iso docs/
+xdzip create data.udf docs/
+xdzip add data.iso extra.txt --into docs
 xdzip create portable.sfx.exe docs/ --level normal
 xdzip create private.zip docs/ --encrypt --password-stdin
 xdzip create project.zip docs --method zstd --level best
@@ -145,7 +147,9 @@ La vérification et le téléchargement du bureau interrogent seulement l’entr
 
 Après acceptation du transfert, le terminal ne signale que handed_off. L’installation et la récupération effectives dépendent des reçus du bureau et de l’identité réellement en cours ; téléchargement ou transfert ne signifient pas installation. Le mode non interactif refuse une installation de bureau exigeant GUI ou autorisation système. Voir le [contrat de mise à jour](software-update.md) pour les limites de sécurité et d’acceptation native. Les acceptations automatique, native et manuelle restent distinctes.
 
-Le profil `.iso` crée des images de données ISO9660/Joliet non comprimées au niveau 0. Omettez `--level` ou utilisez `--level store`. Le profil Windows x64 `.sfx.exe` encapsule un ZIP Store/Deflate avec le `xdzip-sfx.exe` voisin fourni. Il refuse chiffrement, mode solide et volumes. Aucun des deux profils ne modifie une sortie existante. Voir [création ISO](iso-creation.md) et [création SFX propre](sfx-creation.md).
+Le profil `.iso` crée des images de données ISO9660/Joliet non comprimées au niveau 0. Omettez `--level` ou utilisez `--level store`. Le profil Windows x64 `.sfx.exe` encapsule un ZIP Store/Deflate avec le `xdzip-sfx.exe` voisin fourni. Il refuse chiffrement, mode solide et volumes. Voir [création ISO](iso-creation.md) et [création SFX propre](sfx-creation.md).
+
+Image de données UDF 1.02 à un seul volume. Fichiers de moins de 4 Gio, noms limités à 127 caractères UCS-2 et 255 octets UTF-8. Pas d’image amorçable. Seules les images ISO correspondant à la structure de données ISO9660/Joliet de XDZip sont modifiables. Les autres images ISO et les images UDF existantes restent en lecture seule.
 
 ## Empreintes et listes
 

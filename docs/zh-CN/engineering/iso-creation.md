@@ -1,4 +1,4 @@
-# ISO9660 与 Joliet 创建
+# 数据映像 (ISO / UDF)
 
 [English](../../engineering/iso-creation.md) | 简体中文 | [繁體中文](../../zh-TW/engineering/iso-creation.md) | [日本語](../../ja-JP/engineering/iso-creation.md) | [한국어](../../ko-KR/engineering/iso-creation.md) | [Français](../../fr-FR/engineering/iso-creation.md) | [Deutsch](../../de-DE/engineering/iso-creation.md) | [Español](../../es-ES/engineering/iso-creation.md) | [Português (Brasil)](../../pt-BR/engineering/iso-creation.md) | [Русский](../../ru-RU/engineering/iso-creation.md)
 
@@ -10,4 +10,10 @@
 
 创建后重新打开完整镜像，按解码后的 Joliet 名称匹配记录，不依赖枚举顺序，并在最终提交前把解码文件字节与冻结源逐字节比较。这不同于任意 ISO 的结构检查，ISO 不提供普通文件校验和。独立读取器必须验证主命名空间别名、准确的 Joliet 名称和文件字节。
 
-不提供 UDF、Rock Ridge 写入、El Torito/启动盘、压缩、密码、多卷或现有镜像修改。CLI 与桌面复用相同的创建登记和任务流程。
+## UDF 1.02
+
+UDF 1.02 单卷数据映像，单个文件小于 4 GiB。名称最多 127 个 UCS-2 字符，且 UTF-8 编码不超过 255 字节。不支持启动映像。UDF 使用一个物理分区、2048 字节扇区和 OSTA 压缩 Unicode 编码。只接受普通文件和目录，目录含根目录最多八层，映像最大 20 GiB。固定使用级别 0，不压缩、不加密、不分卷。
+
+## ISO9660 / Joliet
+
+只有符合 XDZip ISO9660/Joliet 数据布局的 ISO 映像可以修改。其他 ISO 映像和已有的 UDF 映像保持只读。修改前，XDZip 重建并比对两套名称、路径表、时间戳和填充区。存在启动信息、Rock Ridge、混合布局、附加数据或其他差异时，禁止改写。主命名空间的 ASCII 别名会重新生成。替换前重新打开暂存映像，逐项比对名称，并按来源核对文件字节。取消或验证失败时保留原映像。

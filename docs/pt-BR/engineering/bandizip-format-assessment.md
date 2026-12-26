@@ -36,7 +36,7 @@ A tabela usa estes significados. **Admitido** significa que o registro atual, ru
 | EGG | Admitido | EGG aceita Store, Deflate bruto, BZip2, AZO e LZMA com um ou vários blocos em arquivos não sólidos, inclusive com ZipCrypto ou AES-128/256, LEA-128/256. Um arquivo EGG dividido pode ser aberto a partir de qualquer volume no mesmo diretório. O XDZip une os volumes pelos IDs dos cabeçalhos. Grupos sólidos aceitam os mesmos perfis quando todos os trechos criptografados usam a mesma senha. |
 | GZ | Admitido | Membros GZIP, incluindo fluxos concatenados e TAR.GZ. |
 | IMG | Candidato | Sufixo ambíguo de imagem de disco. Admissão de ISO/UDF pelo conteúdo não implica suporte genérico a IMG. |
-| ISO | Admitido | Leitura ISO9660/Joliet/Rock Ridge e criação de imagens de dados comuns ISO9660 + Joliet. |
+| ISO | Admitido | Leitura ISO9660/Joliet/Rock Ridge e criação de imagens de dados comuns ISO9660 + Joliet. Somente imagens [ISO](iso-creation.md) com a estrutura de dados do XDZip podem ser editadas. |
 | ISZ | Excluído | Decisão de produto: abandonar ISZ; nenhum detector, registro ou tratamento de chaves será adicionado. |
 | LHA / LZH | Admitido | Níveis LHA 0–3, Store, LH1–LH7, LZS/LZ5 e criação LH5. |
 | LZ | Admitido | Lzip v1 e TAR.LZ. |
@@ -49,7 +49,7 @@ A tabela usa estes significados. **Admitido** significa que o registro atual, ru
 | TGZ | Alias/perfil | Alias TAR filtrado por GZIP. |
 | TLZ | Alias/perfil | Alias TAR filtrado por LZMA. |
 | TXZ | Alias/perfil | Alias TAR filtrado por XZ. |
-| UDF | Admitido | Imagens UDF somente leitura, incluindo regras de namespace para imagens híbridas. |
+| UDF | Admitido | Criação de imagens de dados [UDF 1.02](iso-creation.md). As imagens UDF existentes e as híbridas são somente leitura. |
 | WIM | Excluído | Decisão de produto: não seguir com leitor, modelo de recursos e corpus específicos de imagens necessários para WIM. |
 | XPI | Alias/perfil | Conteúdo ZIP sob sufixo XPI; a validação do conteúdo permanece determinante. |
 | XZ | Admitido | XZ e TAR.XZ com LZMA2, verificações declaradas e filtros admitidos. |

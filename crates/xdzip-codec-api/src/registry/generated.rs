@@ -14,6 +14,7 @@ pub(super) static CREATION_METHODS: &[(&str, u16)] = &[
     ("brotli", 258),
     ("lh5", 259),
     ("iso9660", 260),
+    ("physical", 261),
 ];
 
 pub(super) const SFX_SUFFIX: &str = ".sfx.exe";
@@ -1185,7 +1186,7 @@ pub(super) static DESCRIPTORS: &[FormatDescriptor] = &[
         creation_suffixes: &[
             ".iso",
         ],
-        rewrite: false,
+        rewrite: true,
         creation_levels: &[0],
         check_kind: "structure_and_readability",
         extensions: &[
@@ -1205,14 +1206,18 @@ pub(super) static DESCRIPTORS: &[FormatDescriptor] = &[
             "vat",
             "metadata",
         ],
-        write_methods: &[],
+        write_methods: &[
+            "physical",
+        ],
         read_encryption: &[],
         write_encryption: &[],
         read_volumes: &[],
         write_volumes: &[],
-        creation_suffixes: &[],
+        creation_suffixes: &[
+            ".udf",
+        ],
         rewrite: false,
-        creation_levels: &[],
+        creation_levels: &[0],
         check_kind: "structure_and_readability",
         extensions: &[
             ".udf",

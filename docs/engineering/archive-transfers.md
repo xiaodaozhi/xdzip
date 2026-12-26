@@ -32,7 +32,7 @@ On X11, check the actual left-button state before handing a prepared copy to the
 
 ## External drop and confirmation
 
-Existing CAB, ISO, UDF and RAR archives do not support addition, replacement, internal moves, renaming or deletion. Both the interface and the Rust execution entry points enforce this restriction. Supported records can still be dragged out, temporarily opened or extracted through the same protected read paths. [Creating a new ISO image](iso-creation.md) is a separate operation.
+Existing CAB, UDF and RAR archives do not support addition, replacement, internal moves, renaming or deletion. Both the interface and the Rust execution entry points enforce this restriction. Supported records can still be dragged out, temporarily opened or extracted through the same protected read paths. Only ISO images that match the XDZip [ISO9660/Joliet](iso-creation.md) data layout can be edited. Other ISO images and existing UDF images stay read-only.
 
 The file-list body of an open archive accepts real local files and directories, copy only. Dropped archive files are added as ordinary inputs; dropping on the welcome page still opens them. Reject remote URLs, virtual attachments, links, and special objects. Freeze session, current directory, and inputs on drop; search pages require entering a directory first.
 

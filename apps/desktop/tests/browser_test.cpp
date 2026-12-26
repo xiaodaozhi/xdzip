@@ -10544,6 +10544,7 @@ QtObject {
                                      ".tar.br",
                                      ".lzh",
                                      ".iso",
+                                     ".udf",
                                      ".zip"
 #ifdef Q_OS_WIN
                                      ,
@@ -10555,7 +10556,7 @@ QtObject {
         QCOMPARE(formatInterface->role(), QAccessible::ComboBox);
         QVERIFY(!formatInterface->text(QAccessible::Name).isEmpty());
         QCOMPARE(formats->property("count").toInt(), extensions.size());
-        for (const int index : {1, 2, 3, 4, 5, 6, 13, 14, 15, 17, 0}) {
+        for (const int index : {1, 2, 3, 4, 5, 6, 13, 14, 15, 17, 18, 0}) {
             QVERIFY(QMetaObject::invokeMethod(formats, "activateOption", Q_ARG(QVariant, index)));
             QTRY_COMPARE(formats->property("currentIndex").toInt(), index);
             QTRY_COMPARE(create->property("formatExtension").toString(), extensions[index]);
@@ -13506,9 +13507,9 @@ QtObject {
         QCOMPARE(operationClientSize(create).width(), 491);
         QTRY_VERIFY(formats->width() > 0);
 #ifdef Q_OS_WIN
-        const int expectedFormatCount = 19;
+        const int expectedFormatCount = 20;
 #else
-        const int expectedFormatCount = 18;
+        const int expectedFormatCount = 19;
 #endif
         QCOMPARE(formats->property("count").toInt(), expectedFormatCount);
         for (int index = 0; index < formats->property("count").toInt(); ++index) {
@@ -13519,7 +13520,8 @@ QtObject {
             QTRY_VERIFY2(label->implicitWidth() <= label->width() + 1,
                          qPrintable(QString("format %1 text exceeds selector").arg(index)));
             const auto profile = create->property("formatId").toString();
-            if (profile == "iso" || profile == "zip-sfx" || profile == "zip-zstd") {
+            if (profile == "iso" || profile == "udf" || profile == "zip-sfx" ||
+                profile == "zip-zstd") {
                 auto *note = findVisual(create->contentItem(), "createProfileNote");
                 QVERIFY(note);
                 QTRY_VERIFY(note->height() + 1 >= note->property("contentHeight").toReal());
@@ -13529,7 +13531,7 @@ QtObject {
                     QCOMPARE(note->property("text").toString(), qtTrId("create.zipZstd"));
                 auto *level = findVisual(create->contentItem(), "createLevel");
                 QVERIFY(level);
-                if (profile == "iso") {
+                if (profile == "iso" || profile == "udf") {
                     QCOMPARE(level->property("count").toInt(), 1);
                     QVERIFY(!level->isEnabled());
                 }
@@ -13814,6 +13816,9 @@ QtObject {
             QTest::newRow(qPrintable("lzh-" + language))
                 << QStringLiteral("lzh") << QStringLiteral("lzh") << QStringLiteral("LZH")
                 << language;
+            QTest::newRow(qPrintable("udf-" + language))
+                << QStringLiteral("udf") << QStringLiteral("udf") << QStringLiteral("UDF")
+                << language;
             QTest::newRow(qPrintable("iso-" + language))
                 << QStringLiteral("iso") << QStringLiteral("iso") << QStringLiteral("ISO")
                 << language;
@@ -13870,8 +13875,9 @@ QtObject {
             QCOMPARE(optionText, expected);
             QCOMPARE(format->property("displayText").toString(), expected);
         }
-        level->setProperty("currentIndex", formatId == "iso" || formatId == "gzip" ? 0 : 1);
-        QTRY_COMPARE(level->property("count").toInt(), formatId == "iso" ? 1
+        level->setProperty("currentIndex",
+                           formatId == "iso" || formatId == "udf" || formatId == "gzip" ? 0 : 1);
+        QTRY_COMPARE(level->property("count").toInt(), formatId == "iso" || formatId == "udf" ? 1
                                                        : formatId == "gzip" || formatId == "zip-sfx"
                                                            ? 4
                                                            : 3);
@@ -13887,7 +13893,7 @@ QtObject {
         QTRY_COMPARE(create->property("inputs").toList().size(), 1);
         QCOMPARE(create->property("inputsValid").toBool(),
                  formatId.startsWith("tar-") || formatId == "lzh" || formatId == "iso" ||
-                     formatId == "zip-sfx" || formatId == "zip-zstd");
+                     formatId == "udf" || formatId == "zip-sfx" || formatId == "zip-zstd");
         create->setProperty("inputs", QVariantList{});
         QVERIFY(QMetaObject::invokeMethod(create, "addInputPaths",
                                           Q_ARG(QVariant, QVariant(QStringList{source})),
@@ -13909,6 +13915,8 @@ QtObject {
                  QStringLiteral("succeeded"));
         QTRY_VERIFY(controller->ready() && !controller->busy());
         QCOMPARE(controller->formatLabel(), label);
+        if (formatId == "udf" || formatId == "iso")
+            QCOMPARE(controller->canUpdateArchive(), formatId == "iso");
         QCOMPARE(controller->archiveTotal(), 1);
         QVERIFY(QFileInfo::exists(output.filePath((QStringLiteral("renamed.") + suffix))));
     }
@@ -13987,9 +13995,9 @@ QtObject {
         QTRY_COMPARE(password->property("text").toString(), QString{});
         QTRY_VERIFY(start->isEnabled());
 #ifdef Q_OS_WIN
-        QCOMPARE(group->property("count").toInt(), 19);
+        QCOMPARE(group->property("count").toInt(), 20);
 #else
-        QCOMPARE(group->property("count").toInt(), 18);
+        QCOMPARE(group->property("count").toInt(), 19);
 #endif
         group->forceActiveFocus(Qt::TabFocusReason);
         QTest::keyClick(create, Qt::Key_Down);
@@ -14799,10 +14807,10 @@ QtObject {
         QCOMPARE(controller->formatLabel(), format);
         QVERIFY(controller->archiveTotal() >= 3);
         QVERIFY(!controller->canUpdateArchive());
-        // ISO supports creation but not modification; its rejection must not
-        // claim that creating an image is unavailable.
-        const auto reason = format == "ISO" ? qtTrId("update.unavailable")
-                                            : qtTrId("edit.readOnlyFormat").arg(format);
+        // An existing image can be read-only even when its format supports creation.
+        const auto reason = format == "ISO" || format == "UDF"
+                                ? qtTrId("update.unavailable")
+                                : qtTrId("edit.readOnlyFormat").arg(format);
         QCOMPARE(controller->addDropMessage(), reason);
         const auto findHello = [&] {
             for (int row = 0; row < controller->m_model.rowCount(); ++row)

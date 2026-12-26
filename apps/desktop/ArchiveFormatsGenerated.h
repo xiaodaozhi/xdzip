@@ -164,7 +164,7 @@ inline constexpr std::array<std::string_view, 44> ShellMimeTypes = {{
     "application/x-iso9660-image",
     "application/x-udf",
 }};
-inline constexpr std::array<std::string_view, 20> ReadOnlyLabels = {{
+inline constexpr std::array<std::string_view, 19> ReadOnlyLabels = {{
     "LZMA",
     "Lzip",
     "Z",
@@ -184,7 +184,6 @@ inline constexpr std::array<std::string_view, 20> ReadOnlyLabels = {{
     "RAR",
     "CAB",
     "Compound",
-    "UDF",
 }};
 inline constexpr std::array<std::string_view, 9> UnknownPackedLabels = {{
     "TAR.GZ",

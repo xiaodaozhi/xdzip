@@ -1,5 +1,5 @@
 <a name="xdzip-iso9660-and-joliet-creation"></a>
-# Créer des images ISO9660 et Joliet
+# Images de données (ISO / UDF)
 
 [English](../../engineering/iso-creation.md) | [简体中文](../../zh-CN/engineering/iso-creation.md) | [繁體中文](../../zh-TW/engineering/iso-creation.md) | [日本語](../../ja-JP/engineering/iso-creation.md) | [한국어](../../ko-KR/engineering/iso-creation.md) | Français | [Deutsch](../../de-DE/engineering/iso-creation.md) | [Español](../../es-ES/engineering/iso-creation.md) | [Português (Brasil)](../../pt-BR/engineering/iso-creation.md) | [Русский](../../ru-RU/engineering/iso-creation.md)
 
@@ -11,4 +11,10 @@ Le module planifie les deux arborescences et les tables de chemins en petit et g
 
 Avant cette mise en place, la création rouvre l’image complète, associe les enregistrements par nom Joliet décodé sans s’appuyer sur leur ordre et compare les octets décodés à la source figée. La vérification structurelle d’une image ISO quelconque est distincte de cette comparaison. ISO ne fournit aucune somme de contrôle pour les fichiers ordinaires. Les lecteurs indépendants doivent vérifier les alias principaux, les noms Joliet exacts et les octets des fichiers.
 
-UDF, l’écriture Rock Ridge, El Torito et les images amorçables, la compression, les mots de passe, les ensembles de volumes et la modification d’images existantes sont indisponibles. L’interface de bureau et la CLI utilisent le même registre de création et le même parcours d’exécution.
+## UDF 1.02
+
+Image de données UDF 1.02 à un seul volume. Fichiers de moins de 4 Gio, noms limités à 127 caractères UCS-2 et 255 octets UTF-8. Pas d’image amorçable. UDF utilise une partition physique, des secteurs de 2048 octets et le codage Unicode compressé OSTA. Seuls les fichiers ordinaires et les dossiers sont admis, avec huit niveaux maximum racine comprise et 20 Gio par image. Le niveau 0 est imposé, sans compression, chiffrement ni fractionnement.
+
+## ISO9660 / Joliet
+
+Seules les images ISO correspondant à la structure de données ISO9660/Joliet de XDZip sont modifiables. Les autres images ISO et les images UDF existantes restent en lecture seule. Avant toute modification, XDZip reconstitue et compare les deux espaces de noms, les tables de chemins, les dates et le remplissage. Les données de démarrage, Rock Ridge, les images hybrides, les données supplémentaires ou tout écart empêchent la réécriture. Les alias ASCII primaires sont régénérés. Avant le remplacement, XDZip rouvre l’image temporaire et compare les noms et les octets des fichiers aux sources. En cas d’annulation ou d’échec de la vérification, l’original est conservé.

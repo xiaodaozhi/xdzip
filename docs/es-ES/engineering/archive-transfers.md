@@ -30,7 +30,7 @@ En X11, compruebe el estado real del botón izquierdo antes de entregar una copi
 
 ## Depósito externo y confirmación
 
-Los archivos CAB, ISO, UDF y RAR existentes no admiten adición, sustitución, movimientos internos, cambio de nombre ni eliminación. Tanto la interfaz como los puntos de entrada de ejecución Rust imponen esta restricción. Los registros compatibles aún pueden arrastrarse al exterior, abrirse temporalmente o extraerse mediante las mismas rutas protegidas de lectura. [Crear una nueva imagen ISO](iso-creation.md) es una operación separada.
+Los archivos CAB, UDF y RAR existentes no admiten adición, sustitución, movimientos internos, cambio de nombre ni eliminación. Tanto la interfaz como los puntos de entrada de ejecución Rust imponen esta restricción. Los registros compatibles aún pueden arrastrarse al exterior, abrirse temporalmente o extraerse mediante las mismas rutas protegidas de lectura. Solo pueden editarse las imágenes ISO que coincidan con la estructura de datos [ISO9660/Joliet](iso-creation.md) de XDZip. Las demás ISO y las UDF existentes son de solo lectura.
 
 El cuerpo de la lista de un archivo abierto acepta archivos y directorios locales reales, solo para copiar. Los archivos comprimidos depositados se añaden como entradas ordinarias; depositarlos en la página de bienvenida sigue abriéndolos. Rechace URL remotas, adjuntos virtuales, enlaces y objetos especiales. Fije sesión, directorio actual y entradas al depositar; las páginas de búsqueda requieren entrar primero en un directorio.
 

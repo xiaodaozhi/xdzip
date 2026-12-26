@@ -2,6 +2,8 @@
 
 English | [简体中文](../zh-CN/qa/acceptance.md)
 
+**OPTICAL-DATA**  Create UDF 1.02 with empty and nested directories, sector boundaries and exact Unicode names. Independently extract with 7-Zip. Check the 127-character and 255-byte limits, the 4 GiB cutoff and cancellation or output failure. Reopen an updated ISO with libarchive, verify every retained file and reject edits to boot, hybrid, Rock Ridge or noncanonical images without changing the source.
+
 **CREATION-METHODS**  Create ZIP method 93, BZip2, TAR.BZ2, Brotli and TAR.BR at all three levels. Verify bytes independently with ZIP Zstandard, BZip2 and Brotli readers. Cover empty files, block boundaries, cancellation, failed writes and preservation of existing targets. Check desktop choices, saved presets, CLI options and rejection of unsupported combinations. Default ZIP uses Deflate.
 
 **DIALOG-PATHS**  Check long read-only paths in dialogs, including conflict, password, progress, result and confirmation views. Require one line, middle elision, the original accessible value and stable height. Verify warnings remain readable. With Cancel focused, one Escape must dismiss the deletion prompt and leave the archive untouched.

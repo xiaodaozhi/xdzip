@@ -1,5 +1,5 @@
 <a name="xdzip-iso9660-and-joliet-creation"></a>
-# Criar imagens ISO9660 e Joliet
+# Imagens de dados (ISO / UDF)
 
 [English](../../engineering/iso-creation.md) | [简体中文](../../zh-CN/engineering/iso-creation.md) | [繁體中文](../../zh-TW/engineering/iso-creation.md) | [日本語](../../ja-JP/engineering/iso-creation.md) | [한국어](../../ko-KR/engineering/iso-creation.md) | [Français](../../fr-FR/engineering/iso-creation.md) | [Deutsch](../../de-DE/engineering/iso-creation.md) | [Español](../../es-ES/engineering/iso-creation.md) | Português (Brasil) | [Русский](../../ru-RU/engineering/iso-creation.md)
 
@@ -11,4 +11,10 @@ O gravador planeja as duas árvores e as tabelas de caminhos em little-endian e 
 
 Antes da gravação definitiva, a criação reabre a imagem inteira, compara os registros pelos nomes Joliet decodificados sem depender da ordem e compara os bytes dos arquivos com a origem fixada. A verificação estrutural de imagens ISO arbitrárias é separada dessa comparação. ISO não fornece somas de verificação para arquivos comuns. Leitores independentes devem verificar os aliases principais, os nomes Joliet exatos e os bytes dos arquivos.
 
-UDF, gravação Rock Ridge, El Torito e imagens inicializáveis, compactação, senhas, conjuntos de volumes e alteração de imagens existentes não são compatíveis. A CLI e o desktop usam o mesmo registro de criação e o mesmo caminho de execução.
+## UDF 1.02
+
+Imagem de dados UDF 1.02 em um volume. Arquivos menores que 4 GiB e nomes de até 127 caracteres UCS-2 e 255 bytes UTF-8. Sem inicialização. O UDF usa uma partição física, setores de 2048 bytes e Unicode compactado OSTA. Aceita arquivos comuns e diretórios com até oito níveis incluindo a raiz e 20 GiB por imagem. O nível é fixado em 0, sem compactação, criptografia ou divisão.
+
+## ISO9660 / Joliet
+
+Somente imagens ISO com a estrutura de dados ISO9660/Joliet do XDZip podem ser editadas. As demais imagens ISO e as imagens UDF existentes permanecem somente leitura. Antes de editar, o XDZip reconstrói e compara os dois espaços de nomes, tabelas de caminhos, datas e preenchimento. Dados de inicialização, Rock Ridge, estruturas híbridas, dados adicionais ou qualquer divergência impedem a regravação. Os aliases ASCII primários são gerados novamente. Antes da substituição, o XDZip reabre a imagem temporária e compara nomes e bytes dos arquivos com as fontes. Em caso de cancelamento ou falha na verificação, o original é preservado.

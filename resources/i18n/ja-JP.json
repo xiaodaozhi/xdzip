@@ -976,6 +976,7 @@
     "desktop.checkTask": "検証",
     "create.zipSfxFormat": "ZIP SFX",
     "create.sfxProfile": "xdzip のインストールが不要な Windows x64 用 ZIP 自己展開ファイルです。展開したファイルを自動実行しません。パスワードと分割ボリュームには対応しません。",
+    "create.udfProfile": "UDF 1.02 単一ボリュームのデータ用イメージ。ファイルは 4 GiB 未満、名前は UCS-2 で 127 文字以内かつ UTF-8 で 255 バイト以内。起動用は非対応です。",
     "create.isoProfile": "ISO9660 + Joliet データイメージ。単一ボリュームで、ファイルは 4 GiB 未満です。名前は UCS-2 で最大 64 文字、エンコード済みパスは最大 240 バイトです。起動用イメージには対応しません。",
     "sfx.target": "展開先を選択",
     "sfx.conflict": "既存のファイルをどう処理しますか？",

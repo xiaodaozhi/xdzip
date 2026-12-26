@@ -43,7 +43,7 @@ Microsoft Store 负责该渠道的更新，与 GitHub 独立发布。GitHub 版�
 
 - **内容预览**：单选文件时，可见的属性卡自动预览受支持的纯文本、栅格图片或静态 SVG。macOS 还支持 HEIC／HEIF。完整读取并完成格式提供的校验后显示，可取消；格式、大小和解码预算见[预览说明](docs/zh-CN/engineering/content-preview.md)。
 - **解压和打开**：选择目标位置与重名策略，查看进度并可请求取消。支持的文本和图片默认在内置窗口打开，可分别在设置中更改打开方式。系统关联程序打开经过校验的临时副本。
-- **创建和修改**：可创建 ZIP、TAR、TAR.GZ、GZIP、BZip2、TAR.BZ2、Brotli、TAR.BR、XZ、TAR.XZ、LZ4、TAR.LZ4、Zstandard、TAR.ZST、LZH 和 7z，也能创建 ISO9660/Joliet 数据镜像。Windows x64 还可以创建 ZIP 自解压包。支持对符合条件的普通单文件压缩包添加、替换、移动、重命名和删除条目，也可从列表拖出文件，或拖入文件后确认添加。具体格式和限制见下表。
+- **创建和修改**：可创建 ZIP、TAR、TAR.GZ、GZIP、BZip2、TAR.BZ2、Brotli、TAR.BR、XZ、TAR.XZ、LZ4、TAR.LZ4、Zstandard、TAR.ZST、LZH 和 7z，也能创建 UDF 1.02 / ISO9660/Joliet 数据镜像。Windows x64 还可以创建 ZIP 自解压包。支持对符合条件的普通单文件压缩包添加、替换、移动、重命名和删除条目，也可从列表拖出文件，或拖入文件后确认添加。具体格式和限制见下表。
 - **检查**：可在后台测试整包，不写出文件。校验范围取决于格式。TAR、ISO、UDF 和复合文件（MSI）等格式检查结构与可读性，没有逐文件内容校验和。详见[完整性检查](docs/zh-CN/engineering/archive-checking.md)。
 - **多个归档**：默认在新标签页打开，也可设置为新窗口。同一登录会话共用应用进程和托盘，关闭浏览页面后后台任务仍可从任务入口访问。
 - **文件管理器操作。** Windows 11 安装版可在“显示更多选项”中使用经典菜单，商店版还可以在现代菜单中显示。Ubuntu 通过已安装的 Files（Nautilus）扩展提供操作。macOS 可在系统设置中启用 Finder 扩展，或使用已登记的 Finder 服务。详见[从文件管理器解压](docs/zh-CN/user-guide/extract.md#从文件管理器解压)。
@@ -85,8 +85,8 @@ Microsoft Store 负责该渠道的更新，与 GitHub 独立发布。GitHub 版�
 | UU/UUE、XXE | 传统计数行与已准入 begin-base64 封装，包括多成员 | 不支持 | 不支持 |
 | RAR | 支持旧版、RAR5 和 RAR 7 格式扩展，包括密码、固实及分卷 | 不支持 | 不支持 |
 | CAB | 支持 Store、MSZip、Quantum、LZX 和同目录分卷 | 不支持 | 不支持 |
-| ISO | 支持 ISO9660、Joliet 和 Rock Ridge | ISO9660 + Joliet 数据映像 | 不支持 |
-| UDF | 支持 UDF | 不支持 | 不支持 |
+| ISO | 支持 ISO9660、Joliet 和 Rock Ridge | ISO9660 + Joliet 数据映像 | [XDZip ISO9660/Joliet](docs/zh-CN/engineering/iso-creation.md) |
+| UDF | 支持 UDF | UDF 1.02 | 不支持 |
 | ZIP SFX | 经校验的 ZIP 自解压包 | Windows x64，Store/Deflate，`.sfx.exe` | 不支持 |
 
 - ZIP 读取支持传统 ZipCrypto 及 WinZip AES-128／192／256。加密覆盖文件内容，文件名仍可见。分卷读取支持 `.zip.001` 及 PKZIP `.z01` 等命名，创建使用编号分卷。详见[密码解压](docs/zh-CN/engineering/password-extraction.md)和[分卷打开](docs/zh-CN/engineering/archive-opening.md)。
@@ -94,7 +94,7 @@ Microsoft Store 负责该渠道的更新，与 GitHub 独立发布。GitHub 版�
 - 独立 LZMA、Lzip v1 仍为只读格式。LZMA 没有内容校验和，测试检查结构、尺寸和可读性。后缀、成员、内存限制与识别边界见[单文件流契约](docs/zh-CN/engineering/single-file-streams.md)。
 - XZ 验证各流声明的内容校验，声明 None 的流只提供结构与可读性检查。ZIPX 可读取表列方法，包括无损 WAV 的 WavPack 和支持重启、裁剪方式的 PPMd I。编辑时原样保留所留 ZIP/ZIPX 条目的压缩数据和方法，新增条目使用 Deflate。
 - 修改 7z 时，保留和新增的文件会分块写入新的压缩文件。单个文件上限为 8 GiB，每次任务累计上限为 20 GiB。对于采用同一密码的 AES-256 ZIP（AE-2）和 7z，修改时可保留原有加密方式。分卷压缩文件仍为只读。详见[归档修改](docs/zh-CN/engineering/archive-transfers.md)。
-- RAR、CAB 和 UDF 为只读格式。[ISO 创建](docs/zh-CN/engineering/iso-creation.md)支持普通文件与目录、单卷、单文件小于 4 GiB，每个 Joliet 名称分量最多 64 个 UCS-2 字符。不提供启动镜像、UDF 或 Rock Ridge 写入及镜像更新。读取镜像不会挂载或执行内容。格式覆盖和资源限制见 [RAR 契约](docs/zh-CN/engineering/rar-format-sources.md)和[格式后端契约](docs/zh-CN/engineering/native-codecs.md)。
+- RAR 和 CAB 为只读格式。[ISO 创建](docs/zh-CN/engineering/iso-creation.md)支持普通文件与目录、单卷、单文件小于 4 GiB，每个 Joliet 名称分量最多 64 个 UCS-2 字符。只有符合 XDZip ISO9660/Joliet 数据布局的 ISO 映像可以修改。其他 ISO 映像和已有的 UDF 映像保持只读。读取镜像不会挂载或执行内容。格式覆盖和资源限制见 [RAR 契约](docs/zh-CN/engineering/rar-format-sources.md)和[格式后端契约](docs/zh-CN/engineering/native-codecs.md)。
 - [自有 SFX 创建](docs/zh-CN/engineering/sfx-creation.md)生成可独立运行的 Windows x64 ZIP 自解压包，无需 Qt 或已安装的 xdzip。支持选择目标目录、冲突处理与取消，绝不执行解压出的文件。不提供密码、分卷和自动运行命令，普通 `.exe` 不参与文件关联。
 - DEB 提供 `members/`、`control/`、`data/` 导出视图，全部提取包含原始成员和展开内容，不安装软件包、不执行脚本。control 接受无压缩、GZIP、XZ、Zstandard，data 另接受 BZip2、LZMA。检查验证容器可读性和声明的校验，不代表软件包认证，详见 [DEB 契约](docs/zh-CN/engineering/deb-containers.md)。
 - Z 与 TAR.Z 只检查结构与可读性，没有校验和，不提供创建或损坏历史流修复，详见 [Unix compress 契约](docs/zh-CN/engineering/compress-streams.md)。

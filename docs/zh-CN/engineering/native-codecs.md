@@ -2,7 +2,7 @@
 
 [English](../../engineering/native-codecs.md) | 简体中文 | [繁體中文](../../zh-TW/engineering/native-codecs.md) | [日本語](../../ja-JP/engineering/native-codecs.md) | [한국어](../../ko-KR/engineering/native-codecs.md) | [Français](../../fr-FR/engineering/native-codecs.md) | [Deutsch](../../de-DE/engineering/native-codecs.md) | [Español](../../es-ES/engineering/native-codecs.md) | [Português (Brasil)](../../pt-BR/engineering/native-codecs.md) | [Русский](../../ru-RU/engineering/native-codecs.md)
 
-7z、RAR、CAB 和 ISO／UDF 的读取由隔离工作进程内的[内置 Rust 实现](independent-rust-codecs.md)通过共享 CXX 边界提供。7z 写入也经该工作进程执行，任务由宿主控制。ZIP、TAR、压缩流、DEB 和[新建 ISO9660/Joliet 映像](iso-creation.md)在 Rust 宿主进程内处理。格式按内置规则选择，所有路径均不会从 PATH 寻找命令行解码工具。
+7z、RAR、CAB 和 ISO／UDF 的读取由隔离工作进程内的[内置 Rust 实现](independent-rust-codecs.md)通过共享 CXX 边界提供。7z 写入也经该工作进程执行，任务由宿主控制。ZIP、TAR、压缩流、DEB 和[新建 UDF 1.02 / ISO9660/Joliet 映像](iso-creation.md)在 Rust 宿主进程内处理。格式按内置规则选择，所有路径均不会从 PATH 寻找命令行解码工具。
 
 CAB 产品固定执行独立 Rust 路由，没有测试开关、官方处理器或失败回退。完整帧、共享算法和资源边界见[自研契约](independent-rust-codecs.md#cab只读规格)，来源及参考分析角色见[CAB 格式来源](cab-format-sources.md)。
 
@@ -45,7 +45,7 @@ RAR 固定使用 `xdzip-codec-rar`，只读且没有官方后端回退。旧格�
 
 CAB 支持 Store、MSZip、Quantum 和 LZX，单卷与同目录分卷均只读。分卷先由 Rust 根据头部关系验证和冻结授权集合，再向工作进程传递原始卷名及各卷边界。缺卷和不匹配卷不能发布部分索引，详见[分卷契约](archive-opening.md)。CAB 原始名字和 UTF-8 声明保留，旧编码采用[统一文件名解析](filename-encoding.md)，不调用宿主代码页猜测输出路径。
 
-ISO9660、Joliet、Rock Ridge 和 UDF 的解析由 `xdzip-codec-optical` 执行，不链接官方 Iso/Udf 处理器。混合镜像优先 UDF 命名空间，已识别的 UDF 损坏不静默回退 ISO。按内容识别，不依赖扩展名授权。ISO/UDF 读取支持浏览、解压、临时打开、导出和测试，不挂载磁盘、不执行启动镜像。进程内 [ISO9660/Joliet 写入器](iso-creation.md)可创建普通数据映像，UDF 创建与镜像更新仍不支持。启动镜像记录仅作为可读取文件，链接及特殊对象保持不可输出。镜像测试检查结构、范围及实际内容可读取性，不声称普通文件具有内容校验和保证。分区映射和不支持扩展的明确边界见[自研规格](independent-rust-codecs.md#iso与udf只读规格)。
+ISO9660、Joliet、Rock Ridge 和 UDF 的解析由 `xdzip-codec-optical` 执行，不链接官方 Iso/Udf 处理器。混合镜像优先 UDF 命名空间，已识别的 UDF 损坏不静默回退 ISO。按内容识别，不依赖扩展名授权。ISO/UDF 读取支持浏览、解压、临时打开、导出和测试，不挂载磁盘、不执行启动镜像。只有符合 XDZip ISO9660/Joliet 数据布局的 ISO 映像可以修改。其他 ISO 映像和已有的 UDF 映像保持只读。启动镜像记录仅作为可读取文件，链接及特殊对象保持不可输出。镜像测试检查结构、范围及实际内容可读取性，不声称普通文件具有内容校验和保证。分区映射和不支持扩展的明确边界见[自研规格](independent-rust-codecs.md#iso与udf只读规格)。
 
 
 ## 验证与交付

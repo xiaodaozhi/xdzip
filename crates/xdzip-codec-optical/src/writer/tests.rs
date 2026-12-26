@@ -253,6 +253,27 @@ fn source_growth_truncation_output_failure_and_midstream_cancellation_propagate(
         }
     }
     impl EncodeOutput for Broken {}
+    let udf_settings = EncodeSettings {
+        method: "physical",
+        ..settings()
+    };
+    let sample = Input::new(&[("file", false, &vec![1; 300_000])]);
+    assert_eq!(
+        udf::encode(
+            &sample,
+            &mut Broken,
+            udf_settings,
+            &Cancellation::default(),
+            &mut |_| {}
+        ),
+        Err(EncodeError::Output)
+    );
+    let stop = Cancellation::default();
+    assert_eq!(
+        udf::encode(&sample, &mut vec![], udf_settings, &stop, &mut |_| stop
+            .cancel()),
+        Err(EncodeError::Cancelled)
+    );
     let input = Input::new(&[("file", false, &vec![42; 300_000])]);
     assert_eq!(
         encode(
@@ -270,4 +291,151 @@ fn source_growth_truncation_output_failure_and_midstream_cancellation_propagate(
             .cancel()),
         Err(EncodeError::Cancelled)
     );
+}
+
+#[test]
+fn udf_empty_directories_count_towards_metadata_limit() {
+    let mut input = Input::new(&[]);
+    // Entry sectors fit, but another sector per directory exceeds the budget.
+    for i in 0..METADATA / (2 * SECTOR) {
+        input.entries.push(EncodeEntry {
+            name: format!("dir{i}"),
+            directory: true,
+            size: 0,
+            modified_unix: 0,
+        });
+    }
+    let mut bytes = Vec::new();
+    assert_eq!(
+        udf::encode(
+            &input,
+            &mut bytes,
+            EncodeSettings {
+                method: "physical",
+                ..settings()
+            },
+            &Cancellation::default(),
+            &mut |_| {}
+        ),
+        Err(EncodeError::Limit)
+    );
+    assert!(bytes.is_empty());
+}
+
+#[test]
+fn udf_empty_multisector_directory_and_name_limits() {
+    let cancel = Cancellation::default();
+    let codec = OpticalCodec {
+        format: Format::Udf,
+    };
+    let settings = EncodeSettings {
+        method: "physical",
+        ..settings()
+    };
+    let mut input = Input::new(&[]);
+    for count in [0, 80] {
+        for i in 0..count {
+            input.entries.push(EncodeEntry {
+                name: format!("{i:063}{}", "界".repeat(64)),
+                directory: false,
+                size: i,
+                modified_unix: 1_700_000_001,
+            });
+            input.contents.push(vec![i as u8; i as usize]);
+        }
+        let mut bytes = Vec::new();
+        udf::encode(&input, &mut bytes, settings, &cancel, &mut |_| {}).unwrap();
+        assert_eq!(bytes.len() % SECTOR, 0);
+        // The independent reserve sequence remains usable without the main one.
+        bytes[32 * SECTOR + 4] ^= 1;
+        let mut source = Cursor::new(bytes);
+        let rows = codec
+            .scan(&mut source, &cancel, ScanLimits::default())
+            .unwrap();
+        assert_eq!(rows.len(), count as usize);
+        let mut decoder = codec.open_payload(&mut source, &rows, &cancel).unwrap();
+        for row in &rows {
+            let index = input
+                .entries
+                .iter()
+                .position(|e| e.name.as_bytes() == row.name_bytes())
+                .unwrap();
+            let mut sink = Sink(vec![]);
+            decoder.decode(row, &mut sink, &cancel).unwrap();
+            assert_eq!(sink.0, input.contents[index]);
+        }
+    }
+    for name in [
+        "a".repeat(128),
+        "界".repeat(86),
+        "emoji-😀".into(),
+        "../unsafe".into(),
+    ] {
+        let mut out = Vec::new();
+        assert!(
+            udf::encode(
+                &Input::new(&[(&name, false, b"")]),
+                &mut out,
+                settings,
+                &cancel,
+                &mut |_| {}
+            )
+            .is_err()
+        );
+        assert!(out.is_empty());
+    }
+    let mut big = Input::new(&[("large", false, b"")]);
+    big.entries[0].size = 1 << 32;
+    assert_eq!(
+        udf::encode(&big, &mut vec![], settings, &cancel, &mut |_| {}),
+        Err(EncodeError::Limit)
+    );
+    big.entries[0].size -= 1;
+    let nodes = Plan::tree(&big.entries, &cancel, true).unwrap();
+    let mut descriptor = [0; SECTOR];
+    udf::entry(&mut descriptor, &nodes, 1, 123, u32::MAX).unwrap();
+    let mut end = 123;
+    let mut total = 0u64;
+    for extent in descriptor[176..216].as_chunks::<8>().0 {
+        let size = u32::from_le_bytes(extent[..4].try_into().unwrap());
+        assert!(size < 1 << 30);
+        assert_eq!(u32::from_le_bytes(extent[4..].try_into().unwrap()), end);
+        end += size.div_ceil(SECTOR as u32);
+        total += u64::from(size);
+    }
+    assert_eq!(total, u64::from(u32::MAX));
+}
+
+#[test]
+fn iso_update_requires_exact_layout_even_when_joliet_still_reads() {
+    let cancel = Cancellation::default();
+    let codec = OpticalCodec {
+        format: Format::Iso,
+    };
+    let input = Input::new(&[("目录", true, b""), ("目录/test", false, b"abc")]);
+    let bytes = image(&input);
+    let rows = codec
+        .scan(&mut Cursor::new(&bytes), &cancel, ScanLimits::default())
+        .unwrap();
+    let allowed = |data: &[u8]| {
+        crate::IsoLayout::inspect(&mut Cursor::new(data), &rows, &cancel)
+            .unwrap()
+            .is_some()
+    };
+    assert!(allowed(&bytes));
+    for pos in [
+        0,
+        16 * SECTOR + 40,
+        17 * SECTOR + 40,
+        18 * SECTOR + 8,
+        19 * SECTOR,
+        bytes.len() - 1,
+    ] {
+        let mut altered = bytes.clone();
+        altered[pos] ^= 1;
+        assert!(!allowed(&altered), "unexpected edit authority at {pos}");
+    }
+    let mut extended = bytes;
+    extended.extend([0; SECTOR]);
+    assert!(!allowed(&extended));
 }

@@ -337,6 +337,23 @@ var creationFormats = [
         "volumes": []
     },
     {
+        "id": "udf",
+        "label": "UDF",
+        "suffix": ".udf",
+        "container": "udf",
+        "methods": [
+            "physical"
+        ],
+        "methodIds": [
+            261
+        ],
+        "levels": [
+            0
+        ],
+        "encryption": [],
+        "volumes": []
+    },
+    {
         "id": "zip-zstd",
         "label": "ZIP (Zstandard)",
         "suffix": ".zip",

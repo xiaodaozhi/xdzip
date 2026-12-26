@@ -30,7 +30,7 @@ Unter X11 den tatsächlichen Zustand der linken Maustaste prüfen, bevor eine vo
 
 ## Externes Ablegen und Bestätigung
 
-Bestehende CAB-, ISO-, UDF- und RAR-Archive unterstützen weder Hinzufügen, Ersetzen, interne Verschiebung, Umbenennung noch Löschung. Oberfläche und Rust-Ausführungseinstiege setzen diese Beschränkung durch. Unterstützte Datensätze können weiterhin über dieselben geschützten Lesepfade herausgezogen, temporär geöffnet oder extrahiert werden. Das [Erstellen eines neuen ISO-Abbilds](iso-creation.md) ist eine separate Operation.
+Bestehende CAB-, UDF- und RAR-Archive unterstützen weder Hinzufügen, Ersetzen, interne Verschiebung, Umbenennung noch Löschung. Oberfläche und Rust-Ausführungseinstiege setzen diese Beschränkung durch. Unterstützte Datensätze können weiterhin über dieselben geschützten Lesepfade herausgezogen, temporär geöffnet oder extrahiert werden. Nur ISO-Abbilder im [ISO9660/Joliet](iso-creation.md)-Datenlayout von XDZip sind bearbeitbar. Andere ISO-Abbilder und vorhandene UDF-Abbilder bleiben schreibgeschützt.
 
 Der Dateilistenkörper eines offenen Archivs akzeptiert echte lokale Dateien und Verzeichnisse nur zum Kopieren. Abgelegte Archivdateien werden als gewöhnliche Eingaben hinzugefügt; Ablegen auf der Startseite öffnet sie weiterhin. Entfernte URLs, virtuelle Anhänge, Links und Spezialobjekte ablehnen. Beim Ablegen Sitzung, aktuelles Verzeichnis und Eingaben fixieren; Suchseiten erfordern zuerst das Betreten eines Verzeichnisses.
 

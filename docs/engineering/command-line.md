@@ -25,6 +25,8 @@ xdzip extract archive.zip -C output --exclude-type log --strip-components 1 --ne
 xdzip extract archive.zip -C output --flat --update-only --dry-run
 xdzip create backup.7z docs/ --level normal
 xdzip create data.iso docs/
+xdzip create data.udf docs/
+xdzip add data.iso extra.txt --into docs
 xdzip create portable.sfx.exe docs/ --level normal
 xdzip create private.zip docs/ --encrypt --password-stdin
 xdzip create project.zip docs --method zstd --level best
@@ -145,7 +147,9 @@ Desktop check and download query only the main program's non-GUI installation-id
 
 A terminal receiving accepted reports only handed_off. Actual installation and recovery depend on desktop receipts and actual running identity; downloading or handing off does not mean installed. Non-interactive mode rejects desktop installation requiring GUI or system authorization. See the [update contract](software-update.md) for installation security and native acceptance boundaries. Automated, native, and manual acceptance remain distinct.
 
-The `.iso` profile creates uncompressed ISO9660/Joliet data images at level 0. Omit `--level` or use `--level store`. The Windows x64 `.sfx.exe` profile wraps Store/Deflate ZIP using the bundled sibling `xdzip-sfx.exe`. It rejects encryption, solid mode and volumes. Neither supports editing an existing output. See [ISO creation](iso-creation.md) and [owned SFX creation](sfx-creation.md).
+The `.iso` profile creates uncompressed ISO9660/Joliet data images at level 0. Omit `--level` or use `--level store`. The Windows x64 `.sfx.exe` profile wraps Store/Deflate ZIP using the bundled sibling `xdzip-sfx.exe`. It rejects encryption, solid mode and volumes. See [ISO creation](iso-creation.md) and [owned SFX creation](sfx-creation.md).
+
+UDF 1.02 data image, single volume, files below 4 GiB. Each name is limited to 127 UCS-2 characters and 255 UTF-8 bytes. No boot images. Only ISO images that match the XDZip ISO9660/Joliet data layout can be edited. Other ISO images and existing UDF images stay read-only.
 
 ## Checksums and manifests
 

@@ -32,7 +32,7 @@
 | EGG | 已准入 | EGG 支持非固实归档中的单块或多块 Store、原始 Deflate、BZip2、AZO 和 LZMA，含 ZipCrypto 及 AES-128／256、LEA-128／256 配置。同目录的 EGG 分卷可从任意一卷打开，XDZip 按卷头中的 ID 组装。固实组也支持上述方法和密码配置，各加密数据段须使用同一密码。 |
 | GZ | 已准入 | GZIP 成员，包括串联流和 TAR.GZ。 |
 | IMG | 候选 | 磁盘镜像扩展名含义不唯一，ISO/UDF 按内容准入不代表通用 IMG 支持。 |
-| ISO | 已准入 | 支持 ISO9660、Joliet、Rock Ridge 读取，以及普通 ISO9660 + Joliet 数据映像创建。 |
+| ISO | 已准入 | 支持 ISO9660、Joliet、Rock Ridge 读取，以及普通 ISO9660 + Joliet 数据映像创建。仅可修改符合 XDZip 数据布局的 [ISO](iso-creation.md) 映像。 |
 | ISZ | 明确不支持 | 产品决定放弃 ISZ，不增加探测器、登记项或密钥处理。 |
 | LHA / LZH | 已准入 | LHA 0–3 级头部、Store、LH1–LH7、LZS/LZ5，并支持 LH5 创建。 |
 | LZ | 已准入 | Lzip v1 和 TAR.LZ。 |
@@ -45,7 +45,7 @@
 | TGZ | 别名/配置 | GZIP 过滤的 TAR 别名。 |
 | TLZ | 别名/配置 | LZMA 过滤的 TAR 别名。 |
 | TXZ | 别名/配置 | XZ 过滤的 TAR 别名。 |
-| UDF | 已准入 | UDF 只读镜像，包括混合镜像命名空间规则。 |
+| UDF | 已准入 | 可创建 [UDF 1.02](iso-creation.md) 数据映像。已有的 UDF 和混合映像只读。 |
 | WIM | 明确不支持 | 产品决定不投入 WIM 所需的镜像资源模型、读取器和完整语料库。 |
 | XPI | 别名/配置 | XPI 后缀下的 ZIP 内容，仍以内容验证为准。 |
 | XZ | 已准入 | XZ 和 TAR.XZ，覆盖 LZMA2、声明校验及已准入过滤器。 |

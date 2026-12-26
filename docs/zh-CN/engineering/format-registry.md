@@ -10,8 +10,8 @@
 
 | 操作 | 内置支持范围 |
 | --- | --- |
-| 创建新归档 | ZIP、7z、TAR、TAR.GZ（`.tar.gz`、`.tgz`）、独立 GZIP、XZ/TAR.XZ、LZ4/TAR.LZ4、Zstandard/TAR.ZST、BZip2/TAR.BZ2、Brotli/TAR.BR、LHA（`.lha`、`.lzh`）、ISO9660/Joliet，以及 Windows x64 的 ZIP 自解压封装。独立压缩流只接收一个普通文件。详见[归档创建](zip-creation.md)和[单文件压缩流](single-file-streams.md)。 |
-| 改写现有归档 | 符合条件的 ZIP/ZIPX、7z、2 级头部 LHA/LZH、TAR、TAR.GZ、TAR.XZ、TAR.ZST、TAR.LZ4、TAR.BZ2、TAR.LZMA、TAR.LZ、TAR.Z 和 TAR.BR。加密、分卷，以及包含不支持的条目或存储形式的归档不在范围内，详见[归档修改契约](archive-transfers.md)。 |
+| 创建新归档 | ZIP、7z、TAR、TAR.GZ（`.tar.gz`、`.tgz`）、独立 GZIP、XZ/TAR.XZ、LZ4/TAR.LZ4、Zstandard/TAR.ZST、BZip2/TAR.BZ2、Brotli/TAR.BR、LHA（`.lha`、`.lzh`）、UDF 1.02 / ISO9660/Joliet，以及 Windows x64 的 ZIP 自解压封装。独立压缩流只接收一个普通文件。详见[归档创建](zip-creation.md)和[单文件压缩流](single-file-streams.md)。 |
+| 改写现有归档 | 符合条件的 ZIP/ZIPX、7z、2 级头部 LHA/LZH、TAR、TAR.GZ、TAR.XZ、TAR.ZST、TAR.LZ4、TAR.BZ2、XDZip ISO9660/Joliet、TAR.LZMA、TAR.LZ、TAR.Z 和 TAR.BR。加密、分卷，以及包含不支持的条目或存储形式的归档不在范围内，详见[归档修改契约](archive-transfers.md)。 |
 | 浏览、解压、打开条目、导出或检查 | 每项操作分别核对格式与条目资格。例如，部分安装器只能查看元数据。详见[只读浏览](readonly-browser.md)和[完整性检查](archive-checking.md)。 |
 
 修改规格后运行 `python3 scripts/generate-format-registry.py`，生成 Rust 格式描述、C++ 拖放与 Shell 候选、JavaScript 界面选项以及 Python 安装图标映射。`--check` 只检查，缺失或过期输出明确失败。`python3 scripts/test-format-registry.py` 检查矛盾能力、重复标识和后缀、生成语言中的非法值及过期消费者；日常 CI 执行这两项检查。
@@ -22,4 +22,4 @@
 
 只登记已实现且具有对应自动化验收的能力。实现变化按需同步[自研格式契约](independent-rust-codecs.md)、[格式工作进程契约](native-codecs.md)、用户能力说明及[验收条目](../../../developers/zh-CN/qa/acceptance.md)。计划、进度和执行结论保留在 issue，生成测试证据只放在 `build/` 或 CI 工件。
 
-`creation_wrappers` 声明 Windows x64 的 ZIP SFX 封装与显式 `.sfx.exe` 后缀，复用 ZIP 方法编号，禁用加密和分卷，并且不注册通用 EXE 关联。ISO9660 创建使用宿主方法编号 260 和固定级别 0。详见 [ISO 创建](iso-creation.md)与[自有 SFX 创建](sfx-creation.md)。
+`creation_wrappers` 声明 Windows x64 的 ZIP SFX 封装与显式 `.sfx.exe` 后缀，复用 ZIP 方法编号，禁用加密和分卷，并且不注册通用 EXE 关联。ISO9660 / UDF 创建使用宿主方法编号 260 / 261 和固定级别 0。详见 [ISO 创建](iso-creation.md)与[自有 SFX 创建](sfx-creation.md)。

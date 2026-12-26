@@ -7,6 +7,9 @@ use xdzip_codec_api::encode::{
 };
 use xdzip_domain::path::archive_components;
 
+pub(super) mod udf;
+pub(super) mod update;
+
 const SECTOR: usize = 2048;
 const METADATA: usize = 64 << 20;
 const IMAGE: u64 = 20 << 30;
@@ -155,7 +158,11 @@ struct Plan {
     total_blocks: u32,
 }
 impl Plan {
-    fn new(entries: &[EncodeEntry], cancel: &Cancellation) -> Result<Self, EncodeError> {
+    fn tree(
+        entries: &[EncodeEntry],
+        cancel: &Cancellation,
+        udf: bool,
+    ) -> Result<Vec<Node>, EncodeError> {
         checked(cancel)?;
         if entries.len() > 100_000 || entries.iter().map(|e| e.name.len()).sum::<usize>() > 4 << 20
         {
@@ -192,7 +199,7 @@ impl Plan {
                 + parts.len()
                 - 1
                 + if entry.directory { 0 } else { 4 };
-            if path_length > 240 {
+            if !udf && path_length > 240 {
                 return Err(EncodeError::Name);
             }
             if entry.size >= 1u64 << 32 || (entry.directory && entry.size != 0) {
@@ -204,10 +211,10 @@ impl Plan {
                 return invalid();
             }
             // ECMA-119 Annex C.4.5 excludes these identifier characters from UCS-2.
-            if name.chars().count() > 64
+            if name.chars().count() > if udf { 127 } else { 64 }
                 || name
                     .chars()
-                    .any(|ch| ch as u32 > 0xffff || matches!(ch, '*' | '?' | ';'))
+                    .any(|ch| ch as u32 >= 0xfffe || matches!(ch, '*' | '?') || (!udf && ch == ';'))
             {
                 return Err(EncodeError::Name);
             }
@@ -240,6 +247,10 @@ impl Plan {
             nodes[parent].children.push(index);
             names.insert(entry.name.clone(), index);
         }
+        Ok(nodes)
+    }
+    fn new(entries: &[EncodeEntry], cancel: &Cancellation) -> Result<Self, EncodeError> {
+        let mut nodes = Self::tree(entries, cancel, false)?;
         let mut dirs: [Vec<usize>; 2] = Default::default();
         for (ns, list) in dirs.iter_mut().enumerate() {
             list.push(0);
@@ -359,7 +370,7 @@ impl Plan {
 
 pub(super) fn encode(
     input: &dyn EncodeInput,
-    output: &mut dyn EncodeOutput,
+    output: &mut dyn std::io::Write,
     settings: EncodeSettings<'_>,
     cancel: &Cancellation,
     progress: &mut dyn FnMut(EncodeProgress<'_>),
@@ -378,9 +389,19 @@ pub(super) fn encode(
         checked(cancel)?;
         output.write_all(chunk).map_err(|_| EncodeError::Output)?;
     }
+    write_files(&plan.nodes, input, output, cancel, progress)?;
+    output.flush().map_err(|_| EncodeError::Output)
+}
+fn write_files(
+    nodes: &[Node],
+    input: &dyn EncodeInput,
+    output: &mut dyn std::io::Write,
+    cancel: &Cancellation,
+    progress: &mut dyn FnMut(EncodeProgress<'_>),
+) -> Result<(), EncodeError> {
     let mut buffer = vec![0; 128 << 10];
     let mut total = 0;
-    for node in &plan.nodes {
+    for node in nodes {
         checked(cancel)?;
         if node.directory {
             continue;
@@ -416,8 +437,7 @@ pub(super) fn encode(
             .write_all(&[0; SECTOR][..pad])
             .map_err(|_| EncodeError::Output)?;
     }
-    checked(cancel)?;
-    output.flush().map_err(|_| EncodeError::Output)
+    checked(cancel)
 }
 
 #[cfg(test)]

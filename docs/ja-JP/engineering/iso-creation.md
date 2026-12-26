@@ -1,5 +1,5 @@
 <a name="xdzip-iso9660-and-joliet-creation"></a>
-# ISO9660 と Joliet の作成
+# データイメージ (ISO / UDF)
 
 [English](../../engineering/iso-creation.md) | [简体中文](../../zh-CN/engineering/iso-creation.md) | [繁體中文](../../zh-TW/engineering/iso-creation.md) | 日本語 | [한국어](../../ko-KR/engineering/iso-creation.md) | [Français](../../fr-FR/engineering/iso-creation.md) | [Deutsch](../../de-DE/engineering/iso-creation.md) | [Español](../../es-ES/engineering/iso-creation.md) | [Português (Brasil)](../../pt-BR/engineering/iso-creation.md) | [Русский](../../ru-RU/engineering/iso-creation.md)
 
@@ -11,4 +11,10 @@
 
 確定前に完成したイメージを開き直し、列挙順によらずデコード済み Joliet 名でレコードを照合し、デコードしたファイルのバイト列を固定したソースと比較します。任意の ISO イメージの構造検証は、このソース比較とは別です。ISO は通常ファイルのチェックサムを提供しません。独立した読み取り実装で、主名前空間の別名、正確な Joliet 名、ファイルのバイト列を確認する必要があります。
 
-UDF、Rock Ridge の書き込み、El Torito と起動用イメージ、圧縮、パスワード、分割ボリューム、既存イメージの変更には対応していません。CLI とデスクトップは同じ作成レジストリーとタスク経路を使用します。
+## UDF 1.02
+
+UDF 1.02 単一ボリュームのデータ用イメージ。ファイルは 4 GiB 未満、名前は UCS-2 で 127 文字以内かつ UTF-8 で 255 バイト以内。起動用は非対応です。UDF は単一の物理パーティション、2048 バイトのセクター、OSTA 圧縮 Unicode を使います。通常ファイルとディレクトリに対応し、ルートを含めて 8 階層、イメージは最大 20 GiB です。レベル 0 固定で、圧縮、暗号化、分割はできません。
+
+## ISO9660 / Joliet
+
+編集できるのは XDZip の ISO9660/Joliet データ配置に一致する ISO のみです。他の ISO と既存の UDF は読み取り専用です。編集前に両名前空間、パステーブル、日時、パディングを再構築して比較します。起動情報、Rock Ridge、ハイブリッド構成、追加データなどの差異があれば書き換えません。主名前空間の ASCII 別名は再生成されます。置換前に一時イメージを開き直し、名前とファイルの全バイトを元データと照合します。キャンセルや検証失敗時は元のイメージを保持します。

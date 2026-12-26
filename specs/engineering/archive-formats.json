@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "creation_wrappers": [{"id": "zip-sfx", "format": "zip", "label": "ZIP SFX", "suffix": ".sfx.exe", "platforms": ["windows"]}],
-  "creation_methods": {"store": 0, "copy": 0, "deflate": 8, "lzma2": 32, "lz4": 256, "zstd": 93, "bzip2": 12, "brotli": 258, "lh5": 259, "iso9660": 260},
+  "creation_methods": {"store": 0, "copy": 0, "deflate": 8, "lzma2": 32, "lz4": 256, "zstd": 93, "bzip2": 12, "brotli": 258, "lh5": 259, "iso9660": 260, "physical": 261},
   "formats": [
     {
       "id": "zip", "rust_variant": "Zip", "label": "ZIP", "container": "zip", "filters": [], "worker_id": null,
@@ -490,7 +490,7 @@
       "id": "iso", "rust_variant": "Iso", "label": "ISO", "container": "iso", "filters": [], "worker_id": 9,
       "check_kind": "structure_and_readability",
       "creation_levels": [0],
-      "read_methods": ["iso9660", "joliet", "rock-ridge"], "write_methods": ["iso9660"], "rewrite": false,
+      "read_methods": ["iso9660", "joliet", "rock-ridge"], "write_methods": ["iso9660"], "rewrite": true,
       "read_encryption": [], "write_encryption": [], "read_volumes": [], "write_volumes": [],
       "creation_suffixes": [".iso"], "shell_mime_types": ["application/x-iso9660-image"],
       "extensions": [
@@ -500,10 +500,10 @@
     {
       "id": "udf", "rust_variant": "Udf", "label": "UDF", "container": "udf", "filters": [], "worker_id": 10,
       "check_kind": "structure_and_readability",
-      "creation_levels": [],
-      "read_methods": ["physical", "sparable", "vat", "metadata"], "write_methods": [], "rewrite": false,
+      "creation_levels": [0],
+      "read_methods": ["physical", "sparable", "vat", "metadata"], "write_methods": ["physical"], "rewrite": false,
       "read_encryption": [], "write_encryption": [], "read_volumes": [], "write_volumes": [],
-      "creation_suffixes": [], "shell_mime_types": ["application/x-udf"],
+      "creation_suffixes": [".udf"], "shell_mime_types": ["application/x-udf"],
       "extensions": [
         {"suffix": ".udf", "drop": true, "shell": true, "windows_icon": "udf", "macos_icon": "udf"}
       ]

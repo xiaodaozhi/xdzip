@@ -1,4 +1,4 @@
-# ISO9660 and Joliet creation
+# Data images (ISO / UDF)
 
 English | [简体中文](../zh-CN/engineering/iso-creation.md) | [繁體中文](../zh-TW/engineering/iso-creation.md) | [日本語](../ja-JP/engineering/iso-creation.md) | [한국어](../ko-KR/engineering/iso-creation.md) | [Français](../fr-FR/engineering/iso-creation.md) | [Deutsch](../de-DE/engineering/iso-creation.md) | [Español](../es-ES/engineering/iso-creation.md) | [Português (Brasil)](../pt-BR/engineering/iso-creation.md) | [Русский](../ru-RU/engineering/iso-creation.md)
 
@@ -10,4 +10,10 @@ The writer plans both directory trees and little/big-endian path tables before s
 
 Creation reopens the complete image, matches records by decoded Joliet name rather than enumeration order, and compares decoded file bytes to the frozen source before final publication. Structural checks of arbitrary ISO images remain distinct from this source comparison: ISO does not supply ordinary-file checksums. Independent readers must verify both primary aliases and exact Joliet names and file bytes.
 
-UDF, Rock Ridge writing, El Torito/boot images, compression, passwords, volume sets and modification of an existing image are not provided. CLI and desktop use the same creation registry and task path.
+## UDF 1.02
+
+UDF 1.02 data image, single volume, files below 4 GiB. Each name is limited to 127 UCS-2 characters and 255 UTF-8 bytes. No boot images. UDF uses one physical partition, 2048-byte sectors and OSTA compressed Unicode. It accepts regular files and directories, at most eight levels including the root and at most 20 GiB per image. Use level 0 without compression, encryption or splitting.
+
+## ISO9660 / Joliet
+
+Only ISO images that match the XDZip ISO9660/Joliet data layout can be edited. Other ISO images and existing UDF images stay read-only. Before editing, XDZip reproduces and compares both namespaces, path tables, timestamps and padding. Boot information, Rock Ridge, hybrid layouts, additional data and any other mismatch prevent rewriting. Primary ASCII aliases are regenerated. XDZip reopens the staged image and checks names and file bytes against their sources before replacing the original. Cancellation or verification failure leaves the original intact.

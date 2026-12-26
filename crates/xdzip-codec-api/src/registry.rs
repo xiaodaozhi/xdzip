@@ -167,7 +167,7 @@ mod tests {
             ("archive.rar", None),
             ("archive.cab", None),
             ("archive.iso", Some(Format::Iso)),
-            ("archive.udf", None),
+            ("archive.udf", Some(Format::Udf)),
             ("archive.zip.exe", None),
         ] {
             assert_eq!(creation_format(name), expected, "{name}");
@@ -262,7 +262,6 @@ mod tests {
             Format::Rar,
             Format::Cab,
             Format::Compound,
-            Format::Udf,
             Format::Pea,
             Format::Lzma,
             Format::Lzip,
@@ -295,6 +294,11 @@ mod tests {
         let iso = Format::Iso.descriptor();
         assert_eq!(iso.creation_method(260), Some("iso9660"));
         assert_eq!(iso.creation_levels, [0]);
-        assert!(!iso.rewrite && iso.write_encryption.is_empty() && iso.write_volumes.is_empty());
+        assert_eq!(
+            Format::Udf.descriptor().creation_method(261),
+            Some("physical")
+        );
+        assert!(!Format::Udf.descriptor().rewrite);
+        assert!(iso.rewrite && iso.write_encryption.is_empty() && iso.write_volumes.is_empty());
     }
 }

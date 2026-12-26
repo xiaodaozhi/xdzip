@@ -32,7 +32,7 @@ The table uses the following meanings. **Admitted** means the current registry, 
 | EGG | Admitted | EGG reads Store, raw Deflate, BZip2, AZO and LZMA blocks in non-solid archives, including ZipCrypto and AES-128/256, LEA-128/256 profiles. Open any part of a same-directory EGG volume set. XDZip follows linked IDs recorded in the volume headers. Solid groups support the same compression and password profiles when all encrypted portions share a password. |
 | GZ | Admitted | GZIP members, including concatenated streams and TAR.GZ. |
 | IMG | Candidate | Ambiguous disk-image suffix. ISO/UDF admission is content based and does not imply generic IMG support. |
-| ISO | Admitted | ISO9660/Joliet/Rock Ridge reading and ordinary ISO9660 + Joliet data-image creation. |
+| ISO | Admitted | ISO9660/Joliet/Rock Ridge reading and ordinary ISO9660 + Joliet data-image creation. Only [ISO](iso-creation.md) images matching the XDZip data layout can be edited. |
 | ISZ | Excluded | Product decision: abandon ISZ support; no detector, registry entry or key-handling work will be added. |
 | LHA / LZH | Admitted | LHA levels 0–3, Store, LH1–LH7, LZS/LZ5, plus LH5 creation. |
 | LZ | Admitted | Lzip v1 and TAR.LZ. |
@@ -45,7 +45,7 @@ The table uses the following meanings. **Admitted** means the current registry, 
 | TGZ | Alias/profile | GZIP-filtered TAR alias. |
 | TLZ | Alias/profile | LZMA-filtered TAR alias. |
 | TXZ | Alias/profile | XZ-filtered TAR alias. |
-| UDF | Admitted | UDF read-only images, including hybrid-image namespace rules. |
+| UDF | Admitted | Create [UDF 1.02](iso-creation.md) data images. Existing UDF and hybrid images are read-only. |
 | WIM | Excluded | Product decision: do not pursue the imaging-specific reader, resource model and corpus required for WIM. |
 | XPI | Alias/profile | ZIP content under the XPI suffix; content validation remains authoritative. |
 | XZ | Admitted | XZ and TAR.XZ with LZMA2, declared checks and admitted filters. |

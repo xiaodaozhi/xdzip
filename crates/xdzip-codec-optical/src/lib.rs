@@ -1,8 +1,9 @@
-//! Independent ISO9660/Joliet creation and ISO9660/Joliet/Rock Ridge/UDF readers.
+//! Independent ISO9660/Joliet and UDF creation and ISO9660/Joliet/Rock Ridge/UDF readers.
 mod image;
 mod iso;
 mod udf;
 mod writer;
+pub use writer::update::IsoLayout;
 
 use image::{Extent, ImageReader, Index};
 use xdzip_codec_api::Format;
@@ -17,7 +18,7 @@ const METADATA_LIMIT: u64 = 64 * 1024 * 1024;
 const INPUT_LIMIT: u64 = 20 * 1024 * 1024 * 1024;
 const FILE_LIMIT: u64 = 8 * 1024 * 1024 * 1024;
 
-/// An optical namespace selected by the host's bounded content probe; only ISO admits creation.
+/// An optical namespace selected by the host's bounded content probe; writing uses explicit data profiles.
 pub struct OpticalCodec {
     /// ISO9660/Joliet/Rock Ridge or UDF, never inferred from the extension.
     pub format: Format,
@@ -185,10 +186,11 @@ impl CreationCodec for OpticalCodec {
         cancel: &Cancellation,
         progress: &mut dyn FnMut(EncodeProgress<'_>),
     ) -> Result<(), EncodeError> {
-        if self.format != Format::Iso {
-            return Err(EncodeError::Unsupported);
+        match self.format {
+            Format::Iso => writer::encode(input, output, settings, cancel, progress),
+            Format::Udf => writer::udf::encode(input, output, settings, cancel, progress),
+            _ => Err(EncodeError::Unsupported),
         }
-        writer::encode(input, output, settings, cancel, progress)
     }
 }
 impl RewriteCodec for OpticalCodec {

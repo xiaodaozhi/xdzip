@@ -25,6 +25,8 @@ xdzip extract archive.zip -C output --exclude-type log --strip-components 1 --ne
 xdzip extract archive.zip -C output --flat --update-only --dry-run
 xdzip create backup.7z docs/ --level normal
 xdzip create data.iso docs/
+xdzip create data.udf docs/
+xdzip add data.iso extra.txt --into docs
 xdzip create portable.sfx.exe docs/ --level normal
 xdzip create private.zip docs/ --encrypt --password-stdin
 xdzip create project.zip docs --method zstd --level best
@@ -145,7 +147,9 @@ La comprobación y descarga de escritorio consultan solo la entrada no gráfica 
 
 El terminal que recibe una entrega aceptada solo informa handed_off. La instalación y recuperación reales dependen de los recibos del escritorio y de la identidad en ejecución; descargar o entregar no significa que se haya instalado. El modo no interactivo rechaza la instalación de escritorio que requiera GUI o autorización del sistema. Véase el [contrato de actualización](software-update.md) para los límites de seguridad y aceptación nativa. La aceptación automatizada, nativa y manual siguen siendo distintas.
 
-El perfil `.iso` crea imágenes de datos ISO9660/Joliet sin comprimir al nivel 0. Omita `--level` o use `--level store`. El perfil Windows x64 `.sfx.exe` encapsula ZIP Store/Deflate con el `xdzip-sfx.exe` vecino incluido. Rechaza cifrado, modo sólido y volúmenes. Ninguno admite editar una salida existente. Véanse [creación ISO](iso-creation.md) y [creación SFX propia](sfx-creation.md).
+El perfil `.iso` crea imágenes de datos ISO9660/Joliet sin comprimir al nivel 0. Omita `--level` o use `--level store`. El perfil Windows x64 `.sfx.exe` encapsula ZIP Store/Deflate con el `xdzip-sfx.exe` vecino incluido. Rechaza cifrado, modo sólido y volúmenes. Véanse [creación ISO](iso-creation.md) y [creación SFX propia](sfx-creation.md).
+
+Imagen de datos UDF 1.02 de un volumen. Archivos menores de 4 GiB y nombres de hasta 127 caracteres UCS-2 y 255 bytes UTF-8. Sin arranque. Solo pueden editarse las imágenes ISO que coincidan con la estructura de datos ISO9660/Joliet de XDZip. Las demás ISO y las UDF existentes son de solo lectura.
 
 ## Sumas de control y listas
 

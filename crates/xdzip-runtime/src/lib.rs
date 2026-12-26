@@ -264,6 +264,13 @@ impl Archive {
         } else {
             edit_restriction
         };
+        let edit_restriction = if format == xdzip_codec_api::Format::Iso && edit_restriction == 0 {
+            let layout = xdzip_codec_optical::IsoLayout::inspect(&mut source, &rows, control)?;
+            source.validate()?;
+            u8::from(layout.is_none()) << 2
+        } else {
+            edit_restriction
+        };
         let update_allowed = edit_restriction == 0;
         Ok(Self {
             update_allowed,

@@ -36,7 +36,7 @@
 | EGG | 허용 | EGG는 비솔리드 아카이브의 단일 또는 다중 블록 Store, raw Deflate, BZip2, AZO, LZMA와 ZipCrypto 및 AES-128/256, LEA-128/256을 지원합니다. 같은 디렉터리의 EGG 분할 볼륨 중 어느 것에서든 열 수 있습니다. XDZip은 볼륨 헤더에 기록된 ID로 연결합니다. 솔리드 그룹도 같은 압축 및 암호화 방식을 지원하며 모든 암호화 구간에 같은 암호가 필요합니다. |
 | GZ | 허용 | 연결된 스트림과 TAR.GZ를 포함한 GZIP 멤버. |
 | IMG | 후보 | 모호한 디스크 이미지 확장자. 콘텐츠 기반 ISO/UDF 허용이 일반 IMG 지원을 뜻하지 않음. |
-| ISO | 허용 | ISO9660/Joliet/Rock Ridge 읽기와 일반 ISO9660 + Joliet 데이터 이미지 생성. |
+| ISO | 허용 | ISO9660/Joliet/Rock Ridge 읽기와 일반 ISO9660 + Joliet 데이터 이미지 생성. XDZip 데이터 구조와 일치하는 [ISO](iso-creation.md) 이미지만 수정할 수 있습니다. |
 | ISZ | 제외 | 제품 결정으로 ISZ 지원을 포기하며 탐지기, 레지스트리 항목, 키 처리를 추가하지 않음. |
 | LHA / LZH | 허용 | LHA 레벨 0–3, Store, LH1–LH7, LZS/LZ5 및 LH5 생성. |
 | LZ | 허용 | Lzip v1과 TAR.LZ. |
@@ -49,7 +49,7 @@
 | TGZ | 별칭/프로필 | GZIP 필터 TAR 별칭. |
 | TLZ | 별칭/프로필 | LZMA 필터 TAR 별칭. |
 | TXZ | 별칭/프로필 | XZ 필터 TAR 별칭. |
-| UDF | 허용 | 하이브리드 이미지 네임스페이스 규칙을 포함한 읽기 전용 UDF 이미지. |
+| UDF | 허용 | [UDF 1.02](iso-creation.md) 데이터 이미지를 만들 수 있습니다. 기존 UDF 및 하이브리드 이미지는 읽기 전용입니다. |
 | WIM | 제외 | 제품 결정으로 WIM에 필요한 이미지 전용 판독기, 리소스 모델, 코퍼스를 추진하지 않음. |
 | XPI | 별칭/프로필 | XPI 확장자의 ZIP 콘텐츠이며 콘텐츠 검증이 기준. |
 | XZ | 허용 | LZMA2, 선언된 검사와 허용된 필터를 사용하는 XZ와 TAR.XZ. |

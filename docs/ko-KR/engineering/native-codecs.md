@@ -4,7 +4,7 @@
 
 [English](../../engineering/native-codecs.md) | [简体中文](../../zh-CN/engineering/native-codecs.md) | [繁體中文](../../zh-TW/engineering/native-codecs.md) | [日本語](../../ja-JP/engineering/native-codecs.md) | 한국어 | [Français](../../fr-FR/engineering/native-codecs.md) | [Deutsch](../../de-DE/engineering/native-codecs.md) | [Español](../../es-ES/engineering/native-codecs.md) | [Português (Brasil)](../../pt-BR/engineering/native-codecs.md) | [Русский](../../ru-RU/engineering/native-codecs.md)
 
-7z, RAR, CAB, ISO/UDF 읽기는 격리된 워커의 공유 CXX 경계 뒤에서 [내장 Rust 코덱](independent-rust-codecs.md)을 사용합니다. 같은 워커가 호스트가 제어하는 작업에서 7z 쓰기도 처리합니다. Rust 호스트는 ZIP, TAR, 압축 스트림, DEB와 [새 ISO9660/Joliet 이미지](iso-creation.md)를 프로세스 내부에서 처리합니다. 형식 선택은 내장 경로를 사용하며 어떤 경로도 PATH에서 명령줄 디코더를 찾지 않습니다.
+7z, RAR, CAB, ISO/UDF 읽기는 격리된 워커의 공유 CXX 경계 뒤에서 [내장 Rust 코덱](independent-rust-codecs.md)을 사용합니다. 같은 워커가 호스트가 제어하는 작업에서 7z 쓰기도 처리합니다. Rust 호스트는 ZIP, TAR, 압축 스트림, DEB와 [새 UDF 1.02 / ISO9660/Joliet 이미지](iso-creation.md)를 프로세스 내부에서 처리합니다. 형식 선택은 내장 경로를 사용하며 어떤 경로도 PATH에서 명령줄 디코더를 찾지 않습니다.
 
 CAB는 제품에서 항상 독립 Rust 경로를 사용하며 테스트 스위치, 공식 처리기, 실패 폴백이 없습니다. 전체 프레임, 공유 알고리즘과 리소스 범위는 [자체 계약](independent-rust-codecs.md#cab只读规格), 출처와 참조 분석 역할은 [CAB 소스](cab-format-sources.md)를 참조하세요.
 
@@ -52,7 +52,7 @@ RAR는 항상 `xdzip-codec-rar`를 사용하며 공식 폴백 없는 읽기 전�
 
 CAB는 Store, MSZip, Quantum, LZX를 지원하며 단일 볼륨과 같은 디렉터리의 분할 볼륨은 읽기 전용입니다. Rust는 헤더 관계에 따라 승인된 볼륨 집합을 검증하고 고정한 뒤 원래 볼륨 이름과 경계를 워커로 보냅니다. 볼륨이 없거나 일치하지 않으면 부분 인덱스를 게시할 수 없습니다. [분할 볼륨 계약](archive-opening.md)을 참조하세요. CAB 원시 이름과 UTF-8 선언을 보존하며 구형 이름은 [공유 파일 이름 해석](filename-encoding.md)을 사용하고 호스트 코드 페이지로 출력 경로를 추측하지 않습니다.
 
-`xdzip-codec-optical`은 공식 Iso/Udf 처리기를 링크하지 않고 ISO9660, Joliet, Rock Ridge, UDF를 파싱합니다. 하이브리드 이미지는 UDF 네임스페이스를 우선하며 인식된 UDF 손상 시 ISO로 조용히 폴백하지 않습니다. 승인에는 확장자 대신 콘텐츠를 탐지합니다. ISO/UDF 판독기는 마운트나 부팅 이미지 실행 없이 탐색, 추출, 임시 열기, 내보내기와 검사를 지원합니다. 프로세스 내부 [ISO9660/Joliet 기록기](iso-creation.md)는 일반 데이터 이미지를 생성하며 UDF 생성과 업데이트는 지원하지 않습니다. 부팅 이미지 레코드는 읽을 수 있는 파일일 뿐이며 링크와 특수 객체는 출력할 수 없습니다. 이미지 검사는 구조, 범위와 실제 읽기 가능성을 검증하며 일반 파일에 콘텐츠 체크섬을 보장한다고 주장하지 않습니다. 파티션 맵과 지원하지 않는 확장의 명시적 범위는 [자체 명세](independent-rust-codecs.md#iso与udf只读规格)를 참조하세요.
+`xdzip-codec-optical`은 공식 Iso/Udf 처리기를 링크하지 않고 ISO9660, Joliet, Rock Ridge, UDF를 파싱합니다. 하이브리드 이미지는 UDF 네임스페이스를 우선하며 인식된 UDF 손상 시 ISO로 조용히 폴백하지 않습니다. 승인에는 확장자 대신 콘텐츠를 탐지합니다. ISO/UDF 판독기는 마운트나 부팅 이미지 실행 없이 탐색, 추출, 임시 열기, 내보내기와 검사를 지원합니다. XDZip ISO9660/Joliet 데이터 구조와 일치하는 ISO만 편집할 수 있습니다. 그 외 ISO와 기존 UDF는 읽기 전용입니다. 부팅 이미지 레코드는 읽을 수 있는 파일일 뿐이며 링크와 특수 객체는 출력할 수 없습니다. 이미지 검사는 구조, 범위와 실제 읽기 가능성을 검증하며 일반 파일에 콘텐츠 체크섬을 보장한다고 주장하지 않습니다. 파티션 맵과 지원하지 않는 확장의 명시적 범위는 [자체 명세](independent-rust-codecs.md#iso与udf只读规格)를 참조하세요.
 
 <a name="xdzip-verification-and-delivery"></a>
 

@@ -29,6 +29,8 @@ xdzip extract archive.zip -C output --exclude-type log --strip-components 1 --ne
 xdzip extract archive.zip -C output --flat --update-only --dry-run
 xdzip create backup.7z docs/ --level normal
 xdzip create data.iso docs/
+xdzip create data.udf docs/
+xdzip add data.iso extra.txt --into docs
 xdzip create portable.sfx.exe docs/ --level normal
 xdzip create private.zip docs/ --encrypt --password-stdin
 xdzip create project.zip docs --method zstd --level best
@@ -151,7 +153,9 @@ CLI 使用固定公開 GitHub Releases、渠道與單調 build 規則。CLI 三�
 
 終端收到 accepted 僅報告 handed_off。實際安裝與恢復由桌面回執和實際執行身份判斷，不能把下載或交接記為 installed。無互動模式拒絕需要圖形介面或系統授權的桌面安裝。安裝安全及原生驗收邊界見[更新契約](software-update.md)。
 
-`.iso` 配置以固定的 0 級建立無壓縮 ISO9660/Joliet 資料映像，可省略 `--level` 或使用 `--level store`。Windows x64 的 `.sfx.exe` 配置使用隨包部署的相鄰 `xdzip-sfx.exe` 封裝 Store 或 Deflate ZIP，拒絕加密、固實和分卷。兩種配置均不支援修改現有歸檔。詳見 [ISO 建立](iso-creation.md)與[自有 SFX 建立](sfx-creation.md)。
+`.iso` 配置以固定的 0 級建立無壓縮 ISO9660/Joliet 資料映像，可省略 `--level` 或使用 `--level store`。Windows x64 的 `.sfx.exe` 配置使用隨包部署的相鄰 `xdzip-sfx.exe` 封裝 Store 或 Deflate ZIP，拒絕加密、固實和分卷。詳見 [ISO 建立](iso-creation.md)與[自有 SFX 建立](sfx-creation.md)。
+
+UDF 1.02 單卷資料映像，單一檔案小於 4 GiB。名稱最多 127 個 UCS-2 字元，且 UTF-8 編碼不超過 255 位元組。不支援開機映像。只有符合 XDZip ISO9660/Joliet 資料配置的 ISO 映像可以修改。其他 ISO 映像及現有 UDF 映像維持唯讀。
 
 ## 檔案摘要與校驗清單
 

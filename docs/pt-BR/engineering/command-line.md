@@ -25,6 +25,8 @@ xdzip extract archive.zip -C output --exclude-type log --strip-components 1 --ne
 xdzip extract archive.zip -C output --flat --update-only --dry-run
 xdzip create backup.7z docs/ --level normal
 xdzip create data.iso docs/
+xdzip create data.udf docs/
+xdzip add data.iso extra.txt --into docs
 xdzip create portable.sfx.exe docs/ --level normal
 xdzip create private.zip docs/ --encrypt --password-stdin
 xdzip create project.zip docs --method zstd --level best
@@ -145,7 +147,9 @@ A verificação e o download desktop consultam apenas a entrada não gráfica de
 
 O terminal que recebe a transferência aceita informa apenas handed_off. Instalação e recuperação efetivas dependem dos recibos do desktop e da identidade realmente em execução; baixar ou transferir não significa instalado. O modo não interativo recusa instalação desktop que exige GUI ou autorização do sistema. Consulte o [contrato de atualização](software-update.md) para limites de segurança de instalação e aceitação nativa. Aceitações automatizada, nativa e manual continuam distintas.
 
-O perfil `.iso` cria imagens de dados ISO9660/Joliet sem compressão no nível 0. Omita `--level` ou use `--level store`. O perfil Windows x64 `.sfx.exe` encapsula ZIP Store/Deflate com o `xdzip-sfx.exe` vizinho fornecido. Ele recusa criptografia, modo sólido e volumes. Nenhum dos dois permite editar uma saída existente. Consulte [criação ISO](iso-creation.md) e [criação de SFX próprio](sfx-creation.md).
+O perfil `.iso` cria imagens de dados ISO9660/Joliet sem compressão no nível 0. Omita `--level` ou use `--level store`. O perfil Windows x64 `.sfx.exe` encapsula ZIP Store/Deflate com o `xdzip-sfx.exe` vizinho fornecido. Ele recusa criptografia, modo sólido e volumes. Consulte [criação ISO](iso-creation.md) e [criação de SFX próprio](sfx-creation.md).
+
+Imagem de dados UDF 1.02 em um volume. Arquivos menores que 4 GiB e nomes de até 127 caracteres UCS-2 e 255 bytes UTF-8. Sem inicialização. Somente imagens ISO com a estrutura de dados ISO9660/Joliet do XDZip podem ser editadas. As demais imagens ISO e as imagens UDF existentes permanecem somente leitura.
 
 ## Somas de verificação e listas
 

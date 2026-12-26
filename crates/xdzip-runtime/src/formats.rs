@@ -1046,9 +1046,8 @@ mod tests {
         assert_eq!(creation_format("archive.7Z"), Some(Format::SevenZip));
         assert_eq!(creation_format("archive.rar"), None);
         assert_eq!(creation_format("archive.iso"), Some(Format::Iso));
-        for name in ["archive.cab", "archive.udf"] {
-            assert_eq!(creation_format(name), None);
-        }
+        assert_eq!(creation_format("archive.udf"), Some(Format::Udf));
+        assert_eq!(creation_format("archive.cab"), None);
     }
     #[test]
     fn pea_store_profile_routes_without_filename_hints() {

@@ -47,7 +47,7 @@ Microsoft Store 版は GitHub とは別に公開され、更新は Microsoft Sto
 
 - **内容のプレビュー。** プロパティカードが表示されている状態でファイルを 1 つ選択すると、対応するプレーンテキスト、ラスター画像、静的 SVG が自動でプレビューされます。macOS では HEIC/HEIF にも対応します。内容をすべて読み取り、形式が提供する検証が終わるとプレビューが表示されます。処理はキャンセルできます。形式、サイズ、デコードの上限については[プレビュー](docs/ja-JP/engineering/content-preview.md)を参照してください。
 - **展開とファイルを開く操作。** 展開先と名前の競合時の処理を選び、進行状況を確認し、必要に応じてキャンセルできます。対応するテキストと画像は既定で内蔵ウィンドウで開きます。種類ごとに設定で開き方を選べます。関連付けられたアプリは検証済みの一時コピーを開きます。
-- **作成と変更。** ZIP、TAR、TAR.GZ、GZIP、BZip2、TAR.BZ2、Brotli、TAR.BR、XZ、TAR.XZ、LZ4、TAR.LZ4、Zstandard、TAR.ZST、LZH、7z のアーカイブと ISO9660/Joliet データイメージを作成できます。Windows x64 では ZIP 自己展開ファイルも作成できます。条件を満たす通常の単一ファイルアーカイブでは、項目の追加、置き換え、移動、名前の変更、削除ができます。リストからファイルをドラッグして取り出したり、リストにドラッグして追加を確認したりできます。対応形式と上限は下の表を参照してください。
+- **作成と変更。** ZIP、TAR、TAR.GZ、GZIP、BZip2、TAR.BZ2、Brotli、TAR.BR、XZ、TAR.XZ、LZ4、TAR.LZ4、Zstandard、TAR.ZST、LZH、7z のアーカイブと UDF 1.02 / ISO9660/Joliet データイメージを作成できます。Windows x64 では ZIP 自己展開ファイルも作成できます。条件を満たす通常の単一ファイルアーカイブでは、項目の追加、置き換え、移動、名前の変更、削除ができます。リストからファイルをドラッグして取り出したり、リストにドラッグして追加を確認したりできます。対応形式と上限は下の表を参照してください。
 - **検証。** ファイルを書き込まず、アーカイブ全体をバックグラウンドで検証できます。検証項目は形式によって異なります。TAR、ISO、UDF、Compound File (MSI) などでは構造と読み取り可能性を検証します。ファイル単位の内容チェックサムはありません。[アーカイブの整合性検証](docs/ja-JP/engineering/archive-checking.md)を参照してください。
 - **複数のアーカイブ。** 既定では新しいタブで開きます。新しいウィンドウで開くように設定できます。同じログインセッションではアプリのプロセスとトレイを共有します。閲覧画面を閉じても、タスク一覧からバックグラウンドのタスクを参照できます。
 - **ファイルマネージャーの操作。** インストール版の Windows 11 では **その他のオプションを表示** からクラシックメニューを開けます。Store 版は新しいメニューにも表示されます。Ubuntu では拡張機能をインストールした「ファイル」(Nautilus) を使用します。macOS ではシステム設定で Finder 拡張機能を有効にするか、登録済みの Finder サービスを使用します。[ファイルマネージャーから展開](docs/ja-JP/user-guide/extract.md#xdzip-from-the-file-manager)を参照してください。
@@ -91,8 +91,8 @@ Microsoft Store 版は GitHub とは別に公開され、更新は Microsoft Sto
 | UU/UUE、XXE | 従来の文字数付き行と対応する begin-base64 エンベロープ。複数メンバーも扱う | 非対応 | 非対応 |
 | RAR | 従来の形式、RAR5、RAR 7 の形式拡張。パスワード、ソリッド、分割アーカイブも扱う | 非対応 | 非対応 |
 | CAB | Store、MSZip、Quantum、LZX、同じディレクトリ内のボリューム | 非対応 | 非対応 |
-| ISO | ISO9660、Joliet、Rock Ridge | ISO9660 + Joliet データイメージ | 非対応 |
-| UDF | UDF | 非対応 | 非対応 |
+| ISO | ISO9660、Joliet、Rock Ridge | ISO9660 + Joliet データイメージ | [XDZip ISO9660/Joliet](docs/ja-JP/engineering/iso-creation.md) |
+| UDF | UDF | UDF 1.02 | 非対応 |
 | ZIP SFX | 検証済みの ZIP 自己展開アーカイブ | Windows x64、Store/Deflate、`.sfx.exe` | 非対応 |
 
 - ZIP の読み取りは従来の ZipCrypto と WinZip AES-128/192/256 に対応します。暗号化の対象はファイルの内容で、ファイル名は表示されます。`.zip.001`、PKZIP の `.z01` など関連する命名規則の分割アーカイブを読み取れます。作成時は連番ボリュームを使用します。[パスワード付きアーカイブの展開](docs/ja-JP/engineering/password-extraction.md)と[分割アーカイブを開く](docs/ja-JP/engineering/archive-opening.md)を参照してください。
@@ -100,7 +100,7 @@ Microsoft Store 版は GitHub とは別に公開され、更新は Microsoft Sto
 - 単独の LZMA Alone、Lzip v1 は読み取り専用です。LZMA には内容のチェックサムがないため、構造、サイズ、読み取り可否を検証します。拡張子、項目、メモリー上限、受け入れ条件については[単一ファイルストリームの仕様](docs/ja-JP/engineering/single-file-streams.md)を参照してください。
 - XZ は各ストリームが宣言する内容の検証を行います。None を宣言したストリームの検証は構造と読み取り可否が対象です。ZIPX は表に記載した ZIP 方式を読み取ります。これには可逆 WAV の WavPack と、モデルの再始動または切り詰めを使う PPMd I が含まれます。ZIP/ZIPX の編集では保持する項目の圧縮データと方式を引き継ぎ、新しい項目は Deflate を使います。
 - 7z の変更時は、保持するファイルと追加するファイルを新しいアーカイブに順次書き込みます。上限はファイルごとに 8 GiB、タスク全体で 20 GiB です。同じパスワードを使う対応形式の AES-256 ZIP（AE-2）と 7z は保護を維持して編集できます。分割ファイルは読み取り専用です。[アーカイブの変更](docs/ja-JP/engineering/archive-transfers.md)を参照してください。
-- RAR、CAB、UDF は読み取り専用です。[ISO の作成](docs/ja-JP/engineering/iso-creation.md)は、通常ファイルとディレクトリ、単一ボリューム、4 GiB 未満のファイルに対応し、Joliet 名は各構成要素が UCS-2 で最大 64 文字です。起動可能イメージ、UDF や Rock Ridge の書き込み、イメージの更新には対応していません。イメージを読み取るときにマウントや実行はしません。[RAR の仕様](docs/ja-JP/engineering/rar-format-sources.md)と[形式バックエンドの仕様](docs/ja-JP/engineering/native-codecs.md)を参照してください。
+- RAR / CAB は読み取り専用です。[ISO の作成](docs/ja-JP/engineering/iso-creation.md)は、通常ファイルとディレクトリ、単一ボリューム、4 GiB 未満のファイルに対応し、Joliet 名は各構成要素が UCS-2 で最大 64 文字です。編集できるのは XDZip の ISO9660/Joliet データ配置に一致する ISO のみです。他の ISO と既存の UDF は読み取り専用です。イメージを読み取るときにマウントや実行はしません。[RAR の仕様](docs/ja-JP/engineering/rar-format-sources.md)と[形式バックエンドの仕様](docs/ja-JP/engineering/native-codecs.md)を参照してください。
 - [ZIP 自己展開ファイル（SFX）の作成](docs/ja-JP/engineering/sfx-creation.md)では、Qt や xdzip のインストールを必要としない Windows x64 向けの展開プログラムを生成します。展開先の選択、競合の処理、キャンセルが可能です。展開されたファイルを実行しません。パスワード、分割ボリューム、自動起動コマンドには対応していません。一般の `.exe` はファイルの関連付けの対象外です。
 - DEB は `members/`、`control/`、`data/` をエクスポート用のビューとして表示します。すべて展開すると raw メンバーと展開した内容の双方が対象になります。インストールやスクリプト実行は行いません。制御データは無圧縮、GZIP、XZ、Zstandard に対応し、データはさらに BZip2 と LZMA に対応します。検証ではコンテナの読み取りと宣言された項目を確認します。パッケージの署名確認は行いません。[DEB の仕様](docs/ja-JP/engineering/deb-containers.md)を参照してください。
 - Z と TAR.Z は構造と読み取り可否を検証します。チェックサムはありません。単独の Z の作成と、壊れた旧形式ストリームの修復には対応しません。[Unix compress の仕様](docs/ja-JP/engineering/compress-streams.md)を参照してください。

@@ -996,6 +996,7 @@
     "desktop.checkTask": "Verificar",
     "create.zipSfxFormat": "ZIP SFX",
     "create.sfxProfile": "ZIP autoextraível para Windows x64 que funciona sem instalar o xdzip. Extrai arquivos sem executá-los automaticamente. Senhas e volumes não são compatíveis.",
+    "create.udfProfile": "Imagem de dados UDF 1.02 em um volume. Arquivos menores que 4 GiB e nomes de até 127 caracteres UCS-2 e 255 bytes UTF-8. Sem inicialização.",
     "create.isoProfile": "Imagem de dados ISO9660 + Joliet, com um volume e arquivos menores que 4 GiB. Nomes de até 64 caracteres UCS-2 e caminhos codificados de até 240 bytes. Sem imagens inicializáveis.",
     "sfx.target": "Escolha a pasta de destino da extração",
     "sfx.conflict": "O que fazer com os arquivos existentes?",

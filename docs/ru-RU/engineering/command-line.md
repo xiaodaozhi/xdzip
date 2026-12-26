@@ -25,6 +25,8 @@ xdzip extract archive.zip -C output --exclude-type log --strip-components 1 --ne
 xdzip extract archive.zip -C output --flat --update-only --dry-run
 xdzip create backup.7z docs/ --level normal
 xdzip create data.iso docs/
+xdzip create data.udf docs/
+xdzip add data.iso extra.txt --into docs
 xdzip create portable.sfx.exe docs/ --level normal
 xdzip create private.zip docs/ --encrypt --password-stdin
 xdzip create project.zip docs --method zstd --level best
@@ -145,7 +147,9 @@ CLI использует фиксированные публичные GitHub Re
 
 Терминал сообщает только handed_off после принятой передачи. Фактическая установка и восстановление зависят от настольных квитанций и идентичности работающего приложения; загрузка или передача не означает установку. Неинтерактивный режим отклоняет настольную установку, требующую GUI или системного разрешения. Границы безопасности установки и нативной приёмки описаны в [контракте обновлений](software-update.md). Автоматическая, нативная и ручная приёмка остаются разными видами проверки.
 
-Профиль `.iso` создаёт несжатые образы данных ISO9660/Joliet уровня 0. Опустите `--level` или используйте `--level store`. Профиль Windows x64 `.sfx.exe` упаковывает ZIP Store/Deflate с помощью поставляемого соседнего `xdzip-sfx.exe`. Он отклоняет шифрование, solid-режим и тома. Ни один из профилей не поддерживает изменение существующего результата. См. [создание ISO](iso-creation.md) и [создание собственного SFX](sfx-creation.md).
+Профиль `.iso` создаёт несжатые образы данных ISO9660/Joliet уровня 0. Опустите `--level` или используйте `--level store`. Профиль Windows x64 `.sfx.exe` упаковывает ZIP Store/Deflate с помощью поставляемого соседнего `xdzip-sfx.exe`. Он отклоняет шифрование, solid-режим и тома. См. [создание ISO](iso-creation.md) и [создание собственного SFX](sfx-creation.md).
+
+Однотомный образ данных UDF 1.02. Файлы меньше 4 ГиБ, имена до 127 символов UCS-2 и 255 байт в UTF-8. Загрузка с образа не поддерживается. Редактирование доступно только для ISO со структурой данных ISO9660/Joliet от XDZip. Остальные ISO и существующие UDF доступны только для чтения.
 
 ## Контрольные суммы и списки
 

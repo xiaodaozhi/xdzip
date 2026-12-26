@@ -1,5 +1,5 @@
 <a name="xdzip-iso9660-and-joliet-creation"></a>
-# Crear imágenes ISO9660 y Joliet
+# Imágenes de datos (ISO / UDF)
 
 [English](../../engineering/iso-creation.md) | [简体中文](../../zh-CN/engineering/iso-creation.md) | [繁體中文](../../zh-TW/engineering/iso-creation.md) | [日本語](../../ja-JP/engineering/iso-creation.md) | [한국어](../../ko-KR/engineering/iso-creation.md) | [Français](../../fr-FR/engineering/iso-creation.md) | [Deutsch](../../de-DE/engineering/iso-creation.md) | Español | [Português (Brasil)](../../pt-BR/engineering/iso-creation.md) | [Русский](../../ru-RU/engineering/iso-creation.md)
 
@@ -11,4 +11,10 @@ Antes de transmitir el contenido de los archivos, el escritor planifica ambos á
 
 Antes de publicarlo, se vuelve a abrir la imagen completa, se cruzan los registros por el nombre Joliet descodificado sin depender de su orden y se comparan los bytes descodificados con la fuente fijada. La comprobación estructural de una imagen ISO arbitraria es distinta de esa comparación. ISO no incluye sumas de comprobación para archivos normales. Los lectores independientes deben verificar los alias principales, los nombres Joliet exactos y los bytes de los archivos.
 
-No se admite UDF, escritura Rock Ridge, El Torito o imágenes de arranque, compresión, contraseñas, varios volúmenes ni modificación de imágenes existentes. La CLI y el escritorio usan el mismo registro de creación y la misma ruta de ejecución.
+## UDF 1.02
+
+Imagen de datos UDF 1.02 de un volumen. Archivos menores de 4 GiB y nombres de hasta 127 caracteres UCS-2 y 255 bytes UTF-8. Sin arranque. UDF utiliza una partición física, sectores de 2048 bytes y Unicode comprimido OSTA. Admite archivos normales y directorios con un máximo de ocho niveles incluida la raíz y 20 GiB por imagen. Usa el nivel 0 sin compresión, cifrado ni división.
+
+## ISO9660 / Joliet
+
+Solo pueden editarse las imágenes ISO que coincidan con la estructura de datos ISO9660/Joliet de XDZip. Las demás ISO y las UDF existentes son de solo lectura. Antes de editar, XDZip reconstruye y compara ambos espacios de nombres, tablas de rutas, fechas y relleno. Los datos de arranque, Rock Ridge, estructuras híbridas, datos adicionales o cualquier diferencia impiden la reescritura. Se regeneran los alias ASCII primarios. Antes de sustituir el original, XDZip vuelve a abrir la imagen temporal y coteja los nombres y los bytes de los archivos con sus fuentes. Si se cancela o falla la verificación, se conserva el original.

@@ -53,7 +53,7 @@ fn to_usize(value: u64) -> Result<usize> {
 }
 
 // ECMA-167 3/7.2.6: x^16 + x^12 + x^5 + 1, zero initial register.
-fn crc16(data: &[u8]) -> u16 {
+pub(super) fn crc16(data: &[u8]) -> u16 {
     let mut crc = 0u16;
     for &byte in data {
         crc ^= u16::from(byte) << 8;

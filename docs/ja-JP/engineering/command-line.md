@@ -25,6 +25,8 @@ xdzip extract archive.zip -C output --exclude-type log --strip-components 1 --ne
 xdzip extract archive.zip -C output --flat --update-only --dry-run
 xdzip create backup.7z docs/ --level normal
 xdzip create data.iso docs/
+xdzip create data.udf docs/
+xdzip add data.iso extra.txt --into docs
 xdzip create portable.sfx.exe docs/ --level normal
 xdzip create private.zip docs/ --encrypt --password-stdin
 xdzip create project.zip docs --method zstd --level best
@@ -145,7 +147,9 @@ Windows では、`xdzip update --download --output` で共有書き込み権限�
 
 引き渡しが受け入れられた端末は handed_off だけを報告します。実際のインストールと復旧はデスクトップの受領記録と実行中の実際の識別情報に依存します。ダウンロードや引き渡しはインストール完了を意味しません。非対話モードは GUI やシステム権限が必要なデスクトップインストールを拒否します。インストールの安全性とネイティブ受け入れの境界は[更新契約](software-update.md)を参照してください。自動、ネイティブ、手動の受け入れは区別します。
 
-`.iso` プロファイルはレベル 0 の非圧縮 ISO9660/Joliet データ画像を作ります。`--level` を省略するか `--level store` を使います。Windows x64 の `.sfx.exe` プロファイルは同梱された隣接 `xdzip-sfx.exe` を使って Store/Deflate ZIP を包みます。暗号化、ソリッドモード、分割を拒否します。どちらも既存出力の編集には対応しません。[ISO 作成](iso-creation.md)と[自前 SFX 作成](sfx-creation.md)を参照してください。
+`.iso` プロファイルはレベル 0 の非圧縮 ISO9660/Joliet データ画像を作ります。`--level` を省略するか `--level store` を使います。Windows x64 の `.sfx.exe` プロファイルは同梱された隣接 `xdzip-sfx.exe` を使って Store/Deflate ZIP を包みます。暗号化、ソリッドモード、分割を拒否します。[ISO 作成](iso-creation.md)と[自前 SFX 作成](sfx-creation.md)を参照してください。
+
+UDF 1.02 単一ボリュームのデータ用イメージ。ファイルは 4 GiB 未満、名前は UCS-2 で 127 文字以内かつ UTF-8 で 255 バイト以内。起動用は非対応です。編集できるのは XDZip の ISO9660/Joliet データ配置に一致する ISO のみです。他の ISO と既存の UDF は読み取り専用です。
 
 ## チェックサムと一覧
 

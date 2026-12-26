@@ -501,7 +501,7 @@ pub(crate) fn run_with_input(
             0
         };
         let optical = xdzip_codec_optical::OpticalCodec { format };
-        let encoder: &dyn CreationCodec = if format == Format::Iso {
+        let encoder: &dyn CreationCodec = if matches!(format, Format::Iso | Format::Udf) {
             &optical
         } else {
             codec(format)
@@ -607,7 +607,7 @@ pub(crate) fn run_with_input(
                         }
                     })?;
                 let mut native_expected: std::collections::BTreeMap<Vec<u8>, _> =
-                    if matches!(format, Format::SevenZip | Format::Iso) {
+                    if matches!(format, Format::SevenZip | Format::Iso | Format::Udf) {
                         tree.entries()
                             .iter()
                             .enumerate()
@@ -626,20 +626,22 @@ pub(crate) fn run_with_input(
                 for (ordered_index, (row, ordered_input)) in
                     rows.iter().zip(tree.entries()).enumerate()
                 {
-                    let (input_index, input) = if matches!(format, Format::SevenZip | Format::Iso) {
-                        native_expected
-                            .remove(row.name_bytes())
-                            .ok_or("integrity_error")?
-                    } else {
-                        (ordered_index, ordered_input)
-                    };
+                    let (input_index, input) =
+                        if matches!(format, Format::SevenZip | Format::Iso | Format::Udf) {
+                            native_expected
+                                .remove(row.name_bytes())
+                                .ok_or("integrity_error")?
+                        } else {
+                            (ordered_index, ordered_input)
+                        };
                     control.cancel.check().map_err(|_| "cancelled")?;
                     let expected = if input.directory {
                         format!("{}/", input.name)
                     } else {
                         input.name.clone()
                     };
-                    let matches_name = if matches!(format, Format::Lha | Format::Iso) {
+                    let matches_name = if matches!(format, Format::Lha | Format::Iso | Format::Udf)
+                    {
                         !row.warning && row.name_bytes() == expected.as_bytes()
                     } else {
                         row.raw_name == expected.as_bytes()
@@ -661,7 +663,8 @@ pub(crate) fn run_with_input(
                         limit: input.size,
                         cancel: &control.cancel,
                         expected: if !input.directory
-                            && (format == Format::Iso || matches!(tree.tree, Inputs::Conversion(_)))
+                            && (matches!(format, Format::Iso | Format::Udf)
+                                || matches!(tree.tree, Inputs::Conversion(_)))
                         {
                             Some(
                                 tree.open(input_index)

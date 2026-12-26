@@ -1,5 +1,5 @@
 <a name="xdzip-iso9660-and-joliet-creation"></a>
-# ISO9660 및 Joliet 이미지 만들기
+# 데이터 이미지 (ISO / UDF)
 
 [English](../../engineering/iso-creation.md) | [简体中文](../../zh-CN/engineering/iso-creation.md) | [繁體中文](../../zh-TW/engineering/iso-creation.md) | [日本語](../../ja-JP/engineering/iso-creation.md) | 한국어 | [Français](../../fr-FR/engineering/iso-creation.md) | [Deutsch](../../de-DE/engineering/iso-creation.md) | [Español](../../es-ES/engineering/iso-creation.md) | [Português (Brasil)](../../pt-BR/engineering/iso-creation.md) | [Русский](../../ru-RU/engineering/iso-creation.md)
 
@@ -11,4 +11,10 @@
 
 최종 저장 전에 완성된 이미지를 다시 열고, 열거 순서와 관계없이 디코딩한 Joliet 이름으로 레코드를 대응시키고, 디코딩된 파일 바이트를 고정된 원본과 비교합니다. 임의 ISO 이미지의 구조 검사는 이 비교와 별개입니다. ISO는 일반 파일의 체크섬을 제공하지 않습니다. 독립 읽기 모듈은 기본 별칭, 정확한 Joliet 이름 및 파일 바이트를 모두 확인해야 합니다.
 
-UDF, Rock Ridge 쓰기, El Torito 및 부팅 이미지, 압축, 암호, 다중 볼륨 및 기존 이미지 수정은 지원하지 않습니다. CLI와 데스크톱은 동일한 생성 레지스트리와 작업 경로를 사용합니다.
+## UDF 1.02
+
+UDF 1.02 단일 볼륨 데이터 이미지입니다. 파일은 4 GiB 미만, 이름은 UCS-2 127자 및 UTF-8 255바이트 이내입니다. 부팅 이미지는 지원하지 않습니다. UDF는 물리 파티션 하나, 2048바이트 섹터 및 OSTA 압축 유니코드를 사용합니다. 일반 파일과 폴더만 허용하며 루트 포함 최대 8단계, 이미지 크기 최대 20 GiB입니다. 수준 0으로 고정되며 압축, 암호화 및 분할을 지원하지 않습니다.
+
+## ISO9660 / Joliet
+
+XDZip ISO9660/Joliet 데이터 구조와 일치하는 ISO만 편집할 수 있습니다. 그 외 ISO와 기존 UDF는 읽기 전용입니다. 편집 전에 두 이름 공간, 경로 테이블, 시간 및 패딩을 재구성해 비교합니다. 부팅 정보, Rock Ridge, 하이브리드 구조, 추가 데이터 등 차이가 있으면 다시 쓰지 않습니다. 기본 ASCII 별칭은 다시 생성됩니다. 교체 전에 임시 이미지를 다시 열어 이름과 파일 바이트를 원본과 비교합니다. 취소하거나 검증에 실패하면 원본을 유지합니다.

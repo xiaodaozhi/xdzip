@@ -47,7 +47,7 @@ Microsoft Store는 GitHub와 독립적으로 해당 버전을 게시하고 업�
 
 - **내용 미리보기.** 속성 카드가 표시된 상태에서 파일 하나를 선택하면 지원하는 일반 텍스트, 래스터 이미지 또는 정적 SVG를 자동으로 미리 볼 수 있습니다. macOS는 HEIC와 HEIF도 지원합니다. 내용을 모두 읽고 형식에서 제공하는 검증을 마친 뒤 미리보기를 표시합니다. 도중에 취소할 수 있습니다. 형식, 크기, 디코딩 한도는 [미리보기](docs/ko-KR/engineering/content-preview.md)를 참조하세요.
 - **압축 풀기와 열기.** 대상 및 이름 충돌 처리 규칙을 선택하고, 진행 상황을 확인하며, 필요한 경우 취소를 요청할 수 있습니다. 지원되는 텍스트와 이미지는 기본적으로 내장 창에서 열립니다. 설정에서 유형별로 열기 방식을 선택할 수 있습니다. 연결된 앱은 검증된 임시 복사본을 엽니다.
-- **만들기와 수정.** ZIP, TAR, TAR.GZ, GZIP, BZip2, TAR.BZ2, Brotli, TAR.BR, XZ, TAR.XZ, LZ4, TAR.LZ4, Zstandard, TAR.ZST, LZH, 7z 압축 파일과 ISO9660/Joliet 데이터 이미지를 만들 수 있습니다. Windows x64에서는 ZIP 자동 압축 풀기 파일도 만들 수 있습니다. 조건을 충족하는 일반 단일 파일 압축 파일에서 항목을 추가하거나 교체하고, 이동하거나 이름을 바꾸고 삭제할 수 있습니다. 목록에서 파일을 끌어내거나, 파일을 목록으로 끌어다 놓은 뒤 추가를 확인할 수 있습니다. 형식과 한도는 아래 표를 참조하세요.
+- **만들기와 수정.** ZIP, TAR, TAR.GZ, GZIP, BZip2, TAR.BZ2, Brotli, TAR.BR, XZ, TAR.XZ, LZ4, TAR.LZ4, Zstandard, TAR.ZST, LZH, 7z 압축 파일과 UDF 1.02 / ISO9660/Joliet 데이터 이미지를 만들 수 있습니다. Windows x64에서는 ZIP 자동 압축 풀기 파일도 만들 수 있습니다. 조건을 충족하는 일반 단일 파일 압축 파일에서 항목을 추가하거나 교체하고, 이동하거나 이름을 바꾸고 삭제할 수 있습니다. 목록에서 파일을 끌어내거나, 파일을 목록으로 끌어다 놓은 뒤 추가를 확인할 수 있습니다. 형식과 한도는 아래 표를 참조하세요.
 - **검사.** 파일을 쓰지 않고 전체 압축 파일을 백그라운드에서 검사합니다. 검사 항목은 형식에 따라 다릅니다. TAR, ISO, UDF, Compound File (MSI) 등은 파일별 내용 체크섬 없이 구조와 읽기 가능 여부를 확인합니다. [압축 파일 무결성 검사](docs/ko-KR/engineering/archive-checking.md)를 참조하세요.
 - **여러 압축 파일.** 기본적으로 새 탭에서 열리며 새 창에서 열리도록 설정할 수도 있습니다. 한 로그인 세션은 앱 프로세스와 트레이를 공유합니다. 탐색 화면을 닫은 뒤에도 작업 목록에서 백그라운드 작업을 확인할 수 있습니다.
 - **파일 관리자에서 실행.** Windows 11 설치 버전에서는 **더 많은 옵션 표시**에서 클래식 메뉴를 사용하세요. Store 버전은 최신 메뉴에도 표시될 수 있습니다. Ubuntu에서는 확장을 설치한 파일 앱(Nautilus)을 사용하세요. macOS에서는 시스템 설정에서 Finder 확장을 켜거나 등록된 Finder 서비스를 사용하세요. [파일 관리자에서 압축 풀기](docs/ko-KR/user-guide/extract.md#xdzip-from-the-file-manager)를 참조하세요.
@@ -91,8 +91,8 @@ Microsoft Store는 GitHub와 독립적으로 해당 버전을 게시하고 업�
 | UU/UUE, XXE | 기존 길이 표기 줄과 허용된 begin-base64 봉투, 여러 멤버 포함 | 지원하지 않음 | 지원하지 않음 |
 | RAR | 이전 형식, RAR5 및 RAR 7 형식 확장. 암호와 솔리드 및 분할 압축 파일 포함 | 지원하지 않음 | 지원하지 않음 |
 | CAB | Store, MSZip, Quantum, LZX 및 같은 폴더에 있는 볼륨 | 지원하지 않음 | 지원하지 않음 |
-| ISO | ISO9660, Joliet 및 Rock Ridge | ISO9660 + Joliet 데이터 이미지 | 지원하지 않음 |
-| UDF | UDF | 지원하지 않음 | 지원하지 않음 |
+| ISO | ISO9660, Joliet 및 Rock Ridge | ISO9660 + Joliet 데이터 이미지 | [XDZip ISO9660/Joliet](docs/ko-KR/engineering/iso-creation.md) |
+| UDF | UDF | UDF 1.02 | 지원하지 않음 |
 | ZIP SFX | 검증 가능한 ZIP 자동 압축 풀기 파일 | Windows x64, Store/Deflate, `.sfx.exe` | 지원하지 않음 |
 
 - ZIP 읽기는 기존 ZipCrypto와 WinZip AES-128/192/256을 지원합니다. 파일 내용이 암호화되며 파일 이름은 그대로 보입니다. `.zip.001`, PKZIP의 `.z01` 및 관련 이름 규칙으로 된 분할 압축 파일을 읽을 수 있습니다. 만들 때는 번호를 붙인 볼륨을 사용합니다. [암호가 있는 파일 풀기](docs/ko-KR/engineering/password-extraction.md) 및 [분할 압축 파일 열기](docs/ko-KR/engineering/archive-opening.md)를 참조하세요.
@@ -100,7 +100,7 @@ Microsoft Store는 GitHub와 독립적으로 해당 버전을 게시하고 업�
 - 독립 LZMA Alone 및 Lzip v1은 읽기 전용입니다. LZMA에는 콘텐츠 체크섬이 없으므로 구조, 크기 및 읽기 가능 여부를 검사합니다. 확장자, 항목, 메모리 제한 및 허용 범위는 [단일 파일 스트림 규칙](docs/ko-KR/engineering/single-file-streams.md)을 참조하세요.
 - XZ는 스트림에 선언된 콘텐츠 검사를 수행합니다. None을 선언한 스트림에서는 구조와 읽기 가능 여부를 확인합니다. ZIPX는 표에 나온 ZIP 방식을 읽습니다. 여기에는 무손실 WAV용 WavPack과 모델을 재시작하거나 가지치기하는 PPMd I가 포함됩니다. ZIP/ZIPX 수정 시 유지하는 항목의 압축 데이터와 방식을 보존하고 새 항목에는 Deflate를 사용합니다.
 - 7z를 수정할 때는 유지할 파일과 추가할 파일을 새 압축 파일에 순차적으로 씁니다. 파일당 8 GiB, 작업당 20 GiB까지 처리할 수 있습니다. 같은 암호를 사용하는 지원 대상 AES-256 ZIP(AE-2)과 7z는 편집해도 보호 설정이 유지됩니다. 분할 압축 파일은 읽기 전용입니다. [압축 파일 수정](docs/ko-KR/engineering/archive-transfers.md)을 참조하세요.
-- RAR, CAB, UDF는 읽기 전용입니다. [ISO 만들기](docs/ko-KR/engineering/iso-creation.md)는 일반 파일 및 폴더, 단일 볼륨, 4 GiB 미만의 파일, 구성 요소마다 최대 64 UCS-2 문자인 Joliet 이름을 지원합니다. 부팅 이미지, UDF 또는 Rock Ridge 쓰기 및 이미지 업데이트는 지원하지 않습니다. 이미지를 읽을 때 마운트하거나 실행하지 않습니다. [RAR 규칙](docs/ko-KR/engineering/rar-format-sources.md)과 [형식 백엔드 규칙](docs/ko-KR/engineering/native-codecs.md)을 참조하세요.
+- RAR / CAB는 읽기 전용입니다. [ISO 만들기](docs/ko-KR/engineering/iso-creation.md)는 일반 파일 및 폴더, 단일 볼륨, 4 GiB 미만의 파일, 구성 요소마다 최대 64 UCS-2 문자인 Joliet 이름을 지원합니다. XDZip ISO9660/Joliet 데이터 구조와 일치하는 ISO만 편집할 수 있습니다. 그 외 ISO와 기존 UDF는 읽기 전용입니다. 이미지를 읽을 때 마운트하거나 실행하지 않습니다. [RAR 규칙](docs/ko-KR/engineering/rar-format-sources.md)과 [형식 백엔드 규칙](docs/ko-KR/engineering/native-codecs.md)을 참조하세요.
 - [자체 SFX 만들기](docs/ko-KR/engineering/sfx-creation.md)는 Qt나 설치된 xdzip이 없어도 동작하는 Windows x64용 ZIP 압축 해제 프로그램을 만듭니다. 대상 선택, 충돌 처리 및 취소를 지원하며, 푼 파일을 실행하지 않습니다. 암호, 분할 볼륨, 자동 시작 명령은 지원하지 않습니다. 일반 `.exe`는 파일 연결 대상에서 제외됩니다.
 - DEB는 `members/`, `control/`, `data/`를 내보내기 보기로 제공하며, 모두 풀면 원시 멤버와 풀린 내용이 함께 나옵니다. 패키지를 설치하거나 스크립트를 실행하지 않습니다. 제어 데이터는 무압축, GZIP, XZ, Zstandard를 지원하고 데이터는 BZip2와 LZMA도 지원합니다. 검사는 컨테이너의 읽기 가능 여부와 선언된 검사 항목을 확인하며 패키지를 인증하지 않습니다. [DEB 규칙](docs/ko-KR/engineering/deb-containers.md)을 참조하세요.
 - Z와 TAR.Z는 체크섬 없이 구조 및 읽기 가능 여부를 검사합니다. 독립 Z 생성 및 손상된 이전 스트림 복구는 지원하지 않습니다. [Unix compress 규칙](docs/ko-KR/engineering/compress-streams.md)을 참조하세요.

@@ -35,9 +35,10 @@ impl Fixture {
                 "tar" => 0,
                 "7z" => 32,
                 "lzh" => 259,
+                "iso" => 260,
                 _ => 8,
             },
-            level: 6,
+            level: if extension == "iso" { 0 } else { 6 },
             conflict: ConflictPolicy::Ask,
             sha256_manifest: false,
             volume_bytes: 0,
@@ -106,7 +107,7 @@ fn replace_text_preserves_the_entry_name_and_verifies_the_new_bytes() {
 #[test]
 #[ignore = "requires built isolated codec worker"]
 fn native_text_replacement_verifies_the_new_bytes() {
-    exercise_text_replacement(&["7z", "lzh"]);
+    exercise_text_replacement(&["7z", "lzh", "iso"]);
 }
 
 fn exercise_text_replacement(extensions: &[&str]) {
@@ -1685,8 +1686,14 @@ fn extended_archive(
                 inputs: vec![host.to_string_lossy().into_owned()],
                 target: fixture.0.to_string_lossy().into_owned(),
                 name: name.into(),
-                method: if filter == Filter::Identity { 259 } else { 0 },
-                level: 6,
+                method: if name.ends_with(".iso") {
+                    260
+                } else if filter == Filter::Identity {
+                    259
+                } else {
+                    0
+                },
+                level: if name.ends_with(".iso") { 0 } else { 6 },
                 conflict: ConflictPolicy::Ask,
                 sha256_manifest: false,
                 volume_bytes: 0,
@@ -1744,6 +1751,7 @@ fn extended_formats_rename_move_add_and_delete_transactionally() {
         ("edit.tar.br", Format::TarBrotli, Filter::Brotli),
         ("edit.lzh", Format::Lha, Filter::Identity),
         ("edit.lha", Format::Lha, Filter::Identity),
+        ("edit.iso", Format::Iso, Filter::Identity),
     ] {
         let fixture = Fixture::new();
         let path = extended_archive(&fixture, name, filter);
