@@ -102,6 +102,7 @@
       "reason": "明确标识的组件开发预览，不是产品操作窗口"
     },
     "CreateWindow": {
+      "volume_policy": "合卷与重新分卷复用来源、文件名、目标路径及分卷选择，隐藏重新编码选项。宽度与共享底栏沿用创建窗口，按正文高度收紧，超过原有高度上限时滚动。",
       "image_policy": "UDF 和 ISO 复用创建窗口及格式选择器，使用单一存储级别和独立的格式限制说明。",
       "format_policy": "ZIP 的 Zstandard 选项与新增单文件和 TAR 格式复用原格式下拉框、级别控件及预设，保持原窗口尺寸与高保真入口。",
       "checksum_policy": "创建选项在滚动正文中使用共享复选控件，确认后随压缩文件生成 SHA-256 清单。",
@@ -139,6 +140,7 @@
       "header_body_policy": "Header-to-body gap is 0 logical units; paragraph/card spacing stays inside the body group."
     },
     "TaskWindow": {
+      "volume_policy": "合卷与重新分卷沿用任务进度、结果、单行路径和共享底栏，单独显示操作名称。",
       "geometry_policy": "在等待、进度和结果之间切换时，即使外框尺寸相同也重新居中。进度数值和当前文件刷新保持位置。地址行按共用文字和图标中心对齐，进度、指标和路径字号在密度取整后缩放。",
       "read_only_path_policy": "沿用操作窗口的只读路径单行规则和现有尺寸。",
       "queue_policy": "等待时沿用任务窗口标题和路径卡片，在进度区域显示队列位置、等待原因及共享上移和下移操作，取消沿用固定底栏。执行时按阶段在底栏提供暂停和继续，保留同一进度卡片与多字号换行。",

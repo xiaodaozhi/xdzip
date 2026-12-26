@@ -1,11 +1,13 @@
 //! Whole-archive creation: input capabilities, streaming codec, validation and one commit.
 use crate::extraction::{self, ConflictPolicy, Control, Prompt, Snapshot, Status, conversion};
 use crate::formats::{codec, creation_format};
+mod volumes;
 use sha2::{Digest, Sha256};
 use std::cell::Cell;
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::time::{Instant, UNIX_EPOCH};
+pub use volumes::VolumeOutput;
 use xdzip_codec_api::Format;
 use xdzip_codec_api::encode::CreationCodec;
 use xdzip_codec_api::{
@@ -709,8 +711,13 @@ pub(crate) fn run_with_input(
         tree.validate(&stopped)?;
         if job.options.volume_bytes != 0 {
             publish_volumes(
-                &job,
-                &tree,
+                VolumePlan {
+                    name: &job.options.name,
+                    limit: job.options.volume_bytes,
+                    conflict: job.options.conflict,
+                    manifest: job.options.sha256_manifest,
+                    input: VolumeInput::Created(&tree),
+                },
                 &root,
                 w,
                 &mut stage,
@@ -872,11 +879,22 @@ fn volume_paths(name: &str, count: usize) -> Result<Vec<PortablePath>, &'static 
         .collect()
 }
 
+enum VolumeInput<'a> {
+    Created(&'a Sources),
+    Checked(&'a crate::source::Source),
+}
+struct VolumePlan<'a> {
+    name: &'a str,
+    limit: u64,
+    conflict: ConflictPolicy,
+    manifest: bool,
+    input: VolumeInput<'a>,
+}
+
 // This private helper receives the same transaction context as single-file publication.
 #[allow(clippy::too_many_arguments)]
 fn publish_volumes(
-    job: &Job,
-    tree: &Sources,
+    plan: VolumePlan,
     root: &Grant,
     workspace: &mut xdzip_io::Workspace,
     stage: &mut Stage,
@@ -886,12 +904,12 @@ fn publish_volumes(
     control: &Control,
     publish: &mut dyn FnMut(Snapshot),
 ) -> Result<(), &'static str> {
-    let limit = job.options.volume_bytes;
+    let limit = plan.limit;
     let count = archive_bytes.div_ceil(limit);
     if count == 0 || count > 1024 {
         return Err("resource_limit");
     }
-    let mut group = job.options.name.clone();
+    let mut group = plan.name.to_owned();
     let mut occupied = std::collections::BTreeMap::new();
     for (index, name) in root.names().map_err(OutputError::code)?.enumerate() {
         control.cancel.check().map_err(|_| "cancelled")?;
@@ -904,7 +922,7 @@ fn publish_volumes(
         }
     }
     if let Some(member) = occupied.get(&group.to_ascii_lowercase()) {
-        let policy = if job.options.conflict == ConflictPolicy::Ask {
+        let policy = if plan.conflict == ConflictPolicy::Ask {
             let name = member.to_str().ok_or("unsafe_name")?;
             let path = PortablePath::parse(name).ok_or("unsafe_name")?;
             let existing = root
@@ -925,13 +943,13 @@ fn publish_volumes(
             emit(stats, start, publish);
             control.wait()?.0
         } else {
-            job.options.conflict
+            plan.conflict
         };
         stats.prompt = None;
         match policy {
             ConflictPolicy::Skip => return skipped_output(stats, control),
             ConflictPolicy::Rename => {
-                let (stem, ext) = job.options.name.rsplit_once('.').ok_or("unsafe_name")?;
+                let (stem, ext) = plan.name.rsplit_once('.').ok_or("unsafe_name")?;
                 group = (2..=10_000)
                     .map(|suffix| format!("{stem} ({suffix}).{ext}"))
                     .find(|candidate| !occupied.contains_key(&candidate.to_ascii_lowercase()))
@@ -950,8 +968,13 @@ fn publish_volumes(
     let mut parts = Vec::with_capacity(count as usize);
     let mut remaining = archive_bytes;
     let mut buffer = [0u8; 64 * 1024];
+    #[cfg(windows)]
+    let origin = match plan.input {
+        VolumeInput::Checked(source) => source.origin_zone().map_err(|_| "source_changed")?,
+        VolumeInput::Created(_) => None,
+    };
     for path in &paths {
-        let mut hash = job.options.sha256_manifest.then(Sha256::new);
+        let mut hash = plan.manifest.then(Sha256::new);
         control.cancel.check().map_err(|_| "cancelled")?;
         let mut part = workspace.stage().map_err(OutputError::code)?;
         let mut bytes = remaining.min(limit);
@@ -969,6 +992,10 @@ fn publish_volumes(
                 .map_err(|e| xdzip_io_failure(e).code())?;
             bytes -= amount as u64;
         }
+        #[cfg(windows)]
+        if let Some(zone) = origin {
+            part.preserve_origin(zone).map_err(OutputError::code)?;
+        }
         // Close each file after sync so 1024 parts do not require 1024 open files.
         part.finish().map_err(OutputError::code)?;
         parts.push(part);
@@ -985,7 +1012,7 @@ fn publish_volumes(
         return Err("integrity_error");
     }
     drop(reader);
-    if job.options.sha256_manifest {
+    if plan.manifest {
         if count >= 1024 {
             return Err("resource_limit");
         }
@@ -993,7 +1020,10 @@ fn publish_volumes(
         parts.push(stage);
         paths.push(name);
     }
-    tree.validate(&|| control.cancel.check().is_err())?;
+    match plan.input {
+        VolumeInput::Created(tree) => tree.validate(&|| control.cancel.check().is_err())?,
+        VolumeInput::Checked(source) => source.validate().map_err(|_| "source_changed")?,
+    }
     stats.target = root
         .display_path()
         .join(paths[0].display())
@@ -1041,7 +1071,9 @@ fn publish_volumes(
             "",
         );
     }
-    stats.created_directories = tree.entries().iter().filter(|e| e.directory).count() as u64;
+    if let VolumeInput::Created(tree) = plan.input {
+        stats.created_directories = tree.entries().iter().filter(|e| e.directory).count() as u64;
+    }
     control.mark_terminal();
     Ok(())
 }

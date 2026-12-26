@@ -125,7 +125,8 @@ impl Response {
             let mut stderr = io::stderr().lock();
             let printed = if self.error_code.is_empty()
                 || (self.command == "hash" && self.error_code == "checksum_mismatch")
-                || (self.command == "convert" && self.data["results"].is_array())
+                || ((self.command == "convert" || self.command == "volumes")
+                    && self.data["results"].is_array())
             {
                 writeln!(stderr, "{}", self.text)
             } else {

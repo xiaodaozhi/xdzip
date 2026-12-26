@@ -12,13 +12,14 @@ OperationWindow {
     signal submitting()
     property alias inputs: inputPanel.inputs
     property var conversionSources: []
+    property bool volumes: false
     readonly property bool converting: conversionSources.length > 0
     readonly property bool batch: conversionSources.length > 1
     readonly property bool selection: converting && !conversionSources[0].intent.all
     readonly property bool sourcesReady: converting && conversionSources.every(item =>
         item.reader && item.reader.ready && item.reader.sessionId === item.intent.session &&
         !item.reader.busy && !item.reader.taskStarting)
-    readonly property string conversionTitle: batch ? qsTrId("convert.tabs") :
+    readonly property string conversionTitle: volumes ? qsTrId("volumes.title") : batch ? qsTrId("convert.tabs") :
         selection ? qsTrId("convert.selection") : qsTrId("convert.archive")
 
     function convertedName(title: string): string {
@@ -26,9 +27,25 @@ OperationWindow {
         const base = stem !== title ? stem : title.lastIndexOf(".") > 0 ? title.slice(0, title.lastIndexOf(".")) : title;
         return (base || "archive") + formatExtension;
     }
+    function configureVolumes() {
+        if (visible || !controller.volumeName.length) return;
+        configureConversion([controller], true);
+        if (!converting || !visible) return;
+        volumes = true;
+        formatGroup.currentIndex = formatIndex(controller.volumeName.toLowerCase().endsWith(".7z") ? "7z" : "zip");
+        fileName.text = controller.volumeName;
+        volume.currentIndex = 0;
+    }
     function configureConversion(readers: var, all: bool) {
         if (visible) { present(); return; }
-        const sources = readers.map(reader => ({ reader, intent: reader.conversionSource(all) }));
+        const groups = new Set();
+        const sources = readers.map(reader => ({ reader, intent: reader.conversionSource(all) })).filter(item => {
+            const key = item.intent.sourceGroup;
+            if (!key) return true;
+            if (groups.has(key)) return false;
+            groups.add(key);
+            return true;
+        });
         if (!sources.length || sources.some(item => !item.intent.session)) {
             controller.reportConversionUnavailable();
             return;
@@ -36,8 +53,9 @@ OperationWindow {
         const current = sources.find(item => item.reader === controller);
         configureTarget(current ? current.intent.folder : controller.defaultTargetDirectory());
         conversionSources = sources;
-        formatGroup.currentIndex = formatIndex(controller.title.toLowerCase().endsWith(".zip") ? "7z" : "zip");
-        fileName.text = convertedName(controller.title);
+        const title = current ? current.intent.title : sources[0].intent.title;
+        formatGroup.currentIndex = formatIndex(title.toLowerCase().endsWith(".zip") ? "7z" : "zip");
+        fileName.text = convertedName(title);
     }
     function submitArchive(method: int) {
         const secret = supportsPasswordAndVolumes && usePassword.checked ? password.text : "";
@@ -50,7 +68,7 @@ OperationWindow {
         } else {
             const identity = controller.creationTargetCheck.identity;
             for (const item of conversionSources) {
-                const intent = Object.assign({}, item.intent, { batch: batch, identity: identity });
+                const intent = Object.assign({}, item.intent, { batch: batch, identity: identity, volumes: volumes });
                 const name = batch ? convertedName(intent.title) : fileName.text.trim();
                 item.reader.startCreation([], params.folder, name, method, params.level, params.bytes,
                     secret, params.solid, params.headers, "", intent);
@@ -73,7 +91,8 @@ OperationWindow {
         alignCapHeight: true
     }
     clientWidth: Theme.operationCreateWidth
-    requestedHeight: Math.min(Theme.operationCreateClientHeight, Screen.desktopAvailableHeight - 60)
+    requestedHeight: Math.min(Theme.operationCreateClientHeight, Screen.desktopAvailableHeight - 60,
+        volumes ? Math.ceil(createBody.implicitHeight + createFooter.implicitHeight) : Theme.operationCreateClientHeight)
     title: root.converting ? root.conversionTitle : qsTrId("ui.fe189b616c1d")
     readonly property bool targetReady: Boolean(controller.creationTargetCheck.valid) && controller.creationTargetMatches(target.text)
     readonly property var formatChoices: ArchiveFormats.creationFormats
@@ -205,6 +224,7 @@ OperationWindow {
             present();
             return;
         }
+        volumes = false;
         conversionSources = [];
         controller.clearCreationError();
         controller.invalidateCreationTarget();
@@ -245,13 +265,14 @@ OperationWindow {
             contentWidth: availableWidth
             clip: true
             ColumnLayout {
+                id: createBody
                 width: createScroll.availableWidth
                 spacing: Theme.operationHeaderBodyGap
                 OperationHeader {
                     Layout.fillWidth: true
                     source: Theme.dark ? "qrc:/xdzip/assets/dark/archive-add-large.png" : "qrc:/xdzip/assets/archive-add-large.png"
                     title: root.converting ? root.conversionTitle : qsTrId("ui.fe189b616c1d")
-                    subtitle: root.converting ? qsTrId("convert.subtitle") : qsTrId("ui.24d107333a04")
+                    subtitle: root.volumes ? qsTrId("volumes.subtitle") : root.converting ? qsTrId("convert.subtitle") : qsTrId("ui.24d107333a04")
                 }
                 ColumnLayout {
                     objectName: "operationHeaderBody"
@@ -302,7 +323,7 @@ OperationWindow {
                                 wrapMode: Text.Wrap
                                 color: Theme.textSecondary
                                 font.pixelSize: Theme.operationCreateNoteSize
-                                text: qsTrId("convert.notice")
+                                text: root.volumes ? qsTrId("volumes.notice") : qsTrId("convert.notice")
                             }
                         }
                     }
@@ -410,7 +431,7 @@ OperationWindow {
                                 OperationFieldLabel {
                                     objectName: "createOptionsHeading"
                                     alignCapHeight: true
-                                    text: qsTrId("ui.28c4470de92d")
+                                    text: root.volumes ? qsTrId("volumes.size") : qsTrId("ui.28c4470de92d")
                                     font.pixelSize: Theme.operationCreateBodySize
                                     font.bold: true
                                     color: Theme.text
@@ -486,16 +507,18 @@ OperationWindow {
                             GridLayout {
                                 id: optionsGrid
                                 Layout.fillWidth: true
-                                columns: 2
+                                columns: root.volumes ? 1 : 2
                                 columnSpacing: 12
                                 rowSpacing: 8
                                 OptionLabel {
                                     objectName: "createFormatLabel"
+                                    visible: !root.volumes
                                     text: qsTrId("ui.5e30948d6a8b")
                                 }
                                 OptionSelect {
                                     id: formatGroup
                                     objectName: "createFormat"
+                                    visible: !root.volumes
                                     Layout.fillWidth: true
                                     Layout.minimumWidth: root.minimumFormatWidth
                                     implicitHeight: Math.max(Theme.operationCreateFieldHeight, managePresets.implicitHeight,
@@ -518,12 +541,14 @@ OperationWindow {
                                 }
                                 OptionLabel {
                                     objectName: "createLevelLabel"
+                                    visible: !root.volumes
                                     text: qsTrId("ui.e7e4273dd4c8")
                                 }
                                 OptionSelect {
                                     id: level
                                     enabled: root.formatId !== "tar" && root.selectedFormat.levels.length > 1
                                     objectName: "createLevel"
+                                    visible: !root.volumes
                                     Layout.fillWidth: true
                                     implicitHeight: formatGroup.implicitHeight
                                     currentIndex: 2
@@ -531,6 +556,7 @@ OperationWindow {
                                 }
                                 OptionLabel {
                                     objectName: "createVolumeLabel"
+                                    visible: !root.volumes
                                     text: qsTrId("ui.5473b9b24a75")
                                 }
                                 RowLayout {
@@ -540,9 +566,10 @@ OperationWindow {
                                         id: volume
                                         enabled: root.supportsPasswordAndVolumes
                                         objectName: "createVolume"
+                                        Accessible.name: root.volumes ? qsTrId("volumes.size") : qsTrId("ui.5473b9b24a75")
                                         Layout.fillWidth: true
                                         implicitHeight: formatGroup.implicitHeight
-                                        model: [qsTrId("ui.13fa566b385e"), "3MB", "4MB", "5MB", "10MB", "20MB", "25MB (Gmail)", "100MB", "300MB", "650MB (CD)", "700MB (CD)", "4GB (FAT32)", "4.7GB (DVE)", qsTrId("ui.4eafa9e925b3")]
+                                        model: [root.volumes ? qsTrId("volumes.join") : qsTrId("ui.13fa566b385e"), "3MB", "4MB", "5MB", "10MB", "20MB", "25MB (Gmail)", "100MB", "300MB", "650MB (CD)", "700MB (CD)", "4GB (FAT32)", "4.7GB (DVE)", qsTrId("ui.4eafa9e925b3")]
                                         editable: currentIndex === 13
                                         numericOnly: true
                                         // ComboBox copies the custom option label after the index changes.
@@ -605,6 +632,7 @@ OperationWindow {
                             Text {
                                 Layout.fillWidth: true
                                 objectName: "createProfileNote"
+                                visible: !root.volumes
                                 wrapMode: Text.Wrap
                                 text: root.formatId === "zip-sfx" ? qsTrId("create.sfxProfile") : root.formatId === "udf" ? qsTrId("create.udfProfile") : root.formatId === "iso" ? qsTrId("create.isoProfile") : root.formatId === "tar" ? qsTrId("ui.a823dd053540") : root.formatId === "tar-gzip" ? qsTrId("ui.8de83aec57d2") : root.selectedFormat.container === "single-file" ? qsTrId("create.singleFileStream").arg(root.selectedFormat.label) : root.formatId === "zip-zstd" ? qsTrId("create.zipZstd") : root.compressedOnly ? qsTrId("create.compressionMethod").arg(root.selectedFormat.methods[0].toUpperCase()) : volume.currentIndex === 13 && root.volumeBytes < 0 ? qsTrId("ui.58e4aeca8ddc") : volume.currentIndex > 0 ? (root.sevenZip ? qsTrId("create.sevenZipVolumes") : qsTrId("ui.17f715707e84")) : root.sevenZip ? qsTrId("create.sevenZipMethod") : qsTrId("ui.13e4af7e4901")
                                 font.pixelSize: Theme.operationCreateNoteSize
@@ -624,6 +652,7 @@ OperationWindow {
                                 id: usePassword
                                 enabled: root.supportsPasswordAndVolumes
                                 objectName: "createUsePassword"
+                                visible: !root.volumes
                                 text: qsTrId("ui.7673702e6ff6")
                                 density: root.density
                                 onCheckedChanged: if (!checked) { password.text = ""; encryptHeader.checked = false; }
@@ -631,6 +660,7 @@ OperationWindow {
                             OperationField {
                                 id: password
                                 objectName: "createPassword"
+                                visible: !root.volumes
                                 property string xdzipAccessiblePasswordLabel: qsTrId("ui.96d162db488e")
                                 Layout.fillWidth: true
                                 enabled: usePassword.checked
@@ -642,6 +672,7 @@ OperationWindow {
                             }
                             Text {
                                 Layout.fillWidth: true
+                                visible: !root.volumes
                                 text: !root.supportsPasswordAndVolumes ? qsTrId("ui.f0af11af0bbb") : !root.passwordValid ? qsTrId("ui.cbf703a10c7b") : root.sevenZip ? qsTrId("create.sevenZipEncryption") : qsTrId("ui.511f8696a4f3")
                                 wrapMode: Text.Wrap
                                 font.pixelSize: Theme.operationCreateNoteSize
@@ -651,7 +682,7 @@ OperationWindow {
                                 Layout.maximumWidth: optionsContent.width
                                 id: encryptHeader
                                 objectName: "createEncryptHeader"
-                                visible: root.sevenZip
+                                visible: root.sevenZip && !root.volumes
                                 enabled: root.sevenZip && usePassword.checked
                                 text: qsTrId("create.encryptHeader")
                                 density: root.density
@@ -660,7 +691,7 @@ OperationWindow {
                                 Layout.maximumWidth: optionsContent.width
                                 id: solid
                                 objectName: "createSolid"
-                                visible: root.sevenZip
+                                visible: root.sevenZip && !root.volumes
                                 text: qsTrId("create.solid")
                                 density: root.density
                             }
@@ -680,6 +711,7 @@ OperationWindow {
             }
         }
         OperationFooter {
+            id: createFooter
             Layout.fillWidth: true
             contentInset: Theme.operationCreateContentInset
             verticalInset: 10
@@ -691,7 +723,7 @@ OperationWindow {
             }
             OperationFooterButton {
                 objectName: "startCreate"
-                text: root.converting ? qsTrId("convert.start") : qsTrId("ui.e185d04bcc5f")
+                text: root.volumes ? (root.volumeBytes === 0 ? qsTrId("volumes.join") : qsTrId("volumes.split")) : root.converting ? qsTrId("convert.start") : qsTrId("ui.e185d04bcc5f")
                 primary: true
                 enabled: root.inputsValid && root.validName && root.targetReady && root.optionsValid && !root.controller.busy
                 onClicked: {

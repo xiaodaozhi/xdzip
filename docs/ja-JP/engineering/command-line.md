@@ -14,6 +14,8 @@ CLI は独立した Rust ホストで、同じ `xdzip-runtime` を通して形�
 xdzip --help
 xdzip version
 xdzip list archive.zip --json
+xdzip volumes data.zip.002 -C output
+xdzip volumes data.7z.001 -C output --volume-size 10MiB
 xdzip recover damaged.zip --json
 xdzip recover damaged.zip -C output --json
 xdzip analyze archive.zip --json
@@ -176,3 +178,5 @@ xdzip create backup.zip docs --sha256
 `summary` — `verified`, `unverified`, `failed`, `exported`, `write_failed`.
 
 [ZIP の復元](zip-safe-extraction.md)
+
+`volumes` は既定で結合します。`--volume-size` で分割サイズを指定します。上限は 1024 巻、合計 24 GiB です。`-C` で既存フォルダーを指定し、`--source-password-stdin` でパスワードを読み取ります。同名の場合は別名で保存します。一括変換と `volumes` は同じ組を一度だけ処理します。

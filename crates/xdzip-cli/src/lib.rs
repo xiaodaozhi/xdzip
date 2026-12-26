@@ -254,14 +254,32 @@ fn output_options(
 }
 
 fn convert(
+    command: &str,
     matches: &ArgMatches,
     interactive: bool,
     chinese: bool,
     first: PathBuf,
 ) -> Result<Response> {
+    let volumes = command == "volumes";
     let rest = strings(matches, "paths");
     let mut pairs = Vec::new();
-    if let Some(ext) = matches.get_one::<String>("to") {
+    if volumes {
+        if rest.len() >= 1024 {
+            return Err(Failure::usage("invalid_options"));
+        }
+        let dest = matches
+            .get_one::<String>("directory")
+            .map(absolute)
+            .transpose()?;
+        for source in std::iter::once(Ok(first)).chain(rest.into_iter().map(absolute)) {
+            let source = source?;
+            let parent = dest
+                .as_deref()
+                .or_else(|| source.parent())
+                .ok_or("invalid_archive_name")?;
+            pairs.push((source.clone(), parent.to_owned()));
+        }
+    } else if let Some(ext) = matches.get_one::<String>("to") {
         let ext = ext.trim_start_matches('.');
         if ext.is_empty()
             || !ext.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'.')
@@ -288,13 +306,22 @@ fn convert(
     } else {
         return Err(Failure::usage("invalid_arguments"));
     }
-    let members = strings(matches, "member");
-    let ids: Vec<u64> = matches
-        .get_many::<u64>("entry-id")
-        .map(|v| v.copied().collect())
-        .unwrap_or_default();
+    let members = if volumes {
+        Vec::new()
+    } else {
+        strings(matches, "member")
+    };
+    let ids: Vec<u64> = if volumes {
+        Vec::new()
+    } else {
+        matches
+            .get_many::<u64>("entry-id")
+            .map(|v| v.copied().collect())
+            .unwrap_or_default()
+    };
     let batch = pairs.len() > 1;
     if batch
+        && !volumes
         && (!members.is_empty()
             || !ids.is_empty()
             || !matches!(
@@ -304,21 +331,30 @@ fn convert(
     {
         return Err(Failure::usage("unsupported_options"));
     }
-    let settings = output_options(&pairs[0].1, matches, interactive, chinese)?;
+    let settings = if volumes {
+        None
+    } else {
+        Some(output_options(&pairs[0].1, matches, interactive, chinese)?)
+    };
+    let volume_bytes = volume(matches.get_one::<String>("volume-size"))?;
+    let mut seen = std::collections::BTreeSet::new();
+    let mut duplicates = 0;
     let source_secret = if matches.get_flag("source-password-stdin") {
         Some(terminal::password(true, interactive, chinese)?)
     } else {
         None
     };
     let mut outputs = Vec::new();
-    let mut result = Response::success("convert", serde_json::json!({}), String::new());
-    let warning = if chinese {
-        "转换仅保留普通文件和目录。注释、权限及时间精度可能丢失，原加密设置不会继承。"
-    } else {
-        "Only regular files and directories are converted. Comments, permissions and timestamp precision may be lost. Source encryption is not inherited."
-    };
-    result.warnings.push("metadata_may_change".into());
-    result.text.push_str(warning);
+    let mut result = Response::success(command, serde_json::json!({}), String::new());
+    if !volumes {
+        let warning = if chinese {
+            "转换仅保留普通文件和目录。注释、权限及时间精度可能丢失，原加密设置不会继承。"
+        } else {
+            "Only regular files and directories are converted. Comments, permissions and timestamp precision may be lost. Source encryption is not inherited."
+        };
+        result.warnings.push("metadata_may_change".into());
+        result.text.push_str(warning);
+    }
     // A newly created output must never turn a missing later argument into an input.
     let available: Vec<_> = pairs
         .iter()
@@ -326,18 +362,15 @@ fn convert(
         .collect();
     let mut completed = 0;
     for ((source, destination), available) in pairs.into_iter().zip(available) {
-        let run = || -> Result<Response> {
+        let mut run = || -> Result<Option<Response>> {
             if !available {
                 return Err("source_io".into());
             }
-            let mut output = settings.clone();
-            output.name = destination
-                .file_name()
-                .and_then(|v| v.to_str())
-                .ok_or("invalid_archive_name")?
-                .to_owned();
-            let parent = destination.parent().ok_or("invalid_archive_name")?;
-            output.target = path_text(parent)?;
+            let parent = if volumes {
+                destination.as_path()
+            } else {
+                destination.parent().ok_or("invalid_archive_name")?
+            };
             let target_identity = Some(
                 xdzip_io::Grant::for_selected_creation(parent)
                     .map_err(xdzip_io::OutputError::code)?
@@ -345,7 +378,7 @@ fn convert(
             );
             let mut runtime = runtime::Runtime::new(interactive, chinese, false)?;
             runtime.secret = source_secret.clone();
-            if let Some(path) = matches.get_one::<PathBuf>("keyfile") {
+            if !volumes && let Some(path) = matches.get_one::<PathBuf>("keyfile") {
                 runtime.pea_keyfile = Some(extraction::PeaKeyfile::open(path)?);
             }
             runtime.open(
@@ -354,6 +387,41 @@ fn convert(
                     .get_one::<String>("filename-encoding")
                     .map(String::as_str),
             )?;
+            if !runtime.source_group.is_empty() && !seen.insert(runtime.source_group.clone()) {
+                return Ok(None);
+            }
+            let Some(mut output) = settings.clone() else {
+                if runtime.volume_name.is_empty() {
+                    return Err("unsupported_feature".into());
+                }
+                let output = xdzip_runtime::creation::VolumeOutput {
+                    target: path_text(parent)?,
+                    name: runtime.volume_name.clone(),
+                    volume_bytes,
+                    target_identity,
+                };
+                return runtime
+                    .task(
+                        command,
+                        Command::Volumes {
+                            session: runtime.session,
+                            output,
+                        },
+                    )
+                    .map(Some);
+            };
+            output.name = destination
+                .file_name()
+                .and_then(|v| v.to_str())
+                .ok_or("invalid_archive_name")?
+                .to_owned();
+            if !runtime.volume_name.is_empty()
+                && let Some(ext) = matches.get_one::<String>("to")
+                && let Some((stem, _)) = runtime.volume_name.rsplit_once('.')
+            {
+                output.name = format!("{stem}.{}", ext.trim_start_matches('.'));
+            }
+            output.target = path_text(parent)?;
             let (selected, _) = runtime.select(members.clone(), ids.clone(), String::new())?;
             let selection = extraction::Options {
                 target: output.target.clone(),
@@ -365,20 +433,26 @@ fn convert(
                 conflict: output.conflict,
                 allow_high_ratio: matches.get_flag("allow-high-ratio"),
             };
-            runtime.task(
-                "convert",
-                Command::Convert {
-                    session: runtime.session,
-                    selection,
-                    output,
-                    target_identity,
-                },
-            )
+            runtime
+                .task(
+                    command,
+                    Command::Convert {
+                        session: runtime.session,
+                        selection,
+                        output,
+                        target_identity,
+                    },
+                )
+                .map(Some)
         };
         let response = match run() {
-            Ok(response) => response,
+            Ok(Some(response)) => response,
+            Ok(None) => {
+                duplicates += 1;
+                continue;
+            }
             Err(e) if !batch => return Err(e),
-            Err(e) => Response::failure("convert", e),
+            Err(e) => Response::failure(command, e),
         };
         result.text.push_str(&format!(
             "\n{}  {}  {}",
@@ -423,6 +497,9 @@ fn convert(
     }
     result.summary =
         serde_json::json!({"succeeded": completed, "failed": outputs.len() - completed});
+    if duplicates > 0 {
+        result.summary["duplicates"] = serde_json::json!(duplicates);
+    }
     result.data = serde_json::json!({"results":outputs});
     Ok(result)
 }
@@ -622,8 +699,8 @@ fn execute(name: &str, matches: &ArgMatches, interactive: bool, chinese: bool) -
         }
         baseline = Some(path_text(&base)?);
     }
-    if name == "convert" {
-        return convert(matches, interactive, chinese, archive);
+    if matches!(name, "convert" | "volumes") {
+        return convert(name, matches, interactive, chinese, archive);
     }
     let password_stdin = matches
         .try_get_one::<bool>("password-stdin")

@@ -17,6 +17,8 @@ pub struct Runtime {
     tasks: VecDeque<Snapshot>,
     pub session: u64,
     pub format: String,
+    pub source_group: String,
+    pub volume_name: String,
     pub interactive: bool,
     pub chinese: bool,
     pub secret: Option<Zeroizing<String>>,
@@ -59,6 +61,8 @@ impl Runtime {
             tasks: VecDeque::new(),
             session: 0,
             format: String::new(),
+            source_group: String::new(),
+            volume_name: String::new(),
             interactive,
             chinese,
             secret: None,
@@ -167,15 +171,24 @@ impl Runtime {
 
     fn opened(&mut self, pages: Vec<Payload>) -> Result<()> {
         for page in pages {
-            if let Payload::Page {
-                session, format, ..
-            }
-            | Payload::CatalogOpened { session, format } = page
-            {
-                self.session = session;
-                self.format = format.label().into();
-                return Ok(());
-            }
+            let (session, format) = match page {
+                Payload::Page {
+                    session,
+                    format,
+                    source_group,
+                    volume_name,
+                    ..
+                } => {
+                    self.source_group = source_group;
+                    self.volume_name = volume_name;
+                    (session, format)
+                }
+                Payload::CatalogOpened { session, format } => (session, format),
+                _ => continue,
+            };
+            self.session = session;
+            self.format = format.label().into();
+            return Ok(());
         }
         Err("invalid_archive".into())
     }

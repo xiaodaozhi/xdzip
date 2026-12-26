@@ -1157,6 +1157,8 @@ Item {
             onAnalysisRequested: analysisWindow.openForCurrentArchive()
             onHashRequested: archive => checksumWindow.openFor(archive, false)
             onArchiveCommentRequested: archiveCommentWindow.openForCurrentArchive()
+            canManageVolumes: reader.ready && reader.volumeName.length > 0
+            onVolumesRequested: createWindow.configureVolumes()
             canConvertBatch: root.sessionManager !== null && root.windowHost.sessionTabs.filter(tab => tab.ready).length > 1
             onConvertRequested: batch => createWindow.configureConversion(
                 batch ? root.sessionManager.conversionControllers(root.windowHost) : [reader], true)

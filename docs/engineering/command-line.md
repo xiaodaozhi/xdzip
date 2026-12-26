@@ -14,6 +14,8 @@ For a successful create or add, `data.output` is the final archive path, includi
 xdzip --help
 xdzip version
 xdzip list archive.zip --json
+xdzip volumes data.zip.002 -C output
+xdzip volumes data.7z.001 -C output --volume-size 10MiB
 xdzip recover damaged.zip --json
 xdzip recover damaged.zip -C output --json
 xdzip analyze archive.zip --json
@@ -176,3 +178,5 @@ Without `-C` the scan is read-only. With `-C`, specify an existing directory. A 
 `summary` — `verified`, `unverified`, `failed`, `exported`, `write_failed`.
 
 [ZIP recovery](zip-safe-extraction.md)
+
+`volumes` joins by default. `--volume-size` writes numbered parts (up to 1,024 parts and 24 GiB total). `-C` selects an existing folder. Use `--source-password-stdin` for a password. Name conflicts get a new name. Batch conversion and `volumes` process each source set once.

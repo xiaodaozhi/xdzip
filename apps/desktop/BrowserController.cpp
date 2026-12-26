@@ -1889,7 +1889,8 @@ QVariantMap BrowserController::conversionSource(bool all) const {
     const auto *row = single >= 0 ? m_model.rowAt(single) : nullptr;
     return {{"session", m_session},
             {"singleFile", row && !row->directory && row->physical},
-            {"title", m_title},
+            {"title", m_volumeName.isEmpty() ? m_title : m_volumeName},
+            {"sourceGroup", m_sourceGroup},
             {"folder", QFileInfo(m_sourcePath).absolutePath()},
             {"all", all},
             {"count", all ? m_archiveTotal : m_model.selectedCount()},
@@ -1941,7 +1942,15 @@ void BrowserController::startCreation(const QStringList &inputs, const QString &
             emit extractionChanged();
             return;
         }
-        command.kind = xdzip::reader::CommandKind::Convert;
+        const bool volumes = conversion.value("volumes").toBool();
+        if (volumes && (!command.all || m_volumeName.isEmpty() || !password.isEmpty() ||
+                        encryptHeaders || solid)) {
+            m_creationError = explain("invalid_creation_options");
+            emit extractionChanged();
+            return;
+        }
+        command.kind =
+            volumes ? xdzip::reader::CommandKind::Volumes : xdzip::reader::CommandKind::Convert;
         command.session = m_session.toULongLong();
         command.directory = rust::String(conversion.value("directory").toString().toStdString());
         for (const auto &selector : selectors)
@@ -2718,6 +2727,7 @@ BrowserController::RequestKind BrowserController::requestKind(xdzip::reader::Com
     case CommandKind::Extract:
     case CommandKind::OpenEntry:
         return RequestKind::Extraction;
+    case CommandKind::Volumes:
     case CommandKind::Convert:
     case CommandKind::Create:
         return RequestKind::Creation;
@@ -2873,6 +2883,7 @@ bool BrowserController::acquireTaskSlot() {
     const auto kind =
         m_result.kind == RequestKind::ArchiveEdit
             ? (m_archiveOperation == "add" ? QStringLiteral("update") : m_archiveOperation)
+        : command.kind == CommandKind::Volumes ? QStringLiteral("volumes")
         : command.kind == CommandKind::Convert ? QStringLiteral("convert")
         : command.kind == CommandKind::Create  ? QStringLiteral("create")
         : command.kind == CommandKind::Check   ? QStringLiteral("check")
@@ -3253,6 +3264,7 @@ void BrowserController::receivePage(const xdzip::reader::Event &event) {
     m_result.editRestriction = event.edit_restriction;
     m_result.archiveFolder = eventText(event.folder_name);
     m_result.sourceGroup = eventText(event.source_group);
+    m_result.volumeName = eventText(event.volume_name);
     m_result.session = QString::number(event.session);
     const bool nativeFormat =
         QStringList{QStringLiteral("7z"), QStringLiteral("RAR"), QStringLiteral("CAB"),
@@ -3787,6 +3799,7 @@ void BrowserController::finishRequest(const xdzip::reader::Event &event) {
         m_editRestriction = m_result.editRestriction;
         m_archiveFolder = m_result.archiveFolder;
         m_sourceGroup = m_result.sourceGroup;
+        m_volumeName = m_result.volumeName;
         const bool opened = m_result.replaceDirectories && m_result.kind == RequestKind::Open;
         const bool recordOpen = opened && !m_restoreAfterUpdate;
         const bool visited = m_result.kind == RequestKind::Query && m_parents.isEmpty() &&

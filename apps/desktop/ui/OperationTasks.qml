@@ -86,6 +86,7 @@ Item {
             return qsTrId("entryView.saving");
         const label = task.kind === "check" ? qsTrId("tasks.check")
             : task.kind === "copy-entries" ? qsTrId("copyEntries.task")
+            : task.kind === "volumes" ? qsTrId("volumes.task")
             : task.kind === "convert" ? qsTrId("convert.task")
             : task.kind === "move" ? qsTrId("move.task")
             : task.kind === "rename" ? qsTrId("entry.edit.renameTask")

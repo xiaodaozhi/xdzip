@@ -14,6 +14,8 @@ Bei erfolgreichem Erstellen oder Hinzufügen enthält `data.output` den endgült
 xdzip --help
 xdzip version
 xdzip list archive.zip --json
+xdzip volumes data.zip.002 -C output
+xdzip volumes data.7z.001 -C output --volume-size 10MiB
 xdzip recover damaged.zip --json
 xdzip recover damaged.zip -C output --json
 xdzip analyze archive.zip --json
@@ -176,3 +178,5 @@ Ohne `-C` wird nur gelesen. Für `-C` ein bestehendes Verzeichnis angeben. Nur b
 `summary` — `verified`, `unverified`, `failed`, `exported`, `write_failed`.
 
 [ZIP-Rettung](zip-safe-extraction.md)
+
+`volumes` verbindet die Teile. `--volume-size` erzeugt bis zu 1024 nummerierte Teile mit insgesamt höchstens 24 GiB. `-C` wählt einen vorhandenen Ordner, `--source-password-stdin` liest das Passwort. Bei Konflikten wird ein neuer Name gewählt. Stapelkonvertierung und `volumes` verarbeiten jeden Satz nur einmal.

@@ -108,6 +108,7 @@ class BrowserController : public QObject {
     Q_PROPERTY(QAbstractItemModel *entries READ entries CONSTANT)
     Q_PROPERTY(QAbstractItemModel *directories READ directories CONSTANT)
     Q_PROPERTY(QString formatLabel READ formatLabel NOTIFY changed)
+    Q_PROPERTY(QString volumeName READ volumeName NOTIFY changed)
     Q_PROPERTY(bool filenameEncodingSupported READ filenameEncodingSupported NOTIFY changed)
     Q_PROPERTY(QString filenameEncoding READ filenameEncoding NOTIFY changed)
     Q_PROPERTY(bool archiveCommentSupported READ archiveCommentSupported NOTIFY changed)
@@ -173,6 +174,9 @@ class BrowserController : public QObject {
     explicit BrowserController(QObject *parent = nullptr);
     std::function<void(const QString &)> openIntent;
     bool shellOperation = false;
+    QString volumeName() const {
+        return m_ready ? m_volumeName : QString{};
+    }
     QString sourceGroup() const {
         return m_sourceGroup;
     }
@@ -654,7 +658,7 @@ class BrowserController : public QObject {
         QList<DirectoryRow> directories;
         bool replaceDirectories = false;
         int parentIndex = -1;
-        QString format, archiveFolder, sourceGroup;
+        QString format, archiveFolder, sourceGroup, volumeName;
         bool updateAllowed = false;
         int editRestriction = 4;
         bool navigationLimited = false;
@@ -887,7 +891,7 @@ class BrowserController : public QObject {
     QString m_search;
     QString m_title;
     QString m_format;
-    QString m_archiveFolder, m_sourceGroup;
+    QString m_archiveFolder, m_sourceGroup, m_volumeName;
     QString m_message;
     QString m_session;
     int m_total = 0;

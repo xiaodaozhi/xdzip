@@ -318,6 +318,13 @@ pub enum Command {
         /// Previously confirmed object through a shell handoff, when applicable.
         target_identity: Option<TargetIdentity>,
     },
+    /// Join or re-split a complete verified archive without re-encoding.
+    Volumes {
+        /// Immutable source session.
+        session: u64,
+        /// Explicit no-replace destination.
+        output: crate::creation::VolumeOutput,
+    },
     /// Create a new archive from an immutable selection in the current session.
     Convert {
         /// Session owning the entry identifiers.
@@ -383,6 +390,7 @@ impl Command {
             | Self::ReturnNested { from: session, .. }
             | Self::Browse { session, .. }
             | Self::Preflight { session, .. }
+            | Self::Volumes { session, .. }
             | Self::Convert { session, .. }
             | Self::RetryExtraction { session, .. }
             | Self::Output { session, .. }
@@ -464,6 +472,7 @@ impl Command {
             Self::Convert {
                 selection, output, ..
             } => selection.bytes() + output.bytes(),
+            Self::Volumes { output, .. } => output.bytes(),
             Self::Create(options, _) => options.bytes(),
             Self::InspectInputs(paths) => paths
                 .iter()
@@ -612,6 +621,7 @@ impl Command {
                     && output.exclusions.is_empty()
                     && output.valid_output()
             }
+            Self::Volumes { output, .. } => output.bounded(),
             Self::Create(options, _) => options.bounded(),
             Self::InspectInputs(paths) => {
                 !paths.is_empty()
@@ -782,6 +792,8 @@ pub enum Payload {
         folder_name: String,
         /// Opaque identity of the complete source volume group.
         source_group: String,
+        /// Base archive name only for directly repartitionable streams.
+        volume_name: String,
         /// At most 128 owned display rows.
         rows: Vec<Row>,
         /// Complete bounded navigation, sent only when opening a new session.
@@ -845,10 +857,12 @@ impl Payload {
                 navigation,
                 folder_name,
                 source_group,
+                volume_name,
                 ..
             } => {
                 folder_name.len()
                     + source_group.len()
+                    + volume_name.len()
                     + rows
                         .iter()
                         .map(|row| {
@@ -1997,6 +2011,16 @@ fn execute(
                     )
                     .map(Payload::TaskAccepted);
             }
+            Command::Volumes { session, output } => {
+                let archive = archive
+                    .as_ref()
+                    .filter(|a| a.key().session.get() == session)
+                    .ok_or("stale_session")?;
+                let job = archive.volume_job(output, control)?;
+                return shared
+                    .enqueue_task(request, tasks::Job::Check(job))
+                    .map(Payload::TaskAccepted);
+            }
             Command::Check { session } => {
                 let archive = archive
                     .as_ref()
@@ -2122,6 +2146,7 @@ fn execute(
     let format = archive.format();
     let folder_name = archive.output_folder().to_owned();
     let source_group = archive.source.group_key();
+    let volume_name = archive.volume_name().unwrap_or_default().to_owned();
     let navigation = replace_navigation.then(|| archive.directories().unwrap_or(&[]).to_vec());
     let navigation_limited = archive.directories().is_none();
     let generation = if generation == 0 {
@@ -2175,6 +2200,7 @@ fn execute(
         format,
         folder_name,
         source_group,
+        volume_name,
         navigation,
         navigation_limited,
         rows: page
@@ -2404,6 +2430,7 @@ mod tests {
                 format: xdzip_codec_api::Format::Zip,
                 folder_name: "archive".into(),
                 source_group: "test".into(),
+                volume_name: String::new(),
                 rows: vec![Row {
                     id: 1,
                     navigation_id: 0,

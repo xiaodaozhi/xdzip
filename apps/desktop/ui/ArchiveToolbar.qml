@@ -50,6 +50,8 @@ Rectangle {
     signal compareRequested(bool folder)
     signal analysisRequested
     signal hashRequested(bool archive)
+    signal volumesRequested
+    property bool canManageVolumes: false
     signal convertRequested(bool batch)
     property bool canConvertBatch: false
     property bool archiveCommentSupported: false
@@ -260,6 +262,13 @@ Rectangle {
                         text: qsTrId("desktop.revealArchive")
                         enabled: root.canReveal
                         onTriggered: root.revealRequested()
+                    }
+                    CommandMenuItem {
+                        objectName: "toolbarVolumes"
+                        text: qsTrId("volumes.title")
+                        commandVisible: root.canManageVolumes
+                        enabled: root.canTest
+                        onTriggered: root.volumesRequested()
                     }
                     CommandMenuItem {
                         objectName: "toolbarConvert"

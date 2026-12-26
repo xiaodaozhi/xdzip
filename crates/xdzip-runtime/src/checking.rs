@@ -1,6 +1,6 @@
 // crates/xdzip-runtime/src/checking.rs
 
-//! Whole-archive verification has source authority only, never a destination or stage.
+//! Whole-archive checks are read-only. A separate volume request may publish after verification.
 use crate::Archive;
 use crate::extraction::auxiliary::AuxiliaryBudget;
 use crate::extraction::{Control, MAX_FILE_BYTES, MAX_TASK_BYTES, Snapshot, Status, TaskKind};
@@ -47,6 +47,7 @@ impl Totals {
     }
 }
 pub(crate) struct Job {
+    output: Option<Box<crate::creation::VolumeOutput>>,
     totals: Totals,
     disk: Option<Arc<crate::disk_index::DiskIndex>>,
     source: Source,
@@ -58,6 +59,7 @@ pub(crate) struct Job {
 impl Job {
     pub fn retained_bytes(&self) -> usize {
         self.source.retained_bytes()
+            + self.output.as_ref().map_or(0, |v| v.bytes())
             + self.disk.as_ref().map_or(0, |d| d.retained_bytes())
             + self.password.as_ref().map_or(0, |p| p.expose().len())
             + self
@@ -68,6 +70,30 @@ impl Job {
     }
 }
 impl Archive {
+    pub(crate) fn volume_name(&self) -> Option<&str> {
+        if !self.source.is_split() || self.source.nested() {
+            return None;
+        }
+        let name = self.source.display_path().file_name()?.to_str()?;
+        match self.format {
+            Format::Zip if name.to_ascii_lowercase().ends_with(".zip") => Some(name),
+            Format::SevenZip if name.to_ascii_lowercase().ends_with(".7z") => Some(name),
+            _ => None,
+        }
+    }
+    pub(crate) fn volume_job(
+        &self,
+        output: crate::creation::VolumeOutput,
+        cancel: &Cancellation,
+    ) -> Result<Job, &'static str> {
+        if self.volume_name().is_none() || !output.accepts(self.format) {
+            return Err("unsupported_feature");
+        }
+        let mut job = self.check_job(cancel)?;
+        job.output = Some(Box::new(output));
+        Ok(job)
+    }
+
     /// Freeze the existing input identity; checking does not resolve output paths or selectors.
     pub(crate) fn check_job(&self, cancel: &Cancellation) -> Result<Job, &'static str> {
         cancel.check().map_err(|_| "cancelled")?;
@@ -88,6 +114,7 @@ impl Archive {
             totals
         };
         Ok(Job {
+            output: None,
             totals,
             disk: self.disk.clone(),
             source: self.source.fork().map_err(|_| "source_changed")?,
@@ -100,16 +127,29 @@ impl Archive {
 }
 pub(crate) fn initial(job: &Job, id: u64) -> Snapshot {
     Snapshot {
-        kind: TaskKind::Check,
+        kind: if job.output.is_some() {
+            TaskKind::Volumes
+        } else {
+            TaskKind::Check
+        },
         source: job.source.display_path().to_string_lossy().into_owned(),
         format: job.format.label(),
-        creating: false,
+        creating: job.output.is_some(),
         // TAR/GZIP scanning checks the entire stream before reporting verified records.
         total_known: job.format.descriptor().container != "tar" && !job.totals.unknown,
         id,
         session: job.session,
         status: Status::Queued,
-        target: String::new(),
+        target: job
+            .output
+            .as_ref()
+            .map(|v| {
+                std::path::Path::new(&v.target)
+                    .join(&v.name)
+                    .to_string_lossy()
+                    .into_owned()
+            })
+            .unwrap_or_default(),
         open_path: String::new(),
         open_sources: Vec::new(),
         open_identities: Vec::new(),
@@ -446,10 +486,16 @@ pub(crate) fn run(job: Job, id: u64, control: &Control, publish: &mut dyn FnMut(
         {
             return Err("integrity_error");
         }
+        if let Some(output) = job.output.as_ref() {
+            return output.publish(&mut source, &mut stats, start, control, publish);
+        }
         control.complete()?;
         Ok(())
     })();
-    let result = if result != Err("cancelled") && job.source.validate().is_err() {
+    let result = if stats.output_parts == 0
+        && result != Err("cancelled")
+        && job.source.validate().is_err()
+    {
         Err("source_changed")
     } else {
         result

@@ -18,6 +18,8 @@ CLI 是獨立的 Rust 宿主，透過同一個 `xdzip-runtime` 服務呼叫格�
 xdzip --help
 xdzip version
 xdzip list archive.zip --json
+xdzip volumes data.zip.002 -C output
+xdzip volumes data.7z.001 -C output --volume-size 10MiB
 xdzip recover damaged.zip --json
 xdzip recover damaged.zip -C output --json
 xdzip analyze archive.zip --json
@@ -182,3 +184,5 @@ xdzip create backup.zip docs --sha256
 `summary` — `verified`, `unverified`, `failed`, `exported`, `write_failed`.
 
 [ZIP 復原](zip-safe-extraction.md)
+
+`volumes` 預設合併為單一檔案。用 `--volume-size` 指定新分卷大小，最多 1024 卷，總大小上限為 24 GiB。用 `-C` 選擇現有目錄，用 `--source-password-stdin` 讀取密碼。重名時自動重新命名。批次轉換及分卷時每組來源只處理一次。

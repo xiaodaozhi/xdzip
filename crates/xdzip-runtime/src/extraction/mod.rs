@@ -292,6 +292,8 @@ pub enum TaskKind {
     CopyEntries,
     /// Convert archive entries without replacing the source.
     Convert,
+    /// Join or repartition a verified volume stream.
+    Volumes,
     /// Publish a new complete archive.
     Create,
     /// Atomically replace an explicitly selected archive after full validation.
@@ -308,6 +310,7 @@ impl TaskKind {
             Self::Extract => "extract",
             Self::CopyEntries => "copy-entries",
             Self::Convert => "convert",
+            Self::Volumes => "volumes",
             Self::Create => "create",
             Self::Update => "update",
             Self::Move => "move",

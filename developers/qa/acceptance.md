@@ -2,6 +2,8 @@
 
 English | [简体中文](../zh-CN/qa/acceptance.md)
 
+**VOLUME-SET**  Join and re-split numbered ZIP, 7z and supported PKZIP sets. Independently read back payloads, verify part sizes, batch deduplication across conversion and volume jobs, missing or corrupt inputs, cancellation, immutable sources and automatic renaming around existing outputs. Check the menu and output dialog in both languages and themes at 100/125/150%.
+
 **ZIP-RECOVERY**  Scan missing central directories, embedded ZIP signatures, signed descriptors, truncated and corrupt data, duplicates and unsafe names. Verify offsets, per-file results, exact exported bytes, cancellation, unchanged source, changed input rejection and no overwrite of existing destinations. Check the welcome action and recovery dialog in both themes and languages at 100/125/150%.
 
 **OPTICAL-DATA**  Create UDF 1.02 with empty and nested directories, sector boundaries and exact Unicode names. Independently extract with 7-Zip. Check the 127-character and 255-byte limits, the 4 GiB cutoff and cancellation or output failure. Reopen an updated ISO with libarchive, verify every retained file and reject edits to boot, hybrid, Rock Ridge or noncanonical images without changing the source.

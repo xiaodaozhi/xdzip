@@ -14,6 +14,8 @@ Après une création ou un ajout, `data.output` contient le chemin final de l’
 xdzip --help
 xdzip version
 xdzip list archive.zip --json
+xdzip volumes data.zip.002 -C output
+xdzip volumes data.7z.001 -C output --volume-size 10MiB
 xdzip recover damaged.zip --json
 xdzip recover damaged.zip -C output --json
 xdzip analyze archive.zip --json
@@ -176,3 +178,5 @@ Sans `-C`, l’analyse est en lecture seule. Avec `-C`, indiquez un répertoire 
 `summary` — `verified`, `unverified`, `failed`, `exported`, `write_failed`.
 
 [Récupérer un ZIP](zip-safe-extraction.md)
+
+`volumes` réunit les fichiers. `--volume-size` crée jusqu’à 1024 `volumes` numérotés pour un total maximal de 24 GiB. `-C` choisit un dossier existant et `--source-password-stdin` lit le mot de passe. Un nouveau nom évite les conflits. La conversion par lot et `volumes` traitent chaque jeu une seule fois.

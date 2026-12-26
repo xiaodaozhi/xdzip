@@ -14,6 +14,8 @@ CLI — независимый хост Rust, который вызывает с
 xdzip --help
 xdzip version
 xdzip list archive.zip --json
+xdzip volumes data.zip.002 -C output
+xdzip volumes data.7z.001 -C output --volume-size 10MiB
 xdzip recover damaged.zip --json
 xdzip recover damaged.zip -C output --json
 xdzip analyze archive.zip --json
@@ -176,3 +178,5 @@ xdzip create backup.zip docs --sha256
 `summary` — `verified`, `unverified`, `failed`, `exported`, `write_failed`.
 
 [Восстановить ZIP](zip-safe-extraction.md)
+
+`volumes` объединяет тома. `--volume-size` задаёт размер новых томов, до 1024 частей и 24 GiB суммарно. `-C` выбирает существующую папку, `--source-password-stdin` читает пароль. При совпадении имён выбирается новое имя. Пакетное преобразование и `volumes` обрабатывают каждый комплект один раз.

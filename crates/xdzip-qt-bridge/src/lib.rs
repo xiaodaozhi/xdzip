@@ -59,6 +59,7 @@ mod ffi {
         ReplaceEntryText,
         ExportEntryContent,
         Convert,
+        Volumes,
         CopyEntries,
     }
     struct MetadataLimits {
@@ -273,6 +274,7 @@ mod ffi {
         target_identity: String,
         folder_name: String,
         source_group: String,
+        volume_name: String,
         query: u64,
         generation: u64,
         revision: u64,
@@ -348,6 +350,7 @@ fn event_mailbox_bytes(event: &ffi::Event) -> usize {
         &event.format,
         &event.folder_name,
         &event.source_group,
+        &event.volume_name,
         &event.error,
         &event.report.declared_bytes,
         &event.report.target,
@@ -809,6 +812,15 @@ impl CommandClient {
                     }
                 }
             }
+            ffi::CommandKind::Volumes => Command::Volumes {
+                session: command.session,
+                output: xdzip_runtime::creation::VolumeOutput {
+                    target: command.path,
+                    name: command.text,
+                    volume_bytes: command.volume_bytes,
+                    target_identity,
+                },
+            },
             ffi::CommandKind::Check => Command::Check {
                 session: command.session,
             },
@@ -1142,6 +1154,7 @@ impl EventReceiver {
                 format,
                 folder_name,
                 source_group,
+                volume_name,
                 key,
                 rows,
                 navigation,
@@ -1163,6 +1176,7 @@ impl EventReceiver {
                 event.format = format.label().into();
                 event.folder_name = folder_name;
                 event.source_group = source_group;
+                event.volume_name = volume_name;
                 event.query = key.query.get();
                 event.generation = key.generation.get();
                 event.revision = key.revision.get();
@@ -1353,6 +1367,7 @@ fn empty_event() -> ffi::Event {
         target_identity: String::new(),
         folder_name: String::new(),
         source_group: String::new(),
+        volume_name: String::new(),
         query: 0,
         generation: 0,
         revision: 0,

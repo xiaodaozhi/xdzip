@@ -12,12 +12,71 @@ import os
 from pathlib import Path
 import signal
 import shutil
+import struct
 import subprocess
 import tarfile
 import time
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def check_volumes(work, invoke):
+    root = work / "volumes"
+    out = root / "output"
+    out.mkdir(parents=True)
+    data = bytes(range(256)) * 40
+    stream = io.BytesIO()
+    with zipfile.ZipFile(stream, "w") as archive:
+        archive.writestr("images/图片.bin", data)
+        archive.writestr("empty/", b"")
+    raw = stream.getvalue()
+    parts = [root / f"set.zip.{i:03}" for i in range(1, 4)]
+    for i, part in enumerate(parts):
+        part.write_bytes(raw[i * 4096:(i + 1) * 4096])
+    result = invoke("volumes", parts[1], parts[2], parts[0], "-C", out)
+    assert result["summary"] == {"succeeded": 1, "failed": 0, "duplicates": 2}
+    assert (out / "set.zip").read_bytes() == raw
+    result = invoke("convert", *parts, "--to", "tar", "-C", out)
+    assert result["summary"]["duplicates"] == 2 and (out / "set.tar").is_file()
+    result = invoke("volumes", parts[0], "--volume-size", "2KiB")
+    assert result["summary"]["output_parts"] == 6
+    split = sorted(root.glob("set (2).zip.*"))
+    assert all(part.stat().st_size == 2048 for part in split[:-1])
+    assert b"".join(part.read_bytes() for part in split) == raw
+    assert b"".join(part.read_bytes() for part in parts) == raw
+
+    # PKZIP disk numbers and offsets are relative to the owning disk.
+    pk = bytearray(raw)
+    struct.pack_into("<HH", pk, len(pk) - 18, 1, 1)
+    struct.pack_into("<I", pk, len(pk) - 6, archive.start_dir - 4096)
+    second = archive.start_dir + 46 + len("images/图片.bin".encode())
+    struct.pack_into("<H", pk, second + 34, 1)
+    struct.pack_into("<I", pk, second + 42, archive.getinfo("empty/").header_offset - 4096)
+    first, last = root / "disk.z01", root / "disk.zip"
+    first.write_bytes(pk[:4096])
+    last.write_bytes(pk[4096:])
+    joined = invoke("volumes", first, last)
+    assert joined["summary"]["duplicates"] == 1
+    with zipfile.ZipFile(root / "disk (2).zip") as check:
+        assert check.read("images/图片.bin") == data and check.read("empty/") == b""
+    assert first.read_bytes() + last.read_bytes() == pk
+
+    item = root / "item.bin"
+    item.write_bytes(data)
+    invoke("create", root / "data.7z", item, "--level", "store", "--volume-size", "4096")
+    invoke("volumes", root / "data.7z.002", "-C", out)
+    assert (out / "data.7z").read_bytes() == b"".join(
+        p.read_bytes() for p in sorted(root.glob("data.7z.*")))
+
+    before = {p.name: p.read_bytes() for p in out.iterdir()}
+    invoke("volumes", out / "set.zip", "-C", out, code=1)
+    invoke("volumes", parts[0], "--volume-size", "1", "-C", out, code=1)
+    parts[1].unlink()
+    invoke("volumes", parts[0], "-C", out, code=1)
+    parts[1].write_bytes(bytes(4096))
+    invoke("volumes", parts[2], "-C", out, code=1)
+    assert {p.name: p.read_bytes() for p in out.iterdir()} == before
 
 
 def check_recovery(work, invoke):
@@ -1031,6 +1090,8 @@ def check(binary, worker, output, payload=None, install_fixture=False, default_w
         invoke('create',work/'literal.zip','--','--input.txt')
         assert invoke('list',work/'literal.zip')['data']['entries'][0]['path'] == '--input.txt'
         duplicate = ROOT/'tests/fixtures/zip/normal.zip'
+        check_volumes(work, invoke)
+        record("verified_zip_and_7z_volume_groups")
         check_recovery(work, invoke)
         record("zip_recovery_local_headers_and_isolated_verified_export")
         check_hash(work, invoke)

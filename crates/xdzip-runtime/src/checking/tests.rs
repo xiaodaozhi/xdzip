@@ -89,6 +89,48 @@ fn spill(mut archive: Archive) -> Archive {
 }
 
 #[test]
+fn cancelled_volume_jobs_preserve_existing_files_and_clean_staging() {
+    let temp = Temp::new();
+    let bytes =
+        crate::extraction::password_tests::archive_bytes(&[("file", b"payload", None, false)], 0);
+    let input = temp.0.join("source.zip.001");
+    let prior = temp.0.join("source.zip");
+    std::fs::write(&input, &bytes).unwrap();
+    std::fs::write(&prior, b"prior").unwrap();
+    let cancel = Cancellation::default();
+    let archive = Archive::open(&input, &cancel).unwrap();
+    for volume_bytes in [0, 32] {
+        let job = archive
+            .volume_job(
+                crate::creation::VolumeOutput {
+                    target: temp.0.to_str().unwrap().into(),
+                    target_identity: None,
+                    name: "source.zip".into(),
+                    volume_bytes,
+                },
+                &cancel,
+            )
+            .unwrap();
+        let control = Control::default();
+        let mut terminal = None;
+        run(job, 1, &control, &mut |s| {
+            if s.status == Status::Verifying && s.current == "source.zip" {
+                control.cancel();
+            }
+            if s.status.terminal() {
+                terminal = Some(s);
+            }
+        });
+        let result = terminal.unwrap();
+        assert_eq!(result.status, Status::Cancelled);
+        assert_eq!(result.committed_files, 0);
+        assert_eq!(std::fs::read(&prior).unwrap(), b"prior");
+        assert_eq!(std::fs::read(&input).unwrap(), bytes);
+        assert_eq!(std::fs::read_dir(&temp.0).unwrap().count(), 2);
+    }
+}
+
+#[test]
 fn indexed_duplicate_pages_check_the_last_payload_and_stop_on_cancellation() {
     let temp = Temp::new();
     let count = 2 * xdzip_codec_zip::CHECK_PAGE + 1;

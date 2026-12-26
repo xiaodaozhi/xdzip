@@ -15603,6 +15603,77 @@ QtObject {
             dialog->close();
         }
     }
+    void splitVolumeActions_data() {
+        archiveCommentWindowFlows_data();
+    }
+
+    void splitVolumeActions() {
+        QFETCH(QString, language);
+        QFETCH(QString, theme);
+        QFETCH(double, scale);
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        test_environment::ScopedVariable config("XDZIP_SETTINGS_PATH",
+                                                dir.filePath("settings.ini"));
+        QVERIFY(config.valid());
+        const auto restore = qScopeGuard([] { initializeUiText("zh-CN"); });
+        QVERIFY(initializeUiText(language));
+        QFile original(QStringLiteral(XDZIP_READONLY_FIXTURES "/nested.zip"));
+        QVERIFY(original.open(QIODevice::ReadOnly));
+        const auto before = original.readAll();
+        const auto half = before.size() / 2;
+        QFile first(dir.filePath("report.zip.001")), last(dir.filePath("report.zip.002"));
+        QVERIFY(first.open(QIODevice::WriteOnly) && last.open(QIODevice::WriteOnly));
+        QCOMPARE(first.write(before.first(half)), half);
+        QCOMPARE(last.write(before.sliced(half)), before.size() - half);
+        first.close();
+        last.close();
+        QQmlApplicationEngine engine;
+        engine.load(QUrl("qrc:/xdzip/ui/Browser.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        auto *reader = window->findChild<BrowserController *>();
+        auto *create = window->findChild<QQuickWindow *>("createWindow");
+        auto *prefs = engine.singletonInstance<UiPreferences *>("Xdzip.Settings", "AppSettings");
+        QVERIFY(reader && create && prefs);
+        QVERIFY(
+            prefs->saveDetails(theme, scale, language, "standard", false, false, false, "tabs"));
+        reader->openPath(last.fileName());
+        QTRY_VERIFY(reader->ready() && !reader->busy());
+        QCOMPARE(reader->volumeName(), QStringLiteral("report.zip"));
+        auto *action = window->findChild<QObject *>("toolbarVolumes");
+        QVERIFY(action && QMetaObject::invokeMethod(action, "triggered"));
+        QTRY_VERIFY(create->isVisible());
+        QVERIFY(create->property("volumes").toBool());
+        auto *volume = findVisual(create->contentItem(), "createVolume");
+        auto *start = findVisual(create->contentItem(), "startCreate");
+        QVERIFY(volume && volume->isVisible() && start);
+        for (const auto name : {"createLevel", "createUsePassword", "createFormat"}) {
+            auto *field = findVisual(create->contentItem(), name);
+            QVERIFY(field && !field->isVisible());
+        }
+        const bool split = theme == "dark";
+        if (split)
+            QVERIFY(volume->setProperty("currentIndex", 1));
+        QTRY_VERIFY(start->isEnabled());
+        if (const auto audit = qEnvironmentVariable("XDZIP_VOLUME_AUDIT"); !audit.isEmpty()) {
+            QTRY_VERIFY(visibleImagesReady(create->contentItem()));
+            QVERIFY(visual_audit::save(
+                create, audit, QString("volumes-%1-%2-%3").arg(language, theme).arg(scale)));
+        }
+        QVERIFY(QMetaObject::invokeMethod(start, "click"));
+        QTRY_VERIFY_WITH_TIMEOUT(
+            !reader->tasks().isEmpty() && !reader->activeTaskCount() && !reader->busy(), 20000);
+        const auto task = reader->tasks().first().toMap();
+        QCOMPARE(task.value("kind").toString(), "volumes");
+        QCOMPARE(task.value("status").toString(), "succeeded");
+        QFile output(dir.filePath(split ? "report (2).zip.001" : "report.zip"));
+        QVERIFY(output.open(QIODevice::ReadOnly));
+        QCOMPARE(output.readAll(), before);
+        QVERIFY(first.open(QIODevice::ReadOnly) && last.open(QIODevice::ReadOnly));
+        QCOMPARE(first.readAll() + last.readAll(), before);
+    }
+
     void convertArchivesAndSelection_data() {
         QTest::addColumn<bool>("selection");
         QTest::addColumn<bool>("batch");

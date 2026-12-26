@@ -14,6 +14,8 @@ CLI는 독립 Rust 호스트로, 같은 `xdzip-runtime`을 통해 형식과 안�
 xdzip --help
 xdzip version
 xdzip list archive.zip --json
+xdzip volumes data.zip.002 -C output
+xdzip volumes data.7z.001 -C output --volume-size 10MiB
 xdzip recover damaged.zip --json
 xdzip recover damaged.zip -C output --json
 xdzip analyze archive.zip --json
@@ -176,3 +178,5 @@ xdzip create backup.zip docs --sha256
 `summary` — `verified`, `unverified`, `failed`, `exported`, `write_failed`.
 
 [ZIP 복구](zip-safe-extraction.md)
+
+`volumes`는 기본적으로 파일을 합칩니다. `--volume-size`로 분할 크기를 지정합니다. 최대 1024개, 총 24 GiB까지 가능합니다. `-C`로 기존 폴더를 선택하고 `--source-password-stdin`으로 암호를 읽습니다. 이름 충돌 시 새 이름을 사용합니다. 일괄 변환과 `volumes`는 각 세트를 한 번만 처리합니다.

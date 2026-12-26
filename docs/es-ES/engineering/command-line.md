@@ -14,6 +14,8 @@ Al crear un archivo o añadir entradas, `data.output` contiene la ruta final, in
 xdzip --help
 xdzip version
 xdzip list archive.zip --json
+xdzip volumes data.zip.002 -C output
+xdzip volumes data.7z.001 -C output --volume-size 10MiB
 xdzip recover damaged.zip --json
 xdzip recover damaged.zip -C output --json
 xdzip analyze archive.zip --json
@@ -176,3 +178,5 @@ Sin `-C` solo se lee. Con `-C`, indique un directorio existente. Solo se crea un
 `summary` — `verified`, `unverified`, `failed`, `exported`, `write_failed`.
 
 [Recuperar ZIP](zip-safe-extraction.md)
+
+`volumes` une los archivos. `--volume-size` genera hasta 1024 partes numeradas con un máximo total de 24 GiB. `-C` selecciona una carpeta existente y `--source-password-stdin` lee la contraseña. Si hay conflictos se asigna un nombre nuevo. La conversión por lotes y `volumes` procesan cada conjunto una sola vez.
