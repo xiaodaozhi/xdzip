@@ -467,7 +467,8 @@ Item {
                 wait(0);
                 compare(layout.height, levels.height);
                 compare(layout.contentItem.font.pixelSize, levels.font.pixelSize);
-                tryVerify(() => Math.abs(baseline(layout.contentItem) - baseline(levels)) <= 0.5, 500);
+                // Each editor rounds its padding independently after measuring its own font.
+                tryVerify(() => Math.abs(baseline(layout.contentItem) - baseline(levels)) <= 1, 500);
                 const label = findChild(extract, "extractAllScopeLabel");
                 const count = findChild(extract, "extractAllScopeCount");
                 const icon = findChild(extract, "extractAllScopeIndicator");

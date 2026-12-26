@@ -460,14 +460,17 @@ if(BUILD_TESTING)
     if(WIN32)
         set_tests_properties(qt_zip_browser PROPERTIES TIMEOUT 420)
     elseif(APPLE)
-        # Allow a longer Intel deadline while keeping every discovered case.
+        # On hosted Intel, the isolated document case runs before four shards.
+        # The current suite was cut off at 600s with all four shards still advancing.
         if(CMAKE_OSX_ARCHITECTURES STREQUAL "x86_64")
-            set_tests_properties(qt_zip_browser PROPERTIES TIMEOUT 600)
+            set_tests_properties(qt_zip_browser PROPERTIES TIMEOUT 900)
         else()
             set_tests_properties(qt_zip_browser PROPERTIES TIMEOUT 300)
         endif()
     else()
-        set_tests_properties(qt_zip_browser PROPERTIES TIMEOUT 240)
+        # On hosted Ubuntu, the first shard finished at 234s and the remaining
+        # shards were still advancing through their final cases at 240s.
+        set_tests_properties(qt_zip_browser PROPERTIES TIMEOUT 300)
     endif()
     add_test(NAME qt_browser_load COMMAND xdzip-browser --smoke-test)
     add_executable(xdzip-update-tests tests/update_controller_test.cpp ${xdzip_update_sources})

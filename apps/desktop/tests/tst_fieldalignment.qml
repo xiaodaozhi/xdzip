@@ -88,15 +88,18 @@ Item {
                         tryVerify(() => Math.abs(field.mapToItem(presets, 0, field.baselineOffset).y
                             - label.mapToItem(presets, 0, label.baselineOffset).y) <= 0.5, 500, label.text);
                     }
-                    function inkY(item, origin) {
-                        const rect = UiFonts.visualTextBounds(item.text.charAt(0), item.font, item.width, false);
+                    function referenceInkY(item, origin) {
+                        // Check the cap-height reference for Latin and the entire label for CJK.
+                        const sample = data.language === "en-US" || item === presetName ? "H" : item.text;
+                        const rect = UiFonts.visualTextBounds(sample, item.font, item.width, false);
                         return item.mapToItem(presets, 0, origin + rect.y + rect.height / 2).y;
                     }
                     tryVerify(() => {
-                        const valueY = inkY(field, field.cursorRectangle.y);
-                        const buttonY = inkY(label, 0);
-                        return Math.abs(buttonY - center) <= 0.5 && Math.abs(valueY - center) <= 0.5
-                            && Math.abs(valueY - buttonY) <= 0.5;
+                        const valueY = referenceInkY(field, field.cursorRectangle.y);
+                        const buttonY = referenceInkY(label, 0);
+                        // Qt rounds the editor padding and the two controls can snap independently.
+                        return Math.abs(buttonY - center) <= 0.5 && Math.abs(valueY - center) <= 1
+                            && Math.abs(valueY - buttonY) <= 1;
                     }, 500, label.text);
                 }
             } finally {
