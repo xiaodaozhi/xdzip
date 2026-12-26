@@ -86,12 +86,17 @@ class NativeSessionGroupsTest(unittest.TestCase):
              patch.object(sessions, 'run_cases', side_effect=run_cases):
             log = Path(directory) / 'shell-native.log'
             runs = sessions.shell_runs(Path('shell'), sessions.SHELL_CASES, log, {})
-            self.assertEqual(len(runs), 3)
-            self.assertEqual([case for group, _ in calls for case in group], sessions.SHELL_CASES)
-            self.assertEqual([timeout for _, timeout in calls], [90, 90, 90])
-            self.assertEqual(calls[1][0], ['trayLossDoesNotReopenClosedResults'])
-            self.assertEqual(log.read_text(encoding='utf-8').count('group log'), 3)
-            self.assertEqual(log.with_suffix('.console.log').read_text(encoding='utf-8').count('console log'), 3)
+            self.assertEqual(len(runs), 4)
+            self.assertEqual(calls[0][0] + calls[3][0], [case for case in sessions.SHELL_CASES
+                                                         if case != 'trayLossDoesNotReopenClosedResults'])
+            self.assertEqual([timeout for _, timeout in calls], [90] * 4)
+            self.assertEqual([len(calls[index][0]) for index in (1, 2)], [16, 16])
+            self.assertEqual(set(calls[1][0] + calls[2][0]), {
+                f'trayLossDoesNotReopenClosedResults:main-{main}-{action}-active-{active}'
+                for main in range(4) for action in ('mouse', 'press', 'toggle', 'host')
+                for active in (0, 1)})
+            self.assertEqual(log.read_text(encoding='utf-8').count('group log'), 4)
+            self.assertEqual(log.with_suffix('.console.log').read_text(encoding='utf-8').count('console log'), 4)
 
     def test_other_platforms_keep_single_shell_invocation(self):
         for system, machine in (('win32', 'AMD64'), ('linux', 'x86_64'), ('darwin', 'arm64')):

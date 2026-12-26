@@ -140,7 +140,7 @@ class SessionHandoffTests(unittest.TestCase):
         def run(cases): return {'cases': cases, 'exit_code': 0, 'timed_out': False}
         browser = [run(native.CASES[a:b]) for a, b in ((0, 7), (7, 10), (10, 11), (11, 12), (12, 13), (13, 15),
                                                      (15, 17), (17, 18), (18, None))]
-        shell = [run(native.SHELL_CASES[a:b]) for a, b in ((0, 5), (5, 6), (6, None))]
+        shell = [run(cases) for _, cases in native.shell_groups(native.SHELL_CASES, intel_macos=True)]
         cocoa = [run(cases) for cases in (native.COCOA_CONFLICT_CASES, native.COCOA_RESTORE_CASES, native.COCOA_ENTRY_CASES)]
         report = {'status': 'passed', 'shell_status': 'passed', 'timed_out': False,
                   'cases': native.CASES, 'native_plugin': 'cocoa', 'browser_runs': browser,
@@ -156,6 +156,10 @@ class SessionHandoffTests(unittest.TestCase):
             handoff.attest('macos-intel')
         report['browser_runs'] = browser
         report['shell_runs'] = shell[:-1]
+        output.write_text(json.dumps(report))
+        with self.assertRaisesRegex(ValueError, 'shell groups'):
+            handoff.attest('macos-intel')
+        report['shell_runs'] = [shell[0], run(shell[1]['cases'][:-1]), *shell[2:]]
         output.write_text(json.dumps(report))
         with self.assertRaisesRegex(ValueError, 'shell groups'):
             handoff.attest('macos-intel')
