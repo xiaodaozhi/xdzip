@@ -69,17 +69,21 @@ def run_cases(executable, cases, log, env, timeout):
 def browser_groups(cases, *, intel_macos):
     if not intel_macos:
         return [('browser', cases)]
-    # Keep settings, session lifecycle and instance recovery on separate
-    # deadlines. A slow settings or tray case must not consume recovery's time.
+    # The native tray-close matrix opens up to 32 sessions in a data row.
+    # Give it and the other lifecycle scenarios separate deadlines.
     sessions = cases.index('globalSettingsKeepDraftAndAboutCallerAcrossWindows')
-    lifecycle = cases.index('closingWindowClearsTabsBeforeTrayRestore')
+    tray_close = cases.index('closingWindowClearsTabsBeforeTrayRestore')
+    session_limit = cases.index('sessionLimitKeepsBackgroundTaskEntryReachable')
+    open_modes = cases.index('independentSessionsAndOpenModes')
     instance = cases.index('singleInstanceStructuredForwarding')
     background = cases.index('backgroundTasksKeepSessionIdentityAndSerialAdmission')
     password_quit = cases.index('globalQuitReturnsToPasswordTaskThenCancelsAndJoinsEverySession')
     directory = cases.index('directoryContextExpansionReasons')
     return [('window', cases[:sessions]),
-            ('settings', cases[sessions:lifecycle]),
-            ('lifecycle', cases[lifecycle:instance]),
+            ('settings', cases[sessions:tray_close]),
+            ('tray-close', cases[tray_close:session_limit]),
+            ('session-limit', cases[session_limit:open_modes]),
+            ('open-modes', cases[open_modes:instance]),
             ('instance', cases[instance:background]),
             ('background', cases[background:password_quit]),
             ('password-quit', cases[password_quit:directory]),

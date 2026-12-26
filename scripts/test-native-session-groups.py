@@ -54,22 +54,22 @@ class NativeSessionGroupsTest(unittest.TestCase):
              patch.object(sessions, 'run_cases', side_effect=run_cases):
             log = Path(directory) / 'native-sessions.log'
             runs = sessions.browser_runs(Path('browser'), sessions.CASES, log, {})
-            self.assertEqual(len(runs), 7)
+            self.assertEqual(len(runs), 9)
             self.assertEqual([case for group, _ in calls for case in group], sessions.CASES)
-            self.assertEqual([timeout for _, timeout in calls], [150] * 7)
+            self.assertEqual([timeout for _, timeout in calls], [150] * 9)
             self.assertEqual(calls[1][0], ['globalSettingsKeepDraftAndAboutCallerAcrossWindows',
                                           'settingsOpenModeSelectionPersists',
                                           'sessionTabReorderingPreservesControllers'])
-            self.assertEqual(calls[2][0], ['closingWindowClearsTabsBeforeTrayRestore',
-                                          'sessionLimitKeepsBackgroundTaskEntryReachable',
-                                          'independentSessionsAndOpenModes'])
-            self.assertEqual(calls[3][0], ['singleInstanceStructuredForwarding',
+            self.assertEqual(calls[2][0], ['closingWindowClearsTabsBeforeTrayRestore'])
+            self.assertEqual(calls[3][0], ['sessionLimitKeepsBackgroundTaskEntryReachable'])
+            self.assertEqual(calls[4][0], ['independentSessionsAndOpenModes'])
+            self.assertEqual(calls[5][0], ['singleInstanceStructuredForwarding',
                                           'singleInstanceConcurrentStartupAndCrashRecovery'])
-            self.assertEqual(calls[4][0], ['backgroundTasksKeepSessionIdentityAndSerialAdmission',
+            self.assertEqual(calls[6][0], ['backgroundTasksKeepSessionIdentityAndSerialAdmission',
                                           'closedSessionRetainsPasswordPromptUntilTaskIsOpened'])
-            self.assertEqual(calls[5][0], ['globalQuitReturnsToPasswordTaskThenCancelsAndJoinsEverySession'])
-            self.assertEqual(log.read_text(encoding='utf-8').count('group log'), 7)
-            self.assertEqual(log.with_suffix('.console.log').read_text(encoding='utf-8').count('console log'), 7)
+            self.assertEqual(calls[7][0], ['globalQuitReturnsToPasswordTaskThenCancelsAndJoinsEverySession'])
+            self.assertEqual(log.read_text(encoding='utf-8').count('group log'), 9)
+            self.assertEqual(log.with_suffix('.console.log').read_text(encoding='utf-8').count('console log'), 9)
 
     def test_intel_shell_groups_keep_every_case_and_independent_deadlines(self):
         calls = []
