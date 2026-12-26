@@ -10,8 +10,10 @@
 #include <QQmlEngine>
 #include <QQuickStyle>
 #include <QResource>
+#include <QScreen>
 #include <QSettings>
 #include <QTemporaryDir>
+#include <QWindow>
 #include <QtQuickTest/quicktest.h>
 
 class Setup : public QObject {
@@ -38,6 +40,17 @@ class Setup : public QObject {
             qFatal("%s", qPrintable(error));
         QQuickStyle::setStyle(QStringLiteral("Basic"));
         Q_INIT_RESOURCE(ui);
+    }
+    Q_INVOKABLE QRect windowFrame(QWindow *window) const {
+        return window ? window->frameGeometry() : QRect{};
+    }
+    Q_INVOKABLE QRect workArea(QWindow *window) const {
+        return window && window->screen() ? window->screen()->availableGeometry() : QRect{};
+    }
+    Q_INVOKABLE void setWindowGeometry(QWindow *window, const QRect &geometry) const {
+        // Setting x and y separately can cross an unrelated screen with a different DPI.
+        if (window)
+            window->setGeometry(geometry);
     }
     Q_INVOKABLE bool profileMatchesEnvironment() const {
         const auto path = m_profile->filePath("settings.ini");

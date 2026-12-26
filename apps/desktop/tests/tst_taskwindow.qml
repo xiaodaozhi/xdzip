@@ -78,20 +78,46 @@ Item {
         }
 
         function test_result_recenters_data() {
-            return test_retry_controls_data();
+            const rows = [];
+            for (const language of ["zh-CN", "en-US"])
+                for (const {tag, scale} of test_retry_controls_data())
+                    rows.push({tag: language + "-" + tag, language, scale});
+            rows.push({tag: "top-left", language: "zh-CN", scale: 1, edge: true});
+            return rows;
         }
         function test_result_recenters(data) {
             if (task.waylandFrame) skip("The compositor places Wayland windows");
+            const original = Qt.rect(ownerWindow.x, ownerWindow.y, ownerWindow.width, ownerWindow.height);
+            const previousLanguage = AppSettings.language;
             task.close();
             try {
+                progressLanguage(data.language);
+                // Quick Test can initially place the owner partly outside the work area.
+                const area = TestFixture.workArea(ownerWindow);
+                // Offset the owner so centering on the screen would fail the normal case.
+                const w = Math.min(original.width, area.width - 80);
+                const h = Math.min(original.height, area.height - 80);
+                TestFixture.setWindowGeometry(ownerWindow, data.edge
+                    ? Qt.rect(area.x + 64, area.y + 64, 240, 120)
+                    : Qt.rect(area.x + (area.width - w) / 2 + 20, area.y + (area.height - h) / 2, w, h));
+                const positioned = () => {
+                    const owner = TestFixture.windowFrame(ownerWindow);
+                    const frame = TestFixture.windowFrame(task);
+                    if (task.height !== task.surfaceHeight || frame.x < area.x - 1 || frame.y < area.y - 1
+                            || frame.x + frame.width > area.x + area.width + 1
+                            || frame.y + frame.height > area.y + area.height + 1)
+                        return false;
+                    if (data.edge)
+                        return Math.abs(frame.x - area.x) <= 1 && Math.abs(frame.y - area.y) <= 1;
+                    return Math.abs(frame.x + frame.width / 2 - owner.x - owner.width / 2) <= 1
+                        && Math.abs(frame.y + frame.height / 2 - owner.y - owner.height / 2) <= 1;
+                };
                 Ui.Theme.fontScale = data.scale;
                 task.creating = true;
                 task.taskStatus = "running";
                 task.present();
                 verify(waitForRendering(task.contentItem));
-                tryCompare(task, "height", task.surfaceHeight);
-                const x = task.x + task.width / 2;
-                const y = task.y + task.height / 2;
+                tryVerify(positioned, 5000, "Progress window placement");
                 task.x += 30;
                 task.y += 20;
                 const movedX = task.x;
@@ -101,12 +127,20 @@ Item {
                 verify(waitForRendering(task.contentItem));
                 compare(task.x, movedX);
                 compare(task.y, movedY);
+                task.present();
+                compare(task.x, movedX);
+                compare(task.y, movedY);
                 task.taskStatus = "succeeded";
                 verify(waitForRendering(task.contentItem));
-                tryVerify(() => task.height === task.surfaceHeight
-                    && Math.abs(task.x + task.width / 2 - x) <= 1
-                    && Math.abs(task.y + task.height / 2 - y) <= 1);
+                tryVerify(positioned, 5000, "Result window placement");
+                task.x += 30;
+                task.y += 20;
+                task.hide();
+                task.present();
+                tryVerify(positioned, 5000, "Reopened result window placement");
             } finally {
+                TestFixture.setWindowGeometry(ownerWindow, original);
+                progressLanguage(previousLanguage);
                 task.creating = false;
                 task.taskStatus = Qt.binding(() => task.stopping ? "cancelling" : "running");
                 Ui.Theme.fontScale = 1;
