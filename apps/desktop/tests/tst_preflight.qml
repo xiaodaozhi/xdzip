@@ -43,7 +43,8 @@ Item {
             compare(reportWindow.visible,false);
         }
         function test_projected_names_and_hierarchy_data() {
-            return [{tag:"100",scale:1},{tag:"125",scale:1.25},{tag:"150",scale:1.5}];
+            return [{tag:"100",scale:1},{tag:"125",scale:1.25},{tag:"150",scale:1.5},
+                {tag:"150-wrapped", scale:1.5, reason:"A conflicting file already exists in the selected destination folder."}];
         }
         function test_projected_names_and_hierarchy(data) {
             Ui.Theme.fontScale = data.scale;
@@ -51,7 +52,7 @@ Item {
                 blocked:"0", bytes:"5120", available:"unknown", findingCount:"0", findings:[],
                 items:[{source:"docs",path:"docs",directory:true,leaf:"docs",action:"Create",reason:"",conflict:false,depth:0},
                     {source:"docs/readme.txt",path:"docs/readme (1).txt",directory:false,leaf:"readme (1).txt",
-                     action:"Rename",reason:"",conflict:true,depth:1,originalName:"readme.txt"}]};
+                     action:"Rename",reason:data.reason || "",conflict:true,depth:1,originalName:"readme.txt"}]};
             const list = findChild(reportWindow, "plannedPaths");
             tryCompare(list,"count",2);
             tryVerify(() => list.itemAtIndex(1) !== null);
@@ -64,7 +65,11 @@ Item {
             compare(original.text,"readme.txt");
             compare(output.text,"readme (1).txt");
             tryVerify(() => original.mapToItem(row,original.width,0).x < output.mapToItem(row,0,0).x);
-            verify(row.y+row.height <= list.height+1);
+            // System font metrics can make the second row taller than the estimated row height.
+            list.positionViewAtIndex(1, ListView.End);
+            tryVerify(() => row.y + row.height <= list.contentY + list.height + 1);
+            list.positionViewAtIndex(1, ListView.Beginning);
+            tryVerify(() => row.y >= list.contentY - 1);
         }
         function test_footer_height_data() {
             return [{tag:"100",scale:1},{tag:"125",scale:1.25},{tag:"150",scale:1.5}];
