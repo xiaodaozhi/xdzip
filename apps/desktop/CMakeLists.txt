@@ -623,8 +623,14 @@ if(BUILD_TESTING)
     endif()
     add_dependencies(xdzip-shell-tests xdzip-browser)
     target_compile_definitions(xdzip-shell-tests PRIVATE XDZIP_SHELL_PRODUCT="$<TARGET_FILE:xdzip-browser>")
-    add_test(NAME qt_shell_actions COMMAND xdzip-shell-tests -o "${CMAKE_CURRENT_BINARY_DIR}/shell-actions-tests.log,txt" -o -,txt)
-    set_tests_properties(qt_shell_actions PROPERTIES TIMEOUT 90 ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
+    set(shell_tray_matrix trayLossDoesNotReopenClosedResults)
+    add_test(NAME qt_shell_actions COMMAND Python3::Interpreter
+        "${PROJECT_SOURCE_DIR}/scripts/run-shell-suite.py" "$<TARGET_FILE:xdzip-shell-tests>"
+        "${CMAKE_CURRENT_BINARY_DIR}/shell-actions-tests.log" "${shell_tray_matrix}")
+    add_test(NAME qt_shell_actions_tray_matrix COMMAND xdzip-shell-tests "${shell_tray_matrix}"
+        -o "${CMAKE_CURRENT_BINARY_DIR}/shell-actions-tray-matrix-tests.log,txt" -o -,txt)
+    set_tests_properties(qt_shell_actions qt_shell_actions_tray_matrix PROPERTIES
+        TIMEOUT 90 ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
 endif()
 
 if(BUILD_TESTING AND WIN32)

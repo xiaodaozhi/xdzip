@@ -100,7 +100,7 @@ jobs:
           if ($IsWindows) { $env:XDZIP_NATIVE_CODEC += '.exe' }
           $env:XDZIP_BROWSER_TIMING_DIR = Join-Path $PWD 'build/review/browser-timings'
           $suite = if ($env:CHECK_BROWSER_SUITE -eq 'true') { '^(qt_task_components|qt_zip_browser)$' } else { '^qt_task_components$' }
-          if ($env:CHECK_SHELL_SUITE -eq 'true') { $suite += '|^qt_shell_actions$' }
+          if ($env:CHECK_SHELL_SUITE -eq 'true') { $suite += '|^qt_shell_actions(_tray_matrix)?$' }
           @{
             revision = $env:CANDIDATE_REVISION
             platform = '${{ matrix.os }}'
@@ -153,7 +153,7 @@ jobs:
           name: release-component-checks-${{ matrix.os }}-${{ github.run_attempt }}
           path: |
             build/desktop/apps/desktop/qml-tests.log
-            build/desktop/apps/desktop/shell-actions-tests.log
+            build/desktop/apps/desktop/shell-actions*-tests.log
             build/desktop/apps/desktop/browser-tests-shard-*.log
             build/desktop/Testing/Temporary/LastTest.log
             build/review/browser-timings/

@@ -608,7 +608,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn("'^qt_task_components$'", commands)
         self.assertIn("'^(qt_task_components|qt_zip_browser)$'", commands)
         self.assertIn("$targets += 'xdzip-shell-tests'", commands)
-        self.assertIn("$suite += '|^qt_shell_actions$'", commands)
+        self.assertIn("$suite += '|^qt_shell_actions(_tray_matrix)?$'", commands)
         self.assertIn('m3ExtractionWindowsAndRealOutput m3IntegrityFailurePreservesDestinationAndCancelEndsWaiting', commands)
         self.assertIn('scripts/check-m3-operation-windows.py --input $env:XDZIP_M3_VISUAL_AUDIT', commands)
         self.assertIn('ctest --test-dir build/desktop -R $suite --no-tests=error --output-on-failure', commands)
@@ -619,7 +619,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertNotIn('--packaging', commands)
         self.assertIn('build/review/component-source.json', job['steps'][-1]['with']['path'])
         self.assertIn('build/review/component-logs/', job['steps'][-1]['with']['path'])
-        self.assertIn('build/desktop/apps/desktop/shell-actions-tests.log', job['steps'][-1]['with']['path'])
+        self.assertIn('build/desktop/apps/desktop/shell-actions*-tests.log', job['steps'][-1]['with']['path'])
 
     def test_qt_desktop_and_native_coverage_remains(self):
         source = (ROOT / 'scripts/ci-desktop.ps1').read_text(encoding='utf-8')
