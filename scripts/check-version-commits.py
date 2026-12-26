@@ -4,6 +4,7 @@ import argparse
 from functools import cache
 import json
 from pathlib import Path, PurePosixPath
+import re
 import runpy
 import subprocess
 import tomllib
@@ -23,6 +24,16 @@ def product_input(path):
         'CMakeLists.txt', 'resources/ui-languages.json',
         'resources/update-trust.json', 'resources/sparkle-update-key.json',
     }
+
+
+def desktop_test_timeout_only(parent, commit):
+    diff = git('diff', '--unified=0', '--no-ext-diff', '--no-textconv', parent, commit,
+               '--', 'apps/desktop/CMakeLists.txt')
+    _, _, hunks = diff.partition('\n@@')
+    changed = [line[1:].strip() for line in hunks.splitlines() if line.startswith(('+', '-'))]
+    timeout = re.compile(r'set_tests_properties\(qt_zip_browser PROPERTIES TIMEOUT [1-9][0-9]*\)')
+    return (all(line.startswith('#') or timeout.fullmatch(line) for line in changed)
+            and any(timeout.fullmatch(line) for line in changed))
 
 
 def order(info):
@@ -54,7 +65,11 @@ def check_commit(commit, parents):
     paths = set()
     if len(parents) == 1:
         paths = set(git('diff', '--no-renames', '--name-only', '-z', parents[0], commit).split('\0'))
-        required = any(map(product_input, paths))
+        product_paths = {path for path in paths if product_input(path)}
+        if ('apps/desktop/CMakeLists.txt' in product_paths
+                and desktop_test_timeout_only(parents[0], commit)):
+            product_paths.remove('apps/desktop/CMakeLists.txt')
+        required = bool(product_paths)
         # Cargo also changes during a metadata-only channel promotion.
         if current == previous[0] and paths & CARGO_FILES:
             required = True

@@ -164,6 +164,19 @@ class CommitTests(unittest.TestCase):
         self.commit('feature')
         self.check('Cargo.lock')
 
+    def test_browser_ctest_deadline_does_not_bump_the_product(self):
+        path = 'apps/desktop/CMakeLists.txt'
+        self.write(path, 'set_tests_properties(qt_zip_browser PROPERTIES TIMEOUT 240)\n')
+        self.commit('baseline CTest entry\n\nNo-Product-Change: test configuration')
+        self.write(path, '# Finish the complete browser suite.\n'
+                         'set_tests_properties(qt_zip_browser PROPERTIES TIMEOUT 300)\n')
+        self.commit('adjust the CTest deadline')
+        self.check()
+        self.write(path, 'set_tests_properties(qt_zip_browser PROPERTIES TIMEOUT 330)\n'
+                         'target_compile_definitions(xdzip PRIVATE PRODUCT_SETTING=1)\n')
+        self.commit('also change a product build input')
+        self.check('functional commit')
+
     def test_build_cannot_be_reused(self):
         self.metadata('1.2.10', 9)
         self.commit('reuse build')
