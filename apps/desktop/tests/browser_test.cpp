@@ -19552,6 +19552,17 @@ QtObject {
         if (!qEnvironmentVariableIsEmpty("XDZIP_M3_VISUAL_AUDIT")) {
             const auto directory = qEnvironmentVariable("XDZIP_M3_VISUAL_AUDIT");
             QVERIFY(QDir().mkpath(directory));
+            auto *mark = findVisual(extract->contentItem(), "extractSameFolderIndicator");
+            auto *label = findVisual(extract->contentItem(), "extractSameFolderLabel");
+            auto *fonts = engine.singletonInstance<UiFonts *>("Xdzip.Settings", "UiFonts");
+            QVERIFY(mark && label && fonts);
+            const auto font = label->property("font").value<QFont>();
+            const auto value = label->property("text").toString();
+            const auto ink = fonts->visualTextBounds(value, font, label->width(), false);
+            QVERIFY(!ink.isEmpty());
+            // The label translates its item to align the visible glyphs with the checkbox.
+            QTRY_VERIFY(qAbs(label->mapToScene(ink.center()).y() -
+                             mark->mapToScene(QPointF(0, mark->height() / 2)).y()) <= .5);
             QVERIFY(visual_audit::save(extract, directory, "extract-selected"));
             window->setProperty("darkMode", true);
             QTRY_VERIFY(visibleImagesReady(extract->contentItem()));

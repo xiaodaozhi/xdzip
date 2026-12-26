@@ -79,8 +79,11 @@ checkbox_text = named['extractSameFolderLabel']
 status_text = named['extractTargetStatusText']
 check('extract/destination marker columns', checkbox_mark['x'] + checkbox_mark['width']/2, status_mark['x'] + status_mark['width']/2, .5)
 check('extract/destination text columns', checkbox_text['x'] + checkbox_text['leftPadding'], status_text['x'], .5)
-for row, mark, text in [('checkbox', checkbox_mark, checkbox_text), ('status', status_mark, status_text)]:
-    check('extract/' + row + ' vertical center', mark['y'] + mark['height']/2, text['y'] + text['height']/2, .5)
+checkbox = named['extractSameFolder']
+check('extract/checkbox indicator in control center', checkbox_mark['y'] + checkbox_mark['height']/2,
+      checkbox['y'] + checkbox['height']/2, .5)
+check('extract/status vertical center', status_mark['y'] + status_mark['height']/2,
+      status_text['y'] + status_text['height']/2, .5)
 check('extract/destination card fill', named['extractDestinationCard']['color'].upper(), source['colors']['card'].upper())
 check('extract/conflict card fill', named['extractConflictCard']['color'].upper(), source['colors']['card'].upper())
 check('extract/scope body fill', named['extractScopeCard']['color'], '#ffffff')

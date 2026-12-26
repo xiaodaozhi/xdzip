@@ -591,6 +591,7 @@ class WorkflowTests(unittest.TestCase):
         })
         self.assertEqual(inputs['browser']['default'], 'false')
         self.assertEqual(inputs['shell']['default'], 'false')
+        self.assertEqual(inputs['operation_visual']['default'], 'false')
         self.assertEqual(workflow['permissions'], {'contents': 'read', 'actions': 'read'})
         job = workflow['jobs']['qt-regression']
         self.assertNotIn('environment', job)
@@ -608,6 +609,8 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn("'^(qt_task_components|qt_zip_browser)$'", commands)
         self.assertIn("$targets += 'xdzip-shell-tests'", commands)
         self.assertIn("$suite += '|^qt_shell_actions$'", commands)
+        self.assertIn('m3ExtractionWindowsAndRealOutput m3IntegrityFailurePreservesDestinationAndCancelEndsWaiting', commands)
+        self.assertIn('scripts/check-m3-operation-windows.py --input $env:XDZIP_M3_VISUAL_AUDIT', commands)
         self.assertIn('ctest --test-dir build/desktop -R $suite --no-tests=error --output-on-failure', commands)
         self.assertIn("foreach ($density in @('1.25', '2'))", commands)
         self.assertIn('$env:QT_SCALE_FACTOR = $density', commands)
