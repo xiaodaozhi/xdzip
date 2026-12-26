@@ -26,6 +26,13 @@ def check(path, architecture):
         raise ValueError('Native session groups do not cover the complete case list')
     shell_runs = receipt.get('shell_runs', [receipt['shell_run']])
     if architecture == 'x86_64':
+        for run in browser:
+            if not run['cases'][0].startswith('closingWindowClearsTabsBeforeTrayRestore:'):
+                continue
+            log = (path.parent / run['log']).read_text(encoding='utf-8')
+            rows = re.findall(r'^PASS\s+: BrowserTest::closingWindowClearsTabsBeforeTrayRestore\(([^)]+)\)', log, re.M)
+            if rows != [case.split(':', 1)[1] for case in run['cases']]:
+                raise ValueError('Incomplete native tray-close data rows')
         shell_groups = native.shell_groups(native.SHELL_CASES, intel_macos=True)
         if [run['cases'] for run in shell_runs] != [group for _, group in shell_groups]:
             raise ValueError('Native shell groups do not cover the complete case list')

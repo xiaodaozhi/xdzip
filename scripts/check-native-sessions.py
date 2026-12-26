@@ -79,9 +79,12 @@ def browser_groups(cases, *, intel_macos):
     background = cases.index('backgroundTasksKeepSessionIdentityAndSerialAdmission')
     password_quit = cases.index('globalQuitReturnsToPasswordTaskThenCancelsAndJoinsEverySession')
     directory = cases.index('directoryContextExpansionReasons')
+    tray_case = cases[tray_close]
     return [('window', cases[:sessions]),
             ('settings', cases[sessions:tray_close]),
-            ('tray-close', cases[tray_close:session_limit]),
+            ('tray-close-ordinary', [f'{tray_case}:{row}' for row in ('archives', 'loading', 'deferred-modal')]),
+            ('tray-close-limit-quiet', [f'{tray_case}:limit-quiet']),
+            ('tray-close-limit-tasks', [f'{tray_case}:limit-tasks']),
             ('session-limit', cases[session_limit:open_modes]),
             ('open-modes', cases[open_modes:instance]),
             ('instance', cases[instance:background]),
