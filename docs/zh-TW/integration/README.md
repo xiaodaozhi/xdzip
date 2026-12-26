@@ -68,3 +68,13 @@ xdzip extract sample.zip docs/hello.txt -C output --conflict skip --json
 | 130 | 已確認取消，請核對已儲存的檔案。 |
 
 未知值可為 null。失敗或取消前已儲存的檔案可能保留。重試前，若結果包含 `summary.committed_files`，請先核對該值。桌面交接、更新回執與完整輸出契約見[命令列參考](../engineering/command-line.md)。
+
+## 編輯項目和管線
+
+`rename` 在原目錄重新命名，新名稱不能含路徑。`delete` 可刪除同一目錄中的多個項目，包含所選目錄下的內容。僅限可修改的壓縮檔。請使用精確路徑或 `--entry-id`，重名或驗證失敗會保留原檔。
+
+```sh
+xdzip rename sample.zip docs/notes.txt readme.txt
+xdzip delete sample.zip docs/readme.txt
+xdzip list sample.zip --include "*.txt" --exclude "temp/" --jsonl
+```

@@ -66,3 +66,13 @@ xdzip extract sample.zip docs/hello.txt -C output --conflict skip --json
 | 130 | キャンセルが確認されました。保存が確定したファイルがあるか確認します。 |
 
 不明な値は null の場合があります。失敗やキャンセルの前に保存が確定したファイルは残ることがあります。再試行する前に、`summary.committed_files` があれば確認してください。デスクトップへの受け渡し、更新結果の記録、出力の全仕様は [CLI リファレンス](../engineering/command-line.md) を参照してください。
+
+## 項目の編集とパイプ
+
+`rename` で同じディレクトリ内の名前を変更します。新しい名前にパスは含めません。`delete` は同じ階層の複数項目と選択したディレクトリの内容を削除します。編集可能な書庫で正確なパスか `--entry-id` を使用します。名前の衝突や検証失敗時は元の書庫を維持します。
+
+```sh
+xdzip rename sample.zip docs/notes.txt readme.txt
+xdzip delete sample.zip docs/readme.txt
+xdzip list sample.zip --include "*.txt" --exclude "temp/" --jsonl
+```

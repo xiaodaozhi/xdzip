@@ -58,3 +58,13 @@ For archive operations with `--json`, parse the UTF-8 object on stdout. Read `sc
 | 130 | Cancellation was confirmed. Check for files already committed. |
 
 Unknown values may be null. A failure or cancellation can leave earlier files committed. Check `summary.committed_files` when present before retrying. For desktop handoff, update receipts and the full output contract, see the [CLI reference](../engineering/command-line.md).
+
+## Entry edits and pipelines
+
+`rename` changes one name in place. Use a new name without a path. `delete` removes entries from one folder, including all descendants of selected directories. Use exact paths or `--entry-id` in editable archives. Collisions and failed verification leave the original unchanged.
+
+```sh
+xdzip rename sample.zip docs/notes.txt readme.txt
+xdzip delete sample.zip docs/readme.txt
+xdzip list sample.zip --include "*.txt" --exclude "temp/" --jsonl
+```

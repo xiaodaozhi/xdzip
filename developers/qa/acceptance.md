@@ -2,6 +2,8 @@
 
 English | [简体中文](../zh-CN/qa/acceptance.md)
 
+**CLI-PIPELINES**  Exercise delete and rename by exact path and ID, directory expansion, rejected ambiguity, unsafe names, collisions, failed passwords and source preservation. Check filtering and empty selections, binary round trips, corrupt input with empty stdout, diagnostic separation and incompatible flags in both orders. Verify non-interactive JSON Lines, per-job exit codes, continuation and fail-fast behavior.
+
 **VOLUME-SET**  Join and re-split numbered ZIP, 7z and supported PKZIP sets. Independently read back payloads, verify part sizes, batch deduplication across conversion and volume jobs, missing or corrupt inputs, cancellation, immutable sources and automatic renaming around existing outputs. Check the menu and output dialog in both languages and themes at 100/125/150%.
 
 **ZIP-RECOVERY**  Scan missing central directories, embedded ZIP signatures, signed descriptors, truncated and corrupt data, duplicates and unsafe names. Verify offsets, per-file results, exact exported bytes, cancellation, unchanged source, changed input rejection and no overwrite of existing destinations. Check the welcome action and recovery dialog in both themes and languages at 100/125/150%.

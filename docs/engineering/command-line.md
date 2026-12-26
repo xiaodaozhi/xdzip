@@ -66,7 +66,7 @@ Entries with no remaining components are skipped. Flat output omits empty folder
 
 With no arguments or with `--help`, xdzip shows help. The `version`, `--version` and `--version-json` forms report identity from `VERSION.json` and the build's Git state. `--version-json` emits a standalone object with product, version, build, revision, dirty, component, channel, configuration, distribution, platform and architecture. For help and messages, use `--language zh-CN|en-US`. The default checks `LC_ALL`, `LC_MESSAGES` and `LANG` in that order, and uses Chinese when the selected value starts with `zh`. Public identifiers and error codes are English. `l`, `x`, `c`, `a` and `t` alias `list`, `extract`, `create`, `add` and `test`. Use `--` to pass literal file arguments.
 
-All business commands accept `--json`. stdout emits exactly one JSON object with fixed fields schema_version (1), command, status, error_code, data, summary, and warnings. Unknown sizes use null, including children sharing a compressed TAR stream; raw DEB ar members retain their exact packed sizes. List data includes format and entries; each retains id, path, display_name, size, packed_size, method, effective_method, directory, link, payload_supported, encrypted, and warning. path is the frozen effective name; invalid or unresolved names are null. display_name is for escaped display only. Task summaries include actual read, decoded, verified, committed, skipped, directory, and volume counts, retaining cleanup warnings and uncertain outcomes.
+With `--json`, stdout emits exactly one JSON object with fixed fields schema_version (1), command, status, error_code, data, summary, and warnings. Unknown sizes use null, including children sharing a compressed TAR stream; raw DEB ar members retain their exact packed sizes. List data includes format and entries; each retains id, path, display_name, size, packed_size, method, effective_method, directory, link, payload_supported, encrypted, and warning. path is the frozen effective name; invalid or unresolved names are null. display_name is for escaped display only. Task summaries include actual read, decoded, verified, committed, skipped, directory, and volume counts, retaining cleanup warnings and uncertain outcomes.
 
 For WinZip AES, method is the ZIP header identifier and effective_method is the inner compression identifier when available. The effective_method field is null when the entry has no separate inner method.
 
@@ -180,3 +180,30 @@ Without `-C` the scan is read-only. With `-C`, specify an existing directory. A 
 [ZIP recovery](zip-safe-extraction.md)
 
 `volumes` joins by default. `--volume-size` writes numbered parts (up to 1,024 parts and 24 GiB total). `-C` selects an existing folder. Use `--source-password-stdin` for a password. Name conflicts get a new name. Batch conversion and `volumes` process each source set once.
+
+## Entry edits and pipelines
+
+`rename` changes one name in place. Use a new name without a path. `delete` removes entries from one folder, including all descendants of selected directories. Use exact paths or `--entry-id` in editable archives. Collisions and failed verification leave the original unchanged.
+
+```sh
+xdzip rename sample.zip docs/notes.txt readme.txt
+xdzip delete sample.zip docs/readme.txt
+xdzip list sample.zip --include "*.txt" --exclude "temp/" --jsonl
+```
+
+Repeat `--include` and `--exclude` with `list`, `extract` or `convert`. Matching is case sensitive. Exclusions win. A single star matches within a name and two stars span directories. Filtered output selects files only. Do not combine filters with exact selectors. No match writes nothing.
+
+Use `-` as input for `list`, `find`, `test`, `analyze` or `extract`. For `create` and `add`, use `--stdin-name`. Input needs temporary storage, is limited to 24 GiB and cannot share `stdin` with passwords. `extract --stdout` requires one regular file and `create -` requires `--format`. Binary output starts after verification. Diagnostics use `stderr`. Streaming output excludes `--json`.
+
+```sh
+xdzip create - --format zip --stdin-name data.bin < data.bin > data.zip
+xdzip extract - data.bin --stdout < data.zip > restored.bin
+xdzip batch jobs.jsonl --fail-fast
+```
+
+`list --jsonl` prints one record per entry. `batch` reads a JSON array of argument strings per `line` from a file or `stdin` without a shell, up to 1 MiB per `line`. Jobs commit independently in order. Prompts, nesting and commands using the streams are disabled. Each result adds `line` and `exit_code`. Success returns 0, mixed results 1 and cancellation 130. `--fail-fast` returns the first failing exit code.
+
+```jsonl
+["list","data.zip","--include","*.bin"]
+["test","data.zip"]
+```

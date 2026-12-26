@@ -66,7 +66,7 @@ Se omiten las rutas que quedan vacías. Al agrupar se omiten las carpetas vacía
 
 Sin argumentos o con `--help`, xdzip muestra la ayuda. `version`, `--version` y `--version-json` informan de la identidad de `VERSION.json` y del estado de Git de la compilación. `--version-json` emite un objeto independiente con product, version, build, revision, dirty, component, channel, configuration, distribution, platform y architecture. Para ayuda y mensajes use `--language zh-CN|en-US`. Por defecto se consultan `LC_ALL`, `LC_MESSAGES` y `LANG` en ese orden, y se usa chino si el valor elegido empieza por `zh`. Los identificadores públicos y códigos de error están en inglés. `l`, `x`, `c`, `a` y `t` son alias de `list`, `extract`, `create`, `add` y `test`. Use `--` para pasar argumentos de archivo literales.
 
-Todos los comandos de negocio aceptan `--json`. stdout emite exactamente un objeto JSON con los campos fijos schema_version (1), command, status, error_code, data, summary y warnings. Los tamaños desconocidos son null, incluidos los elementos que comparten un flujo TAR comprimido; los miembros ar sin procesar de DEB conservan su tamaño comprimido exacto. Los datos de lista incluyen formato y entradas, cada una con id, path, display_name, size, packed_size, method, effective_method, directory, link, payload_supported, encrypted y warning. path es el nombre efectivo fijado; los nombres inválidos o no resueltos son null. display_name solo sirve para presentación escapada. Los resúmenes incluyen los recuentos reales de lectura, decodificación, verificación, confirmación, omisión, directorios y volúmenes, conservando advertencias de limpieza y resultados inciertos.
+Con `--json`, stdout emite exactamente un objeto JSON con los campos fijos schema_version (1), command, status, error_code, data, summary y warnings. Los tamaños desconocidos son null, incluidos los elementos que comparten un flujo TAR comprimido; los miembros ar sin procesar de DEB conservan su tamaño comprimido exacto. Los datos de lista incluyen formato y entradas, cada una con id, path, display_name, size, packed_size, method, effective_method, directory, link, payload_supported, encrypted y warning. path es el nombre efectivo fijado; los nombres inválidos o no resueltos son null. display_name solo sirve para presentación escapada. Los resúmenes incluyen los recuentos reales de lectura, decodificación, verificación, confirmación, omisión, directorios y volúmenes, conservando advertencias de limpieza y resultados inciertos.
 
 En WinZip AES, method conserva el identificador de la cabecera ZIP y effective_method indica el método de compresión interno cuando se conoce. Es null si no hay otro método interno.
 
@@ -180,3 +180,30 @@ Sin `-C` solo se lee. Con `-C`, indique un directorio existente. Solo se crea un
 [Recuperar ZIP](zip-safe-extraction.md)
 
 `volumes` une los archivos. `--volume-size` genera hasta 1024 partes numeradas con un máximo total de 24 GiB. `-C` selecciona una carpeta existente y `--source-password-stdin` lee la contraseña. Si hay conflictos se asigna un nombre nuevo. La conversión por lotes y `volumes` procesan cada conjunto una sola vez.
+
+## Editar entradas y usar tuberías
+
+`rename` cambia un nombre dentro de su carpeta. Indique un nombre sin ruta. `delete` elimina entradas de la misma carpeta y el contenido de las carpetas seleccionadas. Use rutas exactas o `--entry-id` en archivos editables. Los conflictos y los fallos de verificación conservan el original.
+
+```sh
+xdzip rename sample.zip docs/notes.txt readme.txt
+xdzip delete sample.zip docs/readme.txt
+xdzip list sample.zip --include "*.txt" --exclude "temp/" --jsonl
+```
+
+Repita `--include` y `--exclude` con `list`, `extract` o `convert`. Se distinguen mayúsculas y las exclusiones tienen prioridad. Un asterisco coincide dentro del nombre y dos abarcan carpetas. Los filtros generan solo archivos y no se combinan con una selección exacta. Sin coincidencias no se escribe nada.
+
+En `list`, `find`, `test`, `analyze` y `extract`, `-` lee la entrada estándar. Para `create` y `add` use `--stdin-name`. La entrada requiere espacio temporal, admite hasta 24 GiB y no comparte `stdin` con contraseñas. `extract --stdout` requiere un archivo normal y `create -` requiere `--format`. Los datos binarios se emiten tras la verificación y los diagnósticos van a `stderr`. No combine los flujos con `--json`.
+
+```sh
+xdzip create - --format zip --stdin-name data.bin < data.bin > data.zip
+xdzip extract - data.bin --stdout < data.zip > restored.bin
+xdzip batch jobs.jsonl --fail-fast
+```
+
+`list --jsonl` escribe una línea por entrada. `batch` lee una matriz JSON de argumentos por línea desde un archivo o `stdin`, sin intérprete de comandos, hasta 1 MiB por línea. Las tareas se confirman por separado y en orden. No admite preguntas, anidamiento ni comandos que usen los flujos. Cada resultado añade `line` y `exit_code`. Éxito 0, fallo parcial 1, cancelación 130. `--fail-fast` devuelve el primer código de error.
+
+```jsonl
+["list","data.zip","--include","*.bin"]
+["test","data.zip"]
+```

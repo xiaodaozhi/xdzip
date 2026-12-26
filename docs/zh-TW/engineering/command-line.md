@@ -70,7 +70,7 @@ xdzip gui archive.zip
 
 不帶引數或使用 `--help` 時顯示幫助。`version`、`--version` 和 `--version-json` 根據 `VERSION.json` 及構建時的 Git 狀態報告版本身份。`--version-json` 返回獨立物件，包含 product、version、build、revision、dirty、component、channel、configuration、distribution、platform 和 architecture。可用 `--language zh-CN|en-US` 選擇幫助和訊息的語言。預設按 `LC_ALL`、`LC_MESSAGES`、`LANG` 的順序取值，所用值以 `zh` 開頭時使用中文。公開標識和錯誤碼使用英文。`l`、`x`、`c`、`a`、`t` 分別是 `list`、`extract`、`create`、`add`、`test` 的別名。用 `--` 傳遞字面檔案引數。
 
-所有業務命令接受 `--json`。stdout 只輸出一個 JSON 物件，欄位固定為 schema_version（1）、command、status、error_code、data、summary、warnings。未知大小使用 null，包括共享壓縮 TAR 流的子項；原始 DEB ar 成員保留精確壓縮尺寸。列表 data 包含 format 和 entries；每條保留 id、path、display_name、size、packed_size、method、effective_method、directory、link、payload_supported、encrypted、warning。path 是凍結的有效名稱，異常或未解析名稱為 null；display_name 只用於轉義展示。任務 summary 包含實際讀取、解碼、校驗、提交、跳過、目錄與分卷計數，並保留清理警告及不確定結果。
+使用 `--json` 時，stdout 只輸出一個 JSON 物件，欄位固定為 schema_version（1）、command、status、error_code、data、summary、warnings。未知大小使用 null，包括共享壓縮 TAR 流的子項；原始 DEB ar 成員保留精確壓縮尺寸。列表 data 包含 format 和 entries；每條保留 id、path、display_name、size、packed_size、method、effective_method、directory、link、payload_supported、encrypted、warning。path 是凍結的有效名稱，異常或未解析名稱為 null；display_name 只用於轉義展示。任務 summary 包含實際讀取、解碼、校驗、提交、跳過、目錄與分卷計數，並保留清理警告及不確定結果。
 
 對 WinZip AES 項目，method 保留 ZIP 標頭的方法編號，effective_method 提供可辨識的實際壓縮方法編號。沒有獨立內層方法時為 null。
 
@@ -186,3 +186,30 @@ xdzip create backup.zip docs --sha256
 [ZIP 復原](zip-safe-extraction.md)
 
 `volumes` 預設合併為單一檔案。用 `--volume-size` 指定新分卷大小，最多 1024 卷，總大小上限為 24 GiB。用 `-C` 選擇現有目錄，用 `--source-password-stdin` 讀取密碼。重名時自動重新命名。批次轉換及分卷時每組來源只處理一次。
+
+## 編輯項目和管線
+
+`rename` 在原目錄重新命名，新名稱不能含路徑。`delete` 可刪除同一目錄中的多個項目，包含所選目錄下的內容。僅限可修改的壓縮檔。請使用精確路徑或 `--entry-id`，重名或驗證失敗會保留原檔。
+
+```sh
+xdzip rename sample.zip docs/notes.txt readme.txt
+xdzip delete sample.zip docs/readme.txt
+xdzip list sample.zip --include "*.txt" --exclude "temp/" --jsonl
+```
+
+`list`、`extract` 和 `convert` 可重複指定 `--include` 和 `--exclude`，區分大小寫，排除優先。一個星號比對名稱，兩個星號可跨目錄。篩選輸出僅處理符合的檔案，不可同時指定精確項目，沒有符合項目時不寫入。
+
+`list`、`find`、`test`、`analyze` 和 `extract` 用 `-` 讀取標準輸入。`create` 和 `add` 用 `--stdin-name` 指定檔名。輸入上限為 24 GiB，需要暫存空間，不能與密碼共用標準輸入。`extract --stdout` 僅接受一個一般檔案，`create -` 需指定 `--format`。通過驗證才輸出二進位資料，診斷寫入 `stderr`。串流輸出不可搭配 `--json`。
+
+```sh
+xdzip create - --format zip --stdin-name data.bin < data.bin > data.zip
+xdzip extract - data.bin --stdout < data.zip > restored.bin
+xdzip batch jobs.jsonl --fail-fast
+```
+
+`list --jsonl` 每項輸出一行。`batch` 從檔案或標準輸入逐行讀取 JSON 字串陣列，不使用 Shell，每行上限 1 MiB。任務依序獨立提交，禁止互動、巢狀批次和占用管線的子命令。結果含行號 `line` 和結束代碼 `exit_code`。成功傳回 0，部分失敗為 1，取消為 130。`--fail-fast` 傳回第一個失敗的代碼。
+
+```jsonl
+["list","data.zip","--include","*.bin"]
+["test","data.zip"]
+```

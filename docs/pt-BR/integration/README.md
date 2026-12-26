@@ -66,3 +66,13 @@ Para operações em arquivos compactados com `--json`, interprete o objeto UTF-8
 | 130 | O cancelamento foi confirmado. Confira se há arquivos já gravados em definitivo. |
 
 Valores desconhecidos podem ser null. Uma falha ou um cancelamento pode preservar arquivos já gravados. Antes de tentar novamente, confira `summary.committed_files`, quando disponível. A [referência da CLI](../engineering/command-line.md) descreve o encaminhamento ao desktop, os comprovantes de atualização e o formato completo da saída.
+
+## Editar entradas e usar fluxos
+
+`rename` altera o nome na mesma pasta. Informe o novo nome sem caminho. `delete` remove entradas da mesma pasta e todo o conteúdo das pastas selecionadas. Use caminhos exatos ou `--entry-id` em arquivos editáveis. Conflitos e falhas de verificação preservam o original.
+
+```sh
+xdzip rename sample.zip docs/notes.txt readme.txt
+xdzip delete sample.zip docs/readme.txt
+xdzip list sample.zip --include "*.txt" --exclude "temp/" --jsonl
+```

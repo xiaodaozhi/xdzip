@@ -536,74 +536,83 @@ impl Runtime {
         response.summary = response.data["total"].clone();
         Ok(response)
     }
-    pub fn list(&mut self, start: Option<u64>, page_limit: Option<u64>) -> Result<Response> {
+    pub fn list(&mut self, args: &clap::ArgMatches) -> Result<Response> {
+        let filters = crate::selection::Filters::parse(args)?;
+        let lines = args.get_flag("jsonl");
         let mut rows = vec![];
         let mut text = String::new();
+        let start = args.get_one::<u64>("offset").copied();
+        let page_limit = args.get_one::<u64>("limit").copied();
         let paged = start.is_some() || page_limit.is_some();
         let start = start.unwrap_or(0);
-        let limit = page_limit.unwrap_or(if paged { 128 } else { 100_000 });
+        let limit = page_limit.unwrap_or(if lines {
+            u64::MAX
+        } else if paged {
+            128
+        } else {
+            100_000
+        });
         let mut offset = start;
         let mut retained_bytes = 0usize;
         let mut total;
+        let mut count = 0u64;
         loop {
-            let results = self.call(Command::Catalog {
-                session: self.session,
-                offset,
-            })?;
-            total = 0;
-            for payload in results {
-                if let Payload::Catalog {
-                    entries,
-                    total: count,
-                    ..
-                } = payload
-                {
-                    total = count;
-                    // Response owns its JSON and human text. Require explicit
-                    // paging rather than materializing a million Value objects.
-                    if !paged && total > 100_000 {
+            let page;
+            (page, total) = self.page(offset)?;
+            if !paged && !lines && filters.is_none() && total > 100_000 {
+                return Err("resource_limit".into());
+            }
+            for entry in page {
+                offset += 1;
+                if filters.as_ref().is_some_and(|rules| !rules.matches(&entry)) {
+                    continue;
+                }
+                count += 1;
+                if !lines {
+                    use std::fmt::Write;
+                    let _ = writeln!(
+                        text,
+                        "{:>6} {:>12} {}{}{}",
+                        entry.id,
+                        entry.size.map_or("?".into(), |n| n.to_string()),
+                        if entry.encrypted { "[encrypted] " } else { "" },
+                        if entry.warning { "[warning] " } else { "" },
+                        entry.display_name
+                    );
+                }
+                let value = json!({
+                    "id": entry.id,
+                    "path": entry.path,
+                    "display_name": entry.display_name,
+                    "size": entry.size,
+                    "packed_size": entry.packed_size,
+                    "method": entry.method,
+                    "effective_method": entry.effective_method,
+                    "directory": entry.directory,
+                    "link": entry.link,
+                    "payload_supported": entry.payload_supported,
+                    "encrypted": entry.encrypted,
+                    "warning": entry.warning,
+                });
+                if lines {
+                    crate::pipeline::write_line(&value)?;
+                } else {
+                    if count > 100_000 {
                         return Err("resource_limit".into());
                     }
-                    for entry in entries
-                        .into_iter()
-                        .take((limit - rows.len() as u64) as usize)
-                    {
-                        use std::fmt::Write;
-                        let _ = writeln!(
-                            text,
-                            "{:>6} {:>12} {}{}{}",
-                            entry.id,
-                            entry.size.map_or("?".into(), |n| n.to_string()),
-                            if entry.encrypted { "[encrypted] " } else { "" },
-                            if entry.warning { "[warning] " } else { "" },
-                            entry.display_name
-                        );
-                        let value = json!({
-                            "id": entry.id,
-                            "path": entry.path,
-                            "display_name": entry.display_name,
-                            "size": entry.size,
-                            "packed_size": entry.packed_size,
-                            "method": entry.method,
-                            "effective_method": entry.effective_method,
-                            "directory": entry.directory,
-                            "link": entry.link,
-                            "payload_supported": entry.payload_supported,
-                            "encrypted": entry.encrypted,
-                            "warning": entry.warning,
-                        });
-                        retained_bytes += serde_json::to_vec(&value)
-                            .map_err(|_| Failure::new("invalid_runtime_reply"))?
-                            .len();
-                        if retained_bytes + text.len() > 16 * 1024 * 1024 {
-                            return Err("resource_limit".into());
-                        }
-                        rows.push(value);
-                        offset += 1;
+                    retained_bytes += serde_json::to_vec(&value)
+                        .map_err(|_| Failure::new("invalid_runtime_reply"))?
+                        .len();
+                    if retained_bytes + text.len() > 16 * 1024 * 1024 {
+                        return Err("resource_limit".into());
                     }
+                    rows.push(value);
+                }
+                if count == limit && (paged || lines) {
+                    break;
                 }
             }
-            if offset >= total || rows.len() as u64 >= limit {
+            if offset >= total || (count == limit && (paged || lines)) {
                 break;
             }
         }
@@ -612,7 +621,7 @@ impl Runtime {
             json!({"format":self.format,"offset":start,"total":total,"next_offset":if offset < total { Some(offset) } else { None },"entries":rows}),
             text.trim_end().into(),
         );
-        response.summary = json!({"entries":offset - start});
+        response.summary = json!({"entries":count});
         Ok(response)
     }
     pub fn task(&mut self, command: &str, intent: Command) -> Result<Response> {

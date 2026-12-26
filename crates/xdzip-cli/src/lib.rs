@@ -9,7 +9,9 @@ pub fn run_sfx() -> i32 {
 mod desktop;
 mod installation;
 mod output;
+mod pipeline;
 mod runtime;
+mod selection;
 mod system;
 mod terminal;
 mod update;
@@ -306,24 +308,11 @@ fn convert(
     } else {
         return Err(Failure::usage("invalid_arguments"));
     }
-    let members = if volumes {
-        Vec::new()
-    } else {
-        strings(matches, "member")
-    };
-    let ids: Vec<u64> = if volumes {
-        Vec::new()
-    } else {
-        matches
-            .get_many::<u64>("entry-id")
-            .map(|v| v.copied().collect())
-            .unwrap_or_default()
-    };
     let batch = pairs.len() > 1;
     if batch
         && !volumes
-        && (!members.is_empty()
-            || !ids.is_empty()
+        && (matches.contains_id("member")
+            || matches.contains_id("entry-id")
             || !matches!(
                 policy(matches),
                 ConflictPolicy::Rename | ConflictPolicy::Skip
@@ -422,7 +411,7 @@ fn convert(
                 output.name = format!("{stem}.{}", ext.trim_start_matches('.'));
             }
             output.target = path_text(parent)?;
-            let (selected, _) = runtime.select(members.clone(), ids.clone(), String::new())?;
+            let selected = runtime.output_selection(matches, "member")?;
             let selection = extraction::Options {
                 target: output.target.clone(),
                 all: selected.is_empty(),
@@ -666,6 +655,45 @@ fn hash(matches: &ArgMatches, interactive: bool, chinese: bool) -> Result<Respon
     Ok(response)
 }
 
+fn create(
+    runtime: &mut runtime::Runtime,
+    archive: &Path,
+    matches: &ArgMatches,
+    interactive: bool,
+    chinese: bool,
+    input: Option<&pipeline::Input>,
+) -> Result<Response> {
+    let exclusions = xdzip_domain::pattern::Exclusions::parse(
+        matches
+            .get_many::<String>("exclude")
+            .into_iter()
+            .flatten()
+            .map(String::as_str),
+    )
+    .ok_or_else(|| Failure::usage("invalid_exclusion"))?;
+    let inputs = strings(matches, "inputs")
+        .into_iter()
+        .map(|p| absolute(p).and_then(|p| path_text(&p)))
+        .collect::<Result<Vec<_>>>()?;
+    let mut output = output_options(archive, matches, interactive, chinese)?;
+    output.inputs = inputs;
+    if let Some(input) = input {
+        output.inputs.push(path_text(&input.path)?)
+    }
+    output.exclusions = exclusions;
+    let target = archive.parent().ok_or("invalid_archive_name")?;
+    runtime.task(
+        "create",
+        Command::Create(
+            output,
+            Some(
+                xdzip_io::Grant::for_selected_creation(target)
+                    .map_err(xdzip_io::OutputError::code)?
+                    .identity(),
+            ),
+        ),
+    )
+}
 fn execute(name: &str, matches: &ArgMatches, interactive: bool, chinese: bool) -> Result<Response> {
     match name {
         "version" => {
@@ -682,11 +710,18 @@ fn execute(name: &str, matches: &ArgMatches, interactive: bool, chinese: bool) -
         "update" => return update::run(matches, interactive, chinese),
         _ => {}
     }
-    let mut archive = absolute(
-        matches
-            .get_one::<String>("archive")
-            .ok_or("invalid_options")?,
-    )?;
+    let archive_arg = matches
+        .get_one::<String>("archive")
+        .ok_or("invalid_options")?;
+    let stdin_archive =
+        archive_arg == "-" && matches!(name, "list" | "find" | "analyze" | "test" | "extract");
+    let format = matches.try_get_one::<String>("format").ok().flatten();
+    if (archive_arg == "-" && !stdin_archive && format.is_none())
+        || (archive_arg != "-" && format.is_some())
+    {
+        return Err(Failure::usage("invalid_arguments"));
+    }
+    let mut archive = absolute(archive_arg)?;
     let mut baseline = None;
     let reverse = name == "diff" && archive.is_dir();
     if name == "diff" {
@@ -708,6 +743,22 @@ fn execute(name: &str, matches: &ArgMatches, interactive: bool, chinese: bool) -
         .flatten()
         .copied()
         .unwrap_or(false);
+    if stdin_archive && password_stdin {
+        return Err(Failure::usage("invalid_arguments"));
+    }
+    let input = if stdin_archive {
+        Some(pipeline::Input::receive("stdin.bin")?)
+    } else {
+        matches
+            .try_get_one::<String>("stdin-name")
+            .ok()
+            .flatten()
+            .map(|s| pipeline::Input::receive(s))
+            .transpose()?
+    };
+    if stdin_archive {
+        archive = input.as_ref().ok_or("invalid_arguments")?.path.clone()
+    }
     let mut runtime = runtime::Runtime::for_command(
         interactive,
         chinese,
@@ -717,7 +768,30 @@ fn execute(name: &str, matches: &ArgMatches, interactive: bool, chinese: bool) -
     if let Some(path) = matches.try_get_one::<PathBuf>("keyfile").ok().flatten() {
         runtime.pea_keyfile = Some(extraction::PeaKeyfile::open(path)?);
     }
-    if name != "create" {
+    if name == "create" {
+        if let Some(ext) = format {
+            let leaf = format!("output.{ext}");
+            return pipeline::output(&leaf, |dir| {
+                create(
+                    &mut runtime,
+                    &dir.join(&leaf),
+                    matches,
+                    interactive,
+                    chinese,
+                    input.as_ref(),
+                )
+            });
+        }
+        return create(
+            &mut runtime,
+            &archive,
+            matches,
+            interactive,
+            chinese,
+            input.as_ref(),
+        );
+    }
+    {
         let encoding = matches
             .try_get_one::<String>("filename-encoding")
             .ok()
@@ -789,10 +863,8 @@ fn execute(name: &str, matches: &ArgMatches, interactive: bool, chinese: bool) -
             matches.get_one::<u64>("limit").copied(),
         ),
         "analyze" => runtime.analyze(),
-        "list" => runtime.list(
-            matches.get_one::<u64>("offset").copied(),
-            matches.get_one::<u64>("limit").copied(),
-        ),
+        "list" => runtime.list(matches),
+        "rename" | "delete" => runtime.edit(name, matches),
         "test" => runtime.task(
             name,
             Command::Check {
@@ -800,13 +872,15 @@ fn execute(name: &str, matches: &ArgMatches, interactive: bool, chinese: bool) -
             },
         ),
         "extract" => {
-            let members = strings(matches, "members");
-            let ids = matches
-                .get_many::<u64>("entry-id")
-                .map(|v| v.copied().collect())
-                .unwrap_or_default();
-            // Resolution completes before creating even the requested output directory.
-            let (selected, _) = runtime.select(members, ids, String::new())?;
+            // Resolve before creating even the requested output directory.
+            let selected = runtime.output_selection(matches, "members")?;
+            if matches.get_flag("stdout") {
+                return pipeline::extract(
+                    &mut runtime,
+                    selected,
+                    matches.get_flag("allow-high-ratio"),
+                );
+            }
             let path = absolute(Path::new(matches.get_one::<String>("directory").unwrap()))?;
             let mode = if matches.get_flag("update-only") {
                 extraction::WriteMode::Update
@@ -860,10 +934,13 @@ fn execute(name: &str, matches: &ArgMatches, interactive: bool, chinese: bool) -
                 vec![],
                 matches.get_one::<String>("into").unwrap().clone(),
             )?;
-            let inputs = strings(matches, "inputs")
+            let mut inputs = strings(matches, "inputs")
                 .into_iter()
                 .map(|p| absolute(p).and_then(|p| path_text(&p)))
                 .collect::<Result<Vec<_>>>()?;
+            if let Some(input) = input.as_ref() {
+                inputs.push(path_text(&input.path)?)
+            }
             runtime.task(
                 name,
                 Command::Update {
@@ -874,35 +951,6 @@ fn execute(name: &str, matches: &ArgMatches, interactive: bool, chinese: bool) -
                         conflict: policy(matches),
                     },
                 },
-            )
-        }
-        "create" => {
-            let exclusions = xdzip_domain::pattern::Exclusions::parse(
-                matches
-                    .get_many::<String>("exclude")
-                    .into_iter()
-                    .flatten()
-                    .map(String::as_str),
-            )
-            .ok_or_else(|| Failure::usage("invalid_exclusion"))?;
-            let inputs = strings(matches, "inputs")
-                .into_iter()
-                .map(|p| absolute(p).and_then(|p| path_text(&p)))
-                .collect::<Result<Vec<_>>>()?;
-            let mut output = output_options(&archive, matches, interactive, chinese)?;
-            output.inputs = inputs;
-            output.exclusions = exclusions;
-            let target = archive.parent().ok_or("invalid_archive_name")?;
-            runtime.task(
-                "create",
-                Command::Create(
-                    output,
-                    Some(
-                        xdzip_io::Grant::for_selected_creation(target)
-                            .map_err(xdzip_io::OutputError::code)?
-                            .identity(),
-                    ),
-                ),
             )
         }
         _ => Err(Failure::usage("unknown_command")),
@@ -936,6 +984,16 @@ pub fn run() -> i32 {
                 .is_some_and(|v| v.starts_with("zh"))
         });
     let json_mode = options.iter().any(|arg| arg == "--json");
+    // A global switch preceding the subcommand bypasses clap's local conflicts.
+    // Reject incompatible protocols before opening a source or emitting any bytes.
+    let stream_requested = options
+        .iter()
+        .filter_map(|arg| arg.to_str())
+        .any(|v| matches!(v, "--stdout" | "--jsonl" | "--format") || v.starts_with("--format="));
+    if stream_requested && json_mode {
+        return Response::failure("parse", Failure::usage("incompatible_output"))
+            .emit(false, chinese);
+    }
     let mut command = args::command(chinese);
     let matches = match command.clone().try_get_matches_from(arguments) {
         Ok(matches) => matches,
@@ -972,7 +1030,11 @@ pub fn run() -> i32 {
     if let Err(error) = terminal::install() {
         return Response::failure(name, error).emit(matches.get_flag("json"), chinese);
     }
-    let interactive = terminal::interactive()
+    let streaming = pipeline::stream(name, sub);
+    let interactive = !streaming
+        && !pipeline::reads_stdin(sub)
+        && name != "batch"
+        && terminal::interactive()
         && !matches.get_flag("json")
         && !matches.get_flag("non-interactive");
     // A blocked stdout pipe still keeps this installed executable alive. Hold
@@ -988,7 +1050,18 @@ pub fn run() -> i32 {
             }
         }
     };
+    if name == "batch" {
+        if matches.get_flag("json") {
+            return Response::failure(name, Failure::usage("invalid_arguments"))
+                .emit(true, chinese);
+        }
+        return pipeline::batch(sub, chinese)
+            .unwrap_or_else(|e| Response::failure(name, e).emit(false, chinese));
+    }
     let result = execute(name, sub, interactive, chinese)
         .unwrap_or_else(|error| Response::failure(name, error));
+    if streaming && result.exit == 0 {
+        return 0;
+    }
     result.emit(matches.get_flag("json"), chinese)
 }

@@ -66,3 +66,13 @@ Para operaciones con `--json`, procesa el objeto UTF-8 de stdout. Lee `schema_ve
 | 130 | Se ha confirmado la cancelación. Comprueba qué archivos se han guardado definitivamente. |
 
 Los valores desconocidos pueden ser null. Un error o una cancelación puede dejar archivos ya guardados. Antes de repetir la operación, comprueba `summary.committed_files` si está disponible. Consulta la [referencia de la CLI](../engineering/command-line.md) para ver la transferencia al escritorio, los comprobantes de actualización y la especificación completa de salida.
+
+## Editar entradas y usar tuberías
+
+`rename` cambia un nombre dentro de su carpeta. Indique un nombre sin ruta. `delete` elimina entradas de la misma carpeta y el contenido de las carpetas seleccionadas. Use rutas exactas o `--entry-id` en archivos editables. Los conflictos y los fallos de verificación conservan el original.
+
+```sh
+xdzip rename sample.zip docs/notes.txt readme.txt
+xdzip delete sample.zip docs/readme.txt
+xdzip list sample.zip --include "*.txt" --exclude "temp/" --jsonl
+```

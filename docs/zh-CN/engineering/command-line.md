@@ -66,7 +66,7 @@ xdzip gui archive.zip
 
 不带参数或使用 `--help` 时显示帮助。`version`、`--version` 和 `--version-json` 根据 `VERSION.json` 及构建时的 Git 状态报告版本身份。`--version-json` 返回独立对象，包含 product、version、build、revision、dirty、component、channel、configuration、distribution、platform 和 architecture。可用 `--language zh-CN|en-US` 选择帮助和消息的语言。默认按 `LC_ALL`、`LC_MESSAGES`、`LANG` 的顺序取值，所用值以 `zh` 开头时使用中文。公开标识和错误码使用英文。`l`、`x`、`c`、`a`、`t` 分别是 `list`、`extract`、`create`、`add`、`test` 的别名。用 `--` 传递字面文件参数。
 
-所有业务命令接受 `--json`。stdout 只输出一个 JSON 对象，字段固定为 schema_version（1）、command、status、error_code、data、summary、warnings。未知大小使用 null，包括共享压缩 TAR 流的子项；原始 DEB ar 成员保留精确压缩尺寸。列表 data 包含 format 和 entries；每条保留 id、path、display_name、size、packed_size、method、effective_method、directory、link、payload_supported、encrypted、warning。path 是冻结的有效名称，异常或未解析名称为 null；display_name 只用于转义展示。任务 summary 包含实际读取、解码、校验、提交、跳过、目录与分卷计数，并保留清理警告及不确定结果。
+使用 `--json` 时，stdout 只输出一个 JSON 对象，字段固定为 schema_version（1）、command、status、error_code、data、summary、warnings。未知大小使用 null，包括共享压缩 TAR 流的子项；原始 DEB ar 成员保留精确压缩尺寸。列表 data 包含 format 和 entries；每条保留 id、path、display_name、size、packed_size、method、effective_method、directory、link、payload_supported、encrypted、warning。path 是冻结的有效名称，异常或未解析名称为 null；display_name 只用于转义展示。任务 summary 包含实际读取、解码、校验、提交、跳过、目录与分卷计数，并保留清理警告及不确定结果。
 
 对 WinZip AES 条目，method 保留 ZIP 头部的方法号。effective_method 提供可识别的实际压缩方法号，没有独立内层方法时为 null。
 
@@ -176,3 +176,30 @@ xdzip create backup.zip docs --sha256
 [ZIP 恢复](zip-safe-extraction.md)
 
 `volumes` 默认合并为单卷。使用 `--volume-size` 指定新分卷大小，最多生成 1024 卷，总大小不超过 24 GiB。用 `-C` 选择已有目录，用 `--source-password-stdin` 读取密码。重名时自动改名。批量转换和分卷操作均按来源卷组去重。
+
+## 条目修改与管道
+
+`rename` 在原目录内改名，新名称不能含路径。`delete` 可一次删除同一目录下的多个条目，删除目录会同时删除其内容。仅限支持修改的压缩文件。请使用精确路径或 `--entry-id`，重名或校验失败时保留原文件。
+
+```sh
+xdzip rename sample.zip docs/notes.txt readme.txt
+xdzip delete sample.zip docs/readme.txt
+xdzip list sample.zip --include "*.txt" --exclude "temp/" --jsonl
+```
+
+`list`、`extract` 和 `convert` 支持重复使用 `--include` 和 `--exclude`，区分大小写，排除优先。单个星号匹配名称，两个星号匹配多层目录。筛选输出只处理匹配文件，不能同时指定精确条目，无匹配时不会写出文件。
+
+`list`、`find`、`test`、`analyze` 和 `extract` 用 `-` 读取标准输入。`create` 和 `add` 用 `--stdin-name` 指定输入文件名。输入最多 24 GiB，需要临时空间，不能与密码共用标准输入。`extract --stdout` 只接受一个普通文件，`create -` 需要 `--format`。校验通过后才输出二进制，诊断写入 `stderr`。流式输出不能和 `--json` 同用。
+
+```sh
+xdzip create - --format zip --stdin-name data.bin < data.bin > data.zip
+xdzip extract - data.bin --stdout < data.zip > restored.bin
+xdzip batch jobs.jsonl --fail-fast
+```
+
+`list --jsonl` 每个条目输出一行。`batch` 从文件或标准输入逐行读取 JSON 字符串数组，不执行 Shell 命令。每行最多 1 MiB。任务按顺序独立提交，禁用交互、嵌套批处理及占用管道的子命令。结果包含行号 `line` 和退出码 `exit_code`。全部成功返回 0，部分失败返回 1，`--fail-fast` 在首次失败时返回该任务的退出码。取消返回 130。
+
+```jsonl
+["list","data.zip","--include","*.bin"]
+["test","data.zip"]
+```

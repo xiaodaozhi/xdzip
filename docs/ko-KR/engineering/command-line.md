@@ -66,7 +66,7 @@ xdzip gui archive.zip
 
 인수가 없거나 `--help`를 지정하면 도움말을 표시합니다. `version`, `--version`, `--version-json`은 `VERSION.json`과 빌드의 Git 상태에 따른 ID를 보고합니다. `--version-json`은 product, version, build, revision, dirty, component, channel, configuration, distribution, platform과 architecture를 포함하는 독립 객체를 출력합니다. 도움말과 메시지는 `--language zh-CN|en-US`로 선택합니다. 기본적으로 `LC_ALL`, `LC_MESSAGES`, `LANG`을 차례로 확인하며 선택된 값이 `zh`로 시작하면 중국어를 사용합니다. 공개 식별자와 오류 코드는 영어입니다. `l`, `x`, `c`, `a`, `t`는 각각 `list`, `extract`, `create`, `add`, `test`의 별칭입니다. 파일 인수를 그대로 전달하려면 `--`를 사용합니다.
 
-모든 업무 명령은 `--json`을 받습니다. stdout은 고정 필드 schema_version(1), command, status, error_code, data, summary, warnings를 가진 JSON 객체를 정확히 하나 출력합니다. 알 수 없는 크기는 null이며 압축된 TAR 스트림을 공유하는 하위 항목도 포함됩니다. 원시 DEB ar 멤버는 정확한 압축 크기를 유지합니다. 목록 data에는 형식과 항목이 있으며 각 항목은 id, path, display_name, size, packed_size, method, effective_method, directory, link, payload_supported, encrypted, warning을 유지합니다. path는 고정된 유효 이름이며 잘못되었거나 해결되지 않은 이름은 null입니다. display_name은 이스케이프 표시 전용입니다. 작업 요약에는 실제 읽기, 디코딩, 검증, 확정, 건너뛰기, 디렉터리와 분할 개수가 포함되고 정리 경고와 불확실한 결과도 유지됩니다.
+`--json`을 사용하면 stdout은 고정 필드 schema_version(1), command, status, error_code, data, summary, warnings를 가진 JSON 객체를 정확히 하나 출력합니다. 알 수 없는 크기는 null이며 압축된 TAR 스트림을 공유하는 하위 항목도 포함됩니다. 원시 DEB ar 멤버는 정확한 압축 크기를 유지합니다. 목록 data에는 형식과 항목이 있으며 각 항목은 id, path, display_name, size, packed_size, method, effective_method, directory, link, payload_supported, encrypted, warning을 유지합니다. path는 고정된 유효 이름이며 잘못되었거나 해결되지 않은 이름은 null입니다. display_name은 이스케이프 표시 전용입니다. 작업 요약에는 실제 읽기, 디코딩, 검증, 확정, 건너뛰기, 디렉터리와 분할 개수가 포함되고 정리 경고와 불확실한 결과도 유지됩니다.
 
 WinZip AES 항목에서 method는 ZIP 헤더의 방식 ID이며 effective_method는 확인된 내부 압축 방식 ID입니다. 별도 내부 방식이 없으면 null입니다.
 
@@ -180,3 +180,30 @@ xdzip create backup.zip docs --sha256
 [ZIP 복구](zip-safe-extraction.md)
 
 `volumes`는 기본적으로 파일을 합칩니다. `--volume-size`로 분할 크기를 지정합니다. 최대 1024개, 총 24 GiB까지 가능합니다. `-C`로 기존 폴더를 선택하고 `--source-password-stdin`으로 암호를 읽습니다. 이름 충돌 시 새 이름을 사용합니다. 일괄 변환과 `volumes`는 각 세트를 한 번만 처리합니다.
+
+## 항목 편집과 파이프
+
+`rename`은 같은 폴더에서 이름을 바꿉니다. 새 이름에 경로를 넣지 마세요. `delete`는 같은 폴더의 항목과 선택한 폴더의 하위 항목을 삭제합니다. 편집 가능한 압축 파일에서 정확한 경로나 `--entry-id`를 사용합니다. 충돌이나 검증 실패 시 원본이 유지됩니다.
+
+```sh
+xdzip rename sample.zip docs/notes.txt readme.txt
+xdzip delete sample.zip docs/readme.txt
+xdzip list sample.zip --include "*.txt" --exclude "temp/" --jsonl
+```
+
+`list`, `extract`, `convert`에서 `--include`와 `--exclude`를 반복할 수 있습니다. 대소문자를 구분하고 제외를 우선합니다. 별표 하나는 이름 안에서, 두 개는 여러 폴더에 걸쳐 일치합니다. 필터 출력은 파일만 선택하며 직접 선택과 함께 쓸 수 없습니다. 일치하지 않으면 기록하지 않습니다.
+
+`list`, `find`, `test`, `analyze`, `extract`는 `-` 로 표준 입력을 읽습니다. `create`와 `add`는 `--stdin-name`을 사용합니다. 입력은 최대 24 GiB이며 임시 공간이 필요하고 암호와 표준 입력을 공유할 수 없습니다. `extract --stdout`은 일반 파일 하나만 허용하고 `create -` 는 `--format`이 필요합니다. 검증 후 바이너리를 출력하고 진단은 `stderr`로 보냅니다. `--json`과 함께 사용할 수 없습니다.
+
+```sh
+xdzip create - --format zip --stdin-name data.bin < data.bin > data.zip
+xdzip extract - data.bin --stdout < data.zip > restored.bin
+xdzip batch jobs.jsonl --fail-fast
+```
+
+`list --jsonl`은 항목마다 한 줄을 출력합니다. `batch`는 파일이나 표준 입력에서 줄마다 최대 1 MiB의 JSON 문자열 배열을 읽고 셸 없이 실행합니다. 순서대로 개별 반영하며 대화형 입력, 중첩 및 파이프 사용 명령은 허용하지 않습니다. 결과에 `line`과 `exit_code`가 포함됩니다. 성공은 0, 일부 실패는 1, 취소는 130입니다. `--fail-fast`는 첫 실패 코드를 반환합니다.
+
+```jsonl
+["list","data.zip","--include","*.bin"]
+["test","data.zip"]
+```

@@ -66,3 +66,13 @@ Lesen Sie bei Archivvorgängen mit `--json` das UTF-8-Objekt auf stdout aus. Pr�
 | 130 | Der Abbruch wurde bestätigt. Prüfen Sie, welche Dateien bereits endgültig gespeichert wurden. |
 
 Unbekannte Werte können null sein. Bei Fehlern oder Abbruch können zuvor endgültig gespeicherte Dateien erhalten bleiben. Prüfen Sie vor einem erneuten Versuch `summary.committed_files`, wenn das Feld vorhanden ist. Die [CLI-Referenz](../engineering/command-line.md) beschreibt die Übergabe an die Desktopanwendung, Updatebelege und das vollständige Ausgabeformat.
+
+## Einträge bearbeiten und Daten weiterleiten
+
+`rename` ändert einen Namen im selben Ordner. Der neue Name darf keinen Pfad enthalten. `delete` löscht Einträge eines Ordners einschließlich gewählter Unterordner und deren Inhalt. Verwenden Sie in bearbeitbaren Archiven genaue Pfade oder `--entry-id`. Bei Konflikten und Prüffehlern bleibt das Original erhalten.
+
+```sh
+xdzip rename sample.zip docs/notes.txt readme.txt
+xdzip delete sample.zip docs/readme.txt
+xdzip list sample.zip --include "*.txt" --exclude "temp/" --jsonl
+```

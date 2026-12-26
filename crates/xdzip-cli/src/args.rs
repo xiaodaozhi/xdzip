@@ -12,7 +12,7 @@ fn value(name: &'static str, help: &'static str) -> Arg {
 fn archive() -> Arg {
     Arg::new("archive")
         .required(true)
-        .help("压缩包路径 / Archive path")
+        .help("压缩包路径，只读操作可用 - 读取标准输入 / Archive path, use - for stdin on supported read commands")
 }
 fn filename_encoding() -> Arg {
     value(
@@ -26,9 +26,38 @@ fn pea_keyfile() -> Arg {
 }
 fn inputs() -> Arg {
     Arg::new("inputs")
-        .required(true)
+        .required_unless_present("stdin-name")
         .num_args(1..)
         .help("输入文件或目录 / Input files or directories")
+}
+fn stdin_name() -> Arg {
+    value(
+        "stdin-name",
+        "将标准输入作为单个文件添加 / Add standard input under this file name",
+    )
+    .conflicts_with("password-stdin")
+}
+fn entry_ids() -> Arg {
+    value("entry-id", "物理条目 ID / Physical entry ID")
+        .action(ArgAction::Append)
+        .value_parser(clap::value_parser!(u64).range(1..))
+}
+fn filters(command: Command) -> Command {
+    command
+        .arg(
+            value(
+                "include",
+                "包含匹配的文件，可重复 / Include matching archive paths, repeatable",
+            )
+            .action(ArgAction::Append),
+        )
+        .arg(
+            value(
+                "exclude",
+                "排除匹配的文件或目录，可重复 / Exclude matching archive paths, repeatable",
+            )
+            .action(ArgAction::Append),
+        )
 }
 fn conflict() -> Arg {
     value("conflict", "重名策略 / Existing-file policy")
@@ -48,6 +77,16 @@ pub fn command(chinese: bool) -> Command {
         .arg(flag("non-interactive", "不询问输入 / Never prompt").global(true))
         .arg(value("language", "帮助语言 / Help language").value_parser(["zh-CN", "en-US"]).global(true))
         .subcommand(Command::new("version").about("查询版本与构建身份 / Version and build identity"))
+        .subcommand(Command::new("batch").about("每行读取一组 JSON 参数，逐行返回结果 / Run a JSON array of arguments per line and emit JSON Lines")
+            .arg(Arg::new("file").default_value("-").help("批处理文件，默认从标准输入读取 / Batch file, defaults to standard input"))
+            .arg(flag("fail-fast","首次失败时停止 / Stop at the first failure"))
+            .arg(flag("jsonl","逐行输出 JSON（默认） / Emit JSON Lines (default)")))
+        .subcommand(Command::new("delete").about("删除同一目录下的文件或目录 / Delete entries in the same archive folder")
+            .arg(archive()).arg(filename_encoding()).arg(entry_ids()).arg(flag("password-stdin", "从标准输入读取密码 / Read password from stdin"))
+            .arg(Arg::new("members").num_args(1..).required_unless_present("entry-id").help("精确路径 / Exact member paths")))
+        .subcommand(Command::new("rename").about("重命名一个文件或目录 / Rename a single file or directory")
+            .arg(archive()).arg(filename_encoding()).arg(entry_ids()).arg(flag("password-stdin", "从标准输入读取密码 / Read password from stdin"))
+            .arg(Arg::new("members").num_args(1..=2).required(true).help("原路径和新名称，已指定 ID 时只需新名称 / Member path and new name, or just the new name with --entry-id")))
         .subcommand(Command::new("recover").about("只读扫描损坏的 ZIP，可选导出已验证文件 / Scan a damaged ZIP and optionally export verified files")
             .arg(archive()).arg(value("directory","在已有目录下新建恢复文件夹 / Create a new recovery folder under an existing directory").short('C')))
         .subcommand(Command::new("hash").about("计算文件摘要或验证校验清单 / Compute file digests or verify a checksum manifest")
@@ -68,16 +107,17 @@ pub fn command(chinese: bool) -> Command {
             .arg(flag("text","精确比对并显示文本差异 / Include exact comparison and changed text lines"))
             .arg(value("extract-to","精确比对并提取新增及变化文件 / Verify and extract new and changed files")).arg(conflict()))
         .subcommand(Command::new("analyze").about("仅根据元数据分析空间占用 / Analyze space usage from metadata only").arg(archive()).arg(filename_encoding()).arg(pea_keyfile()).arg(flag("password-stdin", "从标准输入读取密码 / Read password from stdin")))
-        .subcommand(Command::new("list").visible_alias("l").about("列举压缩包条目 / List physical archive entries").arg(archive()).arg(filename_encoding()).arg(pea_keyfile()).arg(flag("password-stdin", "从标准输入读取密码 / Read password from stdin"))
+        .subcommand(filters(Command::new("list").visible_alias("l").about("列举压缩包条目 / List physical archive entries").arg(archive()).arg(filename_encoding()).arg(pea_keyfile()).arg(flag("password-stdin", "从标准输入读取密码 / Read password from stdin"))
             .arg(Arg::new("offset").long("offset").value_parser(clap::value_parser!(u64).range(0..=1_000_000)).help("物理行偏移，从 0 开始 / Physical row offset, starting at 0"))
             .arg(Arg::new("limit").long("limit").value_parser(clap::value_parser!(u64).range(1..=4096)).help("分页条目数 1–4096 / Page size 1–4096")))
+            .arg(flag("jsonl","每个条目输出一行 JSON / Write one JSON object per entry").conflicts_with("json")))
         .subcommand(Command::new("find").about("按名称和元数据搜索 / Find entries by name and metadata")
             .arg(archive()).arg(filename_encoding()).arg(pea_keyfile()).arg(flag("password-stdin", "从标准输入读取密码 / Read password from stdin"))
             .arg(Arg::new("query").required(true).help("搜索条件，例如 *.txt -draft 或 ext:jpg,png size:>1M / Filter such as *.txt -draft or ext:jpg,png size:>1M"))
             .arg(value("in", "限定压缩包中的目录 / Search below this archive folder").default_value(""))
             .arg(Arg::new("offset").long("offset").value_parser(clap::value_parser!(u64).range(0..=1_000_000)).help("匹配行偏移，从 0 开始 / Match offset, starting at 0"))
             .arg(Arg::new("limit").long("limit").value_parser(clap::value_parser!(u64).range(1..=4096)).help("分页条目数 1–4096 / Page size 1–4096")))
-        .subcommand(Command::new("extract").visible_alias("x").about("安全解压 / Safely extract files").arg(archive())
+        .subcommand(filters(Command::new("extract").visible_alias("x").about("安全解压 / Safely extract files").arg(archive())
             .arg(filename_encoding())
             .arg(pea_keyfile())
             .arg(flag("dry-run", "预览解压路径、冲突和空间，不写出 / Preview paths, conflicts and space without writing"))
@@ -91,7 +131,9 @@ pub fn command(chinese: bool) -> Command {
             .arg(value("entry-id", "物理条目 ID / Physical entry ID").action(ArgAction::Append).value_parser(clap::value_parser!(u64)))
             .arg(conflict().default_value("rename")).arg(flag("password-stdin", "从标准输入读取密码 / Read password from stdin"))
             .arg(flag("allow-high-ratio", "允许高压缩比，保留硬限制 / Allow high ratios within hard limits")))
-        .subcommand(output_options(Command::new("create").visible_alias("c").about("创建压缩包 / Create an archive").arg(archive()).arg(inputs()).arg(conflict())
+            .arg(flag("stdout","校验后将单个文件写入标准输出 / Write one verified file to stdout")
+                .conflicts_with_all(["json","directory","dry-run","flat","update-only","new-only","strip-components","conflict","exclude-type","include","exclude"])))
+        .subcommand(output_options(Command::new("create").visible_alias("c").about("创建压缩包 / Create an archive").arg(archive()).arg(inputs()).arg(stdin_name()).arg(value("format","创建到标准输出时指定格式 / Format when creating to stdout").value_parser(["zip","7z","tar","tar.gz"]).conflicts_with_all(["json","sha256","volume-size","conflict"])).arg(conflict())
             .arg(flag("sha256","同时生成 SHA-256 校验清单 / Also write a SHA-256 manifest"))
             .arg(value("exclude", "排除名称或压缩包中的路径，可重复 / Exclude a name or archive path glob, repeatable").action(ArgAction::Append))))
         .subcommand(Command::new("volumes").about("合并或重新分卷 ZIP、7z / Join or re-split ZIP or 7z volumes")
@@ -100,7 +142,7 @@ pub fn command(chinese: bool) -> Command {
             .arg(value("volume-size","每卷大小，省略时合卷 / Part size, omit to join"))
             .arg(flag("source-password-stdin","从标准输入读取源密码 / Read the source password from stdin"))
             .arg(filename_encoding()))
-        .subcommand(output_options(Command::new("convert").about("转换压缩包格式或另存选中内容 / Convert archives or save selected entries")
+        .subcommand(filters(output_options(Command::new("convert").about("转换压缩包格式或另存选中内容 / Convert archives or save selected entries")
             .arg(archive()).arg(Arg::new("paths").num_args(0..).help("输出文件，或使用 --to 时的其他源文件 / Output file, or more sources with --to"))
             .arg(value("to", "批量转换的目标扩展名，例如 7z / Batch output extension, for example 7z"))
             .arg(value("directory","输出目录 / Output directory").short('C').requires("to"))
@@ -108,8 +150,8 @@ pub fn command(chinese: bool) -> Command {
             .arg(value("entry-id","物理条目 ID / Physical entry ID").action(ArgAction::Append).value_parser(clap::value_parser!(u64)))
             .arg(flag("source-password-stdin","从标准输入读取源密码 / Read the source password from stdin").conflicts_with("password-stdin"))
             .arg(flag("allow-high-ratio","允许高压缩比，保留硬限制 / Allow high ratios within hard limits"))
-            .arg(filename_encoding()).arg(pea_keyfile()).arg(conflict().default_value("rename"))))
-        .subcommand(Command::new("add").visible_alias("a").about("添加文件到压缩包 / Add files to an archive").arg(archive()).arg(inputs()).arg(flag("password-stdin", "从标准输入读取密码 / Read password from stdin")).arg(conflict().help("兼容选项，添加时压缩包中的同名路径会被拒绝 / Compatibility option; adding an existing member path is rejected")).arg(value("into", "压缩包已有的目录 / Existing member directory").default_value("")))
+            .arg(filename_encoding()).arg(pea_keyfile()).arg(conflict().default_value("rename")))))
+        .subcommand(Command::new("add").visible_alias("a").about("添加文件到压缩包 / Add files to an archive").arg(archive()).arg(inputs()).arg(stdin_name()).arg(flag("password-stdin", "从标准输入读取密码 / Read password from stdin")).arg(conflict().help("兼容选项，添加时压缩包中的同名路径会被拒绝 / Compatibility option; adding an existing member path is rejected")).arg(value("into", "压缩包已有的目录 / Existing member directory").default_value("")))
         .subcommand(Command::new("test").visible_alias("t").about("测试压缩包 / Test an archive").arg(archive()).arg(filename_encoding()).arg(pea_keyfile()).arg(flag("password-stdin", "从标准输入读取密码 / Read password from stdin")))
         .subcommand(Command::new("gui").about("打开桌面版 / Open the desktop application").arg(Arg::new("archives").num_args(0..)))
         .subcommand(Command::new("setup").about("显式安装或移除用户级命令入口 / Register or remove the user command")
@@ -125,7 +167,7 @@ pub fn command(chinese: bool) -> Command {
             .arg(value("proxy", "无凭据的 HTTP/SOCKS5 代理 / Credential-free proxy").conflicts_with("no-proxy"))
             .arg(flag("no-proxy", "直连 / Direct connection"))
             .arg(value("mirror", "HTTPS 镜像前缀 / HTTPS mirror prefix")))
-        .after_help(if chinese { "示例：\n  xdzip list archive.zip\n  xdzip extract archive.zip docs/ -C output\n  xdzip convert archive.zip backup.7z --member docs/\n  xdzip create backup.7z docs/ --level normal\n  xdzip add backup.zip notes.txt\n  xdzip test archive.zip --json\n  xdzip update --check" } else { "Examples:\n  xdzip list archive.zip\n  xdzip extract archive.zip docs/ -C output\n  xdzip convert archive.zip backup.7z --member docs/\n  xdzip create backup.7z docs/ --level normal\n  xdzip add backup.zip notes.txt\n  xdzip test archive.zip --json\n  xdzip update --check" });
+        .after_help(if chinese { "示例：\n  xdzip list archive.zip\n  xdzip extract archive.zip docs/ -C output\n  xdzip convert archive.zip backup.7z --member docs/\n  xdzip create backup.7z docs/ --level normal\n  xdzip add backup.zip notes.txt\n  xdzip test archive.zip --json\n  xdzip list archive.zip --include \"*.txt\" --jsonl\n  xdzip extract - docs/note.txt --stdout\n  xdzip rename backup.zip old.txt new.txt\n  xdzip delete backup.zip old.txt\n  xdzip batch jobs.jsonl\n  xdzip update --check" } else { "Examples:\n  xdzip list archive.zip\n  xdzip extract archive.zip docs/ -C output\n  xdzip convert archive.zip backup.7z --member docs/\n  xdzip create backup.7z docs/ --level normal\n  xdzip add backup.zip notes.txt\n  xdzip test archive.zip --json\n  xdzip list archive.zip --include \"*.txt\" --jsonl\n  xdzip extract - docs/note.txt --stdout\n  xdzip rename backup.zip old.txt new.txt\n  xdzip delete backup.zip old.txt\n  xdzip batch jobs.jsonl\n  xdzip update --check" });
     localize(command, chinese)
 }
 

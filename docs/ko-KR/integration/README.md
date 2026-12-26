@@ -66,3 +66,13 @@ xdzip extract sample.zip docs/hello.txt -C output --conflict skip --json
 | 130 | 취소가 확인됐습니다. 저장이 확정된 파일이 있는지 확인합니다. |
 
 알 수 없는 값은 null일 수 있습니다. 실패하거나 취소해도 앞서 저장이 확정된 파일은 남을 수 있습니다. 다시 시도하기 전에 `summary.committed_files` 필드가 있다면 확인하세요. 데스크톱 전달, 업데이트 처리 기록 및 전체 출력 규칙은 [CLI 참고 문서](../engineering/command-line.md)를 참조하세요.
+
+## 항목 편집과 파이프
+
+`rename`은 같은 폴더에서 이름을 바꿉니다. 새 이름에 경로를 넣지 마세요. `delete`는 같은 폴더의 항목과 선택한 폴더의 하위 항목을 삭제합니다. 편집 가능한 압축 파일에서 정확한 경로나 `--entry-id`를 사용합니다. 충돌이나 검증 실패 시 원본이 유지됩니다.
+
+```sh
+xdzip rename sample.zip docs/notes.txt readme.txt
+xdzip delete sample.zip docs/readme.txt
+xdzip list sample.zip --include "*.txt" --exclude "temp/" --jsonl
+```

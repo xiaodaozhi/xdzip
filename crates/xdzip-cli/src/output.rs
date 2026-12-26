@@ -213,6 +213,23 @@ fn explanation(code: &str, chinese: bool, checking: bool) -> &'static str {
             "当前安装不能自动替换，请使用检查、下载或管理式安装",
             "This installation requires manual replacement; use check, download or a managed installation",
         ),
+        "incompatible_output" => (
+            "无法同时使用 JSON 和流式输出",
+            "JSON and streaming output cannot be combined",
+        ),
+        "invalid_arguments" => (
+            "参数组合无效，请查看命令帮助",
+            "Invalid arguments. Check the command help",
+        ),
+        "invalid_selection" => (
+            "请按命令要求选择同一目录中的文件或目录",
+            "Select the required entries from one archive folder",
+        ),
+        "entry_name_invalid" => (
+            "请输入单个有效名称，不含路径",
+            "Provide one valid name without a path",
+        ),
+        "invalid_pattern" => ("包含或排除规则无效", "Invalid include or exclude pattern"),
         "ambiguous_member" => (
             "存在同名物理记录，请使用 --entry-id 选择",
             "Duplicate members require --entry-id",

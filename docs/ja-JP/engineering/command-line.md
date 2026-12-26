@@ -66,7 +66,7 @@ xdzip gui archive.zip
 
 引数なしまたは `--help` ではヘルプを表示します。`version`、`--version`、`--version-json` は `VERSION.json` とビルド時の Git 状態に基づく識別情報を報告します。`--version-json` は product、version、build、revision、dirty、component、channel、configuration、distribution、platform、architecture を含む独立したオブジェクトを出力します。ヘルプとメッセージの言語は `--language zh-CN|en-US` で選べます。既定では `LC_ALL`、`LC_MESSAGES`、`LANG` を順に調べ、選択値が `zh` で始まる場合は中国語を使います。公開識別子とエラーコードは英語です。`l`、`x`、`c`、`a`、`t` はそれぞれ `list`、`extract`、`create`、`add`、`test` の別名です。ファイル引数をそのまま渡すには `--` を使います。
 
-すべての操作コマンドは `--json` を受け付けます。stdout は固定フィールド schema_version（1）、command、status、error_code、data、summary、warnings を持つ JSON オブジェクトを必ず一つ出力します。不明なサイズは null です。共通の圧縮 TAR ストリームを共有する子も含まれます。DEB の生 ar メンバーは正確な圧縮後サイズを保持します。リストの data は形式とエントリーを含み、各エントリーには id、path、display_name、size、packed_size、method、effective_method、directory、link、payload_supported、encrypted、warning が含まれます。path は固定された有効な名前で、不正または解決できない名前は null です。display_name はエスケープ表示専用です。タスクの summary は実際に読んだ、デコードした、検証した、確定した、スキップした件数と、ディレクトリー・分割数を含み、クリーンアップ警告や不確かな結果も保持します。
+`--json` を指定すると、stdout は固定フィールド schema_version（1）、command、status、error_code、data、summary、warnings を持つ JSON オブジェクトを必ず一つ出力します。不明なサイズは null です。共通の圧縮 TAR ストリームを共有する子も含まれます。DEB の生 ar メンバーは正確な圧縮後サイズを保持します。リストの data は形式とエントリーを含み、各エントリーには id、path、display_name、size、packed_size、method、effective_method、directory、link、payload_supported、encrypted、warning が含まれます。path は固定された有効な名前で、不正または解決できない名前は null です。display_name はエスケープ表示専用です。タスクの summary は実際に読んだ、デコードした、検証した、確定した、スキップした件数と、ディレクトリー・分割数を含み、クリーンアップ警告や不確かな結果も保持します。
 
 WinZip AES 項目では method は ZIP ヘッダーの方式 ID、effective_method は判明した内部圧縮方式の ID です。独立した内部方式がなければ null です。
 
@@ -180,3 +180,30 @@ xdzip create backup.zip docs --sha256
 [ZIP の復元](zip-safe-extraction.md)
 
 `volumes` は既定で結合します。`--volume-size` で分割サイズを指定します。上限は 1024 巻、合計 24 GiB です。`-C` で既存フォルダーを指定し、`--source-password-stdin` でパスワードを読み取ります。同名の場合は別名で保存します。一括変換と `volumes` は同じ組を一度だけ処理します。
+
+## 項目の編集とパイプ
+
+`rename` で同じディレクトリ内の名前を変更します。新しい名前にパスは含めません。`delete` は同じ階層の複数項目と選択したディレクトリの内容を削除します。編集可能な書庫で正確なパスか `--entry-id` を使用します。名前の衝突や検証失敗時は元の書庫を維持します。
+
+```sh
+xdzip rename sample.zip docs/notes.txt readme.txt
+xdzip delete sample.zip docs/readme.txt
+xdzip list sample.zip --include "*.txt" --exclude "temp/" --jsonl
+```
+
+`list`、`extract`、`convert` では `--include` と `--exclude` を繰り返し指定できます。大文字と小文字を区別し、除外を優先します。星印一つは名前内、二つは複数の階層に一致します。フィルター出力はファイルのみで、直接指定と併用できません。一致しなければ書き込みません。
+
+`list`、`find`、`test`、`analyze`、`extract` で `-` を指定すると標準入力を使用します。`create` と `add` は `--stdin-name` で名前を指定します。入力は最大 24 GiB で、一時領域が必要です。パスワードと標準入力を共有できません。`extract --stdout` は通常ファイル一つ、`create -` は `--format` が必要です。検証後にバイナリを出力し、診断は `stderr` に送ります。`--json` と併用できません。
+
+```sh
+xdzip create - --format zip --stdin-name data.bin < data.bin > data.zip
+xdzip extract - data.bin --stdout < data.zip > restored.bin
+xdzip batch jobs.jsonl --fail-fast
+```
+
+`list --jsonl` は各項目を一行で出力します。`batch` はファイルまたは標準入力から一行に一つの JSON 文字列配列を読み、シェルを使いません。各行は最大 1 MiB です。順番に個別に確定し、対話、入れ子、ストリームを占有するコマンドは禁止です。結果には `line` と `exit_code` が付きます。成功は 0、一部失敗は 1、キャンセルは 130 です。`--fail-fast` は最初の失敗コードを返します。
+
+```jsonl
+["list","data.zip","--include","*.bin"]
+["test","data.zip"]
+```

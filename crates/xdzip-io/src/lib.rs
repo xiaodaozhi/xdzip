@@ -28,7 +28,7 @@ pub use input::{
 };
 pub use target::{
     ArchiveUpdate, CommitReceipt, ExistingFile, ExtractionTarget, Grant, ScratchSpace,
-    SetCommitError, Stage, Workspace,
+    SetCommitError, Stage, StreamDirectory, Workspace,
 };
 pub use volume::VolumeDirectory;
 #[cfg(windows)]

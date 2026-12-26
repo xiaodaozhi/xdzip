@@ -21,6 +21,120 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def check_pipelines(work, invoke, command):
+    root = work / "pipelines"
+    root.mkdir()
+    source = root / "sample.zip"
+    payload = bytes(range(256)) * 8 + b"\0\r\n"
+    with zipfile.ZipFile(source, "w") as archive:
+        archive.writestr("docs/data.bin", payload)
+        archive.writestr("docs/中文.txt", b"hello")
+        archive.writestr("docs/sub/note.txt", b"note")
+        archive.writestr("ignore/other.txt", b"other")
+    before = source.read_bytes()
+    for args in [
+        ("rename", source, "docs/data.bin", "中文.txt"),
+        ("delete", source, "docs/data.bin", "ignore/other.txt"),
+        ("delete", source, "missing", "docs/data.bin"),
+        ("delete", source, "docs/data.bin/"),
+        ("delete", source, "--entry-id", "99999"),
+    ]:
+        invoke(*args, code=1)
+        assert source.read_bytes() == before
+    invoke("rename", source, "docs/data.bin", "../bad", code=2)
+    invoke("delete", source, code=2)
+    assert source.read_bytes() == before
+
+    rules = ["--include", "**/*.txt", "--exclude", "ignore/", "--exclude", "docs/sub/**"]
+    lines = command("list", "-", "--jsonl", *rules, stdin=before).stdout.splitlines()
+    assert [json.loads(line)["path"] for line in lines] == ["docs/中文.txt"]
+    page = invoke("list", source, "--include", "*.txt", "--limit", "1")
+    assert page["data"]["next_offset"] == 2 and page["summary"]["entries"] == 1
+    out = root / "out"
+    invoke("extract", source, "--include", "none", "-C", out, code=1)
+    invoke("extract", source, "--exclude", "../*", "-C", out, code=2)
+    invoke("extract", source, "docs/", *rules, "-C", out, code=2)
+    assert not out.exists()
+    invoke("extract", source, "-C", out, *rules)
+    assert [p.relative_to(out).as_posix() for p in out.rglob("*") if p.is_file()] == ["docs/中文.txt"]
+    subset = root / "subset.tar"
+    invoke("convert", source, subset, *rules)
+    with tarfile.open(subset) as archive:
+        assert [item.name for item in archive if item.isfile()] == ["docs/中文.txt"]
+
+    assert command("extract", "-", "docs/data.bin", "--stdout", stdin=before).stdout == payload
+    assert command("extract", source, "--entry-id", 1, "--stdout").stdout == payload
+    corrupt = before.replace(payload, b"X" * len(payload), 1)
+    assert corrupt != before
+    failed = command("extract", "-", "docs/data.bin", "--stdout", code=1, stdin=corrupt)
+    assert not failed.stdout and failed.stderr
+    for args in [
+        ("extract", source, "--stdout"),
+        ("extract", source, "docs/", "--stdout"),
+        ("extract", source, "docs/data.bin", "docs/中文.txt", "--stdout"),
+        ("--json", "extract", source, "docs/data.bin", "--stdout"),
+        ("extract", source, "docs/data.bin", "--stdout", "--json"),
+        ("list", "-", "--password-stdin"),
+        ("create", "-", "--format", "zip", "--stdin-name", "../bad"),
+    ]:
+        failed = command(*args, code=2, stdin=b"")
+        assert not failed.stdout and failed.stderr
+    binary = command("create", "-", "--format", "zip", "--stdin-name", "数据.bin", stdin=payload)
+    with zipfile.ZipFile(io.BytesIO(binary.stdout)) as archive:
+        assert archive.read("数据.bin") == payload
+    invoke("test", "-", stdin=binary.stdout)
+    named = command("create", "-", "--format", "zip", "--stdin-name", "lease", stdin=payload)
+    assert command("extract", "-", "lease", "--stdout", stdin=named.stdout).stdout == payload
+    invoke("add", source, "--stdin-name", "added.bin", stdin=payload)
+    invoke("rename", source, "docs/", "files")
+    invoke("rename", source, "--entry-id", 1, "renamed.bin")
+    invoke("delete", source, "files/中文.txt", "files/sub/")
+    with zipfile.ZipFile(source) as archive:
+        assert archive.read("files/renamed.bin") == archive.read("added.bin") == payload
+        assert "files/中文.txt" not in archive.namelist() and "files/sub/note.txt" not in archive.namelist()
+    invoke("delete", source, "--entry-id", 1)
+    with zipfile.ZipFile(source) as archive:
+        assert "files/renamed.bin" not in archive.namelist() and archive.read("added.bin") == payload
+
+    duplicate = root / "duplicate.zip"
+    with zipfile.ZipFile(duplicate, "w") as archive:
+        archive.writestr("one", b"first")
+        archive.writestr("two", b"second")
+    original = duplicate.read_bytes().replace(b"two", b"one")
+    duplicate.write_bytes(original)
+    assert invoke("delete", duplicate, "one", code=1)["error_code"] == "ambiguous_member"
+    invoke("delete", duplicate, "--entry-id", 1, code=1)
+    assert duplicate.read_bytes() == original
+    assert command("extract", duplicate, "--entry-id", 2, "--stdout").stdout == b"second"
+
+    protected = root / "protected.zip"
+    password = b"fixture-password\n"
+    invoke("create", protected, source, "--encrypt", "--password-stdin", stdin=password)
+    original = protected.read_bytes()
+    invoke("rename", protected, source.name, "changed.zip", "--password-stdin", stdin=b"wrong\n", code=1)
+    assert protected.read_bytes() == original
+    invoke("rename", protected, source.name, "changed.zip", "--password-stdin", stdin=password)
+    assert command("extract", protected, "changed.zip", "--password-stdin", "--stdout",
+                   stdin=password).stdout == source.read_bytes()
+
+    jobs = [
+        ["test", str(source)], ["list", str(root / "missing.zip")],
+        ["batch"], ["extract", str(source), "--stdout", "added.bin"],
+        ["list", "-"], ["list", str(source), "--password-stdin"],
+        ["rename", str(source), "added.bin", "from-batch.bin"],
+        ["list", str(source), "--include", "from-batch.bin"],
+    ]
+    batch = b"bad json\n" + b"".join(json.dumps(job).encode() + b"\n" for job in jobs)
+    records = [json.loads(row) for row in command("batch", stdin=batch, code=1).stdout.splitlines()]
+    assert [r["line"] for r in records] == list(range(1, 10))
+    assert [r["exit_code"] for r in records] == [2, 0, 1, 2, 2, 2, 2, 0, 0]
+    assert records[-1]["data"]["entries"][0]["path"] == "from-batch.bin"
+    manifest = root / "jobs.jsonl"
+    manifest.write_bytes(batch)
+    assert len(command("batch", manifest, "--fail-fast", code=2).stdout.splitlines()) == 1
+    assert json.loads(command("batch", "--jsonl", stdin=json.dumps(jobs[0]).encode()).stdout)["exit_code"] == 0
+
+
 def check_volumes(work, invoke):
     root = work / "volumes"
     out = root / "output"
@@ -1090,6 +1204,8 @@ def check(binary, worker, output, payload=None, install_fixture=False, default_w
         invoke('create',work/'literal.zip','--','--input.txt')
         assert invoke('list',work/'literal.zip')['data']['entries'][0]['path'] == '--input.txt'
         duplicate = ROOT/'tests/fixtures/zip/normal.zip'
+        check_pipelines(work, invoke, command)
+        record("cli_entry_edits_filtered_selection_binary_pipes_and_json_lines")
         check_volumes(work, invoke)
         record("verified_zip_and_7z_volume_groups")
         check_recovery(work, invoke)

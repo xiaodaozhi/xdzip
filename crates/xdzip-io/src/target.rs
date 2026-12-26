@@ -1982,22 +1982,11 @@ impl ScratchSpace {
     /// Create a private read/write scratch file. The owner must outlive these stages.
     pub fn file(&mut self) -> Result<Stage, OutputError> {
         self.ordinal = self.ordinal.checked_add(1).ok_or(OutputError::Limit)?;
-        let dir = self.dir.as_ref().ok_or(OutputError::Io)?;
-        private::check_confidential(&directory_file(dir)?, true)?;
-        let name = format!("{}.part", self.ordinal);
-        let mut options = private_options();
-        options.write(true).read(true).create_new(true);
-        let file = dir.open_with(&name, &options).map_err(failure)?.into_std();
-        private::check_confidential(&file, false)?;
-        let identity = FileIdentity::read(&file).map_err(failure)?;
-        Ok(Stage {
-            file: Some(file),
-            dir: Arc::clone(dir),
-            identity,
-            name,
-            published: false,
-            sealed: None,
-        })
+        stream_file(
+            self.dir.as_ref().ok_or(OutputError::Io)?,
+            &format!("{}.part", self.ordinal),
+            true,
+        )
     }
     /// Remove the verified empty scratch directory after its files have been dropped.
     pub fn cleanup(mut self) -> Result<(), OutputError> {
@@ -2034,6 +2023,110 @@ impl Drop for ScratchSpace {
     fn drop(&mut self) {
         let _ = self.clean();
     }
+}
+/// A private single-file staging directory for seekable CLI streams.
+/// Payload names are isolated from the scratch lease and its cleanup metadata.
+pub struct StreamDirectory {
+    dir: Option<Arc<Dir>>,
+    identity: FileIdentity,
+    space: ScratchSpace,
+}
+impl StreamDirectory {
+    /// Create an empty child under a fresh, access-restricted lease.
+    pub fn new() -> Result<Self, OutputError> {
+        let space = ScratchSpace::new()?;
+        let parent = space.dir.as_ref().ok_or(OutputError::Io)?;
+        parent
+            .create_dir_with("data", &private_builder())
+            .map_err(failure)?;
+        let dir = parent.open_dir_nofollow("data").map_err(failure)?;
+        let file = directory_file(&dir)?;
+        private::check_confidential(&file, true)?;
+        let identity = FileIdentity::read(&file).map_err(failure)?;
+        Ok(Self {
+            dir: Some(Arc::new(dir)),
+            identity,
+            space,
+        })
+    }
+    /// Recheck the private directory identity before passing a path to a path-based reader.
+    /// Keep the lease alive until the reader has closed its source.
+    pub fn path(&self) -> Result<PathBuf, OutputError> {
+        let path = std::path::absolute(std::env::temp_dir().join(&self.space.name).join("data"))
+            .map_err(failure)?;
+        let dir = Dir::open_ambient_dir(&path, cap_std::ambient_authority()).map_err(failure)?;
+        let handle = directory_file(&dir)?;
+        require_directory_identity(&handle, Some(self.identity))?;
+        private::check_confidential(&handle, true)?;
+        Ok(path)
+    }
+
+    /// Create a private, single-component input. The caller seals it before opening by path.
+    pub fn named_file(&self, name: &str) -> Result<Stage, OutputError> {
+        stream_file(self.dir.as_ref().ok_or(OutputError::Io)?, name, true)
+    }
+
+    /// Adopt one newly committed regular output for reading and identity-checked cleanup.
+    /// The caller must have requested that exact leaf in this fresh scratch directory.
+    pub fn take_output(&self, name: &str) -> Result<Stage, OutputError> {
+        stream_file(self.dir.as_ref().ok_or(OutputError::Io)?, name, false)
+    }
+
+    /// Release the payload directory and its lease, reporting cleanup failures.
+    pub fn cleanup(mut self) -> Result<(), OutputError> {
+        self.clean()?;
+        self.space.clean()
+    }
+    fn clean(&mut self) -> Result<(), OutputError> {
+        let Some(dir) = self.dir.take() else {
+            return Ok(());
+        };
+        let dir = Arc::try_unwrap(dir).map_err(|_| OutputError::Io)?;
+        let parent = self.space.dir.as_ref().ok_or(OutputError::Io)?;
+        let current = parent.open_dir_nofollow("data").map_err(failure)?;
+        require_directory_identity(&directory_file(&current)?, Some(self.identity))?;
+        drop(current);
+        #[cfg(windows)]
+        {
+            dir.remove_open_dir().map_err(failure)
+        }
+        #[cfg(not(windows))]
+        {
+            drop(dir);
+            parent.remove_dir("data").map_err(failure)
+        }
+    }
+}
+impl Drop for StreamDirectory {
+    fn drop(&mut self) {
+        let _ = self.clean();
+    }
+}
+
+fn stream_file(dir: &Arc<Dir>, name: &str, create: bool) -> Result<Stage, OutputError> {
+    if !PortablePath::parse(name).is_some_and(|path| path.parts().len() == 1) {
+        return Err(OutputError::UnsafeTarget);
+    }
+    private::check_confidential(&directory_file(dir)?, true)?;
+    let name = name.to_owned();
+    let mut options = private_options();
+    options.read(true).write(create).create_new(create);
+    let file = dir.open_with(&name, &options).map_err(failure)?.into_std();
+    if create {
+        private::check_confidential(&file, false)?;
+    } else {
+        // Extracted files may retain read bits inside this private directory.
+        private::check(&file, false)?;
+    }
+    let identity = FileIdentity::read(&file).map_err(failure)?;
+    Ok(Stage {
+        file: Some(file),
+        dir: Arc::clone(dir),
+        identity,
+        name,
+        published: false,
+        sealed: None,
+    })
 }
 /// One private ordinary file. Dropping it never removes a published destination.
 pub struct Stage {
@@ -2403,6 +2496,25 @@ mod link_tests {
 #[cfg(test)]
 mod scratch_tests {
     use super::*;
+    #[test]
+    fn stream_names_cannot_overwrite_the_lease_or_escape_the_private_directory() {
+        let stream = StreamDirectory::new().unwrap();
+        let root = stream.path().unwrap();
+        let lease = root.parent().unwrap().join("lease");
+        assert!(stream.named_file("../lease").is_err());
+        assert!(stream.take_output("../lease").is_err());
+        let mut input = stream.named_file("lease").unwrap();
+        input.write_all(b"payload").unwrap();
+        input.finish().unwrap();
+        assert!(stream.named_file("lease").is_err());
+        assert_eq!(std::fs::read(root.join("lease")).unwrap(), b"payload");
+        drop(input);
+        assert!(lease.exists());
+        assert!(!root.join("lease").exists());
+        stream.cleanup().unwrap();
+        assert!(!root.parent().unwrap().exists());
+    }
+
     #[test]
     fn leases_protect_live_indexes_and_reclaim_only_verified_crash_files() {
         const CHILD_ROOT: &str = "XDZIP_SCRATCH_CRASH_FIXTURE";

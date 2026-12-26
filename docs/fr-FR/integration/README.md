@@ -66,3 +66,13 @@ Pour les opérations d’archive avec `--json`, lisez l’objet UTF-8 sur stdout
 | 130 | L’annulation est confirmée. Vérifiez quels fichiers ont déjà été enregistrés définitivement. |
 
 Les valeurs inconnues peuvent être null. Après un échec ou une annulation, des fichiers enregistrés précédemment peuvent rester sur disque. Vérifiez `summary.committed_files`, quand le champ existe, avant de réessayer. La [référence CLI](../engineering/command-line.md) couvre la transmission au bureau, les reçus de mise à jour et le contrat de sortie complet.
+
+## Modification et flux
+
+`rename` change un nom dans son dossier, sans chemin dans le nouveau nom. `delete` supprime les entrées d’un même dossier et le contenu des dossiers sélectionnés. Utilisez les chemins exacts ou `--entry-id` dans les archives modifiables. En cas de conflit ou d’échec de vérification, l’original est conservé.
+
+```sh
+xdzip rename sample.zip docs/notes.txt readme.txt
+xdzip delete sample.zip docs/readme.txt
+xdzip list sample.zip --include "*.txt" --exclude "temp/" --jsonl
+```
