@@ -1086,9 +1086,11 @@ fn cabinet_store_mszip_lzx_quantum_tasks_and_trailing_signature_are_read_only() 
         crate::formats::creation_format("new.iso"),
         Some(Format::Iso)
     );
-    for name in ["new.cab", "new.udf"] {
-        assert_eq!(crate::formats::creation_format(name), None);
-    }
+    assert_eq!(
+        crate::formats::creation_format("new.udf"),
+        Some(Format::Udf)
+    );
+    assert_eq!(crate::formats::creation_format("new.cab"), None);
 }
 
 #[test]
