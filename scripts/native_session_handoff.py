@@ -195,8 +195,8 @@ def attest(system):
         raise ValueError('Incomplete native shell coverage')
     shell_groups = report.get('shell_runs', [report['shell_run']])
     if (report['shell_run']['cases'] != native.SHELL_CASES
-            or len(shell_groups) != (3 if system == 'macos-intel' else 1)
-            or sum((run['cases'] for run in shell_groups), []) != native.SHELL_CASES):
+            or [run['cases'] for run in shell_groups] != [group for _, group in
+                native.shell_groups(native.SHELL_CASES, intel_macos=system == 'macos-intel')]):
         raise ValueError('Incomplete native shell groups')
     extra = [report['shell_run'], *shell_groups]
     if platform_key == 'darwin':

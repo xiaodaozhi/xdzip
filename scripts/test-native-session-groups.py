@@ -54,22 +54,25 @@ class NativeSessionGroupsTest(unittest.TestCase):
              patch.object(sessions, 'run_cases', side_effect=run_cases):
             log = Path(directory) / 'native-sessions.log'
             runs = sessions.browser_runs(Path('browser'), sessions.CASES, log, {})
-            self.assertEqual(len(runs), 7)
-            self.assertEqual([case for group, _ in calls for case in group], sessions.CASES)
-            self.assertEqual([timeout for _, timeout in calls], [150] * 7)
+            self.assertEqual(len(runs), 11)
+            selected = [case for group, _ in calls for case in group]
+            self.assertEqual(list(dict.fromkeys(case.split(':', 1)[0] for case in selected)), sessions.CASES)
+            self.assertEqual([timeout for _, timeout in calls], [150] * 11)
             self.assertEqual(calls[1][0], ['globalSettingsKeepDraftAndAboutCallerAcrossWindows',
                                           'settingsOpenModeSelectionPersists',
                                           'sessionTabReorderingPreservesControllers'])
-            self.assertEqual(calls[2][0], ['closingWindowClearsTabsBeforeTrayRestore',
-                                          'sessionLimitKeepsBackgroundTaskEntryReachable',
-                                          'independentSessionsAndOpenModes'])
-            self.assertEqual(calls[3][0], ['singleInstanceStructuredForwarding',
+            self.assertEqual([case for group, _ in calls[2:5] for case in group], [
+                f'closingWindowClearsTabsBeforeTrayRestore:{row}' for row in
+                ('archives', 'loading', 'deferred-modal', 'limit-quiet', 'limit-tasks')])
+            self.assertEqual(calls[5][0], ['sessionLimitKeepsBackgroundTaskEntryReachable'])
+            self.assertEqual(calls[6][0], ['independentSessionsAndOpenModes'])
+            self.assertEqual(calls[7][0], ['singleInstanceStructuredForwarding',
                                           'singleInstanceConcurrentStartupAndCrashRecovery'])
-            self.assertEqual(calls[4][0], ['backgroundTasksKeepSessionIdentityAndSerialAdmission',
+            self.assertEqual(calls[8][0], ['backgroundTasksKeepSessionIdentityAndSerialAdmission',
                                           'closedSessionRetainsPasswordPromptUntilTaskIsOpened'])
-            self.assertEqual(calls[5][0], ['globalQuitReturnsToPasswordTaskThenCancelsAndJoinsEverySession'])
-            self.assertEqual(log.read_text(encoding='utf-8').count('group log'), 7)
-            self.assertEqual(log.with_suffix('.console.log').read_text(encoding='utf-8').count('console log'), 7)
+            self.assertEqual(calls[9][0], ['globalQuitReturnsToPasswordTaskThenCancelsAndJoinsEverySession'])
+            self.assertEqual(log.read_text(encoding='utf-8').count('group log'), 11)
+            self.assertEqual(log.with_suffix('.console.log').read_text(encoding='utf-8').count('console log'), 11)
 
     def test_intel_shell_groups_keep_every_case_and_independent_deadlines(self):
         calls = []
@@ -86,12 +89,17 @@ class NativeSessionGroupsTest(unittest.TestCase):
              patch.object(sessions, 'run_cases', side_effect=run_cases):
             log = Path(directory) / 'shell-native.log'
             runs = sessions.shell_runs(Path('shell'), sessions.SHELL_CASES, log, {})
-            self.assertEqual(len(runs), 3)
-            self.assertEqual([case for group, _ in calls for case in group], sessions.SHELL_CASES)
-            self.assertEqual([timeout for _, timeout in calls], [90, 90, 90])
-            self.assertEqual(calls[1][0], ['trayLossDoesNotReopenClosedResults'])
-            self.assertEqual(log.read_text(encoding='utf-8').count('group log'), 3)
-            self.assertEqual(log.with_suffix('.console.log').read_text(encoding='utf-8').count('console log'), 3)
+            self.assertEqual(len(runs), 4)
+            self.assertEqual(calls[0][0] + calls[3][0], [case for case in sessions.SHELL_CASES
+                                                         if case != 'trayLossDoesNotReopenClosedResults'])
+            self.assertEqual([timeout for _, timeout in calls], [90] * 4)
+            self.assertEqual([len(calls[index][0]) for index in (1, 2)], [16, 16])
+            self.assertEqual(set(calls[1][0] + calls[2][0]), {
+                f'trayLossDoesNotReopenClosedResults:main-{main}-{action}-active-{active}'
+                for main in range(4) for action in ('mouse', 'press', 'toggle', 'host')
+                for active in (0, 1)})
+            self.assertEqual(log.read_text(encoding='utf-8').count('group log'), 4)
+            self.assertEqual(log.with_suffix('.console.log').read_text(encoding='utf-8').count('console log'), 4)
 
     def test_other_platforms_keep_single_shell_invocation(self):
         for system, machine in (('win32', 'AMD64'), ('linux', 'x86_64'), ('darwin', 'arm64')):

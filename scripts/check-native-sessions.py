@@ -69,17 +69,24 @@ def run_cases(executable, cases, log, env, timeout):
 def browser_groups(cases, *, intel_macos):
     if not intel_macos:
         return [('browser', cases)]
-    # Keep settings, session lifecycle and instance recovery on separate
-    # deadlines. A slow settings or tray case must not consume recovery's time.
+    # The native tray-close matrix opens up to 32 sessions in a data row.
+    # Give it and the other lifecycle scenarios separate deadlines.
     sessions = cases.index('globalSettingsKeepDraftAndAboutCallerAcrossWindows')
-    lifecycle = cases.index('closingWindowClearsTabsBeforeTrayRestore')
+    tray_close = cases.index('closingWindowClearsTabsBeforeTrayRestore')
+    session_limit = cases.index('sessionLimitKeepsBackgroundTaskEntryReachable')
+    open_modes = cases.index('independentSessionsAndOpenModes')
     instance = cases.index('singleInstanceStructuredForwarding')
     background = cases.index('backgroundTasksKeepSessionIdentityAndSerialAdmission')
     password_quit = cases.index('globalQuitReturnsToPasswordTaskThenCancelsAndJoinsEverySession')
     directory = cases.index('directoryContextExpansionReasons')
+    tray_case = cases[tray_close]
     return [('window', cases[:sessions]),
-            ('settings', cases[sessions:lifecycle]),
-            ('lifecycle', cases[lifecycle:instance]),
+            ('settings', cases[sessions:tray_close]),
+            ('tray-close-ordinary', [f'{tray_case}:{row}' for row in ('archives', 'loading', 'deferred-modal')]),
+            ('tray-close-limit-quiet', [f'{tray_case}:limit-quiet']),
+            ('tray-close-limit-tasks', [f'{tray_case}:limit-tasks']),
+            ('session-limit', cases[session_limit:open_modes]),
+            ('open-modes', cases[open_modes:instance]),
             ('instance', cases[instance:background]),
             ('background', cases[background:password_quit]),
             ('password-quit', cases[password_quit:directory]),
@@ -100,12 +107,24 @@ def browser_runs(executable, cases, log, env):
 
 
 
+def shell_groups(cases, *, intel_macos):
+    if not intel_macos:
+        return [('shell', cases)]
+    matrix_name = 'trayLossDoesNotReopenClosedResults'
+    matrix = cases.index(matrix_name)
+    # Keep each native window state and all trigger/active combinations.
+    rows = [[f'{matrix_name}:main-{state}-{trigger}-active-{active}'
+             for state in states for trigger in ('mouse', 'press', 'toggle', 'host')
+             for active in (0, 1)] for states in ((0, 1), (2, 3))]
+    return [('main', cases[:matrix]), ('tray-no-main-visible', rows[0]),
+            ('tray-minimized-hidden', rows[1]), ('recovery', cases[matrix + 1:])]
+
+
 def shell_runs(executable, cases, log, env):
-    if sys.platform != 'darwin' or platform.machine() != 'x86_64':
-        return [run_cases(executable, cases, log, env, 90)]
-    matrix = cases.index('trayLossDoesNotReopenClosedResults')
-    groups = (('main', cases[:matrix]), ('tray-matrix', cases[matrix:matrix + 1]),
-              ('recovery', cases[matrix + 1:]))
+    intel_macos = sys.platform == 'darwin' and platform.machine() == 'x86_64'
+    groups = shell_groups(cases, intel_macos=intel_macos)
+    if not intel_macos:
+        return [run_cases(executable, groups[0][1], log, env, 90)]
     runs = [run_cases(executable, group, log.with_name(f'{log.stem}-{name}.log'), env, 90)
             for name, group in groups]
     for suffix in ('.log', '.console.log'):
