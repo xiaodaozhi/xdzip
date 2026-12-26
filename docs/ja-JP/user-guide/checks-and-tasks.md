@@ -10,7 +10,9 @@
 2. パスワードを求められたら入力し、結果を待ちます。対応する内容を検証し、展開したファイルは書き込みません。
 3. 失敗した場合は原因を確認します。対象の項目が表示されている場合は、それも確認してください。チェックサムや認証に対応した形式もあれば、構造と読み取り可否を調べる形式もあります。検証が成功しても、確認できるのは形式が対応する範囲です。[整合性検証の動作](../engineering/archive-checking.md)
 
-ディスク索引を使う ZIP でも全体を検査でき、タスクの上限内で選択した通常ファイルを展開できます。編集には引き続き対応していません。NSIS ではインストーラーのメタデータのみを表示できます。[大きなアーカイブの上限](../engineering/large-index.md)と[対応形式](../../../README.ja-JP.md#xdzip-format-support)を参照してください。
+ディスク索引を使う ZIP でも全体を検査でき、タスクの上限内で選択した通常ファイルを展開できます。編集には引き続き対応していません。[大きなアーカイブの上限](../engineering/large-index.md)と[対応形式](../../../README.ja-JP.md#xdzip-format-support)を参照してください。
+
+ファイル選択ダイアログまたはコマンドラインからインストーラーを開きます。対応する NSIS 3 Unicode インストーラー内の通常ファイルを閲覧、検証、展開できます。XDZip はインストーラーを実行せず、CRC があれば検証します。[`NSIS/firstheader`](../engineering/wim-msi-installer-format-sources.md#xdzip-nsis-and-other-sfx) だけが表示される場合、認識されたのはヘッダーのみで、ファイルは展開できません。
 
 <a name="xdzip-progress-cancellation-and-results"></a>
 

@@ -10,7 +10,9 @@
 2. Digite a senha se ela for solicitada e aguarde o resultado. A tarefa verifica o conteúdo compatível sem gravar arquivos extraídos.
 3. Em caso de falha, veja o motivo e a entrada afetada, se for exibida. Alguns formatos fornecem somas de verificação ou autenticação. Outros verificam a estrutura e se os dados podem ser lidos. Um resultado bem-sucedido cobre apenas as verificações previstas pelo formato. [Verificação de integridade](../engineering/archive-checking.md)
 
-Você pode verificar todo o ZIP com índice em disco e extrair arquivos comuns selecionados dentro dos limites da tarefa. A edição continua indisponível. Para NSIS, apenas os metadados do instalador estão disponíveis. [limites de arquivos grandes](../engineering/large-index.md) e [formatos compatíveis](../../../README.pt-BR.md#xdzip-format-support).
+Você pode verificar todo o ZIP com índice em disco e extrair arquivos comuns selecionados dentro dos limites da tarefa. A edição continua indisponível. [limites de arquivos grandes](../engineering/large-index.md) e [formatos compatíveis](../../../README.pt-BR.md#xdzip-format-support).
+
+Abra o instalador pelo seletor de arquivos ou pela linha de comando. Navegar, verificar e extrair arquivos comuns de instaladores NSIS 3 Unicode compatíveis. O XDZip verifica o CRC do instalador, se houver, sem executá-lo. Se aparecer apenas [`NSIS/firstheader`](../engineering/wim-msi-installer-format-sources.md#xdzip-nsis-and-other-sfx), somente o cabeçalho foi reconhecido e não é possível extrair os arquivos.
 
 <a name="xdzip-progress-cancellation-and-results"></a>
 

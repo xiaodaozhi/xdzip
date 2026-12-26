@@ -10,7 +10,9 @@
 2. Saisissez le mot de passe si la boîte de dialogue le demande, puis attendez le résultat. La tâche vérifie le contenu pris en charge sans écrire de fichiers extraits.
 3. En cas d’échec, consultez la raison et l’entrée concernée si elle est indiquée. Certains formats permettent une vérification par somme de contrôle ou une authentification. D’autres permettent uniquement de contrôler la structure et la lisibilité. Une vérification réussie couvre les contrôles prévus par le format. [Contrôles d’intégrité](../engineering/archive-checking.md)
 
-Vous pouvez vérifier intégralement un ZIP indexé sur disque et extraire les fichiers ordinaires sélectionnés dans les limites de la tâche. La modification reste indisponible. Pour NSIS, seules les métadonnées du programme d’installation sont disponibles. [les limites des grandes archives](../engineering/large-index.md) et [les formats pris en charge](../../../README.fr-FR.md#xdzip-format-support).
+Vous pouvez vérifier intégralement un ZIP indexé sur disque et extraire les fichiers ordinaires sélectionnés dans les limites de la tâche. La modification reste indisponible. [les limites des grandes archives](../engineering/large-index.md) et [les formats pris en charge](../../../README.fr-FR.md#xdzip-format-support).
+
+Ouvrez l’installateur avec le sélecteur de fichiers ou la ligne de commande. Parcours, vérification et extraction des fichiers ordinaires des installateurs NSIS 3 Unicode pris en charge. XDZip vérifie le CRC du programme d’installation, s’il existe, sans exécuter le programme. Si seul [`NSIS/firstheader`](../engineering/wim-msi-installer-format-sources.md#xdzip-nsis-and-other-sfx) apparaît, seul l’en-tête a été reconnu et les fichiers ne peuvent pas être extraits.
 
 <a name="xdzip-progress-cancellation-and-results"></a>
 

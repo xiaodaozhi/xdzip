@@ -10,7 +10,9 @@
 2. Geben Sie bei Aufforderung das Passwort ein und warten Sie auf das Ergebnis. Die Aufgabe prüft unterstützte Inhalte, ohne entpackte Dateien zu schreiben.
 3. Lesen Sie bei einem Fehler die angezeigte Ursache und prüfen Sie gegebenenfalls den betroffenen Eintrag. Manche Formate bieten Prüfsummen oder Authentifizierung, während andere die Struktur und Lesbarkeit prüfen. Eine erfolgreiche Prüfung gilt nur für die vom Format vorgesehenen Kontrollen. [Integritätsprüfung](../engineering/archive-checking.md)
 
-ZIP-Archive mit Festplattenindex lassen sich vollständig prüfen. Sie können ausgewählte reguläre Dateien innerhalb der Auftragsgrenzen entpacken. Änderungen sind weiterhin nicht möglich. Für NSIS sind nur die Metadaten des Installationsprogramms verfügbar. [Grenzen für große Archive](../engineering/large-index.md) und [unterstützte Formate](../../../README.de-DE.md#xdzip-format-support).
+ZIP-Archive mit Festplattenindex lassen sich vollständig prüfen. Sie können ausgewählte reguläre Dateien innerhalb der Auftragsgrenzen entpacken. Änderungen sind weiterhin nicht möglich. [Grenzen für große Archive](../engineering/large-index.md) und [unterstützte Formate](../../../README.de-DE.md#xdzip-format-support).
+
+Verwenden Sie die Dateiauswahl oder die Befehlszeile. Normale Dateien in unterstützten NSIS-3-Unicode-Installern anzeigen, prüfen und entpacken. XDZip überprüft die CRC des Installationsprogramms, sofern vorhanden, ohne es auszuführen. Erscheint nur [`NSIS/firstheader`](../engineering/wim-msi-installer-format-sources.md#xdzip-nsis-and-other-sfx), wurde lediglich der Kopf erkannt und die Dateien lassen sich nicht entpacken.
 
 <a name="xdzip-progress-cancellation-and-results"></a>
 

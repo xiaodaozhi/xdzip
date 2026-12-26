@@ -12,7 +12,9 @@
 2. 如有密碼提示，按需輸入後等待結果。檢查讀取符合條件的內容，不寫出解壓檔案。
 3. 若檢查失敗，檢視顯示的原因和相關條目。部分格式支援校驗和或認證，另一些只檢查結構和可讀性。透過結果僅覆蓋該格式能驗證的內容。[完整性檢查規則](../engineering/archive-checking.md)
 
-使用磁碟索引的 ZIP 支援完整測試，也可在工作限制內解壓縮選取的一般檔案。這類壓縮檔仍不支援修改。NSIS 僅支援檢視安裝程式的中繼資料。[大歸檔限制](../engineering/large-index.md)與[格式支援](../../../README.zh-TW.md#xdzip-%E6%A0%BC%E5%BC%8F%E6%94%AF%E6%8C%81)。
+使用磁碟索引的 ZIP 支援完整測試，也可在工作限制內解壓縮選取的一般檔案。這類壓縮檔仍不支援修改。[大歸檔限制](../engineering/large-index.md)與[格式支援](../../../README.zh-TW.md#xdzip-%E6%A0%BC%E5%BC%8F%E6%94%AF%E6%8C%81)。
+
+透過檔案選擇器或命令列開啟安裝程式後，可以瀏覽、檢查和解壓受支援的 NSIS 3 Unicode 安裝程式中的一般檔案。XDZip 不執行安裝程式。檢查時會驗證安裝程式已有的 CRC。如果只列出 [`NSIS/firstheader`](../engineering/wim-msi-installer-format-sources.md#xdzip-nsis-%E4%B8%8E%E5%85%B6%E4%BB%96-sfx)，代表只辨識到標頭，無法解壓縮安裝檔案。
 
 <a name="xdzip-进度取消与结果"></a>
 

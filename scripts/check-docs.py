@@ -317,6 +317,91 @@ def markdown_links(root, documents, languages=None):
     return links, fragments, failures
 
 
+def archive_capabilities(root, languages=None):
+    """Check the shared, reader-visible capability statements in every locale."""
+    failures = []
+    registry = Path('specs/engineering/archive-formats.json')
+    toolbar = Path('apps/desktop/ui/ArchiveToolbar.qml')
+    try:
+        formats = json.loads((root / registry).read_text(encoding='utf-8'))['formats']
+        nsis = next(item for item in formats if item['id'] == 'nsis')
+        # A new or removed method needs an explicit documentation review.
+        methods = {'firstheader': 'NSIS/firstheader', 'store': 'Store', 'deflate': 'Deflate',
+                   'nsis-bzip2': 'BZip2', 'lzma': 'LZMA'}
+        if (set(nsis['read_methods']) != methods.keys()
+                or nsis['check_kind'] != 'format_declared_checks'
+                or nsis['write_methods'] or nsis['rewrite']
+                or nsis['shell_mime_types']
+                or any(ext['drop'] or ext['shell'] for ext in nsis['extensions'])):
+            failures.append(f'{registry}: review NSIS reading, checking and shell documentation')
+        source = (root / toolbar).read_text(encoding='utf-8')
+        menu = re.search(r'objectName:\s*"toolbarFilenameEncodingMenu"[^{}]*'
+                         r'Instantiator\s*\{\s*model:\s*(\[[^]]+\])', source)
+        if not menu:
+            return failures + [f'{toolbar}: filename encoding choices not found']
+        choices = json.loads(menu[1])
+        if not choices or choices[0] != '' or len(choices) < 2:
+            return failures + [f'{toolbar}: expected automatic detection and manual encodings']
+    except (OSError, ValueError, KeyError, TypeError, StopIteration) as error:
+        return failures + [f'Cannot read archive capability sources ({registry}, {toolbar}): {error}']
+
+    languages = document_languages() if languages is None else languages
+    for locale in languages:
+        def page(topic):
+            path = language_path(Path(topic), locale)
+            return markdown_content((root / path).read_text(encoding='utf-8'))
+
+        try:
+            ui = json.loads((root / f'resources/i18n/{locale}.json').read_text(encoding='utf-8'))['messages']
+            labels = [ui[key] for key in ('ui.124e56e8a623', 'archive.filenameEncoding',
+                                         'archive.filenameEncodingAutomatic')]
+            reference = page('docs/engineering/filename-encoding.md')
+            browser = page('docs/engineering/readonly-browser.md')
+            readme = page('README.md')
+            tasks = page('docs/user-guide/checks-and-tasks.md')
+            inventory = page('docs/engineering/bandizip-format-assessment.md')
+            installer = page('docs/engineering/wim-msi-installer-format-sources.md')
+        except (OSError, ValueError, KeyError, TypeError) as error:
+            failures.append(f'{locale}: cannot read archive documentation or menu labels: {error}')
+            continue
+
+        # Compare a single shared paragraph, allowing line wrapping and ignoring
+        # commented text or fenced examples. Checking just the option name could
+        # miss a translation that dropped the read-only or undeclared-name rule.
+        def paragraphs(text, token):
+            return [' '.join(p.split()) for p in re.split(r'\n\s*\n', text) if token in p]
+
+        scope = paragraphs(reference, '--filename-encoding')
+        if (len(scope) != 1 or scope != paragraphs(browser, '--filename-encoding')
+                or any(not term or term not in scope[0] for term in (*labels, 'ZIP', 'TAR.GZ', 'PEA', 'Unicode'))
+                or '(filename-encoding.md)' not in browser):
+            failures.append(f'{locale}: readonly-browser.md and filename-encoding.md must share the '
+                            'manual encoding scope, CLI option and translated menu labels')
+        codes = [match[2] for match in INLINE_CODE.finditer(reference)]
+        missing = [name for name in choices[1:] if name not in codes]
+        if missing:
+            failures.append(f'{locale}: filename-encoding.md is missing desktop choices {missing}')
+
+        # The localized README supplies the action wording. Require it together
+        # with the actual fallback and CRC condition, not just a mention of NSIS.
+        row = re.search(r'^\|\s*\[NSIS[^|]+\|\s*([^|\n]+)\|', readme, re.M)
+        summary = row[1].strip() if row else ''
+        profile = r'NSIS[ -]3[ -]Unicode'
+        if not re.search(profile, summary):
+            failures.append(f'{locale}: README must identify the NSIS 3 Unicode profile')
+        if (not any(summary in line for line in inventory.splitlines() if line.startswith('| NSIS |'))
+                or not any(re.search(profile, p) for p in paragraphs(inventory, '`.exe`'))):
+            failures.append(f'{locale}: bandizip-format-assessment.md must match the NSIS profile and README')
+        guide = paragraphs(tasks, 'NSIS/firstheader')
+        if (len(guide) != 1 or summary not in guide[0] or 'CRC' not in guide[0]
+                or '(../engineering/wim-msi-installer-format-sources.md#' not in guide[0]):
+            failures.append(f'{locale}: checks-and-tasks.md must explain NSIS file support, CRC and header fallback')
+        if not any(re.search(profile, p) and all(term in p for term in (*methods.values(), 'CRC'))
+                   for p in paragraphs(installer, 'NSIS/firstheader')):
+            failures.append(f'{locale}: wim-msi-installer-format-sources.md must cover the registered NSIS methods')
+    return failures
+
+
 def hifi_catalog(root):
     failures = []
     catalog_path = root / 'design/hifi/catalog.json'
@@ -359,6 +444,7 @@ def main():
             json.loads(path.read_text(encoding='utf-8'))
         except (ValueError, UnicodeError) as error:
             failures.append(f'{path.relative_to(ROOT)}: {error}')
+    failures.extend(archive_capabilities(ROOT))
     failures.extend(hifi_catalog(ROOT))
     print(json.dumps({'markdown_documents': len(documents), 'localized_topics': topics, 'local_file_links': links,
                       'markdown_anchor_links': fragments,

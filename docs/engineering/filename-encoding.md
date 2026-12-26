@@ -25,7 +25,22 @@ The detector reads at most 1 MiB of complete undeclared non-UTF-8 names, separat
 
 Raw names total at most 16 MiB. A single raw/decoded name is at most 4,096 bytes, and decoded names plus escaped display total at most 16 MiB. ZIP Unicode extension per-entry and cumulative allocations are checked during scanning rather than after the archive ends. Resolution, detection, and per-entry conversion check cancellation. ZIP payloads retain at most another 16 MiB effective-name verification table; later decode cannot change frozen names.
 
-Statistical detection cannot uniquely recover arbitrary short names or mixed legacy encodings, nor identify mojibake already saved as valid Unicode by other software. Explicitly declared Unicode and legacy encoding may coexist in one archive; multiple undeclared encodings are detected on a best-effort basis. In a ZIP, TAR or PEA session, use **More / Filename encoding**, or pass `--filename-encoding` to CLI `list`, `test`, or `extract`. Selection applies only to undeclared names. With a manual encoding selected, the session provides read-only access. Names that cannot be strictly decoded, have corrupt declarations, or have abnormal paths remain escaped for display and marked for review without granting extraction, temporary opening, export, or modification. Correct identification of every historical archive is not promised. If an archive has unresolved names, their actual directory membership may be unknown, so directory expansion extraction is rejected to avoid silently omitting items from a successful result. Explicitly selected resolved regular files can still be extracted individually.
+Statistical detection cannot uniquely recover arbitrary short names or mixed legacy encodings, nor identify mojibake already saved as valid Unicode by other software. Explicitly declared Unicode and legacy encoding may coexist in one archive; multiple undeclared encodings are detected on a best-effort basis.
+
+Open a ZIP, TAR (including compressed variants such as TAR.GZ) or PEA archive directly and choose **Filename encoding** under **More archive actions**. The menu is unavailable when browsing a nested archive in the same window. On the command line, try `xdzip list archive.zip --filename-encoding GB18030`. The override affects only names without a declared encoding. Unicode declarations take precedence and file contents stay unchanged. The session is read-only until you select **Automatic detection**.
+
+**Desktop choices**
+
+`UTF-8`, `GB18030`, `Big5`, `Shift_JIS`, `EUC-KR`, `windows-1251`, `windows-1252`, `CP437`
+
+**Other CLI examples**
+
+```sh
+xdzip test archive.tar.gz --filename-encoding Shift_JIS
+xdzip extract archive.pea --filename-encoding windows-1252 -C output
+```
+
+Names that cannot be strictly decoded, have corrupt declarations, or have abnormal paths remain escaped for display and marked for review without granting extraction, temporary opening, export, or modification. Correct identification of every historical archive is not promised. If an archive has unresolved names, their actual directory membership may be unknown, so directory expansion extraction is rejected to avoid silently omitting items from a successful result. Explicitly selected resolved regular files can still be extracted individually.
 
 PEA 1.x names marked ANSI carry no code page. Automatic decoding prefers valid UTF-8 and attempts to recognize other names individually. Select the original encoding when the detected spelling differs, especially for short or ambiguous names. PEA decodes each filename before interpreting separators or determining whether the entry is a directory.
 

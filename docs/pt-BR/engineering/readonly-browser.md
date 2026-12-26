@@ -24,7 +24,11 @@ Tamanhos, métodos de compressão e indicadores de criptografia mostrados no nav
 
 A camada de formato preserva os bytes originais do nome e a identidade física. Ela prioriza o indicador ZIP UTF-8 e Unicode Path verificado por CRC, depois verifica UTF-8 no grupo inteiro e usa detecção estatística limitada por arquivo para nomes não declarados. Nomes antigos em GBK/GB18030, Big5, Shift-JIS e similares podem ser usados diretamente para navegar, extrair, abrir temporariamente, exportar e modificar normalmente. Todos os consumidores de caminhos compartilham os resultados de decodificação fixados e repetem as verificações de caminho, Unicode, maiúsculas e conflitos de nomes.
 
-A detecção não depende da página de código do sistema nem do idioma da interface e não garante recuperar nomes curtos arbitrários, várias codificações não declaradas ou texto corrompido já armazenado como Unicode. Atualmente não há seletor manual de codificação. Declarações corrompidas, falhas de decodificação estrita e caminhos anormais continuam marcados para revisão e têm a saída negada. O [contrato de codificação adaptativa de nomes](filename-encoding.md) descreve prioridades, TAR/PAX, limites, vinculação ao conteúdo e salvamento. Nomes novos e adicionados permanecem em UTF-8; a modificação adiciona declarações UTF-8 explícitas aos nomes antigos resolvidos.
+A detecção não depende da página de código do sistema nem do idioma da interface e não garante recuperar nomes curtos arbitrários, várias codificações não declaradas ou texto corrompido já armazenado como Unicode. Declarações corrompidas, falhas de decodificação estrita e caminhos anormais continuam marcados para revisão e têm a saída negada.
+
+Abra diretamente um arquivo ZIP, TAR (inclusive TAR.GZ) ou PEA e escolha **Codificação dos nomes de arquivo** em **Mais ações do arquivo compactado**. O menu fica indisponível ao navegar em um arquivo aninhado na mesma janela. Na linha de comando, use por exemplo `xdzip list archive.zip --filename-encoding GB18030`. A escolha afeta apenas nomes sem codificação declarada. Declarações Unicode têm prioridade e o conteúdo não muda. A sessão é somente leitura até você selecionar **Detecção automática**.
+
+O [contrato de codificação adaptativa de nomes](filename-encoding. md) descreve prioridades, TAR/PAX, limites, vinculação ao conteúdo e salvamento. Nomes novos e adicionados permanecem em UTF-8; a modificação adiciona declarações UTF-8 explícitas aos nomes antigos resolvidos.
 
 ## Recursos e ciclo de vida
 

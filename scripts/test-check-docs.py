@@ -60,6 +60,41 @@ class DocumentTests(unittest.TestCase):
             files.append(self.write(f'{topic}.zh-CN.md', f'# 标题\n\n[English]({topic}.md) | 简体中文\n'))
         return files
 
+    def test_archive_capability_drift(self):
+        # Exercise the real language paths, including the hyphenated German profile.
+        locales = ('en-US', 'de-DE', 'zh-CN')
+        sources = ['specs/engineering/archive-formats.json', 'apps/desktop/ui/ArchiveToolbar.qml']
+        for locale in locales:
+            sources.append(f'resources/i18n/{locale}.json')
+            for topic in ('README.md', 'docs/engineering/filename-encoding.md',
+                          'docs/engineering/readonly-browser.md', 'docs/user-guide/checks-and-tasks.md',
+                          'docs/engineering/bandizip-format-assessment.md',
+                          'docs/engineering/wim-msi-installer-format-sources.md'):
+                sources.append(check_docs.language_path(Path(topic), locale))
+        for path in sources:
+            self.write(path, (ROOT / path).read_text(encoding='utf-8'))
+
+        self.assertEqual(check_docs.archive_capabilities(self.root, locales), [])
+        catalog = json.loads((self.root / 'resources/i18n/de-DE.json').read_text(encoding='utf-8'))
+        cases = [
+            ('docs/engineering/readonly-browser.md', '--filename-encoding', 'missing', 'en-US: readonly-browser'),
+            ('docs/zh-CN/engineering/filename-encoding.md', '`CP437`', 'CP437', 'zh-CN: filename-encoding'),
+            ('resources/i18n/de-DE.json', catalog['messages']['archive.filenameEncoding'], 'changed', 'de-DE: readonly-browser'),
+            ('docs/zh-CN/user-guide/checks-and-tasks.md', 'NSIS 3 Unicode', 'NSIS', 'zh-CN: checks-and-tasks'),
+            ('docs/user-guide/checks-and-tasks.md', 'NSIS/firstheader', 'header', 'en-US: checks-and-tasks'),
+            ('docs/engineering/bandizip-format-assessment.md', 'NSIS 3 Unicode', 'NSIS', 'en-US: bandizip'),
+            ('docs/engineering/wim-msi-installer-format-sources.md', 'BZip2', 'other', 'en-US: wim-msi'),
+            ('specs/engineering/archive-formats.json', '"nsis-bzip2"', '"other"', 'review NSIS'),
+        ]
+        for path, original, replacement, expected in cases:
+            with self.subTest(path=path, original=original):
+                source = (ROOT / path).read_text(encoding='utf-8')
+                self.assertIn(original, source)
+                self.write(path, source.replace(original, replacement))
+                failures = check_docs.archive_capabilities(self.root, locales)
+                self.assertTrue(any(expected in message for message in failures), failures)
+                self.write(path, source)
+
     def test_hifi_catalog_checks_artwork_digest_and_optional_source(self):
         image = self.write('design/hifi/screens/test.png', 'artwork')
         source = self.write('design/hifi/reference/test.svg', 'source')

@@ -8,7 +8,9 @@ English | [简体中文](../zh-CN/user-guide/checks-and-tasks.md) | [繁體中�
 2. Follow any password prompt and wait for the result. The task checks eligible contents without writing extracted files.
 3. Review the failure reason and the affected entry, if shown. Some formats provide checksums or authentication, while others check structure and readability. A passed check only covers what the format verifies. [Integrity check behavior](../engineering/archive-checking.md)
 
-You can test an entire disk-indexed ZIP or extract selected regular files within the task limits. Editing remains unavailable. For NSIS, only installer metadata is available. [large archive limits](../engineering/large-index.md) and [format support](../../README.md#format-support).
+You can test an entire disk-indexed ZIP or extract selected regular files within the task limits. Editing remains unavailable. [large archive limits](../engineering/large-index.md) and [format support](../../README.md#format-support).
+
+Open an installer through the file picker or CLI. Browse, check and extract ordinary files from supported NSIS 3 Unicode installers. XDZip checks the installer CRC when present without running the installer. If the only entry is [`NSIS/firstheader`](../engineering/wim-msi-installer-format-sources.md#nsis-and-other-sfx), only the header was recognized and installer files cannot be extracted.
 
 ## Progress, cancellation and results
 

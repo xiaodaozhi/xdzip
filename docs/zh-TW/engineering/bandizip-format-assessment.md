@@ -65,7 +65,7 @@
 | NSIS | 已准入 | 瀏覽、檢查和解壓受支援的 NSIS 3 Unicode 安裝程式中的一般檔案。 |
 | LZ4 | 已准入 | 標準 LZ4 幀和 TAR.LZ4。 |
 
-因此不能僅因為副檔名加入通用 `BIN`、`IMG` 或 `SFX(EXE)` 處理器。這些名稱可能指向可執行檔案、磁碟映像或安裝器，副檔名不足以建立歸檔能力。NSIS 僅增加按內容驗證的靜態後設資料讀取器，不授予執行或載荷許可權，登記的 `.exe` 也不參與拖放和系統關聯。Compound(MSI) 已具備按內容驗證的 CFB 讀取器，但 `.msi` 字尾仍不授予執行許可權。
+因此不能僅因為副檔名加入通用 `BIN`、`IMG` 或 `SFX(EXE)` 處理器。這些名稱可能指向可執行檔案、磁碟映像或安裝器，副檔名不足以建立歸檔能力。XDZip 依內容辨識 NSIS 3 Unicode 安裝程式，靜態讀取支援的一般檔案，不執行安裝指令碼。`.exe` 不參與拖放辨識及系統檔案關聯。Compound(MSI) 已具備按內容驗證的 CFB 讀取器，但 `.msi` 字尾仍不授予執行許可權。
 
 DAA、ISZ、ZPAQ、PEA、BOND 和 J2J 的判斷依據見[磁碟映像及其他歸檔格式資料](disk-image-archive-format-sources.md)。PEA 僅支援文件所述的保守只讀配置。ACE、DAA、ISZ 和 ZPAQ 按產品決定不予支援。BOND 和 J2J 尚未確認為 Bandizip 歸檔格式，依產品決定不予支援。
 

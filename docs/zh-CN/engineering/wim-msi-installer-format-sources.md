@@ -24,7 +24,7 @@
 - NSIS 参考源码：`kichik/nsis`，提交 `a96303eae3115221471bb127fa916a13d8bf9ecd`。
 - `COPYRIGHT` 记录大部分源码和 zlib 压缩模块使用 zlib/libpng，bzip2 模块使用 bzip2 许可，LZMA 模块使用 Common Public License 1.0。
 - NSIS 文件是带脚本和内嵌载荷语义的可执行安装器。解析器必须停留在执行边界之下，限制头部和载荷跨度，并把压缩方法与安装器行为分开。
-- 公开源码定义了固定的 `firstheader` 记录：`flags`、`0xDEADBEEF`、`NullsoftInstallSystem` 签名字、`length_of_header` 和 `length_of_all_following_data`。静态读取器可以在不打开 PE stub 的情况下定位并验证它，但仍需要独立的压缩头部模型和完整自有安装器样本。
+- 公开源码定义了固定的 `firstheader` 记录：`flags`、`0xDEADBEEF`、`NullsoftInstallSystem` 签名字、`length_of_header` 和 `length_of_all_following_data`。XDZip 静态验证此记录，再解析受支持的头部和文件记录，整个过程不会运行 PE 启动代码。
 
 XDZip 读取标准 NSIS 3 Unicode 安装包中的普通文件记录，支持 Store、Deflate、NSIS BZip2 和 LZMA，也支持后三种方法的固实归档。读取时核对实际字节范围及安装包声明的 CRC。NSIS Deflate 支持带或不带 `NLEN` 的未压缩块。`$INSTDIR` 对应归档根目录，`$EXEDIR`、`$TEMP` 和 `$PLUGINSDIR` 只作为压缩包中的目录名，不会展开为系统路径。无法确定的路径使用 `NSIS/entries` 下的编号名称。重复的文件指令各自保留为独立条目。其他布局可显示有界的 `NSIS/firstheader` 元数据。静态解压的输入预算为 64 MiB，解码数据预算为 128 MiB。安装器代码和压缩包中的文件均按数据处理。可通过文件选择器或命令行打开安装包。
 

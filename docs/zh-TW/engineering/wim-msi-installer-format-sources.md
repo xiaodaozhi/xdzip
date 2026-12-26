@@ -33,7 +33,7 @@
 - NSIS 參考原始碼：`kichik/nsis`，提交版本 `a96303eae3115221471bb127fa916a13d8bf9ecd`。
 - `COPYRIGHT` 記錄大部分原始碼和 zlib 壓縮模組使用 zlib/libpng 授權，bzip2 模組使用 bzip2 授權，LZMA 模組使用 Common Public License 1.0。
 - NSIS 檔案是具有指令碼和內嵌資料行為的可執行安裝程式。解析器必須保持在執行邊界之外，限制標頭與資料範圍，並將壓縮方法與安裝程式行為分開。
-- 公開原始碼定義了固定的 `firstheader` 記錄：`flags`、`0xDEADBEEF`、`NullsoftInstallSystem` 簽章字、`length_of_header` 和 `length_of_all_following_data`。靜態讀取器可在不開啟 PE 啟動程式的情況下定位並驗證該記錄，但仍需要獨立的壓縮標頭模型和完整的專案自有安裝程式樣本。
+- 公開原始碼定義了固定的 `firstheader` 記錄：`flags`、`0xDEADBEEF`、`NullsoftInstallSystem` 簽章字、`length_of_header` 和 `length_of_all_following_data`。XDZip 會靜態驗證此記錄，再解析支援的標頭及檔案記錄，全程不執行 PE 啟動程式碼。
 
 XDZip 讀取標準 NSIS 3 Unicode 安裝程式中的一般檔案記錄，支援 Store、Deflate、NSIS BZip2 和 LZMA，也支援後三種方法的固實壓縮。讀取時核對實際位元組範圍及已有的安裝程式 CRC。NSIS Deflate 支援含或不含 `NLEN` 的未壓縮區塊。`$INSTDIR` 對應封存檔根目錄，`$EXEDIR`、`$TEMP` 和 `$PLUGINSDIR` 僅作為封存檔內的目錄名稱，不會展開為系統路徑。無法確定的路徑使用 `NSIS/entries` 下的編號名稱。重複的檔案指令各自保留為獨立項目。其他配置可顯示有界的 `NSIS/firstheader` 後設資料。靜態解壓的輸入預算為 64 MiB，解碼資料預算為 128 MiB。安裝程式程式碼和內部檔案均視為資料。可透過檔案選擇器或命令列開啟。
 

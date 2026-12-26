@@ -31,7 +31,22 @@ Le détecteur lit au plus 1 MiB de noms complets non déclarés et non UTF-8, s�
 
 Les noms bruts totalisent au plus 16 MiB. Un nom brut ou décodé est limité à 4 096 octets, et les noms décodés avec leur affichage échappé à 16 MiB au total. Les allocations par entrée et cumulées de l’extension Unicode ZIP sont vérifiées pendant l’analyse, non après la fin de l’archive. Résolution, détection et conversion par entrée vérifient l’annulation. Les données ZIP conservent au plus 16 MiB supplémentaires pour la table de vérification des noms effectifs ; un décodage ultérieur ne peut changer les noms figés.
 
-La détection statistique ne peut reconstituer de manière unique des noms courts arbitraires ou des encodages anciens mélangés, ni reconnaître du texte déjà corrompu mais enregistré en Unicode valide par un autre logiciel. Unicode déclaré et encodage ancien peuvent coexister dans une archive ; plusieurs encodages non déclarés ne sont détectés qu’au mieux. Dans une session ZIP, TAR ou PEA, choisissez l’encodage des noms de fichiers dans le menu de navigation, ou passez `--filename-encoding` aux commandes `list`, `test` ou `extract`. Le choix concerne les noms sans déclaration d’encodage. La session devient accessible en lecture seule. Les noms impossibles à décoder strictement, aux déclarations corrompues ou aux chemins anormaux restent affichés sous forme échappée et marqués pour examen, sans autoriser extraction, ouverture temporaire, export ou modification. L’identification correcte de toutes les archives historiques n’est pas garantie. Si des noms ne sont pas résolus, leur appartenance réelle aux répertoires peut être inconnue ; l’extraction par expansion de répertoire est donc refusée pour éviter d’omettre silencieusement des éléments dans un résultat réussi. Les fichiers réguliers résolus et explicitement sélectionnés restent extractibles individuellement.
+La détection statistique ne peut reconstituer de manière unique des noms courts arbitraires ou des encodages anciens mélangés, ni reconnaître du texte déjà corrompu mais enregistré en Unicode valide par un autre logiciel. Unicode déclaré et encodage ancien peuvent coexister dans une archive ; plusieurs encodages non déclarés ne sont détectés qu’au mieux.
+
+Ouvrez directement une archive ZIP, TAR (y compris TAR.GZ) ou PEA et choisissez **Encodage des noms de fichiers** dans **Autres opérations sur l’archive**. Ce menu est indisponible pour une archive imbriquée parcourue dans la même fenêtre. En ligne de commande, utilisez par exemple `xdzip list archive.zip --filename-encoding GB18030`. Seuls les noms sans déclaration d’encodage sont concernés. Les déclarations Unicode restent prioritaires et le contenu des fichiers reste intact. La session est en lecture seule jusqu’au choix de **Détection automatique**.
+
+**Encodages proposés dans le menu**
+
+`UTF-8`, `GB18030`, `Big5`, `Shift_JIS`, `EUC-KR`, `windows-1251`, `windows-1252`, `CP437`
+
+**Autres exemples de commandes**
+
+```sh
+xdzip test archive.tar.gz --filename-encoding Shift_JIS
+xdzip extract archive.pea --filename-encoding windows-1252 -C output
+```
+
+Les noms impossibles à décoder strictement, aux déclarations corrompues ou aux chemins anormaux restent affichés sous forme échappée et marqués pour examen, sans autoriser extraction, ouverture temporaire, export ou modification. L’identification correcte de toutes les archives historiques n’est pas garantie. Si des noms ne sont pas résolus, leur appartenance réelle aux répertoires peut être inconnue ; l’extraction par expansion de répertoire est donc refusée pour éviter d’omettre silencieusement des éléments dans un résultat réussi. Les fichiers réguliers résolus et explicitement sélectionnés restent extractibles individuellement.
 
 Les noms ANSI de PEA 1.x ne précisent aucune page de codes. Le mode automatique privilégie l’UTF-8 valide et tente de reconnaître les autres noms individuellement. Choisissez l’encodage d’origine si le résultat est incorrect, surtout pour les noms courts ou ambigus. PEA décode chaque nom avant d’interpréter les séparateurs de chemin et d’identifier les répertoires.
 

@@ -61,7 +61,7 @@ The table uses the following meanings. **Admitted** means the current registry, 
 | NSIS | Admitted | Browse, check and extract ordinary files from supported NSIS 3 Unicode installers. |
 | LZ4 | Admitted | Standard LZ4 frames and TAR.LZ4. |
 
-The inventory therefore does not justify adding generic handlers for `BIN`, `IMG` or `SFX(EXE)`. These names can describe executable, disk or installer data, and a suffix alone cannot establish an archive capability. NSIS has a narrower content-validated static metadata reader; it never grants execution or payload authority and its `.exe` entry is hidden from drag/drop and shell associations. Compound(MSI) now has a content-validated CFB reader; the `.msi` suffix still grants no execution authority.
+The inventory therefore does not justify adding generic handlers for `BIN`, `IMG` or `SFX(EXE)`. These names can describe executable, disk or installer data, and a suffix alone cannot establish an archive capability. XDZip identifies NSIS 3 Unicode installers by content and reads supported ordinary files without running installation scripts. The `.exe` suffix is excluded from drag and drop and system file associations. Compound(MSI) now has a content-validated CFB reader; the `.msi` suffix still grants no execution authority.
 
 See [disk image and archive format sources](disk-image-archive-format-sources.md) for DAA, ISZ, ZPAQ, PEA, BOND and J2J. PEA is available in the documented conservative read-only profile. ACE, DAA, ISZ and ZPAQ are excluded by product decision. BOND and J2J are excluded because their identities as Bandizip archive formats are unconfirmed.
 

@@ -65,7 +65,7 @@ Die Tabelle verwendet folgende Bedeutungen. **Zugelassen** bedeutet, dass aktuel
 | NSIS | Zugelassen | Normale Dateien in unterstützten NSIS-3-Unicode-Installern anzeigen, prüfen und entpacken. |
 | LZ4 | Zugelassen | Standard-LZ4-Frames und TAR.LZ4. |
 
-Das Inventar rechtfertigt daher keine generischen Handler für `BIN`, `IMG` oder `SFX(EXE)`. Diese Namen können ausführbare Dateien, Disk- oder Installerdaten bezeichnen; eine Endung allein belegt keine Archivfähigkeit. NSIS besitzt einen engeren, inhaltsvalidierten Leser statischer Metadaten; er gewährt niemals Ausführungs- oder Nutzdatenautorität und sein `.exe`-Eintrag ist für Drag-and-drop und Shell-Zuordnungen verborgen. Compound(MSI) hat inzwischen einen inhaltsvalidierten CFB-Leser; auch die Endung `.msi` gewährt keine Ausführungsautorität.
+Das Inventar rechtfertigt daher keine generischen Handler für `BIN`, `IMG` oder `SFX(EXE)`. Diese Namen können ausführbare Dateien, Disk- oder Installerdaten bezeichnen; eine Endung allein belegt keine Archivfähigkeit. XDZip erkennt NSIS-3-Unicode-Installer am Inhalt und liest unterstützte reguläre Dateien, ohne Installationsskripte auszuführen. Die Endung `.exe` ist von Drag-and-drop und Systemdateizuordnungen ausgeschlossen. Compound(MSI) hat inzwischen einen inhaltsvalidierten CFB-Leser; auch die Endung `.msi` gewährt keine Ausführungsautorität.
 
 Siehe [Quellen zu Disk-Image- und Archivformaten](disk-image-archive-format-sources.md) für DAA, ISZ, ZPAQ, PEA, BOND und J2J. PEA ist im dokumentierten konservativen schreibgeschützten Profil verfügbar. ACE, DAA, ISZ und ZPAQ sind per Produktentscheidung ausgeschlossen. BOND und J2J sind ausgeschlossen, weil ihre Identität als Bandizip-Archivformate nicht bestätigt ist.
 

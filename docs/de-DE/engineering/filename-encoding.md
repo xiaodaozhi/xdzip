@@ -31,7 +31,22 @@ Der Detektor liest höchstens 1 MiB vollständiger nicht deklarierter Nicht-UTF-
 
 Rohnamen umfassen insgesamt höchstens 16 MiB. Ein einzelner roher oder dekodierter Name umfasst höchstens 4.096 Bytes; dekodierte Namen und maskierte Anzeige zusammen höchstens 16 MiB. Einzel- und Gesamtallokationen der ZIP-Unicode-Erweiterung werden während des Scans statt nach Archivende geprüft. Auflösung, Erkennung und Einzelkonvertierung prüfen Abbruch. ZIP-Nutzdaten behalten zusätzlich höchstens 16 MiB für eine Prüftabelle wirksamer Namen; spätere Dekodierung kann eingefrorene Namen nicht ändern.
 
-Statistische Erkennung kann beliebige kurze Namen oder gemischte alte Kodierungen nicht eindeutig rekonstruieren und erkennt kein Mojibake, das andere Software bereits als gültiges Unicode gespeichert hat. Ausdrücklich deklariertes Unicode und alte Kodierung können in einem Archiv koexistieren; mehrere nicht deklarierte Kodierungen werden nach bestem Bemühen erkannt. Wählen Sie in einer ZIP-, TAR- oder PEA-Sitzung die Dateinamencodierung im Navigationsmenü, oder geben Sie bei `list`, `test` oder `extract` die Option `--filename-encoding` an. Die Auswahl gilt für Namen ohne deklarierte Codierung. Die Sitzung ist dabei schreibgeschützt. Namen, die nicht strikt dekodiert werden können, beschädigte Deklarationen oder ungewöhnliche Pfade haben, bleiben maskiert sichtbar und zur Prüfung markiert, ohne Extraktion, temporäres Öffnen, Export oder Änderung zu erlauben. Korrekte Erkennung jedes historischen Archivs wird nicht versprochen. Bei ungeklärten Namen kann ihre tatsächliche Verzeichniszugehörigkeit unbekannt sein; deshalb wird Extraktion durch Verzeichniserweiterung abgelehnt, um nicht stillschweigend Einträge aus einem erfolgreichen Ergebnis auszulassen. Ausdrücklich ausgewählte aufgelöste reguläre Dateien können weiterhin einzeln extrahiert werden.
+Statistische Erkennung kann beliebige kurze Namen oder gemischte alte Kodierungen nicht eindeutig rekonstruieren und erkennt kein Mojibake, das andere Software bereits als gültiges Unicode gespeichert hat. Ausdrücklich deklariertes Unicode und alte Kodierung können in einem Archiv koexistieren; mehrere nicht deklarierte Kodierungen werden nach bestem Bemühen erkannt.
+
+Öffnen Sie ein ZIP-, TAR- (auch TAR.GZ) oder PEA-Archiv direkt. Wählen Sie unter **Weitere Archivaktionen** die Option **Dateinamencodierung**. Bei verschachtelten Archiven im selben Fenster fehlt dieses Menü. Beispiel für die Befehlszeile ist `xdzip list archive.zip --filename-encoding GB18030`. Die Auswahl gilt nur für Namen ohne deklarierte Codierung. Unicode-Deklarationen haben Vorrang, Dateiinhalte bleiben unverändert. Die Sitzung ist schreibgeschützt, bis Sie **Automatisch erkennen** wählen.
+
+**Kodierungen im Desktopmenü**
+
+`UTF-8`, `GB18030`, `Big5`, `Shift_JIS`, `EUC-KR`, `windows-1251`, `windows-1252`, `CP437`
+
+**Weitere Befehlsbeispiele**
+
+```sh
+xdzip test archive.tar.gz --filename-encoding Shift_JIS
+xdzip extract archive.pea --filename-encoding windows-1252 -C output
+```
+
+Namen, die nicht strikt dekodiert werden können, beschädigte Deklarationen oder ungewöhnliche Pfade haben, bleiben maskiert sichtbar und zur Prüfung markiert, ohne Extraktion, temporäres Öffnen, Export oder Änderung zu erlauben. Korrekte Erkennung jedes historischen Archivs wird nicht versprochen. Bei ungeklärten Namen kann ihre tatsächliche Verzeichniszugehörigkeit unbekannt sein; deshalb wird Extraktion durch Verzeichniserweiterung abgelehnt, um nicht stillschweigend Einträge aus einem erfolgreichen Ergebnis auszulassen. Ausdrücklich ausgewählte aufgelöste reguläre Dateien können weiterhin einzeln extrahiert werden.
 
 Als ANSI markierte PEA-1.x-Namen geben keine Codepage an. Im Automatikmodus hat gültiges UTF-8 Vorrang, andere Namen werden einzeln erkannt. Wählen Sie bei fehlerhafter Erkennung die ursprüngliche Kodierung, insbesondere bei kurzen oder mehrdeutigen Namen. PEA dekodiert die Namen vor der Auswertung von Pfadtrennzeichen und Verzeichnissen.
 

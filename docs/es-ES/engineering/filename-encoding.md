@@ -31,7 +31,22 @@ El detector lee hasta 1 MiB de nombres completos no declarados que no son UTF-8 
 
 Los nombres originales suman como máximo 16 MiB. Cada nombre original o decodificado tiene como máximo 4096 bytes, y los nombres decodificados y su presentación escapada juntos como máximo 16 MiB. Las asignaciones por entrada y acumuladas de la extensión Unicode ZIP se comprueban durante el análisis, no al final del archivo. Resolución, detección y conversión individual comprueban la cancelación. Los datos ZIP conservan como máximo otros 16 MiB para una tabla de verificación de nombres efectivos; una decodificación posterior no puede cambiar nombres congelados.
 
-La detección estadística no puede recuperar de forma única nombres cortos arbitrarios o codificaciones antiguas mezcladas, ni identificar texto corrupto ya guardado como Unicode válido por otro programa. Unicode declarado y codificación antigua pueden coexistir en un archivo comprimido; varias codificaciones sin declarar se detectan según el mejor esfuerzo. En una sesión ZIP, TAR o PEA, elija la codificación de nombres en el menú de navegación o pase `--filename-encoding` a `list`, `test` o `extract`. Se aplica a los nombres sin codificación declarada. La sesión queda en modo de solo lectura. Los nombres que no pueden decodificarse estrictamente, tienen declaraciones dañadas o rutas anómalas permanecen escapados en pantalla y marcados para revisión, sin conceder extracción, apertura temporal, exportación ni modificación. No se promete identificar correctamente todos los archivos históricos. Si hay nombres sin resolver puede desconocerse su pertenencia real a directorios, por lo que se rechaza extraer mediante expansión de directorios para no omitir elementos silenciosamente de un resultado satisfactorio. Los archivos regulares resueltos y seleccionados explícitamente aún pueden extraerse individualmente.
+La detección estadística no puede recuperar de forma única nombres cortos arbitrarios o codificaciones antiguas mezcladas, ni identificar texto corrupto ya guardado como Unicode válido por otro programa. Unicode declarado y codificación antigua pueden coexistir en un archivo comprimido; varias codificaciones sin declarar se detectan según el mejor esfuerzo.
+
+Abre directamente un archivo ZIP, TAR (incluido TAR.GZ) o PEA y elige **Codificación de nombres de archivo** en **Más acciones del archivo comprimido**. El menú no está disponible al explorar un archivo anidado en la misma ventana. En la línea de comandos puedes usar `xdzip list archive.zip --filename-encoding GB18030`. La selección solo afecta a los nombres sin codificación declarada. Las declaraciones Unicode tienen prioridad y el contenido no cambia. La sesión es de solo lectura hasta que elijas **Detección automática**.
+
+**Codificaciones del menú de escritorio**
+
+`UTF-8`, `GB18030`, `Big5`, `Shift_JIS`, `EUC-KR`, `windows-1251`, `windows-1252`, `CP437`
+
+**Otros ejemplos de comandos**
+
+```sh
+xdzip test archive.tar.gz --filename-encoding Shift_JIS
+xdzip extract archive.pea --filename-encoding windows-1252 -C output
+```
+
+Los nombres que no pueden decodificarse estrictamente, tienen declaraciones dañadas o rutas anómalas permanecen escapados en pantalla y marcados para revisión, sin conceder extracción, apertura temporal, exportación ni modificación. No se promete identificar correctamente todos los archivos históricos. Si hay nombres sin resolver puede desconocerse su pertenencia real a directorios, por lo que se rechaza extraer mediante expansión de directorios para no omitir elementos silenciosamente de un resultado satisfactorio. Los archivos regulares resueltos y seleccionados explícitamente aún pueden extraerse individualmente.
 
 Los nombres ANSI de PEA 1.x carecen de página de códigos. El modo automático prefiere UTF-8 válido e intenta reconocer los demás nombres por separado. Seleccione la codificación original si la detección falla, especialmente con nombres cortos o ambiguos. PEA decodifica cada nombre antes de interpretar separadores de ruta e identificar directorios.
 

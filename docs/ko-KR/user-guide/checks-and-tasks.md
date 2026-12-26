@@ -10,7 +10,9 @@
 2. 암호 입력 창이 표시되면 암호를 입력하고 결과를 기다리세요. 압축을 푼 파일을 쓰지 않고 지원되는 내용을 검사합니다.
 3. 실패하면 사유를 확인하세요. 대상 항목이 표시된 경우 해당 항목도 확인하세요. 일부 형식은 체크섬이나 인증을 제공하고 다른 형식은 구조와 읽기 가능 여부를 확인합니다. 성공한 검사는 해당 형식에서 지원하는 검사 범위에만 해당합니다. [무결성 검사 동작](../engineering/archive-checking.md)
 
-디스크 인덱스를 쓰는 ZIP 전체를 검사하고 작업 한도 안에서 선택한 일반 파일을 풀 수 있습니다. 수정은 여전히 지원하지 않습니다. NSIS는 설치 프로그램 메타데이터만 표시합니다. [큰 압축 파일의 제한](../engineering/large-index.md)과 [지원 형식](../../../README.ko-KR.md#xdzip-format-support)을 참조하세요.
+디스크 인덱스를 쓰는 ZIP 전체를 검사하고 작업 한도 안에서 선택한 일반 파일을 풀 수 있습니다. 수정은 여전히 지원하지 않습니다. [큰 압축 파일의 제한](../engineering/large-index.md)과 [지원 형식](../../../README.ko-KR.md#xdzip-format-support)을 참조하세요.
+
+파일 선택기 또는 명령줄에서 설치 프로그램을 엽니다. 지원되는 NSIS 3 Unicode 설치 프로그램에 포함된 일반 파일을 탐색, 검사 및 추출합니다. XDZip은 설치 프로그램을 실행하지 않고 CRC가 있으면 확인합니다. [`NSIS/firstheader`](../engineering/wim-msi-installer-format-sources.md#xdzip-nsis-and-other-sfx)만 표시되면 헤더만 인식한 상태이므로 파일을 추출할 수 없습니다.
 
 <a name="xdzip-progress-cancellation-and-results"></a>
 

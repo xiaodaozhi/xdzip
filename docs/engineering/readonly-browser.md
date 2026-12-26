@@ -24,7 +24,11 @@ Sizes, compression methods and encryption flags shown in the browser come from a
 
 The format layer preserves raw name bytes and physical identity, prioritizing ZIP UTF-8 flags and CRC-verified Unicode Path, then group-wide UTF-8 checks and bounded archive-level statistical detection for undeclared names. Legacy GBK/GB18030, Big5, Shift-JIS, and similar names may be used directly for browsing, navigation, extraction, temporary opening, export, and ordinary modification. All path consumers share frozen decoding results and repeat path, Unicode/case, and name-conflict checks.
 
-Detection does not depend on system code page or UI language and cannot guarantee recovery of arbitrary short names, multiple undeclared encodings, or mojibake already stored as Unicode. There is currently no manual encoding selector. Corrupt declarations, strict decoding failures, or abnormal paths remain marked for review and denied output. See the [adaptive filename encoding contract](filename-encoding.md) for priority, TAR/PAX, budgets, payload binding, and saving. New and added names remain UTF-8; modification adds explicit UTF-8 declarations for resolved legacy names.
+Detection does not depend on system code page or UI language and cannot guarantee recovery of arbitrary short names, multiple undeclared encodings, or mojibake already stored as Unicode. Corrupt declarations, strict decoding failures, or abnormal paths remain marked for review and denied output.
+
+Open a ZIP, TAR (including compressed variants such as TAR.GZ) or PEA archive directly and choose **Filename encoding** under **More archive actions**. The menu is unavailable when browsing a nested archive in the same window. On the command line, try `xdzip list archive.zip --filename-encoding GB18030`. The override affects only names without a declared encoding. Unicode declarations take precedence and file contents stay unchanged. The session is read-only until you select **Automatic detection**.
+
+See the [adaptive filename encoding contract](filename-encoding. md) for priority, TAR/PAX, budgets, payload binding, and saving. New and added names remain UTF-8; modification adds explicit UTF-8 declarations for resolved legacy names.
 
 ## Resources and lifecycle
 
