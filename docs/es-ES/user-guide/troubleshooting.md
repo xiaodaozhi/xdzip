@@ -4,6 +4,7 @@
 
 | Qué ha pasado | Qué puedes probar |
 | --- | --- |
+| Recuperar ZIP | En la pantalla de inicio, elija **Recuperar ZIP**, seleccione el ZIP dañado y revise el análisis. Solo se exportan archivos verificados a una carpeta nueva en el destino. El original no cambia y los nombres duplicados se numeran. |
 | Un archivo comprimido no se abre | Comprueba los [formatos compatibles](../../../README.es-ES.md#xdzip-format-support), el método de compresión o cifrado y el conjunto de volúmenes. Si no se puede acceder al origen, copia el archivo y todas sus partes a una carpeta local accesible, conserva los nombres y vuelve a abrirlo. |
 | Los nombres de archivo se ven mal o no se pueden escribir | Comprueba si puedes recrear el archivo comprimido con nombres UTF-8. XDZip detecta algunas codificaciones antiguas, con límites para nombres cortos o mixtos. Extrae solo las entradas que el plan pueda asignar de forma segura. [Tratamiento de nombres](../engineering/filename-encoding.md) |
 | El archivo muestra propiedades pero no vista previa | Comprueba el tipo, el tamaño, la plataforma y la codificación. La vista previa tiene límites propios y es independiente de la extracción. [Límites de la vista previa](../engineering/content-preview.md) |

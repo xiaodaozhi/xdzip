@@ -14,6 +14,8 @@ Ao criar um arquivo ou adicionar entradas com sucesso, `data.output` contém o c
 xdzip --help
 xdzip version
 xdzip list archive.zip --json
+xdzip recover damaged.zip --json
+xdzip recover damaged.zip -C output --json
 xdzip analyze archive.zip --json
 xdzip diff old.zip current.zip --text --json
 xdzip diff ./baseline current.zip --extract-to ./changes
@@ -164,3 +166,13 @@ xdzip create backup.zip docs --sha256
 ```
 
 `--algorithm` / `-a`  `crc32`, `md5`, `sha1`, `sha256`, `sha512`, `blake3`
+
+## Recuperar ZIP
+
+Sem `-C`, a análise é somente leitura. Com `-C`, indique um diretório existente. Uma nova pasta `Recovered` só é criada se houver arquivos elegíveis. O cancelamento mantém os arquivos já salvos. Código de saída 1 se não houver arquivos elegíveis ou se a gravação falhar. Confira cada resultado mesmo em caso de sucesso.
+
+`data.entries[]` — `offset`, `name`, `size`, `status` (`verified`, `unverified`, `failed`), `reason`, `output`.
+
+`summary` — `verified`, `unverified`, `failed`, `exported`, `write_failed`.
+
+[Recuperar ZIP](zip-safe-extraction.md)

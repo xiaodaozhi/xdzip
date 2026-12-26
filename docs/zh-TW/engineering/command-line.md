@@ -18,6 +18,8 @@ CLI 是獨立的 Rust 宿主，透過同一個 `xdzip-runtime` 服務呼叫格�
 xdzip --help
 xdzip version
 xdzip list archive.zip --json
+xdzip recover damaged.zip --json
+xdzip recover damaged.zip -C output --json
 xdzip analyze archive.zip --json
 xdzip diff old.zip current.zip --text --json
 xdzip diff ./baseline current.zip --extract-to ./changes
@@ -170,3 +172,13 @@ xdzip create backup.zip docs --sha256
 ```
 
 `--algorithm` / `-a`  `crc32`, `md5`, `sha1`, `sha256`, `sha512`, `blake3`
+
+## ZIP 復原
+
+未加 `-C` 時僅唯讀掃描。使用 `-C` 指定現有目錄，有可復原檔案時才建立獨立的 `Recovered` 資料夾。取消時保留已寫入的檔案。無可復原檔案或寫入失敗時結束代碼為 1。成功時也應檢查每項結果。
+
+`data.entries[]` — `offset`, `name`, `size`, `status` (`verified`, `unverified`, `failed`), `reason`, `output`.
+
+`summary` — `verified`, `unverified`, `failed`, `exported`, `write_failed`.
+
+[ZIP 復原](zip-safe-extraction.md)

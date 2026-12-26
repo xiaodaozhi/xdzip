@@ -132,6 +132,7 @@ python3 scripts/cli.py build
 python3 scripts/cli.py test
 build/cli/bin/xdzip --help
 build/cli/bin/xdzip list archive.zip --json
+build/cli/bin/xdzip recover damaged.zip --json
 build/cli/bin/xdzip extract archive.zip -C output
 ```
 

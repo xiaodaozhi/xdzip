@@ -97,3 +97,11 @@ En un volumen NTFS local, una unión de directorio o un enlace simbólico de dir
 ## Reintentar una extracción
 
 Se comprueban los identificadores físicos en orden y se continúa después de la última escritura u omisión confirmada, independientemente de las 128 filas visibles. Se vuelven a comprobar el origen, las reglas y la identidad del destino. Los registros se guardan en memoria durante la sesión y pueden caducar. Los cambios en el origen, los resultados inciertos o los enlaces simbólicos impiden continuar automáticamente.
+
+## Recuperar ZIP
+
+Se examinan las cabeceras locales sin necesitar el directorio central. Solo se recuperan archivos normales Store y Deflate con nombre seguro, tamaños exactos, flujo completo y CRC-32 correcto. Los registros de flujo requieren un descriptor de datos de 32 bits con firma. Se excluyen el cifrado y ZIP64. La comprobación no garantiza la fiabilidad ni la recuperación total.
+
+ZIP ≤ 4 GiB, `entries` ≤ 4096, UTF-8 ≤ 1 MiB, `size` ≤ 2 GiB, Σ (`packed` + `size`) ≤ 8 GiB, `0x08074b50` ≤ 65536.
+
+[`xdzip recover`](command-line.md)

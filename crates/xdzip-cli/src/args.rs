@@ -48,6 +48,8 @@ pub fn command(chinese: bool) -> Command {
         .arg(flag("non-interactive", "不询问输入 / Never prompt").global(true))
         .arg(value("language", "帮助语言 / Help language").value_parser(["zh-CN", "en-US"]).global(true))
         .subcommand(Command::new("version").about("查询版本与构建身份 / Version and build identity"))
+        .subcommand(Command::new("recover").about("只读扫描损坏的 ZIP，可选导出已验证文件 / Scan a damaged ZIP and optionally export verified files")
+            .arg(archive()).arg(value("directory","在已有目录下新建恢复文件夹 / Create a new recovery folder under an existing directory").short('C')))
         .subcommand(Command::new("hash").about("计算文件摘要或验证校验清单 / Compute file digests or verify a checksum manifest")
             .arg(Arg::new("inputs").num_args(0..).help("本地文件、目录或验证根目录 / Local inputs or verification root"))
             .arg(value("archive","读取压缩文件中的条目 / Read entries from an archive").conflicts_with("inputs"))

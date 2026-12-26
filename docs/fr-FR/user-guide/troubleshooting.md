@@ -4,6 +4,7 @@
 
 | Problème | Que faire |
 | --- | --- |
+| Récupérer un ZIP | Sur la page d’accueil, choisissez **Récupérer un ZIP**, sélectionnez le ZIP endommagé et consultez les résultats. Seuls les fichiers vérifiés sont exportés dans un nouveau sous-dossier. L’original reste intact et les doublons sont numérotés. |
 | Une archive ne s’ouvre pas | Vérifiez les [formats pris en charge](../../../README.fr-FR.md#xdzip-format-support), la méthode de compression ou de chiffrement et la présence de tous les volumes. Si la source est inaccessible, copiez l’archive et ses volumes dans un dossier local accessible, en conservant leurs noms, puis rouvrez-la. |
 | Les noms de fichiers semblent incorrects ou ne peuvent pas être écrits | Vérifiez si l’archive peut être recréée avec des noms UTF-8. XDZip détecte certains anciens encodages, avec des limites pour les noms courts ou mixtes. Extrayez seulement les entrées que le plan peut écrire en toute sécurité. [Gestion des noms](../engineering/filename-encoding.md) |
 | Le fichier a des propriétés mais pas d’aperçu | Vérifiez le type, la taille, le système et l’encodage. L’aperçu a ses propres limites et se distingue de l’extraction. [Limites de l’aperçu](../engineering/content-preview.md) |

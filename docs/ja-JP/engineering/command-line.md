@@ -14,6 +14,8 @@ CLI は独立した Rust ホストで、同じ `xdzip-runtime` を通して形�
 xdzip --help
 xdzip version
 xdzip list archive.zip --json
+xdzip recover damaged.zip --json
+xdzip recover damaged.zip -C output --json
 xdzip analyze archive.zip --json
 xdzip diff old.zip current.zip --text --json
 xdzip diff ./baseline current.zip --extract-to ./changes
@@ -164,3 +166,13 @@ xdzip create backup.zip docs --sha256
 ```
 
 `--algorithm` / `-a`  `crc32`, `md5`, `sha1`, `sha256`, `sha512`, `blake3`
+
+## ZIP の復元
+
+`-C` がなければ読み取り専用です。`-C` には既存のディレクトリを指定します。復元可能なファイルがある場合のみ新しい `Recovered` フォルダーを作ります。キャンセル時も書き込み済みのファイルは残ります。対象がない場合や書き込み失敗時は終了コード 1 です。成功時も各結果を確認してください。
+
+`data.entries[]` — `offset`, `name`, `size`, `status` (`verified`, `unverified`, `failed`), `reason`, `output`.
+
+`summary` — `verified`, `unverified`, `failed`, `exported`, `write_failed`.
+
+[ZIP の復元](zip-safe-extraction.md)

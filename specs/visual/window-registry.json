@@ -250,6 +250,14 @@
       "design": "design/hifi/screens/conflict.png",
       "design_reference_scope": "参考图仅为共享窗口基底，具体状态与交互以本登记和视觉规格为准，不视为专用状态图或验收证据。"
     },
+    "RecoveryWindow": {
+      "parent": "OperationWindow",
+      "role": "operation",
+      "width": "Theme.operationChecksumWidth",
+      "reason": "ZIP 恢复与文件摘要共用 720 逻辑像素的操作窗口宽度和高度上限，单行路径和逐项结果分区，列表独立滚动，底栏固定。",
+      "design": "design/hifi/screens/checksum-light.svg",
+      "design_reference_scope": "复用文件摘要的路径、列表和操作底栏布局。恢复窗口按实际校验结果展示状态和输出名称。"
+    },
     "ChecksumWindow": {
       "parent": "OperationWindow",
       "role": "operation",

@@ -97,3 +97,11 @@ Em um volume NTFS local, uma junção ou um link simbólico de diretório escolh
 ## Repetir uma extração
 
 A retomada verifica os IDs físicos em ordem e continua após a última gravação ou omissão confirmada, independentemente das 128 linhas exibidas. A origem, as regras e a identidade do destino são verificadas novamente. Os registros ficam na memória durante a sessão e podem expirar. Alterações na origem, resultados incertos ou links simbólicos impedem a retomada automática.
+
+## Recuperar ZIP
+
+Os cabeçalhos locais são analisados sem exigir o diretório central. Apenas arquivos comuns Store e Deflate com nomes seguros, tamanhos exatos, fluxo completo e CRC-32 correto são aceitos. Registros de fluxo exigem um descritor de dados de 32 bits com assinatura. Criptografia e ZIP64 não são aceitos. A verificação não garante confiabilidade nem recuperação completa.
+
+ZIP ≤ 4 GiB, `entries` ≤ 4096, UTF-8 ≤ 1 MiB, `size` ≤ 2 GiB, Σ (`packed` + `size`) ≤ 8 GiB, `0x08074b50` ≤ 65536.
+
+[`xdzip recover`](command-line.md)

@@ -14,6 +14,8 @@ Bei erfolgreichem Erstellen oder Hinzufügen enthält `data.output` den endgült
 xdzip --help
 xdzip version
 xdzip list archive.zip --json
+xdzip recover damaged.zip --json
+xdzip recover damaged.zip -C output --json
 xdzip analyze archive.zip --json
 xdzip diff old.zip current.zip --text --json
 xdzip diff ./baseline current.zip --extract-to ./changes
@@ -164,3 +166,13 @@ xdzip create backup.zip docs --sha256
 ```
 
 `--algorithm` / `-a`  `crc32`, `md5`, `sha1`, `sha256`, `sha512`, `blake3`
+
+## ZIP-Rettung
+
+Ohne `-C` wird nur gelesen. Für `-C` ein bestehendes Verzeichnis angeben. Nur bei geeigneten Dateien entsteht ein neuer Ordner `Recovered`. Bei Abbruch bleiben bereits gespeicherte Dateien erhalten. Exitcode 1 bei fehlenden geeigneten Dateien oder Schreibfehlern. Auch bei Erfolg alle Einzelergebnisse prüfen.
+
+`data.entries[]` — `offset`, `name`, `size`, `status` (`verified`, `unverified`, `failed`), `reason`, `output`.
+
+`summary` — `verified`, `unverified`, `failed`, `exported`, `write_failed`.
+
+[ZIP-Rettung](zip-safe-extraction.md)

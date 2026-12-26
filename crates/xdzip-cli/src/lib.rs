@@ -427,6 +427,72 @@ fn convert(
     Ok(result)
 }
 
+fn recover(matches: &ArgMatches, interactive: bool, chinese: bool) -> Result<Response> {
+    let path = path_text(&absolute(
+        matches
+            .get_one::<String>("archive")
+            .ok_or("invalid_arguments")?,
+    )?)?;
+    let directory = matches
+        .get_one::<String>("directory")
+        .map(|v| absolute(v).and_then(|v| path_text(&v)))
+        .transpose()?
+        .unwrap_or_default();
+    let mut runtime = runtime::Runtime::new(interactive, chinese, false)?;
+    let Some(xdzip_runtime::service::Payload::Recovery(bytes)) = runtime
+        .call(Command::Recover {
+            path,
+            directory,
+            expected: String::new(),
+        })?
+        .into_iter()
+        .next()
+    else {
+        return Err("internal_error".into());
+    };
+    let data: serde_json::Value = serde_json::from_slice(&bytes)?;
+    let rows = data["entries"].as_array().ok_or("invalid_json")?;
+    let mut text = rows
+        .iter()
+        .map(|row| {
+            format!(
+                "{}  {}  {}  {}  {}",
+                row["offset"],
+                row["status"].as_str().unwrap_or_default(),
+                row["name"],
+                row["reason"].as_str().unwrap_or_default(),
+                row["output"]
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    if data["directory"] != "" {
+        text.push_str(&format!(
+            "\n{}  {}",
+            if chinese {
+                "导出目录"
+            } else {
+                "Output directory"
+            },
+            data["directory"]
+        ));
+    }
+    let summary = serde_json::json!({"verified":data["verified"],"unverified":data["unverified"],"failed":data["failed"],"exported":data["exported"],"write_failed":data["write_failed"]});
+    let mut response = Response::success("recover", data, text);
+    response.summary = summary;
+    if response.summary["write_failed"] != 0 || response.summary["verified"] == 0 {
+        response.exit = 1;
+        response.error_code = if response.summary["write_failed"] != 0 {
+            "output_io"
+        } else {
+            "integrity_error"
+        }
+        .into();
+        response.status = "failed".into();
+    }
+    Ok(response)
+}
+
 fn hash(matches: &ArgMatches, interactive: bool, chinese: bool) -> Result<Response> {
     use xdzip_runtime::{hashing::Request, service::Payload};
     let path = |p: &String| absolute(p).and_then(|p| path_text(&p));
@@ -532,6 +598,7 @@ fn execute(name: &str, matches: &ArgMatches, interactive: bool, chinese: bool) -
                 output::version_text(),
             ));
         }
+        "recover" => return recover(matches, interactive, chinese),
         "hash" => return hash(matches, interactive, chinese),
         "setup" => return installation::setup(matches),
         "gui" => return desktop::launch(&strings(matches, "archives")),

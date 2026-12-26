@@ -97,3 +97,11 @@ Auf lokalem NTFS kann eine ausdrücklich ausgewählte Verzeichnisverknüpfung zu
 ## Entpacken wiederholen
 
 Die Wiederholung prüft die geordneten physischen Eintrags-IDs und setzt nach dem letzten bestätigten Speichern oder Überspringen fort, unabhängig von der Anzeigegrenze von 128 Einträgen. Quelle, Ausgaberegeln und Zielidentität werden erneut geprüft. Die Daten bleiben nur im Arbeitsspeicher der Sitzung und können verfallen. Geänderte Quellen, unklare Ergebnisse oder symbolische Links verhindern eine automatische Fortsetzung.
+
+## ZIP-Rettung
+
+Lokale Header lassen sich ohne Zentralverzeichnis prüfen. Nur normale Store- und Deflate-Dateien mit sicheren Namen, exakten Größen, vollständigem Datenstrom und korrekter CRC-32 sind zulässig. Streaming erfordert einen 32-Bit-Datendeskriptor mit Signatur. Verschlüsselte Dateien und ZIP64 sind ausgeschlossen. Die Prüfung garantiert weder Vertrauenswürdigkeit noch Vollständigkeit.
+
+ZIP ≤ 4 GiB, `entries` ≤ 4096, UTF-8 ≤ 1 MiB, `size` ≤ 2 GiB, Σ (`packed` + `size`) ≤ 8 GiB, `0x08074b50` ≤ 65536.
+
+[`xdzip recover`](command-line.md)

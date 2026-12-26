@@ -8,6 +8,7 @@ mod mp3;
 mod names;
 mod payload;
 pub(crate) mod record;
+pub mod recovery;
 mod rewrite;
 pub mod split;
 mod streaming;

@@ -51,6 +51,7 @@ mod ffi {
         RenameEntry,
         DeleteEntries,
         Hash,
+        Recovery,
         Compare,
         Analyze,
         ArchiveComment,
@@ -244,6 +245,7 @@ mod ffi {
         Inputs,
         ExportManifest,
         Hash,
+        Recovery,
         Comparison,
         Analysis,
         ArchiveComment,
@@ -617,7 +619,10 @@ impl CommandClient {
             || command.inputs.iter().map(String::len).sum::<usize>() > 4 * 1024 * 1024
             || command.path.len() > 4096
             || command.directory.len()
-                > if command.kind == ffi::CommandKind::Hash {
+                > if matches!(
+                    command.kind,
+                    ffi::CommandKind::Hash | ffi::CommandKind::Recovery
+                ) {
                     4096
                 } else {
                     21
@@ -644,6 +649,11 @@ impl CommandClient {
             return admission(Err(Rejection::Invalid));
         };
         let value = match command.kind {
+            ffi::CommandKind::Recovery => Command::Recover {
+                path: command.path,
+                directory: command.directory,
+                expected: command.text,
+            },
             ffi::CommandKind::Hash => Command::Hash(xdzip_runtime::hashing::Request {
                 session: (command.session != 0).then_some(command.session),
                 inputs: command.inputs,
@@ -1094,6 +1104,10 @@ impl EventReceiver {
                 self.export_request = value.request;
                 self.export_rows = rows.into();
                 event.rows = self.export_batch();
+            }
+            service::Payload::Recovery(bytes) => {
+                event.kind = ffi::EventKind::Recovery;
+                event.content = bytes;
             }
             service::Payload::Hash(bytes) => {
                 event.kind = ffi::EventKind::Hash;

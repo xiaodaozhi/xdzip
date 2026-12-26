@@ -4,6 +4,7 @@
 
 | Problem | Abhilfe |
 | --- | --- |
+| ZIP-Rettung | Auf der Startseite **ZIP-Rettung** wählen, die beschädigte ZIP-Datei angeben und das Ergebnis prüfen. Nur verifizierte Dateien werden in einen neuen Unterordner exportiert. Das Original bleibt unverändert. Doppelte Namen erhalten Nummern. |
 | Ein Archiv lässt sich nicht öffnen | Prüfen Sie die [Formatunterstützung](../../../README.de-DE.md#xdzip-format-support), die Kompressions- oder Verschlüsselungsmethode und alle Archivteile. Wenn die Quelle nicht zugänglich ist, kopieren Sie das Archiv und alle Teile mit ihren ursprünglichen Namen in einen zugänglichen lokalen Ordner und öffnen Sie es erneut. |
 | Dateinamen sehen falsch aus oder können nicht geschrieben werden | Prüfen Sie, ob sich das Archiv mit UTF-8-Namen neu erstellen lässt. XDZip erkennt manche alten Kodierungen. Bei kurzen oder gemischten Namen ist das begrenzt. Entpacken Sie nur Einträge, die sich sicher zuordnen lassen. [Verarbeitung von Dateinamen](../engineering/filename-encoding.md) |
 | Die Datei zeigt Eigenschaften, aber keine Vorschau | Prüfen Sie Typ, Größe, Plattform und Kodierung. Für die Vorschau gelten eigene Grenzen unabhängig vom Entpacken. [Vorschaugrenzen](../engineering/content-preview.md) |

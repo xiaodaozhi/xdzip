@@ -183,6 +183,7 @@ Item {
         archiveCommentWindow.dismissOwner();
         compareWindow.close();
         checksumWindow.close();
+        recoveryWindow.close();
         analysisWindow.close();
         extractWindow.close();
         operationTasks.taskWindow.close();
@@ -239,6 +240,7 @@ Item {
         if (archiveCommentWindow) archiveCommentWindow.dismissOwner();
         if (compareWindow) compareWindow.close();
         if (checksumWindow) checksumWindow.close();
+        if (recoveryWindow) recoveryWindow.close();
         if (analysisWindow) analysisWindow.close();
         if (moveDrag && moveDrag.Drag.active) root.cancelTransfer();
     }
@@ -576,6 +578,11 @@ Item {
     Component { id: entryViewer; EntryViewerWindow {} }
     UpdateWindow { id: updateWindow; owner: root.windowHost; controller: reader }
     ArchiveEntryEditWindow { id: entryEditWindow; owner: root.windowHost; controller: reader }
+    RecoveryWindow {
+        id: recoveryWindow
+        owner: root.windowHost
+        controller: reader
+    }
     ChecksumWindow {
         id: checksumWindow
         owner: root.windowHost
@@ -1201,6 +1208,7 @@ Item {
             onOpenRequested: root.dispatchDesktopCommand("open")
             onRecentArchiveRequested: path => reader.requestOpenRecent(path)
             onCreateRequested: createWindow.configure()
+            onRecoveryRequested: recoveryWindow.present()
             onHashRequested: checksumWindow.openFor(false, false)
             onFormatsRequested: root.dispatchDesktopCommand("settingsAssociations")
             onCancelRequested: {
@@ -2722,7 +2730,7 @@ Item {
         y: pageColumn.y + archiveWorkspace.y
         width: archiveWorkspace.width
         height: archiveWorkspace.height
-        busy: root.archiveOperationVisible && !root.closedPage && !archiveCommentWindow.visible && !analysisWindow.visible && !compareWindow.visible && !checksumWindow.visible
+        busy: root.archiveOperationVisible && !root.closedPage && !archiveCommentWindow.visible && !analysisWindow.visible && !compareWindow.visible && !checksumWindow.visible && !recoveryWindow.visible
         cancellationPending: reader.archiveCancelling
         backdropColor: "transparent"
         archiveName: reader.title

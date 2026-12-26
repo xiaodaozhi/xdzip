@@ -41,6 +41,7 @@ pub mod navigation;
 mod nsis_tests;
 pub mod preview;
 pub mod query;
+mod recovery;
 mod search;
 pub mod service;
 pub mod sfx;

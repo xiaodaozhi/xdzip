@@ -28,6 +28,7 @@ Rectangle {
     signal openRequested
     signal recentArchiveRequested(string path)
     signal createRequested
+    signal recoveryRequested
     signal hashRequested
     signal formatsRequested
     signal cancelRequested
@@ -273,6 +274,26 @@ Rectangle {
                         textFormat: Text.PlainText
                         text: qsTrId("welcome.formatSummary", root.readableFormatCount)
                         font.family: Theme.userDataFontFamily
+                    }
+                    FormatTextButton {
+                        id: recoveryButton
+                        objectName: "welcomeRecovery"
+                        enabled: root.canOpen
+                        text: qsTrId("recovery.title")
+                        labelSize: Theme.welcomeFormatFontSize * Theme.fontScale
+                        horizontalInset: Theme.welcomeFormatLinkInset
+                        leftPadding: Theme.welcomeFormatLinkInset
+                        rightPadding: Theme.welcomeFormatLinkInset
+                        onClicked: root.recoveryRequested()
+                        onActiveFocusChanged: if (activeFocus) root.revealAction(recoveryButton)
+                        contentItem: WallpaperLabel {
+                            text: recoveryButton.text
+                            font.pixelSize: Math.round(recoveryButton.labelPixelSize)
+                            normalInk: Theme.accentInk
+                            wallpaperStyle: root.wallpaperInk(this, "accent", false)
+                            verticalAlignment: Text.AlignVCenter
+                            Accessible.ignored: true
+                        }
                     }
                     FormatTextButton {
                         id: checksumButton

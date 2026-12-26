@@ -23,6 +23,15 @@ const MAX_COMMAND_BYTES: usize = 8 * 1024 * 1024;
 pub enum Command {
     /// Compute or verify checksums on the cancellable reader lane.
     Hash(crate::hashing::Request),
+    /// Scan a single ZIP independently of any open archive.
+    Recover {
+        /// Absolute selected input.
+        path: String,
+        /// Empty for scan only, otherwise the existing parent for a new folder.
+        directory: String,
+        /// Optional content fingerprint from a previous scan.
+        expected: String,
+    },
     /// Compare the open archive with a second, independently opened source.
     Compare {
         /// Current immutable snapshot.
@@ -387,6 +396,11 @@ impl Command {
     fn bytes(&self) -> usize {
         match self {
             Self::Hash(req) => req.bytes(),
+            Self::Recover {
+                path,
+                directory,
+                expected,
+            } => path.capacity() + directory.capacity() + expected.capacity(),
             Self::SaveArchiveComment { text, .. } => text.capacity(),
             Self::ReplaceEntryText { draft, .. } => draft.capacity(),
             Self::ExportEntryContent {
@@ -461,6 +475,16 @@ impl Command {
     fn bounded(&self) -> bool {
         match self {
             Self::Hash(req) => req.bounded(),
+            Self::Recover {
+                path,
+                directory,
+                expected,
+            } => {
+                !path.is_empty()
+                    && path.len() <= 32768
+                    && directory.len() <= 32768
+                    && expected.len() <= 64
+            }
             Self::SaveArchiveComment { text, .. } => text.len() <= MAX_ARCHIVE_COMMENT_BYTES,
             Self::ReplaceEntryText { entry, draft, .. } => {
                 *entry > 0
@@ -697,6 +721,8 @@ pub enum Payload {
     Analysis(Vec<u8>),
     /// Bounded checksum report with per-file outcomes.
     Hash(Vec<u8>),
+    /// Per-record ZIP recovery results.
+    Recovery(Vec<u8>),
     /// Bounded JSON comparison with physical identities.
     Comparison(Vec<u8>),
     /// Plain-text projection and edit capability for the current archive.
@@ -793,9 +819,10 @@ impl Payload {
                 pages.capacity() * std::mem::size_of::<crate::catalog::ImagePage>()
                     + pages.iter().map(|page| page.path.capacity()).sum::<usize>()
             }
-            Self::Hash(report) | Self::Comparison(report) | Self::Analysis(report) => {
-                report.capacity()
-            }
+            Self::Hash(report)
+            | Self::Recovery(report)
+            | Self::Comparison(report)
+            | Self::Analysis(report) => report.capacity(),
             Self::ArchiveComment(comment) => comment.text.capacity(),
             Self::Preview(content) => {
                 content.bytes.capacity() + std::mem::size_of::<crate::preview::Content>()
@@ -1526,6 +1553,14 @@ fn execute(
     };
     let (session, directory, text, offset, sort, query, generation, revision, replace_navigation) =
         match command {
+            Command::Recover {
+                path,
+                directory,
+                expected,
+            } => {
+                return crate::recovery::run(&path, &directory, &expected, control)
+                    .map(Payload::Recovery);
+            }
             Command::Hash(req) => {
                 let current = req
                     .session

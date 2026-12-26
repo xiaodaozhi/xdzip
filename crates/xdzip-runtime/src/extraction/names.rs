@@ -265,7 +265,7 @@ impl Names {
     }
 }
 
-fn numbered(
+pub(crate) fn numbered(
     leaf: &str,
     directory: bool,
     available: usize,

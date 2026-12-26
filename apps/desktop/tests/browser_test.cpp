@@ -20574,6 +20574,99 @@ QtObject {
         QVERIFY(!controller.navigationLimited());
         QCOMPARE(tree->rowCount(), 0);
     }
+    void zipRecovery_data() {
+        archiveCommentWindowFlows_data();
+    }
+    void zipRecovery() {
+        QFETCH(QString, language);
+        QFETCH(QString, theme);
+        QFETCH(double, scale);
+        QTemporaryDir profile;
+        QVERIFY(profile.isValid());
+        test_environment::ScopedVariable config("XDZIP_SETTINGS_PATH",
+                                                profile.filePath("settings.ini"));
+        QVERIFY(config.valid());
+        const auto restore = qScopeGuard([] { initializeUiText("zh-CN"); });
+        QVERIFY(initializeUiText(language));
+        QQmlApplicationEngine engine;
+        engine.load(QUrl("qrc:/xdzip/ui/Browser.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        auto *reader = window->findChild<BrowserController *>();
+        auto *dialog = window->findChild<QQuickWindow *>("recoveryWindow");
+        auto *prefs = engine.singletonInstance<UiPreferences *>("Xdzip.Settings", "AppSettings");
+        QVERIFY(dialog && reader && prefs);
+        QVERIFY(
+            prefs->saveDetails(theme, scale, language, "standard", false, false, false, "tabs"));
+        auto *welcome = findVisual(window->contentItem(), "welcomeRecovery");
+        QVERIFY(welcome);
+        QVERIFY(QMetaObject::invokeMethod(welcome, "click"));
+        QTRY_VERIFY(dialog->isVisible());
+        const auto originalMessage = reader->message();
+        QSignalSpy reports(reader, &BrowserController::recoveryLoaded);
+        // Store, three payload bytes, no central directory. Reuse the record
+        // for a duplicate, a bad CRC and a truncated final payload.
+        const auto record =
+            QByteArray::fromHex("504b030414000008000000000000c241243503000000030000000a000000") +
+            "report.txtabc";
+        const QByteArray bytes = record + record + QByteArray(record).replace("abc", "bad") +
+                                 QByteArray(record).replace("report.txt", "../bad.txt") +
+                                 record.chopped(1);
+        const auto local = profile.filePath("sample.zip");
+        QFile sample(local);
+        QVERIFY(sample.open(QIODevice::WriteOnly));
+        QCOMPARE(sample.write(bytes), bytes.size());
+        sample.close();
+        QVERIFY(QMetaObject::invokeMethod(dialog, "scan", Q_ARG(QString, local),
+                                          Q_ARG(QString, QString{})));
+        QTRY_COMPARE_WITH_TIMEOUT(reports.size(), 1, 10000);
+        const auto report = reports.first().first().toMap();
+        QCOMPARE(reader->message(), originalMessage);
+        QCOMPARE(report.value("verified").toInt(), 2);
+        QCOMPARE(report.value("unverified").toInt(), 1);
+        QCOMPARE(report.value("failed").toInt(), 2);
+        QVERIFY(report.value("directory").toString().isEmpty());
+        auto *save = findVisual(dialog->contentItem(), "recoveryExport");
+        auto *close = findVisual(dialog->contentItem(), "recoveryClose");
+        auto *list = findVisual(dialog->contentItem(), "recoveryRows");
+        auto *source = findVisual(dialog->contentItem(), "recoverySource");
+        QVERIFY(save && close && list && source);
+        QTRY_VERIFY(save->isEnabled() && list->height() > 0);
+        QCOMPARE(source->property("maximumLineCount").toInt(), 1);
+        QCOMPARE(save->height(), close->height());
+        const auto audit = qEnvironmentVariable("XDZIP_RECOVERY_AUDIT");
+        if (!audit.isEmpty()) {
+            QVERIFY(visual_audit::save(
+                dialog, audit, QString("recovery-%1-%2-%3").arg(language, theme).arg(scale)));
+            QVERIFY(visual_audit::save(
+                window, audit, QString("welcome-%1-%2-%3").arg(language, theme).arg(scale)));
+        }
+        QVERIFY(QMetaObject::invokeMethod(dialog, "scan", Q_ARG(QString, local),
+                                          Q_ARG(QString, profile.path())));
+        QTRY_COMPARE_WITH_TIMEOUT(reports.size(), 2, 10000);
+        const auto result = reports.last().first().toMap();
+        QCOMPARE(result.value("exported").toInt(), 2);
+        const QDir dir(result.value("directory").toString());
+        for (const auto &name : {"report.txt", "report (1).txt"}) {
+            QFile file(dir.filePath(name));
+            QVERIFY(file.open(QIODevice::ReadOnly));
+            QCOMPARE(file.readAll(), QByteArray("abc"));
+        }
+        QVERIFY(!QFile::exists(profile.filePath("bad.txt")));
+        QVERIFY(sample.open(QIODevice::ReadOnly));
+        QCOMPARE(sample.readAll(), bytes);
+        sample.close();
+        QVERIFY(sample.open(QIODevice::Append));
+        QCOMPARE(sample.write("x"), 1);
+        sample.close();
+        QVERIFY(QMetaObject::invokeMethod(dialog, "scan", Q_ARG(QString, local),
+                                          Q_ARG(QString, profile.path())));
+        QTRY_COMPARE_WITH_TIMEOUT(reports.size(), 3, 10000);
+        QVERIFY(!reports.last().first().toMap().value("error").toString().isEmpty());
+        QVERIFY(!QFile::exists(profile.filePath("Recovered (1)")));
+        dialog->close();
+    }
+
     void checksums_data() {
         archiveCommentWindowFlows_data();
     }

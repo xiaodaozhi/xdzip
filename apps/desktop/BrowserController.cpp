@@ -1336,6 +1336,31 @@ void BrowserController::returnToResults() {
         positionSearch(m_returnSearch->query, m_returnSearch->entry);
 }
 
+QString BrowserController::chooseRecoveryFile(QWindow *owner) {
+    QFileDialog dialog(nullptr, qtTrId("recovery.choose"), {}, "ZIP (*.zip *.ZIP);;*");
+    dialog.setFileMode(QFileDialog::ExistingFile);
+    dialog.setOption(QFileDialog::DontResolveSymlinks);
+    return execOwnedFileDialog(dialog, owner) && !dialog.selectedFiles().isEmpty()
+               ? dialog.selectedFiles().first()
+               : QString{};
+}
+bool BrowserController::requestRecovery(const QString &path, const QString &directory,
+                                        const QString &expected) {
+    if (!runtimeAvailable() || m_busy || m_closing || archiveMutationPending() || path.isEmpty() ||
+        (!directory.isEmpty() && expected.isEmpty()))
+        return false;
+    xdzip::reader::Command command{};
+    command.kind = xdzip::reader::CommandKind::Recovery;
+    command.path = path.toStdString();
+    command.directory = directory.toStdString();
+    command.text = expected.toStdString();
+    submit(std::move(command));
+    return true;
+}
+void BrowserController::cancelRecovery() {
+    if (m_result.kind == RequestKind::Recovery && m_busy)
+        cancel();
+}
 QStringList BrowserController::chooseHashFiles(QWindow *owner) {
     QFileDialog dialog(nullptr, qtTrId("hash.files"));
     dialog.setFileMode(QFileDialog::ExistingFiles);
@@ -2708,6 +2733,8 @@ BrowserController::RequestKind BrowserController::requestKind(xdzip::reader::Com
         return RequestKind::EntryExport;
     case CommandKind::ArchiveComment:
         return RequestKind::ArchiveComment;
+    case CommandKind::Recovery:
+        return RequestKind::Recovery;
     case CommandKind::Hash:
         return RequestKind::Hash;
     case CommandKind::Compare:
@@ -2755,7 +2782,10 @@ void BrowserController::submitPrepared(xdzip::reader::Command command, Result re
     // before they enter its queue, without discarding a preview already displayed.
     if (m_waitingPreview || m_previewRequest || m_openPasswordPrompt.value("taskId") == "preview")
         clearContentPreview();
-    if (m_result.kind != RequestKind::CheckTarget && m_result.kind != RequestKind::InspectInputs)
+    // Standalone tools present progress in their own windows. Keep the
+    // welcome page's previous message intact when the tool closes.
+    if (m_result.kind != RequestKind::CheckTarget && m_result.kind != RequestKind::InspectInputs &&
+        m_result.kind != RequestKind::Recovery && m_result.kind != RequestKind::Hash)
         m_message = m_result.isCreationTask()                    ? qtTrId("ui.33495b6653c6")
                     : m_result.kind == RequestKind::ArchiveCheck ? qtTrId("integrity.starting")
                     : m_result.isExtractionTask()                ? qtTrId("ui.8cf09709f8f6")
@@ -2923,6 +2953,16 @@ void BrowserController::attemptSubmission() {
             return;
         }
         restoreQuery();
+        if (m_result.kind == RequestKind::Recovery || m_result.kind == RequestKind::Hash) {
+            const bool recovery = m_result.kind == RequestKind::Recovery;
+            m_result = {};
+            emit changed();
+            if (recovery)
+                emit recoveryLoaded({{"error", explain(code)}});
+            else
+                emit hashLoaded({{"error", explain(code)}});
+            return;
+        }
         m_message = explain(code);
         if (m_result.entryView && m_result.entryView->nested)
             m_toolbarError = m_message;
@@ -2931,10 +2971,6 @@ void BrowserController::attemptSubmission() {
         m_result.entryView.reset();
         if (m_result.entryDocument)
             m_result.entryDocument->taskFinished(m_result.entrySave, false, m_message);
-        if (m_result.kind == RequestKind::Hash) {
-            m_result = {};
-            emit hashLoaded({{"error", m_message}});
-        }
         if (m_result.kind == RequestKind::Comparison) {
             m_result = {};
             emit comparisonLoaded({{"error", m_message}});
@@ -3414,6 +3450,15 @@ void BrowserController::finishRequest(const xdzip::reader::Event &event) {
     }
     if (!m_hasPayload && m_result.error.isEmpty())
         m_result.error = "runtime_unavailable";
+    if (m_result.kind == RequestKind::Recovery) {
+        auto report = std::move(m_result.report);
+        if (!m_result.error.isEmpty())
+            report = {{"error", explain(m_result.error)}};
+        m_result = {};
+        emit changed();
+        emit recoveryLoaded(report);
+        return;
+    }
     if (m_result.kind == RequestKind::Hash) {
         auto error = m_result.error;
         if (m_result.taskSession != 0) {
@@ -3900,7 +3945,8 @@ void BrowserController::receive(const xdzip::reader::Event &event) {
             } else
                 m_openAfterTasks.insert(event.task.id);
         }
-    } else if ((event.kind == EventKind::Hash && m_result.kind == RequestKind::Hash) ||
+    } else if ((event.kind == EventKind::Recovery && m_result.kind == RequestKind::Recovery) ||
+               (event.kind == EventKind::Hash && m_result.kind == RequestKind::Hash) ||
                (event.kind == EventKind::Comparison && m_result.kind == RequestKind::Comparison)) {
         const auto bytes =
             QByteArray::fromRawData(reinterpret_cast<const char *>(event.content.data()),

@@ -97,3 +97,11 @@ Sur un volume NTFS local, une jonction ou un lien symbolique de répertoire choi
 ## Reprendre une extraction
 
 La reprise vérifie les identifiants physiques ordonnés et repart après le dernier enregistrement ou saut confirmé, indépendamment des 128 lignes affichées. La source, les règles de sortie et l’identité de la destination sont revérifiées. Les données de reprise sont en mémoire pour la session et peuvent expirer. Une source modifiée, un résultat incertain ou des liens symboliques empêchent la reprise automatique.
+
+## Récupérer un ZIP
+
+Les en-têtes locaux sont analysés sans répertoire central. Seuls les fichiers ordinaires Store et Deflate dont le nom est sûr, les tailles exactes, le flux complet et le CRC-32 correct sont admissibles. Les enregistrements en flux exigent un descripteur de données de 32 bits avec signature. Le chiffrement et ZIP64 sont exclus. Le contrôle ne garantit ni la fiabilité ni la récupération complète.
+
+ZIP ≤ 4 GiB, `entries` ≤ 4096, UTF-8 ≤ 1 MiB, `size` ≤ 2 GiB, Σ (`packed` + `size`) ≤ 8 GiB, `0x08074b50` ≤ 65536.
+
+[`xdzip recover`](command-line.md)

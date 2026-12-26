@@ -14,6 +14,8 @@ CLI는 독립 Rust 호스트로, 같은 `xdzip-runtime`을 통해 형식과 안�
 xdzip --help
 xdzip version
 xdzip list archive.zip --json
+xdzip recover damaged.zip --json
+xdzip recover damaged.zip -C output --json
 xdzip analyze archive.zip --json
 xdzip diff old.zip current.zip --text --json
 xdzip diff ./baseline current.zip --extract-to ./changes
@@ -164,3 +166,13 @@ xdzip create backup.zip docs --sha256
 ```
 
 `--algorithm` / `-a`  `crc32`, `md5`, `sha1`, `sha256`, `sha512`, `blake3`
+
+## ZIP 복구
+
+`-C` 없이 실행하면 읽기 전용으로 검사합니다. `-C`로 기존 디렉터리를 지정하면 복구할 파일이 있을 때만 새 `Recovered` 폴더를 만듭니다. 취소해도 저장된 파일은 남습니다. 복구할 파일이 없거나 쓰기에 실패하면 종료 코드는 1입니다. 성공해도 각 항목의 결과를 확인하세요.
+
+`data.entries[]` — `offset`, `name`, `size`, `status` (`verified`, `unverified`, `failed`), `reason`, `output`.
+
+`summary` — `verified`, `unverified`, `failed`, `exported`, `write_failed`.
+
+[ZIP 복구](zip-safe-extraction.md)

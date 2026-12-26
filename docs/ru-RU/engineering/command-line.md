@@ -14,6 +14,8 @@ CLI — независимый хост Rust, который вызывает с
 xdzip --help
 xdzip version
 xdzip list archive.zip --json
+xdzip recover damaged.zip --json
+xdzip recover damaged.zip -C output --json
 xdzip analyze archive.zip --json
 xdzip diff old.zip current.zip --text --json
 xdzip diff ./baseline current.zip --extract-to ./changes
@@ -164,3 +166,13 @@ xdzip create backup.zip docs --sha256
 ```
 
 `--algorithm` / `-a`  `crc32`, `md5`, `sha1`, `sha256`, `sha512`, `blake3`
+
+## Восстановить ZIP
+
+Без `-C` выполняется только чтение. Для `-C` укажите существующий каталог. Новая папка `Recovered` создаётся только при наличии проверенных файлов. При отмене уже сохранённые файлы остаются. Код выхода 1 означает, что подходящих файлов нет или запись не удалась. Проверяйте результаты каждого файла даже при успехе.
+
+`data.entries[]` — `offset`, `name`, `size`, `status` (`verified`, `unverified`, `failed`), `reason`, `output`.
+
+`summary` — `verified`, `unverified`, `failed`, `exported`, `write_failed`.
+
+[Восстановить ZIP](zip-safe-extraction.md)

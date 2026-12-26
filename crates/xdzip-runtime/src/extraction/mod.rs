@@ -4,6 +4,7 @@ mod control;
 mod execute;
 mod links;
 mod names;
+pub(crate) use names::numbered;
 #[cfg(test)]
 mod opening_tests;
 mod output_plan;

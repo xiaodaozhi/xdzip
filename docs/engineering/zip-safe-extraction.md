@@ -97,3 +97,11 @@ On local NTFS, a selected directory junction or directory symlink can resolve to
 ## Retry an extraction
 
 A retry uses the ordered physical entry IDs and the last confirmed commit or skip, independently of the 128 displayed records. It rechecks the source, output rules and destination identity. Checkpoints stay in memory for this session and can expire. A changed source, an uncertain outcome or a symbolic link plan prevents automatic continuation.
+
+## ZIP recovery
+
+Scan local headers without requiring a central directory. Only regular Store and Deflate payloads with safe names, exact sizes, a complete stream and matching CRC-32 qualify. Streaming records require a signed 32-bit data descriptor. Encrypted files and ZIP64 are excluded. Verification does not establish trust or completeness.
+
+ZIP ≤ 4 GiB, `entries` ≤ 4096, UTF-8 ≤ 1 MiB, `size` ≤ 2 GiB, Σ (`packed` + `size`) ≤ 8 GiB, `0x08074b50` ≤ 65536.
+
+[`xdzip recover`](command-line.md)

@@ -4,6 +4,7 @@
 
 | O que aconteceu | O que fazer |
 | --- | --- |
+| Recuperar ZIP | Na tela inicial, escolha **Recuperar ZIP**, selecione o ZIP danificado e confira a análise. Somente arquivos verificados são exportados para uma nova subpasta. O original é preservado e os nomes duplicados são numerados. |
 | Um arquivo compactado não abre | Confira os [formatos compatíveis](../../../README.pt-BR.md#xdzip-format-support), o método de compactação ou criptografia e todos os volumes. Se não puder acessar a origem, copie o arquivo e todas as partes para uma pasta local acessível, mantendo os nomes, e reabra. |
 | Os nomes parecem incorretos ou não podem ser gravados | Confira se pode recriar o arquivo compactado com nomes em UTF-8. O XDZip detecta algumas codificações antigas, com limites para nomes curtos ou mistos. Extraia apenas entradas que o plano possa gravar com segurança. [Tratamento de nomes](../engineering/filename-encoding.md) |
 | O arquivo tem propriedades, mas não é possível visualizar | Confira o tipo, o tamanho, a plataforma e a codificação. A visualização tem limites próprios e é independente da extração. [Limites da visualização](../engineering/content-preview.md) |

@@ -308,6 +308,10 @@ class BrowserController : public QObject {
                                  const QString &algorithm, const QString &check,
                                  const QString &output);
     Q_INVOKABLE void cancelHash();
+    Q_INVOKABLE QString chooseRecoveryFile(QWindow *owner);
+    Q_INVOKABLE bool requestRecovery(const QString &path, const QString &directory,
+                                     const QString &expected);
+    Q_INVOKABLE void cancelRecovery();
     Q_INVOKABLE void copyDigest(const QString &text);
     Q_INVOKABLE QString chooseComparisonBase(bool folder, QWindow *owner);
     Q_INVOKABLE bool requestComparison(const QString &path, bool exact);
@@ -524,6 +528,7 @@ class BrowserController : public QObject {
     void updateStarted(const QString &task);
     void archiveCommentLoaded(const QVariantMap &comment);
     void hashLoaded(const QVariantMap &report);
+    void recoveryLoaded(const QVariantMap &report);
     void comparisonLoaded(const QVariantMap &report);
     void analysisLoaded(const QVariantMap &report);
     void archiveCommentSaveChanged(const QVariantMap &task);
@@ -568,6 +573,7 @@ class BrowserController : public QObject {
         ArchiveEdit,
         ArchiveComment,
         Hash,
+        Recovery,
         Comparison,
         Analysis,
         ArchiveCheck,

@@ -727,10 +727,10 @@ pub(crate) struct LocalRecord {
     pub extra: Vec<u8>,
     modified_time: u16,
 }
-fn n16(bytes: &[u8], at: usize) -> u16 {
+pub(super) fn n16(bytes: &[u8], at: usize) -> u16 {
     u16::from_le_bytes([bytes[at], bytes[at + 1]])
 }
-fn n32(bytes: &[u8], at: usize) -> u32 {
+pub(super) fn n32(bytes: &[u8], at: usize) -> u32 {
     u32::from_le_bytes(bytes[at..at + 4].try_into().expect("bounded ZIP field"))
 }
 fn n64(bytes: &[u8], at: usize) -> u64 {

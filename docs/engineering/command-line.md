@@ -14,6 +14,8 @@ For a successful create or add, `data.output` is the final archive path, includi
 xdzip --help
 xdzip version
 xdzip list archive.zip --json
+xdzip recover damaged.zip --json
+xdzip recover damaged.zip -C output --json
 xdzip analyze archive.zip --json
 xdzip diff old.zip current.zip --text --json
 xdzip diff ./baseline current.zip --extract-to ./changes
@@ -164,3 +166,13 @@ xdzip create backup.zip docs --sha256
 ```
 
 `--algorithm` / `-a`  `crc32`, `md5`, `sha1`, `sha256`, `sha512`, `blake3`
+
+## ZIP recovery
+
+Without `-C` the scan is read-only. With `-C`, specify an existing directory. A unique `Recovered` folder is created only if some files qualify. Cancellation leaves already committed files intact. Exit code 1 if nothing qualifies or a write fails. Check each result even on success.
+
+`data.entries[]` — `offset`, `name`, `size`, `status` (`verified`, `unverified`, `failed`), `reason`, `output`.
+
+`summary` — `verified`, `unverified`, `failed`, `exported`, `write_failed`.
+
+[ZIP recovery](zip-safe-extraction.md)

@@ -20,6 +20,57 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def check_recovery(work, invoke):
+    import warnings
+
+    class StreamingZip(io.BytesIO):
+        def seek(self, *args):
+            raise io.UnsupportedOperation()
+
+    parent = work / 'recover'
+    parent.mkdir()
+    previous = parent / 'Recovered'
+    previous.mkdir()
+    (previous / 'keep').write_bytes(b'keep')
+    source = parent / 'damaged.zip'
+    for signed in (False, True):
+        buffer = StreamingZip() if signed else io.BytesIO()
+        with warnings.catch_warnings(), zipfile.ZipFile(buffer, 'w') as archive:
+            warnings.simplefilter('ignore', UserWarning)
+            archive.writestr('资料/report.txt', b'first', zipfile.ZIP_DEFLATED)
+            archive.writestr('资料/report.txt', b'second')
+            archive.writestr('bad.bin', b'broken')
+            archive.writestr('../escape', b'no')
+            archive.writestr('empty', b'')
+            archive.writestr('tail', b'after corruption', zipfile.ZIP_DEFLATED)
+            archive.writestr('cut', b'truncated')
+        damaged = buffer.getvalue()[:archive.start_dir - 2].replace(b'broken', b'BROKEN')
+        source.write_bytes(damaged)
+        before = set(parent.iterdir())
+        scan = invoke('recover', source)['data']
+        assert scan['exported'] == 0 and scan['directory'] == '' and set(parent.iterdir()) == before
+        assert [r['offset'] for r in scan['entries']] == [r.header_offset for r in archive.infolist()]
+        assert [r['status'] for r in scan['entries']] == [
+            'verified', 'verified', 'failed', 'unverified', 'verified', 'verified',
+            'unverified' if signed else 'failed']
+        result = invoke('recover', source, '-C', parent)['data']
+        assert result['fingerprint'] == scan['fingerprint']
+        assert result['verified'] == result['exported'] == 4 and not result['write_failed']
+        output = Path(result['directory'])
+        assert output.parent == parent and output != previous
+        assert [r['output'] for r in result['entries']] == [
+            '资料/report.txt', '资料/report (1).txt', '', '', 'empty', 'tail', '']
+        assert {p.relative_to(output).as_posix(): p.read_bytes() for p in output.rglob('*') if p.is_file()} == {
+            '资料/report.txt': b'first', '资料/report (1).txt': b'second',
+            'empty': b'', 'tail': b'after corruption'}
+        assert source.read_bytes() == damaged and (previous / 'keep').read_bytes() == b'keep'
+        assert not (parent / 'escape').exists()
+    source.write_bytes(b'PK\x03\x04short')
+    before = set(parent.iterdir())
+    assert invoke('recover', source, '-C', parent, code=1)['data']['entries'][0]['reason'] == 'truncated'
+    assert set(parent.iterdir()) == before
+
+
 def check_hash(work, invoke):
     import zlib
     base = work/'checksum inputs'
@@ -980,6 +1031,8 @@ def check(binary, worker, output, payload=None, install_fixture=False, default_w
         invoke('create',work/'literal.zip','--','--input.txt')
         assert invoke('list',work/'literal.zip')['data']['entries'][0]['path'] == '--input.txt'
         duplicate = ROOT/'tests/fixtures/zip/normal.zip'
+        check_recovery(work, invoke)
+        record("zip_recovery_local_headers_and_isolated_verified_export")
         check_hash(work, invoke)
         record('checksums-and-manifests')
         check_diff(work, invoke)

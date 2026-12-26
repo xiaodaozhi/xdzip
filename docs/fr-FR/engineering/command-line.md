@@ -14,6 +14,8 @@ Après une création ou un ajout, `data.output` contient le chemin final de l’
 xdzip --help
 xdzip version
 xdzip list archive.zip --json
+xdzip recover damaged.zip --json
+xdzip recover damaged.zip -C output --json
 xdzip analyze archive.zip --json
 xdzip diff old.zip current.zip --text --json
 xdzip diff ./baseline current.zip --extract-to ./changes
@@ -164,3 +166,13 @@ xdzip create backup.zip docs --sha256
 ```
 
 `--algorithm` / `-a`  `crc32`, `md5`, `sha1`, `sha256`, `sha512`, `blake3`
+
+## Récupérer un ZIP
+
+Sans `-C`, l’analyse est en lecture seule. Avec `-C`, indiquez un répertoire existant. Un nouveau dossier `Recovered` est créé uniquement si des fichiers sont admissibles. L’annulation conserve les fichiers déjà enregistrés. Code de sortie 1 si aucun fichier ne convient ou si l’écriture échoue. Vérifiez chaque résultat même en cas de succès.
+
+`data.entries[]` — `offset`, `name`, `size`, `status` (`verified`, `unverified`, `failed`), `reason`, `output`.
+
+`summary` — `verified`, `unverified`, `failed`, `exported`, `write_failed`.
+
+[Récupérer un ZIP](zip-safe-extraction.md)
