@@ -10,7 +10,7 @@ Store 作业失败时，可在原 Release 运行中单独重试失败作业，�
 
 ## 自动发布
 
-先按[素材管理](../../engineering/marketing-archive.md)准备 R2 快照。在 GitHub 创建 `microsoft-store` 环境，仅允许 `main` 分支部署。环境变量 `XDZIP_STORE_PRODUCT_ID` 取合作伙伴中心的 12 位商店 ID，`R2_BUCKET` 填私有桶名。环境密钥包括 `R2_ACCOUNT_ID`、`R2_ACCESS_KEY_ID`、`R2_SECRET_ACCESS_KEY` 和下文的三个 Partner Center 密钥。只把 R2 只读密钥交给 CI。仓库变量 `XDZIP_STORE_MONITOR=true` 启用定时验收。
+先按[素材管理](../../engineering/marketing-archive.md)准备 R2 快照。在 GitHub 创建 `microsoft-store` 环境，仅允许 `main` 分支部署。环境变量 `XDZIP_STORE_PRODUCT_ID` 取合作伙伴中心的 12 位商店 ID，`R2_BUCKET` 填私有桶名。环境密钥包括 `R2_ACCOUNT_ID`、`R2_ACCESS_KEY_ID`、`R2_SECRET_ACCESS_KEY` 和下文的三个 Partner Center 密钥。发布工作流仅使用 R2 只读密钥。仓库变量 `XDZIP_STORE_MONITOR=true` 启用定时验收。
 
 Windows 已有本机 `build/store-api.local.clixml` 时，运行 `./scripts/configure-store.ps1 -Mode ci`，输入只读 Access Key ID 和 Secret Access Key。脚本检查分支限制，使用已登录的 GitHub CLI 通过标准输入配置上述六个密钥，并设置桶名和定时开关。首次配置微软时可用 PowerShell 7 执行 `Get-Credential -UserName 'TENANT_ID/CLIENT_ID' -Message 'Partner Center' | Export-Clixml -LiteralPath build/store-api.local.clixml`，替换两个 ID 后在密码框输入客户端密钥值。不要将凭据或上传地址放入工件。
 

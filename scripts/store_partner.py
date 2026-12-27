@@ -37,13 +37,13 @@ def request(url, method='GET', headers=None, body=None, blob=False):
             time.sleep(min(int(delay), 60) if delay.isdigit() else 2 ** attempt)
 
 
-def catalog(product_id):
+def catalog(product_id, *, include_uri=False):
     def fetch(lang):
         query = urlencode({'bigIds': product_id, 'market': lang.split('-')[1],
                            'languages': lang, 'fieldsTemplate': 'Details'})
         products = request('https://displaycatalog.mp.microsoft.com/v7.0/products?' + query)['Products']
         require(len(products) == 1 and products[0]['ProductId'].upper() == product_id, 'Wrong public Store product')
-        return lang, catalog_images(products[0], lang)
+        return lang, catalog_images(products[0], lang, include_uri=include_uri)
     with ThreadPoolExecutor(max_workers=5) as pool:
         return dict(pool.map(fetch, SOURCES))
 

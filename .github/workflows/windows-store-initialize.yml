@@ -1,0 +1,66 @@
+name: Initialize Windows Store assets
+on:
+  workflow_dispatch:
+    inputs:
+      snapshot:
+        description: SHA-256 of the reviewed Windows snapshot
+        type: string
+        required: true
+      initialize:
+        description: Create the missing Windows snapshot in R2
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: xdzip-store-assets-init
+  cancel-in-progress: false
+jobs:
+  read:
+    if: github.repository == 'xiaodaozhi/xdzip' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: microsoft-store
+    outputs:
+      published: ${{ steps.read.outputs.published }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run offline Store tests
+        run: python3 -B scripts/test-store-ci.py > "$RUNNER_TEMP/store-tests.log"
+      - id: read
+        name: Read published Store fields and public artwork metadata
+        env:
+          ACTION: ${{ inputs.initialize && 'read' || 'preview' }}
+          APPROVED_SNAPSHOT: ${{ inputs.snapshot }}
+          XDZIP_STORE_PRODUCT_ID: ${{ vars.XDZIP_STORE_PRODUCT_ID }}
+          PARTNER_CENTER_TENANT_ID: ${{ secrets.PARTNER_CENTER_TENANT_ID }}
+          PARTNER_CENTER_CLIENT_ID: ${{ secrets.PARTNER_CENTER_CLIENT_ID }}
+          PARTNER_CENTER_CLIENT_SECRET: ${{ secrets.PARTNER_CENTER_CLIENT_SECRET }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_BUCKET: ${{ vars.R2_BUCKET }}
+        run: python3 -B scripts/store-bootstrap.py --remote "$ACTION"
+  initialize:
+    needs: read
+    if: github.repository == 'xiaodaozhi/xdzip' && github.ref == 'refs/heads/main' && inputs.initialize
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: store-assets-init
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install pinned R2 client
+        run: |
+          python3 -m venv build/store-tools
+          build/store-tools/bin/python -m pip install --only-binary=:all: --require-hashes -r scripts/store-requirements.txt
+      - name: Recover originals, initialize once and read back all files
+        env:
+          APPROVED_SNAPSHOT: ${{ inputs.snapshot }}
+          PUBLISHED: ${{ needs.read.outputs.published }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_BUCKET: ${{ vars.R2_BUCKET }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+        run: build/store-tools/bin/python -B scripts/store-bootstrap.py --remote initialize

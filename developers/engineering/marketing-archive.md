@@ -6,7 +6,7 @@ English | [简体中文](../zh-CN/engineering/marketing-archive.md)
 
 Review a complete local export and push it to a private Cloudflare R2 bucket. Store CI only reads R2. Google Drive is optional for browsing and backup. Maintain separate manifests per platform. Keep images, ZIP files, credentials and export directories out of Git.
 
-Enable R2 in the [Cloudflare dashboard](https://dash.cloudflare.com/). Create a private default-jurisdiction bucket named `xdzip-assets` and keep public access disabled. Under R2 Overview / API Tokens / Manage, [create two sets of S3 credentials](https://developers.cloudflare.com/r2/api/tokens/) scoped to this bucket. Use Object Read & Write locally and Object Read only in CI. Save the Account ID and both pairs of Access Key ID and Secret Access Key. Avoid global API keys.
+Enable R2 in the [Cloudflare dashboard](https://dash.cloudflare.com/). Create a private default-jurisdiction bucket named `xdzip-assets` and keep public access disabled. Under R2 Overview / API Tokens / Manage, [create two sets of S3 credentials](https://developers.cloudflare.com/r2/api/tokens/) scoped to this bucket. Use Object Read & Write locally and Object Read only for Store publishing. Save the Account ID and both pairs of Access Key ID and Secret Access Key. Avoid global API keys.
 
 Use PowerShell 7 at the repository root with the project Python environment. Run `local` once to store the writer credential in local CLIXML encrypted for the current Windows user. Use `load` in subsequent sessions. Other platforms can set `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` and `R2_BUCKET` in the process. Use Python 3.11 or newer.
 
@@ -23,6 +23,16 @@ $source = 'build/store-listing/approved-windows'
 Replace `$source` with the export directory. Choose `windows`, `macos` or `linux`. Restore a previous export with `pull --snapshot` and its 64-digit digest. Use a new output directory. The tool validates the export manifest and checksums, reuses identical objects, reads back new writes and conditionally advances the platform's `latest.json`. Compare again on concurrent changes. After reviewing intended removals use `push --allow-removals`. Keep objects referenced by older snapshots.
 
 If only previous promotional artwork and live copy are available, run `./scripts/configure-store.ps1 -Mode partner` and `python scripts/store-bootstrap.py --product STORE_PRODUCT_ID --images build/approved --output build/store-listing/approved-windows`. This read-only procedure matches local artwork against public original hashes, imports published copy and captions and requires zero regional differences. This export is for submission only. Keep native captures, branding and render provenance separately. See [Store publishing](../market/windows/build.md).
+
+## Initialize Windows assets remotely from the published listing
+
+For the first upload you can use a mobile browser. This restores published promotional images, captions and managed listing copy. Keep separate backups of native captures, branding and render provenance. Use the incremental sync above for subsequent updates.
+
+1. In GitHub Settings → Environments create `store-assets-init` restricted to the `main` branch. Set the environment variable `R2_BUCKET` to the same private bucket as `microsoft-store`. Keep the publishing environment read-only for R2.
+2. Under Environment secrets in `store-assets-init`, add `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY`. Use Object Read & Write scoped to this bucket, preferably with a short expiry. Keep credentials out of workflow inputs, comments and chat.
+3. Obtain the snapshot SHA-256 for the reviewed Windows export, for example from the `snapshot` field of `diff` above. In Actions choose [Initialize Windows Store assets](../../.github/workflows/windows-store-initialize.yml) on `main` and enter this digest as `snapshot`. The default preview downloads original artwork from Microsoft and checks the digest without a writer credential.
+4. Run again with `initialize` selected. The first job checks the published submission, regional copy and captions. A separate job restores the public PNG files, checks the destination account, bucket and complete snapshot digest, creates missing objects and reads back each file. A different existing snapshot blocks initialization. Repeating the same snapshot verifies it again. Neither job creates or submits a Store draft.
+5. Run [Store publishing](../../.github/workflows/windows-store-publish.yml) for the corresponding published version with `plan` and `latest`. Check for zero changes and delete the three temporary secrets from `store-assets-init`. Revoke any dedicated one-time token in Cloudflare as well. Retain the read-only credentials in the publishing environment.
 
 ## Optional Google Drive backup
 

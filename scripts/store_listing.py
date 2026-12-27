@@ -133,7 +133,7 @@ def materials(data):
     return result
 
 
-def catalog_images(product, lang):
+def catalog_images(product, lang, *, include_uri=False):
     props = product['LocalizedProperties'][0]
     require(props['Language'].lower() == lang.lower(), 'Store language fallback for ' + lang)
     desktop = [i for i in props['Images'] if i['ImagePurpose'] == 'Screenshot'
@@ -141,7 +141,8 @@ def catalog_images(product, lang):
     desktop.sort(key=lambda i: i['ImagePositionInfo'])
     require([i['ImagePositionInfo'] for i in desktop] == [f'Desktop/{i}' for i in range(4)],
             'Missing or duplicated Store positions for ' + lang)
-    return [{'caption': i['Caption'], 'sha256': base64.b64decode(i['UnscaledImageSHA256Hash'], validate=True).hex()}
+    return [{'caption': i['Caption'], 'sha256': base64.b64decode(i['UnscaledImageSHA256Hash'], validate=True).hex(),
+             **({'uri': i['Uri']} if include_uri else {})}
             for i in desktop]
 
 

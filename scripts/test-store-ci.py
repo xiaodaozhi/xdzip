@@ -1,10 +1,12 @@
 """Exercise the Store delivery path without a cloud identity or production writes."""
+import base64
 import copy
 import os
 from pathlib import Path
+import runpy
 import tempfile
 import unittest
-from unittest.mock import patch, Mock
+from unittest.mock import patch, Mock, MagicMock
 
 import store_assets as assets
 import store_github as github
@@ -12,6 +14,8 @@ import store_listing as store
 import store_partner as partner
 import store_publish as ci
 from store_assets import digest, encode
+
+bootstrap = runpy.run_path(str(assets.ROOT / 'scripts/store-bootstrap.py'))
 
 
 class MemoryBucket:
@@ -310,6 +314,93 @@ class Store(unittest.TestCase):
         release = (assets.ROOT / '.github/workflows/release.yml').read_text()
         self.assertIn('needs: [resolve, store-msix, verify-public]', release)
         self.assertNotIn('PARTNER_CENTER_CLIENT_SECRET', release)
+
+
+@patch.dict(os.environ, R2_ACCOUNT_ID='a' * 32, R2_BUCKET='example')
+class Initialization(unittest.TestCase):
+    def setUp(self):
+        self.data, self.live, self.before = fixture()
+        self.client = Mock(product='A'*12)
+        self.client.app.return_value = ('11', '')
+        self.client.get.return_value = self.before
+        self.before['fileUploadUrl'] = 'not-for-handoff'
+        self.bucket = MemoryBucket()
+        entries = {store.path(lang, name): entry for lang, items in self.live.items()
+                   for name, entry in zip(store.FILES, items)}
+        self.images = {path: self.data[path] for path in entries}
+        for name, entry in entries.items():
+            entry['uri'] = '//store-images.s-microsoft.com/image/' + name
+        self.export = bootstrap['export_data']('11', bootstrap['published_copy'](self.before), self.live, self.images)
+        self.pin = digest(encode(assets.snapshot(self.export, 'windows')))
+
+    def message(self):
+        with patch('store_partner.catalog', return_value=self.live):
+            return bootstrap['handoff'](self.client)
+
+    def initialize(self, message, pin):
+        def image(item):
+            return self.images[item['uri'].split('/image/')[1]]
+        with patch.dict(bootstrap['initialize'].__globals__, download=image):
+            bootstrap['initialize'](self.bucket, message, pin)
+
+    def test_recover_once_and_check_existing_data(self):
+        message = self.message()
+        self.assertNotIn(b'not-for-handoff', base64.b64decode(message))
+        self.initialize(message, self.pin)
+        self.assertEqual(self.bucket.writes[-1], 'windows/latest.json')
+        self.bucket.writes.clear()
+        self.initialize(message, self.pin)
+        self.bucket.data[assets.object_key('windows', digest(self.export['manifest.json']))] = b'broken'
+        with self.assertRaisesRegex(ValueError, 'corrupt'):
+            self.initialize(message, self.pin)
+        self.assertEqual(self.bucket.writes, [])
+        for method in (self.client.create, self.client.update, self.client.commit):
+            method.assert_not_called()
+
+    def test_preview_checks_digest_without_r2(self):
+        with patch.object(self, 'bucket', None), patch('store_assets.R2') as writer:
+            self.initialize(self.message(), self.pin)
+            with self.assertRaisesRegex(ValueError, 'approved digest'):
+                self.initialize(self.message(), 'e' * 64)
+            writer.assert_not_called()
+
+    def test_no_write_on_drift(self):
+        message = self.message()
+        with patch.dict(os.environ, R2_BUCKET='other'), self.assertRaisesRegex(ValueError, 'account or bucket'):
+            self.initialize(message, self.pin)
+        with self.assertRaisesRegex(ValueError, 'approved digest'):
+            self.initialize(message, 'b'*64)
+        self.bucket.data['windows/latest.json'] = encode({'snapshot': 'a'*64})
+        with self.assertRaisesRegex(ValueError, 'existing snapshot'):
+            self.initialize(message, self.pin)
+        self.assertEqual(self.bucket.writes, [])
+        self.before['listings']['zh-hans-sg']['baseListing']['description'] += ' custom'
+        with self.assertRaisesRegex(ValueError, 'Regional copy'):
+            self.message()
+        self.client.app.return_value = ('11', '12')
+        with self.assertRaisesRegex(ValueError, 'active'):
+            self.message()
+
+    def test_denies_foreign_hosts_and_reencoded_artwork(self):
+        with self.assertRaisesRegex(ValueError, 'address'):
+            bootstrap['download'](dict(uri='//store-images.s-microsoft.com.example.org/image/file'))
+        item = self.live['zh-CN'][0]
+        with patch.dict(bootstrap['download'].__globals__, build_opener=MagicMock()), \
+                self.assertRaisesRegex(ValueError, 'Store hash'):
+            request = bootstrap['download'].__globals__['build_opener'].return_value.open
+            request.return_value.__enter__.return_value.read.return_value = b're-encoded'
+            bootstrap['download'](item)
+        self.assertTrue(request.call_args.args[0].endswith('?format=png'))
+
+    def test_isolated_environments(self):
+        workflow = (assets.ROOT / '.github/workflows/windows-store-initialize.yml').read_text()
+        read, writer = workflow.split('\n  initialize:\n')
+        self.assertIn('environment: microsoft-store', read)
+        self.assertNotIn('R2_SECRET_ACCESS_KEY', read)
+        self.assertIn('environment: store-assets-init', writer)
+        self.assertIn("github.ref == 'refs/heads/main' && inputs.initialize", writer)
+        self.assertNotIn('PARTNER_CENTER_', writer)
+        self.assertNotIn('upload-artifact', workflow)
 
 
 if __name__ == '__main__':

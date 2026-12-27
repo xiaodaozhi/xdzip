@@ -10,7 +10,7 @@ If the Store job fails, rerun the failed job in the same Release run to reuse it
 
 ## Automated publishing
 
-Prepare an [R2 snapshot](../../engineering/marketing-archive.md). Restrict the GitHub environment `microsoft-store` to the `main` branch. Set its `XDZIP_STORE_PRODUCT_ID` variable to the 12-character Store ID and `R2_BUCKET` to the private bucket. Environment secrets include `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` and the three Partner Center credentials below. Give CI only the read-only R2 key. Set the repository variable `XDZIP_STORE_MONITOR=true` for scheduled verification.
+Prepare an [R2 snapshot](../../engineering/marketing-archive.md). Restrict the GitHub environment `microsoft-store` to the `main` branch. Set its `XDZIP_STORE_PRODUCT_ID` variable to the 12-character Store ID and `R2_BUCKET` to the private bucket. Environment secrets include `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` and the three Partner Center credentials below. Give the publishing workflow only the read-only R2 key. Set the repository variable `XDZIP_STORE_MONITOR=true` for scheduled verification.
 
 On Windows with an existing local `build/store-api.local.clixml`, run `./scripts/configure-store.ps1 -Mode ci` and enter the read-only key ID and secret. The helper checks branch restrictions, sets the six secrets via GitHub CLI standard input and configures the bucket name and monitor switch. To set up the Microsoft credential in PowerShell 7, substitute both IDs in `Get-Credential -UserName 'TENANT_ID/CLIENT_ID' -Message 'Partner Center' | Export-Clixml -LiteralPath build/store-api.local.clixml` and enter the client secret value as the password. Keep credentials and upload URLs out of artifacts.
 

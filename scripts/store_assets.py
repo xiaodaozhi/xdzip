@@ -131,12 +131,16 @@ def fetch(store, index, names):
     return {name: blobs[e['sha256']] for name, e in entries.items()}
 
 
-def sync(store, platform, directory, *, push=False, allow_removals=False):
+def sync(store, platform, directory, *, push=False, allow_removals=False, initialize=None):
     data, manifest, _ = package.export_files(directory, platform)
     index = snapshot(data, platform)
     raw = encode(index)
     revision = digest(raw)
+    if initialize is not None:
+        require(initialize == revision, 'Initial snapshot differs from the approved digest')
     previous, etag = latest(store, platform)
+    if initialize is not None:
+        require(previous in (None, revision), 'Refusing to replace an existing snapshot')
     old = resolve(store, platform, previous)[1]['files'] if previous else {}
     changed = sorted(k for k, v in index['files'].items() if old.get(k) != v)
     removed = sorted(old.keys() - data.keys())
