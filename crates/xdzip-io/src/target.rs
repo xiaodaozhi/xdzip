@@ -12,6 +12,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use xdzip_domain::path::PortablePath;
 
+#[path = "cache_inventory.rs"]
 mod inventory;
 pub use inventory::{CacheItem, inspect_cache};
 
