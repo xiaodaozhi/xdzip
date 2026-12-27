@@ -148,6 +148,16 @@ Rectangle {
         if (row.risk === "repo") return qsTrId("plan.repo");
         return "";
     }
+    // Keep the full content width even when the list needs a scroll bar.
+    component ReviewScrollBar: ScrollBar {
+        required property ListView list
+        parent: root
+        x: content.x + content.width
+        y: content.y + list.y
+        width: Math.min(implicitWidth, Theme.operationCreateCardInset)
+        height: list.height
+        visible: list.visible && size < 1
+    }
     component Note: Text {
         Layout.fillWidth: true
         textFormat: Text.PlainText
@@ -239,16 +249,17 @@ Rectangle {
             Layout.preferredHeight: Math.min(contentHeight, 4 * root.fieldHeight)
             clip: true
             model: root.options.names
-            ScrollBar.vertical: ScrollBar {}
+            ScrollBar.vertical: ReviewScrollBar { list: outputs }
             delegate: RowLayout {
                 required property string modelData
                 required property int index
                 readonly property var result: root.outcomes[index]
                 readonly property var item: root.report.outputs ? root.report.outputs[index] : null
-                width: ListView.view.width - Theme.operationCreateCardInset
+                width: ListView.view.width
                 height: root.fieldHeight
                 PathLabel { text: parent.result ? parent.result.name : parent.modelData }
                 Note {
+                    objectName: "reviewOutputStatus"
                     Layout.fillWidth: false
                     visible: text.length > 0
                     Layout.maximumWidth: outputs.width * 0.42
@@ -304,12 +315,12 @@ Rectangle {
             Layout.preferredHeight: Math.max(1,Math.min(count,5)) * root.fieldHeight * 2
             clip: true
             model: (root.report.rows || []).filter(row => filter.currentIndex === 2 ? !!row.risk : filter.currentIndex === 1 ? !!row.why : !row.why)
-            ScrollBar.vertical: ScrollBar {}
+            ScrollBar.vertical: ReviewScrollBar { list: files }
             Note { visible: !files.count; text: qsTrId("plan.noFiles") }
             delegate: RowLayout {
                 required property var modelData
                 id: row
-                width: ListView.view.width - Theme.operationCreateCardInset
+                width: ListView.view.width
                 height: root.fieldHeight * 2
                 ColumnLayout {
                     Layout.fillWidth: true
@@ -324,6 +335,7 @@ Rectangle {
                     }
                 }
                 OperationButton {
+                    objectName: "reviewFileAction"
                     visible: !row.modelData.why || row.modelData.why === "manual:"
                     text: row.modelData.why ? qsTrId("plan.restore") : qsTrId("plan.omit")
                     onClicked: root.toggle(row.modelData)
