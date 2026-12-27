@@ -348,8 +348,6 @@ OperationWindow {
         OperationFooter {
             id: footer
             objectName: "taskFooter"
-            contentInset: root.unit(Theme.operationProgressContentInset)
-            verticalInset: root.unit(12); minimumFooterHeight: root.unit(Theme.operationFooterHeight)
             Layout.fillWidth: true
             OperationFooterButton { text: root.terminal ? qsTrId("ui.3fd47edce45b") : qsTrId("ui.26867436321f"); onClicked: root.close() }
             OperationFooterButton { visible: root.taskStatus === "waiting"; text: qsTrId("ui.26bd480adc53"); primary: true; onClicked: root.conflictRequested() }

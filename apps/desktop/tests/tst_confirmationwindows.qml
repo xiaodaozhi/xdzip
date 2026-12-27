@@ -12,6 +12,19 @@ Item {
         archiveLocation: "project.zip / notes.txt"
         saveAvailable: true
     }
+    Ui.ArchiveEntryEditWindow {
+        id: entry
+        owner: ownerWindow
+        controller: QtObject {
+            readonly property bool canEditEntries: true
+            readonly property string sessionId: "1"
+            function discardEntryEdit(token) {}
+            function validEntryName(name) { return name.length > 0; }
+            function previewNames(token, mode, pattern, value) {
+                return {valid: true, rows: [{before: "note.txt", after: "note.md"}]};
+            }
+        }
+    }
     SignalSpy { id: waitSpy; target: quit; signalName: "waitRequested" }
     SignalSpy { id: cancelSpy; target: quit; signalName: "cancelAndQuitRequested" }
     SignalSpy { id: restartSpy; target: restart; signalName: "restartRequested" }
@@ -19,11 +32,80 @@ Item {
         name: "ConfirmationWindows"
         when: windowShown
         function cleanup() {
-            quit.close(); restart.close(); save.close(); quit.stopping = false;
+            entry.close(); quit.close(); restart.close(); save.close(); quit.stopping = false;
             quit.availableClientHeight = Screen.desktopAvailableHeight - 80;
             restart.availableClientHeight = Screen.desktopAvailableHeight - 80;
             Ui.Theme.fontScale = 1; Ui.Theme.dark = false;
             waitSpy.clear(); cancelSpy.clear(); restartSpy.clear();
+        }
+        function test_entry_roles_data() {
+            const rows = [];
+            for (const scale of [1, 1.25, 1.5])
+                for (const kind of ["folder", "file", "rename", "batch", "delete", "external"])
+                    rows.push({tag: kind + "-" + scale, kind, scale});
+            return rows;
+        }
+        function test_entry_roles(data) {
+            Ui.Theme.fontScale = data.scale;
+            const kind = data.kind;
+            entry.configure({token: "test", session: "1", name: "note.txt",
+                creating: kind === "file" || kind === "folder", directory: kind === "folder",
+                rename: kind === "rename" || kind === "batch", batch: kind === "batch",
+                external: kind === "external", path: "draft/note.txt",
+                count: 2, paths: ["note.txt", "docs/note.txt"]});
+            tryVerify(() => entry.visible);
+            const px = Math.round(13 * data.scale);
+            compare(entry.headingItem.font.pixelSize, Math.round(20 * data.scale));
+            compare(entry.messageItem.font.pixelSize, px);
+            if (entry.renaming || entry.batch) {
+                const fields = entry.batch ? ["batchRenameMode", "batchRenamePattern", "batchRenameReplacement"]
+                                           : ["archiveEntryNameField"];
+                for (const name of fields) {
+                    const field = findChild(entry.contentItem, name);
+                    verify(field && field.visible, name);
+                    compare(field.font.pixelSize, px, name);
+                    tryCompare(field, "height", Math.max(28, field.fieldLineHeight + 8));
+                }
+            }
+            if (entry.batch || kind === "delete" || kind === "external") {
+                tryVerify(() => findChild(entry.contentItem, "entryChangePath") !== null);
+                const path = findChild(entry.contentItem, "entryChangePath");
+                compare(path.font.pixelSize, px);
+                compare(path.maximumLineCount, 1);
+                compare(path.elide, Qt.ElideMiddle);
+                fuzzyCompare(path.parent.height, Math.max(38, 13 * data.scale * 1.4 + 12), 1);
+            }
+            checkFooter(entry, data.scale);
+        }
+        function checkFooter(window, scale) {
+            const footer = window.footerItem;
+            const row = findChild(footer, "operationFooterActions");
+            const buttons = Array.from(row.children).filter(item => item.visible && item.contentItem);
+            verify(buttons.length > 0);
+            // A change of action set or font scale schedules a second RowLayout polish.
+            tryVerify(() => buttons.every((button, i) => button.height === row.height &&
+                (!i || Math.abs(button.x - buttons[i-1].x - buttons[i-1].width - 10) <= 1)) &&
+                Math.abs(footer.height - row.height - 20) <= 1);
+            verify(footer.height >= 52);
+            fuzzyCompare(row.y, 10, 1);
+            fuzzyCompare(footer.height - row.y - row.height, 10, 1);
+            fuzzyCompare(footer.width - row.x - row.width, 18, 1);
+            verify(row.x >= 17);
+            let previous = null;
+            for (const button of buttons) {
+                compare(button.contentItem.font.pixelSize, Math.round(13 * scale));
+                compare(button.background.radius, 5);
+                compare(button.leftPadding, 12);
+                compare(button.rightPadding, 12);
+                compare(button.topPadding, 4);
+                compare(button.bottomPadding, 4);
+                verify(button.width >= (button.primary ? 94 : 77));
+                compare(button.height, row.height);
+                verify(button.height >= 32);
+                if (previous)
+                    fuzzyCompare(button.x - previous.x - previous.width, 10, 1);
+                previous = button;
+            }
         }
         function test_geometry_data() {
             const rows = [];
@@ -64,6 +146,7 @@ Item {
             compare(window.modality,Qt.ApplicationModal);
             verify(client.height <= Math.min(600,Screen.desktopAvailableHeight-80));
             verify(client.height < 350, "Short confirmation must not retain legacy blank height");
+            checkFooter(window, data.scale);
             const footer = window.footerItem;
             verify(Math.abs(footer.y + footer.height - client.height) <= 1);
             const names = data.kind === "restart" ? ["restartLater","restartNow"] : ["quitReturn","quitWait","quitCancel"];

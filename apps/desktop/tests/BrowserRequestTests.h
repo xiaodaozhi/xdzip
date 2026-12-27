@@ -6,6 +6,9 @@ class BrowserRequestTests : public QObject {
     Q_OBJECT
 
   private slots:
+    void nestedChangesReachTheOuterFile();
+    void externalEditsRequireConfirmation();
+    void searchEditsAndNewEntries();
     void pagedModelKeepsLogicalRowsAndSelectionWithinItsCacheBudget();
     void disjointSelectionLimitKeepsAnchorAndReportsCount();
     void viewportActivationBoundToOriginalQuery();

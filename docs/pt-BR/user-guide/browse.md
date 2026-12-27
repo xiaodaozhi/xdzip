@@ -38,9 +38,11 @@ Clique com o botão direito e escolha **Abrir pasta do arquivo**. **Voltar aos r
 
 ## Explorar arquivos compactados aninhados
 
-Escolha a abertura em **Configurações / Geral** ou use o botão direito para mudar apenas desta vez. Por padrão, a navegação continua na aba atual. **Abrir com xdzip** abre uma cópia verificada conforme a preferência de abas ou janelas. O aplicativo associado pelo sistema também pode ser o xdzip. Alterações na cópia não afetam o arquivo externo.
+Escolha a abertura em **Configurações / Geral** ou use o botão direito para mudar apenas desta vez. Por padrão, a navegação continua na aba atual. **Abrir com xdzip** abre uma cópia verificada conforme a preferência de abas ou janelas. O aplicativo associado pelo sistema também pode ser o xdzip.
 
-Use a barra de caminho para voltar ou Alt+Up (Command+Up no macOS) para subir um nível. Você pode pesquisar, visualizar e extrair em cada nível. Os arquivos internos são somente leitura.
+Use a barra de caminho para voltar ou Alt+Up (Command+Up no macOS) para subir um nível. Você pode pesquisar, visualizar e extrair em cada nível. Para editar nesta aba, todos os níveis devem permitir alterações. Cada arquivo interno deve ter no máximo 64 MiB antes e depois da edição. Depois de verificar cada nível, o XDZip substitui o arquivo externo e volta à pasta externa.
+
+Mantenha a aba original aberta. Se o aplicativo associado alterar a cópia temporária (até 64 MiB), você poderá atualizar, ignorar ou exportar. A atualização exige confirmação e a origem intacta.
 
 ## Ver imagens e ler quadrinhos CBZ
 

@@ -37,6 +37,7 @@ class RuntimeConnection final : public QObject {
                                      RuntimeConnection *copySource = nullptr);
     void cancel(quint64 request);
     bool setTaskPaused(quint64 task, bool paused);
+    rust::Vec<std::uint8_t> occupiedNames(quint64 session, rust::Vec<rust::String> names) const;
     bool cancelTask(quint64 task);
     void releaseExport(quint64 task);
     bool decideTask(quint64 task, quint64 prompt, quint8 policy, bool all);

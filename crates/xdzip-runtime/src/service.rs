@@ -70,6 +70,8 @@ pub enum Command {
         entry: u64,
         /// Host-created local draft, opened without following links.
         draft: String,
+        /// Digest of a confirmed external copy. None for a built-in text draft.
+        external_digest: Option<String>,
         /// Verified replacement identity when the editor has already committed once.
         expected_source: Option<TargetIdentity>,
     },
@@ -196,6 +198,8 @@ pub enum Command {
     OpenNested {
         /// Current parent session.
         session: u64,
+        /// Physical entry in the named parent. Zero keeps an unbound copy read-only.
+        entry: u64,
         /// Host-created private temporary file.
         path: String,
         /// Header secret supplied only after an explicit prompt.
@@ -1036,8 +1040,8 @@ fn start_worker(catalog_only: bool) -> std::io::Result<(Client, Receiver)> {
     let mut active = 0;
     let mut staged: Option<usize> = None;
     spawn_with_shared(move |request, command, control, shared, input_selection| {
-        // Only metadata workers touch these snapshots. A foreign reader uses try_lock
-        // below, so two opposite transfers never wait for each other's worker.
+        // Only metadata workers mutate the stack. Foreign readers and rename previews
+        // use try_lock so that neither blocks on another reader's command.
         let mut levels = snapshots.lock().map_err(|_| "runtime_fault")?;
         if catalog_only
             && !matches!(
@@ -1074,6 +1078,7 @@ fn start_worker(catalog_only: bool) -> std::io::Result<(Client, Receiver)> {
         let mut returning = false;
         let command = match command {
             Command::OpenNested {
+                entry,
                 session,
                 path,
                 password,
@@ -1093,7 +1098,7 @@ fn start_worker(catalog_only: bool) -> std::io::Result<(Client, Receiver)> {
                 if !nested_fits(active, prior, size) {
                     return Err("resource_limit");
                 }
-                entering = Some(prior);
+                entering = Some((prior, entry));
                 slot = levels.len();
                 levels.push(None);
                 match password {
@@ -1135,8 +1140,9 @@ fn start_worker(catalog_only: bool) -> std::io::Result<(Client, Receiver)> {
             }
             _ => command,
         };
+        let (ancestors, current) = levels.split_at_mut(slot);
         let mut result = execute(
-            &mut levels[slot],
+            (ancestors, &mut current[0]),
             request,
             command,
             control,
@@ -1144,7 +1150,7 @@ fn start_worker(catalog_only: bool) -> std::io::Result<(Client, Receiver)> {
             catalog_only,
             input_selection,
         );
-        if let Some(prior) = entering {
+        if let Some((prior, entry)) = entering {
             if let Ok(Payload::Page {
                 update_allowed,
                 edit_restriction,
@@ -1166,9 +1172,26 @@ fn start_worker(catalog_only: bool) -> std::io::Result<(Client, Receiver)> {
                 child
                     .source
                     .protect_parents(&parents[active].as_ref().ok_or("stale_session")?.source);
-                child.update_allowed = false;
-                child.edit_restriction |= 4;
-                *update_allowed = false;
+                let parent = parents[active].as_ref().ok_or("stale_session")?;
+                child.source.parent_entry = entry;
+                if !parent.can_update()
+                    || entry == 0
+                    || length > crate::updating::NESTED_LIMIT as u64
+                    || !parent
+                        .entry(entry)
+                        .is_ok_and(|row| !row.directory && row.size == length)
+                {
+                    child.update_allowed = false;
+                    // Preserve the first blocking ancestor across deeper navigation.
+                    // The high nibble holds its zero-based index (at most eight levels).
+                    let blocked = if parent.edit_restriction & 8 != 0 {
+                        parent.edit_restriction & 0xf0
+                    } else {
+                        (active as u8) << 4
+                    };
+                    child.edit_restriction |= 8 | blocked;
+                }
+                *update_allowed = child.update_allowed;
                 *edit_restriction = child.edit_restriction;
                 staged = Some(slot);
             } else {
@@ -1326,6 +1349,41 @@ where
     ))
 }
 impl Client {
+    /// Check a preview against the entire immutable index, even when the search
+    /// hides siblings. No file access or waiting for an in-progress query.
+    /// A missing result invalidates the preview. Commit repeats the full checks.
+    pub fn occupied_names(&self, session: u64, names: &[String]) -> Option<Vec<u8>> {
+        if names.len() > xdzip_codec_api::MAX_ENTRIES
+            || names.iter().map(String::len).sum::<usize>() > 4 * 1024 * 1024
+        {
+            return None;
+        }
+        let rows = {
+            let owner = self.1.upgrade()?;
+            let levels = owner.try_lock().ok()?;
+            let archive = levels
+                .iter()
+                .flatten()
+                .find(|a| a.key().session.get() == session && a.can_update())?;
+            Arc::clone(&archive.rows)
+        };
+        let mut targets: std::collections::HashSet<_> =
+            names.iter().map(|name| name.as_bytes()).collect();
+        for row in rows.iter() {
+            let path = row.name_bytes();
+            targets.remove(path.strip_suffix(b"/").unwrap_or(path));
+            if targets.is_empty() {
+                break;
+            }
+        }
+        Some(
+            names
+                .iter()
+                .map(|name| u8::from(!targets.contains(name.as_bytes())))
+                .collect(),
+        )
+    }
+
     /// Bind this reader's immutable session to a subsequent destination command.
     /// This does not keep a closed reader, its contents or its credentials alive.
     pub fn copy_source(&self, session: u64) -> CopySource {
@@ -1547,7 +1605,7 @@ impl Drop for Receiver {
     }
 }
 fn execute(
-    archive: &mut Option<Archive>,
+    (parents, archive): (&[Option<Archive>], &mut Option<Archive>),
     request: u64,
     command: Command,
     control: &Cancellation,
@@ -1639,15 +1697,24 @@ fn execute(
                 session,
                 entry,
                 draft,
+                external_digest,
                 expected_source,
             } => {
                 let current = archive
                     .as_ref()
                     .filter(|a| a.key().session.get() == session)
                     .ok_or("stale_session")?;
-                let job =
-                    current.replace_text_job(entry, Path::new(&draft), expected_source, control)?;
-                let id = shared.enqueue_task(request, tasks::Job::Update(job))?;
+                let job = current.replace_file_job(
+                    entry,
+                    Path::new(&draft),
+                    expected_source,
+                    external_digest.as_deref(),
+                    control,
+                )?;
+                let id = shared.enqueue_task(
+                    request,
+                    tasks::Job::Update(job.with_parents(parents, control)?),
+                )?;
                 return Ok(Payload::TaskAccepted(id));
             }
             Command::ExportEntryContent {
@@ -1787,7 +1854,10 @@ fn execute(
                         .ok_or("copy_source_changed")?;
                     target.copy_entries_job(from, options, control)?
                 };
-                let id = shared.enqueue_task(request, tasks::Job::Update(job))?;
+                let id = shared.enqueue_task(
+                    request,
+                    tasks::Job::Update(job.with_parents(parents, control)?),
+                )?;
                 *archive = None;
                 return Ok(Payload::TaskAccepted(id));
             }
@@ -1797,7 +1867,10 @@ fn execute(
                     .filter(|a| a.key().session.get() == session)
                     .ok_or("stale_session")?;
                 let job = current.move_job(options, control)?;
-                let id = shared.enqueue_task(request, tasks::Job::Update(job))?;
+                let id = shared.enqueue_task(
+                    request,
+                    tasks::Job::Update(job.with_parents(parents, control)?),
+                )?;
                 // No new request may use old physical IDs once editing is admitted.
                 *archive = None;
                 return Ok(Payload::TaskAccepted(id));
@@ -1808,7 +1881,10 @@ fn execute(
                     .filter(|a| a.key().session.get() == session)
                     .ok_or("stale_session")?;
                 let job = current.edit_entries_job(options, control)?;
-                let id = shared.enqueue_task(request, tasks::Job::Update(job))?;
+                let id = shared.enqueue_task(
+                    request,
+                    tasks::Job::Update(job.with_parents(parents, control)?),
+                )?;
                 // IDs belong to the retired snapshot after successful admission.
                 *archive = None;
                 return Ok(Payload::TaskAccepted(id));
@@ -1819,7 +1895,10 @@ fn execute(
                     .filter(|a| a.key().session.get() == session)
                     .ok_or("stale_session")?;
                 let job = current.update_selected_job(options, input_selection, control)?;
-                let id = shared.enqueue_task(request, tasks::Job::Update(job))?;
+                let id = shared.enqueue_task(
+                    request,
+                    tasks::Job::Update(job.with_parents(parents, control)?),
+                )?;
                 // No new request may use old physical IDs once editing is admitted.
                 *archive = None;
                 return Ok(Payload::TaskAccepted(id));
@@ -2626,6 +2705,7 @@ mod tests {
         let (outer, _) = page(Command::Open(fixture("zip/normal.zip")));
         let enter = || Command::OpenNested {
             session: outer,
+            entry: 0,
             path: fixture("extract/stored.zip"),
             password: None,
         };

@@ -18,7 +18,9 @@ No Windows, a extração e a abertura temporária preservam a zona de origem do 
 
 O aplicativo verifica a entrada antes de abrir a cópia privada. Cada caminho aceita até oito arquivos internos com um total de 8 GiB. Os caminhos temporários ficam fora do histórico. A extração usa por padrão a pasta do arquivo externo e protege todos os volumes superiores. Se a abertura falhar, a exibição anterior será mantida. Aplicam-se as regras normais de limpeza.
 
-Ao abrir separadamente, o xdzip ou o aplicativo associado recebe uma cópia verificada sem alterar o arquivo externo. O visualizador somente leitura aplica a orientação EXIF e carrega páginas vizinhas sob demanda sem pré-carregar entradas criptografadas. A sequência ignora imagens acima de 16 MiB. Acima de 100.000 entradas, 4.096 imagens elegíveis ou 1 MiB de caminhos, apenas a imagem selecionada é aberta.
+Para editar nesta aba, todos os níveis devem permitir alterações. Cada arquivo interno deve ter no máximo 64 MiB antes e depois da edição. Depois de verificar cada nível, o XDZip substitui o arquivo externo e volta à pasta externa.
+
+O visualizador somente leitura aplica a orientação EXIF e carrega páginas vizinhas sob demanda sem pré-carregar entradas criptografadas. A sequência ignora imagens acima de 16 MiB. Acima de 100.000 entradas, 4.096 imagens elegíveis ou 1 MiB de caminhos, apenas a imagem selecionada é aberta.
 
 O editor aceita UTF-8 e UTF-16 com ou sem BOM, GB18030, Big5, Shift_JIS e Windows-1252. Bloqueia gravações com perda. Acima de 16 MiB o texto é somente leitura. A busca literal cruza páginas e as expressões regulares valem por página de 512 KiB. A formatação JSON altera apenas espaços e quebras de linha, com até 1 MiB de entrada UTF-8. A área de alterações mostra até 256 linhas por versão e 512 caracteres por linha. A visão hexadecimal lê 4 KiB por página.
 
@@ -66,7 +68,9 @@ Após a saída ser concluída, a associação do sistema é chamada por uma URL 
 
 Diretórios temporários usam nomes aleatórios imprevisíveis de 128 bits, com conteúdo e marcador de identidade separados. O diretório de saída permite acesso somente ao usuário atual e a entidades de sistema confiáveis. No Windows, uma DACL protegida é definida pelo handle mantido apenas em um diretório vazio criado exclusivamente para essa operação, e verificada novamente antes de gravar dados em claro; permissões compartilhadas de um diretório escolhido pelo usuário não são alteradas. POSIX usa 0700 e verifica ACLs herdadas do macOS. Se não for possível garantir as permissões, a saída é recusada; veja a [API Win32 de DACL](https://learn.microsoft.com/en-us/windows/win32/api/aclapi/nf-aclapi-setsecurityinfo).
 
-Não há limpeza enquanto um bloqueio estiver ativo. A saída concluída é mantida por pelo menos sete dias; depois, diretórios expirados e desbloqueados são limpos em uma abertura temporária posterior. O cache mantém no máximo 256 entradas e recusa explicitamente ao atingir o limite; cada varredura é limitada a 4.096 entradas. A limpeza valida permissões privadas, marcadores e nomes e não percorre links. Alterações em uma cópia temporária não são gravadas de volta no arquivo compactado.
+Não há limpeza enquanto um bloqueio estiver ativo. A saída concluída é mantida por pelo menos sete dias; depois, diretórios expirados e desbloqueados são limpos em uma abertura temporária posterior. O cache mantém no máximo 256 entradas e recusa explicitamente ao atingir o limite; cada varredura é limitada a 4.096 entradas. A limpeza valida permissões privadas, marcadores e nomes e não percorre links.
+
+Mantenha a aba original aberta. Se o aplicativo associado alterar a cópia temporária (até 64 MiB), você poderá atualizar, ignorar ou exportar. A atualização exige confirmação e a origem intacta.
 
 A limpeza se limita ao cache privado criado pela aplicação; ela não percorre nem apaga diretórios de extração do usuário. A aceitação cobre ocultação automática em caso de sucesso, janelas mantidas em falhas, cancelamento, novas tentativas de senha, nomes duplicados, Unicode e caracteres especiais, encaminhamento de tarefas após fechar a página, segurança do diretório temporário e política de limpeza ao sair.
 

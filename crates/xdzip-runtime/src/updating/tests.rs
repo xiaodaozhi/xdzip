@@ -2548,3 +2548,227 @@ fn protected_copy_separates_source_and_destination_passwords_then_saves_text() {
         b"edited"
     );
 }
+
+#[test]
+fn nested_edit_rebuilds_three_levels_once_and_rejects_substituted_children() {
+    let control = Cancellation::default();
+    let nested = Fixture::new();
+    let path = nested.archive("zip");
+    let middle = Fixture::new();
+    fs::copy(&path, middle.0.join("inputs/资料/child.zip")).unwrap();
+    let middle_path = middle.archive("tar");
+    let root = Fixture::new();
+    fs::copy(&middle_path, root.0.join("inputs/资料/middle.tar")).unwrap();
+    let outer = root.archive("zip");
+    let before = fs::read(&outer).unwrap();
+    let original = fs::read(&path).unwrap();
+    let layer_job = |build: &dyn Fn(&Archive) -> Job| {
+        let parent = Archive::open(&outer, &control).unwrap();
+        let mut container = Archive::open(&middle_path, &control).unwrap();
+        container.source.protect_parents(&parent.source);
+        container.source.parent_entry = row_id(&parent, "资料/middle.tar").parse().unwrap();
+        let mut child = Archive::open(&path, &control).unwrap();
+        child.source.protect_parents(&container.source);
+        child.source.parent_entry = row_id(&container, "资料/child.zip").parse().unwrap();
+        build(&child).with_parents(&[Some(parent), Some(container)], &control)
+    };
+    let create_job = || {
+        layer_job(&|child| {
+            let options = edit_options(
+                child,
+                "资料/",
+                &["资料/原文件.txt"],
+                EntryEdit::Rename("changed.txt".into()),
+            );
+            child.edit_entries_job(options, &control).unwrap()
+        })
+    };
+    let stopped = Control::default();
+    let result = execute(create_job().unwrap(), &stopped, |s| {
+        if s.status == Status::Verifying {
+            stopped.cancel();
+        }
+    });
+    assert_eq!(result.status, Status::Cancelled);
+    assert_eq!(fs::read(&outer).unwrap(), before);
+    let job = create_job().unwrap();
+    fs::write(&path, b"changed").unwrap();
+    let result = execute(job, &Control::default(), |_| {});
+    assert_eq!(result.status, Status::Failed);
+    assert_eq!(fs::read(&outer).unwrap(), before);
+    fs::write(&path, &original).unwrap();
+    let result = execute(create_job().unwrap(), &Control::default(), |_| {});
+    assert_eq!(result.status, Status::Succeeded, "{}", result.error);
+    assert_eq!(fs::read(&path).unwrap(), original);
+    let reopen = |archive: &std::path::Path, entry: &str, out: &std::path::Path| {
+        let parent = Archive::open(archive, &control).unwrap();
+        let bytes = parent
+            .comparison_bytes(
+                row_id(&parent, entry).parse().unwrap(),
+                &control,
+                NESTED_LIMIT,
+            )
+            .unwrap();
+        fs::write(out, &*bytes).unwrap();
+    };
+    reopen(&outer, "资料/middle.tar", &middle_path);
+    reopen(&middle_path, "资料/child.zip", &path);
+    let file = nested.0.join("read.txt");
+    reopen(&path, "资料/changed.txt", &file);
+    assert_eq!(fs::read(&file).unwrap(), b"original bytes");
+
+    // Reload each layer after every commit. Never reuse a stale physical ID.
+    let commit = |build: &dyn Fn(&Archive) -> Job| {
+        let result = execute(layer_job(build).unwrap(), &Control::default(), |_| {});
+        assert_eq!(result.status, Status::Succeeded, "{}", result.error);
+        reopen(&outer, "资料/middle.tar", &middle_path);
+        reopen(&middle_path, "资料/child.zip", &path);
+        reopen(&outer, "资料/原文件.txt", &file);
+        assert_eq!(fs::read(&file).unwrap(), b"original bytes");
+        reopen(&middle_path, "资料/原文件.txt", &file);
+        assert_eq!(fs::read(&file).unwrap(), b"original bytes");
+    };
+    commit(&|child| nested.job(child, &row_id(child, "资料/"), ConflictPolicy::Ask));
+    reopen(&path, "资料/新文件.txt", &file);
+    assert_eq!(fs::read(&file).unwrap(), b"new bytes");
+    commit(&|child| {
+        child
+            .replace_text_job(
+                row_id(child, "资料/changed.txt").parse().unwrap(),
+                &file,
+                None,
+                &control,
+            )
+            .unwrap()
+    });
+    reopen(&path, "资料/changed.txt", &file);
+    assert_eq!(fs::read(&file).unwrap(), b"new bytes");
+    commit(&|child| {
+        child
+            .edit_entries_job(
+                edit_options(child, "资料/", &["资料/新文件.txt"], EntryEdit::Delete),
+                &control,
+            )
+            .unwrap()
+    });
+    let inner = Archive::open(&path, &control).unwrap();
+    assert!(
+        inner
+            .rows
+            .iter()
+            .all(|row| row.display_name != "资料/新文件.txt")
+    );
+    reopen(&path, "资料/changed.txt", &file);
+    assert_eq!(fs::read(&file).unwrap(), b"new bytes");
+}
+
+#[test]
+fn create_batch_swap_and_delete_only_explicit_search_hits() {
+    let fixture = Fixture::new();
+    let folder = fixture.0.join("inputs/资料");
+    fs::write(folder.join("b.txt"), b"second").unwrap();
+    fs::write(folder.join("空目录/b.txt"), b"third").unwrap();
+    let path = fixture.archive("zip");
+    let cancel = Cancellation::default();
+    let mut archive = Archive::open(&path, &cancel).unwrap();
+    for (name, directory) in [("empty", true), ("empty.txt", false)] {
+        let options = EntryEditOptions {
+            directory: String::new(),
+            selected: vec![],
+            action: EntryEdit::Create {
+                name: name.into(),
+                directory,
+            },
+        };
+        archive = apply_entry_edit(&path, options, archive);
+        let id = row_id(&archive, if directory { "empty/" } else { name });
+        assert_eq!(archive.entry(id.parse().unwrap()).unwrap().size, 0);
+    }
+    let draft = fixture.0.join("draft.txt");
+    fs::write(&draft, "first edit").unwrap();
+    let id = row_id(&archive, "empty.txt").parse().unwrap();
+    let save = archive.replace_text_job(id, &draft, None, &cancel).unwrap();
+    drop(archive);
+    assert_eq!(
+        execute(save, &Control::default(), |_| {}).status,
+        Status::Succeeded
+    );
+    archive = Archive::open(&path, &cancel).unwrap();
+    let saved = row_id(&archive, "empty.txt").parse().unwrap();
+    assert_eq!(
+        &*archive.comparison_bytes(saved, &cancel, 100).unwrap(),
+        b"first edit"
+    );
+    let ids = vec![
+        row_id(&archive, "资料/b.txt"),
+        row_id(&archive, "资料/原文件.txt"),
+    ];
+    let batch = |names| EntryEditOptions {
+        directory: String::new(),
+        selected: ids.clone(),
+        action: EntryEdit::Batch(names),
+    };
+    assert_eq!(
+        archive
+            .edit_entries_job(batch(vec!["x".into(), "x".into()]), &cancel)
+            .err(),
+        Some("entry_name_exists")
+    );
+    archive = apply_entry_edit(
+        &path,
+        batch(vec!["原文件.txt".into(), "b.txt".into()]),
+        archive,
+    );
+    assert_eq!(
+        &*archive
+            .comparison_bytes(
+                row_id(&archive, "资料/b.txt").parse().unwrap(),
+                &cancel,
+                100
+            )
+            .unwrap(),
+        b"original bytes"
+    );
+    let options = EntryEditOptions {
+        directory: String::new(),
+        selected: vec![
+            row_id(&archive, "资料/空目录/b.txt"),
+            row_id(&archive, "资料/原文件.txt"),
+        ],
+        action: EntryEdit::SearchDelete,
+    };
+    archive = apply_entry_edit(&path, options, archive);
+    assert!(archive.rows.iter().all(|row| !matches!(
+        row.display_name.as_str(),
+        "资料/空目录/b.txt" | "资料/原文件.txt"
+    )));
+    let _ = row_id(&archive, "资料/b.txt");
+}
+
+#[test]
+fn external_edit_rechecks_the_confirmed_bytes() {
+    let fixture = Fixture::new();
+    let path = fixture.archive("zip");
+    let cancel = Cancellation::default();
+    let archive = Archive::open(&path, &cancel).unwrap();
+    let draft = fixture.0.join("edit.bin");
+    fs::write(&draft, b"one").unwrap();
+    let hash = external_digest(&draft).unwrap();
+    fs::write(&draft, [0, 255, 1]).unwrap();
+    let id = row_id(&archive, "资料/原文件.txt").parse().unwrap();
+    let job = |hash: &str| archive.replace_file_job(id, &draft, None, Some(hash), &cancel);
+    assert_eq!(job(&hash).err(), Some("source_changed"));
+    let result = execute(
+        job(&external_digest(&draft).unwrap()).unwrap(),
+        &Control::default(),
+        |_| {},
+    );
+    assert_eq!(result.status, Status::Succeeded, "{}", result.error);
+    let new = Archive::open(&path, &cancel).unwrap();
+    assert_eq!(
+        &*new
+            .comparison_bytes(result.replacement_entry, &cancel, 16)
+            .unwrap(),
+        &[0, 255, 1]
+    );
+}

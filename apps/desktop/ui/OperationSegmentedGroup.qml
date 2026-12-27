@@ -8,7 +8,7 @@ Control {
     required property var options
     property int currentIndex: 0
     property string accessibleLabel: ""
-    implicitHeight: Math.max(Theme.operationControlSegmentedHeight, Theme.operationFooterFontSize * 1.45 + 8)
+    implicitHeight: Math.max(Theme.operationControlSegmentedHeight, Theme.operationCreateBodySize * 1.45 + 8)
     implicitWidth: options.length * 72
     padding: 1
     Accessible.name: accessibleLabel
@@ -55,7 +55,7 @@ Control {
                 }
                 contentItem: Text {
                     text: segment.modelData.text
-                    font.pixelSize: Theme.operationFooterFontSize
+                    font.pixelSize: Theme.operationCreateBodySize
                     color: !segment.enabled ? Theme.menuDisabled : segment.checked ? Theme.accentText : Theme.text
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter

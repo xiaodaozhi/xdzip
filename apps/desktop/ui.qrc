@@ -200,6 +200,7 @@
     <file alias="assets/image-file.png">../../design/assets/png/light/image-file@3x.png</file>
     <file>ui/ArchiveAction.qml</file>
     <file>ui/ArchiveEntryEditWindow.qml</file>
+    <file>ui/EntryChangeList.qml</file>
     <file>ui/ArchiveCommentWindow.qml</file>
     <file>ui/ChecksumWindow.qml</file>
     <file>ui/RecoveryWindow.qml</file>

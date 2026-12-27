@@ -12,6 +12,7 @@
 #include <QMimeData>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QRegularExpression>
 #include <QStandardPaths>
 #include <QUuid>
 #include <algorithm>
@@ -24,7 +25,25 @@ QString BrowserController::addDropMessage() const {
            : canUpdateArchive() ? qtTrId("update.drop")
                                 : editUnavailableMessage();
 }
+QString BrowserController::editReason() const {
+    if (!m_updateAllowed) {
+        if (m_editRestriction & 8)
+            return editUnavailableMessage();
+        const auto reason = editUnavailableMessage();
+        return (reason == qtTrId("update.unavailable") ? qtTrId("editing.limited") : reason) + " " +
+               qtTrId("editing.alternative");
+    }
+    if (!canEditEntries())
+        return qtTrId("editing.wait");
+    return {};
+}
 QString BrowserController::editUnavailableMessage() const {
+    if (m_editRestriction & 8) {
+        const auto index = m_editRestriction >> 4;
+        return qtTrId("editing.parentReadOnly")
+            .arg(index < m_parents.size() ? m_parents.at(index).title : m_title);
+    }
+
     if (std::any_of(xdzip_formats::ReadOnlyLabels.begin(), xdzip_formats::ReadOnlyLabels.end(),
                     [&](std::string_view label) {
                         return m_format.compare(
@@ -333,41 +352,71 @@ void BrowserController::submitArchiveEdit(xdzip::reader::Command command) {
 }
 QVariantMap BrowserController::prepareEntryEdit(int row, const QString &session,
                                                 const QString &entryId, bool rename) {
-    const auto *entry = m_model.rowAt(row);
     const int count = m_model.selectedCount();
-    if (!canUpdateArchive() || m_busy || m_closing || session != m_session || !entry ||
-        entry->id != entryId || !m_model.isSelected(row) || count == 0 || (rename && count != 1))
+    if (!canEditEntries() || session != m_session || count == 0)
         return {};
+    // A toolbar action has no clicked row. Context-menu actions must still match it.
+    if (row != -1 || !entryId.isEmpty()) {
+        const auto *entry = m_model.rowAt(row);
+        if (!entry || entry->id != entryId || !m_model.isSelected(row))
+            return {};
+    }
     const auto token = QUuid::createUuid().toString(QUuid::WithoutBraces);
-    m_entryEdit = EntryEditIntent{token,
-                                  m_session,
-                                  m_directory,
-                                  entry->cells.value(0),
-                                  m_model.selectedIds(),
-                                  m_generation,
-                                  m_model.selectionRevision(),
-                                  rename};
-    bool includesDirectory = entry->directory;
-    if (!rename && count > 1) {
-        int known = 0;
-        for (int index : m_model.cachedRows()) {
-            if (m_model.isSelected(index)) {
-                ++known;
-                includesDirectory |= m_model.rowAt(index)->directory;
+    m_entryEdit = EntryEditIntent{
+        token, m_session, m_directory, {}, {}, m_generation, m_model.selectionRevision(), rename};
+    auto &edit = *m_entryEdit;
+    // Freeze visual order and physical IDs together. A sorted ID set would renumber files.
+    auto indexes = m_model.cachedRows();
+    std::sort(indexes.begin(), indexes.end());
+    QSet<QString> folders;
+    for (const int index : indexes)
+        if (m_model.isSelected(index)) {
+            const auto *item = m_model.rowAt(index);
+            if (item->directory) {
+                QString path = item->path;
+                if (!path.endsWith('/'))
+                    path += '/';
+                folders.insert(path);
             }
         }
-        // Uncached rows can only matter if an editable paged source is available.
-        includesDirectory |= known < count;
+    int matched = 0;
+    for (const int index : indexes)
+        if (m_model.isSelected(index)) {
+            ++matched;
+            const auto *item = m_model.rowAt(index);
+            QString path = item->path;
+            if (path.endsWith('/'))
+                path.chop(1);
+            bool covered = false;
+            for (qsizetype pos = path.indexOf('/'); pos >= 0; pos = path.indexOf('/', pos + 1))
+                if (folders.contains(path.left(pos + 1))) {
+                    covered = true;
+                    break;
+                }
+            if (covered)
+                continue;
+            edit.paths.append(path);
+            edit.directories.append(item->directory);
+            edit.selectors.append(item->id);
+        }
+    if (matched != count || edit.paths.isEmpty()) {
+        m_entryEdit.reset();
+        m_toolbarError = explain("resource_limit");
+        emit changed();
+        return {};
     }
+    edit.originalName = edit.paths.first().section('/', -1);
     return {{"token", token},
             {"name", m_entryEdit->originalName},
-            {"count", count},
-            {"directory", entry->directory},
-            {"includesDirectory", includesDirectory},
+            {"count", edit.paths.size()},
+            {"batch", rename && count > 1},
+            {"paths", edit.paths},
+            {"directory", edit.directories.first()},
+            {"includesDirectory", edit.directories.contains(true)},
             {"rename", rename}};
 }
 bool BrowserController::entryEditCurrent(const QString &token) const {
-    return m_entryEdit && m_entryEdit->token == token && canUpdateArchive() && !m_busy &&
+    return m_entryEdit && m_entryEdit->token == token && canEditEntries() && !m_busy &&
            !m_closing && m_entryEdit->session == m_session &&
            m_entryEdit->directory == m_directory && m_entryEdit->generation == m_generation &&
            m_entryEdit->selectionRevision == m_model.selectionRevision();
@@ -418,18 +467,136 @@ bool BrowserController::saveArchiveComment(const QString &session, const QString
     return true;
 }
 
+QVariantMap BrowserController::prepareNewEntry(bool directory) {
+    if (!canUpdateArchive() || !canEditEntries())
+        return {};
+    const auto token = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    m_entryEdit = EntryEditIntent{
+        token, m_session, m_directory, {}, {}, m_generation, m_model.selectionRevision(),
+        false, true,      directory};
+    return {{"token", token},
+            {"creating", true},
+            {"name", directory ? QString{} : QStringLiteral(".txt")},
+            {"directory", directory}};
+}
+QVariantMap BrowserController::previewNames(const QString &token, int mode, const QString &pattern,
+                                            const QString &replacement) {
+    if (!entryEditCurrent(token) || !m_entryEdit->rename)
+        return {};
+    auto &edit = *m_entryEdit;
+    edit.names.clear();
+    QRegularExpression expression;
+    if (mode == 1) {
+        expression.setPattern(pattern);
+        if (!expression.isValid())
+            return {{"error", expression.errorString()}};
+    }
+    if (mode < 0 || mode > 5 || pattern.size() > 255 || replacement.size() > 255 ||
+        ((mode == 0 || mode == 1) && pattern.isEmpty()))
+        return {};
+    QSet<QString> targets;
+    rust::Vec<rust::String> candidates;
+    QList<qsizetype> candidateRows;
+    size_t candidateBytes = 0;
+    const QSet<QString> selected(edit.paths.cbegin(), edit.paths.cend());
+    QVariantList rows;
+    QStringList names;
+    bool changed = false;
+    QString error;
+    for (qsizetype i = 0; i < edit.paths.size(); ++i) {
+        const auto &path = edit.paths[i];
+        const auto leaf = path.section('/', -1);
+        const auto dot = edit.directories[i] ? -1 : leaf.lastIndexOf('.');
+        const auto ext = dot > 0 ? leaf.mid(dot) : QString{};
+        auto stem = leaf.left(leaf.size() - ext.size());
+        QString name;
+        switch (mode) {
+        case 0:
+            name = QString(leaf).replace(pattern, replacement);
+            break;
+        case 1:
+            name = QString(leaf).replace(expression, replacement);
+            break;
+        case 2:
+            name = pattern + stem + replacement + ext;
+            break;
+        case 3:
+            name = pattern + QString::number(i + 1).rightJustified(3, '0') + ext;
+            break;
+        case 4:
+            name = stem.toLower() + ext;
+            break;
+        case 5:
+            name = stem.toUpper() + ext;
+            break;
+        }
+        const auto next = path.left(path.size() - leaf.size()) + name;
+        QString reason;
+        if (!validEntryName(name) || name.toUtf8().size() > 255)
+            reason = qtTrId("entry.edit.invalidName");
+        else if (targets.contains(next) ||
+                 (!selected.contains(next) && m_directoryPaths.contains(next + '/')))
+            reason = qtTrId("entry.edit.nameExists");
+        if (error.isEmpty())
+            error = reason;
+        if (reason.isEmpty() && !selected.contains(next)) {
+            const auto encoded = next.toUtf8();
+            candidateBytes += size_t(encoded.size());
+            if (candidateBytes > 4 * 1024 * 1024)
+                return {{"error", explain("resource_limit")}};
+            candidateRows.append(i);
+            candidates.emplace_back(encoded.constData(), size_t(encoded.size()));
+        }
+        targets.insert(next);
+        changed |= leaf != name;
+        names.append(name);
+        rows.append(QVariantMap{{"before", path}, {"after", next}, {"invalid", !reason.isEmpty()}});
+    }
+    if (!candidateRows.isEmpty()) {
+        const auto occupied =
+            m_connection->occupiedNames(m_session.toULongLong(), std::move(candidates));
+        if (occupied.size() != size_t(candidateRows.size()))
+            return {{"error", qtTrId("editing.wait")}};
+        for (qsizetype i = 0; i < candidateRows.size(); ++i) {
+            if (!occupied[size_t(i)])
+                continue;
+            auto &item = rows[candidateRows[i]];
+            auto detail = item.toMap();
+            detail["invalid"] = true;
+            item = detail;
+            error = qtTrId("entry.edit.nameExists");
+        }
+    }
+    if (!changed && error.isEmpty())
+        error = qtTrId("entry.edit.unchangedName");
+    if (error.isEmpty())
+        edit.names = names;
+    return {{"rows", rows}, {"error", error}, {"valid", error.isEmpty()}};
+}
 bool BrowserController::startEntryEdit(const QString &token, const QString &name) {
     if (!entryEditCurrent(token) ||
-        (m_entryEdit->rename && (name == m_entryEdit->originalName || !validEntryName(name))))
+        (m_entryEdit->creating && (!canUpdateArchive() || !validEntryName(name))) ||
+        (m_entryEdit->rename && m_entryEdit->names.isEmpty() &&
+         (m_entryEdit->paths.size() != 1 || name == m_entryEdit->originalName ||
+          !validEntryName(name))))
         return false;
     auto intent = std::exchange(m_entryEdit, std::nullopt);
     xdzip::reader::Command command{};
-    command.kind = intent->rename ? xdzip::reader::CommandKind::RenameEntry
-                                  : xdzip::reader::CommandKind::DeleteEntries;
+    command.kind = intent->creating ? xdzip::reader::CommandKind::CreateEntry
+                   : intent->rename ? xdzip::reader::CommandKind::RenameEntry
+                                    : xdzip::reader::CommandKind::DeleteEntries;
     command.session = intent->session.toULongLong();
     command.directory = intent->directory.toStdString();
-    if (intent->rename)
+    command.all = intent->creating ? intent->folder : searchActive();
+    if (intent->creating || intent->rename)
         command.text = name.toStdString();
+    if (intent->rename && !intent->creating) {
+        if (!intent->names.isEmpty()) {
+            for (const auto &next : intent->names)
+                command.inputs.emplace_back(next.toStdString());
+        } else if (searchActive())
+            command.inputs.emplace_back(name.toStdString());
+    }
     for (const auto &id : intent->selectors)
         command.selectors.emplace_back(id.toStdString());
     submitArchiveEdit(std::move(command));
@@ -689,6 +856,18 @@ void BrowserController::refreshAfterUpdate(const QString &session, const QString
         return;
     }
     m_updateActive = false;
+    m_updateSearch = m_search;
+    if (!m_parents.isEmpty()) {
+        // Physical IDs in all previous levels expired with the outer commit.
+        const auto outer = m_parents.constFirst();
+        m_title = outer.title;
+        m_filenameEncoding = outer.encoding;
+        m_updateLocation = outer.query.location;
+        m_updateSort = outer.query.sort;
+        m_updateSearch = outer.query.search;
+        clearNestedState();
+    }
+    m_returnSearch.reset();
     m_restoreAfterUpdate = true;
     m_directory.clear();
     m_location.clear();
@@ -700,10 +879,15 @@ bool BrowserController::restoreUpdatedLocation() {
     if (!m_restoreAfterUpdate)
         return false;
     m_restoreAfterUpdate = false;
+    for (auto &copy : m_externalCopies)
+        if (copy.session.isEmpty() && QDir::fromNativeSeparators(copy.paths.value(0)) ==
+                                          QDir::fromNativeSeparators(m_sourcePath))
+            copy.session = m_session;
     m_directory = m_directoryPaths.value(m_updateLocation);
     m_location = m_directory.isEmpty() ? QString{} : m_updateLocation;
     m_sort = m_updateSort;
-    if (!m_directory.isEmpty() || m_sort != 0) {
+    m_search = std::exchange(m_updateSearch, QString{});
+    if (!m_directory.isEmpty() || m_sort != 0 || !m_search.isEmpty()) {
         start({});
         return true;
     }

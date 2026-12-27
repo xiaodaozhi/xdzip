@@ -38,9 +38,11 @@ Right-click a result and choose **Open containing folder**. **Back to results** 
 
 ## Browse archives inside archives
 
-Under **Settings / General**, choose how to open nested archives. Right-click **Open with** to override it once. The default browses the current tab. **Open with xdzip** sends a verified copy through the normal tab or window preference. The associated application follows the system default, which can also be xdzip. Changes to a copy stay outside the parent archive.
+Under **Settings / General**, choose how to open nested archives. Right-click **Open with** to override it once. The default browses the current tab. **Open with xdzip** sends a verified copy through the normal tab or window preference. The associated application follows the system default, which can also be xdzip.
 
-Use the breadcrumb to jump back, or go up one level with Alt+Up (Command+Up on macOS). You can search, preview and extract files at each level. Nested archives open read-only.
+Use the breadcrumb to jump back, or go up one level with Alt+Up (Command+Up on macOS). You can search, preview and extract files at each level. To edit in this tab, every level must be editable. Each inner archive must fit within 64 MiB before and after editing. XDZip verifies each level before replacing the outer file and returning to its folder.
+
+Keep the original tab open. After an associated application edits a temporary copy (up to 64 MiB), choose Update, Ignore or Export. Updating requires confirmation and an unchanged source.
 
 ## Read images and CBZ comics
 

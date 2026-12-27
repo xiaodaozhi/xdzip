@@ -48,6 +48,7 @@ mod ffi {
         Export,
         ExportManifest,
         Move,
+        CreateEntry,
         RenameEntry,
         DeleteEntries,
         Hash,
@@ -310,6 +311,7 @@ mod ffi {
         fn viewer_image_kind(name: &str) -> u8;
         fn valid_viewer_image(kind: u8, bytes: &[u8]) -> bool;
         fn valid_creation_exclusions(text: &str) -> bool;
+        fn external_digest(path: &str) -> String;
         fn valid_entry_name(name: &str) -> bool;
         fn valid_archive_comment(text: &str) -> bool;
         fn sum_declared_sizes(values: &[u64]) -> String;
@@ -325,6 +327,7 @@ mod ffi {
         ) -> Submission;
         fn cancel(self: &CommandClient, request_id: u64) -> Submission;
         fn set_task_paused(self: &CommandClient, task: u64, paused: bool) -> bool;
+        fn occupied_names(self: &CommandClient, session: u64, names: Vec<String>) -> Vec<u8>;
         fn cancel_task(self: &CommandClient, task: u64) -> bool;
         fn release_export(self: &CommandClient, task: u64) -> bool;
         fn decide_task(self: &CommandClient, task: u64, prompt: u64, policy: u8, all: bool)
@@ -473,6 +476,9 @@ fn valid_creation_exclusions(text: &str) -> bool {
 }
 
 /// Syntax-only check for immediate feedback in the rename field.
+fn external_digest(path: &str) -> String {
+    xdzip_runtime::updating::external_digest(std::path::Path::new(path)).unwrap_or_default()
+}
 fn valid_entry_name(name: &str) -> bool {
     xdzip_runtime::updating::valid_entry_name(name)
 }
@@ -558,6 +564,11 @@ fn freeze_input_selection(command: &mut ffi::Command) {
 }
 
 impl CommandClient {
+    /// One flag per proposed path, or no flags for a stale or unavailable index.
+    pub fn occupied_names(&self, session: u64, names: Vec<String>) -> Vec<u8> {
+        self.0.occupied_names(session, &names).unwrap_or_default()
+    }
+
     /// Validate bounded foreign DTOs before admitting any work. Rejection consumes no ID.
     pub fn submit(&self, command: ffi::Command) -> ffi::Submission {
         self.submit_from(None, command)
@@ -686,6 +697,7 @@ impl CommandClient {
                 session: command.session,
                 entry: command.offset,
                 draft: command.path,
+                external_digest: command.all.then_some(command.text),
                 expected_source: target_identity,
             },
             ffi::CommandKind::ExportEntryContent => {
@@ -758,12 +770,21 @@ impl CommandClient {
                     }
                 }
             }
-            ffi::CommandKind::RenameEntry | ffi::CommandKind::DeleteEntries => {
+            ffi::CommandKind::CreateEntry
+            | ffi::CommandKind::RenameEntry
+            | ffi::CommandKind::DeleteEntries => {
                 use xdzip_runtime::updating::{EntryEdit, EntryEditOptions};
-                let action = if command.kind == ffi::CommandKind::RenameEntry {
-                    EntryEdit::Rename(command.text)
-                } else {
-                    EntryEdit::Delete
+                let action = match command.kind {
+                    ffi::CommandKind::CreateEntry => EntryEdit::Create {
+                        name: command.text,
+                        directory: command.all,
+                    },
+                    ffi::CommandKind::RenameEntry if !command.inputs.is_empty() => {
+                        EntryEdit::Batch(command.inputs)
+                    }
+                    ffi::CommandKind::RenameEntry => EntryEdit::Rename(command.text),
+                    _ if command.all => EntryEdit::SearchDelete,
+                    _ => EntryEdit::Delete,
                 };
                 Command::EditEntries {
                     session: command.session,
@@ -878,6 +899,7 @@ impl CommandClient {
             }
             ffi::CommandKind::OpenNested | ffi::CommandKind::OpenNestedWithPassword => {
                 Command::OpenNested {
+                    entry: command.offset,
                     session: command.session,
                     path: command.path,
                     password: opening_password,

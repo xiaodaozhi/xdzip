@@ -14,7 +14,9 @@ On Windows, extraction and temporary opening preserve the source archive's Windo
 
 The desktop app checks the selected member before opening its private copy. The active path allows up to eight nested archives totaling 8 GiB. Temporary paths stay out of recent files. Extraction defaults to the outer archive’s folder and protects all ancestor volumes. Failed opens leave the parent view in place. The regular temporary file retention rules apply.
 
-Separate opens use the xdzip file-open route or the system association on a verified copy. Neither writes back to the parent. The read-only viewer uses EXIF orientation and reads adjacent pages on demand, without preloading encrypted entries. It skips images over 16 MiB in the sequence. Above 100,000 entries, 4,096 eligible images or 1 MiB of image paths, only the selected image opens.
+To edit in this tab, every level must be editable. Each inner archive must fit within 64 MiB before and after editing. XDZip verifies each level before replacing the outer file and returning to its folder.
+
+The read-only viewer uses EXIF orientation and reads adjacent pages on demand, without preloading encrypted entries. It skips images over 16 MiB in the sequence. Above 100,000 entries, 4,096 eligible images or 1 MiB of image paths, only the selected image opens.
 
 The editor reads UTF-8 and UTF-16 with optional BOMs, GB18030, Big5, Shift_JIS and Windows-1252. Lossy writes are blocked. Above 16 MiB, text stays read-only. Literal search crosses pages, while regular expressions match within each 512 KiB page. JSON formatting accepts up to 1 MiB of UTF-8 and changes only whitespace. Change review shows the changed region, limited to 256 lines per side and 512 characters per line. Hex view reads 4 KiB of saved bytes at a time.
 
@@ -56,7 +58,9 @@ When opening with the system, invoke the association after successful output usi
 
 Temporary directories use unpredictable 128-bit random names, with payload and identity marker separated. The output payload directory allows access only to the current user and trusted system principals. On Windows, set a protected DACL through the held handle only on an empty directory exclusively created for this operation, and recheck before writing plaintext; do not modify shared permissions on a user-selected directory. POSIX uses 0700 and checks inherited macOS ACLs. Refuse output if permissions cannot be ensured; see the [Win32 DACL API](https://learn.microsoft.com/en-us/windows/win32/api/aclapi/nf-aclapi-setsecurityinfo).
 
-Do not clean while a lock is held. Retain completed output for at least seven days, then clean expired unlocked directories during a later temporary open. The cache retains at most 256 entries and explicitly refuses at the limit; each scan is limited to 4,096 entries. Cleanup validates private permissions, markers, and names and does not traverse links. Changes to a temporary copy are not written back to the archive.
+Do not clean while a lock is held. Retain completed output for at least seven days, then clean expired unlocked directories during a later temporary open. The cache retains at most 256 entries and explicitly refuses at the limit; each scan is limited to 4,096 entries. Cleanup validates private permissions, markers, and names and does not traverse links.
+
+Keep the original tab open. After an associated application edits a temporary copy (up to 64 MiB), choose Update, Ignore or Export. Updating requires confirmation and an unchanged source.
 
 Temporary-file cleanup is limited to the application-created private cache; it does not scan or delete user extraction directories. Acceptance covers automatic hiding on success, retaining windows on failure, cancellation, password retries, duplicate filenames, Unicode and special characters, task routing after page closure, temporary-directory safety, and exit cleanup policy.
 

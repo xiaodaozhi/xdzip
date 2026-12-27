@@ -36,7 +36,7 @@ Creation and addition omit `.DS_Store` files and `__MACOSX` and `_MACOSX` direct
 
 In a regular folder of an editable archive, right-click a file or folder in the list or grid. Right-clicking a selected item keeps the selection. Right-clicking an unselected item selects it alone.
 
-- **Rename** is available for one item. Enter the new name in the same folder. Renaming a folder updates all the paths under it. Choose a different name if the destination name already exists.
+- Right-click empty space in a folder to create a folder or blank text file. Select several entries to preview literal or regex replacements, prefixes and suffixes, numbering in display order or case changes. Renaming a folder updates all descendant paths.
 - **Delete** accepts one or more selected items. Review the name or selection count before confirming. Deleting a folder also deletes its contents. After deleting every item at the archive root, the archive remains available as an empty archive. Use a compound TAR extension such as `.tar.xz` for an archive whose empty form would otherwise open as a standalone compressed stream.
 
-To edit an item found through search, open its containing folder first. [Archive modification rules](../engineering/archive-transfers.md)
+Select search results to rename, delete, copy or save them as a new archive. [Archive modification rules](../engineering/archive-transfers.md)

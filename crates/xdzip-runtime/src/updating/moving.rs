@@ -80,6 +80,7 @@ impl Archive {
             return Err("move_selected_directory");
         }
         Ok(Job {
+            parent: None,
             source: self.source.fork().map_err(|_| "source_changed")?,
             rows: Arc::clone(&self.rows),
             format: self.format,

@@ -87,7 +87,6 @@ OperationWindow {
         OperationFooter {
             id: footer
             Layout.fillWidth: true
-            contentInset: root.unit(30); verticalInset: root.unit(17); minimumFooterHeight: root.unit(74)
             OperationFooterButton { objectName: "conflictSkip"; text: root.archiveCreation ? qsTrId("ui.f6e498e6a16d") : qsTrId("ui.fc50a99caae0"); enabled: root.canDecide; onClicked: root.decision(root.promptTaskId, root.promptIdentity, 1, remaining.checked) }
             OperationFooterButton { objectName: "conflictRename"; text: qsTrId("ui.7d590c4f89be"); primary: true; enabled: root.canDecide; onClicked: root.decision(root.promptTaskId, root.promptIdentity, 2, remaining.checked) }
             OperationFooterButton { objectName: "conflictOverwrite"; text: root.archiveCreation ? qsTrId("ui.992f443cf975") : qsTrId("ui.e4b715a60c85"); dangerous: true; enabled: root.canDecide && Boolean(root.task.overwriteAllowed); onClicked: root.decision(root.promptTaskId, root.promptIdentity, 3, remaining.checked) }

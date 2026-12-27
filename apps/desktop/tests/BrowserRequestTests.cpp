@@ -5,8 +5,11 @@
 #include <QClipboard>
 #include <QFile>
 #include <QGuiApplication>
+#include <QSaveFile>
 #include <QSignalSpy>
+#include <QTemporaryDir>
 #include <QTest>
+#include <algorithm>
 #include <thread>
 
 void BrowserRequestTests::pagedModelKeepsLogicalRowsAndSelectionWithinItsCacheBudget() {
@@ -424,4 +427,174 @@ void BrowserRequestTests::mailboxBackpressureShutdownAndIdle() {
     const auto notifications = connection.statistics().notifications;
     QTest::qWait(30);
     QCOMPARE(connection.statistics().notifications, notifications);
+}
+
+void BrowserRequestTests::nestedChangesReachTheOuterFile() {
+    QTemporaryDir dir;
+    const auto path = dir.filePath("outer.zip");
+    QVERIFY(dir.isValid() &&
+            QFile::copy(QStringLiteral(XDZIP_READONLY_FIXTURES "/nested.zip"), path));
+    BrowserController reader;
+    reader.m_temporaryCacheOverride = dir.filePath("cache");
+    auto row = [&](const QString &name) {
+        for (int i : reader.m_model.cachedRows())
+            if (reader.m_model.rowAt(i)->cells.first() == name)
+                return i;
+        return -1;
+    };
+    auto enter = [&](const QString &name, const QString &child) {
+        QTRY_VERIFY(!reader.busy() && row(name) >= 0);
+        reader.enterDirectory(row(name));
+        QTRY_VERIFY_WITH_TIMEOUT(!reader.busy() && row(child) >= 0, 10000);
+    };
+    reader.openPath(path);
+    enter("folder", "middle.tar");
+    enter("middle.tar", "docs");
+    enter("docs", "inside.ZIP");
+    enter("inside.ZIP", "note.txt");
+    const int file = row("note.txt");
+    QVERIFY(file >= 0);
+    reader.selectOnlyRow(file);
+    const auto intent =
+        reader.prepareEntryEdit(file, reader.sessionId(), reader.m_model.rowAt(file)->id, true);
+    QVERIFY(reader.startEntryEdit(intent.value("token").toString(), "changed.txt"));
+    QTRY_VERIFY_WITH_TIMEOUT(reader.ready() && !reader.browsingBusy() &&
+                                 reader.activeTaskCount() == 0 && reader.title() == "outer.zip",
+                             15000);
+    QCOMPARE(reader.sourcePath(), path);
+    reader.openPath(path);
+    enter("folder", "middle.tar");
+    enter("middle.tar", "docs");
+    enter("docs", "inside.ZIP");
+    enter("inside.ZIP", "changed.txt");
+    QCOMPARE(row("note.txt"), -1);
+    QVERIFY(row("changed.txt") >= 0);
+    reader.selectOnlyRow(row("changed.txt"));
+    reader.requestPreview(reader.m_model.rowAt(row("changed.txt"))->id);
+    QTRY_COMPARE(reader.contentPreview().value("text").toString(), QStringLiteral("inner bytes"));
+}
+void BrowserRequestTests::externalEditsRequireConfirmation() {
+    QTemporaryDir dir;
+    const auto path = dir.filePath("edit.zip");
+    QVERIFY(dir.isValid() && QFile::copy(QStringLiteral(XDZIP_FIXTURES "/visual-main.zip"), path));
+    BrowserController reader;
+    reader.m_temporaryCacheOverride = dir.filePath("cache");
+    QString temp;
+    reader.m_fileOpener = [&](const QUrl &url) {
+        temp = url.toLocalFile();
+        return true;
+    };
+    auto bytes = [&]() {
+        QFile f(path);
+        return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray{};
+    };
+    const auto original = bytes();
+    reader.openPath(path);
+    QTRY_VERIFY(reader.ready() && !reader.busy());
+    const auto name = QStringLiteral("旅行清单.txt");
+    auto fileRow = [&]() {
+        for (int i : reader.m_model.cachedRows())
+            if (reader.m_model.rowAt(i)->cells.first() == name)
+                return i;
+        return -1;
+    };
+    QVERIFY(fileRow() >= 0);
+    reader.openContextEntry(reader.sessionId(), reader.m_model.rowAt(fileRow())->id,
+                            BrowserController::UseAssociation);
+    QTRY_VERIFY(!temp.isEmpty() && !reader.busy());
+    QVERIFY(reader.externalChange().isEmpty());
+    QFile copy(temp);
+    QVERIFY(copy.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    copy.write("first");
+    copy.close();
+    QTRY_VERIFY(!reader.externalChange().isEmpty());
+    auto token = [&]() { return reader.externalChange().value("token").toString(); };
+    const auto ignored = token();
+    QVERIFY(reader.resolveExternal(ignored, 0, nullptr));
+    QCOMPARE(bytes(), original);
+    for (const auto &text : {QByteArray("edited"), QByteArray("saved again")}) {
+        QSaveFile changed(temp);
+        QVERIFY(changed.open(QIODevice::WriteOnly));
+        changed.write(text);
+        QVERIFY(changed.commit());
+        QTRY_VERIFY(!token().isEmpty());
+        QVERIFY(!reader.resolveExternal(ignored, 1, nullptr));
+        const auto session = reader.sessionId();
+        QVERIFY(reader.resolveExternal(token(), 1, nullptr));
+        QTRY_VERIFY_WITH_TIMEOUT(
+            reader.ready() && !reader.browsingBusy() && reader.sessionId() != session, 10000);
+        QVERIFY(fileRow() >= 0);
+        reader.selectOnlyRow(fileRow());
+        reader.requestPreview(reader.m_model.rowAt(fileRow())->id);
+        QTRY_COMPARE(reader.contentPreview().value("text").toString(), QString::fromUtf8(text));
+    }
+}
+void BrowserRequestTests::searchEditsAndNewEntries() {
+    QTemporaryDir dir;
+    const auto path = dir.filePath("edit.zip");
+    QVERIFY(dir.isValid() && QFile::copy(QStringLiteral(XDZIP_FIXTURES "/visual-main.zip"), path));
+    BrowserController reader;
+    reader.m_temporaryCacheOverride = dir.filePath("cache");
+    reader.openPath(path);
+    QTRY_VERIFY(reader.ready() && !reader.busy());
+    for (const auto &name : {QString("test-folder"), QString("exampleA.txt"),
+                             QString("exampleB.txt"), QString("hiddenA.txt")}) {
+        const auto old = reader.sessionId();
+        auto edit = reader.prepareNewEntry(!name.endsWith(".txt"));
+        QVERIFY(reader.startEntryEdit(edit.value("token").toString(), name));
+        QTRY_VERIFY_WITH_TIMEOUT(
+            reader.ready() && !reader.browsingBusy() && old != reader.sessionId(), 10000);
+    }
+    reader.search("example");
+    QTRY_VERIFY(!reader.busy() && reader.total() == 2);
+    reader.selectAll(true);
+    auto prepare = [&](bool rename) {
+        return reader.prepareEntryEdit(0, reader.sessionId(), reader.m_model.rowAt(0)->id, rename)
+            .value("token")
+            .toString();
+    };
+    auto token =
+        reader.prepareEntryEdit(-1, reader.sessionId(), {}, true).value("token").toString();
+    QVERIFY(!token.isEmpty());
+    const auto hidden = reader.previewNames(token, 0, "example", "hidden");
+    QCOMPARE(hidden.value("error").toString(), qtTrId("entry.edit.nameExists"));
+    QVERIFY(!hidden.value("valid").toBool());
+    QVERIFY(!reader.previewNames(token, 1, "[AB]", "").value("valid").toBool());
+    QVERIFY(reader.previewNames(token, 1, "[AB]", "X\\0").contains("rows"));
+    QVERIFY(reader.previewNames(token, 2, "example-", "").value("valid").toBool());
+    const auto old = reader.sessionId();
+    QVERIFY(reader.startEntryEdit(token, {}));
+    QTRY_VERIFY_WITH_TIMEOUT(reader.ready() && !reader.browsingBusy() &&
+                                 reader.sessionId() != old && reader.total() == 2,
+                             10000);
+    QVERIFY(reader.searchActive());
+    QVERIFY(reader.m_model.rowAt(0)->path.startsWith("example-"));
+    reader.selectOnlyRow(0);
+    QVERIFY(reader.startEntryEdit(prepare(false), {}));
+    QTRY_VERIFY_WITH_TIMEOUT(reader.ready() && !reader.browsingBusy() && reader.total() == 1,
+                             10000);
+    QVERIFY(reader.searchActive());
+    reader.search({});
+    QTRY_VERIFY(!reader.busy() && !reader.searchActive());
+    const auto rows = reader.m_model.cachedRows();
+    const auto folder = std::find_if(rows.cbegin(), rows.cend(), [&](int index) {
+        return reader.m_model.rowAt(index)->cells.first() == "test-folder";
+    });
+    QVERIFY(folder != rows.cend());
+    reader.enterDirectory(*folder);
+    QTRY_VERIFY(!reader.busy() && reader.total() == 0);
+    const auto draft = reader.prepareNewEntry(false).value("token").toString();
+    QVERIFY(!reader.startEntryEdit(draft, "../escape.txt"));
+    QVERIFY(reader.startEntryEdit(draft, "blank.txt"));
+    QTRY_VERIFY_WITH_TIMEOUT(reader.ready() && !reader.browsingBusy() && reader.total() == 1,
+                             10000);
+    QCOMPARE(reader.m_model.rowAt(0)->path, QString("test-folder/blank.txt"));
+    QSignalSpy ready(&reader, &BrowserController::entryViewReady);
+    reader.openContextEntry(reader.sessionId(), reader.m_model.rowAt(0)->id,
+                            BrowserController::UseBuiltIn);
+    QTRY_COMPARE(ready.size(), 1);
+    auto *doc = reader.entryDocuments().constFirst();
+    QVERIFY(doc->writable() && doc->text().isEmpty());
+    doc->setDirty(true);
+    QVERIFY(doc->canSave());
 }

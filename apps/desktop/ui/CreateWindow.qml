@@ -211,7 +211,7 @@ OperationWindow {
     TextMetrics {
         id: formatTextMetrics
         text: "TAR.GZ"
-        font.pixelSize: Theme.operationFooterFontSize
+        font.pixelSize: Theme.operationCreateBodySize
     }
     onClosing: { password.text = ""; controller.invalidateCreationTarget(); }
     onVisibleChanged: if (!visible) controller.invalidateCreationTarget()
@@ -521,8 +521,7 @@ OperationWindow {
                                     visible: !root.volumes
                                     Layout.fillWidth: true
                                     Layout.minimumWidth: root.minimumFormatWidth
-                                    implicitHeight: Math.max(Theme.operationCreateFieldHeight, managePresets.implicitHeight,
-                                        fieldLineHeight + 2 * Theme.operationControlVerticalInset)
+                                    implicitHeight: Math.max(Theme.operationFormHeight(fieldLineHeight), managePresets.implicitHeight)
                                     Accessible.name: qsTrId("ui.5e30948d6a8b")
                                     textRole: "label"
                                     model: root.formatChoices
@@ -713,9 +712,6 @@ OperationWindow {
         OperationFooter {
             id: createFooter
             Layout.fillWidth: true
-            contentInset: Theme.operationCreateContentInset
-            verticalInset: 10
-            minimumFooterHeight: 52
             OperationFooterButton {
                 objectName: "createCancel"
                 text: qsTrId("common.cancel")

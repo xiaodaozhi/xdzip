@@ -194,7 +194,8 @@ for key, value in layout['operation']['confirmation'].items():
 for key, value in layout['operation']['archive_comment'].items():
     lines.append(f'    readonly property real archiveComment{key[0].upper() + key[1:]}: {value}')
 for key, value in layout['operation']['footer'].items():
-    lines.append(f'    readonly property real operationFooter{key[0].upper() + key[1:]}: {value} * fontScale')
+    scale = ' * fontScale' if key.endswith('Size') else ''
+    lines.append(f'    readonly property real operationFooter{key[0].upper() + key[1:]}: {value}{scale}')
 for key, value in layout['operation']['support'].items():
     lines.append(f'    readonly property real operationSupport{key[0].upper() + key[1:]}: {value} * fontScale')
 for key, value in layout['operation']['header'].items():
@@ -214,6 +215,13 @@ for key, value in layout['operation']['task_progress'].items():
 for key, value in layout['operation']['components'].items():
     suffix = ' * fontScale' if key.endswith('Size') else ''
     lines.append(f'    readonly property real operation{key[0].upper() + key[1:]}: {value}{suffix}')
+lines.extend([
+    '    function operationFormHeight(lineHeight: real): real {',
+    '        return Math.max(operationCreateFieldHeight, lineHeight + 2 * operationControlVerticalInset);',
+    '    }',
+    '    readonly property real operationInputRowHeight: Math.max(operationCreateInputRowHeight,',
+    '        operationCreateBodySize * operationAddingRowLineFactor + operationAddingRowVerticalInset)',
+])
 for key in ['title_size', 'subtitle_size', 'body_size', 'section_size', 'note_size', 'count_size',
             'card_radius', 'card_inset', 'card_gap', 'row_height', 'details_height', 'client_height']:
     name = 'operationResult' + ''.join(word.title() for word in key.split('_'))

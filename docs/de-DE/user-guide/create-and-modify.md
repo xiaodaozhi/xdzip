@@ -41,7 +41,7 @@ Beim Erstellen und Hinzufügen werden `.DS_Store`-Dateien und die Verzeichnisse 
 
 Klicken Sie in einem normalen Ordner eines bearbeitbaren Archivs mit der rechten Maustaste auf eine Datei oder einen Ordner in der Listen- oder Rasteransicht. Bei einem bereits ausgewählten Eintrag bleibt die Auswahl bestehen. Andernfalls wird nur der angeklickte Eintrag ausgewählt.
 
-- **Umbenennen** ist für einen einzelnen Eintrag verfügbar. Geben Sie den neuen Namen im selben Ordner ein. Beim Umbenennen eines Ordners ändern sich auch die Pfade aller enthaltenen Einträge. Wählen Sie einen anderen Namen, falls der gewünschte Name bereits existiert.
+- Klicken Sie mit der rechten Maustaste auf eine freie Stelle, um einen Ordner oder eine leere Textdatei anzulegen. Bei Mehrfachauswahl sehen Sie eine Vorschau für Textersetzung, reguläre Ausdrücke, Präfix und Suffix, Nummerierung in Anzeigereihenfolge oder Groß- und Kleinschreibung. Ordneränderungen gelten auch für untergeordnete Pfade.
 - **Löschen** ist für einen oder mehrere ausgewählte Einträge verfügbar. Prüfen Sie vor der Bestätigung den Namen oder die Anzahl der Einträge. Beim Löschen eines Ordners wird auch sein gesamter Inhalt gelöscht. Wenn Sie alle Einträge im Stammverzeichnis löschen, bleibt ein leeres Archiv erhalten. Verwenden Sie eine zusammengesetzte TAR-Endung wie `.tar.xz`, wenn das leere Archiv sonst als eigenständiger komprimierter Datenstrom geöffnet würde.
 
-Öffnen Sie bei einem Suchergebnis zuerst den Ordner, in dem sich der Eintrag befindet. [Regeln für Änderungen am Archiv](../engineering/archive-transfers.md)
+Suchtreffer lassen sich direkt umbenennen, löschen, kopieren oder unter neuem Namen speichern. [Regeln für Änderungen am Archiv](../engineering/archive-transfers.md)

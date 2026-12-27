@@ -51,7 +51,24 @@ impl Options {
         self.inputs.iter().map(|p| p.capacity() + 24).sum::<usize>() + self.directory.capacity()
     }
 }
+/// Fingerprint a bounded ordinary copy without following a substituted symlink.
+pub fn external_digest(path: &std::path::Path) -> Option<String> {
+    let mut file = xdzip_io::open_regular_readonly(path).ok()?;
+    let length = file.metadata().ok()?.len();
+    if length > NESTED_LIMIT as u64 {
+        return None;
+    }
+    let mut digest = blake3::Hasher::new();
+    if std::io::copy(&mut file.by_ref().take(length + 1), &mut digest).ok()? != length {
+        return None;
+    }
+    Some(digest.finalize().to_hex().to_string())
+}
+
+pub(crate) const NESTED_LIMIT: usize = 64 * 1024 * 1024;
+
 pub(crate) struct Job {
+    parent: Option<Box<Job>>,
     source: Source,
     rows: Arc<Vec<Entry>>,
     format: xdzip_codec_api::Format,
@@ -69,8 +86,69 @@ enum Operation {
     Replace { index: usize, content: Vec<u8> },
 }
 impl Job {
+    // Bind each private copy to the exact original member, not just its filename or size.
+    pub(crate) fn with_parents(
+        mut self,
+        parents: &[Option<Archive>],
+        cancel: &Cancellation,
+    ) -> Result<Self, &'static str> {
+        let mut layer = &mut self;
+        for ancestor in parents.iter().rev() {
+            let parent = ancestor.as_ref().ok_or("stale_session")?;
+            let entry = layer.source.parent_entry;
+            if !parent.can_update() || entry == 0 || !layer.source.nested() {
+                return Err("unsupported_feature");
+            }
+            let bytes = parent.comparison_bytes(entry, cancel, NESTED_LIMIT)?;
+            let mut source = layer.source.fork().map_err(|_| "source_changed")?;
+            if source.length() != bytes.len() as u64 {
+                return Err("source_changed");
+            }
+            let mut buf = [0u8; 16384];
+            for chunk in bytes.chunks(buf.len()) {
+                cancel.check().map_err(|_| "cancelled")?;
+                source
+                    .read_exact(&mut buf[..chunk.len()])
+                    .map_err(|_| "source_changed")?;
+                if &buf[..chunk.len()] != chunk {
+                    return Err("source_changed");
+                }
+            }
+            let index = usize::try_from(entry - 1).map_err(|_| "invalid_selection")?;
+            if !parent
+                .rows
+                .get(index)
+                .is_some_and(|row| row.id.get() == entry && !row.directory && !row.link)
+            {
+                return Err("invalid_selection");
+            }
+            layer = layer.parent.insert(Box::new(Job {
+                source: parent.source.fork().map_err(|_| "source_changed")?,
+                rows: Arc::clone(&parent.rows),
+                format: parent.format,
+                password: parent.password.clone(),
+                options: Options {
+                    inputs: vec![],
+                    directory: String::new(),
+                    conflict: ConflictPolicy::Ask,
+                },
+                session: parent.key.session.get(),
+                prefix: String::new(),
+                parent: None,
+                operation: Operation::Replace {
+                    index,
+                    content: vec![],
+                },
+            }));
+        }
+        if layer.source.nested() {
+            return Err("stale_session");
+        }
+        Ok(self)
+    }
     pub fn retained_bytes(&self) -> usize {
         self.options.bytes()
+            + self.parent.as_ref().map_or(0, |p| p.retained_bytes())
             + self
                 .password
                 .as_ref()
@@ -97,6 +175,7 @@ impl Archive {
         self.update_allowed
     }
 
+    #[cfg(test)]
     pub(crate) fn replace_text_job(
         &self,
         entry: u64,
@@ -104,7 +183,21 @@ impl Archive {
         expected: Option<xdzip_io::FileIdentity>,
         cancel: &Cancellation,
     ) -> Result<Job, &'static str> {
-        const TEXT_BYTES: usize = 16 * 1024 * 1024;
+        self.replace_file_job(entry, draft, expected, None, cancel)
+    }
+    pub(crate) fn replace_file_job(
+        &self,
+        entry: u64,
+        draft: &std::path::Path,
+        expected: Option<xdzip_io::FileIdentity>,
+        external_digest: Option<&str>,
+        cancel: &Cancellation,
+    ) -> Result<Job, &'static str> {
+        let limit = if external_digest.is_some() {
+            NESTED_LIMIT
+        } else {
+            16 * 1024 * 1024
+        };
         if !self.can_update() {
             return Err("unsupported_feature");
         }
@@ -113,8 +206,8 @@ impl Archive {
                 .source
                 .identities()
                 .map_err(|_| "source_changed")?
-                .as_slice()
-                != [identity]
+                .first()
+                != Some(&identity)
         {
             return Err("source_changed");
         }
@@ -127,19 +220,19 @@ impl Archive {
             || row.directory
             || row.link
             || !matches!(row.unix_mode & 0o170000, 0 | 0o100000)
-            || row.size > TEXT_BYTES as u64
+            || row.size > limit as u64
         {
             return Err("unsupported_feature");
         }
         let metadata = std::fs::symlink_metadata(draft).map_err(|_| "source_io")?;
-        if !metadata.is_file() || metadata.len() > TEXT_BYTES as u64 {
+        if !metadata.is_file() || metadata.len() > limit as u64 {
             return Err("invalid_options");
         }
         let stopped = || cancel.check().is_err();
         let tree = InputTree::scan(&[draft.to_owned()], vec![], &stopped).map_err(|e| e.code())?;
         if tree.entries().len() != 1
             || tree.entries()[0].directory
-            || tree.entries()[0].size > TEXT_BYTES as u64
+            || tree.entries()[0].size > limit as u64
         {
             return Err("invalid_options");
         }
@@ -152,14 +245,21 @@ impl Archive {
             if size == 0 {
                 break;
             }
-            if content.len() + size > TEXT_BYTES {
+            if content.len() + size > limit {
                 return Err("resource_limit");
             }
             content.extend_from_slice(&buffer[..size]);
         }
         tree.validate(&stopped).map_err(|e| e.code())?;
-        crate::preview::text_with_limit(&content, TEXT_BYTES * 2)?;
+        if let Some(expected) = external_digest {
+            if blake3::hash(&content).to_hex().as_str() != expected {
+                return Err("source_changed");
+            }
+        } else {
+            crate::preview::text_with_limit(&content, limit * 2)?;
+        }
         Ok(Job {
+            parent: None,
             source: self.source.fork().map_err(|_| "source_changed")?,
             rows: Arc::clone(&self.rows),
             format: self.format,
@@ -227,6 +327,7 @@ impl Archive {
             )
             .map_err(copy_input_error)?;
         Ok(Job {
+            parent: None,
             source,
             rows: Arc::clone(&self.rows),
             format: self.format,
@@ -352,6 +453,7 @@ impl Archive {
     ) -> Result<Job, &'static str> {
         let prefix = self.addition_prefix(&options, cancel)?;
         Ok(Job {
+            parent: None,
             source: self.source.fork().map_err(|_| "source_changed")?,
             rows: Arc::clone(&self.rows),
             format: self.format,
@@ -371,7 +473,17 @@ pub(crate) fn initial(job: &Job, id: u64) -> Snapshot {
         Operation::Edit(edit) => edit.kind(),
         Operation::Replace { .. } => TaskKind::ReplaceText,
     };
-    initial_for(job.source.display_path(), job.format, job.session, kind, id)
+    let mut outer = job;
+    while let Some(parent) = &outer.parent {
+        outer = parent;
+    }
+    initial_for(
+        outer.source.display_path(),
+        outer.format,
+        job.session,
+        kind,
+        id,
+    )
 }
 
 fn initial_for(
@@ -685,20 +797,66 @@ impl Planner<'_> {
 pub(crate) fn run(mut job: Job, id: u64, control: &Control, publish: &mut dyn FnMut(Snapshot)) {
     let start = Instant::now();
     let mut s = initial(&job, id);
+    let nested = job.parent.is_some();
+    let result = loop {
+        match run_layer(&mut job, id, control, &mut s, start, publish) {
+            Err(error) => {
+                if nested {
+                    s.current = job
+                        .source
+                        .display_path()
+                        .file_name()
+                        .unwrap_or_default()
+                        .to_string_lossy()
+                        .into_owned();
+                }
+                break Err(error);
+            }
+            Ok(LayerResult::Finished) => break Ok(()),
+            Ok(LayerResult::Rebuilt) => job = *job.parent.take().expect("verified parent"),
+        }
+        s.verified_files = 0;
+        s.verified_bytes = 0;
+        s.written_bytes = 0;
+    };
+    s.status = if result.is_ok() {
+        Status::Succeeded
+    } else if control.cancel.check().is_err() {
+        Status::Cancelled
+    } else {
+        Status::Failed
+    };
+    s.error = result.err().unwrap_or_default().into();
+    control.mark_terminal();
+    emit(&mut s, start, publish);
+}
+enum LayerResult {
+    Finished,
+    Rebuilt,
+}
+
+fn run_layer(
+    job: &mut Job,
+    id: u64,
+    control: &Control,
+    s: &mut Snapshot,
+    start: Instant,
+    publish: &mut dyn FnMut(Snapshot),
+) -> Result<LayerResult, &'static str> {
     let mut workspace = None;
-    let result = (|| -> Result<(), &'static str> {
+    let result = (|| -> Result<LayerResult, &'static str> {
         s.status = Status::Preparing;
-        emit(&mut s, start, publish);
+        emit(s, start, publish);
         let stopped = || control.cancel.check().is_err();
         control.cancel.check().map_err(|_| "cancelled")?;
         job.source.validate().map_err(|_| "source_changed")?;
         let ids = job.source.identities().map_err(|_| "source_changed")?;
-        if ids.len() != 1 {
+        if job.source.nested() != job.parent.is_some() || ids.is_empty() || job.source.is_split() {
             return Err("unsupported_feature");
         }
         let authority = ArchiveUpdate::open(job.source.display_path(), ids[0]).map_err(output)?;
         job.source.validate().map_err(|_| "source_changed")?;
-        let protection = protection::verify_source(&mut job, control, &mut s, start, publish)?;
+        let protection = protection::verify_source(job, control, s, start, publish)?;
         let password = protection.as_ref().map(|p| p.password.expose());
         let encrypt_headers = protection.as_ref().is_some_and(|p| p.encrypt_headers);
         workspace = Some(authority.workspace(id).map_err(output)?);
@@ -717,7 +875,7 @@ pub(crate) fn run(mut job: Job, id: u64, control: &Control, publish: &mut dyn Fn
                 Default::default(),
             )
             .map_err(addition_input_error)?;
-            if tree.contains_identity(authority.version().identity) {
+            if ids.iter().any(|id| tree.contains_identity(*id)) {
                 return Err("protected_source");
             }
             Some(tree)
@@ -740,7 +898,7 @@ pub(crate) fn run(mut job: Job, id: u64, control: &Control, publish: &mut dyn Fn
                     w.stage().map_err(output)?,
                     false,
                     control,
-                    &mut s,
+                    s,
                     start,
                     publish,
                 )
@@ -759,7 +917,7 @@ pub(crate) fn run(mut job: Job, id: u64, control: &Control, publish: &mut dyn Fn
             policy: job.options.conflict,
             prompt: 0,
             control,
-            snapshot: &mut s,
+            snapshot: s,
             start,
             publish,
         };
@@ -790,12 +948,12 @@ pub(crate) fn run(mut job: Job, id: u64, control: &Control, publish: &mut dyn Fn
             }
             if additions.entries.is_empty() {
                 control.cancel.check().map_err(|_| "cancelled")?;
-                return Ok(());
+                return Ok(LayerResult::Finished);
             }
         } else if let Operation::Edit(edit) = &job.operation {
             edit.plan(&mut planner, &mut additions)?;
         } else if let Operation::Move(moves) = &job.operation {
-            moving::plan(&job, moves, &mut planner, &mut additions)?;
+            moving::plan(job, moves, &mut planner, &mut additions)?;
         } else if let Operation::Replace { index, content } = &job.operation {
             let row = &job.rows[*index];
             planner.keep[*index] = false;
@@ -904,7 +1062,7 @@ pub(crate) fn run(mut job: Job, id: u64, control: &Control, publish: &mut dyn Fn
         s.declared_bytes = total;
         s.total_known = true;
         s.status = Status::Running;
-        emit(&mut s, start, publish);
+        emit(s, start, publish);
         let mut stage = w.stage().map_err(output)?;
         let written = std::cell::Cell::new(0);
         let extent = std::cell::Cell::new(0);
@@ -966,7 +1124,7 @@ pub(crate) fn run(mut job: Job, id: u64, control: &Control, publish: &mut dyn Fn
                 &mut |p| {
                     s.current = p.name.into();
                     s.decoded_bytes = p.input_bytes;
-                    emit(&mut s, start, publish);
+                    emit(s, start, publish);
                 },
             )
             .map_err(|e| {
@@ -989,7 +1147,7 @@ pub(crate) fn run(mut job: Job, id: u64, control: &Control, publish: &mut dyn Fn
             })?;
         s.written_bytes = written.get();
         s.status = Status::Verifying;
-        emit(&mut s, start, publish);
+        emit(s, start, publish);
         let mut reader = stage.verification_reader().map_err(output)?;
         let replacement_identity = if matches!(job.operation, Operation::Replace { .. }) {
             xdzip_io::FileIdentity::read(&reader)
@@ -1129,9 +1287,26 @@ pub(crate) fn run(mut job: Job, id: u64, control: &Control, publish: &mut dyn Fn
         })? {
             stage.preserve_origin(zone).map_err(output)?;
         }
+        if let Some(parent) = &mut job.parent {
+            // The private child is never committed. Only verified bytes enter the next rewrite.
+            let Operation::Replace { content, .. } = &mut parent.operation else {
+                return Err("invalid_options");
+            };
+            let mut reader = stage.verification_reader().map_err(output)?;
+            let size = reader.metadata().map_err(|_| "output_io")?.len();
+            if size > NESTED_LIMIT as u64 {
+                return Err("resource_limit");
+            }
+            content.resize(size as usize, 0);
+            for chunk in content.chunks_mut(65536) {
+                control.cancel.check().map_err(|_| "cancelled")?;
+                reader.read_exact(chunk).map_err(|_| "output_io")?;
+            }
+            return Ok(LayerResult::Rebuilt);
+        }
         control.begin_commit()?;
         s.status = Status::Committing;
-        emit(&mut s, start, publish);
+        emit(s, start, publish);
         let receipt = authority.commit(w, stage).map_err(output)?;
         s.replacement_entry = replacement_entry;
         s.replacement_identity = replacement_identity;
@@ -1140,25 +1315,18 @@ pub(crate) fn run(mut job: Job, id: u64, control: &Control, publish: &mut dyn Fn
         s.committed_files = s.files;
         s.committed_bytes = total;
         s.output_parts = 1;
-        Ok(())
+        Ok(LayerResult::Finished)
     })();
     s.prompt = None;
     s.password_prompt = None;
-    s.status = Status::Cleaning;
-    emit(&mut s, start, publish);
+    if job.parent.is_none() {
+        s.status = Status::Cleaning;
+        emit(s, start, publish);
+    }
     if let Some(w) = workspace {
         s.cleanup_warning |= w.cleanup().is_err();
     }
-    s.status = if result.is_ok() {
-        Status::Succeeded
-    } else if control.cancel.check().is_err() {
-        Status::Cancelled
-    } else {
-        Status::Failed
-    };
-    s.error = result.err().unwrap_or_default().into();
-    control.mark_terminal();
-    emit(&mut s, start, publish);
+    result
 }
 
 #[cfg(test)]

@@ -38,9 +38,11 @@ Im Kontextmenü öffnet **Ordner öffnen** den übergeordneten Ordner. **Zurück
 
 ## Verschachtelte Archive durchsuchen
 
-Wählen Sie unter **Einstellungen / Allgemein** das Öffnungsverhalten. Per Rechtsklick ändern Sie es einmalig. Standardmäßig bleiben Sie im aktuellen Tab. **Mit xdzip öffnen** öffnet eine geprüfte Kopie gemäß Ihren Tab- oder Fenstereinstellungen. Die Systemzuordnung kann ebenfalls auf xdzip verweisen. Änderungen an der Kopie bleiben außerhalb des äußeren Archivs.
+Wählen Sie unter **Einstellungen / Allgemein** das Öffnungsverhalten. Per Rechtsklick ändern Sie es einmalig. Standardmäßig bleiben Sie im aktuellen Tab. **Mit xdzip öffnen** öffnet eine geprüfte Kopie gemäß Ihren Tab- oder Fenstereinstellungen. Die Systemzuordnung kann ebenfalls auf xdzip verweisen.
 
-Über die Pfadleiste gelangen Sie zurück, mit Alt+Up (unter macOS Command+Up) eine Ebene höher. Sie können Dateien suchen, in der Vorschau ansehen und entpacken. Innere Archive sind schreibgeschützt.
+Über die Pfadleiste gelangen Sie zurück, mit Alt+Up (unter macOS Command+Up) eine Ebene höher. Sie können Dateien suchen, in der Vorschau ansehen und entpacken. Zum Bearbeiten in diesem Tab müssen alle Ebenen bearbeitbar sein. Jedes innere Archiv darf vor und nach der Änderung höchstens 64 MiB groß sein. Nach Prüfung aller Ebenen ersetzt XDZip die äußere Datei und kehrt zum äußeren Ordner zurück.
+
+Lassen Sie den ursprünglichen Tab geöffnet. Ändert die zugeordnete App die temporäre Kopie (bis 64 MiB), können Sie aktualisieren, ignorieren oder exportieren. Das Aktualisieren erfordert Ihre Bestätigung und eine unveränderte Quelle.
 
 ## Bilder und CBZ-Comics lesen
 

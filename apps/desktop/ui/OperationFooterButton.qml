@@ -15,11 +15,14 @@ OperationButton {
         font: (root.contentItem as Text).font
         wrapMode: Text.NoWrap
     }
+    leftPadding: horizontalInset
+    rightPadding: horizontalInset
     wrapLabel: true
     Layout.fillWidth: true
     Layout.fillHeight: true
     Layout.minimumWidth: minimumWidth
     Layout.maximumWidth: implicitWidth
+    labelSize: Theme.operationFooterFontSize
     baseHeight: Theme.operationControlFooterButtonHeight
     minimumWidth: primary ? Theme.operationControlFooterPrimaryMinWidth : Theme.operationControlFooterButtonMinWidth
 }

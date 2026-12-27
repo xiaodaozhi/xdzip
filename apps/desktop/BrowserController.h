@@ -124,6 +124,9 @@ class BrowserController : public QObject {
     Q_PROPERTY(bool canPreview READ canPreview NOTIFY changed)
     Q_PROPERTY(int selectedCount READ selectedCount NOTIFY changed)
     Q_PROPERTY(QVariantList previewSelectionEntries READ previewSelectionEntries NOTIFY changed)
+    Q_PROPERTY(QVariantMap externalChange READ externalChange NOTIFY externalChangeChanged)
+    Q_PROPERTY(bool canEditEntries READ canEditEntries NOTIFY changed)
+    Q_PROPERTY(QString editReason READ editReason NOTIFY changed)
     Q_PROPERTY(bool canUpdateArchive READ canUpdateArchive NOTIFY changed)
     Q_PROPERTY(QString addDropMessage READ addDropMessage NOTIFY changed)
     Q_PROPERTY(bool canPreflight READ canPreflight NOTIFY changed)
@@ -390,6 +393,16 @@ class BrowserController : public QObject {
     }
     int activeTaskCount() const;
     QVariantMap passwordPrompt() const;
+    bool canEditEntries() const {
+        return m_ready && m_updateAllowed && !m_busy && !m_closing && !m_browsingDetached &&
+               !archiveMutationPending();
+    }
+    QString editReason() const;
+    QVariantMap externalChange() const;
+    Q_INVOKABLE bool resolveExternal(const QString &token, int action, QWindow *owner);
+    Q_INVOKABLE QVariantMap prepareNewEntry(bool directory);
+    Q_INVOKABLE QVariantMap previewNames(const QString &token, int mode, const QString &pattern,
+                                         const QString &replacement);
     bool canUpdateArchive() const {
         return m_ready && m_updateAllowed && !m_updateActive && !browsingBusy() &&
                !taskStarting() && m_search.isEmpty();
@@ -523,6 +536,7 @@ class BrowserController : public QObject {
     void changed();
     void searchPositioned(int row, const QString &text);
     void readyToClose();
+    void externalChangeChanged();
     void archiveOpened(const QString &path);
     void recoverySuggested(const QString &path);
     void recentFolderVisited(const QString &path, const QString &folder);
@@ -603,6 +617,7 @@ class BrowserController : public QObject {
         QString parentSession, name, path;
         quint64 query, bytes;
         bool separate = false;
+        quint64 entry = 0;
     };
     QList<ArchiveParent> m_parents;
     std::optional<NestedFile> m_nestedFile;
@@ -682,6 +697,7 @@ class BrowserController : public QObject {
         std::optional<EntryOpen> entryView;
         QPointer<EntryViewDocument> entryDocument;
         bool entrySave = false;
+        QString externalEntry, externalLabel, externalWrite;
     };
     struct DeferredQuery {
         xdzip::reader::Command command;
@@ -720,6 +736,19 @@ class BrowserController : public QObject {
                          const QString &identity = {}, std::optional<NestedFile> nested = {},
                          EntryViewDocument *page = nullptr);
     void cancelEntryOpen(EntryViewDocument *document);
+    struct ExternalCopy {
+        QString session, entry, label, path, saved, current, token, submitted;
+        QStringList paths, identities;
+        QPointer<QTimer> debounce;
+        bool writing = false;
+    };
+    QMap<QString, ExternalCopy> m_externalCopies;
+    QHash<quint64, ExternalCopy> m_externalReads;
+    QHash<quint64, QString> m_externalWrites;
+    void watchExternal(quint64 task, const QString &path, const QStringList &paths,
+                       const QStringList &identities);
+    void externalFinished(const QString &path, bool success, quint64 replacement,
+                          const QString &identity);
     void trackEntryTask(quint64 task);
     bool finishEntryOpen(quint64 task, const QString &path, QStringList paths,
                          QStringList identities);
@@ -822,6 +851,9 @@ class BrowserController : public QObject {
         QStringList selectors;
         quint64 generation, selectionRevision;
         bool rename;
+        bool creating = false, folder = false;
+        QStringList paths{}, names{};
+        QList<bool> directories{};
     };
     std::optional<EntryEditIntent> m_entryEdit;
     int m_editRestriction = 4;
@@ -844,7 +876,7 @@ class BrowserController : public QObject {
     QString m_toolbarError;
     bool m_archiveCancellationRequested = false;
     bool m_restoreAfterUpdate = false;
-    QString m_updateLocation;
+    QString m_updateLocation, m_updateSearch;
     QString m_editableCommentSession;
     int m_updateSort = 0;
     bool restoreUpdatedLocation();

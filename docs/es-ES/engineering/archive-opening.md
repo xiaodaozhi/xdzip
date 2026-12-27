@@ -18,7 +18,9 @@ En Windows, la extracción y la apertura temporal conservan la zona de origen de
 
 La aplicación verifica la entrada antes de abrir su copia privada. Cada ruta admite hasta ocho archivos anidados con un total de 8 GiB. Las rutas temporales no se guardan en el historial. La extracción utiliza por defecto la carpeta del archivo exterior y protege todos los volúmenes superiores. Si la apertura falla, se conserva la vista anterior. Se aplican las reglas de limpieza habituales.
 
-Al abrir por separado, xdzip o la aplicación asociada recibe una copia verificada sin modificar el archivo contenedor. El visor de solo lectura respeta la orientación EXIF y carga páginas cercanas bajo demanda sin precargar entradas cifradas. La secuencia omite imágenes de más de 16 MiB. Si se superan las 100 000 entradas, las 4 096 imágenes válidas o 1 MiB de rutas, solo se abre la imagen seleccionada.
+Para editar en esta pestaña, todos los niveles deben admitir cambios. Cada archivo interior debe ocupar como máximo 64 MiB antes y después de editarlo. Tras verificar cada nivel, XDZip sustituye el archivo exterior y vuelve a la carpeta exterior.
+
+El visor de solo lectura respeta la orientación EXIF y carga páginas cercanas bajo demanda sin precargar entradas cifradas. La secuencia omite imágenes de más de 16 MiB. Si se superan las 100 000 entradas, las 4 096 imágenes válidas o 1 MiB de rutas, solo se abre la imagen seleccionada.
 
 El editor admite UTF-8 y UTF-16 con o sin BOM, GB18030, Big5, Shift_JIS y Windows-1252. Bloquea la escritura con pérdida. Por encima de 16 MiB, el texto es de solo lectura. La búsqueda literal cruza páginas y las expresiones regulares se limitan a cada página de 512 KiB. JSON solo cambia los espacios y saltos de línea, con hasta 1 MiB de entrada UTF-8. La vista de cambios muestra hasta 256 líneas por versión y 512 caracteres por línea. La vista hexadecimal lee 4 KiB por página.
 
@@ -66,7 +68,9 @@ Tras obtener la salida, se invoca la asociación del sistema con una URL de arch
 
 Los directorios temporales usan nombres aleatorios impredecibles de 128 bits y separan contenido y marcador de identidad. El directorio de salida solo permite acceso al usuario actual y a las entidades de sistema de confianza. En Windows se establece una DACL protegida mediante el identificador retenido únicamente en un directorio vacío creado exclusivamente para esta operación, y se comprueba de nuevo antes de escribir texto sin cifrar; no se modifican los permisos compartidos de una carpeta elegida por el usuario. POSIX usa 0700 y comprueba las ACL heredadas de macOS. Si no pueden garantizarse los permisos, se rechaza la salida; consulta la [API DACL de Win32](https://learn.microsoft.com/en-us/windows/win32/api/aclapi/nf-aclapi-setsecurityinfo).
 
-No se limpia mientras exista un bloqueo. La salida terminada se conserva al menos siete días; después, los directorios caducados y desbloqueados se limpian durante una apertura temporal posterior. La caché conserva como máximo 256 entradas y rechaza expresamente al llegar al límite; cada exploración se limita a 4 096 entradas. La limpieza valida permisos privados, marcadores y nombres y no sigue enlaces. Los cambios de una copia temporal no se guardan en el archivo comprimido.
+No se limpia mientras exista un bloqueo. La salida terminada se conserva al menos siete días; después, los directorios caducados y desbloqueados se limpian durante una apertura temporal posterior. La caché conserva como máximo 256 entradas y rechaza expresamente al llegar al límite; cada exploración se limita a 4 096 entradas. La limpieza valida permisos privados, marcadores y nombres y no sigue enlaces.
+
+Mantén abierta la pestaña original. Si la aplicación asociada modifica la copia temporal (hasta 64 MiB), puedes actualizar, ignorar o exportar. La actualización requiere confirmación y que el origen siga intacto.
 
 La limpieza se limita a la caché privada creada por la aplicación; no examina ni elimina directorios de extracción del usuario. La aceptación cubre ocultación automática al terminar, ventanas visibles ante errores, cancelación, reintentos de contraseña, nombres duplicados, Unicode y caracteres especiales, enrutamiento de tareas tras cerrar la página, seguridad del directorio temporal y política de limpieza al salir.
 

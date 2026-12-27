@@ -62,7 +62,7 @@ The `Move`, `Update` and `EditEntries` commands use the bounded task queue and v
 
 ## In-archive rename and delete
 
-The entry context menu uses the same archive-wide edit requirement as internal move and is available in regular directory views. Right-click preserves a selection containing that row or selects the clicked row alone. Rename requires exactly one entry. Delete confirms one name or the selected item count and explains recursive folder deletion. The dialog binds to its original session, query, directory and selection. A change invalidates the dialog. The worker resolves selectors again against the immutable current archive and checks that every selected root is a direct child of the named directory.
+Select search results to rename, delete, copy or save them as a new archive. Actions bind to the session, query, folder and selected entry IDs. A selected folder includes its children once. Batch renaming checks final paths for conflicts and allows name swaps. Cancellation or failed verification preserves the original.
 
 Rename accepts one safe archive name component and updates the entry and its descendants. Case and Unicode spelling changes are allowed. An exact match with another file or an explicit or implicit directory, or a name the format cannot represent, fails before publication. Delete removes all records under the selected directories and the selected files in one transaction. Deleting the last child preserves the current folder, materializing an implicit folder as an empty directory where needed. An empty root remains an archive with zero entries. An empty rewritten TAR.GZ carries a fixed GZIP comment so it can still open as TAR under a generic `.gz` name. [GZIP recognition](single-file-streams.md)
 

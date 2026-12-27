@@ -45,6 +45,14 @@ Rectangle {
     signal clearSelectionRequested
     signal detailsRequested
     signal settingsRequested
+    property int selectionCount: 0
+    property bool canEditSelection: false
+    signal editSelectionRequested(bool rename)
+    signal saveSelectionRequested()
+    property bool canCreateEntry: false
+    property string editReason: ""
+    signal createEntryRequested(bool folder)
+    signal explainEditingRequested()
     signal archiveCommentRequested
     property bool canCompare: false
     signal compareRequested(bool folder)
@@ -269,6 +277,44 @@ Rectangle {
                         commandVisible: root.canManageVolumes
                         enabled: root.canTest
                         onTriggered: root.volumesRequested()
+                    }
+                    CommandMenuItem {
+                        objectName: "toolbarRenameSelection"
+                        commandVisible: root.selectionCount > 0 && root.canEditSelection
+                        text: root.selectionCount > 1 ? qsTrId("editing.batch") : qsTrId("entry.edit.rename")
+                        onTriggered: root.editSelectionRequested(true)
+                    }
+                    CommandMenuItem {
+                        objectName: "toolbarDeleteSelection"
+                        commandVisible: root.selectionCount > 0 && root.canEditSelection
+                        text: qsTrId("entry.edit.delete")
+                        dangerous: true
+                        onTriggered: root.editSelectionRequested(false)
+                    }
+                    CommandMenuItem {
+                        objectName: "toolbarSaveSelection"
+                        commandVisible: root.selectionCount > 0 && root.canTest
+                        text: qsTrId("convert.selection")
+                        onTriggered: root.saveSelectionRequested()
+                    }
+                    CommandMenuItem {
+                        objectName: "toolbarNewFolder"
+                        text: qsTrId("editing.folder")
+                        asset: "folder"
+                        commandVisible: root.canCreateEntry
+                        onTriggered: root.createEntryRequested(true)
+                    }
+                    CommandMenuItem {
+                        objectName: "toolbarNewFile"
+                        text: qsTrId("editing.file")
+                        commandVisible: root.canCreateEntry
+                        onTriggered: root.createEntryRequested(false)
+                    }
+                    CommandMenuItem {
+                        text: qsTrId("editing.why")
+                        Accessible.description: root.editReason
+                        commandVisible: !root.canCreateEntry && root.editReason.length > 0
+                        onTriggered: root.explainEditingRequested()
                     }
                     CommandMenuItem {
                         objectName: "toolbarConvert"

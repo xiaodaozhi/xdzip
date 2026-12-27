@@ -52,9 +52,11 @@ Use owned archives with explicit empty folders, implicit parents and ordinary fi
 
 Use the same owned archive with duplicate names on the desktop and in `find`. Compare physical IDs for wildcard and extension combinations, date and byte ranges, encryption, method, warning and exclusion filters. Check directory scope, saved filters, locating the second duplicate and returning to it, including an off-screen row. Verify that extracting matches skips directory expansion and honors targets and selection. Compare in-memory and disk query pages, select all across pages, cancel and reject stale selectors. Check keyboard access, menu proportions, translations and large text.
 
+**ARCHIVE-ENTRY-EDITS**  Reopen three levels after creating folders and empty files, saving, renaming and deleting. Check same-name siblings, implicit folders, parent and child hits, swaps, conflicts, query refresh, cancellation, source changes and space limits. Test direct and replacement saves, repeated saves, ignore and export. Check menu targets, keyboard access, reasons for unavailable actions and preview alignment in both themes at 100%, 125% and 150% in Chinese and English.
+
 ## Nested archive browsing
 
-Use an owned ZIP containing a TAR directory and another ZIP. Check list and grid activation, ancestor breadcrumbs, keyboard return, search, preview and actual extracted bytes. Verify read-only entries and comments, source protection, password cancellation and retry, invalid data, depth and aggregate size limits. A failed or abandoned open must leave the parent usable without launching an external application. Check recent-file history and close the tab during a pending operation.
+Use an owned ZIP containing a TAR directory and another ZIP. Check list and grid activation, ancestor breadcrumbs, keyboard return, search, preview and actual extracted bytes. Verify read-only comments and non-editable ancestors, source protection, password cancellation and retry, invalid data, depth and aggregate size limits. A failed or abandoned open must leave the parent usable without launching an external application. Check recent-file history and close the tab during a pending operation.
 
 ## Large archive previews
 

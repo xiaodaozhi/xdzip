@@ -1,8 +1,12 @@
 #include "BrowserController.h"
+#include "NativeDialogPolicy.h"
 #include "PrivateCache.h"
 #include "xdzip-qt-bridge/src/lib.rs.h"
+#include <QFileDialog>
 #include <QFileInfo>
+#include <QFileSystemWatcher>
 #include <QStandardPaths>
+#include <QUuid>
 
 bool BrowserController::submitEntryOpen(const QString &session, const QString &entry,
                                         std::optional<EntryViewDocument::Source> view,
@@ -58,6 +62,19 @@ bool BrowserController::submitEntryOpen(const QString &session, const QString &e
         request.entryView = EntryOpen{document, document->m_source.workspace, {}};
     else if (nested)
         request.entryView = EntryOpen{{}, {}, std::move(nested)};
+    else {
+        request.externalEntry = entry;
+        QStringList trail;
+        for (const auto &parent : m_parents)
+            trail.append(parent.title);
+        trail.append(m_title);
+        for (int i : m_model.cachedRows())
+            if (m_model.rowAt(i)->id == entry) {
+                trail.append(m_model.rowAt(i)->path);
+                break;
+            }
+        request.externalLabel = trail.join(" / ");
+    }
     submitPrepared(std::move(command), std::move(request));
     return true;
 }
@@ -66,8 +83,7 @@ bool BrowserController::openEntryWithSystem(const QString &session, const QStrin
     return submitEntryOpen(session, entry, std::nullopt, identity);
 }
 bool BrowserController::canWriteEntry(const QString &session) const {
-    return m_ready && m_updateAllowed && !m_browsingDetached && !m_busy && !m_closing &&
-           !archiveMutationPending() && session == m_session;
+    return canEditEntries() && session == m_session;
 }
 QList<EntryViewDocument *> BrowserController::entryDocuments() const {
     return findChildren<EntryViewDocument *>(Qt::FindDirectChildrenOnly);
@@ -118,6 +134,15 @@ bool BrowserController::writeEntryDocument(EntryViewDocument *document, const QS
 void BrowserController::trackEntryTask(quint64 task) {
     if (m_tasks.value(task).value("terminal").toBool())
         return;
+    if (!m_result.externalEntry.isEmpty() && !m_externalReads.contains(task)) {
+        ExternalCopy copy;
+        copy.session = QString::number(m_result.taskSession);
+        copy.entry = m_result.externalEntry;
+        copy.label = m_result.externalLabel;
+        m_externalReads.insert(task, copy);
+    }
+    if (!m_result.externalWrite.isEmpty())
+        m_externalWrites.insert(task, m_result.externalWrite);
     if (m_result.entryView && !m_entryReadTasks.contains(task)) {
         m_entryReadTasks.insert(task, *m_result.entryView);
         if (!m_result.entryView->document && !m_result.entryView->nested)
@@ -228,6 +253,9 @@ bool BrowserController::finishEntryOpen(quint64 task, const QString &path, QStri
 }
 void BrowserController::finishEntryTask(quint64 task, bool succeeded, const QString &error,
                                         quint64 replacement, const QString &identity) {
+    m_externalReads.remove(task);
+    if (m_externalWrites.contains(task))
+        externalFinished(m_externalWrites.take(task), succeeded, replacement, identity);
     const auto open = m_entryReadTasks.take(task);
     if (open.nested && m_session == open.nested->parentSession && !succeeded) {
         m_tasks[task].remove("openPath");
@@ -240,5 +268,156 @@ void BrowserController::finishEntryTask(quint64 task, bool succeeded, const QStr
         open.document->failLoading(error.isEmpty() ? qtTrId("entryView.readFailed") : error);
     const auto [document, save] = m_entryWriteTasks.take(task);
     if (document)
-        document->taskFinished(save, succeeded, error, replacement, identity);
+        document->taskFinished(save, succeeded, error, m_parents.isEmpty() ? replacement : 0,
+                               identity);
+}
+
+static QString externalFingerprint(const QString &path) {
+    const auto encoded = path.toUtf8();
+    const auto digest =
+        xdzip::reader::external_digest(rust::Str(encoded.constData(), encoded.size()));
+    return QString::fromLatin1(digest.data(), qsizetype(digest.size()));
+}
+void BrowserController::watchExternal(quint64 task, const QString &path, const QStringList &paths,
+                                      const QStringList &identities) {
+    if (!m_externalReads.contains(task))
+        return;
+    auto copy = m_externalReads.take(task);
+    copy.path = path;
+    copy.paths = paths;
+    copy.identities = identities;
+    copy.saved = externalFingerprint(path);
+    if (copy.saved.isEmpty() || paths.isEmpty() || paths.size() != identities.size())
+        return;
+    auto *timer = new QTimer(this);
+    copy.debounce = timer;
+    timer->setSingleShot(true);
+    timer->setInterval(550);
+    auto *watcher = new QFileSystemWatcher(timer);
+    // Many editors replace the directory entry, invalidating a file-only watch.
+    watcher->addPath(QFileInfo(path).absolutePath());
+    watcher->addPath(path);
+    auto schedule = [timer] { timer->start(); };
+    connect(watcher, &QFileSystemWatcher::fileChanged, timer, schedule);
+    connect(watcher, &QFileSystemWatcher::directoryChanged, timer, schedule);
+    connect(timer, &QTimer::timeout, this, [this, path, watcher] {
+        auto it = m_externalCopies.find(path);
+        if (it == m_externalCopies.end() || it->writing || m_closing)
+            return;
+        const auto hash = externalFingerprint(path);
+        if (hash.isEmpty()) {
+            if (!it->token.isEmpty()) {
+                it->token.clear();
+                it->current.clear();
+                emit externalChangeChanged();
+            }
+            return;
+        }
+        if (!watcher->files().contains(path))
+            watcher->addPath(path);
+        if (hash == it->current)
+            return;
+        it->current = hash;
+        it->token =
+            hash == it->saved ? QString{} : QUuid::createUuid().toString(QUuid::WithoutBraces);
+        emit externalChangeChanged();
+    });
+    m_externalCopies.insert(path, copy);
+}
+QVariantMap BrowserController::externalChange() const {
+    for (const auto &copy : m_externalCopies) {
+        if (!copy.token.isEmpty() && !copy.writing)
+            return {{"token", copy.token},
+                    {"external", true},
+                    {"name", copy.label},
+                    {"session", copy.session},
+                    {"path", copy.path}};
+    }
+    return {};
+}
+bool BrowserController::resolveExternal(const QString &token, int action, QWindow *owner) {
+    if (token.isEmpty() || action < 0 || action > 2)
+        return false;
+    auto it = std::find_if(m_externalCopies.begin(), m_externalCopies.end(),
+                           [&](const ExternalCopy &copy) { return copy.token == token; });
+    if (it == m_externalCopies.end() || it->writing)
+        return false;
+    const auto copy = it.value();
+    if (action == 0) {
+        it->saved = copy.current;
+        it->token.clear();
+        emit externalChangeChanged();
+        return true;
+    }
+    if (m_busy || m_closing || archiveMutationPending())
+        return false;
+    xdzip::reader::Command command{};
+    command.session = copy.session.toULongLong();
+    Result request;
+    request.taskSession = command.session;
+    request.externalWrite = copy.path;
+    if (action == 1) {
+        if (!canWriteEntry(copy.session))
+            return false;
+        command.kind = xdzip::reader::CommandKind::ReplaceEntryText;
+        command.offset = copy.entry.toULongLong();
+        command.path = copy.path.toStdString();
+        command.target_identity = copy.identities.first().toStdString();
+        command.all = true;
+        command.text = copy.current.toStdString();
+        request.kind = RequestKind::ArchiveEdit;
+        request.entrySave = true;
+        m_updateLocation = m_location;
+        m_updateSort = m_sort;
+    } else {
+        QFileDialog dialog;
+        dialog.setAcceptMode(QFileDialog::AcceptSave);
+        dialog.setFileMode(QFileDialog::AnyFile);
+        dialog.setWindowTitle(qtTrId("entryView.export"));
+        dialog.selectFile(QFileInfo(copy.path).fileName());
+        if (!execOwnedFileDialog(dialog, owner) || dialog.selectedFiles().isEmpty() || m_busy ||
+            m_closing)
+            return false;
+        command.kind = xdzip::reader::CommandKind::ExportEntryContent;
+        command.path = dialog.selectedFiles().first().toStdString();
+        command.inputs.push_back(copy.path.toStdString());
+        command.inputs.push_back(copy.path.toStdString());
+        for (const auto &path : copy.paths)
+            command.inputs.push_back(path.toStdString());
+        for (const auto &id : copy.identities)
+            command.selectors.push_back(id.toStdString());
+        command.conflict = 3;
+        request.kind = RequestKind::EntryExport;
+    }
+    it = m_externalCopies.find(copy.path);
+    if (it == m_externalCopies.end() || it->token != token || it->writing ||
+        externalFingerprint(copy.path) != copy.current)
+        return false;
+    it->writing = true;
+    it->submitted = copy.current;
+    it->token.clear();
+    m_extractionIntent = {{"archive", m_title}};
+    submitPrepared(std::move(command), std::move(request));
+    emit externalChangeChanged();
+    return true;
+}
+void BrowserController::externalFinished(const QString &path, bool success, quint64 replacement,
+                                         const QString &identity) {
+    auto it = m_externalCopies.find(path);
+    if (it == m_externalCopies.end())
+        return;
+    it->writing = false;
+    if (success) {
+        it->saved = it->submitted;
+        if (replacement && !identity.isEmpty() && m_parents.isEmpty()) {
+            it->entry = QString::number(replacement);
+            it->identities[0] = identity;
+            it->session.clear();
+        }
+    } else {
+        it->token = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    }
+    if (it->debounce)
+        it->debounce->start();
+    emit externalChangeChanged();
 }

@@ -398,7 +398,6 @@ OperationWindow {
             id: footer
             objectName: "updateFooter"
             Layout.fillWidth: true
-            contentInset: Theme.operationCreateContentInset
             OperationFooterButton { objectName: "updateCancel"; text: qsTrId("update.cancel"); onClicked: root.close() }
             OperationFooterButton {
                 objectName: "startUpdate"

@@ -41,7 +41,7 @@ A criação e a inclusão ignoram arquivos `.DS_Store` e pastas `__MACOSX` e `_M
 
 Em uma pasta comum de um arquivo compactado editável, clique com o botão direito em um arquivo ou pasta na lista ou grade. Se o item já estiver selecionado, a seleção atual será mantida. Caso contrário, apenas o item clicado será selecionado.
 
-- **Renomear** está disponível para um único item. Digite o novo nome na mesma pasta. Ao renomear uma pasta, todos os caminhos abaixo dela são atualizados. Se o nome já estiver em uso, escolha outro.
+- Clique com o botão direito em um espaço vazio para criar uma pasta ou um arquivo de texto vazio. Selecione vários itens para visualizar substituições simples ou por expressão regular, prefixos e sufixos, numeração na ordem exibida ou conversão entre maiúsculas e minúsculas. Renomear uma pasta atualiza todos os caminhos nela.
 - **Excluir** aceita um ou mais itens selecionados. Confira o nome ou a quantidade antes de confirmar. Ao excluir uma pasta, todo o conteúdo dela também é excluído. Se você excluir todos os itens da raiz, o arquivo compactado continuará disponível, vazio. Use uma extensão TAR composta, como `.tar.xz`, se o arquivo vazio for interpretado como fluxo compactado independente.
 
-Para editar um item encontrado na busca, abra primeiro a pasta que o contém. [Regras de alteração de arquivos compactados](../engineering/archive-transfers.md)
+Você pode renomear, excluir, copiar ou salvar os resultados selecionados com outro nome. [Regras de alteração de arquivos compactados](../engineering/archive-transfers.md)

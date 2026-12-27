@@ -748,7 +748,7 @@ class BrowserTest : public BrowserRequestTests {
         QTRY_VERIFY(!reader->busy());
         reader->openContextEntry(session, entry, BrowserController::UseBuiltIn);
         QTRY_VERIFY(!reader->busy() && reader->formatLabel() == "TAR");
-        QVERIFY(!reader->canUpdateArchive());
+        QVERIFY(reader->canUpdateArchive());
         QCOMPARE(appPaths.size(), 1);
         QCOMPARE(systemPaths.size(), 2);
     }
@@ -922,7 +922,7 @@ class BrowserTest : public BrowserRequestTests {
                      qPrintable(reader.toolbarError()));
         QCOMPARE(reader.parentBreadcrumbs().size(), 2);
         const auto middle = reader.sessionId();
-        QVERIFY(!reader.canUpdateArchive());
+        QVERIFY(reader.canUpdateArchive());
         reader.enterDirectory(row("docs"));
         QTRY_VERIFY(!reader.busy() && row("inside.ZIP") >= 0);
         const auto docs = reader.directoryId();
@@ -936,7 +936,7 @@ class BrowserTest : public BrowserRequestTests {
         QCOMPARE(reader.sourcePath(), path);
         QVERIFY(reader.archiveStatistics() != outerStatistics);
         QVERIFY(recentOpens.isEmpty() && recentFolders.isEmpty());
-        QVERIFY(!reader.canUpdateArchive());
+        QVERIFY(reader.canUpdateArchive());
         QVERIFY(!reader.filenameEncodingSupported());
         reader.search("note");
         QTRY_VERIFY(!reader.busy() && reader.entries()->rowCount() == 1);
@@ -967,7 +967,7 @@ class BrowserTest : public BrowserRequestTests {
         reader.navigateUp();
         QTRY_VERIFY(!reader.busy() && reader.sessionId() == middle);
         QCOMPARE(reader.directoryId(), docs);
-        QVERIFY(!reader.canUpdateArchive());
+        QVERIFY(reader.canUpdateArchive());
         reader.navigateDirectory(reader.parentBreadcrumbs().last().toMap().value("id").toString());
         QTRY_VERIFY(!reader.busy() && reader.sessionId() == outer);
         QCOMPARE(reader.directoryId(), folder);
@@ -22488,9 +22488,9 @@ QtObject {
             QTRY_VERIFY(menu->property("opened").toBool());
             // Popup placement is finalized during Qt Quick polish. Hit-test
             // the displayed menu, including its clipped scroll viewport.
-            QSignalSpy frame(window, &QQuickWindow::frameSwapped);
-            window->requestUpdate();
-            QVERIFY(!frame.isEmpty() || frame.wait(5000));
+            // The software renderer can elide a swap for an identical reopened menu.
+            // A synchronous grab still polishes the real popup before hit-testing.
+            QVERIFY(!window->grabWindow().isNull());
             const QRectF client(QPointF(), QSizeF(window->size()));
             const auto viewport = menuViewport->mapRectToScene(menuViewport->boundingRect());
             const auto itemCenter = [&] {
@@ -22543,6 +22543,30 @@ QtObject {
         const QString folder = QStringLiteral("01 照片");
         const int fileRow = rowFor(oldName), directoryRow = rowFor(folder);
         QVERIFY(fileRow >= 0 && directoryRow >= 0);
+        QString externalPath;
+        controller->m_temporaryCacheOverride = fixture.filePath("cache");
+        controller->m_fileOpener = [&](const QUrl &url) {
+            externalPath = url.toLocalFile();
+            return true;
+        };
+        controller->openContextEntry(controller->sessionId(),
+                                     controller->m_model.rowAt(fileRow)->id,
+                                     BrowserController::UseAssociation);
+        QTRY_VERIFY(!externalPath.isEmpty() && !controller->busy());
+        QFile changed(externalPath);
+        QVERIFY(changed.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        QCOMPARE(changed.write("new content"), 11);
+        changed.close();
+        QTRY_VERIFY(dialog->isVisible() && dialog->property("external").toBool());
+        const auto capture = qEnvironmentVariable("XDZIP_ENTRY_EDIT_AUDIT");
+        if (!capture.isEmpty())
+            QVERIFY(visual_audit::save(dialog, capture,
+                                       "external-" + QString::fromLatin1(QTest::currentDataTag())));
+        auto *ignore = findVisual(dialog->contentItem(), "archiveEntryEditCancel");
+        QVERIFY(ignore);
+        click(ignore);
+        QTRY_VERIFY(!dialog->isVisible() && controller->externalChange().isEmpty());
+        QCOMPARE(readBytes(), original);
         controller->selectOnlyRow(directoryRow);
         controller->selectRow(fileRow);
         QQuickItem *cell = nullptr;
@@ -22550,7 +22574,7 @@ QtObject {
         click(cell, Qt::RightButton);
         QTRY_VERIFY(menu->property("visible").toBool());
         QCOMPARE(controller->selectedCount(), 2);
-        QVERIFY(rename->isVisible() && !rename->isEnabled());
+        QVERIFY(rename->isVisible() && rename->isEnabled());
         QVERIFY(remove->isVisible() && remove->isEnabled());
         auto *label = findVisual(remove, "contextDeleteEntriesLabel");
         auto *fileLabel = findVisual(cell, QString("entryName-%1").arg(fileRow));
@@ -22567,6 +22591,22 @@ QtObject {
             QVERIFY(QDir().mkpath(audit));
             QVERIFY(visual_audit::save(window, audit, "entry-menu-" + tag));
         }
+        clickMenu(rename);
+        QTRY_VERIFY(dialog->isVisible() && dialog->property("batch").toBool());
+        auto *pattern = findVisual(dialog->contentItem(), "batchRenamePattern");
+        auto *replace = findVisual(dialog->contentItem(), "batchRenameReplacement");
+        auto *apply = findVisual(dialog->contentItem(), "archiveEntryEditConfirm");
+        QVERIFY(pattern && replace && apply);
+        pattern->setProperty("text", "txt");
+        replace->setProperty("text", "md");
+        QTRY_VERIFY(apply->isEnabled());
+        if (!audit.isEmpty())
+            QVERIFY(visual_audit::save(dialog, audit, "entry-batch-" + tag));
+        dialog->close();
+        QTRY_VERIFY(!dialog->isVisible());
+        QCOMPARE(readBytes(), original);
+        click(cell, Qt::RightButton);
+        QTRY_VERIFY(menu->property("visible").toBool());
         clickMenu(remove);
         QTRY_VERIFY(dialog->isVisible());
         auto *cancel = findVisual(dialog->contentItem(), "archiveEntryEditCancel");
@@ -22626,8 +22666,11 @@ QtObject {
                                  10000);
         QCOMPARE(rowFor(oldName), -1);
         QCOMPARE(controller->selectedCount(), 0);
-        QVERIFY(controller->tasks().last().toMap().value("kind") == "rename");
-        QCOMPARE(controller->tasks().last().toMap().value("status").toString(), "succeeded");
+        const auto afterRename = controller->tasks();
+        QVERIFY(std::any_of(afterRename.cbegin(), afterRename.cend(), [](const QVariant &value) {
+            const auto snapshot = value.toMap();
+            return snapshot.value("kind") == "rename" && snapshot.value("status") == "succeeded";
+        }));
         task->close();
 
         QVERIFY(window->setProperty("viewMode", "grid"));
@@ -22637,7 +22680,7 @@ QtObject {
         QTRY_VERIFY((cell = rowItem(renamed, true)));
         click(cell, Qt::RightButton);
         QTRY_VERIFY(menu->property("visible").toBool());
-        QVERIFY(remove->isEnabled() && !rename->isEnabled());
+        QVERIFY(remove->isEnabled() && rename->isEnabled());
         clickMenu(remove);
         QTRY_VERIFY(dialog->isVisible());
         confirm = findVisual(dialog->contentItem(), "archiveEntryEditConfirm");
@@ -22661,7 +22704,7 @@ QtObject {
         QTRY_VERIFY((cell = rowItem(0, true)));
         click(cell, Qt::RightButton);
         QTRY_VERIFY(menu->property("visible").toBool());
-        QVERIFY(!rename->isVisible() && !remove->isVisible());
+        QVERIFY(rename->isVisible() && remove->isVisible());
         QVERIFY(QMetaObject::invokeMethod(menu, "close"));
         QTRY_VERIFY(!menu->property("visible").toBool());
         controller->openPath(QStringLiteral(XDZIP_READONLY_FIXTURES "/named.cab"));
@@ -22670,8 +22713,18 @@ QtObject {
         click(cell, Qt::RightButton);
         QTRY_VERIFY(menu->property("visible").toBool());
         QVERIFY(!rename->isVisible() && !remove->isVisible());
-        QVERIFY(QMetaObject::invokeMethod(menu, "close"));
-        QTRY_VERIFY(!menu->property("visible").toBool());
+        auto *why = window->findChild<QQuickItem *>("contextEditReason");
+        QVERIFY(why && why->isVisible() && why->isEnabled());
+        auto *accessible = QAccessible::queryAccessibleInterface(why);
+        QVERIFY(accessible && accessible->actionInterface());
+        QVERIFY(!accessible->text(QAccessible::Description).isEmpty());
+        accessible->actionInterface()->doAction(QAccessibleActionInterface::pressAction());
+        QTRY_VERIFY(dialog->isVisible() && dialog->property("explanation").toBool());
+        QCOMPARE(dialog->property("message").toString(), controller->editReason());
+        if (!audit.isEmpty())
+            QVERIFY(visual_audit::save(dialog, audit, "entry-reason-" + tag));
+        pressDialogKey(Qt::Key_Escape);
+        QTRY_VERIFY(!dialog->isVisible());
     }
     void extendedArchiveFormatsExposeRealRenameMenu_data() {
         QTest::addColumn<QString>("fixture");

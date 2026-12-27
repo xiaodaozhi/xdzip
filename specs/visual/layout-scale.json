@@ -208,7 +208,11 @@
     "density": 1,
     "oversized_source_density": {},
     "footer": {
-      "fontSize": 13
+      "fontSize": 13,
+      "contentInset": 18,
+      "verticalInset": 10,
+      "buttonGap": 10,
+      "separatorHeight": 1
     },
     "support": {
       "fontSize": 12,
@@ -248,7 +252,7 @@
       "extractScopeBottomInset": 7,
       "progressContentInset": 25,
       "headerHeight": 108,
-      "footerHeight": 64,
+      "footerHeight": 52,
       "progressBodyLineHeight": 22.5,
       "pathRowHeight": 46,
       "pathFontSize": 18,

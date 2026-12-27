@@ -17,8 +17,7 @@ Rectangle {
     property bool reviewAddition: false
     signal reviewRequested(var paths)
     readonly property var inputPaths: inputs.map(item => item.path)
-    readonly property real rowHeight: Math.max(Theme.operationCreateInputRowHeight,
-        Theme.operationCreateBodySize * Theme.operationAddingRowLineFactor + Theme.operationAddingRowVerticalInset)
+    readonly property real rowHeight: Theme.operationInputRowHeight
     function baseName(path: string): string {
         return path.replace(/\\/g, "/").split("/").pop();
     }

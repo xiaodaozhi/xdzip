@@ -41,7 +41,7 @@ Al crear y añadir se omiten los archivos `.DS_Store` y los directorios `__MACOS
 
 En una carpeta normal de un archivo comprimido editable, haz clic con el botón derecho en un archivo o carpeta de la lista o cuadrícula. Si el elemento ya estaba seleccionado, se conserva la selección. Si no lo estaba, solo se selecciona ese elemento.
 
-- **Cambiar nombre** está disponible para un solo elemento. Escribe el nombre nuevo en la misma carpeta. Al cambiar el nombre de una carpeta, se actualizan todas las rutas de su contenido. Si ya existe el nombre de destino, elige otro.
+- Haz clic derecho en un espacio vacío para crear una carpeta o un archivo de texto vacío. Selecciona varios elementos para previsualizar sustituciones literales o con expresiones regulares, prefijos y sufijos, numeración en el orden visible o cambios de mayúsculas y minúsculas. Renombrar una carpeta actualiza todas las rutas que contiene.
 - **Eliminar** admite uno o más elementos seleccionados. Antes de confirmar, comprueba el nombre o el número de elementos. Al eliminar una carpeta, también se elimina todo su contenido. Si eliminas todos los elementos de la raíz, el archivo comprimido sigue disponible como archivo vacío. Si el archivo vacío se abriría como un flujo comprimido independiente, usa una extensión TAR compuesta como `.tar.xz`.
 
-Para editar un resultado de la búsqueda, abre primero la carpeta que lo contiene. [Reglas de modificación de archivos comprimidos](../engineering/archive-transfers.md)
+Puedes renombrar, eliminar, copiar o guardar como otro archivo los resultados seleccionados. [Reglas de modificación de archivos comprimidos](../engineering/archive-transfers.md)

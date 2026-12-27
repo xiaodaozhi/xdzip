@@ -175,7 +175,7 @@ OperationWindow {
                     ColumnLayout {
                         visible: root.shellMode
                         Layout.fillWidth: true
-                        Text { Layout.fillWidth: true; text: qsTrId("shell.selection").arg(root.shellArchiveCount); font.family: Theme.userDataFontFamily; wrapMode: Text.Wrap; color: Theme.text; font.pixelSize: Theme.operationFooterFontSize }
+                        Text { Layout.fillWidth: true; text: qsTrId("shell.selection").arg(root.shellArchiveCount); font.family: Theme.userDataFontFamily; wrapMode: Text.Wrap; color: Theme.text; font.pixelSize: Theme.operationCreateBodySize }
                         OperationSelect {
                             objectName: "extractShellLayout"
                             density: root.density
@@ -353,7 +353,6 @@ OperationWindow {
         OperationFooter {
             id: footer
             Layout.fillWidth: true
-            contentInset: root.unit(24); verticalInset: root.unit(13); minimumFooterHeight: root.unit(67)
             OperationFooterButton {
                 objectName: "previewExtract"
                 visible: !root.shellMode

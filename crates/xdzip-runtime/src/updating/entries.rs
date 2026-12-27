@@ -6,6 +6,17 @@ use super::*;
 pub enum EntryEdit {
     /// Rename one file or directory using an archive member name.
     Rename(String),
+    /// New leaf names paired with explicit entry IDs in visual order.
+    Batch(Vec<String>),
+    /// Delete explicit search hits across directories.
+    SearchDelete,
+    /// Create an empty file or directory.
+    Create {
+        /// Single leaf name.
+        name: String,
+        /// True for a directory.
+        directory: bool,
+    },
     /// Delete selected entries, including descendants of selected directories.
     Delete,
 }
@@ -29,12 +40,14 @@ impl EntryEditOptions {
             + self.directory.capacity()
             + match &self.action {
                 EntryEdit::Rename(name) => name.capacity(),
-                EntryEdit::Delete => 0,
+                EntryEdit::Batch(names) => names.iter().map(|n| n.capacity() + 24).sum(),
+                EntryEdit::Create { name, .. } => name.capacity(),
+                EntryEdit::Delete | EntryEdit::SearchDelete => 0,
             }
     }
 
     pub(crate) fn bounded(&self) -> bool {
-        !self.selected.is_empty()
+        (!self.selected.is_empty() || matches!(self.action, EntryEdit::Create { .. }))
             && self.selected.len() <= xdzip_codec_api::MAX_ENTRIES
             && self.directory.len() <= 21
             && self
@@ -43,6 +56,11 @@ impl EntryEditOptions {
                 .all(|id| !id.is_empty() && id.len() <= if id.starts_with('q') { 96 } else { 21 })
             && self.bytes() <= 4 * 1024 * 1024
             && match &self.action {
+                EntryEdit::Batch(names) => {
+                    names.len() == self.selected.len() && names.iter().all(|n| n.len() <= 255)
+                }
+                EntryEdit::SearchDelete => true,
+                EntryEdit::Create { name, .. } => self.selected.is_empty() && name.len() <= 255,
                 EntryEdit::Rename(name) => self.selected.len() == 1 && name.len() <= 255,
                 EntryEdit::Delete => true,
             }
@@ -99,8 +117,8 @@ impl Selection {
 
 pub(super) struct Edit {
     selection: Selection,
-    // Full archive-relative destination for a rename, already validated on admission.
-    destination: Option<String>,
+    destinations: BTreeMap<String, String>,
+    create: Option<(String, bool)>,
 }
 
 impl Archive {
@@ -109,6 +127,15 @@ impl Archive {
         selected: &[String],
         source: &str,
         cancel: &Cancellation,
+    ) -> Result<BTreeMap<&'a str, bool>, &'static str> {
+        self.edit_roots(selected, source, cancel, false)
+    }
+    fn edit_roots<'a>(
+        &'a self,
+        selected: &[String],
+        source: &str,
+        cancel: &Cancellation,
+        recursive: bool,
     ) -> Result<BTreeMap<&'a str, bool>, &'static str> {
         let mut roots = BTreeMap::new();
         let mut bytes = 0usize;
@@ -134,7 +161,7 @@ impl Archive {
                 .trim_end_matches('/');
             archive_components(name.as_bytes(), false).ok_or("unsafe_name")?;
             name.strip_prefix(source)
-                .filter(|n| !n.is_empty() && !n.contains('/'))
+                .filter(|n| !n.is_empty() && (recursive || !n.contains('/')))
                 .ok_or("invalid_selection")?;
             if let std::collections::btree_map::Entry::Vacant(entry) = roots.entry(name) {
                 bytes += name.len();
@@ -163,30 +190,79 @@ impl Archive {
                 .map_err(|_| "invalid_selection")?,
         )
         .map_err(|_| "unsafe_name")?;
-        self.validate_directory_selectors(&options.selected, &options.directory)?;
-        let selected = self.resolve_query_selectors(&options.selected, cancel)?;
-        let roots = self.selection_roots(&selected, source, cancel)?;
-        if roots.is_empty() {
-            return Err("invalid_selection");
-        }
-        let destination = match options.action {
-            EntryEdit::Rename(name) => {
-                if selected.len() != 1 || roots.len() != 1 {
-                    return Err("invalid_selection");
-                }
-                let full = format!("{source}{name}");
-                if !valid_entry_name(&name) || archive_components(full.as_bytes(), false).is_none()
+        let recursive = matches!(
+            options.action,
+            EntryEdit::Batch(_) | EntryEdit::SearchDelete
+        );
+        let selected = if recursive {
+            if options.selected.iter().any(|id| id.starts_with('q')) {
+                return Err("invalid_selection");
+            }
+            options.selected
+        } else {
+            self.validate_directory_selectors(&options.selected, &options.directory)?;
+            self.resolve_query_selectors(&options.selected, cancel)?
+        };
+        let roots = self.edit_roots(&selected, source, cancel, recursive)?;
+        let mut destinations = BTreeMap::new();
+        let mut create = None;
+        match options.action {
+            EntryEdit::Create { name, directory } => {
+                let path = format!("{source}{name}");
+                if !valid_entry_name(&name) || archive_components(path.as_bytes(), false).is_none()
                 {
                     return Err("entry_name_invalid");
                 }
-                if roots.contains_key(full.as_str()) {
+                create = Some((path, directory));
+            }
+            EntryEdit::Delete | EntryEdit::SearchDelete => {
+                if roots.is_empty() {
+                    return Err("invalid_selection");
+                }
+            }
+            action => {
+                let names = match action {
+                    EntryEdit::Rename(name) => vec![name],
+                    EntryEdit::Batch(names) => names,
+                    _ => unreachable!(),
+                };
+                if selected.len() != roots.len() || names.len() != selected.len() {
+                    return Err("invalid_selection");
+                }
+                let mut targets = std::collections::BTreeSet::new();
+                for (id, name) in selected.iter().zip(names) {
+                    let row =
+                        self.edit_roots(std::slice::from_ref(id), source, cancel, recursive)?;
+                    let path = *row.keys().next().ok_or("invalid_selection")?;
+                    if path
+                        .match_indices('/')
+                        .any(|(i, _)| roots.contains_key(&path[..i]))
+                    {
+                        return Err("invalid_selection");
+                    }
+                    let prefix = path
+                        .rsplit_once('/')
+                        .map_or("", |(dir, _)| &path[..=dir.len()]);
+                    let target = format!("{prefix}{name}");
+                    if !valid_entry_name(&name)
+                        || archive_components(target.as_bytes(), false).is_none()
+                    {
+                        return Err("entry_name_invalid");
+                    }
+                    if !targets.insert(target.clone()) {
+                        return Err("entry_name_exists");
+                    }
+                    if path != target {
+                        destinations.insert(path.to_owned(), target);
+                    }
+                }
+                if destinations.is_empty() {
                     return Err("entry_name_unchanged");
                 }
-                Some(full)
             }
-            EntryEdit::Delete => None,
-        };
+        }
         Ok(Job {
+            parent: None,
             source: self.source.fork().map_err(|_| "source_changed")?,
             rows: Arc::clone(&self.rows),
             format: self.format,
@@ -206,18 +282,27 @@ impl Archive {
                         .collect(),
                     source_prefix: source.to_owned(),
                 },
-                destination,
+                destinations,
+                create,
             }),
         })
     }
 }
 impl Edit {
     pub(super) fn bytes(&self) -> usize {
-        self.selection.bytes() + self.destination.as_ref().map_or(0, String::capacity)
+        self.selection.bytes()
+            + self
+                .destinations
+                .iter()
+                .map(|(a, b)| a.capacity() + b.capacity() + 64)
+                .sum::<usize>()
+            + self.create.as_ref().map_or(0, |v| v.0.capacity())
     }
 
     pub(super) fn kind(&self) -> TaskKind {
-        if self.destination.is_some() {
+        if self.create.is_some() {
+            TaskKind::Update
+        } else if !self.destinations.is_empty() {
             TaskKind::Rename
         } else {
             TaskKind::Delete
@@ -229,12 +314,25 @@ impl Edit {
         planner: &mut Planner<'_>,
         additions: &mut Additions<'_>,
     ) -> Result<(), &'static str> {
-        if self
-            .destination
-            .as_ref()
-            .is_some_and(|name| planner.names.contains_key(name))
-        {
-            return Err("entry_name_exists");
+        if let Some((name, directory)) = &self.create {
+            if planner.names.contains_key(name) {
+                return Err("entry_name_exists");
+            }
+            additions.entries.push(EncodeEntry {
+                name: name.clone(),
+                directory: *directory,
+                size: 0,
+                modified_unix: 0,
+            });
+            if !directory {
+                additions.content = Some(&[]);
+            }
+            return Ok(());
+        }
+        for name in self.destinations.values() {
+            if planner.names.contains_key(name) && !self.destinations.contains_key(name) {
+                return Err("entry_name_exists");
+            }
         }
         for (index, row) in planner.rows.iter().enumerate() {
             planner.control.cancel.check().map_err(|_| "cancelled")?;
@@ -244,7 +342,7 @@ impl Edit {
             let Some(root) = self.selection.root_for(name) else {
                 continue;
             };
-            if let Some(destination) = &self.destination {
+            if let Some(destination) = self.destinations.get(root) {
                 let path = format!("{destination}{}", &name[root.len()..]);
                 archive_components(path.as_bytes(), false).ok_or("entry_name_invalid")?;
                 planner.renames[index] = Some(if row.directory {
@@ -252,11 +350,11 @@ impl Edit {
                 } else {
                     path
                 });
-            } else {
+            } else if self.destinations.is_empty() {
                 planner.keep[index] = false;
             }
         }
-        if self.destination.is_none() {
+        if self.destinations.is_empty() {
             self.selection.preserve_source_directory(planner, additions);
         }
         Ok(())

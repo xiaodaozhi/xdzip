@@ -439,6 +439,7 @@ BrowserController::~BrowserController() {
 static QString archiveEditOperation(xdzip::reader::CommandKind kind) {
     using xdzip::reader::CommandKind;
     switch (kind) {
+    case CommandKind::CreateEntry:
     case CommandKind::Update:
         return QStringLiteral("add");
     case CommandKind::CopyEntries:
@@ -1073,9 +1074,14 @@ void BrowserController::activateEntry(const BrowserRow &item, EntryOpenMode mode
                 return;
             }
             m_toolbarError.clear();
-            submitEntryOpen(
-                m_session, item.id, std::nullopt, {},
-                NestedFile{m_session, item.path.section('/', -1), {}, m_pageQuery, size});
+            submitEntryOpen(m_session, item.id, std::nullopt, {},
+                            NestedFile{m_session,
+                                       item.path.section('/', -1),
+                                       {},
+                                       m_pageQuery,
+                                       size,
+                                       false,
+                                       item.id.toULongLong()});
             return;
         }
         auto view = std::optional<EntryViewDocument::Source>{};
@@ -1137,6 +1143,7 @@ void BrowserController::openNestedFile(const QString &password) {
     command.kind = password.isNull() ? xdzip::reader::CommandKind::OpenNested
                                      : xdzip::reader::CommandKind::OpenNestedWithPassword;
     command.session = m_session.toULongLong();
+    command.offset = m_nestedFile->entry;
     command.path = m_nestedFile->path.toStdString();
     if (!password.isNull()) {
         auto bytes = password.toUtf8();
@@ -2749,6 +2756,7 @@ BrowserController::RequestKind BrowserController::requestKind(xdzip::reader::Com
     case CommandKind::Convert:
     case CommandKind::Create:
         return RequestKind::Creation;
+    case CommandKind::CreateEntry:
     case CommandKind::Update:
     case CommandKind::CopyEntries:
     case CommandKind::Move:
@@ -3111,6 +3119,11 @@ QVariantMap BrowserController::projectTaskSnapshot(const xdzip::reader::TaskSnap
         {"existingBytes", QString::number(t.existing_bytes)},
         {"incomingBytes", QString::number(t.incoming_bytes)},
         {"overwriteAllowed", t.overwrite_allowed}};
+    if (status == "failed" && isArchiveEditTask(eventText(t.kind)) && !m_parents.isEmpty() &&
+        QString::number(t.session) == m_session) {
+        value["error"] = eventText(t.current) + "  " + value.value("error").toString() + " " +
+                         qtTrId("editing.alternative");
+    }
     const auto incoming = t.incoming_modified_dos;
     const QDate date(1980 + (incoming >> 25), (incoming >> 21) & 15, (incoming >> 16) & 31);
     const QTime time((incoming >> 11) & 31, (incoming >> 5) & 63, (incoming & 31) * 2);
@@ -3173,6 +3186,7 @@ void BrowserController::receiveTaskUpdate(const xdzip::reader::Event &event) {
             paths.append(eventText(path));
         for (const auto &identity : t.open_identities)
             identities.append(eventText(identity));
+        watchExternal(t.id, eventText(t.open_path), paths, identities);
         if (!finishEntryOpen(t.id, eventText(t.open_path), std::move(paths), std::move(identities)))
             openTemporaryOutput(t.id);
     }
@@ -3186,8 +3200,15 @@ void BrowserController::receiveTaskUpdate(const xdzip::reader::Event &event) {
         m_archiveOperation.clear();
         emit changed();
     }
-    if (isArchiveEditTask(kind) && terminal && (kind != "replace-text" || status == "succeeded") &&
-        !m_tasks.value(t.id).value("updateRefreshed").toBool()) {
+    if (isArchiveEditTask(kind) && terminal && status != "succeeded" && !m_parents.isEmpty() &&
+        m_session == QString::number(t.session)) {
+        // No outer commit took place. Keep the current selection available for export.
+        m_updateActive = false;
+        m_archiveOperation.clear();
+        emit changed();
+    } else if (isArchiveEditTask(kind) && terminal &&
+               (kind != "replace-text" || status == "succeeded") &&
+               !m_tasks.value(t.id).value("updateRefreshed").toBool()) {
         m_tasks[t.id].insert("updateRefreshed", true);
         const auto session = QString::number(t.session), source = eventText(t.source);
         if (session == m_session)
@@ -3697,6 +3718,16 @@ void BrowserController::finishRequest(const xdzip::reader::Event &event) {
         if (m_result.entryView && m_result.entryView->document && taskId.isEmpty() &&
             !m_result.observedTask)
             m_result.entryView->document->failLoading(m_message);
+        if (updating && !m_result.error.isEmpty() && !m_parents.isEmpty()) {
+            QStringList trail;
+            for (const auto &level : m_parents)
+                trail.append(level.title);
+            trail.append(m_title);
+            m_message = trail.join(" / ") + "  " + m_message + " " + qtTrId("editing.alternative");
+            m_toolbarError = m_message;
+        }
+        if (!m_result.externalWrite.isEmpty() && taskId.isEmpty() && !m_result.observedTask)
+            externalFinished(m_result.externalWrite, false, 0, {});
         if (m_result.entryDocument && taskId.isEmpty())
             m_result.entryDocument->taskFinished(m_result.entrySave, false, m_message);
         if (updating && taskId.isEmpty()) {

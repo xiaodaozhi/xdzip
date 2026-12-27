@@ -52,6 +52,7 @@ impl SourceVersion {
 pub(crate) struct Source {
     parts: Vec<Part>,
     ancestors: Vec<Part>,
+    pub(crate) parent_entry: u64,
     lengths: Vec<u64>,
     cab_names: Option<Vec<Vec<u8>>>,
     cached: Option<(usize, File)>,
@@ -193,6 +194,7 @@ impl Source {
             tail: None,
             filename_encoding: None,
             ancestors: Vec::new(),
+            parent_entry: 0,
         }
     }
     pub fn open(
@@ -243,6 +245,7 @@ impl Source {
                 tail: None,
                 filename_encoding: None,
                 ancestors: Vec::new(),
+                parent_entry: 0,
             };
             source.validate()?;
             return Ok(source);
@@ -393,6 +396,7 @@ impl Source {
             tail: None,
             filename_encoding: None,
             ancestors: Vec::new(),
+            parent_entry: 0,
         }
     }
     pub fn validate(&self) -> Result<(), ScanError> {
@@ -439,6 +443,7 @@ impl Source {
             tail: self.tail.clone(),
             filename_encoding: self.filename_encoding,
             ancestors: self.ancestors.clone(),
+            parent_entry: self.parent_entry,
         };
         source.validate()?;
         Ok(source)

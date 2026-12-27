@@ -33,7 +33,8 @@
 - `docs/` 下所有文档都面向读者编写，围绕用户要了解或完成的事情说明功能、限制和必要的技术细节；不要将内部工作交接、目录存储规则或阶段记录当作读者说明。工作包、阶段编号等内部术语首次出现时说明含义，非必要时改用具体功能名称。中文文档使用中文说明，技术标识、命令和须保留的原文除外。
 - 根 README、变更日志和 `docs/` 按 `resources/ui-languages.json` 维护对应译文。`developers/` 和根目录其余双语说明使用默认美式英语和简体中文。标题下的语言导航将当前语言显示为文字，其余语言链接到同一主题。增删或移动文档时同步更新译文、目录、正文链接和章节锚点。README 和 `docs/` 中的维护者链接从简体中文页进入 `developers/zh-CN/`，从其他语言页进入默认英文的 `developers/`。
 - 文本信息使用逗号、句号或换行分隔，不使用中点。测试截图、量测数据和验证报告只生成到 build/ 或 dist/，不提交到 Git；设计原稿、素材、规格和测试代码继续纳入版本管理。
-- 操作窗口使用共享 OperationButton、OperationFooterButton、OperationFrame、OperationSelect 和 OperationSegmentedGroup；禁止在窗口中覆盖 footer 按钮的圆角、字号、颜色、描边和密度。
+- 操作窗口使用共享 OperationButton、OperationFooter、OperationFooterButton、OperationFrame、OperationSelect 和 OperationSegmentedGroup；禁止在窗口中覆盖 footer 按钮的圆角、字号、颜色、描边和密度。
+- 新增或修改弹窗时，先查看同类现有窗口及其实际渲染，按标题、正文、说明、字段、列表、正文按钮、底栏和底栏按钮分别复用规格。缺少角色时，先在 specs/visual/layout-scale.json 定义并生成 Theme，再实现和验证。禁止以底栏推算正文尺寸，禁止窗口自行覆盖底栏高度、内距、间距或按钮尺寸。按 developers/zh-CN/qa/README.md 分项量测。
 
 新增或修改任何 QML 窗口（含内联 Window）必须先登记 specs/visual/window-registry.json，明确尺寸依据、例外理由与高保真入口；退出、重启等确认窗口必须复用 OperationConfirmationWindow。提交前运行窗口契约、共享控件和双语多字号布局检查；功能检查通过不能代替视觉验收，禁止将未执行的原生视觉检查记为通过。
 

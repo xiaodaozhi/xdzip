@@ -84,7 +84,12 @@ Item {
             compare(actions.children.filter(action => action.visible).length, 1);
             verify(findChild(footer, "preflightClose").visible);
             verify(!findChild(footer, "confirmLargeExtraction").visible);
-            tryCompare(footer,"height",referenceFooter.implicitHeight);
+            // Font changes schedule a layout pass in each window.
+            waitForRendering(reportWindow.contentItem);
+            tryVerify(() => footer.height === referenceFooter.implicitHeight
+                      && footer.height === Math.max(52, actions.implicitHeight + 20));
+            compare(actions.y, 10);
+            compare(footer.height - actions.y - actions.height, 10);
             const height = footer.height;
             const body = findChild(reportWindow,"preflightBody");
             const flick = body.contentItem;

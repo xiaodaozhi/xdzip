@@ -38,9 +38,11 @@ Faites un clic droit et choisissez **Ouvrir le dossier parent**. **Retour aux r�
 
 ## Parcourir les archives imbriquées
 
-Dans **Paramètres / Général**, choisissez le mode d’ouverture des archives imbriquées. Le clic droit permet un choix ponctuel. Par défaut, vous restez dans l’onglet actuel. **Ouvrir avec xdzip** ouvre une copie vérifiée selon vos préférences d’onglets ou de fenêtres. L’application associée dépend du système et peut être xdzip. Les modifications de la copie ne touchent pas l’archive parente.
+Dans **Paramètres / Général**, choisissez le mode d’ouverture des archives imbriquées. Le clic droit permet un choix ponctuel. Par défaut, vous restez dans l’onglet actuel. **Ouvrir avec xdzip** ouvre une copie vérifiée selon vos préférences d’onglets ou de fenêtres. L’application associée dépend du système et peut être xdzip.
 
-Utilisez le fil d’Ariane pour revenir en arrière ou Alt+Up (Command+Up sur macOS) pour remonter d’un niveau. La recherche, l’aperçu et l’extraction restent disponibles en lecture seule.
+Utilisez le fil d’Ariane pour revenir en arrière ou Alt+Up (Command+Up sur macOS) pour remonter d’un niveau. Pour modifier dans cet onglet, tous les niveaux doivent être modifiables et chaque archive interne doit rester dans la limite de 64 Mio avant et après modification. Après vérification de chaque niveau, XDZip remplace le fichier externe et revient au dossier externe.
+
+Gardez l’onglet initial ouvert. Si l’application associée modifie la copie temporaire (64 Mio maximum), vous pouvez mettre à jour, ignorer ou exporter. La mise à jour exige votre confirmation et une source inchangée.
 
 ## Parcourir des images et lire des CBZ
 

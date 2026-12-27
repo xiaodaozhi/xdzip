@@ -156,6 +156,12 @@ void RuntimeConnection::releaseExport(quint64 task) {
 bool RuntimeConnection::setTaskPaused(quint64 task, bool paused) {
     return m_client && !m_stopped && (*m_client)->set_task_paused(task, paused);
 }
+rust::Vec<std::uint8_t> RuntimeConnection::occupiedNames(quint64 session,
+                                                         rust::Vec<rust::String> names) const {
+    if (!m_client || m_stopped)
+        return {};
+    return (*m_client)->occupied_names(session, std::move(names));
+}
 bool RuntimeConnection::cancelTask(quint64 task) {
     return m_client && !m_stopped && (*m_client)->cancel_task(task);
 }

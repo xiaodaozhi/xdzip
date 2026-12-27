@@ -38,9 +38,11 @@ Haz clic derecho en un resultado y elige **Abrir carpeta principal**. **Volver a
 
 ## Explorar archivos comprimidos anidados
 
-Elija el modo de apertura en **Configuración / General** o cámbielo una vez con el botón derecho. Por defecto se usa la pestaña actual. **Abrir con xdzip** abre una copia verificada según sus preferencias de pestañas o ventanas. La aplicación asociada depende del sistema y también puede ser xdzip. Los cambios en la copia no afectan al archivo contenedor.
+Elija el modo de apertura en **Configuración / General** o cámbielo una vez con el botón derecho. Por defecto se usa la pestaña actual. **Abrir con xdzip** abre una copia verificada según sus preferencias de pestañas o ventanas. La aplicación asociada depende del sistema y también puede ser xdzip.
 
-Use la ruta de navegación para volver o Alt+Up (Command+Up en macOS) para subir un nivel. Puede buscar, previsualizar y extraer en cada nivel. Los archivos internos son de solo lectura.
+Use la ruta de navegación para volver o Alt+Up (Command+Up en macOS) para subir un nivel. Puede buscar, previsualizar y extraer en cada nivel. Para editar en esta pestaña, todos los niveles deben admitir cambios. Cada archivo interior debe ocupar como máximo 64 MiB antes y después de editarlo. Tras verificar cada nivel, XDZip sustituye el archivo exterior y vuelve a la carpeta exterior.
+
+Mantén abierta la pestaña original. Si la aplicación asociada modifica la copia temporal (hasta 64 MiB), puedes actualizar, ignorar o exportar. La actualización requiere confirmación y que el origen siga intacto.
 
 ## Ver imágenes y leer cómics CBZ
 

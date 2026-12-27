@@ -33,7 +33,7 @@
   "footer": {
     "note_placement": "body",
     "height_source": "layout-scale.json#/operation/components/footerHeight",
-    "vertical_inset": 12
+    "vertical_inset": 10
   },
   "history": [
     {

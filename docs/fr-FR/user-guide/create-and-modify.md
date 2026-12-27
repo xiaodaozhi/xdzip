@@ -41,7 +41,7 @@ La création et l’ajout omettent les fichiers `.DS_Store` et les dossiers `__M
 
 Dans un dossier ordinaire d’une archive modifiable, faites un clic droit sur un fichier ou un dossier dans la liste ou la grille. Un clic droit sur un élément déjà sélectionné conserve la sélection. Un clic droit sur un autre élément ne sélectionne que celui-ci.
 
-- **Renommer** s’applique à un seul élément. Saisissez son nouveau nom dans le même dossier. Renommer un dossier met à jour les chemins de tout son contenu. Si le nom est déjà pris, choisissez-en un autre.
+- Un clic droit dans un espace vide permet de créer un dossier ou un fichier texte vide. Sélectionnez plusieurs éléments pour prévisualiser un remplacement simple ou par expression régulière, un préfixe et un suffixe, une numérotation dans l’ordre affiché ou un changement de casse. Renommer un dossier actualise tous les chemins qu’il contient.
 - **Supprimer** s’applique à un ou plusieurs éléments sélectionnés. Vérifiez le nom ou le nombre d’éléments avant de confirmer. La suppression d’un dossier supprime aussi tout son contenu. Si vous supprimez tous les éléments de la racine, l’archive reste disponible sous forme d’archive vide. Utilisez un suffixe TAR composé comme `.tar.xz` si l’archive vide risque de s’ouvrir comme un flux compressé autonome.
 
-Pour modifier un élément trouvé par la recherche, ouvrez d’abord le dossier qui le contient. [Règles de modification des archives](../engineering/archive-transfers.md)
+Vous pouvez renommer, supprimer, copier ou enregistrer sous un autre nom les résultats sélectionnés. [Règles de modification des archives](../engineering/archive-transfers.md)

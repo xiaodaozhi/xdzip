@@ -425,6 +425,10 @@ QtObject {
     readonly property real archiveCommentEditorHeight: 196
     readonly property real archiveCommentEditorInset: 12
     readonly property real operationFooterFontSize: 13 * fontScale
+    readonly property real operationFooterContentInset: 18
+    readonly property real operationFooterVerticalInset: 10
+    readonly property real operationFooterButtonGap: 10
+    readonly property real operationFooterSeparatorHeight: 1
     readonly property real operationSupportFontSize: 12 * fontScale
     readonly property real operationSupportIconSize: 16 * fontScale
     readonly property real operationHeaderNormalHeight: 96
@@ -505,7 +509,7 @@ QtObject {
     readonly property real operationExtractScopeBottomInset: 7
     readonly property real operationProgressContentInset: 25
     readonly property real operationHeaderHeight: 108
-    readonly property real operationFooterHeight: 64
+    readonly property real operationFooterHeight: 52
     readonly property real operationProgressBodyLineHeight: 22.5
     readonly property real operationPathRowHeight: 46
     readonly property real operationPathFontSize: 18 * fontScale
@@ -534,6 +538,11 @@ QtObject {
     readonly property real operationConflictClientHeight: 560
     readonly property real operationResultBatchColumns: 3
     readonly property real operationResultCollapsedRows: 1
+    function operationFormHeight(lineHeight: real): real {
+        return Math.max(operationCreateFieldHeight, lineHeight + 2 * operationControlVerticalInset);
+    }
+    readonly property real operationInputRowHeight: Math.max(operationCreateInputRowHeight,
+        operationCreateBodySize * operationAddingRowLineFactor + operationAddingRowVerticalInset)
     readonly property real operationResultTitleSize: 20 * fontScale
     readonly property real operationResultSubtitleSize: 14 * fontScale
     readonly property real operationResultBodySize: 13 * fontScale

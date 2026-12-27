@@ -238,6 +238,8 @@ Item {
     onVisibleChanged: if (!visible) {
         if (taskMenu) taskMenu.close();
         if (entryEditWindow) entryEditWindow.close();
+        if (entryMenu) entryMenu.close();
+        if (emptyMenu) emptyMenu.close();
         if (archiveCommentWindow) archiveCommentWindow.dismissOwner();
         if (compareWindow) compareWindow.close();
         if (checksumWindow) checksumWindow.close();
@@ -245,7 +247,7 @@ Item {
         if (recoveryWindow) recoveryWindow.close();
         if (analysisWindow) analysisWindow.close();
         if (moveDrag && moveDrag.Drag.active) root.cancelTransfer();
-    }
+    } else Qt.callLater(showExternalChange)
     readonly property var controller: reader
     readonly property color accentTextColor: Theme.accentText
     property bool uiReady: false
@@ -444,8 +446,23 @@ Item {
         else
             reader.selectOnlyRow(row);
     }
-    function showEntryEdit(rename: bool) {
-        const entry = root.contextEntry;
+    function showExternalChange() {
+        if (!root.visible || !entryEditWindow || root.sessionClosed) return;
+        const change = reader.externalChange;
+        if (entryEditWindow.visible && entryEditWindow.external && entryEditWindow.token !== change.token)
+            entryEditWindow.close();
+        if (change.token && !entryEditWindow.visible && !reader.busy)
+            entryEditWindow.configure(change);
+    }
+    function showNewEntry(directory: bool) {
+        const intent = reader.prepareNewEntry(directory);
+        if (intent.token) entryEditWindow.configure(intent);
+    }
+    function explainEditing() {
+        if (reader.editReason) entryEditWindow.configure({reason: reader.editReason});
+    }
+    function showEntryEdit(rename: bool, fromToolbar: bool) {
+        const entry = fromToolbar ? {row: -1, session: reader.sessionId, id: ""} : root.contextEntry;
         const intent = reader.prepareEntryEdit(entry.row, entry.session, entry.id, rename);
         if (intent.token) Qt.callLater(() => {
             if (root.visible && reader.entryEditCurrent(intent.token))
@@ -555,10 +572,12 @@ Item {
                 root.close();
             }
         }
+        onExternalChangeChanged: Qt.callLater(root.showExternalChange)
         onChanged: {
             if (recoveryPrompt && recoveryPrompt.visible && (busy || ready))
                 recoveryPrompt.close();
-            if (entryEditWindow.visible && !reader.entryEditCurrent(entryEditWindow.token))
+            if (reader.externalChange.token && !reader.busy) Qt.callLater(root.showExternalChange);
+            if (entryEditWindow.visible && !entryEditWindow.external && !entryEditWindow.explanation && !reader.entryEditCurrent(entryEditWindow.token))
                 entryEditWindow.close();
             if (moveDrag.Drag.active && !reader.internalDragCurrent(moveDrag.token)) Qt.callLater(function () { if (moveDrag.Drag.active && !reader.internalDragCurrent(moveDrag.token)) root.cancelTransfer(); });
             if (root.welcomeVisible && !busy && root.welcomeWasBusy)
@@ -585,7 +604,13 @@ Item {
     }
     Component { id: entryViewer; EntryViewerWindow {} }
     UpdateWindow { id: updateWindow; owner: root.windowHost; controller: reader }
-    ArchiveEntryEditWindow { id: entryEditWindow; owner: root.windowHost; controller: reader }
+    ArchiveEntryEditWindow {
+        id: entryEditWindow
+        owner: root.windowHost
+        controller: reader
+        onClosing: if (root.visible && external && token) reader.resolveExternal(token, 0, entryEditWindow)
+        onVisibleChanged: if (!visible) Qt.callLater(root.showExternalChange)
+    }
     RecoveryPromptWindow {
         id: recoveryPrompt
         owner: root.windowHost
@@ -1038,27 +1063,53 @@ Item {
             enabled: root.contextAvailable && reader.selectedCount > 0 && !reader.busy
             onTriggered: createWindow.configureConversion([reader], false)
         }
-        CommandMenuSeparator { commandVisible: reader.canUpdateArchive }
+        CommandMenuSeparator {}
+        CommandMenuItem {
+            objectName: "contextEditReason"
+            commandVisible: !reader.canEditEntries && reader.editReason.length > 0
+            text: qsTrId("editing.why")
+            Accessible.description: reader.editReason
+            onTriggered: root.explainEditing()
+        }
         CommandMenuItem {
             objectName: "contextRenameEntry"
-            text: qsTrId("entry.edit.rename")
-            commandVisible: reader.canUpdateArchive
-            enabled: root.contextAvailable && reader.selectedCount === 1
-            disabledReason: qsTrId("entry.edit.singleSelection")
-            onTriggered: root.showEntryEdit(true)
+            text: reader.selectedCount > 1 ? qsTrId("editing.batch") : qsTrId("entry.edit.rename")
+            commandVisible: reader.canEditEntries
+            enabled: root.contextAvailable && reader.selectedCount > 0
+            disabledReason: reader.editReason || qsTrId("entry.edit.singleSelection")
+            onTriggered: root.showEntryEdit(true, false)
         }
         CommandMenuItem {
             objectName: "contextDeleteEntries"
             text: qsTrId("entry.edit.delete")
             dangerous: true
-            commandVisible: reader.canUpdateArchive
+            commandVisible: reader.canEditEntries
             enabled: root.contextAvailable && reader.selectedCount > 0
-            onTriggered: root.showEntryEdit(false)
+            onTriggered: root.showEntryEdit(false, false)
         }
     }
     CommandMenu {
         id: emptyMenu
         objectName: "browserBackgroundMenu"
+        CommandMenuItem {
+            objectName: "backgroundNewFolder"
+            text: qsTrId("editing.folder")
+            commandVisible: reader.canUpdateArchive && reader.canEditEntries
+            asset: "folder"
+            onTriggered: root.showNewEntry(true)
+        }
+        CommandMenuItem {
+            objectName: "backgroundNewFile"
+            text: qsTrId("editing.file")
+            commandVisible: reader.canUpdateArchive && reader.canEditEntries
+            onTriggered: root.showNewEntry(false)
+        }
+        CommandMenuItem {
+            text: qsTrId("editing.why")
+            commandVisible: !reader.canUpdateArchive || !reader.canEditEntries
+            Accessible.description: reader.editReason || reader.addDropMessage
+            onTriggered: entryEditWindow.configure({reason: reader.editReason || reader.addDropMessage})
+        }
         CommandMenuItem {
             objectName: "backgroundPasteEntries"
             text: qsTrId("desktop.paste")
@@ -1161,6 +1212,14 @@ Item {
             canSelect: reader.ready && reader.browserQueryAvailable
             canSearch: reader.browserQueryAvailable
             canTest: reader.ready && reader.browserQueryAvailable && !reader.taskStarting
+            canCreateEntry: reader.canUpdateArchive && reader.canEditEntries
+            selectionCount: reader.selectedCount
+            canEditSelection: reader.canEditEntries
+            onEditSelectionRequested: rename => root.showEntryEdit(rename, true)
+            onSaveSelectionRequested: createWindow.configureConversion([reader], false)
+            editReason: reader.editReason || (reader.searchActive ? reader.addDropMessage : "")
+            onCreateEntryRequested: folder => root.showNewEntry(folder)
+            onExplainEditingRequested: entryEditWindow.configure({reason: toolbar.editReason})
             archiveCommentSupported: reader.archiveCommentSupported
             canOpenArchiveComment: reader.ready && reader.browserQueryAvailable && !reader.busy
             filenameEncodingSupported: reader.filenameEncodingSupported
