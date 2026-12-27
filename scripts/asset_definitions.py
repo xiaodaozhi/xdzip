@@ -324,6 +324,7 @@ CONTROL_PATHS = {'open': 'M3 8V5.5A2 2 0 0 1 5 3.5h4.2L12 6h7a2 2 0 0 1 2 2v10.5
  'chevron-up': 'M6 15l6-6 6 6',
  'check': 'M5 12l4 4L19 6',
  'arrow-right': 'M4 12h16 M14 6l6 6-6 6',
+ 'arrow-up': 'M12 20V4 M6 10l6-6 6 6',
  'extract': 'M12 3v12 M7 10l5 5 5-5 M4 15v6h16v-6',
  'view-list': 'M5 6h14 M5 12h14 M5 18h14',
  'view-grid': 'M4 4h6v6H4Z M14 4h6v6h-6Z M4 14h6v6H4Z M14 14h6v6h-6Z',

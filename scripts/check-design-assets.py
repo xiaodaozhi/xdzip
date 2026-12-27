@@ -53,7 +53,7 @@ CONTROL_REFERENCES = {'check-selected', 'radio-selected', 'radio-unselected'}
 HISTORICAL_BRAND_REFERENCES = {'brand-titlebar'}
 NON_REFERENCE_NAMES = {
     'task-create', 'task-extract', 'task-check', 'task-add', 'task-move', 'task-export',
-    'activity', 'archive-grey', 'arrow-right', 'check', 'chevron-down',
+    'activity', 'archive-grey', 'arrow-right', 'arrow-up', 'check', 'chevron-down',
     'chevron-right', 'chevron-up', 'clock', 'completed', 'external-open',
     'extract', 'info', 'maximize', 'minimize', 'moon', 'panel', 'plus',
     'shield', 'sort-ascending', 'status-stopped', 'sun', 'task-list', 'warning',

@@ -146,7 +146,7 @@ FocusScope {
                 }
                 Tool {
                     objectName: pane.prefix + "Up"
-                    asset: "chevron-up"
+                    asset: "arrow-up"
                     label: qsTrId("ui.963f3b5d1c4f")
                     enabled: pane.available && (pane.local || !!pane.peer.location || !!pane.peer.parentBreadcrumbs.length)
                     onClicked: pane.up()

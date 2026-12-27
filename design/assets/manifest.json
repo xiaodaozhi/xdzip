@@ -2844,9 +2844,34 @@
       "usage": "runtime-and-design",
       "runtime_usage": {
         "html": "registered in the shared design library",
-        "qt_aliases": []
+        "qt_aliases": [
+          "assets/light/arrow-right.png"
+        ]
       },
       "sha256": "b979b34bfd12f6c9ead0a31b39f900ffb1858c0becdc5631fcfce3aa3fe77c86"
+    },
+    {
+      "id": "light/arrow-up",
+      "file": "svg/light/arrow-up.svg",
+      "kind": "vector-reconstruction",
+      "logical_size": [
+        24,
+        24
+      ],
+      "canvas": [
+        24,
+        24
+      ],
+      "theme": "light",
+      "category": "tool",
+      "usage": "runtime-and-design",
+      "runtime_usage": {
+        "html": "registered in the shared design library",
+        "qt_aliases": [
+          "assets/light/arrow-up.png"
+        ]
+      },
+      "sha256": "3aee344055cd05c9abc5c664f27e9311c6d0e1aa3ee29e44318cc71cedfb4d97"
     },
     {
       "id": "light/cancelled-large",
@@ -2987,7 +3012,9 @@
       "usage": "runtime-and-design",
       "runtime_usage": {
         "html": "registered in the shared design library",
-        "qt_aliases": []
+        "qt_aliases": [
+          "assets/light/chevron-up.png"
+        ]
       },
       "sha256": "b8c4c284a75c9673d9d8766d553ad73ecb3e86c5014141f1575fd7242cf3aed8"
     },
@@ -4774,9 +4801,34 @@
       "usage": "runtime-and-design",
       "runtime_usage": {
         "html": "registered in the shared design library",
-        "qt_aliases": []
+        "qt_aliases": [
+          "assets/dark/arrow-right.png"
+        ]
       },
       "sha256": "cae115f9f297b51192666641aaef3f4054b3bd03e2dab63590d18e83e1e36718"
+    },
+    {
+      "id": "dark/arrow-up",
+      "file": "svg/dark/arrow-up.svg",
+      "kind": "vector-reconstruction",
+      "logical_size": [
+        24,
+        24
+      ],
+      "canvas": [
+        24,
+        24
+      ],
+      "theme": "dark",
+      "category": "tool",
+      "usage": "runtime-and-design",
+      "runtime_usage": {
+        "html": "registered in the shared design library",
+        "qt_aliases": [
+          "assets/dark/arrow-up.png"
+        ]
+      },
+      "sha256": "642dc0558f2a2baa94bc2e876d13eed698820a5901315568e2a0909c4a7b760a"
     },
     {
       "id": "dark/cancelled-large",
@@ -4917,7 +4969,9 @@
       "usage": "runtime-and-design",
       "runtime_usage": {
         "html": "registered in the shared design library",
-        "qt_aliases": []
+        "qt_aliases": [
+          "assets/dark/chevron-up.png"
+        ]
       },
       "sha256": "6b83219dee0ee4ebdec3f6d8f62c91f886555be542355318c11a15109a8973ef"
     },
@@ -7533,6 +7587,36 @@
       "sha256": "2ad4a455e421c0ca167b1876c271f89460c768aab8ad13fc1666e9e9a03d69e1"
     },
     {
+      "id": "raster/light/arrow-up@1x",
+      "file": "png/light/arrow-up@1x.png",
+      "kind": "vector-rasterization",
+      "size": [
+        24,
+        24
+      ],
+      "canvas": [
+        24,
+        24
+      ],
+      "logical_size": [
+        24,
+        24
+      ],
+      "scale": 1,
+      "theme": "light",
+      "category": "tool",
+      "source": "svg/light/arrow-up.svg",
+      "source_sha256": "3aee344055cd05c9abc5c664f27e9311c6d0e1aa3ee29e44318cc71cedfb4d97",
+      "visible_bounds": [
+        5.0,
+        3.0,
+        19.0,
+        21.0
+      ],
+      "usage": "runtime-and-design",
+      "sha256": "0c611fb83cd4e3df5efe3a9862f4e37894a81ce34154bc2192f5a1e2b4d522b2"
+    },
+    {
       "id": "raster/light/arrow-right@2x",
       "file": "png/light/arrow-right@2x.png",
       "kind": "vector-rasterization",
@@ -7563,6 +7647,36 @@
       "sha256": "fa9f504bb6559ecd3e4903f22831e3d914a8b554164cf2ea84d962ea7e81ffdb"
     },
     {
+      "id": "raster/light/arrow-up@2x",
+      "file": "png/light/arrow-up@2x.png",
+      "kind": "vector-rasterization",
+      "size": [
+        48,
+        48
+      ],
+      "canvas": [
+        24,
+        24
+      ],
+      "logical_size": [
+        24,
+        24
+      ],
+      "scale": 2,
+      "theme": "light",
+      "category": "tool",
+      "source": "svg/light/arrow-up.svg",
+      "source_sha256": "3aee344055cd05c9abc5c664f27e9311c6d0e1aa3ee29e44318cc71cedfb4d97",
+      "visible_bounds": [
+        5.0,
+        3.0,
+        19.0,
+        21.0
+      ],
+      "usage": "runtime-and-design",
+      "sha256": "02bd989ead0e1ac3588047dbf79895fd2b6df7d7ddba9fb9015f6a65e30ea1e5"
+    },
+    {
       "id": "raster/light/arrow-right@3x",
       "file": "png/light/arrow-right@3x.png",
       "kind": "vector-rasterization",
@@ -7591,6 +7705,36 @@
       ],
       "usage": "runtime-and-design",
       "sha256": "b1866c39b673b9df72914936c0b33288d959355ae5bf3fcde66d031297fdf489"
+    },
+    {
+      "id": "raster/light/arrow-up@3x",
+      "file": "png/light/arrow-up@3x.png",
+      "kind": "vector-rasterization",
+      "size": [
+        72,
+        72
+      ],
+      "canvas": [
+        24,
+        24
+      ],
+      "logical_size": [
+        24,
+        24
+      ],
+      "scale": 3,
+      "theme": "light",
+      "category": "tool",
+      "source": "svg/light/arrow-up.svg",
+      "source_sha256": "3aee344055cd05c9abc5c664f27e9311c6d0e1aa3ee29e44318cc71cedfb4d97",
+      "visible_bounds": [
+        5.0,
+        3.0,
+        19.0,
+        21.0
+      ],
+      "usage": "runtime-and-design",
+      "sha256": "2d18abba2924643faada0a589e7cb16d76a0e72c7cbf6ad5cd32dc6d33a8b66c"
     },
     {
       "id": "raster/light/cancelled-large@1x",
@@ -15007,6 +15151,36 @@
       "sha256": "157891384952bab5a72e2df3ad5670ee60d3a84e8e2e22bc3fa9ef168467d1de"
     },
     {
+      "id": "raster/dark/arrow-up@1x",
+      "file": "png/dark/arrow-up@1x.png",
+      "kind": "vector-rasterization",
+      "size": [
+        24,
+        24
+      ],
+      "canvas": [
+        24,
+        24
+      ],
+      "logical_size": [
+        24,
+        24
+      ],
+      "scale": 1,
+      "theme": "dark",
+      "category": "tool",
+      "source": "svg/dark/arrow-up.svg",
+      "source_sha256": "642dc0558f2a2baa94bc2e876d13eed698820a5901315568e2a0909c4a7b760a",
+      "visible_bounds": [
+        5.0,
+        3.0,
+        19.0,
+        21.0
+      ],
+      "usage": "runtime-and-design",
+      "sha256": "e9d8fd0aa3d0d97460bb0c9f23b8cf35a9dbd465a08e598860dcba63858c9079"
+    },
+    {
       "id": "raster/dark/arrow-right@2x",
       "file": "png/dark/arrow-right@2x.png",
       "kind": "vector-rasterization",
@@ -15037,6 +15211,36 @@
       "sha256": "562776ccbf4c670b1384e4dc197f6db726b9d36f6e00011325330ebb03c1baee"
     },
     {
+      "id": "raster/dark/arrow-up@2x",
+      "file": "png/dark/arrow-up@2x.png",
+      "kind": "vector-rasterization",
+      "size": [
+        48,
+        48
+      ],
+      "canvas": [
+        24,
+        24
+      ],
+      "logical_size": [
+        24,
+        24
+      ],
+      "scale": 2,
+      "theme": "dark",
+      "category": "tool",
+      "source": "svg/dark/arrow-up.svg",
+      "source_sha256": "642dc0558f2a2baa94bc2e876d13eed698820a5901315568e2a0909c4a7b760a",
+      "visible_bounds": [
+        5.0,
+        3.0,
+        19.0,
+        21.0
+      ],
+      "usage": "runtime-and-design",
+      "sha256": "69cfa66f7ac7ec2a79b43ab531e7f04668b71841ac4dbaeb8aa5452a0e336aad"
+    },
+    {
       "id": "raster/dark/arrow-right@3x",
       "file": "png/dark/arrow-right@3x.png",
       "kind": "vector-rasterization",
@@ -15065,6 +15269,36 @@
       ],
       "usage": "runtime-and-design",
       "sha256": "7a021cad0edc0aa3289032677b2e458097d7391371e57eb2089acc56fbc8f284"
+    },
+    {
+      "id": "raster/dark/arrow-up@3x",
+      "file": "png/dark/arrow-up@3x.png",
+      "kind": "vector-rasterization",
+      "size": [
+        72,
+        72
+      ],
+      "canvas": [
+        24,
+        24
+      ],
+      "logical_size": [
+        24,
+        24
+      ],
+      "scale": 3,
+      "theme": "dark",
+      "category": "tool",
+      "source": "svg/dark/arrow-up.svg",
+      "source_sha256": "642dc0558f2a2baa94bc2e876d13eed698820a5901315568e2a0909c4a7b760a",
+      "visible_bounds": [
+        5.0,
+        3.0,
+        19.0,
+        21.0
+      ],
+      "usage": "runtime-and-design",
+      "sha256": "9dd290fb0346662b92821cbb3498544a03435b89cace0c83171c184749614479"
     },
     {
       "id": "raster/dark/cancelled-large@1x",
@@ -29277,7 +29511,7 @@
       "inset": 28,
       "usage": "runtime-and-design",
       "source": "../../specs/visual/layout-scale.json",
-      "source_sha256": "3694044348f1f35b67265d4f5fe4f2fc634a2087c9a2dc2f2905bdb4f371e5e6",
+      "source_sha256": "3656cf81780f397d9567f9698d4054d554e4007ec4807db8e328c4b052a01cfd",
       "sha256": "675ac4e86a8a8a2e3cbd66f61db589f7c4ef4eafb75bbeb46723386b85f831dc",
       "id": "linux-window-shadow/light"
     },
@@ -29293,7 +29527,7 @@
       "inset": 28,
       "usage": "runtime-and-design",
       "source": "../../specs/visual/layout-scale.json",
-      "source_sha256": "3694044348f1f35b67265d4f5fe4f2fc634a2087c9a2dc2f2905bdb4f371e5e6",
+      "source_sha256": "3656cf81780f397d9567f9698d4054d554e4007ec4807db8e328c4b052a01cfd",
       "sha256": "9a49269db77e55b1b6c3d09437e7806b413d771921b4ed8e1a20a874b9f8fb20",
       "id": "linux-window-shadow/dark"
     },
@@ -31493,9 +31727,7 @@
       "runtime_usage": {
         "html": "registered in the shared design library",
         "qt_aliases": [
-          "assets/light/entry-export.png",
-          "assets/light/entry-export@2x.png",
-          "assets/light/entry-export@3x.png"
+          "assets/light/entry-export.png"
         ]
       },
       "sha256": "39cd84dedd9cb3ca1d6a3094faf3f5de6c37cd052ad4b22acb5670dfaea17724",
@@ -31525,9 +31757,7 @@
       "runtime_usage": {
         "html": "registered in the shared design library",
         "qt_aliases": [
-          "assets/light/entry-find.png",
-          "assets/light/entry-find@2x.png",
-          "assets/light/entry-find@3x.png"
+          "assets/light/entry-find.png"
         ]
       },
       "sha256": "55a5979b271f16b2f5a1be78a60672c23f18282ad3a594d86a935b1c019fa7c5",
@@ -31557,9 +31787,7 @@
       "runtime_usage": {
         "html": "registered in the shared design library",
         "qt_aliases": [
-          "assets/light/entry-open-system.png",
-          "assets/light/entry-open-system@2x.png",
-          "assets/light/entry-open-system@3x.png"
+          "assets/light/entry-open-system.png"
         ]
       },
       "sha256": "13627672a3da5eaf14408302b78edd718b166e2c02949857cd85a8e02260aa32",
@@ -31589,9 +31817,7 @@
       "runtime_usage": {
         "html": "registered in the shared design library",
         "qt_aliases": [
-          "assets/light/entry-rotate-left.png",
-          "assets/light/entry-rotate-left@2x.png",
-          "assets/light/entry-rotate-left@3x.png"
+          "assets/light/entry-rotate-left.png"
         ]
       },
       "sha256": "bb719cabc8aee6126fe8491623431e12bf4145a1b978954075a27e3f43f8e2d6",
@@ -31621,9 +31847,7 @@
       "runtime_usage": {
         "html": "registered in the shared design library",
         "qt_aliases": [
-          "assets/light/entry-rotate-right.png",
-          "assets/light/entry-rotate-right@2x.png",
-          "assets/light/entry-rotate-right@3x.png"
+          "assets/light/entry-rotate-right.png"
         ]
       },
       "sha256": "d491dda06f6812322920cfc6e8a97a57f2c5b333c1e1c82c9750983003c6a532",
@@ -31683,9 +31907,7 @@
       "runtime_usage": {
         "html": "registered in the shared design library",
         "qt_aliases": [
-          "assets/light/entry-zoom-in.png",
-          "assets/light/entry-zoom-in@2x.png",
-          "assets/light/entry-zoom-in@3x.png"
+          "assets/light/entry-zoom-in.png"
         ]
       },
       "sha256": "67883f278f8ec26a38a217e46260a3ee5ef2355cb8da3ca632b2a0465286adb3",
@@ -31715,9 +31937,7 @@
       "runtime_usage": {
         "html": "registered in the shared design library",
         "qt_aliases": [
-          "assets/light/entry-zoom-out.png",
-          "assets/light/entry-zoom-out@2x.png",
-          "assets/light/entry-zoom-out@3x.png"
+          "assets/light/entry-zoom-out.png"
         ]
       },
       "sha256": "252f72fce40d5bbf542b741842c17347c700e6239357405fee2f1c2373980a2c",
@@ -31747,9 +31967,7 @@
       "runtime_usage": {
         "html": "registered in the shared design library",
         "qt_aliases": [
-          "assets/dark/entry-export.png",
-          "assets/dark/entry-export@2x.png",
-          "assets/dark/entry-export@3x.png"
+          "assets/dark/entry-export.png"
         ]
       },
       "sha256": "d371fc7564ece839fe0f61797a8bcba1f1ad38e5fe7674997a3fe365732cb5ca",
@@ -31779,9 +31997,7 @@
       "runtime_usage": {
         "html": "registered in the shared design library",
         "qt_aliases": [
-          "assets/dark/entry-find.png",
-          "assets/dark/entry-find@2x.png",
-          "assets/dark/entry-find@3x.png"
+          "assets/dark/entry-find.png"
         ]
       },
       "sha256": "9dc1e3e335a2b320a0dba84aa6f441b332cd1df5bf424712e47be697f864d685",
@@ -31811,9 +32027,7 @@
       "runtime_usage": {
         "html": "registered in the shared design library",
         "qt_aliases": [
-          "assets/dark/entry-open-system.png",
-          "assets/dark/entry-open-system@2x.png",
-          "assets/dark/entry-open-system@3x.png"
+          "assets/dark/entry-open-system.png"
         ]
       },
       "sha256": "b0097373d7fe67a6be5a8560894213ff28f70fc36764f264f7f74b8ee6cc32b2",
@@ -31843,9 +32057,7 @@
       "runtime_usage": {
         "html": "registered in the shared design library",
         "qt_aliases": [
-          "assets/dark/entry-rotate-left.png",
-          "assets/dark/entry-rotate-left@2x.png",
-          "assets/dark/entry-rotate-left@3x.png"
+          "assets/dark/entry-rotate-left.png"
         ]
       },
       "sha256": "9ab78a2962bfeefdec1d5c802cb067dd433900b45f2b97dd1cb37054c3d6f5a1",
@@ -31875,9 +32087,7 @@
       "runtime_usage": {
         "html": "registered in the shared design library",
         "qt_aliases": [
-          "assets/dark/entry-rotate-right.png",
-          "assets/dark/entry-rotate-right@2x.png",
-          "assets/dark/entry-rotate-right@3x.png"
+          "assets/dark/entry-rotate-right.png"
         ]
       },
       "sha256": "5dc0d598a7774d08a5180f4c1692c252dbce0fbd1239be6382f22b8fedc43543",
@@ -31937,9 +32147,7 @@
       "runtime_usage": {
         "html": "registered in the shared design library",
         "qt_aliases": [
-          "assets/dark/entry-zoom-in.png",
-          "assets/dark/entry-zoom-in@2x.png",
-          "assets/dark/entry-zoom-in@3x.png"
+          "assets/dark/entry-zoom-in.png"
         ]
       },
       "sha256": "93f778343be0ee2cf734f17f93deae9eca4a887c9b3eec60c642a40ee8236d2f",
@@ -31969,9 +32177,7 @@
       "runtime_usage": {
         "html": "registered in the shared design library",
         "qt_aliases": [
-          "assets/dark/entry-zoom-out.png",
-          "assets/dark/entry-zoom-out@2x.png",
-          "assets/dark/entry-zoom-out@3x.png"
+          "assets/dark/entry-zoom-out.png"
         ]
       },
       "sha256": "3e68762556efb08289760e673a9058d0cfc633385940b844f1c0f3e19330eb67",
