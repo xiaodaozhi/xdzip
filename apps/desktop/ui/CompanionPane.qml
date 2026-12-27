@@ -1,85 +1,126 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import QtQuick.Layouts
 import QtQuick.Controls
+import QtQuick.Layouts
 import QtQml.Models
 import Xdzip.Native
 
 FocusScope {
     id: pane
-    objectName: "companionPane"
-    required property var page
-    required property var primary
-    required property Item primaryArea
-    required property var tabs
-    property string peerId: ""
-    readonly property var peer: peerId && tabs.some(t => t.id === peerId) ? page.sessionManager.peer(peerId) : null
-    readonly property bool local: !peerId
-    readonly property string path: local ? disk.folder : peer ? peer.sourcePath : ""
+    required property bool isRight
+    required property var other
+    required property var workspace
+    objectName: isRight ? "companionPane" : "primaryPane"
+    readonly property string prefix: isRight ? "companion" : "primary"
+    readonly property var page: workspace.page
+    readonly property var primary: workspace.primary
+    readonly property real rowHeight: workspace.rowHeight
+    readonly property var tabs: page.windowHost.sessionTabs.filter(t => t.ready)
+    property var host: isRight ? null : page
+    property bool local: isRight
+    readonly property var peer: !local && host ? host.controller : null
     readonly property bool available: local ? !!disk.folder : !!peer && peer.ready && !peer.busy
+    readonly property int selected: local ? picked.length : peer ? peer.selectedCount : 0
+    readonly property string path: local ? disk.folder : peer ? peer.sourcePath : ""
+    readonly property string label: local ? path : peer ? [peer.title, peer.location].filter(s => s).join(" / ") : ""
+    readonly property string key: local ? JSON.stringify([path,picked]) : peer ? JSON.stringify([peer.sessionId,peer.directoryId,peer.queryToken]) : ""
+    readonly property bool targetHover: workspace.dragging === other && workspace.hovering
     property var picked: []
-    required property real rowHeight
-    required property real headerHeight
-    property bool hovering: false
-    property bool dragging: false
-    property string token: ""
-    property string dragSession: ""
-    property string dragDirectory: ""
+    property int anchorRow: -1
+    property int diskSort: 1
+    readonly property real sizeWidth: Math.round(Theme.mainTableSize * 8.4)
+    readonly property real dateWidth: width > sizeWidth * 4.6 ? Math.round(Theme.mainTableSize * 8.6) : 0
+    readonly property int sortCode: local ? diskSort : peer ? peer.sortOrder : 0
+    function order(field) {
+        if (!available) return;
+        anchorRow = -1;
+        if (local) {
+            const code = field === 4 ? 11 : 1 + field * 2;
+            diskSort = diskSort === code ? code + 1 : code;
+            disk.orderBy(field === 4 ? 3 : field, diskSort !== code);
+        } else peer.sortByColumn(field);
+    }
+    function selectAll(on) {
+        if (!available) return;
+        if (!local) peer.selectAll(on);
+        else picked = on ? Array.from(disk.range(0, files.count - 1)) : [];
+    }
+    onPickedChanged: if (!picked.length) anchorRow = -1
     property string failure: ""
-    signal compareRequested(string path)
-    signal dismissed()
+    property var previous: []
+    property var following: []
     property bool initialized: false
     Component.onCompleted: Qt.callLater(init)
+    onVisibleChanged: if (visible) Qt.callLater(init)
     function init() {
-        if (initialized || !visible) return;
+        if (initialized || !visible || !isRight) return;
         initialized = true;
-        if (tabs.length) peerId = tabs[0].id;
-        else choose();
+        const tab = tabs.find(t => t.id !== page.sessionIdentity);
+        if (tab) openTab(tab.id);
+        else browse(primary.containingFolder());
     }
-    function choose() {
-        const folder = primary.chooseComparisonBase(true, page.windowHost);
-        if (folder) browse(folder);
-    }
-    function browse(path) {
-        if (!disk.browse(path)) { failure = qsTrId("nav.missing"); return; }
-        failure = "";
-        peerId = "";
-        picked = [];
-    }
-    function hit(item, x, y) {
-        const p = item.mapToItem(pane, x, y);
-        return visible && contains(p);
-    }
-    function destination() {
-        return { target: peerId || "local", companion: true, session: peer ? peer.sessionId : "",
-                 directory: peer ? peer.directoryId : disk.folder,
-                 title: peer ? peer.title : disk.folder, permitted: available && (local || peer.canUpdateArchive),
-                 message: peer ? peer.addDropMessage : qsTrId("nav.missing") };
-    }
-    function send() {
-        if (!available || !primary.selectedCount) return;
-        if (local) primary.extractHere(disk.folder);
-        else if (!primary.copyTo(peer, peer.directoryId)) failure = qsTrId("copyEntries.expired");
-    }
-    function receive() {
-        if (!available || !primary.canUpdateArchive || primary.busy) return;
-        if (!local) {
-            if (!peer.copyTo(primary, primary.directoryId)) failure = qsTrId("copyEntries.expired");
+    function openTab(id) {
+        if (!isRight && id === page.sessionIdentity) {
+            host = page;
+            local = false;
+            failure = "";
             return;
         }
-        const paths = disk.verifiedPaths(picked);
-        if (!paths.length) { failure = qsTrId("nav.missing"); return; }
-        page.addFromPeer(paths);
+        const source = page.sessionManager.peer(id);
+        if (!source) { failure = qsTrId("nav.missing"); return; }
+        loadArchive(source.sourcePath, source.place(false));
     }
-    function finish(drop) {
-        if (drop && dragging && hovering && primary.sessionId === dragSession && primary.directoryId === dragDirectory
-            && (local || (peer && peer.internalDragCurrent(token)))) receive();
-        if (token && peer) peer.cancelInternalDrag(token);
-        token = ""; dragging = false; hovering = false;
+    function openArchive(file) { loadArchive(file, null); }
+    function loadArchive(file, place) {
+        if (!file || !page.sessionManager) return;
+        const backing = page.sessionManager.panePage(page.sessionIdentity, isRight);
+        if (!backing || backing.controller.busy) { failure = qsTrId("panes.unavailable"); return; }
+        files.forceActiveFocus();
+        host = backing;
+        local = false;
+        failure = "";
+        host.controller.openPath(file);
+        if (place && !host.controller.visit(place)) failure = qsTrId("nav.missing");
+        files.positionViewAtBeginning();
     }
-    onPeerIdChanged: { finish(false); failure = ""; picked = []; }
-    onTabsChanged: if (visible && peerId && !tabs.some(t => t.id === peerId)) { peerId = ""; failure = qsTrId("nav.missing"); }
-    onVisibleChanged: if (visible) Qt.callLater(init); else finish(false)
+    function choose(folder) {
+        const file = primary.choosePaneLocation(folder, page.windowHost);
+        if (file) { if (folder) browse(file); else openArchive(file); }
+    }
+    function browse(path) { changeFolder(path, 0); }
+    function changeFolder(path, direction) {
+        const old = disk.folder;
+        if (!disk.browse(path)) { failure = qsTrId("nav.missing"); return; }
+        if (old && old !== disk.folder) {
+            if (direction === -1) {
+                previous = previous.slice(0,-1);
+                following = following.concat([old]);
+            } else {
+                previous = previous.slice(-63).concat([old]);
+                following = direction === 1 ? following.slice(0,-1) : [];
+            }
+        }
+        failure = "";
+        local = true;
+        picked = [];
+        files.positionViewAtBeginning();
+    }
+    function travel(next) {
+        if (!local) { if (peer) peer.travel(next); return; }
+        const locations = next ? following : previous;
+        if (locations.length) changeFolder(locations[locations.length - 1], next ? 1 : -1);
+    }
+    function up() {
+        if (!available) return;
+        if (!local) { peer.navigateUp(); return; }
+        const old = disk.folder;
+        if (disk.up() && old !== disk.folder) {
+            previous = previous.slice(-63).concat([old]);
+            following = []; picked = []; failure = "";
+            files.positionViewAtBeginning();
+        }
+    }
+    function verified() { return disk.verifiedPaths(picked); }
     LocalFiles { id: disk }
     Rectangle { anchors.fill: parent; color: Theme.surface }
     ColumnLayout {
@@ -91,110 +132,150 @@ FocusScope {
                 Layout.fillWidth: true
                 spacing: Theme.mainFileActionGap
                 Tool {
-                    label: qsTrId("ui.963f3b5d1c4f"); asset: "chevron-up"
-                    enabled: pane.available
-                    onClicked: if (pane.local) { if (disk.up()) pane.picked = []; } else pane.peer.navigateUp()
-                }
-                OperationPathText {
-                    objectName: "companionPath"
-                    pathActions: pane.available
-                    fullPath: {
-                        if (pane.local || !pane.peer) return pane.path;
-                        const parents = pane.peer.parentBreadcrumbs;
-                        const trail = parents.length ? parents.slice(1).map(crumb => crumb.label).concat([pane.peer.title]) : [];
-                        return [pane.path].concat(trail).concat([pane.peer.location]).filter(s => s).join(" / ");
-                    }
-                    Layout.fillWidth: true
-                    font.pixelSize: Theme.mainHeaderSize
-                    font.family: Theme.userDataFontFamily
-                    color: Theme.text
-                    text: pane.local ? disk.folder || qsTrId("ui.3fb3d26f0ffd") : pane.peer ? pane.peer.title + (pane.peer.location ? " / " + pane.peer.location : "") : ""
+                    asset: "chevron-right"
+                    glyphMirrored: true
+                    label: qsTrId("nav.back")
+                    enabled: pane.available && (pane.local ? pane.previous.length > 0 : pane.peer.canBack)
+                    onClicked: pane.travel(false)
                 }
                 Tool {
-                    id: pick
-                    objectName: "companionSource"
-                    asset: "chevron-down"; label: qsTrId("nav.source")
-                    onClicked: sources.popup(pick, 0, height)
-                    CommandMenu {
-                        id: sources
-                        CommandMenuItem { text: qsTrId("ui.3fb3d26f0ffd"); onTriggered: pane.choose() }
-                        Instantiator {
-                            model: pane.tabs
-                            delegate: CommandMenuItem {
-                                required property var modelData
-                                text: modelData.title
-                                userData: true
-                                checkable: true
-                                checked: pane.peerId === modelData.id
-                                onTriggered: pane.peerId = modelData.id
+                    asset: "chevron-right"
+                    label: qsTrId("nav.forward")
+                    enabled: pane.available && (pane.local ? pane.following.length > 0 : pane.peer.canForward)
+                    onClicked: pane.travel(true)
+                }
+                Tool {
+                    objectName: pane.prefix + "Up"
+                    asset: "chevron-up"
+                    label: qsTrId("ui.963f3b5d1c4f")
+                    enabled: pane.available && (pane.local || !!pane.peer.location || !!pane.peer.parentBreadcrumbs.length)
+                    onClicked: pane.up()
+                }
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    implicitHeight: Math.max(Theme.mainIconButtonSize, address.implicitHeight + Theme.mainUnits(10))
+                    color: Theme.canvas
+                    radius: Theme.operationControlRadius
+                    border.color: pane.activeFocus ? Theme.accent : Theme.border
+                    OperationPathText {
+                        id: address
+                        objectName: pane.prefix + "Path"
+                        anchors.left: parent.left
+                        anchors.leftMargin: Theme.mainUnits(12)
+                        anchors.right: pick.left
+                        anchors.verticalCenter: parent.verticalCenter
+                        font.pixelSize: Theme.mainHeaderSize
+                        font.family: Theme.userDataFontFamily
+                        color: Theme.text
+                        text: pane.label || qsTrId("nav.source")
+                        pathActions: !!pane.path
+                        fullPath: {
+                            if (!pane.peer) return pane.path;
+                            const parents = pane.peer.parentBreadcrumbs;
+                            const trail = parents.length ? parents.slice(1).map(crumb => crumb.label).concat([pane.peer.title]) : [];
+                            return [pane.path].concat(trail).concat([pane.peer.location]).filter(s => s).join(" / ");
+                        }
+                        TapHandler { onTapped: pick.click() }
+                    }
+                    Tool {
+                        id: pick
+                        objectName: pane.prefix + "Source"
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        asset: "chevron-down"
+                        label: pane.isRight ? qsTrId("nav.source") : qsTrId("panes.source")
+                        onClicked: sources.popup(pick, width - sources.width, height + Theme.mainPopupGap)
+                        CommandMenu {
+                            id: sources
+                            objectName: pane.prefix + "Menu"
+                            CommandMenuItem { text: qsTrId("panes.archive"); onTriggered: pane.choose(false) }
+                            CommandMenuItem { text: qsTrId("panes.folder"); onTriggered: pane.choose(true) }
+                            CommandMenuSeparator { visible: pane.tabs.length > 0 }
+                            Instantiator {
+                                model: pane.tabs
+                                delegate: CommandMenuItem {
+                                    required property var modelData
+                                    text: modelData.title
+                                    userData: true
+                                    onTriggered: pane.openTab(modelData.id)
+                                }
+                                onObjectAdded: (index, item) => sources.insertItem(index + 3, item)
+                                onObjectRemoved: (index, item) => sources.removeItem(item)
                             }
-                            onObjectAdded: (index, item) => sources.insertItem(index + 1, item)
-                            onObjectRemoved: (index, item) => sources.removeItem(item)
                         }
                     }
                 }
-                Tool { label: qsTrId("tabs.closeCommand"); asset: "close"; onClicked: pane.dismissed() }
             }
         }
         Rectangle {
             Layout.fillWidth: true
-            implicitHeight: pane.headerHeight
+            implicitHeight: pane.workspace.headerHeight
             color: Theme.canvas
-            RowLayout {
-                anchors.fill: parent
-                anchors.leftMargin: Theme.mainFileActionGap
-                anchors.rightMargin: Theme.mainFileActionGap
-                spacing: Theme.mainFileActionGap
-                Tool {
-                    objectName: "copyToPrimary"
-                    asset: "arrow-right"; glyphMirrored: true
-                    label: qsTrId("nav.left")
-                    enabled: pane.available && pane.primary.canUpdateArchive && !pane.primary.busy && (pane.local ? pane.picked.length > 0 : pane.peer.selectedCount > 0)
-                    onClicked: pane.receive()
-                }
-                Tool {
-                    objectName: "copyToPeer"
-                    asset: "arrow-right"; label: qsTrId("nav.right")
-                    enabled: pane.available && !pane.primary.busy && pane.primary.selectedCount > 0 && (pane.local || pane.peer.canUpdateArchive)
-                    onClicked: pane.send()
-                }
-                Item { Layout.fillWidth: true }
-                ArchiveAction {
-                    objectName: "comparePanes"
-                    text: qsTrId("compare.title")
-                    enabled: pane.available && !pane.primary.busy && (pane.local || !pane.peer.parentBreadcrumbs.length)
-                    onClicked: pane.compareRequested(pane.path)
-                }
+            SelectionCheck {
+                x: Theme.mainCheckboxInset
+                anchors.verticalCenter: parent.verticalCenter
+                enabled: pane.available && files.count > 0 && (!pane.local || files.count <= 10000)
+                checkState: pane.selected === 0 ? Qt.Unchecked : pane.selected === files.count ? Qt.Checked : Qt.PartiallyChecked
+                nextCheckState: () => checkState === Qt.Checked ? Qt.Unchecked : Qt.Checked
+                Accessible.name: qsTrId("ui.6f0c67b2ca91")
+                onClicked: pane.selectAll(checkState === Qt.Checked)
+            }
+            Heading {
+                field: 0
+                text: qsTrId("ui.d44e9b3d3b31") + "   " + (pane.selected ? qsTrId("ui.aeb126abb448", pane.selected) : qsTrId("ui.569488175a99", files.count))
+                x: Theme.mainNameHeaderInset
+                width: Math.max(0, sizeTitle.x - x - Theme.mainFileActionGap)
+            }
+            Heading {
+                id: sizeTitle
+                field: 1
+                text: qsTrId("search.size")
+                width: pane.sizeWidth
+                x: dateTitle.x - width
+            }
+            Heading {
+                id: dateTitle
+                field: 4
+                visible: width > 0
+                text: qsTrId("ui.2cbced881b2d")
+                width: pane.dateWidth
+                x: parent.width - width
             }
         }
         Text {
-            Layout.fillWidth: true
-            Layout.margins: Theme.mainFileActionGap
             visible: !!text
-            text: pane.failure
+            Layout.fillWidth: true
+            Layout.margins: visible ? Theme.mainFileActionGap : 0
+            text: pane.failure || (pane.peer ? pane.peer.toolbarError || (!pane.peer.ready ? pane.peer.message : "") : "")
             textFormat: Text.PlainText
-            wrapMode: Text.Wrap
-            font.pixelSize: Theme.mainHeaderSize
+            elide: Text.ElideMiddle
             color: Theme.menuDanger
+            font.pixelSize: Theme.mainSummarySize
         }
         ListView {
             id: files
-            objectName: "companionFiles"
-            Layout.fillHeight: true
-            Layout.fillWidth: true
-            clip: true
             focus: true
             activeFocusOnTab: true
-            ScrollBar.vertical: ScrollBar {}
+            objectName: pane.prefix + "Files"
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            clip: true
             model: pane.local ? (disk.folder ? diskEntries : null) : archiveEntries
+            ScrollBar.vertical: ScrollBar {}
             keyNavigationEnabled: true
             onCountChanged: if (count > 0 && currentIndex < 0) currentIndex = 0
             onModelChanged: currentIndex = count ? 0 : -1
-            Keys.onReturnPressed: if (currentItem) currentItem.open()
-            Keys.onSpacePressed: if (currentItem) currentItem.select(Qt.ControlModifier)
+            Keys.onEscapePressed: pane.workspace.finish(false)
+            Keys.onReturnPressed: if (currentItem) (currentItem as FileRow).open()
+            Keys.onSpacePressed: if (currentItem) (currentItem as FileRow).select(Qt.ControlModifier)
             Keys.onPressed: event => {
-                if (event.matches(StandardKey.Copy)) { pane.receive(); event.accepted = true; }
-                else if (event.matches(StandardKey.Paste)) { pane.send(); event.accepted = true; }
+                if (event.matches(StandardKey.SelectAll)) { pane.selectAll(true); event.accepted = true; }
+                else if (event.key === Qt.Key_Backspace) { pane.up(); event.accepted = true; }
+                else if (event.key === Qt.Key_F5) { pane.workspace.transfer(pane); event.accepted = true; }
+                else if (event.modifiers & Qt.AltModifier && (event.key === Qt.Key_Left || event.key === Qt.Key_Right)) {
+                    pane.travel(event.key === Qt.Key_Right); event.accepted = true;
+                }
             }
             Text {
                 anchors.centerIn: parent
@@ -203,10 +284,48 @@ FocusScope {
                 color: Theme.textSecondary
                 font.pixelSize: Theme.mainBodySize
             }
+            BusyIndicator { anchors.centerIn: parent; running: !!pane.peer && pane.peer.busy }
         }
     }
-    Rectangle { width: 1; height: parent.height; color: pane.activeFocus ? Theme.accent : Theme.border }
-    Rectangle { anchors.fill: parent; visible: pane.page.companionHover; color: "transparent"; border.width: 2; border.color: Theme.accent }
+    Rectangle {
+        anchors.fill: parent
+        visible: pane.targetHover
+        color: "transparent"
+        border.width: 2
+        border.color: pane.workspace.allowed(pane.other, pane) ? Theme.accent : Theme.menuDanger
+    }
+    component Heading: Text {
+        id: caption
+        required property int field
+        readonly property int code: field === 4 ? 11 : field * 2 + 1
+        readonly property bool sorted: pane.sortCode === code || pane.sortCode === code + 1
+        objectName: pane.prefix + "Sort" + field
+        height: parent.height
+        rightPadding: Theme.mainPaneInset + (sorted ? Theme.mainViewIconSize : 0)
+        color: activeFocus || hoverTitle.hovered ? Theme.accentInk : Theme.textSecondary
+        horizontalAlignment: field === 0 ? Text.AlignLeft : Text.AlignRight
+        verticalAlignment: Text.AlignVCenter
+        font.pixelSize: Theme.mainHeaderSize
+        elide: Text.ElideRight
+        activeFocusOnTab: true
+        Accessible.role: Accessible.Button
+        Accessible.name: text
+        Accessible.onPressAction: pane.order(field)
+        Keys.onReturnPressed: pane.order(field)
+        Keys.onSpacePressed: pane.order(field)
+        TapHandler { onTapped: pane.order(caption.field) }
+        HoverHandler { id: hoverTitle }
+        UiIcon {
+            visible: caption.sorted
+            anchors.right: parent.right
+            anchors.rightMargin: Theme.mainPaneInset
+            anchors.verticalCenter: parent.verticalCenter
+            width: Theme.mainViewIconSize
+            height: width
+            source: "qrc:/xdzip/assets/" + (Theme.dark ? "dark/" : "light/") + "sort-ascending.png"
+            rotation: pane.sortCode === caption.code ? 0 : 180
+        }
+    }
     component Tool: ArchiveAction {
         required property string label
         Accessible.name: label
@@ -222,6 +341,10 @@ FocusScope {
             required property string fileName
             required property string filePath
             required property bool folderEntry
+            required property string fileBytes
+            required property string fileDay
+            bytes: fileBytes
+            day: fileDay
             label: fileName
             path: filePath
             folder: folderEntry
@@ -235,6 +358,9 @@ FocusScope {
             required property string display
             required property bool isDirectory
             required property bool chosen
+            required property var cellValues
+            bytes: cellValues ? cellValues[1] || "" : ""
+            day: cellValues ? cellValues[4] || "" : ""
             label: display
             folder: isDirectory
             marked: chosen
@@ -246,8 +372,12 @@ FocusScope {
         required property string label
         required property bool folder
         required property bool marked
+        required property string bytes
+        required property string day
+        border.width: files.activeFocus && ListView.isCurrentItem ? 1 : 0
+        border.color: Theme.accent
         property string path: ""
-        objectName: "companionRow" + index
+        objectName: pane.prefix + "Row" + index
         width: files.width
         height: pane.rowHeight
         color: marked ? Theme.selection : hover.hovered ? Theme.controlHover : Theme.surface
@@ -259,7 +389,7 @@ FocusScope {
             if (!pane.available) return;
             if (!pane.local) pane.peer.enterDirectory(index);
             else if (folder) pane.browse(path);
-            else pane.primary.requestOpen(path);
+            else pane.openArchive(path);
         }
         function select(modifiers) {
             if (!pane.available) return;
@@ -270,7 +400,12 @@ FocusScope {
                 if (toggle) pane.peer.selectRow(index);
                 else if (modifiers & Qt.ShiftModifier) pane.peer.selectRangeTo(index);
                 else pane.peer.selectOnlyRow(index);
-            } else pane.picked = !toggle ? [path] : marked ? pane.picked.filter(p => p !== path) : pane.picked.concat([path]);
+            } else if ((modifiers & Qt.ShiftModifier) && pane.anchorRow >= 0) {
+                pane.picked = Array.from(disk.range(pane.anchorRow, index));
+            } else {
+                pane.picked = !toggle ? [path] : marked ? pane.picked.filter(p => p !== path) : pane.picked.concat([path]);
+                pane.anchorRow = index;
+            }
         }
         HoverHandler { id: hover }
         Rectangle {
@@ -292,7 +427,7 @@ FocusScope {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.leftMargin: Theme.mainNameTextInset
-            anchors.rightMargin: Theme.mainPaneInset
+            anchors.rightMargin: Theme.mainPaneInset + pane.sizeWidth + pane.dateWidth
             anchors.verticalCenter: parent.verticalCenter
             font.pixelSize: Theme.mainTableSize
             font.family: Theme.userDataFontFamily
@@ -301,8 +436,29 @@ FocusScope {
             color: Theme.text
             elide: Text.ElideMiddle
         }
+        Text {
+            x: parent.width - pane.dateWidth - pane.sizeWidth
+            width: pane.sizeWidth - Theme.mainPaneInset
+            anchors.verticalCenter: parent.verticalCenter
+            horizontalAlignment: Text.AlignRight
+            text: row.folder || !row.bytes ? "" : pane.page.formatSize(row.bytes)
+            elide: Text.ElideRight
+            font.pixelSize: Theme.mainTableSize
+            color: Theme.text
+        }
+        Text {
+            visible: pane.dateWidth > 0
+            x: parent.width - pane.dateWidth
+            width: Math.max(0, pane.dateWidth - Theme.mainPaneInset)
+            anchors.verticalCenter: parent.verticalCenter
+            horizontalAlignment: Text.AlignRight
+            text: row.day
+            elide: Text.ElideRight
+            font.pixelSize: Theme.mainTableSize
+            color: Theme.textSecondary
+        }
         SelectionCheck {
-            objectName: "companionCheck" + row.index
+            objectName: pane.prefix + "Check" + row.index
             z: 2
             anchors.left: parent.left
             anchors.leftMargin: Theme.mainCheckboxInset
@@ -319,14 +475,11 @@ FocusScope {
             onActivationRequested: row.open()
             onTransferStartedAt: {
                 if (!row.marked) row.select(0);
-                if (pane.peer) pane.token = pane.peer.beginInternalDrag(row.index, pane.page.windowHost);
-                pane.dragSession = pane.primary.sessionId;
-                pane.dragDirectory = pane.primary.directoryId;
-                pane.dragging = true;
+                pane.workspace.begin(pane, row.index);
             }
-            onTransferMovedTo: p => pane.hovering = pane.primaryArea.contains(pointer.mapToItem(pane.primaryArea, p.x, p.y))
-            onTransferReleased: pane.finish(true)
-            onTransferCancelled: pane.finish(false)
+            onTransferMovedTo: p => pane.workspace.hovering = pane.other.contains(pointer.mapToItem(pane.other, p.x, p.y))
+            onTransferReleased: pane.workspace.finish(true)
+            onTransferCancelled: pane.workspace.finish(false)
         }
     }
 }

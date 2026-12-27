@@ -31,7 +31,7 @@ Text {
     }
     function showMenu() {
         if (!pathActions || !fullPath.length) return;
-        const menu = pathCommands.createObject(label);
+        const menu = pathCommands.createObject(label) as CommandMenu;
         menu.popup(label, 0, height);
     }
     Component {

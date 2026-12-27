@@ -6268,8 +6268,9 @@ QtObject {
         for (int width : {832, 927, 928, 1024, 1440, 1800}) {
             window->resize(width, 700);
             QQuickItem *previous = nullptr;
-            for (const auto *name : {"browserViewMenuButton", "browserGridButton",
-                                     "browserSortMenuButton", "inspectorToggle"}) {
+            for (const auto *name :
+                 {"browserViewMenuButton", "browserGridButton", "browserDualButton",
+                  "browserSortMenuButton", "inspectorToggle"}) {
                 auto *button = item(QString::fromLatin1(name));
                 if (!button->isVisible())
                     continue;
@@ -6428,8 +6429,9 @@ QtObject {
                         QVERIFY2(qAbs(selectionGap - 12) < .5, qPrintable(scene));
                         QJsonArray actions, headers;
                         QQuickItem *previous = nullptr;
-                        for (const auto *name : {"browserViewMenuButton", "browserGridButton",
-                                                 "browserSortMenuButton", "inspectorToggle"}) {
+                        for (const auto *name :
+                             {"browserViewMenuButton", "browserGridButton", "browserDualButton",
+                              "browserSortMenuButton", "inspectorToggle"}) {
                             auto *action = item(QString::fromLatin1(name));
                             QVERIFY(action);
                             if (!action->isVisible())
@@ -7033,8 +7035,9 @@ QtObject {
             QVERIFY(title);
             QCOMPARE(title->height(), 48.);
             QQuickItem *previous = nullptr;
-            for (const auto *name : {"browserViewMenuButton", "browserGridButton",
-                                     "browserSortMenuButton", "inspectorToggle"}) {
+            for (const auto *name :
+                 {"browserViewMenuButton", "browserGridButton", "browserDualButton",
+                  "browserSortMenuButton", "inspectorToggle"}) {
                 auto *action = findVisual(page, QString::fromLatin1(name));
                 QVERIFY(action);
                 if (!action->isVisible())
@@ -13502,19 +13505,33 @@ QtObject {
         QVERIFY(prefs->setRestoreSession(true));
         sessions.saveWorkspace();
         QCOMPARE(prefs->tabs().size(), 2);
-        QVERIFY(page->setProperty("showNavigation", true));
-        QVERIFY(page->setProperty("dualRequested", true));
+        auto *toggle = findVisual(qobject_cast<QQuickItem *>(page), "browserDualButton");
+        if (scale == 1. && language == "zh-CN" && !dark &&
+            !qEnvironmentVariable("XDZIP_DUAL_AUDIT").isEmpty()) {
+            QTest::qWait(140);
+            QVERIFY(visual_audit::save(window, qEnvironmentVariable("XDZIP_DUAL_AUDIT"), "entry"));
+        }
+        QTRY_VERIFY(toggle && toggle->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(toggle, "click"));
         const auto find = [&](const QString &id) {
             return findVisual(qobject_cast<QQuickItem *>(page), id);
         };
         QQuickItem *pane = nullptr;
         QTRY_VERIFY((pane = find("companionPane")) && pane->isVisible());
-        QTRY_COMPARE(pane->property("peer").value<QObject *>(), first);
+        auto *left = find("primaryPane");
+        QVERIFY(left);
+        BrowserController *secondary = nullptr;
+        QTRY_VERIFY((secondary = qobject_cast<BrowserController *>(
+                         pane->property("peer").value<QObject *>())) &&
+                    secondary->ready() && !secondary->busy() && secondary->location() == "旅行/");
+        QVERIFY(secondary != first && secondary != second);
+        QCOMPARE(window->property("sessionTabs").toList().size(), 2);
+        secondary->selectOnlyRow(0);
         auto *files = find("companionFiles");
         QVERIFY(files);
         QTRY_COMPARE(files->property("count").toInt(), first->total());
         QTRY_VERIFY(pane->width() >= 380);
-        auto *table = find("archiveTable");
+        auto *table = find("primaryFiles");
         QVERIFY(table);
         QTRY_VERIFY2(table->width() > 350 && table->width() <= pane->width() + 2,
                      qPrintable(QString("%1 %2").arg(table->width()).arg(pane->width())));
@@ -13541,11 +13558,43 @@ QtObject {
         auto *accessible = QAccessible::queryAccessibleInterface(check);
         QVERIFY(accessible && accessible->actionInterface());
         accessible->actionInterface()->doAction(QAccessibleActionInterface::toggleAction());
-        QTRY_COMPARE(first->selectedCount(), 0);
+        QTRY_COMPARE(secondary->selectedCount(), 0);
+        QCOMPARE(first->selectedCount(), 1);
         accessible->actionInterface()->doAction(QAccessibleActionInterface::pressAction());
-        QTRY_COMPARE(first->selectedCount(), 1);
+        QTRY_COMPARE(secondary->selectedCount(), 1);
+        auto *grip = find("paneHandle");
+        QVERIFY(grip);
+        const auto mid = grip->mapToScene(QPointF(grip->width() / 2, grip->height() / 2)).toPoint();
+        const auto oldWidth = left->width();
+        QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, mid);
+        QTest::mouseMove(window, mid + QPoint(85, 0), 25);
+        QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, mid + QPoint(85, 0));
+        QTRY_VERIFY(left->width() > oldWidth + 40);
+        QVERIFY(QMetaObject::invokeMethod(find("comparePanes"), "click"));
+        auto *compare = page->findChild<QQuickWindow *>("archiveCompareWindow");
+        QTRY_VERIFY(compare && compare->isVisible() && compare->property("ready").toBool());
+        compare->close();
+        QTemporaryDir empty;
+        QVERIFY(empty.isValid());
+        QSignalSpy scoped(secondary, &BrowserController::comparisonLoaded);
+        QVERIFY(secondary->requestPaneComparison(nullptr, empty.path(), {}, false));
+        QTRY_COMPARE(scoped.size(), 1);
+        const auto entries = scoped.first().first().toMap().value("entries").toList();
+        QCOMPARE(entries.size(), 1);
+        const auto id = entries.first().toMap().value("new").toMap().value("id").toString();
+        const auto source = secondary->differenceSource(secondary->sessionId(), {id});
+        QCOMPARE(source.value("directory").toString(), secondary->directoryId());
+        secondary->dismissComparison(secondary->sessionId());
         QSignalSpy draft(second, &BrowserController::copyRequested);
-        QVERIFY(QMetaObject::invokeMethod(pane, "receive"));
+        auto *row = find("companionRow0");
+        QVERIFY(row);
+        const auto dragStart =
+            row->mapToScene(QPointF(row->width() / 2, row->height() / 2)).toPoint();
+        const auto dragEnd = table->mapToScene(QPointF(150, 70)).toPoint();
+        QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, dragStart);
+        QTest::mouseMove(window, dragStart - QPoint(30, 0), 20);
+        QTest::mouseMove(window, dragEnd, 20);
+        QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, dragEnd);
         QTRY_COMPARE(draft.size(), 1);
         second->discardCopy(draft.first().first().toMap().value("token").toString());
         if (auto *update = page->findChild<QQuickWindow *>("updateWindow"))
@@ -13562,13 +13611,14 @@ QtObject {
         if (!captures.isEmpty())
             QVERIFY(visual_audit::save(window, captures, "local-pane"));
         QVERIFY(pane->setProperty("picked", QStringList{pathA}));
-        QVERIFY(QMetaObject::invokeMethod(pane, "receive"));
+        files->forceActiveFocus();
+        QTest::keyClick(window, Qt::Key_F5);
         auto *addition = page->findChild<QQuickWindow *>("updateWindow");
         QTRY_VERIFY(addition && addition->isVisible());
         QTRY_VERIFY(!second->additionReview().isEmpty());
         addition->close();
         QSignalSpy review(second, &BrowserController::extractionReady);
-        QVERIFY(QMetaObject::invokeMethod(pane, "send"));
+        QVERIFY(QMetaObject::invokeMethod(find("copyToPeer"), "click"));
         QTRY_COMPARE(review.size(), 1);
         QCOMPARE(second->extractionIntent().value("target").toString(), dir.path());
         for (auto *dialog : page->findChildren<QQuickWindow *>())
@@ -13583,6 +13633,47 @@ QtObject {
         pathLabel->forceActiveFocus();
         QTest::keyClick(window, Qt::Key_C, Qt::ControlModifier);
         QTRY_COMPARE(QGuiApplication::clipboard()->text(), fullPath);
+        QVERIFY(QMetaObject::invokeMethod(pane, "openArchive", Q_ARG(QVariant, QVariant(pathB))));
+        QTRY_VERIFY(secondary->ready() && secondary->sourcePath() == pathB && !secondary->busy());
+        secondary->enterDirectory(0);
+        QTRY_VERIFY(!secondary->busy() && !secondary->location().isEmpty());
+        QVERIFY(second->location().isEmpty());
+        QCOMPARE(first->location(), "旅行/");
+        QVERIFY(!find("copyToPeer")->isEnabled());
+        auto target = dir.filePath("destination");
+        auto local = dir.filePath("two-folders-with-long-names-to-verify-comparison-input-paths");
+        QVERIFY(QDir().mkpath(local));
+        const auto longFile = local + "/additional-file-with-long-name.zip";
+        QVERIFY(QFile::copy(pathA, longFile));
+        QVERIFY(QDir().mkpath(target));
+        QVERIFY(QMetaObject::invokeMethod(left, "browse", Q_ARG(QVariant, QVariant(local))));
+        QVERIFY(QMetaObject::invokeMethod(pane, "browse", Q_ARG(QVariant, QVariant(target))));
+        QVERIFY(left->setProperty("picked", QStringList{longFile}));
+        QTRY_VERIFY(find("copyToPeer")->isEnabled());
+        QVERIFY(QMetaObject::invokeMethod(find("copyToPeer"), "click"));
+        auto *copy = page->findChild<QQuickWindow *>("localCopyWindow");
+        QTRY_VERIFY(copy && copy->isVisible());
+        if (!captures.isEmpty()) {
+            QTest::qWait(100);
+            QVERIFY(visual_audit::save(copy, captures, "local-copy"));
+        }
+        auto *accept = findVisual(copy->contentItem(), "localCopyAccept");
+        QVERIFY(accept && QMetaObject::invokeMethod(accept, "click"));
+        QTRY_VERIFY(QFile::exists(target + "/additional-file-with-long-name.zip"));
+        QVERIFY(QFile::exists(longFile));
+        QTRY_VERIFY(!second->busy() && !second->activeTaskCount());
+        for (auto *finishedDialog : page->findChildren<QQuickWindow *>())
+            if (finishedDialog->isVisible())
+                finishedDialog->close();
+        QTRY_VERIFY(find("comparePanes")->isEnabled());
+        QVERIFY(QMetaObject::invokeMethod(find("comparePanes"), "click"));
+        QTRY_VERIFY2(compare->isVisible() && compare->property("ready").toBool(),
+                     qPrintable(compare->property("error").toString()));
+        QVERIFY(compare->property("localPair").toBool());
+        QCOMPARE(compare->property("count").toInt(), 1);
+        compare->close();
+        QVERIFY(QMetaObject::invokeMethod(find("exitDual"), "click"));
+        QTRY_VERIFY(!page->property("dualRequested").toBool());
         const auto identity = page->property("sessionIdentity").toString();
         sessions.closeSession(identity);
         QTRY_VERIFY(active() != page);
@@ -23747,8 +23838,8 @@ QtObject {
         auto *extract = item("archiveExtract");
         QCOMPARE(findVisual(extract, "actionBackground")->property("color").value<QColor>(),
                  QColor("#1956ff"));
-        for (const auto *name :
-             {"browserViewMenuButton", "browserGridButton", "browserSortMenuButton"}) {
+        for (const auto *name : {"browserViewMenuButton", "browserGridButton", "browserDualButton",
+                                 "browserSortMenuButton"}) {
             QCOMPARE(item(name)->width(), 28.0);
             QCOMPARE(item(name)->height(), 28.0);
         }

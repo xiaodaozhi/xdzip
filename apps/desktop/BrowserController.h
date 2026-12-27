@@ -33,6 +33,8 @@ class LocalFiles : public QFileSystemModel {
     }
     Q_INVOKABLE bool browse(const QString &path);
     Q_INVOKABLE bool up();
+    Q_INVOKABLE QStringList range(int first, int last) const;
+    Q_INVOKABLE void orderBy(int column, bool descending);
     Q_INVOKABLE QStringList verifiedPaths(const QStringList &paths) const;
     QHash<int, QByteArray> roleNames() const override;
     QVariant data(const QModelIndex &, int) const override;
@@ -351,6 +353,11 @@ class BrowserController : public QObject {
                                      const QString &expected);
     Q_INVOKABLE void cancelRecovery();
     Q_INVOKABLE void copyDigest(const QString &text);
+    Q_INVOKABLE QString choosePaneLocation(bool folder, QWindow *owner);
+    Q_INVOKABLE QString containingFolder() const;
+    Q_INVOKABLE bool copyLocal(const QStringList &paths, const QString &target);
+    Q_INVOKABLE bool requestPaneComparison(BrowserController *other, const QString &baseline,
+                                           const QString &current, bool exact);
     Q_INVOKABLE QString chooseComparisonBase(bool folder, QWindow *owner);
     Q_INVOKABLE bool requestMaintenance(int mode, const QString &path, const QString &proof,
                                         const QStringList &removed);
@@ -784,6 +791,9 @@ class BrowserController : public QObject {
     QString m_comparisonPath, m_baselineStamp, m_currentStamp;
     static QString stamp(const QString &path);
     bool currentComparison(const QString &session) const;
+    QPointer<BrowserController> m_comparePeer;
+    QString m_peerSnapshot, m_comparisonLocal, m_peerDirectory;
+    std::optional<QString> m_comparisonDirectory;
     bool m_baselineFolder = false;
     QVariantList m_comparisonRows;
     QVariantList m_layers;
@@ -804,7 +814,8 @@ class BrowserController : public QObject {
     void fetchPage(int offset);
     void prepareExtractionIntent(bool all, const QStringList &selectors,
                                  std::optional<QuickExtraction> quick, bool matches = false,
-                                 const QString &preferredFolder = {});
+                                 const QString &preferredFolder = {},
+                                 const QString &selectorDirectory = {});
     void presentExtractionIntent(bool all, const std::optional<QuickExtraction> &quick,
                                  const QString &preferredFolder);
     void startContentPreview(quint64 entry, const QString &password = {}, bool supplied = false,

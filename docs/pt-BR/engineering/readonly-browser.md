@@ -105,3 +105,5 @@ Adaptadores de configurações Qt carregam o idioma da interface. Tipo, estado, 
 Após abrir um arquivo com sucesso, a ponte emite apenas archiveOpened(path) para o adaptador local de configurações da interface. Caminhos recentes são armazenados separadamente e não participam de consultas do domínio, ordenação ou autorização de tarefas. Caminhos que falharam não são gravados nos itens recentes.
 
 Cada painel mantém sua seleção. A transferência usa IDs de entrada e verifica novamente o destino antes da confirmação. Só aceita itens novos e alterados da comparação atual. O histórico mantém 64 locais por direção em cada aba. Até 64 favoritos e 32 abas opcionais de inicialização são salvos separadamente, sem senhas. As colunas usam IDs de campo estáveis.
+
+Abrir o local de uma aba no outro painel cria uma sessão de leitura independente. A comparação usa caminhos relativos às duas pastas exibidas. Mudar de sessão ou de pasta no arquivo compactado invalida o resultado. A cópia local valida os caminhos selecionados e grava cada arquivo sem sobrescrever. Em caso de cancelamento ou conflito, os arquivos já copiados são mantidos.

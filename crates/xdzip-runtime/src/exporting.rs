@@ -22,12 +22,14 @@ pub(crate) struct ExactFile {
 }
 pub(crate) struct Job {
     pub source: String,
+    pub local: Vec<String>,
     pub target: String,
     pub exact: Option<ExactFile>,
 }
 impl Job {
     pub fn retained_bytes(&self) -> usize {
         self.source.capacity()
+            + self.local.iter().map(|s| s.capacity() + 24).sum::<usize>()
             + self.target.capacity()
             + self.exact.as_ref().map_or(0, |intent| {
                 intent.protected.capacity() * std::mem::size_of::<FileIdentity>()
@@ -76,6 +78,9 @@ pub(crate) fn initial(job: &Job, id: u64) -> Snapshot {
         },
         id,
     );
+    if !job.local.is_empty() {
+        s.target.clone_from(&job.target);
+    }
     s.kind = TaskKind::ExportCopy;
     s.creating = false;
     s.source = job
@@ -95,16 +100,31 @@ pub(crate) fn run(job: Job, id: u64, control: &Control, publish: &mut dyn FnMut(
         s.status = Status::Preparing;
         publish(s.clone());
         let stopped = || control.cancel.check().is_err();
-        let source = PathBuf::from(&job.source);
         let target = PathBuf::from(&job.target);
-        let basename = target
-            .file_name()
-            .and_then(|n| n.to_str())
-            .ok_or("unsafe_name")?;
-        let root_name = PortablePath::parse(basename)
-            .filter(|p| p.parts().len() == 1)
-            .ok_or("unsafe_name")?;
-        let tree = InputTree::scan(&[source], vec![], &stopped).map_err(|e| e.code())?;
+        let local = !job.local.is_empty();
+        let inputs = if local {
+            job.local.iter().map(PathBuf::from).collect()
+        } else {
+            vec![PathBuf::from(&job.source)]
+        };
+        let directory = if local {
+            let dest = target.canonicalize().map_err(|_| "unsafe_target")?;
+            for input in &inputs {
+                let path = input.canonicalize().map_err(|_| "source_io")?;
+                if dest.starts_with(&path) || path.parent() == Some(dest.as_path()) {
+                    return Err("protected_source");
+                }
+                if std::fs::symlink_metadata(dest.join(input.file_name().ok_or("unsafe_name")?))
+                    .is_ok()
+                {
+                    return Err("output_conflict");
+                }
+            }
+            target.as_path()
+        } else {
+            target.parent().ok_or("unsafe_target")?
+        };
+        let tree = InputTree::scan(&inputs, vec![], &stopped).map_err(|e| e.code())?;
         if job.exact.is_some() && (tree.entries().len() != 1 || tree.entries()[0].directory) {
             return Err("invalid_selection");
         }
@@ -145,11 +165,8 @@ pub(crate) fn run(job: Job, id: u64, control: &Control, publish: &mut dyn FnMut(
                     .map_err(|_| "source_io")?;
             }
         }
-        let grant = Grant::for_selected_creation_with_sources(
-            target.parent().ok_or("unsafe_target")?,
-            &protected,
-        )
-        .map_err(xdzip_io::OutputError::code)?;
+        let grant = Grant::for_selected_creation_with_sources(directory, &protected)
+            .map_err(xdzip_io::OutputError::code)?;
         workspace = Some(grant.workspace(id).map_err(xdzip_io::OutputError::code)?);
         let w = workspace.as_mut().expect("created workspace");
         s.total_known = true;
@@ -158,9 +175,19 @@ pub(crate) fn run(job: Job, id: u64, control: &Control, publish: &mut dyn FnMut(
         let mut buffer = [0u8; 64 * 1024];
         for (index, entry) in tree.entries().iter().enumerate() {
             control.cancel.check().map_err(|_| "cancelled")?;
-            let suffix = entry.name.strip_prefix(&source_name).ok_or("unsafe_name")?;
-            let path = PortablePath::parse(&format!("{}{suffix}", root_name.display()))
-                .ok_or("unsafe_name")?;
+            let path = if local {
+                PortablePath::parse(&entry.name).ok_or("unsafe_name")?
+            } else {
+                let basename = target
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .ok_or("unsafe_name")?;
+                let root = PortablePath::parse(basename)
+                    .filter(|p| p.parts().len() == 1)
+                    .ok_or("unsafe_name")?;
+                let suffix = entry.name.strip_prefix(&source_name).ok_or("unsafe_name")?;
+                PortablePath::parse(&format!("{}{suffix}", root.display())).ok_or("unsafe_name")?
+            };
             s.current = path.display();
             s.status = Status::Running;
             publish(s.clone());
@@ -205,7 +232,11 @@ pub(crate) fn run(job: Job, id: u64, control: &Control, publish: &mut dyn FnMut(
                 .restore_mode(reader.portable_mode().map_err(|e| e.code())?)
                 .map_err(|_| "output_io")?;
             #[cfg(windows)]
-            if let Some(zone) = origin {
+            if let Some(zone) = if local {
+                reader.origin_zone().map_err(|_| "source_io")?
+            } else {
+                origin
+            } {
                 stage
                     .preserve_origin(zone)
                     .map_err(xdzip_io::OutputError::code)?;
@@ -268,6 +299,7 @@ mod tests {
             Job {
                 source: self.0.join("source/root").to_string_lossy().into(),
                 target: self.0.join("target/renamed").to_string_lossy().into(),
+                local: vec![],
                 exact: None,
             }
         }
@@ -276,6 +308,40 @@ mod tests {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.0);
         }
+    }
+    #[test]
+    fn pane_copy_keeps_selection_and_refuses_descendants_and_name_conflicts() {
+        let f = Fixture::new();
+        fs::write(f.0.join("source/extra.txt"), b"extra").unwrap();
+        let copy = |folder: &str, control: &Control| {
+            let mut job = f.job();
+            job.local = vec![
+                job.source.clone(),
+                f.0.join("source/extra.txt").to_string_lossy().into(),
+            ];
+            job.target = f.0.join(folder).to_string_lossy().into();
+            let mut status = None;
+            run(job, 1, control, &mut |s| status = Some(s.status));
+            status.unwrap()
+        };
+        let ctl = Control::default();
+        ctl.cancel.cancel();
+        assert_eq!(copy("target", &ctl), Status::Cancelled);
+        assert_eq!(
+            copy("source/root/empty", &Control::default()),
+            Status::Failed
+        );
+        assert_eq!(copy("target", &Control::default()), Status::Succeeded);
+        assert!(f.0.join("target/root/empty").is_dir());
+        assert_eq!(
+            fs::read(f.0.join("target/root/file.txt")).unwrap(),
+            b"verified contents"
+        );
+        assert_eq!(fs::read(f.0.join("target/extra.txt")).unwrap(), b"extra");
+        fs::write(f.0.join("target/extra.txt"), b"keep").unwrap();
+        assert_eq!(copy("target", &Control::default()), Status::Failed);
+        assert_eq!(fs::read(f.0.join("target/extra.txt")).unwrap(), b"keep");
+        assert_eq!(fs::read(f.0.join("source/extra.txt")).unwrap(), b"extra");
     }
     #[test]
     fn file_promise_preserves_tree_and_empty_directory_under_destination_name() {
@@ -381,6 +447,7 @@ mod tests {
         );
         assert_eq!(fs::read_dir(root.join("renamed/empty")).unwrap().count(), 0);
         let single = || Job {
+            local: vec![],
             exact: None,
             source: fixture
                 .0

@@ -685,6 +685,30 @@ impl CommandClient {
                 proof: command.text,
                 selected: command.selectors,
             },
+            ffi::CommandKind::Compare if command.all => {
+                let source = if command.offset == 0 {
+                    None
+                } else {
+                    let Some(s) = source.filter(|s| !std::ptr::eq(*s, self)) else {
+                        return admission(Err(Rejection::Invalid));
+                    };
+                    Some(s.0.copy_source(command.offset))
+                };
+                Command::CompareLocations {
+                    session: command.session,
+                    source,
+                    local: !command.inputs.is_empty(),
+                    roots: [
+                        command.path,
+                        command
+                            .inputs
+                            .into_iter()
+                            .next()
+                            .unwrap_or(command.directory),
+                    ],
+                    exact: command.exact,
+                }
+            }
             ffi::CommandKind::Compare => Command::Compare {
                 session: command.session,
                 path: command.path,
@@ -746,6 +770,10 @@ impl CommandClient {
                 } else {
                     xdzip_runtime::preview::Mode::Automatic
                 },
+            },
+            ffi::CommandKind::PublishExport if command.all => Command::CopyLocal {
+                paths: command.inputs,
+                target: command.path,
             },
             ffi::CommandKind::PublishExport => Command::PublishExport {
                 source: command.text,

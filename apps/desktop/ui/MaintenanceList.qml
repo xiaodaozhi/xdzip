@@ -4,10 +4,11 @@ import QtQuick.Controls
 import QtQuick.Layouts
 
 Rectangle {
+    id: listRoot
     required property var panel
     Layout.fillWidth: true
-    visible: panel.rows.length > 0 && !panel.pending
-    implicitHeight: Math.min(6, panel.rows.length) * Theme.operationInputRowHeight + 2
+    visible: listRoot.panel.rows.length > 0 && !listRoot.panel.pending
+    implicitHeight: Math.min(6, listRoot.panel.rows.length) * Theme.operationInputRowHeight + 2
     radius: Theme.operationResultCardRadius
     color: Theme.operationCard
     border.color: Theme.operationCardBorder
@@ -17,7 +18,7 @@ Rectangle {
         anchors.margins: 1
         clip: true
         boundsBehavior: Flickable.StopAtBounds
-        model: panel.rows
+        model: listRoot.panel.rows
         ScrollBar.vertical: ScrollBar {}
         delegate: RowLayout {
             id: line
@@ -27,34 +28,34 @@ Rectangle {
             spacing: Theme.operationResultCardGap
             OperationCheck {
                 objectName: "removeDuplicate"
-                visible: panel.duplicates
+                visible: listRoot.panel.duplicates
                 Layout.leftMargin: Theme.operationResultCardInset
                 density: Theme.operationCreateDensity
                 Accessible.name: qsTrId("entry.edit.delete") + " " + (line.modelData.name || "")
-                checked: !!panel.removed[line.modelData.id]
-                enabled: panel.duplicates && (checked || panel.result.groups[line.modelData.group].some(
-                    file => file.id !== line.modelData.id && !panel.removed[file.id]))
+                checked: !!listRoot.panel.removed[line.modelData.id]
+                enabled: listRoot.panel.duplicates && (checked || listRoot.panel.result.groups[line.modelData.group].some(
+                    file => file.id !== line.modelData.id && !listRoot.panel.removed[file.id]))
                 onToggled: {
-                    const next = Object.assign({}, panel.removed);
+                    const next = Object.assign({}, listRoot.panel.removed);
                     next[line.modelData.id] = checked;
-                    panel.removed = next;
+                    listRoot.panel.removed = next;
                 }
             }
             OperationPathText {
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
-                Layout.leftMargin: panel.duplicates ? 0 : Theme.operationResultCardInset
-                text: panel.label(line.modelData)
+                Layout.leftMargin: listRoot.panel.duplicates ? 0 : Theme.operationResultCardInset
+                text: listRoot.panel.label(line.modelData)
                 font.pixelSize: Theme.confirmationBodySize
                 color: Theme.text
             }
             Text {
                 Layout.rightMargin: Theme.operationCardInset
-                text: panel.status(line.modelData)
+                text: listRoot.panel.status(line.modelData)
                 textFormat: Text.PlainText
                 font.pixelSize: Theme.confirmationBodySize
-                color: (panel.duplicates && panel.removed[line.modelData.id]) ||
-                    (panel.mode === 6 && line.modelData.status === "removed") ? Theme.menuDanger : Theme.textSecondary
+                color: (listRoot.panel.duplicates && listRoot.panel.removed[line.modelData.id]) ||
+                    (listRoot.panel.mode === 6 && line.modelData.status === "removed") ? Theme.menuDanger : Theme.textSecondary
             }
         }
     }

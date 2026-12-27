@@ -1577,6 +1577,11 @@ bool BrowserController::requestComparison(const QString &path, bool exact) {
         m_browsingDetached || !QFileInfo(path).isAbsolute())
         return false;
     m_compareSelectors.clear();
+    m_comparePeer.clear();
+    m_peerSnapshot.clear();
+    m_comparisonLocal.clear();
+    m_comparisonDirectory.reset();
+    m_peerDirectory.clear();
     m_compareSession = m_session;
     m_comparisonPath = path;
     const QFileInfo baseline(path);
@@ -1600,6 +1605,11 @@ void BrowserController::dismissComparison(const QString &session) {
     m_compareSession.clear();
     m_comparisonRows.clear();
     m_comparisonPath.clear();
+    m_comparePeer.clear();
+    m_peerSnapshot.clear();
+    m_comparisonLocal.clear();
+    m_comparisonDirectory.reset();
+    m_peerDirectory.clear();
     if (m_result.kind == RequestKind::Comparison && m_busy)
         cancel();
 }
@@ -1857,7 +1867,8 @@ void BrowserController::revealArchiveLocation() {
 }
 void BrowserController::prepareExtractionIntent(bool all, const QStringList &selectors,
                                                 std::optional<QuickExtraction> quick, bool matches,
-                                                const QString &preferredFolder) {
+                                                const QString &preferredFolder,
+                                                const QString &selectorDirectory) {
     if (!m_ready || m_busy || m_closing || !runtimeAvailable())
         return;
     m_toolbarError.clear();
@@ -1874,7 +1885,7 @@ void BrowserController::prepareExtractionIntent(bool all, const QStringList &sel
     }
     if (!all && m_extractionSelectors.isEmpty())
         return;
-    m_extractionDirectory = selectors.isEmpty() ? m_directory : QString{};
+    m_extractionDirectory = selectors.isEmpty() ? m_directory : selectorDirectory;
     if (!all && std::any_of(m_extractionSelectors.cbegin(), m_extractionSelectors.cend(),
                             [](const QString &id) { return id.startsWith('q'); })) {
         xdzip::reader::Command command{};

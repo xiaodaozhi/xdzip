@@ -62,7 +62,9 @@ Choose **More / Compare files** and select a baseline archive or local folder. T
 
 ## Dual pane and navigation
 
-Choose **More / Dual pane**. Pick another open archive or a local folder on the right. Drag files between panes or use the direction buttons, then confirm the destination. Copying keeps the source. A narrow window temporarily hides the right pane. Compare uses the whole current archive and the other archive or selected local folder.
+Open an archive and select **Dual pane** beside List and Grid, or press Ctrl+Shift+D. Single pane is the default. The right pane starts at another tab’s location or the folder containing the archive. Use either address menu to open an archive, a local folder or a copy of a tab’s location. You can browse nested archives or two folders of the same archive independently. Drag the divider to resize. A narrow window temporarily shows the original view.
+
+Select items and use the labelled transfer button, drag them across or press F5. Check the destination before confirming. Transfers keep the originals. Local copies stop at a name conflict and keep completed files. Direct copying between two views of the same archive is disabled. **Compare files** compares the two displayed folders recursively. With two local folders you can filter and export the report.
 
 Open **More / Navigation and bookmarks**. Use Alt+Left and Alt+Right to revisit folders and searches. Save a location, including nested archives, then use the menu to rename or remove it. Ctrl+Shift+T reopens a closed tab. Startup restoration is optional and requires recent history. Passwords are never stored.
 

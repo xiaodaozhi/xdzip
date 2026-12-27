@@ -39,6 +39,8 @@ class ApplicationSessions final : public QObject {
     Q_INVOKABLE void openPath(const QString &path);
     Q_INVOKABLE void cancelPendingOpen(const QString &id);
     Q_INVOKABLE void newSession();
+    Q_INVOKABLE QObject *panePage(const QString &owner, bool right);
+    Q_INVOKABLE void releasePanes(const QString &owner);
     Q_INVOKABLE QObject *peer(const QString &id) const;
     Q_INVOKABLE bool openPlace(const QVariantMap &place);
     Q_INVOKABLE bool reopenTab();
@@ -121,6 +123,8 @@ class ApplicationSessions final : public QObject {
         QPointer<QObject> page;
         QPointer<BrowserController> controller;
         QPointer<QQuickWindow> window;
+        QString paneOwner;
+        bool rightPane = false;
         bool operationOnly = false;
         bool closed = false;
         bool retiring = false;

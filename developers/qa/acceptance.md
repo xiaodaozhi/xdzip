@@ -681,6 +681,8 @@ Check NSIS Deflate stored blocks with and without NLEN in split headers, separat
 
 ## Dual pane, navigation and comparison actions
 
+- Enter dual pane using the button beside List and Grid and the keyboard shortcut. Open local folders, archives and independent tab locations from both address menus. Check separate folders of the same archive, nested navigation, divider dragging, header and row alignment and the return to single pane.
+- Match relative names under the two displayed folders, including duplicates and expired directory IDs. Two local folders support filtering and report export only. Test long paths, multiple selections, empty directories, descendant targets, name conflicts, cancellation and already published files.
 - Copy in both directions between two archives and between an archive and a local folder. Check source, destination, conflicts, read-only targets, stale state and cancellation. Check narrow-window collapse and return, focus, independent selections, scrolling and drag and drop. Keep the original files.
 - Revisit folders, searches and nested levels. Resolve duplicate names by entry identity. Bookmark two locations, rename, restart, remove and reopen a closed tab. Verify that startup restoration is off by default, skips missing files and leaves other tabs usable after password cancellation. Disabling history clears automatic recovery records on disk. Never persist passwords.
 - Filter additions and extract just those results. Preserve checks across filters. Verify scope and counts for extraction, copying, baseline updates, saving an archive and JSON export. Exclude removed, unverified and failed entries from file transfers. Reject stale sources or destinations.

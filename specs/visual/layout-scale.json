@@ -81,6 +81,8 @@
       "columnResizeHitWidth": 8,
       "columnMinimumWidth": 64,
       "dualPaneMinimumWidth": 380,
+      "dualHandleWidth": 8,
+      "dualGripHeight": 32,
       "nameColumnMinimumWidth": 160,
       "toolbarContentGap": 6,
       "toolbarRecentWidthFactor": 0.8,

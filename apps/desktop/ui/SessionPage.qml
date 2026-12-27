@@ -34,13 +34,16 @@ Item {
     height: windowHost.sessionContent.height
     property var incomingCopy: null
     property bool showNavigation: false
+    property bool paneOnly: false
     property bool dualRequested: false
+    function compareLocations(pair) { compareWindow.compareLocations(pair.baseline, pair); }
     onDualChanged: if (dual && navigationBar.message === qsTrId("nav.narrow")) navigationBar.message = ""
-    onDualRequestedChanged: if (!dualRequested && navigationBar.message === qsTrId("nav.narrow")) navigationBar.message = ""
-    readonly property bool dual: dualRequested && width >= Theme.mainDualPaneMinimumWidth * 2 * Math.max(1, Theme.fontScale)
+    onDualRequestedChanged: {
+        if (!dualRequested && navigationBar.message === qsTrId("nav.narrow")) navigationBar.message = "";
+        if (!dualRequested && sessionManager && !sessionClosed) sessionManager.releasePanes(sessionIdentity);
+    }
+    readonly property bool dual: dualRequested && width >= Theme.mainDualHandleWidth + Theme.mainDualPaneMinimumWidth * 2 * Math.max(1, Theme.fontScale)
     readonly property var peerTabs: sessionManager && visible ? windowHost.sessionTabs.filter(t => t.ready && t.id !== sessionIdentity) : []
-    readonly property bool companionHover: !!moveDrag.destination.companion && !!moveDrag.destination.permitted
-    readonly property bool peerFocus: dual && !!companion.item && companion.item.activeFocus
     function reopenLast() {
         if (sessionManager && !sessionManager.reopenTab()) {
             showNavigation = true;
@@ -123,8 +126,7 @@ Item {
         const point = item.mapToItem(root, mouse.x, mouse.y);
         moveDrag.x = point.x; moveDrag.y = point.y;
         const outside = point.x < 0 || point.y < 0 || point.x >= root.width || point.y >= root.height;
-        moveDrag.destination = root.dual && companion.item && companion.item.hit(item, mouse.x, mouse.y)
-            ? companion.item.destination() : root.sessionManager && (outside || point.y <= titlebar.height)
+        moveDrag.destination = root.sessionManager && (outside || point.y <= titlebar.height)
             ? root.sessionManager.copyTargetAt(root.sessionIdentity, item.mapToGlobal(mouse.x, mouse.y)) : {};
         if (outside && !moveDrag.destination.inside) {
             if (!moveDrag.destination.multiple) root.promoteTransfer();
@@ -162,11 +164,7 @@ Item {
             const token = moveDrag.token;
             const destination = moveDrag.destination;
             moveDrag.Drag.cancel();
-            if (destination.companion && companion.item && reader.internalDragCurrent(token)) {
-                const current = companion.item.destination();
-                if (current.permitted && destination.session === current.session && destination.directory === current.directory && destination.target === current.target)
-                    companion.item.send();
-            } else if (destination.permitted && root.sessionManager)
+            if (destination.permitted && root.sessionManager)
                 root.sessionManager.dropEntries(root.sessionIdentity, token, destination);
         } else if (moveDrag.Drag.active) moveDrag.Drag.drop();
         cancelTransfer();
@@ -219,6 +217,7 @@ Item {
         operationTasks.passwordWindow.hide();
     }
     function resetBrowsingState() {
+        dualRequested = false;
         viewMode = "list";
         inspectorRequested = true;
         contextEntry = ({});
@@ -353,9 +352,12 @@ Item {
             runDesktopCommand(command);
     }
     function runDesktopCommand(command) {
-        const ready = !closedPage && reader.ready && !reader.browsingBusy;
+        const pane = dual && companion.item ? (companion.item as DualWorkspace).focusedPane : null;
+        const current = pane ? pane.peer : reader;
+        const ready = !closedPage && !!current && current.ready && !current.browsingBusy;
         switch (command) {
         case "open":
+            if (pane) { pane.choose(false); break; }
             if (reader.runtimeAvailable && !reader.browsingBusy)
                 reader.chooseArchive(windowHost);
             break;
@@ -364,8 +366,8 @@ Item {
                 createWindow.configure();
             break;
         case "testArchive":
-            if (ready && !reader.taskStarting)
-                reader.startArchiveTest();
+            if (ready && !current.taskStarting)
+                current.startArchiveTest();
             break;
         case "settings":
             settingsWindow.configure();
@@ -387,7 +389,7 @@ Item {
             if (root.fileKeys) root.manage(command === "undo" ? 1 : 2);
             break;
         case "copy":
-            if (peerFocus) { companion.item.receive(); break; }
+            if (dual) break;
             if (ready && reader.selectedCount > 0) {
                 entryMenu.close();
                 if (sessionManager) sessionManager.copyEntries(sessionIdentity);
@@ -395,22 +397,24 @@ Item {
             }
             break;
         case "paste":
-            if (peerFocus) { companion.item.send(); break; }
+            if (dual) break;
             if (canPasteEntries) sessionManager.pasteEntries(sessionIdentity, reader.directoryId);
             break;
         case "selectAll":
-            if (peerFocus) { if (companion.item.peer) companion.item.peer.selectAll(true); break; }
+            if (pane) { pane.selectAll(true); break; }
             if (ready)
                 reader.selectAll(true);
             break;
         case "find":
-            if (reader.browserQueryAvailable)
+            if (!dual && reader.browserQueryAvailable)
                 toolbar.focusSearch();
             break;
         case "list":
+            dualRequested = false;
             root.viewMode = "list";
             break;
         case "grid":
+            dualRequested = false;
             root.viewMode = "grid";
             break;
         case "inspector":
@@ -418,15 +422,15 @@ Item {
             break;
         case "extractAll":
             if (ready)
-                reader.prepareExtraction(true);
+                current.prepareExtraction(true);
             break;
         case "extractSelected":
-            if (ready && reader.selectedCount > 0)
-                reader.prepareExtraction(false);
+            if (ready && current.selectedCount > 0)
+                current.prepareExtraction(false);
             break;
         case "preflight":
-            if (ready && reader.canPreflight)
-                reader.inspectSelection();
+            if (ready && current.canPreflight)
+                current.inspectSelection();
             break;
         case "minimize":
             root.showMinimized();
@@ -582,6 +586,7 @@ Item {
         onReadyToClose: if (!root.sessionManager)
             root.close()
         onArchiveOpened: path => {
+            if (root.paneOnly) return;
             const folder = AppSettings.rememberArchive(path);
             if (!reader.restoringPlace) reader.restoreRecentFolder(folder);
         }
@@ -589,7 +594,7 @@ Item {
             if (root.visible && root.welcomeVisible && !root.sessionClosed && !root.closedPage)
                 recoveryPrompt.offer(path);
         }
-        onRecentFolderVisited: (path, folder) => AppSettings.rememberFolder(path, folder)
+        onRecentFolderVisited: (path, folder) => { if (!root.paneOnly) AppSettings.rememberFolder(path, folder); }
         onPlaceRestored: (offset, text) => {
             toolbar.showSearch(text);
             const token = reader.queryToken;
@@ -864,7 +869,7 @@ Item {
     }
     readonly property bool fileKeys: {
         const item = root.windowHost.activeFocusItem;
-        return root.visible && !root.peerFocus && reader.ready && !reader.browsingBusy && root.windowHost.active
+        return root.visible && !root.dual && reader.ready && !reader.browsingBusy && root.windowHost.active
             && !maintenance.visible && !entryEditWindow.visible && !entryMenu.visible && !directoryMenu.visible
             && !(item instanceof TextInput || item instanceof TextEdit);
     }
@@ -890,8 +895,8 @@ Item {
     }
     Shortcut {
         sequence: Qt.platform.os === "osx" ? "Ctrl+Up" : "Alt+Up"
-        enabled: root.visible && reader.browserQueryAvailable && (reader.parentBreadcrumbs.length || reader.breadcrumbs.length)
-        onActivated: reader.navigateUp()
+        enabled: root.visible && (root.dual || (reader.browserQueryAvailable && (reader.parentBreadcrumbs.length || reader.breadcrumbs.length)))
+        onActivated: if (root.dual && companion.item) (companion.item as DualWorkspace).focusedPane.up(); else reader.navigateUp()
     }
     Shortcut {
         sequence: StandardKey.Preferences
@@ -910,7 +915,7 @@ Item {
     }
     Shortcut {
         sequence: StandardKey.Find
-        enabled: root.visible && !root.nativeMenuAvailable && reader.browserQueryAvailable
+        enabled: root.visible && !root.dual && !root.nativeMenuAvailable && reader.browserQueryAvailable
         onActivated: root.dispatchDesktopCommand("find")
     }
     Shortcut {
@@ -1347,7 +1352,7 @@ Item {
         ArchiveToolbar {
             id: toolbar
             objectName: "archiveToolbar"
-            visible: !root.welcomeVisible
+            visible: !root.welcomeVisible && !root.dual
             Layout.fillWidth: true
             wallpaperGlass: root.archiveWallpaperActive
             canOpen: reader.runtimeAvailable && reader.browserQueryAvailable
@@ -1459,7 +1464,7 @@ Item {
             id: navigationBar
             page: root
             reader: reader
-            visible: root.showNavigation && !root.welcomeVisible
+            visible: root.showNavigation && !root.welcomeVisible && !root.dual
             Layout.fillWidth: true
             Layout.leftMargin: Theme.mainPaneInset
             Layout.rightMargin: Theme.mainPaneInset
@@ -1897,20 +1902,9 @@ Item {
             }
             ColumnLayout {
                 id: filePane
+                visible: !root.dual
                 Layout.minimumWidth: 0
                 Layout.fillWidth: true
-                Rectangle {
-                    parent: root
-                    x: pageColumn.x + archiveWorkspace.x + filePane.x
-                    y: pageColumn.y + archiveWorkspace.y + filePane.y
-                    width: filePane.width
-                    height: filePane.height
-                    z: 50
-                    visible: root.dual && !!companion.item && companion.item.hovering
-                    color: "transparent"
-                    border.color: Theme.accent
-                    border.width: 2
-                }
                 Layout.fillHeight: true
                 spacing: 0
                 PaneHeader {
@@ -2025,6 +2019,14 @@ Item {
                             Accessible.name: qsTrId("ui.a35441db5cd1")
                             explanation: Accessible.name
                             onClicked: root.viewMode = "grid"
+                        }
+                        DualPaneButton {
+                            objectName: "browserDualButton"
+                            Layout.alignment: Qt.AlignVCenter
+                            Layout.preferredWidth: Theme.mainIconButtonSize
+                            Layout.preferredHeight: Theme.mainIconButtonSize
+                            selected: root.dualRequested
+                            onClicked: root.manage(10)
                         }
                         ArchiveAction {
                             objectName: "browserSortMenuButton"
@@ -2652,20 +2654,16 @@ Item {
             Loader {
                 id: companion
                 active: root.dualRequested && !root.sessionClosed
+                focus: root.dual
                 visible: root.dual
                 Layout.fillHeight: true
-                Layout.preferredWidth: Math.floor(root.width / 2)
-                Layout.minimumWidth: Math.floor(root.width / 2)
-                Layout.maximumWidth: Math.floor(root.width / 2)
-                sourceComponent: CompanionPane {
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                sourceComponent: DualWorkspace {
                     page: root
                     primary: reader
-                    primaryArea: filePane
                     rowHeight: table.scaledRowHeight
                     headerHeight: tableHeader.implicitHeight
-                    tabs: root.peerTabs
-                    onCompareRequested: path => compareWindow.compareWith(path)
-                    onDismissed: root.dualRequested = false
                 }
             }
             InspectorPanel {
@@ -2775,7 +2773,7 @@ Item {
                     StatusText {
                         id: listCount
                         objectName: "browserListingCount"
-                        visible: reader.ready && !root.welcomeVisible
+                        visible: reader.ready && !root.welcomeVisible && !root.dual
                         Layout.maximumWidth: statusActions.width * 0.2
                         text: qsTrId("ui.569488175a99", Number(reader.total))
                     }
@@ -2789,9 +2787,9 @@ Item {
                         id: selectionSummary
                         objectName: "browserSelectionSummary"
                         Layout.fillWidth: root.welcomeVisible
-                        Layout.maximumWidth: root.welcomeVisible ? Infinity : statusActions.width * 0.4
+                        Layout.maximumWidth: root.welcomeVisible || root.dual ? Infinity : statusActions.width * 0.4
                         font.family: root.welcomeVisible ? Theme.uiFontFamily : Theme.userDataFontFamily
-                        text: root.welcomeVisible ? qsTrId("ui.d43d21c6f28f") : qsTrId("ui.aeb126abb448", Number(reader.selectedCount)) + (reader.selectedCount && /^\d+$/.test(reader.selectedBytes) ? qsTrId("common.separator") + root.formatSize(reader.selectedBytes) : "")
+                        text: root.dual ? qsTrId("panes.hint") : root.welcomeVisible ? qsTrId("ui.d43d21c6f28f") : qsTrId("ui.aeb126abb448", Number(reader.selectedCount)) + (reader.selectedCount && /^\d+$/.test(reader.selectedBytes) ? qsTrId("common.separator") + root.formatSize(reader.selectedBytes) : "")
                         font.pixelSize: root.welcomeVisible ? 11 * Theme.fontScale : Theme.mainStatusSize
                     }
                     StatusText {
@@ -2803,7 +2801,7 @@ Item {
                     Item {
                         id: metrics
                         objectName: "browserStatistics"
-                        visible: !root.welcomeVisible
+                        visible: !root.welcomeVisible && !root.dual
                         Layout.fillWidth: true
                         Layout.minimumWidth: 0
                         implicitHeight: Math.max(metricText.implicitHeight, activity.height)

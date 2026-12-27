@@ -62,7 +62,9 @@ Wählen Sie unter **Mehr / Dateien vergleichen** ein Basisarchiv oder einen loka
 
 ## Zwei Bereiche und Navigation
 
-Wählen Sie unter **Mehr** zwei Bereiche und rechts ein geöffnetes Archiv oder einen lokalen Ordner. Ziehen Sie Dateien oder nutzen Sie die Richtungstasten und bestätigen Sie das Ziel. Die Quelle bleibt erhalten. Schmale Fenster blenden den rechten Bereich aus. Verglichen werden das ganze Archiv und das andere Archiv oder der ausgewählte Ordner.
+Öffnen Sie ein Archiv und klicken Sie neben Liste und Raster auf die Zweibereichsansicht oder drücken Sie Ctrl+Shift+D. Standard ist ein Bereich. Rechts erscheint der Ort eines anderen Tabs oder der Ordner des Archivs. Beide Adressmenüs öffnen Archive, lokale Ordner oder Tab-Positionen unabhängig, auch verschachtelte Archive und zwei Ordner desselben Archivs. Ziehen Sie den Trenner zum Anpassen. Schmale Fenster zeigen vorübergehend einen Bereich.
+
+Nutzen Sie die beschrifteten Richtungstasten, ziehen Sie die Auswahl auf die andere Seite oder drücken Sie F5. Prüfen Sie das Ziel vor der Bestätigung. Die Quelle bleibt erhalten. Bei Namenskonflikten stoppt die lokale Kopie, bereits kopierte Dateien bleiben erhalten. Direktes Kopieren im selben Archiv ist gesperrt. Der Vergleich umfasst beide aktuellen Ordner samt Unterordnern. Bei zwei lokalen Ordnern können Sie den Bericht filtern und exportieren.
 
 Unter **Mehr** finden Sie Navigation und Lesezeichen. Alt+Links und Alt+Rechts wechseln zwischen Ordnern und Suchergebnissen. Speichern Sie auch verschachtelte Orte und benennen oder löschen Sie Lesezeichen im Menü. Strg+Umschalt+T öffnet einen geschlossenen Tab. Die optionale Wiederherstellung erfordert den Verlauf. Passwörter werden nicht gespeichert.
 

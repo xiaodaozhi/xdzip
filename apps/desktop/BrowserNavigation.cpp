@@ -5,6 +5,7 @@
 #include <QFileDialog>
 #include <QJsonDocument>
 #include <QSaveFile>
+#include <algorithm>
 #include <cmath>
 
 LocalFiles::LocalFiles() {
@@ -26,6 +27,21 @@ bool LocalFiles::up() {
     QDir dir(rootPath());
     return dir.cdUp() && browse(dir.absolutePath());
 }
+QStringList LocalFiles::range(int first, int last) const {
+    const auto parent = folderIndex();
+    if (first > last)
+        std::swap(first, last);
+    if (first < 0 || last >= rowCount(parent) || last - first >= 10000)
+        return {};
+    QStringList paths;
+    for (int i = first; i <= last; ++i)
+        paths.append(filePath(index(i, 0, parent)));
+    return paths;
+}
+void LocalFiles::orderBy(int column, bool descending) {
+    if (column == 0 || column == 1 || column == 3)
+        sort(column, descending ? Qt::DescendingOrder : Qt::AscendingOrder);
+}
 QStringList LocalFiles::verifiedPaths(const QStringList &paths) const {
     for (const auto &path : paths) {
         const QFileInfo info(path);
@@ -37,9 +53,15 @@ QStringList LocalFiles::verifiedPaths(const QStringList &paths) const {
 QHash<int, QByteArray> LocalFiles::roleNames() const {
     auto roles = QFileSystemModel::roleNames();
     roles[Qt::UserRole + 24] = "folderEntry";
+    roles[Qt::UserRole + 25] = "fileBytes";
+    roles[Qt::UserRole + 26] = "fileDay";
     return roles;
 }
 QVariant LocalFiles::data(const QModelIndex &i, int role) const {
+    if (role == Qt::UserRole + 25)
+        return QString::number(size(i));
+    if (role == Qt::UserRole + 26)
+        return QLocale().toString(lastModified(i).date(), qtTrId("format.date"));
     return role == Qt::UserRole + 24 ? QVariant(isDir(i)) : QFileSystemModel::data(i, role);
 }
 
@@ -225,6 +247,69 @@ void BrowserController::extractHere(const QString &folder) {
 bool BrowserController::copyTo(BrowserController *target, const QString &directory) {
     return target && target->offerCopy(this, conversionSource(false), directory);
 }
+QString BrowserController::choosePaneLocation(bool folder, QWindow *owner) {
+    QFileDialog dialog(nullptr, qtTrId(folder ? "panes.folder" : "panes.archive"),
+                       containingFolder());
+    dialog.setFileMode(folder ? QFileDialog::Directory : QFileDialog::ExistingFile);
+    dialog.setOption(QFileDialog::ShowDirsOnly, folder);
+    dialog.setOption(QFileDialog::DontResolveSymlinks);
+    return execOwnedFileDialog(dialog, owner) && !dialog.selectedFiles().isEmpty()
+               ? dialog.selectedFiles().first()
+               : QString{};
+}
+QString BrowserController::containingFolder() const {
+    return QFileInfo(m_sourcePath).absolutePath();
+}
+bool BrowserController::copyLocal(const QStringList &paths, const QString &target) {
+    if (m_busy || m_closing || !runtimeAvailable() || paths.isEmpty() || paths.size() > 10000 ||
+        !QFileInfo(target).isDir())
+        return false;
+    // The worker reopens all inputs and commits through the no-overwrite path.
+    xdzip::reader::Command command{};
+    command.kind = xdzip::reader::CommandKind::PublishExport;
+    command.all = true;
+    command.path = target.toStdString();
+    for (const auto &path : paths)
+        command.inputs.emplace_back(path.toStdString());
+    submit(std::move(command));
+    return true;
+}
+bool BrowserController::requestPaneComparison(BrowserController *other, const QString &baseline,
+                                              const QString &current, bool exact) {
+    if (!runtimeAvailable() || !m_ready || m_busy || m_closing || archiveMutationPending() ||
+        m_browsingDetached ||
+        (other && (other == this || !other->ready() || other->busy() ||
+                   other->archiveMutationPending() || !current.isEmpty())) ||
+        (!other && !QFileInfo(baseline).isDir()) ||
+        (!current.isEmpty() && !QFileInfo(current).isDir()))
+        return false;
+    m_compareSelectors.clear();
+    m_comparisonRows.clear();
+    m_compareSession = m_session;
+    m_comparePeer = other;
+    m_peerSnapshot = other ? other->sessionId() : QString{};
+    m_comparisonPath = other ? other->sourcePath() : baseline;
+    m_comparisonDirectory = directoryId();
+    m_peerDirectory = other ? other->directoryId() : QString{};
+    m_comparisonLocal = current;
+    m_baselineFolder = !other;
+    m_baselineStamp = stamp(m_comparisonPath);
+    m_currentStamp = stamp(current.isEmpty() ? m_sourcePath : current);
+    xdzip::reader::Command command{};
+    command.kind = xdzip::reader::CommandKind::Compare;
+    command.session = m_session.toULongLong();
+    command.offset = m_peerSnapshot.toULongLong();
+    command.all = true;
+    command.path = (other ? other->directoryId() : baseline).toStdString();
+    if (current.isEmpty())
+        command.directory = directoryId().toStdString();
+    else
+        command.inputs.emplace_back(current.toStdString());
+    command.exact = exact;
+    m_copySource = other;
+    submit(std::move(command));
+    return true;
+}
 bool BrowserController::comparisonFolder() const {
     return m_baselineFolder;
 }
@@ -232,11 +317,17 @@ bool BrowserController::currentComparison(const QString &session) const {
     return m_ready && !m_busy && !m_closing && !m_browsingDetached && !archiveMutationPending() &&
            session == m_session && session == m_compareSession && !m_baselineStamp.isEmpty() &&
            !m_currentStamp.isEmpty() && stamp(m_comparisonPath) == m_baselineStamp &&
-           stamp(m_sourcePath) == m_currentStamp;
+           stamp(m_comparisonLocal.isEmpty() ? m_sourcePath : m_comparisonLocal) ==
+               m_currentStamp &&
+           (!m_comparisonDirectory || *m_comparisonDirectory == directoryId()) &&
+           (m_peerSnapshot.isEmpty() ||
+            (m_comparePeer && m_comparePeer->ready() && !m_comparePeer->busy() &&
+             m_comparePeer->directoryId() == m_peerDirectory &&
+             m_comparePeer->sessionId() == m_peerSnapshot));
 }
 QVariantMap BrowserController::differenceSource(const QString &session,
                                                 const QStringList &ids) const {
-    if (!currentComparison(session) || ids.isEmpty())
+    if (!currentComparison(session) || !m_comparisonLocal.isEmpty() || ids.isEmpty())
         return {};
     // Use the runtime's physical allowlist. A filter or an empty check set must
     // never resolve to the current browser selection or the whole archive.
@@ -254,6 +345,7 @@ QVariantMap BrowserController::differenceSource(const QString &session,
     source.insert("count", ids.size());
     source.insert("selectors", ids);
     source.insert("singleFile", ids.size() == 1);
+    source.insert("directory", m_comparisonDirectory.value_or(QString{}));
     source.insert("baseline", m_comparisonPath);
     return source;
 }
@@ -262,13 +354,14 @@ bool BrowserController::extractDifferences(const QString &session, const QString
     if (differenceSource(session, ids).isEmpty() ||
         (!target.isEmpty() && (!QFileInfo(target).isDir() || target != m_comparisonPath)))
         return false;
-    prepareExtractionIntent(false, ids, std::nullopt, false, target);
+    prepareExtractionIntent(false, ids, std::nullopt, false, target,
+                            m_comparisonDirectory.value_or(QString{}));
     return true;
 }
 bool BrowserController::updateDifferences(const QString &session, const QStringList &ids,
                                           BrowserController *target, bool root) {
     const auto source = differenceSource(session, ids);
-    if (!target || source.isEmpty() ||
+    if (!target || source.isEmpty() || QFileInfo(target->sourcePath()) == QFileInfo(sourcePath()) ||
         (root && (QFileInfo(m_comparisonPath) != QFileInfo(target->sourcePath()) ||
                   !target->m_layers.isEmpty())))
         return false;

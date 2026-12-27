@@ -105,3 +105,5 @@ Los adaptadores de configuración Qt cargan el idioma de la interfaz. El tipo, e
 Tras abrir correctamente un archivo, el puente solo emite archiveOpened(path) al adaptador local de configuración de la interfaz. Las rutas recientes se almacenan por separado y no participan en consultas de dominio, ordenación ni autorización de tareas. Las rutas fallidas no se escriben en los elementos recientes.
 
 Cada panel conserva su selección. La transferencia usa identificadores de entrada y comprueba el destino antes de confirmar. Solo admite entradas nuevas o modificadas de la comparación vigente. Cada pestaña conserva 64 ubicaciones por sentido. Se guardan por separado hasta 64 marcadores y 32 pestañas de inicio opcionales, sin contraseñas. Las columnas usan identificadores de campo estables.
+
+Al abrir la ubicación de una pestaña en el otro panel se crea una sesión de lectura independiente. La comparación usa rutas relativas a las carpetas visibles. Cambiar de sesión o de carpeta en el archivo invalida el resultado. La copia local valida las rutas elegidas y guarda cada archivo sin sobrescribir. Si se cancela o hay un conflicto, se conservan los archivos ya copiados.

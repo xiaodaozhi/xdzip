@@ -40,6 +40,8 @@ OperationWindow {
         if (mode === 2) {
             const intent = controller.differenceSource(session, ids);
             if (intent.session) { close(); saveRequested(intent); return; }
+        } else if (mode === 1 && pair && pair.peer) {
+            ok = controller.updateDifferences(session, ids, pair.peer, false);
         } else if (mode === 1 && controller.comparisonFolder) {
             ok = controller.extractDifferences(session, ids, baseline);
         } else if (mode === 1) {
@@ -80,14 +82,18 @@ OperationWindow {
     readonly property real numberWidth: Math.ceil(92 * Theme.fontScale)
     readonly property real rowHeight: Math.max(Theme.operationCompareRowHeight, Theme.operationBodySize + 18)
     readonly property color addedInk: Theme.dark ? "#72d7b6" : "#087355"
-    function compareWith(path) {
+    property var pair: null
+    readonly property bool localPair: !!pair && !!pair.current
+    function compareWith(path) { compareLocations(path, null); }
+    function compareLocations(path, locations) {
         if (!path || loading) return;
+        pair = locations || null;
         baseline = path;
         destinations = sessions ? targets.map(t => {
             const peer = sessions.peer(t.id);
             return peer && peer.canUpdateArchive ? {id: t.id, title: t.title, session: peer.sessionId, directory: peer.directoryId} : null;
         }).filter(t => !!t) : [];
-        action.currentIndex = 0;
+        action.currentIndex = localPair ? 3 : 0;
         session = controller.sessionId;
         run(false);
         present();
@@ -97,10 +103,12 @@ OperationWindow {
         error = "";
         checkedIds = [];
         actionError = "";
-        scope.currentIndex = 0;
+        scope.currentIndex = localPair ? 1 : 0;
         loading = true;
         report = {};
-        if (session !== controller.sessionId || !controller.requestComparison(baseline, exact)) {
+        if (session !== controller.sessionId || !(pair
+            ? controller.requestPaneComparison(pair.peer, baseline, pair.current, exact)
+            : controller.requestComparison(baseline, exact))) {
             loading = false;
             error = qsTrId("compare.error");
         }
@@ -132,6 +140,7 @@ OperationWindow {
             controller.dismissComparison(session);
             session = "";
             baseline = "";
+            pair = null;
             loading = false;
             report = {};
             dismissed();
@@ -146,7 +155,7 @@ OperationWindow {
                 root.error = data.error || qsTrId("compare.error");
             else {
                 root.report = data;
-                scope.currentIndex = 0;
+                scope.currentIndex = root.localPair ? 1 : 0;
                 filter.currentIndex = 0;
             }
         }
@@ -241,9 +250,9 @@ OperationWindow {
                     rowSpacing: 8
                     columnSpacing: 18
                     LabelText { text: qsTrId("compare.old") }
-                    FileLabel { objectName: "compareBaseName"; text: DiskPaths.toNativeSeparators(root.baseline) }
+                    FileLabel { objectName: "compareBaseName"; text: root.pair ? root.pair.baselineLabel : DiskPaths.toNativeSeparators(root.baseline) }
                     LabelText { text: qsTrId("compare.new") }
-                    FileLabel { text: root.controller.title }
+                    FileLabel { text: root.pair ? root.pair.currentLabel : root.controller.title }
                 }
             }
             RowLayout {
@@ -292,6 +301,7 @@ OperationWindow {
                 spacing: Theme.operationResultCardGap
                 OperationSelect {
                     id: scope
+                    enabled: !root.localPair
                     objectName: "comparisonScope"
                     density: Theme.operationProgressDensity
                     Layout.preferredHeight: filter.height
@@ -303,6 +313,7 @@ OperationWindow {
                 }
                 OperationSelect {
                     id: action
+                    enabled: !root.localPair
                     objectName: "comparisonAction"
                     density: Theme.operationProgressDensity
                     Layout.preferredHeight: filter.height
@@ -383,7 +394,7 @@ OperationWindow {
                                 spacing: Theme.operationResultCardGap
                                 SelectionCheck {
                                     objectName: "compareCheck" + entry.index
-                                    enabled: root.usable(entry.modelData)
+                                    enabled: !root.localPair && root.usable(entry.modelData)
                                     opacity: enabled ? 1 : 0.35
                                     checked: enabled && root.checkedIds.includes(String(entry.modelData.new.id))
                                     Accessible.name: entry.name + ", " + entry.label

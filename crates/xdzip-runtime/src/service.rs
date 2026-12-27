@@ -45,6 +45,27 @@ pub enum Command {
         /// Explicit verified duplicate member IDs to remove.
         selected: Vec<String>,
     },
+    /// Compare two independent pane locations. Directory IDs are resolved by
+    /// the owning snapshot. Local roots never contain archive member names.
+    CompareLocations {
+        /// Session keeping this operation alive.
+        session: u64,
+        /// Right archive if the baseline is not local.
+        source: Option<CopySource>,
+        /// Local roots or archive directory IDs, baseline first.
+        roots: [String; 2],
+        /// Both locations are on disk.
+        local: bool,
+        /// Compare file contents.
+        exact: bool,
+    },
+    /// Copy a local selection without replacing existing files.
+    CopyLocal {
+        /// Explicit absolute inputs.
+        paths: Vec<String>,
+        /// User-selected output directory.
+        target: String,
+    },
     /// Compare the open archive with a second, independently opened source.
     Compare {
         /// Current immutable snapshot.
@@ -391,6 +412,7 @@ impl Command {
         match self {
             Self::Hash(req) => req.session,
             Self::Maintain { session, .. }
+            | Self::CompareLocations { session, .. }
             | Self::Compare { session, .. }
             | Self::Analyze { session }
             | Self::ArchiveComment { session, .. }
@@ -484,6 +506,10 @@ impl Command {
             }
             Self::ReturnNested { directory, .. } => directory.len(),
             Self::OpenEntry { cache, .. } => cache.capacity(),
+            Self::CompareLocations { roots, .. } => roots.iter().map(String::capacity).sum(),
+            Self::CopyLocal { paths, target } => {
+                target.capacity() + paths.iter().map(|s| s.capacity() + 24).sum::<usize>()
+            }
             Self::Compare { path, .. }
             | Self::Open(path)
             | Self::OpenWithRecoveryHint(path)
@@ -559,6 +585,24 @@ impl Command {
                     && members
                         .iter()
                         .all(|path| path.len() <= 4096 && !path.contains('\0'))
+            }
+            Self::CompareLocations {
+                roots,
+                source,
+                local,
+                ..
+            } => {
+                roots.iter().all(|s| s.len() <= 4096 && !s.contains('\0'))
+                    && (source.is_some() || Path::new(&roots[0]).is_absolute())
+                    && (!*local || (source.is_none() && Path::new(&roots[1]).is_absolute()))
+            }
+            Self::CopyLocal { paths, target } => {
+                !paths.is_empty()
+                    && paths.len() <= 10000
+                    && paths
+                        .iter()
+                        .chain([target])
+                        .all(|s| s.len() <= 4096 && !s.contains('\0') && Path::new(s).is_absolute())
             }
             Self::PublishExport { source, target } => [source, target]
                 .iter()
@@ -1747,6 +1791,45 @@ fn execute(
                     }
                 };
             }
+            Command::CompareLocations {
+                session,
+                source,
+                roots,
+                local,
+                exact,
+            } => {
+                let current = archive
+                    .as_ref()
+                    .filter(|a| a.key().session.get() == session)
+                    .ok_or("stale_session")?;
+                let result = if let Some(source) = source {
+                    let owner = source.levels.upgrade().ok_or("copy_source_changed")?;
+                    let levels = owner.try_lock().map_err(|_| "busy")?;
+                    let other = levels
+                        .iter()
+                        .flatten()
+                        .find(|a| a.key().session.get() == source.session)
+                        .ok_or("copy_source_changed")?;
+                    current.compare_locations(Some(other), &roots, false, exact, control)
+                } else {
+                    current.compare_locations(None, &roots, local, exact, control)
+                };
+                return result.map(Payload::Comparison);
+            }
+            Command::CopyLocal { paths, target } => {
+                let source = paths.first().ok_or("invalid_selection")?.clone();
+                return shared
+                    .enqueue_task(
+                        request,
+                        tasks::Job::ExportCopy(crate::exporting::Job {
+                            source,
+                            target,
+                            local: paths,
+                            exact: None,
+                        }),
+                    )
+                    .map(Payload::TaskAccepted);
+            }
             Command::Compare {
                 session,
                 path,
@@ -1837,6 +1920,7 @@ fn execute(
                     .enqueue_task(
                         request,
                         tasks::Job::ExportCopy(crate::exporting::Job {
+                            local: vec![],
                             source,
                             target,
                             exact: Some(exact),
@@ -1922,6 +2006,7 @@ fn execute(
                     .enqueue_task(
                         request,
                         tasks::Job::ExportCopy(crate::exporting::Job {
+                            local: vec![],
                             source,
                             target,
                             exact: None,

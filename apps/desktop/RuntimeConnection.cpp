@@ -136,7 +136,8 @@ xdzip::reader::Submission RuntimeConnection::submit(xdzip::reader::Command comma
                                                     RuntimeConnection *copySource) {
     if (!m_client || m_stopped)
         return {xdzip::reader::Admission::Closed, 0};
-    if (command.kind == xdzip::reader::CommandKind::CopyEntries) {
+    if (command.kind == xdzip::reader::CommandKind::CopyEntries ||
+        (command.kind == xdzip::reader::CommandKind::Compare && command.offset)) {
         if (!copySource || copySource == this || !copySource->m_client || copySource->m_stopped)
             return {xdzip::reader::Admission::Invalid, 0};
         // Both clients are GUI-owned. Rust retains only a weak reference to the

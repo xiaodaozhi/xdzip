@@ -58,6 +58,7 @@
       "reason": "按文件内容选择独立窗口尺寸，复用主窗标题栏、可调整边框和状态栏，右侧放置文件操作按钮"
     },
     "Browser": {
+      "dual_pane_policy": "列表及网格旁提供双栏按钮。左右两栏共用路径栏、列表行、文件图标和复选框密度，宽度受最小栏宽约束，中间分隔条可拖动。跨栏操作在主工具栏明确标识方向和动作。",
       "search_alignment_policy": "搜索框按共享输入框规则计算行高和垂直位置，保留主工具栏密度、搜索图标和菜单区域。",
       "read_only_path_policy": "最近记录等弹出界面中的只读路径和文件名使用单行，长路径从中间省略并保留完整的辅助功能名称。",
       "selection_menu_policy": "沿用主窗口和共享菜单的密度，文件列表优先显示复制，空白处始终显示粘贴，不可用时禁用。",
@@ -238,6 +239,13 @@
       "language_policy": "语言下拉框默认自动识别，后续选项以共享语言清单顺序呈现已打包语言的自称，并保留已保存的选择模式。沿用共享 SettingsSelectRow 和 OperationSelect 的内容测量、窗口尺寸和逻辑密度；当文字与选择框无法并排完整显示时，说明位于选择框上方，选择框靠右且不超出内容区。",
       "shell_integration_policy": "文件管理器集成开关复用通用设置的共享 SettingsToggle，持久化成功后刷新自有注册。",
       "packaged_about_policy": "Windows 包身份不显示关于页更新标题、分隔线和操作，剩余区域按现有逻辑尺寸与分组间距重新排列。"
+    },
+    "LocalCopyWindow": {
+      "parent": "OperationConfirmationWindow",
+      "role": "confirmation",
+      "reason": "本地目录复制沿用共享确认布局，显示来源、目标和数量，不覆盖同名文件。",
+      "design": "design/hifi/screens/conflict.png",
+      "design_reference_scope": "参考共享确认窗口基底，具体文案、密度和动作采用共享确认规格。"
     },
     "QuitWindow": {
       "parent": "OperationConfirmationWindow",

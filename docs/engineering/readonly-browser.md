@@ -105,3 +105,5 @@ Qt settings adapters load UI language. Type, state, error, and user-visible date
 After successful archive opening, the bridge emits only archiveOpened(path) to the local UI settings adapter. Recent paths are stored separately and do not participate in domain queries, sorting, or task authorization. Unsuccessful paths are not written to recent items.
 
 Each pane keeps its own selection. Transfers use entry IDs and revalidate the destination before confirmation. Only added and changed entries from the current comparison can be transferred. History keeps at most 64 locations per direction per tab. Up to 64 explicit bookmarks and 32 optional startup tabs are stored separately without passwords. Column preferences refer to stable field IDs.
+
+Opening a tab location in the opposite pane creates a separate reader. Comparison uses paths relative to the two displayed folders. Changes of session or archive directory invalidate the result. Local copies validate the selected paths, then commit each file without overwriting. Cancellation or a conflict leaves completed files in place.

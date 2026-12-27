@@ -62,7 +62,9 @@ En **Más / Comparar archivos**, elija un archivo comprimido o una carpeta de re
 
 ## Panel doble y navegación
 
-En **Más**, active el panel doble y elija otro archivo comprimido abierto o una carpeta local a la derecha. Arrastre archivos o use los botones de dirección y confirme el destino. El origen se conserva. Las ventanas estrechas ocultan el panel derecho. Se compara el archivo completo con el otro archivo o la carpeta elegida.
+Abra un archivo comprimido y active el panel doble junto a Lista y Cuadrícula o pulse Ctrl+Shift+D. El panel único es el predeterminado. A la derecha se abre la ubicación de otra pestaña o la carpeta del archivo. En cada barra de direcciones puede elegir otro archivo, carpeta local o ubicación de pestaña. Explore de forma independiente archivos anidados o dos carpetas del mismo archivo. Arrastre el separador para ajustar la anchura. En una ventana estrecha vuelve temporalmente el panel único.
+
+Utilice los botones de dirección, arrastre la selección al otro lado o pulse F5. Verifique el destino antes de confirmar. Se conserva el origen. La copia local se detiene si hay nombres en conflicto y mantiene los archivos ya copiados. No se permite la copia directa dentro del mismo archivo comprimido. La comparación incluye las subcarpetas de ambas ubicaciones actuales. Con dos carpetas locales puede filtrar y exportar el informe.
 
 En **Más**, abra la navegación y los marcadores. Alt+Izquierda y Alt+Derecha recorren carpetas y búsquedas. Guarde ubicaciones anidadas y cambie el nombre de los marcadores o elimínelos en el menú. Ctrl+Mayús+T reabre una pestaña. Restaurar pestañas al iniciar requiere el historial y es opcional. No se guardan contraseñas.
 

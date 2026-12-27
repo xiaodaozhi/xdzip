@@ -91,8 +91,6 @@ ApplicationSessions::~ApplicationSessions() {
     for (const auto &session : m_sessions) {
         if (session->controller) {
             disconnect(session->controller, nullptr, this, nullptr);
-            connect(session->controller, &BrowserController::placeChanged, this,
-                    &ApplicationSessions::saveWorkspace, Qt::QueuedConnection);
             session->controller->openIntent = {};
         }
         if (session->page)
@@ -145,6 +143,8 @@ ApplicationSessions::Session *ApplicationSessions::add(QQuickWindow *window, QOb
     if (!session->controller)
         return nullptr;
     page->setProperty("sessionIdentity", session->id);
+    connect(session->controller, &BrowserController::placeChanged, this,
+            &ApplicationSessions::saveWorkspace, Qt::QueuedConnection);
     session->controller->openIntent = [this](const QString &path) { openPath(path); };
     for (auto *popup : page->findChildren<QQuickWindow *>())
         connect(popup, &QWindow::visibleChanged, this, [this, id = session->id] {
@@ -283,6 +283,38 @@ void ApplicationSessions::ensureWelcome(QQuickWindow *window) {
             reap(session.get());
     refresh();
 }
+// A pane owns its runtime snapshot and dialogs. Keep it in the task lifecycle,
+// but never advertise it as a tab, a startup location or an external drop target.
+QObject *ApplicationSessions::panePage(const QString &owner, bool right) {
+    const auto *host = copySession(owner);
+    if (!host || !host->paneOwner.isEmpty() || !host->window)
+        return nullptr;
+    for (auto &s : m_sessions)
+        if (!s->closed && !s->retiring && s->paneOwner == owner && s->rightPane == right)
+            return s->page;
+    auto *pane = create(false, host->window);
+    if (!pane)
+        return nullptr;
+    pane->paneOwner = owner;
+    pane->rightPane = right;
+    pane->page->setProperty("visible", false);
+    pane->page->setProperty("paneOnly", true);
+    refresh();
+    return pane->page;
+}
+void ApplicationSessions::releasePanes(const QString &owner) {
+    if (owner.isEmpty() || m_quitting)
+        return;
+    for (auto &pane : m_sessions) {
+        if (pane->closed || pane->paneOwner != owner)
+            continue;
+        pane->closed = true;
+        pane->page->setProperty("sessionClosed", true);
+        QMetaObject::invokeMethod(pane->page, "hideSessionWindows");
+        pane->controller->discardBrowsing();
+        reap(pane.get());
+    }
+}
 QObject *ApplicationSessions::peer(const QString &id) const {
     const auto *s = copySession(id);
     return s && s->controller && s->controller->ready() ? s->controller.data() : nullptr;
@@ -402,8 +434,8 @@ void ApplicationSessions::openPath(const QString &path) {
         }
     }
     const auto availableWelcome = [](const Session *value) {
-        return value && !value->operationOnly && !value->closed && !value->retiring &&
-               value->controller && value->pendingPath.isEmpty() &&
+        return value && value->paneOwner.isEmpty() && !value->operationOnly && !value->closed &&
+               !value->retiring && value->controller && value->pendingPath.isEmpty() &&
                value->controller->runtimeAvailable() && !value->controller->ready() &&
                !value->controller->busy() && !value->controller->activeTaskCount() &&
                value->controller->passwordPrompt().isEmpty();
@@ -654,6 +686,7 @@ void ApplicationSessions::closeTabSet(Session *anchor, const std::vector<Session
                 m_closedTabs.removeFirst();
             m_closedTabs.append(value->controller->place(true));
         }
+        releasePanes(value->id);
         value->closed = true;
         value->pendingPath.clear();
         value->page->setProperty("sessionClosed", true);
@@ -900,7 +933,7 @@ std::vector<ApplicationSessions::Session *>
 ApplicationSessions::visibleTabs(QQuickWindow *window) const {
     std::vector<Session *> result;
     for (const auto &session : m_sessions)
-        if (session->window == window && !session->closed)
+        if (session->window == window && !session->closed && session->paneOwner.isEmpty())
             result.push_back(session.get());
     std::stable_sort(result.begin(), result.end(), [](const auto *left, const auto *right) {
         return left->tabOrder < right->tabOrder;
@@ -1015,7 +1048,8 @@ QVariantMap ApplicationSessions::copyTargetAt(const QString &id, const QPointF &
     }
     QVariantMap state;
     for (const auto &s : m_sessions) {
-        if (s->closed || s->retiring || !s->window || !s->window->isVisible())
+        if (!s->paneOwner.isEmpty() || s->closed || s->retiring || !s->window ||
+            !s->window->isVisible())
             continue;
         if (s->window != source->window)
             state.insert("multiple", true);

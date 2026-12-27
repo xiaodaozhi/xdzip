@@ -40,7 +40,13 @@ enum Source<'a> {
 }
 type Pairs = BTreeMap<Vec<u8>, [Vec<File>; 2]>;
 impl Source<'_> {
-    fn index(&self, pairs: &mut Pairs, side: usize, control: &Cancellation) -> Result<()> {
+    fn index(
+        &self,
+        pairs: &mut Pairs,
+        side: usize,
+        directory: &str,
+        control: &Cancellation,
+    ) -> Result<()> {
         let mut bytes = 0;
         let mut count = 0;
         let mut push = |key: &[u8], item: File| {
@@ -54,15 +60,32 @@ impl Source<'_> {
         };
         match self {
             Source::Archive(archive) => {
+                let prefix = archive
+                    .directory_prefix(directory)
+                    .map_err(|_| "invalid_selection")?;
+                let depth = prefix.iter().filter(|&&c| c == b'/').count();
                 let mut visit = |entry: &Entry| {
                     if entry.directory {
                         return Ok(());
                     }
+                    let Some(name) = entry.name_bytes().strip_prefix(prefix) else {
+                        return Ok(());
+                    };
+                    let display = if prefix.is_empty() {
+                        entry.display_name.clone()
+                    } else {
+                        entry
+                            .display_name
+                            .split('/')
+                            .skip(depth)
+                            .collect::<Vec<_>>()
+                            .join("/")
+                    };
                     push(
-                        entry.name_bytes(),
+                        name,
                         File {
                             id: entry.id.get(),
-                            name: entry.display_name.clone(),
+                            name: display,
                             size: entry.size_known.then_some(entry.size),
                             modified: (entry.modified_dos != 0).then_some(entry.modified_dos),
                             crc: entry.details.crc,
@@ -279,10 +302,10 @@ impl Compare<'_> {
         });
         Ok("unverified")
     }
-    fn run(&mut self) -> Result<Vec<u8>> {
+    fn run(&mut self, directories: [&str; 2]) -> Result<Vec<u8>> {
         let mut pairs = Pairs::new();
         for (side, source) in self.sources.iter().enumerate() {
-            source.index(&mut pairs, side, self.control)?
+            source.index(&mut pairs, side, directories[side], self.control)?
         }
         let mut summary =
             json!({"added":0,"removed":0,"changed":0,"unverified":0,"failed":0,"equal":0});
@@ -332,6 +355,55 @@ impl Compare<'_> {
     }
 }
 impl Archive {
+    pub(crate) fn compare_locations(
+        &self,
+        other: Option<&Archive>,
+        roots: &[String; 2],
+        local: bool,
+        exact: bool,
+        control: &Cancellation,
+    ) -> Result<Vec<u8>> {
+        let scan = |path: &str| {
+            InputTree::scan(&[path.into()], vec![], &|| control.check().is_err())
+                .map_err(|e| e.code())
+        };
+        let (left, right);
+        let baseline = if let Some(a) = other {
+            Source::Archive(a)
+        } else {
+            right = scan(&roots[0])?;
+            Source::Directory(&right)
+        };
+        let current = if local {
+            left = scan(&roots[1])?;
+            Source::Directory(&left)
+        } else {
+            Source::Archive(self)
+        };
+        let mut cmp = Compare {
+            sources: [baseline, current],
+            control,
+            exact,
+            remaining: READ_BYTES,
+            cells: 16 << 20,
+            text_budget: if exact { 1 << 20 } else { 0 },
+        };
+        let validate = |cmp: &Compare<'_>| -> Result<()> {
+            for source in &cmp.sources {
+                match source {
+                    Source::Archive(a) => a.source.validate().map_err(|_| "source_changed")?,
+                    Source::Directory(t) => t
+                        .validate(&|| control.check().is_err())
+                        .map_err(|e| e.code())?,
+                }
+            }
+            check(control)
+        };
+        validate(&cmp)?;
+        let data = cmp.run([&roots[0], &roots[1]])?;
+        validate(&cmp)?;
+        Ok(data)
+    }
     pub(crate) fn compare(
         &self,
         path: &Path,
@@ -370,7 +442,7 @@ impl Archive {
             cells: 16 << 20,
             text_budget: if text { 1 << 20 } else { 0 },
         };
-        let bytes = comparison.run()?;
+        let bytes = comparison.run(["", ""])?;
         check(control)?;
         match &comparison.sources[usize::from(reverse)] {
             Source::Archive(a) => a.source.validate().map_err(|_| "source_io")?,
@@ -397,7 +469,7 @@ pub(crate) fn sync_files(
     let sources = [Source::Archive(archive), Source::Directory(tree)];
     let mut pairs = Pairs::new();
     for (side, src) in sources.iter().enumerate() {
-        src.index(&mut pairs, side, cancel)?;
+        src.index(&mut pairs, side, "", cancel)?;
     }
     let mut budget = READ_BYTES;
     let mut result = Vec::new();
@@ -444,6 +516,30 @@ mod tests {
     use super::*;
     fn fixture() -> std::path::PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/zip/normal.zip")
+    }
+    #[test]
+    fn pane_comparison_uses_relative_names_and_rejects_expired_directories() {
+        let stop = Cancellation::default();
+        let a = Archive::open(&fixture(), &stop).unwrap();
+        let b = Archive::open(&fixture(), &stop).unwrap();
+        let dir = a
+            .directories
+            .as_ref()
+            .unwrap()
+            .iter()
+            .find(|n| n.path == "旅行/")
+            .unwrap();
+        let id = format!("d{}", dir.id);
+        let output = a
+            .compare_locations(Some(&b), &[id.clone(), id.clone()], false, true, &stop)
+            .unwrap();
+        let report: Value = serde_json::from_slice(&output).unwrap();
+        assert_eq!(report["entries"][0]["path"], "说明.txt");
+        assert_eq!(report["summary"]["equal"], 1);
+        assert_eq!(
+            a.compare_locations(Some(&b), &[id, "d999999".into()], false, false, &stop),
+            Err("invalid_selection")
+        );
     }
     #[test]
     fn matching_metadata_needs_verification_and_duplicate_ids_survive() {
