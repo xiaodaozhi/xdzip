@@ -7,6 +7,13 @@ import "../ui/ArchiveFormats.js" as Formats
 Item {
     id: surface
     width: 1024; height: 542
+    WallpaperView {
+        id: backdrop
+        visible: false
+        anchors.fill: parent
+        blurSigma: Ui.Theme.wallpaperBlurSigma
+        baseColor: Ui.Theme.surface
+    }
     Ui.WelcomePage { id: page; anchors.fill: parent }
     SignalSpy { id: openSpy; target: page; signalName: "openRequested" }
     SignalSpy { id: createSpy; target: page; signalName: "createRequested" }
@@ -222,7 +229,8 @@ Item {
                     previous = button;
                     compare(button.contentItem.text, button.text);
                     compare(button.contentItem.color, Ui.Theme.text);
-                    fuzzyCompare(button.height, summary.contentHeight / summary.lineCount, 0.5);
+                    fuzzyCompare(button.y + button.height / 2, summary.y + summary.height / 2, 0.5);
+                    fuzzyCompare(button.height, Math.max(23, button.contentItem.implicitHeight + 4), 0.5);
                     compare(button.background.border.width, 0);
                     compare(button.contentItem.horizontalAlignment, Text.AlignHCenter);
                     fuzzyCompare(button.width, button.contentItem.implicitWidth + 2 * Ui.Theme.welcomeFormatButtonInset, 1);
@@ -252,6 +260,50 @@ Item {
                 verify(settings.enabled);
             } finally {
                 setLanguage(savedLanguage);
+            }
+        }
+        function test_format_button_glass_data() {
+            return [{tag: "light", dark: false}, {tag: "dark", dark: true}];
+        }
+        function test_format_button_glass(data) {
+            Ui.Theme.dark = data.dark;
+            page.focusCreate();
+            mouseClick(page, 1, 1);
+            const names = ["welcomeRecovery", "welcomeHash", "welcomeFormatsSettings"];
+            const buttons = names.map(name => findChild(page, name));
+            const scroll = findChild(page, "welcomeContent").contentItem;
+            const oldHeight = surface.height;
+            try {
+                page.wallpaperBackdrop = backdrop;
+                surface.height = 350;
+                verify(waitForRendering(page));
+                function checkGlass() {
+                    for (const button of buttons) {
+                        const glass = findChild(button, button.objectName + "Glass");
+                        verify(glass.visible && glass.blurred);
+                        compare(glass.backdrop, backdrop);
+                        compare(glass.backdropOffset, button.mapToItem(backdrop, 0, 0));
+                        compare(glass.radius, button.cornerRadius);
+                        fuzzyCompare(glass.tint.a, Ui.Theme.wallpaperGlassTint, 0.001);
+                        compare(button.background.color, "#00000000");
+                        compare(button.background.border.width, 0);
+                    }
+                }
+                checkGlass();
+                surface.width = 832;
+                verify(waitForRendering(page));
+                page.revealAction(buttons[2]);
+                tryVerify(() => scroll.contentY > 0);
+                checkGlass();
+            } finally {
+                page.wallpaperBackdrop = null;
+                surface.height = oldHeight;
+                scroll.contentY = 0;
+            }
+            for (const button of buttons) {
+                const glass = findChild(button, button.objectName + "Glass");
+                verify(!glass.visible && !glass.backdrop);
+                compare(button.background.color, Ui.Theme.controlHover);
             }
         }
         function test_format_summary_data() {

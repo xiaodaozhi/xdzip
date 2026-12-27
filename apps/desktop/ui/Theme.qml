@@ -287,6 +287,8 @@ QtObject {
     readonly property real welcomeFormatGap: 10
     readonly property real welcomeFormatFontSize: 12
     readonly property real welcomeFormatTitleSize: 13
+    readonly property real welcomeFormatButtonHeight: 23
+    readonly property real welcomeFormatButtonVerticalInset: 2
     readonly property real welcomeFormatButtonInset: 7
     readonly property real welcomeFormatButtonPressedTint: 0.1
     readonly property real welcomeRecentDisclosureWidth: 22

@@ -75,8 +75,8 @@ Rectangle {
     component FormatButton: OperationButton {
         id: control
         labelSize: Theme.welcomeFormatFontSize * Theme.fontScale
-        implicitHeight: Math.round(formatSummary.contentHeight / Math.max(1, formatSummary.lineCount))
-        verticalInset: 0
+        baseHeight: Theme.welcomeFormatButtonHeight
+        verticalInset: Theme.welcomeFormatButtonVerticalInset
         horizontalInset: Theme.welcomeFormatButtonInset
         leftPadding: horizontalInset
         rightPadding: horizontalInset
@@ -91,13 +91,27 @@ Rectangle {
             Accessible.ignored: true
         }
         background: Rectangle {
+            id: buttonBackground
             objectName: control.objectName + "Background"
             radius: control.cornerRadius
             border.width: 0
-            color: !control.enabled ? Theme.operationButtonSurface
+            readonly property color fillColor: !control.enabled ? Theme.operationButtonSurface
                 : control.down ? Qt.tint(Theme.controlPressed, Qt.rgba(Theme.accentInk.r, Theme.accentInk.g,
                     Theme.accentInk.b, Theme.welcomeFormatButtonPressedTint))
                 : control.hovered || control.visualFocus ? Theme.controlPressed : Theme.controlHover
+            color: root.wallpaperActive ? "transparent" : fillColor
+            WallpaperView {
+                objectName: control.objectName + "Glass"
+                anchors.fill: parent
+                visible: root.wallpaperActive
+                radius: buttonBackground.radius
+                backdrop: visible ? root.wallpaperBackdrop : null
+                backdropOffset: visible ? root.backdropPosition(control, 0,
+                    control.x + control.y + control.parent.x + control.parent.y
+                    + contentColumn.x + contentColumn.y + scroller.contentY) : Qt.point(0, 0)
+                tint: Qt.rgba(buttonBackground.fillColor.r, buttonBackground.fillColor.g,
+                              buttonBackground.fillColor.b, Theme.wallpaperGlassTint)
+            }
         }
     }
     color: root.wallpaperActive ? "transparent" : Theme.surface
