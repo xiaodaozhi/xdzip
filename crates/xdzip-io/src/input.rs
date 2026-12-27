@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 use unicode_normalization::UnicodeNormalization;
 use xdzip_domain::path::{archive_components, components};
-use xdzip_domain::pattern::Exclusions;
+use xdzip_domain::pattern::{Exclusions, ProjectRules};
 
 /// Stable source failures; paths and OS error text never enter task diagnostics.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -28,6 +28,8 @@ pub enum InputError {
     Limit,
     /// Every selected input was removed by the archive input filters.
     Empty,
+    /// A selected project rules file could not be parsed or opened.
+    Rules,
     /// Cooperative cancellation was observed.
     Cancelled,
 }
@@ -42,6 +44,7 @@ impl InputError {
             Self::Collision => "input_collision",
             Self::Limit => "resource_limit",
             Self::Empty => "empty_input",
+            Self::Rules => "invalid_rules",
             Self::Cancelled => "cancelled",
         }
     }
@@ -85,6 +88,52 @@ enum ScanPolicy {
     NamedArchive,
 }
 
+#[derive(Default)]
+struct Review {
+    bytes: usize,
+    items: BTreeMap<String, String>,
+}
+impl Review {
+    fn add(&mut self, path: String, reason: String) -> Result<(), InputError> {
+        self.bytes += path.len() + reason.len();
+        if self.bytes > 16 * 1024 * 1024 || self.items.len() >= 100_000 {
+            return Err(InputError::Limit);
+        }
+        self.items.insert(path, reason);
+        Ok(())
+    }
+}
+
+struct LocalRules {
+    text: String,
+    parsed: ProjectRules,
+}
+
+fn load_rules(dir: &Dir, name: &str, required: bool) -> Result<Option<String>, InputError> {
+    match dir.symlink_metadata(name) {
+        Err(e) if !required && e.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Ok(m) if m.is_file() && m.len() <= 65536 => {
+            #[cfg(windows)]
+            {
+                use cap_std::fs::MetadataExt;
+                if m.file_attributes() & 0x400 != 0 {
+                    return Err(InputError::Unsafe);
+                }
+            }
+        }
+        _ => return Err(InputError::Rules),
+    }
+    let mut text = String::new();
+    file(dir, Path::new(name))?
+        .take(65537)
+        .read_to_string(&mut text)
+        .map_err(|_| InputError::Rules)?;
+    if text.len() > 65536 {
+        return Err(InputError::Rules);
+    }
+    Ok(Some(text))
+}
+
 /// Host-owned source authority and frozen directory topology. It retains only root handles.
 pub struct InputTree {
     roots: Vec<Root>,
@@ -99,6 +148,9 @@ pub struct InputTree {
     visited: usize,
     policy: ScanPolicy,
     rules: Exclusions,
+    review: Review,
+    project: BTreeMap<String, LocalRules>,
+    rule_bytes: usize,
     protected_selections: HashSet<FileIdentity>,
 }
 fn id(dir: &Dir) -> Result<FileIdentity, InputError> {
@@ -392,6 +444,14 @@ impl InputTree {
         policy: ScanPolicy,
         rules: Exclusions,
     ) -> Result<Self, InputError> {
+        if !rules.project.is_empty()
+            && (rules.project.len() > 255
+                || rules.project.contains(['/', '\\', ':', '\0'])
+                || matches!(rules.project.as_str(), "." | "..")
+                || rules.project.ends_with([' ', '.']))
+        {
+            return Err(InputError::Rules);
+        }
         if paths.is_empty() || paths.len() > 100_000 {
             return Err(InputError::Limit);
         }
@@ -472,12 +532,25 @@ impl InputTree {
             visited: 0,
             policy,
             rules,
+            review: Review::default(),
+            project: BTreeMap::new(),
+            rule_bytes: 0,
             protected_selections: HashSet::new(),
         };
         let mut top_level = Vec::new();
         for (path, &(directory, identity)) in &selected {
             check(stop)?;
             let Some(identity) = identity else {
+                if tree.rules.review && !path.ancestors().skip(1).any(|p| selected.contains_key(p))
+                {
+                    tree.review.add(
+                        path.file_name()
+                            .ok_or(InputError::Name)?
+                            .to_string_lossy()
+                            .into_owned(),
+                        "metadata".into(),
+                    )?;
+                }
                 continue;
             };
             let mut selected_root = path.as_path();
@@ -513,6 +586,11 @@ impl InputTree {
                         })
                     })
                 {
+                    if tree.rules.review && selected_root == path {
+                        let name = relative.to_str().ok_or(InputError::Name)?.to_owned();
+                        let why = tree.rules.reason(&name, directory).unwrap_or_default();
+                        tree.review.add(name, format!("manual:{why}"))?;
+                    }
                     tree.protected_selections.insert(identity);
                     continue;
                 }
@@ -567,14 +645,70 @@ impl InputTree {
             let relative = PathBuf::from(&name);
             tree.visit(root, relative, name, directory, identity, stop)?;
         }
-        if !tree.overlapping.is_empty() {
-            return Err(InputError::Changed);
+        // A project rule may prune an ancestor before the walk reaches
+        // another selection. Only accept a missing parent if that rule matches.
+        for (parent, children) in std::mem::take(&mut tree.overlapping) {
+            check(stop)?;
+            if tree.project.is_empty()
+                || !tree.roots.iter().any(|root| {
+                    parent.strip_prefix(&root.path).is_ok_and(|relative| {
+                        relative.ancestors().any(|p| {
+                            p.to_str().is_some_and(|s| {
+                                tree.project_reason(
+                                    &s.replace(std::path::MAIN_SEPARATOR, "/"),
+                                    true,
+                                )
+                                .is_some()
+                            })
+                        })
+                    })
+                })
+            {
+                return Err(InputError::Changed);
+            }
+            tree.protected_selections
+                .extend(children.into_iter().map(|child| child.identity));
         }
-        if tree.entries.is_empty() {
+        if tree.entries.is_empty() && !tree.rules.review {
             return Err(InputError::Empty);
         }
         tree.validate(stop)?;
         Ok(tree)
+    }
+    /// Excluded subtrees appear once, without reading their descendants.
+    pub fn omissions(&self) -> &BTreeMap<String, String> {
+        &self.review.items
+    }
+    /// Stable source identities and rule contents for comparison with a reviewed plan.
+    pub fn plan_inputs(&self) -> impl Iterator<Item = (&str, &str)> {
+        self.project
+            .iter()
+            .map(|(key, item)| (key.as_str(), item.text.as_str()))
+    }
+    /// Native identity at the given entry index.
+    pub fn plan_identity(&self, index: usize) -> FileIdentity {
+        self.entries[index].version.identity
+    }
+
+    fn rule_file(&self, dir: &Dir, name: &str) -> Result<Option<String>, InputError> {
+        let file = &self.rules.project;
+        if file.is_empty() || (file != ".gitignore" && name.contains('/')) {
+            return Ok(None);
+        }
+        load_rules(dir, file, file != ".gitignore")
+    }
+    fn project_reason(&self, path: &str, directory: bool) -> Option<String> {
+        let mut prefix = path;
+        while let Some((base, _)) = prefix.rsplit_once('/') {
+            if let Some(rules) = self.project.get(base)
+                && let Some((exclude, line)) =
+                    rules.parsed.decision(&path[base.len() + 1..], directory)
+            {
+                return exclude.then(|| format!("{base}/{}:{line}", self.rules.project));
+            }
+            prefix = base;
+        }
+        None
     }
     /// Ordered, immutable format-visible records.
     pub fn entries(&self) -> &[InputEntry] {
@@ -619,6 +753,7 @@ impl InputTree {
         relative: &Path,
         dir: &Dir,
         stop: &dyn Fn() -> bool,
+        mut review: Option<&mut Review>,
     ) -> Result<(Vec<Child>, bool, PathBuf), InputError> {
         let mut children = Vec::new();
         let mut filtered = false;
@@ -666,14 +801,28 @@ impl InputTree {
                     return Err(InputError::Unsafe);
                 }
             }
-            if Self::ignores_metadata(self.policy, std::ffi::OsStr::new(&name), m.is_dir())
-                || (!self.rules.is_empty()
-                    && self
-                        .rules
-                        .matches(&format!("{archive_dir}/{name}"), m.is_dir()))
+            if !self.rules.is_empty()
+                || Self::ignores_metadata(self.policy, std::ffi::OsStr::new(&name), m.is_dir())
             {
-                filtered = true;
-                continue;
+                let member = format!("{archive_dir}/{name}");
+                let reason =
+                    if Self::ignores_metadata(self.policy, std::ffi::OsStr::new(&name), m.is_dir())
+                    {
+                        Some("metadata".into())
+                    } else if let Some(rule) = self.rules.reason(&member, m.is_dir()) {
+                        Some(format!("manual:{rule}"))
+                    } else if !self.project.is_empty() {
+                        self.project_reason(&member, m.is_dir())
+                    } else {
+                        None
+                    };
+                if let Some(reason) = reason {
+                    if let Some(report) = review.as_deref_mut() {
+                        report.add(member, reason)?
+                    }
+                    filtered = true;
+                    continue;
+                }
             }
             let identity = if m.is_dir() {
                 id(&dir
@@ -765,8 +914,42 @@ impl InputTree {
             if identity != expected {
                 return Err(InputError::Changed);
             }
-            let (children, filtered, absolute) = self.children(root, &relative, &dir, stop)?;
-            if let Some(selected) = self.overlapping.remove(&absolute) {
+            if let Some(text) = self.rule_file(&dir, &name)? {
+                self.rule_bytes += text.len() + name.len();
+                if self.rule_bytes > 1024 * 1024 || self.project.len() >= 4096 {
+                    return Err(InputError::Limit);
+                }
+                let parsed = ProjectRules::parse(&text).ok_or(InputError::Rules)?;
+                self.project
+                    .insert(name.clone(), LocalRules { text, parsed });
+            }
+            let mut review = std::mem::take(&mut self.review);
+            let (children, filtered, absolute) = self.children(
+                root,
+                &relative,
+                &dir,
+                stop,
+                self.rules.review.then_some(&mut review),
+            )?;
+            self.review = review;
+
+            if let Some(mut selected) = self.overlapping.remove(&absolute) {
+                if !self.project.is_empty() {
+                    // Filtering may remove a separately selected child. Preserve
+                    // its overwrite protection without resurrecting it.
+                    let mut kept = Vec::new();
+                    for child in selected {
+                        if self
+                            .project_reason(&format!("{name}/{}", child.name), child.directory)
+                            .is_some()
+                        {
+                            self.protected_selections.insert(child.identity);
+                        } else {
+                            kept.push(child);
+                        }
+                    }
+                    selected = kept;
+                }
                 verify_selected_children(&dir, &children, selected, stop)?;
             }
             self.directory_index
@@ -791,6 +974,9 @@ impl InputTree {
                 )?;
             }
             if !retained {
+                if self.rules.review {
+                    self.review.add(name, "empty".into())?;
+                }
                 self.entries.truncate(entry_index);
                 self.names.remove(&key);
                 return Ok(false);
@@ -811,8 +997,18 @@ impl InputTree {
         for node in &self.directories {
             check(stop)?;
             let dir = self.open_dir(node.root, &node.relative)?;
+            let name = node
+                .relative
+                .to_str()
+                .ok_or(InputError::Name)?
+                .replace(std::path::MAIN_SEPARATOR, "/");
             if id(&dir)? != node.identity
-                || self.children(node.root, &node.relative, &dir, stop)?.0 != node.children
+                || self.rule_file(&dir, &name)?.as_deref()
+                    != self.project.get(&name).map(|r| r.text.as_str())
+                || self
+                    .children(node.root, &node.relative, &dir, stop, None)?
+                    .0
+                    != node.children
             {
                 return Err(InputError::Changed);
             }

@@ -13452,6 +13452,126 @@ QtObject {
         QVERIFY(!again.restoreSession() && again.tabs().isEmpty());
         QCOMPARE(again.bookmarks().size(), 1);
     }
+    void creationReview_data() {
+        archiveEntryEditMenus_data();
+    }
+    void creationReview() {
+        QFETCH(QString, language);
+        QFETCH(double, scale);
+        QFETCH(bool, dark);
+        const auto restoreLanguage = qScopeGuard([] { initializeUiText("zh-CN"); });
+        QVERIFY(initializeUiText(language));
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        test_environment::ScopedVariable config("XDZIP_SETTINGS_PATH",
+                                                dir.filePath("settings.ini"));
+        QQmlApplicationEngine engine;
+        engine.load(QUrl("qrc:/xdzip/ui/Browser.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        auto *prefs = engine.singletonInstance<UiPreferences *>("Xdzip.Settings", "AppSettings");
+        QVERIFY(window && prefs);
+        QVERIFY(prefs->saveDetails(dark ? "dark" : "light", scale, language, "standard", true,
+                                   false, false, "tabs"));
+        const QString root = dir.filePath("project"), other = dir.filePath("other/project.txt");
+        QVERIFY(QDir().mkpath(root));
+        QVERIFY(QDir().mkpath(dir.filePath("other")));
+        for (const auto &path : {root + "/.gitignore", root + "/.env", root + "/ignored.tmp",
+                                 root + "/readme.txt", other}) {
+            QFile f(path);
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write(path.endsWith(".gitignore") ? "*.tmp\n" : "fixture");
+        }
+        auto *reader = window->findChild<BrowserController *>();
+        auto *create = window->findChild<QQuickWindow *>("createWindow");
+        QVERIFY(reader && create);
+        QVERIFY(QMetaObject::invokeMethod(create, "configureTarget", Q_ARG(QString, dir.path())));
+        QVERIFY(QTest::qWaitForWindowExposed(create));
+        const auto get = [&](const char *key) { return findVisual(create->contentItem(), key); };
+        QVERIFY(QMetaObject::invokeMethod(create, "addInputPaths",
+                                          Q_ARG(QVariant, QVariant(QStringList{root})),
+                                          Q_ARG(bool, true)));
+        QVERIFY(QMetaObject::invokeMethod(create, "addInputPaths",
+                                          Q_ARG(QVariant, QVariant(QStringList{other})),
+                                          Q_ARG(bool, false)));
+        auto *review = get("creationReview");
+        auto *check = get("reviewSeparate");
+        auto *scan = get("reviewScan");
+        auto *start = get("startCreate");
+        QVERIFY(review && check && scan && start);
+        QTRY_VERIFY(reader->creationTargetMatches(dir.path()) && !reader->busy());
+        const auto old = QAccessible::isActive();
+        QAccessible::setActive(true);
+        auto restore = qScopeGuard([&] { QAccessible::setActive(old); });
+        auto *ax = QAccessible::queryAccessibleInterface(check);
+        QVERIFY(ax && ax->actionInterface() && !ax->text(QAccessible::Name).isEmpty());
+        ax->actionInterface()->doAction(QAccessibleActionInterface::pressAction());
+        QTRY_VERIFY(create->property("separate").toBool());
+        ax->actionInterface()->doAction(QAccessibleActionInterface::toggleAction());
+        QTRY_VERIFY(!create->property("separate").toBool());
+        QVERIFY(QMetaObject::invokeMethod(check, "click"));
+        QTRY_VERIFY(!create->property("validName").toBool());
+        get("createNaming")->setProperty("currentIndex", 3);
+        auto *pattern = get("createTemplate");
+        QVERIFY(pattern);
+        pattern->setProperty("text", "../{name}");
+        QVERIFY(!create->property("validName").toBool());
+        pattern->setProperty("text", "{name}-{n:03}");
+        get("reviewRuleMode")->setProperty("currentIndex", 1);
+        QTRY_VERIFY(scan->isEnabled());
+        QSignalSpy received(reader, &BrowserController::creationReviewed);
+        QVERIFY(QMetaObject::invokeMethod(scan, "click"));
+        QTRY_COMPARE(received.size(), 1);
+        const auto report = received.takeFirst().first().toMap();
+        QVERIFY2(!report.contains("error"), qPrintable(report.value("error").toString()));
+        QCOMPARE(report.value("risks").toInt(), 1);
+        QCOMPARE(report.value("skipped").toInt(), 1);
+        QCOMPARE(report.value("outputs").toList().size(), 2);
+        QVERIFY(!QFile::exists(dir.filePath("project-001.zip")));
+        QTest::qWait(150);
+        QCOMPARE(qRound(get("reviewRuleMode")->height()), qRound(get("createFormat")->height()));
+        QCOMPARE(qRound(pattern->height()), qRound(get("createFormat")->height()));
+        const auto audit = qEnvironmentVariable("XDZIP_PLAN_AUDIT");
+        if (!audit.isEmpty())
+            QVERIFY(visual_audit::save(create, audit,
+                                       QStringLiteral("review-") + QTest::currentDataTag()));
+        if (scale == 1 && !dark) {
+            const auto rows = report.value("rows").toList();
+            for (const auto &record : rows)
+                if (record.toMap().value("risk") == "config") {
+                    QVERIFY(QMetaObject::invokeMethod(review, "toggle", Q_ARG(QVariant, record)));
+                    QTRY_COMPARE(received.size(), 1);
+                    QCOMPARE(received.takeFirst().first().toMap().value("risks").toInt(), 0);
+                    QVERIFY(QMetaObject::invokeMethod(review, "toggle", Q_ARG(QVariant, record)));
+                    QTRY_COMPARE(received.size(), 1);
+                    QCOMPARE(received.takeFirst().first().toMap().value("risks").toInt(), 1);
+                }
+        }
+        get("createExclusions")->setProperty("text", ".env");
+        QVERIFY(create->property("previewNeeded").toBool());
+        QTRY_VERIFY(scan->isEnabled());
+        QVERIFY(QMetaObject::invokeMethod(scan, "click"));
+        QTRY_COMPARE(received.size(), 1);
+        QCOMPARE(received.takeFirst().first().toMap().value("risks").toInt(), 0);
+        if (language == "zh-CN" && scale == 1 && !dark) {
+            QTRY_VERIFY(start->isEnabled());
+            const auto moved = dir.filePath("gone");
+            QVERIFY(QFile::rename(other, moved));
+            QVERIFY(QMetaObject::invokeMethod(start, "click"));
+            QTRY_VERIFY_WITH_TIMEOUT(review->property("done").toBool(), 20000);
+            QVERIFY(QFile::exists(dir.filePath("project-001.zip")));
+            QVERIFY(!QFile::exists(dir.filePath("project-002.zip")));
+            QVERIFY(review->property("retryable").toBool());
+            QVERIFY(QFile::rename(moved, other));
+            QTRY_VERIFY(start->isEnabled());
+            QVERIFY(QMetaObject::invokeMethod(start, "click"));
+            QTRY_VERIFY_WITH_TIMEOUT(review->property("done").toBool(), 20000);
+            QCOMPARE(QDir(dir.path()).entryList({"*.zip"}, QDir::Files).size(), 2);
+            QVERIFY(QFile::exists(dir.filePath("project-002.zip")));
+            QVERIFY(!review->property("retryable").toBool());
+        }
+        create->close();
+    }
     void discoveryPanel_data() {
         archiveEntryEditMenus_data();
     }

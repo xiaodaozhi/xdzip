@@ -89,6 +89,7 @@ mod ffi {
         selectors: Vec<String>,
         inputs: Vec<String>,
         exclusions: String,
+        creation_plan: String,
         input_selection: Vec<String>,
         input_selection_error: bool,
         method: u16,
@@ -268,6 +269,7 @@ mod ffi {
         offset: u64,
         total: u64,
         archive_total: u64,
+        stream_bytes: u64,
         archive_size: String,
         archive_packed: String,
         archive_ratio: f64,
@@ -314,6 +316,10 @@ mod ffi {
         fn supports_preview_name(name: &str) -> bool;
         fn viewer_image_kind(name: &str) -> u8;
         fn valid_viewer_image(kind: u8, bytes: &[u8]) -> bool;
+        type PlanScan;
+        fn plan_scan() -> Box<PlanScan>;
+        fn stop_plan(self: &PlanScan);
+        fn review_plan(self: &PlanScan, request: &str) -> String;
         fn valid_creation_exclusions(text: &str) -> bool;
         fn external_digest(path: &str) -> String;
         fn valid_entry_name(name: &str) -> bool;
@@ -473,6 +479,22 @@ fn creation_exclusions(text: &str) -> Option<xdzip_domain::pattern::Exclusions> 
     xdzip_domain::pattern::Exclusions::parse(
         text.split([';', '；']).filter(|s| !s.trim().is_empty()),
     )
+}
+
+/// Shared with one Qt worker until its completion or cancellation.
+pub struct PlanScan(std::sync::atomic::AtomicBool);
+fn plan_scan() -> Box<PlanScan> {
+    Box::new(PlanScan(false.into()))
+}
+impl PlanScan {
+    fn stop_plan(&self) {
+        self.0.store(true, std::sync::atomic::Ordering::Relaxed)
+    }
+    fn review_plan(&self, request: &str) -> String {
+        xdzip_runtime::creation::plan::preview(request, &|| {
+            self.0.load(std::sync::atomic::Ordering::Relaxed)
+        })
+    }
 }
 
 fn valid_creation_exclusions(text: &str) -> bool {
@@ -902,7 +924,9 @@ impl CommandClient {
             },
             ffi::CommandKind::InspectInputs => Command::InspectInputs(command.inputs),
             ffi::CommandKind::Create | ffi::CommandKind::Convert => {
-                let Some(exclusions) = creation_exclusions(&command.exclusions) else {
+                let Some(exclusions) = creation_exclusions(&command.exclusions).and_then(|rules| {
+                    xdzip_runtime::creation::plan::reviewed(rules, &command.creation_plan)
+                }) else {
                     return admission(Err(Rejection::Invalid));
                 };
                 let Some(conflict) =
@@ -1241,6 +1265,7 @@ impl EventReceiver {
                 event.total = total;
                 event.archive_total = archive_total;
                 if let Some(stats) = summary {
+                    event.stream_bytes = stats.stream_bytes;
                     event.archive_size = stats.size.map(|n| n.to_string()).unwrap_or_default();
                     event.archive_packed = stats.packed.map(|n| n.to_string()).unwrap_or_default();
                     event.archive_ratio = stats.ratio_percent.unwrap_or(-1.0);
@@ -1433,6 +1458,7 @@ fn empty_event() -> ffi::Event {
         offset: 0,
         total: 0,
         archive_total: 0,
+        stream_bytes: 0,
         archive_size: String::new(),
         archive_packed: String::new(),
         archive_ratio: -1.0,
@@ -1711,6 +1737,7 @@ mod tests {
                 method: 0,
                 level: 0,
                 exclusions: String::new(),
+                creation_plan: String::new(),
                 sha256_manifest: false,
                 volume_bytes: 0,
                 solid: false,
@@ -1840,6 +1867,7 @@ mod tests {
             volume_bytes: 0,
             solid: false,
             exclusions: String::new(),
+            creation_plan: String::new(),
             encrypt_headers: false,
             encrypt: false,
             password: String::new(),

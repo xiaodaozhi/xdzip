@@ -25,7 +25,11 @@ Dans **Plus**, choisissez **Convertir une archive** ou convertissez les archives
 
 Dans les options de compression, choisissez **Gérer**, entrez un nom et enregistrez le profil. Après redémarrage, vous pouvez le sélectionner, le modifier sous le même nom ou le supprimer. Il contient le format, le niveau, la taille des volumes, les options de chiffrement, la compression solide, la règle de nommage et les exclusions. Saisissez un nom ou utilisez celui du premier élément avec ou sans date. Ressaisissez le mot de passe à chaque fois. Les mots de passe, chemins sources, destinations et noms de sortie réels sont exclus du profil.
 
-Séparez les règles par un point-virgule, par exemple `*.tmp; cache/; **/build/*.o`. Vérifiez le contenu de l’archive créée. XDZip ne lit pas `.gitignore`.
+Séparez les règles par un point-virgule, par exemple `*.tmp; cache/; **/build/*.o`. Vérifiez le contenu de l’archive créée.
+
+L’**aperçu** affiche les éléments inclus, les exclusions, les règles et les noms potentiellement sensibles. La vérification locale utilise seulement les noms. Excluez un élément pour relancer l’analyse ou restaurez-le dans la liste des exclusions. Vérifiez à nouveau après modification. En plus des règles manuelles, activez les fichiers `.gitignore` imbriqués ou indiquez un nom de fichier de règles dans chaque racine.
+
+La compression séparée produit une archive par source. `{name}`, `{dir}`, `{date}`, `{time}` et `{n:03}` désignent le nom source, le dossier parent, la date, l’heure et un numéro sur trois chiffres. Enregistrez le modèle dans un préréglage et numérotez les doublons. L’annulation conserve les sorties terminées et la reprise les ignore. Pour ZIP et 7z, l’estimation dépend de la taille avant compression. Un nouveau découpage utilise le flux existant.
 
 ## Ajouter, remplacer ou déplacer des fichiers
 

@@ -75,6 +75,7 @@ Item {
         id: createWindow
         centerOnScreen: true
         controller: batch.reader
+        shellMode: true
         onSubmitting: batch.configuringCreation()
         onClosing: Qt.callLater(() => root.dismissed())
     }

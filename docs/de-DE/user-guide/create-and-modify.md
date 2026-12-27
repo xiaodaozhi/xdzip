@@ -25,7 +25,11 @@ Wählen Sie im Menü **Mehr** die Option **Archiv konvertieren** oder konvertier
 
 Wählen Sie in den Komprimierungsoptionen **Verwalten**, vergeben Sie einen Namen und speichern Sie die Vorlage. Nach einem Neustart können Sie sie auswählen, unter demselben Namen ändern oder löschen. Gespeichert werden Format, Stufe, Teilgröße, Verschlüsselungsoptionen, solide Komprimierung, Benennung und Ausschlüsse. Geben Sie einen Namen ein oder verwenden Sie den ersten Eintrag mit oder ohne Datum. Geben Sie das Passwort jedes Mal ein. Passwörter, Quellpfade, Zielordner und tatsächliche Dateinamen werden nicht gespeichert.
 
-Trennen Sie Regeln durch Semikolon, etwa `*.tmp; cache/; **/build/*.o`. Prüfen Sie den Inhalt im fertigen Archiv. XDZip liest keine `.gitignore`.
+Trennen Sie Regeln durch Semikolon, etwa `*.tmp; cache/; **/build/*.o`. Prüfen Sie den Inhalt im fertigen Archiv.
+
+Die **Vorschau** zeigt enthaltene und ausgeschlossene Einträge, Regeln und möglicherweise vertrauliche Namen. Die Prüfung erfolgt lokal anhand der Namen. Nach einem Ausschluss wird neu geprüft. Einträge lassen sich aus der Ausschlussliste wiederherstellen. Prüfen Sie Änderungen erneut. Neben manuellen Regeln können Sie verschachtelte `.gitignore`-Dateien oder einen Regelnamen je Stammordner wählen.
+
+Die Einzelkomprimierung erzeugt eine Datei pro Quelle. `{name}`, `{dir}`, `{date}`, `{time}` und `{n:03}` stehen für Quellname, übergeordneten Ordner, Datum, Zeit und dreistellige Nummer. Speichern Sie die Vorlage als Vorgabe und vermeiden Sie Duplikate durch Nummern. Bei Abbruch bleiben fertige Dateien erhalten und werden beim Wiederholen übersprungen. Bei ZIP und 7z basiert die Schätzung auf der Eingabegröße, beim erneuten Teilen auf dem vorhandenen Datenstrom.
 
 ## Dateien hinzufügen, ersetzen oder verschieben
 

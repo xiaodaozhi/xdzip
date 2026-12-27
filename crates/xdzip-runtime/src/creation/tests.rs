@@ -2030,3 +2030,107 @@ fn conversion_protects_source_and_cancels_before_publication() {
         );
     }
 }
+
+#[test]
+fn reviewed_plan_matches_publication_and_stops_on_changes() {
+    use serde_json::{Value, json};
+    use xdzip_domain::pattern::Exclusions;
+    let f = Fixture::new();
+    let root = f.0.join("输入");
+    let folder = root.join("sub");
+    std::fs::create_dir(&folder).unwrap();
+    std::fs::write(
+        root.join(".gitignore"),
+        "# test\n*.tmp\n\\#local\n/cache/\n",
+    )
+    .unwrap();
+    std::fs::write(folder.join(".gitignore"), "!ok.tmp\n!never.tmp\n").unwrap();
+    std::fs::create_dir(root.join("cache")).unwrap();
+    for name in [
+        "sub/ok.tmp",
+        "sub/never.tmp",
+        "sub/no.tmp",
+        "sub/.env",
+        "id_ed25519",
+        "#local",
+        ".DS_Store",
+    ] {
+        std::fs::write(root.join(name), "not-a-real-secret").unwrap();
+    }
+    let options = json!({"paths":[root],"names":["archive.zip"],"target":f.0.join("output"),
+        "manual":"never.tmp","project":".gitignore","volume":0,"omitted":{"0":["输入/id_ed25519"]}});
+    let review = |o: &Value| {
+        serde_json::from_str::<Value>(&plan::preview(&o.to_string(), &|| false)).unwrap()
+    };
+    std::fs::write(root.join("cache/ignored.txt"), "ignored").unwrap();
+    let mut overlap = options.clone();
+    overlap["paths"] = json!([root, root.join("cache/ignored.txt"), folder.join("no.tmp")]);
+    assert_eq!(review(&overlap), review(&options));
+    let result = review(&options);
+    assert_eq!(result["risks"], 1, "{result}");
+    assert!(!result.to_string().contains("not-a-real-secret"));
+    assert!(!f.output().exists());
+    let policy = || {
+        plan::reviewed(
+            Exclusions::parse(["never.tmp"]).unwrap(),
+            &result["outputs"][0]["policy"].to_string(),
+        )
+        .unwrap()
+    };
+    let mut job = f.job(8);
+    job.options.exclusions = policy();
+    let actual = execute(job, &Control::default(), |_| {});
+    assert_eq!(actual.status, Status::Succeeded, "{}", actual.error);
+    let contents = archive_contents(std::fs::read(f.output()).unwrap(), Format::Zip);
+    for row in result["rows"].as_array().unwrap() {
+        if row["dir"] == true {
+            continue;
+        }
+        assert_eq!(
+            contents.contains_key(row["path"].as_str().unwrap()),
+            row["why"].is_null(),
+            "{row}"
+        );
+    }
+    assert!(contents.contains_key("输入/sub/ok.tmp"));
+    assert!(!contents.contains_key("输入/sub/never.tmp"));
+    assert!(!contents.contains_key("输入/sub/no.tmp"));
+    assert!(!contents.contains_key("输入/id_ed25519"));
+    assert!(!contents.contains_key("输入/#local"));
+    std::fs::remove_file(f.output()).unwrap();
+    std::fs::write(folder.join("new.txt"), "later").unwrap();
+    let mut job = f.job(8);
+    job.options.exclusions = policy();
+    let actual = execute(job, &Control::default(), |_| {});
+    assert_eq!(actual.error, "source_changed");
+    assert!(!f.output().exists());
+    let mut custom = options.clone();
+    custom["project"] = json!("../outside");
+    assert_eq!(review(&custom)["error"], "invalid_rules");
+    custom["project"] = json!(".ignore");
+    assert_eq!(review(&custom)["error"], "invalid_rules");
+    std::fs::write(root.join(".ignore"), "/sub/*.tmp\n").unwrap();
+    assert!(review(&custom)["error"].is_null());
+    assert!(plan::preview(&options.to_string(), &|| true).contains("cancelled"));
+}
+
+#[test]
+fn review_outputs_are_independent_and_capacity_is_rounded_up() {
+    use serde_json::{Value, json};
+    let f = Fixture::new();
+    let a = f.0.join("a");
+    let b = f.0.join("b");
+    std::fs::write(&a, [0; 30]).unwrap();
+    std::fs::write(&b, [0; 31]).unwrap();
+    std::fs::write(f.0.join("output/a.7z.002"), "existing").unwrap();
+    let mut request = json!({"paths":[a,b],"names":["a.7z","b.7z"],"target":f.0.join("output"),"separate":true,"manual":"","project":"","volume":10});
+    let review = |o: &Value| {
+        serde_json::from_str::<Value>(&plan::preview(&o.to_string(), &|| false)).unwrap()
+    };
+    let result = review(&request);
+    assert_eq!(result["outputs"][0]["parts"], 3);
+    assert_eq!(result["outputs"][0]["conflict"], true);
+    assert_eq!(result["outputs"][1]["parts"], 4);
+    request["names"] = json!(["a.zip", "A.zip"]);
+    assert_eq!(review(&request)["error"], "unsafe_name");
+}

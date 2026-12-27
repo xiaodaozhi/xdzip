@@ -46,7 +46,17 @@ pub fn glob(pattern: &str, text: &str) -> bool {
 
 /// Explicit archive-relative globs. An empty list preserves the normal input policy.
 #[derive(Clone, Debug, Default)]
-pub struct Exclusions(Vec<String>);
+pub struct Exclusions {
+    patterns: Vec<String>,
+    /// Optional project rule filename, resolved under the selected directories.
+    pub project: String,
+    /// Explicit omissions from a reviewed list, matched literally.
+    pub omitted: std::collections::BTreeSet<String>,
+    /// Expected scan fingerprint when creating from a reviewed list.
+    pub expected: String,
+    /// Retain explanations and return empty trees during preview only.
+    pub review: bool,
+}
 
 impl Exclusions {
     /// Validate once before enqueueing. No absolute paths, parent traversal or
@@ -74,35 +84,129 @@ impl Exclusions {
             }
             rules.push(rule.to_owned());
         }
-        Some(Self(rules))
+        Some(Self {
+            patterns: rules,
+            ..Self::default()
+        })
     }
 
     /// Whether no additional filtering is requested.
     pub fn is_empty(&self) -> bool {
-        self.0.is_empty()
+        self.patterns.is_empty() && self.omitted.is_empty() && self.project.is_empty()
     }
 
     /// Heap storage charged against the task queue.
     pub fn retained_bytes(&self) -> usize {
-        self.0.capacity() * std::mem::size_of::<String>()
-            + self.0.iter().map(String::capacity).sum::<usize>()
+        self.project.capacity()
+            + self.expected.capacity()
+            + self
+                .omitted
+                .iter()
+                .map(|s| s.capacity() + 64)
+                .sum::<usize>()
+            + self.patterns.capacity() * std::mem::size_of::<String>()
+            + self.patterns.iter().map(String::capacity).sum::<usize>()
     }
 
     /// Accept slash-separated member names, including the selected root.
     pub fn matches(&self, path: &str, directory: bool) -> bool {
+        self.reason(path, directory).is_some()
+    }
+    /// Identify a manual or exact exclusion before project rules.
+    pub fn reason(&self, path: &str, directory: bool) -> Option<&str> {
+        if self.omitted.contains(path) {
+            return Some("");
+        }
         let leaf = path.rsplit('/').next().unwrap_or(path);
-        self.0.iter().any(|rule| {
-            let pattern = match rule.strip_suffix('/') {
-                Some(_) if !directory => return false,
-                Some(p) => p,
-                None => rule,
-            };
-            if pattern.contains('/') {
-                wildcard(pattern.split('/'), path.split('/'), "**", glob)
-            } else {
-                glob(pattern, leaf)
+        self.patterns
+            .iter()
+            .find(|rule| {
+                let pattern = match rule.strip_suffix('/') {
+                    Some(_) if !directory => return false,
+                    Some(p) => p,
+                    None => rule.as_str(),
+                };
+                if pattern.contains('/') {
+                    wildcard(pattern.split('/'), path.split('/'), "**", glob)
+                } else {
+                    glob(pattern, leaf)
+                }
+            })
+            .map(String::as_str)
+    }
+}
+
+/// Directory-local subset of gitignore. Descendants of excluded folders
+/// are never opened. A leading slash anchors an otherwise bare filename.
+#[derive(Default)]
+pub struct ProjectRules(Vec<(String, bool, bool, bool, usize)>);
+impl ProjectRules {
+    /// The host limits total file bytes. Reject unsupported syntax explicitly.
+    pub fn parse(text: &str) -> Option<Self> {
+        let mut rules = Vec::new();
+        for (line, raw) in text.trim_start_matches('\u{feff}').lines().enumerate() {
+            let raw = raw.trim_end_matches(' ');
+            if raw.is_empty() || raw.starts_with('#') {
+                continue;
             }
-        })
+            let neg = raw.starts_with('!');
+            let raw = raw.strip_prefix('!').unwrap_or(raw);
+            let dir = raw.ends_with('/');
+            let raw = raw.strip_suffix('/').unwrap_or(raw);
+            let anchored = raw.contains('/');
+            let raw = raw.strip_prefix('/').unwrap_or(raw);
+            let mut pattern = String::new();
+            let mut chars = raw.chars();
+            while let Some(c) = chars.next() {
+                match c {
+                    '\\' => match chars.next()? {
+                        '*' => pattern.push('\u{1}'),
+                        '?' => pattern.push('\u{2}'),
+                        v @ ('#' | '!' | ' ' | '[' | ']' | '\\') => pattern.push(v),
+                        _ => return None,
+                    },
+                    '[' | ']' => return None,
+                    v if v.is_control() => return None,
+                    v => pattern.push(v),
+                }
+            }
+            if rules.len() >= 512
+                || pattern.len() > 512
+                || pattern
+                    .split('/')
+                    .any(|s| matches!(s, "" | "." | "..") || (s != "**" && s.contains("**")))
+            {
+                return None;
+            }
+            rules.push((pattern, neg, dir, anchored, line + 1));
+        }
+        Some(Self(rules))
+    }
+    /// Last matching rule wins. The line number is sufficient for the UI.
+    pub fn decision(&self, path: &str, directory: bool) -> Option<(bool, usize)> {
+        let cmp = |p: &str, t: &str| {
+            wildcard(p.chars(), t.chars(), '*', |a, b| match a {
+                '?' => true,
+                '\u{1}' => b == '*',
+                '\u{2}' => b == '?',
+                _ => a == b,
+            })
+        };
+        for (pat, neg, dir, anchor, line) in self.0.iter().rev() {
+            if *dir && !directory {
+                continue;
+            }
+            let hit = if *anchor {
+                !(pat.ends_with("/**") && pat.trim_end_matches("/**") == path)
+                    && wildcard(pat.split('/'), path.split('/'), "**", cmp)
+            } else {
+                cmp(pat, path.rsplit('/').next().unwrap_or(path))
+            };
+            if hit {
+                return Some((!*neg, *line));
+            }
+        }
+        None
     }
 }
 

@@ -11,6 +11,41 @@ OperationWindow {
     objectName: "createWindow"
     required property var controller
     signal submitting()
+    property bool shellMode: false
+    readonly property bool creatingBatch: review.running
+    property date namingTime: new Date()
+    readonly property bool separate: !converting && review.separate
+    readonly property bool templated: !converting && naming.currentIndex === 3
+    readonly property var names: (templated || separate)
+        ? controller.creationNames(inputs, templated ? templateField.text : naming.currentIndex === 2 ? "{name}-{date}" : "{name}", formatExtension, separate, namingTime)
+        : [fileName.text.trim()]
+    readonly property var planOptions: ({
+        paths: inputs.map(item => item.path), names, separate, target: target.text,
+        manual: exclusions.text, volume: volumeBytes, format: formatId
+    })
+    readonly property real splitSize: volumes ? Number(controller.archiveStatistics.streamBytes || 0)
+        : review.report.outputs ? Math.max(...review.report.outputs.map(item => item.size))
+        : inputs.length && inputs.every(item => item.known && !item.directory)
+          ? (separate ? inputs.reduce((n,item) => Math.max(n,Number(item.sizeBytes)),0)
+                      : inputs.reduce((n,item) => n + Number(item.sizeBytes),0)) : 0
+    readonly property real parts: volumeBytes > 0 && splitSize > 0 ? Math.ceil(splitSize / volumeBytes) : 0
+    readonly property bool needsReview: !converting && (separate || templated || review.requiredReview)
+    readonly property bool previewNeeded: needsReview && !review.report.outputs
+    function revealReview() {
+        const flick = createScroll.contentItem as Flickable;
+        if (!flick || !review || !review.visible) return;
+        const top = review.mapToItem(flick.contentItem,0,0).y;
+        flick.contentY = Math.max(0, Math.min(top - Theme.operationCreateCardInset, flick.contentHeight - flick.height));
+    }
+    function runItem(index: int) {
+        const method = hasStoreMethod && (compressedMethod === 0 || level.currentIndex === 0) ? 0 : compressedMethod;
+        const policy = review.report.outputs ? review.report.outputs[index].policy : {};
+        controller.startCreation(separate ? [inputs[index].path] : inputs.map(item => item.path),
+            target.text, names[index], method, levelValues[level.currentIndex], volumeBytes,
+            supportsPasswordAndVolumes && usePassword.checked ? password.text : "", sevenZip && solid.checked,
+            sevenZip && usePassword.checked && encryptHeader.checked, exclusions.text, {}, sha256Manifest.checked,
+            separate ? Object.assign({},policy,{batch:true}) : policy);
+    }
     property alias inputs: inputPanel.inputs
     property var conversionSources: []
     property bool volumes: false
@@ -67,8 +102,7 @@ OperationWindow {
                          solid: sevenZip && solid.checked, headers: sevenZip && usePassword.checked && encryptHeader.checked };
         submitting();
         if (!converting) {
-            controller.startCreation(inputs.map(item => item.path), params.folder, fileName.text.trim(), method,
-                params.level, params.bytes, secret, params.solid, params.headers, exclusions.text, {}, sha256Manifest.checked);
+            runItem(0);
         } else {
             const identity = controller.creationTargetCheck.identity;
             for (const item of conversionSources) {
@@ -116,11 +150,11 @@ OperationWindow {
     readonly property string formatExtension: selectedFormat.suffix
     readonly property bool inputsValid: converting ? sourcesReady &&
         (selectedFormat.container !== "single-file" || conversionSources.every(item => item.intent.singleFile))
-        : inputs.length > 0 && (selectedFormat.container !== "single-file" || (inputs.length === 1 && !inputs[0].directory))
+        : inputs.length > 0 && (selectedFormat.container !== "single-file" || ((separate || inputs.length === 1) && inputs.every(item => !item.directory)))
     property bool managingPresets: false
     property string presetError: ""
     readonly property var presets: AppSettings.creationPresets
-    readonly property var namingModes: ["manual", "source", "dated"]
+    readonly property var namingModes: ["manual", "source", "dated", "template"]
     readonly property var volumeSizes: [0, 3000000, 4000000, 5000000, 10000000, 20000000, 25000000, 100000000, 300000000, 650000000, 700000000, 4000000000, 4700000000]
     readonly property bool rulesValid: !exclusions.text.length || controller.validCreationExclusions(exclusions.text)
     readonly property string presetLabel: presetName.text.trim()
@@ -128,7 +162,7 @@ OperationWindow {
     readonly property string firstInput: inputs.length > 0 ? inputs[0].name : ""
     onFirstInputChanged: updateName()
     function updateName() {
-        if (!naming || !fileName || naming.currentIndex <= 0) return;
+        if (!naming || !fileName || naming.currentIndex <= 0 || naming.currentIndex === 3) return;
         const source = firstInput || nameStem(qsTrId("ui.58ca935c9fbf"));
         const stem = firstInput && !inputs[0].directory && source.lastIndexOf(".") > 0
             ? source.slice(0, source.lastIndexOf(".")) : source;
@@ -167,6 +201,7 @@ OperationWindow {
         encryptHeader.checked = !!p && sevenZip && usePassword.checked && p.encryptHeaders;
         solid.checked = !!p && sevenZip && p.solid;
         exclusions.text = p ? p.exclusions : "";
+        templateField.text = p && p.template ? p.template : "{name}_{date}_{n:03}";
         naming.currentIndex = p ? namingModes.indexOf(p.naming) : 0;
         updateName();
     }
@@ -178,6 +213,7 @@ OperationWindow {
             solid: sevenZip && solid.checked, naming: namingModes[naming.currentIndex],
             exclusions: exclusions.text.trim()
         };
+        if (!remove && templated) options.template = templateField.text;
         if (!AppSettings.setCreationPreset(presetLabel, options)) {
             presetError = qsTrId("create.presetFailure");
             return;
@@ -195,7 +231,7 @@ OperationWindow {
         const choice = formatChoices.slice().sort((a, b) => b.suffix.length - a.suffix.length).find(item => lower.endsWith(item.suffix));
         return choice ? name.slice(0, -choice.suffix.length) : name;
     }
-    readonly property bool validName: fileName.text.trim().toLowerCase().endsWith(formatExtension) && fileName.text.trim().length > formatExtension.length && !/[\\/:*?"<>|\x00-\x1f]/.test(fileName.text)
+    readonly property bool validName: templated || separate ? names.length > 0 : fileName.text.trim().toLowerCase().endsWith(formatExtension) && fileName.text.trim().length > formatExtension.length && !/[\\/:*?"<>|\x00-\x1f]/.test(fileName.text)
     readonly property real volumeBytes: {
         if (!supportsPasswordAndVolumes) return 0;
         if (volume.currentIndex !== 13)
@@ -208,7 +244,7 @@ OperationWindow {
         try { return unescape(encodeURIComponent(text)).length; } catch (_) { return -1; }
     }
     readonly property bool passwordValid: !supportsPasswordAndVolumes || !usePassword.checked || (passwordBytes(password.text) > 0 && passwordBytes(password.text) <= 128 && !/[\x00-\x1f\x7f-\x9f]/.test(password.text))
-    readonly property bool optionsValid: volumeBytes >= 0 && passwordValid && rulesValid
+    readonly property bool optionsValid: volumeBytes >= 0 && passwordValid && rulesValid && (parts <= 1024 || (!volumes && !(hasStoreMethod && level.currentIndex === 0)))
     readonly property real minimumFormatWidth: Math.ceil(formatTextMetrics.advanceWidth) + formatGroup.leftPadding + formatGroup.rightPadding
     // The grid's own width changes while it rearranges its labels.
     readonly property real optionLabelMaximumWidth: Math.max(0, optionsContent.width - minimumFormatWidth - optionsGrid.columnSpacing)
@@ -217,7 +253,12 @@ OperationWindow {
         text: "TAR.GZ"
         font.pixelSize: Theme.operationCreateBodySize
     }
-    onClosing: { password.text = ""; controller.invalidateCreationTarget(); }
+    onClosing: close => {
+        if (review.running) { close.accepted = false; review.stop(); return; }
+        password.text = "";
+        review.invalidate();
+        controller.invalidateCreationTarget();
+    }
     onVisibleChanged: if (!visible) controller.invalidateCreationTarget()
     readonly property string inputSummary: inputPanel.inputSummary
     function configure() {
@@ -228,6 +269,8 @@ OperationWindow {
             present();
             return;
         }
+        review.reset();
+        namingTime = new Date();
         volumes = false;
         conversionSources = [];
         controller.clearCreationError();
@@ -270,6 +313,9 @@ OperationWindow {
             clip: true
             ColumnLayout {
                 id: createBody
+                // List delegates and translated notes may settle on a later layout pass.
+                onHeightChanged: if (review && review.visible && (review.report.outputs || review.report.error || review.running))
+                    Qt.callLater(root.revealReview)
                 width: createScroll.availableWidth
                 spacing: Theme.operationHeaderBodyGap
                 OperationHeader {
@@ -336,6 +382,7 @@ OperationWindow {
                     }
                     ArchiveInputPanel {
                         id: inputPanel
+                        enabled: !review.running
                         visible: !root.converting
                         objectName: "createInputPanel"
                         Layout.fillWidth: true
@@ -350,6 +397,7 @@ OperationWindow {
                         radius: 6
                         ColumnLayout {
                             id: destinationContent
+                            enabled: !review.running
                             anchors.fill: parent
                             anchors.margins: Theme.operationCreateCardInset
                             spacing: 8
@@ -371,7 +419,7 @@ OperationWindow {
                             }
                             OperationField {
                                 id: fileName
-                                visible: !root.batch
+                                visible: !root.batch && !root.separate && !root.templated
                                 objectName: "createName"
                                 onTextEdited: naming.currentIndex = 0
                                 font.family: Theme.userDataFontFamily
@@ -429,6 +477,7 @@ OperationWindow {
                         radius: 6
                         ColumnLayout {
                             id: optionsContent
+                            enabled: !review.running
                             anchors.fill: parent
                             anchors.margins: Theme.operationCreateCardInset
                             spacing: 8
@@ -499,7 +548,7 @@ OperationWindow {
                                 OperationButton {
                                     objectName: "createSavePreset"
                                     text: root.existingPreset ? qsTrId("create.updatePreset") : qsTrId("create.savePreset")
-                                    enabled: root.presetLabel.length > 0 && root.rulesValid && root.volumeBytes >= 0
+                                    enabled: root.presetLabel.length > 0 && root.rulesValid && root.volumeBytes >= 0 && (!root.templated || root.validName)
                                     onClicked: root.storePreset(false)
                                 }
                             }
@@ -575,7 +624,7 @@ OperationWindow {
                                         Accessible.name: root.volumes ? qsTrId("volumes.size") : qsTrId("ui.5473b9b24a75")
                                         Layout.fillWidth: true
                                         implicitHeight: formatGroup.implicitHeight
-                                        model: [root.volumes ? qsTrId("volumes.join") : qsTrId("ui.13fa566b385e"), "3MB", "4MB", "5MB", "10MB", "20MB", "25MB (Gmail)", "100MB", "300MB", "650MB (CD)", "700MB (CD)", "4GB (FAT32)", "4.7GB (DVE)", qsTrId("ui.4eafa9e925b3")]
+                                        model: [root.volumes ? qsTrId("volumes.join") : qsTrId("ui.13fa566b385e"), "3MB", "4MB", "5MB", "10MB", "20MB", "25MB (Gmail)", "100MB", "300MB", "650MB (CD)", "700MB (CD)", "4GB (FAT32)", "4.7GB (DVD)", qsTrId("ui.4eafa9e925b3")]
                                         editable: currentIndex === 13
                                         numericOnly: true
                                         // ComboBox copies the custom option label after the index changes.
@@ -607,8 +656,26 @@ OperationWindow {
                                     Layout.fillWidth: true
                                     implicitHeight: formatGroup.implicitHeight
                                     Accessible.name: qsTrId("create.naming")
-                                    model: [qsTrId("create.manualName"), qsTrId("create.sourceName"), qsTrId("create.datedName")]
-                                    onActivated: root.updateName()
+                                    model: [qsTrId("create.manualName"), qsTrId("create.sourceName"), qsTrId("create.datedName"), qsTrId("plan.template")]
+                                    onActivated: {
+                                        if (root.separate && currentIndex === 0) currentIndex = 1;
+                                        root.updateName();
+                                    }
+                                }
+                                OptionLabel {
+                                    visible: root.templated
+                                    text: qsTrId("plan.template")
+                                }
+                                OperationField {
+                                    id: templateField
+                                    objectName: "createTemplate"
+                                    visible: root.templated
+                                    density: root.density
+                                    alignCapHeight: true
+                                    maximumLength: 160
+                                    Layout.fillWidth: true
+                                    implicitHeight: formatGroup.implicitHeight
+                                    Accessible.name: qsTrId("plan.template")
                                 }
                                 OptionLabel {
                                     objectName: "createExclusionsLabel"
@@ -626,6 +693,23 @@ OperationWindow {
                                     Accessible.name: qsTrId("create.exclude")
                                     placeholderText: "*.tmp; cache/; **/build/*.o"
                                 }
+                            }
+                            Text {
+                                Layout.fillWidth: true
+                                visible: root.volumeBytes > 0 || (root.volumes && root.volumeBytes < 0)
+                                text: (root.volumeBytes < 0 ? qsTrId("ui.58e4aeca8ddc") : root.parts > 1024 && (root.volumes || (root.hasStoreMethod && level.currentIndex === 0)) ? qsTrId("plan.limit") : root.parts
+                                    ? (root.volumes ? qsTrId("plan.exactParts") : qsTrId("plan.parts")).arg(root.parts)
+                                    : qsTrId("plan.needSize")) + (root.splitSize > 0 ? " " + qsTrId("plan.suggest").arg(Math.ceil(root.splitSize / 1024)) : "")
+                                font.pixelSize: Theme.operationCreateNoteSize
+                                color: root.parts > 1024 ? Theme.menuDanger : Theme.textSecondary
+                                wrapMode: Text.Wrap
+                            }
+                            Text {
+                                Layout.fillWidth: true
+                                visible: root.templated
+                                text: "{name}  {dir}  {date}  {time}  {n:03}"
+                                font.pixelSize: Theme.operationCreateNoteSize
+                                color: Theme.textSecondary
                             }
                             Text {
                                 Layout.fillWidth: true
@@ -703,6 +787,23 @@ OperationWindow {
                             }
                         }
                     }
+                    CreationReview {
+                        id: review
+                        enabled: !running
+                        objectName: "creationReview"
+                        Layout.fillWidth: true
+                        visible: !root.converting
+                        controller: root.controller
+                        options: root.planOptions
+                        fieldHeight: formatGroup.implicitHeight
+                        allowBatch: !root.shellMode
+                        showNames: root.templated || root.separate
+                        canScan: root.inputsValid && root.validName && root.rulesValid && root.targetReady && root.volumeBytes >= 0
+                        onReveal: Qt.callLater(root.revealReview)
+                        onSubmitItem: index => root.runItem(index)
+                        onFinished: password.text = ""
+                        onSeparateChanged: if (separate && naming && naming.currentIndex === 0) naming.currentIndex = 1
+                    }
                     Text {
                         Layout.fillWidth: true
                         visible: root.controller.creationError.length > 0 || (root.converting && !root.sourcesReady && !root.controller.busy)
@@ -720,18 +821,30 @@ OperationWindow {
             id: createFooter
             Layout.fillWidth: true
             OperationFooterButton {
+                objectName: "quickCreationPreview"
+                visible: !root.converting && !review.running && !root.previewNeeded && !review.scanning && !review.done && !review.report.outputs
+                enabled: review.canScan
+                text: qsTrId("plan.preview")
+                onClicked: review.scan()
+            }
+            OperationFooterButton {
                 objectName: "createCancel"
-                text: qsTrId("common.cancel")
-                onClicked: root.close()
+                text: review.done ? qsTrId("shell.close") : qsTrId("common.cancel")
+                onClicked: review.running ? review.stop() : review.scanning ? review.invalidate() : root.close()
             }
             OperationFooterButton {
                 objectName: "startCreate"
-                text: root.volumes ? (root.volumeBytes === 0 ? qsTrId("volumes.join") : qsTrId("volumes.split")) : root.converting ? qsTrId("convert.start") : qsTrId("ui.e185d04bcc5f")
+                visible: !review.running && !review.scanning && (!review.done || review.retryable)
+                text: review.done ? qsTrId("retry.action") : root.previewNeeded ? qsTrId("plan.preview") : root.volumes ? (root.volumeBytes === 0 ? qsTrId("volumes.join") : qsTrId("volumes.split")) : root.converting ? qsTrId("convert.start") : qsTrId("ui.e185d04bcc5f")
                 primary: true
-                enabled: root.inputsValid && root.validName && root.targetReady && root.optionsValid && !root.controller.busy
+                enabled: !review.scanning && !root.controller.busy && !root.controller.taskStarting
+                    && root.inputsValid && root.validName && root.targetReady && (root.previewNeeded ? root.volumeBytes >= 0 && root.rulesValid : root.optionsValid)
+                    && (root.converting || review.valid) && (!root.previewNeeded || review.canScan)
                 onClicked: {
                     const method = root.hasStoreMethod && (root.compressedMethod === 0 || level.currentIndex === 0) ? 0 : root.compressedMethod;
-                    root.submitArchive(method);
+                    if (root.previewNeeded) review.scan();
+                    else if (root.separate) review.start();
+                    else root.submitArchive(method);
                 }
             }
         }

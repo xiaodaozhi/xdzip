@@ -828,6 +828,8 @@ pub struct InputInfo {
 /// Physical file totals for the entire metadata snapshot, excluding directories and links.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct ArchiveSummary {
+    /// Logical byte stream used for splitting and joining.
+    pub stream_bytes: u64,
     /// Declared uncompressed bytes, absent for incomplete totals.
     pub size: Option<u64>,
     /// Packed bytes, absent when storage is shared or unknown.
@@ -2451,7 +2453,12 @@ fn execute(
         .ok_or("stale_session")?;
     let archive_total = archive.len() as u64;
     let summary = replace_navigation
-        .then(|| archive.status_summary(control))
+        .then(|| {
+            archive.status_summary(control).map(|mut stats| {
+                stats.stream_bytes = archive.source.length();
+                stats
+            })
+        })
         .transpose()
         .map_err(fail)?;
     let format = archive.format();

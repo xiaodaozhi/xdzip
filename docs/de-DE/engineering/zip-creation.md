@@ -30,6 +30,8 @@ Eigene Regeln gelten nur beim Erstellen und beachten Groß- und Kleinschreibung.
 
 <a id="macos-元数据输入过滤"></a>
 
+Vorschau und Erstellung verwenden denselben Eingabebaum. Vor dem Speichern werden Liste, Dateikennungen, Größen, Änderungszeiten und Regeln geprüft. Ausgeschlossene Ordner erscheinen einmal. Pro UTF-8-Datei gelten 64 KiB und 512 Regeln. Kommentare, Escapezeichen, `!`, `*`, `?`, `**` und Verzeichnisregeln werden unterstützt, Zeichenklassen nicht. Tiefere und spätere Treffer haben Vorrang. Manuelle Ausschlüsse übersteuern beide. Die Namensprüfung liest keine Inhalte. Pro Stapel sind 1024 Ausgaben mit je höchstens 1024 Teilen möglich.
+
 ## Filterung von macOS-Metadaten in der Eingabe
 
 Die Erstellung von ZIP, AES-256-ZIP, nummerierten ZIP-Volumes, TAR und TAR.GZ sowie das Hinzufügen zu gewöhnlichen Archiven teilen die Rust-Regel `InputTree`. Auf jeder Hostplattform schließen exakte, groß-/kleinschreibungssensitive Blattnamen gewöhnliche Dateien `.DS_Store` und gesamte Verzeichnisbäume `__MACOSX` und `_MACOSX` auf allen Ebenen aus, einschließlich ausdrücklich ausgewählter Wurzeln und rekursiver Durchläufe. Dies erstreckt sich nicht auf `._*`, versteckte Dateien oder Präfix-Wildcards. Gewöhnliche Dateien namens `_MACOSX`/`__MACOSX` bleiben Eingaben. Nachfahren ausdrücklich ausgewählter ausgeschlossener Verzeichnisse werden durch doppelte Auswahl nicht erneut hinzugefügt. Ausgewählte oder gefundene Links, Reparse-Punkte und Spezialobjekte bleiben der bestehenden No-follow-Ablehnung unterworfen und erhalten durch die Filterung keine Lesebefugnis.

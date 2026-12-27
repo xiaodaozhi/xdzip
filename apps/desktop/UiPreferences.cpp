@@ -42,12 +42,18 @@ bool validCreationPreset(const QJsonObject &p) {
     const auto level = p.value("level").toInt(-1);
     const auto volume = p.value("volumeBytes").toInteger(-1);
     const auto rules = p.value("exclusions");
-    return p.size() == 9 && !label.isEmpty() && label.size() <= 48 && label == label.trimmed() &&
+    const auto pattern = p.value("template").toString();
+    const bool custom = naming == "template";
+    return p.size() == (custom ? 10 : 9) &&
+           (custom ? (!pattern.isEmpty() && pattern.size() <= 160 && !pattern.contains('/') &&
+                      !pattern.contains('\\'))
+                   : !p.contains("template")) &&
+           !label.isEmpty() && label.size() <= 48 && label == label.trimmed() &&
            std::none_of(label.cbegin(), label.cend(),
                         [](QChar c) { return c.category() == QChar::Other_Control; }) &&
            !format.isEmpty() && format.size() <= 32 && !format.contains('/') &&
            !format.contains('\\') &&
-           (naming == "manual" || naming == "source" || naming == "dated") &&
+           (naming == "manual" || naming == "source" || naming == "dated" || custom) &&
            (level == 0 || level == 1 || level == 6 || level == 9) && volume >= 0 &&
            volume <= 24LL * 1024 * 1024 * 1024 && p.value("encrypt").isBool() &&
            p.value("solid").isBool() && p.value("encryptHeaders").isBool() &&

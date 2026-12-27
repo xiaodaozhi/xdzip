@@ -30,6 +30,8 @@ Las reglas solo se aplican al crear y distinguen mayúsculas. Un nombre se busca
 
 <a id="macos-元数据输入过滤"></a>
 
+La vista previa y la creación comparten el árbol de entrada. Antes de guardar se revisan lista, identidades, tamaños, fechas de modificación y reglas. Cada carpeta excluida aparece una vez. Se admiten 64 KiB y 512 reglas por archivo UTF-8. Se permiten comentarios, escapes, `!`, `*`, `?`, `**` y reglas de directorio. No se admiten clases de caracteres. Tienen prioridad las reglas más profundas y posteriores. Las exclusiones manuales prevalecen. La detección de nombres sensibles no lee el contenido. Máximo de 1024 salidas por lote y 1024 partes por salida.
+
 ## Filtrado de metadatos de macOS en la entrada
 
 La creación de ZIP, ZIP AES-256, volúmenes ZIP numerados, TAR y TAR.GZ, y la adición a archivos ordinarios comparten la política Rust `InputTree`. En cualquier plataforma anfitriona, la coincidencia exacta y sensible a mayúsculas del nombre final excluye los archivos ordinarios `.DS_Store` y los árboles completos de directorios `__MACOSX` y `_MACOSX` en todos los niveles, incluidas raíces seleccionadas explícitamente y recorridos recursivos. No se extiende a `._*`, archivos ocultos ni comodines de prefijo. Los archivos ordinarios llamados `_MACOSX`/`__MACOSX` siguen siendo entradas. Los descendientes de directorios excluidos seleccionados explícitamente no se vuelven a añadir mediante una selección duplicada. Los enlaces, puntos de análisis y objetos especiales seleccionados o descubiertos conservan el rechazo existente sin seguimiento y el filtrado no les concede autoridad de lectura.

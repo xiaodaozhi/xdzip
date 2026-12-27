@@ -1,6 +1,7 @@
 //! Whole-archive creation: input capabilities, streaming codec, validation and one commit.
 use crate::extraction::{self, ConflictPolicy, Control, Prompt, Snapshot, Status, conversion};
 use crate::formats::{codec, creation_format};
+pub mod plan;
 mod volumes;
 use sha2::{Digest, Sha256};
 use std::cell::Cell;
@@ -468,6 +469,11 @@ pub(crate) fn run_with_input(
                 job.options.exclusions.clone(),
             )
             .map_err(|e| e.code())?;
+            if !job.options.exclusions.expected.is_empty()
+                && plan::fingerprint(&tree, &stopped)? != job.options.exclusions.expected
+            {
+                return Err("source_changed");
+            }
             let entries = tree
                 .entries()
                 .iter()

@@ -25,7 +25,11 @@ En **Más**, elige **Convertir archivo** o convierte todos los archivos comprimi
 
 En las opciones de compresión, elige **Gestionar**, escribe un nombre y guarda. Tras reiniciar puedes elegir el ajuste, actualizarlo con el mismo nombre o borrarlo. Incluye formato, nivel, tamaño de volumen, opciones de cifrado, compresión sólida, nombre automático y exclusiones. Elige un nombre manual o el del primer elemento con o sin fecha. Introduce la contraseña cada vez. No se guardan contraseñas, rutas de entrada, destinos ni nombres de salida concretos.
 
-Separa las reglas con punto y coma, por ejemplo `*.tmp; cache/; **/build/*.o`. Comprueba el contenido en el archivo creado. XDZip no lee `.gitignore`.
+Separa las reglas con punto y coma, por ejemplo `*.tmp; cache/; **/build/*.o`. Comprueba el contenido en el archivo creado.
+
+La **vista previa** muestra los elementos incluidos, las exclusiones, las reglas y los nombres potencialmente sensibles. Solo se comprueban los nombres localmente. Excluya un elemento para repetir el análisis o restáurelo en la lista de exclusiones. Revise los cambios. Además de las reglas manuales, puede activar archivos `.gitignore` anidados o indicar un archivo de reglas en cada raíz.
+
+La compresión separada produce un archivo por origen. `{name}`, `{dir}`, `{date}`, `{time}` y `{n:03}` representan nombre, carpeta superior, fecha, hora y número de tres cifras. Guarde la plantilla como ajuste y añada números para evitar duplicados. La cancelación conserva los resultados terminados y el reintento los omite. En ZIP y 7z se estima según el tamaño sin comprimir. Para volver a dividir se usa el flujo existente.
 
 ## Añadir, sustituir o mover archivos
 

@@ -472,6 +472,7 @@ BrowserController::BrowserController(QObject *parent)
     });
 }
 BrowserController::~BrowserController() {
+    cancelCreationPreview();
     taskLine.removeAll(this);
     PreviewImages::remove(m_contentPreview.value("image").toString());
     if (m_export) {
@@ -2077,6 +2078,104 @@ void BrowserController::drainCreationUiWhenIdle() {
 void BrowserController::checkCreationTarget(const QString &path) {
     queueTargetCheck(path, true);
 }
+void BrowserController::cancelCreationPreview() {
+    ++m_planRevision;
+    if (m_stopPlan)
+        std::exchange(m_stopPlan, {})();
+}
+void BrowserController::previewCreation(const QVariantMap &options) {
+    cancelCreationPreview();
+    const auto revision = m_planRevision;
+    auto scan = std::make_shared<rust::Box<xdzip::reader::PlanScan>>(xdzip::reader::plan_scan());
+    m_stopPlan = [scan] { (*scan)->stop_plan(); };
+    auto *watcher = new QFutureWatcher<QVariantMap>(this);
+    connect(watcher, &QFutureWatcher<QVariantMap>::finished, this, [this, watcher, revision] {
+        watcher->deleteLater();
+        if (revision != m_planRevision)
+            return;
+        m_stopPlan = {};
+        auto report = watcher->result();
+        if (report.isEmpty())
+            report.insert("error", "resource_limit");
+        const auto code = report.value("error").toString();
+        if (!code.isEmpty())
+            report["error"] = code == "invalid_rules" ? qtTrId("plan.badRules") : explain(code);
+        emit creationReviewed(report);
+    });
+    QPromise<QVariantMap> result;
+    result.start();
+    watcher->setFuture(result.future());
+    // The worker owns the request and cancellation handle. Destroying the
+    // controller disconnects the watcher without leaving a borrowed Qt pointer.
+    QThreadPool::globalInstance()->start([scan, options, result = std::move(result)]() mutable {
+        const auto request = QJsonDocument::fromVariant(options).toJson(QJsonDocument::Compact);
+        const auto response = (*scan)->review_plan(rust::Str(request.constData(), request.size()));
+        result.addResult(
+            QJsonDocument::fromJson(QByteArray::fromRawData(response.data(), response.size()))
+                .object()
+                .toVariantMap());
+        result.finish();
+    });
+}
+
+QStringList BrowserController::creationNames(const QVariantList &inputs, const QString &pattern,
+                                             const QString &suffix, bool separate,
+                                             const QDateTime &when) const {
+    if (inputs.isEmpty() || (separate && inputs.size() > 1024) || pattern.size() > 160 ||
+        !when.isValid())
+        return {};
+    static const QRegularExpression tokens(
+        QStringLiteral(R"(\{(name|dir|date|time|n)(?::(0?[1-9]))?\})"));
+    static const QRegularExpression invalid(QStringLiteral(R"([\\/:*?"<>|\x00-\x1f])"));
+    QStringList names;
+    QSet<QString> used;
+    for (int i = 0; i < (separate ? inputs.size() : 1); ++i) {
+        const auto item = inputs.at(i).toMap();
+        const QFileInfo info(item.value("path").toString());
+        const auto source =
+            item.value("directory").toBool() ? info.fileName() : info.completeBaseName();
+        QString name;
+        qsizetype previous = 0;
+        auto matches = tokens.globalMatch(pattern);
+        while (matches.hasNext()) {
+            const auto match = matches.next();
+            const auto key = match.captured(1);
+            if (match.capturedLength(2) > 0 && key != "n")
+                return {};
+            const auto literal = pattern.mid(previous, match.capturedStart() - previous);
+            if (literal.contains('{') || literal.contains('}'))
+                return {};
+            name += literal;
+            if (key == "name")
+                name += source.isEmpty() ? info.fileName() : source;
+            else if (key == "dir")
+                name += info.dir().dirName();
+            else if (key == "date")
+                name += when.toString("yyyy-MM-dd");
+            else if (key == "time")
+                name += when.toString("HH-mm-ss");
+            else
+                name += QStringLiteral("%1").arg(i + 1, match.captured(2).toInt(), 10, QChar('0'));
+            previous = match.capturedEnd();
+        }
+        const auto rest = pattern.mid(previous);
+        if (rest.contains('{') || rest.contains('}'))
+            return {};
+        name += rest;
+        if (name.isEmpty() || name.endsWith('.') || name.trimmed() != name ||
+            name.contains(invalid))
+            return {};
+        if (!name.endsWith(suffix, Qt::CaseInsensitive))
+            name += suffix;
+        auto key = name.normalized(QString::NormalizationForm_C).toCaseFolded();
+        if (name.toUtf8().size() > 255 || used.contains(key))
+            return {};
+        used.insert(key);
+        names.append(name);
+    }
+    return names;
+}
+
 bool BrowserController::validCreationExclusions(const QString &text) const {
     const auto utf8 = text.toUtf8();
     return QString::fromUtf8(utf8) == text &&
@@ -2110,7 +2209,8 @@ void BrowserController::startCreation(const QStringList &inputs, const QString &
                                       const QString &name, int method, int level,
                                       qulonglong volumeBytes, const QString &password, bool solid,
                                       bool encryptHeaders, const QString &exclusions,
-                                      const QVariantMap &conversion, bool sha256Manifest) {
+                                      const QVariantMap &conversion, bool sha256Manifest,
+                                      const QVariantMap &plan) {
     if (m_busy || !runtimeAvailable() || m_closing)
         return;
     const auto validText = [](const QString &value) {
@@ -2185,7 +2285,10 @@ void BrowserController::startCreation(const QStringList &inputs, const QString &
     command.exclusions = rust::String(exclusions.toStdString());
     command.password = rust::String(password.toUtf8().toStdString());
     // A batch must not replace another tab's source, including aliases and volume sets.
-    command.conflict = conversion.value("batch").toBool() ? 2 : 0;
+    command.conflict = conversion.value("batch").toBool() || plan.value("batch").toBool() ? 2 : 0;
+    if (!converting && !plan.isEmpty())
+        command.creation_plan =
+            QJsonDocument::fromVariant(plan).toJson(QJsonDocument::Compact).toStdString();
     m_creationError.clear();
     submit(std::move(command));
 }
@@ -3516,7 +3619,8 @@ void BrowserController::receivePage(const xdzip::reader::Event &event) {
     m_result.total = static_cast<int>(event.total);
     m_result.archiveTotal = static_cast<int>(event.archive_total);
     if (event.replace_directories) {
-        m_result.statistics = {{"size", eventText(event.archive_size)},
+        m_result.statistics = {{"streamBytes", QString::number(event.stream_bytes)},
+                               {"size", eventText(event.archive_size)},
                                {"packed", eventText(event.archive_packed)},
                                {"ratio", event.archive_ratio}};
     }

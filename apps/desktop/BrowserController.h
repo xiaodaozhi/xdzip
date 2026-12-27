@@ -526,6 +526,11 @@ class BrowserController : public QObject {
         m_creationError.clear();
         emit changed();
     }
+    Q_INVOKABLE void previewCreation(const QVariantMap &options);
+    Q_INVOKABLE void cancelCreationPreview();
+    Q_INVOKABLE QStringList creationNames(const QVariantList &inputs, const QString &pattern,
+                                          const QString &suffix, bool separate,
+                                          const QDateTime &when) const;
     Q_INVOKABLE bool validCreationExclusions(const QString &text) const;
     Q_INVOKABLE void reportConversionUnavailable();
     Q_INVOKABLE QVariantMap conversionSource(bool all) const;
@@ -534,7 +539,8 @@ class BrowserController : public QObject {
                                    qulonglong volumeBytes = 0, const QString &password = QString(),
                                    bool solid = false, bool encryptHeaders = false,
                                    const QString &exclusions = {},
-                                   const QVariantMap &conversion = {}, bool sha256Manifest = false);
+                                   const QVariantMap &conversion = {}, bool sha256Manifest = false,
+                                   const QVariantMap &plan = {});
     Q_INVOKABLE void checkTarget(const QString &path, const QString &identity = {});
     Q_INVOKABLE void checkCreationTarget(const QString &path);
     Q_INVOKABLE bool targetMatches(const QString &path) const;
@@ -613,6 +619,7 @@ class BrowserController : public QObject {
     void extractionReady();
     void taskQueued(const QString &id);
     void extractionStarted(const QString &task);
+    void creationReviewed(const QVariantMap &report);
     void creationStarted(const QString &task);
     void updateStarted(const QString &task);
     void archiveCommentLoaded(const QVariantMap &comment);
@@ -1006,6 +1013,8 @@ class BrowserController : public QObject {
     void finishAdditionReview(const QString &error);
     QStringList m_creationPreviewPaths;
     bool m_creationPreviewPending = false;
+    quint64 m_planRevision = 0;
+    std::function<void()> m_stopPlan;
     quint64 m_creationTargetRevision = 0, m_targetRevision = 0, m_targetSequence = 0;
     std::optional<TargetRequest> m_pendingCreationTarget, m_pendingTarget, m_activeTarget;
     void queueTargetCheck(const QString &path, bool creation, const QString &identity = {},

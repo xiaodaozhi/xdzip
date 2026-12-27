@@ -30,6 +30,8 @@ Ces règles s’appliquent uniquement à la création et respectent la casse. Un
 
 <a id="macos-元数据输入过滤"></a>
 
+L’aperçu et l’encodage partagent la même arborescence. La liste, les identités, tailles, dates de modification et règles sont revérifiées avant publication. Un dossier exclu apparaît une seule fois. Chaque fichier UTF-8 accepte 64 KiB et 512 règles. Les commentaires, échappements, `!`, `*`, `?`, `**` et règles de dossier sont admis, les classes de caractères sont exclues. Les règles plus profondes et plus tardives priment, puis les exclusions manuelles ont le dernier mot. La détection des noms sensibles ne lit aucun contenu. Limite de 1024 sorties par lot et de 1024 volumes par sortie.
+
 ## Filtrage des métadonnées macOS en entrée
 
 La création ZIP, ZIP AES-256, volumes ZIP numérotés, TAR et TAR.GZ, ainsi que l'ajout aux archives ordinaires, partagent la politique Rust `InputTree`. Sur toute plateforme hôte, une correspondance exacte et sensible à la casse du nom final exclut les fichiers ordinaires `.DS_Store` et les sous-arbres entiers des répertoires `__MACOSX` et `_MACOSX` à tous les niveaux, y compris racines explicitement sélectionnées et parcours récursif. Cela ne s'étend pas à `._*`, aux fichiers cachés ou aux préfixes génériques. Les fichiers ordinaires nommés `_MACOSX`/`__MACOSX` restent des entrées. Les descendants d'un répertoire explicitement sélectionné puis exclu ne sont pas réajoutés par une sélection en double. Les liens, points de réanalyse et objets spéciaux sélectionnés ou découverts restent soumis au rejet sans suivi et ne reçoivent aucun droit de lecture du fait du filtrage.

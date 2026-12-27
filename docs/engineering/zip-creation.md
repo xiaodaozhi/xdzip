@@ -30,6 +30,8 @@ Only creation uses custom rules. Matching is case-sensitive. A name applies at a
 
 <a id="macos-元数据输入过滤"></a>
 
+Preview and encoding share the input tree. Revalidate sources before saving and compare reviewed membership, file identities, sizes, modification times and rule contents. An excluded directory appears once. Project rules use UTF-8 with at most 64 KiB and 512 patterns per file. Comments, escapes, `!`, `*`, `?`, `**` and directory rules are supported. Character classes are unsupported. Deeper rules and later matches take precedence. Manual exclusions win. Sensitive name checks do not read file contents. Allow at most 1024 outputs per batch and 1024 parts per output.
+
 ## macOS metadata input filtering
 
 ZIP, AES-256 ZIP, numbered ZIP volumes, TAR, TAR.GZ creation, and addition to regular archives share Rust `InputTree` policy. On every host platform, exact case-sensitive leaf-name matches exclude regular files `.DS_Store` and entire directory subtrees `__MACOSX` and `_MACOSX` at all levels, including explicitly selected roots and recursive traversal. This does not expand to `._*`, hidden files, or prefix wildcards. Regular files named `_MACOSX`/`__MACOSX` remain inputs. Descendants of explicitly selected excluded directories are not re-added by duplicate selection. Selected/discovered links, reparse points, and special objects retain existing no-follow rejection and gain no read authority from filtering.

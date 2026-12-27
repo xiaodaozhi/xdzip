@@ -21,7 +21,11 @@ In **More**, choose **Convert archive**, or convert the open archives in this wi
 
 In compression options, choose **Manage**, enter a preset name and save. Pick it again after restarting, update it by name or delete it. Presets store format, level, volume size, encryption options, solid mode, naming and exclusions. Choose a manual name, the first item’s name or that name with the date. Enter the password each time. Presets omit passwords, input and destination paths and the actual output name.
 
-Separate rules with semicolons, for example `*.tmp; cache/; **/build/*.o`. Check the finished archive for the actual contents. XDZip does not read `.gitignore`.
+Separate rules with semicolons, for example `*.tmp; cache/; **/build/*.o`. Check the finished archive for the actual contents.
+
+Choose **Preview** to review included items, exclusions, matching rules and potentially sensitive names. Checks run locally and use names only. Exclude an item to rescan, or restore it from the excluded list. Review again after changing inputs or rules. Only manual rules apply by default. Optionally use nested `.gitignore` files or enter a rules filename in each selected root.
+
+Create separate archives to get one output per source. Name templates accept `{name}`, `{dir}`, `{date}`, `{time}` and `{n:03}` for the source name, parent, date, time and a three-digit sequence. Save the template in a preset. Add a sequence to avoid duplicates. Cancellation keeps completed outputs and retry skips them. Choose a part size for ZIP and 7z. Estimates use uncompressed sizes, while repartitioning uses the existing stream.
 
 ## Add, replace or move files
 

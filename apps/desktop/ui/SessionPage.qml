@@ -638,11 +638,12 @@ Item {
             if (root.sessionClosed) return;
             const task = reader.tasks.find(t => t.id === id);
             if (!task) return;
+            if (task.creating && createWindow.creatingBatch) return;
             if (task.creating) createWindow.close();
             else if (task.kind === "extract") extractWindow.close();
             root.showTask(id);
         }
-        onCreationStarted: id => { createWindow.close(); root.showStartedTask(id); }
+        onCreationStarted: id => { if (createWindow.creatingBatch) return; createWindow.close(); root.showStartedTask(id); }
         onExtractionStarted: id => { extractWindow.close(); root.showStartedTask(id); }
         onArchiveTestStarted: id => root.showStartedTask(id)
         onTasksChanged: {

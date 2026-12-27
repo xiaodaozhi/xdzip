@@ -25,7 +25,11 @@ Em **Mais**, escolha **Converter arquivo** ou converta juntos os arquivos compac
 
 Nas opções de compactação, escolha **Gerenciar**, digite um nome e salve. Depois de reiniciar, você pode selecionar o perfil, atualizá-lo pelo nome ou excluí-lo. Ele guarda formato, nível, tamanho do volume, opções de criptografia, compactação sólida, regra de nome e exclusões. Digite o nome ou use o primeiro item com ou sem data. Informe a senha a cada uso. Senhas, caminhos de entrada, destinos e nomes reais de saída não são salvos.
 
-Separe as regras com ponto e vírgula, por exemplo `*.tmp; cache/; **/build/*.o`. Confira o conteúdo no arquivo criado. O XDZip não lê `.gitignore`.
+Separe as regras com ponto e vírgula, por exemplo `*.tmp; cache/; **/build/*.o`. Confira o conteúdo no arquivo criado.
+
+A **prévia** mostra itens incluídos, exclusões, regras e nomes potencialmente sensíveis. Só os nomes são verificados localmente. Exclua para repetir a análise ou restaure pela lista de exclusões. Confira novamente após alterações. Além das regras manuais, você pode usar arquivos `.gitignore` aninhados ou indicar um arquivo de regras em cada raiz.
+
+A compactação separada gera uma saída por origem. `{name}`, `{dir}`, `{date}`, `{time}` e `{n:03}` indicam nome, pasta pai, data, hora e número de três dígitos. Salve o modelo na predefinição e use números para evitar duplicatas. O cancelamento mantém os resultados concluídos e a nova tentativa os ignora. Para ZIP e 7z, a estimativa usa o tamanho sem compactação. Uma nova divisão usa o fluxo existente.
 
 ## Adicionar, substituir ou mover arquivos
 
