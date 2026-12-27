@@ -2,6 +2,30 @@
 
 English | [简体中文](../zh-CN/engineering/marketing-archive.md)
 
+## Publishing snapshots
+
+Review a complete local export and push it to a private Cloudflare R2 bucket. Store CI only reads R2. Google Drive is optional for browsing and backup. Maintain separate manifests per platform. Keep images, ZIP files, credentials and export directories out of Git.
+
+Enable R2 in the [Cloudflare dashboard](https://dash.cloudflare.com/). Create a private default-jurisdiction bucket named `xdzip-assets` and keep public access disabled. Under R2 Overview / API Tokens / Manage, [create two sets of S3 credentials](https://developers.cloudflare.com/r2/api/tokens/) scoped to this bucket. Use Object Read & Write locally and Object Read only in CI. Save the Account ID and both pairs of Access Key ID and Secret Access Key. Avoid global API keys.
+
+Use PowerShell 7 at the repository root with the project Python environment. Run `local` once to store the writer credential in local CLIXML encrypted for the current Windows user. Use `load` in subsequent sessions. Other platforms can set `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` and `R2_BUCKET` in the process. Use Python 3.11 or newer.
+
+```powershell
+$python = './build/toolchain/desktop-tools/Scripts/python.exe'
+& $python -m pip install --require-hashes --only-binary=:all: -r scripts/store-requirements.txt
+./scripts/configure-store.ps1 -Mode local
+$source = 'build/store-listing/approved-windows'
+& $python scripts/store-assets.py diff --platform windows --input $source
+& $python scripts/store-assets.py push --platform windows --input $source
+& $python scripts/store-assets.py pull --platform windows --output build/store-listing/restored
+```
+
+Replace `$source` with the export directory. Choose `windows`, `macos` or `linux`. Restore a previous export with `pull --snapshot` and its 64-digit digest. Use a new output directory. The tool validates the export manifest and checksums, reuses identical objects, reads back new writes and conditionally advances the platform's `latest.json`. Compare again on concurrent changes. After reviewing intended removals use `push --allow-removals`. Keep objects referenced by older snapshots.
+
+If only previous promotional artwork and live copy are available, run `./scripts/configure-store.ps1 -Mode partner` and `python scripts/store-bootstrap.py --product STORE_PRODUCT_ID --images build/approved --output build/store-listing/approved-windows`. This read-only procedure matches local artwork against public original hashes, imports published copy and captions and requires zero regional differences. This export is for submission only. Keep native captures, branding and render provenance separately. See [Store publishing](../market/windows/build.md).
+
+## Optional Google Drive backup
+
 Store the latest completed export directly in the primary Google Drive account under `xdzip/assets/windows/`, `xdzip/assets/macos/`, or `xdzip/assets/linux/`. Keep the export's language and asset-category directories, filenames, capture provenance, `manifest.json`, and `SHA256SUMS.txt`. Do not upload ZIP archives or create version directories. A background-only export contains no real screenshots; a capture export may include only a subset of languages. See the [Windows capture guide](../market/windows/capture.md) and [macOS and Linux guide](platform-marketing.md).
 
 The local export does not connect to Drive. To synchronize it, use the connected Google Drive app and the intended account. For each platform:

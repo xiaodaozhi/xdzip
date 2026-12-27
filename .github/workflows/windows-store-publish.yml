@@ -1,0 +1,98 @@
+name: Microsoft Store publish
+on:
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Plan is read-only. Resume commits a verified owned draft. Listing-only submits without a new package.
+        type: choice
+        options: [plan, draft, publish, resume, listing-only]
+        default: plan
+      release_tag:
+        description: Stable tag (defaults to latest)
+        type: string
+      release_run_id:
+        description: Formal Release or standalone Windows Store MSIX run
+        type: string
+      store_run_id:
+        description: Original Store publish run for resume
+        type: string
+      materials:
+        description: latest, a snapshot SHA-256 or keep-existing
+        type: string
+        default: latest
+permissions:
+  contents: read
+  actions: read
+jobs:
+  select:
+    if: github.repository == 'xiaodaozhi/xdzip' && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-24.04
+    outputs:
+      tag: ${{ steps.select.outputs.tag }}
+      ready: ${{ steps.select.outputs.ready }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: select
+        env:
+          GH_TOKEN: ${{ github.token }}
+          UPSTREAM: ${{ github.event.workflow_run.id }}
+        run: python3 -B scripts/store_publish.py select
+  submit:
+    needs: select
+    if: needs.select.outputs.ready == 'true'
+    concurrency:
+      group: xdzip-store-production
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: microsoft-store
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+      - name: Install pinned R2 client
+        run: |
+          python3 -m venv build/store-tools
+          build/store-tools/bin/python -m pip install --only-binary=:all: --require-hashes -r scripts/store-requirements.txt
+      - name: Exercise the Store gates offline before loading credentials
+        run: build/store-tools/bin/python -B scripts/test-store-ci.py
+      - name: Verify, stage and submit according to mode
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STORE_MODE: ${{ github.event_name == 'workflow_run' && 'publish' || inputs.mode }}
+          STORE_TAG: ${{ needs.select.outputs.tag || inputs.release_tag }}
+          SOURCE_RUN: ${{ github.event.workflow_run.id || inputs.release_run_id }}
+          STORE_RUN: ${{ inputs.store_run_id }}
+          STORE_SNAPSHOT: ${{ inputs.materials }}
+          XDZIP_STORE_MSIX_NAME: ${{ vars.XDZIP_STORE_MSIX_NAME }}
+          XDZIP_STORE_MSIX_PUBLISHER: ${{ vars.XDZIP_STORE_MSIX_PUBLISHER }}
+          XDZIP_STORE_MSIX_PUBLISHER_DISPLAY_NAME: ${{ vars.XDZIP_STORE_MSIX_PUBLISHER_DISPLAY_NAME }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ vars.R2_BUCKET || 'xdzip-assets' }}
+          XDZIP_STORE_PRODUCT_ID: ${{ vars.XDZIP_STORE_PRODUCT_ID }}
+          PARTNER_CENTER_TENANT_ID: ${{ secrets.PARTNER_CENTER_TENANT_ID }}
+          PARTNER_CENTER_CLIENT_ID: ${{ secrets.PARTNER_CENTER_CLIENT_ID }}
+          PARTNER_CENTER_CLIENT_SECRET: ${{ secrets.PARTNER_CENTER_CLIENT_SECRET }}
+        run: build/store-tools/bin/python -B scripts/store_publish.py publish
+      - name: Preserve only the recovery receipt
+        if: always() && hashFiles('build/store-ci/receipt.json') != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: store-submission-receipt
+          path: build/store-ci/receipt.json
+          retention-days: 90
+          if-no-files-found: error

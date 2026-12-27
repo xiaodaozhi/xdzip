@@ -2,6 +2,30 @@
 
 [English](../../engineering/marketing-archive.md) | 简体中文
 
+## 发布素材快照
+
+本地审阅后把完整导出推到 Cloudflare R2 私有桶。Windows 商店 CI 仅读取 R2。Google Drive 可作为人工浏览和备份渠道。三个平台各自维护清单，不把图像、ZIP、密钥或导出目录放进 Git。
+
+在 [R2 控制台](https://dash.cloudflare.com/) 启用 R2，创建默认辖区的私有桶 `xdzip-assets`，保持公开访问关闭。在 R2 概览进入 API Tokens / Manage，按[令牌说明](https://developers.cloudflare.com/r2/api/tokens/)创建两组仅限这个桶的 S3 密钥。本机使用 Object Read & Write，CI 使用 Object Read only。保存账户 ID、两组 Access Key ID 和 Secret Access Key。不要使用全局 API 密钥。
+
+在仓库根目录使用 PowerShell 7 和项目 Python 环境。首次运行 `local` 将读写凭据保存到 Windows 当前用户加密的本地 CLIXML，以后新窗口运行 `load`。其他系统可直接设置进程变量 `R2_ACCOUNT_ID`、`R2_ACCESS_KEY_ID`、`R2_SECRET_ACCESS_KEY`、`R2_BUCKET`。使用 Python 3.11 或更高版本。
+
+```powershell
+$python = './build/toolchain/desktop-tools/Scripts/python.exe'
+& $python -m pip install --require-hashes --only-binary=:all: -r scripts/store-requirements.txt
+./scripts/configure-store.ps1 -Mode local
+$source = 'build/store-listing/approved-windows'
+& $python scripts/store-assets.py diff --platform windows --input $source
+& $python scripts/store-assets.py push --platform windows --input $source
+& $python scripts/store-assets.py pull --platform windows --output build/store-listing/restored
+```
+
+将 `$source` 改为实际导出目录。平台取 `windows`、`macos` 或 `linux`。恢复历史快照时给 `pull` 加 `--snapshot` 和 64 位摘要，目标目录必须尚未存在。命令先检查原始清单和 SHA-256，按摘要复用相同对象，新增对象回读通过后，条件写入平台的 `latest.json`。发生并发冲突时重新比较。默认拒绝文件减少，只有审阅差异并确认删除意图后才允许 `push --allow-removals`。历史快照仍引用旧对象，不要自动清除这些对象。
+
+只有商店线上文案和旧图时，可执行 `./scripts/configure-store.ps1 -Mode partner`，再运行 `python scripts/store-bootstrap.py --product STORE_PRODUCT_ID --images build/approved --output build/store-listing/approved-windows`。它只读获取线上文案和图注，逐张核对本地宣传图与公开目录原图摘要，并要求全部地区无差异。输出仅用于发布，不能替代原生截图、品牌素材和渲染来源归档。参阅[商店发布](../market/windows/build.md)。
+
+## 可选的 Google Drive 备份
+
 将各平台最新的完整导出直接保存到 Google Drive 主账号的 `xdzip/assets/windows/`、`xdzip/assets/macos/` 或 `xdzip/assets/linux/`。保留导出的语言、素材分类目录和文件名，以及截图来源、`manifest.json` 和 `SHA256SUMS.txt`。不要上传 ZIP，也不建立版本目录。仅含底图的导出没有真实截图；包含截图的导出也可能只覆盖部分语言。生成和采集方法见 [Windows 截图指南](../market/windows/capture.md)及 [macOS、Linux 指南](platform-marketing.md)。
 
 本地导出不会连接 Drive。同步时使用已连接的 Google Drive 应用和指定账号，逐个平台操作：

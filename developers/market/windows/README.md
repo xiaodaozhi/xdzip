@@ -47,7 +47,7 @@ Upload the four **1920 × 1080** combined images in each language's `promotional
 | 1 | Start page | `01-welcome-1920x1080.png` |
 | 2 | Creation window and ZIP settings | `02-create-1920x1080.png` |
 | 3 | On-demand image preview | `03-preview-1920x1080.png` |
-| 4 | Multiple tabs and grid browsing | `04-workspace-1920x1080.png` |
+| 4 | Reviewed fourth scene, as described in the snapshot | `04-workspace-1920x1080.png` |
 
 Each export also includes plain app views under `screenshots/` and labeled feature illustrations under `feature-illustrations/`. Use `--4k` to add 3840 × 2160 artwork. [Listing copy](listing.md) provides the matching captions.
 

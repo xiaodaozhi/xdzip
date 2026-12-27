@@ -266,9 +266,7 @@ class NoRedirect(HTTPRedirectHandler):
         return None
 
 
-def fetch_submission(product, submission):
-    if not re.fullmatch(r'[A-Z0-9]{12}', product) or not re.fullmatch(r'[0-9]+', submission):
-        raise ValueError('Use the Store product ID and numeric submission ID')
+def access_token():
     tenant = os.environ.get('PARTNER_CENTER_TENANT_ID', '')
     client = os.environ.get('PARTNER_CENTER_CLIENT_ID', '')
     secret = os.environ.get('PARTNER_CENTER_CLIENT_SECRET', '')
@@ -281,7 +279,15 @@ def fetch_submission(product, submission):
     }).encode('utf-8'))
     opener = build_opener(NoRedirect())
     with opener.open(token_request, timeout=30) as response:
-        token = json.load(response)['access_token']
+        return json.load(response)['access_token']
+
+
+def fetch_submission(product, submission):
+    if not re.fullmatch(r'[A-Z0-9]{12}', product) or not re.fullmatch(r'[0-9]+', submission):
+        raise ValueError('Use the Store product ID and numeric submission ID')
+    token = access_token()
+    opener = build_opener(NoRedirect())
+    host = 'https://manage.devcenter.microsoft.com'
     endpoint = f'{host}/v1.0/my/applications/{product}/submissions/{submission}'
     with opener.open(Request(endpoint, headers={'Authorization': f'Bearer {token}'}), timeout=90) as response:
         return json.load(response)

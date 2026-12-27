@@ -1,0 +1,35 @@
+name: Microsoft Store verify
+on:
+  schedule:
+    - cron: '37 * * * *'
+  workflow_dispatch:
+    inputs:
+      store_run_id:
+        description: Store publish run ID (defaults to latest submitted receipt)
+        type: string
+permissions:
+  contents: read
+  actions: read
+  issues: write
+concurrency:
+  group: xdzip-store-verify
+  cancel-in-progress: false
+jobs:
+  verify:
+    if: github.repository == 'xiaodaozhi/xdzip' && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || vars.XDZIP_STORE_MONITOR == 'true')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: microsoft-store
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check certification once and verify the published listings
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STORE_RUN: ${{ inputs.store_run_id }}
+          XDZIP_STORE_PRODUCT_ID: ${{ vars.XDZIP_STORE_PRODUCT_ID }}
+          PARTNER_CENTER_TENANT_ID: ${{ secrets.PARTNER_CENTER_TENANT_ID }}
+          PARTNER_CENTER_CLIENT_ID: ${{ secrets.PARTNER_CENTER_CLIENT_ID }}
+          PARTNER_CENTER_CLIENT_SECRET: ${{ secrets.PARTNER_CENTER_CLIENT_SECRET }}
+        run: python3 -B scripts/store_publish.py verify
