@@ -258,6 +258,7 @@ void BrowserController::finishEntryTask(quint64 task, bool succeeded, const QStr
         externalFinished(m_externalWrites.take(task), succeeded, replacement, identity);
     const auto open = m_entryReadTasks.take(task);
     if (open.nested && m_session == open.nested->parentSession && !succeeded) {
+        abortVisit();
         m_tasks[task].remove("openPath");
         m_toolbarError = error.isEmpty() ? qtTrId("entryView.readFailed") : error;
         emit changed();

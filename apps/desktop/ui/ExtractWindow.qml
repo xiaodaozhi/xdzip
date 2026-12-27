@@ -43,7 +43,7 @@ OperationWindow {
         controller.invalidateTarget();
         allFiles = Boolean(intent.all);
         target.setPath(intent.target || "");
-        sameFolder.checked = true;
+        sameFolder.checked = !intent.directFolder;
         conflict.currentIndex = 2;
         writeMode.currentIndex = 0;
         paths.currentIndex = 0;

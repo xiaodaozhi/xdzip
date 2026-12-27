@@ -41,6 +41,9 @@ class UiPreferences : public QObject {
     Q_PROPERTY(QVariantList creationPresets READ creationPresets NOTIFY creationPresetsChanged)
     Q_PROPERTY(QStringList savedSearches READ savedSearches NOTIFY savedSearchesChanged)
     Q_PROPERTY(bool restoreRecentFolder READ restoreRecentFolder NOTIFY savedChanged)
+    Q_PROPERTY(QVariantList bookmarks READ bookmarks NOTIFY workspaceChanged)
+    Q_PROPERTY(QVariantMap columns READ columns NOTIFY workspaceChanged)
+    Q_PROPERTY(bool restoreSession READ restoreSession NOTIFY workspaceChanged)
     Q_PROPERTY(bool recentEnabled READ recentEnabled NOTIFY savedChanged)
     Q_PROPERTY(bool shellEnabled READ shellEnabled NOTIFY savedChanged)
     Q_PROPERTY(bool trayEnabled READ trayEnabled NOTIFY savedChanged)
@@ -62,6 +65,9 @@ class UiPreferences : public QObject {
     QVariantList m_creationPresets;
     QStringList m_savedSearches;
     bool m_recentEnabled = true;
+    bool m_restoreSession = false;
+    QVariantList m_bookmarks, m_tabs;
+    QVariantMap m_columns;
     bool m_restoreRecentFolder = false;
     enum class RecentAction { Open, Visit, Pin, Favorite };
     bool updateRecent(const QString &path, RecentAction action, bool value, QString &folder);
@@ -151,6 +157,24 @@ class UiPreferences : public QObject {
     QString savedDensity() const {
         return m_savedDensity;
     }
+    QVariantList bookmarks() const {
+        return m_bookmarks;
+    }
+    QVariantList tabs() const {
+        return restoreSession() ? m_tabs : QVariantList{};
+    }
+    QVariantMap columns() const {
+        return m_columns;
+    }
+    bool restoreSession() const {
+        return m_recentEnabled && m_restoreSession;
+    }
+    bool saveTabs(const QVariantList &tabs);
+    Q_INVOKABLE bool setRestoreSession(bool enabled);
+    Q_INVOKABLE bool storeColumns(const QVariantMap &value);
+    Q_INVOKABLE bool editBookmark(int index, const QString &name, const QVariantMap &place);
+    Q_INVOKABLE void copyPath(const QString &path);
+    Q_INVOKABLE bool revealPath(const QString &path, bool launch);
     bool recentEnabled() const {
         return m_recentEnabled;
     }
@@ -244,6 +268,7 @@ class UiPreferences : public QObject {
     void wallpaperDrawingChanged();
     void wallpaperOptionsChanged();
     void savedChanged();
+    void workspaceChanged();
     void creationPresetsChanged();
     void savedSearchesChanged();
     void errorChanged();

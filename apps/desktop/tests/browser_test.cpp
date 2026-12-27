@@ -13364,6 +13364,231 @@ QtObject {
         QVERIFY(!QFileInfo::exists(history));
     }
 
+    void workspaceResumeAndColumns() {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        test_environment::ScopedVariable config("XDZIP_SETTINGS_PATH",
+                                                dir.filePath("settings.ini"));
+        QVERIFY(config.valid());
+        const QString pathA = QStringLiteral(XDZIP_FIXTURES "/normal.zip");
+        const QString pathB = QStringLiteral(XDZIP_FIXTURES "/visual-main.zip");
+        {
+            UiPreferences settings;
+            QVERIFY(
+                settings.saveDetails("light", 1, "zh-CN", "standard", true, false, false, "tabs"));
+            QVERIFY(!settings.restoreSession());
+            QVERIFY(settings.setRestoreSession(true));
+            const QVariantMap first{
+                {"source", pathA}, {"folder", "旅行/"}, {"layers", QVariantList{}}};
+            QVERIFY(settings.editBookmark(-1, "saved", first));
+            QVERIFY(settings.saveTabs({first, QVariantMap{{"source", dir.filePath("gone.zip")}},
+                                       QVariantMap{{"source", pathB}}}));
+            QVERIFY(settings.storeColumns({{"widths", QVariantList{300, 130, 90, 150, 120}},
+                                           {"hidden", QVariantList{0, 2, 90}},
+                                           {"order", QVariantList{0, 3, 1, 2, 4}}}));
+        }
+        QQmlApplicationEngine engine;
+        engine.load(QUrl("qrc:/xdzip/ui/Browser.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        auto *prefs = engine.singletonInstance<UiPreferences *>("Xdzip.Settings", "AppSettings");
+        QVERIFY(window && prefs);
+        QCOMPARE(prefs->bookmarks().size(), 1);
+        ApplicationSessions sessions(&engine, prefs);
+        sessions.adopt(window);
+        window->resize(1440, 800);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        sessions.restoreWorkspace();
+        const auto tabs = [&]() { return window->property("sessionTabs").toList(); };
+        QTRY_COMPARE(tabs().size(), 2);
+        QTRY_VERIFY(tabs()[0].toMap()["ready"].toBool() && tabs()[1].toMap()["ready"].toBool());
+        auto *first =
+            qobject_cast<BrowserController *>(sessions.peer(tabs()[0].toMap()["id"].toString()));
+        QVERIFY(first);
+        QTRY_COMPARE(first->location(), "旅行/");
+        auto *page = window->property("activePage").value<QQuickItem *>();
+        QVERIFY(page);
+        auto *reader = page->findChild<BrowserController *>();
+        QVERIFY(reader && reader != first);
+        auto find = [&](const QString &id) { return findVisual(page, id); };
+        auto *name = find("sort-column-0");
+        auto *type = find("sort-column-3");
+        auto *size = find("sort-column-1");
+        QVERIFY(name && type && size);
+        QTRY_VERIFY2(
+            name->isVisible() && type->x() < size->x(),
+            qPrintable(QString("name %1 type %2 size %3 %4")
+                           .arg(name->isVisible())
+                           .arg(type->x())
+                           .arg(size->x())
+                           .arg(QString::fromUtf8(QJsonDocument::fromVariant(prefs->columns())
+                                                      .toJson(QJsonDocument::Compact)))));
+        QCOMPARE(size->width(), 130.);
+        QVERIFY(!find("sort-column-2")->isVisible());
+        QTRY_VERIFY(find("entry-0-3"));
+        QCOMPARE(find("entry-0-3")->width(), type->width());
+        const auto center = [](QQuickItem *i) {
+            return i->mapToScene(QPointF(i->width() / 2, i->height() / 2)).toPoint();
+        };
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, center(type));
+        QTRY_VERIFY(!reader->busy() && reader->sortOrder() == 9);
+        const auto start = center(type);
+        const auto end = center(size);
+        QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, start);
+        QTest::mouseMove(window, start + QPoint(25, 0), 20);
+        QTest::mouseMove(window, end, 20);
+        QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, end);
+        QTRY_COMPARE(prefs->columns()["order"].toList()[1].toInt(), 1);
+        QCOMPARE(reader->sortOrder(), 9);
+        QVERIFY(prefs->saveDetails("light", 1, "zh-CN", "standard", false, false, false, "tabs"));
+        UiPreferences again;
+        QVERIFY(!again.restoreSession() && again.tabs().isEmpty());
+        QCOMPARE(again.bookmarks().size(), 1);
+    }
+    void workspacePanes_data() {
+        archiveEntryEditMenus_data();
+    }
+    void workspacePanes() {
+        QFETCH(QString, language);
+        QFETCH(double, scale);
+        QFETCH(bool, dark);
+        const auto restoreLanguage = qScopeGuard([] { initializeUiText("zh-CN"); });
+        QVERIFY(initializeUiText(language));
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        test_environment::ScopedVariable config("XDZIP_SETTINGS_PATH",
+                                                dir.filePath("settings.ini"));
+        QVERIFY(config.valid());
+        QQmlApplicationEngine engine;
+        engine.load(QUrl("qrc:/xdzip/ui/Browser.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        auto *prefs = engine.singletonInstance<UiPreferences *>("Xdzip.Settings", "AppSettings");
+        QVERIFY(window && prefs);
+        QVERIFY(prefs->saveDetails(dark ? "dark" : "light", scale, language, "standard", true,
+                                   false, false, "tabs"));
+        ApplicationSessions sessions(&engine, prefs);
+        sessions.adopt(window);
+        window->resize(1440, 820);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        const auto active = [&]() { return window->property("activePage").value<QObject *>(); };
+        const auto pathA = dir.filePath("A.zip");
+        const auto pathB = dir.filePath("B.zip");
+        QVERIFY(QFile::copy(QStringLiteral(XDZIP_FIXTURES "/normal.zip"), pathA));
+        QVERIFY(QFile::copy(QStringLiteral(XDZIP_FIXTURES "/visual-main.zip"), pathB));
+        sessions.openPath(pathA);
+        auto *first = active()->findChild<BrowserController *>();
+        QTRY_VERIFY(first && first->ready() && !first->busy());
+        first->navigateDirectory(first->m_directoryPaths.value("旅行/"));
+        QTRY_VERIFY(!first->busy() && first->location() == "旅行/");
+        first->selectOnlyRow(0);
+        const auto saved = first->place();
+        QVERIFY(prefs->editBookmark(-1, "Travel", saved));
+        QVERIFY(prefs->editBookmark(0, "Trip", {}));
+        QCOMPARE(prefs->bookmarks().first().toMap().value("name").toString(), "Trip");
+        first->travel(false);
+        QTRY_VERIFY(!first->busy() && first->location().isEmpty() && first->canForward());
+        first->travel(true);
+        QTRY_VERIFY(!first->busy() && first->location() == "旅行/");
+        QCOMPARE(first->selectedCount(), 1);
+        sessions.openPath(pathB);
+        auto *page = active();
+        auto *second = page->findChild<BrowserController *>();
+        QTRY_VERIFY(second && second != first && second->ready() && !second->busy());
+        QVERIFY(prefs->setRestoreSession(true));
+        sessions.saveWorkspace();
+        QCOMPARE(prefs->tabs().size(), 2);
+        QVERIFY(page->setProperty("showNavigation", true));
+        QVERIFY(page->setProperty("dualRequested", true));
+        const auto find = [&](const QString &id) {
+            return findVisual(qobject_cast<QQuickItem *>(page), id);
+        };
+        QQuickItem *pane = nullptr;
+        QTRY_VERIFY((pane = find("companionPane")) && pane->isVisible());
+        QTRY_COMPARE(pane->property("peer").value<QObject *>(), first);
+        auto *files = find("companionFiles");
+        QVERIFY(files);
+        QTRY_COMPARE(files->property("count").toInt(), first->total());
+        QTRY_VERIFY(pane->width() >= 380);
+        auto *table = find("archiveTable");
+        QVERIFY(table);
+        QTRY_VERIFY2(table->width() > 350 && table->width() <= pane->width() + 2,
+                     qPrintable(QString("%1 %2").arg(table->width()).arg(pane->width())));
+        second->selectOnlyRow(0);
+        QTRY_VERIFY(find("copyToPrimary")->isEnabled() && find("copyToPeer")->isEnabled());
+        const auto captures = qEnvironmentVariable("XDZIP_DUAL_AUDIT");
+        if (!captures.isEmpty()) {
+            QTest::qWait(120);
+            QVERIFY(visual_audit::save(window, captures,
+                                       "dual-" + QString::fromLatin1(QTest::currentDataTag())));
+        }
+        if (scale == 1.5) {
+            window->resize(840, 720);
+            QTRY_VERIFY(!pane->isVisible());
+            window->resize(1440, 820);
+            QTRY_VERIFY(pane->isVisible());
+            QCOMPARE(first->selectedCount(), 1);
+            QCOMPARE(second->selectedCount(), 1);
+        }
+        if (scale != 1. || dark || language != "zh-CN")
+            return;
+        auto *check = find("companionCheck0");
+        QVERIFY(check);
+        auto *accessible = QAccessible::queryAccessibleInterface(check);
+        QVERIFY(accessible && accessible->actionInterface());
+        accessible->actionInterface()->doAction(QAccessibleActionInterface::toggleAction());
+        QTRY_COMPARE(first->selectedCount(), 0);
+        accessible->actionInterface()->doAction(QAccessibleActionInterface::pressAction());
+        QTRY_COMPARE(first->selectedCount(), 1);
+        QSignalSpy draft(second, &BrowserController::copyRequested);
+        QVERIFY(QMetaObject::invokeMethod(pane, "receive"));
+        QTRY_COMPARE(draft.size(), 1);
+        second->discardCopy(draft.first().first().toMap().value("token").toString());
+        if (auto *update = page->findChild<QQuickWindow *>("updateWindow"))
+            update->close();
+        QVERIFY(QMetaObject::invokeMethod(pane, "browse", Q_ARG(QVariant, QVariant(dir.path()))));
+        QTRY_VERIFY(pane->property("local").toBool());
+        QTRY_VERIFY(files->property("count").toInt() >= 2);
+        QTRY_VERIFY2(files->property("currentItem").value<QQuickItem *>(),
+                     qPrintable(QString("count %1 index %2")
+                                    .arg(files->property("count").toInt())
+                                    .arg(files->property("currentIndex").toInt())));
+        auto *current = files->property("currentItem").value<QQuickItem *>();
+        QVERIFY(!current->property("path").toString().isEmpty());
+        if (!captures.isEmpty())
+            QVERIFY(visual_audit::save(window, captures, "local-pane"));
+        QVERIFY(pane->setProperty("picked", QStringList{pathA}));
+        QVERIFY(QMetaObject::invokeMethod(pane, "receive"));
+        auto *addition = page->findChild<QQuickWindow *>("updateWindow");
+        QTRY_VERIFY(addition && addition->isVisible());
+        QTRY_VERIFY(!second->additionReview().isEmpty());
+        addition->close();
+        QSignalSpy review(second, &BrowserController::extractionReady);
+        QVERIFY(QMetaObject::invokeMethod(pane, "send"));
+        QTRY_COMPARE(review.size(), 1);
+        QCOMPARE(second->extractionIntent().value("target").toString(), dir.path());
+        for (auto *dialog : page->findChildren<QQuickWindow *>())
+            if (dialog->isVisible())
+                dialog->close();
+        QVERIFY(prefs->revealPath(pathA, false));
+        QVERIFY(!prefs->revealPath("folder/missing", false));
+        auto *pathLabel = find("companionPath");
+        QVERIFY(pathLabel);
+        const auto fullPath = pathLabel->property("fullPath").toString();
+        QCOMPARE(fullPath, dir.path());
+        pathLabel->forceActiveFocus();
+        QTest::keyClick(window, Qt::Key_C, Qt::ControlModifier);
+        QTRY_COMPARE(QGuiApplication::clipboard()->text(), fullPath);
+        const auto identity = page->property("sessionIdentity").toString();
+        sessions.closeSession(identity);
+        QTRY_VERIFY(active() != page);
+        QVERIFY(sessions.reopenTab());
+        QTRY_VERIFY(active() && active()->findChild<BrowserController *>()->ready());
+        QVERIFY(prefs->setRestoreSession(false));
+        QVERIFY(prefs->tabs().isEmpty());
+        QVERIFY(prefs->editBookmark(0, "", {}));
+        QVERIFY(QFile::exists(pathA));
+    }
     void recentFoldersStayWithTheirTabs() {
         QTemporaryDir profile;
         QVERIFY(profile.isValid());
@@ -21379,6 +21604,51 @@ QtObject {
             QVERIFY(visual_audit::save(
                 dialog, captures, QString("compare-%1-%2-%3").arg(language, theme).arg(scale)));
         }
+        auto *scope = findVisual(dialog->contentItem(), "comparisonScope");
+        auto *action = findVisual(dialog->contentItem(), "comparisonAction");
+        QVERIFY(scope && action);
+        QTRY_VERIFY(qAbs(filter->height() - scope->height()) <= 1 &&
+                    qAbs(action->height() - scope->height()) <= 1);
+        QVERIFY(filter->setProperty("currentIndex", 1));
+        QVERIFY(scope->setProperty("currentIndex", 1));
+        QTRY_COMPARE(dialog->property("count").toInt(), counts.value("added").toInt());
+        if (fixture.isEmpty()) {
+            auto *mark = findVisual(dialog->contentItem(), "compareCheck0");
+            QTRY_VERIFY((mark = findVisual(dialog->contentItem(), "compareCheck0")) &&
+                        mark->isEnabled());
+            auto *iface = QAccessible::queryAccessibleInterface(mark);
+            QVERIFY(iface && iface->actionInterface());
+            iface->actionInterface()->doAction(QAccessibleActionInterface::pressAction());
+            QTRY_COMPARE(scope->property("currentIndex").toInt(), 2);
+            QCOMPARE(dialog->property("count").toInt(), 1);
+            QVERIFY(filter->setProperty("currentIndex", 3));
+            QTRY_COMPARE(dialog->property("count").toInt(), 1);
+            QVERIFY(filter->setProperty("currentIndex", 1));
+            QTRY_VERIFY((mark = findVisual(dialog->contentItem(), "compareCheck0")) &&
+                        mark->property("checked").toBool());
+            iface = QAccessible::queryAccessibleInterface(mark);
+            QVERIFY(iface && iface->actionInterface());
+            iface->actionInterface()->doAction(QAccessibleActionInterface::toggleAction());
+            QTRY_COMPARE(dialog->property("count").toInt(), 0);
+            QVERIFY(reader->differenceSource(reader->sessionId(), {"5"}).isEmpty());
+            const auto ids =
+                engine.newQObject(dialog).property("identifiers").toVariant().toStringList();
+            QVERIFY(ids.isEmpty());
+            QVERIFY(!reader->extractDifferences(reader->sessionId(), ids, {}));
+            QVERIFY(scope->setProperty("currentIndex", 1));
+            const auto added =
+                engine.newQObject(dialog).property("identifiers").toVariant().toStringList();
+            QCOMPARE(added.size(), counts.value("added").toInt());
+            const auto source = reader->differenceSource(reader->sessionId(), added);
+            QCOMPARE(source.value("selectors").toStringList(), added);
+            QVERIFY(!source.value("all").toBool());
+            QVERIFY(reader->differenceSource(reader->sessionId(), added + added).isEmpty());
+            QVERIFY(!reader->updateDifferences(reader->sessionId(), added, reader, false));
+            const auto stale = std::exchange(reader->m_baselineStamp, QStringLiteral("obsolete"));
+            QVERIFY(!reader->extractDifferences(reader->sessionId(), added, {}));
+            reader->m_baselineStamp = stale;
+        }
+        QVERIFY(scope->setProperty("currentIndex", 0));
         QVERIFY(filter->setProperty("currentIndex", 3));
         auto *entries = findVisual(dialog->contentItem(), "compareEntries");
         QVERIFY(entries);

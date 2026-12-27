@@ -33,6 +33,24 @@ Item {
     width: windowHost.sessionContent.width
     height: windowHost.sessionContent.height
     property var incomingCopy: null
+    property bool showNavigation: false
+    property bool dualRequested: false
+    onDualChanged: if (dual && navigationBar.message === qsTrId("nav.narrow")) navigationBar.message = ""
+    onDualRequestedChanged: if (!dualRequested && navigationBar.message === qsTrId("nav.narrow")) navigationBar.message = ""
+    readonly property bool dual: dualRequested && width >= Theme.mainDualPaneMinimumWidth * 2 * Math.max(1, Theme.fontScale)
+    readonly property var peerTabs: sessionManager && visible ? windowHost.sessionTabs.filter(t => t.ready && t.id !== sessionIdentity) : []
+    readonly property bool companionHover: !!moveDrag.destination.companion && !!moveDrag.destination.permitted
+    readonly property bool peerFocus: dual && !!companion.item && companion.item.activeFocus
+    function reopenLast() {
+        if (sessionManager && !sessionManager.reopenTab()) {
+            showNavigation = true;
+            navigationBar.message = qsTrId("nav.missing");
+        }
+    }
+    Shortcut { sequence: "Ctrl+Shift+T"; enabled: root.visible && !!root.sessionManager && root.windowHost.active; onActivated: root.reopenLast() }
+    Shortcut { sequence: "Alt+Left"; enabled: root.fileKeys && reader.canBack; onActivated: reader.travel(false) }
+    Shortcut { sequence: "Alt+Right"; enabled: root.fileKeys && reader.canForward; onActivated: reader.travel(true) }
+    Shortcut { sequence: "Ctrl+Shift+D"; enabled: root.visible && reader.ready && root.windowHost.active; onActivated: root.manage(10) }
     function copyHighlights(directory: string): bool {
         return incomingCopy !== null && incomingCopy.folder && incomingCopy.directory === directory;
     }
@@ -105,7 +123,8 @@ Item {
         const point = item.mapToItem(root, mouse.x, mouse.y);
         moveDrag.x = point.x; moveDrag.y = point.y;
         const outside = point.x < 0 || point.y < 0 || point.x >= root.width || point.y >= root.height;
-        moveDrag.destination = root.sessionManager && (outside || point.y <= titlebar.height)
+        moveDrag.destination = root.dual && companion.item && companion.item.hit(item, mouse.x, mouse.y)
+            ? companion.item.destination() : root.sessionManager && (outside || point.y <= titlebar.height)
             ? root.sessionManager.copyTargetAt(root.sessionIdentity, item.mapToGlobal(mouse.x, mouse.y)) : {};
         if (outside && !moveDrag.destination.inside) {
             if (!moveDrag.destination.multiple) root.promoteTransfer();
@@ -143,7 +162,11 @@ Item {
             const token = moveDrag.token;
             const destination = moveDrag.destination;
             moveDrag.Drag.cancel();
-            if (destination.permitted && root.sessionManager)
+            if (destination.companion && companion.item && reader.internalDragCurrent(token)) {
+                const current = companion.item.destination();
+                if (current.permitted && destination.session === current.session && destination.directory === current.directory && destination.target === current.target)
+                    companion.item.send();
+            } else if (destination.permitted && root.sessionManager)
                 root.sessionManager.dropEntries(root.sessionIdentity, token, destination);
         } else if (moveDrag.Drag.active) moveDrag.Drag.drop();
         cancelTransfer();
@@ -288,7 +311,7 @@ Item {
         });
     }
     property bool inspectorRequested: true
-    readonly property bool inspectorVisible: inspectorRequested && width >= Theme.inspectorCollapseWidth
+    readonly property bool inspectorVisible: !dual && inspectorRequested && width >= Theme.inspectorCollapseWidth
     readonly property bool inlinePreviewVisible: visible && !sessionClosed && !welcomeVisible &&
         inspectorVisible && visibility !== Window.Hidden && visibility !== Window.Minimized
     readonly property bool separatePreviewVisible: visible && !sessionClosed && !welcomeVisible &&
@@ -364,6 +387,7 @@ Item {
             if (root.fileKeys) root.manage(command === "undo" ? 1 : 2);
             break;
         case "copy":
+            if (peerFocus) { companion.item.receive(); break; }
             if (ready && reader.selectedCount > 0) {
                 entryMenu.close();
                 if (sessionManager) sessionManager.copyEntries(sessionIdentity);
@@ -371,9 +395,11 @@ Item {
             }
             break;
         case "paste":
+            if (peerFocus) { companion.item.send(); break; }
             if (canPasteEntries) sessionManager.pasteEntries(sessionIdentity, reader.directoryId);
             break;
         case "selectAll":
+            if (peerFocus) { if (companion.item.peer) companion.item.peer.selectAll(true); break; }
             if (ready)
                 reader.selectAll(true);
             break;
@@ -434,8 +460,12 @@ Item {
     readonly property bool contextAvailable: reader.ready && !reader.browsingBusy && contextEntry.session === reader.sessionId
     // File and directory icons share one logical slot; artwork retains its aspect ratio.
     readonly property real entryIconSize: Theme.mainFileIconSize
+    function addFromPeer(paths) {
+        if (!sessionClosed && reader.canUpdateArchive && !reader.busy)
+            updateWindow.configure(paths);
+    }
     function toggleInspector() {
-        if (root.width < Theme.inspectorCollapseWidth) {
+        if (root.dual || root.width < Theme.inspectorCollapseWidth) {
             PopupPresentation.present(inspectorWindow, true);
         } else {
             inspectorWindow.close();
@@ -471,6 +501,15 @@ Item {
     }
     function manage(mode: int) {
         if (!root.visible || reader.busy || !reader.ready || maintenance.visible) return;
+        if (mode === 10) {
+            dualRequested = !dualRequested;
+            if (dualRequested && !dual) {
+                showNavigation = true;
+                navigationBar.message = qsTrId("nav.narrow");
+            }
+            return;
+        }
+        if (mode === 11) { showNavigation = !showNavigation; return; }
         if (mode === 9) {
             reader.invertSelection();
             return;
@@ -542,12 +581,29 @@ Item {
         }
         onReadyToClose: if (!root.sessionManager)
             root.close()
-        onArchiveOpened: path => reader.restoreRecentFolder(AppSettings.rememberArchive(path))
+        onArchiveOpened: path => {
+            const folder = AppSettings.rememberArchive(path);
+            if (!reader.restoringPlace) reader.restoreRecentFolder(folder);
+        }
         onRecoverySuggested: path => {
             if (root.visible && root.welcomeVisible && !root.sessionClosed && !root.closedPage)
                 recoveryPrompt.offer(path);
         }
         onRecentFolderVisited: (path, folder) => AppSettings.rememberFolder(path, folder)
+        onPlaceRestored: (offset, text) => {
+            toolbar.showSearch(text);
+            const token = reader.queryToken;
+            Qt.callLater(function() {
+                if (reader.queryToken !== token) return;
+                const view = root.viewMode === "grid" ? grid : table;
+                view.forceLayout();
+                view.contentY = Math.max(view.originY, Math.min(view.originY + offset, view.originY + view.contentHeight - view.height));
+            });
+        }
+        onNavigationFailed: {
+            root.showNavigation = true;
+            navigationBar.message = qsTrId("nav.missing");
+        }
         onSearchPositioned: (row, text) => {
             toolbar.showSearch(text);
             const query = reader.queryToken;
@@ -657,6 +713,9 @@ Item {
     }
     ArchiveCompareWindow {
         id: compareWindow
+        sessions: root.sessionManager
+        targets: root.peerTabs
+        onSaveRequested: source => createWindow.configureFrozen([reader], false, source)
         owner: root.windowHost
         controller: reader
         onDismissed: if (root.visible && toolbar.visible) Qt.callLater(toolbar.focusMore)
@@ -805,7 +864,7 @@ Item {
     }
     readonly property bool fileKeys: {
         const item = root.windowHost.activeFocusItem;
-        return root.visible && reader.ready && !reader.browsingBusy && root.windowHost.active
+        return root.visible && !root.peerFocus && reader.ready && !reader.browsingBusy && root.windowHost.active
             && !maintenance.visible && !entryEditWindow.visible && !entryMenu.visible && !directoryMenu.visible
             && !(item instanceof TextInput || item instanceof TextEdit);
     }
@@ -966,6 +1025,36 @@ Item {
             checked: reader.sortOrder === 0
             enabled: reader.ready && !reader.browsingBusy
             onTriggered: reader.sortByColumn(-1)
+        }
+        CommandMenu {
+            objectName: "columnsMenu"
+            title: qsTrId("nav.columns")
+            CommandMenuItem {
+                text: qsTrId("ui.301a69c74dfc")
+                checkable: true
+                checked: !BrowserLayout.hidden.includes(1)
+                onTriggered: BrowserLayout.toggle(1)
+            }
+            CommandMenuItem {
+                text: qsTrId("ui.2582e6a2c9e2")
+                checkable: true
+                checked: !BrowserLayout.hidden.includes(2)
+                onTriggered: BrowserLayout.toggle(2)
+            }
+            CommandMenuItem {
+                text: qsTrId("ui.ba40014ff496")
+                checkable: true
+                checked: !BrowserLayout.hidden.includes(3)
+                onTriggered: BrowserLayout.toggle(3)
+            }
+            CommandMenuItem {
+                text: qsTrId("ui.2cbced881b2d")
+                checkable: true
+                checked: !BrowserLayout.hidden.includes(4)
+                onTriggered: BrowserLayout.toggle(4)
+            }
+            CommandMenuSeparator {}
+            CommandMenuItem { text: qsTrId("nav.reset"); onTriggered: BrowserLayout.reset() }
         }
     }
     CommandMenu {
@@ -1268,6 +1357,8 @@ Item {
             canCreateEntry: reader.canUpdateArchive && reader.canEditEntries
             selectionCount: reader.selectedCount
             canEditSelection: reader.canEditEntries
+            dual: root.dualRequested
+            navigation: root.showNavigation
             onManageRequested: mode => root.manage(mode)
             onEditSelectionRequested: rename => root.showEntryEdit(rename, true)
             onSaveSelectionRequested: createWindow.configureConversion([reader], false)
@@ -1364,6 +1455,17 @@ Item {
                 }
             }
         }
+        NavigationBar {
+            id: navigationBar
+            page: root
+            reader: reader
+            visible: root.showNavigation && !root.welcomeVisible
+            Layout.fillWidth: true
+            Layout.leftMargin: Theme.mainPaneInset
+            Layout.rightMargin: Theme.mainPaneInset
+            Layout.topMargin: Theme.mainFileActionGap
+            Layout.bottomMargin: Theme.mainFileActionGap
+        }
         RowLayout {
             id: archiveWorkspace
             objectName: "archiveWorkspace"
@@ -1374,6 +1476,7 @@ Item {
             spacing: 0
             Rectangle {
                 id: archiveSidebar
+                visible: !root.dual
                 objectName: "archiveSidebar"
                 Layout.preferredWidth: Math.round(Theme.sidebarWidth)
                 Layout.minimumWidth: Math.round(Theme.sidebarWidth)
@@ -1794,7 +1897,20 @@ Item {
             }
             ColumnLayout {
                 id: filePane
+                Layout.minimumWidth: 0
                 Layout.fillWidth: true
+                Rectangle {
+                    parent: root
+                    x: pageColumn.x + archiveWorkspace.x + filePane.x
+                    y: pageColumn.y + archiveWorkspace.y + filePane.y
+                    width: filePane.width
+                    height: filePane.height
+                    z: 50
+                    visible: root.dual && !!companion.item && companion.item.hovering
+                    color: "transparent"
+                    border.color: Theme.accent
+                    border.width: 2
+                }
                 Layout.fillHeight: true
                 spacing: 0
                 PaneHeader {
@@ -1964,21 +2080,24 @@ Item {
                     Row {
                         x: -table.contentX
                         Repeater {
-                            model: [qsTrId("ui.d44e9b3d3b31"), qsTrId("ui.301a69c74dfc"), qsTrId("ui.2582e6a2c9e2"), qsTrId("ui.ba40014ff496"), qsTrId("ui.2cbced881b2d")]
+                            model: BrowserLayout.order.map(i => [qsTrId("ui.d44e9b3d3b31"), qsTrId("ui.301a69c74dfc"), qsTrId("ui.2582e6a2c9e2"), qsTrId("ui.ba40014ff496"), qsTrId("ui.2cbced881b2d")][i])
                             Text {
                                 id: columnHeader
                                 required property string modelData
                                 required property int index
-                                width: table.columnSize(index)
+                                readonly property int field: BrowserLayout.order[index]
+                                visible: !BrowserLayout.hidden.includes(field)
+                                clip: true
+                                width: table.columnSize(field)
                                 height: parent && parent.parent ? parent.parent.height : 0
-                                readonly property bool sorted: reader.sortOrder > 0 && (reader.sortOrder < 9 ? Math.floor((reader.sortOrder - 1) / 2) : Math.floor((reader.sortOrder - 3) / 2)) === index
-                                readonly property bool rightAligned: index === 1 || index === 2
+                                readonly property bool sorted: reader.sortOrder > 0 && (reader.sortOrder < 9 ? Math.floor((reader.sortOrder - 1) / 2) : Math.floor((reader.sortOrder - 3) / 2)) === field
+                                readonly property bool rightAligned: field === 1 || field === 2
                                 readonly property real displayedTextWidth: Math.min(contentWidth, Math.max(0, width - leftPadding - rightPadding))
-                                leftPadding: Math.max(table.columnLeftInset(index, true), sorted && rightAligned ? sortIndicator.implicitWidth + Theme.mainSortIndicatorGap + Theme.mainUnits(4) : 0)
-                                rightPadding: Math.max(table.columnRightInset(index), sorted && !rightAligned ? sortIndicator.implicitWidth + Theme.mainSortIndicatorGap + Theme.mainUnits(4) : 0)
+                                leftPadding: Math.max(table.columnLeftInset(field, true), sorted && rightAligned ? sortIndicator.implicitWidth + Theme.mainSortIndicatorGap + Theme.mainUnits(4) : 0)
+                                rightPadding: Math.max(table.columnRightInset(field), sorted && !rightAligned ? sortIndicator.implicitWidth + Theme.mainSortIndicatorGap + Theme.mainUnits(4) : 0)
                                 horizontalAlignment: rightAligned ? Text.AlignRight : Text.AlignLeft
                                 verticalAlignment: Text.AlignVCenter
-                                objectName: "sort-column-" + index
+                                objectName: "sort-column-" + field
                                 text: modelData
                                 elide: Text.ElideRight
                                 color: Theme.text
@@ -1986,20 +2105,20 @@ Item {
                                 activeFocusOnTab: true
                                 enabled: reader.browserQueryAvailable
                                 Accessible.role: Accessible.Button
-                                Accessible.name: modelData + (reader.sortOrder === (index < 3 ? index * 2 + 1 : index * 2 + 3) ? qsTrId("ui.e5a9c120c1e7") : reader.sortOrder === (index < 3 ? index * 2 + 2 : index * 2 + 4) ? qsTrId("ui.8abeaa2c751b") : "")
+                                Accessible.name: modelData + (reader.sortOrder === (field < 3 ? field * 2 + 1 : field * 2 + 3) ? qsTrId("ui.e5a9c120c1e7") : reader.sortOrder === (field < 3 ? field * 2 + 2 : field * 2 + 4) ? qsTrId("ui.8abeaa2c751b") : "")
                                 Accessible.onPressAction: if (reader.browserQueryAvailable)
-                                    reader.sortByColumn(index)
+                                    reader.sortByColumn(field)
                                 Keys.onReturnPressed: if (reader.browserQueryAvailable)
-                                    reader.sortByColumn(index)
+                                    reader.sortByColumn(field)
                                 Keys.onEnterPressed: if (reader.browserQueryAvailable)
-                                    reader.sortByColumn(index)
+                                    reader.sortByColumn(field)
                                 Keys.onSpacePressed: if (reader.browserQueryAvailable)
-                                    reader.sortByColumn(index)
+                                    reader.sortByColumn(field)
                                 TapHandler {
                                     enabled: reader.browserQueryAvailable
                                     onTapped: eventPoint => {
                                         if (eventPoint.position.x < columnHeader.width - Theme.mainColumnResizeHitWidth)
-                                            reader.sortByColumn(columnHeader.index);
+                                            reader.sortByColumn(columnHeader.field);
                                     }
                                 }
                                 TapHandler {
@@ -2018,7 +2137,7 @@ Item {
                                 }
                                 UiIcon {
                                     id: sortIndicator
-                                    objectName: "sort-indicator-" + columnHeader.index
+                                    objectName: "sort-indicator-" + columnHeader.field
                                     anchors.verticalCenter: parent.verticalCenter
                                     x: columnHeader.rightAligned
                                         ? columnHeader.width - columnHeader.rightPadding - columnHeader.displayedTextWidth - width - Theme.mainSortIndicatorGap
@@ -2030,17 +2149,17 @@ Item {
                                     rotation: reader.sortOrder % 2 === 1 ? 0 : 180
                                 }
                                 Rectangle {
-                                    objectName: "archiveColumnDivider-" + columnHeader.index
+                                    objectName: "archiveColumnDivider-" + columnHeader.field
                                     anchors.right: parent.right
                                     anchors.verticalCenter: parent.verticalCenter
                                     width: 1
                                     height: Theme.mainUnits(22)
-                                    visible: columnHeader.index < 4
+                                    visible: columnHeader.field !== BrowserLayout.shown[BrowserLayout.shown.length - 1]
                                     color: root.archiveDividerColor
                                 }
                                 MouseArea {
                                     id: resizeHandle
-                                    objectName: "column-resize-" + columnHeader.index
+                                    objectName: "column-resize-" + columnHeader.field
                                     x: parent.width - width
                                     width: Theme.mainColumnResizeHitWidth
                                     height: parent.height
@@ -2054,22 +2173,45 @@ Item {
                                     onPressed: mouse => {
                                         resetting = false;
                                         originX = mapToItem(root, mouse.x, mouse.y).x;
-                                        originWidth = table.columnSize(columnHeader.index);
+                                        originWidth = table.columnSize(columnHeader.field);
                                     }
                                     onPositionChanged: mouse => {
                                         if (!pressed || resetting)
                                             return;
                                         const width = originWidth + mapToItem(root, mouse.x, mouse.y).x - originX;
-                                        BrowserLayout.resizeColumn(columnHeader.index, Math.max(table.minimumColumnWidth(columnHeader.index), width) / Math.max(1, Theme.fontScale));
+                                        BrowserLayout.resizeColumn(columnHeader.field, Math.max(table.minimumColumnWidth(columnHeader.field), width) / Math.max(1, Theme.fontScale));
                                     }
+                                    onReleased: BrowserLayout.persist()
                                     onDoubleClicked: {
                                         resetting = true;
-                                        BrowserLayout.resetColumn(columnHeader.index);
+                                        BrowserLayout.resetColumn(columnHeader.field);
                                     }
+                                }
+                                DragHandler {
+                                    id: reorderColumn
+                                    target: null
+                                    xAxis.enabled: true
+                                    yAxis.enabled: false
+                                    enabled: !resizeHandle.pressed
+                                    onActiveChanged: {
+                                        if (active || !columnHeader.parent) return;
+                                        const x = columnHeader.x + centroid.position.x;
+                                        let left = 0;
+                                        for (const id of BrowserLayout.shown) {
+                                            left += table.columnSize(id);
+                                            if (x <= left) { BrowserLayout.move(columnHeader.field, id); return; }
+                                        }
+                                        BrowserLayout.move(columnHeader.field, BrowserLayout.shown[BrowserLayout.shown.length - 1]);
+                                    }
+                                }
+                                Rectangle {
+                                    anchors.fill: parent
+                                    color: Theme.accent
+                                    opacity: reorderColumn.active ? 0.16 : 0
                                 }
                                 SelectionCheck {
                                     objectName: "selectPage"
-                                    visible: columnHeader.index === 0
+                                    visible: columnHeader.field === 0
                                     x: Theme.mainCheckboxInset
                                     anchors.verticalCenter: parent.verticalCenter
                                     enabled: reader.ready && !reader.browsingBusy && reader.entries.rowCount() > 0
@@ -2140,6 +2282,7 @@ Item {
                     }
                     TableView {
                         id: table
+                        onContentYChanged: if (visible) reader.trackScroll(contentY - originY)
                         objectName: "archiveTable"
                         visible: root.viewMode === "list"
                         anchors.fill: parent
@@ -2162,10 +2305,11 @@ Item {
                                 Math.max(Theme.mainPackedColumnWidth * scale, Math.ceil(packedSizeHeading.advanceWidth + arrowSpace + Theme.mainPackedColumnInset)),
                                 Theme.mainTypeColumnWidth * scale, Theme.mainDateColumnWidth * scale
                             ];
+                            if (BrowserLayout.hidden.includes(column)) return 0;
                             const custom = BrowserLayout.columnWidths;
                             if (custom[column] > 0)
                                 return Math.round(Math.max(minimumColumnWidth(column), custom[column] * scale));
-                            return Math.round(column === 0 ? Math.max(Theme.mainUnits(250), width - other.reduce((sum, value, index) => sum + Math.round(custom[index + 1] > 0 ? Math.max(minimumColumnWidth(index + 1), custom[index + 1] * scale) : value), 0)) : other[column - 1]);
+                            return Math.round(column === 0 ? Math.max(Theme.mainUnits(250), width - other.reduce((sum, value, index) => sum + (BrowserLayout.hidden.includes(index + 1) ? 0 : Math.round(custom[index + 1] > 0 ? Math.max(minimumColumnWidth(index + 1), custom[index + 1] * scale) : value)), 0)) : other[column - 1]);
                         }
                         function minimumColumnWidth(column: int): real {
                             return (column === 0 ? Theme.mainNameColumnMinimumWidth : Theme.mainColumnMinimumWidth) * Math.max(1, Theme.fontScale);
@@ -2176,7 +2320,7 @@ Item {
                         function columnRightInset(column) {
                             return column === 1 ? Theme.mainOriginalColumnInset : column === 2 ? Theme.mainPackedColumnInset : 0;
                         }
-                        columnWidthProvider: column => table.columnSize(column)
+                        columnWidthProvider: column => table.columnSize(BrowserLayout.order[column])
                         onWidthChanged: forceLayout()
                         readonly property real densityFactor: AppSettings.density === "compact" ? Theme.settingsCompactListFactor : 1
                         readonly property real scaledRowHeight: Math.ceil(Math.max(Theme.mainFileRowHeight * densityFactor,
@@ -2190,6 +2334,7 @@ Item {
                         }
                         Connections {
                             target: BrowserLayout
+                            function onShownChanged() { table.forceLayout(); table.contentX = 0; }
                             function onColumnWidthsChanged() {
                                 table.forceLayout();
                             }
@@ -2204,6 +2349,9 @@ Item {
                             required property string display
                             required property int row
                             required property int column
+                            required property var cellValues
+                            readonly property int field: BrowserLayout.order[column]
+                            readonly property string value: cellValues ? cellValues[field] || "" : display
                             required property bool isDirectory
                             required property bool chosen
                             required property string entryId
@@ -2211,18 +2359,18 @@ Item {
                             required property bool canSelect
                             required property string entryStatus
                             required property bool attention
-                            objectName: "entry-" + row + "-" + column
-                            ArchiveMoveTarget { id: cellMoveTarget; objectName: "moveTarget-list-" + cell.row + "-" + cell.column; anchors.fill: parent; z: 20; enabled: cell.isDirectory && cell.canNavigate; controller: reader; dragSource: moveDrag; directoryId: reader.directoryForRow(cell.row) }
-                            Accessible.name: display
+                            objectName: "entry-" + row + "-" + field
+                            ArchiveMoveTarget { id: cellMoveTarget; objectName: "moveTarget-list-" + cell.row + "-" + cell.field; anchors.fill: parent; z: 20; enabled: cell.isDirectory && cell.canNavigate; controller: reader; dragSource: moveDrag; directoryId: reader.directoryForRow(cell.row) }
+                            Accessible.name: cell.value
                             Accessible.description: entryStatus
                             implicitWidth: Theme.mainUnits(100)
                             implicitHeight: table.scaledRowHeight
                             color: root.archiveWallpaperActive ? "transparent" : Theme.surface
                             Rectangle {
-                                objectName: "entryBand-" + cell.row + "-" + cell.column
+                                objectName: "entryBand-" + cell.row + "-" + cell.field
                                 anchors.fill: parent
-                                anchors.leftMargin: cell.column === 0 ? Theme.mainEntryBandSideInset : 0
-                                anchors.rightMargin: cell.column === 4 ? Theme.mainEntryBandSideInset : 0
+                                anchors.leftMargin: cell.field === BrowserLayout.shown[0] ? Theme.mainEntryBandSideInset : 0
+                                anchors.rightMargin: cell.field === BrowserLayout.shown[BrowserLayout.shown.length - 1] ? Theme.mainEntryBandSideInset : 0
                                 anchors.topMargin: Theme.mainEntryBandTopInset
                                 anchors.bottomMargin: Theme.mainEntryBandBottomInset
                                 color: {
@@ -2269,7 +2417,7 @@ Item {
                                 }
                             }
                             Rectangle {
-                                objectName: "entrySeparator-" + cell.row + "-" + cell.column
+                                objectName: "entrySeparator-" + cell.row + "-" + cell.field
                                 anchors.bottom: parent.bottom
                                 width: parent.width
                                 height: Theme.mainEntrySeparatorHeight
@@ -2279,7 +2427,7 @@ Item {
                             SelectionCheck {
                                 id: entryCheck
                                 objectName: "entrySelection"
-                                visible: cell.column === 0
+                                visible: cell.field === 0
                                 Keys.onReturnPressed: reader.enterDirectory(cell.row)
                                 anchors.left: parent.left
                                 anchors.leftMargin: Theme.mainCheckboxInset
@@ -2287,29 +2435,29 @@ Item {
                                 anchors.alignWhenCentered: false
                                 checked: cell.chosen
                                 enabled: cell.canSelect && reader.runtimeAvailable && !reader.browsingBusy
-                                Accessible.name: cell.display
+                                Accessible.name: cell.value
                                 onClicked: reader.selectRow(cell.row)
                             }
                             UiIcon {
                                 objectName: "entryIcon"
-                                visible: cell.column === 0
+                                visible: cell.field === 0
                                 anchors.left: parent.left
                                 anchors.leftMargin: Theme.mainNameIconInset
                                 anchors.verticalCenter: parent.verticalCenter
                                 anchors.alignWhenCentered: false
                                 width: root.entryIconSize
                                 height: root.entryIconSize
-                                source: root.fileIcon(cell.display, cell.isDirectory)
+                                source: root.fileIcon(cell.value, cell.isDirectory)
                                 fillMode: Image.PreserveAspectFit
                             }
                             Text {
-                                objectName: cell.column === 0 ? "entryName-" + cell.row : ""
+                                objectName: cell.field === 0 ? "entryName-" + cell.row : ""
                                 anchors.fill: parent
-                                anchors.leftMargin: table.columnLeftInset(cell.column, false)
-                                anchors.rightMargin: cell.column === 0 && cell.attention ? Theme.mainUnits(24) : table.columnRightInset(cell.column)
-                                text: cell.column === 1 || cell.column === 2 ? (cell.isDirectory ? "" : root.formatSize(cell.display)) : cell.display
+                                anchors.leftMargin: table.columnLeftInset(cell.field, false)
+                                anchors.rightMargin: cell.field === 0 && cell.attention ? Theme.mainUnits(24) : table.columnRightInset(cell.field)
+                                text: cell.field === 1 || cell.field === 2 ? (cell.isDirectory ? "" : root.formatSize(cell.value)) : cell.value
                                 font.family: Theme.userDataFontFamily
-                                horizontalAlignment: cell.column === 1 || cell.column === 2 ? Text.AlignRight : Text.AlignLeft
+                                horizontalAlignment: cell.field === 1 || cell.field === 2 ? Text.AlignRight : Text.AlignLeft
                                 textFormat: Text.PlainText
                                 verticalAlignment: Text.AlignVCenter
                                 elide: Text.ElideRight
@@ -2320,7 +2468,7 @@ Item {
                                 anchors.right: parent.right
                                 anchors.rightMargin: Theme.mainUnits(8)
                                 anchors.verticalCenter: parent.verticalCenter
-                                visible: cell.column === 0 && cell.attention
+                                visible: cell.field === 0 && cell.attention
                                 text: "!"
                                 font.pixelSize: Theme.mainTableSize
                                 font.bold: true
@@ -2328,16 +2476,17 @@ Item {
                                 Accessible.name: cell.entryStatus
                             }
                             CommandTooltip {
-                                objectName: "entryTooltip-" + cell.row + "-" + cell.column
-                                requested: hover.hovered && cell.column === 0 && !cellPointer.pressed
+                                objectName: "entryTooltip-" + cell.row + "-" + cell.field
+                                requested: hover.hovered && cell.field === 0 && !cellPointer.pressed
                                 suppressed: root.archiveTransferActive
-                                text: cell.display + "\n" + cell.entryStatus
+                                text: cell.value + "\n" + cell.entryStatus
                                 userData: true
                             }
                         }
                     }
                     GridView {
                         id: grid
+                        onContentYChanged: if (visible) reader.trackScroll(contentY - originY)
                         objectName: "archiveGrid"
                         anchors.fill: parent
                         anchors.leftMargin: Theme.mainGridInset
@@ -2498,6 +2647,25 @@ Item {
                             onClicked: reader.cancel()
                         }
                     }
+                }
+            }
+            Loader {
+                id: companion
+                active: root.dualRequested && !root.sessionClosed
+                visible: root.dual
+                Layout.fillHeight: true
+                Layout.preferredWidth: Math.floor(root.width / 2)
+                Layout.minimumWidth: Math.floor(root.width / 2)
+                Layout.maximumWidth: Math.floor(root.width / 2)
+                sourceComponent: CompanionPane {
+                    page: root
+                    primary: reader
+                    primaryArea: filePane
+                    rowHeight: table.scaledRowHeight
+                    headerHeight: tableHeader.implicitHeight
+                    tabs: root.peerTabs
+                    onCompareRequested: path => compareWindow.compareWith(path)
+                    onDismissed: root.dualRequested = false
                 }
             }
             InspectorPanel {

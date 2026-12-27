@@ -9,6 +9,52 @@ OperationWindow {
     objectName: "archiveCompareWindow"
     required property var controller
     signal dismissed()
+    signal saveRequested(var source)
+    property var sessions: null
+    property var targets: []
+    property var destinations: []
+    property var checkedIds: []
+    property string actionError: ""
+    readonly property string unavailableHint: qsTrId("nav.reportOnly")
+    readonly property var transferable: ready ? report.entries.filter(usable) : []
+    readonly property var included: !ready ? [] : scope.currentIndex === 1 ? rows
+        : scope.currentIndex === 2 ? transferable.filter(row => checkedIds.includes(String(row.new.id))) : transferable
+    readonly property var identifiers: included.filter(usable).map(row => String(row.new.id))
+    readonly property bool exporting: action.currentIndex === 3
+    readonly property int count: exporting ? included.length : identifiers.length
+    function usable(row) { return !!row.new && (row.status === "added" || row.status === "changed"); }
+    function choose(id, on) {
+        checkedIds = on ? checkedIds.concat([id]) : checkedIds.filter(value => value !== id);
+        scope.currentIndex = 2;
+    }
+    function dispatch() {
+        if (!ready || !count) return;
+        const ids = identifiers.slice();
+        const mode = action.currentIndex;
+        let ok = false;
+        actionError = "";
+        if (mode === 3) {
+            if (!controller.exportDifferences(session, included, root)) actionError = qsTrId("compare.error");
+            return;
+        }
+        if (mode === 2) {
+            const intent = controller.differenceSource(session, ids);
+            if (intent.session) { close(); saveRequested(intent); return; }
+        } else if (mode === 1 && controller.comparisonFolder) {
+            ok = controller.extractDifferences(session, ids, baseline);
+        } else if (mode === 1) {
+            ok = sessions && sessions.updateCompared(controller, session, ids, baseline);
+        } else if (mode >= 4) {
+            const item = destinations[mode - 4];
+            const peer = item && sessions ? sessions.peer(item.id) : null;
+            ok = peer && peer.sessionId === item.session && peer.directoryId === item.directory
+                && controller.updateDifferences(session, ids, peer, false);
+        } else if (mode === 0) {
+            ok = controller.extractDifferences(session, ids, "");
+        }
+        if (ok) close();
+        else actionError = qsTrId("compare.error");
+    }
     title: qsTrId("compare.title")
     modality: Qt.WindowModal
     clientWidth: Theme.operationCompareWidth
@@ -37,6 +83,11 @@ OperationWindow {
     function compareWith(path) {
         if (!path || loading) return;
         baseline = path;
+        destinations = sessions ? targets.map(t => {
+            const peer = sessions.peer(t.id);
+            return peer && peer.canUpdateArchive ? {id: t.id, title: t.title, session: peer.sessionId, directory: peer.directoryId} : null;
+        }).filter(t => !!t) : [];
+        action.currentIndex = 0;
         session = controller.sessionId;
         run(false);
         present();
@@ -44,6 +95,9 @@ OperationWindow {
     }
     function run(exact) {
         error = "";
+        checkedIds = [];
+        actionError = "";
+        scope.currentIndex = 0;
         loading = true;
         report = {};
         if (session !== controller.sessionId || !controller.requestComparison(baseline, exact)) {
@@ -69,7 +123,9 @@ OperationWindow {
     function selectFirstChange() {
         const index = rows.findIndex(row => !!row.lines);
         list.currentIndex = rows.length ? Math.max(index, 0) : -1;
-        if (index >= 0) list.positionViewAtIndex(index, ListView.Contain);
+        if (index >= 0) Qt.callLater(function() {
+            if (list.currentIndex === index && root.ready) list.positionViewAtIndex(index, ListView.Contain);
+        });
     }
     onVisibleChanged: {
         if (!visible && session) {
@@ -90,6 +146,7 @@ OperationWindow {
                 root.error = data.error || qsTrId("compare.error");
             else {
                 root.report = data;
+                scope.currentIndex = 0;
                 filter.currentIndex = 0;
             }
         }
@@ -102,21 +159,12 @@ OperationWindow {
         maximumLineCount: 1
         verticalAlignment: Text.AlignVCenter
     }
-    component FileLabel: LabelText {
-        id: fileLabel
+    component FileLabel: OperationPathText {
         Layout.fillWidth: true
-        Layout.minimumWidth: 0
+        font.pixelSize: Theme.operationResultBodySize
         font.family: Theme.userDataFontFamily
+        verticalAlignment: Text.AlignVCenter
         color: Theme.text
-        elide: Text.ElideMiddle
-        Accessible.name: text
-        HoverHandler { id: hover }
-        CommandTooltip {
-            requested: hover.hovered && fileLabel.truncated
-            singleLine: true
-            userData: true
-            text: fileLabel.text
-        }
     }
     component NumberLabel: LabelText {
         Layout.preferredWidth: root.numberWidth
@@ -238,12 +286,42 @@ OperationWindow {
                 verticalAlignment: Text.AlignVCenter
                 horizontalAlignment: Text.AlignHCenter
             }
+            RowLayout {
+                visible: root.ready
+                Layout.fillWidth: true
+                spacing: Theme.operationResultCardGap
+                OperationSelect {
+                    id: scope
+                    objectName: "comparisonScope"
+                    density: Theme.operationProgressDensity
+                    Layout.preferredHeight: filter.height
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    Layout.preferredWidth: 1
+                    model: [qsTrId("nav.changes"), qsTrId("nav.filtered"), qsTrId("nav.checked") + " (" + root.checkedIds.length + ")"]
+                    Accessible.name: currentText
+                }
+                OperationSelect {
+                    id: action
+                    objectName: "comparisonAction"
+                    density: Theme.operationProgressDensity
+                    Layout.preferredHeight: filter.height
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    Layout.preferredWidth: 1
+                    model: [qsTrId("nav.extract"), qsTrId("nav.update"), qsTrId("convert.selection"), qsTrId("analysis.export")]
+                        .concat(root.destinations.map(t => qsTrId("copyEntries.to").arg(t.title)))
+                    Accessible.name: currentText
+                }
+            }
+            LabelText { Layout.fillWidth: true; visible: !!root.actionError; text: root.actionError; color: Theme.menuDanger }
             ComparePanel {
                 id: filesPanel
                 objectName: "compareFilesPanel"
                 visible: root.ready && root.rows.length > 0
                 Layout.fillHeight: true
                 headings: [
+                    Item { Layout.preferredWidth: Theme.mainCheckboxSize },
                     LabelText { Layout.preferredWidth: root.statusWidth; text: qsTrId("compare.status"); font.weight: Font.DemiBold },
                     LabelText { Layout.fillWidth: true; text: qsTrId("analysis.file"); font.weight: Font.DemiBold },
                     NumberLabel { text: qsTrId("compare.old"); font.weight: Font.DemiBold },
@@ -281,6 +359,11 @@ OperationWindow {
                             readonly property string label: root.labels[root.keys.indexOf(status)] || ""
                             readonly property string name: modelData.path + (modelData.copies > 1 ? "  #" + modelData.occurrence : "")
                             Accessible.name: label + ", " + name
+                            Accessible.description: root.usable(modelData) ? "" : root.unavailableHint
+                            CommandTooltip {
+                                requested: entry.hovered && !root.usable(entry.modelData)
+                                text: root.unavailableHint
+                            }
                             onClicked: {
                                 list.currentIndex = index;
                                 list.forceActiveFocus();
@@ -298,6 +381,14 @@ OperationWindow {
                             }
                             contentItem: RowLayout {
                                 spacing: Theme.operationResultCardGap
+                                SelectionCheck {
+                                    objectName: "compareCheck" + entry.index
+                                    enabled: root.usable(entry.modelData)
+                                    opacity: enabled ? 1 : 0.35
+                                    checked: enabled && root.checkedIds.includes(String(entry.modelData.new.id))
+                                    Accessible.name: entry.name + ", " + entry.label
+                                    onClicked: root.choose(String(entry.modelData.new.id), !root.checkedIds.includes(String(entry.modelData.new.id)))
+                                }
                                 LabelText {
                                     Layout.preferredWidth: root.statusWidth
                                     fontSizeMode: Text.HorizontalFit
@@ -375,11 +466,11 @@ OperationWindow {
             Layout.fillWidth: true
             OperationFooterButton {
                 objectName: "compareExtract"
+                Accessible.description: action.currentIndex === 0 && scope.currentIndex === 0 ? qsTrId("compare.extract") : action.currentText + ", " + scope.currentText
                 visible: root.ready
-                enabled: root.ready && root.report.summary.failed === 0
-                         && root.report.summary.added + root.report.summary.changed > 0
-                text: qsTrId("compare.extract")
-                onClicked: if (root.controller.extractComparison(root.session)) root.close()
+                enabled: root.ready && root.count > 0
+                text: qsTrId("editor.apply") + " (" + root.count + ")"
+                onClicked: root.dispatch()
             }
             OperationFooterButton {
                 id: closeButton

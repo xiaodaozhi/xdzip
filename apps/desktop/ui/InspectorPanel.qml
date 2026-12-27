@@ -357,7 +357,8 @@ Rectangle {
                 Layout.preferredHeight: Math.max(1, lineCount) * lineHeight
                 text: panel.selectionCount > 1 ? qsTrId("ui.aeb126abb448", Number(panel.selectionCount)) : panel.detail.name || qsTrId("ui.ce2a58ab4ccf")
                 textFormat: Text.PlainText
-                pathMode: panel.standalone && panel.selectionCount === 1 && Boolean(panel.detail.name)
+                pathActions: panel.selectionCount === 1 && Boolean(panel.detail.name)
+                pathMode: pathActions && (panel.standalone || text.includes("/") || text.includes("\\"))
                 verticalAlignment: Text.AlignVCenter
                 font.family: panel.selectionCount > 1 || panel.detail.name ? Theme.userDataFontFamily : Theme.uiFontFamily
                 font.pixelSize: Theme.mainDetailTitleSize

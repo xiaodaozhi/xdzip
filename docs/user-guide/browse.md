@@ -58,7 +58,15 @@ Choose **More / Space analysis**. The treemap groups known original sizes by imm
 
 ## Compare files
 
-Choose **More / Compare files** and select a baseline archive or local folder. The open archive is the current version. Files with the same relative path are paired in occurrence order. Quick comparison flags differences in size or comparable checksums. A matching checksum or a time difference alone leaves content unverified. Choose **Compare contents** to verify bytes and select a changed file to see available text changes. Extraction includes all added and changed files in the current archive, regardless of the display filter. It never deletes files.
+Choose **More / Compare files** and select a baseline archive or local folder. The open archive is the current version. Files with the same relative path are paired in occurrence order. Quick comparison flags differences in size or comparable checksums. A matching checksum or a time difference alone leaves content unverified. Choose **Compare contents** to verify bytes and select a changed file to see available text changes. Choose all additions and changes, the current filter or checked files. Verify the count before extracting, copying to another tab, updating the baseline, saving a new archive or exporting JSON. Only added and changed files can be written. Filtering preserves checks.
+
+## Dual pane and navigation
+
+Choose **More / Dual pane**. Pick another open archive or a local folder on the right. Drag files between panes or use the direction buttons, then confirm the destination. Copying keeps the source. A narrow window temporarily hides the right pane. Compare uses the whole current archive and the other archive or selected local folder.
+
+Open **More / Navigation and bookmarks**. Use Alt+Left and Alt+Right to revisit folders and searches. Save a location, including nested archives, then use the menu to rename or remove it. Ctrl+Shift+T reopens a closed tab. Startup restoration is optional and requires recent history. Passwords are never stored.
+
+Drag headers to reorder columns and drag their edges to resize. Right-click a header to hide columns or reset the layout. Right-click a read-only path or focus it and press Enter to copy the full value or open a local folder if available.
 
 ## Checksums and manifests
 

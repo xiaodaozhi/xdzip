@@ -457,6 +457,14 @@ void BrowserRequestTests::nestedChangesReachTheOuterFile() {
     enter("middle.tar", "docs");
     enter("docs", "inside.ZIP");
     enter("inside.ZIP", "note.txt");
+    const auto inner = reader.place();
+    QCOMPARE(inner.value("layers").toList().size(), 2);
+    reader.travel(false);
+    QTRY_VERIFY_WITH_TIMEOUT(!reader.busy() && reader.canForward() && row("inside.ZIP") >= 0,
+                             10000);
+    reader.travel(true);
+    QTRY_VERIFY_WITH_TIMEOUT(!reader.busy() && !reader.restoringPlace() && row("note.txt") >= 0,
+                             10000);
     const int file = row("note.txt");
     QVERIFY(file >= 0);
     reader.selectOnlyRow(file);

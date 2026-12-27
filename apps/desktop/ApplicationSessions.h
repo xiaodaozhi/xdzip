@@ -39,6 +39,13 @@ class ApplicationSessions final : public QObject {
     Q_INVOKABLE void openPath(const QString &path);
     Q_INVOKABLE void cancelPendingOpen(const QString &id);
     Q_INVOKABLE void newSession();
+    Q_INVOKABLE QObject *peer(const QString &id) const;
+    Q_INVOKABLE bool openPlace(const QVariantMap &place);
+    Q_INVOKABLE bool reopenTab();
+    Q_INVOKABLE void saveWorkspace();
+    Q_INVOKABLE bool updateCompared(BrowserController *source, const QString &session,
+                                    const QStringList &ids, const QString &path);
+    void restoreWorkspace();
     Q_INVOKABLE void activateId(const QString &id);
     Q_INVOKABLE QVariantList conversionControllers(QQuickWindow *window) const;
     QString copyOrigin() const;
@@ -123,6 +130,8 @@ class ApplicationSessions final : public QObject {
     void clearCopy();
     quint32 m_localCopySequence = 0;
     QString m_copyOrigin;
+    QList<QVariantMap> m_closedTabs;
+    bool m_restoringTabs = false;
     QByteArray m_copyToken;
     QVariantMap m_copySelection;
     Session *add(QQuickWindow *window, QObject *page);

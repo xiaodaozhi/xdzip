@@ -742,6 +742,7 @@ QtObject {
     readonly property real mainSortIndicatorGap: 6
     readonly property real mainColumnResizeHitWidth: 8
     readonly property real mainColumnMinimumWidth: 64
+    readonly property real mainDualPaneMinimumWidth: 380
     readonly property real mainNameColumnMinimumWidth: 160
     readonly property real mainToolbarContentGap: 6
     readonly property real mainToolbarRecentWidthFactor: 0.8

@@ -58,7 +58,15 @@ Choisissez **Plus / Analyse de l’espace**. La carte regroupe les tailles initi
 
 ## Comparer les fichiers
 
-Dans **Plus / Comparer les fichiers**, choisissez une archive ou un dossier de référence. L’archive ouverte est la version actuelle. Les chemins relatifs identiques sont associés dans leur ordre d’apparition. La comparaison rapide détecte les écarts de taille ou de sommes de contrôle comparables. Une même somme ou une différence de date ne suffit pas à vérifier le contenu. Utilisez **Comparer le contenu** puis sélectionnez un fichier modifié pour voir les différences de texte disponibles. Tous les ajouts et changements sont extraits indépendamment du filtre, sans suppression.
+Dans **Plus / Comparer les fichiers**, choisissez une archive ou un dossier de référence. L’archive ouverte est la version actuelle. Les chemins relatifs identiques sont associés dans leur ordre d’apparition. La comparaison rapide détecte les écarts de taille ou de sommes de contrôle comparables. Une même somme ou une différence de date ne suffit pas à vérifier le contenu. Utilisez **Comparer le contenu** puis sélectionnez un fichier modifié pour voir les différences de texte disponibles. Choisissez les ajouts et modifications, le filtre actif ou les cases cochées, conservées lors du filtrage. Vérifiez le nombre avant d’extraire, de copier vers un onglet, de mettre à jour la référence, de créer une archive ou d’exporter le rapport JSON. Seuls les ajouts et modifications sont écrits.
+
+## Double volet et navigation
+
+Dans **Plus**, activez le double volet. À droite, choisissez une autre archive ouverte ou un dossier local. Faites glisser les fichiers ou utilisez les boutons de direction puis confirmez la destination. La source reste intacte. Le volet droit se masque si la fenêtre est étroite. La comparaison porte sur l’archive entière et l’autre archive ou le dossier choisi.
+
+Dans **Plus**, ouvrez la navigation et les signets. Alt+Gauche et Alt+Droite parcourent les dossiers et recherches. Enregistrez même les emplacements imbriqués et renommez ou supprimez les signets dans le menu. Ctrl+Maj+T rouvre un onglet. La restauration facultative au démarrage nécessite l’historique. Aucun mot de passe n’est enregistré.
+
+Faites glisser les en-têtes ou les bords pour régler l’ordre et la largeur. Le menu contextuel masque les colonnes ou rétablit la disposition. Un clic droit ou Entrée sur un chemin en lecture seule permet de le copier en entier ou d’ouvrir le dossier local disponible.
 
 ## Empreintes et listes
 

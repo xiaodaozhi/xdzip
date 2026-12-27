@@ -37,9 +37,12 @@ OperationWindow {
         volume.currentIndex = 0;
     }
     function configureConversion(readers: var, all: bool) {
+        configureFrozen(readers, all, null);
+    }
+    function configureFrozen(readers: var, all: bool, frozen: var) {
         if (visible) { present(); return; }
         const groups = new Set();
-        const sources = readers.map(reader => ({ reader, intent: reader.conversionSource(all) })).filter(item => {
+        const sources = readers.map(reader => ({ reader, intent: frozen || reader.conversionSource(all) })).filter(item => {
             const key = item.intent.sourceGroup;
             if (!key) return true;
             if (groups.has(key)) return false;
@@ -301,7 +304,9 @@ OperationWindow {
                                     Layout.preferredWidth: Theme.mainViewIconSize
                                     Layout.preferredHeight: Theme.mainViewIconSize
                                 }
-                                Text {
+                                OperationPathText {
+                                    pathMode: !root.batch
+                                    fullPath: root.converting && !root.batch ? root.conversionSources[0].reader.sourcePath || text : text
                                     Layout.fillWidth: true
                                     textFormat: Text.PlainText
                                     font.family: Theme.userDataFontFamily

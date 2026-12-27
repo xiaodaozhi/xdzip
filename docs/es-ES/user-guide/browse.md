@@ -58,7 +58,15 @@ Elija **Más / Análisis de espacio**. El mapa agrupa los tamaños originales co
 
 ## Comparar archivos
 
-En **Más / Comparar archivos**, elija un archivo comprimido o una carpeta de referencia. El archivo abierto es la versión actual. Las rutas relativas iguales se emparejan por orden de aparición. La comparación rápida detecta cambios de tamaño o de sumas comparables. Una suma igual o un cambio de fecha no verifican el contenido. Use **Comparar contenido** y seleccione un archivo modificado para ver las diferencias de texto disponibles. Se extraen todos los archivos nuevos y modificados sin importar el filtro. No se elimina nada.
+En **Más / Comparar archivos**, elija un archivo comprimido o una carpeta de referencia. El archivo abierto es la versión actual. Las rutas relativas iguales se emparejan por orden de aparición. La comparación rápida detecta cambios de tamaño o de sumas comparables. Una suma igual o un cambio de fecha no verifican el contenido. Use **Comparar contenido** y seleccione un archivo modificado para ver las diferencias de texto disponibles. Elija los nuevos y modificados, el filtro actual o los marcados. Las marcas se conservan al filtrar. Verifique la cantidad antes de extraer, copiar a otra pestaña, actualizar la base, guardar un archivo nuevo o exportar JSON. Solo se escriben archivos nuevos o modificados.
+
+## Panel doble y navegación
+
+En **Más**, active el panel doble y elija otro archivo comprimido abierto o una carpeta local a la derecha. Arrastre archivos o use los botones de dirección y confirme el destino. El origen se conserva. Las ventanas estrechas ocultan el panel derecho. Se compara el archivo completo con el otro archivo o la carpeta elegida.
+
+En **Más**, abra la navegación y los marcadores. Alt+Izquierda y Alt+Derecha recorren carpetas y búsquedas. Guarde ubicaciones anidadas y cambie el nombre de los marcadores o elimínelos en el menú. Ctrl+Mayús+T reabre una pestaña. Restaurar pestañas al iniciar requiere el historial y es opcional. No se guardan contraseñas.
+
+Arrastre encabezados o bordes para cambiar orden y ancho. El menú contextual permite ocultar columnas o restablecer el diseño. Haga clic derecho o pulse Intro en una ruta de solo lectura para copiarla completa o abrir la carpeta local disponible.
 
 ## Sumas de control y listas
 

@@ -1,0 +1,301 @@
+#include "BrowserController.h"
+#include "NativeDialogPolicy.h"
+#include <QDateTime>
+#include <QDir>
+#include <QFileDialog>
+#include <QJsonDocument>
+#include <QSaveFile>
+#include <cmath>
+
+LocalFiles::LocalFiles() {
+    setReadOnly(true);
+    setOption(QFileSystemModel::DontUseCustomDirectoryIcons, true);
+    setFilter(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden);
+    sort(0);
+}
+bool LocalFiles::browse(const QString &path) {
+    const QFileInfo info(path);
+    if (!info.isAbsolute() || !info.isDir() || !info.isReadable())
+        return false;
+    if (!setRootPath(info.absoluteFilePath()).isValid())
+        return false;
+    emit folderChanged();
+    return true;
+}
+bool LocalFiles::up() {
+    QDir dir(rootPath());
+    return dir.cdUp() && browse(dir.absolutePath());
+}
+QStringList LocalFiles::verifiedPaths(const QStringList &paths) const {
+    for (const auto &path : paths) {
+        const QFileInfo info(path);
+        if (!info.exists() || info.isSymLink() || info.absoluteDir() != QDir(rootPath()))
+            return {};
+    }
+    return paths;
+}
+QHash<int, QByteArray> LocalFiles::roleNames() const {
+    auto roles = QFileSystemModel::roleNames();
+    roles[Qt::UserRole + 24] = "folderEntry";
+    return roles;
+}
+QVariant LocalFiles::data(const QModelIndex &i, int role) const {
+    return role == Qt::UserRole + 24 ? QVariant(isDir(i)) : QFileSystemModel::data(i, role);
+}
+
+QVariantList ArchiveTableModel::ranges() const {
+    QVariantList out;
+    if (paged()) {
+        for (auto range : m_ranges) {
+            out.append(range.first);
+            out.append(range.second);
+        }
+    } else {
+        for (int i = 0; i < rowCount(); ++i)
+            if (isSelected(i)) {
+                out.append(i);
+                while (i + 1 < rowCount() && isSelected(i + 1))
+                    ++i;
+                out.append(i);
+            }
+    }
+    return out;
+}
+QString BrowserController::stamp(const QString &path) {
+    const QFileInfo f(path);
+    if (!f.exists())
+        return {};
+    return QString::number(f.size()) + ":" + QString::number(f.lastModified().toMSecsSinceEpoch());
+}
+QVariantMap BrowserController::place(bool transient) const {
+    if (!m_ready || m_sourcePath.isEmpty())
+        return {};
+    QVariantMap p{{"source", QFileInfo(m_sourcePath).absoluteFilePath()},
+                  {"layers", m_layers},
+                  {"folder", m_committedQuery.location},
+                  {"sort", m_committedQuery.sort},
+                  {"search", m_committedQuery.search},
+                  {"stamp", stamp(m_sourcePath)},
+                  {"scroll", m_scroll}};
+    if (transient)
+        p.insert("selection", m_model.ranges());
+    return p;
+}
+void BrowserController::trackScroll(double offset) {
+    if (!m_busy && m_destination.isEmpty() && std::isfinite(offset))
+        m_scroll = qMax(0., offset);
+}
+void BrowserController::travel(bool forward) {
+    if (m_busy || !m_ready || !m_destination.isEmpty() || (forward ? !canForward() : !canBack()))
+        return;
+    m_direction = forward ? 1 : -1;
+    if (!visit((forward ? m_forward : m_back).last()))
+        m_direction = 0;
+}
+void BrowserController::abortVisit() {
+    if (m_destination.isEmpty())
+        return;
+    m_destination.clear();
+    m_direction = 0;
+    m_toolbarError = qtTrId("nav.missing");
+    emit navigationFailed();
+    emit changed();
+}
+bool BrowserController::visit(const QVariantMap &p) {
+    if (m_closing || m_browsingDetached || !m_destination.isEmpty() || archiveMutationPending() ||
+        m_nestedFile || p.value("layers").toList().size() > 8 ||
+        p.value("source").toString() != QFileInfo(m_sourcePath).absoluteFilePath() ||
+        p.value("search").toString().size() > 4096 || p.value("sort").toInt() < 0 ||
+        p.value("sort").toInt() > 12)
+        return false;
+    if (m_busy && m_result.kind != RequestKind::Open)
+        return false;
+    m_destination = p;
+    if (!p.value("layers").toList().isEmpty() &&
+        p.value("stamp").toString() != stamp(m_sourcePath)) {
+        abortVisit();
+        return false;
+    }
+    if (!m_ready) {
+        if (!m_busy)
+            abortVisit();
+        return m_busy;
+    }
+    if (!continueVisit())
+        arrived();
+    return true;
+}
+bool BrowserController::continueVisit() {
+    const auto layers = m_destination.value("layers").toList();
+    int shared = 0;
+    while (shared < layers.size() && shared < m_layers.size() &&
+           layers.at(shared) == m_layers.at(shared))
+        ++shared;
+    if (shared < m_layers.size()) {
+        returnToArchive("archive:" + m_parents.at(shared).session + ":");
+        if (!m_busy)
+            abortVisit();
+        return true;
+    }
+    if (shared < layers.size()) {
+        const auto layer = layers[shared].toMap();
+        const auto id = layer.value("entry").toString();
+        const auto size = layer.value("bytes").toString().toULongLong();
+        if (!id.toULongLong() || size > (512ULL << 20) ||
+            !submitEntryOpen(m_session, id, std::nullopt, {},
+                             NestedFile{m_session,
+                                        layer.value("name").toString(),
+                                        {},
+                                        m_pageQuery,
+                                        size,
+                                        false,
+                                        id.toULongLong()}))
+            abortVisit();
+        return true;
+    }
+    const auto folder = m_destination.value("folder").toString();
+    const auto search = m_destination.value("search").toString();
+    const auto sort = m_destination.value("sort").toInt();
+    if (!folder.isEmpty() && !m_directoryPaths.contains(folder)) {
+        abortVisit();
+        return true;
+    }
+    if (folder != m_committedQuery.location || search != m_committedQuery.search ||
+        sort != m_committedQuery.sort) {
+        m_directory = m_directoryPaths.value(folder);
+        m_location = folder;
+        m_search = search;
+        m_sort = sort;
+        start({});
+        if (!m_busy)
+            abortVisit();
+        return true;
+    }
+    return false;
+}
+void BrowserController::arrived() {
+    if (!m_ready)
+        return;
+    const bool restoring = !m_destination.isEmpty();
+    if (restoring && continueVisit())
+        return;
+    const auto p = place();
+    if (!restoring && m_present.value("folder") != p.value("folder"))
+        m_scroll = 0;
+    auto push = [this](QList<QVariantMap> &stack) {
+        if (m_present.isEmpty())
+            return;
+        if (stack.size() >= 64)
+            stack.removeFirst();
+        stack.append(m_present);
+    };
+    if (m_direction) {
+        auto &from = m_direction > 0 ? m_forward : m_back;
+        if (!from.isEmpty())
+            from.removeLast();
+        push(m_direction > 0 ? m_back : m_forward);
+    } else if (!m_present.isEmpty() && (p.value("layers") != m_present.value("layers") ||
+                                        p.value("folder") != m_present.value("folder") ||
+                                        p.value("search") != m_present.value("search"))) {
+        push(m_back);
+        m_forward.clear();
+    }
+    m_present = p;
+    m_direction = 0;
+    if (restoring) {
+        const auto dest = std::exchange(m_destination, {});
+        if (dest.contains("selection") && dest.value("stamp") == p.value("stamp")) {
+            QList<int> pairs;
+            for (const auto &v : dest.value("selection").toList())
+                pairs.append(v.toInt());
+            m_model.applyRanges(pairs);
+        }
+        m_scroll = dest.value("scroll").toDouble();
+        emit placeRestored(m_scroll, m_search);
+    }
+    emit placeChanged();
+    emit changed();
+}
+
+void BrowserController::extractHere(const QString &folder) {
+    if (!QFileInfo(folder).isDir() || !QDir::isAbsolutePath(folder))
+        return;
+    prepareExtractionIntent(false, {}, std::nullopt, false, folder);
+}
+bool BrowserController::copyTo(BrowserController *target, const QString &directory) {
+    return target && target->offerCopy(this, conversionSource(false), directory);
+}
+bool BrowserController::comparisonFolder() const {
+    return m_baselineFolder;
+}
+bool BrowserController::currentComparison(const QString &session) const {
+    return m_ready && !m_busy && !m_closing && !m_browsingDetached && !archiveMutationPending() &&
+           session == m_session && session == m_compareSession && !m_baselineStamp.isEmpty() &&
+           !m_currentStamp.isEmpty() && stamp(m_comparisonPath) == m_baselineStamp &&
+           stamp(m_sourcePath) == m_currentStamp;
+}
+QVariantMap BrowserController::differenceSource(const QString &session,
+                                                const QStringList &ids) const {
+    if (!currentComparison(session) || ids.isEmpty())
+        return {};
+    // Use the runtime's physical allowlist. A filter or an empty check set must
+    // never resolve to the current browser selection or the whole archive.
+    const QSet<QString> allowed(m_compareSelectors.cbegin(), m_compareSelectors.cend());
+    QSet<QString> unique;
+    for (const auto &id : ids) {
+        if (!allowed.contains(id) || unique.contains(id))
+            return {};
+        unique.insert(id);
+    }
+    auto source = conversionSource(true);
+    if (source.isEmpty())
+        return {};
+    source.insert("all", false);
+    source.insert("count", ids.size());
+    source.insert("selectors", ids);
+    source.insert("singleFile", ids.size() == 1);
+    source.insert("baseline", m_comparisonPath);
+    return source;
+}
+bool BrowserController::extractDifferences(const QString &session, const QStringList &ids,
+                                           const QString &target) {
+    if (differenceSource(session, ids).isEmpty() ||
+        (!target.isEmpty() && (!QFileInfo(target).isDir() || target != m_comparisonPath)))
+        return false;
+    prepareExtractionIntent(false, ids, std::nullopt, false, target);
+    return true;
+}
+bool BrowserController::updateDifferences(const QString &session, const QStringList &ids,
+                                          BrowserController *target, bool root) {
+    const auto source = differenceSource(session, ids);
+    if (!target || source.isEmpty() ||
+        (root && (QFileInfo(m_comparisonPath) != QFileInfo(target->sourcePath()) ||
+                  !target->m_layers.isEmpty())))
+        return false;
+    return target->offerCopy(this, source, root ? QString{} : target->directoryId());
+}
+bool BrowserController::exportDifferences(const QString &session, const QVariantList &rows,
+                                          QWindow *owner) {
+    if (!currentComparison(session) || rows.isEmpty() || rows.size() > m_comparisonRows.size())
+        return false;
+    QFileDialog dialog;
+    dialog.setAcceptMode(QFileDialog::AcceptSave);
+    dialog.setNameFilter("JSON (*.json)");
+    dialog.setDefaultSuffix("json");
+    dialog.selectFile("comparison.json");
+    QPointer<BrowserController> guard(this);
+    if (!execOwnedFileDialog(dialog, owner) || dialog.selectedFiles().isEmpty())
+        return true;
+    if (!guard || !currentComparison(session) || m_comparisonRows.isEmpty())
+        return false;
+    const auto path = dialog.selectedFiles().first();
+    const QFileInfo f(path);
+    if (!f.isAbsolute() || f.isSymLink() || f.suffix().compare("json", Qt::CaseInsensitive) != 0 ||
+        f == QFileInfo(m_sourcePath) || f == QFileInfo(m_comparisonPath))
+        return false;
+    const auto data = QJsonDocument::fromVariant(QVariantMap{{"entries", rows}}).toJson();
+    // Write adjacent to the selected report. Failed commits leave existing files intact.
+    QSaveFile out(path);
+    out.setDirectWriteFallback(false);
+    return out.open(QIODevice::WriteOnly) && out.write(data) == data.size() && out.commit();
+}

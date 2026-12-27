@@ -361,7 +361,7 @@ OperationWindow {
                                             id: names
                                             Layout.fillWidth: true
                                             spacing: Theme.mainToolbarContentGap
-                                            Text {
+                                            OperationPathText {
                                                 id: oldLabel
                                                 objectName: "planOriginalName"
                                                 visible: row.renamed
@@ -380,11 +380,12 @@ OperationWindow {
                                                 Layout.preferredWidth: Theme.mainViewIconSize
                                                 Layout.preferredHeight: Theme.mainViewIconSize
                                             }
-                                            Text {
+                                            OperationPathText {
                                                 id: fileLabel
                                                 objectName: "planOutputName"
                                                 Layout.fillWidth: true
                                                 text: row.modelData.leaf || row.modelData.path
+                                                fullPath: row.modelData.path || text
                                                 textFormat: Text.PlainText
                                                 font.family: Theme.userDataFontFamily
                                                 font.pixelSize: Theme.preflightBodySize

@@ -73,6 +73,8 @@ QVariant ArchiveTableModel::data(const QModelIndex &index, int role) const {
         return {};
     }
     const auto &row = *loaded;
+    if (role == Qt::UserRole + 7)
+        return row.cells;
     if (role == Qt::DisplayRole)
         return row.cells.at(index.column());
     if (role == Qt::UserRole)
@@ -95,7 +97,8 @@ QHash<int, QByteArray> ArchiveTableModel::roleNames() const {
     return {{Qt::DisplayRole, "display"},      {Qt::UserRole, "entryId"},
             {Qt::UserRole + 1, "isDirectory"}, {Qt::UserRole + 2, "chosen"},
             {Qt::UserRole + 3, "canNavigate"}, {Qt::UserRole + 4, "entryStatus"},
-            {Qt::UserRole + 5, "attention"},   {Qt::UserRole + 6, "canSelect"}};
+            {Qt::UserRole + 5, "attention"},   {Qt::UserRole + 6, "canSelect"},
+            {Qt::UserRole + 7, "cellValues"}};
 }
 void ArchiveTableModel::replace(QList<BrowserRow> rows) {
     beginResetModel();
@@ -753,6 +756,12 @@ void BrowserController::openPathWithEncoding(const QString &path, const QString 
     m_detail.clear();
     m_title = QFileInfo(path).fileName();
     m_sourcePath = path;
+    m_back.clear();
+    m_forward.clear();
+    m_present.clear();
+    m_destination.clear();
+    m_scroll = 0;
+    m_direction = 0;
     m_filenameEncoding = encoding;
     m_ready = false;
     m_openPasswordPrompt.clear();
@@ -1172,8 +1181,11 @@ void BrowserController::activateEntry(const BrowserRow &item, EntryOpenMode mode
     start({});
 }
 void BrowserController::clearNestedState() {
+    m_destination.clear();
+    m_direction = 0;
     m_returnSearch.reset();
     m_parents.clear();
+    m_layers.clear();
     m_nestedFile.reset();
 }
 
@@ -1566,6 +1578,12 @@ bool BrowserController::requestComparison(const QString &path, bool exact) {
         return false;
     m_compareSelectors.clear();
     m_compareSession = m_session;
+    m_comparisonPath = path;
+    const QFileInfo baseline(path);
+    m_baselineFolder = baseline.isDir();
+    m_baselineStamp = stamp(path);
+    m_currentStamp = stamp(m_sourcePath);
+    m_comparisonRows.clear();
     xdzip::reader::Command command{};
     command.kind = xdzip::reader::CommandKind::Compare;
     command.session = m_session.toULongLong();
@@ -1580,19 +1598,14 @@ void BrowserController::dismissComparison(const QString &session) {
         return;
     m_compareSelectors.clear();
     m_compareSession.clear();
+    m_comparisonRows.clear();
+    m_comparisonPath.clear();
     if (m_result.kind == RequestKind::Comparison && m_busy)
         cancel();
 }
 
 bool BrowserController::extractComparison(const QString &session) {
-    if (session != m_session || session != m_compareSession || m_compareSelectors.isEmpty() ||
-        !m_ready || m_busy || m_closing || m_browsingDetached || archiveMutationPending())
-        return false;
-    // Freeze physical IDs before closing the comparison. An empty selection must
-    // never fall back to the browser selection or to extracting every entry.
-    const auto ids = m_compareSelectors;
-    prepareExtraction(false, ids);
-    return true;
+    return extractDifferences(session, m_compareSelectors, {});
 }
 
 bool BrowserController::requestAnalysis() {
@@ -1843,8 +1856,8 @@ void BrowserController::revealArchiveLocation() {
     openFolder();
 }
 void BrowserController::prepareExtractionIntent(bool all, const QStringList &selectors,
-                                                std::optional<QuickExtraction> quick,
-                                                bool matches) {
+                                                std::optional<QuickExtraction> quick, bool matches,
+                                                const QString &preferredFolder) {
     if (!m_ready || m_busy || m_closing || !runtimeAvailable())
         return;
     m_toolbarError.clear();
@@ -1874,13 +1887,15 @@ void BrowserController::prepareExtractionIntent(bool all, const QStringList &sel
         Result result;
         result.kind = RequestKind::FreezeSelection;
         result.quickExtraction = std::move(quick);
+        result.preferredFolder = preferredFolder;
         submitPrepared(std::move(command), std::move(result));
         return;
     }
-    presentExtractionIntent(all, quick);
+    presentExtractionIntent(all, quick, preferredFolder);
 }
 void BrowserController::presentExtractionIntent(bool all,
-                                                const std::optional<QuickExtraction> &quick) {
+                                                const std::optional<QuickExtraction> &quick,
+                                                const QString &preferredFolder) {
     QVariantList samples;
     for (int i : m_model.cachedRows()) {
         if (samples.size() >= 3)
@@ -1898,7 +1913,10 @@ void BrowserController::presentExtractionIntent(bool all,
                           {"selectedCount", m_extractionSelectors.size()},
                           {"archiveCount", m_archiveTotal},
                           {"samples", samples},
-                          {"target", QFileInfo(m_sourcePath).absolutePath()},
+                          {"target", preferredFolder.isEmpty()
+                                         ? QFileInfo(m_sourcePath).absolutePath()
+                                         : preferredFolder},
+                          {"directFolder", !preferredFolder.isEmpty()},
                           {"error", QString{}}};
     invalidateTarget();
     emit extractionChanged();
@@ -2307,6 +2325,7 @@ void BrowserController::cancelTask(const QString &id) {
     if (id == QStringLiteral("open")) {
         m_openPasswordPrompt.clear();
         m_nestedFile.reset();
+        abortVisit();
         emit tasksChanged();
         return;
     }
@@ -2457,6 +2476,7 @@ void BrowserController::invalidateSnapshot() {
     clearListing();
 }
 void BrowserController::cancel() {
+    abortVisit();
     m_result.activation.reset();
     // Cleanup is part of the original cancellation and must not itself be cancelled.
     if (m_openCancellation != OpenCancellation::None)
@@ -2495,6 +2515,8 @@ void BrowserController::cancel() {
                 m_exportCopy.reset();
             }
         }
+        if (m_result.entryView && m_result.entryView->nested)
+            abortVisit();
         if (m_result.entryView && m_result.entryView->document)
             m_result.entryView->document->failLoading(explain("cancelled"));
         m_result.entryView.reset();
@@ -3114,8 +3136,10 @@ void BrowserController::attemptSubmission() {
             return;
         }
         m_message = explain(code);
-        if (m_result.entryView && m_result.entryView->nested)
+        if (m_result.entryView && m_result.entryView->nested) {
+            abortVisit();
             m_toolbarError = m_message;
+        }
         if (m_result.entryView && m_result.entryView->document)
             m_result.entryView->document->failLoading(m_message);
         m_result.entryView.reset();
@@ -3672,6 +3696,8 @@ void BrowserController::finishRequest(const xdzip::reader::Event &event) {
         if ((mode >= 0 ? m_planSession : m_compareSession) == m_session &&
             m_result.taskSession == m_session.toULongLong() && error.isEmpty()) {
             report = std::move(m_result.report);
+            if (mode < 0)
+                m_comparisonRows = report.value("entries").toList();
             for (const auto &id : report.take("extract_ids").toList())
                 m_compareSelectors.append(id.toString());
         }
@@ -3738,8 +3764,9 @@ void BrowserController::finishRequest(const xdzip::reader::Event &event) {
         if (m_result.error.isEmpty()) {
             m_extractionSelectors = std::move(m_result.frozenSelectors);
             auto quick = std::move(m_result.quickExtraction);
+            const auto preferredFolder = std::move(m_result.preferredFolder);
             m_result = {};
-            presentExtractionIntent(false, quick);
+            presentExtractionIntent(false, quick, preferredFolder);
         } else {
             m_message = explain(m_result.error);
             m_toolbarError = m_message;
@@ -3846,8 +3873,10 @@ void BrowserController::finishRequest(const xdzip::reader::Event &event) {
         const bool extraction = m_result.kind == RequestKind::Extraction;
         const bool openingEntry = m_result.entryView.has_value();
         const bool nested = openingEntry && m_result.entryView->nested.has_value();
-        if (nested && !m_result.error.isEmpty())
+        if (nested && !m_result.error.isEmpty()) {
+            abortVisit();
             m_toolbarError = m_message;
+        }
         const bool creating = m_result.isCreationTask();
         const bool updating = m_result.kind == RequestKind::ArchiveEdit;
         const bool savingComment = updating && m_archiveOperation == "comment";
@@ -3953,6 +3982,8 @@ void BrowserController::finishRequest(const xdzip::reader::Event &event) {
         if (alive)
             emit preflightReady();
     } else {
+        if (m_result.isQuery() && !m_result.error.isEmpty())
+            abortVisit();
         if (m_result.kind == RequestKind::Nested && !m_result.error.isEmpty()) {
             m_nestedFile.reset();
             m_toolbarError = m_message;
@@ -3994,12 +4025,16 @@ void BrowserController::finishRequest(const xdzip::reader::Event &event) {
                 m_title = parent.title;
                 m_filenameEncoding = parent.encoding;
                 m_parents.resize(m_result.parentIndex);
+                m_layers.resize(m_result.parentIndex);
             } else {
                 if (!m_nestedFile || m_browsingDetached)
                     return;
                 m_parents.append(ArchiveParent{m_session, m_title, m_filenameEncoding,
                                                m_committedQuery, breadcrumbs(),
                                                m_nestedFile->bytes});
+                m_layers.append(QVariantMap{{"entry", QString::number(m_nestedFile->entry)},
+                                            {"name", m_nestedFile->name},
+                                            {"bytes", QString::number(m_nestedFile->bytes)}});
                 m_title = m_nestedFile->name;
                 m_filenameEncoding.clear();
                 m_nestedFile.reset();
@@ -4026,6 +4061,10 @@ void BrowserController::finishRequest(const xdzip::reader::Event &event) {
         else if (focusRow >= 0 || !m_result.criteria.search.isEmpty() ||
                  m_result.replaceDirectories)
             m_returnSearch.reset();
+        if (!m_present.isEmpty() && !m_present.contains("selection")) {
+            m_present.insert("selection", m_model.ranges());
+            m_present.insert("scroll", m_scroll);
+        }
         m_committedQuery = m_result.criteria;
         restoreQuery();
         if (m_result.replaceDirectories)
@@ -4072,6 +4111,8 @@ void BrowserController::finishRequest(const xdzip::reader::Event &event) {
             emit archiveOpened(m_sourcePath);
         else if (visited)
             emit recentFolderVisited(m_sourcePath, m_committedQuery.location);
+        if (!m_busy)
+            arrived();
         emit changed();
     }
     QTimer::singleShot(0, this, &BrowserController::drainCreationUiWhenIdle);

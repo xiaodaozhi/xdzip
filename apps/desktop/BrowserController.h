@@ -4,6 +4,7 @@
 #include "RuntimeConnection.h"
 #include <QAbstractListModel>
 #include <QAbstractTableModel>
+#include <QFileSystemModel>
 #include <QMap>
 #include <QObject>
 #include <QQueue>
@@ -18,6 +19,26 @@
 #include <functional>
 #include <limits>
 #include <memory>
+
+// QFileSystemModel enumerates and monitors the chosen directory on its worker.
+class LocalFiles : public QFileSystemModel {
+    Q_OBJECT
+    QML_ELEMENT
+    Q_PROPERTY(QString folder READ rootPath NOTIFY folderChanged)
+    Q_PROPERTY(QModelIndex folderIndex READ folderIndex NOTIFY folderChanged)
+  public:
+    LocalFiles();
+    QModelIndex folderIndex() const {
+        return index(rootPath());
+    }
+    Q_INVOKABLE bool browse(const QString &path);
+    Q_INVOKABLE bool up();
+    Q_INVOKABLE QStringList verifiedPaths(const QStringList &paths) const;
+    QHash<int, QByteArray> roleNames() const override;
+    QVariant data(const QModelIndex &, int) const override;
+  signals:
+    void folderChanged();
+};
 
 // A bounded display page; large queries retain logical rows independently of this cache.
 struct BrowserRow {
@@ -63,6 +84,7 @@ class ArchiveTableModel final : public QAbstractTableModel {
     bool isSelected(int row) const;
     void selectOnly(int row);
     void selectAll(bool selected);
+    QVariantList ranges() const;
     bool applyRanges(const QList<int> &pairs);
     bool invert();
     void selectRange(int first, int last);
@@ -145,6 +167,11 @@ class BrowserController : public QObject {
     Q_PROPERTY(bool browserQueryAvailable READ browserQueryAvailable NOTIFY changed)
     Q_PROPERTY(bool queryAvailable READ queryAvailable NOTIFY changed)
     Q_PROPERTY(bool ready READ ready NOTIFY changed)
+    Q_PROPERTY(QString sourcePath READ sourcePath NOTIFY changed)
+    Q_PROPERTY(bool canBack READ canBack NOTIFY changed)
+    Q_PROPERTY(bool canForward READ canForward NOTIFY changed)
+    Q_PROPERTY(bool comparisonFolder READ comparisonFolder NOTIFY changed)
+    Q_PROPERTY(bool restoringPlace READ restoringPlace NOTIFY changed)
     Q_PROPERTY(QString queryToken READ queryToken NOTIFY changed)
     Q_PROPERTY(bool searchActive READ searchActive NOTIFY changed)
     Q_PROPERTY(QString searchText READ searchText NOTIFY changed)
@@ -330,6 +357,29 @@ class BrowserController : public QObject {
     Q_INVOKABLE void invertSelection();
     Q_INVOKABLE bool requestComparison(const QString &path, bool exact);
     Q_INVOKABLE void dismissComparison(const QString &session);
+    bool comparisonFolder() const;
+    bool canBack() const {
+        return !m_back.isEmpty() && m_destination.isEmpty();
+    }
+    bool canForward() const {
+        return !m_forward.isEmpty() && m_destination.isEmpty();
+    }
+    bool restoringPlace() const {
+        return !m_destination.isEmpty();
+    }
+    Q_INVOKABLE QVariantMap place(bool transient = false) const;
+    Q_INVOKABLE bool visit(const QVariantMap &location);
+    Q_INVOKABLE void travel(bool forward);
+    Q_INVOKABLE void trackScroll(double offset);
+    Q_INVOKABLE void extractHere(const QString &folder);
+    Q_INVOKABLE bool copyTo(BrowserController *target, const QString &directory);
+    Q_INVOKABLE QVariantMap differenceSource(const QString &session, const QStringList &ids) const;
+    Q_INVOKABLE bool extractDifferences(const QString &session, const QStringList &ids,
+                                        const QString &target);
+    Q_INVOKABLE bool updateDifferences(const QString &session, const QStringList &ids,
+                                       BrowserController *target, bool root);
+    Q_INVOKABLE bool exportDifferences(const QString &session, const QVariantList &rows,
+                                       QWindow *owner);
     Q_INVOKABLE bool extractComparison(const QString &session);
     Q_INVOKABLE bool requestAnalysis();
     Q_INVOKABLE void dismissAnalysis(const QString &session);
@@ -539,6 +589,9 @@ class BrowserController : public QObject {
     QList<EntryViewDocument *> entryDocuments() const;
   signals:
     void changed();
+    void placeChanged();
+    void placeRestored(double offset, const QString &search);
+    void navigationFailed();
     void searchPositioned(int row, const QString &text);
     void readyToClose();
     void externalChangeChanged();
@@ -663,6 +716,7 @@ class BrowserController : public QObject {
                    kind == RequestKind::InspectInputs || kind == RequestKind::ExportManifest;
         }
         QStringList frozenSelectors;
+        QString preferredFolder;
         std::optional<QuickExtraction> quickExtraction;
         QStringList previewPaths;
         QVariantList inputInfo;
@@ -727,6 +781,19 @@ class BrowserController : public QObject {
     };
     std::optional<SavedResult> m_returnSearch;
     QString m_compareSession;
+    QString m_comparisonPath, m_baselineStamp, m_currentStamp;
+    static QString stamp(const QString &path);
+    bool currentComparison(const QString &session) const;
+    bool m_baselineFolder = false;
+    QVariantList m_comparisonRows;
+    QVariantList m_layers;
+    QList<QVariantMap> m_back, m_forward;
+    QVariantMap m_destination, m_present;
+    int m_direction = 0;
+    double m_scroll = 0;
+    void arrived();
+    void abortVisit();
+    bool continueVisit();
     QString m_planSession, m_planProof, m_planDirectory;
     int m_planMode = -1;
     QStringList m_compareSelectors;
@@ -736,8 +803,10 @@ class BrowserController : public QObject {
     void restoreQuery();
     void fetchPage(int offset);
     void prepareExtractionIntent(bool all, const QStringList &selectors,
-                                 std::optional<QuickExtraction> quick, bool matches = false);
-    void presentExtractionIntent(bool all, const std::optional<QuickExtraction> &quick);
+                                 std::optional<QuickExtraction> quick, bool matches = false,
+                                 const QString &preferredFolder = {});
+    void presentExtractionIntent(bool all, const std::optional<QuickExtraction> &quick,
+                                 const QString &preferredFolder);
     void startContentPreview(quint64 entry, const QString &password = {}, bool supplied = false,
                              bool extended = false);
     void submitContentPreview();

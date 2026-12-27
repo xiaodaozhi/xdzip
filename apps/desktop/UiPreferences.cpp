@@ -5,7 +5,9 @@
 #include "UiText.h"
 #include "UpdateNetwork.h"
 #include <QBuffer>
+#include <QClipboard>
 #include <QColorSpace>
+#include <QDesktopServices>
 #include <QDir>
 #include <QFileInfo>
 #include <QGuiApplication>
@@ -175,6 +177,28 @@ UiPreferences::UiPreferences(QObject *parent)
         }
         m_restoreRecentFolder = settings.value("privacy/restoreRecentFolder", false).toBool();
         m_recentEnabled = settings.value("privacy/recentEnabled", true).toBool();
+        m_restoreSession = m_recentEnabled && settings.value("navigation/restore", false).toBool();
+        const auto list = [&](const QString &key, int limit) {
+            const auto encoded = settings.value(key).toByteArray();
+            QVariantList result;
+            if (encoded.size() <= 1024 * 1024)
+                for (const auto &item : QJsonDocument::fromJson(encoded).array()) {
+                    const auto entry = item.toObject().toVariantMap();
+                    const auto source = entry.value("source").toString();
+                    if (QDir::isAbsolutePath(source) && !source.contains(QChar::Null) &&
+                        entry.value("layers").toList().size() <= 8)
+                        result.append(entry);
+                    if (result.size() >= limit)
+                        break;
+                }
+            return result;
+        };
+        m_bookmarks = list("navigation/bookmarks", 64);
+        if (restoreSession())
+            m_tabs = list("navigation/tabs", 32);
+        m_columns = QJsonDocument::fromJson(settings.value("navigation/columns").toByteArray())
+                        .object()
+                        .toVariantMap();
         const auto proxyMode = settings.value("network/proxyMode", "system").toString();
         const auto proxyAddress = settings.value("network/proxyAddress").toString();
         const auto mirrorAddress = settings.value("network/mirrorAddress").toString();
@@ -257,6 +281,10 @@ bool UiPreferences::save(const QString &theme, double scale, const QString &lang
             writeUiLanguageSelection(settings, language);
             settings.setValue("appearance/density", m_savedDensity);
             settings.setValue("privacy/recentEnabled", m_recentEnabled);
+            if (!m_recentEnabled) {
+                settings.remove("navigation/tabs");
+                settings.remove("navigation/restore");
+            }
             settings.setValue("desktop/shellEnabled", m_shellEnabled);
             settings.setValue("desktop/trayEnabled", m_trayEnabled);
             settings.setValue("desktop/openMode", m_openMode);
@@ -834,6 +862,11 @@ bool UiPreferences::saveDetails(const QString &theme, double scale, const QStrin
         return false;
     }
     previewDensity(density);
+    if (!m_recentEnabled) {
+        m_tabs.clear();
+        m_restoreSession = false;
+        emit workspaceChanged();
+    }
     return !clearRecent || clearRecentArchives();
 }
 
@@ -944,6 +977,8 @@ bool UiPreferences::applyNetwork(const QString &mode, const QString &proxy, cons
 }
 
 bool UiPreferences::clearRecentArchives() {
+    if (!m_tabs.isEmpty() && !saveTabs({}))
+        return false;
     const auto directory = QFileInfo(uiSettingsPath()).dir();
     if (directory.exists()) {
         const auto path = directory.filePath("recent.json");
@@ -967,4 +1002,83 @@ bool UiPreferences::setShellEnabled(bool value) {
         return true;
     m_shellEnabled = old;
     return false;
+}
+
+bool UiPreferences::storeColumns(const QVariantMap &value) {
+    const auto json = QJsonDocument::fromVariant(value).toJson(QJsonDocument::Compact);
+    if (json.size() > 4096 ||
+        !writeProfile([&](QSettings &s) { s.setValue("navigation/columns", json); }))
+        return false;
+    m_columns = value;
+    emit workspaceChanged();
+    return true;
+}
+bool UiPreferences::editBookmark(int index, const QString &name, const QVariantMap &place) {
+    auto next = m_bookmarks;
+    if (index < -1 || index >= next.size() || name.size() > 160)
+        return false;
+    if (index >= 0 && name.isEmpty())
+        next.removeAt(index);
+    else {
+        if (name.trimmed().isEmpty() || name.contains(QChar::Null))
+            return false;
+        auto entry = index < 0 ? place : next[index].toMap();
+        if (!QDir::isAbsolutePath(entry.value("source").toString()))
+            return false;
+        entry.remove("selection");
+        entry.remove("search");
+        entry.remove("scroll");
+        entry.insert("name", name.trimmed());
+        if (index < 0) {
+            if (next.size() >= 64)
+                return false;
+            next.append(entry);
+        } else
+            next[index] = entry;
+    }
+    const auto data = QJsonDocument::fromVariant(next).toJson(QJsonDocument::Compact);
+    if (data.size() > 1024 * 1024 ||
+        !writeProfile([&](QSettings &s) { s.setValue("navigation/bookmarks", data); }))
+        return false;
+    m_bookmarks = next;
+    emit workspaceChanged();
+    return true;
+}
+bool UiPreferences::setRestoreSession(bool enabled) {
+    if (enabled && !m_recentEnabled)
+        return false;
+    if (!writeProfile([&](QSettings &s) {
+            s.setValue("navigation/restore", enabled);
+            if (!enabled)
+                s.remove("navigation/tabs");
+        }))
+        return false;
+    m_restoreSession = enabled;
+    if (!enabled)
+        m_tabs.clear();
+    emit workspaceChanged();
+    return true;
+}
+bool UiPreferences::saveTabs(const QVariantList &tabs) {
+    if (tabs == m_tabs)
+        return true;
+    if (!restoreSession() || tabs.size() > 32)
+        return false;
+    const auto data = QJsonDocument::fromVariant(tabs).toJson(QJsonDocument::Compact);
+    if (data.size() > 1024 * 1024 ||
+        !writeProfile([&](QSettings &s) { s.setValue("navigation/tabs", data); }))
+        return false;
+    m_tabs = tabs;
+    return true;
+}
+void UiPreferences::copyPath(const QString &path) {
+    if (!path.isEmpty())
+        QGuiApplication::clipboard()->setText(path);
+}
+bool UiPreferences::revealPath(const QString &path, bool launch) {
+    const QFileInfo f(QDir::fromNativeSeparators(path));
+    if (!f.isAbsolute() || path.contains(QChar::Null) || !f.exists() || (!f.isDir() && !f.isFile()))
+        return false;
+    return !launch || QDesktopServices::openUrl(
+                          QUrl::fromLocalFile(f.isDir() ? f.absoluteFilePath() : f.absolutePath()));
 }

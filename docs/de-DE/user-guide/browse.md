@@ -58,7 +58,15 @@ Wählen Sie **Mehr / Speicheranalyse**. Die Baumkarte zeigt bekannte Originalgr�
 
 ## Dateien vergleichen
 
-Wählen Sie unter **Mehr / Dateien vergleichen** ein Basisarchiv oder einen lokalen Ordner. Das geöffnete Archiv ist die aktuelle Version. Gleiche relative Pfade werden in Reihenfolge gepaart. Der Schnellvergleich erkennt Änderungen an Größe oder vergleichbaren Prüfsummen. Gleiche Prüfsummen oder abweichende Zeiten allein lassen den Inhalt ungeprüft. Mit **Inhalt vergleichen** prüfen Sie die Bytes und sehen bei Auswahl verfügbare Textänderungen. Entpackt werden alle neuen und geänderten Dateien unabhängig vom Filter. Es wird nichts gelöscht.
+Wählen Sie unter **Mehr / Dateien vergleichen** ein Basisarchiv oder einen lokalen Ordner. Das geöffnete Archiv ist die aktuelle Version. Gleiche relative Pfade werden in Reihenfolge gepaart. Der Schnellvergleich erkennt Änderungen an Größe oder vergleichbaren Prüfsummen. Gleiche Prüfsummen oder abweichende Zeiten allein lassen den Inhalt ungeprüft. Mit **Inhalt vergleichen** prüfen Sie die Bytes und sehen bei Auswahl verfügbare Textänderungen. Wählen Sie neue und geänderte Dateien, den aktuellen Filter oder Markierungen, die beim Filtern erhalten bleiben. Prüfen Sie vor dem Entpacken, Kopieren in einen Tab, Aktualisieren der Basis, Speichern als Archiv oder JSON-Export die Anzahl. Nur neue und geänderte Dateien werden geschrieben.
+
+## Zwei Bereiche und Navigation
+
+Wählen Sie unter **Mehr** zwei Bereiche und rechts ein geöffnetes Archiv oder einen lokalen Ordner. Ziehen Sie Dateien oder nutzen Sie die Richtungstasten und bestätigen Sie das Ziel. Die Quelle bleibt erhalten. Schmale Fenster blenden den rechten Bereich aus. Verglichen werden das ganze Archiv und das andere Archiv oder der ausgewählte Ordner.
+
+Unter **Mehr** finden Sie Navigation und Lesezeichen. Alt+Links und Alt+Rechts wechseln zwischen Ordnern und Suchergebnissen. Speichern Sie auch verschachtelte Orte und benennen oder löschen Sie Lesezeichen im Menü. Strg+Umschalt+T öffnet einen geschlossenen Tab. Die optionale Wiederherstellung erfordert den Verlauf. Passwörter werden nicht gespeichert.
+
+Ziehen Sie Spaltenköpfe oder Ränder für Reihenfolge und Breite. Das Kontextmenü blendet Spalten aus oder stellt das Layout wieder her. Rechtsklick oder Eingabetaste auf einem schreibgeschützten Pfad bietet Kopieren und bei vorhandenen lokalen Pfaden das Öffnen des Ordners.
 
 ## Prüfsummen und Listen
 

@@ -162,8 +162,10 @@ OperationWindow {
                     spacing: Theme.confirmationSectionGap
                     RowLayout {
                         Layout.fillWidth: true
-                        Caption {
+                        OperationPathText {
+                            verticalAlignment: Text.AlignVCenter
                             objectName: "analysisArchiveName"
+                            fullPath: root.controller.sourcePath || text
                             Layout.fillWidth: true
                             Layout.minimumWidth: 0
                             font.family: Theme.userDataFontFamily
@@ -312,7 +314,9 @@ OperationWindow {
                                         width: Math.max(0, parent.width - 24)
                                         visible: width > 36 * Theme.fontScale && tile.height > tileName.implicitHeight + 6
                                         spacing: 3
-                                        Caption {
+                                        OperationPathText {
+                                            verticalAlignment: Text.AlignVCenter
+                                            font.pixelSize: Theme.operationResultBodySize
                                             id: tileName
                                             width: parent.width
                                             font.family: Theme.userDataFontFamily
@@ -391,7 +395,9 @@ OperationWindow {
                                         Layout.fillWidth: true
                                         Layout.minimumWidth: 0
                                         spacing: 3
-                                        Caption {
+                                        OperationPathText {
+                                            verticalAlignment: Text.AlignVCenter
+                                            font.pixelSize: Theme.operationResultBodySize
                                             width: parent.width
                                             text: root.label(entry.modelData)
                                             textFormat: Text.PlainText

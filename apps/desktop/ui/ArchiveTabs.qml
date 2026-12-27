@@ -135,8 +135,11 @@ Rectangle {
         if (!tabStrip || reordering)
             return;
         const index = displayedTabs.findIndex(t => t.selected);
-        if (index >= 0)
+        if (index >= 0 && index < tabModel.count) {
+            tabStrip.forceLayout();
+            tabStrip.currentIndex = index;
             tabStrip.positionViewAtIndex(index, ListView.Contain);
+        }
     }
     function scrollTabs(delta) {
         revealTimer.stop();
@@ -199,7 +202,7 @@ Rectangle {
     Connections {
         target: root.Window.window
         function onActiveChanged() {
-            if (!root.Window.window.active)
+            if (!root.Window.window || !root.Window.window.active)
                 tabContext.close();
         }
         function onHeightChanged() {
@@ -218,7 +221,7 @@ Rectangle {
             required property int index
             sequence: "Ctrl+" + (index + 1)
             enabled: root.visible && root.sessionControls && root.tabs.length > 1 && !root.reordering
-                && !(root.Window.window.activeFocusItem instanceof TextInput)
+                && !!root.Window.window && !(root.Window.window.activeFocusItem instanceof TextInput)
                 && !(root.Window.window.activeFocusItem instanceof TextEdit)
             onActivated: if (index < root.tabs.length) root.tabSelected(root.tabs[index].id)
         }

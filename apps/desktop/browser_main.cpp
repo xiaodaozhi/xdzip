@@ -422,6 +422,8 @@ int main(int argc, char *argv[]) {
             Qt::QueuedConnection);
         fileOpens.attach([&](const QString &path) { sessions->openPath(path); });
         instance.attach([&](const QStringList &paths) { sessions->open(paths); });
+        if (mainWindow && startupPaths.isEmpty() && shellProbe.isEmpty() && probeArgument < 0)
+            QTimer::singleShot(0, sessions.get(), &ApplicationSessions::restoreWorkspace);
         installCliRequests(&instance, &updates, sessions.get());
         if (!shellProbe.isEmpty())
             installShellProbe(sessions.get(), shellProbe);

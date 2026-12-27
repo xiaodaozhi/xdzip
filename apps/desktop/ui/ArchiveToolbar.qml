@@ -43,6 +43,8 @@ Rectangle {
     }
     signal selectAllRequested
     signal manageRequested(int mode)
+    property bool dual: false
+    property bool navigation: false
     signal clearSelectionRequested
     signal detailsRequested
     signal settingsRequested
@@ -278,6 +280,20 @@ Rectangle {
                         commandVisible: root.canManageVolumes
                         enabled: root.canTest
                         onTriggered: root.volumesRequested()
+                    }
+                    CommandMenuItem {
+                        objectName: "toolbarDual"
+                        text: qsTrId("nav.dual")
+                        checkable: true
+                        checked: root.dual
+                        onTriggered: root.manageRequested(10)
+                    }
+                    CommandMenuItem {
+                        objectName: "toolbarNavigation"
+                        text: qsTrId("nav.bookmarks")
+                        checkable: true
+                        checked: root.navigation
+                        onTriggered: root.manageRequested(11)
                     }
                     CommandMenu {
                         title: qsTrId("manage.title")

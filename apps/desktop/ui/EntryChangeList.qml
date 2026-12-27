@@ -45,7 +45,7 @@ Rectangle {
             }
         }
     }
-    component PathLabel: Text {
+    component PathLabel: OperationPathText {
         objectName: "entryChangePath"
         Layout.fillWidth: true
         Layout.preferredWidth: 1
@@ -56,8 +56,5 @@ Rectangle {
         textFormat: Text.PlainText
         maximumLineCount: 1
         elide: Text.ElideMiddle
-        HoverHandler { id: pointer }
-        ToolTip.visible: pointer.hovered && truncated
-        ToolTip.text: text
     }
 }

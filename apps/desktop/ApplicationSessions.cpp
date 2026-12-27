@@ -8,6 +8,7 @@
 #include "WindowActivation.h"
 #include <QApplication>
 #include <QClipboard>
+#include <QDateTime>
 #include <QDialog>
 #include <QDir>
 #include <QFileInfo>
@@ -90,6 +91,8 @@ ApplicationSessions::~ApplicationSessions() {
     for (const auto &session : m_sessions) {
         if (session->controller) {
             disconnect(session->controller, nullptr, this, nullptr);
+            connect(session->controller, &BrowserController::placeChanged, this,
+                    &ApplicationSessions::saveWorkspace, Qt::QueuedConnection);
             session->controller->openIntent = {};
         }
         if (session->page)
@@ -279,6 +282,93 @@ void ApplicationSessions::ensureWelcome(QQuickWindow *window) {
         if (session->page == oldPage && session->closed)
             reap(session.get());
     refresh();
+}
+QObject *ApplicationSessions::peer(const QString &id) const {
+    const auto *s = copySession(id);
+    return s && s->controller && s->controller->ready() ? s->controller.data() : nullptr;
+}
+void ApplicationSessions::saveWorkspace() {
+    if (!m_settings->restoreSession() || m_quitting || m_restoringTabs)
+        return;
+    QVariantList places;
+    for (auto *window : windows())
+        for (const auto *s : visibleTabs(window)) {
+            if (!s->controller || s->operationOnly || s->closed)
+                continue;
+            if (s->controller->busy() || s->controller->restoringPlace() ||
+                !s->pendingPath.isEmpty() || !s->controller->passwordPrompt().isEmpty())
+                return;
+            if (s->controller->ready())
+                places.append(s->controller->place());
+        }
+    m_settings->saveTabs(places);
+}
+bool ApplicationSessions::openPlace(const QVariantMap &place) {
+    const auto path = place.value("source").toString();
+    if (m_quitting || !QFileInfo(path).isAbsolute() || !QFileInfo(path).isFile())
+        return false;
+    openPath(path);
+    for (const auto &s : m_sessions)
+        if (!s->closed && !s->retiring && s->controller && s->path == key(path))
+            return s->controller->visit(place);
+    return false;
+}
+bool ApplicationSessions::reopenTab() {
+    if (m_closedTabs.isEmpty())
+        return false;
+    auto p = m_closedTabs.takeLast();
+    return openPlace(p);
+}
+void ApplicationSessions::restoreWorkspace() {
+    if (!m_settings->restoreSession() || m_quitting)
+        return;
+    for (const auto &s : m_sessions)
+        if (!s->path.isEmpty())
+            return;
+    m_restoringTabs = true;
+    const auto tabs = m_settings->tabs();
+    for (const auto &p : tabs)
+        openPlace(p.toMap());
+    m_restoringTabs = false;
+}
+bool ApplicationSessions::updateCompared(BrowserController *source, const QString &session,
+                                         const QStringList &ids, const QString &path) {
+    if (!source || !QFileInfo(path).isFile() || QFileInfo(path) == QFileInfo(source->sourcePath()))
+        return false;
+    const auto frozen = source->differenceSource(session, ids);
+    if (frozen.isEmpty() || frozen.value("baseline").toString() != path)
+        return false;
+    for (auto &s : m_sessions) {
+        if (!s->closed && !s->retiring && s->path == key(path) && s->controller)
+            return source->updateDifferences(session, ids, s->controller, true);
+    }
+    const QFileInfo before(path);
+    const auto size = before.size();
+    const auto modified = before.lastModified();
+    openPath(path);
+    for (auto &s : m_sessions) {
+        if (s->closed || s->retiring || s->path != key(path) || !s->controller)
+            continue;
+        auto *target = s->controller.data();
+        if (target->ready())
+            return source->updateDifferences(session, ids, target, true);
+        if (!target->busy())
+            return false;
+        // Confirmation is offered only after the actual baseline has opened. Never
+        // retarget an old comparison to an unrelated tab or a replaced file.
+        connect(
+            target, &BrowserController::archiveOpened, target,
+            [target, weak = QPointer<BrowserController>(source), path, size, modified,
+             frozen](const QString &opened) {
+                const QFileInfo now(path);
+                if (weak && opened == path && now.isFile() && now.size() == size &&
+                    now.lastModified() == modified)
+                    target->offerCopy(weak, frozen, {});
+            },
+            Qt::SingleShotConnection);
+        return true;
+    }
+    return false;
 }
 void ApplicationSessions::newSession() {
     activate(create(m_settings->openMode() == "windows"));
@@ -470,6 +560,7 @@ void ApplicationSessions::moveTab(const QString &id, int targetIndex) {
     for (size_t index = 0; index < ordered.size(); ++index)
         ordered[index]->tabOrder = index;
     refresh();
+    saveWorkspace();
 }
 void ApplicationSessions::closeSession(const QString &id) {
     for (const auto &session : m_sessions) {
@@ -558,6 +649,11 @@ void ApplicationSessions::closeTabSet(Session *anchor, const std::vector<Session
             }
     }
     for (auto *value : targets) {
+        if (value->controller && value->controller->ready()) {
+            if (m_closedTabs.size() >= 32)
+                m_closedTabs.removeFirst();
+            m_closedTabs.append(value->controller->place(true));
+        }
         value->closed = true;
         value->pendingPath.clear();
         value->page->setProperty("sessionClosed", true);
@@ -566,6 +662,7 @@ void ApplicationSessions::closeTabSet(Session *anchor, const std::vector<Session
         QMetaObject::invokeMethod(value->page, "resetBrowsingState");
         value->controller->discardBrowsing();
     }
+    saveWorkspace();
     if (!next && m_sessions.size() < 32)
         next = create(false, owner);
     if (next && next->page != activePage)
@@ -1003,6 +1100,7 @@ void ApplicationSessions::requestQuit() {
         sessions.push_back(session.get());
     if (deferEntryWindowClose(sessions, [this] { requestQuit(); }))
         return;
+    saveWorkspace();
     if (activeTaskCount()) {
         m_wait = false;
         setQuitDecisionPending(true);
