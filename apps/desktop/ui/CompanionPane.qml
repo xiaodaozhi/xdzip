@@ -264,13 +264,16 @@ FocusScope {
             model: pane.local ? (disk.folder ? diskEntries : null) : archiveEntries
             ScrollBar.vertical: ScrollBar {}
             keyNavigationEnabled: true
+            property bool keyboardCursor: false
+            onActiveFocusChanged: if (!activeFocus) keyboardCursor = false
             onCountChanged: if (count > 0 && currentIndex < 0) currentIndex = 0
             onModelChanged: currentIndex = count ? 0 : -1
             Keys.onEscapePressed: pane.workspace.finish(false)
             Keys.onReturnPressed: if (currentItem) (currentItem as FileRow).open()
-            Keys.onSpacePressed: if (currentItem) (currentItem as FileRow).select(Qt.ControlModifier)
+            Keys.onSpacePressed: if (currentItem) (currentItem as FileRow).select(Qt.ControlModifier, true)
             Keys.onPressed: event => {
-                if (event.matches(StandardKey.SelectAll)) { pane.selectAll(true); event.accepted = true; }
+                if (event.key === Qt.Key_Up || event.key === Qt.Key_Down) keyboardCursor = true;
+                else if (event.matches(StandardKey.SelectAll)) { pane.selectAll(true); event.accepted = true; }
                 else if (event.key === Qt.Key_Backspace) { pane.up(); event.accepted = true; }
                 else if (event.key === Qt.Key_F5) { pane.workspace.transfer(pane); event.accepted = true; }
                 else if (event.modifiers & Qt.AltModifier && (event.key === Qt.Key_Left || event.key === Qt.Key_Right)) {
@@ -374,7 +377,8 @@ FocusScope {
         required property bool marked
         required property string bytes
         required property string day
-        border.width: files.activeFocus && ListView.isCurrentItem ? 1 : 0
+        readonly property bool showCursor: files.activeFocus && files.keyboardCursor && ListView.isCurrentItem
+        border.width: showCursor ? 1 : 0
         border.color: Theme.accent
         property string path: ""
         objectName: pane.prefix + "Row" + index
@@ -391,10 +395,11 @@ FocusScope {
             else if (folder) pane.browse(path);
             else pane.openArchive(path);
         }
-        function select(modifiers) {
+        function select(modifiers, keyboard = false) {
             if (!pane.available) return;
             files.currentIndex = index;
             files.forceActiveFocus();
+            files.keyboardCursor = keyboard;
             const toggle = modifiers & Qt.ControlModifier;
             if (!pane.local) {
                 if (toggle) pane.peer.selectRow(index);
@@ -409,6 +414,7 @@ FocusScope {
         }
         HoverHandler { id: hover }
         Rectangle {
+            visible: !row.showCursor
             anchors.bottom: parent.bottom
             width: parent.width
             height: Theme.mainEntrySeparatorHeight
@@ -474,6 +480,7 @@ FocusScope {
             onSelectionRequested: modifiers => row.select(modifiers)
             onActivationRequested: row.open()
             onTransferStartedAt: {
+                files.keyboardCursor = false;
                 if (!row.marked) row.select(0);
                 pane.workspace.begin(pane, row.index);
             }

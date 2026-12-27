@@ -13538,6 +13538,31 @@ QtObject {
         second->selectOnlyRow(0);
         QTRY_VERIFY(find("copyToPrimary")->isEnabled() && find("copyToPeer")->isEnabled());
         const auto captures = qEnvironmentVariable("XDZIP_DUAL_AUDIT");
+        auto *firstRow = find("primaryRow0");
+        auto *nextRow = find("primaryRow1");
+        auto *rightRow = find("companionRow0");
+        QVERIFY(firstRow && nextRow && rightRow);
+        const auto clickRow = [window](QQuickItem *item) {
+            QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
+                              item->mapToScene(QPointF(160, item->height() / 2)).toPoint());
+        };
+        clickRow(firstRow);
+        QTRY_VERIFY(table->hasActiveFocus());
+        QCOMPARE(firstRow->property("showCursor").toBool(), false);
+        QTest::keyClick(window, Qt::Key_Down);
+        QTRY_VERIFY(nextRow->property("showCursor").toBool());
+        QVERIFY(firstRow->property("marked").toBool());
+        if (!captures.isEmpty() && scale == 1. && language == "zh-CN") {
+            QTest::qWait(80);
+            QVERIFY(visual_audit::save(window, captures, dark ? "cursor-dark" : "cursor-light"));
+        }
+        clickRow(firstRow);
+        QVERIFY(!firstRow->property("showCursor").toBool());
+        QVERIFY(!nextRow->property("showCursor").toBool());
+        clickRow(rightRow);
+        QTRY_VERIFY(files->hasActiveFocus());
+        QVERIFY(rightRow->property("marked").toBool());
+        QVERIFY(!rightRow->property("showCursor").toBool());
         if (!captures.isEmpty()) {
             QTest::qWait(120);
             QVERIFY(visual_audit::save(window, captures,
