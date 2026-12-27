@@ -15494,9 +15494,23 @@ QtObject {
         const auto center = [](QQuickItem *item) {
             return item->mapToScene(QPointF(item->width() / 2, item->height() / 2)).toPoint();
         };
+        const auto published = [] {
+            if (!qEnvironmentVariableIsSet("XDZIP_REQUIRE_SYSTEM_CLIPBOARD"))
+                return true;
+            auto *clipboard = QGuiApplication::clipboard();
+            if (QGuiApplication::platformName() != "windows" || !clipboard->ownsClipboard())
+                return false;
+            const auto *data = clipboard->mimeData();
+            return data && !data->text().isEmpty() &&
+                   !QUuid::fromString(
+                        QString::fromUtf8(data->data("application/x-xdzip-selection")))
+                        .isNull();
+        };
         if (mode == "expired") {
             sessions.copyEntries(sourceId);
             QTRY_COMPARE(sessions.copyOrigin(), sourceId);
+            QVERIFY2(published(),
+                     "Windows clipboard did not receive the names and selection token");
             auto *system = QGuiApplication::clipboard();
             if (QGuiApplication::platformName() == "windows" && !system->ownsClipboard()) {
                 // The locked desktop cannot accept another system copy. Exercise
@@ -15528,6 +15542,8 @@ QtObject {
             }
             QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, center(copy));
             QTRY_COMPARE(sessions.copyOrigin(), sourceId);
+            QVERIFY2(published(),
+                     "Windows clipboard did not receive the names and selection token");
             auto *tab = findVisual(window->contentItem(), "archiveTab-1");
             QVERIFY(tab);
             QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, center(tab));
@@ -15561,6 +15577,8 @@ QtObject {
                 sessions.copyEntries(sourceId);
             }
             QTRY_COMPARE(sessions.copyOrigin(), sourceId);
+            QVERIFY2(published(),
+                     "Windows clipboard did not receive the names and selection token");
             from->selectOnlyRow(2);
             sessions.activateId(targetId);
             QTRY_VERIFY(targetPage->property("canPasteEntries").toBool());

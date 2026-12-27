@@ -268,7 +268,52 @@ def automatic_stage(name, cases, repetitions, output, tests, source, binary, con
     return json.loads((output / 'review.json').read_text(encoding='utf-8'))
 
 
-def execute(tests, output, source, binary):
+INPUT_CASES = {
+    'clipboard': ['copyBetweenReaders:' + row for row in ('clipboard', 'menu', 'large', 'clipboard-window', 'expired')],
+    'editor': ['entryEditorSavesReopensAndKeepsDirtyDraftDuringAssociatedOpen'],
+    'refresh': ['inlineContentPreviewUsesTheRealRuntimeAndClearsOnSelection'],
+    'preview': ['contentPreviewNativeLayoutAcceptance'],
+}
+
+
+def passed_input_cases(log, cases):
+    observed = re.findall(r'^PASS\s*:\s*BrowserTest::([^(]+)\(([^)]*)\)', log, re.M)
+    rows = [name + (':' + tag if tag else '') for name, tag in observed
+            if name not in ('initTestCase', 'cleanupTestCase')]
+    return (sorted(rows) == sorted(cases) and not re.search(r'FAIL!|QFATAL|SKIP|OleSetClipboard', log)
+            and f'Totals: {len(cases) + 2} passed, 0 failed, 0 skipped, 0 blacklisted' in log)
+
+
+def input_checks(tests, output, source, binary, report):
+    if not report['managed_display_receipt']:
+        raise Blocked('managed_display_required')
+    results = report['input_checks'] = {}
+    for group, cases in INPUT_CASES.items():
+        directory = output / group
+        directory.mkdir()
+        env = native_environment(directory)
+        env.update(QT_QUICK_BACKEND='software', XDZIP_REQUIRE_SYSTEM_CLIPBOARD='1')
+        if group == 'preview':
+            env['XDZIP_PREVIEW_LAYOUT_AUDIT'] = str(directory)
+        elif group == 'editor':
+            env['XDZIP_ENTRY_VIEWER_CAPTURE_DIR'] = str(directory)
+        elif group == 'clipboard':
+            env['XDZIP_COPY_AUDIT'] = str(directory)
+        log = directory / 'qt.log'
+        result, receipt = run_owned([str(tests), *cases, '-o', str(log) + ',txt'],
+                                    env, directory, tests, source, binary, timeout=240)
+        report['process_receipts'].append(dict(receipt, stage=group))
+        text = log.read_text(encoding='utf-8') if log.is_file() else ''
+        passed = not receipt['timed_out'] and result.returncode == 0 and passed_input_cases(text, cases)
+        results[group] = dict(cases=cases, passed=passed)
+        print(group, 'passed' if passed else 'failed', flush=True)
+        if not passed:
+            print('\n'.join(line for line in text.splitlines() if re.match(
+                r'^(FAIL!|SKIP|QFATAL|Totals:|\s+(Actual|Expected))', line))[:2000])
+    return all(row['passed'] for row in results.values())
+
+
+def execute(tests, output, source, binary, *, inputs=False):
     report = dict(schema_version=1, run_kind='hosted_ci_diagnostic', real_user_click=False,
                   started_by_real_foreground_mouse_click=False, fixed_reference_machine=False,
                   reference_performance_approved=False, physical_dual_monitor_tested=False,
@@ -285,19 +330,24 @@ def execute(tests, output, source, binary):
         display = display_state(source)
         report.update(display)
         report['desktop'] = desktop_diagnostics()
-        contract = menus.load_contract()
-        report['contract_sha256'] = digest(menus.CONTRACT_PATH)
-        report['pilot'] = automatic_stage('pilot', ['toolbar-more'], 1, output / 'pilot', tests, source, binary, contract, report['process_receipts'])
-        report['matrix'] = automatic_stage('matrix', contract['cases'], contract['repetitions'], output / 'matrix', tests, source, binary, contract, report['process_receipts'])
+        if inputs:
+            report['run_kind'] = 'hosted_native_input'
+            passed = input_checks(tests, output, source, binary, report)
+        else:
+            contract = menus.load_contract()
+            report['contract_sha256'] = digest(menus.CONTRACT_PATH)
+            report['pilot'] = automatic_stage('pilot', ['toolbar-more'], 1, output / 'pilot', tests, source, binary, contract, report['process_receipts'])
+            report['matrix'] = automatic_stage('matrix', contract['cases'], contract['repetitions'], output / 'matrix', tests, source, binary, contract, report['process_receipts'])
+            report['capture_complete'] = len([item for item in report['process_receipts'] if item['stage'] == 'matrix']) == len(contract['cases']) * contract['repetitions']
+            report['strict_menu_contract_passed'] = report['pilot']['status'] == 'passed' and report['matrix']['status'] == 'passed'
+            passed = report['strict_menu_contract_passed']
         report['source_after'] = source_snapshot(tests, source, binary)
         if display_state(source) != display:
             raise Blocked('display_mode_or_receipt_changed_during_run')
         if report['source_before'] != report['source_after']:
             raise Blocked('source_or_binary_changed_during_run')
-        report['capture_complete'] = len([item for item in report['process_receipts'] if item['stage'] == 'matrix']) == len(contract['cases']) * contract['repetitions']
-        report['strict_menu_contract_passed'] = report['pilot']['status'] == 'passed' and report['matrix']['status'] == 'passed'
-        report['status'] = 'diagnostic_passed' if report['strict_menu_contract_passed'] else 'diagnostic_failed'
-        code = 0 if report['strict_menu_contract_passed'] else 1
+        report['status'] = 'diagnostic_passed' if passed else 'diagnostic_failed'
+        code = 0 if passed else 1
     except Blocked as error:
         report.update(status='blocked', reason=str(error))
         code = 2
@@ -317,6 +367,7 @@ def main():
     parser.add_argument('--output', required=True, type=Path)
     parser.add_argument('--source', required=True)
     parser.add_argument('--binary-sha256', required=True)
+    parser.add_argument('--input-checks', action='store_true')
     args = parser.parse_args()
     tests, output = args.tests.resolve(), args.output.resolve()
     if (not tests.is_relative_to(ROOT / 'build') or not tests.is_file() or not output.is_relative_to(ROOT / 'build')
@@ -325,7 +376,7 @@ def main():
             or not re.fullmatch('[0-9a-f]{64}', args.binary_sha256)):
         parser.error('Use an owned test executable, fresh build output and exact source/binary hashes')
     output.mkdir(parents=True, exist_ok=True)
-    code, report = execute(tests, output, args.source, args.binary_sha256)
+    code, report = execute(tests, output, args.source, args.binary_sha256, inputs=args.input_checks)
     print(json.dumps({key: report.get(key) for key in ('status', 'reason', 'run_kind', 'real_user_click')}))
     raise SystemExit(code)
 

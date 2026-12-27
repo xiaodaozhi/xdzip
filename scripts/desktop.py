@@ -345,12 +345,19 @@ class Workflow:
         if self.system == 'macos':
             command += ['-DCMAKE_OSX_ARCHITECTURES='+macos_arch(), '-DCMAKE_OSX_DEPLOYMENT_TARGET=14.0',
                         '-DXDZIP_MACOS_HANDLER_RANK='+self.args.macos_handler_rank]
+        tests_only = self.args.stage == 'build-browser-tests'
+        targets = ['--target', 'xdzip-browser-tests'] if tests_only else []
         with utf8_console():
             check_dependencies(self.build)
             self.run(command)
             self.check_cached_sdk(configured=True)
-            self.run(['cmake', '--build', self.build, '--parallel', self.args.jobs])
+            self.run(['cmake', '--build', self.build, '--parallel', self.args.jobs, *targets])
             check_dependencies(self.build, require_compiled=True)
+        if tests_only:
+            if self.source() != before or self.sdk_identity() != sdk:
+                raise ValueError('Source or SDK changed during browser test build')
+            return {'source': before, 'qt_sdk': sdk, 'configuration': self.args.configuration,
+                    'tests': label(self.tests), 'tests_sha256': digest(self.tests)}
         identity = self.run([self.app, '--version'], capture=True).strip()
         if self.source() != before:
             raise ValueError('Source changed during build; rebuild before continuing')
@@ -671,7 +678,7 @@ class Workflow:
 
 def parser():
     value = argparse.ArgumentParser(description=__doc__)
-    value.add_argument('stage', choices=['doctor', 'prepare', 'build', 'test', 'package', 'verify'])
+    value.add_argument('stage', choices=['doctor', 'prepare', 'build', 'build-browser-tests', 'test', 'package', 'verify'])
     value.add_argument('--qt-prefix')
     value.add_argument('--qt-root', help='Qt install root, only used by prepare --install-qt')
     value.add_argument('--build-dir', default='build/desktop')
@@ -722,6 +729,7 @@ def main(argv=None):
         report_path.write_text(json.dumps(report, indent=2)+'\n', encoding='utf-8')
         try:
             result = {'prepare': workflow.prepare, 'build': workflow.build_product,
+                      'build-browser-tests': workflow.build_product,
                       'test': workflow.test, 'package': workflow.package, 'verify': workflow.verify}[args.stage]()
             report.update(result, status='passed')
         except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:

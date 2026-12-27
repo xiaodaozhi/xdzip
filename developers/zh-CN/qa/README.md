@@ -83,6 +83,8 @@ Windows 设置侧栏的原生悬停回归先确认目标字号与侧栏几何已
 
 桌面检查按实际改动和可用环境选择，不要求维护者为每次提交填写固定人工验收表。本机暂时无法提供无遮挡前台时，可手动调度 [Windows 原生视觉诊断](../../../.github/workflows/windows-native-visual.yml)，从一次性 hosted runner 收集菜单与自有窗口图像。方法和限制见 [CI 策略](../engineering/ci-policy.md)。它使用独立的自动化来源记录，保留原生捕获护栏；不得将无人值守结果填成真人点击，也不得将虚拟屏幕当成物理多显示器验收。
 
+锁屏时可运行 `gh workflow run windows-native-visual.yml --ref main -f input_checks=true`。此选项和 `focused_failures` 互斥，仅构建浏览器测试及其依赖。在托管 Windows 桌面逐组核对系统剪贴板、编辑器操作、预览刷新与中英文预览布局。每次复制必须获得 Windows 剪贴板所有权，且能读回名称和有效的选择标识。仅在当前实例中粘贴成功不能视为系统写入通过。下载对应提交的 `windows-native-input` 工件，核对 `input/review.json`、各组 Qt 日志、截图及显示设置恢复结果。
+
 `design/hifi/` 保存设计原稿，`design/assets/` 保存产品素材，`tests/fixtures/` 保存自有可再分发回归输入；它们是持久输入，与实际运行的截图或测量输出不同。内容边界和历史整理方法见[仓库内容管理](../engineering/repository-hygiene.md)。
 
 ## 操作弹窗的尺寸验收

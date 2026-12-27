@@ -4,6 +4,11 @@ name: Windows native visual diagnostic
 on:
   workflow_dispatch:
     inputs:
+      input_checks:
+        description: Test system clipboard, editor actions and preview hover only
+        type: boolean
+        required: false
+        default: false
       focused_failures:
         description: Diagnose gallery hover and mixed directory geometry only, not full visual acceptance
         type: boolean
@@ -17,17 +22,20 @@ concurrency:
 jobs:
   native-visual:
     runs-on: windows-2022
-    timeout-minutes: 35
+    timeout-minutes: 55
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Build and sample the owned native Windows client
         shell: pwsh
-        run: ./scripts/ci-windows-native-visual.ps1 -FocusedFailures:('${{ inputs.focused_failures }}' -eq 'true')
+        run: >-
+          ./scripts/ci-windows-native-visual.ps1
+          -InputChecks:('${{ inputs.input_checks }}' -eq 'true')
+          -FocusedFailures:('${{ inputs.focused_failures }}' -eq 'true')
       - name: Preserve diagnostic evidence even when desktop capture is blocked
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ${{ inputs.focused_failures && 'windows-native-failures' || 'windows-native-visual' }}-${{ github.sha }}
+          name: ${{ inputs.input_checks && 'windows-native-input' || inputs.focused_failures && 'windows-native-failures' || 'windows-native-visual' }}-${{ github.sha }}
           path: |
             build/windows-native-visual/
             !build/windows-native-visual/private-temp/**

@@ -31,6 +31,17 @@ def fake_mode(width, height, public_size=220, private=b''):
     return bytes(mode)[:public_size] + private
 
 
+class NativeInputTests(unittest.TestCase):
+    def test_requires_every_requested_case_and_real_clipboard_publication(self):
+        cases = driver.INPUT_CASES['clipboard']
+        log = ''.join('PASS   : BrowserTest::copyBetweenReaders(' + case.split(':')[1] + ')\n'
+                      for case in cases) + 'Totals: 7 passed, 0 failed, 0 skipped, 0 blacklisted'
+        self.assertTrue(driver.passed_input_cases(log, cases))
+        for fault in ('SKIP', 'FAIL!', 'OleSetClipboard', 'QFATAL'):
+            self.assertFalse(driver.passed_input_cases(log + fault, cases))
+        self.assertFalse(driver.passed_input_cases(log.replace('(menu)', '(large)'), cases))
+
+
 class FakeDisplay:
     def __init__(self):
         self.before, self.target = fake_mode(1024, 768), fake_mode(1920, 1080)

@@ -1,6 +1,8 @@
 # scripts/ci-windows-native-visual.ps1
 
-param([switch]$FocusedFailures)
+param([switch]$FocusedFailures, [switch]$InputChecks)
+
+if ($FocusedFailures -and $InputChecks) { throw 'Select only one diagnostic mode' }
 
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
@@ -60,7 +62,8 @@ $tools = Join-Path $env:RUNNER_TEMP 'xdzip-native-visual-tools'
 $shared = @('--qt-prefix', $qtPrefix, '--qt-root', $qtRoot,
     '--build-dir', 'build/native-visual-desktop', '--output-dir', 'build/windows-native-visual/build', '--tools-dir', $tools)
 Invoke-Checked python (@('scripts/desktop.py', 'prepare', '--install-qt', '--install-rust') + $shared)
-Invoke-Checked python (@('scripts/desktop.py', 'build') + $shared)
+$buildStage = if ($InputChecks) { 'build-browser-tests' } else { 'build' }
+Invoke-Checked python (@('scripts/desktop.py', $buildStage) + $shared)
 $env:PATH = "$qtPrefix/bin$([IO.Path]::PathSeparator)$env:PATH"
 $tests = 'build/native-visual-desktop/apps/desktop/xdzip-browser-tests.exe'
 $binaryHash = (Get-FileHash -LiteralPath $tests -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -79,12 +82,16 @@ $menuExit = $null
 $visualExit = $null
 $layoutExit = $null
 $focusedExit = $null
+$inputExit = $null
 try {
     & python 'scripts/windows_native_ci_display.py' '--prepare' '--output' $displayDirectory '--source' $revision
     $prepareExit = $LASTEXITCODE
     if ($prepareExit -eq 0) {
         $env:XDZIP_NATIVE_CI_DISPLAY_RECEIPT = $displayReceipt
-        if ($FocusedFailures) {
+        if ($InputChecks) {
+            & python 'scripts/check-windows-native-ci.py' @common '--input-checks' '--output' 'build/windows-native-visual/input'
+            $inputExit = $LASTEXITCODE
+        } elseif ($FocusedFailures) {
             & python 'scripts/check-windows-native-failures-ci.py' @common '--output' 'build/windows-native-visual/failure-diagnosis'
             $focusedExit = $LASTEXITCODE
         } else {
@@ -119,8 +126,9 @@ $unchanged = $revision -eq (& git rev-parse HEAD).Trim() -and !(& git status --p
     visual_exit_code = $visualExit
     layout_exit_code = $layoutExit
     focused_failure_exit_code = $focusedExit
-    scope = $(if ($FocusedFailures) { 'focused_failure_diagnosis' } else { 'full_hosted_visual_diagnostic' })
-    full_visual_matrix_requested = !$FocusedFailures
+    input_exit_code = $inputExit
+    scope = $(if ($InputChecks) { 'native_input' } elseif ($FocusedFailures) { 'focused_failure_diagnosis' } else { 'full_hosted_visual_diagnostic' })
+    full_visual_matrix_requested = !$FocusedFailures -and !$InputChecks
     source_and_binary_unchanged = $unchanged
     real_user_click = $false
     fixed_reference_performance_acceptance = $false
@@ -128,7 +136,7 @@ $unchanged = $revision -eq (& git rev-parse HEAD).Trim() -and !(& git status --p
     windows_11_decoration_acceptance = $false
     release_authorized = $false
 } | ConvertTo-Json -Depth 4 | Set-Content (Join-Path $output 'workflow-result.json') -Encoding utf8
-$casesFailed = if ($FocusedFailures) { $focusedExit -ne 0 } else { $menuExit -ne 0 -or $visualExit -ne 0 -or $layoutExit -ne 0 }
+$casesFailed = if ($InputChecks) { $inputExit -ne 0 } elseif ($FocusedFailures) { $focusedExit -ne 0 } else { $menuExit -ne 0 -or $visualExit -ne 0 -or $layoutExit -ne 0 }
 if ($prepareExit -ne 0 -or $restoreExit -ne 0 -or $casesFailed -or !$unchanged) {
     throw 'Native CI diagnostic did not pass; inspect the preserved reports and logs'
 }
