@@ -589,6 +589,21 @@ OperationWindow {
                                     source: AppSettings.customThumbnail
                                     Accessible.ignored: true
                                 }
+                                Rectangle {
+                                    anchors.centerIn: parent
+                                    visible: wallpaperChoice.modelData === "none"
+                                    width: Theme.settingsWallpaperCheckSize
+                                    height: width
+                                    radius: width / 2
+                                    border.width: 2
+                                    border.color: Theme.textSecondary
+                                    gradient: Gradient {
+                                        orientation: Gradient.Horizontal
+                                        GradientStop { position: 0.5; color: Theme.textSecondary }
+                                        GradientStop { position: 0.501; color: Theme.surface }
+                                    }
+                                    Accessible.ignored: true
+                                }
                                 Text {
                                     anchors.centerIn: parent
                                     visible: wallpaperChoice.browse
