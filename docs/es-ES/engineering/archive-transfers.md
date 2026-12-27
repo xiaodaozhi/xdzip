@@ -6,7 +6,7 @@
 
 ## Copiar archivos y carpetas entre archivos comprimidos
 
-El portapapeles solo contiene nombres y un identificador temporal. Vuelve a copiar si cambia la sesión, la selección o el origen. El destino debe ser editable y distinto del origen y de sus contenedores. Se admiten archivos normales y carpetas, con rutas relativas y carpetas vacías. Tras la lectura protegida, el destino se reescribe en un área privada, se relee y se compara antes de sustituirlo por completo. Si se cancela antes de guardar o falla la verificación, se conserva el destino.
+El portapapeles solo contiene nombres y un identificador temporal. Vuelve a copiar si cambia la sesión, la selección o el origen. El destino debe ser editable y distinto del origen y de sus contenedores. Se admiten archivos normales y carpetas, con rutas relativas y carpetas vacías. Tras la lectura protegida, el destino se reescribe en un área privada, se relee y se compara antes de sustituirlo por completo. Si se cancela antes de guardar o falla la verificación, se conserva el destino. Si Windows impide escribir en el portapapeles y se puede comprobar que su contador no ha cambiado, XDZip conserva la selección solo en la instancia actual. Puede pegarla en otras pestañas o ventanas de esa instancia hasta que cambie el portapapeles o el origen deje de ser válido.
 
 ## Arrastre al exterior
 

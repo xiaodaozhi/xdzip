@@ -6,7 +6,7 @@
 
 ## Copier des fichiers et dossiers entre archives
 
-Le presse-papiers ne contient que les noms et un identifiant temporaire. Recommencez si la session, la sélection ou le fichier change. La cible doit être modifiable et distincte de la source et des archives qui la contiennent. Seuls les fichiers ordinaires et dossiers sont copiés, avec les chemins relatifs et dossiers vides. Après lecture protégée, la cible est réécrite en zone privée, relue et comparée avant remplacement intégral. Une annulation avant validation ou un échec de vérification préserve la cible.
+Le presse-papiers ne contient que les noms et un identifiant temporaire. Recommencez si la session, la sélection ou le fichier change. La cible doit être modifiable et distincte de la source et des archives qui la contiennent. Seuls les fichiers ordinaires et dossiers sont copiés, avec les chemins relatifs et dossiers vides. Après lecture protégée, la cible est réécrite en zone privée, relue et comparée avant remplacement intégral. Une annulation avant validation ou un échec de vérification préserve la cible. Si Windows refuse l’écriture dans le presse-papiers et que son compteur est lisible et inchangé, XDZip conserve la sélection dans la seule instance en cours. Vous pouvez la coller dans un autre onglet ou une autre fenêtre de cette instance tant que le presse-papiers ne change pas et que la source reste valide.
 
 ## Glissement vers l’extérieur
 

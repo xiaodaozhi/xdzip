@@ -8,7 +8,7 @@ Context-menu “Open” acts on the right-clicked entry without changing multipl
 
 ## Copy files and folders between archives
 
-The clipboard carries only names and a temporary identifier. Copy again if the session, selection or source identity expires. The destination must be editable and distinct from the source and its enclosing archives. Only ordinary files and folders are accepted, preserving relative paths and empty folders. Reads use the protected extraction path. The destination is rewritten in private staging and replaced as a whole after readback and comparison. Cancellation before commit or failed verification leaves the original destination intact.
+The clipboard carries only names and a temporary identifier. Copy again if the session, selection or source identity expires. The destination must be editable and distinct from the source and its enclosing archives. Only ordinary files and folders are accepted, preserving relative paths and empty folders. Reads use the protected extraction path. The destination is rewritten in private staging and replaced as a whole after readback and comparison. Cancellation before commit or failed verification leaves the original destination intact. If Windows refuses a clipboard write and its change counter is available and unchanged, XDZip keeps the selection within the same running instance. You can still paste into another tab or window of that instance. A clipboard change or an expired source invalidates the selection.
 
 ## External drag-out
 

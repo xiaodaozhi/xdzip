@@ -119,6 +119,9 @@ class ApplicationSessions final : public QObject {
         bool retiring = false;
     };
     Session *copySession(const QString &id) const;
+    bool clipboardMatchesCopy() const;
+    void clearCopy();
+    quint32 m_localCopySequence = 0;
     QString m_copyOrigin;
     QByteArray m_copyToken;
     QVariantMap m_copySelection;

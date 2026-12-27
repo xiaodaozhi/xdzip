@@ -6,7 +6,7 @@
 
 ## Copiar arquivos e pastas entre arquivos compactados
 
-A área de transferência contém apenas nomes e um identificador temporário. Copie novamente se a sessão, a seleção ou a origem mudar. O destino deve ser editável e diferente da origem e dos arquivos que a contêm. Apenas pastas e arquivos comuns são aceitos, mantendo caminhos relativos e pastas vazias. Após a leitura protegida, o destino é regravado em área privada, relido e comparado antes da substituição integral. Cancelar antes de salvar ou falhar na verificação preserva o destino.
+A área de transferência contém apenas nomes e um identificador temporário. Copie novamente se a sessão, a seleção ou a origem mudar. O destino deve ser editável e diferente da origem e dos arquivos que a contêm. Apenas pastas e arquivos comuns são aceitos, mantendo caminhos relativos e pastas vazias. Após a leitura protegida, o destino é regravado em área privada, relido e comparado antes da substituição integral. Cancelar antes de salvar ou falhar na verificação preserva o destino. Se o Windows negar a gravação na área de transferência e for possível confirmar que o contador de alterações não mudou, o XDZip mantém a seleção apenas na instância atual. Você pode colar em outras abas ou janelas da mesma instância até que a área de transferência mude ou a origem perca a validade.
 
 ## Arraste para fora
 

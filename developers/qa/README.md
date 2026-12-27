@@ -68,6 +68,8 @@ On Windows, after building Qt browser tests, optionally run `scripts/check-windo
 
 The native Windows settings-sidebar hover regression first confirms the target font size and sidebar geometry are in effect and waits for pending Qt layout polish, then checks whether its test window receives the target position. If obscured, it temporarily raises only its own window to topmost, without operating other applications. It still verifies actual system pointer position, window hit, and hover states on entry, switching and exit. Topmost is test setup and does not change product window policy. An owned obstruction window separately verifies the fallback. On failure, `XDZIP_SETTINGS_HOVER_FAILURE_AUDIT` can retain screenshots and diagnostics of the test window itself.
 
+Editor actions and preview refresh also require a verified system pointer hit before checking background color and opacity. If a locked or obscured desktop prevents the hit, retain the failure and retry when the desktop is available. Report system clipboard publication, in-process copy and offscreen interaction separately.
+
 ## Status and evidence locations
 
 For CLI updates, verify both download destinations and managed installation using an owned fixture. Confirm that archive decoding uses a source checked against the signed digest. Cover setup resume and removal of a matching partial registration. Test that canceling a desktop update check releases its CLI request. Record Windows EFS admission and macOS Finder directory opening on their respective platforms.

@@ -22,6 +22,9 @@
 #include <algorithm>
 #include <limits>
 #include <utility>
+#ifdef Q_OS_WIN
+#include <qt_windows.h>
+#endif
 #ifdef Q_OS_MACOS
 void integrateMacTitlebar(QQuickWindow *window);
 #endif
@@ -75,15 +78,8 @@ ApplicationSessions::ApplicationSessions(QQmlEngine *engine, UiPreferences *sett
     : QObject(parent), m_engine(engine), m_settings(settings) {
     QQmlEngine::setObjectOwnership(this, QQmlEngine::CppOwnership);
     connect(QGuiApplication::clipboard(), &QClipboard::dataChanged, this, [this] {
-        if (m_copyToken.isEmpty())
-            return;
-        const auto *data = QGuiApplication::clipboard()->mimeData();
-        if (!data || data->data(copyMime) != m_copyToken) {
-            m_copyToken.clear();
-            m_copyOrigin.clear();
-            m_copySelection.clear();
-            emit sessionsChanged();
-        }
+        if (!m_copyToken.isEmpty() && (m_localCopySequence || !clipboardMatchesCopy()))
+            clearCopy();
     });
 }
 ApplicationSessions::~ApplicationSessions() {
@@ -831,6 +827,22 @@ bool ApplicationSessions::canPaste(BrowserController *target) const {
     return source && target && source->controller != target && target->canUpdateArchive() &&
            !target->busy();
 }
+void ApplicationSessions::clearCopy() {
+    m_copyToken.clear();
+    m_copyOrigin.clear();
+    m_copySelection.clear();
+    m_localCopySequence = 0;
+    emit sessionsChanged();
+}
+bool ApplicationSessions::clipboardMatchesCopy() const {
+#ifdef Q_OS_WIN
+    // A local copy expires even if the clipboard notification is still queued.
+    if (m_localCopySequence)
+        return m_localCopySequence == GetClipboardSequenceNumber();
+#endif
+    const auto *data = QGuiApplication::clipboard()->mimeData();
+    return data && !m_copyToken.isEmpty() && data->data(copyMime) == m_copyToken;
+}
 void ApplicationSessions::copyEntries(const QString &id) {
     const auto *s = copySession(id);
     if (!s)
@@ -846,7 +858,24 @@ void ApplicationSessions::copyEntries(const QString &id) {
     // credentials cannot be reconstructed from a foreign MIME payload.
     const auto token = QUuid::createUuid().toByteArray();
     data->setData(copyMime, token);
-    QGuiApplication::clipboard()->setMimeData(data);
+    auto *clipboard = QGuiApplication::clipboard();
+#ifdef Q_OS_WIN
+    const bool windows = QGuiApplication::platformName() == QStringLiteral("windows");
+    const auto before = windows ? GetClipboardSequenceNumber() : 0;
+#endif
+    clipboard->setMimeData(data);
+    m_localCopySequence = 0;
+#ifdef Q_OS_WIN
+    // Qt's setter has no return value. If OLE refused publication, keep the
+    // frozen selection inside this instance only while the clipboard is unchanged.
+    if (windows && !clipboard->ownsClipboard()) {
+        if (!before || before != GetClipboardSequenceNumber()) {
+            clearCopy();
+            return;
+        }
+        m_localCopySequence = before;
+    }
+#endif
     m_copyOrigin = id;
     m_copyToken = token;
     m_copySelection = selection;
@@ -855,9 +884,12 @@ void ApplicationSessions::copyEntries(const QString &id) {
 bool ApplicationSessions::pasteEntries(const QString &id, const QString &directory) {
     auto *target = copySession(id);
     const auto *source = copySession(copyOrigin());
-    const auto *data = QGuiApplication::clipboard()->mimeData();
-    if (!target || !source || !data || data->data(copyMime) != m_copyToken)
+    if (!target || !source)
         return false;
+    if (!clipboardMatchesCopy()) {
+        clearCopy();
+        return false;
+    }
     return target->controller->offerCopy(source->controller, m_copySelection, directory);
 }
 QVariantMap ApplicationSessions::copyTargetAt(const QString &id, const QPointF &global) const {

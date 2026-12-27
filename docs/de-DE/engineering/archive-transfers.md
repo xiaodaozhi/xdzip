@@ -6,7 +6,7 @@
 
 ## Dateien und Ordner zwischen Archiven kopieren
 
-Die Zwischenablage enthält nur Namen und eine temporäre Kennung. Kopieren Sie bei ungültiger Sitzung, Auswahl oder Datei erneut. Das Ziel muss bearbeitbar und von Quelle und übergeordneten Archiven verschieden sein. Reguläre Dateien und Ordner behalten relative Pfade und leere Ordner. Nach geschütztem Lesen wird das Ziel in einem privaten Bereich neu geschrieben, zurückgelesen, verglichen und vollständig ersetzt. Bei vorherigem Abbruch oder Prüffehlern bleibt es unverändert.
+Die Zwischenablage enthält nur Namen und eine temporäre Kennung. Kopieren Sie bei ungültiger Sitzung, Auswahl oder Datei erneut. Das Ziel muss bearbeitbar und von Quelle und übergeordneten Archiven verschieden sein. Reguläre Dateien und Ordner behalten relative Pfade und leere Ordner. Nach geschütztem Lesen wird das Ziel in einem privaten Bereich neu geschrieben, zurückgelesen, verglichen und vollständig ersetzt. Bei vorherigem Abbruch oder Prüffehlern bleibt es unverändert. Verweigert Windows das Schreiben in die Zwischenablage und ist deren Änderungszähler lesbar und unverändert, bleibt die Auswahl in der laufenden XDZip-Instanz verfügbar. Sie können sie in andere Tabs oder Fenster dieser Instanz einfügen. Bei einer Änderung der Zwischenablage oder einer ungültigen Quelle verfällt die Auswahl.
 
 ## Herausziehen
 

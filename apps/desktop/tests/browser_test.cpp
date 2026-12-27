@@ -539,6 +539,27 @@ static bool promoteObscuredHoverTarget(QQuickWindow *window, QQuickItem *item) {
     return false;
 }
 
+// Distinguish an obscured desktop from a control that received the pointer but
+// failed to paint. Never synthesize a successful hover or skip the paint checks.
+static bool hoverTestItem(QQuickWindow *window, QQuickItem *item) {
+    if (promoteObscuredHoverTarget(window, item) && !QTest::qWaitForWindowExposed(window))
+        return false;
+    const auto center = item->mapToScene(QPointF(item->width() / 2, item->height() / 2)).toPoint();
+    moveTestPointer(window, center);
+    if (!nativeSystemPointer())
+        return true;
+    return QTest::qWaitFor(
+        [&] {
+            const auto actual = QCursor::pos();
+            const auto delta = window->mapToGlobal(center) - actual;
+            return qAbs(delta.x()) <= 1 && qAbs(delta.y()) <= 1 &&
+                   QGuiApplication::topLevelAt(actual) == window;
+        },
+        2000);
+}
+static constexpr auto hoverTargetUnavailable =
+    "Native pointer did not reach the test window. Check the desktop lock and window occlusion.";
+
 static QJsonObject failureItemGeometry(QQuickItem *item) {
     if (!item)
         return {};
@@ -1370,7 +1391,6 @@ class BrowserTest : public BrowserRequestTests {
         QTRY_COMPARE(gutter->width(), 42.);
         document->setDirty(true);
         {
-            promoteObscuredHoverTarget(viewer, saveAction);
             QVERIFY(QTest::qWaitForWindowExposed(viewer));
             const auto cursor = QCursor::pos();
             const auto restoreCursor = qScopeGuard([&] {
@@ -1379,9 +1399,7 @@ class BrowserTest : public BrowserRequestTests {
             });
             for (auto *action : {exportAction, moreAction, saveAction}) {
                 QVERIFY(action->isEnabled());
-                const auto center =
-                    action->mapToScene(QPointF(action->width() / 2, action->height() / 2));
-                moveTestPointer(viewer, center.toPoint());
+                QVERIFY2(hoverTestItem(viewer, action), hoverTargetUnavailable);
                 QTRY_COMPARE(actionColor(action),
                              appearance->property("hoverColor").value<QColor>());
             }
@@ -2438,8 +2456,7 @@ class BrowserTest : public BrowserRequestTests {
         QVERIFY(QQuickTest::qWaitForPolish(window, 3000));
         moveTestPointer(window, QPoint(20, window->height() - 12));
         QTRY_COMPARE(action->opacity(), 0.);
-        moveTestPointer(window,
-                        card->mapToScene(QPointF(card->width() / 2, card->height() / 2)).toPoint());
+        QVERIFY2(hoverTestItem(window, card), hoverTargetUnavailable);
         QTRY_COMPARE(action->opacity(), 1.);
         QSignalSpy clicked(action, SIGNAL(clicked()));
         const auto center =
@@ -2774,6 +2791,8 @@ class BrowserTest : public BrowserRequestTests {
         const auto directory = qEnvironmentVariable("XDZIP_PREVIEW_LAYOUT_AUDIT");
         if (!nativeSystemPointer() || directory.isEmpty())
             QSKIP("Opt-in native content preview layout evidence");
+        const auto cursor = QCursor::pos();
+        const auto restoreCursor = qScopeGuard([&] { QCursor::setPos(cursor); });
         QVERIFY(QDir().mkpath(directory));
         const auto restoreLanguage = qScopeGuard([] { initializeUiText("zh-CN"); });
         QTemporaryDir fixture;
@@ -2848,9 +2867,7 @@ class BrowserTest : public BrowserRequestTests {
                         auto *action = findVisual(page, "contentPreviewRefresh");
                         QVERIFY(card && action);
                         QVERIFY(QQuickTest::qWaitForPolish(window, 3000));
-                        moveTestPointer(
-                            window, card->mapToScene(QPointF(card->width() / 2, card->height() / 2))
-                                        .toPoint());
+                        QVERIFY2(hoverTestItem(window, card), hoverTargetUnavailable);
                         QTRY_COMPARE(action->opacity(), 1.);
                         const auto position = action->mapToItem(card, QPointF());
                         QCOMPARE(action->size(), QSizeF(28, 28));
@@ -15401,6 +15418,8 @@ QtObject {
     }
     void copyBetweenReaders_data() {
         QTest::addColumn<QString>("mode");
+        QTest::newRow("expired") << QStringLiteral("expired");
+        QTest::newRow("clipboard-window") << QStringLiteral("clipboard-window");
         QTest::newRow("clipboard") << QStringLiteral("clipboard");
         QTest::newRow("menu") << QStringLiteral("menu");
         QTest::newRow("large") << QStringLiteral("large");
@@ -15409,9 +15428,9 @@ QtObject {
     }
     void copyBetweenReaders() {
         QFETCH(QString, mode);
-        const bool separate = mode == "window";
+        const bool separate = mode == "window" || mode == "clipboard-window";
         const bool large = mode == "large";
-        const bool clipboard = mode == "clipboard" || large;
+        const bool clipboard = mode == "clipboard" || mode == "clipboard-window" || large;
         const auto restore = qScopeGuard([] { initializeUiText("zh-CN"); });
         const QString language = large ? "en-US" : "zh-CN";
         QVERIFY(initializeUiText(language));
@@ -15475,6 +15494,23 @@ QtObject {
         const auto center = [](QQuickItem *item) {
             return item->mapToScene(QPointF(item->width() / 2, item->height() / 2)).toPoint();
         };
+        if (mode == "expired") {
+            sessions.copyEntries(sourceId);
+            QTRY_COMPARE(sessions.copyOrigin(), sourceId);
+            auto *system = QGuiApplication::clipboard();
+            if (QGuiApplication::platformName() == "windows" && !system->ownsClipboard()) {
+                // The locked desktop cannot accept another system copy. Exercise
+                // the same change notification that expires the local selection.
+                QVERIFY(QMetaObject::invokeMethod(system, "dataChanged"));
+            } else {
+                system->setText(QStringLiteral("unrelated text"));
+            }
+            QTRY_VERIFY(sessions.copyOrigin().isEmpty());
+            QVERIFY(!sessions.pasteEntries(targetId, {}));
+            QVERIFY(!dialog->isVisible());
+            QCOMPARE(bytes(output), prior);
+            return;
+        }
         if (mode == "menu") {
             QVERIFY(QTest::qWaitForWindowExposed(window));
             QQuickItem *entry = nullptr;
@@ -15512,7 +15548,8 @@ QtObject {
             }
             QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, center(paste));
         } else if (clipboard) {
-            const bool keyboard = QGuiApplication::platformName() == "windows" && !large;
+            const bool keyboard =
+                QGuiApplication::platformName() == "windows" && !large && !separate;
             if (keyboard) {
                 window->requestActivate();
                 QVERIFY(QTest::qWaitForWindowActive(window));
