@@ -111,6 +111,7 @@ ApplicationWindow {
             ResizeHandle { x: parent.width - width; y: parent.height - height; width: parent.edge; height: parent.edge; edges: Qt.BottomEdge | Qt.RightEdge; cursorShape: Qt.SizeFDiagCursor }
         }
     }
+    WallpaperRenderer { host: root }
     WallpaperView {
         id: windowWallpaper
         objectName: "mainWallpaperProjection"

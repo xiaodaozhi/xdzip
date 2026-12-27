@@ -8,7 +8,9 @@ Open **Settings** from the application menu or toolbar. Choose the language, the
 
 In **Settings / Appearance / Accent color**, choose Default Blue, Teal, Pine Green, Violet, Graphite, Orange, Red, or Golden Yellow. XDZip applies your choice to open windows and remembers it the next time you start the app. A preset adapts to the active light or dark appearance.
 
-Under **Settings / Appearance / Main window background**, choose a PNG, JPEG, WebP, or BMP image. XDZip keeps a local copy and applies it to every main window. Choose Fill or Fit, and adjust image visibility in the archive view. The start page shows the image at full strength. Use **Remove** to return to the theme background.
+Choose one of four built-in landscapes for all main windows. Switching to a landscape or **Theme color** keeps your saved image. Select **Custom** to use it again. **Remove** deletes the local copy.
+
+Under **Settings / Appearance / Main window background**, choose a PNG, JPEG, WebP, or BMP image. XDZip keeps a local copy and applies it to every main window. Choose Fill or Fit, and adjust image visibility in the archive view. The start page shows the image at full strength.
 
 Change file associations through the operating system. Configure context-menu actions separately. On macOS, Finder extension enablement is managed by the system, with Finder Services available where registered. [File-manager actions](../engineering/shell-actions.md)
 

@@ -55,11 +55,16 @@ bool validCreationPreset(const QJsonObject &p) {
            rules.isString() && rules.toString().toUtf8().size() <= 4096;
 }
 
+bool isLandscape(const QString &source) {
+    return source == "builtin:mountains" || source == "builtin:jade" || source == "builtin:ember" ||
+           source == "builtin:luna";
+}
+
 QString wallpaperPath() {
     return QFileInfo(uiSettingsPath()).dir().filePath(QStringLiteral("wallpaper.png"));
 }
 
-QImage readWallpaper(const QString &path, bool managed) {
+QImage readWallpaper(const QString &path, bool managed, int limit = wallpaperMaximumSide) {
     const QFileInfo info(path);
     if (!info.isFile() || (managed && info.isSymLink()) || info.size() > wallpaperByteLimit)
         return {};
@@ -82,9 +87,8 @@ QImage readWallpaper(const QString &path, bool managed) {
         size.width() > 8192 || size.height() > 8192)
         return {};
     reader.setAutoTransform(true);
-    if (std::max(size.width(), size.height()) > wallpaperMaximumSide)
-        reader.setScaledSize(
-            size.scaled(wallpaperMaximumSide, wallpaperMaximumSide, Qt::KeepAspectRatio));
+    if (std::max(size.width(), size.height()) > limit)
+        reader.setScaledSize(size.scaled(limit, limit, Qt::KeepAspectRatio));
     auto image = reader.read();
     if (image.colorSpace().isValid() && image.colorSpace() != QColorSpace::SRgb)
         image.convertToColorSpace(QColorSpace::SRgb);
@@ -164,8 +168,17 @@ UiPreferences::UiPreferences(QObject *parent)
         const int visibility = settings.value("appearance/wallpaperVisibility", 35).toInt();
         if (visibility >= 10 && visibility <= 35)
             m_wallpaperVisibility = visibility;
-        m_wallpaper = readWallpaper(wallpaperPath(), true);
-        m_wallpaperName = m_wallpaper.text(QLatin1String(wallpaperNameKey));
+        // Before the source selector, the presence of wallpaper.png meant "custom".
+        const auto source = settings.value("appearance/wallpaperSource", "custom").toString();
+        if (isLandscape(source))
+            m_wallpaperSource = source;
+        if (source == "custom") {
+            const auto image = readWallpaper(wallpaperPath(), true);
+            if (!image.isNull())
+                activateWallpaper(source, image);
+        } else {
+            m_customThumbnail = readWallpaper(wallpaperPath(), true, 320);
+        }
         const auto density = settings.value("appearance/density", "standard").toString();
         m_savedDensity = m_density = density == "compact" ? density : QStringLiteral("standard");
         m_openMode =
@@ -316,6 +329,107 @@ bool UiPreferences::applyAccentPreset(const QString &preset) {
     return true;
 }
 
+void UiPreferences::releaseWallpaperRender() {
+    disconnect(m_renderCleanup);
+    m_renderHost.clear();
+    m_renderWidth = 0;
+}
+
+bool UiPreferences::beginWallpaperRender(QObject *host, int width) {
+    if (!host || !isLandscape(m_wallpaperSource) || m_renderHost || width <= m_cachedWidth ||
+        width > 4096)
+        return false;
+    // Only one visible window draws. A closing window hands the job to another.
+    m_renderHost = host;
+    m_renderWidth = width;
+    m_renderCleanup = connect(host, &QObject::destroyed, this, [this] {
+        releaseWallpaperRender();
+        emit wallpaperRenderRequested();
+    });
+    return true;
+}
+
+void UiPreferences::cancelWallpaperRender(QObject *host) {
+    if (host && host == m_renderHost) {
+        releaseWallpaperRender();
+        emit wallpaperRenderRequested();
+    }
+}
+
+void UiPreferences::failWallpaperRender(QObject *host) {
+    finishWallpaperRender(host, {});
+}
+
+void UiPreferences::finishWallpaperRender(QObject *host, const QImage &image) {
+    if (!host || host != m_renderHost)
+        return;
+    const int width = m_renderWidth;
+    releaseWallpaperRender();
+    if (image.isNull()) {
+        m_error = qtTrId("wallpaper.renderError");
+        emit errorChanged();
+        return;
+    }
+    if (m_error == qtTrId("wallpaper.renderError")) {
+        m_error.clear();
+        emit errorChanged();
+    }
+    m_wallpaper = image;
+    m_wallpaper.setDevicePixelRatio(1);
+    m_cachedWidth = width;
+    m_landscapes.insert(m_wallpaperSource, new Landscape{m_wallpaper, width},
+                        m_wallpaper.sizeInBytes());
+    emit wallpaperChanged();
+}
+
+bool UiPreferences::storeWallpaperSource(const QString &source) {
+    return writeProfile(
+        [&](QSettings &settings) { settings.setValue("appearance/wallpaperSource", source); });
+}
+
+void UiPreferences::activateWallpaper(const QString &source, const QImage &image) {
+    releaseWallpaperRender();
+    m_cachedWidth = 0;
+    m_wallpaperSource = source;
+    // Keep the previous projection until the new landscape is ready. Otherwise
+    // every glass panel flashes back to the plain theme between selections.
+    if (!isLandscape(source)) {
+        m_wallpaper = image;
+        m_landscapes.clear();
+    } else if (const auto *cached = m_landscapes.object(source)) {
+        m_wallpaper = cached->image;
+        m_cachedWidth = cached->targetWidth;
+    }
+    m_wallpaperName = image.text(QLatin1String(wallpaperNameKey));
+    if (source == "custom")
+        m_customThumbnail = image.scaled(320, 180, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+    m_error.clear();
+    emit wallpaperChanged();
+    emit errorChanged();
+}
+
+bool UiPreferences::selectWallpaper(const QString &source) {
+    if (source == m_wallpaperSource) {
+        emit wallpaperRenderRequested();
+        return true;
+    }
+    QImage image;
+    if (source == "custom") {
+        image = readWallpaper(wallpaperPath(), true);
+        if (image.isNull()) {
+            m_error = qtTrId("wallpaper.readError");
+            emit errorChanged();
+            return false;
+        }
+    } else if (source != "none" && !isLandscape(source)) {
+        return false;
+    }
+    if (!storeWallpaperSource(source))
+        return false;
+    activateWallpaper(source, image);
+    return true;
+}
+
 bool UiPreferences::applyWallpaper(const QString &localPath) {
     auto image = readWallpaper(localPath, false);
     if (image.isNull()) {
@@ -336,35 +450,49 @@ bool UiPreferences::applyWallpaper(const QString &localPath) {
     const auto path = wallpaperPath();
     QLockFile lock(path + QStringLiteral(".lock"));
     if (!writer.write(image) || !QDir().mkpath(QFileInfo(path).absolutePath()) ||
-        !lock.tryLock(0) || !atomicWrite(path, bytes)) {
+        !lock.tryLock(0) || QFileInfo(path).isSymLink()) {
+        m_error = qtTrId("ui.c43b29d7cbdf");
+        emit errorChanged();
+        return false;
+    }
+    // Never replace a retained picture if the profile is locked. A missing
+    // custom file on an interrupted first import falls back to the theme.
+    const bool switching = m_wallpaperSource != "custom";
+    if (switching && !storeWallpaperSource("custom"))
+        return false;
+    if (!atomicWrite(path, bytes)) {
+        if (switching)
+            storeWallpaperSource(m_wallpaperSource);
         m_error = qtTrId("ui.c43b29d7cbdf");
         emit errorChanged();
         return false;
     }
     lock.unlock();
-    m_wallpaper = std::move(image);
-    m_wallpaperName = name;
-    m_error.clear();
-    emit wallpaperChanged();
-    emit errorChanged();
+    activateWallpaper("custom", image);
     return true;
 }
 
 bool UiPreferences::removeWallpaper() {
+    if (m_wallpaperSource != "custom")
+        return false;
     const auto path = wallpaperPath();
     QLockFile lock(path + QStringLiteral(".lock"));
-    if (QFileInfo(path).dir().exists() && (!lock.tryLock(0) || QFileInfo(path).isSymLink() ||
-                                           (QFile::exists(path) && !QFile::remove(path)))) {
+    if (!lock.tryLock(0) || QFileInfo(path).isSymLink()) {
+        m_error = qtTrId("ui.c43b29d7cbdf");
+        emit errorChanged();
+        return false;
+    }
+    if (!storeWallpaperSource("none"))
+        return false;
+    if (QFile::exists(path) && !QFile::remove(path)) {
+        storeWallpaperSource(m_wallpaperSource);
         m_error = qtTrId("ui.c43b29d7cbdf");
         emit errorChanged();
         return false;
     }
     lock.unlock();
-    m_wallpaper = {};
-    m_wallpaperName.clear();
-    m_error.clear();
-    emit wallpaperChanged();
-    emit errorChanged();
+    m_customThumbnail = {};
+    activateWallpaper("none", {});
     return true;
 }
 

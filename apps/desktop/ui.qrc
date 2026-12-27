@@ -111,6 +111,9 @@
     <file>ui/BrandWordmark.qml</file>
     <file>ui/BrowserLayout.qml</file>
     <file>ui/SettingsWindow.qml</file>
+    <file>ui/Landscape.qml</file>
+    <file>ui/Landscapes.js</file>
+    <file>ui/WallpaperRenderer.qml</file>
     <file>ui/SettingsToggle.qml</file>
     <file>ui/SettingsSelectRow.qml</file>
     <file>ui/RestartWindow.qml</file>

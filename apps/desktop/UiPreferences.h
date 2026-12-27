@@ -1,6 +1,8 @@
 #pragma once
+#include <QCache>
 #include <QImage>
 #include <QObject>
+#include <QPointer>
 #include <QStringList>
 #include <QVariantList>
 #include <QtQml/qqmlregistration.h>
@@ -20,6 +22,9 @@ class UiPreferences : public QObject {
     Q_PROPERTY(QImage wallpaper READ wallpaper NOTIFY wallpaperChanged)
     Q_PROPERTY(bool hasWallpaper READ hasWallpaper NOTIFY wallpaperChanged)
     Q_PROPERTY(QString wallpaperName READ wallpaperName NOTIFY wallpaperChanged)
+    Q_PROPERTY(QString wallpaperSource READ wallpaperSource NOTIFY wallpaperChanged)
+    Q_PROPERTY(QImage customThumbnail READ customThumbnail NOTIFY wallpaperChanged)
+    Q_PROPERTY(bool hasCustomWallpaper READ hasCustomWallpaper NOTIFY wallpaperChanged)
     Q_PROPERTY(bool wallpaperFit READ wallpaperFit NOTIFY wallpaperOptionsChanged)
     Q_PROPERTY(int wallpaperVisibility READ wallpaperVisibility NOTIFY wallpaperOptionsChanged)
     Q_PROPERTY(double savedTextScale READ savedTextScale NOTIFY savedChanged)
@@ -63,6 +68,21 @@ class UiPreferences : public QObject {
     QString m_accentPreset;
     QImage m_wallpaper;
     QString m_wallpaperName;
+    QString m_wallpaperSource = QStringLiteral("none");
+    QImage m_customThumbnail;
+    QPointer<QObject> m_renderHost;
+    QMetaObject::Connection m_renderCleanup;
+    int m_renderWidth = 0;
+    struct Landscape {
+        QImage image;
+        int targetWidth;
+    };
+    // Enough for all four typical desktop images or one 4K landscape.
+    QCache<QString, Landscape> m_landscapes{40 * 1024 * 1024};
+    int m_cachedWidth = 0;
+    void activateWallpaper(const QString &source, const QImage &image);
+    bool storeWallpaperSource(const QString &source);
+    void releaseWallpaperRender();
     bool m_wallpaperFit = false;
     int m_wallpaperVisibility = 35;
     double m_scale = 1;
@@ -97,6 +117,20 @@ class UiPreferences : public QObject {
     QString wallpaperName() const {
         return m_wallpaperName;
     }
+    QString wallpaperSource() const {
+        return m_wallpaperSource;
+    }
+    QImage customThumbnail() const {
+        return m_customThumbnail;
+    }
+    bool hasCustomWallpaper() const {
+        return !m_customThumbnail.isNull();
+    }
+    Q_INVOKABLE bool selectWallpaper(const QString &source);
+    Q_INVOKABLE bool beginWallpaperRender(QObject *host, int width);
+    Q_INVOKABLE void finishWallpaperRender(QObject *host, const QImage &image);
+    Q_INVOKABLE void cancelWallpaperRender(QObject *host);
+    Q_INVOKABLE void failWallpaperRender(QObject *host);
     bool wallpaperFit() const {
         return m_wallpaperFit;
     }
@@ -201,6 +235,7 @@ class UiPreferences : public QObject {
     void appearanceChanged();
     void accentPresetChanged();
     void wallpaperChanged();
+    void wallpaperRenderRequested();
     void wallpaperOptionsChanged();
     void savedChanged();
     void creationPresetsChanged();

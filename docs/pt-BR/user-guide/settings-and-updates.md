@@ -8,7 +8,9 @@
 
 Em **Configurações / Aparência / Cor de destaque**, escolha Azul padrão, Verde-azulado, Verde pinho, Violeta, Grafite, Laranja, Vermelho ou Amarelo-dourado. A cor é aplicada às janelas abertas do XDZip e lembrada na próxima inicialização. Cada cor se adapta à aparência clara ou escura em uso.
 
-Em **Configurações / Aparência / Plano de fundo da janela principal**, escolha uma imagem PNG, JPEG, WebP ou BMP. O XDZip mantém uma cópia local e aplica a imagem a todas as janelas principais. Escolha Preencher ou Ajustar e controle a visibilidade da imagem nos arquivos compactados. A página inicial exibe as cores originais. Selecione **Remover** para voltar ao fundo do tema.
+Escolha uma das quatro paisagens para todas as janelas principais. Ao mudar para uma paisagem ou para o **Fundo do tema**, sua imagem é mantida. Selecione **Personalizado** para usá-la novamente ou **Remover** para excluir a cópia local.
+
+Em **Configurações / Aparência / Plano de fundo da janela principal**, escolha uma imagem PNG, JPEG, WebP ou BMP. O XDZip mantém uma cópia local e aplica a imagem a todas as janelas principais. Escolha Preencher ou Ajustar e controle a visibilidade da imagem nos arquivos compactados. A página inicial exibe as cores originais.
 
 Abra **Configurações** no menu do aplicativo ou na barra de ferramentas. Escolha o idioma, o tema, o tamanho do texto e a densidade nos ajustes correspondentes. A detecção automática usa o idioma do sistema quando há suporte. Escolha se os arquivos compactados abrem em abas ou janelas. Você também pode configurar o histórico de arquivos recentes e o ícone na área de notificação se a plataforma oferecer essas opções. As mudanças são aplicadas de imediato. Se uma configuração não puder ser salva, veja a mensagem de erro da página. [Comportamento das configurações](../ux/settings-localization.md)
 

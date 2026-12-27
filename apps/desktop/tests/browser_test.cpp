@@ -10761,6 +10761,137 @@ QtObject {
         settings->close();
     }
 
+    void builtinWallpaperSelectionAndCache() {
+        QTemporaryDir profile;
+        QVERIFY(profile.isValid());
+        const auto path = profile.filePath("settings.ini");
+        test_environment::ScopedVariable settingsPath("XDZIP_SETTINGS_PATH", path);
+        QVERIFY(settingsPath.valid());
+        const auto audit = qEnvironmentVariable("XDZIP_LANDSCAPE_AUDIT");
+        const bool wasAccessible = QAccessible::isActive();
+        const auto restore = qScopeGuard([&] { QAccessible::setActive(wasAccessible); });
+        QQmlApplicationEngine engine;
+        const QUrl browser("qrc:/xdzip/ui/Browser.qml");
+        engine.load(browser);
+        engine.load(browser);
+        QCOMPARE(engine.rootObjects().size(), 2);
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        auto *other = qobject_cast<QQuickWindow *>(engine.rootObjects().last());
+        auto *prefs = engine.singletonInstance<UiPreferences *>("Xdzip.Settings", "AppSettings");
+        QVERIFY(window && other && prefs);
+        QCOMPARE(prefs->wallpaperSource(), "none");
+        QVERIFY(!prefs->selectWallpaper("builtin:unknown"));
+        auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
+        QVERIFY(settings && QMetaObject::invokeMethod(settings, "configure"));
+        QVERIFY(QTest::qWaitForWindowExposed(settings));
+        const QStringList choices{"none",          "builtin:mountains", "builtin:jade",
+                                  "builtin:ember", "builtin:luna",      "custom"};
+        const auto card = [&](int i) {
+            return findVisual(settings->contentItem(), "settingsWallpaper-" + choices[i]);
+        };
+        QAccessible::setActive(true);
+        QSet<QRgb> skies;
+        for (int i = 1; i <= 4; ++i) {
+            auto *item = card(i);
+            QVERIFY(item);
+            auto *accessible = QAccessible::queryAccessibleInterface(item);
+            QVERIFY(accessible && accessible->role() == QAccessible::RadioButton);
+            auto *actions = accessible->actionInterface();
+            QVERIFY(actions && !accessible->text(QAccessible::Name).isEmpty());
+            const auto previous = prefs->wallpaper().cacheKey();
+            QElapsedTimer elapsed;
+            elapsed.start();
+            actions->doAction(i % 2 ? QAccessibleActionInterface::pressAction()
+                                    : QAccessibleActionInterface::toggleAction());
+            QCOMPARE(prefs->wallpaperSource(), choices[i]);
+            QCOMPARE(prefs->wallpaper().cacheKey(), previous);
+            QTRY_VERIFY(prefs->hasWallpaper() && prefs->wallpaper().cacheKey() != previous);
+            const auto image = prefs->wallpaper();
+            QVERIFY(image.width() >= 1536);
+            QVERIFY(qAbs(image.height() - image.width() * 542. / 1024) < 3);
+            const auto sky = image.pixel(10, 10);
+            QCOMPARE(qAlpha(sky), 255);
+            skies.insert(sky);
+            for (int j = 0; j < choices.size(); ++j) {
+                QVERIFY(card(j));
+                QCOMPARE(card(j)->property("checked").toBool(), i == j);
+            }
+            for (auto *w : {window, other}) {
+                auto *projection = findVisual(w->contentItem(), "mainWallpaperProjection");
+                QVERIFY(projection);
+                QCOMPARE(projection->property("source").value<QImage>().cacheKey(),
+                         image.cacheKey());
+                auto *glass = findVisual(w->contentItem(), "welcomeCreateGlass");
+                QVERIFY(glass && glass->isVisible());
+            }
+            if (!audit.isEmpty()) {
+                qInfo() << choices[i] << image.size() << elapsed.elapsed() << "ms";
+                QVERIFY(visual_audit::save(window, audit, choices[i].mid(8)));
+                if (i == 2) {
+                    auto *scroll = findVisual(settings->contentItem(), "settingsScroll");
+                    QVERIFY(scroll);
+                    auto *flick = scroll->property("contentItem").value<QQuickItem *>();
+                    QVERIFY(flick);
+                    flick->setProperty("contentY", item->mapToItem(flick, QPointF()).y() - 50);
+                    QVERIFY(visual_audit::save(settings, audit, "settings-landscapes"));
+                }
+            }
+            UiPreferences reread;
+            QCOMPARE(reread.wallpaperSource(), choices[i]);
+            QVERIFY(!QFile::exists(profile.filePath("wallpaper.png")));
+        }
+        QCOMPARE(skies.size(), 4);
+        const auto key = prefs->wallpaper().cacheKey();
+        if (prefs->wallpaper().sizeInBytes() * 4 <= 40 * 1024 * 1024) {
+            QVERIFY(prefs->selectWallpaper(choices[1]));
+            QVERIFY(prefs->wallpaper().cacheKey() != key);
+            QVERIFY(prefs->selectWallpaper(choices[4]));
+            QCOMPARE(prefs->wallpaper().cacheKey(), key);
+        }
+        window->resize(window->width() + 50, window->height() + 25);
+        QVERIFY(prefs->applyWallpaperOptions(true, 22));
+        QVERIFY(QQuickTest::qWaitForPolish(window, 3000));
+        QCOMPARE(prefs->wallpaper().cacheKey(), key);
+        {
+            QQmlApplicationEngine restarted;
+            restarted.load(browser);
+            auto *loaded =
+                restarted.singletonInstance<UiPreferences *>("Xdzip.Settings", "AppSettings");
+            QVERIFY(loaded);
+            QTRY_VERIFY(loaded->hasWallpaper());
+            QCOMPARE(loaded->wallpaper(), prefs->wallpaper());
+        }
+        QImage custom(64, 32, QImage::Format_RGB32);
+        custom.fill(Qt::red);
+        const auto file = profile.filePath("custom.png");
+        QVERIFY(custom.save(file));
+        QVERIFY(prefs->applyWallpaper(file));
+        QVERIFY(QFile::remove(file));
+        QVERIFY(prefs->selectWallpaper(choices[2]));
+        QTRY_VERIFY(prefs->wallpaper().width() >= 1536);
+        QVERIFY(prefs->selectWallpaper(choices[4]));
+        QVERIFY(prefs->selectWallpaper("none"));
+        QLockFile lockedProfile(path + ".xdzip-lock");
+        QVERIFY(lockedProfile.tryLock(0));
+        QVERIFY(!prefs->selectWallpaper(choices[1]));
+        QCOMPARE(prefs->wallpaperSource(), "none");
+        QVERIFY(custom.save(file));
+        QVERIFY(!prefs->applyWallpaper(file));
+        lockedProfile.unlock();
+        QVERIFY(!prefs->hasWallpaper());
+        UiPreferences restored;
+        QVERIFY(!restored.hasWallpaper() && restored.hasCustomWallpaper());
+        QVERIFY(restored.selectWallpaper("custom"));
+        QCOMPARE(restored.wallpaper().pixelColor(0, 0), QColor(Qt::red));
+        QVERIFY(restored.wallpaperFit());
+        QCOMPARE(restored.wallpaperVisibility(), 22);
+        QVERIFY(restored.removeWallpaper());
+        QVERIFY(!restored.hasCustomWallpaper() && !UiPreferences().hasWallpaper());
+        QVERIFY(custom.save(profile.filePath("wallpaper.png")));
+        QVERIFY(QFile::remove(path));
+        QCOMPARE(UiPreferences().wallpaperSource(), "custom");
+    }
+
     void wallpaperUpdatesOpenWindowsAndRestoresBaseline() {
         QTemporaryDir profile;
         QVERIFY(profile.isValid());
@@ -11899,6 +12030,22 @@ QtObject {
                     const QRectF rect(chip->mapToItem(choices, QPointF()), chip->size());
                     QVERIFY(rect.left() >= 0 && rect.right() <= choices->width() + .1);
                     QVERIFY(rect.top() >= 0 && rect.bottom() <= choices->height() + .1);
+                    for (const auto &other : bounds)
+                        QVERIFY(!rect.intersects(other));
+                    bounds.push_back(rect);
+                }
+                bounds.clear();
+                for (const auto *id : {"none", "builtin:mountains", "builtin:jade", "builtin:ember",
+                                       "builtin:luna", "custom"}) {
+                    const auto name = QStringLiteral("settingsWallpaper-") + id;
+                    auto *card = findVisual(page, name);
+                    QVERIFY(card && card->isVisible());
+                    auto *label = findVisual(card, name + "Label");
+                    QVERIFY(label && label->width() > 0);
+                    const QRectF rect(card->mapToItem(page, QPointF()), card->size());
+                    QVERIFY(rect.left() >= 0 && rect.right() <= page->width() + .5);
+                    QVERIFY(label->mapToItem(card, QPointF()).y() + label->height() <=
+                            card->height() + .5);
                     for (const auto &other : bounds)
                         QVERIFY(!rect.intersects(other));
                     bounds.push_back(rect);

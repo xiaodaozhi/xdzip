@@ -457,9 +457,9 @@ QtObject {
     readonly property real settingsAccentSwatchSize: 16
     readonly property real settingsAccentGap: 8
     readonly property real settingsAccentHorizontalInset: 10
-    readonly property real settingsWallpaperThumbnailWidth: 148
-    readonly property real settingsWallpaperThumbnailHeight: 94
-    readonly property real settingsWallpaperPreviewInlineWidth: 380
+    readonly property real settingsWallpaperCardMinimumWidth: 124
+    readonly property real settingsWallpaperCardInset: 5
+    readonly property real settingsWallpaperCheckSize: 20
     readonly property real settingsWallpaperVisibilityInlineWidth: 370
     readonly property real settingsWallpaperVisibilityTrackHeight: 5
     readonly property real settingsWallpaperVisibilityThumbSize: 17

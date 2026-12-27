@@ -481,46 +481,147 @@ OperationWindow {
             PageSeparator {}
             SectionTitle { text: qsTrId("wallpaper.title") }
             GridLayout {
+                id: backgrounds
                 Layout.fillWidth: true
-                columnSpacing: Theme.settingsPageSectionGap
-                rowSpacing: Theme.settingsPageSectionGap
-                columns: AppSettings.hasWallpaper && width >= Theme.settingsWallpaperPreviewInlineWidth ? 2 : 1
-                WallpaperView {
-                    Layout.preferredWidth: Theme.settingsWallpaperThumbnailWidth
-                    Layout.preferredHeight: Theme.settingsWallpaperThumbnailHeight
-                    visible: AppSettings.hasWallpaper
-                    source: AppSettings.wallpaper
-                    Accessible.ignored: true
-                }
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    Layout.minimumWidth: 0
-                    spacing: Theme.settingsAccentGap
-                    PageNote {
-                        visible: AppSettings.hasWallpaper
-                        text: AppSettings.wallpaperName
-                        font.family: Theme.userDataFontFamily
-                        color: Theme.text
-                    }
-                    PageNote { text: AppSettings.hasWallpaper ? qsTrId("wallpaper.applies") : qsTrId("wallpaper.none") }
-                    Flow {
-                        id: wallpaperActions
+                columnSpacing: Theme.settingsAccentGap
+                rowSpacing: columnSpacing
+                uniformCellWidths: true
+                columns: Math.max(1, Math.min(3, Math.floor((width + columnSpacing)
+                    / (Theme.settingsWallpaperCardMinimumWidth * Theme.fontScale + columnSpacing))))
+                readonly property var labels: [qsTrId("wallpaper.theme"), qsTrId("wallpaper.mountains"),
+                                               qsTrId("wallpaper.jade"), qsTrId("wallpaper.ember"),
+                                               qsTrId("wallpaper.luna"), qsTrId("wallpaper.custom")]
+                Repeater {
+                    model: ["none", "builtin:mountains", "builtin:jade", "builtin:ember", "builtin:luna", "custom"]
+                    delegate: IntentRadioButton {
+                        id: wallpaperChoice
+                        required property int index
+                        required property string modelData
+                        readonly property bool selected: AppSettings.wallpaperSource === modelData
+                        readonly property bool custom: modelData === "custom"
+                        readonly property bool browse: custom && !AppSettings.hasCustomWallpaper
+                        objectName: "settingsWallpaper-" + modelData
+                        text: backgrounds.labels[index]
+                        Accessible.name: browse ? qsTrId("wallpaper.choose") : text
                         Layout.fillWidth: true
-                        Layout.preferredHeight: implicitHeight
-                        spacing: Theme.settingsAccentGap
-                        OperationButton {
-                            objectName: "settingsWallpaperChoose"
-                            width: Math.min(implicitWidth, wallpaperActions.width)
-                            text: AppSettings.hasWallpaper ? qsTrId("wallpaper.replace") : qsTrId("wallpaper.choose")
-                            onClicked: root.chooseWallpaperRequested()
+                        Layout.fillHeight: true
+                        Layout.preferredWidth: 1
+                        Layout.minimumWidth: 0
+                        padding: Theme.settingsWallpaperCardInset
+                        implicitHeight: preview.height + caption.implicitHeight + 3 * padding
+                        autoExclusive: false
+                        hoverEnabled: true
+                        focusPolicy: Qt.StrongFocus
+                        checked: selected
+                        onSelectionRequested: {
+                            if (browse)
+                                root.chooseWallpaperRequested();
+                            else
+                                AppSettings.selectWallpaper(modelData);
+                            if (checked !== selected)
+                                checked = Qt.binding(() => wallpaperChoice.selected);
                         }
-                        OperationButton {
-                            objectName: "settingsWallpaperRemove"
-                            visible: AppSettings.hasWallpaper
-                            width: Math.min(implicitWidth, wallpaperActions.width)
-                            text: qsTrId("wallpaper.remove")
-                            onClicked: AppSettings.removeWallpaper()
+                        background: OperationFrame {
+                            control: wallpaperChoice
+                            smoothBorder: true
+                            fillColor: wallpaperChoice.down ? Theme.controlPressed : wallpaperChoice.selected ? Theme.selection
+                                       : wallpaperChoice.hovered ? Theme.controlHover : Theme.surface
+                            outlineColor: wallpaperChoice.selected || wallpaperChoice.visualFocus || wallpaperChoice.hovered
+                                          ? Theme.accentInk : Theme.operationFieldBorder
                         }
+                        contentItem: Item {
+                            Rectangle {
+                                id: preview
+                                width: parent.width
+                                height: Math.round(width * 542 / 1024)
+                                color: Theme.surface
+                                border.width: wallpaperChoice.browse || wallpaperChoice.modelData === "none" ? 1 : 0
+                                border.color: Theme.operationFieldBorder
+                                Loader {
+                                    anchors.fill: parent
+                                    active: root.visible && wallpaperChoice.modelData.startsWith("builtin:")
+                                    sourceComponent: Landscape {
+                                        landscape: wallpaperChoice.modelData.slice(8)
+                                    }
+                                }
+                                WallpaperView {
+                                    anchors.fill: parent
+                                    visible: wallpaperChoice.custom && !wallpaperChoice.browse
+                                    source: AppSettings.customThumbnail
+                                    Accessible.ignored: true
+                                }
+                                Text {
+                                    anchors.centerIn: parent
+                                    visible: wallpaperChoice.browse
+                                    color: Theme.textSecondary
+                                    text: "+"
+                                    font.pixelSize: Theme.settingsWallpaperCheckSize
+                                    Accessible.ignored: true
+                                }
+                                Rectangle {
+                                    anchors.right: parent.right
+                                    anchors.top: parent.top
+                                    anchors.margins: wallpaperChoice.padding
+                                    visible: wallpaperChoice.selected
+                                    width: Theme.settingsWallpaperCheckSize
+                                    height: width
+                                    radius: width / 2
+                                    color: Theme.accent
+                                    Text {
+                                        anchors.centerIn: parent
+                                        color: Theme.accentText
+                                        text: "\u2713"
+                                        font.pixelSize: Theme.settingsBodySize
+                                        Accessible.ignored: true
+                                    }
+                                }
+                            }
+                            Text {
+                                id: caption
+                                objectName: wallpaperChoice.objectName + "Label"
+                                anchors.top: preview.bottom
+                                anchors.topMargin: wallpaperChoice.padding
+                                width: parent.width
+                                text: wallpaperChoice.text
+                                horizontalAlignment: Text.AlignHCenter
+                                textFormat: Text.PlainText
+                                wrapMode: Text.Wrap
+                                color: Theme.text
+                                font.pixelSize: Math.round(Theme.settingsBodySize * Theme.fontScale)
+                                Accessible.ignored: true
+                            }
+                        }
+                    }
+                }
+            }
+            ColumnLayout {
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                spacing: Theme.settingsAccentGap
+                PageNote {
+                    visible: AppSettings.wallpaperSource === "custom"
+                    text: AppSettings.wallpaperName
+                    font.family: Theme.userDataFontFamily
+                    color: Theme.text
+                }
+                PageNote { text: AppSettings.wallpaperSource === "none" ? qsTrId("wallpaper.none") : qsTrId("wallpaper.applies") }
+                Flow {
+                    id: wallpaperActions
+                    visible: AppSettings.wallpaperSource === "custom"
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: implicitHeight
+                    spacing: Theme.settingsAccentGap
+                    OperationButton {
+                        objectName: "settingsWallpaperChoose"
+                        width: Math.min(implicitWidth, wallpaperActions.width)
+                        text: qsTrId("wallpaper.replace")
+                        onClicked: root.chooseWallpaperRequested()
+                    }
+                    OperationButton {
+                        objectName: "settingsWallpaperRemove"
+                        width: Math.min(implicitWidth, wallpaperActions.width)
+                        text: qsTrId("wallpaper.remove")
+                        onClicked: AppSettings.removeWallpaper()
                     }
                 }
             }
