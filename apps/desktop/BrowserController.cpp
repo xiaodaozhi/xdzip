@@ -1344,11 +1344,28 @@ QString BrowserController::chooseRecoveryFile(QWindow *owner) {
                ? dialog.selectedFiles().first()
                : QString{};
 }
+QString BrowserController::recoveryDropPath(const QList<QUrl> &urls) const {
+    if (urls.size() != 1 || !urls.first().isLocalFile() || urls.first().hasQuery() ||
+        urls.first().hasFragment())
+        return {};
+    const QFileInfo file(urls.first().toLocalFile());
+    return file.isAbsolute() && !file.isSymLink() && file.isFile() ? file.filePath() : QString{};
+}
+bool BrowserController::openRecoveryDirectory() {
+    const QFileInfo folder(m_recoveryDirectory);
+    return !m_recoveryDirectory.isEmpty() && folder.isAbsolute() && folder.isDir() &&
+           !folder.isSymLink() && openDirectory(m_recoveryDirectory);
+}
 bool BrowserController::requestRecovery(const QString &path, const QString &directory,
                                         const QString &expected) {
     if (!runtimeAvailable() || m_busy || m_closing || archiveMutationPending() || path.isEmpty() ||
         (!directory.isEmpty() && expected.isEmpty()))
         return false;
+    m_recoveryDirectory.clear();
+    if (!path.endsWith(".zip", Qt::CaseInsensitive)) {
+        emit recoveryLoaded({{"error", qtTrId("recovery.onlyZip")}});
+        return true;
+    }
     xdzip::reader::Command command{};
     command.kind = xdzip::reader::CommandKind::Recovery;
     command.path = path.toStdString();
@@ -3465,8 +3482,14 @@ void BrowserController::finishRequest(const xdzip::reader::Event &event) {
         m_result.error = "runtime_unavailable";
     if (m_result.kind == RequestKind::Recovery) {
         auto report = std::move(m_result.report);
-        if (!m_result.error.isEmpty())
+        if (m_result.error == "invalid_archive")
+            report = {{"error", qtTrId("recovery.invalid")}};
+        else if (m_result.error == "source_changed")
+            report = {{"error", qtTrId("recovery.changed")}};
+        else if (!m_result.error.isEmpty())
             report = {{"error", explain(m_result.error)}};
+        // Only open the directory returned by the completed recovery, never a path from QML.
+        m_recoveryDirectory = report.value("directory").toString();
         m_result = {};
         emit changed();
         emit recoveryLoaded(report);

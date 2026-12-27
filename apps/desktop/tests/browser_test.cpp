@@ -20690,8 +20690,18 @@ QtObject {
             prefs->saveDetails(theme, scale, language, "standard", false, false, false, "tabs"));
         auto *welcome = findVisual(window->contentItem(), "welcomeRecovery");
         QVERIFY(welcome);
+        QCOMPARE(welcome->property("text").toString(), qtTrId("recovery.title"));
         QVERIFY(QMetaObject::invokeMethod(welcome, "click"));
         QTRY_VERIFY(dialog->isVisible());
+        auto *choose = findVisual(dialog->contentItem(), "recoveryChoose");
+        auto *save = findVisual(dialog->contentItem(), "recoveryExport");
+        QVERIFY(choose && save);
+        QTRY_VERIFY(choose->isVisible() && !save->isVisible());
+        QVERIFY(!reader->openRecoveryDirectory());
+        const auto audit = qEnvironmentVariable("XDZIP_RECOVERY_AUDIT");
+        const auto tag = QString("%1-%2-%3").arg(language, theme).arg(scale);
+        if (!audit.isEmpty())
+            QVERIFY(visual_audit::save(dialog, audit, "repair-start-" + tag));
         const auto originalMessage = reader->message();
         QSignalSpy reports(reader, &BrowserController::recoveryLoaded);
         // Store, three payload bytes, no central directory. Reuse the record
@@ -20707,8 +20717,19 @@ QtObject {
         QVERIFY(sample.open(QIODevice::WriteOnly));
         QCOMPARE(sample.write(bytes), bytes.size());
         sample.close();
-        QVERIFY(QMetaObject::invokeMethod(dialog, "scan", Q_ARG(QString, local),
-                                          Q_ARG(QString, QString{})));
+        const auto url = QUrl::fromLocalFile(local);
+        QVERIFY(reader->recoveryDropPath({url, url}).isEmpty());
+        QVERIFY(reader->recoveryDropPath({QUrl("https://example.invalid/test.zip")}).isEmpty());
+        QVERIFY(reader->recoveryDropPath({QUrl::fromLocalFile(profile.path())}).isEmpty());
+        QMimeData mime;
+        mime.setUrls({url});
+        const QPoint center(dialog->width() / 2, dialog->height() / 2);
+        QDragEnterEvent enter(center, Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+        QCoreApplication::sendEvent(dialog, &enter);
+        QVERIFY(enter.isAccepted());
+        QDropEvent drop(center, Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+        QCoreApplication::sendEvent(dialog, &drop);
+        QVERIFY(drop.isAccepted());
         QTRY_COMPARE_WITH_TIMEOUT(reports.size(), 1, 10000);
         const auto report = reports.first().first().toMap();
         QCOMPARE(reader->message(), originalMessage);
@@ -20716,7 +20737,6 @@ QtObject {
         QCOMPARE(report.value("unverified").toInt(), 1);
         QCOMPARE(report.value("failed").toInt(), 2);
         QVERIFY(report.value("directory").toString().isEmpty());
-        auto *save = findVisual(dialog->contentItem(), "recoveryExport");
         auto *close = findVisual(dialog->contentItem(), "recoveryClose");
         auto *list = findVisual(dialog->contentItem(), "recoveryRows");
         auto *source = findVisual(dialog->contentItem(), "recoverySource");
@@ -20724,7 +20744,7 @@ QtObject {
         QTRY_VERIFY(save->isEnabled() && list->height() > 0);
         QCOMPARE(source->property("maximumLineCount").toInt(), 1);
         QCOMPARE(save->height(), close->height());
-        const auto audit = qEnvironmentVariable("XDZIP_RECOVERY_AUDIT");
+        QCOMPARE(save->property("text").toString(), qtTrId("recovery.export", 2));
         if (!audit.isEmpty()) {
             QVERIFY(visual_audit::save(
                 dialog, audit, QString("recovery-%1-%2-%3").arg(language, theme).arg(scale)));
@@ -20737,6 +20757,16 @@ QtObject {
         const auto result = reports.last().first().toMap();
         QCOMPARE(result.value("exported").toInt(), 2);
         const QDir dir(result.value("directory").toString());
+        QString opened;
+        reader->m_directoryOpener = [&opened](const QString &path) {
+            opened = path;
+            return true;
+        };
+        QTRY_COMPARE(save->property("text").toString(), qtTrId("recovery.open"));
+        QVERIFY(QMetaObject::invokeMethod(save, "click"));
+        QCOMPARE(QDir::fromNativeSeparators(opened), dir.path());
+        if (!audit.isEmpty())
+            QVERIFY(visual_audit::save(dialog, audit, "repair-done-" + tag));
         for (const auto &name : {"report.txt", "report (1).txt"}) {
             QFile file(dir.filePath(name));
             QVERIFY(file.open(QIODevice::ReadOnly));
@@ -20752,8 +20782,20 @@ QtObject {
         QVERIFY(QMetaObject::invokeMethod(dialog, "scan", Q_ARG(QString, local),
                                           Q_ARG(QString, profile.path())));
         QTRY_COMPARE_WITH_TIMEOUT(reports.size(), 3, 10000);
-        QVERIFY(!reports.last().first().toMap().value("error").toString().isEmpty());
+        QCOMPARE(reports.last().first().toMap().value("error").toString(),
+                 qtTrId("recovery.changed"));
         QVERIFY(!QFile::exists(profile.filePath("Recovered (1)")));
+        QVERIFY(!reader->openRecoveryDirectory());
+        QVERIFY(reader->requestRecovery(profile.filePath("test.rar"), {}, {}));
+        QCOMPARE(reports.last().first().toMap().value("error").toString(),
+                 qtTrId("recovery.onlyZip"));
+        QVERIFY(sample.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        QCOMPARE(sample.write("bad"), 3);
+        sample.close();
+        QVERIFY(reader->requestRecovery(local, {}, {}));
+        QTRY_COMPARE_WITH_TIMEOUT(reports.size(), 5, 10000);
+        QCOMPARE(reports.last().first().toMap().value("error").toString(),
+                 qtTrId("recovery.invalid"));
         dialog->close();
     }
 

@@ -313,6 +313,8 @@ class BrowserController : public QObject {
                                  const QString &output);
     Q_INVOKABLE void cancelHash();
     Q_INVOKABLE QString chooseRecoveryFile(QWindow *owner);
+    Q_INVOKABLE QString recoveryDropPath(const QList<QUrl> &urls) const;
+    Q_INVOKABLE bool openRecoveryDirectory();
     Q_INVOKABLE bool requestRecovery(const QString &path, const QString &directory,
                                      const QString &expected);
     Q_INVOKABLE void cancelRecovery();
@@ -549,6 +551,7 @@ class BrowserController : public QObject {
     friend class EntryViewDocument;
     friend class BrowserRequestTests;
     bool openDirectory(const QString &directory);
+    QString m_recoveryDirectory;
     std::function<bool(const QString &)> m_directoryOpener;
     friend class BrowserTest;          // The native test suite injects a receiver-fault event.
     friend class UpdateControllerTest; // Controlled task states exercise the global update barrier.

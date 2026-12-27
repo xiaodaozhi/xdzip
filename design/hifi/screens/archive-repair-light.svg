@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="500" viewBox="0 0 720 500">
+  <title>压缩包修复，选择或拖入 ZIP，浅色主题，标准字号</title>
+  <rect width="720" height="500" fill="#fff"/>
+  <g transform="translate(336 123)" stroke-linejoin="round" stroke-linecap="round">
+    <path fill="none" stroke="#b8c1d2" stroke-width="2" d="M12 3H29L40 14V42Q40 45 37 45H12Q9 45 9 42V6Q9 3 12 3ZM29 3V12Q29 14 31 14H40"/>
+    <path stroke="#bf8426" stroke-width="2.3" fill="none" d="M22 14h4m-4 4h4m-4 4h4m-4 4h4M21 30h6v8h-6z"/>
+    <circle cx="38" cy="38" r="8.5" fill="#f8a900"/>
+    <path stroke="#fff" stroke-width="1.5" d="M38 34v5m0 3v.1"/>
+  </g>
+  <g font-family="Microsoft YaHei UI,sans-serif" text-anchor="middle" fill="#141827" font-size="13">
+    <text x="360" y="205" font-weight="600" font-size="20">修复损坏的压缩包</text>
+    <text x="360" y="239" fill="#626b86">选择或拖入损坏的 ZIP 文件，提取仍然完整的文件。原压缩包不会被修改。</text>
+    <rect x="316" y="256" width="88" height="27" rx="5" fill="#1956ff"/>
+    <text x="360" y="274" fill="white">选择压缩包</text>
+    <text x="360" y="309" font-size="12" fill="#626b86">当前仅支持 ZIP 格式。</text>
+    <path stroke="#dfe6f1" d="M0 436.5H720"/>
+    <rect x="618" y="452" width="77" height="32" rx="5" fill="#fafbfd" stroke="#dce2ec"/>
+    <text x="656" y="473">关闭</text>
+  </g>
+</svg>

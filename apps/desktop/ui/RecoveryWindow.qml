@@ -15,7 +15,10 @@ OperationWindow {
                               Screen.desktopAvailableHeight - Theme.confirmationScreenMargin)
     property string source: ""
     property bool loading: false
+    property bool saving: false
+    property string notice: ""
     property var report: ({})
+    readonly property bool hasResults: rows.length > 0
     readonly property var rows: report.entries || []
     readonly property color verifiedInk: Theme.dark ? "#72d7b6" : "#087355"
     readonly property bool exported: !!report.directory
@@ -23,12 +26,16 @@ OperationWindow {
     function scan(path: string, directory: string) {
         if (!path.length || loading) return;
         const expected = directory.length ? report.fingerprint : "";
+        notice = "";
+        saving = directory.length > 0;
         source = path;
         loading = true;
         report = {};
+        closeAction.forceActiveFocus();
         if (!controller.requestRecovery(path, directory, expected)) {
             loading = false;
             report = {error: qsTrId("recovery.error")};
+            choose.forceActiveFocus();
         }
     }
     function resultLabel(row: var): string {
@@ -44,6 +51,8 @@ OperationWindow {
         if (!visible) {
             if (loading) controller.cancelRecovery();
             loading = false;
+            saving = false;
+            notice = "";
             source = "";
             report = {};
         } else choose.forceActiveFocus();
@@ -55,6 +64,10 @@ OperationWindow {
             root.loading = false;
             root.report = data;
             list.positionViewAtBeginning();
+            if (root.hasResults) {
+                if (data.verified) saveAction.forceActiveFocus();
+                else reselect.forceActiveFocus();
+            } else choose.forceActiveFocus();
         }
     }
     component Caption: Text {
@@ -70,10 +83,94 @@ OperationWindow {
         color: Theme.text
         verticalAlignment: Text.AlignVCenter
     }
+    component CenteredLabel: Caption {
+        Layout.fillWidth: true
+        horizontalAlignment: Text.AlignHCenter
+        wrapMode: Text.Wrap
+    }
     ColumnLayout {
         anchors.fill: parent
         spacing: 0
+        ScrollView {
+            id: start
+            visible: !root.hasResults
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            Layout.minimumHeight: 0
+            clip: true
+            contentWidth: availableWidth
+            ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+            Item {
+                width: start.availableWidth
+                height: Math.max(start.availableHeight, hero.implicitHeight + 2 * Theme.confirmationContentInset)
+                ColumnLayout {
+                    id: hero
+                    anchors.centerIn: parent
+                    width: parent.width - 2 * Theme.confirmationContentInset
+                    spacing: Theme.confirmationSectionGap
+                    Item {
+                        Layout.alignment: Qt.AlignHCenter
+                        implicitWidth: Theme.operationHeaderIconSize
+                        implicitHeight: implicitWidth
+                        BusyIndicator {
+                            anchors.fill: parent
+                            running: root.loading
+                            visible: running
+                        }
+                        UiIcon {
+                            visible: !root.loading
+                            anchors.fill: parent
+                            source: "qrc:/xdzip/assets/" + (Theme.dark ? "dark/" : "light/") + "file-archive.png"
+                            UiIcon {
+                                anchors.right: parent.right
+                                anchors.bottom: parent.bottom
+                                width: Theme.operationControlIndicatorSize
+                                height: width
+                                source: "qrc:/xdzip/assets/" + (Theme.dark ? "dark/" : "light/") + "status-warning.png"
+                            }
+                        }
+                    }
+                    CenteredLabel {
+                        objectName: "recoveryHeading"
+                        font.pixelSize: Theme.operationHeaderTitleSize
+                        font.weight: Font.DemiBold
+                        color: Theme.text
+                        text: root.loading ? (root.saving ? qsTrId("recovery.saving") : qsTrId("recovery.busy"))
+                            : qsTrId("recovery.heading")
+                    }
+                    FileLabel {
+                        visible: root.source.length > 0
+                        horizontalAlignment: Text.AlignHCenter
+                        text: DiskPaths.toNativeSeparators(root.source)
+                    }
+                    CenteredLabel {
+                        id: explanation
+                        objectName: "recoveryExplanation"
+                        color: root.report.error || root.notice ? Theme.menuDanger : Theme.textSecondary
+                        text: root.notice || root.report.error || (root.loading
+                            ? (root.saving ? qsTrId("recovery.hint") : qsTrId("recovery.checking"))
+                            : qsTrId("recovery.intro"))
+                    }
+                    OperationButton {
+                        id: choose
+                        objectName: "recoveryChoose"
+                        visible: !root.loading
+                        Layout.alignment: Qt.AlignHCenter
+                        primary: true
+                        text: qsTrId("recovery.choose")
+                        onClicked: root.scan(root.controller.chooseRecoveryFile(root), "")
+                        onActiveFocusChanged: if (activeFocus) Qt.callLater(() => root.revealFocus(start))
+                    }
+                    CenteredLabel {
+                        visible: !root.loading && explanation.text !== text
+                        text: qsTrId("recovery.onlyZip")
+                        font.pixelSize: Theme.operationResultNoteSize
+                    }
+                }
+            }
+        }
         ColumnLayout {
+            visible: root.hasResults
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.minimumHeight: 0
@@ -84,15 +181,13 @@ OperationWindow {
                 spacing: Theme.operationResultCardGap
                 FileLabel {
                     objectName: "recoverySource"
-                    text: root.source ? DiskPaths.toNativeSeparators(root.source) : root.title
-                    font.family: root.source ? Theme.userDataFontFamily : Theme.uiFontFamily
-                    font.weight: root.source ? Font.Normal : Font.DemiBold
+                    text: DiskPaths.toNativeSeparators(root.source)
+                    font.weight: Font.DemiBold
                 }
                 OperationButton {
-                    id: choose
-                    objectName: "recoveryChoose"
-                    enabled: !root.loading
-                    text: qsTrId("recovery.choose")
+                    id: reselect
+                    objectName: "recoveryReselect"
+                    text: qsTrId("recovery.reselect")
                     onClicked: root.scan(root.controller.chooseRecoveryFile(root), "")
                 }
             }
@@ -104,19 +199,9 @@ OperationWindow {
                 radius: Theme.operationControlRadius
                 border.color: Theme.operationCardBorder
                 clip: true
-                Caption {
-                    anchors.centerIn: parent
-                    width: parent.width - 2 * Theme.operationCardInset
-                    visible: !root.rows.length
-                    horizontalAlignment: Text.AlignHCenter
-                    wrapMode: Text.Wrap
-                    color: root.report.error ? Theme.menuDanger : Theme.textSecondary
-                    text: root.report.error || (root.loading ? qsTrId("recovery.busy") : qsTrId("recovery.hint"))
-                }
                 ColumnLayout {
                     anchors.fill: parent
                     anchors.margins: 1
-                    visible: root.rows.length > 0
                     spacing: 0
                     Rectangle {
                         Layout.fillWidth: true
@@ -128,11 +213,22 @@ OperationWindow {
                             anchors.centerIn: parent
                             width: parent.width - 2 * Theme.operationCardInset
                             spacing: Theme.operationResultCardGap
-                            Caption { text: qsTrId("recovery.verified") + "  " + (root.report.verified || 0); color: root.verifiedInk }
-                            Item { Layout.fillWidth: true }
-                            Caption { text: qsTrId("recovery.unverified") + "  " + (root.report.unverified || 0) }
-                            Item { Layout.fillWidth: true }
-                            Caption { text: qsTrId("recovery.failed") + "  " + (root.report.failed || 0); color: Theme.menuDanger }
+                            CenteredLabel {
+                                objectName: "recoveryGoodCount"
+                                color: (root.exported ? root.report.exported : root.report.verified) ? root.verifiedInk : Theme.textSecondary
+                                text: root.exported ? qsTrId("recovery.saved") + "  " + (root.report.exported || 0)
+                                    : qsTrId("recovery.verified") + "  " + (root.report.verified || 0)
+                            }
+                            CenteredLabel {
+                                text: root.exported ? qsTrId("recovery.unrecoverable") + "  " + ((root.report.unverified || 0) + (root.report.failed || 0))
+                                    : qsTrId("recovery.unverified") + "  " + (root.report.unverified || 0)
+                            }
+                            CenteredLabel {
+                                objectName: "recoveryFailedCount"
+                                color: (root.exported ? root.report.write_failed : root.report.failed) ? Theme.menuDanger : Theme.textSecondary
+                                text: root.exported ? qsTrId("recovery.writeFailed") + "  " + (root.report.write_failed || 0)
+                                    : qsTrId("recovery.broken") + "  " + (root.report.failed || 0)
+                            }
                         }
                     }
                     ScrollView {
@@ -173,7 +269,7 @@ OperationWindow {
                                         }
                                         FileLabel {
                                             visible: !!entry.modelData.output && entry.modelData.name !== entry.modelData.output
-                                            text: DiskPaths.toNativeSeparators(entry.modelData.output)
+                                            text: DiskPaths.toNativeSeparators(entry.modelData.output || "")
                                             color: Theme.textSecondary
                                         }
                                     }
@@ -196,27 +292,65 @@ OperationWindow {
             }
             Caption {
                 Layout.fillWidth: true
-                visible: root.rows.length > 0 && !root.exported
+                objectName: "recoveryResultHint"
+                visible: !root.exported || !!root.notice
                 wrapMode: Text.Wrap
-                text: qsTrId("recovery.hint")
+                color: root.notice ? Theme.menuDanger : Theme.textSecondary
+                text: root.notice || (root.report.verified ? qsTrId("recovery.hint") : qsTrId("recovery.none"))
             }
         }
         OperationFooter {
             Layout.fillWidth: true
             OperationFooterButton {
+                id: closeAction
                 objectName: "recoveryClose"
                 text: root.loading ? qsTrId("common.cancel") : qsTrId("tabs.closeCommand")
                 onClicked: root.close()
             }
             OperationFooterButton {
+                id: saveAction
                 objectName: "recoveryExport"
+                visible: root.hasResults && !!root.report.verified
                 primary: true
-                enabled: !root.loading && !!root.report.verified
-                text: qsTrId("recovery.export")
+                text: root.exported ? qsTrId("recovery.open") : qsTrId("recovery.export", root.report.verified || 0)
                 onClicked: {
+                    if (root.exported) {
+                        root.notice = root.controller.openRecoveryDirectory() ? "" : qsTrId("recovery.openFailed");
+                        return;
+                    }
                     const directory = root.controller.chooseTarget("", root);
                     if (directory) root.scan(root.source, directory);
                 }
+            }
+        }
+    }
+    DropArea {
+        objectName: "recoveryDrop"
+        anchors.fill: parent
+        enabled: !root.loading
+        onEntered: drag => {
+            drag.accepted = drag.hasUrls && drag.urls.length === 1 && !!(drag.supportedActions & Qt.CopyAction);
+        }
+        onDropped: drop => {
+            const path = root.controller.recoveryDropPath(drop.urls);
+            if (!path) {
+                root.notice = qsTrId("recovery.dropError");
+                drop.accepted = false;
+                return;
+            }
+            drop.accept(Qt.CopyAction);
+            root.scan(path, "");
+        }
+        Rectangle {
+            anchors.fill: parent
+            visible: parent.containsDrag
+            color: Qt.rgba(Theme.selection.r, Theme.selection.g, Theme.selection.b, 0.9)
+            border.color: Theme.accentInk
+            radius: Theme.operationControlRadius
+            Caption {
+                anchors.centerIn: parent
+                color: Theme.text
+                text: qsTrId("recovery.choose")
             }
         }
     }
