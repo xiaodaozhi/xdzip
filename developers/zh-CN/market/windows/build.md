@@ -4,7 +4,9 @@
 
 在 GitHub 仓库的 **Settings / Secrets and variables / Actions / Variables** 设置 `XDZIP_STORE_MSIX_NAME`、`XDZIP_STORE_MSIX_PUBLISHER` 和 `XDZIP_STORE_MSIX_PUBLISHER_DISPLAY_NAME`，值取自合作伙伴中心的**产品标识**。任意值缺失时，工作流在构建前停止。
 
-准备商店更新时，先递增 `VERSION.json` 中的 `build`，同步版本文件并提交。在 GitHub 打开 [Windows Store MSIX](../../../../.github/workflows/windows-store-msix.yml)，在 `main` 上选择 **Run workflow**，输入已合入 `main` 的完整提交 SHA。下载 `windows-store-msix-<包版本>-<运行次数>` 工件，其中包含未签名的 `xdzip-windows-x64.msix`，以及构建、测试、运行时校验和程序包检查的回执。
+正式 Release 的 Windows 构建完成并通过包验证后，同一运行的 `store-msix` 作业复用已校验的 Windows 运行时，生成独立的 Store MSIX。下载 `windows-store-msix-<包版本>-<运行次数>` Actions 工件，其中包含未签名的 `xdzip-windows-x64.msix`、MSIX 和运行时回执以及原生交接回执。MSIX 不进入 GitHub Release 附件。Actions 工件可由有仓库读取权限的用户下载，不是私有存储。
+
+Store 作业失败时，可在原 Release 运行中单独重试失败作业，复用同一运行的 Windows 构建工件。需要为现有已合入 `main` 的提交单独出包时，仍可手动运行 [Windows Store MSIX](../../../../.github/workflows/windows-store-msix.yml)。使用已发布版本，不为商店打包单独递增版本号。
 
 上传前，在 `package-msix.json` 和 `windows-msix.json` 中核对源提交、包版本和 SHA-256，并确认包版本高于商店已发布版本。将 MSIX 上传到合作伙伴中心，等待程序包验证完成，然后更新 Store 一览。
 

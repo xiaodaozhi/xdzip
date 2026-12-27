@@ -18,7 +18,7 @@ import tempfile
 import tarfile
 import tomllib
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 import release_handoff as handoff
 from release_protocol import TARGETS, create, reject_corresponding_source_archives, select, validate
 from release_evidence import compare_macho_sections, macho_sections, verify_bindings
@@ -64,6 +64,45 @@ class SingleRunReleaseWorkflowTests(unittest.TestCase):
         self.assertIn('python3 scripts/prepare-release.py --packages build/packages --output build/assembled --repository "$GITHUB_REPOSITORY" --require-update-signature', workflow)
         self.assertIn('publication=--defer-public-check', workflow)
         self.assertIn(' --verify-public', workflow)
+
+    def test_store_package_uses_verified_windows_handoff_outside_public_assets(self):
+        workflow = (Path(__file__).resolve().parents[1] / '.github/workflows/release.yml').read_text(encoding='utf-8')
+        store = workflow.split('\n  store-msix:\n', 1)[1].split('\n  native-sessions:\n', 1)[0]
+        publish = workflow.split('\n  publish:\n', 1)[1].split('\n  verify-public:\n', 1)[0]
+        self.assertIn('needs: [resolve, native, verify]', store)
+        self.assertIn('name: release-built-Windows', store)
+        self.assertIn('python scripts/package-store-release-handoff.py', store)
+        self.assertIn('build/review/xdzip-windows-x64.msix', store)
+        self.assertNotIn('windows-store-msix-', publish)
+        self.assertNotIn('.msix', publish)
+
+    def test_store_handoff_rejects_bad_input_before_packaging(self):
+        spec = importlib.util.spec_from_file_location('store_handoff', Path(__file__).with_name('package-store-release-handoff.py'))
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        env = {'RUNNER_OS': 'Windows', 'RUNNER_ARCH': 'X64', 'XDZIP_STORE_MSIX_NAME': 'example',
+               'XDZIP_STORE_MSIX_PUBLISHER': 'CN=example', 'XDZIP_STORE_MSIX_PUBLISHER_DISPLAY_NAME': 'example'}
+        with patch.dict(os.environ, env, clear=True), patch.object(module.release_handoff, 'unpack', side_effect=ValueError('bad handoff')), patch.object(module.desktop, 'Workflow') as workflow:
+            with self.assertRaisesRegex(ValueError, 'bad handoff'):
+                module.main()
+            workflow.assert_not_called()
+
+    def test_store_handoff_packages_and_verifies_from_runtime(self):
+        spec = importlib.util.spec_from_file_location('store_handoff_valid', Path(__file__).with_name('package-store-release-handoff.py'))
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        env = {'RUNNER_OS': 'Windows', 'RUNNER_ARCH': 'X64', 'XDZIP_STORE_MSIX_NAME': 'example',
+               'XDZIP_STORE_MSIX_PUBLISHER': 'CN=example', 'XDZIP_STORE_MSIX_PUBLISHER_DISPLAY_NAME': 'example'}
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp)
+            (output/'windows-msix.json').write_text(json.dumps({'channel':'store','signed':False,'version':'1.0.1.0','sha256':'a'*64}))
+            instance = Mock(output=output)
+            with patch.dict(os.environ, env, clear=True), patch.object(module.release_handoff, 'unpack') as unpack, patch.object(module.desktop, 'Workflow', return_value=instance):
+                module.main()
+                unpack.assert_called_once_with('windows')
+                instance.msix_package.assert_called_once_with()
+                instance.verify.assert_called_once_with()
+                self.assertEqual([call.args[0] for call in instance.save.call_args_list], ['package-msix', 'store-msix-verify'])
 
     def test_release_workflow_does_not_build_or_upload_corresponding_source_archives(self):
         workflow = (Path(__file__).resolve().parents[1] / '.github/workflows/release.yml').read_text(encoding='utf-8')

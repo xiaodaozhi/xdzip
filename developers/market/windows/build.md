@@ -4,7 +4,9 @@ English | [简体中文](../../zh-CN/market/windows/build.md)
 
 Set `XDZIP_STORE_MSIX_NAME`, `XDZIP_STORE_MSIX_PUBLISHER` and `XDZIP_STORE_MSIX_PUBLISHER_DISPLAY_NAME` in the GitHub repository's **Settings / Secrets and variables / Actions / Variables**, using the values from **Product identity** in Partner Center. The workflow stops before building if any value is missing.
 
-For a Store submission, first commit the increased `build` in `VERSION.json` and the synchronized version files. On GitHub, open [Windows Store MSIX](../../../.github/workflows/windows-store-msix.yml), select **Run workflow** on `main`, and enter the full commit SHA from `main`. Download the `windows-store-msix-<package-version>-<attempt>` artifact. It contains the unsigned `xdzip-windows-x64.msix` and receipts for the build, tests, runtime verification and package inspection.
+After the Windows Release build and package verification pass, the same run's `store-msix` job reuses the verified Windows runtime to create a separate Store MSIX. Download the `windows-store-msix-<package-version>-<attempt>` Actions artifact for the unsigned `xdzip-windows-x64.msix`, MSIX and runtime receipts, and native handoff receipt. The MSIX is not included in GitHub Release assets. Actions artifacts are downloadable by users with repository read access and are not private storage.
+
+If the Store job fails, rerun the failed job in the same Release run to reuse its Windows build artifact. To package an existing commit on `main` separately, the manual [Windows Store MSIX](../../../.github/workflows/windows-store-msix.yml) workflow remains available. Use the published version without incrementing it solely for Store packaging.
 
 Check the commit, package version and SHA-256 in `package-msix.json` and `windows-msix.json` before uploading the MSIX to Partner Center. Confirm that the package version is higher than the published Store version. Upload the package, wait for validation to finish, and then update the Store listings.
 
