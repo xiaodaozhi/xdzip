@@ -290,7 +290,6 @@ QtObject {
     readonly property real welcomeFormatButtonHeight: 23
     readonly property real welcomeFormatButtonVerticalInset: 2
     readonly property real welcomeFormatButtonInset: 7
-    readonly property real welcomeFormatButtonPressedTint: 0.1
     readonly property real welcomeRecentDisclosureWidth: 22
     readonly property real welcomeRecentDisclosureIconSize: 14
     readonly property real welcomeRecentDividerOpacity: 0.18
@@ -571,6 +570,10 @@ QtObject {
     readonly property color operationFieldBorder: dark ? "#485469" : "#DCE2EC"
     readonly property color operationFieldInactiveSurface: dark ? "#323C4C" : "#E0E7F1"
     readonly property color operationButtonSurface: dark ? "#28313F" : "#FAFBFD"
+    readonly property color welcomeFormatButtonSurface: dark ? "#363636" : "#F2F2F2"
+    readonly property color welcomeFormatButtonHover: dark ? "#424242" : "#E7E7E7"
+    readonly property color welcomeFormatButtonPressed: dark ? "#4D4D4D" : "#DCDCDC"
+    readonly property color welcomeFormatButtonDisabled: dark ? "#2D2D2D" : "#F8F8F8"
     readonly property color resultWarningSurface: dark ? "#342A1F" : "#FFF8ED"
     readonly property color resultWarningInk: dark ? "#F5B659" : "#B86900"
     readonly property color accentHover: activeAccent ? activeAccent.accentHover : (dark ? "#3874EE" : "#124BE0")

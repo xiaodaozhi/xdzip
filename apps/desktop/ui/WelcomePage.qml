@@ -95,10 +95,10 @@ Rectangle {
             objectName: control.objectName + "Background"
             radius: control.cornerRadius
             border.width: 0
-            readonly property color fillColor: !control.enabled ? Theme.operationButtonSurface
-                : control.down ? Qt.tint(Theme.controlPressed, Qt.rgba(Theme.accentInk.r, Theme.accentInk.g,
-                    Theme.accentInk.b, Theme.welcomeFormatButtonPressedTint))
-                : control.hovered || control.visualFocus ? Theme.controlPressed : Theme.controlHover
+            readonly property color fillColor: !control.enabled ? Theme.welcomeFormatButtonDisabled
+                : control.down ? Theme.welcomeFormatButtonPressed
+                : control.hovered || control.visualFocus ? Theme.welcomeFormatButtonHover
+                : Theme.welcomeFormatButtonSurface
             color: root.wallpaperActive ? "transparent" : fillColor
             WallpaperView {
                 objectName: control.objectName + "Glass"

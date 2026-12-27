@@ -186,6 +186,11 @@ Item {
             tryVerify(() => open.height > 124 && create.height === open.height);
             verify(open.contentItem.height >= open.contentItem.implicitHeight);
         }
+        function checkNeutral(fill, expected) {
+            compare(fill.r, fill.g);
+            compare(fill.g, fill.b);
+            compare(fill, expected);
+        }
         function test_format_buttons_data() {
             const rows = [];
             for (const language of ["zh-CN", "en-US"])
@@ -234,21 +239,21 @@ Item {
                     compare(button.background.border.width, 0);
                     compare(button.contentItem.horizontalAlignment, Text.AlignHCenter);
                     fuzzyCompare(button.width, button.contentItem.implicitWidth + 2 * Ui.Theme.welcomeFormatButtonInset, 1);
-                    compare(button.background.color, Ui.Theme.controlHover);
+                    checkNeutral(button.background.color, Ui.Theme.welcomeFormatButtonSurface);
                     mouseMove(button, button.width / 2, button.height / 2);
                     tryCompare(button, "hovered", true);
-                    compare(button.background.color, Ui.Theme.controlPressed);
+                    checkNeutral(button.background.color, Ui.Theme.welcomeFormatButtonHover);
                     mousePress(button, button.width / 2, button.height / 2);
-                    verify(button.background.color !== Ui.Theme.controlPressed);
+                    checkNeutral(button.background.color, Ui.Theme.welcomeFormatButtonPressed);
                     mouseRelease(button, button.width / 2, button.height / 2);
                     compare(spy.count, 1);
                     mouseMove(page, 0, 0);
                     tryCompare(button, "hovered", false);
-                    compare(button.background.color, Ui.Theme.controlHover);
+                    checkNeutral(button.background.color, Ui.Theme.welcomeFormatButtonSurface);
                     page.focusCreate();
                     button.forceActiveFocus(Qt.TabFocusReason);
                     compare(button.background.border.width, 0);
-                    compare(button.background.color, Ui.Theme.controlPressed);
+                    checkNeutral(button.background.color, Ui.Theme.welcomeFormatButtonHover);
                     keyClick(Qt.Key_Space);
                     compare(spy.count, 2);
                 }
@@ -256,6 +261,7 @@ Item {
                 for (const button of [recovery, hash]) {
                     verify(!button.enabled);
                     compare(button.contentItem.color, Ui.Theme.textSecondary);
+                    checkNeutral(button.background.color, Ui.Theme.welcomeFormatButtonDisabled);
                 }
                 verify(settings.enabled);
             } finally {
@@ -285,6 +291,8 @@ Item {
                         compare(glass.backdropOffset, button.mapToItem(backdrop, 0, 0));
                         compare(glass.radius, button.cornerRadius);
                         fuzzyCompare(glass.tint.a, Ui.Theme.wallpaperGlassTint, 0.001);
+                        compare(glass.tint.r, glass.tint.g);
+                        compare(glass.tint.g, glass.tint.b);
                         compare(button.background.color, "#00000000");
                         compare(button.background.border.width, 0);
                     }
@@ -303,7 +311,7 @@ Item {
             for (const button of buttons) {
                 const glass = findChild(button, button.objectName + "Glass");
                 verify(!glass.visible && !glass.backdrop);
-                compare(button.background.color, Ui.Theme.controlHover);
+                checkNeutral(button.background.color, Ui.Theme.welcomeFormatButtonSurface);
             }
         }
         function test_format_summary_data() {
