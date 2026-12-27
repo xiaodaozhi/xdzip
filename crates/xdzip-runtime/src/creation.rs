@@ -260,6 +260,10 @@ impl EncodeInput for Sources {
         }))
     }
 }
+#[cfg(test)]
+thread_local! {
+    pub(crate) static TEST_WRITE_LIMIT: Cell<Option<u64>> = const { Cell::new(None) };
+}
 pub(crate) struct Output<'a> {
     pub(crate) stage: &'a mut Stage,
     pub(crate) bytes: &'a Cell<u64>,
@@ -300,7 +304,18 @@ impl Write for Output<'_> {
             return Err(io::Error::other("output_limit"));
         }
         let position = std::io::Seek::stream_position(self.stage)?;
-        match self.stage.write(buf) {
+        #[cfg(not(test))]
+        let result = self.stage.write(buf);
+        #[cfg(test)]
+        let result = match TEST_WRITE_LIMIT.get() {
+            Some(limit) if self.bytes.get() >= limit => Err(io::ErrorKind::StorageFull.into()),
+            Some(limit) => {
+                let remaining = (limit - self.bytes.get()).min(buf.len() as u64);
+                self.stage.write(&buf[..remaining as usize])
+            }
+            None => self.stage.write(buf),
+        };
+        match result {
             Ok(n) => {
                 self.bytes.set(self.bytes.get() + n as u64);
                 self.extent.set(self.extent.get().max(position + n as u64));

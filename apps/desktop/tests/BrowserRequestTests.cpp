@@ -556,9 +556,31 @@ void BrowserRequestTests::searchEditsAndNewEntries() {
     auto token =
         reader.prepareEntryEdit(-1, reader.sessionId(), {}, true).value("token").toString();
     QVERIFY(!token.isEmpty());
+    const auto numbered = reader.previewNames(token, 3, "记录-", {});
+    QVERIFY(numbered.value("valid").toBool());
+    const auto rowsByNumber = numbered.value("rows").toList();
+    QCOMPARE(rowsByNumber.size(), 2);
+    for (int i = 0; i < 2; ++i) {
+        const auto row = rowsByNumber.at(i).toMap();
+        QCOMPARE(row.value("before").toString(), reader.m_model.rowAt(i)->path);
+        QCOMPARE(row.value("after").toString(), QStringLiteral("记录-00%1.txt").arg(i + 1));
+    }
+    for (int mode : {4, 5}) {
+        const auto converted = reader.previewNames(token, mode, {}, {});
+        QVERIFY(converted.value("valid").toBool());
+        const auto rows = converted.value("rows").toList();
+        QCOMPARE(rows.size(), 2);
+        for (const auto &value : rows) {
+            const auto row = value.toMap();
+            const auto stem = row.value("before").toString().chopped(4);
+            QCOMPARE(row.value("after").toString(),
+                     (mode == 4 ? stem.toLower() : stem.toUpper()) + ".txt");
+        }
+    }
     const auto hidden = reader.previewNames(token, 0, "example", "hidden");
     QCOMPARE(hidden.value("error").toString(), qtTrId("entry.edit.nameExists"));
     QVERIFY(!hidden.value("valid").toBool());
+    QVERIFY(!reader.startEntryEdit(token, {}));
     QVERIFY(!reader.previewNames(token, 1, "[AB]", "").value("valid").toBool());
     QVERIFY(reader.previewNames(token, 1, "[AB]", "X\\0").contains("rows"));
     QVERIFY(reader.previewNames(token, 2, "example-", "").value("valid").toBool());
@@ -570,6 +592,10 @@ void BrowserRequestTests::searchEditsAndNewEntries() {
     QVERIFY(reader.searchActive());
     QVERIFY(reader.m_model.rowAt(0)->path.startsWith("example-"));
     reader.selectOnlyRow(0);
+    const auto selection = reader.conversionSource(false);
+    QCOMPARE(selection.value("count").toInt(), 1);
+    QCOMPARE(selection.value("selectors").toStringList(), reader.m_model.selectedIds());
+    QVERIFY(!selection.value("all").toBool());
     QVERIFY(reader.startEntryEdit(prepare(false), {}));
     QTRY_VERIFY_WITH_TIMEOUT(reader.ready() && !reader.browsingBusy() && reader.total() == 1,
                              10000);
@@ -583,6 +609,11 @@ void BrowserRequestTests::searchEditsAndNewEntries() {
     QVERIFY(folder != rows.cend());
     reader.enterDirectory(*folder);
     QTRY_VERIFY(!reader.busy() && reader.total() == 0);
+    const auto cancelled = reader.prepareNewEntry(false).value("token").toString();
+    QVERIFY(!cancelled.isEmpty());
+    reader.discardEntryEdit(cancelled);
+    QVERIFY(!reader.startEntryEdit(cancelled, "cancelled.txt"));
+    QCOMPARE(reader.total(), 0);
     const auto draft = reader.prepareNewEntry(false).value("token").toString();
     QVERIFY(!reader.startEntryEdit(draft, "../escape.txt"));
     QVERIFY(reader.startEntryEdit(draft, "blank.txt"));

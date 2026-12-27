@@ -2553,7 +2553,8 @@ fn protected_copy_separates_source_and_destination_passwords_then_saves_text() {
 fn nested_edit_rebuilds_three_levels_once_and_rejects_substituted_children() {
     let control = Cancellation::default();
     let nested = Fixture::new();
-    let path = nested.archive("zip");
+    let path = nested.0.join("child.zip");
+    fs::copy(nested.archive("zip"), &path).unwrap();
     let middle = Fixture::new();
     fs::copy(&path, middle.0.join("inputs/资料/child.zip")).unwrap();
     let middle_path = middle.archive("tar");
@@ -2583,6 +2584,32 @@ fn nested_edit_rebuilds_three_levels_once_and_rejects_substituted_children() {
             child.edit_entries_job(options, &control).unwrap()
         })
     };
+    // Fail after one real byte of staged output, including after the inner
+    // archives have already been rebuilt and verified.
+    let middle_before = fs::read(&middle_path).unwrap();
+    for (index, layer) in [&path, &middle_path, &outer].into_iter().enumerate() {
+        let mut preparing = 0;
+        let mut committing = false;
+        let result = execute(create_job().unwrap(), &Control::default(), |s| {
+            if s.status == Status::Preparing {
+                if preparing == index {
+                    creation::TEST_WRITE_LIMIT.set(Some(1));
+                }
+                preparing += 1;
+            }
+            committing |= s.status == Status::Committing;
+        });
+        creation::TEST_WRITE_LIMIT.set(None);
+        assert_eq!(preparing, index + 1);
+        assert_eq!(result.status, Status::Failed);
+        assert_eq!(result.error, "disk_full");
+        assert_eq!(result.current, layer.file_name().unwrap().to_string_lossy());
+        assert!(!committing && !result.cleanup_warning);
+        assert_eq!(result.committed_bytes, 0);
+        assert_eq!(fs::read(&outer).unwrap(), before);
+        assert_eq!(fs::read(&middle_path).unwrap(), middle_before);
+        assert_eq!(fs::read(&path).unwrap(), original);
+    }
     let stopped = Control::default();
     let result = execute(create_job().unwrap(), &stopped, |s| {
         if s.status == Status::Verifying {
