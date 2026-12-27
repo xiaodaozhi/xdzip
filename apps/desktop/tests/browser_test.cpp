@@ -22529,6 +22529,32 @@ QtObject {
         auto *menu = window->findChild<QObject *>("browserEntryMenu");
         auto *rename = window->findChild<QQuickItem *>("contextRenameEntry");
         auto *remove = window->findChild<QQuickItem *>("contextDeleteEntries");
+        auto *maintenance = window->findChild<QQuickWindow *>("maintenanceWindow");
+        QVERIFY(maintenance);
+        for (int mode : {7, 4, 5, 8, 0}) {
+            const auto folder = mode == 5 ? fixture.filePath("sync") : QString{};
+            if (mode == 5) {
+                QVERIFY(QDir().mkpath(folder));
+                QFile sample(folder + "/example.txt");
+                QVERIFY(sample.open(QIODevice::WriteOnly));
+                QCOMPARE(sample.write("example"), 7);
+            }
+            QVERIFY(QMetaObject::invokeMethod(maintenance, "openMode", Q_ARG(int, mode),
+                                              Q_ARG(QString, folder)));
+            QTRY_VERIFY(maintenance->isVisible() && !maintenance->property("pending").toBool());
+            QVERIFY2(maintenance->property("error").toString().isEmpty(),
+                     qPrintable(maintenance->property("error").toString()));
+            auto *apply = findVisual(maintenance->contentItem(), "applyMaintenance");
+            QVERIFY(apply);
+            QTRY_VERIFY(apply->height() >= 32);
+            const auto output = qEnvironmentVariable("XDZIP_ENTRY_EDIT_AUDIT");
+            if (!output.isEmpty())
+                QVERIFY(visual_audit::save(maintenance, output,
+                                           QString("manage-%1-").arg(mode) +
+                                               QString::fromLatin1(QTest::currentDataTag())));
+            maintenance->close();
+            QTRY_VERIFY(!maintenance->isVisible());
+        }
         auto *dialog = window->findChild<QQuickWindow *>("archiveEntryEditWindow");
         auto *task = window->findChild<QQuickWindow *>("taskWindow");
         QVERIFY(menu && rename && remove && dialog && task);
@@ -22754,6 +22780,71 @@ QtObject {
         }));
         task->close();
 
+        QVERIFY(QMetaObject::invokeMethod(maintenance, "openMode", Q_ARG(int, 0),
+                                          Q_ARG(QString, QString{})));
+        QTRY_VERIFY(maintenance->isVisible() && !maintenance->property("pending").toBool());
+        const auto history = maintenance->property("result").toMap();
+        QVERIFY(history.value("current").toBool());
+        QCOMPARE(history.value("undo").toList().size(), 2);
+        if (!audit.isEmpty())
+            QVERIFY(visual_audit::save(maintenance, audit, "manage-history-" + tag));
+        maintenance->close();
+        QTRY_VERIFY(!maintenance->isVisible());
+
+        if (language == "zh-CN" && scale == 1 && !dark) {
+            window->requestActivate();
+            window->contentItem()->forceActiveFocus();
+            QTRY_VERIFY(window->isActive());
+            QTest::keyClick(window, Qt::Key_Z, Qt::ControlModifier);
+            QTRY_VERIFY_WITH_TIMEOUT(controller->ready() && !controller->browsingBusy() &&
+                                         rowFor("new-name.txt") >= 0,
+                                     10000);
+            task->close();
+            window->requestActivate();
+            window->contentItem()->forceActiveFocus();
+            QTRY_VERIFY(window->isActive());
+            QTest::keyClick(window, Qt::Key_Y, Qt::ControlModifier);
+            QTRY_VERIFY_WITH_TIMEOUT(controller->ready() && !controller->browsingBusy() &&
+                                         rowFor("new-name.txt") < 0,
+                                     10000);
+            task->close();
+        }
+        for (const auto &name : {QString("a-empty.txt"), QString("b-empty.txt")}) {
+            const auto intent = controller->prepareNewEntry(false);
+            QVERIFY(controller->startEntryEdit(intent.value("token").toString(), name));
+            QTRY_VERIFY_WITH_TIMEOUT(
+                controller->ready() && !controller->browsingBusy() && rowFor(name) >= 0, 10000);
+            task->close();
+        }
+        QVERIFY(QMetaObject::invokeMethod(maintenance, "openMode", Q_ARG(int, 4),
+                                          Q_ARG(QString, QString{})));
+        QTRY_VERIFY(maintenance->isVisible() && !maintenance->property("pending").toBool());
+        auto *deleteCheck = static_cast<QQuickItem *>(nullptr);
+        QTRY_VERIFY((deleteCheck = findVisual(maintenance->contentItem(), "removeDuplicate")));
+        if (!audit.isEmpty())
+            QVERIFY(visual_audit::save(maintenance, audit, "manage-duplicates-" + tag));
+        auto *removeChoice = findVisual(maintenance->contentItem(), "applyMaintenance");
+        QVERIFY(removeChoice && removeChoice->isEnabled());
+        const auto toggle = [&](auto &&self, QQuickItem *item) -> QQuickItem * {
+            if (item->objectName() == "removeDuplicate" && item->property("checked").toBool())
+                return item;
+            for (auto *child : item->childItems())
+                if (auto *result = self(self, child))
+                    return result;
+            return nullptr;
+        };
+        auto *checked = toggle(toggle, maintenance->contentItem());
+        QVERIFY(checked && checked->isEnabled());
+        auto *action = QAccessible::queryAccessibleInterface(checked);
+        QVERIFY(action && action->actionInterface() && !action->text(QAccessible::Name).isEmpty());
+        action->actionInterface()->doAction(QAccessibleActionInterface::pressAction());
+        QTRY_VERIFY(!checked->property("checked").toBool());
+        QVERIFY(!removeChoice->isEnabled());
+        action->actionInterface()->doAction(QAccessibleActionInterface::toggleAction());
+        QTRY_VERIFY(checked->property("checked").toBool());
+        QVERIFY(removeChoice->isEnabled());
+        maintenance->close();
+        QTRY_VERIFY(!maintenance->isVisible());
         controller->search(otherName);
         QTRY_VERIFY(!controller->busy() && controller->total() == 1);
         QTRY_VERIFY((cell = rowItem(0, true)));

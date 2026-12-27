@@ -263,6 +263,7 @@ impl Archive {
         }
         Ok(Job {
             parent: None,
+            history: None,
             source: self.source.fork().map_err(|_| "source_changed")?,
             rows: Arc::clone(&self.rows),
             format: self.format,

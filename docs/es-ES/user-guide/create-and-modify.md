@@ -45,3 +45,11 @@ En una carpeta normal de un archivo comprimido editable, haz clic con el botón 
 - **Eliminar** admite uno o más elementos seleccionados. Antes de confirmar, comprueba el nombre o el número de elementos. Al eliminar una carpeta, también se elimina todo su contenido. Si eliminas todos los elementos de la raíz, el archivo comprimido sigue disponible como archivo vacío. Si el archivo vacío se abriría como un flujo comprimido independiente, usa una extensión TAR compuesta como `.tar.xz`.
 
 Puedes renombrar, eliminar, copiar o guardar como otro archivo los resultados seleccionados. [Reglas de modificación de archivos comprimidos](../engineering/archive-transfers.md)
+
+## Gestionar archivos
+
+En **Más**, abra **Gestionar archivos**. Invierta la selección o use `*.txt`, `type:dir` o `ext:jpg,png` en la lista o los resultados. Deshaga y rehaga con Ctrl+Z y Ctrl+Y (Command+Z y Shift+Command+Z en macOS).
+
+Compruebe los duplicados por contenido y conserve una copia por grupo según la ruta o la fecha. La sincronización desde la carpeta local conserva los archivos exclusivos del comprimido. Confirme por separado el borrado en espejo. Los cambios requieren reconstruir el archivo completo.
+
+Se guardan hasta 10 pasos en memoria por pestaña. No se pueden deshacer cambios si ambas versiones superan 128 MiB en total, tras cambios externos o al borrar el historial. Una nueva edición elimina la opción de rehacer. Solo se limpia la caché verificada e inactiva de más de 7 días.

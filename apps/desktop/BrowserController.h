@@ -63,6 +63,8 @@ class ArchiveTableModel final : public QAbstractTableModel {
     bool isSelected(int row) const;
     void selectOnly(int row);
     void selectAll(bool selected);
+    bool applyRanges(const QList<int> &pairs);
+    bool invert();
     void selectRange(int first, int last);
     QStringList selectedIds() const;
     int singleSelectedRow() const;
@@ -323,6 +325,9 @@ class BrowserController : public QObject {
     Q_INVOKABLE void cancelRecovery();
     Q_INVOKABLE void copyDigest(const QString &text);
     Q_INVOKABLE QString chooseComparisonBase(bool folder, QWindow *owner);
+    Q_INVOKABLE bool requestMaintenance(int mode, const QString &path, const QString &proof,
+                                        const QStringList &removed);
+    Q_INVOKABLE void invertSelection();
     Q_INVOKABLE bool requestComparison(const QString &path, bool exact);
     Q_INVOKABLE void dismissComparison(const QString &session);
     Q_INVOKABLE bool extractComparison(const QString &session);
@@ -550,6 +555,7 @@ class BrowserController : public QObject {
     void archiveCommentLoaded(const QVariantMap &comment);
     void hashLoaded(const QVariantMap &report);
     void recoveryLoaded(const QVariantMap &report);
+    void maintenanceLoaded(int mode, const QVariantMap &report);
     void comparisonLoaded(const QVariantMap &report);
     void analysisLoaded(const QVariantMap &report);
     void archiveCommentSaveChanged(const QVariantMap &task);
@@ -687,6 +693,8 @@ class BrowserController : public QObject {
         quint64 focusEntry = 0;
         bool fromSearchResult = false;
         int focusRow = -1;
+        int maintenance = -1;
+        QList<int> restored;
         quint64 query = 0, generation = 0, revision = 0;
         int total = 0;
         int archiveTotal = 0;
@@ -719,6 +727,8 @@ class BrowserController : public QObject {
     };
     std::optional<SavedResult> m_returnSearch;
     QString m_compareSession;
+    QString m_planSession, m_planProof, m_planDirectory;
+    int m_planMode = -1;
     QStringList m_compareSelectors;
     QByteArray m_analysis;
     QString m_analysisSession;

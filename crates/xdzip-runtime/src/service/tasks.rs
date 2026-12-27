@@ -385,6 +385,9 @@ mod tests {
                 std::env::temp_dir().join(format!("xdzip-park-{action}-{}", std::process::id()));
             std::fs::create_dir(&target).unwrap();
             let shared = Arc::new(Shared {
+                external_leases: Default::default(),
+                selections: Default::default(),
+                history: Default::default(),
                 state: Mutex::new(State::default()),
                 changed: Condvar::new(),
                 admission_closed: AtomicBool::new(false),
@@ -563,6 +566,9 @@ mod tests {
     #[test]
     fn task_queue_counts_undelivered_terminals_and_command_bytes_are_bounded() {
         let shared = Shared {
+            history: Default::default(),
+            external_leases: Default::default(),
+            selections: Default::default(),
             state: Mutex::new(State::default()),
             changed: Condvar::new(),
             admission_closed: AtomicBool::new(false),

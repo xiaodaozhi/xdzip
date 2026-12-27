@@ -27,6 +27,13 @@ Item {
     TestCase {
         name: "ArchiveTabs"
         when: windowShown
+        function test_numbered_shortcuts_follow_current_order() {
+            bar.forceActiveFocus();
+            keyClick(Qt.Key_3, Qt.ControlModifier);
+            tryVerify(() => bar.tabs[2].selected);
+            keyClick(Qt.Key_1, Qt.ControlModifier);
+            tryVerify(() => bar.tabs[0].selected);
+        }
         function populate(count, selected) {
             bar.tabs = Array.from({length:count}, (_, index) => ({id:"tab"+index,title:"archive-"+index+".zip",selected:index === selected}));
         }

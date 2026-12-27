@@ -40,3 +40,11 @@ In a regular folder of an editable archive, right-click a file or folder in the 
 - **Delete** accepts one or more selected items. Review the name or selection count before confirming. Deleting a folder also deletes its contents. After deleting every item at the archive root, the archive remains available as an empty archive. Use a compound TAR extension such as `.tar.xz` for an archive whose empty form would otherwise open as a standalone compressed stream.
 
 Select search results to rename, delete, copy or save them as a new archive. [Archive modification rules](../engineering/archive-transfers.md)
+
+## Manage files
+
+Open **Manage files** under **More**. Invert or replace the selection in the current list, including search results. Try `*.txt`, `type:dir` or `ext:jpg,png`. With the file list focused, use Ctrl+Z and Ctrl+Y to undo and redo. On macOS use Command+Z and Shift+Command+Z.
+
+Duplicate cleanup checks file contents. Keep at least one copy per group, choosing by path or date. Sync reads the local folder and keeps archive-only files by default. Mirroring requires separate deletion confirmation. Only differences are applied, but the entire archive is rebuilt.
+
+Up to 10 steps stay in memory in this tab. Undo is unavailable if both versions together exceed 128 MiB, the source changes externally or history is cleared. New edits clear redo. Cleanup only removes verified idle caches older than 7 days.

@@ -32,6 +32,19 @@ pub enum Command {
         /// Optional content fingerprint from a previous scan.
         expected: String,
     },
+    /// Inspect or apply a session-bound archive maintenance operation.
+    Maintain {
+        /// Current reader identity.
+        session: u64,
+        /// History, undo, redo, clear, duplicates, sync, or mirror.
+        mode: u8,
+        /// User-selected local comparison directory.
+        path: String,
+        /// Fingerprint of the confirmed plan, empty for preview.
+        proof: String,
+        /// Explicit verified duplicate member IDs to remove.
+        selected: Vec<String>,
+    },
     /// Compare the open archive with a second, independently opened source.
     Compare {
         /// Current immutable snapshot.
@@ -249,6 +262,8 @@ pub enum Command {
     },
     /// Query an immutable session; session mismatch fails before reading metadata.
     Browse {
+        /// Logical ranges or IDs to preserve when leaving the current query.
+        remember: Vec<String>,
         /// Session identity checked before acting.
         session: u64,
         /// Physical directory EntryId or virtual d-prefixed node ID; empty means all records.
@@ -375,7 +390,8 @@ impl Command {
     fn navigation_session(&self) -> Option<u64> {
         match self {
             Self::Hash(req) => req.session,
-            Self::Compare { session, .. }
+            Self::Maintain { session, .. }
+            | Self::Compare { session, .. }
             | Self::Analyze { session }
             | Self::ArchiveComment { session, .. }
             | Self::SaveArchiveComment { session, .. }
@@ -451,6 +467,16 @@ impl Command {
             Self::PublishExport { source, target } => source.capacity() + target.capacity(),
             Self::InspectAddition { options, .. } | Self::Update { options, .. } => options.bytes(),
             Self::Move { options, .. } | Self::CopyEntries { options, .. } => options.bytes(),
+            Self::Maintain {
+                path,
+                proof,
+                selected,
+                ..
+            } => {
+                path.capacity()
+                    + proof.capacity()
+                    + selected.iter().map(|s| s.capacity() + 24).sum::<usize>()
+            }
             Self::EditEntries { options, .. } => options.bytes(),
             Self::Export { options, .. } | Self::ExportManifest { options, .. } => options.bytes(),
             Self::OpenNested { path, password, .. } => {
@@ -470,8 +496,15 @@ impl Command {
             Self::OpenWithFilenameEncoding { path, encoding } => path.len() + encoding.len(),
             Self::OpenVerifiedArchive { path, sha256, .. } => path.len() + sha256.len(),
             Self::Browse {
-                directory, text, ..
-            } => directory.len() + text.len(),
+                directory,
+                text,
+                remember,
+                ..
+            } => {
+                directory.len()
+                    + text.len()
+                    + remember.iter().map(|s| s.capacity() + 24).sum::<usize>()
+            }
             Self::Preflight { selected, .. } => selected.len() * 8,
             Self::RetryExtraction { target, .. } => target.capacity(),
             Self::Output { options, rules, .. } => options.bytes() + rules.bytes(),
@@ -549,6 +582,20 @@ impl Command {
                 options.bounded()
             }
             Self::Move { options, .. } | Self::CopyEntries { options, .. } => options.bounded(),
+            Self::Maintain {
+                mode,
+                path,
+                proof,
+                selected,
+                ..
+            } => {
+                *mode <= 8
+                    && path.len() <= 4096
+                    && !path.contains('\0')
+                    && proof.len() <= 64
+                    && selected.len() <= 10000
+                    && selected.iter().all(|s| s.len() <= 20)
+            }
             Self::EditEntries { options, .. } => options.bounded(),
             Self::Export { options, .. } | Self::ExportManifest { options, .. } => {
                 options.bounded()
@@ -605,8 +652,15 @@ impl Command {
                 directory,
                 text,
                 sort,
+                remember,
                 ..
-            } => directory.len() <= 21 && text.len() <= 1024 && *sort <= 12,
+            } => {
+                remember.len() <= 4096
+                    && remember.iter().all(|v| v.len() <= 96)
+                    && directory.len() <= 21
+                    && text.len() <= 1024
+                    && *sort <= 12
+            }
             Self::Preflight { selected, .. } => {
                 !selected.is_empty() && selected.len() <= xdzip_codec_api::MAX_ENTRIES
             }
@@ -787,9 +841,11 @@ pub enum Payload {
         /// Complete physical record count, independent of the current directory.
         archive_total: u64,
         /// Sent with new navigation only. Scrolling never rescans metadata.
-        summary: Option<ArchiveSummary>,
+        summary: Option<Box<ArchiveSummary>>,
         /// One-based target position, zero when no location was requested.
         focus_row: u64,
+        /// Inclusive pairs in the new stable order.
+        selection: Vec<u32>,
         /// Whole-source editing admission, independent of the displayed page.
         update_allowed: bool,
         /// Bit 0 encrypted, bit 1 split, bit 2 unsupported records.
@@ -861,6 +917,8 @@ impl Payload {
             } => selected.iter().map(|id| id.len() + 24).sum::<usize>() + directory.len(),
             Self::ExportManifest(entries) => entries.iter().map(|e| e.name.capacity() + 32).sum(),
             Self::Page {
+                selection,
+                summary,
                 rows,
                 navigation,
                 folder_name,
@@ -868,7 +926,11 @@ impl Payload {
                 volume_name,
                 ..
             } => {
-                folder_name.len()
+                selection.capacity() * std::mem::size_of::<u32>()
+                    + summary
+                        .as_ref()
+                        .map_or(0, |_| std::mem::size_of::<ArchiveSummary>())
+                    + folder_name.len()
                     + source_group.len()
                     + volume_name.len()
                     + rows
@@ -968,6 +1030,9 @@ impl Default for State {
     }
 }
 struct Shared {
+    external_leases: Mutex<Vec<Arc<xdzip_io::Grant>>>,
+    selections: Mutex<crate::query::Selections>,
+    history: crate::updating::history::Shared,
     state: Mutex<State>,
     changed: Condvar,
     admission_closed: AtomicBool,
@@ -1232,6 +1297,9 @@ where
         + 'static,
 {
     let shared = Arc::new(Shared {
+        external_leases: Default::default(),
+        selections: Default::default(),
+        history: Default::default(),
         state: Mutex::new(State::default()),
         changed: Condvar::new(),
         admission_closed: AtomicBool::new(false),
@@ -1614,6 +1682,7 @@ fn execute(
     input_selection: InputSelection,
 ) -> Result<Payload, &'static str> {
     let fail = scan_error;
+    let mut previous = None;
     let focus = match &command {
         Command::Browse {
             focus_entry,
@@ -1649,6 +1718,34 @@ fn execute(
                     })
                     .transpose()?;
                 return req.run(current, control).map(Payload::Hash);
+            }
+            Command::Maintain {
+                session,
+                mode,
+                path,
+                proof,
+                selected,
+            } => {
+                let current = archive
+                    .as_ref()
+                    .filter(|a| a.key().session.get() == session)
+                    .ok_or("stale_session")?;
+                use crate::updating::maintenance::{Outcome, Request};
+                let req = Request {
+                    mode,
+                    path,
+                    proof,
+                    selected,
+                };
+                return match req.execute(current, &shared.history, control)? {
+                    Outcome::Report(bytes) => Ok(Payload::Comparison(bytes)),
+                    Outcome::Apply(job) => {
+                        let job = job.with_parents(parents, control)?.record(&shared.history);
+                        let id = shared.enqueue_task(request, tasks::Job::Update(job))?;
+                        *archive = None;
+                        Ok(Payload::TaskAccepted(id))
+                    }
+                };
             }
             Command::Compare {
                 session,
@@ -1713,7 +1810,7 @@ fn execute(
                 )?;
                 let id = shared.enqueue_task(
                     request,
-                    tasks::Job::Update(job.with_parents(parents, control)?),
+                    tasks::Job::Update(job.with_parents(parents, control)?.record(&shared.history)),
                 )?;
                 return Ok(Payload::TaskAccepted(id));
             }
@@ -1856,7 +1953,7 @@ fn execute(
                 };
                 let id = shared.enqueue_task(
                     request,
-                    tasks::Job::Update(job.with_parents(parents, control)?),
+                    tasks::Job::Update(job.with_parents(parents, control)?.record(&shared.history)),
                 )?;
                 *archive = None;
                 return Ok(Payload::TaskAccepted(id));
@@ -1869,7 +1966,7 @@ fn execute(
                 let job = current.move_job(options, control)?;
                 let id = shared.enqueue_task(
                     request,
-                    tasks::Job::Update(job.with_parents(parents, control)?),
+                    tasks::Job::Update(job.with_parents(parents, control)?.record(&shared.history)),
                 )?;
                 // No new request may use old physical IDs once editing is admitted.
                 *archive = None;
@@ -1883,7 +1980,7 @@ fn execute(
                 let job = current.edit_entries_job(options, control)?;
                 let id = shared.enqueue_task(
                     request,
-                    tasks::Job::Update(job.with_parents(parents, control)?),
+                    tasks::Job::Update(job.with_parents(parents, control)?.record(&shared.history)),
                 )?;
                 // IDs belong to the retired snapshot after successful admission.
                 *archive = None;
@@ -1897,7 +1994,7 @@ fn execute(
                 let job = current.update_selected_job(options, input_selection, control)?;
                 let id = shared.enqueue_task(
                     request,
-                    tasks::Job::Update(job.with_parents(parents, control)?),
+                    tasks::Job::Update(job.with_parents(parents, control)?.record(&shared.history)),
                 )?;
                 // No new request may use old physical IDs once editing is admitted.
                 *archive = None;
@@ -1946,6 +2043,17 @@ fn execute(
                     return Err("source_changed");
                 }
                 let job = archive.open_entry_job(entry, Path::new(&cache), control)?;
+                // External applications may keep editing the copy after extraction ends.
+                // The cache already caps this namespace at 256 private workspaces.
+                if Path::new(&cache).ends_with("opened-files")
+                    && let Some(grant) = &job.temporary
+                {
+                    let mut leases = shared.external_leases.lock().unwrap();
+                    if leases.len() >= 256 {
+                        return Err("resource_limit");
+                    }
+                    leases.push(grant.clone());
+                }
                 if let Some(recursive) = image_sequence {
                     let pages = archive
                         .image_pages(entry, recursive, control)
@@ -2198,6 +2306,7 @@ fn execute(
             }
             Command::Browse {
                 focus_entry: _,
+                remember,
                 session,
                 directory,
                 text,
@@ -2206,9 +2315,12 @@ fn execute(
                 query,
                 generation,
                 revision,
-            } => (
-                session, directory, text, offset, sort, query, generation, revision, false,
-            ),
+            } => {
+                previous = Some(remember);
+                (
+                    session, directory, text, offset, sort, query, generation, revision, false,
+                )
+            }
             Command::Preflight { session, selected } => {
                 let archive = archive
                     .as_ref()
@@ -2227,6 +2339,9 @@ fn execute(
                     return Err("stale_session");
                 }
                 *archive = None;
+                *shared.history.lock().unwrap() = Default::default();
+                *shared.selections.lock().unwrap() = Default::default();
+                shared.external_leases.lock().unwrap().clear();
                 return Ok(Payload::Snapshot(0));
             }
         };
@@ -2266,6 +2381,15 @@ fn execute(
     };
     let update_allowed = archive.can_update();
     let edit_restriction = archive.edit_restriction;
+    if query == 0
+        && let Some(selected) = previous
+    {
+        shared
+            .selections
+            .lock()
+            .unwrap()
+            .remember(archive, &selected, control)?;
+    }
     let page = archive
         .query_with_focus(
             crate::query::QueryRequest {
@@ -2288,11 +2412,20 @@ fn execute(
         edit_restriction,
         session,
         key: page.key,
+        selection: if query == 0 && focus == 0 {
+            shared
+                .selections
+                .lock()
+                .unwrap()
+                .restore(archive, control)?
+        } else {
+            vec![]
+        },
         focus_row: page.focus.map_or(0, |i| i as u64 + 1),
         offset,
         total: page.total as u64,
         archive_total,
-        summary,
+        summary: summary.map(Box::new),
         format,
         folder_name,
         source_group,
@@ -2507,6 +2640,7 @@ mod tests {
     fn byte_backpressure_does_not_block_control_or_shutdown() {
         let (client, receiver) = spawn(|_, _| {
             Ok(Payload::Page {
+                selection: vec![],
                 update_allowed: false,
                 edit_restriction: 4,
                 key: QueryKey {
@@ -2710,6 +2844,7 @@ mod tests {
             password: None,
         };
         let browse = |session| Command::Browse {
+            remember: vec![],
             focus_entry: 0,
             session,
             directory: String::new(),
@@ -2835,6 +2970,7 @@ mod tests {
             Payload::Finished("")
         ));
         submit(&client, || Command::Browse {
+            remember: vec![],
             focus_entry: 0,
             query: 0,
             generation: 0,
@@ -2864,6 +3000,7 @@ mod tests {
         ));
         assert_eq!(
             client.submit(Command::Browse {
+                remember: vec![],
                 focus_entry: 0,
                 query: 0,
                 generation: 0,
@@ -2877,6 +3014,7 @@ mod tests {
             Err(Rejection::Invalid)
         );
         let stale = submit(&client, || Command::Browse {
+            remember: vec![],
             focus_entry: 0,
             query: 0,
             generation: 0,

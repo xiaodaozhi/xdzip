@@ -27,8 +27,8 @@ pub use input::{
     InputEntry, InputError, InputReader, InputSelection, InputTree, InspectedInput, ManifestRoot,
 };
 pub use target::{
-    ArchiveUpdate, CommitReceipt, ExistingFile, ExtractionTarget, Grant, ScratchSpace,
-    SetCommitError, Stage, StreamDirectory, Workspace,
+    ArchiveUpdate, CacheItem, CommitReceipt, ExistingFile, ExtractionTarget, Grant, ScratchSpace,
+    SetCommitError, Stage, StreamDirectory, Workspace, inspect_cache,
 };
 pub use volume::VolumeDirectory;
 #[cfg(windows)]

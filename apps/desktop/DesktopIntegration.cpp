@@ -452,7 +452,9 @@ bool DesktopIntegration::enabled(const QString &command) const {
         return ready && m_controller->canPreflight();
     if (command == "find")
         return m_controller->browserQueryAvailable();
-    if (QStringList{"undo", "redo", "cut"}.contains(command))
+    if (command == "undo" || command == "redo")
+        return ready && m_controller->canEditEntries();
+    if (command == "cut")
         return false;
     if (command == "list" || command == "grid" || command == "inspector")
         return ready;

@@ -45,3 +45,11 @@ Dans un dossier ordinaire d’une archive modifiable, faites un clic droit sur u
 - **Supprimer** s’applique à un ou plusieurs éléments sélectionnés. Vérifiez le nom ou le nombre d’éléments avant de confirmer. La suppression d’un dossier supprime aussi tout son contenu. Si vous supprimez tous les éléments de la racine, l’archive reste disponible sous forme d’archive vide. Utilisez un suffixe TAR composé comme `.tar.xz` si l’archive vide risque de s’ouvrir comme un flux compressé autonome.
 
 Vous pouvez renommer, supprimer, copier ou enregistrer sous un autre nom les résultats sélectionnés. [Règles de modification des archives](../engineering/archive-transfers.md)
+
+## Gérer les fichiers
+
+Dans **Plus**, ouvrez **Gérer les fichiers**. Inversez la sélection ou utilisez `*.txt`, `type:dir` ou `ext:jpg,png` dans la liste ou les résultats. Annulez et rétablissez avec Ctrl+Z et Ctrl+Y (Command+Z et Shift+Command+Z sous macOS).
+
+Vérifiez les doublons par contenu et conservez au moins une copie par groupe selon la date ou le chemin. La synchronisation depuis le dossier conserve les fichiers propres à l’archive. Le miroir exige une confirmation de suppression. Les écarts entraînent une reconstruction complète.
+
+Cet onglet conserve 10 étapes en mémoire. Annulation impossible au-delà de 128 MiB pour les deux versions, après modification externe ou effacement. Une nouvelle modification annule le rétablissement. Seuls les caches vérifiés inactifs de plus de 7 jours sont supprimés.

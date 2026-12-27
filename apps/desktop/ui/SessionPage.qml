@@ -180,6 +180,7 @@ Item {
         createWindow.close();
         updateWindow.close();
         entryEditWindow.close();
+        maintenance.close();
         archiveCommentWindow.dismissOwner();
         compareWindow.close();
         checksumWindow.close();
@@ -238,6 +239,7 @@ Item {
     onVisibleChanged: if (!visible) {
         if (taskMenu) taskMenu.close();
         if (entryEditWindow) entryEditWindow.close();
+        if (maintenance) maintenance.close();
         if (entryMenu) entryMenu.close();
         if (emptyMenu) emptyMenu.close();
         if (archiveCommentWindow) archiveCommentWindow.dismissOwner();
@@ -258,6 +260,8 @@ Item {
     }
     readonly property bool archiveOperationVisible: reader.archiveOperation.length > 0
     readonly property var archiveOperationText: ({
+        maintenance: {title: qsTrId("manage.title"), note: qsTrId("entry.edit.refreshNote"),
+            progress: qsTrId("manage.title"), cancel: qsTrId("common.cancel")},
         "copy-entries": {title: qsTrId("copyEntries.progress"), note: qsTrId("entry.edit.refreshNote"),
             progress: qsTrId("copyEntries.progress"), cancel: qsTrId("common.cancel")},
         add: {title: qsTrId("archive.operation.adding"), note: qsTrId("archive.operation.addNote"),
@@ -354,6 +358,10 @@ Item {
                 sessionManager.closeSession(sessionIdentity);
             else if (ready)
                 reader.closeArchive();
+            break;
+        case "undo":
+        case "redo":
+            if (root.fileKeys) root.manage(command === "undo" ? 1 : 2);
             break;
         case "copy":
             if (ready && reader.selectedCount > 0) {
@@ -460,6 +468,15 @@ Item {
     }
     function explainEditing() {
         if (reader.editReason) entryEditWindow.configure({reason: reader.editReason});
+    }
+    function manage(mode: int) {
+        if (!root.visible || reader.busy || !reader.ready || maintenance.visible) return;
+        if (mode === 9) {
+            reader.invertSelection();
+            return;
+        }
+        const path = mode === 5 ? reader.chooseComparisonBase(true, root.windowHost) : "";
+        if (mode !== 5 || path.length) maintenance.openMode(mode, path);
     }
     function showEntryEdit(rename: bool, fromToolbar: bool) {
         const entry = fromToolbar ? {row: -1, session: reader.sessionId, id: ""} : root.contextEntry;
@@ -604,6 +621,12 @@ Item {
     }
     Component { id: entryViewer; EntryViewerWindow {} }
     UpdateWindow { id: updateWindow; owner: root.windowHost; controller: reader }
+    MaintenanceWindow {
+        id: maintenance
+        owner: root.windowHost
+        controller: reader
+        sizeLabel: value => root.formatSize(String(value))
+    }
     ArchiveEntryEditWindow {
         id: entryEditWindow
         owner: root.windowHost
@@ -780,6 +803,32 @@ Item {
             Theme.fontScale = AppSettings.textScale;
         }
     }
+    readonly property bool fileKeys: {
+        const item = root.windowHost.activeFocusItem;
+        return root.visible && reader.ready && !reader.browsingBusy && root.windowHost.active
+            && !maintenance.visible && !entryEditWindow.visible && !entryMenu.visible && !directoryMenu.visible
+            && !(item instanceof TextInput || item instanceof TextEdit);
+    }
+    Shortcut { sequences: [StandardKey.Undo]; enabled: root.fileKeys && !root.nativeMenuAvailable; onActivated: root.manage(1) }
+    Shortcut { sequences: Qt.platform.os === "osx" ? [StandardKey.Redo] : ["Ctrl+Y", "Ctrl+Shift+Z"]; enabled: root.fileKeys && !root.nativeMenuAvailable; onActivated: root.manage(2) }
+    Shortcut { sequence: Qt.platform.os === "osx" ? "Ctrl+Shift+I" : "Ctrl+I"; enabled: root.fileKeys; onActivated: root.manage(9) }
+    Shortcut { sequence: "Ctrl+Shift+S"; enabled: root.fileKeys; onActivated: root.manage(7) }
+    Shortcut { sequence: "Ctrl+Shift+C"; enabled: root.fileKeys && reader.selectedCount > 0; onActivated: reader.copySelection(true) }
+    Shortcut {
+        sequence: Qt.platform.os === "osx" ? "Ctrl+I" : "Alt+Return"
+        enabled: root.fileKeys && reader.selectedCount === 1
+        onActivated: if (!root.inspectorVisible) root.toggleInspector()
+    }
+    Shortcut {
+        sequence: "F2"
+        enabled: root.fileKeys && reader.canEditEntries && reader.selectedCount > 0
+        onActivated: root.showEntryEdit(true, true)
+    }
+    Shortcut {
+        sequences: [StandardKey.Delete]
+        enabled: root.fileKeys && reader.canEditEntries && reader.selectedCount > 0
+        onActivated: root.showEntryEdit(false, true)
+    }
     Shortcut {
         sequence: Qt.platform.os === "osx" ? "Ctrl+Up" : "Alt+Up"
         enabled: root.visible && reader.browserQueryAvailable && (reader.parentBreadcrumbs.length || reader.breadcrumbs.length)
@@ -812,19 +861,19 @@ Item {
     }
     Shortcut {
         sequence: StandardKey.SelectAll
-        enabled: root.visible && !root.nativeMenuAvailable && reader.ready && !reader.browsingBusy
+        enabled: root.fileKeys && !root.nativeMenuAvailable && reader.ready && !reader.browsingBusy
         onActivated: root.dispatchDesktopCommand("selectAll")
     }
     Shortcut {
         sequences: [StandardKey.Copy]
-        enabled: root.visible && !root.nativeMenuAvailable && reader.ready && !reader.browsingBusy && reader.selectedCount > 0
+        enabled: root.fileKeys && !root.nativeMenuAvailable && reader.ready && !reader.browsingBusy && reader.selectedCount > 0
         onActivated: {
             root.dispatchDesktopCommand("copy");
         }
     }
     Shortcut {
         sequences: [StandardKey.Paste]
-        enabled: root.visible && !root.nativeMenuAvailable && root.canPasteEntries
+        enabled: root.fileKeys && !root.nativeMenuAvailable && root.canPasteEntries
         onActivated: root.dispatchDesktopCommand("paste")
     }
     CommandMenu {
@@ -1012,6 +1061,7 @@ Item {
         }
         CommandMenuItem {
             objectName: "contextProperties"
+            shortcutLabel: Qt.platform.os === "osx" ? "⌘I" : "Alt+Enter"
             text: qsTrId("ui.19ca3df6c82f")
             enabled: root.contextAvailable
             onTriggered: {
@@ -1049,6 +1099,7 @@ Item {
         CommandMenuItem {
             text: qsTrId("ui.567254b2f2a5")
             enabled: root.contextAvailable && reader.selectedCount > 0
+            shortcutLabel: Qt.platform.os === "osx" ? "Shift+⌘C" : "Ctrl+Shift+C"
             onTriggered: reader.copySelection(true)
         }
         CommandMenuSeparator {}
@@ -1077,10 +1128,12 @@ Item {
             commandVisible: reader.canEditEntries
             enabled: root.contextAvailable && reader.selectedCount > 0
             disabledReason: reader.editReason || qsTrId("entry.edit.singleSelection")
+            shortcutLabel: "F2"
             onTriggered: root.showEntryEdit(true, false)
         }
         CommandMenuItem {
             objectName: "contextDeleteEntries"
+            shortcutLabel: Qt.platform.os === "osx" ? "Delete" : "Del"
             text: qsTrId("entry.edit.delete")
             dangerous: true
             commandVisible: reader.canEditEntries
@@ -1215,6 +1268,7 @@ Item {
             canCreateEntry: reader.canUpdateArchive && reader.canEditEntries
             selectionCount: reader.selectedCount
             canEditSelection: reader.canEditEntries
+            onManageRequested: mode => root.manage(mode)
             onEditSelectionRequested: rename => root.showEntryEdit(rename, true)
             onSaveSelectionRequested: createWindow.configureConversion([reader], false)
             editReason: reader.editReason || (reader.searchActive ? reader.addDropMessage : "")

@@ -20,6 +20,8 @@ use xdzip_io::{ArchiveUpdate, InputTree};
 
 pub(crate) mod comment;
 mod entries;
+pub(crate) mod history;
+pub(crate) mod maintenance;
 mod moving;
 mod protection;
 use entries::Selection;
@@ -69,6 +71,7 @@ pub(crate) const NESTED_LIMIT: usize = 64 * 1024 * 1024;
 
 pub(crate) struct Job {
     parent: Option<Box<Job>>,
+    history: Option<history::Shared>,
     source: Source,
     rows: Arc<Vec<Entry>>,
     format: xdzip_codec_api::Format,
@@ -79,6 +82,8 @@ pub(crate) struct Job {
     operation: Operation,
 }
 enum Operation {
+    Restore(bool),
+    Sync(Box<maintenance::Sync>),
     Add(Option<Vec<xdzip_io::InputSelection>>),
     CopyEntries(Option<Box<extraction::Job>>),
     Move(moving::Moves),
@@ -86,6 +91,15 @@ enum Operation {
     Replace { index: usize, content: Vec<u8> },
 }
 impl Job {
+    pub(crate) fn record(mut self, history: &history::Shared) -> Self {
+        let mut outer = &mut self;
+        while let Some(ref mut parent) = outer.parent {
+            outer = parent;
+        }
+        outer.history = Some(history.clone());
+        self
+    }
+
     // Bind each private copy to the exact original member, not just its filename or size.
     pub(crate) fn with_parents(
         mut self,
@@ -135,6 +149,7 @@ impl Job {
                 session: parent.key.session.get(),
                 prefix: String::new(),
                 parent: None,
+                history: None,
                 operation: Operation::Replace {
                     index,
                     content: vec![],
@@ -160,6 +175,8 @@ impl Job {
                 .map(|row| std::mem::size_of::<Entry>() + row.metadata_capacity())
                 .sum::<usize>()
             + match &self.operation {
+                Operation::Restore(_) => 0,
+                Operation::Sync(sync) => sync.bytes(),
                 Operation::Add(selection) => selection.as_ref().map_or(0, |s| {
                     s.capacity() * std::mem::size_of::<xdzip_io::InputSelection>()
                 }),
@@ -260,6 +277,7 @@ impl Archive {
         }
         Ok(Job {
             parent: None,
+            history: None,
             source: self.source.fork().map_err(|_| "source_changed")?,
             rows: Arc::clone(&self.rows),
             format: self.format,
@@ -328,6 +346,7 @@ impl Archive {
             .map_err(copy_input_error)?;
         Ok(Job {
             parent: None,
+            history: None,
             source,
             rows: Arc::clone(&self.rows),
             format: self.format,
@@ -454,6 +473,7 @@ impl Archive {
         let prefix = self.addition_prefix(&options, cancel)?;
         Ok(Job {
             parent: None,
+            history: None,
             source: self.source.fork().map_err(|_| "source_changed")?,
             rows: Arc::clone(&self.rows),
             format: self.format,
@@ -467,7 +487,7 @@ impl Archive {
 }
 pub(crate) fn initial(job: &Job, id: u64) -> Snapshot {
     let kind = match &job.operation {
-        Operation::Add(_) => TaskKind::Update,
+        Operation::Add(_) | Operation::Restore(_) | Operation::Sync(_) => TaskKind::Update,
         Operation::CopyEntries(_) => TaskKind::CopyEntries,
         Operation::Move(_) => TaskKind::Move,
         Operation::Edit(edit) => edit.kind(),
@@ -861,6 +881,11 @@ fn run_layer(
         let encrypt_headers = protection.as_ref().is_some_and(|p| p.encrypt_headers);
         workspace = Some(authority.workspace(id).map_err(output)?);
         let w = workspace.as_mut().expect("created workspace");
+        if let Operation::Restore(redo) = job.operation {
+            return history::restore(job, redo, control, w, authority, s, &mut |s| {
+                emit(s, start, publish)
+            });
+        }
         let tree = if let Operation::Add(selection) = &job.operation {
             let tree = InputTree::scan_selected_for_archive(
                 &job.options
@@ -922,7 +947,11 @@ fn run_layer(
             publish,
         };
         let mut additions = Additions {
-            tree: tree.as_ref(),
+            tree: if let Operation::Sync(sync) = &job.operation {
+                Some(&sync.tree)
+            } else {
+                tree.as_ref()
+            },
             copied: copied.as_ref().map(|(input, _)| input),
             content: None,
             entries: vec![],
@@ -950,6 +979,8 @@ fn run_layer(
                 control.cancel.check().map_err(|_| "cancelled")?;
                 return Ok(LayerResult::Finished);
             }
+        } else if let Operation::Sync(sync) = &job.operation {
+            sync.plan(&mut planner, &mut additions)?;
         } else if let Operation::Edit(edit) = &job.operation {
             edit.plan(&mut planner, &mut additions)?;
         } else if let Operation::Move(moves) = &job.operation {
@@ -1304,10 +1335,18 @@ fn run_layer(
             }
             return Ok(LayerResult::Rebuilt);
         }
+        if let Operation::Sync(sync) = &job.operation {
+            sync.validate(&control.cancel)?;
+        }
+        let history = history::prepare(job, &mut stage, control, s.kind)?;
+        job.source.validate().map_err(|_| "source_changed")?;
         control.begin_commit()?;
         s.status = Status::Committing;
         emit(s, start, publish);
         let receipt = authority.commit(w, stage).map_err(output)?;
+        if let Some(history) = history {
+            history.publish();
+        }
         s.replacement_entry = replacement_entry;
         s.replacement_identity = replacement_identity;
         control.mark_terminal();

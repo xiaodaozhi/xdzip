@@ -150,6 +150,50 @@ void ArchiveTableModel::selectOnly(int row) {
     m_selected = {item->id};
     emit dataChanged(index(0, 0), index(rowCount() - 1, 4), {Qt::UserRole + 2});
 }
+bool ArchiveTableModel::applyRanges(const QList<int> &pairs) {
+    if (pairs.size() % 2 || pairs.size() > MaxSelectionRanges * 2)
+        return false;
+    QList<QPair<int, int>> ranges;
+    QSet<QString> selected;
+    int last = -1;
+    for (int i = 0; i < pairs.size(); i += 2) {
+        const int first = pairs[i], end = pairs[i + 1];
+        if (first <= last || end < first || end >= rowCount())
+            return false;
+        if (paged())
+            ranges.append({first, end});
+        else
+            for (int j = first; j <= end; ++j)
+                selected.insert(m_rows[j].id);
+        last = end;
+    }
+    m_ranges = std::move(ranges);
+    m_selected = std::move(selected);
+    ++m_selectionRevision;
+    if (rowCount())
+        emit dataChanged(index(0, 0), index(rowCount() - 1, 4), {Qt::UserRole + 2});
+    return true;
+}
+
+bool ArchiveTableModel::invert() {
+    QList<int> pairs;
+    if (paged()) {
+        int first = 0;
+        for (const auto &range : m_ranges) {
+            if (first < range.first)
+                pairs << first << range.first - 1;
+            first = range.second + 1;
+        }
+        if (first < rowCount())
+            pairs << first << rowCount() - 1;
+    } else {
+        for (int i = 0; i < rowCount(); ++i)
+            if (!isSelected(i))
+                pairs << i << i;
+    }
+    return applyRanges(pairs);
+}
+
 void ArchiveTableModel::selectAll(bool selected) {
     if (paged()) {
         m_ranges.clear();
@@ -439,6 +483,8 @@ BrowserController::~BrowserController() {
 static QString archiveEditOperation(xdzip::reader::CommandKind kind) {
     using xdzip::reader::CommandKind;
     switch (kind) {
+    case CommandKind::Maintain:
+        return QStringLiteral("maintenance");
     case CommandKind::CreateEntry:
     case CommandKind::Update:
         return QStringLiteral("add");
@@ -1453,6 +1499,65 @@ QString BrowserController::chooseComparisonBase(bool folder, QWindow *owner) {
     return execOwnedFileDialog(dialog, owner) && !dialog.selectedFiles().isEmpty()
                ? dialog.selectedFiles().first()
                : QString{};
+}
+
+void BrowserController::invertSelection() {
+    if (!m_ready || m_busy || m_closing || archiveMutationPending())
+        return;
+    if (!m_model.invert())
+        m_toolbarError = explain("resource_limit");
+    else {
+        m_selectionAnchor.clear();
+        m_selectionAnchorRow = -1;
+        m_preflightReport.clear();
+        showRowDetail(-1);
+    }
+    emit changed();
+}
+
+bool BrowserController::requestMaintenance(int mode, const QString &path, const QString &proof,
+                                           const QStringList &removed) {
+    if (mode < 0 || mode > 8 || !runtimeAvailable() || !m_ready || m_busy || m_closing ||
+        archiveMutationPending() || m_browsingDetached)
+        return false;
+    const bool applying = mode == 1 || mode == 2 || (mode >= 4 && mode <= 6 && !proof.isEmpty());
+    if (applying && !canEditEntries())
+        return false;
+    if ((mode == 1 || mode == 2 || mode == 3) && proof.isEmpty())
+        return false;
+    if (!proof.isEmpty() && (m_planSession != m_session || m_planProof != proof ||
+                             m_planMode != (mode <= 3 ? 0 : mode) || path != m_planDirectory))
+        return false;
+    if ((mode == 5 || mode == 6) && !QFileInfo(path).isAbsolute())
+        return false;
+    if (mode == 4 && applying && removed.isEmpty())
+        return false;
+    if (mode == 7 && path.trimmed().isEmpty())
+        return false;
+    xdzip::reader::Command command{};
+    command.kind = xdzip::reader::CommandKind::Maintain;
+    command.conflict = static_cast<quint8>(mode);
+    command.session = m_session.toULongLong();
+    command.path =
+        (mode == 8 ? QStandardPaths::writableLocation(QStandardPaths::CacheLocation) : path)
+            .toStdString();
+    command.text = proof.toStdString();
+    for (const auto &id : removed)
+        command.selectors.emplace_back(id.toStdString());
+    m_planProof.clear();
+    if (applying)
+        submitArchiveEdit(std::move(command));
+    else {
+        m_planSession = m_session;
+        m_planMode = mode == 3 ? 0 : mode;
+        m_planDirectory = path;
+        Result result;
+        result.kind = RequestKind::Comparison;
+        result.maintenance = mode;
+        result.taskSession = command.session;
+        submitPrepared(std::move(command), std::move(result));
+    }
+    return true;
 }
 
 bool BrowserController::requestComparison(const QString &path, bool exact) {
@@ -2717,6 +2822,9 @@ void BrowserController::start(const QString &path, const QString &password, bool
 void BrowserController::submitQuery(xdzip::reader::Command command, QueryState criteria) {
     Result result;
     result.kind = requestKind(command.kind);
+    if (command.kind == xdzip::reader::CommandKind::Browse && !command.query)
+        for (const auto &id : m_model.selectedIds())
+            command.selectors.emplace_back(id.toStdString());
     result.criteria = std::move(criteria);
     result.generation = command.generation;
     submitPrepared(std::move(command), std::move(result));
@@ -2756,6 +2864,7 @@ BrowserController::RequestKind BrowserController::requestKind(xdzip::reader::Com
     case CommandKind::Convert:
     case CommandKind::Create:
         return RequestKind::Creation;
+    case CommandKind::Maintain:
     case CommandKind::CreateEntry:
     case CommandKind::Update:
     case CommandKind::CopyEntries:
@@ -2809,6 +2918,8 @@ void BrowserController::submitPrepared(xdzip::reader::Command command, Result re
     m_entryEditError.clear();
     if (result.kind == RequestKind::ArchiveEdit) {
         m_archiveOperation = archiveEditOperation(command.kind);
+        if (command.kind == xdzip::reader::CommandKind::Maintain)
+            result.maintenance = command.conflict;
         m_archiveCancellationRequested = false;
     }
     m_result = std::move(result);
@@ -2925,6 +3036,8 @@ bool BrowserController::acquireTaskSlot() {
                     {"kind", kind},           {"creating", creating},
                     {"source", m_sourcePath}, {"target", eventText(command.path)},
                     {"status", "queued"},     {"terminal", false}};
+    if (kind == "maintenance")
+        m_queuedTask.insert("maintenance", m_result.maintenance);
     taskLine.append(this);
     refreshQueue();
     emit changed();
@@ -3009,8 +3122,12 @@ void BrowserController::attemptSubmission() {
         if (m_result.entryDocument)
             m_result.entryDocument->taskFinished(m_result.entrySave, false, m_message);
         if (m_result.kind == RequestKind::Comparison) {
+            const int mode = m_result.maintenance;
             m_result = {};
-            emit comparisonLoaded({{"error", m_message}});
+            if (mode >= 0)
+                emit maintenanceLoaded(mode, {{"error", m_message}});
+            else
+                emit comparisonLoaded({{"error", m_message}});
         }
         if (m_result.kind == RequestKind::Analysis) {
             m_result = {};
@@ -3030,6 +3147,8 @@ void BrowserController::attemptSubmission() {
         if (m_result.isCreationTask())
             m_creationError = m_message;
         if (m_result.kind == RequestKind::ArchiveEdit) {
+            if (m_archiveOperation == "maintenance")
+                m_toolbarError = m_message;
             if (isEntryEdit(m_archiveOperation))
                 m_entryEditError = m_message;
             if (m_archiveOperation == "comment")
@@ -3159,6 +3278,14 @@ void BrowserController::receiveTaskUpdate(const xdzip::reader::Event &event) {
     const bool firstSuccess =
         status == "succeeded" && !m_tasks.value(t.id).value("terminal").toBool();
     auto snapshot = projectTaskSnapshot(t, status, terminal);
+    // Runtime update tasks share their kind with additions. Keep the requested action
+    // across both event orderings and subsequent refreshes after the request ends.
+    const auto maintenance = m_tasks.value(t.id).value("maintenance").toInt();
+    if (maintenance > 0)
+        snapshot.insert("maintenance", maintenance);
+    else if (m_result.kind == RequestKind::ArchiveEdit && m_result.maintenance > 0 &&
+             (m_result.observedTask == t.id || m_result.taskId == QString::number(t.id)))
+        snapshot.insert("maintenance", m_result.maintenance);
     if (m_pending && event.request_id == m_pending && t.session == m_result.taskSession &&
         t.id == m_result.observedTask && !m_result.ticket.isEmpty())
         snapshot.insert("ticket", m_result.ticket);
@@ -3275,6 +3402,8 @@ void BrowserController::receivePage(const xdzip::reader::Event &event) {
             }
             m_result.focusRow = static_cast<int>(event.focus_row - 1);
         }
+        for (auto n : event.selection)
+            m_result.restored.append(static_cast<int>(n));
         m_result.query = event.query;
         m_result.revision = event.revision;
         m_result.rows.reserve(static_cast<qsizetype>(std::min<std::uint64_t>(event.total, 1024)));
@@ -3539,8 +3668,9 @@ void BrowserController::finishRequest(const xdzip::reader::Event &event) {
         if (error == "source_changed" || error == "stale_session")
             invalidateSnapshot();
         QVariantMap report;
-        if (m_compareSession == m_session && m_result.taskSession == m_session.toULongLong() &&
-            error.isEmpty()) {
+        const auto mode = m_result.maintenance;
+        if ((mode >= 0 ? m_planSession : m_compareSession) == m_session &&
+            m_result.taskSession == m_session.toULongLong() && error.isEmpty()) {
             report = std::move(m_result.report);
             for (const auto &id : report.take("extract_ids").toList())
                 m_compareSelectors.append(id.toString());
@@ -3550,7 +3680,25 @@ void BrowserController::finishRequest(const xdzip::reader::Event &event) {
             report.insert("error", error.isEmpty() ? explain("stale_session") : m_message);
         m_result = {};
         emit changed();
-        emit comparisonLoaded(report);
+        if (mode >= 0) {
+            m_planProof = report.value("proof").toString();
+            if (mode == 7 && !report.contains("error")) {
+                QList<int> pairs;
+                for (const auto &value : report.value("ranges").toList())
+                    pairs.append(value.toInt());
+                if (!m_model.applyRanges(pairs))
+                    report["error"] = explain("resource_limit");
+                else {
+                    m_selectionAnchor.clear();
+                    m_selectionAnchorRow = -1;
+                    m_preflightReport.clear();
+                    showRowDetail(-1);
+                }
+                emit changed();
+            }
+            emit maintenanceLoaded(mode, report);
+        } else
+            emit comparisonLoaded(report);
         return;
     }
     if (m_result.kind == RequestKind::Analysis) {
@@ -3731,6 +3879,8 @@ void BrowserController::finishRequest(const xdzip::reader::Event &event) {
         if (m_result.entryDocument && taskId.isEmpty())
             m_result.entryDocument->taskFinished(m_result.entrySave, false, m_message);
         if (updating && taskId.isEmpty()) {
+            if (m_archiveOperation == "maintenance")
+                m_toolbarError = m_message;
             if (isEntryEdit(m_archiveOperation))
                 m_entryEditError = m_message;
             if (savingComment)
@@ -3903,6 +4053,8 @@ void BrowserController::finishRequest(const xdzip::reader::Event &event) {
         m_detail.clear();
         m_total = m_ready ? m_result.total : 0;
         m_session = m_ready ? m_result.session : QString{};
+        if (m_ready && !m_result.restored.isEmpty() && !m_model.applyRanges(m_result.restored))
+            m_toolbarError = explain("resource_limit");
         const auto focusEntry = m_result.focusEntry;
         m_result = {};
         if (focusRow >= 0) {

@@ -77,6 +77,22 @@ Item {
             task.close();
         }
 
+        function test_maintenance_titles() {
+            const previous = presenter.taskSnapshot;
+            try {
+                for (const [mode, label] of [[1, "desktop.undo"], [2, "desktop.redo"], [4, "manage.duplicates"],
+                                             [5, "manage.sync"], [6, "manage.sync"]]) {
+                    for (const terminal of [false, true]) {
+                        presenter.taskSnapshot = {maintenance: mode, kind: mode === 4 ? "delete" : "update",
+                                                  status: terminal ? "succeeded" : "running", terminal: terminal};
+                        compare(presenter.taskLabel(presenter.taskSnapshot), qsTrId(label));
+                        compare(presenter.taskWindow.title, qsTrId(label));
+                    }
+                }
+            } finally {
+                presenter.taskSnapshot = previous;
+            }
+        }
         function test_result_recenters_data() {
             const rows = [];
             for (const language of ["zh-CN", "en-US"])

@@ -54,6 +54,7 @@ mod ffi {
         Hash,
         Recovery,
         Compare,
+        Maintain,
         Analyze,
         ArchiveComment,
         SaveArchiveComment,
@@ -269,6 +270,7 @@ mod ffi {
         archive_packed: String,
         archive_ratio: f64,
         focus_row: u64,
+        selection: Vec<u32>,
         update_allowed: bool,
         edit_restriction: u8,
         format: String,
@@ -676,6 +678,13 @@ impl CommandClient {
                 check: command.path,
                 output: command.directory,
             }),
+            ffi::CommandKind::Maintain => Command::Maintain {
+                session: command.session,
+                mode: command.conflict,
+                path: command.path,
+                proof: command.text,
+                selected: command.selectors,
+            },
             ffi::CommandKind::Compare => Command::Compare {
                 session: command.session,
                 path: command.path,
@@ -923,6 +932,7 @@ impl CommandClient {
                 encoding: command.text,
             },
             ffi::CommandKind::Browse => Command::Browse {
+                remember: command.selectors,
                 focus_entry: command.focus_entry,
                 session: command.session,
                 directory: command.directory,
@@ -1171,6 +1181,7 @@ impl EventReceiver {
                 archive_total,
                 summary,
                 focus_row,
+                selection,
                 update_allowed,
                 edit_restriction,
                 format,
@@ -1193,6 +1204,7 @@ impl EventReceiver {
                     event.archive_ratio = stats.ratio_percent.unwrap_or(-1.0);
                 }
                 event.focus_row = focus_row;
+                event.selection = selection;
                 event.update_allowed = update_allowed;
                 event.edit_restriction = edit_restriction;
                 event.format = format.label().into();
@@ -1383,6 +1395,7 @@ fn empty_event() -> ffi::Event {
         archive_packed: String::new(),
         archive_ratio: -1.0,
         focus_row: 0,
+        selection: vec![],
         update_allowed: false,
         edit_restriction: 4,
         format: String::new(),

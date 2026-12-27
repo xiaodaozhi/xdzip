@@ -45,3 +45,11 @@ Em uma pasta comum de um arquivo compactado editável, clique com o botão direi
 - **Excluir** aceita um ou mais itens selecionados. Confira o nome ou a quantidade antes de confirmar. Ao excluir uma pasta, todo o conteúdo dela também é excluído. Se você excluir todos os itens da raiz, o arquivo compactado continuará disponível, vazio. Use uma extensão TAR composta, como `.tar.xz`, se o arquivo vazio for interpretado como fluxo compactado independente.
 
 Você pode renomear, excluir, copiar ou salvar os resultados selecionados com outro nome. [Regras de alteração de arquivos compactados](../engineering/archive-transfers.md)
+
+## Gerenciar arquivos
+
+Em **Mais**, abra **Gerenciar arquivos**. Inverta a seleção ou use `*.txt`, `type:dir` ou `ext:jpg,png` na lista ou nos resultados. Desfaça e refaça com Ctrl+Z e Ctrl+Y (Command+Z e Shift+Command+Z no macOS).
+
+Verifique duplicatas pelo conteúdo e mantenha ao menos uma cópia por grupo conforme o caminho ou a data. A sincronização da pasta local mantém itens exclusivos do arquivo compactado. Confirme separadamente a exclusão no espelhamento. As alterações exigem reconstrução completa.
+
+Até 10 etapas ficam na memória da aba. Não é possível desfazer se as versões juntas excederem 128 MiB, após alterações externas ou limpeza do histórico. Novas edições descartam a opção de refazer. Só são removidos caches verificados e inativos com mais de 7 dias.

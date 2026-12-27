@@ -748,3 +748,51 @@ fn crashed_private_stage_is_reported_and_never_auto_removed() {
     assert_eq!(grant.leftover_count(), 1);
     assert!(!root.0.join("result.txt").exists());
 }
+
+#[test]
+fn approved_cleanup_rechecks_lease_and_preserves_other_files() {
+    let root = Owned::new();
+    let folder = root.0.join("opened-files");
+    fs::create_dir(&folder).unwrap();
+    fs::write(folder.join("unrelated"), b"other").unwrap();
+    let id = FileIdentity::read(&File::open(folder.join("unrelated")).unwrap()).unwrap();
+    let first = Grant::temporary(&folder, &[id]).unwrap();
+    let payload = first.display_path().to_owned();
+    let dir = payload.parent().unwrap().to_owned();
+    let file = payload.join("one");
+    fs::write(&file, b"small").unwrap();
+    assert!(
+        inspect_cache(&root.0, &[])
+            .unwrap()
+            .iter()
+            .any(|i| i.kind == "open" && i.state == "active")
+    );
+    drop(first);
+    for name in [dir.join("lease"), file.clone()] {
+        File::options()
+            .write(true)
+            .open(name)
+            .unwrap()
+            .set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(1))
+            .unwrap();
+    }
+    let list = inspect_cache(&root.0, &[]).unwrap();
+    let key = list
+        .iter()
+        .find(|i| i.kind == "open" && i.state == "available")
+        .unwrap()
+        .key
+        .clone();
+    fs::write(&file, b"newer").unwrap();
+    inspect_cache(&root.0, std::slice::from_ref(&key)).unwrap();
+    assert!(dir.exists());
+    File::options()
+        .write(true)
+        .open(&file)
+        .unwrap()
+        .set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(1))
+        .unwrap();
+    inspect_cache(&root.0, &[key]).unwrap();
+    assert!(!dir.exists());
+    assert_eq!(fs::read(folder.join("unrelated")).unwrap(), b"other");
+}

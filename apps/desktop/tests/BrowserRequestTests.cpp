@@ -47,6 +47,11 @@ void BrowserRequestTests::pagedModelKeepsLogicalRowsAndSelectionWithinItsCacheBu
         model.installPage(i * 128, page(i * 128, 128));
     QVERIFY(model.cachedCount() <= 1024);
     QCOMPARE(model.selectedCount(), 999999);
+    QVERIFY(model.invert());
+    QCOMPARE(model.selectedCount(), 1);
+    QVERIFY(model.isSelected(999999));
+    QVERIFY(model.invert());
+    QCOMPARE(model.selectedCount(), 999999);
     model.replace({});
     QCOMPARE(model.rowCount(), 0);
     QCOMPARE(model.selectedCount(), 0);
@@ -545,8 +550,45 @@ void BrowserRequestTests::searchEditsAndNewEntries() {
         QTRY_VERIFY_WITH_TIMEOUT(
             reader.ready() && !reader.browsingBusy() && old != reader.sessionId(), 10000);
     }
+    QSignalSpy plans(&reader, &BrowserController::maintenanceLoaded);
+    auto history = [&](int action) {
+        const auto old = reader.sessionId();
+        plans.clear();
+        QVERIFY(reader.requestMaintenance(0, {}, {}, {}));
+        QTRY_COMPARE(plans.size(), 1);
+        const auto report = plans.at(0).at(1).toMap();
+        QVERIFY(report.value("current").toBool());
+        QVERIFY(report.value("size").toLongLong() > 0);
+        QVERIFY(reader.requestMaintenance(action, {}, report.value("proof").toString(), {}));
+        QTRY_VERIFY_WITH_TIMEOUT(reader.ready() && !reader.busy() && old != reader.sessionId(),
+                                 10000);
+        QVERIFY(!reader.m_tasks.isEmpty());
+        QCOMPARE(reader.m_tasks.last().value("maintenance").toInt(), action);
+    };
+    const auto countBefore = reader.total();
+    history(1);
+    QCOMPARE(reader.total(), countBefore - 1);
+    history(2);
+    QCOMPARE(reader.total(), countBefore);
     reader.search("example");
     QTRY_VERIFY(!reader.busy() && reader.total() == 2);
+    plans.clear();
+    QVERIFY(reader.requestMaintenance(7, "*B.txt", {}, {}));
+    QTRY_COMPARE(plans.size(), 1);
+    QCOMPARE(reader.selectedCount(), 1);
+    const auto selected = reader.m_model.selectedIds();
+    reader.sortByColumn(0);
+    QTRY_VERIFY(!reader.busy());
+    QCOMPARE(reader.m_model.selectedIds(), selected);
+    reader.invertSelection();
+    QCOMPARE(reader.selectedCount(), 1);
+    QVERIFY(reader.m_model.selectedIds() != selected);
+    reader.search("");
+    QTRY_VERIFY(!reader.busy() && reader.total() == countBefore);
+    reader.search("example");
+    QTRY_VERIFY(!reader.busy() && reader.total() == 2);
+    QCOMPARE(reader.selectedCount(), 1);
+    QVERIFY(reader.m_model.selectedIds() != selected);
     reader.selectAll(true);
     auto prepare = [&](bool rename) {
         return reader.prepareEntryEdit(0, reader.sessionId(), reader.m_model.rowAt(0)->id, rename)

@@ -45,3 +45,11 @@ Klicken Sie in einem normalen Ordner eines bearbeitbaren Archivs mit der rechten
 - **Löschen** ist für einen oder mehrere ausgewählte Einträge verfügbar. Prüfen Sie vor der Bestätigung den Namen oder die Anzahl der Einträge. Beim Löschen eines Ordners wird auch sein gesamter Inhalt gelöscht. Wenn Sie alle Einträge im Stammverzeichnis löschen, bleibt ein leeres Archiv erhalten. Verwenden Sie eine zusammengesetzte TAR-Endung wie `.tar.xz`, wenn das leere Archiv sonst als eigenständiger komprimierter Datenstrom geöffnet würde.
 
 Suchtreffer lassen sich direkt umbenennen, löschen, kopieren oder unter neuem Namen speichern. [Regeln für Änderungen am Archiv](../engineering/archive-transfers.md)
+
+## Dateien verwalten
+
+Unter **Mehr** öffnen Sie **Dateien verwalten**. Kehren Sie die Auswahl in Liste oder Suchergebnissen um oder nutzen Sie `*.txt`, `type:dir` oder `ext:jpg,png`. Rückgängig und Wiederholen mit Ctrl+Z und Ctrl+Y (macOS Command+Z und Shift+Command+Z).
+
+Nach Inhaltsprüfung bleibt je Gruppe mindestens eine Kopie nach Pfad oder Datum. Beim Abgleich mit dem lokalen Ordner bleiben reine Archiveinträge erhalten. Löschen beim Spiegeln separat bestätigen. Änderungen erfordern einen kompletten Neuaufbau.
+
+Pro Tab bleiben bis zu 10 Schritte im Speicher. Kein Rückgängigmachen über 128 MiB für beide Versionen, nach externen Änderungen oder Löschen des Verlaufs. Neue Änderungen verwerfen Wiederholungen. Nur geprüfte, unbenutzte Cachedateien älter als 7 Tage werden entfernt.

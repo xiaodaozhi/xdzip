@@ -2799,3 +2799,83 @@ fn external_edit_rechecks_the_confirmed_bytes() {
         &[0, 255, 1]
     );
 }
+
+#[test]
+fn maintenance_exact_cleanup_sync_and_history() {
+    use maintenance::{Outcome, Request};
+    let fixture = Fixture::new();
+    fs::write(fixture.0.join("inputs/资料/b.txt"), b"original bytes").unwrap();
+    fs::write(fixture.0.join("inputs/资料/c.txt"), b"different data").unwrap();
+    let path = fixture.archive("zip");
+    let before = fs::read(&path).unwrap();
+    let cancel = Cancellation::default();
+    let h: history::Shared = Default::default();
+    let root = fixture.0.join("inputs");
+    let request = |mode, proof: &str, selected: Vec<String>| {
+        let archive = Archive::open(&path, &cancel).unwrap();
+        Request {
+            mode,
+            proof: proof.into(),
+            path: root.to_string_lossy().into(),
+            selected,
+        }
+        .execute(&archive, &h, &cancel)
+    };
+    let preview = |mode| {
+        let Outcome::Report(v) = request(mode, "", vec![]).unwrap() else {
+            panic!()
+        };
+        serde_json::from_slice::<serde_json::Value>(&v).unwrap()
+    };
+    let apply = |mode, plan: &serde_json::Value, ids| {
+        let Outcome::Apply(job) = request(mode, plan["proof"].as_str().unwrap(), ids).unwrap()
+        else {
+            panic!()
+        };
+        let result = execute(job.record(&h), &Control::default(), |_| {});
+        assert_eq!(result.status, Status::Succeeded, "{}", result.error);
+    };
+    let groups = preview(4);
+    let ids: Vec<_> = groups["groups"][0]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| i["id"].as_str().unwrap().to_string())
+        .collect();
+    assert_eq!(ids.len(), 2);
+    assert!(request(4, groups["proof"].as_str().unwrap(), ids.clone()).is_err());
+    apply(4, &groups, vec![ids[0].clone()]);
+    assert_eq!(preview(4)["groups"], serde_json::json!([]));
+    let reduced = fs::read(&path).unwrap();
+    apply(1, &preview(0), vec![]);
+    assert_eq!(fs::read(&path).unwrap(), before);
+    apply(2, &preview(0), vec![]);
+    assert_eq!(fs::read(&path).unwrap(), reduced);
+    let stale = preview(5);
+    fs::write(root.join("资料/b.txt"), b"altered").unwrap();
+    assert!(request(5, stale["proof"].as_str().unwrap(), vec![]).is_err());
+    assert_eq!(fs::read(&path).unwrap(), reduced);
+    fs::remove_file(root.join("资料/c.txt")).unwrap();
+    fs::write(root.join("new.txt"), b"new").unwrap();
+    fs::write(root.join("资料/原文件.txt"), b"replacement").unwrap();
+    apply(5, &preview(5), vec![]);
+    let updated = fs::read(&path).unwrap();
+    assert_eq!(preview(5)["changes"], 0);
+    let mirror = preview(6);
+    assert_eq!(mirror["changes"], 1);
+    apply(6, &mirror, vec![]);
+    assert_eq!(preview(6)["changes"], 0);
+    apply(1, &preview(0), vec![]);
+    assert_eq!(fs::read(&path).unwrap(), updated);
+    apply(1, &preview(0), vec![]);
+    assert_eq!(fs::read(&path).unwrap(), reduced);
+    apply(5, &preview(5), vec![]);
+    assert_eq!(preview(0)["redo"], serde_json::json!([]));
+    let old = preview(0);
+    fs::write(&path, &before).unwrap();
+    if let Ok(Outcome::Apply(job)) = request(1, old["proof"].as_str().unwrap(), vec![]) {
+        let failed = execute(job.record(&h), &Control::default(), |_| {});
+        assert_eq!(failed.status, Status::Failed);
+    }
+    assert_eq!(fs::read(&path).unwrap(), before);
+}

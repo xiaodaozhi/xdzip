@@ -388,6 +388,57 @@ impl Archive {
     }
 }
 
+/// Reuse the same no-follow directory enumeration and bounded content reads as exact comparison.
+pub(crate) fn sync_files(
+    archive: &Archive,
+    tree: &InputTree,
+    cancel: &Cancellation,
+) -> Result<Vec<SyncFile>> {
+    let sources = [Source::Archive(archive), Source::Directory(tree)];
+    let mut pairs = Pairs::new();
+    for (side, src) in sources.iter().enumerate() {
+        src.index(&mut pairs, side, cancel)?;
+    }
+    let mut budget = READ_BYTES;
+    let mut result = Vec::new();
+    for (key, pair) in pairs {
+        let mut hashes = [None, None];
+        for (i, list) in pair.iter().enumerate() {
+            if list.len() > 1 {
+                return Err("name_collision");
+            }
+            if let Some(file) = list.first() {
+                if file.unsafe_member {
+                    return Err("unsafe_input");
+                }
+                let len = file.size.ok_or("unknown_size")?;
+                if len > FILE_BYTES as u64 {
+                    return Err("resource_limit");
+                }
+                budget = budget.checked_sub(len).ok_or("resource_limit")?;
+                let bytes = sources[i].read(file, cancel)?;
+                if bytes.len() as u64 != len {
+                    return Err("source_changed");
+                }
+                hashes[i] = Some(blake3::hash(&bytes));
+            }
+        }
+        result.push(SyncFile {
+            name: String::from_utf8(key).map_err(|_| "unsafe_name")?,
+            old: pair[0].first().map(|f| f.id as usize - 1),
+            new: pair[1].first().map(|f| f.id as usize - 1),
+            hashes,
+        });
+    }
+    Ok(result)
+}
+pub(crate) struct SyncFile {
+    pub name: String,
+    pub old: Option<usize>,
+    pub new: Option<usize>,
+    pub hashes: [Option<blake3::Hash>; 2],
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

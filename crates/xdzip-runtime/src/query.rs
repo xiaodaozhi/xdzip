@@ -46,6 +46,150 @@ pub(crate) struct QuerySnapshot {
     rows: Vec<RowRef>,
     disk: Option<crate::disk_index::DiskQuery>,
 }
+#[derive(Default)]
+pub(crate) struct Selections {
+    // Bound both the number of visited directories and the stored physical identities.
+    visits: std::collections::VecDeque<(u64, String, String, std::collections::BTreeSet<String>)>,
+}
+impl Selections {
+    pub(crate) fn remember(
+        &mut self,
+        archive: &Archive,
+        selectors: &[String],
+        cancel: &Cancellation,
+    ) -> Result<(), &'static str> {
+        let Some(q) = &archive.cached_query else {
+            return Ok(());
+        };
+        let session = archive.key().session.get();
+        let selected = archive.resolve_query_selectors(selectors, cancel)?;
+        self.visits
+            .retain(|(s, d, t, _)| *s != session || d != &q.directory || t != &q.text);
+        if !selected.is_empty() {
+            self.visits.push_front((
+                session,
+                q.directory.clone(),
+                q.text.clone(),
+                selected.into_iter().collect(),
+            ));
+            while self.visits.len() > 16
+                || self.visits.iter().map(|v| v.3.len()).sum::<usize>()
+                    > xdzip_codec_api::MAX_ENTRIES
+            {
+                self.visits.pop_back();
+            }
+        }
+        Ok(())
+    }
+    pub(crate) fn restore(
+        &self,
+        a: &Archive,
+        cancel: &Cancellation,
+    ) -> Result<Vec<u32>, &'static str> {
+        let Some(q) = &a.cached_query else {
+            return Ok(vec![]);
+        };
+        let Some((_, _, _, ids)) = self
+            .visits
+            .iter()
+            .find(|(s, d, t, _)| *s == a.key().session.get() && d == &q.directory && t == &q.text)
+        else {
+            return Ok(vec![]);
+        };
+        a.matching_ranges(None, ids, cancel)
+    }
+}
+impl Archive {
+    pub(crate) fn matching_ranges(
+        &self,
+        rule: Option<&str>,
+        ids: &std::collections::BTreeSet<String>,
+        cancel: &Cancellation,
+    ) -> Result<Vec<u32>, &'static str> {
+        use crate::search::{Metadata, Search};
+        let q = self.cached_query.as_ref().ok_or("stale_query")?;
+        let search = rule
+            .map(Search::parse)
+            .transpose()
+            .map_err(|_| "invalid_search")?;
+        let mut ranges = vec![];
+        let mut add = |at: usize, row: RowRef| -> Result<(), &'static str> {
+            let yes = if let Some(search) = &search {
+                match row {
+                    RowRef::Directory(i) => {
+                        let dir = self
+                            .directories
+                            .as_ref()
+                            .and_then(|d| d.get(i))
+                            .ok_or("stale_query")?;
+                        search.matches(Metadata {
+                            name: &dir.path,
+                            directory: true,
+                            size: None,
+                            date: 0,
+                            method: 0,
+                            encrypted: false,
+                            warning: false,
+                        })
+                    }
+                    RowRef::Physical(i) => {
+                        if let Some(disk) = &self.disk {
+                            let item = disk.get(i as u64 + 1).map_err(|_| "source_io")?;
+                            search.matches((&item).into())
+                        } else {
+                            search.matches(self.rows.get(i).ok_or("stale_query")?.into())
+                        }
+                    }
+                }
+            } else {
+                ids.contains(&match row {
+                    RowRef::Physical(i) => (i + 1).to_string(),
+                    RowRef::Directory(i) => format!("d{}", i + 1),
+                })
+            };
+            if yes {
+                let index = at as u32;
+                if let Some(end) = ranges.last_mut()
+                    && *end + 1 == index
+                {
+                    *end = index
+                } else if ranges.len() < 8192 {
+                    ranges.extend([index, index])
+                } else {
+                    return Err("resource_limit");
+                }
+            }
+            Ok(())
+        };
+        if let Some(disk) = &q.disk {
+            let mut offset = 0;
+            while offset < disk.total {
+                cancel.check().map_err(|_| "cancelled")?;
+                let page = disk.page(offset).map_err(|_| "source_io")?;
+                if page.is_empty() {
+                    return Err("stale_query");
+                }
+                for token in page {
+                    let row = if let Some(i) = crate::disk_index::navigation_token(token) {
+                        RowRef::Directory(i)
+                    } else {
+                        RowRef::Physical(token as usize - 1)
+                    };
+                    add(offset, row)?;
+                    offset += 1;
+                }
+            }
+        } else {
+            for (at, &row) in q.rows.iter().enumerate() {
+                cancel.check().map_err(|_| "cancelled")?;
+                add(at, row)?;
+            }
+        }
+        self.source.validate().map_err(|_| "source_changed")?;
+        Ok(ranges)
+    }
+}
+
 /// Owned metadata for one bounded result page, independent of the index storage.
 #[allow(
     clippy::large_enum_variant,
@@ -459,6 +603,17 @@ mod tests {
             page.key.revision.get()
         );
         let selected = format!("q{identity}:127:129");
+        let mut memory = Selections::default();
+        memory
+            .remember(&archive, std::slice::from_ref(&selected), &control)
+            .unwrap();
+        assert_eq!(memory.restore(&archive, &control).unwrap(), [127, 129]);
+        assert_eq!(
+            archive
+                .matching_ranges(Some("type:file"), &Default::default(), &control)
+                .unwrap(),
+            [0, 1199]
+        );
         assert_eq!(
             archive
                 .resolve_query_selectors(std::slice::from_ref(&selected), &control)

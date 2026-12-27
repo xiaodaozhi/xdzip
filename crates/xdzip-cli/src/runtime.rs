@@ -287,6 +287,7 @@ impl Runtime {
         let (mut query, mut generation, mut revision, mut offset) = (0, 0, 0, 0);
         let total = loop {
             let replies = self.call(Command::Browse {
+                remember: vec![],
                 session: self.session,
                 directory: directory.clone(),
                 text: filter.to_owned(),

@@ -212,6 +212,17 @@ Rectangle {
         interval: 0
         onTriggered: root.revealActive()
     }
+    Instantiator {
+        model: Math.min(9, root.tabs.length)
+        delegate: Shortcut {
+            required property int index
+            sequence: "Ctrl+" + (index + 1)
+            enabled: root.visible && root.sessionControls && root.tabs.length > 1 && !root.reordering
+                && !(root.Window.window.activeFocusItem instanceof TextInput)
+                && !(root.Window.window.activeFocusItem instanceof TextEdit)
+            onActivated: if (index < root.tabs.length) root.tabSelected(root.tabs[index].id)
+        }
+    }
     Shortcut {
         sequences: [StandardKey.NextChild]
         enabled: root.visible && root.tabs.length > 1
@@ -545,6 +556,9 @@ Rectangle {
                     model: root.tabs
                     delegate: CommandMenuItem {
                         required property var modelData
+                        required property int index
+                        shortcutLabel: index < 9 && root.tabs.length > 1
+                            ? (Qt.platform.os === "osx" ? "⌘" : "Ctrl+") + (index + 1) : ""
                         objectName: "archiveTabListItem-" + modelData.id
                         text: root.labelFor(modelData)
                         userData: modelData.title.length > 0

@@ -82,6 +82,10 @@ Item {
         return task.cancelRequested && task.status !== "cleaning" ? "cancelling" : task.status || "queued";
     }
     function taskLabel(task: var): string {
+        if (task.maintenance > 0)
+            return task.maintenance === 1 ? qsTrId("desktop.undo")
+                : task.maintenance === 2 ? qsTrId("desktop.redo")
+                : task.maintenance === 4 ? qsTrId("manage.duplicates") : qsTrId("manage.sync");
         if (task.kind === "replace-text")
             return qsTrId("entryView.saving");
         const label = task.kind === "check" ? qsTrId("tasks.check")
@@ -230,6 +234,7 @@ Item {
         currentFileUserData: Boolean(root.taskSnapshot.current)
         fraction: root.taskFraction()
         creating: root.presentationSnapshot.creating || false
+        maintenanceHeading: root.presentationSnapshot.maintenance > 0 ? root.taskLabel(root.presentationSnapshot) : ""
         operationKind: root.presentationSnapshot.kind || (creating ? "create" : "extract")
         totalKnown: root.taskSnapshot.totalKnown || false
         stopping: root.taskSnapshot.cancelRequested === true || ["cancelling", "cleaning"].includes(root.taskSnapshot.status)

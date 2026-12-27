@@ -19,8 +19,9 @@ OperationWindow {
     property bool creating: false
     property string operationKind: creating ? "create" : "extract"
     readonly property bool checking: operationKind === "check"
-    readonly property bool entryEdit: ["rename", "delete", "comment"].includes(operationKind)
-    readonly property string entryEditHeading: operationKind === "comment"
+    property string maintenanceHeading: ""
+    readonly property bool entryEdit: maintenanceHeading.length > 0 || ["rename", "delete", "comment"].includes(operationKind)
+    readonly property string entryEditHeading: maintenanceHeading.length > 0 ? maintenanceHeading : operationKind === "comment"
         ? (terminal ? qsTrId("archive.comment.title") : qsTrId("archive.comment.saving"))
         : operationKind === "rename"
         ? (terminal ? qsTrId("entry.edit.renameResult") : qsTrId("entry.edit.renaming"))
@@ -181,7 +182,7 @@ OperationWindow {
                                 padding: 0
                                 value: Number.isFinite(root.fraction) ? Math.max(0, Math.min(1, root.fraction)) : 0
                                 indeterminate: !root.totalKnown
-                                Accessible.name: root.entryEdit
+                                Accessible.name: root.maintenanceHeading.length > 0 ? root.maintenanceHeading : root.entryEdit
                                     ? (root.operationKind === "rename" ? qsTrId("entry.edit.renameProgress") : qsTrId("entry.edit.deleteProgress"))
                                     : root.checking ? qsTrId("ui.928c432129ac") : root.creating ? qsTrId("ui.317cb00c1275") : qsTrId("ui.fcef101b1132")
                                 Accessible.description: indeterminate ? progressLabel.text : ""
@@ -375,6 +376,7 @@ OperationWindow {
                 visible: !root.terminal
                 text: root.stopping ? qsTrId("ui.8a99be840844")
                     : root.checking ? qsTrId("ui.4d761bdef85f")
+                    : root.maintenanceHeading.length > 0 ? qsTrId("common.cancel")
                     : root.operationKind === "comment" ? qsTrId("archive.comment.cancelSave")
                     : root.operationKind === "rename" ? qsTrId("entry.edit.cancelRename")
                     : root.operationKind === "delete" ? qsTrId("entry.edit.cancelDelete")

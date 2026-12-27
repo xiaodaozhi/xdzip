@@ -42,6 +42,7 @@ Rectangle {
         });
     }
     signal selectAllRequested
+    signal manageRequested(int mode)
     signal clearSelectionRequested
     signal detailsRequested
     signal settingsRequested
@@ -278,7 +279,60 @@ Rectangle {
                         enabled: root.canTest
                         onTriggered: root.volumesRequested()
                     }
+                    CommandMenu {
+                        title: qsTrId("manage.title")
+                        objectName: "toolbarManage"
+                        CommandMenuItem {
+                            text: qsTrId("manage.history")
+                            onTriggered: root.manageRequested(0)
+                        }
+                        CommandMenuItem {
+                            text: qsTrId("desktop.undo")
+                            shortcutLabel: Qt.platform.os === "osx" ? "⌘Z" : "Ctrl+Z"
+                            enabled: root.canEditSelection
+                            onTriggered: root.manageRequested(1)
+                        }
+                        CommandMenuItem {
+                            text: qsTrId("desktop.redo")
+                            shortcutLabel: Qt.platform.os === "osx" ? "Shift+⌘Z" : "Ctrl+Y"
+                            enabled: root.canEditSelection
+                            onTriggered: root.manageRequested(2)
+                        }
+                        CommandMenuSeparator {}
+                        CommandMenuItem {
+                            text: qsTrId("desktop.find")
+                            shortcutLabel: Qt.platform.os === "osx" ? "⌘F" : "Ctrl+F"
+                            enabled: root.canSearch
+                            onTriggered: root.focusSearch()
+                        }
+                        CommandMenuItem {
+                            text: qsTrId("manage.invert")
+                            shortcutLabel: Qt.platform.os === "osx" ? "Shift+⌘I" : "Ctrl+I"
+                            onTriggered: root.manageRequested(9)
+                        }
+                        CommandMenuItem {
+                            text: qsTrId("manage.rule")
+                            shortcutLabel: Qt.platform.os === "osx" ? "Shift+⌘S" : "Ctrl+Shift+S"
+                            onTriggered: root.manageRequested(7)
+                        }
+                        CommandMenuSeparator {}
+                        CommandMenuItem {
+                            text: qsTrId("manage.duplicates")
+                            enabled: root.canEditSelection
+                            onTriggered: root.manageRequested(4)
+                        }
+                        CommandMenuItem {
+                            text: qsTrId("manage.sync")
+                            enabled: root.canEditSelection
+                            onTriggered: root.manageRequested(5)
+                        }
+                        CommandMenuItem {
+                            text: qsTrId("manage.storage")
+                            onTriggered: root.manageRequested(8)
+                        }
+                    }
                     CommandMenuItem {
+                        shortcutLabel: "F2"
                         objectName: "toolbarRenameSelection"
                         commandVisible: root.selectionCount > 0 && root.canEditSelection
                         text: root.selectionCount > 1 ? qsTrId("editing.batch") : qsTrId("entry.edit.rename")
@@ -286,6 +340,7 @@ Rectangle {
                     }
                     CommandMenuItem {
                         objectName: "toolbarDeleteSelection"
+                        shortcutLabel: Qt.platform.os === "osx" ? "Delete" : "Del"
                         commandVisible: root.selectionCount > 0 && root.canEditSelection
                         text: qsTrId("entry.edit.delete")
                         dangerous: true

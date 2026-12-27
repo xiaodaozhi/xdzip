@@ -12,6 +12,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use xdzip_domain::path::PortablePath;
 
+mod inventory;
+pub use inventory::{CacheItem, inspect_cache};
+
 /// User-selected directory object. Output paths are resolved only below its held handle.
 pub struct Grant {
     dir: Dir,

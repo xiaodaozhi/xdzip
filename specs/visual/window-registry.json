@@ -304,6 +304,13 @@
       "design": "design/hifi/screens/conflict.png",
       "design_reference_scope": "共享确认布局参考。"
     },
+    "MaintenanceWindow": {
+      "parent": "OperationConfirmationWindow",
+      "role": "confirmation",
+      "reason": "撤销记录、重复清理、目录同步、缓存与规则选择复用确认窗口宽度、可滚动正文和共享底栏。列表用添加文件行规格，路径单行中间省略。",
+      "design": "design/hifi/screens/conflict.png",
+      "design_reference_scope": "复用确认窗口布局、批量重命名表单与预览列表，清理和镜像删除须明确确认。"
+    },
     "ArchiveEntryEditWindow": {
       "edit_modes": "新建、批量改名预览和外部修改确认沿用共享确认窗口宽度与滚动正文。选择框与输入框复用创建表单的字号、最小高度和字体量测，预览行采用添加文件的列表行规格。路径单行显示，修改前后使用方向图标。",
       "read_only_path_policy": "沿用操作窗口的只读路径单行规则和现有尺寸。",
