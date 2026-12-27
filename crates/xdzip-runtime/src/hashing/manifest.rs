@@ -241,7 +241,7 @@ impl Report {
         Ok(report)
     }
 }
-fn publish(
+pub(crate) fn publish(
     grant: std::sync::Arc<Grant>,
     leaf: PortablePath,
     bytes: &[u8],

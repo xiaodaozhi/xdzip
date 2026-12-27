@@ -354,7 +354,7 @@ Item {
     function runDesktopCommand(command) {
         const pane = dual && companion.item ? (companion.item as DualWorkspace).focusedPane : null;
         const current = pane ? pane.peer : reader;
-        const ready = !closedPage && !!current && current.ready && !current.browsingBusy;
+        const ready = !discovery.visible && !closedPage && !!current && current.ready && !current.browsingBusy;
         switch (command) {
         case "open":
             if (pane) { pane.choose(false); break; }
@@ -406,8 +406,8 @@ Item {
                 reader.selectAll(true);
             break;
         case "find":
-            if (!dual && reader.browserQueryAvailable)
-                toolbar.focusSearch();
+            if (discovery.visible) discovery.focusQuery();
+            else if (!dual && reader.browserQueryAvailable) toolbar.focusSearch();
             break;
         case "list":
             dualRequested = false;
@@ -586,6 +586,7 @@ Item {
         onReadyToClose: if (!root.sessionManager)
             root.close()
         onArchiveOpened: path => {
+            if (discovery.visible) discovery.dismiss();
             if (root.paneOnly) return;
             const folder = AppSettings.rememberArchive(path);
             if (!reader.restoringPlace) reader.restoreRecentFolder(folder);
@@ -869,7 +870,7 @@ Item {
     }
     readonly property bool fileKeys: {
         const item = root.windowHost.activeFocusItem;
-        return root.visible && !root.dual && reader.ready && !reader.browsingBusy && root.windowHost.active
+        return root.visible && !discovery.visible && !root.dual && reader.ready && !reader.browsingBusy && root.windowHost.active
             && !maintenance.visible && !entryEditWindow.visible && !entryMenu.visible && !directoryMenu.visible
             && !(item instanceof TextInput || item instanceof TextEdit);
     }
@@ -895,7 +896,7 @@ Item {
     }
     Shortcut {
         sequence: Qt.platform.os === "osx" ? "Ctrl+Up" : "Alt+Up"
-        enabled: root.visible && (root.dual || (reader.browserQueryAvailable && (reader.parentBreadcrumbs.length || reader.breadcrumbs.length)))
+        enabled: root.visible && !discovery.visible && (root.dual || (reader.browserQueryAvailable && (reader.parentBreadcrumbs.length || reader.breadcrumbs.length)))
         onActivated: if (root.dual && companion.item) (companion.item as DualWorkspace).focusedPane.up(); else reader.navigateUp()
     }
     Shortcut {
@@ -1352,7 +1353,7 @@ Item {
         ArchiveToolbar {
             id: toolbar
             objectName: "archiveToolbar"
-            visible: !root.welcomeVisible && !root.dual
+            visible: !root.welcomeVisible && !root.dual && !discovery.visible
             Layout.fillWidth: true
             wallpaperGlass: root.archiveWallpaperActive
             canOpen: reader.runtimeAvailable && reader.browserQueryAvailable
@@ -1405,7 +1406,11 @@ Item {
             onResetSortRequested: reader.sortByColumn(-1)
             appliedSearch: reader.searchText
             hasMatches: reader.total > 0
-            onSearchRequested: query => reader.search(query)
+            onDiscoveryRequested: (filter, inventory) => discovery.present(filter, inventory)
+            onSearchRequested: query => {
+                if (discovery.visible) discovery.dismiss();
+                reader.search(query);
+            }
             onExtractMatchesRequested: reader.extractMatches()
             onSelectAllRequested: root.dispatchDesktopCommand("selectAll")
             onClearSelectionRequested: reader.selectAll(false)
@@ -1464,17 +1469,43 @@ Item {
             id: navigationBar
             page: root
             reader: reader
-            visible: root.showNavigation && !root.welcomeVisible && !root.dual
+            visible: root.showNavigation && !root.welcomeVisible && !root.dual && !discovery.visible
             Layout.fillWidth: true
             Layout.leftMargin: Theme.mainPaneInset
             Layout.rightMargin: Theme.mainPaneInset
             Layout.topMargin: Theme.mainFileActionGap
             Layout.bottomMargin: Theme.mainFileActionGap
         }
+        DiscoveryPanel {
+            id: discovery
+            controller: reader
+            sessions: root.sessionManager
+            owner: root.windowHost
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            Layout.margins: Theme.mainPaneInset
+            visible: opened && !root.welcomeVisible && !root.dual
+        }
+        RowLayout {
+            visible: discovery.suspended && !root.welcomeVisible && !root.dual
+            Layout.fillWidth: true
+            Layout.leftMargin: Theme.mainPaneInset
+            Layout.rightMargin: Theme.mainPaneInset
+            AppButton {
+                text: qsTrId("search.back")
+                enabled: !reader.busy
+                onClicked: { discovery.suspended = false; discovery.opened = true; }
+            }
+            Item { Layout.fillWidth: true }
+            AppButton {
+                text: qsTrId("tabs.closeCommand")
+                onClicked: discovery.dismiss()
+            }
+        }
         RowLayout {
             id: archiveWorkspace
             objectName: "archiveWorkspace"
-            visible: !root.welcomeVisible
+            visible: !root.welcomeVisible && !discovery.visible
             enabled: !root.archiveOperationVisible
             Layout.fillWidth: true
             Layout.fillHeight: true
@@ -2619,7 +2650,7 @@ Item {
                         Text {
                             objectName: "archiveEmptyTitle"
                             Layout.fillWidth: true
-                            text: reader.browsingBusy && !reader.ready ? qsTrId("ui.86b6d0d63062")
+                            text: reader.browsingBusy ? qsTrId("ui.86b6d0d63062")
                                 : !reader.ready ? qsTrId("ui.ced325d6e7d0")
                                 : reader.searchActive ? qsTrId("ui.4031b1da2311")
                                 : reader.archiveTotal === 0 ? qsTrId("browser.emptyArchive")
@@ -2641,6 +2672,15 @@ Item {
                             font.pixelSize: Theme.mainBodySize
                             wrapMode: Text.Wrap
                             horizontalAlignment: Text.AlignHCenter
+                        }
+                        AppButton {
+                            Layout.alignment: Qt.AlignHCenter
+                            visible: reader.ready && !reader.busy && (reader.searchActive || reader.location.length > 0)
+                            text: reader.searchActive ? qsTrId("discover.clear") : qsTrId("editor.back")
+                            onClicked: {
+                                if (reader.searchActive) { toolbar.clearSearch(); reader.search(""); }
+                                else reader.navigateUp();
+                            }
                         }
                         AppButton {
                             Layout.alignment: Qt.AlignHCenter
@@ -2704,6 +2744,7 @@ Item {
         Rectangle {
             id: statusbar
             objectName: "browserStatus"
+            visible: !discovery.visible
             readonly property color statusInk: root.wallpaperBackdrop ? Theme.wallpaperGlassInk : Theme.textSecondary
             readonly property color dangerInk: root.wallpaperBackdrop ? Theme.wallpaperGlassDangerInk : Theme.menuDanger
             Layout.fillWidth: true

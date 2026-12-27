@@ -24,6 +24,7 @@ mod compress_tests;
 pub mod creation;
 #[cfg(test)]
 mod deb_tests;
+pub mod discovery;
 mod disk_index;
 pub mod editor;
 #[cfg(test)]
@@ -558,7 +559,7 @@ impl Archive {
                     return group;
                 }
                 let order = match sort {
-                    1 | 2 => a.display_name.cmp(&b.display_name),
+                    1 | 2 => catalog::name_order(&a.display_name, &b.display_name),
                     3 | 4 => a.size.cmp(&b.size),
                     5 | 6 => a.packed_size.cmp(&b.packed_size),
                     7 | 8 => a.method.cmp(&b.method),

@@ -42,6 +42,7 @@ class ApplicationSessions final : public QObject {
     Q_INVOKABLE QObject *panePage(const QString &owner, bool right);
     Q_INVOKABLE void releasePanes(const QString &owner);
     Q_INVOKABLE QObject *peer(const QString &id) const;
+    Q_INVOKABLE QStringList discoverySources(BrowserController *active) const;
     Q_INVOKABLE bool openPlace(const QVariantMap &place);
     Q_INVOKABLE bool reopenTab();
     Q_INVOKABLE void saveWorkspace();

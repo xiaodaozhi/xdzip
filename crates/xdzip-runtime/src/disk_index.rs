@@ -355,7 +355,9 @@ impl SortRow {
         }
     }
     fn compare(&self, other: &Self, sort: u8) -> Ordering {
-        let primary = if matches!(sort, 1 | 2 | 9 | 10) {
+        let primary = if matches!(sort, 1 | 2) {
+            crate::catalog::name_order(&self.text, &other.text)
+        } else if matches!(sort, 9 | 10) {
             self.text.cmp(&other.text)
         } else {
             self.number.cmp(&other.number)
@@ -755,6 +757,18 @@ mod tests {
             .enumerate()
             .map(|(at, mut entry)| {
                 entry.id = (at as u64 + 1).try_into().unwrap();
+                if !entry.directory {
+                    let examples = [
+                        "item10",
+                        "Item2",
+                        "ITEM2",
+                        "item02",
+                        "item#2",
+                        "item图2",
+                        "item图10",
+                    ];
+                    entry.display_name = examples[at % examples.len()].to_owned();
+                }
                 entry
             })
             .collect::<Vec<_>>()

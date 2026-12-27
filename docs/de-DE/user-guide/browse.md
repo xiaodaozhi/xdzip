@@ -36,6 +36,8 @@ Größen sind ganze Bytes oder binäre `K`, `M`, `G`. Für Datumswerte zählt de
 
 Im Kontextmenü öffnet **Ordner öffnen** den übergeordneten Ordner. **Zurück zu Treffern** stellt Suche, Sortierung und die genaue Datei auch bei Namensgleichheit wieder her. Ohne Auswahl entpacken Schnellaktion und **Treffer entpacken** nur passende Dateien. Ordnertreffer fügen keine weiteren Dateien hinzu.
 
+Im Suchmenü kombiniert die **Volltextsuche** Text mit Beachtung der Großschreibung und Filter. Wählen Sie den aktuellen Ordner, offene Tabs, Archive direkt in einem Ordner oder die Auswahl und bei Bedarf die Tiefe. Ein Doppelklick markiert den ersten Treffer der Datei. Ohne Text werden nur Eigenschaften geprüft. **Dateiliste exportieren** sucht erneut. Wählen Sie Quelle, Pfade, Größe und SHA-256 und speichern Sie als CSV, JSON, TXT oder HTML unter neuem Namen.
+
 ## Verschachtelte Archive durchsuchen
 
 Wählen Sie unter **Einstellungen / Allgemein** das Öffnungsverhalten. Per Rechtsklick ändern Sie es einmalig. Standardmäßig bleiben Sie im aktuellen Tab. **Mit xdzip öffnen** öffnet eine geprüfte Kopie gemäß Ihren Tab- oder Fenstereinstellungen. Die Systemzuordnung kann ebenfalls auf xdzip verweisen.

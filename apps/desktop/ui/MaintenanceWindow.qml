@@ -193,7 +193,7 @@ OperationConfirmationWindow {
             Text {
                 Layout.fillWidth: true
                 visible: !root.pending && !root.error && root.mode !== 7 && (root.result.skipped > 0 || !root.rows.length)
-                text: root.result.skipped > 0 ? qsTrId("manage.skipped").arg(root.result.skipped) : qsTrId("analysis.empty")
+                text: root.result.skipped > 0 ? qsTrId("manage.skipped").arg(root.result.skipped) : root.duplicates ? qsTrId("discover.noDuplicates") : qsTrId("analysis.empty")
                 textFormat: Text.PlainText
                 wrapMode: Text.Wrap
                 font: root.messageItem.font

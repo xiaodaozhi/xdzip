@@ -1468,6 +1468,55 @@ QString BrowserController::chooseManifest(bool save, const QString &extension,
                ? dialog.selectedFiles().first()
                : QString{};
 }
+bool BrowserController::discover(QVariantMap options, const QString &output) {
+    if (!runtimeAvailable() || !m_ready || m_busy || m_closing || m_browsingDetached ||
+        archiveMutationPending() || !m_destination.isEmpty())
+        return false;
+    xdzip::reader::Command command{};
+    command.kind = xdzip::reader::CommandKind::Discover;
+    command.session = m_session.toULongLong();
+    if (options.value("scope") == "selection") {
+        const auto ids = m_model.selectedIds();
+        if (ids.isEmpty())
+            return false;
+        for (const auto &id : ids)
+            command.selectors.emplace_back(id.toStdString());
+    }
+    QStringList suffixes;
+    for (const auto &suffix : xdzip_formats::DropSuffixes)
+        suffixes.append(QString::fromLatin1(suffix.data(), qsizetype(suffix.size())));
+    options.insert("suffixes", suffixes);
+    auto location = place(false);
+    location.remove("search");
+    location.remove("folder");
+    location.remove("scroll");
+    options.insert("place", location);
+    options.insert("prefix", m_committedQuery.location);
+    command.text = QJsonDocument::fromVariant(options).toJson(QJsonDocument::Compact).toStdString();
+    command.path = output.toStdString();
+    submit(std::move(command));
+    return true;
+}
+void BrowserController::cancelDiscovery() {
+    if (m_busy && m_result.kind == RequestKind::Discover)
+        cancel();
+}
+QString BrowserController::chooseInventory(const QString &format, QWindow *owner) {
+    if (!QStringList{"csv", "json", "txt", "html"}.contains(format))
+        return {};
+    QFileDialog dialog;
+    dialog.setAcceptMode(QFileDialog::AcceptSave);
+    dialog.setFileMode(QFileDialog::AnyFile);
+    dialog.setOption(QFileDialog::DontConfirmOverwrite);
+    dialog.setWindowTitle(qtTrId("discover.export"));
+    dialog.setNameFilter(format.toUpper() + " (*." + format + ")");
+    dialog.setDefaultSuffix(format);
+    dialog.selectFile("files." + format);
+    return execOwnedFileDialog(dialog, owner) && !dialog.selectedFiles().isEmpty()
+               ? dialog.selectedFiles().first()
+               : QString{};
+}
+
 bool BrowserController::requestHash(const QString &session, bool selection,
                                     const QStringList &inputs, const QString &algorithm,
                                     const QString &check, const QString &output) {
@@ -1681,7 +1730,7 @@ bool BrowserController::exportAnalysis(const QString &session, QWindow *owner) {
 }
 
 void BrowserController::positionSearch(const QueryState &criteria, quint64 entry,
-                                       bool fromSearchResult) {
+                                       bool fromSearchResult, const QVariantMap &hit) {
     if (!entry || !m_ready || m_busy || m_closing || m_browsingDetached ||
         archiveMutationPending() || m_generation == std::numeric_limits<quint64>::max())
         return;
@@ -1696,6 +1745,7 @@ void BrowserController::positionSearch(const QueryState &criteria, quint64 entry
     Result result;
     result.kind = RequestKind::Query;
     result.criteria = criteria;
+    result.discoveryHit = hit;
     result.focusEntry = entry;
     result.fromSearchResult = fromSearchResult;
     result.generation = command.generation;
@@ -2913,6 +2963,8 @@ BrowserController::RequestKind BrowserController::requestKind(xdzip::reader::Com
         return RequestKind::ArchiveComment;
     case CommandKind::Recovery:
         return RequestKind::Recovery;
+    case CommandKind::Discover:
+        return RequestKind::Discover;
     case CommandKind::Hash:
         return RequestKind::Hash;
     case CommandKind::Compare:
@@ -2965,7 +3017,8 @@ void BrowserController::submitPrepared(xdzip::reader::Command command, Result re
     // Standalone tools present progress in their own windows. Keep the
     // welcome page's previous message intact when the tool closes.
     if (m_result.kind != RequestKind::CheckTarget && m_result.kind != RequestKind::InspectInputs &&
-        m_result.kind != RequestKind::Recovery && m_result.kind != RequestKind::Hash)
+        m_result.kind != RequestKind::Recovery && m_result.kind != RequestKind::Hash &&
+        m_result.kind != RequestKind::Discover)
         m_message = m_result.isCreationTask()                    ? qtTrId("ui.33495b6653c6")
                     : m_result.kind == RequestKind::ArchiveCheck ? qtTrId("integrity.starting")
                     : m_result.isExtractionTask()                ? qtTrId("ui.8cf09709f8f6")
@@ -3136,6 +3189,12 @@ void BrowserController::attemptSubmission() {
             return;
         }
         restoreQuery();
+        if (m_result.kind == RequestKind::Discover) {
+            m_result = {};
+            emit changed();
+            emit discoveryLoaded({{"error", explain(code)}});
+            return;
+        }
         if (m_result.kind == RequestKind::Recovery || m_result.kind == RequestKind::Hash) {
             const bool recovery = m_result.kind == RequestKind::Recovery;
             m_result = {};
@@ -3680,7 +3739,8 @@ void BrowserController::finishRequest(const xdzip::reader::Event &event) {
         emit recoveryLoaded(report);
         return;
     }
-    if (m_result.kind == RequestKind::Hash) {
+    if (m_result.kind == RequestKind::Hash || m_result.kind == RequestKind::Discover) {
+        const bool discovery = m_result.kind == RequestKind::Discover;
         auto error = m_result.error;
         if (m_result.taskSession != 0) {
             if (m_result.taskSession != m_session.toULongLong())
@@ -3695,7 +3755,10 @@ void BrowserController::finishRequest(const xdzip::reader::Event &event) {
             report = {{"error", explain(error)}};
         m_result = {};
         emit changed();
-        emit hashLoaded(report);
+        if (discovery)
+            emit discoveryLoaded(report);
+        else
+            emit hashLoaded(report);
         return;
     }
     if (m_result.kind == RequestKind::Comparison) {
@@ -4105,6 +4168,7 @@ void BrowserController::finishRequest(const xdzip::reader::Event &event) {
         m_session = m_ready ? m_result.session : QString{};
         if (m_ready && !m_result.restored.isEmpty() && !m_model.applyRanges(m_result.restored))
             m_toolbarError = explain("resource_limit");
+        const auto discoveryHit = m_result.discoveryHit;
         const auto focusEntry = m_result.focusEntry;
         m_result = {};
         if (focusRow >= 0) {
@@ -4114,6 +4178,22 @@ void BrowserController::finishRequest(const xdzip::reader::Event &event) {
             m_model.selectOnly(focusRow);
             showRowDetail(focusRow);
             emit searchPositioned(focusRow, m_search);
+        }
+        if (focusRow >= 0 && !discoveryHit.isEmpty()) {
+            const auto *row = m_model.rowAt(focusRow);
+            if (row && !row->directory && row->id == QString::number(focusEntry) &&
+                row->path == discoveryHit.value("path").toString() &&
+                stamp(m_sourcePath) == discoveryHit.value("stamp").toString()) {
+                auto view = EntryViewDocument::Source{m_session,   m_sourcePath,
+                                                      row->id,     row->cells.value(0),
+                                                      row->path,   m_updateAllowed,
+                                                      true,        false,
+                                                      true,        {},
+                                                      0,           false,
+                                                      discoveryHit};
+                submitEntryOpen(m_session, row->id, std::move(view));
+            } else
+                m_toolbarError = qtTrId("nav.missing");
         }
         if (restoreUpdatedLocation())
             return;
@@ -4225,6 +4305,7 @@ void BrowserController::receive(const xdzip::reader::Event &event) {
                 m_openAfterTasks.insert(event.task.id);
         }
     } else if ((event.kind == EventKind::Recovery && m_result.kind == RequestKind::Recovery) ||
+               (event.kind == EventKind::Discover && m_result.kind == RequestKind::Discover) ||
                (event.kind == EventKind::Hash && m_result.kind == RequestKind::Hash) ||
                (event.kind == EventKind::Comparison && m_result.kind == RequestKind::Comparison)) {
         const auto bytes =

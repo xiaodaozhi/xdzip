@@ -37,6 +37,7 @@
       "reason": "关闭未保存的文本时使用现有确认内容与底栏的固定尺寸和字号"
     },
     "EntryViewerWindow": {
+      "discovery_policy": "全文检索命中复用现有编辑器选区、跳行和滚动，不改变窗口尺寸。",
       "geometry_policy": "查找和跳转输入框与同行操作共用文字对齐规则，保留查看器密度。",
       "field_alignment_policy": "查找、替换、行号和编码字段与同排操作按钮共用文字基线规则，保留现有查看器尺寸。",
       "read_only_path_policy": "沿用操作窗口的只读路径单行规则和现有尺寸。",
@@ -283,6 +284,7 @@
       "design": "design/hifi/screens/checksum-light.svg"
     },
     "ArchiveCompareWindow": {
+      "discovery_policy": "相同、未完成和筛选为空分别提示，复用原有内容区和操作控件。",
       "parent": "OperationWindow",
       "role": "operation",
       "width": "Theme.operationCompareWidth",
@@ -290,6 +292,7 @@
       "design": "design/hifi/screens/archive-compare-light.svg"
     },
     "ArchiveAnalysisWindow": {
+      "discovery_policy": "候选为空时提供返回总览的操作，沿用原尺寸。",
       "parent": "OperationWindow",
       "role": "operation",
       "width": "Theme.operationAnalysisWidth",
@@ -313,6 +316,7 @@
       "design_reference_scope": "共享确认布局参考。"
     },
     "MaintenanceWindow": {
+      "discovery_policy": "区分未检查和未发现重复文件，沿用原尺寸及关闭操作。",
       "parent": "OperationConfirmationWindow",
       "role": "confirmation",
       "reason": "撤销记录、重复清理、目录同步、缓存与规则选择复用确认窗口宽度、可滚动正文和共享底栏。列表用添加文件行规格，路径单行中间省略。",

@@ -13452,6 +13452,168 @@ QtObject {
         QVERIFY(!again.restoreSession() && again.tabs().isEmpty());
         QCOMPARE(again.bookmarks().size(), 1);
     }
+    void discoveryPanel_data() {
+        archiveEntryEditMenus_data();
+    }
+    void discoveryPanel() {
+        QFETCH(QString, language);
+        QFETCH(double, scale);
+        QFETCH(bool, dark);
+        const auto restoreLanguage = qScopeGuard([] { initializeUiText("zh-CN"); });
+        QVERIFY(initializeUiText(language));
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        test_environment::ScopedVariable config("XDZIP_SETTINGS_PATH",
+                                                dir.filePath("settings.ini"));
+        QVERIFY(config.valid());
+        QQmlApplicationEngine engine;
+        engine.load(QUrl("qrc:/xdzip/ui/Browser.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        auto *prefs = engine.singletonInstance<UiPreferences *>("Xdzip.Settings", "AppSettings");
+        QVERIFY(window && prefs);
+        QVERIFY(prefs->saveDetails(dark ? "dark" : "light", scale, language, "standard", true,
+                                   false, false, "tabs"));
+        ApplicationSessions sessions(&engine, prefs);
+        sessions.adopt(window);
+        window->resize(900, 640);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        const auto path = dir.filePath("notes.zip");
+        QVERIFY(QFile::copy(QStringLiteral(XDZIP_FIXTURES "/normal.zip"), path));
+        sessions.openPath(path);
+        auto *page = window->property("activePage").value<QObject *>();
+        QVERIFY(page);
+        auto *reader = page->findChild<BrowserController *>();
+        QTRY_VERIFY(reader && reader->ready() && !reader->busy());
+        reader->m_temporaryCacheOverride = dir.filePath("private-cache");
+        auto *panel = page->findChild<QQuickItem *>("discoveryPanel");
+        auto *needle = page->findChild<QQuickItem *>("discoveryNeedle");
+        auto *run = page->findChild<QQuickItem *>("runDiscovery");
+        QVERIFY(panel && needle && run);
+        QVERIFY(QMetaObject::invokeMethod(panel, "present", Q_ARG(QVariant, "ext:txt"),
+                                          Q_ARG(QVariant, false)));
+        QTRY_VERIFY(panel->isVisible());
+        QVERIFY(needle->setProperty("text", "second"));
+        QSignalSpy done(reader, &BrowserController::discoveryLoaded);
+        QVERIFY(QMetaObject::invokeMethod(run, "click"));
+        QTRY_COMPARE(done.size(), 1);
+        const auto report = done.takeFirst().first().toMap();
+        const auto rows = report.value("rows").toList();
+        QCOMPARE(rows.size(), 1);
+        const auto found = rows.first().toMap();
+        QCOMPARE(found.value("id").toString(), QStringLiteral("4"));
+        QCOMPARE(found.value("hit").toMap().value("line").toInt(), 1);
+        QTRY_COMPARE(page->findChild<QQuickItem *>("discoveryResults")->property("count").toInt(),
+                     1);
+        QTRY_VERIFY(needle->width() > 0 && needle->height() > 0);
+        QCOMPARE(needle->height(), run->height());
+        const auto audit = qEnvironmentVariable("XDZIP_DISCOVERY_AUDIT");
+        if (!audit.isEmpty()) {
+            QTest::qWait(100);
+            QVERIFY(visual_audit::save(
+                window, audit, language + QString::number(scale) + (dark ? "dark" : "light")));
+        }
+        auto *toggle = page->findChild<QQuickItem *>("toggleInventory");
+        auto *format = page->findChild<QQuickItem *>("inventoryFormat");
+        auto *save = page->findChild<QQuickItem *>("saveInventory");
+        QVERIFY(toggle && format && save);
+        QVERIFY(QMetaObject::invokeMethod(toggle, "click"));
+        window->resize(832, 544);
+        QTRY_VERIFY(format->isVisible() && format->width() > 0 && save->isVisible());
+        QTest::qWait(70);
+        QVERIFY(save->mapToScene(QPointF(save->width(), 0)).x() <= window->width());
+        QCOMPARE(format->height(), save->height());
+        if (!audit.isEmpty() && scale == 1.5)
+            QVERIFY(visual_audit::save(window, audit,
+                                       "export-" + language + (dark ? "dark" : "light")));
+        QVERIFY(QMetaObject::invokeMethod(toggle, "click"));
+        if (scale == 1 && !dark) {
+            QVERIFY(QMetaObject::invokeMethod(panel, "visit", Q_ARG(QVariant, found),
+                                              Q_ARG(QVariant, true)));
+            QQuickWindow *viewer = nullptr;
+            QTRY_VERIFY((viewer = window->findChild<QQuickWindow *>("entryViewerWindow")));
+            auto *editor = findVisual(viewer->contentItem(), "entryTextEditor");
+            QVERIFY(editor);
+            QTRY_COMPARE(editor->property("selectedText").toString(), QStringLiteral("second"));
+            viewer->close();
+        }
+    }
+    void discoverySourcesAndCancel() {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const auto first = dir.filePath("A.zip");
+        const auto second = dir.filePath("B.zip");
+        QVERIFY(QFile::copy(QStringLiteral(XDZIP_FIXTURES "/normal.zip"), first));
+        QVERIFY(QFile::copy(first, second));
+        QFile broken(dir.filePath("broken.zip"));
+        QVERIFY(broken.open(QIODevice::WriteOnly));
+        broken.write("broken");
+        broken.close();
+        BrowserController reader;
+        reader.openPath(first);
+        QTRY_VERIFY(reader.ready() && !reader.busy());
+        QSignalSpy done(&reader, &BrowserController::discoveryLoaded);
+        QVariantMap query{
+            {"scope", "folder"}, {"folder", dir.path()}, {"filter", "ext:txt"}, {"needle", "旅行"}};
+        QVERIFY(reader.discover(query, {}));
+        QTRY_COMPARE(done.size(), 1);
+        auto report = done.takeFirst().first().toMap();
+        QCOMPARE(report.value("count").toInt(), 2);
+        QCOMPARE(report.value("omitted").toInt(), 1);
+        const auto items = report.value("rows").toList();
+        QCOMPARE(items.last().toMap().value("place").toMap().value("source").toString(), second);
+        query["scope"] = "tabs";
+        query["tabs"] = QStringList{second, second, dir.filePath("missing.zip")};
+        QVERIFY(reader.discover(query, {}));
+        QTRY_COMPARE(done.size(), 1);
+        report = done.takeFirst().first().toMap();
+        QCOMPARE(report.value("count").toInt(), 2);
+        QCOMPARE(report.value("omitted").toInt(), 1);
+        query["tabs"] = QStringList{QStringLiteral(XDZIP_FIXTURES "/pages.zip")};
+        QVERIFY(reader.discover(query, {}));
+        reader.cancelDiscovery();
+        QTRY_COMPARE(done.size(), 1);
+        QVERIFY(!done.takeFirst().first().toMap().value("error").toString().isEmpty());
+        QVERIFY(reader.ready() && !reader.busy());
+    }
+    void discoveryNestedAndExport() {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        BrowserController reader;
+        reader.m_temporaryCacheOverride = dir.filePath("private-cache");
+        const auto path = dir.filePath("nested.zip");
+        QVERIFY(QFile::copy(QStringLiteral(XDZIP_READONLY_FIXTURES "/nested.zip"), path));
+        reader.openPath(path);
+        QTRY_VERIFY(reader.ready() && !reader.busy());
+        QSignalSpy done(&reader, &BrowserController::discoveryLoaded);
+        QVariantMap query{{"scope", "current"},      {"depth", 2},       {"filter", "ext:txt"},
+                          {"needle", "inner bytes"}, {"format", "json"}, {"digest", true}};
+        QVERIFY(reader.discover(query, {}));
+        QTRY_COMPARE(done.size(), 1);
+        const auto report = done.takeFirst().first().toMap();
+        const auto rows = report.value("rows").toList();
+        QCOMPARE(rows.size(), 1);
+        const auto hit = rows.front().toMap();
+        QCOMPARE(hit.value("place").toMap().value("layers").toList().size(), 2);
+        QVERIFY(report.value("omitted").toInt() > 0);
+        const auto output = dir.filePath("inventory.json");
+        QVERIFY(reader.discover(query, output));
+        QTRY_COMPARE(done.size(), 1);
+        QVERIFY(done.takeFirst().first().toMap().value("exported").toBool());
+        QFile file(output);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        auto inventory = QJsonDocument::fromJson(file.readAll()).array();
+        QCOMPARE(inventory.size(), 1);
+        QCOMPARE(inventory.first().toObject().value("sha256").toString().size(), 64);
+        auto p = hit.value("place").toMap();
+        p["focusId"] = hit.value("id");
+        p["focusPath"] = hit.value("path");
+        QVERIFY(reader.visit(p));
+        QTRY_VERIFY(!reader.busy() && reader.m_layers.size() == 2 && reader.selectedCount() == 1);
+        reader.travel(false);
+        QTRY_VERIFY(!reader.busy() && reader.m_layers.isEmpty());
+    }
+
     void workspacePanes_data() {
         archiveEntryEditMenus_data();
     }
@@ -21276,10 +21438,14 @@ QtObject {
         controller.sortByColumn(0);
         QTRY_VERIFY_WITH_TIMEOUT(!controller.busy(), 5000);
         controller.selectRow(0);
+        const auto selected = controller.m_model.selectedIds();
+        QCOMPARE(selected.size(), 1);
         controller.sortByColumn(0);
         QTRY_VERIFY_WITH_TIMEOUT(!controller.busy(), 5000);
         QCOMPARE(controller.sortOrder(), 2);
-        QCOMPARE(controller.selectedCount(), 0);
+        QCOMPARE(controller.selectedCount(), 1);
+        QCOMPARE(controller.m_model.selectedIds(), selected);
+        QVERIFY(controller.m_model.isSelected(269));
         QCOMPARE(
             controller.entries()->data(controller.entries()->index(0, 0), Qt::UserRole).toString(),
             "270");

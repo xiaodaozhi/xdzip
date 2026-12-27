@@ -51,6 +51,7 @@ mod ffi {
         CreateEntry,
         RenameEntry,
         DeleteEntries,
+        Discover,
         Hash,
         Recovery,
         Compare,
@@ -247,6 +248,7 @@ mod ffi {
         TargetChecked,
         Inputs,
         ExportManifest,
+        Discover,
         Hash,
         Recovery,
         Comparison,
@@ -622,7 +624,9 @@ impl CommandClient {
             None
         };
         use service::{Command, Rejection};
-        let max_text = if command.kind == ffi::CommandKind::SaveArchiveComment {
+        let max_text = if command.kind == ffi::CommandKind::Discover {
+            1024 * 1024
+        } else if command.kind == ffi::CommandKind::SaveArchiveComment {
             service::MAX_ARCHIVE_COMMENT_BYTES
         } else {
             1024
@@ -670,6 +674,12 @@ impl CommandClient {
                 directory: command.directory,
                 expected: command.text,
             },
+            ffi::CommandKind::Discover => Command::Discover(xdzip_runtime::discovery::Request {
+                session: command.session,
+                options: command.text,
+                selectors: command.selectors,
+                output: command.path,
+            }),
             ffi::CommandKind::Hash => Command::Hash(xdzip_runtime::hashing::Request {
                 session: (command.session != 0).then_some(command.session),
                 inputs: command.inputs,
@@ -1179,6 +1189,10 @@ impl EventReceiver {
             }
             service::Payload::Recovery(bytes) => {
                 event.kind = ffi::EventKind::Recovery;
+                event.content = bytes;
+            }
+            service::Payload::Discovery(bytes) => {
+                event.kind = ffi::EventKind::Discover;
                 event.content = bytes;
             }
             service::Payload::Hash(bytes) => {

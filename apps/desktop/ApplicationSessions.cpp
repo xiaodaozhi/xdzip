@@ -335,6 +335,15 @@ void ApplicationSessions::saveWorkspace() {
         }
     m_settings->saveTabs(places);
 }
+QStringList ApplicationSessions::discoverySources(BrowserController *active) const {
+    QStringList paths;
+    for (const auto &s : m_sessions) {
+        if (!s->closed && !s->retiring && s->controller && s->controller != active &&
+            s->controller->ready() && !s->controller->sourcePath().isEmpty())
+            paths.append(s->controller->sourcePath());
+    }
+    return paths;
+}
 bool ApplicationSessions::openPlace(const QVariantMap &place) {
     const auto path = place.value("source").toString();
     if (m_quitting || !QFileInfo(path).isAbsolute() || !QFileInfo(path).isFile())

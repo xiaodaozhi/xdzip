@@ -76,6 +76,7 @@ OperationWindow {
         ? name + " (" + (i ? report.summary[keys[i]] : report.entries.length) + ")" : name)
     readonly property var rows: !ready ? [] : filter.currentIndex < 1 ? report.entries
         : report.entries.filter(row => row.status === keys[filter.currentIndex])
+    readonly property bool identical: ready && report.entries.every(row => row.status === "equal")
     readonly property var selected: rows[list.currentIndex] || ({})
     readonly property var lines: selected.lines || []
     readonly property real statusWidth: Math.ceil(110 * Theme.fontScale)
@@ -285,15 +286,24 @@ OperationWindow {
             }
             Text {
                 Layout.fillWidth: true
-                Layout.fillHeight: true
-                visible: !root.ready || !root.rows.length
-                text: root.loading ? qsTrId("compare.loading") : root.error || qsTrId("compare.empty")
+                Layout.fillHeight: !root.ready || !root.rows.length
+                visible: !root.ready || !root.rows.length || root.identical
+                text: root.loading ? qsTrId("compare.loading") : root.error || (root.identical ? qsTrId("discover.identical") : qsTrId("compare.empty"))
                 font.pixelSize: Theme.operationBodySize
                 textFormat: Text.PlainText
                 wrapMode: Text.Wrap
                 color: root.error ? Theme.menuDanger : Theme.textSecondary
                 verticalAlignment: Text.AlignVCenter
                 horizontalAlignment: Text.AlignHCenter
+            }
+            OperationButton {
+                visible: !root.loading && (root.error.length > 0 || (root.ready && !root.rows.length && filter.currentIndex > 0))
+                Layout.alignment: Qt.AlignHCenter
+                text: root.error ? qsTrId("retry.action") : qsTrId("discover.clear")
+                onClicked: {
+                    if (root.error) root.run(false);
+                    else filter.currentIndex = 0;
+                }
             }
             RowLayout {
                 visible: root.ready

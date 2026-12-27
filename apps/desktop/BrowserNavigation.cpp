@@ -133,7 +133,7 @@ bool BrowserController::visit(const QVariantMap &p) {
     if (m_busy && m_result.kind != RequestKind::Open)
         return false;
     m_destination = p;
-    if (!p.value("layers").toList().isEmpty() &&
+    if ((!p.value("layers").toList().isEmpty() || p.contains("focusId")) &&
         p.value("stamp").toString() != stamp(m_sourcePath)) {
         abortVisit();
         return false;
@@ -233,6 +233,18 @@ void BrowserController::arrived() {
             m_model.applyRanges(pairs);
         }
         m_scroll = dest.value("scroll").toDouble();
+        const auto id = dest.value("focusId").toULongLong();
+        if (id && id <= quint64(m_archiveTotal) && dest.value("stamp") == p.value("stamp")) {
+            const auto path = dest.value("focusPath").toString();
+            const auto parent = path.left(path.lastIndexOf('/') + 1);
+            auto hit = dest.value("focusHit").toMap();
+            if (!hit.isEmpty()) {
+                hit.insert("stamp", p.value("stamp"));
+                hit.insert("path", path);
+            }
+            positionSearch({m_directoryPaths.value(parent), parent, {}, m_sort}, id, false, hit);
+        } else if (id)
+            m_toolbarError = qtTrId("nav.missing");
         emit placeRestored(m_scroll, m_search);
     }
     emit placeChanged();

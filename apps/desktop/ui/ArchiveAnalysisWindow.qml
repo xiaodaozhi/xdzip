@@ -46,6 +46,11 @@ OperationWindow {
     }
     function openForCurrentArchive() {
         if (visible) { present(); return; }
+        startAnalysis();
+        present();
+        closeButton.forceActiveFocus();
+    }
+    function startAnalysis() {
         session = controller.sessionId;
         report = {};
         mode.currentIndex = 0;
@@ -55,8 +60,6 @@ OperationWindow {
             loading = false;
             error = qsTrId("analysis.failed");
         }
-        present();
-        closeButton.forceActiveFocus();
     }
     onVisibleChanged: {
         if (!visible && session) {
@@ -337,13 +340,20 @@ OperationWindow {
                         }
                     }
                     Text {
-                        visible: root.ready && !root.rows.length
+                        visible: root.ready && !root.loading && !root.error && !root.rows.length
                         Layout.fillWidth: true
-                        text: qsTrId("analysis.empty")
+                        text: mode.currentIndex === 4 ? qsTrId("discover.noCandidates") : qsTrId("analysis.empty")
+                        wrapMode: Text.Wrap
                         font.pixelSize: root.labelSize
                         color: Theme.textSecondary
                         horizontalAlignment: Text.AlignHCenter
                         padding: 20
+                    }
+                    OperationButton {
+                        visible: !root.loading && (root.error.length > 0 || (root.ready && !root.rows.length && mode.currentIndex > 0))
+                        Layout.alignment: Qt.AlignHCenter
+                        text: root.error ? qsTrId("retry.action") : qsTrId("analysis.directories")
+                        onClicked: { if (root.error) root.startAnalysis(); else mode.currentIndex = 0; }
                     }
                     ColumnLayout {
                         visible: root.ready && root.rows.length > 0

@@ -36,6 +36,8 @@ Indiquez une taille entière en octets ou en unités binaires `K`, `M`, `G`. Les
 
 Faites un clic droit et choisissez **Ouvrir le dossier parent**. **Retour aux résultats** rétablit la recherche, le tri et la sélection exacte même en cas de doublons. Sans sélection, l’extraction rapide et **Extraire les résultats** ne traitent que les fichiers correspondants. Un dossier trouvé n’ajoute pas son contenu.
 
+Dans le menu de recherche, **Recherche en texte intégral** combine texte sensible à la casse et filtres. Choisissez le dossier courant, les onglets ouverts, les archives directement dans un dossier ou la sélection, puis la profondeur. Un double clic sélectionne la première occurrence du fichier. Sans texte, seuls les attributs sont examinés. **Exporter la liste** relance la recherche. Sélectionnez source, chemins, taille et SHA-256 et enregistrez en CSV, JSON, TXT ou HTML sous un nouveau nom.
+
 ## Parcourir les archives imbriquées
 
 Dans **Paramètres / Général**, choisissez le mode d’ouverture des archives imbriquées. Le clic droit permet un choix ponctuel. Par défaut, vous restez dans l’onglet actuel. **Ouvrir avec xdzip** ouvre une copie vérifiée selon vos préférences d’onglets ou de fenêtres. L’application associée dépend du système et peut être xdzip.

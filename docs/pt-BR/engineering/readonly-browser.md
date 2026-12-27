@@ -20,6 +20,8 @@ ZIP/ZIP64 é reconhecido e o localizador ZIP64, o registro final e o disco inici
 
 Tamanhos, métodos de compressão e indicadores de criptografia mostrados no navegador vêm dos metadados do arquivo. A navegação ZIP lê o diretório central sem verificar cada cabeçalho local ou conteúdo. Alguns outros formatos, como TAR comprimido, decodificam o fluxo externo para descobrir registros. A abertura não extrai arquivos membros. Para um ZIP comum grande, o ambiente pode criar um [índice privado de metadados em disco](large-index.md). Para verificar o conteúdo, solicite uma [verificação de integridade](archive-checking.md) separada ou execute a [extração segura](zip-safe-extraction.md).
 
+A ordem natural ignora maiúsculas, dá preferência à forma mais curta do mesmo número e desempata pelo ID físico. UTF-8, UTF-16 com BOM e GB18030 até 8 MiB por arquivo. Oito níveis, 64 MiB por arquivo aninhado e 256 MiB decodificados no total. São exibidas até 10.000 ocorrências e 128 omissões. Verifique cancelamento, senhas, limites, danos, nomes repetidos e preservação de arquivos existentes ao cancelar.
+
 ## Limites multiplataforma de codificação de nomes
 
 A camada de formato preserva os bytes originais do nome e a identidade física. Ela prioriza o indicador ZIP UTF-8 e Unicode Path verificado por CRC, depois verifica UTF-8 no grupo inteiro e usa detecção estatística limitada por arquivo para nomes não declarados. Nomes antigos em GBK/GB18030, Big5, Shift-JIS e similares podem ser usados diretamente para navegar, extrair, abrir temporariamente, exportar e modificar normalmente. Todos os consumidores de caminhos compartilham os resultados de decodificação fixados e repetem as verificações de caminho, Unicode, maiúsculas e conflitos de nomes.

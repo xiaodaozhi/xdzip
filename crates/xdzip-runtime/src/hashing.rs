@@ -1,5 +1,5 @@
 //! Streaming checksums over selected files or verified archive payloads.
-mod manifest;
+pub(crate) mod manifest;
 use crate::{
     Archive,
     extraction::{MAX_FILE_BYTES, MAX_TASK_BYTES, auxiliary::AuxiliaryBudget},

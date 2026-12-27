@@ -51,6 +51,19 @@ pub struct ImagePage {
 
 // Compare digit runs by significant length and bytes. Never parse a potentially
 // unbounded chapter number as a machine integer.
+// Compare decimal runs by significant length, digits, then padding. Leave equal
+// names to the stable physical identity, including in descending order.
+pub(crate) fn name_order(a: &str, b: &str) -> std::cmp::Ordering {
+    fn folded(s: &str) -> std::borrow::Cow<'_, str> {
+        if !s.is_ascii() && s.chars().any(|c| !c.is_ascii() && c.is_uppercase()) {
+            s.to_lowercase().into()
+        } else {
+            s.into()
+        }
+    }
+    natural_order(folded(a).as_bytes(), folded(b).as_bytes())
+}
+
 fn natural_order(mut a: &[u8], mut b: &[u8]) -> std::cmp::Ordering {
     use std::cmp::Ordering;
     while !a.is_empty() && !b.is_empty() {
@@ -65,7 +78,7 @@ fn natural_order(mut a: &[u8], mut b: &[u8]) -> std::cmp::Ordering {
             b = &b[right..];
             x.len().cmp(&y.len()).then(x.cmp(y)).then(left.cmp(&right))
         } else {
-            let cmp = a[0].cmp(&b[0]);
+            let cmp = a[0].to_ascii_lowercase().cmp(&b[0].to_ascii_lowercase());
             a = &a[1..];
             b = &b[1..];
             cmp
@@ -123,9 +136,7 @@ impl Archive {
                 ));
             }
         }
-        pages.sort_unstable_by(|(a, x), (b, y)| {
-            natural_order(a.as_bytes(), b.as_bytes()).then(x.id.cmp(&y.id))
-        });
+        pages.sort_unstable_by(|(a, x), (b, y)| name_order(a, b).then(x.id.cmp(&y.id)));
         control.check()?;
         Ok(pages.into_iter().map(|(_, page)| page).collect())
     }

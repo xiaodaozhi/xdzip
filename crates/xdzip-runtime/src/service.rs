@@ -21,6 +21,8 @@ const MAX_COMMAND_BYTES: usize = 8 * 1024 * 1024;
 
 /// Owned bounded commands. Source paths are user-selected inputs, never output authority.
 pub enum Command {
+    /// Bounded search or inventory over a frozen session and optional additional sources.
+    Discover(crate::discovery::Request),
     /// Compute or verify checksums on the cancellable reader lane.
     Hash(crate::hashing::Request),
     /// Scan a single ZIP independently of any open archive.
@@ -410,6 +412,7 @@ pub(crate) fn scan_error(error: xdzip_codec_api::ScanError) -> &'static str {
 impl Command {
     fn navigation_session(&self) -> Option<u64> {
         match self {
+            Self::Discover(req) => Some(req.session),
             Self::Hash(req) => req.session,
             Self::Maintain { session, .. }
             | Self::CompareLocations { session, .. }
@@ -447,6 +450,7 @@ impl Command {
     }
     fn bytes(&self) -> usize {
         match self {
+            Self::Discover(req) => req.bytes(),
             Self::Hash(req) => req.bytes(),
             Self::Recover {
                 path,
@@ -549,6 +553,7 @@ impl Command {
     }
     fn bounded(&self) -> bool {
         match self {
+            Self::Discover(req) => req.bounded(),
             Self::Hash(req) => req.bounded(),
             Self::Recover {
                 path,
@@ -835,6 +840,8 @@ pub struct ArchiveSummary {
 pub enum Payload {
     /// Bounded UTF-8 JSON shared by desktop and CLI.
     Analysis(Vec<u8>),
+    /// Bounded discovery report or export receipt.
+    Discovery(Vec<u8>),
     /// Bounded checksum report with per-file outcomes.
     Hash(Vec<u8>),
     /// Per-record ZIP recovery results.
@@ -939,7 +946,8 @@ impl Payload {
                 pages.capacity() * std::mem::size_of::<crate::catalog::ImagePage>()
                     + pages.iter().map(|page| page.path.capacity()).sum::<usize>()
             }
-            Self::Hash(report)
+            Self::Discovery(report)
+            | Self::Hash(report)
             | Self::Recovery(report)
             | Self::Comparison(report)
             | Self::Analysis(report) => report.capacity(),
@@ -1750,6 +1758,13 @@ fn execute(
             } => {
                 return crate::recovery::run(&path, &directory, &expected, control)
                     .map(Payload::Recovery);
+            }
+            Command::Discover(req) => {
+                let current = archive
+                    .as_ref()
+                    .filter(|a| a.key().session.get() == req.session)
+                    .ok_or("stale_session")?;
+                return req.run(current, control).map(Payload::Discovery);
             }
             Command::Hash(req) => {
                 let current = req

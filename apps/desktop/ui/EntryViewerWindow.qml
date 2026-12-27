@@ -295,6 +295,7 @@ Window {
     function prepareText() {
         document.prepareInitialText(editor.textDocument, editor);
     }
+    property bool hitShown: false
     function showInitialText() {
         if (!canFind)
             return;
@@ -302,6 +303,17 @@ Window {
         editorFlickable.contentX = 0;
         editorFlickable.contentY = -editorFlickable.topMargin;
         gutter.remeasure();
+        const hit = document.searchHit;
+        if (!hitShown && hit && hit.line > 0) {
+            hitShown = true;
+            const lineStart = document.jumpToLine(editor.textDocument, hit.line);
+            const start = lineStart + hit.column;
+            if (lineStart >= 0 && start + hit.length <= editor.length) {
+                editor.forceActiveFocus();
+                editor.select(start, start + hit.length);
+                Qt.callLater(root.revealCursor);
+            }
+        }
     }
     function revealCursor() {
         if (!canFind || !editorFlickable)

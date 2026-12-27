@@ -32,6 +32,7 @@ class EntryViewDocument : public QObject {
     Q_PROPERTY(bool imagePending READ imagePending NOTIFY sequenceChanged)
     Q_PROPERTY(int previewRevision READ previewRevision NOTIFY sequenceChanged)
     Q_PROPERTY(QString location READ location NOTIFY pageChanged)
+    Q_PROPERTY(QVariantMap searchHit READ searchHit CONSTANT)
     Q_PROPERTY(QString text READ text NOTIFY pageChanged)
     Q_PROPERTY(QString encoding READ encoding NOTIFY changed)
     Q_PROPERTY(int inputFormat READ inputFormat NOTIFY changed)
@@ -73,12 +74,16 @@ class EntryViewDocument : public QObject {
         std::shared_ptr<QTemporaryDir> workspace;
         int previewSide = 0;
         bool hexOnly = false;
+        QVariantMap hit = {};
     };
     explicit EntryViewDocument(BrowserController *reader, Source source, QString file = {});
     ~EntryViewDocument() override;
     void load(int format = -1);
     void taskFinished(bool save, bool succeeded, const QString &error, quint64 replacement = 0,
                       const QString &identity = {});
+    QVariantMap searchHit() const {
+        return m_source.hit;
+    }
     QString filename() const {
         return m_source.name;
     }

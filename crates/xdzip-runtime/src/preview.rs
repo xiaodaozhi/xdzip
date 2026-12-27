@@ -121,6 +121,7 @@ impl DecodedSink for Sink {
 struct Source<'a> {
     source: &'a mut dyn ReadSource,
     remaining: u64,
+    budget: Option<&'a Cell<u64>>,
     control: &'a Cancellation,
     exhausted: &'a Cell<bool>,
 }
@@ -134,6 +135,9 @@ impl Read for Source<'_> {
         let len = output.len().min(self.remaining as usize);
         let count = self.source.read(&mut output[..len])?;
         self.remaining -= count as u64;
+        if let Some(budget) = self.budget {
+            budget.set(budget.get().saturating_sub(count as u64));
+        }
         Ok(count)
     }
 }
@@ -378,7 +382,7 @@ impl Archive {
         control.check().map_err(|_| "cancelled")?;
         let entry = self.entry(id).map_err(|_| "source_changed")?;
         let (kind, limit) = profile(&entry.display_name).ok_or("preview_unsupported")?;
-        let raw = self.read_verified(&entry, password, control, mode, limit)?;
+        let raw = self.read_verified(&entry, password, control, mode, limit, None)?;
         let bytes = if kind == 1 {
             text(&raw)?
         } else {
@@ -407,7 +411,16 @@ impl Archive {
         } else {
             Mode::Automatic
         };
-        self.read_verified(&entry, None, control, mode, limit)
+        self.read_verified(&entry, None, control, mode, limit, None)
+    }
+    pub(crate) fn discovery_bytes(
+        &self,
+        entry: &xdzip_codec_api::Entry,
+        control: &Cancellation,
+        limit: usize,
+        budget: &Cell<u64>,
+    ) -> Result<zeroize::Zeroizing<Vec<u8>>, &'static str> {
+        self.read_verified(entry, None, control, Mode::Automatic, limit, Some(budget))
     }
     fn read_verified(
         &self,
@@ -416,6 +429,7 @@ impl Archive {
         control: &Cancellation,
         mode: Mode,
         limit: usize,
+        budget: Option<&Cell<u64>>,
     ) -> Result<zeroize::Zeroizing<Vec<u8>>, &'static str> {
         if let Some(reason) = crate::task_interaction::entry_rejection(entry) {
             return Err(reason);
@@ -462,7 +476,8 @@ impl Archive {
         let mut source = self.source.fork().map_err(|_| "source_changed")?;
         let mut bounded = Source {
             source: source.file(),
-            remaining: 256 * 1024 * 1024,
+            remaining: budget.map_or(u64::MAX, Cell::get).min(256 << 20),
+            budget,
             control,
             exhausted: &exhausted,
         };

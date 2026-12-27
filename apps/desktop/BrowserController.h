@@ -342,6 +342,9 @@ class BrowserController : public QObject {
     Q_INVOKABLE QStringList chooseHashFiles(QWindow *owner);
     Q_INVOKABLE QString chooseManifest(bool save, const QString &extension, const QString &folder,
                                        QWindow *owner);
+    Q_INVOKABLE bool discover(QVariantMap options, const QString &output);
+    Q_INVOKABLE QString chooseInventory(const QString &format, QWindow *owner);
+    Q_INVOKABLE void cancelDiscovery();
     Q_INVOKABLE bool requestHash(const QString &session, bool selection, const QStringList &inputs,
                                  const QString &algorithm, const QString &check,
                                  const QString &output);
@@ -613,6 +616,7 @@ class BrowserController : public QObject {
     void creationStarted(const QString &task);
     void updateStarted(const QString &task);
     void archiveCommentLoaded(const QVariantMap &comment);
+    void discoveryLoaded(const QVariantMap &report);
     void hashLoaded(const QVariantMap &report);
     void recoveryLoaded(const QVariantMap &report);
     void maintenanceLoaded(int mode, const QVariantMap &report);
@@ -660,6 +664,7 @@ class BrowserController : public QObject {
         Creation,
         ArchiveEdit,
         ArchiveComment,
+        Discover,
         Hash,
         Recovery,
         Comparison,
@@ -751,6 +756,7 @@ class BrowserController : public QObject {
         QString error;
         QString session;
         QueryState criteria;
+        QVariantMap discoveryHit;
         quint64 focusEntry = 0;
         bool fromSearchResult = false;
         int focusRow = -1;
@@ -809,7 +815,8 @@ class BrowserController : public QObject {
     QStringList m_compareSelectors;
     QByteArray m_analysis;
     QString m_analysisSession;
-    void positionSearch(const QueryState &criteria, quint64 entry, bool fromSearchResult = false);
+    void positionSearch(const QueryState &criteria, quint64 entry, bool fromSearchResult = false,
+                        const QVariantMap &hit = {});
     void restoreQuery();
     void fetchPage(int offset);
     void prepareExtractionIntent(bool all, const QStringList &selectors,

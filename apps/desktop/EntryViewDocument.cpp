@@ -625,7 +625,9 @@ void EntryViewDocument::load(int format) {
                          current = m_current, format] {
         if (!current->load())
             return;
-        auto loaded = loadFile(path, source, *current, format);
+        const auto requested =
+            format < 0 && !source.hit.isEmpty() ? source.hit.value("encoding").toInt() : format;
+        auto loaded = loadFile(path, source, *current, requested);
         if (!current->load())
             return;
         QMetaObject::invokeMethod(

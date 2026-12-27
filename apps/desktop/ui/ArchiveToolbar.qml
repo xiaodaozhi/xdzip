@@ -18,6 +18,7 @@ Rectangle {
     signal testRequested
     signal resetSortRequested
     signal inspectRequested
+    signal discoveryRequested(string filter, bool inventory)
     signal searchRequested(string query)
     property string appliedSearch: ""
     property bool hasMatches: false
@@ -583,6 +584,16 @@ Rectangle {
                             text: qsTrId("search.warning")
                             onTriggered: root.addCondition("warning:", "yes")
                         }
+                    }
+                    CommandMenuItem {
+                        objectName: "openDiscovery"
+                        text: qsTrId("discover.title")
+                        onTriggered: root.discoveryRequested(searchField.text.trim(), false)
+                    }
+                    CommandMenuItem {
+                        objectName: "openInventory"
+                        text: qsTrId("discover.export")
+                        onTriggered: root.discoveryRequested(searchField.text.trim(), true)
                     }
                     CommandMenuSeparator {}
                     CommandMenuItem {

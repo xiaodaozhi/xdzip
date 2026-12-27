@@ -119,7 +119,7 @@ impl Archive {
                     return group;
                 }
                 let order = if sort <= 2 {
-                    a.path().cmp(b.path())
+                    crate::catalog::name_order(a.path(), b.path())
                 } else {
                     a.number(sort).cmp(&b.number(sort))
                 };

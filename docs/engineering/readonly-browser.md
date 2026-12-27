@@ -20,6 +20,8 @@ Recognize ZIP/ZIP64 and validate the ZIP64 locator, end record, and starting dis
 
 Sizes, compression methods and encryption flags shown in the browser come from archive metadata. ZIP browsing reads the central directory, without checking every local header or payload. Some other formats, such as compressed TAR, decode the outer stream to discover records. Opening produces no extracted member files. The runtime can create a private [on-disk metadata index](large-index.md) for a large ordinary ZIP. For content verification, request a separate [integrity check](archive-checking.md) or run [safe extraction](zip-safe-extraction.md).
 
+Natural name order ignores case. Shorter equal numbers come first, with physical IDs breaking ties. Text supports UTF-8, UTF-16 with BOM and GB18030 up to 8 MiB per file. Nesting allows eight levels, 64 MiB per nested file and 256 MiB of cumulative decoded content. The UI shows up to 10,000 matches and the first 128 omissions. Test cancellation, passwords, limits and damaged inputs separately. Verify duplicate identity and preservation of existing files on cancellation.
+
 ## Cross-platform filename encoding boundaries
 
 The format layer preserves raw name bytes and physical identity, prioritizing ZIP UTF-8 flags and CRC-verified Unicode Path, then group-wide UTF-8 checks and bounded archive-level statistical detection for undeclared names. Legacy GBK/GB18030, Big5, Shift-JIS, and similar names may be used directly for browsing, navigation, extraction, temporary opening, export, and ordinary modification. All path consumers share frozen decoding results and repeat path, Unicode/case, and name-conflict checks.
