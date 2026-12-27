@@ -8,7 +8,7 @@
 
 Unter **Einstellungen / Erscheinungsbild / Akzentfarbe** stehen Standardblau, Blaugrün, Kieferngrün, Violett, Graphit, Orange, Rot und Goldgelb zur Wahl. Die Farbe gilt sofort für alle geöffneten XDZip-Fenster und wird beim nächsten Start wiederhergestellt. Sie passt sich an das aktive helle oder dunkle Erscheinungsbild an.
 
-Wählen Sie eine von vier Landschaften für alle Hauptfenster. Beim Wechsel zu einer Landschaft oder zur **Designfarbe** bleibt Ihr Bild gespeichert. Mit **Eigenes Bild** verwenden Sie es erneut. **Entfernen** löscht die lokale Kopie.
+Wählen Sie eine von sieben Landschaften für alle Hauptfenster. Beim Wechsel zu einer Landschaft oder zur **Designfarbe** bleibt Ihr Bild gespeichert. Mit **Eigenes Bild** verwenden Sie es erneut. **Entfernen** löscht die lokale Kopie.
 
 XDZip zeichnet die Landschaften bei Bedarf im Hintergrund und speichert sie für den nächsten Start lokal zwischen. Dauert das Zeichnen länger, erscheint am unteren Rand der Vorschau ein Fortschrittsbalken. Sie können jederzeit ein anderes Bild wählen.
 

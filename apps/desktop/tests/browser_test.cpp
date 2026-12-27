@@ -10858,14 +10858,17 @@ QtObject {
         auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
         QVERIFY(settings && QMetaObject::invokeMethod(settings, "configure"));
         QVERIFY(QTest::qWaitForWindowExposed(settings));
-        const QStringList choices{"none",          "builtin:mountains", "builtin:jade",
-                                  "builtin:ember", "builtin:luna",      "custom"};
+        const QStringList choices{
+            "none",         "builtin:mountains", "builtin:jade",    "builtin:ember",
+            "builtin:luna", "builtin:beacon",    "builtin:harvest", "builtin:aurora",
+            "custom"};
+        const int lastPreset = int(choices.size()) - 2;
         const auto card = [&](int i) {
             return findVisual(settings->contentItem(), "settingsWallpaper-" + choices[i]);
         };
         QAccessible::setActive(true);
         QSet<QRgb> skies;
-        for (int i = 1; i <= 4; ++i) {
+        for (int i = 1; i <= lastPreset; ++i) {
             auto *item = card(i);
             QVERIFY(item);
             auto *accessible = QAccessible::queryAccessibleInterface(item);
@@ -10901,12 +10904,12 @@ QtObject {
             if (!audit.isEmpty()) {
                 qInfo() << choices[i] << image.size() << elapsed.elapsed() << "ms";
                 QVERIFY(visual_audit::save(window, audit, choices[i].mid(8)));
-                if (i == 2) {
+                if (i == lastPreset) {
                     auto *scroll = findVisual(settings->contentItem(), "settingsScroll");
                     QVERIFY(scroll);
                     auto *flick = scroll->property("contentItem").value<QQuickItem *>();
                     QVERIFY(flick);
-                    flick->setProperty("contentY", item->mapToItem(flick, QPointF()).y() - 50);
+                    flick->setProperty("contentY", card(0)->mapToItem(flick, QPointF()).y() - 40);
                     QVERIFY(visual_audit::save(settings, audit, "settings-landscapes"));
                 }
             }
@@ -10916,7 +10919,7 @@ QtObject {
         }
         // Hold only the indicator input high to exercise the slow path
         // deterministically, even if this machine paints in less than 200 ms.
-        auto *progress = findVisual(card(4), "settingsWallpaper-builtin:lunaProgress");
+        auto *progress = findVisual(card(lastPreset), "settingsWallpaper-builtin:auroraProgress");
         QVERIFY(progress && !progress->isVisible());
         QVERIFY(progress->setProperty("drawing", true));
         QTest::qWait(80);
@@ -10929,12 +10932,12 @@ QtObject {
             QVERIFY(visual_audit::save(settings, audit, "settings-landscape-progress"));
         QVERIFY(progress->setProperty("drawing", false));
         QVERIFY(!progress->isVisible());
-        QCOMPARE(skies.size(), 4);
+        QCOMPARE(skies.size(), lastPreset);
         const auto key = prefs->wallpaper().cacheKey();
-        if (prefs->wallpaper().sizeInBytes() * 4 <= 40 * 1024 * 1024) {
-            QVERIFY(prefs->selectWallpaper(choices[1]));
+        if (prefs->wallpaper().sizeInBytes() * 2 <= 40 * 1024 * 1024) {
+            QVERIFY(prefs->selectWallpaper(choices[lastPreset - 1]));
             QVERIFY(prefs->wallpaper().cacheKey() != key);
-            QVERIFY(prefs->selectWallpaper(choices[4]));
+            QVERIFY(prefs->selectWallpaper(choices[lastPreset]));
             QCOMPARE(prefs->wallpaper().cacheKey(), key);
         }
         window->resize(window->width() + 50, window->height() + 25);
@@ -12125,8 +12128,9 @@ QtObject {
                     bounds.push_back(rect);
                 }
                 bounds.clear();
-                for (const auto *id : {"none", "builtin:mountains", "builtin:jade", "builtin:ember",
-                                       "builtin:luna", "custom"}) {
+                for (const auto *id :
+                     {"none", "builtin:mountains", "builtin:jade", "builtin:ember", "builtin:luna",
+                      "builtin:beacon", "builtin:harvest", "builtin:aurora", "custom"}) {
                     const auto name = QStringLiteral("settingsWallpaper-") + id;
                     auto *card = findVisual(page, name);
                     QVERIFY(card && card->isVisible());

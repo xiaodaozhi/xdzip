@@ -8,7 +8,7 @@
 
 Dans **Paramètres / Apparence / Couleur d’accentuation**, choisissez Bleu par défaut, Bleu-vert, Vert pin, Violet, Graphite, Orange, Rouge ou Jaune doré. Le choix s’applique aux fenêtres XDZip ouvertes et est rétabli au prochain démarrage. Chaque couleur s’adapte à l’apparence claire ou sombre.
 
-Choisissez l’un des quatre paysages pour toutes les fenêtres principales. Le passage à un paysage ou au **Fond du thème** conserve votre image. Sélectionnez **Personnalisé** pour la réutiliser ou **Supprimer** pour effacer la copie locale.
+Choisissez l’un des sept paysages pour toutes les fenêtres principales. Le passage à un paysage ou au **Fond du thème** conserve votre image. Sélectionnez **Personnalisé** pour la réutiliser ou **Supprimer** pour effacer la copie locale.
 
 XDZip dessine les paysages à la demande en arrière-plan et les met en cache sur cet appareil pour les réutiliser après un redémarrage. Si le dessin prend du temps, une barre apparaît au bas de la vignette. Vous pouvez choisir un autre fond à tout moment.
 

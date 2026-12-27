@@ -524,9 +524,12 @@ OperationWindow {
                     / (Theme.settingsWallpaperCardMinimumWidth * Theme.fontScale + columnSpacing))))
                 readonly property var labels: [qsTrId("wallpaper.theme"), qsTrId("wallpaper.mountains"),
                                                qsTrId("wallpaper.jade"), qsTrId("wallpaper.ember"),
-                                               qsTrId("wallpaper.luna"), qsTrId("wallpaper.custom")]
+                                               qsTrId("wallpaper.luna"), qsTrId("wallpaper.beacon"),
+                                               qsTrId("wallpaper.harvest"), qsTrId("wallpaper.aurora"),
+                                               qsTrId("wallpaper.custom")]
                 Repeater {
-                    model: ["none", "builtin:mountains", "builtin:jade", "builtin:ember", "builtin:luna", "custom"]
+                    model: ["none", "builtin:mountains", "builtin:jade", "builtin:ember",
+                            "builtin:luna", "builtin:beacon", "builtin:harvest", "builtin:aurora", "custom"]
                     delegate: IntentRadioButton {
                         id: wallpaperChoice
                         required property int index

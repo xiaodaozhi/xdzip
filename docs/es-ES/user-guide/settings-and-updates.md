@@ -8,7 +8,7 @@
 
 En **Configuración / Apariencia / Color de acento**, elige Azul predeterminado, Verde azulado, Verde pino, Violeta, Grafito, Naranja, Rojo o Amarillo dorado. El color se aplica a las ventanas abiertas de XDZip y se conserva para el próximo inicio. Cada color se adapta a la apariencia clara u oscura activa.
 
-Elige uno de los cuatro paisajes para todas las ventanas principales. Al elegir un paisaje o **Fondo del tema**, se conserva tu imagen. Selecciona **Personalizado** para volver a usarla o **Quitar** para eliminar la copia local.
+Elige uno de los siete paisajes para todas las ventanas principales. Al elegir un paisaje o **Fondo del tema**, se conserva tu imagen. Selecciona **Personalizado** para volver a usarla o **Quitar** para eliminar la copia local.
 
 XDZip dibuja los paisajes en segundo plano cuando se necesitan y los guarda en la caché local para reutilizarlos tras reiniciar. Si el dibujo tarda, aparece una barra en la parte inferior de la miniatura. Puedes elegir otro fondo en cualquier momento.
 

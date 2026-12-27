@@ -213,7 +213,8 @@ QImage draw(const QByteArray &script, const QString &name, int width, QPromise<Q
 
 bool LandscapeCache::isPreset(const QString &source) {
     return source == "builtin:mountains" || source == "builtin:jade" || source == "builtin:ember" ||
-           source == "builtin:luna";
+           source == "builtin:luna" || source == "builtin:beacon" || source == "builtin:harvest" ||
+           source == "builtin:aurora";
 }
 
 QFuture<QImage> LandscapeCache::request(const QString &source, int width) {

@@ -8,7 +8,7 @@
 
 Em **Configurações / Aparência / Cor de destaque**, escolha Azul padrão, Verde-azulado, Verde pinho, Violeta, Grafite, Laranja, Vermelho ou Amarelo-dourado. A cor é aplicada às janelas abertas do XDZip e lembrada na próxima inicialização. Cada cor se adapta à aparência clara ou escura em uso.
 
-Escolha uma das quatro paisagens para todas as janelas principais. Ao mudar para uma paisagem ou para o **Fundo do tema**, sua imagem é mantida. Selecione **Personalizado** para usá-la novamente ou **Remover** para excluir a cópia local.
+Escolha uma das sete paisagens para todas as janelas principais. Ao mudar para uma paisagem ou para o **Fundo do tema**, sua imagem é mantida. Selecione **Personalizado** para usá-la novamente ou **Remover** para excluir a cópia local.
 
 O XDZip desenha as paisagens em segundo plano quando necessário e as mantém no cache local para reutilizá-las após a reinicialização. Se o desenho demorar, uma barra aparecerá na base da miniatura. Você pode escolher outro fundo a qualquer momento.
 

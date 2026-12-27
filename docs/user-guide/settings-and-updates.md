@@ -8,7 +8,7 @@ Open **Settings** from the application menu or toolbar. Choose the language, the
 
 In **Settings / Appearance / Accent color**, choose Default Blue, Teal, Pine Green, Violet, Graphite, Orange, Red, or Golden Yellow. XDZip applies your choice to open windows and remembers it the next time you start the app. A preset adapts to the active light or dark appearance.
 
-Choose one of four built-in landscapes for all main windows. Switching to a landscape or **Theme color** keeps your saved image. Select **Custom** to use it again. **Remove** deletes the local copy.
+Choose one of seven built-in landscapes for all main windows. Switching to a landscape or **Theme color** keeps your saved image. Select **Custom** to use it again. **Remove** deletes the local copy.
 
 XDZip draws each landscape in the background when needed and caches it on this device for later use. If drawing takes longer, a bar appears along the bottom of the preview. You can select another image at any time.
 
