@@ -181,6 +181,8 @@
       "wallpaperCardMinimumWidth": 124,
       "wallpaperCardInset": 5,
       "wallpaperCheckSize": 20,
+      "wallpaperProgressHeight": 4,
+      "wallpaperProgressDelay": 200,
       "wallpaperVisibilityInlineWidth": 370,
       "wallpaperVisibilityTrackHeight": 5,
       "wallpaperVisibilityThumbSize": 17,

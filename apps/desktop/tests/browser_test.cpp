@@ -89,6 +89,7 @@
 #include <QTextDocument>
 #include <QTextLayout>
 #include <QTextStream>
+#include <QThreadPool>
 #include <QTimer>
 #include <QUuid>
 #include <QWheelEvent>
@@ -10761,6 +10762,79 @@ QtObject {
         settings->close();
     }
 
+    void landscapeDiskCacheAndCancellation() {
+        QTemporaryDir profile;
+        QVERIFY(profile.isValid());
+        test_environment::ScopedVariable settingsPath("XDZIP_SETTINGS_PATH",
+                                                      profile.filePath("settings.ini"));
+        QVERIFY(settingsPath.valid());
+        const auto path = profile.filePath("landscapes/jade.png");
+        const auto source = QStringLiteral("builtin:jade");
+        UiPreferences prefs;
+        QVERIFY(prefs.selectWallpaper(source));
+        QSignalSpy draws(&prefs, &UiPreferences::wallpaperDrawingChanged);
+        prefs.requestWallpaper(1536);
+        QVERIFY(prefs.wallpaperPending());
+        QTRY_VERIFY(prefs.hasWallpaper());
+        QVERIFY(!prefs.wallpaperDrawing() && !prefs.wallpaperPending());
+        QVERIFY(draws.count() >= 2);
+        QTRY_VERIFY(QFile::exists(path));
+        const QImage first = prefs.wallpaper();
+        QCOMPARE(first.size(), QSize(1536, 813));
+        QImage disk(path);
+        QVERIFY(!disk.isNull());
+        QVERIFY(!disk.text("XDZipLandscape").isEmpty());
+        UiPreferences reopened;
+        QSignalSpy redraws(&reopened, &UiPreferences::wallpaperDrawingChanged);
+        reopened.requestWallpaper(1536);
+        QTRY_VERIFY(reopened.hasWallpaper());
+        QCOMPARE(redraws.count(), 0);
+        QCOMPARE(reopened.wallpaper(), first);
+        reopened.requestWallpaper(2048);
+        QTRY_COMPARE(reopened.wallpaper().width(), 2048);
+        QTRY_COMPARE(QImage(path).width(), 2048);
+        QVERIFY(redraws.count() >= 2);
+        UiPreferences smaller;
+        smaller.requestWallpaper(1536);
+        QTRY_COMPARE(smaller.wallpaper().width(), 2048);
+
+        // An obsolete drawing or broken PNG must never be treated as a hit.
+        QTRY_VERIFY(!QFile::exists(path + ".lock"));
+        disk.setText("XDZipLandscape", "outdated");
+        disk.fill(Qt::red);
+        QVERIFY(disk.save(path));
+        UiPreferences stale;
+        stale.requestWallpaper(1536);
+        QTRY_VERIFY(stale.hasWallpaper());
+        QCOMPARE(stale.wallpaper(), first);
+        QTRY_VERIFY(QImage(path).text("XDZipLandscape") != "outdated");
+        QTRY_VERIFY(!QFile::exists(path + ".lock"));
+        QFile broken(path);
+        QVERIFY(broken.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        QCOMPARE(broken.write("partial"), 7);
+        broken.close();
+        QLockFile busy(path + ".lock");
+        QVERIFY(busy.tryLock(0));
+        UiPreferences recover;
+        recover.requestWallpaper(1536);
+        QTRY_VERIFY(recover.hasWallpaper());
+        QCOMPARE(recover.wallpaper(), first);
+        QVERIFY(recover.error().isEmpty());
+        QVERIFY(recover.selectWallpaper("builtin:luna"));
+        recover.requestWallpaper(4096);
+        QVERIFY(recover.selectWallpaper("none"));
+        QVERIFY(!recover.wallpaperDrawing() && !recover.wallpaperPending());
+        QVERIFY(recover.selectWallpaper(source));
+        recover.requestWallpaper(1536);
+        QTRY_VERIFY(recover.hasWallpaper());
+        QCOMPARE(recover.wallpaper(), first);
+        QCOMPARE(recover.wallpaperSource(), source);
+        // Images are published before PNG compression. Keep the simulated
+        // write lock and temporary profile alive until the writers return.
+        QVERIFY(QThreadPool::globalInstance()->waitForDone(5000));
+        QCOMPARE(QFileInfo(path).size(), 7);
+    }
+
     void builtinWallpaperSelectionAndCache() {
         QTemporaryDir profile;
         QVERIFY(profile.isValid());
@@ -10840,6 +10914,21 @@ QtObject {
             QCOMPARE(reread.wallpaperSource(), choices[i]);
             QVERIFY(!QFile::exists(profile.filePath("wallpaper.png")));
         }
+        // Hold only the indicator input high to exercise the slow path
+        // deterministically, even if this machine paints in less than 200 ms.
+        auto *progress = findVisual(card(4), "settingsWallpaper-builtin:lunaProgress");
+        QVERIFY(progress && !progress->isVisible());
+        QVERIFY(progress->setProperty("drawing", true));
+        QTest::qWait(80);
+        QVERIFY(!progress->isVisible());
+        QTRY_VERIFY(progress->isVisible());
+        QVERIFY(progress->property("indeterminate").toBool());
+        QCOMPARE(progress->height(), 4.);
+        QCOMPARE(progress->y() + progress->height(), progress->parentItem()->height());
+        if (!audit.isEmpty())
+            QVERIFY(visual_audit::save(settings, audit, "settings-landscape-progress"));
+        QVERIFY(progress->setProperty("drawing", false));
+        QVERIFY(!progress->isVisible());
         QCOMPARE(skies.size(), 4);
         const auto key = prefs->wallpaper().cacheKey();
         if (prefs->wallpaper().sizeInBytes() * 4 <= 40 * 1024 * 1024) {
@@ -10890,6 +10979,7 @@ QtObject {
         QVERIFY(custom.save(profile.filePath("wallpaper.png")));
         QVERIFY(QFile::remove(path));
         QCOMPARE(UiPreferences().wallpaperSource(), "custom");
+        QVERIFY(QThreadPool::globalInstance()->waitForDone(5000));
     }
 
     void wallpaperUpdatesOpenWindowsAndRestoresBaseline() {

@@ -10,6 +10,8 @@ Em **Configurações / Aparência / Cor de destaque**, escolha Azul padrão, Ver
 
 Escolha uma das quatro paisagens para todas as janelas principais. Ao mudar para uma paisagem ou para o **Fundo do tema**, sua imagem é mantida. Selecione **Personalizado** para usá-la novamente ou **Remover** para excluir a cópia local.
 
+O XDZip desenha as paisagens em segundo plano quando necessário e as mantém no cache local para reutilizá-las após a reinicialização. Se o desenho demorar, uma barra aparecerá na base da miniatura. Você pode escolher outro fundo a qualquer momento.
+
 Em **Configurações / Aparência / Plano de fundo da janela principal**, escolha uma imagem PNG, JPEG, WebP ou BMP. O XDZip mantém uma cópia local e aplica a imagem a todas as janelas principais. Escolha Preencher ou Ajustar e controle a visibilidade da imagem nos arquivos compactados. A página inicial exibe as cores originais.
 
 Abra **Configurações** no menu do aplicativo ou na barra de ferramentas. Escolha o idioma, o tema, o tamanho do texto e a densidade nos ajustes correspondentes. A detecção automática usa o idioma do sistema quando há suporte. Escolha se os arquivos compactados abrem em abas ou janelas. Você também pode configurar o histórico de arquivos recentes e o ícone na área de notificação se a plataforma oferecer essas opções. As mudanças são aplicadas de imediato. Se uma configuração não puder ser salva, veja a mensagem de erro da página. [Comportamento das configurações](../ux/settings-localization.md)

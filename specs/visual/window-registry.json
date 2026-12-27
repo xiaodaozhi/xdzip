@@ -222,7 +222,7 @@
       "accent_design": ["design/hifi/screens/settings-accent-light.png", "design/hifi/screens/settings-accent-dark.png"],
       "warm_accent_design": "design/hifi/warm-accents.md",
       "accent_layout": "主题色位于外观主题卡片下方，使用 operation.settings 的 accent 参数。八个选项按可用宽度换行，选中标记宽度按字体测量，正文沿用独立滚动。选项采用共享操作框圆角和 1 逻辑单位的连续抗锯齿轮廓。",
-      "wallpaper_layout": "背景图位于主题色与列表密度之间，使用原有滚动区、共享按钮和选择行。主题底色、四款内置风景与自定义图片使用三列等宽选择卡，窄窗口和大字号减列。缩略图维持 1024 比 542 构图，标签可换行。",
+      "wallpaper_layout": "背景图位于主题色与列表密度之间，使用原有滚动区、共享按钮和选择行。主题底色、四款内置风景与自定义图片使用三列等宽选择卡，窄窗口和大字号减列。缩略图维持 1024 比 542 构图，标签可换行。内置背景绘制超过 200 毫秒时在缩略图底部内嵌不定进度条，不增加卡片高度。",
       "wallpaper_design": "design/hifi/background.md",
       "sidebar_text_alignment": "侧栏标签根据当前文字排版的可见字形边界与图标视觉中心动态对齐，语言、字体、字重、字号及换行变化时重新计算，无有效字形时使用原有布局居中。",
       "packaged_design": "design/hifi/screens/settings-about-light.png",

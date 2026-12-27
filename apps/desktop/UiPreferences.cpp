@@ -1,5 +1,7 @@
 #include "UiPreferences.h"
+#include "LandscapeCache.h"
 #include "UiAccentPresets.h"
+#include "UiFileWrite.h"
 #include "UiText.h"
 #include "UpdateNetwork.h"
 #include <QBuffer>
@@ -14,16 +16,12 @@
 #include <QJsonObject>
 #include <QLockFile>
 #include <QQmlEngine>
-#include <QSaveFile>
 #include <QSet>
 #include <QStandardPaths>
 #include <QStyleHints>
 #include <QTemporaryDir>
 #include <QtQml/qqml.h>
 #include <algorithm>
-#ifdef Q_OS_WIN
-#include <QThread>
-#endif
 
 namespace {
 constexpr qsizetype RecentHistoryByteLimit = 64 * 1024;
@@ -53,11 +51,6 @@ bool validCreationPreset(const QJsonObject &p) {
            p.value("solid").isBool() && p.value("encryptHeaders").isBool() &&
            (!p.value("encryptHeaders").toBool() || p.value("encrypt").toBool()) &&
            rules.isString() && rules.toString().toUtf8().size() <= 4096;
-}
-
-bool isLandscape(const QString &source) {
-    return source == "builtin:mountains" || source == "builtin:jade" || source == "builtin:ember" ||
-           source == "builtin:luna";
 }
 
 QString wallpaperPath() {
@@ -117,36 +110,6 @@ bool validAccentPreset(const QString &preset) {
 bool validScale(double scale) {
     return scale == 1 || scale == 1.25 || scale == 1.5;
 }
-bool atomicWrite(const QString &path, const QByteArray &bytes) {
-#ifdef Q_OS_WIN
-    unsigned int attempt = 0;
-#endif
-    for (;;) {
-        if (QFileInfo(path).isSymLink())
-            return false;
-        QSaveFile output(path);
-        output.setDirectWriteFallback(false);
-        if (!output.open(QIODevice::WriteOnly))
-            return false;
-        output.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner);
-        if (output.write(bytes) != bytes.size())
-            return false;
-        if (output.commit())
-            return true;
-#ifdef Q_OS_WIN
-        // A reader that omits delete sharing can temporarily deny Windows rename.
-        // Qt exposes RenameError, not a stable native error code after cleanup.
-        // Failed commit consumes its temporary file; recreate it with the same
-        // bytes while the caller's lock remains held, never writing in place.
-        if (output.error() != QFileDevice::RenameError || attempt >= 4)
-            return false;
-        // Four backoffs total 75 ms; do not process events and re-enter save.
-        QThread::msleep(5UL << attempt++);
-#else
-        return false;
-#endif
-    }
-}
 } // namespace
 UiPreferences::UiPreferences(QObject *parent)
     : QObject(parent), m_accentPreset(QLatin1String(xdzip::accentPresetIds.front())) {
@@ -170,7 +133,7 @@ UiPreferences::UiPreferences(QObject *parent)
             m_wallpaperVisibility = visibility;
         // Before the source selector, the presence of wallpaper.png meant "custom".
         const auto source = settings.value("appearance/wallpaperSource", "custom").toString();
-        if (isLandscape(source))
+        if (LandscapeCache::isPreset(source))
             m_wallpaperSource = source;
         if (source == "custom") {
             const auto image = readWallpaper(wallpaperPath(), true);
@@ -329,57 +292,57 @@ bool UiPreferences::applyAccentPreset(const QString &preset) {
     return true;
 }
 
+void UiPreferences::setWallpaperDrawing(bool drawing) {
+    if (drawing == m_wallpaperDrawing)
+        return;
+    m_wallpaperDrawing = drawing;
+    emit wallpaperDrawingChanged();
+}
+
 void UiPreferences::releaseWallpaperRender() {
-    disconnect(m_renderCleanup);
-    m_renderHost.clear();
-    m_renderWidth = 0;
+    if (m_renderJob) {
+        m_renderJob->cancel();
+        m_renderJob->deleteLater();
+        m_renderJob = nullptr;
+    }
+    setWallpaperDrawing(false);
 }
 
-bool UiPreferences::beginWallpaperRender(QObject *host, int width) {
-    if (!host || !isLandscape(m_wallpaperSource) || m_renderHost || width <= m_cachedWidth ||
-        width > 4096)
-        return false;
-    // Only one visible window draws. A closing window hands the job to another.
-    m_renderHost = host;
-    m_renderWidth = width;
-    m_renderCleanup = connect(host, &QObject::destroyed, this, [this] {
-        releaseWallpaperRender();
-        emit wallpaperRenderRequested();
+void UiPreferences::requestWallpaper(int width) {
+    if (!LandscapeCache::isPreset(m_wallpaperSource) || m_renderJob || width <= m_cachedWidth ||
+        width < 1536 || width > 4096)
+        return;
+
+    // All windows share this job. Only the current watcher may publish pixels,
+    // even when a canceled request already queued a completion event.
+    auto *job = new QFutureWatcher<QImage>(this);
+    m_renderJob = job;
+    connect(job, &QFutureWatcher<QImage>::progressValueChanged, this, [this, job](int value) {
+        if (job == m_renderJob && value == 1)
+            setWallpaperDrawing(true);
     });
-    return true;
-}
-
-void UiPreferences::cancelWallpaperRender(QObject *host) {
-    if (host && host == m_renderHost) {
-        releaseWallpaperRender();
-        emit wallpaperRenderRequested();
-    }
-}
-
-void UiPreferences::failWallpaperRender(QObject *host) {
-    finishWallpaperRender(host, {});
-}
-
-void UiPreferences::finishWallpaperRender(QObject *host, const QImage &image) {
-    if (!host || host != m_renderHost)
-        return;
-    const int width = m_renderWidth;
-    releaseWallpaperRender();
-    if (image.isNull()) {
-        m_error = qtTrId("wallpaper.renderError");
-        emit errorChanged();
-        return;
-    }
-    if (m_error == qtTrId("wallpaper.renderError")) {
-        m_error.clear();
-        emit errorChanged();
-    }
-    m_wallpaper = image;
-    m_wallpaper.setDevicePixelRatio(1);
-    m_cachedWidth = width;
-    m_landscapes.insert(m_wallpaperSource, new Landscape{m_wallpaper, width},
-                        m_wallpaper.sizeInBytes());
-    emit wallpaperChanged();
+    connect(job, &QFutureWatcher<QImage>::finished, this, [this, job] {
+        job->deleteLater();
+        if (job != m_renderJob)
+            return;
+        m_renderJob = nullptr;
+        setWallpaperDrawing(false);
+        if (job->isCanceled() || job->future().resultCount() == 0 || job->result().isNull()) {
+            m_error = qtTrId("wallpaper.renderError");
+            emit errorChanged();
+            return;
+        }
+        if (m_error == qtTrId("wallpaper.renderError")) {
+            m_error.clear();
+            emit errorChanged();
+        }
+        m_wallpaper = job->result();
+        m_cachedWidth = m_wallpaper.width();
+        m_landscapes.insert(m_wallpaperSource, new Landscape{m_wallpaper, m_cachedWidth},
+                            m_wallpaper.sizeInBytes());
+        emit wallpaperChanged();
+    });
+    job->setFuture(LandscapeCache::request(m_wallpaperSource, width));
 }
 
 bool UiPreferences::storeWallpaperSource(const QString &source) {
@@ -393,7 +356,7 @@ void UiPreferences::activateWallpaper(const QString &source, const QImage &image
     m_wallpaperSource = source;
     // Keep the previous projection until the new landscape is ready. Otherwise
     // every glass panel flashes back to the plain theme between selections.
-    if (!isLandscape(source)) {
+    if (!LandscapeCache::isPreset(source)) {
         m_wallpaper = image;
         m_landscapes.clear();
     } else if (const auto *cached = m_landscapes.object(source)) {
@@ -421,7 +384,7 @@ bool UiPreferences::selectWallpaper(const QString &source) {
             emit errorChanged();
             return false;
         }
-    } else if (source != "none" && !isLandscape(source)) {
+    } else if (source != "none" && !LandscapeCache::isPreset(source)) {
         return false;
     }
     if (!storeWallpaperSource(source))
@@ -460,7 +423,7 @@ bool UiPreferences::applyWallpaper(const QString &localPath) {
     const bool switching = m_wallpaperSource != "custom";
     if (switching && !storeWallpaperSource("custom"))
         return false;
-    if (!atomicWrite(path, bytes)) {
+    if (!xdzip::atomicWrite(path, bytes)) {
         if (switching)
             storeWallpaperSource(m_wallpaperSource);
         m_error = qtTrId("ui.c43b29d7cbdf");
@@ -581,12 +544,12 @@ bool UiPreferences::writeProfile(const std::function<void(QSettings &)> &update)
         return failed();
     // A failed backup or atomic replacement leaves the original intact. An
     // interrupted process may leave an ignored staging directory, never half INI.
-    if (existed && !atomicWrite(path + QStringLiteral(".bak"), previous)) {
+    if (existed && !xdzip::atomicWrite(path + QStringLiteral(".bak"), previous)) {
         m_error = qtTrId("ui.f9274c70af84");
         emit errorChanged();
         return false;
     }
-    if (!atomicWrite(path, replacement))
+    if (!xdzip::atomicWrite(path, replacement))
         return failed();
     return true;
 }
@@ -744,7 +707,7 @@ bool writeRecent(const QList<RecentItem> &items, const QString &changed) {
         entries.removeAt(i);
     }
     return bytes <= RecentHistoryByteLimit &&
-           atomicWrite(recentFile(), QJsonDocument(entries).toJson(QJsonDocument::Compact));
+           xdzip::atomicWrite(recentFile(), QJsonDocument(entries).toJson(QJsonDocument::Compact));
 }
 } // namespace
 

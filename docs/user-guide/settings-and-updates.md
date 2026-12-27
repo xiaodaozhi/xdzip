@@ -10,6 +10,8 @@ In **Settings / Appearance / Accent color**, choose Default Blue, Teal, Pine Gre
 
 Choose one of four built-in landscapes for all main windows. Switching to a landscape or **Theme color** keeps your saved image. Select **Custom** to use it again. **Remove** deletes the local copy.
 
+XDZip draws each landscape in the background when needed and caches it on this device for later use. If drawing takes longer, a bar appears along the bottom of the preview. You can select another image at any time.
+
 Under **Settings / Appearance / Main window background**, choose a PNG, JPEG, WebP, or BMP image. XDZip keeps a local copy and applies it to every main window. Choose Fill or Fit, and adjust image visibility in the archive view. The start page shows the image at full strength.
 
 Change file associations through the operating system. Configure context-menu actions separately. On macOS, Finder extension enablement is managed by the system, with Finder Services available where registered. [File-manager actions](../engineering/shell-actions.md)

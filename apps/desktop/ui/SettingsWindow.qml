@@ -145,6 +145,40 @@ OperationWindow {
         font.bold: true
         wrapMode: Text.Wrap
     }
+    component WallpaperProgress: ProgressBar {
+        id: progress
+        property bool delayed: false
+        required property bool drawing
+        onDrawingChanged: if (!drawing) delayed = false
+        visible: drawing && delayed
+        indeterminate: visible
+        Timer {
+            interval: Theme.settingsWallpaperProgressDelay
+            running: progress.drawing
+            onTriggered: progress.delayed = true
+        }
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        height: Theme.settingsWallpaperProgressHeight
+        padding: 0
+        background: Rectangle { color: Theme.taskTrack }
+        contentItem: Item {
+            Rectangle {
+                id: beam
+                width: parent.width * .32
+                height: parent.height
+                color: Theme.accent
+                SequentialAnimation on x {
+                    running: progress.visible
+                    loops: Animation.Infinite
+                    NumberAnimation { from: 0; to: Math.max(0, progress.availableWidth - beam.width); duration: 700; easing.type: Easing.InOutSine }
+                    NumberAnimation { to: 0; duration: 700; easing.type: Easing.InOutSine }
+                }
+            }
+        }
+    }
+
     component PageNote: Text {
         Layout.fillWidth: true
         color: Theme.textSecondary
@@ -498,6 +532,7 @@ OperationWindow {
                         required property int index
                         required property string modelData
                         readonly property bool selected: AppSettings.wallpaperSource === modelData
+                        readonly property bool drawing: selected && AppSettings.wallpaperDrawing
                         readonly property bool custom: modelData === "custom"
                         readonly property bool browse: custom && !AppSettings.hasCustomWallpaper
                         objectName: "settingsWallpaper-" + modelData
@@ -539,6 +574,7 @@ OperationWindow {
                                 border.color: Theme.operationFieldBorder
                                 Loader {
                                     anchors.fill: parent
+                                    asynchronous: true
                                     active: root.visible && wallpaperChoice.modelData.startsWith("builtin:")
                                     sourceComponent: Landscape {
                                         landscape: wallpaperChoice.modelData.slice(8)
@@ -562,7 +598,7 @@ OperationWindow {
                                     anchors.right: parent.right
                                     anchors.top: parent.top
                                     anchors.margins: wallpaperChoice.padding
-                                    visible: wallpaperChoice.selected
+                                    visible: wallpaperChoice.selected && !AppSettings.wallpaperPending && !landscapeProgress.drawing
                                     width: Theme.settingsWallpaperCheckSize
                                     height: width
                                     radius: width / 2
@@ -574,6 +610,12 @@ OperationWindow {
                                         font.pixelSize: Theme.settingsBodySize
                                         Accessible.ignored: true
                                     }
+                                }
+                                WallpaperProgress {
+                                    id: landscapeProgress
+                                    objectName: wallpaperChoice.objectName + "Progress"
+                                    drawing: wallpaperChoice.drawing
+                                    Accessible.name: wallpaperChoice.text
                                 }
                             }
                             Text {

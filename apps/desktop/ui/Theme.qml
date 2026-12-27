@@ -460,6 +460,8 @@ QtObject {
     readonly property real settingsWallpaperCardMinimumWidth: 124
     readonly property real settingsWallpaperCardInset: 5
     readonly property real settingsWallpaperCheckSize: 20
+    readonly property real settingsWallpaperProgressHeight: 4
+    readonly property real settingsWallpaperProgressDelay: 200
     readonly property real settingsWallpaperVisibilityInlineWidth: 370
     readonly property real settingsWallpaperVisibilityTrackHeight: 5
     readonly property real settingsWallpaperVisibilityThumbSize: 17

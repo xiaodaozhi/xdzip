@@ -10,6 +10,8 @@ Unter **Einstellungen / Erscheinungsbild / Akzentfarbe** stehen Standardblau, Bl
 
 Wählen Sie eine von vier Landschaften für alle Hauptfenster. Beim Wechsel zu einer Landschaft oder zur **Designfarbe** bleibt Ihr Bild gespeichert. Mit **Eigenes Bild** verwenden Sie es erneut. **Entfernen** löscht die lokale Kopie.
 
+XDZip zeichnet die Landschaften bei Bedarf im Hintergrund und speichert sie für den nächsten Start lokal zwischen. Dauert das Zeichnen länger, erscheint am unteren Rand der Vorschau ein Fortschrittsbalken. Sie können jederzeit ein anderes Bild wählen.
+
 Wählen Sie unter **Einstellungen / Erscheinungsbild / Hintergrundbild des Hauptfensters** eine PNG-, JPEG-, WebP- oder BMP-Datei. XDZip speichert eine lokale Kopie und wendet sie auf alle Hauptfenster an. Wählen Sie Ausfüllen oder Einpassen und legen Sie die Bildsichtbarkeit in Archiven fest. Die Startseite zeigt die Originalfarben.
 
 Öffnen Sie die **Einstellungen** über das App-Menü oder die Symbolleiste. Wählen Sie Sprache, Farbschema, Schriftgröße und Oberflächendichte in den jeweiligen Einstellungen. Die automatische Sprachauswahl verwendet die Systemsprache, sofern sie unterstützt wird. Legen Sie fest, ob Archive in Tabs oder Fenstern geöffnet werden. Wenn die Plattform dies unterstützt, können Sie zuletzt geöffnete Dateien und das Symbol im Infobereich konfigurieren. Änderungen werden sofort angewendet. Kann eine Einstellung nicht gespeichert werden, lesen Sie die Fehlermeldung auf der Seite. [Verhalten der Einstellungen](../ux/settings-localization.md)

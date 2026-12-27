@@ -10,6 +10,8 @@ En **Configuración / Apariencia / Color de acento**, elige Azul predeterminado,
 
 Elige uno de los cuatro paisajes para todas las ventanas principales. Al elegir un paisaje o **Fondo del tema**, se conserva tu imagen. Selecciona **Personalizado** para volver a usarla o **Quitar** para eliminar la copia local.
 
+XDZip dibuja los paisajes en segundo plano cuando se necesitan y los guarda en la caché local para reutilizarlos tras reiniciar. Si el dibujo tarda, aparece una barra en la parte inferior de la miniatura. Puedes elegir otro fondo en cualquier momento.
+
 En **Configuración / Apariencia / Fondo de la ventana principal**, elige una imagen PNG, JPEG, WebP o BMP. XDZip guarda una copia local y la aplica a todas las ventanas principales. Puedes rellenar o ajustar la imagen y controlar su visibilidad en los archivos comprimidos. La página de inicio muestra los colores originales.
 
 Abre **Configuración** desde el menú de la aplicación o la barra de herramientas. Elige el idioma, el tema, el tamaño del texto y la densidad de la interfaz en los ajustes correspondientes. La opción automática usa el idioma del sistema si es compatible. Elige si los archivos comprimidos se abren en pestañas o ventanas. Puedes ajustar los archivos recientes y el icono de notificación si tu plataforma lo permite. Los cambios se aplican al momento. Si no se puede guardar un ajuste, consulta el error que aparece en la página. [Funcionamiento de la configuración](../ux/settings-localization.md)

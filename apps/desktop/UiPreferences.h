@@ -1,8 +1,8 @@
 #pragma once
 #include <QCache>
+#include <QFutureWatcher>
 #include <QImage>
 #include <QObject>
-#include <QPointer>
 #include <QStringList>
 #include <QVariantList>
 #include <QtQml/qqmlregistration.h>
@@ -22,6 +22,8 @@ class UiPreferences : public QObject {
     Q_PROPERTY(QImage wallpaper READ wallpaper NOTIFY wallpaperChanged)
     Q_PROPERTY(bool hasWallpaper READ hasWallpaper NOTIFY wallpaperChanged)
     Q_PROPERTY(QString wallpaperName READ wallpaperName NOTIFY wallpaperChanged)
+    Q_PROPERTY(bool wallpaperDrawing READ wallpaperDrawing NOTIFY wallpaperDrawingChanged)
+    Q_PROPERTY(bool wallpaperPending READ wallpaperPending NOTIFY wallpaperChanged)
     Q_PROPERTY(QString wallpaperSource READ wallpaperSource NOTIFY wallpaperChanged)
     Q_PROPERTY(QImage customThumbnail READ customThumbnail NOTIFY wallpaperChanged)
     Q_PROPERTY(bool hasCustomWallpaper READ hasCustomWallpaper NOTIFY wallpaperChanged)
@@ -70,9 +72,9 @@ class UiPreferences : public QObject {
     QString m_wallpaperName;
     QString m_wallpaperSource = QStringLiteral("none");
     QImage m_customThumbnail;
-    QPointer<QObject> m_renderHost;
-    QMetaObject::Connection m_renderCleanup;
-    int m_renderWidth = 0;
+    QFutureWatcher<QImage> *m_renderJob = nullptr;
+    bool m_wallpaperDrawing = false;
+    void setWallpaperDrawing(bool drawing);
     struct Landscape {
         QImage image;
         int targetWidth;
@@ -127,10 +129,13 @@ class UiPreferences : public QObject {
         return !m_customThumbnail.isNull();
     }
     Q_INVOKABLE bool selectWallpaper(const QString &source);
-    Q_INVOKABLE bool beginWallpaperRender(QObject *host, int width);
-    Q_INVOKABLE void finishWallpaperRender(QObject *host, const QImage &image);
-    Q_INVOKABLE void cancelWallpaperRender(QObject *host);
-    Q_INVOKABLE void failWallpaperRender(QObject *host);
+    Q_INVOKABLE void requestWallpaper(int width);
+    bool wallpaperDrawing() const {
+        return m_wallpaperDrawing;
+    }
+    bool wallpaperPending() const {
+        return m_wallpaperSource.startsWith("builtin:") && !m_cachedWidth;
+    }
     bool wallpaperFit() const {
         return m_wallpaperFit;
     }
@@ -236,6 +241,7 @@ class UiPreferences : public QObject {
     void accentPresetChanged();
     void wallpaperChanged();
     void wallpaperRenderRequested();
+    void wallpaperDrawingChanged();
     void wallpaperOptionsChanged();
     void savedChanged();
     void creationPresetsChanged();
