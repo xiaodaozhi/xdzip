@@ -3,6 +3,7 @@ import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls
 import Xdzip.Settings 1.0
+import "DiskPaths.js" as DiskPaths
 
 ColumnLayout {
     id: bar
@@ -146,7 +147,7 @@ ColumnLayout {
         color: Theme.textSecondary
         text: {
             const p = AppSettings.bookmarks[bookmarks.currentIndex];
-            return p ? [p.source].concat((p.layers || []).map(l => l.name)).concat([p.folder]).filter(s => s).join(" / ") : "";
+            return p ? [DiskPaths.toNativeSeparators(p.source || "")].concat((p.layers || []).map(l => l.name)).concat([p.folder]).filter(s => s).join(" / ") : "";
         }
     }
     Text {

@@ -114,7 +114,7 @@ fn target() -> Option<PathBuf> {
 }
 fn conflict(target: &Path) -> Option<ConflictPolicy> {
     let heading = wide(&sfx_text("sfx.conflict"));
-    let content = wide(&target.to_string_lossy());
+    let content = wide(&crate::output::disk_path(&target.to_string_lossy()));
     let title = wide("xdzip SFX");
     let labels = [
         wide(&sfx_text("sfx.skip")),
@@ -350,7 +350,7 @@ pub(super) fn show(source: &Path) -> i32 {
                 || snapshot.created_directories > 0
             {
                 summary.push('\n');
-                summary.push_str(&snapshot.target);
+                summary.push_str(&crate::output::disk_path(&snapshot.target));
             }
             if snapshot.status == Status::Failed {
                 summary.push('\n');

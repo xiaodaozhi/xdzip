@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
+import "DiskPaths.js" as DiskPaths
 
 OperationConfirmationWindow {
     id: root
@@ -69,7 +70,7 @@ OperationConfirmationWindow {
         density: Theme.operationCreateDensity
         implicitHeight: Theme.operationFormHeight(fieldLineHeight)
     }
-    Component { id: externalContent; EntryChangeList { items: [root.intent.path || ""] } }
+    Component { id: externalContent; EntryChangeList { items: [DiskPaths.toNativeSeparators(root.intent.path || "")] } }
     Component { id: batchContent; BatchEditor {} }
     Component { id: deletionContent; EntryChangeList { items: root.intent.paths || [] } }
     component BatchEditor: ColumnLayout {

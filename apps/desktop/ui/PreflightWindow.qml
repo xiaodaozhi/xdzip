@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "DiskPaths.js" as DiskPaths
 
 OperationWindow {
     id: root
@@ -166,7 +167,7 @@ OperationWindow {
                                 OperationPathText {
                                     Layout.fillWidth: true
                                     id: targetPath
-                                    text: root.report.target || ""
+                                    text: DiskPaths.toNativeSeparators(root.report.target || "")
                                     textFormat: Text.PlainText
                                     font.family: Theme.userDataFontFamily
                                     font.pixelSize: Theme.preflightBodySize
@@ -305,6 +306,8 @@ OperationWindow {
                                 id: row
                                 required property var modelData
                                 required property int index
+                                readonly property string displayedPath: root.planned && !modelData.reason
+                                    ? DiskPaths.toNativeSeparators(modelData.path) : modelData.path
                                 readonly property bool renamed: Boolean(modelData.originalName)
                                 readonly property real indent: Math.min(Number(modelData.depth || 0), 5) * Theme.mainViewIconSize
                                 width: paths.width
@@ -317,7 +320,7 @@ OperationWindow {
                                     userData: true
                                     deferMeasurement: true
                                     singleLine: true
-                                    text: (row.modelData.source && row.modelData.source !== row.modelData.path ? row.modelData.source + qsTrId("common.separator") : "") + row.modelData.path
+                                    text: (row.modelData.source && row.modelData.source !== row.modelData.path ? row.modelData.source + qsTrId("common.separator") : "") + row.displayedPath
                                 }
                                 Rectangle {
                                     visible: row.index > 0
@@ -384,8 +387,8 @@ OperationWindow {
                                                 id: fileLabel
                                                 objectName: "planOutputName"
                                                 Layout.fillWidth: true
-                                                text: row.modelData.leaf || row.modelData.path
-                                                fullPath: row.modelData.path || text
+                                                text: row.modelData.leaf || row.displayedPath
+                                                fullPath: row.displayedPath || text
                                                 textFormat: Text.PlainText
                                                 font.family: Theme.userDataFontFamily
                                                 font.pixelSize: Theme.preflightBodySize

@@ -445,8 +445,8 @@ fn convert(
         };
         result.text.push_str(&format!(
             "\n{}  {}  {}",
-            source.display(),
-            response.data["output"].as_str().unwrap_or_default(),
+            output::disk_path(&source.to_string_lossy()),
+            output::disk_path(response.data["output"].as_str().unwrap_or_default()),
             if response.error_code.is_empty() {
                 &response.text
             } else {
@@ -527,7 +527,7 @@ fn recover(matches: &ArgMatches, interactive: bool, chinese: bool) -> Result<Res
                 row["status"].as_str().unwrap_or_default(),
                 row["name"],
                 row["reason"].as_str().unwrap_or_default(),
-                row["output"]
+                output::quoted_disk_path(row["output"].as_str().unwrap_or_default())
             )
         })
         .collect::<Vec<_>>()
@@ -540,7 +540,7 @@ fn recover(matches: &ArgMatches, interactive: bool, chinese: bool) -> Result<Res
             } else {
                 "Output directory"
             },
-            data["directory"]
+            output::quoted_disk_path(data["directory"].as_str().unwrap_or_default())
         ));
     }
     let summary = serde_json::json!({"verified":data["verified"],"unverified":data["unverified"],"failed":data["failed"],"exported":data["exported"],"write_failed":data["write_failed"]});
@@ -616,6 +616,7 @@ fn hash(matches: &ArgMatches, interactive: bool, chinese: bool) -> Result<Respon
     {
         return Err(Failure::usage("invalid_arguments"));
     }
+    let local = req.session.is_none();
     let Some(Payload::Hash(bytes)) = runtime.call(Command::Hash(req))?.into_iter().next() else {
         return Err("internal_error".into());
     };
@@ -629,11 +630,13 @@ fn hash(matches: &ArgMatches, interactive: bool, chinese: bool) -> Result<Respon
     let output = if data["verified"] == true {
         rows.iter()
             .map(|row| {
-                format!(
-                    "{}  {}",
-                    row["status"].as_str().unwrap_or_default(),
-                    row["path"].as_str().unwrap_or_default()
-                )
+                let path = row["path"].as_str().unwrap_or_default();
+                let path = if local {
+                    output::disk_path(path)
+                } else {
+                    path.into()
+                };
+                format!("{}  {path}", row["status"].as_str().unwrap_or_default())
             })
             .collect::<Vec<_>>()
             .join("\n")

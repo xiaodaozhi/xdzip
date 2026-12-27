@@ -1,4 +1,5 @@
 // apps/desktop/ui/ArchiveInputPanel.qml
+import "DiskPaths.js" as DiskPaths
 
 pragma ComponentBehavior: Bound
 import QtQuick
@@ -200,14 +201,15 @@ Rectangle {
                         }
                         OperationPathText {
                             Layout.fillWidth: true
+                            objectName: root.namePrefix + "InputName-" + inputRow.index
                             text: inputRow.modelData.name
                             textFormat: Text.PlainText
                             elide: Text.ElideMiddle
                             font.family: Theme.userDataFontFamily
                             font.pixelSize: Theme.operationCreateBodySize
                             color: Theme.text
-                            fullPath: inputRow.modelData.path
-                            Accessible.description: inputRow.modelData.path
+                            fullPath: DiskPaths.toNativeSeparators(inputRow.modelData.path || "")
+                            Accessible.description: fullPath
                         }
                         Text {
                             objectName: root.namePrefix + "InputSize-" + inputRow.index

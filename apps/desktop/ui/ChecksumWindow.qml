@@ -233,7 +233,7 @@ OperationWindow {
                                                 font.family: Theme.userDataFontFamily
                                                 font.pixelSize: Theme.operationResultBodySize
                                                 color: Theme.text
-                                                text: row.modelData.path
+                                                text: root.local ? DiskPaths.toNativeSeparators(row.modelData.path) : row.modelData.path
                                             }
                                             OperationPathText {
                                                 Layout.fillWidth: true

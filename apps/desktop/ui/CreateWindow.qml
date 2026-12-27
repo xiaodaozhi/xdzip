@@ -4,6 +4,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Xdzip.Settings 1.0
 import "ArchiveFormats.js" as ArchiveFormats
+import "DiskPaths.js" as DiskPaths
 
 OperationWindow {
     id: root
@@ -306,7 +307,8 @@ OperationWindow {
                                 }
                                 OperationPathText {
                                     pathMode: !root.batch
-                                    fullPath: root.converting && !root.batch ? root.conversionSources[0].reader.sourcePath || text : text
+                                    fullPath: root.converting && !root.batch && root.conversionSources[0].reader.sourcePath
+                                        ? DiskPaths.toNativeSeparators(root.conversionSources[0].reader.sourcePath) : text
                                     Layout.fillWidth: true
                                     textFormat: Text.PlainText
                                     font.family: Theme.userDataFontFamily

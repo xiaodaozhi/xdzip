@@ -783,7 +783,10 @@ pub fn run(matches: &ArgMatches, interactive: bool, chinese: bool) -> Result<Res
         let mut response = Response::success(
             "update",
             json!({"path":archive,"version":candidate.inspection.version,"verified":true}),
-            format!("Verified download: {}", archive.display()),
+            format!(
+                "Verified download: {}",
+                crate::output::disk_path(&archive.to_string_lossy())
+            ),
         );
         response.status = "downloaded".into();
         return Ok(response);

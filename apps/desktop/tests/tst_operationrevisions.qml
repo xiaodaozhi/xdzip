@@ -56,6 +56,18 @@ Item {
     }
     TestCase {
         name: "OperationRevisions"; when: windowShown
+        function test_result_path_depends_on_outcome() {
+            const path = "docs/项目/report.txt";
+            const output = Qt.platform.os === "windows" ? "docs\\项目\\report.txt" : path;
+            const row = createTemporaryObject(resultFileRow, fixture, {entry: {name: path, status: "completed"}});
+            const label = findChild(row, "resultFileName");
+            compare(label.text, path);
+            row.diskOutput = true;
+            compare(label.text, output);
+            compare(label.fullPath, output);
+            row.entry = {name: path, status: "unfinished"};
+            compare(label.text, path);
+        }
         function test_long_conflict_path() {
             const previous = conflict.task;
             try {

@@ -70,6 +70,8 @@ Item {
             if (entry.batch || kind === "delete" || kind === "external") {
                 tryVerify(() => findChild(entry.contentItem, "entryChangePath") !== null);
                 const path = findChild(entry.contentItem, "entryChangePath");
+                if (kind === "external")
+                    compare(path.text, Qt.platform.os === "windows" ? "draft\\note.txt" : "draft/note.txt");
                 compare(path.font.pixelSize, px);
                 compare(path.maximumLineCount, 1);
                 compare(path.elide, Qt.ElideMiddle);

@@ -63,6 +63,8 @@ Item {
             const output = findChild(row,"planOutputName");
             verify(original.visible && output.visible);
             compare(original.text,"readme.txt");
+            compare(output.fullPath, Qt.platform.os === "windows" && !data.reason
+                    ? "docs\\readme (1).txt" : "docs/readme (1).txt");
             compare(output.text,"readme (1).txt");
             tryVerify(() => original.mapToItem(row,original.width,0).x < output.mapToItem(row,0,0).x);
             // System font metrics can make the second row taller than the estimated row height.

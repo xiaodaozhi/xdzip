@@ -206,10 +206,10 @@ impl Runtime {
                 }
             })
         };
+        let target = crate::output::quoted_disk_path(&plan.target);
         let mut text = if self.chinese {
             format!(
-                "解压预览  {:?}\n预计写入 {} B，可用 {} B，冲突 {}，无法处理 {}\n",
-                plan.target,
+                "解压预览  {target}\n预计写入 {} B，可用 {} B，冲突 {}，无法处理 {}\n",
                 number(plan.required),
                 number(plan.available),
                 plan.conflicts,
@@ -217,8 +217,7 @@ impl Runtime {
             )
         } else {
             format!(
-                "Extraction preview  {:?}\nRequired {} B, available {} B, conflicts {}, blocked {}\n",
-                plan.target,
+                "Extraction preview  {target}\nRequired {} B, available {} B, conflicts {}, blocked {}\n",
                 number(plan.required),
                 number(plan.available),
                 plan.conflicts,
@@ -226,7 +225,8 @@ impl Runtime {
             )
         };
         let entries=plan.items.iter().map(|item|{
-            let _=writeln!(text,"{}\t{:?}\t{:?}\t{}",item.action,item.source,item.path,item.reason);
+            let path = crate::output::quoted_disk_path(&item.path);
+            let _=writeln!(text,"{}\t{:?}\t{path}\t{}",item.action,item.source,item.reason);
             serde_json::json!({"id":item.id,"source":item.source,"path":item.path,"directory":item.directory,"action":item.action,"reason":item.reason,"conflict":item.conflict})
         }).collect::<Vec<_>>();
         let mut response = Response::success(
@@ -726,16 +726,22 @@ impl Runtime {
                     } else {
                         "Extracted to"
                     };
-                    response
-                        .text
-                        .push_str(&format!("\n{label}: {}", snapshot.target));
+                    response.text.push_str(&format!(
+                        "\n{label}: {}",
+                        crate::output::disk_path(&snapshot.target)
+                    ));
                 }
                 for detail in snapshot.details.iter() {
                     if let Some(original) = &detail.original_name {
+                        let name = if command == "extract" {
+                            crate::output::disk_path(&detail.name)
+                        } else {
+                            detail.name.as_str().into()
+                        };
                         let label = if self.chinese { "原名" } else { "original" };
                         response
                             .text
-                            .push_str(&format!("\n{} ({label}: {original})", detail.name));
+                            .push_str(&format!("\n{name} ({label}: {original})"));
                     }
                 }
                 if command == "test" {

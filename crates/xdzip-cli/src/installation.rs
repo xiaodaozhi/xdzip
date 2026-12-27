@@ -833,7 +833,7 @@ pub fn setup(matches: &ArgMatches) -> Result<Response> {
         json!({"entry":entry,"on_path":on_path,"kind":record["kind"]}),
         format!(
             "Command registered: {}\n{}",
-            entry.display(),
+            crate::output::disk_path(&entry.to_string_lossy()),
             if on_path {
                 ""
             } else {

@@ -2,11 +2,13 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 import Xdzip.Settings 1.0
+import "DiskPaths.js" as DiskPaths
 
 // Common result-detail row. Status is a backend outcome, never inferred from text.
 Rectangle {
     id: root
     required property var entry
+    property bool diskOutput: false
     property bool showReason: false
     property bool showBottomBorder: true
     property bool showDetailReason: false
@@ -46,7 +48,10 @@ Rectangle {
                     source: "qrc:/xdzip/assets/" + (Theme.dark ? "dark/" : "light/") + "arrow-right.png"
                 }
                 OperationPathText {
-                    Layout.fillWidth: true; text: root.entry.name
+                    objectName: "resultFileName"
+                    Layout.fillWidth: true
+                    text: root.diskOutput && root.entry.status === "completed"
+                        ? DiskPaths.toNativeSeparators(root.entry.name) : root.entry.name
                     font.family: Theme.userDataFontFamily
                     textFormat: Text.PlainText; elide: Text.ElideMiddle
                     font.pixelSize: Math.round(Theme.operationResultBodySize)

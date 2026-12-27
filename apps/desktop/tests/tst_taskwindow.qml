@@ -288,6 +288,20 @@ Item {
                    "Mixed font metrics must share a baseline: " + baselines.join(", "));
         }
 
+        function test_current_export_path() {
+            const card = findChild(task, "currentFileCard");
+            const path = "docs/目录/file.txt";
+            try {
+                task.currentFile = path;
+                task.operationKind = "export-copy";
+                compare(card.valueItem.text, Qt.platform.os === "windows" ? "docs\\目录\\file.txt" : path);
+                task.operationKind = "check";
+                compare(card.valueItem.text, path);
+            } finally {
+                task.operationKind = Qt.binding(() => task.creating ? "create" : "extract");
+            }
+        }
+
         function test_current_file_and_placeholder_families() {
             const card = findChild(task, "currentFileCard");
             verify(card !== null);

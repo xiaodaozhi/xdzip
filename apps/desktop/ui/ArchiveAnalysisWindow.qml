@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "DiskPaths.js" as DiskPaths
 
 OperationWindow {
     id: root
@@ -165,7 +166,7 @@ OperationWindow {
                         OperationPathText {
                             verticalAlignment: Text.AlignVCenter
                             objectName: "analysisArchiveName"
-                            fullPath: root.controller.sourcePath || text
+                            fullPath: root.controller.sourcePath ? DiskPaths.toNativeSeparators(root.controller.sourcePath) : text
                             Layout.fillWidth: true
                             Layout.minimumWidth: 0
                             font.family: Theme.userDataFontFamily

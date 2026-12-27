@@ -53,8 +53,15 @@ Item {
                 Ui.Theme.fontScale = data.scale;
                 browser.directoryId = data.nested ? "d1" : "";
                 browser.location = data.nested ? "照片/旅行/".repeat(30) + "summer" : "";
-                dialog.configure(["report.txt"]);
+                dialog.configure(["//server/share/report.txt"]);
                 verify(waitForRendering(dialog.contentItem));
+                const list = findChild(dialog, "updateInputList");
+                tryVerify(() => list.itemAtIndex(0) !== null);
+                const input = findChild(list.itemAtIndex(0), "updateInputName-0");
+                verify(input);
+                compare(input.text, "report.txt");
+                compare(input.fullPath, Qt.platform.os === "windows" ? "\\\\server\\share\\report.txt" : "//server/share/report.txt");
+                compare(input.Accessible.description, input.fullPath);
                 const field = name => findChild(dialog, "update" + name);
                 compare(field("ArchiveFrame").height, field("DirectoryFrame").height);
                 for (const row of ["Archive", "Directory"]) {

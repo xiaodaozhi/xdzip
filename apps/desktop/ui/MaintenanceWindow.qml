@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "DiskPaths.js" as DiskPaths
 
 OperationConfirmationWindow {
     id: root
@@ -44,7 +45,7 @@ OperationConfirmationWindow {
     title: mode === 0 ? qsTrId("manage.history") : duplicates ? qsTrId("manage.duplicates")
         : storage ? qsTrId("manage.storage") : sync ? qsTrId("manage.sync") : qsTrId("manage.rule")
     heading: title
-    itemPath: folder
+    itemPath: DiskPaths.toNativeSeparators(folder)
     message: {
         if (error) return error;
         if (pending) return qsTrId("manage.checking");

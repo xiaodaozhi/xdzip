@@ -8,6 +8,7 @@
 #include <QApplication>
 #include <QClipboard>
 #include <QDesktopServices>
+#include <QDir>
 #include <QEvent>
 #include <QFileInfo>
 #include <QHash>
@@ -728,7 +729,7 @@ void DesktopIntegration::rebuildRecent() {
     for (const auto &path : paths) {
         auto *item = m_recent->addAction(QFileInfo(path).fileName().replace('&', "&&"));
         item->setFont(systemUserDataFont(item->font()));
-        item->setToolTip(path);
+        item->setToolTip(QDir::toNativeSeparators(path));
         item->setEnabled(enabled("open"));
         connect(item, &QAction::triggered, this, [this, path] {
             if (!enabled("open"))

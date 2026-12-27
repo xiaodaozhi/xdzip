@@ -287,7 +287,8 @@ OperationWindow {
                         summary: root.terminal
                         valueSize: root.checking && root.terminal ? Math.round(Theme.operationSupportFontSize) : root.fontSize(Theme.operationPathFontSize)
                         heading: root.terminal ? root.checking ? qsTrId("ui.7c5569c38a3c") : qsTrId("ui.bb7ef73495dd") : qsTrId("ui.33e19add5200")
-                        value: root.checking && root.terminal ? root.resultSummary : root.outcomeUncertain ? qsTrId("ui.e43731762133") : root.terminal ? root.resultSummary : root.currentFile
+                        value: root.checking && root.terminal ? root.resultSummary : root.outcomeUncertain ? qsTrId("ui.e43731762133") : root.terminal ? root.resultSummary
+                            : root.operationKind === "export-copy" ? DiskPaths.toNativeSeparators(root.currentFile) : root.currentFile
                         valueUserData: root.terminal ? root.resultSummary.length > 0 : !root.outcomeUncertain && root.currentFileUserData
                         iconSource: root.terminal ? "qrc:/xdzip/assets/" + (root.taskStatus === "succeeded" ? "success-large" : root.taskStatus === "cancelled" ? "cancelled-large" : "document-warning") + ".png" : AssetLibrary.fileIcon(root.currentFile, root.currentFile.endsWith("/"), false)
                     }

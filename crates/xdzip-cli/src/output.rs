@@ -2,6 +2,25 @@ use serde::Serialize;
 use serde_json::{Value, json};
 use std::io::{self, Write};
 
+// Keep portable archive names, manifests and structured responses independent of the host.
+pub(crate) fn disk_path(path: &str) -> std::borrow::Cow<'_, str> {
+    if cfg!(windows) && path.contains('/') {
+        path.replace('/', "\\").into()
+    } else {
+        path.into()
+    }
+}
+
+pub(crate) fn quoted_disk_path(path: &str) -> String {
+    let quoted = format!("{path:?}");
+    if cfg!(windows) {
+        // Debug escapes controls and quotes. Only separators should appear literally.
+        quoted.replace("\\\\", "\\").replace('/', "\\")
+    } else {
+        quoted
+    }
+}
+
 pub type Result<T> = std::result::Result<T, Failure>;
 
 #[derive(Debug)]
@@ -335,4 +354,26 @@ pub fn version_text() -> String {
             ""
         }
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn disk_paths_in_human_output() {
+        let drive = "C:/照片/旅行";
+        let share = r"\\server\share/file.txt";
+        if cfg!(windows) {
+            assert_eq!(disk_path(drive), r"C:\照片\旅行");
+            assert_eq!(disk_path(share), r"\\server\share\file.txt");
+            assert_eq!(quoted_disk_path(share), r#""\\server\share\file.txt""#);
+            assert_eq!(quoted_disk_path("//server/share"), r#""\\server\share""#);
+        } else {
+            assert_eq!(disk_path(drive), drive);
+            assert_eq!(disk_path(share), share);
+            assert_eq!(quoted_disk_path(share), format!("{share:?}"));
+        }
+        assert_eq!(quoted_disk_path("file\nname"), r#""file\nname""#);
+    }
 }
