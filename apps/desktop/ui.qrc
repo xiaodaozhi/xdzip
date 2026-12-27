@@ -203,6 +203,7 @@
     <file>ui/ArchiveCommentWindow.qml</file>
     <file>ui/ChecksumWindow.qml</file>
     <file>ui/RecoveryWindow.qml</file>
+    <file>ui/RecoveryPromptWindow.qml</file>
     <file>ui/ArchiveCompareWindow.qml</file>
     <file>ui/ArchiveAnalysisWindow.qml</file>
     <file>ui/DiscardArchiveCommentWindow.qml</file>

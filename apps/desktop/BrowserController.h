@@ -524,6 +524,7 @@ class BrowserController : public QObject {
     void searchPositioned(int row, const QString &text);
     void readyToClose();
     void archiveOpened(const QString &path);
+    void recoverySuggested(const QString &path);
     void recentFolderVisited(const QString &path, const QString &folder);
     void preflightReady();
     void extractionChanged();

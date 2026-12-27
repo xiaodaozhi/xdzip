@@ -20664,6 +20664,98 @@ QtObject {
         QVERIFY(!controller.navigationLimited());
         QCOMPARE(tree->rowCount(), 0);
     }
+    void zipOpenRecoveryPrompt_data() {
+        archiveCommentWindowFlows_data();
+    }
+    void zipOpenRecoveryPrompt() {
+        QFETCH(QString, language);
+        QFETCH(QString, theme);
+        QFETCH(double, scale);
+        QTemporaryDir profile;
+        QVERIFY(profile.isValid());
+        test_environment::ScopedVariable config("XDZIP_SETTINGS_PATH",
+                                                profile.filePath("settings.ini"));
+        QVERIFY(config.valid());
+        const auto restore = qScopeGuard([] { initializeUiText("zh-CN"); });
+        QVERIFY(initializeUiText(language));
+        QQmlApplicationEngine engine;
+        engine.load(QUrl("qrc:/xdzip/ui/Browser.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        auto *reader = window->findChild<BrowserController *>();
+        auto *prompt = window->findChild<QQuickWindow *>("recoveryPromptWindow");
+        auto *repair = window->findChild<QQuickWindow *>("recoveryWindow");
+        auto *prefs = engine.singletonInstance<UiPreferences *>("Xdzip.Settings", "AppSettings");
+        QVERIFY(reader && prompt && repair && prefs);
+        QVERIFY(
+            prefs->saveDetails(theme, scale, language, "standard", false, false, false, "tabs"));
+        auto *cancel = findVisual(prompt->contentItem(), "recoveryPromptCancel");
+        auto *accept = findVisual(prompt->contentItem(), "recoveryPromptAccept");
+        QVERIFY(cancel && accept);
+        QSignalSpy offers(reader, &BrowserController::recoverySuggested);
+        QSignalSpy reports(reader, &BrowserController::recoveryLoaded);
+        // A complete stored entry with no central directory.
+        const auto bytes =
+            QByteArray::fromHex("504b030414000008000000000000c241243503000000030000000a000000") +
+            "report.txtabc";
+        QFile sample(profile.filePath("damaged.ZIP"));
+        QVERIFY(sample.open(QIODevice::WriteOnly));
+        QCOMPARE(sample.write(bytes), bytes.size());
+        sample.close();
+        reader->openPath(sample.fileName());
+        QTRY_VERIFY_WITH_TIMEOUT(prompt->isVisible(), 10000);
+        QCOMPARE(offers.size(), 1);
+        QCOMPARE(prompt->property("source").toString(), sample.fileName());
+        QCOMPARE(prompt->property("heading").toString(), qtTrId("recovery.cannotOpen"));
+        QCOMPARE(accept->property("text").toString(), qtTrId("recovery.try"));
+        QVERIFY(!reader->busy() && !reader->ready() && !repair->isVisible() && reports.isEmpty());
+        const auto original = reader->message();
+        QVERIFY(!original.isEmpty());
+        const auto audit = qEnvironmentVariable("XDZIP_RECOVERY_AUDIT");
+        const auto tag = QString("%1-%2-%3").arg(language, theme).arg(scale);
+        if (!audit.isEmpty())
+            QVERIFY(visual_audit::save(prompt, audit, "repair-prompt-" + tag));
+        QVERIFY(QMetaObject::invokeMethod(cancel, "click"));
+        QTRY_VERIFY(!prompt->isVisible());
+        QVERIFY(!repair->isVisible() && reports.isEmpty() && !reader->busy());
+        QCOMPARE(reader->message(), original);
+        reader->openPath(sample.fileName());
+        QTRY_VERIFY_WITH_TIMEOUT(prompt->isVisible(), 10000);
+        QVERIFY(QMetaObject::invokeMethod(accept, "click"));
+        QTRY_COMPARE_WITH_TIMEOUT(reports.size(), 1, 10000);
+        QVERIFY(!prompt->isVisible() && repair->isVisible());
+        QCOMPARE(repair->property("source").toString(), sample.fileName());
+        const auto report = reports.first().first().toMap();
+        QCOMPARE(report.value("verified").toInt(), 1);
+        QVERIFY(report.value("directory").toString().isEmpty());
+        QVERIFY(!QFile::exists(profile.filePath("Recovered")));
+        QCOMPARE(offers.size(), 2);
+        repair->close();
+        QVERIFY(sample.open(QIODevice::ReadOnly));
+        QCOMPARE(sample.readAll(), bytes);
+        sample.close();
+        if (language != "zh-CN" || theme != "light" || scale != 1)
+            return;
+        QVERIFY(sample.copy(profile.filePath("wrong.rar")));
+        QFile fake(profile.filePath("fake.zip"));
+        QVERIFY(fake.open(QIODevice::WriteOnly));
+        QCOMPARE(fake.write("plain text"), 10);
+        fake.close();
+        for (const auto &name : {"missing.zip", "wrong.rar", "fake.zip", "damaged.ZIP"}) {
+            reader->openPath(profile.filePath(name));
+            QTRY_VERIFY_WITH_TIMEOUT(!reader->busy(), 10000);
+            QVERIFY(!reader->ready() && !reader->message().isEmpty());
+            if (QString::fromLatin1(name) == "damaged.ZIP")
+                QVERIFY(prompt->isVisible());
+            else
+                QVERIFY(!prompt->isVisible());
+        }
+        reader->openPath(QStringLiteral(XDZIP_FIXTURES "/normal.zip"));
+        QTRY_VERIFY_WITH_TIMEOUT(reader->ready(), 10000);
+        QVERIFY(!prompt->isVisible() && !repair->isVisible());
+        QCOMPARE(offers.size(), 3);
+        QCOMPARE(reports.size(), 1);
+    }
     void zipRecovery_data() {
         archiveCommentWindowFlows_data();
     }

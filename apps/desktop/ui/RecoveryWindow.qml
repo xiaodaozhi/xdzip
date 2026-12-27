@@ -55,7 +55,8 @@ OperationWindow {
             notice = "";
             source = "";
             report = {};
-        } else choose.forceActiveFocus();
+        } else if (loading) closeAction.forceActiveFocus();
+        else choose.forceActiveFocus();
     }
     Connections {
         target: root.controller

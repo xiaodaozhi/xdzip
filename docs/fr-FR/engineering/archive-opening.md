@@ -6,6 +6,8 @@
 
 La sélection dans le bureau, les demandes du gestionnaire de fichiers et la CLI suivent les mêmes règles Rust d’ouverture des sources. L’hôte résout les ensembles de volumes autorisés, relève leur identité et examine les octets autorisés. Le moteur sélectionné fournit les [métadonnées de navigation](readonly-browser.md), parfois par le [processus de format isolé](native-codecs.md). L’ouverture explicite d’une entrée crée une copie temporaire vérifiée pour l’application associée. Une [vérification d’intégrité](archive-checking.md) distincte permet de contrôler l’archive entière.
 
+À l’ouverture d’un fichier `.zip`, l’application de bureau propose une réparation uniquement si elle reconnaît un ZIP en un seul volume de 4 GiB au maximum dont le répertoire est invalide. La confirmation lance une analyse en lecture seule du même fichier. L’enregistrement nécessite encore de choisir un dossier. Les erreurs de droits, de mot de passe, de volume manquant, de limite et de format non pris en charge conservent leur traitement habituel. Aucune invite pour une archive imbriquée ou en ligne de commande.
+
 Si un en-tête présente les caractéristiques de TAR mais que l’analyse complète de la structure échoue, la détection applique le même ordre de candidats et la même limite de lecture partagée que pour une source non reconnue. Le format LZMA autonome n’est essayé qu’en dernier recours, en l’absence d’en-tête TAR et d’archive ZIP autoextractible valide.
 
 <a name="xdzip-split-zip"></a>

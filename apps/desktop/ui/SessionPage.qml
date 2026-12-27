@@ -183,6 +183,7 @@ Item {
         archiveCommentWindow.dismissOwner();
         compareWindow.close();
         checksumWindow.close();
+        recoveryPrompt.close();
         recoveryWindow.close();
         analysisWindow.close();
         extractWindow.close();
@@ -240,6 +241,7 @@ Item {
         if (archiveCommentWindow) archiveCommentWindow.dismissOwner();
         if (compareWindow) compareWindow.close();
         if (checksumWindow) checksumWindow.close();
+        if (recoveryPrompt) recoveryPrompt.close();
         if (recoveryWindow) recoveryWindow.close();
         if (analysisWindow) analysisWindow.close();
         if (moveDrag && moveDrag.Drag.active) root.cancelTransfer();
@@ -507,6 +509,10 @@ Item {
         onReadyToClose: if (!root.sessionManager)
             root.close()
         onArchiveOpened: path => reader.restoreRecentFolder(AppSettings.rememberArchive(path))
+        onRecoverySuggested: path => {
+            if (root.visible && root.welcomeVisible && !root.sessionClosed && !root.closedPage)
+                recoveryPrompt.offer(path);
+        }
         onRecentFolderVisited: (path, folder) => AppSettings.rememberFolder(path, folder)
         onSearchPositioned: (row, text) => {
             toolbar.showSearch(text);
@@ -550,6 +556,8 @@ Item {
             }
         }
         onChanged: {
+            if (recoveryPrompt && recoveryPrompt.visible && (busy || ready))
+                recoveryPrompt.close();
             if (entryEditWindow.visible && !reader.entryEditCurrent(entryEditWindow.token))
                 entryEditWindow.close();
             if (moveDrag.Drag.active && !reader.internalDragCurrent(moveDrag.token)) Qt.callLater(function () { if (moveDrag.Drag.active && !reader.internalDragCurrent(moveDrag.token)) root.cancelTransfer(); });
@@ -578,6 +586,16 @@ Item {
     Component { id: entryViewer; EntryViewerWindow {} }
     UpdateWindow { id: updateWindow; owner: root.windowHost; controller: reader }
     ArchiveEntryEditWindow { id: entryEditWindow; owner: root.windowHost; controller: reader }
+    RecoveryPromptWindow {
+        id: recoveryPrompt
+        owner: root.windowHost
+        onConfirmed: path => {
+            if (!root.visible || root.sessionClosed || root.closedPage || reader.busy || reader.ready)
+                return;
+            recoveryWindow.scan(path, "");
+            recoveryWindow.present();
+        }
+    }
     RecoveryWindow {
         id: recoveryWindow
         owner: root.windowHost

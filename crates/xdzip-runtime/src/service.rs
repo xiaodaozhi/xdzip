@@ -216,6 +216,8 @@ pub enum Command {
     },
     /// Replace the single development-stage session and return its first page.
     Open(String),
+    /// Like Open, but report damaged_zip for a failed ZIP index eligible for a recovery offer.
+    OpenWithRecoveryHint(String),
     /// Open a private, single-volume update package using the publisher-bound digest.
     OpenVerifiedArchive {
         /// Absolute pathname in the installer cache.
@@ -452,9 +454,10 @@ impl Command {
             }
             Self::ReturnNested { directory, .. } => directory.len(),
             Self::OpenEntry { cache, .. } => cache.capacity(),
-            Self::Compare { path, .. } | Self::Open(path) | Self::CheckTarget { path, .. } => {
-                path.len()
-            }
+            Self::Compare { path, .. }
+            | Self::Open(path)
+            | Self::OpenWithRecoveryHint(path)
+            | Self::CheckTarget { path, .. } => path.len(),
             Self::OpenWithPassword {
                 path,
                 password,
@@ -573,6 +576,7 @@ impl Command {
                     && Path::new(cache).is_absolute()
             }
             Self::Open(path)
+            | Self::OpenWithRecoveryHint(path)
             | Self::OpenWithPassword { path, .. }
             | Self::OpenWithFilenameEncoding { path, .. } => {
                 !path.is_empty() && path.len() <= 4096 && !path.contains('\0')
@@ -1119,6 +1123,7 @@ fn start_worker(catalog_only: bool) -> std::io::Result<(Client, Receiver)> {
                 command
             }
             Command::Open(_)
+            | Command::OpenWithRecoveryHint(_)
             | Command::OpenVerifiedArchive { .. }
             | Command::OpenWithPassword { .. }
             | Command::OpenWithFilenameEncoding { .. } => {
@@ -2055,12 +2060,16 @@ fn execute(
             ),
             Command::OpenNested { .. } => return Err("invalid_command"),
             opening @ (Command::Open(_)
+            | Command::OpenWithRecoveryHint(_)
             | Command::OpenWithPassword { .. }
             | Command::OpenWithFilenameEncoding { .. }
             | Command::OpenVerifiedArchive { .. }) => {
                 *archive = None;
+                let request_hint = matches!(opening, Command::OpenWithRecoveryHint(_));
                 let (path, password, verification, encoding) = match opening {
-                    Command::Open(path) => (path, None, None, None),
+                    Command::Open(path) | Command::OpenWithRecoveryHint(path) => {
+                        (path, None, None, None)
+                    }
                     Command::OpenWithPassword {
                         path,
                         password,
@@ -2081,6 +2090,7 @@ fn execute(
                             .ok_or("invalid_filename_encoding")
                     })
                     .transpose()?;
+                let mut damaged_zip = false;
                 let opened = Archive::scan_source(
                     Path::new(&path),
                     control,
@@ -2090,8 +2100,15 @@ fn execute(
                         .as_ref()
                         .map(|(size, digest)| (*size, digest.as_str())),
                     encoding,
+                    request_hint.then_some(&mut damaged_zip),
                 )
-                .map_err(fail)?;
+                .map_err(|err| {
+                    if damaged_zip {
+                        "damaged_zip"
+                    } else {
+                        fail(err)
+                    }
+                })?;
                 let session = opened.key().session.get();
                 let format = opened.format();
                 *archive = Some(opened);
@@ -2658,6 +2675,52 @@ mod tests {
             receiver.receive().unwrap().payload,
             Payload::Finished("stale_session")
         ));
+        client.shutdown();
+        drain(receiver);
+    }
+
+    #[test]
+    fn recovery_hint_is_opt_in_and_preserves_open_errors() {
+        let (client, mut receiver) = start().unwrap();
+        let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/zip");
+        let path = |name: &str| fixtures.join(name).to_string_lossy().into_owned();
+        let mut check = |command, expected| {
+            let id = client.submit_wait(command).unwrap();
+            let event = receiver.receive().unwrap();
+            assert_eq!(event.request, id);
+            let Payload::Finished(error) = event.payload else {
+                panic!("failed open must not publish archive data");
+            };
+            assert_eq!(error, expected);
+        };
+        for name in ["truncated.zip", "wrong-count.zip"] {
+            check(Command::Open(path(name)), "invalid_archive");
+            check(Command::OpenWithRecoveryHint(path(name)), "damaged_zip");
+        }
+        check(
+            Command::OpenWithRecoveryHint(path("missing.zip")),
+            "source_io",
+        );
+        check(
+            Command::OpenWithRecoveryHint(path("README.md")),
+            "invalid_archive",
+        );
+        check(
+            Command::OpenWithRecoveryHint(path("../aescrypt/v0-phrase.aes")),
+            "password_required",
+        );
+        let root = std::env::temp_dir().join(format!("xdzip-recovery-hint-{}", std::process::id()));
+        std::fs::create_dir(&root).unwrap();
+        let split = root.join("split.zip");
+        std::fs::copy(path("truncated.zip"), &split).unwrap();
+        std::fs::write(root.join("split.z02"), b"part two").unwrap();
+        check(
+            Command::OpenWithRecoveryHint(split.to_string_lossy().into_owned()),
+            "missing_volume",
+        );
+        std::fs::remove_file(root.join("split.z02")).unwrap();
+        std::fs::remove_file(split).unwrap();
+        std::fs::remove_dir(root).unwrap();
         client.shutdown();
         drain(receiver);
     }

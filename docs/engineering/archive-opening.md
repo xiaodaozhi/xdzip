@@ -4,6 +4,8 @@ English | [简体中文](../zh-CN/engineering/archive-opening.md) | [繁體中�
 
 Desktop file selection, shell requests and the CLI feed the same Rust source-opening rules. The host resolves any allowed volume set, captures source identity and probes the authorized bytes. The selected backend then supplies [browse metadata](readonly-browser.md), sometimes through the [isolated format worker](native-codecs.md). Opening a member creates a verified temporary copy for the selected viewer or associated application. Use a separate [integrity check](archive-checking.md) to verify the archive as a whole.
 
+When opening a `.zip` file, the desktop app offers repair only if the runtime identifies a single-volume ZIP of at most 4 GiB with an invalid directory structure. Confirmation starts a read-only scan of that file. Saving still requires choosing a destination. Permission errors, password problems, missing volumes, resource limits and unsupported formats keep their usual handling. Nested opens and the CLI do not trigger the prompt.
+
 If an apparent TAR header fails the full structural scan, format detection uses the same ordered candidates and shared input budget as an unrecognized source. Standalone LZMA is a final option only when neither a TAR header nor a valid ZIP self-extracting archive has been identified.
 
 On Windows, extraction and temporary opening preserve the source archive's Windows origin zone (Mark of the Web). For split archives, the highest zone on any authorized volume applies. XDZip writes the zone to the private output before publishing it. If the destination cannot store a required marker, the file is not published.

@@ -6,6 +6,8 @@
 
 Dateiauswahl auf dem Desktop, Anfragen der Dateiverwaltung und die CLI verwenden dieselben Rust-Regeln zum Öffnen von Quellen. Der Host löst zulässige Teilmengen auf, erfasst die Identität der Quelle und prüft die zugelassenen Bytes. Das gewählte Backend liefert [Metadaten zum Durchsuchen](readonly-browser.md), gegebenenfalls über den [isolierten Formatprozess](native-codecs.md). Beim ausdrücklichen Öffnen eines Eintrags entsteht eine geprüfte temporäre Kopie für die zugeordnete Anwendung. Zur Prüfung des gesamten Archivs dient eine gesonderte [Integritätsprüfung](archive-checking.md).
 
+Beim Öffnen einer `.zip`-Datei bietet die Desktop-App eine Reparatur nur für erkannte einteilige ZIP-Archive bis 4 GiB mit ungültigem Verzeichnis an. Nach der Bestätigung wird dieselbe Datei schreibgeschützt geprüft. Zum Speichern ist eine Zielauswahl nötig. Fehlende Rechte, Passwortprobleme, fehlende Teile, überschrittene Grenzen und nicht unterstützte Formate werden wie bisher behandelt. Beim Öffnen verschachtelter Archive und in der Befehlszeile erscheint keine Rückfrage.
+
 Scheitert die vollständige Strukturprüfung eines vermeintlichen TAR-Headers, verwendet die Formaterkennung dieselbe Kandidatenreihenfolge und dasselbe gemeinsame Eingabelimit wie bei einer nicht erkannten Quelle. Eigenständiges LZMA wird erst zuletzt geprüft, wenn weder ein TAR-Header noch ein gültiges selbstentpackendes ZIP-Archiv erkannt wurde.
 
 <a name="xdzip-split-zip"></a>

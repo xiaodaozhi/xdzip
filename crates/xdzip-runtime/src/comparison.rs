@@ -350,12 +350,12 @@ impl Archive {
             Source::Directory(&directory)
         } else {
             other =
-                Self::scan_source(path, control, None, false, None, None).map_err(
-                    |err| match err {
+                Self::scan_source(path, control, None, false, None, None, None).map_err(|err| {
+                    match err {
                         ScanError::SourceChanged => "source_io",
                         _ => crate::service::scan_error(err),
-                    },
-                )?;
+                    }
+                })?;
             Source::Archive(&other)
         };
         let mut sources = [baseline, Source::Archive(self)];

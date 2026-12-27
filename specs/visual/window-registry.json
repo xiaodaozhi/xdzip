@@ -252,6 +252,13 @@
       "design": "design/hifi/screens/conflict.png",
       "design_reference_scope": "参考图仅为共享窗口基底，具体状态与交互以本登记和视觉规格为准，不视为专用状态图或验收证据。"
     },
+    "RecoveryPromptWindow": {
+      "parent": "OperationConfirmationWindow",
+      "role": "confirmation",
+      "reason": "打开疑似损坏的单文件 ZIP 失败后，使用共享确认窗口的宽度、自适应高度、单行路径和固定底栏。",
+      "design": "design/hifi/screens/conflict.png",
+      "design_reference_scope": "仅参考共享确认窗口布局。取消保留原错误，尝试修复直接扫描已选文件。"
+    },
     "RecoveryWindow": {
       "parent": "OperationWindow",
       "role": "operation",

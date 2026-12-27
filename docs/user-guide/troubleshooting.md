@@ -4,7 +4,7 @@ English | [简体中文](../zh-CN/user-guide/troubleshooting.md) | [繁體中文
 
 | What happened | What to try |
 | --- | --- |
-| Archive repair | On the start page, select **Archive repair** and choose a damaged ZIP file or drop it into the window. Review the scan, select Recover and choose a destination. Only verified files are saved to a new folder. Duplicate names get numbers. You can open the folder directly. The original stays unchanged and no new archive is created. |
+| Archive repair | If you’re prompted to repair a damaged ZIP when opening it, select **Try repair** to scan that file. Cancel to keep the original error visible. On the start page, select **Archive repair** and choose a damaged ZIP file or drop it into the window. Review the scan, select Recover and choose a destination. Only verified files are saved to a new folder. Duplicate names get numbers. You can open the folder directly. The original stays unchanged and no new archive is created. |
 | An archive does not open | Check [format support](../../README.md#format-support), the compression or encryption method, and the complete volume set. If the source is inaccessible, copy the archive and all its parts to an accessible local directory, keeping their names, then reopen. |
 | Filenames look wrong or cannot be written | Check whether the archive can be recreated with UTF-8 names. XDZip detects some legacy encodings, with limits for short or mixed names. Extract only entries that the plan can map safely. [Filename handling](../engineering/filename-encoding.md) |
 | The file shows properties but no preview | Check type, size, platform and encoding. Preview is limited and separate from extraction. [Preview limits](../engineering/content-preview.md) |

@@ -220,6 +220,9 @@
     "wallpaper.percentage": "%1 %",
     "wallpaper.readError": "Das Hintergrundbild konnte nicht gelesen werden. Wählen Sie ein PNG-, JPEG-, WebP- oder BMP-Bild mit höchstens 32 MB und 24 Megapixeln.",
     "recovery.title": "Archiv reparieren",
+    "recovery.cannotOpen": "Archiv kann nicht geöffnet werden",
+    "recovery.question": "Das Archiv ist möglicherweise beschädigt. Möchten Sie versuchen, die noch intakten Dateien wiederherzustellen?\nDas Originalarchiv bleibt unverändert.",
+    "recovery.try": "Reparatur versuchen",
     "recovery.choose": "Archiv auswählen",
     "recovery.export": {
       "one": "%n Datei retten",

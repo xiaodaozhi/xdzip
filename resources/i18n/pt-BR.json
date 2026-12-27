@@ -220,6 +220,9 @@
     "wallpaper.percentage": "%1%",
     "wallpaper.readError": "Não foi possível ler a imagem de fundo. Escolha uma imagem PNG, JPEG, WebP ou BMP de até 32 MB e 24 megapixels.",
     "recovery.title": "Reparar arquivo",
+    "recovery.cannotOpen": "Não foi possível abrir o arquivo",
+    "recovery.question": "O arquivo compactado pode estar danificado. Deseja tentar recuperar os arquivos que ainda estão intactos?\nO arquivo original não será alterado.",
+    "recovery.try": "Tentar reparar",
     "recovery.choose": "Escolher arquivo",
     "recovery.export": {
       "one": "Recuperar %n arquivo",

@@ -220,6 +220,9 @@
     "wallpaper.percentage": "%1%",
     "wallpaper.readError": "背景画像を読み込めませんでした。32 MB 以下、2400 万画素以下の PNG、JPEG、WebP、BMP 画像を選択してください。",
     "recovery.title": "書庫の修復",
+    "recovery.cannotOpen": "書庫を開けません",
+    "recovery.question": "書庫が破損している可能性があります。正常なファイルの復元を試みますか？\n元の書庫は変更されません。",
+    "recovery.try": "修復を試す",
     "recovery.choose": "書庫を選択",
     "recovery.export": {
       "other": "%n 個のファイルを復元"

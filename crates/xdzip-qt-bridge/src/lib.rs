@@ -890,7 +890,7 @@ impl CommandClient {
                 sort: command.sort,
                 generation: command.generation,
             },
-            ffi::CommandKind::Open => Command::Open(command.path),
+            ffi::CommandKind::Open => Command::OpenWithRecoveryHint(command.path),
             ffi::CommandKind::OpenWithPassword => Command::OpenWithPassword {
                 path: command.path,
                 password: opening_password.expect("header secret admitted"),

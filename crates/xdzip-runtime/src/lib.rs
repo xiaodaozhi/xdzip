@@ -93,7 +93,7 @@ impl Archive {
         password: Option<extraction::Password>,
     ) -> Result<Self, ScanError> {
         control.check()?;
-        Self::scan_source(path, control, password, true, None, None)
+        Self::scan_source(path, control, password, true, None, None, None)
     }
     fn scan_source(
         path: &Path,
@@ -102,6 +102,7 @@ impl Archive {
         browse: bool,
         verification: Option<(u64, &str)>,
         encoding: Option<&'static str>,
+        recovery_hint: Option<&mut bool>,
     ) -> Result<Self, ScanError> {
         let mut source = if let Some((size, digest)) = verification {
             // Managed updates use single-volume archives. Authenticate the same
@@ -177,6 +178,17 @@ impl Archive {
         };
         control.check()?;
         source.validate()?;
+        // Use the detected format and the same validated source. An invalid
+        // fallback probe on an unknown file is not evidence of a damaged ZIP.
+        if let Some(hint) = recovery_hint {
+            *hint = matches!(scanned, Err(ScanError::Invalid))
+                && format == xdzip_codec_api::Format::Zip
+                && !source.is_split()
+                && source.length() <= xdzip_codec_zip::recovery::MAX_SOURCE
+                && path
+                    .extension()
+                    .is_some_and(|ext| ext.eq_ignore_ascii_case("zip"));
+        }
         let (rows, disk, zip_comment) = scanned?;
         if encoding.is_some()
             && !matches!(

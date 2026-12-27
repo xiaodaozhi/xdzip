@@ -220,6 +220,9 @@
     "wallpaper.percentage": "%1%",
     "wallpaper.readError": "無法讀取這張背景圖片。請選擇不超過 32 MB 和 2400 萬像素的 PNG、JPEG、WebP 或 BMP 圖片。",
     "recovery.title": "壓縮檔修復",
+    "recovery.cannotOpen": "無法開啟壓縮檔",
+    "recovery.question": "壓縮檔可能已損毀，是否要嘗試修復並復原其中仍然完整的檔案？\n原始壓縮檔不會被修改。",
+    "recovery.try": "嘗試修復",
     "recovery.choose": "選擇壓縮檔",
     "recovery.export": {
       "other": "復原 %n 個檔案"

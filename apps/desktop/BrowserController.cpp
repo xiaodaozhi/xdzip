@@ -3793,9 +3793,16 @@ void BrowserController::finishRequest(const xdzip::reader::Event &event) {
             return;
         }
         if (!m_result.error.isEmpty()) {
+            const bool suggestRecovery = m_result.kind == RequestKind::Open &&
+                                         m_result.error == "damaged_zip" && !m_restoreAfterUpdate;
+            const auto path = m_sourcePath;
             invalidateSnapshot();
             m_result = {};
+            QPointer<BrowserController> alive(this);
             emit changed();
+            if (alive && suggestRecovery && !m_busy && !m_ready && !m_closing &&
+                !m_browsingDetached && m_sourcePath == path)
+                emit recoverySuggested(path);
             return;
         }
         if (m_result.kind == RequestKind::Nested) {

@@ -220,6 +220,9 @@
     "wallpaper.percentage": "%1%",
     "wallpaper.readError": "无法读取这张背景图。请选择不超过 32 MB 和 2400 万像素的 PNG、JPEG、WebP 或 BMP 图片。",
     "recovery.title": "压缩包修复",
+    "recovery.cannotOpen": "无法打开压缩包",
+    "recovery.question": "压缩包可能已损坏，是否尝试修复并恢复其中仍然完整的文件？\n原压缩包不会被修改。",
+    "recovery.try": "尝试修复",
     "recovery.choose": "选择压缩包",
     "recovery.export": {
       "one": "恢复 %n 个文件",
