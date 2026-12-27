@@ -1,5 +1,6 @@
 import QtQuick
 import QtTest
+import Xdzip.Settings 1.0
 import "../ui" as Ui
 import "../ui/ArchiveFormats.js" as Formats
 
@@ -9,6 +10,8 @@ Item {
     Ui.WelcomePage { id: page; anchors.fill: parent }
     SignalSpy { id: openSpy; target: page; signalName: "openRequested" }
     SignalSpy { id: createSpy; target: page; signalName: "createRequested" }
+    SignalSpy { id: recoverySpy; target: page; signalName: "recoveryRequested" }
+    SignalSpy { id: hashSpy; target: page; signalName: "hashRequested" }
     SignalSpy { id: formatsSpy; target: page; signalName: "formatsRequested" }
     SignalSpy { id: cancelSpy; target: page; signalName: "cancelRequested" }
     Component {
@@ -176,38 +179,80 @@ Item {
             tryVerify(() => open.height > 124 && create.height === open.height);
             verify(open.contentItem.height >= open.contentItem.implicitHeight);
         }
-        function test_formats_settings_hover_data() {
-            return [{tag: "light", dark: false}, {tag: "dark", dark: true}];
+        function test_format_buttons_data() {
+            const rows = [];
+            for (const language of ["zh-CN", "en-US"])
+                for (const scale of [1, 1.25, 1.5])
+                    for (const dark of [false, true])
+                        rows.push({tag: language + "-" + scale + "-" + (dark ? "dark" : "light"), language, scale, dark});
+            return rows;
         }
-        function test_formats_settings_hover(data) {
-            Ui.Theme.dark = data.dark;
-            formatsSpy.clear();
-            const button = findChild(page, "welcomeFormatsSettings");
-            verify(waitForPolish(button.parent));
-            page.revealAction(button);
-            tryVerify(() => {
-                const center = button.mapToItem(page, button.width / 2, button.height / 2);
-                return button.width > 0 && button.height > 0
-                    && center.x >= 0 && center.x < page.width
-                    && center.y >= 0 && center.y < page.height;
-            });
-            mouseMove(page, 0, 0);
-            compare(button.background.color, "#00000000");
-            mouseMove(button, button.width / 2, button.height / 2);
-            tryCompare(button, "hovered", true);
-            compare(button.leftPadding, Ui.Theme.welcomeFormatLinkInset);
-            compare(button.rightPadding, Ui.Theme.welcomeFormatLinkInset);
-            verify(Math.abs(button.contentItem.x - button.leftPadding) <= 0.5);
-            verify(Math.abs(button.width - button.contentItem.x - button.contentItem.width - button.rightPadding) <= 0.5);
-            compare(button.background.color, Qt.rgba(Ui.Theme.controlHover.r, Ui.Theme.controlHover.g, Ui.Theme.controlHover.b, 0.5));
-            mousePress(button, button.width / 2, button.height / 2);
-            compare(button.background.color, Ui.Theme.controlPressed);
-            mouseRelease(button, button.width / 2, button.height / 2);
-            compare(formatsSpy.count, 1);
-            compare(button.background.color, Qt.rgba(Ui.Theme.controlHover.r, Ui.Theme.controlHover.g, Ui.Theme.controlHover.b, 0.5));
-            mouseMove(page, 0, 0);
-            tryCompare(button, "hovered", false);
-            compare(button.background.color, "#00000000");
+        function setLanguage(language) {
+            verify(AppSettings.applyDetails(AppSettings.savedTheme, AppSettings.savedTextScale,
+                language, AppSettings.savedDensity, AppSettings.recentEnabled,
+                AppSettings.trayEnabled, AppSettings.openMode));
+        }
+        function test_format_buttons(data) {
+            const savedLanguage = AppSettings.language;
+            try {
+                setLanguage(data.language);
+                Ui.Theme.dark = data.dark;
+                Ui.Theme.fontScale = data.scale;
+                surface.width = 832;
+                const row = findChild(page, "welcomeFormats");
+                const recovery = findChild(row, "welcomeRecovery");
+                const hash = findChild(row, "welcomeHash");
+                const settings = findChild(row, "welcomeFormatsSettings");
+                verify(waitForPolish(row));
+                verify(waitForRendering(page));
+                tryVerify(() => {
+                    page.revealAction(settings);
+                    const top = settings.mapToItem(page, 0, 0).y;
+                    return top >= 0 && top + settings.height <= page.height;
+                });
+                // A fresh press ends native hover restoration after the test window is shown.
+                mouseClick(page, 1, 1);
+                page.focusCreate();
+                const summary = findChild(row, "welcomeFormatSummary");
+                let previous = summary;
+                for (const [button, spy] of [[recovery, recoverySpy], [hash, hashSpy], [settings, formatsSpy]]) {
+                    spy.clear();
+                    verify(previous.x + previous.width <= button.x);
+                    verify(button.x + button.width <= row.width + 0.5);
+                    previous = button;
+                    compare(button.contentItem.text, button.text);
+                    compare(button.contentItem.color, Ui.Theme.text);
+                    fuzzyCompare(button.height, summary.contentHeight / summary.lineCount, 0.5);
+                    compare(button.background.border.width, 0);
+                    compare(button.contentItem.horizontalAlignment, Text.AlignHCenter);
+                    fuzzyCompare(button.width, button.contentItem.implicitWidth + 2 * Ui.Theme.welcomeFormatButtonInset, 1);
+                    compare(button.background.color, Ui.Theme.controlHover);
+                    mouseMove(button, button.width / 2, button.height / 2);
+                    tryCompare(button, "hovered", true);
+                    compare(button.background.color, Ui.Theme.controlPressed);
+                    mousePress(button, button.width / 2, button.height / 2);
+                    verify(button.background.color !== Ui.Theme.controlPressed);
+                    mouseRelease(button, button.width / 2, button.height / 2);
+                    compare(spy.count, 1);
+                    mouseMove(page, 0, 0);
+                    tryCompare(button, "hovered", false);
+                    compare(button.background.color, Ui.Theme.controlHover);
+                    page.focusCreate();
+                    button.forceActiveFocus(Qt.TabFocusReason);
+                    compare(button.background.border.width, 0);
+                    compare(button.background.color, Ui.Theme.controlPressed);
+                    keyClick(Qt.Key_Space);
+                    compare(spy.count, 2);
+                }
+                page.canOpen = false;
+                for (const button of [recovery, hash]) {
+                    verify(!button.enabled);
+                    compare(button.contentItem.color, Ui.Theme.textSecondary);
+                }
+                verify(settings.enabled);
+            } finally {
+                setLanguage(savedLanguage);
+            }
         }
         function test_format_summary_data() {
             return [1, 1.25, 1.5].map(scale => ({tag: String(scale), scale: scale}));

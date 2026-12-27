@@ -60,11 +60,8 @@ Rectangle {
         // These layout values also invalidate the sample when the controls wrap or move.
         const layoutKey = item.x + item.y + item.parent.x + item.parent.y + contentColumn.x + contentColumn.height + scroller.contentY;
         const point = backdropPosition(item, centered ? (item.width - width) / 2 : 0, layoutKey);
-        const accent = Theme.accentPalettes[AppSettings.accentPreset];
-        const light = role === "accent" ? (accent ? accent.light.accentInk : Theme.wallpaperLightAccentInk)
-            : role === "secondary" ? Theme.wallpaperLightTextSecondary : Theme.wallpaperLightText;
-        const dark = role === "accent" ? (accent ? accent.dark.accentInk : Theme.wallpaperDarkAccentInk)
-            : role === "secondary" ? Theme.wallpaperDarkTextSecondary : Theme.wallpaperDarkText;
+        const light = role === "secondary" ? Theme.wallpaperLightTextSecondary : Theme.wallpaperLightText;
+        const dark = role === "secondary" ? Theme.wallpaperDarkTextSecondary : Theme.wallpaperDarkText;
         return backdrop.inkFor(Qt.rect(point.x, point.y, width, item.height), Theme.wallpaperLightText,
                                 Theme.wallpaperDarkText, light, dark, Theme.wallpaperPreferredContrast);
     }
@@ -75,16 +72,32 @@ Rectangle {
         style: wallpaperStyle && wallpaperStyle.outline ? Text.Outline : Text.Normal
         styleColor: wallpaperStyle ? Qt.rgba(wallpaperStyle.edge.r, wallpaperStyle.edge.g, wallpaperStyle.edge.b, 0.7) : "transparent"
     }
-    component FormatTextButton: OperationButton {
+    component FormatButton: OperationButton {
         id: control
-        horizontalInset: 0
-        leftPadding: 0
-        rightPadding: 0
+        labelSize: Theme.welcomeFormatFontSize * Theme.fontScale
+        implicitHeight: Math.round(formatSummary.contentHeight / Math.max(1, formatSummary.lineCount))
+        verticalInset: 0
+        horizontalInset: Theme.welcomeFormatButtonInset
+        leftPadding: horizontalInset
+        rightPadding: horizontalInset
+        onActiveFocusChanged: if (activeFocus) root.revealAction(control)
+        contentItem: Text {
+            text: control.text
+            textFormat: Text.PlainText
+            font.pixelSize: Math.round(control.labelPixelSize)
+            color: control.enabled ? Theme.text : Theme.textSecondary
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+            Accessible.ignored: true
+        }
         background: Rectangle {
-            color: "transparent"
-            border.color: Theme.accentInk
-            border.width: control.visualFocus ? 1 : 0
+            objectName: control.objectName + "Background"
             radius: control.cornerRadius
+            border.width: 0
+            color: !control.enabled ? Theme.operationButtonSurface
+                : control.down ? Qt.tint(Theme.controlPressed, Qt.rgba(Theme.accentInk.r, Theme.accentInk.g,
+                    Theme.accentInk.b, Theme.welcomeFormatButtonPressedTint))
+                : control.hovered || control.visualFocus ? Theme.controlPressed : Theme.controlHover
         }
     }
     color: root.wallpaperActive ? "transparent" : Theme.surface
@@ -275,89 +288,22 @@ Rectangle {
                         text: qsTrId("welcome.formatSummary", root.readableFormatCount)
                         font.family: Theme.userDataFontFamily
                     }
-                    FormatTextButton {
-                        id: recoveryButton
+                    FormatButton {
                         objectName: "welcomeRecovery"
                         enabled: root.canOpen
                         text: qsTrId("recovery.title")
-                        labelSize: Theme.welcomeFormatFontSize * Theme.fontScale
-                        horizontalInset: Theme.welcomeFormatLinkInset
-                        leftPadding: Theme.welcomeFormatLinkInset
-                        rightPadding: Theme.welcomeFormatLinkInset
                         onClicked: root.recoveryRequested()
-                        onActiveFocusChanged: if (activeFocus) root.revealAction(recoveryButton)
-                        contentItem: WallpaperLabel {
-                            text: recoveryButton.text
-                            font.pixelSize: Math.round(recoveryButton.labelPixelSize)
-                            normalInk: Theme.accentInk
-                            wallpaperStyle: root.wallpaperInk(this, "accent", false)
-                            verticalAlignment: Text.AlignVCenter
-                            Accessible.ignored: true
-                        }
                     }
-                    FormatTextButton {
-                        id: checksumButton
+                    FormatButton {
                         objectName: "welcomeHash"
                         enabled: root.canOpen
                         text: qsTrId("hash.title")
-                        labelSize: Theme.welcomeFormatFontSize * Theme.fontScale
-                        horizontalInset: Theme.welcomeFormatLinkInset
-                        leftPadding: Theme.welcomeFormatLinkInset
-                        rightPadding: Theme.welcomeFormatLinkInset
                         onClicked: root.hashRequested()
-                        onActiveFocusChanged: if (activeFocus) root.revealAction(checksumButton)
-                        contentItem: WallpaperLabel {
-                            text: checksumButton.text
-                            font.pixelSize: Math.round(checksumButton.labelPixelSize)
-                            normalInk: Theme.accentInk
-                            wallpaperStyle: root.wallpaperInk(this, "accent", false)
-                            verticalAlignment: Text.AlignVCenter
-                            Accessible.ignored: true
-                        }
                     }
-                    FormatTextButton {
-                        id: formatsSettingsButton
-                        readonly property var wallpaperStyle: root.wallpaperInk(formatLink, "accent", false)
+                    FormatButton {
                         objectName: "welcomeFormatsSettings"
                         text: qsTrId("welcome.formatsOpenSettings")
-                        labelSize: Theme.welcomeFormatFontSize * Theme.fontScale
-                        horizontalInset: Theme.welcomeFormatLinkInset
-                        leftPadding: Theme.welcomeFormatLinkInset
-                        rightPadding: Theme.welcomeFormatLinkInset
-                        background: Rectangle {
-                            objectName: "welcomeFormatsSettingsBackground"
-                            radius: formatsSettingsButton.cornerRadius
-                            color: {
-                                const button = formatsSettingsButton;
-                                if (!button.enabled || (!button.down && !button.hovered))
-                                    return "transparent";
-                                if (button.wallpaperStyle) {
-                                    const edge = button.wallpaperStyle.edge;
-                                    return Qt.rgba(edge.r, edge.g, edge.b, button.down ? 0.4 : 0.24);
-                                }
-                                return button.down ? Theme.controlPressed
-                                    : Qt.rgba(Theme.controlHover.r, Theme.controlHover.g, Theme.controlHover.b, 0.5);
-                            }
-                        }
                         onClicked: root.formatsRequested()
-                        onActiveFocusChanged: if (activeFocus)
-                            root.revealAction(formatsSettingsButton)
-                        contentItem: RowLayout {
-                            id: formatLink
-                            spacing: Theme.welcomeFormatLinkGap
-                            WallpaperLabel {
-                                text: formatsSettingsButton.text
-                                font.pixelSize: Math.round(formatsSettingsButton.labelPixelSize)
-                                normalInk: Theme.accentInk
-                                wallpaperStyle: formatsSettingsButton.wallpaperStyle
-                                Accessible.ignored: true
-                            }
-                            UiIcon {
-                                Layout.preferredWidth: Theme.welcomeFormatTitleSize
-                                Layout.preferredHeight: Theme.welcomeFormatTitleSize
-                                source: "qrc:/xdzip/assets/" + ((formatsSettingsButton.wallpaperStyle ? formatsSettingsButton.wallpaperStyle.dark : Theme.dark) ? "dark/" : "light/") + "chevron-right.png"
-                            }
-                        }
                     }
                 }
                 RowLayout {
