@@ -4,6 +4,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import QtQml.Models
 import Xdzip.Native
+import "DiskPaths.js" as DiskPaths
 
 FocusScope {
     id: pane
@@ -22,7 +23,8 @@ FocusScope {
     readonly property bool available: local ? !!disk.folder : !!peer && peer.ready && !peer.busy
     readonly property int selected: local ? picked.length : peer ? peer.selectedCount : 0
     readonly property string path: local ? disk.folder : peer ? peer.sourcePath : ""
-    readonly property string label: local ? path : peer ? [peer.title, peer.location.replace(/\/+$/, "")].filter(s => s).join(" / ") : ""
+    readonly property string nativePath: DiskPaths.toNativeSeparators(path)
+    readonly property string label: local ? nativePath : peer ? [peer.title, peer.location.replace(/\/+$/, "")].filter(s => s).join(" / ") : ""
     readonly property string key: local ? JSON.stringify([path,picked]) : peer ? JSON.stringify([peer.sessionId,peer.directoryId,peer.queryToken]) : ""
     readonly property bool targetHover: workspace.dragging === other && workspace.hovering
     property var picked: []
@@ -171,10 +173,10 @@ FocusScope {
                         text: pane.label || qsTrId("nav.source")
                         pathActions: !!pane.path
                         fullPath: {
-                            if (!pane.peer) return pane.path;
+                            if (!pane.peer) return pane.nativePath;
                             const parents = pane.peer.parentBreadcrumbs;
                             const trail = parents.length ? parents.slice(1).map(crumb => crumb.label).concat([pane.peer.title]) : [];
-                            return [pane.path].concat(trail).concat([pane.peer.location]).filter(s => s).join(" / ");
+                            return [pane.nativePath].concat(trail).concat([pane.peer.location]).filter(s => s).join(" / ");
                         }
                         TapHandler { onTapped: pick.click() }
                     }

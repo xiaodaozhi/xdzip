@@ -13654,7 +13654,8 @@ QtObject {
         auto *pathLabel = find("companionPath");
         QVERIFY(pathLabel);
         const auto fullPath = pathLabel->property("fullPath").toString();
-        QCOMPARE(fullPath, dir.path());
+        QCOMPARE(fullPath, QDir::toNativeSeparators(dir.path()));
+        QCOMPARE(pathLabel->property("text").toString(), fullPath);
         pathLabel->forceActiveFocus();
         QTest::keyClick(window, Qt::Key_C, Qt::ControlModifier);
         QTRY_COMPARE(QGuiApplication::clipboard()->text(), fullPath);
@@ -13673,6 +13674,12 @@ QtObject {
         QVERIFY(QDir().mkpath(target));
         QVERIFY(QMetaObject::invokeMethod(left, "browse", Q_ARG(QVariant, QVariant(local))));
         QVERIFY(QMetaObject::invokeMethod(pane, "browse", Q_ARG(QVariant, QVariant(target))));
+        auto *leftPath = find("primaryPath");
+        QVERIFY(leftPath);
+        QCOMPARE(leftPath->property("text").toString(), QDir::toNativeSeparators(local));
+        QCOMPARE(pathLabel->property("text").toString(), QDir::toNativeSeparators(target));
+        QCOMPARE(left->property("path").toString(), local);
+        QCOMPARE(pane->property("path").toString(), target);
         QVERIFY(left->setProperty("picked", QStringList{longFile}));
         QTRY_VERIFY(find("copyToPeer")->isEnabled());
         QVERIFY(QMetaObject::invokeMethod(find("copyToPeer"), "click"));
