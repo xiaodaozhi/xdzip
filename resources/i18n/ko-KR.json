@@ -1109,6 +1109,7 @@
     "desktop.minimize": "최소화",
     "desktop.zoom": "확대",
     "desktop.tasks": "작업(실행 중: %1개)",
+    "desktop.trayTasks": "작업",
     "desktop.noTasks": "작업 없음",
     "desktop.task": "%1, 작업 %2    %3",
     "desktop.createTask": "만들기",

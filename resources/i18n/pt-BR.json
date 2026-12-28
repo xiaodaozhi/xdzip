@@ -1131,6 +1131,7 @@
     "desktop.minimize": "Minimizar",
     "desktop.zoom": "Ajustar tamanho",
     "desktop.tasks": "Tarefas (ativas: %1)",
+    "desktop.trayTasks": "Tarefas",
     "desktop.noTasks": "Nenhuma tarefa",
     "desktop.task": "%1, tarefa %2    %3",
     "desktop.createTask": "Criar",

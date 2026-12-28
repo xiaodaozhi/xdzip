@@ -1120,6 +1120,7 @@
     "desktop.minimize": "最小化",
     "desktop.zoom": "缩放",
     "desktop.tasks": "任务 (活动中的任务: %1)",
+    "desktop.trayTasks": "任务",
     "desktop.noTasks": "暂无任务",
     "desktop.task": "%1，任务 %2    %3",
     "desktop.createTask": "创建",

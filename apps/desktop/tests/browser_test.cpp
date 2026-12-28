@@ -5065,7 +5065,7 @@ QtObject {
             QTRY_COMPARE(desktop->trayToolTip(), qtTrId("desktop.trayTip").arg(0));
             for (auto *item : desktop->trayMenu()->actions())
                 if (item->menu())
-                    QCOMPARE(item->menu()->title(), qtTrId("desktop.tasks").arg(0));
+                    QCOMPARE(item->menu()->title(), qtTrId("desktop.trayTasks"));
         }
         QVERIFY(!overlapping);
         const auto firstResult = first->tasks().first().toMap();
@@ -5427,7 +5427,7 @@ QtObject {
             QTRY_COMPARE(desktop.trayToolTip(), qtTrId("desktop.trayTip").arg(count));
             for (auto *item : desktop.trayMenu()->actions())
                 if (item->menu())
-                    QCOMPARE(item->menu()->title(), qtTrId("desktop.tasks").arg(count));
+                    QCOMPARE(item->menu()->title(), qtTrId("desktop.trayTasks"));
         }
         if (loading) {
             sessions.activateId(oldTabs.first().toMap().value("id").toString());
@@ -7787,7 +7787,7 @@ QtObject {
         QCOMPARE(controller->activeTaskCount(), 1);
         QCOMPARE(showAction->text(), QStringLiteral("显示主窗口"));
         QCOMPARE(settingsAction->text(), QStringLiteral("设置…"));
-        QCOMPARE(taskMenu->title(), QStringLiteral("任务 (活动中的任务: 1)"));
+        QCOMPARE(taskMenu->title(), QStringLiteral("任务"));
         QCOMPARE(desktop.trayToolTip(), QStringLiteral("xdzip (活动中的任务: 1)"));
         QVERIFY(QMetaObject::invokeMethod(taskMenu, "aboutToShow"));
         QCOMPARE(taskMenu->actions().first()->data().toString(), QStringLiteral("17"));
@@ -7825,7 +7825,7 @@ QtObject {
         QCOMPARE(desktop.action("show"), showAction);
         QCOMPARE(showAction->text(), QStringLiteral("Show Main Window"));
         QCOMPARE(settingsAction->text(), QStringLiteral("Settings…"));
-        QCOMPARE(taskMenu->title(), QStringLiteral("Tasks (Active tasks: 1)"));
+        QCOMPARE(taskMenu->title(), QStringLiteral("Tasks"));
         QCOMPARE(desktop.trayToolTip(), QStringLiteral("xdzip (Active tasks: 1)"));
         QCOMPARE(taskMenu->actions().size(), 1);
         QCOMPARE(taskMenu->actions().first()->data().toString(), QStringLiteral("17"));
@@ -7860,7 +7860,7 @@ QtObject {
         QCOMPARE(preferences->activeLanguage(), QStringLiteral("en-US"));
         QCOMPARE(settings->title(), QStringLiteral("Settings"));
         QCOMPARE(showAction->text(), QStringLiteral("Show Main Window"));
-        QCOMPARE(taskMenu->title(), QStringLiteral("Tasks (Active tasks: 1)"));
+        QCOMPARE(taskMenu->title(), QStringLiteral("Tasks"));
 #ifdef Q_OS_MACOS
         if (desktop.nativeMenuAvailable()) {
             updateNativeApplicationMenu();
@@ -7872,7 +7872,7 @@ QtObject {
         QTRY_COMPARE(preferences->activeLanguage(), QStringLiteral("zh-CN"));
         QCOMPARE(showAction->text(), QStringLiteral("显示主窗口"));
         QCOMPARE(settingsAction->text(), QStringLiteral("设置…"));
-        QCOMPARE(taskMenu->title(), QStringLiteral("任务 (活动中的任务: 1)"));
+        QCOMPARE(taskMenu->title(), QStringLiteral("任务"));
         QCOMPARE(desktop.trayToolTip(), QStringLiteral("xdzip (活动中的任务: 1)"));
         QVERIFY(QMetaObject::invokeMethod(taskMenu, "aboutToShow"));
         QCOMPARE(taskMenu->actions().first()->data().toString(), QStringLiteral("17"));
@@ -7901,7 +7901,7 @@ QtObject {
         QVERIFY(QMetaObject::invokeMethod(choice, "activateOption", Q_ARG(QVariant, englishIndex)));
         QTRY_COMPARE(preferences->activeLanguage(), QStringLiteral("en-US"));
         QCOMPARE(taskMenu->actions().first()->text(), QStringLiteral("No Tasks"));
-        QCOMPARE(taskMenu->title(), QStringLiteral("Tasks (Active tasks: 0)"));
+        QCOMPARE(taskMenu->title(), QStringLiteral("Tasks"));
         QVERIFY(QMetaObject::invokeMethod(choice, "activateOption", Q_ARG(QVariant, 0)));
         QTRY_COMPARE(preferences->language(), QStringLiteral("auto"));
         QCOMPARE(preferences->activeLanguage(), resolveUiLanguage("auto"));

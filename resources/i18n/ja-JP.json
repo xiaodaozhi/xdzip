@@ -1109,6 +1109,7 @@
     "desktop.minimize": "最小化",
     "desktop.zoom": "拡大",
     "desktop.tasks": "タスク（実行中: %1）",
+    "desktop.trayTasks": "タスク",
     "desktop.noTasks": "タスクなし",
     "desktop.task": "%1、タスク %2    %3",
     "desktop.createTask": "作成",

@@ -1131,6 +1131,7 @@
     "desktop.minimize": "Свернуть",
     "desktop.zoom": "Увеличить",
     "desktop.tasks": "Задачи (активных: %1)",
+    "desktop.trayTasks": "Задачи",
     "desktop.noTasks": "Нет задач",
     "desktop.task": "%1, задача %2    %3",
     "desktop.createTask": "Создание",

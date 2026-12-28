@@ -112,6 +112,7 @@ QString text(const QString &command) {
         {QStringLiteral("minimize"), [] { return qtTrId("desktop.minimize"); }},
         {QStringLiteral("zoom"), [] { return qtTrId("desktop.zoom"); }},
         {QStringLiteral("tasks"), [] { return qtTrId("desktop.tasks"); }},
+        {QStringLiteral("trayTasks"), [] { return qtTrId("desktop.trayTasks"); }},
         {QStringLiteral("noTasks"), [] { return qtTrId("desktop.noTasks"); }},
         {QStringLiteral("task"), [] { return qtTrId("desktop.task"); }},
         {QStringLiteral("createTask"), [] { return qtTrId("desktop.createTask"); }},
@@ -188,7 +189,7 @@ DesktopIntegration::DesktopIntegration(QQuickWindow *window, BrowserController *
     add(m_trayMenu.get(), "open");
     add(m_trayMenu.get(), "new");
     m_trayMenu->addSeparator();
-    auto *tasks = m_trayMenu->addMenu(text("tasks").arg(0));
+    auto *tasks = m_trayMenu->addMenu(text("trayTasks"));
     m_taskMenus.append(tasks);
     m_trayMenu->addSeparator();
     add(m_trayMenu.get(), "settings");
@@ -658,7 +659,9 @@ void DesktopIntegration::syncActions() {
                        : m_controller ? m_controller->activeTaskCount()
                                       : 0;
     for (auto *menu : m_taskMenus) {
-        menu->setTitle(text("tasks").arg(count));
+        const auto title =
+            menu->parentWidget() == m_trayMenu.get() ? text("trayTasks") : text("tasks").arg(count);
+        menu->setTitle(title);
         if (menu->isVisible()) {
             const auto tasks = m_sessions     ? m_sessions->tasks()
                                : m_controller ? m_controller->tasks()

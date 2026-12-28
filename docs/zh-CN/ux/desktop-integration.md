@@ -35,4 +35,4 @@ Windows 托盘隐藏后保留原生窗口、状态、QML 对象、控制器与�
 
 原生编辑角色仅在 `QCocoaMenuItem` 的 Cut、Copy、Paste、Select All 翻译上下文中使用应用语言目录，`QCocoaMenuBar/Edit` 也使用同源标题，使 Qt 的文本角色检测与编辑菜单识别不依赖系统语言。系统文件选择器及其他 Qt 控件继续使用系统 locale 的 qtbase 翻译。须同时验证中文应用与英文系统，以及英文应用与中文系统，不通过修改用户全局 AppleLanguages 来测试。
 
-托盘 tooltip 使用 `xdzip (活动中的任务: %1)`，任务菜单使用 `任务 (活动中的任务: %1)`，英文分别为 `xdzip (Active tasks: %1)` 与 `Tasks (Active tasks: %1)`。计数来自应用级真实活动任务总数，包含被关闭浏览页面仍在运行的任务；完成结果不计为活动任务。
+托盘 tooltip 使用 `xdzip (活动中的任务: %1)`，托盘任务子菜单使用 `任务`，英文分别为 `xdzip (Active tasks: %1)` 与 `Tasks`。计数来自应用级真实活动任务总数，包含被关闭浏览页面仍在运行的任务；完成结果不计为活动任务。

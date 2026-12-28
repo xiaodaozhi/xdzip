@@ -1109,6 +1109,7 @@
     "desktop.minimize": "最小化",
     "desktop.zoom": "縮放",
     "desktop.tasks": "任務 (活動中的任務: %1)",
+    "desktop.trayTasks": "任務",
     "desktop.noTasks": "暫無任務",
     "desktop.task": "%1，任務 %2    %3",
     "desktop.createTask": "建立",

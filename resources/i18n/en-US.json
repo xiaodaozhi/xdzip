@@ -1120,6 +1120,7 @@
     "desktop.minimize": "Minimize",
     "desktop.zoom": "Zoom",
     "desktop.tasks": "Tasks (Active tasks: %1)",
+    "desktop.trayTasks": "Tasks",
     "desktop.noTasks": "No Tasks",
     "desktop.task": "%1, Task %2    %3",
     "desktop.createTask": "Create",
