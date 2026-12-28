@@ -1,0 +1,122 @@
+name: Release native session checks
+on:
+  workflow_dispatch:
+    inputs:
+      revision:
+        description: Existing release source revision with the session harness changes
+        type: string
+        required: true
+      baseline_run:
+        description: Formal Release run with the same compiled source
+        type: string
+        required: true
+permissions:
+  actions: read
+  contents: read
+jobs:
+  check:
+    if: github.repository == 'xiaodaozhi/xdzip' && github.ref == 'refs/heads/main'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2022
+            asset: Windows
+          - os: ubuntu-24.04
+            asset: Linux
+          - os: macos-15
+            asset: macOS
+          - os: macos-15-intel
+            asset: macOS-X64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    env:
+      BASELINE_RUN: ${{ inputs.baseline_run }}
+      HARNESS_SOURCE: ${{ inputs.revision }}
+      XDZIP_MACOS_INTEL_CI: ${{ matrix.asset == 'macOS-X64' && '1' || '' }}
+    steps:
+      - name: Validate baseline input
+        shell: bash
+        run: '[[ "$BASELINE_RUN" =~ ^[0-9]+$ && "$HARNESS_SOURCE" =~ ^[0-9a-f]{40}$ ]]'
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ inputs.revision }}
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify formal provenance and harness-only source changes
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD)" == "$HARNESS_SOURCE" ]]
+          baseline=$(git rev-parse HEAD^)
+          python - "$baseline" <<'PY'
+          import json
+          import os
+          import subprocess
+          import sys
+
+          repo = os.environ['GITHUB_REPOSITORY']
+          run = os.environ['BASELINE_RUN']
+          record = json.loads(subprocess.check_output(['gh', 'api', f'repos/{repo}/actions/runs/{run}']))
+          if (record['repository']['full_name'] != repo or record['head_repository']['full_name'] != repo
+                  or record['head_branch'] != 'main' or record['event'] != 'workflow_dispatch'
+                  or record['path'] != '.github/workflows/release.yml' or record['head_sha'] != sys.argv[1]):
+              raise SystemExit('Baseline must be the matching official Release run')
+          changed = set(subprocess.check_output(['git', 'diff', '--name-only', sys.argv[1], 'HEAD'], text=True).splitlines())
+          allowed = {'scripts/check-native-sessions.py', 'scripts/check-macos-native-acceptance.py',
+                     'scripts/native_session_handoff.py', 'scripts/test-native-session-groups.py',
+                     'scripts/test-native-session-handoff.py'}
+          if not changed or changed - allowed:
+              raise SystemExit('Candidate contains changes outside the native session harness')
+          PY
+          echo "BASELINE_SOURCE=$baseline" >> "$GITHUB_ENV"
+      - if: runner.os == 'Linux'
+        uses: ./.github/actions/linux-release-dependencies
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: release-session-input-${{ matrix.asset }}
+          path: build/native-session-handoff
+          run-id: ${{ inputs.baseline_run }}
+          github-token: ${{ github.token }}
+      - name: Run the complete native session harness
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          # Unpack with the archived source and run identity. This job emits
+          # diagnostics only and cannot attest packages for the formal run.
+          git switch --detach $env:BASELINE_SOURCE
+          $run = $env:GITHUB_RUN_ID
+          try {
+            $env:GITHUB_RUN_ID = $env:BASELINE_RUN
+            python scripts/native_session_handoff.py unpack
+          } finally {
+            $env:GITHUB_RUN_ID = $run
+            git switch --detach $env:HARNESS_SOURCE
+          }
+          $folder = if ($IsWindows) { 'msvc2022_64' } elseif ($IsMacOS) { 'macos' } else { 'gcc_64' }
+          $qt = Join-Path $env:RUNNER_TEMP "Qt/6.8.2/$folder"
+          $env:PATH = "$(Join-Path $qt 'bin')$([IO.Path]::PathSeparator)$env:PATH"
+          if ($IsLinux) { $env:LD_LIBRARY_PATH = Join-Path $qt 'lib' }
+          $env:QT_QUICK_BACKEND = 'software'
+          $env:XDZIP_CI_POWERSHELL = (Get-Process -Id $PID).Path
+          $suffix = if ($IsWindows) { '.exe' } else { '' }
+          $arguments = @('--tests', "build/desktop/apps/desktop/xdzip-browser-tests$suffix",
+                         '--shell-tests', "build/desktop/apps/desktop/xdzip-shell-tests$suffix",
+                         '--output', 'build/review/native-sessions.json')
+          if ($IsMacOS) { $arguments += '--macos-conflicts' }
+          python scripts/check-native-sessions.py @arguments
+          if ($IsMacOS) {
+            python scripts/check-macos-native-acceptance.py --architecture (uname -m) build/review/native-sessions.json
+          }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: native-session-check-${{ matrix.asset }}-${{ github.run_attempt }}
+          path: |
+            build/review/native-sessions*.json
+            build/review/native-sessions*.log
+            build/review/shell-native*.log
+          retention-days: 14
