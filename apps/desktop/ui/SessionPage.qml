@@ -575,7 +575,14 @@ Item {
                 document.editorClosed();
                 return;
             }
-            const viewer = entryViewer.createObject(root, { document: document }) as Window;
+            let viewer = !document.imageView && !document.hexOnly ? root.standbyEditor : null;
+            if (viewer) {
+                root.standbyEditor = null;
+                viewer.document = document;
+                viewer.standby = false;
+            } else {
+                viewer = entryViewer.createObject(root, { document: document }) as EntryViewerWindow;
+            }
             if (!viewer) {
                 document.editorClosed();
                 return;
@@ -683,6 +690,54 @@ Item {
         }
     }
     Component { id: entryViewer; EntryViewerWindow {} }
+    property EntryViewerWindow standbyEditor: null
+    property EntryViewDocument editorPlaceholder: null
+    property bool incubatingEditor: false
+    readonly property bool canKeepStandbyEditor: visible && !paneOnly && !sessionClosed && reader.ready
+    readonly property bool canPrepareStandbyEditor: canKeepStandbyEditor && windowHost.active &&
+        !reader.busy && !reader.browsingBusy && !reader.taskStarting && !archiveTransferActive &&
+        !entryMenu.visible && !directoryMenu.visible
+    onCanKeepStandbyEditorChanged: if (!canKeepStandbyEditor && standbyEditor) {
+        standbyEditor.destroy();
+        standbyEditor = null;
+    }
+    Timer {
+        interval: 350
+        running: root.canPrepareStandbyEditor && !root.standbyEditor && !root.incubatingEditor
+        onTriggered: {
+            if (!root.editorPlaceholder)
+                root.editorPlaceholder = reader.createEditorPlaceholder(root);
+            root.incubatingEditor = true;
+            const pending = entryViewer.incubateObject(root, {
+                document: root.editorPlaceholder,
+                standby: true
+            }, Qt.Asynchronous);
+            function finish(status) {
+                if (status === Component.Loading)
+                    return;
+                root.incubatingEditor = false;
+                if (status === Component.Ready) {
+                    const viewer = pending.object as EntryViewerWindow;
+                    if (root.canKeepStandbyEditor)
+                        root.standbyEditor = viewer;
+                    else
+                        viewer.destroy();
+                }
+            }
+            if (pending.status === Component.Loading)
+                pending.onStatusChanged = finish;
+            else
+                finish(pending.status);
+        }
+    }
+    Timer {
+        interval: 1
+        running: root.canPrepareStandbyEditor && !!root.standbyEditor && !root.standbyEditor.nativePrepared
+        onTriggered: {
+            PopupPresentation.prepareHidden(root.standbyEditor);
+            root.standbyEditor.nativePrepared = true;
+        }
+    }
     UpdateWindow { id: updateWindow; owner: root.windowHost; controller: reader }
     MaintenanceWindow {
         id: maintenance

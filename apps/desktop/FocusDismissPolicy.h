@@ -32,8 +32,12 @@ class FocusDismissPolicy final : public QObject {
         return nullptr;
     }
 
-    static void dismiss(QQuickWindow *window) {
-        if (!window || inPopup(window->activeFocusItem()) || !control(window))
+    static void dismiss(QQuickWindow *window, bool afterEnter = false) {
+        if (!window || inPopup(window->activeFocusItem()))
+            return;
+        const auto *focused = control(window);
+        // A rejected submission can leave the field awaiting correction.
+        if (!focused || (afterEnter && focused->property("keepFocusOnEnter").toBool()))
             return;
         auto *content = window->contentItem();
         auto *sink = content->findChild<QQuickItem *>(QStringLiteral("xdzipFocusSink"),
@@ -131,7 +135,7 @@ class FocusDismissPolicy final : public QObject {
         if (event->type() == QEvent::KeyRelease && dismissKey) {
             // Let button activation and field commit complete first.
             const QPointer<QQuickWindow> guard(window);
-            QTimer::singleShot(0, window, [guard] { dismiss(guard); });
+            QTimer::singleShot(0, window, [guard, enter] { dismiss(guard, enter); });
         }
         return false;
     }

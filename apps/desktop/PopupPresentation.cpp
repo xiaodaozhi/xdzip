@@ -110,6 +110,14 @@ class FirstFrame : public QObject {
 #endif
 };
 
+FirstFrame *pendingFirstFrame(QQuickWindow *window) {
+    const auto gates = window->findChildren<FirstFrame *>(Qt::FindDirectChildrenOnly);
+    for (auto *gate : gates)
+        if (gate->pending())
+            return gate;
+    return nullptr;
+}
+
 } // namespace
 
 void PopupPresentation::polish(QQuickItem *item) {
@@ -118,17 +126,25 @@ void PopupPresentation::polish(QQuickItem *item) {
         child->ensurePolished();
 }
 
+void PopupPresentation::prepareHidden(QQuickWindow *window) {
+    if (!window || window->isVisible())
+        return;
+    polish(window->contentItem());
+#ifdef Q_OS_WIN
+    // Also arm the compositor gate while idle. It has no timeout until show()
+    // and the native window stays hidden throughout preparation.
+    if (QGuiApplication::platformName() == QStringLiteral("windows") && window->opacity() > 0 &&
+        !pendingFirstFrame(window))
+        new FirstFrame(window, false);
+#endif
+}
+
 void PopupPresentation::present(QQuickWindow *window, bool activate) {
+    QPointer<FirstFrame> firstFrame = pendingFirstFrame(window);
+    if (firstFrame && activate)
+        firstFrame->requestActivation();
     if (window->isVisible()) {
-        const auto gates = window->findChildren<FirstFrame *>(Qt::FindDirectChildrenOnly);
-        for (auto *gate : gates) {
-            if (!gate->pending())
-                continue;
-            if (activate)
-                gate->requestActivation();
-            return;
-        }
-        if (activate)
+        if (!firstFrame && activate)
             activateWindow(window);
         return;
     }
@@ -137,8 +153,8 @@ void PopupPresentation::present(QQuickWindow *window, bool activate) {
     // presentation elsewhere.
     const bool waitForFrame =
         QGuiApplication::platformName() == QStringLiteral("windows") && window->opacity() > 0;
-    const QPointer<FirstFrame> firstFrame =
-        waitForFrame ? new FirstFrame(window, activate) : nullptr;
+    if (waitForFrame && !firstFrame)
+        firstFrame = new FirstFrame(window, activate);
     window->show();
     // Native creation can consume the entire fallback interval on a cold show.
     if (firstFrame)

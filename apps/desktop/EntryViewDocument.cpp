@@ -714,6 +714,25 @@ void EntryViewDocument::prepareInitialText(QQuickTextDocument *target, QQuickIte
     m_initialTextPending = false;
     m_initialTarget = target;
     m_initialEditor = editor;
+    // A bounded ASCII draft has no font fallback or expensive line shaping.
+    // Keep Qt Quick's own document and avoid a second worker trip and handoff.
+    if (!m_ownedText && !m_paged && m_text.size() <= 1024 &&
+        std::all_of(m_text.cbegin(), m_text.cend(), [](QChar character) {
+            return (character >= u' ' && character <= u'~') || character == u'\n' ||
+                   character == u'\t';
+        })) {
+        editor->setProperty("text", m_text);
+        target->textDocument()->setModified(false);
+        // Let text-change notifications finish before presenting the native window.
+        QMetaObject::invokeMethod(
+            this,
+            [this] {
+                if (m_current->load())
+                    finishLoading(true, true);
+            },
+            Qt::QueuedConnection);
+        return;
+    }
     // Paint a bounded, disabled excerpt while the worker builds the editable
     // block index. It never participates in save, undo, find or selection.
     if (!m_ownedText && m_source.hit.isEmpty() &&
@@ -816,8 +835,9 @@ void EntryViewDocument::prepareInitialTextLayout(QTextDocument *reusable) {
 }
 
 bool EntryViewDocument::reflowText(qreal width) {
-    if (!m_contentReady || m_paged || m_busy || m_reflowing || finding() || !m_initialTarget ||
-        !m_initialEditor)
+    // Short texts use Qt Quick's own document and follow the item width directly.
+    if (!m_ownedText || !m_contentReady || m_paged || m_busy || m_reflowing || finding() ||
+        !m_initialTarget || !m_initialEditor)
         return false;
     auto *editor = m_initialEditor.data();
     auto *document = m_initialTarget->textDocument();
@@ -1916,9 +1936,16 @@ void EntryViewDocument::attachWindow(QQuickWindow *window) {
     m_waitingToPresent = true;
     if (m_source.smallText && m_loading) {
         // A fast read presents the loaded editor immediately in finishLoading().
-        // Bound the grace period for a queued, slow or password-protected read.
         PopupPresentation::polish(window->contentItem());
-        QTimer::singleShot(100, this, &EntryViewDocument::presentPendingWindow);
+        QTimer::singleShot(100, this, [this] {
+            // Keep the initial deadline for extraction, including queued and
+            // password-protected reads. A short file already in the cache can
+            // finish decoding without competing with an empty window's first frame.
+            if (m_waitingToPresent && m_loading && !m_file.isEmpty())
+                QTimer::singleShot(60, this, &EntryViewDocument::presentPendingWindow);
+            else
+                presentPendingWindow();
+        });
     } else {
         presentPendingWindow();
     }

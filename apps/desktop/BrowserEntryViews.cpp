@@ -97,6 +97,18 @@ bool BrowserController::canWriteEntry(const QString &session) const {
 QList<EntryViewDocument *> BrowserController::entryDocuments() const {
     return findChildren<EntryViewDocument *>(Qt::FindDirectChildrenOnly);
 }
+EntryViewDocument *BrowserController::createEditorPlaceholder(QObject *owner) {
+    // This window has no source or task and must stay outside the live document list.
+    if (!owner || owner == this)
+        return nullptr;
+    EntryViewDocument::Source source;
+    source.text = true;
+    auto *document = new EntryViewDocument(this, std::move(source));
+    document->setParent(owner);
+    disconnect(this, &BrowserController::changed, document, &EntryViewDocument::updateSource);
+    document->m_loading = false;
+    return document;
+}
 bool BrowserController::writeEntryDocument(EntryViewDocument *document, const QString &target,
                                            bool overwrite) {
     const bool save = target.isEmpty();

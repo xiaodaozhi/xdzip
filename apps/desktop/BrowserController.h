@@ -616,6 +616,7 @@ class BrowserController : public QObject {
                              const QString &identity = {});
     bool writeEntryDocument(EntryViewDocument *document, const QString &target, bool overwrite);
     QList<EntryViewDocument *> entryDocuments() const;
+    Q_INVOKABLE EntryViewDocument *createEditorPlaceholder(QObject *owner);
     enum CompletionAction {
         OpenFolder = 1,
         LocateOutput = 2,

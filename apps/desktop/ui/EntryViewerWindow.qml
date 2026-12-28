@@ -7,8 +7,10 @@ import Xdzip.Settings 1.0
 
 Window {
     id: root
-    objectName: "entryViewerWindow"
+    objectName: standby ? "entryViewerStandby" : "entryViewerWindow"
     required property EntryViewDocument document
+    property bool standby: false
+    property bool nativePrepared: false
     readonly property font editorFont: UiFonts.editorTextFont(14 * Theme.fontScale)
     readonly property int clientWidth: document.imageView ? Theme.entryViewerImageWidth : Theme.entryViewerTextWidth
     readonly property int clientHeight: document.imageView ? Theme.entryViewerImageHeight : Theme.entryViewerTextHeight
@@ -995,6 +997,7 @@ Window {
                         id: lineInput
                         alignCapHeight: true
                         objectName: "editorLineNumber"
+                        readonly property bool keepFocusOnEnter: root.invalidLine || !acceptableInput
                         font.pixelSize: Theme.operationBodySize
                         implicitHeight: Math.max(Theme.operationFieldHeight, fieldLineHeight + 16)
                         visible: root.textTool === "line"

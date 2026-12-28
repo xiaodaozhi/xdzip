@@ -1543,13 +1543,18 @@ class BrowserTest : public BrowserRequestTests {
   private slots:
     void textViewerActivation_data() {
         QTest::addColumn<QString>("command");
-        QTest::newRow("double-click") << QString();
-        QTest::newRow("open") << QStringLiteral("contextOpenEntry");
-        QTest::newRow("built-in") << QStringLiteral("contextOpenBuiltIn");
+        QTest::addColumn<bool>("firstPrepared");
+        QTest::newRow("cold-double-click") << QString() << false;
+        QTest::newRow("cold-open") << QStringLiteral("contextOpenEntry") << false;
+        QTest::newRow("cold-built-in") << QStringLiteral("contextOpenBuiltIn") << false;
+        QTest::newRow("double-click") << QString() << true;
+        QTest::newRow("open") << QStringLiteral("contextOpenEntry") << true;
+        QTest::newRow("built-in") << QStringLiteral("contextOpenBuiltIn") << true;
     }
 
     void textViewerActivation() {
         QFETCH(QString, command);
+        QFETCH(bool, firstPrepared);
         QTemporaryDir cache;
         QVERIFY(cache.isValid());
         QQmlApplicationEngine engine;
@@ -1559,6 +1564,10 @@ class BrowserTest : public BrowserRequestTests {
         QVERIFY(window && QTest::qWaitForWindowExposed(window));
         auto *reader = window->findChild<BrowserController *>();
         QVERIFY(reader);
+        auto *page = reader->parent();
+        QVERIFY(page && page->property("incubatingEditor").isValid());
+        if (!firstPrepared)
+            QVERIFY(page->setProperty("incubatingEditor", true));
         reader->m_temporaryCacheOverride = cache.path();
         reader->setProperty("openTextInternally", command != "contextOpenBuiltIn");
         reader->m_fileOpener = [](const QUrl &) { return false; };
@@ -1568,6 +1577,29 @@ class BrowserTest : public BrowserRequestTests {
         QCOMPARE(reader->m_model.rowAt(1)->cells[0], QStringLiteral("notes.txt"));
         QSignalSpy fonts(qGuiApp, &QGuiApplication::fontDatabaseChanged);
         for (int attempt = 0; attempt < 2; ++attempt) {
+            const bool prepared = firstPrepared || attempt > 0;
+            QPointer<QQuickWindow> standby;
+            if (prepared) {
+                window->requestActivate();
+                QVERIFY(QTest::qWaitForWindowActive(window));
+                QElapsedTimer idleTime;
+                idleTime.start();
+                qint64 idleTick = 0, idleGap = 0;
+                QTimer idleWatch;
+                idleWatch.setTimerType(Qt::PreciseTimer);
+                connect(&idleWatch, &QTimer::timeout, &idleWatch, [&] {
+                    const auto now = idleTime.elapsed();
+                    idleGap = std::max(idleGap, now - idleTick);
+                    idleTick = now;
+                });
+                idleWatch.start(15);
+                QTRY_VERIFY((standby = window->findChild<QQuickWindow *>("entryViewerStandby")) &&
+                            standby->property("nativePrepared").toBool());
+                QVERIFY(!standby->isVisible() && !standby->isExposed());
+                QCOMPARE(QGuiApplication::focusWindow(), window);
+                QVERIFY(reader->entryDocuments().isEmpty());
+                qInfo() << "idle editor longest UI gap (ms)" << idleGap;
+            }
             QQuickItem *cell = nullptr;
             QTRY_VERIFY((cell = findVisual(window->contentItem(), "entry-1-0")));
             const auto point = cell->mapToScene(QPointF(80, cell->height() / 2)).toPoint();
@@ -1582,7 +1614,12 @@ class BrowserTest : public BrowserRequestTests {
                 QTRY_VERIFY(action && action->isVisible() && action->isEnabled());
             }
             // Start before dispatch: measuring only the background read misses window creation.
-            QElapsedTimer elapsed;
+            struct FrameTiming {
+                QElapsedTimer elapsed;
+                std::atomic<qint64> ready{-1}, sync{-1}, swapped{-1};
+            };
+            auto timing = std::make_shared<FrameTiming>();
+            auto &elapsed = timing->elapsed;
             qint64 lastTick = 0, longestGap = 0;
             QTimer watch;
             watch.setTimerType(Qt::PreciseTimer);
@@ -1591,14 +1628,33 @@ class BrowserTest : public BrowserRequestTests {
                 longestGap = std::max(longestGap, now - lastTick);
                 lastTick = now;
             });
-            qint64 attached = -1, decoded = -1, readyAt = -1;
+            qint64 attached = -1, decoded = -1;
             connect(reader, &BrowserController::entryViewOpening, &watch,
                     [&](EntryViewDocument *doc) {
                         attached = elapsed.elapsed();
                         connect(doc, &EntryViewDocument::initialTextAvailable, &watch,
                                 [&] { decoded = elapsed.elapsed(); });
-                        connect(doc, &EntryViewDocument::ready, &watch,
-                                [&] { readyAt = elapsed.elapsed(); });
+                        connect(doc, &EntryViewDocument::changed, &watch, [doc, timing] {
+                            if (doc->contentReady() && timing->ready < 0)
+                                timing->ready = timing->elapsed.elapsed();
+                        });
+                        auto *viewer = window->findChild<QQuickWindow *>("entryViewerWindow");
+                        if (!viewer)
+                            return;
+                        connect(
+                            viewer, &QQuickWindow::afterSynchronizing, viewer,
+                            [timing] {
+                                if (timing->ready >= 0 && timing->sync < 0)
+                                    timing->sync = timing->elapsed.elapsed();
+                            },
+                            Qt::DirectConnection);
+                        connect(
+                            viewer, &QQuickWindow::frameSwapped, viewer,
+                            [timing] {
+                                if (timing->sync >= 0 && timing->swapped < 0)
+                                    timing->swapped = timing->elapsed.elapsed();
+                            },
+                            Qt::DirectConnection);
                     });
             elapsed.start();
             watch.start(15);
@@ -1609,6 +1665,8 @@ class BrowserTest : public BrowserRequestTests {
             const auto dispatch = elapsed.elapsed();
             QPointer<QQuickWindow> viewer;
             QTRY_VERIFY((viewer = window->findChild<QQuickWindow *>("entryViewerWindow")));
+            if (prepared)
+                QCOMPARE(viewer, standby);
             auto *editor = findVisual(viewer->contentItem(), "entryTextEditor");
             QVERIFY(editor);
             QCOMPARE(editor->property("font").value<QFont>().families(), editorFamilies());
@@ -1618,26 +1676,23 @@ class BrowserTest : public BrowserRequestTests {
             QCOMPARE(reader->entryDocuments().size(), 1);
             auto *document = reader->entryDocuments().constFirst();
             QTRY_VERIFY(document->contentReady());
-            watch.stop();
             QCOMPARE(editor->property("font").value<QFont>().families(), editorFamilies());
-            QVERIFY(attached >= 0 && decoded >= attached && readyAt >= decoded);
+            QTRY_VERIFY(timing->swapped >= 0);
+            watch.stop();
+            QVERIFY(attached >= 0 && decoded >= attached && timing->ready >= decoded);
             qInfo() << "text viewer attached/decoded/ready signal (ms)" << attached << decoded
-                    << readyAt;
-            qInfo() << "text viewer dispatch/exposed/ready (ms)" << dispatch << exposed
-                    << elapsed.elapsed() << "longest UI gap (ms)"
-                    << std::max(longestGap, elapsed.elapsed() - lastTick) << "font changes"
-                    << fonts.size();
+                    << timing->ready.load();
+            qInfo() << "text viewer prepared/dispatch/exposed/sync/swap (ms)" << prepared
+                    << dispatch << exposed << timing->sync.load() << timing->swapped.load()
+                    << "longest UI gap (ms)" << std::max(longestGap, elapsed.elapsed() - lastTick)
+                    << "font changes" << fonts.size();
             QCOMPARE(viewer->title(), QStringLiteral("notes.txt"));
             QCOMPARE(document->text(), QStringLiteral("first"));
             QCOMPARE(editor->property("text").toString(), QStringLiteral("first"));
-            // Include a frame containing the loaded editor, independent of the
-            // polling interval and the earlier loading window exposure.
-            QSignalSpy frame(viewer, &QQuickWindow::frameSwapped);
-            viewer->update();
-            QVERIFY(frame.wait(5000));
-            qInfo() << "text viewer post-ready frame (ms)" << elapsed.elapsed();
             viewer->close();
             QTRY_VERIFY(!viewer && reader->entryDocuments().isEmpty() && !reader->busy());
+            if (!prepared)
+                QVERIFY(page->setProperty("incubatingEditor", false));
         }
         QCOMPARE(fonts.size(), 0);
     }
