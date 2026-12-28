@@ -138,8 +138,32 @@ ColumnLayout {
         }
     }
     Rectangle {
+        objectName: "resultAlert"
+        visible: root.showTaskError
+        Layout.fillWidth: true
+        implicitHeight: errorMessage.implicitHeight + 2 * errorMessage.anchors.margins
+        color: Theme.resultWarningSurface
+        radius: Theme.operationResultCardRadius
+
+        InfoRow {
+            id: errorMessage
+            objectName: "resultError"
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            anchors.margins: 8
+            anchors.leftMargin: Theme.operationResultCardInset
+            anchors.rightMargin: Theme.operationResultCardInset
+            iconSource: "qrc:/xdzip/assets/" + (Theme.dark ? "dark/" : "light/") + "status-warning.png"
+            text: root.task.error || ""
+            userData: true
+            labelSize: Math.round(Theme.operationResultNoteSize)
+            iconSize: 20
+        }
+    }
+    Rectangle {
         objectName: "resultFailures"
-        visible: (!root.useDetailsForFailures && root.failures.length > 0) || root.showTaskError || root.task.status === "failed"
+        visible: (!root.useDetailsForFailures && root.failures.length > 0) || root.task.status === "failed"
         Layout.fillWidth: true; implicitHeight: failed.implicitHeight + 24
         color: Theme.operationCard; border.color: Theme.operationCardBorder; radius: Theme.operationResultCardRadius
         ColumnLayout {
@@ -147,18 +171,6 @@ ColumnLayout {
             anchors.fill: parent; anchors.margins: Theme.operationResultCardInset; spacing: 8
             Text { visible: !root.useDetailsForFailures; text: root.task.openError ? qsTrId("result.fileOpenFailed") : qsTrId("ui.3ce2b5b2c6e8"); font.pixelSize: Math.round(Theme.operationResultSectionSize); font.bold: true; color: Theme.text }
             Repeater { model: root.useDetailsForFailures ? [] : root.failures; delegate: ResultFileRow { required property var modelData; Layout.fillWidth: true; entry: modelData; showReason: true } }
-            Rectangle {
-                visible: root.showTaskError; Layout.fillWidth: true
-                implicitHeight: message.implicitHeight + 16
-                color: Theme.resultWarningSurface; radius: 5
-                InfoRow {
-                    id: message
-                    objectName: "resultError"
-                    anchors.left: parent.left; anchors.right: parent.right; anchors.margins: 8; anchors.verticalCenter: parent.verticalCenter
-                    iconSource: "qrc:/xdzip/assets/" + (Theme.dark ? "dark/" : "light/") + "status-warning.png"
-                    text: root.task.error || ""; userData: true; labelSize: Math.round(Theme.operationResultNoteSize); iconSize: 20
-                }
-            }
             DiagnosticPanel {
                 visible: root.task.status === "failed"
                 Layout.fillWidth: true

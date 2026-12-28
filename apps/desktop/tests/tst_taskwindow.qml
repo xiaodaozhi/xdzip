@@ -274,6 +274,58 @@ Item {
             }
         }
 
+        function test_result_alert_layout_data() {
+            const rows = [];
+            for (const language of ["zh-CN", "en-US"])
+                for (const dark of [false, true])
+                    for (const {tag, scale} of test_retry_controls_data())
+                        rows.push({tag: language + (dark ? "-dark-" : "-light-") + tag, language, dark, scale});
+            return rows;
+        }
+
+        function test_result_alert_layout(data) {
+            const previous = task.resultTask;
+            const previousLanguage = AppSettings.language;
+            try {
+                progressLanguage(data.language);
+                Ui.Theme.dark = data.dark;
+                Ui.Theme.fontScale = data.scale;
+                task.taskStatus = "failed";
+                const warning = qsTrId("ui.6adbf73c75b1");
+                const failed = {kind: "extract", terminal: true, status: "failed",
+                                files: 3, committedFiles: 2, current: "sample.pdf",
+                                errorCode: "integrity_error", error: [warning, warning, warning].join(" ")};
+                task.resultTask = failed;
+                const alert = findChild(task, "resultAlert");
+                const card = findChild(task, "resultFailures");
+                const counts = findChild(task, "resultCounts");
+                const destination = findChild(task, "resultDestination");
+                const message = findChild(alert, "resultError");
+                const gap = Ui.Theme.operationResultCardGap;
+                verify(alert.visible && card.visible);
+                compare(alert.parent, card.parent);
+                compare(alert.radius, Ui.Theme.operationResultCardRadius);
+                compare(alert.color, Ui.Theme.resultWarningSurface);
+                tryVerify(() => alert.width > 0 && alert.width === card.width && alert.x === card.x);
+                tryVerify(() => card.y === alert.y + alert.height + gap);
+                tryVerify(() => message.labelItem.lineCount > 1
+                          && message.y >= 0 && message.y + message.height <= alert.height);
+
+                task.resultTask = Object.assign({}, failed, {error: ""});
+                verify(!alert.visible && card.visible);
+                tryVerify(() => card.y === counts.y + counts.height + gap);
+
+                task.taskStatus = "cancelled";
+                task.resultTask = Object.assign({}, failed, {status: "cancelled", errorCode: "write_failed"});
+                verify(alert.visible && !card.visible);
+                tryVerify(() => destination.y === alert.y + alert.height + gap);
+            } finally {
+                progressLanguage(previousLanguage);
+                task.resultTask = previous;
+                task.taskStatus = Qt.binding(() => task.stopping ? "cancelling" : "running");
+            }
+        }
+
         function test_mixed_font_metric_baselines_align() {
             const row = createTemporaryObject(mixedMetricRow, fixture);
             verify(row !== null);

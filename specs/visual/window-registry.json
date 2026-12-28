@@ -150,7 +150,7 @@
       "header_body_policy": "Header-to-body gap is 0 logical units; paragraph/card spacing stays inside the body group."
     },
     "TaskWindow": {
-      "diagnostic_policy": "任务中空间提醒和结果诊断使用共享正文卡片，路径保持单行，操作沿用共享按钮。",
+      "diagnostic_policy": "任务中空间提醒和结果诊断复用共享诊断控件，路径保持单行，操作沿用共享按钮。结果中有底色的任务级警示独立放在诊断卡片上方，沿用结果卡片宽度、圆角和段间距；没有诊断明细时收起灰色卡片。",
       "volume_policy": "合卷与重新分卷沿用任务进度、结果、单行路径和共享底栏，单独显示操作名称。",
       "geometry_policy": "在等待、进度和结果之间切换时，即使外框尺寸相同也重新居中。进度数值和当前文件刷新保持位置。地址行按共用文字和图标中心对齐，进度、指标和路径字号在密度取整后缩放。",
       "read_only_path_policy": "沿用操作窗口的只读路径单行规则和现有尺寸。",
