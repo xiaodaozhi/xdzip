@@ -4,17 +4,18 @@
 #include <QTimer>
 
 QString UiFonts::editorFamily() const {
-    static const QString family =
-        QFontDatabase::applicationFontFamilies(QFontDatabase::addApplicationFont(QStringLiteral(
-                                                   ":/xdzip/fonts/xdzip-editor-mono.ttf")))
-            .value(0);
-    return family;
+    return QGuiApplication::instance()->property("xdzipEditorFontFamily").toString();
 }
 
-QFont UiFonts::editorTextFont(qreal pixelSize) const {
+QFont UiFonts::editorTextFont(qreal pixelSize, bool systemFallback) const {
     QFont font;
-    font.setFamilies(editorFamily().isEmpty() ? QStringList{systemFamily()}
-                                              : QStringList{editorFamily(), systemFamily()});
+    const auto mono = editorFamily();
+    if (mono.isEmpty())
+        font.setFamily(systemFamily());
+    else if (systemFallback)
+        font.setFamilies({mono, systemFamily()});
+    else
+        font.setFamily(mono);
     font.setPixelSize(qRound(pixelSize));
     return font;
 }

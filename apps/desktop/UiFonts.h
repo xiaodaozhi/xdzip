@@ -29,7 +29,7 @@ class UiFonts : public QObject {
         return systemUserDataFamily();
     }
     QString editorFamily() const;
-    Q_INVOKABLE QFont editorTextFont(qreal pixelSize) const;
+    Q_INVOKABLE QFont editorTextFont(qreal pixelSize, bool systemFallback) const;
     QString uiFamily() const {
         return QGuiApplication::font().family();
     }

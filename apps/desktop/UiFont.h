@@ -57,6 +57,13 @@ inline bool installUiFont() {
         registered.insert(group, families.first());
     }
     application->setProperty("xdzipUiFontFamilies", registered);
+    // Register with the UI fonts. Late registration invalidates Qt's existing fallback cache.
+    if (!application->property("xdzipEditorFontFamily").isValid()) {
+        const auto id = QFontDatabase::addApplicationFont(
+            QStringLiteral(":/xdzip/fonts/xdzip-editor-mono.ttf"));
+        application->setProperty("xdzipEditorFontFamily",
+                                 QFontDatabase::applicationFontFamilies(id).value(0));
+    }
     auto locale = application->property("xdzipUiLanguage").toString();
     if (locale.isEmpty())
         locale = uiLanguageString(xdzip_i18n::defaultLanguage);

@@ -1487,6 +1487,91 @@ class BrowserTest : public BrowserRequestTests {
         QCOMPARE(retained.readAll(), QByteArray("saved when closing"));
     }
 
+    void textViewerActivation_data() {
+        QTest::addColumn<QString>("command");
+        QTest::newRow("double-click") << QString();
+        QTest::newRow("open") << QStringLiteral("contextOpenEntry");
+        QTest::newRow("built-in") << QStringLiteral("contextOpenBuiltIn");
+    }
+
+    void textViewerActivation() {
+        QFETCH(QString, command);
+        QTemporaryDir cache;
+        QVERIFY(cache.isValid());
+        QQmlApplicationEngine engine;
+        engine.load(QUrl("qrc:/xdzip/ui/Browser.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(window && QTest::qWaitForWindowExposed(window));
+        auto *reader = window->findChild<BrowserController *>();
+        QVERIFY(reader);
+        reader->m_temporaryCacheOverride = cache.path();
+        reader->setProperty("openTextInternally", command != "contextOpenBuiltIn");
+        reader->m_fileOpener = [](const QUrl &) { return false; };
+        reader->openPath(QStringLiteral(XDZIP_FIXTURES "/normal.zip"));
+        QTRY_VERIFY(reader->ready() && !reader->busy());
+        QVERIFY(reader->m_model.rowAt(1));
+        QCOMPARE(reader->m_model.rowAt(1)->cells[0], QStringLiteral("notes.txt"));
+        QSignalSpy fonts(qGuiApp, &QGuiApplication::fontDatabaseChanged);
+        for (int attempt = 0; attempt < 2; ++attempt) {
+            QQuickItem *cell = nullptr;
+            QTRY_VERIFY((cell = findVisual(window->contentItem(), "entry-1-0")));
+            const auto point = cell->mapToScene(QPointF(80, cell->height() / 2)).toPoint();
+            QQuickItem *action = nullptr;
+            if (!command.isEmpty()) {
+                QTest::mouseClick(window, Qt::RightButton, Qt::NoModifier, point);
+                if (command == "contextOpenBuiltIn") {
+                    auto *menu = window->findChild<QObject *>("contextOpenWith");
+                    QVERIFY(menu && QMetaObject::invokeMethod(menu, "open"));
+                }
+                action = window->findChild<QQuickItem *>(command);
+                QTRY_VERIFY(action && action->isVisible() && action->isEnabled());
+            }
+            // Start before dispatch: measuring only the background read misses window creation.
+            QElapsedTimer elapsed;
+            qint64 lastTick = 0, longestGap = 0;
+            QTimer watch;
+            watch.setTimerType(Qt::PreciseTimer);
+            connect(&watch, &QTimer::timeout, &watch, [&] {
+                const auto now = elapsed.elapsed();
+                longestGap = std::max(longestGap, now - lastTick);
+                lastTick = now;
+            });
+            elapsed.start();
+            watch.start(15);
+            if (action)
+                QVERIFY(QMetaObject::invokeMethod(action, "click"));
+            else
+                QTest::mouseDClick(window, Qt::LeftButton, Qt::NoModifier, point);
+            const auto dispatch = elapsed.elapsed();
+            QPointer<QQuickWindow> viewer;
+            QTRY_VERIFY((viewer = window->findChild<QQuickWindow *>("entryViewerWindow")));
+            auto *editor = findVisual(viewer->contentItem(), "entryTextEditor");
+            QVERIFY(editor);
+            if (QGuiApplication::platformName() == "windows")
+                QCOMPARE(editor->property("font").value<QFont>().families(),
+                         QStringList{QStringLiteral("Xdzip Editor Mono")});
+            QVERIFY(QTest::qWaitForWindowExposed(viewer));
+            QTRY_VERIFY(viewer->opacity() > 0);
+            const auto exposed = elapsed.elapsed();
+            QCOMPARE(reader->entryDocuments().size(), 1);
+            auto *document = reader->entryDocuments().constFirst();
+            QTRY_VERIFY(document->contentReady());
+            watch.stop();
+            QCOMPARE(editor->property("font").value<QFont>().families(),
+                     (QStringList{QStringLiteral("Xdzip Editor Mono"), systemUserDataFamily()}));
+            qInfo() << "text viewer dispatch/exposed/ready (ms)" << dispatch << exposed
+                    << elapsed.elapsed() << "longest UI gap (ms)"
+                    << std::max(longestGap, elapsed.elapsed() - lastTick) << "font changes"
+                    << fonts.size();
+            QCOMPARE(viewer->title(), QStringLiteral("notes.txt"));
+            QCOMPARE(document->text(), QStringLiteral("first"));
+            viewer->close();
+            QTRY_VERIFY(!viewer && reader->entryDocuments().isEmpty() && !reader->busy());
+        }
+        QCOMPARE(fonts.size(), 0);
+    }
+
     void entryViewerShowsBeforeLoading_data() {
         QTest::addColumn<QString>("language");
         QTest::addColumn<double>("scale");

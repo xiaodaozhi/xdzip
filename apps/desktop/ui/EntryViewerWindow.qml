@@ -9,6 +9,8 @@ Window {
     id: root
     objectName: "entryViewerWindow"
     required property EntryViewDocument document
+    property bool useEditorFallback: Qt.platform.os !== "windows"
+    readonly property font editorFont: UiFonts.editorTextFont(14 * Theme.fontScale, useEditorFallback)
     readonly property int clientWidth: document.imageView ? Theme.entryViewerImageWidth : Theme.entryViewerTextWidth
     readonly property int clientHeight: document.imageView ? Theme.entryViewerImageHeight : Theme.entryViewerTextHeight
     readonly property bool framed: linuxFrame.clientFrameAvailable
@@ -384,6 +386,7 @@ Window {
         function onFindChanged() { editor.scheduleWidth(); }
         function onTextReflowed() { editor.restoreAfterReflow(); }
         function onInitialTextAvailable(lineCount) {
+            root.useEditorFallback = true;
             editor.logicalLineCount = lineCount;
             Qt.callLater(root.prepareText);
         }
@@ -1063,7 +1066,7 @@ Window {
                             selectByMouse: true
                             wrapMode: TextEdit.Wrap
                             textFormat: TextEdit.PlainText
-                            font: UiFonts.editorTextFont(14 * Theme.fontScale)
+                            font: root.editorFont
                             text: change.modelData.text
                             color: Theme.text
                         }
@@ -1083,7 +1086,7 @@ Window {
                     readOnly: true
                     textFormat: TextEdit.PlainText
                     wrapMode: TextEdit.NoWrap
-                    font: UiFonts.editorTextFont(14 * Theme.fontScale)
+                    font: root.editorFont
                     color: Theme.text
                     selectByMouse: true
                     padding: Theme.mainStatusbarHorizontalInset
@@ -1436,7 +1439,7 @@ Window {
                                 selectByMouse: true
                                 persistentSelection: root.findVisible || largeDocument || root.document.reflowing
                                 wrapMode: root.wrapText ? TextEdit.Wrap : TextEdit.NoWrap
-                                font: UiFonts.editorTextFont(14 * Theme.fontScale)
+                                font: root.editorFont
                                 color: Theme.text
                                 selectionColor: matchSelected ? root.findCurrentColor : Theme.accent
                                 selectedTextColor: matchSelected ? Theme.text : Theme.accentText

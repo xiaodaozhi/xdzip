@@ -12,6 +12,8 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QFontDatabase>
+#include <QGuiApplication>
 #include <QPainter>
 #include <QQuickWindow>
 #include <QRegularExpression>
@@ -621,13 +623,25 @@ EntryViewDocument::~EntryViewDocument() {
 }
 
 void EntryViewDocument::load(int format) {
+    const bool prepareFonts = format < 0 && presented() && !imageView() && !hexOnly() &&
+                              QGuiApplication::platformName() == QStringLiteral("windows");
     entryWorker().start([guard = QPointer(this), source = m_source, path = m_file,
-                         current = m_current, format] {
+                         current = m_current, format, prepareFonts] {
         if (!current->load())
             return;
         const auto requested =
             format < 0 && !source.hit.isEmpty() ? source.hit.value("encoding").toInt() : format;
         auto loaded = loadFile(path, source, *current, requested);
+        if (prepareFonts && loaded.internal && loaded.error.isEmpty() && current->load()) {
+            // DirectWrite populates every family on the first explicit fallback. Query one
+            // family at a time so Qt releases its font database lock between calls.
+            const auto families = QFontDatabase::families();
+            for (const auto &family : families) {
+                if (!current->load())
+                    return;
+                (void)QFontDatabase::writingSystems(family);
+            }
+        }
         if (!current->load())
             return;
         QMetaObject::invokeMethod(
