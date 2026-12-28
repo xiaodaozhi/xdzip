@@ -738,6 +738,10 @@ QtObject {
     readonly property real mainIconButtonSize: 28
     readonly property real mainFileActionGap: 6.4
     readonly property real mainFileSelectionGap: 12
+    readonly property real mainDiscoveryButtonMinimumWidth: 88
+    readonly property real mainDiscoveryOrderMinimumWidth: 140
+    readonly property real mainDiscoveryMatchInset: 3
+    readonly property real mainDiscoveryMatchRadius: 3
     readonly property real mainFileRowHeight: 45
     readonly property real mainInspectorScrollbarRightInset: 1
     readonly property real mainSortIndicatorGap: 6

@@ -26,7 +26,9 @@ ColumnLayout {
     readonly property string scope: scopes[range.currentIndex] || "current"
     readonly property bool valid: !controller.busy && controller.ready && !pending
         && (scope !== "folder" || folder.length > 0) && (scope !== "selection" || controller.selectedCount > 0)
-    spacing: Theme.mainFileActionGap
+    readonly property real gap: Theme.mainToolbarGroupGap
+    readonly property real inset: Theme.mainFileSelectionGap
+    spacing: inset
 
     function focusQuery() { terms.forceActiveFocus(); terms.selectAll(); }
     function present(filter, exporting) {
@@ -130,6 +132,24 @@ ColumnLayout {
         font.pixelSize: Theme.mainBodySize
         color: Theme.textSecondary
     }
+    component Glyph: UiIcon {
+        required property string asset
+        source: "qrc:/xdzip/assets/" + (Theme.dark ? "dark/" : "light/") + asset + ".png"
+        Layout.preferredWidth: Theme.mainViewIconSize
+        Layout.preferredHeight: Layout.preferredWidth
+        Accessible.ignored: true
+    }
+    component IconAction: ArchiveAction {
+        Layout.preferredWidth: root.formHeight
+        Layout.preferredHeight: root.formHeight
+        Accessible.name: explanation
+    }
+    component Card: Rectangle {
+        Layout.fillWidth: true
+        radius: Theme.controlRadius
+        color: Theme.operationCard
+        border.color: Theme.operationCardBorder
+    }
     RowLayout {
         Layout.fillWidth: true
         spacing: Theme.mainFileActionGap
@@ -139,214 +159,373 @@ ColumnLayout {
             font.bold: true
             text: root.inventory ? qsTrId("discover.export") : qsTrId("discover.title")
         }
-        Action {
+        ArchiveAction {
             objectName: "toggleInventory"
             enabled: !root.pending
+            asset: root.inventory ? "search" : "entry-export"
             text: root.inventory ? qsTrId("discover.title") : qsTrId("discover.export")
             onClicked: root.inventory = !root.inventory
         }
-        Action { text: qsTrId("tabs.closeCommand"); onClicked: root.dismiss() }
+        Rectangle {
+            implicitWidth: 1
+            implicitHeight: Theme.mainViewIconSize
+            color: Theme.border
+        }
+        IconAction {
+            objectName: "closeDiscovery"
+            asset: "close"
+            explanation: qsTrId("tabs.closeCommand")
+            onClicked: root.dismiss()
+        }
     }
-    RowLayout {
-        Layout.fillWidth: true
-        spacing: Theme.mainFileActionGap
-        enabled: !root.pending
-        Choice {
-            id: range
-            objectName: "discoveryScope"
-            model: [qsTrId("discover.current"), qsTrId("discover.tabs"), qsTrId("discover.folder"), qsTrId("discover.selected")]
-            onActivated: {
-                root.reset();
-                if (root.scope === "folder") chooseFolder.clicked();
+    Card {
+        objectName: "discoveryQueryCard"
+        implicitHeight: form.implicitHeight + 2 * root.inset
+        ColumnLayout {
+            id: form
+            anchors.fill: parent
+            anchors.margins: root.inset
+            spacing: root.gap
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: root.gap
+                Field {
+                    id: terms
+                    objectName: "discoveryNeedle"
+                    enabled: !root.pending
+                    placeholderText: qsTrId("discover.needle")
+                    leftPadding: Theme.mainSearchTextInset
+                    rightPadding: clearQuery.visible ? height : Theme.operationControlFieldTextInset
+                    Glyph {
+                        asset: "search"
+                        anchors.left: parent.left
+                        anchors.leftMargin: Theme.mainSearchIconInset
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: Theme.mainSearchIconSize
+                        height: width
+                    }
+                    ArchiveAction {
+                        id: clearQuery
+                        visible: terms.length > 0
+                        anchors.right: parent.right
+                        anchors.rightMargin: Theme.mainUnits(4)
+                        anchors.verticalCenter: parent.verticalCenter
+                        height: parent.height - 2 * Theme.mainUnits(4)
+                        width: height
+                        asset: "close"
+                        glyphSize: Theme.mainSearchIconSize
+                        explanation: qsTrId("ui.b6f00afa6537")
+                        Accessible.name: explanation
+                        onClicked: { terms.clear(); root.reset(); terms.forceActiveFocus(); }
+                    }
+                }
+                Action {
+                    objectName: "runDiscovery"
+                    minimumWidth: Theme.mainDiscoveryButtonMinimumWidth
+                    primary: !root.inventory
+                    enabled: root.pending || root.valid
+                    text: root.pending ? qsTrId("common.cancel") : qsTrId("discover.run")
+                    onClicked: root.pending ? root.controller.cancelDiscovery() : root.run("")
+                }
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: root.gap
+                enabled: !root.pending
+                Choice {
+                    id: range
+                    objectName: "discoveryScope"
+                    model: [qsTrId("discover.current"), qsTrId("discover.tabs"), qsTrId("discover.folder"), qsTrId("discover.selected")]
+                    onActivated: {
+                        root.reset();
+                        if (root.scope === "folder") chooseFolder.clicked();
+                    }
+                }
+                Choice {
+                    id: depth
+                    objectName: "discoveryDepth"
+                    onActivated: root.reset()
+                    model: [qsTrId("discover.direct")].concat([1,2,3,5,8].map(n => qsTrId("discover.depth").arg(n)))
+                }
+                Field {
+                    id: metadata
+                    objectName: "discoveryFilter"
+                    placeholderText: qsTrId("discover.filter")
+                }
+            }
+            RowLayout {
+                visible: root.scope === "folder"
+                enabled: !root.pending
+                Layout.fillWidth: true
+                spacing: root.gap
+                Glyph { asset: "folder" }
+                OperationPathText {
+                    Layout.fillWidth: true
+                    text: DiskPaths.toNativeSeparators(root.folder)
+                    font.family: Theme.userDataFontFamily
+                    font.pixelSize: Theme.mainHeaderSize
+                    color: Theme.text
+                }
+                Action {
+                    id: chooseFolder
+                    text: qsTrId("compare.folder")
+                    onClicked: {
+                        const path = root.controller.chooseComparisonBase(true, root.owner);
+                        if (path) { root.folder = path; root.reset(); }
+                    }
+                }
+            }
+            RowLayout {
+                visible: root.inventory
+                enabled: !root.pending
+                Layout.fillWidth: true
+                spacing: Theme.mainFileSelectionGap
+                Choice {
+                    id: format
+                    Layout.minimumWidth: Math.ceil(Theme.mainBodySize * 7)
+                    objectName: "inventoryFormat"
+                    model: ["CSV", "JSON", "TXT", "HTML"]
+                }
+                Option { id: hierarchy; text: qsTrId("discover.tree"); checked: true }
+                Option { id: origin; text: qsTrId("discover.source"); checked: true }
+                Option { id: sizeField; text: qsTrId("search.size"); checked: true }
+                Option { id: digest; text: "SHA-256" }
+                Action {
+                    objectName: "saveInventory"
+                    primary: true
+                    enabled: root.valid
+                    text: qsTrId("entryView.export")
+                    onClicked: {
+                        const path = root.controller.chooseInventory(format.currentText.toLowerCase(), root.owner);
+                        if (path) root.run(path);
+                    }
+                }
             }
         }
-        Choice {
-            id: depth
-            objectName: "discoveryDepth"
-            onActivated: root.reset()
-            model: [qsTrId("discover.direct")].concat([1,2,3,5,8].map(n => qsTrId("discover.depth").arg(n)))
-        }
-        Choice {
-            id: order
-            objectName: "discoveryOrder"
-            onActivated: if (root.report.count !== undefined) root.run("")
-            model: [qsTrId("discover.asc"), qsTrId("discover.desc")]
-        }
     }
-    RowLayout {
-        visible: root.scope === "folder"
-        enabled: !root.pending
-        Layout.fillWidth: true
-        OperationPathText {
-            Layout.fillWidth: true
-            text: DiskPaths.toNativeSeparators(root.folder)
-            font.family: Theme.userDataFontFamily
-            font.pixelSize: Theme.mainBodySize
-            color: Theme.text
-        }
-        Action {
-            id: chooseFolder
-            text: qsTrId("compare.folder")
-            onClicked: {
-                const path = root.controller.chooseComparisonBase(true, root.owner);
-                if (path) { root.folder = path; root.reset(); }
-            }
-        }
-    }
-    RowLayout {
-        Layout.fillWidth: true
-        spacing: Theme.mainFileActionGap
-        Field {
-            id: terms
-            objectName: "discoveryNeedle"
-            enabled: !root.pending
-            placeholderText: qsTrId("discover.needle")
-        }
-        Field {
-            id: metadata
-            objectName: "discoveryFilter"
-            enabled: !root.pending
-            placeholderText: qsTrId("discover.filter")
-        }
-        Action {
-            objectName: "runDiscovery"
-            primary: !root.inventory
-            enabled: root.pending || root.valid
-            text: root.pending ? qsTrId("common.cancel") : qsTrId("discover.run")
-            onClicked: root.pending ? root.controller.cancelDiscovery() : root.run("")
-        }
-    }
-    RowLayout {
-        visible: root.inventory
-        enabled: !root.pending
-        Layout.fillWidth: true
-        spacing: Theme.mainFileSelectionGap
-        Choice {
-            id: format
-            Layout.minimumWidth: Math.ceil(Theme.mainBodySize * 7)
-            objectName: "inventoryFormat"
-            model: ["CSV", "JSON", "TXT", "HTML"]
-        }
-        Option { id: hierarchy; text: qsTrId("discover.tree"); checked: true }
-        Option { id: origin; text: qsTrId("discover.source"); checked: true }
-        Option { id: sizeField; text: qsTrId("search.size"); checked: true }
-        Option { id: digest; text: "SHA-256" }
-        Action {
-            objectName: "saveInventory"
-            primary: true
-            enabled: root.valid
-            text: qsTrId("entryView.export")
-            onClicked: {
-                const path = root.controller.chooseInventory(format.currentText.toLowerCase(), root.owner);
-                if (path) root.run(path);
-            }
-        }
-    }
-    RowLayout {
-        Layout.fillWidth: true
-        visible: root.report.count !== undefined || root.pending || root.problem.length > 0
-        BusyIndicator {
-            visible: running
-            running: root.pending
-            Layout.preferredWidth: root.formHeight
-            Layout.preferredHeight: root.formHeight
-        }
-        Info {
-            color: root.problem ? Theme.menuDanger : root.report.truncated ? Theme.resultWarningInk : Theme.textSecondary
-            text: root.problem || (root.pending ? qsTrId("manage.checking")
-                : root.report.truncated ? qsTrId("recovery.truncated") + qsTrId("common.separator") + qsTrId("discover.limit")
-                : qsTrId("discover.summary").arg(root.report.scanned || 0).arg(root.report.count || 0))
-        }
-        Action {
-            visible: root.report.omitted > 0
-            text: root.issues ? qsTrId("editor.back") : qsTrId("discover.issues").arg(root.report.omitted || 0)
-            onClicked: root.issues = !root.issues
-        }
-        Action {
-            visible: !root.issues && !root.report.exported && list.currentIndex >= 0 && list.count > 0
-            text: qsTrId("search.locate")
-            onClicked: root.visit(root.results[list.currentIndex], false)
-        }
-    }
-    Rectangle {
-        Layout.fillWidth: true
+    Card {
+        objectName: "discoveryResultCard"
         Layout.fillHeight: true
         Layout.minimumHeight: 0
-        radius: Theme.operationFieldRadius
-        color: Theme.surface
-        border.color: Theme.border
         clip: true
         ColumnLayout {
-            anchors.centerIn: parent
-            width: Math.max(0, parent.width - 2 * Theme.mainPaneInset)
-            visible: !list.count && !root.problem
-            Info {
-                horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.Wrap
-                text: root.pending ? qsTrId("manage.checking") : root.saved ? qsTrId("discover.saved")
-                    : root.report.omitted > 0 ? qsTrId("discover.issues").arg(root.report.omitted)
-                    : root.report.count === 0 ? qsTrId("ui.4031b1da2311") : qsTrId("discover.hint")
-            }
-            OperationPathText {
+            anchors.fill: parent
+            anchors.margins: 1
+            spacing: 0
+            RowLayout {
                 Layout.fillWidth: true
-                horizontalAlignment: Text.AlignHCenter
-                visible: !!root.saved
-                text: DiskPaths.toNativeSeparators(root.saved)
-                font.family: Theme.userDataFontFamily
-                font.pixelSize: Theme.mainBodySize
-                color: Theme.text
+                Layout.leftMargin: root.inset
+                Layout.rightMargin: root.inset
+                Layout.topMargin: root.gap
+                Layout.bottomMargin: root.gap
+                spacing: root.gap
+                Glyph { asset: "view-list"; visible: !root.pending }
+                BusyIndicator {
+                    visible: running
+                    running: root.pending
+                    Layout.preferredWidth: Theme.mainViewIconSize
+                    Layout.preferredHeight: Theme.mainViewIconSize
+                }
+                Info {
+                    objectName: "discoverySummary"
+                    font.pixelSize: Theme.mainHeaderSize
+                    color: Theme.text
+                    font.weight: Font.Medium
+                    text: root.pending ? qsTrId("manage.checking")
+                        : root.saved ? qsTrId("discover.saved")
+                        : qsTrId("discover.summary").arg(root.report.scanned || 0).arg(root.report.count || 0)
+                }
+                Action {
+                    objectName: "discoveryIssues"
+                    visible: root.report.omitted > 0
+                    text: root.issues ? qsTrId("editor.back") : qsTrId("discover.issues").arg(root.report.omitted || 0)
+                    onClicked: {
+                        root.issues = !root.issues;
+                        list.currentIndex = root.results.length ? 0 : -1;
+                    }
+                }
+                Choice {
+                    id: order
+                    objectName: "discoveryOrder"
+                    Layout.fillWidth: false
+                    Layout.preferredWidth: Math.min(root.width * 0.4, Math.max(
+                        Theme.mainDiscoveryOrderMinimumWidth * Theme.fontScale,
+                        Math.ceil(widestOption) + leftPadding + rightPadding + root.gap))
+                    enabled: !root.pending && !root.issues
+                    model: [qsTrId("discover.asc"), qsTrId("discover.desc")]
+                    onActivated: if (root.report.count !== undefined) root.run("")
+                }
             }
-            Action {
-                Layout.alignment: Qt.AlignHCenter
-                visible: root.report.count === 0 && !root.saved
-                text: qsTrId("discover.clear")
-                onClicked: { terms.clear(); metadata.clear(); root.reset(); terms.forceActiveFocus(); }
+            Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.border }
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                Layout.minimumHeight: 0
+                color: Theme.surface
+                clip: true
+                radius: Theme.controlRadius
+                ColumnLayout {
+                    anchors.fill: parent
+                    anchors.margins: root.gap
+                    spacing: root.gap
+                    Info {
+                        visible: text.length > 0
+                        color: root.problem ? Theme.menuDanger : Theme.resultWarningInk
+                        text: root.problem || (root.report.truncated
+                            ? qsTrId("recovery.truncated") + qsTrId("common.separator") + qsTrId("discover.limit") : "")
+                        wrapMode: Text.Wrap
+                        font.pixelSize: Theme.mainHeaderSize
+                        elide: Text.ElideNone
+                    }
+                    ListView {
+                        id: list
+                        objectName: "discoveryResults"
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        Layout.minimumHeight: 0
+                        clip: true
+                        model: root.results
+                        spacing: Theme.mainUnits(4)
+                        ScrollBar.vertical: ScrollBar {}
+                        Keys.onReturnPressed: root.visit(root.results[currentIndex], true)
+                        Keys.onEnterPressed: root.visit(root.results[currentIndex], true)
+                        delegate: ResultRow { width: list.width }
+                        ColumnLayout {
+                            anchors.centerIn: parent
+                            width: Math.max(0, parent.width - 2 * root.inset)
+                            spacing: root.inset
+                            visible: !list.count && !root.problem && !root.pending
+                            Item {
+                                Layout.alignment: Qt.AlignHCenter
+                                implicitWidth: Theme.contentPreviewIconSize + root.inset
+                                implicitHeight: implicitWidth
+                                Glyph {
+                                    asset: root.saved ? "success-large" : "file-document-large"
+                                    width: Theme.contentPreviewIconSize
+                                    height: width
+                                    anchors.centerIn: parent
+                                }
+                                Rectangle {
+                                    visible: !root.saved
+                                    anchors.right: parent.right
+                                    anchors.bottom: parent.bottom
+                                    width: Theme.mainIconButtonSize
+                                    height: width
+                                    radius: width / 2
+                                    color: Theme.selection
+                                    border.color: Theme.surface
+                                    Glyph {
+                                        asset: "search"
+                                        anchors.centerIn: parent
+                                        width: Theme.mainViewIconSize
+                                        height: width
+                                    }
+                                }
+                            }
+                            Info {
+                                horizontalAlignment: Text.AlignHCenter
+                                font.pixelSize: Theme.mainTableSize
+                                color: Theme.textSecondary
+                                text: root.saved ? qsTrId("discover.saved")
+                                    : root.report.omitted > 0 ? qsTrId("discover.issues").arg(root.report.omitted)
+                                    : root.report.count === 0 ? qsTrId("ui.4031b1da2311") : qsTrId("discover.hint")
+                            }
+                            OperationPathText {
+                                Layout.fillWidth: true
+                                horizontalAlignment: Text.AlignHCenter
+                                visible: !!root.saved
+                                text: DiskPaths.toNativeSeparators(root.saved)
+                                font.family: Theme.userDataFontFamily
+                                font.pixelSize: Theme.mainHeaderSize
+                                color: Theme.text
+                            }
+                            Action {
+                                Layout.alignment: Qt.AlignHCenter
+                                visible: root.report.count === 0 && !root.saved
+                                text: qsTrId("discover.clear")
+                                onClicked: { terms.clear(); metadata.clear(); root.reset(); terms.forceActiveFocus(); }
+                            }
+                        }
+                    }
+                }
             }
         }
-        ListView {
-            id: list
-            objectName: "discoveryResults"
-            anchors.fill: parent
-            anchors.margins: Theme.mainFileActionGap
-            clip: true
-            model: root.results
-            ScrollBar.vertical: ScrollBar {}
-            Keys.onReturnPressed: root.visit(root.results[currentIndex], true)
-            delegate: ItemDelegate {
-                id: row
-                required property var modelData
-                required property int index
-                width: list.width
-                padding: Theme.mainFileActionGap
-                leftPadding: Theme.mainPaneInset
-                rightPadding: Theme.mainPaneInset
-                height: content.implicitHeight + topPadding + bottomPadding
-                hoverEnabled: true
-                Accessible.name: first.text + ", " + secondary.text
-                background: Rectangle {
-                    radius: Theme.operationControlRadius
-                    color: row.ListView.isCurrentItem ? Theme.selection : row.hovered ? Theme.controlHover : "transparent"
+    }
+    component Fragment: Text {
+        textFormat: Text.PlainText
+        font.family: Theme.userDataFontFamily
+        font.pixelSize: Theme.mainTableSize
+        color: Theme.text
+        elide: Text.ElideRight
+        maximumLineCount: 1
+    }
+    component ResultRow: Control {
+        id: row
+        required property var modelData
+        required property int index
+        readonly property bool current: ListView.isCurrentItem
+        readonly property var place: modelData.place
+        readonly property var hit: modelData.hit
+        readonly property string path: modelData.path || modelData.name || ""
+        readonly property int slash: path.lastIndexOf("/", path.length - 2)
+        readonly property string originPath: place ? DiskPaths.toNativeSeparators(place.source) : ""
+        readonly property string trail: place ? (place.layers || []).map(l => l.name)
+            .concat(slash < 0 ? [] : [path.slice(0, slash)]).join(" / ") : ""
+        function location(full) {
+            const source = full || !["current", "selection"].includes(root.scope)
+                ? originPath : originPath.split(/[\\/]/).pop();
+            return trail ? source + " / " + trail : source;
+        }
+        padding: root.inset
+        implicitHeight: content.implicitHeight + topPadding + bottomPadding
+        hoverEnabled: true
+        Accessible.role: Accessible.ListItem
+        Accessible.onPressAction: root.visit(modelData, true)
+        Accessible.name: first.text + ", " + secondary.text + (hit ? ", " + coordinate.text + ", " + hit.excerpt : "")
+        background: Rectangle {
+            radius: Theme.controlRadius
+            color: row.current ? Theme.selection : row.hovered ? Theme.controlHover : "transparent"
+            MouseArea {
+                anchors.fill: parent
+                onClicked: { list.currentIndex = row.index; list.forceActiveFocus(); }
+                onDoubleClicked: root.visit(row.modelData, true)
+            }
+        }
+        contentItem: ColumnLayout {
+            id: content
+            spacing: root.gap
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: root.gap
+                UiIcon {
+                    source: row.place ? AssetLibrary.fileIcon(row.path, !!row.modelData.directory, false)
+                        : "qrc:/xdzip/assets/" + (Theme.dark ? "dark/" : "light/") + "status-warning.png"
+                    Layout.preferredWidth: row.place ? Theme.mainFileIconSize : Theme.mainToolbarIconSize
+                    Layout.preferredHeight: Layout.preferredWidth
+                    Accessible.ignored: true
                 }
-                onClicked: { list.currentIndex = index; list.forceActiveFocus(); }
-                onDoubleClicked: root.visit(modelData, true)
-                contentItem: ColumnLayout {
-                    id: content
-                    spacing: Theme.mainUnits(2)
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    spacing: Theme.mainUnits(3)
                     Info {
                         id: first
+                        objectName: "discoveryFileName"
                         color: Theme.text
                         font.family: Theme.userDataFontFamily
-                        elide: Text.ElideMiddle
-                        text: row.modelData.path || row.modelData.name || ""
+                        font.pixelSize: Theme.mainTableSize
                         font.weight: Font.DemiBold
+                        elide: Text.ElideMiddle
+                        text: row.place ? row.path.slice(row.slash + 1) : row.path
                     }
                     Info {
                         id: secondary
-                        font.family: Theme.userDataFontFamily
+                        objectName: "discoverySource"
+                        font.family: row.place ? Theme.userDataFontFamily : Theme.uiFontFamily
+                        font.pixelSize: Theme.mainHeaderSize
                         elide: Text.ElideMiddle
                         text: {
-                            const p = row.modelData.place;
-                            if (p) return [DiskPaths.toNativeSeparators(p.source)].concat(p.layers.map(l => l.name)).join(" / ") + "    #" + row.modelData.id;
+                            if (row.place) return row.location(false);
                             switch (row.modelData.kind) {
                             case "password": return qsTrId("discover.password");
                             case "limit": return qsTrId("discover.limit");
@@ -354,12 +533,91 @@ ColumnLayout {
                             default: return qsTrId("discover.failed");
                             }
                         }
+                        HoverHandler { id: pathHover }
+                        CommandTooltip {
+                            requested: pathHover.hovered && !!row.place
+                            userData: true
+                            text: row.location(true) + "    #" + row.modelData.id
+                        }
                     }
+                }
+                ArchiveAction {
+                    objectName: "discoveryLocate"
+                    visible: !!row.place && row.current
+                    asset: "folder"
+                    text: qsTrId("search.locate")
+                    onClicked: root.visit(row.modelData, false)
+                }
+                Action {
+                    objectName: "discoveryOpen"
+                    visible: !!row.hit && row.current
+                    text: qsTrId("entry.open")
+                    onClicked: root.visit(row.modelData, true)
+                }
+            }
+            Rectangle {
+                objectName: "discoverySnippet"
+                visible: !!row.hit
+                Layout.fillWidth: true
+                implicitHeight: snippet.implicitHeight + 2 * Theme.mainFileActionGap
+                color: row.current ? Theme.surface : Theme.operationCard
+                radius: Theme.operationControlRadius
+                RowLayout {
+                    id: snippet
+                    anchors.fill: parent
+                    anchors.leftMargin: root.gap
+                    anchors.rightMargin: root.gap
+                    spacing: root.gap
                     Info {
-                        visible: !!row.modelData.hit
-                        color: Theme.accentInk
-                        font.family: Theme.userDataFontFamily
-                        text: row.modelData.hit ? row.modelData.hit.line + "    " + row.modelData.hit.excerpt : ""
+                        id: coordinate
+                        Layout.fillWidth: false
+                        Layout.maximumWidth: snippet.width * 0.38
+                        font.pixelSize: Theme.mainHeaderSize
+                        text: row.hit ? qsTrId("entryView.cursor").arg(row.hit.line).arg(row.hit.column + 1) : ""
+                    }
+                    Rectangle { implicitWidth: 1; implicitHeight: Theme.mainViewIconSize; color: Theme.border }
+                    Item {
+                        id: excerpt
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        implicitHeight: match.implicitHeight
+                        clip: true
+                        // The archive supplies literal user text. Preserve it without parsing markup.
+                        readonly property string value: row.hit ? row.hit.excerpt : ""
+                        readonly property int start: terms.length ? value.indexOf(terms.text) : -1
+                        readonly property int end: start < 0 ? 0 : start + terms.length
+                        Fragment {
+                            id: prefix
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: excerpt.value.slice(0, Math.max(0, excerpt.start))
+                            elide: Text.ElideLeft
+                            width: Math.min(implicitWidth, (excerpt.width - mark.width) / 2)
+                        }
+                        Rectangle {
+                            id: mark
+                            visible: excerpt.start >= 0
+                            x: prefix.width
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: visible ? Math.min(excerpt.width, match.implicitWidth + 2 * Theme.mainDiscoveryMatchInset) : 0
+                            height: match.implicitHeight + 2 * Theme.mainUnits(2)
+                            radius: Theme.mainDiscoveryMatchRadius
+                            color: row.current ? Theme.accent : Theme.selection
+                            Fragment {
+                                id: match
+                                anchors.verticalCenter: parent.verticalCenter
+                                objectName: "discoveryMatch"
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                width: Math.max(0, mark.width - 2 * Theme.mainDiscoveryMatchInset)
+                                text: excerpt.value.slice(Math.max(0, excerpt.start), excerpt.end)
+                                color: row.current ? Theme.accentText : Theme.accentInk
+                            }
+                        }
+                        Fragment {
+                            anchors.verticalCenter: parent.verticalCenter
+                            x: mark.x + mark.width
+                            width: Math.max(0, excerpt.width - x)
+                            text: excerpt.value.slice(excerpt.end)
+                        }
                     }
                 }
             }
