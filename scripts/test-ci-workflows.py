@@ -608,7 +608,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn("'^qt_task_components$'", commands)
         self.assertIn("'^(qt_task_components|qt_zip_browser)$'", commands)
         self.assertIn("$targets += 'xdzip-shell-tests'", commands)
-        self.assertIn("$suite += '|^qt_shell_actions(_tray_matrix)?$'", commands)
+        self.assertIn("$suite += '|^qt_shell_actions(_tray_matrix|_shortcut_layout)?$'", commands)
         self.assertIn('m3ExtractionWindowsAndRealOutput m3IntegrityFailurePreservesDestinationAndCancelEndsWaiting', commands)
         self.assertIn('scripts/check-m3-operation-windows.py --input $env:XDZIP_M3_VISUAL_AUDIT', commands)
         self.assertIn('ctest --test-dir build/desktop -R $suite --no-tests=error --output-on-failure', commands)

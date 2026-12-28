@@ -50,9 +50,12 @@ Item {
                 const list = findChild(review, "reviewFiles");
                 tryCompare(list, "count", 2);
                 tryVerify(() => !!list.itemAtIndex(1));
-                verify(waitForRendering(review));
                 verify(TestFixture.screenshotReady(review));
-                grabImage(review).save("creation-" + data.tag + ".png");
+                let saved = false;
+                verify(review.grabToImage(result => {
+                    saved = result.saveToFile("creation-" + data.tag + ".png");
+                }));
+                tryVerify(() => saved, 5000, "Creation preview screenshot was not saved");
                 const first = findChild(list.itemAtIndex(0), "reviewFileAction");
                 const last = findChild(list.itemAtIndex(1), "reviewFileAction");
                 const gap = last.mapToItem(review, 0, 0).y - first.mapToItem(review, 0, first.height).y;

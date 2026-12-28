@@ -623,12 +623,15 @@ if(BUILD_TESTING)
     add_dependencies(xdzip-shell-tests xdzip-browser)
     target_compile_definitions(xdzip-shell-tests PRIVATE XDZIP_SHELL_PRODUCT="$<TARGET_FILE:xdzip-browser>")
     set(shell_tray_matrix trayLossDoesNotReopenClosedResults)
+    set(shell_shortcut_layout shortcutLayout)
     add_test(NAME qt_shell_actions COMMAND Python3::Interpreter
         "${PROJECT_SOURCE_DIR}/scripts/run-shell-suite.py" "$<TARGET_FILE:xdzip-shell-tests>"
-        "${CMAKE_CURRENT_BINARY_DIR}/shell-actions-tests.log" "${shell_tray_matrix}")
+        "${CMAKE_CURRENT_BINARY_DIR}/shell-actions-tests.log" "${shell_tray_matrix}" "${shell_shortcut_layout}")
     add_test(NAME qt_shell_actions_tray_matrix COMMAND xdzip-shell-tests "${shell_tray_matrix}"
         -o "${CMAKE_CURRENT_BINARY_DIR}/shell-actions-tray-matrix-tests.log,txt" -o -,txt)
-    set_tests_properties(qt_shell_actions qt_shell_actions_tray_matrix PROPERTIES
+    add_test(NAME qt_shell_actions_shortcut_layout COMMAND xdzip-shell-tests "${shell_shortcut_layout}"
+        -o "${CMAKE_CURRENT_BINARY_DIR}/shell-actions-shortcut-layout-tests.log,txt" -o -,txt)
+    set_tests_properties(qt_shell_actions qt_shell_actions_tray_matrix qt_shell_actions_shortcut_layout PROPERTIES
         TIMEOUT 90 ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
 endif()
 
