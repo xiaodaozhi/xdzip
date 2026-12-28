@@ -185,7 +185,7 @@ def attest(system):
     platform_key = {'windows': 'win32', 'linux': 'linux', 'macos': 'darwin', 'macos-intel': 'darwin'}[system]
     cases = native.CASES + native.PLATFORM_CASES[platform_key]
     runs = report['browser_runs']
-    groups = native.browser_groups(cases, intel_macos=system == 'macos-intel')
+    groups = native.browser_groups(cases)
     if (report.get('status') != 'passed' or report.get('shell_status') != 'passed'
             or report.get('timed_out') is not False or report.get('cases') != cases
             or report.get('native_plugin') != {'win32': 'windows', 'linux': 'xcb', 'darwin': 'cocoa'}[platform_key]
@@ -196,7 +196,7 @@ def attest(system):
     shell_groups = report.get('shell_runs', [report['shell_run']])
     if (report['shell_run']['cases'] != native.SHELL_CASES
             or [run['cases'] for run in shell_groups] != [group for _, group in
-                native.shell_groups(native.SHELL_CASES, intel_macos=system == 'macos-intel')]):
+                native.shell_groups(native.SHELL_CASES)]):
         raise ValueError('Incomplete native shell groups')
     extra = [report['shell_run'], *shell_groups]
     if platform_key == 'darwin':

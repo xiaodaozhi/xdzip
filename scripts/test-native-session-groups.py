@@ -39,7 +39,7 @@ class NativeSessionGroupsTest(unittest.TestCase):
             report = json.loads((Path(directory) / 'fullscreen-diagnostic.json').read_text(encoding='utf-8'))
             self.assertEqual([result['exit_code'] for result in report['runs']], [0, 1])
 
-    def test_intel_groups_keep_every_case_and_independent_deadlines(self):
+    def test_browser_groups_keep_every_case_and_independent_deadlines(self):
         calls = []
 
         def run_cases(executable, cases, log, env, timeout):
@@ -48,12 +48,10 @@ class NativeSessionGroupsTest(unittest.TestCase):
             log.with_suffix('.console.log').write_text('console log\n', encoding='utf-8')
             return {'cases': cases, 'log': log.name, 'exit_code': 0, 'timed_out': False}
 
-        with tempfile.TemporaryDirectory() as directory, \
-             patch.object(sessions.sys, 'platform', 'darwin'), \
-             patch.object(sessions.platform, 'machine', return_value='x86_64'), \
-             patch.object(sessions, 'run_cases', side_effect=run_cases):
+        with tempfile.TemporaryDirectory() as directory, patch.object(sessions, 'run_cases', side_effect=run_cases):
             log = Path(directory) / 'native-sessions.log'
-            runs = sessions.browser_runs(Path('browser'), sessions.CASES, log, {})
+            runs = sessions.grouped_runs(Path('browser'), sessions.browser_groups(sessions.CASES),
+                                         log, {}, sessions.BROWSER_GROUP_TIMEOUT)
             self.assertEqual(len(runs), 11)
             selected = [case for group, _ in calls for case in group]
             self.assertEqual(list(dict.fromkeys(case.split(':', 1)[0] for case in selected)), sessions.CASES)
@@ -74,7 +72,7 @@ class NativeSessionGroupsTest(unittest.TestCase):
             self.assertEqual(log.read_text(encoding='utf-8').count('group log'), 11)
             self.assertEqual(log.with_suffix('.console.log').read_text(encoding='utf-8').count('console log'), 11)
 
-    def test_intel_shell_groups_keep_every_case_and_independent_deadlines(self):
+    def test_shell_groups_keep_every_case_and_independent_deadlines(self):
         calls = []
 
         def run_cases(executable, cases, log, env, timeout):
@@ -83,12 +81,10 @@ class NativeSessionGroupsTest(unittest.TestCase):
             log.with_suffix('.console.log').write_text('console log\n', encoding='utf-8')
             return {'cases': cases, 'log': log.name, 'exit_code': 0, 'timed_out': False}
 
-        with tempfile.TemporaryDirectory() as directory, \
-             patch.object(sessions.sys, 'platform', 'darwin'), \
-             patch.object(sessions.platform, 'machine', return_value='x86_64'), \
-             patch.object(sessions, 'run_cases', side_effect=run_cases):
+        with tempfile.TemporaryDirectory() as directory, patch.object(sessions, 'run_cases', side_effect=run_cases):
             log = Path(directory) / 'shell-native.log'
-            runs = sessions.shell_runs(Path('shell'), sessions.SHELL_CASES, log, {})
+            runs = sessions.grouped_runs(Path('shell'), sessions.shell_groups(sessions.SHELL_CASES),
+                                         log, {}, sessions.SHELL_GROUP_TIMEOUT)
             self.assertEqual(len(runs), 4)
             self.assertEqual(calls[0][0] + calls[3][0], [case for case in sessions.SHELL_CASES
                                                          if case != 'trayLossDoesNotReopenClosedResults'])
@@ -101,33 +97,37 @@ class NativeSessionGroupsTest(unittest.TestCase):
             self.assertEqual(log.read_text(encoding='utf-8').count('group log'), 4)
             self.assertEqual(log.with_suffix('.console.log').read_text(encoding='utf-8').count('console log'), 4)
 
-    def test_other_platforms_keep_single_shell_invocation(self):
-        for system, machine in (('win32', 'AMD64'), ('linux', 'x86_64'), ('darwin', 'arm64')):
-            with self.subTest(system=system), tempfile.TemporaryDirectory() as directory, \
-                 patch.object(sessions.sys, 'platform', system), \
-                 patch.object(sessions.platform, 'machine', return_value=machine), \
-                 patch.object(sessions, 'run_cases', return_value={'exit_code': 0}) as run:
-                result = sessions.shell_runs(Path('shell'), sessions.SHELL_CASES, Path(directory) / 'shell.log', {})
-                self.assertEqual(result, [{'exit_code': 0}])
-                self.assertEqual(run.call_count, 1)
-                self.assertEqual(run.call_args.args[1], sessions.SHELL_CASES)
-                self.assertEqual(run.call_args.args[4], 90)
+    def test_linux_outer_deadline_covers_the_sequential_groups(self):
+        with tempfile.TemporaryDirectory(dir=ROOT / 'build') as directory, \
+             patch.object(sessions.sys, 'platform', 'linux'), \
+             patch.object(sessions.sys, 'argv', ['native-sessions', '--tests', 'browser',
+                                                 '--shell-tests', 'shell', '--output', directory + '/result.json']), \
+             patch.object(sessions.subprocess, 'run') as run:
+            sessions.main()
+            self.assertIn('--inside-x11', run.call_args.args[0])
+            self.assertEqual(run.call_args.kwargs['timeout'], 11 * 150 + 4 * 90 + 60)
+            self.assertIn('linuxMainFrameOutline', sessions.browser_groups(
+                sessions.CASES + sessions.PLATFORM_CASES['linux'])[-1][1])
 
     def test_probe_rejects_skipped_or_missing_data_rows(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            browser = {'cases': sessions.CASES, 'log': 'browser.log', 'exit_code': 0,
-                       'timed_out': False, 'elapsed_ms': 1}
-            shell = {'cases': [], 'log': 'shell.log', 'exit_code': 0, 'timed_out': False, 'elapsed_ms': 1}
+            def result(name, cases):
+                return {'cases': cases, 'log': name + '.log', 'exit_code': 0, 'timed_out': False, 'elapsed_ms': 1}
+
+            browser = [result(name, cases) for name, cases in sessions.browser_groups(sessions.CASES)]
+            shell = [result(name, cases) for name, cases in sessions.shell_groups(sessions.SHELL_CASES)]
             cocoa = [{'cases': cases, 'log': name + '.log', 'exit_code': 0,
                       'timed_out': False, 'elapsed_ms': 1}
                      for name, cases in (('conflict', sessions.COCOA_CONFLICT_CASES),
                                          ('restore', sessions.COCOA_RESTORE_CASES),
                                          ('entry', sessions.COCOA_ENTRY_CASES))]
             rows = {
-                'browser.log': {
+                'directory.log': {
                     'directoryContextExpansionReasons': [f'{language}-{kind}' for language in ('zh-CN', 'en-US')
                                                           for kind in ('mouse', 'menu', 'shift-f10')],
+                },
+                'password-quit.log': {
                     'globalQuitReturnsToPasswordTaskThenCancelsAndJoinsEverySession': [
                         'ready-password', 'notify-send-before-password-present',
                         'post-after-password-present-control', 'other-session-notify-send-before-password-present',
@@ -145,10 +145,17 @@ class NativeSessionGroupsTest(unittest.TestCase):
                      if name in ('restore.log', 'entry.log') and row != 'destroy-during-retry' else '') +
                     f'PASS   : BrowserTest::{test}({row})\n'
                     for test, values in tests.items() for row in values), encoding='utf-8')
+            for runs, kind in ((browser, 'BrowserTest'), (shell, 'ShellTest')):
+                for group in runs:
+                    if ':' in group['cases'][0]:
+                        rows = [case.split(':', 1) for case in group['cases']]
+                        (root / group['log']).write_text(''.join(
+                            f'PASS   : {kind}::{case}({row})\n' for case, row in rows), encoding='utf-8')
             receipt = root / 'native-sessions.json'
             receipt.write_text(json.dumps({'status': 'passed', 'shell_status': 'passed',
-                                           'native_plugin': 'cocoa', 'timed_out': False,
-                                           'browser_runs': [browser], 'shell_run': shell, 'cocoa_runs': cocoa}),
+                                           'native_plugin': 'cocoa', 'architecture': 'arm64', 'timed_out': False,
+                                           'browser_runs': browser, 'shell_run': result('shell', sessions.SHELL_CASES),
+                                           'shell_runs': shell, 'cocoa_runs': cocoa}),
                                encoding='utf-8')
             self.assertTrue(probe.check(receipt, 'arm64'))
             restore = root / 'restore.log'

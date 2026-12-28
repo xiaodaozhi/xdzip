@@ -103,22 +103,24 @@ class SessionHandoffTests(unittest.TestCase):
                                                              'archive_sha256': 'a' * 64}))
         review = self.build / 'review'
         review.mkdir()
-        run = {'cases': native.CASES, 'exit_code': 0, 'timed_out': False}
-        shell = {'cases': native.SHELL_CASES, 'exit_code': 0, 'timed_out': False}
+        def run(cases): return {'cases': cases, 'exit_code': 0, 'timed_out': False}
+        browser = [run(cases) for _, cases in native.browser_groups(native.CASES)]
+        shell = [run(cases) for _, cases in native.shell_groups(native.SHELL_CASES)]
         report = {'status': 'passed', 'shell_status': 'passed', 'timed_out': False,
-                  'cases': native.CASES, 'native_plugin': 'windows', 'browser_runs': [run],
-                  'shell_cases': native.SHELL_CASES, 'shell_run': shell}
+                  'cases': native.CASES, 'native_plugin': 'windows', 'browser_runs': browser,
+                  'shell_cases': native.SHELL_CASES, 'shell_runs': shell, 'shell_run': run(native.SHELL_CASES)}
         output = review / 'native-sessions.json'
         output.write_text(json.dumps(report))
         handoff.attest('windows')
         receipt = json.loads((self.build / 'session-verified/receipt.json').read_text())
         self.assertEqual(receipt['package_sha256'], 'b' * 64)
         shutil.rmtree(self.build / 'session-verified')
-        report['browser_runs'][0]['cases'] = native.CASES[:-1]
+        original_cases = report['browser_runs'][0]['cases']
+        report['browser_runs'][0]['cases'] = original_cases[:-1]
         output.write_text(json.dumps(report))
         with self.assertRaisesRegex(ValueError, 'coverage'):
             handoff.attest('windows')
-        report['browser_runs'][0]['cases'] = native.CASES
+        report['browser_runs'][0]['cases'] = original_cases
         report['shell_run']['timed_out'] = True
         output.write_text(json.dumps(report))
         with self.assertRaisesRegex(ValueError, 'failed or timed out'):
@@ -138,8 +140,8 @@ class SessionHandoffTests(unittest.TestCase):
         review = self.build / 'review'
         review.mkdir()
         def run(cases): return {'cases': cases, 'exit_code': 0, 'timed_out': False}
-        browser = [run(cases) for _, cases in native.browser_groups(native.CASES, intel_macos=True)]
-        shell = [run(cases) for _, cases in native.shell_groups(native.SHELL_CASES, intel_macos=True)]
+        browser = [run(cases) for _, cases in native.browser_groups(native.CASES)]
+        shell = [run(cases) for _, cases in native.shell_groups(native.SHELL_CASES)]
         cocoa = [run(cases) for cases in (native.COCOA_CONFLICT_CASES, native.COCOA_RESTORE_CASES, native.COCOA_ENTRY_CASES)]
         report = {'status': 'passed', 'shell_status': 'passed', 'timed_out': False,
                   'cases': native.CASES, 'native_plugin': 'cocoa', 'browser_runs': browser,
