@@ -872,8 +872,48 @@ Window {
                 }
             }
             Divider {}
+            Rectangle {
+                objectName: "entryTextWarning"
+                visible: !root.document.imageView && warningMessage.text.length > 0
+                Layout.fillWidth: true
+                Layout.leftMargin: Theme.mainStatusbarHorizontalInset
+                Layout.rightMargin: Theme.mainStatusbarHorizontalInset
+                Layout.topMargin: Theme.entryViewerWarningGap
+                Layout.bottomMargin: Theme.entryViewerWarningGap
+                implicitHeight: warningContent.implicitHeight + 2 * Theme.entryViewerWarningInset
+                radius: Theme.operationResultCardRadius
+                color: Theme.resultWarningSurface
+
+                RowLayout {
+                    id: warningContent
+                    anchors.fill: parent
+                    anchors.margins: Theme.entryViewerWarningInset
+                    spacing: Theme.entryViewerWarningGap
+                    UiIcon {
+                        objectName: "entryTextWarningIcon"
+                        Layout.preferredWidth: Math.round(Theme.entryViewerWarningIconSize * Theme.fontScale)
+                        Layout.preferredHeight: Layout.preferredWidth
+                        Layout.alignment: Qt.AlignVCenter
+                        source: "qrc:/xdzip/assets/" + (Theme.dark ? "dark/" : "light/") + "status-warning.png"
+                        Accessible.ignored: true
+                    }
+                    Text {
+                        id: warningMessage
+                        objectName: "entryTextWarningMessage"
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        text: root.document.message
+                        textFormat: Text.PlainText
+                        wrapMode: Text.Wrap
+                        color: Theme.text
+                        font.pixelSize: Theme.mainToolbarSize
+                        Accessible.role: Accessible.AlertMessage
+                        Accessible.name: text
+                    }
+                }
+            }
             Text {
-                visible: text.length > 0
+                visible: root.document.imageView && text.length > 0
                 Layout.fillWidth: true
                 Layout.margins: Theme.mainStatusbarHorizontalInset
                 text: root.document.message

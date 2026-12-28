@@ -1177,13 +1177,6 @@ class BrowserTest : public BrowserRequestTests {
         QVERIFY(quick->textDocument()->toPlainText().contains("9345"));
         quick->textDocument()->undo();
         QCOMPARE(quick->textDocument()->toPlainText(), pretty);
-        doc->setOutputFormat(codecs.indexOf("windows-1252"));
-        QVERIFY(doc->canSave() && doc->save());
-        QVERIFY(doc->busy() && !doc->save());
-        QTRY_VERIFY(!doc->busy());
-        QCOMPARE(doc->message(), qtTrId("editor.loss"));
-        QVERIFY(doc->dirty() && doc->hexPage(0).contains("D6 D0 CE C4"));
-        doc->setOutputFormat(codecs.indexOf("UTF-8 BOM"));
         const auto capture = [&](const QString &name) {
             const auto audit = qEnvironmentVariable("XDZIP_EDITOR_AUDIT");
             if (audit.isEmpty())
@@ -1192,6 +1185,25 @@ class BrowserTest : public BrowserRequestTests {
             QTest::qWait(150);
             QVERIFY(visual_audit::save(viewer, audit, name));
         };
+        auto *warning = findVisual(viewer->contentItem(), "entryTextWarning");
+        auto *warningIcon = findVisual(viewer->contentItem(), "entryTextWarningIcon");
+        auto *warningMessage = findVisual(viewer->contentItem(), "entryTextWarningMessage");
+        QVERIFY(warning && warningIcon && warningMessage);
+        QVERIFY(!warning->isVisible());
+        doc->setOutputFormat(codecs.indexOf("windows-1252"));
+        QVERIFY(doc->canSave() && doc->save());
+        QVERIFY(doc->busy() && !doc->save());
+        QTRY_VERIFY(!doc->busy());
+        QCOMPARE(doc->message(), qtTrId("editor.loss"));
+        QVERIFY(doc->dirty() && doc->hexPage(0).contains("D6 D0 CE C4"));
+        QTRY_VERIFY(warning->isVisible() && warningIcon->isVisible() &&
+                    warningMessage->isVisible());
+        QCOMPARE(warningMessage->property("text").toString(), doc->message());
+        QVERIFY(warning->property("radius").toReal() > 0);
+        QTRY_VERIFY(warningMessage->height() >= warningMessage->property("contentHeight").toReal());
+        capture("text-editor-encoding-warning");
+        doc->setOutputFormat(codecs.indexOf("UTF-8 BOM"));
+        QTRY_VERIFY(!warning->isVisible());
         capture("text-editor");
         QVERIFY(!viewer->findChild<QObject *>("editorCompare"));
         auto *more = findVisual(viewer->contentItem(), "entryMore");
