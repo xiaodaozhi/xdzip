@@ -608,7 +608,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn("'^qt_task_components$'", commands)
         self.assertIn("'^(qt_task_components|qt_zip_browser)$'", commands)
         self.assertIn("$targets += 'xdzip-shell-tests'", commands)
-        self.assertIn("$suite += '|^qt_shell_actions(_tray_matrix|_shortcut_layout)?$'", commands)
+        self.assertIn("$suite += '|^qt_shell_actions(_[a-z_]+)?$'", commands)
         self.assertIn('m3ExtractionWindowsAndRealOutput m3IntegrityFailurePreservesDestinationAndCancelEndsWaiting', commands)
         self.assertIn('scripts/check-m3-operation-windows.py --input $env:XDZIP_M3_VISUAL_AUDIT', commands)
         self.assertIn('ctest --test-dir build/desktop -R $suite --no-tests=error --output-on-failure', commands)
@@ -631,6 +631,28 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(self.evidence.JOBS['qt'], ['qt-plan', 'native-qt'])
         self.assertIn('browser_evidence', (ROOT / 'scripts/ci-evidence.py').read_text(encoding='utf-8'))
         self.assertNotIn('prepare-private-test.py', source)
+
+    def test_release_shell_groups_cover_each_case_and_keep_the_deadline(self):
+        shell = import_script('shell_suite', 'run-shell-suite.py')
+        functions = ['first', shell.OPERATIONS_START, 'second', shell.SHORTCUT,
+                     shell.RECOVERY_START, shell.TRAY, 'newCase']
+        tags = [f'ShellTest {shell.TRAY} {tag}' for tag in shell.TRAY_TAGS]
+        with mock.patch.object(shell, 'discover', side_effect=lambda _, switch:
+                               [f'{name}()' for name in functions] if switch == '-functions' else tags):
+            groups = {name: shell.select_cases('shell-tests', name) for name in shell.GROUPS}
+            self.assertEqual(groups['main'] + groups['operations'] + groups['recovery'] + groups['shortcut'],
+                             [name for name in functions if name != shell.TRAY and name != shell.SHORTCUT]
+                             + [shell.SHORTCUT])
+            self.assertEqual(len(groups['tray-visible']), 16)
+            self.assertEqual(len(groups['tray-hidden']), 16)
+            self.assertEqual(groups['tray-visible'] + groups['tray-hidden'],
+                             [f'{shell.TRAY}:{tag}' for tag in shell.TRAY_TAGS])
+            tags.pop()
+            with self.assertRaisesRegex(ValueError, 'complete row inventory'):
+                shell.select_cases('shell-tests', 'tray-hidden')
+        cmake = (ROOT / 'apps/desktop/CMakeLists.txt').read_text(encoding='utf-8')
+        self.assertIn(f"foreach(group IN ITEMS {' '.join(shell.GROUPS)})", cmake)
+        self.assertIn('LABELS qt_shell_actions TIMEOUT 90', cmake)
 
     def test_macos_attribution_links_run_on_native_macos(self):
         steps = self.workflows['qt-components.yml']['jobs']['native-qt']['steps']
