@@ -18,29 +18,29 @@ def check(path, architecture):
     receipt = json.loads(path.read_text(encoding='utf-8'))
     if receipt.get('status') != 'passed' or receipt.get('shell_status') != 'passed':
         raise ValueError('Native session or shell checks failed')
-    if receipt.get('native_plugin') != 'cocoa' or receipt.get('timed_out'):
+    if (receipt.get('native_plugin') != 'cocoa' or receipt.get('timed_out')
+            or receipt.get('architecture') != architecture):
         raise ValueError('Expected completed native Cocoa checks')
     browser = receipt['browser_runs']
-    groups = native.browser_groups(native.CASES, intel_macos=architecture == 'x86_64')
+    groups = native.browser_groups(native.CASES)
     if [run['cases'] for run in browser] != [group for _, group in groups]:
         raise ValueError('Native session groups do not cover the complete case list')
     shell_runs = receipt.get('shell_runs', [receipt['shell_run']])
-    if architecture == 'x86_64':
-        for run in browser:
-            if not run['cases'][0].startswith('closingWindowClearsTabsBeforeTrayRestore:'):
-                continue
-            log = (path.parent / run['log']).read_text(encoding='utf-8')
-            rows = re.findall(r'^PASS\s+: BrowserTest::closingWindowClearsTabsBeforeTrayRestore\(([^)]+)\)', log, re.M)
-            if rows != [case.split(':', 1)[1] for case in run['cases']]:
-                raise ValueError('Incomplete native tray-close data rows')
-        shell_groups = native.shell_groups(native.SHELL_CASES, intel_macos=True)
-        if [run['cases'] for run in shell_runs] != [group for _, group in shell_groups]:
-            raise ValueError('Native shell groups do not cover the complete case list')
-        for run in shell_runs[1:-1]:
-            log = (path.parent / run['log']).read_text(encoding='utf-8')
-            rows = re.findall(r'^PASS\s+: ShellTest::trayLossDoesNotReopenClosedResults\(([^)]+)\)', log, re.M)
-            if rows != [case.split(':', 1)[1] for case in run['cases']]:
-                raise ValueError('Incomplete native tray matrix data rows')
+    for run in browser:
+        if not run['cases'][0].startswith('closingWindowClearsTabsBeforeTrayRestore:'):
+            continue
+        log = (path.parent / run['log']).read_text(encoding='utf-8')
+        rows = re.findall(r'^PASS\s+: BrowserTest::closingWindowClearsTabsBeforeTrayRestore\(([^)]+)\)', log, re.M)
+        if rows != [case.split(':', 1)[1] for case in run['cases']]:
+            raise ValueError('Incomplete native tray-close data rows')
+    shell_groups = native.shell_groups(native.SHELL_CASES)
+    if [run['cases'] for run in shell_runs] != [group for _, group in shell_groups]:
+        raise ValueError('Native shell groups do not cover the complete case list')
+    for run in shell_runs[1:-1]:
+        log = (path.parent / run['log']).read_text(encoding='utf-8')
+        rows = re.findall(r'^PASS\s+: ShellTest::trayLossDoesNotReopenClosedResults\(([^)]+)\)', log, re.M)
+        if rows != [case.split(':', 1)[1] for case in run['cases']]:
+            raise ValueError('Incomplete native tray matrix data rows')
     runs = browser + [receipt['shell_run']] + shell_runs + receipt['cocoa_runs']
     if any(run['exit_code'] != 0 or run['timed_out'] for run in runs):
         raise ValueError('A native group failed or timed out')

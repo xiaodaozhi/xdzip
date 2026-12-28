@@ -38,6 +38,8 @@ COCOA_CONFLICT_CASES = ['moveConflictsUseFileActionsAndAccessibleApplyAll', 'nat
                         'nativeTransitionObserverFollowsSurfaceRecreation']
 COCOA_RESTORE_CASES = ['cocoaMinimizeDuringFullscreenRestore']
 COCOA_ENTRY_CASES = ['cocoaMinimizeAtFullscreenEntry']
+BROWSER_GROUP_TIMEOUT = 150
+SHELL_GROUP_TIMEOUT = 90
 
 
 def sanitized(text):
@@ -66,9 +68,7 @@ def run_cases(executable, cases, log, env, timeout):
             'elapsed_ms': round((time.monotonic()-start)*1000)}
 
 
-def browser_groups(cases, *, intel_macos):
-    if not intel_macos:
-        return [('browser', cases)]
+def browser_groups(cases):
     # The native tray-close matrix opens up to 32 sessions in a data row.
     # Give it and the other lifecycle scenarios separate deadlines.
     sessions = cases.index('globalSettingsKeepDraftAndAboutCallerAcrossWindows')
@@ -93,12 +93,8 @@ def browser_groups(cases, *, intel_macos):
             ('directory', cases[directory:])]
 
 
-def browser_runs(executable, cases, log, env):
-    intel_macos = sys.platform == 'darwin' and platform.machine() == 'x86_64'
-    groups = browser_groups(cases, intel_macos=intel_macos)
-    if not intel_macos:
-        return [run_cases(executable, groups[0][1], log, env, 150)]
-    runs = [run_cases(executable, group, log.with_name(f'{log.stem}-{name}.log'), env, 150)
+def grouped_runs(executable, groups, log, env, timeout):
+    runs = [run_cases(executable, group, log.with_name(f'{log.stem}-{name}.log'), env, timeout)
             for name, group in groups]
     for suffix in ('.log', '.console.log'):
         combined = '\n'.join(log.with_name(run['log']).with_suffix(suffix).read_text(encoding='utf-8') for run in runs)
@@ -106,10 +102,7 @@ def browser_runs(executable, cases, log, env):
     return runs
 
 
-
-def shell_groups(cases, *, intel_macos):
-    if not intel_macos:
-        return [('shell', cases)]
+def shell_groups(cases):
     matrix_name = 'trayLossDoesNotReopenClosedResults'
     matrix = cases.index(matrix_name)
     # Keep each native window state and all trigger/active combinations.
@@ -118,19 +111,6 @@ def shell_groups(cases, *, intel_macos):
              for active in (0, 1)] for states in ((0, 1), (2, 3))]
     return [('main', cases[:matrix]), ('tray-no-main-visible', rows[0]),
             ('tray-minimized-hidden', rows[1]), ('recovery', cases[matrix + 1:])]
-
-
-def shell_runs(executable, cases, log, env):
-    intel_macos = sys.platform == 'darwin' and platform.machine() == 'x86_64'
-    groups = shell_groups(cases, intel_macos=intel_macos)
-    if not intel_macos:
-        return [run_cases(executable, groups[0][1], log, env, 90)]
-    runs = [run_cases(executable, group, log.with_name(f'{log.stem}-{name}.log'), env, 90)
-            for name, group in groups]
-    for suffix in ('.log', '.console.log'):
-        combined = '\n'.join(log.with_name(run['log']).with_suffix(suffix).read_text(encoding='utf-8') for run in runs)
-        log.with_suffix(suffix).write_text(combined, encoding='utf-8')
-    return runs
 
 
 def main():
@@ -150,20 +130,24 @@ def main():
     log = output.with_suffix('.log')
     env = dict(os.environ)
     env['QT_QPA_PLATFORM'] = {'win32': 'windows', 'darwin': 'cocoa', 'linux': 'xcb'}[sys.platform]
+    cases = CASES + PLATFORM_CASES[sys.platform]
+    browser = browser_groups(cases)
+    shell = shell_groups(SHELL_CASES) if args.shell_tests else []
     if sys.platform == 'linux' and not args.inside_x11:
+        # The wrapper must leave each sequential group its own deadline and allow WM startup.
+        timeout = len(browser) * BROWSER_GROUP_TIMEOUT + len(shell) * SHELL_GROUP_TIMEOUT + 60
         subprocess.run(['xvfb-run', '-a', sys.executable, str(Path(__file__).resolve()),
                         '--tests', str(args.tests.resolve()), '--output', str(output), '--inside-x11',
                         *(['--shell-tests', str(args.shell_tests.resolve())] if args.shell_tests else [])],
-                       env=env, check=True, timeout=180)
+                       env=env, check=True, timeout=timeout)
         return
     window_manager = None
     try:
         if sys.platform == 'linux':
             window_manager = OpenboxSession(env, output.parent).start()
-        cases = CASES + PLATFORM_CASES[sys.platform]
-        runs = browser_runs(args.tests, cases, log, env)
+        runs = grouped_runs(args.tests, browser, log, env, BROWSER_GROUP_TIMEOUT)
         failed = any(run['exit_code'] for run in runs)
-        report = dict(platform=sys.platform,
+        report = dict(platform=sys.platform, architecture=platform.machine(),
                       native_plugin=env['QT_QPA_PLATFORM'], window_manager='Openbox' if window_manager else 'system',
                       window_manager_ready_ms=window_manager.ready_ms if window_manager else None,
                       cases=cases, browser_runs=runs, timed_out=any(run['timed_out'] for run in runs),
@@ -171,8 +155,8 @@ def main():
         if args.shell_tests and not failed:
             shell_log = output.with_name('shell-native.log')
             shell_env = dict(env, XDZIP_SHELL_CAPTURE_DIR=str(output.parent/'shell-native-scenes'))
-            shell_results = shell_runs(args.shell_tests, SHELL_CASES, shell_log, shell_env)
-            shell_result = shell_results[0] if len(shell_results) == 1 else {
+            shell_results = grouped_runs(args.shell_tests, shell, shell_log, shell_env, SHELL_GROUP_TIMEOUT)
+            shell_result = {
                 'cases': SHELL_CASES, 'log': shell_log.name,
                 'exit_code': next((run['exit_code'] for run in shell_results if run['exit_code']), 0),
                 'timed_out': any(run['timed_out'] for run in shell_results),
