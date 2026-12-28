@@ -159,6 +159,27 @@ ApplicationSessions::Session *ApplicationSessions::add(QQuickWindow *window, QOb
         refresh();
         schedulePendingOpens();
     });
+    connect(
+        session->controller, &BrowserController::closeExtractedSource, this,
+        [this, id = session->id](const QString &source) {
+            if (source.isEmpty() || m_quitting || m_quitDecisionPending || m_afterEntryClose)
+                return;
+            for (const auto &tab : m_sessions) {
+                if (tab->id != id || tab->closed || tab->retiring || tab->operationOnly)
+                    continue;
+                const auto *reader = tab->controller.data();
+                if (!reader || reader->sessionId() != source || reader->busy() ||
+                    reader->activeTaskCount() || reader->taskStarting() ||
+                    archiveMutationPending(tab.get()))
+                    return;
+                for (const auto *doc : reader->entryDocuments())
+                    if (doc->dirty() || doc->busy())
+                        return;
+                closeSession(id);
+                return;
+            }
+        },
+        Qt::QueuedConnection);
     connect(session->controller, &BrowserController::tasksChanged, this, [this] {
         refresh();
         checkQuit();
@@ -1374,9 +1395,9 @@ bool ApplicationSessions::shellAction(const QJsonObject &value) {
         m_shellRequests.erase(m_shellRequests.begin());
     m_shellRequests.insert(request.id, bytes);
     // Connections and task ownership exist before any operation can submit.
-    if (request.action == "choose")
+    batch->begin(request, m_settings->shellMenu(), m_settings->shellItems());
+    if (batch->choosing())
         QMetaObject::invokeMethod(page, "begin");
-    batch->begin(request);
     return true;
 }
 void ApplicationSessions::shellAvailabilityChanged() {

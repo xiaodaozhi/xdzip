@@ -6,6 +6,8 @@ Exclude extensions, replace existing files only or add missing files only. Remov
 
 ## Implementation and boundaries
 
+Desktop preview and extraction share extension rules. Include-only mode requires at least one valid extension and omits unmatched files and empty directories. Switching presets clears approval for high compression ratios. Submission checks the destination identity again. Smart folders cannot be combined with custom output rules.
+
 `xdzip-extract-plan` depends only on domain and metadata interfaces, without Qt, format parsers, or additional third-party dependencies. Input is a session snapshot, a set of physical EntryIds, and cancellation; output is only a bounded report, not paths usable for writing or a “safety approved” flag. `xdzip-runtime` holds the snapshot; Qt calls it through the worker-thread bridge.
 
 With no selection, preview the entire archive. You can also select files and folders, including implicit folders. The expanded scope is limited to 100,000 records.

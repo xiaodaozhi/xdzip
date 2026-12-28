@@ -10,6 +10,8 @@ Schließen Sie Endungen aus, ersetzen Sie nur vorhandene Dateien oder fügen Sie
 
 ## Implementierung und Grenzen
 
+Vorschau und Entpacken verwenden dieselben Endungsregeln. Die Auswahl erfordert mindestens eine gültige Endung und lässt andere Dateien sowie leere Ordner aus. Beim Vorgabenwechsel verfällt die Freigabe für hohe Kompressionsraten. Das Ziel wird beim Start erneut geprüft. Intelligente Ordner unterstützen keine eigenen Regeln.
+
 `xdzip-extract-plan` hängt nur von Domänen- und Metadatenschnittstellen ab, ohne Qt, Formatparser oder zusätzliche Drittanbieterabhängigkeiten. Eingabe sind ein Session-Snapshot, eine Menge physischer EntryIds und Abbruch; Ausgabe ist nur ein begrenzter Bericht, keine zum Schreiben nutzbaren Pfade oder ein Sicherheitsfreigabe-Flag. `xdzip-runtime` hält den Snapshot; Qt ruft es über die Worker-Thread-Brücke auf.
 
 Ohne Auswahl gilt die Vorschau für das ganze Archiv. Sie können auch Dateien und implizite Ordner auswählen. Nach dem Erweitern gilt eine Grenze von 100.000 Einträgen.

@@ -112,6 +112,7 @@ bool ShellIntegration::apply(bool value) {
                               QString::fromStdWString(context.settingsKey),
                           QSettings::NativeFormat);
         writeWindowsMenuPreferences(options, value, m_settings->activeLanguage());
+        options.setValue("Menu", m_settings->shellMenu());
         options.sync();
         return options.status() == QSettings::NoError;
     }
@@ -168,6 +169,7 @@ bool ShellIntegration::apply(bool value) {
     classes.sync();
     QSettings options("HKEY_CURRENT_USER\\Software\\xdzip\\Shell", QSettings::NativeFormat);
     writeWindowsMenuPreferences(options, value, m_settings->activeLanguage());
+    options.setValue("Menu", m_settings->shellMenu());
     options.sync();
     const bool applied =
         classes.status() == QSettings::NoError && options.status() == QSettings::NoError;
@@ -177,7 +179,7 @@ bool ShellIntegration::apply(bool value) {
 #elif defined(Q_OS_MACOS)
     if (!updateMacShellService(value))
         return false;
-    if (updateMacFinderIntegration(value, m_settings->activeLanguage()))
+    if (updateMacFinderIntegration(value, m_settings->activeLanguage(), m_settings->shellMenu()))
         return true;
     updateMacShellService(enabled());
     return false;

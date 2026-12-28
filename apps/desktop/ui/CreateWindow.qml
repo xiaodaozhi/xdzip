@@ -168,6 +168,15 @@ OperationWindow {
             ? source.slice(0, source.lastIndexOf(".")) : source;
         fileName.text = stem + (naming.currentIndex === 2 ? "-" + Qt.formatDate(new Date(), "yyyy-MM-dd") : "") + formatExtension;
     }
+    function applyNamedPreset(name: string) {
+        const index = presets.findIndex(p => p.label === name);
+        if (index < 0) {
+            presetError = qsTrId("shortcut.unavailable");
+            return;
+        }
+        presetChoice.currentIndex = index + 1;
+        applyPreset(index + 1);
+    }
     function applyPreset(index: int) {
         const p = presets[index - 1];
         presetError = "";

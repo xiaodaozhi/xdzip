@@ -4,6 +4,8 @@
 
 [English](../../engineering/shell-actions.md) | [简体中文](../../zh-CN/engineering/shell-actions.md) | 繁體中文 | [日本語](../../ja-JP/engineering/shell-actions.md) | [한국어](../../ko-KR/engineering/shell-actions.md) | [Français](../../fr-FR/engineering/shell-actions.md) | [Deutsch](../../de-DE/engineering/shell-actions.md) | [Español](../../es-ES/engineering/shell-actions.md) | [Português (Brasil)](../../pt-BR/engineering/shell-actions.md) | [Русский](../../ru-RU/engineering/shell-actions.md)
 
+在設定的一般頁面選擇右鍵選單項目，可顯示、隱藏、排序或還原預設值。編號表示順序，系統可能調整順序。選取壓縮或解壓縮預設後，請確認目的地與規則。選單設定僅附帶預設名稱與識別碼，執行時依識別碼讀取目前規則。捷徑失效時會提示重新選擇。
+
 系統入口將選擇和動作交給同一登入會話中的桌面程序。Windows 11 的普通安裝版擴充套件位於“顯示更多選項”，其 COM 類同時提供 `IContextMenu` 和 `IExplorerCommand`。商店與側載 MSIX 構建分別登記不同的選單處理程式，詳見下文。Ubuntu 24.04 的 Files 使用 Nautilus 4.0 擴充套件。macOS 提供 Finder Sync 子選單、“服務”命令及獨立操作面板。
 
 各平臺實際驗證情況與剩餘項見 [#270](https://github.com/xiaodaozhi/xdzip/issues/270)。原始碼能力不追溯加入既有釋出附件。
@@ -16,7 +18,7 @@ Finder Sync 的零付費實現與本機驗證見 [#273](https://github.com/xiaod
 
 `Contents/PlugIns/xdzip-finder-sync.appex` 是不連結 Qt、Rust 或格式庫的原生擴充套件。選單覆蓋全部本地 Finder 目錄，觀察根為 `/`，僅處理 Finder 提供的選擇，不遍歷目錄，不新增工具欄、徽標或同步任務。空選擇、非本地 URL 或超過 128 項時不生成選單。原生選單使用系統尺寸，獨立操作繼續使用共享正常密度視窗。
 
-擴充套件只讀獨立 JSON 配置，位於使用者 Application Support 下的 `xdzip/finder-sync.json`，包含目前應用位置、開關、語言、登記修訂與本機隨機交接令牌。檔案限 8 KiB、目前使用者所有、0600 普通檔案，寫入使用原子替換，拒絕連結和外來配置。它不是 CFPreferences 檔案。沙箱僅增加該精確檔案的只讀臨時例外，不共享整個使用者目錄、不使用 App Groups 或網路監聽。路徑 entitlement 必須以 `/` 起始，見 [Apple 臨時例外規範](https://developer.apple.com/library/archive/documentation/Miscellaneous/Reference/EntitlementKeyReference/Chapters/AppSandboxTemporaryExceptionEntitlements.html)。
+擴充套件只讀獨立 JSON 配置，位於使用者 Application Support 下的 `xdzip/finder-sync.json`，包含目前應用位置、開關、語言、登記修訂與本機隨機交接令牌。檔案限 32 KiB、目前使用者所有、0600 普通檔案，寫入使用原子替換，拒絕連結和外來配置。它不是 CFPreferences 檔案。沙箱僅增加該精確檔案的只讀臨時例外，不共享整個使用者目錄、不使用 App Groups 或網路監聽。路徑 entitlement 必須以 `/` 起始，見 [Apple 臨時例外規範](https://developer.apple.com/library/archive/documentation/Miscellaneous/Reference/EntitlementKeyReference/Chapters/AppSandboxTemporaryExceptionEntitlements.html)。
 
 Finder 不保留選單項的 `representedObject`，因此擴充套件透過單調遞增 tag 保留一個有界選擇快照，舊選單 tag 失效後不能對應新選擇。擴充套件透過顯式 `NSWorkspace` 目標向 `Contents/Helpers/xdzip-shell-relay.app` 傳送 `xdzip-shell://v1/` 的 base64url JSON 事件，不能依賴沙箱呼叫者的啟動引數。relay 為不連結 Qt 的獨立原生應用，先校驗目前使用者私有配置中的隨機令牌，再驗證 URL、UUID、動作、路徑與 JSON 邊界，保持 UUID，呼叫現有私有請求檔案與單例項入口；接納失敗顯示原生錯誤。令牌不進入請求檔案、桌面協議或產品日誌，外部構造的無令牌或錯誤令牌 URL 不執行檔案操作。URL 僅用於本機交接。
 

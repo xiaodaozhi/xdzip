@@ -36,12 +36,15 @@ QVariantList ShellBatchController::actions() const {
         paths.push_back(xdzip_shell::fs::u8path(path.toStdString()));
     const auto language = QCoreApplication::instance()->property("xdzipUiLanguage").toString();
     for (const auto &entry :
-         xdzip_shell::menu(paths, language.toStdString(), m_request.archiveCandidates))
+         xdzip_shell::menu(paths, language.toStdString(), m_request.archiveCandidates,
+                           m_unavailable ? std::string{} : m_menuConfig.toStdString()))
         result.append(QVariantMap{{"action", QString::fromStdString(entry.action)},
                                   {"label", QString::fromStdString(entry.label)}});
     return result;
 }
 QString ShellBatchController::summary() const {
+    if (m_unavailable && choosing())
+        return qtTrId("shortcut.unavailable");
     int succeeded = 0, failed = 0, omitted = 0;
     for (const auto &item : m_results) {
         const auto state = item.toMap().value("status").toString();
@@ -53,10 +56,15 @@ QString ShellBatchController::summary() const {
            : choosing() ? qtTrId("shell.selection").arg(archiveCount())
                         : qtTrId("shell.processing").arg(m_index + 1).arg(m_jobs.size());
 }
-void ShellBatchController::begin(const ShellActionRequest &request) {
+void ShellBatchController::begin(const ShellActionRequest &request, const QString &config,
+                                 const QVariantList &items) {
     m_request = request;
+    m_menuConfig = config;
+    m_menuItems = items;
     if (request.action != "choose")
         choose(request.action);
+    if (choosing() && (request.action != "choose" || actions().isEmpty()))
+        m_unavailable = true;
     emit changed();
 }
 void ShellBatchController::choose(const QString &action) {
@@ -66,7 +74,26 @@ void ShellBatchController::choose(const QString &action) {
     if (std::none_of(available.begin(), available.end(),
                      [&](const QVariant &v) { return v.toMap().value("action") == action; }))
         return;
-    m_request.action = action;
+    if (xdzip_shell::presetAction(action.toStdString())) {
+        for (const auto &item : m_menuItems) {
+            const auto row = item.toMap();
+            if (row.value("action") == action && row.value("shown").toBool()) {
+                m_presetName = row.value("preset").toString();
+                break;
+            }
+        }
+        if (m_presetName.isEmpty()) {
+            m_unavailable = true;
+            emit changed();
+            return;
+        }
+        m_request.action = action.startsWith("xp-") ? "extract-to" : "create";
+    } else {
+        m_request.action = action;
+    }
+    startAction(m_request.action);
+}
+void ShellBatchController::startAction(const QString &action) {
     const bool creating = action == "zip" || action == "7z" || action == "create";
     if (creating) {
         m_jobs.append(m_request.paths);
@@ -104,7 +131,7 @@ void ShellBatchController::configuringCreation() {
 }
 void ShellBatchController::configureExtraction(const QString &target, int layout, int conflict,
                                                bool highRatio, bool openAfter,
-                                               const QString &identity) {
+                                               const QString &identity, const QVariantMap &rules) {
     if (m_stage != Configuring || layout < 0 || layout > 2)
         return;
     m_target = target;
@@ -113,6 +140,9 @@ void ShellBatchController::configureExtraction(const QString &target, int layout
     m_conflict = conflict;
     m_highRatio = highRatio;
     m_openAfter = openAfter;
+    m_rules = rules;
+    m_rules.remove("preview");
+    m_rules.remove("closeTab");
     m_chooseTarget = false;
     m_stage = Target;
     m_reader.checkTarget(target, m_targetIdentity);
@@ -146,6 +176,8 @@ void ShellBatchController::retryFailed(const QString &target) {
     m_index = 0;
     m_cancelled = false;
     m_groups.clear();
+    m_completedOutput.clear();
+    m_incomplete = false;
     m_results.clear();
     m_jobs = std::move(jobs);
     next();
@@ -157,6 +189,9 @@ void ShellBatchController::next() {
             ++m_index;
         }
         m_stage = Finished;
+        if (!m_cancelled && !m_incomplete && !creating() && !m_completedOutput.isEmpty())
+            m_reader.finishExtraction(m_completedOutput,
+                                      BrowserController::completionActions(m_openAfter, m_rules));
         emit changed();
         emit showSummary();
         return;
@@ -188,6 +223,18 @@ void ShellBatchController::accepted(const QString &id) {
 void ShellBatchController::record(const QString &status, const QString &error,
                                   const QString &target, bool cleanupWarning, bool outcomeUncertain,
                                   const QVariantMap &resultTask) {
+    // Defer all success actions until every distinct source has completed.
+    if (!creating() && status != "duplicate") {
+        if (!BrowserController::completedOutput(resultTask))
+            m_incomplete = true;
+        else if (m_completedOutput.isEmpty())
+            m_completedOutput = resultTask;
+        else {
+            m_completedOutput.remove("details");
+            if (!m_target.isEmpty())
+                m_completedOutput.insert("target", m_target);
+        }
+    }
     const auto destination =
         target.isEmpty()
             ? (m_target.isEmpty() ? QFileInfo(m_jobs.at(m_index).first()).absolutePath() : m_target)
@@ -305,9 +352,18 @@ void ShellBatchController::step() {
                                            m_retryTargetChanged
                                                ? m_reader.targetCheck().value("identity").toString()
                                                : QString{});
-        else
-            m_reader.startExtraction(target, true, false, m_conflict, m_highRatio, m_openAfter,
-                                     m_layout);
+        else {
+            // A custom folder rule follows interactive extraction semantics.
+            // Smart wrapping depends on an unfiltered archive and is unavailable here.
+            const bool custom = m_rules.value("mode").toInt() || m_rules.value("flat").toBool() ||
+                                m_rules.value("strip").toInt() ||
+                                !m_rules.value("types").toString().trimmed().isEmpty();
+            auto rules = m_rules;
+            rules.remove("sound");
+            rules.remove("locate");
+            m_reader.startExtraction(target, true, custom && m_layout == 2, m_conflict, m_highRatio,
+                                     false, custom && m_layout == 2 ? 0 : m_layout, rules);
+        }
         schedule();
         return;
     }

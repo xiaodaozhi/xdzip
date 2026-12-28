@@ -41,8 +41,9 @@ Item {
         onConfigureCreate: (inputs, target, name, sevenZip) => {
             panel.hide();
             createWindow.configureSelection(inputs, target, name, sevenZip);
+            if (batch.presetName) createWindow.applyNamedPreset(batch.presetName);
         }
-        onConfigureExtract: { panel.hide(); extractWindow.configure(); }
+        onConfigureExtract: { panel.hide(); extractWindow.configure(batch.presetName); }
         onCreationRejected: {
             if (!root.userHidden && !root.sessionManager.quitDecisionPending) {
                 panel.hide(); createWindow.present();
@@ -85,10 +86,10 @@ Item {
         controller: batch.reader
         shellMode: true
         shellArchiveCount: batch.archiveCount
-        shellSubmit: (target, layout, conflict, highRatio, openAfter) => {
+        shellSubmit: (target, layout, conflict, highRatio, openAfter, rules) => {
             const identity = batch.reader.targetCheck.identity;
             extractWindow.close();
-            batch.configureExtraction(target, layout, conflict, highRatio, openAfter, identity);
+            batch.configureExtraction(target, layout, conflict, highRatio, openAfter, identity, rules);
         }
         onClosing: Qt.callLater(() => root.dismissed())
     }

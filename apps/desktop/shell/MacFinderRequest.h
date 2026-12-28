@@ -70,6 +70,7 @@ struct FinderPreferences {
     std::string_view language = xdzip_i18n::defaultLanguage;
     bool valid = false;
     NSString *handoffToken = nil;
+    std::string menu = {};
 };
 inline FinderPreferences finderPreferences(NSString *app,
                                            NSString *path = finderConfigurationPath()) {
@@ -78,10 +79,10 @@ inline FinderPreferences finderPreferences(NSString *app,
     if (![attributes[NSFileType] isEqual:NSFileTypeRegular] ||
         [attributes[NSFileOwnerAccountID] unsignedLongLongValue] != getuid() ||
         [attributes[NSFilePosixPermissions] unsignedLongLongValue] & 0077 ||
-        [attributes[NSFileSize] unsignedLongLongValue] > 8192)
+        [attributes[NSFileSize] unsignedLongLongValue] > 32768)
         return {};
     auto *bytes = [NSData dataWithContentsOfFile:path];
-    if (!bytes || bytes.length > 8192)
+    if (!bytes || bytes.length > 32768)
         return {};
     id value = [NSJSONSerialization JSONObjectWithData:bytes options:0 error:nil];
     if (![value isKindOfClass:[NSDictionary class]] || !finderSchema(value[@"schema_version"]) ||
@@ -104,7 +105,7 @@ inline FinderPreferences finderPreferences(NSString *app,
     const char *system = [NSLocale preferredLanguages].firstObject.UTF8String;
     return {static_cast<bool>([value[@"enabled"] boolValue]),
             language ? language->id : xdzip_i18n::systemLanguage(system ? system : ""), true,
-            value[@"handoff_token"]};
+            value[@"handoff_token"], std::string(stringValue(@"menu"))};
 }
 inline NSDictionary *finderRequest(NSString *action, NSArray<NSURL *> *urls) {
     if (urls.count == 0 || urls.count > 128)
@@ -137,10 +138,13 @@ inline bool validFinderRequest(id value) {
         ![value[@"id"] canBeConvertedToEncoding:NSASCIIStringEncoding] ||
         !validRequestIdentity([value[@"id"] UTF8String]) ||
         ![value[@"paths"] isKindOfClass:[NSArray class]] || [value[@"paths"] count] == 0 ||
-        [value[@"paths"] count] > 128 || ![value[@"action"] isKindOfClass:[NSString class]] || ![@[
+        [value[@"paths"] count] > 128 || ![value[@"action"] isKindOfClass:[NSString class]] ||
+        (![@[
             @"zip", @"7z", @"create", @"separate-zip", @"extract-here", @"extract-smart",
             @"extract-separate", @"extract-to"
-        ] containsObject:value[@"action"]] ||
+        ] containsObject:value[@"action"]] &&
+         (![value[@"action"] canBeConvertedToEncoding:NSASCIIStringEncoding] ||
+          [value[@"action"] length] != 35 || !presetAction([value[@"action"] UTF8String]))) ||
         !value[@"archive_candidates"] ||
         CFGetTypeID((__bridge CFTypeRef)value[@"archive_candidates"]) != CFBooleanGetTypeID())
         return false;
@@ -196,15 +200,17 @@ inline NSDictionary *finderRequestFromURL(NSURL *url, NSString *token) {
     [request removeObjectForKey:@"handoff_token"];
     return validFinderRequest(request) ? request : nil;
 }
-inline NSMenu *finderMenu(NSArray<NSURL *> *urls, std::string_view language, id target,
-                          SEL action) {
+inline NSMenu *finderMenu(NSArray<NSURL *> *urls, std::string_view language, id target, SEL action,
+                          std::string_view config = {}) {
     auto *snapshot = finderRequest(@"zip", urls);
     if (!snapshot)
         return nil;
     std::vector<fs::path> paths;
     for (NSString *path in snapshot[@"paths"])
         paths.emplace_back(path.fileSystemRepresentation);
-    const auto entries = menu(paths, language, [snapshot[@"archive_candidates"] boolValue]);
+    const auto entries = menu(paths, language, [snapshot[@"archive_candidates"] boolValue], config);
+    if (entries.empty())
+        return nil;
     auto *menu = [[NSMenu alloc] initWithTitle:@""];
     auto *root = [[NSMenuItem alloc]
         initWithTitle:[NSString stringWithUTF8String:text(language, "shell.title").c_str()]
@@ -231,12 +237,13 @@ class FinderMenuSession {
     NSInteger nextTag_ = 0;
 
   public:
-    NSMenu *prepare(NSArray<NSURL *> *urls, std::string_view language, id target, SEL action) {
-        if (nextTag_ > std::numeric_limits<int>::max() - 8) {
+    NSMenu *prepare(NSArray<NSURL *> *urls, std::string_view language, id target, SEL action,
+                    std::string_view config = {}) {
+        if (nextTag_ > std::numeric_limits<int>::max() - 56) {
             requests_ = nil;
             return nil;
         }
-        auto *menu = finderMenu(urls, language, target, action);
+        auto *menu = finderMenu(urls, language, target, action, config);
         auto *requests = [NSMutableDictionary new];
         for (NSMenuItem *item in menu.itemArray.firstObject.submenu.itemArray) {
             item.tag = ++nextTag_;

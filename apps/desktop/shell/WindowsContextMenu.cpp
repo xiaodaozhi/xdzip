@@ -134,6 +134,22 @@ class Menu final : public IShellExtInit, public IContextMenu, public IExplorerCo
     std::string_view language() const {
         return menuLanguage(settingsKey());
     }
+    std::string menuConfig() const {
+        std::vector<wchar_t> value(24577);
+        DWORD bytes = DWORD(value.size() * sizeof(wchar_t));
+        if (RegGetValueW(HKEY_CURRENT_USER, settingsKey().c_str(), L"Menu", RRF_RT_REG_SZ, nullptr,
+                         value.data(), &bytes) != ERROR_SUCCESS)
+            return {};
+        std::string config;
+        for (const auto c : value) {
+            if (!c)
+                break;
+            if (c > 127)
+                return {};
+            config += static_cast<char>(c);
+        }
+        return config;
+    }
     bool enabled() const {
         if (!allowed())
             return false;
@@ -161,7 +177,7 @@ class Menu final : public IShellExtInit, public IContextMenu, public IExplorerCo
         result = Initialize(nullptr, data, nullptr);
         data->Release();
         if (SUCCEEDED(result))
-            entries = xdzip_shell::menu(paths, language(), archiveCandidates);
+            entries = xdzip_shell::menu(paths, language(), archiveCandidates, menuConfig());
         return result;
     }
     static HRESULT copyText(const std::wstring &text, PWSTR *value) {
@@ -295,8 +311,10 @@ class Menu final : public IShellExtInit, public IContextMenu, public IExplorerCo
                          nullptr, &enabled, &size);
             if (!packaged() && !enabled)
                 return MAKE_HRESULT(SEVERITY_SUCCESS, 0, 0);
-            entries = xdzip_shell::menu(paths, language(), archiveCandidates);
-            if (entries.empty() || last < first || last - first + 1 < entries.size())
+            entries = xdzip_shell::menu(paths, language(), archiveCandidates, menuConfig());
+            if (entries.empty())
+                return MAKE_HRESULT(SEVERITY_SUCCESS, 0, 0);
+            if (last < first || last - first + 1 < entries.size())
                 return E_FAIL;
             const auto submenu = CreatePopupMenu();
             if (!submenu)
@@ -313,9 +331,11 @@ class Menu final : public IShellExtInit, public IContextMenu, public IExplorerCo
                 MENUITEMINFOW child{};
                 child.cbSize = sizeof(child);
                 child.fMask = MIIM_BITMAP;
-                child.hbmpItem = entries[i].action == "7z"                     ? icons[2]
-                                 : entries[i].action.rfind("extract-", 0) == 0 ? icons[3]
-                                                                               : icons[1];
+                child.hbmpItem = entries[i].action == "7z" ? icons[2]
+                                 : (entries[i].action.rfind("extract-", 0) == 0 ||
+                                    entries[i].action.rfind("xp-", 0) == 0)
+                                     ? icons[3]
+                                     : icons[1];
                 if (child.hbmpItem)
                     SetMenuItemInfoW(submenu, UINT(i), TRUE, &child);
             }
@@ -422,7 +442,7 @@ class Menu final : public IShellExtInit, public IContextMenu, public IExplorerCo
         try {
             int resource = 101;
             if (!commandAction.empty()) {
-                if (commandAction.rfind("extract-", 0) == 0) {
+                if (commandAction.rfind("extract-", 0) == 0 || commandAction.rfind("xp-", 0) == 0) {
                     SHSTOCKICONINFO stock{};
                     stock.cbSize = sizeof(stock);
                     const auto result = SHGetStockIconInfo(SIID_FOLDER, SHGSI_ICONLOCATION, &stock);
@@ -453,7 +473,13 @@ class Menu final : public IShellExtInit, public IContextMenu, public IExplorerCo
         if (!name)
             return E_POINTER;
         *name = CommandClassId;
-        if (!commandAction.empty()) {
+        if (xdzip_shell::presetAction(commandAction)) {
+            auto *bytes = reinterpret_cast<unsigned char *>(name);
+            for (size_t i = 0; i < sizeof(GUID); ++i)
+                bytes[i] ^= static_cast<unsigned char>(
+                    std::stoul(commandAction.substr(3 + i * 2, 2), nullptr, 16));
+            bytes[0] ^= static_cast<unsigned char>(commandAction.front());
+        } else if (!commandAction.empty()) {
             static const std::array<const char *, 8> actions{"zip",
                                                              "7z",
                                                              "create",

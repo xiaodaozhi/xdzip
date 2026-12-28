@@ -174,6 +174,20 @@ int main(int argc, char **argv) {
             return writeMacFinderConfiguration(QString::fromNSString(app),
                                                QString::fromNSString(config), enabled, language);
         };
+        const QString customMenu = "v1.xp-0123456789abcdef0123456789abcdef_54657374.7z";
+        check(writeMacFinderConfiguration(QString::fromNSString(app), QString::fromNSString(config),
+                                          true, "en-US", {}, customMenu),
+              "save custom menu");
+        const auto stored = xdzip_shell::finderPreferences(app, config);
+        auto *custom =
+            session.prepare(@[ archive ], "en-US", nil, @selector(description), stored.menu);
+        auto *items = custom.itemArray.firstObject.submenu.itemArray;
+        check(items.count == 2 && [items.firstObject.title hasSuffix:@"Test"] &&
+                  xdzip_shell::validFinderRequest(session.request(items.firstObject)),
+              "preset action");
+        auto *mixed =
+            session.prepare(@[ archive, file ], "en-US", nil, @selector(description), stored.menu);
+        check(mixed.itemArray.firstObject.submenu.numberOfItems == 1, "mixed preset selection");
         check(write(true, "en-US"), "write preferences");
         auto prefs = xdzip_shell::finderPreferences(app, config);
         check(prefs.enabled && prefs.language == "en-US", "enabled language");

@@ -10,6 +10,8 @@ Puede excluir extensiones, reemplazar solo los archivos existentes o añadir sol
 
 ## Implementación y límites
 
+La vista previa y la extracción comparten las reglas de extensión. La inclusión exige al menos una extensión válida y omite los demás archivos y carpetas vacías. Cambiar de ajuste revoca la autorización de alta compresión. Al iniciar se comprueba el destino de nuevo. Las carpetas inteligentes no admiten reglas personalizadas.
+
 `xdzip-extract-plan` depende solo de interfaces de dominio y metadatos, sin Qt, analizadores de formato ni dependencias de terceros adicionales. La entrada es una instantánea de sesión, un conjunto de EntryId físicos y cancelación; la salida es solo un informe acotado, no rutas utilizables para escribir ni un indicador de aprobación de seguridad. `xdzip-runtime` conserva la instantánea; Qt lo llama mediante el puente del hilo de trabajo.
 
 Sin selección se muestra todo el archivo. Puede elegir ficheros y carpetas, incluidas las implícitas. El límite tras expandir es de 100 000 entradas.

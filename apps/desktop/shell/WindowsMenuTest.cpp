@@ -49,7 +49,7 @@ class MenuRegistryFixture {
         RegCloseKey(handler);
         return result == ERROR_SUCCESS;
     }
-    bool language(const wchar_t *legacy, const wchar_t *extended) {
+    bool language(const wchar_t *legacy, const wchar_t *extended, const wchar_t *menu = L"") {
         HKEY shell = nullptr;
         if (RegCreateKeyExW(key, L"Software\\xdzip\\Shell", 0, nullptr, REG_OPTION_VOLATILE,
                             KEY_SET_VALUE, nullptr, &shell, nullptr) != ERROR_SUCCESS)
@@ -59,7 +59,8 @@ class MenuRegistryFixture {
             return RegSetValueExW(shell, name, 0, REG_SZ, reinterpret_cast<const BYTE *>(value),
                                   length) == ERROR_SUCCESS;
         };
-        const bool saved = write(L"Language", legacy) && write(L"ExtendedLanguage", extended);
+        const bool saved = write(L"Language", legacy) && write(L"ExtendedLanguage", extended) &&
+                           write(L"Menu", menu);
         RegCloseKey(shell);
         return saved;
     }
@@ -240,7 +241,8 @@ int wmain(int argc, wchar_t **argv) {
             ok = ok &&
                  SUCCEEDED(menu->GetCommandString(0, GCS_VERBW, nullptr,
                                                   reinterpret_cast<LPSTR>(verb), 64)) &&
-                 std::wstring(verb) == L"xdzip.zip";
+                 std::wstring(verb) ==
+                     L"xdzip." + std::wstring(actions.front().begin(), actions.front().end());
         }
         IExplorerCommand *command = nullptr;
         IEnumExplorerCommand *commands = nullptr;
@@ -348,11 +350,21 @@ int wmain(int argc, wchar_t **argv) {
                                             "extract-smart",
                                             "extract-separate",
                                             "extract-to"};
-    const bool passed = check({text}, single) && check({one}, archive) &&
-                        check({one, two}, archives) && check({one, text}, multiple) &&
-                        check({text, one}, multiple) && check({folder}, single) &&
-                        check({text, folder}, multiple) && check({one, folder, two}, multiple) &&
-                        check({one}, archive, true);
+    const std::string extractPreset = "xp-0123456789abcdef0123456789abcdef";
+    const std::string createPreset = "cp-0123456789abcdef0123456789abcdef";
+    const auto configure = [&](const wchar_t *menu) {
+        return registry.language(expectedTitle ? argv[2] : L"en-US", expectedTitle ? argv[3] : L"",
+                                 menu);
+    };
+    const bool passed =
+        check({text}, single) && check({one}, archive) && check({one, two}, archives) &&
+        check({one, text}, multiple) && check({text, one}, multiple) && check({folder}, single) &&
+        check({text, folder}, multiple) && check({one, folder, two}, multiple) &&
+        check({one}, archive, true) &&
+        configure(L"v1.xp-0123456789abcdef0123456789abcdef_412642.7z."
+                  L"cp-0123456789abcdef0123456789abcdef_54657374.zip") &&
+        check({one}, {extractPreset, "7z", createPreset, "zip"}) &&
+        check({one, text}, {"7z", createPreset, "zip"}) && configure(L"") && check({one}, archive);
     for (const auto &path : {one, two, text, folder, marker})
         xdzip_shell::fs::remove(path);
     xdzip_shell::fs::remove(root);

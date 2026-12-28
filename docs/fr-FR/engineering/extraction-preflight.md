@@ -10,6 +10,8 @@ Excluez des extensions, remplacez uniquement les fichiers existants ou ajoutez u
 
 ## Implémentation et limites
 
+L’aperçu et l’extraction partagent les règles d’extension. L’inclusion exige au moins une extension valide et ignore les autres fichiers et les dossiers vides. Changer de préréglage annule l’accord pour les taux élevés. La destination est vérifiée à nouveau au lancement. Les dossiers intelligents excluent les règles personnalisées.
+
 `xdzip-extract-plan` dépend uniquement des interfaces de domaine et de métadonnées, sans Qt, analyseur de format ou dépendance tierce supplémentaire. L’entrée est un instantané de session, un ensemble d’EntryId physiques et l’annulation ; la sortie est seulement un rapport borné, sans chemins utilisables pour écrire ni indicateur d’approbation de sécurité. `xdzip-runtime` détient l’instantané ; Qt l’appelle via le pont du thread de travail.
 
 Sans sélection, l’aperçu couvre toute l’archive. Vous pouvez choisir des fichiers et des dossiers, y compris les dossiers implicites. La limite après développement est de 100 000 entrées.

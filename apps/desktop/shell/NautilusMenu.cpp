@@ -11,7 +11,11 @@ struct ExtensionClass {
     GObjectClass parent;
 };
 GType extensionType = 0;
-std::pair<bool, std::string> preferences() {
+struct MenuPreferences {
+    bool enabled;
+    std::string language, menu;
+};
+MenuPreferences preferences() {
     auto *settings = g_key_file_new();
     const std::string file = std::string(g_get_user_config_dir()) + "/xdzip/settings.ini";
     g_key_file_load_from_file(settings, file.c_str(), G_KEY_FILE_NONE, nullptr);
@@ -25,8 +29,11 @@ std::pair<bool, std::string> preferences() {
         selected == "auto" ? xdzip_i18n::systemLanguage(system ? system : "") : selected);
     g_free(legacy);
     g_free(extended);
+    auto *encoded = g_key_file_get_string(settings, "desktop", "shellMenu", nullptr);
+    std::string config = encoded ? encoded : "";
+    g_free(encoded);
     g_key_file_unref(settings);
-    return {enabled, std::move(language)};
+    return {enabled, std::move(language), std::move(config)};
 }
 struct Invocation {
     std::vector<xdzip_shell::fs::path> paths;
@@ -49,7 +56,7 @@ void activate(NautilusMenuItem *, gpointer data) {
 }
 GList *items(NautilusMenuProvider *, GList *files) {
     try {
-        const auto [enabled, language] = preferences();
+        const auto [enabled, language, config] = preferences();
         if (!enabled)
             return nullptr;
         std::vector<xdzip_shell::fs::path> paths;
@@ -69,7 +76,7 @@ GList *items(NautilusMenuProvider *, GList *files) {
                                  (mime && xdzip_shell::archiveMime(mime));
             g_free(mime);
         }
-        const auto commands = xdzip_shell::menu(paths, language, archiveCandidates);
+        const auto commands = xdzip_shell::menu(paths, language, archiveCandidates, config);
         if (commands.empty())
             return nullptr;
         auto *root = nautilus_menu_item_new(

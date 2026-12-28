@@ -89,6 +89,7 @@ mod ffi {
         selectors: Vec<String>,
         inputs: Vec<String>,
         exclusions: String,
+        include_only: bool,
         creation_plan: String,
         input_selection: Vec<String>,
         input_selection_error: bool,
@@ -320,6 +321,7 @@ mod ffi {
         fn plan_scan() -> Box<PlanScan>;
         fn stop_plan(self: &PlanScan);
         fn review_plan(self: &PlanScan, request: &str) -> String;
+        fn valid_output_types(text: &str, include_only: bool) -> bool;
         fn valid_creation_exclusions(text: &str) -> bool;
         fn external_digest(path: &str) -> String;
         fn valid_entry_name(name: &str) -> bool;
@@ -495,6 +497,13 @@ impl PlanScan {
             self.0.load(std::sync::atomic::Ordering::Relaxed)
         })
     }
+}
+
+fn valid_output_types(text: &str, include_only: bool) -> bool {
+    use xdzip_runtime::extraction::{OutputRules, WriteMode};
+    OutputRules::parse(WriteMode::All, 0, false, text)
+        .and_then(|rules| rules.with_include_only(include_only))
+        .is_ok()
 }
 
 fn valid_creation_exclusions(text: &str) -> bool {
@@ -1043,6 +1052,7 @@ impl CommandClient {
                 };
                 let Ok(rules) =
                     OutputRules::parse(mode, command.strip, command.flat, &command.exclusions)
+                        .and_then(|rules| rules.with_include_only(command.include_only))
                 else {
                     return admission(Err(Rejection::Invalid));
                 };
@@ -1635,6 +1645,14 @@ mod tests {
     }
 
     #[test]
+    fn output_filter_validation_is_shared_with_presets() {
+        assert!(valid_output_types("", false));
+        assert!(valid_output_types("*.jpg, .Jpeg, png", true));
+        assert!(!valid_output_types(" , ;", true));
+        assert!(!valid_output_types("../bad", false));
+    }
+
+    #[test]
     fn mailbox_accounts_for_converted_metadata_and_task_detail_allocations() {
         let mut event = empty_event();
         let baseline = event_mailbox_bytes(&event);
@@ -1737,6 +1755,7 @@ mod tests {
                 method: 0,
                 level: 0,
                 exclusions: String::new(),
+                include_only: false,
                 creation_plan: String::new(),
                 sha256_manifest: false,
                 volume_bytes: 0,
@@ -1867,6 +1886,7 @@ mod tests {
             volume_bytes: 0,
             solid: false,
             exclusions: String::new(),
+            include_only: false,
             creation_plan: String::new(),
             encrypt_headers: false,
             encrypt: false,

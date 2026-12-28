@@ -21,7 +21,8 @@
     if (kind != FIMenuKindContextualMenuForItems || !preferences.enabled)
         return nil;
     return menuSession_.prepare(FIFinderSyncController.defaultController.selectedItemURLs,
-                                preferences.language, self, @selector(runAction:));
+                                preferences.language, self, @selector(runAction:),
+                                preferences.menu);
 }
 - (void)runAction:(NSMenuItem *)item {
     NSString *app = xdzip_shell::finderContainingApp(NSBundle.mainBundle.bundlePath);

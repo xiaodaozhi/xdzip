@@ -1373,6 +1373,41 @@ fn shell_layout_rejects_unknown_modes_and_partial_selection() {
 }
 
 #[test]
+fn extension_allowlist_matches_preview_and_never_expands_empty_input() {
+    let a = archive("tree.zip");
+    let root = Target::new();
+    let cancel = Cancellation::default();
+    assert!(OutputRules::default().with_include_only(true).is_err());
+    let rules = OutputRules::parse(WriteMode::All, 0, true, "*.TXT")
+        .unwrap()
+        .with_include_only(true)
+        .unwrap();
+    let preview = a
+        .output_plan(root.options(), &rules, None, &cancel)
+        .unwrap();
+    assert!(
+        preview
+            .items
+            .iter()
+            .any(|row| row.path == "说明.txt" && row.action == "create")
+    );
+    assert!(
+        preview
+            .items
+            .iter()
+            .any(|row| row.source.ends_with("data.bin") && row.action == "excluded")
+    );
+    let job = a
+        .extraction_with_rules(root.options(), &cancel, false, &rules)
+        .unwrap();
+    let mut last = None;
+    run(job, 1, &Control::default(), &mut |s| last = Some(s));
+    assert_eq!(last.unwrap().status, Status::Succeeded);
+    assert!(root.0.join("说明.txt").is_file());
+    assert_eq!(std::fs::read_dir(&root.0).unwrap().count(), 1);
+}
+
+#[test]
 fn preview_and_execution_share_paths_filters_and_conflict_rules() {
     let a = archive("tree.zip");
     let cancel = Cancellation::default();
@@ -1386,7 +1421,7 @@ fn preview_and_execution_share_paths_filters_and_conflict_rules() {
         let preview = a
             .output_plan(options.clone(), &rules, None, &cancel)
             .unwrap();
-        assert_eq!(preview.blocked, 0);
+        assert_eq!(preview.blocked, 0, "{mode:?} {:?}", preview.items);
         assert!(preview.conflicts > 0);
         assert!(
             preview

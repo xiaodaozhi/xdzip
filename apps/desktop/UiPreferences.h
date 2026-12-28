@@ -38,6 +38,10 @@ class UiPreferences : public QObject {
     Q_PROPERTY(QString error READ error NOTIFY errorChanged)
     Q_PROPERTY(QString density READ density NOTIFY appearanceChanged)
     Q_PROPERTY(QString savedDensity READ savedDensity NOTIFY savedChanged)
+    Q_PROPERTY(
+        QVariantList extractionPresets READ extractionPresets NOTIFY extractionPresetsChanged)
+    Q_PROPERTY(QVariantList shellItems READ shellItems NOTIFY shellItemsChanged)
+    Q_PROPERTY(QString shellMenu READ shellMenu NOTIFY shellItemsChanged)
     Q_PROPERTY(QVariantList creationPresets READ creationPresets NOTIFY creationPresetsChanged)
     Q_PROPERTY(QStringList savedSearches READ savedSearches NOTIFY savedSearchesChanged)
     Q_PROPERTY(bool restoreRecentFolder READ restoreRecentFolder NOTIFY savedChanged)
@@ -62,7 +66,9 @@ class UiPreferences : public QObject {
     bool m_shellEnabled = true;
     QString m_density = QStringLiteral("standard");
     QString m_savedDensity = QStringLiteral("standard");
-    QVariantList m_creationPresets;
+    QVariantList m_creationPresets, m_extractionPresets;
+    QString m_shellMenu;
+    bool setPreset(bool extract, const QString &label, const QVariantMap &options);
     QStringList m_savedSearches;
     bool m_recentEnabled = true;
     bool m_restoreSession = false;
@@ -219,6 +225,15 @@ class UiPreferences : public QObject {
     QVariantList creationPresets() const {
         return m_creationPresets;
     }
+    QVariantList extractionPresets() const {
+        return m_extractionPresets;
+    }
+    Q_INVOKABLE bool setExtractionPreset(const QString &label, const QVariantMap &options);
+    QVariantList shellItems() const;
+    QString shellMenu() const {
+        return m_shellMenu;
+    }
+    Q_INVOKABLE bool setShellItems(const QStringList &actions);
     Q_INVOKABLE bool setCreationPreset(const QString &label, const QVariantMap &options);
     QStringList savedSearches() const {
         return m_savedSearches;
@@ -270,6 +285,8 @@ class UiPreferences : public QObject {
     void savedChanged();
     void workspaceChanged();
     void creationPresetsChanged();
+    void extractionPresetsChanged();
+    void shellItemsChanged();
     void savedSearchesChanged();
     void errorChanged();
 };

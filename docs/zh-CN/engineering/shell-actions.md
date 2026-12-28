@@ -2,6 +2,8 @@
 
 [English](../../engineering/shell-actions.md) | 简体中文 | [繁體中文](../../zh-TW/engineering/shell-actions.md) | [日本語](../../ja-JP/engineering/shell-actions.md) | [한국어](../../ko-KR/engineering/shell-actions.md) | [Français](../../fr-FR/engineering/shell-actions.md) | [Deutsch](../../de-DE/engineering/shell-actions.md) | [Español](../../es-ES/engineering/shell-actions.md) | [Português (Brasil)](../../pt-BR/engineering/shell-actions.md) | [Русский](../../ru-RU/engineering/shell-actions.md)
 
+在“设置”的“通用”页选择右键菜单项，显示、隐藏、调整顺序或恢复默认布局。编号表示显示顺序，系统可能调整顺序。选择压缩或解压预设后，在操作窗口确认目标和规则。菜单配置只附带预设名称和标识，调用时按标识读取当前规则。失效的快捷项会提示重新选择。
+
 系统入口将选择和动作交给同一登录会话中的桌面进程。Windows 11 的普通安装版扩展位于“显示更多选项”，其 COM 类同时提供 `IContextMenu` 和 `IExplorerCommand`。商店与侧载 MSIX 构建分别登记不同的菜单处理程序，详见下文。Ubuntu 24.04 的 Files 使用 Nautilus 4.0 扩展。macOS 提供 Finder Sync 子菜单、“服务”命令及独立操作面板。
 
 各平台实际验证情况与剩余项见 [#270](https://github.com/xiaodaozhi/xdzip/issues/270)。源码能力不追溯加入既有发布附件。
@@ -12,7 +14,7 @@ Finder Sync 的零付费实现与本机验证见 [#273](https://github.com/xiaod
 
 `Contents/PlugIns/xdzip-finder-sync.appex` 是不链接 Qt、Rust 或格式库的原生扩展。菜单覆盖全部本地 Finder 目录，观察根为 `/`，仅处理 Finder 提供的选择，不遍历目录，不添加工具栏、徽标或同步任务。空选择、非本地 URL 或超过 128 项时不生成菜单。原生菜单使用系统尺寸，独立操作继续使用共享正常密度窗口。
 
-扩展只读独立 JSON 配置，位于用户 Application Support 下的 `xdzip/finder-sync.json`，包含当前应用位置、开关、语言、登记修订与本机随机交接令牌。文件限 8 KiB、当前用户所有、0600 普通文件，写入使用原子替换，拒绝链接和外来配置。它不是 CFPreferences 文件。沙箱仅增加该精确文件的只读临时例外，不共享整个用户目录、不使用 App Groups 或网络监听。路径 entitlement 必须以 `/` 起始，见 [Apple 临时例外规范](https://developer.apple.com/library/archive/documentation/Miscellaneous/Reference/EntitlementKeyReference/Chapters/AppSandboxTemporaryExceptionEntitlements.html)。
+扩展只读独立 JSON 配置，位于用户 Application Support 下的 `xdzip/finder-sync.json`，包含当前应用位置、开关、语言、登记修订与本机随机交接令牌。文件限 32 KiB、当前用户所有、0600 普通文件，写入使用原子替换，拒绝链接和外来配置。它不是 CFPreferences 文件。沙箱仅增加该精确文件的只读临时例外，不共享整个用户目录、不使用 App Groups 或网络监听。路径 entitlement 必须以 `/` 起始，见 [Apple 临时例外规范](https://developer.apple.com/library/archive/documentation/Miscellaneous/Reference/EntitlementKeyReference/Chapters/AppSandboxTemporaryExceptionEntitlements.html)。
 
 Finder 不保留菜单项的 `representedObject`，因此扩展通过单调递增 tag 保留一个有界选择快照，旧菜单 tag 失效后不能对应新选择。扩展通过显式 `NSWorkspace` 目标向 `Contents/Helpers/xdzip-shell-relay.app` 发送 `xdzip-shell://v1/` 的 base64url JSON 事件，不能依赖沙箱调用者的启动参数。relay 为不链接 Qt 的独立原生应用，先校验当前用户私有配置中的随机令牌，再验证 URL、UUID、动作、路径与 JSON 边界，保持 UUID，调用现有私有请求文件与单实例入口；接纳失败显示原生错误。令牌不进入请求文件、桌面协议或产品日志，外部构造的无令牌或错误令牌 URL 不执行文件操作。URL 仅用于本机交接。
 

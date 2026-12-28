@@ -531,6 +531,7 @@ class BrowserController : public QObject {
     Q_INVOKABLE QStringList creationNames(const QVariantList &inputs, const QString &pattern,
                                           const QString &suffix, bool separate,
                                           const QDateTime &when) const;
+    Q_INVOKABLE bool validOutputTypes(const QString &text, bool includeOnly) const;
     Q_INVOKABLE bool validCreationExclusions(const QString &text) const;
     Q_INVOKABLE void reportConversionUnavailable();
     Q_INVOKABLE QVariantMap conversionSource(bool all) const;
@@ -603,7 +604,17 @@ class BrowserController : public QObject {
                              const QString &identity = {});
     bool writeEntryDocument(EntryViewDocument *document, const QString &target, bool overwrite);
     QList<EntryViewDocument *> entryDocuments() const;
+    enum CompletionAction {
+        OpenFolder = 1,
+        LocateOutput = 2,
+        CompletionSound = 4,
+        CloseSource = 8
+    };
+    static int completionActions(bool open, const QVariantMap &rules);
+    static bool completedOutput(const QVariantMap &task);
+    void finishExtraction(const QVariantMap &task, int actions);
   signals:
+    void closeExtractedSource(const QString &sourceSession);
     void changed();
     void placeChanged();
     void placeRestored(double offset, const QString &search);
@@ -642,7 +653,9 @@ class BrowserController : public QObject {
   private:
     friend class EntryViewDocument;
     friend class BrowserRequestTests;
+    friend class ShellTest;
     bool openDirectory(const QString &directory);
+    void revealPath(const QString &path);
     QString m_recoveryDirectory;
     std::function<bool(const QString &)> m_directoryOpener;
     friend class BrowserTest;          // The native test suite injects a receiver-fault event.
@@ -711,7 +724,7 @@ class BrowserController : public QObject {
     struct ExtractionReview {
         xdzip::reader::Command command;
         quint64 targetRevision;
-        bool openAfter;
+        int openAfter;
     };
     struct Result {
         std::optional<ExtractionReview> review;
@@ -997,8 +1010,8 @@ class BrowserController : public QObject {
     void setNativeDragActive(bool active);
     QVariantMap m_openPasswordPrompt;
     quint64 m_openPasswordGeneration = 0;
-    QSet<quint64> m_openAfterTasks;
-    bool m_pendingOpenAfter = false;
+    QHash<quint64, int> m_openAfterTasks;
+    int m_pendingOpenAfter = 0;
     QString m_creationError;
     QVariantList m_creationInputs;
     struct AdditionDraft {

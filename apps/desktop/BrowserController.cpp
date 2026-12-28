@@ -7,6 +7,7 @@
 #include "UiText.h"
 #include "rust/cxx.h"
 #include "xdzip-qt-bridge/src/lib.rs.h"
+#include <QApplication>
 #include <QClipboard>
 #include <QDate>
 #include <QDateTime>
@@ -1868,7 +1869,10 @@ void BrowserController::revealArchiveLocation() {
         m_toolbarError.clear();
         emit changed();
     }
-    const QFileInfo source(m_sourcePath);
+    revealPath(m_sourcePath);
+}
+void BrowserController::revealPath(const QString &pathToSelect) {
+    const QFileInfo source(pathToSelect);
     const auto folder = source.absolutePath();
     const auto openFolder = [this, folder, session = m_session] {
         if (m_session == session && !openDirectory(folder)) {
@@ -2176,6 +2180,10 @@ QStringList BrowserController::creationNames(const QVariantList &inputs, const Q
     return names;
 }
 
+bool BrowserController::validOutputTypes(const QString &text, bool includeOnly) const {
+    const auto utf8 = text.toUtf8();
+    return xdzip::reader::valid_output_types({utf8.constData(), size_t(utf8.size())}, includeOnly);
+}
 bool BrowserController::validCreationExclusions(const QString &text) const {
     const auto utf8 = text.toUtf8();
     return QString::fromUtf8(utf8) == text &&
@@ -2387,6 +2395,46 @@ void BrowserController::deferActiveTarget() {
     if (request->revision == revision && !pending)
         pending = *request;
 }
+int BrowserController::completionActions(bool open, const QVariantMap &rules) {
+    return (rules.value("locate").toBool() ? LocateOutput
+            : open                         ? OpenFolder
+                                           : 0) |
+           (rules.value("sound").toBool() ? CompletionSound : 0) |
+           (rules.value("closeTab").toBool() ? CloseSource : 0);
+}
+bool BrowserController::completedOutput(const QVariantMap &task) {
+    return task.value("status") == "succeeded" && !task.value("creating").toBool() &&
+           !task.value("outcomeUncertain").toBool() && !task.value("skippedFiles").toULongLong() &&
+           (task.value("committedFiles").toULongLong() ||
+            task.value("createdDirectories").toULongLong());
+}
+void BrowserController::finishExtraction(const QVariantMap &task, int actions) {
+    if (!actions || !completedOutput(task))
+        return;
+    const auto target = task.value("target").toString();
+    if (actions & CompletionSound)
+        QApplication::beep();
+    if (actions & CloseSource)
+        emit closeExtractedSource(task.value("session").toString());
+    if (target.isEmpty() || !(actions & (OpenFolder | LocateOutput)))
+        return;
+    if ((actions & LocateOutput) && task.value("committedFiles").toULongLong() == 1) {
+        // The completed detail carries the final output name, including conflict renames.
+        const auto details = task.value("details").toList();
+        for (const auto &item : details) {
+            const auto detail = item.toMap();
+            if (detail.value("status") != "completed")
+                continue;
+            const auto path = QDir(target).filePath(detail.value("name").toString());
+            if (QFileInfo(path).isFile()) {
+                revealPath(path);
+                return;
+            }
+        }
+    }
+    openDirectory(target);
+}
+
 void BrowserController::startExtraction(const QString &target, bool all, bool createFolder,
                                         int conflict, bool allowHighRatio, bool openAfter,
                                         int shellLayout, const QVariantMap &rules) {
@@ -2398,6 +2446,7 @@ void BrowserController::startExtraction(const QString &target, bool all, bool cr
     command.kind = rules.value("preview").toBool() ? xdzip::reader::CommandKind::PreviewOutput
                                                    : xdzip::reader::CommandKind::Extract;
     command.exclusions = rules.value("types").toString().toStdString();
+    command.include_only = rules.value("includeOnly").toBool();
     command.output_mode = rules.value("mode").toUInt();
     command.strip = rules.value("strip").toUInt();
     command.flat = rules.value("flat").toBool();
@@ -2414,14 +2463,14 @@ void BrowserController::startExtraction(const QString &target, bool all, bool cr
     command.shell_layout = static_cast<std::uint8_t>(shellLayout);
     command.conflict = static_cast<std::uint8_t>(conflict);
     command.allow_high_ratio = allowHighRatio;
-    m_pendingOpenAfter = openAfter;
+    m_pendingOpenAfter = completionActions(openAfter, rules);
     // Only the interactive extraction form may offer a larger budget.
     // Preserve exactly the reviewed selectors, destination identity and rules.
     Result result;
     result.kind = requestKind(command.kind);
     result.taskSession = command.session;
     if (!shellLayout && rules.contains("preview")) {
-        result.review.emplace(ExtractionReview{command, m_targetRevision, openAfter});
+        result.review.emplace(ExtractionReview{command, m_targetRevision, m_pendingOpenAfter});
         result.review->command.kind = xdzip::reader::CommandKind::Extract;
     }
     submitPrepared(std::move(command), std::move(result));
@@ -2466,7 +2515,7 @@ bool BrowserController::submitExtractionRetry(quint64 task, const QString &targe
 void BrowserController::startArchiveTest() {
     if (m_busy || !m_ready || !runtimeAvailable())
         return;
-    m_pendingOpenAfter = false;
+    m_pendingOpenAfter = 0;
     xdzip::reader::Command command{};
     command.kind = xdzip::reader::CommandKind::Check;
     command.session = m_session.toULongLong();
@@ -2668,7 +2717,7 @@ void BrowserController::cancel() {
         m_admissionRetry.stop();
         clearWaiting();
         if (queued) {
-            m_pendingOpenAfter = false;
+            m_pendingOpenAfter = 0;
             if (m_result.entryDocument)
                 m_result.entryDocument->taskFinished(m_result.entrySave, false,
                                                      explain("cancelled"));
@@ -3099,7 +3148,7 @@ void BrowserController::submitPrepared(xdzip::reader::Command command, Result re
     // Only an explicit Extract request owns the optional folder-opening intent.
     // Native exports and temporary file opens must not inherit an earlier choice.
     if (command.kind != xdzip::reader::CommandKind::Extract)
-        m_pendingOpenAfter = false;
+        m_pendingOpenAfter = 0;
     if (command.kind != xdzip::reader::CommandKind::CheckTarget &&
         command.kind != xdzip::reader::CommandKind::InspectInputs)
         m_preflightReport.clear();
@@ -3561,8 +3610,8 @@ void BrowserController::receiveTaskUpdate(const xdzip::reader::Event &event) {
         m_message = explain("source_changed");
         emit changed();
     }
-    if (terminal && m_openAfterTasks.remove(t.id) && status == "succeeded" && !t.creating)
-        openDirectory(eventText(t.target));
+    if (terminal)
+        finishExtraction(snapshot, m_openAfterTasks.take(t.id));
     emit tasksChanged();
 }
 
@@ -4400,13 +4449,12 @@ void BrowserController::receive(const xdzip::reader::Event &event) {
         }
         m_hasPayload = true;
         if (m_pendingOpenAfter && m_result.kind == RequestKind::Extraction) {
-            m_pendingOpenAfter = false;
+            const auto actions = std::exchange(m_pendingOpenAfter, 0);
             const auto existing = m_tasks.value(event.task.id);
-            if (existing.value("terminal").toBool()) {
-                if (existing.value("status") == "succeeded" && !existing.value("creating").toBool())
-                    openDirectory(existing.value("target").toString());
-            } else
-                m_openAfterTasks.insert(event.task.id);
+            if (existing.value("terminal").toBool())
+                finishExtraction(existing, actions);
+            else
+                m_openAfterTasks.insert(event.task.id, actions);
         }
     } else if ((event.kind == EventKind::Recovery && m_result.kind == RequestKind::Recovery) ||
                (event.kind == EventKind::Discover && m_result.kind == RequestKind::Discover) ||

@@ -656,6 +656,312 @@ class ShellTest : public QObject {
         sessions.confirmQuit(false);
         QTRY_COMPARE_WITH_TIMEOUT(joined.count(), 1, 10000);
     }
+    void backgroundCompletionClosesOnlyItsOriginalTab() {
+        QTemporaryDir dir;
+        test_environment::ScopedVariable profile("XDZIP_SETTINGS_PATH", dir.filePath("prefs.ini"));
+        QQmlApplicationEngine engine;
+        auto *settings = engine.singletonInstance<UiPreferences *>("Xdzip.Settings", "AppSettings");
+        QVERIFY(settings &&
+                settings->applyDetails("light", 1, "zh-CN", "standard", true, false, "tabs"));
+        engine.load(QUrl("qrc:/xdzip/ui/Browser.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(window);
+        ApplicationSessions sessions(&engine, settings);
+        sessions.adopt(window);
+        auto *reader = window->findChild<BrowserController *>();
+        QVERIFY(reader);
+        reader->openPath(QStringLiteral(XDZIP_SHELL_FIXTURES "/tree.zip"));
+        QTRY_VERIFY(reader->ready() && !reader->busy());
+        const auto source = reader->sessionId();
+        sessions.newSession();
+        const auto tabs = window->property("sessionTabs").toList();
+        QCOMPARE(tabs.size(), 2);
+        const auto active = window->property("activePage").value<QObject *>();
+        QVERIFY(active);
+        reader->closeExtractedSource("stale");
+        QCoreApplication::processEvents();
+        QCOMPARE(window->property("sessionTabs").toList().size(), 2);
+        reader->prepareExtraction(true);
+        reader->checkTarget(dir.path());
+        QTRY_VERIFY(!reader->busy() && reader->targetMatches(dir.path()));
+        QSignalSpy completed(reader, &BrowserController::closeExtractedSource);
+        reader->startExtraction(dir.path(), true, false, 2, false, false, 0,
+                                {{"closeTab", true}, {"includeOnly", true}, {"types", "txt"}});
+        QTRY_COMPARE_WITH_TIMEOUT(completed.count(), 1, 15000);
+        QCOMPARE(completed.first().first().toString(), source);
+        QTRY_COMPARE(window->property("sessionTabs").toList().size(), 1);
+        QCOMPARE(window->property("activePage").value<QObject *>(), active);
+        QVERIFY(QFile::exists(dir.filePath("照片/说明.txt")));
+        QSignalSpy joined(&sessions, &ApplicationSessions::readyToQuit);
+        sessions.confirmQuit(false);
+        QTRY_COMPARE_WITH_TIMEOUT(joined.count(), 1, 10000);
+    }
+    void createShortcutUsesCurrentPreset() {
+        QTemporaryDir source;
+        test_environment::ScopedVariable profile("XDZIP_SETTINGS_PATH",
+                                                 source.filePath("prefs.ini"));
+        QQmlApplicationEngine engine;
+        auto *prefs = engine.singletonInstance<UiPreferences *>("Xdzip.Settings", "AppSettings");
+        QVERIFY(prefs);
+        const auto input = source.filePath("report.txt");
+        write(input, "report");
+        QVERIFY(prefs->setCreationPreset("Reports", {{"formatId", "7z"},
+                                                     {"naming", "source"},
+                                                     {"level", 9},
+                                                     {"volumeBytes", 0},
+                                                     {"encrypt", false},
+                                                     {"encryptHeaders", false},
+                                                     {"solid", true},
+                                                     {"exclusions", "*.tmp"}}));
+        const auto id = prefs->shellItems().last().toMap().value("action").toString();
+        QVERIFY(id.startsWith("cp-") && prefs->setShellItems({id}));
+        ApplicationSessions sessions(&engine, prefs);
+        QVERIFY(sessions.shellAction(request(id, {input}).json()));
+        auto *window = sessions.findChild<QQuickWindow *>("createWindow");
+        QTRY_VERIFY(window && window->isVisible());
+        QCOMPARE(window->property("formatId").toString(), QString("7z"));
+        auto *rules = window->findChild<QQuickItem *>("createExclusions");
+        QVERIFY(rules && rules->property("text").toString() == "*.tmp");
+        auto *start = window->findChild<QQuickItem *>("startCreate");
+        QTRY_VERIFY(start && start->isEnabled());
+        QVERIFY(QMetaObject::invokeMethod(start, "click"));
+        auto *batch = sessions.findChild<ShellBatchController *>();
+        QTRY_VERIFY_WITH_TIMEOUT(batch && batch->finished(), 15000);
+        QCOMPARE(batch->results().first().toMap().value("status").toString(), QString("succeeded"));
+        QVERIFY(!QDir(source.path()).entryList({"*.7z"}, QDir::Files).isEmpty());
+        QSignalSpy joined(&sessions, &ApplicationSessions::readyToQuit);
+        sessions.confirmQuit(false);
+        QTRY_COMPARE_WITH_TIMEOUT(joined.count(), 1, 10000);
+    }
+    void batchCompletionRunsOnce() {
+        for (const bool fail : {false, true}) {
+            QTemporaryDir dir;
+            const auto a = dir.filePath("a.zip"), b = dir.filePath("b.zip");
+            QVERIFY(QFile::copy(QStringLiteral(XDZIP_SHELL_FIXTURES "/tree.zip"), a));
+            if (fail)
+                write(b, "broken");
+            else
+                QVERIFY(QFile::copy(a, b));
+            ShellBatchController batch;
+            QStringList opened;
+            batch.reader()->m_directoryOpener = [&](const QString &path) {
+                opened.append(path);
+                return true;
+            };
+            connect(&batch, &ShellBatchController::configureExtract, &batch,
+                    [&] { batch.configureExtraction(dir.path(), 2, 2, false, true); });
+            batch.begin(request("extract-to", {a, b}));
+            QTRY_VERIFY_WITH_TIMEOUT(batch.finished(), 15000);
+            QCOMPARE(opened.size(), fail ? 0 : 1);
+            if (!fail)
+                QCOMPARE(opened.front(), dir.path());
+        }
+    }
+    void presetMenuAndExtraction() {
+        QTemporaryDir source;
+        test_environment::ScopedVariable profile("XDZIP_SETTINGS_PATH",
+                                                 source.filePath("prefs.ini"));
+        QVERIFY(profile.valid());
+        const auto first = source.filePath("one.zip"), second = source.filePath("two.zip");
+        for (const auto &path : {first, second})
+            QVERIFY(QFile::copy(QStringLiteral(XDZIP_SHELL_FIXTURES "/tree.zip"), path));
+        const auto name = QStringLiteral("照片 & Text");
+        QVariantMap rule{{"types", "BIN"},      {"mode", 0},  {"layout", 2},
+                         {"conflict", 2},       {"strip", 0}, {"flat", true},
+                         {"includeOnly", true}, {"after", 0}, {"sound", false},
+                         {"closeTab", true}};
+        QString shortcut, create;
+        {
+            UiPreferences prefs;
+            for (const auto &key : {"password", "target", "highRatio", "largeExtraction"}) {
+                auto unsafe = rule;
+                unsafe.insert(key, "private");
+                QVERIFY(!prefs.setExtractionPreset(name, unsafe));
+            }
+            QVERIFY(prefs.setExtractionPreset(name, rule));
+            QVERIFY(prefs.setCreationPreset(name, {{"formatId", "7z"},
+                                                   {"naming", "source"},
+                                                   {"level", 9},
+                                                   {"volumeBytes", 0},
+                                                   {"encrypt", false},
+                                                   {"encryptHeaders", false},
+                                                   {"solid", true},
+                                                   {"exclusions", "*.tmp"}}));
+            for (const auto &row : prefs.shellItems()) {
+                const auto id = row.toMap().value("action").toString();
+                if (id.startsWith("xp-"))
+                    shortcut = id;
+                if (id.startsWith("cp-"))
+                    create = id;
+            }
+            QVERIFY(!shortcut.isEmpty() && !create.isEmpty());
+            QVERIFY(!prefs.setShellItems({shortcut, shortcut}));
+            QVERIFY(!prefs.setShellItems({"unknown"}));
+            QVERIFY(prefs.setShellItems({shortcut, "extract-separate", create, "zip"}));
+            rule["types"] = "TXT";
+            QVERIFY(prefs.setExtractionPreset(name, rule));
+            QCOMPARE(prefs.extractionPresets().size(), 1);
+        }
+        QQmlApplicationEngine engine;
+        auto *settings = engine.singletonInstance<UiPreferences *>("Xdzip.Settings", "AppSettings");
+        QVERIFY(settings);
+        const auto config = settings->shellMenu().toStdString();
+        const auto file = xdzip_shell::fs::u8path(first.toStdString());
+        const auto single = xdzip_shell::menu({file}, "zh-CN", false, config);
+        QCOMPARE(single.size(), size_t(3));
+        QVERIFY(single.front().action == shortcut.toStdString());
+        QVERIFY(QString::fromStdString(single.front().label).endsWith(name));
+        QCOMPARE(xdzip_shell::menu({file, file}, "en-US", false, config).size(), size_t(4));
+        const auto mixed = xdzip_shell::menu({file, "plain.txt"}, "en-US", false, config);
+        QCOMPARE(mixed.size(), size_t(2));
+        QVERIFY(mixed.front().action == create.toStdString());
+        QVERIFY(!request("xp-bad", {first}).valid());
+        ApplicationSessions sessions(&engine, settings);
+        const auto req = request(shortcut, {first, second});
+        QVERIFY(req.valid());
+        QVERIFY(sessions.shellAction(req.json()));
+        auto *batch = sessions.findChild<ShellBatchController *>();
+        auto *window = sessions.findChild<QQuickWindow *>("extractWindow");
+        QVERIFY(batch && window);
+        QTRY_VERIFY(window->isVisible() && window->property("targetReady").toBool());
+        QCOMPARE(window->property("options").toMap().value("types").toString(), QString("TXT"));
+        QCOMPARE(window->property("shellLayout").toInt(), 2);
+        auto *start = window->findChild<QQuickItem *>("startExtract");
+        QVERIFY(start && start->isEnabled());
+        QVERIFY(QMetaObject::invokeMethod(start, "click"));
+        QTRY_VERIFY_WITH_TIMEOUT(batch->finished(), 15000);
+        QCOMPARE(batch->results().size(), 2);
+        for (const auto &item : batch->results()) {
+            const auto result = item.toMap();
+            QCOMPARE(result.value("status").toString(), QString("succeeded"));
+            QDir output(result.value("target").toString());
+            QVERIFY(output.exists("说明.txt"));
+            QVERIFY(!output.exists("data.bin"));
+        }
+        QVERIFY(settings->setExtractionPreset(name, {}));
+        ShellBatchController stale;
+        stale.begin(req, settings->shellMenu(), settings->shellItems());
+        QVERIFY(stale.choosing() && !stale.active());
+        QCOMPARE(stale.summary(), qtTrId("shortcut.unavailable"));
+        QVERIFY(settings->setShellItems({}));
+        QVERIFY(UiPreferences().shellMenu().isEmpty());
+        QSignalSpy joined(&sessions, &ApplicationSessions::readyToQuit);
+        sessions.confirmQuit(false);
+        QTRY_COMPARE_WITH_TIMEOUT(joined.count(), 1, 10000);
+    }
+
+    void shortcutLayout_data() {
+        shellLayoutMatrix_data();
+    }
+    void shortcutLayout() {
+        QFETCH(QString, language);
+        QFETCH(QString, theme);
+        QFETCH(double, scale);
+        QTemporaryDir dir;
+        test_environment::ScopedVariable profile("XDZIP_SETTINGS_PATH", dir.filePath("prefs.ini"));
+        QQmlApplicationEngine engine;
+        auto *settings = engine.singletonInstance<UiPreferences *>("Xdzip.Settings", "AppSettings");
+        QVERIFY(settings &&
+                settings->applyDetails(theme, scale, language, "standard", true, false, "tabs"));
+        ShellIntegration integration(settings);
+        integration.m_availableOverride = true;
+        integration.m_applyOverride = [](bool) { return true; };
+        engine.rootContext()->setContextProperty("ShellIntegrationService", &integration);
+        engine.load(QUrl("qrc:/xdzip/ui/Browser.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *browser = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(browser && QTest::qWaitForWindowExposed(browser));
+        auto *window = browser->findChild<QQuickWindow *>("settingsWindow");
+        QVERIFY(window && QMetaObject::invokeMethod(window, "configureTab", Q_ARG(QVariant, 1)));
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        auto *menu = window->findChild<QQuickItem *>("settingsShellMenu");
+        QTRY_VERIFY(menu = window->findChild<QQuickItem *>("settingsShellMenu"));
+        QTRY_VERIFY(menu->isVisible() && menu->width() > 0);
+        auto *selector = menu->findChild<QQuickItem *>("settingsShellAction");
+        QVERIFY(selector);
+        QTRY_COMPARE(selector->property("font").value<QFont>().pixelSize(), qRound(13 * scale));
+        QTRY_VERIFY(qAbs(selector->width() - menu->width()) <= 1);
+        auto *down = menu->findChild<QQuickItem *>("settingsShellDown");
+        auto *toggle = menu->findChild<QQuickItem *>("settingsShellToggle");
+        auto *reset = menu->findChild<QQuickItem *>("settingsShellReset");
+        QVERIFY(down && toggle && reset && down->isEnabled());
+        QVERIFY(QMetaObject::invokeMethod(down, "click"));
+        QVERIFY(settings->shellMenu().startsWith("v1.7z.zip."));
+        QVERIFY(QMetaObject::invokeMethod(toggle, "click"));
+        QVERIFY(!settings->shellMenu().split('.').contains("zip"));
+        QVERIFY(QMetaObject::invokeMethod(reset, "click"));
+        QVERIFY(settings->shellMenu().isEmpty());
+        const auto capture = [&](QQuickWindow *panel, const QString &key) {
+            const auto folder = qEnvironmentVariable("XDZIP_PRESET_CAPTURE_DIR");
+            if (folder.isEmpty())
+                return;
+            QVERIFY(QDir().mkpath(folder));
+            QTest::qWait(60);
+            QVERIFY(panel->grabWindow().save(folder + "/" + key + "-" + language + "-" + theme +
+                                             "-" + QString::number(int(scale * 100)) + ".png"));
+        };
+        down->forceActiveFocus();
+        capture(window, "menu");
+        for (auto *button : {down, toggle, reset}) {
+            const auto bounds = button->mapRectToItem(menu, button->boundingRect());
+            QVERIFY(bounds.left() >= -1 && bounds.right() <= menu->width() + 1);
+            QCOMPARE(button->height(), down->height());
+        }
+        window->hide();
+        const auto archive = dir.filePath("one.zip");
+        QVERIFY(QFile::copy(QStringLiteral(XDZIP_SHELL_FIXTURES "/tree.zip"), archive));
+        auto *reader = browser->findChild<BrowserController *>();
+        QVERIFY(reader);
+        reader->openPath(archive);
+        QTRY_VERIFY(reader->ready() && !reader->busy());
+        reader->prepareExtraction(true);
+        auto *extract = browser->findChild<QQuickWindow *>("extractWindow");
+        QTRY_VERIFY(extract && extract->isExposed() && extract->property("targetReady").toBool());
+        auto *manageButton = extract->findChild<QQuickItem *>("extractManagePresets");
+        QVERIFY(manageButton && QMetaObject::invokeMethod(manageButton, "click"));
+        auto *name = extract->findChild<QQuickItem *>("extractPresetName");
+        auto *save = extract->findChild<QQuickItem *>("extractSavePreset");
+        auto *preset = extract->findChild<QQuickItem *>("extractPreset");
+        auto *manage = extract->findChild<QQuickItem *>("extractManagePresets");
+        QVERIFY(name && save && preset && manage);
+        name->setProperty("text", "Project");
+        QTRY_VERIFY(save->isEnabled());
+        QVERIFY(QMetaObject::invokeMethod(save, "click"));
+        QCOMPARE(settings->extractionPresets().size(), 1);
+        QVERIFY(QMetaObject::invokeMethod(manage, "click"));
+        capture(extract, "preset");
+        for (auto *field : {preset, name}) {
+            auto *button = field == preset ? manage : save;
+            QTRY_VERIFY(field->width() > 0 && field->height() == button->height());
+            QCOMPARE(field->mapToScene({}).y(), button->mapToScene({}).y());
+            QVERIFY(field->mapToScene({field->width(), 0}).x() <= button->mapToScene({}).x());
+        }
+        auto *sound = extract->findChild<QQuickItem *>("extractSound");
+        QVERIFY(sound);
+        sound->forceActiveFocus();
+        auto *iface = QAccessible::queryAccessibleInterface(sound);
+        QVERIFY(iface && iface->actionInterface() && !iface->text(QAccessible::Name).isEmpty());
+        iface->actionInterface()->doAction(QAccessibleActionInterface::pressAction());
+        QTRY_VERIFY(sound->property("checked").toBool());
+        iface->actionInterface()->doAction(QAccessibleActionInterface::pressAction());
+        QTRY_VERIFY(!sound->property("checked").toBool());
+        iface->actionInterface()->doAction(QAccessibleActionInterface::toggleAction());
+        QTRY_VERIFY(sound->property("checked").toBool());
+        capture(extract, "after");
+        QVERIFY(QMetaObject::invokeMethod(save, "click"));
+        QCOMPARE(settings->extractionPresets().first().toMap().value("sound").toBool(), true);
+        auto *authorization = extract->findChild<QQuickItem *>("extractHighRatio");
+        QVERIFY(authorization);
+        authorization->setProperty("checked", true);
+        QVERIFY(QMetaObject::invokeMethod(preset, "activateOption", Q_ARG(QVariant, 0)));
+        QVERIFY(!sound->property("checked").toBool() &&
+                !authorization->property("checked").toBool());
+        QVERIFY(QMetaObject::invokeMethod(preset, "activateOption", Q_ARG(QVariant, 1)));
+        QVERIFY(sound->property("checked").toBool());
+        extract->close();
+        QTRY_VERIFY(reader->requestClose());
+    }
     void configuredExtractionFooterPreservesTargetRecheck() {
         QQmlApplicationEngine engine;
         UiPreferences settings;

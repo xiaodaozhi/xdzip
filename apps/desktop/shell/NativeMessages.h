@@ -19,6 +19,8 @@ inline std::string text(std::string_view locale, std::string_view id) {
         {"zh-CN", "shell.extractSmart", "自动解压到单独的文件夹"},
         {"zh-CN", "shell.extractSeparate", "解压每个压缩文件到单独的文件夹"},
         {"zh-CN", "shell.extractTo", "解压到指定文件夹..."},
+        {"zh-CN", "desktop.createTask", "创建"},
+        {"zh-CN", "desktop.extractTask", "解压"},
         {"zh-TW", "shell.finderHandoffFailed",
          "無法交接操作。請在 Finder 的「服務」選單中選取「透過 xdzip 開啟」。"},
         {"zh-TW", "shell.finderRequestRejected",
@@ -31,6 +33,8 @@ inline std::string text(std::string_view locale, std::string_view id) {
         {"zh-TW", "shell.extractSmart", "自動解壓到單獨的資料夾"},
         {"zh-TW", "shell.extractSeparate", "解壓每個壓縮檔案到單獨的資料夾"},
         {"zh-TW", "shell.extractTo", "解壓到指定資料夾..."},
+        {"zh-TW", "desktop.createTask", "建立"},
+        {"zh-TW", "desktop.extractTask", "解壓"},
         {"en-US", "shell.finderHandoffFailed",
          "The operation could not be handed off. Choose Open with xdzip from the Finder Services "
          "menu."},
@@ -45,6 +49,8 @@ inline std::string text(std::string_view locale, std::string_view id) {
         {"en-US", "shell.extractSmart", "Auto-extract to separate folders"},
         {"en-US", "shell.extractSeparate", "Extract each archive to a separate folder"},
         {"en-US", "shell.extractTo", "Extract to folder..."},
+        {"en-US", "desktop.createTask", "Create"},
+        {"en-US", "desktop.extractTask", "Extract"},
         {"ja-JP", "shell.finderHandoffFailed",
          "操作を引き渡せませんでした。Finder の「サービス」から「xdzip で開く」を選んでください。"},
         {"ja-JP", "shell.finderRequestRejected",
@@ -58,6 +64,8 @@ inline std::string text(std::string_view locale, std::string_view id) {
         {"ja-JP", "shell.extractSmart", "自動で個別のフォルダーに展開"},
         {"ja-JP", "shell.extractSeparate", "アーカイブごとに別々のフォルダーに展開"},
         {"ja-JP", "shell.extractTo", "指定したフォルダーに展開…"},
+        {"ja-JP", "desktop.createTask", "作成"},
+        {"ja-JP", "desktop.extractTask", "展開"},
         {"ko-KR", "shell.finderHandoffFailed",
          "작업을 전달할 수 없습니다. Finder의 서비스 메뉴에서 ‘xdzip으로 열기’를 선택하세요."},
         {"ko-KR", "shell.finderRequestRejected",
@@ -70,6 +78,8 @@ inline std::string text(std::string_view locale, std::string_view id) {
         {"ko-KR", "shell.extractSmart", "자동으로 각각의 폴더에 풀기"},
         {"ko-KR", "shell.extractSeparate", "압축 파일마다 별도의 폴더에 풀기"},
         {"ko-KR", "shell.extractTo", "폴더에 풀기…"},
+        {"ko-KR", "desktop.createTask", "만들기"},
+        {"ko-KR", "desktop.extractTask", "압축 풀기"},
         {"fr-FR", "shell.finderHandoffFailed",
          "Impossible de transmettre l’opération. Dans le menu Services du Finder, choisissez « "
          "Ouvrir avec xdzip »."},
@@ -85,6 +95,8 @@ inline std::string text(std::string_view locale, std::string_view id) {
         {"fr-FR", "shell.extractSmart", "Extraire automatiquement dans des dossiers distincts"},
         {"fr-FR", "shell.extractSeparate", "Extraire chaque archive dans un dossier distinct"},
         {"fr-FR", "shell.extractTo", "Extraire dans un dossier…"},
+        {"fr-FR", "desktop.createTask", "Créer"},
+        {"fr-FR", "desktop.extractTask", "Extraire"},
         {"de-DE", "shell.finderHandoffFailed",
          "Der Vorgang konnte nicht übergeben werden. Wählen Sie in den Finder-Diensten „Mit xdzip "
          "öffnen“."},
@@ -100,6 +112,8 @@ inline std::string text(std::string_view locale, std::string_view id) {
         {"de-DE", "shell.extractSmart", "Automatisch in getrennte Ordner entpacken"},
         {"de-DE", "shell.extractSeparate", "Jedes Archiv in einen eigenen Ordner entpacken"},
         {"de-DE", "shell.extractTo", "In Ordner entpacken…"},
+        {"de-DE", "desktop.createTask", "Erstellen"},
+        {"de-DE", "desktop.extractTask", "Entpacken"},
         {"es-ES", "shell.finderHandoffFailed",
          "No se pudo transferir la operación. Elige «Abrir con xdzip» en el menú Servicios de "
          "Finder."},
@@ -115,6 +129,8 @@ inline std::string text(std::string_view locale, std::string_view id) {
         {"es-ES", "shell.extractSmart", "Extraer automáticamente en carpetas separadas"},
         {"es-ES", "shell.extractSeparate", "Extraer cada archivo comprimido en su propia carpeta"},
         {"es-ES", "shell.extractTo", "Extraer en una carpeta…"},
+        {"es-ES", "desktop.createTask", "Crear"},
+        {"es-ES", "desktop.extractTask", "Extraer"},
         {"pt-BR", "shell.finderHandoffFailed",
          "Não foi possível encaminhar a operação. No menu Serviços do Finder, escolha “Abrir com o "
          "xdzip”."},
@@ -130,6 +146,8 @@ inline std::string text(std::string_view locale, std::string_view id) {
         {"pt-BR", "shell.extractSmart", "Extrair automaticamente em pastas separadas"},
         {"pt-BR", "shell.extractSeparate", "Extrair cada arquivo compactado em uma pasta separada"},
         {"pt-BR", "shell.extractTo", "Extrair para uma pasta…"},
+        {"pt-BR", "desktop.createTask", "Criar"},
+        {"pt-BR", "desktop.extractTask", "Extrair"},
         {"ru-RU", "shell.finderHandoffFailed",
          "Не удалось передать операцию. В меню «Службы» Finder выберите «Открыть с помощью "
          "xdzip»."},
@@ -145,6 +163,8 @@ inline std::string text(std::string_view locale, std::string_view id) {
         {"ru-RU", "shell.extractSmart", "Автоматически распаковать в отдельные папки"},
         {"ru-RU", "shell.extractSeparate", "Распаковать каждый архив в отдельную папку"},
         {"ru-RU", "shell.extractTo", "Распаковать в папку…"},
+        {"ru-RU", "desktop.createTask", "Создание"},
+        {"ru-RU", "desktop.extractTask", "Распаковка"},
     };
     std::string_view fallback = id;
     for (const auto &message : messages) {

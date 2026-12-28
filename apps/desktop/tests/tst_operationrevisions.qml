@@ -30,6 +30,7 @@ Item {
         property bool busy: false
         property bool inputActionsEnabled: true
         property string sessionId: "s"
+        function validOutputTypes(text, includeOnly) { return !includeOnly || text.length > 0; }
         function targetMatches(path) { return true; }
         function checkTarget(path) {}
         function invalidateTarget() {}

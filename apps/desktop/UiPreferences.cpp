@@ -7,6 +7,7 @@
 #include <QBuffer>
 #include <QClipboard>
 #include <QColorSpace>
+#include <QCryptographicHash>
 #include <QDesktopServices>
 #include <QDir>
 #include <QFileInfo>
@@ -34,7 +35,33 @@ constexpr auto wallpaperNameKey = "XDZipOriginalName";
 
 // Keep the profile independent of the creation command. Reject unknown fields
 // (including paths and secrets) on both read and write.
-constexpr int maximumCreationPresets = 24;
+constexpr int maximumPresets = 24;
+bool validExtractionPreset(const QJsonObject &p) {
+    const auto label = p.value("label").toString();
+    const auto types = p.value("types").toString();
+    const auto inRange = [&](const char *key, int max) {
+        const int n = p.value(key).toInt(-1);
+        return n >= 0 && n <= max;
+    };
+    return p.size() == 11 && !label.isEmpty() && label.size() <= 48 && label == label.trimmed() &&
+           std::none_of(label.cbegin(), label.cend(),
+                        [](QChar c) { return c.category() == QChar::Other_Control; }) &&
+           inRange("layout", 2) && inRange("mode", 2) && inRange("conflict", 3) &&
+           inRange("strip", 63) && p.value("flat").isBool() &&
+           !(p.value("flat").toBool() && p.value("strip").toInt()) && p.value("types").isString() &&
+           types.size() <= 1024 && !types.contains(QChar::Null) &&
+           p.value("includeOnly").isBool() &&
+           (!p.value("includeOnly").toBool() || !types.trimmed().isEmpty()) &&
+           inRange("after", 2) && p.value("closeTab").isBool() && p.value("sound").isBool();
+}
+
+QString shortcutId(bool extract, const QString &name) {
+    return (extract ? "xp-" : "cp-") +
+           QString::fromLatin1(QCryptographicHash::hash(name.toUtf8(), QCryptographicHash::Sha256)
+                                   .left(16)
+                                   .toHex());
+}
+
 bool validCreationPreset(const QJsonObject &p) {
     const auto label = p.value("label").toString();
     const auto format = p.value("formatId").toString();
@@ -161,19 +188,26 @@ UiPreferences::UiPreferences(QObject *parent)
         m_builtinImages = settings.value("desktop/imageOpenMode").toString() != "system";
         m_shellEnabled = settings.value("desktop/shellEnabled", true).toBool();
         m_trayEnabled = settings.value("desktop/trayEnabled", true).toBool();
-        const auto presets =
-            QJsonDocument::fromJson(settings.value("creation/presets").toString().toUtf8()).array();
-        QSet<QString> labels;
-        for (const auto &value : presets) {
-            const auto preset = value.toObject();
-            const auto label = preset.value("label").toString();
-            if (!validCreationPreset(preset) || labels.contains(label))
-                continue;
-            labels.insert(label);
-            m_creationPresets.append(preset.toVariantMap());
-            if (m_creationPresets.size() == maximumCreationPresets)
-                break;
-        }
+        const auto loadPresets = [&](const QString &key, auto valid, QVariantList &dest) {
+            const auto presets =
+                QJsonDocument::fromJson(settings.value(key).toString().toUtf8()).array();
+            QSet<QString> labels;
+            for (const auto &value : presets) {
+                const auto preset = value.toObject();
+                const auto label = preset.value("label").toString();
+                if (!valid(preset) || labels.contains(label))
+                    continue;
+                labels.insert(label);
+                dest.append(preset.toVariantMap());
+                if (dest.size() == maximumPresets)
+                    break;
+            }
+        };
+        loadPresets("creation/presets", validCreationPreset, m_creationPresets);
+        loadPresets("extraction/presets", validExtractionPreset, m_extractionPresets);
+        m_shellMenu = settings.value("desktop/shellMenu").toString();
+        if (m_shellMenu.size() > 24576 || !m_shellMenu.startsWith("v1."))
+            m_shellMenu.clear();
         for (const auto &filter : settings.value("search/saved").toStringList()) {
             if (!filter.trimmed().isEmpty() && filter.size() <= 256 &&
                 !filter.contains(QChar::Null) && !m_savedSearches.contains(filter))
@@ -595,7 +629,14 @@ void UiPreferences::previewDensity(const QString &density) {
     emit appearanceChanged();
 }
 bool UiPreferences::setCreationPreset(const QString &label, const QVariantMap &options) {
-    auto presets = m_creationPresets;
+    return setPreset(false, label, options);
+}
+bool UiPreferences::setExtractionPreset(const QString &label, const QVariantMap &options) {
+    return setPreset(true, label, options);
+}
+bool UiPreferences::setPreset(bool extract, const QString &label, const QVariantMap &options) {
+    auto &saved = extract ? m_extractionPresets : m_creationPresets;
+    auto presets = saved;
     const auto removed = presets.removeIf(
         [&](const QVariant &item) { return item.toMap().value("label").toString() == label; });
     if (options.isEmpty()) {
@@ -604,18 +645,102 @@ bool UiPreferences::setCreationPreset(const QString &label, const QVariantMap &o
     } else {
         auto preset = QJsonObject::fromVariantMap(options);
         preset.insert("label", label);
-        if (!validCreationPreset(preset) || presets.size() >= maximumCreationPresets)
+        if (!(extract ? validExtractionPreset(preset) : validCreationPreset(preset)) ||
+            presets.size() >= maximumPresets)
             return false;
         presets.prepend(preset.toVariantMap());
     }
     const auto json =
         QJsonDocument(QJsonArray::fromVariantList(presets)).toJson(QJsonDocument::Compact);
+    auto menu = m_shellMenu;
+    if (options.isEmpty() && !menu.isEmpty()) {
+        auto fields = menu.split('.');
+        const auto id = shortcutId(extract, label);
+        fields.removeIf([&](const QString &entry) { return entry.section('_', 0, 0) == id; });
+        menu = fields.size() > 1 ? fields.join('.') : QString{};
+    }
     if (!writeProfile([&](QSettings &settings) {
-            settings.setValue("creation/presets", QString::fromUtf8(json));
+            settings.setValue(extract ? "extraction/presets" : "creation/presets",
+                              QString::fromUtf8(json));
+            if (menu != m_shellMenu)
+                settings.setValue("desktop/shellMenu", menu);
         }))
         return false;
-    m_creationPresets = presets;
-    emit creationPresetsChanged();
+    saved = presets;
+    const bool menuChanged = menu != m_shellMenu;
+    m_shellMenu = menu;
+    if (extract)
+        emit extractionPresetsChanged();
+    else
+        emit creationPresetsChanged();
+    emit shellItemsChanged();
+    if (menuChanged)
+        emit savedChanged();
+    return true;
+}
+
+QVariantList UiPreferences::shellItems() const {
+    QVariantList available;
+    const auto add = [&](QString action, QString title, QString preset = {}) {
+        available.append(QVariantMap{{"action", action}, {"title", title}, {"preset", preset}});
+    };
+    add("zip", qtTrId("shell.addNamed").arg("*.zip"));
+    add("7z", qtTrId("shell.addNamed").arg("*.7z"));
+    add("create", qtTrId("shell.create"));
+    add("separate-zip", qtTrId("shell.separateZip"));
+    add("extract-here", qtTrId("shell.extractHere"));
+    add("extract-smart", qtTrId("shell.extractSmart"));
+    add("extract-separate", qtTrId("shell.extractSeparate"));
+    add("extract-to", qtTrId("shell.extractTo"));
+    for (bool extract : {false, true}) {
+        for (const auto &item : (extract ? m_extractionPresets : m_creationPresets)) {
+            const auto name = item.toMap().value("label").toString();
+            const auto title =
+                extract ? qtTrId("desktop.extractTask") : qtTrId("desktop.createTask");
+            add(shortcutId(extract, name), title + " / " + name, name);
+        }
+    }
+    QVariantList sorted;
+    for (const auto &entry : m_shellMenu.split('.')) {
+        const auto id = entry.section('_', 0, 0);
+        for (int i = 0; i < available.size(); ++i) {
+            if (available[i].toMap().value("action") != id)
+                continue;
+            auto row = available.takeAt(i).toMap();
+            row.insert("shown", true);
+            sorted.append(row);
+            break;
+        }
+    }
+    for (const auto &entry : available) {
+        auto row = entry.toMap();
+        row.insert("shown", m_shellMenu.isEmpty() && row.value("preset").toString().isEmpty());
+        sorted.append(row);
+    }
+    return sorted;
+}
+
+bool UiPreferences::setShellItems(const QStringList &actions) {
+    const auto available = shellItems();
+    QStringList fields{"v1"};
+    QSet<QString> seen;
+    for (const auto &id : actions) {
+        const auto found =
+            std::find_if(available.cbegin(), available.cend(),
+                         [&](const QVariant &item) { return item.toMap().value("action") == id; });
+        if (found == available.cend() || seen.contains(id))
+            return false;
+        seen.insert(id);
+        const auto name = found->toMap().value("preset").toString();
+        fields.append(name.isEmpty() ? id : id + "_" + QString::fromLatin1(name.toUtf8().toHex()));
+    }
+    const auto menu = actions.isEmpty() ? QString{} : fields.join('.');
+    if (menu.size() > 24576 ||
+        !writeProfile([&](QSettings &s) { s.setValue("desktop/shellMenu", menu); }))
+        return false;
+    m_shellMenu = menu;
+    emit shellItemsChanged();
+    emit savedChanged();
     return true;
 }
 

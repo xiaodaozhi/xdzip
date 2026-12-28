@@ -104,6 +104,7 @@
       "reason": "明确标识的组件开发预览，不是产品操作窗口"
     },
     "CreateWindow": {
+      "shortcut_policy": "系统菜单预设进入现有创建窗口复核选项，保持原有控件和尺寸。",
       "preview_alignment": "输出大小和排除、恢复按钮与创建预览筛选框右边缘对齐。两处列表的滚动条使用卡片已有的右内边距，滚动时不挤占行宽。",
       "plan_policy": "使用原有创建窗口的尺寸、滚动正文、输入区和固定底栏。计划与预览在独立卡片中按需展开，规则、命名、分卷和逐项结果沿用创建正文、说明与表单高度。文件名单行中间省略，规则原因另行显示。",
       "volume_policy": "合卷与重新分卷复用来源、文件名、目标路径及分卷选择，隐藏重新编码选项。宽度与共享底栏沿用创建窗口，按正文高度收紧，超过原有高度上限时滚动。",
@@ -127,6 +128,7 @@
       "header_body_policy": "Header-to-body gap is 0 logical units; paragraph/card spacing stays inside the body group."
     },
     "ExtractWindow": {
+      "preset_policy": "预设和完成后操作置于现有滚动区，复用表单控件与卡片间距，底栏和窗口上限不变。",
       "capacity_policy": "在解压选项内说明默认额度，超限时用现有预览窗口显示本次预算。",
       "geometry_policy": "目录处理方式与层数输入框按同一文字基线对齐，路径框保持可编辑，目标位置、范围选项与数量按相同密度换算字号。",
       "read_only_path_policy": "沿用操作窗口的只读路径单行规则和现有尺寸。",
@@ -214,6 +216,7 @@
       "design": "design/hifi/screens/preflight-light.png"
     },
     "SettingsWindow": {
+      "shell_menu_policy": "通用页在系统菜单开关下管理菜单项，复用选择行、操作按钮和滚动区。",
       "recent_restore_policy": "隐私页使用共享 SettingsToggle，默认不记忆目录，最近记录关闭时不可用。沿用已有窗口和滚动区尺寸。",
       "field_alignment_policy": "下拉框保留设置页密度和语言选项高度上限所需的行高，单行标签与选中值按字形对齐。",
       "archive_open_mode_policy": "通用设置依次列出打开压缩文件、打开文本文件、打开图片文件。嵌套压缩包沿用文本和图片的共享选择行，选项与右键打开方式一致。",

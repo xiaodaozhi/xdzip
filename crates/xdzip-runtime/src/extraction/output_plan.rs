@@ -30,6 +30,7 @@ pub struct OutputRules {
     pub flat: bool,
     /// Case-insensitive filename suffixes without the leading dot.
     types: BTreeSet<String>,
+    include_only: bool,
     large_zip: bool,
 }
 impl OutputRules {
@@ -69,8 +70,18 @@ impl OutputRules {
             strip,
             flat,
             types,
+            include_only: false,
             large_zip: false,
         })
+    }
+    /// Restrict extraction to matching file extensions. An empty allowlist
+    /// must never accidentally expand a saved selection to the full archive.
+    pub fn with_include_only(mut self, enabled: bool) -> Result<Self, &'static str> {
+        if enabled && self.types.is_empty() {
+            return Err("invalid_options");
+        }
+        self.include_only = enabled;
+        Ok(self)
     }
     /// Evaluate the bounded ZIP budget. Only a fresh, explicitly confirmed
     /// extraction may execute with this policy. Reports remain read-only.
@@ -96,11 +107,13 @@ impl OutputRules {
     }
     pub(super) fn excludes(&self, path: &PortablePath, dir: bool) -> bool {
         if dir || self.types.is_empty() {
-            return false;
+            return dir && self.include_only;
         }
         let leaf = path.parts().last().expect("nonempty path").to_lowercase();
-        leaf.match_indices('.')
-            .any(|(i, _)| self.types.contains(&leaf[i + 1..]))
+        let matched = leaf
+            .match_indices('.')
+            .any(|(i, _)| self.types.contains(&leaf[i + 1..]));
+        matched != self.include_only
     }
     pub(super) fn apply(&self, options: &mut Options) -> Result<(), &'static str> {
         if self.strip > 63

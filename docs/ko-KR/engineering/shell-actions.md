@@ -2,6 +2,8 @@
 
 [English](../../engineering/shell-actions.md) | [简体中文](../../zh-CN/engineering/shell-actions.md) | [繁體中文](../../zh-TW/engineering/shell-actions.md) | [日本語](../../ja-JP/engineering/shell-actions.md) | 한국어 | [Français](../../fr-FR/engineering/shell-actions.md) | [Deutsch](../../de-DE/engineering/shell-actions.md) | [Español](../../es-ES/engineering/shell-actions.md) | [Português (Brasil)](../../pt-BR/engineering/shell-actions.md) | [Русский](../../ru-RU/engineering/shell-actions.md)
 
+일반 설정에서 바로 가기 메뉴 항목을 표시, 숨김, 정렬하거나 초기화합니다. 시스템에서 번호 순서를 바꿀 수 있습니다. 압축 또는 풀기 사전 설정을 선택한 후 대상과 규칙을 확인하세요. 메뉴에는 이름과 ID만 저장합니다. 실행 시 ID로 최신 설정을 읽으며 사용할 수 없으면 다시 선택하도록 안내합니다.
+
 시스템 진입점은 선택 항목과 작업을 같은 로그인 세션의 데스크톱 프로세스에 전달합니다. Windows 11에서 일반 설치 확장은 ‘추가 옵션 표시’ 아래에 나타납니다. 이 COM 클래스는 `IContextMenu`와 `IExplorerCommand`를 모두 제공합니다. Store와 사이드로드 MSIX 빌드는 아래 설명처럼 서로 다른 메뉴 처리기를 등록합니다. Ubuntu 24.04의 파일 관리자는 Nautilus 4.0 확장을 사용합니다. macOS는 Finder Sync 하위 메뉴, 서비스 명령과 독립 작업 패널을 제공합니다.
 
 실제 플랫폼 검증과 남은 작업은 [#270](https://github.com/xiaodaozhi/xdzip/issues/270)에서 추적합니다. 소스의 기능이 이미 출시된 파일에 소급 적용되지는 않습니다.
@@ -12,7 +14,7 @@
 
 `Contents/PlugIns/xdzip-finder-sync.appex`는 Qt, Rust 또는 형식 라이브러리에 연결하지 않는 네이티브 확장입니다. `/`를 감시 루트로 모든 로컬 Finder 디렉터리를 대상으로 하며 Finder의 선택만 처리하고 디렉터리를 순회하지 않습니다. 도구 모음, 배지 또는 동기화 작업도 추가하지 않습니다. 빈 선택, 로컬이 아닌 URL 또는 128개를 넘는 선택에는 메뉴를 만들지 않습니다. 네이티브 메뉴의 크기는 시스템이 정하고 독립 작업은 공유 일반 밀도 창을 사용합니다.
 
-확장은 사용자 Application Support의 자체 JSON 설정 `xdzip/finder-sync.json`만 읽습니다. 여기에는 현재 앱 위치, 활성화 상태, 언어, 등록 리비전과 로컬에서 무작위로 생성한 전달 토큰이 들어 있습니다. 파일은 8 KiB 이하이며 현재 사용자가 소유한 0600 일반 파일이어야 합니다. 쓰기는 원자적 교체를 사용하며 링크나 타인의 설정은 거부합니다. CFPreferences 파일은 아닙니다. 샌드박스는 이 정확한 파일에 대해서만 임시 읽기 전용 예외를 부여하며 사용자 디렉터리, App Groups 또는 네트워크 리스너를 공유하지 않습니다. 권한 경로는 `/`로 시작해야 합니다. [Apple의 임시 예외 명세](https://developer.apple.com/library/archive/documentation/Miscellaneous/Reference/EntitlementKeyReference/Chapters/AppSandboxTemporaryExceptionEntitlements.html)를 참조하세요.
+확장은 사용자 Application Support의 자체 JSON 설정 `xdzip/finder-sync.json`만 읽습니다. 여기에는 현재 앱 위치, 활성화 상태, 언어, 등록 리비전과 로컬에서 무작위로 생성한 전달 토큰이 들어 있습니다. 파일은 32 KiB 이하이며 현재 사용자가 소유한 0600 일반 파일이어야 합니다. 쓰기는 원자적 교체를 사용하며 링크나 타인의 설정은 거부합니다. CFPreferences 파일은 아닙니다. 샌드박스는 이 정확한 파일에 대해서만 임시 읽기 전용 예외를 부여하며 사용자 디렉터리, App Groups 또는 네트워크 리스너를 공유하지 않습니다. 권한 경로는 `/`로 시작해야 합니다. [Apple의 임시 예외 명세](https://developer.apple.com/library/archive/documentation/Miscellaneous/Reference/EntitlementKeyReference/Chapters/AppSandboxTemporaryExceptionEntitlements.html)를 참조하세요.
 
 Finder가 메뉴 항목의 `representedObject`를 유지하지 않으므로 확장은 단조 증가 태그를 이용해 제한된 선택 스냅샷을 유지합니다. 만료된 태그는 새 선택을 가리킬 수 없습니다. 명시적인 `NSWorkspace` 대상을 통해 확장은 `xdzip-shell://v1/`의 base64url JSON 이벤트를 `Contents/Helpers/xdzip-shell-relay.app`으로 보냅니다. 샌드박스 호출자의 실행 인수는 신뢰할 수 없습니다. relay는 Qt에 연결하지 않는 별도 네이티브 앱입니다. 현재 사용자 비공개 설정의 무작위 토큰을 인증하고 URL, UUID, 작업, 경로와 JSON 한도를 검증하며 UUID를 유지한 채 기존 비공개 요청 파일 및 단일 인스턴스 진입점을 호출합니다. 승인 실패는 네이티브 오류로 표시합니다. 토큰은 요청 파일, 데스크톱 프로토콜 또는 제품 로그에 포함하지 않습니다. 올바른 토큰 없이 외부에서 만든 URL은 파일 작업을 수행하지 않습니다. URL은 로컬 전달에만 사용합니다.
 

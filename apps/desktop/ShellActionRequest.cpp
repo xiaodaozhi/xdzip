@@ -1,4 +1,5 @@
 #include "ShellActionRequest.h"
+#include "shell/MenuModel.h"
 #include "xdzip-qt-bridge/src/lib.rs.h"
 #include <QDir>
 #include <QFile>
@@ -22,7 +23,7 @@ ShellActionRequest ShellActionRequest::parse(const QJsonObject &value) {
     const auto action = value.value("action").toString();
     const auto paths = value.value("paths");
     if (value.value("schema_version").toInt() != 1 || QUuid(id).isNull() || id.size() != 36 ||
-        !actions.contains(action) ||
+        (!actions.contains(action) && !xdzip_shell::presetAction(action.toStdString())) ||
         (value.contains("archive_candidates") && !value.value("archive_candidates").isBool()) ||
         !paths.isArray() || paths.toArray().isEmpty() || paths.toArray().size() > 128 ||
         QJsonDocument(value).toJson(QJsonDocument::Compact).size() > 256 * 1024)

@@ -18129,7 +18129,7 @@ QtObject {
         controller->checkTarget(target.path());
         QTRY_VERIFY(!controller->busy());
         QVERIFY(checkedTarget(controller, target.path()));
-        openAfter->setProperty("checked", false);
+        openAfter->setProperty("currentIndex", 0);
         QTRY_VERIFY(start->isEnabled());
         QVERIFY(!overlay->isVisible());
         bool controlsStable = true;
@@ -18444,7 +18444,7 @@ QtObject {
         const auto expectedName = QStringLiteral("xdzip-0.1.2-macos-arm64");
         QCOMPARE(controller->extractionIntent().value("folder").toString(), expectedName);
         targetField->setProperty("text", target.path());
-        openAfter->setProperty("checked", false);
+        openAfter->setProperty("currentIndex", 0);
         controller->checkTarget(target.path());
         QTRY_VERIFY(!controller->busy() && checkedTarget(controller, target.path()));
         QTRY_COMPARE(extract->property("destinationPreview").toString(),
@@ -18499,6 +18499,33 @@ QtObject {
         QTRY_VERIFY(controller.requestClose());
 #endif
     }
+    void completionRequiresActualOutput() {
+        BrowserController reader;
+        QSignalSpy close(&reader, &BrowserController::closeExtractedSource);
+        QStringList opened;
+        reader.m_directoryOpener = [&](const QString &path) {
+            opened.append(path);
+            return true;
+        };
+        QVariantMap task{{"session", "42"}, {"status", "succeeded"}, {"target", "actual"}};
+        const auto actions = BrowserController::OpenFolder | BrowserController::CloseSource;
+        reader.finishExtraction(task, actions);
+        task["committedFiles"] = 1;
+        task["skippedFiles"] = 1;
+        reader.finishExtraction(task, actions);
+        task["skippedFiles"] = 0;
+        task["outcomeUncertain"] = true;
+        reader.finishExtraction(task, actions);
+        task["outcomeUncertain"] = false;
+        task["status"] = "cancelled";
+        reader.finishExtraction(task, actions);
+        QVERIFY(opened.isEmpty() && close.isEmpty());
+        task["status"] = "succeeded";
+        reader.finishExtraction(task, actions);
+        QCOMPARE(opened, QStringList{"actual"});
+        QCOMPARE(close.count(), 1);
+        QCOMPARE(close.first().first().toString(), QString("42"));
+    }
     void destinationOpensOnlyAfterSuccessfulExplicitExtraction_data() {
         QTest::addColumn<QString>("kind");
         QTest::addColumn<bool>("terminalFirst");
@@ -18537,6 +18564,7 @@ QtObject {
         xdzip::reader::Event completed{};
         completed.kind = xdzip::reader::EventKind::TaskUpdate;
         completed.task.id = 91;
+        completed.task.committed_files = 1;
         completed.task.kind = rust::String(kind.toStdString());
         completed.task.status = rust::String(status.toStdString());
         completed.task.target = rust::String(destination.path().toStdString());

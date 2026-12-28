@@ -2,6 +2,8 @@
 
 [English](../../engineering/shell-actions.md) | [简体中文](../../zh-CN/engineering/shell-actions.md) | [繁體中文](../../zh-TW/engineering/shell-actions.md) | 日本語 | [한국어](../../ko-KR/engineering/shell-actions.md) | [Français](../../fr-FR/engineering/shell-actions.md) | [Deutsch](../../de-DE/engineering/shell-actions.md) | [Español](../../es-ES/engineering/shell-actions.md) | [Português (Brasil)](../../pt-BR/engineering/shell-actions.md) | [Русский](../../ru-RU/engineering/shell-actions.md)
 
+一般設定でコンテキストメニューの表示、非表示、並べ替え、初期化ができます。番号順はシステムが変更する場合があります。圧縮または展開プリセットを選んだら対象とルールを確認します。メニューに渡すプリセット情報は名前と ID のみです。実行時に ID で現在の設定を取得し、無効な場合は再選択を求めます。
+
 システムの入口は、選択内容と操作を同じログインセッションのデスクトッププロセスに渡します。Windows 11 の通常のインストール版では、拡張機能は「その他のオプションを表示」にあります。COM クラスは `IContextMenu` と `IExplorerCommand` の両方を公開します。Store 版とサイドロード版の MSIX は、後述のとおり異なるメニューハンドラーを登録します。Ubuntu 24.04 の「ファイル」は Nautilus 4.0 拡張機能を使います。macOS では Finder Sync のサブメニュー、サービスコマンド、独立した操作パネルを利用できます。
 
 各プラットフォームの実際の検証と残作業は [#270](https://github.com/xiaodaozhi/xdzip/issues/270) で追跡します。ソースコードの機能は、既に公開されたリリースファイルへ遡って追加されません。
@@ -12,7 +14,7 @@
 
 `Contents/PlugIns/xdzip-finder-sync.appex` は Qt、Rust、形式ライブラリーのいずれにもリンクしないネイティブ拡張機能です。監視ルートを `/` として Finder のすべてのローカルディレクトリーを対象にし、Finder の選択だけを処理し、ディレクトリーを走査せず、ツールバー、バッジ、同期タスクも追加しません。空の選択、非ローカル URL、128 項目を超える選択にはメニューを作りません。ネイティブメニューの寸法はシステムが決め、独立操作には共通の通常密度ウィンドウを使います。
 
-拡張機能が読むのは、ユーザーの Application Support 内の独自 JSON 設定 `xdzip/finder-sync.json` のみです。現在のアプリの場所、切り替え状態、言語、登録リビジョン、ローカルでランダムに生成した引き渡しトークンを含みます。ファイルは 8 KiB 以下、現在のユーザーが所有する 0600 の通常ファイルとし、書き込みはアトミックな置換で行います。リンクや他者の設定は拒否します。CFPreferences ファイルではありません。サンドボックスはこの正確なファイルだけに一時的な読み取り専用例外を与え、ユーザーディレクトリー、App Groups、ネットワークリスナーを共有しません。エンタイトルメントのパスは `/` で始めます。[Apple の一時的例外の仕様](https://developer.apple.com/library/archive/documentation/Miscellaneous/Reference/EntitlementKeyReference/Chapters/AppSandboxTemporaryExceptionEntitlements.html)を参照してください。
+拡張機能が読むのは、ユーザーの Application Support 内の独自 JSON 設定 `xdzip/finder-sync.json` のみです。現在のアプリの場所、切り替え状態、言語、登録リビジョン、ローカルでランダムに生成した引き渡しトークンを含みます。ファイルは 32 KiB 以下、現在のユーザーが所有する 0600 の通常ファイルとし、書き込みはアトミックな置換で行います。リンクや他者の設定は拒否します。CFPreferences ファイルではありません。サンドボックスはこの正確なファイルだけに一時的な読み取り専用例外を与え、ユーザーディレクトリー、App Groups、ネットワークリスナーを共有しません。エンタイトルメントのパスは `/` で始めます。[Apple の一時的例外の仕様](https://developer.apple.com/library/archive/documentation/Miscellaneous/Reference/EntitlementKeyReference/Chapters/AppSandboxTemporaryExceptionEntitlements.html)を参照してください。
 
 Finder はメニュー項目の `representedObject` を保持しないため、拡張機能は単調増加するタグで、上限付きの選択スナップショットを保持します。期限切れのタグは新しい選択を参照できません。明示した `NSWorkspace` の宛先を通じて、拡張機能は `xdzip-shell://v1/` の base64url JSON イベントを `Contents/Helpers/xdzip-shell-relay.app` に送ります。サンドボックス内の呼び出し元が渡す起動引数には依存できません。relay は Qt にリンクしない独立したネイティブアプリです。現在のユーザーの非公開設定にあるランダムトークンを認証し、URL、UUID、操作、パス、JSON の上限を検証し、UUID を保持して既存の非公開リクエストファイルと単一インスタンスの入口を呼び出します。受け入れ失敗時にはネイティブエラーを表示します。トークンはリクエストファイル、デスクトッププロトコル、製品ログに含めません。正しいトークンのない外部構築 URL はファイル操作を実行しません。URL はローカル引き渡し専用です。
 

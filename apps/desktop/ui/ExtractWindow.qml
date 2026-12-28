@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import Xdzip.Settings 1.0
 
 OperationWindow {
     id: root
@@ -24,7 +25,7 @@ OperationWindow {
     readonly property string archiveFolder: String(intent.folder || intent.archive || "")
     readonly property string destinationPreview: {
         const base = target.text;
-        if (!sameFolder.checked || !base || !archiveFolder)
+        if (!(shellMode ? shellLayout === 2 : sameFolder.checked) || !base || !archiveFolder)
             return base;
         const trailingSeparator = base.endsWith("/") || (Qt.platform.os === "windows" && base.endsWith("\\"));
         return base + (trailingSeparator ? "" : "/") + archiveFolder;
@@ -39,31 +40,70 @@ OperationWindow {
         if (input.activeFocus && (p.x < 0 || p.y < 0 || p.x > input.width || p.y > input.height))
             finishTargetEditing();
     }
-    function configure() {
+    readonly property var presets: AppSettings.extractionPresets
+    property bool managing: false
+    property string presetError: ""
+    readonly property string presetLabel: presetName.text.trim()
+    readonly property bool updating: presets.some(p => p.label === presetLabel)
+    readonly property bool customRules: writeMode.currentIndex !== 0 || paths.currentIndex !== 0 || excluded.text.trim().length > 0
+    readonly property bool incompatible: shellMode && shellLayout === 1 && customRules
+    readonly property bool validTypes: (excluded.text === "" && typeMode.currentIndex === 0)
+        || controller.validOutputTypes(excluded.text, typeMode.currentIndex === 1)
+    readonly property bool rulesReady: !incompatible && validTypes && (paths.currentIndex !== 1 || levels.acceptableInput)
+    readonly property var options: ({
+        layout: shellMode ? shellLayout : sameFolder.checked ? 2 : 0,
+        conflict: conflict.currentIndex, mode: writeMode.currentIndex,
+        strip: paths.currentIndex === 1 ? Number(levels.text) : 0, flat: paths.currentIndex === 2,
+        types: excluded.text.trim(), includeOnly: typeMode.currentIndex === 1,
+        after: after.currentIndex, closeTab: !shellMode && closeTab.checked, sound: sound.checked
+    })
+    function configure(name) {
         controller.invalidateTarget();
         allFiles = Boolean(intent.all);
         target.setPath(intent.target || "");
-        sameFolder.checked = !intent.directFolder;
-        conflict.currentIndex = 2;
-        writeMode.currentIndex = 0;
-        paths.currentIndex = 0;
-        levels.text = "1";
-        excluded.text = "";
-        highRatio.checked = false;
-        openAfter.checked = !shellMode;
+        managing = false;
+        const index = name ? presets.findIndex(p => p.label === name) : -1;
+        applyPreset(index + 1);
+        if (name && index < 0) presetError = qsTrId("shortcut.unavailable");
         present();
         controller.checkTarget(target.text);
     }
-    readonly property bool rulesReady: root.shellMode || (paths.currentIndex !== 1 || levels.acceptableInput)
-    function submitOutput(preview: bool) {
-        if (controller.busy || !rulesReady || !targetReady) return;
-        if (shellSubmit) {
-            if (!preview) shellSubmit(target.text, shellLayout, conflict.currentIndex, highRatio.checked, openAfter.checked);
+    function applyPreset(index: int) {
+        const p = presets[index - 1];
+        presetChoice.currentIndex = index;
+        presetName.text = p ? p.label : "";
+        presetError = "";
+        shellLayout = p ? p.layout : 2;
+        sameFolder.checked = p ? p.layout === 2 : !intent.directFolder;
+        conflict.currentIndex = p ? p.conflict : 2;
+        writeMode.currentIndex = p ? p.mode : 0;
+        paths.currentIndex = p ? (p.flat ? 2 : p.strip ? 1 : 0) : 0;
+        levels.text = p && p.strip ? String(p.strip) : "1";
+        typeMode.currentIndex = p && p.includeOnly ? 1 : 0;
+        excluded.text = p ? p.types : "";
+        highRatio.checked = false;
+        after.currentIndex = p ? p.after : shellMode ? 0 : 1;
+        closeTab.checked = !!p && p.closeTab;
+        sound.checked = !!p && p.sound;
+        if (visible) controller.checkTarget(target.text);
+    }
+    function storePreset(remove: bool) {
+        if (!AppSettings.setExtractionPreset(presetLabel, remove ? {} : options)) {
+            presetError = qsTrId("create.presetFailure");
             return;
         }
-        controller.startExtraction(target.text, allFiles, sameFolder.checked, conflict.currentIndex, highRatio.checked, openAfter.checked, 0,
-            { preview: preview, types: excluded.text, mode: writeMode.currentIndex,
-              strip: paths.currentIndex === 1 ? Number(levels.text) : 0, flat: paths.currentIndex === 2 });
+        managing = false;
+        applyPreset(remove ? 0 : 1);
+    }
+    function submitOutput(preview: bool) {
+        if (controller.busy || !rulesReady || !targetReady) return;
+        const rules = Object.assign({}, options, {preview: preview, locate: options.after === 2});
+        if (shellSubmit) {
+            if (!preview) shellSubmit(target.text, shellLayout, options.conflict, highRatio.checked, options.after === 1, rules);
+            return;
+        }
+        controller.startExtraction(target.text, allFiles, sameFolder.checked, options.conflict,
+                                   highRatio.checked, options.after === 1, 0, rules);
     }
     readonly property bool targetReady: Boolean(targetState.valid) && controller.targetMatches(target.text)
     Connections {
@@ -105,6 +145,67 @@ OperationWindow {
                     Layout.fillWidth: true
                     Layout.leftMargin: root.unit(Theme.operationExtractContentInset); Layout.rightMargin: root.unit(Theme.operationExtractContentInset)
                     Layout.bottomMargin: root.unit(20); spacing: root.unit(Theme.operationCardGap)
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: Theme.operationControlGap
+                        OperationSelect {
+                            id: presetChoice
+                            objectName: "extractPreset"
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            density: root.density
+                            alignCapHeight: true
+                            implicitHeight: Math.max(Theme.operationFormHeight(fieldLineHeight), manage.implicitHeight)
+                            Accessible.name: qsTrId("create.preset")
+                            optionFonts: [""].concat(root.presets.map(() => Theme.userDataFontFamily))
+                            model: [qsTrId("create.preset")].concat(root.presets.map(p => p.label))
+                            onActivated: index => root.applyPreset(index)
+                        }
+                        OperationButton {
+                            id: manage
+                            objectName: "extractManagePresets"
+                            visible: !root.shellMode
+                            text: root.managing ? qsTrId("create.collapse") : qsTrId("create.manage")
+                            onClicked: root.managing = !root.managing
+                        }
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        visible: root.managing
+                        spacing: Theme.operationControlGap
+                        OperationField {
+                            id: presetName
+                            objectName: "extractPresetName"
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            density: root.density
+                            alignCapHeight: true
+                            implicitHeight: presetChoice.implicitHeight
+                            maximumLength: 48
+                            placeholderText: qsTrId("create.presetName")
+                            Accessible.name: placeholderText
+                        }
+                        OperationButton {
+                            objectName: "extractDeletePreset"
+                            visible: root.updating
+                            text: qsTrId("create.deletePreset")
+                            onClicked: root.storePreset(true)
+                        }
+                        OperationButton {
+                            objectName: "extractSavePreset"
+                            text: root.updating ? qsTrId("create.updatePreset") : qsTrId("create.savePreset")
+                            enabled: !!root.presetLabel && root.rulesReady
+                            onClicked: root.storePreset(false)
+                        }
+                    }
+                    Text {
+                        Layout.fillWidth: true
+                        visible: root.managing || !!root.presetError
+                        text: root.presetError || qsTrId("create.presetHint")
+                        font.pixelSize: Theme.operationExtractNoteSize
+                        color: root.presetError ? Theme.menuDanger : Theme.textSecondary
+                        wrapMode: Text.Wrap
+                    }
                     Rectangle {
                         objectName: "extractDestinationCard"
                         Layout.fillWidth: true; implicitHeight: targetContent.implicitHeight + root.unit(32)
@@ -243,7 +344,6 @@ OperationWindow {
                     }
                     Rectangle {
                         objectName: "extractRulesCard"
-                        visible: !root.shellMode
                         Layout.fillWidth: true
                         implicitHeight: ruleContent.implicitHeight + root.unit(Theme.operationCardInset * 2)
                         color: Theme.operationCard
@@ -292,12 +392,12 @@ OperationWindow {
                                     text: "1"
                                 }
                             }
-                            Text {
-                                text: qsTrId("plan.exclude")
-                                font.pixelSize: Theme.operationExtractNoteSize
-                                color: Theme.textSecondary
+                            OperationSelect {
+                                id: typeMode
+                                objectName: "extractTypeMode"
                                 Layout.fillWidth: true
-                                wrapMode: Text.Wrap
+                                density: root.density
+                                model: [qsTrId("plan.exclude"), qsTrId("preset.include")]
                             }
                             OperationField {
                                 id: excluded
@@ -305,14 +405,14 @@ OperationWindow {
                                 Layout.fillWidth: true
                                 density: root.density
                                 maximumLength: 1024
-                                Accessible.name: qsTrId("plan.exclude")
+                                Accessible.name: typeMode.currentText
                                 placeholderText: "tmp, log, bak"
                             }
                         }
                     }
                     Rectangle {
                         objectName: "extractConflictCard"
-                        visible: root.shellMode || writeMode.currentIndex === 0
+                        visible: writeMode.currentIndex === 0
                         Layout.fillWidth: true; implicitHeight: policyContent.implicitHeight + root.unit(32)
                         color: Theme.operationCard; radius: root.unit(Theme.operationFieldRadius); border.color: Theme.operationCardBorder
                         ColumnLayout {
@@ -328,8 +428,58 @@ OperationWindow {
                             Text { Layout.fillWidth: true; text: qsTrId("ui.a8e622784581"); wrapMode: Text.Wrap; font.pixelSize: Theme.operationExtractNoteSize; color: Theme.textSecondary }
                         }
                     }
-                    OperationCheck {
-                                density: root.density; spacing: 13; id: openAfter; objectName: "extractOpenAfter"; Layout.fillWidth: true; text: qsTrId("ui.3fc24f609be8") }
+                    Text {
+                        Layout.fillWidth: true
+                        visible: root.incompatible || !root.validTypes
+                        text: root.incompatible ? qsTrId("preset.smart") : qsTrId("preset.invalid")
+                        wrapMode: Text.Wrap
+                        font.pixelSize: Theme.operationExtractNoteSize
+                        color: Theme.menuDanger
+                    }
+                    Text {
+                        Layout.fillWidth: true
+                        visible: presetChoice.currentIndex > 0 && (writeMode.currentIndex === 1
+                            || (writeMode.currentIndex === 0 && conflict.currentIndex === 3))
+                        text: qsTrId("preset.overwrite")
+                        wrapMode: Text.Wrap
+                        font.pixelSize: Theme.operationExtractNoteSize
+                        color: Theme.menuDanger
+                    }
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: completion.implicitHeight + root.unit(Theme.operationCardInset * 2)
+                        color: Theme.operationCard
+                        radius: root.unit(Theme.operationFieldRadius)
+                        border.color: Theme.operationCardBorder
+                        ColumnLayout {
+                            id: completion
+                            anchors.fill: parent
+                            anchors.margins: root.unit(Theme.operationCardInset)
+                            spacing: root.unit(10)
+                            OperationSelect {
+                                id: after
+                                objectName: "extractOpenAfter"
+                                Layout.fillWidth: true
+                                density: root.density
+                                model: [qsTrId("preset.none"), qsTrId("ui.3fc24f609be8"), qsTrId("preset.locate")]
+                            }
+                            OperationCheck {
+                                id: closeTab
+                                objectName: "extractCloseTab"
+                                Layout.fillWidth: true
+                                density: root.density
+                                visible: !root.shellMode
+                                text: qsTrId("preset.close")
+                            }
+                            OperationCheck {
+                                id: sound
+                                objectName: "extractSound"
+                                Layout.fillWidth: true
+                                density: root.density
+                                text: qsTrId("preset.sound")
+                            }
+                        }
+                    }
                     OperationCheck {
                                 density: root.density; spacing: 13; id: highRatio; objectName: "extractHighRatio"; Layout.fillWidth: true; text: qsTrId("ui.a41e98223fe5") }
                     Text {

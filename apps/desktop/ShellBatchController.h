@@ -7,6 +7,7 @@ class ShellBatchController : public QObject {
     Q_OBJECT
     QML_ELEMENT
     Q_PROPERTY(BrowserController *reader READ reader CONSTANT)
+    Q_PROPERTY(QString presetName READ presetName NOTIFY changed)
     Q_PROPERTY(bool active READ active NOTIFY changed)
     Q_PROPERTY(bool finished READ finished NOTIFY changed)
     Q_PROPERTY(bool choosing READ choosing NOTIFY changed)
@@ -21,7 +22,11 @@ class ShellBatchController : public QObject {
     BrowserController *reader() {
         return &m_reader;
     }
-    void begin(const ShellActionRequest &request);
+    void begin(const ShellActionRequest &request, const QString &config = {},
+               const QVariantList &items = {});
+    QString presetName() const {
+        return m_presetName;
+    }
     bool active() const;
     bool finished() const {
         return m_stage == Finished;
@@ -48,7 +53,8 @@ class ShellBatchController : public QObject {
     Q_INVOKABLE void openTarget(int index);
     Q_INVOKABLE void configureExtraction(const QString &target, int layout, int conflict,
                                          bool highRatio, bool openAfter,
-                                         const QString &identity = {});
+                                         const QString &identity = {},
+                                         const QVariantMap &rules = {});
     Q_INVOKABLE void configuringCreation();
   signals:
     void changed();
@@ -63,6 +69,7 @@ class ShellBatchController : public QObject {
     friend class ShellTest;
     std::function<bool(const QString &)> m_directoryOpener;
     enum Stage { Choosing, Configuring, Opening, Target, Submitting, Running, Finished };
+    void startAction(const QString &action);
     void schedule();
     void step();
     void next();
@@ -72,6 +79,10 @@ class ShellBatchController : public QObject {
     void accepted(const QString &id);
     BrowserController m_reader;
     ShellActionRequest m_request;
+    QString m_menuConfig, m_presetName;
+    QVariantList m_menuItems;
+    QVariantMap m_rules, m_completedOutput;
+    bool m_unavailable = false, m_incomplete = false;
     Stage m_stage = Choosing;
     QList<QStringList> m_jobs;
     QVariantList m_results;

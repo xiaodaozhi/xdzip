@@ -825,6 +825,84 @@ OperationWindow {
                 value: root.shellIntegration ? root.shellIntegration.enabled : false
                 onSelectionRequested: value => root.shellIntegration.setEnabled(value)
             }
+            ColumnLayout {
+                id: shortcuts
+                objectName: "settingsShellMenu"
+                Layout.fillWidth: true
+                visible: !!root.shellIntegration && root.shellIntegration.available && root.shellIntegration.enabled
+                spacing: Theme.operationControlGap
+                readonly property var items: AppSettings.shellItems
+                readonly property var shown: items.filter(row => row.shown).map(row => row.action)
+                property string selected: ""
+                readonly property int index: Math.max(0, items.findIndex(row => row.action === selected))
+                readonly property var entry: items[index] || ({})
+                property bool failed: false
+                function change(action: string) {
+                    const ids = shown.slice();
+                    const key = entry.action;
+                    const pos = ids.indexOf(key);
+                    if (action === "reset") ids.length = 0;
+                    else if (action === "toggle") {
+                        if (pos >= 0) ids.splice(pos, 1);
+                        else ids.push(key);
+                    } else if (pos >= 0) {
+                        ids.splice(pos, 1);
+                        ids.splice(pos + (action === "up" ? -1 : 1), 0, key);
+                    }
+                    selected = action === "reset" ? "" : key;
+                    failed = !AppSettings.setShellItems(ids);
+                }
+                SettingsSelectRow {
+                    Layout.fillWidth: true
+                    stacked: true
+                    controlName: "settingsShellAction"
+                    label: qsTrId("shortcut.title")
+                    description: qsTrId("shortcut.hint")
+                    options: shortcuts.items.map((row, i) => (row.shown ? (i + 1) + ". " : "") + row.title)
+                    optionFonts: shortcuts.items.map(row => row.preset ? Theme.userDataFontFamily : "")
+                    selectedIndex: shortcuts.index
+                    onSelectionRequested: index => shortcuts.selected = shortcuts.items[index].action
+                }
+                GridLayout {
+                    Layout.fillWidth: true
+                    columns: width >= showItem.implicitWidth + up.implicitWidth + down.implicitWidth
+                             + resetMenu.implicitWidth + 3 * columnSpacing ? 4 : 2
+                    columnSpacing: Theme.operationControlGap
+                    rowSpacing: columnSpacing
+                    OperationButton {
+                        id: showItem
+                        objectName: "settingsShellToggle"
+                        Layout.fillWidth: true
+                        enabled: !shortcuts.entry.shown || shortcuts.shown.length > 1
+                        text: shortcuts.entry.shown ? qsTrId("shortcut.hide") : qsTrId("shortcut.show")
+                        onClicked: shortcuts.change("toggle")
+                    }
+                    OperationButton {
+                        id: up
+                        objectName: "settingsShellUp"
+                        Layout.fillWidth: true
+                        text: qsTrId("tasks.up")
+                        enabled: shortcuts.entry.shown && shortcuts.index > 0
+                        onClicked: shortcuts.change("up")
+                    }
+                    OperationButton {
+                        id: down
+                        objectName: "settingsShellDown"
+                        Layout.fillWidth: true
+                        text: qsTrId("tasks.down")
+                        enabled: shortcuts.entry.shown && shortcuts.index < shortcuts.shown.length - 1
+                        onClicked: shortcuts.change("down")
+                    }
+                    OperationButton {
+                        id: resetMenu
+                        objectName: "settingsShellReset"
+                        Layout.fillWidth: true
+                        text: qsTrId("nav.reset")
+                        onClicked: shortcuts.change("reset")
+                    }
+                }
+                PageNote { visible: shortcuts.failed; text: qsTrId("ui.c43b29d7cbdf"); color: Theme.menuDanger }
+            }
             PageNote { visible: !!root.shellIntegration && root.shellIntegration.error.length > 0; text: root.shellIntegration ? root.shellIntegration.error : ""; font.family: Theme.userDataFontFamily; color: Theme.menuDanger }
             PageSeparator {}
             SettingsToggle {

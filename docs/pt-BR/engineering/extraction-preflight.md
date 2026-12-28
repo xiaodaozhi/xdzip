@@ -10,6 +10,8 @@ Exclua extensões, substitua somente arquivos existentes ou adicione apenas novo
 
 ## Implementação e limites
 
+A prévia e a extração usam as mesmas regras de extensão. A inclusão exige ao menos uma extensão válida e omite outros arquivos e pastas vazias. Mudar a predefinição revoga a permissão de alta compressão. O destino é verificado novamente ao iniciar. Pastas inteligentes não aceitam regras personalizadas.
+
 `xdzip-extract-plan` depende apenas de interfaces de domínio e metadados, sem Qt, analisadores de formato ou dependências extras de terceiros. A entrada é um retrato de sessão, um conjunto de EntryIds físicos e cancelamento; a saída é apenas um relatório limitado, não caminhos utilizáveis para gravação nem um indicador de aprovação de segurança. `xdzip-runtime` mantém o retrato; o Qt o chama pela ponte da thread de trabalho.
 
 Sem seleção, a prévia abrange todo o arquivo compactado. Você pode selecionar arquivos e pastas, inclusive as implícitas. O limite após a expansão é de 100.000 entradas.

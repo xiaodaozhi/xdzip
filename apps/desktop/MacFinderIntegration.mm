@@ -17,7 +17,8 @@ bool macFinderIntegrationConfigured() {
 }
 
 bool writeMacFinderConfiguration(const QString &application, const QString &path, bool enabled,
-                                 const QString &language, const QString &revision) {
+                                 const QString &language, const QString &revision,
+                                 const QString &menu) {
     const QFileInfo parent(QFileInfo(path).absolutePath());
     if ((!parent.exists() && !QDir().mkpath(parent.filePath())) ||
         QFileInfo(parent.filePath()).isSymLink() ||
@@ -27,7 +28,7 @@ bool writeMacFinderConfiguration(const QString &application, const QString &path
     QString handoffToken;
     if (existing.exists() || existing.isSymLink()) {
         if (!existing.isFile() || existing.isSymLink() || existing.ownerId() != getuid() ||
-            existing.size() > 8192)
+            existing.size() > 32768)
             return false;
         QFile input(path);
         if (!input.open(QIODevice::ReadOnly))
@@ -52,12 +53,13 @@ bool writeMacFinderConfiguration(const QString &application, const QString &path
                                   {"product", "org.xdzip.finder-sync"},
                                   {"application", application},
                                   {"enabled", enabled},
+                                  {"menu", menu},
                                   {"extension_revision", revision},
                                   {"handoff_token", handoffToken},
                                   {"language", legacy},
                                   {"extended_language", legacy != language ? language : QString()}})
             .toJson(QJsonDocument::Compact);
-    if (bytes.size() > 8192)
+    if (bytes.size() > 32768)
         return false;
     // Atomic replacement never falls back to writing through an existing leaf.
     // Only integration metadata and the local handoff secret are shared here.
@@ -67,7 +69,7 @@ bool writeMacFinderConfiguration(const QString &application, const QString &path
            output.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner) &&
            output.write(bytes) == bytes.size() && output.commit();
 }
-bool updateMacFinderIntegration(bool enabled, const QString &language) {
+bool updateMacFinderIntegration(bool enabled, const QString &language, const QString &menu) {
     const auto application =
         QDir(QCoreApplication::applicationDirPath() + "/../..").canonicalPath();
     const auto extension = application + "/Contents/PlugIns/xdzip-finder-sync.appex";
@@ -78,7 +80,7 @@ bool updateMacFinderIntegration(bool enabled, const QString &language) {
     const bool existed = input.exists();
     QByteArray original;
     if (existed) {
-        if (!input.open(QIODevice::ReadOnly) || input.size() > 8192)
+        if (!input.open(QIODevice::ReadOnly) || input.size() > 32768)
             return false;
         original = input.readAll();
         input.close();
@@ -103,7 +105,7 @@ bool updateMacFinderIntegration(bool enabled, const QString &language) {
         for (const auto &line : QString::fromUtf8(query.readAllStandardOutput()).split('\n'))
             registered |= line.section('\t', -1).trimmed() == extension;
     }
-    if (!writeMacFinderConfiguration(application, path, enabled, language, revision))
+    if (!writeMacFinderConfiguration(application, path, enabled, language, revision, menu))
         return false;
     // Re-adding an unchanged active appex tears down Finder's connection. Normal
     // settings saves update only our configuration; changed or missing bundles

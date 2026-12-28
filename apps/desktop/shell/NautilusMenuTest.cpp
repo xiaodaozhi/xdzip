@@ -47,6 +47,16 @@ static void test_module_class_init(TestModuleClass *klass) {
 int main(int argc, char **argv) {
     if (argc != 2 && argc != 3)
         return 2;
+    std::string configRoot;
+    if (argc == 2) {
+        char *temp = g_dir_make_tmp("xdzip-menu-XXXXXX", nullptr);
+        if (!temp)
+            return 1;
+        configRoot = temp;
+        g_free(temp);
+        if (!g_setenv("XDG_CONFIG_HOME", configRoot.c_str(), TRUE))
+            return 1;
+    }
     auto *library = g_module_open(argv[1], G_MODULE_BIND_LOCAL);
     if (!library) {
         std::cerr << g_module_error() << '\n';
@@ -112,6 +122,22 @@ int main(int argc, char **argv) {
         !check({"smb://example.invalid/archive.zip"}, 0) || !check({}, 0) ||
         !check(std::vector<std::string>(129, "file:///tmp/xdzip-test.txt"), 0))
         return 1;
+    if (!configRoot.empty()) {
+        const auto folder = xdzip_shell::fs::path(configRoot) / "xdzip";
+        const auto file = folder / "settings.ini";
+        const char *custom =
+            "[desktop]\nshellMenu=v1.xp-0123456789abcdef0123456789abcdef_54657374.7z\n";
+        if (!xdzip_shell::fs::create_directory(folder) ||
+            !g_file_set_contents(file.c_str(), custom, -1, nullptr))
+            return 1;
+        const bool passed = check({"file:///tmp/xdzip-test.zip"}, 2) &&
+                            check({"file:///tmp/xdzip-test.zip", "file:///tmp/xdzip-test.txt"}, 1);
+        xdzip_shell::fs::remove(file);
+        xdzip_shell::fs::remove(folder);
+        xdzip_shell::fs::remove(configRoot);
+        if (!passed)
+            return 1;
+    }
     g_object_unref(provider);
     // GLib owns the registered dynamic types until process teardown.
     g_module_make_resident(library);

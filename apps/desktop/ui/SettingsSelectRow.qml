@@ -11,6 +11,7 @@ GridLayout {
     property var optionFonts: []
     property int selectedIndex: 0
     property string controlName: ""
+    property bool stacked: false
     signal selectionRequested(int index)
     readonly property real preferredSelectWidth: Math.max(160 * Theme.fontScale,
         select.widestOption + select.leftPadding + select.rightPadding + 4)
@@ -25,7 +26,7 @@ GridLayout {
                 widest = Math.max(widest, part.metrics.advanceWidth(word));
         return Math.ceil(widest);
     }
-    columns: width >= minimumTextWidth + preferredSelectWidth + columnSpacing ? 2 : 1
+    columns: !stacked && width >= minimumTextWidth + preferredSelectWidth + columnSpacing ? 2 : 1
     columnSpacing: 16
     rowSpacing: 8
     Layout.minimumWidth: 0
@@ -60,7 +61,7 @@ GridLayout {
         id: select
         objectName: root.controlName
         Accessible.name: root.label
-        Layout.preferredWidth: Math.min(Math.max(80, root.width), root.preferredSelectWidth)
+        Layout.preferredWidth: root.stacked ? root.width : Math.min(Math.max(80, root.width), root.preferredSelectWidth)
         Layout.minimumWidth: 80
         Layout.maximumWidth: Math.max(80, root.width)
         Layout.alignment: Qt.AlignRight
