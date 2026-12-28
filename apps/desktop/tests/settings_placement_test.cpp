@@ -14,12 +14,57 @@
 #include <QtTest>
 #include <memory>
 
+#ifdef Q_OS_WIN
+#include <qt_windows.h>
+
+#include <dwmapi.h>
+#endif
+
+namespace {
+bool cloakedByApp(QWindow *window) {
+#ifdef Q_OS_WIN
+    DWORD cloaked = 0;
+    return window->handle() &&
+           SUCCEEDED(DwmGetWindowAttribute(reinterpret_cast<HWND>(window->winId()), DWMWA_CLOAKED,
+                                           &cloaked, sizeof(cloaked))) &&
+           (cloaked & DWM_CLOAKED_APP);
+#else
+    Q_UNUSED(window);
+    return false;
+#endif
+}
+} // namespace
+
 class SettingsPlacementTest : public QObject {
     Q_OBJECT
   private slots:
+    void popupRevealsAfterFirstSwap_data() {
+        QTest::addColumn<bool>("analysis");
+        QTest::newRow("settings") << false;
+        QTest::newRow("analysis") << true;
+    }
+
     void popupRevealsAfterFirstSwap() {
+        QFETCH(bool, analysis);
         QQmlApplicationEngine engine;
-        QQmlComponent component(&engine, QUrl("qrc:/xdzip/ui/SettingsWindow.qml"));
+        QQmlComponent component(&engine);
+        if (analysis) {
+            component.setData(R"(
+                import QtQml
+                import "qrc:/xdzip/ui" as Ui
+                Ui.ArchiveAnalysisWindow {
+                    controller: QtObject {
+                        property string sessionId: ""
+                        property string title: "sample.zip"
+                        property string sourcePath: ""
+                        signal analysisLoaded(var data)
+                    }
+                }
+            )",
+                              QUrl());
+        } else {
+            component.loadUrl(QUrl("qrc:/xdzip/ui/SettingsWindow.qml"));
+        }
         std::unique_ptr<QObject> object(component.create());
         QVERIFY2(object, qPrintable(component.errorString()));
         auto *window = qobject_cast<QQuickWindow *>(object.get());
@@ -38,29 +83,56 @@ class SettingsPlacementTest : public QObject {
 
         for (const qreal opacity : {1.0, 0.85}) {
             window->setOpacity(opacity);
+            bool cloakedBeforeHide = false;
+            QObject observer;
             if (opacity < 1.0) {
                 // Reopen in the same event turn after canceling a pending show.
                 QVERIFY(QMetaObject::invokeMethod(window, "present"));
                 if (gated)
-                    QCOMPARE(window->opacity(), 0.0);
+                    QVERIFY(cloakedByApp(window));
+                connect(
+                    window, &QWindow::visibleChanged, &observer,
+                    [&](bool visible) {
+                        if (!visible)
+                            cloakedBeforeHide = cloakedByApp(window);
+                    },
+                    Qt::SingleShotConnection);
                 window->hide();
+                if (gated)
+                    QVERIFY(cloakedBeforeHide);
+                QVERIFY(!cloakedByApp(window));
                 QCOMPARE(window->opacity(), opacity);
             }
-            QSignalSpy swaps(window, &QQuickWindow::frameSwapped);
-            bool swappedBeforeReveal = false;
-            QObject observer;
-            connect(window, &QWindow::opacityChanged, &observer, [&](qreal value) {
-                if (value > 0)
-                    swappedBeforeReveal = !swaps.isEmpty();
-            });
+            bool cloakedBeforeNativeShow = false;
+            connect(
+                window, &QWindow::visibleChanged, &observer,
+                [&](bool visible) {
+                    if (visible)
+                        cloakedBeforeNativeShow = cloakedByApp(window);
+                },
+                Qt::SingleShotConnection);
+            bool firstSwap = false;
+            bool cloakedAtFirstSwap = false;
+            connect(
+                window, &QQuickWindow::frameSwapped, &observer,
+                [&] {
+                    if (!firstSwap) {
+                        cloakedAtFirstSwap = cloakedByApp(window);
+                        firstSwap = true;
+                    }
+                },
+                Qt::QueuedConnection);
             QVERIFY(QMetaObject::invokeMethod(window, "present"));
             QVERIFY(QMetaObject::invokeMethod(window, "present"));
+            if (gated) {
+                QVERIFY(cloakedBeforeNativeShow);
+                QVERIFY(cloakedByApp(window));
+            }
+            QTRY_VERIFY(firstSwap);
             if (gated)
-                QCOMPARE(window->opacity(), 0.0);
-            QTRY_VERIFY(!swaps.isEmpty());
-            QTRY_COMPARE(window->opacity(), opacity);
-            if (gated)
-                QVERIFY(swappedBeforeReveal);
+                QVERIFY(cloakedAtFirstSwap);
+            QTRY_VERIFY(!cloakedByApp(window));
+            QCOMPARE(window->opacity(), opacity);
             QVERIFY(window->isVisible());
             window->close();
         }

@@ -1,8 +1,15 @@
 #include "PopupPresentation.h"
 
+#include <QEvent>
 #include <QGuiApplication>
 #include <QPointer>
 #include <QTimer>
+
+#ifdef Q_OS_WIN
+#include <qt_windows.h>
+
+#include <dwmapi.h>
+#endif
 
 namespace {
 void activateWindow(QQuickWindow *window) {
@@ -16,10 +23,7 @@ class FirstFrame : public QObject {
   public:
     FirstFrame(QQuickWindow *window, bool activate)
         : QObject(window), m_window(window), m_opacity(window->opacity()), m_activate(activate) {
-        connect(window, &QWindow::visibleChanged, this, [this](bool visible) {
-            if (!visible)
-                finish();
-        });
+        window->installEventFilter(this);
         // Synchronization happens with the GUI thread blocked. Arm the swap
         // here so a frame already rendering before present() cannot reveal it.
         m_sync = connect(
@@ -31,7 +35,24 @@ class FirstFrame : public QObject {
                                                     Qt::SingleShotConnection));
             },
             static_cast<Qt::ConnectionType>(Qt::DirectConnection | Qt::SingleShotConnection));
-        window->setOpacity(0);
+#ifdef Q_OS_WIN
+        // Cloak the native frame and shadow during preparation. Keep the
+        // window's real opacity so Qt can retain its existing layered style.
+        window->create();
+        if (window->handle()) {
+            const auto nativeWindow = reinterpret_cast<HWND>(window->winId());
+            DWORD cloaked = 0;
+            const BOOL hide = TRUE;
+            if (SUCCEEDED(DwmGetWindowAttribute(nativeWindow, DWMWA_CLOAKED, &cloaked,
+                                                sizeof(cloaked))) &&
+                !(cloaked & DWM_CLOAKED_APP) &&
+                SUCCEEDED(DwmSetWindowAttribute(nativeWindow, DWMWA_CLOAK, &hide, sizeof(hide)))) {
+                m_cloakedWindow = nativeWindow;
+                return;
+            }
+        }
+#endif
+        m_window->setOpacity(0);
     }
 
     void startFallbackTimer() {
@@ -48,12 +69,32 @@ class FirstFrame : public QObject {
     }
 
   private:
+    bool eventFilter(QObject *, QEvent *event) override {
+        // Qt sends Hide after the native hide. visibleChanged(false) can
+        // arrive earlier and would briefly reveal a canceled window.
+        if (event->type() == QEvent::Hide)
+            finish();
+        return false;
+    }
+
     void finish() {
         if (m_finished)
             return;
         m_finished = true;
         disconnect(m_sync);
-        m_window->setOpacity(m_opacity);
+        m_window->removeEventFilter(this);
+#ifdef Q_OS_WIN
+        if (m_cloakedWindow) {
+            if (m_window->handle() &&
+                reinterpret_cast<HWND>(m_window->winId()) == m_cloakedWindow) {
+                const BOOL hide = FALSE;
+                DwmSetWindowAttribute(m_cloakedWindow, DWMWA_CLOAK, &hide, sizeof(hide));
+            }
+        } else
+#endif
+        {
+            m_window->setOpacity(m_opacity);
+        }
         if (m_activate && m_window->isVisible() && m_window->visibility() != QWindow::Minimized)
             activateWindow(m_window);
         deleteLater();
@@ -64,6 +105,9 @@ class FirstFrame : public QObject {
     bool m_activate;
     bool m_finished = false;
     QMetaObject::Connection m_sync;
+#ifdef Q_OS_WIN
+    HWND m_cloakedWindow = nullptr;
+#endif
 };
 
 } // namespace
@@ -89,8 +133,8 @@ void PopupPresentation::present(QQuickWindow *window, bool activate) {
         return;
     }
     polish(window->contentItem());
-    // The Windows platform plugin can expose an opacity-zero native window
-    // while Qt Quick renders. Use normal platform presentation elsewhere.
+    // Wait for the first Qt Quick frame on Windows. Use normal platform
+    // presentation elsewhere.
     const bool waitForFrame =
         QGuiApplication::platformName() == QStringLiteral("windows") && window->opacity() > 0;
     const QPointer<FirstFrame> firstFrame =
