@@ -1130,9 +1130,10 @@ class ShellTest : public QObject {
         capture(extract, "preset");
         for (auto *field : {preset, name}) {
             auto *button = field == preset ? manage : save;
-            QTRY_VERIFY(field->width() > 0 && field->height() == button->height());
-            QCOMPARE(field->mapToScene({}).y(), button->mapToScene({}).y());
-            QVERIFY(field->mapToScene({field->width(), 0}).x() <= button->mapToScene({}).x());
+            QTRY_VERIFY(field->isVisible() && button->isVisible() && field->width() > 0 &&
+                        field->height() == button->height() &&
+                        field->mapToScene({}).y() == button->mapToScene({}).y() &&
+                        field->mapToScene({field->width(), 0}).x() < button->mapToScene({}).x());
         }
         auto *sound = extract->findChild<QQuickItem *>("extractSound");
         QVERIFY(sound);

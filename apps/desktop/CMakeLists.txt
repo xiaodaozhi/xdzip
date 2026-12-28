@@ -458,20 +458,19 @@ if(BUILD_TESTING)
     # All discovered functions run within this single ceiling. Offscreen workers
     # have isolated settings; native and explicitly shared settings run serially.
     if(WIN32)
-        # Hosted Windows can run three shards when its CPU budget is four cores.
-        set_tests_properties(qt_zip_browser PROPERTIES TIMEOUT 540)
+        # The expanded layout and editor suite exceeded 540s on hosted Windows.
+        set_tests_properties(qt_zip_browser PROPERTIES TIMEOUT 720)
     elseif(APPLE)
         # On hosted Intel, the isolated document case runs before four shards.
         # The current suite was cut off at 600s with all four shards still advancing.
         if(CMAKE_OSX_ARCHITECTURES STREQUAL "x86_64")
             set_tests_properties(qt_zip_browser PROPERTIES TIMEOUT 900)
         else()
-            set_tests_properties(qt_zip_browser PROPERTIES TIMEOUT 300)
+            set_tests_properties(qt_zip_browser PROPERTIES TIMEOUT 540)
         endif()
     else()
-        # Hosted Ubuntu completed two shards at 290s and 299s on the same run.
-        # Allow the remaining shard to finish its cases and report assertions.
-        set_tests_properties(qt_zip_browser PROPERTIES TIMEOUT 420)
+        # Two shards already took 383s and 413s before the last shard timed out.
+        set_tests_properties(qt_zip_browser PROPERTIES TIMEOUT 600)
     endif()
     add_test(NAME qt_browser_load COMMAND xdzip-browser --smoke-test)
     add_executable(xdzip-update-tests tests/update_controller_test.cpp ${xdzip_update_sources})

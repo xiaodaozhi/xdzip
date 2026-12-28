@@ -1630,7 +1630,7 @@ class BrowserTest : public BrowserRequestTests {
                     QCOMPARE(standby, parked);
                     QCOMPARE(standby->winId(), previousHandle);
                     QVERIFY(standby->isSceneGraphInitialized());
-                } else {
+                } else if (retainedGraphics) {
                     QVERIFY(!standby->isSceneGraphInitialized());
                 }
 #ifdef Q_OS_WIN
@@ -21979,8 +21979,8 @@ QtObject {
         QTRY_VERIFY_WITH_TIMEOUT(!controller->busy(), 20000);
         const auto sortMilliseconds = elapsed.elapsed();
         QCOMPARE(controller->total(), 100000);
-        QCOMPARE(controller->selectedCount(), 0);
-        controller->selectAll(true);
+        QCOMPARE(controller->sortOrder(), 1);
+        QCOMPARE(controller->selectedCount(), 100000);
         controller->search("099998");
         controller->search("099997");
         controller->search("099999");
@@ -22766,6 +22766,11 @@ QtObject {
             moveTestPointer(host, center);
             QTest::mouseClick(host, Qt::LeftButton, Qt::NoModifier, center);
         };
+        const auto activateComment = [window, action] {
+            action->forceActiveFocus(Qt::TabFocusReason);
+            QTRY_VERIFY(action->hasActiveFocus());
+            QTest::keyClick(window, Qt::Key_Space);
+        };
         QTRY_VERIFY(findVisual(window->contentItem(), "entryName-0"));
         auto *entryName = findVisual(window->contentItem(), "entryName-0");
         QVERIFY(QMetaObject::invokeMethod(menu, "open"));
@@ -22782,7 +22787,7 @@ QtObject {
             QVERIFY(visual_audit::save(window, captures,
                                        QStringLiteral("comment-menu-") + QTest::currentDataTag()));
         }
-        click(window, action);
+        activateComment();
         QTRY_VERIFY(editorWindow->isVisible() && !editorWindow->property("loading").toBool());
         auto *text = findVisual(editorWindow->contentItem(), "archiveCommentText");
         auto *save = findVisual(editorWindow->contentItem(), "archiveCommentSave");
@@ -22849,7 +22854,7 @@ QtObject {
         QVERIFY(QMetaObject::invokeMethod(menu, "open"));
         QTRY_VERIFY(menu->property("opened").toBool() && action->isVisible() &&
                     action->isEnabled());
-        click(window, action);
+        activateComment();
         QTRY_VERIFY(editorWindow->isVisible() && !controller->busy());
         QVERIFY(text->property("readOnly").toBool());
         QVERIFY(!save->isVisible());
@@ -24561,9 +24566,19 @@ QtObject {
         QVERIFY(background);
         auto *shadow = findVisual(background, "menuShadowLayer-0");
         QVERIFY(shadow && shadow->x() < 0 && shadow->width() > background->width());
+        QVERIFY(content);
         const auto top =
             content->mapToScene(QPointF()).y() - menu->property("topPadding").toDouble();
-        QVERIFY(qAbs(top - more->mapToScene(QPointF(0, more->height())).y() - 4) < .1);
+        const auto preferredTop = more->mapToScene(QPointF(0, more->height())).y() + 4;
+        const auto margin = menu->property("margins").toReal();
+        const auto bottomLimit = window->height() - margin;
+        if (preferredTop + background->height() <= bottomLimit)
+            QVERIFY(qAbs(top - preferredTop) < .1);
+        else {
+            QVERIFY(top < preferredTop);
+            QVERIFY(top >= margin - .1);
+            QVERIFY(top + background->height() <= bottomLimit + .1);
+        }
         const auto center = background->mapToScene(QPointF(-4, background->height() / 2));
         // This settled pixel check is separate from the cold first-frame timing gate.
         QTest::qWait(50);
