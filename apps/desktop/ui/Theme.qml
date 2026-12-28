@@ -271,9 +271,6 @@ QtObject {
     readonly property int entryViewerFindSideInset: 12
     readonly property int entryViewerFindPanelInset: 6
     readonly property int entryViewerFindGap: 4
-    readonly property int entryViewerWarningInset: 10
-    readonly property int entryViewerWarningGap: 8
-    readonly property int entryViewerWarningIconSize: 20
     readonly property int entryViewerImageWidth: 864
     readonly property int entryViewerImageHeight: 560
     readonly property int entryViewerMinimumWidth: 420
@@ -281,6 +278,7 @@ QtObject {
     readonly property int entryViewerNarrowWidth: 560
     readonly property int entryViewerFooterGap: 8
     readonly property int entryViewerFooterGroupGap: 7
+    readonly property int entryViewerFooterStackInset: 4
     readonly property int entryViewerFooterDividerWidth: 1
     readonly property int entryViewerFooterDividerHeight: 16
     readonly property int entryViewerFooterDividerMargin: 3

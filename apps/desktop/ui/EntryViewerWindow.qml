@@ -32,6 +32,15 @@ Window {
     property int bytePage: 0
     readonly property bool inspecting: textTool === "hex" || textTool === "diff"
     readonly property bool selectingCodec: textTool === "read" || textTool === "write"
+    readonly property string editorAlert: {
+        if (textTool === "line" && invalidLine)
+            return qsTrId("editor.invalidLine");
+        if (findVisible && findBar && findBar.query.length > 0 && findBar.failed && !findBar.pending)
+            return findBar.regex ? qsTrId("editor.regexError") : qsTrId("entryView.readFailed");
+        return document.message;
+    }
+    readonly property bool codecOnlyReview: textTool === "diff" && document.fileAvailable &&
+        document.inputFormat !== document.outputFormat && !review.count
 
     property bool invalidLine: false
     property OperationField jumpField: null
@@ -904,46 +913,6 @@ Window {
                 }
             }
             Divider {}
-            Rectangle {
-                objectName: "entryTextWarning"
-                visible: !root.document.imageView && warningMessage.text.length > 0
-                Layout.fillWidth: true
-                Layout.leftMargin: Theme.mainStatusbarHorizontalInset
-                Layout.rightMargin: Theme.mainStatusbarHorizontalInset
-                Layout.topMargin: Theme.entryViewerWarningGap
-                Layout.bottomMargin: Theme.entryViewerWarningGap
-                implicitHeight: warningContent.implicitHeight + 2 * Theme.entryViewerWarningInset
-                radius: Theme.operationResultCardRadius
-                color: Theme.resultWarningSurface
-
-                RowLayout {
-                    id: warningContent
-                    anchors.fill: parent
-                    anchors.margins: Theme.entryViewerWarningInset
-                    spacing: Theme.entryViewerWarningGap
-                    UiIcon {
-                        objectName: "entryTextWarningIcon"
-                        Layout.preferredWidth: Math.round(Theme.entryViewerWarningIconSize * Theme.fontScale)
-                        Layout.preferredHeight: Layout.preferredWidth
-                        Layout.alignment: Qt.AlignVCenter
-                        source: "qrc:/xdzip/assets/" + (Theme.dark ? "dark/" : "light/") + "status-warning.png"
-                        Accessible.ignored: true
-                    }
-                    Text {
-                        id: warningMessage
-                        objectName: "entryTextWarningMessage"
-                        Layout.fillWidth: true
-                        Layout.minimumWidth: 0
-                        text: root.document.message
-                        textFormat: Text.PlainText
-                        wrapMode: Text.Wrap
-                        color: Theme.text
-                        font.pixelSize: Theme.mainToolbarSize
-                        Accessible.role: Accessible.AlertMessage
-                        Accessible.name: text
-                    }
-                }
-            }
             Text {
                 visible: root.document.imageView && text.length > 0
                 Layout.fillWidth: true
@@ -976,14 +945,14 @@ Window {
                         font.weight: root.textTool === "diff" ? Font.DemiBold : Font.Normal
                         Layout.fillWidth: true
                         Layout.minimumWidth: 0
-                        color: root.invalidLine && root.textTool === "line" ? Theme.menuDanger : Theme.text
+                        color: Theme.text
                         font.pixelSize: Theme.mainToolbarSize
                         wrapMode: Text.Wrap
                         text: root.textTool === "read" ? qsTrId("editor.read")
                             : root.textTool === "write" ? qsTrId("editor.write")
                             : root.textTool === "hex" ? qsTrId("editor.savedBytes")
                             : root.textTool === "diff" ? qsTrId("editor.diff")
-                            : root.invalidLine ? qsTrId("editor.invalidLine") : qsTrId("editor.jump")
+                            : qsTrId("editor.jump")
                     }
                     RowLayout {
                         id: encodingChange
@@ -1035,6 +1004,13 @@ Window {
                         onTextChanged: root.invalidLine = false
                         onAccepted: root.seekLine()
                         Accessible.name: toolLabel.text
+                        Accessible.description: root.invalidLine ? qsTrId("editor.invalidLine") : ""
+                        background: OperationFrame {
+                            objectName: "editorLineNumberBackground"
+                            control: lineInput
+                            hovered: lineInput.hovered
+                            outlineColor: root.invalidLine ? Theme.menuDanger : Theme.operationFieldBorder
+                        }
                     }
                     OperationSelect {
                         id: codec
@@ -1093,16 +1069,6 @@ Window {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 color: Theme.surface
-                Text {
-                    anchors.centerIn: parent
-                    width: parent.width - 2 * Theme.mainStatusbarHorizontalInset
-                    visible: !review.count && root.textTool === "diff" && root.document.inputFormat !== root.document.outputFormat
-                    text: qsTrId("editor.onlyCodec")
-                    wrapMode: Text.Wrap
-                    horizontalAlignment: Text.AlignHCenter
-                    font.pixelSize: Theme.mainToolbarSize
-                    color: Theme.textSecondary
-                }
                 ListView {
                     id: review
                     objectName: "editorReview"
@@ -1731,17 +1697,120 @@ Window {
 
             Divider {}
             Pane {
+                id: footerPane
+                objectName: "entryViewerFooter"
+                readonly property real stackInset: textFooter.visible && (textFooter.stacked || feedbackLabel.lineCount > 1)
+                    ? Theme.entryViewerFooterStackInset : 0
                 Layout.fillWidth: true
-                Layout.preferredHeight: Math.max(Theme.mainStatusbarHeight, footer.implicitHeight)
+                Layout.preferredHeight: Math.max(Theme.mainStatusbarHeight, root.document.imageView
+                    ? imageFooter.implicitHeight : textFooter.implicitHeight + 2 * stackInset)
                 visible: !root.immersive
                 padding: 0
                 leftPadding: Theme.mainStatusbarHorizontalInset
                 rightPadding: leftPadding
                 background: Rectangle { color: Theme.canvas; radius: client.radius }
-                RowLayout {
-                    id: footer
+                GridLayout {
+                    id: textFooter
                     anchors.fill: parent
-                    spacing: root.document.imageView ? Theme.entryViewerFooterGap : 5
+                    anchors.topMargin: footerPane.stackInset
+                    anchors.bottomMargin: footerPane.stackInset
+                    visible: !root.document.imageView
+                    columns: 2
+                    columnSpacing: 5
+                    rowSpacing: Theme.entryViewerFooterStackInset
+                    readonly property bool stacked: visible && metadata.visible && feedbackLabel.text.length > 0
+                        && feedback.implicitWidth + metadata.implicitWidth + columnSpacing > width
+
+                    RowLayout {
+                        id: feedback
+                        objectName: "entryFooterFeedback"
+                        Layout.columnSpan: textFooter.stacked ? 2 : 1
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        spacing: Theme.entryViewerFooterGroupGap
+
+                        UiIcon {
+                            objectName: "entryFooterFeedbackIcon"
+                            visible: root.editorAlert.length > 0 || root.codecOnlyReview
+                            Layout.preferredWidth: Theme.operationSupportIconSize
+                            Layout.preferredHeight: Layout.preferredWidth
+                            source: root.editorAlert.length > 0
+                                ? "qrc:/xdzip/assets/" + (Theme.dark ? "dark/" : "light/") + "status-warning.png"
+                                : Theme.dark ? "qrc:/xdzip/assets/info-dark.png" : "qrc:/xdzip/assets/info-light.png"
+                            Accessible.ignored: true
+                        }
+                        FooterValue {
+                            id: feedbackLabel
+                            objectName: "entryFooterFeedbackText"
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            text: root.editorAlert || (root.codecOnlyReview ? qsTrId("editor.onlyCodec")
+                                : root.document.busy ? qsTrId("entryView.working")
+                                : root.document.dirty ? qsTrId("entryView.dirty") : "")
+                            textFormat: Text.PlainText
+                            wrapMode: Text.Wrap
+                            color: root.editorAlert.length > 0 ? Theme.text : Theme.textSecondary
+                            Accessible.role: root.editorAlert.length > 0 ? Accessible.AlertMessage : Accessible.StaticText
+                            Accessible.name: text
+                        }
+                    }
+
+                    RowLayout {
+                        id: metadata
+                        objectName: "entryFooterTextMetadata"
+                        visible: !root.inspecting && (root.document.contentReady || root.document.paged)
+                        Layout.columnSpan: textFooter.stacked ? 2 : 1
+                        Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
+                        Layout.minimumWidth: 0
+                        Layout.maximumWidth: Math.min(implicitWidth, textFooter.width)
+                        spacing: textFooter.columnSpacing
+                        ViewerButton {
+                            visible: root.document.paged
+                            asset: "chevron-right"; rotation: 180; text: qsTrId("entryView.previous")
+                            enabled: root.canFind && root.document.hasPrevious && !root.document.finding
+                            onClicked: root.document.page(false)
+                        }
+                        ViewerButton {
+                            visible: root.document.paged
+                            asset: "chevron-right"; text: qsTrId("entryView.next")
+                            enabled: root.canFind && root.document.hasNext && !root.document.finding
+                            onClicked: root.document.page(true)
+                        }
+                        RowLayout {
+                            id: textDetails
+                            visible: root.document.contentReady
+                            Layout.minimumWidth: 0
+                            spacing: Theme.entryViewerFooterGroupGap
+                            FooterValue {
+                                objectName: "entryFooterCursor"
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                elide: Text.ElideRight
+                                text: {
+                                    if (!textDetails.visible)
+                                        return "";
+                                    const cursor = root.document.cursorLocation(editor.textDocument, editor.cursorPosition);
+                                    return qsTrId("entryView.cursor").arg(cursor.y).arg(cursor.x);
+                                }
+                            }
+                            FooterDivider { objectName: "entryFooterEncodingDivider" }
+                            FooterValue {
+                                objectName: "entryFooterEncoding"
+                                text: root.document.encoding
+                            }
+                            FooterDivider { objectName: "entryFooterNewlineDivider" }
+                            FooterValue {
+                                objectName: "entryFooterNewline"
+                                text: root.document.newline
+                            }
+                        }
+                    }
+                }
+                RowLayout {
+                    id: imageFooter
+                    anchors.fill: parent
+                    visible: root.document.imageView
+                    spacing: Theme.entryViewerFooterGap
                     RowLayout {
                         id: imageDetails
                         visible: root.document.imageView && root.document.contentReady
@@ -1764,48 +1833,6 @@ Window {
                             text: qsTrId("entryView.imageDimensions")
                                 .arg(root.document.imageSize.width).arg(root.document.imageSize.height)
                             elide: Text.ElideRight
-                        }
-                    }
-                    FooterValue {
-                        visible: !root.document.imageView
-                        Layout.fillWidth: true
-                        text: root.document.busy ? qsTrId("entryView.working")
-                            : root.document.dirty ? qsTrId("entryView.dirty") : ""
-                    }
-                    ViewerButton {
-                        visible: root.document.paged && !root.inspecting
-                        asset: "chevron-right"; rotation: 180; text: qsTrId("entryView.previous")
-                        enabled: root.canFind && root.document.hasPrevious && !root.document.finding
-                        onClicked: root.document.page(false)
-                    }
-                    ViewerButton {
-                        visible: root.document.paged && !root.inspecting
-                        asset: "chevron-right"; text: qsTrId("entryView.next")
-                        enabled: root.canFind && root.document.hasNext && !root.document.finding
-                        onClicked: root.document.page(true)
-                    }
-                    RowLayout {
-                        id: textDetails
-                        visible: !root.document.imageView && root.document.contentReady && !root.inspecting
-                        spacing: Theme.entryViewerFooterGroupGap
-                        FooterValue {
-                            objectName: "entryFooterCursor"
-                            text: {
-                                if (!textDetails.visible)
-                                    return "";
-                                const cursor = root.document.cursorLocation(editor.textDocument, editor.cursorPosition);
-                                return qsTrId("entryView.cursor").arg(cursor.y).arg(cursor.x);
-                            }
-                        }
-                        FooterDivider { objectName: "entryFooterEncodingDivider" }
-                        FooterValue {
-                            objectName: "entryFooterEncoding"
-                            text: root.document.encoding
-                        }
-                        FooterDivider { objectName: "entryFooterNewlineDivider" }
-                        FooterValue {
-                            objectName: "entryFooterNewline"
-                            text: root.document.newline
                         }
                     }
                     RowLayout {

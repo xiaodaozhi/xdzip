@@ -22,9 +22,6 @@
     "findSideInset": 12,
     "findPanelInset": 6,
     "findGap": 4,
-    "warningInset": 10,
-    "warningGap": 8,
-    "warningIconSize": 20,
     "imageWidth": 864,
     "imageHeight": 560,
     "minimumWidth": 420,
@@ -32,6 +29,7 @@
     "narrowWidth": 560,
     "footerGap": 8,
     "footerGroupGap": 7,
+    "footerStackInset": 4,
     "footerDividerWidth": 1,
     "footerDividerHeight": 16,
     "footerDividerMargin": 3
