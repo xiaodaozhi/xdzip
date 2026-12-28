@@ -19630,8 +19630,14 @@ QtObject {
         QVERIFY(reason->property("contentWidth").toReal() <= reason->width() + .5);
         QCOMPARE(operationClientSize(addition).width(), 491);
         QCOMPARE(note->property("text").toString(), qtTrId("addition.resolve"));
-        QVERIFY(note->property("contentWidth").toReal() <= note->width() + 0.5);
-        QVERIFY(note->property("contentHeight").toReal() <= note->height() + 0.5);
+        // The wrapped Text can update its content metrics before ColumnLayout applies its new height.
+        const auto noteFits = [&] {
+            const auto width = note->property("contentWidth").toReal();
+            const auto height = note->property("contentHeight").toReal();
+            return width > 0 && height > 0 && width <= note->width() + 0.5 &&
+                   height <= note->height() + 0.5;
+        };
+        QTRY_VERIFY(noteFits());
         if (!qEnvironmentVariableIsEmpty("XDZIP_OPERATION_VISUAL_AUDIT"))
             QVERIFY(visual_audit::save(addition,
                                        qEnvironmentVariable("XDZIP_OPERATION_VISUAL_AUDIT"),
