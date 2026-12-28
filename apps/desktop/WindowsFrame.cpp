@@ -6,6 +6,7 @@
 #include "WindowsFrame.h"
 #include "WindowsFramePolicy.h"
 #include <QCoreApplication>
+#include <QCursor>
 #include <QGuiApplication>
 #include <QOperatingSystemVersion>
 #include <QPlatformSurfaceEvent>
@@ -41,6 +42,35 @@ bool useLegacyClientCaptionWorkaround() {
 int resizeBorder(HWND hwnd, int metric) {
     const UINT dpi = GetDpiForWindow(hwnd);
     return GetSystemMetricsForDpi(metric, dpi) + GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi);
+}
+bool restoreClientCursor(const QWindow *window) {
+    LPCWSTR resource = nullptr;
+    switch (window->cursor().shape()) {
+    case Qt::ArrowCursor:
+        resource = IDC_ARROW;
+        break;
+    case Qt::IBeamCursor:
+        resource = IDC_IBEAM;
+        break;
+    case Qt::PointingHandCursor:
+        resource = IDC_HAND;
+        break;
+    default:
+        return false;
+    }
+    const auto current = GetCursor();
+    const auto desired = LoadCursorW(nullptr, resource);
+    if (!current || !desired || current == desired)
+        return false;
+    // Qt can keep the same client cursor cached across a non-client resize
+    // hit. Replace only the system sizing cursors left by the native frame.
+    if (current != LoadCursorW(nullptr, IDC_SIZEWE) &&
+        current != LoadCursorW(nullptr, IDC_SIZENS) &&
+        current != LoadCursorW(nullptr, IDC_SIZENWSE) &&
+        current != LoadCursorW(nullptr, IDC_SIZENESW))
+        return false;
+    SetCursor(desired);
+    return true;
 }
 bool customCaptionWindow(HWND hwnd, const QWindow *window) {
     const auto style = GetWindowLongPtrW(hwnd, GWL_STYLE);
@@ -318,6 +348,13 @@ bool WindowsFrame::nativeEventFilter(const QByteArray &type, void *message, qint
     if (!m_id || msg->hwnd != reinterpret_cast<HWND>(m_id))
         return false;
     const auto hwnd = msg->hwnd;
+    if (msg->message == WM_SETCURSOR && result && m_window &&
+        msg->wParam == reinterpret_cast<WPARAM>(hwnd) && LOWORD(msg->lParam) == HTCLIENT &&
+        HIWORD(msg->lParam) && !GetCapture() && !QGuiApplication::overrideCursor() &&
+        restoreClientCursor(m_window)) {
+        *result = TRUE;
+        return true;
+    }
     if (msg->message == WM_GETMINMAXINFO && msg->lParam && result) {
         const auto incoming = *reinterpret_cast<const MINMAXINFO *>(msg->lParam);
         MINMAXINFO response{};

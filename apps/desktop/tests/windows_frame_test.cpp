@@ -1,5 +1,7 @@
 #include "../WindowsFrame.h"
+#include <QCursor>
 #include <QGuiApplication>
+#include <QScopeGuard>
 #include <QWindow>
 #include <cstdio>
 #include <qt_windows.h>
@@ -106,6 +108,73 @@ int main(int argc, char **argv) {
             return 6;
         }
     }
-    std::puts("Both WM_NCCALCSIZE forms, native policy, and resize hit tests passed");
+    const auto originalCursor = GetCursor();
+    const auto restoreCursor = qScopeGuard([&] { SetCursor(originalCursor); });
+    const auto arrow = LoadCursorW(nullptr, IDC_ARROW);
+    const auto text = LoadCursorW(nullptr, IDC_IBEAM);
+    const auto hand = LoadCursorW(nullptr, IDC_HAND);
+    const auto setClientCursor = [&](UINT trigger = WM_MOUSEMOVE) {
+        SendMessageW(hwnd, WM_SETCURSOR, reinterpret_cast<WPARAM>(hwnd),
+                     MAKELPARAM(HTCLIENT, trigger));
+    };
+    struct CursorCase {
+        Qt::CursorShape shape;
+        HCURSOR handle;
+    };
+    for (const CursorCase client :
+         {CursorCase{Qt::ArrowCursor, arrow}, CursorCase{Qt::IBeamCursor, text},
+          CursorCase{Qt::PointingHandCursor, hand}}) {
+        window.setCursor(QCursor(client.shape));
+        for (const auto resource : {IDC_SIZEWE, IDC_SIZENS, IDC_SIZENWSE, IDC_SIZENESW}) {
+            SetCursor(LoadCursorW(nullptr, resource));
+            setClientCursor();
+            if (GetCursor() != client.handle) {
+                std::fprintf(stderr,
+                             "Client retained the wrong cursor after resizing, Qt shape %d\n",
+                             int(client.shape));
+                return 9;
+            }
+        }
+    }
+    window.setCursor(QCursor(Qt::ArrowCursor));
+    const auto size = LoadCursorW(nullptr, IDC_SIZENS);
+    SendMessageW(hwnd, WM_SETCURSOR, reinterpret_cast<WPARAM>(hwnd),
+                 MAKELPARAM(HTBOTTOM, WM_MOUSEMOVE));
+    if (GetCursor() != size) {
+        std::fprintf(stderr, "System cursor for the resize edge did not take effect\n");
+        return 10;
+    }
+    setClientCursor();
+    if (GetCursor() != arrow) {
+        std::fprintf(stderr, "Cursor did not return to the client arrow\n");
+        return 11;
+    }
+    QGuiApplication::setOverrideCursor(QCursor(Qt::WaitCursor));
+    SetCursor(size);
+    setClientCursor();
+    const bool preservedOverride = GetCursor() == LoadCursorW(nullptr, IDC_WAIT);
+    QGuiApplication::restoreOverrideCursor();
+    if (!preservedOverride) {
+        std::fprintf(stderr, "Application override cursor was replaced\n");
+        return 12;
+    }
+    window.setCursor(QCursor(Qt::SplitHCursor));
+    MSG clientCursor{hwnd, WM_SETCURSOR, reinterpret_cast<WPARAM>(hwnd),
+                     MAKELPARAM(HTCLIENT, WM_MOUSEMOVE)};
+    qintptr clientResult = 0;
+    SetCursor(size);
+    if (frame.nativeEventFilter(QByteArrayLiteral("windows_generic_MSG"), &clientCursor,
+                                &clientResult)) {
+        std::fprintf(stderr, "Qt's splitter cursor was intercepted\n");
+        return 13;
+    }
+    window.setCursor(QCursor(Qt::ArrowCursor));
+    clientCursor.lParam = MAKELPARAM(HTCLIENT, 0);
+    if (frame.nativeEventFilter(QByteArrayLiteral("windows_generic_MSG"), &clientCursor,
+                                &clientResult)) {
+        std::fprintf(stderr, "The native menu cursor was intercepted\n");
+        return 14;
+    }
+    std::puts("Native policy, resize hit tests, and client cursor transitions passed");
     return 0;
 }
