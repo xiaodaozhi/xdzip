@@ -573,7 +573,9 @@ void installEditorDocument(QQuickTextDocument *target, QQuickItem *editor,
     if (auto *iface = QAccessible::queryAccessibleInterface(editor))
         QAccessible::deleteAccessibleInterface(QAccessible::uniqueId(iface));
 #endif
+    const auto start = xdzip::editorTimeUs();
     target->setTextDocument(document);
+    xdzip::traceEditorStage(u"layout.install", xdzip::editorTimeUs() - start);
 }
 
 void observeEditorDocument(QTextDocument *document, QQuickItem *editor) {
@@ -799,8 +801,20 @@ void EntryViewDocument::prepareInitialTextLayout(QTextDocument *reusable) {
                     new EntryTextLayout(document.get(), windows ? systemFamily : QString()));
             }
             document->setPlainText(text);
-            if (!virtualized)
+            if (virtualized) {
+                // Qt 6.8 QQuickTextEdit::updateTotalLines visits every block on
+                // handoff. Allocate empty layouts here while keeping line shaping
+                // and glyph caching limited to requested paragraphs.
+                const auto start = xdzip::editorTimeUs();
+                for (auto block = document->begin(); block.isValid(); block = block.next()) {
+                    if (!current->load())
+                        return;
+                    (void)block.layout();
+                }
+                xdzip::traceEditorStage(u"layout.blocks", xdzip::editorTimeUs() - start);
+            } else {
                 UiFonts::installEditorFonts(document.get(), systemFamily);
+            }
             document->setUndoRedoEnabled(true);
         }
         if (!current->load())
