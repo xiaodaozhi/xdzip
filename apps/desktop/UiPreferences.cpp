@@ -1,6 +1,7 @@
 #include "UiPreferences.h"
 #include "LandscapeCache.h"
 #include "UiAccentPresets.h"
+#include "UiBackground.h"
 #include "UiFileWrite.h"
 #include "UiText.h"
 #include "UpdateNetwork.h"
@@ -171,13 +172,9 @@ UiPreferences::UiPreferences(QObject *parent)
         const auto source = settings.value("appearance/wallpaperSource", "custom").toString();
         if (LandscapeCache::isPreset(source))
             m_wallpaperSource = source;
-        if (source == "custom") {
-            const auto image = readWallpaper(wallpaperPath(), true);
-            if (!image.isNull())
-                activateWallpaper(source, image);
-        } else {
-            m_customThumbnail = readWallpaper(wallpaperPath(), true, 320);
-        }
+        if (QFileInfo::exists(wallpaperPath()))
+            loadCustomWallpaper(wallpaperPath(), source == "custom" ? PictureRequest::Restore
+                                                                    : PictureRequest::Thumbnail);
         const auto density = settings.value("appearance/density", "standard").toString();
         m_savedDensity = m_density = density == "compact" ? density : QStringLiteral("standard");
         m_openMode =
@@ -433,56 +430,101 @@ void UiPreferences::activateWallpaper(const QString &source, const QImage &image
         m_cachedWidth = cached->targetWidth;
     }
     m_wallpaperName = image.text(QLatin1String(wallpaperNameKey));
-    if (source == "custom")
-        m_customThumbnail = image.scaled(320, 180, Qt::KeepAspectRatio, Qt::SmoothTransformation);
     m_error.clear();
     emit wallpaperChanged();
     emit errorChanged();
 }
 
 bool UiPreferences::selectWallpaper(const QString &source) {
+    if (source != "none" && source != "custom" && !LandscapeCache::isPreset(source))
+        return false;
+    ++m_wallpaperRequest;
     if (source == m_wallpaperSource) {
         emit wallpaperRenderRequested();
         return true;
     }
-    QImage image;
     if (source == "custom") {
-        image = readWallpaper(wallpaperPath(), true);
-        if (image.isNull()) {
-            m_error = qtTrId("wallpaper.readError");
-            emit errorChanged();
-            return false;
-        }
-    } else if (source != "none" && !LandscapeCache::isPreset(source)) {
-        return false;
+        loadCustomWallpaper(wallpaperPath(), PictureRequest::Select);
+        return true;
     }
     if (!storeWallpaperSource(source))
         return false;
-    activateWallpaper(source, image);
+    activateWallpaper(source, {});
     return true;
 }
 
 bool UiPreferences::applyWallpaper(const QString &localPath) {
-    auto image = readWallpaper(localPath, false);
-    if (image.isNull()) {
-        m_error = qtTrId("wallpaper.readError");
-        emit errorChanged();
+    if (localPath.isEmpty())
         return false;
-    }
+    ++m_wallpaperRequest;
+    loadCustomWallpaper(localPath, PictureRequest::Import);
+    return true;
+}
 
-    // Persist only pixels and the display name. The original path and image metadata are private.
-    for (const auto &key : image.textKeys())
-        image.setText(key, QString());
-    const auto name = QFileInfo(localPath).fileName();
-    image.setText(QLatin1String(wallpaperNameKey), name);
-    QByteArray bytes;
-    QBuffer target(&bytes);
-    target.open(QIODevice::WriteOnly);
-    QImageWriter writer(&target, "png");
+void UiPreferences::loadCustomWallpaper(const QString &path, PictureRequest mode) {
+    const bool importing = mode == PictureRequest::Import;
+    const bool thumbnailOnly = mode == PictureRequest::Thumbnail;
+    const bool restore = thumbnailOnly || mode == PictureRequest::Restore;
+    struct Picture {
+        QImage image, thumbnail;
+        QByteArray png;
+    };
+    const auto request = m_wallpaperRequest;
+    xdzip::runForUi(
+        this,
+        [path, importing, thumbnailOnly] {
+            Picture result;
+            auto &image = result.image;
+            image = readWallpaper(path, !importing, thumbnailOnly ? 320 : wallpaperMaximumSide);
+            if (image.isNull())
+                return result;
+            result.thumbnail =
+                image.scaled(320, 180, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+            if (importing) {
+                // Persist only pixels and the display name, never the original path or metadata.
+                for (const auto &key : image.textKeys())
+                    image.setText(key, QString());
+                image.setText(QLatin1String(wallpaperNameKey), QFileInfo(path).fileName());
+                QBuffer target(&result.png);
+                target.open(QIODevice::WriteOnly);
+                QImageWriter writer(&target, "png");
+                if (!writer.write(image))
+                    result.png.clear();
+            }
+            return result;
+        },
+        [this, request, importing, restore, thumbnailOnly](Picture result) {
+            if (restore) {
+                if (result.image.isNull() || !m_customThumbnail.isNull() ||
+                    (request != m_wallpaperRequest && !QFileInfo::exists(wallpaperPath())))
+                    return;
+                m_customThumbnail = result.thumbnail;
+                if (request == m_wallpaperRequest && !thumbnailOnly)
+                    activateWallpaper("custom", result.image);
+                else
+                    emit wallpaperChanged();
+                return;
+            }
+            // A superseded import must never replace the retained picture on disk.
+            if (request != m_wallpaperRequest)
+                return;
+            if (result.image.isNull()) {
+                m_error = qtTrId("wallpaper.readError");
+                emit errorChanged();
+                return;
+            }
+            if (importing ? !storeCustomWallpaper(result.png) : !storeWallpaperSource("custom"))
+                return;
+            m_customThumbnail = result.thumbnail;
+            activateWallpaper("custom", result.image);
+        });
+}
+
+bool UiPreferences::storeCustomWallpaper(const QByteArray &bytes) {
     const auto path = wallpaperPath();
     QLockFile lock(path + QStringLiteral(".lock"));
-    if (!writer.write(image) || !QDir().mkpath(QFileInfo(path).absolutePath()) ||
-        !lock.tryLock(0) || QFileInfo(path).isSymLink()) {
+    if (bytes.isEmpty() || !QDir().mkpath(QFileInfo(path).absolutePath()) || !lock.tryLock(0) ||
+        QFileInfo(path).isSymLink()) {
         m_error = qtTrId("ui.c43b29d7cbdf");
         emit errorChanged();
         return false;
@@ -499,8 +541,6 @@ bool UiPreferences::applyWallpaper(const QString &localPath) {
         emit errorChanged();
         return false;
     }
-    lock.unlock();
-    activateWallpaper("custom", image);
     return true;
 }
 
@@ -523,6 +563,7 @@ bool UiPreferences::removeWallpaper() {
         return false;
     }
     lock.unlock();
+    ++m_wallpaperRequest;
     m_customThumbnail = {};
     activateWallpaper("none", {});
     return true;

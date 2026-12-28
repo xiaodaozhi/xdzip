@@ -4,12 +4,14 @@
 #include "ImagePreviewProcess.h"
 #include "NativeDialogPolicy.h"
 #include "PopupPresentation.h"
+#include "UiBackground.h"
 #include "xdzip-qt-bridge/src/lib.rs.h"
 #include <QAbstractEventDispatcher>
 #include <QAbstractTextDocumentLayout>
 #include <QAccessible>
 #include <QCoreApplication>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
 #include <QFontDatabase>
@@ -623,24 +625,45 @@ EntryViewDocument::~EntryViewDocument() {
 }
 
 void EntryViewDocument::load(int format) {
-    const bool prepareFonts = format < 0 && presented() && !imageView() && !hexOnly() &&
-                              QGuiApplication::platformName() == QStringLiteral("windows");
+    ++m_pageRequest;
+    // Capture the database generation on the GUI thread. Adding fonts invalidates
+    // Qt's fallback cache. A cancelled first load must leave the next load eligible.
+    static quint64 database = 1;
+    static const auto tracking =
+        connect(qGuiApp, &QGuiApplication::fontDatabaseChanged, qGuiApp, [] { ++database; });
+    Q_UNUSED(tracking);
+    const auto generation = format < 0 && presented() && !imageView() && !hexOnly() &&
+                                    QGuiApplication::platformName() == QStringLiteral("windows")
+                                ? database
+                                : 0;
     entryWorker().start([guard = QPointer(this), source = m_source, path = m_file,
-                         current = m_current, format, prepareFonts] {
+                         current = m_current, format, generation] {
         if (!current->load())
             return;
         const auto requested =
             format < 0 && !source.hit.isEmpty() ? source.hit.value("encoding").toInt() : format;
         auto loaded = loadFile(path, source, *current, requested);
-        if (prepareFonts && loaded.internal && loaded.error.isEmpty() && current->load()) {
-            // DirectWrite populates every family on the first explicit fallback. Query one
-            // family at a time so Qt releases its font database lock between calls.
+        // entryWorker is serial. A single multi-family metrics query holds Qt's
+        // global font lock throughout DirectWrite discovery, even on this worker.
+        // Release it between families, once per database, before enabling fallback.
+        static quint64 prepared = 0;
+        if (generation && generation != prepared && loaded.internal && loaded.error.isEmpty() &&
+            current->load()) {
             const auto families = QFontDatabase::families();
+            QElapsedTimer slice;
+            slice.start();
             for (const auto &family : families) {
                 if (!current->load())
                     return;
                 (void)QFontDatabase::writingSystems(family);
+                // Qt's mutex is not fair. Immediately reacquiring it can starve the
+                // GUI even with separate calls. Yield outside the lock on slow scans.
+                if (slice.elapsed() >= 4) {
+                    QThread::msleep(1);
+                    slice.restart();
+                }
             }
+            prepared = generation;
         }
         if (!current->load())
             return;
@@ -1154,61 +1177,93 @@ void EntryViewDocument::setDirty(bool dirty) {
         emit changed();
     }
 }
-bool EntryViewDocument::prepareDraft() {
-    auto *document = m_initialTarget ? m_initialTarget->textDocument() : nullptr;
-    if (!document)
-        return false;
-    // The QML text getter uses toPlainText(), which also folds NBSP and U+2028.
-    // Only convert the paragraph boundaries used for editor newlines.
-    const auto text = document->toRawText();
-    if (text.size() > EditableBytes) {
-        m_message = qtTrId("entryView.large");
-        emit changed();
-        return false;
-    }
+namespace {
+struct DraftResult {
+    std::unique_ptr<QTemporaryFile> file;
+    QString error;
+};
+
+DraftResult encodeDraft(const QString &text, int newline, int output) {
     auto normalized = text;
     normalized.replace(QChar::ParagraphSeparator, u'\n');
-    if (m_newline == CrLf)
+    if (newline == CrLf)
         normalized.replace(QStringLiteral("\n"), QStringLiteral("\r\n"));
-    else if (m_newline == Cr)
+    else if (newline == Cr)
         normalized.replace(u'\n', u'\r');
     if (!normalized.isValidUtf16()) {
-        m_message = qtTrId("editor.loss");
-        emit changed();
-        return false;
+        return {nullptr, qtTrId("editor.loss")};
     }
-    QStringEncoder encoder(decoderFor(m_output), bomBytes(m_output)
-                                                     ? QStringConverter::Flag::WriteBom
-                                                     : QStringConverter::Flag::Default);
+    QStringEncoder encoder(decoderFor(output), bomBytes(output) ? QStringConverter::Flag::WriteBom
+                                                                : QStringConverter::Flag::Default);
     auto bytes =
-        legacy(m_output) ? encodeLegacy(normalized, m_output) : QByteArray(encoder(normalized));
-    if (encoder.hasError() || (legacy(m_output) && !normalized.isEmpty() && bytes.isEmpty())) {
-        m_message = qtTrId("editor.loss");
-        emit changed();
-        return false;
+        legacy(output) ? encodeLegacy(normalized, output) : QByteArray(encoder(normalized));
+    if (encoder.hasError() || (legacy(output) && !normalized.isEmpty() && bytes.isEmpty())) {
+        return {nullptr, qtTrId("editor.loss")};
     }
     if (bytes.size() > EditableBytes) {
-        m_message = qtTrId("entryView.large");
-        emit changed();
-        return false;
+        return {nullptr, qtTrId("entryView.large")};
     }
     auto draft =
         std::make_unique<QTemporaryFile>(QDir::tempPath() + QStringLiteral("/xdzip-text-XXXXXX"));
     const bool written = draft->open() && draft->write(bytes) == bytes.size() && draft->flush();
     bytes.fill('\0');
     if (!written) {
-        m_message = qtTrId("entryView.writeFailed");
+        return {nullptr, qtTrId("entryView.writeFailed")};
+    }
+    draft->close();
+    return {std::move(draft), {}};
+}
+} // namespace
+
+bool EntryViewDocument::prepareDraft(const QString &target) {
+    auto *document = m_initialTarget ? m_initialTarget->textDocument() : nullptr;
+    if (!document || m_busy)
+        return false;
+    // Snapshot on the owner thread. toPlainText() would fold NBSP and U+2028.
+    const auto text = document->toRawText();
+    if (text.size() > EditableBytes) {
+        m_message = qtTrId("entryView.large");
         emit changed();
         return false;
     }
-    draft->close();
-    m_draft = std::move(draft);
+    const auto revision = document->revision();
+    m_busy = true;
+    m_message.clear();
+    emit changed();
+    entryWorker().start([guard = QPointer(this), current = m_current, text, target,
+                         newline = m_newline, output = m_output, revision, gui = thread()] {
+        if (!current->load())
+            return;
+        auto result = encodeDraft(text, newline, output);
+        if (!current->load())
+            return;
+        // The closed file auto-removes on failure or abandonment. Transfer ownership
+        // to the GUI thread before handing it to the existing archive transaction.
+        if (result.file)
+            result.file->moveToThread(gui);
+        QMetaObject::invokeMethod(
+            QCoreApplication::instance(),
+            [guard, current, result = std::move(result), target, output, revision]() mutable {
+                if (!guard || !current->load())
+                    return;
+                const auto *editor =
+                    guard->m_initialTarget ? guard->m_initialTarget->textDocument() : nullptr;
+                if (!result.file || !editor || editor->revision() != revision ||
+                    guard->m_output != output) {
+                    guard->taskFinished(target.isEmpty(), false,
+                                        result.error.isEmpty() ? qtTrId("entryView.sourceChanged")
+                                                               : result.error);
+                    return;
+                }
+                guard->m_draft = std::move(result.file);
+                guard->m_reader->writeEntryDocument(guard, target, !target.isEmpty());
+            },
+            Qt::QueuedConnection);
+    });
     return true;
 }
 bool EntryViewDocument::save() {
-    if (!canSave() || !prepareDraft())
-        return false;
-    return m_reader->writeEntryDocument(this, {}, false);
+    return canSave() && prepareDraft({});
 }
 void EntryViewDocument::exportToDisk(QWindow *owner) {
     if (m_busy || m_reflowing || !fileAvailable())
@@ -1220,9 +1275,11 @@ void EntryViewDocument::exportToDisk(QWindow *owner) {
     dialog.selectFile(filename());
     if (!execOwnedFileDialog(dialog, owner) || dialog.selectedFiles().isEmpty())
         return;
-    if (dirty() && !prepareDraft())
-        return;
-    m_reader->writeEntryDocument(this, dialog.selectedFiles().constFirst(), true);
+    const auto target = dialog.selectedFiles().constFirst();
+    if (dirty())
+        prepareDraft(target);
+    else
+        m_reader->writeEntryDocument(this, target, true);
 }
 void EntryViewDocument::openAssociated() {
     if (!fileAvailable())
@@ -1233,18 +1290,32 @@ void EntryViewDocument::openAssociated() {
     }
 }
 void EntryViewDocument::showPage(qsizetype index, QString text) {
+    ++m_pageRequest;
     m_page = index;
     m_text = std::move(text);
     emit pageChanged();
 }
 void EntryViewDocument::readPage(qsizetype index) {
-    QFile file(m_file);
-    if (!file.open(QIODevice::ReadOnly) || !file.seek(m_pages.at(index).first)) {
-        m_message = qtTrId("entryView.readFailed");
-        emit changed();
-        return;
-    }
-    showPage(index, decodePage(pageBytes(file, m_size, m_encoding), m_encoding));
+    const auto request = ++m_pageRequest;
+    xdzip::runForUi(
+        this,
+        [path = m_file, offset = m_pages.at(index).first, size = m_size,
+         encoding = m_encoding]() -> std::optional<QString> {
+            QFile file(path);
+            if (!file.open(QIODevice::ReadOnly) || !file.seek(offset))
+                return std::nullopt;
+            return decodePage(pageBytes(file, size, encoding), encoding);
+        },
+        [this, request, index](std::optional<QString> text) {
+            if (request != m_pageRequest || !m_current->load())
+                return;
+            if (!text) {
+                m_message = qtTrId("entryView.readFailed");
+                emit changed();
+                return;
+            }
+            showPage(index, std::move(*text));
+        });
 }
 void EntryViewDocument::page(bool forward) {
     if (!contentReady() || finding() || !(forward ? hasNext() : hasPrevious()))
@@ -1298,6 +1369,7 @@ bool EntryViewDocument::findTextChanged() {
 
 void EntryViewDocument::startFind(QQuickTextDocument *document, const QString &query, int position,
                                   const QColor &highlight, bool regex) {
+    ++m_pageRequest;
     if (!contentReady() || m_reflowing)
         return;
     cancelFind();

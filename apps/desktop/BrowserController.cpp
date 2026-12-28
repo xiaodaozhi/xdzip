@@ -4,6 +4,7 @@
 #include "NativeDialogPolicy.h"
 #include "PreviewImages.h"
 #include "PrivateCache.h"
+#include "UiBackground.h"
 #include "UiText.h"
 #include "rust/cxx.h"
 #include "xdzip-qt-bridge/src/lib.rs.h"
@@ -417,7 +418,12 @@ BrowserController::BrowserController(QObject *parent)
             m_desiredPage = offset;
         QTimer::singleShot(0, this, &BrowserController::drainPage);
     });
-    connect(this, &BrowserController::tasksChanged, this, [this] { m_taskModel.sync(tasks()); });
+    m_progressRefresh.setSingleShot(true);
+    connect(&m_progressRefresh, &QTimer::timeout, this, &BrowserController::tasksChanged);
+    connect(this, &BrowserController::tasksChanged, this, [this] {
+        m_progressRefresh.stop();
+        m_taskModel.sync(tasks());
+    });
     m_directories.setItemRoleNames({{Qt::DisplayRole, "nodeName"},
                                     {Qt::UserRole, "nodeId"},
                                     {Qt::UserRole + 1, "entryCount"},
@@ -705,21 +711,27 @@ void BrowserController::requestOpenRecent(const QString &path) {
         requestOpen(path);
         return;
     }
-#ifdef Q_OS_WIN
-    const std::filesystem::path source(path.toStdWString());
-#else
-    const std::filesystem::path source(QFile::encodeName(path).constData());
-#endif
-    std::error_code error;
-    const auto status = std::filesystem::status(source, error);
-    if (status.type() != std::filesystem::file_type::not_found &&
-        error != std::errc::no_such_file_or_directory && error != std::errc::not_a_directory) {
-        requestOpen(path);
-        return;
-    }
-    auto &message = m_ready ? m_toolbarError : m_message;
-    message = qtTrId("welcome.recentMissing");
-    emit changed();
+    const auto request = ++m_recentRequest;
+    xdzip::runForUi(
+        this,
+        [path] {
+            std::error_code error;
+            const auto status =
+                std::filesystem::status(QFileInfo(path).filesystemFilePath(), error);
+            return status.type() == std::filesystem::file_type::not_found ||
+                   error == std::errc::no_such_file_or_directory ||
+                   error == std::errc::not_a_directory;
+        },
+        [this, request, path](bool missing) {
+            if (request != m_recentRequest || m_closing || m_browsingDetached)
+                return;
+            if (!missing) {
+                requestOpen(path);
+                return;
+            }
+            (m_ready ? m_toolbarError : m_message) = qtTrId("welcome.recentMissing");
+            emit changed();
+        });
 }
 void BrowserController::changeFilenameEncoding(const QString &encoding) {
     if (filenameEncodingSupported() && encoding != m_filenameEncoding)
@@ -746,8 +758,12 @@ void BrowserController::openPathWithEncoding(const QString &path, const QString 
         return key;
     };
     // This comparison only deduplicates UI intents; it grants no output authority.
-    const auto key = openKey(path);
-    m_createdArchivesToOpen.removeIf([&](const QString &queued) { return openKey(queued) == key; });
+    ++m_recentRequest;
+    if (!m_createdArchivesToOpen.isEmpty()) {
+        const auto key = openKey(path);
+        m_createdArchivesToOpen.removeIf(
+            [&](const QString &queued) { return openKey(queued) == key; });
+    }
     clearNestedState();
     m_toolbarError.clear();
     invalidateTarget();
@@ -2662,6 +2678,8 @@ void BrowserController::openOutput(const QString &id) {
                           : task.value("target").toString());
 }
 bool BrowserController::openTemporaryOutput(quint64 id) {
+    if (m_preparingExternal.contains(id))
+        return false;
     auto it = m_tasks.find(id);
     if (it == m_tasks.end() || it->value("status") != "succeeded" ||
         it->value("committedFiles").toString() != "1" || it->value("openPath").toString().isEmpty())
@@ -3215,12 +3233,41 @@ void BrowserController::submitPrepared(xdzip::reader::Command command, Result re
                     : m_result.isExtractionTask()                ? qtTrId("ui.8cf09709f8f6")
                     : m_result.kind == RequestKind::Preflight    ? qtTrId("ui.d37d23d13df0")
                                                                  : qtTrId("ui.5126629edae6");
-    // A reviewed addition must retain the identities observed before confirmation.
-    if (command.kind == xdzip::reader::CommandKind::Create ||
-        (command.kind == xdzip::reader::CommandKind::Update && command.input_selection.empty()))
-        xdzip::reader::freeze_input_selection(command);
+    // Keep the original queue position while capturing unreviewed roots. Only paths cross
+    // to the worker. Reviewed additions keep their identities and credentials stay here.
+    const bool capture =
+        command.kind == xdzip::reader::CommandKind::Create ||
+        (command.kind == xdzip::reader::CommandKind::Update && command.input_selection.empty());
     m_waiting.emplace(std::move(command));
     m_admissionAttempts = 0;
+    if (capture) {
+        const auto revision = ++m_inputRevision;
+        m_capturingInputs = true;
+        xdzip::runForUi(
+            this,
+            [inputs = std::move(m_waiting->inputs)]() mutable {
+                xdzip::reader::Command selection{};
+                selection.inputs = std::move(inputs);
+                xdzip::reader::freeze_input_selection(selection);
+                return selection;
+            },
+            [this, revision](auto result) {
+                if (revision != m_inputRevision || !m_waiting || m_closing)
+                    return;
+                m_capturingInputs = false;
+                m_waiting->inputs = std::move(result.inputs);
+                m_waiting->input_selection = std::move(result.input_selection);
+                m_waiting->input_selection_error = result.input_selection_error;
+                // Later arrivals may already be in taskLine. The holder keeps its slot.
+                if (taskOwner == this && m_queuedTask.isEmpty())
+                    submitAdmitted();
+                else
+                    attemptSubmission();
+            });
+        if (acquireTaskSlot())
+            emit changed();
+        return;
+    }
     attemptSubmission();
 }
 static QString eventText(const rust::String &value) {
@@ -3265,6 +3312,8 @@ void BrowserController::moveQueuedTask(const QString &id, int step) {
 }
 
 void BrowserController::clearWaiting() {
+    ++m_inputRevision;
+    m_capturingInputs = false;
     m_waiting.reset();
     if (taskLine.removeAll(this)) {
         m_queuedTask.clear();
@@ -3324,8 +3373,11 @@ bool BrowserController::acquireTaskSlot() {
 }
 
 void BrowserController::attemptSubmission() {
-    if (!m_waiting || (m_result.startsTask() && !acquireTaskSlot()))
+    if (!m_waiting || m_capturingInputs || (m_result.startsTask() && !acquireTaskSlot()))
         return;
+    submitAdmitted();
+}
+void BrowserController::submitAdmitted() {
     // A short try_lock collision is not a failed user operation. Keep only this bounded DTO
     // and retry on a later event-loop turn; persistent saturation still reports Busy.
     auto *copy = m_copySource.data();
@@ -3604,8 +3656,14 @@ void BrowserController::receiveTaskUpdate(const xdzip::reader::Event &event) {
             paths.append(eventText(path));
         for (const auto &identity : t.open_identities)
             identities.append(eventText(identity));
-        watchExternal(t.id, eventText(t.open_path), paths, identities);
-        if (!finishEntryOpen(t.id, eventText(t.open_path), std::move(paths), std::move(identities)))
+        if (m_externalReads.contains(t.id)) {
+            auto copy = m_externalReads.take(t.id);
+            copy.path = eventText(t.open_path);
+            copy.paths = std::move(paths);
+            copy.identities = std::move(identities);
+            watchExternal(t.id, std::move(copy));
+        } else if (!finishEntryOpen(t.id, eventText(t.open_path), std::move(paths),
+                                    std::move(identities)))
             openTemporaryOutput(t.id);
     }
     if (terminal)
@@ -3657,7 +3715,14 @@ void BrowserController::receiveTaskUpdate(const xdzip::reader::Event &event) {
     }
     if (terminal)
         finishExtraction(snapshot, m_openAfterTasks.take(t.id));
-    emit tasksChanged();
+    // A single drain can contain many progress samples. Keep the latest counters but
+    // refresh all tab and task models at most once per frame for steady progress.
+    if (status == "running" && phase == status && t.error.empty()) {
+        if (!m_progressRefresh.isActive())
+            m_progressRefresh.start(16);
+    } else {
+        emit tasksChanged();
+    }
 }
 
 void BrowserController::receivePage(const xdzip::reader::Event &event) {

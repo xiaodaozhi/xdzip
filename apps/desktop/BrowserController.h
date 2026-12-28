@@ -235,6 +235,7 @@ class BrowserController : public QObject {
         return m_connection->stopped();
     }
     Q_INVOKABLE void requestOpen(const QString &path) {
+        ++m_recentRequest;
         if (openIntent)
             openIntent(path);
         else
@@ -873,12 +874,15 @@ class BrowserController : public QObject {
         QStringList paths, identities;
         QPointer<QTimer> debounce;
         bool writing = false;
+        bool checking = false;
+        bool rescan = false;
     };
     QMap<QString, ExternalCopy> m_externalCopies;
     QHash<quint64, ExternalCopy> m_externalReads;
     QHash<quint64, QString> m_externalWrites;
-    void watchExternal(quint64 task, const QString &path, const QStringList &paths,
-                       const QStringList &identities);
+    void watchExternal(quint64 task, ExternalCopy copy);
+    void checkExternal(const QString &path, class QFileSystemWatcher *watcher);
+    QSet<quint64> m_preparingExternal;
     void externalFinished(const QString &path, bool success, quint64 replacement,
                           const QString &identity);
     void trackEntryTask(quint64 task);
@@ -930,6 +934,7 @@ class BrowserController : public QObject {
     QString m_volumeAvailable;
     void refreshVolumeAvailable();
     quint64 m_volumeRequest = 0;
+    quint64 m_recentRequest = 0;
     QStandardItemModel m_directories;
     QHash<QString, QStandardItem *> m_directoryItems;
     QHash<QString, QString> m_directoryPaths;
@@ -940,7 +945,10 @@ class BrowserController : public QObject {
     quint64 m_pending = 0;
     // One bounded command may await admission; retries never occupy the GUI thread.
     std::optional<xdzip::reader::Command> m_waiting;
+    quint64 m_inputRevision = 0;
+    bool m_capturingInputs = false;
     QTimer m_admissionRetry;
+    QTimer m_progressRefresh;
     int m_admissionAttempts = 0;
     Result m_result;
     bool m_hasPayload = false;
@@ -960,6 +968,7 @@ class BrowserController : public QObject {
     void submitQuery(xdzip::reader::Command command, QueryState criteria);
     void submitPrepared(xdzip::reader::Command command, Result result);
     void attemptSubmission();
+    void submitAdmitted();
     bool acquireTaskSlot();
     void clearWaiting();
     static void refreshQueue();

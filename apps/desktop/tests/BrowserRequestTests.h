@@ -7,6 +7,8 @@ class BrowserRequestTests : public QObject {
 
   private slots:
     void nestedChangesReachTheOuterFile();
+    void inputPreparationYieldsAndCancels();
+    void progressBurstsKeepTransitionsImmediate();
     void externalEditsRequireConfirmation();
     void searchEditsAndNewEntries();
     void pagedModelKeepsLogicalRowsAndSelectionWithinItsCacheBudget();

@@ -118,6 +118,8 @@ class ApplicationSessions final : public QObject {
     void readyForUpdate();
 
   private:
+    bool visitResolved(const QVariantMap &place, const QString &identity);
+    void openResolved(const QString &path, const QString &identity);
     struct Session {
         QString id, path, pendingPath;
         quint64 tabOrder = 0;

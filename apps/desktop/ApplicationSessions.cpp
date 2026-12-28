@@ -4,6 +4,7 @@
 #include "BuildInfo.h"
 #include "DesktopIntegration.h"
 #include "ShellBatchController.h"
+#include "UiBackground.h"
 #include "UiPreferences.h"
 #include "WindowActivation.h"
 #include <QApplication>
@@ -367,11 +368,15 @@ QStringList ApplicationSessions::discoverySources(BrowserController *active) con
 }
 bool ApplicationSessions::openPlace(const QVariantMap &place) {
     const auto path = place.value("source").toString();
-    if (m_quitting || !QFileInfo(path).isAbsolute() || !QFileInfo(path).isFile())
+    if (m_quitting || path.contains(QChar::Null) || !QFileInfo(path).isAbsolute() ||
+        !QFileInfo(path).isFile())
         return false;
-    openPath(path);
+    return visitResolved(place, key(path));
+}
+bool ApplicationSessions::visitResolved(const QVariantMap &place, const QString &identity) {
+    openResolved(place.value("source").toString(), identity);
     for (const auto &s : m_sessions)
-        if (!s->closed && !s->retiring && s->controller && s->path == key(path))
+        if (!s->closed && !s->retiring && s->controller && s->path == identity)
             return s->controller->visit(place);
     return false;
 }
@@ -382,16 +387,40 @@ bool ApplicationSessions::reopenTab() {
     return openPlace(p);
 }
 void ApplicationSessions::restoreWorkspace() {
-    if (!m_settings->restoreSession() || m_quitting)
+    if (!m_settings->restoreSession() || m_quitting || m_restoringTabs)
         return;
-    for (const auto &s : m_sessions)
-        if (!s->path.isEmpty())
-            return;
+    const auto hasSource = [this] {
+        return std::any_of(m_sessions.begin(), m_sessions.end(),
+                           [](const auto &s) { return !s->path.isEmpty(); });
+    };
+    if (hasSource())
+        return;
     m_restoringTabs = true;
-    const auto tabs = m_settings->tabs();
-    for (const auto &p : tabs)
-        openPlace(p.toMap());
-    m_restoringTabs = false;
+    // A previous workspace may point to unavailable network drives. Resolve paths in
+    // saved order without blocking the welcome window or stealing a new open request.
+    xdzip::runForUi(
+        this,
+        [tabs = m_settings->tabs()] {
+            QList<QPair<QVariantMap, QString>> resolved;
+            for (const auto &tab : tabs) {
+                const auto place = tab.toMap();
+                const auto path = place.value("source").toString();
+                const QFileInfo file(path);
+                if (!path.contains(QChar::Null) && file.isAbsolute() && file.isFile())
+                    resolved.append({place, key(path)});
+            }
+            return resolved;
+        },
+        [this, hasSource](const auto &resolved) {
+            if (m_quitting || !m_settings->restoreSession() || hasSource()) {
+                m_restoringTabs = false;
+                saveWorkspace();
+                return;
+            }
+            for (const auto &[place, identity] : resolved)
+                visitResolved(place, identity);
+            m_restoringTabs = false;
+        });
 }
 bool ApplicationSessions::updateCompared(BrowserController *source, const QString &session,
                                          const QStringList &ids, const QString &path) {
@@ -400,16 +429,17 @@ bool ApplicationSessions::updateCompared(BrowserController *source, const QStrin
     const auto frozen = source->differenceSource(session, ids);
     if (frozen.isEmpty() || frozen.value("baseline").toString() != path)
         return false;
+    const auto identity = key(path);
     for (auto &s : m_sessions) {
-        if (!s->closed && !s->retiring && s->path == key(path) && s->controller)
+        if (!s->closed && !s->retiring && s->path == identity && s->controller)
             return source->updateDifferences(session, ids, s->controller, true);
     }
     const QFileInfo before(path);
     const auto size = before.size();
     const auto modified = before.lastModified();
-    openPath(path);
+    openResolved(path, identity);
     for (auto &s : m_sessions) {
-        if (s->closed || s->retiring || s->path != key(path) || !s->controller)
+        if (s->closed || s->retiring || s->path != identity || !s->controller)
             continue;
         auto *target = s->controller.data();
         if (target->ready())
@@ -451,7 +481,9 @@ void ApplicationSessions::open(const QStringList &paths) {
 void ApplicationSessions::openPath(const QString &path) {
     if (m_quitting || path.isEmpty() || path.contains(QChar::Null))
         return;
-    const auto identity = key(path);
+    openResolved(path, key(path));
+}
+void ApplicationSessions::openResolved(const QString &path, const QString &identity) {
     for (const auto &session : m_sessions) {
         if (!session->closed && !session->retiring && session->controller &&
             session->path == identity &&

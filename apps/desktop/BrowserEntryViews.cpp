@@ -1,6 +1,7 @@
 #include "BrowserController.h"
 #include "NativeDialogPolicy.h"
 #include "PrivateCache.h"
+#include "UiBackground.h"
 #include "xdzip-qt-bridge/src/lib.rs.h"
 #include <QFileDialog>
 #include <QFileInfo>
@@ -279,51 +280,70 @@ static QString externalFingerprint(const QString &path) {
         xdzip::reader::external_digest(rust::Str(encoded.constData(), encoded.size()));
     return QString::fromLatin1(digest.data(), qsizetype(digest.size()));
 }
-void BrowserController::watchExternal(quint64 task, const QString &path, const QStringList &paths,
-                                      const QStringList &identities) {
-    if (!m_externalReads.contains(task))
-        return;
-    auto copy = m_externalReads.take(task);
-    copy.path = path;
-    copy.paths = paths;
-    copy.identities = identities;
-    copy.saved = externalFingerprint(path);
-    if (copy.saved.isEmpty() || paths.isEmpty() || paths.size() != identities.size())
-        return;
-    auto *timer = new QTimer(this);
-    copy.debounce = timer;
-    timer->setSingleShot(true);
-    timer->setInterval(550);
-    auto *watcher = new QFileSystemWatcher(timer);
-    // Many editors replace the directory entry, invalidating a file-only watch.
-    watcher->addPath(QFileInfo(path).absolutePath());
-    watcher->addPath(path);
-    auto schedule = [timer] { timer->start(); };
-    connect(watcher, &QFileSystemWatcher::fileChanged, timer, schedule);
-    connect(watcher, &QFileSystemWatcher::directoryChanged, timer, schedule);
-    connect(timer, &QTimer::timeout, this, [this, path, watcher] {
-        auto it = m_externalCopies.find(path);
-        if (it == m_externalCopies.end() || it->writing || m_closing)
-            return;
-        const auto hash = externalFingerprint(path);
-        if (hash.isEmpty()) {
-            if (!it->token.isEmpty()) {
-                it->token.clear();
-                it->current.clear();
-                emit externalChangeChanged();
+void BrowserController::watchExternal(quint64 task, ExternalCopy copy) {
+    const auto path = copy.path;
+    m_preparingExternal.insert(task);
+    // Establish the baseline before the associated application can change the copy.
+    xdzip::runForUi(
+        this, [path] { return externalFingerprint(path); },
+        [this, task, path, copy = std::move(copy)](const QString &hash) mutable {
+            m_preparingExternal.remove(task);
+            if (m_closing || m_browsingDetached ||
+                m_tasks.value(task).value("openPath").toString() != path)
+                return;
+            if (!hash.isEmpty() && !copy.paths.isEmpty() &&
+                copy.paths.size() == copy.identities.size()) {
+                copy.saved = copy.current = hash;
+                auto *timer = new QTimer(this);
+                copy.debounce = timer;
+                timer->setSingleShot(true);
+                timer->setInterval(550);
+                auto *watcher = new QFileSystemWatcher(timer);
+                // Editors may replace the directory entry and invalidate the file watch.
+                watcher->addPath(QFileInfo(path).absolutePath());
+                watcher->addPath(path);
+                auto schedule = [timer] { timer->start(); };
+                connect(watcher, &QFileSystemWatcher::fileChanged, timer, schedule);
+                connect(watcher, &QFileSystemWatcher::directoryChanged, timer, schedule);
+                connect(timer, &QTimer::timeout, this,
+                        [this, path, watcher] { checkExternal(path, watcher); });
+                m_externalCopies.insert(path, std::move(copy));
             }
-            return;
-        }
-        if (!watcher->files().contains(path))
-            watcher->addPath(path);
-        if (hash == it->current)
-            return;
-        it->current = hash;
-        it->token =
-            hash == it->saved ? QString{} : QUuid::createUuid().toString(QUuid::WithoutBraces);
-        emit externalChangeChanged();
-    });
-    m_externalCopies.insert(path, copy);
+            openTemporaryOutput(task);
+        });
+}
+void BrowserController::checkExternal(const QString &path, QFileSystemWatcher *watcher) {
+    auto it = m_externalCopies.find(path);
+    if (it == m_externalCopies.end() || it->writing || m_closing)
+        return;
+    if (it->checking) {
+        it->rescan = true;
+        return;
+    }
+    it->checking = true;
+    xdzip::runForUi(
+        watcher, [path] { return externalFingerprint(path); },
+        [this, path, watcher](const QString &hash) {
+            auto it = m_externalCopies.find(path);
+            if (it == m_externalCopies.end() || m_closing)
+                return;
+            it->checking = false;
+            if (it->writing)
+                return;
+            if (std::exchange(it->rescan, false) || it->debounce->isActive()) {
+                it->debounce->start();
+                return;
+            }
+            if (!hash.isEmpty() && !watcher->files().contains(path))
+                watcher->addPath(path);
+            if (hash == it->current)
+                return;
+            it->current = hash;
+            it->token = hash.isEmpty() || hash == it->saved
+                            ? QString{}
+                            : QUuid::createUuid().toString(QUuid::WithoutBraces);
+            emit externalChangeChanged();
+        });
 }
 QVariantMap BrowserController::externalChange() const {
     for (const auto &copy : m_externalCopies) {
@@ -368,8 +388,6 @@ bool BrowserController::resolveExternal(const QString &token, int action, QWindo
         command.text = copy.current.toStdString();
         request.kind = RequestKind::ArchiveEdit;
         request.entrySave = true;
-        m_updateLocation = m_location;
-        m_updateSort = m_sort;
     } else {
         QFileDialog dialog;
         dialog.setAcceptMode(QFileDialog::AcceptSave);
@@ -391,14 +409,31 @@ bool BrowserController::resolveExternal(const QString &token, int action, QWindo
         request.kind = RequestKind::EntryExport;
     }
     it = m_externalCopies.find(copy.path);
-    if (it == m_externalCopies.end() || it->token != token || it->writing ||
-        externalFingerprint(copy.path) != copy.current)
+    if (it == m_externalCopies.end() || it->token != token || it->writing)
         return false;
     it->writing = true;
     it->submitted = copy.current;
     it->token.clear();
-    m_extractionIntent = {{"archive", m_title}};
-    submitPrepared(std::move(command), std::move(request));
+    // Check the approved bytes again after the dialog, including for export. The runtime
+    // independently verifies replacement bytes and archive identity during commit.
+    xdzip::runForUi(
+        this, [path = copy.path] { return externalFingerprint(path); },
+        [this, copy, action, command = std::move(command),
+         request = std::move(request)](const QString &hash) mutable {
+            if (m_closing)
+                return;
+            if (hash != copy.current || m_busy || archiveMutationPending() ||
+                (action == 1 && !canWriteEntry(copy.session))) {
+                externalFinished(copy.path, false, 0, {});
+                return;
+            }
+            if (action == 1) {
+                m_updateLocation = m_location;
+                m_updateSort = m_sort;
+            }
+            m_extractionIntent = {{"archive", m_title}};
+            submitPrepared(std::move(command), std::move(request));
+        });
     emit externalChangeChanged();
     return true;
 }

@@ -1175,7 +1175,9 @@ class BrowserTest : public BrowserRequestTests {
         quick->textDocument()->undo();
         QCOMPARE(quick->textDocument()->toPlainText(), pretty);
         doc->setOutputFormat(codecs.indexOf("windows-1252"));
-        QVERIFY(doc->canSave() && !doc->save());
+        QVERIFY(doc->canSave() && doc->save());
+        QVERIFY(doc->busy() && !doc->save());
+        QTRY_VERIFY(!doc->busy());
         QCOMPARE(doc->message(), qtTrId("editor.loss"));
         QVERIFY(doc->dirty() && doc->hexPage(0).contains("D6 D0 CE C4"));
         doc->setOutputFormat(codecs.indexOf("UTF-8 BOM"));
@@ -10049,12 +10051,16 @@ QtObject {
         test_fonts::prepare();
         const auto systemFontFamily = QGuiApplication::font().family();
         QVERIFY(test_fonts::install());
-        QVERIFY(!test_fonts::hasGlyphs(QStringLiteral("\U0010fffd"), QGuiApplication::font()));
         QCOMPARE(QGuiApplication::instance()->property("xdzipSystemFontFamily").toString(),
                  systemFontFamily.isEmpty()
                      ? QFontDatabase::systemFont(QFontDatabase::GeneralFont).family()
                      : systemFontFamily);
         QCOMPARE(QGuiApplication::font().family(), QStringLiteral("Xdzip Design Sans SC"));
+    }
+    void cleanupTestCase() {
+        // Looking up a missing glyph primes DirectWrite fallback. Keep this assertion
+        // after timing tests so a fresh process exercises the real first lookup.
+        QVERIFY(!test_fonts::hasGlyphs(QStringLiteral("\U0010fffd"), QGuiApplication::font()));
     }
     void init() {
         // Platform offscreen notices are expected; broken bindings or image
@@ -11052,6 +11058,14 @@ QtObject {
         const auto file = profile.filePath("custom.png");
         QVERIFY(custom.save(file));
         QVERIFY(prefs->applyWallpaper(file));
+        QVERIFY(!prefs->hasCustomWallpaper());
+        QVERIFY(prefs->selectWallpaper("none"));
+        QVERIFY(QThreadPool::globalInstance()->waitForDone(5000));
+        QCoreApplication::processEvents();
+        QVERIFY(!prefs->hasCustomWallpaper());
+        QVERIFY(!QFileInfo::exists(profile.filePath("wallpaper.png")));
+        QVERIFY(prefs->applyWallpaper(file));
+        QTRY_COMPARE(prefs->wallpaperSource(), "custom");
         QVERIFY(QFile::remove(file));
         QVERIFY(prefs->selectWallpaper(choices[2]));
         QTRY_VERIFY(prefs->wallpaper().width() >= 1536);
@@ -11062,12 +11076,18 @@ QtObject {
         QVERIFY(!prefs->selectWallpaper(choices[1]));
         QCOMPARE(prefs->wallpaperSource(), "none");
         QVERIFY(custom.save(file));
-        QVERIFY(!prefs->applyWallpaper(file));
+        {
+            QSignalSpy failure(prefs, &UiPreferences::errorChanged);
+            QVERIFY(prefs->applyWallpaper(file));
+            QTRY_VERIFY(!failure.isEmpty());
+            QVERIFY(!prefs->error().isEmpty());
+        }
         lockedProfile.unlock();
         QVERIFY(!prefs->hasWallpaper());
         UiPreferences restored;
-        QVERIFY(!restored.hasWallpaper() && restored.hasCustomWallpaper());
+        QTRY_VERIFY(!restored.hasWallpaper() && restored.hasCustomWallpaper());
         QVERIFY(restored.selectWallpaper("custom"));
+        QTRY_VERIFY(restored.hasWallpaper());
         QCOMPARE(restored.wallpaper().pixelColor(0, 0), QColor(Qt::red));
         QVERIFY(restored.wallpaperFit());
         QCOMPARE(restored.wallpaperVisibility(), 22);
@@ -11075,7 +11095,8 @@ QtObject {
         QVERIFY(!restored.hasCustomWallpaper() && !UiPreferences().hasWallpaper());
         QVERIFY(custom.save(profile.filePath("wallpaper.png")));
         QVERIFY(QFile::remove(path));
-        QCOMPARE(UiPreferences().wallpaperSource(), "custom");
+        UiPreferences legacy;
+        QTRY_COMPARE(legacy.wallpaperSource(), "custom");
         QVERIFY(QThreadPool::globalInstance()->waitForDone(5000));
     }
 
@@ -11189,10 +11210,16 @@ QtObject {
         QVERIFY(picture.save(original));
         QLockFile imageLock(profile.filePath("wallpaper.png.lock"));
         QVERIFY(imageLock.tryLock(0));
-        QVERIFY(!prefs->applyWallpaper(original));
+        {
+            QSignalSpy failure(prefs, &UiPreferences::errorChanged);
+            QVERIFY(prefs->applyWallpaper(original));
+            QTRY_VERIFY(!failure.isEmpty());
+            QVERIFY(!prefs->error().isEmpty());
+        }
         QVERIFY(!prefs->hasWallpaper() && !createGlass->isVisible());
         imageLock.unlock();
         QVERIFY(prefs->applyWallpaper(original));
+        QTRY_VERIFY(prefs->hasWallpaper());
         QVERIFY(prefs->applyWallpaperOptions(true, 27));
         QVERIFY(QFile::remove(original));
         QTRY_VERIFY(createGlass->isVisible() && dropGlass->isVisible() &&
@@ -11219,19 +11246,27 @@ QtObject {
         QCOMPARE(summary->property("style").toInt(), 0); // Text.Normal
         QCOMPARE(summary->property("color").value<QColor>(),
                  summaryStyle().value("color").value<QColor>());
-        QVERIFY(!prefs->applyWallpaper(original));
+        {
+            QSignalSpy failure(prefs, &UiPreferences::errorChanged);
+            QVERIFY(prefs->applyWallpaper(original));
+            QTRY_VERIFY(!failure.isEmpty());
+            QVERIFY(!prefs->error().isEmpty());
+        }
         QVERIFY(prefs->hasWallpaper() && !prefs->error().isEmpty());
         {
             UiPreferences reread;
-            QVERIFY(reread.hasWallpaper());
+            QTRY_VERIFY(reread.hasWallpaper());
             QCOMPARE(reread.wallpaperName(), QStringLiteral("example.png"));
             QVERIFY(reread.wallpaperFit());
             QCOMPARE(reread.wallpaperVisibility(), 27);
         }
         const auto audit = qEnvironmentVariable("XDZIP_WALLPAPER_AUDIT");
         const auto auditImage = qEnvironmentVariable("XDZIP_WALLPAPER_AUDIT_IMAGE");
-        if (!auditImage.isEmpty())
+        if (!auditImage.isEmpty()) {
+            QSignalSpy applied(prefs, &UiPreferences::wallpaperChanged);
             QVERIFY(prefs->applyWallpaper(auditImage));
+            QTRY_VERIFY(!applied.isEmpty());
+        }
         {
             auto *page = first->property("activePage").value<QObject *>();
             auto *projection = findVisual(first->contentItem(), "mainWallpaperProjection");
@@ -13276,7 +13311,7 @@ QtObject {
         QSignalSpy welcomeVisibility(welcomeContent, &QQuickItem::visibleChanged);
         QSignalSpy openingVisibility(openingOverlay, &QQuickItem::visibleChanged);
         QVERIFY(invoke("welcomeRecentEntry-0"));
-        QCOMPARE(feedback->property("text").toString(), qtTrId("welcome.recentMissing"));
+        QTRY_COMPARE(feedback->property("text").toString(), qtTrId("welcome.recentMissing"));
         QVERIFY(feedback->isVisible() && welcomeContent->isVisible());
         QVERIFY(!controller->browsingBusy() && !openingOverlay->isVisible());
         QCOMPARE(welcomeVisibility.count(), 0);
@@ -13319,7 +13354,7 @@ QtObject {
         QVERIFY(!shown("welcomeRecentEntry-20"));
         QVERIFY(invoke("welcomeRecentEntry-1"));
         expected.move(1, 0);
-        QCOMPARE(preferences->recentArchives(), expected);
+        QTRY_COMPARE(preferences->recentArchives(), expected);
         QCOMPARE(window->title(), QFileInfo(previous).fileName());
         QVERIFY(invoke("toolbarRecentToggle"));
         QTRY_VERIFY(shown("welcomeRecentEntry-0"));
@@ -13334,7 +13369,7 @@ QtObject {
         QTRY_VERIFY(shown("welcomeRecentEntry-1"));
         QVERIFY(invoke("welcomeRecentEntry-1"));
         expected.move(1, 0);
-        QCOMPARE(preferences->recentArchives(), expected);
+        QTRY_COMPARE(preferences->recentArchives(), expected);
         QCOMPARE(window->title(), QFileInfo(newest).fileName());
         sessions.newSession();
         QVERIFY(invoke("welcomeRecentToggle"));

@@ -95,6 +95,10 @@ class UiPreferences : public QObject {
     QCache<QString, Landscape> m_landscapes{40 * 1024 * 1024};
     int m_cachedWidth = 0;
     void activateWallpaper(const QString &source, const QImage &image);
+    quint64 m_wallpaperRequest = 0;
+    enum class PictureRequest { Import, Select, Restore, Thumbnail };
+    void loadCustomWallpaper(const QString &path, PictureRequest mode);
+    bool storeCustomWallpaper(const QByteArray &bytes);
     bool storeWallpaperSource(const QString &source);
     void releaseWallpaperRender();
     bool m_wallpaperFit = false;

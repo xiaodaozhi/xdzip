@@ -244,7 +244,8 @@ class EntryViewDocument : public QObject {
     void failLoading(const QString &error);
     void finishLoading(bool internal, bool ready);
     void prepareInitialTextLayout(QTextDocument *reusable = nullptr);
-    bool prepareDraft();
+    bool prepareDraft(const QString &target);
+    quint64 m_pageRequest = 0;
     void showPage(qsizetype index, QString text);
     void readPage(qsizetype index);
     void readFindPage(qsizetype page, qint64 index);

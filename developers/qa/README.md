@@ -70,6 +70,12 @@ The native Windows settings-sidebar hover regression first confirms the target f
 
 Editor actions and preview refresh also require a verified system pointer hit before checking background color and opacity. If a locked or obscured desktop prevents the hit, retain the failure and retry when the desktop is available. Report system clipboard publication, in-process copy and offscreen interaction separately.
 
+## Desktop responsiveness
+
+Run each `textViewerActivation` case in a fresh Windows process for double-click, Open and Open with the built-in app. Measure input dispatch, window exposure, content readiness and the largest UI timer gap across the entire interval. Record first and subsequent opens separately and note whether the fixture preloaded Chinese glyphs. Check fallback with mixed Chinese and English text. Report time to content separately from time spent unresponsive.
+
+Input preparation must allow cancellation. Late results must never start a cancelled task or replace a later request. Drag hints for additions check local paths and transport limits. The runtime must still check file types, links and identities before confirmation. Verify that bursts of progress share a refresh while input requests and terminal states appear immediately. External edits require a fingerprint before launch and another check before write-back. Also test draft retention after failed saves, paging, missing recent files, wallpaper switching and preservation of the previous image on failure.
+
 ## Status and evidence locations
 
 For CLI updates, verify both download destinations and managed installation using an owned fixture. Confirm that archive decoding uses a source checked against the signed digest. Cover setup resume and removal of a matching partial registration. Test that canceling a desktop update check releases its CLI request. Record Windows EFS admission and macOS Finder directory opening on their respective platforms.

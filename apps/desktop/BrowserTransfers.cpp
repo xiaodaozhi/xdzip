@@ -199,10 +199,10 @@ bool BrowserController::canAddDroppedUrls(const QList<QUrl> &urls) const {
         if (!url.isLocalFile())
             return false;
         const auto path = url.toLocalFile();
-        const QFileInfo info(path);
+        // Drag moves can repeat for the same URLs. InspectInputs validates real file
+        // types and rejects links on the runtime worker before enabling confirmation.
         bytes += path.toUtf8().size();
-        if (!info.isAbsolute() || info.isSymLink() || (!info.isFile() && !info.isDir()) ||
-            bytes > 4 * 1024 * 1024)
+        if (!QDir::isAbsolutePath(path) || path.contains(QChar::Null) || bytes > 4 * 1024 * 1024)
             return false;
     }
     return true;

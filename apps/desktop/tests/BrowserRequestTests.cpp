@@ -486,6 +486,42 @@ void BrowserRequestTests::nestedChangesReachTheOuterFile() {
     reader.requestPreview(reader.m_model.rowAt(row("changed.txt"))->id);
     QTRY_COMPARE(reader.contentPreview().value("text").toString(), QStringLiteral("inner bytes"));
 }
+void BrowserRequestTests::progressBurstsKeepTransitionsImmediate() {
+    BrowserController reader;
+    QSignalSpy changes(&reader, &BrowserController::tasksChanged);
+    xdzip::reader::Event event{};
+    event.kind = xdzip::reader::EventKind::TaskUpdate;
+    event.task.id = 7;
+    event.task.status = rust::String("running");
+    reader.receive(event);
+    QCOMPARE(changes.size(), 1);
+    for (int i = 0; i < 32; ++i)
+        reader.receive(event);
+    QCOMPARE(changes.size(), 1);
+    QTRY_COMPARE(changes.size(), 2);
+    reader.receive(event);
+    event.task.status = rust::String("waiting_password");
+    reader.receive(event);
+    QCOMPARE(changes.size(), 3);
+    event.task.status = rust::String("cancelled");
+    reader.receive(event);
+    QCOMPARE(changes.size(), 4);
+    QVERIFY(!reader.m_progressRefresh.isActive());
+}
+void BrowserRequestTests::inputPreparationYieldsAndCancels() {
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    BrowserController reader;
+    const QStringList inputs{QStringLiteral(XDZIP_FIXTURES "/normal.zip")};
+    reader.startCreation(inputs, dir.path(), "cancelled.zip", 8, 6);
+    QVERIFY(reader.m_capturingInputs && reader.m_waiting && !reader.m_pending);
+    reader.cancel();
+    QVERIFY(!reader.busy() && !reader.m_waiting && !reader.m_capturingInputs);
+    reader.startCreation(inputs, dir.path(), "next.zip", 8, 6);
+    QTRY_VERIFY_WITH_TIMEOUT(QFileInfo::exists(dir.filePath("next.zip")), 10000);
+    QTRY_VERIFY(!reader.busy() && !reader.activeTaskCount());
+    QVERIFY(!QFileInfo::exists(dir.filePath("cancelled.zip")));
+}
 void BrowserRequestTests::externalEditsRequireConfirmation() {
     QTemporaryDir dir;
     const auto path = dir.filePath("edit.zip");
