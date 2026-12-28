@@ -5,16 +5,15 @@
 #include "NativeDialogPolicy.h"
 #include "PopupPresentation.h"
 #include "UiBackground.h"
+#include "UiFonts.h"
 #include "xdzip-qt-bridge/src/lib.rs.h"
 #include <QAbstractEventDispatcher>
 #include <QAbstractTextDocumentLayout>
 #include <QAccessible>
 #include <QCoreApplication>
 #include <QDir>
-#include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
-#include <QFontDatabase>
 #include <QGuiApplication>
 #include <QPainter>
 #include <QQuickWindow>
@@ -626,45 +625,13 @@ EntryViewDocument::~EntryViewDocument() {
 
 void EntryViewDocument::load(int format) {
     ++m_pageRequest;
-    // Capture the database generation on the GUI thread. Adding fonts invalidates
-    // Qt's fallback cache. A cancelled first load must leave the next load eligible.
-    static quint64 database = 1;
-    static const auto tracking =
-        connect(qGuiApp, &QGuiApplication::fontDatabaseChanged, qGuiApp, [] { ++database; });
-    Q_UNUSED(tracking);
-    const auto generation = format < 0 && presented() && !imageView() && !hexOnly() &&
-                                    QGuiApplication::platformName() == QStringLiteral("windows")
-                                ? database
-                                : 0;
     entryWorker().start([guard = QPointer(this), source = m_source, path = m_file,
-                         current = m_current, format, generation] {
+                         current = m_current, format] {
         if (!current->load())
             return;
         const auto requested =
             format < 0 && !source.hit.isEmpty() ? source.hit.value("encoding").toInt() : format;
         auto loaded = loadFile(path, source, *current, requested);
-        // entryWorker is serial. A single multi-family metrics query holds Qt's
-        // global font lock throughout DirectWrite discovery, even on this worker.
-        // Release it between families, once per database, before enabling fallback.
-        static quint64 prepared = 0;
-        if (generation && generation != prepared && loaded.internal && loaded.error.isEmpty() &&
-            current->load()) {
-            const auto families = QFontDatabase::families();
-            QElapsedTimer slice;
-            slice.start();
-            for (const auto &family : families) {
-                if (!current->load())
-                    return;
-                (void)QFontDatabase::writingSystems(family);
-                // Qt's mutex is not fair. Immediately reacquiring it can starve the
-                // GUI even with separate calls. Yield outside the lock on slow scans.
-                if (slice.elapsed() >= 4) {
-                    QThread::msleep(1);
-                    slice.restart();
-                }
-            }
-            prepared = generation;
-        }
         if (!current->load())
             return;
         QMetaObject::invokeMethod(
@@ -743,8 +710,10 @@ void EntryViewDocument::prepareInitialText(QQuickTextDocument *target, QQuickIte
 
 void EntryViewDocument::prepareInitialTextLayout(QTextDocument *reusable) {
     const auto layout = initialTextLayout(m_initialTarget, m_initialEditor);
+    const auto systemFamily = systemUserDataFamily();
     auto *gui = thread();
     entryWorker().start([guard = QPointer(this), current = m_current, text = m_text, layout, gui,
+                         systemFamily,
                          document = std::unique_ptr<QTextDocument>(reusable)]() mutable {
         if (document)
             document->moveToThread(QThread::currentThread());
@@ -763,6 +732,7 @@ void EntryViewDocument::prepareInitialTextLayout(QTextDocument *reusable) {
         if (fresh) {
             document->setUndoRedoEnabled(false);
             document->setPlainText(text);
+            UiFonts::installEditorFonts(document.get(), systemFamily);
             document->setUndoRedoEnabled(true);
         }
         if (!current->load())

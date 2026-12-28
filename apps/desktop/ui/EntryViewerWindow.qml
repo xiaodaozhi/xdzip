@@ -9,8 +9,7 @@ Window {
     id: root
     objectName: "entryViewerWindow"
     required property EntryViewDocument document
-    property bool useEditorFallback: Qt.platform.os !== "windows"
-    readonly property font editorFont: UiFonts.editorTextFont(14 * Theme.fontScale, useEditorFallback)
+    readonly property font editorFont: UiFonts.editorTextFont(14 * Theme.fontScale)
     readonly property int clientWidth: document.imageView ? Theme.entryViewerImageWidth : Theme.entryViewerTextWidth
     readonly property int clientHeight: document.imageView ? Theme.entryViewerImageHeight : Theme.entryViewerTextHeight
     readonly property bool framed: linuxFrame.clientFrameAvailable
@@ -386,7 +385,6 @@ Window {
         function onFindChanged() { editor.scheduleWidth(); }
         function onTextReflowed() { editor.restoreAfterReflow(); }
         function onInitialTextAvailable(lineCount) {
-            root.useEditorFallback = true;
             editor.logicalLineCount = lineCount;
             Qt.callLater(root.prepareText);
         }
@@ -642,7 +640,15 @@ Window {
                         objectName: "entryMore"
                         enabled: !root.document.loading && !root.document.reflowing
                         asset: "more"; text: qsTrId("entryView.more")
-                        onClicked: menu.popup(more, more.width - menu.width, more.height + Theme.mainPopupGap)
+                        property CommandMenu menu: null
+                        onClicked: {
+                            if (!menu) {
+                                const factory = root.document.imageView ? imageMenu : textMenu;
+                                menu = factory.createObject(titleBar) as CommandMenu;
+                            }
+                            if (menu)
+                                menu.popup(more, more.width - menu.width, more.height + Theme.mainPopupGap);
+                        }
                     }
                     Rectangle {
                         visible: root.captionButtons
@@ -674,162 +680,167 @@ Window {
                         }
                     }
                 }
-                CommandMenu {
-                    id: menu
-                    CommandMenuItem {
-                        commandVisible: !root.document.imageView
-                        enabled: root.canFind
-                        asset: "entry-find"; text: qsTrId("entryView.find")
-                        onTriggered: root.openFind(false)
-                    }
-                    CommandMenuItem {
-                        commandVisible: root.document.writable
-                        enabled: root.canReplace
-                        text: qsTrId("entryView.replace")
-                        onTriggered: root.openFind(true)
-                    }
-                    CommandMenuItem {
-                        objectName: "editorJump"
-                        commandVisible: !root.document.imageView && !root.document.hexOnly
-                        enabled: root.canFind
-                        text: qsTrId("editor.jump")
-                        shortcutLabel: "Ctrl+G"
-                        onTriggered: root.showTextTool("line")
-                    }
-                    CommandMenuItem {
-                        objectName: "editorReadAs"
-                        commandVisible: !root.document.imageView && !root.document.hexOnly
-                        enabled: root.document.fileAvailable && !root.document.busy && !root.document.dirty
-                        text: qsTrId("editor.read")
-                        onTriggered: root.showTextTool("read")
-                    }
-                    CommandMenuItem {
-                        objectName: "editorWriteAs"
-                        commandVisible: root.document.writable
-                        enabled: !root.document.busy
-                        text: qsTrId("editor.write")
-                        onTriggered: root.showTextTool("write")
-                    }
-                    CommandMenuItem {
-                        objectName: "editorHighlight"
-                        commandVisible: !root.document.imageView && !root.document.hexOnly
-                        enabled: root.canFind
-                        text: qsTrId("editor.syntax")
-                        checkable: true
-                        checked: root.syntax
-                        onTriggered: {
-                            root.syntax = checked;
-                            gutter.scheduleLayout();
-                        }
-                    }
-                    CommandMenuItem {
-                        objectName: "editorFormatJson"
-                        commandVisible: root.document.writable
-                        enabled: root.canReplace
-                        text: qsTrId("editor.json")
-                        onTriggered: {
-                            if (root.findVisible) root.closeFind();
-                            root.document.formatJson();
-                        }
-                    }
-                    CommandMenuItem {
-                        objectName: "editorCompare"
-                        commandVisible: root.document.writable
-                        enabled: root.document.dirty && !root.document.busy
-                        text: qsTrId("editor.diff")
-                        onTriggered: root.showTextTool("diff")
-                    }
-                    CommandMenuItem {
-                        objectName: "editorHex"
-                        commandVisible: !root.document.imageView && !root.document.hexOnly
-                        enabled: root.document.fileAvailable && !root.document.busy
-                        text: qsTrId("editor.hex")
-                        onTriggered: root.showTextTool("hex")
-                    }
-                    CommandMenuItem {
-                        commandVisible: !root.document.imageView && !root.document.hexOnly
-                        enabled: root.canFind
-                        text: qsTrId("entryView.wrap")
-                        checkable: true; checked: root.wrapText
-                        onTriggered: root.wrapText = checked
-                    }
-                    CommandMenuItem {
-                        commandVisible: root.document.imageView && root.compact
-                        enabled: root.document.contentReady
-                        asset: "entry-zoom-out"; text: qsTrId("entryView.zoomOut")
-                        onTriggered: root.zoom(0.8)
-                    }
-                    CommandMenuItem {
-                        commandVisible: root.document.imageView && root.compact
-                        enabled: root.document.contentReady
-                        asset: "entry-zoom-in"; text: qsTrId("entryView.zoomIn")
-                        onTriggered: root.zoom(1.25)
-                    }
-                    CommandMenuItem {
-                        commandVisible: root.document.imageView
-                        enabled: root.document.contentReady
-                        checkable: true; checked: root.fit; text: qsTrId("entryView.fit")
-                        onTriggered: root.setFit()
-                    }
-                    CommandMenuItem {
-                        commandVisible: root.document.imageView
-                        enabled: root.document.contentReady
-                        objectName: "entryActualScale"
-                        text: qsTrId("entryView.actual")
-                        onTriggered: { root.layoutMode = 0; root.fit = false; root.selectedZoom = 1; root.imageOffset = Qt.point(0, 0); }
-                    }
-                    CommandMenuItem {
-                        objectName: "readerFullScreenMenu"
-                        commandVisible: root.document.imageView
-                        text: qsTrId("reader.fullScreen")
-                        shortcutLabel: "F11"
-                        onTriggered: root.toggleFullScreen()
-                    }
-                    CommandMenuItem {
-                        objectName: "readerSlideshow"
-                        commandVisible: root.sequence
-                        enabled: root.document.canNavigateImages
-                        checkable: true; checked: root.slideshow
-                        text: qsTrId("reader.slideshow")
-                        onTriggered: root.slideshow = checked
-                    }
+                component OpenAssociatedCommand: CommandMenuItem {
+                    objectName: "entryOpenAssociated"
+                    asset: "entry-open-system"; text: qsTrId("entryView.systemOpen")
+                    enabled: root.document.fileAvailable && !root.document.busy
+                    onTriggered: root.document.openAssociated()
+                }
+                Component {
+                    id: textMenu
                     CommandMenu {
-                        objectName: "readerModeMenu"
-                        commandVisible: root.sequence
-                        title: qsTrId("reader.layout")
                         CommandMenuItem {
-                            objectName: "readerSingle"
-                            text: qsTrId("reader.single")
-                            checkable: true; checked: root.layoutMode === 0
-                            onTriggered: root.layoutMode = 0
+                            enabled: root.canFind
+                            asset: "entry-find"; text: qsTrId("entryView.find")
+                            onTriggered: root.openFind(false)
                         }
                         CommandMenuItem {
-                            objectName: "readerContinuous"
-                            text: qsTrId("reader.continuous")
-                            checkable: true; checked: root.continuous
-                            onTriggered: root.layoutMode = 1
+                            commandVisible: root.document.writable
+                            enabled: root.canReplace
+                            text: qsTrId("entryView.replace")
+                            onTriggered: root.openFind(true)
                         }
                         CommandMenuItem {
-                            objectName: "readerSpread"
-                            text: qsTrId("reader.spread")
-                            checkable: true; checked: root.spread
-                            onTriggered: root.layoutMode = 2
+                            objectName: "editorJump"
+                            commandVisible: !root.document.hexOnly
+                            enabled: root.canFind
+                            text: qsTrId("editor.jump")
+                            shortcutLabel: "Ctrl+G"
+                            onTriggered: root.showTextTool("line")
+                        }
+                        CommandMenuItem {
+                            objectName: "editorReadAs"
+                            commandVisible: !root.document.hexOnly
+                            enabled: root.document.fileAvailable && !root.document.busy && !root.document.dirty
+                            text: qsTrId("editor.read")
+                            onTriggered: root.showTextTool("read")
+                        }
+                        CommandMenuItem {
+                            objectName: "editorWriteAs"
+                            commandVisible: root.document.writable
+                            enabled: !root.document.busy
+                            text: qsTrId("editor.write")
+                            onTriggered: root.showTextTool("write")
+                        }
+                        CommandMenuItem {
+                            objectName: "editorHighlight"
+                            commandVisible: !root.document.hexOnly
+                            enabled: root.canFind
+                            text: qsTrId("editor.syntax")
+                            checkable: true
+                            checked: root.syntax
+                            onTriggered: {
+                                root.syntax = checked;
+                                gutter.scheduleLayout();
+                            }
+                        }
+                        CommandMenuItem {
+                            objectName: "editorFormatJson"
+                            commandVisible: root.document.writable
+                            enabled: root.canReplace
+                            text: qsTrId("editor.json")
+                            onTriggered: {
+                                if (root.findVisible) root.closeFind();
+                                root.document.formatJson();
+                            }
+                        }
+                        CommandMenuItem {
+                            objectName: "editorCompare"
+                            commandVisible: root.document.writable
+                            enabled: root.document.dirty && !root.document.busy
+                            text: qsTrId("editor.diff")
+                            onTriggered: root.showTextTool("diff")
+                        }
+                        CommandMenuItem {
+                            objectName: "editorHex"
+                            commandVisible: !root.document.hexOnly
+                            enabled: root.document.fileAvailable && !root.document.busy
+                            text: qsTrId("editor.hex")
+                            onTriggered: root.showTextTool("hex")
+                        }
+                        CommandMenuItem {
+                            commandVisible: !root.document.hexOnly
+                            enabled: root.canFind
+                            text: qsTrId("entryView.wrap")
+                            checkable: true; checked: root.wrapText
+                            onTriggered: root.wrapText = checked
                         }
                         CommandMenuSeparator {}
-                        CommandMenuItem {
-                            objectName: "readerRightToLeft"
-                            text: qsTrId("reader.rightToLeft")
-                            checkable: true; checked: root.rightToLeft
-                            onTriggered: root.rightToLeft = checked
-                        }
+                        OpenAssociatedCommand {}
                     }
-
-                    CommandMenuSeparator {}
-                    CommandMenuItem {
-                        objectName: "entryOpenAssociated"
-                        asset: "entry-open-system"; text: qsTrId("entryView.systemOpen")
-                        enabled: root.document.fileAvailable && !root.document.busy
-                        onTriggered: root.document.openAssociated()
+                }
+                Component {
+                    id: imageMenu
+                    CommandMenu {
+                        CommandMenuItem {
+                            commandVisible: root.compact
+                            enabled: root.document.contentReady
+                            asset: "entry-zoom-out"; text: qsTrId("entryView.zoomOut")
+                            onTriggered: root.zoom(0.8)
+                        }
+                        CommandMenuItem {
+                            commandVisible: root.compact
+                            enabled: root.document.contentReady
+                            asset: "entry-zoom-in"; text: qsTrId("entryView.zoomIn")
+                            onTriggered: root.zoom(1.25)
+                        }
+                        CommandMenuItem {
+                            enabled: root.document.contentReady
+                            checkable: true; checked: root.fit; text: qsTrId("entryView.fit")
+                            onTriggered: root.setFit()
+                        }
+                        CommandMenuItem {
+                            enabled: root.document.contentReady
+                            objectName: "entryActualScale"
+                            text: qsTrId("entryView.actual")
+                            onTriggered: { root.layoutMode = 0; root.fit = false; root.selectedZoom = 1; root.imageOffset = Qt.point(0, 0); }
+                        }
+                        CommandMenuItem {
+                            objectName: "readerFullScreenMenu"
+                            text: qsTrId("reader.fullScreen")
+                            shortcutLabel: "F11"
+                            onTriggered: root.toggleFullScreen()
+                        }
+                        CommandMenuItem {
+                            objectName: "readerSlideshow"
+                            commandVisible: root.sequence
+                            enabled: root.document.canNavigateImages
+                            checkable: true; checked: root.slideshow
+                            text: qsTrId("reader.slideshow")
+                            onTriggered: root.slideshow = checked
+                        }
+                        CommandMenu {
+                            objectName: "readerModeMenu"
+                            commandVisible: root.sequence
+                            title: qsTrId("reader.layout")
+                            CommandMenuItem {
+                                objectName: "readerSingle"
+                                text: qsTrId("reader.single")
+                                checkable: true; checked: root.layoutMode === 0
+                                onTriggered: root.layoutMode = 0
+                            }
+                            CommandMenuItem {
+                                objectName: "readerContinuous"
+                                text: qsTrId("reader.continuous")
+                                checkable: true; checked: root.continuous
+                                onTriggered: root.layoutMode = 1
+                            }
+                            CommandMenuItem {
+                                objectName: "readerSpread"
+                                text: qsTrId("reader.spread")
+                                checkable: true; checked: root.spread
+                                onTriggered: root.layoutMode = 2
+                            }
+                            CommandMenuSeparator {}
+                            CommandMenuItem {
+                                objectName: "readerRightToLeft"
+                                text: qsTrId("reader.rightToLeft")
+                                checkable: true; checked: root.rightToLeft
+                                onTriggered: root.rightToLeft = checked
+                            }
+                        }
+                        CommandMenuSeparator {}
+                        OpenAssociatedCommand {}
                     }
                 }
             }
@@ -1072,6 +1083,7 @@ Window {
                             textFormat: TextEdit.PlainText
                             font: root.editorFont
                             text: change.modelData.text
+                            Component.onCompleted: UiFonts.prepareReviewText(textDocument)
                             color: Theme.text
                         }
                     }

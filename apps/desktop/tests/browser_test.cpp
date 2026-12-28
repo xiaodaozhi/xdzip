@@ -1153,7 +1153,10 @@ class BrowserTest : public BrowserRequestTests {
         QVERIFY(!doc->loading());
         QCOMPARE(doc->encoding(), QStringLiteral("GB18030"));
         doc->highlightCode(quick, 0, pretty.size(), true, false);
-        QVERIFY(!quick->textDocument()->findBlockByNumber(1).layout()->formats().isEmpty());
+        const auto syntax = quick->textDocument()->findBlockByNumber(1).layout()->formats();
+        QVERIFY(std::any_of(syntax.cbegin(), syntax.cend(), [](const auto &range) {
+            return range.format.hasProperty(QTextFormat::ForegroundBrush);
+        }));
         QVERIFY(doc->jumpToLine(quick, 3) > 0);
         QCOMPARE(doc->jumpToLine(quick, 900), -1);
         viewer->requestActivate();
@@ -1190,8 +1193,15 @@ class BrowserTest : public BrowserRequestTests {
             QVERIFY(visual_audit::save(viewer, audit, name));
         };
         capture("text-editor");
+        QVERIFY(!viewer->findChild<QObject *>("editorCompare"));
+        auto *more = findVisual(viewer->contentItem(), "entryMore");
+        QVERIFY(more && QMetaObject::invokeMethod(more, "clicked"));
+        auto *menu = more->property("menu").value<QObject *>();
+        QVERIFY(menu && menu->property("visible").toBool());
+        QVERIFY(!viewer->findChild<QObject *>("entryActualScale"));
         auto *compare = viewer->findChild<QObject *>("editorCompare");
-        QVERIFY(compare && QMetaObject::invokeMethod(compare, "triggered"));
+        QVERIFY(compare && QMetaObject::invokeMethod(compare, "click"));
+        QTRY_VERIFY(!menu->property("visible").toBool());
         QTRY_COMPARE(viewer->property("textTool").toString(), QStringLiteral("diff"));
         auto *review = findVisual(viewer->contentItem(), "editorReview");
         QVERIFY(review && review->isVisible());
@@ -1489,6 +1499,15 @@ class BrowserTest : public BrowserRequestTests {
         QCOMPARE(retained.readAll(), QByteArray("saved when closing"));
     }
 
+  private:
+    static QStringList editorFamilies() {
+        QStringList families{QStringLiteral("Xdzip Editor Mono")};
+        if (QGuiApplication::platformName() != "windows")
+            families.append(systemUserDataFamily());
+        return families;
+    }
+
+  private slots:
     void textViewerActivation_data() {
         QTest::addColumn<QString>("command");
         QTest::newRow("double-click") << QString();
@@ -1550,9 +1569,7 @@ class BrowserTest : public BrowserRequestTests {
             QTRY_VERIFY((viewer = window->findChild<QQuickWindow *>("entryViewerWindow")));
             auto *editor = findVisual(viewer->contentItem(), "entryTextEditor");
             QVERIFY(editor);
-            if (QGuiApplication::platformName() == "windows")
-                QCOMPARE(editor->property("font").value<QFont>().families(),
-                         QStringList{QStringLiteral("Xdzip Editor Mono")});
+            QCOMPARE(editor->property("font").value<QFont>().families(), editorFamilies());
             QVERIFY(QTest::qWaitForWindowExposed(viewer));
             QTRY_VERIFY(viewer->opacity() > 0);
             const auto exposed = elapsed.elapsed();
@@ -1560,14 +1577,14 @@ class BrowserTest : public BrowserRequestTests {
             auto *document = reader->entryDocuments().constFirst();
             QTRY_VERIFY(document->contentReady());
             watch.stop();
-            QCOMPARE(editor->property("font").value<QFont>().families(),
-                     (QStringList{QStringLiteral("Xdzip Editor Mono"), systemUserDataFamily()}));
+            QCOMPARE(editor->property("font").value<QFont>().families(), editorFamilies());
             qInfo() << "text viewer dispatch/exposed/ready (ms)" << dispatch << exposed
                     << elapsed.elapsed() << "longest UI gap (ms)"
                     << std::max(longestGap, elapsed.elapsed() - lastTick) << "font changes"
                     << fonts.size();
             QCOMPARE(viewer->title(), QStringLiteral("notes.txt"));
             QCOMPARE(document->text(), QStringLiteral("first"));
+            QCOMPARE(editor->property("text").toString(), QStringLiteral("first"));
             viewer->close();
             QTRY_VERIFY(!viewer && reader->entryDocuments().isEmpty() && !reader->busy());
         }
@@ -2079,6 +2096,7 @@ class BrowserTest : public BrowserRequestTests {
         auto *system = viewer->findChild<QObject *>("entryOpenAssociated");
         auto *actual = viewer->findChild<QObject *>("entryActualScale");
         QVERIFY(system && actual);
+        QVERIFY(!viewer->findChild<QObject *>("editorCompare"));
         QVERIFY(QMetaObject::invokeMethod(actual, "triggered"));
         QCOMPARE(zoom->property("text").toString(), QStringLiteral("100%"));
         if (!captures.isEmpty()) {
@@ -2255,13 +2273,23 @@ class BrowserTest : public BrowserRequestTests {
         auto *bar = findVisual(viewer->contentItem(), "entryFindBar");
         QVERIFY(editor && bar);
         const auto editorFont = editor->property("font").value<QFont>();
-        QCOMPARE(editorFont.families(),
-                 (QStringList{QStringLiteral("Xdzip Editor Mono"), systemUserDataFamily()}));
+        QCOMPARE(editorFont.families(), editorFamilies());
         if (language == "zh-CN" && factor == 1.0 &&
             QGuiApplication::platformName() != QStringLiteral("offscreen")) {
             const auto quickDocument =
                 editor->property("textDocument").value<QQuickTextDocument *>();
             QVERIFY(quickDocument && quickDocument->textDocument());
+            auto *textDocument = quickDocument->textDocument();
+            if (QGuiApplication::platformName() == "windows") {
+                const auto block = textDocument->begin();
+                const int han = block.text().indexOf(u'实');
+                QVERIFY(han >= 0);
+                QTRY_VERIFY(!block.layout()->glyphRuns(han, 1).isEmpty());
+                const auto runs = block.layout()->glyphRuns(han, 1);
+                QVERIFY(!runs.isEmpty() && runs.first().rawFont().supportsCharacter(u'实'));
+                QVERIFY(runs.first().rawFont().familyName() != editorFont.family());
+                QVERIFY(!textDocument->isModified() && !textDocument->isUndoAvailable());
+            }
             const QString mixed = QStringLiteral("AZ19->é中:文(字)Ж");
             QVERIFY(editor->setProperty("text", mixed));
             auto *layout = quickDocument->textDocument()->firstBlock().layout();
@@ -2278,6 +2306,29 @@ class BrowserTest : public BrowserRequestTests {
                     if (systemFont.supportsCharacter(mixed[i]))
                         QCOMPARE(raw.familyName(), systemFont.familyName());
                 }
+            }
+            if (QGuiApplication::platformName() == "windows") {
+                QTextCursor edit(textDocument);
+                edit.select(QTextCursor::Document);
+                edit.insertText(QStringLiteral("ascii"));
+                QCOMPARE(textDocument->toPlainText(), QStringLiteral("ascii"));
+                const auto render = [textDocument] {
+                    QImage image(400, 60, QImage::Format_ARGB32_Premultiplied);
+                    image.fill(Qt::white);
+                    QPainter painter(&image);
+                    textDocument->drawContents(&painter);
+                };
+                render();
+                const auto ascii = textDocument->begin().layout()->glyphRuns(0, 5);
+                QVERIFY(!ascii.isEmpty());
+                for (const auto &run : ascii)
+                    QCOMPARE(run.rawFont().familyName(), editorFont.family());
+                textDocument->undo();
+                QCOMPARE(textDocument->toPlainText(), mixed);
+                const auto offset = mixed.indexOf(u'中');
+                render();
+                const auto restored = textDocument->begin().layout()->glyphRuns(offset, 1);
+                QVERIFY(!restored.isEmpty() && restored.first().rawFont().supportsCharacter(u'中'));
             }
         }
         auto *cursor = findVisual(viewer->contentItem(), "entryFooterCursor");
@@ -2344,7 +2395,13 @@ class BrowserTest : public BrowserRequestTests {
         auto *textDocument = editor->property("textDocument").value<QQuickTextDocument *>();
         QVERIFY(textDocument && textDocument->textDocument());
         auto *text = textDocument->textDocument();
-        QTRY_VERIFY(!text->findBlockByNumber(2).layout()->formats().isEmpty());
+        const auto highlighted = [](const QTextBlock &block) {
+            for (const auto &range : block.layout()->formats())
+                if (range.format.hasProperty(QTextFormat::BackgroundBrush))
+                    return true;
+            return false;
+        };
+        QTRY_VERIFY(highlighted(text->findBlockByNumber(2)));
         QVERIFY(thirdHighlight->isVisible());
         QCOMPARE(document->findIndex(), qint64(1));
         QVERIFY(QMetaObject::invokeMethod(previous, "clicked"));
@@ -2409,7 +2466,7 @@ class BrowserTest : public BrowserRequestTests {
         QVERIFY(QMetaObject::invokeMethod(close, "clicked"));
         QVERIFY(!bar->isVisible());
         QCOMPARE(document->findCount(), qint64(0));
-        QVERIFY(text->findBlockByNumber(2).layout()->formats().isEmpty());
+        QVERIFY(!highlighted(text->findBlockByNumber(2)));
 
         if (language == "zh-CN" && factor == 1.0) {
             const QString longText = QStringLiteral("步道\n").repeated(800);
@@ -2420,14 +2477,14 @@ class BrowserTest : public BrowserRequestTests {
             QCOMPARE(document->findIndex(), qint64(1));
             const auto top = text->firstBlock();
             const auto bottom = text->findBlockByNumber(799);
-            QTRY_VERIFY(!top.layout()->formats().isEmpty());
-            QVERIFY(bottom.layout()->formats().isEmpty());
+            QTRY_VERIFY(highlighted(top));
+            QVERIFY(!highlighted(bottom));
             QVERIFY(QMetaObject::invokeMethod(previous, "clicked"));
             QCOMPARE(document->findIndex(), qint64(800));
-            QTRY_VERIFY(!bottom.layout()->formats().isEmpty());
-            QVERIFY(top.layout()->formats().isEmpty());
+            QTRY_VERIFY(highlighted(bottom));
+            QVERIFY(!highlighted(top));
             QVERIFY(QMetaObject::invokeMethod(close, "clicked"));
-            QVERIFY(bottom.layout()->formats().isEmpty());
+            QVERIFY(!highlighted(bottom));
             QVERIFY(viewport->setProperty("contentY", -viewport->property("topMargin").toReal()));
             QTRY_VERIFY(findVisual(viewer->contentItem(), "entryTextLineHighlight3") &&
                         findVisual(viewer->contentItem(), "entryTextLineHighlight3")->isVisible());

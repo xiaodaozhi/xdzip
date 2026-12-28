@@ -6,6 +6,7 @@
 #include <QGlyphRun>
 #include <QGuiApplication>
 #include <QObject>
+#include <QQuickTextDocument>
 #include <QRawFont>
 #include <QSet>
 #include <QTextLayout>
@@ -29,7 +30,9 @@ class UiFonts : public QObject {
         return systemUserDataFamily();
     }
     QString editorFamily() const;
-    Q_INVOKABLE QFont editorTextFont(qreal pixelSize, bool systemFallback) const;
+    Q_INVOKABLE QFont editorTextFont(qreal pixelSize) const;
+    Q_INVOKABLE void prepareReviewText(QQuickTextDocument *target) const;
+    static void installEditorFonts(QTextDocument *document, const QString &systemFamily);
     QString uiFamily() const {
         return QGuiApplication::font().family();
     }
