@@ -217,11 +217,25 @@ def compare(baseline, intended, actual):
     return issues
 
 
-def api_report(export, submission, expected_id):
+def api_report(export, submission, expected_id, *, files=None):
     if str(submission['id']) != expected_id:
         raise ValueError('API response does not match the requested submission ID')
     _, rows, columns = export
     fields = {row[0]: row for row in rows}
+    if files is None:
+        scenes = tuple(read_json(MARKETING)['publication_scenes'])
+        counts = set()
+        for col in columns.values():
+            numbered = [i for i in range(1, 16) if (row := fields.get(f'DesktopScreenshotCaption{i}'))
+                        and (row[col] or row[3]).strip()]
+            if numbered not in (list(range(1, len(SCENES)+1)), list(range(1, len(scenes)+1))):
+                raise ValueError('Expected four or eight ordered screenshot captions in the export')
+            counts.add(len(numbered))
+        if len(counts) != 1:
+            raise ValueError('Mixed screenshot counts across export locales')
+        files = tuple(f'{scene}-1920x1080.png' for scene in scenes[:counts.pop()])
+    screenshot_fields = tuple(f'DesktopScreenshot{i}' for i in range(1, len(files)+1))
+    caption_fields = tuple(f'DesktopScreenshotCaption{i}' for i in range(1, len(files)+1))
     listings = {code.lower(): entry['baseListing'] for code, entry in submission['listings'].items()}
     if len(listings) != len(submission['listings']):
         raise ValueError('API response contains duplicate locale codes')
@@ -234,10 +248,10 @@ def api_report(export, submission, expected_id):
         index = columns[code]
         listing = listings[code]
         screenshots = [image for image in listing['images'] if image['imageType'] == 'Screenshot']
-        if len(screenshots) != len(SCREENSHOT_FILES):
+        if len(screenshots) != len(files):
             issues.append({'locale': code, 'field': 'DesktopScreenshots',
-                           'problem': 'expected four desktop screenshots', 'actual_count': len(screenshots)})
-        for image, filename, screenshot, caption in zip(screenshots, SCREENSHOT_FILES, SCREENSHOTS, CAPTIONS):
+                           'problem': 'expected four desktop screenshots' if len(files) == 4 else 'expected eight desktop screenshots', 'actual_count': len(screenshots)})
+        for image, filename, screenshot, caption in zip(screenshots, files, screenshot_fields, caption_fields):
             actual_file = (image.get('fileName') or '').replace('\\', '/').rsplit('/', 1)[-1]
             if actual_file != filename:
                 issues.append({'locale': code, 'field': screenshot, 'problem': 'wrong image or order',

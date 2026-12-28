@@ -40,14 +40,20 @@ The app's existing Apache-2.0 license and third-party notices are unchanged by t
 
 Export the approved capture set or [capture selected languages from a verified MSIX](capture.md). Review the exported PNGs at their intended size. The capture uses default window dimensions and owned demonstration files. The exporter trims the top pixel row, cleans the corners and adds a thin inner border. The resized window casts a soft shadow from its own outline before the prepared layer is placed over the localized artwork.
 
-Upload the four **1920 × 1080** combined images in each language's `promotional/` directory to the desktop screenshot field in this order.
+Upload the eight **1920 × 1080** combined images in each language's reviewed R2 snapshot `promotional/` directory to the desktop screenshot field in this order.
 
 | Order | Scene | File |
 | --- | --- | --- |
 | 1 | Start page | `01-welcome-1920x1080.png` |
 | 2 | Creation window and ZIP settings | `02-create-1920x1080.png` |
 | 3 | On-demand image preview | `03-preview-1920x1080.png` |
-| 4 | Reviewed fourth scene, as described in the snapshot | `04-workspace-1920x1080.png` |
+| 4 | Workspace | `04-workspace-1920x1080.png` |
+| 5 | Dual pane | `05-dual-pane-1920x1080.png` |
+| 6 | Full-text search | `06-search-1920x1080.png` |
+| 7 | Extraction preview | `07-extract-1920x1080.png` |
+| 8 | Integrity check | `08-check-1920x1080.png` |
+
+The historical local capture tool still covers the first four scenes; the reviewed R2 snapshot supplies the eight-image set.
 
 Each export also includes plain app views under `screenshots/` and labeled feature illustrations under `feature-illustrations/`. Use `--4k` to add 3840 × 2160 artwork. [Listing copy](listing.md) provides the matching captions.
 
@@ -67,4 +73,4 @@ After submitting updated images, copy the reviewed export directory to your back
 
 ## Official references
 
-The [Store listing field reference](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msix/add-and-edit-store-listing-info) defines descriptions, features and supplemental fields. The [MSIX image reference](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msix/screenshots-and-images) defines screenshot and artwork guidance. The current Partner Center form can expose more upload slots than the documentation; this pack provides four app screenshots and four feature illustrations per language and does not infer additional device support from available fields.
+The [Store listing field reference](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msix/add-and-edit-store-listing-info) defines descriptions, features and supplemental fields. The [MSIX image reference](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msix/screenshots-and-images) defines screenshot and artwork guidance. The current Partner Center form can expose more upload slots than the documentation; the historical local exporter provides four app screenshots and four feature illustrations per language, while the reviewed R2 publication snapshot provides eight promotional images and eight screenshots and does not infer additional device support from available fields.

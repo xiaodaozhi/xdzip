@@ -1119,5 +1119,15 @@
     "02-create",
     "03-preview",
     "04-workspace"
+  ],
+  "publication_scenes": [
+    "01-welcome",
+    "02-create",
+    "03-preview",
+    "04-workspace",
+    "05-dual-pane",
+    "06-search",
+    "07-extract",
+    "08-check"
   ]
 }

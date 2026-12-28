@@ -17,7 +17,10 @@ SOURCES = listing['read_json'](listing['LOCALES'])['sources']
 LANGUAGES = {x['id'] for x in listing['read_json'](ROOT / 'resources/ui-languages.json')['languages']}
 MAPPING = listing['locale_map'](SOURCES, LANGUAGES, [x.lower() for x in LANGUAGES])
 FILES = listing['SCREENSHOT_FILES']
-SCENES = listing['SCENES']
+SCENES = listing['SCENES']  # Legacy four-scene exports remain readable.
+PUBLICATION_SCENES = tuple(listing['read_json'](listing['MARKETING'])['publication_scenes'])
+PUBLICATION_FILES = tuple(f'{scene}-1920x1080.png' for scene in PUBLICATION_SCENES)
+require(PUBLICATION_SCENES[:len(SCENES)] == SCENES and len(PUBLICATION_SCENES) == 8, 'Invalid publication scene specification')
 COPY = {'description': 'description', 'shortDescription': 'short-description',
         'copyrightAndTrademarkInfo': 'copyright', 'features': 'features', 'keywords': 'keywords'}
 PROPERTIES = {'Title': 'title', 'Description': 'description', 'ReleaseNotes': 'releaseNotes',
@@ -82,18 +85,43 @@ def path(lang, filename):
     return f'{lang}/promotional/{filename}'
 
 
-def captions(data, lang):
+def files_for_count(count):
+    require(count in (len(FILES), len(PUBLICATION_FILES)), 'Expected four or eight desktop screenshots')
+    return PUBLICATION_FILES[:count]
+
+
+def material_files(data):
+    inventories = []
+    for lang in SOURCES:
+        prefix = lang + '/promotional/'
+        names = {name[len(prefix):] for name in data if name.startswith(prefix) and name.lower().endswith('.png')}
+        files = files_for_count(len(names))
+        require(names == set(files), 'Unexpected artwork inventory ' + lang)
+        inventories.append(files)
+    require(all(files == inventories[0] for files in inventories), 'Mixed screenshot counts across languages')
+    return inventories[0]
+
+
+def catalog_files(catalog):
+    require(set(catalog) == LANGUAGES, 'Catalog locale inventory differs')
+    counts = {len(items) for items in catalog.values()}
+    require(len(counts) == 1, 'Mixed public screenshot counts')
+    return files_for_count(counts.pop())
+
+
+def captions(data, lang, files=None):
     prefix = lang + '/text/'
     options = []
     if prefix + 'scenes.json' in data:
         scenes = json.loads(data[prefix + 'scenes.json'])
+        selected = files or files_for_count(len(scenes['screenshot_captions']))
         require(scenes['platform'] == 'windows' and scenes['language'] == lang and
-                set(scenes['screenshot_captions']) == set(SCENES), 'Wrong scene identity ' + lang)
-        options.append([scenes['screenshot_captions'][s] for s in SCENES])
+                set(scenes['screenshot_captions']) == set(PUBLICATION_SCENES[:len(selected)]), 'Wrong scene identity ' + lang)
+        options.append([scenes['screenshot_captions'][s] for s in PUBLICATION_SCENES[:len(selected)]])
     if prefix + 'screenshot-captions.csv' in data:
         rows = list(csv.reader(io.StringIO(data[prefix + 'screenshot-captions.csv'].decode('utf-8-sig'))))
         require(rows[0] == ['filename', 'caption'] and all(len(row) == 2 for row in rows)
-                and [row[0] for row in rows[1:]] == list(FILES), 'Caption order mismatch ' + lang)
+                and [row[0] for row in rows[1:]] == list(files or files_for_count(len(rows)-1)), 'Caption order mismatch ' + lang)
         options.append([row[1] for row in rows[1:]])
     require(options and options[0] == options[-1] and all(
         listing['check_text']('caption', item, 200).strip() for item in options[0]), 'Missing or conflicting captions ' + lang)
@@ -109,6 +137,7 @@ def materials(data):
         if name not in ('manifest.json', 'SHA256SUMS.txt'):
             require(inventory[name]['sha256'] == digest(value) and inventory[name]['bytes'] == len(value),
                     'Artwork or copy differs from manifest ' + name)
+    files = material_files(data)
     result = {}
     for lang in SOURCES:
         fields = {}
@@ -122,7 +151,7 @@ def materials(data):
             require(len(fields[key]) == slots and all(listing['check_text'](key, x, limit).strip()
                     for x in fields[key]), 'Invalid ' + key + ' for ' + lang)
         images = []
-        for filename, title in zip(FILES, captions(data, lang)):
+        for filename, title in zip(files, captions(data, lang, files)):
             name = path(lang, filename)
             png = data[name]
             require(png[:16] == b'\x89PNG\r\n\x1a\n\0\0\0\rIHDR' and png[16:24] == struct.pack('>II', 1920, 1080)
@@ -139,7 +168,8 @@ def catalog_images(product, lang, *, include_uri=False):
     desktop = [i for i in props['Images'] if i['ImagePurpose'] == 'Screenshot'
                and (i.get('ImagePositionInfo') or '').startswith('Desktop/')]
     desktop.sort(key=lambda i: i['ImagePositionInfo'])
-    require([i['ImagePositionInfo'] for i in desktop] == [f'Desktop/{i}' for i in range(4)],
+    require(len(desktop) in (len(FILES), len(PUBLICATION_FILES)) and
+            [i['ImagePositionInfo'] for i in desktop] == [f'Desktop/{i}' for i in range(len(desktop))],
             'Missing or duplicated Store positions for ' + lang)
     return [{'caption': i['Caption'], 'sha256': base64.b64decode(i['UnscaledImageSHA256Hash'], validate=True).hex(),
              **({'uri': i['Uri']} if include_uri else {})}
@@ -150,9 +180,10 @@ def shots(base):
     return [i for i in base['images'] if i['imageType'] == 'Screenshot' and i['fileStatus'] != 'PendingDelete']
 
 
-def ordered(base, lang, code):
+def ordered(base, lang, code, files=None):
     images = shots(base)
-    require([i['fileName'].replace('\\', '/') for i in images] == [path(lang, f) for f in FILES]
+    files = files or files_for_count(len(images))
+    require([i['fileName'].replace('\\', '/') for i in images] == [path(lang, f) for f in files]
             and all(i['description'].strip() for i in images), 'Wrong screenshot language, order or caption ' + code)
     return images
 
@@ -163,7 +194,10 @@ def prepare(before, version, package, notes, data, catalog):
     require(previous['fileStatus'] == 'Uploaded' and 'runFullTrust' in previous['capabilities']
             and set(previous['languages']) == LANGUAGES, 'Unexpected baseline package')
     require(set(before['listings']) == set(MAPPING) and set(catalog) == LANGUAGES, 'Locale inventory differs')
+    baseline_files = catalog_files(catalog)
     managed = materials(data) if data else {}
+    desired_files = material_files(data) if data else baseline_files
+    require(len(desired_files) >= len(baseline_files), 'Refusing to remove published screenshots')
     expected = copy.deepcopy(before)
     expected['targetPublishMode'] = 'Immediate'
     upload = {}
@@ -182,7 +216,7 @@ def prepare(before, version, package, notes, data, catalog):
     changed = []
     for code, lang in MAPPING.items():
         base = expected['listings'][code]['baseListing']
-        current = ordered(base, lang, code)
+        current = ordered(base, lang, code, baseline_files)
         require(all(i['fileStatus'] == 'Uploaded' for i in current), 'Unsettled baseline images')
         require([x['description'] for x in current] == [x['caption'] for x in catalog[lang]],
                 'Public/Partner Center captions disagree ' + code)
@@ -195,18 +229,21 @@ def prepare(before, version, package, notes, data, catalog):
             base.update(fields)
             replacements = []
             removed = []
-            for old, new, live, filename in zip(current, images, catalog[lang], FILES):
-                if new['sha256'] == live['sha256']:
+            for n, (new, filename) in enumerate(zip(images, desired_files, strict=True)):
+                old = current[n] if n < len(current) else None
+                if old and new['sha256'] == catalog[lang][n]['sha256']:
                     replacements.append(dict(old, description=new['caption']))
                 else:
                     name = path(lang, filename)
                     upload[name] = data[name]
                     replacements.append(dict(fileName=name, fileStatus='PendingUpload',
                                              imageType='Screenshot', description=new['caption']))
-                    removed.append(dict(old, fileStatus='PendingDelete'))
-            images_in_order = iter(replacements)
-            base['images'] = [next(images_in_order) if i['imageType'] == 'Screenshot' else i
-                              for i in base['images']] + removed
+                    if old:
+                        removed.append(dict(old, fileStatus='PendingDelete'))
+            images_in_order = iter(replacements[:len(current)])
+            revised = [next(images_in_order) if i['imageType'] == 'Screenshot' else i for i in base['images']]
+            end = max(n for n, i in enumerate(revised) if i['imageType'] == 'Screenshot') + 1
+            base['images'] = revised[:end] + replacements[len(current):] + revised[end:] + removed
         if expected['listings'][code] != before['listings'][code]:
             changed.append(code)
     return expected, upload, public, changed
@@ -266,7 +303,7 @@ def expected_table(expected):
         values = {field: base.get(k) or '' for field, k in PROPERTIES.items()}
         for key, prefix, count in [('features', 'Feature', 20), ('keywords', 'SearchTerm', 7)]:
             values.update({prefix + str(n + 1): v for n, v in enumerate((base[key] + [''] * count)[:count])})
-        values.update({name: image['description'] for name, image in zip(listing['CAPTIONS'], shots(base))})
+        values.update({f'DesktopScreenshotCaption{n+1}': image['description'] for n, image in enumerate(shots(base))})
         if not rows:
             rows = [[key, key, 'text', ''] for key in values]
         for row in rows:
@@ -297,7 +334,8 @@ def gate(expected, draft, submission_id):
     for entry in active['listings'].values():
         base = entry['baseListing']
         base['images'] = [i for i in base['images'] if i['fileStatus'] != 'PendingDelete']
-    report = listing['api_report'](expected_table(expected), active, submission_id)
+    report = listing['api_report'](expected_table(expected), active, submission_id,
+                                   files=files_for_count(len(shots(next(iter(expected['listings'].values()))['baseListing']))))
     require(not report['differences'], 'Store listing mismatch ' +
             ', '.join(issue['locale'] + '/' + issue['field'] for issue in report['sample'][:4]))
     require(normalize(draft) == normalize(expected), 'Unexpected Store configuration or metadata change')

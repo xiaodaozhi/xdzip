@@ -179,7 +179,7 @@ def report(state, status, close=False):
             and 'pull_request' not in issue, 'Refusing to modify an unrelated issue')
     link = f"https://github.com/{REPO}/actions/runs/{int(state['run'])}"
     message = (f"{state['tag']} / {state['version']}，提交 {state.get('sid', '尚未创建')}，{status}。"
-               f"\n\n[提交运行]({link})，{state['locales']} 个地区，{state['locales'] * 4} 个截图位置，"
+               f"\n\n[提交运行]({link})，{state['locales']} 个地区，{state['locales'] * state.get('screenshots_per_locale', 4)} 个截图位置，"
                f"更新 {state['images']} 张宣传图。")
     if not close:
         message += '\n\n由 Store CI 跟踪认证。草稿或异常由发行维护者核对运行回执后续跑。'

@@ -40,14 +40,20 @@
 
 从审核过的截图集导出，或[用已校验 MSIX 采集指定语言](capture.md)。按成品尺寸审阅导出的 PNG。拍摄采用默认窗口尺寸和自有演示文件。导出时裁去顶部的一行像素、清理四角并绘制内侧细边框。按窗口缩放后的轮廓生成柔和阴影，再把处理好的图层放在本地化底图上。
 
-按以下顺序，把每种语言 `promotional/` 目录中的四张 **1920 × 1080** 融合宣传图上传到桌面截图栏。
+按以下顺序，把每种语言新版 R2 快照 `promotional/` 目录中的八张 **1920 × 1080** 融合宣传图上传到桌面截图栏。
 
 | 顺序 | 场景 | 文件 |
 | --- | --- | --- |
 | 1 | 应用起始页 | `01-welcome-1920x1080.png` |
 | 2 | 创建窗口与 ZIP 设置 | `02-create-1920x1080.png` |
 | 3 | 按需图像预览 | `03-preview-1920x1080.png` |
-| 4 | 已审阅的第四场景，图注意义以素材快照为准 | `04-workspace-1920x1080.png` |
+| 4 | 工作区 | `04-workspace-1920x1080.png` |
+| 5 | 双窗格 | `05-dual-pane-1920x1080.png` |
+| 6 | 全文搜索 | `06-search-1920x1080.png` |
+| 7 | 解压预览 | `07-extract-1920x1080.png` |
+| 8 | 完整性检查 | `08-check-1920x1080.png` |
+
+历史本地四场景采集工具仍可用于前四项；新版八图以审核完成的 R2 素材为准。
 
 导出结果还包括 `screenshots/` 下的纯界面图，以及 `feature-illustrations/` 下带用途说明的功能示意图。需要 3840 × 2160 成品时加 `--4k`。[商店一览文案](listing.md)提供各场景的图片说明。
 
@@ -67,4 +73,4 @@
 
 ## 官方参考
 
-[商店一览字段说明](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msix/add-and-edit-store-listing-info)规定说明、功能和补充字段，[MSIX 图片说明](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msix/screenshots-and-images)规定截图与品牌图的用途。当前页面可显示比文档更多的上传位置；本套每种语言提供四张界面截图及四组功能示意图，不因出现某类设备字段就推定产品支持该设备。
+[商店一览字段说明](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msix/add-and-edit-store-listing-info)规定说明、功能和补充字段，[MSIX 图片说明](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msix/screenshots-and-images)规定截图与品牌图的用途。当前页面可显示比文档更多的上传位置；历史本地导出提供四张界面截图及四组功能示意图，新版 R2 发布集合每种语言提供八张宣传图和八张截图，不因出现某类设备字段就推定产品支持该设备。

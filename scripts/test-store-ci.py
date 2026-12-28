@@ -1,4 +1,5 @@
 """Exercise the Store delivery path without a cloud identity or production writes."""
+import json
 import base64
 import copy
 import os
@@ -75,6 +76,64 @@ def fixture():
                                             architecture='x64', capabilities=['runFullTrust'],
                                             languages=sorted(store.LANGUAGES))])
     return data, live, before
+
+
+def eight_scene_export(data):
+    result = {name: value for name, value in data.items() if name not in ('manifest.json', 'SHA256SUMS.txt')}
+    for lang in store.SOURCES:
+        name = lang + '/text/scenes.json'
+        captions = json.loads(result[name])
+        for scene, filename in zip(store.PUBLICATION_SCENES[4:], store.PUBLICATION_FILES[4:]):
+            captions['screenshot_captions'][scene] = lang + scene
+            file = store.path(lang, filename)
+            result[file] = b'\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\x07\x80\0\0\x04\x38' + file.encode() + b'IEND\xaeB\x60\x82'
+        result[name] = encode(captions)
+    return export('windows', result)
+
+
+class EightScenePublication(unittest.TestCase):
+    def setUp(self):
+        self.old, self.live, self.before = fixture()
+        self.new = eight_scene_export(self.old)
+
+    def test_grow_from_four_to_eight_without_deleting_brand_art(self):
+        expected, upload, catalog, changed = store.prepare(self.before, '1.0.44.0', None, {}, self.new, self.live)
+        self.assertEqual(len(changed), 337)
+        self.assertEqual(len(upload), 40)
+        self.assertEqual(len(store.catalog_files(catalog)), 8)
+        for code, lang in store.MAPPING.items():
+            base = expected['listings'][code]['baseListing']
+            self.assertEqual([i['fileName'] for i in store.shots(base)], [store.path(lang,f) for f in store.PUBLICATION_FILES])
+            self.assertEqual([i['fileStatus'] for i in store.shots(base)], ['Uploaded']*4 + ['PendingUpload']*4)
+            self.assertEqual([i for i in base['images'] if i['imageType']=='Icon'], [i for i in self.before['listings'][code]['baseListing']['images'] if i['imageType']=='Icon'])
+        draft = dict(copy.deepcopy(expected), status='PendingCommit', id='12')
+        self.assertEqual(store.gate(expected, draft, '12')['differences'], 0)
+        bad = draft['listings']['zh-hans-sg']['baseListing']['images']; bad[6],bad[7]=bad[7],bad[6]
+        with self.assertRaises(ValueError): store.gate(expected,draft,'12')
+        published = dict(copy.deepcopy(expected),status='Published',id='12')
+        for entry in published['listings'].values():
+            for image in entry['baseListing']['images']: image['fileStatus']='Uploaded'
+        _, upload, _, changed = store.prepare(published,'1.0.44.0',None,{},self.new,catalog)
+        self.assertEqual((upload,changed),({},[]))
+        with self.assertRaisesRegex(ValueError,'remove'): store.prepare(published,'1.0.44.0',None,{},self.old,catalog)
+
+    def test_missing_mixed_and_wrong_scene_rejected(self):
+        data=dict(self.new); del data[store.path('zh-CN',store.PUBLICATION_FILES[-1])]
+        with self.assertRaises(ValueError): store.material_files(data)
+        data=dict(self.new); data[store.path('zh-CN','08-wrong-1920x1080.png')]=data.pop(store.path('zh-CN',store.PUBLICATION_FILES[-1]))
+        with self.assertRaises(ValueError): store.material_files(data)
+        catalog=copy.deepcopy(self.live); catalog['zh-CN'] += catalog['zh-CN']
+        with self.assertRaises(ValueError): store.catalog_files(catalog)
+
+    def test_eight_public_catalog_and_bootstrap(self):
+        entries=[dict(ImagePurpose='Screenshot',ImagePositionInfo=f'Desktop/{n}',Caption=str(n),UnscaledImageSHA256Hash=base64.b64encode(bytes([n])*32).decode()) for n in range(8)]
+        catalog=store.catalog_images({'LocalizedProperties':[{'Language':'en-US','Images':entries[::-1]}]},'en-US')
+        self.assertEqual([i['caption'] for i in catalog],[str(n) for n in range(8)])
+        _,_,live,_=store.prepare(self.before,'1.0.44.0',None,{},self.new,self.live)
+        images={store.path(lang,f): self.new[store.path(lang,f)] for lang in store.SOURCES for f in store.PUBLICATION_FILES}
+        recovered=bootstrap['export_data']('11',bootstrap['published_copy'](self.before),live,images)
+        self.assertEqual(len(store.material_files(recovered)),8)
+        self.assertEqual(len(recovered),142)
 
 
 class Snapshot(unittest.TestCase):

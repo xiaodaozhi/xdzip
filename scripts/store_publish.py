@@ -10,7 +10,7 @@ import store_github as github
 import store_listing as listing
 import store_partner as partner
 from store_assets import digest, encode, require
-from store_listing import MAPPING, SOURCES, FILES
+from store_listing import MAPPING, SOURCES
 
 RECEIPT = Path('build/store-ci/receipt.json')
 
@@ -40,8 +40,9 @@ def source(revision):
     store = assets.R2()
     selected, index = assets.resolve(store, 'windows', revision)
     names = ['manifest.json', 'SHA256SUMS.txt']
+    files = listing.material_files(index['files'])
     for lang in SOURCES:
-        names.extend(listing.path(lang, filename) for filename in FILES)
+        names.extend(listing.path(lang, filename) for filename in files)
         names.extend(f'{lang}/text/{k}.txt' for k in listing.COPY.values())
         for filename in ('scenes.json', 'screenshot-captions.csv'):
             name = f'{lang}/text/{filename}'
@@ -91,7 +92,8 @@ def submit(client, state, before, expected, upload, mode):
     actual = client.get(sid)
     checks(actual)
     report = listing.gate(expected, actual, sid)
-    print(f"Verified {report['api_locales']} listings and {len(MAPPING)*4} screenshot positions, zero differences")
+    positions = sum(len(listing.shots(x['baseListing'])) for x in expected['listings'].values())
+    print(f"Verified {report['api_locales']} listings and {positions} screenshot positions, zero differences")
     if mode == 'draft':
         print('Draft verified. No certification requested.')
         return 'PendingCommit'
@@ -161,7 +163,8 @@ def publish(mode, tag, run_id, snapshot, previous=None, automatic=False):
                  product=client.product, baseline=baseline, package_sha256=digest(package) if package else '',
                  listing_only=only, listings_sha256=fingerprint(listing.normalize(expected)),
                  public_sha256=fingerprint(public), plan_sha256=fingerprint(listing.payload(expected)),
-                 images=len(upload) - int(bool(package)), locales=len(MAPPING), changed=len(changed))
+                 images=len(upload) - int(bool(package)), locales=len(MAPPING), changed=len(changed),
+                 screenshots_per_locale=len(listing.catalog_files(public)))
     print('Plan', json.dumps({k: state[k] for k in ('snapshot', 'locales', 'images', 'changed', 'package_sha256')}))
     print('Changed screenshots:', ', '.join(n for n in upload if n.endswith('.png')) or 'none')
     if mode == 'plan' or not (changed or upload):
@@ -169,7 +172,7 @@ def publish(mode, tag, run_id, snapshot, previous=None, automatic=False):
             print('Read-only plan. No Partner Center changes.')
         return None, None
     if resume:
-        require(all(previous[k] == value for k, value in state.items()), 'Pinned submission plan changed')
+        require(all(previous.get(k, 4 if k == 'screenshots_per_locale' else None) == value for k, value in state.items()), 'Pinned submission plan changed')
         state = dict(previous)
     else:
         state.update(stage='planned', issue=github.tracking(tag))
@@ -255,7 +258,8 @@ def main(action):
             raise
         print(state['sid'], status)
         if status == 'Published':
-            github.report(state, f'Published，全部地区及公开目录 {len(SOURCES)*4} 张图和图注通过验收', True)
+            count = state.get('screenshots_per_locale', 4)
+            github.report(state, f'Published，全部地区及公开目录 {len(SOURCES)*count} 张图和图注通过验收', True)
         else:
             github.report(state, status)
         return

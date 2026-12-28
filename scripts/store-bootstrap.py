@@ -21,6 +21,7 @@ def published_copy(before):
 
 
 def export_data(sid, copy, catalog, images):
+    files = store.catalog_files(catalog)
     data = {}
     for lang in store.SOURCES:
         base = copy[lang]
@@ -29,7 +30,7 @@ def export_data(sid, copy, catalog, images):
             text = '\n'.join(value) if isinstance(value, list) else value
             data[f'{lang}/text/{filename}.txt'] = (text + '\n').encode()
         titles = {}
-        for name, scene, entry in zip(store.FILES, store.SCENES, catalog[lang]):
+        for name, scene, entry in zip(files, store.PUBLICATION_SCENES, catalog[lang]):
             file = store.path(lang, name)
             content = images[file]
             require(digest(content) == entry['sha256'], 'Original artwork differs from public Store ' + file)
@@ -60,7 +61,8 @@ def save_export(data, output):
 
 
 def bootstrap(before, catalog, images, output):
-    paths = (store.path(lang, name) for lang in store.SOURCES for name in store.FILES)
+    files = store.catalog_files(catalog)
+    paths = (store.path(lang, name) for lang in store.SOURCES for name in files)
     files = {path: (images / path).read_bytes() for path in paths}
     data = export_data(before['id'], published_copy(before), catalog, files)
     _, upload, _, changed = store.prepare(before, before['applicationPackages'][0]['version'], None, {}, data, catalog)
@@ -110,10 +112,9 @@ def initialize(bucket, message, approved):
     record = json.loads(base64.b64decode(message, validate=True))
     require(record['destination'] == destination(), 'Writer account or bucket differs from Store reader')
     catalog = record['catalog']
-    require(set(catalog) == set(store.SOURCES) and all(len(v) == len(store.FILES) for v in catalog.values()),
-            'Unexpected public image inventory')
+    files = store.catalog_files(catalog)
     entries = {store.path(lang, name): item for lang in store.SOURCES
-               for name, item in zip(store.FILES, catalog[lang])}
+               for name, item in zip(files, catalog[lang])}
     with ThreadPoolExecutor(max_workers=5) as pool:
         images = dict(zip(entries, pool.map(download, entries.values())))
     data = export_data(record['sid'], record['copy'], catalog, images)
