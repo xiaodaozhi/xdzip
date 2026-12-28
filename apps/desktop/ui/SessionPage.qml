@@ -728,6 +728,11 @@ Item {
         controller: reader
         onDismissed: if (root.visible && toolbar.visible) Qt.callLater(toolbar.focusMore)
     }
+    OpenDiagnosticWindow {
+        id: openDiagnostic
+        owner: root.windowHost
+        controller: reader
+    }
     CorrectNameWindow {
         id: nameConfirmation
         owner: root.windowHost
@@ -1468,6 +1473,8 @@ Item {
         }
         WelcomePage {
             id: welcomePage
+            canDiagnose: Boolean(reader.openErrorCode) && !reader.busy
+            onDiagnoseRequested: openDiagnostic.offer()
             visible: root.welcomeVisible
             wallpaperBackdrop: visible ? root.wallpaperBackdrop : null
             Layout.fillWidth: true

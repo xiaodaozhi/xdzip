@@ -285,6 +285,44 @@ impl Drop for Fixture {
 }
 
 #[test]
+fn space_guard_rechecks_each_resume_and_fails_closed_without_a_receiver() {
+    for (interactive, probes, expected, pauses) in [
+        (
+            true,
+            vec![Some(0), Some(0), Some(u64::MAX)],
+            Status::Succeeded,
+            2,
+        ),
+        (false, vec![Some(0)], Status::Failed, 0),
+        (true, vec![None], Status::Succeeded, 0),
+    ] {
+        let fixture = Fixture::new();
+        let control = Control::interactive(interactive);
+        let unknown = probes[0].is_none();
+        crate::space_guard::TEST_FREE.with(|v| *v.borrow_mut() = probes.into());
+        let mut events = Vec::new();
+        run(fixture.job(8), 1, &control, &mut |s| events.push(s));
+        let last = events.last().unwrap();
+        assert_eq!(last.status, expected, "{}", last.error);
+        assert_eq!(fixture.output().exists(), expected == Status::Succeeded);
+        assert_eq!(
+            events.iter().any(|s| s.error == "space_unavailable"),
+            unknown
+        );
+        assert_eq!(
+            events
+                .iter()
+                .filter(|s| s.status == Status::Paused
+                    && s.error == "space_low"
+                    && s.written_bytes == 0)
+                .count(),
+            pauses
+        );
+        assert_eq!(last.error, if interactive { "" } else { "disk_full" });
+    }
+}
+
+#[test]
 fn creation_requires_the_checked_directory_identity() {
     let fixture = Fixture::new();
     let other = Fixture::new();

@@ -134,6 +134,7 @@ pub(crate) fn run(mut job: Job, id: u64, control: &Control, publish: &mut dyn Fn
                     |password, stats, publish| {
                         let mut bytes = Vec::new();
                         let mut meter = Meter {
+                            space: None,
                             writer: &mut bytes,
                             stats,
                             control,
@@ -232,6 +233,7 @@ pub(crate) fn run(mut job: Job, id: u64, control: &Control, publish: &mut dyn Fn
         stats.target = target.display_path().to_string_lossy().into_owned();
         workspace = Some(target.workspace(id).map_err(output)?);
         let workspace = workspace.as_mut().expect("workspace just created");
+        let mut space = crate::space_guard::SpaceGuard::default();
         let mut policy = job.options.conflict;
         for planned in &job.planned[next..first_link] {
             control.cancel.check().map_err(|_| "cancelled")?;
@@ -256,6 +258,7 @@ pub(crate) fn run(mut job: Job, id: u64, control: &Control, publish: &mut dyn Fn
                     publish,
                     |password, stats, publish| {
                         let mut sink = Meter {
+                            space: None,
                             writer: std::io::sink(),
                             stats,
                             control,
@@ -418,6 +421,7 @@ pub(crate) fn run(mut job: Job, id: u64, control: &Control, publish: &mut dyn Fn
                 |password, stats, publish| {
                     let mut stage = workspace.stage().map_err(output)?;
                     let mut meter = Meter {
+                        space: Some((&mut space, &target)),
                         writer: &mut stage,
                         stats,
                         control,
@@ -683,6 +687,7 @@ fn fresh_name(
 thread_local! { static TEST_WRITE_LIMIT: std::cell::Cell<Option<u64>> = const { std::cell::Cell::new(None) }; }
 /// Meter before write and account partial writes. A quota cannot be raised by a declaration.
 struct Meter<'a, W: Write> {
+    space: Option<(&'a mut crate::space_guard::SpaceGuard, &'a Grant)>,
     writer: W,
     stats: &'a mut Snapshot,
     control: &'a Control,
@@ -780,6 +785,20 @@ impl<W: Write> Meter<'_, W> {
                 self.error = Some("task_quota");
                 DecodeError::Output
             })?;
+        if let Some((guard, target)) = &mut self.space {
+            guard
+                .before(
+                    n,
+                    || target.available_bytes(),
+                    self.control,
+                    self.stats,
+                    self.publish,
+                )
+                .map_err(|reason| {
+                    self.error = Some(reason);
+                    DecodeError::Output
+                })?;
+        }
         self.file_bytes += n;
         *self.output_bytes = output;
         if precharged {
@@ -879,6 +898,7 @@ mod meter_tests {
         let mut auxiliary = AuxiliaryBudget::default();
         let mut output = Vec::new();
         let mut meter = Meter {
+            space: None,
             writer: &mut output,
             stats: &mut stats,
             control: &control,
@@ -935,6 +955,7 @@ mod meter_tests {
         let mut output_bytes = 0;
         let mut auxiliary = AuxiliaryBudget::default();
         let mut meter = Meter {
+            space: None,
             writer: std::io::sink(),
             stats: &mut stats,
             control: &control,
@@ -997,6 +1018,7 @@ mod meter_tests {
             |_, stats, publish| {
                 attempts += 1;
                 let mut meter = Meter {
+                    space: None,
                     writer: std::io::sink(),
                     stats,
                     control: &control,
@@ -1043,6 +1065,7 @@ mod meter_tests {
         let mut output = Vec::new();
         for bytes in [b"ab", b"cd"] {
             let mut meter = Meter {
+                space: None,
                 writer: &mut output,
                 stats: &mut stats,
                 control: &control,
@@ -1074,6 +1097,7 @@ mod meter_tests {
             (4, 4, 0, 4)
         );
         let mut meter = Meter {
+            space: None,
             writer: &mut output,
             stats: &mut stats,
             control: &control,
@@ -1114,6 +1138,7 @@ mod meter_tests {
             let mut output_bytes = 0;
             let mut auxiliary = AuxiliaryBudget::default();
             let mut meter = Meter {
+                space: None,
                 writer: std::io::sink(),
                 stats: &mut stats,
                 control: &control,
@@ -1181,6 +1206,7 @@ mod meter_tests {
         let mut output_bytes = 0;
         let mut auxiliary = AuxiliaryBudget::default();
         let mut meter = Meter {
+            space: None,
             writer: Partial(false),
             stats: &mut stats,
             control: &control,
@@ -1246,6 +1272,7 @@ mod meter_tests {
         let mut output_bytes = 0;
         let mut auxiliary = AuxiliaryBudget::default();
         let mut meter = Meter {
+            space: None,
             writer: Full(false),
             stats: &mut stats,
             control: &control,
@@ -1299,6 +1326,7 @@ mod meter_tests {
             |_, stats, publish| {
                 attempts += 1;
                 let mut sink = Meter {
+                    space: None,
                     writer: std::io::sink(),
                     stats,
                     control: &control,

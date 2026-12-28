@@ -4,13 +4,14 @@
 #include "ShellBatchController.h"
 #include "ShellIntegration.h"
 #include "SingleInstance.h"
-#include "UiFont.h"
 #include "UiPreferences.h"
 #include "UiText.h"
 #include "shell/MenuModel.h"
 #include "test_environment.h"
+#include "test_fonts.h"
 #include <QAccessible>
 #include <QApplication>
+#include <QClipboard>
 #include <QDesktopServices>
 #include <QFile>
 #include <QFileInfo>
@@ -63,7 +64,8 @@ class ShellTest : public QObject {
         Q_INIT_RESOURCE(ui);
         QQuickStyle::setStyle("Basic");
         QVERIFY(initializeUiText("zh-CN"));
-        QVERIFY(installUiFont());
+        test_fonts::prepare();
+        QVERIFY(test_fonts::install());
     }
     void registeredCandidatesPreserveEntryPointBoundaries() {
         QTemporaryDir source;
@@ -580,7 +582,7 @@ class ShellTest : public QObject {
             QVERIFY(QDir().mkpath(captures));
             QTRY_VERIFY(panel->isExposed());
             QTest::qWait(40);
-            const auto image = panel->grabWindow();
+            const auto image = test_fonts::capture(panel);
             QVERIFY(!image.isNull());
             const auto stem = language + '-' + theme + '-' + QString::number(int(scale * 100));
             QVERIFY(image.save(captures + '/' + stem + ".png"));
@@ -859,6 +861,69 @@ class ShellTest : public QObject {
         QTRY_COMPARE_WITH_TIMEOUT(joined.count(), 1, 10000);
     }
 
+    void volumeDiagnosis_data() {
+        shellLayoutMatrix_data();
+    }
+    void volumeDiagnosis() {
+        QFETCH(QString, language);
+        QFETCH(QString, theme);
+        QFETCH(double, scale);
+        QTemporaryDir dir;
+        test_environment::ScopedVariable profile("XDZIP_SETTINGS_PATH", dir.filePath("prefs.ini"));
+        QVERIFY(initializeUiText(language));
+        const auto restore = qScopeGuard([] { initializeUiText("zh-CN"); });
+        QQmlApplicationEngine engine;
+        auto *settings = engine.singletonInstance<UiPreferences *>("Xdzip.Settings", "AppSettings");
+        QVERIFY(settings &&
+                settings->applyDetails(theme, scale, language, "standard", true, false, "tabs"));
+        engine.load(QUrl("qrc:/xdzip/ui/Browser.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *browser = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        auto *reader = browser->findChild<BrowserController *>();
+        auto *diagnostic = browser->findChild<QQuickWindow *>("openDiagnosticWindow");
+        QVERIFY(reader && diagnostic);
+        QFile fixture(QStringLiteral(XDZIP_SHELL_FIXTURES "/../zip/normal.zip"));
+        QVERIFY(fixture.open(QIODevice::ReadOnly));
+        const auto bytes = fixture.readAll();
+        const auto size = (bytes.size() + 2) / 3;
+        const auto piece = [&](int index) {
+            QFile file(dir.filePath(QString("sample.zip.00%1").arg(index)));
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            const auto data = bytes.mid((index - 1) * size, size);
+            QCOMPARE(file.write(data), data.size());
+        };
+        piece(1);
+        piece(3);
+        reader->openPath(dir.filePath("sample.zip.001"));
+        QTRY_VERIFY(!reader->busy() && !reader->openErrorCode().isEmpty());
+        auto *offer = browser->findChild<QQuickItem *>("openDiagnosticButton");
+        QVERIFY(offer && offer->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(offer, "click"));
+        QTRY_VERIFY(diagnostic->isVisible() && !reader->busy());
+        QTRY_COMPARE(diagnostic->property("rows").toList().size(), 3);
+        const auto rows = diagnostic->property("rows").toList();
+        QCOMPARE(rows.at(1).toMap().value("state").toString(), "missing");
+        auto *copy = diagnostic->findChild<QQuickItem *>("copyDiagnosticButton");
+        auto *rescan = diagnostic->findChild<QQuickItem *>("rescanVolumesButton");
+        QVERIFY(copy && rescan && rescan->isEnabled());
+        QVERIFY(QMetaObject::invokeMethod(copy, "click"));
+        const auto report = QGuiApplication::clipboard()->text();
+        QVERIFY(report.contains(reader->openErrorCode()) && !report.contains("sample.zip") &&
+                !report.contains(dir.path()));
+        QTest::qWait(100);
+        const auto frame = test_fonts::capture(diagnostic);
+        QVERIFY(!frame.isNull());
+        const auto folder = qEnvironmentVariable("XDZIP_REVIEW_CAPTURE");
+        if (!folder.isEmpty()) {
+            QVERIFY(QDir().mkpath(folder));
+            QVERIFY(frame.save(QDir(folder).filePath(
+                QString("volumes-%1-%2-%3.png").arg(language, theme).arg(scale))));
+        }
+        piece(2);
+        QVERIFY(QMetaObject::invokeMethod(rescan, "click"));
+        QTRY_VERIFY(reader->ready() && !reader->busy());
+        QVERIFY(reader->openErrorCode().isEmpty());
+    }
     void typeReview_data() {
         shellLayoutMatrix_data();
     }
@@ -888,7 +953,7 @@ class ShellTest : public QObject {
                 return;
             QVERIFY(QDir().mkpath(folder));
             QTest::qWait(120);
-            QVERIFY(panel->grabWindow().save(QDir(folder).filePath(
+            QVERIFY(test_fonts::capture(panel).save(QDir(folder).filePath(
                 QString("%1-%2-%3-%4.png").arg(key, language, theme).arg(scale))));
         };
         const auto old = dir.filePath("report.data");
@@ -1029,8 +1094,9 @@ class ShellTest : public QObject {
                 return;
             QVERIFY(QDir().mkpath(folder));
             QTest::qWait(60);
-            QVERIFY(panel->grabWindow().save(folder + "/" + key + "-" + language + "-" + theme +
-                                             "-" + QString::number(int(scale * 100)) + ".png"));
+            QVERIFY(test_fonts::capture(panel).save(folder + "/" + key + "-" + language + "-" +
+                                                    theme + "-" +
+                                                    QString::number(int(scale * 100)) + ".png"));
         };
         down->forceActiveFocus();
         capture(window, "menu");

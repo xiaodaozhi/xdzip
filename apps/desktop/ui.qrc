@@ -176,6 +176,8 @@
         <file>ui/ArchiveEntryPointer.qml</file>
     <file>ui/SessionPage.qml</file>
     <file>ui/DualWorkspace.qml</file>
+    <file>ui/DiagnosticPanel.qml</file>
+    <file>ui/OpenDiagnosticWindow.qml</file>
     <file>ui/CorrectNameWindow.qml</file>
     <file>ui/LocalCopyWindow.qml</file>
     <file>ui/DualPaneButton.qml</file>

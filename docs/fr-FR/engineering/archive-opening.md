@@ -83,3 +83,7 @@ Les propositions [LHA/LZH](lha-containers.md) exigent la validation complète et
 Ouvrez un volume d’un jeu complet ZIP ou 7z (à partir de .001) ou PKZIP pris en charge (.z01 à .zip). Dans Plus, choisissez « Réunir ou redécouper ». XDZip vérifie les entrées et corrige les décalages PKZIP en conservant les données compressées et le chiffrement. Pour RAR ou CAB, utilisez la conversion si disponible.
 
 Confirmez le suffixe proposé pour renommer et rouvrir une archive locale sans écrasement. Les volumes, archives imbriquées et cas ambigus sont exclus. Dans l’analyse de l’espace ou le menu du fichier, Types et risques compare le nom et au plus 512 octets d’en-tête en lecture seule. Limites de 64 fichiers et 16 MiB lus, 128 résultats avec alertes en premier. Le contenu chiffré ou illisible reste non vérifié. Aucune garantie d’intégrité ni de sécurité.
+
+## Diagnostic et reprise
+
+En cas d’échec de l’ouverture, la liste indique uniquement les volumes dont l’absence est confirmée. Le dernier volume peut être inconnu. Le réexamen rouvre le fichier initial sans le renommer. Le diagnostic copié contient un code et des conseils, sans noms, chemins ni mots de passe. Si l’espace de sortie ou temporaire manque, les tâches compatibles se mettent en pause avant l’écriture. Libérez de l’espace et vérifiez-le pour reprendre. Si l’espace est inconnu, l’écriture peut échouer. Les phases sans pause s’arrêtent en sécurité si l’espace manque. La reprise de l’extraction, si proposée, concerne les éléments restants.

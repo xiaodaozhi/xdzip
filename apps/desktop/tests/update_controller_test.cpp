@@ -4,12 +4,12 @@
 #include "ApplicationSessions.h"
 #include "CliRequestBroker.h"
 #include "SingleInstance.h"
-#include "UiFont.h"
 #include "UiPreferences.h"
 #include "UiText.h"
 #include "UpdateController.h"
 #include "UpdateNetwork.h"
 #include "UpdateProbeDiagnostics.h"
+#include "test_fonts.h"
 #ifdef Q_OS_WIN
 #include "DesktopIntegration.h"
 #include "WindowsStoreUpdate.h"
@@ -317,7 +317,8 @@ class UpdateControllerTest final : public QObject {
         Q_INIT_RESOURCE(ui);
         QQuickStyle::setStyle("Basic");
         QVERIFY(initializeUiText());
-        QVERIFY(installUiFont());
+        test_fonts::prepare();
+        QVERIFY(test_fonts::install());
     }
 #ifdef Q_OS_WIN
     void storeDeploymentTracksActivityWithoutOverlappingSlowQueries() {

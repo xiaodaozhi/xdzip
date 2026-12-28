@@ -15,6 +15,8 @@ Rectangle {
     property alias cancellingOpening: openingOverlay.cancelling
     property bool externalOpening: false
     property string message: ""
+    property bool canDiagnose: false
+    signal diagnoseRequested()
     property string openingName: ""
     property bool dropSupported: false
     property string dropMessage: ""
@@ -345,6 +347,12 @@ Rectangle {
                         wrapMode: Text.Wrap
                         color: Theme.menuDanger
                         Accessible.role: Accessible.AlertMessage
+                    }
+                    OperationButton {
+                        objectName: "openDiagnosticButton"
+                        visible: root.canDiagnose
+                        text: qsTrId("diagnostic.title")
+                        onClicked: root.diagnoseRequested()
                     }
                 }
 

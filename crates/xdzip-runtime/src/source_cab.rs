@@ -16,13 +16,13 @@ pub(crate) struct Cabinet {
     pub name: Vec<u8>,
     pub version: SourceVersion,
 }
-struct Header {
-    set: u16,
-    index: u16,
-    prev: Option<Vec<u8>>,
-    next: Option<Vec<u8>>,
+pub(super) struct Header {
+    pub(super) set: u16,
+    pub(super) index: u16,
+    pub(super) prev: Option<Vec<u8>>,
+    pub(super) next: Option<Vec<u8>>,
 }
-fn leaf(raw: &[u8]) -> Result<String, ScanError> {
+pub(super) fn leaf(raw: &[u8]) -> Result<String, ScanError> {
     let name = xdzip_codec_api::names::decode_volume_name(raw).ok_or(ScanError::Invalid)?;
     if xdzip_domain::path::PortablePath::parse(&name).is_none_or(|path| path.parts().len() != 1) {
         return Err(ScanError::Invalid);
@@ -45,7 +45,7 @@ fn zstring(file: &mut File, control: &Cancellation) -> Result<Vec<u8>, ScanError
     }
     Err(ScanError::Limit)
 }
-fn header(file: &mut File, control: &Cancellation) -> Result<Header, ScanError> {
+pub(super) fn header(file: &mut File, control: &Cancellation) -> Result<Header, ScanError> {
     file.seek(SeekFrom::Start(0)).map_err(|_| ScanError::Io)?;
     let mut bytes = [0; 36];
     file.read_exact(&mut bytes)
@@ -406,6 +406,14 @@ mod tests {
             fixture.open("first.cab"),
             Err(ScanError::MissingVolume)
         ));
+        let report = crate::volume_diagnostic::diagnose(
+            &fixture.0.join("first.cab"),
+            &Cancellation::default(),
+        )
+        .unwrap();
+        let rows = serde_json::from_slice::<serde_json::Value>(&report).unwrap();
+        assert_eq!(rows["rows"][1]["state"], "missing");
+        assert_eq!(rows["rows"][1]["name"], "second.cab");
         fixture.write("second.cab", 2, 1, Some("first.cab"), None);
         assert!(matches!(fixture.open("first.cab"), Err(ScanError::Invalid)));
         fixture.write("second.cab", 1, 2, Some("first.cab"), None);

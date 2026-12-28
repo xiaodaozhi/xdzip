@@ -213,6 +213,7 @@ Item {
             primary.enabled = false;
             compare(bg.color, Ui.Theme.accentDisabled);
             compare(primary.contentItem.color, Ui.Theme.accentDisabledText);
+            verify(TestFixture.screenshotReady(fixture));
             grabImage(fixture).save("operation-controls-" + data.tag + ".png");
         }
         function test_segment_painted_corners_data() {
@@ -256,6 +257,7 @@ Item {
             }
             verify(blended > 0, "Outer corner must blend the selected fill into the track");
             verify(Math.abs(read(seamX, top) - fill) <= 1, "Inner seam must stay square");
+            verify(TestFixture.screenshotReady(fixture));
             image.save("segment-corner-" + data.tag + ".png");
         }
         function test_empty_inspector_and_extract_states() {
@@ -550,6 +552,7 @@ Item {
             compare(notice.labelItem.font.pixelSize, 12);
             compare(notice.parent, applyAll.parent);
             verify(notice.y >= applyAll.y + applyAll.height);
+            verify(TestFixture.screenshotReady(conflict.contentItem));
             grabImage(conflict.contentItem).save("conflict-normal-density.png");
             Ui.Theme.fontScale = 2;
             waitForRendering(conflict.contentItem);

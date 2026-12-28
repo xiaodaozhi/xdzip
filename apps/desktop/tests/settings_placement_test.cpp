@@ -1,7 +1,7 @@
-#include "UiFont.h"
 #include "UiPreferences.h"
 #include "UiText.h"
 #include "test_environment.h"
+#include "test_fonts.h"
 #include <QApplication>
 #include <QCursor>
 #include <QDir>
@@ -148,7 +148,7 @@ class SettingsPlacementTest : public QObject {
             if (!audit.isEmpty()) {
                 QVERIFY(QDir().mkpath(audit));
                 QImage image;
-                QTRY_VERIFY(!(image = window->grabWindow()).isNull());
+                QTRY_VERIFY(!(image = test_fonts::capture(window)).isNull());
                 QVERIFY(image.save(QDir(audit).filePath(
                     QString("%1-page%2.png").arg(QTest::currentDataTag()).arg(page))));
             }
@@ -167,7 +167,8 @@ int main(int argc, char **argv) {
     app.setQuitOnLastWindowClosed(false);
     QQuickStyle::setStyle(QStringLiteral("Basic"));
     Q_INIT_RESOURCE(ui);
-    if (!initializeUiText(QStringLiteral("zh-CN")) || !installUiFont())
+    test_fonts::prepare();
+    if (!initializeUiText(QStringLiteral("zh-CN")) || !test_fonts::install())
         return 2;
     SettingsPlacementTest test;
     const auto result = QTest::qExec(&test, argc, argv);

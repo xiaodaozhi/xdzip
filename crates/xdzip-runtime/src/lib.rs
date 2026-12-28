@@ -49,12 +49,14 @@ pub mod service;
 pub mod sfx;
 mod source;
 mod source_cab;
+mod space_guard;
 #[cfg(test)]
 mod stream_tests;
 mod task_interaction;
 pub mod updating;
 #[cfg(test)]
 mod uu_tests;
+mod volume_diagnostic;
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};

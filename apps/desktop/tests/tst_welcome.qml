@@ -142,6 +142,7 @@ Item {
             verify(!content.visible);
             verify(overlay.visible);
             verify(waitForRendering(overlay));
+            verify(TestFixture.screenshotReady(page));
             grabImage(page).save("welcome-external-opening.png");
             page.busy = false;
             page.externalOpening = false;
@@ -165,6 +166,7 @@ Item {
             const bottom = cancel.mapToItem(card, 0, cancel.height);
             verify(bottom.y <= card.height, "Cancel must remain reachable");
             verify(Math.abs(card.height-bottom.y-Ui.Theme.welcomeOpeningInset)<1);
+            verify(TestFixture.screenshotReady(page));
             grabImage(page).save("welcome-opening-" + data.tag + ".png");
             mouseClick(cancel, cancel.width / 2, cancel.height / 2);
             compare(cancelSpy.count, 1);
@@ -174,6 +176,7 @@ Item {
             const count = openSpy.count;
             mouseClick(findChild(page, "welcomeOpen"));
             compare(openSpy.count, count);
+            verify(TestFixture.screenshotReady(page));
             grabImage(page).save("welcome-opening-" + data.tag + ".png");
             page.busy = false;
             surface.height=542;
@@ -353,6 +356,7 @@ Item {
             compare(feedback.color,Ui.Theme.menuDanger);
             verify(icon.visible);
             waitForRendering(page,100);
+            verify(TestFixture.screenshotReady(page));
             grabImage(page).save("welcome-feedback-"+data.tag+".png");
             surface.height=800;
             verify(waitForPolish(headline.parent));

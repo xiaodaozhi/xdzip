@@ -36,9 +36,11 @@ Item {
             const before=receiver.clicks;
             mouseClick(preview,preview.width/2,preview.height/2);
             compare(receiver.clicks,before+1,"Preview must not intercept input");
+            verify(TestFixture.screenshotReady(preview));
             grabImage(preview).save("drag-preview-multiple-"+data.tag+".png");
             preview.itemCount=1; preview.message="";
             verify(waitForRendering(preview)); verify(!count.visible);
+            verify(TestFixture.screenshotReady(preview));
             grabImage(preview).save("drag-preview-single-"+data.tag+".png");
         }
         function cleanup() { preview.visible=false; Ui.Theme.dark=false; Ui.Theme.fontScale=1; }

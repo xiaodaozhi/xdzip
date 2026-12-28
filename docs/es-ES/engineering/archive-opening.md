@@ -83,3 +83,7 @@ Las propuestas [LHA/LZH](lha-containers.md) requieren validar por completo y den
 Abra cualquier parte de un conjunto completo ZIP o 7z (desde .001) o PKZIP compatible (de .z01 a .zip). En Más elija «Unir o volver a dividir». XDZip verifica las entradas y ajusta los desplazamientos PKZIP sin cambiar los datos comprimidos ni el cifrado. Para RAR y CAB use la conversión si está disponible.
 
 Confirme la extensión propuesta para renombrar y reabrir un archivo local sin sobrescribir. Se excluyen volúmenes, archivos anidados y formatos ambiguos. Tipos y riesgos en el análisis de espacio o menú del archivo compara en modo de lectura los nombres y hasta 512 bytes de cabecera. Hasta 64 archivos y 16 MiB de lectura, con 128 resultados como máximo y avisos primero. El contenido cifrado o ilegible queda sin revisar. No garantiza integridad ni seguridad.
+
+## Diagnóstico y recuperación
+
+Si falla la apertura, la lista solo marca ausencias confirmadas. El último volumen puede ser desconocido. Revisar abre de nuevo el original sin cambiar nombres. El diagnóstico copiado solo contiene un código e indicaciones, sin nombres, rutas ni contraseñas. Si falta espacio de salida o temporal, las tareas compatibles se pausan antes de escribir. Libere espacio y vuelva a comprobarlo para continuar. Si se desconoce el espacio, la escritura puede fallar. Las fases sin pausa se detienen de forma segura si falta espacio. Cuando se ofrece un reintento, se extraen solo los elementos pendientes.

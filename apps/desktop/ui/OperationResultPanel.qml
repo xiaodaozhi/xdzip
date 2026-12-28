@@ -139,7 +139,7 @@ ColumnLayout {
     }
     Rectangle {
         objectName: "resultFailures"
-        visible: (!root.useDetailsForFailures && root.failures.length > 0) || root.showTaskError
+        visible: (!root.useDetailsForFailures && root.failures.length > 0) || root.showTaskError || root.task.status === "failed"
         Layout.fillWidth: true; implicitHeight: failed.implicitHeight + 24
         color: Theme.operationCard; border.color: Theme.operationCardBorder; radius: Theme.operationResultCardRadius
         ColumnLayout {
@@ -158,6 +158,12 @@ ColumnLayout {
                     iconSource: "qrc:/xdzip/assets/" + (Theme.dark ? "dark/" : "light/") + "status-warning.png"
                     text: root.task.error || ""; userData: true; labelSize: Math.round(Theme.operationResultNoteSize); iconSize: 20
                 }
+            }
+            DiagnosticPanel {
+                visible: root.task.status === "failed"
+                Layout.fillWidth: true
+                code: root.task.errorCode || ""
+                subject: root.task.current || root.task.archive || ""
             }
         }
     }

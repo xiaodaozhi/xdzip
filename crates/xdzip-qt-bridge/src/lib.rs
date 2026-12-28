@@ -58,6 +58,7 @@ mod ffi {
         Maintain,
         Analyze,
         Inspect,
+        DiagnoseVolumes,
         CorrectName,
         ArchiveComment,
         SaveArchiveComment,
@@ -550,6 +551,7 @@ pub struct EventReceiver {
 /// Start a runtime; thread creation failure returns a fixed error without source paths.
 pub fn new_runtime() -> Result<Box<Runtime>, &'static str> {
     let (client, receiver) = service::start().map_err(|_| "runtime_unavailable")?;
+    client.enable_space_prompts();
     Ok(Box::new(Runtime {
         client: Some(CommandClient(client)),
         receiver: Some(EventReceiver {
@@ -761,6 +763,7 @@ impl CommandClient {
                 text: command.exact,
                 reverse: false,
             },
+            ffi::CommandKind::DiagnoseVolumes => Command::DiagnoseVolumes(command.path),
             ffi::CommandKind::Inspect => Command::Inspect {
                 session: command.session,
                 entry: command.focus_entry,

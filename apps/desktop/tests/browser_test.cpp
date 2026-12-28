@@ -16,7 +16,6 @@
 #include "NativeDialogPolicy.h"
 #include "PasswordAccessibility.h"
 #include "SingleInstance.h"
-#include "UiFont.h"
 #include "UiFonts.h"
 #include "UiPreferences.h"
 #include "UiText.h"
@@ -26,6 +25,7 @@
 #include "WindowsFrame.h"
 #include "native_monitor_audit.h"
 #include "test_environment.h"
+#include "test_fonts.h"
 #include "visual_audit.h"
 #include <QAbstractItemModelTester>
 #include <QAbstractNativeEventFilter>
@@ -1323,12 +1323,13 @@ class BrowserTest : public BrowserRequestTests {
         const auto captures = qEnvironmentVariable("XDZIP_ENTRY_VIEWER_CAPTURE_DIR");
         if (!captures.isEmpty()) {
             QVERIFY(QTest::qWaitForWindowExposed(viewer));
-            QVERIFY(viewer->grabWindow().save(QDir(captures).filePath("editor.png")));
+            QVERIFY(test_fonts::capture(viewer).save(QDir(captures).filePath("editor.png")));
             const auto start = viewport->property("contentY");
             const auto lineHeight = editor->property("cursorRectangle").toRectF().height();
             QVERIFY(lineHeight > 0);
             QVERIFY(viewport->setProperty("contentY", lineHeight * 4.5));
-            QVERIFY(viewer->grabWindow().save(QDir(captures).filePath("editor-scrolled.png")));
+            QVERIFY(
+                test_fonts::capture(viewer).save(QDir(captures).filePath("editor-scrolled.png")));
             QVERIFY(viewport->setProperty("contentY", start));
         }
         QVERIFY(editor->setProperty("text", QStringLiteral("xdzip 实际解压 ").repeated(96)));
@@ -1386,7 +1387,8 @@ class BrowserTest : public BrowserRequestTests {
         }
         QCOMPARE(gutter->width(), wideGutter);
         if (!captures.isEmpty())
-            QVERIFY(viewer->grabWindow().save(QDir(captures).filePath("editor-wide-gutter.png")));
+            QVERIFY(test_fonts::capture(viewer).save(
+                QDir(captures).filePath("editor-wide-gutter.png")));
 
         QVERIFY(editor->setProperty("text", "first draft"));
         QTRY_COMPARE(gutter->width(), 42.);
@@ -1405,14 +1407,15 @@ class BrowserTest : public BrowserRequestTests {
                              appearance->property("hoverColor").value<QColor>());
             }
             if (!captures.isEmpty())
-                QVERIFY(
-                    viewer->grabWindow().save(QDir(captures).filePath("editor-action-hover.png")));
+                QVERIFY(test_fonts::capture(viewer).save(
+                    QDir(captures).filePath("editor-action-hover.png")));
         }
         viewer->close();
         QTRY_VERIFY(confirm->isVisible());
         if (!captures.isEmpty()) {
             QVERIFY(QTest::qWaitForWindowExposed(confirm));
-            QVERIFY(confirm->grabWindow().save(QDir(captures).filePath("save-confirmation.png")));
+            QVERIFY(test_fonts::capture(confirm).save(
+                QDir(captures).filePath("save-confirmation.png")));
         }
         QVERIFY(QMetaObject::invokeMethod(confirm, "finish", Q_ARG(int, 0)));
         QVERIFY(document->dirty());
@@ -1576,13 +1579,13 @@ class BrowserTest : public BrowserRequestTests {
         QSignalSpy ready(controller, &BrowserController::entryViewReady);
         QSignalSpy extractionStarted(controller, &BrowserController::extractionStarted);
         if (!captures.isEmpty() && closePhase == KeepOpen && !invalid && !resizeDuringLayout) {
-            connect(controller, &BrowserController::entryViewOpening, this,
-                    [&](EntryViewDocument *) {
-                        auto *viewer = window->findChild<QQuickWindow *>("entryViewerWindow");
-                        QVERIFY(viewer && QTest::qWaitForWindowExposed(viewer));
-                        const auto screenshot = image ? "image-loading.png" : "text-loading.png";
-                        QVERIFY(viewer->grabWindow().save(QDir(captures).filePath(screenshot)));
-                    });
+            connect(
+                controller, &BrowserController::entryViewOpening, this, [&](EntryViewDocument *) {
+                    auto *viewer = window->findChild<QQuickWindow *>("entryViewerWindow");
+                    QVERIFY(viewer && QTest::qWaitForWindowExposed(viewer));
+                    const auto screenshot = image ? "image-loading.png" : "text-loading.png";
+                    QVERIFY(test_fonts::capture(viewer).save(QDir(captures).filePath(screenshot)));
+                });
         }
         if (closePhase == DuringExtraction &&
             QGuiApplication::platformName() == QStringLiteral("windows")) {
@@ -1917,7 +1920,7 @@ class BrowserTest : public BrowserRequestTests {
                    qAbs(actual.green() - expected.green()) <= 8 &&
                    qAbs(actual.blue() - expected.blue()) <= 8;
         };
-        const auto fitted = viewer->grabWindow();
+        const auto fitted = test_fonts::capture(viewer);
         QVERIFY(!fitted.isNull());
         if (!captures.isEmpty() && image.width() == 2780)
             QVERIFY(fitted.save(QDir(captures).filePath("fit-2780.png")));
@@ -1928,7 +1931,7 @@ class BrowserTest : public BrowserRequestTests {
         QVERIFY(nearColor(pixelAt(fitted, {fittedRight - 8, fittedBottom - 8}), colors[3]));
         const double fitZoom = fitScale * viewer->property("pixelRatio").toDouble();
         QVERIFY(QMetaObject::invokeMethod(viewer, "zoom", Q_ARG(double, enlargedZoom / fitZoom)));
-        const auto enlarged = viewer->grabWindow();
+        const auto enlarged = test_fonts::capture(viewer);
         QVERIFY(!enlarged.isNull());
         if (!captures.isEmpty())
             QVERIFY(enlarged.save(
@@ -1943,18 +1946,18 @@ class BrowserTest : public BrowserRequestTests {
         const QPointF pan(std::max(0., halfImage.width() - center.x()),
                           std::max(0., halfImage.height() - center.y()));
         QVERIFY(viewer->setProperty("imageOffset", pan));
-        const auto topLeft = viewer->grabWindow();
+        const auto topLeft = test_fonts::capture(viewer);
         QVERIFY(!topLeft.isNull());
         QVERIFY(nearColor(pixelAt(topLeft, {surface->width() - enlargedRight + 8,
                                             surface->height() - enlargedBottom + 8}),
                           colors[0]));
         QVERIFY(viewer->setProperty("imageOffset", -pan));
-        const auto bottomRight = viewer->grabWindow();
+        const auto bottomRight = test_fonts::capture(viewer);
         QVERIFY(!bottomRight.isNull());
         QVERIFY(
             nearColor(pixelAt(bottomRight, {enlargedRight - 8, enlargedBottom - 8}), colors[3]));
         QVERIFY(QMetaObject::invokeMethod(viewer, "rotate", Q_ARG(int, 1)));
-        const auto rotated = viewer->grabWindow();
+        const auto rotated = test_fonts::capture(viewer);
         QVERIFY(!rotated.isNull());
         QVERIFY(nearColor(pixelAt(rotated, center + QPointF(-16, -16)), colors[2]));
         QVERIFY(nearColor(pixelAt(rotated, center + QPointF(16, 16)), colors[1]));
@@ -1993,8 +1996,8 @@ class BrowserTest : public BrowserRequestTests {
         QCOMPARE(zoom->property("text").toString(), QStringLiteral("100%"));
         if (!captures.isEmpty()) {
             QVERIFY(QTest::qWaitForWindowExposed(viewer));
-            QVERIFY(
-                viewer->grabWindow().save(QDir(captures).filePath("image-" + language + ".png")));
+            QVERIFY(test_fonts::capture(viewer).save(
+                QDir(captures).filePath("image-" + language + ".png")));
         }
         QPointer<QQuickWindow> closed = viewer;
         viewer->close();
@@ -2233,7 +2236,7 @@ class BrowserTest : public BrowserRequestTests {
         const auto captures = qEnvironmentVariable("XDZIP_ENTRY_VIEWER_CAPTURE_DIR");
         if (!captures.isEmpty() && language == "zh-CN" && factor == 1.0) {
             QVERIFY(QTest::qWaitForWindowExposed(viewer));
-            QVERIFY(viewer->grabWindow().save(QDir(captures).filePath("editor-footer.png")));
+            QVERIFY(test_fonts::capture(viewer).save(QDir(captures).filePath("editor-footer.png")));
         }
         QVERIFY(QMetaObject::invokeMethod(viewer, "openFind", Q_ARG(bool, true)));
         auto *query = findVisual(bar, "entryFindQuery");
@@ -2270,11 +2273,12 @@ class BrowserTest : public BrowserRequestTests {
         QVERIFY(!document->dirty());
         if (!captures.isEmpty() && language == "zh-CN" && factor == 1.0) {
             QVERIFY(QTest::qWaitForWindowExposed(viewer));
-            QVERIFY(viewer->grabWindow().save(QDir(captures).filePath("editor-find-replace.png")));
+            QVERIFY(test_fonts::capture(viewer).save(
+                QDir(captures).filePath("editor-find-replace.png")));
             const auto lightTint = thirdHighlight->property("color").value<QColor>();
             QVERIFY(theme->setProperty("dark", true));
             QTRY_VERIFY(thirdHighlight->property("color").value<QColor>() != lightTint);
-            QVERIFY(viewer->grabWindow().save(
+            QVERIFY(test_fonts::capture(viewer).save(
                 QDir(captures).filePath("editor-line-highlight-dark.png")));
             QVERIFY(theme->setProperty("dark", false));
         }
@@ -2694,7 +2698,7 @@ class BrowserTest : public BrowserRequestTests {
             }
             if (!audit.isEmpty()) {
                 QVERIFY(QQuickTest::qWaitForPolish(window, 3000));
-                const auto capture = window->grabWindow();
+                const auto capture = test_fonts::capture(window);
                 QVERIFY(!capture.isNull());
                 QVERIFY(capture.save(QDir(audit).filePath(name + ".png")));
             }
@@ -4384,7 +4388,7 @@ QtObject {
             auto *accessible = QAccessible::queryAccessibleInterface(close);
             QVERIFY(accessible && !accessible->text(QAccessible::Name).isEmpty());
             QTRY_VERIFY(visibleImagesReady(titlebar));
-            const auto rendered = dialog->grabWindow();
+            const auto rendered = test_fonts::capture(dialog);
             // The software capture has device pixels but can report an image DPR of 1.
             const auto dpr = dialog->devicePixelRatio();
             const QPoint shadow(qRound((inset - 4) * dpr), rendered.height() / 2);
@@ -9575,8 +9579,8 @@ QtObject {
         auto *close = currentClose();
         QVERIFY(close);
         QTRY_COMPARE(close->mapToScene(QPointF(close->width(), 0)).x(), qreal(window->width()));
-        QVERIFY(
-            !window->grabWindow().isNull()); // Finish the initial state transition before hovering.
+        QVERIFY(!test_fonts::capture(window)
+                     .isNull()); // Finish the initial state transition before hovering.
         // Position the real pointer while the window is active. Some windowing
         // transitions reject cursor warps after hiding. Then deliberately render
         // a stale hover image via Quick input, without changing OS pointer state.
@@ -9613,7 +9617,7 @@ QtObject {
         const auto hoverColor = close->property("faceColor").value<QColor>();
         // Materialize the red frame: checking only QML state after restoring can
         // miss DWM briefly presenting the previous HWND image before a fresh frame.
-        const auto lastImage = window->grabWindow();
+        const auto lastImage = test_fonts::capture(window);
         QVERIFY(!lastImage.isNull());
         const auto sample =
             QPointF(close->mapToScene(QPointF(4, 4)).x() * lastImage.width() / window->width(),
@@ -9682,7 +9686,7 @@ QtObject {
             if (frameState.value("cornerPreferenceSupported").toBool())
                 QCOMPARE(frameState.value("cornerPreference").toInt(), 2);
         }
-        const auto restoredImage = window->grabWindow();
+        const auto restoredImage = test_fonts::capture(window);
         QVERIFY(!restoredImage.isNull());
         const auto restoredSample = QPointF(restoredClose->mapToScene(QPointF(4, 4)).x() *
                                                 restoredImage.width() / window->width(),
@@ -9908,7 +9912,7 @@ QtObject {
         QTRY_COMPARE(frame->size(), restoredSize);
 
         const auto pixel = [window, frame](int offset) {
-            const auto image = window->grabWindow();
+            const auto image = test_fonts::capture(window);
             const auto scale = image.devicePixelRatio();
             const QPoint point(qRound(frame->x() * scale) + offset, image.height() / 2);
             return image.valid(point) ? image.pixelColor(point) : QColor();
@@ -9957,8 +9961,10 @@ QtObject {
         QVERIFY2(test_environment::checkStorage(m_settingsProfile.path(), &storageError),
                  qPrintable(storageError));
         QVERIFY(initializeUiText(qEnvironmentVariable("XDZIP_UI_TEST_LANGUAGE", "zh-CN")));
+        test_fonts::prepare();
         const auto systemFontFamily = QGuiApplication::font().family();
-        QVERIFY(installUiFont());
+        QVERIFY(test_fonts::install());
+        QVERIFY(!test_fonts::hasGlyphs(QStringLiteral("\U0010fffd"), QGuiApplication::font()));
         QCOMPARE(QGuiApplication::instance()->property("xdzipSystemFontFamily").toString(),
                  systemFontFamily.isEmpty()
                      ? QFontDatabase::systemFont(QFontDatabase::GeneralFont).family()
@@ -10421,7 +10427,7 @@ QtObject {
         create->update();
         QTRY_VERIFY_WITH_TIMEOUT(!frames.isEmpty(), 5000);
         const auto firstPresentedMs = firstFrame.elapsed();
-        QVERIFY(!create->grabWindow().isNull());
+        QVERIFY(!test_fonts::capture(create).isNull());
         const auto api = create->rendererInterface()->graphicsApi();
         const bool hardwareApi =
             api == QSGRendererInterface::Metal || api == QSGRendererInterface::OpenGL ||
@@ -23106,7 +23112,7 @@ QtObject {
             QVERIFY(tree->setProperty("contentX", scroll));
             QTRY_COMPARE(tree->property("contentX").toReal(), scroll);
             QVERIFY(QQuickTest::qWaitForPolish(window, 3000));
-            const auto frame = window->grabWindow();
+            const auto frame = test_fonts::capture(window);
             QVERIFY(!frame.isNull());
             for (const auto *name : {"directoryParentGuide-d2", "directoryParentGuide-d3",
                                      "directoryParentGuide-d4", "directoryParentGuide-d5"}) {
@@ -23519,7 +23525,7 @@ QtObject {
             // the displayed menu, including its clipped scroll viewport.
             // The software renderer can elide a swap for an identical reopened menu.
             // A synchronous grab still polishes the real popup before hit-testing.
-            QVERIFY(!window->grabWindow().isNull());
+            QVERIFY(!test_fonts::capture(window).isNull());
             const QRectF client(QPointF(), QSizeF(window->size()));
             const auto viewport = menuViewport->mapRectToScene(menuViewport->boundingRect());
             const auto itemCenter = [&] {
@@ -24079,7 +24085,7 @@ QtObject {
         click(item("browserViewMenuButton"));
         auto *more = item("archiveMore");
         moveTestPointer(window, more->mapToScene(QPointF(10, 10)).toPoint());
-        const QImage before = window->grabWindow();
+        const QImage before = test_fonts::capture(window);
         click(more);
         auto *menu = window->findChild<QObject *>("archiveMoreMenu");
         QVERIFY(menu);
@@ -24095,7 +24101,7 @@ QtObject {
         const auto center = background->mapToScene(QPointF(-4, background->height() / 2));
         // This settled pixel check is separate from the cold first-frame timing gate.
         QTest::qWait(50);
-        const QImage after = window->grabWindow();
+        const QImage after = test_fonts::capture(window);
         const auto pixel = QPoint(qRound(center.x() * after.width() / window->width()),
                                   qRound(center.y() * after.height() / window->height()));
         QVERIFY(after.valid(pixel));
@@ -24420,10 +24426,10 @@ QtObject {
         QTest::qWait(30);
         // Direct CI invocations also run from the source root; never save there.
         const QDir captures(QCoreApplication::applicationDirPath());
-        QVERIFY(window->grabWindow().save(captures.filePath("zip-browser.png")));
+        QVERIFY(test_fonts::capture(window).save(captures.filePath("zip-browser.png")));
         window->setProperty("darkMode", true);
         QTest::qWait(30);
-        QVERIFY(window->grabWindow().save(captures.filePath("zip-browser-dark.png")));
+        QVERIFY(test_fonts::capture(window).save(captures.filePath("zip-browser-dark.png")));
         window->setProperty("darkMode", false);
         controller->inspectSelection();
         QTRY_VERIFY_WITH_TIMEOUT(!controller->busy(), 5000);
@@ -24434,7 +24440,7 @@ QtObject {
         QCOMPARE(reportWindow->modality(), Qt::NonModal);
         QVERIFY(reportWindow->flags().testFlag(Qt::WindowTitleHint));
         QVERIFY(QTest::qWaitForWindowExposed(reportWindow));
-        QVERIFY(reportWindow->grabWindow().save(captures.filePath("zip-preflight.png")));
+        QVERIFY(test_fonts::capture(reportWindow).save(captures.filePath("zip-preflight.png")));
         if (!qEnvironmentVariableIsEmpty("XDZIP_VISUAL_AUDIT")) {
             const auto directory = qEnvironmentVariable("XDZIP_VISUAL_AUDIT");
             QVERIFY(QDir().mkpath(directory));

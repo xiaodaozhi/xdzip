@@ -94,39 +94,9 @@ impl ExtractionTarget {
         self.grant.require_identity(expected)
     }
 
-    /// Read the user's available space. Failure is an unknown estimate, never zero.
+    /// Available bytes on the selected output and staging volume.
     pub fn available_bytes(&self) -> Option<u64> {
-        #[cfg(unix)]
-        {
-            let file = directory_file(&self.grant.dir).ok()?;
-            let info = rustix::fs::fstatvfs(file).ok()?;
-            info.f_bavail.checked_mul(info.f_frsize)
-        }
-        #[cfg(windows)]
-        {
-            use std::os::windows::ffi::OsStrExt;
-            let path: Vec<u16> = self
-                .grant
-                .display_path()
-                .as_os_str()
-                .encode_wide()
-                .chain([0])
-                .collect();
-            let mut value = 0;
-            // SAFETY: the terminated UTF-16 buffer and output live through this
-            // synchronous query. Both omitted counters are optional. Failure
-            // leaves the estimate unknown and never authorizes publication.
-            #[allow(unsafe_code)]
-            let ok = unsafe {
-                windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW(
-                    path.as_ptr(),
-                    &mut value,
-                    std::ptr::null_mut(),
-                    std::ptr::null_mut(),
-                )
-            };
-            (ok != 0).then_some(value)
-        }
+        self.grant.available_bytes()
     }
 
     /// Inspect the wrapper without creating or claiming it. None represents a
@@ -247,6 +217,11 @@ pub struct ArchiveUpdate {
     expected: ExistingFile,
 }
 impl ArchiveUpdate {
+    /// Available bytes on the selected output and staging volume.
+    pub fn available_bytes(&self) -> Option<u64> {
+        self.grant.available_bytes()
+    }
+
     /// Bind an explicit edit intent to a single-link ordinary file. Windows local
     /// NTFS permits shared access while keeping staging private and checking identity.
     pub fn open(path: &Path, source: FileIdentity) -> Result<Self, OutputError> {
@@ -351,6 +326,40 @@ impl ArchiveUpdate {
     }
 }
 impl Grant {
+    /// Read the user's available space. Failure is an unknown estimate, never zero.
+    pub fn available_bytes(&self) -> Option<u64> {
+        #[cfg(unix)]
+        {
+            let file = directory_file(&self.dir).ok()?;
+            let info = rustix::fs::fstatvfs(file).ok()?;
+            info.f_bavail.checked_mul(info.f_frsize)
+        }
+        #[cfg(windows)]
+        {
+            use std::os::windows::ffi::OsStrExt;
+            let path: Vec<u16> = self
+                .display_path()
+                .as_os_str()
+                .encode_wide()
+                .chain([0])
+                .collect();
+            let mut value = 0;
+            // SAFETY: the terminated UTF-16 buffer and output live through this
+            // synchronous query. Both omitted counters are optional. Failure
+            // leaves the estimate unknown and never authorizes publication.
+            #[allow(unsafe_code)]
+            let ok = unsafe {
+                windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW(
+                    path.as_ptr(),
+                    &mut value,
+                    std::ptr::null_mut(),
+                    std::ptr::null_mut(),
+                )
+            };
+            (ok != 0).then_some(value)
+        }
+    }
+
     /// The identity bound to this target after opening and checking its actual object.
     pub fn identity(&self) -> FileIdentity {
         self.identity

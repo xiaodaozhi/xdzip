@@ -277,6 +277,7 @@ thread_local! {
     pub(crate) static TEST_WRITE_LIMIT: Cell<Option<u64>> = const { Cell::new(None) };
 }
 pub(crate) struct Output<'a> {
+    pub(crate) check_space: &'a mut dyn FnMut(u64) -> Result<(), &'static str>,
     pub(crate) stage: &'a mut Stage,
     pub(crate) bytes: &'a Cell<u64>,
     pub(crate) extent: &'a Cell<u64>,
@@ -314,6 +315,12 @@ impl Write for Output<'_> {
         if self.bytes.get().saturating_add(buf.len() as u64) > 24 * 1024 * 1024 * 1024 {
             self.error.set(Some(OutputError::Limit));
             return Err(io::Error::other("output_limit"));
+        }
+        if let Err(reason) = (self.check_space)(buf.len() as u64) {
+            if reason == "disk_full" {
+                self.error.set(Some(OutputError::NoSpace));
+            }
+            return Err(io::Error::other(reason));
         }
         let position = std::io::Seek::stream_position(self.stage)?;
         #[cfg(not(test))]
@@ -524,9 +531,17 @@ pub(crate) fn run_with_input(
         let mut last = Instant::now();
         stats.status = Status::Running;
         emit(&mut stats, start, publish);
+        let mut space = crate::space_guard::SpaceGuard::default();
         let sfx = xdzip_codec_api::registry::is_sfx_creation(&job.options.name);
         let prefix = if sfx {
             let stub = crate::sfx::load_stub(&control.cancel)?;
+            space.before(
+                stub.len() as u64,
+                || root.available_bytes(),
+                control,
+                &mut stats,
+                publish,
+            )?;
             stage.write_all(&stub).map_err(|_| "output_io")?;
             written.set(stub.len() as u64);
             extent.set(stub.len() as u64);
@@ -540,10 +555,17 @@ pub(crate) fn run_with_input(
         } else {
             codec(format)
         };
+        // Encoder output and progress are synchronous, alternating callbacks.
+        let context = std::cell::RefCell::new((&mut stats, &mut *publish));
         encoder
             .encode(
                 &tree,
                 &mut Output {
+                    check_space: &mut |n| {
+                        let (stats, publish) = &mut *context.borrow_mut();
+                        stats.written_bytes = written.get();
+                        space.before(n, || root.available_bytes(), control, stats, *publish)
+                    },
                     stage: &mut stage,
                     bytes: &written,
                     extent: &extent,
@@ -562,11 +584,12 @@ pub(crate) fn run_with_input(
                 },
                 &control.cancel,
                 &mut |p| {
+                    let (stats, publish) = &mut *context.borrow_mut();
                     stats.current = p.name.into();
                     stats.decoded_bytes = p.input_bytes;
                     stats.written_bytes = written.get();
                     if last.elapsed().as_millis() >= 100 {
-                        emit(&mut stats, start, publish);
+                        emit(stats, start, *publish);
                         last = Instant::now();
                     }
                 },
@@ -936,6 +959,7 @@ fn publish_volumes(
     control: &Control,
     publish: &mut dyn FnMut(Snapshot),
 ) -> Result<(), &'static str> {
+    let mut space = crate::space_guard::SpaceGuard::default();
     let limit = plan.limit;
     let count = archive_bytes.div_ceil(limit);
     if count == 0 || count > 1024 {
@@ -1020,6 +1044,13 @@ fn publish_volumes(
             if let Some(hash) = &mut hash {
                 hash.update(&buffer[..amount]);
             }
+            space.before(
+                amount as u64,
+                || root.available_bytes(),
+                control,
+                stats,
+                publish,
+            )?;
             part.write_all(&buffer[..amount])
                 .map_err(|e| xdzip_io_failure(e).code())?;
             bytes -= amount as u64;

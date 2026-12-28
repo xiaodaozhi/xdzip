@@ -1098,7 +1098,13 @@ fn run_layer(
         let written = std::cell::Cell::new(0);
         let extent = std::cell::Cell::new(0);
         let output_error = std::cell::Cell::new(None);
+        let mut space = crate::space_guard::SpaceGuard::default();
+        let context = std::cell::RefCell::new((&mut *s, &mut *publish));
         let mut out = creation::Output {
+            check_space: &mut |n| {
+                let (stats, publish) = &mut *context.borrow_mut();
+                space.before(n, || authority.available_bytes(), control, stats, *publish)
+            },
             stage: &mut stage,
             bytes: &written,
             extent: &extent,
@@ -1153,9 +1159,10 @@ fn run_layer(
                 &mut out,
                 &control.cancel,
                 &mut |p| {
+                    let (s, publish) = &mut *context.borrow_mut();
                     s.current = p.name.into();
                     s.decoded_bytes = p.input_bytes;
-                    emit(s, start, publish);
+                    emit(s, start, *publish);
                 },
             )
             .map_err(|e| {

@@ -1,6 +1,7 @@
 // apps/desktop/tests/visual_audit.h
 
 #pragma once
+#include "test_fonts.h"
 #include <QAccessible>
 #include <QDir>
 #include <QFile>
@@ -79,7 +80,7 @@ inline void collect(QQuickItem *item, QJsonArray &nodes, const QString &path = "
 }
 inline bool save(QQuickWindow *window, const QString &directory, const QString &name) {
     QTest::qWait(80); // allow layout, font fallback and the software render loop to settle
-    const auto shot = window->grabWindow();
+    const auto shot = test_fonts::capture(window);
     QJsonArray nodes;
     collect(window->contentItem(), nodes);
     QJsonObject data{{"width", window->width()},

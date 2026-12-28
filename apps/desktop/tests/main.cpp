@@ -1,10 +1,10 @@
 #include "../FocusDismissPolicy.h"
 #include "../PasswordAccessibility.h"
-#include "../UiFont.h"
 #include "../UiText.h"
 #include "../WindowHoverPolicy.h"
 #include "settings_storage_test.h"
 #include "test_environment.h"
+#include "test_fonts.h"
 #include <QDir>
 #include <QQmlContext>
 #include <QQmlEngine>
@@ -40,6 +40,9 @@ class Setup : public QObject {
             qFatal("%s", qPrintable(error));
         QQuickStyle::setStyle(QStringLiteral("Basic"));
         Q_INIT_RESOURCE(ui);
+    }
+    Q_INVOKABLE bool screenshotReady(QQuickItem *item) const {
+        return item && test_fonts::inspect(item);
     }
     Q_INVOKABLE QRect windowFrame(QWindow *window) const {
         return window ? window->frameGeometry() : QRect{};
@@ -88,7 +91,8 @@ class Setup : public QObject {
             qFatal("Unable to seed UI fixture language");
         if (!initializeUiText(language))
             qFatal("Unable to load UI language");
-        if (!installUiFont())
+        test_fonts::prepare();
+        if (!test_fonts::install())
             qFatal("Unable to load UI font");
     }
 };

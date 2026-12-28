@@ -520,9 +520,13 @@ static bool isArchiveEditTask(const QString &kind) {
 }
 
 QString BrowserController::explain(const QString &code) {
+    if (code == "space_low" || code == "space_unavailable")
+        return {};
     if (code.isEmpty())
         return {};
     const QHash<QString, QString> taskErrors = {
+        {"file_busy", qtTrId("diagnostic.busy")},
+        {"source_access_denied", qtTrId("diagnostic.access")},
         {"invalid_manifest", qtTrId("hash.invalid")},
         {"retry_expired", qtTrId("retry.expired")},
         {"invalid_search", qtTrId("search.invalid")},
@@ -757,6 +761,7 @@ void BrowserController::openPathWithEncoding(const QString &path, const QString 
     clearContentPreview();
     m_detail.clear();
     m_title = QFileInfo(path).fileName();
+    m_openErrorCode.clear();
     m_sourcePath = path;
     m_back.clear();
     m_forward.clear();
@@ -1667,6 +1672,21 @@ void BrowserController::dismissComparison(const QString &session) {
 
 bool BrowserController::extractComparison(const QString &session) {
     return extractDifferences(session, m_compareSelectors, {});
+}
+
+bool BrowserController::diagnoseVolumes() {
+    if (!runtimeAvailable() || m_ready || m_busy || m_closing || m_openErrorCode.isEmpty() ||
+        m_sourcePath.isEmpty())
+        return false;
+    xdzip::reader::Command command{};
+    command.kind = xdzip::reader::CommandKind::DiagnoseVolumes;
+    command.path = m_sourcePath.toStdString();
+    submit(std::move(command));
+    return true;
+}
+
+bool BrowserController::openSourceFolder() {
+    return !m_sourcePath.isEmpty() && openDirectory(QFileInfo(m_sourcePath).absolutePath());
 }
 
 bool BrowserController::correctName(const QString &session, const QString &leaf) {
@@ -3135,6 +3155,8 @@ BrowserController::RequestKind BrowserController::requestKind(xdzip::reader::Com
         return RequestKind::Hash;
     case CommandKind::Compare:
         return RequestKind::Comparison;
+    case CommandKind::DiagnoseVolumes:
+        return RequestKind::VolumeReport;
     case CommandKind::CorrectName:
         return RequestKind::CorrectName;
     case CommandKind::Inspect:
@@ -3187,7 +3209,7 @@ void BrowserController::submitPrepared(xdzip::reader::Command command, Result re
     // welcome page's previous message intact when the tool closes.
     if (m_result.kind != RequestKind::CheckTarget && m_result.kind != RequestKind::InspectInputs &&
         m_result.kind != RequestKind::Recovery && m_result.kind != RequestKind::Hash &&
-        m_result.kind != RequestKind::Discover)
+        m_result.kind != RequestKind::Discover && m_result.kind != RequestKind::VolumeReport)
         m_message = m_result.isCreationTask()                    ? qtTrId("ui.33495b6653c6")
                     : m_result.kind == RequestKind::ArchiveCheck ? qtTrId("integrity.starting")
                     : m_result.isExtractionTask()                ? qtTrId("ui.8cf09709f8f6")
@@ -3358,6 +3380,12 @@ void BrowserController::attemptSubmission() {
             return;
         }
         restoreQuery();
+        if (m_result.kind == RequestKind::VolumeReport) {
+            m_result = {};
+            emit changed();
+            emit volumeReport({{"failed", true}});
+            return;
+        }
         if (m_result.kind == RequestKind::Discover) {
             m_result = {};
             emit changed();
@@ -3972,6 +4000,15 @@ void BrowserController::finishRequest(const xdzip::reader::Event &event) {
             emit comparisonLoaded(report);
         return;
     }
+    if (m_result.kind == RequestKind::VolumeReport) {
+        auto report = QJsonDocument::fromJson(m_result.analysis).object().toVariantMap();
+        if (!m_result.error.isEmpty())
+            report.insert("failed", true);
+        m_result = {};
+        emit changed();
+        emit volumeReport(report);
+        return;
+    }
     if (m_result.kind == RequestKind::CorrectName) {
         const auto error = m_result.error;
         const auto leaf =
@@ -4269,6 +4306,8 @@ void BrowserController::finishRequest(const xdzip::reader::Event &event) {
             return;
         }
         if (!m_result.error.isEmpty()) {
+            if (m_result.kind == RequestKind::Open && m_result.error != "cancelled")
+                m_openErrorCode = m_result.error;
             const bool suggestRecovery = m_result.kind == RequestKind::Open &&
                                          m_result.error == "damaged_zip" && !m_restoreAfterUpdate;
             const auto path = m_sourcePath;
@@ -4504,7 +4543,8 @@ void BrowserController::receive(const xdzip::reader::Event &event) {
                                     static_cast<qsizetype>(event.content.size()));
         m_result.report = QJsonDocument::fromJson(bytes).object().toVariantMap();
         m_hasPayload = !m_result.report.isEmpty();
-    } else if (event.kind == EventKind::Analysis && (m_result.kind == RequestKind::Analysis ||
+    } else if (event.kind == EventKind::Analysis && (m_result.kind == RequestKind::VolumeReport ||
+                                                     m_result.kind == RequestKind::Analysis ||
                                                      m_result.kind == RequestKind::CorrectName)) {
         m_result.analysis = QByteArray(reinterpret_cast<const char *>(event.content.data()),
                                        static_cast<qsizetype>(event.content.size()));

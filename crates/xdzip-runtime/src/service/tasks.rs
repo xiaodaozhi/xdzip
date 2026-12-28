@@ -120,7 +120,7 @@ impl Shared {
         state.tasks.next_id = id;
         state.tasks.retained.insert(id, bytes);
         state.tasks.requests.insert(id, request);
-        let control = Arc::new(Control::default());
+        let control = Arc::new(Control::interactive(state.interactive_space));
         let snapshot = job.initial(id);
         state.tasks.controls.insert(id, Arc::clone(&control));
         state.tasks.latest.insert(id, snapshot.clone());
@@ -189,12 +189,13 @@ impl Shared {
         // Arc-backed records are shared by latest/pending snapshots; chunks do
         // not append events or history. No secret ever enters a snapshot.
         let id = snapshot.id;
-        let park = state
-            .tasks
-            .latest
-            .get(&id)
-            .is_some_and(|s| s.status == Status::Pausing)
-            && snapshot.can_pause();
+        let park = snapshot.status == Status::Paused
+            || state
+                .tasks
+                .latest
+                .get(&id)
+                .is_some_and(|s| s.status == Status::Pausing)
+                && snapshot.can_pause();
         if park {
             snapshot.status = Status::Paused;
         }
@@ -236,12 +237,15 @@ pub(super) fn worker(shared: Arc<Shared>) {
         let mut fallback = job.initial(id);
         if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             let mut last_progress = std::time::Instant::now();
+            let mut unknown_space = false;
             job.run(id, &control, &mut |s| {
                 if matches!(
                     s.status,
                     Status::Running | Status::Committing | Status::Verifying
                 ) {
-                    if last_progress.elapsed() < std::time::Duration::from_millis(100) {
+                    let changed = unknown_space != (s.error == "space_unavailable");
+                    unknown_space = s.error == "space_unavailable";
+                    if !changed && last_progress.elapsed() < std::time::Duration::from_millis(100) {
                         return;
                     }
                     last_progress = std::time::Instant::now();
@@ -298,6 +302,9 @@ impl Client {
             (false, Status::Pausing | Status::Paused) => Status::Running,
             _ => return Err(Rejection::Invalid),
         };
+        if !paused && current.error == "space_low" {
+            current.error.clear();
+        }
         let update = current.clone();
         state.tasks.pending.insert(id, update);
         self.0.changed.notify_all();
@@ -380,7 +387,13 @@ mod tests {
     }
     #[test]
     fn pause_keeps_committed_files_and_wakes_for_resume_cancel_and_shutdown() {
-        for action in ["resume", "cancel", "shutdown"] {
+        for action in [
+            "resume",
+            "cancel",
+            "shutdown",
+            "space-resume",
+            "space-cancel",
+        ] {
             let target =
                 std::env::temp_dir().join(format!("xdzip-park-{action}-{}", std::process::id()));
             std::fs::create_dir(&target).unwrap();
@@ -409,6 +422,10 @@ mod tests {
             let job = archive
                 .extraction_job(options, &Cancellation::default())
                 .unwrap();
+            let low = action.starts_with("space-");
+            if low {
+                client.enable_space_prompts();
+            }
             let id = shared.enqueue_task(1, Job::Extract(job)).unwrap();
             assert!(client.set_task_paused(id, true).is_err());
             let (_, job, control) = shared.lock().tasks.jobs.pop_front().unwrap();
@@ -416,9 +433,14 @@ mod tests {
             let requester = client.clone();
             let handle = thread::spawn(move || {
                 let mut requested = false;
+                if low {
+                    // The first file fits exactly. The empty file needs no data write.
+                    crate::space_guard::TEST_FREE
+                        .with(|v| v.borrow_mut().extend([Some(1900), Some(0), Some(u64::MAX)]));
+                }
                 job.run(id, &control, &mut |s| {
                     // Force the request between two checkpoints, independent of disk speed.
-                    if !requested && s.committed_files == 1 && s.can_pause() {
+                    if !low && !requested && s.committed_files == 1 && s.can_pause() {
                         worker.publish_task(s.clone());
                         requester.set_task_paused(id, true).unwrap();
                         requested = true;
@@ -435,18 +457,22 @@ mod tests {
             let checkpoint = state.tasks.latest[&id].clone();
             drop(state);
             assert!(!timeout.timed_out(), "{checkpoint:?}");
-            assert_eq!(checkpoint.committed_files, 1);
+            let saved = if low { 2 } else { 1 };
+            assert_eq!(checkpoint.committed_files, saved);
+            if low {
+                assert_eq!(checkpoint.error, "space_low");
+            }
             assert!(client.set_task_paused(id, true).is_err());
             match action {
-                "resume" => client.set_task_paused(id, false).unwrap(),
-                "cancel" => client.cancel_task(id).unwrap(),
+                "resume" | "space-resume" => client.set_task_paused(id, false).unwrap(),
+                "cancel" | "space-cancel" => client.cancel_task(id).unwrap(),
                 _ => {
                     client.shutdown();
                 }
             }
             handle.join().unwrap();
             let result = shared.lock().tasks.latest[&id].clone();
-            let resumed = action == "resume";
+            let resumed = action.ends_with("resume");
             assert_eq!(
                 result.status,
                 if resumed {
@@ -455,13 +481,13 @@ mod tests {
                     Status::Cancelled
                 }
             );
-            assert_eq!(result.committed_files, if resumed { 3 } else { 1 });
+            assert_eq!(result.committed_files, if resumed { 3 } else { saved });
             assert!(target.join("照片/说明.txt").is_file());
             assert_eq!(target.join("data.bin").exists(), resumed);
             assert!(!result.cleanup_warning);
             assert_eq!(
                 std::fs::read_dir(&target).unwrap().count(),
-                if resumed { 3 } else { 1 }
+                if resumed { 3 } else { saved as usize }
             );
             assert!(client.set_task_paused(id, false).is_err());
             std::fs::remove_dir_all(target).unwrap();

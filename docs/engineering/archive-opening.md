@@ -73,3 +73,7 @@ Read-only [Brotli/TAR.BR](brotli-streams.md) admission validates headerless cand
 Open any member of a complete numbered ZIP or 7z set (starting at .001) or a supported PKZIP set (.z01 through .zip). In More, choose “Join or re-split volumes”. XDZip checks all entries, normalizes PKZIP offsets and preserves the compressed data and encryption. For RAR or CAB use format conversion when available.
 
 For a recognized local archive, confirm the proposed extension to rename and reopen without replacing an existing file. Split sets, nested files and ambiguous formats are excluded. Choose Types and risks from Space analysis or a file’s context menu. This read-only check compares names with up to 512 header bytes. A report tries up to 64 files within a 16 MiB source budget and shows up to 128 entries, warnings first. Encrypted or unreadable content stays unchecked. A signature neither verifies integrity nor establishes safety.
+
+## Diagnostics and recovery
+
+After a failed open, check the volume list. Only proven gaps are marked missing. The last volume may be unknown. Rescanning opens the original selection again without renaming files. Copied diagnostics contain a code and guidance, with no filenames, paths or passwords. When output and staging space runs low, supported desktop streams pause before writing. Free space and recheck to continue. If space is unknown, writing can still fail. A phase that cannot pause stops safely on insufficient space. Retry only unfinished extraction items when offered.

@@ -59,6 +59,7 @@ Item {
             request("empty",false);
             compare(passwordWindow.fieldItem.echoMode,TextInput.Password);
             verify(findChild(passwordWindow,"passwordSubmit").enabled);
+            verify(TestFixture.screenshotReady(passwordWindow.contentItem));
             grabImage(passwordWindow.contentItem).save("password-request.png");
             mouseClick(findChild(passwordWindow,"passwordSubmit"));
             compare(testController.submittedCount,1);
@@ -71,6 +72,7 @@ Item {
             compare(passwordWindow.fieldItem.text,"");
             verify(passwordWindow.visible,"Only the next snapshot dismisses an accepted request");
             verify(waitForRendering(passwordWindow.contentItem));
+            verify(TestFixture.screenshotReady(passwordWindow.contentItem));
             grabImage(passwordWindow.contentItem).save("password-pending.png");
             testController.passwordPrompt = {};
             tryCompare(passwordWindow,"visible",false);
@@ -162,6 +164,7 @@ Item {
             const footer = passwordWindow.footerItem;
             verify(footer.y >= 0);
             verify(Math.abs(footer.y + footer.height - client.height) <= 1);
+            verify(TestFixture.screenshotReady(passwordWindow.contentItem));
             grabImage(passwordWindow.contentItem).save("password-small-screen.png");
         }
         function test_z_geometry_data() {
@@ -216,6 +219,7 @@ Item {
                 compare(button.background.radius,5);
             }
             console.info("PASSWORD_GEOMETRY " + JSON.stringify({dark:data.dark,english:data.english,scale:data.scale,dpr:Screen.devicePixelRatio,width:client.width,height:client.height,footerHeight:footer.height}));
+            verify(TestFixture.screenshotReady(passwordWindow.contentItem));
             grabImage(passwordWindow.contentItem).save("password-"+data.tag+".png");
         }
     }

@@ -217,6 +217,14 @@ Item {
                 tryVerify(() => pause.enabled && pause.primary);
                 mouseClick(pause);
                 compare(pauseSpy.signalArguments[1][0], false);
+                task.resultTask = {errorCode: "space_low"};
+                compare(pause.text, qsTrId("diagnostic.recheck"));
+                verify(waitForRendering(task.contentItem));
+                verify(TestFixture.screenshotReady(task.contentItem));
+                grabImage(task.contentItem).save("task-low-space-" + data.tag + ".png");
+                mouseClick(pause);
+                compare(pauseSpy.signalArguments[2][0], false);
+                task.resultTask = {};
                 for (const phase of ["waiting", "waiting_password", "committing", "cleaning", "verifying", "failed"]) {
                     task.taskStatus = phase;
                     verify(!pause.visible);
@@ -357,6 +365,7 @@ Item {
             compare(first.iconItem.width, second.iconItem.width);
             verify(first.labelItem.height >= first.labelItem.contentHeight);
             verify(second.labelItem.height >= second.labelItem.contentHeight);
+            verify(TestFixture.screenshotReady(task.contentItem));
             grabImage(task.contentItem).save("task-window-" + data.tag + ".png");
         }
         function test_large_type_actions_remain_reachable() {
@@ -371,6 +380,7 @@ Item {
             const client = findChild(task, "operationClientArea");
             const point = button.mapToItem(client, button.width / 2, button.height / 2);
             verify(point.y > 0 && point.y < client.height);
+            verify(TestFixture.screenshotReady(task.contentItem));
             grabImage(task.contentItem).save("task-window-large-type-bottom.png");
             mouseClick(button);
             compare(cancelSpy.count, 1);
@@ -477,6 +487,7 @@ Item {
                 compare(center.x, bar.width / 2);
                 compare(center.y, bar.height / 2);
 
+                verify(TestFixture.screenshotReady(taskCapture));
                 const image = grabImage(taskCapture);
                 if (data.scale === 1 && data.language === "zh-CN")
                     image.save("task-progress-" + data.tag + "-50.png");

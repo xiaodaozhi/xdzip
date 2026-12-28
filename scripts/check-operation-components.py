@@ -102,6 +102,22 @@ for path in (ROOT/'apps/desktop/ui').glob('*.qml'):
     if path.name != 'IntentCheckBox.qml' and re.search(
             r'\bCheckBox\s*\{', path.read_text(encoding="utf-8")):
         failures.append(f'{path.name}: checkbox must use IntentCheckBox')
+# A valid screenshot must include the text checks, even in a new test suite.
+tests = ROOT / 'apps/desktop/tests'
+for path in tests.glob('tst_*.qml'):
+    lines = path.read_text(encoding='utf-8').splitlines()
+    for index, line in enumerate(lines):
+        if re.search(r'\.(?:save|saveToFile)\(', line) and not any(
+                'verify(TestFixture.screenshotReady(' in check for check in lines[max(0, index-3):index]):
+            failures.append(f'{path.name}:{index+1}: verify screenshot glyphs before saving')
+for path in [*tests.glob('*.cpp'), *tests.glob('*.h')]:
+    if path.name == 'test_fonts.h':
+        continue
+    source = path.read_text(encoding='utf-8')
+    if re.search(r'->grabWindow\(\s*\)', source):
+        failures.append(f'{path.name}: use test_fonts::capture for window screenshots')
+    if re.search(r'\binstallUiFont\(', source):
+        failures.append(f'{path.name}: use test_fonts::prepare and test_fonts::install')
 for failure in failures:
     print(failure)
 print(f'Shared operation roles: {len(windows)} windows inspected, {len(failures)} failures')

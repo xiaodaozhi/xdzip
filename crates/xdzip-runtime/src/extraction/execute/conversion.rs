@@ -181,6 +181,7 @@ pub(crate) fn prepare(
                 data.seek(SeekFrom::Start(position))
                     .map_err(|_| "output_io")?;
                 let mut meter = Meter {
+                    space: None,
                     writer: &mut data,
                     stats,
                     control,

@@ -5,6 +5,7 @@ use xdzip_codec_api::Cancellation;
 
 /// Independent task control. Cancellation never waits for filesystem work.
 pub struct Control {
+    pub(crate) interactive_space: bool,
     pub(crate) cancel: Cancellation,
     gate: AtomicU8,
     answer: Mutex<Answer>,
@@ -20,6 +21,7 @@ struct Answer {
 impl Default for Control {
     fn default() -> Self {
         Self {
+            interactive_space: false,
             cancel: Cancellation::default(),
             gate: AtomicU8::new(0),
             answer: Mutex::new(Answer::default()),
@@ -28,6 +30,13 @@ impl Default for Control {
     }
 }
 impl Control {
+    pub(crate) fn interactive(interactive_space: bool) -> Self {
+        Self {
+            interactive_space,
+            ..Self::default()
+        }
+    }
+
     /// Request cancellation. False means the task outcome is already fixed.
     pub fn cancel(&self) -> bool {
         loop {

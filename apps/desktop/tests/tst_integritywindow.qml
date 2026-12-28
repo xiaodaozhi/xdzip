@@ -58,6 +58,7 @@ Item {
             task.resultTask = ({kind: "check", format: "ZIP"});
             compare(note.text, qsTrId("integrity.readOnlyNote"));
             waitForRendering(task.contentItem);
+            verify(TestFixture.screenshotReady(taskCapture));
             grabImage(taskCapture).save("integrity-progress.png");
         }
         function test_unknown_total_is_indeterminate() {
@@ -130,6 +131,7 @@ Item {
             const top = cancel.mapToItem(client, 0, 0);
             verify(top.y >= 0 && top.y + cancel.height <= client.height);
             verify(cancel.width >= cancel.contentItem.implicitWidth);
+            verify(TestFixture.screenshotReady(task.contentItem));
             grabImage(task.contentItem).save("integrity-progress-large-dark.png");
         }
         function test_real_check_password_and_failure() {

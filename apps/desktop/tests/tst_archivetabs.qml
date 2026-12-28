@@ -157,6 +157,7 @@ Item {
             if (!data.glass) {
                 const controls = findChild(bar, "windowCaptionControls");
                 let saved = false;
+                verify(TestFixture.screenshotReady(controls));
                 verify(controls.grabToImage(result => { saved = result.saveToFile("restore-caption-" + data.tag + ".png"); }));
                 tryVerify(() => saved);
             }
@@ -352,6 +353,7 @@ Item {
             const selected=strip.itemAtIndex(2);
             tryVerify(()=>selected.mapToItem(strip,0,0).x>=-.5 && selected.mapToItem(strip,selected.width,0).x<=strip.width+.5);
             waitForRendering(bar,100);
+            verify(TestFixture.screenshotReady(bar));
             grabImage(bar).save("archive-tabs-"+data.tag+".png");
         }
     }

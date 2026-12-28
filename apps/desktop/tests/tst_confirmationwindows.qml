@@ -167,6 +167,7 @@ Item {
                 compare(button.enabled,data.kind !== "stopping");
             }
             console.info("CONFIRMATION_GEOMETRY " + JSON.stringify({kind:data.kind,dark:data.dark,english:data.english,fontScale:data.scale,dpr:Screen.devicePixelRatio,width:client.width,height:client.height,footerHeight:footer.height,titleSize:window.headingItem.font.pixelSize,bodySize:window.messageItem.font.pixelSize}));
+            verify(TestFixture.screenshotReady(window.contentItem));
             grabImage(window.contentItem).save("confirmation-"+data.tag+".png");
         }
         function test_save_path_and_warning() {
@@ -197,6 +198,7 @@ Item {
             compare(client.height,210);
             verify(quit.bodyItem.contentHeight > quit.bodyItem.height);
             verify(quit.footerItem.y >= 0);
+            verify(TestFixture.screenshotReady(quit.contentItem));
             grabImage(quit.contentItem).save("small-screen.png");
             verify(Math.abs(quit.footerItem.y+quit.footerItem.height-client.height)<=1);
             const compact = quit.height;

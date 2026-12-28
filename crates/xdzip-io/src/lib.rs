@@ -125,6 +125,8 @@ pub enum OutputError {
     Io,
     /// The account cannot open or create output in the selected destination.
     AccessDenied,
+    /// A conflicting open handle or lock prevented the requested operation.
+    Busy,
     /// The selected destination does not exist or its redirection is broken.
     TargetMissing,
     /// The selected destination is neither an ordinary directory nor an admitted alias.
@@ -154,6 +156,7 @@ impl OutputError {
         match self {
             Self::Io => "output_io",
             Self::AccessDenied => "destination_access_denied",
+            Self::Busy => "file_busy",
             Self::TargetMissing => "destination_missing",
             Self::TargetType => "destination_type",
             Self::Cleanup => "cleanup_error",
@@ -185,9 +188,24 @@ pub(crate) fn leaf_failure(error: std::io::Error, leaf: &str) -> OutputError {
     failure(error)
 }
 impl std::error::Error for OutputError {}
+/// Only report contention if the OS identified an incompatible open or lock.
+pub fn file_busy(error: &std::io::Error) -> bool {
+    #[cfg(windows)]
+    if matches!(error.raw_os_error(), Some(32 | 33)) {
+        return true;
+    }
+    matches!(
+        error.kind(),
+        std::io::ErrorKind::ResourceBusy | std::io::ErrorKind::ExecutableFileBusy
+    )
+}
 pub(crate) fn failure(error: std::io::Error) -> OutputError {
+    if file_busy(&error) {
+        return OutputError::Busy;
+    }
     match error.kind() {
         std::io::ErrorKind::AlreadyExists => OutputError::Conflict,
+        std::io::ErrorKind::PermissionDenied => OutputError::AccessDenied,
         std::io::ErrorKind::StorageFull => OutputError::NoSpace,
         std::io::ErrorKind::Unsupported | std::io::ErrorKind::CrossesDevices => {
             OutputError::Unsupported

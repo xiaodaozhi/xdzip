@@ -169,6 +169,7 @@ class BrowserController : public QObject {
     Q_PROPERTY(bool browserQueryAvailable READ browserQueryAvailable NOTIFY changed)
     Q_PROPERTY(bool queryAvailable READ queryAvailable NOTIFY changed)
     Q_PROPERTY(bool ready READ ready NOTIFY changed)
+    Q_PROPERTY(QString openErrorCode READ openErrorCode NOTIFY changed)
     Q_PROPERTY(QString sourcePath READ sourcePath NOTIFY changed)
     Q_PROPERTY(bool canBack READ canBack NOTIFY changed)
     Q_PROPERTY(bool canForward READ canForward NOTIFY changed)
@@ -213,6 +214,9 @@ class BrowserController : public QObject {
     }
     QString sourceGroup() const {
         return m_sourceGroup;
+    }
+    QString openErrorCode() const {
+        return m_openErrorCode;
     }
     QString sourcePath() const {
         return m_sourcePath;
@@ -587,6 +591,8 @@ class BrowserController : public QObject {
                                       EntryOpenMode mode = UsePreference);
     Q_INVOKABLE void showRoot();
     Q_INVOKABLE void search(const QString &text);
+    Q_INVOKABLE bool diagnoseVolumes();
+    Q_INVOKABLE bool openSourceFolder();
     Q_INVOKABLE void openPath(const QString &path);
     Q_INVOKABLE void changeFilenameEncoding(const QString &encoding);
     bool filenameEncodingSupported() const {
@@ -621,6 +627,7 @@ class BrowserController : public QObject {
   signals:
     void closeExtractedSource(const QString &sourceSession);
     void changed();
+    void volumeReport(const QVariantMap &report);
     void placeChanged();
     void placeRestored(double offset, const QString &search);
     void navigationFailed();
@@ -695,6 +702,7 @@ class BrowserController : public QObject {
         Recovery,
         Comparison,
         Analysis,
+        VolumeReport,
         CorrectName,
         ArchiveCheck,
         EntryExport,
@@ -1008,7 +1016,7 @@ class BrowserController : public QObject {
     bool m_faulted = false;
     QVariantMap m_extractionIntent, m_targetCheck, m_creationTargetCheck;
     QStringList m_extractionSelectors;
-    QString m_extractionDirectory, m_sourcePath;
+    QString m_extractionDirectory, m_sourcePath, m_openErrorCode;
     QString m_filenameEncoding;
     QMap<quint64, QVariantMap> m_tasks;
     QSet<quint64> m_hiddenFinishedTasks;

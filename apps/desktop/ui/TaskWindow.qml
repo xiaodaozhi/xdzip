@@ -58,6 +58,8 @@ OperationWindow {
     onResultIdChanged: retryTarget = ""
     readonly property bool terminal: ["succeeded", "failed", "cancelled"].includes(taskStatus)
     readonly property bool largeType: Theme.fontScale > 1.35
+    readonly property string diagnosticCode: resultTask.errorCode || ""
+    readonly property bool lowSpace: diagnosticCode === "space_low" && taskStatus === "paused"
     readonly property bool paused: taskStatus === "paused" || taskStatus === "pausing"
     readonly property bool inQueue: taskStatus === "queued" && Number(resultTask.position || 0) > 0
     signal moveRequested(int step)
@@ -113,6 +115,14 @@ OperationWindow {
                         heading: root.checking ? qsTrId("ui.c0dbe7153a05") : root.creating ? qsTrId("ui.e31cccd7bba0") : qsTrId("ui.8d7e2c47b34e")
                         value: DiskPaths.toNativeSeparators(root.destination)
                         iconSource: "qrc:/xdzip/assets/folder.png"
+                    }
+                    DiagnosticPanel {
+                        Layout.fillWidth: true
+                        visible: root.lowSpace || root.diagnosticCode === "space_unavailable"
+                            || (root.checking && root.taskStatus === "failed")
+                        code: root.diagnosticCode
+                        canOpen: root.lowSpace && !root.resultTask.openPath && root.destination.length > 0
+                        onOpenRequested: root.openOutputRequested()
                     }
                     Rectangle {
                         objectName: "taskQueueCard"
@@ -369,7 +379,7 @@ OperationWindow {
                     || root.taskStatus === "paused" || root.taskStatus === "pausing"
                 enabled: root.taskStatus !== "pausing"
                 primary: root.taskStatus === "paused"
-                text: primary ? qsTrId("tasks.resume") : qsTrId("tasks.pause")
+                text: root.lowSpace ? qsTrId("diagnostic.recheck") : primary ? qsTrId("tasks.resume") : qsTrId("tasks.pause")
                 onClicked: root.pauseRequested(root.taskStatus === "running")
             }
             OperationFooterButton {

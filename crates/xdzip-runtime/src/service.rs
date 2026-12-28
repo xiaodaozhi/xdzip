@@ -268,6 +268,8 @@ pub enum Command {
     },
     /// Replace the single development-stage session and return its first page.
     Open(String),
+    /// Inventory related volumes without opening an archive session.
+    DiagnoseVolumes(String),
     /// Like Open, but report damaged_zip for a failed ZIP index eligible for a recovery offer.
     OpenWithRecoveryHint(String),
     /// Open a private, single-volume update package using the publisher-bound digest.
@@ -529,6 +531,7 @@ impl Command {
                 target.capacity() + paths.iter().map(|s| s.capacity() + 24).sum::<usize>()
             }
             Self::Compare { path, .. }
+            | Self::DiagnoseVolumes(path)
             | Self::Open(path)
             | Self::OpenWithRecoveryHint(path)
             | Self::CheckTarget { path, .. } => path.len(),
@@ -689,7 +692,8 @@ impl Command {
                     && !cache.contains('\0')
                     && Path::new(cache).is_absolute()
             }
-            Self::Open(path)
+            Self::DiagnoseVolumes(path)
+            | Self::Open(path)
             | Self::OpenWithRecoveryHint(path)
             | Self::OpenWithPassword { path, .. }
             | Self::OpenWithFilenameEncoding { path, .. } => {
@@ -1072,6 +1076,7 @@ struct State {
     bytes: usize,
     shutdown: Option<u64>,
     receiver_alive: bool,
+    interactive_space: bool,
     worker_done: bool,
     shutdown_delivered: bool,
     failed: bool,
@@ -1093,6 +1098,7 @@ impl Default for State {
             bytes: 0,
             shutdown: None,
             receiver_alive: true,
+            interactive_space: false,
             worker_done: false,
             shutdown_delivered: false,
             failed: false,
@@ -1489,6 +1495,11 @@ where
     ))
 }
 impl Client {
+    /// Opt in only when the receiver offers resume and cancellation controls.
+    pub fn enable_space_prompts(&self) {
+        self.0.lock().interactive_space = true;
+    }
+
     /// Check a preview against the entire immutable index, even when the search
     /// hides siblings. No file access or waiting for an in-progress query.
     /// A missing result invalidates the preview. Commit repeats the full checks.
@@ -1878,6 +1889,11 @@ fn execute(
                     .ok_or("stale_session")?
                     .compare(Path::new(&path), exact, text, reverse, control)
                     .map(Payload::Comparison);
+            }
+            Command::DiagnoseVolumes(path) => {
+                return crate::volume_diagnostic::diagnose(std::path::Path::new(&path), control)
+                    .map(Payload::Analysis)
+                    .map_err(fail);
             }
             Command::Inspect { session, entry } => {
                 return archive
@@ -2426,7 +2442,17 @@ fn execute(
                     request_hint.then_some(&mut damaged_zip),
                 )
                 .map_err(|err| {
-                    if damaged_zip {
+                    if matches!(err, xdzip_codec_api::ScanError::Io) {
+                        // Preserve an unknown read failure unless the selected source still
+                        // reports a specific access error. Never infer a lock from a generic I/O error.
+                        match xdzip_io::open_regular_readonly(Path::new(&path)) {
+                            Err(e) if xdzip_io::file_busy(&e) => "file_busy",
+                            Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => {
+                                "source_access_denied"
+                            }
+                            _ => fail(err),
+                        }
+                    } else if damaged_zip {
                         "damaged_zip"
                     } else {
                         fail(err)
