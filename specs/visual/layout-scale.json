@@ -78,6 +78,7 @@
       "fileSelectionGap": 12,
       "discoveryButtonMinimumWidth": 88,
       "discoveryOrderMinimumWidth": 140,
+      "discoveryRowInset": 4,
       "discoveryMatchInset": 3,
       "discoveryMatchRadius": 3,
       "fileRowHeight": 45,
@@ -288,6 +289,7 @@
       "createNoteSize": 12,
       "createInputRowHeight": 38,
       "createFieldHeight": 28,
+      "createPreviewRowGap": 4,
       "conflictClientHeight": 560,
       "resultBatchColumns": 3,
       "resultCollapsedRows": 1

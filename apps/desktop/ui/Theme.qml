@@ -538,6 +538,7 @@ QtObject {
     readonly property real operationCreateNoteSize: 12 * fontScale
     readonly property real operationCreateInputRowHeight: 38
     readonly property real operationCreateFieldHeight: 28
+    readonly property real operationCreatePreviewRowGap: 4
     readonly property real operationConflictClientHeight: 560
     readonly property real operationResultBatchColumns: 3
     readonly property real operationResultCollapsedRows: 1
@@ -740,6 +741,7 @@ QtObject {
     readonly property real mainFileSelectionGap: 12
     readonly property real mainDiscoveryButtonMinimumWidth: 88
     readonly property real mainDiscoveryOrderMinimumWidth: 140
+    readonly property real mainDiscoveryRowInset: 4
     readonly property real mainDiscoveryMatchInset: 3
     readonly property real mainDiscoveryMatchRadius: 3
     readonly property real mainFileRowHeight: 45

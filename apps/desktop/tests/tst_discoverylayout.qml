@@ -108,6 +108,22 @@ Item {
                 verify(row && row.width <= results.width);
                 compare(findChild(row, "discoveryMatch").text, query);
                 compare(findChild(row, "discoverySource").text, host.archive);
+                const next = results.itemAtIndex(1);
+                verify(!!next);
+                compare(next.height, row.height);
+                for (const item of [row, next]) {
+                    const name = findChild(item, "discoveryFileName");
+                    const source = findChild(item, "discoverySource");
+                    const snippet = findChild(item, "discoverySnippet");
+                    compare(name.font.weight, Font.Normal);
+                    verify(name.width > 0 && source.width > 0);
+                    verify(name.mapToItem(item, name.width, 0).x < source.mapToItem(item, 0, 0).x);
+                    verify(Math.abs(name.mapToItem(item, 0, name.height / 2).y
+                                    - source.mapToItem(item, 0, source.height / 2).y) <= 1);
+                    compare(item.height - snippet.mapToItem(item, 0, snippet.height).y,
+                            Ui.Theme.mainDiscoveryRowInset);
+                }
+                compare(next.y - row.y, row.height);
                 const locate = findChild(row, "discoveryLocate");
                 verify(locate.visible && locate.mapToItem(row, locate.width, 0).x <= row.width);
                 verify(TestFixture.screenshotReady(host.contentItem));

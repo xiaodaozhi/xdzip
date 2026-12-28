@@ -309,7 +309,8 @@ Rectangle {
             objectName: "reviewFiles"
             visible: !!root.report.rows
             Layout.fillWidth: true
-            Layout.preferredHeight: Math.max(1,Math.min(count,5)) * root.fieldHeight * 2
+            spacing: Theme.operationCreatePreviewRowGap
+            Layout.preferredHeight: count ? Math.min(contentHeight, 5 * root.fieldHeight + 4 * spacing) : root.fieldHeight
             clip: true
             model: (root.report.rows || []).filter(row => filter.currentIndex === 2 ? !!row.risk : filter.currentIndex === 1 ? !!row.why : !row.why)
             ScrollBar.vertical: ReviewScrollBar { list: files }
@@ -318,18 +319,35 @@ Rectangle {
                 required property var modelData
                 id: row
                 width: ListView.view.width
-                height: root.fieldHeight * 2
+                height: Math.max(root.fieldHeight, implicitHeight)
+                spacing: Theme.mainToolbarGroupGap
+                UiIcon {
+                    source: AssetLibrary.fileIcon(row.modelData.path, !!row.modelData.dir, false)
+                    Layout.preferredWidth: Theme.mainViewIconSize
+                    Layout.preferredHeight: Layout.preferredWidth
+                    Accessible.ignored: true
+                }
                 ColumnLayout {
                     Layout.fillWidth: true
+                    Layout.minimumWidth: 0
                     spacing: 0
-                    PathLabel { text: row.modelData.path }
+                    PathLabel { objectName: "reviewFileName"; text: row.modelData.path }
                     PathLabel {
+                        visible: text.length > 0
                         font.pixelSize: Theme.operationCreateNoteSize
                         color: row.modelData.risk ? Theme.menuDanger : Theme.textSecondary
                         font.family: row.modelData.risk ? Qt.application.font.family : Theme.userDataFontFamily
                         text: [root.separate ? root.options.names[row.modelData.index] : "",
-                            root.reason(row.modelData), row.modelData.dir || row.modelData.why ? "" : root.sizeText(row.modelData.size)].filter(Boolean).join(qsTrId("common.separator"))
+                            root.reason(row.modelData)].filter(Boolean).join(qsTrId("common.separator"))
                     }
+                }
+                PathLabel {
+                    objectName: "reviewFileSize"
+                    Layout.fillWidth: false
+                    visible: !row.modelData.dir && !row.modelData.why
+                    font.pixelSize: Theme.operationCreateNoteSize
+                    color: Theme.textSecondary
+                    text: visible ? root.sizeText(row.modelData.size) : ""
                 }
                 OperationButton {
                     objectName: "reviewFileAction"

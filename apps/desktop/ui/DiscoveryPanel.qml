@@ -385,7 +385,7 @@ ColumnLayout {
                         Layout.minimumHeight: 0
                         clip: true
                         model: root.results
-                        spacing: Theme.mainUnits(4)
+                        spacing: 0
                         ScrollBar.vertical: ScrollBar {}
                         Keys.onReturnPressed: root.visit(root.results[currentIndex], true)
                         Keys.onEnterPressed: root.visit(root.results[currentIndex], true)
@@ -476,7 +476,8 @@ ColumnLayout {
                 ? originPath : originPath.split(/[\\/]/).pop();
             return trail ? source + " / " + trail : source;
         }
-        padding: root.inset
+        horizontalPadding: root.inset
+        verticalPadding: Theme.mainDiscoveryRowInset
         implicitHeight: content.implicitHeight + topPadding + bottomPadding
         hoverEnabled: true
         Accessible.role: Accessible.ListItem
@@ -493,34 +494,47 @@ ColumnLayout {
         }
         contentItem: ColumnLayout {
             id: content
-            spacing: root.gap
+            spacing: Theme.mainDiscoveryRowInset
             RowLayout {
                 Layout.fillWidth: true
+                Layout.minimumHeight: root.formHeight
                 spacing: root.gap
                 UiIcon {
                     source: row.place ? AssetLibrary.fileIcon(row.path, !!row.modelData.directory, false)
                         : "qrc:/xdzip/assets/" + (Theme.dark ? "dark/" : "light/") + "status-warning.png"
-                    Layout.preferredWidth: row.place ? Theme.mainFileIconSize : Theme.mainToolbarIconSize
+                    Layout.preferredWidth: Theme.mainToolbarIconSize
                     Layout.preferredHeight: Layout.preferredWidth
                     Accessible.ignored: true
                 }
-                ColumnLayout {
+                Item {
+                    id: labels
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
-                    spacing: Theme.mainUnits(3)
+                    implicitHeight: Math.max(first.implicitHeight, secondary.implicitHeight)
                     Info {
                         id: first
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: Math.min(implicitWidth, labels.width * 0.55)
                         objectName: "discoveryFileName"
                         color: Theme.text
                         font.family: Theme.userDataFontFamily
                         font.pixelSize: Theme.mainTableSize
-                        font.weight: Font.DemiBold
+                        font.weight: Font.Normal
                         elide: Text.ElideMiddle
                         text: row.place ? row.path.slice(row.slash + 1) : row.path
+                        HoverHandler { id: nameHover }
+                        CommandTooltip {
+                            requested: nameHover.hovered && first.truncated
+                            userData: true
+                            text: first.text
+                        }
                     }
                     Info {
                         id: secondary
                         objectName: "discoverySource"
+                        anchors.verticalCenter: parent.verticalCenter
+                        x: first.width + root.gap
+                        width: Math.max(0, labels.width - x)
                         font.family: row.place ? Theme.userDataFontFamily : Theme.uiFontFamily
                         font.pixelSize: Theme.mainHeaderSize
                         elide: Text.ElideMiddle
@@ -559,7 +573,7 @@ ColumnLayout {
                 objectName: "discoverySnippet"
                 visible: !!row.hit
                 Layout.fillWidth: true
-                implicitHeight: snippet.implicitHeight + 2 * Theme.mainFileActionGap
+                implicitHeight: snippet.implicitHeight + 2 * Theme.mainDiscoveryRowInset
                 color: row.current ? Theme.surface : Theme.operationCard
                 radius: Theme.operationControlRadius
                 RowLayout {
