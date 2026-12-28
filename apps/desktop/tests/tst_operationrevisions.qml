@@ -347,6 +347,55 @@ Item {
                 verify(setLanguage(originalLanguage));
             }
         }
+        function test_text_preview_uses_editor_font_data() {
+            return [1, 1.25, 1.5].map(scale => ({tag: String(scale), scale}));
+        }
+
+        function test_text_preview_uses_editor_font(data) {
+            const detail = inspector.detail;
+            const preview = inspector.preview;
+            const count = inspector.selectionCount;
+            const scale = Ui.Theme.fontScale;
+            try {
+                Ui.Theme.fontScale = data.scale;
+                inspector.detail = Object.assign({}, detail, {previewSupported: true});
+                inspector.selectionCount = 1;
+                const text = findChild(inspector, "contentPreviewText");
+                const mixed = "iiWW 0123 <b>中文</b>，".repeat(9);
+                inspector.preview = {state: "text", text: mixed};
+                tryVerify(() => text.visible && text.lineCount > 1);
+                compare(text.font.family, "Xdzip Editor Mono");
+                compare(text.font.pixelSize, Math.round(Ui.Theme.mainPropertySize));
+                const narrow = text.positionToRectangle(1).x - text.positionToRectangle(0).x;
+                const wide = text.positionToRectangle(3).x - text.positionToRectangle(2).x;
+                verify(narrow > 0 && Math.abs(narrow - wide) <= 0.5);
+                verify(text.readOnly);
+                text.selectAll();
+                compare(text.selectedText, mixed);
+
+                const columns = Math.floor(text.width / narrow);
+                const prefix = "aa ".repeat(Math.floor(columns / 6));
+                const word = "W".repeat(Math.floor(columns * 0.75));
+                inspector.preview = {state: "text", text: prefix + word};
+                tryCompare(text, "lineCount", 2);
+                const firstLine = text.positionToRectangle(0).y;
+                compare(text.positionToRectangle(prefix.length).y, firstLine);
+                verify(text.positionToRectangle(prefix.length + word.length - 1).y > firstLine);
+
+                inspector.preview = {state: "loading"};
+                compare(text.text, "");
+                inspector.preview = {state: "text", text: "é|第二个文件|ASCII"};
+                compare(text.font.family, "Xdzip Editor Mono");
+                text.selectAll();
+                compare(text.selectedText, inspector.preview.text);
+            } finally {
+                inspector.detail = detail;
+                inspector.preview = preview;
+                inspector.selectionCount = count;
+                Ui.Theme.fontScale = scale;
+            }
+        }
+
         function test_inspector_single_line_summary_height_data() {
             const rows = [];
             for (const language of ["zh-CN", "en-US"])

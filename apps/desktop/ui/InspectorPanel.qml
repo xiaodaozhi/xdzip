@@ -227,12 +227,12 @@ Rectangle {
                                 textFormat: TextEdit.PlainText
                                 readOnly: true
                                 selectByMouse: true
-                                wrapMode: TextEdit.Wrap
+                                wrapMode: TextEdit.WrapAnywhere
                                 color: Theme.text
                                 selectionColor: Theme.accent
                                 selectedTextColor: Theme.accentText
-                                font.family: Theme.userDataFontFamily
-                                font.pixelSize: Theme.mainPropertySize
+                                font: UiFonts.editorTextFont(Theme.mainPropertySize)
+                                Component.onCompleted: UiFonts.prepareReviewText(textDocument)
                                 padding: 0
                                 background: null
                                 Accessible.name: qsTrId("preview.action")
