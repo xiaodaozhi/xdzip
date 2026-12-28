@@ -205,6 +205,8 @@ class EntryViewDocument : public QObject {
     Q_INVOKABLE QPoint cursorLocation(QQuickTextDocument *document, int position) const;
     Q_INVOKABLE void attachWindow(QQuickWindow *window);
     Q_INVOKABLE void prepareInitialText(QQuickTextDocument *target, QQuickItem *editor);
+    Q_INVOKABLE bool canRecycleEditor() const;
+    Q_INVOKABLE void resetTextEditor();
     Q_INVOKABLE bool reflowText(qreal width);
     Q_INVOKABLE void editorClosed();
     Q_INVOKABLE void closeDecision(bool accepted);
@@ -267,6 +269,7 @@ class EntryViewDocument : public QObject {
     void presentPendingWindow();
     QList<QTextCursor> m_codeBlocks;
     QPointer<QTextDocument> m_ownedText;
+    QPointer<QTextDocument> m_originalEditorText;
     QPointer<QQuickTextDocument> m_initialTarget;
     QPointer<QQuickItem> m_initialEditor;
     std::shared_ptr<std::atomic_bool> m_current = std::make_shared<std::atomic_bool>(true);

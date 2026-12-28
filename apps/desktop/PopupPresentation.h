@@ -13,6 +13,11 @@ class PopupPresentation : public QObject {
     using QObject::QObject;
 
     Q_INVOKABLE static void polish(QQuickItem *item);
-    Q_INVOKABLE static void prepareHidden(QQuickWindow *window);
+    Q_INVOKABLE static bool supportsEditorRenderingReuse();
+    Q_INVOKABLE static bool idleForEditorPreparation();
+    Q_INVOKABLE void prepareHidden(QQuickWindow *window);
     Q_INVOKABLE static void present(QQuickWindow *window, bool activate);
+
+  signals:
+    void hiddenPrepared(QQuickWindow *window, bool rendered);
 };

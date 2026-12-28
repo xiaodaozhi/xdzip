@@ -575,9 +575,12 @@ Item {
                 document.editorClosed();
                 return;
             }
-            let viewer = !document.imageView && !document.hexOnly ? root.standbyEditor : null;
+            const text = !document.imageView && !document.hexOnly;
+            let viewer = text && root.standbyEditor && root.standbyEditor.standby &&
+                !root.standbyEditor.preparingGraphics ? root.standbyEditor : null;
             if (viewer) {
-                root.standbyEditor = null;
+                if (!root.keepEditorGraphics)
+                    root.standbyEditor = null;
                 viewer.document = document;
                 viewer.standby = false;
             } else {
@@ -586,6 +589,12 @@ Item {
             if (!viewer) {
                 document.editorClosed();
                 return;
+            }
+            if (text && root.keepEditorGraphics && root.canKeepStandbyEditor &&
+                (!root.standbyEditor || root.standbyEditor === viewer)) {
+                if (!root.editorPlaceholder)
+                    root.editorPlaceholder = reader.createEditorPlaceholder(root);
+                root.standbyEditor = viewer;
             }
             document.attachWindow(viewer);
         }
@@ -689,22 +698,34 @@ Item {
             }
         }
     }
-    Component { id: entryViewer; EntryViewerWindow {} }
+    Component {
+        id: entryViewer
+        EntryViewerWindow {
+            id: viewer
+            reusablePlaceholder: root.keepEditorGraphics && root.canKeepStandbyEditor &&
+                root.standbyEditor === viewer ? root.editorPlaceholder : null
+        }
+    }
     property EntryViewerWindow standbyEditor: null
     property EntryViewDocument editorPlaceholder: null
     property bool incubatingEditor: false
-    readonly property bool canKeepStandbyEditor: visible && !paneOnly && !sessionClosed && reader.ready
+    readonly property bool keepEditorGraphics: PopupPresentation.supportsEditorRenderingReuse()
+    readonly property bool canKeepStandbyEditor: visible && windowHost.visible &&
+        visibility !== Window.Minimized && !paneOnly && !sessionClosed && reader.ready
     readonly property bool canPrepareStandbyEditor: canKeepStandbyEditor && windowHost.active &&
         !reader.busy && !reader.browsingBusy && !reader.taskStarting && !archiveTransferActive &&
         !entryMenu.visible && !directoryMenu.visible
-    onCanKeepStandbyEditorChanged: if (!canKeepStandbyEditor && standbyEditor) {
+    onCanKeepStandbyEditorChanged: if (!canKeepStandbyEditor && standbyEditor && standbyEditor.standby) {
         standbyEditor.destroy();
         standbyEditor = null;
     }
     Timer {
         interval: 350
+        repeat: true
         running: root.canPrepareStandbyEditor && !root.standbyEditor && !root.incubatingEditor
         onTriggered: {
+            if (!PopupPresentation.idleForEditorPreparation())
+                return;
             if (!root.editorPlaceholder)
                 root.editorPlaceholder = reader.createEditorPlaceholder(root);
             root.incubatingEditor = true;
@@ -731,11 +752,26 @@ Item {
         }
     }
     Timer {
-        interval: 1
-        running: root.canPrepareStandbyEditor && !!root.standbyEditor && !root.standbyEditor.nativePrepared
+        interval: 50
+        repeat: true
+        running: root.canPrepareStandbyEditor && !!root.standbyEditor && root.standbyEditor.standby &&
+            !root.standbyEditor.preparingGraphics && !root.standbyEditor.nativePrepared
         onTriggered: {
+            if (!PopupPresentation.idleForEditorPreparation())
+                return;
+            root.standbyEditor.preparingGraphics = true;
             PopupPresentation.prepareHidden(root.standbyEditor);
-            root.standbyEditor.nativePrepared = true;
+        }
+    }
+    Connections {
+        target: PopupPresentation
+        function onHiddenPrepared(window, rendered) {
+            const viewer = root.standbyEditor;
+            if (window === viewer && viewer) {
+                viewer.graphicsPrepared = rendered;
+                viewer.nativePrepared = true;
+                viewer.preparingGraphics = false;
+            }
         }
     }
     UpdateWindow { id: updateWindow; owner: root.windowHost; controller: reader }

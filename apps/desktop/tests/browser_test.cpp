@@ -1511,7 +1511,8 @@ class BrowserTest : public BrowserRequestTests {
         viewer->close();
         QTRY_VERIFY(confirm->isVisible());
         QVERIFY(QMetaObject::invokeMethod(confirm, "finish", Q_ARG(int, 2)));
-        QTRY_VERIFY(closed.isNull());
+        QTRY_VERIFY(closed.isNull() ||
+                    (!closed->isVisible() && closed->objectName() == "entryViewerStandby"));
         QTRY_VERIFY(controller->entryDocuments().isEmpty());
         QTRY_VERIFY(controller->ready() && !controller->busy() &&
                     !controller->archiveMutationPending());
@@ -1575,6 +1576,36 @@ class BrowserTest : public BrowserRequestTests {
         QTRY_VERIFY(reader->ready() && !reader->busy());
         QVERIFY(reader->m_model.rowAt(1));
         QCOMPARE(reader->m_model.rowAt(1)->cells[0], QStringLiteral("notes.txt"));
+        const bool retainedGraphics =
+            QGuiApplication::platformName() == "windows" &&
+            QQuickWindow::graphicsApi() == QSGRendererInterface::Direct3D11;
+#ifdef Q_OS_WIN
+        struct StandbyExposure : QObject {
+            int shows = 0;
+            bool protectedByWindows = true;
+            bool eventFilter(QObject *object, QEvent *event) override {
+                auto *window = qobject_cast<QQuickWindow *>(object);
+                if (!window || event->type() != QEvent::Show ||
+                    window->objectName() != "entryViewerStandby")
+                    return false;
+                ++shows;
+                const auto hwnd = reinterpret_cast<HWND>(window->winId());
+                const auto style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+                DWORD cloaked = 0;
+                protectedByWindows &= window->property("xdzipPreparingGraphics").toBool() &&
+                                      (style & WS_EX_TOOLWINDOW) && (style & WS_EX_NOACTIVATE) &&
+                                      !(style & WS_EX_APPWINDOW) &&
+                                      SUCCEEDED(DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, &cloaked,
+                                                                      sizeof(cloaked))) &&
+                                      (cloaked & DWM_CLOAKED_APP);
+                return false;
+            }
+        } exposure;
+        if (retainedGraphics)
+            qGuiApp->installEventFilter(&exposure);
+#endif
+        QPointer<QQuickWindow> parked;
+        WId previousHandle = 0;
         QSignalSpy fonts(qGuiApp, &QGuiApplication::fontDatabaseChanged);
         for (int attempt = 0; attempt < 2; ++attempt) {
             const bool prepared = firstPrepared || attempt > 0;
@@ -1593,12 +1624,33 @@ class BrowserTest : public BrowserRequestTests {
                     idleTick = now;
                 });
                 idleWatch.start(15);
+                QSignalSpy focusChanges(qGuiApp, &QGuiApplication::focusWindowChanged);
                 QTRY_VERIFY((standby = window->findChild<QQuickWindow *>("entryViewerStandby")) &&
-                            standby->property("nativePrepared").toBool());
-                QVERIFY(!standby->isVisible() && !standby->isExposed());
+                            standby->property("nativePrepared").toBool() && !standby->isVisible() &&
+                            !standby->isExposed());
                 QCOMPARE(QGuiApplication::focusWindow(), window);
                 QVERIFY(reader->entryDocuments().isEmpty());
-                qInfo() << "idle editor longest UI gap (ms)" << idleGap;
+                for (const auto &change : focusChanges)
+                    QVERIFY(change.constFirst().value<QWindow *>() != standby.data());
+                if (parked) {
+                    QCOMPARE(standby, parked);
+                    QCOMPARE(standby->winId(), previousHandle);
+                    QVERIFY(standby->isSceneGraphInitialized());
+                } else if (standby->property("graphicsPrepared").toBool() ||
+                           qEnvironmentVariableIsSet("XDZIP_REQUIRE_EDITOR_PRERENDER")) {
+                    QVERIFY(standby->property("graphicsPrepared").toBool());
+                    QVERIFY(standby->isSceneGraphInitialized());
+#ifdef Q_OS_WIN
+                    QVERIFY(exposure.shows == 1 && exposure.protectedByWindows);
+#endif
+                }
+#ifdef Q_OS_WIN
+                if (retainedGraphics)
+                    QVERIFY(!IsWindowVisible(reinterpret_cast<HWND>(standby->winId())));
+#endif
+                qInfo() << "idle editor wait / longest UI gap (ms)" << idleTime.elapsed()
+                        << std::max(idleGap, idleTime.elapsed() - idleTick)
+                        << "rendered before input" << standby->isSceneGraphInitialized();
             }
             QQuickItem *cell = nullptr;
             QTRY_VERIFY((cell = findVisual(window->contentItem(), "entry-1-0")));
@@ -1624,7 +1676,8 @@ class BrowserTest : public BrowserRequestTests {
             QTimer watch;
             watch.setTimerType(Qt::PreciseTimer);
             connect(&watch, &QTimer::timeout, &watch, [&] {
-                const auto now = elapsed.elapsed();
+                const auto swapped = timing->swapped.load();
+                const auto now = swapped < 0 ? elapsed.elapsed() : swapped;
                 longestGap = std::max(longestGap, now - lastTick);
                 lastTick = now;
             });
@@ -1669,6 +1722,7 @@ class BrowserTest : public BrowserRequestTests {
                 QCOMPARE(viewer, standby);
             auto *editor = findVisual(viewer->contentItem(), "entryTextEditor");
             QVERIFY(editor);
+            QVERIFY(viewer->property("wrapText").toBool());
             QCOMPARE(editor->property("font").value<QFont>().families(), editorFamilies());
             QVERIFY(QTest::qWaitForWindowExposed(viewer));
             QTRY_VERIFY(viewer->opacity() > 0);
@@ -1684,13 +1738,59 @@ class BrowserTest : public BrowserRequestTests {
                     << timing->ready.load();
             qInfo() << "text viewer prepared/dispatch/exposed/sync/swap (ms)" << prepared
                     << dispatch << exposed << timing->sync.load() << timing->swapped.load()
-                    << "longest UI gap (ms)" << std::max(longestGap, elapsed.elapsed() - lastTick)
-                    << "font changes" << fonts.size();
+                    << "longest UI gap (ms)"
+                    << std::max(longestGap, timing->swapped.load() - lastTick) << "font changes"
+                    << fonts.size();
             QCOMPARE(viewer->title(), QStringLiteral("notes.txt"));
             QCOMPARE(document->text(), QStringLiteral("first"));
             QCOMPARE(editor->property("text").toString(), QStringLiteral("first"));
+            QVERIFY(!editor->property("canUndo").toBool());
+            QVERIFY(QMetaObject::invokeMethod(editor, "select", Q_ARG(int, 0), Q_ARG(int, 2)));
+            QVERIFY(viewer->setProperty("wrapText", false));
+            if (retainedGraphics && attempt == 0) {
+                QVERIFY(QMetaObject::invokeMethod(viewer, "openFind", Q_ARG(bool, false)));
+                auto *query = findVisual(viewer->contentItem(), "entryFindQuery");
+                QVERIFY(query && query->setProperty("text", QStringLiteral("first")));
+                QTRY_COMPARE(document->findCount(), 1);
+            }
+            const bool discardDraft =
+                retainedGraphics && attempt > 0 && command.isEmpty() && document->writable();
+            if (discardDraft) {
+                QVERIFY(QMetaObject::invokeMethod(editor, "insert", Q_ARG(int, 0),
+                                                  Q_ARG(QString, QStringLiteral("draft "))));
+                QTRY_VERIFY(document->dirty() && editor->property("canUndo").toBool());
+            }
+            if (retainedGraphics)
+                previousHandle = viewer->winId();
+            QSignalSpy invalidations(viewer, &QQuickWindow::sceneGraphInvalidated);
+            QElapsedTimer closing;
+            closing.start();
             viewer->close();
-            QTRY_VERIFY(!viewer && reader->entryDocuments().isEmpty() && !reader->busy());
+            if (discardDraft) {
+                QQuickWindow *confirmation = nullptr;
+                QTRY_VERIFY(
+                    (confirmation = viewer->findChild<QQuickWindow *>("entrySaveConfirmation")) &&
+                    confirmation->isVisible());
+                QVERIFY(QMetaObject::invokeMethod(confirmation, "finish", Q_ARG(int, 1)));
+            }
+            if (retainedGraphics) {
+                QTRY_VERIFY(viewer && !viewer->isVisible() &&
+                            viewer->objectName() == "entryViewerStandby" &&
+                            reader->entryDocuments().isEmpty() && !reader->busy());
+                QCOMPARE(viewer->winId(), previousHandle);
+                QCOMPARE(invalidations.size(), 0);
+                QVERIFY(viewer->isSceneGraphInitialized());
+                QVERIFY(editor->property("text").toString().isEmpty());
+                QVERIFY(!editor->property("canUndo").toBool());
+                QVERIFY(!viewer->property("findBar").value<QObject *>());
+                QVERIFY(!viewer->property("findVisible").toBool());
+                QCOMPARE(editor->property("selectionStart"), editor->property("selectionEnd"));
+                parked = viewer;
+                if (!discardDraft)
+                    qInfo() << "editor closed to standby observed (ms)" << closing.elapsed();
+            } else {
+                QTRY_VERIFY(!viewer && reader->entryDocuments().isEmpty() && !reader->busy());
+            }
             if (!prepared)
                 QVERIFY(page->setProperty("incubatingEditor", false));
         }
@@ -16067,7 +16167,9 @@ QtObject {
             QPointer<QQuickWindow> viewer = window->findChild<QQuickWindow *>("entryViewerWindow");
             QVERIFY(viewer && viewer->isVisible());
             viewer->close();
-            QTRY_VERIFY(viewer.isNull() && controller->entryDocuments().isEmpty());
+            QTRY_VERIFY((viewer.isNull() ||
+                         (!viewer->isVisible() && viewer->objectName() == "entryViewerStandby")) &&
+                        controller->entryDocuments().isEmpty());
         }
         controller->setProperty("openTextInternally", false);
         bool opened = false;

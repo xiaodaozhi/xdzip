@@ -546,7 +546,8 @@ void DesktopIntegration::hideWindows() {
     m_hiddenWindows.clear();
     // Only product Quick windows are hidden; never manipulate native file dialogs or menus.
     for (auto *window : QGuiApplication::topLevelWindows()) {
-        if (ownedWindow(window, m_window) && window->isVisible() && window != m_window) {
+        if (ownedWindow(window, m_window) && window->isVisible() && window != m_window &&
+            !window->property("xdzipPreparingGraphics").toBool()) {
             m_hiddenWindows.append(window);
             hideForTray(window);
         }
@@ -754,6 +755,7 @@ void DesktopIntegration::rebuildWindows() {
             (m_sessions && !window->property("managedWindow").toBool() &&
              !ownedWindow(window, m_window)) ||
             window->property("retiredWindow").toBool() ||
+            window->property("xdzipPreparingGraphics").toBool() ||
             (!window->isVisible() && window != m_window))
             continue;
         auto *item = m_windowMenu->addAction(window->title().replace('&', "&&"));
@@ -764,7 +766,8 @@ void DesktopIntegration::rebuildWindows() {
         QPointer<QWindow> target(window);
         connect(item, &QAction::triggered, this, [this, target] {
             restore();
-            if (target && !blocked()) {
+            if (target && !blocked() && !target->property("standby").toBool() &&
+                !target->property("xdzipPreparingGraphics").toBool()) {
                 WindowActivation::reveal(target);
             }
         });

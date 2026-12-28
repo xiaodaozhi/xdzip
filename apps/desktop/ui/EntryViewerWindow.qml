@@ -11,6 +11,9 @@ Window {
     required property EntryViewDocument document
     property bool standby: false
     property bool nativePrepared: false
+    property bool preparingGraphics: false
+    property bool graphicsPrepared: false
+    property EntryViewDocument reusablePlaceholder: null
     readonly property font editorFont: UiFonts.editorTextFont(14 * Theme.fontScale)
     readonly property int clientWidth: document.imageView ? Theme.entryViewerImageWidth : Theme.entryViewerTextWidth
     readonly property int clientHeight: document.imageView ? Theme.entryViewerImageHeight : Theme.entryViewerTextHeight
@@ -30,7 +33,8 @@ Window {
     property int matchSelectionStart: -1
     property int matchSelectionEnd: -1
     property string textTool: document.hexOnly ? "hex" : ""
-    property bool syntax: /\.(json|js|jsx|ts|tsx|cpp|c|h|hpp|py|java|rs|qml|yaml|yml|toml|css)$/i.test(document.filename)
+    readonly property bool defaultSyntax: /\.(json|js|jsx|ts|tsx|cpp|c|h|hpp|py|java|rs|qml|yaml|yml|toml|css)$/i.test(document.filename)
+    property bool syntax: defaultSyntax
     property int bytePage: 0
     readonly property bool inspecting: textTool === "hex" || textTool === "diff"
     readonly property bool selectingCodec: textTool === "read" || textTool === "write"
@@ -59,11 +63,11 @@ Window {
         if (tool === "line") {
             jumpField.clear();
             invalidLine = false;
-            Qt.callLater(() => jumpField.forceActiveFocus());
+            Qt.callLater(() => { if (jumpField && textTool === "line") jumpField.forceActiveFocus(); });
         } else if (selectingCodec) {
             if (!encodingField.count) encodingField.model = document.encodings();
             encodingField.currentIndex = tool === "read" ? document.inputFormat : document.outputFormat;
-            Qt.callLater(() => encodingField.forceActiveFocus());
+            Qt.callLater(() => { if (encodingField && selectingCodec) encodingField.forceActiveFocus(); });
         } else if (tool === "diff") {
             review.model = document.compareDraft();
             review.positionViewAtBeginning();
@@ -245,6 +249,9 @@ Window {
             finishClose();
     }
     function finishClose() {
+        if (visible && visibility !== Window.Minimized && reusablePlaceholder &&
+            park(reusablePlaceholder))
+            return;
         // A short read can fall back to an external app before the first show.
         // A window without a native handle does not receive a close event.
         if (!visible) {
@@ -254,6 +261,61 @@ Window {
         }
         closeApproved = true;
         close();
+    }
+    function park(placeholder: EntryViewDocument): bool {
+        const old = document;
+        if (!placeholder || !old.canRecycleEditor() || editor.inputMethodComposing)
+            return false;
+        // Hide before changing the document, title or controls. Calling close()
+        // would destroy the native surface and release its swapchain.
+        hide();
+        findDelay.stop();
+        editor.cancelWidthChange();
+        findVisible = false;
+        dockForMatch = false;
+        if (findBar) {
+            findBar.destroy();
+            findBar = null;
+        }
+        if (confirm) {
+            confirm.destroy();
+            confirm = null;
+        }
+        if (more.menu) {
+            more.menu.close();
+            more.menu.destroy();
+            more.menu = null;
+        }
+        review.model = null;
+        if (hexField)
+            hexField.clear();
+        hexLoader.active = false;
+        toolLoader.active = Qt.binding(() => root.document.hexOnly);
+        textTool = Qt.binding(() => root.document.hexOnly ? "hex" : "");
+        syntax = Qt.binding(() => root.defaultSyntax);
+        standby = true;
+        nativePrepared = true;
+        document = placeholder;
+        old.resetTextEditor();
+        old.editorClosed();
+        closeApproved = false;
+        closeBatch = false;
+        closeAfterSave = false;
+        bytePage = 0;
+        invalidLine = false;
+        hitShown = false;
+        wrapText = true;
+        editor.cursorPosition = 0;
+        editor.deselect();
+        editor.layoutWidth = 0;
+        editor.logicalLineCount = 1;
+        editorFlickable.contentX = 0;
+        editorFlickable.contentY = -editorFlickable.topMargin;
+        matchSelectionStart = -1;
+        matchSelectionEnd = -1;
+        gutter.highlightedNumbers.clear();
+        gutter.scheduleLayout();
+        return true;
     }
     function setFit() {
         layoutMode = 0;
@@ -297,7 +359,7 @@ Window {
             findBar.replacing = replace && document.writable;
         if (!wasVisible)
             queueFind(editor.cursorPosition);
-        Qt.callLater(() => findBar.focusQuery());
+        Qt.callLater(() => { if (findVisible && findBar) findBar.focusQuery(); });
     }
     function closeFind() {
         findVisible = false;
@@ -404,6 +466,11 @@ Window {
         onTriggered: root.document.startFind(editor.textDocument, root.findBar.query, position, root.findColor, root.findBar.regex)
     }
     onClosing: event => {
+        if (standby) {
+            event.accepted = true;
+            destroy();
+            return;
+        }
         event.accepted = closeApproved || document.loading;
         if (event.accepted) {
             destroy();
@@ -1426,6 +1493,11 @@ Window {
                                     } else if (!inputMethodComposing && !root.document.finding && !findDelay.running) {
                                         widthDelay.restart();
                                     }
+                                }
+                                function cancelWidthChange() {
+                                    widthDelay.stop();
+                                    beforeReflow = null;
+                                    editorBody.reflowPreview = null;
                                 }
                                 function reflow() {
                                     if (previewPending || !readyToReflow())

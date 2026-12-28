@@ -1,9 +1,16 @@
 #include "PopupPresentation.h"
 
+#include <QElapsedTimer>
 #include <QEvent>
 #include <QGuiApplication>
+#include <QLoggingCategory>
 #include <QPointer>
+#include <QSGRendererInterface>
 #include <QTimer>
+
+#include <atomic>
+#include <functional>
+#include <utility>
 
 #ifdef Q_OS_WIN
 #include <qt_windows.h>
@@ -12,10 +19,131 @@
 #endif
 
 namespace {
+Q_LOGGING_CATEGORY(editorPreparation, "xdzip.editor.preparation", QtWarningMsg)
+
 void activateWindow(QQuickWindow *window) {
     window->raise();
     window->requestActivate();
 }
+
+#ifdef Q_OS_WIN
+HWND cloakWindow(QQuickWindow *window) {
+    window->create();
+    if (!window->handle())
+        return nullptr;
+    const auto hwnd = reinterpret_cast<HWND>(window->winId());
+    DWORD cloaked = 0;
+    const BOOL hide = TRUE;
+    if (FAILED(DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, &cloaked, sizeof(cloaked))) ||
+        (cloaked & DWM_CLOAKED_APP) ||
+        FAILED(DwmSetWindowAttribute(hwnd, DWMWA_CLOAK, &hide, sizeof(hide))))
+        return nullptr;
+    return hwnd;
+}
+
+void uncloakWindow(QQuickWindow *window, HWND hwnd) {
+    if (window->handle() && reinterpret_cast<HWND>(window->winId()) == hwnd) {
+        const BOOL hide = FALSE;
+        DwmSetWindowAttribute(hwnd, DWMWA_CLOAK, &hide, sizeof(hide));
+    }
+}
+
+// A real expose is required by the Qt Quick threaded renderer. Keep the
+// empty window cloaked and ineligible for activation or shell enumeration
+// throughout that expose. Hide it before restoring its ordinary styles.
+class HiddenRender final : public QObject {
+  public:
+    HiddenRender(QQuickWindow *window, HWND hwnd, std::function<void(bool)> finished)
+        : QObject(window), m_window(window), m_hwnd(hwnd), m_finished(std::move(finished)) {}
+
+    void start() {
+        constexpr LONG_PTR mask = WS_EX_APPWINDOW | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE;
+        SetLastError(0);
+        const auto style = GetWindowLongPtrW(m_hwnd, GWL_EXSTYLE);
+        if (!style && GetLastError()) {
+            finish();
+            return;
+        }
+        SetLastError(0);
+        const auto warmStyle = (style & ~mask) | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE;
+        if (!SetWindowLongPtrW(m_hwnd, GWL_EXSTYLE, warmStyle) && GetLastError()) {
+            finish();
+            return;
+        }
+        m_originalStyle = style & mask;
+        m_styled = true;
+        m_wasEnabled = IsWindowEnabled(m_hwnd);
+        if (m_wasEnabled)
+            EnableWindow(m_hwnd, FALSE);
+        // Qt 6.8's Windows backend uses this property for SW_SHOWNOACTIVATE.
+        // The native WS_EX_NOACTIVATE style is also in effect during the expose.
+        m_showWithoutActivating = m_window->property("_q_showWithoutActivating");
+        m_window->setProperty("_q_showWithoutActivating", true);
+        m_window->setProperty("xdzipPreparingGraphics", true);
+        m_window->setPersistentGraphics(true);
+        m_window->setPersistentSceneGraph(true);
+        connect(
+            m_window, &QQuickWindow::afterFrameEnd, this,
+            [this] {
+                m_frameSubmitted.store(true);
+                qCDebug(editorPreparation) << "blank frame submitted (ms)" << m_clock.elapsed();
+                QMetaObject::invokeMethod(this, [this] { finish(); }, Qt::QueuedConnection);
+            },
+            static_cast<Qt::ConnectionType>(Qt::DirectConnection | Qt::SingleShotConnection));
+        m_clock.start();
+        m_window->show();
+        qCDebug(editorPreparation) << "show for pre-render (ms)" << m_clock.elapsed();
+        // A suspended compositor can prevent the first frame submission.
+        QTimer::singleShot(500, this, [this] { finish(); });
+    }
+
+  private:
+    void finish() {
+        if (!m_finished)
+            return;
+        auto done = std::exchange(m_finished, {});
+        QElapsedTimer elapsed;
+        elapsed.start();
+        if (m_styled) {
+            m_window->hide();
+            if (m_window->handle() && reinterpret_cast<HWND>(m_window->winId()) == m_hwnd) {
+                constexpr LONG_PTR mask = WS_EX_APPWINDOW | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE;
+                const auto style = GetWindowLongPtrW(m_hwnd, GWL_EXSTYLE);
+                SetLastError(0);
+                if (!SetWindowLongPtrW(m_hwnd, GWL_EXSTYLE, (style & ~mask) | m_originalStyle) &&
+                    GetLastError()) {
+                    // Discard the surface if Windows could not restore a normal window.
+                    m_window->destroy();
+                } else {
+                    if (m_wasEnabled)
+                        EnableWindow(m_hwnd, TRUE);
+                    SetWindowPos(m_hwnd, nullptr, 0, 0, 0, 0,
+                                 SWP_FRAMECHANGED | SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE |
+                                     SWP_NOZORDER | SWP_NOOWNERZORDER);
+                }
+            }
+            m_window->setProperty("_q_showWithoutActivating", m_showWithoutActivating);
+            m_window->setProperty("xdzipPreparingGraphics", false);
+        }
+        uncloakWindow(m_window, m_hwnd);
+        qCDebug(editorPreparation) << "hide after pre-render (ms)" << elapsed.elapsed();
+        // The timeout can already be due when the GUI thread wakes from
+        // exposure. Check the render-thread result before reporting failure.
+        done(m_frameSubmitted.load() && m_window->isSceneGraphInitialized());
+        deleteLater();
+    }
+
+    QQuickWindow *m_window;
+    HWND m_hwnd;
+    std::function<void(bool)> m_finished;
+    QVariant m_showWithoutActivating;
+    QElapsedTimer m_clock;
+    LONG_PTR m_originalStyle = 0;
+    bool m_styled = false;
+    bool m_wasEnabled = false;
+    std::atomic_bool m_frameSubmitted = false;
+};
+#endif
 
 class FirstFrame : public QObject {
     Q_OBJECT
@@ -38,19 +166,9 @@ class FirstFrame : public QObject {
 #ifdef Q_OS_WIN
         // Cloak the native frame and shadow during preparation. Keep the
         // window's real opacity so Qt can retain its existing layered style.
-        window->create();
-        if (window->handle()) {
-            const auto nativeWindow = reinterpret_cast<HWND>(window->winId());
-            DWORD cloaked = 0;
-            const BOOL hide = TRUE;
-            if (SUCCEEDED(DwmGetWindowAttribute(nativeWindow, DWMWA_CLOAKED, &cloaked,
-                                                sizeof(cloaked))) &&
-                !(cloaked & DWM_CLOAKED_APP) &&
-                SUCCEEDED(DwmSetWindowAttribute(nativeWindow, DWMWA_CLOAK, &hide, sizeof(hide)))) {
-                m_cloakedWindow = nativeWindow;
-                return;
-            }
-        }
+        m_cloakedWindow = cloakWindow(window);
+        if (m_cloakedWindow)
+            return;
 #endif
         m_window->setOpacity(0);
     }
@@ -85,11 +203,7 @@ class FirstFrame : public QObject {
         m_window->removeEventFilter(this);
 #ifdef Q_OS_WIN
         if (m_cloakedWindow) {
-            if (m_window->handle() &&
-                reinterpret_cast<HWND>(m_window->winId()) == m_cloakedWindow) {
-                const BOOL hide = FALSE;
-                DwmSetWindowAttribute(m_cloakedWindow, DWMWA_CLOAK, &hide, sizeof(hide));
-            }
+            uncloakWindow(m_window, m_cloakedWindow);
         } else
 #endif
         {
@@ -126,17 +240,49 @@ void PopupPresentation::polish(QQuickItem *item) {
         child->ensurePolished();
 }
 
+bool PopupPresentation::supportsEditorRenderingReuse() {
+#ifdef Q_OS_WIN
+    return QGuiApplication::platformName() == QStringLiteral("windows") &&
+           QQuickWindow::graphicsApi() == QSGRendererInterface::Direct3D11;
+#else
+    return false;
+#endif
+}
+
+bool PopupPresentation::idleForEditorPreparation() {
+#ifdef Q_OS_WIN
+    LASTINPUTINFO input{sizeof(LASTINPUTINFO), 0};
+    return !GetLastInputInfo(&input) || DWORD(GetTickCount() - input.dwTime) >= 250;
+#else
+    return true;
+#endif
+}
+
 void PopupPresentation::prepareHidden(QQuickWindow *window) {
     if (!window || window->isVisible())
         return;
+    QElapsedTimer elapsed;
+    elapsed.start();
     polish(window->contentItem());
+    qCDebug(editorPreparation) << "polish before pre-render (ms)" << elapsed.restart();
 #ifdef Q_OS_WIN
-    // Also arm the compositor gate while idle. It has no timeout until show()
-    // and the native window stays hidden throughout preparation.
+    if (supportsEditorRenderingReuse()) {
+        auto *hwnd = cloakWindow(window);
+        qCDebug(editorPreparation) << "prepare native surface (ms)" << elapsed.elapsed();
+        if (hwnd) {
+            const QPointer<PopupPresentation> self(this);
+            (new HiddenRender(window, hwnd, [self, window](bool rendered) {
+                if (self)
+                    emit self->hiddenPrepared(window, rendered);
+            }))->start();
+            return;
+        }
+    }
     if (QGuiApplication::platformName() == QStringLiteral("windows") && window->opacity() > 0 &&
         !pendingFirstFrame(window))
         new FirstFrame(window, false);
 #endif
+    emit hiddenPrepared(window, false);
 }
 
 void PopupPresentation::present(QQuickWindow *window, bool activate) {

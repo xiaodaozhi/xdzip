@@ -714,6 +714,8 @@ void EntryViewDocument::prepareInitialText(QQuickTextDocument *target, QQuickIte
     m_initialTextPending = false;
     m_initialTarget = target;
     m_initialEditor = editor;
+    if (!m_originalEditorText)
+        m_originalEditorText = target->textDocument();
     // A bounded ASCII draft has no font fallback or expensive line shaping.
     // Keep Qt Quick's own document and avoid a second worker trip and handoff.
     if (!m_ownedText && !m_paged && m_text.size() <= 1024 &&
@@ -1964,6 +1966,33 @@ void EntryViewDocument::raise() {
         m_window->show();
     PopupPresentation::present(m_window, true);
 }
+bool EntryViewDocument::canRecycleEditor() const {
+    return m_source.smallText && contentReady() && !m_loading && !m_busy && !m_reflowing &&
+           !m_paged && m_originalEditorText && m_initialTarget && m_initialEditor &&
+           m_initialTarget->textDocument()->characterCount() <= 64 * 1024 + 1;
+}
+
+void EntryViewDocument::resetTextEditor() {
+    if (!canRecycleEditor())
+        return;
+    cancelFind();
+    auto *original = m_originalEditorText.data();
+    auto *previous = m_initialTarget->textDocument();
+    if (previous != original) {
+        original->setDefaultFont(m_initialEditor->property("font").value<QFont>());
+        installEditorDocument(m_initialTarget, m_initialEditor, original);
+        if (previous == m_ownedText)
+            previous->deleteLater();
+        m_ownedText.clear();
+    }
+    m_initialEditor->setFlag(QQuickItem::ItemObservesViewport, false);
+    m_initialEditor->setProperty("text", QString());
+    original->clear();
+    original->setModified(false);
+    m_initialTarget.clear();
+    m_initialEditor.clear();
+}
+
 void EntryViewDocument::editorClosed() {
     m_current->store(false);
     cancelImage();
