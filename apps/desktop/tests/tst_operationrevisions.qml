@@ -327,7 +327,7 @@ Item {
                 verify(waitForRendering(status));
                 const initial = status.mapToItem(card, 0, 0);
                 const spinner = findChild(card, "contentPreviewSpinner");
-                const spinnerWasRunning = spinner && spinner.visible && spinner.running;
+                const spinnerWasRunning = spinner && spinner.visible && spinner.item && spinner.item.running;
                 verify(!cancel.visible);
 
                 inspector.preview = {state: "loading"};
@@ -339,6 +339,7 @@ Item {
                 inspector.preview = {state: "cancelled"};
                 compare(status.text, qsTrId("preview.cancelled"));
                 verify(!spinner.visible && !cancel.visible);
+                compare(spinner.item, null);
             } finally {
                 inspector.detail = detail;
                 inspector.selectionCount = 0;

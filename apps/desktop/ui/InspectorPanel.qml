@@ -167,15 +167,20 @@ Rectangle {
                                     }
                                 }
                             }
-                            BusyIndicator {
+                            Loader {
                                 objectName: "contentPreviewSpinner"
                                 Layout.alignment: Qt.AlignHCenter
+                                Layout.preferredWidth: Theme.contentPreviewSpinnerSize
+                                Layout.preferredHeight: Theme.contentPreviewSpinnerSize
                                 visible: previewBody.showingLoading
-                                // Keep the message in place while the entry menu defers the read.
-                                running: visible && (!panel.previewDeferred || !!panel.preview.state)
-                                implicitWidth: Theme.contentPreviewSpinnerSize
-                                implicitHeight: implicitWidth
-                                Accessible.name: qsTrId("preview.loading")
+                                // Reserve the space while deferred. Unload when done so the
+                                // indicator's fade cannot keep rendering behind the editor.
+                                readonly property bool running: visible && (!panel.previewDeferred || !!panel.preview.state)
+                                active: running
+                                sourceComponent: BusyIndicator {
+                                    running: true
+                                    Accessible.name: qsTrId("preview.loading")
+                                }
                             }
                             Text {
                                 objectName: "contentPreviewStatus"
