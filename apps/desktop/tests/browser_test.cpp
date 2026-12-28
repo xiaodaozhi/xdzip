@@ -3335,6 +3335,10 @@ class BrowserTest : public BrowserRequestTests {
                         auto *action = findVisual(page, "contentPreviewRefresh");
                         QVERIFY(card && action);
                         QVERIFY(QQuickTest::qWaitForPolish(window, 3000));
+                        // Both rows use the same card center. Leave the card first so
+                        // Windows delivers a new pointer entry for each preview.
+                        moveTestPointer(window, QPoint(20, window->height() - 12));
+                        QTRY_COMPARE(action->opacity(), 0.);
                         QVERIFY2(hoverTestItem(window, card), hoverTargetUnavailable);
                         QTRY_COMPARE(action->opacity(), 1.);
                         const auto position = action->mapToItem(card, QPointF());
