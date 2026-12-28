@@ -1,4 +1,5 @@
 #include "BrowserController.h"
+#include "EditorLatency.h"
 #include "NativeDialogPolicy.h"
 #include "PrivateCache.h"
 #include "UiBackground.h"
@@ -20,6 +21,8 @@ bool BrowserController::submitEntryOpen(const QString &session, const QString &e
     // Start short reads before constructing the window. Results are delivered
     // through the event loop, after the viewer has attached its document.
     const bool overlap = view && view->smallText;
+    if (overlap)
+        xdzip::traceEditorStage(u"open.prepare.begin");
     if (view) {
         document = new EntryViewDocument(this, std::move(*view));
         if (!overlap)
@@ -83,8 +86,10 @@ bool BrowserController::submitEntryOpen(const QString &session, const QString &e
         request.externalLabel = trail.join(" / ");
     }
     submitPrepared(std::move(command), std::move(request));
-    if (overlap && document)
+    if (overlap && document) {
+        xdzip::traceEditorStage(u"open.prepare.end");
         emit entryViewOpening(document);
+    }
     return true;
 }
 bool BrowserController::openEntryWithSystem(const QString &session, const QString &entry,
@@ -235,6 +240,8 @@ bool BrowserController::finishEntryOpen(quint64 task, const QString &path, QStri
         document->failLoading(qtTrId("entryView.sourceChanged"));
         return true;
     }
+    if (document->m_source.smallText)
+        xdzip::traceEditorStage(u"archive.delivered");
     document->m_file = document->m_originalFile = path;
     document->m_archivePaths = std::move(paths);
     document->m_archiveIdentities = std::move(identities);

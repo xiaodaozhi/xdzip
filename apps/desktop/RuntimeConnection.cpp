@@ -1,4 +1,5 @@
 #include "RuntimeConnection.h"
+#include "EditorLatency.h"
 #include <QElapsedTimer>
 #include <QPointer>
 #include <QScopeGuard>
@@ -6,6 +7,7 @@
 #include <condition_variable>
 #include <deque>
 #include <mutex>
+#include <string_view>
 
 namespace {
 constexpr std::size_t MailboxCapacity = 256;
@@ -55,6 +57,10 @@ void RuntimeReceiver::run() {
             auto event = m_receiver->next_event();
             if (event.kind == xdzip::reader::EventKind::End)
                 break;
+            if (event.kind == xdzip::reader::EventKind::TaskUpdate &&
+                !event.task.open_path.empty() &&
+                std::string_view(event.task.status.data(), event.task.status.size()) == "succeeded")
+                xdzip::traceEditorStage(u"archive.output", event.task.elapsed_ms * 1000);
             const auto bytes = xdzip::reader::event_mailbox_bytes(event);
             const bool payload = isPayload(event);
             if (bytes > byteLimit)
@@ -144,7 +150,13 @@ xdzip::reader::Submission RuntimeConnection::submit(xdzip::reader::Command comma
         // source reader and checks its session on the destination worker.
         return (*m_client)->submit_copy(**copySource->m_client, std::move(command));
     }
-    return (*m_client)->submit(std::move(command));
+    const auto kind = command.kind;
+    const auto result = (*m_client)->submit(std::move(command));
+    if (result.request_id && kind == xdzip::reader::CommandKind::OpenEntry)
+        xdzip::traceEditorStage(u"archive.admitted");
+    if (result.request_id && kind == xdzip::reader::CommandKind::Preview)
+        xdzip::traceEditorStage(u"preview.admitted");
+    return result;
 }
 void RuntimeConnection::cancel(quint64 request) {
     if (m_client && !m_stopped)

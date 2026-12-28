@@ -1,4 +1,5 @@
 #include "EntryViewDocument.h"
+#include "EditorLatency.h"
 
 #include "BrowserController.h"
 #include "EntryTextLayout.h"
@@ -632,13 +633,19 @@ EntryViewDocument::~EntryViewDocument() {
 
 void EntryViewDocument::load(int format) {
     ++m_pageRequest;
+    if (m_source.smallText)
+        xdzip::traceEditorStage(u"decode.queued");
     entryWorker().start([guard = QPointer(this), source = m_source, path = m_file,
                          current = m_current, format] {
         if (!current->load())
             return;
+        if (source.smallText)
+            xdzip::traceEditorStage(u"decode.begin");
         const auto requested =
             format < 0 && !source.hit.isEmpty() ? source.hit.value("encoding").toInt() : format;
         auto loaded = loadFile(path, source, *current, requested);
+        if (source.smallText)
+            xdzip::traceEditorStage(u"decode.end");
         if (!current->load())
             return;
         QMetaObject::invokeMethod(
@@ -647,6 +654,8 @@ void EntryViewDocument::load(int format) {
                 if (!guard || !current->load())
                     return;
                 auto &doc = *guard;
+                if (doc.m_source.smallText)
+                    xdzip::traceEditorStage(u"decode.delivered");
                 if (format >= 0 && (!loaded.error.isEmpty() || !loaded.internal)) {
                     doc.m_loading = false;
                     doc.m_message =
@@ -686,8 +695,12 @@ void EntryViewDocument::load(int format) {
                 doc.m_text = std::move(loaded.text);
                 doc.m_pages = std::move(loaded.pages);
                 if (readableText && doc.presented()) {
-                    doc.m_initialTextPending = true;
+                    doc.m_initialText = InitialText::Pending;
                     emit doc.initialTextAvailable(loaded.lines);
+                    // The editor has installed a bounded ASCII draft by the
+                    // time the signal returns. Present it without another GUI turn.
+                    if (guard && current->load() && doc.m_initialText == InitialText::InlineReady)
+                        doc.finishLoading(true, true);
                     return;
                 }
                 doc.finishLoading(loaded.internal || doc.m_source.builtInOnly,
@@ -698,10 +711,12 @@ void EntryViewDocument::load(int format) {
 }
 
 void EntryViewDocument::finishLoading(bool internal, bool ready) {
-    m_initialTextPending = false;
+    m_initialText = InitialText::Idle;
     emit pageChanged();
     m_contentReady = ready;
     m_loading = false;
+    if (m_source.smallText)
+        xdzip::traceEditorStage(u"viewer.content.ready");
     emit changed();
     if (internal)
         presentPendingWindow();
@@ -709,9 +724,9 @@ void EntryViewDocument::finishLoading(bool internal, bool ready) {
 }
 
 void EntryViewDocument::prepareInitialText(QQuickTextDocument *target, QQuickItem *editor) {
-    if (!m_initialTextPending || !target || !editor)
+    if (m_initialText != InitialText::Pending || !target || !editor)
         return;
-    m_initialTextPending = false;
+    m_initialText = InitialText::Idle;
     m_initialTarget = target;
     m_initialEditor = editor;
     if (!m_originalEditorText)
@@ -725,14 +740,7 @@ void EntryViewDocument::prepareInitialText(QQuickTextDocument *target, QQuickIte
         })) {
         editor->setProperty("text", m_text);
         target->textDocument()->setModified(false);
-        // Let text-change notifications finish before presenting the native window.
-        QMetaObject::invokeMethod(
-            this,
-            [this] {
-                if (m_current->load())
-                    finishLoading(true, true);
-            },
-            Qt::QueuedConnection);
+        m_initialText = InitialText::InlineReady;
         return;
     }
     // Paint a bounded, disabled excerpt while the worker builds the editable
@@ -1935,6 +1943,10 @@ void EntryViewDocument::attachWindow(QQuickWindow *window) {
 #endif
     if (!window)
         return;
+    if (m_source.smallText && PopupPresentation::supportsEditorRenderingReuse()) {
+        window->setPersistentGraphics(true);
+        window->setPersistentSceneGraph(true);
+    }
     m_waitingToPresent = true;
     if (m_source.smallText && m_loading) {
         // A fast read presents the loaded editor immediately in finishLoading().

@@ -319,10 +319,11 @@ Item {
     readonly property var previewSelectionEntries: contentPreviewVisible && reader.selectedCount > 1 ? reader.previewSelectionEntries : []
     onContentPreviewVisibleChanged: if (!contentPreviewVisible) reader.hideContentPreview()
     Timer {
-        // Let rapid selection changes and double-clicks settle before reading content.
+        // Let selection and the entry menu settle before starting a competing archive read.
         readonly property string entry: String(reader.detail.id || "")
         interval: 120
-        running: root.contentPreviewVisible && reader.canPreview && !reader.contentPreview.state
+        running: root.contentPreviewVisible && reader.canPreview && !reader.contentPreview.state &&
+            !entryMenu.visible
         onEntryChanged: if (running) restart()
         onTriggered: reader.requestPreview(entry)
     }
@@ -571,20 +572,22 @@ Item {
         archiveOpenMode: AppSettings.archiveOpenMode
         openImagesInternally: AppSettings.builtinImages
         onEntryViewOpening: document => {
+            PopupPresentation.traceEditorStage("viewer.attach.begin");
             if (root.sessionClosed) {
                 document.editorClosed();
                 return;
             }
             const text = !document.imageView && !document.hexOnly;
-            let viewer = text && root.standbyEditor && root.standbyEditor.standby &&
-                !root.standbyEditor.preparingGraphics ? root.standbyEditor : null;
+            let viewer = text && root.standbyEditor && root.standbyEditor.standby ? root.standbyEditor : null;
             if (viewer) {
                 if (!root.keepEditorGraphics)
                     root.standbyEditor = null;
                 viewer.document = document;
                 viewer.standby = false;
             } else {
+                PopupPresentation.traceEditorStage("open.qml.begin");
                 viewer = entryViewer.createObject(root, { document: document }) as EntryViewerWindow;
+                PopupPresentation.traceEditorStage("open.qml.end");
             }
             if (!viewer) {
                 document.editorClosed();
@@ -597,6 +600,7 @@ Item {
                 root.standbyEditor = viewer;
             }
             document.attachWindow(viewer);
+            PopupPresentation.traceEditorStage("viewer.attach.end");
         }
         onReadyToClose: if (!root.sessionManager)
             root.close()
@@ -714,7 +718,7 @@ Item {
         visibility !== Window.Minimized && !paneOnly && !sessionClosed && reader.ready
     readonly property bool canPrepareStandbyEditor: canKeepStandbyEditor && windowHost.active &&
         !reader.busy && !reader.browsingBusy && !reader.taskStarting && !archiveTransferActive &&
-        !entryMenu.visible && !directoryMenu.visible
+        reader.contentPreview.state !== "loading" && !entryMenu.visible && !directoryMenu.visible
     onCanKeepStandbyEditorChanged: if (!canKeepStandbyEditor && standbyEditor && standbyEditor.standby) {
         standbyEditor.destroy();
         standbyEditor = null;
@@ -729,6 +733,7 @@ Item {
             if (!root.editorPlaceholder)
                 root.editorPlaceholder = reader.createEditorPlaceholder(root);
             root.incubatingEditor = true;
+            PopupPresentation.traceEditorStage("warm.qml.begin");
             const pending = entryViewer.incubateObject(root, {
                 document: root.editorPlaceholder,
                 standby: true
@@ -736,10 +741,11 @@ Item {
             function finish(status) {
                 if (status === Component.Loading)
                     return;
+                PopupPresentation.traceEditorStage("warm.qml.end");
                 root.incubatingEditor = false;
                 if (status === Component.Ready) {
                     const viewer = pending.object as EntryViewerWindow;
-                    if (root.canKeepStandbyEditor)
+                    if (root.canKeepStandbyEditor && !root.standbyEditor)
                         root.standbyEditor = viewer;
                     else
                         viewer.destroy();
@@ -755,23 +761,14 @@ Item {
         interval: 50
         repeat: true
         running: root.canPrepareStandbyEditor && !!root.standbyEditor && root.standbyEditor.standby &&
-            !root.standbyEditor.preparingGraphics && !root.standbyEditor.nativePrepared
+            !root.standbyEditor.nativePrepared
         onTriggered: {
             if (!PopupPresentation.idleForEditorPreparation())
                 return;
-            root.standbyEditor.preparingGraphics = true;
-            PopupPresentation.prepareHidden(root.standbyEditor);
-        }
-    }
-    Connections {
-        target: PopupPresentation
-        function onHiddenPrepared(window, rendered) {
             const viewer = root.standbyEditor;
-            if (window === viewer && viewer) {
-                viewer.graphicsPrepared = rendered;
+            PopupPresentation.prepareHidden(viewer);
+            if (viewer)
                 viewer.nativePrepared = true;
-                viewer.preparingGraphics = false;
-            }
         }
     }
     UpdateWindow { id: updateWindow; owner: root.windowHost; controller: reader }
@@ -1192,11 +1189,16 @@ Item {
     CommandMenu {
         id: entryMenu
         objectName: "browserEntryMenu"
+        onAboutToHide: PopupPresentation.traceEditorStage("menu.hide.begin")
+        onClosed: PopupPresentation.traceEditorStage("menu.closed")
         CommandMenuItem {
             objectName: "contextOpenEntry"
             text: qsTrId("entry.open")
             enabled: root.contextAvailable && !reader.taskStarting
-            onTriggered: reader.openContextEntry(root.contextEntry.session, root.contextEntry.id)
+            onTriggered: {
+                PopupPresentation.traceEditorStage("menu.open.triggered");
+                reader.openContextEntry(root.contextEntry.session, root.contextEntry.id);
+            }
         }
         CommandMenu {
             objectName: "contextOpenWith"
@@ -1208,8 +1210,11 @@ Item {
                 text: root.contextEntry.archive ? qsTrId("reader.browseHere") : qsTrId("entryView.openBuiltIn")
                 enabled: Boolean(root.contextEntry.canOpenBuiltIn)
                 disabledReason: qsTrId("entryView.unsupported")
-                onTriggered: reader.openContextEntry(root.contextEntry.session, root.contextEntry.id,
-                    BrowserController.UseBuiltIn)
+                onTriggered: {
+                    PopupPresentation.traceEditorStage("menu.builtIn.triggered");
+                    reader.openContextEntry(root.contextEntry.session, root.contextEntry.id,
+                        BrowserController.UseBuiltIn);
+                }
             }
             CommandMenuItem {
                 objectName: "contextOpenApplication"

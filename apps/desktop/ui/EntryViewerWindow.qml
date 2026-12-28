@@ -11,8 +11,6 @@ Window {
     required property EntryViewDocument document
     property bool standby: false
     property bool nativePrepared: false
-    property bool preparingGraphics: false
-    property bool graphicsPrepared: false
     property EntryViewDocument reusablePlaceholder: null
     readonly property font editorFont: UiFonts.editorTextFont(14 * Theme.fontScale)
     readonly property int clientWidth: document.imageView ? Theme.entryViewerImageWidth : Theme.entryViewerTextWidth
@@ -1626,104 +1624,107 @@ Window {
                     }
                 }
             }
-            Rectangle {
+            Loader {
                 id: stage
-                visible: root.document.imageView
+                active: root.document.imageView
+                visible: active
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                color: Theme.dark ? Theme.canvas : Theme.sidebar
-                clip: true
-                EntryImageSurface {
-                    visible: !root.reading
-                    anchors.fill: parent
-                    image: root.document.image
-                    fitImage: root.document.fitImage
-                    scaleFactor: root.logicalScale
-                    turns: root.turns
-                    offset: root.imageOffset
-                }
-                Item {
-                    id: book
-                    anchors.fill: parent
-                    visible: root.spread
-                    readonly property bool paired: root.document.imageIndex + 1 < root.document.imageCount
-                    readonly property real pageWidth: paired ? (width - Theme.mainToolbarContentGap) / 2 : width
-                    Repeater {
-                        model: root.spread ? (book.paired ? 2 : 1) : 0
-                        PageSurface {
-                            id: spreadPage
-                            required property int index
-                            objectName: "readerSpreadPage" + index
-                            readonly property bool onLeft: (index === 0) !== root.rightToLeft
-                            width: pixelSize.height ? Math.min(book.pageWidth, height * pixelSize.width / pixelSize.height) : book.pageWidth
-                            height: book.height
-                            x: !book.paired ? (book.width - width) / 2
-                               : onLeft ? book.pageWidth - width : book.width - book.pageWidth
-                            pageIndex: root.document.imageIndex + index
-                            TapHandler {
-                                onTapped: if (spreadPage.index === 1) root.document.goToImage(spreadPage.pageIndex)
+                sourceComponent: Rectangle {
+                    color: Theme.dark ? Theme.canvas : Theme.sidebar
+                    clip: true
+                    EntryImageSurface {
+                        visible: !root.reading
+                        anchors.fill: parent
+                        image: root.document.image
+                        fitImage: root.document.fitImage
+                        scaleFactor: root.logicalScale
+                        turns: root.turns
+                        offset: root.imageOffset
+                    }
+                    Item {
+                        id: book
+                        anchors.fill: parent
+                        visible: root.spread
+                        readonly property bool paired: root.document.imageIndex + 1 < root.document.imageCount
+                        readonly property real pageWidth: paired ? (width - Theme.mainToolbarContentGap) / 2 : width
+                        Repeater {
+                            model: root.spread ? (book.paired ? 2 : 1) : 0
+                            PageSurface {
+                                id: spreadPage
+                                required property int index
+                                objectName: "readerSpreadPage" + index
+                                readonly property bool onLeft: (index === 0) !== root.rightToLeft
+                                width: pixelSize.height ? Math.min(book.pageWidth, height * pixelSize.width / pixelSize.height) : book.pageWidth
+                                height: book.height
+                                x: !book.paired ? (book.width - width) / 2
+                                   : onLeft ? book.pageWidth - width : book.width - book.pageWidth
+                                pageIndex: root.document.imageIndex + index
+                                TapHandler {
+                                    onTapped: if (spreadPage.index === 1) root.document.goToImage(spreadPage.pageIndex)
+                                }
                             }
                         }
                     }
-                }
-                ListView {
-                    id: pages
-                    objectName: "readerContinuousPages"
-                    anchors.fill: parent
-                    visible: root.continuous
-                    model: visible ? root.document.imageCount : 0
-                    boundsBehavior: Flickable.StopAtBounds
-                    keyNavigationEnabled: false
-                    currentIndex: root.document.imageIndex
-                    onVisibleChanged: if (visible) Qt.callLater(positionCurrent)
-                    onCurrentIndexChanged: if (visible && !moving) Qt.callLater(positionCurrent)
-                    onHeightChanged: if (visible) Qt.callLater(positionCurrent)
-                    function positionCurrent() {
-                        if (visible && currentIndex >= 0 && !moving)
-                            positionViewAtIndex(currentIndex, ListView.Center);
+                    ListView {
+                        id: pages
+                        objectName: "readerContinuousPages"
+                        anchors.fill: parent
+                        visible: root.continuous
+                        model: visible ? root.document.imageCount : 0
+                        boundsBehavior: Flickable.StopAtBounds
+                        keyNavigationEnabled: false
+                        currentIndex: root.document.imageIndex
+                        onVisibleChanged: if (visible) Qt.callLater(positionCurrent)
+                        onCurrentIndexChanged: if (visible && !moving) Qt.callLater(positionCurrent)
+                        onHeightChanged: if (visible) Qt.callLater(positionCurrent)
+                        function positionCurrent() {
+                            if (visible && currentIndex >= 0 && !moving)
+                                positionViewAtIndex(currentIndex, ListView.Center);
+                        }
+                        onContentYChanged: {
+                            if (!moving || !visible) return;
+                            const target = indexAt(width / 2, contentY + height / 2);
+                            if (target >= 0 && target !== root.document.imageIndex)
+                                root.document.goToImage(target);
+                        }
+                        delegate: PageSurface {
+                            required property int index
+                            width: pages.width
+                            height: pages.height
+                            pageIndex: index
+                        }
+                        ScrollBar.vertical: ScrollBar {}
                     }
-                    onContentYChanged: {
-                        if (!moving || !visible) return;
-                        const target = indexAt(width / 2, contentY + height / 2);
-                        if (target >= 0 && target !== root.document.imageIndex)
-                            root.document.goToImage(target);
+                    TapHandler {
+                        onDoubleTapped: root.toggleFullScreen()
                     }
-                    delegate: PageSurface {
-                        required property int index
-                        width: pages.width
-                        height: pages.height
-                        pageIndex: index
-                    }
-                    ScrollBar.vertical: ScrollBar {}
-                }
-                TapHandler {
-                    onDoubleTapped: root.toggleFullScreen()
-                }
 
-                DragHandler {
-                    target: null
-                    enabled: root.document.contentReady && !root.reading
-                    property point origin
-                    onActiveChanged: if (active) origin = root.imageOffset
-                    onActiveTranslationChanged: if (active && !root.fit) {
-                        const maxX = Math.max(0, (root.orientedImage.width * root.logicalScale - stage.width) / 2);
-                        const maxY = Math.max(0, (root.orientedImage.height * root.logicalScale - stage.height) / 2);
-                        root.imageOffset = Qt.point(
-                            Math.max(-maxX, Math.min(maxX, origin.x + activeTranslation.x)),
-                            Math.max(-maxY, Math.min(maxY, origin.y + activeTranslation.y)));
+                    DragHandler {
+                        target: null
+                        enabled: root.document.contentReady && !root.reading
+                        property point origin
+                        onActiveChanged: if (active) origin = root.imageOffset
+                        onActiveTranslationChanged: if (active && !root.fit) {
+                            const maxX = Math.max(0, (root.orientedImage.width * root.logicalScale - stage.width) / 2);
+                            const maxY = Math.max(0, (root.orientedImage.height * root.logicalScale - stage.height) / 2);
+                            root.imageOffset = Qt.point(
+                                Math.max(-maxX, Math.min(maxX, origin.x + activeTranslation.x)),
+                                Math.max(-maxY, Math.min(maxY, origin.y + activeTranslation.y)));
+                        }
                     }
-                }
-                WheelHandler {
-                    target: null
-                    enabled: !root.continuous && (root.document.contentReady || root.sequence)
-                    onWheel: event => {
-                        const delta = event.angleDelta.y || event.pixelDelta.y;
-                        if (!delta) return;
-                        if (root.sequence && !(event.modifiers & Qt.ControlModifier))
-                            root.turnPage(delta < 0);
-                        else
-                            root.zoom(delta > 0 ? 1.25 : 0.8);
-                        event.accepted = true;
+                    WheelHandler {
+                        target: null
+                        enabled: !root.continuous && (root.document.contentReady || root.sequence)
+                        onWheel: event => {
+                            const delta = event.angleDelta.y || event.pixelDelta.y;
+                            if (!delta) return;
+                            if (root.sequence && !(event.modifiers & Qt.ControlModifier))
+                                root.turnPage(delta < 0);
+                            else
+                                root.zoom(delta > 0 ? 1.25 : 0.8);
+                            event.accepted = true;
+                        }
                     }
                 }
             }

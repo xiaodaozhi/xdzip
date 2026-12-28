@@ -10,6 +10,7 @@
 #include "BrowserController.h"
 #include "DesktopIntegration.h"
 #include "DesktopProbe.h"
+#include "EditorLatency.h"
 #include "FileOpenRouter.h"
 #include "FocusDismissPolicy.h"
 #include "ImagePreviewProtocol.h"
@@ -1582,22 +1583,11 @@ class BrowserTest : public BrowserRequestTests {
 #ifdef Q_OS_WIN
         struct StandbyExposure : QObject {
             int shows = 0;
-            bool protectedByWindows = true;
             bool eventFilter(QObject *object, QEvent *event) override {
                 auto *window = qobject_cast<QQuickWindow *>(object);
-                if (!window || event->type() != QEvent::Show ||
-                    window->objectName() != "entryViewerStandby")
-                    return false;
-                ++shows;
-                const auto hwnd = reinterpret_cast<HWND>(window->winId());
-                const auto style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
-                DWORD cloaked = 0;
-                protectedByWindows &= window->property("xdzipPreparingGraphics").toBool() &&
-                                      (style & WS_EX_TOOLWINDOW) && (style & WS_EX_NOACTIVATE) &&
-                                      !(style & WS_EX_APPWINDOW) &&
-                                      SUCCEEDED(DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, &cloaked,
-                                                                      sizeof(cloaked))) &&
-                                      (cloaked & DWM_CLOAKED_APP);
+                if (window && event->type() == QEvent::Show &&
+                    window->objectName() == "entryViewerStandby")
+                    ++shows;
                 return false;
             }
         } exposure;
@@ -1620,14 +1610,18 @@ class BrowserTest : public BrowserRequestTests {
                 idleWatch.setTimerType(Qt::PreciseTimer);
                 connect(&idleWatch, &QTimer::timeout, &idleWatch, [&] {
                     const auto now = idleTime.elapsed();
+                    if (now - idleTick >= 30)
+                        xdzip::traceEditorStage(u"test.idle.gap", (now - idleTick) * 1000);
                     idleGap = std::max(idleGap, now - idleTick);
                     idleTick = now;
                 });
                 idleWatch.start(15);
                 QSignalSpy focusChanges(qGuiApp, &QGuiApplication::focusWindowChanged);
-                QTRY_VERIFY((standby = window->findChild<QQuickWindow *>("entryViewerStandby")) &&
-                            standby->property("nativePrepared").toBool() && !standby->isVisible() &&
-                            !standby->isExposed());
+                QTRY_VERIFY_WITH_TIMEOUT(
+                    (standby = window->findChild<QQuickWindow *>("entryViewerStandby")) &&
+                        standby->property("nativePrepared").toBool() && !standby->isVisible() &&
+                        !standby->isExposed(),
+                    15000);
                 QCOMPARE(QGuiApplication::focusWindow(), window);
                 QVERIFY(reader->entryDocuments().isEmpty());
                 for (const auto &change : focusChanges)
@@ -1636,17 +1630,15 @@ class BrowserTest : public BrowserRequestTests {
                     QCOMPARE(standby, parked);
                     QCOMPARE(standby->winId(), previousHandle);
                     QVERIFY(standby->isSceneGraphInitialized());
-                } else if (standby->property("graphicsPrepared").toBool() ||
-                           qEnvironmentVariableIsSet("XDZIP_REQUIRE_EDITOR_PRERENDER")) {
-                    QVERIFY(standby->property("graphicsPrepared").toBool());
-                    QVERIFY(standby->isSceneGraphInitialized());
-#ifdef Q_OS_WIN
-                    QVERIFY(exposure.shows == 1 && exposure.protectedByWindows);
-#endif
+                } else {
+                    QVERIFY(!standby->isSceneGraphInitialized());
                 }
 #ifdef Q_OS_WIN
-                if (retainedGraphics)
+                if (retainedGraphics) {
+                    QCOMPARE(exposure.shows, 0);
+                    QVERIFY(standby->handle());
                     QVERIFY(!IsWindowVisible(reinterpret_cast<HWND>(standby->winId())));
+                }
 #endif
                 qInfo() << "idle editor wait / longest UI gap (ms)" << idleTime.elapsed()
                         << std::max(idleGap, idleTime.elapsed() - idleTick)
@@ -1657,6 +1649,7 @@ class BrowserTest : public BrowserRequestTests {
             const auto point = cell->mapToScene(QPointF(80, cell->height() / 2)).toPoint();
             QQuickItem *action = nullptr;
             if (!command.isEmpty()) {
+                xdzip::traceEditorStage(u"test.menu.request");
                 QTest::mouseClick(window, Qt::RightButton, Qt::NoModifier, point);
                 if (command == "contextOpenBuiltIn") {
                     auto *menu = window->findChild<QObject *>("contextOpenWith");
@@ -1664,6 +1657,10 @@ class BrowserTest : public BrowserRequestTests {
                 }
                 action = window->findChild<QQuickItem *>(command);
                 QTRY_VERIFY(action && action->isVisible() && action->isEnabled());
+                xdzip::traceEditorStage(u"test.menu.ready");
+                const auto dwell = qEnvironmentVariableIntValue("XDZIP_MENU_DWELL_MS");
+                if (dwell > 0)
+                    QTest::qWait(qMin(2000, dwell));
             }
             // Start before dispatch: measuring only the background read misses window creation.
             struct FrameTiming {
@@ -1678,6 +1675,8 @@ class BrowserTest : public BrowserRequestTests {
             connect(&watch, &QTimer::timeout, &watch, [&] {
                 const auto swapped = timing->swapped.load();
                 const auto now = swapped < 0 ? elapsed.elapsed() : swapped;
+                if (now - lastTick >= 30)
+                    xdzip::traceEditorStage(u"test.open.gap", (now - lastTick) * 1000);
                 longestGap = std::max(longestGap, now - lastTick);
                 lastTick = now;
             });
@@ -1697,24 +1696,33 @@ class BrowserTest : public BrowserRequestTests {
                         connect(
                             viewer, &QQuickWindow::afterSynchronizing, viewer,
                             [timing] {
-                                if (timing->ready >= 0 && timing->sync < 0)
+                                if (timing->ready >= 0 && timing->sync < 0) {
                                     timing->sync = timing->elapsed.elapsed();
+                                    xdzip::traceEditorStage(u"viewer.content.sync");
+                                }
                             },
                             Qt::DirectConnection);
                         connect(
                             viewer, &QQuickWindow::frameSwapped, viewer,
                             [timing] {
-                                if (timing->sync >= 0 && timing->swapped < 0)
+                                if (timing->sync >= 0 && timing->swapped < 0) {
                                     timing->swapped = timing->elapsed.elapsed();
+                                    xdzip::traceEditorStage(u"viewer.content.swap");
+                                }
                             },
                             Qt::DirectConnection);
                     });
             elapsed.start();
             watch.start(15);
-            if (action)
-                QVERIFY(QMetaObject::invokeMethod(action, "click"));
-            else
+            xdzip::traceEditorStage(u"test.open.input");
+            if (action) {
+                const auto hit =
+                    action->mapToScene(QPointF(action->width() / 2, action->height() / 2))
+                        .toPoint();
+                QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, hit);
+            } else {
                 QTest::mouseDClick(window, Qt::LeftButton, Qt::NoModifier, point);
+            }
             const auto dispatch = elapsed.elapsed();
             QPointer<QQuickWindow> viewer;
             QTRY_VERIFY((viewer = window->findChild<QQuickWindow *>("entryViewerWindow")));
@@ -2826,7 +2834,19 @@ class BrowserTest : public BrowserRequestTests {
                 otherRow = index;
         }
         QVERIFY(row >= 0 && otherRow >= 0);
-        controller->selectOnlyRow(row);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        QQuickItem *cell = nullptr;
+        QTRY_VERIFY((cell = findVisual(window->contentItem(), QString("entry-%1-0").arg(row))));
+        QTest::mouseClick(window, Qt::RightButton, Qt::NoModifier,
+                          cell->mapToScene(QPointF(80, cell->height() / 2)).toPoint());
+        auto *entryMenu = window->findChild<QObject *>("browserEntryMenu");
+        QVERIFY(entryMenu);
+        QTRY_VERIFY(entryMenu->property("visible").toBool());
+        QVERIFY(controller->canPreview());
+        // Hold the menu open well past the normal 120 ms auto-preview delay.
+        QTest::qWait(220);
+        QVERIFY(controller->contentPreview().isEmpty());
+        QVERIFY(QMetaObject::invokeMethod(entryMenu, "close"));
         QTRY_COMPARE(controller->contentPreview().value("state").toString(), "text");
         auto *card = findVisual(window->contentItem(), "previewContent");
         auto *action = findVisual(window->contentItem(), "contentPreviewRefresh");
@@ -23661,7 +23681,10 @@ QtObject {
         auto *copy = window->findChild<QQuickItem *>("contextCopyEntries");
         QVERIFY(copy && copy->isEnabled() && copy->isVisible());
         QTRY_COMPARE(copy->y(), openWithRow->y() + openWithRow->height());
-        QTRY_COMPARE(properties->y(), copy->y() + copy->height());
+        auto *inspect = window->findChild<QQuickItem *>("contextInspectType");
+        QVERIFY(inspect && inspect->isVisible());
+        QTRY_COMPARE(inspect->y(), copy->y() + copy->height());
+        QTRY_COMPARE(properties->y(), inspect->y() + inspect->height());
         QVERIFY(menu->setProperty("currentIndex", 1));
         openWithRow->forceActiveFocus(Qt::TabFocusReason);
         QTest::keyClick(window, Qt::Key_Right);
@@ -25383,13 +25406,37 @@ QtObject {
                         .toJson()) > 0);
     }
 };
+class BrowserTestApplication final : public QApplication {
+  public:
+    using QApplication::QApplication;
+
+    bool notify(QObject *receiver, QEvent *event) override {
+        if (!xdzip::editorLatencyLog().isDebugEnabled() || !QThread::isMainThread())
+            return QApplication::notify(receiver, event);
+        const auto start = xdzip::editorTimeUs();
+        const auto type = event->type();
+        const auto result = QApplication::notify(receiver, event);
+        const auto elapsed = xdzip::editorTimeUs() - start;
+        if (elapsed >= 20000) {
+            const auto *label = type == QEvent::Expose               ? u"event.expose"
+                                : type == QEvent::Timer              ? u"event.timer"
+                                : type == QEvent::MetaCall           ? u"event.queued"
+                                : type == QEvent::UpdateRequest      ? u"event.update"
+                                : type == QEvent::MouseButtonRelease ? u"event.click"
+                                                                     : u"event.other";
+            xdzip::traceEditorStage(label, elapsed);
+        }
+        return result;
+    }
+};
+
 int main(int argc, char **argv) {
     test_environment::Runtime fixtures(QString::fromUtf8(XDZIP_TEST_TEMP_ROOT));
     if (!fixtures.valid()) {
         QTextStream(stderr) << fixtures.error() << '\n';
         return 2;
     }
-    QApplication application(argc, argv);
+    BrowserTestApplication application(argc, argv);
     installPasswordAccessibility();
     const auto closeFixtures = qScopeGuard([&] { fixtures.close(); });
     if (application.arguments().value(1) == "--fixture-preflight") {

@@ -287,7 +287,9 @@ class EntryViewDocument : public QObject {
     int m_encoding = 0, m_newline = 0, m_imageKind = 0;
     bool m_editable = false, m_paged = false, m_dirty = false, m_busy = false;
     bool m_loading = true, m_contentReady = false;
-    bool m_initialTextPending = false, m_reflowing = false;
+    enum class InitialText { Idle, Pending, InlineReady };
+    InitialText m_initialText = InitialText::Idle;
+    bool m_reflowing = false;
     bool m_updatingFindHighlight = false;
     bool m_rebind = false;
 };
