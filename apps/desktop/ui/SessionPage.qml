@@ -585,6 +585,7 @@ Item {
         }
         onReadyToClose: if (!root.sessionManager)
             root.close()
+        onArchiveRenamed: (oldPath, newPath) => AppSettings.renameRecent(oldPath, newPath)
         onArchiveOpened: path => {
             if (discovery.visible) discovery.dismiss();
             if (root.paneOnly) return;
@@ -726,6 +727,11 @@ Item {
         owner: root.windowHost
         controller: reader
         onDismissed: if (root.visible && toolbar.visible) Qt.callLater(toolbar.focusMore)
+    }
+    CorrectNameWindow {
+        id: nameConfirmation
+        owner: root.windowHost
+        controller: reader
     }
     ArchiveAnalysisWindow {
         id: analysisWindow
@@ -1156,6 +1162,13 @@ Item {
             onTriggered: reader.locateResult(root.contextEntry.row, root.contextEntry.id)
         }
         CommandMenuItem {
+            objectName: "contextInspectType"
+            text: qsTrId("inspect.title")
+            commandVisible: !root.contextEntry.directory
+            enabled: root.contextAvailable && Number(root.contextEntry.id) > 0
+            onTriggered: analysisWindow.inspect(Number(root.contextEntry.id))
+        }
+        CommandMenuItem {
             objectName: "contextProperties"
             shortcutLabel: Qt.platform.os === "osx" ? "⌘I" : "Alt+Enter"
             text: qsTrId("ui.19ca3df6c82f")
@@ -1425,6 +1438,32 @@ Item {
                 backdropOffset: Qt.point(pageColumn.x + toolbar.x, pageColumn.y + toolbar.y)
                 surfaceColor: Theme.surface
                 exposureFactor: Theme.wallpaperArchiveToolbarExposure
+            }
+        }
+        Rectangle {
+            visible: reader.ready && !!reader.suggestedName && !root.welcomeVisible
+            color: Theme.operationCard
+            Layout.fillWidth: true
+            implicitHeight: suggestion.implicitHeight + Theme.confirmationSectionGap
+            RowLayout {
+                id: suggestion
+                anchors.centerIn: parent
+                width: parent.width - Theme.confirmationContentInset * 2
+                spacing: Theme.confirmationSectionGap
+                OperationPathText {
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    fullPath: reader.suggestedName
+                    text: qsTrId("inspect.suggest").arg(reader.formatLabel).arg(reader.suggestedName)
+                    color: Theme.text
+                    font.pixelSize: Theme.operationResultBodySize
+                }
+                OperationButton {
+                    objectName: "correctNameOffer"
+                    text: qsTrId("inspect.rename")
+                    enabled: !reader.busy
+                    onClicked: nameConfirmation.offer()
+                }
             }
         }
         WelcomePage {

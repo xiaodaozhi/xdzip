@@ -120,7 +120,7 @@ impl Groups {
     }
 }
 
-fn locate(value: &mut Value, row: &Entry) {
+pub(crate) fn locate(value: &mut Value, row: &Entry) {
     value["id"] = json!(row.id.get());
     // The physical ID is the only selection authority. The parent is a
     // navigation hint, never a destination for extraction.

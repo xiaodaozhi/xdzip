@@ -279,6 +279,56 @@ impl ArchiveUpdate {
             expected,
         })
     }
+    /// Rename only this ordinary leaf within its authorized parent. Never copy,
+    /// replace or follow a link. Unix rechecks immediately before exclusive rename,
+    /// which has no source identity CAS against concurrent directory changes.
+    pub fn rename_new(&self, leaf: &str) -> Result<(), OutputError> {
+        let name = PortablePath::parse(leaf)
+            .filter(|p| p.parts().len() == 1)
+            .ok_or(OutputError::UnsafeTarget)?;
+        self.grant.validate()?;
+        if self.grant.existing(&name)?.is_some() {
+            return Err(OutputError::Conflict);
+        }
+        let old = &self.path.parts()[0];
+        if self
+            .grant
+            .existing(&self.path)?
+            .is_none_or(|f| f.version != self.expected.version)
+        {
+            return Err(OutputError::TargetChanged);
+        }
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        {
+            unix_shared::rename(&self.grant.dir, old, &self.grant.dir, leaf, false).map_err(failure)
+        }
+        #[cfg(windows)]
+        {
+            use cap_std::fs::OpenOptionsExt;
+            use windows_sys::Win32::Storage::FileSystem::{
+                DELETE, FILE_READ_ATTRIBUTES, FILE_SHARE_READ, SYNCHRONIZE,
+            };
+            let mut options = OpenOptions::new();
+            options
+                .follow(FollowSymlinks::No)
+                .access_mode(DELETE | FILE_READ_ATTRIBUTES | SYNCHRONIZE)
+                .share_mode(FILE_SHARE_READ);
+            let file = self
+                .grant
+                .dir
+                .open_with(old, &options)
+                .map_err(failure)?
+                .into_std();
+            if FileVersion::read(&file).map_err(failure)? != self.expected.version {
+                return Err(OutputError::TargetChanged);
+            }
+            crate::windows_extraction::rename_new(&file, &directory_file(&self.grant.dir)?, leaf)
+        }
+        #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
+        {
+            Err(OutputError::Unsupported)
+        }
+    }
     /// Create a same-volume private workspace under this authorized parent.
     pub fn workspace(&self, task: u64) -> Result<Workspace, OutputError> {
         self.grant.allocate_workspace(task, cfg!(windows))

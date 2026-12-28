@@ -13,7 +13,8 @@ OperationWindow {
     property string error: ""
     property bool loading: false
     signal dismissed()
-    title: qsTrId("analysis.title")
+    readonly property bool inspecting: !!report.inspection
+    title: inspecting ? qsTrId("inspect.title") : qsTrId("analysis.title")
     modality: Qt.WindowModal
     clientWidth: Theme.operationAnalysisWidth
     requestedHeight: Math.min(Theme.operationAnalysisClientHeight,
@@ -49,6 +50,35 @@ OperationWindow {
         startAnalysis();
         present();
         closeButton.forceActiveFocus();
+    }
+    function inspect(entry: int) {
+        if (loading) return;
+        session = controller.sessionId;
+        report = {inspection: true};
+        error = "";
+        loading = true;
+        const flick = scroll.contentItem as Flickable;
+        if (flick) flick.contentY = 0;
+        if (!controller.requestAnalysis(true, entry)) {
+            loading = false;
+            error = qsTrId("analysis.failed");
+        }
+        if (!visible) present();
+        closeButton.forceActiveFocus();
+    }
+    function reasons(row) {
+        const labels = {
+            nested: qsTrId("inspect.nested"), link: qsTrId("inspect.link"), path: qsTrId("inspect.path"),
+            confusable: qsTrId("inspect.confusable"), deep: qsTrId("inspect.deep"),
+            ratio: qsTrId("inspect.ratio"), double: qsTrId("inspect.double"),
+            active: qsTrId("inspect.active"), mismatch: qsTrId("inspect.mismatch")
+        };
+        const parts = [];
+        if (row.facts.length)
+            parts.push(qsTrId("inspect.fact").arg(row.facts.map(k => labels[k]).join(" ")));
+        if (row.hints.length)
+            parts.push(qsTrId("inspect.hint").arg(row.hints.map(k => labels[k]).join(" ")));
+        return parts.join("\n");
     }
     function startAnalysis() {
         session = controller.sessionId;
@@ -193,6 +223,101 @@ OperationWindow {
                         textFormat: Text.PlainText
                         wrapMode: Text.Wrap
                         color: root.error ? Theme.menuDanger : Theme.textSecondary
+                    }
+                    ColumnLayout {
+                        visible: root.inspecting && !root.loading && !root.error
+                        Layout.fillWidth: true
+                        spacing: Theme.confirmationSectionGap
+                        Rectangle {
+                            Layout.fillWidth: true
+                            border.color: Theme.operationCardBorder
+                            implicitHeight: coverage.implicitHeight + 24
+                            radius: Theme.operationResultCardRadius
+                            color: Theme.operationCard
+                            Text {
+                                id: coverage
+                                objectName: "inspectionCoverage"
+                                anchors.centerIn: parent
+                                width: parent.width - 28
+                                font.pixelSize: Theme.operationResultBodySize
+                                color: Theme.text
+                                textFormat: Text.PlainText
+                                wrapMode: Text.Wrap
+                                text: root.report.entries ? qsTrId("inspect.coverage").arg(root.report.scanned)
+                                    .arg(root.report.files).arg(root.report.flagged).arg(root.report.entries.length) : ""
+                            }
+                        }
+                        Repeater {
+                            model: root.report.entries || []
+                            delegate: ItemDelegate {
+                                id: finding
+                                required property var modelData
+                                required property int index
+                                readonly property bool flagged: modelData.facts.length > 0 || modelData.hints.length > 0
+                                objectName: "inspectionRow" + index
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                padding: 12
+                                implicitHeight: findingBody.implicitHeight + 24
+                                Accessible.name: [fileName.text, recordId.text, types.text, evidence.text, qsTrId("search.locate")].join(", ")
+                                onClicked: root.locate(modelData)
+                                background: Rectangle {
+                                    radius: Theme.operationResultCardRadius
+                                    border.color: finding.visualFocus ? Theme.accent : Theme.operationCardBorder
+                                    color: finding.hovered || finding.visualFocus ? Theme.controlHover
+                                        : finding.flagged ? Theme.resultWarningSurface : Theme.operationCard
+                                }
+                                contentItem: ColumnLayout {
+                                    id: findingBody
+                                    spacing: 5
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        OperationPathText {
+                                            id: fileName
+                                            Layout.fillWidth: true
+                                            Layout.minimumWidth: 0
+                                            font.pixelSize: Theme.operationResultBodySize
+                                            font.family: Theme.userDataFontFamily
+                                            font.weight: Font.DemiBold
+                                            text: finding.modelData.name
+                                            fullPath: text
+                                            color: Theme.text
+                                        }
+                                        Caption {
+                                            id: recordId
+                                            text: "#" + finding.modelData.id
+                                            font.pixelSize: Theme.operationResultNoteSize
+                                        }
+                                        UiIcon {
+                                            Layout.preferredWidth: Theme.menuIconSize
+                                            Layout.preferredHeight: Theme.menuIconSize
+                                            source: "qrc:/xdzip/assets/" + (Theme.dark ? "dark/" : "light/") + "chevron-right.png"
+                                        }
+                                    }
+                                    Text {
+                                        id: types
+                                        Layout.fillWidth: true
+                                        visible: !finding.modelData.directory
+                                        text: qsTrId("inspect.types").arg(finding.modelData.extension || qsTrId("analysis.noType"))
+                                            .arg(!finding.modelData.scanned ? qsTrId("inspect.skipped") : finding.modelData.text ? qsTrId("inspect.text") : finding.modelData.kind || qsTrId("about.unknown"))
+                                        textFormat: Text.PlainText
+                                        wrapMode: Text.Wrap
+                                        font.pixelSize: Theme.operationResultBodySize
+                                        color: Theme.textSecondary
+                                    }
+                                    Text {
+                                        id: evidence
+                                        Layout.fillWidth: true
+                                        visible: text.length > 0
+                                        text: root.reasons(finding.modelData)
+                                        textFormat: Text.PlainText
+                                        wrapMode: Text.Wrap
+                                        font.pixelSize: Theme.operationResultBodySize
+                                        color: finding.modelData.facts.length ? Theme.menuDanger : Theme.resultWarningInk
+                                    }
+                                }
+                            }
+                        }
                     }
                     Rectangle {
                         visible: root.ready
@@ -442,6 +567,13 @@ OperationWindow {
         OperationFooter {
             id: footer
             Layout.fillWidth: true
+            OperationFooterButton {
+                objectName: "analysisInspect"
+                visible: root.ready || root.inspecting
+                enabled: !root.loading
+                text: root.inspecting ? qsTrId("analysis.title") : qsTrId("inspect.title")
+                onClicked: if (root.inspecting) root.startAnalysis(); else root.inspect(0)
+            }
             OperationFooterButton {
                 objectName: "analysisExport"
                 visible: root.ready

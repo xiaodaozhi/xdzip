@@ -31,7 +31,7 @@ pub(crate) fn scan_error(error: xdzip_codec_api::ScanError) -> EncodeError {
     }
 }
 pub(crate) fn settings_valid(settings: EncodeSettings<'_>) -> Result<(), EncodeError> {
-    if !matches!(settings.method, "store" | "deflate" | "zstd")
+    if !matches!(settings.method, "store" | "deflate" | "zstd" | "smart")
         || ![1, 6, 9].contains(&settings.level)
         || settings.solid
         || settings.encrypt_headers
@@ -39,6 +39,22 @@ pub(crate) fn settings_valid(settings: EncodeSettings<'_>) -> Result<(), EncodeE
         return Err(EncodeError::Unsupported);
     }
     Ok(())
+}
+
+// Replay this same prefix into the final stream. Do not switch methods for
+// regular data, unknown signatures, or a failed probe. A prefix is an estimate.
+fn prefer_store(sample: &[u8], level: u8) -> bool {
+    if !xdzip_codec_api::signature::identify(sample).is_some_and(|s| s.compressed) {
+        return false;
+    }
+    let mut encoded = Vec::with_capacity(sample.len());
+    let Ok(mut trial) = DeflateWriter::new(&mut encoded, level) else {
+        return false;
+    };
+    if trial.write_all(sample).is_err() || trial.finish().is_err() {
+        return false;
+    }
+    encoded.len() * 100 >= sample.len() * 99
 }
 
 struct Count<'a> {
@@ -120,7 +136,25 @@ impl<'a> ArchiveWriter<'a> {
             {
                 return Err(EncodeError::Invalid);
             }
-            let method: u16 = if entry.directory || settings.method == "store" {
+            let mut input_stream = if entry.directory {
+                None
+            } else {
+                Some(input.open(index)?)
+            };
+            let mut sample = Vec::new();
+            if settings.method == "smart"
+                && entry.size >= 4096
+                && let Some(stream) = input_stream.as_mut()
+            {
+                sample.resize(entry.size.min(16384) as usize, 0);
+                stream
+                    .read_exact(&mut sample)
+                    .map_err(|_| EncodeError::Source)?;
+            }
+            let method: u16 = if entry.directory
+                || settings.method == "store"
+                || prefer_store(&sample, settings.level)
+            {
                 0
             } else if settings.method == "zstd" {
                 93
@@ -195,7 +229,9 @@ impl<'a> ArchiveWriter<'a> {
             self.local(&record, wide)?;
             if !entry.directory {
                 let start = self.position();
-                let mut reader = input.open(index)?;
+                let mut reader = sample
+                    .as_slice()
+                    .chain(input_stream.ok_or(EncodeError::Invalid)?);
                 let crc = if let Some(password) = settings.password {
                     let mut aes = AesWriter::new(&mut self.output, password)
                         .map_err(|_| EncodeError::Output)?;
@@ -769,6 +805,89 @@ mod tests {
             ZipCodec.verify_encrypted_input(Cursor::new(output), &input, password, &cancel),
             Err(EncodeError::Invalid)
         );
+    }
+
+    #[test]
+    fn smart_mixed_round_trip() {
+        let mut rng = 17u32;
+        let mut image = b"\x89PNG\r\n\x1a\n".to_vec();
+        image.extend((0..512 * 1024).map(|_| {
+            rng ^= rng << 13;
+            rng ^= rng >> 17;
+            rng ^= rng << 5;
+            rng as u8
+        }));
+        let mut padded = image.clone();
+        for (index, b) in padded[8..].iter_mut().enumerate() {
+            *b = index as u8;
+        }
+        let mut nested = Vec::new();
+        let noise = Inputs {
+            entries: vec![EncodeEntry {
+                name: "noise.bin".into(),
+                size: image.len() as u64,
+                directory: false,
+                modified_unix: 1_583_298_368,
+            }],
+            bodies: vec![image.clone()],
+        };
+        ZipCodec
+            .encode(
+                &noise,
+                &mut nested,
+                settings("deflate", 6, None),
+                &Cancellation::default(),
+                &mut |_| {},
+            )
+            .unwrap();
+        let bodies = vec![image, b"document content\n".repeat(32000), padded, nested];
+        let entries = ["image.png", "doc.txt", "padding.png", "nested.zip"]
+            .iter()
+            .zip(&bodies)
+            .map(|(s, b)| EncodeEntry {
+                name: (*s).into(),
+                size: b.len() as u64,
+                directory: false,
+                modified_unix: 1_583_298_368,
+            })
+            .collect();
+        let input = Inputs { bodies, entries };
+        for password in [None, Some("test-only")] {
+            for method in ["deflate", "smart"] {
+                let mut output = Vec::new();
+                let start = std::time::Instant::now();
+                ZipCodec
+                    .encode(
+                        &input,
+                        &mut output,
+                        settings(method, 6, password),
+                        &Cancellation::default(),
+                        &mut |_| {},
+                    )
+                    .unwrap();
+                println!(
+                    "mixed {method} encrypted={} bytes={} elapsed={:?}",
+                    password.is_some(),
+                    output.len(),
+                    start.elapsed()
+                );
+                let mut archive = zip::ZipArchive::new(Cursor::new(output)).unwrap();
+                for (i, expected) in input.bodies.iter().enumerate() {
+                    let mut file = if let Some(p) = password {
+                        archive.by_index_decrypt(i, p.as_bytes()).unwrap()
+                    } else {
+                        archive.by_index(i).unwrap()
+                    };
+                    assert_eq!(
+                        file.compression() == zip::CompressionMethod::Stored,
+                        matches!(i, 0 | 3) && method == "smart"
+                    );
+                    let mut data = Vec::new();
+                    file.read_to_end(&mut data).unwrap();
+                    assert_eq!(&data, expected);
+                }
+            }
+        }
     }
 
     #[test]

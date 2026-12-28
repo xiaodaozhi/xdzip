@@ -104,6 +104,7 @@
       "reason": "明确标识的组件开发预览，不是产品操作窗口"
     },
     "CreateWindow": {
+      "inspection_policy": "智能压缩沿用选项卡片的共享复选控件和说明字号，格式不支持时说明回退。",
       "shortcut_policy": "系统菜单预设进入现有创建窗口复核选项，保持原有控件和尺寸。",
       "preview_alignment": "输出大小和排除、恢复按钮与创建预览筛选框右边缘对齐。两处列表的滚动条使用卡片已有的右内边距，滚动时不挤占行宽。",
       "plan_policy": "使用原有创建窗口的尺寸、滚动正文、输入区和固定底栏。计划与预览在独立卡片中按需展开，规则、命名、分卷和逐项结果沿用创建正文、说明与表单高度。文件名单行中间省略，规则原因另行显示。",
@@ -246,6 +247,13 @@
       "shell_integration_policy": "文件管理器集成开关复用通用设置的共享 SettingsToggle，持久化成功后刷新自有注册。",
       "packaged_about_policy": "Windows 包身份不显示关于页更新标题、分隔线和操作，剩余区域按现有逻辑尺寸与分组间距重新排列。"
     },
+    "CorrectNameWindow": {
+      "parent": "OperationConfirmationWindow",
+      "role": "confirmation",
+      "reason": "修正扩展名前使用共享确认窗口，原名与建议名称各占一行，保留共享操作底栏。",
+      "design": "design/hifi/screens/conflict.png",
+      "design_reference_scope": "复用共享确认窗口的标题、路径、操作与间距。"
+    },
     "LocalCopyWindow": {
       "parent": "OperationConfirmationWindow",
       "role": "confirmation",
@@ -297,6 +305,7 @@
       "design": "design/hifi/screens/archive-compare-light.svg"
     },
     "ArchiveAnalysisWindow": {
+      "inspection_policy": "按需检查复用分析窗口、模式选择和固定底栏。按状态显示识别依据、建议和定位操作，路径单行省略。",
       "discovery_policy": "候选为空时提供返回总览的操作，沿用原尺寸。",
       "parent": "OperationWindow",
       "role": "operation",

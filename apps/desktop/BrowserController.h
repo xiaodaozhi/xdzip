@@ -391,7 +391,12 @@ class BrowserController : public QObject {
     Q_INVOKABLE bool exportDifferences(const QString &session, const QVariantList &rows,
                                        QWindow *owner);
     Q_INVOKABLE bool extractComparison(const QString &session);
-    Q_INVOKABLE bool requestAnalysis();
+    Q_PROPERTY(QString suggestedName READ suggestedName NOTIFY changed)
+    QString suggestedName() const {
+        return m_suggestedName;
+    }
+    Q_INVOKABLE bool correctName(const QString &session, const QString &leaf);
+    Q_INVOKABLE bool requestAnalysis(bool inspect = false, int entry = 0);
     Q_INVOKABLE void dismissAnalysis(const QString &session);
     Q_INVOKABLE bool locateAnalysis(const QString &session, const QString &parent, int id);
     Q_INVOKABLE bool exportAnalysis(const QString &session, QWindow *owner);
@@ -624,6 +629,7 @@ class BrowserController : public QObject {
     void externalChangeChanged();
     void archiveOpened(const QString &path);
     void recoverySuggested(const QString &path);
+    void archiveRenamed(const QString &oldPath, const QString &newPath);
     void recentFolderVisited(const QString &path, const QString &folder);
     void preflightReady();
     void extractionChanged();
@@ -689,6 +695,7 @@ class BrowserController : public QObject {
         Recovery,
         Comparison,
         Analysis,
+        CorrectName,
         ArchiveCheck,
         EntryExport,
         ExportManifest,
@@ -769,7 +776,7 @@ class BrowserController : public QObject {
         QList<DirectoryRow> directories;
         bool replaceDirectories = false;
         int parentIndex = -1;
-        QString format, archiveFolder, sourceGroup, volumeName;
+        QString format, archiveFolder, sourceGroup, volumeName, suggestedName;
         bool updateAllowed = false;
         int editRestriction = 4;
         bool navigationLimited = false;
@@ -1045,7 +1052,7 @@ class BrowserController : public QObject {
     QString m_location;
     QString m_search;
     QString m_title;
-    QString m_format;
+    QString m_format, m_suggestedName;
     QString m_archiveFolder, m_sourceGroup, m_volumeName;
     QString m_message;
     QString m_session;

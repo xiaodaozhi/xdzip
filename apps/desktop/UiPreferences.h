@@ -246,6 +246,7 @@ class UiPreferences : public QObject {
     }
     Q_INVOKABLE bool applyRestoreRecentFolder(bool value);
     Q_INVOKABLE QVariantList recentItems() const;
+    Q_INVOKABLE bool renameRecent(const QString &oldPath, const QString &path);
     Q_INVOKABLE QString rememberArchive(const QString &path);
     Q_INVOKABLE void rememberFolder(const QString &path, const QString &folder);
     Q_INVOKABLE bool setRecentPinned(const QString &path, bool value);

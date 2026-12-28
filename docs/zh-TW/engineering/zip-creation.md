@@ -129,3 +129,5 @@ macOS 也支援[明確選取的本機 APFS 共用輸出](zip-safe-extraction.md#
 ## ISO 與自有 SFX 配置
 
 [ISO9660/Joliet 建立](iso-creation.md)與 [Windows ZIP SFX 建立](sfx-creation.md)複用本契約的輸入樹、輸出授權、取消、衝突和最終提交流程，並在提交前執行各自更嚴格的名稱、尺寸、方法與平臺限制。建立 SFX 時絕不執行該可執行檔案。
+
+建立 ZIP 並使用 Deflate 時可選智慧壓縮，可儲存至預設。已辨識的壓縮媒體與壓縮檔達 4 KiB 時，依所選等級試壓最多 16 KiB。預計節省不超過 1% 時僅儲存，其餘使用 Deflate。保留加密設定，不支援時使用手動設定。

@@ -330,3 +330,44 @@ pub(crate) fn create_protected_directory(parent: &File, leaf: &str) -> Result<Fi
     private::check_protected_directory(&directory)?;
     Ok(directory)
 }
+
+pub(crate) fn rename_new(file: &File, parent: &File, leaf: &str) -> Result<(), OutputError> {
+    use windows_sys::Wdk::Storage::FileSystem::{
+        FILE_RENAME_INFORMATION, FileRenameInformation, NtSetInformationFile,
+    };
+    let name: Vec<u16> = leaf.encode_utf16().collect();
+    if name.len() > 255 {
+        return Err(OutputError::NameRejected);
+    }
+    let len = name.len() * 2;
+    let size = size_of::<FILE_RENAME_INFORMATION>() + len;
+    let mut buffer = vec![0usize; size.div_ceil(size_of::<usize>())];
+    let info = buffer.as_mut_ptr().cast::<FILE_RENAME_INFORMATION>();
+    let mut status = IO_STATUS_BLOCK::default();
+    // SAFETY: Word-aligned zeroed storage covers the header and counted UTF-16
+    // tail. ReplaceIfExists stays false. Both handles outlive this synchronous
+    // request; a collision or access failure leaves the original leaf intact.
+    let result = unsafe {
+        (*info).RootDirectory = parent.as_raw_handle();
+        (*info).FileNameLength = len as u32;
+        std::ptr::copy_nonoverlapping(
+            name.as_ptr(),
+            (&raw mut (*info).FileName).cast::<u16>(),
+            name.len(),
+        );
+        NtSetInformationFile(
+            file.as_raw_handle(),
+            &mut status,
+            info.cast(),
+            size as u32,
+            FileRenameInformation,
+        )
+    };
+    if result == 0 {
+        Ok(())
+    } else if result == STATUS_OBJECT_NAME_COLLISION {
+        Err(OutputError::Conflict)
+    } else {
+        Err(OutputError::UnsafeTarget)
+    }
+}

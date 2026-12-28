@@ -107,3 +107,5 @@ Erstellungsaufgaben aus [Systemkontextmenüs](shell-actions.md) haben eine eigen
 ## ISO- und eigene SFX-Profile
 
 [ISO9660/Joliet-Erstellung](iso-creation.md) und [Windows-ZIP-SFX-Erstellung](sfx-creation.md) verwenden diesen Eingabebaum sowie den Vertrag für Ausgabeautorisierung, Abbruch, Konflikte und endgültige Veröffentlichung. Ihre engeren Namens-, Größen-, Methoden- und Plattformbeschränkungen gelten vor der Veröffentlichung. Die SFX-Verpackung führt die ausführbare Datei während der Erstellung nie aus.
+
+Intelligente Komprimierung ist für ZIP mit Deflate optional und in Vorlagen speicherbar. Für erkannte komprimierte Medien und Archive ab 4 KiB werden bis zu 16 KiB mit der gewählten Stufe getestet. Bei höchstens 1 % Ersparnis werden sie nur gespeichert, sonst gilt Deflate. Die Verschlüsselung bleibt erhalten. Andere Modi verwenden manuelle Einstellungen.

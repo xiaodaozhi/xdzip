@@ -1669,14 +1669,28 @@ bool BrowserController::extractComparison(const QString &session) {
     return extractDifferences(session, m_compareSelectors, {});
 }
 
-bool BrowserController::requestAnalysis() {
+bool BrowserController::correctName(const QString &session, const QString &leaf) {
+    if (!runtimeAvailable() || !m_ready || m_busy || m_closing || archiveMutationPending() ||
+        m_browsingDetached || session != m_session || leaf.isEmpty() || leaf != m_suggestedName ||
+        m_nestedFile)
+        return false;
+    xdzip::reader::Command command{};
+    command.kind = xdzip::reader::CommandKind::CorrectName;
+    command.session = m_session.toULongLong();
+    submit(std::move(command));
+    return true;
+}
+
+bool BrowserController::requestAnalysis(bool inspect, int entry) {
     if (!runtimeAvailable() || !m_ready || m_busy || m_closing || archiveMutationPending() ||
         m_browsingDetached)
         return false;
     m_analysis.clear();
     m_analysisSession = m_session;
     xdzip::reader::Command command{};
-    command.kind = xdzip::reader::CommandKind::Analyze;
+    command.kind =
+        inspect ? xdzip::reader::CommandKind::Inspect : xdzip::reader::CommandKind::Analyze;
+    command.focus_entry = static_cast<quint64>(qMax(0, entry));
     command.session = m_session.toULongLong();
     submit(std::move(command));
     return true;
@@ -3121,6 +3135,9 @@ BrowserController::RequestKind BrowserController::requestKind(xdzip::reader::Com
         return RequestKind::Hash;
     case CommandKind::Compare:
         return RequestKind::Comparison;
+    case CommandKind::CorrectName:
+        return RequestKind::CorrectName;
+    case CommandKind::Inspect:
     case CommandKind::Analyze:
         return RequestKind::Analysis;
     case CommandKind::Check:
@@ -3680,6 +3697,7 @@ void BrowserController::receivePage(const xdzip::reader::Event &event) {
     m_result.archiveFolder = eventText(event.folder_name);
     m_result.sourceGroup = eventText(event.source_group);
     m_result.volumeName = eventText(event.volume_name);
+    m_result.suggestedName = eventText(event.suggested_name);
     m_result.session = QString::number(event.session);
     const bool nativeFormat =
         QStringList{QStringLiteral("7z"), QStringLiteral("RAR"), QStringLiteral("CAB"),
@@ -3952,6 +3970,25 @@ void BrowserController::finishRequest(const xdzip::reader::Event &event) {
             emit maintenanceLoaded(mode, report);
         } else
             emit comparisonLoaded(report);
+        return;
+    }
+    if (m_result.kind == RequestKind::CorrectName) {
+        const auto error = m_result.error;
+        const auto leaf =
+            QJsonDocument::fromJson(m_result.analysis).object().value("renamed").toString();
+        m_result = {};
+        if (!error.isEmpty() || leaf.isEmpty() || leaf != m_suggestedName) {
+            m_toolbarError = explain(error.isEmpty() ? "stale_session" : error);
+            if (error == "source_changed" || error == "stale_session")
+                invalidateSnapshot();
+            emit changed();
+            return;
+        }
+        const auto oldPath = m_sourcePath;
+        const auto path = QFileInfo(oldPath).dir().filePath(leaf);
+        m_suggestedName.clear();
+        emit archiveRenamed(oldPath, path);
+        openPathWithEncoding(path, m_filenameEncoding);
         return;
     }
     if (m_result.kind == RequestKind::Analysis) {
@@ -4274,6 +4311,8 @@ void BrowserController::finishRequest(const xdzip::reader::Event &event) {
         m_archiveFolder = m_result.archiveFolder;
         m_sourceGroup = m_result.sourceGroup;
         m_volumeName = m_result.volumeName;
+        if (m_result.replaceDirectories)
+            m_suggestedName = m_result.suggestedName;
         const bool opened = m_result.replaceDirectories && m_result.kind == RequestKind::Open;
         const bool recordOpen = opened && !m_restoreAfterUpdate;
         const bool visited = m_result.kind == RequestKind::Query && m_parents.isEmpty() &&
@@ -4465,7 +4504,8 @@ void BrowserController::receive(const xdzip::reader::Event &event) {
                                     static_cast<qsizetype>(event.content.size()));
         m_result.report = QJsonDocument::fromJson(bytes).object().toVariantMap();
         m_hasPayload = !m_result.report.isEmpty();
-    } else if (event.kind == EventKind::Analysis && m_result.kind == RequestKind::Analysis) {
+    } else if (event.kind == EventKind::Analysis && (m_result.kind == RequestKind::Analysis ||
+                                                     m_result.kind == RequestKind::CorrectName)) {
         m_result.analysis = QByteArray(reinterpret_cast<const char *>(event.content.data()),
                                        static_cast<qsizetype>(event.content.size()));
         m_hasPayload = true;

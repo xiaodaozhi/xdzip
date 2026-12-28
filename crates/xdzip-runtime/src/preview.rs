@@ -50,6 +50,29 @@ impl std::fmt::Debug for Content {
             .finish()
     }
 }
+struct Prefix(zeroize::Zeroizing<Vec<u8>>, u64);
+impl DecodedSink for Prefix {
+    fn write_chunk(&mut self, bytes: &[u8]) -> Result<(), DecodeError> {
+        let count = bytes.len().min(512 - self.0.len());
+        self.0.extend_from_slice(&bytes[..count]);
+        if self.0.len() == 512 {
+            Err(DecodeError::Limit)
+        } else {
+            Ok(())
+        }
+    }
+    fn charge_skipped(&mut self, n: u64) -> Result<(), DecodeError> {
+        self.1 = self.1.saturating_add(n);
+        if self.1 > 4 << 20 {
+            Err(DecodeError::Limit)
+        } else {
+            Ok(())
+        }
+    }
+    fn charge_auxiliary(&mut self, n: u64) -> Result<(), DecodeError> {
+        self.charge_skipped(n)
+    }
+}
 struct Sink {
     bytes: zeroize::Zeroizing<Vec<u8>>,
     limit: usize,
@@ -421,6 +444,56 @@ impl Archive {
         budget: &Cell<u64>,
     ) -> Result<zeroize::Zeroizing<Vec<u8>>, &'static str> {
         self.read_verified(entry, None, control, Mode::Automatic, limit, Some(budget))
+    }
+    /// Unverified hints only. Never serve these bytes to a preview, export or
+    /// integrity check. Encrypted streams require authentication and are skipped.
+    pub(crate) fn inspection_prefix(
+        &self,
+        entry: &xdzip_codec_api::Entry,
+        control: &Cancellation,
+        budget: &Cell<u64>,
+    ) -> Option<zeroize::Zeroizing<Vec<u8>>> {
+        if entry.encrypted
+            || entry.warning
+            || entry.directory
+            || entry.link
+            || !entry.payload_supported()
+            || crate::task_interaction::entry_rejection(entry).is_some()
+        {
+            return None;
+        }
+        let mut source = self.source.fork().ok()?;
+        let mut bounded = Source {
+            source: source.file(),
+            remaining: budget.get().min(4 << 20),
+            budget: Some(budget),
+            control,
+            exhausted: &Cell::new(false),
+        };
+        let mut decoder = if self.format == xdzip_codec_api::Format::Zip {
+            xdzip_codec_zip::ZipCodec.open_selected_payload(
+                &mut bounded,
+                std::slice::from_ref(entry),
+                control,
+            )
+        } else if let Some(tar) = xdzip_codec_tar::TarCodec::for_format(self.format) {
+            tar.open_preview_payload(
+                &mut bounded,
+                &self.rows,
+                control,
+                Rc::new(Cell::new(4 << 20)),
+            )
+        } else {
+            crate::formats::open_payload(self.format, &mut bounded, &self.rows, control, None)
+        }
+        .ok()?;
+        let mut prefix = Prefix(zeroize::Zeroizing::new(Vec::new()), 0);
+        let result = decoder.decode_with_password(entry, &mut prefix, control, None);
+        if prefix.0.len() == 512 || result.is_ok() {
+            Some(prefix.0)
+        } else {
+            None
+        }
     }
     fn read_verified(
         &self,

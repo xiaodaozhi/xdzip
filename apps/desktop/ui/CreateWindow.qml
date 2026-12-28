@@ -37,8 +37,12 @@ OperationWindow {
         const top = review.mapToItem(flick.contentItem,0,0).y;
         flick.contentY = Math.max(0, Math.min(top - Theme.operationCreateCardInset, flick.contentHeight - flick.height));
     }
+    readonly property bool smartAvailable: formatId === "zip" && level.currentIndex > 0 && !converting
+    // Policy identifier understood by Rust. The ZIP writer chooses Store or Deflate.
+    readonly property int creationMethod: smartAvailable && smart.checked ? 65534
+        : hasStoreMethod && (compressedMethod === 0 || level.currentIndex === 0) ? 0 : compressedMethod
     function runItem(index: int) {
-        const method = hasStoreMethod && (compressedMethod === 0 || level.currentIndex === 0) ? 0 : compressedMethod;
+        const method = creationMethod;
         const policy = review.report.outputs ? review.report.outputs[index].policy : {};
         controller.startCreation(separate ? [inputs[index].path] : inputs.map(item => item.path),
             target.text, names[index], method, levelValues[level.currentIndex], volumeBytes,
@@ -208,6 +212,7 @@ OperationWindow {
         }
         usePassword.checked = !!p && supportsPasswordAndVolumes && p.encrypt;
         encryptHeader.checked = !!p && sevenZip && usePassword.checked && p.encryptHeaders;
+        smart.checked = !!p && !!p.smart;
         solid.checked = !!p && sevenZip && p.solid;
         exclusions.text = p ? p.exclusions : "";
         templateField.text = p && p.template ? p.template : "{name}_{date}_{n:03}";
@@ -222,6 +227,7 @@ OperationWindow {
             solid: sevenZip && solid.checked, naming: namingModes[naming.currentIndex],
             exclusions: exclusions.text.trim()
         };
+        if (!remove && smart.checked) options.smart = true;
         if (!remove && templated) options.template = templateField.text;
         if (!AppSettings.setCreationPreset(presetLabel, options)) {
             presetError = qsTrId("create.presetFailure");
@@ -738,6 +744,23 @@ OperationWindow {
                                 color: Theme.textSecondary
                             }
                             OperationCheck {
+                                id: smart
+                                objectName: "createSmart"
+                                Layout.maximumWidth: optionsContent.width
+                                visible: !root.converting
+                                text: qsTrId("inspect.smart")
+                                density: root.density
+                                Accessible.name: text
+                            }
+                            Text {
+                                visible: smart.visible && smart.checked
+                                Layout.fillWidth: true
+                                wrapMode: Text.Wrap
+                                font.pixelSize: Theme.operationCreateNoteSize
+                                color: Theme.textSecondary
+                                text: root.smartAvailable ? qsTrId("inspect.strategy") : qsTrId("inspect.fallback")
+                            }
+                            OperationCheck {
                                 Layout.maximumWidth: optionsContent.width
                                 id: sha256Manifest
                                 objectName: "createSha256Manifest"
@@ -850,7 +873,7 @@ OperationWindow {
                     && root.inputsValid && root.validName && root.targetReady && (root.previewNeeded ? root.volumeBytes >= 0 && root.rulesValid : root.optionsValid)
                     && (root.converting || review.valid) && (!root.previewNeeded || review.canScan)
                 onClicked: {
-                    const method = root.hasStoreMethod && (root.compressedMethod === 0 || level.currentIndex === 0) ? 0 : root.compressedMethod;
+                    const method = root.creationMethod;
                     if (root.previewNeeded) review.scan();
                     else if (root.separate) review.start();
                     else root.submitArchive(method);

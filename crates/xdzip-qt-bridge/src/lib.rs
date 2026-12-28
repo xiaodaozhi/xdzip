@@ -57,6 +57,8 @@ mod ffi {
         Compare,
         Maintain,
         Analyze,
+        Inspect,
+        CorrectName,
         ArchiveComment,
         SaveArchiveComment,
         ReplaceEntryText,
@@ -283,6 +285,7 @@ mod ffi {
         folder_name: String,
         source_group: String,
         volume_name: String,
+        suggested_name: String,
         query: u64,
         generation: u64,
         revision: u64,
@@ -366,6 +369,7 @@ fn event_mailbox_bytes(event: &ffi::Event) -> usize {
         &event.folder_name,
         &event.source_group,
         &event.volume_name,
+        &event.suggested_name,
         &event.error,
         &event.report.declared_bytes,
         &event.report.target,
@@ -756,6 +760,13 @@ impl CommandClient {
                 exact: command.exact,
                 text: command.exact,
                 reverse: false,
+            },
+            ffi::CommandKind::Inspect => Command::Inspect {
+                session: command.session,
+                entry: command.focus_entry,
+            },
+            ffi::CommandKind::CorrectName => Command::CorrectName {
+                session: command.session,
             },
             ffi::CommandKind::Analyze => Command::Analyze {
                 session: command.session,
@@ -1264,6 +1275,7 @@ impl EventReceiver {
                 folder_name,
                 source_group,
                 volume_name,
+                suggested_name,
                 key,
                 rows,
                 navigation,
@@ -1288,6 +1300,7 @@ impl EventReceiver {
                 event.folder_name = folder_name;
                 event.source_group = source_group;
                 event.volume_name = volume_name;
+                event.suggested_name = suggested_name;
                 event.query = key.query.get();
                 event.generation = key.generation.get();
                 event.revision = key.revision.get();
@@ -1481,6 +1494,7 @@ fn empty_event() -> ffi::Event {
         folder_name: String::new(),
         source_group: String::new(),
         volume_name: String::new(),
+        suggested_name: String::new(),
         query: 0,
         generation: 0,
         revision: 0,

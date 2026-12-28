@@ -5,6 +5,8 @@ mod host_services_tests;
 pub mod names;
 pub mod payload;
 pub mod registry;
+/// Bounded signature hints shared by inspection and compression policy.
+pub mod signature;
 pub mod time;
 use std::io::{Read, Seek};
 use std::sync::Arc;

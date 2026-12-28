@@ -697,7 +697,13 @@ class ShellTest : public QObject {
         sessions.confirmQuit(false);
         QTRY_COMPARE_WITH_TIMEOUT(joined.count(), 1, 10000);
     }
+    void createShortcutUsesCurrentPreset_data() {
+        QTest::addColumn<QString>("format");
+        QTest::newRow("solid") << QString("7z");
+        QTest::newRow("smart") << QString("zip");
+    }
     void createShortcutUsesCurrentPreset() {
+        QFETCH(QString, format);
         QTemporaryDir source;
         test_environment::ScopedVariable profile("XDZIP_SETTINGS_PATH",
                                                  source.filePath("prefs.ini"));
@@ -706,13 +712,14 @@ class ShellTest : public QObject {
         QVERIFY(prefs);
         const auto input = source.filePath("report.txt");
         write(input, "report");
-        QVERIFY(prefs->setCreationPreset("Reports", {{"formatId", "7z"},
+        QVERIFY(prefs->setCreationPreset("Reports", {{"formatId", format},
+                                                     {"smart", true},
                                                      {"naming", "source"},
                                                      {"level", 9},
                                                      {"volumeBytes", 0},
                                                      {"encrypt", false},
                                                      {"encryptHeaders", false},
-                                                     {"solid", true},
+                                                     {"solid", format == "7z"},
                                                      {"exclusions", "*.tmp"}}));
         const auto id = prefs->shellItems().last().toMap().value("action").toString();
         QVERIFY(id.startsWith("cp-") && prefs->setShellItems({id}));
@@ -720,7 +727,8 @@ class ShellTest : public QObject {
         QVERIFY(sessions.shellAction(request(id, {input}).json()));
         auto *window = sessions.findChild<QQuickWindow *>("createWindow");
         QTRY_VERIFY(window && window->isVisible());
-        QCOMPARE(window->property("formatId").toString(), QString("7z"));
+        QCOMPARE(window->property("formatId").toString(), format);
+        QCOMPARE(window->property("creationMethod").toInt() == 65534, format == "zip");
         auto *rules = window->findChild<QQuickItem *>("createExclusions");
         QVERIFY(rules && rules->property("text").toString() == "*.tmp");
         auto *start = window->findChild<QQuickItem *>("startCreate");
@@ -729,7 +737,7 @@ class ShellTest : public QObject {
         auto *batch = sessions.findChild<ShellBatchController *>();
         QTRY_VERIFY_WITH_TIMEOUT(batch && batch->finished(), 15000);
         QCOMPARE(batch->results().first().toMap().value("status").toString(), QString("succeeded"));
-        QVERIFY(!QDir(source.path()).entryList({"*.7z"}, QDir::Files).isEmpty());
+        QVERIFY(!QDir(source.path()).entryList({"*." + format}, QDir::Files).isEmpty());
         QSignalSpy joined(&sessions, &ApplicationSessions::readyToQuit);
         sessions.confirmQuit(false);
         QTRY_COMPARE_WITH_TIMEOUT(joined.count(), 1, 10000);
@@ -851,6 +859,129 @@ class ShellTest : public QObject {
         QTRY_COMPARE_WITH_TIMEOUT(joined.count(), 1, 10000);
     }
 
+    void typeReview_data() {
+        shellLayoutMatrix_data();
+    }
+    void typeReview() {
+        QFETCH(QString, language);
+        QFETCH(QString, theme);
+        QFETCH(double, scale);
+        QTemporaryDir dir;
+        test_environment::ScopedVariable profile("XDZIP_SETTINGS_PATH", dir.filePath("prefs.ini"));
+        QVERIFY(initializeUiText(language));
+        const auto restore = qScopeGuard([] { initializeUiText("zh-CN"); });
+        QQmlApplicationEngine engine;
+        auto *settings = engine.singletonInstance<UiPreferences *>("Xdzip.Settings", "AppSettings");
+        QVERIFY(settings &&
+                settings->applyDetails(theme, scale, language, "standard", true, false, "tabs"));
+        engine.load(QUrl("qrc:/xdzip/ui/Browser.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *browser = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        auto *reader = browser->findChild<BrowserController *>();
+        auto *dialog = browser->findChild<QQuickWindow *>("archiveAnalysisWindow");
+        auto *rename = browser->findChild<QQuickWindow *>("correctNameWindow");
+        auto *create = browser->findChild<QQuickWindow *>("createWindow");
+        QVERIFY(reader && dialog && rename && create);
+        const auto capture = [&](QQuickWindow *panel, QString key) {
+            const auto folder = qEnvironmentVariable("XDZIP_REVIEW_CAPTURE");
+            if (folder.isEmpty())
+                return;
+            QVERIFY(QDir().mkpath(folder));
+            QTest::qWait(120);
+            QVERIFY(panel->grabWindow().save(QDir(folder).filePath(
+                QString("%1-%2-%3-%4.png").arg(key, language, theme).arg(scale))));
+        };
+        const auto old = dir.filePath("report.data");
+        const auto target = dir.filePath("report.zip");
+        QFile fixture(QStringLiteral(XDZIP_SHELL_FIXTURES "/../zip/normal.zip"));
+        QVERIFY(fixture.open(QIODevice::ReadOnly));
+        // Same byte length in local and central records. Keep duplicate physical IDs.
+        auto bytes = fixture.readAll();
+        bytes.replace("notes.txt", "a.jpg.exe");
+        write(old, bytes);
+        reader->openPath(old);
+        QTRY_VERIFY(reader->ready() && !reader->busy());
+        QCOMPARE(reader->suggestedName(), QString("report.zip"));
+        QVERIFY(!reader->correctName("stale", "report.zip"));
+        QVERIFY(!reader->correctName(reader->sessionId(), "other.zip"));
+        auto *offer = browser->findChild<QQuickItem *>("correctNameOffer");
+        QTRY_VERIFY(offer && offer->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(offer, "click"));
+        QTRY_VERIFY(rename->isVisible());
+        auto *footer = rename->findChild<QQuickItem *>("correctNameWindowFooter");
+        auto *cancel = rename->findChild<QQuickItem *>("correctNameCancel");
+        auto *accept = rename->findChild<QQuickItem *>("correctNameAccept");
+        QVERIFY(footer && cancel && accept);
+        QTRY_VERIFY(cancel->height() > 0 && qAbs(cancel->height() - accept->height()) <= 1);
+        QTRY_VERIFY(qAbs(cancel->mapToItem(footer, QPointF(0, cancel->height() / 2)).y() -
+                         footer->height() / 2) <= 1);
+        QVERIFY(accept->mapToItem(footer, QPointF(accept->width(), 0)).x() <= footer->width());
+        capture(rename, "rename");
+        QVERIFY(
+            QMetaObject::invokeMethod(rename->findChild<QObject *>("correctNameCancel"), "click"));
+        QTRY_VERIFY(!rename->isVisible());
+        QVERIFY(QFile::exists(old) && !QFile::exists(target));
+        QVERIFY(QMetaObject::invokeMethod(offer, "click"));
+        QVERIFY(
+            QMetaObject::invokeMethod(rename->findChild<QObject *>("correctNameAccept"), "click"));
+        QTRY_VERIFY_WITH_TIMEOUT(QFile::exists(target) && reader->ready() && !reader->busy() &&
+                                     reader->suggestedName().isEmpty(),
+                                 10000);
+        QVERIFY(!QFile::exists(old));
+        QVERIFY(settings->recentArchives().contains(target));
+        QVERIFY(!settings->recentArchives().contains(old));
+        QSignalSpy reports(reader, &BrowserController::analysisLoaded);
+        QVERIFY(QMetaObject::invokeMethod(dialog, "inspect", Q_ARG(int, 0)));
+        QTRY_COMPARE(reports.count(), 1);
+        const auto report = reports.first().first().toMap();
+        QCOMPARE(report.value("scanned").toInt(), 4);
+        QCOMPARE(report.value("flagged").toInt(), 2);
+        QTRY_VERIFY(dialog->isVisible());
+        capture(dialog, "review");
+        const auto row = report.value("entries").toList().first().toMap();
+        QCOMPARE(row.value("name").toString(), QString("a.jpg.exe"));
+        QVERIFY(reader->locateAnalysis(reader->sessionId(), row.value("parent").toString(),
+                                       row.value("id").toInt()));
+        dialog->close();
+        QTRY_VERIFY(!reader->busy());
+        auto *smart = create->findChild<QQuickItem *>("createSmart");
+        auto *level = create->findChild<QQuickItem *>("createLevel");
+        QVERIFY(smart && level);
+        QVERIFY(QMetaObject::invokeMethod(create, "configure"));
+        QTRY_VERIFY(create->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(smart, "click"));
+        QCOMPARE(create->property("creationMethod").toInt(), 65534);
+        QVERIFY(QTest::qWaitForWindowExposed(create));
+        // Wait for the field focus queued by configure() before positioning the viewport.
+        QTest::qWait(140);
+        smart->forceActiveFocus();
+        auto *flick = smart->parentItem();
+        while (flick && !flick->property("contentY").isValid())
+            flick = flick->parentItem();
+        QVERIFY(flick);
+        QTRY_VERIFY(flick->property("contentHeight").toDouble() > 0);
+        const auto top =
+            smart->mapToItem(flick, QPointF()).y() + flick->property("contentY").toDouble();
+        flick->setProperty("contentY", qBound(0., top - flick->height() / 2,
+                                              qMax(0., flick->property("contentHeight").toDouble() -
+                                                           flick->height())));
+        QTRY_VERIFY(smart->mapToItem(flick, QPointF()).y() >= 0 &&
+                    smart->mapToItem(flick, QPointF(0, smart->height())).y() <= flick->height());
+        capture(create, "smart");
+        QVERIFY(smart->mapToItem(create->contentItem(), QPointF(0, smart->height())).y() <
+                create->height());
+        QVERIFY(level->setProperty("currentIndex", 0));
+        QCOMPARE(create->property("creationMethod").toInt(), 0);
+        QVERIFY(level->setProperty("currentIndex", 2));
+        auto *name = create->findChild<QQuickItem *>("createPresetName");
+        QVERIFY(name && name->setProperty("text", "Smart"));
+        QVERIFY(QMetaObject::invokeMethod(create, "storePreset", Q_ARG(bool, false)));
+        QVERIFY(QMetaObject::invokeMethod(create, "applyPreset", Q_ARG(int, 0)));
+        QVERIFY(!smart->property("checked").toBool());
+        QVERIFY(QMetaObject::invokeMethod(create, "applyPreset", Q_ARG(int, 1)));
+        QCOMPARE(create->property("creationMethod").toInt(), 65534);
+        create->close();
+    }
     void shortcutLayout_data() {
         shellLayoutMatrix_data();
     }

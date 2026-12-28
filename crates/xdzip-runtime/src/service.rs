@@ -81,6 +81,18 @@ pub enum Command {
         /// CLI comparison with the local directory as the newer side.
         reverse: bool,
     },
+    /// Inspect bounded member prefixes on explicit request.
+    Inspect {
+        /// Immutable archive session.
+        session: u64,
+        /// Physical ID or zero for an archive report.
+        entry: u64,
+    },
+    /// Accept the exact extension suggestion for this immutable session.
+    CorrectName {
+        /// Immutable archive session.
+        session: u64,
+    },
     /// Aggregate physical metadata without opening member content.
     Analyze {
         /// Snapshot to inspect.
@@ -417,6 +429,8 @@ impl Command {
             Self::Maintain { session, .. }
             | Self::CompareLocations { session, .. }
             | Self::Compare { session, .. }
+            | Self::Inspect { session, .. }
+            | Self::CorrectName { session }
             | Self::Analyze { session }
             | Self::ArchiveComment { session, .. }
             | Self::SaveArchiveComment { session, .. }
@@ -911,6 +925,8 @@ pub enum Payload {
         source_group: String,
         /// Base archive name only for directly repartitionable streams.
         volume_name: String,
+        /// Suggested new leaf for a confirmed, single-file format.
+        suggested_name: String,
         /// At most 128 owned display rows.
         rows: Vec<Row>,
         /// Complete bounded navigation, sent only when opening a new session.
@@ -978,6 +994,7 @@ impl Payload {
                 folder_name,
                 source_group,
                 volume_name,
+                suggested_name,
                 ..
             } => {
                 selection.capacity() * std::mem::size_of::<u32>()
@@ -987,6 +1004,7 @@ impl Payload {
                     + folder_name.len()
                     + source_group.len()
                     + volume_name.len()
+                    + suggested_name.len()
                     + rows
                         .iter()
                         .map(|row| {
@@ -1861,6 +1879,22 @@ fn execute(
                     .compare(Path::new(&path), exact, text, reverse, control)
                     .map(Payload::Comparison);
             }
+            Command::Inspect { session, entry } => {
+                return archive
+                    .as_ref()
+                    .filter(|a| a.key().session.get() == session)
+                    .ok_or("stale_session")?
+                    .inspect_types(entry, parents.len(), control)
+                    .map(Payload::Analysis)
+                    .map_err(fail);
+            }
+            Command::CorrectName { session } => {
+                let a = archive
+                    .as_ref()
+                    .filter(|a| a.key().session.get() == session)
+                    .ok_or("stale_session")?;
+                return a.correct_name(control).map(Payload::Analysis);
+            }
             Command::Analyze { session } => {
                 return archive
                     .as_ref()
@@ -2537,6 +2571,11 @@ fn execute(
         folder_name,
         source_group,
         volume_name,
+        suggested_name: if replace_navigation && parents.is_empty() {
+            archive.suggested_name().unwrap_or_default()
+        } else {
+            String::new()
+        },
         navigation,
         navigation_limited,
         rows: page
@@ -2768,6 +2807,7 @@ mod tests {
                 folder_name: "archive".into(),
                 source_group: "test".into(),
                 volume_name: String::new(),
+                suggested_name: String::new(),
                 rows: vec![Row {
                     id: 1,
                     navigation_id: 0,

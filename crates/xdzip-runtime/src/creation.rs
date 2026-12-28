@@ -85,6 +85,17 @@ impl Options {
             && self.inputs.iter().map(String::len).sum::<usize>() <= 4 * 1024 * 1024
             && self.valid_output()
     }
+    // Desktop policy ID, never serialized as a ZIP header method.
+    fn encoding_method(&self, format: Format) -> Option<&'static str> {
+        if self.method == 65534
+            && format == Format::Zip
+            && !xdzip_codec_api::registry::is_sfx_creation(&self.name)
+        {
+            Some("smart")
+        } else {
+            format.descriptor().creation_method(self.method)
+        }
+    }
     pub(crate) fn valid_output(&self) -> bool {
         self.target.len() <= 4096
             && self.target.len() + self.name.len() < 4096
@@ -107,7 +118,7 @@ impl Options {
             && (!self.encrypt_headers || self.password.is_some())
             && PortablePath::parse(&self.name).is_some_and(|p| p.parts().len() == 1)
             && creation_format(&self.name)
-                .and_then(|format| format.descriptor().creation_method(self.method))
+                .and_then(|format| self.encoding_method(format))
                 .is_some()
             && creation_format(&self.name)
                 .is_some_and(|format| format.descriptor().creation_levels.contains(&self.level))
@@ -542,9 +553,9 @@ pub(crate) fn run_with_input(
                 EncodeSettings {
                     solid: job.options.solid,
                     encrypt_headers: job.options.encrypt_headers,
-                    method: format
-                        .descriptor()
-                        .creation_method(job.options.method)
+                    method: job
+                        .options
+                        .encoding_method(format)
                         .ok_or("unsupported_feature")?,
                     level: job.options.level,
                     password: job.options.password.as_ref().map(Password::expose),

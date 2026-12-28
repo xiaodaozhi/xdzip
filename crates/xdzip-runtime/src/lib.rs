@@ -34,6 +34,7 @@ pub mod extraction;
 mod formats;
 pub mod hashing;
 mod index;
+mod inspection;
 #[cfg(test)]
 mod lha_tests;
 pub mod listing;

@@ -2134,3 +2134,65 @@ fn review_outputs_are_independent_and_capacity_is_rounded_up() {
     request["names"] = json!(["a.zip", "A.zip"]);
     assert_eq!(review(&request)["error"], "unsafe_name");
 }
+
+#[test]
+fn extension_fix_rechecks_identity_and_never_replaces() {
+    let f = Fixture::new();
+    let initial = f.0.join("report.bin");
+    let dest = f.0.join("report.zip");
+    let bytes = include_bytes!("../../../../tests/fixtures/zip/normal.zip");
+    std::fs::write(&initial, bytes).unwrap();
+    let c = Cancellation::default();
+    let a = crate::Archive::open(&initial, &c).unwrap();
+    assert_eq!(a.suggested_name().as_deref(), Some("report.zip"));
+    std::fs::write(&dest, b"occupied").unwrap();
+    assert!(a.correct_name(&c).is_err());
+    assert_eq!(std::fs::read(&dest).unwrap(), b"occupied");
+    std::fs::remove_file(&dest).unwrap();
+    a.correct_name(&c).unwrap();
+    assert!(!initial.exists());
+    assert_eq!(std::fs::read(&dest).unwrap(), bytes);
+    let b = crate::Archive::open(&dest, &c).unwrap();
+    assert_eq!(b.suggested_name(), None);
+    std::fs::copy(&dest, &initial).unwrap();
+    assert!(a.correct_name(&c).is_err());
+}
+
+#[test]
+fn smart_policy_and_bounded_inspection() {
+    let f = Fixture::new();
+    let mut job = f.job(65534);
+    job.options.name = "manual.7z".into();
+    assert!(!job.options.valid_output());
+    job.options.name = "archive.zip".into();
+    assert!(job.options.valid_output());
+    for n in 0..140 {
+        std::fs::write(f.0.join(format!("输入/{n:04}.txt")), b"plain text").unwrap();
+    }
+    std::fs::write(f.0.join("输入/0000.jpg"), b"%PDF-1.7").unwrap();
+    std::fs::write(
+        f.0.join("输入/last"),
+        include_bytes!("../../../../tests/fixtures/zip/normal.zip"),
+    )
+    .unwrap();
+    let result = execute(job, &Control::default(), |_| {});
+    assert_eq!(result.status, Status::Succeeded, "{}", result.error);
+    let c = Cancellation::default();
+    let archive = crate::Archive::open(&f.output(), &c).unwrap();
+    let report: serde_json::Value =
+        serde_json::from_slice(&archive.inspect_types(0, 0, &c).unwrap()).unwrap();
+    assert_eq!(report["scanned"], 64);
+    assert_eq!(report["files"], 144);
+    assert_eq!(report["entries"].as_array().unwrap().len(), 128);
+    assert_eq!(report["entries"][0]["kind"], "PDF");
+    assert_eq!(report["entries"][0]["hints"][0], "mismatch");
+    let last = archive
+        .rows
+        .iter()
+        .find(|r| r.display_name.ends_with("last"))
+        .unwrap();
+    let single: serde_json::Value =
+        serde_json::from_slice(&archive.inspect_types(last.id.get(), 0, &c).unwrap()).unwrap();
+    assert_eq!(single["entries"][0]["kind"], "ZIP");
+    assert_eq!(single["scanned"], 1);
+}

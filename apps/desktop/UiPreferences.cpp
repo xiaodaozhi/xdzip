@@ -71,7 +71,8 @@ bool validCreationPreset(const QJsonObject &p) {
     const auto rules = p.value("exclusions");
     const auto pattern = p.value("template").toString();
     const bool custom = naming == "template";
-    return p.size() == (custom ? 10 : 9) &&
+    return p.size() == (custom ? 10 : 9) + int(p.contains("smart")) &&
+           (!p.contains("smart") || p.value("smart").isBool()) &&
            (custom ? (!pattern.isEmpty() && pattern.size() <= 160 && !pattern.contains('/') &&
                       !pattern.contains('\\'))
                    : !p.contains("template")) &&
@@ -932,6 +933,32 @@ bool UiPreferences::updateRecent(const QString &path, RecentAction action, bool 
     lock.unlock();
     if (action != RecentAction::Visit)
         emit recentChanged();
+    return true;
+}
+
+bool UiPreferences::renameRecent(const QString &oldPath, const QString &path) {
+    const auto normalized = recentPath(path);
+    if (!m_recentEnabled || path.isEmpty() || privateCopy(normalized) ||
+        privateCopy(QFileInfo(normalized).canonicalFilePath()))
+        return false;
+    QLockFile lock(recentFile() + ".lock");
+    if (!lock.tryLock(0))
+        return false;
+    const auto key = recentPathKey(recentPath(oldPath));
+    const auto next = recentPathKey(normalized);
+    auto items = readRecent();
+    if (key == next || std::none_of(items.cbegin(), items.cend(), [&](const auto &item) {
+            return recentPathKey(item.path) == key;
+        }))
+        return false;
+    items.removeIf([&](const auto &item) { return recentPathKey(item.path) == next; });
+    for (auto &item : items)
+        if (recentPathKey(item.path) == key)
+            item.path = normalized;
+    if (!writeRecent(items, normalized))
+        return false;
+    lock.unlock();
+    emit recentChanged();
     return true;
 }
 

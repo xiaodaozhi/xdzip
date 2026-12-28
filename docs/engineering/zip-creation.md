@@ -107,3 +107,5 @@ Creation tasks from [system context menus](shell-actions.md) carry a separate co
 ## ISO and owned SFX profiles
 
 [ISO9660/Joliet creation](iso-creation.md) and [Windows ZIP SFX creation](sfx-creation.md) reuse this input tree, output authorization, cancellation, conflict and final-publication contract. Their narrower name, size, method and platform restrictions apply before publication. SFX wrapping never runs the executable during creation.
+
+Smart compression is optional for ZIP with Deflate and can be saved in a preset. For recognized compressed media and archives of at least 4 KiB, XDZip tries up to 16 KiB at the selected level. Estimated savings of 1% or less select Store. Other entries retain Deflate, encryption remains unchanged, and unsupported modes use manual settings.
