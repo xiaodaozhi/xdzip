@@ -12,6 +12,7 @@
 #include "InstalledRuntimeGuard.h"
 #include "LinuxFrame.h"
 #include "PasswordAccessibility.h"
+#include "PopupPresentation.h"
 #include "ShellActionRequest.h"
 #include "ShellIntegration.h"
 #include "ShellProbe.h"
@@ -266,6 +267,7 @@ int main(int argc, char *argv[]) {
         }
     }
 #endif
+    PopupPresentation::configureRendering();
     QQmlApplicationEngine engine;
     auto *settings = engine.singletonInstance<UiPreferences *>("Xdzip.Settings", "AppSettings");
     ShellIntegration shellIntegration(settings);

@@ -319,13 +319,21 @@ Item {
     readonly property var previewSelectionEntries: contentPreviewVisible && reader.selectedCount > 1 ? reader.previewSelectionEntries : []
     onContentPreviewVisibleChanged: if (!contentPreviewVisible) reader.hideContentPreview()
     Timer {
+        id: previewDelay
         // Let selection and the entry menu settle before starting a competing archive read.
         readonly property string entry: String(reader.detail.id || "")
+        property string deferredEntry: ""
         interval: 120
         running: root.contentPreviewVisible && reader.canPreview && !reader.contentPreview.state &&
             !entryMenu.visible
-        onEntryChanged: if (running) restart()
-        onTriggered: reader.requestPreview(entry)
+        onEntryChanged: {
+            if (entry !== deferredEntry) deferredEntry = "";
+            if (running) restart();
+        }
+        onTriggered: {
+            reader.requestPreview(entry);
+            deferredEntry = "";
+        }
     }
     property string searchSession: ""
     property bool restartAfterClose: false
@@ -539,6 +547,7 @@ Item {
         if (!context.session)
             return;
         root.contextEntry = context;
+        previewDelay.deferredEntry = context.id;
         reader.selectForContext(row);
         item.forceActiveFocus(Qt.MouseFocusReason);
         const point = item.mapToItem(root.contentItem, x, y);
@@ -918,6 +927,7 @@ Item {
             detail: reader.detail
             preview: reader.contentPreview
             previewActive: root.separatePreviewVisible
+            previewDeferred: !!previewDelay.deferredEntry
             canPreview: reader.canPreview
             onPreviewRequested: id => reader.requestPreview(id)
             onPreviewContinued: id => reader.continueContentPreview(id)
@@ -2558,9 +2568,6 @@ Item {
                                     return root.archiveWallpaperActive ? "transparent" : Theme.surface;
                                 }
                             }
-                            HoverHandler {
-                                id: hover
-                            }
                             ArchiveEntryPointer {
                                 id: cellPointer
                                 anchors.fill: parent
@@ -2599,32 +2606,6 @@ Item {
                                 color: Theme.border
                                 opacity: root.archiveWallpaperActive ? Theme.wallpaperGlassDividerOpacity : 0.45
                             }
-                            SelectionCheck {
-                                id: entryCheck
-                                objectName: "entrySelection"
-                                visible: cell.field === 0
-                                Keys.onReturnPressed: reader.enterDirectory(cell.row)
-                                anchors.left: parent.left
-                                anchors.leftMargin: Theme.mainCheckboxInset
-                                anchors.verticalCenter: parent.verticalCenter
-                                anchors.alignWhenCentered: false
-                                checked: cell.chosen
-                                enabled: cell.canSelect && reader.runtimeAvailable && !reader.browsingBusy
-                                Accessible.name: cell.value
-                                onClicked: reader.selectRow(cell.row)
-                            }
-                            UiIcon {
-                                objectName: "entryIcon"
-                                visible: cell.field === 0
-                                anchors.left: parent.left
-                                anchors.leftMargin: Theme.mainNameIconInset
-                                anchors.verticalCenter: parent.verticalCenter
-                                anchors.alignWhenCentered: false
-                                width: root.entryIconSize
-                                height: root.entryIconSize
-                                source: root.fileIcon(cell.value, cell.isDirectory)
-                                fillMode: Image.PreserveAspectFit
-                            }
                             Text {
                                 objectName: cell.field === 0 ? "entryName-" + cell.row : ""
                                 anchors.fill: parent
@@ -2639,23 +2620,61 @@ Item {
                                 font.pixelSize: Theme.mainTableSize
                                 color: Theme.text
                             }
-                            Text {
-                                anchors.right: parent.right
-                                anchors.rightMargin: Theme.mainUnits(8)
-                                anchors.verticalCenter: parent.verticalCenter
-                                visible: cell.field === 0 && cell.attention
-                                text: "!"
-                                font.pixelSize: Theme.mainTableSize
-                                font.bold: true
-                                color: Theme.menuDanger
-                                Accessible.name: cell.entryStatus
-                            }
-                            CommandTooltip {
-                                objectName: "entryTooltip-" + cell.row + "-" + cell.field
-                                requested: hover.hovered && cell.field === 0 && !cellPointer.pressed
-                                suppressed: root.archiveTransferActive
-                                text: cell.value + "\n" + cell.entryStatus
-                                userData: true
+                            // Only the name column has interactive decorations. Follow field
+                            // changes when the table reorders or reuses a delegate.
+                            Loader {
+                                active: cell.field === 0
+                                anchors.fill: parent
+                                sourceComponent: Item {
+                                    HoverHandler {
+                                        id: hover
+                                        parent: cell
+                                    }
+                                    SelectionCheck {
+                                        id: entryCheck
+                                        objectName: "entrySelection"
+                                        Keys.onReturnPressed: reader.enterDirectory(cell.row)
+                                        anchors.left: parent.left
+                                        anchors.leftMargin: Theme.mainCheckboxInset
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        anchors.alignWhenCentered: false
+                                        checked: cell.chosen
+                                        enabled: cell.canSelect && reader.runtimeAvailable && !reader.browsingBusy
+                                        Accessible.name: cell.value
+                                        onClicked: reader.selectRow(cell.row)
+                                    }
+                                    UiIcon {
+                                        objectName: "entryIcon"
+                                        anchors.left: parent.left
+                                        anchors.leftMargin: Theme.mainNameIconInset
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        anchors.alignWhenCentered: false
+                                        width: root.entryIconSize
+                                        height: root.entryIconSize
+                                        source: root.fileIcon(cell.value, cell.isDirectory)
+                                        fillMode: Image.PreserveAspectFit
+                                    }
+                                    Text {
+                                        anchors.right: parent.right
+                                        anchors.rightMargin: Theme.mainUnits(8)
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        visible: cell.attention
+                                        text: "!"
+                                        font.pixelSize: Theme.mainTableSize
+                                        font.bold: true
+                                        color: Theme.menuDanger
+                                        Accessible.name: cell.entryStatus
+                                    }
+                                    CommandTooltip {
+                                        parent: cell
+                                        objectName: "entryTooltip-" + cell.row + "-" + cell.field
+                                        requested: hover.hovered && !cellPointer.pressed
+                                        suppressed: root.archiveTransferActive
+                                        text: cell.value + "\n" + cell.entryStatus
+                                        userData: true
+                                        deferMeasurement: true
+                                    }
+                                }
                             }
                         }
                     }
@@ -2862,6 +2881,7 @@ Item {
                 detail: reader.detail
                 preview: reader.contentPreview
                 previewActive: root.inlinePreviewVisible
+                previewDeferred: !!previewDelay.deferredEntry
                 canPreview: reader.canPreview
                 onPreviewRequested: id => reader.requestPreview(id)
                 onPreviewContinued: id => reader.continueContentPreview(id)

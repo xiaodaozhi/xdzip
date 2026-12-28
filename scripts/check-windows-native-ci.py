@@ -272,6 +272,8 @@ INPUT_CASES = {
     'clipboard': ['copyBetweenReaders:' + row for row in ('clipboard', 'menu', 'large', 'clipboard-window', 'expired')],
     'editor': ['entryEditorSavesReopensAndKeepsDirtyDraftDuringAssociatedOpen'],
     'refresh': ['inlineContentPreviewUsesTheRealRuntimeAndClearsOnSelection'],
+    'tooltips': ['nativeDragSuppressesSourceNameTooltips:list',
+                 'nativeDragSuppressesSourceNameTooltips:grid'],
     'preview': ['contentPreviewNativeLayoutAcceptance'],
 }
 

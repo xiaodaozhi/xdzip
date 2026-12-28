@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       input_checks:
-        description: Test system clipboard, editor actions and preview hover only
+        description: Test system clipboard, editor actions, drag tooltips and preview hover only
         type: boolean
         required: false
         default: false

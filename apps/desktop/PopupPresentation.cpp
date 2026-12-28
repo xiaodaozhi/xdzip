@@ -134,6 +134,18 @@ FirstFrame *pendingFirstFrame(QQuickWindow *window) {
 
 } // namespace
 
+void PopupPresentation::configureRendering() {
+#ifdef Q_OS_WIN
+    // Qt 6.8's D3D11 beginFrame waits on the DXGI latency object before
+    // synchronizing the scene, while the GUI thread is blocked. Keep vsync
+    // at Present, but skip that extra wait. Respect explicit driver tuning.
+    if (QGuiApplication::platformName() == QStringLiteral("windows") &&
+        !qEnvironmentVariableIsSet("QT_D3D_MAX_FRAME_LATENCY") &&
+        QQuickWindow::graphicsApi() == QSGRendererInterface::Direct3D11)
+        qputenv("QT_D3D_MAX_FRAME_LATENCY", "0");
+#endif
+}
+
 void PopupPresentation::polish(QQuickItem *item) {
     item->ensurePolished();
     for (auto *child : item->childItems())

@@ -11,6 +11,7 @@ Rectangle {
     required property var iconForFile
     property var preview: ({})
     property bool previewActive: false
+    property bool previewDeferred: false
     property bool canPreview: false
     readonly property bool imageProviderReady: PreviewImages.ready()
     readonly property bool supportsPreview: selectionCount === 1 && Boolean(detail.previewSupported)
@@ -170,7 +171,8 @@ Rectangle {
                                 objectName: "contentPreviewSpinner"
                                 Layout.alignment: Qt.AlignHCenter
                                 visible: previewBody.showingLoading
-                                running: visible
+                                // Keep the message in place while the entry menu defers the read.
+                                running: visible && (!panel.previewDeferred || !!panel.preview.state)
                                 implicitWidth: Theme.contentPreviewSpinnerSize
                                 implicitHeight: implicitWidth
                                 Accessible.name: qsTrId("preview.loading")

@@ -32,11 +32,15 @@ Button {
             transform: Translate {
                 y: labels.y + titleText.y + titleText.firstLineCenter - iconSlot.y - iconSlot.height / 2
             }
-            BusyIndicator {
-                objectName: "welcomeBusyIndicator"
+            // Retire the animation with the welcome page. Stopping the Basic
+            // indicator otherwise keeps its opacity animator running after hide.
+            Loader {
                 anchors.fill: parent
-                visible: root.busy
-                running: root.busy
+                active: root.busy
+                sourceComponent: BusyIndicator {
+                    objectName: "welcomeBusyIndicator"
+                    running: true
+                }
             }
             UiIcon {
                 objectName: "welcomeActionIcon"

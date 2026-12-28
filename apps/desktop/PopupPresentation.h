@@ -12,6 +12,7 @@ class PopupPresentation : public QObject {
   public:
     using QObject::QObject;
 
+    static void configureRendering();
     Q_INVOKABLE static void polish(QQuickItem *item);
     Q_INVOKABLE static bool supportsEditorRenderingReuse();
     Q_INVOKABLE static bool idleForEditorPreparation();

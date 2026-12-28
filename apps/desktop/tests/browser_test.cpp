@@ -16,6 +16,7 @@
 #include "ImagePreviewProtocol.h"
 #include "NativeDialogPolicy.h"
 #include "PasswordAccessibility.h"
+#include "PopupPresentation.h"
 #include "SingleInstance.h"
 #include "UiFonts.h"
 #include "UiPreferences.h"
@@ -1573,8 +1574,53 @@ class BrowserTest : public BrowserRequestTests {
         reader->m_temporaryCacheOverride = cache.path();
         reader->setProperty("openTextInternally", command != "contextOpenBuiltIn");
         reader->m_fileOpener = [](const QUrl &) { return false; };
+        if (xdzip::editorLatencyLog().isDebugEnabled()) {
+            // The first table layout can run after the archive has reported ready.
+            // Keep render-thread timestamps on the same clock as input and the GUI.
+            auto polish = std::make_shared<std::atomic<qint64>>(0);
+            auto sync = std::make_shared<std::atomic<qint64>>(0);
+            connect(
+                window, &QQuickWindow::afterAnimating, window,
+                [polish] { *polish = xdzip::editorTimeUs(); }, Qt::DirectConnection);
+            connect(
+                window, &QQuickWindow::beforeSynchronizing, window,
+                [polish, sync] {
+                    const auto now = xdzip::editorTimeUs();
+                    const auto start = polish->exchange(0);
+                    if (start && now - start >= 5000)
+                        xdzip::traceEditorStage(u"browser.polishToSync", now - start);
+                    *sync = now;
+                },
+                Qt::DirectConnection);
+            connect(
+                window, &QQuickWindow::afterSynchronizing, window,
+                [sync] {
+                    const auto elapsed = xdzip::editorTimeUs() - sync->load();
+                    if (elapsed >= 5000)
+                        xdzip::traceEditorStage(u"browser.sync", elapsed);
+                },
+                Qt::DirectConnection);
+        }
+        // QTest polling sleeps between event deliveries. Run the normal dispatcher
+        // throughout the measured intervals, including the queued first-frame reveal.
+        const auto runUntil = [](auto condition, int timeout) {
+            if (condition())
+                return true;
+            QEventLoop loop;
+            QTimer check;
+            check.setTimerType(Qt::PreciseTimer);
+            QObject::connect(&check, &QTimer::timeout, &loop, [&] {
+                if (condition())
+                    loop.quit();
+            });
+            check.start(5);
+            QTimer::singleShot(timeout, &loop, &QEventLoop::quit);
+            loop.exec();
+            return condition();
+        };
         reader->openPath(QStringLiteral(XDZIP_FIXTURES "/normal.zip"));
-        QTRY_VERIFY(reader->ready() && !reader->busy());
+        QVERIFY(runUntil([&] { return reader->ready() && !reader->busy(); }, 10000));
+        xdzip::traceEditorStage(u"browser.ready");
         QVERIFY(reader->m_model.rowAt(1));
         QCOMPARE(reader->m_model.rowAt(1)->cells[0], QStringLiteral("notes.txt"));
         const bool retainedGraphics =
@@ -1617,11 +1663,13 @@ class BrowserTest : public BrowserRequestTests {
                 });
                 idleWatch.start(15);
                 QSignalSpy focusChanges(qGuiApp, &QGuiApplication::focusWindowChanged);
-                QTRY_VERIFY_WITH_TIMEOUT(
-                    (standby = window->findChild<QQuickWindow *>("entryViewerStandby")) &&
-                        standby->property("nativePrepared").toBool() && !standby->isVisible() &&
-                        !standby->isExposed(),
-                    15000);
+                QVERIFY(runUntil(
+                    [&] {
+                        standby = window->findChild<QQuickWindow *>("entryViewerStandby");
+                        return standby && standby->property("nativePrepared").toBool() &&
+                               !standby->isVisible() && !standby->isExposed();
+                    },
+                    15000));
                 QCOMPARE(QGuiApplication::focusWindow(), window);
                 QVERIFY(reader->entryDocuments().isEmpty());
                 for (const auto &change : focusChanges)
@@ -1673,8 +1721,7 @@ class BrowserTest : public BrowserRequestTests {
             QTimer watch;
             watch.setTimerType(Qt::PreciseTimer);
             connect(&watch, &QTimer::timeout, &watch, [&] {
-                const auto swapped = timing->swapped.load();
-                const auto now = swapped < 0 ? elapsed.elapsed() : swapped;
+                const auto now = elapsed.elapsed();
                 if (now - lastTick >= 30)
                     xdzip::traceEditorStage(u"test.open.gap", (now - lastTick) * 1000);
                 longestGap = std::max(longestGap, now - lastTick);
@@ -1725,30 +1772,49 @@ class BrowserTest : public BrowserRequestTests {
             }
             const auto dispatch = elapsed.elapsed();
             QPointer<QQuickWindow> viewer;
-            QTRY_VERIFY((viewer = window->findChild<QQuickWindow *>("entryViewerWindow")));
+            qint64 exposed = -1;
+            const auto visibleFrame = [&] {
+                if (!viewer)
+                    viewer = window->findChild<QQuickWindow *>("entryViewerWindow");
+                if (!viewer || !viewer->isExposed())
+                    return false;
+                if (exposed < 0)
+                    exposed = elapsed.elapsed();
+                if (timing->swapped < 0 || viewer->opacity() <= 0)
+                    return false;
+#ifdef Q_OS_WIN
+                if (retainedGraphics) {
+                    DWORD flags = 0;
+                    const auto hwnd = reinterpret_cast<HWND>(viewer->winId());
+                    if (SUCCEEDED(
+                            DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, &flags, sizeof(flags))) &&
+                        (flags & DWM_CLOAKED_APP))
+                        return false;
+                }
+#endif
+                return true;
+            };
+            QVERIFY(runUntil(visibleFrame, 10000));
+            watch.stop();
+            const auto presented = elapsed.elapsed();
+            xdzip::traceEditorStage(u"test.presented", presented * 1000);
             if (prepared)
                 QCOMPARE(viewer, standby);
             auto *editor = findVisual(viewer->contentItem(), "entryTextEditor");
             QVERIFY(editor);
             QVERIFY(viewer->property("wrapText").toBool());
             QCOMPARE(editor->property("font").value<QFont>().families(), editorFamilies());
-            QVERIFY(QTest::qWaitForWindowExposed(viewer));
-            QTRY_VERIFY(viewer->opacity() > 0);
-            const auto exposed = elapsed.elapsed();
             QCOMPARE(reader->entryDocuments().size(), 1);
             auto *document = reader->entryDocuments().constFirst();
-            QTRY_VERIFY(document->contentReady());
-            QCOMPARE(editor->property("font").value<QFont>().families(), editorFamilies());
-            QTRY_VERIFY(timing->swapped >= 0);
-            watch.stop();
+            QVERIFY(document->contentReady());
+            QVERIFY(timing->swapped >= 0);
             QVERIFY(attached >= 0 && decoded >= attached && timing->ready >= decoded);
             qInfo() << "text viewer attached/decoded/ready signal (ms)" << attached << decoded
                     << timing->ready.load();
             qInfo() << "text viewer prepared/dispatch/exposed/sync/swap (ms)" << prepared
                     << dispatch << exposed << timing->sync.load() << timing->swapped.load()
-                    << "longest UI gap (ms)"
-                    << std::max(longestGap, timing->swapped.load() - lastTick) << "font changes"
-                    << fonts.size();
+                    << "longest UI gap (ms)" << std::max(longestGap, presented - lastTick)
+                    << "font changes" << fonts.size();
             QCOMPARE(viewer->title(), QStringLiteral("notes.txt"));
             QCOMPARE(document->text(), QStringLiteral("first"));
             QCOMPARE(editor->property("text").toString(), QStringLiteral("first"));
@@ -2846,6 +2912,8 @@ class BrowserTest : public BrowserRequestTests {
         // Hold the menu open well past the normal 120 ms auto-preview delay.
         QTest::qWait(220);
         QVERIFY(controller->contentPreview().isEmpty());
+        auto *spinner = findVisual(window->contentItem(), "contentPreviewSpinner");
+        QVERIFY(spinner && !spinner->property("running").toBool());
         QVERIFY(QMetaObject::invokeMethod(entryMenu, "close"));
         QTRY_COMPARE(controller->contentPreview().value("state").toString(), "text");
         auto *card = findVisual(window->contentItem(), "previewContent");
@@ -6732,6 +6800,10 @@ QtObject {
             auto *cell = item(QString("entry-0-%1").arg(column));
             QVERIFY(cell);
             QTRY_COMPARE(cell->width(), header->width());
+            QCOMPARE(bool(cell->findChild<QObject *>("entrySelection")), column == 0);
+            QCOMPARE(bool(cell->findChild<QObject *>("entryIcon")), column == 0);
+            QCOMPARE(bool(cell->findChild<QObject *>(QString("entryTooltip-0-%1").arg(column))),
+                     column == 0);
             const auto captures = qEnvironmentVariable("XDZIP_NATIVE_LAYOUT_AUDIT");
             if (!captures.isEmpty()) {
                 QVERIFY(QDir().mkpath(captures));
@@ -10345,6 +10417,7 @@ QtObject {
             QCOMPARE(window->mask(), QRegion(QRect(28, 28, 1024, 622)));
     }
     void initTestCase() {
+        PopupPresentation::configureRendering();
         WindowActivation::install(QCoreApplication::instance());
         FocusDismissPolicy::install(QCoreApplication::instance());
         WindowHoverPolicy::install(QCoreApplication::instance());
@@ -25436,8 +25509,18 @@ class BrowserTestApplication final : public QApplication {
             return QApplication::notify(receiver, event);
         const auto start = xdzip::editorTimeUs();
         const auto type = event->type();
+        const auto *window = (type == QEvent::Expose || type == QEvent::UpdateRequest)
+                                 ? qobject_cast<QQuickWindow *>(receiver)
+                                 : nullptr;
+        const bool editor = window && window->objectName() == "entryViewerWindow";
         const auto result = QApplication::notify(receiver, event);
         const auto elapsed = xdzip::editorTimeUs() - start;
+        if (window && elapsed >= 5000) {
+            if (type == QEvent::Expose)
+                xdzip::traceEditorStage(editor ? u"viewer.expose" : u"browser.expose", elapsed);
+            else
+                xdzip::traceEditorStage(editor ? u"viewer.update" : u"browser.update", elapsed);
+        }
         if (elapsed >= 20000) {
             const auto *label = type == QEvent::Expose               ? u"event.expose"
                                 : type == QEvent::Timer              ? u"event.timer"
