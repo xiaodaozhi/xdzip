@@ -10,6 +10,8 @@ Rectangle {
     readonly property real minimumFooterHeight: Theme.operationFooterHeight
     readonly property OperationWindow operationWindow: root.Window.window as OperationWindow
     implicitHeight: Math.max(root.minimumFooterHeight, buttons.implicitHeight + root.verticalInset * 2)
+    Layout.minimumHeight: implicitHeight
+    Layout.maximumHeight: implicitHeight
     color: operationWindow && operationWindow.frameCornerRadius > 0 ? "transparent" : Theme.surface
     Rectangle { width: parent.width; height: Theme.operationFooterSeparatorHeight; color: Theme.taskBorder }
     RowLayout {

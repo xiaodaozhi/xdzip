@@ -936,6 +936,8 @@ Window {
                     id: lineInput
                     alignCapHeight: true
                     objectName: "editorLineNumber"
+                    font.pixelSize: Theme.operationBodySize
+                    implicitHeight: Math.max(Theme.operationFieldHeight, fieldLineHeight + 16)
                     property bool invalid: false
                     visible: root.textTool === "line"
                     Layout.preferredWidth: Theme.entryViewerFindWidth / 4
@@ -949,6 +951,8 @@ Window {
                     id: codec
                     alignCapHeight: true
                     objectName: "editorEncoding"
+                    font.pixelSize: Theme.operationBodySize
+                    implicitHeight: Math.max(Theme.operationFieldHeight, fieldLineHeight + 16)
                     visible: root.selectingCodec
                     model: root.document.encodings()
                     Layout.preferredWidth: Math.max(Theme.entryViewerFindWidth / 3, widestOption + leftPadding + rightPadding)

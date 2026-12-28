@@ -82,6 +82,8 @@ OperationWindow {
     readonly property real statusWidth: Math.ceil(110 * Theme.fontScale)
     readonly property real numberWidth: Math.ceil(92 * Theme.fontScale)
     readonly property real rowHeight: Math.max(Theme.operationCompareRowHeight, Theme.operationBodySize + 18)
+    readonly property real selectorHeight: Math.max(filter.implicitHeight, switchMode.implicitHeight,
+                                                    scope.implicitHeight, action.implicitHeight)
     readonly property color addedInk: Theme.dark ? "#72d7b6" : "#087355"
     property var pair: null
     readonly property bool localPair: !!pair && !!pair.current
@@ -264,9 +266,8 @@ OperationWindow {
                     id: filter
                     objectName: "compareFilter"
                     model: root.options
-                    density: Theme.operationProgressDensity
                     Layout.preferredWidth: Math.min(285, Math.max(180 * Theme.fontScale, implicitWidth + 12))
-                    Layout.preferredHeight: Math.max(implicitHeight, switchMode.implicitHeight)
+                    Layout.preferredHeight: root.selectorHeight
                     implicitContentWidthPolicy: ComboBox.WidestText
                     Accessible.name: qsTrId("compare.status")
                 }
@@ -280,7 +281,7 @@ OperationWindow {
                     id: switchMode
                     objectName: "compareMode"
                     text: root.report.exact ? qsTrId("compare.quick") : qsTrId("compare.exact")
-                    Layout.preferredHeight: Math.max(filter.implicitHeight, implicitHeight)
+                    Layout.preferredHeight: root.selectorHeight
                     onClicked: root.run(!root.report.exact)
                 }
             }
@@ -289,7 +290,7 @@ OperationWindow {
                 Layout.fillHeight: !root.ready || !root.rows.length
                 visible: !root.ready || !root.rows.length || root.identical
                 text: root.loading ? qsTrId("compare.loading") : root.error || (root.identical ? qsTrId("discover.identical") : qsTrId("compare.empty"))
-                font.pixelSize: Theme.operationBodySize
+                font.pixelSize: root.error.length ? Theme.operationResultBodySize : Theme.operationSupportFontSize
                 textFormat: Text.PlainText
                 wrapMode: Text.Wrap
                 color: root.error ? Theme.menuDanger : Theme.textSecondary
@@ -313,8 +314,7 @@ OperationWindow {
                     id: scope
                     enabled: !root.localPair
                     objectName: "comparisonScope"
-                    density: Theme.operationProgressDensity
-                    Layout.preferredHeight: filter.height
+                    Layout.preferredHeight: root.selectorHeight
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
                     Layout.preferredWidth: 1
@@ -325,8 +325,7 @@ OperationWindow {
                     id: action
                     enabled: !root.localPair
                     objectName: "comparisonAction"
-                    density: Theme.operationProgressDensity
-                    Layout.preferredHeight: filter.height
+                    Layout.preferredHeight: root.selectorHeight
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
                     Layout.preferredWidth: 1

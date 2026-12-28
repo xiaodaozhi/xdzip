@@ -51,18 +51,25 @@ Item {
                 const header = findChild(analysis, "analysisListHeader");
                 const inset = Ui.Theme.operationControlHorizontalInset;
                 verify(mode && header && analysis.ready);
+                compare(mode.font.pixelSize, Math.round(13 * data.scale));
+                tryVerify(() => Math.abs(mode.height - Math.max(28, mode.fieldLineHeight + 8)) <= 1);
+                compare(findChild(analysis, "analysisArchiveName").font.pixelSize, 20 * data.scale);
                 for (const view of [0, 1, 2, 3, 4]) {
                     mode.currentIndex = view;
                     let row;
                     tryVerify(() => (row = header.parent.children.find(
                         child => child.objectName === "analysisEntry0")) && row.width > 0, 5000,
                               "Missing analysis row for mode " + view);
-                    verify(waitForRendering(analysis.contentItem));
                     const [marker, name, size, ratio, arrow] = row.contentItem.children;
                     const [heading, sizeHeading, ratioHeading] = header.children;
                     const start = item => item.mapToItem(row, 0, 0).x;
                     const end = item => item.mapToItem(row, item.width, 0).x;
 
+                    tryVerify(() => Math.abs(start(marker.visible ? marker : name) - inset) <= 0.5
+                        && Math.abs(row.width - end(arrow) - inset) <= 0.5
+                        && Math.abs(start(heading) + heading.leftPadding - start(name)) <= 0.5
+                        && Math.abs(end(sizeHeading) - end(size)) <= 0.5
+                        && Math.abs(end(ratioHeading) - end(ratio)) <= 0.5);
                     compare(row.background.width, row.width);
                     fuzzyCompare(start(marker.visible ? marker : name), inset, 0.5);
                     fuzzyCompare(row.width - end(arrow), inset, 0.5);

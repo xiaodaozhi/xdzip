@@ -6,7 +6,6 @@ import Xdzip.Settings 1.0
 ComboBox {
     id: root
     focusPolicy: Qt.StrongFocus
-    property real density: 1
     property alias alignCapHeight: metrics.alignCapHeight
     property bool numericOnly: false
     property var optionFonts: []
@@ -20,10 +19,10 @@ ComboBox {
         activated(index);
     }
     readonly property real fieldLineHeight: metrics.lineHeight
-    implicitHeight: Math.max(Theme.operationFieldHeight * density, fieldLineHeight + 16 * density)
+    implicitHeight: Theme.operationFormHeight(fieldLineHeight)
     topPadding: 0
     bottomPadding: 0
-    font.pixelSize: Theme.controlFontSize(Theme.operationBodySize, root.density)
+    font.pixelSize: Theme.operationCreateBodySize
     leftPadding: Theme.operationControlFieldTextInset
     rightPadding: Theme.operationControlSelectIndicatorSize + Theme.operationControlSelectIndicatorRightInset + Theme.operationControlSelectIndicatorTextGap
     OperationTextMetrics {

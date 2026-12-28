@@ -3,7 +3,6 @@ import QtQuick.Controls
 
 TextField {
     id: root
-    property real density: 1
     property alias alignCapHeight: metrics.alignCapHeight
     property bool framed: true
     // Show the resolved destination while retaining an editable base directory.
@@ -11,7 +10,7 @@ TextField {
     readonly property bool showPreview: !activeFocus && previewText.length > 0
         && (previewText !== text || previewMetrics.advanceWidth > previewMetrics.elideWidth)
     font.family: Theme.userDataFontFamily
-    font.pixelSize: Theme.controlFontSize(Theme.operationBodySize, root.density)
+    font.pixelSize: Theme.operationCreateBodySize
     color: root.showPreview ? "transparent" : Theme.text
     placeholderTextColor: Theme.textSecondary
     selectionColor: Theme.accent
@@ -20,7 +19,7 @@ TextField {
     leftPadding: root.framed ? Theme.operationControlFieldTextInset : 0
     rightPadding: root.framed ? Theme.operationControlFieldTextInset : 0
     readonly property real fieldLineHeight: metrics.lineHeight
-    implicitHeight: root.framed ? Math.max(Theme.operationFieldHeight * root.density, fieldLineHeight + 16 * root.density) : fieldLineHeight
+    implicitHeight: root.framed ? Theme.operationFormHeight(fieldLineHeight) : fieldLineHeight
     verticalAlignment: TextInput.AlignTop
     // Qt recomputes the editor's text geometry while setting its padding.
     Binding on topPadding {

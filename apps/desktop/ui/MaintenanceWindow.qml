@@ -156,7 +156,6 @@ OperationConfirmationWindow {
             OperationSelect {
                 id: order
                 visible: root.duplicates && root.rows.length > 0 && !root.pending
-                density: Theme.operationCreateDensity
                 implicitHeight: Theme.operationFormHeight(fieldLineHeight)
                 Layout.fillWidth: true
                 model: [qsTrId("manage.first"), qsTrId("manage.newest"), qsTrId("manage.oldest")]
@@ -166,7 +165,6 @@ OperationConfirmationWindow {
             OperationSelect {
                 visible: root.sync
                 enabled: !root.pending && !root.confirming
-                density: Theme.operationCreateDensity
                 implicitHeight: Theme.operationFormHeight(fieldLineHeight)
                 Layout.fillWidth: true
                 model: [qsTrId("manage.update"), qsTrId("manage.mirror")]
@@ -181,7 +179,6 @@ OperationConfirmationWindow {
                 visible: root.mode === 7
                 objectName: "selectionRule"
                 Layout.fillWidth: true
-                density: Theme.operationCreateDensity
                 implicitHeight: Theme.operationFormHeight(fieldLineHeight)
                 placeholderText: "*.txt   type:dir   ext:png,jpg"
                 Accessible.name: qsTrId("manage.rule")

@@ -10,7 +10,6 @@ Item {
         id: select
         objectName: "settingsSelectRegression"
         x: 460; y: 40; width: 100
-        density: Ui.Theme.settingsBodySize * Ui.Theme.fontScale / Ui.Theme.operationBodySize
         model: ["标准", "English (US)"]
     }
     Ui.OperationFooter {

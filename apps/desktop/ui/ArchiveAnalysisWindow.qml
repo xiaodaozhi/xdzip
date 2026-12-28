@@ -203,7 +203,7 @@ OperationWindow {
                             Layout.fillWidth: true
                             Layout.minimumWidth: 0
                             font.family: Theme.userDataFontFamily
-                            font.pixelSize: Theme.operationBodySize
+                            font.pixelSize: Theme.operationHeaderTitleSize
                             font.weight: Font.DemiBold
                             text: root.controller.title
                             color: Theme.text
@@ -219,7 +219,7 @@ OperationWindow {
                         Layout.fillWidth: true
                         visible: root.loading || root.error.length > 0
                         text: root.loading ? qsTrId("analysis.loading") : root.error
-                        font.pixelSize: root.labelSize
+                        font.pixelSize: root.error.length ? root.labelSize : Theme.operationSupportFontSize
                         textFormat: Text.PlainText
                         wrapMode: Text.Wrap
                         color: root.error ? Theme.menuDanger : Theme.textSecondary
@@ -374,7 +374,6 @@ OperationWindow {
                         OperationSelect {
                             id: mode
                             objectName: "analysisMode"
-                            density: Theme.operationProgressDensity
                             Layout.preferredWidth: Math.min(implicitWidth + 24, 330)
                             Layout.minimumWidth: Math.min(210 * Theme.fontScale, 300)
                             implicitContentWidthPolicy: ComboBox.WidestText

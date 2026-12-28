@@ -129,7 +129,6 @@ OperationWindow {
         color: Theme.text
     }
     component OptionSelect: OperationSelect {
-        density: root.density
         alignCapHeight: true
     }
     clientWidth: Theme.operationCreateWidth
@@ -439,7 +438,6 @@ OperationWindow {
                                 onTextEdited: naming.currentIndex = 0
                                 font.family: Theme.userDataFontFamily
                                 Layout.fillWidth: true
-                                density: root.density
                                 implicitHeight: target.implicitHeight
                                 leftPadding: target.textInset
                                 Accessible.name: qsTrId("ui.0d568cd7b07d")
@@ -521,7 +519,6 @@ OperationWindow {
                                     Layout.minimumWidth: Math.min(optionsContent.width * 0.5,
                                         Math.ceil(UiFonts.measure(qsTrId("create.preset"), font, Theme.uiFontFamily))
                                             + leftPadding + rightPadding)
-                                    density: root.density
                                     implicitHeight: formatGroup.implicitHeight
                                     Accessible.name: qsTrId("create.preset")
                                     optionFonts: [""].concat(root.presets.map(() => Theme.userDataFontFamily))
@@ -546,7 +543,6 @@ OperationWindow {
                                     objectName: "createPresetName"
                                     Layout.fillWidth: true
                                     Layout.minimumWidth: 0
-                                    density: root.density
                                     implicitHeight: formatGroup.implicitHeight
                                     maximumLength: 48
                                     placeholderText: qsTrId("create.presetName")
@@ -685,7 +681,6 @@ OperationWindow {
                                     id: templateField
                                     objectName: "createTemplate"
                                     visible: root.templated
-                                    density: root.density
                                     alignCapHeight: true
                                     maximumLength: 160
                                     Layout.fillWidth: true
@@ -699,7 +694,6 @@ OperationWindow {
                                 }
                                 OperationField {
                                     id: exclusions
-                                    density: root.density
                                     alignCapHeight: true
                                     visible: !root.converting
                                     objectName: "createExclusions"
@@ -786,7 +780,6 @@ OperationWindow {
                                 property string xdzipAccessiblePasswordLabel: qsTrId("ui.96d162db488e")
                                 Layout.fillWidth: true
                                 enabled: usePassword.checked
-                                density: root.density
                                 implicitHeight: formatGroup.implicitHeight
                                 echoMode: TextInput.Password
                                 placeholderText: qsTrId("ui.b1e4901deada")

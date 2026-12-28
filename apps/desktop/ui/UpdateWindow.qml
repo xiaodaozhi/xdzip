@@ -339,7 +339,6 @@ OperationWindow {
                                 objectName: "copyConflictPolicy"
                                 visible: root.copying
                                 Layout.fillWidth: true
-                                density: Theme.operationCreateDensity
                                 Accessible.name: qsTrId("update.conflicts")
                                 model: [qsTrId("ui.391c0a1218e5"), qsTrId("ui.8c0a6ad95b61"), qsTrId("ui.48acdef565d8"), qsTrId("ui.02557cf5252b")]
                             }

@@ -189,6 +189,8 @@ OperationWindow {
                             color: Theme.text
                         }
                         RowLayout {
+                            id: passwordRow
+                            readonly property real controlHeight: Math.max(password.implicitHeight, visibilityButton.implicitHeight)
                             Layout.fillWidth: true
                             spacing: Theme.passwordFieldGap
                             OperationField {
@@ -197,9 +199,7 @@ OperationWindow {
                                 objectName: "extractionPassword"
                                 property string xdzipAccessiblePasswordLabel: qsTrId("password.label")
                                 Layout.fillWidth: true
-                                implicitHeight: Math.max(Theme.passwordFieldHeight,
-                                                         fieldLineHeight + Theme.passwordFieldVerticalInset * 2)
-                                font.pixelSize: Math.round(Theme.passwordBodySize)
+                                Layout.preferredHeight: passwordRow.controlHeight
                                 echoMode: root.showPassword ? TextInput.Normal : TextInput.Password
                                 inputMethodHints: Qt.ImhSensitiveData | Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase
                                 maximumLength: 1024
@@ -210,7 +210,9 @@ OperationWindow {
                                 onTextEdited: root.rejected = false
                             }
                             OperationButton {
+                                id: visibilityButton
                                 objectName: "passwordVisibility"
+                                Layout.preferredHeight: passwordRow.controlHeight
                                 text: root.showPassword ? qsTrId("password.hide") : qsTrId("password.show")
                                 Accessible.name: text
                                 enabled: !root.pending

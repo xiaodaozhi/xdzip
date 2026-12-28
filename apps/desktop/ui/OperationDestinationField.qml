@@ -51,7 +51,6 @@ Rectangle {
         OperationField {
             id: path
             alignCapHeight: true
-            density: root.density
             framed: false
             previewText: DiskPaths.toNativeSeparators(root.previewText)
             font.family: Theme.userDataFontFamily
@@ -85,7 +84,7 @@ Rectangle {
             surfaceColor: Theme.operationButtonSurface
             outlineColor: Theme.operationFieldBorder
             text: qsTrId("ui.6b01fce4dbea")
-            labelSize: Theme.controlFontSize(Theme.operationBodySize, root.density)
+            labelSize: Theme.operationCreateBodySize
             baseHeight: root.unit(30)
             cornerRadius: root.unit(6)
             horizontalInset: root.unit(17)

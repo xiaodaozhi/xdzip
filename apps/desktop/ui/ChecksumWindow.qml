@@ -115,7 +115,6 @@ OperationWindow {
                     objectName: "hashAlgorithm"
                     enabled: !root.loading
                     model: ["SHA-256", "SHA-512", "BLAKE3", "SHA-1", "MD5", "CRC32"]
-                    density: Theme.operationProgressDensity
                     implicitContentWidthPolicy: ComboBox.WidestText
                     Accessible.name: qsTrId("hash.algorithm")
                     Layout.preferredWidth: Math.max(146 * Theme.fontScale, implicitWidth)
@@ -186,7 +185,7 @@ OperationWindow {
                             width: parent.width - 2 * Theme.operationCardInset
                             visible: !root.rows.length
                             text: root.problem || (root.loading ? qsTrId("hash.busy") : qsTrId("hash.hint"))
-                            font.pixelSize: Theme.operationResultBodySize
+                            font.pixelSize: root.problem ? Theme.operationResultBodySize : Theme.operationSupportFontSize
                             color: root.problem ? Theme.menuDanger : Theme.textSecondary
                             horizontalAlignment: Text.AlignHCenter
                             textFormat: Text.PlainText

@@ -61,7 +61,6 @@ ColumnLayout {
         OperationSelect {
             id: bookmarks
             objectName: "directoryBookmarks"
-            density: Theme.operationProgressDensity
             implicitHeight: Theme.operationFormHeight(fieldLineHeight)
             visible: !bar.editing
             Layout.fillWidth: true
@@ -75,7 +74,6 @@ ColumnLayout {
         OperationField {
             id: editor
             objectName: "bookmarkName"
-            density: Theme.operationProgressDensity
             visible: bar.editing
             Layout.fillWidth: true
             Layout.minimumWidth: 0

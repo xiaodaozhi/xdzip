@@ -3,8 +3,9 @@
   "units": "Qt device-independent pixels and CSS pixels",
   "dynamic_text_font_policy": "输入控件、文件名、路径、动态值和文本预览使用系统字体及其字形回退。独立文本编辑器的正文可打印 ASCII 使用内置等宽字体，其余字符仍使用系统字体及字形回退。文本按照实际字体量测，仍使用各窗口和菜单既有逻辑尺寸。",
   "empty_value_policy": "所有窗口的空值字段留白，不显示破折号占位；已有尺寸依据、密度和高保真入口保持不变。主窗口和独立属性窗口的修改日期显示到秒，列表仍只显示日期。",
-  "footer_policy": "固定底栏只显示操作按钮。必要的说明放在可滚动正文末尾，字号与图标按 operation.support。历史原稿保留其原始布局，当前参考见 footer_design。",
+  "footer_policy": "固定底栏只显示操作按钮。底栏贴合客户区底边，按 operation.footer 计算固定高度和按钮留白，正文布局分配剩余高度。必要的说明放在可滚动正文末尾，字号与图标按 operation.support。历史原稿保留其原始布局，当前参考见 footer_design。",
   "footer_design": "design/hifi/screens/preflight-body-note-light.png",
+  "operation_form_policy": "共享操作窗按 C01 使用标题 20、正文和字段 13、说明 12。独立输入框、下拉框和正文按钮从 28 逻辑像素起算，字段按实际行高加上下内距扩展。同一行的字段与按钮按最大所需高度对齐。复合路径框以路径、图标和内嵌按钮计算高度。登记的查看器、系统对话框和内容专用布局沿用各自尺寸。",
   "popup_presentation_policy": "操作窗口、独立属性窗和条目查看器在展示前准备现有布局。Windows 使用已同步并提交的 Qt Quick 帧揭示窗口，超时恢复正常显示。窗口内的菜单、选择列表和提示在打开阶段准备首屏布局；异步文件内容沿用各自的加载状态。系统原生对话框仍由系统呈现。",
   "icon_sampling_policy": "应用内的光栅图标使用共享 UiIcon 按所在窗口的 DPR 量测目标像素。跨屏或窗口的 DPR 改变时重新采样，仍使用原有逻辑图标槽、素材和主题配色。预览内容、窗框和菜单阴影沿用各自的渲染方式。",
   "windows": {
@@ -299,6 +300,7 @@
       "design_reference_scope": "仅支持 ZIP。选择或拖入一个文件，按验证结果决定可恢复数量，保存后显示实际恢复数量和目录。"
     },
     "ChecksumWindow": {
+      "form_policy": "算法与同行操作取共享字段和按钮的最大高度。结果说明使用说明字号，摘要值和文件名使用正文字号。",
       "parent": "OperationWindow",
       "role": "operation",
       "width": "Theme.operationChecksumWidth",
@@ -306,6 +308,7 @@
       "design": "design/hifi/screens/checksum-light.svg"
     },
     "ArchiveCompareWindow": {
+      "form_policy": "筛选、范围和操作使用共享字段高度。空结果和加载说明使用说明字号，错误使用正文字号。",
       "discovery_policy": "相同、未完成和筛选为空分别提示，复用原有内容区和操作控件。",
       "parent": "OperationWindow",
       "role": "operation",
@@ -314,6 +317,7 @@
       "design": "design/hifi/screens/archive-compare-light.svg"
     },
     "ArchiveAnalysisWindow": {
+      "form_policy": "归档名使用内容标题字号，模式选择使用共享字段高度，加载和绘图提示使用说明字号。",
       "inspection_policy": "按需检查复用分析窗口、模式选择和固定底栏。按状态显示识别依据、建议和定位操作，路径单行省略。",
       "discovery_policy": "候选为空时提供返回总览的操作，沿用原尺寸。",
       "list_alignment_policy": "列表表头和行使用相同的操作控件水平内距。表头第一列与名称对齐，数值列共用右边界。悬停和键盘焦点底色覆盖完整行。",

@@ -61,7 +61,7 @@ IntentCheckBox {
             objectName: root.objectName ? root.objectName + "Label" : ""
             Layout.fillWidth: true
             text: root.text
-            font.pixelSize: Theme.controlFontSize(Theme.operationBodySize, root.density)
+            font.pixelSize: Theme.operationCreateBodySize
             color: root.enabled ? Theme.text : Theme.textSecondary
         }
         OperationFieldLabel {
@@ -73,7 +73,7 @@ IntentCheckBox {
             wrapMode: Text.NoWrap
             text: root.trailingText
             font.family: Theme.userDataFontFamily
-            font.pixelSize: Theme.controlFontSize(Theme.operationBodySize, root.density)
+            font.pixelSize: Theme.operationCreateBodySize
             color: Theme.textSecondary
             horizontalAlignment: Text.AlignRight
         }

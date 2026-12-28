@@ -67,7 +67,6 @@ OperationConfirmationWindow {
     }
 
     component ConfirmationField: OperationField {
-        density: Theme.operationCreateDensity
         implicitHeight: Theme.operationFormHeight(fieldLineHeight)
     }
     Component { id: externalContent; EntryChangeList { items: [DiskPaths.toNativeSeparators(root.intent.path || "")] } }
@@ -86,7 +85,6 @@ OperationConfirmationWindow {
         }
         OperationSelect {
             id: mode
-            density: Theme.operationCreateDensity
             implicitHeight: Theme.operationFormHeight(fieldLineHeight)
             objectName: "batchRenameMode"
             Layout.fillWidth: true

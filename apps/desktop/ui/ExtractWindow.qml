@@ -153,7 +153,6 @@ OperationWindow {
                             objectName: "extractPreset"
                             Layout.fillWidth: true
                             Layout.minimumWidth: 0
-                            density: root.density
                             alignCapHeight: true
                             implicitHeight: Math.max(Theme.operationFormHeight(fieldLineHeight), manage.implicitHeight)
                             Accessible.name: qsTrId("create.preset")
@@ -178,7 +177,6 @@ OperationWindow {
                             objectName: "extractPresetName"
                             Layout.fillWidth: true
                             Layout.minimumWidth: 0
-                            density: root.density
                             alignCapHeight: true
                             implicitHeight: presetChoice.implicitHeight
                             maximumLength: 48
@@ -279,7 +277,6 @@ OperationWindow {
                         Text { Layout.fillWidth: true; text: qsTrId("shell.selection").arg(root.shellArchiveCount); font.family: Theme.userDataFontFamily; wrapMode: Text.Wrap; color: Theme.text; font.pixelSize: Theme.operationCreateBodySize }
                         OperationSelect {
                             objectName: "extractShellLayout"
-                            density: root.density
                             Layout.fillWidth: true
                             model: [qsTrId("shell.layoutHere"), qsTrId("shell.layoutSmart"), qsTrId("shell.layoutSeparate")]
                             currentIndex: root.shellLayout
@@ -364,7 +361,6 @@ OperationWindow {
                                 id: writeMode
                                 objectName: "outputMode"
                                 Layout.fillWidth: true
-                                density: root.density
                                 model: [qsTrId("plan.all"), qsTrId("plan.update"), qsTrId("plan.new")]
                             }
                             RowLayout {
@@ -375,7 +371,6 @@ OperationWindow {
                                     objectName: "outputLayout"
                                     alignCapHeight: true
                                     Layout.fillWidth: true
-                                    density: root.density
                                     model: [qsTrId("plan.keep"), qsTrId("plan.strip"), qsTrId("plan.flat")]
                                 }
                                 OperationField {
@@ -384,7 +379,6 @@ OperationWindow {
                                     alignCapHeight: true
                                     visible: paths.currentIndex === 1
                                     Layout.preferredWidth: root.unit(76)
-                                    density: root.density
                                     Accessible.name: qsTrId("plan.strip")
                                     horizontalAlignment: TextInput.AlignHCenter
                                     validator: IntValidator { bottom: 1; top: 63 }
@@ -396,14 +390,12 @@ OperationWindow {
                                 id: typeMode
                                 objectName: "extractTypeMode"
                                 Layout.fillWidth: true
-                                density: root.density
                                 model: [qsTrId("plan.exclude"), qsTrId("preset.include")]
                             }
                             OperationField {
                                 id: excluded
                                 objectName: "outputExcludedTypes"
                                 Layout.fillWidth: true
-                                density: root.density
                                 maximumLength: 1024
                                 Accessible.name: typeMode.currentText
                                 placeholderText: "tmp, log, bak"
@@ -420,7 +412,6 @@ OperationWindow {
                             anchors.fill: parent; anchors.margins: root.unit(Theme.operationCardInset); spacing: root.unit(10)
                             Text { text: qsTrId("ui.c2d4b5ca3438"); font.pixelSize: Theme.controlFontSize(Theme.operationBodySize, root.density); font.bold: true; color: Theme.text }
                             OperationSelect {
-                                density: root.density;
                                 id: conflict; objectName: "extractConflictPolicy"
                                 Layout.fillWidth: true
                                 model: [qsTrId("ui.391c0a1218e5"), qsTrId("ui.8c0a6ad95b61"), qsTrId("ui.48acdef565d8"), qsTrId("ui.02557cf5252b")]
@@ -460,7 +451,6 @@ OperationWindow {
                                 id: after
                                 objectName: "extractOpenAfter"
                                 Layout.fillWidth: true
-                                density: root.density
                                 model: [qsTrId("preset.none"), qsTrId("ui.3fc24f609be8"), qsTrId("preset.locate")]
                             }
                             OperationCheck {

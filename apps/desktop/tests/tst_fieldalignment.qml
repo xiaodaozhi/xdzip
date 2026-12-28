@@ -41,7 +41,6 @@ Item {
             id: preset
             alignCapHeight: true
             Layout.preferredWidth: 230
-            density: Ui.Theme.operationCreateDensity
             model: [qsTrId("create.preset")]
             implicitHeight: Math.max(closeButton.implicitHeight,
                 fieldLineHeight + 2 * Ui.Theme.operationControlVerticalInset)
@@ -54,7 +53,6 @@ Item {
             id: presetName
             alignCapHeight: true
             Layout.preferredWidth: 180
-            density: Ui.Theme.operationCreateDensity
             text: "Project"
             implicitHeight: preset.implicitHeight
         }
@@ -72,7 +70,7 @@ Item {
                 AppSettings.trayEnabled, AppSettings.openMode));
         }
         function test_preset_actions_data() {
-            return test_alignment_data().filter(item => item.density === Ui.Theme.operationCreateDensity);
+            return test_alignment_data();
         }
         function test_preset_actions(data) {
             const original = AppSettings.language;
@@ -146,8 +144,7 @@ Item {
             const cases = [];
             for (const language of ["zh-CN", "en-US"])
                 for (const scale of [1, 1.25, 1.5])
-                    for (const density of [1, Ui.Theme.operationCreateDensity])
-                        cases.push({tag: language + "-" + scale + "-" + density, language, scale, density});
+                    cases.push({tag: language + "-" + scale, language, scale});
             return cases;
         }
         function test_alignment(data) {
@@ -155,7 +152,6 @@ Item {
             try {
                 setLanguage(data.language);
                 Ui.Theme.fontScale = data.scale;
-                field.density = select.density = custom.density = data.density;
                 for (const choice of [0, 1]) {
                     select.currentIndex = choice;
                     waitForPolish(row);

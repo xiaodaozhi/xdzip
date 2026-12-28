@@ -1037,7 +1037,6 @@ OperationWindow {
                 Accessible.name: qsTrId("settings.proxyAddress")
                 text: AppSettings.proxyAddress
                 placeholderText: "http://127.0.0.1:7890"
-                density: Theme.settingsBodySize * Theme.fontScale / Theme.operationBodySize
                 onEditingFinished: AppSettings.applyNetwork(root.pendingProxyMode, text, AppSettings.mirrorAddress)
             }
             PageNote { visible: root.pendingProxyMode === "custom"; text: qsTrId("settings.proxyHint") }
@@ -1051,7 +1050,6 @@ OperationWindow {
                 Accessible.name: qsTrId("settings.mirrorAddress")
                 text: AppSettings.mirrorAddress
                 placeholderText: "https://mirror.example.com"
-                density: Theme.settingsBodySize * Theme.fontScale / Theme.operationBodySize
                 onEditingFinished: AppSettings.applyNetwork(AppSettings.proxyMode, AppSettings.proxyAddress, text)
             }
             PageNote { text: qsTrId("settings.mirrorHint") }

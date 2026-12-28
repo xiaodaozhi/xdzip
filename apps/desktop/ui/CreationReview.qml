@@ -221,7 +221,6 @@ Rectangle {
             objectName: "reviewRuleMode"
             Layout.fillWidth: true
             implicitHeight: root.fieldHeight
-            density: Theme.operationCreateDensity
             model: [qsTrId("plan.manual"), qsTrId("plan.git"), qsTrId("plan.custom")]
             Accessible.name: currentText
         }
@@ -231,7 +230,6 @@ Rectangle {
             visible: mode.currentIndex === 2
             Layout.fillWidth: true
             implicitHeight: root.fieldHeight
-            density: Theme.operationCreateDensity
             maximumLength: 255
             placeholderText: ".xdzipignore"
             Accessible.name: qsTrId("plan.custom")
@@ -303,7 +301,6 @@ Rectangle {
             visible: !!root.report.rows
             Layout.fillWidth: true
             implicitHeight: root.fieldHeight
-            density: Theme.operationCreateDensity
             model: [qsTrId("plan.files"),qsTrId("plan.excluded"),qsTrId("plan.sensitive")]
             Accessible.name: currentText
         }

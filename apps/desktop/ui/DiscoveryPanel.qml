@@ -99,7 +99,6 @@ ColumnLayout {
     }
     Shortcut { sequence: "Escape"; enabled: root.visible && root.owner.active; onActivated: root.dismiss() }
     component Choice: OperationSelect {
-        density: Theme.operationCreateDensity
         Layout.minimumWidth: 0
         Layout.preferredWidth: 1
         Layout.fillWidth: true
@@ -107,7 +106,6 @@ ColumnLayout {
         Accessible.name: currentText
     }
     component Field: OperationField {
-        density: Theme.operationCreateDensity
         Layout.preferredHeight: root.formHeight
         Layout.minimumWidth: 0
         Layout.preferredWidth: 1

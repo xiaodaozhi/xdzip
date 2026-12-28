@@ -19,7 +19,7 @@ for name in windows:
             yield text[start:end-1]
     footers = list(blocks('OperationFooter'))
     for block in footers:
-        if re.search(r'\b(?:contentInset|verticalInset|minimumFooterHeight|spacing|height|implicitHeight|preferredHeight|topMargin|bottomMargin)\s*:', block):
+        if re.search(r'\b(?:contentInset|verticalInset|minimumFooterHeight|spacing|height|implicitHeight|preferredHeight|minimumHeight|maximumHeight|fillHeight|margins|leftMargin|rightMargin|topMargin|bottomMargin)\s*:', block):
             failures.append(f'{name}: footer geometry must come from OperationFooter')
     inherited_footer = registry['windows'][name]['role'] == 'confirmation'
     if (not footers and not inherited_footer) or any(re.search(r'\bAppButton\s*\{', b) for b in footers):

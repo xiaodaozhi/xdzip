@@ -65,9 +65,8 @@ GridLayout {
         Layout.minimumWidth: 80
         Layout.maximumWidth: Math.max(80, root.width)
         Layout.alignment: Qt.AlignRight
-        density: Theme.settingsBodySize * Theme.fontScale / Theme.operationBodySize
-        implicitHeight: Math.ceil(Math.max(Theme.operationControlBodyButtonHeight,
-                                           Math.max(fieldLineHeight, UiFonts.maxUiLineHeight(font)) + 8))
+        font.pixelSize: Theme.settingsBodySize * Theme.fontScale
+        implicitHeight: Theme.operationFormHeight(Math.max(fieldLineHeight, UiFonts.maxUiLineHeight(font)))
         model: root.options
         optionFonts: root.optionFonts
         currentIndex: root.selectedIndex
