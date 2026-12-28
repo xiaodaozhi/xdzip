@@ -481,14 +481,29 @@ OperationWindow {
                         onClicked: { if (root.error) root.startAnalysis(); else mode.currentIndex = 0; }
                     }
                     ColumnLayout {
+                        id: analysisList
+                        readonly property real rowInset: Theme.operationControlHorizontalInset
+                        readonly property real columnGap: 8
+                        readonly property real markerSize: 10
+                        readonly property bool showMarker: root.grouped || mode.currentIndex === 4
+
                         visible: root.ready && root.rows.length > 0
                         Layout.fillWidth: true
                         spacing: 0
                         RowLayout {
+                            objectName: "analysisListHeader"
                             Layout.fillWidth: true
                             Layout.preferredHeight: Theme.operationAnalysisRowHeight
-                            spacing: 8
-                            Caption { Layout.fillWidth: true; text: root.grouped ? mode.currentText : qsTrId("analysis.file") }
+                            Layout.leftMargin: analysisList.rowInset
+                            Layout.rightMargin: analysisList.rowInset
+                            spacing: analysisList.columnGap
+                            Caption {
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                leftPadding: analysisList.showMarker ? analysisList.markerSize + analysisList.columnGap : 0
+                                horizontalAlignment: Text.AlignLeft
+                                text: root.grouped ? mode.currentText : qsTrId("analysis.file")
+                            }
                             Caption { Layout.preferredWidth: root.sizeWidth; text: qsTrId("analysis.original"); horizontalAlignment: Text.AlignRight; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 10 }
                             Caption { Layout.preferredWidth: root.ratioWidth; text: qsTrId("analysis.ratio"); horizontalAlignment: Text.AlignRight; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 10 }
                             Item { Layout.preferredWidth: Theme.menuIconSize }
@@ -504,6 +519,8 @@ OperationWindow {
                                 Layout.minimumWidth: 0
                                 implicitHeight: Math.max(Theme.operationAnalysisRowHeight, line.implicitHeight + 16)
                                 padding: 0
+                                leftPadding: analysisList.rowInset
+                                rightPadding: analysisList.rowInset
                                 enabled: !!modelData.id
                                 Accessible.name: root.details(modelData) + ", " + root.pct(modelData.ratio_percent)
                                 onClicked: root.locate(modelData)
@@ -519,11 +536,11 @@ OperationWindow {
                                 }
                                 contentItem: RowLayout {
                                     id: line
-                                    spacing: 8
+                                    spacing: analysisList.columnGap
                                     Rectangle {
-                                        visible: root.grouped || mode.currentIndex === 4
-                                        Layout.preferredWidth: 10
-                                        Layout.preferredHeight: 10
+                                        visible: analysisList.showMarker
+                                        Layout.preferredWidth: analysisList.markerSize
+                                        Layout.preferredHeight: analysisList.markerSize
                                         radius: 2
                                         color: root.paletteColors[(root.grouped ? entry.index : Math.floor(entry.index / 2)) % root.paletteColors.length]
                                     }
@@ -539,6 +556,7 @@ OperationWindow {
                                             textFormat: Text.PlainText
                                             font.family: Theme.userDataFontFamily
                                             elide: Text.ElideMiddle
+                                            horizontalAlignment: Text.AlignLeft
                                             color: Theme.text
                                         }
                                         Caption {

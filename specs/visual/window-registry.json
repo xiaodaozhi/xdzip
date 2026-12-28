@@ -307,6 +307,7 @@
     "ArchiveAnalysisWindow": {
       "inspection_policy": "按需检查复用分析窗口、模式选择和固定底栏。按状态显示识别依据、建议和定位操作，路径单行省略。",
       "discovery_policy": "候选为空时提供返回总览的操作，沿用原尺寸。",
+      "list_alignment_policy": "列表表头和行使用相同的操作控件水平内距。表头第一列与名称对齐，数值列共用右边界。悬停和键盘焦点底色覆盖完整行。",
       "parent": "OperationWindow",
       "role": "operation",
       "width": "Theme.operationAnalysisWidth",
