@@ -86,7 +86,7 @@
       "wallpaper_interaction_policy": "目录树当前项、文件列表悬停及选中行、当前文件解压按钮在已模糊的区域底板上叠加半透明主题状态色。预览刷新按钮从整窗投影按自身位置取样，文字和已加载图片保持独立绘制。沿用现有控件尺寸与间距。",
       "wallpaper_design": "design/hifi/background.md",
       "welcome_recent_policy": "打开压缩包卡片在悬停或键盘聚焦下显示右侧下拉入口。菜单沿用共享菜单密度，滚动区按已加载的行数确定高度，首批与后续每批最多显示 20 项。清空项固定在菜单底部。选择已不存在的路径时在当前页提示，起始页保持可见。尺寸依据 welcome-reference.json。",
-      "archive_toolbar_policy": "文件页打开按钮右侧的历史入口沿用起始页箭头，宽度按 layout-scale.json 的比例缩窄。文字至分区为一半工具栏内容间距，随字号缩放。左右分区独立响应悬停，并共用起始页历史菜单。快速解压使用共享级联菜单和既有任务进度窗口。高保真底稿为 design/hifi/screens/main-capsule-light.png。",
+      "archive_toolbar_policy": "文件页打开按钮右侧的历史入口沿用起始页箭头，宽度按 layout-scale.json 的比例缩窄。文字至分区为一半工具栏内容间距，随字号缩放。左右分区独立响应悬停，并共用起始页历史菜单。更多按钮的宽高均取当前工具栏控件高度，沿用工具栏圆角并居中放置图标。快速解压使用共享级联菜单和既有任务进度窗口。高保真底稿为 design/hifi/screens/main-capsule-light.png。",
       "list_highlight_policy": "文件列表的悬停、选中和拖放目标高亮在相邻列之间连续，整行左右各留 1 个逻辑像素，与上下可见间距一致。复选框、图标和列文字沿用原有对齐。",
       "statusbar_policy": "Welcome and archive pages share a 32-unit minimum status bar, growing by the same task-control metrics for larger text. Both task buttons use the same 16-unit task-list icon from layout-scale.json main.interaction.taskIconSize.",
       "search_policy": "Keep the existing search field size. Inset the filter button by 4 main units on the left, top and bottom. Center the search icon and disclosure with a 3-unit gap, leaving 10 main units before text. The button opens the shared command menu for filters and saved searches. Reuse the breadcrumb header for the return action and the current menu geometry from design/hifi/screens/main-capsule-light.png.",

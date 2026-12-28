@@ -102,6 +102,34 @@ Item {
             compare(openBackground.color, Qt.rgba(0, 0, 0, 0));
             compare(recentBackground.color, Ui.Theme.controlHover);
         }
+        function test_more_button_and_menu_data() {
+            return test_controls_align_and_fit_data();
+        }
+
+        function test_more_button_and_menu(data) {
+            Ui.Theme.fontScale = data.scale;
+            toolbar.width = data.width;
+            const more = findChild(toolbar, "archiveMore");
+            const menu = findChild(more, "archiveMoreMenu");
+            const icon = findChild(more, "actionIcon");
+            const background = more.background;
+            tryCompare(more, "height", toolbar.controlHeight);
+            compare(more.width, more.height);
+            mouseMove(more);
+            tryCompare(background, "color", Ui.Theme.controlHover);
+            compare(background.width, background.height);
+            const center = icon.mapToItem(background, icon.width / 2, icon.height / 2);
+            verify(Math.abs(center.x - background.width / 2) <= 0.5);
+            verify(Math.abs(center.y - background.height / 2) <= 0.5);
+
+            mouseClick(more);
+            tryCompare(menu, "opened", true);
+            compare(menu.width, 240 * data.scale);
+            compare(menu.font.pixelSize, Math.round(13 * data.scale));
+            menu.close();
+            tryCompare(menu, "visible", false);
+        }
+
         function test_real_action_and_search() {
             const open = findChild(toolbar, "archiveOpen");
             const search = findChild(toolbar, "archiveSearch");

@@ -258,7 +258,8 @@ Rectangle {
                 Layout.maximumHeight: root.controlHeight
                 id: moreButton
                 objectName: "archiveMore"
-                Layout.preferredWidth: Theme.mainToolbarMoreWidth
+                Layout.minimumWidth: root.controlHeight
+                Layout.maximumWidth: root.controlHeight
                 leftPadding: Theme.mainToolbarActionInset
                 rightPadding: Theme.mainToolbarActionInset
                 asset: "more"
