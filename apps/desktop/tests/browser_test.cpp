@@ -19630,7 +19630,7 @@ QtObject {
         QVERIFY(reason->property("contentWidth").toReal() <= reason->width() + .5);
         QCOMPARE(operationClientSize(addition).width(), 491);
         QCOMPARE(note->property("text").toString(), qtTrId("addition.resolve"));
-        // The wrapped Text can update its content metrics before ColumnLayout applies its new height.
+        // Wrapped text metrics can change before ColumnLayout applies the new height.
         const auto noteFits = [&] {
             const auto width = note->property("contentWidth").toReal();
             const auto height = note->property("contentHeight").toReal();
