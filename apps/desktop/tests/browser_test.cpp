@@ -1301,8 +1301,8 @@ class BrowserTest : public BrowserRequestTests {
         QVERIFY(document->text().startsWith("xdzip"));
         auto *editor = findVisual(viewer->contentItem(), "entryTextEditor");
         auto *gutter = findVisual(viewer->contentItem(), "entryTextLineGutter");
-        auto *confirm = viewer->findChild<QQuickWindow *>("entrySaveConfirmation");
-        QVERIFY(editor && gutter && confirm);
+        QVERIFY(editor && gutter);
+        QVERIFY(!viewer->findChild<QQuickWindow *>("entrySaveConfirmation"));
         auto *exportAction = findVisual(viewer->contentItem(), "entryExport");
         auto *saveAction = findVisual(viewer->contentItem(), "entrySave");
         auto *moreAction = findVisual(viewer->contentItem(), "entryMore");
@@ -1435,6 +1435,8 @@ class BrowserTest : public BrowserRequestTests {
                     QDir(captures).filePath("editor-action-hover.png")));
         }
         viewer->close();
+        QQuickWindow *confirm = nullptr;
+        QTRY_VERIFY((confirm = viewer->findChild<QQuickWindow *>("entrySaveConfirmation")));
         QTRY_VERIFY(confirm->isVisible());
         if (!captures.isEmpty()) {
             QVERIFY(QTest::qWaitForWindowExposed(confirm));
@@ -1570,6 +1572,15 @@ class BrowserTest : public BrowserRequestTests {
                 longestGap = std::max(longestGap, now - lastTick);
                 lastTick = now;
             });
+            qint64 attached = -1, decoded = -1, readyAt = -1;
+            connect(reader, &BrowserController::entryViewOpening, &watch,
+                    [&](EntryViewDocument *doc) {
+                        attached = elapsed.elapsed();
+                        connect(doc, &EntryViewDocument::initialTextAvailable, &watch,
+                                [&] { decoded = elapsed.elapsed(); });
+                        connect(doc, &EntryViewDocument::ready, &watch,
+                                [&] { readyAt = elapsed.elapsed(); });
+                    });
             elapsed.start();
             watch.start(15);
             if (action)
@@ -1590,6 +1601,9 @@ class BrowserTest : public BrowserRequestTests {
             QTRY_VERIFY(document->contentReady());
             watch.stop();
             QCOMPARE(editor->property("font").value<QFont>().families(), editorFamilies());
+            QVERIFY(attached >= 0 && decoded >= attached && readyAt >= decoded);
+            qInfo() << "text viewer attached/decoded/ready signal (ms)" << attached << decoded
+                    << readyAt;
             qInfo() << "text viewer dispatch/exposed/ready (ms)" << dispatch << exposed
                     << elapsed.elapsed() << "longest UI gap (ms)"
                     << std::max(longestGap, elapsed.elapsed() - lastTick) << "font changes"
@@ -1597,6 +1611,12 @@ class BrowserTest : public BrowserRequestTests {
             QCOMPARE(viewer->title(), QStringLiteral("notes.txt"));
             QCOMPARE(document->text(), QStringLiteral("first"));
             QCOMPARE(editor->property("text").toString(), QStringLiteral("first"));
+            // Include a frame containing the loaded editor, independent of the
+            // polling interval and the earlier loading window exposure.
+            QSignalSpy frame(viewer, &QQuickWindow::frameSwapped);
+            viewer->update();
+            QVERIFY(frame.wait(5000));
+            qInfo() << "text viewer post-ready frame (ms)" << elapsed.elapsed();
             viewer->close();
             QTRY_VERIFY(!viewer && reader->entryDocuments().isEmpty() && !reader->busy());
         }
@@ -1770,6 +1790,13 @@ class BrowserTest : public BrowserRequestTests {
         });
         watch.start(15);
         bool resizedWhileLoading = false;
+        qint64 excerptAt = -1;
+        if (!image && closePhase == KeepOpen && !paged) {
+            connect(viewer, &QQuickWindow::afterAnimating, &watch, [&] {
+                if (excerptAt < 0 && viewer && viewer->property("showingExcerpt").toBool())
+                    excerptAt = heartbeat.elapsed();
+            });
+        }
         if (!image && closePhase != DuringExtraction) {
             connect(document, &EntryViewDocument::initialTextAvailable, &watch, [&] {
                 QVERIFY(document->loading() && !document->contentReady() && !document->writable());
@@ -1809,7 +1836,7 @@ class BrowserTest : public BrowserRequestTests {
         } else {
             QTRY_VERIFY2_WITH_TIMEOUT(!document->loading(), qPrintable(document->message()), 40000);
             watch.stop();
-            qInfo() << "entry loading elapsed (ms)" << heartbeat.elapsed();
+            qInfo() << "entry excerpt / loading elapsed (ms)" << excerptAt << heartbeat.elapsed();
             qInfo() << "entry loading longest UI event gap (ms)"
                     << std::max(longestGap, heartbeat.elapsed() - lastTick);
             QVERIFY2(ready.size() == 1, qPrintable(document->message()));
@@ -1865,6 +1892,22 @@ class BrowserTest : public BrowserRequestTests {
                         editor->property("textDocument").value<QQuickTextDocument *>();
                     QVERIFY(quickDocument);
                     auto *editedDocument = quickDocument->textDocument();
+                    // A distant jump must not shape the intervening paragraphs.
+                    const auto middle = editedDocument->findBlockByNumber(editableLines / 2);
+                    const auto tail = editedDocument->findBlockByNumber(editableLines - 2);
+                    QVERIFY(editedDocument->firstBlock().layout()->lineCount() > 0);
+                    QCOMPARE(middle.layout()->lineCount(), 0);
+                    QCOMPARE(tail.layout()->lineCount(), 0);
+                    auto *scroll = viewer->property("editorFlickable").value<QQuickItem *>();
+                    QVERIFY(scroll && scroll->setProperty(
+                                          "contentY", scroll->property("contentHeight").toReal() -
+                                                          scroll->height()));
+                    QTRY_VERIFY(tail.layout()->lineCount() > 0);
+                    QCOMPARE(middle.layout()->lineCount(), 0);
+                    QVERIFY(
+                        scroll->setProperty("contentY", -scroll->property("topMargin").toReal()));
+                    QTRY_VERIFY(editedDocument->firstBlock().layout()->lineCount() > 0);
+                    QCOMPARE(middle.layout()->lineCount(), 0);
                     QSignalSpy reflowed(document, &EntryViewDocument::textReflowed);
                     {
                         QTextCursor edit(editedDocument);
@@ -2282,8 +2325,8 @@ class BrowserTest : public BrowserRequestTests {
         auto *document = controller->entryDocuments().constFirst();
         QTRY_VERIFY(document->writable());
         auto *editor = findVisual(viewer->contentItem(), "entryTextEditor");
-        auto *bar = findVisual(viewer->contentItem(), "entryFindBar");
-        QVERIFY(editor && bar);
+        QVERIFY(editor);
+        QVERIFY(!findVisual(viewer->contentItem(), "entryFindBar"));
         const auto editorFont = editor->property("font").value<QFont>();
         QCOMPARE(editorFont.families(), editorFamilies());
         if (language == "zh-CN" && factor == 1.0 &&
@@ -2389,6 +2432,8 @@ class BrowserTest : public BrowserRequestTests {
             QVERIFY(test_fonts::capture(viewer).save(QDir(captures).filePath("editor-footer.png")));
         }
         QVERIFY(QMetaObject::invokeMethod(viewer, "openFind", Q_ARG(bool, true)));
+        auto *bar = findVisual(viewer->contentItem(), "entryFindBar");
+        QVERIFY(bar);
         auto *query = findVisual(bar, "entryFindQuery");
         auto *replacement = findVisual(bar, "entryFindReplacement");
         auto *previous = findVisual(bar, "entryFindPrevious");
@@ -18009,6 +18054,29 @@ QtObject {
         extract->close();
         window->close();
     }
+    void smallTextProgressFlushesAtPrompt() {
+        BrowserController reader;
+        EntryViewDocument::Source source;
+        source.name = "notes.txt";
+        source.text = source.smallText = true;
+        auto *document = new EntryViewDocument(&reader, source);
+        reader.m_entryReadTasks.insert(7, BrowserController::EntryOpen{document, {}, {}});
+        QSignalSpy changes(&reader, &BrowserController::tasksChanged);
+        xdzip::reader::Event event{};
+        event.kind = xdzip::reader::EventKind::TaskUpdate;
+        event.task.id = 7;
+        for (auto status : {"queued", "preparing", "running"}) {
+            event.task.status = rust::String(status);
+            reader.receive(event);
+        }
+        QCOMPARE(changes.size(), 0);
+        QVERIFY(reader.m_progressRefresh.isActive());
+        event.task.status = rust::String("waiting_password");
+        reader.receive(event);
+        QCOMPARE(changes.size(), 1);
+        QVERIFY(!reader.m_progressRefresh.isActive());
+        QCOMPARE(reader.taskModel()->rowCount(), 1);
+    }
     void taskModelUpdatesRowsWithoutResettingRetainedTasks() {
         BrowserController controller;
         auto *model = controller.taskModel();
@@ -18051,14 +18119,24 @@ QtObject {
         for (quint64 bytes = 1; bytes <= 24; ++bytes) {
             progress.task.decoded_bytes = bytes;
             controller.receive(progress);
-            QCOMPARE(model->data(active, role).toMap().value("decodedBytes").toString(),
+            // The controller accepts every checkpoint. The list publishes only
+            // the latest counters of a burst on the next progress refresh.
+            QCOMPARE(controller.m_tasks.value(1).value("decodedBytes").toString(),
                      QString::number(bytes));
         }
-        QCOMPARE(changes.count(), 24);
+        QCOMPARE(changes.count(), 0);
+        QTRY_COMPARE(model->data(active, role).toMap().value("decodedBytes").toString(), "24");
+        QCOMPARE(changes.count(), 1);
         controller.receive(progress); // An identical snapshot must not invalidate delegates.
-        QCOMPARE(changes.count(), 24);
+        QTRY_VERIFY(!controller.m_progressRefresh.isActive());
+        QCOMPARE(changes.count(), 1);
+        progress.task.decoded_bytes = 25;
+        controller.receive(progress);
+        QVERIFY(controller.m_progressRefresh.isActive());
         progress.task.status = rust::String("cancelled");
         controller.receive(progress);
+        QVERIFY(!controller.m_progressRefresh.isActive());
+        QCOMPARE(model->data(active, role).toMap().value("decodedBytes").toString(), "25");
         QCOMPARE(model->data(active, role).toMap().value("status").toString(), "cancelled");
         QVERIFY(model->data(active, role).toMap().value("terminal").toBool());
         QCOMPARE(model->rowCount(), 64);

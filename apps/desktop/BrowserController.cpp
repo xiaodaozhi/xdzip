@@ -1192,6 +1192,10 @@ void BrowserController::activateEntry(const BrowserRow &item, EntryOpenMode mode
                                              {},
                                              0,
                                              mode == UseHex};
+            bool known = false;
+            const auto bytes = item.cells.value(1).toULongLong(&known);
+            view->smallText =
+                known && bytes <= 64 * 1024 && kind == BuiltInEntryKind::Text && mode != UseHex;
         }
         submitEntryOpen(m_session, item.id, std::move(view));
         return;
@@ -3717,7 +3721,12 @@ void BrowserController::receiveTaskUpdate(const xdzip::reader::Event &event) {
         finishExtraction(snapshot, m_openAfterTasks.take(t.id));
     // A single drain can contain many progress samples. Keep the latest counters but
     // refresh all tab and task models at most once per frame for steady progress.
-    if (status == "running" && phase == status && t.error.empty()) {
+    const auto reading = m_entryReadTasks.constFind(t.id);
+    const bool smallRead = reading != m_entryReadTasks.cend() && reading->document &&
+                           reading->document->m_source.smallText &&
+                           (status == "running" || status == "preparing" || status == "queued" ||
+                            status == "verifying" || status == "committing");
+    if (((status == "running" && phase == status) || smallRead) && t.error.empty()) {
         if (!m_progressRefresh.isActive())
             m_progressRefresh.start(16);
     } else {

@@ -33,35 +33,42 @@ Window {
     readonly property bool inspecting: textTool === "hex" || textTool === "diff"
     readonly property bool selectingCodec: textTool === "read" || textTool === "write"
 
+    property bool invalidLine: false
+    property OperationField jumpField: null
+    property OperationSelect encodingField: null
+    property TextArea hexField: null
     function showTextTool(tool: string) {
+        if (tool.length) toolLoader.active = true;
+        if (tool === "hex") hexLoader.active = true;
         if (findVisible) closeFind();
         bytePage = 0;
         if (textTool === "diff" && tool !== "diff")
             review.model = null;
         textTool = tool;
         if (tool === "line") {
-            lineInput.clear();
-            lineInput.invalid = false;
-            Qt.callLater(() => lineInput.forceActiveFocus());
+            jumpField.clear();
+            invalidLine = false;
+            Qt.callLater(() => jumpField.forceActiveFocus());
         } else if (selectingCodec) {
-            codec.currentIndex = tool === "read" ? document.inputFormat : document.outputFormat;
-            Qt.callLater(() => codec.forceActiveFocus());
+            if (!encodingField.count) encodingField.model = document.encodings();
+            encodingField.currentIndex = tool === "read" ? document.inputFormat : document.outputFormat;
+            Qt.callLater(() => encodingField.forceActiveFocus());
         } else if (tool === "diff") {
             review.model = document.compareDraft();
             review.positionViewAtBeginning();
             review.forceActiveFocus();
         } else if (tool === "hex") {
-            inspection.text = document.hexPage(bytePage);
-            inspection.cursorPosition = 0;
-            inspection.forceActiveFocus();
+            hexField.text = document.hexPage(bytePage);
+            hexField.cursorPosition = 0;
+            hexField.forceActiveFocus();
         } else {
             editor.forceActiveFocus();
             gutter.scheduleLayout();
         }
     }
     function seekLine() {
-        const pos = document.jumpToLine(editor.textDocument, Number(lineInput.text));
-        lineInput.invalid = pos < 0;
+        const pos = document.jumpToLine(editor.textDocument, Number(jumpField.text));
+        invalidLine = pos < 0;
         if (pos >= 0) {
             showTextTool("");
             editor.cursorPosition = pos;
@@ -70,8 +77,8 @@ Window {
     }
     function turnBytes(delta: int) {
         bytePage += delta;
-        inspection.text = document.hexPage(bytePage);
-        inspection.cursorPosition = 0;
+        hexField.text = document.hexPage(bytePage);
+        hexField.cursorPosition = 0;
     }
     Shortcut {
         sequence: "Ctrl+G"
@@ -83,6 +90,7 @@ Window {
         enabled: root.textTool.length > 0 && !root.document.hexOnly && !root.findVisible
         onActivated: root.showTextTool("")
     }
+    readonly property bool showingExcerpt: !document.imageView && document.loading && !document.contentReady && editor.length > 0
     readonly property bool textReady: document.contentReady && !document.imageView && !document.loading && !inspecting
     readonly property bool canFind: textReady && !document.reflowing
     readonly property bool canReplace: canFind && document.writable && !document.busy
@@ -208,10 +216,16 @@ Window {
             if (batch) document.closeDecision(false);
             return;
         }
-        if (document.dirty)
+        if (!document.dirty) {
+            decideClose(true);
+            return;
+        }
+        if (!confirm)
+            confirm = confirmationFactory.createObject(root) as SaveEntryTextWindow;
+        if (confirm)
             confirm.ask();
         else
-            decideClose(true);
+            decideClose(false);
     }
     function decideClose(accepted: bool) {
         if (closeBatch)
@@ -220,6 +234,13 @@ Window {
             finishClose();
     }
     function finishClose() {
+        // A short read can fall back to an external app before the first show.
+        // A window without a native handle does not receive a close event.
+        if (!visible) {
+            destroy();
+            document.editorClosed();
+            return;
+        }
         closeApproved = true;
         close();
     }
@@ -250,10 +271,15 @@ Window {
         if (visibility === Window.Maximized) showNormal();
         else showMaximized();
     }
+    property EntryFindBar findBar: null
     function openFind(replace: bool) {
         if (!canFind || (replace && !canReplace))
             return;
         if (textTool.length) showTextTool("");
+        if (!findBar)
+            findBar = findFactory.createObject(editorBody) as EntryFindBar;
+        if (!findBar)
+            return;
         const wasVisible = findVisible;
         findVisible = true;
         if (replace || !wasVisible)
@@ -364,7 +390,7 @@ Window {
         id: findDelay
         property int position: 0
         interval: 140
-        onTriggered: root.document.startFind(editor.textDocument, findBar.query, position, root.findColor, findBar.regex)
+        onTriggered: root.document.startFind(editor.textDocument, root.findBar.query, position, root.findColor, root.findBar.regex)
     }
     onClosing: event => {
         event.accepted = closeApproved || document.loading;
@@ -379,14 +405,17 @@ Window {
         target: root.document
         function onChanged() {
             editor.scheduleWidth();
-            if (root.document.hexOnly && root.document.fileAvailable && !inspection.text.length)
+            if (root.document.hexOnly && root.document.fileAvailable && root.hexField && !root.hexField.text.length)
                 root.showTextTool("hex");
         }
         function onFindChanged() { editor.scheduleWidth(); }
         function onTextReflowed() { editor.restoreAfterReflow(); }
         function onInitialTextAvailable(lineCount) {
             editor.logicalLineCount = lineCount;
-            Qt.callLater(root.prepareText);
+            if (lineCount <= 32)
+                root.prepareText();
+            else
+                Qt.callLater(root.prepareText);
         }
         function onPageChanged() {
             if (root.document.imageView) {
@@ -419,18 +448,21 @@ Window {
             }
         }
     }
-    SaveEntryTextWindow {
-        id: confirm
-        owner: root
-        archiveLocation: root.document.location
-        saveAvailable: root.document.canSave
-        onDecided: choice => {
-            if (choice !== 2) root.decideClose(choice === 1);
-            else {
-                root.closeAfterSave = true;
-                if (!root.document.save() && root.closeAfterSave) {
-                    root.closeAfterSave = false;
-                    root.decideClose(false);
+    property SaveEntryTextWindow confirm: null
+    Component {
+        id: confirmationFactory
+        SaveEntryTextWindow {
+            owner: root
+            archiveLocation: root.document.location
+            saveAvailable: root.document.canSave
+            onDecided: choice => {
+                if (choice !== 2) root.decideClose(choice === 1);
+                else {
+                    root.closeAfterSave = true;
+                    if (!root.document.save() && root.closeAfterSave) {
+                        root.closeAfterSave = false;
+                        root.decideClose(false);
+                    }
                 }
             }
         }
@@ -923,130 +955,136 @@ Window {
                 font.pixelSize: Theme.mainStatusSize
                 Accessible.role: Accessible.AlertMessage
             }
-            RowLayout {
+            Loader {
+                id: toolLoader
+                active: root.document.hexOnly
                 visible: root.textTool.length > 0 && root.document.fileAvailable
                 Layout.fillWidth: true
                 Layout.leftMargin: Theme.mainStatusbarHorizontalInset
                 Layout.rightMargin: Theme.mainStatusbarHorizontalInset
                 Layout.topMargin: Theme.mainToolbarContentGap
                 Layout.bottomMargin: Theme.mainToolbarContentGap
-                spacing: Theme.mainToolbarContentGap
-                Text {
-                    id: toolLabel
-                    visible: root.textTool !== "diff" || !encodingChange.visible || !root.compact
-                    font.weight: root.textTool === "diff" ? Font.DemiBold : Font.Normal
-                    Layout.fillWidth: true
-                    Layout.minimumWidth: 0
-                    color: lineInput.invalid && root.textTool === "line" ? Theme.menuDanger : Theme.text
-                    font.pixelSize: Theme.mainToolbarSize
-                    wrapMode: Text.Wrap
-                    text: root.textTool === "read" ? qsTrId("editor.read")
-                        : root.textTool === "write" ? qsTrId("editor.write")
-                        : root.textTool === "hex" ? qsTrId("editor.savedBytes")
-                        : root.textTool === "diff" ? qsTrId("editor.diff")
-                        : lineInput.invalid ? qsTrId("editor.invalidLine") : qsTrId("editor.jump")
-                }
-                RowLayout {
-                    id: encodingChange
-                    visible: root.textTool === "diff" && root.document.inputFormat !== root.document.outputFormat
-                    Layout.fillWidth: root.compact
-                    Layout.rightMargin: Theme.mainToolbarContentGap
+                sourceComponent: RowLayout {
+                    Component.onCompleted: {
+                        root.jumpField = lineInput;
+                        root.encodingField = codec;
+                    }
                     spacing: Theme.mainToolbarContentGap
-                    readonly property bool captions: client.width >= Theme.entryViewerFindDockWidth * Theme.fontScale
                     Text {
-                        visible: encodingChange.captions
-                        text: qsTrId("editor.originalCodec")
-                        color: Theme.textSecondary
-                        font.pixelSize: Theme.mainStatusSize
+                        id: toolLabel
+                        visible: root.textTool !== "diff" || !encodingChange.visible || !root.compact
+                        font.weight: root.textTool === "diff" ? Font.DemiBold : Font.Normal
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        color: root.invalidLine && root.textTool === "line" ? Theme.menuDanger : Theme.text
+                        font.pixelSize: Theme.mainToolbarSize
+                        wrapMode: Text.Wrap
+                        text: root.textTool === "read" ? qsTrId("editor.read")
+                            : root.textTool === "write" ? qsTrId("editor.write")
+                            : root.textTool === "hex" ? qsTrId("editor.savedBytes")
+                            : root.textTool === "diff" ? qsTrId("editor.diff")
+                            : root.invalidLine ? qsTrId("editor.invalidLine") : qsTrId("editor.jump")
                     }
-                    CommandMenuTag {
-                        objectName: "reviewOriginalCodec"
-                        text: root.document.encodings()[root.document.inputFormat] || ""
-                        ink: Theme.textSecondary
-                        Accessible.name: qsTrId("editor.originalCodec") + " " + text
+                    RowLayout {
+                        id: encodingChange
+                        visible: root.textTool === "diff" && root.document.inputFormat !== root.document.outputFormat
+                        Layout.fillWidth: root.compact
+                        Layout.rightMargin: Theme.mainToolbarContentGap
+                        spacing: Theme.mainToolbarContentGap
+                        readonly property bool captions: client.width >= Theme.entryViewerFindDockWidth * Theme.fontScale
+                        Text {
+                            visible: encodingChange.captions
+                            text: qsTrId("editor.originalCodec")
+                            color: Theme.textSecondary
+                            font.pixelSize: Theme.mainStatusSize
+                        }
+                        CommandMenuTag {
+                            objectName: "reviewOriginalCodec"
+                            text: root.document.encodings()[root.document.inputFormat] || ""
+                            ink: Theme.textSecondary
+                            Accessible.name: qsTrId("editor.originalCodec") + " " + text
+                        }
+                        UiIcon {
+                            source: "qrc:/xdzip/assets/" + (Theme.dark ? "dark/" : "light/") + "arrow-right.png"
+                            Layout.preferredWidth: Theme.mainViewIconSize
+                            Layout.preferredHeight: Theme.mainViewIconSize
+                        }
+                        Text {
+                            visible: encodingChange.captions
+                            text: qsTrId("editor.saveCodec")
+                            color: Theme.textSecondary
+                            font.pixelSize: Theme.mainStatusSize
+                        }
+                        CommandMenuTag {
+                            objectName: "reviewSaveCodec"
+                            text: root.document.encoding
+                            Accessible.name: qsTrId("editor.saveCodec") + " " + text
+                        }
+                        Item { visible: root.compact; Layout.fillWidth: true }
                     }
-                    UiIcon {
-                        source: "qrc:/xdzip/assets/" + (Theme.dark ? "dark/" : "light/") + "arrow-right.png"
-                        Layout.preferredWidth: Theme.mainViewIconSize
-                        Layout.preferredHeight: Theme.mainViewIconSize
+                    OperationField {
+                        id: lineInput
+                        alignCapHeight: true
+                        objectName: "editorLineNumber"
+                        font.pixelSize: Theme.operationBodySize
+                        implicitHeight: Math.max(Theme.operationFieldHeight, fieldLineHeight + 16)
+                        visible: root.textTool === "line"
+                        Layout.preferredWidth: Theme.entryViewerFindWidth / 4
+                        placeholderText: "1"
+                        validator: IntValidator { bottom: 1; top: 2147483647 }
+                        onTextChanged: root.invalidLine = false
+                        onAccepted: root.seekLine()
+                        Accessible.name: toolLabel.text
                     }
-                    Text {
-                        visible: encodingChange.captions
-                        text: qsTrId("editor.saveCodec")
-                        color: Theme.textSecondary
-                        font.pixelSize: Theme.mainStatusSize
+                    OperationSelect {
+                        id: codec
+                        alignCapHeight: true
+                        objectName: "editorEncoding"
+                        font.pixelSize: Theme.operationBodySize
+                        implicitHeight: Math.max(Theme.operationFieldHeight, fieldLineHeight + 16)
+                        visible: root.selectingCodec
+                        Layout.preferredWidth: Math.max(Theme.entryViewerFindWidth / 3, widestOption + leftPadding + rightPadding)
+                        Accessible.name: toolLabel.text
                     }
-                    CommandMenuTag {
-                        objectName: "reviewSaveCodec"
-                        text: root.document.encoding
-                        Accessible.name: qsTrId("editor.saveCodec") + " " + text
-                    }
-                    Item { visible: root.compact; Layout.fillWidth: true }
-                }
-                OperationField {
-                    id: lineInput
-                    alignCapHeight: true
-                    objectName: "editorLineNumber"
-                    font.pixelSize: Theme.operationBodySize
-                    implicitHeight: Math.max(Theme.operationFieldHeight, fieldLineHeight + 16)
-                    property bool invalid: false
-                    visible: root.textTool === "line"
-                    Layout.preferredWidth: Theme.entryViewerFindWidth / 4
-                    placeholderText: "1"
-                    validator: IntValidator { bottom: 1; top: 2147483647 }
-                    onTextChanged: invalid = false
-                    onAccepted: root.seekLine()
-                    Accessible.name: toolLabel.text
-                }
-                OperationSelect {
-                    id: codec
-                    alignCapHeight: true
-                    objectName: "editorEncoding"
-                    font.pixelSize: Theme.operationBodySize
-                    implicitHeight: Math.max(Theme.operationFieldHeight, fieldLineHeight + 16)
-                    visible: root.selectingCodec
-                    model: root.document.encodings()
-                    Layout.preferredWidth: Math.max(Theme.entryViewerFindWidth / 3, widestOption + leftPadding + rightPadding)
-                    Accessible.name: toolLabel.text
-                }
-                OperationButton {
-                    objectName: "editorApply"
-                    visible: root.textTool === "line" || root.selectingCodec
-                    enabled: root.textTool === "line" ? lineInput.acceptableInput
-                        : root.textTool === "read" ? !root.document.dirty : root.document.writable
-                    text: qsTrId("editor.apply")
-                    onClicked: {
-                        if (root.textTool === "line") {
-                            root.seekLine();
-                        } else {
-                            const reading = root.textTool === "read";
-                            root.showTextTool("");
-                            if (reading) root.document.reopenText(codec.currentIndex);
-                            else root.document.setOutputFormat(codec.currentIndex);
+                    OperationButton {
+                        objectName: "editorApply"
+                        visible: root.textTool === "line" || root.selectingCodec
+                        enabled: root.textTool === "line" ? lineInput.acceptableInput
+                            : root.textTool === "read" ? !root.document.dirty : root.document.writable
+                        text: qsTrId("editor.apply")
+                        onClicked: {
+                            if (root.textTool === "line") {
+                                root.seekLine();
+                            } else {
+                                const reading = root.textTool === "read";
+                                root.showTextTool("");
+                                if (reading) root.document.reopenText(codec.currentIndex);
+                                else root.document.setOutputFormat(codec.currentIndex);
+                            }
                         }
                     }
-                }
-                ViewerButton {
-                    visible: root.textTool === "hex"
-                    asset: "chevron-right"; rotation: 180; text: qsTrId("entryView.previous")
-                    enabled: root.bytePage > 0
-                    onClicked: root.turnBytes(-1)
-                }
-                FooterValue {
-                    visible: root.textTool === "hex"
-                    text: String(root.bytePage + 1) + " / " + root.document.hexPages
-                }
-                ViewerButton {
-                    visible: root.textTool === "hex"
-                    asset: "chevron-right"; text: qsTrId("entryView.next")
-                    enabled: root.bytePage + 1 < root.document.hexPages
-                    onClicked: root.turnBytes(1)
-                }
-                OperationButton {
-                    objectName: "editorReturn"
-                    visible: !root.document.hexOnly
-                    text: qsTrId("editor.back")
-                    onClicked: root.showTextTool("")
+                    ViewerButton {
+                        visible: root.textTool === "hex"
+                        asset: "chevron-right"; rotation: 180; text: qsTrId("entryView.previous")
+                        enabled: root.bytePage > 0
+                        onClicked: root.turnBytes(-1)
+                    }
+                    FooterValue {
+                        visible: root.textTool === "hex"
+                        text: String(root.bytePage + 1) + " / " + root.document.hexPages
+                    }
+                    ViewerButton {
+                        visible: root.textTool === "hex"
+                        asset: "chevron-right"; text: qsTrId("entryView.next")
+                        enabled: root.bytePage + 1 < root.document.hexPages
+                        onClicked: root.turnBytes(1)
+                    }
+                    OperationButton {
+                        objectName: "editorReturn"
+                        visible: !root.document.hexOnly
+                        text: qsTrId("editor.back")
+                        onClicked: root.showTextTool("")
+                    }
                 }
             }
             Divider { visible: root.textTool.length > 0 && root.document.fileAvailable }
@@ -1058,7 +1096,7 @@ Window {
                 Text {
                     anchors.centerIn: parent
                     width: parent.width - 2 * Theme.mainStatusbarHorizontalInset
-                    visible: !review.count && encodingChange.visible
+                    visible: !review.count && root.textTool === "diff" && root.document.inputFormat !== root.document.outputFormat
                     text: qsTrId("editor.onlyCodec")
                     wrapMode: Text.Wrap
                     horizontalAlignment: Text.AlignHCenter
@@ -1129,25 +1167,30 @@ Window {
                     }
                 }
             }
-            ScrollView {
+            Loader {
+                id: hexLoader
+                active: root.document.hexOnly
                 visible: root.textTool === "hex" && root.document.fileAvailable
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                clip: true
-                background: Rectangle { color: Theme.surface }
-                TextArea {
-                    id: inspection
-                    objectName: "editorInspection"
-                    Keys.onEscapePressed: if (!root.document.hexOnly) root.showTextTool("")
-                    readOnly: true
-                    textFormat: TextEdit.PlainText
-                    wrapMode: TextEdit.NoWrap
-                    font: root.editorFont
-                    color: Theme.text
-                    selectByMouse: true
-                    padding: Theme.mainStatusbarHorizontalInset
-                    background: null
-                    Accessible.name: toolLabel.text
+                sourceComponent: ScrollView {
+                    Component.onCompleted: root.hexField = inspection
+                    clip: true
+                    background: Rectangle { color: Theme.surface }
+                    TextArea {
+                        id: inspection
+                        objectName: "editorInspection"
+                        Keys.onEscapePressed: if (!root.document.hexOnly) root.showTextTool("")
+                        readOnly: true
+                        textFormat: TextEdit.PlainText
+                        wrapMode: TextEdit.NoWrap
+                        font: root.editorFont
+                        color: Theme.text
+                        selectByMouse: true
+                        padding: Theme.mainStatusbarHorizontalInset
+                        background: null
+                        Accessible.name: qsTrId("editor.savedBytes")
+                    }
                 }
             }
             Item {
@@ -1160,7 +1203,7 @@ Window {
                     (width < Theme.entryViewerFindDockWidth || root.dockForMatch)
                 RowLayout {
                     anchors.fill: parent
-                    anchors.topMargin: editorBody.docked ? findBar.height + 2 * Theme.entryViewerFindTopInset : 0
+                    anchors.topMargin: editorBody.docked ? root.findBar.height + 2 * Theme.entryViewerFindTopInset : 0
                     spacing: 0
                     Rectangle {
                         id: gutter
@@ -1205,7 +1248,7 @@ Window {
                         }
                         function refresh(remeasureRows: bool) {
                             const viewportHeight = editorView.availableHeight;
-                            if (!root.canFind || !visible ||
+                            if ((!root.canFind && !root.showingExcerpt) || !visible ||
                                 viewportHeight <= 0 || editor.width <= 0)
                                 return;
                             const top = Math.max(0, Math.min(editor.contentHeight, root.editorScrollY));
@@ -1215,6 +1258,7 @@ Window {
 
                             bufferedTop = Math.max(0, top - viewportHeight);
                             bufferedBottom = Math.min(editor.contentHeight, bottom + viewportHeight);
+                            editor.measuredWidth = root.document.layoutViewport(editor.textDocument, bufferedTop, bufferedBottom);
                             const first = bufferedTop === 0 ? 0 : Math.max(0, editor.positionAt(0, bufferedTop));
                             const last = bufferedBottom === editor.contentHeight ? editor.length :
                                 Math.max(first, editor.positionAt(editor.width, bufferedBottom));
@@ -1361,7 +1405,7 @@ Window {
                             // Size from the document's wrapped extent without asking TextArea
                             // for an additional layout at its unbounded implicit width.
                             contentWidth: root.wrapText ? width :
-                                Math.max(width, editor.contentWidth + editor.leftPadding + editor.rightPadding)
+                                Math.max(width, Math.max(editor.measuredWidth, editor.contentWidth) + editor.leftPadding + editor.rightPadding)
                             contentHeight: editor.contentHeight
                             topMargin: Theme.entryViewerTextTopInset
                             bottomMargin: Theme.entryViewerTextBottomInset
@@ -1393,6 +1437,7 @@ Window {
                                 objectName: "entryTextEditor"
                                 property int logicalLineCount: 1
                                 property real layoutWidth: 0
+                                property real measuredWidth: 0
                                 readonly property real requestedWidth: textViewport.contentWidth
                                 readonly property bool largeDocument: logicalLineCount >= 2000 || length >= 512 * 1024
                                 property var beforeReflow: null
@@ -1478,7 +1523,7 @@ Window {
                                 onTextChanged: {
                                     if (root.document.reflowing)
                                         return;
-                                    logicalLineCount = root.document.lineCount(textDocument);
+                                    if (!root.showingExcerpt) logicalLineCount = root.document.lineCount(textDocument);
                                     gutter.scheduleLayout();
                                     if (root.findVisible && !root.document.paged && root.document.findTextChanged())
                                         root.queueFind(cursorPosition);
@@ -1515,27 +1560,29 @@ Window {
                         }
                     }
                 }
-                EntryFindBar {
-                    id: findBar
-                    visible: root.findVisible
-                    enabled: root.canFind
-                    anchors.top: parent.top
-                    anchors.right: parent.right
-                    anchors.topMargin: Theme.entryViewerFindTopInset
-                    anchors.rightMargin: Theme.entryViewerFindSideInset
-                    width: Math.min(implicitWidth, parent.width - 2 * anchors.rightMargin)
-                    height: implicitHeight
-                    editable: root.document.writable
-                    editEnabled: root.canReplace
-                    current: root.document.findIndex
-                    total: root.document.findCount
-                    pending: findDelay.running || root.document.finding
-                    failed: root.document.findFailed
-                    onRegexChanged: root.queueFind(editor.matchSelected ? editor.selectionStart : editor.cursorPosition)
-                    onQueryChanged: root.queueFind(editor.matchSelected ? editor.selectionStart : editor.cursorPosition)
-                    onNavigate: forward => root.document.moveMatch(forward)
-                    onReplaceRequested: all => root.replaceFound(all)
-                    onDismiss: root.closeFind()
+                Component {
+                    id: findFactory
+                    EntryFindBar {
+                        visible: root.findVisible
+                        enabled: root.canFind
+                        anchors.top: parent.top
+                        anchors.right: parent.right
+                        anchors.topMargin: Theme.entryViewerFindTopInset
+                        anchors.rightMargin: Theme.entryViewerFindSideInset
+                        width: Math.min(implicitWidth, parent.width - 2 * anchors.rightMargin)
+                        height: implicitHeight
+                        editable: root.document.writable
+                        editEnabled: root.canReplace
+                        current: root.document.findIndex
+                        total: root.document.findCount
+                        pending: findDelay.running || root.document.finding
+                        failed: root.document.findFailed
+                        onRegexChanged: root.queueFind(editor.matchSelected ? editor.selectionStart : editor.cursorPosition)
+                        onQueryChanged: root.queueFind(editor.matchSelected ? editor.selectionStart : editor.cursorPosition)
+                        onNavigate: forward => root.document.moveMatch(forward)
+                        onReplaceRequested: all => root.replaceFound(all)
+                        onDismiss: root.closeFind()
+                    }
                 }
             }
             Rectangle {
@@ -1813,7 +1860,7 @@ Window {
             parent: root.document.imageView ? stage : editorBody
             anchors.fill: parent
             z: 1
-            visible: !root.document.contentReady || root.document.reflowing || (root.document.imagePending && !root.reading)
+            visible: (!root.document.contentReady && !root.showingExcerpt) || root.document.reflowing || (root.document.imagePending && !root.reading)
             color: root.document.imageView ? (Theme.dark ? Theme.canvas : Theme.sidebar) : Theme.surface
             clip: true
             Image {

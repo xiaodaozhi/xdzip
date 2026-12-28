@@ -75,6 +75,7 @@ class EntryViewDocument : public QObject {
         int previewSide = 0;
         bool hexOnly = false;
         QVariantMap hit = {};
+        bool smallText = false;
     };
     explicit EntryViewDocument(BrowserController *reader, Source source, QString file = {});
     ~EntryViewDocument() override;
@@ -198,6 +199,7 @@ class EntryViewDocument : public QObject {
     Q_INVOKABLE void setFindHighlight(const QColor &color);
     Q_INVOKABLE void setFindViewport(int first, int last);
     Q_INVOKABLE int replaceMatches(const QString &replacement, bool all);
+    Q_INVOKABLE qreal layoutViewport(QQuickTextDocument *document, qreal top, qreal bottom);
     Q_INVOKABLE int lineCount(QQuickTextDocument *document) const;
     Q_INVOKABLE QVariantList lineNumbers(QQuickTextDocument *document, int first, int last) const;
     Q_INVOKABLE QPoint cursorLocation(QQuickTextDocument *document, int position) const;
@@ -261,6 +263,8 @@ class EntryViewDocument : public QObject {
     QStringList m_archivePaths, m_archiveIdentities;
     QString m_expectedIdentity;
     QPointer<QQuickWindow> m_window;
+    bool m_waitingToPresent = false;
+    void presentPendingWindow();
     QList<QTextCursor> m_codeBlocks;
     QPointer<QTextDocument> m_ownedText;
     QPointer<QQuickTextDocument> m_initialTarget;

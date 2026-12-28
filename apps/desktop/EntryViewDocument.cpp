@@ -1,6 +1,7 @@
 #include "EntryViewDocument.h"
 
 #include "BrowserController.h"
+#include "EntryTextLayout.h"
 #include "ImagePreviewProcess.h"
 #include "NativeDialogPolicy.h"
 #include "PopupPresentation.h"
@@ -519,6 +520,7 @@ struct InitialTextLayout {
     QTextOption option;
     qreal width;
     qreal margin;
+    qreal height;
 };
 
 InitialTextLayout initialTextLayout(QQuickTextDocument *target, const QQuickItem *editor) {
@@ -526,7 +528,8 @@ InitialTextLayout initialTextLayout(QQuickTextDocument *target, const QQuickItem
     const qreal padding =
         editor->property("leftPadding").toReal() + editor->property("rightPadding").toReal();
     return {document->defaultFont(), document->defaultTextOption(),
-            std::max(1., editor->width() - padding), document->documentMargin()};
+            std::max(1., editor->width() - padding), document->documentMargin(),
+            (editor->window() ? editor->window()->height() : editor->height())};
 }
 
 // The prepared layout must have the same starting direction as Qt Quick's plain-text editor.
@@ -545,9 +548,13 @@ Qt::LayoutDirection initialTextDirection(QStringView text, Qt::LayoutDirection f
     }
     return fallback;
 }
-void finishTextLayout(QTextDocument &document, const std::atomic_bool &current) {
+void finishTextLayout(QTextDocument &document, const std::atomic_bool &current, qreal height) {
     document.setLayoutEnabled(true);
-    document.size(); // Finish the lazy layout before handing the document to Qt Quick.
+    if (auto *layout = dynamic_cast<EntryTextLayout *>(document.documentLayout())) {
+        layout->viewport(0, 2 * height);
+        return;
+    }
+    document.size();
     // Drain Qt's zero-delay layout notification before changing the document's affinity.
     auto *dispatcher = QThread::currentThread()->eventDispatcher();
     while (current.load() && dispatcher &&
@@ -696,6 +703,8 @@ void EntryViewDocument::finishLoading(bool internal, bool ready) {
     m_contentReady = ready;
     m_loading = false;
     emit changed();
+    if (internal)
+        presentPendingWindow();
     emit this->ready(internal);
 }
 
@@ -705,6 +714,29 @@ void EntryViewDocument::prepareInitialText(QQuickTextDocument *target, QQuickIte
     m_initialTextPending = false;
     m_initialTarget = target;
     m_initialEditor = editor;
+    // Paint a bounded, disabled excerpt while the worker builds the editable
+    // block index. It never participates in save, undo, find or selection.
+    if (!m_ownedText && m_source.hit.isEmpty() &&
+        editor->property("logicalLineCount").toInt() >= 2000) {
+        const int rows =
+            qMax(1, qCeil((editor->window() ? editor->window()->height() : editor->height()) /
+                          qMax(1., QFontMetricsF(target->textDocument()->defaultFont()).height())) +
+                        2);
+        auto prefix = QStringView(m_text).left(qMin<qsizetype>(m_text.size(), 16384));
+        int remaining = rows;
+        for (int i = 0; i < prefix.size(); ++i) {
+            if (prefix[i] == u'\n' && --remaining == 0) {
+                prefix = prefix.left(i);
+                break;
+            }
+        }
+        if (!prefix.isEmpty() && prefix.back().isHighSurrogate())
+            prefix.chop(1);
+        auto *preview = target->textDocument();
+        UiFonts::installEditorFonts(preview, systemUserDataFamily());
+        preview->setPlainText(prefix.toString());
+        preview->setModified(false);
+    }
     prepareInitialTextLayout();
 }
 
@@ -731,14 +763,21 @@ void EntryViewDocument::prepareInitialTextLayout(QTextDocument *reusable) {
         document->setTextWidth(layout.width);
         if (fresh) {
             document->setUndoRedoEnabled(false);
+            const bool virtualized = text.size() >= 10000 && text.count(u'\n') >= 2000;
+            if (virtualized) {
+                const bool windows = QGuiApplication::platformName() == "windows";
+                document->setDocumentLayout(
+                    new EntryTextLayout(document.get(), windows ? systemFamily : QString()));
+            }
             document->setPlainText(text);
-            UiFonts::installEditorFonts(document.get(), systemFamily);
+            if (!virtualized)
+                UiFonts::installEditorFonts(document.get(), systemFamily);
             document->setUndoRedoEnabled(true);
         }
         if (!current->load())
             return;
         document->setModified(false);
-        finishTextLayout(*document, *current);
+        finishTextLayout(*document, *current, layout.height);
         if (!current->load())
             return;
         document->moveToThread(gui);
@@ -806,44 +845,46 @@ bool EntryViewDocument::reflowText(qreal width) {
     document->setParent(nullptr);
     document->moveToThread(nullptr);
     auto *gui = thread();
-    textReflowWorker().start([guard = QPointer(this), current = m_current, textWidth, gui,
-                              document = std::unique_ptr<QTextDocument>(document)]() mutable {
-        document->moveToThread(QThread::currentThread());
-        if (!current->load())
-            return;
-        document->setLayoutEnabled(false);
-        document->setTextWidth(textWidth);
-        finishTextLayout(*document, *current);
-        if (!current->load())
-            return;
-        document->moveToThread(gui);
-        const auto dispose = [](QTextDocument *doc) { doc->deleteLater(); };
-        std::unique_ptr<QTextDocument, decltype(dispose)> prepared(document.release(), dispose);
-        QMetaObject::invokeMethod(
-            QCoreApplication::instance(),
-            [guard, current, prepared = std::move(prepared)]() mutable {
-                if (!guard || !current->load() || !guard->m_initialTarget ||
-                    !guard->m_initialEditor)
-                    return;
-                auto *target = guard->m_initialTarget.data();
-                auto *editor = guard->m_initialEditor.data();
-                auto *placeholder = target->textDocument();
-                auto *document = prepared.release();
-                document->setParent(editor);
-                installEditorDocument(target, editor, document);
-                observeEditorDocument(document, editor);
-                placeholder->deleteLater();
-                if (guard->m_find) {
-                    guard->m_find->editor = document;
-                    guard->m_find->revision = document->revision();
-                    guard->m_findViewportLast = -1;
-                }
-                guard->m_reflowing = false;
-                emit guard->changed();
-                emit guard->textReflowed();
-            },
-            Qt::QueuedConnection);
-    });
+    textReflowWorker().start(
+        [guard = QPointer(this), current = m_current, textWidth, gui,
+         height = (editor->window() ? editor->window()->height() : editor->height()),
+         document = std::unique_ptr<QTextDocument>(document)]() mutable {
+            document->moveToThread(QThread::currentThread());
+            if (!current->load())
+                return;
+            document->setLayoutEnabled(false);
+            document->setTextWidth(textWidth);
+            finishTextLayout(*document, *current, height);
+            if (!current->load())
+                return;
+            document->moveToThread(gui);
+            const auto dispose = [](QTextDocument *doc) { doc->deleteLater(); };
+            std::unique_ptr<QTextDocument, decltype(dispose)> prepared(document.release(), dispose);
+            QMetaObject::invokeMethod(
+                QCoreApplication::instance(),
+                [guard, current, prepared = std::move(prepared)]() mutable {
+                    if (!guard || !current->load() || !guard->m_initialTarget ||
+                        !guard->m_initialEditor)
+                        return;
+                    auto *target = guard->m_initialTarget.data();
+                    auto *editor = guard->m_initialEditor.data();
+                    auto *placeholder = target->textDocument();
+                    auto *document = prepared.release();
+                    document->setParent(editor);
+                    installEditorDocument(target, editor, document);
+                    observeEditorDocument(document, editor);
+                    placeholder->deleteLater();
+                    if (guard->m_find) {
+                        guard->m_find->editor = document;
+                        guard->m_find->revision = document->revision();
+                        guard->m_findViewportLast = -1;
+                    }
+                    guard->m_reflowing = false;
+                    emit guard->changed();
+                    emit guard->textReflowed();
+                },
+                Qt::QueuedConnection);
+        });
     return true;
 }
 
@@ -856,6 +897,7 @@ void EntryViewDocument::failLoading(const QString &error) {
     m_loading = false;
     m_message = error.isEmpty() ? qtTrId("entryView.readFailed") : error;
     emit changed();
+    presentPendingWindow();
 }
 
 QStringList EntryViewDocument::encodings() const {
@@ -1637,6 +1679,13 @@ qint64 EntryViewDocument::firstLineNumber() const {
     return m_paged ? m_pages.at(m_page).second : 1;
 }
 
+qreal EntryViewDocument::layoutViewport(QQuickTextDocument *target, qreal top, qreal bottom) {
+    if (!target || !target->textDocument() || m_reflowing)
+        return 0;
+    auto *layout = dynamic_cast<EntryTextLayout *>(target->textDocument()->documentLayout());
+    return layout ? layout->viewport(top, bottom) : 0;
+}
+
 int EntryViewDocument::lineCount(QQuickTextDocument *document) const {
     return document && document->textDocument() ? document->textDocument()->blockCount() : 1;
 }
@@ -1862,6 +1911,24 @@ void EntryViewDocument::attachWindow(QQuickWindow *window) {
     if (window)
         integrateMacTitlebar(window);
 #endif
+    if (!window)
+        return;
+    m_waitingToPresent = true;
+    if (m_source.smallText && m_loading) {
+        // A fast read presents the loaded editor immediately in finishLoading().
+        // Bound the grace period for a queued, slow or password-protected read.
+        PopupPresentation::polish(window->contentItem());
+        QTimer::singleShot(100, this, &EntryViewDocument::presentPendingWindow);
+    } else {
+        presentPendingWindow();
+    }
+}
+
+void EntryViewDocument::presentPendingWindow() {
+    if (!m_waitingToPresent || !m_window)
+        return;
+    m_waitingToPresent = false;
+    PopupPresentation::present(m_window, true);
 }
 void EntryViewDocument::raise() {
     if (!m_window)

@@ -30,6 +30,10 @@ Item {
     Connections {
         target: root.controller
         function onTasksChanged() {
+            // Idle operation windows have no task to refresh. Replacing their empty
+            // snapshot would reevaluate every hidden progress and result binding.
+            if (!root.activeTaskId.length && !root.taskSnapshot.id && !conflictWindow.visible)
+                return;
             const previous = root.taskSnapshot;
             const next = root.controller.tasks.find(t => t.id === root.activeTaskId
                 || (t.ticket && t.ticket === root.activeTaskId));

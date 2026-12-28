@@ -581,7 +581,6 @@ Item {
                 return;
             }
             document.attachWindow(viewer);
-            PopupPresentation.present(viewer, true);
         }
         onReadyToClose: if (!root.sessionManager)
             root.close()

@@ -17,9 +17,13 @@ bool BrowserController::submitEntryOpen(const QString &session, const QString &e
         archiveMutationPending() || session != m_session || !entry.toULongLong())
         return false;
     QPointer<EntryViewDocument> document = page;
+    // Start short reads before constructing the window. Results are delivered
+    // through the event loop, after the viewer has attached its document.
+    const bool overlap = view && view->smallText;
     if (view) {
         document = new EntryViewDocument(this, std::move(*view));
-        emit entryViewOpening(document);
+        if (!overlap)
+            emit entryViewOpening(document);
         if (!document || !document->m_current->load())
             return true;
     }
@@ -27,7 +31,9 @@ bool BrowserController::submitEntryOpen(const QString &session, const QString &e
         m_temporaryCacheOverride.isEmpty()
             ? QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/opened-files"
             : m_temporaryCacheOverride;
-    const auto reportCacheFailure = [this, document, &nested] {
+    const auto reportCacheFailure = [this, document, &nested, overlap] {
+        if (overlap && document)
+            emit entryViewOpening(document);
         m_message = explain("output_io");
         if (nested)
             m_toolbarError = m_message;
@@ -77,6 +83,8 @@ bool BrowserController::submitEntryOpen(const QString &session, const QString &e
         request.externalLabel = trail.join(" / ");
     }
     submitPrepared(std::move(command), std::move(request));
+    if (overlap && document)
+        emit entryViewOpening(document);
     return true;
 }
 bool BrowserController::openEntryWithSystem(const QString &session, const QString &entry,

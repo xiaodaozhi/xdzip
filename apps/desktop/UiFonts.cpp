@@ -22,11 +22,10 @@ QFont UiFonts::editorTextFont(qreal pixelSize) const {
     return font;
 }
 
-namespace {
 // Qt 6.8 eagerly appends platform fallbacks to a multi-family QFont. On Windows
 // use single-family layout ranges instead. They never enter the text or undo log.
-void applyEditorFonts(QTextDocument *document, int from, int added, const QString &system,
-                      QString &han) {
+void UiFonts::applyEditorFonts(QTextDocument *document, int from, int added, const QString &system,
+                               QString &han) {
     constexpr int editorFont = QTextFormat::UserProperty + 2;
     for (auto block = document->findBlock(from);
          block.isValid() && block.position() <= from + added; block = block.next()) {
@@ -66,7 +65,6 @@ void applyEditorFonts(QTextDocument *document, int from, int added, const QStrin
             layout->setFormats(formats);
     }
 }
-} // namespace
 
 void UiFonts::installEditorFonts(QTextDocument *document, const QString &system) {
     if (QGuiApplication::platformName() != "windows")
