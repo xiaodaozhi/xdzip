@@ -477,7 +477,8 @@ ColumnLayout {
             return trail ? source + " / " + trail : source;
         }
         horizontalPadding: root.inset
-        verticalPadding: Theme.mainDiscoveryRowInset
+        topPadding: Theme.mainDiscoveryRowInset
+        bottomPadding: 2 * Theme.mainDiscoveryRowInset
         implicitHeight: content.implicitHeight + topPadding + bottomPadding
         hoverEnabled: true
         Accessible.role: Accessible.ListItem
@@ -486,6 +487,16 @@ ColumnLayout {
         background: Rectangle {
             radius: Theme.controlRadius
             color: row.current ? Theme.selection : row.hovered ? Theme.controlHover : "transparent"
+            Rectangle {
+                anchors.bottom: parent.bottom
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.leftMargin: row.leftPadding
+                anchors.rightMargin: row.rightPadding
+                height: 1
+                color: Theme.border
+                visible: !row.current && row.index < list.count - 1 && row.index + 1 !== list.currentIndex
+            }
             MouseArea {
                 anchors.fill: parent
                 onClicked: { list.currentIndex = row.index; list.forceActiveFocus(); }
@@ -529,11 +540,20 @@ ColumnLayout {
                             text: first.text
                         }
                     }
+                    Rectangle {
+                        id: divider
+                        anchors.verticalCenter: parent.verticalCenter
+                        x: first.width + root.gap
+                        width: 1
+                        height: secondary.implicitHeight
+                        color: Theme.border
+                        visible: secondary.width > 0 && secondary.text.length > 0
+                    }
                     Info {
                         id: secondary
                         objectName: "discoverySource"
                         anchors.verticalCenter: parent.verticalCenter
-                        x: first.width + root.gap
+                        x: divider.x + divider.width + root.gap
                         width: Math.max(0, labels.width - x)
                         font.family: row.place ? Theme.userDataFontFamily : Theme.uiFontFamily
                         font.pixelSize: Theme.mainHeaderSize
@@ -569,70 +589,65 @@ ColumnLayout {
                     onClicked: root.visit(row.modelData, true)
                 }
             }
-            Rectangle {
+            Item {
+                id: snippet
                 objectName: "discoverySnippet"
                 visible: !!row.hit
                 Layout.fillWidth: true
-                implicitHeight: snippet.implicitHeight + 2 * Theme.mainDiscoveryRowInset
-                color: row.current ? Theme.surface : Theme.operationCard
-                radius: Theme.operationControlRadius
-                RowLayout {
-                    id: snippet
-                    anchors.fill: parent
-                    anchors.leftMargin: root.gap
-                    anchors.rightMargin: root.gap
-                    spacing: root.gap
-                    Info {
-                        id: coordinate
-                        Layout.fillWidth: false
-                        Layout.maximumWidth: snippet.width * 0.38
-                        font.pixelSize: Theme.mainHeaderSize
-                        text: row.hit ? qsTrId("entryView.cursor").arg(row.hit.line).arg(row.hit.column + 1) : ""
+                implicitHeight: Math.max(excerpt.implicitHeight, coordinate.implicitHeight)
+                Item {
+                    id: excerpt
+                    objectName: "discoveryExcerpt"
+                    anchors.verticalCenter: parent.verticalCenter
+                    x: labels.x
+                    width: Math.max(0, coordinate.x - root.inset - x)
+                    implicitHeight: mark.height
+                    clip: true
+                    // The archive supplies literal user text. Preserve it without parsing markup.
+                    readonly property string value: row.hit ? row.hit.excerpt : ""
+                    readonly property int start: terms.length ? value.indexOf(terms.text) : -1
+                    readonly property int end: start < 0 ? 0 : start + terms.length
+                    Fragment {
+                        id: prefix
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: excerpt.value.slice(0, Math.max(0, excerpt.start))
+                        elide: Text.ElideLeft
+                        width: Math.min(implicitWidth, (excerpt.width - mark.width) / 2)
                     }
-                    Rectangle { implicitWidth: 1; implicitHeight: Theme.mainViewIconSize; color: Theme.border }
-                    Item {
-                        id: excerpt
-                        Layout.fillWidth: true
-                        Layout.minimumWidth: 0
-                        implicitHeight: match.implicitHeight
-                        clip: true
-                        // The archive supplies literal user text. Preserve it without parsing markup.
-                        readonly property string value: row.hit ? row.hit.excerpt : ""
-                        readonly property int start: terms.length ? value.indexOf(terms.text) : -1
-                        readonly property int end: start < 0 ? 0 : start + terms.length
+                    Rectangle {
+                        id: mark
+                        visible: excerpt.start >= 0
+                        x: prefix.width
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: visible ? Math.min(excerpt.width, match.implicitWidth + 2 * Theme.mainDiscoveryMatchInset) : 0
+                        height: match.implicitHeight + 2 * Theme.mainUnits(2)
+                        radius: Theme.mainDiscoveryMatchRadius
+                        color: row.current ? Theme.surface : Theme.selection
                         Fragment {
-                            id: prefix
+                            id: match
                             anchors.verticalCenter: parent.verticalCenter
-                            text: excerpt.value.slice(0, Math.max(0, excerpt.start))
-                            elide: Text.ElideLeft
-                            width: Math.min(implicitWidth, (excerpt.width - mark.width) / 2)
-                        }
-                        Rectangle {
-                            id: mark
-                            visible: excerpt.start >= 0
-                            x: prefix.width
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: visible ? Math.min(excerpt.width, match.implicitWidth + 2 * Theme.mainDiscoveryMatchInset) : 0
-                            height: match.implicitHeight + 2 * Theme.mainUnits(2)
-                            radius: Theme.mainDiscoveryMatchRadius
-                            color: row.current ? Theme.accent : Theme.selection
-                            Fragment {
-                                id: match
-                                anchors.verticalCenter: parent.verticalCenter
-                                objectName: "discoveryMatch"
-                                anchors.horizontalCenter: parent.horizontalCenter
-                                width: Math.max(0, mark.width - 2 * Theme.mainDiscoveryMatchInset)
-                                text: excerpt.value.slice(Math.max(0, excerpt.start), excerpt.end)
-                                color: row.current ? Theme.accentText : Theme.accentInk
-                            }
-                        }
-                        Fragment {
-                            anchors.verticalCenter: parent.verticalCenter
-                            x: mark.x + mark.width
-                            width: Math.max(0, excerpt.width - x)
-                            text: excerpt.value.slice(excerpt.end)
+                            objectName: "discoveryMatch"
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            width: Math.max(0, mark.width - 2 * Theme.mainDiscoveryMatchInset)
+                            text: excerpt.value.slice(Math.max(0, excerpt.start), excerpt.end)
+                            color: Theme.accentInk
                         }
                     }
+                    Fragment {
+                        anchors.verticalCenter: parent.verticalCenter
+                        x: mark.x + mark.width
+                        width: Math.max(0, excerpt.width - x)
+                        text: excerpt.value.slice(excerpt.end)
+                    }
+                }
+                Info {
+                    id: coordinate
+                    objectName: "discoveryCoordinate"
+                    anchors.verticalCenter: parent.verticalCenter
+                    anchors.right: parent.right
+                    width: Math.min(implicitWidth, snippet.width * 0.38)
+                    font.pixelSize: Theme.mainHeaderSize
+                    text: row.hit ? qsTrId("entryView.cursor").arg(row.hit.line).arg(row.hit.column + 1) : ""
                 }
             }
         }

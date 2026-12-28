@@ -120,8 +120,14 @@ Item {
                     verify(name.mapToItem(item, name.width, 0).x < source.mapToItem(item, 0, 0).x);
                     verify(Math.abs(name.mapToItem(item, 0, name.height / 2).y
                                     - source.mapToItem(item, 0, source.height / 2).y) <= 1);
+                    const excerpt = findChild(item, "discoveryExcerpt");
+                    const coordinate = findChild(item, "discoveryCoordinate");
+                    verify(Math.abs(excerpt.mapToItem(item, 0, 0).x - name.mapToItem(item, 0, 0).x) <= 1);
+                    verify(excerpt.width > 0 && excerpt.x + excerpt.width < coordinate.x);
+                    verify(Math.abs(coordinate.mapToItem(item, coordinate.width, 0).x
+                                    - (item.width - item.rightPadding)) <= 1);
                     compare(item.height - snippet.mapToItem(item, 0, snippet.height).y,
-                            Ui.Theme.mainDiscoveryRowInset);
+                            2 * Ui.Theme.mainDiscoveryRowInset);
                 }
                 compare(next.y - row.y, row.height);
                 const locate = findChild(row, "discoveryLocate");
