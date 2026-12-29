@@ -90,13 +90,59 @@ def check_reissue(parent, current):
         raise ValueError(f'release-reissue requires a published GitHub release for {tag}')
 
 
-def check_exception(reason, parent, current):
+def check_failed_retry(parent, current, run_id):
+    old = version(parent)
+    if (old['channel'] != 'stable' or current['channel'] != old['channel']
+            or current['version'] != next_version(old['version'], 'patch')):
+        raise ValueError('failed-release-retry requires the next stable patch')
+    tag = 'v' + old['display_version']
+    source = git('rev-parse', '--verify', f'refs/tags/{tag}^{{commit}}').strip()
+    if version(source) != old or git('merge-base', source, parent).strip() != source:
+        raise ValueError('failed release tag must match prior version and be an ancestor')
+    if not re.fullmatch(r'[1-9][0-9]*', run_id or ''):
+        raise ValueError('failed-release-retry requires Failed-Release-Run trailer')
+    def api(path, paginate=False):
+        args = ['gh', 'api'] + (['--paginate'] if paginate else []) + [path]
+        try:
+            raw = subprocess.check_output(args, stderr=subprocess.DEVNULL).decode()
+            if not paginate:
+                return json.loads(raw)
+            pages, decoder = [], json.JSONDecoder()
+            while raw.strip():
+                raw = raw.lstrip()
+                page, end = decoder.raw_decode(raw)
+                pages.append(page)
+                raw = raw[end:]
+            return pages
+        except (OSError, subprocess.CalledProcessError, ValueError) as error:
+            raise ValueError('authenticated GitHub evidence unavailable') from error
+    base = 'repos/xiaodaozhi/xdzip/'
+    run = api(base + 'actions/runs/' + run_id)
+    if (run.get('path') != '.github/workflows/release.yml' or run.get('event') != 'workflow_dispatch'
+            or run.get('head_branch') != 'main' or run.get('head_sha') != source
+            or run.get('status') != 'completed' or run.get('conclusion') != 'failure'):
+        raise ValueError('failed run does not match the frozen source and formal workflow')
+    job_pages = api(base + 'actions/runs/' + run_id + '/jobs?per_page=100', True)
+    jobs = [job for page in job_pages for job in page['jobs']]
+    for name in ('resolve', 'draft'):
+        if not any(j.get('name') == name and j.get('status') == 'completed'
+                   and j.get('conclusion') == 'success' for j in jobs):
+            raise ValueError('failed run lacks successful resolve and draft jobs')
+    releases = [r for page in api(base + 'releases?per_page=100', True) for r in page
+                if r.get('tag_name') == tag]
+    if len(releases) != 1 or releases[0].get('draft') is not True or releases[0].get('published_at') is not None:
+        raise ValueError('prior tag must have exactly one unpublished draft release')
+
+
+def check_exception(reason, parent, current, run_id=None):
     old = version(parent)
     if reason == 'channel-promotion':
         if current['version'] != old['version'] or order(current)[1] <= order(old)[1]:
             raise ValueError('channel-promotion must advance the channel on the same base version')
     elif reason == 'release-reissue':
         check_reissue(parent, current)
+    elif reason == 'failed-release-retry':
+        check_failed_retry(parent, current, run_id)
     elif reason:
         raise ValueError(f'unsupported Version-Reason: {reason}')
     else:
@@ -119,6 +165,9 @@ def check_commit(commit, parents):
     if len(reasons) > 1 or (reasons and not reasons[0].strip()):
         raise ValueError('expected one nonempty Version-Reason')
     reason = reasons[0].strip() if reasons else None
+    runs = re.findall(r'^Failed-Release-Run:[ \t]*(.*)$', trailers, re.I | re.M)
+    if len(runs) > 1 or (runs and reason != 'failed-release-retry'):
+        raise ValueError('invalid Failed-Release-Run trailer')
 
     if len(parents) == 2:
         base = version(git('merge-base', *parents).strip())
@@ -160,7 +209,7 @@ def check_commit(commit, parents):
     if product:
         check_increment(previous, current)
     else:
-        check_exception(reason, parents[0], current)
+        check_exception(reason, parents[0], current, runs[0].strip() if runs else None)
 
 
 def release_base(tag):

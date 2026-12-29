@@ -47,6 +47,7 @@ on:
         options: [all, windows-2022, macos-15, macos-15-intel, ubuntu-24.04]
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: release-${{ inputs.candidate && github.run_id || inputs.tag }}
   cancel-in-progress: false
@@ -114,6 +115,7 @@ jobs:
         env:
           CANDIDATE: ${{ inputs.candidate }}
           RELEASE_TAG: ${{ inputs.tag }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           python3 scripts/sync-version.py --check

@@ -138,3 +138,5 @@ Record the new starting point, old tip, backup digests, content migration destin
 Prefer recloning in another directory, first retaining the old clone and uncommitted work. Do not merge old main back into new main or removed history returns. For unmerged work, back up, replay individual changes or apply patches, and reverify. Do not directly push old branches over the new starting point.
 
 Reclaim local old objects or reflogs separately and only after confirming backups are recoverable. Backups are not new public branches, tags, or Release attachments and should not be reuploaded to the cleaned repository.
+
+An unpublished stable candidate whose formal release workflow failed may advance to the next patch using `Version-Reason: failed-release-retry` and `Failed-Release-Run: <run ID>`. The checker uses authenticated GitHub API evidence for the previous tag, source ancestry, failed formal workflow, successful resolve and draft jobs, and its sole unpublished draft. Missing evidence fails closed. This transition does not move the old tag or approve the next release.

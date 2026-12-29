@@ -138,3 +138,5 @@ python3 scripts/cleanup-build.py --stale-days 30 --apply --yes
 推荐在另一个目录重新克隆，并先保留旧克隆和未提交工作。不要将旧 main 合并回新 main，否则会重新引入被清除的历史。确有未合入工作时，在备份后逐项重放或应用补丁并复验；不要直接推送旧分支覆盖新起点。
 
 本地旧对象或 reflog 的回收独立进行，确认备份可恢复后才考虑清理。备份不是新的公开分支、标签或 Release 附件，不应重新上传到已清理的仓库。
+
+未公开的稳定发行候选若正式工作流失败，可用 `Version-Reason: failed-release-retry` 和 `Failed-Release-Run: <运行 ID>` 创建同渠道下一补丁版本。检查器以认证 GitHub API 核对旧标签、源码祖先、失败的正式工作流及其 resolve、draft 作业，以及该旧标签唯一的未公开草稿；缺少证据时拒绝。该转换不移动旧标签，也不表示新发行已通过验收。
