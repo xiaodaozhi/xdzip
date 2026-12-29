@@ -190,6 +190,8 @@ def attest(system):
     (output / report_path.name).write_bytes(report_path.read_bytes())
     result = {**release_handoff.identity(system), 'producer': release_handoff.validate_producer(receipt.get('producer')),
               'package_sha256': receipt['package_sha256'],
+              'consumer_attempt': int(os.environ['GITHUB_RUN_ATTEMPT']),
+              'input_receipt_sha256': digest(HANDOFF / RECEIPT),
               'input_sha256': receipt['archive_sha256'], 'report_sha256': digest(report_path), 'status': 'passed'}
     (output / RECEIPT).write_text(json.dumps(result, indent=2) + '\n', encoding='utf-8')
 
@@ -226,7 +228,27 @@ def check_report(system, report_path):
         raise ValueError('Native-session group failed or timed out')
 
 
+def probe_record(jobs, system, label, current, verified, session):
+    suffix = {'windows': '', 'macos': '-arm', 'macos-intel': '-intel', 'linux': '-linux'}[system]
+    build = jobs['native' + suffix]['outputs']
+    directory = BUILD / 'downloaded' / ('release-build-identity-' + label)
+    if (current['producer']['attempt'] != 1 or session.get('consumer_attempt') != 1
+            or verified.get('consumer_attempt') != (2 if system == 'windows' else 1)
+            or digest(directory / RECEIPT) != build['package_receipt']
+            or verified.get('input_receipt_sha256') != build['package_receipt']
+            or session.get('input_receipt_sha256') != build['session_receipt']):
+        raise ValueError('Candidate did not reuse the original producer for ' + system)
+    return dict(build=current, package_id=build['package_id'], session_id=build['session_id'],
+                receipt_ids=[jobs[stage + suffix]['outputs']['receipt_id']
+                             for stage in ('native', 'verify', 'native-sessions')],
+                package_receipt_sha256=build['package_receipt'], session_receipt_sha256=build['session_receipt'],
+                verify_attempt=verified['consumer_attempt'], session_attempt=session['consumer_attempt'],
+                report_sha256=session['report_sha256'], assets=verified['verified'])
+
+
 def gate():
+    probe = json.loads(os.environ.get('XDZIP_RETRY_INPUTS') or 'null')
+    audit = {}
     for system, label in release_handoff.HANDOFF_OS.items():
         verified = release_handoff.read_receipt(BUILD / 'downloaded' / ('release-verified-' + label), system)
         session = release_handoff.read_receipt(BUILD / 'downloaded' / ('release-session-verified-' + label), system)
@@ -242,6 +264,10 @@ def gate():
                 or digest(report) != session.get('report_sha256')):
             raise ValueError('Native sessions and verified packages differ for ' + system)
         check_report(system, report)
+        if probe is not None:
+            audit[system] = probe_record(probe, system, label, current, verified, session)
+    if probe is not None:
+        (BUILD / 'retry-audit.json').write_text(json.dumps(audit, indent=2) + '\n', encoding='utf-8')
     print('Verified native-session and package identity for all four platforms')
 
 

@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -354,6 +355,31 @@ class WorkflowTests(unittest.TestCase):
         stability = self.workflows['browser-stability.yml']
         self.assertEqual(set(stability['on']), {'workflow_dispatch'})
         self.assertIn('-BrowserStability', '\n'.join(step.get('run', '') for step in stability['jobs']['repeat']['steps']))
+
+    @unittest.skipUnless(shutil.which('bash'), 'Resolve step uses bash')
+    def test_retry_probe_admission_and_isolation(self):
+        jobs = self.workflows['release.yml']['jobs']
+        script = jobs['resolve']['steps'][0]['run']
+        env = dict(os.environ, RETRY_PROBE='true', CANDIDATE='true', PUBLISH_STORE='false',
+                   QT_NETWORK_PROBE='false', QT_IMAGE_PROBE='false', NATIVE_DEPENDENCIES='off',
+                   NATIVE_DEPENDENCY_RUNNER='all', RELEASE_TAG='', GITHUB_REF='refs/heads/ci/isolated')
+        for delta in [{}, dict(RELEASE_TAG='v1.2.3'), dict(CANDIDATE='false'), dict(PUBLISH_STORE='true'),
+                      dict(GITHUB_REF='refs/heads/main'), dict(GITHUB_REF='refs/tags/probe')]:
+            result = subprocess.run(['bash', '-c', script], env={**env, **delta}, capture_output=True)
+            self.assertEqual(result.returncode == 0, not delta, delta)
+        self.assertIn('!inputs.retry_probe', jobs['store-msix']['if'])
+        self.assertIn('!inputs.candidate', jobs['store-ready']['if'])
+        fixture = next(step for step in jobs['licenses']['steps'] if '503' in step.get('name', ''))
+        self.assertIn('test_cold_recovery_and_zero_network_hit', fixture['run'])
+        self.assertEqual(fixture['if'], 'inputs.candidate && inputs.retry_probe')
+        steps = jobs['verify']['steps']
+        stop = next(i for i, step in enumerate(steps) if 'retry probe' in step.get('run', ''))
+        self.assertIn("runner.os == 'Windows' && github.run_attempt == 1", steps[stop]['if'])
+        self.assertIn('unpack', steps[stop-1]['run'])
+        self.assertIn('finish-cli', steps[stop+1]['run'])
+        audit = jobs['candidate-assembly']['steps'][-1]
+        self.assertEqual(audit['with']['path'], 'build/retry-audit.json')
+        self.assertEqual(audit['if'], 'inputs.candidate && inputs.retry_probe')
 
     def test_optional_r2_reader_is_main_only_and_step_scoped(self):
         jobs = self.workflows['release.yml']['jobs']

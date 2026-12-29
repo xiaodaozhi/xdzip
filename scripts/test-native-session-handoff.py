@@ -26,7 +26,7 @@ class SessionHandoffTests(unittest.TestCase):
         self.root.mkdir()
         self.producer = dict(attempt=1, qt='6.8.2', qmake_sha256='d' * 64,
                              cmake_cache_sha256='e' * 64, desktop_build_sha256='f' * 64)
-        self.enterContext(patch.dict(os.environ, GITHUB_RUN_ATTEMPT='2'))
+        self.enterContext(patch.dict(os.environ, GITHUB_RUN_ATTEMPT='2', XDZIP_RETRY_INPUTS=''))
         self.identity = lambda system: {'schema_version': 3, 'revision': 'a' * 40, 'run_id': '1',
                                         'repository': 'owner/repo', 'platform': system,
                                         'architecture': release_handoff.ARCHITECTURES[system]}
@@ -182,6 +182,30 @@ class SessionHandoffTests(unittest.TestCase):
         output.write_text(json.dumps(report))
         with self.assertRaisesRegex(ValueError, 'failed or timed out'):
             handoff.attest('macos-intel')
+
+    def test_rehearsal_demands_exact_attempts_and_independent_receipt_digests(self):
+        for system, suffix in [('windows', ''), ('linux', '-linux'), ('macos', '-arm'), ('macos-intel', '-intel')]:
+            label = release_handoff.HANDOFF_OS[system]
+            directory = self.build/'downloaded'/('release-build-identity-' + label)
+            directory.mkdir(parents=True)
+            current = dict(producer=self.producer)
+            release_handoff.write_receipt(directory, current)
+            digest = handoff.digest(directory/'receipt.json')
+            jobs = {'native' + suffix: dict(outputs=dict(package_id='1', session_id='2', receipt_id='3',
+                                                 package_receipt=digest, session_receipt='f'*64)),
+                    'verify' + suffix: dict(outputs=dict(receipt_id='4')),
+                    'native-sessions' + suffix: dict(outputs=dict(receipt_id='5'))}
+            verified = dict(consumer_attempt=2 if system == 'windows' else 1,
+                            input_receipt_sha256=digest, verified={'fixture': 'e'*64})
+            session = dict(consumer_attempt=1, input_receipt_sha256='f'*64, report_sha256='d'*64)
+            result = handoff.probe_record(jobs, system, label, current, verified, session)
+            self.assertEqual(result['receipt_ids'], ['3', '4', '5'])
+            for target, fields in [(current, dict(producer=dict(self.producer, attempt=2))),
+                                   (verified, dict(consumer_attempt=3)), (session, dict(consumer_attempt=2)),
+                                   (verified, dict(input_receipt_sha256='a'*64)),
+                                   (session, dict(input_receipt_sha256='b'*64))]:
+                with patch.dict(target, fields), self.assertRaisesRegex(ValueError, 'original producer'):
+                    handoff.probe_record(jobs, system, label, current, verified, session)
 
     def test_gate_rejects_stale_or_failed_platform(self):
         script = Path(__file__).with_name('check-native-sessions.py')

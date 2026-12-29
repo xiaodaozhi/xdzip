@@ -140,6 +140,22 @@ gh workflow run release.yml --ref BRANCH -f candidate=true -f qt_image_probe=tru
 gh workflow run release.yml --ref BRANCH -f candidate=true
 ```
 
-测试续跑时加入 `-f retry_probe=true`。如果本次运行的首次尝试进入 Windows 包验收，作业会在恢复候选工件后主动中断。等本次运行结束，用 `gh run rerun RUN_ID --job JOB_ID` 指定失败的验收作业。重跑会读取现有构建工件并验哈希。签名、发布和公开下载复核也是独立作业。在原运行中重跑失败作业，GitHub 可以保留已经完成的作业和工件。
+### 隔离四平台重试演练
+
+等当前正式发行结束并确认启动时点。使用包含审阅提交的独立非 main 分支，不带标签，不开 PR。核对分支 SHA 和工作流触发范围。[手动触发的工作流](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow)须已存在于默认分支，再显式选择隔离 ref。仅在新分支新增工作流不够。操作者须有仓库写权限，细粒度令牌[触发](https://docs.github.com/en/rest/actions/workflows)和[定向重跑](https://docs.github.com/en/rest/actions/workflow-runs)需要 Actions 写权限，创建含工作流改动的分支还须具备写入内容和工作流的权限。禁止扩大工作流令牌权限。无法触发时先停止，另行安排不含生产凭据的私有演练仓库，使默认分支已有该工作流，另选候选分支。
+
+获准后将以下占位符换成核实的非 main 分支、运行 ID 与失败的 Windows 作业 ID。执行重跑命令前先验收首次运行。
+
+```sh
+gh workflow run release.yml --repo xiaodaozhi/xdzip --ref BRANCH -f candidate=true -f retry_probe=true -f publish_store=false -f dependencies=auto
+gh run view RUN_ID --repo xiaodaozhi/xdzip --attempt 1 --json headSha,headBranch,conclusion,jobs
+gh run rerun RUN_ID --repo xiaodaozhi/xdzip --job JOB_ID
+gh run view RUN_ID --repo xiaodaozhi/xdzip --attempt 2 --json headSha,headBranch,conclusion,jobs
+gh api repos/xiaodaozhi/xdzip/actions/runs/RUN_ID/artifacts --paginate
+```
+
+1. 确认独立冷缓存 503 样例恢复，随后离线复核零请求。真实许可证预检仍须通过，R2 关闭。核查 Windows x64、Ubuntu x64 和两种 Mac 构建与会话、其余三个平台包验收及契约测试。只允许 Windows verify 在解包后、CLI 打包前按计划中断。另有失败时单独排查，不以其他尝试顺序冒充本次演练通过。
+2. 运行停止后仅重跑该 Windows verify 作业，GitHub 会一并调度依赖它的作业。核对 Windows 继续使用同一构建工件 ID、回执和归档哈希。CLI 打包、安装测试、组装和候选回下载均须成功。将 `candidate-retry-audit-2` 与两次尝试及工件 API 对照。四平台构建与会话均应来自首次尝试，仅 Windows 验证来自第二次。逐项核对资产哈希与候选字节，检查分组覆盖和报告哈希。保留作业 ID、时间与结论，排队时长与测试时长分开计算。
+3. 确认无草稿、生产签名、正式发布、Store MSIX 或交接、Snap 上传。仍保留 Mac 必需的 ad-hoc 完整性校验。候选字节不得晋升正式发行。
 
 组装结果可从 Actions 运行的 `release-candidate` 工件下载。`candidate-download` 作业重新下载并校验每个文件。候选包不含发行更新签名，演练不会创建草稿或公开 Release。正式发行在 `main` 上使用已授权标签，并使用当次运行中核验通过的工件。

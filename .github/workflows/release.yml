@@ -57,6 +57,7 @@ jobs:
         env:
           CANDIDATE: ${{ inputs.candidate }}
           RETRY_PROBE: ${{ inputs.retry_probe }}
+          PUBLISH_STORE: ${{ inputs.publish_store }}
           QT_NETWORK_PROBE: ${{ inputs.qt_network_probe }}
           QT_IMAGE_PROBE: ${{ inputs.qt_image_probe }}
           NATIVE_DEPENDENCIES: ${{ inputs.native_dependencies }}
@@ -64,6 +65,9 @@ jobs:
           RELEASE_TAG: ${{ inputs.tag }}
         run: |
           set -euo pipefail
+          if [[ "$RETRY_PROBE" == true ]]; then
+            [[ "$CANDIDATE" == true && "$PUBLISH_STORE" == false && "$GITHUB_REF" == refs/heads/* && "$GITHUB_REF" != refs/heads/main ]]
+          fi
           if [[ "$QT_NETWORK_PROBE" == true ]]; then
             [[ "$CANDIDATE" == true && "$RETRY_PROBE" == false ]]
           fi
@@ -176,6 +180,9 @@ jobs:
           XDZIP_CI_R2_READ_KEY: ${{ secrets.XDZIP_CI_R2_READ_KEY }}
           XDZIP_CI_R2_READ_SECRET: ${{ secrets.XDZIP_CI_R2_READ_SECRET }}
         run: '& $env:READER scripts/ci_r2.py --mode read --scope licenses'
+      - name: Exercise cold HTTP 503 recovery with an isolated fixture
+        if: inputs.candidate && inputs.retry_probe
+        run: python3 scripts/test-license-preflight.py PreflightTests.test_cold_recovery_and_zero_network_hit
       - name: Validate every pinned license before compilation
         env:
           XDZIP_LICENSE_OFFLINE: ${{ steps.cache.outputs.cache-hit == 'true' && '1' || '0' }}
@@ -592,7 +599,7 @@ jobs:
     outputs:
       artifact_id: ${{ steps.upload-store.outputs.artifact-id }}
     if: >-
-      always() && !cancelled() && github.repository == 'xiaodaozhi/xdzip' &&
+      always() && !cancelled() && !inputs.retry_probe && github.repository == 'xiaodaozhi/xdzip' &&
       needs.resolve.result == 'success' && needs.native.result == 'success' &&
       needs.native-arm.result == 'success' && needs.native-intel.result == 'success' &&
       needs.native-linux.result == 'success' && needs.verify.result == 'success' &&
@@ -941,6 +948,8 @@ jobs:
           artifact-ids: ${{ steps.inputs.outputs.ids || '0' }}
           path: build/downloaded
       - name: Assemble the unsigned candidate
+        env:
+          XDZIP_RETRY_INPUTS: ${{ inputs.retry_probe && toJSON(needs) || '' }}
         run: |
           python3 scripts/native_session_handoff.py gate
           python3 scripts/release_handoff.py collect
@@ -953,6 +962,14 @@ jobs:
           if-no-files-found: error
           overwrite: true
           retention-days: 30
+      - name: Preserve candidate retry provenance
+        if: inputs.candidate && inputs.retry_probe
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: candidate-retry-audit-${{ github.run_attempt }}
+          path: build/retry-audit.json
+          if-no-files-found: error
+          retention-days: 14
 
   candidate-download:
     if: always() && !cancelled() && inputs.candidate && needs.resolve.result == 'success' && needs.candidate-assembly.result == 'success'

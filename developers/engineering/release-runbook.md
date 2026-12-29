@@ -140,6 +140,22 @@ Only when the selection criteria above require a rehearsal, run the dedicated Re
 gh workflow run release.yml --ref BRANCH -f candidate=true
 ```
 
-For a resumption test, add `-f retry_probe=true`. If the first workflow attempt reaches Windows verification, it interrupts that job after restoring the candidate. Wait for the workflow to finish, then use `gh run rerun RUN_ID --job JOB_ID` with the failed verify job. A verify retry reads the existing build artifact and checks its digest. Signing, publication, and public download verification are also separate jobs. Rerun the failed job within the original run so GitHub can retain completed jobs and their artifacts.
+### Isolated four-platform retry rehearsal
+
+Wait for the active formal release to finish and for the agreed start time. Use a dedicated non-main branch with the reviewed commit, no tag and no PR. Verify the branch SHA and that only the intended workflow will run. The [manual dispatch workflow](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow) must already exist on the default branch. Select the isolated ref explicitly. A new branch-only workflow is insufficient. The operator needs repository write access and the fine-grained API permission Actions write for [dispatch](https://docs.github.com/en/rest/actions/workflows) and [targeted rerun](https://docs.github.com/en/rest/actions/workflow-runs). Branch creation also requires permission to write contents and workflow changes. Do not broaden the workflow token. If dispatch is unavailable, stop and separately arrange a private sandbox repository with this workflow on its default branch, no production credentials, and a separate candidate ref.
+
+After authorization use these commands, replacing placeholders with the verified non-main branch, run ID and failed Windows job ID. Check the first run before issuing the rerun.
+
+```sh
+gh workflow run release.yml --repo xiaodaozhi/xdzip --ref BRANCH -f candidate=true -f retry_probe=true -f publish_store=false -f dependencies=auto
+gh run view RUN_ID --repo xiaodaozhi/xdzip --attempt 1 --json headSha,headBranch,conclusion,jobs
+gh run rerun RUN_ID --repo xiaodaozhi/xdzip --job JOB_ID
+gh run view RUN_ID --repo xiaodaozhi/xdzip --attempt 2 --json headSha,headBranch,conclusion,jobs
+gh api repos/xiaodaozhi/xdzip/actions/runs/RUN_ID/artifacts --paginate
+```
+
+1. Confirm the isolated cold 503 fixture recovers and repeats offline with zero requests. The real license preflight must still pass. R2 is off. Check Windows x64, Ubuntu x64 and both Mac builds and sessions, all non-Windows package checks and contracts. Only the deliberate Windows verify interruption between unpack and CLI packaging should fail. If an unrelated failure occurs, investigate it separately. A different attempt sequence cannot prove this exact probe.
+2. After the run stops, rerun only that Windows verify job. GitHub also schedules its dependents. Check reuse of the same Windows artifact ID, receipt and archive hash. The CLI packaging, installation tests, assembly and candidate redownload must pass. Inspect `candidate-retry-audit-2` against both attempts and the artifact API. Check producer attempt 1 for all platforms, session attempts 1, Windows verification 2 and other verifications 1. Compare every asset digest to candidate bytes, and check group coverage and report hashes. Save job IDs, timestamps and conclusions. Runner queue time is separate from test duration.
+3. Require no draft, production signatures, publication, Store MSIX/ready or Snap upload. Mac ad-hoc integrity checks remain mandatory. Candidate bytes never enter a formal release.
 
 The assembled rehearsal is available as `release-candidate` in the Actions run. The `candidate-download` job checks every file after download. The candidate has no release update signatures, and this rehearsal does not create a draft or public release. A formal run takes the authorized tag on `main` and uses its own verified assets.

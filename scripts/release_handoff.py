@@ -224,6 +224,8 @@ def stage(system):
                     '--packages', str(package_directory(system)), '--output', str(output), '--platform', system],
                    cwd=ROOT, check=True)
     write_receipt(output, {**identity(system), 'producer': provenance,
+                           'consumer_attempt': int(os.environ['GITHUB_RUN_ATTEMPT']),
+                           'input_receipt_sha256': sha256(HANDOFF / RECEIPT),
                            'archive_sha256': handoff['archive_sha256'],
                            'verified': inventory(output)})
 
