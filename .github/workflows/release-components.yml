@@ -105,7 +105,9 @@ jobs:
           test -x "$XDZIP_NATIVE_CODEC"
           ldd build/desktop/apps/desktop/xdzip-browser-tests | tee /tmp/browser-ldd.txt
           ! grep -q "not found" /tmp/browser-ldd.txt
-          for test in archiveCommentWindowFlows legacyFilenameResolutionThroughNativeModelAndTasks; do
+          status=0
+          for test in tabCloseTracksWelcomeAndSessionState browserEmptyStates workspacePanes; do
             echo "--- gdb $test ---"
-            timeout 300 build/desktop/apps/desktop/xdzip-browser-tests "$test" -nocrashhandler
+            timeout 300 build/desktop/apps/desktop/xdzip-browser-tests "$test" -nocrashhandler || status=1
           done
+          exit "$status"
