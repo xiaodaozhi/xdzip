@@ -12,12 +12,19 @@ FocusScope {
     required property real headerHeight
     readonly property var focusedPane: rightSide.activeFocus ? rightSide : left
     readonly property real minimum: Math.round(Theme.mainDualPaneMinimumWidth * Math.max(1, Theme.fontScale))
+    readonly property bool wallpaperGlass: page.archiveWallpaperActive
     property string failure: ""
     property var dragging: null
     property string dragKey: ""
     property string dropKey: ""
     property bool hovering: false
     property string token: ""
+    property var dragPreview: ({})
+    property point dragPosition
+    function glassTint(fill: color, exposure: real): color {
+        // Both panes share the blurred glass layer behind this workspace.
+        return wallpaperGlass ? Qt.rgba(fill.r, fill.g, fill.b, 1 - exposure) : fill;
+    }
     function transferLabel(from, to) {
         if (from.local && !to.local) return to.isRight ? qsTrId("panes.addRight") : qsTrId("panes.addLeft");
         if (!from.local && to.local) return to.isRight ? qsTrId("panes.extractRight") : qsTrId("panes.extractLeft");
@@ -39,16 +46,24 @@ FocusScope {
         } else if (to.local) from.peer.extractHere(to.path);
         else if (!from.peer.copyTo(to.peer, to.peer.directoryId)) failure = qsTrId("copyEntries.expired");
     }
-    function begin(from, index) {
+    function begin(from, index, name, directory) {
         finish(false);
         if (!from.available) return;
-        if (!from.local) {
+        if (from.local) {
+            dragPreview = {name: name, directory: directory, count: from.selected};
+        } else {
             token = from.peer.beginInternalDrag(index, page.windowHost);
             if (!token) return;
+            dragPreview = from.peer.internalDragPreview(token);
         }
         dragging = from;
         dragKey = from.key;
         dropKey = from.other.key;
+    }
+    function move(from, position) {
+        if (dragging !== from) return;
+        dragPosition = position;
+        hovering = from.other.contains(work.mapToItem(from.other, position.x, position.y));
     }
     function finish(drop) {
         if (!dragging) return;
@@ -57,11 +72,28 @@ FocusScope {
             (from.local || (from.peer && from.peer.internalDragCurrent(token)));
         dragging = null;
         hovering = false;
+        dragPreview = ({});
         if (token && from.peer) from.peer.cancelInternalDrag(token);
         token = "";
         if (good) transfer(from);
     }
     onVisibleChanged: if (!visible) finish(false)
+    Shortcut {
+        sequence: "Escape"
+        enabled: work.visible && work.dragging !== null
+        onActivated: work.finish(false)
+    }
+    ArchiveDragPreview {
+        objectName: "dualDragFeedback"
+        z: 1000
+        visible: work.dragging !== null && fileName.length > 0
+        fileName: work.dragPreview.name || ""
+        directory: work.dragPreview.directory || false
+        itemCount: work.dragPreview.count || 0
+        availableWidth: work.width - 2 * Theme.mainGridInset
+        x: Math.max(Theme.mainGridInset, Math.min(work.dragPosition.x + Theme.dragPreviewPointerOffset, work.width - width - Theme.mainGridInset))
+        y: Math.max(Theme.mainGridInset, Math.min(work.dragPosition.y + Theme.dragPreviewPointerOffset, work.height - height - Theme.mainGridInset))
+    }
     function compare() {
         const current = left.local && !rightSide.local ? rightSide : left;
         const base = current.other;
@@ -86,10 +118,17 @@ FocusScope {
         explanation: !enabled && from.selected ? qsTrId("panes.unavailable") : text
         onClicked: work.transfer(from)
     }
+    Rectangle {
+        anchors.top: parent.top
+        width: parent.width
+        height: toolbar.height
+        color: work.glassTint(Theme.surface, Theme.wallpaperArchiveToolbarExposure)
+    }
     ColumnLayout {
         anchors.fill: parent
         spacing: 0
         RowLayout {
+            id: toolbar
             Layout.fillWidth: true
             Layout.minimumHeight: Theme.mainToolbarHeight
             Layout.leftMargin: Theme.mainPaneInset
@@ -97,7 +136,7 @@ FocusScope {
             spacing: Theme.mainFileActionGap
             Direction { objectName: "copyToPrimary"; from: rightSide }
             Direction { objectName: "copyToPeer"; from: left }
-            Rectangle { Layout.preferredHeight: Theme.mainViewIconSize; implicitWidth: 1; color: Theme.border }
+            Rectangle { Layout.preferredHeight: Theme.mainViewIconSize; implicitWidth: 1; color: work.page.archiveDividerColor }
             ArchiveAction {
                 objectName: "comparePanes"
                 text: qsTrId("compare.title")
@@ -112,13 +151,13 @@ FocusScope {
                 onClicked: work.page.dualRequested = false
             }
         }
-        Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.border }
+        Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: work.page.archiveDividerColor }
         Text {
             Layout.fillWidth: true
             Layout.margins: visible ? Theme.mainFileActionGap : 0
             visible: !!text
             text: work.failure
-            color: Theme.menuDanger
+            color: work.wallpaperGlass ? Theme.wallpaperGlassDangerInk : Theme.menuDanger
             font.pixelSize: Theme.mainSummarySize
             wrapMode: Text.Wrap
         }
@@ -132,13 +171,15 @@ FocusScope {
                 id: handle
                 objectName: "paneHandle"
                 implicitWidth: Theme.mainDualHandleWidth
-                color: SplitHandle.hovered || SplitHandle.pressed ? Theme.controlHover : Theme.canvas
+                readonly property bool engaged: SplitHandle.hovered || SplitHandle.pressed
+                color: engaged ? (work.wallpaperGlass ? Theme.wallpaperArchiveHighlight(Theme.controlHover) : Theme.controlHover)
+                    : work.wallpaperGlass ? Theme.wallpaperGlassBorder : Theme.canvas
                 Rectangle {
                     anchors.centerIn: parent
                     width: 2
                     height: Theme.mainDualGripHeight
                     radius: width / 2
-                    color: handle.SplitHandle.hovered || handle.SplitHandle.pressed ? Theme.accent : Theme.textSecondary
+                    color: handle.engaged ? Theme.accent : work.page.archiveSecondaryInk
                 }
             }
             CompanionPane {

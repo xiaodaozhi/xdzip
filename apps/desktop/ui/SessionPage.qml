@@ -18,7 +18,8 @@ Item {
     property bool sessionClosed: false
     property bool waitingArchiveUpdate: false
     property string waitingArchiveName: ""
-    readonly property bool archiveInternalDragging: moveDrag.Drag.active
+    readonly property bool archiveInternalDragging: moveDrag.Drag.active ||
+        (companion?.item as DualWorkspace)?.dragging != null
     readonly property bool archiveTransferActive: moveDrag.Drag.active || moveDrag.promoting || reader.nativeDragActive
     readonly property WallpaperView wallpaperBackdrop: windowHost.wallpaperBackdrop
     readonly property bool archiveWallpaperActive: !!wallpaperBackdrop && !welcomeVisible
@@ -1544,10 +1545,11 @@ Item {
     }
     ArchiveGlass {
         objectName: "archiveWallpaper"
-        x: pageColumn.x + archiveWorkspace.x + (root.filePane?.x ?? 0)
-        y: pageColumn.y + archiveWorkspace.y + (root.filePane?.y ?? 0)
-        width: root.filePane?.width ?? 0
-        height: root.filePane?.height ?? 0
+        readonly property Item region: root.dual ? root.companion : root.filePane
+        x: pageColumn.x + archiveWorkspace.x + (region?.x ?? 0)
+        y: pageColumn.y + archiveWorkspace.y + (region?.y ?? 0)
+        width: region?.width ?? 0
+        height: region?.height ?? 0
         backdropOffset: Qt.point(x, y)
         surfaceColor: Theme.surface
     }
@@ -1660,7 +1662,8 @@ Item {
                     objectName: "archiveToolbarGlass"
                     anchors.fill: parent
                     z: -1
-                    backdropOffset: Qt.point(pageColumn.x + toolbar.x, pageColumn.y + toolbar.y)
+                    backdropOffset: Qt.point(pageColumn.x + toolbarLoader.x + toolbar.x,
+                                             pageColumn.y + toolbarLoader.y + toolbar.y)
                     surfaceColor: Theme.surface
                     exposureFactor: Theme.wallpaperArchiveToolbarExposure
                 }

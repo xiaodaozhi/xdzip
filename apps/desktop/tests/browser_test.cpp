@@ -12226,7 +12226,9 @@ QtObject {
                 QVERIFY2(line, name);
                 QTRY_COMPARE(line->property("color").value<QColor>(), expected);
             }
-            QTRY_COMPARE(frameColor(previewFrame), expected);
+            auto *frame = findVisual(other->contentItem(), "previewContent");
+            QVERIFY(frame);
+            QTRY_COMPARE(frameColor(frame), expected);
             QQuickItem *entrySeparator = nullptr;
             QTRY_VERIFY((entrySeparator = findVisual(other->contentItem(), "entrySeparator-0-0")));
             QCOMPARE(entrySeparator->opacity(), wallpaper ? 0.15 : 0.45);
@@ -12465,6 +12467,13 @@ QtObject {
         QTRY_VERIFY(controller->ready() && !controller->busy());
         checkArchiveGlass(false);
         checkArchiveDividers(false);
+        // Returning to the welcome page unloads and recreates the archive workspace.
+        previewGlass = wallpaperItem("contentPreviewGlass");
+        imageMatte = wallpaperItem("contentPreviewImageMatte");
+        refreshGlass = wallpaperItem("contentPreviewRefreshGlass");
+        directoryRoot = wallpaperItem("directoryRootBackground");
+        extractBackground = wallpaperItem("inspectorExtractBackground");
+        QVERIFY(previewGlass && imageMatte && refreshGlass && directoryRoot && extractBackground);
         QVERIFY(!previewGlass->isVisible() && !imageMatte->isVisible());
         QVERIFY(!refreshGlass->isVisible());
         QTRY_COMPARE(color(directoryRoot).alpha(), 255);
@@ -14872,6 +14881,83 @@ QtObject {
         QTRY_VERIFY(files->hasActiveFocus());
         QVERIFY(rightRow->property("marked").toBool());
         QVERIFY(!rightRow->property("showCursor").toBool());
+        auto *workspace = find("dualWorkspace");
+        auto *glass = find("archiveWallpaper");
+        auto *feedback = find("dualDragFeedback");
+        QVERIFY(workspace && glass && feedback);
+        auto *leftAddress = find("primaryAddress");
+        auto *rightAddress = find("companionAddress");
+        QVERIFY(leftAddress && rightAddress);
+        QTest::mouseMove(window, table->mapToScene(QPointF(100, table->height() - 20)).toPoint());
+        const auto color = [](QQuickItem *item) { return item->property("color").value<QColor>(); };
+        const auto border = [](QQuickItem *item) {
+            return QQmlProperty::read(item, "border.color").value<QColor>();
+        };
+        const auto resting = color(leftAddress);
+        const auto restingBorder = border(leftAddress);
+        QCOMPARE(border(rightAddress), restingBorder);
+        table->forceActiveFocus();
+        QCOMPARE(border(leftAddress), restingBorder);
+        QCOMPARE(border(rightAddress), restingBorder);
+        for (auto *address : {leftAddress, rightAddress}) {
+            QTest::mouseMove(window,
+                             address->mapToScene(address->boundingRect().center()).toPoint());
+            QTRY_VERIFY(color(address) != resting);
+            if (!dark)
+                QCOMPARE(color(address), QColor(Qt::white));
+            QCOMPARE(border(address), restingBorder);
+        }
+        QTRY_COMPARE(color(leftAddress), resting);
+        auto *sourceButton = find("companionSource");
+        QVERIFY(sourceButton);
+        const auto hoveredAddress = color(rightAddress);
+        QTest::mouseMove(window,
+                         sourceButton->mapToScene(sourceButton->boundingRect().center()).toPoint());
+        QTRY_VERIFY(sourceButton->property("hovered").toBool());
+        QCOMPARE(color(rightAddress), hoveredAddress);
+
+        if (scale == 1. && language == "zh-CN") {
+            const auto sample = [window](const QImage &shot, const QPointF &point) {
+                return shot.pixelColor(qRound(point.x() * window->devicePixelRatio()),
+                                       qRound(point.y() * window->devicePixelRatio()));
+            };
+            const auto leftPoint = table->mapToScene(QPointF(40, table->height() - 30));
+            const auto rightPoint =
+                files->mapToScene(QPointF(files->width() - 40, files->height() - 30));
+            const auto toolbarPoint = workspace->mapToScene(QPointF(5, 4));
+            const auto baseline = test_fonts::capture(window);
+            QVERIFY(!baseline.isNull());
+            QVERIFY(!glass->isVisible());
+            QImage wallpaper(960, 544, QImage::Format_RGB32);
+            wallpaper.fill(QColor("#1B365D"));
+            {
+                QPainter painter(&wallpaper);
+                painter.fillRect(wallpaper.width() / 2, 0, wallpaper.width() / 2,
+                                 wallpaper.height(), QColor("#EBAD72"));
+            }
+            const auto wallpaperPath = dir.filePath("wallpaper.png");
+            QVERIFY(wallpaper.save(wallpaperPath));
+            QVERIFY(prefs->applyWallpaper(wallpaperPath));
+            QTRY_VERIFY(prefs->hasWallpaper() && glass->isVisible());
+            QVERIFY(prefs->applyWallpaperOptions(false, 35));
+            auto *projection = findVisual(window->contentItem(), "mainWallpaperProjection");
+            QVERIFY(projection);
+            QTRY_COMPARE(glass->size(), workspace->size());
+            QCOMPARE(glass->mapToScene(QPointF()), workspace->mapToScene(QPointF()));
+            QCOMPARE(glass->property("backdropOffset").toPointF(),
+                     workspace->mapToItem(projection, QPointF()));
+            QCOMPARE(glass->property("blurred").toBool(), true);
+            QVERIFY(color(rightRow).alpha() < 255);
+            const auto glassFrame = test_fonts::capture(window);
+            QVERIFY(!glassFrame.isNull());
+            for (const auto point : {leftPoint, rightPoint, toolbarPoint})
+                QVERIFY(sample(glassFrame, point) != sample(baseline, point));
+            QVERIFY(sample(glassFrame, leftPoint).red() < sample(glassFrame, rightPoint).red());
+            if (!captures.isEmpty())
+                QVERIFY(visual_audit::save(window, captures, dark ? "glass-dark" : "glass-light"));
+            QVERIFY(prefs->removeWallpaper());
+            QTRY_VERIFY(!glass->isVisible());
+        }
         if (!captures.isEmpty()) {
             QTest::qWait(120);
             QVERIFY(visual_audit::save(window, captures,
@@ -14927,8 +15013,17 @@ QtObject {
         const auto dragEnd = table->mapToScene(QPointF(150, 70)).toPoint();
         QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, dragStart);
         QTest::mouseMove(window, dragStart - QPoint(30, 0), 20);
+        QTRY_VERIFY(feedback->isVisible());
+        QCOMPARE(feedback->property("fileName").toString(), row->property("label").toString());
+        QCOMPARE(feedback->property("itemCount").toInt(), 1);
+        const auto beforeCrossing = feedback->position();
         QTest::mouseMove(window, dragEnd, 20);
+        QTRY_VERIFY(feedback->x() < beforeCrossing.x());
+        QVERIFY(feedback->y() > beforeCrossing.y());
+        if (!captures.isEmpty())
+            QVERIFY(visual_audit::save(window, captures, "archive-drag-right-to-left"));
         QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, dragEnd);
+        QTRY_VERIFY(!feedback->isVisible());
         QTRY_COMPARE(draft.size(), 1);
         second->discardCopy(draft.first().first().toMap().value("token").toString());
         if (auto *update = sessionDialog(page, "updateWindow"))
@@ -14942,6 +15037,28 @@ QtObject {
                                     .arg(files->property("currentIndex").toInt())));
         auto *current = files->property("currentItem").value<QQuickItem *>();
         QVERIFY(!current->property("path").toString().isEmpty());
+        const auto localDragStart = current->mapToScene(current->boundingRect().center()).toPoint();
+        QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, localDragStart);
+        QTest::mouseMove(window, dragEnd, 20);
+        QTRY_VERIFY(feedback->isVisible());
+        QCOMPARE(feedback->property("fileName").toString(), current->property("label").toString());
+        QCOMPARE(feedback->property("directory").toBool(), current->property("folder").toBool());
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!feedback->isVisible());
+        QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, dragEnd);
+        if (auto *update = sessionDialog(page, "updateWindow"))
+            QVERIFY(!update->isVisible());
+        const auto leftDragStart =
+            firstRow->mapToScene(firstRow->boundingRect().center()).toPoint();
+        const auto rightDragEnd = files->mapToScene(QPointF(150, 70)).toPoint();
+        QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, leftDragStart);
+        QTest::mouseMove(window, rightDragEnd, 20);
+        QTRY_VERIFY(feedback->isVisible());
+        QCOMPARE(feedback->property("fileName").toString(), firstRow->property("label").toString());
+        QVERIFY(feedback->x() > left->width());
+        QTest::mouseMove(window, leftDragStart, 20);
+        QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, leftDragStart);
+        QTRY_VERIFY(!feedback->isVisible());
         if (!captures.isEmpty())
             QVERIFY(visual_audit::save(window, captures, "local-pane"));
         QVERIFY(pane->setProperty("picked", QStringList{pathA}));

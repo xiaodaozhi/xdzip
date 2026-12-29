@@ -124,11 +124,11 @@ FocusScope {
     }
     function verified() { return disk.verifiedPaths(picked); }
     LocalFiles { id: disk }
-    Rectangle { anchors.fill: parent; color: Theme.surface }
     ColumnLayout {
         anchors.fill: parent
         spacing: 0
         PaneHeader {
+            id: navigation
             Layout.fillWidth: true
             RowLayout {
                 Layout.fillWidth: true
@@ -154,12 +154,15 @@ FocusScope {
                     onClicked: pane.up()
                 }
                 Rectangle {
+                    objectName: pane.prefix + "Address"
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
                     implicitHeight: Math.max(Theme.mainIconButtonSize, address.implicitHeight + Theme.mainUnits(10))
-                    color: Theme.canvas
+                    color: pick.down ? Theme.controlPressed
+                        : addressHover.hovered ? (Theme.dark ? Theme.controlHover : Theme.surface) : Theme.canvas
                     radius: Theme.operationControlRadius
-                    border.color: pane.activeFocus ? Theme.accent : Theme.border
+                    border.color: pane.page.archiveDividerColor
+                    HoverHandler { id: addressHover; blocking: false }
                     OperationPathText {
                         id: address
                         objectName: pane.prefix + "Path"
@@ -186,6 +189,7 @@ FocusScope {
                         anchors.right: parent.right
                         anchors.verticalCenter: parent.verticalCenter
                         asset: "chevron-down"
+                        background: Item {}
                         label: pane.isRight ? qsTrId("nav.source") : qsTrId("panes.source")
                         onClicked: sources.popup(pick, width - sources.width, height + Theme.mainPopupGap)
                         CommandMenu {
@@ -213,7 +217,7 @@ FocusScope {
         Rectangle {
             Layout.fillWidth: true
             implicitHeight: pane.workspace.headerHeight
-            color: Theme.canvas
+            color: pane.workspace.glassTint(Theme.canvas, Theme.wallpaperArchiveTableHeaderExposure)
             SelectionCheck {
                 x: Theme.mainCheckboxInset
                 anchors.verticalCenter: parent.verticalCenter
@@ -252,7 +256,7 @@ FocusScope {
             text: pane.failure || (pane.peer ? pane.peer.toolbarError || (!pane.peer.ready ? pane.peer.message : "") : "")
             textFormat: Text.PlainText
             elide: Text.ElideMiddle
-            color: Theme.menuDanger
+            color: pane.workspace.wallpaperGlass ? Theme.wallpaperGlassDangerInk : Theme.menuDanger
             font.pixelSize: Theme.mainSummarySize
         }
         ListView {
@@ -270,7 +274,6 @@ FocusScope {
             onActiveFocusChanged: if (!activeFocus) keyboardCursor = false
             onCountChanged: if (count > 0 && currentIndex < 0) currentIndex = 0
             onModelChanged: currentIndex = count ? 0 : -1
-            Keys.onEscapePressed: pane.workspace.finish(false)
             Keys.onReturnPressed: if (currentItem) (currentItem as FileRow).open()
             Keys.onSpacePressed: if (currentItem) (currentItem as FileRow).select(Qt.ControlModifier, true)
             Keys.onPressed: event => {
@@ -286,11 +289,18 @@ FocusScope {
                 anchors.centerIn: parent
                 visible: !files.count && pane.available && !pane.failure
                 text: qsTrId("nav.empty")
-                color: Theme.textSecondary
+                color: pane.page.archiveSecondaryInk
                 font.pixelSize: Theme.mainBodySize
             }
             BusyIndicator { anchors.centerIn: parent; running: !!pane.peer && pane.peer.busy }
         }
+    }
+    Rectangle {
+        y: navigation.y
+        width: navigation.width
+        height: navigation.height
+        z: -1
+        color: pane.workspace.glassTint(Theme.surface, Theme.wallpaperArchiveToolbarExposure)
     }
     Rectangle {
         anchors.fill: parent
@@ -307,7 +317,7 @@ FocusScope {
         objectName: pane.prefix + "Sort" + field
         height: parent.height
         rightPadding: Theme.mainPaneInset + (sorted ? Theme.mainViewIconSize : 0)
-        color: activeFocus || hoverTitle.hovered ? Theme.accentInk : Theme.textSecondary
+        color: activeFocus || hoverTitle.hovered ? Theme.accentInk : pane.page.archiveSecondaryInk
         horizontalAlignment: field === 0 ? Text.AlignLeft : Text.AlignRight
         verticalAlignment: Text.AlignVCenter
         font.pixelSize: Theme.mainHeaderSize
@@ -386,7 +396,11 @@ FocusScope {
         objectName: pane.prefix + "Row" + index
         width: files.width
         height: pane.rowHeight
-        color: marked ? Theme.selection : hover.hovered ? Theme.controlHover : Theme.surface
+        color: {
+            if (!marked && !hover.hovered) return "transparent";
+            const fill = marked ? Theme.selection : Theme.controlHover;
+            return pane.workspace.wallpaperGlass ? Theme.wallpaperArchiveHighlight(fill) : fill;
+        }
         Accessible.name: label
         Accessible.role: Accessible.ListItem
         Accessible.selected: marked
@@ -420,8 +434,8 @@ FocusScope {
             anchors.bottom: parent.bottom
             width: parent.width
             height: Theme.mainEntrySeparatorHeight
-            color: Theme.border
-            opacity: 0.45
+            color: pane.page.archiveDividerColor
+            opacity: pane.workspace.wallpaperGlass ? Theme.wallpaperGlassDividerOpacity : 0.45
         }
         UiIcon {
             anchors.left: parent.left
@@ -463,7 +477,7 @@ FocusScope {
             text: row.day
             elide: Text.ElideRight
             font.pixelSize: Theme.mainTableSize
-            color: Theme.textSecondary
+            color: pane.page.archiveSecondaryInk
         }
         SelectionCheck {
             objectName: pane.prefix + "Check" + row.index
@@ -482,11 +496,12 @@ FocusScope {
             onSelectionRequested: modifiers => row.select(modifiers)
             onActivationRequested: row.open()
             onTransferStartedAt: {
+                files.forceActiveFocus();
                 files.keyboardCursor = false;
                 if (!row.marked) row.select(0);
-                pane.workspace.begin(pane, row.index);
+                pane.workspace.begin(pane, row.index, row.label, row.folder);
             }
-            onTransferMovedTo: p => pane.workspace.hovering = pane.other.contains(pointer.mapToItem(pane.other, p.x, p.y))
+            onTransferMovedTo: p => pane.workspace.move(pane, pointer.mapToItem(pane.workspace, p.x, p.y))
             onTransferReleased: pane.workspace.finish(true)
             onTransferCancelled: pane.workspace.finish(false)
         }
