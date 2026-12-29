@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import sys
 import tempfile
+import time
 import unittest
 from unittest.mock import patch
 
@@ -107,6 +108,14 @@ class CacheTests(unittest.TestCase):
                 return dict(Body=io.BytesIO(data), ContentLength=len(data))
 
         reader = ci_r2.Mirror(Memory(), False, 30)
+
+        def measure(label, target):
+            started = time.monotonic()
+            self.job.install_qt(self.root, target)
+            for module in ['qtbase', 'qtimageformats']:
+                self.assertEqual((target/'6.8.2/gcc_64'/module).read_bytes(), b'valid')
+            print(label, 'synthetic archive bytes', sum(map(len, self.data.values())),
+                  'install seconds', round(time.monotonic() - started, 3))
         first = self.pins[0]
         manifest = objects.pop(first.manifest)
         with patch.dict(os.environ, GITHUB_ENV=str(env)), patch.object(ci_r2, 'connect', return_value=reader), \
@@ -116,6 +125,23 @@ class CacheTests(unittest.TestCase):
                 ci_r2.main(['--scope', 'native', '--mode', 'read', '--with-qt'])
             read()
             self.assertFalse(env.exists())
+            # Substitute a second, independent loopback origin for stock aqt.
+            # No per-user settings, public traffic or credentials.
+            upstream = []
+            for pin in self.pins:
+                origin = replace(pin, path=self.root/'upstream'/pin.path.name)
+                origin.path.parent.mkdir(exist_ok=True)
+                origin.path.write_bytes(self.data[pin.url])
+                upstream.append(origin)
+
+            def fallback(command, cwd):
+                config = command[command.index('--config') + 1]
+                with patch.dict(self.job.env, AQT_CONFIG=config, XDZIP_PINNED_QT='',
+                                no_proxy='127.0.0.1', NO_PROXY='127.0.0.1'):
+                    measure('missing manifest, independent upstream', self.root/'cold')
+
+            with patch.object(sdk, 'locked', return_value=(self.xml, upstream)):
+                sdk.install(fallback, sys.executable, ['linux', 'desktop', '6.8.2', 'linux_gcc_64'], self.root)
             objects[first.manifest] = ci_r2.encode(dict(first.identity, bytes=first.limit - 1))
             with self.assertRaises(ValueError):
                 read()
@@ -126,9 +152,11 @@ class CacheTests(unittest.TestCase):
             self.assertFalse(first.path.exists())
             self.assertFalse(env.exists())
             objects[first.blob] = self.data[first.url]
+            self.pins[1].path.unlink()
             read()
         self.assertEqual(env.read_text().strip(), 'XDZIP_PINNED_QT=linux')
         with patch.object(sdk, 'locked', return_value=(self.xml, self.pins)):
+            measure('full cache hit', self.root/'warm')
             self.job.install_qt(self.root, self.root, '--noarchives')
         self.assertFalse((self.root/'6.8.2/gcc_64/qtbase').exists())
         self.assertEqual((self.root/'6.8.2/gcc_64/qtimageformats').read_bytes(), b'valid')
