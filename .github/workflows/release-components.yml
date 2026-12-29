@@ -27,6 +27,7 @@ jobs:
                       continue
                   print('\n--- ' + name + ' ---')
                   data = archive.read(item).decode('utf-8', 'replace').splitlines()
-                  for line in data[-120:]:
-                      print(line[:500])
+                  for index, line in enumerate(data):
+                      if any(token in line for token in ('FAIL!', 'Received signal', 'Stack trace', 'Loc:', 'Aborted', 'QFATAL')):
+                          print(str(index + 1) + ': ' + line[:500])
           PY
