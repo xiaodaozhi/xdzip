@@ -118,6 +118,7 @@
     "editor.apply": "套用",
     "editor.back": "返回",
     "editor.invalidLine": "找不到這一行",
+    "editor.preserveCase": "保留大小寫",
     "editor.regex": "規則運算式，使用 $1 參照群組",
     "editor.regexError": "請檢查規則運算式或縮小比對範圍。",
     "editor.loss": "此編碼無法無損轉換，未寫入檔案。",

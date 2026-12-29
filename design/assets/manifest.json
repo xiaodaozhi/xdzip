@@ -34348,6 +34348,246 @@
       ],
       "usage": "runtime-and-design",
       "sha256": "60e6a4967008054dcdb8bd47245b9631ebc44f52b10e4f2daf0e43e796c7a4ca"
+    },
+    {
+      "id": "light/entry-preserve-case",
+      "file": "svg/light/entry-preserve-case.svg",
+      "kind": "vector-reconstruction",
+      "logical_size": [
+        24,
+        24
+      ],
+      "canvas": [
+        24,
+        24
+      ],
+      "theme": "light",
+      "category": "tool",
+      "usage": "runtime-and-design",
+      "runtime_usage": {
+        "html": "registered in the shared design library",
+        "qt_aliases": [
+          "assets/light/entry-preserve-case.png"
+        ]
+      },
+      "sha256": "b56bc28c5a28a3944eec639bd833ad3e9c4d1714bc5796dc1c84bc003409755e",
+      "visible_bounds": [
+        2.3333,
+        5.6667,
+        21.6667,
+        18.6667
+      ],
+      "visible_bounds_measurement": "3x Chromium raster, alpha > 8, divided by scale"
+    },
+    {
+      "id": "dark/entry-preserve-case",
+      "file": "svg/dark/entry-preserve-case.svg",
+      "kind": "vector-reconstruction",
+      "logical_size": [
+        24,
+        24
+      ],
+      "canvas": [
+        24,
+        24
+      ],
+      "theme": "dark",
+      "category": "tool",
+      "usage": "runtime-and-design",
+      "runtime_usage": {
+        "html": "registered in the shared design library",
+        "qt_aliases": [
+          "assets/dark/entry-preserve-case.png"
+        ]
+      },
+      "sha256": "43561f6df56ff8815245c6e6d3206dbd5ad97efb79dda3e84ccef8a8b091925d",
+      "visible_bounds": [
+        2.3333,
+        5.6667,
+        21.6667,
+        18.6667
+      ],
+      "visible_bounds_measurement": "3x Chromium raster, alpha > 8, divided by scale"
+    },
+    {
+      "id": "raster/light/entry-preserve-case@1x",
+      "file": "png/light/entry-preserve-case@1x.png",
+      "kind": "vector-rasterization",
+      "size": [
+        24,
+        24
+      ],
+      "canvas": [
+        24,
+        24
+      ],
+      "logical_size": [
+        24,
+        24
+      ],
+      "scale": 1,
+      "theme": "light",
+      "category": "tool",
+      "source": "svg/light/entry-preserve-case.svg",
+      "source_sha256": "b56bc28c5a28a3944eec639bd833ad3e9c4d1714bc5796dc1c84bc003409755e",
+      "visible_bounds": [
+        2.0,
+        5.0,
+        22.0,
+        19.0
+      ],
+      "usage": "runtime-and-design",
+      "sha256": "e0ce3518b9378d3b052eaab8b6274bfe537dd3052a376adca389a46211186ccf"
+    },
+    {
+      "id": "raster/light/entry-preserve-case@2x",
+      "file": "png/light/entry-preserve-case@2x.png",
+      "kind": "vector-rasterization",
+      "size": [
+        48,
+        48
+      ],
+      "canvas": [
+        24,
+        24
+      ],
+      "logical_size": [
+        24,
+        24
+      ],
+      "scale": 2,
+      "theme": "light",
+      "category": "tool",
+      "source": "svg/light/entry-preserve-case.svg",
+      "source_sha256": "b56bc28c5a28a3944eec639bd833ad3e9c4d1714bc5796dc1c84bc003409755e",
+      "visible_bounds": [
+        2.5,
+        5.5,
+        22.0,
+        18.5
+      ],
+      "usage": "runtime-and-design",
+      "sha256": "abfad23a298eecd1d0042635c611eda9205a0bdb9f54b87edb61b467a8751e45"
+    },
+    {
+      "id": "raster/light/entry-preserve-case@3x",
+      "file": "png/light/entry-preserve-case@3x.png",
+      "kind": "vector-rasterization",
+      "size": [
+        72,
+        72
+      ],
+      "canvas": [
+        24,
+        24
+      ],
+      "logical_size": [
+        24,
+        24
+      ],
+      "scale": 3,
+      "theme": "light",
+      "category": "tool",
+      "source": "svg/light/entry-preserve-case.svg",
+      "source_sha256": "b56bc28c5a28a3944eec639bd833ad3e9c4d1714bc5796dc1c84bc003409755e",
+      "visible_bounds": [
+        2.3333,
+        5.6667,
+        21.6667,
+        18.6667
+      ],
+      "usage": "runtime-and-design",
+      "sha256": "36c079f6eb8660b5b343b1af026ff57f644ead2e6f2a8cb65253ad418222dd38"
+    },
+    {
+      "id": "raster/dark/entry-preserve-case@1x",
+      "file": "png/dark/entry-preserve-case@1x.png",
+      "kind": "vector-rasterization",
+      "size": [
+        24,
+        24
+      ],
+      "canvas": [
+        24,
+        24
+      ],
+      "logical_size": [
+        24,
+        24
+      ],
+      "scale": 1,
+      "theme": "dark",
+      "category": "tool",
+      "source": "svg/dark/entry-preserve-case.svg",
+      "source_sha256": "43561f6df56ff8815245c6e6d3206dbd5ad97efb79dda3e84ccef8a8b091925d",
+      "visible_bounds": [
+        2.0,
+        5.0,
+        22.0,
+        19.0
+      ],
+      "usage": "runtime-and-design",
+      "sha256": "c4928db34b8141219c0f2c79a66872850b5301d7c1c4889766a9b365915284d9"
+    },
+    {
+      "id": "raster/dark/entry-preserve-case@2x",
+      "file": "png/dark/entry-preserve-case@2x.png",
+      "kind": "vector-rasterization",
+      "size": [
+        48,
+        48
+      ],
+      "canvas": [
+        24,
+        24
+      ],
+      "logical_size": [
+        24,
+        24
+      ],
+      "scale": 2,
+      "theme": "dark",
+      "category": "tool",
+      "source": "svg/dark/entry-preserve-case.svg",
+      "source_sha256": "43561f6df56ff8815245c6e6d3206dbd5ad97efb79dda3e84ccef8a8b091925d",
+      "visible_bounds": [
+        2.5,
+        5.5,
+        22.0,
+        18.5
+      ],
+      "usage": "runtime-and-design",
+      "sha256": "412f3698e7c21bef36560fcf4674d5c9fc6ba53b2e0be1945d57f87057e77ef8"
+    },
+    {
+      "id": "raster/dark/entry-preserve-case@3x",
+      "file": "png/dark/entry-preserve-case@3x.png",
+      "kind": "vector-rasterization",
+      "size": [
+        72,
+        72
+      ],
+      "canvas": [
+        24,
+        24
+      ],
+      "logical_size": [
+        24,
+        24
+      ],
+      "scale": 3,
+      "theme": "dark",
+      "category": "tool",
+      "source": "svg/dark/entry-preserve-case.svg",
+      "source_sha256": "43561f6df56ff8815245c6e6d3206dbd5ad97efb79dda3e84ccef8a8b091925d",
+      "visible_bounds": [
+        2.3333,
+        5.6667,
+        21.6667,
+        18.6667
+      ],
+      "usage": "runtime-and-design",
+      "sha256": "83ee200a17ee0673fa4ba17a2998cb7416bcb6e8176a66ba652cc856c06e1cff"
     }
   ]
 }

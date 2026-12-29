@@ -12,6 +12,7 @@ FocusScope {
     property bool replacing: false
     readonly property bool showReplacement: editable && replacing
     property bool regex: false
+    property bool preserveCase: false
     property bool pending: false
     property bool failed: false
     property real current: 0
@@ -54,6 +55,37 @@ FocusScope {
         background: OperationFrame {
             control: parent
             outlineColor: parent.activeFocus ? Theme.accentInk : Theme.operationFieldBorder
+        }
+    }
+
+    component FindToggle: IntentCheckBox {
+        id: toggle
+        required property string asset
+        anchors.verticalCenter: parent.verticalCenter
+        height: Math.min(Theme.mainTabControlSize, root.controlHeight - 2 * Theme.entryViewerFindToggleInset)
+        width: height
+        focusPolicy: Qt.TabFocus
+        hoverEnabled: true
+        padding: 0
+        indicator: null
+        background: Rectangle {
+            radius: Theme.mainControlRadius
+            color: toggle.checked ? Theme.selection : "transparent"
+            border.width: 0
+        }
+        contentItem: Item {
+            UiIcon {
+                objectName: toggle.objectName + "Glyph"
+                anchors.centerIn: parent
+                width: Theme.mainViewIconSize
+                height: width
+                source: "qrc:/xdzip/assets/" + (Theme.dark ? "dark/" : "light/") + toggle.asset + ".png"
+                opacity: toggle.activeFocus || toggle.hovered || toggle.checked ? 1 : 0.8
+            }
+        }
+        CommandTooltip {
+            requested: toggle.hovered && !toggle.down
+            text: toggle.Accessible.name
         }
     }
 
@@ -114,38 +146,12 @@ FocusScope {
                 anchors.rightMargin: Theme.entryViewerFindFieldInset
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: Theme.entryViewerFindGap
-                IntentCheckBox {
-                    id: regexButton
+                FindToggle {
                     objectName: "editorRegex"
-                    anchors.verticalCenter: parent.verticalCenter
-                    height: Math.min(Theme.mainTabControlSize, queryField.height - 2 * Theme.entryViewerFindToggleInset)
-                    width: height
-                    focusPolicy: Qt.TabFocus
-                    hoverEnabled: true
-                    padding: 0
-                    indicator: null
+                    asset: "entry-regex"
                     checked: root.regex
                     Accessible.name: qsTrId("editor.regex")
                     onClicked: root.regex = checked
-                    background: Rectangle {
-                        radius: Theme.mainControlRadius
-                        color: regexButton.checked ? Theme.selection : "transparent"
-                        border.width: 0
-                    }
-                    contentItem: Item {
-                        UiIcon {
-                            objectName: "entryFindRegexGlyph"
-                            anchors.centerIn: parent
-                            width: Theme.mainViewIconSize
-                            height: width
-                            source: "qrc:/xdzip/assets/" + (Theme.dark ? "dark/" : "light/") + "entry-regex.png"
-                            opacity: regexButton.activeFocus || regexButton.hovered || regexButton.checked ? 1 : 0.8
-                        }
-                    }
-                    CommandTooltip {
-                        requested: regexButton.hovered && !regexButton.down
-                        text: regexButton.Accessible.name
-                    }
                 }
                 Rectangle {
                     anchors.verticalCenter: parent.verticalCenter
@@ -217,7 +223,18 @@ FocusScope {
             Layout.fillWidth: true
             placeholderText: qsTrId("entryView.replaceWith")
             Accessible.name: placeholderText
+            rightPadding: preserveCaseButton.width + 2 * Theme.entryViewerFindFieldInset
             onAccepted: if (root.canReplace) root.replaceRequested(false)
+            FindToggle {
+                id: preserveCaseButton
+                objectName: "editorPreserveCase"
+                asset: "entry-preserve-case"
+                anchors.right: parent.right
+                anchors.rightMargin: Theme.entryViewerFindFieldInset
+                checked: root.preserveCase
+                Accessible.name: qsTrId("editor.preserveCase")
+                onClicked: root.preserveCase = checked
+            }
         }
         FindIcon {
             objectName: "entryFindReplace"

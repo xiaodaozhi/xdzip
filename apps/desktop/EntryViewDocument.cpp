@@ -381,6 +381,51 @@ std::optional<FindScan> scanFind(const QString &path, const QVector<QPair<qint64
 
 constexpr int FindFormat = QTextFormat::UserProperty;
 
+QString preserveReplacementCase(QStringView matched, QString replacement) {
+    if (matched.isEmpty() || replacement.isEmpty())
+        return replacement;
+
+    const auto sharesSeparator = [&](QChar separator) {
+        const auto count = matched.count(separator);
+        return count > 0 && count == replacement.count(separator);
+    };
+    const bool hyphens = sharesSeparator(u'-');
+    const bool underscores = sharesSeparator(u'_');
+    if (hyphens != underscores) {
+        const QChar separator = hyphens ? u'-' : u'_';
+        const auto originals = matched.split(separator);
+        auto parts = replacement.split(separator);
+        for (qsizetype i = 0; i < parts.size(); ++i)
+            parts[i] = preserveReplacementCase(originals.at(i), std::move(parts[i]));
+        return parts.join(separator);
+    }
+
+    const auto original = matched.toString();
+    const auto upper = original.toUpper();
+    const auto lower = original.toLower();
+    if (upper == lower)
+        return replacement;
+    if (original == upper)
+        return replacement.toUpper();
+    if (original == lower)
+        return replacement.toLower();
+
+    const auto leadingLength = [](QStringView value) {
+        return value.size() > 1 && value.at(0).isHighSurrogate() && value.at(1).isLowSurrogate()
+                   ? 2
+                   : 1;
+    };
+    const auto leading = matched.first(leadingLength(matched)).toString();
+    const auto leadingUpper = leading.toUpper();
+    const auto leadingLower = leading.toLower();
+    if (leadingUpper != leadingLower) {
+        const int length = leadingLength(replacement);
+        const auto first = replacement.first(length);
+        replacement.replace(0, length, leading == leadingLower ? first.toLower() : first.toUpper());
+    }
+    return replacement;
+}
+
 // Layout formats leave the draft and its undo stack alone. Keep formats owned by the input method.
 bool setFindFormats(const QTextBlock &block, const QList<QTextLayout::FormatRange> &matches) {
     auto *layout = block.layout();
@@ -1687,7 +1732,7 @@ void EntryViewDocument::moveMatch(bool forward) {
     emit matchFound(m_find->matches.at(index - before - 1), m_find->length(index - before - 1));
 }
 
-int EntryViewDocument::replaceMatches(const QString &replacement, bool all) {
+int EntryViewDocument::replaceMatches(const QString &replacement, bool all, bool preserveCase) {
     if (!writable() || m_busy || !m_find || finding() || findFailed() || !m_find->editor ||
         m_find->index < 1)
         return -1;
@@ -1697,11 +1742,20 @@ int EntryViewDocument::replaceMatches(const QString &replacement, bool all) {
         return -1;
     const int position = m_find->matches.at(m_find->index - 1);
     const auto &groups = m_find->groups;
+    const auto adjusted = [&](qsizetype match, QString value) {
+        return preserveCase
+                   ? preserveReplacementCase(
+                         QStringView(text).sliced(m_find->matches.at(match), m_find->length(match)),
+                         std::move(value))
+                   : value;
+    };
     const auto appendReplacement = [&](QString &draft, qsizetype match) {
         if (!groups.stride) {
-            draft += replacement;
+            draft += adjusted(match, replacement);
             return draft.size() <= EditableBytes;
         }
+        const qsizetype start = draft.size();
+        bool usesCapture = false;
         for (qsizetype i = 0; i < replacement.size(); ++i) {
             const QChar c = replacement.at(i);
             if (c == u'$' && i + 1 < replacement.size() && replacement.at(i + 1) == u'$') {
@@ -1713,6 +1767,7 @@ int EntryViewDocument::replaceMatches(const QString &replacement, bool all) {
                     capture = capture * 10 + replacement.at(++i).digitValue();
                 if (capture >= groups.stride)
                     return false;
+                usesCapture = true;
                 const auto [offset, length] = groups.ranges.at(match * groups.stride + capture);
                 if (offset >= 0)
                     draft += QStringView(text).sliced(offset, length);
@@ -1721,7 +1776,12 @@ int EntryViewDocument::replaceMatches(const QString &replacement, bool all) {
             if (draft.size() > EditableBytes)
                 return false;
         }
-        return true;
+        if (preserveCase && !usesCapture) {
+            const auto value = adjusted(match, draft.sliced(start));
+            draft.truncate(start);
+            draft += value;
+        }
+        return draft.size() <= EditableBytes;
     };
     const auto fail = [this] {
         m_message = qtTrId("editor.replaceError");

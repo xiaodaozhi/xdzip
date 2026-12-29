@@ -401,7 +401,7 @@ Window {
     function replaceFound(all: bool) {
         if (!canReplace)
             return;
-        const position = document.replaceMatches(findBar.replacement, all);
+        const position = document.replaceMatches(findBar.replacement, all, findBar.preserveCase);
         if (position >= 0)
             queueFind(position);
     }

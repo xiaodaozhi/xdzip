@@ -118,6 +118,7 @@
     "editor.apply": "Apply",
     "editor.back": "Back",
     "editor.invalidLine": "Line not found",
+    "editor.preserveCase": "Preserve case",
     "editor.regex": "Regular expression, use $1 for a capture",
     "editor.regexError": "Check the expression or narrow the match.",
     "editor.loss": "This encoding would lose data. No file was written.",

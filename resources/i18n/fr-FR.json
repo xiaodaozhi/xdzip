@@ -118,6 +118,7 @@
     "editor.apply": "Appliquer",
     "editor.back": "Retour",
     "editor.invalidLine": "Ligne introuvable",
+    "editor.preserveCase": "Conserver la casse",
     "editor.regex": "Expression régulière, $1 pour un groupe",
     "editor.regexError": "Vérifiez l’expression ou limitez la recherche.",
     "editor.loss": "Cet encodage entraîne une perte. Aucun fichier écrit.",

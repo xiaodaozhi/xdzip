@@ -118,6 +118,7 @@
     "editor.apply": "Anwenden",
     "editor.back": "Zurück",
     "editor.invalidLine": "Zeile nicht gefunden",
+    "editor.preserveCase": "Groß- und Kleinschreibung beibehalten",
     "editor.regex": "Regulärer Ausdruck, $1 für eine Gruppe",
     "editor.regexError": "Ausdruck prüfen oder Suche eingrenzen.",
     "editor.loss": "Diese Codierung führt zu Datenverlust. Keine Datei geschrieben.",

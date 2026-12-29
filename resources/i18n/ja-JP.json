@@ -118,6 +118,7 @@
     "editor.apply": "適用",
     "editor.back": "戻る",
     "editor.invalidLine": "行がありません",
+    "editor.preserveCase": "大文字と小文字を保持",
     "editor.regex": "正規表現、置換には $1 を使用",
     "editor.regexError": "正規表現を確認するか範囲を絞ってください。",
     "editor.loss": "この文字コードでは情報が失われるため、書き込んでいません。",

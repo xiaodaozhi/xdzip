@@ -33,6 +33,7 @@ Item {
             bar.width = bar.implicitWidth;
             bar.query = "";
             bar.regex = false;
+            bar.preserveCase = false;
             bar.editable = false;
             bar.editEnabled = false;
             Ui.Theme.fontScale = 1;
@@ -93,9 +94,12 @@ Item {
             const counter = findChild(query, "entryFindCounter");
             const previous = findChild(bar, "entryFindPrevious");
             const next = findChild(bar, "entryFindNext");
+            const replacement = findChild(bar, "entryFindReplacement");
+            const preserveCase = findChild(replacement, "editorPreserveCase");
             const replace = findChild(bar, "entryFindReplace");
             const replaceAll = findChild(bar, "entryFindReplaceAll");
-            tryCompare(findChild(regex, "entryFindRegexGlyph"), "status", Image.Ready);
+            tryCompare(findChild(regex, "editorRegexGlyph"), "status", Image.Ready);
+            tryCompare(findChild(preserveCase, "editorPreserveCaseGlyph"), "status", Image.Ready);
             tryVerify(() => {
                 const regexLeft = regex.mapToItem(query, 0, 0).x;
                 return regexLeft >= query.width - query.rightPadding &&
@@ -124,6 +128,22 @@ Item {
             keyClick(Qt.Key_Space);
             compare(bar.regex, false);
 
+            tryVerify(() => {
+                const right = preserveCase.mapToItem(replacement, preserveCase.width, 0).x;
+                return Math.abs(right - (replacement.width - Ui.Theme.entryViewerFindFieldInset)) < 0.5 &&
+                    right - preserveCase.width > replacement.width - replacement.rightPadding;
+            });
+            replacement.forceActiveFocus();
+            compare(preserveCase.background.border.width, 0);
+            compare(preserveCase.background.color, Qt.rgba(0, 0, 0, 0));
+            mouseClick(preserveCase);
+            verify(replacement.activeFocus && bar.preserveCase);
+            compare(preserveCase.background.color, Ui.Theme.selection);
+            keyClick(Qt.Key_Tab);
+            tryCompare(preserveCase, "activeFocus", true);
+            keyClick(Qt.Key_Space);
+            compare(bar.preserveCase, false);
+
             mouseClick(replace);
             mouseClick(replaceAll);
             compare(replacementActions.count, 2);
@@ -135,6 +155,7 @@ Item {
             tryCompare(counter, "visible", false);
             tryCompare(replace, "visible", false);
             tryCompare(replaceAll, "visible", false);
+            tryCompare(preserveCase, "visible", false);
             verify(regex.visible);
             tryVerify(() => Math.abs(regex.mapToItem(query, regex.width, 0).x -
                 (query.width - Ui.Theme.entryViewerFindFieldInset)) < 0.5);

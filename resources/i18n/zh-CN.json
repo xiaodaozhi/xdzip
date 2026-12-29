@@ -118,6 +118,7 @@
     "editor.apply": "应用",
     "editor.back": "返回",
     "editor.invalidLine": "找不到这一行",
+    "editor.preserveCase": "保留大小写",
     "editor.regex": "正则表达式，替换时用 $1 引用分组",
     "editor.regexError": "请检查正则表达式或缩小匹配范围。",
     "editor.loss": "此编码无法无损转换，未写入文件。",

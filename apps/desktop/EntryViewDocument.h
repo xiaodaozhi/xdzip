@@ -201,7 +201,7 @@ class EntryViewDocument : public QObject {
     Q_INVOKABLE bool findTextChanged();
     Q_INVOKABLE void setFindHighlight(const QColor &color);
     Q_INVOKABLE void setFindViewport(int first, int last);
-    Q_INVOKABLE int replaceMatches(const QString &replacement, bool all);
+    Q_INVOKABLE int replaceMatches(const QString &replacement, bool all, bool preserveCase = false);
     Q_INVOKABLE qreal layoutViewport(QQuickTextDocument *document, qreal top, qreal bottom);
     Q_INVOKABLE int lineCount(QQuickTextDocument *document) const;
     Q_INVOKABLE QVariantList lineNumbers(QQuickTextDocument *document, int first, int last) const;

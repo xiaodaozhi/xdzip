@@ -118,6 +118,7 @@
     "editor.apply": "Aplicar",
     "editor.back": "Voltar",
     "editor.invalidLine": "Linha não encontrada",
+    "editor.preserveCase": "Preservar maiúsculas e minúsculas",
     "editor.regex": "Expressão regular, use $1 para um grupo",
     "editor.regexError": "Verifique a expressão ou restrinja a pesquisa.",
     "editor.loss": "A codificação perderia dados. Nenhum arquivo foi gravado.",

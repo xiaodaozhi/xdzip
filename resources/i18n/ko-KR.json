@@ -118,6 +118,7 @@
     "editor.apply": "적용",
     "editor.back": "뒤로",
     "editor.invalidLine": "줄을 찾을 수 없음",
+    "editor.preserveCase": "대/소문자 유지",
     "editor.regex": "정규식, 그룹 참조는 $1 사용",
     "editor.regexError": "정규식을 확인하거나 범위를 좁히세요.",
     "editor.loss": "이 인코딩은 데이터 손실이 있어 파일을 쓰지 않았습니다.",

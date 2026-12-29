@@ -3067,9 +3067,61 @@ class BrowserTest : public BrowserRequestTests {
         QVERIFY(!highlighted(text->findBlockByNumber(2)));
 
         if (language == "zh-CN" && factor == 1.0) {
+            const QString cases = QStringLiteral("foo Foo FOO");
+            QVERIFY(editor->setProperty("text", cases));
+            QVERIFY(editor->setProperty("cursorPosition", 0));
+            QVERIFY(QMetaObject::invokeMethod(viewer, "openFind", Q_ARG(bool, true)));
+            QVERIFY(query->setProperty("text", "foo"));
+            QVERIFY(replacement->setProperty("text", "bar"));
+            auto *preserve = findVisual(replacement, "editorPreserveCase");
+            QVERIFY(preserve && preserve->isVisible());
+            auto *preserveAccess = QAccessible::queryAccessibleInterface(preserve);
+            QVERIFY(preserveAccess && preserveAccess->actionInterface());
+            QCOMPARE(preserveAccess->text(QAccessible::Name), qtTrId("editor.preserveCase"));
+            QVERIFY(preserveAccess->state().checkable && !preserveAccess->state().checked);
+            preserveAccess->actionInterface()->doAction(QAccessibleActionInterface::toggleAction());
+            QVERIFY(preserveAccess->state().checked && bar->property("preserveCase").toBool());
+            QTRY_COMPARE(document->findCount(), qint64(3));
+            QVERIFY(QMetaObject::invokeMethod(next, "clicked"));
+            QVERIFY(QMetaObject::invokeMethod(replace, "clicked"));
+            QCOMPARE(text->toPlainText(), QStringLiteral("foo Bar FOO"));
+            text->undo();
+            QCOMPARE(text->toPlainText(), cases);
+            QTRY_COMPARE(document->findCount(), qint64(3));
+            QVERIFY(QMetaObject::invokeMethod(replaceAll, "clicked"));
+            QCOMPARE(text->toPlainText(), QStringLiteral("bar Bar BAR"));
+            text->undo();
+            QCOMPARE(text->toPlainText(), cases);
+            QTRY_COMPARE(document->findCount(), qint64(3));
+            preserveAccess->actionInterface()->doAction(QAccessibleActionInterface::pressAction());
+            QVERIFY(!preserveAccess->state().checked && !bar->property("preserveCase").toBool());
+            QVERIFY(QMetaObject::invokeMethod(replaceAll, "clicked"));
+            QCOMPARE(text->toPlainText(), QStringLiteral("bar bar bar"));
+            QVERIFY(QMetaObject::invokeMethod(close, "clicked"));
+
+            const auto checkReplacement = [&](const QString &input, const QString &pattern,
+                                              const QString &value, bool regex,
+                                              const QString &expected) {
+                QVERIFY(editor->setProperty("text", input));
+                document->startFind(textDocument, pattern, 0, Qt::yellow, regex);
+                QTRY_VERIFY(!document->finding() && document->findCount() > 0);
+                QVERIFY(document->replaceMatches(value, true, true) >= 0);
+                QCOMPARE(text->toPlainText(), expected);
+                text->undo();
+                QCOMPARE(text->toPlainText(), input);
+            };
+            checkReplacement(QStringLiteral("école École ÉCOLE"), QStringLiteral("école"),
+                             QStringLiteral("straße"), false,
+                             QStringLiteral("straße Straße STRASSE"));
+            checkReplacement("foo-BAR", "foo-BAR", "new-name", false, "new-NAME");
+            checkReplacement("Foo_bar", "Foo_bar", "new_name", false, "New_name");
+            checkReplacement("foo FOO", "(?i:f.o)", "bar", true, "bar BAR");
+            checkReplacement("FOO foo", "(?i:(foo))", "new $1", true, "new FOO new foo");
+
             const QString longText = QStringLiteral("步道\n").repeated(800);
             QVERIFY(editor->setProperty("text", longText));
             QVERIFY(editor->setProperty("cursorPosition", 0));
+            QVERIFY(query->setProperty("text", QStringLiteral("步道")));
             QVERIFY(QMetaObject::invokeMethod(viewer, "openFind", Q_ARG(bool, false)));
             QTRY_COMPARE(document->findCount(), qint64(800));
             QCOMPARE(document->findIndex(), qint64(1));
