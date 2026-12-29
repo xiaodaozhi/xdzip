@@ -2,7 +2,7 @@
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager, nullcontext
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import importlib.util
 import json
 import os
@@ -18,6 +18,7 @@ spec.loader.exec_module(package)
 digest = package.digest
 HASH = re.compile('[0-9a-f]{64}')
 MAX_FILE = 32 * 1024 * 1024
+DEFAULT_RETENTION_AGE_DAYS = 30
 
 
 def encode(value):
@@ -52,7 +53,7 @@ class R2:
                           connect_timeout=10, read_timeout=60))
 
     def get(self, key):
-        from botocore.exceptions import ClientError
+        from botocore.exceptions import BotoCoreError, ClientError
         try:
             response = self.client.get_object(Bucket=self.bucket, Key=key)
             with response['Body'] as stream:
@@ -62,6 +63,8 @@ class R2:
         except ClientError as exc:
             if exc.response['Error']['Code'] == 'NoSuchKey':
                 return None, None
+            raise ValueError('R2 read failed, check bucket and credentials') from None
+        except BotoCoreError:
             raise ValueError('R2 read failed, check bucket and credentials') from None
 
     def put(self, key, data, etag=None):
@@ -185,6 +188,71 @@ def object_key(platform, sha):
     return f'{platform}/objects/{sha[:2]}/{sha}'
 
 
+def retention_time(value):
+    instant = datetime.fromisoformat(value)
+    require(instant.utcoffset() is not None, 'R2 timestamps and plan cutoffs must include a timezone')
+    return instant.astimezone(timezone.utc)
+
+
+def retention_plan(store, platform, cutoff, retire=(), *, token=None):
+    require(platform in package.PLATFORMS, 'Invalid platform in the cleanup plan')
+    require(len(retire) == len(set(retire)) and all(HASH.fullmatch(sha) for sha in retire),
+            'Retirement requires distinct, complete snapshot digests')
+    lock = lock_state(store, platform)
+    holder = lock[0].get('token')
+    require(holder == token, f'{platform} R2 writes are locked by {holder}. Check the active operation before retrying')
+    head = latest(store, platform)
+    manifest_prefix = f'{platform}/manifests/'
+    object_prefix = f'{platform}/objects/'
+    manifest_list = store.inventory(manifest_prefix)
+    object_list = store.inventory(object_prefix)
+
+    snapshots = {}
+    references = set()
+    for key, metadata in sorted(manifest_list.items()):
+        match = re.fullmatch(re.escape(manifest_prefix) + r'([a-f0-9]{64})\.json', key)
+        require(match is not None, f'Unrecognized manifest key under {manifest_prefix}. Cleanup stopped')
+        revision = match[1]
+        _, index = resolve(store, platform, revision)
+        snapshots[revision] = {'key': key, **metadata}
+        for entry in index['files'].values():
+            blob = object_key(platform, entry['sha256'])
+            require(object_list.get(blob, {}).get('bytes') == entry['bytes'],
+                    f'Snapshot {revision} refers to a missing or incomplete object. Cleanup stopped')
+            references.add(blob)
+
+    require(head[0] is None or head[0] in snapshots, 'The latest pointer has no readable manifest')
+    newest = max((retention_time(item['modified']) for item in snapshots.values()), default=None)
+    protected = {revision for revision, item in snapshots.items() if retention_time(item['modified']) == newest}
+    if head[0]:
+        protected.add(head[0])
+    retired = []
+    for revision in sorted(retire):
+        require(revision in snapshots, f'Snapshot {revision} is not in this platform inventory')
+        require(revision not in protected, f'Snapshot {revision} is current or the newest and cannot be retired')
+        item = snapshots[revision]
+        require(retention_time(item['modified']) <= cutoff, f'Snapshot {revision} has not reached the minimum age')
+        retired.append({'snapshot': revision, **item})
+
+    objects = []
+    ignored = 0
+    for key, item in sorted(object_list.items()):
+        match = re.fullmatch(re.escape(object_prefix) + r'([a-f0-9]{2})/([a-f0-9]{64})', key)
+        if not match or object_key(platform, match[2]) != key:
+            ignored += 1
+            continue
+        if key not in references and retention_time(item['modified']) <= cutoff:
+            objects.append({'key': key, **item})
+
+    require(latest(store, platform) == head and lock_state(store, platform) == lock,
+            f'{platform} R2 state changed during inventory. Generate a fresh plan')
+    return {'schema': 1, 'bucket': store.bucket, 'scope': store.scope, 'platform': platform,
+            'cutoff': cutoff.isoformat(), 'latest': head[0], 'protected_snapshots': sorted(protected),
+            'inventory_sha256': digest(encode([head, manifest_list, object_list])),
+            'snapshot_count': len(snapshots), 'referenced_objects': len(references), 'ignored_objects': ignored,
+            'retire': retired, 'objects': objects, 'bytes': sum(item['bytes'] for item in retired + objects)}
+
+
 def fetch(store, index, names):
     def read(sha):
         content, _ = store.get(object_key(index['platform'], sha))
@@ -204,12 +272,12 @@ def sync(store, platform, directory, *, push=False, allow_removals=False, initia
     revision = digest(raw)
     if initialize is not None:
         require(initialize == revision, 'Initial snapshot differs from the approved digest')
-    with write_lock(store, platform) if push else nullcontext():
+    with write_lock(store, platform) if push else nullcontext() as token:
         return sync_index(store, platform, data, manifest, index, raw, revision, push=push,
-                          allow_removals=allow_removals, initialize=initialize, independent=independent)
+                          allow_removals=allow_removals, initialize=initialize, independent=independent, token=token)
 
 
-def sync_index(store, platform, data, manifest, index, raw, revision, *, push, allow_removals, initialize, independent):
+def sync_index(store, platform, data, manifest, index, raw, revision, *, push, allow_removals, initialize, independent, token):
     previous, etag = latest(store, platform)
     if initialize is not None:
         require(previous in (None, revision), 'Refusing to replace an existing snapshot')
@@ -234,9 +302,20 @@ def sync_index(store, platform, data, manifest, index, raw, revision, *, push, a
 
     with ThreadPoolExecutor(max_workers=8) as pool:
         result['uploaded'] = sum(pool.map(ensure, objects))
-    store.put(f'{platform}/manifests/{revision}.json', raw)
+    manifest_key = f'{platform}/manifests/{revision}.json'
+    if independent and not result['uploaded'] and store.get(manifest_key)[0] == raw:
+        return result
+    store.put(manifest_key, raw)
     if not independent:
         store.put(f'{platform}/latest.json', encode({'snapshot': revision}), etag)
+    cutoff = datetime.now(timezone.utc) - timedelta(days=DEFAULT_RETENTION_AGE_DAYS)
+    try:
+        plan = retention_plan(store, platform, cutoff, token=token)
+        for item in plan['objects']:
+            store.delete_verified(item['key'])
+    except (ValueError, OSError, KeyError, TypeError) as exc:
+        raise StoreError(f'Snapshot {revision} was committed; expired-object cleanup did not finish: {exc}') from None
+    result['cleanup'] = {'deleted_objects': len(plan['objects']), 'deleted_bytes': plan['bytes']}
     return result
 
 
