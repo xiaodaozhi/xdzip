@@ -1,0 +1,60 @@
+name: R2 dependency cache
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: xdzip-dependency-cache
+  cancel-in-progress: false
+jobs:
+  seed-licenses:
+    if: github.repository == 'xiaodaozhi/xdzip' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: store-assets-init
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - &tools
+        name: Install pinned cache client
+        run: |
+          python3 -m venv build/ci-r2-tools
+          build/ci-r2-tools/bin/python -m pip install --only-binary=:all: --require-hashes --no-deps -r scripts/ci-r2-requirements.txt
+      - name: Fetch and verify pinned license texts
+        run: python3 scripts/preflight-qt-licenses.py
+      - name: Seed missing license objects
+        env:
+          XDZIP_CI_R2_ACCOUNT: ${{ secrets.R2_ACCOUNT_ID }}
+          XDZIP_CI_R2_SEED_KEY: ${{ secrets.R2_ACCESS_KEY_ID }}
+          XDZIP_CI_R2_SEED_SECRET: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+        run: build/ci-r2-tools/bin/python scripts/ci_r2.py --mode seed --scope licenses
+  verify-licenses:
+    needs: seed-licenses
+    if: github.repository == 'xiaodaozhi/xdzip' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: microsoft-store
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - *tools
+      - name: Require a cold cache hit for every pinned license
+        env:
+          XDZIP_CI_R2_ACCOUNT: ${{ secrets.R2_ACCOUNT_ID }}
+          XDZIP_CI_R2_READ_KEY: ${{ secrets.R2_ACCESS_KEY_ID }}
+          XDZIP_CI_R2_READ_SECRET: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+        run: |
+          set -o pipefail
+          build/ci-r2-tools/bin/python scripts/ci_r2.py --mode read --scope licenses | tee build/license-cache-result.json
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+
+          report = json.loads(Path('build/license-cache-result.json').read_bytes())
+          pins = json.loads(Path('scripts/qt-license-sources.json').read_bytes())['licenses']
+          if report.get('counts') != {'hit': len(pins)}:
+              raise SystemExit('Expected a validated R2 hit for each pinned license')
+          PY
+          python3 scripts/preflight-qt-licenses.py --offline

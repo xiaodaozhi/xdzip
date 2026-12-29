@@ -15,8 +15,8 @@ import time
 import tomllib
 
 ROOT = Path(__file__).resolve().parents[1]
-PREFIX = 'xdzip/dependencies/v1'
-BUCKET = 'xdzip-ci-dependencies'
+PREFIX = 'ci-cache/v1'
+BUCKET = 'xdzip-assets'
 MIB = 1024 * 1024
 
 
@@ -115,6 +115,8 @@ class Mirror:
         self.deadline = time.monotonic() + budget
 
     def transfer(self, key, *, body=None, limit=0, output=None):
+        if not re.fullmatch(re.escape(PREFIX) + r'/(?:manifests|sha256)/[a-f0-9]{64}', key):
+            raise ValueError('Unexpected dependency object key')
         if body is not None and not self.seed:
             raise PermissionError('Read-only dependency client')
         from botocore.exceptions import ClientError, BotoCoreError
@@ -257,7 +259,11 @@ def process(mirror, pin):
 
 
 def connect(mode):
-    if mode == 'seed' and os.environ.get('GITHUB_ACTIONS'):
+    if mode == 'seed' and os.environ.get('GITHUB_ACTIONS') and not (
+        os.environ.get('GITHUB_EVENT_NAME') == 'workflow_dispatch'
+        and os.environ.get('GITHUB_WORKFLOW_REF') ==
+        'xiaodaozhi/xdzip/.github/workflows/dependency-cache.yml@refs/heads/main'
+    ):
         raise ValueError('Seeding is separate from release runners')
     account = os.getenv('XDZIP_CI_R2_ACCOUNT', '')
     key = os.getenv(f'XDZIP_CI_R2_{mode.upper()}_KEY')
@@ -287,6 +293,8 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if args.with_qt and (args.mode, args.scope) != ('read', 'native'):
         parser.error('--with-qt only applies to native reads')
+    if args.mode == 'seed' and os.environ.get('GITHUB_ACTIONS') and args.scope != 'licenses':
+        parser.error('Actions seeding is limited to pinned licenses')
     mirror = connect(args.mode) if args.mode != 'off' else None
     if mirror is None:
         status = {'off': 'disabled', 'seed': 'failed', 'read': 'unconfigured'}[args.mode]

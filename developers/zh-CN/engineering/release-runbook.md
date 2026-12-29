@@ -40,10 +40,10 @@
 
 ## 可选私有依赖缓存
 
-默认关闭。缓存仅保存经批准的原始字节，不能作为发行授权。[R2 S3 接口](https://developers.cloudflare.com/r2/api/s3/api/)支持原子条件写入。使用独立私有桶 `xdzip-ci-dependencies` 和固定前缀 `xdzip/dependencies/v1`，关闭公共访问。禁止复用商店或发布桶、令牌、账户配置、二进制构建目录或签名材料。写入前确认各上游允许该用途。
+默认关闭。缓存仅保存经批准的原始字节，不能作为发行授权。[R2 S3 接口](https://developers.cloudflare.com/r2/api/s3/api/)支持原子条件写入。使用现有私有桶 `xdzip-assets` 和固定前缀 `ci-cache/v1/`。相同内容跨运行共享同一对象键。商店原有路径和回执与缓存分开。只缓存已核对的依赖文件，排除签名材料和应用构建。写入前确认各上游允许该用途。
 
-- 使用[限定存储桶的令牌](https://developers.cloudflare.com/r2/api/tokens/)。仅可信维护机持有对象读写令牌，脚本使用 `If-None-Match: *` 写入，冲突时读取并校验已有对象。服务端读写权限比脚本实际用途更宽，不交给 Actions。消费端独立使用对象只读令牌。禁止将密钥写入命令行。
-- 在新的 Python 3.11+ 虚拟环境中执行 `python -m pip install --only-binary=:all: --require-hashes --no-deps -r scripts/ci-r2-requirements.txt`，离线测试用 `python scripts/test-ci-r2.py`。维护机独立注入账户 ID `XDZIP_CI_R2_ACCOUNT`、写入密钥对 `XDZIP_CI_R2_SEED_KEY` 和 `XDZIP_CI_R2_SEED_SECRET`。对已批准的正常准备结果执行 `python scripts/ci_r2.py --mode seed --scope licenses` 或 `--scope native`。仅上传本地存在并通过哈希校验的文件，核查 absent-local 数量。Actions 禁止写入。
+- 使用[限定存储桶的令牌](https://developers.cloudflare.com/r2/api/tokens/)。仅可信维护机或 main 上手动触发的许可证写入步骤使用存储桶的现有读写授权，脚本使用 `If-None-Match: *` 写入，冲突时读取并校验已有对象。服务端读写范围比脚本宽，只在写入步骤注入。消费端独立使用对象只读令牌。禁止将密钥写入命令行。
+- 在新的 Python 3.11+ 虚拟环境中执行 `python -m pip install --only-binary=:all: --require-hashes --no-deps -r scripts/ci-r2-requirements.txt`，离线测试用 `python scripts/test-ci-r2.py`。维护机独立注入账户 ID `XDZIP_CI_R2_ACCOUNT`、写入密钥对 `XDZIP_CI_R2_SEED_KEY` 和 `XDZIP_CI_R2_SEED_SECRET`。对已批准的正常准备结果执行 `python scripts/ci_r2.py --mode seed --scope licenses` 或 `--scope native`。仅上传本地存在并通过哈希校验的文件，核查 absent-local 数量。main 上手动触发 [R2 dependency cache](../../../.github/workflows/dependency-cache.yml) 仅填充锁定的许可证，并在新的检出中使用现有只读授权验证每个命中。
 - 经另行批准后，将账户 ID 配置为同名仓库变量，专用只读密钥对配置为 `XDZIP_CI_R2_READ_KEY` 和 `XDZIP_CI_R2_READ_SECRET`，设置变量 `XDZIP_CI_R2_READ=true`。仅 main 触发且冻结 SHA 等于触发 SHA 的正式自动依赖准备可读，仅对应读取步骤接收密钥。候选和强制冷路径均绕过 R2。关闭变量并撤销只读令牌即可停用。本地读取将命令中的 `seed` 改为 `read`，使用独立只读凭据。
 - 规范清单绑定来源 URL、版本、类型、大小和已审 SHA-256，内容键仅用 SHA-256。始终使用本地锁定值和类型大小上限。无凭据、可选 SDK 安装失败、清单未命中或服务不可用时由既有上游流程继续。每次请求最多三次尝试，读取共享 90 秒预算，步骤限时三分钟。内容损坏、清单引用的对象丢失或身份不符时停止，核查来源和锁定值，禁止迁就缓存更改哈希。
 - native 范围覆盖 Qt 模块源码和 Cargo 标准稀疏索引缓存中的 crates.io 原包。licenses 仅补充冷缓存。Qt SDK 原包另设独立开关。解压后的 SDK 和编译产物不跨架构共用。Qt Network、ImageFormats、Sparkle 保留现有生产者和工具链校验。未锁定 wheel 哈希的通用 Python 包、apt 索引、签名输入和商店数据均排除。

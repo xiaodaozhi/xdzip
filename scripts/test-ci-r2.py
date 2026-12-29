@@ -66,6 +66,15 @@ class R2Tests(unittest.TestCase):
         self.dest = replace(self.pin, path=self.root / 'consumer/qtbase.tar.xz')
         self.sleep = self.enterContext(patch.object(cache.time, 'sleep'))
 
+    def test_store_namespace_is_unreachable(self):
+        for key in ('windows/latest.json', 'windows/snapshots/example.json',
+                    'ci-cache/v1/manifests/../../windows/latest.json'):
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, 'object key'):
+                self.writer.transfer(key, body=io.BytesIO(self.data))
+            with self.assertRaisesRegex(ValueError, 'object key'):
+                self.reader.transfer(key)
+        self.assertEqual((self.fake.calls, self.fake.writes), (0, 0))
+
     def test_same_mac_raw_input_and_concurrent_seed(self):
         with ThreadPoolExecutor(2) as pool:
             rows = list(pool.map(lambda p: cache.process(self.writer, p), [self.pin, self.pin]))
@@ -176,7 +185,7 @@ class R2Tests(unittest.TestCase):
 
         def dispatch(_, request):
             self.assertTrue(request.url.startswith('https://' + 'a'*32 +
-                            '.r2.cloudflarestorage.com/xdzip-ci-dependencies/xdzip/dependencies/v1/'))
+                            '.r2.cloudflarestorage.com/xdzip-assets/ci-cache/v1/'))
             self.assertIn('Authorization', request.headers)
             if request.method == 'PUT':
                 self.assertEqual(request.headers['If-None-Match'], b'*')
