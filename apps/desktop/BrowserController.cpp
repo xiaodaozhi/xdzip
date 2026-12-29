@@ -640,6 +640,14 @@ void BrowserController::chooseArchive(QWindow *owner) {
         for (const auto &path : dialog.selectedFiles())
             requestOpen(path);
 }
+static bool hasArchiveOpenName(const QString &name) {
+    static const QRegularExpression splitSuffix(
+        QStringLiteral("(?:\\.(?:zip|7z)\\.[0-9]{3,4}|\\.z[0-9]{2,4}|\\.r[0-9]{2,4})$"),
+        QRegularExpression::CaseInsensitiveOption);
+    return xdzip_formats::hasSuffix(name.toStdString(), xdzip_formats::DropSuffixes) ||
+           splitSuffix.match(name).hasMatch();
+}
+
 bool BrowserController::canOpenDroppedUrls(const QList<QUrl> &urls) const {
     if (m_busy || !runtimeAvailable() || urls.isEmpty() || urls.size() > 128 ||
         (!openIntent && urls.size() != 1))
@@ -648,12 +656,7 @@ bool BrowserController::canOpenDroppedUrls(const QList<QUrl> &urls) const {
         if (!url.isLocalFile())
             return false;
         const QFileInfo file(url.toLocalFile());
-        const auto name = file.fileName().toLower();
-        static const QRegularExpression splitSuffix(
-            QStringLiteral("(?:\\.(?:zip|7z)\\.[0-9]{3,4}|\\.z[0-9]{2,4}|\\.r[0-9]{2,4})$"));
-        if (!file.isFile() ||
-            !(xdzip_formats::hasSuffix(name.toUtf8().toStdString(), xdzip_formats::DropSuffixes) ||
-              splitSuffix.match(name).hasMatch()))
+        if (!file.isFile() || !hasArchiveOpenName(file.fileName()))
             return false;
     }
     return true;
@@ -672,6 +675,16 @@ bool BrowserController::openDroppedUrls(const QList<QUrl> &urls) {
         requestOpen(url.toLocalFile());
     return true;
 }
+BrowserController::PaneFileOpenResult BrowserController::openPaneFile(const QString &path) {
+    const QFileInfo file(path);
+    if (!file.isAbsolute() || !file.isFile())
+        return PaneFileMissing;
+    if (hasArchiveOpenName(file.fileName()))
+        return PaneFileArchive;
+    return openAssociatedFile(QUrl::fromLocalFile(file.absoluteFilePath())) ? PaneFileOpened
+                                                                            : PaneFileOpenFailed;
+}
+
 void BrowserController::openPath(const QString &path) {
     openPathWithEncoding(path, {});
 }
@@ -2695,6 +2708,10 @@ void BrowserController::openOutput(const QString &id) {
                           ? QFileInfo(task.value("target").toString()).absolutePath()
                           : task.value("target").toString());
 }
+bool BrowserController::openAssociatedFile(const QUrl &url) {
+    return m_fileOpener ? m_fileOpener(url) : QDesktopServices::openUrl(url);
+}
+
 bool BrowserController::openTemporaryOutput(quint64 id) {
     if (m_preparingExternal.contains(id))
         return false;
@@ -2705,8 +2722,7 @@ bool BrowserController::openTemporaryOutput(quint64 id) {
     const auto url = QUrl::fromLocalFile(it->value("openPath").toString());
     const QFileInfo file(url.toLocalFile());
     const bool available = file.isFile() && !file.isSymLink();
-    const bool accepted =
-        available && (m_fileOpener ? m_fileOpener(url) : QDesktopServices::openUrl(url));
+    const bool accepted = available && openAssociatedFile(url);
     it->insert("openAccepted", accepted);
     const auto openError = accepted    ? QString{}
                            : available ? qtTrId("error.openExtractedFile")

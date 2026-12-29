@@ -207,6 +207,13 @@ class BrowserController : public QObject {
   public:
     enum EntryOpenMode { UsePreference, UseBuiltIn, UseAssociation, UseApplication, UseHex };
     Q_ENUM(EntryOpenMode)
+    enum PaneFileOpenResult {
+        PaneFileArchive,
+        PaneFileOpened,
+        PaneFileMissing,
+        PaneFileOpenFailed
+    };
+    Q_ENUM(PaneFileOpenResult)
     explicit BrowserController(QObject *parent = nullptr);
     std::function<void(const QString &)> openIntent;
     bool shellOperation = false;
@@ -363,6 +370,7 @@ class BrowserController : public QObject {
     Q_INVOKABLE void cancelRecovery();
     Q_INVOKABLE void copyDigest(const QString &text);
     Q_INVOKABLE QString choosePaneLocation(bool folder, QWindow *owner);
+    Q_INVOKABLE PaneFileOpenResult openPaneFile(const QString &path);
     Q_INVOKABLE QString containingFolder() const;
     Q_INVOKABLE bool copyLocal(const QStringList &paths, const QString &target);
     Q_INVOKABLE bool requestPaneComparison(BrowserController *other, const QString &baseline,
@@ -925,6 +933,7 @@ class BrowserController : public QObject {
     void activateEntry(const BrowserRow &item, EntryOpenMode mode);
     void updateSelectionSummary() const;
     bool openTemporaryOutput(quint64 id);
+    bool openAssociatedFile(const QUrl &url);
     std::function<bool(const QUrl &)> m_fileOpener;
     QString m_temporaryCacheOverride;
     mutable quint64 m_summaryRevision = std::numeric_limits<quint64>::max();

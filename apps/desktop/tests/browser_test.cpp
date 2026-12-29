@@ -15341,6 +15341,67 @@ QtObject {
         QVERIFY(compare->property("localPair").toBool());
         QCOMPARE(compare->property("count").toInt(), 1);
         compare->close();
+
+        const auto pdfPath = target + QStringLiteral("/行程手册.pdf");
+        QFile pdf(pdfPath);
+        QVERIFY(pdf.open(QIODevice::WriteOnly));
+        QVERIFY(pdf.write("%PDF-1.4\n") > 0);
+        pdf.close();
+        const auto childFolder = target + QStringLiteral("/Documents");
+        QVERIFY(QDir().mkdir(childFolder));
+        const auto localRow = [&](const QString &path) -> QQuickItem * {
+            const auto count = files->property("count").toInt();
+            for (int i = 0; i < count; ++i) {
+                auto *candidate = find(QStringLiteral("companionRow%1").arg(i));
+                if (candidate && candidate->property("path").toString() == path)
+                    return candidate;
+            }
+            return nullptr;
+        };
+        const auto activateRow = [&](QQuickItem *item) {
+            QTest::mouseDClick(window, Qt::LeftButton, Qt::NoModifier,
+                               item->mapToScene(item->boundingRect().center()).toPoint());
+        };
+        QQuickItem *pdfRow = nullptr;
+        QTRY_VERIFY((pdfRow = localRow(pdfPath)));
+        QList<QUrl> opened;
+        bool openerAccepted = true;
+        second->m_fileOpener = [&](const QUrl &url) {
+            opened.append(url);
+            return openerAccepted;
+        };
+        activateRow(pdfRow);
+        QTRY_COMPARE(opened, QList<QUrl>{QUrl::fromLocalFile(pdfPath)});
+        QVERIFY(pane->property("local").toBool());
+        QCOMPARE(pane->property("path").toString(), target);
+        QVERIFY(pane->property("failure").toString().isEmpty());
+
+        openerAccepted = false;
+        files->setProperty("currentIndex", pdfRow->property("index"));
+        files->forceActiveFocus();
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_COMPARE(opened.size(), 2);
+        QCOMPARE(opened.last(), QUrl::fromLocalFile(pdfPath));
+        QCOMPARE(pane->property("failure").toString(), qtTrId("result.fileOpenFailed"));
+        QVERIFY(pane->property("local").toBool());
+        QCOMPARE(pane->property("path").toString(), target);
+
+        QQuickItem *folderRow = nullptr;
+        QTRY_VERIFY((folderRow = localRow(childFolder)));
+        activateRow(folderRow);
+        QTRY_COMPARE(pane->property("path").toString(), childFolder);
+        QVERIFY(pane->property("local").toBool());
+        QVERIFY(QMetaObject::invokeMethod(pane, "up"));
+        QTRY_COMPARE(pane->property("path").toString(), target);
+        const auto copiedArchive = target + QStringLiteral("/additional-file-with-long-name.zip");
+        QQuickItem *archiveRow = nullptr;
+        QTRY_VERIFY((archiveRow = localRow(copiedArchive)));
+        activateRow(archiveRow);
+        QTRY_VERIFY(!pane->property("local").toBool() && secondary->ready() && !secondary->busy());
+        QCOMPARE(secondary->sourcePath(), copiedArchive);
+        QCOMPARE(opened.size(), 2);
+        second->m_fileOpener = {};
+
         QVERIFY(QMetaObject::invokeMethod(find("exitDual"), "click"));
         QTRY_VERIFY(!page->property("dualRequested").toBool());
         const auto identity = page->property("sessionIdentity").toString();

@@ -66,6 +66,8 @@ Dans **Plus / Comparer les fichiers**, choisissez une archive ou un dossier de r
 
 Ouvrez une archive et activez le double volet à côté de Liste et Grille, ou appuyez sur Ctrl+Shift+D. Un seul volet est affiché par défaut. À droite apparaît l’emplacement d’un autre onglet ou le dossier de l’archive. Chaque barre d’adresse ouvre une archive, un dossier local ou la position d’un onglet. Parcourez indépendamment les archives imbriquées ou deux dossiers d’une même archive. Faites glisser la séparation pour ajuster la largeur. Une fenêtre étroite revient temporairement au volet unique.
 
+Dans un volet local, double-cliquez sur un élément ou appuyez sur Entrée. Les dossiers et les fichiers dont l’extension d’archive est reconnue s’ouvrent dans le volet actif. Les autres fichiers s’ouvrent dans l’application associée par le système.
+
 Utilisez les boutons de direction, faites glisser la sélection ou appuyez sur F5. Vérifiez la cible avant de confirmer. Les originaux sont conservés. Un conflit de noms arrête la copie locale et conserve les fichiers déjà copiés. La copie directe dans la même archive est désactivée. La comparaison inclut les sous-dossiers des deux emplacements affichés. Avec deux dossiers locaux, vous pouvez filtrer et exporter le rapport.
 
 Dans **Plus**, ouvrez la navigation et les signets. Alt+Gauche et Alt+Droite parcourent les dossiers et recherches. Enregistrez même les emplacements imbriqués et renommez ou supprimez les signets dans le menu. Ctrl+Maj+T rouvre un onglet. La restauration facultative au démarrage nécessite l’historique. Aucun mot de passe n’est enregistré.

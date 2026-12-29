@@ -73,6 +73,21 @@ FocusScope {
         loadArchive(source.sourcePath, source.place(false));
     }
     function openArchive(file) { loadArchive(file, null); }
+    function openLocalFile(file) {
+        switch (primary.openPaneFile(file)) {
+        case BrowserController.PaneFileArchive:
+            openArchive(file);
+            break;
+        case BrowserController.PaneFileMissing:
+            failure = qsTrId("nav.missing");
+            break;
+        case BrowserController.PaneFileOpenFailed:
+            failure = qsTrId("result.fileOpenFailed");
+            break;
+        default:
+            failure = "";
+        }
+    }
     function loadArchive(file, place) {
         if (!file || !page.sessionManager) return;
         const backing = page.sessionManager.panePage(page.sessionIdentity, isRight);
@@ -436,7 +451,7 @@ FocusScope {
             if (!pane.available) return;
             if (!pane.local) pane.peer.enterDirectory(index);
             else if (folder) pane.browse(path);
-            else pane.openArchive(path);
+            else pane.openLocalFile(path);
         }
         function select(modifiers, keyboard = false) {
             if (!pane.available) return;
