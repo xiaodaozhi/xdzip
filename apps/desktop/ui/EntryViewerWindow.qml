@@ -1759,6 +1759,7 @@ Window {
                             id: thumb
                             required property int index
                             readonly property int page: root.document.imageIndex + index - 2
+                            objectName: "readerThumbnail" + page
                             visible: page >= 0 && page < root.document.imageCount
                             height: Theme.mainToolbarHeight
                             width: Math.min(height * 1.35, (stage.width - 6 * Theme.mainToolbarContentGap) / 5)
@@ -1767,6 +1768,7 @@ Window {
                             border.width: index === 2 ? 2 : 1
                             border.color: index === 2 ? Theme.accentInk : Theme.border
                             PageSurface {
+                                objectName: "readerThumbnailImage"
                                 anchors.fill: parent
                                 anchors.margins: 3
                                 pageIndex: thumb.page

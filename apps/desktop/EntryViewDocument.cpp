@@ -44,6 +44,8 @@ constexpr qint64 EditableBytes = 16 * 1024 * 1024;
 constexpr qint64 PageBytes = 512 * 1024;
 constexpr int FindQueryLimit = 32767;
 constexpr int FitImageSide = 2048;
+constexpr int ReaderThumbnailSide = 160;
+constexpr int ReaderPagePreviewSide = 1280;
 constexpr qint64 ImageCacheBytes = 256 * 1024 * 1024;
 constexpr qint64 FitImageCacheBytes = 32 * 1024 * 1024;
 qint64 residentImages = 0, residentFitImages = 0; // GUI thread only
@@ -1826,12 +1828,46 @@ QString EntryViewDocument::pageName(int index) const {
 }
 
 QImage EntryViewDocument::pageImage(int index) const {
-    return index == m_displayedImage ? m_image : m_previews.value(index);
+    return index == m_displayedImage ? m_image : m_previews.value(index).image;
+}
+
+int EntryViewDocument::neighbourPreviewSide(int index) const {
+    if (index < 0 || index >= imageCount() || index == m_imageIndex ||
+        m_sequence.at(index).encrypted)
+        return 0;
+    const int offset = index - m_imageIndex;
+    if ((m_spread && offset == 1) || (m_continuous && qAbs(offset) == 1))
+        return ReaderPagePreviewSide;
+    return m_thumbnails && qAbs(offset) <= 2 ? ReaderThumbnailSide : 0;
+}
+
+void EntryViewDocument::trimPreviews() {
+    for (auto it = m_previews.begin(); it != m_previews.end();) {
+        if (!it->image.isNull() &&
+            ((m_thumbnails && it.key() == m_imageIndex) || neighbourPreviewSide(it.key()))) {
+            ++it;
+        } else {
+            residentFitImages -= it->image.sizeInBytes();
+            it = m_previews.erase(it);
+        }
+    }
+    ++m_previewRevision;
+}
+
+void EntryViewDocument::cachePreview(int index, int side, QImage image) {
+    auto &cached = m_previews[index];
+    const auto additionalBytes = image.sizeInBytes() - cached.image.sizeInBytes();
+    if (!image.isNull() && additionalBytes <= FitImageCacheBytes - residentFitImages) {
+        cached.image = std::move(image);
+        residentFitImages += additionalBytes;
+    }
+    // A failed attempt can still leave a smaller preview usable.
+    cached.attemptedSide = std::max(cached.attemptedSide, side);
 }
 
 void EntryViewDocument::clearPreviews() {
-    for (const auto &image : std::as_const(m_previews))
-        residentFitImages -= image.sizeInBytes();
+    for (const auto &preview : std::as_const(m_previews))
+        residentFitImages -= preview.image.sizeInBytes();
     m_previews.clear();
     ++m_previewRevision;
 }
@@ -1851,7 +1887,7 @@ void EntryViewDocument::goToImage(int index) {
     m_imageIndex = index;
     m_imagePending = index != m_displayedImage || !m_contentReady;
     m_message.clear();
-    clearPreviews();
+    trimPreviews();
     emit sequenceChanged();
     emit changed();
     scheduleImage();
@@ -1865,7 +1901,7 @@ void EntryViewDocument::setReadingLayout(bool thumbnails, bool continuous, bool 
     m_spread = spread;
     if (!m_imagePending)
         cancelImage();
-    clearPreviews();
+    trimPreviews();
     emit sequenceChanged();
     scheduleImage();
 }
@@ -1887,11 +1923,10 @@ void EntryViewDocument::scheduleImage() {
         // Encrypted pages always wait for explicit navigation.
         for (const int offset : {1, -1, 2, -2}) {
             const int index = m_imageIndex + offset;
-            const bool large = (m_spread && offset == 1) || (m_continuous && qAbs(offset) == 1);
-            if ((!large && !m_thumbnails) || index < 0 || index >= imageCount() ||
-                m_sequence.at(index).encrypted || m_previews.contains(index))
+            const int side = neighbourPreviewSide(index);
+            if (side <= m_previews.value(index).attemptedSide)
                 continue;
-            requestImage(index, large ? 1280 : 160);
+            requestImage(index, side);
             return;
         }
     });
@@ -1946,16 +1981,22 @@ void EntryViewDocument::completeImage(EntryViewDocument *page, int index) {
     if (page->m_source.previewSide) {
         if (m_client)
             m_client->close(page);
-        // A null slot also records a failed attempt, so a bad image cannot
-        // cause an endless retry or block its neighbours.
-        auto &cached = m_previews[index];
-        const auto bytes = page->m_image.sizeInBytes();
-        if (bytes <= FitImageCacheBytes - residentFitImages) {
-            cached = std::move(page->m_image);
-            residentImages -= bytes;
-            residentFitImages += bytes;
-        }
+        residentImages -= page->m_image.sizeInBytes();
+        cachePreview(index, page->m_source.previewSide, std::exchange(page->m_image, {}));
     } else {
+        if (m_thumbnails && neighbourPreviewSide(m_displayedImage) && !m_image.isNull() &&
+            m_previews.value(m_displayedImage).image.isNull()) {
+            // The opening page may never have had a separate thumbnail.
+            const auto &source = m_fitImage.isNull() ? m_image : m_fitImage;
+            const int sourceSide = std::max(source.width(), source.height());
+            const auto filter =
+                sourceSide > FitImageSide ? Qt::FastTransformation : Qt::SmoothTransformation;
+            const auto thumbnail = sourceSide <= ReaderThumbnailSide
+                                       ? source
+                                       : source.scaled(ReaderThumbnailSide, ReaderThumbnailSide,
+                                                       Qt::KeepAspectRatio, filter);
+            cachePreview(m_displayedImage, ReaderThumbnailSide, thumbnail);
+        }
         residentImages -= m_image.sizeInBytes();
         residentFitImages -= m_fitImage.sizeInBytes();
         m_image = std::exchange(page->m_image, {});

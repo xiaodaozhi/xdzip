@@ -243,9 +243,13 @@ class EntryViewDocument : public QObject {
         QString entry, path;
         bool encrypted;
     };
+    struct PagePreview {
+        QImage image;
+        int attemptedSide = 0;
+    };
     QList<ImagePage> m_sequence;
     QPointer<EntryViewDocument> m_pendingPage;
-    QMap<int, QImage> m_previews;
+    QMap<int, PagePreview> m_previews;
     int m_imageIndex = -1, m_displayedImage = -1, m_previewRevision = 0;
     bool m_imagePending = false, m_thumbnails = false, m_continuous = false, m_spread = false;
     bool m_pageScheduled = false, m_auxiliary = false;
@@ -253,6 +257,9 @@ class EntryViewDocument : public QObject {
     void requestImage(int index, int previewSide);
     void completeImage(EntryViewDocument *page, int index);
     void cancelImage();
+    int neighbourPreviewSide(int index) const;
+    void trimPreviews();
+    void cachePreview(int index, int side, QImage image);
     void clearPreviews();
     void failLoading(const QString &error);
     void finishLoading(bool internal, bool ready);

@@ -902,6 +902,40 @@ class BrowserTest : public BrowserRequestTests {
         QTRY_VERIFY_WITH_TIMEOUT(doc->imageIndex() == 3 && !doc->imagePending(), 7000);
         QTest::keyClick(viewer, Qt::Key_Escape);
         QVERIFY(!viewer->property("slideshow").toBool());
+
+        viewer->setProperty("showStrip", false);
+        viewer->setProperty("layoutMode", 0);
+        viewer->setProperty("rightToLeft", false);
+        doc->goToImage(1);
+        QTRY_VERIFY(!doc->imagePending() && doc->filename() == "2.png");
+        const auto thumbnail = [viewer](int page) {
+            return findVisual(viewer->contentItem(), QStringLiteral("readerThumbnail%1").arg(page));
+        };
+        const auto thumbnailImage = [&](int page) {
+            auto *button = thumbnail(page);
+            const auto *item = button ? findVisual(button, "readerThumbnailImage") : nullptr;
+            return item && item->isVisible() ? item->property("image").value<QImage>() : QImage{};
+        };
+        viewer->setProperty("showStrip", true);
+        QTRY_VERIFY(!thumbnailImage(0).isNull() && !thumbnailImage(2).isNull() &&
+                    !thumbnailImage(3).isNull());
+        const auto firstThumbnail = thumbnailImage(0).cacheKey();
+        const auto lastThumbnail = thumbnailImage(3).cacheKey();
+        auto *nextThumbnail = thumbnail(2);
+        QVERIFY(nextThumbnail && nextThumbnail->isVisible());
+        QTest::mouseClick(
+            viewer, Qt::LeftButton, Qt::NoModifier,
+            nextThumbnail->mapToScene(nextThumbnail->boundingRect().center()).toPoint());
+        QCOMPARE(doc->imageIndex(), 2);
+        QCOMPARE(thumbnailImage(0).cacheKey(), firstThumbnail);
+        QCOMPARE(thumbnailImage(3).cacheKey(), lastThumbnail);
+        QTRY_VERIFY(!doc->imagePending() && doc->filename() == "10.png");
+        QVERIFY(!thumbnailImage(1).isNull());
+        QTest::keyClick(viewer, Qt::Key_Left);
+        QCOMPARE(doc->imageIndex(), 1);
+        QCOMPARE(thumbnailImage(0).cacheKey(), firstThumbnail);
+        QCOMPARE(thumbnailImage(3).cacheKey(), lastThumbnail);
+        QTRY_VERIFY(!doc->imagePending() && doc->filename() == "2.png");
         doc->goToImage(0);
         viewer->close();
         QTRY_VERIFY(reader->entryDocuments().isEmpty() && !reader->busy());
