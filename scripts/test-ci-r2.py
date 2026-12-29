@@ -66,6 +66,38 @@ class R2Tests(unittest.TestCase):
         self.dest = replace(self.pin, path=self.root / 'consumer/qtbase.tar.xz')
         self.sleep = self.enterContext(patch.object(cache.time, 'sleep'))
 
+    def test_auto_fill_checks_staged_inputs_and_skips_verified_hits(self):
+        incoming = self.root/'incoming'
+        stage = incoming/'dependency-fill-linux'
+        cache.stage_inputs([self.pin], stage, read_hits={self.pin.sha256})
+        self.assertFalse(stage.exists())
+        cache.stage_inputs([self.pin], stage)
+        with patch.object(cache, 'INCOMING', incoming), patch.object(cache, 'pins', return_value=[self.pin]):
+            cache.process_scope(self.writer, 'native', 'fill')
+            self.assertEqual(cache.process(self.reader, self.dest)[0], 'hit')
+            (stage/self.pin.sha256).write_bytes(b'changed')
+            with self.assertRaisesRegex(ValueError, 'mismatch'):
+                cache.process_scope(self.writer, 'native', 'fill')
+        self.assertEqual(self.fake.writes, 2)
+
+    def test_auto_fill_retries_service_outage_but_rejects_changed_bytes(self):
+        self.fake.errors = [http(503)] * 3
+        self.assertEqual(cache.process(self.writer, self.pin, optional=True), ('unavailable', 0))
+        self.assertEqual(self.fake.writes, 0)
+        self.assertEqual(cache.process(self.writer, self.pin, optional=True)[0], 'seeded')
+        self.assertEqual(cache.process(self.reader, self.dest)[0], 'hit')
+        self.pin.path.write_bytes(b'changed')
+        with self.assertRaisesRegex(ValueError, 'mismatch'):
+            cache.process(self.writer, self.pin, optional=True)
+
+    def test_auto_fill_requires_approved_dispatch(self):
+        with patch.dict(os.environ, {}, clear=True):
+            with self.assertRaisesRegex(ValueError, 'trusted main release'):
+                cache.connect('fill')
+            with patch.dict(os.environ, GITHUB_ACTIONS='true', GITHUB_EVENT_NAME='workflow_dispatch',
+                            GITHUB_WORKFLOW_REF='xiaodaozhi/xdzip/.github/workflows/release.yml@refs/heads/main'):
+                self.assertIsNone(cache.connect('fill'))
+
     def test_store_namespace_is_unreachable(self):
         for key in ('windows/latest.json', 'windows/snapshots/example.json',
                     'ci-cache/manifests/../../windows/latest.json'):

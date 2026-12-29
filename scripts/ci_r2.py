@@ -2,7 +2,7 @@
 import argparse
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import hashlib
 import io
 import json
@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 import platform
 import re
+import shutil
 import tempfile
 import time
 import tomllib
@@ -18,6 +19,9 @@ ROOT = Path(__file__).resolve().parents[1]
 PREFIX = 'ci-cache'
 BUCKET = 'xdzip-assets'
 MIB = 1024 * 1024
+STAGE = ROOT / 'build/ci-r2-fill'
+INCOMING = ROOT / 'build/ci-r2-incoming'
+READ_HITS = ROOT / 'build/ci-r2-read-hits.txt'
 
 
 class Unavailable(Exception):
@@ -191,7 +195,7 @@ class Mirror:
             temp.replace(pin.path)
         return size
 
-    def publish(self, pin):
+    def publish(self, pin, *, verify_existing=True):
         if not self.seed:
             raise PermissionError('Read-only dependency client')
         with pin.path.open('rb') as source:
@@ -203,9 +207,10 @@ class Mirror:
             if previous is not None:
                 if previous != size:
                     raise ValueError('Conflicting dependency size')
-                with tempfile.TemporaryFile() as existing:
-                    self.transfer(pin.blob, limit=size, output=existing)
-                    validate(pin, existing, size)
+                if verify_existing:
+                    with tempfile.TemporaryFile() as existing:
+                        self.transfer(pin.blob, limit=size, output=existing)
+                        validate(pin, existing, size)
                 return 'existing', size
             try:
                 self.transfer(pin.blob, body=source)
@@ -238,22 +243,43 @@ def validate(pin, stream, expected=None):
     return stream.tell()
 
 
-def process(mirror, pin):
-    path = pin.path
+def check_local_path(path):
     for part in (path, *path.parents):
         if part.is_symlink() or (hasattr(part, 'is_junction') and part.is_junction()):
             raise ValueError('Linked dependency path')
     if path.exists() and not path.is_file():
         raise ValueError('Unexpected dependency path')
+
+
+def stage_inputs(items, destination=STAGE, read_hits=None):
+    for pin in items:
+        if read_hits and pin.sha256 in read_hits:
+            continue
+        check_local_path(pin.path)
+        if not pin.path.is_file():
+            continue
+        with pin.path.open('rb') as source:
+            validate(pin, source)
+            target = destination / pin.sha256
+            target.parent.mkdir(exist_ok=True, parents=True)
+            check_local_path(target)
+            source.seek(0)
+            with target.open('wb') as output:
+                shutil.copyfileobj(source, output)
+
+
+def process(mirror, pin, *, optional=False):
+    path = pin.path
+    check_local_path(path)
     try:
         if mirror.seed:
-            return mirror.publish(pin) if path.is_file() else ('absent-local', 0)
+            return mirror.publish(pin, verify_existing=not optional) if path.is_file() else ('absent-local', 0)
         if path.is_file():
             with path.open('rb') as local:
                 return 'local', validate(pin, local)
         return 'hit', mirror.restore(pin)
     except (Unavailable, Missing) as error:
-        if mirror.seed:
+        if mirror.seed and not optional:
             raise ValueError('Dependency seeding failed for ' + path.name) from None
         return ('miss' if isinstance(error, Missing) else 'unavailable'), 0
 
@@ -265,9 +291,17 @@ def connect(mode):
         'xiaodaozhi/xdzip/.github/workflows/dependency-cache.yml@refs/heads/main'
     ):
         raise ValueError('Seeding is separate from release runners')
+    if mode == 'fill' and not (
+        os.environ.get('GITHUB_ACTIONS') == 'true'
+        and os.environ.get('GITHUB_EVENT_NAME') == 'workflow_dispatch'
+        and os.environ.get('GITHUB_WORKFLOW_REF') ==
+        'xiaodaozhi/xdzip/.github/workflows/release.yml@refs/heads/main'
+    ):
+        raise ValueError('Automatic fill requires a trusted main release dispatch')
+    role = 'SEED' if mode == 'fill' else mode.upper()
     account = os.getenv('XDZIP_CI_R2_ACCOUNT', '')
-    key = os.getenv(f'XDZIP_CI_R2_{mode.upper()}_KEY')
-    secret = os.getenv(f'XDZIP_CI_R2_{mode.upper()}_SECRET')
+    key = os.getenv(f'XDZIP_CI_R2_{role}_KEY')
+    secret = os.getenv(f'XDZIP_CI_R2_{role}_SECRET')
     if not key or not secret or not account:
         return None
     if not re.fullmatch('[0-9a-f]{32}', account):
@@ -282,22 +316,29 @@ def connect(mode):
         config=Config(signature_version='s3v4', s3={'addressing_style': 'path'},
                       connect_timeout=3, read_timeout=10, retries={'total_max_attempts': 1},
                       request_checksum_calculation='when_required', response_checksum_validation='when_required'))
-    return Mirror(client, mode == 'seed', 900 if mode == 'seed' else 90)
+    return Mirror(client, mode in ('seed', 'fill'), 900 if mode in ('seed', 'fill') else 90)
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--mode', choices=['off', 'read', 'seed'], default='off')
+    parser.add_argument('--mode', choices=['off', 'read', 'seed', 'stage', 'fill'], default='off')
     parser.add_argument('--scope', choices=['licenses', 'native', 'sdk-linux', 'sdk-mac', 'sdk-windows'], required=True)
     parser.add_argument('--with-qt', action='store_true', help='Include current host SDK in native read budget')
     args = parser.parse_args(argv)
-    if args.with_qt and (args.mode, args.scope) != ('read', 'native'):
-        parser.error('--with-qt only applies to native reads')
+    if args.with_qt and (args.mode, args.scope) not in (('read', 'native'), ('fill', 'native'), ('stage', 'native')):
+        parser.error('--with-qt only applies to native reads, staging and fills')
     if args.mode == 'seed' and os.environ.get('GITHUB_ACTIONS') and args.scope != 'licenses':
         parser.error('Actions seeding is limited to pinned licenses')
+    if args.mode == 'stage':
+        hits = set(READ_HITS.read_text(encoding='ascii').splitlines()) if READ_HITS.is_file() else set()
+        stage_inputs(pins(args.scope), read_hits=hits)
+        if args.with_qt and not os.getenv('XDZIP_PINNED_QT'):
+            host = {'Linux': 'linux', 'Windows': 'windows', 'Darwin': 'mac'}[platform.system()]
+            stage_inputs(pins('sdk-' + host), read_hits=hits)
+        return
     mirror = connect(args.mode) if args.mode != 'off' else None
     if mirror is None:
-        status = {'off': 'disabled', 'seed': 'failed', 'read': 'unconfigured'}[args.mode]
+        status = {'off': 'disabled', 'seed': 'failed', 'read': 'unconfigured', 'fill': 'unconfigured'}[args.mode]
         print(json.dumps(dict(scope=args.scope, mode=args.mode, os=platform.system(),
                               arch=platform.machine(), status=status), sort_keys=True))
         if args.mode == 'seed':
@@ -315,12 +356,31 @@ def process_scope(mirror, scope, mode):
     counts, sizes = Counter(), Counter()
     try:
         items = list(pins(scope))
+        if mode == 'fill':
+            staged = []
+            for pin in items:
+                paths = sorted(INCOMING.glob(f'dependency-fill-*/{pin.sha256}'))
+                for path in paths:
+                    check_local_path(path)
+                    with path.open('rb') as source:
+                        validate(pin, source)
+                if paths:
+                    staged.append(replace(pin, path=paths[0]))
+            items = staged
         if len({p.path for p in items}) != len(items):
             raise ValueError('Duplicate dependency destinations')
+        hits = []
         with ThreadPoolExecutor(max_workers=6) as pool:
-            for status, size in pool.map(lambda p: process(mirror, p), items):
+            results = pool.map(lambda p: process(mirror, p, optional=(mode == 'fill')), items)
+            for pin, (status, size) in zip(items, results, strict=True):
                 counts[status] += 1
                 sizes[status] += size
+                if status == 'hit':
+                    hits.append(pin.sha256)
+        if hits and os.getenv('GITHUB_ACTIONS') == 'true':
+            READ_HITS.parent.mkdir(exist_ok=True, parents=True)
+            with READ_HITS.open('a', encoding='ascii') as out:
+                out.writelines(sha + '\n' for sha in hits)
         if (mode == 'read' and scope.startswith('sdk-') and os.getenv('GITHUB_ENV')
                 and counts['local'] + counts['hit'] == len(items) > 0):
             with open(os.environ['GITHUB_ENV'], 'a', encoding='utf-8') as env:

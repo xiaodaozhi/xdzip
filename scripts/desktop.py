@@ -252,6 +252,9 @@ class Workflow:
             env = dict(self.env, NO_PROXY='127.0.0.1', no_proxy='127.0.0.1')
             install(lambda command, cwd: self.run(command, cwd=cwd, env=env), self.python, args, downloads)
         else:
+            if self.env.get('XDZIP_CI_R2_CAPTURE_QT') == 'true':
+                archive_dir = ROOT / 'build/qt-sdk-cache' / args[0]
+                args += ['--keep', '--archive-dest', archive_dir]
             self.run([self.python, '-m', 'aqt', 'install-qt', *args], cwd=downloads)
 
     def prepare_tools_and_qt(self):

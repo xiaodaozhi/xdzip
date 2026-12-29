@@ -261,7 +261,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn('licenses', jobs['contracts']['needs'])
         self.assertEqual("qt-license-v1-${{ hashFiles('scripts/qt-license-sources.json') }}", licenses['steps'][1]['with']['key'])
         self.assertNotIn('restore-keys', repr(licenses))
-        self.assertEqual(licenses['steps'][-2]['run'], 'python3 scripts/preflight-qt-licenses.py')
+        self.assertEqual(licenses['steps'][-4]['run'], 'python3 scripts/preflight-qt-licenses.py')
         for suffix, runner in LANES.items():
             build = jobs['native' + suffix]
             self.assertEqual(build['name'], 'native (${{ matrix.os }})')
@@ -424,10 +424,27 @@ class WorkflowTests(unittest.TestCase):
             self.assertNotIn('continue-on-error', reader)
             self.assertEqual(sorted(re.findall(r'secrets\.(\w+)', repr(job))),
                              ['XDZIP_CI_R2_READ_KEY', 'XDZIP_CI_R2_READ_SECRET'])
-            self.assertNotIn('SEED', repr(job))
+            stage = next(step for step in job['steps'] if '--mode stage' in step.get('run', ''))
+            for gate in ("vars.XDZIP_CI_R2_FILL == 'true'", '!inputs.candidate',
+                         "github.ref == 'refs/heads/main'", "needs.resolve.outputs.revision == github.sha",
+                         "inputs.dependencies == 'auto'"):
+                self.assertIn(gate, stage['if'])
             setup = next(step for step in job['steps'] if step.get('id') == 'r2sdk')
             self.assertIn('--require-hashes', setup['run'])
-            self.assertIn(setup['if'], reader['if'])
+            self.assertIn('XDZIP_CI_R2_FILL', setup['if'])
+
+    def test_auto_fill_writer_is_a_separate_trusted_job(self):
+        jobs = self.workflows['release.yml']['jobs']
+        writer = jobs['fill-dependency-cache']
+        self.assertEqual(writer['environment'], 'store-assets-init')
+        for gate in ("vars.XDZIP_CI_R2_FILL == 'true'", "!inputs.candidate",
+                     "github.ref == 'refs/heads/main'", "needs.resolve.outputs.revision == github.sha",
+                     "inputs.dependencies == 'auto'"):
+            self.assertIn(gate, writer['if'])
+        self.assertEqual(writer['steps'][1]['with']['pattern'], 'dependency-fill-*')
+        self.assertEqual(writer['steps'][-1]['env']['XDZIP_CI_R2_SEED_KEY'], '${{ secrets.R2_ACCESS_KEY_ID }}')
+        for name in ('sign', 'publish', 'candidate-assembly'):
+            self.assertNotIn('fill-dependency-cache', jobs[name]['needs'])
 
     def test_release_download_requires_complete_distinct_successful_producers(self):
         jobs = self.workflows['release.yml']['jobs']
