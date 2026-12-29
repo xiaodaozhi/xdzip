@@ -565,7 +565,7 @@ Rectangle {
                         shortcutLabel: index < 9 && root.tabs.length > 1
                             ? (Qt.platform.os === "osx" ? "⌘" : "Ctrl+") + (index + 1) : ""
                         objectName: "archiveTabListItem-" + modelData.id
-                        text: root.labelFor(tabRecord)
+                        text: root.labelFor(modelData)
                         userData: modelData.title.length > 0
                         checkable: true
                         checked: modelData.selected
