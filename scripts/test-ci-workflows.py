@@ -469,20 +469,6 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(workflow['permissions'], {'contents': 'read', 'actions': 'read'})
         self.assertNotIn('permissions', workflow['jobs']['verify'])
 
-    def test_store_asset_retention_schedule_is_read_only(self):
-        workflow = self.workflows['store-asset-retention.yml']
-        self.assertEqual(set(workflow['on']), {'schedule', 'workflow_dispatch'})
-        self.assertEqual(workflow['permissions'], {'contents': 'read'})
-        self.assertEqual(set(workflow['jobs']), {'inventory'})
-        job = workflow['jobs']['inventory']
-        self.assertIn("github.ref == 'refs/heads/main'", job['if'])
-        self.assertEqual(job['environment'], 'microsoft-store')
-        self.assertNotIn('permissions', job)
-        runs = '\n'.join(step.get('run', '') for step in job['steps'])
-        self.assertIn('store-asset-retention.py plan --platform', runs)
-        self.assertNotIn('store-asset-retention.py apply', runs)
-        self.assertNotIn('PARTNER_CENTER_', repr(job))
-
     def test_store_msix_is_manual_and_exports_verified_package_only(self):
         workflow = self.workflows['windows-store-msix.yml']
         self.assertEqual(set(workflow['on']), {'workflow_dispatch'})

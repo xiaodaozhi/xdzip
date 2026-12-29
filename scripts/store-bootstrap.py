@@ -134,6 +134,8 @@ def initialize(bucket, message, approved):
     require(revision == approved and assets.fetch(bucket, index, index['files']) == data,
             'R2 readback differs from approved export')
     print(f"Verified {len(data)} files, {result.get('uploaded', 0)} new objects, snapshot {revision}")
+    if cleanup := result.get('cleanup'):
+        print(f"Removed {cleanup['deleted_objects']} expired unreferenced objects ({cleanup['deleted_bytes']} bytes)")
 
 
 def remote(action):

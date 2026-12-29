@@ -109,7 +109,7 @@ OperationWindow {
         verticalAlignment: Text.AlignVCenter
     }
 
-    component CopyButton: OperationButton {
+    component CopyButton: ArchiveAction {
         id: copy
         Layout.preferredWidth: Theme.operationControlCompactIconButtonSize
         Layout.preferredHeight: Layout.preferredWidth
@@ -141,7 +141,7 @@ OperationWindow {
                     anchors.right: parent.right
                     radius: 2
                     antialiasing: true
-                    color: (copy.background as Rectangle).color
+                    color: Qt.tint(Theme.surface, (copy.background as Rectangle).color)
                     border.color: Theme.text
                 }
             }

@@ -28,9 +28,9 @@ Use `archive --platform windows --input $source` instead of `push` to create an 
 
 ## Retire expired material
 
-The [weekly R2 inventory](../../.github/workflows/store-asset-retention.yml) uses the existing read-only Store credentials. Its summary counts content-addressed objects that are at least 30 days old and referenced by no snapshot. It leaves the bucket untouched.
+After `push`, `archive`, or Store initialization commits a new upload, it checks the uploaded platform under the same write lock and removes content-addressed objects that are at least 30 days old and referenced by no snapshot. The upload reports how many objects and bytes were removed. If cleanup stops, the committed upload remains available and the error identifies its snapshot. Resume using a fresh cleanup plan or the next new upload.
 
-Run the same preview locally to see the exact keys. For routine cleanup apply the reviewed JSON plan. To retire an obsolete snapshot, generate a plan with an additional `--retire` argument for each reviewed 64-digit snapshot digest. Confirm the snapshot has no remaining external users and restore it with `pull --snapshot` first if you still need an offline copy. The latest pointer and newest dated snapshot remain protected. A retirement removes the manifest. Its payloads can only become deletion candidates in a later plan, and remain protected as long as any retained manifest refers to them.
+Run a preview locally to inspect exact keys, resume interrupted cleanup, or explicitly retire a snapshot. To retire an obsolete snapshot, pass `--retire` for each reviewed 64-digit snapshot digest. Confirm the snapshot has no remaining external users and restore it with `pull --snapshot` first if you still need an offline copy. The latest pointer and newest dated snapshot remain protected. A retirement removes the manifest. Its payloads can only become deletion candidates after retirement, and remain protected while any retained manifest refers to them.
 
 ```powershell
 ./scripts/configure-store.ps1 -Mode load
@@ -41,7 +41,7 @@ $plan = 'build/store-listing/macos-retention.json'
 & $python scripts/store-asset-retention.py apply --platform macos --plan $plan
 ```
 
-Set `--min-age-days` on the preview to change the default age. Keep the complete JSON and generate a new plan if the inventory has changed or an operation stopped midway. Apply takes the write lock, checks the account, bucket and full inventory again, and verifies each deletion. An unrecognized manifest or a missing object referenced by any manifest stops cleanup. Pause legacy or manual bucket writers before cleanup because they do not participate in the lock. After a crashed writer, confirm it has stopped before releasing its lock with `unlock --platform macos --token TOKEN_FROM_LOCK_ERROR`.
+Set `--min-age-days` on the preview to change the age for that manual plan. Keep the complete JSON and generate a new plan if the inventory has changed or an operation stopped midway. Apply takes the write lock, checks the account, bucket and full inventory again, and verifies each deletion. An unrecognized manifest or a missing object referenced by any manifest stops cleanup. Pause legacy or manual bucket writers before running uploads or cleanup because they do not participate in the lock. After a crashed writer, confirm it has stopped before releasing its lock with `unlock --platform macos --token TOKEN_FROM_LOCK_ERROR`.
 
 The lock uses conditional writes. R2 makes listings and deletions visible immediately. [R2 conditional writes](https://developers.cloudflare.com/r2/api/s3/conditional-operations/) and [consistency model](https://developers.cloudflare.com/r2/reference/consistency/).
 

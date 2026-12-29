@@ -4,6 +4,7 @@
     <file>ui/OperationHeader.qml</file>
     <file>ui/OperationPathText.qml</file>
     <file>ui/EntryViewerWindow.qml</file>
+    <file>ui/EntryEncodingBar.qml</file>
     <file>ui/ViewerHost.qml</file>
     <file>ui/EntryFindBar.qml</file>
     <file>ui/SaveEntryTextWindow.qml</file>

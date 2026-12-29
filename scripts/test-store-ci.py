@@ -243,7 +243,7 @@ class Snapshot(unittest.TestCase):
 class AssetRetention(unittest.TestCase):
     def setUp(self):
         self.bucket = MemoryBucket()
-        self.now = datetime(2027, 1, 1, tzinfo=timezone.utc)
+        self.now = datetime.now(timezone.utc).replace(microsecond=0)
         self.cutoff = self.now - timedelta(days=30)
         self.bucket.clock = self.now - timedelta(days=90)
         self.old = self.seed('windows', b'old')
@@ -260,7 +260,7 @@ class AssetRetention(unittest.TestCase):
         self.bucket.put(self.young_orphan, b'young orphan')
 
     def seed(self, platform, label):
-        data = export(platform, {'shared.txt': b'shared', 'value.txt': label})
+        data = self.materials(platform, label)
         index = assets.snapshot(data, platform)
         raw = encode(index)
         for content in data.values():
@@ -271,12 +271,81 @@ class AssetRetention(unittest.TestCase):
         self.bucket.put(f'{platform}/manifests/{revision}.json', raw)
         return revision
 
+    @staticmethod
+    def materials(platform, label):
+        png = b'\x89PNG\r\n\x1a\n\0\0\0\rIHDR' + bytes(8)
+        return export(platform, {'shared.txt': b'shared', 'value.txt': label, 'scene.png': png})
+
     def plan(self, *retire):
-        return retention['scan'](self.bucket, 'windows', self.cutoff, retire)
+        return assets.retention_plan(self.bucket, 'windows', self.cutoff, retire)
 
     def apply(self, plan):
         stored = json.loads(json.dumps(plan))
         return retention['apply'](self.bucket, 'windows', stored, now=self.now)
+
+    def upload(self, label, *, independent=False, push=True):
+        data = self.materials('windows', label)
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp)
+            for name, blob in data.items():
+                (source / name).write_bytes(blob)
+            return assets.sync(self.bucket, 'windows', source, push=push, independent=independent)
+
+    def test_new_upload_cleans_only_expired_objects_after_the_snapshot_is_committed(self):
+        expected = assets.digest(assets.encode(assets.snapshot(self.materials('windows', b'new upload'), 'windows')))
+        revived = assets.object_key('windows', digest(b'new upload'))
+        self.bucket.put(revived, b'new upload')
+        self.bucket.modified[revived] -= timedelta(days=90)
+        delete = self.bucket.delete_verified
+
+        def check_commit(key):
+            self.assertEqual(assets.latest(self.bucket, 'windows')[0], expected)
+            self.assertEqual(assets.lock_state(self.bucket, 'windows')[0]['state'], 'held')
+            _, index = assets.resolve(self.bucket, 'windows', expected)
+            self.assertEqual(assets.fetch(self.bucket, index, ['value.txt'])['value.txt'], b'new upload')
+            delete(key)
+
+        with patch.object(self.bucket, 'delete_verified', side_effect=check_commit):
+            result = self.upload(b'new upload')
+        self.assertEqual(result['cleanup'], {'deleted_objects': 1, 'deleted_bytes': len(b'old orphan')})
+        self.assertEqual(self.bucket.deletes, [self.old_orphan])
+        self.assertIn(revived, self.bucket.data)
+        self.assertIn(assets.object_key('windows', digest(b'old')), self.bucket.data)
+        self.assertIn(self.young_orphan, self.bucket.data)
+        self.assertIn(self.other, self.bucket.data)
+
+    def test_independent_upload_cleans_without_advancing_latest_and_noop_does_not_clean(self):
+        self.assertNotIn('cleanup', self.upload(b'independent', push=False))
+        self.assertIn(self.old_orphan, self.bucket.data)
+        new = self.upload(b'independent', independent=True)
+        self.assertEqual(assets.latest(self.bucket, 'windows')[0], self.current)
+        self.assertEqual(new['cleanup']['deleted_objects'], 1)
+        self.bucket.put(self.old_orphan, b'old orphan')
+        self.bucket.modified[self.old_orphan] = self.now - timedelta(days=90)
+        self.assertNotIn('cleanup', self.upload(b'independent', independent=True))
+        self.assertNotIn('cleanup', self.upload(b'current'))
+        self.assertIn(self.old_orphan, self.bucket.data)
+
+    def test_failed_commit_preserves_orphans_and_cleanup_error_preserves_committed_snapshot(self):
+        put = self.bucket.put
+
+        def fail_manifest(key, value, etag=None):
+            if '/manifests/' in key:
+                raise OSError('upload interrupted')
+            put(key, value, etag)
+
+        with patch.object(self.bucket, 'put', side_effect=fail_manifest), self.assertRaisesRegex(OSError, 'interrupted'):
+            self.upload(b'interrupted')
+        self.assertIn(self.old_orphan, self.bucket.data)
+        self.assertEqual(assets.latest(self.bucket, 'windows')[0], self.current)
+        with patch.object(self.bucket, 'delete_verified', side_effect=OSError('deletion interrupted')):
+            with self.assertRaisesRegex(ValueError, 'was committed; expired-object cleanup did not finish'):
+                self.upload(b'cleanup interrupted')
+        revision, index = assets.resolve(self.bucket, 'windows')
+        self.assertNotEqual(revision, self.current)
+        self.assertEqual(assets.fetch(self.bucket, index, ['value.txt'])['value.txt'], b'cleanup interrupted')
+        self.assertIn(self.old_orphan, self.bucket.data)
+        self.assertEqual(assets.lock_state(self.bucket, 'windows')[0]['state'], 'idle')
 
     def test_retire_and_sweep_keep_live_shared_and_recent_objects(self):
         self.bucket.writes.clear()
@@ -584,8 +653,12 @@ class Initialization(unittest.TestCase):
     def test_recover_once_and_check_existing_data(self):
         message = self.message()
         self.assertNotIn(b'not-for-handoff', base64.b64decode(message))
+        orphan = assets.object_key('windows', digest(b'expired bootstrap orphan'))
+        self.bucket.put(orphan, b'expired bootstrap orphan')
+        self.bucket.modified[orphan] -= timedelta(days=90)
         self.initialize(message, self.pin)
         self.assertEqual(self.bucket.asset_writes[-1], 'windows/latest.json')
+        self.assertEqual(self.bucket.deletes, [orphan])
         self.bucket.writes.clear()
         self.initialize(message, self.pin)
         self.bucket.data[assets.object_key('windows', digest(self.export['manifest.json']))] = b'broken'

@@ -28,9 +28,9 @@ $source = 'build/store-listing/approved-windows'
 
 ## 清理过期素材
 
-[每周 R2 盘点](../../../.github/workflows/store-asset-retention.yml)使用现有的商店只读凭据，统计存放至少 30 天、且没有被任何快照引用的按摘要存储对象。盘点只读取桶。
+`push`、`archive` 或商店初始化成功写入新素材后，会在同一个写锁下检查本次上传的平台，并删除存放至少 30 天且没有被任何快照引用的按摘要存储对象。上传结果会报告清理的对象数和字节数。清理中断时，新快照仍可用，错误信息会指出该快照。可以重新生成清理计划继续处理，也可以等下次上传新素材时再清理。
 
-在本机生成预览可查看具体对象路径，核对后使用完整的 JSON 计划执行。要退役历史快照，在生成计划时用 `--retire` 逐个指定经确认的 64 位快照摘要。先确认快照已无外部使用者，需要离线留档时先运行 `pull --snapshot`。`latest.json` 指向的快照和按上传时间最新的快照始终保留。退役只删除清单，其素材要等下一份计划才会成为候选，仍被任何保留快照引用的对象继续保留。
+在本机生成预览可查看具体对象路径、恢复中断的清理，或明确退役历史快照。要退役历史快照，在生成计划时用 `--retire` 逐个指定经确认的 64 位快照摘要。先确认快照已无外部使用者，需要离线留档时先运行 `pull --snapshot`。`latest.json` 指向的快照和按上传时间最新的快照始终保留。退役只删除清单，素材在退役之后才会成为清理候选，仍被任何保留快照引用的对象继续保留。
 
 ```powershell
 ./scripts/configure-store.ps1 -Mode load
@@ -41,7 +41,7 @@ $plan = 'build/store-listing/macos-retention.json'
 & $python scripts/store-asset-retention.py apply --platform macos --plan $plan
 ```
 
-在预览命令中使用 `--min-age-days` 可调整默认天数。盘点结果变化或执行中断时，重新生成计划。执行时先取得写锁，复核账户、桶和完整对象清单，并读回确认每项删除。发现无法识别的清单，或快照引用的对象缺失时，停止清理。清理前暂停不参与写锁的旧版上传器和手动桶写入。上传进程异常结束后，先确认它已停止，再用 `unlock --platform macos --token TOKEN_FROM_LOCK_ERROR` 释放锁。
+在预览命令中使用 `--min-age-days` 可调整本次手动计划的保留天数。盘点结果变化或执行中断时，重新生成计划。执行时先取得写锁，复核账户、桶和完整对象清单，并读回确认每项删除。发现无法识别的清单，或快照引用的对象缺失时，停止清理。上传或手动清理前暂停不参与写锁的旧版上传器和其他手动桶写入。上传进程异常结束后，先确认它已停止，再用 `unlock --platform macos --token TOKEN_FROM_LOCK_ERROR` 释放锁。
 
 写锁使用 R2 条件写入。R2 列举操作立即反映删除结果。[R2 条件写入](https://developers.cloudflare.com/r2/api/s3/conditional-operations/)和[一致性模型](https://developers.cloudflare.com/r2/reference/consistency/)。
 
