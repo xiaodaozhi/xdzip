@@ -57,6 +57,12 @@ jobs:
         run: bash scripts/ci-release-snap.sh mirror
       - if: runner.os == 'Linux'
         uses: ./.github/actions/linux-release-dependencies
+      - name: Install and verify debugger
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gdb
+          command -v gdb
+          gdb --version
       - name: Prepare locked SDK and build test targets
         shell: pwsh
         env:
@@ -95,7 +101,11 @@ jobs:
           export PATH="$RUNNER_TEMP/Qt/6.8.2/gcc_64/bin:$PATH"
           export LD_LIBRARY_PATH="$RUNNER_TEMP/Qt/6.8.2/gcc_64/lib"
           export XDZIP_NATIVE_CODEC="$PWD/build/desktop/apps/desktop/xdzip-native-codec"
+          test -x build/desktop/apps/desktop/xdzip-browser-tests
+          test -x "$XDZIP_NATIVE_CODEC"
+          ldd build/desktop/apps/desktop/xdzip-browser-tests | tee /tmp/browser-ldd.txt
+          ! grep -q "not found" /tmp/browser-ldd.txt
           for test in archiveCommentWindowFlows legacyFilenameResolutionThroughNativeModelAndTasks; do
             echo "--- gdb $test ---"
-            timeout 300 gdb -batch -ex 'set pagination off' -ex 'run' -ex 'thread apply all bt' --args build/desktop/apps/desktop/xdzip-browser-tests "$test" -nocrashhandler || true
+            timeout 300 gdb -batch -ex 'set pagination off' -ex 'run' -ex 'thread apply all bt' --args build/desktop/apps/desktop/xdzip-browser-tests "$test" -nocrashhandler
           done
