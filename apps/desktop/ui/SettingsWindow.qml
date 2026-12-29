@@ -268,6 +268,12 @@ OperationWindow {
                     anchors.bottomMargin: root.frameCornerRadius
                     clip: true
                     contentWidth: availableWidth
+                onContentHeightChanged: if (root.visible && root.activeFocusItem) {
+                    const focusedItem = root.activeFocusItem;
+                    Qt.callLater(() => {
+                        if (root.visible && root.activeFocusItem === focusedItem) root.revealFocus(pageScroll);
+                    });
+                }
                     ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
                     Column {
                         width: parent.width

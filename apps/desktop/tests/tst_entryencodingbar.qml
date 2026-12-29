@@ -63,7 +63,9 @@ Item {
                 compare(label.font.pixelSize, bodySize);
                 compare(codec.Accessible.name, bar.label);
                 fuzzyCompare(codec.x - label.x - label.width, Ui.Theme.mainToolbarContentGap, 1);
-                verify(codec.width >= codec.widestOption + codec.leftPadding + codec.rightPadding);
+                verify(codec.width >= codec.widestOption + codec.leftPadding + codec.rightPadding,
+                    "codec=" + codec.width + " required=" + (codec.widestOption + codec.leftPadding + codec.rightPadding) +
+                    " bar=" + bar.width + " label=" + label.width + " apply=" + apply.width + " back=" + back.width);
                 verify(!label.truncated && label.width > 0);
 
                 mouseClick(codec);

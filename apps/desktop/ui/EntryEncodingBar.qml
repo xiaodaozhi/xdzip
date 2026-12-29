@@ -33,7 +33,8 @@ RowLayout {
         objectName: "editorEncoding"
         alignCapHeight: true
         font.family: Theme.uiFontFamily
-        Layout.preferredWidth: Math.ceil(widestOption + leftPadding + rightPadding)
+        // Allow for layout rounding at fractional display scales.
+        Layout.preferredWidth: Math.ceil(widestOption + leftPadding + rightPadding) + 1
         Layout.minimumWidth: Layout.preferredWidth
         Layout.preferredHeight: bar.controlHeight
         Accessible.name: bar.label
