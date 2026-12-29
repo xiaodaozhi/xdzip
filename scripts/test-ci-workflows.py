@@ -339,12 +339,33 @@ class WorkflowTests(unittest.TestCase):
             self.assertNotIn('environment', jobs[name])
             if name != 'native':
                 self.assertNotIn('permissions', jobs[name])
-            self.assertNotIn('secrets.', repr(jobs[name]))
+            if name != 'native':
+                self.assertNotIn('secrets.', repr(jobs[name]))
         self.assertEqual(jobs['sign']['environment'], 'release-signing')
         self.assertEqual(jobs['publish']['environment'], 'release-signing')
         stability = self.workflows['browser-stability.yml']
         self.assertEqual(set(stability['on']), {'workflow_dispatch'})
         self.assertIn('-BrowserStability', '\n'.join(step.get('run', '') for step in stability['jobs']['repeat']['steps']))
+
+    def test_optional_r2_reader_is_main_only_and_step_scoped(self):
+        jobs = self.workflows['release.yml']['jobs']
+        for name in ['licenses', *('native' + suffix for suffix in LANES)]:
+            job = jobs[name]
+            steps = [step for step in job['steps'] if 'secrets.' in repr(step)]
+            self.assertEqual(len(steps), 1)
+            reader = steps[0]
+            for condition in ("vars.XDZIP_CI_R2_READ == 'true'", "!inputs.candidate",
+                              "github.ref == 'refs/heads/main'", "needs.resolve.outputs.revision == github.sha",
+                              "inputs.dependencies == 'auto'", "steps.r2sdk.outcome == 'success'"):
+                self.assertIn(condition, reader['if'])
+            self.assertIn('--mode read --scope ', reader['run'])
+            self.assertNotIn('continue-on-error', reader)
+            self.assertEqual(sorted(re.findall(r'secrets\.(\w+)', repr(job))),
+                             ['XDZIP_CI_R2_READ_KEY', 'XDZIP_CI_R2_READ_SECRET'])
+            self.assertNotIn('SEED', repr(job))
+            setup = next(step for step in job['steps'] if step.get('id') == 'r2sdk')
+            self.assertIn('--require-hashes', setup['run'])
+            self.assertIn(setup['if'], reader['if'])
 
     def test_release_download_requires_complete_distinct_successful_producers(self):
         jobs = self.workflows['release.yml']['jobs']

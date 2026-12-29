@@ -127,6 +127,14 @@ def download_license(record):
     raise ValueError(f"Qt license {record['id']} attempt {attempt} deadline exceeded")
 
 
+def check_license_source(record):
+    # Only reviewed configuration URLs may be fetched, never SPDX-provided URLs.
+    qt_source = re.fullmatch(r'https://raw\.githubusercontent\.com/qt/[a-z]+/[0-9a-f]{40}/(?:[A-Za-z0-9_./+-]+\.txt|src/3rdparty/[A-Za-z0-9_./+-]+/(?:COPYING|COPYRIGHT))', record['url'])
+    spdx_source = re.fullmatch(r'https://raw\.githubusercontent\.com/spdx/license-list-data/[0-9a-f]{40}/text/[A-Za-z0-9.+-]+\.txt', record['url'])
+    if not (qt_source or spdx_source) or '..' in record['url']:
+        raise ValueError('Unpinned license source')
+
+
 def license_materials(output, cache, *, offline=False):
     offline = offline or os.environ.get('XDZIP_LICENSE_OFFLINE') == '1'
     config = json.loads((ROOT / 'scripts/qt-license-sources.json').read_text())
@@ -138,11 +146,7 @@ def license_materials(output, cache, *, offline=False):
         raise ValueError('Invalid Qt license cache or empty manifest')
     cache.mkdir(parents=True, exist_ok=True)
     for record in config['licenses']:
-        # Only reviewed configuration URLs may be fetched, never SPDX-provided URLs.
-        qt_source = re.fullmatch(r'https://raw\.githubusercontent\.com/qt/[a-z]+/[0-9a-f]{40}/(?:[A-Za-z0-9_./+-]+\.txt|src/3rdparty/[A-Za-z0-9_./+-]+/(?:COPYING|COPYRIGHT))', record['url'])
-        spdx_source = re.fullmatch(r'https://raw\.githubusercontent\.com/spdx/license-list-data/[0-9a-f]{40}/text/[A-Za-z0-9.+-]+\.txt', record['url'])
-        if not (qt_source or spdx_source) or '..' in record['url']:
-            raise ValueError('Unpinned license source')
+        check_license_source(record)
         key = record['id']
         if not re.fullmatch(r'[A-Za-z0-9.+_-]+', key) or key in materials:
             raise ValueError('Invalid or duplicate license ID')

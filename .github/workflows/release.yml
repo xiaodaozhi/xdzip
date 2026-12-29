@@ -153,6 +153,29 @@ jobs:
         with:
           key: qt-license-v1-${{ hashFiles('scripts/qt-license-sources.json') }}
           path: build/review/qt-license-cache
+      - name: Prepare optional R2 reader
+        id: r2sdk
+        if: vars.XDZIP_CI_R2_READ == 'true' && !inputs.candidate && inputs.dependencies == 'auto' && github.ref == 'refs/heads/main' && needs.resolve.outputs.revision == github.sha && steps.cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        timeout-minutes: 2
+        continue-on-error: true
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          python -m venv build/ci-r2-tools
+          $reader = if ($IsWindows) { 'build/ci-r2-tools/Scripts/python.exe' } else { 'build/ci-r2-tools/bin/python' }
+          & $reader -m pip install --only-binary=:all: --require-hashes --no-deps --retries 1 --timeout 10 -r scripts/ci-r2-requirements.txt
+          "reader=$reader" >> $env:GITHUB_OUTPUT
+      - name: Read pinned licenses inputs from private R2
+        if: steps.r2sdk.outcome == 'success' && vars.XDZIP_CI_R2_READ == 'true' && !inputs.candidate && inputs.dependencies == 'auto' && github.ref == 'refs/heads/main' && needs.resolve.outputs.revision == github.sha && steps.cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        timeout-minutes: 3
+        env:
+          READER: ${{ steps.r2sdk.outputs.reader }}
+          XDZIP_CI_R2_ACCOUNT: ${{ vars.XDZIP_CI_R2_ACCOUNT }}
+          XDZIP_CI_R2_READ_KEY: ${{ secrets.XDZIP_CI_R2_READ_KEY }}
+          XDZIP_CI_R2_READ_SECRET: ${{ secrets.XDZIP_CI_R2_READ_SECRET }}
+        run: '& $env:READER scripts/ci_r2.py --mode read --scope licenses'
       - name: Validate every pinned license before compilation
         env:
           XDZIP_LICENSE_OFFLINE: ${{ steps.cache.outputs.cache-hit == 'true' && '1' || '0' }}
@@ -227,6 +250,29 @@ jobs:
           merge-multiple: true
           path: build/review/qt-license-cache
       - run: python scripts/preflight-qt-licenses.py --offline
+      - name: Prepare optional R2 reader
+        id: r2sdk
+        if: vars.XDZIP_CI_R2_READ == 'true' && !inputs.candidate && inputs.dependencies == 'auto' && github.ref == 'refs/heads/main' && needs.resolve.outputs.revision == github.sha
+        shell: pwsh
+        timeout-minutes: 2
+        continue-on-error: true
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          python -m venv build/ci-r2-tools
+          $reader = if ($IsWindows) { 'build/ci-r2-tools/Scripts/python.exe' } else { 'build/ci-r2-tools/bin/python' }
+          & $reader -m pip install --only-binary=:all: --require-hashes --no-deps --retries 1 --timeout 10 -r scripts/ci-r2-requirements.txt
+          "reader=$reader" >> $env:GITHUB_OUTPUT
+      - name: Read pinned native inputs from private R2
+        if: steps.r2sdk.outcome == 'success' && vars.XDZIP_CI_R2_READ == 'true' && !inputs.candidate && inputs.dependencies == 'auto' && github.ref == 'refs/heads/main' && needs.resolve.outputs.revision == github.sha
+        shell: pwsh
+        timeout-minutes: 3
+        env:
+          READER: ${{ steps.r2sdk.outputs.reader }}
+          XDZIP_CI_R2_ACCOUNT: ${{ vars.XDZIP_CI_R2_ACCOUNT }}
+          XDZIP_CI_R2_READ_KEY: ${{ secrets.XDZIP_CI_R2_READ_KEY }}
+          XDZIP_CI_R2_READ_SECRET: ${{ secrets.XDZIP_CI_R2_READ_SECRET }}
+        run: '& $env:READER scripts/ci_r2.py --mode read --scope native'
       - name: Select the upstream Ubuntu archive for Snap release
         if: runner.os == 'Linux'
         run: bash scripts/ci-release-snap.sh mirror
