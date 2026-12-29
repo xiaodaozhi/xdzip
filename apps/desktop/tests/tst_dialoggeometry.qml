@@ -130,25 +130,26 @@ Item {
                 verify(screenHeight > 0, "Missing screen height: " + screenHeight);
                 const heightLimit = Math.min(Ui.Theme.operationChecksumClientHeight,
                     screenHeight - Ui.Theme.confirmationScreenMargin);
-                const dimensions = "list=" + list.height + " content=" + list.contentHeight +
+                const dimensions = () => "list=" + list.height + " content=" + list.contentHeight +
                     " screen=" + screenHeight + " requested=" + checksum.requestedHeight +
-                    " fontScale=" + data.scale;
-                verify(checksum.requestedHeight <= heightLimit + 1, dimensions);
-                const missingHeight = list.contentHeight - list.height;
-                if (missingHeight > 1) {
-                    verify(checksum.requestedHeight + missingHeight > heightLimit, dimensions);
-                    verify(list.height > 0, dimensions);
+                    " height=" + checksum.height + " surfaceHeight=" + checksum.surfaceHeight +
+                    " limit=" + heightLimit + " fontScale=" + data.scale;
+                const capped = () => checksum.requestedHeight >= heightLimit - 1 ||
+                    (checksum.waylandFrame && checksum.surfaceHeight >= checksum.screenAvailableHeight - 1);
+                tryVerify(() => checksum.height === checksum.surfaceHeight &&
+                    (Math.abs(list.height - list.contentHeight) <= 1 ||
+                     (list.contentHeight > list.height && capped())), 5000, dimensions());
+                verify(checksum.requestedHeight <= heightLimit + 1, dimensions());
+                if (list.contentHeight - list.height > 1) {
+                    verify(capped() && list.height > 0, dimensions());
                     list.positionViewAtEnd();
                     tryVerify(() => list.atYEnd && list.itemAtIndex(1));
-                    const last = list.itemAtIndex(1);
-                    const lastCopy = findChild(last, "hashCopy1");
-                    verify(lastCopy && !lastCopy.enabled, dimensions);
+                    const lastCopy = findChild(list.itemAtIndex(1), "hashCopy1");
+                    verify(lastCopy && !lastCopy.enabled, dimensions());
                     const lastPoint = lastCopy.mapToItem(list, 0, 0);
-                    verify(lastPoint.y >= -1 && lastPoint.y + lastCopy.height <= list.height + 1, dimensions);
+                    verify(lastPoint.y >= -1 && lastPoint.y + lastCopy.height <= list.height + 1, dimensions());
                     list.positionViewAtBeginning();
                     tryVerify(() => list.atYBeginning && list.itemAtIndex(0));
-                } else {
-                    tryVerify(() => Math.abs(list.height - list.contentHeight) <= 1, 5000, dimensions);
                 }
                 verify(checksum.requestedHeight <= Ui.Theme.operationChecksumClientHeight);
                 verify(list.itemAtIndex(0).height < Math.ceil(Ui.Theme.operationResultBodySize * 3.3) + 20);
