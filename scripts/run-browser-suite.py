@@ -12,7 +12,9 @@ import datetime
 import json
 import os
 from pathlib import Path
+import queue
 import re
+import threading
 import subprocess
 import sys
 import time
@@ -406,9 +408,45 @@ def run_suite(command, output, env=None, cwd=None):
         output.write_text('Qt browser suite running in isolated offscreen processes.\n', encoding='utf-8')
         logs = []
         start = time.monotonic()
+        completed = queue.SimpleQueue()
+        pending = set()
+        failed = False
+
+        def observe_exit(index, process, launched):
+            # A separate waiter timestamps each exit even if validation of another log is slow.
+            try:
+                result = process.wait()
+                completed.put((index, result, datetime.datetime.now(datetime.timezone.utc).isoformat(),
+                               round((time.monotonic() - launched) * 1000)))
+            except Exception as error:
+                completed.put(error)
+
+        def finish():
+            nonlocal failed
+            record = completed.get()
+            if isinstance(record, Exception):
+                raise record
+            index, result, exited, elapsed = record
+            pending.remove(index)
+            group, log = groups[index], logs[index]
+            consoles[index].close()
+            content = log.read_text(encoding='utf-8', errors='replace') if log.exists() else ''
+            counts = collections.Counter(ENTERED.findall(content))
+            missing = [name for name in group if counts[name] != 1]
+            extra = sorted(set(counts) - set(group) - {'initTestCase', 'cleanupTestCase'})
+            valid = result == 0 and not missing and not extra
+            failed |= not valid
+            manifest['shards'][index].update(status='passed' if valid else 'failed',
+                                              exit_code=result, exited_at=exited, elapsed_ms=elapsed,
+                                               missing_or_duplicate=missing, extra=extra)
+            write_manifest(manifest_path, manifest)
+            if not valid:
+                print(f'Browser shard {index} failed: exit={result}, '
+                      f'missing_or_duplicate={missing}, extra={extra}', file=sys.stderr)
+
         for index, group in enumerate(groups):
             if exclusive and index == 1:
-                processes.items[0].wait()
+                finish()
             log = output.with_name(output.stem + f'-shard-{index}.log')
             # A failed or silent launch must never reuse a previous run's results.
             log.write_text('', encoding='utf-8')
@@ -422,28 +460,19 @@ def run_suite(command, output, env=None, cwd=None):
                 child_env['XDZIP_BROWSER_TIMING_DIR'] = str(shard_timing)
             manifest['shards'].append({'index': index, 'functions': group,
                                        'timing_directory': shard_timing.name if timing_dir else None,
+                                       'phase': 'exclusive' if exclusive and index == 0 else 'parallel',
+                                       'started_at': datetime.datetime.now(datetime.timezone.utc).isoformat(),
                                        'status': 'running'})
             write_manifest(manifest_path, manifest)
+            pending.add(index)
+            launched = time.monotonic()
             process = processes.start([*command, *group, '-v1', '-o', str(log) + ',txt'], env=child_env,
                                       cwd=cwd, stdout=console, stderr=subprocess.STDOUT)
             manifest['shards'][index]['process_id'] = process.pid
             write_manifest(manifest_path, manifest)
-        failed = False
-        for index, (process, group, log) in enumerate(zip(processes.items, groups, logs)):
-            result = process.wait()
-            consoles[index].close()
-            content = log.read_text(encoding='utf-8', errors='replace') if log.exists() else ''
-            counts = collections.Counter(ENTERED.findall(content))
-            missing = [name for name in group if counts[name] != 1]
-            extra = sorted(set(counts) - set(group) - {'initTestCase', 'cleanupTestCase'})
-            valid = result == 0 and not missing and not extra
-            failed |= not valid
-            manifest['shards'][index].update(status='passed' if valid else 'failed',
-                                              exit_code=result, missing_or_duplicate=missing, extra=extra)
-            write_manifest(manifest_path, manifest)
-            if not valid:
-                print(f'Browser shard {index} failed: exit={result}, '
-                      f'missing_or_duplicate={missing}, extra={extra}', file=sys.stderr)
+            threading.Thread(target=observe_exit, args=(index, process, launched), daemon=True).start()
+        while pending:
+            finish()
         with output.open('w', encoding='utf-8', newline='\n') as combined:
             for index, log in enumerate(logs):
                 combined.write(f'\n--- Browser shard {index} ---\n')
