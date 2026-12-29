@@ -106,7 +106,8 @@ jobs:
           ldd build/desktop/apps/desktop/xdzip-browser-tests | tee /tmp/browser-ldd.txt
           ! grep -q "not found" /tmp/browser-ldd.txt
           status=0
-          for test in tabCloseTracksWelcomeAndSessionState:zh-CN-light-1; do
+          ctest --test-dir build/desktop -R '^qt_task_components$' --no-tests=error --output-on-failure || status=1
+          for test in tabCloseTracksWelcomeAndSessionState:zh-CN-light-1 closingWindowClearsTabsBeforeTrayRestore:limit-tasks; do
             echo "--- gdb $test ---"
             timeout 300 build/desktop/apps/desktop/xdzip-browser-tests "$test" -nocrashhandler || status=1
           done
