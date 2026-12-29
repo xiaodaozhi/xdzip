@@ -94,6 +94,7 @@ FocusScope {
             FindField {
                 id: queryField
                 objectName: "entryFindQuery"
+                readonly property bool keepFocusOnEnter: true
                 Layout.fillWidth: true
                 leftPadding: searchIcon.width + 14
                 rightPadding: counter.visible ? counter.width + 14 : 8
