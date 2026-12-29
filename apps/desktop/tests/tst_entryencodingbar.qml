@@ -52,7 +52,8 @@ Item {
                 dismissSpy.clear();
 
                 tryVerify(() => codec.height === apply.height && apply.height === back.height &&
-                    codec.x >= label.x + label.width && back.x + back.width <= bar.width + 1);
+                    codec.x >= label.x + label.width && back.x + back.width <= bar.width + 1 &&
+                    codec.width >= codec.widestOption + codec.leftPadding + codec.rightPadding);
                 if (data.scale === 1)
                     tryCompare(codec, "height", 28);
                 const bodySize = Math.round(13 * data.scale);

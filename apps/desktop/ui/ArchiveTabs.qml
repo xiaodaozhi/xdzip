@@ -350,7 +350,7 @@ Rectangle {
                 })
             required property int index
             readonly property string copyTargetTab: identity
-            objectName: selected && (!root.sessionControls || root.tabs.some(tab => tab.id === identity)) ? "activeArchiveTab" : "archiveTab-" + index
+            objectName: selected ? "activeArchiveTab" : "archiveTab-" + index
             width: root.capsuleWidth
             height: root.capsuleHeight
             opacity: root.draggedId === identity && root.reordering ? 0.35 : 1
