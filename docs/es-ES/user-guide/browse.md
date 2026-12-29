@@ -64,7 +64,7 @@ En **Más / Comparar archivos**, elija un archivo comprimido o una carpeta de re
 
 ## Panel doble y navegación
 
-Abra un archivo comprimido y active el panel doble junto a Lista y Cuadrícula o pulse Ctrl+Shift+D. El panel único es el predeterminado. A la derecha se abre la ubicación de otra pestaña o la carpeta del archivo. En cada barra de direcciones puede elegir otro archivo, carpeta local o ubicación de pestaña. Explore de forma independiente archivos anidados o dos carpetas del mismo archivo. Arrastre el separador para ajustar la anchura. En una ventana estrecha vuelve temporalmente el panel único.
+Abra un archivo comprimido y active el panel doble junto a Lista y Cuadrícula o pulse Ctrl+Shift+D. El panel único es el predeterminado. A la derecha se abre la ubicación de otra pestaña o la carpeta del archivo. En cada barra de direcciones puede elegir otro archivo, carpeta local o ubicación de pestaña. Explore de forma independiente archivos anidados o dos carpetas del mismo archivo. Arrastre el separador para ajustar la anchura. En una ventana estrecha vuelve temporalmente el panel único. En la raíz del archivo comprimido exterior, pulsa el botón de subir para mostrar en el mismo panel la carpeta local que lo contiene.
 
 En un panel local, haz doble clic en un elemento o pulsa Intro. Las carpetas y los archivos con extensiones de compresión reconocidas se abren en el panel actual. Los demás archivos se abren en la aplicación asociada por el sistema.
 

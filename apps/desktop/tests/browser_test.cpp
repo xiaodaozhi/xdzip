@@ -15071,6 +15071,7 @@ QtObject {
         for (const bool right : {true, false}) {
             auto *previous = right ? table : files;
             auto *button = right ? sourceButton : find("primarySource");
+            auto *addressBox = right ? rightAddress : leftAddress;
             auto *menu = page->findChild<QObject *>(right ? "companionMenu" : "primaryMenu");
             QVERIFY(button && menu);
             previous->forceActiveFocus();
@@ -15080,11 +15081,22 @@ QtObject {
             QTest::mouseMove(window, point);
             QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, point);
             QTRY_VERIFY(menu->property("opened").toBool());
-            if (!captures.isEmpty() && scale == 1. && language == "zh-CN" && !dark && right)
-                QVERIFY(visual_audit::save(window, captures, "dual-address-first-click"));
+            auto *background = menu->property("background").value<QQuickItem *>();
+            QVERIFY(background);
+            QCOMPARE(background->width(), addressBox->width());
+            const auto menuLeft = background->mapToScene(QPointF()).x();
+            const auto addressLeft = addressBox->mapToScene(QPointF()).x();
+            QVERIFY(qAbs(menuLeft - addressLeft) <= 0.5);
             QVERIFY(QMetaObject::invokeMethod(menu, "close"));
             QTRY_VERIFY(!menu->property("visible").toBool());
             QTRY_VERIFY(button->hasActiveFocus());
+            if (!captures.isEmpty() && scale == 1. && language == "zh-CN" && !dark && right) {
+                QVERIFY(QMetaObject::invokeMethod(button, "click"));
+                QTRY_VERIFY(menu->property("opened").toBool());
+                QVERIFY(visual_audit::save(window, captures, "dual-address-menu"));
+                QVERIFY(QMetaObject::invokeMethod(menu, "close"));
+                QTRY_VERIFY(!menu->property("visible").toBool());
+            }
         }
 
         if (scale == 1. && language == "zh-CN") {
@@ -15302,6 +15314,11 @@ QtObject {
         QTRY_VERIFY(!secondary->busy() && !secondary->location().isEmpty());
         QVERIFY(second->location().isEmpty());
         QCOMPARE(first->location(), "旅行/");
+        auto *rightUp = find("companionUp");
+        QVERIFY(rightUp && rightUp->isEnabled());
+        QVERIFY(QMetaObject::invokeMethod(rightUp, "click"));
+        QTRY_VERIFY(!secondary->busy() && secondary->location().isEmpty());
+        QVERIFY(!pane->property("local").toBool());
         QVERIFY(!find("copyToPeer")->isEnabled());
         auto target = dir.filePath("destination");
         auto local = dir.filePath("two-folders-with-long-names-to-verify-comparison-input-paths");
@@ -15402,9 +15419,24 @@ QtObject {
         QCOMPARE(opened.size(), 2);
         second->m_fileOpener = {};
 
+        QVERIFY(rightUp->isEnabled());
+        QVERIFY(QMetaObject::invokeMethod(rightUp, "click"));
+        QTRY_VERIFY(pane->property("local").toBool());
+        QCOMPARE(pane->property("path").toString(), target);
+        QCOMPARE(left->property("path").toString(), local);
+
+        const auto identity = page->property("sessionIdentity").toString();
+        QVERIFY(QMetaObject::invokeMethod(left, "openTab", Q_ARG(QVariant, QVariant(identity))));
+        QTRY_COMPARE(left->property("path").toString(), pathB);
+        auto *leftUp = find("primaryUp");
+        QVERIFY(leftUp && leftUp->isEnabled());
+        QVERIFY(QMetaObject::invokeMethod(leftUp, "click"));
+        QTRY_VERIFY(left->property("local").toBool());
+        QCOMPARE(left->property("path").toString(), dir.path());
+        QCOMPARE(pane->property("path").toString(), target);
+
         QVERIFY(QMetaObject::invokeMethod(find("exitDual"), "click"));
         QTRY_VERIFY(!page->property("dualRequested").toBool());
-        const auto identity = page->property("sessionIdentity").toString();
         sessions.closeSession(identity);
         QTRY_VERIFY(active() != page);
         QVERIFY(sessions.reopenTab());

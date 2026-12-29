@@ -64,7 +64,7 @@ Dans **Plus / Comparer les fichiers**, choisissez une archive ou un dossier de r
 
 ## Double volet et navigation
 
-Ouvrez une archive et activez le double volet à côté de Liste et Grille, ou appuyez sur Ctrl+Shift+D. Un seul volet est affiché par défaut. À droite apparaît l’emplacement d’un autre onglet ou le dossier de l’archive. Chaque barre d’adresse ouvre une archive, un dossier local ou la position d’un onglet. Parcourez indépendamment les archives imbriquées ou deux dossiers d’une même archive. Faites glisser la séparation pour ajuster la largeur. Une fenêtre étroite revient temporairement au volet unique.
+Ouvrez une archive et activez le double volet à côté de Liste et Grille, ou appuyez sur Ctrl+Shift+D. Un seul volet est affiché par défaut. À droite apparaît l’emplacement d’un autre onglet ou le dossier de l’archive. Chaque barre d’adresse ouvre une archive, un dossier local ou la position d’un onglet. Parcourez indépendamment les archives imbriquées ou deux dossiers d’une même archive. Faites glisser la séparation pour ajuster la largeur. Une fenêtre étroite revient temporairement au volet unique. À la racine de l’archive externe, cliquez sur le bouton de remontée pour afficher le dossier local qui la contient dans le même volet.
 
 Dans un volet local, double-cliquez sur un élément ou appuyez sur Entrée. Les dossiers et les fichiers dont l’extension d’archive est reconnue s’ouvrent dans le volet actif. Les autres fichiers s’ouvrent dans l’application associée par le système.
 

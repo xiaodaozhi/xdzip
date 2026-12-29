@@ -64,7 +64,7 @@ Em **Mais / Comparar arquivos**, escolha um arquivo compactado ou uma pasta de r
 
 ## Painel duplo e navegação
 
-Abra um arquivo compactado e escolha painel duplo ao lado de Lista e Grade ou pressione Ctrl+Shift+D. O padrão é um painel. À direita aparece o local de outra aba ou a pasta do arquivo. Em cada barra de endereço, abra um arquivo compactado, uma pasta local ou o local de uma aba. Navegue de forma independente por arquivos aninhados ou duas pastas do mesmo arquivo. Arraste o divisor para ajustar a largura. Uma janela estreita volta temporariamente a um painel.
+Abra um arquivo compactado e escolha painel duplo ao lado de Lista e Grade ou pressione Ctrl+Shift+D. O padrão é um painel. À direita aparece o local de outra aba ou a pasta do arquivo. Em cada barra de endereço, abra um arquivo compactado, uma pasta local ou o local de uma aba. Navegue de forma independente por arquivos aninhados ou duas pastas do mesmo arquivo. Arraste o divisor para ajustar a largura. Uma janela estreita volta temporariamente a um painel. Na raiz do arquivo compactado externo, clique no botão de subir para abrir no mesmo painel a pasta local que contém o arquivo.
 
 Em um painel local, clique duas vezes em um item ou pressione Enter. Pastas e arquivos com extensões de compactação reconhecidas abrem no painel atual. Os demais arquivos abrem no aplicativo associado pelo sistema.
 

@@ -129,7 +129,11 @@ FocusScope {
     }
     function up() {
         if (!available) return;
-        if (!local) { peer.navigateUp(); return; }
+        if (!local) {
+            if (peer.location || peer.parentBreadcrumbs.length) peer.navigateUp();
+            else browse(peer.containingFolder());
+            return;
+        }
         const old = disk.folder;
         if (disk.up() && old !== disk.folder) {
             previous = previous.slice(-63).concat([old]);
@@ -165,10 +169,11 @@ FocusScope {
                     objectName: pane.prefix + "Up"
                     asset: "arrow-up"
                     label: qsTrId("ui.963f3b5d1c4f")
-                    enabled: pane.available && (pane.local || !!pane.peer.location || !!pane.peer.parentBreadcrumbs.length)
+                    enabled: pane.available
                     onClicked: pane.up()
                 }
                 Rectangle {
+                    id: addressBox
                     objectName: pane.prefix + "Address"
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
@@ -217,8 +222,9 @@ FocusScope {
                             id: sources
                             objectName: pane.prefix + "Menu"
                             parent: pick
-                            x: pick.width - width
-                            y: pick.height + Theme.mainPopupGap
+                            width: addressBox.width
+                            x: -pick.x
+                            y: addressBox.height - pick.y + Theme.mainPopupGap
                             CommandMenuItem { text: qsTrId("panes.archive"); onTriggered: pane.choose(false) }
                             CommandMenuItem { text: qsTrId("panes.folder"); onTriggered: pane.choose(true) }
                             CommandMenuSeparator { visible: pane.tabs.length > 0 }

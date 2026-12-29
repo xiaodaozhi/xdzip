@@ -64,7 +64,7 @@ Choose **More / Compare files** and select a baseline archive or local folder. T
 
 ## Dual pane and navigation
 
-Open an archive and select **Dual pane** beside List and Grid, or press Ctrl+Shift+D. Single pane is the default. The right pane starts at another tab’s location or the folder containing the archive. Use either address menu to open an archive, a local folder or a copy of a tab’s location. You can browse nested archives or two folders of the same archive independently. Drag the divider to resize. A narrow window temporarily shows the original view.
+Open an archive and select **Dual pane** beside List and Grid, or press Ctrl+Shift+D. Single pane is the default. The right pane starts at another tab’s location or the folder containing the archive. Use either address menu to open an archive, a local folder or a copy of a tab’s location. You can browse nested archives or two folders of the same archive independently. Drag the divider to resize. A narrow window temporarily shows the original view. At the root of the outermost archive, choose Up to switch that pane to the local folder containing the archive.
 
 In a local pane, double-click an item or press Enter. Folders and files with recognized archive extensions open in the current pane. Other files open in their system-associated app.
 

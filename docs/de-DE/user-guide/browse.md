@@ -64,7 +64,7 @@ Wählen Sie unter **Mehr / Dateien vergleichen** ein Basisarchiv oder einen loka
 
 ## Zwei Bereiche und Navigation
 
-Öffnen Sie ein Archiv und klicken Sie neben Liste und Raster auf die Zweibereichsansicht oder drücken Sie Ctrl+Shift+D. Standard ist ein Bereich. Rechts erscheint der Ort eines anderen Tabs oder der Ordner des Archivs. Beide Adressmenüs öffnen Archive, lokale Ordner oder Tab-Positionen unabhängig, auch verschachtelte Archive und zwei Ordner desselben Archivs. Ziehen Sie den Trenner zum Anpassen. Schmale Fenster zeigen vorübergehend einen Bereich.
+Öffnen Sie ein Archiv und klicken Sie neben Liste und Raster auf die Zweibereichsansicht oder drücken Sie Ctrl+Shift+D. Standard ist ein Bereich. Rechts erscheint der Ort eines anderen Tabs oder der Ordner des Archivs. Beide Adressmenüs öffnen Archive, lokale Ordner oder Tab-Positionen unabhängig, auch verschachtelte Archive und zwei Ordner desselben Archivs. Ziehen Sie den Trenner zum Anpassen. Schmale Fenster zeigen vorübergehend einen Bereich. Wähle im Stammverzeichnis des äußersten Archivs „Nach oben“, um im selben Bereich den lokalen Ordner anzuzeigen, der das Archiv enthält.
 
 Doppelklicke in einem lokalen Bereich auf einen Eintrag oder drücke die Eingabetaste. Ordner und Dateien mit erkannter Archivendung werden im aktuellen Bereich geöffnet. Andere Dateien werden in der vom System zugeordneten App geöffnet.
 
