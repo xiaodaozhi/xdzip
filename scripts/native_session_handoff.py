@@ -128,6 +128,9 @@ def seal(system):
         raise ValueError('Invalid native package identity')
     if digest(HANDOFF / ARCHIVE) != receipt['archive_sha256']:
         raise ValueError('Native-session input checksum differs')
+    receipt['producer'] = built['producer'] = release_handoff.validate_producer(release_handoff.producer())
+    built['input_sha256'] = receipt['archive_sha256']
+    release_handoff.write_receipt(release_handoff.HANDOFF, built)
     receipt['package_sha256'] = built['archive_sha256']
     (HANDOFF / RECEIPT).write_text(json.dumps(receipt, indent=2) + '\n', encoding='utf-8')
 
@@ -178,6 +181,17 @@ def attest(system):
     if not re.fullmatch(r'[a-f0-9]{64}', receipt.get('package_sha256', '')):
         raise ValueError('Unsealed native-session input')
     report_path = BUILD / 'review/native-sessions.json'
+    check_report(system, report_path)
+    output = BUILD / 'session-verified'
+    output.mkdir()
+    (output / report_path.name).write_bytes(report_path.read_bytes())
+    result = {**release_handoff.identity(system), 'producer': release_handoff.validate_producer(receipt.get('producer')),
+              'package_sha256': receipt['package_sha256'],
+              'input_sha256': receipt['archive_sha256'], 'report_sha256': digest(report_path), 'status': 'passed'}
+    (output / RECEIPT).write_text(json.dumps(result, indent=2) + '\n', encoding='utf-8')
+
+
+def check_report(system, report_path):
     report = json.loads(report_path.read_bytes())
     spec = importlib.util.spec_from_file_location('native_sessions', ROOT / 'scripts/check-native-sessions.py')
     native = importlib.util.module_from_spec(spec)
@@ -207,11 +221,6 @@ def attest(system):
         extra += cocoa
     if any(run.get('exit_code') != 0 or run.get('timed_out') is not False for run in runs + extra):
         raise ValueError('Native-session group failed or timed out')
-    output = BUILD / 'session-verified'
-    output.mkdir()
-    result = {**release_handoff.identity(system), 'package_sha256': receipt['package_sha256'],
-              'input_sha256': receipt['archive_sha256'], 'report_sha256': digest(report_path), 'status': 'passed'}
-    (output / RECEIPT).write_text(json.dumps(result, indent=2) + '\n', encoding='utf-8')
 
 
 def gate():
@@ -219,11 +228,17 @@ def gate():
         verified = release_handoff.read_receipt(BUILD / 'downloaded' / ('release-verified-' + label), system)
         session = release_handoff.read_receipt(BUILD / 'downloaded' / ('release-session-verified-' + label), system)
         current = release_handoff.read_receipt(BUILD / 'downloaded' / ('release-build-identity-' + label), system)
+        producer = release_handoff.validate_producer(current.get('producer'))
+        report = BUILD / 'downloaded' / ('release-session-verified-' + label) / 'native-sessions.json'
         package = current.get('archive_sha256', '')
         if (not re.fullmatch(r'[a-f0-9]{64}', package) or verified.get('archive_sha256') != package
                 or session.get('package_sha256') != package or session.get('status') != 'passed'
-                or not re.fullmatch(r'[a-f0-9]{64}', session.get('report_sha256', ''))):
+                or verified.get('producer') != producer or session.get('producer') != producer
+                or not re.fullmatch(r'[a-f0-9]{64}', current.get('input_sha256', ''))
+                or session.get('input_sha256') != current['input_sha256']
+                or digest(report) != session.get('report_sha256')):
             raise ValueError('Native sessions and verified packages differ for ' + system)
+        check_report(system, report)
     print('Verified native-session and package identity for all four platforms')
 
 

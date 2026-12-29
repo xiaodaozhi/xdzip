@@ -69,8 +69,8 @@ class SingleRunReleaseWorkflowTests(unittest.TestCase):
         workflow = (Path(__file__).resolve().parents[1] / '.github/workflows/release.yml').read_text(encoding='utf-8')
         store = workflow.split('\n  store-msix:\n', 1)[1].split('\n  native-sessions:\n', 1)[0]
         publish = workflow.split('\n  publish:\n', 1)[1].split('\n  verify-public:\n', 1)[0]
-        self.assertIn('needs: [resolve, native, verify]', store)
-        self.assertIn('name: release-built-Windows', store)
+        self.assertIn('needs: [resolve, native, native-arm, native-intel, native-linux, verify, verify-arm, verify-intel, verify-linux]', store)
+        self.assertIn("${{ needs.native.outputs.package_id || '0' }}", store)
         self.assertIn('python scripts/package-store-release-handoff.py', store)
         self.assertIn('build/review/xdzip-windows-x64.msix', store)
         self.assertNotIn('windows-store-msix-', publish)
@@ -109,12 +109,29 @@ class SingleRunReleaseWorkflowTests(unittest.TestCase):
         self.assertNotIn('prepare-source-delivery.py', workflow)
         self.assertNotIn('corresponding-source.tar.gz', workflow)
         self.assertNotIn('release-source', workflow)
-        self.assertIn('needs: [resolve, verify, native-sessions, contracts]', workflow)
+        self.assertIn('needs: [resolve, native, native-arm, native-intel, native-linux, verify, verify-arm, verify-intel, verify-linux, native-sessions, native-sessions-arm, native-sessions-intel, native-sessions-linux, contracts]', workflow)
         self.assertGreaterEqual(workflow.count('--notes-file "release-policy/release-notes/'), 2)
         self.assertIn('path: release-policy', workflow)
 
 
 class NativeHandoffTests(unittest.TestCase):
+    def test_schema_binds_frozen_checkout_and_inputs(self):
+        env = dict(GITHUB_ACTIONS='true', GITHUB_REPOSITORY='owner/repo', GITHUB_RUN_ID='123')
+        with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, env), \
+                patch.object(handoff.subprocess, 'check_output', side_effect=lambda cmd, **kw:
+                             'a' * 40 if cmd[1] == 'rev-parse' else ''):
+            directory = Path(temp)
+            actual = handoff.identity('linux')
+            self.assertEqual(actual['schema_version'], 2)
+            self.assertEqual(actual['version'], json.loads((handoff.ROOT / 'VERSION.json').read_bytes()))
+            for key in ('version', 'revision', 'run_id', 'repository', 'rust_channel', 'license_pins_sha256',
+                        'platform', 'architecture', 'schema_version'):
+                with self.subTest(key=key):
+                    handoff.write_receipt(directory, {**actual, key: 'wrong'})
+                    with self.assertRaises(ValueError):
+                        handoff.read_receipt(directory, 'linux')
+
+
     def test_handoff_carries_the_runtime_license_texts_separately_from_notices(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary).resolve()

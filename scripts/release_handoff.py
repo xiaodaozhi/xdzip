@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tarfile
 
+from desktop_environment import QT_VERSION, locked_rust_version
 from release_protocol import sha256
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -37,9 +38,32 @@ def identity(system):
         or subprocess.check_output(['git', 'status', '--porcelain'], cwd=ROOT, text=True).strip()
     ):
         raise ValueError('Release handoffs require a clean Actions checkout and run identity')
-    return {'schema_version': 1, 'repository': os.environ['GITHUB_REPOSITORY'],
+    return {'schema_version': 2, 'version': json.loads((ROOT / 'VERSION.json').read_bytes()),
+            'rust_channel': locked_rust_version(),
+            'license_pins_sha256': sha256(ROOT / 'scripts/qt-license-sources.json'),
+            'repository': os.environ['GITHUB_REPOSITORY'],
             'run_id': os.environ['GITHUB_RUN_ID'], 'revision': revision, 'platform': system,
             'architecture': ARCHITECTURES[system]}
+
+
+def producer():
+    build = json.loads((BUILD / 'desktop/desktop-build.json').read_bytes())
+    sdk = build['qt_sdk']
+    if build['status'] != 'passed' or sdk['version'] != QT_VERSION:
+        raise ValueError('Missing successful pinned desktop toolchain receipt')
+    return {'attempt': int(os.environ['GITHUB_RUN_ATTEMPT']), 'qt': sdk['version'],
+            'qmake_sha256': sdk['qmake_sha256'], 'cmake_cache_sha256': build['cmake_cache_sha256'],
+            'desktop_build_sha256': sha256(BUILD / 'desktop/desktop-build.json')}
+
+
+def validate_producer(value):
+    if (not isinstance(value, dict) or type(value.get('attempt')) is not int
+            or not 1 <= value['attempt'] <= int(os.environ['GITHUB_RUN_ATTEMPT'])
+            or value.get('qt') != QT_VERSION
+            or any(not re.fullmatch(r'[a-f0-9]{64}', value.get(key, ''))
+                   for key in ('qmake_sha256', 'cmake_cache_sha256', 'desktop_build_sha256'))):
+        raise ValueError('Invalid release build attempt or toolchain')
+    return value
 
 
 def write_receipt(directory, receipt):
@@ -131,12 +155,14 @@ def inventory(directory):
 
 def stage(system):
     handoff = read_receipt(HANDOFF, system)
+    provenance = validate_producer(handoff.get('producer'))
     output = BUILD / 'release-assets'
     output.mkdir()
     subprocess.run([sys.executable, 'scripts/prepare-release.py',
                     '--packages', str(package_directory(system)), '--output', str(output), '--platform', system],
                    cwd=ROOT, check=True)
-    write_receipt(output, {**identity(system), 'archive_sha256': handoff['archive_sha256'],
+    write_receipt(output, {**identity(system), 'producer': provenance,
+                           'archive_sha256': handoff['archive_sha256'],
                            'verified': inventory(output)})
 
 

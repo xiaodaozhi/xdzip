@@ -1,11 +1,19 @@
 #!/usr/bin/env python3
 """Attribute trusted runtime files using SDK SPDX evidence, without compliance claims."""
 import argparse
+from email.utils import parsedate_to_datetime
+import errno
 import hashlib
+import http.client
 import json
+import os
 from pathlib import Path, PurePosixPath
 import re
 import shutil
+import socket
+import tempfile
+import time
+import urllib.error
 import urllib.request
 from deployment_audit import digest, native, within
 
@@ -74,10 +82,60 @@ def load_qt(sdk):
     return packages, dependencies, file_index, documents, extracted
 
 
-def license_materials(output, cache):
+def retry_delay(value, attempt):
+    delay = 2 ** (attempt - 1)
+    if value:
+        try:
+            seconds = int(value) if value.isdecimal() else parsedate_to_datetime(value).timestamp() - time.time()
+            delay = max(delay, seconds)
+        except (ValueError, TypeError, OverflowError, OSError):
+            pass
+    return delay
+
+
+def download_license(record):
+    deadline = time.monotonic() + 90
+    for attempt in range(1, 5):
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            break
+        retry_after = None
+        try:
+            with urllib.request.urlopen(record['url'], timeout=min(20, remaining)) as response:
+                if response.geturl() != record['url']:
+                    raise ValueError(f"Unexpected license redirect for {record['id']}")
+                data = response.read()
+                if time.monotonic() >= deadline:
+                    break
+                return data
+        except urllib.error.HTTPError as error:
+            status = f'HTTP {error.code}'
+            transient = error.code in (408, 429, 500, 502, 503, 504)
+            retry_after = (error.headers or {}).get('Retry-After')
+            error.close()
+        except (OSError, http.client.IncompleteRead) as error:
+            cause = error.reason if isinstance(error, urllib.error.URLError) else error
+            status = type(cause).__name__
+            transient = (isinstance(cause, (TimeoutError, ConnectionError, http.client.IncompleteRead))
+                         or getattr(cause, 'errno', None) in (socket.EAI_AGAIN, errno.ENETUNREACH, errno.EHOSTUNREACH))
+        message = f"Qt license {record['id']} attempt {attempt}/4 {status}"
+        print(message, flush=True)
+        delay = retry_delay(retry_after, attempt)
+        if not transient or attempt == 4 or delay >= deadline - time.monotonic():
+            raise ValueError(message)
+        time.sleep(delay)
+    raise ValueError(f"Qt license {record['id']} attempt {attempt} deadline exceeded")
+
+
+def license_materials(output, cache, *, offline=False):
+    offline = offline or os.environ.get('XDZIP_LICENSE_OFFLINE') == '1'
     config = json.loads((ROOT / 'scripts/qt-license-sources.json').read_text())
     materials = {}
-    target = output / 'license-texts'; target.mkdir(parents=True, exist_ok=True)
+    if output is not None:
+        target = output / 'license-texts'
+        target.mkdir(parents=True, exist_ok=True)
+    if cache.is_symlink() or not config['licenses']:
+        raise ValueError('Invalid Qt license cache or empty manifest')
     cache.mkdir(parents=True, exist_ok=True)
     for record in config['licenses']:
         # Only reviewed configuration URLs may be fetched, never SPDX-provided URLs.
@@ -85,14 +143,29 @@ def license_materials(output, cache):
         spdx_source = re.fullmatch(r'https://raw\.githubusercontent\.com/spdx/license-list-data/[0-9a-f]{40}/text/[A-Za-z0-9.+-]+\.txt', record['url'])
         if not (qt_source or spdx_source) or '..' in record['url']:
             raise ValueError('Unpinned license source')
-        path = cache / (record['id'] + '.txt')
-        if not path.exists():
-            data = urllib.request.urlopen(record['url'], timeout=30).read()
-        else:
-            data = path.read_bytes()
+        key = record['id']
+        if not re.fullmatch(r'[A-Za-z0-9.+_-]+', key) or key in materials:
+            raise ValueError('Invalid or duplicate license ID')
+        path = cache / (key + '.txt')
+        if path.is_symlink() or (path.exists() and not path.is_file()):
+            raise ValueError(f'Invalid Qt license cache entry {key}')
+        cold = not path.exists()
+        if cold and offline:
+            raise ValueError(f'Missing Qt license {key} in preflight cache')
+        data = download_license(record) if cold else path.read_bytes()
         if hashlib.sha256(data).hexdigest() != record['sha256']:
-            raise ValueError('Qt license text hash mismatch')
-        path.write_bytes(data); shutil.copyfile(path, target / path.name)
+            raise ValueError(f'Qt license text hash mismatch for {key}')
+        if cold:
+            stream = tempfile.NamedTemporaryFile(dir=cache, delete=False)
+            temporary = Path(stream.name)
+            try:
+                with stream:
+                    stream.write(data)
+                temporary.replace(path)
+            finally:
+                temporary.unlink(missing_ok=True)
+        if output is not None:
+            (target / path.name).write_bytes(data)
         materials[record['id']] = dict(record, file='license-texts/' + path.name)
     return materials
 
