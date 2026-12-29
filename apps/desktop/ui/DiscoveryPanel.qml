@@ -387,9 +387,12 @@ ColumnLayout {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 Layout.minimumHeight: 0
-                color: root.wallpaperGlass ? Theme.wallpaperArchiveListTint : Theme.surface
+                color: !root.wallpaperGlass ? Theme.surface
+                    : root.inventory ? Theme.wallpaperArchiveListTint : Theme.wallpaperDiscoverySearchTint
                 clip: true
                 radius: Theme.controlRadius
+                topLeftRadius: root.inventory ? radius : 0
+                topRightRadius: root.inventory ? radius : 0
                 ColumnLayout {
                     anchors.fill: parent
                     anchors.margins: root.gap
@@ -521,7 +524,7 @@ ColumnLayout {
                 return "transparent";
             }
             Rectangle {
-                visible: root.wallpaperGlass && row.current
+                visible: root.inventory && root.wallpaperGlass && row.current
                 anchors.top: parent.top
                 anchors.bottom: parent.bottom
                 anchors.margins: Theme.mainDiscoveryRowInset

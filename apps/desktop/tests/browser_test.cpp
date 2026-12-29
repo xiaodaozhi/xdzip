@@ -14746,7 +14746,9 @@ QtObject {
             QCOMPARE(glass->mapToScene(QPointF()), surface->mapToScene(QPointF()));
             QCOMPARE(glass->property("backdropOffset").toPointF(),
                      surface->mapToItem(projection, QPointF()));
-            QCOMPARE(color(body).rgba(), wallpaperListTint(dark));
+            const int tintLevel = dark ? 0 : 255;
+            QCOMPARE(color(body).rgba(),
+                     qRgba(tintLevel, tintLevel, tintLevel, qRound((dark ? 0.46 : 0.64) * 255)));
             QVERIFY(color(queryCard).alpha() < 255 && color(resultHeader).alpha() < 255);
             const auto frame = test_fonts::capture(window);
             for (const auto point : {leftPixel, bodyPixel, rightPixel}) {
@@ -14774,7 +14776,14 @@ QtObject {
             QQuickItem *result = nullptr;
             QTRY_VERIFY((result = findVisual(panel, "discoveryResultRowBackground")) &&
                         result->isVisible());
-            QCOMPARE(color(result), QColor(dark ? "#3C4863" : "#C3D3FF"));
+            const auto selectedFill = QColor(dark ? "#3C4863" : "#C3D3FF");
+            QCOMPARE(color(result), selectedFill);
+            const auto leftEdge = result->mapToScene(QPointF(1, result->height() / 2));
+            const auto dpr = window->devicePixelRatio();
+            const QPoint point(qRound(leftEdge.x() * dpr), qRound(leftEdge.y() * dpr));
+            const auto frame = test_fonts::capture(window);
+            QVERIFY(frame.valid(point));
+            QCOMPARE(frame.pixelColor(point), selectedFill);
             if (!audit.isEmpty())
                 QVERIFY(visual_audit::save(window, audit, "wallpaper-search-results-" + scheme));
         }
@@ -14795,6 +14804,7 @@ QtObject {
         QCOMPARE(format->height(), save->height());
         if (checkWallpaper) {
             QCOMPARE(glass->size(), surface->size());
+            QCOMPARE(color(body).rgba(), wallpaperListTint(dark));
             QVERIFY(prefs->removeWallpaper());
             QTRY_VERIFY(!glass->isVisible() && !resultHeader->isVisible());
             QCOMPARE(color(body).alpha(), 255);
