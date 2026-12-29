@@ -126,7 +126,8 @@ Item {
                 compare(select.font.pixelSize, Math.round(13 * data.scale));
                 const list = findChild(checksum, "hashRows");
                 tryVerify(() => list.count === 2 && list.itemAtIndex(0) && list.itemAtIndex(1));
-                const screenHeight = checksum.screen.availableGeometry.height;
+                const screenHeight = checksum.Screen.desktopAvailableHeight;
+                verify(screenHeight > 0, "Missing screen height: " + screenHeight);
                 const heightLimit = Math.min(Ui.Theme.operationChecksumClientHeight,
                     screenHeight - Ui.Theme.confirmationScreenMargin);
                 const dimensions = "list=" + list.height + " content=" + list.contentHeight +
@@ -140,9 +141,10 @@ Item {
                     list.positionViewAtEnd();
                     tryVerify(() => list.atYEnd && list.itemAtIndex(1));
                     const last = list.itemAtIndex(1);
-                    verify(last.y + last.height - list.contentY <= list.height + 1, dimensions);
                     const lastCopy = findChild(last, "hashCopy1");
                     verify(lastCopy && !lastCopy.enabled, dimensions);
+                    const lastPoint = lastCopy.mapToItem(list, 0, 0);
+                    verify(lastPoint.y >= -1 && lastPoint.y + lastCopy.height <= list.height + 1, dimensions);
                     list.positionViewAtBeginning();
                     tryVerify(() => list.atYBeginning && list.itemAtIndex(0));
                 } else {
