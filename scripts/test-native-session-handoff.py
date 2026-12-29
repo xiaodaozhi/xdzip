@@ -27,7 +27,7 @@ class SessionHandoffTests(unittest.TestCase):
         self.producer = dict(attempt=1, qt='6.8.2', qmake_sha256='d' * 64,
                              cmake_cache_sha256='e' * 64, desktop_build_sha256='f' * 64)
         self.enterContext(patch.dict(os.environ, GITHUB_RUN_ATTEMPT='2'))
-        self.identity = lambda system: {'schema_version': 2, 'revision': 'a' * 40, 'run_id': '1',
+        self.identity = lambda system: {'schema_version': 3, 'revision': 'a' * 40, 'run_id': '1',
                                         'repository': 'owner/repo', 'platform': system,
                                         'architecture': release_handoff.ARCHITECTURES[system]}
         for name, value in [('ROOT', self.root), ('BUILD', self.build), ('HANDOFF', self.input)]:
@@ -74,6 +74,7 @@ class SessionHandoffTests(unittest.TestCase):
         self.assertEqual(current['input_sha256'], handoff.digest(self.input / handoff.ARCHIVE))
         shutil.rmtree(self.build / 'desktop')
         shutil.rmtree(self.qt)
+        os.environ['XDZIP_HANDOFF_SHA256'] = handoff.digest(self.input/'receipt.json')
         handoff.unpack('windows')
         self.assertEqual((self.qt / 'plugins/platforms/qwindows.dll').read_bytes(), b'plugin')
         self.assertEqual((self.build / 'desktop/apps/desktop/xdzip.exe').read_bytes(), b'xdzip.exe')
@@ -111,6 +112,7 @@ class SessionHandoffTests(unittest.TestCase):
         (self.input / 'receipt.json').write_text(json.dumps({**self.identity('windows'), 'producer': self.producer,
                                                              'package_sha256': 'b' * 64,
                                                              'archive_sha256': 'a' * 64}))
+        os.environ['XDZIP_HANDOFF_SHA256'] = handoff.digest(self.input/'receipt.json')
         review = self.build / 'review'
         review.mkdir()
         def run(cases): return {'cases': cases, 'exit_code': 0, 'timed_out': False}
@@ -147,6 +149,7 @@ class SessionHandoffTests(unittest.TestCase):
         (self.input / 'receipt.json').write_text(json.dumps({**self.identity('macos-intel'), 'producer': self.producer,
                                                              'package_sha256': 'b' * 64,
                                                              'archive_sha256': 'a' * 64}))
+        os.environ['XDZIP_HANDOFF_SHA256'] = handoff.digest(self.input/'receipt.json')
         review = self.build / 'review'
         review.mkdir()
         def run(cases): return {'cases': cases, 'exit_code': 0, 'timed_out': False}

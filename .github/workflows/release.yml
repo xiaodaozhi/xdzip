@@ -237,6 +237,8 @@ jobs:
     timeout-minutes: ${{ matrix.os == 'macos-15-intel' && 180 || 90 }}
     outputs: &build-outputs
       package_id: ${{ steps.package.outputs.artifact-id }}
+      package_receipt: ${{ steps.build.outputs.package_receipt }}
+      session_receipt: ${{ steps.build.outputs.session_receipt }}
       session_id: ${{ steps.session.outputs.artifact-id }}
       receipt_id: ${{ steps.identity.outputs.artifact-id }}
     steps: &native-steps
@@ -281,7 +283,7 @@ jobs:
       - name: Prepare locked Snap inputs before compiling
         if: runner.os == 'Linux' && needs.resolve.outputs.snap_stable == 'true'
         run: bash scripts/ci-release-snap.sh prepare
-      - name: Build and package the native desktop and CLI candidate once
+      - name: Build and test desktop and CLI, package desktop and stage CLI
         id: build
         shell: pwsh
         env:
@@ -612,6 +614,7 @@ jobs:
         id: store
         shell: pwsh
         env:
+          XDZIP_HANDOFF_SHA256: ${{ needs.native.outputs.package_receipt }}
           XDZIP_STORE_MSIX_NAME: ${{ vars.XDZIP_STORE_MSIX_NAME }}
           XDZIP_STORE_MSIX_PUBLISHER: ${{ vars.XDZIP_STORE_MSIX_PUBLISHER }}
           XDZIP_STORE_MSIX_PUBLISHER_DISPLAY_NAME: ${{ vars.XDZIP_STORE_MSIX_PUBLISHER_DISPLAY_NAME }}
@@ -648,6 +651,7 @@ jobs:
     timeout-minutes: 35
     env:
       XDZIP_HANDOFF_ID: ${{ needs.native.outputs.session_id }}
+      XDZIP_HANDOFF_SHA256: ${{ needs.native.outputs.session_receipt }}
       XDZIP_MACOS_INTEL_CI: ${{ matrix.os == 'macos-15-intel' && '1' || '' }}
     outputs:
       receipt_id: ${{ steps.verified.outputs.artifact-id }}
@@ -696,6 +700,7 @@ jobs:
     timeout-minutes: 35
     env:
       XDZIP_HANDOFF_ID: ${{ needs.native-arm.outputs.session_id }}
+      XDZIP_HANDOFF_SHA256: ${{ needs.native-arm.outputs.session_receipt }}
       XDZIP_MACOS_INTEL_CI: ${{ matrix.os == 'macos-15-intel' && '1' || '' }}
     outputs:
       receipt_id: ${{ steps.verified.outputs.artifact-id }}
@@ -713,6 +718,7 @@ jobs:
     timeout-minutes: 35
     env:
       XDZIP_HANDOFF_ID: ${{ needs.native-intel.outputs.session_id }}
+      XDZIP_HANDOFF_SHA256: ${{ needs.native-intel.outputs.session_receipt }}
       XDZIP_MACOS_INTEL_CI: ${{ matrix.os == 'macos-15-intel' && '1' || '' }}
     outputs:
       receipt_id: ${{ steps.verified.outputs.artifact-id }}
@@ -730,6 +736,7 @@ jobs:
     timeout-minutes: 35
     env:
       XDZIP_HANDOFF_ID: ${{ needs.native-linux.outputs.session_id }}
+      XDZIP_HANDOFF_SHA256: ${{ needs.native-linux.outputs.session_receipt }}
       XDZIP_MACOS_INTEL_CI: ${{ matrix.os == 'macos-15-intel' && '1' || '' }}
     outputs:
       receipt_id: ${{ steps.verified.outputs.artifact-id }}
@@ -746,6 +753,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     env:
       XDZIP_HANDOFF_ID: ${{ needs.native.outputs.package_id }}
+      XDZIP_HANDOFF_SHA256: ${{ needs.native.outputs.package_receipt }}
       XDZIP_MACOS_INTEL_CI: ${{ matrix.os == 'macos-15-intel' && '1' || '' }}
     # Linux permits a real GitHub anonymous quota reset.
     timeout-minutes: ${{ matrix.os == 'ubuntu-24.04' && 100 || 35 }}
@@ -767,6 +775,8 @@ jobs:
         if: inputs.candidate && inputs.retry_probe && runner.os == 'Windows' && github.run_attempt == 1
         shell: pwsh
         run: throw 'Candidate verification retry probe'
+      - name: Package the tested CLI from the sealed build
+        run: python scripts/release_handoff.py finish-cli
       - name: Install pinned packaging verification dependencies
         shell: pwsh
         run: |
@@ -810,6 +820,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     env:
       XDZIP_HANDOFF_ID: ${{ needs.native-arm.outputs.package_id }}
+      XDZIP_HANDOFF_SHA256: ${{ needs.native-arm.outputs.package_receipt }}
       XDZIP_MACOS_INTEL_CI: ${{ matrix.os == 'macos-15-intel' && '1' || '' }}
     # Linux permits a real GitHub anonymous quota reset.
     timeout-minutes: ${{ matrix.os == 'ubuntu-24.04' && 100 || 35 }}
@@ -828,6 +839,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     env:
       XDZIP_HANDOFF_ID: ${{ needs.native-intel.outputs.package_id }}
+      XDZIP_HANDOFF_SHA256: ${{ needs.native-intel.outputs.package_receipt }}
       XDZIP_MACOS_INTEL_CI: ${{ matrix.os == 'macos-15-intel' && '1' || '' }}
     # Linux permits a real GitHub anonymous quota reset.
     timeout-minutes: ${{ matrix.os == 'ubuntu-24.04' && 100 || 35 }}
@@ -846,6 +858,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     env:
       XDZIP_HANDOFF_ID: ${{ needs.native-linux.outputs.package_id }}
+      XDZIP_HANDOFF_SHA256: ${{ needs.native-linux.outputs.package_receipt }}
       XDZIP_MACOS_INTEL_CI: ${{ matrix.os == 'macos-15-intel' && '1' || '' }}
     # Linux permits a real GitHub anonymous quota reset.
     timeout-minutes: ${{ matrix.os == 'ubuntu-24.04' && 100 || 35 }}
@@ -870,6 +883,7 @@ jobs:
           python3 scripts/test-release-protocol.py
           python3 scripts/test-license-preflight.py
           python3 scripts/test-native-session-handoff.py
+          python3 scripts/test-release-cli-retry.py
           python3 scripts/install_rust.py
           python3 scripts/prepare-native-codecs.py
           cmake -S . -B build/release-contract-worker -G Ninja -DCMAKE_BUILD_TYPE=Release -DXDZIP_BUILD_QT_PROBE=OFF

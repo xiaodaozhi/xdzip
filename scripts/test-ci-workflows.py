@@ -284,6 +284,14 @@ class WorkflowTests(unittest.TestCase):
                     self.assertIn("needs.native" + suffix + ".result == 'success'", job['if'])
                     field = 'session_id' if stage == 'native-sessions' else 'package_id'
                     self.assertIn('needs.native' + suffix + '.outputs.' + field, job['env']['XDZIP_HANDOFF_ID'])
+                    self.assertIn('needs.native' + suffix + '.outputs.' + field.replace('_id', '_receipt'),
+                                  job['env']['XDZIP_HANDOFF_SHA256'])
+                    if stage == 'verify':
+                        commands = [step.get('run', '') for step in job['steps']]
+                        self.assertLess(commands.index('python scripts/release_handoff.py unpack'),
+                                        commands.index('python scripts/release_handoff.py finish-cli'))
+                        self.assertLess(commands.index('python scripts/release_handoff.py finish-cli'),
+                                        commands.index('./scripts/ci-release.ps1 -Stage Verify'))
                     self.assertTrue(any('env.XDZIP_HANDOFF_ID' in step.get('with', {}).get('artifact-ids', '')
                                         for step in job['steps']))
         self.assertIn('scripts/ci-release.ps1 -Stage Build', '\n'.join(step.get('run', '') for step in native['steps']))

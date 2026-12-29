@@ -115,6 +115,12 @@ class SingleRunReleaseWorkflowTests(unittest.TestCase):
 
 
 class NativeHandoffTests(unittest.TestCase):
+    def staged_cli(self, build):
+        inputs = build/'release-cli'
+        (inputs/'payload/bin').mkdir(parents=True)
+        (inputs/'payload/bin/xdzip').write_bytes(b'owned fixture')
+        (inputs/'verification.json').write_text('{}')
+
     def test_schema_binds_frozen_checkout_and_inputs(self):
         env = dict(GITHUB_ACTIONS='true', GITHUB_REPOSITORY='owner/repo', GITHUB_RUN_ID='123')
         with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, env), \
@@ -122,7 +128,7 @@ class NativeHandoffTests(unittest.TestCase):
                              'a' * 40 if cmd[1] == 'rev-parse' else ''):
             directory = Path(temp)
             actual = handoff.identity('linux')
-            self.assertEqual(actual['schema_version'], 2)
+            self.assertEqual(actual['schema_version'], 3)
             self.assertEqual(actual['version'], json.loads((handoff.ROOT / 'VERSION.json').read_bytes()))
             for key in ('version', 'revision', 'run_id', 'repository', 'rust_channel', 'license_pins_sha256',
                         'platform', 'architecture', 'schema_version'):
@@ -143,7 +149,7 @@ class NativeHandoffTests(unittest.TestCase):
                               review/'sbom-schemas'):
                 directory.mkdir(parents=True)
             (packages/'package.json').write_text('{}', encoding='utf-8')
-            (packages/'cli-package.json').write_text('{}', encoding='utf-8')
+            self.staged_cli(build)
             text = packages/'runtime-notices/license-texts/owned.txt'
             text.write_bytes(b'owned runtime license')
             with patch.dict(os.environ, RUNNER_ARCH='ARM64'), patch.multiple(
@@ -162,7 +168,7 @@ class NativeHandoffTests(unittest.TestCase):
             for directory in (packages/'notices', packages/'runtime-notices', review/'sbom-schemas'):
                 directory.mkdir(parents=True)
             (packages/'package.json').write_text('{}')
-            (packages/'cli-package.json').write_text('{}')
+            self.staged_cli(build)
             with patch.multiple(handoff, ROOT=root, BUILD=build, REVIEW=review, HANDOFF=work), \
                     patch.object(handoff, 'identity', return_value={}):
                 with patch.dict(os.environ, RUNNER_ARCH='ARM64'):
@@ -193,7 +199,10 @@ class NativeHandoffTests(unittest.TestCase):
             self.assertFalse(fixture.exists())
 
     def test_retry_can_restore_the_same_bytes_and_rejects_the_wrong_run_or_modified_archive(self):
-        identity = {'schema_version': 1, 'repository': 'owner/repo', 'run_id': '5',
+        self.enterContext(patch.dict(os.environ, GITHUB_RUN_ATTEMPT='2'))
+        identity = {'schema_version': 3, 'repository': 'owner/repo', 'run_id': '5',
+                    'producer': dict(attempt=1, qt='6.8.2', qmake_sha256='d'*64,
+                                     cmake_cache_sha256='e'*64, desktop_build_sha256='f'*64),
                     'revision': 'a' * 40, 'platform': 'linux'}
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary).resolve()
@@ -207,6 +216,7 @@ class NativeHandoffTests(unittest.TestCase):
                 member.mode = 0o755
                 writer.addfile(member, io.BytesIO(b'owned candidate'))
             handoff.write_receipt(work, {**identity, 'archive_sha256': handoff.sha256(archive)})
+            os.environ['XDZIP_HANDOFF_SHA256'] = handoff.sha256(work/'receipt.json')
             with patch.dict(os.environ, RUNNER_ARCH='X64'), patch.multiple(
                     handoff, ROOT=root, BUILD=build, HANDOFF=work), patch.object(
                     handoff, 'identity', return_value={**identity, 'run_id': '6'}):
@@ -229,6 +239,9 @@ class NativeHandoffTests(unittest.TestCase):
                     link.linkname = 'owned-target'
                     writer.addfile(link)
                 handoff.write_receipt(work, {**identity, 'archive_sha256': handoff.sha256(archive)})
+                with self.assertRaisesRegex(ValueError, 'receipt digest'):
+                    handoff.unpack('linux')
+                os.environ['XDZIP_HANDOFF_SHA256'] = handoff.sha256(work/'receipt.json')
                 with self.assertRaisesRegex(ValueError, 'Invalid or occupied'):
                     handoff.unpack('linux')
 
@@ -690,11 +703,10 @@ if stage == 'scripts/prepare-rar-rust-fixtures.py':
     (output/'sources.json').write_text(json.dumps(dict(status='prepared', environment=environment)))
 elif stage == 'test' and os.environ['XDZIP_RELEASE_TEST_CASE'] == 'test-failure':
     raise SystemExit(23)
-elif stage == 'cli-package':
+elif stage == 'cli-stage-package':
     output = root/args[args.index('--output')+1]
     output.mkdir(parents=True)
-    (output/'owned-cli.tar.gz').write_bytes(b'owned CLI fixture')
-    (output/'cli-package.json').write_text(json.dumps(dict(file='owned-cli.tar.gz')))
+    (output/'verification.json').write_bytes(b'owned CLI fixture')
 ''', encoding='utf-8')
 
         def literal(value):
@@ -734,7 +746,7 @@ if ($failed) { exit 1 }
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual([call['stage'] for call in calls], [
             'build', 'scripts/native_session_handoff.py', 'scripts/prepare-rar-rust-fixtures.py', 'test', 'package',
-            'cli-package', 'scripts/release_handoff.py', 'scripts/native_session_handoff.py'])
+            'cli-stage-package', 'scripts/release_handoff.py', 'scripts/native_session_handoff.py'])
         test = calls[3]
         sources = json.loads((directory/'build/release-rar-fixtures/sources.json').read_text())
         for name, value in sources['environment'].items():
@@ -743,8 +755,8 @@ if ($failed) { exit 1 }
         self.assertNotIn('--skip-rust', test['args'])
         self.assertIn('--release-distribution', test['args'])
         self.assertEqual(calls[4]['environment'], calls[-1]['environment'])
-        self.assertEqual(calls[5]['args'][1:4], ['package', '--build-dir', 'build/desktop/cli'])
-        self.assertEqual((directory/'build/release-package/owned-cli.tar.gz').read_bytes(), b'owned CLI fixture')
+        self.assertEqual(calls[5]['args'][1:4], ['stage-package', '--build-dir', 'build/desktop/cli'])
+        self.assertEqual((directory/'build/release-cli/verification.json').read_bytes(), b'owned CLI fixture')
 
     def test_fixture_preparation_failure_prevents_tests_and_packages(self):
         result, calls, _ = self.run_release('prepare-failure')

@@ -142,6 +142,8 @@ def unpack(system):
     receipt = json.loads((HANDOFF / RECEIPT).read_bytes())
     if any(receipt.get(key) != value for key, value in release_handoff.identity(system).items()):
         raise ValueError('Native-session input belongs to a different run, commit or platform')
+    if os.environ.get('GITHUB_WORKFLOW') != 'Release native session checks':
+        release_handoff.check_seal(HANDOFF, receipt)
     qt = (Path(os.environ['RUNNER_TEMP']) / 'Qt/6.8.2' / QT_FOLDER[system]).resolve()
     if not re.fullmatch(r'[a-f0-9]{64}', receipt.get('package_sha256', '')):
         raise ValueError('Unsealed native-session input')
@@ -180,6 +182,7 @@ def attest(system):
         raise ValueError('Native-session input belongs to a different run')
     if not re.fullmatch(r'[a-f0-9]{64}', receipt.get('package_sha256', '')):
         raise ValueError('Unsealed native-session input')
+    release_handoff.check_seal(HANDOFF, receipt)
     report_path = BUILD / 'review/native-sessions.json'
     check_report(system, report_path)
     output = BUILD / 'session-verified'
@@ -257,6 +260,9 @@ def main():
         pack(args.qt_prefix, system)
     elif args.operation == 'seal':
         seal(system)
+        with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as output:
+            print('package_receipt=' + digest(release_handoff.HANDOFF / RECEIPT), file=output)
+            print('session_receipt=' + digest(HANDOFF / RECEIPT), file=output)
     elif args.operation == 'unpack':
         unpack(system)
     else:
