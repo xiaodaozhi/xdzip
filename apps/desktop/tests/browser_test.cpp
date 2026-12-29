@@ -20574,7 +20574,11 @@ QtObject {
             QTRY_VERIFY(controller->ready() && !controller->busy());
             QCOMPARE(controller->filenameEncoding(), QStringLiteral("CP437"));
             QCOMPARE(controller->m_model.rowAt(0)->cells[0], QStringLiteral("╓╨╬─ab.txt"));
-            QVERIFY(cp437->property("checked").toBool());
+            encoding = window->findChild<QObject *>("toolbarFilenameEncodingMenu");
+            QVERIFY(encoding);
+            cp437 = nullptr;
+            QVERIFY(QMetaObject::invokeMethod(encoding, "itemAt", Q_RETURN_ARG(QQuickItem *, cp437), Q_ARG(int, 8)));
+            QVERIFY(cp437 && cp437->property("checked").toBool());
             QQuickItem *automatic = nullptr;
             QVERIFY(QMetaObject::invokeMethod(
                 encoding, "itemAt", Q_RETURN_ARG(QQuickItem *, automatic), Q_ARG(int, 0)));
@@ -20583,7 +20587,11 @@ QtObject {
             QTRY_VERIFY(controller->ready() && !controller->busy());
             QVERIFY(controller->filenameEncoding().isEmpty());
             QCOMPARE(controller->m_model.rowAt(0)->cells[0], QStringLiteral("中文ab.txt"));
-            QVERIFY(automatic->property("checked").toBool());
+            encoding = window->findChild<QObject *>("toolbarFilenameEncodingMenu");
+            QVERIFY(encoding);
+            automatic = nullptr;
+            QVERIFY(QMetaObject::invokeMethod(encoding, "itemAt", Q_RETURN_ARG(QQuickItem *, automatic), Q_ARG(int, 0)));
+            QVERIFY(automatic && automatic->property("checked").toBool());
         }
         QTRY_VERIFY(controller->requestClose());
     }
@@ -23913,7 +23921,7 @@ QtObject {
             moveTestPointer(host, center);
             QTest::mouseClick(host, Qt::LeftButton, Qt::NoModifier, center);
         };
-        const auto activateComment = [window, action] {
+        const auto activateComment = [window, &action] {
             action->forceActiveFocus(Qt::TabFocusReason);
             QTRY_VERIFY(action->hasActiveFocus());
             QTest::keyClick(window, Qt::Key_Space);
@@ -23998,6 +24006,14 @@ QtObject {
         QVERIFY(QFile::copy(zip, cbz));
         controller->openPath(cbz);
         QTRY_VERIFY(controller->ready() && !controller->busy());
+        menu = window->findChild<QObject *>("archiveMoreMenu");
+        action = window->findChild<QQuickItem *>("toolbarArchiveComment");
+        more = findVisual(window->contentItem(), "archiveMore");
+        editorWindow = sessionDialog(window, "archiveCommentWindow");
+        QVERIFY(menu && action && more && editorWindow);
+        text = findVisual(editorWindow->contentItem(), "archiveCommentText");
+        save = findVisual(editorWindow->contentItem(), "archiveCommentSave");
+        QVERIFY(text && save);
         QVERIFY(QMetaObject::invokeMethod(menu, "open"));
         QTRY_VERIFY(menu->property("opened").toBool() && action->isVisible() &&
                     action->isEnabled());
