@@ -6,6 +6,7 @@
 #include "SingleInstance.h"
 #include "UiPreferences.h"
 #include "UiText.h"
+#include "session_dialog_test.h"
 #include "shell/MenuModel.h"
 #include "test_environment.h"
 #include "test_fonts.h"
@@ -880,7 +881,7 @@ class ShellTest : public QObject {
         QVERIFY(!engine.rootObjects().isEmpty());
         auto *browser = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
         auto *reader = browser->findChild<BrowserController *>();
-        auto *diagnostic = browser->findChild<QQuickWindow *>("openDiagnosticWindow");
+        auto *diagnostic = sessionDialog(browser, "openDiagnosticWindow");
         QVERIFY(reader && diagnostic);
         QFile fixture(QStringLiteral(XDZIP_SHELL_FIXTURES "/../zip/normal.zip"));
         QVERIFY(fixture.open(QIODevice::ReadOnly));
@@ -943,9 +944,9 @@ class ShellTest : public QObject {
         QVERIFY(!engine.rootObjects().isEmpty());
         auto *browser = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
         auto *reader = browser->findChild<BrowserController *>();
-        auto *dialog = browser->findChild<QQuickWindow *>("archiveAnalysisWindow");
-        auto *rename = browser->findChild<QQuickWindow *>("correctNameWindow");
-        auto *create = browser->findChild<QQuickWindow *>("createWindow");
+        auto *dialog = sessionDialog(browser, "archiveAnalysisWindow");
+        auto *rename = sessionDialog(browser, "correctNameWindow");
+        auto *create = sessionDialog(browser, "createWindow");
         QVERIFY(reader && dialog && rename && create);
         const auto capture = [&](QQuickWindow *panel, QString key) {
             const auto folder = qEnvironmentVariable("XDZIP_REVIEW_CAPTURE");
@@ -1113,7 +1114,7 @@ class ShellTest : public QObject {
         reader->openPath(archive);
         QTRY_VERIFY(reader->ready() && !reader->busy());
         reader->prepareExtraction(true);
-        auto *extract = browser->findChild<QQuickWindow *>("extractWindow");
+        auto *extract = sessionDialog(browser, "extractWindow");
         QTRY_VERIFY(extract && extract->isExposed() && extract->property("targetReady").toBool());
         auto *manageButton = extract->findChild<QQuickItem *>("extractManagePresets");
         QVERIFY(manageButton && QMetaObject::invokeMethod(manageButton, "click"));

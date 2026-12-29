@@ -25,6 +25,7 @@ ApplicationWindow {
     readonly property WallpaperView wallpaperBackdrop: AppSettings.hasWallpaper ? windowWallpaper : null
     readonly property bool windowsTitlebar: Qt.platform.os === "windows" || linuxTitlebar
     property bool integratedTitlebar: false
+    property alias settingsWindow: windowSettings
     property var desktopShell: null
     property var sessionManager: null
     property var sessionTabs: []
@@ -122,6 +123,15 @@ ApplicationWindow {
         fit: AppSettings.wallpaperFit
         baseColor: Theme.surface
         blurSigma: Theme.wallpaperBlurSigma
+    }
+    SettingsWindow {
+        id: windowSettings
+        owner: root
+        onChooseWallpaperRequested: {
+            const path = root.activePage.controller.chooseWallpaper(windowSettings);
+            if (path.length)
+                AppSettings.applyWallpaper(path);
+        }
     }
     SessionPage { id: initialPage; parent: root.sessionContent; windowHost: root; retainShellPage: true }
 }

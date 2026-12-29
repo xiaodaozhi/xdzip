@@ -381,7 +381,7 @@ Rectangle {
             }
             CommandTooltip {
                 objectName: "archiveTabTooltip-" + capsule.index
-                requested: hover.hovered && !pointer.pressed && !tabClose.hovered && !root.reordering && !tabContext.visible && !tabList.visible
+                requested: !!root && hover.hovered && !pointer.pressed && !tabClose.hovered && !root.reordering && !tabContext.visible && !tabList.visible
                 text: root.labelFor(capsule.modelData)
                 userData: capsule.title.length > 0
             }

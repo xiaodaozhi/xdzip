@@ -36,7 +36,56 @@ Item {
     property bool showNavigation: false
     property bool paneOnly: false
     property bool dualRequested: false
-    function compareLocations(pair) { compareWindow.compareLocations(pair.baseline, pair); }
+    readonly property ArchiveWorkspaceContent workspace: archiveWorkspace.item as ArchiveWorkspaceContent
+    readonly property Item filePane: workspace?.fileArea ?? null
+    readonly property TableView table: workspace?.archiveTable ?? null
+    readonly property GridView grid: workspace?.archiveGrid ?? null
+    readonly property TreeView directoryTree: workspace?.archiveTree ?? null
+    readonly property ArchiveToolbar toolbar: toolbarLoader.item as ArchiveToolbar
+    readonly property Loader companion: workspace?.workspaceCompanion ?? null
+    signal dialogVisibilityChanged()
+    property UpdateWindow updateWindow: null
+    property MaintenanceWindow maintenanceWindow: null
+    property ArchiveEntryEditWindow archiveEntryEditWindow: null
+    property RecoveryPromptWindow recoveryPromptWindow: null
+    property RecoveryWindow recoveryWindow: null
+    property ChecksumWindow checksumWindow: null
+    property ArchiveCompareWindow archiveCompareWindow: null
+    property OpenDiagnosticWindow openDiagnosticWindow: null
+    property CorrectNameWindow correctNameWindow: null
+    property ArchiveAnalysisWindow archiveAnalysisWindow: null
+    property ArchiveCommentWindow archiveCommentWindow: null
+    property CreateWindow createWindow: null
+    property ExtractWindow extractWindow: null
+    property PreflightWindow preflightWindow: null
+    function ensureSessionDialog(name: string): var {
+        const existing = root[name];
+        if (existing)
+            return existing;
+        const factory = {
+            updateWindow: updateWindowFactory,
+            maintenanceWindow: maintenanceFactory,
+            archiveEntryEditWindow: entryEditWindowFactory,
+            recoveryPromptWindow: recoveryPromptFactory,
+            recoveryWindow: recoveryWindowFactory,
+            checksumWindow: checksumWindowFactory,
+            archiveCompareWindow: compareWindowFactory,
+            openDiagnosticWindow: openDiagnosticFactory,
+            correctNameWindow: nameConfirmationFactory,
+            archiveAnalysisWindow: analysisWindowFactory,
+            archiveCommentWindow: archiveCommentWindowFactory,
+            createWindow: createWindowFactory,
+            extractWindow: extractWindowFactory,
+            preflightWindow: preflightWindowFactory,
+        }[name];
+        if (!factory)
+            return null;
+        const dialog = factory.createObject(root) as Window;
+        if (dialog)
+            root[name] = dialog;
+        return dialog;
+    }
+    function compareLocations(pair) { (root.ensureSessionDialog("archiveCompareWindow") as ArchiveCompareWindow).compareLocations(pair.baseline, pair); }
     onDualChanged: if (dual && navigationBar.message === qsTrId("nav.narrow")) navigationBar.message = ""
     onDualRequestedChanged: {
         if (!dualRequested && navigationBar.message === qsTrId("nav.narrow")) navigationBar.message = "";
@@ -198,19 +247,19 @@ Item {
         windowHost.toggleMaximized();
     }
     function hideSessionWindows() {
-        createWindow.close();
-        updateWindow.close();
-        entryEditWindow.close();
-        maintenance.close();
-        archiveCommentWindow.dismissOwner();
-        compareWindow.close();
-        checksumWindow.close();
-        recoveryPrompt.close();
-        recoveryWindow.close();
-        analysisWindow.close();
-        extractWindow.close();
+        root.createWindow?.close();
+        root.updateWindow?.close();
+        root.archiveEntryEditWindow?.close();
+        root.maintenanceWindow?.close();
+        root.archiveCommentWindow?.dismissOwner();
+        root.archiveCompareWindow?.close();
+        root.checksumWindow?.close();
+        root.recoveryPromptWindow?.close();
+        root.recoveryWindow?.close();
+        root.archiveAnalysisWindow?.close();
+        root.extractWindow?.close();
         operationTasks.taskWindow.close();
-        preflightWindow.close();
+        root.preflightWindow?.close();
         inspectorWindow.close();
         operationTasks.conflictWindow.hide();
         operationTasks.passwordWindow.clearSecret();
@@ -227,19 +276,18 @@ Item {
         contextDirectoryExpanded = false;
         pendingDirectorySearchFocus = false;
         searchSession = "";
-        toolbar.clearSearch();
-        table.contentX = 0;
-        table.contentY = 0;
-        grid.contentX = 0;
-        grid.contentY = 0;
-        directoryTree.contentX = 0;
-        directoryTree.contentY = 0;
+        root.toolbar?.clearSearch();
+        for (const view of [table, grid, directoryTree]) {
+            if (view) {
+                view.contentX = 0;
+                view.contentY = 0;
+            }
+        }
         waitingArchiveUpdate = false;
         waitingArchiveName = "";
     }
     function closeWindowDialogs() {
         hideSessionWindows();
-        if (settingsWindow.visible) settingsWindow.close();
         if (restartWindow.visible) restartWindow.close();
         if (quitWindow.visible) quitWindow.close();
         taskMenu.close();
@@ -253,23 +301,23 @@ Item {
         quitWindow.present();
     }
     function presentAbout() {
-        settingsWindow.configureTab(5);
+        root.windowHost.settingsWindow.configureTab(5);
     }
     readonly property var globalTasks: sessionManager ? (visible ? sessionManager.tasks : []) : reader.tasks
     readonly property var globalTaskModel: sessionManager ? (visible ? sessionManager.taskModel : null) : reader.taskModel
     readonly property int globalActiveTaskCount: sessionManager ? sessionManager.activeTaskCount : reader.activeTaskCount
     onVisibleChanged: if (!visible) {
         if (taskMenu) taskMenu.close();
-        if (entryEditWindow) entryEditWindow.close();
-        if (maintenance) maintenance.close();
+        root.archiveEntryEditWindow?.close();
+        root.maintenanceWindow?.close();
         if (entryMenu) entryMenu.close();
         if (emptyMenu) emptyMenu.close();
-        if (archiveCommentWindow) archiveCommentWindow.dismissOwner();
-        if (compareWindow) compareWindow.close();
-        if (checksumWindow) checksumWindow.close();
-        if (recoveryPrompt) recoveryPrompt.close();
-        if (recoveryWindow) recoveryWindow.close();
-        if (analysisWindow) analysisWindow.close();
+        root.archiveCommentWindow?.dismissOwner();
+        root.archiveCompareWindow?.close();
+        root.checksumWindow?.close();
+        root.recoveryPromptWindow?.close();
+        root.recoveryWindow?.close();
+        root.archiveAnalysisWindow?.close();
         if (moveDrag && moveDrag.Drag.active) root.cancelTransfer();
     } else Qt.callLater(showExternalChange)
     readonly property var controller: reader
@@ -361,7 +409,7 @@ Item {
             runDesktopCommand(command);
     }
     function runDesktopCommand(command) {
-        const pane = dual && companion.item ? (companion.item as DualWorkspace).focusedPane : null;
+        const pane = dual && companion?.item ? (companion.item as DualWorkspace).focusedPane : null;
         const current = pane ? pane.peer : reader;
         const ready = !discovery.visible && !closedPage && !!current && current.ready && !current.browsingBusy;
         switch (command) {
@@ -372,20 +420,20 @@ Item {
             break;
         case "new":
             if (reader.runtimeAvailable && !reader.browsingBusy)
-                createWindow.configure();
+                (root.ensureSessionDialog("createWindow") as CreateWindow).configure();
             break;
         case "testArchive":
             if (ready && !current.taskStarting)
                 current.startArchiveTest();
             break;
         case "settings":
-            settingsWindow.configure();
+            root.windowHost.settingsWindow.configure();
             break;
         case "settingsAssociations":
-            settingsWindow.configureTab(3);
+            root.windowHost.settingsWindow.configureTab(3);
             break;
         case "about":
-            settingsWindow.configureTab(5);
+            root.windowHost.settingsWindow.configureTab(5);
             break;
         case "closeArchive":
             if (sessionManager)
@@ -416,7 +464,7 @@ Item {
             break;
         case "find":
             if (discovery.visible) discovery.focusQuery();
-            else if (!dual && reader.browserQueryAvailable) toolbar.focusSearch();
+            else if (!dual && reader.browserQueryAvailable) root.toolbar?.focusSearch();
             break;
         case "list":
             dualRequested = false;
@@ -475,14 +523,14 @@ Item {
     readonly property real entryIconSize: Theme.mainFileIconSize
     function addFromPeer(paths) {
         if (!sessionClosed && reader.canUpdateArchive && !reader.busy)
-            updateWindow.configure(paths);
+            (root.ensureSessionDialog("updateWindow") as UpdateWindow).configure(paths);
     }
     function toggleInspector() {
         if (root.dual || root.width < Theme.inspectorCollapseWidth) {
             PopupPresentation.present(inspectorWindow, true);
         } else {
             inspectorWindow.close();
-            extractWindow.close();
+            root.extractWindow?.close();
             operationTasks.taskWindow.close();
             operationTasks.conflictWindow.close();
             quitWindow.close();
@@ -498,22 +546,22 @@ Item {
             reader.selectOnlyRow(row);
     }
     function showExternalChange() {
-        if (!root.visible || !entryEditWindow || root.sessionClosed) return;
+        if (!root.visible || root.sessionClosed) return;
         const change = reader.externalChange;
-        if (entryEditWindow.visible && entryEditWindow.external && entryEditWindow.token !== change.token)
-            entryEditWindow.close();
-        if (change.token && !entryEditWindow.visible && !reader.busy)
-            entryEditWindow.configure(change);
+        if (root.archiveEntryEditWindow?.visible && root.archiveEntryEditWindow.external && root.archiveEntryEditWindow.token !== change.token)
+            root.archiveEntryEditWindow?.close();
+        if (change.token && !root.archiveEntryEditWindow?.visible && !reader.busy)
+            (root.ensureSessionDialog("archiveEntryEditWindow") as ArchiveEntryEditWindow).configure(change);
     }
     function showNewEntry(directory: bool) {
         const intent = reader.prepareNewEntry(directory);
-        if (intent.token) entryEditWindow.configure(intent);
+        if (intent.token) (root.ensureSessionDialog("archiveEntryEditWindow") as ArchiveEntryEditWindow).configure(intent);
     }
     function explainEditing() {
-        if (reader.editReason) entryEditWindow.configure({reason: reader.editReason});
+        if (reader.editReason) (root.ensureSessionDialog("archiveEntryEditWindow") as ArchiveEntryEditWindow).configure({reason: reader.editReason});
     }
     function manage(mode: int) {
-        if (!root.visible || reader.busy || !reader.ready || maintenance.visible) return;
+        if (!root.visible || reader.busy || !reader.ready || root.maintenanceWindow?.visible) return;
         if (mode === 10) {
             dualRequested = !dualRequested;
             if (dualRequested && !dual) {
@@ -528,14 +576,14 @@ Item {
             return;
         }
         const path = mode === 5 ? reader.chooseComparisonBase(true, root.windowHost) : "";
-        if (mode !== 5 || path.length) maintenance.openMode(mode, path);
+        if (mode !== 5 || path.length) (root.ensureSessionDialog("maintenanceWindow") as MaintenanceWindow).openMode(mode, path);
     }
     function showEntryEdit(rename: bool, fromToolbar: bool) {
         const entry = fromToolbar ? {row: -1, session: reader.sessionId, id: ""} : root.contextEntry;
         const intent = reader.prepareEntryEdit(entry.row, entry.session, entry.id, rename);
         if (intent.token) Qt.callLater(() => {
             if (root.visible && reader.entryEditCurrent(intent.token))
-                entryEditWindow.configure(intent);
+                (root.ensureSessionDialog("archiveEntryEditWindow") as ArchiveEntryEditWindow).configure(intent);
             else
                 reader.discardEntryEdit(intent.token);
         });
@@ -564,7 +612,7 @@ Item {
         }
         close.accepted = reader.requestClose();
         if (close.accepted) {
-            preflightWindow.close();
+            root.preflightWindow?.close();
             inspectorWindow.close();
         }
     }
@@ -622,15 +670,16 @@ Item {
         }
         onRecoverySuggested: path => {
             if (root.visible && root.welcomeVisible && !root.sessionClosed && !root.closedPage)
-                recoveryPrompt.offer(path);
+                (root.ensureSessionDialog("recoveryPromptWindow") as RecoveryPromptWindow).offer(path);
         }
         onRecentFolderVisited: (path, folder) => { if (!root.paneOnly) AppSettings.rememberFolder(path, folder); }
         onPlaceRestored: (offset, text) => {
-            toolbar.showSearch(text);
+            root.toolbar?.showSearch(text);
             const token = reader.queryToken;
             Qt.callLater(function() {
                 if (reader.queryToken !== token) return;
-                const view = root.viewMode === "grid" ? grid : table;
+                const view = root.viewMode === "grid" ? root.grid : root.table;
+                if (!view) return;
                 view.forceLayout();
                 view.contentY = Math.max(view.originY, Math.min(view.originY + offset, view.originY + view.contentHeight - view.height));
             });
@@ -640,40 +689,40 @@ Item {
             navigationBar.message = qsTrId("nav.missing");
         }
         onSearchPositioned: (row, text) => {
-            toolbar.showSearch(text);
+            root.toolbar?.showSearch(text);
             const query = reader.queryToken;
             Qt.callLater(function () {
                 if (reader.queryToken !== query || !reader.ready)
                     return;
                 if (root.viewMode === "grid")
-                    grid.positionViewAtIndex(row, GridView.Contain);
+                    root.grid?.positionViewAtIndex(row, GridView.Contain);
                 else {
-                    table.forceLayout();
-                    table.positionViewAtRow(row, TableView.Contain);
+                    root.table?.forceLayout();
+                    root.table?.positionViewAtRow(row, TableView.Contain);
                 }
             });
         }
         onPreflightReady: if (!root.sessionClosed)
-            preflightWindow.present()
+            (root.ensureSessionDialog("preflightWindow") as PreflightWindow).present()
         onExtractionReady: if (!root.sessionClosed)
-            extractWindow.configure()
+            (root.ensureSessionDialog("extractWindow") as ExtractWindow).configure()
         onCopyRequested: draft => {
-            if (!root.sessionClosed && !updateWindow.visible) updateWindow.configureCopy(draft);
+            if (!root.sessionClosed && !root.updateWindow?.visible) (root.ensureSessionDialog("updateWindow") as UpdateWindow).configureCopy(draft);
             else reader.discardCopy(draft.token);
         }
-        onAdditionRequested: paths => { if (!root.sessionClosed) updateWindow.configure(paths); }
-        onUpdateStarted: id => { updateWindow.close(); if (!root.sessionClosed) root.showTask(id); }
+        onAdditionRequested: paths => { if (!root.sessionClosed) (root.ensureSessionDialog("updateWindow") as UpdateWindow).configure(paths); }
+        onUpdateStarted: id => { root.updateWindow?.close(); if (!root.sessionClosed) root.showTask(id); }
         onTaskQueued: id => {
             if (root.sessionClosed) return;
             const task = reader.tasks.find(t => t.id === id);
             if (!task) return;
-            if (task.creating && createWindow.creatingBatch) return;
-            if (task.creating) createWindow.close();
-            else if (task.kind === "extract") extractWindow.close();
+            if (task.creating && root.createWindow?.creatingBatch) return;
+            if (task.creating) root.createWindow?.close();
+            else if (task.kind === "extract") root.extractWindow?.close();
             root.showTask(id);
         }
-        onCreationStarted: id => { if (createWindow.creatingBatch) return; createWindow.close(); root.showStartedTask(id); }
-        onExtractionStarted: id => { extractWindow.close(); root.showStartedTask(id); }
+        onCreationStarted: id => { if (root.createWindow?.creatingBatch) return; root.createWindow?.close(); root.showStartedTask(id); }
+        onExtractionStarted: id => { root.extractWindow?.close(); root.showStartedTask(id); }
         onArchiveTestStarted: id => root.showStartedTask(id)
         onTasksChanged: {
             if (!root.sessionManager && root.waitBeforeExit && activeTaskCount === 0) {
@@ -683,11 +732,11 @@ Item {
         }
         onExternalChangeChanged: Qt.callLater(root.showExternalChange)
         onChanged: {
-            if (recoveryPrompt && recoveryPrompt.visible && (busy || ready))
-                recoveryPrompt.close();
+            if (root.recoveryPromptWindow?.visible && (busy || ready))
+                root.recoveryPromptWindow?.close();
             if (reader.externalChange.token && !reader.busy) Qt.callLater(root.showExternalChange);
-            if (entryEditWindow.visible && !entryEditWindow.external && !entryEditWindow.explanation && !reader.entryEditCurrent(entryEditWindow.token))
-                entryEditWindow.close();
+            if (root.archiveEntryEditWindow?.visible && !root.archiveEntryEditWindow.external && !root.archiveEntryEditWindow.explanation && !reader.entryEditCurrent(root.archiveEntryEditWindow.token))
+                root.archiveEntryEditWindow?.close();
             if (moveDrag.Drag.active && !reader.internalDragCurrent(moveDrag.token)) Qt.callLater(function () { if (moveDrag.Drag.active && !reader.internalDragCurrent(moveDrag.token)) root.cancelTransfer(); });
             if (root.welcomeVisible && !busy && root.welcomeWasBusy)
                 Qt.callLater(() => {
@@ -701,13 +750,13 @@ Item {
             }
             if (!busy && root.pendingDirectorySearchFocus) {
                 root.pendingDirectorySearchFocus = false;
-                toolbar.focusSearch();
+                root.toolbar?.focusSearch();
             }
             if (!preflightReport.entries && !preflightReport.error)
-                preflightWindow.close();
+                root.preflightWindow?.close();
             if (sessionId !== root.searchSession) {
                 root.searchSession = sessionId;
-                toolbar.clearSearch();
+                root.toolbar?.clearSearch();
             }
         }
     }
@@ -786,87 +835,148 @@ Item {
                 viewer.nativePrepared = true;
         }
     }
-    UpdateWindow { id: updateWindow; owner: root.windowHost; controller: reader }
-    MaintenanceWindow {
-        id: maintenance
-        owner: root.windowHost
-        controller: reader
-        sizeLabel: value => root.formatSize(String(value))
-    }
-    ArchiveEntryEditWindow {
-        id: entryEditWindow
-        owner: root.windowHost
-        controller: reader
-        onClosing: if (root.visible && external && token) reader.resolveExternal(token, 0, entryEditWindow)
-        onVisibleChanged: if (!visible) Qt.callLater(root.showExternalChange)
-    }
-    RecoveryPromptWindow {
-        id: recoveryPrompt
-        owner: root.windowHost
-        onConfirmed: path => {
-            if (!root.visible || root.sessionClosed || root.closedPage || reader.busy || reader.ready)
-                return;
-            recoveryWindow.scan(path, "");
-            recoveryWindow.present();
+    Component {
+        id: updateWindowFactory
+        UpdateWindow {
+            onVisibleChanged: root.dialogVisibilityChanged()
+            owner: root.windowHost
+            controller: reader
         }
     }
-    RecoveryWindow {
-        id: recoveryWindow
-        owner: root.windowHost
-        controller: reader
+    Component {
+        id: maintenanceFactory
+        MaintenanceWindow {
+            onVisibleChanged: root.dialogVisibilityChanged()
+            owner: root.windowHost
+            controller: reader
+            sizeLabel: value => root.formatSize(String(value))
+        }
     }
-    ChecksumWindow {
-        id: checksumWindow
-        owner: root.windowHost
-        controller: reader
-        onDismissed: if (root.visible && toolbar.visible) Qt.callLater(toolbar.focusMore)
+    Component {
+        id: entryEditWindowFactory
+        ArchiveEntryEditWindow {
+            id: dialog
+            owner: root.windowHost
+            controller: reader
+            onClosing: if (root.visible && external && token) reader.resolveExternal(token, 0, dialog)
+            onVisibleChanged: {
+                root.dialogVisibilityChanged();
+                if (!visible) Qt.callLater(root.showExternalChange);
+            }
+        }
     }
-    ArchiveCompareWindow {
-        id: compareWindow
-        sessions: root.sessionManager
-        targets: root.peerTabs
-        onSaveRequested: source => createWindow.configureFrozen([reader], false, source)
-        owner: root.windowHost
-        controller: reader
-        onDismissed: if (root.visible && toolbar.visible) Qt.callLater(toolbar.focusMore)
+    Component {
+        id: recoveryPromptFactory
+        RecoveryPromptWindow {
+            onVisibleChanged: root.dialogVisibilityChanged()
+            owner: root.windowHost
+            onConfirmed: path => {
+                if (!root.visible || root.sessionClosed || root.closedPage || reader.busy || reader.ready)
+                    return;
+                const recovery = root.ensureSessionDialog("recoveryWindow") as RecoveryWindow;
+                recovery.scan(path, "");
+                recovery.present();
+            }
+        }
     }
-    OpenDiagnosticWindow {
-        id: openDiagnostic
-        owner: root.windowHost
-        controller: reader
+    Component {
+        id: recoveryWindowFactory
+        RecoveryWindow {
+            onVisibleChanged: root.dialogVisibilityChanged()
+            owner: root.windowHost
+            controller: reader
+        }
     }
-    CorrectNameWindow {
-        id: nameConfirmation
-        owner: root.windowHost
-        controller: reader
+    Component {
+        id: checksumWindowFactory
+        ChecksumWindow {
+            onVisibleChanged: root.dialogVisibilityChanged()
+            owner: root.windowHost
+            controller: reader
+            onDismissed: if (root.visible && root.toolbar?.visible) Qt.callLater(root.toolbar.focusMore)
+        }
     }
-    ArchiveAnalysisWindow {
-        id: analysisWindow
-        owner: root.windowHost
-        controller: reader
-        onDismissed: if (root.visible && toolbar.visible) Qt.callLater(toolbar.focusMore)
+    Component {
+        id: compareWindowFactory
+        ArchiveCompareWindow {
+            onVisibleChanged: root.dialogVisibilityChanged()
+            sessions: root.sessionManager
+            targets: root.peerTabs
+            onSaveRequested: source => (root.ensureSessionDialog("createWindow") as CreateWindow).configureFrozen([reader], false, source)
+            owner: root.windowHost
+            controller: reader
+            onDismissed: if (root.visible && root.toolbar?.visible) Qt.callLater(root.toolbar.focusMore)
+        }
     }
-    ArchiveCommentWindow {
-        id: archiveCommentWindow
-        owner: root.windowHost
-        controller: reader
-        discardWindow: archiveCommentDiscard
-        onDismissed: if (root.visible && toolbar.visible) Qt.callLater(toolbar.focusMore)
+    Component {
+        id: openDiagnosticFactory
+        OpenDiagnosticWindow {
+            onVisibleChanged: root.dialogVisibilityChanged()
+            owner: root.windowHost
+            controller: reader
+        }
     }
-    DiscardArchiveCommentWindow {
-        id: archiveCommentDiscard
-        owner: archiveCommentWindow
-        onConfirmed: archiveCommentWindow.discardDraft()
+    Component {
+        id: nameConfirmationFactory
+        CorrectNameWindow {
+            onVisibleChanged: root.dialogVisibilityChanged()
+            owner: root.windowHost
+            controller: reader
+        }
     }
-    CreateWindow {
-        id: createWindow
-        owner: root.windowHost
-        controller: reader
+    Component {
+        id: analysisWindowFactory
+        ArchiveAnalysisWindow {
+            onVisibleChanged: root.dialogVisibilityChanged()
+            owner: root.windowHost
+            controller: reader
+            onDismissed: if (root.visible && root.toolbar?.visible) Qt.callLater(root.toolbar.focusMore)
+        }
     }
-    ExtractWindow {
-        id: extractWindow
-        owner: root.windowHost
-        controller: reader
+    Component {
+        id: archiveCommentWindowFactory
+        ArchiveCommentWindow {
+            id: dialog
+            onVisibleChanged: root.dialogVisibilityChanged()
+            owner: root.windowHost
+            controller: reader
+            discardWindow: DiscardArchiveCommentWindow {
+                owner: dialog
+                onConfirmed: dialog.discardDraft()
+            }
+            onDismissed: if (root.visible && root.toolbar?.visible) Qt.callLater(root.toolbar.focusMore)
+        }
+    }
+    Component {
+        id: createWindowFactory
+        CreateWindow {
+            onVisibleChanged: root.dialogVisibilityChanged()
+            owner: root.windowHost
+            controller: reader
+        }
+    }
+    Component {
+        id: extractWindowFactory
+        ExtractWindow {
+            onVisibleChanged: root.dialogVisibilityChanged()
+            owner: root.windowHost
+            controller: reader
+        }
+    }
+    Component {
+        id: preflightWindowFactory
+        PreflightWindow {
+            id: dialog
+            onVisibleChanged: root.dialogVisibilityChanged()
+            owner: canConfirm && root.extractWindow?.visible ? root.extractWindow : root.windowHost
+            report: reader.preflightReport
+            onApproveCapacity: token => {
+                if (reader.confirmLargeExtraction(token))
+                    dialog.close();
+            }
+            onDismissCapacity: reader.dismissLargeExtraction()
+            formatSource: operationTasks
+        }
     }
     OperationTasks {
         id: operationTasks
@@ -899,17 +1009,6 @@ Item {
                 reader.requestClose();
             }
         }
-    }
-    PreflightWindow {
-        id: preflightWindow
-        owner: canConfirm && extractWindow.visible ? extractWindow : root.windowHost
-        report: reader.preflightReport
-        onApproveCapacity: token => {
-            if (reader.confirmLargeExtraction(token))
-                preflightWindow.close();
-        }
-        onDismissCapacity: reader.dismissLargeExtraction()
-        formatSource: operationTasks
     }
     Window {
         id: inspectorWindow
@@ -948,19 +1047,10 @@ Item {
         }
     }
     Connections {
-        target: createWindow
+        target: root.createWindow
         function onVisibleChanged() {
-            if (!createWindow.visible && root.welcomeVisible)
+            if (!root.createWindow?.visible && root.welcomeVisible)
                 welcomePage.focusCreate();
-        }
-    }
-    SettingsWindow {
-        id: settingsWindow
-        owner: root.windowHost
-        onChooseWallpaperRequested: {
-            const path = reader.chooseWallpaper(settingsWindow);
-            if (path.length)
-                AppSettings.applyWallpaper(path);
         }
     }
     RestartWindow {
@@ -986,7 +1076,7 @@ Item {
     readonly property bool fileKeys: {
         const item = root.windowHost.activeFocusItem;
         return root.visible && !discovery.visible && !root.dual && reader.ready && !reader.browsingBusy && root.windowHost.active
-            && !maintenance.visible && !entryEditWindow.visible && !entryMenu.visible && !directoryMenu.visible
+            && !root.maintenanceWindow?.visible && !root.archiveEntryEditWindow?.visible && !entryMenu.visible && !directoryMenu.visible
             && !(item instanceof TextInput || item instanceof TextEdit);
     }
     Shortcut { sequences: [StandardKey.Undo]; enabled: root.fileKeys && !root.nativeMenuAvailable; onActivated: root.manage(1) }
@@ -1012,7 +1102,7 @@ Item {
     Shortcut {
         sequence: Qt.platform.os === "osx" ? "Ctrl+Up" : "Alt+Up"
         enabled: root.visible && !discovery.visible && (root.dual || (reader.browserQueryAvailable && (reader.parentBreadcrumbs.length || reader.breadcrumbs.length)))
-        onActivated: if (root.dual && companion.item) (companion.item as DualWorkspace).focusedPane.up(); else reader.navigateUp()
+        onActivated: if (root.dual && root.companion?.item) (root.companion.item as DualWorkspace).focusedPane.up(); else reader.navigateUp()
     }
     Shortcut {
         sequence: StandardKey.Preferences
@@ -1080,7 +1170,7 @@ Item {
             text: root.contextDirectoryExpanded ? qsTrId("ui.9c9c21cc25c0") : qsTrId("ui.521dbd520244")
             enabled: root.contextDirectoryId.length > 0 && reader.ready && !reader.browsingBusy && root.contextDirectoryHasChildren
             disabledReason: root.contextDirectoryId.length ? qsTrId("ui.fa58108c4823") : qsTrId("directory.rootAlwaysExpanded")
-            onTriggered: directoryTree.toggleExpanded(root.contextDirectoryRow)
+            onTriggered: root.directoryTree?.toggleExpanded(root.contextDirectoryRow)
         }
         CommandMenuItem {
             text: qsTrId("ui.2a7934774a06")
@@ -1282,7 +1372,7 @@ Item {
             text: qsTrId("inspect.title")
             commandVisible: !root.contextEntry.directory
             enabled: root.contextAvailable && Number(root.contextEntry.id) > 0
-            onTriggered: analysisWindow.inspect(Number(root.contextEntry.id))
+            onTriggered: (root.ensureSessionDialog("archiveAnalysisWindow") as ArchiveAnalysisWindow).inspect(Number(root.contextEntry.id))
         }
         CommandMenuItem {
             objectName: "contextProperties"
@@ -1304,7 +1394,7 @@ Item {
             objectName: "contextHash"
             text: qsTrId("hash.title")
             enabled: root.contextAvailable && reader.selectedCount > 0
-            onTriggered: checksumWindow.openFor(true, true)
+            onTriggered: (root.ensureSessionDialog("checksumWindow") as ChecksumWindow).openFor(true, true)
         }
         CommandMenuSeparator {}
         CommandMenuItem {
@@ -1337,7 +1427,7 @@ Item {
             objectName: "contextConvertSelection"
             text: qsTrId("convert.selection")
             enabled: root.contextAvailable && reader.selectedCount > 0 && !reader.busy
-            onTriggered: createWindow.configureConversion([reader], false)
+            onTriggered: (root.ensureSessionDialog("createWindow") as CreateWindow).configureConversion([reader], false)
         }
         CommandMenuSeparator {}
         CommandMenuItem {
@@ -1386,7 +1476,7 @@ Item {
             text: qsTrId("editing.why")
             commandVisible: !reader.canUpdateArchive || !reader.canEditEntries
             Accessible.description: reader.editReason || reader.addDropMessage
-            onTriggered: entryEditWindow.configure({reason: reader.editReason || reader.addDropMessage})
+            onTriggered: (root.ensureSessionDialog("archiveEntryEditWindow") as ArchiveEntryEditWindow).configure({reason: reader.editReason || reader.addDropMessage})
         }
         CommandMenuItem {
             objectName: "backgroundPasteEntries"
@@ -1437,12 +1527,27 @@ Item {
         tint: Qt.rgba(surfaceColor.r, surfaceColor.g, surfaceColor.b,
                       1 - Theme.wallpaperArchiveExposure * exposureFactor)
     }
+    component DirectoryGuide: Rectangle {
+        id: line
+        required property int level
+        required property var guideTree
+        required property real rowOffset
+        width: Theme.treeGuideStroke
+        x: Theme.treeContentLeftInset + Theme.treeDisclosureHitWidth * Theme.fontScale / 2
+            + level * Theme.treeDepthIndent - width / 2
+        color: Theme.treeGuideColor
+        transform: Translate {
+            // Use the same device-pixel phase for every guide without
+            // rounding the logical width or the indentation.
+            x: line.guideTree.guidePaintOffset(line.rowOffset + line.x + line.width / 2)
+        }
+    }
     ArchiveGlass {
         objectName: "archiveWallpaper"
-        x: pageColumn.x + archiveWorkspace.x + filePane.x
-        y: pageColumn.y + archiveWorkspace.y + filePane.y
-        width: filePane.width
-        height: filePane.height
+        x: pageColumn.x + archiveWorkspace.x + (root.filePane?.x ?? 0)
+        y: pageColumn.y + archiveWorkspace.y + (root.filePane?.y ?? 0)
+        width: root.filePane?.width ?? 0
+        height: root.filePane?.height ?? 0
         backdropOffset: Qt.point(x, y)
         surfaceColor: Theme.surface
     }
@@ -1480,80 +1585,85 @@ Item {
             onMaximizeRequested: root.toggleMaximized()
             onWindowCloseRequested: root.close()
         }
-        ArchiveToolbar {
-            id: toolbar
-            objectName: "archiveToolbar"
-            visible: !root.welcomeVisible && !root.dual && !discovery.visible
+        Loader {
+            id: toolbarLoader
+            active: !root.sessionClosed && !root.welcomeVisible
+            visible: active && !root.dual && !discovery.visible
             Layout.fillWidth: true
-            wallpaperGlass: root.archiveWallpaperActive
-            canOpen: reader.runtimeAvailable && reader.browserQueryAvailable
-            canSelect: reader.ready && reader.browserQueryAvailable
-            canSearch: reader.browserQueryAvailable
-            canTest: reader.ready && reader.browserQueryAvailable && !reader.taskStarting
-            canCreateEntry: reader.canUpdateArchive && reader.canEditEntries
-            selectionCount: reader.selectedCount
-            canEditSelection: reader.canEditEntries
-            dual: root.dualRequested
-            navigation: root.showNavigation
-            onManageRequested: mode => root.manage(mode)
-            onEditSelectionRequested: rename => root.showEntryEdit(rename, true)
-            onSaveSelectionRequested: createWindow.configureConversion([reader], false)
-            editReason: reader.editReason || (reader.searchActive ? reader.addDropMessage : "")
-            onCreateEntryRequested: folder => root.showNewEntry(folder)
-            onExplainEditingRequested: entryEditWindow.configure({reason: toolbar.editReason})
-            archiveCommentSupported: reader.archiveCommentSupported
-            canOpenArchiveComment: reader.ready && reader.browserQueryAvailable && !reader.busy
-            filenameEncodingSupported: reader.filenameEncodingSupported
-            filenameEncoding: reader.filenameEncoding
-            onFilenameEncodingRequested: encoding => reader.changeFilenameEncoding(encoding)
-            preserveActionAppearance: archiveCommentWindow.visible || analysisWindow.visible || compareWindow.visible || checksumWindow.visible
-            canCompare: reader.ready && reader.browserQueryAvailable && !reader.busy
-            onCompareRequested: folder => {
-                const path = reader.chooseComparisonBase(folder, root.windowHost);
-                if (path.length) compareWindow.compareWith(path);
-            }
-            onAnalysisRequested: analysisWindow.openForCurrentArchive()
-            onHashRequested: archive => checksumWindow.openFor(archive, false)
-            onArchiveCommentRequested: archiveCommentWindow.openForCurrentArchive()
-            canManageVolumes: reader.ready && reader.volumeName.length > 0
-            onVolumesRequested: createWindow.configureVolumes()
-            canConvertBatch: root.sessionManager !== null && root.windowHost.sessionTabs.filter(tab => tab.ready).length > 1
-            onConvertRequested: batch => createWindow.configureConversion(
-                batch ? root.sessionManager.conversionControllers(root.windowHost) : [reader], true)
-            canInspect: reader.ready && reader.browserQueryAvailable && reader.canPreflight
-            canQuickExtract: reader.ready && reader.browserQueryAvailable && !reader.busy && !extractWindow.visible && (!reader.searchActive || reader.total > 0)
-            canReveal: reader.ready
-            archiveFolder: reader.archiveFolder
-            hasSelection: reader.selectedCount > 0
-            onNewRequested: root.dispatchDesktopCommand("new")
-            onOpenRequested: root.dispatchDesktopCommand("open")
-            onRecentArchiveRequested: path => reader.requestOpenRecent(path)
-            onRevealRequested: reader.revealArchiveLocation()
-            onQuickExtractRequested: destination => reader.quickExtract(destination)
-            onTestRequested: root.dispatchDesktopCommand("testArchive")
-            onInspectRequested: root.dispatchDesktopCommand("preflight")
-            onExtractRequested: all => root.dispatchDesktopCommand(all ? "extractAll" : "extractSelected")
-            onResetSortRequested: reader.sortByColumn(-1)
-            appliedSearch: reader.searchText
-            hasMatches: reader.total > 0
-            onDiscoveryRequested: (filter, inventory) => discovery.present(filter, inventory)
-            onSearchRequested: query => {
-                if (discovery.visible) discovery.dismiss();
-                reader.search(query);
-            }
-            onExtractMatchesRequested: reader.extractMatches()
-            onSelectAllRequested: root.dispatchDesktopCommand("selectAll")
-            onClearSelectionRequested: reader.selectAll(false)
-            onDetailsRequested: root.dispatchDesktopCommand("inspector")
-            onSettingsRequested: root.dispatchDesktopCommand("settings")
-            color: root.archiveWallpaperActive ? "transparent" : Theme.surface
-            ArchiveGlass {
-                objectName: "archiveToolbarGlass"
-                anchors.fill: parent
-                z: -1
-                backdropOffset: Qt.point(pageColumn.x + toolbar.x, pageColumn.y + toolbar.y)
-                surfaceColor: Theme.surface
-                exposureFactor: Theme.wallpaperArchiveToolbarExposure
+            sourceComponent: ArchiveToolbar {
+                id: toolbar
+                objectName: "archiveToolbar"
+                wallpaperGlass: root.archiveWallpaperActive
+                canOpen: reader.runtimeAvailable && reader.browserQueryAvailable
+                canSelect: reader.ready && reader.browserQueryAvailable
+                canSearch: reader.browserQueryAvailable
+                canTest: reader.ready && reader.browserQueryAvailable && !reader.taskStarting
+                canCreateEntry: reader.canUpdateArchive && reader.canEditEntries
+                selectionCount: reader.selectedCount
+                canEditSelection: reader.canEditEntries
+                dual: root.dualRequested
+                navigation: root.showNavigation
+                onManageRequested: mode => root.manage(mode)
+                onEditSelectionRequested: rename => root.showEntryEdit(rename, true)
+                onSaveSelectionRequested: (root.ensureSessionDialog("createWindow") as CreateWindow).configureConversion([reader], false)
+                editReason: reader.editReason || (reader.searchActive ? reader.addDropMessage : "")
+                onCreateEntryRequested: folder => root.showNewEntry(folder)
+                onExplainEditingRequested: (root.ensureSessionDialog("archiveEntryEditWindow") as ArchiveEntryEditWindow).configure({reason: toolbar.editReason})
+                archiveCommentSupported: reader.archiveCommentSupported
+                canOpenArchiveComment: reader.ready && reader.browserQueryAvailable && !reader.busy
+                filenameEncodingSupported: reader.filenameEncodingSupported
+                filenameEncoding: reader.filenameEncoding
+                onFilenameEncodingRequested: encoding => reader.changeFilenameEncoding(encoding)
+                preserveActionAppearance: Boolean(root.archiveCommentWindow?.visible || root.archiveAnalysisWindow?.visible
+                    || root.archiveCompareWindow?.visible || root.checksumWindow?.visible)
+                canCompare: reader.ready && reader.browserQueryAvailable && !reader.busy
+                onCompareRequested: folder => {
+                    const path = reader.chooseComparisonBase(folder, root.windowHost);
+                    if (path.length) (root.ensureSessionDialog("archiveCompareWindow") as ArchiveCompareWindow).compareWith(path);
+                }
+                onAnalysisRequested: (root.ensureSessionDialog("archiveAnalysisWindow") as ArchiveAnalysisWindow).openForCurrentArchive()
+                onHashRequested: archive => (root.ensureSessionDialog("checksumWindow") as ChecksumWindow).openFor(archive, false)
+                onArchiveCommentRequested: (root.ensureSessionDialog("archiveCommentWindow") as ArchiveCommentWindow).openForCurrentArchive()
+                canManageVolumes: reader.ready && reader.volumeName.length > 0
+                onVolumesRequested: (root.ensureSessionDialog("createWindow") as CreateWindow).configureVolumes()
+                canConvertBatch: root.sessionManager !== null && root.windowHost.sessionTabs.filter(tab => tab.ready).length > 1
+                onConvertRequested: batch => (root.ensureSessionDialog("createWindow") as CreateWindow).configureConversion(
+                    batch ? root.sessionManager.conversionControllers(root.windowHost) : [reader], true)
+                canInspect: reader.ready && reader.browserQueryAvailable && reader.canPreflight
+                canQuickExtract: reader.ready && reader.browserQueryAvailable && !reader.busy && !root.extractWindow?.visible && (!reader.searchActive || reader.total > 0)
+                canReveal: reader.ready
+                archiveFolder: reader.archiveFolder
+                hasSelection: reader.selectedCount > 0
+                onNewRequested: root.dispatchDesktopCommand("new")
+                onOpenRequested: root.dispatchDesktopCommand("open")
+                onRecentArchiveRequested: path => reader.requestOpenRecent(path)
+                onRevealRequested: reader.revealArchiveLocation()
+                onQuickExtractRequested: destination => reader.quickExtract(destination)
+                onTestRequested: root.dispatchDesktopCommand("testArchive")
+                onInspectRequested: root.dispatchDesktopCommand("preflight")
+                onExtractRequested: all => root.dispatchDesktopCommand(all ? "extractAll" : "extractSelected")
+                onResetSortRequested: reader.sortByColumn(-1)
+                appliedSearch: reader.searchText
+                hasMatches: reader.total > 0
+                onDiscoveryRequested: (filter, inventory) => discovery.present(filter, inventory)
+                onSearchRequested: query => {
+                    if (discovery.visible) discovery.dismiss();
+                    reader.search(query);
+                }
+                onExtractMatchesRequested: reader.extractMatches()
+                onSelectAllRequested: root.dispatchDesktopCommand("selectAll")
+                onClearSelectionRequested: reader.selectAll(false)
+                onDetailsRequested: root.dispatchDesktopCommand("inspector")
+                onSettingsRequested: root.dispatchDesktopCommand("settings")
+                color: root.archiveWallpaperActive ? "transparent" : Theme.surface
+                ArchiveGlass {
+                    objectName: "archiveToolbarGlass"
+                    anchors.fill: parent
+                    z: -1
+                    backdropOffset: Qt.point(pageColumn.x + toolbar.x, pageColumn.y + toolbar.y)
+                    surfaceColor: Theme.surface
+                    exposureFactor: Theme.wallpaperArchiveToolbarExposure
+                }
             }
         }
         Rectangle {
@@ -1578,14 +1688,14 @@ Item {
                     objectName: "correctNameOffer"
                     text: qsTrId("inspect.rename")
                     enabled: !reader.busy
-                    onClicked: nameConfirmation.offer()
+                    onClicked: (root.ensureSessionDialog("correctNameWindow") as CorrectNameWindow).offer()
                 }
             }
         }
         WelcomePage {
             id: welcomePage
             canDiagnose: Boolean(reader.openErrorCode) && !reader.busy
-            onDiagnoseRequested: openDiagnostic.offer()
+            onDiagnoseRequested: (root.ensureSessionDialog("openDiagnosticWindow") as OpenDiagnosticWindow).offer()
             visible: root.welcomeVisible
             wallpaperBackdrop: visible ? root.wallpaperBackdrop : null
             Layout.fillWidth: true
@@ -1599,9 +1709,9 @@ Item {
             message: root.closedPage || reader.browsingBusy ? "" : reader.message || AppSettings.error
             onOpenRequested: root.dispatchDesktopCommand("open")
             onRecentArchiveRequested: path => reader.requestOpenRecent(path)
-            onCreateRequested: createWindow.configure()
-            onRecoveryRequested: recoveryWindow.present()
-            onHashRequested: checksumWindow.openFor(false, false)
+            onCreateRequested: (root.ensureSessionDialog("createWindow") as CreateWindow).configure()
+            onRecoveryRequested: (root.ensureSessionDialog("recoveryWindow") as RecoveryWindow).present()
+            onHashRequested: (root.ensureSessionDialog("checksumWindow") as ChecksumWindow).openFor(false, false)
             onFormatsRequested: root.dispatchDesktopCommand("settingsAssociations")
             onCancelRequested: {
                 if (root.waitingArchiveUpdate && root.sessionManager)
@@ -1660,13 +1770,23 @@ Item {
                 onClicked: discovery.dismiss()
             }
         }
-        RowLayout {
+        Loader {
             id: archiveWorkspace
+            // Welcome pages need no archive table or directory tree.
+            active: !root.sessionClosed && !root.welcomeVisible
             objectName: "archiveWorkspace"
             visible: !root.welcomeVisible && !discovery.visible
             enabled: !root.archiveOperationVisible
             Layout.fillWidth: true
             Layout.fillHeight: true
+            sourceComponent: ArchiveWorkspaceContent {}
+        }
+        component ArchiveWorkspaceContent: RowLayout {
+            property alias fileArea: filePane
+            property alias archiveTable: table
+            property alias archiveGrid: grid
+            property alias archiveTree: directoryTree
+            property alias workspaceCompanion: companion
             spacing: 0
             Rectangle {
                 id: archiveSidebar
@@ -1855,20 +1975,6 @@ Item {
                             const halfPixels = Math.max(1, Math.round(Theme.treeGuideStroke * dpr)) / 2;
                             return (Math.round(pixelCenter - halfPixels) + halfPixels - pixelCenter) / dpr;
                         }
-                        component DirectoryGuide: Rectangle {
-                            id: line
-                            required property int level
-                            required property real rowOffset
-                            width: Theme.treeGuideStroke
-                            x: Theme.treeContentLeftInset + Theme.treeDisclosureHitWidth * Theme.fontScale / 2
-                                + level * Theme.treeDepthIndent - width / 2
-                            color: Theme.treeGuideColor
-                            transform: Translate {
-                                // Use the same device-pixel phase for every guide without
-                                // rounding the logical width or the indentation.
-                                x: directoryTree.guidePaintOffset(line.rowOffset + line.x + line.width / 2)
-                            }
-                        }
                         function activateCurrentDirectory() {
                             reader.navigateDirectory(reader.directories.data(selectionModel.currentIndex, Qt.UserRole));
                         }
@@ -2013,6 +2119,7 @@ Item {
                                 Repeater {
                                     model: directoryNode.continuationFlags
                                     DirectoryGuide {
+                                        guideTree: directoryTree
                                         required property bool modelData
                                         required property int index
                                         visible: modelData
@@ -2022,6 +2129,7 @@ Item {
                                     }
                                 }
                                 DirectoryGuide {
+                                    guideTree: directoryTree
                                     objectName: "directoryParentGuide-" + directoryNode.nodeId
                                     visible: directoryNode.nodeDepth > 0
                                     level: directoryNode.nodeDepth - 1
@@ -2845,7 +2953,7 @@ Item {
                             visible: reader.ready && !reader.busy && (reader.searchActive || reader.location.length > 0)
                             text: reader.searchActive ? qsTrId("discover.clear") : qsTrId("editor.back")
                             onClicked: {
-                                if (reader.searchActive) { toolbar.clearSearch(); reader.search(""); }
+                                if (reader.searchActive) { root.toolbar?.clearSearch(); reader.search(""); }
                                 else reader.navigateUp();
                             }
                         }
@@ -3238,7 +3346,7 @@ Item {
         y: pageColumn.y + archiveWorkspace.y
         width: archiveWorkspace.width
         height: archiveWorkspace.height
-        busy: root.archiveOperationVisible && !root.closedPage && !archiveCommentWindow.visible && !analysisWindow.visible && !compareWindow.visible && !checksumWindow.visible && !recoveryWindow.visible
+        busy: root.archiveOperationVisible && !root.closedPage && !root.archiveCommentWindow?.visible && !root.archiveAnalysisWindow?.visible && !root.archiveCompareWindow?.visible && !root.checksumWindow?.visible && !root.recoveryWindow?.visible
         cancellationPending: reader.archiveCancelling
         backdropColor: "transparent"
         archiveName: reader.title
@@ -3249,7 +3357,7 @@ Item {
         onCancelRequested: reader.cancel()
         onDismissed: Qt.callLater(function () {
             if (!root.welcomeVisible && reader.ready && !reader.browsingBusy && root.visible)
-                (root.viewMode === "grid" ? grid : table).forceActiveFocus(Qt.OtherFocusReason);
+                (root.viewMode === "grid" ? root.grid : root.table)?.forceActiveFocus(Qt.OtherFocusReason);
         })
     }
 }

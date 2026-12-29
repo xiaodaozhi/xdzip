@@ -526,7 +526,7 @@ void installNativeUpdateFixture(UpdateController *updates, ApplicationSessions *
             }
             if (!state->check) {
                 QMetaObject::invokeMethod(page, "presentAbout");
-                auto *about = page ? page->findChild<QQuickWindow *>("settingsWindow") : nullptr;
+                auto *about = window->findChild<QQuickWindow *>("settingsWindow");
                 auto *button = about ? about->findChild<QObject *>("aboutCheckUpdate") : nullptr;
                 if (about && about->isVisible() && button && button->property("enabled").toBool()) {
                     QScopedValueRollback<bool> pressing(state->clicking, true);
@@ -536,7 +536,7 @@ void installNativeUpdateFixture(UpdateController *updates, ApplicationSessions *
                        (updates->state() == "available" || updates->state() == "downloaded") &&
                        updates->canInstall()) {
                 QMetaObject::invokeMethod(page, "presentAbout");
-                auto *about = page ? page->findChild<QQuickWindow *>("settingsWindow") : nullptr;
+                auto *about = window->findChild<QQuickWindow *>("settingsWindow");
                 auto *button = about ? about->findChild<QObject *>("aboutInstallUpdate") : nullptr;
                 if (button && button->property("visible").toBool() &&
                     button->property("enabled").toBool()) {

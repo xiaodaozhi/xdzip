@@ -12,8 +12,10 @@
 #include <QDateTime>
 #include <QDialog>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFileInfo>
 #include <QJsonDocument>
+#include <QLoggingCategory>
 #include <QMessageBox>
 #include <QMimeData>
 #include <QQmlComponent>
@@ -31,7 +33,19 @@
 void integrateMacTitlebar(QQuickWindow *window);
 #endif
 namespace {
+Q_LOGGING_CATEGORY(tabTiming, "xdzip.tabs.timing", QtWarningMsg)
 const QString copyMime = QStringLiteral("application/x-xdzip-selection");
+
+QQuickWindow *settingsWindow(QQuickWindow *owner) {
+    return owner ? owner->property("settingsWindow").value<QQuickWindow *>() : nullptr;
+}
+
+void closeWindowSettings(QQuickWindow *owner) {
+    if (auto *settings = settingsWindow(owner); settings && settings->isVisible()) {
+        settings->close();
+        settings->destroy();
+    }
+}
 
 struct CopyHit {
     QString tab;
@@ -94,10 +108,6 @@ ApplicationSessions::~ApplicationSessions() {
             disconnect(session->controller, nullptr, this, nullptr);
             session->controller->openIntent = {};
         }
-        if (session->page)
-            for (const auto &name : {"settingsWindow"})
-                if (auto *popup = session->page->findChild<QQuickWindow *>(name))
-                    disconnect(popup, nullptr, this, nullptr);
     }
     for (const auto &window : m_windows)
         if (window && window->property("sessionsOwned").toBool())
@@ -110,6 +120,9 @@ void ApplicationSessions::adopt(QQuickWindow *window) {
     window->setProperty("managedWindow", true);
     m_windows.append(window);
     m_presentationReady |= window->isVisible();
+    if (auto *settings = settingsWindow(window))
+        connect(settings, &QWindow::visibleChanged, this,
+                [this] { QTimer::singleShot(0, this, &ApplicationSessions::checkShellWindows); });
     connect(window, &QWindow::visibleChanged, this, [this](bool visible) {
         emit sessionsChanged();
         QTimer::singleShot(0, this, &ApplicationSessions::checkShellWindows);
@@ -144,6 +157,9 @@ ApplicationSessions::Session *ApplicationSessions::add(QQuickWindow *window, QOb
     if (!session->controller)
         return nullptr;
     page->setProperty("sessionIdentity", session->id);
+    if (window)
+        connect(page, SIGNAL(dialogVisibilityChanged()), this, SLOT(checkShellWindows()),
+                Qt::QueuedConnection);
     connect(session->controller, &BrowserController::placeChanged, this,
             &ApplicationSessions::saveWorkspace, Qt::QueuedConnection);
     session->controller->openIntent = [this](const QString &path) { openPath(path); };
@@ -199,10 +215,6 @@ ApplicationSessions::Session *ApplicationSessions::add(QQuickWindow *window, QOb
                 disconnect(session->controller, nullptr, this, nullptr);
                 session->controller->openIntent = {};
             }
-            if (session->page)
-                for (const auto &name : {"settingsWindow"})
-                    if (auto *popup = session->page->findChild<QQuickWindow *>(name))
-                        disconnect(popup, nullptr, this, nullptr);
             if (session->page && !session->page->property("retainShellPage").toBool())
                 session->page->deleteLater();
             m_sessions.erase(
@@ -219,7 +231,6 @@ ApplicationSessions::Session *ApplicationSessions::add(QQuickWindow *window, QOb
         });
     });
     m_sessions.push_back(std::move(value));
-    refresh();
     return session;
 }
 void ApplicationSessions::setDesktop(DesktopIntegration *desktop) {
@@ -276,14 +287,21 @@ ApplicationSessions::Session *ApplicationSessions::create(bool newWindow, QQuick
         return current();
     }
     auto *owner = target ? target : m_active.data();
+    QElapsedTimer elapsed;
+    elapsed.start();
     QQmlComponent component(m_engine, QUrl("qrc:/xdzip/ui/SessionPage.qml"));
-    auto *page = qobject_cast<QQuickItem *>(
-        component.createWithInitialProperties({{"windowHost", QVariant::fromValue(owner)}}));
+    const auto loaded = elapsed.elapsed();
+    auto *page = qobject_cast<QQuickItem *>(component.createWithInitialProperties(
+        {{"windowHost", QVariant::fromValue(owner)}, {"visible", false}}));
     if (!page)
         return nullptr;
     page->setParent(owner);
     page->setParentItem(owner->property("sessionContent").value<QQuickItem *>());
-    return add(owner, page);
+    const auto created = elapsed.elapsed();
+    auto *session = add(owner, page);
+    qCDebug(tabTiming) << "load component, create page, register (ms)" << loaded << created - loaded
+                       << elapsed.elapsed() - created;
+    return session;
 }
 void ApplicationSessions::ensureWelcome(QQuickWindow *window) {
     if (m_quitting || !window || !window->property("needsWelcome").toBool() ||
@@ -608,7 +626,7 @@ void ApplicationSessions::activate(Session *session, bool reveal) {
                     wake();
             }));
         m_modalConnections.append(connect(modal, &QObject::destroyed, this, wake));
-    } else
+    } else if (!window->isActive() || !window->isExposed())
         WindowActivation::reveal(window);
 }
 void ApplicationSessions::cancelPendingActivation() {
@@ -775,11 +793,6 @@ void ApplicationSessions::closeTabSet(Session *anchor, const std::vector<Session
 void ApplicationSessions::reap(Session *session) {
     if (session->retiring)
         return;
-    if (session->page)
-        for (const auto &name : {"settingsWindow"})
-            if (auto *popup = session->page->findChild<QQuickWindow *>(name);
-                popup && popup->isVisible())
-                return;
     // Completed results still belong to the global task entry. Keep their
     // controller until application exit so output/password/conflict routing
     // never falls back to another session's numerically equal task identity.
@@ -816,6 +829,7 @@ void ApplicationSessions::closeWindow(QQuickWindow *window) {
     if (visibleWindows <= 1) {
         if (m_desktop && m_desktop->trayAvailable()) {
             focusWindow(window);
+            closeWindowSettings(window);
             // Retain only the presentation shell while connections with tasks
             // keep their identities. A fresh blank session replaces it as soon
             // as an asynchronous join frees a slot; never create a 33rd runtime.
@@ -843,6 +857,7 @@ void ApplicationSessions::closeWindow(QQuickWindow *window) {
         requestQuit();
         return;
     }
+    closeWindowSettings(window);
     window->setProperty("retiredWindow", true);
     // Session decisions have accepted this close. Release the platform surface
     // as Qt does after an accepted close event, even inside that event's callback.
@@ -882,10 +897,8 @@ void ApplicationSessions::command(const QString &command) {
             WindowActivation::reveal(m_traySettings);
             return;
         }
-        for (const auto &session : m_sessions) {
-            auto *popup = session->page ? session->page->findChild<QQuickWindow *>("settingsWindow")
-                                        : nullptr;
-            if (popup && popup->isVisible()) {
+        for (auto *window : windows()) {
+            if (auto *popup = settingsWindow(window); popup && popup->isVisible()) {
                 if (command == "about")
                     popup->setProperty("currentTab", 5);
                 WindowActivation::reveal(popup);
@@ -1446,6 +1459,9 @@ void ApplicationSessions::checkShellWindows() {
         return;
     const bool entryAvailable = taskEntryAvailable();
     bool anyVisible = entryAvailable || (m_traySettings && m_traySettings->isVisible());
+    for (auto *owner : windows())
+        if (auto *settings = settingsWindow(owner); settings && settings->isVisible())
+            anyVisible = true;
     for (const auto &session : m_sessions) {
         if (!session->page || session->retiring)
             continue;

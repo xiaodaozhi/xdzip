@@ -146,7 +146,15 @@ Rectangle {
                 BrandWordmark {
                     id: brand
                     objectName: "welcomeBrandWordmark"
-                    readonly property var wallpaperStyle: root.wallpaperInk(brand, "primary", false)
+                    // Sampling can read pending layout. Apply the artwork after layout bindings settle.
+                    property var wallpaperStyle: null
+                    readonly property real sampleRevision: root.wallpaperBackdrop
+                        ? root.wallpaperBackdrop.revision + x + y + width + height + root.wallpaperOrigin.y + scroller.contentY
+                        : -1
+                    function updateArtwork() {
+                        wallpaperStyle = root.wallpaperInk(brand, "primary", false);
+                    }
+                    onSampleRevisionChanged: Qt.callLater(updateArtwork)
                     darkArtwork: wallpaperStyle ? wallpaperStyle.dark : Theme.dark
                     Layout.alignment: Qt.AlignHCenter
                     iconHeight: Theme.welcomeWordmarkHeight

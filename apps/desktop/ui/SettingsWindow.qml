@@ -11,6 +11,7 @@ OperationWindow {
     centerOnScreen: !owner
     title: qsTrId("settings.title")
     property int currentTab: 0
+    property bool pageRequested: false
     property string pendingProxyMode: "system"
     property bool copiedVersion: false
     signal chooseWallpaperRequested()
@@ -60,6 +61,7 @@ OperationWindow {
     function configureTab(tabIndex) {
         currentTab = tabIndex;
         pendingProxyMode = AppSettings.proxyMode;
+        pageRequested = true;
         if (visible) { raise(); requestActivate(); return; }
         present();
     }
@@ -368,6 +370,7 @@ OperationWindow {
                         Layout.rightMargin: Theme.settingsPageInset
                         Layout.bottomMargin: Theme.settingsPageInset
                         Layout.fillWidth: true
+                        active: root.visible || root.pageRequested
                         sourceComponent: [appearancePage, generalPage, privacyPage, associationsPage, networkPage, aboutPage][root.currentTab]
                     }
                 }
@@ -575,13 +578,12 @@ OperationWindow {
                                 color: Theme.surface
                                 border.width: wallpaperChoice.browse || wallpaperChoice.modelData === "none" ? 1 : 0
                                 border.color: Theme.operationFieldBorder
-                                Loader {
+                                Image {
+                                    objectName: wallpaperChoice.objectName + "Thumbnail"
                                     anchors.fill: parent
-                                    asynchronous: true
-                                    active: root.visible && wallpaperChoice.modelData.startsWith("builtin:")
-                                    sourceComponent: Landscape {
-                                        landscape: wallpaperChoice.modelData.slice(8)
-                                    }
+                                    source: wallpaperChoice.modelData.startsWith("builtin:")
+                                        ? "qrc:/xdzip/assets/wallpaper-thumbnails/" + wallpaperChoice.modelData.slice(8) + ".png" : ""
+                                    Accessible.ignored: true
                                 }
                                 WallpaperView {
                                     anchors.fill: parent

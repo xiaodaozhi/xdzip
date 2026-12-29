@@ -27,6 +27,7 @@
 #include "WindowsAssociationSettings.h"
 #include "WindowsFrame.h"
 #include "native_monitor_audit.h"
+#include "session_dialog_test.h"
 #include "test_environment.h"
 #include "test_fonts.h"
 #include "visual_audit.h"
@@ -4940,7 +4941,7 @@ QtObject {
         theme->setProperty("dark", dark);
         for (const auto &name : {"extractWindow", "createWindow", "updateWindow", "taskWindow",
                                  "conflictWindow", "settingsWindow"}) {
-            auto *popup = window->findChild<QQuickWindow *>(name);
+            auto *popup = sessionDialog(window, name);
             QVERIFY(popup);
             popup->show();
             QVERIFY(QTest::qWaitForWindowExposed(popup));
@@ -5227,7 +5228,7 @@ QtObject {
 
         for (const auto *name :
              {"createWindow", "extractWindow", "settingsWindow", "taskWindow", "restartWindow"}) {
-            auto *dialog = browser->findChild<QQuickWindow *>(name);
+            auto *dialog = sessionDialog(browser, name);
             QVERIFY2(dialog, name);
             // Drive a fixed client height here so asynchronous content layout
             // cannot be mistaken for a resize caused by the titlebar.
@@ -6225,14 +6226,17 @@ QtObject {
         emit controller->tasksChanged();
         if (anotherWindow)
             sessions.newSession();
-        auto *settings = page->findChild<QQuickWindow *>("settingsWindow");
+        auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
         QVERIFY(settings);
         QVERIFY(QMetaObject::invokeMethod(settings, "configure"));
         QVERIFY(QMetaObject::invokeMethod(page, "presentAbout"));
         QVERIFY(settings->isVisible());
         QCOMPARE(settings->property("currentTab").toInt(), 5);
         QCOMPARE(settings->transientParent(), window);
-        QList<QPointer<QQuickWindow>> dialogs;
+        for (const auto *name :
+             {"createWindow", "updateWindow", "extractWindow", "preflightWindow"})
+            QVERIFY(sessionDialog(page, name));
+        QList<QPointer<QQuickWindow>> dialogs{settings};
         for (auto *popup : page->findChildren<QQuickWindow *>()) {
             dialogs.append(popup);
             if (QStringList{"createWindow", "updateWindow", "extractWindow", "taskWindow",
@@ -6426,8 +6430,7 @@ QtObject {
         }
         QQuickWindow *settings = nullptr;
         if (visibleDialog) {
-            auto *page = window->property("activePage").value<QObject *>();
-            settings = page->findChild<QQuickWindow *>("settingsWindow");
+            settings = window->findChild<QQuickWindow *>("settingsWindow");
             QVERIFY(settings && QMetaObject::invokeMethod(settings, "configure"));
             QTRY_VERIFY(settings->isVisible());
         }
@@ -8356,14 +8359,14 @@ QtObject {
                 QTRY_VERIFY(!controller->busy());
             }
             desktop.execute("extractAll");
-            auto *extract = window->findChild<QQuickWindow *>("extractWindow");
+            auto *extract = sessionDialog(window, "extractWindow");
             QTRY_VERIFY(extract->isVisible());
             QCOMPARE(window->windowState(), state);
             extract->close();
             QTRY_VERIFY(!controller->busy());
             for (const auto &name : {"taskWindow", "passwordWindow", "conflictWindow", "quitWindow",
                                      "preflightWindow"}) {
-                auto *popup = window->findChild<QQuickWindow *>(name);
+                auto *popup = sessionDialog(window, name);
                 QVERIFY(popup);
                 QVERIFY(QMetaObject::invokeMethod(popup, "present"));
                 QCoreApplication::processEvents();
@@ -9170,7 +9173,7 @@ QtObject {
         auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
         QTRY_VERIFY(settings->isVisible());
         settings->close();
-        auto *create = window->findChild<QQuickWindow *>("createWindow");
+        auto *create = sessionDialog(window, "createWindow");
         desktop.execute("new");
         QTRY_VERIFY(create->isVisible());
         QDialog modal;
@@ -9260,7 +9263,7 @@ QtObject {
         modal.setWindowModality(Qt::ApplicationModal);
         modal.show();
         desktop.execute("new");
-        QVERIFY(!window->findChild<QQuickWindow *>("createWindow")->isVisible());
+        QVERIFY(!sessionDialog(window, "createWindow")->isVisible());
         modal.close();
     }
     void settingsRejectFutureSchemaAndPreserveAtomicBackup() {
@@ -9499,7 +9502,7 @@ QtObject {
             QTRY_VERIFY((target = findVisual(host->contentItem(), controls.value(kind))));
             combo = true;
         } else if (kind.startsWith("create-")) {
-            host = window->findChild<QQuickWindow *>("createWindow");
+            host = sessionDialog(window, "createWindow");
             QVERIFY(QMetaObject::invokeMethod(host, "configure"));
             if (kind == "create-volume-unit")
                 host->findChild<QObject *>("createVolume")->setProperty("currentIndex", 13);
@@ -10865,6 +10868,100 @@ QtObject {
     void cleanup() {
         QTRY_COMPARE_WITH_TIMEOUT(RuntimeReceiver::activeReceivers(), 0, 5000);
     }
+    void welcomeTabResponse_data() {
+        QTest::addColumn<bool>("wallpaper");
+        QTest::newRow("theme") << false;
+        QTest::newRow("wallpaper") << true;
+    }
+    void welcomeTabResponse() {
+        QFETCH(bool, wallpaper);
+        QTemporaryDir profile;
+        QVERIFY(profile.isValid());
+        test_environment::ScopedVariable settingsPath("XDZIP_SETTINGS_PATH",
+                                                      profile.filePath("settings.ini"));
+        QVERIFY(settingsPath.valid());
+        QQmlApplicationEngine engine;
+        engine.load(QUrl("qrc:/xdzip/ui/Browser.qml"));
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
+        auto *settings = engine.singletonInstance<UiPreferences *>("Xdzip.Settings", "AppSettings");
+        QVERIFY(window && settings);
+        ApplicationSessions sessions(&engine, settings);
+        sessions.adopt(window);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        if (wallpaper) {
+            QVERIFY(settings->selectWallpaper("builtin:mountains"));
+            QTRY_VERIFY(settings->hasWallpaper());
+        }
+        const auto activePage = [window] {
+            return qobject_cast<QQuickItem *>(window->property("activePage").value<QObject *>());
+        };
+        const auto tabs = [window] { return window->property("sessionTabs").toList(); };
+        const auto click = [window](QQuickItem *button, const char *operation) {
+            QVERIFY(button && button->isVisible() && button->isEnabled());
+            auto *accessible = QAccessible::queryAccessibleInterface(button);
+            QVERIFY(accessible && accessible->actionInterface());
+            std::atomic<bool> armed{false};
+            QElapsedTimer elapsed;
+            QTimer timer;
+            timer.setTimerType(Qt::PreciseTimer);
+            qint64 last = 0, longestGap = 0, firstFrame = -1;
+            connect(&timer, &QTimer::timeout, &timer, [&] {
+                const auto now = elapsed.elapsed();
+                longestGap = qMax(longestGap, now - last);
+                last = now;
+            });
+            QObject context;
+            connect(
+                window, &QQuickWindow::afterSynchronizing, &context, [&] { armed.store(true); },
+                Qt::DirectConnection);
+            connect(
+                window, &QQuickWindow::frameSwapped, &context,
+                [&] {
+                    if (armed.load() && firstFrame < 0)
+                        firstFrame = elapsed.elapsed();
+                },
+                Qt::QueuedConnection);
+            elapsed.start();
+            timer.start(15);
+            accessible->actionInterface()->doAction(QAccessibleActionInterface::pressAction());
+            const auto dispatch = elapsed.elapsed();
+            window->update();
+            QTRY_VERIFY_WITH_TIMEOUT(firstFrame >= 0, 5000);
+            qInfo() << operation << "dispatch, frame, longest GUI gap (ms)" << dispatch
+                    << firstFrame << qMax(longestGap, firstFrame - last);
+        };
+        auto *sharedSettings = window->findChild<QQuickWindow *>("settingsWindow");
+        QVERIFY(sharedSettings);
+        for (int run = 0; run < 2; ++run) {
+            const auto original = tabs().first().toMap().value("id").toString();
+            auto *add = findVisual(activePage(), "archiveNewTab");
+            click(add, "new welcome tab");
+            QCOMPARE(tabs().size(), 2);
+            QCOMPARE(window->findChildren<QQuickWindow *>("settingsWindow").size(), 1);
+            QVERIFY(!activePage()->findChild<QQuickWindow *>("createWindow"));
+            QVERIFY(!activePage()->findChild<QQuickWindow *>("extractWindow"));
+            QVERIFY(!findVisual(activePage(), "archiveTable"));
+            QCOMPARE(window->property("settingsWindow").value<QQuickWindow *>(), sharedSettings);
+            QVERIFY(window->property("welcomeVisible").toBool());
+            sessions.closeSession(original);
+            QCOMPARE(tabs().size(), 1);
+            // Production runs viewers out of process. Keep the test harness's
+            // local editor incubation out of the tab measurements.
+            QVERIFY(activePage()->setProperty("workersRequested", true));
+            sessions.openPath(QStringLiteral(XDZIP_FIXTURES "/normal.zip"));
+            QTRY_VERIFY(tabs().size() == 1 && tabs().first().toMap().value("ready").toBool());
+            QVERIFY(!window->property("welcomeVisible").toBool());
+            QTRY_VERIFY(findVisual(activePage(), "archiveTable"));
+            auto *tab = findVisual(activePage(), "activeArchiveTab");
+            QVERIFY(tab);
+            click(findVisual(tab, "archiveTabClose"), "close last archive tab");
+            QTRY_VERIFY(window->property("welcomeVisible").toBool());
+            QCOMPARE(tabs().size(), 1);
+            const auto *welcome = findVisual(activePage(), "welcomePage");
+            QVERIFY(welcome && welcome->isVisible());
+        }
+    }
+
     void tabCloseTracksWelcomeAndSessionState_data() {
         QTest::addColumn<QString>("language");
         QTest::addColumn<bool>("dark");
@@ -11005,7 +11102,7 @@ QtObject {
             engine.load(QUrl("qrc:/xdzip/ui/Browser.qml"));
             QVERIFY(!engine.rootObjects().isEmpty());
             auto *window = engine.rootObjects().first();
-            auto *create = window->findChild<QQuickWindow *>("createWindow");
+            auto *create = sessionDialog(window, "createWindow");
             auto *controller = window->findChild<BrowserController *>();
             auto *prefs =
                 engine.singletonInstance<UiPreferences *>("Xdzip.Settings", "AppSettings");
@@ -11150,7 +11247,7 @@ QtObject {
         QVERIFY(!engine.rootObjects().isEmpty());
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
         QVERIFY(window);
-        auto *create = window->findChild<QQuickWindow *>("createWindow");
+        auto *create = sessionDialog(window, "createWindow");
         QVERIFY(create);
         QVERIFY(QMetaObject::invokeMethod(create, "configureTarget",
                                           Q_ARG(QString, QDir::currentPath())));
@@ -11270,7 +11367,7 @@ QtObject {
         QVERIFY(archiveFile.open(QIODevice::ReadOnly));
         const auto originalArchive = archiveFile.readAll();
         archiveFile.close();
-        auto *adding = window->findChild<QQuickWindow *>("updateWindow");
+        auto *adding = sessionDialog(window, "updateWindow");
         QVERIFY(adding);
         controller->addDroppedUrls({QUrl::fromLocalFile(input)});
         QTRY_VERIFY(adding->isVisible() && !controller->busy());
@@ -11304,7 +11401,7 @@ QtObject {
         QVERIFY(!engine.rootObjects().isEmpty());
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
         QVERIFY(window);
-        auto *create = window->findChild<QQuickWindow *>("createWindow");
+        auto *create = sessionDialog(window, "createWindow");
         QVERIFY(create);
         QSignalSpy frames(create, &QQuickWindow::frameSwapped);
         QVERIFY(QMetaObject::invokeMethod(create, "configure"));
@@ -11441,7 +11538,7 @@ QtObject {
         QVERIFY(selectedTheme->property("checked").toBool());
         settings->close();
         QCOMPARE(preferences->theme(), QStringLiteral("system"));
-        auto *create = window->findChild<QQuickWindow *>("createWindow");
+        auto *create = sessionDialog(window, "createWindow");
         QVERIFY(create);
         QVERIFY(QMetaObject::invokeMethod(create, "configure"));
         QVERIFY(QTest::qWaitForWindowExposed(create));
@@ -11760,6 +11857,16 @@ QtObject {
         const auto card = [&](int i) {
             return findVisual(settings->contentItem(), "settingsWallpaper-" + choices[i]);
         };
+        for (int i = 1; i <= lastPreset; ++i) {
+            const auto *thumbnail =
+                card(i) ? findVisual(card(i), "settingsWallpaper-" + choices[i] + "Thumbnail")
+                        : nullptr;
+            QVERIFY(thumbnail);
+            QCOMPARE(thumbnail->property("status").toInt(), 1); // Image.Ready
+            const auto url = thumbnail->property("source").toUrl();
+            QVERIFY(url.scheme() == "qrc" && url.path().endsWith(".png"));
+            QCOMPARE(QImage(":" + url.path()).size(), QSize(512, 271));
+        }
         QAccessible::setActive(true);
         QSet<QRgb> skies;
         for (int i = 1; i <= lastPreset; ++i) {
@@ -12439,7 +12546,7 @@ QtObject {
         QTRY_COMPARE(controller->selectedCount(), 0);
         controller->selectAll(true);
         controller->prepareExtraction(false);
-        auto *extract = window->findChild<QQuickWindow *>("extractWindow");
+        auto *extract = sessionDialog(window, "extractWindow");
         QTRY_VERIFY(extract && extract->isVisible());
         for (const auto &action : actions) {
             for (const bool all : {true, true, false, false}) {
@@ -13997,7 +14104,7 @@ QtObject {
                           QPoint(window->width() - 8, window->height() - 8));
         QTRY_VERIFY(!open->hasActiveFocus());
         auto *create = findVisual(window->contentItem(), "welcomeCreate");
-        auto *dialog = window->findChild<QQuickWindow *>("createWindow");
+        auto *dialog = sessionDialog(window, "createWindow");
         QVERIFY(create && dialog);
         create->forceActiveFocus();
         QTest::keyClick(window, Qt::Key_Return);
@@ -14403,7 +14510,7 @@ QtObject {
             f.write(path.endsWith(".gitignore") ? "*.tmp\n" : "fixture");
         }
         auto *reader = window->findChild<BrowserController *>();
-        auto *create = window->findChild<QQuickWindow *>("createWindow");
+        auto *create = sessionDialog(window, "createWindow");
         QVERIFY(reader && create);
         QVERIFY(QMetaObject::invokeMethod(create, "configureTarget", Q_ARG(QString, dir.path())));
         QVERIFY(QTest::qWaitForWindowExposed(create));
@@ -14798,7 +14905,7 @@ QtObject {
         QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, mid + QPoint(85, 0));
         QTRY_VERIFY(left->width() > oldWidth + 40);
         QVERIFY(QMetaObject::invokeMethod(find("comparePanes"), "click"));
-        auto *compare = page->findChild<QQuickWindow *>("archiveCompareWindow");
+        auto *compare = sessionDialog(page, "archiveCompareWindow");
         QTRY_VERIFY(compare && compare->isVisible() && compare->property("ready").toBool());
         compare->close();
         QTemporaryDir empty;
@@ -14824,7 +14931,7 @@ QtObject {
         QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, dragEnd);
         QTRY_COMPARE(draft.size(), 1);
         second->discardCopy(draft.first().first().toMap().value("token").toString());
-        if (auto *update = page->findChild<QQuickWindow *>("updateWindow"))
+        if (auto *update = sessionDialog(page, "updateWindow"))
             update->close();
         QVERIFY(QMetaObject::invokeMethod(pane, "browse", Q_ARG(QVariant, QVariant(dir.path()))));
         QTRY_VERIFY(pane->property("local").toBool());
@@ -14840,7 +14947,7 @@ QtObject {
         QVERIFY(pane->setProperty("picked", QStringList{pathA}));
         files->forceActiveFocus();
         QTest::keyClick(window, Qt::Key_F5);
-        auto *addition = page->findChild<QQuickWindow *>("updateWindow");
+        auto *addition = sessionDialog(page, "updateWindow");
         QTRY_VERIFY(addition && addition->isVisible());
         QTRY_VERIFY(!second->additionReview().isEmpty());
         addition->close();
@@ -15160,7 +15267,7 @@ QtObject {
         auto *workspace = findVisual(window->contentItem(), "archiveWorkspace");
         auto *open = findVisual(window->contentItem(), "welcomeOpen");
         auto *createAction = findVisual(window->contentItem(), "welcomeCreate");
-        auto *create = window->findChild<QQuickWindow *>("createWindow");
+        auto *create = sessionDialog(window, "createWindow");
         QVERIFY(controller && welcome && workspace && open && createAction && create);
         QTRY_VERIFY(controller->runtimeAvailable() && welcome->isVisible());
         QVERIFY(!workspace->isVisible());
@@ -15312,7 +15419,7 @@ QtObject {
         themeState->setProperty("factor", factor);
         themeState->setProperty("dark", dark);
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
-        auto *create = window->findChild<QQuickWindow *>("createWindow");
+        auto *create = sessionDialog(window, "createWindow");
         QVERIFY(create && QMetaObject::invokeMethod(create, "configure"));
         const auto closeCreate = qScopeGuard([create] { create->close(); });
         create->requestActivate();
@@ -15480,7 +15587,7 @@ QtObject {
         QVERIFY(!engine.rootObjects().isEmpty());
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
         QVERIFY(window);
-        auto *create = window->findChild<QQuickWindow *>("createWindow");
+        auto *create = sessionDialog(window, "createWindow");
         auto *prompt = window->findChild<QQuickWindow *>("passwordWindow");
         QVERIFY(create && prompt);
         auto *creation = findVisual(create->contentItem(), "createPassword");
@@ -15525,7 +15632,7 @@ QtObject {
         QVERIFY(!engine.rootObjects().isEmpty());
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
         auto *controller = window->findChild<BrowserController *>();
-        auto *create = window->findChild<QQuickWindow *>("createWindow");
+        auto *create = sessionDialog(window, "createWindow");
         auto *passwordWindow = window->findChild<QQuickWindow *>("passwordWindow");
         QVERIFY(controller && create && passwordWindow);
         QVERIFY(QMetaObject::invokeMethod(create, "configure"));
@@ -15668,7 +15775,7 @@ QtObject {
         QVERIFY(!engine.rootObjects().isEmpty());
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
         auto *controller = window->findChild<BrowserController *>();
-        auto *create = window->findChild<QQuickWindow *>("createWindow");
+        auto *create = sessionDialog(window, "createWindow");
         QVERIFY(controller && create && QMetaObject::invokeMethod(create, "configure"));
         QTRY_VERIFY(create->isVisible() && !controller->busy());
         int gzipIndex = -1;
@@ -15762,7 +15869,7 @@ QtObject {
         QVERIFY(!engine.rootObjects().isEmpty());
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
         auto *controller = window->findChild<BrowserController *>();
-        auto *create = window->findChild<QQuickWindow *>("createWindow");
+        auto *create = sessionDialog(window, "createWindow");
         QVERIFY(controller && create);
         QVERIFY(QMetaObject::invokeMethod(create, "configure"));
         QTRY_VERIFY(create->isVisible() && !controller->busy());
@@ -16752,7 +16859,7 @@ QtObject {
             QVERIFY(!engine.rootObjects().isEmpty());
             auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
             auto *controller = window->findChild<BrowserController *>();
-            auto *create = window->findChild<QQuickWindow *>("createWindow");
+            auto *create = sessionDialog(window, "createWindow");
             QVERIFY(controller && create);
             QVERIFY(QMetaObject::invokeMethod(create, "configure"));
             QTRY_VERIFY(create->isVisible() && !controller->busy());
@@ -16810,7 +16917,7 @@ QtObject {
                 QVERIFY(visual_audit::save(window, captures,
                                            formatIndex == 1 ? "opened-tar" : "opened-tar-gzip"));
             controller->prepareExtraction(true);
-            auto *extract = window->findChild<QQuickWindow *>("extractWindow");
+            auto *extract = sessionDialog(window, "extractWindow");
             QVERIFY(extract);
             QTRY_VERIFY(extract->isVisible());
             auto *extractTarget = findVisual(extract->contentItem(), "extractTarget");
@@ -17056,8 +17163,8 @@ QtObject {
         QVERIFY(!engine.rootObjects().isEmpty());
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
         auto *reader = window->findChild<BrowserController *>();
-        auto *extract = window->findChild<QQuickWindow *>("extractWindow");
-        auto *preview = window->findChild<QQuickWindow *>("preflightWindow");
+        auto *extract = sessionDialog(window, "extractWindow");
+        auto *preview = sessionDialog(window, "preflightWindow");
         auto *settings = engine.singletonInstance<UiPreferences *>("Xdzip.Settings", "AppSettings");
         QVERIFY(window && reader && extract && preview && settings);
         QVERIFY(settings->saveDetails("system", scale, language, "standard", true, false, false,
@@ -17147,8 +17254,8 @@ QtObject {
         QVERIFY(!engine.rootObjects().isEmpty());
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
         auto *reader = window->findChild<BrowserController *>();
-        auto *extract = window->findChild<QQuickWindow *>("extractWindow");
-        auto *preview = window->findChild<QQuickWindow *>("preflightWindow");
+        auto *extract = sessionDialog(window, "extractWindow");
+        auto *preview = sessionDialog(window, "preflightWindow");
         auto *settings = engine.singletonInstance<UiPreferences *>("Xdzip.Settings", "AppSettings");
         QVERIFY(window && reader && extract && preview && settings);
         QVERIFY(settings->saveDetails("system", language == "en-US" ? 1.5 : 1.0, language,
@@ -17274,7 +17381,7 @@ QtObject {
         auto *targetPage = other->property("activePage").value<QObject *>();
         QVERIFY(targetPage && targetPage != page);
         auto *to = targetPage->findChild<BrowserController *>();
-        auto *dialog = targetPage->findChild<QQuickWindow *>("updateWindow");
+        auto *dialog = sessionDialog(targetPage, "updateWindow");
         QVERIFY(to && dialog);
         QTRY_VERIFY(to->canUpdateArchive() && !to->busy());
         const auto targetId = targetPage->property("sessionIdentity").toString();
@@ -17489,7 +17596,7 @@ QtObject {
         QVERIFY(!engine.rootObjects().isEmpty());
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
         auto *reader = window->findChild<BrowserController *>();
-        auto *create = window->findChild<QQuickWindow *>("createWindow");
+        auto *create = sessionDialog(window, "createWindow");
         auto *prefs = engine.singletonInstance<UiPreferences *>("Xdzip.Settings", "AppSettings");
         QVERIFY(reader && create && prefs);
         QVERIFY(
@@ -17574,7 +17681,7 @@ QtObject {
         auto *page = window->property("activePage").value<QObject *>();
         QVERIFY(page);
         auto *reader = page->findChild<BrowserController *>();
-        auto *create = page->findChild<QQuickWindow *>("createWindow");
+        auto *create = sessionDialog(page, "createWindow");
         QVERIFY(reader && create);
         if (selection) {
             QVERIFY(reader->m_model.rowAt(0)->directory);
@@ -17637,7 +17744,7 @@ QtObject {
         QVERIFY(!engine.rootObjects().isEmpty());
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
         auto *controller = window->findChild<BrowserController *>();
-        auto *create = window->findChild<QQuickWindow *>("createWindow");
+        auto *create = sessionDialog(window, "createWindow");
         QVERIFY(controller && create);
         auto *newButton = findVisual(window->contentItem(), "welcomeCreate");
         QVERIFY(newButton && newButton->isEnabled());
@@ -17794,7 +17901,7 @@ QtObject {
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
         QVERIFY(window);
         auto *controller = window->findChild<BrowserController *>();
-        auto *create = window->findChild<QQuickWindow *>("createWindow");
+        auto *create = sessionDialog(window, "createWindow");
         auto *conflict = window->findChild<QQuickWindow *>("conflictWindow");
         auto *taskWindow = window->findChild<QQuickWindow *>("taskWindow");
         QVERIFY(controller && create && conflict && taskWindow);
@@ -18311,7 +18418,7 @@ QtObject {
             QVERIFY(input.open(QIODevice::WriteOnly));
             QCOMPARE(input.write("preview"), 7);
             input.close();
-            auto *create = window->findChild<QQuickWindow *>("createWindow");
+            auto *create = sessionDialog(window, "createWindow");
             QVERIFY(create);
             // Preview belongs to the visible operation; hidden drafts must not request it.
             create->show();
@@ -18431,7 +18538,7 @@ QtObject {
         QVERIFY(!engine.rootObjects().isEmpty());
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
         auto *controller = window->findChild<BrowserController *>();
-        auto *create = window->findChild<QQuickWindow *>("createWindow");
+        auto *create = sessionDialog(window, "createWindow");
         QVERIFY(window && controller && create);
         QVERIFY(QTest::qWaitForWindowExposed(window));
         QVERIFY(QMetaObject::invokeMethod(create, "configure"));
@@ -18501,7 +18608,7 @@ QtObject {
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
         QVERIFY(window);
         auto *controller = window->findChild<BrowserController *>();
-        auto *extract = window->findChild<QQuickWindow *>("extractWindow");
+        auto *extract = sessionDialog(window, "extractWindow");
         QVERIFY(window && controller && extract);
         controller->openPath(QStringLiteral(XDZIP_FIXTURES "/../extract/tree.zip"));
         QTRY_VERIFY(controller->ready() && !controller->busy());
@@ -18559,7 +18666,7 @@ QtObject {
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
         QVERIFY(window);
         auto *controller = window->findChild<BrowserController *>();
-        auto *extract = window->findChild<QQuickWindow *>("extractWindow");
+        auto *extract = sessionDialog(window, "extractWindow");
         QVERIFY(window && controller && extract);
         controller->openPath(QStringLiteral(XDZIP_FIXTURES "/../extract/tree.zip"));
         QTRY_VERIFY(controller->ready() && !controller->busy());
@@ -18626,8 +18733,8 @@ QtObject {
         auto *controller = window->findChild<BrowserController *>();
         auto *preferences =
             engine.singletonInstance<UiPreferences *>("Xdzip.Settings", "AppSettings");
-        auto *create = window->findChild<QQuickWindow *>("createWindow");
-        auto *extract = window->findChild<QQuickWindow *>("extractWindow");
+        auto *create = sessionDialog(window, "createWindow");
+        auto *extract = sessionDialog(window, "extractWindow");
         QVERIFY(window && controller && preferences && create && extract);
         preferences->preview(dark ? "dark" : "light", scale);
         const auto restoreAppearance = qScopeGuard([&] { preferences->cancelPreview(); });
@@ -19064,7 +19171,7 @@ QtObject {
         const auto selected = controller->selectedCount();
         const auto rows = controller->entries()->rowCount();
         controller->prepareExtraction(false);
-        auto *extract = window->findChild<QQuickWindow *>("extractWindow");
+        auto *extract = sessionDialog(window, "extractWindow");
         QVERIFY(extract);
         QTRY_VERIFY(extract->isVisible());
         auto *field = findVisual(extract->contentItem(), "extractTarget");
@@ -19152,7 +19259,7 @@ QtObject {
         controller->openPath(QStringLiteral(XDZIP_FIXTURES "/../extract/unsafe.zip"));
         QTRY_VERIFY(controller->ready() && !controller->busy());
         controller->prepareExtraction(true);
-        auto *extract = window->findChild<QQuickWindow *>("extractWindow");
+        auto *extract = sessionDialog(window, "extractWindow");
         QTRY_VERIFY(extract && extract->isVisible());
         auto *field = findVisual(extract->contentItem(), "extractTarget");
         auto *start = findVisual(extract->contentItem(), "startExtract");
@@ -19243,7 +19350,7 @@ QtObject {
         QVERIFY(!controller->tasks().first().toMap().value("externalReader").toBool());
         const auto start = [&](const QString &destination) {
             controller->prepareExtraction(true);
-            auto *extract = window->findChild<QQuickWindow *>("extractWindow");
+            auto *extract = sessionDialog(window, "extractWindow");
             auto *targetField =
                 extract ? findVisual(extract->contentItem(), "extractTarget") : nullptr;
             return targetField && targetField->setProperty("text", destination);
@@ -19387,7 +19494,7 @@ QtObject {
         controller->openPath(archive);
         QTRY_VERIFY(controller->ready() && !controller->busy());
         controller->prepareExtraction(true);
-        auto *extract = window->findChild<QQuickWindow *>("extractWindow");
+        auto *extract = sessionDialog(window, "extractWindow");
         QVERIFY(extract);
         QTRY_VERIFY(extract->isVisible());
         auto *targetField = findVisual(extract->contentItem(), "extractTarget");
@@ -20007,7 +20114,7 @@ QtObject {
         QCoreApplication::sendEvent(window, &drop);
         QVERIFY(drop.isAccepted());
         QCOMPARE(added.count(), 1);
-        auto *dialog = window->findChild<QQuickWindow *>("updateWindow");
+        auto *dialog = sessionDialog(window, "updateWindow");
         QVERIFY(dialog);
         QTRY_VERIFY(dialog->isVisible());
         QCOMPARE(operationClientSize(dialog).width(), 491);
@@ -20093,7 +20200,7 @@ QtObject {
         input.close();
 
         QVERIFY(QTest::qWaitForWindowExposed(window));
-        auto *addition = window->findChild<QQuickWindow *>("updateWindow");
+        auto *addition = sessionDialog(window, "updateWindow");
         QVERIFY(addition);
         QVERIFY(QMetaObject::invokeMethod(addition, "configure",
                                           Q_ARG(QVariant, QStringList{input.fileName()})));
@@ -20174,7 +20281,7 @@ QtObject {
         QVERIFY(!engine.rootObjects().isEmpty());
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
         auto *controller = window->findChild<BrowserController *>();
-        auto *dialog = window->findChild<QQuickWindow *>("updateWindow");
+        auto *dialog = sessionDialog(window, "updateWindow");
         QVERIFY(controller && dialog);
         controller->openPath(source);
         QTRY_VERIFY(controller->ready() && !controller->busy());
@@ -20361,8 +20468,8 @@ QtObject {
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
         QVERIFY(window);
         auto *controller = window->findChild<BrowserController *>();
-        auto *dialog = window->findChild<QQuickWindow *>("updateWindow");
-        auto *create = window->findChild<QQuickWindow *>("createWindow");
+        auto *dialog = sessionDialog(window, "updateWindow");
+        auto *create = sessionDialog(window, "createWindow");
         QVERIFY(controller && dialog && create);
         QQmlComponent theme(&engine);
         theme.setData("import QtQuick\nimport \"qrc:/xdzip/ui\" as Ui\nQtObject { property real "
@@ -21372,7 +21479,7 @@ QtObject {
         QVERIFY(!engine.rootObjects().isEmpty());
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
         auto *controller = window->findChild<BrowserController *>();
-        auto *extract = window->findChild<QQuickWindow *>("extractWindow");
+        auto *extract = sessionDialog(window, "extractWindow");
         auto *task = window->findChild<QQuickWindow *>("taskWindow");
         QVERIFY(controller && extract && task);
         controller->openPath(source);
@@ -21439,7 +21546,7 @@ QtObject {
         QCOMPARE(controller->entries()->rowCount(), 3);
         controller->selectAll(true);
         controller->prepareExtraction(false);
-        auto *extract = window->findChild<QQuickWindow *>("extractWindow");
+        auto *extract = sessionDialog(window, "extractWindow");
         QVERIFY(extract);
         QTRY_VERIFY(extract->isVisible());
         QTRY_VERIFY(visibleImagesReady(extract->contentItem()));
@@ -21700,7 +21807,7 @@ QtObject {
         controller->openPath(QStringLiteral(XDZIP_FIXTURES "/../extract/partial_crc.zip"));
         QTRY_VERIFY(controller->ready() && !controller->busy());
         controller->prepareExtraction(true);
-        auto *extract = window->findChild<QQuickWindow *>("extractWindow");
+        auto *extract = sessionDialog(window, "extractWindow");
         QVERIFY(extract);
         auto *field = findVisual(extract->contentItem(), "extractTarget");
         QVERIFY(field);
@@ -22602,8 +22709,8 @@ QtObject {
         QVERIFY(!engine.rootObjects().isEmpty());
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
         auto *reader = window->findChild<BrowserController *>();
-        auto *prompt = window->findChild<QQuickWindow *>("recoveryPromptWindow");
-        auto *repair = window->findChild<QQuickWindow *>("recoveryWindow");
+        auto *prompt = sessionDialog(window, "recoveryPromptWindow");
+        auto *repair = sessionDialog(window, "recoveryWindow");
         auto *prefs = engine.singletonInstance<UiPreferences *>("Xdzip.Settings", "AppSettings");
         QVERIFY(reader && prompt && repair && prefs);
         QVERIFY(
@@ -22694,7 +22801,7 @@ QtObject {
         QVERIFY(!engine.rootObjects().isEmpty());
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
         auto *reader = window->findChild<BrowserController *>();
-        auto *dialog = window->findChild<QQuickWindow *>("recoveryWindow");
+        auto *dialog = sessionDialog(window, "recoveryWindow");
         auto *prefs = engine.singletonInstance<UiPreferences *>("Xdzip.Settings", "AppSettings");
         QVERIFY(dialog && reader && prefs);
         QVERIFY(
@@ -22829,7 +22936,7 @@ QtObject {
         QVERIFY(!engine.rootObjects().isEmpty());
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
         auto *reader = window->findChild<BrowserController *>();
-        auto *dialog = window->findChild<QQuickWindow *>("checksumWindow");
+        auto *dialog = sessionDialog(window, "checksumWindow");
         auto *prefs = engine.singletonInstance<UiPreferences *>("Xdzip.Settings", "AppSettings");
         QVERIFY(dialog && reader && prefs);
         QVERIFY(
@@ -22900,7 +23007,7 @@ QtObject {
         QTRY_COMPARE(list->property("count").toInt(), 1);
         QVERIFY(!check->isVisible());
         dialog->close();
-        auto *create = window->findChild<QQuickWindow *>("createWindow");
+        auto *create = sessionDialog(window, "createWindow");
         QVERIFY(create && QMetaObject::invokeMethod(create, "configure"));
         QTRY_VERIFY(create->isVisible());
         auto *sidecar = findVisual(create->contentItem(), "createSha256Manifest");
@@ -22934,7 +23041,7 @@ QtObject {
         QVERIFY(!engine.rootObjects().isEmpty());
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
         auto *reader = window->findChild<BrowserController *>();
-        auto *dialog = window->findChild<QQuickWindow *>("archiveCompareWindow");
+        auto *dialog = sessionDialog(window, "archiveCompareWindow");
         auto *prefs = engine.singletonInstance<UiPreferences *>("Xdzip.Settings", "AppSettings");
         QVERIFY(reader && dialog && prefs);
         QVERIFY(
@@ -23100,7 +23207,7 @@ QtObject {
         QVERIFY(!engine.rootObjects().isEmpty());
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
         auto *reader = window->findChild<BrowserController *>();
-        auto *dialog = window->findChild<QQuickWindow *>("archiveAnalysisWindow");
+        auto *dialog = sessionDialog(window, "archiveAnalysisWindow");
         auto *prefs = engine.singletonInstance<UiPreferences *>("Xdzip.Settings", "AppSettings");
         QVERIFY(reader && dialog && prefs);
         QVERIFY(
@@ -23243,7 +23350,7 @@ QtObject {
         QVERIFY(controller);
         controller->openPath(zip);
         QTRY_VERIFY(controller->ready() && !controller->busy());
-        auto *editorWindow = window->findChild<QQuickWindow *>("archiveCommentWindow");
+        auto *editorWindow = sessionDialog(window, "archiveCommentWindow");
         QVERIFY(editorWindow);
         auto *more = findVisual(window->contentItem(), "archiveMore");
         auto *action = window->findChild<QQuickItem *>("toolbarArchiveComment");
@@ -24446,7 +24553,7 @@ QtObject {
         auto *menu = window->findChild<QObject *>("browserEntryMenu");
         auto *rename = window->findChild<QQuickItem *>("contextRenameEntry");
         auto *remove = window->findChild<QQuickItem *>("contextDeleteEntries");
-        auto *maintenance = window->findChild<QQuickWindow *>("maintenanceWindow");
+        auto *maintenance = sessionDialog(window, "maintenanceWindow");
         QVERIFY(maintenance);
         for (int mode : {7, 4, 5, 8, 0}) {
             const auto folder = mode == 5 ? fixture.filePath("sync") : QString{};
@@ -24472,7 +24579,7 @@ QtObject {
             maintenance->close();
             QTRY_VERIFY(!maintenance->isVisible());
         }
-        auto *dialog = window->findChild<QQuickWindow *>("archiveEntryEditWindow");
+        auto *dialog = sessionDialog(window, "archiveEntryEditWindow");
         auto *task = window->findChild<QQuickWindow *>("taskWindow");
         QVERIFY(menu && rename && remove && dialog && task);
         auto *menuViewport = qvariant_cast<QQuickItem *>(menu->property("contentItem"));
@@ -24842,7 +24949,7 @@ QtObject {
         auto *accessible = QAccessible::queryAccessibleInterface(rename);
         QVERIFY(accessible && accessible->actionInterface());
         accessible->actionInterface()->doAction(QAccessibleActionInterface::pressAction());
-        auto *dialog = window->findChild<QQuickWindow *>("archiveEntryEditWindow");
+        auto *dialog = sessionDialog(window, "archiveEntryEditWindow");
         QVERIFY(dialog);
         QTRY_VERIFY(dialog->isVisible());
         auto *name = findVisual(dialog->contentItem(), "archiveEntryNameField");
@@ -25406,7 +25513,7 @@ QtObject {
         window->setProperty("darkMode", false);
         controller->inspectSelection();
         QTRY_VERIFY_WITH_TIMEOUT(!controller->busy(), 5000);
-        auto *reportWindow = window->findChild<QQuickWindow *>("preflightWindow");
+        auto *reportWindow = sessionDialog(window, "preflightWindow");
         QVERIFY(reportWindow);
         QTRY_VERIFY(reportWindow->isVisible());
         QCOMPARE(reportWindow->transientParent(), window);
