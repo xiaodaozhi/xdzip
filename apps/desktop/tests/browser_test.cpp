@@ -22962,7 +22962,11 @@ QtObject {
         controller->openPath(QStringLiteral(XDZIP_FIXTURES "/empty.zip"));
         QTRY_VERIFY_WITH_TIMEOUT(controller->ready() && !controller->busy(), 5000);
         QCOMPARE(controller->archiveTotal(), 0);
-        QTRY_VERIFY(state->isVisible());
+        QTRY_VERIFY((state = findVisual(window->contentItem(), "archiveEmptyState")) && state->isVisible());
+        overlay = findVisual(window->contentItem(), "archiveLoadingOverlay");
+        title = findVisual(window->contentItem(), "archiveEmptyTitle");
+        detail = findVisual(window->contentItem(), "archiveEmptyDetail");
+        QVERIFY(overlay && title && detail);
         QCOMPARE(title->property("text").toString(), archiveTitle);
         QVERIFY(!detail->isVisible());
         checkLayout("archive");
@@ -22971,6 +22975,9 @@ QtObject {
         controller->openPath(QStringLiteral(XDZIP_FIXTURES "/navigation-depth.zip"));
         QTRY_VERIFY_WITH_TIMEOUT(controller->ready() && !controller->busy(), 5000);
         QVERIFY(controller->navigationLimited() && controller->archiveTotal() > 0);
+        QTRY_VERIFY((state = findVisual(window->contentItem(), "archiveEmptyState")));
+        title = findVisual(window->contentItem(), "archiveEmptyTitle");
+        QVERIFY(title);
         QCOMPARE(controller->total(), 0);
         QCOMPARE(title->property("text").toString(), folderTitle);
         controller->search("file");
