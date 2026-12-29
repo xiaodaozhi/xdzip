@@ -1218,7 +1218,15 @@ class BrowserTest : public BrowserRequestTests {
         QVERIFY(QMetaObject::invokeMethod(viewer, "openFind", Q_ARG(bool, false)));
         auto *findBar = findVisual(viewer->contentItem(), "entryFindBar");
         auto *query = findBar ? findVisual(findBar, "entryFindQuery") : nullptr;
-        QVERIFY(query && findBar->setProperty("regex", true) && query->setProperty("text", "("));
+        auto *regex = query ? findVisual(query, "editorRegex") : nullptr;
+        QVERIFY(regex);
+        auto *regexAccess = QAccessible::queryAccessibleInterface(regex);
+        QVERIFY(regexAccess && regexAccess->actionInterface());
+        QCOMPARE(regexAccess->text(QAccessible::Name), qtTrId("editor.regex"));
+        QVERIFY(regexAccess->state().checkable && !regexAccess->state().checked);
+        regexAccess->actionInterface()->doAction(QAccessibleActionInterface::toggleAction());
+        QVERIFY(regexAccess->state().checked && findBar->property("regex").toBool());
+        QVERIFY(query->setProperty("text", "("));
         QTRY_COMPARE(feedback->property("text").toString(), qtTrId("editor.regexError"));
         QVERIFY(feedbackIcon->isVisible());
         QVERIFY(QMetaObject::invokeMethod(viewer, "closeFind"));

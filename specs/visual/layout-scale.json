@@ -22,6 +22,8 @@
     "findSideInset": 12,
     "findPanelInset": 6,
     "findGap": 4,
+    "findFieldInset": 7,
+    "findToggleInset": 3,
     "imageWidth": 864,
     "imageHeight": 560,
     "minimumWidth": 420,

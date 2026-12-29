@@ -10,6 +10,7 @@ FocusScope {
     property bool editable: false
     property bool editEnabled: false
     property bool replacing: false
+    readonly property bool showReplacement: editable && replacing
     property bool regex: false
     property bool pending: false
     property bool failed: false
@@ -56,68 +57,97 @@ FocusScope {
         }
     }
 
-    component ReplaceButton: AppButton {
-        baseHeight: root.controlHeight
-        labelSize: Theme.mainToolbarSize
-        horizontalInset: 8
-        leftPadding: horizontalInset
-        rightPadding: horizontalInset
-        verticalInset: 4
-        cornerRadius: Theme.mainControlRadius
-        surfaceColor: Theme.canvas
-        outlineColor: Theme.operationFieldBorder
-    }
-
     CommandMenuBackground { anchors.fill: parent }
 
-    ColumnLayout {
+    GridLayout {
         id: rows
         width: root.width - 2 * Theme.entryViewerFindPanelInset
         anchors.centerIn: parent
-        spacing: Theme.entryViewerFindPanelInset
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: Theme.entryViewerFindGap
-            FindIcon {
-                visible: root.editable
-                objectName: "entryFindToggleReplace"
-                asset: root.replacing ? "chevron-down" : "chevron-right"
-                explanation: root.replacing ? qsTrId("entryView.hideReplace") : qsTrId("entryView.showReplace")
-                onClicked: {
-                    root.replacing = !root.replacing;
-                    if (root.replacing)
-                        replacementField.forceActiveFocus();
-                    else
-                        root.focusQuery();
-                }
+        columns: 6
+        columnSpacing: Theme.entryViewerFindGap
+        rowSpacing: Theme.entryViewerFindPanelInset
+        FindIcon {
+            visible: root.editable
+            objectName: "entryFindToggleReplace"
+            Layout.row: 0
+            Layout.column: 0
+            asset: root.replacing ? "chevron-down" : "chevron-right"
+            explanation: root.replacing ? qsTrId("entryView.hideReplace") : qsTrId("entryView.showReplace")
+            onClicked: {
+                root.replacing = !root.replacing;
+                if (root.replacing)
+                    replacementField.forceActiveFocus();
+                else
+                    root.focusQuery();
             }
-            FindField {
-                id: queryField
-                objectName: "entryFindQuery"
-                readonly property bool keepFocusOnEnter: true
-                Layout.fillWidth: true
-                leftPadding: searchIcon.width + 14
-                rightPadding: counter.visible ? counter.width + 14 : 8
-                placeholderText: qsTrId("entryView.find")
-                Accessible.name: placeholderText
-                Accessible.description: counter.Accessible.name
-                Keys.onReturnPressed: event => root.acceptQuery(event)
-                Keys.onEnterPressed: event => root.acceptQuery(event)
-                background: OperationFrame {
-                    control: queryField
-                    outlineColor: root.noMatch || root.failed ? Theme.menuDanger
-                        : queryField.activeFocus ? Theme.accentInk : Theme.operationFieldBorder
-                }
-                UiIcon {
-                    id: searchIcon
-                    x: 7
+        }
+        FindField {
+            id: queryField
+            objectName: "entryFindQuery"
+            Layout.row: 0
+            Layout.column: 1
+            readonly property bool keepFocusOnEnter: true
+            Layout.fillWidth: true
+            leftPadding: searchIcon.width + 2 * Theme.entryViewerFindFieldInset
+            rightPadding: trailing.width + 2 * Theme.entryViewerFindFieldInset
+            placeholderText: qsTrId("entryView.find")
+            Accessible.name: placeholderText
+            Accessible.description: counter.Accessible.name
+            Keys.onReturnPressed: event => root.acceptQuery(event)
+            Keys.onEnterPressed: event => root.acceptQuery(event)
+            background: OperationFrame {
+                control: queryField
+                outlineColor: root.noMatch || root.failed ? Theme.menuDanger
+                    : queryField.activeFocus ? Theme.accentInk : Theme.operationFieldBorder
+            }
+            UiIcon {
+                id: searchIcon
+                x: Theme.entryViewerFindFieldInset
+                anchors.verticalCenter: parent.verticalCenter
+                width: Theme.mainViewIconSize
+                height: width
+                source: "qrc:/xdzip/assets/" + (Theme.dark ? "dark/" : "light/") + "entry-find.png"
+            }
+            Row {
+                id: trailing
+                anchors.right: parent.right
+                anchors.rightMargin: Theme.entryViewerFindFieldInset
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: Theme.entryViewerFindGap
+                IntentCheckBox {
+                    id: regexButton
+                    objectName: "editorRegex"
                     anchors.verticalCenter: parent.verticalCenter
-                    width: Theme.mainViewIconSize
-                    height: width
-                    source: "qrc:/xdzip/assets/" + (Theme.dark ? "dark/" : "light/") + "entry-find.png"
+                    height: Math.min(Theme.mainTabControlSize, queryField.height - 2 * Theme.entryViewerFindToggleInset)
+                    width: height
+                    focusPolicy: Qt.TabFocus
+                    hoverEnabled: true
+                    padding: 0
+                    indicator: null
+                    checked: root.regex
+                    Accessible.name: qsTrId("editor.regex")
+                    onClicked: root.regex = checked
+                    background: Rectangle {
+                        radius: Theme.mainControlRadius
+                        color: regexButton.checked ? Theme.selection : "transparent"
+                        border.width: 0
+                    }
+                    contentItem: Item {
+                        UiIcon {
+                            objectName: "entryFindRegexGlyph"
+                            anchors.centerIn: parent
+                            width: Theme.mainViewIconSize
+                            height: width
+                            source: "qrc:/xdzip/assets/" + (Theme.dark ? "dark/" : "light/") + "entry-regex.png"
+                            opacity: regexButton.activeFocus || regexButton.hovered || regexButton.checked ? 1 : 0.8
+                        }
+                    }
+                    CommandTooltip {
+                        requested: regexButton.hovered && !regexButton.down
+                        text: regexButton.Accessible.name
+                    }
                 }
                 Rectangle {
-                    x: counter.x - 6
                     anchors.verticalCenter: parent.verticalCenter
                     width: 1
                     height: counter.implicitHeight
@@ -127,8 +157,6 @@ FocusScope {
                 Text {
                     id: counter
                     objectName: "entryFindCounter"
-                    anchors.right: parent.right
-                    anchors.rightMargin: 7
                     anchors.verticalCenter: parent.verticalCenter
                     visible: root.query.length > 0
                     text: !root.query.length ? "" : root.pending ? "…" : root.failed ? "—"
@@ -146,72 +174,70 @@ FocusScope {
                     HoverHandler { id: counterHover }
                 }
             }
-            ReplaceButton {
-                id: regexButton
-                objectName: "editorRegex"
-                text: ".*"
-                checkable: true
-                checked: root.regex
-                Accessible.name: qsTrId("editor.regex")
-                surfaceColor: checked ? Theme.controlPressed : Theme.canvas
-                outlineColor: checked ? Theme.accentInk : Theme.operationFieldBorder
-                onClicked: root.regex = checked
-                CommandTooltip {
-                    requested: regexButton.hovered
-                    text: qsTrId("editor.regex")
-                }
-            }
-            FindIcon {
-                objectName: "entryFindPrevious"
-                enabled: root.canNavigate && (root.total > 1 || root.current === 0)
-                asset: "chevron-up"
-                explanation: qsTrId("entryView.findPrevious")
-                onClicked: root.navigate(false)
-            }
-            FindIcon {
-                objectName: "entryFindNext"
-                enabled: root.canNavigate && (root.total > 1 || root.current === 0)
-                asset: "chevron-down"
-                explanation: qsTrId("entryView.findNext")
-                onClicked: root.navigate(true)
-            }
-            Rectangle {
-                Layout.preferredWidth: 1
-                Layout.preferredHeight: Theme.mainViewIconSize
-                color: Theme.border
-            }
-            FindIcon {
-                objectName: "entryFindClose"
-                asset: "close"
-                explanation: qsTrId("entryView.closeFind")
-                onClicked: root.dismiss()
-            }
         }
-        RowLayout {
+        FindIcon {
+            objectName: "entryFindPrevious"
+            Layout.row: 0
+            Layout.column: 2
+            enabled: root.canNavigate && (root.total > 1 || root.current === 0)
+            asset: "chevron-up"
+            explanation: qsTrId("entryView.findPrevious")
+            onClicked: root.navigate(false)
+        }
+        FindIcon {
+            objectName: "entryFindNext"
+            Layout.row: 0
+            Layout.column: 3
+            enabled: root.canNavigate && (root.total > 1 || root.current === 0)
+            asset: "chevron-down"
+            explanation: qsTrId("entryView.findNext")
+            onClicked: root.navigate(true)
+        }
+        Rectangle {
+            Layout.row: 0
+            Layout.column: 4
+            Layout.preferredWidth: 1
+            Layout.preferredHeight: Theme.mainViewIconSize
+            color: Theme.border
+        }
+        FindIcon {
+            objectName: "entryFindClose"
+            Layout.row: 0
+            Layout.column: 5
+            asset: "close"
+            explanation: qsTrId("entryView.closeFind")
+            onClicked: root.dismiss()
+        }
+        FindField {
+            id: replacementField
+            objectName: "entryFindReplacement"
+            visible: root.showReplacement
+            Layout.row: 1
+            Layout.column: 1
             Layout.fillWidth: true
-            Layout.leftMargin: Theme.mainTabControlSize + Theme.entryViewerFindGap
-            visible: root.editable && root.replacing
-            spacing: Theme.entryViewerFindPanelInset
-            FindField {
-                id: replacementField
-                objectName: "entryFindReplacement"
-                Layout.fillWidth: true
-                placeholderText: qsTrId("entryView.replaceWith")
-                Accessible.name: placeholderText
-                onAccepted: if (root.canReplace) root.replaceRequested(false)
-            }
-            ReplaceButton {
-                objectName: "entryFindReplace"
-                enabled: root.canReplace
-                text: qsTrId("entryView.replace")
-                onClicked: root.replaceRequested(false)
-            }
-            ReplaceButton {
-                objectName: "entryFindReplaceAll"
-                enabled: root.editEnabled && root.canNavigate
-                text: qsTrId("entryView.replaceAll")
-                onClicked: root.replaceRequested(true)
-            }
+            placeholderText: qsTrId("entryView.replaceWith")
+            Accessible.name: placeholderText
+            onAccepted: if (root.canReplace) root.replaceRequested(false)
+        }
+        FindIcon {
+            objectName: "entryFindReplace"
+            visible: root.showReplacement
+            Layout.row: 1
+            Layout.column: 2
+            enabled: root.canReplace
+            asset: "entry-replace"
+            explanation: qsTrId("entryView.replace")
+            onClicked: root.replaceRequested(false)
+        }
+        FindIcon {
+            objectName: "entryFindReplaceAll"
+            visible: root.showReplacement
+            Layout.row: 1
+            Layout.column: 3
+            enabled: root.editEnabled && root.canNavigate
+            asset: "entry-replace-all"
+            explanation: qsTrId("entryView.replaceAll")
+            onClicked: root.replaceRequested(true)
         }
     }
 }
