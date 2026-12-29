@@ -135,6 +135,16 @@
   .change-toolbar strong { margin-right: auto; font-weight: 600; color: var(--text); }
   .change-toolbar span { padding: 2px 6px; border-radius: 4px; background: color-mix(in srgb, currentColor 10%, transparent); }
   .change-toolbar .output { color: var(--accent-ink); margin-right: 6px; }
+  .encoding-toolbar {
+    display: flex; align-items: center; gap: 7px; padding: 6px 14px;
+    border-bottom: 1px solid var(--border); color: var(--text); font-size: 13px;
+  }
+  .encoding-toolbar select, .encoding-toolbar button {
+    height: 28px; flex: none; padding: 0 8px;
+    border: 1px solid var(--field); border-radius: 5px; font: inherit; color: inherit;
+    background: var(--canvas);
+  }
+  .encoding-toolbar button:hover { background: var(--control-hover); }
   .change-row {
     --ink: #21663f; display: grid; grid-template-columns: 42px 24px 1fr;
     background: color-mix(in srgb, var(--ink) 7.5%, transparent);
@@ -305,6 +315,7 @@
   const states = [
     { id: "editor", title: "文本编辑器", description: "在标题栏保存修改，或将当前内容导出到磁盘。", theme: "light", width: 832, height: 544 },
     { id: "editor-review", title: "查看更改", description: "编码变化显示在工具栏。行号与增删标记对齐，正文只显示文件内容。", theme: "light", width: 832, height: 544 },
+    { id: "editor-encoding", title: "保存时使用的编码", description: "标签、编码选项和操作连续排列。编码框与按钮等高，选项沿用正文字号。", theme: "light", width: 832, height: 544 },
     { id: "viewer", title: "图片查看器", description: "缩放和旋转浏览，导出原图。", theme: "dark", width: 864, height: 560 },
     { id: "editor-loading", title: "文本加载中", description: "先显示文件名和归档路径，校验完成后在原窗口显示正文。", theme: "light", width: 832, height: 544 },
     { id: "viewer-loading", title: "图片加载中", description: "先显示查看器和加载提示，完成后在原画布显示图片。", theme: "dark", width: 864, height: 560 },
@@ -451,6 +462,11 @@
       overflow(menu, theme, id === "editor-menu" || showMenu);
     return `${titlebar(filename, !readonly && !lineHighlight, theme, actions)}
       ${sourcebar(readonly ? "北境旅行.rar" : "北境旅行.zip", "02 文档", filename, theme, readonly)}
+      ${id === "editor-encoding" ? `<div class="encoding-toolbar">
+        <label for="save-codec">保存时使用的编码</label>
+        <select id="save-codec">${["UTF-8", "UTF-8 BOM", "UTF-16LE BOM", "UTF-16BE BOM", "UTF-16LE", "UTF-16BE", "GB18030", "Big5", "Shift_JIS", "Windows-1252"].map(value => `<option>${value}</option>`).join("")}</select>
+        <button type="button">应用</button><button type="button">返回</button>
+      </div>` : ""}
       <div class="entry-body editor-body">
         ${finding ? findPanel(theme, readonly, !lineHighlight) : ""}
         <div class="entry-body text-body${lineHighlight ? " line-highlight-body" : ""}">

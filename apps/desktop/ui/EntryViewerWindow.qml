@@ -48,7 +48,7 @@ Window {
 
     property bool invalidLine: false
     property OperationField jumpField: null
-    property OperationSelect encodingField: null
+    property EntryEncodingBar encodingBar: null
     property TextArea hexField: null
     function showTextTool(tool: string) {
         if (tool.length) toolLoader.active = true;
@@ -63,9 +63,9 @@ Window {
             invalidLine = false;
             Qt.callLater(() => { if (jumpField && textTool === "line") jumpField.forceActiveFocus(); });
         } else if (selectingCodec) {
-            if (!encodingField.count) encodingField.model = document.encodings();
-            encodingField.currentIndex = tool === "read" ? document.inputFormat : document.outputFormat;
-            Qt.callLater(() => { if (encodingField && selectingCodec) encodingField.forceActiveFocus(); });
+            if (!encodingBar.options) encodingBar.options = document.encodings();
+            encodingBar.currentIndex = tool === "read" ? document.inputFormat : document.outputFormat;
+            Qt.callLater(() => { if (encodingBar && selectingCodec) encodingBar.focusEncoding(); });
         } else if (tool === "diff") {
             review.model = document.compareDraft();
             review.positionViewAtBeginning();
@@ -1020,21 +1020,33 @@ Window {
                 sourceComponent: RowLayout {
                     Component.onCompleted: {
                         root.jumpField = lineInput;
-                        root.encodingField = codec;
+                        root.encodingBar = encoding;
                     }
                     spacing: Theme.mainToolbarContentGap
+                    EntryEncodingBar {
+                        id: encoding
+                        visible: root.selectingCodec
+                        Layout.fillWidth: true
+                        label: root.textTool === "read" ? qsTrId("editor.read") : qsTrId("editor.write")
+                        canApply: root.textTool === "read" ? !root.document.dirty : root.document.writable
+                        onApplyRequested: index => {
+                            const reading = root.textTool === "read";
+                            root.showTextTool("");
+                            if (reading) root.document.reopenText(index);
+                            else root.document.setOutputFormat(index);
+                        }
+                        onDismiss: root.showTextTool("")
+                    }
                     Text {
                         id: toolLabel
-                        visible: root.textTool !== "diff" || !encodingChange.visible || !root.compact
+                        visible: !root.selectingCodec && (root.textTool !== "diff" || !encodingChange.visible || !root.compact)
                         font.weight: root.textTool === "diff" ? Font.DemiBold : Font.Normal
                         Layout.fillWidth: true
                         Layout.minimumWidth: 0
                         color: Theme.text
                         font.pixelSize: Theme.mainToolbarSize
                         wrapMode: Text.Wrap
-                        text: root.textTool === "read" ? qsTrId("editor.read")
-                            : root.textTool === "write" ? qsTrId("editor.write")
-                            : root.textTool === "hex" ? qsTrId("editor.savedBytes")
+                        text: root.textTool === "hex" ? qsTrId("editor.savedBytes")
                             : root.textTool === "diff" ? qsTrId("editor.diff")
                             : qsTrId("editor.jump")
                     }
@@ -1097,32 +1109,12 @@ Window {
                             outlineColor: root.invalidLine ? Theme.menuDanger : Theme.operationFieldBorder
                         }
                     }
-                    OperationSelect {
-                        id: codec
-                        alignCapHeight: true
-                        objectName: "editorEncoding"
-                        font.pixelSize: Theme.operationBodySize
-                        implicitHeight: Math.max(Theme.operationFieldHeight, fieldLineHeight + 16)
-                        visible: root.selectingCodec
-                        Layout.preferredWidth: Math.max(Theme.entryViewerFindWidth / 3, widestOption + leftPadding + rightPadding)
-                        Accessible.name: toolLabel.text
-                    }
                     OperationButton {
-                        objectName: "editorApply"
-                        visible: root.textTool === "line" || root.selectingCodec
-                        enabled: root.textTool === "line" ? lineInput.acceptableInput
-                            : root.textTool === "read" ? !root.document.dirty : root.document.writable
+                        objectName: root.textTool === "line" ? "editorApply" : ""
+                        visible: root.textTool === "line"
+                        enabled: lineInput.acceptableInput
                         text: qsTrId("editor.apply")
-                        onClicked: {
-                            if (root.textTool === "line") {
-                                root.seekLine();
-                            } else {
-                                const reading = root.textTool === "read";
-                                root.showTextTool("");
-                                if (reading) root.document.reopenText(codec.currentIndex);
-                                else root.document.setOutputFormat(codec.currentIndex);
-                            }
-                        }
+                        onClicked: root.seekLine()
                     }
                     ViewerButton {
                         visible: root.textTool === "hex"
@@ -1141,8 +1133,8 @@ Window {
                         onClicked: root.turnBytes(1)
                     }
                     OperationButton {
-                        objectName: "editorReturn"
-                        visible: !root.document.hexOnly
+                        objectName: root.selectingCodec ? "" : "editorReturn"
+                        visible: !root.document.hexOnly && !root.selectingCodec
                         text: qsTrId("editor.back")
                         onClicked: root.showTextTool("")
                     }

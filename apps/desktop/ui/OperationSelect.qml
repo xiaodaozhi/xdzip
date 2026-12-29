@@ -76,16 +76,13 @@ ComboBox {
         pressed: root.down
         hovered: root.hovered
     }
-    FontMetrics { id: optionMetrics; font: UiFonts.useFamily(root.font, root.optionFamily(-1)) }
     readonly property real widestOption: {
         const source = root.model;
         const currentFont = root.font;
         if (!source || currentFont.pixelSize <= 0) return 0;
         let width = 0;
         for (let index = 0; index < root.count; ++index)
-            width = Math.max(width, root.optionFonts.length
-                    ? UiFonts.measure(root.textAt(index), currentFont, root.optionFamily(index))
-                    : optionMetrics.advanceWidth(root.textAt(index)));
+            width = Math.max(width, UiFonts.measure(root.textAt(index), currentFont, root.optionFamily(index)));
         return width;
     }
     delegate: CommandMenuItem {

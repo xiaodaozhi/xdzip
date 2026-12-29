@@ -30,6 +30,8 @@ In File Digest, measure the compact height with two results and scroll a long li
 
 **TEXT-TOOLS**  Open GB18030, UTF-8, UTF-16 and invalid byte samples. Check strict reopen and conversion, CRLF and BOM bytes after a real archive save, unchanged output on loss, and a read-only hexadecimal view. Cover line jumps and literal matches across pages, page-local regular expressions, capture replacement, syntax highlighting without edits, JSON formatting, change review, undo and redo.
 
+In the read and save encoding bars, measure the shared control height and font size, check that the menu labels match the field, and verify the long UTF-16 options remain fully readable. Cover Chinese and English at standard size and in a narrow window with enlarged text. Select an option by keyboard and confirm it through Apply.
+
 **NESTED-OPEN**  Verify default browsing, the three archive-only menu choices, settings reload, an explicit override, identical verified bytes at the xdzip and association entry points and preservation of the outer session. Exercise both application window modes. Keep text and image menus unchanged.
 
 **IMAGE-SEQUENCE**  Compare folder-only ZIP and recursive CBZ reading with mixed content, natural order and stable duplicates. Exercise first and last, rapid reversal, cancellation on close, arrows, wheel, full screen and restore, thumbnails, slideshow, continuous and two-page layouts, right-to-left mode and EXIF rotation. Check sequence and image limits, encrypted preloading, original bytes and read-only controls.
