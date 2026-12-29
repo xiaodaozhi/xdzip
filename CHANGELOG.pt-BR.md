@@ -8,6 +8,13 @@
 
 - Adicionar um SDK experimental independente e somente para leitura, com processamento limitado de CBOR, E/S controlada, duas implementações independentes do protocolo e uma verificação de isolamento que recusa execuções inseguras. As extensões de terceiros continuam desativadas no produto.
 
+## 0.22.19
+
+- Navegar em dois painéis independentes, salvar locais e comparar no escopo de cada painel. A busca de texto completo destaca resultados com linha e coluna. Exportar inventários de arquivos compactados.
+- Editar arquivos aninhados compatíveis e entradas em lote, desfazer edições elegíveis, sincronizar pastas, recuperar arquivos de ZIPs danificados e revisar a limpeza antes de aplicá-la.
+- Visualizar entradas e exclusões, usar compactação ZIP inteligente, salvar predefinições de extração e consultar diagnósticos mais precisos de espaço e volumes divididos.
+- Melhorar o layout de textos extensos, a abertura do editor no Windows e a organização das janelas de operação. Adicionar paisagens como plano de fundo.
+
 ## 0.11.1
 
 - Navegar por arquivos compactados aninhados, salvar buscas, fixar itens recentes e reutilizar predefinições de criação. Copiar entradas entre arquivos, converter formatos, visualizar conflitos de extração e tentar novamente operações pendentes.

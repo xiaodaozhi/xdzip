@@ -8,6 +8,13 @@
 
 - Ajouter un SDK autonome expérimental en lecture seule avec un traitement CBOR borné, des entrées-sorties contrôlées, deux implémentations indépendantes du protocole et un contrôle de bac à sable qui refuse les exécutions dangereuses. Les extensions tierces restent désactivées dans le produit.
 
+## 0.22.19
+
+- Parcourir deux volets indépendants, enregistrer des emplacements et comparer le contenu de chaque volet. La recherche en texte intégral surligne les résultats et indique leur ligne et leur colonne. Exporter l’inventaire des archives.
+- Modifier les archives imbriquées compatibles et les entrées par lots, annuler les modifications admissibles, synchroniser les dossiers, récupérer des fichiers de ZIP endommagés et prévisualiser le nettoyage.
+- Prévisualiser les fichiers à compresser et les exclusions, utiliser la compression ZIP intelligente, enregistrer des préréglages d’extraction et consulter des diagnostics plus précis sur l’espace disque et les volumes.
+- Améliorer la mise en page des longs textes, l’ouverture de l’éditeur sous Windows et les fenêtres d’opération. Ajouter des arrière-plans de paysage.
+
 ## 0.11.1
 
 - Parcourir les archives imbriquées, enregistrer les recherches, épingler les archives récentes et réutiliser les préréglages. Copier des entrées entre archives, convertir les formats, prévisualiser les conflits d’extraction et relancer les opérations inachevées.

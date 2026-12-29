@@ -6,6 +6,13 @@ English | [简体中文](CHANGELOG.zh-CN.md) | [繁體中文](CHANGELOG.zh-TW.md
 
 - Add a standalone read-only SDK trial with bounded CBOR, controlled I/O, two independent protocol implementations and a sandbox gate that refuses unsafe execution. Third-party extensions remain disabled in the product.
 
+## 0.22.19
+
+- Browse with two independent panes, save locations, and compare within each pane. Full-text search shows highlighted matches with line and column numbers. Export archive inventories.
+- Edit supported nested archives and batches of entries, undo eligible edits, sync folders, recover files from damaged ZIPs, and preview cleanup before applying it.
+- Preview archive inputs and exclusions, use smart ZIP compression, save extraction presets, and see clearer disk-space and split-volume diagnostics.
+- Improve large-text layout, Windows editor startup, and operation window layouts. Add landscape backgrounds.
+
 ## 0.11.1
 
 - Browse nested archives, save searches, pin recent archives, and reuse creation presets. Copy entries between archives, convert formats, preview extraction conflicts, and retry unfinished work.

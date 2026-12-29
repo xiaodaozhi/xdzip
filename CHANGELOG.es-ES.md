@@ -8,6 +8,13 @@
 
 - Añadir un SDK experimental independiente de solo lectura con procesamiento de CBOR acotado, E/S controlada, dos implementaciones independientes del protocolo y una comprobación del aislamiento que rechaza las ejecuciones inseguras. Las extensiones de terceros siguen desactivadas en el producto.
 
+## 0.22.19
+
+- Explorar dos paneles independientes, guardar ubicaciones y comparar dentro de cada panel. La búsqueda de texto completo resalta las coincidencias e indica su línea y columna. Exportar inventarios de archivos.
+- Editar archivos anidados compatibles y entradas por lotes, deshacer cambios compatibles, sincronizar carpetas, recuperar archivos de ZIP dañados y revisar la limpieza antes de aplicarla.
+- Previsualizar entradas y exclusiones, usar compresión ZIP inteligente, guardar ajustes de extracción y consultar diagnósticos más precisos de espacio y volúmenes divididos.
+- Mejorar el diseño de textos extensos, la apertura del editor en Windows y las ventanas de operaciones. Añadir fondos de paisajes.
+
 ## 0.11.1
 
 - Explorar archivos anidados, guardar búsquedas, fijar archivos recientes y reutilizar ajustes de creación. Copiar entradas entre archivos, convertir formatos, previsualizar conflictos de extracción y reintentar operaciones pendientes.

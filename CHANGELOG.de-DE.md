@@ -8,6 +8,13 @@
 
 - Einen eigenständigen, schreibgeschützten SDK-Versuch mit begrenzter CBOR-Verarbeitung, kontrollierter Ein-/Ausgabe, zwei unabhängigen Protokollimplementierungen und einer Sandbox-Prüfung hinzufügen, die unsichere Ausführung ablehnt. Drittanbietererweiterungen bleiben im Produkt deaktiviert.
 
+## 0.22.19
+
+- In zwei unabhängigen Bereichen navigieren, Orte speichern und im jeweiligen Bereich vergleichen. Die Volltextsuche hebt Treffer hervor und zeigt Zeilen- und Spaltennummern. Archivlisten lassen sich exportieren.
+- Unterstützte verschachtelte Archive und Einträge stapelweise bearbeiten, geeignete Änderungen rückgängig machen, Ordner synchronisieren, Dateien aus beschädigten ZIPs retten und die Bereinigung vorab prüfen.
+- Eingaben und Ausschlüsse vorab prüfen, intelligente ZIP-Komprimierung verwenden, Entpackvorgaben speichern und genauere Diagnosen zu Speicherplatz und Teilarchiven anzeigen.
+- Das Layout großer Texte, den Editorstart unter Windows und die Anordnung von Vorgangsfenstern verbessern. Landschaftshintergründe hinzufügen.
+
 ## 0.11.1
 
 - Verschachtelte Archive durchsuchen, Suchfilter speichern, zuletzt geöffnete Archive anheften und Erstellungsvorgaben wiederverwenden. Einträge zwischen Archiven kopieren, Formate umwandeln, Entpackkonflikte vorab prüfen und unvollständige Vorgänge erneut versuchen.
