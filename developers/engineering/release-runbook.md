@@ -57,6 +57,8 @@ For a stable release, configure the [Snap Store publishing credential](../market
 
 After publication, check the public release state, notes, asset inventory and verified re-downloads against `SHA256SUMS`. The workflow's `verify-public` job calls the [publisher](../../scripts/publish-release.py) to perform the separate download. Keep the original assets for each published version and use a new version for corrected packages. Record the published version in the [changelog](../../CHANGELOG.md), keep pending changes under [Unreleased](../../CHANGELOG.md#unreleased), and update all changelog languages together.
 
+When the release includes Microsoft Store, record the verified submission as successful when Partner Center returns `CommitStarted`. End active Store follow-up and close the release issue once the other release checks pass. Report Store public availability only after `Published` has been verified. [Microsoft Store procedure](../market/windows/build.md)
+
 ## Candidate review
 
 GitHub packages use the project's distribution policy. The Windows installer is unsigned. macOS packages use the necessary Apple Silicon ad-hoc integrity signature. Developer ID, notarization, and paid signing accounts are outside the current policy. Release still requires a specific authorization and checks on versions, commits, package hashes, actual licensing obligations and security.

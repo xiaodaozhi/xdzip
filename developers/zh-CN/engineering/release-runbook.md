@@ -57,6 +57,8 @@ gh workflow run release.yml --ref main -f tag=vX.Y.Z
 
 公开后核对发布状态、说明、资产清单及重新下载文件的 `SHA256SUMS`。工作流的 `verify-public` 作业调用[发布脚本](../../../scripts/publish-release.py)单独下载复验。已公开版本保留原资产，需要修正内容时使用新版本。在[变更日志](../../../CHANGELOG.zh-CN.md)登记已公开版本，将待发布的变更保留在[未发布章节](../../../CHANGELOG.zh-CN.md#unreleased)，并同步更新所有语言版本。
 
+发行包含 Microsoft Store 时，合作伙伴中心为已验收的提交返回 `CommitStarted` 即认定该渠道交付成功，并停止主动跟进。其他发行验收通过后即可关闭发行议题。公开上架以核验后的 `Published` 状态为准。[Microsoft Store 流程](../market/windows/build.md)
+
 ## 候选复核
 
 GitHub 安装包遵循项目的分发政策。Windows 安装器未签名，macOS 安装包使用 Apple Silicon 所需的 ad-hoc 完整性签名。当前政策不包含 Developer ID、公证和付费签名账号。具体发行仍需明确授权，并核对版本、提交、包哈希、实际许可义务和安全条件。
