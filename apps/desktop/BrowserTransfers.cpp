@@ -848,6 +848,43 @@ void BrowserController::pollExternalExport() {
     if (m_export && m_export->inOperation.load())
         QTimer::singleShot(50, this, &BrowserController::pollExternalExport);
 }
+void BrowserController::refreshAfterPeerUpdate(const QString &source) {
+    if (!m_ready || m_closing || m_browsingDetached || source.isEmpty() || m_sourcePath.isEmpty())
+        return;
+    const auto changedPath = QDir::cleanPath(QDir::fromNativeSeparators(source));
+    const auto viewedPath = QDir::cleanPath(QDir::fromNativeSeparators(m_sourcePath));
+#ifdef Q_OS_WIN
+    if (changedPath.compare(viewedPath, Qt::CaseInsensitive) != 0)
+#else
+    if (changedPath != viewedPath)
+#endif
+        return;
+    m_peerArchiveRefreshPath = m_sourcePath;
+    if (!m_peerArchiveRefreshConnection) {
+        m_peerArchiveRefreshConnection =
+            connect(this, &BrowserController::changed, this,
+                    &BrowserController::drainPeerArchiveRefresh, Qt::QueuedConnection);
+        QTimer::singleShot(0, this, &BrowserController::drainPeerArchiveRefresh);
+    }
+}
+
+void BrowserController::drainPeerArchiveRefresh() {
+    if (m_peerArchiveRefreshPath.isEmpty())
+        return;
+    const bool current = m_sourcePath == m_peerArchiveRefreshPath && !m_closing &&
+                         !m_browsingDetached && runtimeAvailable();
+    if (current && (m_busy || archiveMutationPending()))
+        return;
+    const auto source = std::exchange(m_peerArchiveRefreshPath, {});
+    disconnect(std::exchange(m_peerArchiveRefreshConnection, {}));
+    if (!current)
+        return;
+    m_updateLocation = m_committedQuery.location;
+    m_updateSort = m_committedQuery.sort;
+    m_toolbarError.clear();
+    refreshAfterUpdate(m_session, source);
+}
+
 void BrowserController::refreshAfterUpdate(const QString &session, const QString &source) {
     if (m_browsingDetached) {
         m_updateActive = false;

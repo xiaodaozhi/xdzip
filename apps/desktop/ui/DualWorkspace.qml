@@ -152,14 +152,32 @@ FocusScope {
             }
         }
         Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: work.page.archiveDividerColor }
-        Text {
+        RowLayout {
+            objectName: "dualFailureBanner"
             Layout.fillWidth: true
-            Layout.margins: visible ? Theme.mainFileActionGap : 0
-            visible: !!text
-            text: work.failure
-            color: work.wallpaperGlass ? Theme.wallpaperGlassDangerInk : Theme.menuDanger
-            font.pixelSize: Theme.mainSummarySize
-            wrapMode: Text.Wrap
+            Layout.leftMargin: Theme.mainFileActionGap
+            Layout.rightMargin: Theme.mainFileActionGap
+            visible: work.failure.length > 0
+            spacing: Theme.mainFileActionGap
+            Text {
+                Layout.fillWidth: true
+                text: work.failure
+                textFormat: Text.PlainText
+                color: work.wallpaperGlass ? Theme.wallpaperGlassDangerInk : Theme.menuDanger
+                font.pixelSize: Theme.mainSummarySize
+                wrapMode: Text.Wrap
+                Accessible.role: Accessible.AlertMessage
+            }
+            ArchiveAction {
+                objectName: "dismissDualFailure"
+                Layout.preferredWidth: Theme.mainIconButtonSize
+                Layout.preferredHeight: Theme.mainIconButtonSize
+                focusPolicy: Qt.TabFocus
+                asset: "close"
+                Accessible.name: qsTrId("tabs.closeCommand")
+                explanation: Accessible.name
+                onClicked: work.failure = ""
+            }
         }
         SplitView {
             id: splitter

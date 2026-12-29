@@ -15320,6 +15320,7 @@ QtObject {
         QTRY_VERIFY(!secondary->busy() && secondary->location().isEmpty());
         QVERIFY(!pane->property("local").toBool());
         QVERIFY(!find("copyToPeer")->isEnabled());
+
         auto target = dir.filePath("destination");
         auto local = dir.filePath("two-folders-with-long-names-to-verify-comparison-input-paths");
         QVERIFY(QDir().mkpath(local));
@@ -15445,6 +15446,132 @@ QtObject {
         QVERIFY(prefs->tabs().isEmpty());
         QVERIFY(prefs->editBookmark(0, "", {}));
         QVERIFY(QFile::exists(pathA));
+    }
+    void dualPaneErrorsAndCommittedEdits_data() {
+        archiveEntryEditMenus_data();
+    }
+    void dualPaneErrorsAndCommittedEdits() {
+        QFETCH(QString, language);
+        QFETCH(double, scale);
+        QFETCH(bool, dark);
+        const auto restoreLanguage = qScopeGuard([] { initializeUiText("zh-CN"); });
+        QVERIFY(initializeUiText(language));
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        test_environment::ScopedVariable config("XDZIP_SETTINGS_PATH",
+                                                dir.filePath("settings.ini"));
+        QVERIFY(config.valid());
+        QQmlApplicationEngine engine;
+        engine.load(QUrl("qrc:/xdzip/ui/Browser.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        auto *prefs = engine.singletonInstance<UiPreferences *>("Xdzip.Settings", "AppSettings");
+        QVERIFY(window && prefs);
+        QVERIFY(prefs->saveDetails(dark ? "dark" : "light", scale, language, "standard", true,
+                                   false, false, "tabs"));
+        ApplicationSessions sessions(&engine, prefs);
+        sessions.adopt(window);
+        window->resize(1440, 820);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        const auto path = dir.filePath("same-archive.zip");
+        QVERIFY(QFile::copy(QStringLiteral(XDZIP_FIXTURES "/visual-main.zip"), path));
+        sessions.openPath(path);
+        auto *page = qobject_cast<QQuickItem *>(window->property("activePage").value<QObject *>());
+        QVERIFY(page);
+        auto *primary = page->findChild<BrowserController *>();
+        QTRY_VERIFY(primary && primary->ready() && !primary->busy());
+        const auto find = [&](const QString &id) { return findVisual(page, id); };
+        auto *toggle = find("browserDualButton");
+        QVERIFY(toggle && QMetaObject::invokeMethod(toggle, "click"));
+        QQuickItem *pane = nullptr;
+        QTRY_VERIFY((pane = find("companionPane")) && pane->isVisible());
+        QTRY_VERIFY(pane->property("local").toBool());
+        QTRY_COMPARE(pane->property("path").toString(), dir.path());
+        QVERIFY(QMetaObject::invokeMethod(pane, "openArchive", Q_ARG(QVariant, QVariant(path))));
+        BrowserController *secondary = nullptr;
+        QTRY_VERIFY((secondary = qobject_cast<BrowserController *>(
+                         pane->property("peer").value<QObject *>())) &&
+                    secondary != primary && secondary->ready() && !secondary->busy());
+
+        auto *workspace = find("dualWorkspace");
+        auto *files = find("companionFiles");
+        auto *failure = find("dualFailureBanner");
+        auto *dismissFailure = find("dismissDualFailure");
+        auto *splitter = find("paneSplitter");
+        QVERIFY(workspace && files && failure && dismissFailure && splitter &&
+                !failure->isVisible());
+        const auto audit = qEnvironmentVariable("XDZIP_DUAL_AUDIT");
+        const bool capture = !audit.isEmpty() && language == "zh-CN" && scale == 1. && !dark;
+        if (capture) {
+            const auto wallpaper = dir.filePath("mountains.png");
+            QVERIFY(QFile::copy(":/xdzip/assets/wallpaper-thumbnails/mountains.png", wallpaper));
+            QVERIFY(prefs->applyWallpaper(wallpaper));
+            QTRY_VERIFY(workspace->property("wallpaperGlass").toBool());
+        }
+        const auto splitterY = splitter->y();
+        secondary->selectOnlyRow(0);
+        const auto rejectTransfer = [&] {
+            files->forceActiveFocus();
+            QTest::keyClick(window, Qt::Key_F5);
+        };
+        rejectTransfer();
+        QTRY_VERIFY(failure->isVisible() && splitter->y() > splitterY);
+        QCOMPARE(workspace->property("failure").toString(), qtTrId("panes.unavailable"));
+        if (capture)
+            QVERIFY(visual_audit::save(window, audit, "dual-dismissible-error"));
+        const auto dismissPoint =
+            dismissFailure->mapToScene(dismissFailure->boundingRect().center()).toPoint();
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, dismissPoint);
+        QTRY_VERIFY(!failure->isVisible());
+        QTRY_COMPARE(splitter->y(), splitterY);
+        rejectTransfer();
+        QTRY_VERIFY(failure->isVisible());
+        dismissFailure->forceActiveFocus();
+        QTest::keyClick(window, Qt::Key_Space);
+        QTRY_VERIFY(!failure->isVisible());
+
+        secondary->m_temporaryCacheOverride = dir.filePath("opened-files");
+        secondary->search(QStringLiteral("旅行清单.txt"));
+        QTRY_VERIFY(!secondary->busy() && secondary->entries()->rowCount() == 1);
+        QVERIFY(secondary->m_model.rowAt(0));
+        QCOMPARE(secondary->m_model.rowAt(0)->cells.value(0), QStringLiteral("旅行清单.txt"));
+        QSignalSpy openedText(secondary, &BrowserController::entryViewReady);
+        secondary->activateRow(0, BrowserController::UseBuiltIn);
+        QTRY_VERIFY2(openedText.size() == 1, qPrintable(secondary->message()));
+        auto *document = secondary->entryDocuments().constFirst();
+        QPointer<QQuickWindow> viewer = window->findChild<QQuickWindow *>("entryViewerWindow");
+        QVERIFY(viewer && document->writable());
+        const auto closeViewer = qScopeGuard([document = QPointer(document)] {
+            if (document && document->presented())
+                document->finalizeClose();
+        });
+        auto *editor = findVisual(viewer->contentItem(), "entryTextEditor");
+        QVERIFY(editor);
+        QVERIFY(editor->setProperty("text", QStringLiteral("Edited while browsing in two panes.")));
+        document->setDirty(true);
+        const auto beforeEditSession = primary->sessionId();
+        QSignalSpy committed(secondary, &BrowserController::archiveContentsCommitted);
+        QVERIFY(document->save());
+        QTRY_VERIFY2(secondary->archiveMutationPending() || committed.size() == 1,
+                     qPrintable(document->message()));
+        auto *exitDual = find("exitDual");
+        QVERIFY(exitDual && QMetaObject::invokeMethod(exitDual, "click"));
+        QTRY_VERIFY(!page->property("dualRequested").toBool());
+        QTRY_COMPARE(committed.size(), 1);
+        QVERIFY2(!document->dirty(), qPrintable(document->message()));
+        QTRY_VERIFY(primary->ready() && !primary->busy() &&
+                    primary->sessionId() != beforeEditSession);
+        if (viewer)
+            viewer->close();
+
+        QVERIFY(page->setProperty("inspectorRequested", true));
+        primary->search(QStringLiteral("山间日出"));
+        QTRY_VERIFY(!primary->busy() && primary->entries()->rowCount() == 1);
+        primary->selectOnlyRow(0);
+        QTRY_COMPARE(primary->contentPreview().value("state").toString(), "image");
+        QQuickItem *image = nullptr;
+        QTRY_VERIFY((image = find("contentPreviewImage")));
+        QTRY_COMPARE(image->property("status").toInt(), 1);
     }
     void recentFoldersStayWithTheirTabs() {
         QTemporaryDir profile;

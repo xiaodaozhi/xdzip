@@ -162,6 +162,14 @@ ApplicationSessions::Session *ApplicationSessions::add(QQuickWindow *window, QOb
                 Qt::QueuedConnection);
     connect(session->controller, &BrowserController::placeChanged, this,
             &ApplicationSessions::saveWorkspace, Qt::QueuedConnection);
+    connect(session->controller, &BrowserController::archiveContentsCommitted, this,
+            [this, session](const QString &source) {
+                for (const auto &other : m_sessions) {
+                    if (other.get() != session && !other->closed && !other->retiring &&
+                        other->controller)
+                        other->controller->refreshAfterPeerUpdate(source);
+                }
+            });
     session->controller->openIntent = [this](const QString &path) { openPath(path); };
     for (auto *popup : page->findChildren<QQuickWindow *>())
         connect(popup, &QWindow::visibleChanged, this, [this, id = session->id] {

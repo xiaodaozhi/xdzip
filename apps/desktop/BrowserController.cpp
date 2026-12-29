@@ -3723,6 +3723,8 @@ void BrowserController::receiveTaskUpdate(const xdzip::reader::Event &event) {
         const auto session = QString::number(t.session), source = eventText(t.source);
         if (session == m_session)
             m_updateActive = true;
+        if (firstSuccess && !source.isEmpty())
+            emit archiveContentsCommitted(source);
         QTimer::singleShot(0, this,
                            [this, session, source] { refreshAfterUpdate(session, source); });
     }

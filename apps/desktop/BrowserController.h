@@ -528,6 +528,7 @@ class BrowserController : public QObject {
     void pollExternalExport();
     void finishCloseWhenTransfersDrain();
     void refreshAfterUpdate(const QString &session, const QString &source);
+    void refreshAfterPeerUpdate(const QString &source);
     Q_INVOKABLE void prepareExtraction(bool all, const QStringList &selectors = {});
     Q_INVOKABLE void quickExtract(const QString &destination);
     Q_INVOKABLE void revealArchiveLocation();
@@ -639,6 +640,7 @@ class BrowserController : public QObject {
     void finishExtraction(const QVariantMap &task, int actions);
   signals:
     void closeExtractedSource(const QString &sourceSession);
+    void archiveContentsCommitted(const QString &source);
     void changed();
     void volumeReport(const QVariantMap &report);
     void placeChanged();
@@ -1037,6 +1039,9 @@ class BrowserController : public QObject {
     QString m_updateLocation, m_updateSearch;
     QString m_editableCommentSession;
     int m_updateSort = 0;
+    QString m_peerArchiveRefreshPath;
+    QMetaObject::Connection m_peerArchiveRefreshConnection;
+    void drainPeerArchiveRefresh();
     bool restoreUpdatedLocation();
     bool m_closing = false;
     bool m_faulted = false;
