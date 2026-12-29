@@ -82,6 +82,7 @@ FocusScope {
         sequence: "Escape"
         enabled: work.visible && work.dragging !== null
         onActivated: work.finish(false)
+        onActivatedAmbiguously: work.finish(false)
     }
     ArchiveDragPreview {
         objectName: "dualDragFeedback"

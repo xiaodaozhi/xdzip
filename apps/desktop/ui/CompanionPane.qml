@@ -304,6 +304,12 @@ FocusScope {
             onActiveFocusChanged: if (!activeFocus) keyboardCursor = false
             onCountChanged: if (count > 0 && currentIndex < 0) currentIndex = 0
             onModelChanged: currentIndex = count ? 0 : -1
+            Keys.onEscapePressed: event => {
+                if (pane.workspace && pane.workspace.dragging) {
+                    pane.workspace.finish(false);
+                    event.accepted = true;
+                }
+            }
             Keys.onReturnPressed: if (currentItem) (currentItem as FileRow).open()
             Keys.onSpacePressed: if (currentItem) (currentItem as FileRow).select(Qt.ControlModifier, true)
             Keys.onPressed: event => {
