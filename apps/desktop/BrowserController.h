@@ -387,7 +387,7 @@ class BrowserController : public QObject {
     Q_INVOKABLE bool visit(const QVariantMap &location);
     Q_INVOKABLE void travel(bool forward);
     Q_INVOKABLE void trackScroll(double offset);
-    Q_INVOKABLE void extractHere(const QString &folder);
+    Q_INVOKABLE void extractHere(const QString &folder, bool openFolderAfter = true);
     Q_INVOKABLE bool copyTo(BrowserController *target, const QString &directory);
     Q_INVOKABLE QVariantMap differenceSource(const QString &session, const QStringList &ids) const;
     Q_INVOKABLE bool extractDifferences(const QString &session, const QStringList &ids,
@@ -771,6 +771,7 @@ class BrowserController : public QObject {
         }
         QStringList frozenSelectors;
         QString preferredFolder;
+        bool openFolderAfter = true;
         std::optional<QuickExtraction> quickExtraction;
         QStringList previewPaths;
         QVariantList inputInfo;
@@ -864,9 +865,10 @@ class BrowserController : public QObject {
     void prepareExtractionIntent(bool all, const QStringList &selectors,
                                  std::optional<QuickExtraction> quick, bool matches = false,
                                  const QString &preferredFolder = {},
-                                 const QString &selectorDirectory = {});
+                                 const QString &selectorDirectory = {},
+                                 bool openFolderAfter = true);
     void presentExtractionIntent(bool all, const std::optional<QuickExtraction> &quick,
-                                 const QString &preferredFolder);
+                                 const QString &preferredFolder, bool openFolderAfter);
     void startContentPreview(quint64 entry, const QString &password = {}, bool supplied = false,
                              bool extended = false);
     void submitContentPreview();

@@ -10,6 +10,7 @@ ColumnLayout {
     required property var controller
     required property var sessions
     required property var owner
+    property bool wallpaperGlass: false
     property bool opened: false
     property bool suspended: false
     property bool pending: false
@@ -28,6 +29,8 @@ ColumnLayout {
         && (scope !== "folder" || folder.length > 0) && (scope !== "selection" || controller.selectedCount > 0)
     readonly property real gap: Theme.mainToolbarGroupGap
     readonly property real inset: Theme.mainFileSelectionGap
+    readonly property color secondaryInk: wallpaperGlass ? Theme.wallpaperGlassInk : Theme.textSecondary
+    readonly property color dividerColor: wallpaperGlass ? Theme.wallpaperGlassBorder : Theme.border
     spacing: inset
 
     function focusQuery() { terms.forceActiveFocus(); terms.selectAll(); }
@@ -130,7 +133,7 @@ ColumnLayout {
         textFormat: Text.PlainText
         elide: Text.ElideRight
         font.pixelSize: Theme.mainBodySize
-        color: Theme.textSecondary
+        color: root.secondaryInk
     }
     component Glyph: UiIcon {
         required property string asset
@@ -148,7 +151,7 @@ ColumnLayout {
         Layout.fillWidth: true
         radius: Theme.controlRadius
         color: Theme.operationCard
-        border.color: Theme.operationCardBorder
+        border.color: root.wallpaperGlass ? Theme.wallpaperGlassBorder : Theme.operationCardBorder
     }
     RowLayout {
         Layout.fillWidth: true
@@ -169,7 +172,7 @@ ColumnLayout {
         Rectangle {
             implicitWidth: 1
             implicitHeight: Theme.mainViewIconSize
-            color: Theme.border
+            color: root.dividerColor
         }
         IconAction {
             objectName: "closeDiscovery"
@@ -181,6 +184,8 @@ ColumnLayout {
     Card {
         objectName: "discoveryQueryCard"
         implicitHeight: form.implicitHeight + 2 * root.inset
+        color: root.wallpaperGlass ? Qt.alpha(Theme.operationCard, 1 - Theme.wallpaperArchiveToolbarExposure)
+            : Theme.operationCard
         ColumnLayout {
             id: form
             anchors.fill: parent
@@ -304,11 +309,26 @@ ColumnLayout {
         }
     }
     Card {
+        id: resultCard
         objectName: "discoveryResultCard"
         Layout.fillHeight: true
         Layout.minimumHeight: 0
         clip: true
+        color: root.wallpaperGlass ? "transparent" : Theme.operationCard
+        Rectangle {
+            objectName: "discoveryResultHeader"
+            visible: root.wallpaperGlass
+            x: resultLayout.x
+            y: resultLayout.y
+            width: resultLayout.width
+            height: resultDivider.y
+            radius: resultCard.radius
+            bottomLeftRadius: 0
+            bottomRightRadius: 0
+            color: Qt.alpha(Theme.operationCard, 1 - Theme.wallpaperArchiveTableHeaderExposure)
+        }
         ColumnLayout {
+            id: resultLayout
             anchors.fill: parent
             anchors.margins: 1
             spacing: 0
@@ -356,12 +376,18 @@ ColumnLayout {
                     onActivated: if (root.report.count !== undefined) root.run("")
                 }
             }
-            Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.border }
             Rectangle {
+                id: resultDivider
+                Layout.fillWidth: true
+                implicitHeight: 1
+                color: root.dividerColor
+            }
+            Rectangle {
+                objectName: "discoveryResultBody"
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 Layout.minimumHeight: 0
-                color: Theme.surface
+                color: root.wallpaperGlass ? "transparent" : Theme.surface
                 clip: true
                 radius: Theme.controlRadius
                 ColumnLayout {
@@ -370,7 +396,8 @@ ColumnLayout {
                     spacing: root.gap
                     Info {
                         visible: text.length > 0
-                        color: root.problem ? Theme.menuDanger : Theme.resultWarningInk
+                        color: root.problem ? (root.wallpaperGlass ? Theme.wallpaperGlassDangerInk : Theme.menuDanger)
+                            : Theme.resultWarningInk
                         text: root.problem || (root.report.truncated
                             ? qsTrId("recovery.truncated") + qsTrId("common.separator") + qsTrId("discover.limit") : "")
                         wrapMode: Text.Wrap
@@ -425,7 +452,7 @@ ColumnLayout {
                             Info {
                                 horizontalAlignment: Text.AlignHCenter
                                 font.pixelSize: Theme.mainTableSize
-                                color: Theme.textSecondary
+                                color: root.secondaryInk
                                 text: root.saved ? qsTrId("discover.saved")
                                     : root.report.omitted > 0 ? qsTrId("discover.issues").arg(root.report.omitted)
                                     : root.report.count === 0 ? qsTrId("ui.4031b1da2311") : qsTrId("discover.hint")
@@ -485,8 +512,23 @@ ColumnLayout {
         Accessible.onPressAction: root.visit(modelData, true)
         Accessible.name: first.text + ", " + secondary.text + (hit ? ", " + coordinate.text + ", " + hit.excerpt : "")
         background: Rectangle {
+            objectName: "discoveryResultRowBackground"
             radius: Theme.controlRadius
-            color: row.current ? Theme.selection : row.hovered ? Theme.controlHover : "transparent"
+            color: {
+                if (row.current) return root.wallpaperGlass ? Theme.wallpaperArchiveSelection : Theme.selection;
+                if (row.hovered)
+                    return root.wallpaperGlass ? Theme.wallpaperArchiveHighlight(Theme.controlHover) : Theme.controlHover;
+                return "transparent";
+            }
+            Rectangle {
+                visible: root.wallpaperGlass && row.current
+                anchors.top: parent.top
+                anchors.bottom: parent.bottom
+                anchors.margins: Theme.mainDiscoveryRowInset
+                width: Theme.mainEntrySelectionMarkWidth
+                radius: width / 2
+                color: Theme.accentInk
+            }
             Rectangle {
                 anchors.bottom: parent.bottom
                 anchors.left: parent.left
@@ -494,7 +536,7 @@ ColumnLayout {
                 anchors.leftMargin: row.leftPadding
                 anchors.rightMargin: row.rightPadding
                 height: 1
-                color: Theme.border
+                color: root.dividerColor
                 visible: !row.current && row.index < list.count - 1 && row.index + 1 !== list.currentIndex
             }
             MouseArea {
@@ -546,7 +588,7 @@ ColumnLayout {
                         x: first.width + root.gap
                         width: 1
                         height: secondary.implicitHeight
-                        color: Theme.border
+                        color: root.dividerColor
                         visible: secondary.width > 0 && secondary.text.length > 0
                     }
                     Info {

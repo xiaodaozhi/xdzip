@@ -1546,9 +1546,9 @@ Item {
     }
     ArchiveGlass {
         objectName: "archiveWallpaper"
-        readonly property Item region: root.dual ? root.companion : root.filePane
-        x: pageColumn.x + archiveWorkspace.x + (region?.x ?? 0)
-        y: pageColumn.y + archiveWorkspace.y + (region?.y ?? 0)
+        readonly property Item region: discovery.visible ? discoverySurface : root.dual ? root.companion : root.filePane
+        x: pageColumn.x + (discovery.visible ? 0 : archiveWorkspace.x) + (region?.x ?? 0)
+        y: pageColumn.y + (discovery.visible ? 0 : archiveWorkspace.y) + (region?.y ?? 0)
         width: region?.width ?? 0
         height: region?.height ?? 0
         backdropOffset: Qt.point(x, y)
@@ -1671,7 +1671,7 @@ Item {
             }
         }
         Rectangle {
-            visible: reader.ready && !!reader.suggestedName && !root.welcomeVisible
+            visible: reader.ready && !!reader.suggestedName && !root.welcomeVisible && !discovery.visible
             color: Theme.operationCard
             Layout.fillWidth: true
             implicitHeight: suggestion.implicitHeight + Theme.confirmationSectionGap
@@ -1748,15 +1748,23 @@ Item {
             Layout.topMargin: Theme.mainFileActionGap
             Layout.bottomMargin: Theme.mainFileActionGap
         }
-        DiscoveryPanel {
-            id: discovery
-            controller: reader
-            sessions: root.sessionManager
-            owner: root.windowHost
+        Item {
+            id: discoverySurface
+            objectName: "discoverySurface"
             Layout.fillWidth: true
             Layout.fillHeight: true
-            Layout.margins: Theme.mainPaneInset
-            visible: opened && !root.welcomeVisible && !root.dual
+            implicitWidth: discovery.implicitWidth + 2 * Theme.mainPaneInset
+            implicitHeight: discovery.implicitHeight + 2 * Theme.mainPaneInset
+            visible: discovery.opened && !root.welcomeVisible && !root.dual
+            DiscoveryPanel {
+                id: discovery
+                anchors.fill: parent
+                anchors.margins: Theme.mainPaneInset
+                controller: reader
+                sessions: root.sessionManager
+                owner: root.windowHost
+                wallpaperGlass: root.archiveWallpaperActive
+            }
         }
         RowLayout {
             visible: discovery.suspended && !root.welcomeVisible && !root.dual

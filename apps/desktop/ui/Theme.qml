@@ -771,6 +771,7 @@ QtObject {
     readonly property real mainDualPaneMinimumWidth: 380
     readonly property real mainDualHandleWidth: 8
     readonly property real mainDualGripHeight: 32
+    readonly property real mainDualIconStrokeWidth: 1.5
     readonly property real mainNameColumnMinimumWidth: 160
     readonly property real mainToolbarContentGap: 6
     readonly property real mainToolbarRecentWidthFactor: 0.8

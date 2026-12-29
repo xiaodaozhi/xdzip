@@ -91,6 +91,7 @@
       "dualPaneMinimumWidth": 380,
       "dualHandleWidth": 8,
       "dualGripHeight": 32,
+      "dualIconStrokeWidth": 1.5,
       "nameColumnMinimumWidth": 160,
       "toolbarContentGap": 6,
       "toolbarRecentWidthFactor": 0.8,

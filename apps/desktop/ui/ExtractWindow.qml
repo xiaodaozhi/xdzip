@@ -82,7 +82,7 @@ OperationWindow {
         typeMode.currentIndex = p && p.includeOnly ? 1 : 0;
         excluded.text = p ? p.types : "";
         highRatio.checked = false;
-        after.currentIndex = p ? p.after : shellMode ? 0 : 1;
+        after.currentIndex = p ? p.after : (shellMode || intent.openFolderAfter === false) ? 0 : 1;
         closeTab.checked = !!p && p.closeTab;
         sound.checked = !!p && p.sound;
         if (visible) controller.checkTarget(target.text);

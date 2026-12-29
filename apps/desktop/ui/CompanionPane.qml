@@ -191,10 +191,19 @@ FocusScope {
                         asset: "chevron-down"
                         background: Item {}
                         label: pane.isRight ? qsTrId("nav.source") : qsTrId("panes.source")
-                        onClicked: sources.popup(pick, width - sources.width, height + Theme.mainPopupGap)
+                        function showSources() {
+                            if (!visible || !enabled) return;
+                            forceActiveFocus(Qt.PopupFocusReason);
+                            sources.open();
+                        }
+                        // Finish the press/release and focus handoff before the popup takes focus.
+                        onClicked: Qt.callLater(pick.showSources)
                         CommandMenu {
                             id: sources
                             objectName: pane.prefix + "Menu"
+                            parent: pick
+                            x: pick.width - width
+                            y: pick.height + Theme.mainPopupGap
                             CommandMenuItem { text: qsTrId("panes.archive"); onTriggered: pane.choose(false) }
                             CommandMenuItem { text: qsTrId("panes.folder"); onTriggered: pane.choose(true) }
                             CommandMenuSeparator { visible: pane.tabs.length > 0 }

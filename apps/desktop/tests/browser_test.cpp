@@ -12303,6 +12303,35 @@ QtObject {
         QVERIFY(directoryRoot);
         const auto selectionFill = color(directoryRoot);
         QCOMPARE(selectionFill.alpha(), 255);
+        auto *close = wallpaperItem("inspectorClose");
+        QVERIFY(close && close->isVisible());
+        auto *closeBackground = findVisual(close, "actionBackground");
+        QVERIFY(closeBackground);
+        {
+            const auto originalCursor = QCursor::pos();
+            const auto restoreCursor = qScopeGuard([&] {
+                if (nativeSystemPointer())
+                    QCursor::setPos(originalCursor);
+            });
+            if (nativeSystemPointer()) {
+                other->raise();
+                other->requestActivate();
+                promoteObscuredHoverTarget(other, close);
+            }
+            const auto center = close->mapToScene(close->boundingRect().center()).toPoint();
+            if (nativeSystemPointer())
+                QTRY_COMPARE(QGuiApplication::topLevelAt(other->mapToGlobal(center)), other);
+            moveTestPointer(other, QPoint(1, 1));
+            QTRY_COMPARE(color(closeBackground), QColor(Qt::transparent));
+            moveTestPointer(other, center);
+            QTRY_VERIFY(close->property("hovered").toBool());
+            QTRY_COMPARE(color(closeBackground), selectionFill);
+            if (!audit.isEmpty())
+                QVERIFY(
+                    visual_audit::save(other, audit, "archive-wallpaper-inspector-close-hover"));
+            moveTestPointer(other, QPoint(1, 1));
+            QTRY_COMPARE(color(closeBackground), QColor(Qt::transparent));
+        }
         const auto directoryId =
             controller->directories()->index(0, 0).data(Qt::UserRole).toString();
         QVERIFY(!directoryId.isEmpty());
@@ -14665,6 +14694,53 @@ QtObject {
         QVERIFY(QMetaObject::invokeMethod(panel, "present", Q_ARG(QVariant, "ext:txt"),
                                           Q_ARG(QVariant, false)));
         QTRY_VERIFY(panel->isVisible());
+        const auto audit = qEnvironmentVariable("XDZIP_DISCOVERY_AUDIT");
+        const auto scheme = dark ? QStringLiteral("dark") : QStringLiteral("light");
+        const bool checkWallpaper = scale == 1. && language == "zh-CN";
+        auto *pageItem = qobject_cast<QQuickItem *>(page);
+        auto *glass = findVisual(pageItem, "archiveWallpaper");
+        auto *surface = findVisual(pageItem, "discoverySurface");
+        auto *body = findVisual(panel, "discoveryResultBody");
+        auto *queryCard = findVisual(panel, "discoveryQueryCard");
+        auto *resultHeader = findVisual(panel, "discoveryResultHeader");
+        const auto color = [](const QQuickItem *item) {
+            return item->property("color").value<QColor>();
+        };
+        QVERIFY(glass && surface && body && queryCard && resultHeader);
+        if (checkWallpaper) {
+            QTRY_VERIFY(body->height() > 0);
+            const auto lineY = body->mapToScene(QPointF(0, body->height() * 0.7)).y();
+            const qreal dpr = window->devicePixelRatio();
+            const auto sample = [lineY, dpr](qreal x) {
+                return QPoint(qRound(x * dpr), qRound(lineY * dpr));
+            };
+            const auto leftPixel = sample(surface->mapToScene(QPointF(5, 0)).x());
+            const auto bodyPixel = sample(body->mapToScene(QPointF(30, 0)).x());
+            const auto rightPixel =
+                sample(surface->mapToScene(QPointF(surface->width() - 5, 0)).x());
+            const auto baseline = test_fonts::capture(window);
+            const auto wallpaperPath = dir.filePath("mountains.png");
+            QVERIFY(
+                QFile::copy(":/xdzip/assets/wallpaper-thumbnails/mountains.png", wallpaperPath));
+            QVERIFY(prefs->applyWallpaper(wallpaperPath));
+            QTRY_VERIFY(glass->isVisible() && resultHeader->isVisible());
+            QTRY_COMPARE(glass->size(), surface->size());
+            auto *projection = findVisual(window->contentItem(), "mainWallpaperProjection");
+            QVERIFY(projection);
+            QCOMPARE(glass->width(), projection->width());
+            QCOMPARE(glass->mapToScene(QPointF()), surface->mapToScene(QPointF()));
+            QCOMPARE(glass->property("backdropOffset").toPointF(),
+                     surface->mapToItem(projection, QPointF()));
+            QCOMPARE(color(body), QColor(Qt::transparent));
+            QVERIFY(color(queryCard).alpha() < 255 && color(resultHeader).alpha() < 255);
+            const auto frame = test_fonts::capture(window);
+            for (const auto point : {leftPixel, bodyPixel, rightPixel}) {
+                QVERIFY(baseline.valid(point) && frame.valid(point));
+                QVERIFY(frame.pixelColor(point) != baseline.pixelColor(point));
+            }
+            if (!audit.isEmpty())
+                QVERIFY(visual_audit::save(window, audit, "wallpaper-search-empty-" + scheme));
+        }
         QVERIFY(needle->setProperty("text", "second"));
         QSignalSpy done(reader, &BrowserController::discoveryLoaded);
         QVERIFY(QMetaObject::invokeMethod(run, "click"));
@@ -14679,7 +14755,14 @@ QtObject {
                      1);
         QTRY_VERIFY(needle->width() > 0 && needle->height() > 0);
         QCOMPARE(needle->height(), run->height());
-        const auto audit = qEnvironmentVariable("XDZIP_DISCOVERY_AUDIT");
+        if (checkWallpaper) {
+            QQuickItem *result = nullptr;
+            QTRY_VERIFY((result = findVisual(panel, "discoveryResultRowBackground")) &&
+                        result->isVisible());
+            QCOMPARE(color(result), QColor(dark ? "#3C4863" : "#C3D3FF"));
+            if (!audit.isEmpty())
+                QVERIFY(visual_audit::save(window, audit, "wallpaper-search-results-" + scheme));
+        }
         if (!audit.isEmpty()) {
             QTest::qWait(100);
             QVERIFY(visual_audit::save(
@@ -14695,6 +14778,12 @@ QtObject {
         QTest::qWait(70);
         QVERIFY(save->mapToScene(QPointF(save->width(), 0)).x() <= window->width());
         QCOMPARE(format->height(), save->height());
+        if (checkWallpaper) {
+            QCOMPARE(glass->size(), surface->size());
+            QVERIFY(prefs->removeWallpaper());
+            QTRY_VERIFY(!glass->isVisible() && !resultHeader->isVisible());
+            QCOMPARE(color(body).alpha(), 255);
+        }
         if (!audit.isEmpty() && scale == 1.5)
             QVERIFY(visual_audit::save(window, audit,
                                        "export-" + language + (dark ? "dark" : "light")));
@@ -14846,6 +14935,11 @@ QtObject {
             QVERIFY(visual_audit::save(window, qEnvironmentVariable("XDZIP_DUAL_AUDIT"), "entry"));
         }
         QTRY_VERIFY(toggle && toggle->isVisible());
+        auto *entryOutline = findVisual(toggle, "dualIconOutline");
+        auto *entryDivider = findVisual(toggle, "dualIconDivider");
+        QVERIFY(entryOutline && entryDivider);
+        QCOMPARE(entryDivider->width(), 1.5);
+        QCOMPARE(entryDivider->width(), QQmlProperty::read(entryOutline, "border.width").toReal());
         QVERIFY(QMetaObject::invokeMethod(toggle, "click"));
         const auto find = [&](const QString &id) {
             return findVisual(qobject_cast<QQuickItem *>(page), id);
@@ -14931,6 +15025,32 @@ QtObject {
                          sourceButton->mapToScene(sourceButton->boundingRect().center()).toPoint());
         QTRY_VERIFY(sourceButton->property("hovered").toBool());
         QCOMPARE(color(rightAddress), hoveredAddress);
+
+        auto *exitDual = find("exitDual");
+        QVERIFY(exitDual);
+        auto *exitOutline = findVisual(exitDual, "dualIconOutline");
+        auto *exitDivider = findVisual(exitDual, "dualIconDivider");
+        QVERIFY(exitOutline && exitDivider);
+        QCOMPARE(exitDivider->width(), entryDivider->width());
+        QCOMPARE(exitDivider->width(), QQmlProperty::read(exitOutline, "border.width").toReal());
+        for (const bool right : {true, false}) {
+            auto *previous = right ? table : files;
+            auto *button = right ? sourceButton : find("primarySource");
+            auto *menu = page->findChild<QObject *>(right ? "companionMenu" : "primaryMenu");
+            QVERIFY(button && menu);
+            previous->forceActiveFocus();
+            QTRY_VERIFY(previous->hasActiveFocus());
+            QVERIFY(!button->hasActiveFocus());
+            const auto point = button->mapToScene(button->boundingRect().center()).toPoint();
+            QTest::mouseMove(window, point);
+            QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, point);
+            QTRY_VERIFY(menu->property("opened").toBool());
+            if (!captures.isEmpty() && scale == 1. && language == "zh-CN" && !dark && right)
+                QVERIFY(visual_audit::save(window, captures, "dual-address-first-click"));
+            QVERIFY(QMetaObject::invokeMethod(menu, "close"));
+            QTRY_VERIFY(!menu->property("visible").toBool());
+            QTRY_VERIFY(button->hasActiveFocus());
+        }
 
         if (scale == 1. && language == "zh-CN") {
             const auto sample = [window](const QImage &shot, const QPointF &point) {
@@ -15088,9 +15208,34 @@ QtObject {
         QTRY_VERIFY(!second->additionReview().isEmpty());
         addition->close();
         QSignalSpy review(second, &BrowserController::extractionReady);
+        auto *fileRow = find("primaryRow3");
+        QVERIFY(fileRow && !fileRow->property("folder").toBool());
+        QVERIFY(firstRow->property("folder").toBool());
+        const auto checkCompletion = [&](int expected) {
+            QQuickWindow *dialog = nullptr;
+            QTRY_VERIFY((dialog = sessionDialog(page, "extractWindow")) && dialog->isVisible());
+            QCOMPARE(second->extractionIntent().value("target").toString(), dir.path());
+            auto *after = findVisual(dialog->contentItem(), "extractOpenAfter");
+            QVERIFY(after);
+            QCOMPARE(after->property("currentIndex").toInt(), expected);
+            if (!captures.isEmpty() && expected == 0)
+                QVERIFY(visual_audit::save(dialog, captures, "dual-drop-extract"));
+            dialog->close();
+            QTRY_VERIFY(!second->busy());
+        };
+        for (auto *dragged : {firstRow, fileRow}) {
+            const auto point = dragged->mapToScene(dragged->boundingRect().center()).toPoint();
+            QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, point);
+            QTest::mouseMove(window, rightDragEnd, 20);
+            QTRY_VERIFY(feedback->isVisible());
+            QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, rightDragEnd);
+            QTRY_COMPARE(review.size(), 1);
+            checkCompletion(0);
+            review.clear();
+        }
         QVERIFY(QMetaObject::invokeMethod(find("copyToPeer"), "click"));
         QTRY_COMPARE(review.size(), 1);
-        QCOMPARE(second->extractionIntent().value("target").toString(), dir.path());
+        checkCompletion(1);
         for (auto *dialog : page->findChildren<QQuickWindow *>())
             if (dialog->isVisible())
                 dialog->close();

@@ -251,10 +251,10 @@ void BrowserController::arrived() {
     emit changed();
 }
 
-void BrowserController::extractHere(const QString &folder) {
+void BrowserController::extractHere(const QString &folder, bool openFolderAfter) {
     if (!QFileInfo(folder).isDir() || !QDir::isAbsolutePath(folder))
         return;
-    prepareExtractionIntent(false, {}, std::nullopt, false, folder);
+    prepareExtractionIntent(false, {}, std::nullopt, false, folder, {}, openFolderAfter);
 }
 bool BrowserController::copyTo(BrowserController *target, const QString &directory) {
     return target && target->offerCopy(this, conversionSource(false), directory);

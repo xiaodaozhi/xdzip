@@ -1987,7 +1987,8 @@ void BrowserController::revealPath(const QString &pathToSelect) {
 void BrowserController::prepareExtractionIntent(bool all, const QStringList &selectors,
                                                 std::optional<QuickExtraction> quick, bool matches,
                                                 const QString &preferredFolder,
-                                                const QString &selectorDirectory) {
+                                                const QString &selectorDirectory,
+                                                bool openFolderAfter) {
     if (!m_ready || m_busy || m_closing || !runtimeAvailable())
         return;
     m_toolbarError.clear();
@@ -2018,14 +2019,16 @@ void BrowserController::prepareExtractionIntent(bool all, const QStringList &sel
         result.kind = RequestKind::FreezeSelection;
         result.quickExtraction = std::move(quick);
         result.preferredFolder = preferredFolder;
+        result.openFolderAfter = openFolderAfter;
         submitPrepared(std::move(command), std::move(result));
         return;
     }
-    presentExtractionIntent(all, quick, preferredFolder);
+    presentExtractionIntent(all, quick, preferredFolder, openFolderAfter);
 }
 void BrowserController::presentExtractionIntent(bool all,
                                                 const std::optional<QuickExtraction> &quick,
-                                                const QString &preferredFolder) {
+                                                const QString &preferredFolder,
+                                                bool openFolderAfter) {
     QVariantList samples;
     for (int i : m_model.cachedRows()) {
         if (samples.size() >= 3)
@@ -2047,6 +2050,7 @@ void BrowserController::presentExtractionIntent(bool all,
                                          ? QFileInfo(m_sourcePath).absolutePath()
                                          : preferredFolder},
                           {"directFolder", !preferredFolder.isEmpty()},
+                          {"openFolderAfter", openFolderAfter},
                           {"error", QString{}}};
     invalidateTarget();
     emit extractionChanged();
@@ -4150,8 +4154,9 @@ void BrowserController::finishRequest(const xdzip::reader::Event &event) {
             m_extractionSelectors = std::move(m_result.frozenSelectors);
             auto quick = std::move(m_result.quickExtraction);
             const auto preferredFolder = std::move(m_result.preferredFolder);
+            const auto openFolderAfter = m_result.openFolderAfter;
             m_result = {};
-            presentExtractionIntent(false, quick, preferredFolder);
+            presentExtractionIntent(false, quick, preferredFolder, openFolderAfter);
         } else {
             m_message = explain(m_result.error);
             m_toolbarError = m_message;

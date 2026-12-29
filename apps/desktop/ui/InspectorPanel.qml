@@ -78,6 +78,7 @@ Rectangle {
             leftPadding: 0
             rightPadding: 0
             asset: "close"
+            hoverColor: panel.wallpaperBackdrop ? Theme.wallpaperArchiveSelection : Theme.selection
             Accessible.name: qsTrId("ui.0b4ff2491b1d")
             explanation: Accessible.name
             onClicked: panel.closeRequested()

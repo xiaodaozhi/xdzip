@@ -34,7 +34,7 @@ FocusScope {
         return from.available && to.available && from.selected > 0 && !primary.busy &&
             (to.local ? !from.local || to.path !== from.path : to.peer.canUpdateArchive && (from.local || from.peer.sourcePath !== to.peer.sourcePath));
     }
-    function transfer(from) {
+    function transfer(from, dropped = false) {
         const to = from.other;
         failure = "";
         if (!allowed(from, to)) { failure = qsTrId("panes.unavailable"); return; }
@@ -43,7 +43,7 @@ FocusScope {
             if (!paths.length) { failure = qsTrId("nav.missing"); return; }
             if (to.local) confirmCopy.offer(paths, from.path, to.path);
             else to.host.addFromPeer(paths);
-        } else if (to.local) from.peer.extractHere(to.path);
+        } else if (to.local) from.peer.extractHere(to.path, !dropped);
         else if (!from.peer.copyTo(to.peer, to.peer.directoryId)) failure = qsTrId("copyEntries.expired");
     }
     function begin(from, index, name, directory) {
@@ -75,7 +75,7 @@ FocusScope {
         dragPreview = ({});
         if (token && from.peer) from.peer.cancelInternalDrag(token);
         token = "";
-        if (good) transfer(from);
+        if (good) transfer(from, true);
     }
     onVisibleChanged: if (!visible) finish(false)
     Shortcut {

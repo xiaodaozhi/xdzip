@@ -12,6 +12,7 @@ Button {
     property bool tooltipEnabled: true
     property bool userData: false
     property bool selected: false
+    property color hoverColor: Theme.controlHover
     property bool appearanceEnabled: enabled
     readonly property bool darkAccentForeground: primary && appearanceEnabled && Theme.accentUsesDarkForeground
     // Reserved presentation for the unavailable extraction action; no dropdown is activated.
@@ -97,7 +98,7 @@ Button {
         radius: root.taskDisclosure ? height * Theme.mainTaskButtonRadiusFactor
             : root.circular ? Math.min(width, height) / 2
             : root.toolbarStyle ? Theme.mainToolbarRadius : Theme.mainControlRadius
-        color: root.primary && !root.appearanceEnabled ? Theme.accentDisabled : root.primary ? (root.down ? Theme.accentPressed : root.hovered ? Theme.accentHover : Theme.accent) : !root.enabled ? "transparent" : root.down ? Theme.controlPressed : root.selected ? Theme.selection : root.hovered ? Theme.controlHover : "transparent"
+        color: root.primary && !root.appearanceEnabled ? Theme.accentDisabled : root.primary ? (root.down ? Theme.accentPressed : root.hovered ? Theme.accentHover : Theme.accent) : !root.enabled ? "transparent" : root.down ? Theme.controlPressed : root.selected ? Theme.selection : root.hovered ? root.hoverColor : "transparent"
         border.width: 0
         border.color: Theme.accent
     }
