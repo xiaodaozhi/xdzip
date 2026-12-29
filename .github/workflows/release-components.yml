@@ -29,5 +29,5 @@ jobs:
                   data = archive.read(item).decode('utf-8', 'replace').splitlines()
                   for index, line in enumerate(data):
                       if any(token in line for token in ('FAIL!', 'Received signal', 'Stack trace', 'Loc:', 'Aborted', 'QFATAL')):
-                          print(str(index + 1) + ': ' + line[:500])
+                          print(str(index + 1) + ': ' + line[:500]); print(' | '.join(data[index + 1:index + 4])[:1000])
           PY
