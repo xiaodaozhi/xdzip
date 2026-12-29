@@ -1,0 +1,1158 @@
+{
+  "schema_version": 1,
+  "paired_scenes": {
+    "03-preview": "viewer",
+    "04-workspace": "viewer",
+    "07-extract": "operation",
+    "08-check": "operation"
+  },
+  "locales": {
+    "en-US": {
+      "promotions": [
+        {
+          "id": "01-welcome",
+          "eyebrow": "Archive manager",
+          "headline": [
+            "Pack and",
+            "unpack,",
+            "a little simpler."
+          ],
+          "body": [
+            "Browse an archive first, then extract the files you need."
+          ],
+          "caption": "Browse ZIP, 7z, RAR, TAR, ISO and more."
+        },
+        {
+          "id": "02-create",
+          "eyebrow": "Create archives",
+          "headline": [
+            "Preview before",
+            "you pack."
+          ],
+          "body": [
+            "Add files, choose compression options, and preview what will go into the archive."
+          ],
+          "caption": "Add files, choose compression options and preview what will be packed."
+        },
+        {
+          "id": "03-preview",
+          "eyebrow": "Image viewer",
+          "headline": [
+            "Open images",
+            "without",
+            "extracting."
+          ],
+          "body": [
+            "Zoom in, rotate images, or export the originals."
+          ],
+          "caption": "Zoom, rotate or export the original from the built-in viewer."
+        },
+        {
+          "id": "04-workspace",
+          "eyebrow": "Text editor",
+          "headline": [
+            "Edit text",
+            "and save in",
+            "the archive."
+          ],
+          "body": [
+            "Find and replace text. Save changes back to an editable archive."
+          ],
+          "caption": "Find and replace text, then save changes to an editable archive."
+        },
+        {
+          "id": "05-dual-pane",
+          "eyebrow": "Dual-pane view",
+          "headline": [
+            "Work side",
+            "by side."
+          ],
+          "body": [
+            "Open an archive beside a local folder and copy selected files between them."
+          ],
+          "caption": "Browse and copy files between archives and local folders."
+        },
+        {
+          "id": "06-search",
+          "eyebrow": "Full-text search",
+          "headline": [
+            "Search across",
+            "open archives."
+          ],
+          "body": [
+            "Find text in open archives and see highlighted matches in context."
+          ],
+          "caption": "Find text in open archives and see matching lines in context."
+        },
+        {
+          "id": "07-extract",
+          "eyebrow": "Selective extraction",
+          "headline": [
+            "Extract only",
+            "what you need."
+          ],
+          "body": [
+            "Preview the destination and which files will be written."
+          ],
+          "caption": "Preview output paths and how name conflicts will be handled."
+        },
+        {
+          "id": "08-check",
+          "eyebrow": "Integrity check",
+          "headline": [
+            "Check archive",
+            "integrity."
+          ],
+          "body": [
+            "Test an entire archive in the background and see which files were verified."
+          ],
+          "caption": "Test an entire archive in the background and review the results."
+        }
+      ],
+      "screenshot_captions": {
+        "01-welcome": "Browse ZIP, 7z, RAR, TAR, ISO and more.",
+        "02-create": "Add files, choose compression options and preview what will be packed.",
+        "03-preview": "Zoom, rotate or export the original from the built-in viewer.",
+        "04-workspace": "Find and replace text, then save changes to an editable archive.",
+        "05-dual-pane": "Browse and copy files between archives and local folders.",
+        "06-search": "Find text in open archives and see matching lines in context.",
+        "07-extract": "Preview output paths and how name conflicts will be handled.",
+        "08-check": "Test an entire archive in the background and review the results."
+      }
+    },
+    "zh-CN": {
+      "promotions": [
+        {
+          "id": "01-welcome",
+          "eyebrow": "你的解压专家",
+          "headline": [
+            "打包与解压，",
+            "都简单一点。"
+          ],
+          "body": [
+            "先浏览压缩包，再解压需要的文件。"
+          ],
+          "caption": "浏览 ZIP、7z、RAR、TAR、ISO 等多种格式。"
+        },
+        {
+          "id": "02-create",
+          "eyebrow": "创建压缩包",
+          "headline": [
+            "创建前，",
+            "先预览。"
+          ],
+          "body": [
+            "添加文件，选择压缩选项，",
+            "再预览打包内容。"
+          ],
+          "caption": "添加文件，选择压缩选项，再预览打包内容。"
+        },
+        {
+          "id": "03-preview",
+          "eyebrow": "图片查看器",
+          "headline": [
+            "不用解压，",
+            "直接查看图片。"
+          ],
+          "body": [
+            "缩放、旋转压缩包中的图片，",
+            "或导出原图。"
+          ],
+          "caption": "缩放、旋转压缩包中的图片，或导出原图。"
+        },
+        {
+          "id": "04-workspace",
+          "eyebrow": "文本编辑器",
+          "headline": [
+            "编辑文本，",
+            "直接保存。"
+          ],
+          "body": [
+            "查找和替换文本。",
+            "将修改保存到支持编辑的压缩包。"
+          ],
+          "caption": "查找和替换文本，将修改保存回支持编辑的压缩包。"
+        },
+        {
+          "id": "05-dual-pane",
+          "eyebrow": "双栏浏览",
+          "headline": [
+            "双栏并排，",
+            "整理文件。"
+          ],
+          "body": [
+            "并排浏览压缩包与本地文件夹。",
+            "在两个位置之间复制所选文件。"
+          ],
+          "caption": "在压缩包和本地文件夹之间浏览、复制。"
+        },
+        {
+          "id": "06-search",
+          "eyebrow": "全文搜索",
+          "headline": [
+            "跨压缩包",
+            "搜索全文。"
+          ],
+          "body": [
+            "在已打开的压缩包中搜索文字，",
+            "查看命中的内容片段。"
+          ],
+          "caption": "从打开的压缩包中查找文字，查看命中片段。"
+        },
+        {
+          "id": "07-extract",
+          "eyebrow": "按需解压",
+          "headline": [
+            "只解压",
+            "你选的文件。"
+          ],
+          "body": [
+            "先预览目标位置和待写入的文件。"
+          ],
+          "caption": "先预览输出位置和待写入的文件。"
+        },
+        {
+          "id": "08-check",
+          "eyebrow": "完整性检查",
+          "headline": [
+            "检查压缩包",
+            "完整性。"
+          ],
+          "body": [
+            "在后台测试整个压缩包。",
+            "查看已验证的文件和检查结果。"
+          ],
+          "caption": "后台测试整个压缩包，查看已验证条目和结果。"
+        }
+      ],
+      "screenshot_captions": {
+        "01-welcome": "浏览 ZIP、7z、RAR、TAR、ISO 等多种格式。",
+        "02-create": "添加文件，选择压缩选项，再预览打包内容。",
+        "03-preview": "缩放、旋转压缩包中的图片，或导出原图。",
+        "04-workspace": "查找和替换文本，将修改保存回支持编辑的压缩包。",
+        "05-dual-pane": "在压缩包和本地文件夹之间浏览、复制。",
+        "06-search": "从打开的压缩包中查找文字，查看命中片段。",
+        "07-extract": "先预览输出位置和待写入的文件。",
+        "08-check": "后台测试整个压缩包，查看已验证条目和结果。"
+      }
+    },
+    "zh-TW": {
+      "promotions": [
+        {
+          "id": "01-welcome",
+          "eyebrow": "壓縮檔管理",
+          "headline": [
+            "打包與解壓縮，",
+            "都簡單一點。"
+          ],
+          "body": [
+            "先瀏覽壓縮檔，再解壓縮需要的檔案。"
+          ],
+          "caption": "瀏覽 ZIP、7z、RAR、TAR、ISO 等多種格式。"
+        },
+        {
+          "id": "02-create",
+          "eyebrow": "建立壓縮檔",
+          "headline": [
+            "建立之前，",
+            "先預覽。"
+          ],
+          "body": [
+            "加入檔案、選擇壓縮選項，",
+            "再預覽要打包的內容。"
+          ],
+          "caption": "確認要納入及排除的檔案，再建立壓縮檔。"
+        },
+        {
+          "id": "03-preview",
+          "eyebrow": "圖片檢視器",
+          "headline": [
+            "不用解壓縮，",
+            "直接檢視圖片。"
+          ],
+          "body": [
+            "縮放、旋轉壓縮檔裡的圖片，",
+            "或匯出原始圖片。"
+          ],
+          "caption": "縮放、旋轉壓縮檔中的圖片，或匯出原圖。"
+        },
+        {
+          "id": "04-workspace",
+          "eyebrow": "文字編輯器",
+          "headline": [
+            "直接編輯",
+            "並儲存文字。"
+          ],
+          "body": [
+            "尋找及取代文字。",
+            "將變更存回支援編輯的壓縮檔。"
+          ],
+          "caption": "尋找及取代文字，將變更存回支援編輯的壓縮檔。"
+        },
+        {
+          "id": "05-dual-pane",
+          "eyebrow": "雙窗格瀏覽",
+          "headline": [
+            "並排瀏覽，",
+            "輕鬆整理。"
+          ],
+          "body": [
+            "並排瀏覽壓縮檔與本機資料夾。",
+            "在兩處之間複製選取的檔案。"
+          ],
+          "caption": "在壓縮檔和本機資料夾之間瀏覽、複製。"
+        },
+        {
+          "id": "06-search",
+          "eyebrow": "全文搜尋",
+          "headline": [
+            "跨壓縮檔",
+            "搜尋全文。"
+          ],
+          "body": [
+            "在已開啟的壓縮檔中搜尋文字，",
+            "查看符合的內容片段。"
+          ],
+          "caption": "在已開啟的壓縮檔中搜尋文字並查看符合的片段。"
+        },
+        {
+          "id": "07-extract",
+          "eyebrow": "選擇性解壓縮",
+          "headline": [
+            "只解壓縮",
+            "選取的檔案。"
+          ],
+          "body": [
+            "先預覽目的地及即將寫入的檔案。"
+          ],
+          "caption": "先預覽輸出位置與同名檔案的處理方式。"
+        },
+        {
+          "id": "08-check",
+          "eyebrow": "完整性檢查",
+          "headline": [
+            "檢查壓縮檔",
+            "完整性。"
+          ],
+          "body": [
+            "在背景測試整個壓縮檔。",
+            "查看已驗證的檔案及檢查結果。"
+          ],
+          "caption": "在背景測試整個壓縮檔，查看已驗證項目及結果。"
+        }
+      ],
+      "screenshot_captions": {
+        "01-welcome": "瀏覽 ZIP、7z、RAR、TAR、ISO 等多種格式。",
+        "02-create": "確認要納入及排除的檔案，再建立壓縮檔。",
+        "03-preview": "縮放、旋轉壓縮檔中的圖片，或匯出原圖。",
+        "04-workspace": "尋找及取代文字，將變更存回支援編輯的壓縮檔。",
+        "05-dual-pane": "在壓縮檔和本機資料夾之間瀏覽、複製。",
+        "06-search": "在已開啟的壓縮檔中搜尋文字並查看符合的片段。",
+        "07-extract": "先預覽輸出位置與同名檔案的處理方式。",
+        "08-check": "在背景測試整個壓縮檔，查看已驗證項目及結果。"
+      }
+    },
+    "ja-JP": {
+      "promotions": [
+        {
+          "id": "01-welcome",
+          "eyebrow": "アーカイブ管理",
+          "headline": [
+            "圧縮と展開を、",
+            "もう少し手軽に。"
+          ],
+          "body": [
+            "中身を確認してから、必要なファイルを展開できます。"
+          ],
+          "caption": "ZIP、7z、RAR、TAR、ISO など、さまざまな形式を閲覧できます。"
+        },
+        {
+          "id": "02-create",
+          "eyebrow": "アーカイブ作成",
+          "headline": [
+            "圧縮する前に",
+            "プレビュー。"
+          ],
+          "body": [
+            "ファイルを追加し、圧縮の設定を選んでから、まとめる内容を確認できます。"
+          ],
+          "caption": "対象と除外ファイルを確認してからアーカイブを作成できます。"
+        },
+        {
+          "id": "03-preview",
+          "eyebrow": "画像ビューアー",
+          "headline": [
+            "展開せずに、",
+            "画像を表示。"
+          ],
+          "body": [
+            "画像を拡大・回転したり、元の画像を書き出したりできます。"
+          ],
+          "caption": "アーカイブ内の画像を拡大・回転し、元画像を書き出せます。"
+        },
+        {
+          "id": "04-workspace",
+          "eyebrow": "テキストエディター",
+          "headline": [
+            "テキストを",
+            "直接編集・保存。"
+          ],
+          "body": [
+            "テキストを検索・置換し、編集に対応したアーカイブに保存できます。"
+          ],
+          "caption": "検索・置換し、変更を編集可能なアーカイブに保存できます。"
+        },
+        {
+          "id": "05-dual-pane",
+          "eyebrow": "2 画面表示",
+          "headline": [
+            "並べて表示。",
+            "整理も手軽に。"
+          ],
+          "body": [
+            "アーカイブとローカルフォルダーを並べ、選んだファイルをコピーできます。"
+          ],
+          "caption": "アーカイブとローカルフォルダーを並べて閲覧・コピーできます。"
+        },
+        {
+          "id": "06-search",
+          "eyebrow": "全文検索",
+          "headline": [
+            "開いている",
+            "アーカイブを",
+            "まとめて検索。"
+          ],
+          "body": [
+            "アーカイブ内のテキストを検索し、一致箇所を前後の文と一緒に確認できます。"
+          ],
+          "caption": "開いているアーカイブを検索し、一致した行を確認できます。"
+        },
+        {
+          "id": "07-extract",
+          "eyebrow": "選択したファイルの展開",
+          "headline": [
+            "選んだファイル",
+            "だけを展開。"
+          ],
+          "body": [
+            "展開先と、書き込まれるファイルを事前に確認できます。"
+          ],
+          "caption": "出力先と、同名ファイルの処理方法を事前に確認できます。"
+        },
+        {
+          "id": "08-check",
+          "eyebrow": "整合性チェック",
+          "headline": [
+            "アーカイブの",
+            "整合性を確認。"
+          ],
+          "body": [
+            "バックグラウンドで全体を検査し、確認済みのファイルと結果を表示します。"
+          ],
+          "caption": "バックグラウンドで全体をテストし、検証済みの項目と結果を確認できます。"
+        }
+      ],
+      "screenshot_captions": {
+        "01-welcome": "ZIP、7z、RAR、TAR、ISO など、さまざまな形式を閲覧できます。",
+        "02-create": "対象と除外ファイルを確認してからアーカイブを作成できます。",
+        "03-preview": "アーカイブ内の画像を拡大・回転し、元画像を書き出せます。",
+        "04-workspace": "検索・置換し、変更を編集可能なアーカイブに保存できます。",
+        "05-dual-pane": "アーカイブとローカルフォルダーを並べて閲覧・コピーできます。",
+        "06-search": "開いているアーカイブを検索し、一致した行を確認できます。",
+        "07-extract": "出力先と、同名ファイルの処理方法を事前に確認できます。",
+        "08-check": "バックグラウンドで全体をテストし、検証済みの項目と結果を確認できます。"
+      }
+    },
+    "ko-KR": {
+      "promotions": [
+        {
+          "id": "01-welcome",
+          "eyebrow": "압축 파일 관리",
+          "headline": [
+            "압축과 풀기를",
+            "더 간편하게."
+          ],
+          "body": [
+            "압축 파일의 내용을 먼저 살펴보고 필요한 파일만 풀 수 있습니다."
+          ],
+          "caption": "ZIP, 7z, RAR, TAR, ISO 등 다양한 형식을 열어 볼 수 있습니다."
+        },
+        {
+          "id": "02-create",
+          "eyebrow": "압축 파일 만들기",
+          "headline": [
+            "압축하기 전에",
+            "미리 보기."
+          ],
+          "body": [
+            "파일을 추가하고 압축 옵션을 선택한 뒤, 압축할 내용을 확인하세요."
+          ],
+          "caption": "포함할 파일과 제외할 파일을 확인한 후 압축 파일을 만드세요."
+        },
+        {
+          "id": "03-preview",
+          "eyebrow": "이미지 뷰어",
+          "headline": [
+            "압축을 풀지 않고",
+            "이미지 바로 보기."
+          ],
+          "body": [
+            "이미지를 확대하거나 회전하고, 원본을 내보낼 수 있습니다."
+          ],
+          "caption": "압축 파일 속 이미지를 확대하거나 회전하고 원본을 내보낼 수 있습니다."
+        },
+        {
+          "id": "04-workspace",
+          "eyebrow": "텍스트 편집기",
+          "headline": [
+            "텍스트를 바로",
+            "편집하고 저장."
+          ],
+          "body": [
+            "텍스트를 찾아 바꾸고 변경 사항을 편집 가능한 압축 파일에 저장하세요."
+          ],
+          "caption": "텍스트를 찾아 바꾸고 변경 사항을 편집 가능한 압축 파일에 저장하세요."
+        },
+        {
+          "id": "05-dual-pane",
+          "eyebrow": "두 창 보기",
+          "headline": [
+            "나란히 열고",
+            "파일 정리."
+          ],
+          "body": [
+            "압축 파일과 로컬 폴더를 나란히 열어 선택한 파일을 복사할 수 있습니다."
+          ],
+          "caption": "압축 파일과 로컬 폴더를 나란히 탐색하고 파일을 복사할 수 있습니다."
+        },
+        {
+          "id": "06-search",
+          "eyebrow": "전체 텍스트 검색",
+          "headline": [
+            "열린 압축 파일을",
+            "한 번에 검색."
+          ],
+          "body": [
+            "열려 있는 압축 파일에서 텍스트를 검색하고 일치하는 부분을 확인하세요."
+          ],
+          "caption": "열려 있는 압축 파일에서 텍스트를 검색하고 일치하는 줄을 확인하세요."
+        },
+        {
+          "id": "07-extract",
+          "eyebrow": "선택 항목 압축 풀기",
+          "headline": [
+            "선택한 파일만",
+            "압축 풀기."
+          ],
+          "body": [
+            "파일을 풀기 전에 저장 위치와 저장할 파일을 미리 확인하세요."
+          ],
+          "caption": "저장 경로와 이름이 같은 파일의 처리 방법을 미리 확인하세요."
+        },
+        {
+          "id": "08-check",
+          "eyebrow": "무결성 검사",
+          "headline": [
+            "압축 파일의",
+            "무결성 확인."
+          ],
+          "body": [
+            "백그라운드에서 압축 파일 전체를 검사하고, 검증된 파일과 결과를 확인하세요."
+          ],
+          "caption": "백그라운드에서 전체를 검사하고 검증된 항목과 결과를 확인하세요."
+        }
+      ],
+      "screenshot_captions": {
+        "01-welcome": "ZIP, 7z, RAR, TAR, ISO 등 다양한 형식을 열어 볼 수 있습니다.",
+        "02-create": "포함할 파일과 제외할 파일을 확인한 후 압축 파일을 만드세요.",
+        "03-preview": "압축 파일 속 이미지를 확대하거나 회전하고 원본을 내보낼 수 있습니다.",
+        "04-workspace": "텍스트를 찾아 바꾸고 변경 사항을 편집 가능한 압축 파일에 저장하세요.",
+        "05-dual-pane": "압축 파일과 로컬 폴더를 나란히 탐색하고 파일을 복사할 수 있습니다.",
+        "06-search": "열려 있는 압축 파일에서 텍스트를 검색하고 일치하는 줄을 확인하세요.",
+        "07-extract": "저장 경로와 이름이 같은 파일의 처리 방법을 미리 확인하세요.",
+        "08-check": "백그라운드에서 전체를 검사하고 검증된 항목과 결과를 확인하세요."
+      }
+    },
+    "fr-FR": {
+      "promotions": [
+        {
+          "id": "01-welcome",
+          "eyebrow": "Gestion d’archives",
+          "headline": [
+            "Compresser et",
+            "extraire, plus",
+            "simplement."
+          ],
+          "body": [
+            "Parcourez l’archive et extrayez les fichiers utiles."
+          ],
+          "caption": "Parcourez les formats ZIP, 7z, RAR, TAR, ISO et bien d’autres."
+        },
+        {
+          "id": "02-create",
+          "eyebrow": "Création d’archives",
+          "headline": [
+            "Un aperçu",
+            "avant de",
+            "compresser."
+          ],
+          "body": [
+            "Ajoutez des fichiers, réglez la compression et vérifiez le contenu."
+          ],
+          "caption": "Vérifiez les fichiers inclus et exclus avant de créer une archive."
+        },
+        {
+          "id": "03-preview",
+          "eyebrow": "Visionneuse d’images",
+          "headline": [
+            "Vos images,",
+            "sans extraction."
+          ],
+          "body": [
+            "Zoomez, faites pivoter les images ou exportez les originaux."
+          ],
+          "caption": "Zoomez, pivotez ou exportez l’image d’origine depuis la visionneuse."
+        },
+        {
+          "id": "04-workspace",
+          "eyebrow": "Éditeur de texte",
+          "headline": [
+            "Modifiez le",
+            "texte dans",
+            "l’archive."
+          ],
+          "body": [
+            "Recherchez et remplacez du texte dans une archive modifiable."
+          ],
+          "caption": "Recherchez et remplacez du texte, puis enregistrez dans une archive modifiable."
+        },
+        {
+          "id": "05-dual-pane",
+          "eyebrow": "Affichage à deux volets",
+          "headline": [
+            "Travaillez",
+            "côte à côte."
+          ],
+          "body": [
+            "Ouvrez une archive à côté d’un dossier local et copiez les fichiers sélectionnés."
+          ],
+          "caption": "Parcourez vos archives et dossiers locaux, puis copiez vos fichiers."
+        },
+        {
+          "id": "06-search",
+          "eyebrow": "Recherche en texte intégral",
+          "headline": [
+            "Recherchez dans",
+            "les archives",
+            "ouvertes."
+          ],
+          "body": [
+            "Retrouvez du texte et voyez les correspondances dans leur contexte."
+          ],
+          "caption": "Recherchez du texte dans les archives ouvertes et affichez les lignes trouvées."
+        },
+        {
+          "id": "07-extract",
+          "eyebrow": "Extraction sélective",
+          "headline": [
+            "N’extrayez que",
+            "les fichiers",
+            "sélectionnés."
+          ],
+          "body": [
+            "Vérifiez la destination et les fichiers à écrire avant l’extraction."
+          ],
+          "caption": "Vérifiez les chemins de sortie et le traitement des conflits de noms."
+        },
+        {
+          "id": "08-check",
+          "eyebrow": "Contrôle d’intégrité",
+          "headline": [
+            "Vérifiez",
+            "l’intégrité de",
+            "vos archives."
+          ],
+          "body": [
+            "Testez l’archive en arrière-plan et voyez les fichiers vérifiés."
+          ],
+          "caption": "Testez l’ensemble de l’archive en arrière-plan et consultez les résultats."
+        }
+      ],
+      "screenshot_captions": {
+        "01-welcome": "Parcourez les formats ZIP, 7z, RAR, TAR, ISO et bien d’autres.",
+        "02-create": "Vérifiez les fichiers inclus et exclus avant de créer une archive.",
+        "03-preview": "Zoomez, pivotez ou exportez l’image d’origine depuis la visionneuse.",
+        "04-workspace": "Recherchez et remplacez du texte, puis enregistrez dans une archive modifiable.",
+        "05-dual-pane": "Parcourez vos archives et dossiers locaux, puis copiez vos fichiers.",
+        "06-search": "Recherchez du texte dans les archives ouvertes et affichez les lignes trouvées.",
+        "07-extract": "Vérifiez les chemins de sortie et le traitement des conflits de noms.",
+        "08-check": "Testez l’ensemble de l’archive en arrière-plan et consultez les résultats."
+      }
+    },
+    "de-DE": {
+      "promotions": [
+        {
+          "id": "01-welcome",
+          "eyebrow": "Archivverwaltung",
+          "headline": [
+            "Packen und",
+            "entpacken,",
+            "ganz einfach."
+          ],
+          "body": [
+            "Öffnen Sie ein Archiv und entpacken Sie die Dateien, die Sie brauchen."
+          ],
+          "caption": "ZIP, 7z, RAR, TAR, ISO und viele weitere Formate durchsuchen."
+        },
+        {
+          "id": "02-create",
+          "eyebrow": "Archive erstellen",
+          "headline": [
+            "Vorschau vor",
+            "dem Packen."
+          ],
+          "body": [
+            "Fügen Sie Dateien hinzu, wählen Sie die Komprimierung und prüfen Sie den Inhalt vorab."
+          ],
+          "caption": "Ein- und ausgeschlossene Dateien vor dem Erstellen des Archivs prüfen."
+        },
+        {
+          "id": "03-preview",
+          "eyebrow": "Bildanzeige",
+          "headline": [
+            "Bilder ansehen,",
+            "ohne sie zu",
+            "entpacken."
+          ],
+          "body": [
+            "Bilder zoomen, drehen oder im Original exportieren."
+          ],
+          "caption": "Bilder vergrößern, drehen oder aus der Bildanzeige im Original exportieren."
+        },
+        {
+          "id": "04-workspace",
+          "eyebrow": "Texteditor",
+          "headline": [
+            "Text direkt",
+            "im Archiv",
+            "bearbeiten."
+          ],
+          "body": [
+            "Text in bearbeitbaren Archiven suchen und ersetzen."
+          ],
+          "caption": "Text suchen und ersetzen, dann Änderungen im bearbeitbaren Archiv speichern."
+        },
+        {
+          "id": "05-dual-pane",
+          "eyebrow": "Zwei Dateibereiche",
+          "headline": [
+            "Dateien",
+            "nebeneinander",
+            "verwalten."
+          ],
+          "body": [
+            "Dateien zwischen Archiven und lokalen Ordnern kopieren."
+          ],
+          "caption": "Archive und lokale Ordner nebeneinander öffnen und Dateien kopieren."
+        },
+        {
+          "id": "06-search",
+          "eyebrow": "Volltextsuche",
+          "headline": [
+            "Offene Archive",
+            "durchsuchen."
+          ],
+          "body": [
+            "Suchen Sie nach Text und sehen Sie markierte Treffer im Zusammenhang."
+          ],
+          "caption": "Text in geöffneten Archiven suchen und passende Zeilen anzeigen."
+        },
+        {
+          "id": "07-extract",
+          "eyebrow": "Gezielt entpacken",
+          "headline": [
+            "Nur gewählte",
+            "Dateien",
+            "entpacken."
+          ],
+          "body": [
+            "Zielordner und Ausgabedateien vorab prüfen."
+          ],
+          "caption": "Zielpfade und den Umgang mit Namenskonflikten vorab prüfen."
+        },
+        {
+          "id": "08-check",
+          "eyebrow": "Integritätsprüfung",
+          "headline": [
+            "Archive auf",
+            "Integrität",
+            "prüfen."
+          ],
+          "body": [
+            "Archive im Hintergrund testen und Ergebnisse ansehen."
+          ],
+          "caption": "Das gesamte Archiv im Hintergrund testen und die Ergebnisse ansehen."
+        }
+      ],
+      "screenshot_captions": {
+        "01-welcome": "ZIP, 7z, RAR, TAR, ISO und viele weitere Formate durchsuchen.",
+        "02-create": "Ein- und ausgeschlossene Dateien vor dem Erstellen des Archivs prüfen.",
+        "03-preview": "Bilder vergrößern, drehen oder aus der Bildanzeige im Original exportieren.",
+        "04-workspace": "Text suchen und ersetzen, dann Änderungen im bearbeitbaren Archiv speichern.",
+        "05-dual-pane": "Archive und lokale Ordner nebeneinander öffnen und Dateien kopieren.",
+        "06-search": "Text in geöffneten Archiven suchen und passende Zeilen anzeigen.",
+        "07-extract": "Zielpfade und den Umgang mit Namenskonflikten vorab prüfen.",
+        "08-check": "Das gesamte Archiv im Hintergrund testen und die Ergebnisse ansehen."
+      }
+    },
+    "es-ES": {
+      "promotions": [
+        {
+          "id": "01-welcome",
+          "eyebrow": "Gestión de archivos comprimidos",
+          "headline": [
+            "Comprime y",
+            "extrae con",
+            "facilidad."
+          ],
+          "body": [
+            "Explora el archivo comprimido y extrae los ficheros que necesites."
+          ],
+          "caption": "Explora archivos ZIP, 7z, RAR, TAR, ISO y muchos más."
+        },
+        {
+          "id": "02-create",
+          "eyebrow": "Creación de archivos",
+          "headline": [
+            "Revisa antes",
+            "de comprimir."
+          ],
+          "body": [
+            "Añade ficheros, elige las opciones de compresión y revisa el contenido previsto."
+          ],
+          "caption": "Comprueba qué archivos se incluyen o se excluyen antes de crear el archivo."
+        },
+        {
+          "id": "03-preview",
+          "eyebrow": "Visor de imágenes",
+          "headline": [
+            "Abre imágenes",
+            "sin extraerlas."
+          ],
+          "body": [
+            "Amplía y gira imágenes o exporta los originales."
+          ],
+          "caption": "Amplía, gira o exporta la imagen original desde el visor integrado."
+        },
+        {
+          "id": "04-workspace",
+          "eyebrow": "Editor de texto",
+          "headline": [
+            "Edita texto",
+            "y guárdalo en",
+            "el archivo."
+          ],
+          "body": [
+            "Busca y sustituye texto en un archivo que se pueda editar."
+          ],
+          "caption": "Busca y sustituye texto y guarda los cambios en un archivo editable."
+        },
+        {
+          "id": "05-dual-pane",
+          "eyebrow": "Vista de dos paneles",
+          "headline": [
+            "Organiza tus",
+            "ficheros en",
+            "dos paneles."
+          ],
+          "body": [
+            "Copia ficheros entre archivos comprimidos y carpetas locales."
+          ],
+          "caption": "Explora archivos comprimidos y carpetas locales, y copia archivos entre ellos."
+        },
+        {
+          "id": "06-search",
+          "eyebrow": "Búsqueda de texto completo",
+          "headline": [
+            "Busca texto",
+            "en varios",
+            "archivos."
+          ],
+          "body": [
+            "Ve las coincidencias resaltadas en su contexto."
+          ],
+          "caption": "Busca texto en los archivos abiertos y consulta las líneas que coinciden."
+        },
+        {
+          "id": "07-extract",
+          "eyebrow": "Extracción selectiva",
+          "headline": [
+            "Extrae solo",
+            "los ficheros",
+            "seleccionados."
+          ],
+          "body": [
+            "Revisa el destino y los ficheros que se van a extraer."
+          ],
+          "caption": "Previsualiza las rutas de destino y cómo se resolverán los nombres duplicados."
+        },
+        {
+          "id": "08-check",
+          "eyebrow": "Comprobación de integridad",
+          "headline": [
+            "Comprueba la",
+            "integridad de",
+            "tus archivos."
+          ],
+          "body": [
+            "Comprueba el archivo en segundo plano y revisa el resultado."
+          ],
+          "caption": "Comprueba todo el archivo en segundo plano y revisa el resultado."
+        }
+      ],
+      "screenshot_captions": {
+        "01-welcome": "Explora archivos ZIP, 7z, RAR, TAR, ISO y muchos más.",
+        "02-create": "Comprueba qué archivos se incluyen o se excluyen antes de crear el archivo.",
+        "03-preview": "Amplía, gira o exporta la imagen original desde el visor integrado.",
+        "04-workspace": "Busca y sustituye texto y guarda los cambios en un archivo editable.",
+        "05-dual-pane": "Explora archivos comprimidos y carpetas locales, y copia archivos entre ellos.",
+        "06-search": "Busca texto en los archivos abiertos y consulta las líneas que coinciden.",
+        "07-extract": "Previsualiza las rutas de destino y cómo se resolverán los nombres duplicados.",
+        "08-check": "Comprueba todo el archivo en segundo plano y revisa el resultado."
+      }
+    },
+    "pt-BR": {
+      "promotions": [
+        {
+          "id": "01-welcome",
+          "eyebrow": "Gerenciador de arquivos compactados",
+          "headline": [
+            "Compacte e",
+            "extraia com",
+            "facilidade."
+          ],
+          "body": [
+            "Veja o conteúdo do arquivo compactado e extraia só o que precisar."
+          ],
+          "caption": "Navegue por arquivos ZIP, 7z, RAR, TAR, ISO e muitos outros."
+        },
+        {
+          "id": "02-create",
+          "eyebrow": "Criação de arquivos",
+          "headline": [
+            "Confira antes",
+            "de compactar."
+          ],
+          "body": [
+            "Adicione arquivos, escolha as opções de compactação e confira o que será incluído."
+          ],
+          "caption": "Veja os arquivos incluídos e excluídos antes de criar o arquivo compactado."
+        },
+        {
+          "id": "03-preview",
+          "eyebrow": "Visualizador de imagens",
+          "headline": [
+            "Veja imagens",
+            "sem extrair."
+          ],
+          "body": [
+            "Amplie, gire ou exporte as imagens originais."
+          ],
+          "caption": "Amplie, gire ou exporte a imagem original pelo visualizador integrado."
+        },
+        {
+          "id": "04-workspace",
+          "eyebrow": "Editor de texto",
+          "headline": [
+            "Edite e salve",
+            "o texto no",
+            "arquivo."
+          ],
+          "body": [
+            "Localize e substitua texto em um arquivo compactado editável."
+          ],
+          "caption": "Localize e substitua texto e salve as alterações em um arquivo editável."
+        },
+        {
+          "id": "05-dual-pane",
+          "eyebrow": "Visualização em dois painéis",
+          "headline": [
+            "Organize seus",
+            "arquivos em",
+            "dois painéis."
+          ],
+          "body": [
+            "Copie arquivos entre pastas locais e arquivos compactados."
+          ],
+          "caption": "Navegue por arquivos compactados e pastas locais e copie arquivos entre eles."
+        },
+        {
+          "id": "06-search",
+          "eyebrow": "Pesquisa de texto completo",
+          "headline": [
+            "Pesquise em",
+            "vários arquivos."
+          ],
+          "body": [
+            "Busque texto nos arquivos abertos e veja as correspondências em destaque."
+          ],
+          "caption": "Encontre texto nos arquivos abertos e veja as linhas correspondentes."
+        },
+        {
+          "id": "07-extract",
+          "eyebrow": "Extração seletiva",
+          "headline": [
+            "Extraia apenas",
+            "os arquivos",
+            "selecionados."
+          ],
+          "body": [
+            "Confira o destino e os arquivos que serão gravados antes de extrair."
+          ],
+          "caption": "Veja os caminhos de saída e a resolução de conflitos de nomes antes de extrair."
+        },
+        {
+          "id": "08-check",
+          "eyebrow": "Verificação de integridade",
+          "headline": [
+            "Verifique a",
+            "integridade dos",
+            "seus arquivos."
+          ],
+          "body": [
+            "Teste o arquivo em segundo plano e confira os resultados."
+          ],
+          "caption": "Teste o arquivo inteiro em segundo plano e confira os resultados."
+        }
+      ],
+      "screenshot_captions": {
+        "01-welcome": "Navegue por arquivos ZIP, 7z, RAR, TAR, ISO e muitos outros.",
+        "02-create": "Veja os arquivos incluídos e excluídos antes de criar o arquivo compactado.",
+        "03-preview": "Amplie, gire ou exporte a imagem original pelo visualizador integrado.",
+        "04-workspace": "Localize e substitua texto e salve as alterações em um arquivo editável.",
+        "05-dual-pane": "Navegue por arquivos compactados e pastas locais e copie arquivos entre eles.",
+        "06-search": "Encontre texto nos arquivos abertos e veja as linhas correspondentes.",
+        "07-extract": "Veja os caminhos de saída e a resolução de conflitos de nomes antes de extrair.",
+        "08-check": "Teste o arquivo inteiro em segundo plano e confira os resultados."
+      }
+    },
+    "ru-RU": {
+      "promotions": [
+        {
+          "id": "01-welcome",
+          "eyebrow": "Менеджер архивов",
+          "headline": [
+            "Упаковывать и",
+            "распаковывать",
+            "стало проще."
+          ],
+          "body": [
+            "Откройте архив, чтобы просмотреть содержимое и извлечь нужные файлы."
+          ],
+          "caption": "Открывайте ZIP, 7z, RAR, TAR, ISO и другие форматы."
+        },
+        {
+          "id": "02-create",
+          "eyebrow": "Создание архивов",
+          "headline": [
+            "Просмотр",
+            "перед",
+            "упаковкой."
+          ],
+          "body": [
+            "Добавьте файлы, настройте сжатие и проверьте содержимое."
+          ],
+          "caption": "Проверьте, какие файлы попадут в архив, а какие будут исключены."
+        },
+        {
+          "id": "03-preview",
+          "eyebrow": "Просмотр изображений",
+          "headline": [
+            "Открывайте",
+            "изображения",
+            "без распаковки."
+          ],
+          "body": [
+            "Масштабируйте, поворачивайте и экспортируйте снимки."
+          ],
+          "caption": "Масштабируйте, поворачивайте и экспортируйте оригиналы изображений."
+        },
+        {
+          "id": "04-workspace",
+          "eyebrow": "Текстовый редактор",
+          "headline": [
+            "Редактируйте",
+            "текст прямо",
+            "в архиве."
+          ],
+          "body": [
+            "Найдите и замените текст в архиве с поддержкой записи."
+          ],
+          "caption": "Ищите и заменяйте текст, затем сохраняйте изменения в редактируемом архиве."
+        },
+        {
+          "id": "05-dual-pane",
+          "eyebrow": "Две панели",
+          "headline": [
+            "Управляйте",
+            "файлами в двух",
+            "панелях."
+          ],
+          "body": [
+            "Откройте архив рядом с локальной папкой и копируйте выбранные файлы."
+          ],
+          "caption": "Открывайте архивы и локальные папки рядом и копируйте файлы между ними."
+        },
+        {
+          "id": "06-search",
+          "eyebrow": "Полнотекстовый поиск",
+          "headline": [
+            "Ищите текст",
+            "в открытых",
+            "архивах."
+          ],
+          "body": [
+            "Найдите текст и просмотрите выделенные совпадения."
+          ],
+          "caption": "Ищите в открытых архивах и просматривайте строки с совпадениями."
+        },
+        {
+          "id": "07-extract",
+          "eyebrow": "Выборочное извлечение",
+          "headline": [
+            "Извлекайте",
+            "только нужные",
+            "файлы."
+          ],
+          "body": [
+            "Проверьте папку назначения и файлы для извлечения."
+          ],
+          "caption": "Заранее просмотрите пути и правила обработки совпадающих имён."
+        },
+        {
+          "id": "08-check",
+          "eyebrow": "Проверка целостности",
+          "headline": [
+            "Проверяйте",
+            "целостность",
+            "архивов."
+          ],
+          "body": [
+            "Проверяйте весь архив в фоновом режиме и смотрите список проверенных файлов."
+          ],
+          "caption": "Проверяйте весь архив в фоновом режиме и просматривайте результаты."
+        }
+      ],
+      "screenshot_captions": {
+        "01-welcome": "Открывайте ZIP, 7z, RAR, TAR, ISO и другие форматы.",
+        "02-create": "Проверьте, какие файлы попадут в архив, а какие будут исключены.",
+        "03-preview": "Масштабируйте, поворачивайте и экспортируйте оригиналы изображений.",
+        "04-workspace": "Ищите и заменяйте текст, затем сохраняйте изменения в редактируемом архиве.",
+        "05-dual-pane": "Открывайте архивы и локальные папки рядом и копируйте файлы между ними.",
+        "06-search": "Ищите в открытых архивах и просматривайте строки с совпадениями.",
+        "07-extract": "Заранее просмотрите пути и правила обработки совпадающих имён.",
+        "08-check": "Проверяйте весь архив в фоновом режиме и просматривайте результаты."
+      }
+    }
+  }
+}

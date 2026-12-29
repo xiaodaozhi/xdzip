@@ -2,11 +2,11 @@
 
 English | [简体中文](../zh-CN/engineering/platform-marketing.md)
 
-This workflow produces reusable screenshots, backgrounds and promotional images for a website or other presentation. It does not publish anything or assert that the images meet a particular store's submission requirements. The two platforms use the same visual composition as the [Windows materials](../market/windows/README.md), with separate [macOS copy](../../specs/marketing/macos-store.json) and [Linux copy](../../specs/marketing/linux-store.json). Each covers the ten languages in [the product language inventory](../../resources/ui-languages.json) and four scenes: welcome, create, preview and workspace.
+This workflow exports screenshots, backgrounds and promotional images for all eight scenes in the ten [product languages](../../resources/ui-languages.json). It uses the [approved artwork copy](../../specs/marketing/eight-scene-artwork.json) with the [macOS listing and fonts](../../specs/marketing/macos-store.json) or the [Linux listing and fonts](../../specs/marketing/linux-store.json). Export and store submission are separate operations.
 
 For Windows- or Ubuntu-styled artwork using the same Mac originals, see [cross-platform marketing screenshots](cross-platform-marketing.md).
 
-## Image viewer and text editor campaign
+## Archived image viewer and text editor campaign
 
 The [candidate copy](../../specs/marketing/entry-tools-campaign.json) covers all ten product languages. The four scenes show the start page, a password-protected ZIP, the built-in image viewer and the built-in text editor. Keep both archive tabs visible behind the editor, with a find result, replacement text and Save available. Use a writable sample archive. The accompanying listing copy describes saving in eligible archives and temporary copies opened by associated apps.
 
@@ -51,20 +51,26 @@ Capture on the target OS using the actual xdzip build. By default the recorder r
 | Scene | Prepare in the application |
 | --- | --- |
 | `01-welcome` | Show the start page before opening an archive. |
-| `02-create` | Open archive creation for selected files and show ZIP settings. |
-| `03-preview` | Show an image preview beside the file list and properties. |
-| `04-workspace` | Open two archives in tabs and show the selected files in grid view. |
+| `02-create` | Add two demonstration files, choose ZIP and set a demonstration destination. Scroll to the top so the title, files and destination are visible. |
+| `03-preview` | Capture the archive browser with two tabs, then its image viewer with the photo enlarged. |
+| `04-workspace` | Capture the archive browser with two tabs, then the text editor with Find and Replace open and an unsaved edit. |
+| `05-dual-pane` | Show a demo archive on the left and a local demo folder on the right. |
+| `06-search` | Search text across opened archives. Show highlighted matches and line and column positions. |
+| `07-extract` | Capture the browser with the files selected, then the extraction preview showing the destination and the selection. |
+| `08-check` | Capture the browser on the demo archive, then the completed integrity check with the result and counts visible. |
 
 Calculate the executable's SHA-256 (`shasum -a 256 /path/to/xdzip` on macOS, `sha256sum /path/to/xdzip` on Linux). Then use the matching platform and executable path, replacing the placeholders:
 
 ```sh
-python3 scripts/capture-platform-store-assets.py --platform macos --executable /path/to/xdzip --expected-sha256 LOWERCASE_SHA256 --interactive --output build/macos-captures
-python3 scripts/capture-platform-store-assets.py --platform linux --executable /path/to/xdzip --expected-sha256 LOWERCASE_SHA256 --interactive --output build/linux-captures
+python3 scripts/capture-platform-store-assets.py --platform macos --executable /path/to/xdzip --expected-sha256 LOWERCASE_SHA256 --capture-scale 2 --interactive --output build/macos-captures
+python3 scripts/capture-platform-store-assets.py --platform linux --executable /path/to/xdzip --expected-sha256 LOWERCASE_SHA256 --capture-scale 1.5 --interactive --output build/linux-captures
 ```
 
 On macOS select the executable inside the `.app/Contents/MacOS/` bundle. The recorder reads its `--version-json` identity, checks the digest before and after capture, and records the operating system, architecture, scene, language, PNG dimensions and digest. `--source-revision` optionally records a full commit matching the executable's abbreviated revision. The identity belongs to the chosen executable: it does not prove which window was captured. The operator must verify the screenshot subject and scene.
 
-Alternatively, arrange already captured native PNGs under one directory per selected language, such as `ja-JP/` and `fr-FR/`, using `01-welcome.png`, `02-create.png`, `03-preview.png` and `04-workspace.png`, then replace `--interactive` with `--from-directory /path/to/images`. Run the recorder on the corresponding OS with the actual build. The receipt records these as operator-supplied; it cannot establish when, where or from which executable the files were created.
+Use the measured native scale for each capture run. Record eight subject windows and four background windows per language. For each two-window scene, capture the browser first and then capture the foreground window separately. Include the complete native titlebar of each window. One recording therefore yields twelve original PNGs per language.
+
+To import native PNGs, place the subject at `<language>/<scene>.png` and the corresponding background at `<language>/<scene>-back.png`. Replace `--interactive` with `--from-directory /path/to/images` and run on the corresponding OS with the actual executable. The receipt records the files as operator-supplied. Use `--legacy-four-scenes` to record or import the historical four-scene set.
 
 To synchronize a completed export, see [publishing snapshots and backup](marketing-archive.md).
 
@@ -77,8 +83,10 @@ node scripts/build-linux-store-assets.cjs --captures build/linux-captures --outp
 
 If `02-create` contains only the client area, append `--create-client-only` to the export command. It adds a synthetic target-platform titlebar at 150% and records the transformation while preserving the source PNG. Interactive window captures include the titlebar by default. For imported PNGs, pass `--create-window` when the creation image already includes the titlebar, or `--create-client-only` when it does not; the exporter refuses to guess an undeclared input scope.
 
-The exporter validates the platform, complete four-scene set for each captured language, screenshot digests and dimensions, and refuses to overwrite an existing output. Per language, `screenshots/` contains the presentation images, `backgrounds/` contains clean artwork and localized copy, and `promotional/` contains composites for captured languages. Other artwork and copy go in `feature-illustrations/`, `branding/` and `text/`. `capture-source/` preserves the original receipt and PNGs for re-export. `manifest.json` records the output roles and source identity, and `SHA256SUMS.txt` covers all exported files including the manifest.
+The exporter verifies each captured language's complete scene and layer inventory, PNG dimensions and hashes. An eight-scene input produces eight presentation screenshots and eight promotional images per captured language. Two-window scenes retain their relative sizes, use separate rounded borders and shadows, and keep the foreground clear of the background window's right and bottom edges. The original receipt and source PNGs remain under `capture-source/`.
+
+Each language uses `screenshots/`, `backgrounds/`, `promotional/`, `feature-illustrations/`, `branding/` and `text/`. The manifest records the source and placement of each window. `SHA256SUMS.txt` covers the whole export, including the manifest. Output directories are exclusive. Four-scene receipts automatically select the historic exporter profile. Use `--legacy-four-scenes` with a background-only command to reproduce its earlier inventory.
 
 For each promotion, retain the screenshot's window alpha where available. For opaque screenshots use the radius of the relevant platform and window type. Resize the window to fit, derive its shadow from that final alpha, and place the prepared window and shadow as one layer on the background. Check all four corners on the finished artwork along with the straight edges and shadow fade. Do not enlarge screenshots or commit captures and exports.
 
-Run `python3 scripts/test-platform-store-captures.py` and `node scripts/test-platform-store-assets.cjs` for the focused capture and rendering checks. The rendering test uses synthetic fixtures, not actual application screenshots.
+Run `python3 scripts/test-platform-store-captures.py` and `node scripts/test-platform-store-assets.cjs` for focused capture and rendering checks. Render tests use synthetic fixtures. Review the actual captures and localized window geometry on the intended desktop before using them publicly.

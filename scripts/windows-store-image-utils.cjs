@@ -131,4 +131,4 @@ async function assertOverlay(output,layer,left,top,background) {
   }
 }
 
-module.exports = {hash,makeCutout,placement,promotionalLayer,composite,assertOverlay};
+module.exports = {hash,makeCutout,placement,screenshotLayer,promotionalLayer,composite,assertOverlay};

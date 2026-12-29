@@ -7,6 +7,8 @@ const {candidateCopy} = require('./build-entry-tools-campaign.cjs');
 const campaign = require('../specs/marketing/entry-tools-campaign.json');
 const languages = require('../resources/ui-languages.json').languages.map(item => item.id).sort();
 const scenes = ['01-welcome', '02-create', '03-preview', '04-workspace'];
+const {publication_scenes: eightScenes} = require('../specs/marketing/windows-store.json');
+const {locales: eightCopy, paired_scenes: paired} = require('../specs/marketing/eight-scene-artwork.json');
 const simplifiedChineseTemplateLocales = ['zh-TW', 'ja-JP', 'ko-KR'];
 assert.deepEqual(Object.keys(campaign.locales).sort(), languages);
 assert.ok(campaign.snap_listing.summary.length <= 79);
@@ -63,6 +65,25 @@ for (const platform of ['windows', 'macos', 'linux']) {
         assert.equal(renderedBody.length, template.body.length, `${context} rendered body lines`);
       }
     }
+  }
+}
+assert.deepEqual(Object.keys(eightCopy).sort(), languages);
+assert.deepEqual(Object.keys(paired), ['03-preview','04-workspace','07-extract','08-check']);
+for (const [language, copy] of Object.entries(eightCopy)) {
+  assert.deepEqual(copy.promotions.map(item => item.id), eightScenes);
+  assert.deepEqual(Object.keys(copy.screenshot_captions), eightScenes);
+  if (['zh-CN', 'zh-TW'].includes(language)) assert.doesNotMatch(JSON.stringify(copy), /(?<!打)包[內内]/u);
+  for (const [index, item] of copy.promotions.entries()) {
+    assert.ok(item.eyebrow && item.headline.length && item.headline.length <= 3 && item.body.length);
+    assert.ok(item.caption && item.caption.length <= 200);
+    assert.equal(item.caption, copy.screenshot_captions[item.id]);
+    const font_family = require('../specs/marketing/windows-store.json').locales[language].font_family;
+    const svg = artwork.screenshotPromo({...copy, font_family, uniform_headline: true}, index, 1920, 1080);
+    const sizes = [...svg.matchAll(/<text x="74" y="\d+" font-family="[^"]+" font-size="([\d.]+)"/g)].map(([, size]) => size);
+    assert.equal(sizes.length, item.headline.length);
+    assert.equal(new Set(sizes).size, 1);
+    assert.ok(Number(sizes[0]) >= 40, `${language} ${item.id} headline is too small`);
+    assert.doesNotMatch(svg, /<text x="78" y="(?:7[6-9]\d|[89]\d\d)"/, `${language} ${item.id} body reaches the logo`);
   }
 }
 console.log('Ten-language copy, scenes and locale-specific font selection passed.');

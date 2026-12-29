@@ -8,11 +8,14 @@ const languages = require('../resources/ui-languages.json').languages.map(item =
 const sha = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
 const escape = value => String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 
-async function frameClient(bytes, platform, language) {
+const operationTitle = {'02-create': 'ui.fe189b616c1d', '07-extract': 'ui.ff6f3ae7c4fb', '08-check': 'ui.06840dd516fe'};
+
+async function frameClient(bytes, platform, language, scene = '02-create') {
   if (!['windows', 'macos', 'linux'].includes(platform) || !languages.includes(language)) throw Error('Unsupported platform or language');
   const info = await sharp(bytes, {limitInputPixels: 40_000_000}).metadata();
   if (info.format !== 'png' || !info.width || !info.height || info.width < 240 || info.width > 5000 || info.height > 5000) throw Error('Expected a bounded client-only PNG');
-  const title = require(`../resources/i18n/${language}.json`).messages['ui.fe189b616c1d'];
+  if (!Object.hasOwn(operationTitle, scene)) throw Error('Unsupported operation window');
+  const title = require(`../resources/i18n/${language}.json`).messages[operationTitle[scene]];
   const font = require(`../specs/marketing/${platform}-store.json`).locales[language].font_family;
   const width = info.width, height = 48; // 32 logical points at 150%.
   const center = width / 2;

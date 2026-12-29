@@ -8,7 +8,13 @@
 
 合成入口接受[干净构建的完整 macOS 采集回执](platform-marketing.md)，其中应有完整的源码提交号。使用默认浅色外观、字号和经测量的 200% Retina 原图。主窗口应为 1024 × 622 逻辑像素，创建窗口应为 491 × 736，另带 32 逻辑像素高的 macOS 标题栏。保留完整窗口的 PNG 原图和采集回执。[Windows 原生商店采集流程](../market/windows/capture.md)仍按自己的候选版本与证据要求执行。
 
-起始页使用一个标签，创建窗口使用 ZIP 和受控的演示路径，预览和工作区使用两个归档标签。采集时检查实际产品、语言、窗口范围、场景及画面。逐语言测量起始页的两个快捷键和创建窗口的保存路径，矩形仅覆盖原文字及替换所需留白。按完整 PNG 左上角为原点，在 `build/` 下记录 JSON 区域图，使用原图物理像素 `[x, y, 宽, 高]`。JSON 包含 `schema_version: 1`、`capture-session.json` 的 `source_receipt_sha256` 和以十个语言 ID 为键的 `regions` 对象。每种语言的 `shortcuts` 按打开、创建顺序各列一个矩形，`path` 为保存路径矩形。合成器检查区域边界、背景颜色和留白，发布前还应核对原文及替换后的画面。
+采集[八个场景及各自的窗口](platform-marketing.md#截取真实应用窗口)。起始页和双栏使用一个标签，全文搜索及各前方窗口背后的主窗使用两个标签，创建窗口使用受控的演示路径。运行 Mac 采集命令时传入 `--capture-scale 2 --source-revision 完整提交号`。
+
+在 `build/` 下记录 JSON 区域图，包含 `schema_version: 1`、`capture-session.json` 的 `source_receipt_sha256` 和以十个语言 ID 为键的 `regions` 对象。每种语言的 `shortcuts` 按打开、创建顺序各列一个矩形，`path` 为创建窗口的保存路径矩形。以完整 PNG 左上角为原点，使用原图物理像素 `[x, y, 宽, 高]`，覆盖原文字及替换所需的留白。合成器会核对边界、背景和留白。
+
+八场景回执还需在每种语言的区域图中加入 `viewers`，分别以 `03-preview` 和 `04-workspace` 为键。各项包括前方窗口 PNG 的 `source_sha256` 和 `audit`。后者沿用[查看器标题栏刷新流程](platform-marketing.md#归档的图片查看器和文本编辑器宣传素材)的 Qt 量测结构，使用对应前窗的尺寸与 `dpr: 2`，列出标题栏、字标和文件名所在的一行及可见应用按钮。合成器核对摘要和尺寸，再重排应用控件并加目标平台窗口按钮。
+
+如需转换第 05 至 08 张的演示路径，在对应语言的 `demo_paths` 中登记路径文字区域。键取场景 ID 或其 `-back` 窗口，值为数组，每项包含 `box` 矩形和可选的相对 `suffix`，例如 `Field notes.zip`。矩形覆盖整条原路径和留白，替换文字使用目标平台的演示目录和路径分隔符。
 
 ## 标题区域参数
 
@@ -21,7 +27,7 @@
 | macOS 主窗口 | 标题高 48；品牌左坐标约 78.057，首个标签约 180.589。原生三按钮在左侧，中心由 `MacTitlebar.mm` 对齐到标题高度中线。 | 重建完整标题区并按原生测量放置按钮，不能仅把红黄绿覆盖在 Windows 品牌上。 |
 | 创建等操作窗口 | `OperationWindow.qml` 使用原生窗口装饰，当前请求标题栏与关闭按钮，未默认请求最小化或最大化。 | 独立处理操作窗口，区分窗口边框和客户区，不给不具备的操作伪造可用按钮。 |
 
-导出器按共享视觉参数分别重排品牌、标签及设置按钮，支持保留默认标签宽度的布局。Windows 与 Ubuntu 主窗口按钮使用仓库已有的应用图标与尺寸。创建窗口移除 macOS 窗框，并添加目标平台的本地化标题和关闭按钮。参数见 [cross-platform-frames.json](../../../specs/marketing/cross-platform-frames.json)。Ubuntu 操作窗框以浅色 Yaru 为参考，实际外观随窗口管理器主题变化。 [Yaru 主题](https://github.com/ubuntu/yaru)及 [GTK X11 窗口装饰说明](https://gnome.pages.gitlab.gnome.org/gtk/gtk3/class.Window.html)。
+导出器按共享视觉参数分别重排品牌、标签及设置按钮，使用仓库已有的应用图标和尺寸绘制 Windows 与 Ubuntu 主窗按钮。创建、解压预览和完整性检查窗口使用带本地化标题的目标平台窗框。参数见 [cross-platform-frames.json](../../../specs/marketing/cross-platform-frames.json)。Ubuntu 操作窗框以浅色 Yaru 为参考，实际外观随窗口管理器主题变化。 [Yaru 主题](https://github.com/ubuntu/yaru)及 [GTK X11 窗口装饰说明](https://gnome.pages.gitlab.gnome.org/gtk/gtk3/class.Window.html)。
 
 macOS 按钮坐标、尺寸及配色由 AppKit 和系统外观决定。可在 Mac 上编译并运行仓库的独立测量探针，测量无需读取桌面内容。
 
@@ -42,10 +48,10 @@ node scripts/build-windows-store-assets.cjs --composite-from-macos build/macos-c
 node scripts/build-linux-store-assets.cjs --composite-from-macos build/macos-captures --composition-layout build/regions.json --output build/linux-marketing
 ```
 
-清单以 `cross-platform-composites` 标记导出，按摘要、语言和场景追溯每张原图，并记录区域图、模板及来源回执的摘要。导出时替换窗框、起始页快捷键和演示路径。主窗口成品为 1536 × 933，含目标标题栏的创建窗口为 737 × 1152。融合宣传图使用共用的 1920 × 1080 版式。Mac 原图和回执随采集留存。
+八场景回执的每种语言导出八张截图和八张 1920 × 1080 宣传图。清单用 `cross-platform-composites` 标记成品，记录每个窗口的来源及区域图和模板摘要。合成时替换窗口装饰、起始页快捷键和创建窗口的保存路径。Mac 原图和回执随采集留存。使用对应的旧回执及区域图可以重新导出历史四场景。
 
 宣传图保留对应平台和窗口类型的实际截图轮廓。渲染器按摆放尺寸的轮廓生成阴影，再把处理好的截图图层放在干净底图上。
 
-如果预览或工作区被面包屑悬停提示遮挡，可选用同一产品版本和构建号的另一份已核对 Mac 原图。在区域图中添加 `alternate_capture`，记录备选回执的 `source_receipt_sha256` 和 `scenes` 列表，条目格式为 `{ "language": "en-US", "scene": "04-workspace" }`。两条命令均追加 `--alternate-macos DIR`。每张成品保留所用来源回执与提交的标识。起始页和创建窗口使用主采集。
+如果预览或工作区被面包屑悬停提示遮挡，可选用同一产品版本和构建号的另一份已核对 Mac 原图。在区域图中添加 `alternate_capture`，记录备选回执的 `source_receipt_sha256` 和 `scenes` 列表，条目格式为 `{ "language": "en-US", "scene": "04-workspace" }`。两条命令均追加 `--alternate-macos DIR`。八场景的前后窗来自同一份备选回执，并使用该前窗的量测。每个窗口保留来源摘要和提交标识。
 
-逐一检查四场景、十语言、登记区域之外的画面及输出摘要。窗框应对照视觉规格及对应平台已有原生参考图，注明参考不足的部分。用 `node scripts/test-platform-store-assets.cjs` 运行合成夹具回归。图片通过核对后，按[最新版同步](marketing-archive.md)原位更新 Drive 的现有平台目录，最后发布清单。实际交付证据记录在 [issue #409](https://github.com/xiaodaozhi/xdzip/issues/409)。
+逐一检查八场景、十语言、登记区域之外的画面及输出摘要。对照各平台原生参考图核对窗框。用 `node scripts/test-platform-store-assets.cjs` 运行合成夹具回归。图片通过核对后按[素材归档](marketing-archive.md)更新归档。原流程的验收证据见 [issue #409](https://github.com/xiaodaozhi/xdzip/issues/409)。

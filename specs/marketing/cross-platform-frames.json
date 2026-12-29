@@ -7,7 +7,7 @@
     "operation_path_field": "/private/tmp/xdzip-demo",
     "opaque_main_radius": 16,
     "opaque_operation_radius": 16,
-    "main_tab_counts": {"01-welcome": 1, "03-preview": 2, "04-workspace": 2}
+    "main_tab_counts": {"01-welcome": 1, "03-preview": 2, "04-workspace": 2, "05-dual-pane": 1, "06-search": 2, "07-extract": 2, "08-check": 2}
   },
   "targets": {
     "windows": {

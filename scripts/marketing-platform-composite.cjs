@@ -4,10 +4,13 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const sharp = require('./windows-store-sharp.cjs');
 const {frameClient} = require('./marketing-window-frame.cjs');
+const {composeViewerHeader} = require('./marketing-viewer-frame.cjs');
 const layout = require('../specs/visual/layout-scale.json');
 const reference = require('../specs/visual/qt-main-reference.json');
 const scale = require('../specs/capture/marketing-screenshot-scale.json').physical_pixels_per_qt_logical_pixel;
 const frames = require('../specs/marketing/cross-platform-frames.json');
+const {paired_scenes: paired} = require('../specs/marketing/eight-scene-artwork.json');
+const {scenes: legacyScenes, publication_scenes: currentScenes} = require('../specs/marketing/windows-store.json');
 const configFile = require.resolve('../specs/marketing/cross-platform-frames.json');
 const hash = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
 const xml = value => String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;');
@@ -25,9 +28,12 @@ function readComposition(file, captures, languages, alternate = null) {
   const bytes = fs.readFileSync(file);
   const data = JSON.parse(bytes);
   const sourceDigest = hash(captures.manifest);
+  const scenes = captures.scenes ?? legacyScenes;
+  const eightScenes = scenes.length === currentScenes.length;
+  const windowsPerLanguage = scenes.length + (eightScenes ? Object.keys(paired).length : 0);
   if (data.schema_version !== frames.schema_version || data.source_receipt_sha256 !== sourceDigest ||
       !isCleanMacCapture(captures) ||
-      captures.session.images.length !== languages.length * 4 || !data.regions ||
+      captures.session.images.length !== languages.length * windowsPerLanguage || !data.regions ||
       Object.keys(data.regions).sort().join() !== [...languages].sort().join())
     throw Error('Composition requires a measured region map for this complete, clean 200% macOS capture');
   for (const regions of Object.values(data.regions)) {
@@ -41,17 +47,29 @@ function readComposition(file, captures, languages, alternate = null) {
   if (alternate) {
     if (!isCleanMacCapture(alternate) || alternate.session.identity.version !== captures.session.identity.version ||
         alternate.session.identity.build !== captures.session.identity.build ||
+        (eightScenes && alternate.scenes?.length !== currentScenes.length) ||
         replacement.source_receipt_sha256 !== alternateDigest || !Array.isArray(replacement.scenes) || !replacement.scenes.length)
       throw Error('Alternate scenes require a clean macOS receipt for the same product version and build');
     for (const item of replacement.scenes) {
       const key = `${item.language}/${item.scene}`;
       if (!languages.includes(item.language) || !['03-preview', '04-workspace'].includes(item.scene) ||
-          alternateScenes.has(key) || !alternate.byScene.has(key))
+          alternateScenes.has(key) || !alternate.byScene.has(key) || (eightScenes && !alternate.byScene.has(key + '-back')))
         throw Error('Invalid or duplicate alternate archive scene');
       alternateScenes.add(key);
     }
   }
-  return {regions: data.regions, digest: hash(bytes), templateDigest: hash(fs.readFileSync(configFile)),
+  if (eightScenes) for (const language of languages) {
+    for (const [scene, role] of Object.entries(paired)) {
+      if (role !== 'viewer') continue;
+      const key = `${language}/${scene}`;
+      const selected = alternateScenes.has(key) ? alternate : captures;
+      const measured = data.regions[language].viewers?.[scene];
+      if (!measured || measured.source_sha256 !== selected.byScene.get(key)?.entry.sha256 ||
+          measured.audit?.dpr !== sourceScale || !Array.isArray(measured.audit.nodes))
+        throw Error(`Missing matching viewer measurement: ${key}`);
+    }
+  }
+  return {regions: data.regions, eightScenes, digest: hash(bytes), templateDigest: hash(fs.readFileSync(configFile)),
     sourceDigest, alternateDigest, alternateScenes};
 }
 
@@ -170,9 +188,9 @@ async function mainTitle(raw, platform, scene) {
   return sharp(face).composite([...clientItems, ...icons.map(({input, left, top}) => ({input, left, top}))]).png().toBuffer();
 }
 
-async function targetFrame(bytes, radius, outline) {
+async function targetFrame(bytes, radius, outline, renderScale = 1) {
   const {width, height} = await sharp(bytes).metadata();
-  const r = radius * scale;
+  const r = Math.min(Math.round(radius * scale * renderScale), width / 2, height / 2);
   const mask = svg(width, height, `<rect width="${width}" height="${height}" rx="${r}" fill="white"/>`);
   const line = svg(width, height, `<rect x=".5" y=".5" width="${width - 1}" height="${height - 1}" rx="${r - .5}" fill="none" stroke="${outline}"/>`);
   return sharp(bytes).ensureAlpha().composite([{input: mask, blend: 'dest-in'}, {input: line}])
@@ -186,25 +204,31 @@ async function compose(input, composition, platform, language, scene) {
   const raw = await sharp(bytes, {limitInputPixels: 40_000_000}).ensureAlpha()
     .raw().toBuffer({resolveWithObject: true});
   const decoded = await sharp(bytes).metadata();
-  const operation = scene === '02-create';
-  const operationHeight = layout.operation.components.createClientHeight;
+  const primary = entry.layer !== 'background';
+  const role = composition.eightScenes && primary ? paired[scene] : null;
+  const operation = scene === '02-create' || role === 'operation';
+  const viewer = role === 'viewer';
+  const operationHeight = scene === '02-create' ? layout.operation.components.createClientHeight
+    : entry.height / sourceScale - frames.source.operation_titlebar_height;
   const header = atSource(frames.source.operation_titlebar_height);
-  const logical = operation ? [layout.operation.logical_widths.create,
-    operationHeight + frames.source.operation_titlebar_height] : layout.main.logical_window;
-  if (decoded.format !== 'png' || raw.info.width !== entry.width || raw.info.height !== entry.height ||
-      entry.width !== atSource(logical[0]) || entry.height !== atSource(logical[1]))
-    throw Error(`Unexpected source geometry: ${language}/${scene}`);
-  if (scene === '03-preview' || scene === '04-workspace') rejectBreadcrumbTooltip(raw);
-  fillMacCorners(raw, [255, 255, 255, 255]);
   const safe = composition.regions[language];
+  const audit = viewer ? safe.viewers[scene].audit : null;
+  const logical = operation ? [layout.operation.logical_widths[scene === '02-create' ? 'create' : scene === '07-extract' ? 'extract' : 'archive-test'],
+    operationHeight + frames.source.operation_titlebar_height] : viewer ? [audit.width, audit.height] : layout.main.logical_window;
+  if (decoded.format !== 'png' || raw.info.width !== entry.width || raw.info.height !== entry.height ||
+      entry.width !== atSource(logical[0]) || entry.height !== atSource(logical[1]) ||
+      (operation && operationHeight < 100))
+    throw Error(`Unexpected source geometry: ${language}/${scene}`);
+  if (!viewer && !operation && (scene === '03-preview' || scene === '04-workspace')) rejectBreadcrumbTooltip(raw);
+  fillMacCorners(raw, [255, 255, 255, 255]);
   const layers = [];
-  if (operation) {
+  if (scene === '02-create') {
     const baseline = Math.round(safe.path[3] / 2 + 9);
     layers.push(patchText(raw, safe.path, target.operation_demo_path, {
       zone: [145, 905, 805, 1000], background: [255, 255, 255, 255],
       color: '#141827', opacity: 1, inset: 8, baseline, font: 'Noto Sans, Arial, sans-serif', fontSize: atSource(13),
     }));
-  } else {
+  } else if (!operation && !viewer) {
     layers.push({input: await mainTitle(raw, platform, scene), left: 0, top: 0});
     if (scene === '01-welcome') {
       for (const [index, box] of safe.shortcuts.entries()) {
@@ -217,23 +241,50 @@ async function compose(input, composition, platform, language, scene) {
       }
     }
   }
+  const demoRegions = [];
+  if (composition.eightScenes && currentScenes.slice(legacyScenes.length).includes(scene)) {
+    const key = primary ? scene : scene + '-back';
+    const replacements = safe.demo_paths?.[key] ?? [];
+    if (!Array.isArray(replacements)) throw Error(`Invalid demo path measurements: ${key}`);
+    const slash = platform === 'windows' ? '\\' : '/';
+    for (const {box, suffix = ''} of replacements) {
+      if (!Array.isArray(box) || box.length !== 4 || !box.every(Number.isInteger) ||
+          box[0] < 0 || box[1] < 0 || box[0] >= raw.info.width || box[1] >= raw.info.height ||
+          typeof suffix !== 'string' || suffix.length > 128 ||
+          (suffix && suffix.split('/').some(part => !/^[\p{L}\p{N} ._-]+$/u.test(part) || /^\.+$/.test(part))))
+        throw Error(`Invalid demo path measurement: ${key}`);
+      const label = target.operation_demo_path + (suffix ? slash + suffix.replaceAll('/', slash) : '');
+      demoRegions.push({box, target: label});
+      layers.push(patchText(raw, box, label, {
+        zone: [0, operation ? header : atSource(layout.main.titlebar.height), raw.info.width, raw.info.height],
+        background: pixel(raw, box[0], box[1]), color: '#141827', opacity: 1, inset: 4,
+        baseline: Math.round(box[3] / 2 + 9), font: 'Noto Sans, Arial, sans-serif', fontSize: atSource(13),
+      }));
+    }
+  }
   const patched = await rawImage(raw).composite(layers).png().toBuffer();
   const width = Math.round(logical[0] * scale);
   const clientHeight = Math.round((operation ? operationHeight : logical[1]) * scale);
   let image = sharp(patched);
   if (operation) image = image.extract({left: 0, top: header, width: entry.width, height: entry.height - header});
   const client = await image.resize(width, clientHeight, {fit: 'fill', kernel: 'lanczos3'}).png().toBuffer();
-  const framed = operation ? await frameClient(client, platform, language) : {png: client, height: clientHeight};
+  let framed = operation ? await frameClient(client, platform, language, scene) : {png: client, height: clientHeight};
+  if (viewer) {
+    const viewerHeader = await composeViewerHeader(patched, audit, platform);
+    framed = {png: await sharp(client).composite([{input: viewerHeader.png, top: 0, left: 0}]).png().toBuffer(), height: clientHeight};
+  }
   const mainRadius = platform === 'linux' ? layout.main.linux_frame.cornerRadius : target.main_radius;
-  const png = await targetFrame(framed.png, operation ? target.operation_radius : mainRadius,
-    operation ? target.operation_outline : target.main_outline);
+  const png = composition.eightScenes ? framed.png : await targetFrame(framed.png,
+    operation ? target.operation_radius : mainRadius, operation ? target.operation_outline : target.main_outline);
   return {png, width, height: framed.height, method: 'cross-platform-composite', source_platform: 'macos',
     target_platform: platform, source_scale: sourceScale, output_scale: scale,
     source_width: entry.width, source_height: entry.height, source_sha256: entry.sha256, sha256: hash(png),
+    ...(demoRegions.length ? {demo_path_regions: demoRegions} : {}),
     titlebar: operation ? 'synthetic-native-decoration' : 'application-caption-controls',
-    ...(operation ? {demo_path: target.operation_demo_path, path_region: safe.path, header_pixels: framed.header_pixels}
+    ...(operation ? {header_pixels: framed.header_pixels,
+      ...(scene === '02-create' ? {demo_path: target.operation_demo_path, path_region: safe.path} : {})}
       : scene === '01-welcome' ? {shortcuts: ['Ctrl+O', 'Ctrl+N'], shortcut_regions: safe.shortcuts} : {}),
   };
 }
 
-module.exports = {readComposition, compose};
+module.exports = {readComposition, compose, targetFrame};

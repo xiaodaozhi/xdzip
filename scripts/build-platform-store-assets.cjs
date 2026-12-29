@@ -7,6 +7,7 @@ const images = require('./windows-store-image-utils.cjs');
 const artwork = require('./build-windows-store-assets.cjs');
 const {frameClient} = require('./marketing-window-frame.cjs');
 const crossPlatform = require('./marketing-platform-composite.cjs');
+const scenePlacement = require('./marketing-scene-placement.cjs');
 const frames = require('../specs/marketing/cross-platform-frames.json');
 const {main: mainLayout} = require('../specs/visual/layout-scale.json');
 
@@ -14,7 +15,8 @@ const ROOT = path.resolve(__dirname, '..');
 const hash = data => crypto.createHash('sha256').update(data).digest('hex');
 const readJson = file => JSON.parse(fs.readFileSync(file, 'utf8'));
 const languageNames = readJson(path.join(ROOT, 'resources/ui-languages.json')).languages.map(item => item.id);
-const scenes = ['01-welcome', '02-create', '03-preview', '04-workspace'];
+const {scenes: legacyScenes, publication_scenes: currentScenes} = require('../specs/marketing/windows-store.json');
+const {paired_scenes: paired, locales: eightSceneCopy} = require('../specs/marketing/eight-scene-artwork.json');
 const outputScale = readJson(path.join(ROOT, 'specs/capture/marketing-screenshot-scale.json')).physical_pixels_per_qt_logical_pixel;
 
 function opaqueCornerRadius(platform, scene) {
@@ -26,16 +28,17 @@ function opaqueCornerRadius(platform, scene) {
 
 function argumentsFor(platform, args) {
   const result = {platform, captures: null, compositeFromMacos: null, alternateMacos: null, compositionLayout: null, output: null,
-    include4k: false, createClientOnly: false, createWindow: false};
+    include4k: false, createClientOnly: false, createWindow: false, legacy: false};
   const valueArgs = {'--output': 'output', '--captures': 'captures',
     '--composite-from-macos': 'compositeFromMacos', '--alternate-macos': 'alternateMacos', '--composition-layout': 'compositionLayout'};
   for (let i = 0; i < args.length; i++) {
     if (args[i] === '--4k') result.include4k = true;
+    else if (args[i] === '--legacy-four-scenes') result.legacy = true;
     else if (args[i] === '--create-client-only') result.createClientOnly = true;
     else if (args[i] === '--create-window') result.createWindow = true;
     else if (Object.hasOwn(valueArgs, args[i]) && args[i + 1]) result[valueArgs[args[i]]] = args[++i];
     else if (args[i] === '--help') {
-      console.log(`Usage: node scripts/build-${platform}-store-assets.cjs [--captures DIR] [--output DIR] [--4k] [--create-client-only | --create-window]`);
+      console.log(`Usage: node scripts/build-${platform}-store-assets.cjs [--captures DIR] [--output DIR] [--4k] [--legacy-four-scenes] [--create-client-only | --create-window]`);
       if (platform !== 'macos')
         console.log('       --composite-from-macos DIR --composition-layout FILE [--alternate-macos DIR] [--output DIR] [--4k]');
       return null;
@@ -72,11 +75,16 @@ function capturesFor(options) {
   if (fs.lstatSync(manifestFile).isSymbolicLink()) throw Error('Capture receipt cannot be a symlink');
   const session = readJson(manifestFile);
   const sourceScale = session.reported_native_scale;
+  const scenes = session.scenes ?? legacyScenes;
+  const hasScenes = expected => JSON.stringify(scenes) === JSON.stringify(expected);
+  const modern = hasScenes(currentScenes);
+  if (!modern && !hasScenes(legacyScenes)) throw Error('Unknown capture scene inventory');
+  if (modern && sourceScale === undefined) throw Error('Eight-scene captures require the measured native scale');
   if (sourceScale !== undefined && (!Number.isFinite(sourceScale) || sourceScale < outputScale || sourceScale > 4)) {
     throw Error('Invalid reported native capture scale');
   }
   if (session.schema_version !== 1 || session.platform !== options.platform || session.complete !== true ||
-      session.provenance !== 'operator-supplied' || !Array.isArray(session.images) || !session.images.length || session.images.length % scenes.length !== 0 ||
+      session.provenance !== 'operator-supplied' || !Array.isArray(session.images) || !session.images.length ||
       !session.identity || typeof session.identity.version !== 'string' || !Number.isInteger(session.identity.build) ||
       typeof session.identity.dirty !== 'boolean' || !/^[a-f0-9]{12}$/.test(session.identity.revision) ||
       !/^[a-f0-9]{64}$/.test(session.identity.executable_sha256) ||
@@ -87,9 +95,12 @@ function capturesFor(options) {
   }
   const byScene = new Map();
   for (const entry of session.images) {
-    const key = `${entry.language}/${entry.scene}`;
+    const suffix = entry.layer === 'background' ? '-back' : '';
+    const key = `${entry.language}/${entry.scene}${suffix}`;
     if (!languageNames.includes(entry.language) || !scenes.includes(entry.scene) || byScene.has(key) ||
-        entry.file !== `${entry.language}/${entry.scene}.png` || !/^[a-f0-9]{64}$/.test(entry.sha256)) {
+        (suffix && (!modern || !Object.hasOwn(paired, entry.scene))) ||
+        (!suffix && entry.layer !== undefined && entry.layer !== 'subject') ||
+        entry.file !== `${key}.png` || !/^[a-f0-9]{64}$/.test(entry.sha256)) {
       throw Error('Unexpected or duplicate capture identity');
     }
     const file = path.join(options.captures, entry.file);
@@ -105,8 +116,9 @@ function capturesFor(options) {
   }
   const capturedLanguages = new Set(session.images.map(entry => entry.language));
   for (const language of capturedLanguages) for (const scene of scenes)
-    if (!byScene.has(`${language}/${scene}`)) throw Error('Capture scenes are incomplete');
-  return {session, byScene, manifest: fs.readFileSync(manifestFile)};
+    if (!byScene.has(`${language}/${scene}`) || (modern && paired[scene] && !byScene.has(`${language}/${scene}-back`)))
+      throw Error('Capture scenes or required background windows are incomplete');
+  return {session, scenes, byScene, manifest: fs.readFileSync(manifestFile)};
 }
 
 async function build(platform, args = process.argv.slice(2)) {
@@ -116,7 +128,7 @@ async function build(platform, args = process.argv.slice(2)) {
   if (platform === 'windows' && options.captures) throw Error('Use the Windows verified capture export workflow for screenshots');
   const config = readJson(path.join(ROOT, 'specs', 'marketing', `${platform}-store.json`));
   if (config.schema_version !== 1 || config.platform !== platform ||
-      JSON.stringify(config.scenes) !== JSON.stringify(scenes) ||
+      JSON.stringify(config.scenes) !== JSON.stringify(legacyScenes) ||
       JSON.stringify(Object.keys(config.locales).sort()) !== JSON.stringify([...languageNames].sort()) ||
       config.visual_source !== 'specs/marketing/windows-store.json') throw Error('Invalid platform marketing configuration');
   const visual = readJson(path.join(ROOT, config.visual_source));
@@ -124,6 +136,9 @@ async function build(platform, args = process.argv.slice(2)) {
     ? {...options, platform: 'macos', captures: options.compositeFromMacos} : options);
   const alternate = options.alternateMacos
     ? capturesFor({...options, platform: 'macos', captures: options.alternateMacos}) : null;
+  const scenes = captures?.scenes ?? (options.legacy ? legacyScenes : currentScenes);
+  const modern = scenes.length === currentScenes.length;
+  if (options.legacy && modern) throw Error('An eight-scene capture must be exported as eight scenes');
   const composition = options.compositeFromMacos
     ? crossPlatform.readComposition(options.compositionLayout, captures, languageNames, alternate) : null;
   if (captures && !composition && !options.createClientOnly && !options.createWindow && captures.session.capture_method !== 'interactive-window')
@@ -144,6 +159,48 @@ async function build(platform, args = process.argv.slice(2)) {
     entries.push({file: name, role, language, scene, bytes: bytes.length, sha256: hash(bytes)});
   }
   async function renderSvg(svg) { return sharp(Buffer.from(svg)).png({compressionLevel: 9}).toBuffer(); }
+  async function prepareWindow(source, input, language, scene) {
+    const {entry, bytes} = input;
+    const info = await sharp(bytes, {limitInputPixels: 40_000_000}).metadata();
+    if (info.format !== 'png' || info.width !== entry.width || info.height !== entry.height)
+      throw Error(`Invalid PNG dimensions: ${entry.file}`);
+    if (composition) {
+      const {png, ...receipt} = await crossPlatform.compose(input, composition, platform, language, scene);
+      return {png, width: receipt.width, height: receipt.height, receipt: {
+        ...receipt, source_revision: source.session.identity.source_revision,
+        source_receipt_sha256: source === alternate ? composition.alternateDigest : composition.sourceDigest,
+      }};
+    }
+    const ratio = outputScale / source.session.reported_native_scale;
+    const width = Math.round(info.width * ratio), height = Math.round(info.height * ratio);
+    let png = ratio === 1 ? bytes : await sharp(bytes).resize(width, height, {fit: 'fill', kernel: 'lanczos3'}).png().toBuffer();
+    if (scene === '02-create' && options.createClientOnly) {
+      const framed = await frameClient(png, platform, language);
+      const {png: image, ...receipt} = framed;
+      return {png: image, width: framed.width, height: framed.height, receipt};
+    }
+    return {png, width, height, receipt: {method: ratio === 1 ? 'native-capture-frame' : 'native-capture-downsample',
+      source_scale: source.session.reported_native_scale, output_scale: outputScale,
+      source_width: info.width, source_height: info.height, width, height, source_sha256: entry.sha256, sha256: hash(png)}};
+  }
+
+  async function renderScene(source, input, language, scene) {
+    const output = `${language}/screenshots/${scene}.png`;
+    const inputs = paired[scene] ? [source.byScene.get(`${language}/${scene}-back`), input] : [input];
+    const windows = [];
+    for (const record of inputs) {
+      windows.push(await prepareWindow(source, record, language, scene));
+      if (!composition) await save(`capture-source/${record.entry.file}`, record.bytes, 'original-capture', language, scene);
+    }
+    const arrangement = scenePlacement.arrange(windows, scene, platform);
+    const png = await scenePlacement.screenshot(arrangement);
+    transformations.push({method: 'window-layout', scene, file: output, width: arrangement.width, height: arrangement.height,
+      sha256: hash(png), windows: arrangement.layers.map(({receipt, x, y}, index) =>
+        ({...receipt, file: inputs[index].entry.file, layer: inputs[index].entry.layer ?? 'subject', x, y}))});
+    await save(output, png, composition || paired[scene] || (scene === '02-create' && options.createClientOnly)
+      ? 'composite-screenshot' : 'screenshot', language, scene);
+    return arrangement;
+  }
   try {
     if (captures && !composition) await save('capture-source/capture-session.json', captures.manifest, 'capture-receipt');
     if (platform === 'linux') {
@@ -155,7 +212,7 @@ async function build(platform, args = process.argv.slice(2)) {
       await save('snap-store/featured-banner.png', banner, 'featured-banner');
     }
     for (const language of languageNames) {
-      const locale = config.locales[language];
+      const locale = {...config.locales[language], ...(modern ? {...eightSceneCopy[language], uniform_headline: true} : {})};
       if (!locale || locale.promotions.length !== scenes.length ||
           JSON.stringify(locale.promotions.map(p => p.id)) !== JSON.stringify(scenes) ||
           scenes.some(scene => !locale.screenshot_captions[scene]) || !locale.description ||
@@ -178,7 +235,8 @@ async function build(platform, args = process.argv.slice(2)) {
         const input = selectedCapture?.byScene.get(key);
         let capture;
         let presentationBytes = input?.bytes;
-        if (input) {
+        const windowScene = modern && input ? await renderScene(selectedCapture, input, language, scene) : null;
+        if (input && !modern) {
           const info = await sharp(input.bytes, {limitInputPixels: 40_000_000}).metadata();
           if (info.format !== 'png' || info.width !== input.entry.width || info.height !== input.entry.height ||
               !info.width || !info.height) throw Error(`Invalid PNG dimensions: ${language}/${scene}`);
@@ -218,7 +276,10 @@ async function build(platform, args = process.argv.slice(2)) {
           const suffix = `${scene}-${width}x${height}.png`;
           await save(`${language}/backgrounds/${suffix}`, background, 'background', language, scene);
           await save(`${language}/feature-illustrations/${suffix}`, await renderSvg(artwork.promo(locale, index, width, height)), 'feature-illustration', language, scene);
-          if (input) {
+          if (windowScene) {
+            const composed = await scenePlacement.promotion(background, windowScene, visual, scene, {width, height});
+            await save(`${language}/promotional/${suffix}`, composed, 'combined-artwork', language, scene);
+          } else if (input) {
             const box = images.placement(visual, capture, width, height);
             const layer = await images.promotionalLayer(presentationBytes, box, opaqueCornerRadius(platform, scene),
               visual.screenshot_artwork, {width, height});
@@ -243,7 +304,7 @@ async function build(platform, args = process.argv.slice(2)) {
       ...(alternate ? {alternate_source_revision: alternate.session.identity.source_revision,
         alternate_source_receipt_sha256: composition.alternateDigest} : {})}
       : captures?.session.identity ?? null;
-    const manifest = {schema_version: 1, platform, purpose: config.purpose,
+    const manifest = {schema_version: 1, platform, purpose: config.purpose, scenes,
       captured_languages: captures ? [...new Set(captures.session.images.map(entry => entry.language))] : [],
       status: composition ? 'cross-platform-composites'
         : captures ? (options.createClientOnly ? 'operator-supplied-with-composites' : 'operator-supplied-captures') : 'backgrounds-only',

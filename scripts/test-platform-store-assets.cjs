@@ -8,6 +8,8 @@ const sharp = require('./windows-store-sharp.cjs');
 const root = path.resolve(__dirname, '..');
 const languages = require('../resources/ui-languages.json').languages.map(item => item.id);
 const scenes = ['01-welcome', '02-create', '03-preview', '04-workspace'];
+const eightScenes = require('../specs/marketing/windows-store.json').publication_scenes;
+const {paired_scenes: paired} = require('../specs/marketing/eight-scene-artwork.json');
 const hash = data => crypto.createHash('sha256').update(data).digest('hex');
 const {readComposition, compose} = require('./marketing-platform-composite.cjs');
 const readPixel = async (png, left, top) =>
@@ -69,16 +71,109 @@ async function checkCrossPlatform(base) {
   assert.notEqual(derived[0].sha256, derived[1].sha256);
   const invalid = {...composition, regions: {'en-US': {...regions, shortcuts: [[0, 0, 8, 8], regions.shortcuts[1]]}}};
   await assert.rejects(compose(main, invalid, 'windows', 'en-US', '01-welcome'), /outside/);
+  const pathRegion = [760, 870, 700, 120];
+  const eight = {...composition, eightScenes: true, regions: {'en-US': {...regions,
+    demo_paths: {'05-dual-pane': [{box: pathRegion, suffix: 'Field notes.zip'}]}}}};
+  const replaced = await compose(main, eight, 'windows', 'en-US', '05-dual-pane');
+  assert.deepEqual(replaced.demo_path_regions, [{box: pathRegion, target: 'C:\\Demo\\xdzip\\Field notes.zip'}]);
+  assert.deepEqual(await readPixel(replaced.png, 626, 725), [255, 255, 255, 255]);
   const occluded = await input(2048, 1244, '<rect width="2048" height="1244" fill="white"/>' +
     '<rect x="400" y="152" width="260" height="60" fill="#142036"/>');
   await assert.rejects(compose(occluded, composition, 'windows', 'en-US', '04-workspace'), /breadcrumb tooltip/);
+  return {regions, main, create};
+}
+
+async function checkEightScenes(base, {regions, main, create}) {
+  const inputDir = path.join(base, 'eight-captures');
+  const pngInput = async (width, height, background) => {
+    const bytes = await sharp({create: {width, height, channels: 3, background}}).png().toBuffer();
+    return {bytes, entry: {width, height, sha256: hash(bytes)}};
+  };
+  const viewer = await pngInput(1728, 1120, '#F7F8FA');
+  const extract = await pngInput(982, 900, '#FFFFFF');
+  const check = await pngInput(982, 1220, '#FFFFFF');
+  const audit = {dpr: 2, width: 864, height: 560, nodes: [
+    {path: '0', name: 'archiveTitlebar', x: 0, y: 0, width: 864, height: 48},
+    {path: '0/0', class: 'QQuickRowLayout'},
+    {path: '0/0/0', class: 'QQuickItem', x: 78, y: 12, width: 79, height: 24},
+    {path: '0/0/1', class: 'QQuickText', x: 169, y: 16, width: 470, height: 16,
+      contentWidth: 85, text: 'Demo.png', fontPixelSize: 12},
+    {path: '0/0/2', class: 'ViewerButton', name: 'entryExport', x: 740, y: 10, width: 28},
+    {path: '0/0/3', class: 'ViewerButton', name: 'entryMore', x: 810, y: 10, width: 28},
+  ].map(node => ({...node, visible: true}))};
+  const subject = {'02-create': create, '03-preview': viewer, '04-workspace': viewer, '07-extract': extract, '08-check': check};
+  const session = {schema_version: 1, platform: 'macos', complete: true, provenance: 'operator-supplied',
+    capture_method: 'interactive-window', reported_native_scale: 2, scenes: eightScenes, images: [],
+    identity: {version: '0.22.19', build: 101, revision: 'a'.repeat(12), source_revision: 'a'.repeat(40),
+      dirty: false, executable_sha256: 'b'.repeat(64)}};
+  for (const language of languages) for (const scene of eightScenes) {
+    for (const layer of paired[scene] ? ['background', 'subject'] : ['subject']) {
+      const fixture = layer === 'background' ? main : subject[scene] ?? main;
+      const file = `${language}/${scene}${layer === 'background' ? '-back' : ''}.png`;
+      fs.mkdirSync(path.join(inputDir, language), {recursive: true});
+      fs.writeFileSync(path.join(inputDir, file), fixture.bytes);
+      session.images.push({language, scene, layer, file, ...fixture.entry});
+    }
+  }
+  const receiptPath = path.join(inputDir, 'capture-session.json');
+  const write = data => fs.writeFileSync(receiptPath, JSON.stringify(data));
+  write({...session, images: session.images.slice(1)});
+  const {capturesFor} = require('./build-platform-store-assets.cjs');
+  assert.throws(() => capturesFor({captures: inputDir, platform: 'macos'}), /incomplete/);
+  const mapPath = path.join(base, 'eight-regions.json');
+  write(session);
+  const sourceHash = hash(fs.readFileSync(receiptPath));
+  const viewerMeasurement = {source_sha256: viewer.entry.sha256, audit};
+  const measured = {schema_version: 1, source_receipt_sha256: sourceHash,
+    regions: Object.fromEntries(languages.map(language => [language, {...regions, viewers: {
+      '03-preview': viewerMeasurement, '04-workspace': viewerMeasurement,
+    }}]))};
+  fs.writeFileSync(mapPath, JSON.stringify(measured));
+  assert.equal(capturesFor({captures: inputDir, platform: 'macos'}).byScene.size, 120);
+  const workflows = [
+    ['windows', ['--composite-from-macos', inputDir, '--composition-layout', mapPath], 80],
+    ['linux', ['--composite-from-macos', inputDir, '--composition-layout', mapPath], 80],
+    ['macos', ['--captures', inputDir], 8],
+    ['linux', ['--captures', inputDir], 8],
+  ];
+  for (const [target, args, count] of workflows) {
+    const native = count === 8;
+    if (native) write({...session, platform: target, images: session.images.filter(item => item.language === 'en-US')});
+    const output = path.join(base, `eight-${target}-${native ? 'native' : 'derived'}`);
+    run(target, [...args, '--output', output]);
+    const manifest = JSON.parse(fs.readFileSync(path.join(output, 'manifest.json')));
+    assert.equal(manifest.status, native ? 'operator-supplied-captures' : 'cross-platform-composites');
+    assert.deepEqual(manifest.scenes, eightScenes);
+    assert.equal(manifest.assets.filter(item => item.role === 'combined-artwork').length, count);
+    assert.equal(manifest.assets.filter(item => item.role.endsWith('screenshot')).length, count);
+    assert.equal(manifest.assets.filter(item => item.role === 'original-capture').length, native ? 12 : 0);
+    const layer = scene => manifest.transformations.find(item => item.file === `en-US/screenshots/${scene}.png`);
+    for (const scene of Object.keys(paired)) {
+      const item = layer(scene);
+      assert.deepEqual(item.windows.map(window => window.layer), ['background','subject']);
+      const [back, front] = item.windows;
+      assert.equal(front.x + front.width - back.x - back.width, paired[scene] === 'viewer' ? 192 : 61);
+      assert.ok(Math.abs(front.y + front.height - back.y - back.height) >= 42);
+    }
+    if (!native) {
+      assert.equal(layer('07-extract').windows[1].header_pixels, 48);
+      assert.equal(layer('08-check').windows[1].source_sha256, check.entry.sha256);
+      const shot = fs.readFileSync(path.join(output, 'en-US/screenshots/04-workspace.png'));
+      assert.equal((await readPixel(shot, 0, 0))[3], 0);
+      const promotional = await sharp(path.join(output, 'en-US/promotional/08-check-1920x1080.png')).metadata();
+      assert.deepEqual([promotional.width, promotional.height], [1920, 1080]);
+    }
+    console.log(`Verified ${target} ${native ? 'native' : 'Mac-derived'} eight-scene export (${count} pairs).`);
+  }
 }
 
 (async () => {
   fs.mkdirSync(path.join(root, 'build'), {recursive: true});
   const base = fs.mkdtempSync(path.join(root, 'build', 'test-platform-export-'));
   try {
-    await checkCrossPlatform(base);
+    const fixtures = await checkCrossPlatform(base);
+    if (process.argv.includes('--geometry-only')) return;
+    await checkEightScenes(base, fixtures);
     const fixture = await sharp({create: {width: 800, height: 500, channels: 4, background: '#abcdef'}}).png().toBuffer();
     for (const platform of ['macos', 'linux']) {
       const input = path.join(base, `${platform}-captures`);

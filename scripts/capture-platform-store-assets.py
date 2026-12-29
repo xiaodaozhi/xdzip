@@ -17,7 +17,11 @@ from datetime import datetime, timezone
 
 ROOT = Path(__file__).resolve().parents[1]
 LANGUAGES = tuple(item['id'] for item in json.loads((ROOT / 'resources/ui-languages.json').read_text(encoding='utf-8'))['languages'])
-SCENES = ('01-welcome', '02-create', '03-preview', '04-workspace')
+MARKETING = ROOT / 'specs/marketing'
+WINDOWS_STORE = json.loads((MARKETING / 'windows-store.json').read_text(encoding='utf-8'))
+LEGACY_SCENES = tuple(WINDOWS_STORE['scenes'])
+SCENES = tuple(WINDOWS_STORE['publication_scenes'])
+PAIRED = json.loads((MARKETING / 'eight-scene-artwork.json').read_text(encoding='utf-8'))['paired_scenes']
 OUTPUT_SCALE = json.loads((ROOT / 'specs/capture/marketing-screenshot-scale.json').read_text())[
     'physical_pixels_per_qt_logical_pixel']
 
@@ -65,6 +69,7 @@ def safe_output(value, target):
 
 
 def capture(args):
+    scenes = LEGACY_SCENES if getattr(args, 'legacy_four_scenes', False) else SCENES
     languages = getattr(args, 'languages', None) or LANGUAGES
     if len(set(languages)) != len(languages) or any(language not in LANGUAGES for language in languages):
         raise ValueError('Unknown or duplicate language')
@@ -72,6 +77,8 @@ def capture(args):
     if host != args.platform:
         raise ValueError('Capture must be recorded on its native platform')
     capture_scale = getattr(args, 'capture_scale', None)
+    if scenes == SCENES and capture_scale is None:
+        raise ValueError('Record the measured native scale for the eight-scene export')
     if capture_scale is not None and not OUTPUT_SCALE <= capture_scale <= 4:
         raise ValueError('Measured capture scale must be between the export target and 4')
     executable = args.executable.resolve(strict=True)
@@ -99,9 +106,13 @@ def capture(args):
         stage = Path(temporary) / 'capture'
         stage.mkdir(mode=0o700)
         records = []
+        windows = [(scene, layer) for scene in scenes for layer in (
+            ('background', 'subject') if scenes == SCENES and scene in PAIRED else ('subject',)
+        )]
         for language in languages:
-            for scene in SCENES:
-                relative = Path(language) / (scene + '.png')
+            for scene, layer in windows:
+                suffix = '-back' if layer == 'background' else ''
+                relative = Path(language) / (scene + suffix + '.png')
                 destination = stage / relative
                 destination.parent.mkdir(exist_ok=True)
                 if source:
@@ -112,7 +123,7 @@ def capture(args):
                         raise ValueError('Screenshot input is too large')
                     data = item.read_bytes()
                 else:
-                    print(f'{language} / {scene}: prepare the corresponding xdzip window, then press Enter.')
+                    print(f'{language} / {scene} / {layer}: prepare this xdzip window, then press Enter.')
                     input()
                     if args.platform == 'macos':
                         command = ['screencapture', '-i', '-w', '-x', '-o', str(destination)]
@@ -129,7 +140,7 @@ def capture(args):
                     destination.unlink()
                 width, height = png_dimensions(data)
                 destination.write_bytes(data)
-                records.append({'language': language, 'scene': scene, 'file': relative.as_posix(),
+                records.append({'language': language, 'scene': scene, 'layer': layer, 'file': relative.as_posix(),
                                 'width': width, 'height': height, 'sha256': sha256(data)})
         if sha256(executable.read_bytes()) != actual_hash:
             raise ValueError('Executable changed while recording the screenshots')
@@ -141,7 +152,7 @@ def capture(args):
                                 'revision': identity['revision'], 'source_revision': args.source_revision,
                                 'dirty': identity['dirty'], 'executable_sha256': actual_hash,
                                 'host_os': platform.system(), 'host_architecture': platform.machine()},
-                   'images': records}
+                   'scenes': list(scenes), 'images': records}
         if capture_scale is not None:
             session['reported_native_scale'] = capture_scale
         (stage / 'capture-session.json').write_text(json.dumps(session, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
@@ -161,6 +172,7 @@ def main():
     source.add_argument('--from-directory', type=Path, help='existing PNGs organized by language')
     source.add_argument('--interactive', action='store_true', help='select actual windows for the eight scenes')
     parser.add_argument('--languages', nargs='+', choices=LANGUAGES, help='capture selected languages; default is all product languages')
+    parser.add_argument('--legacy-four-scenes', action='store_true', help='record the four historical scenes for a legacy export')
     parser.add_argument('--delay', type=int, default=5, help='Linux seconds to activate the application window')
     parser.add_argument('--output', type=Path)
     args = parser.parse_args()
