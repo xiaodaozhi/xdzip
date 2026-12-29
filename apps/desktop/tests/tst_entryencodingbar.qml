@@ -54,7 +54,7 @@ Item {
                 tryVerify(() => codec.height === apply.height && apply.height === back.height &&
                     codec.x >= label.x + label.width && back.x + back.width <= bar.width + 1);
                 if (data.scale === 1)
-                    compare(codec.height, 28);
+                    tryCompare(codec, "height", 28);
                 const bodySize = Math.round(13 * data.scale);
                 compare(codec.font.pixelSize, bodySize);
                 compare(codec.contentItem.font.pixelSize, bodySize);
