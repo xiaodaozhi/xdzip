@@ -137,12 +137,19 @@ Item {
                 const copyGlyph = findChild(copy, "hashCopyGlyph");
                 verify(copyGlyph.visible);
                 compare(copyGlyph.width, Ui.Theme.operationControlCompactIconGlyphSize);
+                compare(copy.background.border.width, 0);
                 verify(findChild(list.itemAtIndex(0), "hashRowDivider").visible);
                 verify(!findChild(list.itemAtIndex(1), "hashRowDivider").visible);
                 verify(!findChild(list.itemAtIndex(1), "hashCopy1").enabled);
                 checksum.controller.copiedDigest = "";
                 mouseClick(copy);
                 compare(checksum.controller.copiedDigest, digest);
+                mouseMove(copy, copy.width / 2, copy.height / 2);
+                tryCompare(copy, "hovered", true);
+                compare(copy.background.color, Ui.Theme.controlHover);
+                mouseMove(list, 3, list.height - 3);
+                tryCompare(copy, "hovered", false);
+                compare(copy.background.color, Qt.rgba(0, 0, 0, 0));
                 const checksumFooter = measureFooter(checksum, data.scale);
                 // At standard text size, all three windows use the same footer geometry.
                 if (data.scale === 1) {
