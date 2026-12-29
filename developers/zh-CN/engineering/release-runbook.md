@@ -166,3 +166,18 @@ gh api repos/xiaodaozhi/xdzip/actions/runs/RUN_ID/artifacts --paginate
 3. 确认无草稿、生产签名、正式发布、Store MSIX 或交接、Snap 上传。仍保留 Mac 必需的 ad-hoc 完整性校验。候选字节不得晋升正式发行。
 
 组装结果可从 Actions 运行的 `release-candidate` 工件下载。`candidate-download` 作业重新下载并校验每个文件。候选包不含发行更新签名，演练不会创建草稿或公开 Release。正式发行在 `main` 上使用已授权标签，并使用当次运行中核验通过的工件。
+
+### Intel 桌面恢复演练
+
+默认保持 `intel_checkpoint=false`。单独启用后，预检通过才会启动只读 Intel 编译作业。只有成功作业才能交付检查点，按尝试编号命名，保留七天，按不可变 ID 下载。消费作业重新准备依赖，核对源码、引用、标签、模式、版本、工作区和 SDK 绝对路径、工具链、归档及 CTest 计划。不得改写 CMake 路径、替换诊断包或跨运行恢复。遇到不符、过期或生产者冲突须重新干净构建。
+
+获准后分两次独立演练。先做上述 Windows CLI 演练，再对同一隔离提交单独执行桌面演练。
+
+```sh
+gh workflow run release.yml --repo xiaodaozhi/xdzip --ref BRANCH -f candidate=true -f intel_checkpoint=true -f retry_probe=false -f publish_store=false -f dependencies=auto
+```
+
+1. 首次应通过 Intel 编译，在 native (macos-15-intel) 恢复检查点后主动停止。其余平台均应通过。核查源码、Intel 的 release-build-evidence 恢复记录，不签名、不发布、不读生产缓存、不提交商店。
+2. 两轮演练各自在补跑前后使用上方 run view 命令及 `gh api --paginate --slurp repos/xiaodaozhi/xdzip/actions/runs/RUN_ID/artifacts > artifacts-ATTEMPT.json` 留档。记录运行号、原始 SHA、引用、作业 ID、生产尝试和各类工件（含诊断）的 ID、名称、digest、size_in_bytes、created_at、expires_at、expired。成功输入必须未过期且未变化。内层归档 SHA-256 与 Actions 外层 ZIP 摘要分别核对。
+3. 使用上方补跑命令仅指定失败的 Intel native 作业。原编译作业、其他成功平台作业及工件保持不变。逐项比对两次 intel-restore.json 的 CTest 计划和摘要。要求第一次生产、第二次消费、检查点 ID 和摘要一致、计时含 desktop-restore 且无桌面编译命令。全部组件测试、浏览器 900 秒截止、真实原生会话、打包、验证与候选组装均须通过。额外尝试不能作为本次演练通过的证据。超时仍失败。分片退出时间以等待进程返回时的观测为准，缺失记录视为未知。
+4. 不迁移 Ninja 构建树。依赖准备与 Rust 工作区测试编译仍可能重复。实际演练通过并复核额外 Intel 机时成本前，不在正式发行启用。回滚时在新运行关闭此输入，原运行保持原工作流。

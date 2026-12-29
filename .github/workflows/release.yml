@@ -14,6 +14,10 @@ on:
         description: Submit a verified stable release to Microsoft Store for automatic publication
         type: boolean
         default: false
+      intel_checkpoint:
+        description: Split Intel compilation (candidate runs intentionally stop once after restore)
+        type: boolean
+        default: false
       retry_probe:
         description: In candidate mode, interrupt the first Windows package verification to exercise resumption
         type: boolean
@@ -56,6 +60,7 @@ jobs:
       - name: Check release or candidate inputs
         env:
           CANDIDATE: ${{ inputs.candidate }}
+          INTEL_CHECKPOINT: ${{ inputs.intel_checkpoint }}
           RETRY_PROBE: ${{ inputs.retry_probe }}
           PUBLISH_STORE: ${{ inputs.publish_store }}
           QT_NETWORK_PROBE: ${{ inputs.qt_network_probe }}
@@ -65,6 +70,12 @@ jobs:
           RELEASE_TAG: ${{ inputs.tag }}
         run: |
           set -euo pipefail
+          if [[ "$INTEL_CHECKPOINT" == true ]]; then
+            [[ "$RETRY_PROBE" == false && "$NATIVE_DEPENDENCIES" == off && "$QT_IMAGE_PROBE" == false && "$QT_NETWORK_PROBE" == false ]]
+            if [[ "$CANDIDATE" == true ]]; then
+              [[ "$PUBLISH_STORE" == false && "$GITHUB_REF" == refs/heads/* && "$GITHUB_REF" != refs/heads/main ]]
+            fi
+          fi
           if [[ "$RETRY_PROBE" == true ]]; then
             [[ "$CANDIDATE" == true && "$PUBLISH_STORE" == false && "$GITHUB_REF" == refs/heads/* && "$GITHUB_REF" != refs/heads/main ]]
           fi
@@ -291,6 +302,13 @@ jobs:
         run: bash scripts/ci-release-snap.sh mirror
       - if: runner.os == 'Linux'
         uses: ./.github/actions/linux-release-dependencies
+      - name: Retrieve the successful Intel compile by immutable ID
+        if: matrix.os == 'macos-15-intel' && inputs.intel_checkpoint
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ env.CHECKPOINT_ID || '0' }}
+          merge-multiple: true
+          path: build/intel-checkpoint
       - name: Prepare locked Snap inputs before compiling
         if: runner.os == 'Linux' && needs.resolve.outputs.snap_stable == 'true'
         run: bash scripts/ci-release-snap.sh prepare
@@ -412,10 +430,10 @@ jobs:
     outputs: *build-outputs
     steps: *native-steps
 
-  native-intel:
-    name: native (${{ matrix.os }})
+  intel-compile:
+    name: Intel checkpoint (${{ matrix.os }})
     needs: [resolve, licenses, draft, intel-signing-preflight]
-    if: always() && !cancelled() && !inputs.qt_network_probe && !inputs.qt_image_probe && inputs.native_dependencies == 'off' && needs.resolve.result == 'success' && needs.licenses.result == 'success' && needs.intel-signing-preflight.result == 'success' && (inputs.candidate || needs.draft.result == 'success')
+    if: inputs.intel_checkpoint && always() && !cancelled() && !inputs.qt_network_probe && !inputs.qt_image_probe && inputs.native_dependencies == 'off' && needs.resolve.result == 'success' && needs.licenses.result == 'success' && needs.intel-signing-preflight.result == 'success' && (inputs.candidate || needs.draft.result == 'success')
     permissions:
       contents: read
       actions: read
@@ -425,6 +443,70 @@ jobs:
         os: [macos-15-intel]
     runs-on: ${{ matrix.os }}
     env:
+      XDZIP_MACOS_INTEL_CI: ${{ matrix.os == 'macos-15-intel' && '1' || '' }}
+    timeout-minutes: ${{ matrix.os == 'macos-15-intel' && 180 || 90 }}
+    outputs:
+      artifact: ${{ steps.store.outputs.artifact-id }}
+      digest: ${{ steps.store.outputs.artifact-digest }}
+      receipt: ${{ steps.compile.outputs.receipt }}
+      attempt: ${{ steps.compile.outputs.attempt }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.resolve.outputs.revision }}
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.licenses.outputs.license_id || '0' }}
+          merge-multiple: true
+          path: build/review/qt-license-cache
+      - run: python scripts/preflight-qt-licenses.py --offline
+      - name: Compile Intel desktop before running component tests
+        id: compile
+        shell: pwsh
+        env:
+          XDZIP_INTEL_CHECKPOINT: compile
+          XDZIP_CLI_RELEASE_BUILD: '1'
+          XDZIP_LICENSE_OFFLINE: '1'
+          XDZIP_DEPENDENCY_MODE: ${{ inputs.dependencies }}
+          CHECKPOINT_KIND: ${{ inputs.candidate && 'candidate' || 'formal' }}
+          CHECKPOINT_TAG: ${{ inputs.tag }}
+          CHECKPOINT_REVISION: ${{ needs.resolve.outputs.revision }}
+          XDZIP_RELEASE_QT_NETWORK_TOKEN: ${{ inputs.dependencies == 'auto' && github.token || '' }}
+        run: |
+          $token = $env:XDZIP_RELEASE_QT_NETWORK_TOKEN
+          Remove-Item Env:XDZIP_RELEASE_QT_NETWORK_TOKEN
+          ./scripts/ci-desktop.ps1 -ReleaseBuild -ReleaseDependencies $env:XDZIP_DEPENDENCY_MODE -QtNetworkToken $token
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: store
+        with:
+          name: intel-checkpoint-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build/intel-checkpoint/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  native-intel:
+    name: native (${{ matrix.os }})
+    needs: [resolve, licenses, draft, intel-signing-preflight, intel-compile]
+    if: always() && (!inputs.intel_checkpoint || needs.intel-compile.result == 'success') && !cancelled() && !inputs.qt_network_probe && !inputs.qt_image_probe && inputs.native_dependencies == 'off' && needs.resolve.result == 'success' && needs.licenses.result == 'success' && needs.intel-signing-preflight.result == 'success' && (inputs.candidate || needs.draft.result == 'success')
+    permissions:
+      contents: read
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    env:
+      XDZIP_INTEL_CHECKPOINT: ${{ inputs.intel_checkpoint && 'restore' || '' }}
+      CHECKPOINT_REVISION: ${{ needs.resolve.outputs.revision }}
+      CHECKPOINT_KIND: ${{ inputs.candidate && 'candidate' || 'formal' }}
+      CHECKPOINT_TAG: ${{ inputs.tag }}
+      CHECKPOINT_ID: ${{ needs.intel-compile.outputs.artifact }}
+      CHECKPOINT_DIGEST: ${{ needs.intel-compile.outputs.digest }}
+      CHECKPOINT_RECEIPT: ${{ needs.intel-compile.outputs.receipt }}
+      CHECKPOINT_ATTEMPT: ${{ needs.intel-compile.outputs.attempt }}
       XDZIP_MACOS_INTEL_CI: ${{ matrix.os == 'macos-15-intel' && '1' || '' }}
     timeout-minutes: ${{ matrix.os == 'macos-15-intel' && 180 || 90 }}
     outputs: *build-outputs
@@ -603,7 +685,7 @@ jobs:
     outputs:
       artifact_id: ${{ steps.upload-store.outputs.artifact-id }}
     if: >-
-      always() && !cancelled() && !inputs.retry_probe && github.repository == 'xiaodaozhi/xdzip' &&
+      always() && !cancelled() && !inputs.retry_probe && !(inputs.candidate && inputs.intel_checkpoint) && github.repository == 'xiaodaozhi/xdzip' &&
       needs.resolve.result == 'success' && needs.native.result == 'success' &&
       needs.native-arm.result == 'success' && needs.native-intel.result == 'success' &&
       needs.native-linux.result == 'success' && needs.verify.result == 'success' &&

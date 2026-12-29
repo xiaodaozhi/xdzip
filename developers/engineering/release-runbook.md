@@ -166,3 +166,18 @@ gh api repos/xiaodaozhi/xdzip/actions/runs/RUN_ID/artifacts --paginate
 3. Require no draft, production signatures, publication, Store MSIX/ready or Snap upload. Mac ad-hoc integrity checks remain mandatory. Candidate bytes never enter a formal release.
 
 The assembled rehearsal is available as `release-candidate` in the Actions run. The `candidate-download` job checks every file after download. The candidate has no release update signatures, and this rehearsal does not create a draft or public release. A formal run takes the authorized tag on `main` and uses its own verified assets.
+
+### Intel desktop recovery rehearsal
+
+Keep `intel_checkpoint=false` until separately testing the exact candidate revision. This opt-in creates a read-only Intel compilation job after preflight. Only a successful producer can supply a checkpoint. Store the archive for seven days with an attempt-specific name and download by immutable ID. The consumer prepares dependencies again and verifies source, ref, tag, mode, version, runner paths, toolchain, SDK, archive and CTest plan. Absolute paths must match. Never edit CMake paths, substitute a diagnostic archive or reuse another run. A mismatch, expired archive or conflicting producer requires a new clean build.
+
+Use two separate runs after authorization. Run the Windows CLI rehearsal above first. On the same isolated commit issue the following desktop-only probe.
+
+```sh
+gh workflow run release.yml --repo xiaodaozhi/xdzip --ref BRANCH -f candidate=true -f intel_checkpoint=true -f retry_probe=false -f publish_store=false -f dependencies=auto
+```
+
+1. Require a successful Intel compile and the deliberate first-attempt stop in native (macos-15-intel) **after** checkpoint restoration. Require the other platforms to pass. Check the source and the release-build-evidence Intel restore report. There must be no signing, publishing, production cache or Store submission.
+2. For each rehearsal, snapshot both attempts with the run view commands above and `gh api --paginate --slurp repos/xiaodaozhi/xdzip/actions/runs/RUN_ID/artifacts > artifacts-ATTEMPT.json` before and after retry. Record run, head SHA, ref, job IDs, producer attempt, artifact ID, name, digest, size_in_bytes, created_at, expires_at and expired for every class, including diagnostics. Require unexpired, unchanged successful inputs. Compare inner archive SHA-256 separately from the Actions ZIP digest.
+3. Target only the failed Intel native job with the rerun command above. Verify the compile job and all previously successful platform jobs and artifacts remain unchanged. Compare both intel-restore.json reports, including CTest plans and hashes. Require producer 1, consumer 2, the same checkpoint ID and digest, desktop-restore timing and no desktop build invocation on retry. Require all component tests, unchanged 900 second browser deadline, native sessions, packaging, verification and candidate assembly. Reject extra attempts as rehearsal evidence. A timeout still fails the run. Elapsed shard times are observations at process wait completion. Missing exits remain unknown.
+4. This pilot does not migrate Ninja builds, avoid dependency setup or eliminate Rust workspace test compilation. Do not enable it on formal builds until the above succeeds and the extra Intel runner cost is reviewed. Disable the input on a new dispatch for rollback. Existing runs retain their original workflow.

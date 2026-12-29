@@ -357,10 +357,35 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn('-BrowserStability', '\n'.join(step.get('run', '') for step in stability['jobs']['repeat']['steps']))
 
     @unittest.skipUnless(shutil.which('bash'), 'Resolve step uses bash')
+    def test_intel_checkpoint_admission_and_transfer(self):
+        jobs = self.workflows['release.yml']['jobs']
+        script = jobs['resolve']['steps'][0]['run']
+        env = dict(os.environ, INTEL_CHECKPOINT='true', RETRY_PROBE='false', CANDIDATE='true',
+                   PUBLISH_STORE='false', QT_NETWORK_PROBE='false', QT_IMAGE_PROBE='false',
+                   NATIVE_DEPENDENCIES='off', NATIVE_DEPENDENCY_RUNNER='all', RELEASE_TAG='',
+                   GITHUB_REF='refs/heads/ci/isolated')
+        for delta in [{}, dict(CANDIDATE='false', GITHUB_REF='refs/heads/main', RELEASE_TAG='v1.2.3'),
+                      dict(GITHUB_REF='refs/heads/main'), dict(RETRY_PROBE='true'), dict(PUBLISH_STORE='true'),
+                      dict(QT_NETWORK_PROBE='true'), dict(NATIVE_DEPENDENCIES='hit')]:
+            result = subprocess.run(['bash', '-c', script], env={**env, **delta}, capture_output=True)
+            self.assertEqual(result.returncode == 0, not delta or delta.get('CANDIDATE') == 'false', delta)
+        compile_job = jobs['intel-compile']
+        self.assertEqual(compile_job['permissions'], {'contents': 'read', 'actions': 'read'})
+        self.assertNotIn('secrets.', repr(compile_job))
+        self.assertIn('inputs.intel_checkpoint', compile_job['if'])
+        self.assertNotIn('overwrite', compile_job['steps'][-1]['with'])
+        self.assertIn('github.run_attempt', compile_job['steps'][-1]['with']['name'])
+        consumer = jobs['native-intel']
+        self.assertIn('intel-compile', consumer['needs'])
+        self.assertIn("needs.intel-compile.result == 'success'", consumer['if'])
+        for field in ['ID', 'DIGEST', 'RECEIPT', 'ATTEMPT']:
+            self.assertIn('needs.intel-compile.outputs.', consumer['env']['CHECKPOINT_' + field])
+        self.assertIn('!(inputs.candidate && inputs.intel_checkpoint)', jobs['store-msix']['if'])
+
     def test_retry_probe_admission_and_isolation(self):
         jobs = self.workflows['release.yml']['jobs']
         script = jobs['resolve']['steps'][0]['run']
-        env = dict(os.environ, RETRY_PROBE='true', CANDIDATE='true', PUBLISH_STORE='false',
+        env = dict(os.environ, INTEL_CHECKPOINT='false', RETRY_PROBE='true', CANDIDATE='true', PUBLISH_STORE='false',
                    QT_NETWORK_PROBE='false', QT_IMAGE_PROBE='false', NATIVE_DEPENDENCIES='off',
                    NATIVE_DEPENDENCY_RUNNER='all', RELEASE_TAG='', GITHUB_REF='refs/heads/ci/isolated')
         for delta in [{}, dict(RELEASE_TAG='v1.2.3'), dict(CANDIDATE='false'), dict(PUBLISH_STORE='true'),
