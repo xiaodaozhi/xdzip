@@ -241,6 +241,19 @@ class Workflow:
             if value and not value.endswith('-NOTFOUND') and not Path(value).resolve().is_relative_to(self.qt):
                 raise ValueError('CMake cached a different Qt SDK; use a new --build-dir for this --qt-prefix')
 
+    def install_qt(self, downloads, qt_root, *options):
+        args = [self.platform_spec[1], 'desktop', QT_VERSION, self.platform_spec[2],
+                '-O', qt_root, *options, '--modules', 'qtimageformats']
+        if self.env.get('XDZIP_PINNED_QT'):
+            if self.env['XDZIP_PINNED_QT'] != args[0]:
+                raise ValueError('Unexpected Qt SDK host')
+            from qt_sdk import install
+            # Never route loopback downloads through an external proxy.
+            env = dict(self.env, NO_PROXY='127.0.0.1', no_proxy='127.0.0.1')
+            install(lambda command, cwd: self.run(command, cwd=cwd, env=env), self.python, args, downloads)
+        else:
+            self.run([self.python, '-m', 'aqt', 'install-qt', *args], cwd=downloads)
+
     def prepare_tools_and_qt(self):
         if not self.tools_python.is_file():
             if self.tools.exists() and any(self.tools.iterdir()):
@@ -256,9 +269,7 @@ class Workflow:
                 raise ValueError('--qt-prefix must match --qt-root/6.8.2/platform-folder when installing Qt')
             downloads = self.toolchain/'qt-install-tool'
             downloads.mkdir(parents=True, exist_ok=True)
-            self.run([self.python, '-m', 'aqt', 'install-qt', self.platform_spec[1], 'desktop',
-                      QT_VERSION, self.platform_spec[2], '-O', qt_root,
-                      '--modules', 'qtimageformats'], cwd=downloads)
+            self.install_qt(downloads, qt_root)
         if self.args.install_qt and any(not (self.qt/'plugins/imageformats'/p).is_file()
                                        for p in image_plugins(self.system)):
             qt_root = Path(self.args.qt_root).resolve() if self.args.qt_root else self.qt.parents[1]
@@ -266,9 +277,7 @@ class Workflow:
                 raise ValueError('--qt-prefix must match --qt-root/6.8.2/platform-folder when installing image formats')
             downloads = self.toolchain/'qt-install-tool'
             downloads.mkdir(parents=True, exist_ok=True)
-            self.run([self.python, '-m', 'aqt', 'install-qt', self.platform_spec[1], 'desktop',
-                      QT_VERSION, self.platform_spec[2], '-O', qt_root,
-                      '--noarchives', '--modules', 'qtimageformats'], cwd=downloads)
+            self.install_qt(downloads, qt_root, '--noarchives')
 
     def prepare(self):
         candidate_network = self.args.qt_network_mode == 'auto' or self.args.qt_network_only

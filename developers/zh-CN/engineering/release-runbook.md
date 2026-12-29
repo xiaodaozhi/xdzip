@@ -18,7 +18,43 @@
 
 作业失败时保留日志和已通过工件，先定位受影响边界；冻结源码和输入仍有效且工作流支持时，优先在原运行中定向重跑失败作业。若源码、配置、环境变化、工件缺失或其他实际约束使原运行重试无效，须在 issue 说明原因，并用适当的新运行重验受影响范围。不得违反交接契约混用不同提交或运行的工件，也不得将失败或未执行的检查记为通过。
 
-各平台的原生会话检查分别在独立作业中运行，使用本次发行构建生成的测试运行环境。会话作业失败时，等运行结束后重跑该作业即可，作业会恢复已有交接工件，无需重新编译应用。签名和候选组装门禁要求会话结果、已验证包与当前构建回执一致。如果重跑原生构建后包发生变化，应针对新构建重跑受影响的平台包验证和会话作业，再继续发行。
+各平台的原生会话检查分别在独立作业中运行，使用本次发行构建生成的测试运行环境。会话作业失败时，等运行结束后重跑该作业即可，作业会恢复已有交接工件，无需重新编译应用。签名和候选组装门禁要求会话结果、已验证包与当前构建回执一致。如果重跑原生构建，应针对新构建重跑受影响的平台包验证和会话作业，再继续发行。
+
+## 分阶段恢复发行
+
+工作流和冻结源码必须同时支持第三版回执。旧标签缺少新预检和交接代码，须沿用原工作流及对应回执。
+
+1. 冻结源码后，`licenses` 在原生构建和契约编译前核验全部文本。本地先运行 `python scripts/preflight-qt-licenses.py`，再加 `--offline` 复核。Ubuntu 缓存键由 `qt-license-v1-` 和 `scripts/qt-license-sources.json` 的哈希组成，清单已包含 Qt 版本和上游提交。文本与平台无关，各平台按 ID 下载同次工件并逐份重算 SHA-256。缓存命中但缺文件、出现多余条目或摘要错误时停止构建。保留错误，核查锁定值，确认缓存损坏后先隔离再重新预检。禁止用失败响应更新锁定哈希。
+2. 瞬态 HTTP 或连接故障可按许可 ID、尝试次数和状态定位。每份最多尝试四次，依次退避 1、2、4 秒，在 90 秒重试预算内遵守更长的 Retry-After。作业上限十分钟。瞬态故障耗尽重试时定向重跑 `licenses`，404 等永久错误先查原因。
+3. 各平台分别完成编译、功能测试和桌面打包后，即可并行执行本平台包验证与原生会话。对照作业创建、开始和各步骤时间。Intel runner 排队期间没有测试结论。已经开始执行时查看失败的浏览器或 Shell 组及日志。保留真实原生会话、全部用例、浏览器每组 150 秒和 Shell 每组 90 秒的期限及独立 Cocoa 检查。会话失败只重跑该平台完整会话作业。重新构建后即使字节相同，该平台也须重做两项验证。
+4. 记录运行 ID、各平台构建尝试编号、工件 ID 和回执哈希。后续尝试可以复用同次运行较早成功的构建。组装和签名要求成功作业交付十二个不同 ID 的工件。各平台分别核对仓库、运行、提交、版本与构建号、架构、Rust 通道、许可清单、Qt 和构建指纹、构建尝试编号及包哈希。门禁还核对会话输入归档身份，对哈希匹配的报告重新检查覆盖范围，汇总时逐个核对资产。ID 缺失、被替换或过期时从受影响的生产作业恢复。禁止以诊断工件或其他运行的工件代替。
+5. 签名、发布或公开验证失败时，核对草稿和公开状态后从失败阶段恢复。保持更新签名、公开资产校验、Snap 核验和 Store 交接。禁止替换公开资产。另行授权正式运行前，可用候选重试探针演练 Windows 验证恢复。
+
+### 恢复独立 CLI 打包
+
+原生构建仍编译 CLI、执行完整测试，核验程序身份与工作进程哈希。桌面打包后，`cli.py stage-package` 收集程序、对应测试报告、锁定 Cargo 离线依赖图中的声明，以及 Windows 已核验的应用本地运行库。交接清单覆盖全部暂存文件。生产作业另行输出包和会话各自的回执 SHA-256，正式消费端在解包前必须与对应作业输出匹配。诊断工作流只可解包存档会话用于排查，不能签发验收回执。
+
+对应平台的 `release_handoff.py finish-cli` 重新检查生产身份、输入清单、版本、必需程序、声明和测试报告，再生成独立归档与回执。原有安装及包验证仍然执行。归档或验证失败时可在干净检出中重跑对应 verify 作业，按原工件 ID 和回执哈希复用输入，无需重编译。工件丢失或损坏须从生产作业恢复。禁止在部分完成的打包目录上继续。
+
+本次仅为 CLI 打包输入提供不依赖原工作区的相对路径。桌面 CMake/Ninja 构建、测试和部署仍在生产机执行。会话恢复仍要求原工作区和 SDK 路径匹配。各构建保留原工具链指纹，更换工具链须重新构建并验收。
+
+## 可选私有依赖缓存
+
+默认关闭。缓存仅保存经批准的原始字节，不能作为发行授权。[R2 S3 接口](https://developers.cloudflare.com/r2/api/s3/api/)支持原子条件写入。使用独立私有桶 `xdzip-ci-dependencies` 和固定前缀 `xdzip/dependencies/v1`，关闭公共访问。禁止复用商店或发布桶、令牌、账户配置、二进制构建目录或签名材料。写入前确认各上游允许该用途。
+
+- 使用[限定存储桶的令牌](https://developers.cloudflare.com/r2/api/tokens/)。仅可信维护机持有对象读写令牌，脚本使用 `If-None-Match: *` 写入，冲突时读取并校验已有对象。服务端读写权限比脚本实际用途更宽，不交给 Actions。消费端独立使用对象只读令牌。禁止将密钥写入命令行。
+- 在新的 Python 3.11+ 虚拟环境中执行 `python -m pip install --only-binary=:all: --require-hashes --no-deps -r scripts/ci-r2-requirements.txt`，离线测试用 `python scripts/test-ci-r2.py`。维护机独立注入账户 ID `XDZIP_CI_R2_ACCOUNT`、写入密钥对 `XDZIP_CI_R2_SEED_KEY` 和 `XDZIP_CI_R2_SEED_SECRET`。对已批准的正常准备结果执行 `python scripts/ci_r2.py --mode seed --scope licenses` 或 `--scope native`。仅上传本地存在并通过哈希校验的文件，核查 absent-local 数量。Actions 禁止写入。
+- 经另行批准后，将账户 ID 配置为同名仓库变量，专用只读密钥对配置为 `XDZIP_CI_R2_READ_KEY` 和 `XDZIP_CI_R2_READ_SECRET`，设置变量 `XDZIP_CI_R2_READ=true`。仅 main 触发且冻结 SHA 等于触发 SHA 的正式自动依赖准备可读，仅对应读取步骤接收密钥。候选和强制冷路径均绕过 R2。关闭变量并撤销只读令牌即可停用。本地读取将命令中的 `seed` 改为 `read`，使用独立只读凭据。
+- 规范清单绑定来源 URL、版本、类型、大小和已审 SHA-256，内容键仅用 SHA-256。始终使用本地锁定值和类型大小上限。无凭据、可选 SDK 安装失败、清单未命中或服务不可用时由既有上游流程继续。每次请求最多三次尝试，读取共享 90 秒预算，步骤限时三分钟。内容损坏、清单引用的对象丢失或身份不符时停止，核查来源和锁定值，禁止迁就缓存更改哈希。
+- native 范围覆盖 Qt 模块源码和 Cargo 标准稀疏索引缓存中的 crates.io 原包。licenses 仅补充冷缓存。Qt SDK 原包另设独立开关。解压后的 SDK 和编译产物不跨架构共用。Qt Network、ImageFormats、Sparkle 保留现有生产者和工具链校验。未锁定 wheel 哈希的通用 Python 包、apt 索引、签名输入和商店数据均排除。
+- 按平台读取 JSON 中的命中字节、本地文件、未命中、服务不可用、命中率和耗时。指标不含后续上游流量。以四平台冷下载约 2.4 GB 为参考，建议预留 3–5 GB。保留策略应覆盖清单引用的哈希、当前与回滚版本和活跃运行窗口，未引用对象与中断写入的孤立对象须单独复核后再授权清理。脚本不执行删除或生命周期操作。
+
+### Qt 6.8.2 原包试点
+
+1. 先确认 Qt 条款、授权范围和内部留存许可。私有桶仅供有权使用这些原包的构建环境访问，不提供公开镜像。核对 `scripts/qt-sdk-archives.json` 中 22 个原始 URL 对应的 Qt 官方 `.mirrorlist` 路径、字节数和 SHA-256。受信维护机运行 `python scripts/qt_sdk.py`，将官方 Updates.xml 的两个包及全部下载记录与锁文件按 URL 比对。遇到差异、元数据缺失或新解压路径立即停用并复核，不自动更新锁文件。
+2. 维护机使用 aqtinstall 3.3.0。例如 `python -m aqt install-qt linux desktop 6.8.2 linux_gcc_64 -O build/seed-qt --modules qtimageformats --keep --archive-dest build/qt-sdk-cache/linux`。其他组合使用 windows 与 win64_msvc2022_64 或 mac 与 clang_64，同步替换缓存目录末级。准备时不注入写凭据。单独在写入环境运行 `python scripts/ci_r2.py --mode seed --scope sdk-linux`，其他范围为 sdk-windows、sdk-mac。确认无缺包，分别为 8、8、6 份。两个 Mac 只存一组 Universal 原包。
+3. 在上述只读条件外还须单独批准并设置变量 `XDZIP_CI_R2_QT=true`。原生读取入口加 `--with-qt`，先读 SDK，与其他原生输入共用 90 秒预算。分范围记录传输和命中。整组命中后才向后续步骤写入 `XDZIP_PINNED_QT`。缺清单或超时则整组回到原 aqt 上游流程，不混用部分命中。损坏或校验失败直接停止。关闭该变量即可撤回 SDK 接入。
+4. 安装前再次核对长度和 SHA-256。仅本次 aqt 进程使用 127.0.0.1 上按白名单生成的最小索引、归档和 SHA-256，备用地址也指向同一端口。安装、路径修补和平台验收仍在各自 runner 执行。先在隔离环境用 aqtinstall 3.3.0 和缓存测试依赖运行 `python scripts/test-qt-sdk-cache.py`。正式试用前还需独立验证真实四平台安装、许可、磁盘占用、吞吐和回退。候选演练不读生产缓存。
 
 ## 触发并核验发行
 
@@ -113,6 +149,37 @@ gh workflow run release.yml --ref BRANCH -f candidate=true -f qt_image_probe=tru
 gh workflow run release.yml --ref BRANCH -f candidate=true
 ```
 
-测试续跑时加入 `-f retry_probe=true`。如果本次运行的首次尝试进入 Windows 包验收，作业会在恢复候选工件后主动中断。等本次运行结束，用 `gh run rerun RUN_ID --job JOB_ID` 指定失败的验收作业。重跑会读取现有构建工件并验哈希。签名、发布和公开下载复核也是独立作业。在原运行中重跑失败作业，GitHub 可以保留已经完成的作业和工件。
+### 隔离四平台重试演练
+
+等当前正式发行结束并确认启动时点。使用包含审阅提交的独立非 main 分支，不带标签，不开 PR。核对分支 SHA 和工作流触发范围。[手动触发的工作流](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow)须已存在于默认分支，再显式选择隔离 ref。仅在新分支新增工作流不够。操作者须有仓库写权限，细粒度令牌[触发](https://docs.github.com/en/rest/actions/workflows)和[定向重跑](https://docs.github.com/en/rest/actions/workflow-runs)需要 Actions 写权限，创建含工作流改动的分支还须具备写入内容和工作流的权限。禁止扩大工作流令牌权限。无法触发时先停止，另行安排不含生产凭据的私有演练仓库，使默认分支已有该工作流，另选候选分支。
+
+获准后将以下占位符换成核实的非 main 分支、运行 ID 与失败的 Windows 作业 ID。执行重跑命令前先验收首次运行。
+
+```sh
+gh workflow run release.yml --repo xiaodaozhi/xdzip --ref BRANCH -f candidate=true -f retry_probe=true -f publish_store=false -f dependencies=auto
+gh run view RUN_ID --repo xiaodaozhi/xdzip --attempt 1 --json headSha,headBranch,conclusion,jobs
+gh run rerun RUN_ID --repo xiaodaozhi/xdzip --job JOB_ID
+gh run view RUN_ID --repo xiaodaozhi/xdzip --attempt 2 --json headSha,headBranch,conclusion,jobs
+gh api repos/xiaodaozhi/xdzip/actions/runs/RUN_ID/artifacts --paginate
+```
+
+1. 确认独立冷缓存 503 样例恢复，随后离线复核零请求。真实许可证预检仍须通过，R2 关闭。核查 Windows x64、Ubuntu x64 和两种 Mac 构建与会话、其余三个平台包验收及契约测试。只允许 Windows verify 在解包后、CLI 打包前按计划中断。另有失败时单独排查，不以其他尝试顺序冒充本次演练通过。
+2. 运行停止后仅重跑该 Windows verify 作业，GitHub 会一并调度依赖它的作业。核对 Windows 继续使用同一构建工件 ID、回执和归档哈希。CLI 打包、安装测试、组装和候选回下载均须成功。将 `candidate-retry-audit-2` 与两次尝试及工件 API 对照。四平台构建与会话均应来自首次尝试，仅 Windows 验证来自第二次。逐项核对资产哈希与候选字节，检查分组覆盖和报告哈希。保留作业 ID、时间与结论，排队时长与测试时长分开计算。
+3. 确认无草稿、生产签名、正式发布、Store MSIX 或交接、Snap 上传。仍保留 Mac 必需的 ad-hoc 完整性校验。候选字节不得晋升正式发行。
 
 组装结果可从 Actions 运行的 `release-candidate` 工件下载。`candidate-download` 作业重新下载并校验每个文件。候选包不含发行更新签名，演练不会创建草稿或公开 Release。正式发行在 `main` 上使用已授权标签，并使用当次运行中核验通过的工件。
+
+### Intel 桌面恢复演练
+
+默认保持 `intel_checkpoint=false`。单独启用后，预检通过才会启动只读 Intel 编译作业。只有成功作业才能交付检查点，按尝试编号命名，保留七天，按不可变 ID 下载。消费作业重新准备依赖，核对源码、引用、标签、模式、版本、工作区和 SDK 绝对路径、工具链、归档及 CTest 计划。不得改写 CMake 路径、替换诊断包或跨运行恢复。遇到不符、过期或生产者冲突须重新干净构建。
+
+获准后分两次独立演练。先做上述 Windows CLI 演练，再对同一隔离提交单独执行桌面演练。
+
+```sh
+gh workflow run release.yml --repo xiaodaozhi/xdzip --ref BRANCH -f candidate=true -f intel_checkpoint=true -f retry_probe=false -f publish_store=false -f dependencies=auto
+```
+
+1. 首次应通过 Intel 编译，在 native (macos-15-intel) 恢复检查点后主动停止。其余平台均应通过。核查源码、Intel 的 release-build-evidence 恢复记录，不签名、不发布、不读生产缓存、不提交商店。
+2. 两轮演练各自在补跑前后使用上方 run view 命令及 `gh api --paginate --slurp repos/xiaodaozhi/xdzip/actions/runs/RUN_ID/artifacts > artifacts-ATTEMPT.json` 留档。记录运行号、原始 SHA、引用、作业 ID、生产尝试和各类工件（含诊断）的 ID、名称、digest、size_in_bytes、created_at、expires_at、expired。成功输入必须未过期且未变化。内层归档 SHA-256 与 Actions 外层 ZIP 摘要分别核对。
+3. 使用上方补跑命令仅指定失败的 Intel native 作业。原编译作业、其他成功平台作业及工件保持不变。逐项比对两次 intel-restore.json 的 CTest 计划和摘要。要求第一次生产、第二次消费、检查点 ID 和摘要一致、计时含 desktop-restore 且无桌面编译命令。全部组件测试、浏览器 900 秒截止、真实原生会话、打包、验证与候选组装均须通过。额外尝试不能作为本次演练通过的证据。超时仍失败。分片退出时间以等待进程返回时的观测为准，缺失记录视为未知。
+4. 不迁移 Ninja 构建树。依赖准备与 Rust 工作区测试编译仍可能重复。实际演练通过并复核额外 Intel 机时成本前，不在正式发行启用。回滚时在新运行关闭此输入，原运行保持原工作流。

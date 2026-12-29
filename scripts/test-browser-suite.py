@@ -36,6 +36,14 @@ arguments = sys.argv[1:]
 selected = arguments[:arguments.index('-v1')]
 if not selected:
     selected = names
+if os.environ.get('PROBE_SLOW') in selected:
+    marker = pathlib.Path('release-slow')
+    for _ in range(500):
+        if marker.exists():
+            break
+        time.sleep(.02)
+    else:
+        sys.exit(9)
 if os.environ.get('PROBE_NO_LOG') in selected:
     sys.exit(0)
 output = pathlib.Path(arguments[arguments.index('-o') + 1].removesuffix(',txt'))
@@ -128,6 +136,26 @@ class BrowserSuiteTest(unittest.TestCase):
     def run_probe(self):
         return runner.run_suite([sys.executable, str(self.stub)], self.output, self.env, self.root)
 
+    def test_fast_exit_visible_while_first_shard_is_blocked(self):
+        self.env['PROBE_SLOW'] = 'testAlpha'
+        publish = runner.write_manifest
+        observed = []
+
+        def snapshot(path, data):
+            publish(path, data)
+            rows = json.loads(path.read_text(encoding='utf-8'))['shards']
+            if len(rows) == 2 and rows[1]['status'] == 'passed' and rows[0]['status'] == 'running':
+                observed.append(rows[1]['exited_at'])
+                (self.root/'release-slow').touch()
+
+        with mock.patch.object(runner, 'worker_count', return_value=2), mock.patch.object(
+                runner, 'write_manifest', snapshot):
+            self.assertEqual(self.run_probe(), 0)
+        self.assertEqual(len(observed), 1)
+        first, last = json.loads(next((self.root/'timings').glob('*.json')).read_bytes())['shards']
+        self.assertLess(last['exited_at'], first['exited_at'])
+        self.assertGreaterEqual(first['elapsed_ms'], last['elapsed_ms'])
+
     def test_every_discovered_function_runs_once_and_is_recorded(self):
         self.assertEqual(self.run_probe(), 0)
         manifest = json.loads(next((self.root / 'timings').glob('browser-suite-*.json')).read_text())
@@ -203,6 +231,10 @@ class BrowserSuiteTest(unittest.TestCase):
         self.assertEqual(len(shards), 5)
         self.assertEqual(shards[0]['functions'], [runner.VIEWER])
         self.assertEqual(shards[0]['status'], 'failed')
+        self.assertEqual(shards[0]['phase'], 'exclusive')
+        for item in shards[1:]:
+            self.assertEqual(item['phase'], 'parallel')
+            self.assertLessEqual(shards[0]['exited_at'], item['started_at'])
         self.assertTrue(all(row['status'] == 'passed' for row in shards[1:]))
         self.assertCountEqual([name for row in shards for name in row['functions']], names)
 

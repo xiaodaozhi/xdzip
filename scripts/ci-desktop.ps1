@@ -125,6 +125,17 @@ try {
 Assert-CleanSources
 if ($QtNetworkOnly -or $DependenciesOnly) { return }
 $aqtPython = if ($IsWindows) { Join-Path $qtEnvironment 'Scripts/python.exe' } else { Join-Path $qtEnvironment 'bin/python' }
+if ($env:XDZIP_INTEL_CHECKPOINT -eq 'compile') {
+    if (!$ReleaseBuild -or !$IsMacOS -or $env:XDZIP_MACOS_INTEL_CI -ne '1') { throw 'Wrong checkpoint host' }
+    $env:PATH = "$(Join-Path $qtPrefix 'bin')$([IO.Path]::PathSeparator)$env:PATH"
+    $env:QT_QPA_PLATFORM = 'offscreen'
+    $env:QT_QUICK_BACKEND = 'software'
+    $env:XDZIP_CI_POWERSHELL = (Get-Process -Id $PID).Path
+    Set-CiPhase 'native-build'
+    Invoke-Checked python (@('scripts/desktop.py', 'build') + $shared)
+    Invoke-Checked python @('scripts/intel_checkpoint.py', 'pack')
+    return
+}
 Set-CiPhase 'source-contracts'
 Invoke-Checked python @('scripts/sync-version.py', '--check')
 Invoke-Checked python @('scripts/check-ui-i18n.py')
@@ -169,8 +180,19 @@ Set-CiPhase 'settings-compat'
 Invoke-Checked python @('scripts/check-settings-compat.py', '--qt-prefix', $qtPrefix, '--output', 'build/settings-compat')
 New-Item -ItemType Directory -Force 'build/review' | Out-Null
 Copy-Item 'build/settings-compat/settings-compat.json' 'build/review/settings-compat.json'
-Set-CiPhase 'native-build'
-Invoke-Checked python (@('scripts/desktop.py', 'build') + $shared)
+if ($env:XDZIP_INTEL_CHECKPOINT -eq 'restore') {
+    if (!$ReleaseBuild -or !$SeparateNativeSessions -or !$IsMacOS -or $env:XDZIP_MACOS_INTEL_CI -ne '1') {
+        throw 'Wrong checkpoint consumer'
+    }
+    Set-CiPhase 'desktop-restore'
+    Invoke-Checked python @('scripts/intel_checkpoint.py', 'restore')
+    if ($env:CHECKPOINT_KIND -eq 'candidate' -and $env:GITHUB_RUN_ATTEMPT -eq '1') {
+        throw 'Intel checkpoint retry probe before component tests'
+    }
+} else {
+    Set-CiPhase 'native-build'
+    Invoke-Checked python (@('scripts/desktop.py', 'build') + $shared)
+}
 if ($BrowserStability) {
     $env:XDZIP_BROWSER_TIMING_DIR = Join-Path (Get-Location) 'build/review/browser-timings'
     Set-CiPhase 'browser-repeat'

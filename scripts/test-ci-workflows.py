@@ -2,9 +2,12 @@
 """Validate lightweight CI and the separately dispatched desktop workflows."""
 import importlib.util
 import json
+import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
+import sys
 import tempfile
 import tomllib
 import unittest
@@ -13,6 +16,7 @@ from unittest import mock
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
+LANES = {'': 'windows-2022', '-arm': 'macos-15', '-intel': 'macos-15-intel', '-linux': 'ubuntu-24.04'}
 
 
 class UniqueLoader(yaml.BaseLoader):
@@ -246,11 +250,51 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(workflow['jobs']['draft']['needs'], 'resolve')
         native = workflow['jobs']['native']
         preflight = workflow['jobs']['macos-signing-preflight']
-        self.assertEqual(set(preflight['strategy']['matrix']['os']), {'macos-15', 'macos-15-intel'})
+        self.assertEqual(preflight['strategy']['matrix']['os'], ['macos-15'])
+        intel = workflow['jobs']['intel-signing-preflight']
+        self.assertEqual(intel['strategy']['matrix']['os'], ['macos-15-intel'])
+        self.assertEqual(intel['steps'], preflight['steps'])
         self.assertIn('scripts/test-cli-bundle.py', '\n'.join(step.get('run', '') for step in preflight['steps']))
-        self.assertIn('macos-signing-preflight', native['needs'])
-        self.assertIn("needs.macos-signing-preflight.result == 'success'", native['if'])
-        self.assertEqual(set(native['strategy']['matrix']['os']), {'windows-2022', 'macos-15', 'macos-15-intel', 'ubuntu-24.04'})
+        jobs = workflow['jobs']
+        licenses = jobs['licenses']
+        self.assertEqual(licenses['needs'], 'resolve')
+        self.assertIn('licenses', jobs['contracts']['needs'])
+        self.assertEqual("qt-license-v1-${{ hashFiles('scripts/qt-license-sources.json') }}", licenses['steps'][1]['with']['key'])
+        self.assertNotIn('restore-keys', repr(licenses))
+        self.assertEqual(licenses['steps'][-2]['run'], 'python3 scripts/preflight-qt-licenses.py')
+        for suffix, runner in LANES.items():
+            build = jobs['native' + suffix]
+            self.assertEqual(build['name'], 'native (${{ matrix.os }})')
+            self.assertIn('licenses', build['needs'])
+            self.assertIn("needs.licenses.result == 'success'", build['if'])
+            if runner.startswith('macos'):
+                precheck = ('intel' if suffix == '-intel' else 'macos') + '-signing-preflight'
+                self.assertIn(precheck, build['needs'])
+                self.assertIn(f"needs.{precheck}.result == 'success'", build['if'])
+            self.assertEqual(build['steps'][1]['with']['artifact-ids'], "${{ needs.licenses.outputs.license_id || '0' }}")
+            self.assertEqual(build['steps'][2]['run'], 'python scripts/preflight-qt-licenses.py --offline')
+            self.assertEqual(next(step for step in build['steps'] if step.get('id') == 'build')
+                             ['env']['XDZIP_LICENSE_OFFLINE'], '1')
+            for stage in ('native', 'verify', 'native-sessions'):
+                job = jobs[stage + suffix]
+                self.assertEqual(job['strategy']['matrix']['os'], [runner])
+                self.assertEqual(job['strategy']['fail-fast'], 'false')
+                self.assertIn('receipt_id', job['outputs'])
+                if stage != 'native':
+                    self.assertEqual(job['needs'], ['resolve', 'native' + suffix])
+                    self.assertIn("needs.native" + suffix + ".result == 'success'", job['if'])
+                    field = 'session_id' if stage == 'native-sessions' else 'package_id'
+                    self.assertIn('needs.native' + suffix + '.outputs.' + field, job['env']['XDZIP_HANDOFF_ID'])
+                    self.assertIn('needs.native' + suffix + '.outputs.' + field.replace('_id', '_receipt'),
+                                  job['env']['XDZIP_HANDOFF_SHA256'])
+                    if stage == 'verify':
+                        commands = [step.get('run', '') for step in job['steps']]
+                        self.assertLess(commands.index('python scripts/release_handoff.py unpack'),
+                                        commands.index('python scripts/release_handoff.py finish-cli'))
+                        self.assertLess(commands.index('python scripts/release_handoff.py finish-cli'),
+                                        commands.index('./scripts/ci-release.ps1 -Stage Verify'))
+                    self.assertTrue(any('env.XDZIP_HANDOFF_ID' in step.get('with', {}).get('artifact-ids', '')
+                                        for step in job['steps']))
         self.assertIn('scripts/ci-release.ps1 -Stage Build', '\n'.join(step.get('run', '') for step in native['steps']))
         jobs = workflow['jobs']
         self.assertEqual(native['permissions'], {'contents': 'read', 'actions': 'read'})
@@ -284,29 +328,131 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(sessions['strategy']['matrix']['os'], native['strategy']['matrix']['os'])
         self.assertIn("needs.native.result == 'success'", sessions['if'])
         self.assertTrue(any('scripts/ci-native-sessions.ps1' in step.get('run', '') for step in sessions['steps']))
-        self.assertTrue(any('release-session-input-' in step.get('with', {}).get('name', '') for step in sessions['steps']))
         self.assertTrue(any('release-session-verified-' in step.get('with', {}).get('name', '') for step in sessions['steps']))
-        self.assertEqual(jobs['sign']['needs'], ['resolve', 'verify', 'native-sessions', 'contracts'])
-        self.assertEqual(jobs['candidate-assembly']['needs'], ['resolve', 'verify', 'native-sessions', 'contracts'])
+        required = ['resolve', *[stage + suffix for stage in ('native', 'verify', 'native-sessions')
+                                 for suffix in LANES], 'contracts']
         for name in ('sign', 'candidate-assembly'):
+            self.assertEqual(jobs[name]['needs'], required)
             steps = jobs[name]['steps']
-            self.assertTrue(any('release-session-verified-*' == step.get('with', {}).get('pattern') for step in steps))
-            self.assertTrue(any('release-build-identity-*' == step.get('with', {}).get('pattern') for step in steps))
+            self.assertTrue(any('steps.inputs.outputs.ids' in step.get('with', {}).get('artifact-ids', '')
+                                for step in steps))
             self.assertTrue(any('scripts/native_session_handoff.py gate' in step.get('run', '') for step in steps))
+        for job in ('publish', 'verify-public'):
+            self.assertTrue(any('needs.sign.outputs.signed_id' in step.get('with', {}).get('artifact-ids', '')
+                                for step in jobs[job]['steps']))
         self.assertEqual(jobs['publish']['needs'], ['resolve', 'sign'])
-        self.assertEqual(jobs['verify-public']['needs'], ['resolve', 'publish'])
+        self.assertEqual(jobs['verify-public']['needs'], ['resolve', 'sign', 'publish'])
         for name in ['draft', 'sign', 'publish', 'verify-public']:
             self.assertIn('!inputs.candidate', jobs[name]['if'])
         for name in ['resolve', 'native', 'native-sessions', 'verify', 'contracts', 'candidate-assembly', 'candidate-download']:
             self.assertNotIn('environment', jobs[name])
             if name != 'native':
                 self.assertNotIn('permissions', jobs[name])
-            self.assertNotIn('secrets.', repr(jobs[name]))
+            if name != 'native':
+                self.assertNotIn('secrets.', repr(jobs[name]))
         self.assertEqual(jobs['sign']['environment'], 'release-signing')
         self.assertEqual(jobs['publish']['environment'], 'release-signing')
         stability = self.workflows['browser-stability.yml']
         self.assertEqual(set(stability['on']), {'workflow_dispatch'})
         self.assertIn('-BrowserStability', '\n'.join(step.get('run', '') for step in stability['jobs']['repeat']['steps']))
+
+    @unittest.skipUnless(shutil.which('bash'), 'Resolve step uses bash')
+    def test_intel_checkpoint_admission_and_transfer(self):
+        jobs = self.workflows['release.yml']['jobs']
+        script = jobs['resolve']['steps'][0]['run']
+        env = dict(os.environ, INTEL_CHECKPOINT='true', RETRY_PROBE='false', CANDIDATE='true',
+                   PUBLISH_STORE='false', QT_NETWORK_PROBE='false', QT_IMAGE_PROBE='false',
+                   NATIVE_DEPENDENCIES='off', NATIVE_DEPENDENCY_RUNNER='all', RELEASE_TAG='',
+                   GITHUB_REF='refs/heads/ci/isolated')
+        for delta in [{}, dict(CANDIDATE='false', GITHUB_REF='refs/heads/main', RELEASE_TAG='v1.2.3'),
+                      dict(GITHUB_REF='refs/heads/main'), dict(RETRY_PROBE='true'), dict(PUBLISH_STORE='true'),
+                      dict(QT_NETWORK_PROBE='true'), dict(NATIVE_DEPENDENCIES='hit')]:
+            result = subprocess.run(['bash', '-c', script], env={**env, **delta}, capture_output=True)
+            self.assertEqual(result.returncode == 0, not delta or delta.get('CANDIDATE') == 'false', delta)
+        compile_job = jobs['intel-compile']
+        self.assertEqual(compile_job['permissions'], {'contents': 'read', 'actions': 'read'})
+        self.assertNotIn('secrets.', repr(compile_job))
+        self.assertIn('inputs.intel_checkpoint', compile_job['if'])
+        self.assertNotIn('overwrite', compile_job['steps'][-1]['with'])
+        self.assertIn('github.run_attempt', compile_job['steps'][-1]['with']['name'])
+        consumer = jobs['native-intel']
+        self.assertIn('intel-compile', consumer['needs'])
+        self.assertIn("needs.intel-compile.result == 'success'", consumer['if'])
+        for field in ['ID', 'DIGEST', 'RECEIPT', 'ATTEMPT']:
+            self.assertIn('needs.intel-compile.outputs.', consumer['env']['CHECKPOINT_' + field])
+        self.assertIn('!(inputs.candidate && inputs.intel_checkpoint)', jobs['store-msix']['if'])
+
+    def test_retry_probe_admission_and_isolation(self):
+        jobs = self.workflows['release.yml']['jobs']
+        script = jobs['resolve']['steps'][0]['run']
+        env = dict(os.environ, INTEL_CHECKPOINT='false', RETRY_PROBE='true', CANDIDATE='true', PUBLISH_STORE='false',
+                   QT_NETWORK_PROBE='false', QT_IMAGE_PROBE='false', NATIVE_DEPENDENCIES='off',
+                   NATIVE_DEPENDENCY_RUNNER='all', RELEASE_TAG='', GITHUB_REF='refs/heads/ci/isolated')
+        for delta in [{}, dict(RELEASE_TAG='v1.2.3'), dict(CANDIDATE='false'), dict(PUBLISH_STORE='true'),
+                      dict(GITHUB_REF='refs/heads/main'), dict(GITHUB_REF='refs/tags/probe')]:
+            result = subprocess.run(['bash', '-c', script], env={**env, **delta}, capture_output=True)
+            self.assertEqual(result.returncode == 0, not delta, delta)
+        self.assertIn('!inputs.retry_probe', jobs['store-msix']['if'])
+        self.assertIn('!inputs.candidate', jobs['store-ready']['if'])
+        fixture = next(step for step in jobs['licenses']['steps'] if '503' in step.get('name', ''))
+        self.assertIn('test_cold_recovery_and_zero_network_hit', fixture['run'])
+        self.assertEqual(fixture['if'], 'inputs.candidate && inputs.retry_probe')
+        steps = jobs['verify']['steps']
+        stop = next(i for i, step in enumerate(steps) if 'retry probe' in step.get('run', ''))
+        self.assertIn("runner.os == 'Windows' && github.run_attempt == 1", steps[stop]['if'])
+        self.assertIn('unpack', steps[stop-1]['run'])
+        self.assertIn('finish-cli', steps[stop+1]['run'])
+        audit = jobs['candidate-assembly']['steps'][-1]
+        self.assertEqual(audit['with']['path'], 'build/retry-audit.json')
+        self.assertEqual(audit['if'], 'inputs.candidate && inputs.retry_probe')
+
+    def test_optional_r2_reader_is_main_only_and_step_scoped(self):
+        jobs = self.workflows['release.yml']['jobs']
+        for name in ['licenses', *('native' + suffix for suffix in LANES)]:
+            job = jobs[name]
+            steps = [step for step in job['steps'] if 'secrets.' in repr(step)]
+            self.assertEqual(len(steps), 1)
+            reader = steps[0]
+            for condition in ("vars.XDZIP_CI_R2_READ == 'true'", "!inputs.candidate",
+                              "github.ref == 'refs/heads/main'", "needs.resolve.outputs.revision == github.sha",
+                              "inputs.dependencies == 'auto'", "steps.r2sdk.outcome == 'success'"):
+                self.assertIn(condition, reader['if'])
+            self.assertIn('--mode read --scope ', reader['run'])
+            if name != 'licenses':
+                self.assertIn('vars.XDZIP_CI_R2_QT', reader['env']['INCLUDE_QT'])
+                self.assertIn('--with-qt', reader['run'])
+            self.assertNotIn('continue-on-error', reader)
+            self.assertEqual(sorted(re.findall(r'secrets\.(\w+)', repr(job))),
+                             ['XDZIP_CI_R2_READ_KEY', 'XDZIP_CI_R2_READ_SECRET'])
+            self.assertNotIn('SEED', repr(job))
+            setup = next(step for step in job['steps'] if step.get('id') == 'r2sdk')
+            self.assertIn('--require-hashes', setup['run'])
+            self.assertIn(setup['if'], reader['if'])
+
+    def test_release_download_requires_complete_distinct_successful_producers(self):
+        jobs = self.workflows['release.yml']['jobs']
+        for target in ('candidate-assembly', 'sign'):
+            steps = jobs[target]['steps']
+            guard = next(step for step in steps if step.get('id') == 'inputs')
+            self.assertEqual(guard['env']['JOBS'], '${{ toJSON(needs) }}')
+            script = guard['run'].splitlines()[1:-1]
+            with tempfile.TemporaryDirectory() as temp:
+                output = Path(temp) / 'outputs'
+                needs = {key: {'result': 'success', 'outputs': {'receipt_id': str(index)}}
+                         for index, key in enumerate(jobs[target]['needs'], 1)}
+
+                def execute():
+                    return subprocess.run([sys.executable, '-c', '\n'.join(script)], capture_output=True,
+                                          env=dict(os.environ, JOBS=json.dumps(needs), GITHUB_OUTPUT=str(output)))
+
+                self.assertEqual(execute().returncode, 0)
+                self.assertEqual(len(output.read_text().strip().split(',')), 12)
+                needs['native-arm']['result'] = 'skipped'
+                self.assertNotEqual(execute().returncode, 0)
+                needs['native-arm'] = needs['native-intel']
+                self.assertNotEqual(execute().returncode, 0)
+                del needs['native-arm']
+                self.assertNotEqual(execute().returncode, 0)
 
     def test_production_update_keys_only_reach_the_independent_verification_step(self):
         production = self.workflows['production-update-acceptance.yml']
@@ -357,7 +503,9 @@ class WorkflowTests(unittest.TestCase):
         for job in ('native', 'macos-signing-preflight', 'contracts'):
             self.assertIn('!inputs.qt_network_probe', jobs[job]['if'])
         self.assertIn("needs.native.result == 'success'", jobs['verify']['if'])
-        self.assertIn("needs.verify.result == 'success'", jobs['candidate-assembly']['if'])
+        for target in ('candidate-assembly', 'store-msix'):
+            for job in jobs[target]['needs']:
+                self.assertIn(f"needs.{job}.result == 'success'", jobs[target]['if'])
         probe = jobs['candidate-qt-network-probe']
         self.assertIn('inputs.candidate && inputs.qt_network_probe', probe['if'])
         self.assertEqual(probe['needs'], 'resolve')
@@ -452,7 +600,7 @@ class WorkflowTests(unittest.TestCase):
             self.assertIn("inputs.native_dependencies == 'off'", jobs[name]['if'])
         probe = jobs['native-dependencies']
         choices = inputs['native_dependency_runner']['options']
-        self.assertEqual(choices, ['all', *jobs['native']['strategy']['matrix']['os']])
+        self.assertEqual(choices, ['all', *LANES.values()])
         default_matrix = json.dumps(choices[1:], separators=(',', ':'))
         self.assertIn(default_matrix, probe['strategy']['matrix']['os'])
         self.assertEqual(probe['permissions'], {'contents': 'read', 'actions': 'read'})

@@ -180,7 +180,7 @@ def notices(output):
     (output/'rust-dependencies.json').write_text(json.dumps(inventory, indent=2)+'\n')
 
 
-def package(args):
+def package(args, *, stage_only=False):
     if platform.system() == 'Darwin' and macos_arch() != 'arm64' and os.environ.get('XDZIP_CLI_RELEASE_BUILD') != '1':
         raise ValueError('Intel packaging requires the dedicated release path')
     directory = generated(args.build_dir)
@@ -212,6 +212,14 @@ def package(args):
         (payload/'notices').mkdir()
         shutil.copy2(runtime/'Microsoft-VC-runtime-license.rtf', payload/'notices')
     notices(payload/'notices')
+    if stage_only:
+        # Rust metadata and app-local runtimes belong to the producer.
+        shutil.copyfile(verification, output/'verification.json')
+        return
+    archive_payload(payload, verification, identity, output)
+
+
+def archive_payload(payload, verification, identity, output):
     files = []
     for path in sorted(payload.rglob('*')):
         if path.is_symlink():
@@ -237,7 +245,7 @@ def package(args):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('stage', choices=['build','test','bundle','package'])
+    parser.add_argument('stage', choices=['build','test','bundle','package','stage-package'])
     parser.add_argument('--build-dir', type=Path, default=ROOT/'build/cli')
     parser.add_argument('--profile', choices=['debug', 'release', 'relwithdebinfo'], default='release')
     parser.add_argument('--codec', type=Path)
@@ -254,7 +262,7 @@ def main():
     elif args.stage == 'bundle':
         bundle(args)
     else:
-        package(args)
+        package(args, stage_only=args.stage == 'stage-package')
 
 
 if __name__ == '__main__':
