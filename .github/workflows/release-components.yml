@@ -15,8 +15,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh api repos/xiaodaozhi/xdzip/actions/artifacts/18182698857/zip > "$RUNNER_TEMP/evidence.zip"
-          gh api repos/xiaodaozhi/xdzip/actions/artifacts/18180704789/zip > "$RUNNER_TEMP/windows.zip"
+          gh api repos/xiaodaozhi/xdzip/actions/artifacts/18185951912/zip > "$RUNNER_TEMP/evidence.zip"
+          gh api repos/xiaodaozhi/xdzip/actions/artifacts/18186915238/zip > "$RUNNER_TEMP/windows.zip"
           python3 - <<'PY'
           import zipfile
           import os
@@ -24,7 +24,7 @@ jobs:
           with zipfile.ZipFile(os.environ['RUNNER_TEMP'] + '/' + os.environ.get('EVIDENCE', 'evidence.zip')) as archive:
               for item in archive.infolist():
                   name = PurePosixPath(item.filename).name
-                  if not (name.startswith('browser-tests-shard-') and name.endswith('.log')):
+                  if not ('qml' in name and name.endswith('.log')):
                       continue
                   print('\n--- ' + name + ' ---')
                   data = archive.read(item).decode('utf-8', 'replace').splitlines()
@@ -36,8 +36,7 @@ jobs:
           import os,zipfile
           with zipfile.ZipFile(os.environ["RUNNER_TEMP"] + "/windows.zip") as z:
               for n in z.namelist():
-                  if "browser-tests-shard-" in n and n.endswith(".log"):
+                  if "qml" in n and n.endswith(".log"):
                       lines=z.read(n).decode("utf-8","replace").splitlines()
-                      for i,line in enumerate(lines):
-                          if "FAIL!" in line: print(n, " | ".join(lines[i:i+4]))
+                      print(n, "\n".join(lines[-80:]))
           PY
