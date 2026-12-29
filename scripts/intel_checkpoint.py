@@ -96,6 +96,10 @@ def selected(path):
     # Do not transfer Ninja state, build intermediates or a previous test result.
     if path.is_absolute() or '..' in path.parts or not path.parts:
         return False
+    # bridge-probe links its Rust library into the executable. Cargo's
+    # build tree contains cxxbridge source symlinks and isn't a test input.
+    if path.parts[:3] == ('tools', 'bridge-probe', 'cargo'):
+        return False
     if path.name == 'CTestTestfile.cmake':
         return True
     if path.parts[0] not in ('apps', 'tools', 'cli', 'generated', 'qml', 'desktop-build.json', 'CMakeCache.txt'):

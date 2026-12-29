@@ -72,6 +72,9 @@ set_tests_properties(qt_zip_browser PROPERTIES TIMEOUT 900)
             font_manifest_sha256=sha256(font))))
         self.binary = desktop/'apps/desktop/xdzip-browser-tests'
         self.digest = sha256(self.binary)
+        cargo = desktop/'tools/bridge-probe/cargo/release/build/cxxbridge'
+        cargo.mkdir(parents=True)
+        (cargo/'lib.rs').symlink_to(self.root/'fixture.c')
         checkpoint.pack()
         results = dict(line.split('=') for line in output.read_text().splitlines())
         os.environ.update(CHECKPOINT_RECEIPT=results['receipt'], CHECKPOINT_ATTEMPT=results['attempt'],
@@ -85,6 +88,7 @@ set_tests_properties(qt_zip_browser PROPERTIES TIMEOUT 900)
     def test_ctest_after_fresh_checkout_without_compiler(self):
         checkpoint.restore()
         self.assertFalse((checkpoint.DESKTOP/'build.ninja').exists())
+        self.assertFalse((checkpoint.DESKTOP/'tools/bridge-probe/cargo').exists())
         self.assertEqual(sha256(self.binary), self.digest)
         self.assertIn('100% tests passed', self.command('ctest', '--test-dir', 'build/desktop', '--no-tests=error'))
         with self.assertRaises(ValueError):
