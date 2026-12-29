@@ -1,0 +1,32 @@
+name: Linux failure diagnostics
+on:
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: read
+jobs:
+  logs:
+    if: github.ref == 'refs/heads/ci/linux-failure-diagnostics'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Fetch owned release diagnostics
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/xiaodaozhi/xdzip/actions/artifacts/18142259162/zip > "$RUNNER_TEMP/evidence.zip"
+          python3 - <<'PY'
+          import zipfile
+          import os
+          from pathlib import PurePosixPath
+          with zipfile.ZipFile(os.environ['RUNNER_TEMP'] + '/evidence.zip') as archive:
+              for item in archive.infolist():
+                  name = PurePosixPath(item.filename).name
+                  if not (name.startswith('browser-tests-shard-') and name.endswith('.log')):
+                      continue
+                  print('\n--- ' + name + ' ---')
+                  data = archive.read(item).decode('utf-8', 'replace').splitlines()
+                  for line in data[-120:]:
+                      print(line[:500])
+          PY
