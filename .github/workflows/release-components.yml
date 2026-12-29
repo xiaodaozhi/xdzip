@@ -107,5 +107,5 @@ jobs:
           ! grep -q "not found" /tmp/browser-ldd.txt
           for test in archiveCommentWindowFlows legacyFilenameResolutionThroughNativeModelAndTasks; do
             echo "--- gdb $test ---"
-            timeout 300 gdb -batch -ex 'set pagination off' -ex 'run' -ex 'thread apply all bt' --args build/desktop/apps/desktop/xdzip-browser-tests "$test" -nocrashhandler
+            timeout 300 build/desktop/apps/desktop/xdzip-browser-tests "$test" -nocrashhandler
           done
