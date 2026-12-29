@@ -37,7 +37,9 @@ Button {
         textFormat: Text.PlainText
         wrapMode: root.wrapLabel ? Text.Wrap : Text.NoWrap
         horizontalAlignment: Text.AlignHCenter
-        verticalAlignment: lineCount === 1 ? Text.AlignTop : Text.AlignVCenter
+        // Keep text layout independent of lineCount; changing alignment from
+        // lineCount makes Qt Quick recalculate the line count recursively.
+        verticalAlignment: Text.AlignTop
         OperationTextMetrics {
             id: metrics
             font: label.font
@@ -47,7 +49,8 @@ Button {
             elideWidth: Math.max(0, label.width)
         }
         transform: Translate {
-            y: label.lineCount === 1 ? metrics.topInset(label.height) : 0
+            y: label.lineCount === 1 ? metrics.topInset(label.height) :
+                Math.max(0, (label.height - label.contentHeight) / 2)
         }
         color: !root.enabled ? (root.primary ? Theme.accentDisabledText : Theme.textSecondary) : root.primary ? Theme.accentText : root.dangerous ? Theme.menuDanger : Theme.text
         font.pixelSize: root.labelPixelSize
