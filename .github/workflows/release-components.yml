@@ -15,7 +15,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh api repos/xiaodaozhi/xdzip/actions/artifacts/18142259162/zip > "$RUNNER_TEMP/evidence.zip"
+          gh api repos/xiaodaozhi/xdzip/actions/artifacts/18158657108/zip > "$RUNNER_TEMP/evidence.zip"
           python3 - <<'PY'
           import zipfile
           import os
