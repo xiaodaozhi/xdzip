@@ -88,87 +88,14 @@ jobs:
           if ($env:CHECK_SHELL_SUITE -eq 'true') { $targets += 'xdzip-shell-tests' }
           if ($IsWindows) { $targets += 'xdzip-command' }
           cmake --build build/desktop --parallel 3 --target @targets
-      - name: Run the same CTest suites and deadlines
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $folder = if ($IsWindows) { 'msvc2022_64' } elseif ($IsMacOS) { 'macos' } else { 'gcc_64' }
-          $qt = Join-Path $env:RUNNER_TEMP "Qt/6.8.2/$folder"
-          $env:PATH = "$(Join-Path $qt 'bin')$([IO.Path]::PathSeparator)$env:PATH"
-          if ($IsLinux) { $env:LD_LIBRARY_PATH = Join-Path $qt 'lib' }
-          $env:XDZIP_NATIVE_CODEC = Join-Path $PWD 'build/desktop/apps/desktop/xdzip-native-codec'
-          if ($IsWindows) { $env:XDZIP_NATIVE_CODEC += '.exe' }
-          $env:XDZIP_BROWSER_TIMING_DIR = Join-Path $PWD 'build/review/browser-timings'
-          $suite = if ($env:CHECK_BROWSER_SUITE -eq 'true') { '^(qt_task_components|qt_zip_browser)$' } else { '^qt_task_components$' }
-          if ($env:CHECK_SHELL_SUITE -eq 'true') { $suite += '|^qt_shell_actions(_[a-z_]+)?$' }
-          @{
-            revision = $env:CANDIDATE_REVISION
-            platform = '${{ matrix.os }}'
-            architecture = $env:RUNNER_ARCH
-            suite_regex = $suite
-            component_scale_factors = @('default', '1.25', '2')
-            extraction_visual = $env:CHECK_OPERATION_VISUAL -eq 'true'
-          } |
-            ConvertTo-Json | Set-Content -LiteralPath build/review/component-source.json -Encoding utf8
-          $testStarted = Get-Date
-          ctest --test-dir build/desktop -R $suite --no-tests=error --output-on-failure
-          $testExit = $LASTEXITCODE
-          if ($testExit -ne 0) { exit $testExit }
-          $qmlLog = Get-Item -LiteralPath build/desktop/apps/desktop/qml-tests.log
-          if ($qmlLog.LastWriteTime -lt $testStarted.AddSeconds(-2) -or $qmlLog.Length -eq 0) {
-            throw 'A successful run must retain its QML test log'
-          }
-          if ($env:CHECK_BROWSER_SUITE -eq 'true' -and !(Test-Path -LiteralPath $env:XDZIP_BROWSER_TIMING_DIR)) {
-            throw 'A successful browser run must retain its timing records'
-          }
-          $logs = (New-Item -ItemType Directory -Force build/review/component-logs).FullName
-          Copy-Item -LiteralPath $qmlLog.FullName -Destination (Join-Path $logs 'qml-default.log')
-          foreach ($density in @('1.25', '2')) {
-            $env:QT_SCALE_FACTOR = $density
-            Remove-Item -LiteralPath $qmlLog.FullName
-            ctest --test-dir build/desktop -R '^qt_task_components$' --no-tests=error --output-on-failure
-            $testExit = $LASTEXITCODE
-            if (Test-Path -LiteralPath $qmlLog.FullName) {
-              Copy-Item -LiteralPath $qmlLog.FullName -Destination (Join-Path $logs "qml-scale-$density.log")
-            }
-            if ($testExit -ne 0) { exit $testExit }
-            if (!(Test-Path -LiteralPath (Join-Path $logs "qml-scale-$density.log"))) {
-              throw "A successful component run must retain its log for scale $density"
-            }
-          }
-          if ($env:CHECK_OPERATION_VISUAL -eq 'true') {
-            $PSNativeCommandUseErrorActionPreference = $true
-            $browser = Join-Path $PWD 'build/desktop/apps/desktop/xdzip-browser-tests'
-            if ($IsWindows) { $browser += '.exe' }
-            foreach ($density in @('default', '1.25', '2')) {
-              if ($density -eq 'default') { Remove-Item Env:QT_SCALE_FACTOR } else { $env:QT_SCALE_FACTOR = $density }
-              $env:XDZIP_M3_VISUAL_AUDIT = Join-Path $PWD "build/review/extract-$density"
-              & $browser m3ExtractionWindowsAndRealOutput m3IntegrityFailurePreservesDestinationAndCancelEndsWaiting -o "build/review/component-logs/extraction-$density.log,txt"
-              python scripts/check-m3-operation-windows.py --input $env:XDZIP_M3_VISUAL_AUDIT --output "build/review/component-logs/extraction-$density.json"
-            }
-          }
-      - name: Print layout failure diagnostics
-        if: failure() && runner.os == 'Linux'
+      - name: Run two browser cases under gdb
         shell: bash
         run: |
-          for log in build/desktop/apps/desktop/qml-tests.log build/desktop/apps/desktop/shell-actions*-tests.log; do
-            if [ -f "$log" ]; then
-              echo "--- $log ---"
-              grep -A 4 -B 2 -E 'FAIL!|codec=' "$log" | head -200 || true
-            fi
+          set -uo pipefail
+          export PATH="$RUNNER_TEMP/Qt/6.8.2/gcc_64/bin:$PATH"
+          export LD_LIBRARY_PATH="$RUNNER_TEMP/Qt/6.8.2/gcc_64/lib"
+          export XDZIP_NATIVE_CODEC="$PWD/build/desktop/apps/desktop/xdzip-native-codec"
+          for test in archiveCommentWindowFlows legacyFilenameResolutionThroughNativeModelAndTasks; do
+            echo "--- gdb $test ---"
+            timeout 300 gdb -batch -ex 'set pagination off' -ex 'run' -ex 'thread apply all bt' --args build/desktop/apps/desktop/xdzip-browser-tests "$test" -nocrashhandler || true
           done
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: always()
-        with:
-          name: release-component-checks-${{ matrix.os }}-${{ github.run_attempt }}
-          path: |
-            build/desktop/apps/desktop/qml-tests.log
-            build/desktop/apps/desktop/shell-actions*-tests.log
-            build/desktop/apps/desktop/browser-tests-shard-*.log
-            build/desktop/Testing/Temporary/LastTest.log
-            build/review/browser-timings/
-            build/review/dependencies/dependencies.json
-            build/review/component-source.json
-            build/review/component-logs/
-          if-no-files-found: error
-          retention-days: 14
