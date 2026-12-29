@@ -25,6 +25,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           python3 scripts/test-version.py
+          python3 scripts/test-failed-release-retry.py
           if [[ -n "$BASE" && "$BASE" != 0000000000000000000000000000000000000000 ]]; then
             python3 scripts/check-version-commits.py "$BASE"
           fi
