@@ -11036,7 +11036,17 @@ QtObject {
         QTRY_VERIFY((close = activeClose()) && close->isVisible());
         auto *visibleAccessible = QAccessible::queryAccessibleInterface(close);
         QVERIFY(visibleAccessible && visibleAccessible->actionInterface());
+        QSignalSpy closeClicks(close, SIGNAL(clicked()));
+        auto *tabsControl = close->parent();
+        while (tabsControl && tabsControl->metaObject()->indexOfSignal("tabClosed(QVariant)") < 0)
+            tabsControl = tabsControl->parent();
+        QSignalSpy forwarded(tabsControl, SIGNAL(tabClosed(QVariant)));
+        qInfo() << "TAB_ACCESS" << close->objectName() << "enabled" << close->isEnabled()
+                << "actions" << visibleAccessible->actionInterface()->actionNames()
+                << "tabs" << tabsControl << "spy" << forwarded.isValid();
         visibleAccessible->actionInterface()->doAction(QAccessibleActionInterface::pressAction());
+        qInfo() << "TAB_ACCESS_RESULT" << "clicks" << closeClicks.count() << "forwarded" << forwarded.count()
+                << "tabs" << window->property("sessionTabs");
         QTRY_COMPARE(window->property("sessionTabs").toList().size(), 1);
         QTRY_VERIFY((close = activeClose()) && !close->isVisible());
 
