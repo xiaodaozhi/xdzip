@@ -345,11 +345,13 @@ class WorkflowTests(unittest.TestCase):
         for name in ['draft', 'sign', 'publish', 'verify-public']:
             self.assertIn('!inputs.candidate', jobs[name]['if'])
         for name in ['resolve', 'native', 'native-sessions', 'verify', 'contracts', 'candidate-assembly', 'candidate-download']:
-            self.assertNotIn('environment', jobs[name])
             if name != 'native':
+                self.assertNotIn('environment', jobs[name])
                 self.assertNotIn('permissions', jobs[name])
-            if name != 'native':
                 self.assertNotIn('secrets.', repr(jobs[name]))
+            else:
+                self.assertEqual(jobs[name]['permissions'], {'contents': 'read', 'actions': 'read'})
+                self.assertEqual(jobs[name]['environment']['deployment'], 'false')
         self.assertEqual(jobs['sign']['environment'], 'release-signing')
         self.assertEqual(jobs['publish']['environment'], 'release-signing')
         stability = self.workflows['browser-stability.yml']
@@ -410,6 +412,12 @@ class WorkflowTests(unittest.TestCase):
         jobs = self.workflows['release.yml']['jobs']
         for name in ['licenses', *('native' + suffix for suffix in LANES)]:
             job = jobs[name]
+            environment = job['environment']
+            self.assertEqual(environment['deployment'], 'false')
+            self.assertEqual(environment['name'], "${{ github.repository == 'xiaodaozhi/xdzip' && "
+                             "github.ref == 'refs/heads/main' && !inputs.candidate && inputs.dependencies == 'auto' && "
+                             "needs.resolve.outputs.revision == github.sha && vars.XDZIP_CI_R2_READ == 'true' && "
+                             "'microsoft-store' || 'release-no-secrets' }}")
             steps = [step for step in job['steps'] if 'secrets.' in repr(step)]
             self.assertEqual(len(steps), 1)
             reader = steps[0]
@@ -422,8 +430,10 @@ class WorkflowTests(unittest.TestCase):
                 self.assertIn('vars.XDZIP_CI_R2_QT', reader['env']['INCLUDE_QT'])
                 self.assertIn('--with-qt', reader['run'])
             self.assertNotIn('continue-on-error', reader)
+            self.assertNotIn('secrets.', repr(job.get('env', {})))
+            self.assertNotIn('PARTNER_CENTER', repr(job))
             self.assertEqual(sorted(re.findall(r'secrets\.(\w+)', repr(job))),
-                             ['XDZIP_CI_R2_READ_KEY', 'XDZIP_CI_R2_READ_SECRET'])
+                             ['R2_ACCESS_KEY_ID', 'R2_ACCOUNT_ID', 'R2_SECRET_ACCESS_KEY'])
             stage = next(step for step in job['steps'] if '--mode stage' in step.get('run', ''))
             for gate in ("vars.XDZIP_CI_R2_FILL == 'true'", '!inputs.candidate',
                          "github.ref == 'refs/heads/main'", "needs.resolve.outputs.revision == github.sha",

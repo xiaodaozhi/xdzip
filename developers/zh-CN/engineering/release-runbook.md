@@ -44,7 +44,7 @@
 
 - 使用[限定存储桶的令牌](https://developers.cloudflare.com/r2/api/tokens/)。仅可信维护机或 main 上手动触发的许可证写入步骤使用存储桶的现有读写授权，脚本使用 `If-None-Match: *` 写入，冲突时读取并校验已有对象。服务端读写范围比脚本宽，只在写入步骤注入。消费端独立使用对象只读令牌。禁止将密钥写入命令行。
 - 在新的 Python 3.11+ 虚拟环境中执行 `python -m pip install --only-binary=:all: --require-hashes --no-deps -r scripts/ci-r2-requirements.txt`，离线测试用 `python scripts/test-ci-r2.py`。维护机独立注入账户 ID `XDZIP_CI_R2_ACCOUNT`、写入密钥对 `XDZIP_CI_R2_SEED_KEY` 和 `XDZIP_CI_R2_SEED_SECRET`。对已批准的正常准备结果执行 `python scripts/ci_r2.py --mode seed --scope licenses` 或 `--scope native`。仅上传本地存在并通过哈希校验的文件，核查 absent-local 数量。main 上手动触发 [R2 dependency cache](../../../.github/workflows/dependency-cache.yml) 仅填充锁定的许可证，并在新的检出中使用现有只读授权验证每个命中。
-- 经另行批准后，将账户 ID 配置为同名仓库变量，专用只读密钥对配置为 `XDZIP_CI_R2_READ_KEY` 和 `XDZIP_CI_R2_READ_SECRET`，设置变量 `XDZIP_CI_R2_READ=true`。仅 main 触发且冻结 SHA 等于触发 SHA 的正式自动依赖准备可读，仅对应读取步骤接收密钥。候选和强制冷路径均绕过 R2。关闭变量并撤销只读令牌即可停用。本地读取将命令中的 `seed` 改为 `read`，使用独立只读凭据。
+- 通过仓库变量 `XDZIP_CI_R2_READ=true` 启用读取。仅在本仓库 main 触发、冻结 SHA 等于触发 SHA 的正式自动构建中，依赖读取步骤使用受保护的 `microsoft-store` 环境提供的现有只读 R2 授权。该环境只允许 main，缓存读取不创建部署。候选和强制冷路径绕过 R2。关闭读取变量即可停用；本地读取将命令中的 `seed` 改为 `read`，并注入只读凭据。
 - 自动回填需要设置 `XDZIP_CI_R2_FILL=true`，并沿用仅限 main 的 `store-assets-init` 环境提供的桶写入授权。无需预先填充。main 正式构建通过上游校验后暂存依赖，由独立作业再次校验并只创建新对象。R2 服务不可用时继续出包，缓存输入不符合完整性要求则拒绝写入。支持锁定的许可文本、已经下载的 Cargo 原包和 Qt 源码。设置 `XDZIP_CI_R2_QT=true` 后也支持已核对的 Qt SDK 原包。Python wheel 和编译后的 Qt、Sparkle 依赖不走这条回填路径。编译依赖继续沿用现有 Actions 工件复用。
 
 - 规范清单绑定来源 URL、版本、类型、大小和已审 SHA-256，内容键仅用 SHA-256。始终使用本地锁定值和类型大小上限。无凭据、可选 SDK 安装失败、清单未命中或服务不可用时由既有上游流程继续。每次请求最多三次尝试，读取共享 90 秒预算，步骤限时三分钟。内容损坏、清单引用的对象丢失或身份不符时停止，核查来源和锁定值，禁止迁就缓存更改哈希。

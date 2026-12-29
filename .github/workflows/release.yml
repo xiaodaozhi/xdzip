@@ -155,6 +155,9 @@ jobs:
     if: ${{ !inputs.qt_network_probe && !inputs.qt_image_probe && inputs.native_dependencies == 'off' }}
     needs: resolve
     runs-on: ubuntu-24.04
+    environment: &release-cache-reader
+      name: ${{ github.repository == 'xiaodaozhi/xdzip' && github.ref == 'refs/heads/main' && !inputs.candidate && inputs.dependencies == 'auto' && needs.resolve.outputs.revision == github.sha && vars.XDZIP_CI_R2_READ == 'true' && 'microsoft-store' || 'release-no-secrets' }}
+      deployment: false
     timeout-minutes: 10
     outputs:
       license_id: ${{ steps.texts.outputs.artifact-id }}
@@ -182,14 +185,14 @@ jobs:
           & $reader -m pip install --only-binary=:all: --require-hashes --no-deps --retries 1 --timeout 10 -r scripts/ci-r2-requirements.txt
           "reader=$reader" >> $env:GITHUB_OUTPUT
       - name: Read pinned licenses inputs from private R2
-        if: steps.r2sdk.outcome == 'success' && vars.XDZIP_CI_R2_READ == 'true' && !inputs.candidate && inputs.dependencies == 'auto' && github.ref == 'refs/heads/main' && needs.resolve.outputs.revision == github.sha && steps.cache.outputs.cache-hit != 'true'
+        if: github.repository == 'xiaodaozhi/xdzip' && steps.r2sdk.outcome == 'success' && vars.XDZIP_CI_R2_READ == 'true' && !inputs.candidate && inputs.dependencies == 'auto' && github.ref == 'refs/heads/main' && needs.resolve.outputs.revision == github.sha && steps.cache.outputs.cache-hit != 'true'
         shell: pwsh
         timeout-minutes: 3
         env:
           READER: ${{ steps.r2sdk.outputs.reader }}
-          XDZIP_CI_R2_ACCOUNT: ${{ vars.XDZIP_CI_R2_ACCOUNT }}
-          XDZIP_CI_R2_READ_KEY: ${{ secrets.XDZIP_CI_R2_READ_KEY }}
-          XDZIP_CI_R2_READ_SECRET: ${{ secrets.XDZIP_CI_R2_READ_SECRET }}
+          XDZIP_CI_R2_ACCOUNT: ${{ secrets.R2_ACCOUNT_ID }}
+          XDZIP_CI_R2_READ_KEY: ${{ secrets.R2_ACCESS_KEY_ID }}
+          XDZIP_CI_R2_READ_SECRET: ${{ secrets.R2_SECRET_ACCESS_KEY }}
         run: '& $env:READER scripts/ci_r2.py --mode read --scope licenses'
       - name: Exercise cold HTTP 503 recovery with an isolated fixture
         if: inputs.candidate && inputs.retry_probe
@@ -263,6 +266,7 @@ jobs:
       matrix:
         os: [windows-2022]
     runs-on: ${{ matrix.os }}
+    environment: *release-cache-reader
     env:
       XDZIP_MACOS_INTEL_CI: ${{ matrix.os == 'macos-15-intel' && '1' || '' }}
     timeout-minutes: ${{ matrix.os == 'macos-15-intel' && 180 || 90 }}
@@ -297,14 +301,14 @@ jobs:
           & $reader -m pip install --only-binary=:all: --require-hashes --no-deps --retries 1 --timeout 10 -r scripts/ci-r2-requirements.txt
           "reader=$reader" >> $env:GITHUB_OUTPUT
       - name: Read pinned native inputs from private R2
-        if: steps.r2sdk.outcome == 'success' && vars.XDZIP_CI_R2_READ == 'true' && !inputs.candidate && inputs.dependencies == 'auto' && github.ref == 'refs/heads/main' && needs.resolve.outputs.revision == github.sha
+        if: github.repository == 'xiaodaozhi/xdzip' && steps.r2sdk.outcome == 'success' && vars.XDZIP_CI_R2_READ == 'true' && !inputs.candidate && inputs.dependencies == 'auto' && github.ref == 'refs/heads/main' && needs.resolve.outputs.revision == github.sha
         shell: pwsh
         timeout-minutes: 3
         env:
           READER: ${{ steps.r2sdk.outputs.reader }}
-          XDZIP_CI_R2_ACCOUNT: ${{ vars.XDZIP_CI_R2_ACCOUNT }}
-          XDZIP_CI_R2_READ_KEY: ${{ secrets.XDZIP_CI_R2_READ_KEY }}
-          XDZIP_CI_R2_READ_SECRET: ${{ secrets.XDZIP_CI_R2_READ_SECRET }}
+          XDZIP_CI_R2_ACCOUNT: ${{ secrets.R2_ACCOUNT_ID }}
+          XDZIP_CI_R2_READ_KEY: ${{ secrets.R2_ACCESS_KEY_ID }}
+          XDZIP_CI_R2_READ_SECRET: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           INCLUDE_QT: ${{ vars.XDZIP_CI_R2_QT }}
         run: |
           $options = @()
@@ -451,6 +455,7 @@ jobs:
       matrix:
         os: [macos-15]
     runs-on: ${{ matrix.os }}
+    environment: *release-cache-reader
     env:
       XDZIP_MACOS_INTEL_CI: ${{ matrix.os == 'macos-15-intel' && '1' || '' }}
     timeout-minutes: ${{ matrix.os == 'macos-15-intel' && 180 || 90 }}
@@ -525,6 +530,7 @@ jobs:
       matrix:
         os: [macos-15-intel]
     runs-on: ${{ matrix.os }}
+    environment: *release-cache-reader
     env:
       XDZIP_INTEL_CHECKPOINT: ${{ inputs.intel_checkpoint && 'restore' || '' }}
       CHECKPOINT_REVISION: ${{ needs.resolve.outputs.revision }}
@@ -551,6 +557,7 @@ jobs:
       matrix:
         os: [ubuntu-24.04]
     runs-on: ${{ matrix.os }}
+    environment: *release-cache-reader
     env:
       XDZIP_MACOS_INTEL_CI: ${{ matrix.os == 'macos-15-intel' && '1' || '' }}
     timeout-minutes: ${{ matrix.os == 'macos-15-intel' && 180 || 90 }}
