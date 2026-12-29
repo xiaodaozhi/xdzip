@@ -11029,8 +11029,10 @@ QtObject {
                                        QStringLiteral("welcome-") + QTest::currentDataTag()));
         }
 
+        const auto previousPage = window->property("activePage").value<QObject *>();
         sessions.newSession();
         QTRY_COMPARE(window->property("sessionTabs").toList().size(), 2);
+        QTRY_VERIFY(window->property("activePage").value<QObject *>() != previousPage);
         QTRY_VERIFY((close = activeClose()) && close->isVisible());
         auto *visibleAccessible = QAccessible::queryAccessibleInterface(close);
         QVERIFY(visibleAccessible && visibleAccessible->actionInterface());
@@ -22871,6 +22873,8 @@ QtObject {
         QVERIFY(!engine.rootObjects().isEmpty());
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
         auto *controller = window->findChild<BrowserController *>();
+        controller->openPath(QStringLiteral(XDZIP_FIXTURES "/navigation.zip"));
+        QTRY_VERIFY_WITH_TIMEOUT(controller->ready() && !controller->busy(), 5000);
         QTRY_VERIFY(window->property("activePage").value<QObject *>());
         QTRY_VERIFY(findVisual(window->contentItem(), "archiveEmptyState"));
         auto *state = findVisual(window->contentItem(), "archiveEmptyState");
@@ -22918,8 +22922,6 @@ QtObject {
                 }
         };
 
-        controller->openPath(QStringLiteral(XDZIP_FIXTURES "/navigation.zip"));
-        QTRY_VERIFY_WITH_TIMEOUT(controller->ready() && !controller->busy(), 5000);
         QVERIFY(controller->archiveTotal() > 0);
         QVERIFY(!state->isVisible());
         int emptyRow = -1;
