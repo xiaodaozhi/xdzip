@@ -94,21 +94,19 @@ jobs:
           if ($env:CHECK_SHELL_SUITE -eq 'true') { $targets += 'xdzip-shell-tests' }
           if ($IsWindows) { $targets += 'xdzip-command' }
           cmake --build build/desktop --parallel 3 --target @targets
-      - name: Run two browser cases under gdb
+      - name: Check component geometry at every release scale
         shell: bash
         run: |
           set -uo pipefail
           export PATH="$RUNNER_TEMP/Qt/6.8.2/gcc_64/bin:$PATH"
           export LD_LIBRARY_PATH="$RUNNER_TEMP/Qt/6.8.2/gcc_64/lib"
           export XDZIP_NATIVE_CODEC="$PWD/build/desktop/apps/desktop/xdzip-native-codec"
-          test -x build/desktop/apps/desktop/xdzip-browser-tests
-          test -x "$XDZIP_NATIVE_CODEC"
-          ldd build/desktop/apps/desktop/xdzip-browser-tests | tee /tmp/browser-ldd.txt
-          ! grep -q "not found" /tmp/browser-ldd.txt
           status=0
-          ctest --test-dir build/desktop -R '^qt_task_components$' --no-tests=error --output-on-failure || status=1
-          for test in tabCloseTracksWelcomeAndSessionState:zh-CN-light-1 closingWindowClearsTabsBeforeTrayRestore:limit-tasks; do
-            echo "--- gdb $test ---"
-            timeout 300 build/desktop/apps/desktop/xdzip-browser-tests "$test" -nocrashhandler || status=1
+          for density in 1 1.25 2; do
+            echo "--- scale $density ---"
+            QT_SCALE_FACTOR="$density" ctest --test-dir build/desktop -R '^qt_task_components$' --no-tests=error --output-on-failure || status=1
+            if [ -f build/desktop/apps/desktop/qml-tests.log ]; then
+              grep -A 3 -B 2 'FAIL!' build/desktop/apps/desktop/qml-tests.log || true
+            fi
           done
           exit "$status"
