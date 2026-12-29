@@ -305,6 +305,16 @@ FocusScope {
         }
     }
     Rectangle {
+        objectName: pane.prefix + "ListGlassTint"
+        x: files.x
+        y: files.y
+        width: files.width
+        height: files.height
+        z: -1
+        visible: pane.workspace.wallpaperGlass
+        color: Theme.wallpaperArchiveListTint
+    }
+    Rectangle {
         y: navigation.y
         width: navigation.width
         height: navigation.height

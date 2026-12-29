@@ -623,6 +623,7 @@ QtObject {
     readonly property color wallpaperGlassDangerInk: dark ? "#FFC8D1" : "#741727"
     readonly property real wallpaperArchiveVisibilityMaximum: 35
     readonly property real wallpaperArchiveExposureMaximum: dark ? 0.24 : 0.35
+    readonly property real wallpaperArchiveListTintOpacity: dark ? 0.3 : 0.36
     readonly property real wallpaperArchiveHighlightOpacity: 0.68
     readonly property real wallpaperGlassDividerOpacity: 0.15
     readonly property real wallpaperCreateTint: dark ? 0.73 : 0.66
@@ -632,6 +633,7 @@ QtObject {
     readonly property real wallpaperBlurSigma: 12
     readonly property real wallpaperPreferredContrast: 4.5
     readonly property color wallpaperGlassBorder: Qt.rgba(border.r, border.g, border.b, border.a * wallpaperGlassDividerOpacity)
+    readonly property color wallpaperArchiveListTint: Qt.alpha(dark ? "#000000" : "#FFFFFF", wallpaperArchiveListTintOpacity)
     readonly property color wallpaperArchiveSelection: activeAccent ? activeAccent.wallpaperArchiveSelection : (dark ? "#3C4863" : "#C3D3FF")
     function wallpaperArchiveHighlight(fill: color): color {
         return Qt.rgba(fill.r, fill.g, fill.b, fill.a * wallpaperArchiveHighlightOpacity);

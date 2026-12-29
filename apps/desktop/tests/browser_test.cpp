@@ -465,6 +465,11 @@ static QQuickItem *findVisual(QQuickItem *item, const QString &name) {
     return nullptr;
 }
 
+static QRgb wallpaperListTint(bool dark) {
+    const int level = dark ? 0 : 255;
+    return qRgba(level, level, level, qRound((dark ? 0.30 : 0.36) * 255));
+}
+
 static QQuickWindow *loadSettingsWindow(QQmlApplicationEngine &engine) {
     if (QGuiApplication::platformName() != QStringLiteral("offscreen")) {
         engine.load(QUrl("qrc:/xdzip/ui/Browser.qml"));
@@ -12203,8 +12208,14 @@ QtObject {
         QTRY_VERIFY(controller->ready() && !controller->busy());
         auto *archiveWallpaper = findVisual(other->contentItem(), "archiveWallpaper");
         auto *workspace = findVisual(other->contentItem(), "archiveWorkspace");
-        QVERIFY(archiveWallpaper && workspace);
+        auto *listTint = findVisual(other->contentItem(), "archiveListGlassTint");
+        auto *fileTable = findVisual(other->contentItem(), "archiveTable");
+        QVERIFY(archiveWallpaper && workspace && listTint && fileTable);
         QTRY_VERIFY(archiveWallpaper->isVisible() && !secondWallpaper->isVisible());
+        QTRY_VERIFY(listTint->isVisible());
+        QCOMPARE(listTint->property("color").value<QColor>().rgba(), wallpaperListTint(false));
+        QCOMPARE(listTint->size(), fileTable->size());
+        QCOMPARE(listTint->mapToScene(QPointF()), fileTable->mapToScene(QPointF()));
         checkChrome(other, "archiveWallpaper", true);
 
         auto *projection = findVisual(other->contentItem(), "mainWallpaperProjection");
@@ -12264,6 +12275,7 @@ QtObject {
         QQuickItem *gridEntry = nullptr;
         QTRY_VERIFY((gridEntry = findVisual(other->contentItem(), "grid-entry-0")) &&
                     gridEntry->isVisible());
+        QVERIFY(listTint->isVisible());
         QCOMPARE(frameColor(gridEntry), dividerColor(other));
         QVERIFY(other->setProperty("viewMode", QStringLiteral("list")));
         const auto visibleTint = archiveWallpaper->property("tint").value<QColor>();
@@ -12437,6 +12449,7 @@ QtObject {
             prefs->preview("dark", 1);
             checkArchiveGlass(true, 0.24);
             checkArchiveDividers(true);
+            QCOMPARE(listTint->property("color").value<QColor>().rgba(), wallpaperListTint(true));
             QTRY_VERIFY(qAbs(previewGlass->property("tint").value<QColor>().alphaF() - 0.794) <
                         0.002);
             controller->selectOnlyRow(0);
@@ -12510,6 +12523,8 @@ QtObject {
         QCOMPARE(title->property("color").value<QColor>(), titleBaseline);
         controller->requestOpen(QStringLiteral(XDZIP_FIXTURES "/visual-main.zip"));
         QTRY_VERIFY(controller->ready() && !controller->busy());
+        QTRY_VERIFY((listTint = findVisual(other->contentItem(), "archiveListGlassTint")) &&
+                    !listTint->isVisible());
         checkArchiveGlass(false);
         checkArchiveDividers(false);
         // Returning to the welcome page unloads and recreates the archive workspace.
@@ -14731,7 +14746,7 @@ QtObject {
             QCOMPARE(glass->mapToScene(QPointF()), surface->mapToScene(QPointF()));
             QCOMPARE(glass->property("backdropOffset").toPointF(),
                      surface->mapToItem(projection, QPointF()));
-            QCOMPARE(color(body), QColor(Qt::transparent));
+            QCOMPARE(color(body).rgba(), wallpaperListTint(dark));
             QVERIFY(color(queryCard).alpha() < 255 && color(resultHeader).alpha() < 255);
             const auto frame = test_fonts::capture(window);
             for (const auto point : {leftPixel, bodyPixel, rightPixel}) {
@@ -15083,6 +15098,15 @@ QtObject {
             QCOMPARE(glass->property("backdropOffset").toPointF(),
                      workspace->mapToItem(projection, QPointF()));
             QCOMPARE(glass->property("blurred").toBool(), true);
+            auto *leftTint = find("primaryListGlassTint");
+            auto *rightTint = find("companionListGlassTint");
+            QVERIFY(leftTint && rightTint && leftTint->isVisible() && rightTint->isVisible());
+            QCOMPARE(color(leftTint).rgba(), wallpaperListTint(dark));
+            QCOMPARE(color(rightTint).rgba(), wallpaperListTint(dark));
+            QCOMPARE(leftTint->size(), table->size());
+            QCOMPARE(rightTint->size(), files->size());
+            QCOMPARE(leftTint->mapToScene(QPointF()), table->mapToScene(QPointF()));
+            QCOMPARE(rightTint->mapToScene(QPointF()), files->mapToScene(QPointF()));
             QCOMPARE(color(rightRow).alpha(), 255);
             auto *selectedMark = find("companionSelectionMark0");
             QVERIFY(selectedMark && selectedMark->isVisible());
@@ -15095,6 +15119,7 @@ QtObject {
                 QVERIFY(visual_audit::save(window, captures, dark ? "glass-dark" : "glass-light"));
             QVERIFY(prefs->removeWallpaper());
             QTRY_VERIFY(!glass->isVisible());
+            QVERIFY(!leftTint->isVisible() && !rightTint->isVisible());
             QVERIFY(!selectedMark->isVisible());
         }
         if (!captures.isEmpty()) {

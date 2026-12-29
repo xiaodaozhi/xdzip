@@ -249,6 +249,7 @@ for name, palette in [('Light', 'light'), ('Dark', 'dark')]:
 for prop, key in [('GlassTint', 'glass_tint_opacity'), ('GlassDangerInk', 'glass_danger_ink'),
                   ('ArchiveVisibilityMaximum', 'archive_visibility_maximum'),
                   ('ArchiveExposureMaximum', 'archive_exposure_maximum'),
+                  ('ArchiveListTintOpacity', 'archive_list_tint_opacity'),
                   ('ArchiveHighlightOpacity', 'archive_highlight_opacity'),
                   ('GlassDividerOpacity', 'glass_divider_opacity'),
                   ('CreateTint', 'create_tint_opacity'), ('DropTint', 'drop_tint_opacity'),
@@ -264,6 +265,8 @@ for prop, key in [('GlassTint', 'glass_tint_opacity'), ('GlassDangerInk', 'glass
         lines.append(f'    readonly property real wallpaper{prop}: {value}')
 lines.append('    readonly property color wallpaperGlassBorder: Qt.rgba(border.r, border.g, border.b,'
              ' border.a * wallpaperGlassDividerOpacity)')
+lines.append('    readonly property color wallpaperArchiveListTint:'
+             ' Qt.alpha(dark ? "#000000" : "#FFFFFF", wallpaperArchiveListTintOpacity)')
 lines.append(color_binding('wallpaperArchiveSelection',
                            wallpaper_selection('light', tokens['light']['accentInk']),
                            wallpaper_selection('dark', tokens['dark']['accentInk']),

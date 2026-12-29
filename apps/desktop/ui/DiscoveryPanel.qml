@@ -387,7 +387,7 @@ ColumnLayout {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 Layout.minimumHeight: 0
-                color: root.wallpaperGlass ? "transparent" : Theme.surface
+                color: root.wallpaperGlass ? Theme.wallpaperArchiveListTint : Theme.surface
                 clip: true
                 radius: Theme.controlRadius
                 ColumnLayout {

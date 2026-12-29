@@ -87,7 +87,7 @@
       "linux_frame_design": "design/hifi/screens/main-capsule-light.png",
       "linux_initial_placement": "On X11 center each newly created main window on the available geometry of the screen containing the pointer before its first presentation. Restoring an existing window retains its position. On Wayland initial placement follows the compositor.",
       "welcome_format_policy": "起始页在 608 逻辑像素内容区内显示可打开格式总数和文件关联入口。总数按登记的可读格式标签去重，排除仅展示安装器元数据的分类。尺寸依据 welcome-reference.json，高保真底稿为 design/hifi/screens/welcome-top-light.png。",
-      "wallpaper_policy": "仅在成功加载背景图后启用。标题栏、状态栏、浅色打开遮罩和压缩包各区域共享整窗图片投影。压缩包标签页各区域按 welcome-reference.json 的独立系数取样模糊，保持近实色的工具栏与表头、透图较多的文件列表以及不同透图量的目录树、预览栏和预览框。标题栏、状态栏及各毛玻璃区域原有的中性边框与分隔线统一使用 15% 不透明度的主题描边色，保留逻辑尺寸及拖放等交互状态。起始页空闲时正文无蒙层，创建卡片和拖放区沿用原有布局。弹出菜单使用主题底色。",
+      "wallpaper_policy": "仅在成功加载背景图后启用。标题栏、状态栏、浅色打开遮罩和压缩包各区域共享整窗图片投影。压缩包标签页各区域按 welcome-reference.json 的独立系数取样模糊。文件列表、网格、双栏列表及全文搜索结果的滚动区及留白，浅色叠加 36% 白底，深色叠加 30% 黑底。标题栏、状态栏及各毛玻璃区域原有的中性边框与分隔线统一使用 15% 不透明度的主题描边色，保留逻辑尺寸及拖放等交互状态。起始页空闲时正文无蒙层，创建卡片和拖放区沿用原有布局。弹出菜单使用主题底色。",
       "wallpaper_interaction_policy": "目录树当前项和文件选中项使用与图片亮度无关的实色主题底板。目录树沿用左侧当前项标记，单栏和双栏的选中行在左边缘显示强调色标记，网格使用强调色描边。悬停行和当前文件解压按钮在已模糊的区域底板上叠加半透明主题状态色。选中优先于悬停。双栏共享覆盖完整工作区的模糊投影，列表和栏间分隔条保留透图，工具栏、地址栏所在行及表头叠加主题色。预览刷新按钮从整窗投影按自身位置取样，文字和已加载图片保持独立绘制。沿用现有控件尺寸与间距。",
       "wallpaper_design": "design/hifi/background.md",
       "welcome_recent_policy": "打开压缩包卡片在悬停或键盘聚焦下显示右侧下拉入口。菜单沿用共享菜单密度，滚动区按已加载的行数确定高度，首批与后续每批最多显示 20 项。清空项固定在菜单底部。选择已不存在的路径时在当前页提示，起始页保持可见。尺寸依据 welcome-reference.json。",

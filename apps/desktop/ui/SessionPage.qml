@@ -2538,6 +2538,12 @@ Item {
                 Item {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
+                    Rectangle {
+                        objectName: "archiveListGlassTint"
+                        anchors.fill: parent
+                        visible: root.archiveWallpaperActive
+                        color: Theme.wallpaperArchiveListTint
+                    }
                     MouseArea {
                         anchors.fill: parent
                         acceptedButtons: Qt.RightButton
