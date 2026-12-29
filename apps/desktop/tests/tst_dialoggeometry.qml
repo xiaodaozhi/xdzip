@@ -126,8 +126,29 @@ Item {
                 compare(select.font.pixelSize, Math.round(13 * data.scale));
                 const list = findChild(checksum, "hashRows");
                 tryVerify(() => list.count === 2 && list.itemAtIndex(0) && list.itemAtIndex(1));
-                tryVerify(() => Math.abs(list.height - list.contentHeight) <= 1);
-                verify(checksum.requestedHeight < Ui.Theme.operationChecksumClientHeight);
+                const screenHeight = checksum.screen.availableGeometry.height;
+                const heightLimit = Math.min(Ui.Theme.operationChecksumClientHeight,
+                    screenHeight - Ui.Theme.confirmationScreenMargin);
+                const dimensions = "list=" + list.height + " content=" + list.contentHeight +
+                    " screen=" + screenHeight + " requested=" + checksum.requestedHeight +
+                    " fontScale=" + data.scale;
+                verify(checksum.requestedHeight <= heightLimit + 1, dimensions);
+                const missingHeight = list.contentHeight - list.height;
+                if (missingHeight > 1) {
+                    verify(checksum.requestedHeight + missingHeight > heightLimit, dimensions);
+                    verify(list.height > 0, dimensions);
+                    list.positionViewAtEnd();
+                    tryVerify(() => list.atYEnd && list.itemAtIndex(1));
+                    const last = list.itemAtIndex(1);
+                    verify(last.y + last.height - list.contentY <= list.height + 1, dimensions);
+                    const lastCopy = findChild(last, "hashCopy1");
+                    verify(lastCopy && !lastCopy.enabled, dimensions);
+                    list.positionViewAtBeginning();
+                    tryVerify(() => list.atYBeginning && list.itemAtIndex(0));
+                } else {
+                    tryVerify(() => Math.abs(list.height - list.contentHeight) <= 1, 5000, dimensions);
+                }
+                verify(checksum.requestedHeight <= Ui.Theme.operationChecksumClientHeight);
                 verify(list.itemAtIndex(0).height < Math.ceil(Ui.Theme.operationResultBodySize * 3.3) + 20);
                 const copy = findChild(list.itemAtIndex(0), "hashCopy0");
                 compare(copy.text, "");
