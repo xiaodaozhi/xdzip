@@ -15,12 +15,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh api repos/xiaodaozhi/xdzip/actions/artifacts/18164106374/zip > "$RUNNER_TEMP/evidence.zip"
+          gh api repos/xiaodaozhi/xdzip/actions/artifacts/18179889018/zip > "$RUNNER_TEMP/evidence.zip"
+          gh api repos/xiaodaozhi/xdzip/actions/artifacts/18180704789/zip > "$RUNNER_TEMP/windows.zip"
           python3 - <<'PY'
           import zipfile
           import os
           from pathlib import PurePosixPath
-          with zipfile.ZipFile(os.environ['RUNNER_TEMP'] + '/evidence.zip') as archive:
+          with zipfile.ZipFile(os.environ['RUNNER_TEMP'] + '/' + os.environ.get('EVIDENCE', 'evidence.zip')) as archive:
               for item in archive.infolist():
                   name = PurePosixPath(item.filename).name
                   if not (name.startswith('browser-tests-shard-') and name.endswith('.log')):
@@ -30,4 +31,13 @@ jobs:
                   for index, line in enumerate(data):
                       if any(token in line for token in ('FAIL!', 'Received signal', 'Stack trace', 'Loc:', 'Aborted', 'QFATAL')):
                           print(str(index + 1) + ': ' + line[:500]); print(' | '.join(data[index + 1:index + 4])[:1000])
+          PY
+          EVIDENCE=windows.zip python3 - <<'PY'
+          import os,zipfile
+          with zipfile.ZipFile(os.environ["RUNNER_TEMP"] + "/windows.zip") as z:
+              for n in z.namelist():
+                  if "browser-tests-shard-" in n and n.endswith(".log"):
+                      lines=z.read(n).decode("utf-8","replace").splitlines()
+                      for i,line in enumerate(lines):
+                          if "FAIL!" in line: print(n, " | ".join(lines[i:i+4]))
           PY
