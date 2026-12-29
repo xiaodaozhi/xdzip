@@ -41,6 +41,9 @@ add_executable(xdzip-browser-tests fixture.c)
 set_target_properties(xdzip-browser-tests PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/apps/desktop")
 add_test(NAME qt_zip_browser COMMAND xdzip-browser-tests)
 set_tests_properties(qt_zip_browser PROPERTIES TIMEOUT 900)
+add_executable(xdzip-bridge-probe fixture.c)
+set_target_properties(xdzip-bridge-probe PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tools/bridge-probe")
+add_test(NAME bridge_ownership_shutdown COMMAND xdzip-bridge-probe)
 """)
         self.command('git', 'init', '-q')
         self.command('git', 'add', '.')
@@ -74,7 +77,14 @@ set_tests_properties(qt_zip_browser PROPERTIES TIMEOUT 900)
         self.digest = sha256(self.binary)
         cargo = desktop/'tools/bridge-probe/cargo/release/build/cxxbridge'
         cargo.mkdir(parents=True)
-        (cargo/'lib.rs').symlink_to(self.root/'fixture.c')
+        for name, target in {
+            'absolute.rs': self.root/'fixture.c',
+            'relative.rs': os.path.relpath(self.root/'fixture.c', cargo),
+            'outside.rs': self.base/'external.rs',
+            'dangling.rs': 'absent.rs',
+            'loop.rs': 'loop.rs',
+        }.items():
+            (cargo/name).symlink_to(target)
         checkpoint.pack()
         results = dict(line.split('=') for line in output.read_text().splitlines())
         os.environ.update(CHECKPOINT_RECEIPT=results['receipt'], CHECKPOINT_ATTEMPT=results['attempt'],
@@ -90,7 +100,9 @@ set_tests_properties(qt_zip_browser PROPERTIES TIMEOUT 900)
         self.assertFalse((checkpoint.DESKTOP/'build.ninja').exists())
         self.assertFalse((checkpoint.DESKTOP/'tools/bridge-probe/cargo').exists())
         self.assertEqual(sha256(self.binary), self.digest)
-        self.assertIn('100% tests passed', self.command('ctest', '--test-dir', 'build/desktop', '--no-tests=error'))
+        results = self.command('ctest', '--test-dir', 'build/desktop', '--no-tests=error')
+        self.assertIn('100% tests passed, 0 tests failed out of 2', results)
+        self.assertIn('bridge_ownership_shutdown', results)
         with self.assertRaises(ValueError):
             checkpoint.restore()
 
@@ -112,9 +124,18 @@ set_tests_properties(qt_zip_browser PROPERTIES TIMEOUT 900)
             checkpoint.restore()
         self.assertFalse(checkpoint.DESKTOP.exists())
 
+    def test_retained_tree_still_rejects_links(self):
+        checkpoint.restore()
+        store = self.root/'build/repacked'
+        path = checkpoint.DESKTOP/'tools/bridge-probe/unexpected-link'
+        path.symlink_to(self.root/'fixture.c')
+        with patch.multiple(checkpoint, STORE=store, ARCHIVE=store/'desktop.tar.gz'), \
+                self.assertRaisesRegex(ValueError, 'Unsupported checkpoint entry'):
+            checkpoint.pack()
+
     def test_other_checkout_cannot_run_absolute_ctest_paths(self):
         other = self.base/'different checkout'
-        shutil.copytree(self.prior/'build/desktop', other)
+        shutil.copytree(self.prior/'build/desktop', other, symlinks=True)
         self.assertIn(str(self.root), (other/'CTestTestfile.cmake').read_text())
         result = subprocess.run(['ctest', '--test-dir', other, '--no-tests=error'],
                                 text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
