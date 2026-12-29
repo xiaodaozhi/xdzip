@@ -109,6 +109,7 @@
       "entryBandTopInset": 1,
       "entryBandBottomInset": 2,
       "entryBandSideInset": 1,
+      "entrySelectionMarkWidth": 2.4,
       "entrySeparatorHeight": 1,
       "captionButtonWidth": 46,
       "captionIconSize": 18,

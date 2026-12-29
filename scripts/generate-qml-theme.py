@@ -52,6 +52,18 @@ def contrast(first, second):
     return (high + 0.05) / (low + 0.05)
 
 
+def wallpaper_selection(mode, ink):
+    theme = tokens[mode]
+    wallpaper = welcome['wallpaper']
+    index = int(mode == 'dark')
+    fill = mix(theme['surface'], ink, wallpaper['archive_selection_accent_percent'][index])
+    pairs = [(ink, 3), (theme['text'], 4.5), (wallpaper['glass_secondary_ink'][index], 4.5)]
+    for foreground, minimum in pairs:
+        if contrast(foreground, fill) < minimum:
+            raise ValueError(f'{mode} wallpaper selection: {foreground} on {fill} is below {minimum}:1')
+    return fill
+
+
 def accent_palette(preset, mode):
     dark = mode == 'dark'
     defaults = tokens[mode]
@@ -68,6 +80,7 @@ def accent_palette(preset, mode):
         'progressEnd': mix(base, '#000000', 14),
         'progressFillText': preset.get('fillText', defaults['progressFillText']),
         'selection': mix(surface, ink, 20 if dark else 12),
+        'wallpaperArchiveSelection': wallpaper_selection(mode, ink),
         'controlHover': mix(surface, ink, 10 if dark else 8),
         'controlPressed': mix(surface, ink, 19 if dark else 15),
         'menuHover': mix(controls[mode]['menuSurface'], ink, 16 if dark else 10),
@@ -251,6 +264,10 @@ for prop, key in [('GlassTint', 'glass_tint_opacity'), ('GlassDangerInk', 'glass
         lines.append(f'    readonly property real wallpaper{prop}: {value}')
 lines.append('    readonly property color wallpaperGlassBorder: Qt.rgba(border.r, border.g, border.b,'
              ' border.a * wallpaperGlassDividerOpacity)')
+lines.append(color_binding('wallpaperArchiveSelection',
+                           wallpaper_selection('light', tokens['light']['accentInk']),
+                           wallpaper_selection('dark', tokens['dark']['accentInk']),
+                           'wallpaperArchiveSelection'))
 lines.extend([
     '    function wallpaperArchiveHighlight(fill: color): color {',
     '        return Qt.rgba(fill.r, fill.g, fill.b, fill.a * wallpaperArchiveHighlightOpacity);',

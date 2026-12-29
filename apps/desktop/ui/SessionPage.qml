@@ -26,7 +26,8 @@ Item {
     readonly property color archiveSecondaryInk: archiveWallpaperActive ? Theme.wallpaperGlassInk : Theme.textSecondary
     readonly property color archiveDividerColor: archiveWallpaperActive ? Theme.wallpaperGlassBorder : Theme.border
     readonly property color directorySelectionFill: archiveWallpaperActive
-        ? Theme.wallpaperArchiveHighlight(Theme.treeSelectionColor) : Theme.treeSelectionColor
+        ? Theme.wallpaperArchiveSelection : Theme.treeSelectionColor
+    readonly property color fileSelectionFill: archiveWallpaperActive ? Theme.wallpaperArchiveSelection : Theme.selection
     readonly property var contentItem: root
     readonly property int visibility: windowHost.visibility
     readonly property bool windowsTitlebar: windowHost.windowsTitlebar
@@ -1912,7 +1913,7 @@ Item {
                                 height: parent.height
                                 y: 0
                                 radius: 2
-                                color: Theme.accentIndicator
+                                color: root.archiveWallpaperActive ? Theme.accentInk : Theme.accentIndicator
                             }
                         }
                         contentItem: RowLayout {
@@ -2117,7 +2118,7 @@ Item {
                                     height: parent.height
                                     y: 0
                                     radius: 2
-                                    color: Theme.accentIndicator
+                                    color: root.archiveWallpaperActive ? Theme.accentInk : Theme.accentIndicator
                                 }
                                 Repeater {
                                     model: directoryNode.continuationFlags
@@ -2661,6 +2662,8 @@ Item {
                             required property bool canSelect
                             required property string entryStatus
                             required property bool attention
+                            readonly property bool transferTarget: isDirectory && (root.copyHighlights(cellMoveTarget.directoryId) ||
+                                (moveDrag.Drag.active && moveDrag.permitted && moveDrag.targetId === cellMoveTarget.directoryId))
                             objectName: "entry-" + row + "-" + field
                             ArchiveMoveTarget { id: cellMoveTarget; objectName: "moveTarget-list-" + cell.row + "-" + cell.field; anchors.fill: parent; z: 20; enabled: cell.isDirectory && cell.canNavigate; controller: reader; dragSource: moveDrag; directoryId: reader.directoryForRow(cell.row) }
                             Accessible.name: cell.value
@@ -2676,13 +2679,19 @@ Item {
                                 anchors.topMargin: Theme.mainEntryBandTopInset
                                 anchors.bottomMargin: Theme.mainEntryBandBottomInset
                                 color: {
-                                    if (cell.isDirectory && (root.copyHighlights(cellMoveTarget.directoryId) || (moveDrag.Drag.active && moveDrag.permitted && moveDrag.targetId === cellMoveTarget.directoryId)))
-                                        return Theme.selection;
-                                    if (cell.chosen || table.hoveredRow === cell.row) {
-                                        const fill = cell.chosen ? Theme.selection : Theme.controlHover;
-                                        return root.archiveWallpaperActive ? Theme.wallpaperArchiveHighlight(fill) : fill;
-                                    }
+                                    if (cell.transferTarget) return Theme.selection;
+                                    if (cell.chosen) return root.fileSelectionFill;
+                                    if (table.hoveredRow === cell.row)
+                                        return root.archiveWallpaperActive ? Theme.wallpaperArchiveHighlight(Theme.controlHover) : Theme.controlHover;
                                     return root.archiveWallpaperActive ? "transparent" : Theme.surface;
+                                }
+                                Rectangle {
+                                    objectName: "entrySelectionMark-" + cell.row + "-" + cell.field
+                                    visible: root.archiveWallpaperActive && cell.chosen && !cell.transferTarget
+                                        && cell.field === BrowserLayout.shown[0]
+                                    width: Theme.mainEntrySelectionMarkWidth
+                                    height: parent.height
+                                    color: Theme.accentInk
                                 }
                             }
                             ArchiveEntryPointer {
@@ -2821,13 +2830,16 @@ Item {
                             objectName: "grid-entry-" + index
                             ArchiveMoveTarget { id: gridMoveTarget; objectName: "moveTarget-grid-" + gridEntry.index; anchors.fill: parent; z: 20; enabled: gridEntry.isDirectory && gridEntry.canNavigate; controller: reader; dragSource: moveDrag; directoryId: reader.directoryForRow(gridEntry.index) }
                             required property string entryStatus
+                            readonly property bool transferTarget: isDirectory && (root.copyHighlights(gridMoveTarget.directoryId) ||
+                                (moveDrag.Drag.active && moveDrag.permitted && moveDrag.targetId === gridMoveTarget.directoryId))
                             Accessible.name: display
                             Accessible.description: entryStatus
                             width: grid.cellWidth - Theme.mainGridGap
                             height: grid.cellHeight - Theme.mainGridGap
                             radius: Theme.mainControlRadius
-                            color: (gridEntry.isDirectory && (root.copyHighlights(gridMoveTarget.directoryId) || (moveDrag.Drag.active && moveDrag.permitted && moveDrag.targetId === gridMoveTarget.directoryId))) || gridEntry.chosen ? Theme.selection : gridHover.hovered ? Theme.controlHover : root.archiveWallpaperActive ? "transparent" : Theme.surface
-                            border.color: root.archiveDividerColor
+                            color: transferTarget ? Theme.selection : chosen ? root.fileSelectionFill
+                                : gridHover.hovered ? Theme.controlHover : root.archiveWallpaperActive ? "transparent" : Theme.surface
+                            border.color: root.archiveWallpaperActive && chosen && !transferTarget ? Theme.accentInk : root.archiveDividerColor
                             HoverHandler {
                                 id: gridHover
                             }

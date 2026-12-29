@@ -12301,7 +12301,8 @@ QtObject {
         const auto highlightAlpha = QColor::fromRgbF(0, 0, 0, 0.68f).alpha();
         auto *directoryRoot = wallpaperItem("directoryRootBackground");
         QVERIFY(directoryRoot);
-        QTRY_COMPARE(color(directoryRoot).alpha(), highlightAlpha);
+        const auto selectionFill = color(directoryRoot);
+        QCOMPARE(selectionFill.alpha(), 255);
         const auto directoryId =
             controller->directories()->index(0, 0).data(Qt::UserRole).toString();
         QVERIFY(!directoryId.isEmpty());
@@ -12309,7 +12310,7 @@ QtObject {
         QTRY_VERIFY(!controller->busy() && controller->directoryId() == directoryId);
         auto *directoryBand = wallpaperItem("directoryBackground-" + directoryId);
         QVERIFY(directoryBand);
-        QTRY_COMPARE(color(directoryBand).alpha(), highlightAlpha);
+        QTRY_COMPARE(color(directoryBand), selectionFill);
         if (!audit.isEmpty())
             QVERIFY(visual_audit::save(other, audit, "archive-wallpaper-directory-selection"));
         controller->showRoot();
@@ -12322,15 +12323,25 @@ QtObject {
         QQuickItem *band = nullptr;
         QVERIFY(table && refresh && refreshGlass && extractBackground);
         QTRY_VERIFY((band = wallpaperItem("entryBand-0-0")));
+        auto *selectionMark = wallpaperItem("entrySelectionMark-0-0");
+        QVERIFY(selectionMark && !selectionMark->isVisible());
         QVERIFY(table->setProperty("hoveredRow", 0));
         QCOMPARE(color(band).alpha(), highlightAlpha);
         const auto hoverColor = color(band);
         if (!audit.isEmpty())
             QVERIFY(visual_audit::save(other, audit, "archive-wallpaper-row-hover"));
         controller->selectOnlyRow(0);
-        QTRY_VERIFY(color(band) != hoverColor);
-        QCOMPARE(color(band).alpha(), highlightAlpha);
+        QTRY_COMPARE(color(band), selectionFill);
+        QVERIFY(color(band) != hoverColor);
+        QTRY_VERIFY(selectionMark->isVisible());
+        QCOMPARE(color(selectionMark).alpha(), 255);
+        QCOMPARE(selectionMark->width(), 2.4);
         QVERIFY(table->setProperty("hoveredRow", -1));
+        QCOMPARE(color(band), selectionFill);
+        if (!audit.isEmpty())
+            QVERIFY(visual_audit::save(other, audit, "archive-wallpaper-selected-light"));
+        controller->selectAll(false);
+        QTRY_VERIFY(!selectionMark->isVisible());
 
         const auto checkPreviewActions = [&] {
             // Exercise the revealed button independently of desktop pointer and focus timing.
@@ -12399,7 +12410,12 @@ QtObject {
             checkArchiveDividers(true);
             QTRY_VERIFY(qAbs(previewGlass->property("tint").value<QColor>().alphaF() - 0.794) <
                         0.002);
+            controller->selectOnlyRow(0);
+            QTRY_VERIFY(selectionMark->isVisible());
+            QCOMPARE(color(band).alpha(), 255);
+            QVERIFY(color(band) != selectionFill);
             QVERIFY(visual_audit::save(other, audit, "archive-wallpaper-dark"));
+            controller->selectAll(false);
             prefs->cancelPreview();
         }
         auto *taskButton = findVisual(other->contentItem(), "browserTasks");
@@ -14947,7 +14963,9 @@ QtObject {
             QCOMPARE(glass->property("backdropOffset").toPointF(),
                      workspace->mapToItem(projection, QPointF()));
             QCOMPARE(glass->property("blurred").toBool(), true);
-            QVERIFY(color(rightRow).alpha() < 255);
+            QCOMPARE(color(rightRow).alpha(), 255);
+            auto *selectedMark = find("companionSelectionMark0");
+            QVERIFY(selectedMark && selectedMark->isVisible());
             const auto glassFrame = test_fonts::capture(window);
             QVERIFY(!glassFrame.isNull());
             for (const auto point : {leftPoint, rightPoint, toolbarPoint})
@@ -14957,6 +14975,7 @@ QtObject {
                 QVERIFY(visual_audit::save(window, captures, dark ? "glass-dark" : "glass-light"));
             QVERIFY(prefs->removeWallpaper());
             QTRY_VERIFY(!glass->isVisible());
+            QVERIFY(!selectedMark->isVisible());
         }
         if (!captures.isEmpty()) {
             QTest::qWait(120);

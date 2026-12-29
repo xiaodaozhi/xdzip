@@ -397,9 +397,17 @@ FocusScope {
         width: files.width
         height: pane.rowHeight
         color: {
-            if (!marked && !hover.hovered) return "transparent";
-            const fill = marked ? Theme.selection : Theme.controlHover;
-            return pane.workspace.wallpaperGlass ? Theme.wallpaperArchiveHighlight(fill) : fill;
+            if (marked) return pane.page.fileSelectionFill;
+            if (hover.hovered)
+                return pane.workspace.wallpaperGlass ? Theme.wallpaperArchiveHighlight(Theme.controlHover) : Theme.controlHover;
+            return "transparent";
+        }
+        Rectangle {
+            objectName: pane.prefix + "SelectionMark" + row.index
+            visible: pane.workspace.wallpaperGlass && row.marked
+            width: Theme.mainEntrySelectionMarkWidth
+            height: parent.height
+            color: Theme.accentInk
         }
         Accessible.name: label
         Accessible.role: Accessible.ListItem

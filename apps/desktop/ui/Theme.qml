@@ -21,6 +21,7 @@ QtObject {
                 progressEnd: "#005D63",
                 progressFillText: "#FFFFFF",
                 selection: "#E0EDEE",
+                wallpaperArchiveSelection: "#BDD9DB",
                 controlHover: "#EBF3F4",
                 controlPressed: "#D9E9EA",
                 menuHover: "#E6F0F1",
@@ -36,6 +37,7 @@ QtObject {
                 progressEnd: "#00636B",
                 progressFillText: "#F8FAFF",
                 selection: "#2F4952",
+                wallpaperArchiveSelection: "#32525B",
                 controlHover: "#293741",
                 controlPressed: "#2E4750",
                 menuHover: "#2E4754",
@@ -53,6 +55,7 @@ QtObject {
                 progressEnd: "#1C5836",
                 progressFillText: "#FFFFFF",
                 selection: "#E4EDE8",
+                wallpaperArchiveSelection: "#C5D7CD",
                 controlHover: "#EDF3F0",
                 controlPressed: "#DEE8E2",
                 menuHover: "#E9F0EC",
@@ -68,6 +71,7 @@ QtObject {
                 progressEnd: "#27603D",
                 progressFillText: "#F8FAFF",
                 selection: "#344A46",
+                wallpaperArchiveSelection: "#39534B",
                 controlHover: "#2B383A",
                 controlPressed: "#334844",
                 menuHover: "#32484A",
@@ -85,6 +89,7 @@ QtObject {
                 progressEnd: "#533897",
                 progressFillText: "#FFFFFF",
                 selection: "#ECE8F6",
+                wallpaperArchiveSelection: "#D6CEEA",
                 controlHover: "#F2F0F9",
                 controlPressed: "#E7E3F3",
                 menuHover: "#EFECF7",
@@ -100,6 +105,7 @@ QtObject {
                 progressEnd: "#6444A7",
                 progressFillText: "#F8FAFF",
                 selection: "#434159",
+                wallpaperArchiveSelection: "#4B4863",
                 controlHover: "#323444",
                 controlPressed: "#414057",
                 menuHover: "#3E415A",
@@ -117,6 +123,7 @@ QtObject {
                 progressEnd: "#3F4A5D",
                 progressFillText: "#FFFFFF",
                 selection: "#E9EBED",
+                wallpaperArchiveSelection: "#D0D3D9",
                 controlHover: "#F0F1F3",
                 controlPressed: "#E4E6E9",
                 menuHover: "#EDEEF0",
@@ -132,6 +139,7 @@ QtObject {
                 progressEnd: "#505A6F",
                 progressFillText: "#F8FAFF",
                 selection: "#3E4451",
+                wallpaperArchiveSelection: "#454C59",
                 controlHover: "#303540",
                 controlPressed: "#3D434F",
                 menuHover: "#3A4353",
@@ -149,6 +157,7 @@ QtObject {
                 progressEnd: "#DB7E28",
                 progressFillText: "#1C1107",
                 selection: "#F3E8E0",
+                wallpaperArchiveSelection: "#E5CEBD",
                 controlHover: "#F7F0EB",
                 controlPressed: "#F0E3D9",
                 menuHover: "#F5ECE6",
@@ -164,6 +173,7 @@ QtObject {
                 progressEnd: "#DB7523",
                 progressFillText: "#1C1107",
                 selection: "#4E3F38",
+                wallpaperArchiveSelection: "#59463B",
                 controlHover: "#383334",
                 controlPressed: "#4C3E38",
                 menuHover: "#473F40",
@@ -181,6 +191,7 @@ QtObject {
                 progressEnd: "#A61A3E",
                 progressFillText: "#FFFFFF",
                 selection: "#F8E4E9",
+                wallpaperArchiveSelection: "#EFC5CF",
                 controlHover: "#FAEDF0",
                 controlPressed: "#F6DDE4",
                 menuHover: "#F9E9ED",
@@ -196,6 +207,7 @@ QtObject {
                 progressEnd: "#9F1D3F",
                 progressFillText: "#F8FAFF",
                 selection: "#4E3F4B",
+                wallpaperArchiveSelection: "#594552",
                 controlHover: "#38323D",
                 controlPressed: "#4C3E49",
                 menuHover: "#473F4E",
@@ -213,6 +225,7 @@ QtObject {
                 progressEnd: "#D5B93D",
                 progressFillText: "#211809",
                 selection: "#EEEBE0",
+                wallpaperArchiveSelection: "#DAD3BD",
                 controlHover: "#F4F2EB",
                 controlPressed: "#EAE6D9",
                 menuHover: "#F1EEE6",
@@ -228,6 +241,7 @@ QtObject {
                 progressEnd: "#D2B131",
                 progressFillText: "#211809",
                 selection: "#4E4D3E",
+                wallpaperArchiveSelection: "#595742",
                 controlHover: "#383936",
                 controlPressed: "#4C4B3D",
                 menuHover: "#474A44",
@@ -618,6 +632,7 @@ QtObject {
     readonly property real wallpaperBlurSigma: 12
     readonly property real wallpaperPreferredContrast: 4.5
     readonly property color wallpaperGlassBorder: Qt.rgba(border.r, border.g, border.b, border.a * wallpaperGlassDividerOpacity)
+    readonly property color wallpaperArchiveSelection: activeAccent ? activeAccent.wallpaperArchiveSelection : (dark ? "#3C4863" : "#C3D3FF")
     function wallpaperArchiveHighlight(fill: color): color {
         return Qt.rgba(fill.r, fill.g, fill.b, fill.a * wallpaperArchiveHighlightOpacity);
     }
@@ -774,6 +789,7 @@ QtObject {
     readonly property real mainEntryBandTopInset: 1
     readonly property real mainEntryBandBottomInset: 2
     readonly property real mainEntryBandSideInset: 1
+    readonly property real mainEntrySelectionMarkWidth: 2.4
     readonly property real mainEntrySeparatorHeight: 1
     readonly property real mainCaptionButtonWidth: 46
     readonly property real mainCaptionIconSize: 18
