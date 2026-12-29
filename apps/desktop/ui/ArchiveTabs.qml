@@ -343,28 +343,28 @@ Rectangle {
             required property string identity
             required property string title
             required property bool selected
-            readonly property var modelData: ({
+            readonly property var tabRecord: ({
                     id: identity,
                     title: title,
                     selected: selected
                 })
             required property int index
             readonly property string copyTargetTab: identity
-            objectName: modelData.selected ? "activeArchiveTab" : "archiveTab-" + index
+            objectName: selected && (!root.sessionControls || root.tabs.some(tab => tab.id === identity)) ? "activeArchiveTab" : "archiveTab-" + index
             width: root.capsuleWidth
             height: root.capsuleHeight
-            opacity: root.draggedId === modelData.id && root.reordering ? 0.35 : 1
+            opacity: root.draggedId === identity && root.reordering ? 0.35 : 1
             radius: height / 2
-            color: root.copyHover.length && root.copyHover === identity ? Theme.selection : pointer.pressed && !pointer.reordering ? Theme.controlPressed : modelData.selected ? Theme.surface : hover.hovered ? Theme.controlHover : "transparent"
-            border.color: modelData.selected ? Theme.border : "transparent"
+            color: root.copyHover.length && root.copyHover === identity ? Theme.selection : pointer.pressed && !pointer.reordering ? Theme.controlPressed : selected ? Theme.surface : hover.hovered ? Theme.controlHover : "transparent"
+            border.color: selected ? Theme.border : "transparent"
             Accessible.role: Accessible.PageTab
-            Accessible.name: root.labelFor(modelData)
+            Accessible.name: root.labelFor(tabRecord)
             Accessible.description: qsTrId("tabs.reorderHint")
-            Accessible.selected: modelData.selected
-            Accessible.onPressAction: root.selectTab(capsule.modelData.id)
+            Accessible.selected: selected
+            Accessible.onPressAction: root.selectTab(capsule.identity)
             activeFocusOnTab: true
-            Keys.onReturnPressed: root.selectTab(capsule.modelData.id)
-            Keys.onSpacePressed: root.selectTab(capsule.modelData.id)
+            Keys.onReturnPressed: root.selectTab(capsule.identity)
+            Keys.onSpacePressed: root.selectTab(capsule.identity)
             Keys.onLeftPressed: if (root.tabs.length > 1)
                 root.tabSelected(root.tabs[(index - 1 + root.tabs.length) % root.tabs.length].id)
             Keys.onRightPressed: if (root.tabs.length > 1)
@@ -382,7 +382,7 @@ Rectangle {
             CommandTooltip {
                 objectName: "archiveTabTooltip-" + capsule.index
                 requested: !!root && hover.hovered && !pointer.pressed && !tabClose.hovered && !root.reordering && !tabContext.visible && !tabList.visible
-                text: root.labelFor(capsule.modelData)
+                text: root.labelFor(capsule.tabRecord)
                 userData: capsule.title.length > 0
             }
             MouseArea {
@@ -404,7 +404,7 @@ Rectangle {
                     const point = mapToItem(root, mouse.x, mouse.y);
                     if (!reordering && Math.abs(point.x - pressX) >= Application.styleHints.startDragDistance && root.sessionControls && root.tabs.length > 1) {
                         reordering = true;
-                        root.beginReorder(capsule.modelData, capsule.index, pressOffset, point.x, point.y);
+                        root.beginReorder(capsule.tabRecord, capsule.index, pressOffset, point.x, point.y);
                     }
                     if (reordering)
                         root.updateReorder(point.x, point.y);
@@ -423,9 +423,9 @@ Rectangle {
                     if (mouse.button === Qt.RightButton)
                         root.openContext(capsule.identity, capsule, mouse.x, mouse.y);
                     else if (mouse.button === Qt.MiddleButton)
-                        root.closeTab(capsule.modelData.id);
+                        root.closeTab(capsule.identity);
                     else
-                        root.selectTab(capsule.modelData.id);
+                        root.selectTab(capsule.identity);
                 }
             }
             RowLayout {
@@ -434,7 +434,7 @@ Rectangle {
                 anchors.rightMargin: Theme.mainUnits(9)
                 spacing: Theme.mainTabTextGap
                 UiIcon {
-                    source: "qrc:/xdzip/assets/" + (Theme.dark ? "dark/" : "light/") + (capsule.modelData.selected ? "archive.png" : "archive-grey.png")
+                    source: "qrc:/xdzip/assets/" + (Theme.dark ? "dark/" : "light/") + (capsule.tabRecord.selected ? "archive.png" : "archive-grey.png")
                     Layout.preferredWidth: Theme.mainTabIconSize
                     Layout.preferredHeight: Theme.mainTabIconSize
                     fillMode: Image.PreserveAspectFit
@@ -442,13 +442,13 @@ Rectangle {
                 Text {
                     objectName: "archiveTabLabel-" + capsule.index
                     Layout.fillWidth: true
-                    text: root.labelFor(capsule.modelData)
+                    text: root.labelFor(capsule.tabRecord)
                     textFormat: Text.PlainText
                     elide: Text.ElideRight
                     font.pixelSize: Theme.mainTabSize
                     font.family: capsule.title.length ? Theme.userDataFontFamily : Theme.uiFontFamily
-                    font.weight: capsule.modelData.selected ? Theme.mainTabActiveWeight : Theme.mainTabInactiveWeight
-                    color: capsule.modelData.selected ? Theme.text
+                    font.weight: capsule.tabRecord.selected ? Theme.mainTabActiveWeight : Theme.mainTabInactiveWeight
+                    color: capsule.tabRecord.selected ? Theme.text
                         : root.wallpaperBackdrop ? Theme.wallpaperGlassInk : Theme.textSecondary
                 }
                 Item {
@@ -458,19 +458,19 @@ Rectangle {
                         id: tabClose
                         objectName: "archiveTabClose"
                         anchors.fill: parent
-                        visible: (root.sessionControls || root.archiveTitle.length > 0) && !(root.tabCount === 1 && root.idleWelcome) && (capsule.modelData.selected || hover.hovered || capsule.activeFocus)
+                        visible: (root.sessionControls || root.archiveTitle.length > 0) && !(root.tabCount === 1 && root.idleWelcome) && (capsule.tabRecord.selected || hover.hovered || capsule.activeFocus)
                         circular: true
                         leftPadding: 0
                         rightPadding: 0
                         glyphSize: Theme.mainUnits(20)
                         asset: "close"
-                        enabled: visible && (root.sessionControls || root.canClose)
+                        enabled: visible && (root.sessionControls ? capsule.identity.length > 0 && root.tabs.some(tab => tab.id === capsule.identity) : root.canClose)
                         focusPolicy: visible ? Qt.StrongFocus : Qt.NoFocus
-                        Accessible.name: qsTrId("tabs.close").arg(root.labelFor(capsule.modelData))
+                        Accessible.name: qsTrId("tabs.close").arg(root.labelFor(capsule.tabRecord))
                         Accessible.role: Accessible.Button
                         Accessible.onPressAction: if (tabClose.enabled) tabClose.click()
                         explanation: Accessible.name
-                        onClicked: root.closeTab(capsule.modelData.id)
+                        onClicked: root.closeTab(capsule.identity)
                     }
                 }
             }
@@ -565,7 +565,7 @@ Rectangle {
                         shortcutLabel: index < 9 && root.tabs.length > 1
                             ? (Qt.platform.os === "osx" ? "⌘" : "Ctrl+") + (index + 1) : ""
                         objectName: "archiveTabListItem-" + modelData.id
-                        text: root.labelFor(modelData)
+                        text: root.labelFor(tabRecord)
                         userData: modelData.title.length > 0
                         checkable: true
                         checked: modelData.selected

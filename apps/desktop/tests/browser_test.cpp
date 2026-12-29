@@ -11033,22 +11033,23 @@ QtObject {
         sessions.newSession();
         QTRY_COMPARE(window->property("sessionTabs").toList().size(), 2);
         QTRY_VERIFY(window->property("activePage").value<QObject *>() != previousPage);
-        QTRY_VERIFY((close = activeClose()) && close->isVisible());
+        QTRY_VERIFY((close = activeClose()) && close->isVisible() && close->isEnabled());
         auto *visibleAccessible = QAccessible::queryAccessibleInterface(close);
         QVERIFY(visibleAccessible && visibleAccessible->actionInterface());
-        QSignalSpy closeClicks(close, SIGNAL(clicked()));
         auto *tabsControl = close->parentItem();
         while (tabsControl && tabsControl->metaObject()->indexOfSignal("tabClosed(QString)") < 0)
             tabsControl = tabsControl->parentItem();
         QVERIFY(tabsControl);
         QSignalSpy forwarded(tabsControl, SIGNAL(tabClosed(QString)));
         QVERIFY(forwarded.isValid());
-        qInfo() << "TAB_PATH_BEFORE" << "sessionControls" << tabsControl->property("sessionControls")
-                << "tabs" << window->property("sessionTabs");
+        const auto selectedTabs = window->property("sessionTabs").toList();
+        QString selectedId;
+        for (const auto &tab : selectedTabs)
+            if (tab.toMap().value("selected").toBool()) selectedId = tab.toMap().value("id").toString();
+        QVERIFY(!selectedId.isEmpty());
         visibleAccessible->actionInterface()->doAction(QAccessibleActionInterface::pressAction());
-        qInfo() << "TAB_PATH_AFTER" << "clicks" << closeClicks.count()
-                << "forwarded" << forwarded.count() << "arguments" << forwarded
-                << "tabs" << window->property("sessionTabs");
+        QTRY_COMPARE(forwarded.count(), 1);
+        QCOMPARE(forwarded.first().first().toString(), selectedId);
         QTRY_COMPARE(window->property("sessionTabs").toList().size(), 1);
         QTRY_VERIFY((close = activeClose()) && !close->isVisible());
 
