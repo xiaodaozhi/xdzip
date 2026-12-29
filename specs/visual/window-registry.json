@@ -306,12 +306,13 @@
       "design_reference_scope": "仅支持 ZIP。选择或拖入一个文件，按验证结果决定可恢复数量，保存后显示实际恢复数量和目录。"
     },
     "ChecksumWindow": {
-      "form_policy": "算法与同行操作取共享字段和按钮的最大高度。结果说明使用说明字号，摘要值和文件名使用正文字号。",
+      "form_policy": "算法与同行操作取共享字段和按钮的最大高度。文件名用正文字号，摘要用说明字号和内置代码字体。每行显示文件图标和两行文字，复制沿用紧凑图标按钮规格，逻辑尺寸 22，图标 13，具备提示及辅助功能名称。当摘要不可用时复制按钮禁用。",
       "parent": "OperationWindow",
       "role": "operation",
       "width": "Theme.operationChecksumWidth",
-      "reason": "摘要窗口采用 720 逻辑像素宽度，给单行文件名、可复制的长摘要和校验结果留出空间。上方选择算法，结果列表独立滚动，底栏固定。",
-      "design": "design/hifi/screens/checksum-light.svg"
+      "reason": "摘要窗口采用 720 逻辑像素宽度，高度跟随内容并受 500 逻辑像素和可用屏幕高度限制。短列表紧贴末行，长列表独立滚动。底栏共用固定操作区。",
+      "design": "design/hifi/screens/checksum-compact-light.svg",
+      "design_reference_scope": "紧凑结果原稿展示目录路径、摘要和图标操作。原验证清单截图 checksum-light.svg 保留为此前布局参考。"
     },
     "ArchiveCompareWindow": {
       "form_policy": "筛选、范围和操作使用共享字段高度。空结果和加载说明使用说明字号，错误使用正文字号。",
@@ -358,13 +359,14 @@
       "design_reference_scope": "复用确认窗口布局、批量重命名表单与预览列表，清理和镜像删除须明确确认。"
     },
     "ArchiveEntryEditWindow": {
+      "delete_list_policy": "单项和多项删除统一使用只读列表。复用添加文件的图标、行高、内距和相邻行分隔线。路径单行中间省略，辅助功能保留完整路径。预览至多显示四行，更多条目可滚动。",
       "edit_modes": "新建、批量改名预览和外部修改确认沿用共享确认窗口宽度与滚动正文。选择框与输入框复用创建表单的字号、最小高度和字体量测，预览行采用添加文件的列表行规格。路径单行显示，修改前后使用方向图标。",
       "read_only_path_policy": "沿用操作窗口的只读路径单行规则和现有尺寸。",
       "parent": "OperationConfirmationWindow",
       "role": "confirmation",
       "reason": "重命名和删除压缩包中的文件复用 491 逻辑宽度、可滚动正文和固定共享 footer。重命名使用共享输入框，删除默认聚焦取消，按一次 Escape 即取消删除。",
       "design": "design/hifi/screens/conflict.png",
-      "design_reference_scope": "参考图仅为共享窗口基底，具体状态与交互以本登记和视觉规格为准，不视为专用状态图或验收证据。"
+      "design_reference_scope": "共享窗口基底见冲突原稿，删除列表的行规格取自 design/hifi/screens/create.png 的添加文件列表。具体状态与交互以本登记和视觉规格为准。"
     },
     "UpdateWindow": {
       "addition_policy": "添加到已有压缩文件时，沿用名称冲突卡片和输入列表的行高、分隔线、图标及移除按钮。按输入顺序列出冲突来源，路径单行中间省略，原因独立显示。检查中、检查失败或有冲突时禁止确认。允许重新检查。复制沿用原有冲突策略。",

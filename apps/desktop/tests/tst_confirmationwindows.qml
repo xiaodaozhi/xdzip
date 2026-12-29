@@ -1,5 +1,6 @@
 import QtQuick
 import QtTest
+import Xdzip.Settings 1.0
 import "../ui" as Ui
 
 Item {
@@ -41,18 +42,21 @@ Item {
         function test_entry_roles_data() {
             const rows = [];
             for (const scale of [1, 1.25, 1.5])
-                for (const kind of ["folder", "file", "rename", "batch", "delete", "external"])
+                for (const kind of ["folder", "file", "rename", "batch", "delete", "delete-single", "external"])
                     rows.push({tag: kind + "-" + scale, kind, scale});
             return rows;
         }
         function test_entry_roles(data) {
             Ui.Theme.fontScale = data.scale;
             const kind = data.kind;
+            const deleting = kind === "delete" || kind === "delete-single";
+            const paths = kind === "delete-single" ? ["agents"] : deleting ? ["agents", "SKILL.md"]
+                : ["note.txt", "docs/note.txt"];
             entry.configure({token: "test", session: "1", name: "note.txt",
                 creating: kind === "file" || kind === "folder", directory: kind === "folder",
                 rename: kind === "rename" || kind === "batch", batch: kind === "batch",
                 external: kind === "external", path: "draft/note.txt",
-                count: 2, paths: ["note.txt", "docs/note.txt"]});
+                count: paths.length, paths, includesDirectory: deleting, directories: [true, false]});
             tryVerify(() => entry.visible);
             const px = Math.round(13 * data.scale);
             compare(entry.headingItem.font.pixelSize, Math.round(20 * data.scale));
@@ -67,7 +71,7 @@ Item {
                     tryCompare(field, "height", Math.max(28, field.fieldLineHeight + 8));
                 }
             }
-            if (entry.batch || kind === "delete" || kind === "external") {
+            if (entry.batch || deleting || kind === "external") {
                 tryVerify(() => findChild(entry.contentItem, "entryChangePath") !== null);
                 const path = findChild(entry.contentItem, "entryChangePath");
                 if (kind === "external")
@@ -77,7 +81,56 @@ Item {
                 compare(path.elide, Qt.ElideMiddle);
                 fuzzyCompare(path.parent.height, Math.max(38, 13 * data.scale * 1.4 + 12), 1);
             }
+            if (deleting) {
+                const panel = entry.extraItem;
+                const list = findChild(panel, "entryChangeListView");
+                compare(panel.color, Ui.Theme.surface);
+                compare(list.count, paths.length);
+                compare(panel.implicitHeight, panel.rowHeight * paths.length + 4);
+                tryVerify(() => Math.abs(panel.height - panel.implicitHeight) <= 1);
+                for (let index = 0; index < paths.length; ++index) {
+                    tryVerify(() => list.itemAtIndex(index));
+                    const row = list.itemAtIndex(index);
+                    const icon = findChild(row, "entryChangeFileIcon");
+                    const path = findChild(row, "entryChangePath");
+                    tryCompare(icon, "status", Image.Ready);
+                    verify(icon.source.toString().endsWith(index === 0 ? "/folder.png" : "/file-markdown.png"));
+                    compare(path.Accessible.name, paths[index]);
+                    compare(findChild(row, "entryChangeDivider").visible, index < paths.length - 1);
+                }
+                tryCompare(findChild(entry.contentItem, "archiveEntryEditCancel"), "activeFocus", true);
+            }
             checkFooter(entry, data.scale);
+        }
+        function test_delete_scrolls_long_paths() {
+            const previousLanguage = AppSettings.language;
+            const setLanguage = language => AppSettings.applyDetails(
+                AppSettings.savedTheme, AppSettings.savedTextScale, language, AppSettings.savedDensity,
+                AppSettings.recentEnabled, AppSettings.trayEnabled, AppSettings.openMode);
+            try {
+                verify(setLanguage("en-US"));
+                Ui.Theme.fontScale = 1.5;
+                Ui.Theme.dark = true;
+                const longPath = "项目/" + "folder/".repeat(30) + "<notes>.txt";
+                const paths = [longPath, "docs", "report.pdf", "photo.png", "notes.txt"];
+                entry.configure({token: "test", count: paths.length, paths,
+                    includesDirectory: true, directories: [false, true, false, false, false]});
+                const list = findChild(entry.extraItem, "entryChangeListView");
+                tryVerify(() => list.itemAtIndex(0));
+                const path = findChild(list.itemAtIndex(0), "entryChangePath");
+                tryVerify(() => path.truncated);
+                compare(path.lineCount, 1);
+                compare(path.Accessible.name, longPath);
+                fuzzyCompare(list.height, entry.extraItem.rowHeight * 4, 1);
+                list.positionViewAtEnd();
+                tryVerify(() => list.atYEnd && list.itemAtIndex(paths.length - 1));
+                verify(!findChild(list.itemAtIndex(paths.length - 1), "entryChangeDivider").visible);
+                checkFooter(entry, 1.5);
+                keyClick(Qt.Key_Escape);
+                tryCompare(entry, "visible", false);
+            } finally {
+                verify(setLanguage(previousLanguage));
+            }
         }
         function checkFooter(window, scale) {
             const footer = window.footerItem;

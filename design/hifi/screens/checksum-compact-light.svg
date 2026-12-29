@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="283" viewBox="0 0 720 283">
+  <title>文件摘要，紧凑列表，浅色主题</title>
+  <defs>
+    <g id="file" fill="#fff" stroke="#a4acbc" stroke-width="1.1" stroke-linejoin="round">
+      <path d="M2 1h11l5 5v15H2zM13 1v5h5"/>
+      <path d="M5 10h9m-9 4h9m-9 4h6" fill="none" stroke-linecap="round"/>
+    </g>
+    <g id="copy" stroke="#141827">
+      <rect x="0" y="0" width="8.5" height="9.5" rx="2" fill="none"/>
+      <rect x="4.5" y="3.5" width="8.5" height="9.5" rx="2" fill="#f9faff"/>
+    </g>
+  </defs>
+  <rect width="720" height="283" fill="#fff"/>
+  <g font-family="Microsoft YaHei UI,sans-serif" font-size="13" fill="#141827">
+    <g stroke="#dfe5ef">
+      <rect x="24" y="24" width="146" height="28" rx="5" fill="#fff"/>
+      <rect x="612" y="24" width="84" height="28" rx="5" fill="#f9faff"/>
+      <rect x="24" y="64" width="672" height="143" rx="6" fill="#f4f6fa"/>
+      <rect x="36" y="105" width="648" height="90" rx="5" fill="#fff"/>
+      <path d="M48 150h624M0 231h720"/>
+      <rect x="650" y="118" width="22" height="22" rx="5" fill="#f9faff"/>
+      <rect x="650" y="161" width="22" height="22" rx="5" fill="#f9faff"/>
+      <rect x="494" y="241" width="94" height="32" rx="5" fill="#f9faff"/>
+    </g>
+    <text x="32" y="42">SHA-256</text>
+    <path d="M150 36l5 5 5-5" fill="none" stroke="#141827"/>
+    <text x="654" y="42" text-anchor="middle">验证清单</text>
+    <text x="36" y="86" font-weight="600">2 个文件</text>
+    <text x="684" y="86" fill="#626b86" text-anchor="end">project.zip</text>
+    <use href="#file" x="50" y="118"/><use href="#file" x="50" y="161"/>
+    <text x="80" y="125">SKILL.md</text>
+    <text x="80" y="168">agents/openai.yaml</text>
+    <g font-family="Consolas,monospace" font-size="12" fill="#626b86">
+      <text x="80" y="141">aa113377aa113377aa113377aa113377aa113377aa113377aa113377aa113377</text>
+      <text x="80" y="184">bb224488bb224488bb224488bb224488bb224488bb224488bb224488bb224488</text>
+    </g>
+    <use href="#copy" x="654.5" y="122.5" aria-label="复制"/>
+    <use href="#copy" x="654.5" y="165.5" aria-label="复制"/>
+    <text x="541" y="262" text-anchor="middle">保存清单</text>
+    <rect x="602" y="241" width="94" height="32" rx="5" fill="#165aff"/>
+    <text x="649" y="262" text-anchor="middle" fill="white">关闭</text>
+  </g>
+</svg>

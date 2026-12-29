@@ -478,6 +478,8 @@ QtObject {
     readonly property real taskIndicatorOverlap: 4
     readonly property real operationControlRadius: 5
     readonly property real operationControlBodyButtonHeight: 28
+    readonly property real operationControlCompactIconButtonSize: 22
+    readonly property real operationControlCompactIconGlyphSize: 13
     readonly property real operationControlFooterButtonHeight: 32
     readonly property real operationControlFooterButtonMinWidth: 77
     readonly property real operationControlFooterPrimaryMinWidth: 94

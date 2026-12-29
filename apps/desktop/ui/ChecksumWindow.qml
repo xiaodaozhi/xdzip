@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import Xdzip.Settings 1.0
 import "DiskPaths.js" as DiskPaths
 
 OperationWindow {
@@ -12,7 +13,8 @@ OperationWindow {
     title: qsTrId("hash.title")
     modality: Qt.WindowModal
     clientWidth: Theme.operationChecksumWidth
-    requestedHeight: Math.min(Theme.operationChecksumClientHeight,
+    requestedHeight: Math.min(Math.ceil(body.implicitHeight + 2 * Theme.confirmationContentInset + footer.implicitHeight),
+                              Theme.operationChecksumClientHeight,
                               Screen.desktopAvailableHeight - Theme.confirmationScreenMargin)
     property string session: ""
     property bool selection: false
@@ -28,6 +30,14 @@ OperationWindow {
     readonly property string algorithm: algorithms[method.currentIndex] || "sha256"
     readonly property bool canCompute: !local || inputs.length > 0
     readonly property string sourceName: local ? (inputs.length ? inputs[0] : "") : controller.title
+    readonly property font pathFont: Qt.font({family: Theme.userDataFontFamily, pixelSize: Math.round(Theme.operationResultBodySize)})
+    readonly property font digestFont: UiFonts.editorTextFont(Theme.operationSupportFontSize)
+    readonly property real rowTextGap: Theme.operationAddingSourceListVerticalInset
+    readonly property real rowHeight: Math.max(Theme.operationInputRowHeight,
+        Math.ceil(pathMetrics.height + digestMetrics.height + rowTextGap + 2 * Theme.operationControlVerticalInset))
+
+    FontMetrics { id: pathMetrics; font: root.pathFont }
+    FontMetrics { id: digestMetrics; font: root.digestFont }
 
     function openFor(archive: bool, selected: bool) {
         session = archive ? controller.sessionId : "";
@@ -98,10 +108,50 @@ OperationWindow {
         maximumLineCount: 1
         verticalAlignment: Text.AlignVCenter
     }
+
+    component CopyButton: OperationButton {
+        id: copy
+        Layout.preferredWidth: Theme.operationControlCompactIconButtonSize
+        Layout.preferredHeight: Layout.preferredWidth
+        explanation: qsTrId("desktop.copy")
+        Accessible.name: explanation
+        contentItem: Item {
+            implicitHeight: Theme.operationControlCompactIconGlyphSize
+            implicitWidth: implicitHeight
+            Item {
+                objectName: "hashCopyGlyph"
+                anchors.centerIn: parent
+                width: Theme.operationControlCompactIconGlyphSize
+                height: width
+                opacity: copy.enabled ? 1 : 0.5
+                Rectangle {
+                    width: parent.width * 0.65
+                    height: parent.height * 0.72
+                    anchors.top: parent.top
+                    anchors.left: parent.left
+                    radius: 2
+                    antialiasing: true
+                    color: "transparent"
+                    border.color: Theme.text
+                }
+                Rectangle {
+                    width: parent.width * 0.65
+                    height: parent.height * 0.72
+                    anchors.bottom: parent.bottom
+                    anchors.right: parent.right
+                    radius: 2
+                    antialiasing: true
+                    color: (copy.background as Rectangle).color
+                    border.color: Theme.text
+                }
+            }
+        }
+    }
     ColumnLayout {
         anchors.fill: parent
         spacing: 0
         ColumnLayout {
+            id: body
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.minimumHeight: 0
@@ -145,10 +195,12 @@ OperationWindow {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 Layout.minimumHeight: 0
+                implicitHeight: results.implicitHeight + 2 * Theme.operationResultCardInset
                 radius: Theme.operationResultCardRadius
                 color: Theme.operationCard
                 border.color: Theme.operationCardBorder
                 ColumnLayout {
+                    id: results
                     anchors.fill: parent
                     anchors.margins: Theme.operationResultCardInset
                     spacing: Theme.operationResultCardGap
@@ -177,10 +229,13 @@ OperationWindow {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         Layout.minimumHeight: 0
+                        implicitHeight: root.rows.length ? root.rows.length * root.rowHeight + 2 * Theme.operationAddingSourceListVerticalInset
+                            : hint.implicitHeight + 2 * Theme.operationResultCardInset
                         color: Theme.surface
                         radius: Theme.operationControlRadius
                         border.color: Theme.operationCardBorder
                         Text {
+                            id: hint
                             anchors.centerIn: parent
                             width: parent.width - 2 * Theme.operationCardInset
                             visible: !root.rows.length
@@ -193,52 +248,60 @@ OperationWindow {
                         }
                         ScrollView {
                             anchors.fill: parent
-                            anchors.margins: Theme.operationControlVerticalInset
+                            anchors.margins: Theme.operationAddingSourceListVerticalInset
                             clip: true
                             ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+                            ScrollBar.vertical.policy: ScrollBar.AsNeeded
                             ListView {
                                 id: list
                                 objectName: "hashRows"
                                 clip: true
+                                boundsBehavior: Flickable.StopAtBounds
                                 model: root.rows
-                                snapMode: ListView.SnapToItem
-                                readonly property real rowHeight: Math.ceil(Theme.operationResultBodySize * 3.3) + 20
                                 delegate: Item {
                                     id: row
                                     required property int index
                                     required property var modelData
                                     readonly property bool failed: modelData.status === "missing" || modelData.status === "mismatch"
                                     width: list.width
-                                    height: Math.max(list.rowHeight, list.height / Math.max(1, Math.floor(list.height / list.rowHeight)))
+                                    height: root.rowHeight
                                     Rectangle {
-                                        visible: row.index > 0
-                                        x: Theme.operationResultCardInset
-                                        width: parent.width - 2 * x
+                                        objectName: "hashRowDivider"
+                                        visible: row.index + 1 < list.count
+                                        anchors.bottom: parent.bottom
+                                        anchors.left: parent.left
+                                        anchors.right: parent.right
+                                        anchors.leftMargin: Theme.operationAddingSourceListInset
+                                        anchors.rightMargin: anchors.leftMargin
                                         height: 1
-                                        color: Theme.border
+                                        color: Theme.operationCardBorder
                                     }
                                     RowLayout {
                                         anchors.fill: parent
-                                        anchors.leftMargin: Theme.operationResultCardInset
-                                        anchors.rightMargin: Theme.operationCardInset
-                                        spacing: Theme.operationResultCardGap
+                                        anchors.leftMargin: Theme.operationAddingSourceListInset
+                                        anchors.rightMargin: anchors.leftMargin
+                                        spacing: Theme.operationAddingRowGap
+                                        UiIcon {
+                                            source: AssetLibrary.fileIcon(row.modelData.path, false, false)
+                                            Layout.preferredWidth: Theme.operationAddingSourceIconSize
+                                            Layout.preferredHeight: Theme.operationAddingSourceIconSize
+                                            Accessible.ignored: true
+                                        }
                                         ColumnLayout {
                                             Layout.fillWidth: true
                                             Layout.minimumWidth: 0
-                                            spacing: Theme.operationControlVerticalInset
+                                            spacing: root.rowTextGap
                                             OperationPathText {
                                                 Layout.fillWidth: true
                                                 Layout.minimumWidth: 0
-                                                font.family: Theme.userDataFontFamily
-                                                font.pixelSize: Theme.operationResultBodySize
+                                                font: root.pathFont
                                                 color: Theme.text
                                                 text: root.local ? DiskPaths.toNativeSeparators(row.modelData.path) : row.modelData.path
                                             }
                                             OperationPathText {
                                                 Layout.fillWidth: true
                                                 Layout.minimumWidth: 0
-                                                font.family: Theme.userDataFontFamily
-                                                font.pixelSize: Theme.operationResultBodySize
+                                                font: root.digestFont
                                                 color: Theme.textSecondary
                                                 text: row.modelData.digest || row.modelData.expected || ""
                                             }
@@ -249,10 +312,9 @@ OperationWindow {
                                                 : row.failed ? qsTrId("hash.mismatch") : qsTrId("hash.ok")
                                             color: row.failed ? Theme.menuDanger : Theme.accentInk
                                         }
-                                        OperationButton {
+                                        CopyButton {
                                             objectName: "hashCopy" + row.index
                                             enabled: !!row.modelData.digest
-                                            text: qsTrId("desktop.copy")
                                             onClicked: root.controller.copyDigest(row.modelData.digest)
                                         }
                                     }
@@ -264,6 +326,7 @@ OperationWindow {
             }
         }
         OperationFooter {
+            id: footer
             Layout.fillWidth: true
             OperationFooterButton {
                 objectName: "hashSave"

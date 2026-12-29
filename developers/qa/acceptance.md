@@ -14,6 +14,10 @@ English | [简体中文](../zh-CN/qa/acceptance.md)
 
 **DIALOG-PATHS**  Check long read-only paths in dialogs, including conflict, password, progress, result and confirmation views. Require one line, middle elision, the original accessible value and stable height. Verify warnings remain readable. With Cancel focused, one Escape must dismiss the deletion prompt and leave the archive untouched.
 
+For deletion, check that single-item and mixed selections use the same list style, that folders and files have their corresponding icons, and that separators appear only between rows. With more than four items, scroll to the last item and verify the footer remains reachable.
+
+In File Digest, measure the compact height with two results and scroll a long list to its last row. Match the window’s footer to the shared role, and verify that the icon button copies the full digest with the mouse or keyboard. Missing digests disable copying. Cover both themes and bilingual text scales.
+
 **TASK-QUEUE**  Reorder waiting jobs across sessions, cancel a queued job, reject stale tickets and verify serial starts across prompts and cleanup. Pause at a running checkpoint, resume, cancel and shut down. Check committed files, private stages and rate estimates after waits. Unknown totals must have no ETA. Exercise menu and task actions at each supported font scale.
 
 **EXTRACTION-RETRY**  Use a task with more than 128 outcomes. Cancel at commit, inject disk full, skip an existing file and change the destination. Check physical IDs and output bytes, retries after a retry, source and directory replacement, and that only failed archives run again in a batch. Verify result controls and retry via the native interface.

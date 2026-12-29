@@ -38,7 +38,9 @@ Item {
         owner: ownerWindow
         controller: QtObject {
             property string title: "sample.zip"
+            property string copiedDigest: ""
             signal hashLoaded(var data)
+            function copyDigest(value) { copiedDigest = value; }
         }
     }
 
@@ -111,13 +113,36 @@ Item {
                 analysis.close();
 
                 checksum.present();
-                checksum.report = {entries: [{path: "project/说明.txt", digest: "b".repeat(64)}]};
+                const digest = "b".repeat(64);
+                checksum.report = {verified: true, failed: 1, entries: [
+                    {path: "project/说明.txt", digest, status: "ok"},
+                    {path: "docs/report.txt", expected: digest, status: "missing"}
+                ]};
                 const select = findChild(checksum, "hashAlgorithm");
                 const choose = findChild(checksum, "hashChoose");
                 const verifyManifest = findChild(checksum, "hashVerify");
                 tryVerify(() => select.height >= Math.max(28, select.fieldLineHeight + 8)
                     && select.height === choose.height && select.height === verifyManifest.height);
                 compare(select.font.pixelSize, Math.round(13 * data.scale));
+                const list = findChild(checksum, "hashRows");
+                tryVerify(() => list.count === 2 && list.itemAtIndex(0) && list.itemAtIndex(1));
+                tryVerify(() => Math.abs(list.height - list.contentHeight) <= 1);
+                verify(checksum.requestedHeight < Ui.Theme.operationChecksumClientHeight);
+                verify(list.itemAtIndex(0).height < Math.ceil(Ui.Theme.operationResultBodySize * 3.3) + 20);
+                const copy = findChild(list.itemAtIndex(0), "hashCopy0");
+                compare(copy.text, "");
+                compare(copy.Accessible.name, qsTrId("desktop.copy"));
+                fuzzyCompare(copy.width, copy.height, 0.5);
+                compare(copy.height, Ui.Theme.operationControlCompactIconButtonSize);
+                const copyGlyph = findChild(copy, "hashCopyGlyph");
+                verify(copyGlyph.visible);
+                compare(copyGlyph.width, Ui.Theme.operationControlCompactIconGlyphSize);
+                verify(findChild(list.itemAtIndex(0), "hashRowDivider").visible);
+                verify(!findChild(list.itemAtIndex(1), "hashRowDivider").visible);
+                verify(!findChild(list.itemAtIndex(1), "hashCopy1").enabled);
+                checksum.controller.copiedDigest = "";
+                mouseClick(copy);
+                compare(checksum.controller.copiedDigest, digest);
                 const checksumFooter = measureFooter(checksum, data.scale);
                 // At standard text size, all three windows use the same footer geometry.
                 if (data.scale === 1) {
@@ -131,6 +156,27 @@ Item {
                 verify(setLanguage(previousLanguage));
                 Ui.Theme.fontScale = previousScale;
                 Ui.Theme.dark = previousDark;
+            }
+        }
+
+        function test_checksum_scrolls_many_results() {
+            try {
+                checksum.present();
+                checksum.report = {entries: Array.from({length: 40}, (_, i) => ({path: "file-" + i + ".txt", digest: "8".repeat(128)}))};
+                const list = findChild(checksum, "hashRows");
+                tryVerify(() => list.height > 0 && list.contentHeight > list.height);
+                verify(checksum.requestedHeight <= Ui.Theme.operationChecksumClientHeight);
+                list.positionViewAtEnd();
+                tryVerify(() => list.atYEnd && list.itemAtIndex(39));
+                const lastCopy = findChild(list.itemAtIndex(39), "hashCopy39");
+                checksum.controller.copiedDigest = "";
+                lastCopy.forceActiveFocus();
+                tryCompare(lastCopy, "activeFocus", true);
+                keyClick(Qt.Key_Space);
+                compare(checksum.controller.copiedDigest, "8".repeat(128));
+                measureFooter(checksum, Ui.Theme.fontScale);
+            } finally {
+                checksum.close();
             }
         }
     }

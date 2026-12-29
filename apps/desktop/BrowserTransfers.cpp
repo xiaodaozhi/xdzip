@@ -406,11 +406,18 @@ QVariantMap BrowserController::prepareEntryEdit(int row, const QString &session,
         return {};
     }
     edit.originalName = edit.paths.first().section('/', -1);
+    QVariantList directories;
+    if (!rename) {
+        directories.reserve(edit.directories.size());
+        for (const bool directory : std::as_const(edit.directories))
+            directories.append(directory);
+    }
     return {{"token", token},
             {"name", m_entryEdit->originalName},
             {"count", edit.paths.size()},
             {"batch", rename && count > 1},
             {"paths", edit.paths},
+            {"directories", directories},
             {"directory", edit.directories.first()},
             {"includesDirectory", edit.directories.contains(true)},
             {"rename", rename}};

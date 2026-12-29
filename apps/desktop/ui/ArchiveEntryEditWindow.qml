@@ -38,9 +38,9 @@ OperationConfirmationWindow {
         return intent.includesDirectory ? question + "\n" + qsTrId("entry.edit.deleteDescendants")
                                         : question;
     }
-    itemPath: external ? originalName : (!renaming && !batch && Number(intent.count) === 1 ? intent.paths[0] : "")
+    itemPath: external ? originalName : ""
     extraContent: external ? externalContent : batch ? batchContent : renaming ? nameContent
-        : (intent.paths && intent.paths.length > 1 ? deletionContent : null)
+        : (intent.paths && intent.paths.length ? deletionContent : null)
 
     function configure(value: var) {
         if (!value.token && !value.reason)
@@ -71,7 +71,13 @@ OperationConfirmationWindow {
     }
     Component { id: externalContent; EntryChangeList { items: [DiskPaths.toNativeSeparators(root.intent.path || "")] } }
     Component { id: batchContent; BatchEditor {} }
-    Component { id: deletionContent; EntryChangeList { items: root.intent.paths || [] } }
+    Component {
+        id: deletionContent
+        EntryChangeList {
+            items: root.intent.paths || []
+            entryDirectories: root.intent.directories || []
+        }
+    }
     component BatchEditor: ColumnLayout {
         id: batchForm
         spacing: Theme.confirmationSectionGap
