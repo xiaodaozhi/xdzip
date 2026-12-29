@@ -10,9 +10,9 @@ Store 作业失败时，可在原 Release 运行中单独重试失败作业，�
 
 ## 自动发布
 
-先按[素材管理](../../engineering/marketing-archive.md)准备 R2 快照。在 GitHub 创建 `microsoft-store` 环境，仅允许 `main` 分支部署。环境变量 `XDZIP_STORE_PRODUCT_ID` 取合作伙伴中心的 12 位商店 ID，`R2_BUCKET` 填私有桶名。环境密钥包括 `R2_ACCOUNT_ID`、`R2_ACCESS_KEY_ID`、`R2_SECRET_ACCESS_KEY` 和下文的三个 Partner Center 密钥。发布工作流仅使用 R2 只读密钥。仓库变量 `XDZIP_STORE_MONITOR=true` 启用定时验收。
+先按[素材管理](../../engineering/marketing-archive.md)准备 R2 快照。在 GitHub 创建 `microsoft-store` 环境，仅允许 `main` 分支部署。环境变量 `XDZIP_STORE_PRODUCT_ID` 取合作伙伴中心的 12 位商店 ID，`R2_BUCKET` 填私有桶名。环境密钥包括 `R2_ACCOUNT_ID`、`R2_ACCESS_KEY_ID`、`R2_SECRET_ACCESS_KEY` 和下文的三个 Partner Center 密钥。发布工作流仅使用 R2 只读密钥。
 
-Windows 已有本机 `build/store-api.local.clixml` 时，运行 `./scripts/configure-store.ps1 -Mode ci`，输入只读 Access Key ID 和 Secret Access Key。脚本检查分支限制，使用已登录的 GitHub CLI 通过标准输入配置上述六个密钥，并设置桶名和定时开关。首次配置微软时可用 PowerShell 7 执行 `Get-Credential -UserName 'TENANT_ID/CLIENT_ID' -Message 'Partner Center' | Export-Clixml -LiteralPath build/store-api.local.clixml`，替换两个 ID 后在密码框输入客户端密钥值。不要将凭据或上传地址放入工件。
+Windows 已有本机 `build/store-api.local.clixml` 时，运行 `./scripts/configure-store.ps1 -Mode ci`，输入只读 Access Key ID 和 Secret Access Key。脚本检查分支限制，使用已登录的 GitHub CLI 通过标准输入配置上述六个密钥，并设置桶名。首次配置微软时可用 PowerShell 7 执行 `Get-Credential -UserName 'TENANT_ID/CLIENT_ID' -Message 'Partner Center' | Export-Clixml -LiteralPath build/store-api.local.clixml`，替换两个 ID 后在密码框输入客户端密钥值。不要将凭据或上传地址放入工件。
 
 正式稳定版在 Release 勾选 `publish_store` 后，公开下载验证与 Store MSIX 都成功才会授权[商店发布工作流](../../../../.github/workflows/windows-store-publish.yml)使用指定工件。默认不勾选。候选、预发布和分叉不自动提交。商店失败时复用原工件。手动操作一律选 `main`。
 
@@ -28,9 +28,9 @@ Windows 已有本机 `build/store-api.local.clixml` 时，运行 `./scripts/conf
 
 CI 维护每种语言 `text/` 下的说明、简短描述、功能、关键字和版权文本，图注读取 `scenes.json` 或 `screenshot-captions.csv`，双份冲突即停止。新快照使用十种语言各八张 `promotional/` 成品，按规格中的 `publication_scenes` 固定顺序。保留已验收的历史四图快照读取能力，不允许混用四图与八图语言或将已发布八图缩减为四图。首次从四图更新为八图时新增四个位置，只上传新增及实际变化的图片。版本更新说明来自发布工作流所用主线文档中该版本的十语言变更日志。价格、可用性、品牌图、未管理字段沿用已发布数据。公开原图按十个来源市场逐张比较，只传变化的文件。草稿中对所有地区核对顺序、相对路径、图注和完整字段。只有服务端回读无差异才允许认证。
 
-合作伙伴中心为已验收的提交返回 `CommitStarted` 后，在发行议题记录提交编号和工作流运行，将 Microsoft Store 交付记为成功，并停止主动跟进。其他发行验收通过后即可收尾。`CommitStarted` 表示微软已受理送审。公开上架须以核验后的 `Published` 状态为准。
+合作伙伴中心为已验收的提交返回 `CommitStarted` 后，Store CI 保存回执，将商店验收议题标记为完成并关闭。在发行议题记录提交编号和工作流运行，其他发行验收通过后即可关闭发行议题。`CommitStarted` 表示微软已受理送审，Microsoft Store 交付完成。
 
-[商店验收工作流](../../../../.github/workflows/windows-store-verify.yml)独立跟踪认证，并核对已发布包、各地区一览和十个来源市场的公开图片摘要、位置及图注。CI 自建议题用于跟踪公开上架。回执保留 90 天。
+如需核对公开上架，在回执保留的 90 天内手动运行 [Microsoft Store verify](../../../../.github/workflows/windows-store-verify.yml)，填写 Store 发布运行 ID。工作流查询一次状态，若为 `Published`，则核对已发布包、各地区一览和十个来源市场的公开图片摘要、位置及图注。结果记录在运行日志。
 
 ## 手动处理
 

@@ -462,6 +462,13 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn('-Stage Dependencies', step['run'])
         self.assertIn("$receipts.sparkle.status -ne 'hit'", step['run'])
 
+    def test_store_verification_is_manual_and_has_no_issue_write_access(self):
+        workflow = self.workflows['windows-store-verify.yml']
+        self.assertEqual(set(workflow['on']), {'workflow_dispatch'})
+        self.assertEqual(workflow['on']['workflow_dispatch']['inputs']['store_run_id']['required'], 'true')
+        self.assertEqual(workflow['permissions'], {'contents': 'read', 'actions': 'read'})
+        self.assertNotIn('permissions', workflow['jobs']['verify'])
+
     def test_store_msix_is_manual_and_exports_verified_package_only(self):
         workflow = self.workflows['windows-store-msix.yml']
         self.assertEqual(set(workflow['on']), {'workflow_dispatch'})

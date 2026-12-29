@@ -13,6 +13,8 @@ from store_assets import digest, encode, require
 from store_listing import MAPPING, SOURCES
 
 RECEIPT = Path('build/store-ci/receipt.json')
+SUBMITTED_STATES = ('CommitStarted', 'PreProcessing', 'InCertification', 'Release', 'Publishing', 'Published',
+                    'ReadyForPublication', 'Certification', 'PreProcessingStarted')
 
 
 def fingerprint(value):
@@ -102,12 +104,9 @@ def submit(client, state, before, expected, upload, mode):
     save(state)
     result = client.commit(sid)
     status = result['status']
-    require(status in ('CommitStarted', 'PreProcessing', 'InCertification', 'Release', 'Publishing', 'Published',
-                       'ReadyForPublication', 'Certification', 'PreProcessingStarted'),
-            'Commit was not confirmed. Check submission status')
-    state.update(submitted=True, stage='submitted')
+    require(status in SUBMITTED_STATES, 'Commit was not confirmed. Check submission status')
+    state.update(submitted=True, stage='submitted', commit_status=status)
     save(state)
-    checks(result)
     print('Submission', sid, status)
     return status
 
@@ -118,20 +117,25 @@ def publish(mode, tag, run_id, snapshot, previous=None, automatic=False):
     resume = previous is not None
     require((mode == 'resume') == resume, 'A resume must use a trusted publication receipt')
     client = partner.Partner(os.environ['XDZIP_STORE_PRODUCT_ID'])
-    baseline, pending = client.app()
     if previous:
         tag, run_id, snapshot = previous['tag'], previous['source_run'], previous['snapshot']
         sid = previous.get('sid')
         require(sid and previous['product'] == client.product, 'No owned draft to resume')
-        status = client.status(sid)['status']
+        status = previous.get('commit_status') if previous.get('submitted') else None
+        if status is None:
+            status = client.status(sid)['status']
         if status != 'PendingCommit':
             print('Existing submission', sid, status)
             require(not status.endswith(('Failed', 'Canceled', 'Cancelled')), 'Resolve failed submission first')
             if previous['stage'] in ('committing', 'submitted'):
-                state = dict(previous, submitted=True, stage='submitted', run=os.environ['GITHUB_RUN_ID'])
+                require(status in SUBMITTED_STATES, 'Commit was not confirmed. Check submission status')
+                state = dict(previous, submitted=True, stage='submitted', commit_status=status,
+                             run=os.environ['GITHUB_RUN_ID'])
                 save(state)
                 return state, status
             raise assets.StoreError('Draft no longer pending')
+    baseline, pending = client.app()
+    if previous:
         require(previous['baseline'] == baseline and pending == sid and not previous.get('submitted'),
                 'Cannot resume a replaced or submitted draft')
     elif pending and mode != 'plan':
@@ -244,24 +248,14 @@ def main(action):
         return select()
     if action == 'verify':
         run = os.environ.get('STORE_RUN', '')
-        state = github.prior(run) if run else github.monitor()
-        if not state:
-            print('No Store submissions to track')
-            return
+        require(run, 'Specify the Store publish run ID')
+        state = github.prior(run)
         require(state.get('submitted'), 'This run stopped before certification')
-        if not run and github.api('issues/' + str(int(state['issue'])))['state'] == 'closed':
-            return
-        try:
-            status = verify(partner.Partner(state['product']), state)
-        except Exception:
-            github.report(state, '认证或公开目录验收尚未通过，请检查最新验证运行')
-            raise
+        status = verify(partner.Partner(state['product']), state)
         print(state['sid'], status)
         if status == 'Published':
             count = state.get('screenshots_per_locale', 4)
-            github.report(state, f'Published，全部地区及公开目录 {len(SOURCES)*count} 张图和图注通过验收', True)
-        else:
-            github.report(state, status)
+            print(f'Published package, regional listings and {len(SOURCES)*count} public screenshots verified')
         return
     require(action == 'publish', 'Unknown action')
     mode = os.environ.get('STORE_MODE') or 'plan'
@@ -271,7 +265,11 @@ def main(action):
                             os.environ['GITHUB_EVENT_NAME'] == 'workflow_run')
     if state:
         require(re.fullmatch('[A-Za-z]+', status), 'Unexpected API status')
-        github.report(state, status)
+        if state.get('submitted'):
+            require(status in SUBMITTED_STATES, 'Commit was not confirmed. Check submission status')
+            github.report(state, f'{status}，微软已受理送审，Microsoft Store 交付成功', close=True)
+        else:
+            github.report(state, status)
 
 
 if __name__ == '__main__':

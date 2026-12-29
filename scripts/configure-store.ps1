@@ -61,7 +61,5 @@ if ($Mode -in 'partner','ci') {
     }
     gh variable set R2_BUCKET --env microsoft-store --repo $repo --body $Bucket
     if ($LASTEXITCODE) { throw 'Failed to configure the bucket' }
-    gh variable set XDZIP_STORE_MONITOR --repo $repo --body true
-    if ($LASTEXITCODE) { throw 'Failed to enable scheduled verification' }
     Write-Output 'Configured Store CI. Run plan before enabling publication.'
 }

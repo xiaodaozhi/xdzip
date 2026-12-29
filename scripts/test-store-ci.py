@@ -328,16 +328,61 @@ class Store(unittest.TestCase):
         client.create.return_value = '12'
         client.get.side_effect = [draft, staged, staged, staged]
         client.update.return_value = staged
-        client.commit.return_value = {'status': 'CommitStarted'}
+        client.commit.return_value = {'status': 'CommitStarted', 'statusDetails': {
+            'warnings': [{'code': 'PackageValidationWarning'}]}}
         state = {'baseline': '11'}
         self.assertEqual(ci.submit(client, state, self.before, expected, files, 'draft'), 'PendingCommit')
         client.commit.assert_not_called()
         self.assertEqual(ci.submit(client, state, self.before, expected, files, 'resume'), 'CommitStarted')
         client.status.assert_not_called()
         client.commit.assert_called_once()
+        self.assertEqual(state['commit_status'], 'CommitStarted')
         client.update.assert_called_once()
         upload.assert_called_once()
         self.assertNotIn('hidden', str(state))
+
+    @patch.dict(os.environ, GITHUB_REPOSITORY=github.REPO, GITHUB_REF='refs/heads/main',
+                GITHUB_EVENT_NAME='workflow_dispatch', STORE_MODE='publish')
+    def test_publish_closes_only_confirmed_submission(self):
+        state = dict(issue='42', tag='v0.22.19', version='1.0.101.0', run='123',
+                     locales=337, screenshots_per_locale=8, images=80, sid='12')
+        issue = dict(title=github.issue_title(state['tag']), user={'login': 'github-actions[bot]'},
+                     state='open', body='')
+        with patch.object(github, 'api', return_value=issue), patch.object(github, 'gh') as gh:
+            with patch.object(ci, 'publish', return_value=(state, 'PendingCommit')):
+                ci.main('publish')
+                self.assertNotIn('state=closed', gh.call_args.args)
+            gh.reset_mock()
+            with patch.object(ci, 'publish', return_value=(dict(state, submitted=True), 'CommitStarted')):
+                ci.main('publish')
+                gh.assert_called_once()
+                self.assertIn('state=closed', gh.call_args.args)
+                self.assertIn('state_reason=completed', gh.call_args.args)
+                self.assertIn('CommitStarted', ' '.join(gh.call_args.args))
+
+    @patch.dict(os.environ, GITHUB_RUN_ID='123', XDZIP_STORE_PRODUCT_ID='A'*12)
+    def test_resume_confirmed_commit_without_store_readback(self):
+        state = dict(product='A'*12, sid='12', tag='v0.22.19', source_run='99', snapshot='keep-existing',
+                     stage='submitted', submitted=True, commit_status='CommitStarted')
+        with patch.object(partner, 'Partner', return_value=Mock(product=state['product'])) as factory, \
+                patch.object(ci, 'save'):
+            resumed, status = ci.publish('resume', '', '', '', state)
+            self.assertEqual((resumed['run'], status), ('123', 'CommitStarted'))
+            self.assertEqual(factory.return_value.mock_calls, [])
+
+    @patch.dict(os.environ, GITHUB_REPOSITORY=github.REPO, GITHUB_REF='refs/heads/main', STORE_RUN='')
+    def test_verify_requires_explicit_receipt_and_does_not_update_issue(self):
+        state = dict(submitted=True, product='A'*12, sid='12')
+        with patch.object(github, 'prior', return_value=state) as prior, patch.object(github, 'report') as report, \
+                patch.object(partner, 'Partner'), patch.object(ci, 'verify', return_value='Published') as verify:
+            with self.assertRaisesRegex(ValueError, 'Store publish run ID'):
+                ci.main('verify')
+            prior.assert_not_called()
+            with patch.dict(os.environ, STORE_RUN='123'):
+                ci.main('verify')
+                prior.assert_called_once_with('123')
+                verify.assert_called_once()
+                report.assert_not_called()
 
     def test_foreign_draft_and_lost_http_response(self):
         client = Mock()

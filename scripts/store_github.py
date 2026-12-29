@@ -129,21 +129,6 @@ def prior(run_id):
     return receipt(matches[0])
 
 
-def monitor():
-    items = api('actions/artifacts?name=' + STORE_STATE + '&per_page=20')['artifacts']
-    for item in sorted(items, key=lambda v: v['id'], reverse=True):
-        source = item.get('workflow_run') or {}
-        if item['expired'] or source.get('head_branch') != 'main':
-            continue
-        record = api('actions/runs/' + str(int(source['id'])))
-        if record['path'] != '.github/workflows/' + PUBLISH or record['head_repository']['full_name'] != REPO:
-            continue
-        state = receipt(item)
-        if state.get('submitted'):
-            return state
-    return None
-
-
 def issue_title(tag):
     require(TAG.fullmatch(tag), 'Invalid issue version')
     return 'Microsoft Store ' + tag + ' 发布验收'
@@ -182,8 +167,11 @@ def report(state, status, close=False):
                f"\n\n[提交运行]({link})，{state['locales']} 个地区，{state['locales'] * state.get('screenshots_per_locale', 4)} 个截图位置，"
                f"更新 {state['images']} 张宣传图。")
     if not close:
-        message += '\n\n由 Store CI 跟踪认证。草稿或异常由发行维护者核对运行回执后续跑。'
+        message += '\n\n草稿或异常由发行维护者核对运行回执后续跑。'
+    updates = []
     if issue['body'] != message:
-        gh('api', '--method', 'PATCH', f'repos/{REPO}/issues/{number}', '-f', 'body=' + message)
+        updates.extend(('-f', 'body=' + message))
     if close and issue['state'] != 'closed':
-        gh('api', '--method', 'PATCH', f'repos/{REPO}/issues/{number}', '-f', 'state=closed')
+        updates.extend(('-f', 'state=closed', '-f', 'state_reason=completed'))
+    if updates:
+        gh('api', '--method', 'PATCH', f'repos/{REPO}/issues/{number}', *updates)
