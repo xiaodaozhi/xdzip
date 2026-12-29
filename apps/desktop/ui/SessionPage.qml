@@ -722,6 +722,7 @@ Item {
     property EntryViewerWindow standbyEditor: null
     property EntryViewDocument editorPlaceholder: null
     property bool incubatingEditor: false
+    property bool workersRequested: false
     readonly property bool keepEditorGraphics: PopupPresentation.supportsEditorRenderingReuse()
     readonly property bool canKeepStandbyEditor: visible && windowHost.visible &&
         visibility !== Window.Minimized && !paneOnly && !sessionClosed && reader.ready
@@ -735,10 +736,15 @@ Item {
     Timer {
         interval: 350
         repeat: true
-        running: root.canPrepareStandbyEditor && !root.standbyEditor && !root.incubatingEditor
+        running: root.canPrepareStandbyEditor && !root.workersRequested && !root.standbyEditor && !root.incubatingEditor
         onTriggered: {
             if (!PopupPresentation.idleForEditorPreparation())
                 return;
+            if (reader.separateViewers) {
+                root.workersRequested = true;
+                reader.prepareViewers();
+                return;
+            }
             if (!root.editorPlaceholder)
                 root.editorPlaceholder = reader.createEditorPlaceholder(root);
             root.incubatingEditor = true;

@@ -132,6 +132,7 @@ class BrowserController : public QObject {
     Q_OBJECT
     QML_ELEMENT
     Q_PROPERTY(QAbstractItemModel *entries READ entries CONSTANT)
+    Q_PROPERTY(bool separateViewers READ separateViewers CONSTANT)
     Q_PROPERTY(QAbstractItemModel *directories READ directories CONSTANT)
     Q_PROPERTY(QString formatLabel READ formatLabel NOTIFY changed)
     Q_PROPERTY(QString volumeName READ volumeName NOTIFY changed)
@@ -616,6 +617,8 @@ class BrowserController : public QObject {
                              const QString &identity = {});
     bool writeEntryDocument(EntryViewDocument *document, const QString &target, bool overwrite);
     QList<EntryViewDocument *> entryDocuments() const;
+    bool separateViewers() const;
+    Q_INVOKABLE void prepareViewers();
     Q_INVOKABLE EntryViewDocument *createEditorPlaceholder(QObject *owner);
     enum CompletionAction {
         OpenFolder = 1,
@@ -667,6 +670,8 @@ class BrowserController : public QObject {
 
   private:
     friend class EntryViewDocument;
+    friend class ViewerLink;
+    void presentEntry(EntryViewDocument *document);
     friend class BrowserRequestTests;
     friend class ShellTest;
     bool openDirectory(const QString &directory);

@@ -3,6 +3,7 @@
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QtQml/qqmlregistration.h>
+#include <functional>
 
 class PopupPresentation : public QObject {
     Q_OBJECT
@@ -13,6 +14,7 @@ class PopupPresentation : public QObject {
     using QObject::QObject;
 
     static void configureRendering();
+    static void prepareViewerGraphics(QQuickWindow *window, std::function<void(bool)> finished);
     Q_INVOKABLE static void polish(QQuickItem *item);
     Q_INVOKABLE static bool supportsEditorRenderingReuse();
     Q_INVOKABLE static bool idleForEditorPreparation();

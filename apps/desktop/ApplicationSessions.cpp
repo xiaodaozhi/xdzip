@@ -1233,7 +1233,7 @@ bool ApplicationSessions::canPrepareForUpdate() const {
     for (const auto &session : m_sessions)
         if (session->controller)
             for (const auto *document : session->controller->entryDocuments())
-                if (document->dirty() || document->busy())
+                if (document->remoteWindow() || document->dirty() || document->busy())
                     return false;
     return true;
 }
@@ -1307,6 +1307,9 @@ bool ApplicationSessions::deferEntryWindowClose(const std::vector<Session *> &se
 void ApplicationSessions::continueEntryWindowClose(bool accepted) {
     disconnect(m_entryDecision);
     if (!accepted) {
+        for (const auto &doc : std::as_const(m_entryWindowsToClose))
+            if (doc)
+                doc->cancelCloseDecision();
         m_afterEntryClose = {};
         m_entryWindowsToClose.clear();
         m_restart = false;
@@ -1314,12 +1317,14 @@ void ApplicationSessions::continueEntryWindowClose(bool accepted) {
     }
     for (; m_entryCloseIndex < m_entryWindowsToClose.size();) {
         auto document = m_entryWindowsToClose.at(m_entryCloseIndex++);
-        if (!document || !document->presented() || (!document->dirty() && !document->busy()))
+        if (!document || !document->presented() ||
+            (!document->remoteWindow() && !document->dirty() && !document->busy()))
             continue;
         m_entryDecision =
             connect(document, &EntryViewDocument::closeDecided, this,
                     &ApplicationSessions::continueEntryWindowClose, Qt::QueuedConnection);
-        document->raise();
+        if (!document->remoteWindow())
+            document->raise();
         document->requestCloseDecision();
         return;
     }

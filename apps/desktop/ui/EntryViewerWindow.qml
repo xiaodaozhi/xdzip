@@ -262,7 +262,10 @@ Window {
     }
     function park(placeholder: EntryViewDocument): bool {
         const old = document;
-        if (!placeholder || !old.canRecycleEditor() || editor.inputMethodComposing)
+        if (!placeholder || placeholder.imageView !== old.imageView)
+            return false;
+        if (old.imageView ? (old.loading || old.busy || immersive)
+                          : (!old.canRecycleEditor() || editor.inputMethodComposing))
             return false;
         // Hide before changing the document, title or controls. Calling close()
         // would destroy the native surface and release its swapchain.
@@ -294,7 +297,19 @@ Window {
         standby = true;
         nativePrepared = true;
         document = placeholder;
-        old.resetTextEditor();
+        if (old.imageView) {
+            slideshow = false;
+            showStrip = false;
+            rightToLeft = false;
+            wasMaximized = false;
+            layoutMode = 0;
+            selectedZoom = 1;
+            fit = true;
+            turns = 0;
+            imageOffset = Qt.point(0, 0);
+        } else {
+            old.resetTextEditor();
+        }
         old.editorClosed();
         closeApproved = false;
         closeBatch = false;

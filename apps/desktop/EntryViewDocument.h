@@ -20,6 +20,8 @@
 #include <memory>
 
 class BrowserController;
+class ViewerLink;
+class ViewerClient;
 
 class EntryViewDocument : public QObject {
     Q_OBJECT
@@ -130,7 +132,7 @@ class EntryViewDocument : public QObject {
         return m_contentReady;
     }
     bool presented() const {
-        return !m_window.isNull();
+        return !m_window.isNull() || (m_remote && !m_retired);
     }
     bool paged() const {
         return m_paged;
@@ -210,6 +212,10 @@ class EntryViewDocument : public QObject {
     Q_INVOKABLE bool reflowText(qreal width);
     Q_INVOKABLE void editorClosed();
     Q_INVOKABLE void closeDecision(bool accepted);
+    bool remoteWindow() const {
+        return m_remote && !m_retired;
+    }
+    void cancelCloseDecision();
     void requestCloseDecision();
     void finalizeClose();
     void raise();
@@ -230,6 +236,9 @@ class EntryViewDocument : public QObject {
 
   private:
     friend class BrowserController;
+    friend class ViewerLink;
+    friend class ViewerClient;
+    friend class ViewerProcesses;
     struct ImagePage {
         QString entry, path;
         bool encrypted;
@@ -258,6 +267,12 @@ class EntryViewDocument : public QObject {
     void clearFindHighlight();
     void updateFindHighlight();
     void updateSource();
+    ViewerLink *m_remote = nullptr;
+    ViewerClient *m_client = nullptr;
+    QString m_viewKey, m_workspacePath, m_remoteDraft;
+    bool m_retired = false, m_writing = false, m_deciding = false;
+    bool m_writeAllowed = false, m_navigationAllowed = false, m_readerBusy = false;
+    int m_remotePage = 0;
     BrowserController *m_reader;
     Source m_source;
     QString m_file;

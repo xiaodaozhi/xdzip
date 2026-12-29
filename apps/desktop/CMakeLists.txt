@@ -172,7 +172,7 @@ qt_add_qml_module(xdzip-desktop-session
     DEPENDENCIES QtQml.Models QtQuick
     OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/qml/Xdzip/Native"
     SOURCES BrowserController.h BrowserController.cpp BrowserNavigation.cpp BrowserTransfers.cpp BrowserEntryViews.cpp
-        EntryViewDocument.h EntryViewDocument.cpp EntryTextLayout.h
+        EntryViewDocument.h EntryViewDocument.cpp EntryTextLayout.h ViewerProcesses.h ViewerProcesses.cpp
         RuntimeConnection.h RuntimeConnection.cpp DesktopIntegration.h DesktopIntegration.cpp
         ApplicationSessions.h ApplicationSessions.cpp SingleInstance.h SingleInstance.cpp
         ShellBatchController.h ShellBatchController.cpp ShellActionRequest.h ShellActionRequest.cpp

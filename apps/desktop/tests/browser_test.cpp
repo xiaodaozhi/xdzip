@@ -21,6 +21,7 @@
 #include "UiFonts.h"
 #include "UiPreferences.h"
 #include "UiText.h"
+#include "ViewerProcesses.h"
 #include "WindowActivation.h"
 #include "WindowHoverPolicy.h"
 #include "WindowsAssociationSettings.h"
@@ -1553,6 +1554,243 @@ class BrowserTest : public BrowserRequestTests {
         QTest::newRow("double-click") << QString() << true;
         QTest::newRow("open") << QStringLiteral("contextOpenEntry") << true;
         QTest::newRow("built-in") << QStringLiteral("contextOpenBuiltIn") << true;
+    }
+
+    void viewerProcessActivation_data() {
+        textViewerActivation_data();
+    }
+    void viewerProcessActivation() {
+        QFETCH(QString, command);
+        QFETCH(bool, firstPrepared);
+        QTemporaryDir cache;
+        QVERIFY(cache.isValid());
+        QQmlApplicationEngine engine;
+        const auto program = qEnvironmentVariable("XDZIP_VIEWER_TEST_EXE");
+        ViewerProcesses viewers(
+            engine.singletonInstance<UiPreferences *>("Xdzip.Settings", "AppSettings"), program);
+        engine.load(QUrl("qrc:/xdzip/ui/Browser.qml"));
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
+        QVERIFY(window && QTest::qWaitForWindowExposed(window));
+        auto *reader = window->findChild<BrowserController *>();
+        QVERIFY(reader && reader->separateViewers());
+        reader->m_temporaryCacheOverride = cache.path();
+        reader->setProperty("openTextInternally", command != "contextOpenBuiltIn");
+        reader->m_fileOpener = [](const QUrl &) { return false; };
+        if (!firstPrepared)
+            QVERIFY(reader->parent()->setProperty("workersRequested", true));
+        reader->openPath(QStringLiteral(XDZIP_FIXTURES "/normal.zip"));
+        QTRY_VERIFY(reader->ready() && !reader->busy() && reader->m_model.rowAt(1));
+        QQuickItem *cell = nullptr;
+        QTRY_VERIFY((cell = findVisual(window->contentItem(), "entry-1-0")));
+        QSignalSpy frames(&viewers, &ViewerProcesses::framePresented);
+        QSignalSpy loaded(reader, &BrowserController::entryViewReady);
+        QElapsedTimer elapsed;
+        qint64 tick = 0, gap = 0;
+        QTimer watch;
+        watch.setTimerType(Qt::PreciseTimer);
+        connect(&watch, &QTimer::timeout, &watch, [&] {
+            const auto now = elapsed.elapsed();
+            gap = std::max(gap, now - tick);
+            tick = now;
+        });
+        const auto start = [&] {
+            tick = gap = 0;
+            elapsed.start();
+            watch.start(15);
+        };
+        const auto wait = [&](auto condition) {
+            QEventLoop loop;
+            QTimer check;
+            check.setTimerType(Qt::PreciseTimer);
+            connect(&check, &QTimer::timeout, &loop, [&] {
+                if (condition() || elapsed.elapsed() > 15000)
+                    loop.quit();
+            });
+            check.start(5);
+            loop.exec();
+            gap = std::max(gap, elapsed.elapsed() - tick);
+            watch.stop();
+            return condition();
+        };
+        if (firstPrepared) {
+            start();
+            reader->prepareViewers();
+            QVERIFY(wait([&] { return viewers.prepared(false) && viewers.prepared(true); }));
+            qInfo() << "independent viewers idle elapsed / max browser gap (ms)"
+                    << elapsed.elapsed() << gap;
+            QVERIFY(viewers.processId(false) > 0 && viewers.processId(true) > 0);
+            QVERIFY(viewers.processId(false) != viewers.processId(true));
+            QVERIFY(viewers.processId(true) != QCoreApplication::applicationPid());
+        } else {
+            QCOMPARE(viewers.processId(false), 0);
+        }
+        qint64 pid = viewers.processId(false);
+        for (int attempt = 0; attempt < 2; ++attempt) {
+            const auto point = cell->mapToScene(QPointF(80, cell->height() / 2)).toPoint();
+            QQuickItem *action = nullptr;
+            if (!command.isEmpty()) {
+                QTest::mouseClick(window, Qt::RightButton, Qt::NoModifier, point);
+                if (command == "contextOpenBuiltIn") {
+                    auto *menu = window->findChild<QObject *>("contextOpenWith");
+                    QVERIFY(menu && QMetaObject::invokeMethod(menu, "open"));
+                }
+                action = window->findChild<QQuickItem *>(command);
+                QTRY_VERIFY(action && action->isVisible() && action->isEnabled());
+                const int dwell = qEnvironmentVariableIntValue("XDZIP_MENU_DWELL_MS");
+                if (dwell > 0)
+                    QTest::qWait(qMin(2000, dwell));
+            }
+            start();
+            if (action)
+                QTest::mouseClick(
+                    window, Qt::LeftButton, Qt::NoModifier,
+                    action->mapToScene(QPointF(action->width() / 2, action->height() / 2))
+                        .toPoint());
+            else
+                QTest::mouseDClick(window, Qt::LeftButton, Qt::NoModifier, point);
+            const auto dispatch = elapsed.elapsed();
+            QVERIFY(wait([&] { return !frames.isEmpty(); }));
+            const auto frame = frames.takeFirst();
+            qInfo() << "independent text attempt / dispatch / body frame received / max browser "
+                       "gap (ms) / retained graphics"
+                    << attempt << dispatch << elapsed.elapsed() << gap << frame.at(2).toBool();
+            QVERIFY(!window->findChild<QQuickWindow *>("entryViewerWindow"));
+            QCOMPARE(loaded.size(), 1);
+            loaded.clear();
+            QCOMPARE(reader->entryDocuments().size(), 1);
+            auto *doc = reader->entryDocuments().first();
+            QVERIFY(doc->remoteWindow() && doc->contentReady());
+            QCOMPARE(doc->filename(), "notes.txt");
+            if (!pid)
+                pid = viewers.processId(false);
+            QVERIFY(pid > 0 && pid != QCoreApplication::applicationPid());
+            QCOMPARE(frame.at(1).toLongLong(), pid);
+            reader->openContextEntry(reader->sessionId(), reader->m_model.rowAt(1)->id,
+                                     BrowserController::UseBuiltIn);
+            QCOMPARE(reader->entryDocuments().size(), 1);
+            QSignalSpy decisions(doc, &EntryViewDocument::closeDecided);
+            doc->requestCloseDecision();
+            QTRY_COMPARE(decisions.size(), 1);
+            QVERIFY(decisions.first().first().toBool());
+            doc->finalizeClose();
+            QTRY_VERIFY(reader->entryDocuments().isEmpty());
+        }
+    }
+
+    void viewerProcessLaunchFailure() {
+        QTemporaryDir fixture;
+        QVERIFY(fixture.isValid());
+        QQmlApplicationEngine engine;
+        ViewerProcesses viewers(
+            engine.singletonInstance<UiPreferences *>("Xdzip.Settings", "AppSettings"),
+            fixture.filePath("missing-viewer"));
+        engine.load(QUrl("qrc:/xdzip/ui/Browser.qml"));
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
+        QVERIFY(window);
+        auto *reader = window->findChild<BrowserController *>();
+        QVERIFY(reader);
+        reader->m_temporaryCacheOverride = fixture.path();
+        reader->openPath(QStringLiteral(XDZIP_FIXTURES "/normal.zip"));
+        QTRY_VERIFY(reader->ready() && !reader->busy() && reader->m_model.rowAt(1));
+        for (int attempt = 0; attempt < 2; ++attempt) {
+            reader->openContextEntry(reader->sessionId(), reader->m_model.rowAt(1)->id,
+                                     BrowserController::UseBuiltIn);
+            QTRY_VERIFY(reader->entryDocuments().isEmpty() && !reader->busy() &&
+                        !reader->taskStarting());
+            QCOMPARE(viewers.processId(false), 0);
+            QVERIFY(!reader->m_toolbarError.isEmpty());
+        }
+    }
+
+    void viewerProcessArchiveRoundtrip() {
+        QTemporaryDir fixture;
+        QVERIFY(fixture.isValid());
+        QStringList inputs;
+        for (const auto &name : {"edit.txt", "exit.txt"}) {
+            QFile file(fixture.filePath(name));
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            QCOMPARE(file.write("old"), 3);
+            inputs.append(file.fileName());
+        }
+        QImage sample(40, 20, QImage::Format_RGB32);
+        for (const auto &name : {"a.png", "b.png"}) {
+            sample.fill(inputs.size() == 2 ? Qt::red : Qt::blue);
+            inputs.append(fixture.filePath(name));
+            QVERIFY(sample.save(inputs.last()));
+        }
+        QQmlApplicationEngine engine;
+        ViewerProcesses viewers(
+            engine.singletonInstance<UiPreferences *>("Xdzip.Settings", "AppSettings"), {}, 3000);
+        engine.load(QUrl("qrc:/xdzip/ui/Browser.qml"));
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
+        QVERIFY(window);
+        auto *reader = window->findChild<BrowserController *>();
+        QVERIFY(reader);
+        reader->m_temporaryCacheOverride = fixture.filePath("cache");
+        reader->startCreation(inputs, fixture.path(), "pictures.zip", 0, 6);
+        const auto ready = [&] {
+            return reader->ready() && !reader->busy() && !reader->archiveMutationPending() &&
+                   reader->archiveTotal() == 4 && reader->m_model.rowAt(3);
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(ready(), 15000);
+        const auto open = [&](const QString &name) -> EntryViewDocument * {
+            for (int i = 0; i < 4; ++i) {
+                const auto *row = reader->m_model.rowAt(i);
+                if (row && row->cells[0] == name)
+                    reader->openContextEntry(reader->sessionId(), row->id,
+                                             BrowserController::UseBuiltIn);
+            }
+            for (auto *doc : reader->entryDocuments())
+                if (doc->filename() == name)
+                    return doc;
+            return nullptr;
+        };
+        QPointer<EntryViewDocument> edit = open("edit.txt");
+        QVERIFY(edit);
+        QTRY_VERIFY_WITH_TIMEOUT(edit && edit->dirty(), 15000);
+        QSignalSpy saved(edit, &EntryViewDocument::saveFinished);
+        QSignalSpy decisions(edit, &EntryViewDocument::closeDecided);
+        edit->requestCloseDecision();
+        QTRY_COMPARE(decisions.size(), 1);
+        QVERIFY(!decisions.takeFirst().first().toBool());
+        QVERIFY(edit && edit->dirty());
+        edit->cancelCloseDecision();
+        edit->requestCloseDecision();
+        QTRY_COMPARE_WITH_TIMEOUT(saved.size(), 1, 15000);
+        QVERIFY(saved.first().first().toBool());
+        QTRY_COMPARE(decisions.size(), 1);
+        QVERIFY(decisions.first().first().toBool());
+        edit->finalizeClose();
+        QTRY_VERIFY(!edit && ready());
+        QTRY_VERIFY(QDir(fixture.filePath("cache")).entryList({"viewer-*"}, QDir::Dirs).isEmpty());
+        QPointer<EntryViewDocument> image = open("a.png");
+        QVERIFY(image);
+        QTRY_VERIFY_WITH_TIMEOUT(image && image->filename() == "b.png", 15000);
+        QCOMPARE(image->imageCount(), 2);
+        const auto pid = viewers.processId(true);
+        QVERIFY(pid > 0 && pid != viewers.processId(false));
+        QTRY_VERIFY(ready());
+        QPointer<EntryViewDocument> crash = open("exit.txt");
+        QVERIFY(crash);
+        QTRY_VERIFY_WITH_TIMEOUT(!crash && !viewers.processId(false) && ready(), 15000);
+        QVERIFY(image && image->contentReady() && viewers.processId(true) == pid);
+        edit = open("edit.txt");
+        QVERIFY(edit);
+        QTRY_VERIFY_WITH_TIMEOUT(edit && edit->contentReady(), 15000);
+        QTest::qWait(100);
+        QVERIFY(edit && !edit->dirty());
+        QVERIFY(viewers.processId(false) > 0 && viewers.processId(false) != pid);
+        image->finalizeClose();
+        QTRY_VERIFY(!image && ready());
+        image = open("a.png");
+        QVERIFY(image);
+        QTRY_VERIFY_WITH_TIMEOUT(image && image->filename() == "b.png", 15000);
+        QCOMPARE(viewers.processId(true), pid);
+        image->finalizeClose();
+        edit->finalizeClose();
+        QTRY_VERIFY(reader->entryDocuments().isEmpty());
+        QTRY_VERIFY_WITH_TIMEOUT(!viewers.processId(true) && !viewers.processId(false), 6000);
+        QTRY_VERIFY(QDir(fixture.filePath("cache")).entryList({"viewer-*"}, QDir::Dirs).isEmpty());
     }
 
     void textViewerActivation() {
@@ -25547,6 +25785,76 @@ int main(int argc, char **argv) {
     BrowserTestApplication application(argc, argv);
     installPasswordAccessibility();
     const auto closeFixtures = qScopeGuard([&] { fixtures.close(); });
+    if (ViewerProcesses::childLaunch(application.arguments())) {
+        PopupPresentation::configureRendering();
+        WindowActivation::install(&application);
+        FocusDismissPolicy::install(&application);
+        WindowHoverPolicy::install(&application);
+        QQuickStyle::setStyle("Basic");
+        Q_INIT_RESOURCE(ui);
+        if (!initializeUiText("zh-CN"))
+            return 2;
+        test_fonts::prepare();
+        if (!test_fonts::install())
+            return 2;
+        QQmlApplicationEngine engine;
+        return ViewerProcesses::runChild(engine, [](EntryViewDocument *doc, QQuickWindow *window) {
+            if (doc->filename() == "exit.txt") {
+                QTimer::singleShot(0, doc, [] { QCoreApplication::exit(17); });
+                return;
+            }
+            QObject::connect(doc, &EntryViewDocument::ready, doc, [doc, window](bool internal) {
+                if (!internal || !doc->contentReady()) {
+                    QCoreApplication::exit(18);
+                    return;
+                }
+                if (doc->imageView()) {
+                    if (doc->imageCount() != 2 ||
+                        doc->image().pixelColor(0, 0) != QColor(Qt::red)) {
+                        QCoreApplication::exit(19);
+                        return;
+                    }
+                    QObject::connect(doc, &EntryViewDocument::pageChanged, doc, [doc] {
+                        if (doc->image().pixelColor(0, 0) != QColor(Qt::blue))
+                            QCoreApplication::exit(20);
+                    });
+                    if (window->property("turns").toInt() != 0 ||
+                        window->property("slideshow").toBool()) {
+                        QCoreApplication::exit(24);
+                        return;
+                    }
+                    window->setProperty("slideshow", true);
+                    doc->goToImage(1);
+                    return;
+                }
+                auto *editor = findVisual(window->contentItem(), "entryTextEditor");
+                if (!editor || editor->property("text").toString() != doc->text() ||
+                    editor->property("canUndo").toBool() ||
+                    (doc->filename() == "notes.txt" && doc->text() != "first")) {
+                    QCoreApplication::exit(21);
+                    return;
+                }
+                if (doc->filename() == "edit.txt" && doc->text() == "old") {
+                    editor->setProperty("text", "saved draft");
+                    doc->setDirty(true);
+                    QObject::connect(
+                        doc, &EntryViewDocument::closeRequested, doc,
+                        [doc, window, attempt = 0]() mutable {
+                            const int choice = attempt++ ? 2 : 0;
+                            QTimer::singleShot(0, doc, [window, choice] {
+                                auto *dialog =
+                                    window->findChild<QQuickWindow *>("entrySaveConfirmation");
+                                if (!dialog || !QMetaObject::invokeMethod(dialog, "finish",
+                                                                          Q_ARG(int, choice)))
+                                    QCoreApplication::exit(22);
+                            });
+                        });
+                } else if (doc->filename() == "edit.txt" && doc->text() != "saved draft") {
+                    QCoreApplication::exit(23);
+                }
+            });
+        });
+    }
     if (application.arguments().value(1) == "--fixture-preflight") {
         QString error;
         if (!test_environment::checkStorage(application.arguments().value(2), &error)) {

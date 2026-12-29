@@ -341,6 +341,12 @@ bool UiPreferences::save(const QString &theme, double scale, const QString &lang
     return true;
 }
 
+void UiPreferences::syncViewerAccent(const QString &preset) {
+    if (preset != m_accentPreset && validAccentPreset(preset)) {
+        m_accentPreset = preset;
+        emit accentPresetChanged();
+    }
+}
 bool UiPreferences::applyAccentPreset(const QString &preset) {
     if (!validAccentPreset(preset))
         return false;

@@ -22,6 +22,7 @@
 #include "UiPreferences.h"
 #include "UiText.h"
 #include "UpdateController.h"
+#include "ViewerProcesses.h"
 #ifdef Q_OS_WIN
 #include "WindowsStoreUpdate.h"
 #endif
@@ -130,6 +131,7 @@ int main(int argc, char *argv[]) {
     }
     FileOpenRouter fileOpens;
     application.installEventFilter(&fileOpens);
+    const bool viewer = ViewerProcesses::childLaunch(args);
     const bool literalPaths = args.contains(QStringLiteral("--"));
     const auto probeArgument = literalPaths ? -1 : args.indexOf(QStringLiteral("--desktop-probe"));
     const auto updateProbeArgument =
@@ -171,7 +173,8 @@ int main(int argc, char *argv[]) {
             : QStringLiteral("shell-probe-") +
                   qEnvironmentVariable("XDZIP_SHELL_NAMESPACE", QUuid::createUuid().toString());
     SingleInstance instance;
-    const bool interactive = !smokeTest && probeArgument < 0 && updateProbeArgument < 0 &&
+    const bool interactive = !viewer && !smokeTest && probeArgument < 0 &&
+                             updateProbeArgument < 0 &&
                              qEnvironmentVariableIsEmpty("XDZIP_ASSOCIATION_PROBE");
     if (interactive) {
         const auto election =
@@ -259,7 +262,7 @@ int main(int argc, char *argv[]) {
 #ifdef Q_OS_MACOS
     // Font enumeration can run alongside QML loading; Qt serializes font database access.
     std::future<void> fontDatabaseWarmup;
-    if (QGuiApplication::platformName() == QStringLiteral("cocoa")) {
+    if (!viewer && QGuiApplication::platformName() == QStringLiteral("cocoa")) {
         try {
             fontDatabaseWarmup = std::async(std::launch::async, [] { QFontDatabase::families(); });
         } catch (const std::system_error &) {
@@ -268,8 +271,13 @@ int main(int argc, char *argv[]) {
     }
 #endif
     PopupPresentation::configureRendering();
+    std::unique_ptr<ViewerProcesses> viewers;
     QQmlApplicationEngine engine;
     auto *settings = engine.singletonInstance<UiPreferences *>("Xdzip.Settings", "AppSettings");
+    if (viewer)
+        return ViewerProcesses::runChild(engine);
+    if (interactive)
+        viewers = std::make_unique<ViewerProcesses>(settings);
     ShellIntegration shellIntegration(settings);
     engine.rootContext()->setContextProperty(QStringLiteral("ShellIntegrationService"),
                                              &shellIntegration);
@@ -310,6 +318,12 @@ int main(int argc, char *argv[]) {
     auto *controller = mainWindow ? mainWindow->findChild<BrowserController *>() : nullptr;
     if (!shellLaunch && !controller)
         return 1;
+    // Start only after the browser submits its first frame. This overlaps the
+    // viewer startup with archive listing, before the first row is activated.
+    if (mainWindow && viewers && (settings->builtinText() || settings->builtinImages()))
+        QObject::connect(mainWindow, &QQuickWindow::frameSwapped, viewers.get(),
+                         &ViewerProcesses::prepare,
+                         Qt::ConnectionType(Qt::QueuedConnection | Qt::SingleShotConnection));
 #ifdef Q_OS_WIN
     if (mainWindow) {
         auto *fonts = engine.singletonInstance<UiFonts *>("Xdzip.Settings", "UiFonts");
@@ -521,6 +535,7 @@ int main(int argc, char *argv[]) {
         QTimer::singleShot(0, mainWindow, &QWindow::show);
 #endif
     const auto result = application.exec();
+    viewers.reset();
 #ifdef Q_OS_MACOS
     setMacUpdateCommitCallback(nullptr, {});
 #endif

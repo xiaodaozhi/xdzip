@@ -3,12 +3,27 @@
 #include "NativeDialogPolicy.h"
 #include "PrivateCache.h"
 #include "UiBackground.h"
+#include "ViewerProcesses.h"
 #include "xdzip-qt-bridge/src/lib.rs.h"
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QFileSystemWatcher>
 #include <QStandardPaths>
 #include <QUuid>
+
+bool BrowserController::separateViewers() const {
+    return ViewerProcesses::instance() != nullptr;
+}
+void BrowserController::prepareViewers() {
+    if (auto *viewers = ViewerProcesses::instance())
+        viewers->prepare();
+}
+void BrowserController::presentEntry(EntryViewDocument *document) {
+    if (auto *viewers = ViewerProcesses::instance())
+        viewers->open(document);
+    else
+        emit entryViewOpening(document);
+}
 
 bool BrowserController::submitEntryOpen(const QString &session, const QString &entry,
                                         std::optional<EntryViewDocument::Source> view,
@@ -26,7 +41,7 @@ bool BrowserController::submitEntryOpen(const QString &session, const QString &e
     if (view) {
         document = new EntryViewDocument(this, std::move(*view));
         if (!overlap)
-            emit entryViewOpening(document);
+            presentEntry(document);
         if (!document || !document->m_current->load())
             return true;
     }
@@ -36,7 +51,7 @@ bool BrowserController::submitEntryOpen(const QString &session, const QString &e
             : m_temporaryCacheOverride;
     const auto reportCacheFailure = [this, document, &nested, overlap] {
         if (overlap && document)
-            emit entryViewOpening(document);
+            presentEntry(document);
         m_message = explain("output_io");
         if (nested)
             m_toolbarError = m_message;
@@ -88,7 +103,7 @@ bool BrowserController::submitEntryOpen(const QString &session, const QString &e
     submitPrepared(std::move(command), std::move(request));
     if (overlap && document) {
         xdzip::traceEditorStage(u"open.prepare.end");
-        emit entryViewOpening(document);
+        presentEntry(document);
     }
     return true;
 }
@@ -118,7 +133,8 @@ bool BrowserController::writeEntryDocument(EntryViewDocument *document, const QS
                                            bool overwrite) {
     const bool save = target.isEmpty();
     const auto &source = document->m_source;
-    if (m_busy || m_closing || archiveMutationPending() ||
+    const auto draft = document->m_draft ? document->m_draft->fileName() : document->m_remoteDraft;
+    if ((save && draft.isEmpty()) || m_busy || m_closing || archiveMutationPending() ||
         (save && (!canWriteEntry(source.session) || source.archive != m_sourcePath))) {
         document->taskFinished(save, false, qtTrId("entryView.sourceChanged"));
         return false;
@@ -132,7 +148,7 @@ bool BrowserController::writeEntryDocument(EntryViewDocument *document, const QS
     if (save) {
         command.kind = xdzip::reader::CommandKind::ReplaceEntryText;
         command.offset = source.entry.toULongLong();
-        command.path = document->m_draft->fileName().toStdString();
+        command.path = draft.toStdString();
         command.target_identity = document->m_expectedIdentity.toStdString();
         request.kind = RequestKind::ArchiveEdit;
         m_updateLocation = m_location;
@@ -140,8 +156,7 @@ bool BrowserController::writeEntryDocument(EntryViewDocument *document, const QS
     } else {
         command.kind = xdzip::reader::CommandKind::ExportEntryContent;
         command.path = target.toStdString();
-        command.inputs.push_back(
-            (document->m_draft ? document->m_draft->fileName() : document->m_file).toStdString());
+        command.inputs.push_back((draft.isEmpty() ? document->m_file : draft).toStdString());
         command.inputs.push_back(document->m_originalFile.toStdString());
         for (const auto &path : document->m_archivePaths)
             command.inputs.push_back(path.toStdString());

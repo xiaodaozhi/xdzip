@@ -8,6 +8,7 @@
 #include "PopupPresentation.h"
 #include "UiBackground.h"
 #include "UiFonts.h"
+#include "ViewerProcesses.h"
 #include "xdzip-qt-bridge/src/lib.rs.h"
 #include <QAbstractEventDispatcher>
 #include <QAbstractTextDocumentLayout>
@@ -618,7 +619,8 @@ EntryViewDocument::EntryViewDocument(BrowserController *reader, Source source, Q
       m_originalFile(m_file),
       m_imageKind(
           m_source.hexOnly ? 0 : xdzip::reader::viewer_image_kind(m_source.name.toStdString())) {
-    connect(reader, &BrowserController::changed, this, &EntryViewDocument::updateSource);
+    if (reader)
+        connect(reader, &BrowserController::changed, this, &EntryViewDocument::updateSource);
 }
 
 EntryViewDocument::~EntryViewDocument() {
@@ -634,6 +636,10 @@ EntryViewDocument::~EntryViewDocument() {
 }
 
 void EntryViewDocument::load(int format) {
+    if (m_remote) {
+        m_remote->deliver(this);
+        return;
+    }
     ++m_pageRequest;
     if (m_source.smallText)
         xdzip::traceEditorStage(u"decode.queued");
@@ -940,6 +946,8 @@ void EntryViewDocument::failLoading(const QString &error) {
     m_originalFile.clear();
     m_loading = false;
     m_message = error.isEmpty() ? qtTrId("entryView.readFailed") : error;
+    if (m_remote)
+        m_remote->deliver(this, m_message);
     emit changed();
     presentPendingWindow();
 }
@@ -1225,7 +1233,7 @@ QString EntryViewDocument::readOnlyReason() const {
 }
 bool EntryViewDocument::canSave() const {
     return writable() && dirty() && !m_loading && !m_busy && !m_reflowing &&
-           m_reader->canWriteEntry(m_source.session);
+           (m_client ? m_writeAllowed : m_reader && m_reader->canWriteEntry(m_source.session));
 }
 void EntryViewDocument::setDirty(bool dirty) {
     if (writable() && m_dirty != dirty) {
@@ -1239,7 +1247,7 @@ struct DraftResult {
     QString error;
 };
 
-DraftResult encodeDraft(const QString &text, int newline, int output) {
+DraftResult encodeDraft(const QString &text, int newline, int output, const QString &directory) {
     auto normalized = text;
     normalized.replace(QChar::ParagraphSeparator, u'\n');
     if (newline == CrLf)
@@ -1259,8 +1267,7 @@ DraftResult encodeDraft(const QString &text, int newline, int output) {
     if (bytes.size() > EditableBytes) {
         return {nullptr, qtTrId("entryView.large")};
     }
-    auto draft =
-        std::make_unique<QTemporaryFile>(QDir::tempPath() + QStringLiteral("/xdzip-text-XXXXXX"));
+    auto draft = std::make_unique<QTemporaryFile>(directory + QStringLiteral("/xdzip-text-XXXXXX"));
     const bool written = draft->open() && draft->write(bytes) == bytes.size() && draft->flush();
     bytes.fill('\0');
     if (!written) {
@@ -1287,10 +1294,11 @@ bool EntryViewDocument::prepareDraft(const QString &target) {
     m_message.clear();
     emit changed();
     entryWorker().start([guard = QPointer(this), current = m_current, text, target,
-                         newline = m_newline, output = m_output, revision, gui = thread()] {
+                         newline = m_newline, output = m_output, revision, gui = thread(),
+                         directory = m_client ? m_workspacePath : QDir::tempPath()] {
         if (!current->load())
             return;
-        auto result = encodeDraft(text, newline, output);
+        auto result = encodeDraft(text, newline, output, directory);
         if (!current->load())
             return;
         // The closed file auto-removes on failure or abandonment. Transfer ownership
@@ -1312,7 +1320,10 @@ bool EntryViewDocument::prepareDraft(const QString &target) {
                     return;
                 }
                 guard->m_draft = std::move(result.file);
-                guard->m_reader->writeEntryDocument(guard, target, !target.isEmpty());
+                if (guard->m_client)
+                    guard->m_client->write(guard, target);
+                else
+                    guard->m_reader->writeEntryDocument(guard, target, !target.isEmpty());
             },
             Qt::QueuedConnection);
     });
@@ -1334,12 +1345,18 @@ void EntryViewDocument::exportToDisk(QWindow *owner) {
     const auto target = dialog.selectedFiles().constFirst();
     if (dirty())
         prepareDraft(target);
+    else if (m_client)
+        m_client->write(this, target);
     else
         m_reader->writeEntryDocument(this, target, true);
 }
 void EntryViewDocument::openAssociated() {
     if (!fileAvailable())
         return;
+    if (m_client) {
+        m_client->associated(this);
+        return;
+    }
     if (!m_reader->openEntryWithSystem(m_source.session, m_source.entry, m_expectedIdentity)) {
         m_message = qtTrId("entryView.sourceChanged");
         emit changed();
@@ -1761,6 +1778,21 @@ void EntryViewDocument::taskFinished(bool save, bool succeeded, const QString &e
                                      quint64 replacement, const QString &identity) {
     m_busy = false;
     m_message = error;
+    if (m_remote) {
+        if (save && succeeded) {
+            m_file = m_remoteDraft;
+            m_dirty = false;
+            m_rebind = replacement != 0;
+            if (m_rebind) {
+                m_source.entry = QString::number(replacement);
+                m_expectedIdentity = identity;
+            }
+        }
+        m_remoteDraft.clear();
+        m_writing = false;
+        m_remote->written(this, save, succeeded, error);
+        return;
+    }
     if (save && succeeded) {
         m_file = m_draft->fileName();
         m_savedCopy = std::move(m_draft);
@@ -1783,8 +1815,10 @@ void EntryViewDocument::taskFinished(bool save, bool succeeded, const QString &e
 }
 bool EntryViewDocument::canNavigateImages() const {
     return m_sequence.size() > 1 && !m_loading && !m_busy && m_current->load() &&
-           m_reader->ready() && !m_reader->m_closing && !m_reader->m_browsingDetached &&
-           m_source.session == m_reader->sessionId();
+           (m_client
+                ? m_navigationAllowed
+                : m_reader && m_reader->ready() && !m_reader->m_closing &&
+                      !m_reader->m_browsingDetached && m_source.session == m_reader->sessionId());
 }
 
 QString EntryViewDocument::pageName(int index) const {
@@ -1842,8 +1876,8 @@ void EntryViewDocument::scheduleImage() {
     m_pageScheduled = true;
     QTimer::singleShot(30, this, [this] {
         m_pageScheduled = false;
-        if (m_pendingPage || !canNavigateImages() || m_reader->busy() ||
-            m_reader->archiveMutationPending())
+        if (m_pendingPage || !canNavigateImages() ||
+            (m_client ? m_readerBusy : m_reader->busy() || m_reader->archiveMutationPending()))
             return; // updateSource resumes on the acknowledgement.
         if (m_imagePending) {
             requestImage(m_imageIndex, 0);
@@ -1880,6 +1914,15 @@ void EntryViewDocument::requestImage(int index, int previewSide) {
     page->setParent(this);
     page->m_auxiliary = true;
     m_pendingPage = page;
+    if (m_remote) {
+        page->m_remote = m_remote;
+        page->m_viewKey = m_viewKey;
+        page->m_remotePage = m_remotePage;
+        page->m_imageIndex = index;
+        if (!m_reader->submitEntryOpen(m_source.session, entry.entry, {}, {}, {}, page))
+            page->failLoading(qtTrId("entryView.readFailed"));
+        return;
+    }
     connect(
         page, &EntryViewDocument::changed, this,
         [this, page = QPointer(page), index] {
@@ -1887,6 +1930,10 @@ void EntryViewDocument::requestImage(int index, int previewSide) {
                 completeImage(page, index);
         },
         Qt::QueuedConnection);
+    if (m_client) {
+        m_client->requestPage(this, page, index);
+        return;
+    }
     if (!m_reader->submitEntryOpen(m_source.session, entry.entry, {}, {}, {}, page))
         page->failLoading(qtTrId("entryView.readFailed"));
 }
@@ -1897,6 +1944,8 @@ void EntryViewDocument::completeImage(EntryViewDocument *page, int index) {
     if (!canNavigateImages())
         return;
     if (page->m_source.previewSide) {
+        if (m_client)
+            m_client->close(page);
         // A null slot also records a failed attempt, so a bad image cannot
         // cause an endless retry or block its neighbours.
         auto &cached = m_previews[index];
@@ -1921,6 +1970,8 @@ void EntryViewDocument::completeImage(EntryViewDocument *page, int index) {
         m_contentReady = page->m_contentReady;
         m_displayedImage = index;
         m_imagePending = false;
+        if (m_client)
+            m_client->pageDisplayed(this);
         emit pageChanged();
     }
     ++m_previewRevision;
@@ -1983,9 +2034,25 @@ void EntryViewDocument::presentPendingWindow() {
     if (!m_waitingToPresent || !m_window)
         return;
     m_waitingToPresent = false;
+#ifdef Q_OS_WIN
+    // The first-frame gate activates the window on reveal. Don't transfer
+    // foreground ownership while it is still cloaked and the menu is closing.
+    if (m_client && QGuiApplication::platformName() == QStringLiteral("windows")) {
+        const auto previous = m_window->property("_q_showWithoutActivating");
+        m_window->setProperty("_q_showWithoutActivating", true);
+        PopupPresentation::present(m_window, true);
+        if (m_window)
+            m_window->setProperty("_q_showWithoutActivating", previous);
+        return;
+    }
+#endif
     PopupPresentation::present(m_window, true);
 }
 void EntryViewDocument::raise() {
+    if (m_remote) {
+        m_remote->command(this, "raise");
+        return;
+    }
     if (!m_window)
         return;
     if (m_window->visibility() == QWindow::Minimized)
@@ -2023,7 +2090,9 @@ void EntryViewDocument::editorClosed() {
     m_current->store(false);
     cancelImage();
     m_window.clear();
-    if (m_loading)
+    if (m_client)
+        m_client->close(this);
+    else if (m_loading && m_reader)
         m_reader->cancelEntryOpen(this);
     deleteLater();
 }
@@ -2031,10 +2100,24 @@ void EntryViewDocument::closeDecision(bool accepted) {
     emit closeDecided(accepted);
 }
 void EntryViewDocument::requestCloseDecision() {
-    emit closeRequested();
+    if (m_remote) {
+        m_deciding = true;
+        m_remote->command(this, "decide");
+    } else {
+        emit closeRequested();
+    }
+}
+void EntryViewDocument::cancelCloseDecision() {
+    if (remoteWindow())
+        m_remote->command(this, "resume");
 }
 void EntryViewDocument::finalizeClose() {
-    emit closeFinalized();
+    if (m_remote) {
+        m_remote->command(this, "finish");
+        m_retired = true;
+    } else {
+        emit closeFinalized();
+    }
 }
 
 void EntryImageSurface::setImage(const QImage &image) {

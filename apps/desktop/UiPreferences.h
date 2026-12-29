@@ -276,6 +276,7 @@ class UiPreferences : public QObject {
     QString error() const {
         return m_error;
     }
+    void syncViewerAccent(const QString &preset);
     Q_INVOKABLE void preview(const QString &theme, double textScale);
     Q_INVOKABLE void cancelPreview();
     Q_INVOKABLE bool save(const QString &theme, double textScale, const QString &language);

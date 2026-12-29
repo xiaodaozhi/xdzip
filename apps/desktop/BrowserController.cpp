@@ -450,6 +450,15 @@ BrowserController::BrowserController(QObject *parent)
             for (auto *document : entryDocuments())
                 document->failLoading(explain("runtime_unavailable"));
             m_entryReadTasks.clear();
+            // A disconnected runtime cannot deliver the terminal event. Release
+            // any save/export decision while preserving the unsaved editor draft.
+            const auto writes = std::exchange(m_entryWriteTasks, {});
+            for (const auto &[document, save] : writes)
+                if (document)
+                    document->taskFinished(save, false, explain("task_abandoned"));
+            if (m_result.entryDocument && m_result.entryDocument->busy())
+                m_result.entryDocument->taskFinished(m_result.entrySave, false,
+                                                     explain("task_abandoned"));
             m_result = {};
             m_total = 0;
             m_session.clear();
@@ -1173,7 +1182,8 @@ void BrowserController::activateEntry(const BrowserRow &item, EntryOpenMode mode
                                    (kind == BuiltInEntryKind::Image && m_openImagesInternally);
         if (builtInOnly || preferBuiltIn || mode == UseHex) {
             for (auto *document : entryDocuments()) {
-                if (document->m_current->load() && document->m_source.session == m_session &&
+                if (!document->m_retired && document->m_current->load() &&
+                    document->m_source.session == m_session &&
                     document->m_source.entry == item.id &&
                     document->hexOnly() == (mode == UseHex)) {
                     document->raise();
