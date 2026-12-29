@@ -467,6 +467,8 @@ Rectangle {
                         enabled: visible && (root.sessionControls || root.canClose)
                         focusPolicy: visible ? Qt.StrongFocus : Qt.NoFocus
                         Accessible.name: qsTrId("tabs.close").arg(root.labelFor(capsule.modelData))
+                        Accessible.role: Accessible.Button
+                        Accessible.onPressAction: if (tabClose.enabled) tabClose.clicked()
                         explanation: Accessible.name
                         onClicked: root.closeTab(capsule.modelData.id)
                     }

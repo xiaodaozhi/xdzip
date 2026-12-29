@@ -551,7 +551,7 @@ FocusScope {
             }
             onTransferMovedTo: p => pane.workspace.move(pane, pointer.mapToItem(pane.workspace, p.x, p.y))
             onTransferReleased: pane.workspace.finish(true)
-            onTransferCancelled: pane.workspace.finish(false)
+            onTransferCancelled: if (pane && pane.workspace) pane.workspace.finish(false)
         }
     }
 }

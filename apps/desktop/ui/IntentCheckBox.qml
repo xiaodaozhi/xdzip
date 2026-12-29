@@ -5,6 +5,9 @@ import QtQuick.Controls
 CheckBox {
     id: root
     Accessible.name: text
+    Accessible.role: Accessible.CheckBox
+    Accessible.checkable: true
+    Accessible.checked: root.checked
     function requestToggle() {
         if (enabled) root.click();
     }

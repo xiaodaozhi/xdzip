@@ -22871,6 +22871,8 @@ QtObject {
         QVERIFY(!engine.rootObjects().isEmpty());
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
         auto *controller = window->findChild<BrowserController *>();
+        QTRY_VERIFY(window->property("activePage").value<QObject *>());
+        QTRY_VERIFY(findVisual(window->contentItem(), "archiveEmptyState"));
         auto *state = findVisual(window->contentItem(), "archiveEmptyState");
         auto *overlay = findVisual(window->contentItem(), "archiveLoadingOverlay");
         auto *title = findVisual(window->contentItem(), "archiveEmptyTitle");
