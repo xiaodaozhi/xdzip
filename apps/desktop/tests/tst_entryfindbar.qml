@@ -3,11 +3,14 @@ import QtTest
 import "../ui" as Ui
 
 Item {
+    id: scene
     width: 640
     height: 120
 
     Ui.EntryFindBar {
         id: bar
+        x: 12
+        y: 12
         width: implicitWidth
         current: 1
         total: 3
@@ -25,6 +28,12 @@ Item {
         signalName: "replaceRequested"
     }
 
+    SignalSpy {
+        id: dismissal
+        target: bar
+        signalName: "dismiss"
+    }
+
     TestCase {
         name: "EntryFindBar"
         when: windowShown
@@ -32,6 +41,8 @@ Item {
         function cleanup() {
             bar.width = bar.implicitWidth;
             bar.query = "";
+            bar.caseSensitive = false;
+            bar.wholeWord = false;
             bar.regex = false;
             bar.preserveCase = false;
             bar.editable = false;
@@ -72,6 +83,35 @@ Item {
             tryCompare(query, "activeFocus", false);
         }
 
+        function test_floating_close() {
+            const query = findChild(bar, "entryFindQuery");
+            const next = findChild(bar, "entryFindNext");
+            const close = findChild(bar, "entryFindClose");
+            verify(close.Accessible.name.length > 0);
+            compare(close.width, close.height);
+            compare(close.background.radius, close.width / 2);
+            verify(close.x < bar.width && close.x + close.width > bar.width && close.y < 0);
+            verify(next.mapToItem(bar, next.width, 0).x <= close.x);
+            mouseClick(query);
+            mouseMove(scene, scene.width - 5, scene.height - 5);
+            tryCompare(close, "opacity", 0);
+            mouseMove(query, query.width / 2, query.height / 2);
+            tryCompare(close, "opacity", 1);
+            mouseMove(close, close.width - 2, close.height / 2);
+            tryCompare(close, "opacity", 1);
+            dismissal.clear();
+            mouseClick(close);
+            compare(dismissal.count, 1);
+            mouseMove(scene, scene.width - 5, scene.height - 5);
+            tryCompare(close, "opacity", 0);
+            next.forceActiveFocus();
+            keyClick(Qt.Key_Tab);
+            tryCompare(close, "activeFocus", true);
+            compare(close.opacity, 1);
+            keyClick(Qt.Key_Space);
+            compare(dismissal.count, 2);
+        }
+
         function test_inline_actions_data() {
             return [
                 { tag: "wide-light", width: 446, fontScale: 1, dark: false },
@@ -90,6 +130,8 @@ Item {
             replacementActions.clear();
 
             const query = findChild(bar, "entryFindQuery");
+            const caseSensitive = findChild(query, "editorCaseSensitive");
+            const wholeWord = findChild(query, "editorWholeWord");
             const regex = findChild(query, "editorRegex");
             const counter = findChild(query, "entryFindCounter");
             const previous = findChild(bar, "entryFindPrevious");
@@ -98,12 +140,22 @@ Item {
             const preserveCase = findChild(replacement, "editorPreserveCase");
             const replace = findChild(bar, "entryFindReplace");
             const replaceAll = findChild(bar, "entryFindReplaceAll");
-            tryCompare(findChild(regex, "editorRegexGlyph"), "status", Image.Ready);
+            for (const button of [caseSensitive, wholeWord, regex]) {
+                verify(button.Accessible.name.length > 0);
+                tryCompare(findChild(button, button.objectName + "Glyph"), "status", Image.Ready);
+                compare(button.width, regex.width);
+                compare(button.background.border.width, 0);
+                compare(button.background.color, Qt.rgba(0, 0, 0, 0));
+            }
             tryCompare(findChild(preserveCase, "editorPreserveCaseGlyph"), "status", Image.Ready);
             tryVerify(() => {
-                const regexLeft = regex.mapToItem(query, 0, 0).x;
-                return regexLeft >= query.width - query.rightPadding &&
-                    regexLeft + regex.width < counter.mapToItem(query, 0, 0).x;
+                const start = caseSensitive.mapToItem(query, 0, 0).x;
+                const middle = wholeWord.mapToItem(query, 0, 0).x;
+                const end = regex.mapToItem(query, 0, 0).x;
+                return query.width - query.rightPadding > query.leftPadding &&
+                    start >= query.width - query.rightPadding &&
+                    start + caseSensitive.width < middle && middle + wholeWord.width < end &&
+                    end + regex.width < counter.mapToItem(query, 0, 0).x;
             });
             tryVerify(() => replace.y > previous.y && replaceAll.y > next.y &&
                 replace.x === previous.x && replaceAll.x === next.x);
@@ -116,22 +168,24 @@ Item {
             }
 
             query.forceActiveFocus();
-            mouseMove(regex, regex.width / 2, regex.height / 2);
-            compare(regex.background.border.width, 0);
-            compare(regex.background.color, Qt.rgba(0, 0, 0, 0));
-            mouseClick(regex);
-            verify(query.activeFocus);
-            verify(bar.regex);
-            compare(regex.background.color, Ui.Theme.selection);
-            keyClick(Qt.Key_Tab);
-            tryCompare(regex, "activeFocus", true);
-            keyClick(Qt.Key_Space);
-            compare(bar.regex, false);
+            const filters = [[caseSensitive, "caseSensitive"], [wholeWord, "wholeWord"], [regex, "regex"]];
+            for (const [button, property] of filters) {
+                mouseClick(button);
+                verify(query.activeFocus && bar[property]);
+                compare(button.background.color, Ui.Theme.selection);
+            }
+            for (const [button, property] of filters) {
+                keyClick(Qt.Key_Tab);
+                tryCompare(button, "activeFocus", true);
+                keyClick(Qt.Key_Space);
+                compare(bar[property], false);
+            }
 
             tryVerify(() => {
                 const right = preserveCase.mapToItem(replacement, preserveCase.width, 0).x;
-                return Math.abs(right - (replacement.width - Ui.Theme.entryViewerFindFieldInset)) < 0.5 &&
-                    right - preserveCase.width > replacement.width - replacement.rightPadding;
+                return Math.abs(right - (replacement.width - Ui.Theme.entryViewerFindToggleInset)) < 0.5 &&
+                    right - preserveCase.width >= replacement.width - replacement.rightPadding +
+                        Ui.Theme.entryViewerFindFieldInset;
             });
             replacement.forceActiveFocus();
             compare(preserveCase.background.border.width, 0);
@@ -156,7 +210,7 @@ Item {
             tryCompare(replace, "visible", false);
             tryCompare(replaceAll, "visible", false);
             tryCompare(preserveCase, "visible", false);
-            verify(regex.visible);
+            verify(caseSensitive.visible && wholeWord.visible && regex.visible);
             tryVerify(() => Math.abs(regex.mapToItem(query, regex.width, 0).x -
                 (query.width - Ui.Theme.entryViewerFindFieldInset)) < 0.5);
         }

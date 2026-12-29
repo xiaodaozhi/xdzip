@@ -220,16 +220,49 @@ QString decodePage(const QByteArray &bytes, int encoding) {
     return text.replace(QStringLiteral("\r\n"), QStringLiteral("\n")).replace(u'\r', u'\n');
 }
 
-QList<int> matchOffsets(QStringView text, QStringView query, int skip, int limit,
-                        const std::atomic_bool &current) {
+struct FindPattern {
+    QString query;
+    std::optional<QRegularExpression> regex;
+    Qt::CaseSensitivity sensitivity = Qt::CaseInsensitive;
+    bool wholeWord = false;
+};
+
+bool wordCharacterAt(QStringView text, qsizetype position) {
+    const auto unit = text.at(position);
+    auto scalar = char32_t(unit.unicode());
+    if (unit.isLowSurrogate() && position > 0 && text.at(position - 1).isHighSurrogate())
+        scalar = QChar::surrogateToUcs4(text.at(position - 1), unit);
+    else if (unit.isHighSurrogate() && position + 1 < text.size() &&
+             text.at(position + 1).isLowSurrogate())
+        scalar = QChar::surrogateToUcs4(unit, text.at(position + 1));
+    return QChar::isLetterOrNumber(scalar) || QChar::isMark(scalar) ||
+           QChar::category(scalar) == QChar::Punctuation_Connector;
+}
+
+struct WordEdges {
+    bool before = false;
+    bool after = false;
+
+    bool encloses(QStringView text, qsizetype start, qsizetype end) const {
+        return !(start > 0 ? wordCharacterAt(text, start - 1) : before) &&
+               !(end < text.size() ? wordCharacterAt(text, end) : after);
+    }
+};
+
+QList<int> matchOffsets(QStringView text, const FindPattern &pattern, int skip, int limit,
+                        WordEdges edges, const std::atomic_bool &current) {
     QList<int> matches;
     qsizetype position = skip;
     while (current.load(std::memory_order_relaxed)) {
-        position = text.indexOf(query, position, Qt::CaseInsensitive);
+        position = text.indexOf(pattern.query, position, pattern.sensitivity);
         if (position < 0 || position >= limit)
             break;
+        if (pattern.wholeWord && !edges.encloses(text, position, position + pattern.query.size())) {
+            ++position;
+            continue;
+        }
         matches.append(int(position));
-        position += query.size();
+        position += pattern.query.size();
     }
     return matches;
 }
@@ -237,6 +270,7 @@ QList<int> matchOffsets(QStringView text, QStringView query, int skip, int limit
 struct FindPageIndex {
     qint64 end = 0;
     int skip = 0;
+    bool previousWord = false;
 };
 
 struct Captures {
@@ -248,22 +282,30 @@ struct FindPageText {
     QList<int> matches;
     int continuation = 0;
     Captures groups;
+    bool endsInWord = false;
 };
 
-bool collectRegex(FindPageText &page, const QRegularExpression &regex, QString text,
+bool collectRegex(FindPageText &page, const FindPattern &pattern, QString text, WordEdges edges,
                   const std::atomic_bool &current) {
+    const auto &regex = *pattern.regex;
     if (!regex.isValid() || regex.captureCount() > 32)
         return false;
     text.replace(QChar::ParagraphSeparator, u'\n');
     const int stride = regex.captureCount() + 1;
     page.groups.stride = stride;
     auto iter = regex.globalMatch(text);
+    int examined = 0;
     while (iter.hasNext()) {
-        if (!current.load() || page.matches.size() >= 100000 ||
-            page.groups.ranges.size() + stride > 1000000)
+        if (!current.load() || examined++ >= 100000)
             return false;
         const auto match = iter.next();
         if (match.capturedStart() < 0 || match.capturedLength() < 0)
+            return false;
+        if (pattern.wholeWord &&
+            (match.capturedLength() == 0 ||
+             !edges.encloses(text, match.capturedStart(), match.capturedEnd())))
+            continue;
+        if (page.groups.ranges.size() + stride > 1000000)
             return false;
         page.matches.append(int(match.capturedStart()));
         for (int i = 0; i < stride; ++i)
@@ -275,8 +317,7 @@ bool collectRegex(FindPageText &page, const QRegularExpression &regex, QString t
 // Count a cross-page match on the page where it starts. Skip the consumed prefix
 // when scanning the next page so the result is the same as a contiguous search.
 std::optional<FindPageText> matchPage(QFile &file, qint64 offset, qint64 size, int encoding,
-                                      QStringView query, int skip,
-                                      const std::optional<QRegularExpression> &regex,
+                                      const FindPattern &pattern, int skip, bool previousWord,
                                       const std::atomic_bool &current) {
     if (!file.seek(offset))
         return {};
@@ -284,24 +325,32 @@ std::optional<FindPageText> matchPage(QFile &file, qint64 offset, qint64 size, i
     if (bytes.isEmpty())
         return {};
     auto text = decodePage(bytes, encoding);
-    if (regex) {
+    const bool endsInWord =
+        pattern.wholeWord && !text.isEmpty() && wordCharacterAt(text, text.size() - 1);
+    const auto overlap = pattern.regex ? (pattern.wholeWord ? 2 : 0)
+                                       : pattern.query.size() + (pattern.wholeWord ? 1 : -1);
+    const auto suffix = file.pos() < size && overlap > 0
+                            ? decodePage(legacy(encoding) ? pageBytes(file, size, encoding)
+                                                          : file.read(overlap * 4 + 4),
+                                         encoding)
+                                  .left(overlap)
+                            : QString{};
+    if (pattern.regex) {
         FindPageText page;
         page.text = std::move(text);
-        if (!collectRegex(page, *regex, page.text, current))
+        page.endsInWord = endsInWord;
+        const WordEdges edges{previousWord, !suffix.isEmpty() && wordCharacterAt(suffix, 0)};
+        if (!collectRegex(page, pattern, page.text, edges, current))
             return {};
         return page;
     }
     const int length = int(text.size());
-    if (file.pos() < size && query.size() > 1)
-        text += decodePage(legacy(encoding) ? pageBytes(file, size, encoding)
-                                            : file.read(query.size() * 4 + 4),
-                           encoding)
-                    .left(query.size() - 1);
-    auto matches = matchOffsets(text, query, skip, length, current);
+    text += suffix;
+    auto matches = matchOffsets(text, pattern, skip, length, {previousWord, false}, current);
     const int continuation =
-        matches.isEmpty() ? 0 : std::max(0, matches.last() + int(query.size()) - length);
+        matches.isEmpty() ? 0 : std::max(0, matches.last() + int(pattern.query.size()) - length);
     text.truncate(length + continuation);
-    return FindPageText{std::move(text), std::move(matches), continuation, {}};
+    return FindPageText{std::move(text), std::move(matches), continuation, {}, endsInWord};
 }
 
 qsizetype pageForMatch(const QList<FindPageIndex> &pages, qint64 index) {
@@ -319,16 +368,15 @@ struct FindScan {
 
 std::optional<FindScan> scanFind(const QString &path, const QVector<QPair<qint64, qint64>> &pages,
                                  qint64 size, int encoding, const QString &text,
-                                 const QString &query, qsizetype anchorPage, int position,
-                                 const std::optional<QRegularExpression> &regex,
+                                 const FindPattern &pattern, qsizetype anchorPage, int position,
                                  const std::atomic_bool &current) {
     FindScan result;
     if (pages.isEmpty()) {
-        if (regex) {
-            if (!collectRegex(result.text, *regex, text, current))
+        if (pattern.regex) {
+            if (!collectRegex(result.text, pattern, text, {}, current))
                 return {};
         } else
-            result.text.matches = matchOffsets(text, query, 0, int(text.size()), current);
+            result.text.matches = matchOffsets(text, pattern, 0, int(text.size()), {}, current);
         result.pages.append({result.text.matches.size(), 0});
         if (!result.text.matches.isEmpty()) {
             const auto match = std::lower_bound(result.text.matches.cbegin(),
@@ -344,13 +392,14 @@ std::optional<FindScan> scanFind(const QString &path, const QVector<QPair<qint64
     qint64 count = 0;
     qint64 anchorIndex = 1;
     int skip = 0;
+    bool previousWord = false;
     FindPageText anchorText;
     for (qsizetype page = 0; page < pages.size() && current.load(); ++page) {
-        auto matches =
-            matchPage(file, pages.at(page).first, size, encoding, query, skip, regex, current);
+        auto matches = matchPage(file, pages.at(page).first, size, encoding, pattern, skip,
+                                 previousWord, current);
         if (!matches)
             return {};
-        result.pages.append({count + matches->matches.size(), skip});
+        result.pages.append({count + matches->matches.size(), skip, previousWord});
         if (page == anchorPage) {
             anchorIndex =
                 count +
@@ -360,6 +409,7 @@ std::optional<FindScan> scanFind(const QString &path, const QVector<QPair<qint64
         }
         count += matches->matches.size();
         skip = matches->continuation;
+        previousWord = matches->endsInWord;
         if (page == anchorPage)
             anchorText = std::move(*matches);
     }
@@ -370,8 +420,9 @@ std::optional<FindScan> scanFind(const QString &path, const QVector<QPair<qint64
     if (result.page == anchorPage) {
         result.text = std::move(anchorText);
     } else {
-        auto matches = matchPage(file, pages.at(result.page).first, size, encoding, query,
-                                 result.pages.at(result.page).skip, regex, current);
+        const auto &page = result.pages.at(result.page);
+        auto matches = matchPage(file, pages.at(result.page).first, size, encoding, pattern,
+                                 page.skip, page.previousWord, current);
         if (!matches)
             return {};
         result.text = std::move(*matches);
@@ -666,12 +717,12 @@ struct EntryViewDocument::FindState {
     std::shared_ptr<std::atomic_bool> request = std::make_shared<std::atomic_bool>(true);
     QList<FindPageIndex> pages;
     QList<int> matches;
-    QString query;
     QString searchedText;
-    std::optional<QRegularExpression> regex;
+    FindPattern pattern;
     Captures groups;
     int length(qsizetype ordinal) const {
-        return groups.stride ? groups.ranges.at(ordinal * groups.stride).second : int(query.size());
+        return groups.stride ? groups.ranges.at(ordinal * groups.stride).second
+                             : int(pattern.query.size());
     }
     QColor color;
     qint64 index = 0;
@@ -1512,7 +1563,8 @@ bool EntryViewDocument::findTextChanged() {
 }
 
 void EntryViewDocument::startFind(QQuickTextDocument *document, const QString &query, int position,
-                                  const QColor &highlight, bool regex) {
+                                  const QColor &highlight, bool regex, bool caseSensitive,
+                                  bool wholeWord) {
     ++m_pageRequest;
     if (!contentReady() || m_reflowing)
         return;
@@ -1527,25 +1579,30 @@ void EntryViewDocument::startFind(QQuickTextDocument *document, const QString &q
     m_find->revision = editor ? editor->revision() : 0;
     if (!m_paged)
         m_find->searchedText = editor->toRawText();
+    auto &pattern = m_find->pattern;
+    pattern.query = query;
+    pattern.sensitivity = caseSensitive ? Qt::CaseSensitive : Qt::CaseInsensitive;
+    pattern.wholeWord = wholeWord;
     if (regex) {
         if (query.size() > 1024) {
             reportFindFailure();
             return;
         }
-        m_find->regex.emplace(QStringLiteral("(*LIMIT_MATCH=100000)(*LIMIT_DEPTH=1000)") + query,
-                              QRegularExpression::UseUnicodePropertiesOption |
-                                  QRegularExpression::MultilineOption);
+        auto options =
+            QRegularExpression::UseUnicodePropertiesOption | QRegularExpression::MultilineOption;
+        if (!caseSensitive)
+            options |= QRegularExpression::CaseInsensitiveOption;
+        pattern.regex.emplace(QStringLiteral("(*LIMIT_MATCH=100000)(*LIMIT_DEPTH=1000)") + query,
+                              options);
     }
-    m_find->query = query;
     m_find->color = highlight;
     emit findChanged();
     const auto text = m_find->searchedText;
     const auto pages = m_paged ? m_pages : QVector<QPair<qint64, qint64>>{};
     findWorker().start([guard = QPointer(this), request = m_find->request, path = m_file, pages,
-                        first = m_page, size = m_size, format = m_encoding, query, text, position,
-                        expression = m_find->regex, workspace = m_source.workspace] {
-        auto result =
-            scanFind(path, pages, size, format, text, query, first, position, expression, *request);
+                        first = m_page, size = m_size, format = m_encoding, pattern, text, position,
+                        workspace = m_source.workspace] {
+        auto result = scanFind(path, pages, size, format, text, pattern, first, position, *request);
         if (!request->load())
             return;
         QMetaObject::invokeMethod(
@@ -1576,11 +1633,12 @@ void EntryViewDocument::readFindPage(qsizetype page, qint64 index) {
     emit findChanged();
     findWorker().start([guard = QPointer(this), request = m_find->request, path = m_file, page,
                         index, offset = m_pages.at(page).first, size = m_size, format = m_encoding,
-                        query = m_find->query, expression = m_find->regex,
-                        skip = m_find->pages.at(page).skip, workspace = m_source.workspace] {
+                        pattern = m_find->pattern, pageIndex = m_find->pages.at(page),
+                        workspace = m_source.workspace] {
         QFile file(path);
         auto result = file.open(QIODevice::ReadOnly)
-                          ? matchPage(file, offset, size, format, query, skip, expression, *request)
+                          ? matchPage(file, offset, size, format, pattern, pageIndex.skip,
+                                      pageIndex.previousWord, *request)
                           : std::nullopt;
         if (!request->load())
             return;

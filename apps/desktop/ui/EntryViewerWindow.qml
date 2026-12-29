@@ -476,7 +476,8 @@ Window {
         id: findDelay
         property int position: 0
         interval: 140
-        onTriggered: root.document.startFind(editor.textDocument, root.findBar.query, position, root.findColor, root.findBar.regex)
+        onTriggered: root.document.startFind(editor.textDocument, root.findBar.query, position, root.findColor,
+            root.findBar.regex, root.findBar.caseSensitive, root.findBar.wholeWord)
     }
     onClosing: event => {
         if (standby) {
@@ -1632,6 +1633,8 @@ Window {
                         total: root.document.findCount
                         pending: findDelay.running || root.document.finding
                         failed: root.document.findFailed
+                        onCaseSensitiveChanged: root.queueFind(editor.matchSelected ? editor.selectionStart : editor.cursorPosition)
+                        onWholeWordChanged: root.queueFind(editor.matchSelected ? editor.selectionStart : editor.cursorPosition)
                         onRegexChanged: root.queueFind(editor.matchSelected ? editor.selectionStart : editor.cursorPosition)
                         onQueryChanged: root.queueFind(editor.matchSelected ? editor.selectionStart : editor.cursorPosition)
                         onNavigate: forward => root.document.moveMatch(forward)

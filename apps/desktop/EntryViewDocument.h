@@ -195,7 +195,8 @@ class EntryViewDocument : public QObject {
     bool finding() const;
     bool findFailed() const;
     Q_INVOKABLE void startFind(QQuickTextDocument *document, const QString &query, int position,
-                               const QColor &highlight, bool regex = false);
+                               const QColor &highlight, bool regex = false,
+                               bool caseSensitive = false, bool wholeWord = false);
     Q_INVOKABLE void moveMatch(bool forward);
     Q_INVOKABLE void cancelFind();
     Q_INVOKABLE bool findTextChanged();

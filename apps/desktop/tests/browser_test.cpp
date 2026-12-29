@@ -3118,6 +3118,59 @@ class BrowserTest : public BrowserRequestTests {
             checkReplacement("foo FOO", "(?i:f.o)", "bar", true, "bar BAR");
             checkReplacement("FOO foo", "(?i:(foo))", "new $1", true, "new FOO new foo");
 
+            const QString filterText =
+                QStringLiteral("foo Foo FOO foobar foo_bar éfoo (foo) foo\u0301");
+            QVERIFY(editor->setProperty("text", filterText));
+            QVERIFY(editor->setProperty("cursorPosition", 0));
+            QVERIFY(QMetaObject::invokeMethod(viewer, "openFind", Q_ARG(bool, true)));
+            auto *caseSwitch = findVisual(query, "editorCaseSensitive");
+            auto *wordSwitch = findVisual(query, "editorWholeWord");
+            QVERIFY(caseSwitch && wordSwitch);
+            auto *caseAccess = QAccessible::queryAccessibleInterface(caseSwitch);
+            auto *wordAccess = QAccessible::queryAccessibleInterface(wordSwitch);
+            QVERIFY(caseAccess && caseAccess->actionInterface() && wordAccess &&
+                    wordAccess->actionInterface());
+            QCOMPARE(caseAccess->text(QAccessible::Name), qtTrId("editor.matchCase"));
+            QCOMPARE(wordAccess->text(QAccessible::Name), qtTrId("editor.wholeWord"));
+            QVERIFY(!caseAccess->state().checked && !wordAccess->state().checked);
+            QVERIFY(query->setProperty("text", "foo"));
+            QTRY_COMPARE(document->findCount(), qint64(8));
+            caseAccess->actionInterface()->doAction(QAccessibleActionInterface::toggleAction());
+            QVERIFY(caseAccess->state().checked);
+            QTRY_COMPARE(document->findCount(), qint64(6));
+            wordAccess->actionInterface()->doAction(QAccessibleActionInterface::pressAction());
+            QVERIFY(wordAccess->state().checked);
+            QTRY_COMPARE(document->findCount(), qint64(2));
+            if (!captures.isEmpty()) {
+                QVERIFY(replacement->setProperty("text", "bar"));
+                replacement->forceActiveFocus();
+                QVERIFY(bar->setProperty("preserveCase", true));
+                const QPointF queryCenter(query->width() / 2, query->height() / 2);
+                moveTestPointer(viewer, query->mapToScene(queryCenter).toPoint());
+                QTRY_COMPARE(close->opacity(), 1.0);
+                QVERIFY(test_fonts::capture(viewer).save(
+                    QDir(captures).filePath("editor-find-filters.png")));
+                QVERIFY(bar->setProperty("preserveCase", false));
+            }
+            caseAccess->actionInterface()->doAction(QAccessibleActionInterface::pressAction());
+            QTRY_COMPARE(document->findCount(), qint64(4));
+            QVERIFY(bar->setProperty("regex", true));
+            QVERIFY(query->setProperty("text", "(f.o)"));
+            QTRY_VERIFY(!bar->property("pending").toBool() && !document->findFailed());
+            QCOMPARE(document->findCount(), qint64(4));
+            caseAccess->actionInterface()->doAction(QAccessibleActionInterface::toggleAction());
+            QTRY_COMPARE(document->findCount(), qint64(2));
+            QVERIFY(replacement->setProperty("text", "<$1>"));
+            QVERIFY(QMetaObject::invokeMethod(replaceAll, "clicked"));
+            QCOMPARE(text->toPlainText(),
+                     QStringLiteral("<foo> Foo FOO foobar foo_bar éfoo (<foo>) foo\u0301"));
+            text->undo();
+            QCOMPARE(text->toPlainText(), filterText);
+            QVERIFY(QMetaObject::invokeMethod(viewer, "closeFind"));
+            QVERIFY(bar->setProperty("regex", false));
+            QVERIFY(bar->setProperty("caseSensitive", false));
+            QVERIFY(bar->setProperty("wholeWord", false));
+
             const QString longText = QStringLiteral("步道\n").repeated(800);
             QVERIFY(editor->setProperty("text", longText));
             QVERIFY(editor->setProperty("cursorPosition", 0));
@@ -3159,7 +3212,7 @@ class BrowserTest : public BrowserRequestTests {
         QVERIFY(file.open(QIODevice::WriteOnly));
         const QByteArray chunk(512 * 1024, 'a');
         auto first = chunk;
-        first.replace(first.size() - 3, 3, "nee");
+        first.replace(first.size() - 5, 5, ".anee");
         QCOMPARE(file.write(first), first.size());
         QCOMPARE(file.write("dle\r\n", 5), qint64(5));
         QCOMPARE(file.write(QByteArray(chunk.size(), '\n')), chunk.size());
@@ -3211,6 +3264,17 @@ class BrowserTest : public BrowserRequestTests {
         QCOMPARE(document.jumpToLine(nullptr, 524292), -1);
         document.startFind(nullptr, QStringLiteral("needle on (last|first)"), 0, Qt::yellow, true);
         QTRY_COMPARE(document.findCount(), 1);
+        document.startFind(nullptr, "needle", 0, Qt::yellow, false, true, true);
+        QTRY_VERIFY(!document.finding() && !document.findFailed());
+        QCOMPARE(document.findCount(), qint64(1));
+        QVERIFY(document.text().endsWith("last line"));
+        document.startFind(nullptr, "aneedle", 0, Qt::yellow, false, true, true);
+        QTRY_VERIFY(!document.finding() && !document.findFailed());
+        QCOMPARE(document.findCount(), qint64(1));
+        QVERIFY(document.text().endsWith(".aneedle"));
+        document.startFind(nullptr, "anee|dle", 0, Qt::yellow, true, true, true);
+        QTRY_VERIFY(!document.finding() && !document.findFailed());
+        QCOMPARE(document.findCount(), qint64(0));
         QVERIFY(!document.writable());
     }
 

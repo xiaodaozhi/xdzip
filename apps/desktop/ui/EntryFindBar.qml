@@ -11,6 +11,8 @@ FocusScope {
     property bool editEnabled: false
     property bool replacing: false
     readonly property bool showReplacement: editable && replacing
+    property bool caseSensitive: false
+    property bool wholeWord: false
     property bool regex: false
     property bool preserveCase: false
     property bool pending: false
@@ -90,12 +92,19 @@ FocusScope {
     }
 
     CommandMenuBackground { anchors.fill: parent }
+    HoverHandler {
+        id: panelHover
+        blocking: false
+    }
 
     GridLayout {
         id: rows
-        width: root.width - 2 * Theme.entryViewerFindPanelInset
-        anchors.centerIn: parent
-        columns: 6
+        anchors.left: parent.left
+        anchors.leftMargin: Theme.entryViewerFindPanelInset
+        anchors.right: closeButton.left
+        anchors.rightMargin: Theme.entryViewerFindToggleInset
+        anchors.verticalCenter: parent.verticalCenter
+        columns: 4
         columnSpacing: Theme.entryViewerFindGap
         rowSpacing: Theme.entryViewerFindPanelInset
         FindIcon {
@@ -146,6 +155,20 @@ FocusScope {
                 anchors.rightMargin: Theme.entryViewerFindFieldInset
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: Theme.entryViewerFindGap
+                FindToggle {
+                    objectName: "editorCaseSensitive"
+                    asset: "entry-match-case"
+                    checked: root.caseSensitive
+                    Accessible.name: qsTrId("editor.matchCase")
+                    onClicked: root.caseSensitive = checked
+                }
+                FindToggle {
+                    objectName: "editorWholeWord"
+                    asset: "entry-whole-word"
+                    checked: root.wholeWord
+                    Accessible.name: qsTrId("editor.wholeWord")
+                    onClicked: root.wholeWord = checked
+                }
                 FindToggle {
                     objectName: "editorRegex"
                     asset: "entry-regex"
@@ -199,21 +222,6 @@ FocusScope {
             explanation: qsTrId("entryView.findNext")
             onClicked: root.navigate(true)
         }
-        Rectangle {
-            Layout.row: 0
-            Layout.column: 4
-            Layout.preferredWidth: 1
-            Layout.preferredHeight: Theme.mainViewIconSize
-            color: Theme.border
-        }
-        FindIcon {
-            objectName: "entryFindClose"
-            Layout.row: 0
-            Layout.column: 5
-            asset: "close"
-            explanation: qsTrId("entryView.closeFind")
-            onClicked: root.dismiss()
-        }
         FindField {
             id: replacementField
             objectName: "entryFindReplacement"
@@ -223,14 +231,14 @@ FocusScope {
             Layout.fillWidth: true
             placeholderText: qsTrId("entryView.replaceWith")
             Accessible.name: placeholderText
-            rightPadding: preserveCaseButton.width + 2 * Theme.entryViewerFindFieldInset
+            rightPadding: preserveCaseButton.width + Theme.entryViewerFindToggleInset + Theme.entryViewerFindFieldInset
             onAccepted: if (root.canReplace) root.replaceRequested(false)
             FindToggle {
                 id: preserveCaseButton
                 objectName: "editorPreserveCase"
                 asset: "entry-preserve-case"
                 anchors.right: parent.right
-                anchors.rightMargin: Theme.entryViewerFindFieldInset
+                anchors.rightMargin: Theme.entryViewerFindToggleInset
                 checked: root.preserveCase
                 Accessible.name: qsTrId("editor.preserveCase")
                 onClicked: root.preserveCase = checked
@@ -255,6 +263,27 @@ FocusScope {
             asset: "entry-replace-all"
             explanation: qsTrId("entryView.replaceAll")
             onClicked: root.replaceRequested(true)
+        }
+    }
+
+    FindIcon {
+        id: closeButton
+        objectName: "entryFindClose"
+        anchors.top: parent.top
+        anchors.right: parent.right
+        anchors.topMargin: -Theme.entryViewerFindPanelInset
+        anchors.rightMargin: -Theme.entryViewerFindPanelInset
+        width: glyphSize + 2 * Theme.entryViewerFindToggleInset
+        height: width
+        focusPolicy: Qt.TabFocus
+        opacity: panelHover.hovered || hovered || activeFocus ? 1 : 0
+        asset: "close"
+        explanation: qsTrId("entryView.closeFind")
+        onClicked: root.dismiss()
+        background: Rectangle {
+            radius: width / 2
+            color: closeButton.down ? Theme.controlPressed : closeButton.hovered ? Theme.controlHover : Theme.menuSurface
+            border.color: Theme.menuBorder
         }
     }
 }

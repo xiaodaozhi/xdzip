@@ -14,6 +14,8 @@
     <file alias="assets/light/entry-zoom-out.png">../../design/assets/png/light/entry-zoom-out@3x.png</file>
     <file alias="assets/light/entry-zoom-in.png">../../design/assets/png/light/entry-zoom-in@3x.png</file>
     <file alias="assets/light/entry-find.png">../../design/assets/png/light/entry-find@3x.png</file>
+    <file alias="assets/light/entry-match-case.png">../../design/assets/png/light/entry-match-case@3x.png</file>
+    <file alias="assets/light/entry-whole-word.png">../../design/assets/png/light/entry-whole-word@3x.png</file>
     <file alias="assets/light/entry-regex.png">../../design/assets/png/light/entry-regex@3x.png</file>
     <file alias="assets/light/entry-preserve-case.png">../../design/assets/png/light/entry-preserve-case@3x.png</file>
     <file alias="assets/light/entry-replace.png">../../design/assets/png/light/entry-replace@3x.png</file>
@@ -26,6 +28,8 @@
     <file alias="assets/dark/entry-zoom-out.png">../../design/assets/png/dark/entry-zoom-out@3x.png</file>
     <file alias="assets/dark/entry-zoom-in.png">../../design/assets/png/dark/entry-zoom-in@3x.png</file>
     <file alias="assets/dark/entry-find.png">../../design/assets/png/dark/entry-find@3x.png</file>
+    <file alias="assets/dark/entry-match-case.png">../../design/assets/png/dark/entry-match-case@3x.png</file>
+    <file alias="assets/dark/entry-whole-word.png">../../design/assets/png/dark/entry-whole-word@3x.png</file>
     <file alias="assets/dark/entry-regex.png">../../design/assets/png/dark/entry-regex@3x.png</file>
     <file alias="assets/dark/entry-preserve-case.png">../../design/assets/png/dark/entry-preserve-case@3x.png</file>
     <file alias="assets/dark/entry-replace.png">../../design/assets/png/dark/entry-replace@3x.png</file>

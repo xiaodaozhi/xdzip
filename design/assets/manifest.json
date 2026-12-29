@@ -3233,6 +3233,66 @@
       "visible_bounds_measurement": "3x Chromium raster, alpha > 8, divided by scale"
     },
     {
+      "id": "light/entry-match-case",
+      "file": "svg/light/entry-match-case.svg",
+      "kind": "vector-reconstruction",
+      "logical_size": [
+        24,
+        24
+      ],
+      "canvas": [
+        24,
+        24
+      ],
+      "theme": "light",
+      "category": "tool",
+      "usage": "runtime-and-design",
+      "runtime_usage": {
+        "html": "registered in the shared design library",
+        "qt_aliases": [
+          "assets/light/entry-match-case.png"
+        ]
+      },
+      "sha256": "db79c19344817015321d9808497ac8d501fd6c90ab8e8cd372caf07327806827",
+      "visible_bounds": [
+        2.3333,
+        5.6667,
+        21.6667,
+        18.6667
+      ],
+      "visible_bounds_measurement": "3x Chromium raster, alpha > 8, divided by scale"
+    },
+    {
+      "id": "light/entry-whole-word",
+      "file": "svg/light/entry-whole-word.svg",
+      "kind": "vector-reconstruction",
+      "logical_size": [
+        24,
+        24
+      ],
+      "canvas": [
+        24,
+        24
+      ],
+      "theme": "light",
+      "category": "tool",
+      "usage": "runtime-and-design",
+      "runtime_usage": {
+        "html": "registered in the shared design library",
+        "qt_aliases": [
+          "assets/light/entry-whole-word.png"
+        ]
+      },
+      "sha256": "8928ad02fbc128513f0cd21ad801ee1489c4637a5b3a643af1dfc276060f98b7",
+      "visible_bounds": [
+        2.3333,
+        5.0,
+        21.3333,
+        20.0
+      ],
+      "visible_bounds_measurement": "3x Chromium raster, alpha > 8, divided by scale"
+    },
+    {
       "id": "light/existing-archive",
       "file": "svg/light/existing-archive.svg",
       "kind": "vector-reconstruction",
@@ -5180,6 +5240,66 @@
         2.0,
         23.0,
         23.6667
+      ],
+      "visible_bounds_measurement": "3x Chromium raster, alpha > 8, divided by scale"
+    },
+    {
+      "id": "dark/entry-match-case",
+      "file": "svg/dark/entry-match-case.svg",
+      "kind": "vector-reconstruction",
+      "logical_size": [
+        24,
+        24
+      ],
+      "canvas": [
+        24,
+        24
+      ],
+      "theme": "dark",
+      "category": "tool",
+      "usage": "runtime-and-design",
+      "runtime_usage": {
+        "html": "registered in the shared design library",
+        "qt_aliases": [
+          "assets/dark/entry-match-case.png"
+        ]
+      },
+      "sha256": "efca5eded3fd4c33995b6578f52f0a5f93d8e06b2017e61f9169e89009bded60",
+      "visible_bounds": [
+        2.3333,
+        5.6667,
+        21.6667,
+        18.6667
+      ],
+      "visible_bounds_measurement": "3x Chromium raster, alpha > 8, divided by scale"
+    },
+    {
+      "id": "dark/entry-whole-word",
+      "file": "svg/dark/entry-whole-word.svg",
+      "kind": "vector-reconstruction",
+      "logical_size": [
+        24,
+        24
+      ],
+      "canvas": [
+        24,
+        24
+      ],
+      "theme": "dark",
+      "category": "tool",
+      "usage": "runtime-and-design",
+      "runtime_usage": {
+        "html": "registered in the shared design library",
+        "qt_aliases": [
+          "assets/dark/entry-whole-word.png"
+        ]
+      },
+      "sha256": "c0e01ca4c167f860456bef5e40f890c20dad284e8cc22fe2de3d255a314c9888",
+      "visible_bounds": [
+        2.3333,
+        5.0,
+        21.3333,
+        20.0
       ],
       "visible_bounds_measurement": "3x Chromium raster, alpha > 8, divided by scale"
     },
@@ -34588,6 +34708,366 @@
       ],
       "usage": "runtime-and-design",
       "sha256": "83ee200a17ee0673fa4ba17a2998cb7416bcb6e8176a66ba652cc856c06e1cff"
+    },
+    {
+      "id": "raster/light/entry-match-case@1x",
+      "file": "png/light/entry-match-case@1x.png",
+      "kind": "vector-rasterization",
+      "size": [
+        24,
+        24
+      ],
+      "canvas": [
+        24,
+        24
+      ],
+      "logical_size": [
+        24,
+        24
+      ],
+      "scale": 1,
+      "theme": "light",
+      "category": "tool",
+      "source": "svg/light/entry-match-case.svg",
+      "source_sha256": "db79c19344817015321d9808497ac8d501fd6c90ab8e8cd372caf07327806827",
+      "visible_bounds": [
+        2.0,
+        5.0,
+        22.0,
+        19.0
+      ],
+      "usage": "runtime-and-design",
+      "sha256": "1176536c08de0605ddf7ca1060b2b930938747bdeb82554cd15790341922ea72"
+    },
+    {
+      "id": "raster/light/entry-match-case@2x",
+      "file": "png/light/entry-match-case@2x.png",
+      "kind": "vector-rasterization",
+      "size": [
+        48,
+        48
+      ],
+      "canvas": [
+        24,
+        24
+      ],
+      "logical_size": [
+        24,
+        24
+      ],
+      "scale": 2,
+      "theme": "light",
+      "category": "tool",
+      "source": "svg/light/entry-match-case.svg",
+      "source_sha256": "db79c19344817015321d9808497ac8d501fd6c90ab8e8cd372caf07327806827",
+      "visible_bounds": [
+        2.5,
+        5.5,
+        21.5,
+        18.5
+      ],
+      "usage": "runtime-and-design",
+      "sha256": "82ee0a4820d63423f9fd68e047d4da548f8581428557abfbbfeb5e6367827fd3"
+    },
+    {
+      "id": "raster/light/entry-match-case@3x",
+      "file": "png/light/entry-match-case@3x.png",
+      "kind": "vector-rasterization",
+      "size": [
+        72,
+        72
+      ],
+      "canvas": [
+        24,
+        24
+      ],
+      "logical_size": [
+        24,
+        24
+      ],
+      "scale": 3,
+      "theme": "light",
+      "category": "tool",
+      "source": "svg/light/entry-match-case.svg",
+      "source_sha256": "db79c19344817015321d9808497ac8d501fd6c90ab8e8cd372caf07327806827",
+      "visible_bounds": [
+        2.3333,
+        5.6667,
+        21.6667,
+        18.6667
+      ],
+      "usage": "runtime-and-design",
+      "sha256": "824bf51ad9cccb2ecfb43783d08dcc1598b9dae9310bfb93204b07bcc0155bad"
+    },
+    {
+      "id": "raster/light/entry-whole-word@1x",
+      "file": "png/light/entry-whole-word@1x.png",
+      "kind": "vector-rasterization",
+      "size": [
+        24,
+        24
+      ],
+      "canvas": [
+        24,
+        24
+      ],
+      "logical_size": [
+        24,
+        24
+      ],
+      "scale": 1,
+      "theme": "light",
+      "category": "tool",
+      "source": "svg/light/entry-whole-word.svg",
+      "source_sha256": "8928ad02fbc128513f0cd21ad801ee1489c4637a5b3a643af1dfc276060f98b7",
+      "visible_bounds": [
+        2.0,
+        5.0,
+        22.0,
+        20.0
+      ],
+      "usage": "runtime-and-design",
+      "sha256": "407a323d09a4f5f27c818fa3df0571301695a586304a085c64fd2d7bdf64d40d"
+    },
+    {
+      "id": "raster/light/entry-whole-word@2x",
+      "file": "png/light/entry-whole-word@2x.png",
+      "kind": "vector-rasterization",
+      "size": [
+        48,
+        48
+      ],
+      "canvas": [
+        24,
+        24
+      ],
+      "logical_size": [
+        24,
+        24
+      ],
+      "scale": 2,
+      "theme": "light",
+      "category": "tool",
+      "source": "svg/light/entry-whole-word.svg",
+      "source_sha256": "8928ad02fbc128513f0cd21ad801ee1489c4637a5b3a643af1dfc276060f98b7",
+      "visible_bounds": [
+        2.5,
+        5.0,
+        21.5,
+        20.0
+      ],
+      "usage": "runtime-and-design",
+      "sha256": "83d41d7caa95f021d71cd64414ff0385cf068487938b9b58aa2c0385844a2f92"
+    },
+    {
+      "id": "raster/light/entry-whole-word@3x",
+      "file": "png/light/entry-whole-word@3x.png",
+      "kind": "vector-rasterization",
+      "size": [
+        72,
+        72
+      ],
+      "canvas": [
+        24,
+        24
+      ],
+      "logical_size": [
+        24,
+        24
+      ],
+      "scale": 3,
+      "theme": "light",
+      "category": "tool",
+      "source": "svg/light/entry-whole-word.svg",
+      "source_sha256": "8928ad02fbc128513f0cd21ad801ee1489c4637a5b3a643af1dfc276060f98b7",
+      "visible_bounds": [
+        2.3333,
+        5.0,
+        21.3333,
+        20.0
+      ],
+      "usage": "runtime-and-design",
+      "sha256": "0d02cd8692e8b57b47df0f69af5e4c22bf01d28917c8cd0dcc8c4e2728632936"
+    },
+    {
+      "id": "raster/dark/entry-match-case@1x",
+      "file": "png/dark/entry-match-case@1x.png",
+      "kind": "vector-rasterization",
+      "size": [
+        24,
+        24
+      ],
+      "canvas": [
+        24,
+        24
+      ],
+      "logical_size": [
+        24,
+        24
+      ],
+      "scale": 1,
+      "theme": "dark",
+      "category": "tool",
+      "source": "svg/dark/entry-match-case.svg",
+      "source_sha256": "efca5eded3fd4c33995b6578f52f0a5f93d8e06b2017e61f9169e89009bded60",
+      "visible_bounds": [
+        2.0,
+        5.0,
+        22.0,
+        19.0
+      ],
+      "usage": "runtime-and-design",
+      "sha256": "52b0c81b23d785c7eb0786deda5c318de17ac33bba389a0e3a6abd1097286764"
+    },
+    {
+      "id": "raster/dark/entry-match-case@2x",
+      "file": "png/dark/entry-match-case@2x.png",
+      "kind": "vector-rasterization",
+      "size": [
+        48,
+        48
+      ],
+      "canvas": [
+        24,
+        24
+      ],
+      "logical_size": [
+        24,
+        24
+      ],
+      "scale": 2,
+      "theme": "dark",
+      "category": "tool",
+      "source": "svg/dark/entry-match-case.svg",
+      "source_sha256": "efca5eded3fd4c33995b6578f52f0a5f93d8e06b2017e61f9169e89009bded60",
+      "visible_bounds": [
+        2.5,
+        5.5,
+        21.5,
+        18.5
+      ],
+      "usage": "runtime-and-design",
+      "sha256": "3f9c3d9abab96cee24bd303cd71daeeef38ebd7d2b5b55c211daef918a786e38"
+    },
+    {
+      "id": "raster/dark/entry-match-case@3x",
+      "file": "png/dark/entry-match-case@3x.png",
+      "kind": "vector-rasterization",
+      "size": [
+        72,
+        72
+      ],
+      "canvas": [
+        24,
+        24
+      ],
+      "logical_size": [
+        24,
+        24
+      ],
+      "scale": 3,
+      "theme": "dark",
+      "category": "tool",
+      "source": "svg/dark/entry-match-case.svg",
+      "source_sha256": "efca5eded3fd4c33995b6578f52f0a5f93d8e06b2017e61f9169e89009bded60",
+      "visible_bounds": [
+        2.3333,
+        5.6667,
+        21.6667,
+        18.6667
+      ],
+      "usage": "runtime-and-design",
+      "sha256": "331a3d88f093a3fae888f30c179301500dea4c61a8f4dc5effbb2befa5cc2485"
+    },
+    {
+      "id": "raster/dark/entry-whole-word@1x",
+      "file": "png/dark/entry-whole-word@1x.png",
+      "kind": "vector-rasterization",
+      "size": [
+        24,
+        24
+      ],
+      "canvas": [
+        24,
+        24
+      ],
+      "logical_size": [
+        24,
+        24
+      ],
+      "scale": 1,
+      "theme": "dark",
+      "category": "tool",
+      "source": "svg/dark/entry-whole-word.svg",
+      "source_sha256": "c0e01ca4c167f860456bef5e40f890c20dad284e8cc22fe2de3d255a314c9888",
+      "visible_bounds": [
+        2.0,
+        5.0,
+        22.0,
+        20.0
+      ],
+      "usage": "runtime-and-design",
+      "sha256": "50e622d602ffa752462e7a67ead1c408fac75e25e4687079d0cf7825542b25ae"
+    },
+    {
+      "id": "raster/dark/entry-whole-word@2x",
+      "file": "png/dark/entry-whole-word@2x.png",
+      "kind": "vector-rasterization",
+      "size": [
+        48,
+        48
+      ],
+      "canvas": [
+        24,
+        24
+      ],
+      "logical_size": [
+        24,
+        24
+      ],
+      "scale": 2,
+      "theme": "dark",
+      "category": "tool",
+      "source": "svg/dark/entry-whole-word.svg",
+      "source_sha256": "c0e01ca4c167f860456bef5e40f890c20dad284e8cc22fe2de3d255a314c9888",
+      "visible_bounds": [
+        2.5,
+        5.0,
+        21.5,
+        20.0
+      ],
+      "usage": "runtime-and-design",
+      "sha256": "3410a345f33a4fde45658a9e57943c4eed0ff48c086263922740f9eb23c87fa1"
+    },
+    {
+      "id": "raster/dark/entry-whole-word@3x",
+      "file": "png/dark/entry-whole-word@3x.png",
+      "kind": "vector-rasterization",
+      "size": [
+        72,
+        72
+      ],
+      "canvas": [
+        24,
+        24
+      ],
+      "logical_size": [
+        24,
+        24
+      ],
+      "scale": 3,
+      "theme": "dark",
+      "category": "tool",
+      "source": "svg/dark/entry-whole-word.svg",
+      "source_sha256": "c0e01ca4c167f860456bef5e40f890c20dad284e8cc22fe2de3d255a314c9888",
+      "visible_bounds": [
+        2.3333,
+        5.0,
+        21.3333,
+        20.0
+      ],
+      "usage": "runtime-and-design",
+      "sha256": "4e7a19f683383a7a2b51a6117f13eef2ab4669d9c20d810723b3ba5f293e1cc6"
     }
   ]
 }

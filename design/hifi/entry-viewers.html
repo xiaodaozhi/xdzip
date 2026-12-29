@@ -148,22 +148,25 @@
   .text-body { display: grid; grid-template-columns: minmax(42px, max-content) minmax(0, 1fr); overflow: auto; }
   .find-panel {
     position: absolute; z-index: 1; top: 8px; right: 12px; width: min(446px, calc(100% - 24px));
-    display: grid; gap: 6px; padding: 6px; border: 1px solid var(--field); border-radius: 8px;
+    display: grid; gap: 6px; padding: 6px 19px 6px 6px; border: 1px solid var(--field); border-radius: 8px;
     background: var(--menu); box-shadow: 0 6px 16px var(--menu-shadow); font-size: 14px;
   }
-  .find-row { display: grid; grid-template-columns: 28px minmax(0, 1fr) 28px 28px 1px 28px; align-items: center; gap: 4px; }
-  .find-row.readonly { grid-template-columns: minmax(0, 1fr) 28px 28px 1px 28px; }
-  .replace-row .find-field { grid-column: 2; }
+  .find-row { display: grid; grid-template-columns: 28px minmax(0, 1fr) 28px 28px; align-items: center; gap: 4px; }
+  .find-row.readonly { grid-template-columns: minmax(0, 1fr) 28px 28px; }
   .find-field, .replace-action {
     height: 28px; padding: 0 7px; border: 1px solid var(--field); border-radius: 5px; background: var(--canvas);
   }
   .find-field { display: flex; align-items: center; min-width: 0; gap: 4px; }
+  .replace-row .find-field { grid-column: 2; padding-right: 2px; }
   .find-field:focus-within { border-color: var(--accent-ink); }
   .find-field input { width: 0; flex: 1; border: 0; outline: 0; background: transparent; color: inherit; font: inherit; }
   .find-option { display: grid; place-items: center; flex: none; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 6.4px; background: transparent; cursor: pointer; }
   .find-option[aria-pressed="true"] { background: var(--selection); }
   .find-count { flex: none; padding-left: 4px; border-left: 1px solid var(--border); color: var(--secondary); font-size: 12px; }
-  .find-divider { width: 1px; height: 16px; background: var(--border); }
+  .find-close { position: absolute; display: grid; place-items: center; top: -6px; right: -6px; width: 23px; height: 23px;
+    padding: 0; border: 1px solid var(--field); border-radius: 50%; background: var(--menu); cursor: pointer; opacity: 0; }
+  .find-panel:hover .find-close, .find-close:focus-visible { opacity: 1; }
+  .find-close:hover { background: var(--control-hover); }
   .find-panel .tool { width: 28px; height: 28px; flex: none; }
   .replace-action { flex: none; white-space: nowrap; font: inherit; color: inherit; }
   .replace-action:hover { background: var(--control-hover); }
@@ -393,14 +396,14 @@
     return `<div class="find-panel" role="search" aria-label="查找与替换">
       <div class="find-row${readonly ? " readonly" : ""}">
         ${readonly ? "" : iconAction(icon(showReplace ? "chevron-down" : "chevron-right", theme), showReplace ? "收起替换" : "展开替换")}
-        <div class="find-field">${icon("entry-find", theme, 17)}<input aria-label="查找" value="步道">${findOption("entry-regex", "正则表达式", theme)}<span class="find-count">2 / 5</span></div>
+        <div class="find-field">${icon("entry-find", theme, 17)}<input aria-label="查找" value="步道">${findOption("entry-match-case", "区分大小写", theme)}${findOption("entry-whole-word", "全词匹配", theme)}${findOption("entry-regex", "正则表达式", theme)}<span class="find-count">2 / 5</span></div>
         ${iconAction(icon("chevron-up", theme), "上一个")}${iconAction(icon("chevron-down", theme), "下一个")}
-        <span class="find-divider"></span>${iconAction(icon("close", theme), "关闭查找")}
       </div>
       ${readonly || !showReplace ? "" : `<div class="find-row replace-row">
         <div class="find-field"><input aria-label="替换为" value="小径">${findOption("entry-preserve-case", "保留大小写", theme)}</div>
         ${iconAction(icon("entry-replace", theme), "替换")}${iconAction(icon("entry-replace-all", theme), "全部替换")}
       </div>`}
+      <button type="button" class="find-close" aria-label="关闭查找" title="关闭查找" onclick="this.closest('.find-panel').style.display = 'none'">${icon("close", theme, 17)}</button>
     </div>`;
   }
 
