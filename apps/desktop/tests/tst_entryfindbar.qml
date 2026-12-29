@@ -91,7 +91,8 @@ Item {
             compare(close.width, close.height);
             compare(close.background.radius, close.width / 2);
             verify(close.x < bar.width && close.x + close.width > bar.width && close.y < 0);
-            verify(next.mapToItem(bar, next.width, 0).x <= close.x);
+            const trailingInset = bar.width - next.mapToItem(bar, next.width, 0).x;
+            verify(Math.abs(trailingInset - Ui.Theme.entryViewerFindPanelInset) < 1);
             mouseClick(query);
             mouseMove(scene, scene.width - 5, scene.height - 5);
             tryCompare(close, "opacity", 0);
@@ -100,7 +101,13 @@ Item {
             mouseMove(close, close.width - 2, close.height / 2);
             tryCompare(close, "opacity", 1);
             dismissal.clear();
-            mouseClick(close);
+            navigation.clear();
+            mouseClick(next);
+            compare(navigation.count, 1);
+            compare(dismissal.count, 0);
+            // The corner of Next under the circle belongs to Close.
+            mouseClick(next, next.width - 3, 3);
+            compare(navigation.count, 1);
             compare(dismissal.count, 1);
             mouseMove(scene, scene.width - 5, scene.height - 5);
             tryCompare(close, "opacity", 0);
@@ -161,6 +168,8 @@ Item {
                 replace.x === previous.x && replaceAll.x === next.x);
             compare(replace.width, previous.width);
             compare(replaceAll.width, next.width);
+            verify(Math.abs(bar.width - replaceAll.mapToItem(bar, replaceAll.width, 0).x
+                - Ui.Theme.entryViewerFindPanelInset) < 1);
             for (const button of [replace, replaceAll]) {
                 compare(button.text, "");
                 verify(button.Accessible.name.length > 0);

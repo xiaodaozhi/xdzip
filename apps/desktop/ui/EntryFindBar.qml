@@ -101,8 +101,8 @@ FocusScope {
         id: rows
         anchors.left: parent.left
         anchors.leftMargin: Theme.entryViewerFindPanelInset
-        anchors.right: closeButton.left
-        anchors.rightMargin: Theme.entryViewerFindToggleInset
+        anchors.right: parent.right
+        anchors.rightMargin: Theme.entryViewerFindPanelInset
         anchors.verticalCenter: parent.verticalCenter
         columns: 4
         columnSpacing: Theme.entryViewerFindGap
@@ -214,6 +214,7 @@ FocusScope {
             onClicked: root.navigate(false)
         }
         FindIcon {
+            id: nextButton
             objectName: "entryFindNext"
             Layout.row: 0
             Layout.column: 3
@@ -221,6 +222,12 @@ FocusScope {
             asset: "chevron-down"
             explanation: qsTrId("entryView.findNext")
             onClicked: root.navigate(true)
+            containmentMask: QtObject {
+                function contains(p: point): bool {
+                    return p.x >= 0 && p.x < nextButton.width && p.y >= 0 && p.y < nextButton.height
+                        && !closeHitArea.contains(nextButton.mapToItem(closeButton, p.x, p.y));
+                }
+            }
         }
         FindField {
             id: replacementField
@@ -280,6 +287,15 @@ FocusScope {
         asset: "close"
         explanation: qsTrId("entryView.closeFind")
         onClicked: root.dismiss()
+        containmentMask: QtObject {
+            id: closeHitArea
+            function contains(p: point): bool {
+                const radius = closeButton.width / 2;
+                const dx = p.x - radius;
+                const dy = p.y - radius;
+                return dx * dx + dy * dy <= radius * radius;
+            }
+        }
         background: Rectangle {
             radius: width / 2
             color: closeButton.down ? Theme.controlPressed : closeButton.hovered ? Theme.controlHover : Theme.menuSurface

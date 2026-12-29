@@ -148,7 +148,7 @@
   .text-body { display: grid; grid-template-columns: minmax(42px, max-content) minmax(0, 1fr); overflow: auto; }
   .find-panel {
     position: absolute; z-index: 1; top: 8px; right: 12px; width: min(446px, calc(100% - 24px));
-    display: grid; gap: 6px; padding: 6px 19px 6px 6px; border: 1px solid var(--field); border-radius: 8px;
+    display: grid; gap: 6px; padding: 6px; border: 1px solid var(--field); border-radius: 8px;
     background: var(--menu); box-shadow: 0 6px 16px var(--menu-shadow); font-size: 14px;
   }
   .find-row { display: grid; grid-template-columns: 28px minmax(0, 1fr) 28px 28px; align-items: center; gap: 4px; }
@@ -164,7 +164,7 @@
   .find-option[aria-pressed="true"] { background: var(--selection); }
   .find-count { flex: none; padding-left: 4px; border-left: 1px solid var(--border); color: var(--secondary); font-size: 12px; }
   .find-close { position: absolute; display: grid; place-items: center; top: -6px; right: -6px; width: 23px; height: 23px;
-    padding: 0; border: 1px solid var(--field); border-radius: 50%; background: var(--menu); cursor: pointer; opacity: 0; }
+    padding: 0; border: 1px solid var(--field); border-radius: 50%; clip-path: circle(50%); background: var(--menu); cursor: pointer; opacity: 0; }
   .find-panel:hover .find-close, .find-close:focus-visible { opacity: 1; }
   .find-close:hover { background: var(--control-hover); }
   .find-panel .tool { width: 28px; height: 28px; flex: none; }

@@ -90,7 +90,7 @@ Toggle Preserve Case using the switch inside the replacement field. Check that a
 
 Check that Match Case and Match Whole Word appear before Regular Expression, with no overlap with the editable text or count at narrow widths. Exercise mouse, keyboard and accessibility activation. Verify literal and regular-expression counts with each switch and both enabled, followed by Replace All on the filtered matches. Include punctuation, underscores, accented and combining letters, and word boundaries on adjacent pages of a large read-only document.
 
-Check that the round close button appears at the upper-right corner on pointer entry and keeps showing as the pointer moves onto it. Move away and verify it disappears. Tab to the button with the pointer elsewhere, check that it appears, and activate it. Check that the floating button's hit area clears the Next Match action.
+Check that the round close button appears at the upper-right corner on pointer entry and keeps showing as the pointer moves onto it. Move away and verify it disappears. Tab to the button with the pointer elsewhere, check that it appears, and activate it. Next Match and Replace All align at the panel inset. Click where the close circle overlaps the corner of Next Match and verify only Close fires. Click the center of Next Match and verify navigation.
 
 On Windows, verify hover on the first pointer move over a history row after opening from the welcome page or toolbar. Check that the highlight appears before the path tooltip. Close a main window with and without the tray enabled and compare the desktop transition with a built-in viewer. From the tray, verify that the main window regains its native frame, its closed tabs stay closed, and active tasks continue.
 
