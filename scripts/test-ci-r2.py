@@ -68,7 +68,7 @@ class R2Tests(unittest.TestCase):
 
     def test_store_namespace_is_unreachable(self):
         for key in ('windows/latest.json', 'windows/snapshots/example.json',
-                    'ci-cache/v1/manifests/../../windows/latest.json'):
+                    'ci-cache/manifests/../../windows/latest.json'):
             with self.subTest(key=key), self.assertRaisesRegex(ValueError, 'object key'):
                 self.writer.transfer(key, body=io.BytesIO(self.data))
             with self.assertRaisesRegex(ValueError, 'object key'):
@@ -185,7 +185,7 @@ class R2Tests(unittest.TestCase):
 
         def dispatch(_, request):
             self.assertTrue(request.url.startswith('https://' + 'a'*32 +
-                            '.r2.cloudflarestorage.com/xdzip-assets/ci-cache/v1/'))
+                            '.r2.cloudflarestorage.com/xdzip-assets/ci-cache/'))
             self.assertIn('Authorization', request.headers)
             if request.method == 'PUT':
                 self.assertEqual(request.headers['If-None-Match'], b'*')

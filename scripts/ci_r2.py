@@ -15,7 +15,7 @@ import time
 import tomllib
 
 ROOT = Path(__file__).resolve().parents[1]
-PREFIX = 'ci-cache/v1'
+PREFIX = 'ci-cache'
 BUCKET = 'xdzip-assets'
 MIB = 1024 * 1024
 

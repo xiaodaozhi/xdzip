@@ -40,7 +40,7 @@
 
 ## 可选私有依赖缓存
 
-默认关闭。缓存仅保存经批准的原始字节，不能作为发行授权。[R2 S3 接口](https://developers.cloudflare.com/r2/api/s3/api/)支持原子条件写入。使用现有私有桶 `xdzip-assets` 和固定前缀 `ci-cache/v1/`。相同内容跨运行共享同一对象键。商店原有路径和回执与缓存分开。只缓存已核对的依赖文件，排除签名材料和应用构建。写入前确认各上游允许该用途。
+默认关闭。缓存仅保存经批准的原始字节，不能作为发行授权。[R2 S3 接口](https://developers.cloudflare.com/r2/api/s3/api/)支持原子条件写入。使用现有私有桶 `xdzip-assets` 和固定前缀 `ci-cache/`。相同内容跨运行共享同一对象键。商店原有路径和回执与缓存分开。只缓存已核对的依赖文件，排除签名材料和应用构建。写入前确认各上游允许该用途。
 
 - 使用[限定存储桶的令牌](https://developers.cloudflare.com/r2/api/tokens/)。仅可信维护机或 main 上手动触发的许可证写入步骤使用存储桶的现有读写授权，脚本使用 `If-None-Match: *` 写入，冲突时读取并校验已有对象。服务端读写范围比脚本宽，只在写入步骤注入。消费端独立使用对象只读令牌。禁止将密钥写入命令行。
 - 在新的 Python 3.11+ 虚拟环境中执行 `python -m pip install --only-binary=:all: --require-hashes --no-deps -r scripts/ci-r2-requirements.txt`，离线测试用 `python scripts/test-ci-r2.py`。维护机独立注入账户 ID `XDZIP_CI_R2_ACCOUNT`、写入密钥对 `XDZIP_CI_R2_SEED_KEY` 和 `XDZIP_CI_R2_SEED_SECRET`。对已批准的正常准备结果执行 `python scripts/ci_r2.py --mode seed --scope licenses` 或 `--scope native`。仅上传本地存在并通过哈希校验的文件，核查 absent-local 数量。main 上手动触发 [R2 dependency cache](../../../.github/workflows/dependency-cache.yml) 仅填充锁定的许可证，并在新的检出中使用现有只读授权验证每个命中。
