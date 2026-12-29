@@ -46,8 +46,15 @@
 - 在新的 Python 3.11+ 虚拟环境中执行 `python -m pip install --only-binary=:all: --require-hashes --no-deps -r scripts/ci-r2-requirements.txt`，离线测试用 `python scripts/test-ci-r2.py`。维护机独立注入账户 ID `XDZIP_CI_R2_ACCOUNT`、写入密钥对 `XDZIP_CI_R2_SEED_KEY` 和 `XDZIP_CI_R2_SEED_SECRET`。对已批准的正常准备结果执行 `python scripts/ci_r2.py --mode seed --scope licenses` 或 `--scope native`。仅上传本地存在并通过哈希校验的文件，核查 absent-local 数量。Actions 禁止写入。
 - 经另行批准后，将账户 ID 配置为同名仓库变量，专用只读密钥对配置为 `XDZIP_CI_R2_READ_KEY` 和 `XDZIP_CI_R2_READ_SECRET`，设置变量 `XDZIP_CI_R2_READ=true`。仅 main 触发且冻结 SHA 等于触发 SHA 的正式自动依赖准备可读，仅对应读取步骤接收密钥。候选和强制冷路径均绕过 R2。关闭变量并撤销只读令牌即可停用。本地读取将命令中的 `seed` 改为 `read`，使用独立只读凭据。
 - 规范清单绑定来源 URL、版本、类型、大小和已审 SHA-256，内容键仅用 SHA-256。始终使用本地锁定值和类型大小上限。无凭据、可选 SDK 安装失败、清单未命中或服务不可用时由既有上游流程继续。每次请求最多三次尝试，读取共享 90 秒预算，步骤限时三分钟。内容损坏、清单引用的对象丢失或身份不符时停止，核查来源和锁定值，禁止迁就缓存更改哈希。
-- native 范围覆盖 Qt 模块源码和 Cargo 标准稀疏索引缓存中的 crates.io 原包。licenses 仅补充冷缓存。Qt SDK 二进制安装包缺逐包可信 SHA-256，保留 aqt 原安装方式和全局配置。Universal 原包将来仅在独立锁定且内容一致时去重。解压后的 SDK 和编译产物不跨架构共用。Qt Network、ImageFormats、Sparkle 保留现有生产者和工具链校验。未锁定 wheel 哈希的通用 Python 包、apt 索引、签名输入和商店数据均排除。
+- native 范围覆盖 Qt 模块源码和 Cargo 标准稀疏索引缓存中的 crates.io 原包。licenses 仅补充冷缓存。Qt SDK 原包另设独立开关。解压后的 SDK 和编译产物不跨架构共用。Qt Network、ImageFormats、Sparkle 保留现有生产者和工具链校验。未锁定 wheel 哈希的通用 Python 包、apt 索引、签名输入和商店数据均排除。
 - 按平台读取 JSON 中的命中字节、本地文件、未命中、服务不可用、命中率和耗时。指标不含后续上游流量。以四平台冷下载约 2.4 GB 为参考，建议预留 3–5 GB。保留策略应覆盖清单引用的哈希、当前与回滚版本和活跃运行窗口，未引用对象与中断写入的孤立对象须单独复核后再授权清理。脚本不执行删除或生命周期操作。
+
+### Qt 6.8.2 原包试点
+
+1. 先确认 Qt 条款、授权范围和内部留存许可。私有桶仅供有权使用这些原包的构建环境访问，不提供公开镜像。核对 `scripts/qt-sdk-archives.json` 中 22 个原始 URL 对应的 Qt 官方 `.mirrorlist` 路径、字节数和 SHA-256。受信维护机运行 `python scripts/qt_sdk.py`，将官方 Updates.xml 的两个包及全部下载记录与锁文件按 URL 比对。遇到差异、元数据缺失或新解压路径立即停用并复核，不自动更新锁文件。
+2. 维护机使用 aqtinstall 3.3.0。例如 `python -m aqt install-qt linux desktop 6.8.2 linux_gcc_64 -O build/seed-qt --modules qtimageformats --keep --archive-dest build/qt-sdk-cache/linux`。其他组合使用 windows 与 win64_msvc2022_64 或 mac 与 clang_64，同步替换缓存目录末级。准备时不注入写凭据。单独在写入环境运行 `python scripts/ci_r2.py --mode seed --scope sdk-linux`，其他范围为 sdk-windows、sdk-mac。确认无缺包，分别为 8、8、6 份。两个 Mac 只存一组 Universal 原包。
+3. 在上述只读条件外还须单独批准并设置变量 `XDZIP_CI_R2_QT=true`。原生读取入口加 `--with-qt`，先读 SDK，与其他原生输入共用 90 秒预算。分范围记录传输和命中。整组命中后才向后续步骤写入 `XDZIP_PINNED_QT`。缺清单或超时则整组回到原 aqt 上游流程，不混用部分命中。损坏或校验失败直接停止。关闭该变量即可撤回 SDK 接入。
+4. 安装前再次核对长度和 SHA-256。仅本次 aqt 进程使用 127.0.0.1 上按白名单生成的最小索引、归档和 SHA-256，备用地址也指向同一端口。安装、路径修补和平台验收仍在各自 runner 执行。先在隔离环境用 aqtinstall 3.3.0 和缓存测试依赖运行 `python scripts/test-qt-sdk-cache.py`。正式试用前还需独立验证真实四平台安装、许可、磁盘占用、吞吐和回退。候选演练不读生产缓存。
 
 ## 触发并核验发行
 

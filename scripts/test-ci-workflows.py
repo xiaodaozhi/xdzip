@@ -393,6 +393,9 @@ class WorkflowTests(unittest.TestCase):
                               "inputs.dependencies == 'auto'", "steps.r2sdk.outcome == 'success'"):
                 self.assertIn(condition, reader['if'])
             self.assertIn('--mode read --scope ', reader['run'])
+            if name != 'licenses':
+                self.assertIn('vars.XDZIP_CI_R2_QT', reader['env']['INCLUDE_QT'])
+                self.assertIn('--with-qt', reader['run'])
             self.assertNotIn('continue-on-error', reader)
             self.assertEqual(sorted(re.findall(r'secrets\.(\w+)', repr(job))),
                              ['XDZIP_CI_R2_READ_KEY', 'XDZIP_CI_R2_READ_SECRET'])

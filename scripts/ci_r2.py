@@ -46,7 +46,7 @@ class Pin:
     limit: int
 
     def __post_init__(self):
-        if not re.fullmatch('[0-9a-f]{64}', self.sha256) or not 0 < self.limit <= 256 * MIB:
+        if not re.fullmatch('[0-9a-f]{64}', self.sha256) or not 0 < self.limit <= (768 if self.kind == 'qt-sdk' else 256) * MIB:
             raise ValueError('Invalid cache digest or bound')
         if not re.fullmatch('[A-Za-z0-9_+.-]+', self.path.name) or '..' in self.path.name:
             raise ValueError('Unsafe cache name')
@@ -65,6 +65,10 @@ class Pin:
 
 
 def pins(scope, root=ROOT):
+    if scope.startswith('sdk-'):
+        from qt_sdk import locked
+        yield from locked(scope[4:])[1]
+        return
     if scope == 'licenses':
         from runtime_attribution import check_license_source
         config = json.loads((root / 'scripts/qt-license-sources.json').read_bytes())
@@ -166,6 +170,7 @@ class Mirror:
         except (KeyError, TypeError, RecursionError, ValueError):
             raise ValueError('Malformed dependency manifest') from None
         if (type(size) is not int or not 0 < size <= pin.limit
+                or (pin.kind == 'qt-sdk' and size != pin.limit)
                 or data != encode(dict(pin.identity, bytes=size))):
             raise ValueError('Dependency manifest does not match reviewed pin')
         return size
@@ -224,6 +229,8 @@ def validate(pin, stream, expected=None):
         if stream.tell() > pin.limit:
             raise ValueError('Oversize dependency')
         digest.update(block)
+    if pin.kind == 'qt-sdk' and stream.tell() != pin.limit:
+        raise ValueError('Incorrect Qt archive size')
     if not stream.tell() or (expected is not None and expected != stream.tell()) or digest.hexdigest() != pin.sha256:
         raise ValueError('Dependency size or SHA-256 mismatch for ' + pin.path.name)
     return stream.tell()
@@ -275,25 +282,41 @@ def connect(mode):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--mode', choices=['off', 'read', 'seed'], default='off')
-    parser.add_argument('--scope', choices=['licenses', 'native'], required=True)
+    parser.add_argument('--scope', choices=['licenses', 'native', 'sdk-linux', 'sdk-mac', 'sdk-windows'], required=True)
+    parser.add_argument('--with-qt', action='store_true', help='Include current host SDK in native read budget')
     args = parser.parse_args(argv)
+    if args.with_qt and (args.mode, args.scope) != ('read', 'native'):
+        parser.error('--with-qt only applies to native reads')
+    mirror = connect(args.mode) if args.mode != 'off' else None
+    if mirror is None:
+        status = {'off': 'disabled', 'seed': 'failed', 'read': 'unconfigured'}[args.mode]
+        print(json.dumps(dict(scope=args.scope, mode=args.mode, os=platform.system(),
+                              arch=platform.machine(), status=status), sort_keys=True))
+        if args.mode == 'seed':
+            raise ValueError('Dedicated seed credentials required')
+        return
+    if args.with_qt:
+        host = {'Linux': 'linux', 'Windows': 'windows', 'Darwin': 'mac'}[platform.system()]
+        process_scope(mirror, 'sdk-' + host, args.mode)
+    process_scope(mirror, args.scope, args.mode)
+
+
+def process_scope(mirror, scope, mode):
     start = time.monotonic()
-    report = dict(scope=args.scope, mode=args.mode, os=platform.system(), arch=platform.machine(), status='failed')
+    report = dict(scope=scope, mode=mode, os=platform.system(), arch=platform.machine(), status='failed')
     counts, sizes = Counter(), Counter()
     try:
-        mirror = connect(args.mode) if args.mode != 'off' else None
-        if mirror is None:
-            if args.mode == 'seed':
-                raise ValueError('Dedicated seed credentials required')
-            report['status'] = 'disabled' if args.mode == 'off' else 'unconfigured'
-            return
-        items = list(pins(args.scope))
+        items = list(pins(scope))
         if len({p.path for p in items}) != len(items):
             raise ValueError('Duplicate dependency destinations')
         with ThreadPoolExecutor(max_workers=6) as pool:
             for status, size in pool.map(lambda p: process(mirror, p), items):
                 counts[status] += 1
                 sizes[status] += size
+        if (mode == 'read' and scope.startswith('sdk-') and os.getenv('GITHUB_ENV')
+                and counts['local'] + counts['hit'] == len(items) > 0):
+            with open(os.environ['GITHUB_ENV'], 'a', encoding='utf-8') as env:
+                print('XDZIP_PINNED_QT=' + scope[4:], file=env)
         report['status'] = 'complete'
     finally:
         lookups = counts['hit'] + counts['miss'] + counts['unavailable']

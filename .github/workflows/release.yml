@@ -281,7 +281,11 @@ jobs:
           XDZIP_CI_R2_ACCOUNT: ${{ vars.XDZIP_CI_R2_ACCOUNT }}
           XDZIP_CI_R2_READ_KEY: ${{ secrets.XDZIP_CI_R2_READ_KEY }}
           XDZIP_CI_R2_READ_SECRET: ${{ secrets.XDZIP_CI_R2_READ_SECRET }}
-        run: '& $env:READER scripts/ci_r2.py --mode read --scope native'
+          INCLUDE_QT: ${{ vars.XDZIP_CI_R2_QT }}
+        run: |
+          $options = @()
+          if ($env:INCLUDE_QT -eq 'true') { $options += '--with-qt' }
+          & $env:READER scripts/ci_r2.py --mode read --scope native @options
       - name: Select the upstream Ubuntu archive for Snap release
         if: runner.os == 'Linux'
         run: bash scripts/ci-release-snap.sh mirror

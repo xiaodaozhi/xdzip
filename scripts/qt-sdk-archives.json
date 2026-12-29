@@ -1,0 +1,153 @@
+{
+  "source": "Qt official package directories and each archive URL + .mirrorlist",
+  "reviewed": "2026-12-29",
+  "scope": "aqtinstall 3.3.0 install-qt desktop 6.8.2 + qtimageformats (mac Universal)",
+  "hosts": {
+    "windows": {
+      "qt.qt6.682.win64_msvc2022_64": {
+        "version": "6.8.2-0-202501260838",
+        "archives": [
+          {
+            "url": "https://download.qt.io/online/qtsdkrepository/windows_x86/desktop/qt6_682/qt6_682/qt.qt6.682.win64_msvc2022_64/6.8.2-0-202501260838d3dcompiler_47-x64.7z",
+            "bytes": 1380117,
+            "sha256": "2209afe234a6057fda0f06e6fd8ff00859d841b7895263a8c63b0d94b9400aab"
+          },
+          {
+            "url": "https://download.qt.io/online/qtsdkrepository/windows_x86/desktop/qt6_682/qt6_682/qt.qt6.682.win64_msvc2022_64/6.8.2-0-202501260838opengl32sw-64-mesa_11_2_2-signed_sha256.7z",
+            "bytes": 5474526,
+            "sha256": "dab8c3af0e7c3f3361d198f948bc35b0f683dbbecfd9e6bf514da843321d6311"
+          },
+          {
+            "url": "https://download.qt.io/online/qtsdkrepository/windows_x86/desktop/qt6_682/qt6_682/qt.qt6.682.win64_msvc2022_64/6.8.2-0-202501260838qtbase-Windows-Windows_11_23H2-MSVC2022-Windows-Windows_11_23H2-X86_64.7z",
+            "bytes": 39422713,
+            "sha256": "8cacc4e1b7567f12183df46bf1e7b3d7a7ce467e1266db3d93799d0e75acfd87"
+          },
+          {
+            "url": "https://download.qt.io/online/qtsdkrepository/windows_x86/desktop/qt6_682/qt6_682/qt.qt6.682.win64_msvc2022_64/6.8.2-0-202501260838qtdeclarative-Windows-Windows_11_23H2-MSVC2022-Windows-Windows_11_23H2-X86_64.7z",
+            "bytes": 150120212,
+            "sha256": "8d36cea06437785bdfc622bf7c7688a9a6433c424c8e37a67a0bff9c420176c5"
+          },
+          {
+            "url": "https://download.qt.io/online/qtsdkrepository/windows_x86/desktop/qt6_682/qt6_682/qt.qt6.682.win64_msvc2022_64/6.8.2-0-202501260838qtsvg-Windows-Windows_11_23H2-MSVC2022-Windows-Windows_11_23H2-X86_64.7z",
+            "bytes": 541154,
+            "sha256": "e5f162a693f5a06d1486b49579b2df161e0a517e5b0214b7e4505a5760827b2a"
+          },
+          {
+            "url": "https://download.qt.io/online/qtsdkrepository/windows_x86/desktop/qt6_682/qt6_682/qt.qt6.682.win64_msvc2022_64/6.8.2-0-202501260838qttools-Windows-Windows_11_23H2-MSVC2022-Windows-Windows_11_23H2-X86_64.7z",
+            "bytes": 25396872,
+            "sha256": "8c82cb40ed9ad9d461c7fa798b42e3b979911f87203067fe9227b63cf4f7525b"
+          },
+          {
+            "url": "https://download.qt.io/online/qtsdkrepository/windows_x86/desktop/qt6_682/qt6_682/qt.qt6.682.win64_msvc2022_64/6.8.2-0-202501260838qttranslations-Windows-Windows_11_23H2-MSVC2022-Windows-Windows_11_23H2-X86_64.7z",
+            "bytes": 1731025,
+            "sha256": "8a5bbfe9bc5850d5cae5d1bf2b838c5fc41eced45d17f51d65dea6ebb38cbb77"
+          }
+        ]
+      },
+      "qt.qt6.682.addons.qtimageformats.win64_msvc2022_64": {
+        "version": "6.8.2-0-202501260838",
+        "archives": [
+          {
+            "url": "https://download.qt.io/online/qtsdkrepository/windows_x86/desktop/qt6_682/qt6_682/qt.qt6.682.addons.qtimageformats.win64_msvc2022_64/6.8.2-0-202501260838qtimageformats-Windows-Windows_11_23H2-MSVC2022-Windows-Windows_11_23H2-X86_64.7z",
+            "bytes": 805541,
+            "sha256": "8ee0c8cd4b779220a207f7367754be8b79a62e6f97023cd7798289863e36647c"
+          }
+        ]
+      }
+    },
+    "mac": {
+      "qt.qt6.682.clang_64": {
+        "version": "6.8.2-0-202501260836",
+        "archives": [
+          {
+            "url": "https://download.qt.io/online/qtsdkrepository/mac_x64/desktop/qt6_682/qt6_682/qt.qt6.682.clang_64/6.8.2-0-202501260836qtbase-MacOS-MacOS_14-Clang-MacOS-MacOS_14-X86_64-ARM64.7z",
+            "bytes": 189559533,
+            "sha256": "7d7634ee7bdc6594961dd745fed9c1f8b6cef862d3442531231d8cf3c183210b"
+          },
+          {
+            "url": "https://download.qt.io/online/qtsdkrepository/mac_x64/desktop/qt6_682/qt6_682/qt.qt6.682.clang_64/6.8.2-0-202501260836qtdeclarative-MacOS-MacOS_14-Clang-MacOS-MacOS_14-X86_64-ARM64.7z",
+            "bytes": 432125580,
+            "sha256": "1c007fa8fade95a01dfd05f3dac10cb9880e189090312be7a7794c1755aa73be"
+          },
+          {
+            "url": "https://download.qt.io/online/qtsdkrepository/mac_x64/desktop/qt6_682/qt6_682/qt.qt6.682.clang_64/6.8.2-0-202501260836qtsvg-MacOS-MacOS_14-Clang-MacOS-MacOS_14-X86_64-ARM64.7z",
+            "bytes": 4138646,
+            "sha256": "c686719a18d9a23f785d77630d347b473739a839c2efe02b97d83afbcaf3046c"
+          },
+          {
+            "url": "https://download.qt.io/online/qtsdkrepository/mac_x64/desktop/qt6_682/qt6_682/qt.qt6.682.clang_64/6.8.2-0-202501260836qttools-MacOS-MacOS_14-Clang-MacOS-MacOS_14-X86_64-ARM64.7z",
+            "bytes": 150885415,
+            "sha256": "63b9dcdec72d1e1065e235be05e63cfafe2e7aed5c9f59af3c2e7306a903dc6e"
+          },
+          {
+            "url": "https://download.qt.io/online/qtsdkrepository/mac_x64/desktop/qt6_682/qt6_682/qt.qt6.682.clang_64/6.8.2-0-202501260836qttranslations-MacOS-MacOS_14-Clang-MacOS-MacOS_14-X86_64-ARM64.7z",
+            "bytes": 1788813,
+            "sha256": "d177da007edb85fff63870d268336fdef0f646fce6460b3cd85befe5a43b4bb5"
+          }
+        ]
+      },
+      "qt.qt6.682.addons.qtimageformats.clang_64": {
+        "version": "6.8.2-0-202501260836",
+        "archives": [
+          {
+            "url": "https://download.qt.io/online/qtsdkrepository/mac_x64/desktop/qt6_682/qt6_682/qt.qt6.682.addons.qtimageformats.clang_64/6.8.2-0-202501260836qtimageformats-MacOS-MacOS_14-Clang-MacOS-MacOS_14-X86_64-ARM64.7z",
+            "bytes": 3492456,
+            "sha256": "2880dd1b053da95727bcd3076eba4f59933387582ed7e2d3753f091fd55980d1"
+          }
+        ]
+      }
+    },
+    "linux": {
+      "qt.qt6.682.linux_gcc_64": {
+        "version": "6.8.2-0-202501260838",
+        "archives": [
+          {
+            "url": "https://download.qt.io/online/qtsdkrepository/linux_x64/desktop/qt6_682/qt6_682/qt.qt6.682.linux_gcc_64/6.8.2-0-202501260838icu-linux-Rhel8.6-x86_64.7z",
+            "bytes": 9660627,
+            "sha256": "86a2bcfb7dc896f4ca39c64ef1f0877d007114ef5f9ab7fb772191121b4cf037"
+          },
+          {
+            "url": "https://download.qt.io/online/qtsdkrepository/linux_x64/desktop/qt6_682/qt6_682/qt.qt6.682.linux_gcc_64/6.8.2-0-202501260838qtbase-Linux-RHEL_8_10-GCC-Linux-RHEL_8_10-X86_64.7z",
+            "bytes": 25446522,
+            "sha256": "3283e68b777f42bc1f9eb05dfd7d5a6543714472a25c79ae559cd9f12d50b8d7"
+          },
+          {
+            "url": "https://download.qt.io/online/qtsdkrepository/linux_x64/desktop/qt6_682/qt6_682/qt.qt6.682.linux_gcc_64/6.8.2-0-202501260838qtdeclarative-Linux-RHEL_8_10-GCC-Linux-RHEL_8_10-X86_64.7z",
+            "bytes": 126831593,
+            "sha256": "71700b16e595dd0ddeab39a985c8c26b6affa7eaaeaa5bac7737c2888a1f6456"
+          },
+          {
+            "url": "https://download.qt.io/online/qtsdkrepository/linux_x64/desktop/qt6_682/qt6_682/qt.qt6.682.linux_gcc_64/6.8.2-0-202501260838qtsvg-Linux-RHEL_8_10-GCC-Linux-RHEL_8_10-X86_64.7z",
+            "bytes": 227744,
+            "sha256": "cb41aa92112d42841f024206fce044784fb93018d1b67f8db96238592449ca86"
+          },
+          {
+            "url": "https://download.qt.io/online/qtsdkrepository/linux_x64/desktop/qt6_682/qt6_682/qt.qt6.682.linux_gcc_64/6.8.2-0-202501260838qttools-Linux-RHEL_8_10-GCC-Linux-RHEL_8_10-X86_64.7z",
+            "bytes": 39419401,
+            "sha256": "08f8bec75876e1cd9d2a226b3d1d0677b8fe0283274856dfe7fe8b5033b3a83e"
+          },
+          {
+            "url": "https://download.qt.io/online/qtsdkrepository/linux_x64/desktop/qt6_682/qt6_682/qt.qt6.682.linux_gcc_64/6.8.2-0-202501260838qttranslations-Linux-RHEL_8_10-GCC-Linux-RHEL_8_10-X86_64.7z",
+            "bytes": 1731594,
+            "sha256": "a535b927b69c0e7f4f0d2a5af5e04f6ed9e450b4b7b6b63627a02886676dff38"
+          },
+          {
+            "url": "https://download.qt.io/online/qtsdkrepository/linux_x64/desktop/qt6_682/qt6_682/qt.qt6.682.linux_gcc_64/6.8.2-0-202501260838qtwayland-Linux-RHEL_8_10-GCC-Linux-RHEL_8_10-X86_64.7z",
+            "bytes": 622981,
+            "sha256": "7de053729937f6522d2636b0dec61b562ed75d7a5780a9c95021a4a3a0a0dd5a"
+          }
+        ]
+      },
+      "qt.qt6.682.addons.qtimageformats.linux_gcc_64": {
+        "version": "6.8.2-0-202501260838",
+        "archives": [
+          {
+            "url": "https://download.qt.io/online/qtsdkrepository/linux_x64/desktop/qt6_682/qt6_682/qt.qt6.682.addons.qtimageformats.linux_gcc_64/6.8.2-0-202501260838qtimageformats-Linux-RHEL_8_10-GCC-Linux-RHEL_8_10-X86_64.7z",
+            "bytes": 419665,
+            "sha256": "1a145ca6fe18b992a87e9562d984cd7af42e9c1d4127d26d3ecd113eff1bda34"
+          }
+        ]
+      }
+    }
+  }
+}
