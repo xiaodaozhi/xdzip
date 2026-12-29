@@ -55,6 +55,7 @@
     "archive_exposure_maximum": [0.35, 0.24],
     "archive_list_tint_opacity": [0.36, 0.30],
     "discovery_search_tint_opacity": [0.64, 0.46],
+    "discovery_light_panel_tint_opacity": 0.96,
     "archive_highlight_opacity": 0.68,
     "archive_selection_accent_percent": [26, 25],
     "archive_exposure_factors": {

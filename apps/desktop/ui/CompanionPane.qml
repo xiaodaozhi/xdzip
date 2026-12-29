@@ -161,7 +161,7 @@ FocusScope {
                     color: pick.down ? Theme.controlPressed
                         : addressHover.hovered ? (Theme.dark ? Theme.controlHover : Theme.surface) : Theme.canvas
                     radius: Theme.operationControlRadius
-                    border.color: pane.page.archiveDividerColor
+                    border.color: Theme.operationFieldBorder
                     HoverHandler { id: addressHover; blocking: false }
                     OperationPathText {
                         id: address

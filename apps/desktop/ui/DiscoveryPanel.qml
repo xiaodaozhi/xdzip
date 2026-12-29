@@ -29,6 +29,7 @@ ColumnLayout {
         && (scope !== "folder" || folder.length > 0) && (scope !== "selection" || controller.selectedCount > 0)
     readonly property real gap: Theme.mainToolbarGroupGap
     readonly property real inset: Theme.mainFileSelectionGap
+    readonly property bool lightSearchGlass: wallpaperGlass && !inventory && !Theme.dark
     readonly property color secondaryInk: wallpaperGlass ? Theme.wallpaperGlassInk : Theme.textSecondary
     readonly property color dividerColor: wallpaperGlass ? Theme.wallpaperGlassBorder : Theme.border
     spacing: inset
@@ -184,7 +185,8 @@ ColumnLayout {
     Card {
         objectName: "discoveryQueryCard"
         implicitHeight: form.implicitHeight + 2 * root.inset
-        color: root.wallpaperGlass ? Qt.alpha(Theme.operationCard, 1 - Theme.wallpaperArchiveToolbarExposure)
+        color: root.lightSearchGlass ? Theme.wallpaperDiscoveryLightPanelTint
+            : root.wallpaperGlass ? Qt.alpha(Theme.operationCard, 1 - Theme.wallpaperArchiveToolbarExposure)
             : Theme.operationCard
         ColumnLayout {
             id: form
@@ -325,7 +327,8 @@ ColumnLayout {
             radius: resultCard.radius
             bottomLeftRadius: 0
             bottomRightRadius: 0
-            color: Qt.alpha(Theme.operationCard, 1 - Theme.wallpaperArchiveTableHeaderExposure)
+            color: root.lightSearchGlass ? Theme.wallpaperDiscoveryLightPanelTint
+                : Qt.alpha(Theme.operationCard, 1 - Theme.wallpaperArchiveTableHeaderExposure)
         }
         ColumnLayout {
             id: resultLayout

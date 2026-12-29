@@ -14749,7 +14749,14 @@ QtObject {
             const int tintLevel = dark ? 0 : 255;
             QCOMPARE(color(body).rgba(),
                      qRgba(tintLevel, tintLevel, tintLevel, qRound((dark ? 0.46 : 0.64) * 255)));
-            QVERIFY(color(queryCard).alpha() < 255 && color(resultHeader).alpha() < 255);
+            if (dark) {
+                QCOMPARE(color(queryCard).alpha(), qRound(0.92 * 255));
+                QCOMPARE(color(resultHeader).alpha(), qRound(0.88 * 255));
+            } else {
+                const auto panelTint = qRgba(255, 255, 255, qRound(0.96 * 255));
+                QCOMPARE(color(queryCard).rgba(), panelTint);
+                QCOMPARE(color(resultHeader).rgba(), panelTint);
+            }
             const auto frame = test_fonts::capture(window);
             for (const auto point : {leftPixel, bodyPixel, rightPixel}) {
                 QVERIFY(baseline.valid(point) && frame.valid(point));
@@ -14805,6 +14812,8 @@ QtObject {
         if (checkWallpaper) {
             QCOMPARE(glass->size(), surface->size());
             QCOMPARE(color(body).rgba(), wallpaperListTint(dark));
+            QCOMPARE(color(queryCard).alpha(), qRound(0.92 * 255));
+            QCOMPARE(color(resultHeader).alpha(), qRound(0.88 * 255));
             QVERIFY(prefs->removeWallpaper());
             QTRY_VERIFY(!glass->isVisible() && !resultHeader->isVisible());
             QCOMPARE(color(body).alpha(), 255);
@@ -15030,6 +15039,7 @@ QtObject {
         };
         const auto resting = color(leftAddress);
         const auto restingBorder = border(leftAddress);
+        QCOMPARE(restingBorder, QColor(dark ? "#485469" : "#DCE2EC"));
         QCOMPARE(border(rightAddress), restingBorder);
         table->forceActiveFocus();
         QCOMPARE(border(leftAddress), restingBorder);
@@ -15101,6 +15111,8 @@ QtObject {
             QVERIFY(prefs->applyWallpaper(wallpaperPath));
             QTRY_VERIFY(prefs->hasWallpaper() && glass->isVisible());
             QVERIFY(prefs->applyWallpaperOptions(false, 35));
+            QCOMPARE(border(leftAddress), restingBorder);
+            QCOMPARE(border(rightAddress), restingBorder);
             auto *projection = findVisual(window->contentItem(), "mainWallpaperProjection");
             QVERIFY(projection);
             QTRY_COMPARE(glass->size(), workspace->size());
