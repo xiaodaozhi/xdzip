@@ -7,6 +7,7 @@ const images = require('./windows-store-image-utils.cjs');
 const artwork = require('./build-windows-store-assets.cjs');
 const {frameClient} = require('./marketing-window-frame.cjs');
 const crossPlatform = require('./marketing-platform-composite.cjs');
+const windowsSource = require('./marketing-windows-source.cjs');
 const scenePlacement = require('./marketing-scene-placement.cjs');
 const frames = require('../specs/marketing/cross-platform-frames.json');
 const {main: mainLayout} = require('../specs/visual/layout-scale.json');
@@ -27,10 +28,12 @@ function opaqueCornerRadius(platform, scene) {
 }
 
 function argumentsFor(platform, args) {
-  const result = {platform, captures: null, compositeFromMacos: null, alternateMacos: null, compositionLayout: null, output: null,
+  const result = {platform, captures: null, compositeFromMacos: null, compositeFromWindows: null,
+    alternateMacos: null, compositionLayout: null, windowsRegions: null, output: null,
     include4k: false, createClientOnly: false, createWindow: false, legacy: false};
   const valueArgs = {'--output': 'output', '--captures': 'captures',
-    '--composite-from-macos': 'compositeFromMacos', '--alternate-macos': 'alternateMacos', '--composition-layout': 'compositionLayout'};
+    '--composite-from-macos': 'compositeFromMacos', '--alternate-macos': 'alternateMacos', '--composition-layout': 'compositionLayout',
+    '--composite-from-windows': 'compositeFromWindows', '--windows-regions': 'windowsRegions'};
   for (let i = 0; i < args.length; i++) {
     if (args[i] === '--4k') result.include4k = true;
     else if (args[i] === '--legacy-four-scenes') result.legacy = true;
@@ -41,6 +44,8 @@ function argumentsFor(platform, args) {
       console.log(`Usage: node scripts/build-${platform}-store-assets.cjs [--captures DIR] [--output DIR] [--4k] [--legacy-four-scenes] [--create-client-only | --create-window]`);
       if (platform !== 'macos')
         console.log('       --composite-from-macos DIR --composition-layout FILE [--alternate-macos DIR] [--output DIR] [--4k]');
+      if (platform !== 'windows')
+        console.log('       --composite-from-windows DIR --windows-regions FILE [--output DIR] [--4k]');
       return null;
     } else throw Error(`Unknown or incomplete argument: ${args[i]}`);
   }
@@ -58,7 +63,10 @@ function argumentsFor(platform, args) {
       (result.alternateMacos && !result.compositeFromMacos) ||
       (result.compositeFromMacos && (platform === 'macos' || result.captures)))
     throw Error('Use a measured macOS composite source and layout only for Windows or Linux, separately from native captures');
-  for (const source of ['captures', 'compositeFromMacos', 'alternateMacos']) {
+  if (Boolean(result.compositeFromWindows) !== Boolean(result.windowsRegions) ||
+      (result.compositeFromWindows && (platform === 'windows' || result.captures || result.compositeFromMacos || result.legacy)))
+    throw Error('Use the eight-scene Windows composite source with its measured regions for macOS or Linux');
+  for (const source of ['captures', 'compositeFromMacos', 'alternateMacos', 'compositeFromWindows']) {
     if (!result[source]) continue;
     result[source] = fs.realpathSync(result[source]);
     const belowCapture = path.relative(result[source], result.output);
@@ -136,6 +144,8 @@ async function build(platform, args = process.argv.slice(2)) {
     ? {...options, platform: 'macos', captures: options.compositeFromMacos} : options);
   const alternate = options.alternateMacos
     ? capturesFor({...options, platform: 'macos', captures: options.alternateMacos}) : null;
+  const windowsGallery = options.compositeFromWindows ? windowsSource.readGallery(options.compositeFromWindows, languageNames) : null;
+  const windowsRegions = windowsGallery ? windowsSource.readRegions(options.windowsRegions, windowsGallery) : null;
   const scenes = captures?.scenes ?? (options.legacy ? legacyScenes : currentScenes);
   const modern = scenes.length === currentScenes.length;
   if (options.legacy && modern) throw Error('An eight-scene capture must be exported as eight scenes');
@@ -160,6 +170,10 @@ async function build(platform, args = process.argv.slice(2)) {
   }
   async function renderSvg(svg) { return sharp(Buffer.from(svg)).png({compressionLevel: 9}).toBuffer(); }
   async function prepareWindow(source, input, language, scene) {
+    if (windowsGallery) {
+      const {png, ...receipt} = await windowsSource.compose(input, platform, language, scene, windowsRegions.regions[language][scene]);
+      return {png, width: receipt.width, height: receipt.height, receipt};
+    }
     const {entry, bytes} = input;
     const info = await sharp(bytes, {limitInputPixels: 40_000_000}).metadata();
     if (info.format !== 'png' || info.width !== entry.width || info.height !== entry.height)
@@ -190,14 +204,14 @@ async function build(platform, args = process.argv.slice(2)) {
     const windows = [];
     for (const record of inputs) {
       windows.push(await prepareWindow(source, record, language, scene));
-      if (!composition) await save(`capture-source/${record.entry.file}`, record.bytes, 'original-capture', language, scene);
+      if (!composition && !windowsGallery) await save(`capture-source/${record.entry.file}`, record.bytes, 'original-capture', language, scene);
     }
     const arrangement = scenePlacement.arrange(windows, scene, platform);
     const png = await scenePlacement.screenshot(arrangement);
     transformations.push({method: 'window-layout', scene, file: output, width: arrangement.width, height: arrangement.height,
       sha256: hash(png), windows: arrangement.layers.map(({receipt, x, y}, index) =>
         ({...receipt, file: inputs[index].entry.file, layer: inputs[index].entry.layer ?? 'subject', x, y}))});
-    await save(output, png, composition || paired[scene] || (scene === '02-create' && options.createClientOnly)
+    await save(output, png, composition || windowsGallery || paired[scene] || (scene === '02-create' && options.createClientOnly)
       ? 'composite-screenshot' : 'screenshot', language, scene);
     return arrangement;
   }
@@ -231,7 +245,7 @@ async function build(platform, args = process.argv.slice(2)) {
         system_requirements: locale.system_requirements, privacy_url: locale.privacy_url, links: config.links}, null, 2) + '\n'), 'copy', language);
       for (const [index, scene] of scenes.entries()) {
         const key = `${language}/${scene}`;
-        const selectedCapture = composition?.alternateScenes.has(key) ? alternate : captures;
+        const selectedCapture = composition?.alternateScenes.has(key) ? alternate : (windowsGallery ?? captures);
         const input = selectedCapture?.byScene.get(key);
         let capture;
         let presentationBytes = input?.bytes;
@@ -298,17 +312,21 @@ async function build(platform, args = process.argv.slice(2)) {
       for (const [width, height] of sizes)
         await save(`${language}/branding/hero-${width}x${height}.png`, await renderSvg(artwork.hero(width, height)), 'hero', language);
     }
-    const capture = composition ? {source_platform: 'macos', version: captures.session.identity.version,
+    const capture = windowsGallery ? {source_platform: 'windows', source_receipt_sha256: windowsGallery.manifest_sha256,
+      source_checksums_sha256: windowsGallery.checksums_sha256, layout_sha256: windowsRegions.digest}
+      : composition ? {source_platform: 'macos', version: captures.session.identity.version,
       build: captures.session.identity.build, source_revision: captures.session.identity.source_revision,
       source_receipt_sha256: composition.sourceDigest, layout_sha256: composition.digest, template_sha256: composition.templateDigest,
       ...(alternate ? {alternate_source_revision: alternate.session.identity.source_revision,
         alternate_source_receipt_sha256: composition.alternateDigest} : {})}
       : captures?.session.identity ?? null;
     const manifest = {schema_version: 1, platform, purpose: config.purpose, scenes,
-      captured_languages: captures ? [...new Set(captures.session.images.map(entry => entry.language))] : [],
-      status: composition ? 'cross-platform-composites'
+      captured_languages: windowsGallery?.languages ?? (captures ? [...new Set(captures.session.images.map(entry => entry.language))] : []),
+      status: composition || windowsGallery ? 'cross-platform-composites'
         : captures ? (options.createClientOnly ? 'operator-supplied-with-composites' : 'operator-supplied-captures') : 'backgrounds-only',
-      provenance_note: composition
+      provenance_note: windowsGallery
+        ? 'Target-framed illustrations derived from approved Windows captures, with adapted welcome shortcuts and demo paths.'
+        : composition
         ? 'Target-framed illustrations derived from reviewed macOS renders for presentation. Source files remain with the original Mac capture.'
         : 'Screenshot subject, scene and application identity require operator review; synthetic titlebars are composites, not native captures.',
       capture, transformations,

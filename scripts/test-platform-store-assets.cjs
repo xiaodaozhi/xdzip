@@ -12,6 +12,7 @@ const eightScenes = require('../specs/marketing/windows-store.json').publication
 const {paired_scenes: paired} = require('../specs/marketing/eight-scene-artwork.json');
 const hash = data => crypto.createHash('sha256').update(data).digest('hex');
 const {readComposition, compose} = require('./marketing-platform-composite.cjs');
+const windows = require('./marketing-windows-source.cjs');
 const readPixel = async (png, left, top) =>
   [...await sharp(png).extract({left, top, width: 1, height: 1}).ensureAlpha().raw().toBuffer()];
 const run = (platform, args, success = true) => {
@@ -19,6 +20,34 @@ const run = (platform, args, success = true) => {
   if (success) assert.equal(result.status, 0, result.stderr);
   else assert.notEqual(result.status, 0, 'invalid input should fail');
 };
+
+async function checkWindowsSource(base) {
+  const body = '<rect width="737" height="544" fill="white"/><rect width="737" height="44" fill="red"/>' +
+    '<rect x="109" y="261" width="255" height="14" fill="#141827"/><rect x="43" y="430" width="80" height="64" fill="#669933"/>';
+  const bytes = await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="737" height="544">${body}</svg>`)).png().toBuffer();
+  const entry = {file: 'fixture.png', layer: 'subject', width: 737, height: 544, sha256: hash(bytes)};
+  const input = {bytes, entry, build: {source: {revision: 'a'.repeat(40)}, product_sha256: 'b'.repeat(64)}};
+  const gallery = {manifest_sha256: 'c'.repeat(64), languages: ['en-US'], byScene: new Map(
+    ['01-welcome', '02-create', '05-dual-pane', '06-search', '07-extract', '08-check'].map(scene => [`en-US/${scene}`, input]))};
+  const region = {source_sha256: entry.sha256, boxes: [[104, 253, 280, 29]]};
+  const regions = {'01-welcome': {...region, boxes: [[5, 50, 45, 24], [54, 50, 45, 24]]},
+    '02-create': region, '05-dual-pane': region, '06-search': {...region, boxes: Array(3).fill(region.boxes[0])},
+    '07-extract': region, '08-check': region};
+  const profile = path.join(base, 'windows-regions.json');
+  const content = {schema_version: 1, source_receipt_sha256: gallery.manifest_sha256, regions: {'en-US': regions}};
+  fs.writeFileSync(profile, JSON.stringify(content));
+  const measured = windows.readRegions(profile, gallery);
+  assert.throws(() => windows.readRegions(profile, {...gallery, manifest_sha256: 'd'.repeat(64)}), /measured Windows regions/);
+  for (const target of ['macos', 'linux']) {
+    const result = await windows.compose(input, target, 'en-US', '02-create', measured.regions['en-US']['02-create']);
+    assert.deepEqual([result.source_platform, result.target_platform, result.height], ['windows', target, 548]);
+    assert.equal(result.text_regions[0].label, target === 'macos' ? '/private/tmp/xdzip-demo' : '/tmp/xdzip-demo');
+    assert.deepEqual(await readPixel(result.png, 60, 450), [102, 153, 51, 255]);
+    assert.equal(result.source_sha256, entry.sha256);
+  }
+  await assert.rejects(windows.compose(input, 'macos', 'en-US', '02-create', {...region, boxes: [[109, 253, 280, 29]]}),
+    /Measured text region clips adjacent content/);
+}
 
 async function checkCrossPlatform(base) {
   const regions = {shortcuts: [[539, 656, 131, 30], [1163, 656, 130, 30]], path: [228, 942, 510, 40]};
@@ -172,6 +201,7 @@ async function checkEightScenes(base, {regions, main, create}) {
   const base = fs.mkdtempSync(path.join(root, 'build', 'test-platform-export-'));
   try {
     const fixtures = await checkCrossPlatform(base);
+    await checkWindowsSource(base);
     if (process.argv.includes('--geometry-only')) return;
     await checkEightScenes(base, fixtures);
     const fixture = await sharp({create: {width: 800, height: 500, channels: 4, background: '#abcdef'}}).png().toBuffer();

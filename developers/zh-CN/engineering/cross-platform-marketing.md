@@ -55,3 +55,16 @@ node scripts/build-linux-store-assets.cjs --composite-from-macos build/macos-cap
 如果预览或工作区被面包屑悬停提示遮挡，可选用同一产品版本和构建号的另一份已核对 Mac 原图。在区域图中添加 `alternate_capture`，记录备选回执的 `source_receipt_sha256` 和 `scenes` 列表，条目格式为 `{ "language": "en-US", "scene": "04-workspace" }`。两条命令均追加 `--alternate-macos DIR`。八场景的前后窗来自同一份备选回执，并使用该前窗的量测。每个窗口保留来源摘要和提交标识。
 
 逐一检查八场景、十语言、登记区域之外的画面及输出摘要。对照各平台原生参考图核对窗框。用 `node scripts/test-platform-store-assets.cjs` 运行合成夹具回归。图片通过核对后按[素材归档](marketing-archive.md)更新归档。原流程的验收证据见 [issue #409](https://github.com/xiaodaozhi/xdzip/issues/409)。
+
+## 从 Windows 截图导出 macOS 和 Linux 素材
+
+使用经过校验、以 150% 显示缩放采集的 Windows 八场景导出。保留 `manifest.json`、`SHA256SUMS.txt`、十种语言的清单及各语言 `windows/` 下的窗口图层。量测各语言的快捷键和路径区域，将区域图与 Windows 原图一起保留。
+
+区域图的 `schema_version` 为 `1`，`source_receipt_sha256` 为 Windows 导出清单的摘要，`regions` 按语言和场景组织。每个场景记录前景窗口的 `source_sha256` 和 `boxes`。矩形按像素填写 `[左, 上, 宽, 高]`。`01-welcome` 填打开和创建两个快捷键区域，`06-search` 填三个结果路径，`02-create`、`05-dual-pane`、`07-extract`、`08-check` 各填一个路径。矩形四周留出连续的底色。路径需要保留示例文件或目录名时，在 `suffixes` 中为每个矩形填写一个字符串。
+
+```sh
+node scripts/build-macos-store-assets.cjs --composite-from-windows build/windows-export --windows-regions build/windows-regions.json --output build/macos-from-windows
+node scripts/build-linux-store-assets.cjs --composite-from-windows build/windows-export --windows-regions build/windows-regions.json --output build/linux-from-windows
+```
+
+每种语言导出八张截图和八张 1920 × 1080 宣传图。合成器先转换目标平台的窗口按钮、本地化操作窗口标题、起始页快捷键和示例路径，再绘制窗框与阴影。清单给每个窗口保留 Windows 构建信息和图层摘要，截图标记为合成。原生桌面验收使用对应平台实拍。

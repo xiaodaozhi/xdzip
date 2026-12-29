@@ -54,4 +54,17 @@ The promotional layer retains the actual window silhouette of each platform and 
 
 For a preview or workspace obscured by a breadcrumb tooltip, use a reviewed alternate Mac capture of the same version and build. Add `alternate_capture` to the region map, with the alternate `source_receipt_sha256` and a `scenes` array of `{ "language": "en-US", "scene": "04-workspace" }` entries. Pass `--alternate-macos DIR` to both commands. When exporting eight scenes, take both windows of an alternate scene from the same alternate receipt and use that viewer's audit. Each layer keeps the corresponding digest and revision.
 
-Review each scene and language, the changes outside the registered areas, and the output checksums. Compare the platform chrome with the visual specifications and available target references, and record gaps in the issue. Run `node scripts/test-platform-store-assets.cjs` for synthetic regressions. Use [latest-only Drive sync](marketing-archive.md) to update the existing platform folders and publish manifests after the images pass review. Record delivery evidence in [issue #409](https://github.com/xiaodaozhi/xdzip/issues/409).
+Review each scene and language, the changes outside the registered areas, and the output checksums. Compare the platform chrome with the visual specifications and available target references, and record gaps in the issue. Run `node scripts/test-platform-store-assets.cjs` for synthetic regressions. After review, follow the [marketing archive workflow](marketing-archive.md). The original workflow evidence is in [issue #409](https://github.com/xiaodaozhi/xdzip/issues/409).
+
+## Export macOS and Linux artwork from Windows captures
+
+Use a verified Windows eight-scene export at 150% display scale. Keep its `manifest.json`, `SHA256SUMS.txt`, all ten language manifests, and the `windows/` layers under each language. Measure the shortcut and path regions in each language and save the region map alongside the Windows source.
+
+Set `schema_version` to `1`, `source_receipt_sha256` to the Windows export manifest digest, and `regions` to an object indexed by language and scene. Each scene contains the subject window's `source_sha256` and `boxes`, an array of pixel rectangles `[left, top, width, height]`. Use two rectangles in `01-welcome` (open, then create), three result paths in `06-search`, and one path in each of `02-create`, `05-dual-pane`, `07-extract`, and `08-check`. Leave an unbroken background margin around each label. When the paths include demo file or folder names, enter them in `suffixes`, with one string for each rectangle.
+
+```sh
+node scripts/build-macos-store-assets.cjs --composite-from-windows build/windows-export --windows-regions build/windows-regions.json --output build/macos-from-windows
+node scripts/build-linux-store-assets.cjs --composite-from-windows build/windows-export --windows-regions build/windows-regions.json --output build/linux-from-windows
+```
+
+Each export contains eight screenshots and eight 1920 × 1080 promotional images per language. The compositor applies the target window controls, localized operation titles, welcome shortcuts and demo paths before rendering the window borders and shadows. The manifest records the Windows source build and layer digest for every window, and labels the exported screenshots as composites. Use native platform capture for native desktop acceptance.

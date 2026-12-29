@@ -287,4 +287,4 @@ async function compose(input, composition, platform, language, scene) {
   };
 }
 
-module.exports = {readComposition, compose, targetFrame};
+module.exports = {readComposition, compose, targetFrame, patchText};
