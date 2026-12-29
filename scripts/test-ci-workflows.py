@@ -238,14 +238,15 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(set(workflow['on']), {'workflow_dispatch'})
         self.assertIn('tag', workflow['on']['workflow_dispatch']['inputs'])
         self.assertNotIn('validate_only', workflow['on']['workflow_dispatch']['inputs'])
-        source, policy, freeze = workflow['jobs']['resolve']['steps'][-3:]
+        source, freeze = workflow['jobs']['resolve']['steps'][-2:]
         self.assertIn("inputs.candidate && '1' || '0'", source['with']['fetch-depth'])
+        evidence = workflow['jobs']['formal-version-evidence']
+        policy = evidence['steps'][-2]
         self.assertEqual(policy['with']['ref'], '${{ github.sha }}')
         self.assertEqual(policy['with']['path'], 'release-policy')
-        self.assertIn('!inputs.candidate', policy['if'])
         gate = 'python3 release-policy/scripts/check-version-commits.py --release-tag "$RELEASE_TAG"'
-        self.assertIn(gate, freeze['run'])
-        self.assertLess(freeze['run'].index(gate), freeze['run'].index('echo "revision='))
+        self.assertIn(gate, evidence['steps'][-1]['run'])
+        self.assertIn('echo "revision=', freeze['run'])
         self.assertNotIn('--bump', freeze['run'])
         self.assertEqual(workflow['jobs']['draft']['needs'], 'resolve')
         native = workflow['jobs']['native']
@@ -342,6 +343,13 @@ class WorkflowTests(unittest.TestCase):
                                 for step in jobs[job]['steps']))
         self.assertEqual(jobs['publish']['needs'], ['resolve', 'sign'])
         self.assertEqual(jobs['verify-public']['needs'], ['resolve', 'sign', 'publish'])
+        evidence = jobs['formal-version-evidence']
+        self.assertEqual(evidence['permissions'], {'contents': 'write', 'actions': 'read'})
+        for condition in ("github.event_name == 'workflow_dispatch'", "github.ref == 'refs/heads/main'", '!inputs.candidate'):
+            self.assertIn(condition, evidence['if'])
+        self.assertIn("needs.formal-version-evidence.result == 'success'", jobs['resolve']['if'])
+        self.assertEqual(jobs['resolve']['needs'], 'formal-version-evidence')
+        self.assertTrue(any('release-policy/scripts/check-version-commits.py' in step.get('run', '') for step in evidence['steps']))
         for name in ['draft', 'sign', 'publish', 'verify-public']:
             self.assertIn('!inputs.candidate', jobs[name]['if'])
         for name in ['resolve', 'native', 'native-sessions', 'verify', 'contracts', 'candidate-assembly', 'candidate-download']:
