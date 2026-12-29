@@ -2,6 +2,7 @@
 import json
 import base64
 import copy
+from datetime import datetime, timedelta, timezone
 import os
 from pathlib import Path
 import runpy
@@ -17,22 +18,42 @@ import store_publish as ci
 from store_assets import digest, encode
 
 bootstrap = runpy.run_path(str(assets.ROOT / 'scripts/store-bootstrap.py'))
+retention = runpy.run_path(str(assets.ROOT / 'scripts/store-asset-retention.py'))
 
 
 class MemoryBucket:
     def __init__(self):
+        self.bucket = 'xdzip-assets'
+        self.scope = 'test-scope'
         self.data = {}
+        self.modified = {}
+        self.clock = datetime.now(timezone.utc)
         self.writes = []
+        self.deletes = []
 
     def get(self, key):
         content = self.data.get(key)
-        return content, digest(content) if content else None
+        return content, digest(content) if content is not None else None
 
     def put(self, key, data, etag=None):
         if self.get(key)[1] != etag and self.data.get(key) != data:
             raise ValueError('conflict')
         self.writes.append(key)
         self.data[key] = data
+        self.modified[key] = self.clock
+
+    def inventory(self, prefix):
+        return {key: {'etag': digest(content), 'bytes': len(content),
+                      'modified': self.modified.get(key, self.clock).isoformat()}
+                for key, content in self.data.items() if key.startswith(prefix)}
+
+    def delete_verified(self, key):
+        self.deletes.append(key)
+        del self.data[key]
+
+    @property
+    def asset_writes(self):
+        return [key for key in self.writes if not key.endswith('/write-lock.json')]
 
 
 def export(platform, data):
@@ -158,7 +179,8 @@ class Snapshot(unittest.TestCase):
             old = self.push(platform)['snapshot']
             self.bucket.writes.clear()
             self.assertFalse(self.push(platform)['changed'])
-            self.assertEqual(self.bucket.writes, [])
+            self.assertEqual(self.bucket.asset_writes, [])
+            self.bucket.writes.clear()
             self.data['two.txt'] += b'2'
             self.assertEqual(len(self.push(platform, False)['changed']), 3)
             self.assertEqual(self.bucket.writes, [])
@@ -202,6 +224,118 @@ class Snapshot(unittest.TestCase):
         del self.data['two.txt']
         with self.assertRaisesRegex(ValueError, 'disappear'):
             self.push()
+
+    def test_archive_reuses_objects_and_never_advances_latest(self):
+        first = self.push()['snapshot']
+        self.data['two.txt'] = b'next independent snapshot'
+        files = export('windows', self.data.copy())
+        for key, data in files.items():
+            (self.source / key).write_bytes(data)
+        second = assets.sync(self.bucket, 'windows', self.source, push=True, independent=True)['snapshot']
+        self.assertNotEqual(first, second)
+        self.assertEqual(assets.latest(self.bucket, 'windows')[0], first)
+        self.assertEqual(assets.sync(self.bucket, 'windows', self.source, push=True, independent=True)['uploaded'], 0)
+        with assets.write_lock(self.bucket, 'windows'):
+            with self.assertRaisesRegex(ValueError, 'locked'):
+                assets.sync(self.bucket, 'windows', self.source, push=True, independent=True)
+
+
+class AssetRetention(unittest.TestCase):
+    def setUp(self):
+        self.bucket = MemoryBucket()
+        self.now = datetime(2027, 1, 1, tzinfo=timezone.utc)
+        self.cutoff = self.now - timedelta(days=30)
+        self.bucket.clock = self.now - timedelta(days=90)
+        self.old = self.seed('windows', b'old')
+        self.current = self.seed('windows', b'current')
+        self.bucket.put('windows/latest.json', encode({'snapshot': self.current}))
+        self.old_orphan = assets.object_key('windows', digest(b'old orphan'))
+        self.bucket.put(self.old_orphan, b'old orphan')
+        self.other = assets.object_key('macos', digest(b'another platform'))
+        self.bucket.put(self.other, b'another platform')
+        self.bucket.put('windows/objects/unmanaged.txt', b'unknown')
+        self.bucket.clock = self.now - timedelta(days=5)
+        self.newest = self.seed('windows', b'newest')
+        self.young_orphan = assets.object_key('windows', digest(b'young orphan'))
+        self.bucket.put(self.young_orphan, b'young orphan')
+
+    def seed(self, platform, label):
+        data = export(platform, {'shared.txt': b'shared', 'value.txt': label})
+        index = assets.snapshot(data, platform)
+        raw = encode(index)
+        for content in data.values():
+            key = assets.object_key(platform, digest(content))
+            if key not in self.bucket.data:
+                self.bucket.put(key, content)
+        revision = digest(raw)
+        self.bucket.put(f'{platform}/manifests/{revision}.json', raw)
+        return revision
+
+    def plan(self, *retire):
+        return retention['scan'](self.bucket, 'windows', self.cutoff, retire)
+
+    def apply(self, plan):
+        stored = json.loads(json.dumps(plan))
+        return retention['apply'](self.bucket, 'windows', stored, now=self.now)
+
+    def test_retire_and_sweep_keep_live_shared_and_recent_objects(self):
+        self.bucket.writes.clear()
+        plan = self.plan(self.old)
+        self.assertEqual(self.bucket.writes, [])
+        self.assertEqual([entry['key'] for entry in plan['objects']], [self.old_orphan])
+        self.assertEqual(plan['ignored_objects'], 1)
+        self.assertEqual(self.apply(plan)['retired_snapshots'], [self.old])
+        former = assets.object_key('windows', digest(b'old'))
+        self.assertIn(former, self.bucket.data)
+        self.assertIn(former, [entry['key'] for entry in self.plan()['objects']])
+        self.apply(self.plan())
+        for revision in (self.current, self.newest):
+            index = assets.resolve(self.bucket, 'windows', revision)[1]
+            self.assertEqual(assets.fetch(self.bucket, index, ['shared.txt'])['shared.txt'], b'shared')
+        self.assertEqual(assets.latest(self.bucket, 'windows')[0], self.current)
+        self.assertNotIn(former, self.bucket.data)
+        self.assertIn(self.young_orphan, self.bucket.data)
+        self.assertIn(self.other, self.bucket.data)
+        self.assertIn('windows/objects/unmanaged.txt', self.bucket.data)
+
+    def test_protected_missing_tampered_or_stale_inventory_refuses(self):
+        for protected in (self.current, self.newest):
+            with self.assertRaisesRegex(ValueError, 'current or the newest'):
+                self.plan(protected)
+        approved = self.plan()
+        with self.assertRaisesRegex(ValueError, 'different bucket'):
+            self.apply(dict(approved, scope='another-account'))
+        with self.assertRaisesRegex(ValueError, 'stale'):
+            self.apply(dict(approved, objects=[{'key': self.young_orphan}]))
+        self.seed('windows', b'concurrent archive references new objects')
+        with self.assertRaisesRegex(ValueError, 'stale'):
+            self.apply(approved)
+        del self.bucket.data[assets.object_key('windows', digest(b'shared'))]
+        with self.assertRaisesRegex(ValueError, 'missing or incomplete'):
+            self.plan()
+        self.assertEqual(self.bucket.deletes, [])
+
+    def test_cleanup_and_upload_serialize_and_recover_after_failure(self):
+        approved = self.plan(self.old)
+        with assets.write_lock(self.bucket, 'windows') as token:
+            with self.assertRaisesRegex(ValueError, 'locked'):
+                self.apply(approved)
+            with self.assertRaisesRegex(ValueError, 'locked'):
+                self.plan()
+            with self.assertRaisesRegex(ValueError, 'different owner'):
+                assets.release_write_lock(self.bucket, 'windows', token[::-1])
+        archive_delete = self.bucket.delete_verified
+        def fail_manifest(key):
+            if '/manifests/' in key:
+                raise OSError('interrupted')
+            archive_delete(key)
+        with patch.object(self.bucket, 'delete_verified', side_effect=fail_manifest), self.assertRaises(OSError):
+            self.apply(approved)
+        self.assertNotIn(self.old_orphan, self.bucket.data)
+        self.assertTrue(assets.resolve(self.bucket, 'windows', self.old))
+        with self.assertRaisesRegex(ValueError, 'stale'):
+            self.apply(approved)
+        self.assertEqual(self.apply(self.plan(self.old))['retired_snapshots'], [self.old])
 
 
 class Store(unittest.TestCase):
@@ -451,13 +585,13 @@ class Initialization(unittest.TestCase):
         message = self.message()
         self.assertNotIn(b'not-for-handoff', base64.b64decode(message))
         self.initialize(message, self.pin)
-        self.assertEqual(self.bucket.writes[-1], 'windows/latest.json')
+        self.assertEqual(self.bucket.asset_writes[-1], 'windows/latest.json')
         self.bucket.writes.clear()
         self.initialize(message, self.pin)
         self.bucket.data[assets.object_key('windows', digest(self.export['manifest.json']))] = b'broken'
         with self.assertRaisesRegex(ValueError, 'corrupt'):
             self.initialize(message, self.pin)
-        self.assertEqual(self.bucket.writes, [])
+        self.assertEqual(self.bucket.asset_writes, [])
         for method in (self.client.create, self.client.update, self.client.commit):
             method.assert_not_called()
 
@@ -477,7 +611,7 @@ class Initialization(unittest.TestCase):
         self.bucket.data['windows/latest.json'] = encode({'snapshot': 'a'*64})
         with self.assertRaisesRegex(ValueError, 'existing snapshot'):
             self.initialize(message, self.pin)
-        self.assertEqual(self.bucket.writes, [])
+        self.assertEqual(self.bucket.asset_writes, [])
         self.before['listings']['zh-hans-sg']['baseListing']['description'] += ' custom'
         with self.assertRaisesRegex(ValueError, 'Regional copy'):
             self.message()

@@ -1,12 +1,15 @@
 """Content-addressed snapshots of checked Store exports, shared across platforms."""
 import argparse
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager, nullcontext
+from datetime import datetime, timezone
 import importlib.util
 import json
 import os
 from pathlib import Path, PurePosixPath
 import re
 import tempfile
+from uuid import uuid4
 
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location('marketing_package', ROOT / 'scripts/package-marketing-assets.py')
@@ -40,6 +43,7 @@ class R2:
         require(re.fullmatch('[a-f0-9]{32}', account) and re.fullmatch('[a-z0-9][a-z0-9-]{1,61}[a-z0-9]', self.bucket),
                 'Check R2_ACCOUNT_ID and R2_BUCKET')
         require(all(os.environ.get(n) for n in ('R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY')), 'Missing R2 credentials')
+        self.scope = digest(f'{account}/{self.bucket}'.encode())
         self.client = boto3.client(
             's3', region_name='auto', endpoint_url=f'https://{account}.r2.cloudflarestorage.com',
             aws_access_key_id=os.environ['R2_ACCESS_KEY_ID'], aws_secret_access_key=os.environ['R2_SECRET_ACCESS_KEY'],
@@ -69,6 +73,68 @@ class R2:
             if exc.response['ResponseMetadata']['HTTPStatusCode'] not in (409, 412):
                 raise ValueError('R2 write failed, check bucket and credentials') from None
         require(self.get(key)[0] == data, 'R2 conflict or incomplete write, run diff again')
+
+    def inventory(self, prefix):
+        from botocore.exceptions import BotoCoreError, ClientError
+        entries = {}
+        try:
+            pages = self.client.get_paginator('list_objects_v2').paginate(Bucket=self.bucket, Prefix=prefix)
+            for page in pages:
+                for item in page.get('Contents', []):
+                    key = item['Key']
+                    require(key.startswith(prefix) and key not in entries, 'Unexpected or duplicate R2 inventory key')
+                    entries[key] = {'etag': item['ETag'], 'bytes': item['Size'],
+                                    'modified': item['LastModified'].astimezone(timezone.utc).isoformat()}
+        except (BotoCoreError, ClientError):
+            raise StoreError('R2 inventory failed, check bucket and credentials') from None
+        return entries
+
+    def delete_verified(self, key):
+        from botocore.exceptions import BotoCoreError, ClientError
+        try:
+            self.client.delete_object(Bucket=self.bucket, Key=key)
+        except (BotoCoreError, ClientError):
+            raise StoreError(f'R2 deletion failed for {key}. Generate a fresh plan before retrying') from None
+        require(self.get(key)[0] is None, f'R2 deletion could not be verified for {key}')
+
+
+def lock_key(platform):
+    require(platform in package.PLATFORMS, 'Invalid platform for the R2 write lock')
+    return f'{platform}/write-lock.json'
+
+
+def lock_state(store, platform):
+    raw, etag = store.get(lock_key(platform))
+    if raw is None:
+        return {}, etag
+    record = json.loads(raw)
+    require(isinstance(record, dict) and record.get('state') in ('idle', 'held') and etag,
+            f'Invalid {platform} R2 write lock')
+    if record['state'] == 'held':
+        token = record.get('token')
+        require(isinstance(token, str) and re.fullmatch('[a-f0-9]{32}', token), f'Invalid {platform} R2 write lock token')
+    return record, etag
+
+
+def release_write_lock(store, platform, token):
+    record, etag = lock_state(store, platform)
+    require(record.get('state') == 'held' and record.get('token') == token,
+            f'The {platform} R2 write lock has a different owner')
+    store.put(lock_key(platform), encode({'state': 'idle', 'released': token}), etag)
+
+
+@contextmanager
+def write_lock(store, platform):
+    record, etag = lock_state(store, platform)
+    require(record.get('state') != 'held',
+            f"{platform} R2 writes are locked by {record.get('token')}. Check the active operation before retrying")
+    token = uuid4().hex
+    held = {'state': 'held', 'token': token, 'started_at': datetime.now(timezone.utc).isoformat()}
+    store.put(lock_key(platform), encode(held), etag)
+    try:
+        yield token
+    finally:
+        release_write_lock(store, platform, token)
 
 
 def validate(index, platform):
@@ -131,24 +197,30 @@ def fetch(store, index, names):
     return {name: blobs[e['sha256']] for name, e in entries.items()}
 
 
-def sync(store, platform, directory, *, push=False, allow_removals=False, initialize=None):
+def sync(store, platform, directory, *, push=False, allow_removals=False, initialize=None, independent=False):
     data, manifest, _ = package.export_files(directory, platform)
     index = snapshot(data, platform)
     raw = encode(index)
     revision = digest(raw)
     if initialize is not None:
         require(initialize == revision, 'Initial snapshot differs from the approved digest')
+    with write_lock(store, platform) if push else nullcontext():
+        return sync_index(store, platform, data, manifest, index, raw, revision, push=push,
+                          allow_removals=allow_removals, initialize=initialize, independent=independent)
+
+
+def sync_index(store, platform, data, manifest, index, raw, revision, *, push, allow_removals, initialize, independent):
     previous, etag = latest(store, platform)
     if initialize is not None:
         require(previous in (None, revision), 'Refusing to replace an existing snapshot')
-    old = resolve(store, platform, previous)[1]['files'] if previous else {}
+    old = resolve(store, platform, previous)[1]['files'] if previous and not independent else {}
     changed = sorted(k for k, v in index['files'].items() if old.get(k) != v)
     removed = sorted(old.keys() - data.keys())
     result = dict(snapshot=revision, previous=previous, changed=changed, removed=removed, files=len(data))
-    if not push or revision == previous:
+    if not push or (revision == previous and not independent):
         return result
     require(not removed or allow_removals, 'Files would disappear from latest. Inspect diff before --allow-removals')
-    require(manifest.get('status') != 'backgrounds-only', 'Backgrounds alone cannot be released')
+    require(independent or manifest.get('status') != 'backgrounds-only', 'Backgrounds alone cannot be released')
     objects = {index['files'][name]['sha256']: data[name] for name in changed}
 
     def ensure(sha):
@@ -163,7 +235,8 @@ def sync(store, platform, directory, *, push=False, allow_removals=False, initia
     with ThreadPoolExecutor(max_workers=8) as pool:
         result['uploaded'] = sum(pool.map(ensure, objects))
     store.put(f'{platform}/manifests/{revision}.json', raw)
-    store.put(f'{platform}/latest.json', encode({'snapshot': revision}), etag)
+    if not independent:
+        store.put(f'{platform}/latest.json', encode({'snapshot': revision}), etag)
     return result
 
 
@@ -187,7 +260,7 @@ def pull(store, platform, output, revision=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('command', choices=('push', 'diff', 'pull'))
+    parser.add_argument('command', choices=('push', 'archive', 'diff', 'pull'))
     parser.add_argument('--platform', choices=package.PLATFORMS, required=True)
     parser.add_argument('--input', type=Path)
     parser.add_argument('--output', type=Path)
@@ -200,6 +273,7 @@ def main():
         result = pull(R2(), args.platform, args.output, args.snapshot)
     else:
         if not args.input or args.output or args.snapshot or (args.allow_removals and args.command != 'push'):
-            parser.error('push/diff require --input, only push accepts --allow-removals')
-        result = sync(R2(), args.platform, args.input, push=args.command == 'push', allow_removals=args.allow_removals)
+            parser.error('push/archive/diff require --input, only push accepts --allow-removals')
+        result = sync(R2(), args.platform, args.input, push=args.command != 'diff',
+                      allow_removals=args.allow_removals, independent=args.command == 'archive')
     print(json.dumps(result, indent=2))

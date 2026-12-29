@@ -24,6 +24,27 @@ $source = 'build/store-listing/approved-windows'
 
 只有商店线上文案和旧图时，可执行 `./scripts/configure-store.ps1 -Mode partner`，再运行 `python scripts/store-bootstrap.py --product STORE_PRODUCT_ID --images build/approved --output build/store-listing/approved-windows`。它只读获取线上文案和图注，逐张核对本地宣传图与公开目录原图摘要，并要求全部地区无差异。输出仅用于发布，不能替代原生截图、品牌素材和渲染来源归档。参阅[商店发布](../market/windows/build.md)。
 
+使用 `archive --platform windows --input $source` 可建立独立快照并保留 `latest.json`。`archive`、`push` 和商店初始化共用各平台的 R2 写锁。上传时使用这些入口，避免清理与上传复用同一对象时发生冲突。
+
+## 清理过期素材
+
+[每周 R2 盘点](../../../.github/workflows/store-asset-retention.yml)使用现有的商店只读凭据，统计存放至少 30 天、且没有被任何快照引用的按摘要存储对象。盘点只读取桶。
+
+在本机生成预览可查看具体对象路径，核对后使用完整的 JSON 计划执行。要退役历史快照，在生成计划时用 `--retire` 逐个指定经确认的 64 位快照摘要。先确认快照已无外部使用者，需要离线留档时先运行 `pull --snapshot`。`latest.json` 指向的快照和按上传时间最新的快照始终保留。退役只删除清单，其素材要等下一份计划才会成为候选，仍被任何保留快照引用的对象继续保留。
+
+```powershell
+./scripts/configure-store.ps1 -Mode load
+$python = './build/toolchain/desktop-tools/Scripts/python.exe'
+$plan = 'build/store-listing/macos-retention.json'
+& $python scripts/store-asset-retention.py plan --platform macos > $plan
+# 审阅计划，需要实际清理时再运行。
+& $python scripts/store-asset-retention.py apply --platform macos --plan $plan
+```
+
+在预览命令中使用 `--min-age-days` 可调整默认天数。盘点结果变化或执行中断时，重新生成计划。执行时先取得写锁，复核账户、桶和完整对象清单，并读回确认每项删除。发现无法识别的清单，或快照引用的对象缺失时，停止清理。清理前暂停不参与写锁的旧版上传器和手动桶写入。上传进程异常结束后，先确认它已停止，再用 `unlock --platform macos --token TOKEN_FROM_LOCK_ERROR` 释放锁。
+
+写锁使用 R2 条件写入。R2 列举操作立即反映删除结果。[R2 条件写入](https://developers.cloudflare.com/r2/api/s3/conditional-operations/)和[一致性模型](https://developers.cloudflare.com/r2/reference/consistency/)。
+
 ## 从已发布的 Windows 一览远程初始化
 
 首次填充私有桶时，可用手机浏览器完成配置。只恢复已发布的宣传图、图注和商店管理的文案。保留原始截图、品牌资源和渲染记录的独立备份。日常更新沿用上面的增量同步。

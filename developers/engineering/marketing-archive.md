@@ -24,6 +24,27 @@ Replace `$source` with the export directory. Choose `windows`, `macos` or `linux
 
 If only previous promotional artwork and live copy are available, run `./scripts/configure-store.ps1 -Mode partner` and `python scripts/store-bootstrap.py --product STORE_PRODUCT_ID --images build/approved --output build/store-listing/approved-windows`. This read-only procedure matches local artwork against public original hashes, imports published copy and captions and requires zero regional differences. This export is for submission only. Keep native captures, branding and render provenance separately. See [Store publishing](../market/windows/build.md).
 
+Use `archive --platform windows --input $source` instead of `push` to create an independent snapshot and preserve `latest.json`. Both commands and Store initialization use the same per-platform R2 write lock. Use these commands for uploads so that expiry cannot race with a writer reusing an existing object.
+
+## Retire expired material
+
+The [weekly R2 inventory](../../.github/workflows/store-asset-retention.yml) uses the existing read-only Store credentials. Its summary counts content-addressed objects that are at least 30 days old and referenced by no snapshot. It leaves the bucket untouched.
+
+Run the same preview locally to see the exact keys. For routine cleanup apply the reviewed JSON plan. To retire an obsolete snapshot, generate a plan with an additional `--retire` argument for each reviewed 64-digit snapshot digest. Confirm the snapshot has no remaining external users and restore it with `pull --snapshot` first if you still need an offline copy. The latest pointer and newest dated snapshot remain protected. A retirement removes the manifest. Its payloads can only become deletion candidates in a later plan, and remain protected as long as any retained manifest refers to them.
+
+```powershell
+./scripts/configure-store.ps1 -Mode load
+$python = './build/toolchain/desktop-tools/Scripts/python.exe'
+$plan = 'build/store-listing/macos-retention.json'
+& $python scripts/store-asset-retention.py plan --platform macos > $plan
+# Inspect the plan, then run explicitly when ready.
+& $python scripts/store-asset-retention.py apply --platform macos --plan $plan
+```
+
+Set `--min-age-days` on the preview to change the default age. Keep the complete JSON and generate a new plan if the inventory has changed or an operation stopped midway. Apply takes the write lock, checks the account, bucket and full inventory again, and verifies each deletion. An unrecognized manifest or a missing object referenced by any manifest stops cleanup. Pause legacy or manual bucket writers before cleanup because they do not participate in the lock. After a crashed writer, confirm it has stopped before releasing its lock with `unlock --platform macos --token TOKEN_FROM_LOCK_ERROR`.
+
+The lock uses conditional writes. R2 makes listings and deletions visible immediately. [R2 conditional writes](https://developers.cloudflare.com/r2/api/s3/conditional-operations/) and [consistency model](https://developers.cloudflare.com/r2/reference/consistency/).
+
 ## Initialize Windows assets remotely from the published listing
 
 For the first upload you can use a mobile browser. This restores published promotional images, captions and managed listing copy. Keep separate backups of native captures, branding and render provenance. Use the incremental sync above for subsequent updates.
