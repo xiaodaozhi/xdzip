@@ -627,9 +627,10 @@ Window {
         component PageSurface: EntryImageSurface {
             id: panel
             required property int pageIndex
+            property bool thumbnailOnly: false
             image: {
                 const revision = root.document.previewRevision;
-                return root.document.pageImage(pageIndex);
+                return thumbnailOnly ? root.document.thumbnailImage(pageIndex) : root.document.pageImage(pageIndex);
             }
             scaleFactor: pixelSize.width && pixelSize.height
                 ? Math.min(width / pixelSize.width, height / pixelSize.height) : 1
@@ -1769,6 +1770,7 @@ Window {
                             border.color: index === 2 ? Theme.accentInk : Theme.border
                             PageSurface {
                                 objectName: "readerThumbnailImage"
+                                thumbnailOnly: true
                                 anchors.fill: parent
                                 anchors.margins: 3
                                 pageIndex: thumb.page

@@ -919,7 +919,10 @@ class BrowserTest : public BrowserRequestTests {
         viewer->setProperty("showStrip", true);
         QTRY_VERIFY(!thumbnailImage(0).isNull() && !thumbnailImage(2).isNull() &&
                     !thumbnailImage(3).isNull());
+        QCOMPARE(thumbnailImage(1).size(), QSize(120, 160));
         const auto firstThumbnail = thumbnailImage(0).cacheKey();
+        const auto currentThumbnail = thumbnailImage(1).cacheKey();
+        const auto nextThumbnailImage = thumbnailImage(2).cacheKey();
         const auto lastThumbnail = thumbnailImage(3).cacheKey();
         auto *nextThumbnail = thumbnail(2);
         QVERIFY(nextThumbnail && nextThumbnail->isVisible());
@@ -930,12 +933,22 @@ class BrowserTest : public BrowserRequestTests {
         QCOMPARE(thumbnailImage(0).cacheKey(), firstThumbnail);
         QCOMPARE(thumbnailImage(3).cacheKey(), lastThumbnail);
         QTRY_VERIFY(!doc->imagePending() && doc->filename() == "10.png");
-        QVERIFY(!thumbnailImage(1).isNull());
+        QCOMPARE(thumbnailImage(1).cacheKey(), currentThumbnail);
+        QCOMPARE(thumbnailImage(2).cacheKey(), nextThumbnailImage);
         QTest::keyClick(viewer, Qt::Key_Left);
         QCOMPARE(doc->imageIndex(), 1);
         QCOMPARE(thumbnailImage(0).cacheKey(), firstThumbnail);
         QCOMPARE(thumbnailImage(3).cacheKey(), lastThumbnail);
         QTRY_VERIFY(!doc->imagePending() && doc->filename() == "2.png");
+        QCOMPARE(thumbnailImage(1).cacheKey(), currentThumbnail);
+        QCOMPARE(thumbnailImage(2).cacheKey(), nextThumbnailImage);
+
+        viewer->setProperty("layoutMode", 2);
+        QTRY_VERIFY(doc->pageImage(2).height() > 160);
+        QCOMPARE(thumbnailImage(2).cacheKey(), nextThumbnailImage);
+        viewer->setProperty("layoutMode", 1);
+        QTRY_VERIFY(doc->pageImage(0).height() > 160);
+        QCOMPARE(thumbnailImage(0).cacheKey(), firstThumbnail);
         doc->goToImage(0);
         viewer->close();
         QTRY_VERIFY(reader->entryDocuments().isEmpty() && !reader->busy());

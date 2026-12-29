@@ -188,6 +188,7 @@ class EntryViewDocument : public QObject {
     Q_INVOKABLE void goToImage(int index);
     Q_INVOKABLE void setReadingLayout(bool thumbnails, bool continuous, bool spread);
     Q_INVOKABLE QImage pageImage(int index) const;
+    Q_INVOKABLE QImage thumbnailImage(int index) const;
     Q_INVOKABLE QString pageName(int index) const;
     qint64 findCount() const;
     qint64 findIndex() const;
@@ -244,7 +245,7 @@ class EntryViewDocument : public QObject {
         bool encrypted;
     };
     struct PagePreview {
-        QImage image;
+        QImage page, thumbnail;
         int attemptedSide = 0;
     };
     QList<ImagePage> m_sequence;
@@ -259,7 +260,7 @@ class EntryViewDocument : public QObject {
     void cancelImage();
     int neighbourPreviewSide(int index) const;
     void trimPreviews();
-    void cachePreview(int index, int side, QImage image);
+    void cachePreview(int index, int side, QImage image, QImage thumbnail = {});
     void clearPreviews();
     void failLoading(const QString &error);
     void finishLoading(bool internal, bool ready);
@@ -298,7 +299,7 @@ class EntryViewDocument : public QObject {
     std::unique_ptr<QTemporaryFile> m_draft;
     std::unique_ptr<QTemporaryFile> m_savedCopy;
     QString m_text, m_message;
-    QImage m_image, m_fitImage;
+    QImage m_image, m_fitImage, m_thumbnail;
     QVector<QPair<qint64, qint64>> m_pages;
     qint64 m_size = 0;
     qsizetype m_page = 0;
