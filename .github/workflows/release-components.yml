@@ -147,16 +147,6 @@ jobs:
               python scripts/check-m3-operation-windows.py --input $env:XDZIP_M3_VISUAL_AUDIT --output "build/review/component-logs/extraction-$density.json"
             }
           }
-      - name: Print layout failure diagnostics
-        if: failure() && runner.os == 'Linux'
-        shell: bash
-        run: |
-          for log in build/desktop/apps/desktop/qml-tests.log build/desktop/apps/desktop/shell-actions*-tests.log; do
-            if [ -f "$log" ]; then
-              echo "--- $log ---"
-              grep -A 4 -B 2 -E 'FAIL!|codec=' "$log" | head -200 || true
-            fi
-          done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
