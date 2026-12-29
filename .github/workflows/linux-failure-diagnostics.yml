@@ -15,7 +15,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh api repos/xiaodaozhi/xdzip/actions/artifacts/18142259162/zip > "$RUNNER_TEMP/evidence.zip"
+          gh api repos/xiaodaozhi/xdzip/actions/artifacts/18158657108/zip > "$RUNNER_TEMP/evidence.zip"
           python3 - <<'PY'
           import zipfile
           import os
@@ -27,6 +27,7 @@ jobs:
                       continue
                   print('\n--- ' + name + ' ---')
                   data = archive.read(item).decode('utf-8', 'replace').splitlines()
-                  for line in data[-120:]:
-                      print(line[:500])
+                  for i, line in enumerate(data):
+                      if "FAIL!" in line:
+                          print(" | ".join(data[i:i+4])[:1000])
           PY
