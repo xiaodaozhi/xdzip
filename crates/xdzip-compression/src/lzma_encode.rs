@@ -945,14 +945,7 @@ mod tests {
         if eos {
             // Mathematical EOS is the all-ones zero-based distance. Its length
             // is not constrained to two by the decoder contract.
-            distance_match(
-                &mut range,
-                &mut models,
-                dictionary.position,
-                u32::MAX as usize + 1,
-                273,
-            )
-            .unwrap();
+            match_bits(&mut range, &mut models, dictionary.position, u32::MAX, 273).unwrap();
         }
         (range.finish().unwrap(), plain)
     }
