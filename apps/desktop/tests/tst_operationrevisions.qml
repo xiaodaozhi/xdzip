@@ -90,7 +90,7 @@ Item {
             if (positioningWindow.waylandFrame) skip("The compositor places Wayland windows");
             const dialog = positioningWindow;
             dialog.present();
-            tryVerify(() => dialog.visible);
+            tryVerify(() => dialog.visible && !dialog.centerPending);
             const centerX = dialog.x + dialog.width / 2;
             const centerY = dialog.y + dialog.height / 2;
             for (const next of [360, 240]) {
@@ -106,7 +106,7 @@ Item {
                 compare(dialog.x, movedX);
                 compare(dialog.y, movedY);
                 dialog.requestCenter();
-                tryVerify(() => Math.abs(dialog.x + dialog.width / 2 - centerX) <= 1
+                tryVerify(() => !dialog.centerPending && Math.abs(dialog.x + dialog.width / 2 - centerX) <= 1
                     && Math.abs(dialog.y + dialog.height / 2 - centerY) <= 1);
             }
         }

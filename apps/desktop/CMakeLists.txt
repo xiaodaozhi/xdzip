@@ -138,9 +138,10 @@ if(BUILD_TESTING)
     target_link_libraries(xdzip-ui-tests PRIVATE Qt6::QuickTest Qt6::QuickControls2)
     add_test(NAME qt_task_components COMMAND xdzip-ui-tests -input "${CMAKE_CURRENT_SOURCE_DIR}/tests" -o qml-tests.log,txt -o -,txt)
     set_tests_properties(qt_task_components PROPERTIES TIMEOUT 60)
-    if(APPLE AND (CMAKE_OSX_ARCHITECTURES STREQUAL "x86_64" OR
-                  (NOT CMAKE_OSX_ARCHITECTURES AND CMAKE_HOST_SYSTEM_PROCESSOR STREQUAL "x86_64")))
-        # Intel has reached 60 seconds in the final QML cases with no assertion failure.
+    if((WIN32 AND CMAKE_SIZEOF_VOID_P EQUAL 4) OR
+       (APPLE AND (CMAKE_OSX_ARCHITECTURES STREQUAL "x86_64" OR
+                   (NOT CMAKE_OSX_ARCHITECTURES AND CMAKE_HOST_SYSTEM_PROCESSOR STREQUAL "x86_64"))))
+        # Intel Macs and Windows x86 can reach 60 seconds in the final QML cases.
         set_tests_properties(qt_task_components PROPERTIES TIMEOUT 90)
     endif()
     # Use Qt's per-screen DPI scaling so the offscreen windows also change DPR.

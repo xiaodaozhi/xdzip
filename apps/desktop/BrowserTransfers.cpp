@@ -648,8 +648,10 @@ void BrowserController::beginExport(int row, QWindow *owner) {
     m_exportSession = m_session;
     m_exportDirectory = m_directory;
     m_exportKey = identity;
-    m_exportCache =
-        QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/exported-files";
+    // Browser regressions can provide a cache inside their private fixture.
+    if (m_exportCache.isEmpty())
+        m_exportCache =
+            QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/exported-files";
     if (!preparePrivateCache(m_exportCache)) {
         m_export->finish({}, "output_io");
         setNativeDragActive(false);

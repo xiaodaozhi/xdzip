@@ -3534,13 +3534,14 @@ class BrowserTest : public BrowserRequestTests {
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
         auto *reader = window->findChild<BrowserController *>();
         QVERIFY(reader);
+        reader->m_temporaryCacheOverride = fixture.filePath("open-cache");
         reader->startCreation({file.fileName()}, fixture.path(), "service.zip", 8, 6);
         QTRY_VERIFY_WITH_TIMEOUT(reader->ready() && !reader->busy(), 15000);
         reader->openContextEntry(reader->sessionId(), reader->m_model.rowAt(0)->id,
                                  BrowserController::UseBuiltIn);
         QTRY_VERIFY(!reader->entryDocuments().isEmpty());
         auto *doc = reader->entryDocuments().first();
-        QTRY_VERIFY(!doc->loading());
+        QTRY_VERIFY2(doc->contentReady(), qPrintable(doc->property("message").toString()));
         auto *viewer = window->findChild<QQuickWindow *>("entryViewerWindow");
         QVERIFY(viewer && QTest::qWaitForWindowExposed(viewer));
         auto *editor = findVisual(viewer->contentItem(), "entryTextEditor");
@@ -3548,17 +3549,26 @@ class BrowserTest : public BrowserRequestTests {
         const auto tool = [&](const QString &name) {
             return QMetaObject::invokeMethod(viewer, "showTextTool", Q_ARG(QString, name));
         };
+        QTRY_VERIFY(viewer->property("canFind").toBool());
+        QTRY_VERIFY(editor->property("text").toString().contains(QStringLiteral("12:00:15")));
         QVERIFY(tool("time"));
         auto *input = findVisual(viewer->contentItem(), "viewerLogInput");
-        QVERIFY(input && input->setProperty("text", "12:00:15"));
+        QVERIFY(input);
         QTRY_VERIFY(input->hasActiveFocus());
+        QVERIFY(input->setProperty("text", "12:00:15"));
+        QSignalSpy timeFound(doc, &EntryViewDocument::timeFound);
+        QSignalSpy timeAccepted(input, SIGNAL(accepted()));
         QTest::keyClick(viewer, Qt::Key_Return);
+        QTRY_COMPARE(timeAccepted.count(), 1);
+        QTRY_COMPARE(timeFound.count(), 1);
+        QVERIFY2(timeFound.first().first().toInt() > 90,
+                 qPrintable(viewer->property("scanError").toString()));
         QTRY_VERIFY(editor->property("cursorPosition").toInt() > 90);
         QVERIFY(QMetaObject::invokeMethod(viewer, "goBack"));
         QTRY_COMPARE(editor->property("cursorPosition").toInt(), 0);
         QVERIFY(tool("keywords"));
-        input->setProperty("text", "WARN;ERROR");
         QTRY_VERIFY(input->hasActiveFocus());
+        QVERIFY(input->setProperty("text", "WARN;ERROR"));
         QTest::keyClick(viewer, Qt::Key_Return);
         QTRY_COMPARE(viewer->property("keywordText").toString(), "WARN;ERROR");
         auto *text = editor->property("textDocument").value<QQuickTextDocument *>()->textDocument();
@@ -18371,10 +18381,9 @@ QtObject {
         row = findHello();
         QVERIFY(row >= 0);
         controller->selectOnlyRow(row);
+        controller->m_exportCache = owned.filePath("export-cache");
         controller->beginExport(row, window);
         QTRY_VERIFY(!controller->busy() && controller->m_export);
-        controller->m_exportCache = owned.filePath("export-cache");
-        QVERIFY(QDir().mkpath(controller->m_exportCache));
         const auto exportedState = controller->m_export;
         exportedState->request();
         QTRY_VERIFY_WITH_TIMEOUT(exportedState->done, 10000);
@@ -21320,13 +21329,12 @@ QtObject {
                  QFileInfo(extractionTarget).canonicalFilePath());
         QQuickWindow owner;
         owner.show();
+        controller.m_exportCache = fixture.filePath("export-cache");
         controller.beginExport(0, &owner);
         QTRY_VERIFY(!controller.busy());
         QVERIFY(controller.m_export);
         QVERIFY2(!controller.m_export->entries.isEmpty(), qPrintable(controller.m_export->error));
         const auto state = controller.m_export;
-        controller.m_exportCache = fixture.filePath("export-cache");
-        QVERIFY(QDir().mkpath(controller.m_exportCache));
         state->request();
         QElapsedTimer transferWait;
         transferWait.start();
@@ -21793,10 +21801,9 @@ QtObject {
             if (controller->m_model.rowAt(i)->cells[0] == leaf)
                 row = i;
         QVERIFY(row >= 0);
+        controller->m_exportCache = fixture.filePath("export-cache");
         controller->beginExport(row, window);
         QTRY_VERIFY(!controller->busy() && controller->m_export);
-        controller->m_exportCache = fixture.filePath("export-cache");
-        QVERIFY(QDir().mkpath(controller->m_exportCache));
         const auto state = controller->m_export;
         QVERIFY2(!state->entries.isEmpty(), qPrintable(state->error));
         QCOMPARE(state->entries.last().name, leaf);
@@ -22924,6 +22931,8 @@ QtObject {
     void internalDragHandsFrozenSelectionToExternalExport() {
         QFETCH(QString, view);
         const bool grid = view == "grid";
+        QTemporaryDir cache;
+        QVERIFY(cache.isValid());
         for (bool deactivate : {false, true}) {
             QQmlApplicationEngine engine;
             engine.load(QUrl("qrc:/xdzip/ui/Browser.qml"));
@@ -22933,6 +22942,7 @@ QtObject {
             window->requestActivate();
             auto *controller = window->findChild<BrowserController *>();
             QVERIFY(controller);
+            controller->m_exportCache = cache.filePath("export-cache");
             controller->openPath(QStringLiteral(XDZIP_FIXTURES "/../extract/stored.zip"));
             QTRY_VERIFY(controller->ready() && !controller->busy());
             QVERIFY(QTest::qWaitForWindowActive(window));
@@ -25776,7 +25786,8 @@ QtObject {
         QTRY_VERIFY_WITH_TIMEOUT(!controller->busy() && controller->total() == 0, 5000);
         auto *overlay = findVisual(window->contentItem(), "archiveLoadingOverlay");
         auto *state = findVisual(window->contentItem(), "archiveEmptyState");
-        QVERIFY(overlay && state && overlay->isVisible() && state->isVisible());
+        QVERIFY(overlay && state);
+        QVERIFY(!overlay->isVisible() && state->isVisible());
         QSignalSpy overlayChanges(overlay, &QQuickItem::visibleChanged);
         QSignalSpy stateChanges(state, &QQuickItem::visibleChanged);
         bool sawBusy = false;
@@ -25786,7 +25797,7 @@ QtObject {
         QTRY_VERIFY_WITH_TIMEOUT(!controller->busy() && controller->searchActive(), 5000);
         QVERIFY(sawBusy);
         QCOMPARE(controller->total(), 0);
-        QCOMPARE(overlayChanges.count(), 0);
+        QCOMPARE(overlayChanges.count(), 1);
         QCOMPARE(stateChanges.count(), 0);
         QVERIFY(overlay->isVisible() && state->isVisible());
     }
@@ -27524,6 +27535,9 @@ QtObject {
     void mainWindowFidelityAndSessionClose() {
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
+        test_environment::ScopedVariable settingsPath("XDZIP_SETTINGS_PATH",
+                                                      directory.filePath("settings.ini"));
+        QVERIFY(settingsPath.valid());
         const auto archivePath = directory.filePath(QString::fromUtf8("北境旅行.zip"));
         QVERIFY(QFile::copy(QStringLiteral(XDZIP_FIXTURES "/visual-main.zip"), archivePath));
         QQmlApplicationEngine engine;

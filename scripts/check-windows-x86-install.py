@@ -22,7 +22,7 @@ def registered(key):
         return None
 
 
-def check(package, runtime):
+def check(package, runtime, log):
     if os.environ.get('GITHUB_ACTIONS') != 'true' or os.environ.get('RUNNER_ENVIRONMENT') != 'github-hosted':
         raise ValueError('Real installer checks require a disposable GitHub-hosted runner')
     if registered(INSTALL) is not None:
@@ -35,7 +35,7 @@ def check(package, runtime):
         expected = runtime/'xdzip.exe'
         app = root/'xdzip.exe'
         try:
-            subprocess.run([package, *flags, '/DIR='+str(root)], check=True, timeout=180)
+            subprocess.run([package, *flags, '/DIR='+str(root), '/LOG='+str(log)], check=True, timeout=180)
             if (Path(registered(INSTALL) or '.') != root or pe_architecture(app) != 'x86'
                     or digest(app) != digest(expected)):
                 raise ValueError('Installed x86 payload or registration differs')
@@ -55,5 +55,6 @@ if __name__ == '__main__':
     for name in ('package', 'runtime', 'output'):
         parser.add_argument('--'+name, type=Path, required=True)
     args = parser.parse_args()
-    args.output.write_text(json.dumps(check(args.package.resolve(), args.runtime.resolve()), indent=2)+'\n',
-                           encoding='utf-8')
+    output = args.output.resolve()
+    record = check(args.package.resolve(), args.runtime.resolve(), output.with_suffix('.log'))
+    output.write_text(json.dumps(record, indent=2)+'\n', encoding='utf-8')

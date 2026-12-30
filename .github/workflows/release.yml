@@ -1230,6 +1230,15 @@ jobs:
             build/qx/*.log
             build/review/*.json
             build/review/x86-update/result.json
+            build/review/x86-update/*-setup-*.log
+            build/review/x86-update/*-receipt.json
+            build/review/x86-native-sessions.log
+            build/review/x86-install.log
+            build/desktop/Testing/Temporary/LastTest.log
+            build/review/windows-runtime-test-*/browser-tests.log
+            build/review/windows-runtime-test-*/native-window-tests.log
+            build/desktop/apps/desktop/qml-tests.log
+            build/desktop/apps/desktop/browser-tests-shard-*.log
             build/toolchain/qt-network-security/windows-x86/*.log
             build/toolchain/qt-network-security/windows-x86/verification/*.json
             build/qx-decode/decode.json
