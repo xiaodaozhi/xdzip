@@ -70,6 +70,8 @@ GridLayout {
         model: root.options
         optionFonts: root.optionFonts
         currentIndex: root.selectedIndex
+        // A replacement model can reset ComboBox to its first option.
+        onModelChanged: currentIndex = root.selectedIndex
         onActivated: index => {
             root.selectionRequested(index);
             currentIndex = root.selectedIndex;

@@ -234,7 +234,7 @@
       "design": "design/hifi/screens/preflight-light.png"
     },
     "SettingsWindow": {
-      "shell_menu_policy": "通用页在系统菜单开关下管理菜单项，复用选择行、操作按钮和滚动区。",
+      "shell_menu_policy": "通用页在系统菜单开关下管理菜单项，复用选择行、操作按钮和滚动区。移动或隐藏、显示菜单项后，选择框与下拉列表继续选中同一命令。",
       "recent_restore_policy": "隐私页使用共享 SettingsToggle，默认不记忆目录，最近记录关闭时不可用。沿用已有窗口和滚动区尺寸。",
       "field_alignment_policy": "下拉框保留设置页密度和语言选项高度上限所需的行高，单行标签与选中值按字形对齐。",
       "archive_open_mode_policy": "通用设置依次列出打开压缩文件、打开文本文件、打开图片文件和打开 PDF 文件。PDF 复用同一选择行，独立保存内置查看器或系统关联程序。嵌套压缩包沿用文本和图片的共享选择行，选项与右键打开方式一致。",

@@ -108,6 +108,48 @@ Item {
             }
             settings.close();
         }
+        function test_shell_menu_selection_survives_changes() {
+            const settings = createTemporaryObject(settingsComponent, surface);
+            verify(settings !== null);
+            verify(AppSettings.setShellItems([]));
+            settings.configureTab(1);
+            tryVerify(() => findChild(settings.contentItem, "settingsShellMenu") !== null);
+            const menu = findChild(settings.contentItem, "settingsShellMenu");
+            // QuickTest runs without the platform shell integration service.
+            menu.visible = true;
+            const selector = findChild(menu, "settingsShellAction");
+            const up = findChild(menu, "settingsShellUp");
+            const down = findChild(menu, "settingsShellDown");
+            const toggle = findChild(menu, "settingsShellToggle");
+            const reset = findChild(menu, "settingsShellReset");
+            verify(selector && up && down && toggle && reset);
+
+            const action = "7z";
+            selector.activateOption(AppSettings.shellItems.findIndex(row => row.action === action));
+            const steps = [
+                {button: up, index: 0, shown: true},
+                {button: down, index: 1, shown: true},
+                {button: toggle, index: AppSettings.shellItems.length - 1, shown: false},
+                {button: toggle, index: AppSettings.shellItems.length - 1, shown: true}
+            ];
+            for (const step of steps) {
+                verify(step.button.enabled);
+                step.button.click();
+                const row = AppSettings.shellItems[step.index];
+                compare(row.action, action);
+                compare(row.shown, step.shown);
+                tryCompare(selector, "currentIndex", step.index);
+                compare(selector.displayText, (row.shown ? (step.index + 1) + ". " : "") + row.title);
+                selector.popup.open();
+                const checked = selector.popup.contentItem.itemAtIndex(step.index);
+                verify(checked && checked.checked);
+                selector.popup.close();
+            }
+            reset.click();
+            compare(AppSettings.shellMenu, "");
+            tryCompare(selector, "currentIndex", 0);
+            settings.close();
+        }
         function test_select_first_viewport_contains_selected_row() {
             select.model = Array.from({length: 48}, (_, index) => "Option " + index);
             select.currentIndex = 42;
