@@ -11,6 +11,8 @@ Double-click a file, press Enter, or choose **Open** from its menu. Supported te
 
 In the built-in text editor, press Ctrl+G to jump to a line. The footer shows the line, column, encoding and line ending. Use **More** for word wrap, syntax highlighting and JSON formatting. Select `.*` in Find for regular expressions. In replacements, `$1` inserts the first group and `$$` inserts a dollar sign.
 
+In More, choose Go to timestamp and enter `12:34:56` or `2026-03-21 12:34:56` for the first match. You can return to the previous position. Highlight up to eight keywords of 64 characters each, separated by semicolons. Apply an empty field to clear. Hex view finds bytes such as `50 4B` across pages and accepts zero-based offsets such as `16` or `0x10`. Select one to eight bytes to see unsigned little-endian (LE) and big-endian (BE) values. Copy preserves byte order.
+
 If text looks wrong, choose **Reopen with encoding** before editing. **Save with encoding** changes the draft’s output encoding. **Review changes** compares the draft with saved text. **Hex view** shows the saved bytes. If conversion would lose data, choose UTF-8. For unsupported files, open the hex view from the context menu.
 
 Click a line number to highlight the entire logical line, including any wrapped text. Click it again to remove the highlight. You can mark multiple lines, including in read-only files. Line highlights can appear alongside search matches and are cleared when the editor window closes.
@@ -57,6 +59,8 @@ Keep the original tab open. After an associated application edits a temporary co
 ## Read images and CBZ comics
 
 Open an image in the built-in viewer. It follows natural filename order (2 before 10) within the folder, or across the entire CBZ. Use the Left and Right keys or the wheel to turn pages, Ctrl+wheel to zoom in single-page mode, Home/End to jump and Space to toggle a four-second slideshow. F11 toggles full screen and Esc exits. Show thumbnails in the footer. Under **More / Reading mode**, choose one page, continuous scrolling, two pages or right-to-left reading.
+
+In More, flip the image horizontally, inspect JPEG EXIF or compare images. The left image stays pinned as you browse on the right. Zoom is linked and export keeps the original. Enable CBZ progress in the reading mode menu. Opening the first page restores the page, zoom, layout and direction. Disabling recent history stops recording. Clearing history clears comic progress too.
 
 ## View the archive comment
 

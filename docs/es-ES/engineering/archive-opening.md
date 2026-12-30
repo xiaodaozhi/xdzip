@@ -24,6 +24,8 @@ El visor de solo lectura respeta la orientación EXIF y carga páginas cercanas 
 
 El editor admite UTF-8 y UTF-16 con o sin BOM, GB18030, Big5, Shift_JIS y Windows-1252. Bloquea la escritura con pérdida. Por encima de 16 MiB, el texto es de solo lectura. La búsqueda literal cruza páginas y las expresiones regulares se limitan a cada página de 512 KiB. JSON solo cambia los espacios y saltos de línea, con hasta 1 MiB de entrada UTF-8. La vista de cambios muestra hasta 256 líneas por versión y 512 caracteres por línea. La vista hexadecimal lee 4 KiB por página.
 
+La búsqueda temporal guarda intervalos por página en segundos. La de bytes admite 4096 bytes. Ambas se pueden cancelar. EXIF muestra orientación, fabricante, modelo y fecha. El registro opcional guarda solo huellas del origen y página, posición y preferencias de 100 cómics. Si cambia el origen o la página, se mantiene la página solicitada.
+
 ## ZIP dividido
 
 La capa de lectura admite flujos continuos numerados como `name.zip.001`, `.002` y volúmenes PKZIP como `name.z01`, `.z02` y el último `name.zip`. Puede abrirse desde cualquier volumen. Deben estar en la misma carpeta, con nombres consecutivos y un máximo de 1 024 volúmenes; se rechazan los volúmenes ausentes, enlaces y archivos especiales. Las extensiones solo se usan para descubrir conjuntos adyacentes. El contenedor real se identifica por sus bytes de origen y su motor lo examina por completo.

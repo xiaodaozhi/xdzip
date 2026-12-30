@@ -11,6 +11,8 @@ Double-cliquez sur un fichier, appuyez sur Entrée ou choisissez **Ouvrir** dans
 
 Dans l’éditeur intégré, Ctrl+G atteint une ligne. La barre inférieure indique ligne, colonne, encodage et fin de ligne. **Plus** permet de régler le retour à la ligne, la coloration syntaxique et de formater le JSON. Activez `.*` pour les expressions régulières. En remplacement, `$1` reprend le premier groupe et `$$` insère un dollar.
 
+Dans le menu Plus, recherchez `12:34:56` ou `2026-03-21 12:34:56` pour atteindre la première occurrence puis revenir à la position précédente. Séparez jusqu’à huit mots de 64 caractères par des points-virgules. Appliquez un champ vide pour effacer. La vue hexadécimale recherche `50 4B` entre les pages et accepte les positions à partir de zéro comme `16` ou `0x10`. Sélectionnez un à huit octets pour les entiers non signés LE et BE. La copie conserve l’ordre.
+
 Si le texte est illisible, rouvrez-le avec un autre encodage avant de le modifier. Choisissez l’encodage de sortie et vérifiez les modifications. La vue hexadécimale affiche les octets enregistrés. En cas de perte, choisissez UTF-8. Le menu contextuel donne aussi accès aux octets des fichiers non pris en charge.
 
 Cliquez sur un numéro de ligne pour surligner la ligne logique entière, y compris les parties renvoyées à la ligne. Cliquez à nouveau pour retirer le surlignage. Plusieurs lignes peuvent être marquées, y compris dans les fichiers en lecture seule. Les lignes surlignées restent visibles avec les résultats de recherche et le marquage est effacé à la fermeture de la fenêtre de l’éditeur.
@@ -57,6 +59,8 @@ Gardez l’onglet initial ouvert. Si l’application associée modifie la copie 
 ## Parcourir des images et lire des CBZ
 
 Ouvrez une image dans la visionneuse intégrée. L’ordre naturel (2 avant 10) couvre le dossier ou tout le CBZ. Tournez les pages avec les touches gauche et droite ou la molette, zoomez avec Ctrl et la molette en page simple. Début/Fin permettent de sauter aux extrémités. Espace lance ou arrête le diaporama de 4 secondes par page. F11 active le plein écran et Échap le ferme. Affichez les miniatures en bas. Dans **Plus / Mode de lecture**, choisissez une page, le défilement continu, deux pages ou la lecture de droite à gauche.
+
+Le menu Plus permet le miroir horizontal, la lecture EXIF JPEG et la comparaison. L’image de gauche reste fixe pendant la navigation à droite. Le zoom est lié et l’export conserve l’original. Activez la progression CBZ en mode lecture. Ouvrir la première page restaure la page, le zoom, la disposition et le sens. Désactiver l’historique suspend l’enregistrement. Le vider efface aussi la progression.
 
 ## Afficher le commentaire de l’archive
 

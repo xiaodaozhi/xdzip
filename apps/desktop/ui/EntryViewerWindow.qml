@@ -36,9 +36,59 @@ Window {
     readonly property bool defaultSyntax: /\.(json|js|jsx|ts|tsx|cpp|c|h|hpp|py|java|rs|qml|yaml|yml|toml|css)$/i.test(document.filename)
     property bool syntax: defaultSyntax
     property int bytePage: 0
+    property var byteInfo: ({})
+    property bool settingBytes: false
+    property bool byteMatch: false
+    property string scanError: ""
+    property string keywordText: ""
+    property var previousPosition: null
+    property var pendingPosition: null
+    readonly property bool logInput: textTool === "time" || textTool === "keywords"
+    function capturePosition() {
+        return {page: document.textPage, at: editor.cursorPosition, y: editorScrollY};
+    }
+    function goBack() {
+        const pos = previousPosition;
+        if (!pos) return;
+        showTextTool("");
+        document.restorePage(pos.page);
+        editor.cursorPosition = Math.min(pos.at, editor.length);
+        Qt.callLater(() => { textViewport.contentY = pos.y; });
+        previousPosition = null;
+    }
+    function applyLog(value: string) {
+        if (textTool === "keywords") {
+            keywordText = value;
+            document.setKeywords(value);
+            gutter.scheduleLayout();
+            return;
+        }
+        pendingPosition = capturePosition();
+        document.seekTime(editor.textDocument, value);
+    }
+    function selectBytes(info: var) {
+        if (info.offset === undefined) {
+            scanError = qsTrId("viewer.invalid");
+            return;
+        }
+        settingBytes = true;
+        bytePage = info.page;
+        hexField.text = document.hexPage(bytePage);
+        hexField.select(info.start, info.end);
+        byteInfo = info;
+        byteMatch = true;
+        settingBytes = false;
+        scanError = "";
+    }
+    function readSelection() {
+        if (settingBytes || !hexField || textTool !== "hex") return;
+        byteMatch = false;
+        byteInfo = document.hexSelection(bytePage, hexField.selectionStart, hexField.selectionEnd);
+    }
     readonly property bool inspecting: textTool === "hex" || textTool === "diff"
     readonly property bool selectingCodec: textTool === "read" || textTool === "write"
     readonly property string editorAlert: {
+        if (scanError.length) return scanError;
         if (textTool === "line" && invalidLine)
             return qsTrId("editor.invalidLine");
         if (findVisible && findBar && findBar.query.length > 0 && findBar.failed && !findBar.pending)
@@ -67,6 +117,9 @@ Window {
     property EntryEncodingBar encodingBar: null
     property TextArea hexField: null
     function showTextTool(tool: string) {
+        document.cancelScan();
+        scanError = "";
+        byteInfo = {};
         if (tool.length) toolLoader.active = true;
         if (tool === "hex") hexLoader.active = true;
         if (findVisible) closeFind();
@@ -96,15 +149,20 @@ Window {
         }
     }
     function seekLine() {
+        const before = capturePosition();
         const pos = document.jumpToLine(editor.textDocument, Number(jumpField.text));
         invalidLine = pos < 0;
         if (pos >= 0) {
+            previousPosition = before;
             showTextTool("");
             editor.cursorPosition = pos;
             Qt.callLater(root.revealCursor);
         }
     }
     function turnBytes(delta: int) {
+        document.cancelScan();
+        scanError = "";
+        byteInfo = {};
         bytePage += delta;
         hexField.text = document.hexPage(bytePage);
         hexField.cursorPosition = 0;
@@ -127,6 +185,45 @@ Window {
     readonly property color findCurrentColor: Theme.dark ? "#344E80" : "#BFD3FF"
     readonly property Flickable editorFlickable: textViewport
     readonly property real editorScrollY: editorFlickable ? editorFlickable.contentY : 0
+    property bool flipped: false
+    property bool showExif: false
+    property string pinnedName: ""
+    readonly property bool comparing: pinnedName.length > 0
+    readonly property real paneWidth: comparing ? (stage.width - Theme.mainToolbarContentGap) / 2 : stage.width
+    property bool restoring: false
+    function compareImages() {
+        if (comparing) {
+            pinnedName = "";
+            document.pinReference(false);
+            imageOffset = Qt.point(0, 0);
+            return;
+        }
+        if (!document.pinReference(true)) return;
+        layoutMode = 0;
+        pinnedName = document.pageName(document.imageIndex);
+        const next = document.imageIndex + 1;
+        document.goToImage(next < document.imageCount ? next : next - 2);
+    }
+    function queueProgress() {
+        if (!restoring && !comparing && document.comic && document.rememberComic && !document.loading)
+            saveProgress.restart();
+    }
+    function storeProgress() {
+        saveProgress.stop();
+        document.saveComic(layoutMode, rightToLeft, fit, selectedZoom);
+    }
+    Timer {
+        id: saveProgress
+        interval: 300
+        onTriggered: root.storeProgress()
+    }
+    onLayoutModeChanged: {
+        if (layoutMode && comparing) compareImages();
+        queueProgress();
+    }
+    onRightToLeftChanged: queueProgress()
+    onFitChanged: queueProgress()
+    onSelectedZoomChanged: queueProgress()
     property bool fit: true
     property real selectedZoom: 1
     property int turns: 0
@@ -224,7 +321,9 @@ Window {
     readonly property size orientedImage: turns % 2 ? Qt.size(document.imageSize.height, document.imageSize.width) : document.imageSize
     readonly property real logicalScale: !fit ? selectedZoom / pixelRatio
         : orientedImage.width > 0 && orientedImage.height > 0
-          ? Math.min(1 / pixelRatio, stage.width / orientedImage.width, stage.height / orientedImage.height)
+          ? Math.min(1 / pixelRatio, paneWidth / orientedImage.width, stage.height / orientedImage.height,
+              comparing ? paneWidth / document.referenceSize.width : Infinity,
+              comparing ? stage.height / document.referenceSize.height : Infinity)
           : 1
     readonly property int zoomPercent: Math.round(logicalScale * pixelRatio * 100)
     width: root.clientWidth + (linuxFrame.wayland ? 0 : 2 * root.shadowMargin)
@@ -263,6 +362,7 @@ Window {
             finishClose();
     }
     function finishClose() {
+        if (saveProgress.running) storeProgress();
         if (visible && visibility !== Window.Minimized && reusablePlaceholder &&
             park(reusablePlaceholder))
             return;
@@ -309,11 +409,19 @@ Window {
         hexLoader.active = false;
         toolLoader.active = Qt.binding(() => root.document.hexOnly);
         textTool = Qt.binding(() => root.document.hexOnly ? "hex" : "");
+        previousPosition = null;
+        pendingPosition = null;
+        keywordText = "";
+        byteInfo = {};
+        scanError = "";
         syntax = Qt.binding(() => root.defaultSyntax);
         standby = true;
         nativePrepared = true;
         document = placeholder;
         if (old.imageView) {
+            flipped = false;
+            pinnedName = "";
+            showExif = false;
             slideshow = false;
             showStrip = false;
             rightToLeft = false;
@@ -516,6 +624,19 @@ Window {
             if (root.document.hexOnly && root.document.fileAvailable && root.hexField && !root.hexField.text.length)
                 root.showTextTool("hex");
         }
+        function onTimeFound(position: int) {
+            if (position < 0) {
+                root.scanError = qsTrId("viewer.invalid");
+                return;
+            }
+            root.previousPosition = root.pendingPosition;
+            root.showTextTool("");
+            editor.cursorPosition = position;
+            Qt.callLater(root.revealCursor);
+        }
+        function onBytesFound(offset: real, length: int) {
+            root.selectBytes(root.document.inspectBytes(String(offset), length));
+        }
         function onFindChanged() { editor.scheduleWidth(); }
         function onTextReflowed() { editor.restoreAfterReflow(); }
         function onInitialTextAvailable(lineCount) {
@@ -525,11 +646,26 @@ Window {
             else
                 Qt.callLater(root.prepareText);
         }
+        function onReady(internal: bool) {
+            if (!internal || !root.document.comic) return;
+            const saved = root.document.resumeComic();
+            if (saved.page === undefined) return;
+            root.restoring = true;
+            root.rightToLeft = saved.rtl;
+            root.layoutMode = saved.layout;
+            root.fit = saved.fit;
+            root.selectedZoom = saved.zoom;
+            if (saved.page > 0) root.document.goToImage(saved.page);
+            root.restoring = false;
+        }
         function onPageChanged() {
             if (root.document.imageView) {
                 root.turns = 0;
-                root.fit = true;
+                root.flipped = false;
+                if (!root.comparing && !root.document.rememberComic)
+                    root.fit = true;
                 root.imageOffset = Qt.point(0, 0);
+                root.queueProgress();
                 return;
             }
             if (!root.document.loading)
@@ -944,6 +1080,25 @@ Window {
                             onTriggered: root.showTextTool("line")
                         }
                         CommandMenuItem {
+                            objectName: "viewerTime"
+                            commandVisible: !root.document.hexOnly
+                            enabled: root.canFind
+                            text: qsTrId("viewer.time")
+                            onTriggered: root.showTextTool("time")
+                        }
+                        CommandMenuItem {
+                            objectName: "viewerKeywords"
+                            commandVisible: !root.document.hexOnly
+                            enabled: root.canFind
+                            text: qsTrId("viewer.keywords")
+                            onTriggered: root.showTextTool("keywords")
+                        }
+                        CommandMenuItem {
+                            commandVisible: !root.document.hexOnly && !!root.previousPosition
+                            text: qsTrId("viewer.back")
+                            onTriggered: root.goBack()
+                        }
+                        CommandMenuItem {
                             objectName: "editorReadAs"
                             commandVisible: !root.document.hexOnly
                             enabled: root.document.fileAvailable && !root.document.busy && !root.document.dirty
@@ -1031,6 +1186,28 @@ Window {
                             onTriggered: { root.layoutMode = 0; root.fit = false; root.selectedZoom = 1; root.imageOffset = Qt.point(0, 0); }
                         }
                         CommandMenuItem {
+                            objectName: "viewerMirror"
+                            enabled: root.document.contentReady
+                            text: qsTrId("viewer.mirror")
+                            checkable: true; checked: root.flipped && !root.reading
+                            onTriggered: { root.layoutMode = 0; root.flipped = checked; }
+                        }
+                        CommandMenuItem {
+                            objectName: "viewerExif"
+                            text: qsTrId("viewer.exif")
+                            checkable: true; checked: root.showExif
+                            onTriggered: root.showExif = checked
+                        }
+                        CommandMenuItem {
+                            objectName: "viewerCompare"
+                            commandVisible: root.sequence || root.comparing
+                            enabled: root.comparing || (root.document.canNavigateImages && !root.document.imagePending)
+                            text: qsTrId("viewer.compare")
+                            checkable: true; checked: root.comparing
+                            onTriggered: root.compareImages()
+                        }
+                        CommandMenuSeparator {}
+                        CommandMenuItem {
                             objectName: "readerFullScreenMenu"
                             text: qsTrId("reader.fullScreen")
                             shortcutLabel: "F11"
@@ -1072,6 +1249,26 @@ Window {
                                 text: qsTrId("reader.rightToLeft")
                                 checkable: true; checked: root.rightToLeft
                                 onTriggered: root.rightToLeft = checked
+                            }
+                            CommandMenuItem {
+                                objectName: "viewerRemember"
+                                commandVisible: root.document.comic
+                                text: qsTrId("viewer.remember")
+                                checkable: true; checked: root.document.rememberComic
+                                onTriggered: {
+                                    saveProgress.stop();
+                                    if (root.document.comicPreference(checked, false) && root.document.rememberComic)
+                                        root.storeProgress();
+                                }
+                            }
+                            CommandMenuItem {
+                                objectName: "viewerClear"
+                                commandVisible: root.document.comic
+                                text: qsTrId("viewer.clear")
+                                onTriggered: {
+                                    saveProgress.stop();
+                                    root.document.comicPreference(false, true);
+                                }
                             }
                         }
                         CommandMenuSeparator {}
@@ -1133,6 +1330,61 @@ Window {
                 font.pixelSize: Theme.mainStatusSize
                 Accessible.role: Accessible.AlertMessage
             }
+            RowLayout {
+                visible: root.document.imageView && root.showExif && !root.immersive
+                Layout.fillWidth: true
+                Layout.leftMargin: Theme.mainStatusbarHorizontalInset
+                Layout.rightMargin: Theme.mainStatusbarHorizontalInset
+                spacing: Theme.mainToolbarContentGap
+                Text {
+                    text: "EXIF"
+                    font.pixelSize: Theme.mainStatusSize
+                    color: Theme.textSecondary
+                }
+                Text {
+                    Layout.fillWidth: true
+                    text: root.document.exif || qsTrId("viewer.noExif")
+                    textFormat: Text.PlainText
+                    wrapMode: Text.WrapAnywhere
+                    color: Theme.text
+                    font.pixelSize: Theme.mainStatusSize
+                }
+                ViewerButton {
+                    asset: "close"; text: qsTrId("ui.3fd47edce45b")
+                    onClicked: root.showExif = false
+                }
+            }
+            Rectangle {
+                visible: root.comparing
+                Layout.fillWidth: true
+                implicitHeight: Theme.mainTabControlSize
+                color: Theme.dark ? Theme.canvas : Theme.sidebar
+                Repeater {
+                    model: root.comparing ? 2 : 0
+                    Item {
+                        required property int index
+                        width: root.paneWidth
+                        height: parent.height
+                        x: index === 0 ? 0 : parent.width - width
+                        OperationPathText {
+                            anchors.centerIn: parent
+                            width: parent.width - Theme.mainTabControlSize * 2
+                            text: parent.index === 0 ? root.pinnedName : root.document.pageName(root.document.imageIndex)
+                            horizontalAlignment: Text.AlignHCenter
+                            textFormat: Text.PlainText
+                            elide: Text.ElideMiddle
+                            font.pixelSize: Theme.mainStatusSize
+                            color: Theme.text
+                        }
+                        ViewerButton {
+                            visible: parent.index === 1
+                            anchors.right: parent.right
+                            asset: "close"; text: qsTrId("ui.3fd47edce45b")
+                            onClicked: root.compareImages()
+                        }
+                    }
+                }
+            }
             Loader {
                 id: toolLoader
                 active: root.document.hexOnly
@@ -1164,7 +1416,7 @@ Window {
                     }
                     Text {
                         id: toolLabel
-                        visible: !root.selectingCodec && (root.textTool !== "diff" || !encodingChange.visible || !root.compact)
+                        visible: !root.logInput && !root.selectingCodec && (root.textTool !== "diff" || !encodingChange.visible || !root.compact)
                         font.weight: root.textTool === "diff" ? Font.DemiBold : Font.Normal
                         Layout.fillWidth: true
                         Layout.minimumWidth: 0
@@ -1211,6 +1463,30 @@ Window {
                             Accessible.name: qsTrId("editor.saveCodec") + " " + text
                         }
                         Item { visible: root.compact; Layout.fillWidth: true }
+                    }
+                    OperationField {
+                        id: logInputField
+                        objectName: "viewerLogInput"
+                        visible: root.logInput
+                        Layout.fillWidth: true
+                        maximumLength: 512
+                        alignCapHeight: true
+                        placeholderText: root.textTool === "keywords" ? qsTrId("viewer.wordsHint") : "HH:mm:ss, YYYY-MM-DD HH:mm:ss"
+                        Accessible.name: root.textTool === "keywords" ? qsTrId("viewer.keywords") : qsTrId("viewer.time")
+                        property string tool: root.textTool
+                        function prepare() {
+                            if (tool !== "keywords" && tool !== "time") return;
+                            text = root.textTool === "keywords" ? root.keywordText : "";
+                            Qt.callLater(() => logInputField.forceActiveFocus());
+                        }
+                        onToolChanged: prepare()
+                        onTextEdited: { root.document.cancelScan(); root.scanError = ""; }
+                        onAccepted: root.applyLog(text)
+                    }
+                    OperationButton {
+                        visible: root.logInput
+                        text: root.document.scanning ? qsTrId("common.cancel") : qsTrId("editor.apply")
+                        onClicked: root.document.scanning ? root.document.cancelScan() : root.applyLog(logInputField.text)
                     }
                     OperationField {
                         id: lineInput
@@ -1336,6 +1612,104 @@ Window {
                 }
             }
             Loader {
+                active: root.textTool === "hex" && root.document.fileAvailable
+                visible: active
+                Layout.fillWidth: true
+                Layout.leftMargin: Theme.mainStatusbarHorizontalInset
+                Layout.rightMargin: Theme.mainStatusbarHorizontalInset
+                Layout.topMargin: Theme.mainToolbarContentGap
+                Layout.bottomMargin: Theme.mainToolbarContentGap
+                sourceComponent: ColumnLayout {
+                    spacing: Theme.mainToolbarContentGap
+                    RowLayout {
+                        spacing: Theme.mainToolbarContentGap
+                        OperationSelect {
+                            id: byteMode
+                            function activateMode(index: int) {
+                                currentIndex = index;
+                                byteQuery.forceActiveFocus();
+                                byteQuery.selectAll();
+                            }
+                            Shortcut {
+                                sequence: StandardKey.Find
+                                enabled: byteMode.visible
+                                onActivated: byteMode.activateMode(0)
+                            }
+                            Shortcut {
+                                sequence: "Ctrl+G"
+                                enabled: byteMode.visible
+                                onActivated: byteMode.activateMode(1)
+                            }
+                            objectName: "viewerByteMode"
+                            Layout.preferredWidth: Math.min(Math.ceil(widestOption) + leftPadding + rightPadding + Theme.mainToolbarContentGap,
+                                                            (root.width - 2 * (root.frameInset + Theme.mainStatusbarHorizontalInset)) * 0.45)
+                            model: [qsTrId("viewer.bytes"), qsTrId("viewer.offset")]
+                            Accessible.name: currentText
+                            onCurrentIndexChanged: {
+                                if (!byteQuery) return;
+                                root.document.cancelScan();
+                                byteQuery.clear();
+                                root.scanError = "";
+                                byteQuery.forceActiveFocus();
+                            }
+                        }
+                        OperationField {
+                            id: byteQuery
+                            objectName: "viewerByteQuery"
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            maximumLength: 12288
+                            placeholderText: byteMode.currentIndex ? "4096, 0x1000" : "50 4B 03 04"
+                            Accessible.name: byteMode.currentText
+                            property real from: 0
+                            function submit() {
+                                if (root.document.scanning) {
+                                    root.document.cancelScan();
+                                } else if (byteMode.currentIndex) {
+                                    root.selectBytes(root.document.inspectBytes(text, 1));
+                                } else {
+                                    root.scanError = "";
+                                    root.document.findBytes(text, from);
+                                }
+                            }
+                            onTextChanged: { from = 0; root.scanError = ""; root.document.cancelScan(); }
+                            onAccepted: submit()
+                            Connections {
+                                target: root.document
+                                function onBytesFound(offset: real, length: int) {
+                                    byteQuery.from = offset + 1;
+                                }
+                            }
+                        }
+                        OperationButton {
+                            text: root.document.scanning ? qsTrId("common.cancel")
+                                : byteMode.currentIndex ? qsTrId("editor.apply") : qsTrId("entryView.find")
+                            onClicked: byteQuery.submit()
+                        }
+                    }
+                    RowLayout {
+                        visible: root.byteInfo.offset !== undefined
+                        spacing: Theme.mainToolbarContentGap
+                        Text {
+                            objectName: "viewerByteDetails"
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            color: Theme.textSecondary
+                            font.pixelSize: Theme.mainStatusSize
+                            textFormat: Text.PlainText
+                            wrapMode: Text.WrapAnywhere
+                            text: !visible ? "" : "0x" + Number(root.byteInfo.offset).toString(16).toUpperCase() +
+                                "    " + root.byteInfo.length + " B" + (root.byteInfo.little === undefined ? "" :
+                                "    LE  " + root.byteInfo.little + "    BE  " + root.byteInfo.big)
+                        }
+                        OperationButton {
+                            text: qsTrId("desktop.copy")
+                            onClicked: root.document.copyBytes(String(root.byteInfo.offset), root.byteInfo.length)
+                        }
+                    }
+                }
+            }
+            Loader {
                 id: hexLoader
                 active: root.document.hexOnly
                 visible: root.textTool === "hex" && root.document.fileAvailable
@@ -1348,6 +1722,11 @@ Window {
                     TextArea {
                         id: inspection
                         objectName: "editorInspection"
+                        selectionColor: root.byteMatch ? root.findCurrentColor : Theme.accent
+                        selectedTextColor: root.byteMatch ? Theme.text : Theme.accentText
+                        persistentSelection: true
+                        onSelectionStartChanged: root.readSelection()
+                        onSelectionEndChanged: root.readSelection()
                         Keys.onEscapePressed: if (!root.document.hexOnly) root.showTextTool("")
                         readOnly: true
                         textFormat: TextEdit.PlainText
@@ -1711,6 +2090,10 @@ Window {
                                 onTextChanged: {
                                     if (root.document.reflowing)
                                         return;
+                                    if (!root.document.paged && !root.document.loading) {
+                                        root.previousPosition = null;
+                                        if (root.textTool === "time") root.document.cancelScan();
+                                    }
                                     if (!root.showingExcerpt) logicalLineCount = root.document.lineCount(textDocument);
                                     gutter.scheduleLayout();
                                     if (root.findVisible && !root.document.paged && root.document.findTextChanged())
@@ -1785,13 +2168,31 @@ Window {
                     color: Theme.dark ? Theme.canvas : Theme.sidebar
                     clip: true
                     EntryImageSurface {
+                        objectName: "viewerReference"
+                        visible: root.comparing
+                        width: root.paneWidth
+                        height: parent.height
+                        clip: true
+                        image: root.document.reference
+                        scaleFactor: root.logicalScale
+                        offset: root.imageOffset
+                    }
+                    EntryImageSurface {
+                        objectName: "viewerCurrent"
                         visible: !root.reading
-                        anchors.fill: parent
+                        anchors.right: parent.right
+                        width: root.paneWidth
+                        height: parent.height
+                        clip: true
+                        transform: Scale {
+                            origin.x: root.paneWidth / 2
+                            xScale: root.flipped ? -1 : 1
+                        }
                         image: root.document.image
                         fitImage: root.document.fitImage
                         scaleFactor: root.logicalScale
                         turns: root.turns
-                        offset: root.imageOffset
+                        offset: root.flipped ? Qt.point(-root.imageOffset.x, root.imageOffset.y) : root.imageOffset
                     }
                     Item {
                         id: book
@@ -1857,8 +2258,8 @@ Window {
                         property point origin
                         onActiveChanged: if (active) origin = root.imageOffset
                         onActiveTranslationChanged: if (active && !root.fit) {
-                            const maxX = Math.max(0, (root.orientedImage.width * root.logicalScale - stage.width) / 2);
-                            const maxY = Math.max(0, (root.orientedImage.height * root.logicalScale - stage.height) / 2);
+                            const maxX = Math.max(0, (Math.max(root.orientedImage.width, root.document.referenceSize.width) * root.logicalScale - root.paneWidth) / 2);
+                            const maxY = Math.max(0, (Math.max(root.orientedImage.height, root.document.referenceSize.height) * root.logicalScale - stage.height) / 2);
                             root.imageOffset = Qt.point(
                                 Math.max(-maxX, Math.min(maxX, origin.x + activeTranslation.x)),
                                 Math.max(-maxY, Math.min(maxY, origin.y + activeTranslation.y)));

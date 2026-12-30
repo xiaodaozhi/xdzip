@@ -65,6 +65,13 @@ class EntryViewDocument : public QObject {
     Q_PROPERTY(bool finding READ finding NOTIFY findChanged)
     Q_PROPERTY(bool findFailed READ findFailed NOTIFY findChanged)
     Q_PROPERTY(QVariantMap pdfMatch READ pdfMatch NOTIFY findChanged)
+    Q_PROPERTY(bool scanning READ scanning NOTIFY scanningChanged)
+    Q_PROPERTY(int textPage READ textPage NOTIFY pageChanged)
+    Q_PROPERTY(QImage reference READ reference NOTIFY referenceChanged)
+    Q_PROPERTY(QSize referenceSize READ referenceSize NOTIFY referenceChanged)
+    Q_PROPERTY(QString exif READ exif NOTIFY pageChanged)
+    Q_PROPERTY(bool comic READ comic NOTIFY changed)
+    Q_PROPERTY(bool rememberComic READ rememberComic NOTIFY changed)
     Q_PROPERTY(QString message READ message NOTIFY changed)
     Q_PROPERTY(QString readOnlyReason READ readOnlyReason NOTIFY changed)
 
@@ -164,6 +171,39 @@ class EntryViewDocument : public QObject {
     Q_INVOKABLE int jumpToLine(QQuickTextDocument *document, qint64 line);
     Q_INVOKABLE bool formatJson();
     Q_INVOKABLE QVariantList compareDraft() const;
+    int textPage() const {
+        return int(m_page);
+    }
+    bool scanning() const {
+        return bool(m_scan);
+    }
+    QImage reference() const {
+        return m_reference;
+    }
+    QSize referenceSize() const {
+        return m_reference.size();
+    }
+    Q_INVOKABLE bool pinReference(bool pin);
+    QString exif() const {
+        return m_exif;
+    }
+    bool comic() const {
+        return !m_comicKey.isEmpty() && imageCount() > 1;
+    }
+    bool rememberComic() const {
+        return m_rememberComic;
+    }
+    Q_INVOKABLE bool comicPreference(bool enabled, bool clear);
+    Q_INVOKABLE void saveComic(int layout, bool rtl, bool fit, double zoom);
+    Q_INVOKABLE QVariantMap resumeComic();
+    Q_INVOKABLE void cancelScan();
+    Q_INVOKABLE void seekTime(QQuickTextDocument *target, const QString &query);
+    Q_INVOKABLE void restorePage(int page);
+    Q_INVOKABLE void findBytes(const QString &query, qint64 from);
+    Q_INVOKABLE QVariantMap inspectBytes(const QString &offset, int length) const;
+    Q_INVOKABLE QVariantMap hexSelection(qint64 page, int start, int end) const;
+    Q_INVOKABLE void copyBytes(const QString &offset, int length) const;
+    Q_INVOKABLE void setKeywords(const QString &text);
     Q_INVOKABLE QString hexPage(qint64 page) const;
     qint64 hexPages() const;
     bool hexOnly() const {
@@ -230,6 +270,10 @@ class EntryViewDocument : public QObject {
 
   signals:
     void inlineImage(const QString &path, const QImage &image);
+    void referenceChanged();
+    void scanningChanged();
+    void timeFound(int position);
+    void bytesFound(qint64 offset, int length);
     void pageChanged();
     void sequenceChanged();
     void initialTextAvailable(int lineCount);
@@ -311,6 +355,14 @@ class EntryViewDocument : public QObject {
     std::unique_ptr<QTemporaryFile> m_draft;
     std::unique_ptr<QTemporaryFile> m_savedCopy;
     QString m_text, m_message;
+    QImage m_reference;
+    QString m_exif, m_comicKey;
+    void identifyComic();
+    bool m_rememberComic = false;
+    std::shared_ptr<std::atomic_bool> m_scan;
+    QStringList m_keywords;
+    QVector<QPair<int, int>> m_timeBounds;
+    QVector<QPair<QString, QString>> m_pageEdges;
     QImage m_image, m_fitImage, m_thumbnail;
     QVector<QPair<qint64, qint64>> m_pages;
     qint64 m_size = 0;

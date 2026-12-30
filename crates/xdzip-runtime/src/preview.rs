@@ -225,6 +225,10 @@ pub fn viewer_image_kind(name: &str) -> u8 {
     profile(name).map_or(0, |(kind, _)| if kind > 1 { kind } else { 0 })
 }
 
+#[path = "preview_exif.rs"]
+mod exif;
+pub use exif::jpeg_metadata;
+
 /// Validate the encoded image before passing it to the fixed decoder process.
 pub fn valid_viewer_image(kind: u8, bytes: &[u8]) -> bool {
     (2..=12).contains(&kind)

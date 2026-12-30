@@ -1196,6 +1196,17 @@ bool UiPreferences::clearRecentArchives() {
         return false;
     const auto directory = QFileInfo(uiSettingsPath()).dir();
     if (directory.exists()) {
+        const auto reading = directory.filePath("reading.ini");
+        QLockFile gate(reading + ".gate");
+        if (!gate.tryLock(0) || QFileInfo(reading).isSymLink())
+            return false;
+        if (QFile::exists(reading)) {
+            QSettings records(reading, QSettings::IniFormat);
+            records.remove("books");
+            records.sync();
+            if (records.status() != QSettings::NoError)
+                return false;
+        }
         const auto path = directory.filePath("recent.json");
         QLockFile lock(path + ".lock");
         if (!lock.tryLock(0) || (QFile::exists(path) && !QFile::remove(path))) {

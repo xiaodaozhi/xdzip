@@ -24,6 +24,8 @@ La visionneuse en lecture seule respecte l’orientation EXIF et charge les page
 
 L’éditeur accepte UTF-8 et UTF-16 avec ou sans BOM, GB18030, Big5, Shift_JIS et Windows-1252. Il bloque les conversions avec perte. Au-delà de 16 Mio, le texte est en lecture seule. La recherche simple traverse les pages, les expressions régulières restent dans chaque page de 512 Kio. Le formatage JSON ajuste les espaces et sauts de ligne, pour 1 Mio au plus en UTF-8. La zone modifiée affiche jusqu’à 256 lignes par version et 512 caractères par ligne. La vue hexadécimale lit 4 Kio par page.
 
+La recherche temporelle conserve les plages par page à la seconde. La recherche binaire accepte 4096 octets. Les deux sont annulables. EXIF se limite à l’orientation, au fabricant, au modèle et à la date. Désactivé par défaut, le suivi conserve uniquement les empreintes de source et de page, positions et préférences de 100 BD. En cas de changement, la page demandée reste ouverte.
+
 ## ZIP fractionné
 
 La couche de lecture prend en charge les flux continus numérotés comme `name.zip.001`, `.002` et les volumes PKZIP comme `name.z01`, `.z02` et le dernier `name.zip`. L’ouverture peut partir de n’importe quel volume. Les volumes doivent se trouver dans le même dossier, avec des noms consécutifs, et leur nombre est limité à 1 024 ; les volumes manquants, liens et fichiers spéciaux sont refusés. Les extensions servent uniquement à découvrir les volumes voisins. Le conteneur réel est identifié par ses octets sources puis intégralement analysé par son moteur.

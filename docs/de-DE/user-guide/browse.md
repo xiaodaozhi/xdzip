@@ -11,6 +11,8 @@ Doppelklicken Sie auf eine Datei, drücken Sie die Eingabetaste oder wählen Sie
 
 Mit Ctrl+G springen Sie im Editor zu einer Zeile. Die Fußleiste zeigt Zeile, Spalte, Codierung und Zeilenende. Unter **Mehr** finden Sie Zeilenumbruch, Syntaxhervorhebung und JSON-Formatierung. `.*` aktiviert reguläre Ausdrücke. Beim Ersetzen steht `$1` für die erste Gruppe und `$$` für ein Dollarzeichen.
 
+Im Menü „Mehr“ führt `12:34:56` oder `2026-03-21 12:34:56` zum ersten Treffer. Eine Rückkehr zur Leseposition ist möglich. Bis zu acht Schlüsselwörter mit je 64 Zeichen durch Semikolon trennen. Zum Zurücksetzen das leere Feld anwenden. Die Hexansicht findet `50 4B` über Seitengrenzen und akzeptiert Offsets ab null wie `16` oder `0x10`. Für ein bis acht Bytes erscheinen vorzeichenlose LE- und BE-Werte. Kopieren erhält die Bytefolge.
+
 Bei falsch angezeigtem Text öffnen Sie die Datei vor dem Bearbeiten mit einer anderen Codierung. Wählen Sie die Codierung zum Speichern und prüfen Sie die Änderungen. Die Hexadezimalansicht zeigt die gespeicherten Bytes. Bei Datenverlust wählen Sie UTF-8. Für nicht unterstützte Dateien ist die Hexadezimalansicht im Kontextmenü verfügbar.
 
 Klicken Sie auf eine Zeilennummer, um die gesamte logische Zeile einschließlich umgebrochener Abschnitte hervorzuheben. Ein weiterer Klick hebt die Markierung auf. Auch in schreibgeschützten Dateien lassen sich mehrere Zeilen markieren. Die Zeilenmarkierungen bleiben neben Suchtreffern sichtbar und werden beim Schließen des Editorfensters gelöscht.
@@ -57,6 +59,8 @@ Lassen Sie den ursprünglichen Tab geöffnet. Ändert die zugeordnete App die te
 ## Bilder und CBZ-Comics lesen
 
 Öffnen Sie ein Bild im integrierten Betrachter. Die natürliche Reihenfolge (2 vor 10) gilt im Ordner oder für die gesamte CBZ-Datei. Blättern Sie mit den Pfeiltasten links und rechts oder dem Mausrad, zoomen Sie auf Einzelseiten mit Strg und Mausrad. Pos1/Ende springen zur ersten oder letzten Seite. Die Leertaste schaltet die Diashow im Viersekundentakt um. F11 schaltet das Vollbild um, Esc beendet es. Unten finden Sie die Miniaturansichten. **Mehr / Lesemodus** bietet Einzelseiten, fortlaufendes Scrollen, Doppelseiten und die Leserichtung von rechts nach links.
+
+Unter „Mehr“ horizontal spiegeln, JPEG-EXIF lesen oder Bilder vergleichen. Links bleibt das Bild fixiert, rechts kann geblättert werden. Zoom ist gekoppelt, der Export bleibt unverändert. Im Lesemodus lässt sich der CBZ-Fortschritt speichern. Beim Öffnen der ersten Seite werden Seite, Zoom, Layout und Richtung wiederhergestellt. Ein deaktivierter Verlauf stoppt die Speicherung, das Löschen entfernt auch den Fortschritt.
 
 ## Archivkommentar anzeigen
 

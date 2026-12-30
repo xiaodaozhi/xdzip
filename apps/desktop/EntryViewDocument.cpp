@@ -8,16 +8,21 @@
 #include "PopupPresentation.h"
 #include "UiBackground.h"
 #include "UiFonts.h"
+#include "UiText.h"
 #include "ViewerProcesses.h"
 #include "xdzip-qt-bridge/src/lib.rs.h"
 #include <QAbstractEventDispatcher>
 #include <QAbstractTextDocumentLayout>
 #include <QAccessible>
+#include <QClipboard>
 #include <QCoreApplication>
+#include <QCryptographicHash>
+#include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QGuiApplication>
+#include <QLockFile>
 #include <QPainter>
 #include <QQuickWindow>
 #include <QRegularExpression>
@@ -158,9 +163,10 @@ bool isBinaryHeader(const QByteArray &header) {
 }
 
 struct Loaded {
-    QString text, error;
+    QString text, error, exif;
     QImage image, fitImage, thumbnail;
     QVector<QPair<qint64, qint64>> pages;
+    QVector<QPair<QString, QString>> edges;
     qint64 size = 0;
     int format = Utf8, newline = NoBreak, kind = 0;
     int lines = 1;
@@ -569,6 +575,19 @@ Loaded loadFile(const QString &path, const EntryViewDocument::Source &source,
                                 + QStringLiteral(".exe")
 #endif
                 ;
+            if (!source.previewSide) {
+                const auto fields =
+                    xdzip::reader::viewer_exif({reinterpret_cast<const quint8 *>(bytes.constData()),
+                                                static_cast<size_t>(bytes.size())});
+                QStringList parts;
+                for (size_t i = 0; i < fields.size(); ++i) {
+                    const auto field =
+                        QString::fromUtf8(fields[i].data(), qsizetype(fields[i].size()));
+                    if (!field.isEmpty())
+                        parts.append(i == 0 ? qtTrId("viewer.orientation").arg(field) : field);
+                }
+                result.exif = parts.join(QStringLiteral(", "));
+            }
             result.image = ImagePreview::render(
                 worker, bytes, result.kind, [&] { return current.load(); },
                 ImagePreview::FullDeadlineMs, true);
@@ -643,6 +662,10 @@ Loaded loadFile(const QString &path, const EntryViewDocument::Source &source,
         }
         if (invalid)
             break;
+        // The two short fragments let the viewport highlight a word split by
+        // the byte boundary without reading either neighbour on the UI thread.
+        if (paged)
+            result.edges.append({part.left(64), part.right(64)});
         if (!paged || result.pages.size() == 1)
             result.text += part;
     }
@@ -767,6 +790,8 @@ EntryViewDocument::EntryViewDocument(BrowserController *reader, Source source, Q
 }
 
 EntryViewDocument::~EntryViewDocument() {
+    if (m_scan)
+        m_scan->store(false);
     clearPreviews();
     m_current->store(false);
     if (m_find) {
@@ -774,11 +799,13 @@ EntryViewDocument::~EntryViewDocument() {
         clearFindHighlight();
         m_find.reset();
     }
-    residentImages -= m_image.sizeInBytes();
+    residentImages -= m_image.sizeInBytes() + m_reference.sizeInBytes();
     residentFitImages -= m_fitImage.sizeInBytes() + m_thumbnail.sizeInBytes();
 }
 
 void EntryViewDocument::load(int format) {
+    cancelScan();
+    m_timeBounds.clear();
     if (m_remote) {
         m_remote->deliver(this);
         return;
@@ -824,6 +851,7 @@ void EntryViewDocument::load(int format) {
                                     : loaded.error;
                 if (!loaded.image.isNull() &&
                     loaded.image.sizeInBytes() <= ImageCacheBytes - residentImages) {
+                    doc.m_exif = std::move(loaded.exif);
                     doc.m_image = std::move(loaded.image);
                     residentImages += doc.m_image.sizeInBytes();
                     cacheFitImage(doc.m_thumbnail, std::move(loaded.thumbnail));
@@ -845,6 +873,7 @@ void EntryViewDocument::load(int format) {
                                  !loaded.text.contains(QChar::ParagraphSeparator);
                 doc.m_text = std::move(loaded.text);
                 doc.m_pages = std::move(loaded.pages);
+                doc.m_pageEdges = std::move(loaded.edges);
                 if (readableText && doc.presented()) {
                     doc.m_initialText = InitialText::Pending;
                     emit doc.initialTextAvailable(loaded.lines);
@@ -1270,6 +1299,252 @@ QVariantList EntryViewDocument::compareDraft() const {
 }
 
 constexpr qint64 HexBytes = 4096;
+void EntryViewDocument::cancelScan() {
+    if (!m_scan)
+        return;
+    m_scan->store(false);
+    m_scan.reset();
+    emit scanningChanged();
+}
+
+void EntryViewDocument::restorePage(int page) {
+    cancelScan();
+    cancelFind();
+    if (!m_paged || page < 0 || page >= m_pages.size() || page == m_page)
+        return;
+    QFile file(m_file);
+    if (file.open(QIODevice::ReadOnly) && file.seek(m_pages.at(page).first))
+        showPage(page, decodePage(pageBytes(file, m_size, m_encoding), m_encoding));
+}
+
+namespace {
+struct TimeResult {
+    QVector<QPair<int, int>> bounds;
+    int page = -1, position = -1;
+};
+// Keep a time-of-day range per decoded page. Overlap covers a split ISO prefix
+// and clock. No ordering assumption: repeated times resolve to the first hit.
+TimeResult scanClock(const QString &path, qint64 size, int format, int pages, QString text,
+                     const QString &date, int wanted, TimeResult result,
+                     const std::atomic_bool &running,
+                     const QVector<QPair<qint64, qint64>> &offsets) {
+    QFile file(path);
+    if (pages && !file.open(QIODevice::ReadOnly))
+        return result;
+    result.bounds.resize(std::max(1, pages), {-1, -1});
+    const QRegularExpression pattern(
+        QStringLiteral(R"((?<!\d)([01]\d|2[0-3]):([0-5]\d):([0-5]\d)(?!\d))"));
+    QString tail;
+    for (int page = 0; page < std::max(1, pages) && running.load(); ++page) {
+        auto &range = result.bounds[page];
+        const auto skip = [wanted](const auto &entry) {
+            return entry.first >= 0 && (wanted < entry.first || wanted > entry.second);
+        };
+        // A skipped page may still supply the prefix for the next match.
+        if (skip(range) && (page + 1 >= pages || skip(result.bounds.at(page + 1)))) {
+            tail.clear();
+            continue;
+        }
+        if (pages) {
+            if (!file.seek(offsets.at(page).first))
+                return result;
+            text = decodePage(pageBytes(file, size, format), format);
+        }
+        if (skip(range)) {
+            tail = text.right(24);
+            continue;
+        }
+        const int prefix = int(tail.size());
+        const auto part = tail + text;
+        auto matches = pattern.globalMatch(part);
+        int low = 86400, high = -1;
+        while (running.load() && matches.hasNext()) {
+            const auto m = matches.next();
+            const int at = int(m.capturedStart());
+            if ((prefix && at == 0) || m.capturedEnd() < prefix ||
+                (page + 1 < pages && m.capturedEnd() == part.size()))
+                continue;
+            const int clock = m.capturedView(1).toInt() * 3600 + m.capturedView(2).toInt() * 60 +
+                              m.capturedView(3).toInt();
+            low = std::min(low, clock);
+            high = std::max(high, clock);
+            if (clock != wanted)
+                continue;
+            if (!date.isEmpty() && (at < 11 || QStringView(part).mid(at - 11, 10) != date ||
+                                    (part.at(at - 1) != u'T' && part.at(at - 1) != u' ')))
+                continue;
+            result.page = page;
+            result.position = at - prefix;
+            if (result.position < 0) {
+                --result.page;
+                if (result.page < 0 || !file.seek(offsets.at(result.page).first))
+                    return result;
+                result.position += int(decodePage(pageBytes(file, size, format), format).size());
+            }
+            return result;
+        }
+        if (running.load())
+            range = {low, high};
+        tail = part.right(24);
+    }
+    return result;
+}
+} // namespace
+void EntryViewDocument::seekTime(QQuickTextDocument *target, const QString &query) {
+    cancelScan();
+    const auto key = query.trimmed();
+    const auto clock = QTime::fromString(key.right(8), QStringLiteral("HH:mm:ss"));
+    const auto date = key.size() == 19 ? key.left(10) : QString{};
+    if (!clock.isValid() ||
+        (key.size() != 8 && (date.isEmpty() || !QDate::fromString(date, Qt::ISODate).isValid() ||
+                             (key.at(10) != u'T' && key.at(10) != u' '))) ||
+        !contentReady() || imageView() || hexOnly() ||
+        (!m_paged && (!target || !target->textDocument()))) {
+        emit timeFound(-1);
+        return;
+    }
+    cancelFind();
+    ++m_pageRequest;
+    const auto request = m_scan = std::make_shared<std::atomic_bool>(true);
+    emit scanningChanged();
+    const auto current = m_paged ? QString{} : target->textDocument()->toPlainText();
+    xdzip::runForUi(
+        this,
+        [request, path = m_file, size = m_size, format = m_encoding, pages = m_pages, current, date,
+         wanted = clock.msecsSinceStartOfDay() / 1000, bounds = m_timeBounds] {
+            return scanClock(path, size, format, int(pages.size()), current, date, wanted, {bounds},
+                             *request, pages);
+        },
+        [this, request](TimeResult result) {
+            if (m_scan != request)
+                return;
+            cancelScan();
+            if (m_paged)
+                m_timeBounds = std::move(result.bounds);
+            if (result.page >= 0)
+                restorePage(result.page);
+            emit timeFound(result.position);
+        });
+}
+
+void EntryViewDocument::findBytes(const QString &query, qint64 from) {
+    cancelScan();
+    auto digits = query;
+    digits.remove(QRegularExpression(QStringLiteral("\\s+")));
+    const auto bytes = QByteArray::fromHex(digits.toLatin1());
+    if (!fileAvailable() || imageView() || bytes.isEmpty() || bytes.size() > 4096 ||
+        bytes.size() * 2 != digits.size() || from < 0 || from > m_size) {
+        emit bytesFound(-1, 0);
+        return;
+    }
+    const auto request = m_scan = std::make_shared<std::atomic_bool>(true);
+    emit scanningChanged();
+    xdzip::runForUi(
+        this,
+        [request, path = m_file, size = m_size, bytes, from]() -> qint64 {
+            QFile file(path);
+            if (!file.open(QIODevice::ReadOnly))
+                return -1;
+            for (int pass = 0; pass < (from ? 2 : 1); ++pass) {
+                const auto limit = pass ? std::min<qint64>(size, from + bytes.size() - 1) : size;
+                if (!file.seek(pass ? 0 : from))
+                    return -1;
+                QByteArray carry;
+                while (request->load() && file.pos() < limit) {
+                    const auto base = file.pos() - carry.size();
+                    auto chunk = file.read(std::min<qint64>(256 * 1024, limit - file.pos()));
+                    if (chunk.isEmpty())
+                        return -1;
+                    carry += chunk;
+                    const auto hit = carry.indexOf(bytes);
+                    if (hit >= 0)
+                        return base + hit;
+                    carry = carry.right(bytes.size() - 1);
+                }
+            }
+            return -1;
+        },
+        [this, request, length = int(bytes.size())](qint64 offset) {
+            if (m_scan != request)
+                return;
+            cancelScan();
+            emit bytesFound(offset, length);
+        });
+}
+
+namespace {
+// Each full row has an address, two spaces, 49 hex columns, 16 ASCII columns
+// and a newline. The short final row has no padding in its ASCII column.
+struct HexRow {
+    explicit HexRow(qint64 size)
+        : digits(std::max(8, int(QString::number(std::max<qint64>(0, size - 1), 16).size()))) {}
+    int digits;
+    int first = digits + 2, ascii = first + 49, width = ascii + 17;
+};
+} // namespace
+QVariantMap EntryViewDocument::inspectBytes(const QString &offset, int length) const {
+    const auto raw = offset.trimmed();
+    const bool hex = raw.startsWith("0x", Qt::CaseInsensitive);
+    bool ok = false;
+    const auto at = raw.toLongLong(&ok, hex ? 16 : 10);
+    if (!ok || at < 0 || at >= m_size || length < 1 || length > HexBytes || !fileAvailable() ||
+        imageView())
+        return {};
+    QFile file(m_file);
+    if (!file.open(QIODevice::ReadOnly) || !file.seek(at))
+        return {};
+    const auto bytes = file.read(length);
+    if (bytes.size() != length)
+        return {};
+    const int local = int(at % HexBytes);
+    const HexRow row(m_size);
+    const auto cursor = [row](int i) { return (i / 16) * row.width + row.first + (i % 16) * 3; };
+    const int visible = std::min(int(HexBytes) - local, length);
+    QVariantMap result{{"offset", at},
+                       {"length", length},
+                       {"page", at / HexBytes},
+                       {"start", cursor(local)},
+                       {"end", cursor(local + visible - 1) + 2},
+                       {"hex", QString::fromLatin1(bytes.toHex(' ').toUpper())}};
+    if (length <= 8) {
+        quint64 little = 0, big = 0;
+        for (int i = 0; i < length; ++i) {
+            const quint64 byte = quint8(bytes.at(i));
+            big = (big << 8) | byte;
+            little |= byte << (8 * i);
+        }
+        result.insert("little", QString::number(little));
+        result.insert("big", QString::number(big));
+    }
+    return result;
+}
+
+QVariantMap EntryViewDocument::hexSelection(qint64 page, int start, int end) const {
+    const HexRow row(m_size);
+    if (start < 0 || end <= start || end > row.width * 256 || page < 0 || page >= hexPages())
+        return {};
+    const bool ascii = start % row.width >= row.ascii;
+    const int base = ascii ? row.ascii : row.first, step = ascii ? 1 : 3;
+    int first = -1, last = -1;
+    for (int i = start / row.width * 16;
+         i < HexBytes && i / 16 <= end / row.width && page * HexBytes + i < m_size; ++i) {
+        const int pos = i / 16 * row.width + base + i % 16 * step;
+        if (pos >= end || pos + (ascii ? 1 : 2) <= start)
+            continue;
+        if (first < 0)
+            first = i;
+        last = i;
+    }
+    if (first < 0)
+        return {};
+    return inspectBytes(QString::number(page * HexBytes + first), last - first + 1);
+}
+void EntryViewDocument::copyBytes(const QString &offset, int length) const {
+    const auto hex = inspectBytes(offset, length).value("hex").toString();
+    if (!hex.isEmpty())
+        QGuiApplication::clipboard()->setText(hex);
+}
+
 qint64 EntryViewDocument::hexPages() const {
     return std::max<qint64>(1, (m_size + HexBytes - 1) / HexBytes);
 }
@@ -1280,10 +1555,13 @@ QString EntryViewDocument::hexPage(qint64 page) const {
     if (!file.open(QIODevice::ReadOnly) || !file.seek(page * HexBytes))
         return qtTrId("entryView.readFailed");
     const auto bytes = file.read(HexBytes);
+    const HexRow columns(m_size);
     QString result;
     for (int i = 0; i < bytes.size(); i += 16) {
         const auto row = bytes.mid(i, 16);
-        result += QString::number(page * HexBytes + i, 16).toUpper().rightJustified(8, u'0') +
+        result += QString::number(page * HexBytes + i, 16)
+                      .toUpper()
+                      .rightJustified(columns.digits, u'0') +
                   QStringLiteral("  ");
         result += QString::fromLatin1(row.toHex(' ').toUpper()).leftJustified(49);
         for (const auto c : row)
@@ -1291,6 +1569,17 @@ QString EntryViewDocument::hexPage(qint64 page) const {
         result += u'\n';
     }
     return result;
+}
+
+void EntryViewDocument::setKeywords(const QString &text) {
+    m_keywords.clear();
+    for (const auto &part : text.left(512).split(u';', Qt::SkipEmptyParts)) {
+        const auto word = part.trimmed();
+        if (!word.isEmpty() && word.size() <= 64 && !m_keywords.contains(word, Qt::CaseInsensitive))
+            m_keywords.append(word);
+        if (m_keywords.size() == 8)
+            break;
+    }
 }
 
 void EntryViewDocument::highlightCode(QQuickTextDocument *target, int first, int last, bool enabled,
@@ -1313,7 +1602,7 @@ void EntryViewDocument::highlightCode(QQuickTextDocument *target, int first, int
             blocks.insert(anchor.block().position(), anchor.block());
     }
     m_codeBlocks.clear();
-    if (enabled)
+    if (enabled || !m_keywords.isEmpty())
         for (auto b = document->findBlock(first); b.isValid() && b.position() <= last; b = b.next())
             blocks.insert(b.position(), b);
     QList<QTextBlock> changed;
@@ -1331,6 +1620,41 @@ void EntryViewDocument::highlightCode(QQuickTextDocument *target, int first, int
                 style.setForeground(colors[match.lastCapturedIndex() - 1]);
                 style.setProperty(syntax, true);
                 formats.append({int(match.capturedStart()), int(match.capturedLength()), style});
+            }
+            if (count)
+                m_codeBlocks.append(QTextCursor(block));
+        }
+        if (!m_keywords.isEmpty() && block.position() <= last &&
+            block.position() + block.length() > first && layout->preeditAreaText().isEmpty()) {
+            const QString body = block.text();
+            const int start = std::max(0, first - block.position() - 64);
+            const auto segment =
+                QStringView(body).mid(start, std::min(65536, last - block.position() - start + 65));
+            QString prefix, suffix;
+            if (m_paged && !block.position() && start == 0 && m_page > 0)
+                prefix = m_pageEdges.at(m_page - 1).second;
+            if (m_paged && block == document->lastBlock() &&
+                start + segment.size() == body.size() && m_page + 1 < m_pageEdges.size())
+                suffix = m_pageEdges.at(m_page + 1).first;
+            QString window = prefix;
+            window.append(segment).append(suffix);
+            int count = 0;
+            for (int i = 0; i < m_keywords.size(); ++i) {
+                const auto &word = m_keywords.at(i);
+                QTextCharFormat style;
+                style.setProperty(syntax, true);
+                style.setBackground(
+                    QColor::fromHsv((45 + 113 * i) % 360, dark ? 148 : 78, dark ? 102 : 255));
+                for (qsizetype at = 0;
+                     count < 2048 && (at = window.indexOf(word, at, Qt::CaseInsensitive)) >= 0;
+                     at += word.size()) {
+                    const auto left = std::max<qsizetype>(0, at - prefix.size());
+                    const auto right = std::min(segment.size(), at - prefix.size() + word.size());
+                    if (left >= right)
+                        continue;
+                    formats.append({start + int(left), int(right - left), style});
+                    ++count;
+                }
             }
             if (count)
                 m_codeBlocks.append(QTextCursor(block));
@@ -2079,6 +2403,136 @@ bool EntryViewDocument::requestInlineImage(const QString &relative) {
     requestImage(match, ReaderPagePreviewSide);
     return true;
 }
+bool EntryViewDocument::pinReference(bool pin) {
+    if (pin && (m_image.isNull() || m_imagePending || !canNavigateImages() ||
+                m_image.sizeInBytes() > ImageCacheBytes - residentImages)) {
+        m_message = qtTrId("preview.imageBusy");
+        emit changed();
+        return false;
+    }
+    residentImages -= m_reference.sizeInBytes();
+    m_reference = pin ? m_image : QImage{};
+    residentImages += m_reference.sizeInBytes();
+    emit referenceChanged();
+    return true;
+}
+
+namespace {
+QString comicPath() {
+    return QFileInfo(uiSettingsPath()).dir().filePath("reading.ini");
+}
+bool recordingAllowed() {
+    QSettings settings(uiSettingsPath(), QSettings::IniFormat);
+    settings.sync();
+    return settings.value("privacy/recentEnabled", true).toBool() &&
+           settings.status() == QSettings::NoError;
+}
+QString readingHash(const QString &input) {
+    return QString::fromLatin1(
+        QCryptographicHash::hash(input.toUtf8(), QCryptographicHash::Sha256).toHex());
+}
+} // namespace
+
+// Only the archive owner has the canonical source. The viewer receives an
+// opaque key, never a new filesystem capability or the source path.
+void EntryViewDocument::identifyComic() {
+    if (m_auxiliary || imageCount() < 2 || !m_source.archive.endsWith(".cbz", Qt::CaseInsensitive))
+        return;
+    const QFileInfo file(m_source.archive);
+    const auto path = file.canonicalFilePath();
+    if (path.isEmpty() || !file.isFile())
+        return;
+    m_comicKey = readingHash(path + QChar::Null + QString::number(file.size()) + u'/' +
+                             QString::number(file.lastModified().toMSecsSinceEpoch()) + u'/' +
+                             QString::number(imageCount()) + u'/' + m_archiveIdentities.join(u'/'));
+}
+
+QVariantMap EntryViewDocument::resumeComic() {
+    if (!comic() || !recordingAllowed())
+        return {};
+    QSettings records(comicPath(), QSettings::IniFormat);
+    records.sync();
+    m_rememberComic = records.value("enabled", false).toBool();
+    emit changed();
+    if (!m_rememberComic || m_imageIndex != 0)
+        return {};
+    const auto state = records.value("books/" + m_comicKey).toMap();
+    const auto index = state.value("page", -1).toInt();
+    const auto zoom = state.value("zoom").toDouble();
+    const auto mode = state.value("layout", -1).toInt();
+    if (index < 0 || index >= imageCount() || m_sequence.at(index).encrypted ||
+        readingHash(pageName(index)) != state.value("identity").toString() ||
+        !(zoom >= 0.025 && zoom <= 8) || mode < 0 || mode > 2)
+        return {};
+    return state;
+}
+
+bool EntryViewDocument::comicPreference(bool enabled, bool clear) {
+    if (!comic())
+        return false;
+    const auto failure = [this] {
+        m_message = qtTrId("ui.c43b29d7cbdf");
+        emit changed();
+        return false;
+    };
+    const auto path = comicPath();
+    QLockFile lock(path + ".gate");
+    if (!QDir().mkpath(QFileInfo(path).absolutePath()) || !lock.tryLock(0) ||
+        QFileInfo(path).isSymLink())
+        return failure();
+    QSettings records(path, QSettings::IniFormat);
+    records.sync();
+    if (clear)
+        records.remove("books");
+    else {
+        if (enabled && !recordingAllowed()) {
+            m_message = qtTrId("viewer.privacy");
+            emit changed();
+            return false;
+        }
+        records.setValue("enabled", enabled);
+    }
+    records.sync();
+    if (records.status() != QSettings::NoError)
+        return failure();
+    m_rememberComic = records.value("enabled", false).toBool();
+    m_message.clear();
+    emit changed();
+    return true;
+}
+
+void EntryViewDocument::saveComic(int layout, bool rtl, bool fit, double zoom) {
+    if (!comic() || !m_rememberComic || m_displayedImage < 0 || m_displayedImage >= imageCount() ||
+        !contentReady() || m_imagePending || layout < 0 || layout > 2 ||
+        !(zoom >= 0.025 && zoom <= 8))
+        return;
+    const auto path = comicPath();
+    QLockFile lock(path + ".gate");
+    if (!lock.tryLock(0) || QFileInfo(path).isSymLink() || !recordingAllowed())
+        return;
+    QSettings records(path, QSettings::IniFormat);
+    records.sync();
+    if (!records.value("enabled", false).toBool())
+        return;
+    records.beginGroup("books");
+    auto order = records.value("order").toStringList();
+    order.removeAll(m_comicKey);
+    order.prepend(m_comicKey);
+    while (order.size() > 100) {
+        const auto old = order.takeLast();
+        if (old.size() == 64 && !old.contains(u'/') && !old.contains(u'\\'))
+            records.remove(old);
+    }
+    records.setValue("order", order);
+    records.setValue(m_comicKey, QVariantMap{{"page", m_displayedImage},
+                                             {"identity", readingHash(pageName(m_displayedImage))},
+                                             {"layout", layout},
+                                             {"rtl", rtl},
+                                             {"fit", fit},
+                                             {"zoom", zoom}});
+    records.sync();
+}
+
 bool EntryViewDocument::canNavigateImages() const {
     return m_sequence.size() > (imageView() ? 1 : 0) && !m_loading && !m_busy &&
            m_current->load() &&
@@ -2271,6 +2725,7 @@ void EntryViewDocument::completeImage(EntryViewDocument *page, int index) {
         m_fitImage = std::exchange(page->m_fitImage, {});
         m_thumbnail = std::exchange(page->m_thumbnail, {});
         m_source = std::move(page->m_source);
+        m_exif = page->m_exif;
         m_imageKind = page->m_imageKind;
         m_file = m_originalFile = page->m_originalFile;
         m_archivePaths = std::move(page->m_archivePaths);
@@ -2397,6 +2852,7 @@ void EntryViewDocument::resetTextEditor() {
 }
 
 void EntryViewDocument::editorClosed() {
+    cancelScan();
     m_current->store(false);
     cancelImage();
     m_window.clear();

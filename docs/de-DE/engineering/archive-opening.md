@@ -24,6 +24,8 @@ Der schreibgeschützte Betrachter berücksichtigt die EXIF-Ausrichtung und lädt
 
 Der Editor unterstützt UTF-8 und UTF-16 mit oder ohne BOM, GB18030, Big5, Shift_JIS und Windows-1252. Er verhindert verlustbehaftetes Speichern. Über 16 MiB bleibt Text schreibgeschützt. Die einfache Suche läuft über Seitengrenzen hinweg, reguläre Ausdrücke gelten pro 512-KiB-Seite. Die JSON-Formatierung ändert nur Leerraum bei höchstens 1 MiB UTF-8-Eingabe. Die Vorschau zeigt den geänderten Bereich mit bis zu 256 Zeilen je Fassung und 512 Zeichen je Zeile. Die Hexadezimalansicht liest je 4 KiB.
 
+Die Zeitsuche speichert Sekundenbereiche pro Seite. Die Bytesuche akzeptiert bis zu 4096 Bytes. Beide sind abbrechbar. EXIF umfasst Ausrichtung, Hersteller, Modell und Datum. Der standardmäßig deaktivierte Verlauf speichert nur Quell- und Seitenprüfwerte, Position und Einstellungen für 100 Comics. Bei Änderungen bleibt die aufgerufene Seite geöffnet.
+
 ## Geteilte ZIP-Archive
 
 Die Leseschicht unterstützt fortlaufende nummerierte Bytefolgen wie `name.zip.001`, `.002` sowie PKZIP-Teile wie `name.z01`, `.z02` und die abschließende `name.zip`. Jeder Teil kann als Einstieg zum Öffnen dienen. Die Teile müssen im selben Verzeichnis liegen und fortlaufend benannt sein; höchstens 1.024 Teile sind zulässig. Fehlende Teile, Links und Spezialdateien werden abgelehnt. Erweiterungen dienen nur zum Auffinden benachbarter Teile. Der tatsächliche Container wird anhand der Quellbytes erkannt und vom Backend vollständig geprüft.

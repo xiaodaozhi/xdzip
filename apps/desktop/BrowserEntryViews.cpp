@@ -262,6 +262,7 @@ bool BrowserController::finishEntryOpen(quint64 task, const QString &path, QStri
     document->m_file = document->m_originalFile = path;
     document->m_archivePaths = std::move(paths);
     document->m_archiveIdentities = std::move(identities);
+    document->identifyComic();
     if (document->m_auxiliary) {
         m_tasks[task].remove("openPath");
         m_tasks[task].insert("openAccepted", true);

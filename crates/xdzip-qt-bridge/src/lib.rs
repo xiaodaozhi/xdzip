@@ -323,6 +323,7 @@ mod ffi {
         fn editor_json(text: &str) -> String;
         fn supports_preview_name(name: &str) -> bool;
         fn viewer_image_kind(name: &str) -> u8;
+        fn viewer_exif(bytes: &[u8]) -> Vec<String>;
         fn valid_viewer_image(kind: u8, bytes: &[u8]) -> bool;
         type PlanScan;
         fn plan_scan() -> Box<PlanScan>;
@@ -466,6 +467,11 @@ pub fn supports_preview_name(name: &str) -> bool {
 /// Look up the fixed decoder profile for the selected entry's name.
 pub fn viewer_image_kind(name: &str) -> u8 {
     xdzip_runtime::preview::viewer_image_kind(name)
+}
+
+/// Only the allowlisted display fields are passed to the viewer.
+pub fn viewer_exif(bytes: &[u8]) -> Vec<String> {
+    xdzip_runtime::preview::jpeg_metadata(bytes).into()
 }
 
 /// Enforce encoded size, signature and dimension admission for the viewer.

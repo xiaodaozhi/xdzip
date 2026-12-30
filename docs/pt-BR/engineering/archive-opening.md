@@ -24,6 +24,8 @@ O visualizador somente leitura aplica a orientação EXIF e carrega páginas viz
 
 O editor aceita UTF-8 e UTF-16 com ou sem BOM, GB18030, Big5, Shift_JIS e Windows-1252. Bloqueia gravações com perda. Acima de 16 MiB o texto é somente leitura. A busca literal cruza páginas e as expressões regulares valem por página de 512 KiB. A formatação JSON altera apenas espaços e quebras de linha, com até 1 MiB de entrada UTF-8. A área de alterações mostra até 256 linhas por versão e 512 caracteres por linha. A visão hexadecimal lê 4 KiB por página.
 
+A busca por horário guarda intervalos por página em segundos. A busca binária aceita 4096 bytes. Ambas podem ser canceladas. EXIF inclui orientação, fabricante, modelo e data. O registro vem desativado e guarda apenas resumos da origem e página, posição e preferências de até 100 quadrinhos. Se a origem ou página mudar, a página solicitada permanece aberta.
+
 ## ZIP dividido
 
 A camada de leitura aceita fluxos contínuos numerados como `name.zip.001`, `.002` e volumes PKZIP como `name.z01`, `.z02` e o último `name.zip`. Qualquer volume pode ser usado para abrir o conjunto. Os volumes devem estar na mesma pasta, com nomes consecutivos e no máximo 1.024 volumes; volumes ausentes, links e arquivos especiais são rejeitados. As extensões servem apenas para descobrir conjuntos adjacentes. O contêiner real é identificado pelos bytes da fonte e examinado integralmente pelo mecanismo.

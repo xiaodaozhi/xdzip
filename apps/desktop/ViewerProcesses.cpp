@@ -377,6 +377,7 @@ void ViewerLink::deliver(EntryViewDocument *doc, const QString &error) {
             QVariantList pages;
             for (const auto &entry : std::as_const(doc->m_sequence))
                 pages.append(QVariantMap{{"path", entry.path}, {"encrypted", entry.encrypted}});
+            msg.insert("comic", doc->m_comicKey);
             msg.insert("pages", pages);
             msg.insert("index", doc->m_imageIndex);
         }
@@ -762,6 +763,7 @@ void ViewerClient::receive(const QVariantMap &msg) {
                 return;
         } else {
             doc->m_workspacePath = msg.value("workspace").toString();
+            doc->m_comicKey = msg.value("comic").toString();
             const auto pages = msg.value("pages").toList();
             for (const auto &item : pages) {
                 const auto page = item.toMap();

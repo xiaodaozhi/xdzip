@@ -794,7 +794,7 @@ class BrowserTest : public BrowserRequestTests {
         QVERIFY(settingsPath.valid());
         QVERIFY(QDir(fixture.path()).mkdir("pages"));
         QStringList paths;
-        const QStringList files{"1.png", "10.png", "2.png", "pages/3.png"};
+        const QStringList files{"1.png", "10.png", "2.png", "pages/1.png"};
         for (int n = 0; n < files.size(); ++n) {
             const auto path = fixture.filePath(files.at(n));
             QImage image(480, 640, QImage::Format_RGB32);
@@ -861,7 +861,7 @@ class BrowserTest : public BrowserRequestTests {
         QVERIFY(doc->contentReady() && !doc->writable() && !doc->canSave());
         QCOMPARE(doc->imageCount(), 4);
         QCOMPARE(doc->imageIndex(), 0);
-        QCOMPARE(doc->pageName(3), QStringLiteral("pages/3.png"));
+        QCOMPARE(doc->pageName(3), QStringLiteral("pages/1.png"));
         viewer = window->findChild<QQuickWindow *>("entryViewerWindow");
         QVERIFY(viewer && QTest::qWaitForWindowExposed(viewer));
         viewer->requestActivate();
@@ -878,7 +878,7 @@ class BrowserTest : public BrowserRequestTests {
         QCoreApplication::sendEvent(viewer, &wheel);
         QTRY_VERIFY(!doc->imagePending() && doc->filename() == "10.png");
         QTest::keyClick(viewer, Qt::Key_End);
-        QTRY_VERIFY(!doc->imagePending() && doc->filename() == "3.png");
+        QTRY_VERIFY(!doc->imagePending() && doc->imageIndex() == 3 && doc->filename() == "1.png");
         QTest::keyClick(viewer, Qt::Key_Right);
         QCOMPARE(doc->imageIndex(), 3);
         QTest::keyClick(viewer, Qt::Key_Home);
@@ -957,7 +957,65 @@ class BrowserTest : public BrowserRequestTests {
         viewer->setProperty("layoutMode", 1);
         QTRY_VERIFY(doc->pageImage(0).height() > 160);
         QCOMPARE(thumbnailImage(0).cacheKey(), firstThumbnail);
+        viewer->setProperty("layoutMode", 0);
+        viewer->setProperty("showStrip", false);
+        QVERIFY(QMetaObject::invokeMethod(viewer, "compareImages"));
+        QTRY_VERIFY(!doc->imagePending() && doc->imageIndex() == 2);
+        QVERIFY(!doc->reference().isNull());
+        auto *left = findVisual(viewer->contentItem(), "viewerReference");
+        auto *right = findVisual(viewer->contentItem(), "viewerCurrent");
+        QVERIFY(left && right && left->isVisible());
+        QCOMPARE(left->width(), right->width());
+        QVERIFY(QMetaObject::invokeMethod(viewer, "zoom", Q_ARG(double, 1.25)));
+        QTRY_COMPARE(left->property("scaleFactor"), right->property("scaleFactor"));
+        viewer->setProperty("flipped", true);
+        QVERIFY(QMetaObject::invokeMethod(viewer, "setFit"));
+        if (const auto audit = qEnvironmentVariable("XDZIP_VIEWER_AUDIT"); !audit.isEmpty())
+            QVERIFY(visual_audit::save(viewer, audit, "compare"));
+        QVERIFY(QMetaObject::invokeMethod(viewer, "compareImages"));
+        QVERIFY(doc->reference().isNull());
+        QVERIFY(doc->comic());
+        QVERIFY(!doc->rememberComic());
+        doc->goToImage(3);
+        QTRY_VERIFY(!doc->imagePending());
+        QVERIFY(doc->comicPreference(true, false));
+        viewer->setProperty("layoutMode", 2);
+        viewer->setProperty("rightToLeft", true);
+        viewer->setProperty("selectedZoom", 1.5);
+        viewer->setProperty("fit", false);
+        viewer->close();
+        QTRY_VERIFY(reader->entryDocuments().isEmpty() && !reader->busy());
+        reader->enterDirectory(first());
+        QTRY_VERIFY(!reader->entryDocuments().isEmpty());
+        doc = reader->entryDocuments().first();
+        QTRY_VERIFY(!doc->loading() && !doc->imagePending() && doc->imageIndex() == 3);
+        QCOMPARE(doc->pageName(doc->imageIndex()), QStringLiteral("pages/1.png"));
+        viewer = window->findChild<QQuickWindow *>("entryViewerWindow");
+        QVERIFY(viewer);
+        QCOMPARE(viewer->property("layoutMode").toInt(), 2);
+        QVERIFY(viewer->property("rightToLeft").toBool());
+        QCOMPARE(viewer->property("selectedZoom").toDouble(), 1.5);
+        QVERIFY(!viewer->property("fit").toBool());
+        QVERIFY(!viewer->property("flipped").toBool());
         doc->goToImage(0);
+        QTRY_VERIFY(!doc->imagePending());
+        QSettings records(fixture.filePath("reading.ini"), QSettings::IniFormat);
+        const auto keys = records.value("books/order").toStringList();
+        QCOMPARE(keys.size(), 1);
+        const auto key = "books/" + keys.first();
+        auto state = records.value(key).toMap();
+        QVERIFY(!state.isEmpty());
+        state["identity"] = "changed";
+        records.setValue(key, state);
+        records.sync();
+        QVERIFY(doc->resumeComic().isEmpty());
+        QVERIFY(doc->comicPreference(false, true));
+        QVERIFY(doc->resumeComic().isEmpty());
+        QVERIFY(doc->comicPreference(false, false));
+        doc->saveComic(0, false, true, 1);
+        QVERIFY(doc->comicPreference(true, false));
+        QVERIFY(doc->resumeComic().isEmpty());
+        QVERIFY(doc->comicPreference(false, false));
         viewer->close();
         QTRY_VERIFY(reader->entryDocuments().isEmpty() && !reader->busy());
         QVERIFY(original.open(QIODevice::ReadOnly));
@@ -3211,6 +3269,186 @@ class BrowserTest : public BrowserRequestTests {
                 (reopenedHighlight = findVisual(viewer->contentItem(), "entryTextLineHighlight3")));
             QVERIFY(!reopenedHighlight->isVisible());
         }
+    }
+
+    void viewerByteAndTimeBoundaries() {
+        QTemporaryDir dir;
+        QFile file(dir.filePath("sample.log"));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QByteArray block(512 * 1024, 'x');
+        block.replace(4094, 4, "ABCD");
+        block.replace(block.size() - 4, 4, " 12:");
+        file.write(block);
+        file.write("34:56 first\r\n2026-03-21T12:34:56 second\rthird\n");
+        block.fill('y');
+        for (int i = 0; i < 32; ++i)
+            file.write(block);
+        file.write("\n2026-03-22 07:03:01 last");
+        const auto size = file.size();
+        file.close();
+        BrowserController browser;
+        EntryViewDocument::Source source;
+        source.name = "sample.log";
+        source.text = true;
+        EntryViewDocument doc(&browser, source, file.fileName());
+        doc.load();
+        QTRY_VERIFY(!doc.loading());
+        QVERIFY(doc.paged() && !doc.writable());
+        QSignalSpy found(&doc, &EntryViewDocument::bytesFound);
+        doc.findBytes("41 42 43 44", 0);
+        QTRY_COMPARE(found.size(), 1);
+        QCOMPARE(found.takeFirst().first().toLongLong(), 4094);
+        doc.findBytes("41424344", 4095);
+        QTRY_COMPARE(found.size(), 1);
+        QCOMPARE(found.takeFirst().first().toLongLong(), 4094);
+        doc.findBytes("AAX", 0);
+        QCOMPARE(found.takeFirst().first().toLongLong(), -1);
+        doc.findBytes("00", 0);
+        doc.cancelScan();
+        QVERIFY(!doc.scanning());
+        const auto info = doc.inspectBytes("0xffe", 4);
+        QCOMPARE(info, doc.inspectBytes("4094", 4));
+        QCOMPARE(info.value("big").toString(), "1094861636");
+        QCOMPARE(info.value("little").toString(), "1145258561");
+        QCOMPARE(info.value("hex").toString(), "41 42 43 44");
+        QCOMPARE(doc.hexSelection(0, 255 * 76 + 52, 255 * 76 + 57).value("hex").toString(),
+                 "41 42");
+        QCOMPARE(doc.hexSelection(1, 59, 61).value("hex").toString(), "43 44");
+        QCOMPARE(doc.inspectBytes(QString::number(size - 1), 1).value("hex").toString(), "74");
+        QVERIFY(doc.inspectBytes(QString::number(size), 1).isEmpty());
+        QVERIFY(doc.inspectBytes("-1", 1).isEmpty());
+        doc.copyBytes("4094", 4);
+        QCOMPARE(QGuiApplication::clipboard()->text(), "41 42 43 44");
+        QSignalSpy hit(&doc, &EntryViewDocument::timeFound);
+        doc.seekTime(nullptr, "25:01:00");
+        QCOMPARE(hit.takeFirst().first().toInt(), -1);
+        doc.seekTime(nullptr, "23:59:59");
+        doc.cancelScan();
+        doc.seekTime(nullptr, "07:03:01");
+        QTRY_COMPARE_WITH_TIMEOUT(hit.size(), 1, 15000);
+        QVERIFY(doc.textPage() > 30);
+        QCOMPARE(doc.text().mid(hit.takeFirst().first().toInt(), 8), "07:03:01");
+        doc.seekTime(nullptr, "12:34:56");
+        QTRY_COMPARE(hit.size(), 1);
+        QCOMPARE(hit.takeFirst().first().toInt(), 512 * 1024 - 3);
+        QCOMPARE(doc.textPage(), 0);
+        doc.seekTime(nullptr, "2026-03-21 12:34:56");
+        QTRY_COMPARE(hit.size(), 1);
+        QCOMPARE(doc.text().mid(hit.takeFirst().first().toInt(), 15), "12:34:56 second");
+        QCOMPARE(doc.textPage(), 1);
+        // The timestamp crosses the page boundary. Its suffix is highlighted
+        // without inserting text from the preceding page into the document.
+        QQmlEngine engine;
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick\nTextEdit {textFormat: TextEdit.PlainText}", QUrl());
+        std::unique_ptr<QObject> editor(component.create());
+        QVERIFY(editor && editor->setProperty("text", doc.text()));
+        auto *view = editor->property("textDocument").value<QQuickTextDocument *>();
+        QVERIFY(view);
+        doc.setKeywords("12:34:56;WARN");
+        doc.highlightCode(view, 0, 80, false, false);
+        const auto formats = view->textDocument()->firstBlock().layout()->formats();
+        QVERIFY(std::any_of(formats.begin(), formats.end(), [](const auto &range) {
+            return range.start == 0 && range.length == 5 &&
+                   range.format.hasProperty(QTextFormat::BackgroundBrush);
+        }));
+        doc.restorePage(0);
+        QCOMPARE(doc.textPage(), 0);
+        QVERIFY(found.isEmpty() && hit.isEmpty());
+    }
+
+    void viewerTools_data() {
+        entryEditorFindAndReplace_data();
+    }
+    void viewerTools() {
+        QFETCH(QString, language);
+        QFETCH(double, factor);
+        const auto restoreLanguage = qScopeGuard([] { initializeUiText("zh-CN"); });
+        QVERIFY(initializeUiText(language));
+        QTemporaryDir fixture;
+        QFile file(fixture.filePath("server.log"));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write("2026-03-21 12:00:01  INFO   Service started\n2026-03-21 12:00:03  INFO   "
+                   "Connected\n2026-03-21 12:00:12  WARN   Retry scheduled\n2026-03-21 12:00:15  "
+                   "ERROR  Connection timed out\n2026-03-21 12:00:25  INFO   Connected\n");
+        file.close();
+        QQmlApplicationEngine engine;
+        engine.load(QUrl("qrc:/xdzip/ui/Browser.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        QQmlComponent appearance(&engine);
+        appearance.setData(
+            "import QtQuick\nimport \"qrc:/xdzip/ui\" as Ui\n"
+            "QtObject { property real factor: 1; onFactorChanged: Ui.Theme.fontScale = factor }",
+            QUrl());
+        const std::unique_ptr<QObject> theme(appearance.create());
+        QVERIFY(theme && theme->setProperty("factor", factor));
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        auto *reader = window->findChild<BrowserController *>();
+        QVERIFY(reader);
+        reader->startCreation({file.fileName()}, fixture.path(), "service.zip", 8, 6);
+        QTRY_VERIFY_WITH_TIMEOUT(reader->ready() && !reader->busy(), 15000);
+        reader->openContextEntry(reader->sessionId(), reader->m_model.rowAt(0)->id,
+                                 BrowserController::UseBuiltIn);
+        QTRY_VERIFY(!reader->entryDocuments().isEmpty());
+        auto *doc = reader->entryDocuments().first();
+        QTRY_VERIFY(!doc->loading());
+        auto *viewer = window->findChild<QQuickWindow *>("entryViewerWindow");
+        QVERIFY(viewer && QTest::qWaitForWindowExposed(viewer));
+        auto *editor = findVisual(viewer->contentItem(), "entryTextEditor");
+        QVERIFY(editor);
+        const auto tool = [&](const QString &name) {
+            return QMetaObject::invokeMethod(viewer, "showTextTool", Q_ARG(QString, name));
+        };
+        QVERIFY(tool("time"));
+        auto *input = findVisual(viewer->contentItem(), "viewerLogInput");
+        QVERIFY(input && input->setProperty("text", "12:00:15"));
+        QTRY_VERIFY(input->hasActiveFocus());
+        QTest::keyClick(viewer, Qt::Key_Return);
+        QTRY_VERIFY(editor->property("cursorPosition").toInt() > 90);
+        QVERIFY(QMetaObject::invokeMethod(viewer, "goBack"));
+        QTRY_COMPARE(editor->property("cursorPosition").toInt(), 0);
+        QVERIFY(tool("keywords"));
+        input->setProperty("text", "WARN;ERROR");
+        QTRY_VERIFY(input->hasActiveFocus());
+        QTest::keyClick(viewer, Qt::Key_Return);
+        QTRY_COMPARE(viewer->property("keywordText").toString(), "WARN;ERROR");
+        auto *text = editor->property("textDocument").value<QQuickTextDocument *>()->textDocument();
+        QTRY_VERIFY(!text->findBlockByNumber(2).layout()->formats().isEmpty() &&
+                    !text->findBlockByNumber(3).layout()->formats().isEmpty());
+        QVERIFY(!doc->dirty());
+        const auto audit = qEnvironmentVariable("XDZIP_VIEWER_AUDIT");
+        if (!audit.isEmpty() && factor == 1)
+            QVERIFY(visual_audit::save(viewer, audit, "log-" + language));
+        QVERIFY(tool("hex"));
+        auto *query = findVisual(viewer->contentItem(), "viewerByteQuery");
+        QVERIFY(query && query->setProperty("text", "49 4E 46 4F"));
+        query->forceActiveFocus();
+        QTest::keyClick(viewer, Qt::Key_Return);
+        auto *details = findVisual(viewer->contentItem(), "viewerByteDetails");
+        QVERIFY(details);
+        QTRY_VERIFY(details->property("text").toString().contains("LE"));
+        QVERIFY(!doc->dirty());
+        if (!audit.isEmpty() && factor == 1)
+            QVERIFY(visual_audit::save(viewer, audit, "bytes-" + language));
+        auto *mode = findVisual(viewer->contentItem(), "viewerByteMode");
+        QVERIFY(mode);
+        QTRY_VERIFY(mode->width() >= mode->property("widestOption").toReal() +
+                                         mode->property("leftPadding").toReal() +
+                                         mode->property("rightPadding").toReal());
+        QVERIFY(mode->setProperty("currentIndex", 1));
+        QVERIFY(query->setProperty("text", "0x10"));
+        query->forceActiveFocus();
+        QTest::keyClick(viewer, Qt::Key_Return);
+        QTRY_VERIFY(details->property("text").toString().startsWith("0x10 "));
+        QVERIFY(query->setProperty("text", "999999"));
+        query->forceActiveFocus();
+        QTest::keyClick(viewer, Qt::Key_Return);
+        QTRY_VERIFY(!viewer->property("scanError").toString().isEmpty());
+        viewer->resize(viewer->minimumWidth(), viewer->height());
+        QTRY_VERIFY(query->width() > 0 &&
+                    query->mapToScene({}).x() + query->width() < viewer->width());
+        viewer->close();
+        QTRY_VERIFY(reader->entryDocuments().isEmpty());
     }
 
     void entryTextFindAcrossReadOnlyPages() {

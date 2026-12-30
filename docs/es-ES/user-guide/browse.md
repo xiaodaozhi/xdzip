@@ -11,6 +11,8 @@ Haz doble clic en un archivo, pulsa Intro o elige **Abrir** en su menú. Los tex
 
 En el editor, Ctrl+G salta a una línea. El pie indica línea, columna, codificación y fin de línea. En **Más** puede ajustar líneas, resaltar sintaxis y formatear JSON. Active `.*` para expresiones regulares. Al reemplazar, `$1` inserta el primer grupo y `$$` un signo de dólar.
 
+En Más, busca `12:34:56` o `2026-03-21 12:34:56` para ir a la primera coincidencia y volver después al punto anterior. Separa hasta ocho palabras de 64 caracteres con punto y coma. Aplica el campo vacío para borrar. La vista hexadecimal busca `50 4B` entre páginas y acepta desplazamientos desde cero como `16` o `0x10`. Selecciona de uno a ocho bytes para ver valores sin signo LE y BE. La copia conserva el orden.
+
 Si el texto se ve mal, vuelva a abrirlo con otra codificación antes de editar. Elija la codificación al guardar y revise los cambios. La vista hexadecimal muestra los bytes guardados. Si se perderían datos, elija UTF-8. Para archivos no compatibles, abra la vista hexadecimal desde el menú contextual.
 
 Haz clic en un número de línea para resaltar toda la línea lógica, incluidas las partes que se ajustan al ancho. Vuelve a hacer clic para quitar el resaltado. Puedes marcar varias líneas, incluso en archivos de solo lectura. El resaltado de líneas se muestra junto con las coincidencias de búsqueda y se elimina al cerrar la ventana del editor.
@@ -57,6 +59,8 @@ Mantén abierta la pestaña original. Si la aplicación asociada modifica la cop
 ## Ver imágenes y leer cómics CBZ
 
 Abra una imagen en el visor integrado. El orden natural (2 antes de 10) abarca la carpeta o todo el CBZ. Pase páginas con las teclas izquierda y derecha o la rueda y use Ctrl con la rueda para ampliar una página. Inicio/Fin saltan a los extremos. Espacio alterna la presentación de cuatro segundos por página. F11 alterna la pantalla completa y Esc sale. Muestre las miniaturas en la barra inferior. En **Más / Modo de lectura** elija una página, desplazamiento continuo, dos páginas o lectura de derecha a izquierda.
+
+En Más puedes voltear horizontalmente, consultar EXIF de JPEG o comparar imágenes. La izquierda queda fija al navegar por la derecha. El zoom es común y se exporta el original. Activa el progreso CBZ en el modo de lectura. Abrir la primera página restaura página, zoom, diseño y dirección. Desactivar el historial detiene el registro y borrarlo elimina también el progreso.
 
 ## Ver el comentario del archivo
 

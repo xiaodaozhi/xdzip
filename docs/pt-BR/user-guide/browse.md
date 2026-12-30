@@ -11,6 +11,8 @@ Dê um clique duplo em um arquivo, pressione Enter ou escolha **Abrir** no menu.
 
 No editor, Ctrl+G vai até uma linha. A barra inferior mostra linha, coluna, codificação e quebra de linha. Em **Mais**, ajuste a quebra automática, o realce de sintaxe e a formatação de JSON. Ative `.*` para expressões regulares. Ao substituir, `$1` insere o primeiro grupo e `$$` um cifrão.
 
+Em Mais, busque `12:34:56` ou `2026-03-21 12:34:56` para ir à primeira ocorrência e depois voltar à posição anterior. Separe até oito palavras de 64 caracteres com ponto e vírgula. Aplique o campo vazio para limpar. A visualização hexadecimal encontra `50 4B` entre páginas e aceita posições a partir de zero como `16` ou `0x10`. Selecione de um a oito bytes para ver valores sem sinal LE e BE. A cópia mantém a ordem.
+
 Se o texto aparecer incorreto, reabra com outra codificação antes de editar. Escolha a codificação ao salvar e revise as mudanças. A visão hexadecimal mostra os bytes salvos. Se houver perda, escolha UTF-8. Para arquivos incompatíveis, acesse a visão hexadecimal no menu de contexto.
 
 Clique no número de uma linha para destacar toda a linha lógica, incluindo as partes quebradas automaticamente. Clique novamente para remover o destaque. É possível marcar várias linhas, inclusive em arquivos somente para leitura. O destaque aparece junto aos resultados da busca e é limpo ao fechar a janela do editor.
@@ -57,6 +59,8 @@ Mantenha a aba original aberta. Se o aplicativo associado alterar a cópia tempo
 ## Ver imagens e ler quadrinhos CBZ
 
 Abra uma imagem no visualizador integrado. A ordem natural (2 antes de 10) vale na pasta ou no CBZ inteiro. Vire páginas com as teclas esquerda e direita ou a roda do mouse. Use Ctrl com a roda para ampliar uma página. Home/End vão ao início e ao fim. Espaço alterna a apresentação de quatro segundos por página. F11 alterna a tela cheia e Esc sai dela. Mostre miniaturas na barra inferior e escolha uma página, rolagem contínua, duas páginas ou leitura da direita para a esquerda em **Mais / Modo de leitura**.
+
+Em Mais, espelhe horizontalmente, consulte EXIF de JPEG ou compare imagens. A esquerda fica fixa enquanto você navega à direita. O zoom é vinculado e a exportação mantém o original. Ative o progresso CBZ no modo de leitura. Abrir a primeira página restaura página, zoom, layout e direção. Desativar o histórico interrompe a gravação. Limpá-lo apaga também o progresso.
 
 ## Ver o comentário do arquivo
 
