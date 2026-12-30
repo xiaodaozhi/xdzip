@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "profiles": {
-    "worker": "29 real-worker checks with bounded/generated or pinned small archives.",
-    "large": "5 large streaming, creation, extraction and index checks, serial except for the optional pair of read-only RAR streams."
+    "worker": "30 real-worker checks with bounded/generated or pinned small archives.",
+    "large": "7 large streaming, creation, extraction and index checks, serial except for the optional pair of read-only RAR streams."
   },
   "cases": [
     {
@@ -66,6 +66,20 @@
       "source": "crates/xdzip-runtime/src/extraction/tests.rs",
       "profile": "large",
       "prerequisites": ["zip64-boundary"],
+      "timeout_seconds": 900
+    },
+    {
+      "name": "extraction::tests::disk_iteration_tar_queries_keep_physical_selection",
+      "source": "crates/xdzip-runtime/src/extraction/tests.rs",
+      "profile": "large",
+      "prerequisites": ["tar-index"],
+      "timeout_seconds": 600
+    },
+    {
+      "name": "extraction::tests::disk_iteration_zip_across_batch_retry",
+      "source": "crates/xdzip-runtime/src/extraction/tests.rs",
+      "profile": "large",
+      "prerequisites": ["batch-zip"],
       "timeout_seconds": 900
     },
     {

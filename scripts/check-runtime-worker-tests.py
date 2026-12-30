@@ -41,13 +41,14 @@ def inventory():
     spec = json.loads(SPEC.read_text(encoding='utf-8'))
     cases = spec['cases']
     names = [case['name'] for case in cases]
-    if spec['schema_version'] != 1 or len(names) != 35 or len(set(names)) != len(names):
-        raise ValueError('Runtime inventory must contain the 35 distinct tracked cases')
+    if spec['schema_version'] != 1 or len(names) != 37 or len(set(names)) != len(names):
+        raise ValueError('Runtime inventory must contain the 37 distinct tracked cases')
     for case in cases:
         if (case['profile'] not in spec['profiles'] or not 1 <= case['timeout_seconds'] <= 900
                 or not re.fullmatch(r'[a-z_][\w]*(?:::[a-z_][\w]*)+', case['name'])
                 or not set(case['prerequisites']) <= {
-                    'rar-fixed', 'rar-comments', 'rar7-genuine', 'million-index', 'zip64-boundary'}
+                    'rar-fixed', 'rar-comments', 'rar7-genuine', 'million-index', 'zip64-boundary',
+                    'tar-index', 'batch-zip'}
                 or not (ROOT/case['source']).resolve().is_relative_to(ROOT/'crates/xdzip-runtime/src')):
             raise ValueError('Invalid runtime case declaration')
     return cases
@@ -118,6 +119,21 @@ def prepare(selected, output, args):
         module = load_module('check-rar7-genuine-fixture.py')
         path, sources['rar7'] = module.prepare(output/'fixtures/rar7', args.rar7_cache, args.offline)
         environment['XDZIP_RAR7_GENUINE_FIXTURE'] = str(path)
+    for requirement, filename, variable, count in (
+            ('tar-index', 'owned-index.tar', 'XDZIP_LARGE_TAR_FIXTURE', 100_001),
+            ('batch-zip', 'owned-batch.zip', 'XDZIP_BATCH_FIXTURE', 100_003)):
+        if requirement not in required:
+            continue
+        module = load_module('probe-large-index.py')
+        path = output/'fixtures'/filename
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if requirement == 'tar-index':
+            module.generate_tar(path, count, 'tar')
+        else:
+            module.generate_batch(path)
+        sources[requirement] = {'records': count, 'bytes': path.stat().st_size,
+                                'sha256': digest(path), 'recipe_sha256': digest(ROOT/'scripts/probe-large-index.py')}
+        environment[variable] = str(path)
     if 'million-index' in required:
         module = load_module('probe-large-index.py')
         path = output/'fixtures/owned-million.zip'
