@@ -136,6 +136,8 @@ class WorkflowTests(unittest.TestCase):
                  if step.get('uses', '').startswith('actions/cache/save@')}
         base = saves['${{ steps.base-qt.outputs.cache-primary-key }}']
         secured = saves['${{ steps.secured-qt.outputs.cache-primary-key }}']
+        self.assertLess(stages['Preflight'], stages['SDK'])
+        self.assertNotIn('continue-on-error', steps[stages['Preflight']])
         self.assertLess(stages['SDK'], base)
         self.assertLess(base, stages['Prepare'])
         self.assertLess(stages['Prepare'], secured)

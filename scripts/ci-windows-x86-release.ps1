@@ -2,7 +2,7 @@ param(
     [string]$QtPrefix,
     [string]$ToolsDirectory,
     [int]$Jobs = 6,
-    [ValidateSet('SDK', 'Prepare', 'Acceptance')]
+    [ValidateSet('Preflight', 'SDK', 'Prepare', 'Acceptance')]
     [string]$Stage = 'Acceptance'
 )
 $ErrorActionPreference = 'Stop'
@@ -25,8 +25,12 @@ $env:XDZIP_CLI_RELEASE_BUILD = '1'
 $git = (Get-Command git).Source
 $gitTools = Join-Path (Split-Path (Split-Path $git)) 'usr/bin'
 $env:PATH = "$env:PATH;$gitTools"
-New-Item -ItemType Directory -Force build/tmp,build/review | Out-Null
-$env:TEMP = (Resolve-Path build/tmp).Path
+New-Item -ItemType Directory -Force build/review | Out-Null
+$temp = New-Item -ItemType Directory "build/xt-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
+# Archive tests refuse writable inherited grants for other users.
+$sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+& icacls $temp.FullName /inheritance:r /grant:r "*${sid}:(OI)(CI)F" | Out-Null
+$env:TEMP = $temp.FullName
 $env:TMP = $env:TEMP
 if (!(Test-Path "$ToolsDirectory/Scripts/python.exe")) {
     & $python -m venv $ToolsDirectory
@@ -39,11 +43,15 @@ if ($Stage -eq 'SDK') {
 }
 $version = & $python -B -c "import sys; sys.path.insert(0,'scripts'); from desktop_environment import locked_rust_version; print(locked_rust_version())"
 $toolchain = "$version-i686-pc-windows-msvc"
-if ($Stage -eq 'Prepare') {
+if ($Stage -eq 'Preflight') {
     & $rustup toolchain install $toolchain --profile minimal --force-non-host --component rustfmt --component clippy
 }
 $rustc = & $rustup which --toolchain $toolchain rustc
 $env:PATH = "$(Split-Path $rustc);$QtPrefix/bin;$env:PATH"
+if ($Stage -eq 'Preflight') {
+    & cargo test --workspace --locked --no-run
+    return
+}
 $desktop = @('--qt-prefix', $QtPrefix, '--tools-dir', $ToolsDirectory, '--build-dir', 'build/desktop', '--output-dir', 'build/review', '--jobs', $Jobs)
 if ($Stage -eq 'Prepare') {
     & $py -B scripts/preflight-qt-licenses.py

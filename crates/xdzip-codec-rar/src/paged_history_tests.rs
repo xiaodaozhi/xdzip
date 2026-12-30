@@ -578,5 +578,8 @@ fn logical_and_directory_math_reject_overflow_without_allocation() {
         admission(1, 1, MEMORY_BYTES, u64::MAX),
         Err(DecodeError::Limit)
     );
+    #[cfg(target_pointer_width = "32")]
+    assert_eq!(amount::<u32>(usize::MAX), Ok(17_179_869_180));
+    #[cfg(target_pointer_width = "64")]
     assert_eq!(amount::<u32>(usize::MAX), Err(DecodeError::Limit));
 }
