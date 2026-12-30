@@ -70,8 +70,10 @@ def main():
     import winreg
     for key in ('Software\\xdzip\\Install', 'Software\\xdzip\\InstallX86', 'Software\\Classes\\xdzip.Archive'):
         try:
-            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key):
-                parser.error('Refusing to replace an existing xdzip installation')
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key) as handle:
+                subkeys, values, _ = winreg.QueryInfoKey(handle)
+                if subkeys or values:
+                    parser.error(f'Refusing to replace xdzip registration at HKCU\\{key}')
         except FileNotFoundError:
             pass
     output = args.output.resolve()

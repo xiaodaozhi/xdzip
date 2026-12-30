@@ -144,6 +144,8 @@ class WorkflowTests(unittest.TestCase):
         self.assertLess(secured, stages['Acceptance'])
         self.assertNotIn('continue-on-error', steps[stages['Prepare']])
         self.assertNotIn('continue-on-error', steps[stages['Acceptance']])
+        driver = (ROOT/'scripts/ci-windows-x86-release.ps1').read_text(encoding='utf-8')
+        self.assertLess(driver.index('scripts/check-windows-update.py'), driver.index('scripts/desktop.py build'))
 
     def test_graph_rejects_missing_jobs_cycles_and_duplicate_yaml_keys(self):
         with self.assertRaisesRegex(ValueError, 'missing-job-dependency'):

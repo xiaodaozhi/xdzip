@@ -59,6 +59,7 @@ if ($Stage -eq 'Prepare') {
     & $py -B -c "import sys; from pathlib import Path; sys.path.insert(0,'scripts'); from qt_image_bundle import check_decode; work=Path('build/qx-decode').resolve(); work.mkdir(exist_ok=True); print(check_decode(Path(sys.argv[1]).resolve(), work))" $QtPrefix
     return
 }
+& $py -B scripts/check-windows-update.py --x86 --offline --output build/review/x86-update
 & $py -B scripts/desktop.py build @desktop
 & $py -B scripts/desktop.py test @desktop
 & $py -B scripts/desktop.py package @desktop
@@ -66,7 +67,6 @@ if ($Stage -eq 'Prepare') {
 & $py -B scripts/check-native-sessions.py --tests build/desktop/apps/desktop/xdzip-browser-tests.exe --shell-tests build/desktop/apps/desktop/xdzip-shell-tests.exe --output build/review/x86-native-sessions.json
 & $py -B scripts/cli.py package --build-dir build/desktop/cli --output build/x86-cli --runtime build/windows-runtime-x86/runtime
 Copy-Item build/x86-cli/cli-package.json,build/x86-cli/xdzip-cli-*-windows-x86.zip build/review
-& $py -B scripts/check-windows-update.py --x86 --offline --output build/review/x86-update
 & $py -B scripts/check-windows-x86-install.py --package build/review/xdzip-windows-x86-setup.exe --runtime build/review/windows --output build/review/x86-install.json
 & $py -B scripts/prepare-release.py --packages build/review --output build/staged-x86 --platform windows-x86
 & $py -B scripts/windows_x86_release.py seal
