@@ -22,6 +22,12 @@ Verwenden Sie die Dateiauswahl oder die Befehlszeile. Normale Dateien in unterst
 
 Wählen Sie im Aufgabenfenster **Abbrechen**, um einen Stopp anzufordern, und warten Sie auf den Endstatus. Bereits endgültig gespeicherte Dateien können erhalten bleiben. Klappen Sie die Ergebnisdetails auf, um abgeschlossene, übersprungene und noch nicht fertiggestellte Einträge zu unterscheiden. Entscheiden Sie anhand der Anzahlen und Ursachen, was Sie erneut ausführen möchten. Das Löschen des Verlaufs abgeschlossener Aufgaben entfernt deren Aufgabeneinträge. Die Dateien bleiben auf der Festplatte. [Aufgabenfenster](../ux/task-windows.md)
 
+Öffnen Sie das **Aufgabencenter** unten im Aufgabenmenü. Es zeigt Aufgaben aller Fenster. Schließen beendet keine Aufgabe. Wählen Sie 1 bis 4 parallele Aufgaben, standardmäßig eine. Konflikte und Ressourcenmangel führen zum Warten.
+
+Prüfen Sie nach einem Abbruch Quelle und Ziel im unterbrochenen Eintrag. Fortsetzen vergleicht vorhandene Dateien beim Entpacken byteweise, schreibt nur fehlende und stoppt bei Abweichungen. Erneutes Ausführen fragt nach Konflikten und Passwörtern. Geteilte oder verschachtelte Archive, Links, Zusatzfreigaben, besondere Pfadregeln und temporäre Exporte sind ausgenommen. Dateien werden von Anfang an gelesen.
+
+Filtern Sie den Verlauf nach Zeit und Ergebnis und exportieren Sie JSON. Standard ist die aktuelle Sitzung, alternativ 1, 7, 30 oder 90 Tage. Mit vollständigen Parametern lassen sich Entpacken, Prüfen und einfaches unverschlüsseltes Erstellen aus Dateien wiederholen. Beginnen Sie bei Änderungen neu. Das Löschen des Verlaufs erhält Dateien und unterbrochene Aufgaben.
+
 Öffnen Sie eine wartende Aufgabe im Aufgabenmenü, um Position und Grund zu sehen. Verschieben Sie sie nach oben oder unten oder brechen Sie sie vor dem Start ab. Eine Pause greift am nächsten sicheren Punkt. Weitere Aufgaben warten, bis Sie fortsetzen oder abbrechen. Eine Restzeit erscheint erst bei bekannter Gesamtmenge und ausreichendem Fortschritt.
 
 ## Entpacken wiederholen

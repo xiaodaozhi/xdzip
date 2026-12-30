@@ -5,6 +5,8 @@
 
 La [politique de confidentialité](../../../PRIVACY.md) décrit les données traitées par xdzip et les choix proposés. Le tableau précise où ces données sont conservées et quand elles sont libérées. La navigation, la compression et l’extraction fonctionnent hors ligne. xdzip n’envoie automatiquement ni télémétrie ni contenu d’archive à l’équipe de maintenance.
 
+Le fichier local tasks-v1.json conserve la concurrence, les tâches interrompues et l’historique facultatif avec chemins et sélections. Limites de 200 résultats et 4 MiB. Aucun mot de passe ou droit temporaire. Les rapports omettent les chemins complets et les paramètres de relance.
+
 | Données | Durée de vie | Stockage et nettoyage |
 | --- | --- | --- |
 | Paramètres et thèmes | Entre les lancements, avec un schéma versionné | Les modifications utilisent un remplacement atomique. En cas d’échec, les paramètres précédents sont conservés et l’interface signale le problème. |

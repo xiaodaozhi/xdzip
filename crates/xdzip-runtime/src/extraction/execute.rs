@@ -6,13 +6,31 @@ use super::{ConflictPolicy, Control, Prompt, Snapshot, Status};
 #[cfg(test)]
 use super::{MAX_FILE_BYTES, MAX_TASK_BYTES};
 use crate::task_interaction::{Interaction, decoding, emit};
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::Path;
 use std::time::{Duration, Instant};
 use xdzip_codec_api::payload::{DecodeError, DecodedSink};
 
 use xdzip_domain::path::PortablePath;
 use xdzip_io::{ExtractionTarget, Grant, OutputError};
+
+// Compare in bounded chunks without staging or opening a completed output for writing.
+struct CompareOutput {
+    reader: std::fs::File,
+    matches: bool,
+}
+impl Write for CompareOutput {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        let mut buf = [0u8; 16384];
+        let n = bytes.len().min(buf.len());
+        self.reader.read_exact(&mut buf[..n])?;
+        self.matches &= buf[..n] == bytes[..n];
+        Ok(n)
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
 
 pub(super) fn output(error: OutputError) -> &'static str {
     error.code()
@@ -352,6 +370,67 @@ pub(crate) fn run(mut job: Job, id: u64, control: &Control, publish: &mut dyn Fn
             }
             let mut overwrite = None;
             if let Some(existing) = existing {
+                if job.rules.reconcile {
+                    if existing.version.length != entry.size || existing.source_protected {
+                        return Err("target_changed");
+                    }
+                    interaction.decode(
+                        entry,
+                        control,
+                        &mut stats,
+                        start,
+                        publish,
+                        |password, stats, publish| {
+                            let mut comparison = CompareOutput {
+                                reader: target
+                                    .verification_input(&path, parent_identity, &existing)
+                                    .map_err(output)?,
+                                matches: true,
+                            };
+                            let mut meter = Meter {
+                                space: None,
+                                writer: &mut comparison,
+                                stats,
+                                control,
+                                precharged: &mut precharged,
+                                output_bytes: &mut output_bytes,
+                                auxiliary: &mut auxiliary,
+                                file_bytes: 0,
+                                file_limit,
+                                task_limit,
+                                count_written: false,
+                                error: None,
+                                start,
+                                last: Instant::now(),
+                                publish,
+                            };
+                            let decoded = decoder.decode_with_password(
+                                entry,
+                                &mut meter,
+                                &control.cancel,
+                                password,
+                            );
+                            job.source.validate().map_err(|_| "source_changed")?;
+                            decoded.map_err(|e| meter.error.unwrap_or_else(|| decoding(e)))?;
+                            if meter.file_bytes != entry.size
+                                || !comparison.matches
+                                || target
+                                    .existing_with_parent(&path, parent_identity)
+                                    .map_err(output)?
+                                    .is_none_or(|now| now.version != existing.version)
+                            {
+                                return Err("target_changed");
+                            }
+                            Ok(())
+                        },
+                    )?;
+                    stats.skipped_files += 1;
+                    stats.record(&path.display(), entry.size, "skipped", "");
+                    pending_file = None;
+                    next += 1;
+                    emit(&mut stats, start, publish);
+                    continue;
+                }
                 if has_links && policy != ConflictPolicy::Rename {
                     return Err("output_conflict");
                 }

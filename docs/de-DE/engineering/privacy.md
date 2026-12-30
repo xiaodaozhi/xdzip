@@ -5,6 +5,8 @@
 
 Die [Datenschutzerklärung](../../../PRIVACY.md) beschreibt, welche Daten xdzip verarbeitet und welche Optionen Ihnen zur Verfügung stehen. Die Tabelle zeigt, wo Daten gespeichert werden und wann sie freigegeben werden. Durchsuchen, Komprimieren und Entpacken funktionieren offline. xdzip sendet keine Telemetrie oder Archivinhalte automatisch an die Projektbetreuer.
 
+Die lokale Datei tasks-v1.json enthält Parallelität, Wiederaufnahme und optional den Verlauf mit Pfaden und Auswahl. Maximal 200 Ergebnisse und 4 MiB. Keine Passwörter oder temporären Rechte. Berichte enthalten keine vollständigen Pfade oder Wiederholungsparameter.
+
 | Daten | Lebensdauer | Speicherung und Bereinigung |
 | --- | --- | --- |
 | Einstellungen und Designs | Über Neustarts hinweg, mit versioniertem Schema | Änderungen verwenden atomaren Austausch. Schlägt das Speichern fehl, bleiben die bisherigen Einstellungen erhalten und die Oberfläche meldet den Fehler. |

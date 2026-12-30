@@ -5,6 +5,8 @@
 
 La [política de privacidad](../../../PRIVACY.md) explica qué datos maneja xdzip y qué opciones tienen los usuarios. La tabla indica dónde se guardan los datos y cuándo se liberan. La exploración, la compresión y la extracción funcionan sin conexión. xdzip no envía automáticamente telemetría ni contenido de archivos comprimidos al responsable del proyecto.
 
+El archivo local tasks-v1.json guarda la concurrencia, los planes interrumpidos y el historial opcional con rutas y selecciones. Hasta 200 resultados y 4 MiB. No guarda contraseñas ni permisos temporales. Los informes omiten rutas completas y parámetros de repetición.
+
 | Datos | Duración | Almacenamiento y limpieza |
 | --- | --- | --- |
 | Ajustes y temas | Entre ejecuciones, con un esquema versionado | Los cambios usan reemplazo atómico. Si falla una actualización, conserva los ajustes anteriores y la interfaz informa del error. |

@@ -141,6 +141,10 @@ void ApplicationSessions::adopt(QQuickWindow *window) {
     auto *page = window->property("activePage").value<QObject *>();
     auto *session = add(window, page);
     activate(session, false);
+    if (!m_offeredRecovery && (m_book.recovery() || m_book.failed())) {
+        m_offeredRecovery = true;
+        window->setProperty("taskCenterOpen", true);
+    }
 }
 ApplicationSessions::Session *ApplicationSessions::add(QQuickWindow *window, QObject *page) {
     if (!page)
@@ -156,6 +160,7 @@ ApplicationSessions::Session *ApplicationSessions::add(QQuickWindow *window, QOb
     session->controller = page->findChild<BrowserController *>();
     if (!session->controller)
         return nullptr;
+    session->controller->setTaskBook(&m_book);
     page->setProperty("sessionIdentity", session->id);
     if (window)
         connect(page, SIGNAL(dialogVisibilityChanged()), this, SLOT(checkShellWindows()),
@@ -980,6 +985,86 @@ int ApplicationSessions::activeTaskCount() const {
         }
     return count;
 }
+void ApplicationSessions::controlTask(const QString &identity, const QString &action) {
+    if (m_quitting || m_quitDecisionPending)
+        return;
+    for (const auto &s : m_sessions) {
+        if (!s->controller || s->retiring || !identity.startsWith(s->id + '/'))
+            continue;
+        auto *reader = s->controller.data();
+        const auto id = identity.mid(s->id.size() + 1);
+        for (const auto &item : reader->tasks()) {
+            const auto task = item.toMap();
+            if (task.value("id") != id || task.value("terminal").toBool())
+                continue;
+            if (action == "cancel")
+                reader->cancelTask(id);
+            else if (action == "up" || action == "down")
+                reader->moveQueuedTask(id, action == "up" ? -1 : 1);
+            else if (action == "pause" || action == "resume")
+                reader->setTaskPaused(id, action == "pause");
+            return;
+        }
+    }
+}
+bool ApplicationSessions::replayRecord(const QString &id, bool resume) {
+    if (m_quitting || m_quitDecisionPending || !m_active)
+        return false;
+    const auto row = m_book.plan(id);
+    const auto params = row.value("params").toMap();
+    if (params.isEmpty() ||
+        (resume && (!row.value("resumable").toBool() || row.value("status") != "interrupted")))
+        return false;
+    const auto source = params.value("source").toString();
+    const auto target = params.value("target").toString();
+    const auto inputs = params.value("inputs").toStringList();
+    const auto versions = params.value("versions").toStringList();
+    const auto name = row.value("archive").toString();
+    const bool creating = row.value("kind") == "create";
+    if (creating) {
+        if (inputs.isEmpty() || inputs.size() != versions.size() || inputs.size() > 128 ||
+            QFileInfo(name).fileName() != name || !QDir::isAbsolutePath(target) ||
+            !QFileInfo(target).isDir() || QFileInfo::exists(QDir(target).filePath(name)))
+            return false;
+        for (int i = 0; i < inputs.size(); ++i)
+            if (versions[i].isEmpty() || TaskBook::stamp(inputs[i]) != versions[i])
+                return false;
+    } else {
+        if (!QDir::isAbsolutePath(source) || params.value("version").toString().isEmpty() ||
+            TaskBook::stamp(source) != params.value("version").toString())
+            return false;
+        if (row.value("kind") == "extract" &&
+            (!QDir::isAbsolutePath(target) || !QFileInfo(target).isDir()))
+            return false;
+        if (row.value("kind") != "extract" && row.value("kind") != "check")
+            return false;
+    }
+    auto *s = create(false, m_active);
+    if (!s)
+        return false;
+    auto *reader = s->controller.data();
+    if (!creating) {
+        s->path = key(source);
+        if (archiveMutationPending(s)) {
+            closeSession(s->id);
+            return false;
+        }
+    }
+    activate(s);
+    if (creating) {
+        reader->startCreation(inputs, target, name, params.value("method").toInt(),
+                              params.value("level").toInt(), 0, {}, params.value("solid").toBool(),
+                              false, params.value("exclusions").toString(), {},
+                              params.value("manifest").toBool());
+        return reader->busy();
+    }
+    connect(
+        reader, &BrowserController::archiveOpened, reader,
+        [reader, row, resume](const QString &) { reader->replayAfterOpen(row, resume); },
+        Qt::SingleShotConnection);
+    reader->openPathWithEncoding(source, row.value("encoding").toString());
+    return true;
+}
 void ApplicationSessions::showTask(const QString &identity) {
     const auto slash = identity.indexOf('/');
     if (slash <= 0 || slash == identity.size() - 1 || m_quitting)
@@ -1005,6 +1090,7 @@ bool ApplicationSessions::hasFinishedTasks() const {
     });
 }
 void ApplicationSessions::clearFinishedTasks() {
+    m_book.clearHistory();
     for (const auto &session : m_sessions)
         if (session->controller)
             session->controller->clearFinishedTasks();

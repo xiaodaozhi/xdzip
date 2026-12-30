@@ -22,6 +22,12 @@ Abre el menú de tareas para volver a una operación en curso o consultar sus re
 
 Elige **Cancelar** en la ventana de la tarea para solicitar la detención. Espera a que llegue al estado final. Los archivos que ya se hayan guardado de forma definitiva pueden permanecer en el destino. Amplía los detalles para distinguir elementos completados, omitidos y pendientes. Consulta las cantidades y los motivos antes de decidir qué repetir. Borrar el historial de tareas completadas elimina sus entradas y conserva los archivos en el disco. [Ventana de tareas](../ux/task-windows.md)
 
+Abra el **Centro de tareas** desde el menú de tareas inferior. Reúne las tareas de todas las ventanas y cerrarlo no las cancela. Elija de 1 a 4 tareas paralelas, una por defecto. Los conflictos o la falta de recursos hacen que las tareas esperen.
+
+Tras un cierre inesperado, revise el origen y el destino de una tarea interrumpida. Reanudar compara los archivos existentes byte a byte, escribe los que faltan y se detiene ante diferencias. Repetir vuelve a preguntar por conflictos y contraseñas. Se excluyen archivos divididos o anidados, enlaces, permisos adicionales, rutas transformadas y exportaciones temporales. Se lee cada archivo desde el inicio.
+
+Filtre el historial por tiempo y resultado y exporte JSON. Se conserva la sesión actual o 1, 7, 30 o 90 días. Con parámetros completos puede repetir la extracción, la comprobación y la creación sencilla sin cifrar a partir de archivos. Inicie una nueva tarea si hay cambios. Borrar el historial conserva archivos y tareas interrumpidas.
+
 Abre una tarea en espera en el menú de tareas para ver su posición y el motivo. Puedes subirla, bajarla o cancelarla antes de que empiece. La pausa se aplica en el siguiente punto seguro. Las demás tareas esperan hasta que reanudes o canceles la actual. El tiempo restante aparece cuando se conoce el total y se ha medido suficiente progreso.
 
 ## Reintentar una extracción

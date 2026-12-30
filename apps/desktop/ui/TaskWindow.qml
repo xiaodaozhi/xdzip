@@ -150,7 +150,9 @@ OperationWindow {
                             Text {
                                 objectName: "taskQueueReason"
                                 Layout.fillWidth: true
-                                text: root.resultTask.blocker === "paused" ? qsTrId("tasks.waitPaused")
+                                text: root.resultTask.blocker === "path" ? qsTrId("center.path")
+                                    : root.resultTask.blocker === "budget" ? qsTrId("center.budget")
+                                    : root.resultTask.blocker === "paused" ? qsTrId("tasks.waitPaused")
                                     : root.resultTask.blocker === "waiting_password" ? qsTrId("tasks.waitPassword")
                                     : root.resultTask.blocker === "waiting" ? qsTrId("tasks.waitConflict")
                                     : qsTrId("tasks.waitTurn")

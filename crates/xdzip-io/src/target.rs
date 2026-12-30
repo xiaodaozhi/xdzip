@@ -975,6 +975,36 @@ impl Grant {
         }))
     }
 
+    /// Read through the same confined parent as conflict inspection. A recovery
+    /// record never grants read access or authorizes an overwrite.
+    pub fn verification_input(
+        &self,
+        path: &PortablePath,
+        parent_identity: Option<FileIdentity>,
+        expected: &ExistingFile,
+    ) -> Result<File, OutputError> {
+        if expected.source_protected {
+            return Err(OutputError::UnsafeTarget);
+        }
+        let parent = self.output_parent(path, parent_identity)?;
+        let mut options = OpenOptions::new();
+        options.read(true).follow(FollowSymlinks::No);
+        #[cfg(unix)]
+        {
+            use cap_std::fs::OpenOptionsExt;
+            options.custom_flags(libc::O_NONBLOCK);
+        }
+        let file = parent
+            .dir
+            .open_with(path.parts().last().expect("validated leaf"), &options)
+            .map_err(|_| OutputError::TargetChanged)?
+            .into_std();
+        if FileVersion::read(&file).map_err(failure)? != expected.version {
+            return Err(OutputError::TargetChanged);
+        }
+        self.revalidate_parent(path, &parent)?;
+        Ok(file)
+    }
     fn open_existing_leaf(&self, dir: &Dir, leaf: &str) -> io::Result<File> {
         #[cfg(target_os = "linux")]
         if self.unix_shared.is_some() {

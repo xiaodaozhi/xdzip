@@ -166,8 +166,8 @@ Item {
         return result ? qsTrId("integrity.result").arg(verified).arg(Math.max(0, Number(task.files || 0) - Number(verified)))
                       : qsTrId("integrity.files").arg(verified).arg(task.files || "0");
     }
-    function taskFraction(): real {
-        const t = taskSnapshot;
+    function taskFraction(): real { return fractionFor(taskSnapshot); }
+    function fractionFor(t: var): real {
         if (t.status === "succeeded")
             return 1;
         const bytes = Number(t.declaredBytes || 0);

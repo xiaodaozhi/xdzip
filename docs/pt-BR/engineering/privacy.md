@@ -5,6 +5,8 @@
 
 A [política de privacidade](../../../PRIVACY.md) explica os dados tratados pelo xdzip e as opções disponíveis. A tabela mostra onde os dados ficam e quando são liberados. Navegação, compactação e extração funcionam sem conexão. O xdzip não envia automaticamente telemetria nem conteúdo de arquivos compactados aos responsáveis pela manutenção.
 
+O arquivo local tasks-v1.json guarda concorrência, planos interrompidos e histórico opcional, incluindo caminhos e seleções. Limite de 200 resultados e 4 MiB. Senhas e permissões temporárias não são salvas. Os relatórios omitem caminhos completos e parâmetros de repetição.
+
 | Dados | Tempo de vida | Armazenamento e limpeza |
 | --- | --- | --- |
 | Configurações e temas | Entre execuções, em um esquema versionado | As alterações usam substituição atômica. Se houver falha, preservam-se as configurações anteriores e a interface informa o erro. |

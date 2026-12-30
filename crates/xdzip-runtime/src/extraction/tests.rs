@@ -59,6 +59,44 @@ pub(super) fn execute(
 }
 
 #[test]
+fn restart_compares_verified_outputs_and_never_replaces_changed_files() {
+    let target = Target::new();
+    let a = archive("tree.zip");
+    let rules = OutputRules::default().with_reconciliation();
+    let resume = || {
+        let job = a
+            .extraction_with_rules(target.options(), &Cancellation::default(), false, &rules)
+            .unwrap();
+        let mut last = None;
+        run(job, 2, &Control::default(), &mut |s| last = Some(s));
+        last.unwrap()
+    };
+    let path = target.0.join("data.bin");
+    let data = (0..=255u8).cycle().take(262144).collect::<Vec<_>>();
+    std::fs::write(&path, &data).unwrap();
+    let before = xdzip_io::FileVersion::read(&std::fs::File::open(&path).unwrap()).unwrap();
+    let done = resume();
+    assert_eq!(done.status, Status::Succeeded, "{}", done.error);
+    assert_eq!((done.committed_files, done.skipped_files), (2, 1));
+    assert_eq!(
+        before,
+        xdzip_io::FileVersion::read(&std::fs::File::open(&path).unwrap()).unwrap()
+    );
+    let again = resume();
+    assert_eq!((again.committed_files, again.skipped_files), (0, 3));
+    let other = vec![42; data.len()];
+    std::fs::write(&path, &other).unwrap();
+    assert_eq!(resume().error, "target_changed");
+    assert_eq!(std::fs::read(&path).unwrap(), other);
+    let mut options = target.options();
+    options.conflict = ConflictPolicy::Overwrite;
+    assert!(
+        a.extraction_with_rules(options, &Cancellation::default(), false, &rules)
+            .is_err()
+    );
+}
+
+#[test]
 fn large_zip_limits_follow_the_filtered_selection_and_never_change_defaults() {
     let target = Target::new();
     let cancel = Cancellation::default();

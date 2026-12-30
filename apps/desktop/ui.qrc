@@ -142,6 +142,7 @@
     <file>ui/AppButton.qml</file>
     <file>ui/OperationWindow.qml</file>
     <file>ui/OperationTasks.qml</file>
+    <file>ui/TaskCenter.qml</file>
     <file>ui/ShellHost.qml</file>
     <file>ui/ShellActionsWindow.qml</file>
     <file>ui/OperationConfirmationWindow.qml</file>

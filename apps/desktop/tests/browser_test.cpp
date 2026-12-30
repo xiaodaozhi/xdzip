@@ -6177,6 +6177,203 @@ QtObject {
         QCOMPARE(current().value("status").toString(), QStringLiteral("succeeded"));
         QVERIFY(QFileInfo::exists(output.filePath("backup.zip")));
     }
+    void taskBookRoundTrip() {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        test_environment::ScopedVariable config("XDZIP_SETTINGS_PATH",
+                                                dir.filePath("settings.ini"));
+        QString id;
+        {
+            TaskBook book;
+            QVERIFY(!book.failed());
+            book.configure(3, 7);
+            id = book.begin({{"kind", "extract"},
+                             {"archive", "sample.zip"},
+                             {"resumable", true},
+                             {"params", QVariantMap{{"source", dir.filePath("sample.zip")}}}});
+            QVERIFY(!book.recovery());
+            auto check = book.begin({{"kind", "check"}, {"archive", "review.zip"}});
+            book.update(check, {{"status", "failed"},
+                                {"terminal", true},
+                                {"committedFiles", "2"},
+                                {"errorCode", "output_io"},
+                                {"password", "private-value"}});
+            const auto bytes = book.report({check});
+            QVERIFY(bytes.contains("review.zip") && !bytes.contains("private-value") &&
+                    !bytes.contains("params"));
+            QCOMPARE(book.records().size(), 1);
+            QVERIFY(book.records().first().toMap().value("partial").toBool());
+        }
+        {
+            TaskBook book;
+            QCOMPARE(book.limit(), 3);
+            QCOMPARE(book.retention(), 7);
+            QVERIFY(book.recovery());
+            QCOMPARE(book.records().size(), 2);
+            book.clearHistory();
+            QCOMPARE(book.records().size(), 1);
+            book.remove(id);
+            QVERIFY(book.records().isEmpty());
+        }
+        QFile data(dir.filePath("tasks-v1.json"));
+        QVERIFY(data.open(QIODevice::WriteOnly | QIODevice::Append));
+        data.write("damaged");
+        data.close();
+        TaskBook invalid;
+        QVERIFY(invalid.failed() && !invalid.recovery() && invalid.records().isEmpty());
+        TaskClaim a, b;
+        a.exclusive = b.exclusive = false;
+        a.write = "/target";
+        b.reads = QStringList{"/target/item"};
+        QCOMPARE(b.blocked({a}, 2), QStringLiteral("path"));
+        b.reads.clear();
+        b.write = "/elsewhere";
+        b.freeBytes = 1;
+        QCOMPARE(b.blocked({a}, 2), QStringLiteral("budget"));
+        b.freeBytes = qint64(4) << 30;
+        QVERIFY(b.blocked({a}, 2).isEmpty());
+        QCOMPARE(b.blocked({a}, 1), QStringLiteral("limit"));
+        b.units = 2;
+        QCOMPARE(b.blocked({b}, 3), QStringLiteral("path"));
+        a.write.clear();
+        QVERIFY(!b.blocked({a, a, a}, 4).isEmpty());
+    }
+
+    void taskCenterRecovery_data() {
+        entryEditorFindAndReplace_data();
+    }
+    void taskCenterRecovery() {
+        QFETCH(QString, language);
+        QFETCH(double, factor);
+        const auto restore = qScopeGuard([] { initializeUiText("zh-CN"); });
+        QVERIFY(initializeUiText(language));
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        test_environment::ScopedVariable config("XDZIP_SETTINGS_PATH",
+                                                dir.filePath("settings.ini"));
+        const auto src = dir.filePath("Travel.zip");
+        QVERIFY(QFile::copy(QStringLiteral(XDZIP_FIXTURES "/../extract/tree.zip"), src));
+        const auto dest = dir.filePath("Travel");
+        QVERIFY(QDir().mkpath(dest));
+        const auto completed = QDir(dest).filePath("data.bin");
+        QFile data(completed);
+        QVERIFY(data.open(QIODevice::WriteOnly));
+        QByteArray bytes;
+        for (int n = 0; n < 256; ++n)
+            bytes.append(char(n));
+        QCOMPARE(data.write(bytes.repeated(1024)), 262144);
+        data.close();
+        const auto before = TaskBook::stamp(completed);
+        QString id;
+        {
+            BrowserController probe;
+            probe.openPath(src);
+            QTRY_VERIFY(probe.ready() && !probe.busy());
+            probe.prepareExtraction(true);
+            QTRY_VERIFY(!probe.extractionIntent().isEmpty() && !probe.busy());
+            probe.checkTarget(dest);
+            QTRY_VERIFY(probe.targetMatches(dest));
+            TaskBook previous;
+            previous.configure(2, 7);
+            xdzip::reader::Command c{};
+            c.kind = xdzip::reader::CommandKind::Extract;
+            c.path = dest.toStdString();
+            c.all = true;
+            c.target_identity = probe.targetCheck().value("identity").toString().toStdString();
+            auto plan = TaskBook::describe(c, src, true);
+            QVERIFY(plan.value("resumable").toBool());
+            plan.insert("committedFiles", "1");
+            plan.insert("files", "3");
+            id = previous.begin(plan);
+        }
+        QQmlApplicationEngine engine;
+        engine.load(QUrl("qrc:/xdzip/ui/Browser.qml"));
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
+        auto *prefs = engine.singletonInstance<UiPreferences *>("Xdzip.Settings", "AppSettings");
+        QVERIFY(window && prefs);
+        ApplicationSessions sessions(&engine, prefs);
+        sessions.adopt(window);
+        window->resize(factor == 1 ? 980 : 850, 630);
+        prefs->preview(factor == 1.25 ? "dark" : "light", factor);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        auto *book = qobject_cast<TaskBook *>(sessions.taskBook());
+        QVERIFY(book && book->recovery());
+        auto *surface = window->contentItem();
+        QQuickItem *center = nullptr;
+        QTRY_VERIFY((center = findVisual(surface, "taskCenter")) && center->isVisible());
+        auto *view = findVisual(center, "centerList");
+        QVERIFY(view);
+        QTRY_COMPARE(view->property("count").toInt(), 1);
+        QVERIFY(center->setProperty("expanded", id));
+        QVERIFY(center->setProperty("preferences", true));
+        QTRY_VERIFY(view->height() > 180);
+        const auto audit = qEnvironmentVariable("XDZIP_CENTER_AUDIT");
+        if (!audit.isEmpty() && factor == 1)
+            QVERIFY(visual_audit::save(window, audit, "recovery-" + language));
+        QVERIFY(window->setProperty("taskCenterOpen", false));
+        QVERIFY(sessions.replayRecord(id, true));
+        QTRY_VERIFY_WITH_TIMEOUT(QFileInfo::exists(QDir(dest).filePath("照片/说明.txt")), 15000);
+        QTRY_VERIFY_WITH_TIMEOUT(
+            !sessions.activeTaskCount() && !book->recovery() && !book->records().isEmpty(), 15000);
+        QCOMPARE(TaskBook::stamp(completed), before);
+        const auto result = book->records().first().toMap();
+        QCOMPARE(result.value("status").toString(), QStringLiteral("succeeded"));
+        QCOMPARE(result.value("skippedFiles").toInt(), 1);
+        QCOMPARE(result.value("committedFiles").toInt(), 2);
+        QVERIFY(!sessions.replayRecord(id, true));
+        QVERIFY(window->setProperty("taskCenterOpen", true));
+        QTRY_VERIFY((center = findVisual(surface, "taskCenter")) && center->isVisible());
+        auto *filter = findVisual(center, "taskCategory");
+        QVERIFY(filter && filter->setProperty("currentIndex", 4));
+        QVERIFY(center->setProperty("expanded", result.value("id")));
+        QTest::qWait(100);
+        if (!audit.isEmpty() && factor == 1)
+            QVERIFY(visual_audit::save(window, audit, "history-" + language));
+        sessions.clearFinishedTasks();
+        QVERIFY(book->records().isEmpty() && QFileInfo::exists(completed));
+    }
+
+    void independentTasksRunTogether() {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        test_environment::ScopedVariable config("XDZIP_SETTINGS_PATH",
+                                                dir.filePath("settings.ini"));
+        TaskBook book;
+        book.configure(2, 0);
+        QFile input(dir.filePath("notes.txt"));
+        QVERIFY(input.open(QIODevice::WriteOnly));
+        input.write("notes");
+        input.close();
+        auto prepare = [&](const QString &name) {
+            const auto path = dir.filePath(name);
+            if (!QDir().mkpath(path))
+                return QString{};
+            QFile prior(QDir(path).filePath("sample.zip"));
+            if (!prior.open(QIODevice::WriteOnly))
+                return QString{};
+            prior.write("keep");
+            return path;
+        };
+        const auto one = prepare("one"), two = prepare("two");
+        QVERIFY(!one.isEmpty() && !two.isEmpty());
+        BrowserController first, second, conflict;
+        for (auto *reader : {&first, &second, &conflict})
+            reader->setTaskBook(&book);
+        first.startCreation({input.fileName()}, one, "sample.zip", 0, 6);
+        conflict.startCreation({input.fileName()}, one, "sample.zip", 0, 6);
+        second.startCreation({input.fileName()}, two, "sample.zip", 0, 6);
+        const auto task = [](BrowserController &reader) { return reader.tasks().value(0).toMap(); };
+        QTRY_COMPARE(task(first).value("status").toString(), QStringLiteral("waiting"));
+        QTRY_COMPARE(task(second).value("status").toString(), QStringLiteral("waiting"));
+        QTRY_COMPARE(task(conflict).value("blocker").toString(), QStringLiteral("path"));
+        conflict.cancelTask(task(conflict).value("id").toString());
+        first.cancelTask(task(first).value("id").toString());
+        QTRY_VERIFY(!first.activeTaskCount() && !conflict.activeTaskCount());
+        QCOMPARE(task(second).value("status").toString(), QStringLiteral("waiting"));
+        second.cancelTask(task(second).value("id").toString());
+        QTRY_VERIFY(!second.activeTaskCount());
+    }
+
     void queuedTaskControls_data() {
         QTest::addColumn<QString>("language");
         QTest::newRow("zh") << QStringLiteral("zh-CN");

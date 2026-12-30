@@ -18,6 +18,12 @@ Open the task menu to return to work in progress or view results. Closing an arc
 
 Choose **Cancel** in the task window to request a stop. Wait until the task reports its final state. Files already committed can remain. Expand the result details to distinguish completed, skipped and unfinished items, then use the displayed counts and reasons when deciding what to retry. Clearing finished history removes its task entries and keeps files on disk. [Task window behavior](../ux/task-windows.md)
 
+Open **Task center** from the task menu at the bottom of the main window. It lists tasks across windows. Closing it leaves them running. Choose 1 to 4 parallel tasks in Task settings. The default is one. Independent tasks may overlap while conflicts and resource limits keep others queued.
+
+After an unexpected exit, expand an interrupted item, check the source and destination, then resume, run again or remove the record. Resume rereads ordinary extractions and compares existing files byte for byte. It writes missing files and stops on differences. Run again asks about conflicts and passwords afresh. Split or nested sources, links, extra allowances, special path mappings and temporary exports cannot resume. Large files are read from the beginning.
+
+Filter history by time and result and export JSON. Keep just this session by default or select 1, 7, 30 or 90 days. Extraction, checking and simple unencrypted creation from files can run again when all parameters are available. Start a new task if inputs or outputs change. Clearing history preserves outputs and interrupted records.
+
 Open a waiting task in the task menu to see its position and why it is waiting. Move it up or down, or cancel it before it starts. When Pause is available, the current task stops at the next safe checkpoint and keeps its place. Choose Resume or cancel it to let later tasks proceed. Remaining time appears only when the total is known and enough progress has been measured.
 
 ## Retry an extraction

@@ -2,6 +2,7 @@
 #include "EntryViewDocument.h"
 #include "NativeExport.h"
 #include "RuntimeConnection.h"
+#include "TaskBook.h"
 #include <QAbstractListModel>
 #include <QAbstractTableModel>
 #include <QFileSystemModel>
@@ -574,6 +575,10 @@ class BrowserController : public QObject {
     Q_INVOKABLE void invalidateCreationTarget();
     Q_INVOKABLE bool retryExtraction(const QString &id, const QString &target = {});
     bool submitExtractionRetry(quint64 task, const QString &target, const QString &identity);
+    void setTaskBook(TaskBook *book) {
+        m_book = book;
+    }
+    void replayAfterOpen(const QVariantMap &plan, bool resume);
     Q_INVOKABLE void startExtraction(const QString &target, bool all, bool createFolder,
                                      int conflict, bool allowHighRatio, bool openAfter,
                                      int shellLayout = 0, const QVariantMap &rules = {});
@@ -692,7 +697,8 @@ class BrowserController : public QObject {
     void revealPath(const QString &path);
     QString m_recoveryDirectory;
     std::function<bool(const QString &)> m_directoryOpener;
-    friend class BrowserTest;          // The native test suite injects a receiver-fault event.
+    friend class BrowserTest; // The native test suite injects a receiver-fault event.
+    friend class ApplicationSessions;
     friend class UpdateControllerTest; // Controlled task states exercise the global update barrier.
     struct DirectoryRow {
         QString id, parent, name, path;
@@ -793,7 +799,8 @@ class BrowserController : public QObject {
         QVariantList inputConflicts;
         QStringList inputReceipts;
         QString ticket;
-        QVariantMap preparingTask;
+        QVariantMap preparingTask, historyPlan;
+        QString replaces;
         QString taskId;
         quint64 observedTask = 0;
         quint64 taskSession = 0;
@@ -978,6 +985,11 @@ class BrowserController : public QObject {
     QTimer m_progressRefresh;
     int m_admissionAttempts = 0;
     Result m_result;
+    TaskClaim m_waitingClaim;
+    QPointer<TaskBook> m_book;
+    QHash<quint64, QString> m_recordIds;
+    QVariantMap m_replay;
+    void replayAfterTarget();
     bool m_hasPayload = false;
     enum class OpenCancellation { None, AwaitingOpen, Snapshot, Closing };
     OpenCancellation m_openCancellation = OpenCancellation::None;

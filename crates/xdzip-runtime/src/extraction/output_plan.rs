@@ -32,6 +32,7 @@ pub struct OutputRules {
     types: BTreeSet<String>,
     include_only: bool,
     large_zip: bool,
+    pub(super) reconcile: bool,
 }
 impl OutputRules {
     /// Accept comma or whitespace separated extensions, with an optional dot.
@@ -72,7 +73,14 @@ impl OutputRules {
             types,
             include_only: false,
             large_zip: false,
+            reconcile: false,
         })
+    }
+    /// Explicit restart only. Compare existing output against verified decoded
+    /// bytes. Never reuse an earlier overwrite decision.
+    pub fn with_reconciliation(mut self) -> Self {
+        self.reconcile = true;
+        self
     }
     /// Restrict extraction to matching file extensions. An empty allowlist
     /// must never accidentally expand a saved selection to the full archive.

@@ -174,7 +174,7 @@ qt_add_qml_module(xdzip-desktop-session
     SOURCES BrowserController.h BrowserController.cpp BrowserNavigation.cpp BrowserTransfers.cpp BrowserEntryViews.cpp
         EntryViewDocument.h EntryViewDocument.cpp DocumentPreview.h DocumentPreview.cpp EntryTextLayout.h ViewerProcesses.h ViewerProcesses.cpp
         RuntimeConnection.h RuntimeConnection.cpp DesktopIntegration.h DesktopIntegration.cpp
-        ApplicationSessions.h ApplicationSessions.cpp SingleInstance.h SingleInstance.cpp
+        TaskBook.h TaskBook.cpp ApplicationSessions.h ApplicationSessions.cpp SingleInstance.h SingleInstance.cpp
         ShellBatchController.h ShellBatchController.cpp ShellActionRequest.h ShellActionRequest.cpp
         NativeExport.h NativeExport.cpp NativeDragGesture.h NativeDragGesture.cpp
         PrivateCache.h PrivateCache.cpp)

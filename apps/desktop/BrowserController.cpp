@@ -406,7 +406,7 @@ void TaskListModel::sync(const QVariantList &snapshots) {
 // GUI-thread only. Commands stay with their controllers, including private input
 // selections. The line contains no paths, credentials or backend task handles.
 namespace {
-QPointer<BrowserController> taskOwner;
+QHash<BrowserController *, TaskClaim> taskOwners;
 QList<QPointer<BrowserController>> taskLine;
 } // namespace
 
@@ -489,6 +489,7 @@ BrowserController::BrowserController(QObject *parent)
 }
 BrowserController::~BrowserController() {
     cancelCreationPreview();
+    taskOwners.remove(this);
     taskLine.removeAll(this);
     releaseFont();
     PreviewImages::remove(m_contentPreview.value("image").toString());
@@ -2603,6 +2604,65 @@ bool BrowserController::submitExtractionRetry(quint64 task, const QString &targe
     submit(std::move(command));
     return true;
 }
+void BrowserController::replayAfterOpen(const QVariantMap &row, bool resume) {
+    const auto params = row.value("params").toMap();
+    if (!m_ready || m_busy || m_closing || !m_parents.isEmpty() ||
+        m_sourcePath != params.value("source").toString() ||
+        m_filenameEncoding != row.value("encoding").toString() ||
+        TaskBook::stamp(m_sourcePath) != params.value("version").toString()) {
+        m_toolbarError = explain("source_changed");
+        emit changed();
+        return;
+    }
+    if (row.value("kind") == "check") {
+        startArchiveTest();
+        return;
+    }
+    if (row.value("kind") != "extract")
+        return;
+    m_extractionIntent = {
+        {"session", m_session}, {"archive", m_title}, {"all", params.value("all")}};
+    m_replay = params;
+    m_replay.insert("resume", resume);
+    if (row.value("status") == "interrupted")
+        m_replay.insert("replaces", row.value("id"));
+    checkTarget(params.value("target").toString());
+}
+void BrowserController::replayAfterTarget() {
+    const auto params = std::exchange(m_replay, {});
+    const auto target = params.value("target").toString();
+    if (m_browsingDetached || m_closing || !targetMatches(target) ||
+        params.value("source") != m_sourcePath ||
+        m_targetCheck.value("identity") != params.value("destination") ||
+        TaskBook::stamp(m_sourcePath) != params.value("version").toString()) {
+        m_toolbarError = explain("target_changed");
+        emit changed();
+        return;
+    }
+    xdzip::reader::Command c{};
+    c.kind = xdzip::reader::CommandKind::Extract;
+    c.session = m_session.toULongLong();
+    c.path = target.toStdString();
+    c.target_identity = m_targetCheck.value("identity").toString().toStdString();
+    c.directory = params.value("directory").toString().toStdString();
+    c.all = params.value("all").toBool();
+    for (const auto &id : params.value("selected").toStringList())
+        c.selectors.push_back(id.toStdString());
+    c.create_folder = params.value("folder").toBool();
+    c.exclusions = params.value("types").toString().toStdString();
+    c.include_only = params.value("only").toBool();
+    c.output_mode = quint8(params.value("mode").toUInt());
+    c.strip = quint8(params.value("strip").toUInt());
+    c.flat = params.value("flat").toBool();
+    c.reconcile = params.value("resume").toBool();
+    c.conflict = 0;
+    m_pendingOpenAfter = 0;
+    Result replay;
+    replay.kind = RequestKind::Extraction;
+    replay.taskSession = c.session;
+    replay.replaces = params.value("replaces").toString();
+    submitPrepared(std::move(c), std::move(replay));
+}
 void BrowserController::startArchiveTest() {
     if (m_busy || !m_ready || !runtimeAvailable())
         return;
@@ -3326,6 +3386,15 @@ void BrowserController::submitPrepared(xdzip::reader::Command command, Result re
             result.maintenance = command.conflict;
         m_archiveCancellationRequested = false;
     }
+    if (result.startsTask()) {
+        const bool local = m_parents.isEmpty() && m_volumeName.isEmpty() && !m_sourcePath.isEmpty();
+        m_waitingClaim = TaskClaim::capture(command, m_sourcePath, local);
+        if (m_book && !result.entryView) {
+            result.historyPlan = TaskBook::describe(command, m_sourcePath, local);
+            if (!result.historyPlan.isEmpty())
+                result.historyPlan.insert("encoding", m_filenameEncoding);
+        }
+    }
     m_result = std::move(result);
     m_hasPayload = false;
     m_busy = true;
@@ -3369,7 +3438,7 @@ void BrowserController::submitPrepared(xdzip::reader::Command command, Result re
                 m_waiting->input_selection = std::move(result.input_selection);
                 m_waiting->input_selection_error = result.input_selection_error;
                 // Later arrivals may already be in taskLine. The holder keeps its slot.
-                if (taskOwner == this && m_queuedTask.isEmpty())
+                if (taskOwners.contains(this) && m_queuedTask.isEmpty())
                     submitAdmitted();
                 else
                     attemptSubmission();
@@ -3385,17 +3454,26 @@ static QString eventText(const rust::String &value) {
 }
 
 void BrowserController::refreshQueue() {
-    QString blocker;
-    if (taskOwner) {
-        for (const auto &task : std::as_const(taskOwner->m_tasks))
+    QString phase;
+    QList<TaskClaim> active;
+    for (auto it = taskOwners.cbegin(); it != taskOwners.cend(); ++it) {
+        active.append(it.value());
+        for (const auto &task : std::as_const(it.key()->m_tasks)) {
             if (!task.value("terminal").toBool()) {
-                blocker = task.value("status").toString();
+                phase = task.value("status").toString();
                 break;
             }
+        }
     }
     QList<QPointer<BrowserController>> changed;
     for (int i = 0; i < taskLine.size(); ++i) {
-        auto &entry = taskLine[i]->m_queuedTask;
+        auto *waiting = taskLine[i].data();
+        auto &entry = waiting->m_queuedTask;
+        const int limit = waiting->m_book ? waiting->m_book->limit() : 1;
+        const auto reason = waiting->m_waitingClaim.blocked(active, limit);
+        const auto blocker = limit == 1         ? phase
+                             : reason.isEmpty() ? QStringLiteral("limit")
+                                                : reason;
         if (entry.value("position").toInt() == i + 1 &&
             entry.value("queueSize").toInt() == taskLine.size() &&
             entry.value("blocker").toString() == blocker)
@@ -3432,17 +3510,32 @@ void BrowserController::clearWaiting() {
 }
 
 bool BrowserController::acquireTaskSlot() {
-    // A transient try_lock collision must not put the first arrival behind a later one.
-    if (m_admissionAttempts && taskOwner == this && m_queuedTask.isEmpty())
+    // A native try_lock retry and input capture retain their original reservation.
+    if (m_admissionAttempts && taskOwners.contains(this) && m_queuedTask.isEmpty())
         return true;
-    // A second request from the owner counts as preparation but must neither
-    // jump the line nor keep the previous task's slot alive by itself.
-    const bool preparing = taskOwner && taskOwner->taskStarting() && taskOwner->m_waiting &&
-                           (taskOwner == this || !taskOwner->m_queuedTask.isEmpty());
-    const bool occupied = taskOwner && (taskOwner->activeTaskCount() > (preparing ? 1 : 0) ||
-                                        (taskOwner->taskStarting() && !preparing));
-    if (!occupied && (taskLine.isEmpty() || taskLine.front() == this)) {
-        taskOwner = this;
+    QList<TaskClaim> active;
+    for (auto it = taskOwners.begin(); it != taskOwners.end();) {
+        auto *owner = it.key();
+        const bool waiting = owner->taskStarting() && owner->m_waiting &&
+                             (owner == this || !owner->m_queuedTask.isEmpty());
+        if (owner->activeTaskCount() > (waiting ? 1 : 0) || (owner->taskStarting() && !waiting)) {
+            active.append(it.value());
+            ++it;
+        } else
+            it = taskOwners.erase(it);
+    }
+    const int limit = m_book ? m_book->limit() : 1;
+    bool turn = true;
+    for (const auto &prior : std::as_const(taskLine)) {
+        if (prior == this)
+            break;
+        if (limit == 1 || prior->m_waitingClaim.conflicts(m_waitingClaim)) {
+            turn = false;
+            break;
+        }
+    }
+    if (turn && !taskOwners.contains(this) && m_waitingClaim.blocked(active, limit).isEmpty()) {
+        taskOwners.insert(this, m_waitingClaim);
         return true;
     }
     m_admissionRetry.start(100);
@@ -3618,6 +3711,12 @@ void BrowserController::submitAdmitted() {
         return;
     }
     m_pending = result.request_id;
+    if (m_book && !m_result.historyPlan.isEmpty()) {
+        const auto id = m_book->begin(std::exchange(m_result.historyPlan, {}));
+        m_recordIds.insert(m_pending, id);
+        if (!m_result.replaces.isEmpty() && !m_book->failed())
+            m_book->remove(std::exchange(m_result.replaces, {}));
+    }
     if (wasQueued)
         emit tasksChanged();
     emit changed();
@@ -3758,6 +3857,12 @@ void BrowserController::receiveTaskUpdate(const xdzip::reader::Event &event) {
         snapshot.insert(key, reset ? snapshot.value(field) : old.value(key, 0));
     }
     m_tasks.insert(t.id, snapshot);
+    if (m_book && m_recordIds.contains(event.request_id)) {
+        const auto record = m_recordIds.value(event.request_id);
+        if (terminal)
+            m_recordIds.remove(event.request_id);
+        m_book->update(record, snapshot);
+    }
     if (eventText(t.kind) == "comment" && QString::number(t.session) == m_session)
         emit archiveCommentSaveChanged(m_tasks.value(t.id));
     if (firstSuccess && !t.open_path.empty()) {
@@ -4040,6 +4145,8 @@ void BrowserController::receivePage(const xdzip::reader::Event &event) {
 }
 
 void BrowserController::finishRequest(const xdzip::reader::Event &event) {
+    if (m_book && m_result.startsTask() && m_result.taskId.isEmpty() && !m_result.observedTask)
+        m_book->abandon(m_recordIds.take(event.request_id));
     m_busy = false;
     m_pending = 0;
     if (m_openCancellation == OpenCancellation::AwaitingOpen) {
@@ -4323,6 +4430,11 @@ void BrowserController::finishRequest(const xdzip::reader::Event &event) {
             m_message = explain(error);
         }
         m_result = {};
+        if (!m_replay.isEmpty()) {
+            replayAfterTarget();
+            emit extractionChanged();
+            return;
+        }
         if (quickCreateFolder.has_value() && !m_browsingDetached && !m_closing) {
             // Match the extraction form defaults: keep both files and retain safety limits.
             startExtraction(m_targetCheck.value("path").toString(),

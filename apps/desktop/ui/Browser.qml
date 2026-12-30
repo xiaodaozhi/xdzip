@@ -30,6 +30,7 @@ ApplicationWindow {
     property var sessionManager: null
     property var sessionTabs: []
     property var activePage: initialPage
+    property bool taskCenterOpen: false
     property bool managedWindow: false
     property bool retiredWindow: false
     property bool allowManagedClose: false

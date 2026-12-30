@@ -22,6 +22,12 @@ Ouvrez le menu des tâches pour revenir à une tâche en cours ou consulter ses 
 
 Choisissez **Annuler** dans la fenêtre de la tâche pour demander l’arrêt et attendez l’état final. Les fichiers déjà enregistrés peuvent rester en place. Développez les détails du résultat pour distinguer les éléments terminés, ignorés et inachevés. Consultez les nombres et les raisons affichés avant de décider quoi réessayer. Effacer l’historique des tâches terminées retire les entrées de tâches et conserve les fichiers sur le disque. [Fenêtre de tâche](../ux/task-windows.md)
 
+Ouvrez le **Centre des tâches** dans le menu des tâches en bas de la fenêtre. La fermeture de cette vue laisse les tâches de toutes les fenêtres actives. Choisissez de 1 à 4 tâches parallèles, une par défaut. Les conflits et le manque de ressources imposent une attente.
+
+Après une interruption, vérifiez la source et la destination. La reprise compare les fichiers existants octet par octet, écrit ceux qui manquent et s’arrête en cas de différence. Une relance redemande les mots de passe et les choix de conflit. Les archives fractionnées ou imbriquées, liens, autorisations supplémentaires, chemins transformés et exports temporaires sont exclus. Les fichiers sont relus depuis le début.
+
+Filtrez par date et résultat et exportez en JSON. Gardez la session en cours par défaut ou 1, 7, 30 ou 90 jours. Avec les paramètres complets, relancez l’extraction, le contrôle ou la création simple non chiffrée à partir de fichiers. En cas de changement, créez une tâche. Effacer l’historique conserve les fichiers et les tâches interrompues.
+
 Ouvrez une tâche en attente dans le menu des tâches pour connaître sa position et le motif de l’attente. Vous pouvez la monter, la descendre ou l’annuler avant son démarrage. La suspension prend effet au prochain point sûr. Les autres tâches attendent la reprise ou l’annulation. Le temps restant s’affiche quand le total est connu et la progression suffisante.
 
 ## Reprendre une extraction

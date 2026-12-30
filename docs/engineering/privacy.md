@@ -4,6 +4,8 @@ English | [简体中文](../zh-CN/engineering/privacy.md) | [繁體中文](../zh
 
 The [Privacy Policy](../../PRIVACY.md) explains what data xdzip handles and which choices are available to users. The table below describes where the implementation keeps that data and when it is released. Browsing, compression and extraction work offline. xdzip does not automatically send telemetry or archive contents to the maintainer.
 
+The local tasks-v1.json stores concurrency, interrupted plans and optional history, which may contain local paths and selections. It holds up to 200 completed records within 4 MiB. Passwords and temporary grants are excluded. Reports omit full paths and replay parameters.
+
 | Data | Lifetime | Storage and cleanup |
 | --- | --- | --- |
 | Settings and themes | Across launches, in a versioned schema | Changes use atomic replacement. If a settings update fails, it preserves the previous settings and the interface reports the failure. |

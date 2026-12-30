@@ -595,6 +595,14 @@ impl Archive {
         self.source.validate().map_err(|_| "source_changed")?;
         let source = self.source.fork().map_err(|_| "source_changed")?;
         let planned = plan::prepare_with(self, &options, cancel, fixed_names, rules)?;
+        if rules.reconcile
+            && (options.shell_layout != 0
+                || options.conflict != ConflictPolicy::Ask
+                || rules.mode != WriteMode::All
+                || planned.iter().any(|p| self.rows[p.index].link))
+        {
+            return Err("invalid_options");
+        }
         let links_pending = planned
             .iter()
             .any(|p| self.rows[p.index].link && self.rows[p.index].encrypted);

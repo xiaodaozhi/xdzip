@@ -116,6 +116,7 @@ mod ffi {
         allow_high_ratio: bool,
         large_extraction: bool,
         extended_preview: bool,
+        reconcile: bool,
         exact: bool,
     }
     struct Row {
@@ -322,6 +323,7 @@ mod ffi {
         fn document_preview(bytes: &[u8], kind: &str, option: i32) -> Vec<u8>;
         fn editor_json(text: &str) -> String;
         fn inspector_kind(name: &str) -> u8;
+        fn task_source_stamp(path: &str) -> String;
         fn supports_preview_name(name: &str) -> bool;
         fn viewer_image_kind(name: &str) -> u8;
         fn viewer_exif(bytes: &[u8]) -> Vec<String>;
@@ -463,6 +465,28 @@ pub fn editor_json(text: &str) -> String {
 /// Borrow the display name for a format allowlist check, with no I/O or retained data.
 pub fn supports_preview_name(name: &str) -> bool {
     xdzip_runtime::preview::supports_name(name)
+}
+
+/// Identity and version are hints for rejecting stale task plans, never access grants.
+pub fn task_source_stamp(path: &str) -> String {
+    let Ok(meta) = std::fs::symlink_metadata(path) else {
+        return String::new();
+    };
+    if !meta.is_file() {
+        return String::new();
+    }
+    let Ok(file) = std::fs::File::open(path) else {
+        return String::new();
+    };
+    let Ok(stamp) = xdzip_io::FileVersion::read(&file) else {
+        return String::new();
+    };
+    format!(
+        "{}:{}:{:?}",
+        stamp.identity.encode(),
+        stamp.length,
+        stamp.modified
+    )
 }
 
 /// Identify the preview payload without classifying binary entries as text.
@@ -1094,6 +1118,14 @@ impl CommandClient {
                 let preview = command.kind == ffi::CommandKind::PreviewOutput;
                 let rules = if preview || command.large_extraction {
                     rules.with_large_zip()
+                } else {
+                    rules
+                };
+                let rules = if command.reconcile {
+                    if preview || command.large_extraction || target_identity.is_none() {
+                        return admission(Err(Rejection::Invalid));
+                    }
+                    rules.with_reconciliation()
                 } else {
                     rules
                 };
@@ -1804,6 +1836,7 @@ mod tests {
                 conflict: 0,
                 allow_high_ratio: false,
                 extended_preview: false,
+                reconcile: false,
                 exact: false,
                 large_extraction: false,
             }
@@ -1929,6 +1962,7 @@ mod tests {
             conflict: 0,
             allow_high_ratio: false,
             extended_preview: false,
+            reconcile: false,
             exact: false,
             large_extraction: false,
         };

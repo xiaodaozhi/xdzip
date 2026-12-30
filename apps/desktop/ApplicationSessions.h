@@ -16,6 +16,7 @@ class ApplicationSessions final : public QObject {
     Q_OBJECT
     Q_PROPERTY(bool shellTrayAvailable READ shellTrayAvailable NOTIFY sessionsChanged)
     Q_PROPERTY(bool taskEntryAvailable READ taskEntryAvailable NOTIFY sessionsChanged)
+    Q_PROPERTY(QObject *taskBook READ taskBook CONSTANT)
     Q_PROPERTY(QVariantList tasks READ tasks NOTIFY tasksChanged)
     Q_PROPERTY(bool hasFinishedTasks READ hasFinishedTasks NOTIFY tasksChanged)
     Q_PROPERTY(QAbstractItemModel *taskModel READ taskModel CONSTANT)
@@ -65,6 +66,11 @@ class ApplicationSessions final : public QObject {
     Q_INVOKABLE void closeWindow(QQuickWindow *window);
     Q_INVOKABLE void focusWindow(QQuickWindow *window);
     Q_INVOKABLE void command(const QString &command);
+    QObject *taskBook() {
+        return &m_book;
+    }
+    Q_INVOKABLE bool replayRecord(const QString &id, bool resume);
+    Q_INVOKABLE void controlTask(const QString &identity, const QString &action);
     Q_INVOKABLE void showTask(const QString &identity);
     Q_INVOKABLE void clearFinishedTasks();
     bool hasFinishedTasks() const;
@@ -172,7 +178,9 @@ class ApplicationSessions final : public QObject {
     QPointer<QQuickWindow> m_active;
     QList<QPointer<QQuickWindow>> m_windows;
     std::vector<std::unique_ptr<Session>> m_sessions;
+    TaskBook m_book;
     TaskListModel m_tasks;
+    bool m_offeredRecovery = false;
     QHash<QString, QByteArray> m_shellRequests;
     bool m_quitting = false, m_wait = false, m_quitEmitted = false, m_restart = false;
     bool m_presentationReady = false;

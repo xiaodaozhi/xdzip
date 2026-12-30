@@ -502,6 +502,7 @@ Item {
     function phaseLabel(status: string): string { return operationTasks.phaseLabel(status); }
     function taskStateLabel(status: string): string { return operationTasks.taskStateLabel(status); }
     function taskStatus(task: var): string { return operationTasks.taskStatus(task); }
+    function fractionFor(task: var): real { return operationTasks.fractionFor(task); }
     function taskLabel(task: var): string { return operationTasks.taskLabel(task); }
     function showTask(id: string) { operationTasks.showTask(id); }
     function showStartedTask(id: string) {
@@ -1555,6 +1556,26 @@ Item {
         height: region?.height ?? 0
         backdropOffset: Qt.point(x, y)
         surfaceColor: Theme.surface
+    }
+    Loader {
+        id: taskCenter
+        active: root.visible && !!root.sessionManager && !!root.windowHost.taskCenterOpen
+        anchors.left: parent.left
+        anchors.right: parent.right
+        y: titlebar.y + titlebar.height
+        height: Math.max(0, root.height - y)
+        z: 100
+        focus: active
+        sourceComponent: Component {
+            TaskCenter {
+                manager: root.sessionManager
+                page: root
+                onDismiss: {
+                    root.windowHost.taskCenterOpen = false;
+                    root.forceActiveFocus();
+                }
+            }
+        }
     }
     ColumnLayout {
         id: pageColumn
@@ -3315,6 +3336,15 @@ Item {
                             }
                         }
                         CommandMenuItem {
+                            objectName: "showTaskCenter"
+                            commandVisible: !!root.sessionManager
+                            text: qsTrId("center.title")
+                            onTriggered: {
+                                taskMenu.close();
+                                root.windowHost.taskCenterOpen = true;
+                            }
+                        }
+                        CommandMenuItem {
                             text: qsTrId("ui.da9688984cdc")
                             commandVisible: root.globalTasks.length === 0
                             enabled: false
@@ -3348,7 +3378,7 @@ Item {
                             }
                             onObjectAdded: (index, object) => {
                                 const selected = taskMenu.itemAt(taskMenu.currentIndex);
-                                taskMenu.insertItem(index + 1, object);
+                                taskMenu.insertItem(index + 2, object);
                                 taskMenu.restoreCurrentItem(selected);
                             }
                             onObjectRemoved: (index, object) => {
