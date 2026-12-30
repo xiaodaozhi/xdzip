@@ -103,6 +103,46 @@ class WorkflowTests(unittest.TestCase):
                                                  step.get('run', '')):
                             self.assertTrue((ROOT / script).is_file(), script)
 
+    def test_windows_x86_sdk_checks_all_sources_and_excludes_host_sql(self):
+        sdk = import_script('windows_x86_sdk', 'build-qt-windows-x86.py')
+        sources = sdk.source_inputs()
+        self.assertEqual(set(sources), {
+            'qtbase', 'qtshadertools', 'qtdeclarative', 'qtsvg',
+            'qtimageformats', 'qttools', 'qttranslations',
+        })
+        for module, pin in sources.items():
+            self.assertEqual(pin['file'], f'{module}-everywhere-src-{sdk.QT_VERSION}.tar.xz')
+            self.assertRegex(pin['sha256'], r'^[0-9a-f]{64}$')
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            win = mock.Mock(name='windows_environment')
+            win.name, win.pathsep = 'nt', ';'
+            win.environ = {'VSCMD_ARG_TGT_ARCH': 'x86', 'PATH': ''}
+            with mock.patch.object(sdk, 'ROOT', root), mock.patch.object(sdk, 'os', win), \
+                    mock.patch.object(sdk, 'source_inputs', return_value=sources), \
+                    mock.patch.object(sdk, 'unpack', return_value=root/'qtbase') as unpack, \
+                    mock.patch.object(sdk.subprocess, 'run', return_value=subprocess.CompletedProcess([], 1)) as configure, \
+                    self.assertRaisesRegex(ValueError, 'Qt qtbase failed during -S'):
+                sdk.build(root/'sdk', root/'work', 2)
+            unpack.assert_called_once_with(sources['qtbase'], root/'build/source-cache', root/'work')
+            self.assertIn('-DFEATURE_sql=OFF', configure.call_args.args[0])
+
+    def test_windows_x86_saves_base_sdk_before_security_then_gates_packaging(self):
+        steps = self.workflows['release.yml']['jobs']['windows-x86']['steps']
+        stages = {step['run'].rsplit(' ', 1)[-1]: index for index, step in enumerate(steps)
+                  if 'ci-windows-x86-release.ps1 -Stage ' in step.get('run', '')}
+        saves = {step['with']['key']: index for index, step in enumerate(steps)
+                 if step.get('uses', '').startswith('actions/cache/save@')}
+        base = saves['${{ steps.base-qt.outputs.cache-primary-key }}']
+        secured = saves['${{ steps.secured-qt.outputs.cache-primary-key }}']
+        self.assertLess(stages['SDK'], base)
+        self.assertLess(base, stages['Prepare'])
+        self.assertLess(stages['Prepare'], secured)
+        self.assertLess(secured, stages['Acceptance'])
+        self.assertNotIn('continue-on-error', steps[stages['Prepare']])
+        self.assertNotIn('continue-on-error', steps[stages['Acceptance']])
+
     def test_graph_rejects_missing_jobs_cycles_and_duplicate_yaml_keys(self):
         with self.assertRaisesRegex(ValueError, 'missing-job-dependency'):
             validate_graph({'a': {'needs': 'missing'}})
