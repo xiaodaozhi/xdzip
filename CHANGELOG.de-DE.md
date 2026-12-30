@@ -8,6 +8,12 @@
 
 - Einen eigenständigen, schreibgeschützten SDK-Versuch mit begrenzter CBOR-Verarbeitung, kontrollierter Ein-/Ausgabe, zwei unabhängigen Protokollimplementierungen und einer Sandbox-Prüfung hinzufügen, die unsichere Ausführung ablehnt. Drittanbietererweiterungen bleiben im Produkt deaktiviert.
 
+## 0.24.21
+
+- Normale Dateien direkt im lokalen Bereich der Zwei-Bereichs-Ansicht öffnen. Das Adressmenü, die Navigation zum übergeordneten Ordner und die Aktualisierung nach Bearbeitungen verbessern.
+- Das Schließen von Tabs mit Bedienungshilfen, das Layout der Editor-Bedienelemente und das Scrollen zum fokussierten Element in den Einstellungen korrigieren.
+- Das Abbrechen von Ziehvorgängen mit Esc in der Zwei-Bereichs-Ansicht und das Schließen von Übertragungsfehlermeldungen verbessern.
+
 ## 0.22.19
 
 - In zwei unabhängigen Bereichen navigieren, Orte speichern und im jeweiligen Bereich vergleichen. Die Volltextsuche hebt Treffer hervor und zeigt Zeilen- und Spaltennummern. Archivlisten lassen sich exportieren.

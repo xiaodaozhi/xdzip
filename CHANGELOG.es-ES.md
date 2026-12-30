@@ -8,6 +8,12 @@
 
 - Añadir un SDK experimental independiente de solo lectura con procesamiento de CBOR acotado, E/S controlada, dos implementaciones independientes del protocolo y una comprobación del aislamiento que rechaza las ejecuciones inseguras. Las extensiones de terceros siguen desactivadas en el producto.
 
+## 0.24.21
+
+- Abrir archivos normales desde los paneles locales de la vista de dos paneles. Mejorar el menú de direcciones, la navegación a la carpeta superior y la actualización después de editar.
+- Corregir el cierre de pestañas con tecnologías de asistencia, la disposición de los controles del editor y el desplazamiento al elemento enfocado en la configuración.
+- Mejorar la cancelación con Esc al arrastrar en la vista de dos paneles y el cierre de los avisos de error de transferencia.
+
 ## 0.22.19
 
 - Explorar dos paneles independientes, guardar ubicaciones y comparar dentro de cada panel. La búsqueda de texto completo resalta las coincidencias e indica su línea y columna. Exportar inventarios de archivos.

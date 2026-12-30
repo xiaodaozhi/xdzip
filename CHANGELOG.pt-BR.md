@@ -8,6 +8,12 @@
 
 - Adicionar um SDK experimental independente e somente para leitura, com processamento limitado de CBOR, E/S controlada, duas implementações independentes do protocolo e uma verificação de isolamento que recusa execuções inseguras. As extensões de terceiros continuam desativadas no produto.
 
+## 0.24.21
+
+- Abrir arquivos comuns nos painéis locais da visualização em dois painéis. Melhorar os menus de endereço, a navegação até a pasta do nível acima e a atualização após a edição.
+- Corrigir o fechamento de abas com recursos de acessibilidade, a disposição dos controles do editor e a rolagem até o controle em foco nas configurações.
+- Melhorar o cancelamento de operações de arrastar com Esc na visualização em dois painéis e o fechamento de avisos de erro de transferência.
+
 ## 0.22.19
 
 - Navegar em dois painéis independentes, salvar locais e comparar no escopo de cada painel. A busca de texto completo destaca resultados com linha e coluna. Exportar inventários de arquivos compactados.

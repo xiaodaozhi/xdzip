@@ -8,6 +8,12 @@
 
 - Ajouter un SDK autonome expérimental en lecture seule avec un traitement CBOR borné, des entrées-sorties contrôlées, deux implémentations indépendantes du protocole et un contrôle de bac à sable qui refuse les exécutions dangereuses. Les extensions tierces restent désactivées dans le produit.
 
+## 0.24.21
+
+- Ouvrir des fichiers ordinaires depuis les volets locaux de la vue à deux volets. Améliorer les menus d’adresse, la navigation vers le dossier parent et l’actualisation après une modification.
+- Corriger la fermeture des onglets avec les aides à l’accessibilité, la disposition des commandes de l’éditeur et le défilement vers l’élément qui a le focus dans les paramètres.
+- Améliorer l’annulation des glissements avec Échap dans la vue à deux volets et la fermeture des messages d’erreur de transfert.
+
 ## 0.22.19
 
 - Parcourir deux volets indépendants, enregistrer des emplacements et comparer le contenu de chaque volet. La recherche en texte intégral surligne les résultats et indique leur ligne et leur colonne. Exporter l’inventaire des archives.

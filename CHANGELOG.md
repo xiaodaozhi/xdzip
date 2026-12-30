@@ -6,6 +6,12 @@ English | [简体中文](CHANGELOG.zh-CN.md) | [繁體中文](CHANGELOG.zh-TW.md
 
 - Add a standalone read-only SDK trial with bounded CBOR, controlled I/O, two independent protocol implementations and a sandbox gate that refuses unsafe execution. Third-party extensions remain disabled in the product.
 
+## 0.24.21
+
+- Open ordinary files from local dual-pane panels and improve address menus, parent navigation, and refresh after editing.
+- Fix accessible tab closing, editor control layout, and scrolling to the focused control in settings.
+- Improve Escape cancellation of dual-pane dragging and dismissal of transfer errors.
+
 ## 0.22.19
 
 - Browse with two independent panes, save locations, and compare within each pane. Full-text search shows highlighted matches with line and column numbers. Export archive inventories.
