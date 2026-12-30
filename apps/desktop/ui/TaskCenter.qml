@@ -64,9 +64,10 @@ FocusScope {
         }
         const bits = [];
         if (t.time) bits.push(new Date(Number(t.time)).toLocaleString(Qt.locale(), Locale.ShortFormat));
+        if (Number(t.batchCount) > 0) bits.push(qsTrId("batch.progress").arg(t.batchIndex).arg(t.batchCount));
         if (t.files) bits.push(qsTrId("center.counts").arg(t.verifiedFiles && t.kind === "check" ? t.verifiedFiles : t.committedFiles || 0).arg(t.files).arg(t.skippedFiles || 0));
         if (t.status === "running") {
-            if (Number(t.declaredBytes) || Number(t.files))
+            if (Number(t.declaredBytes) || Number(t.files) || Number(t.batchCount))
                 bits.push(Math.floor(100 * page.fractionFor(t)) + "%");
             const field = t.kind === "check" ? "readBytes" : "writtenBytes";
             const elapsed = Number(t.elapsedMs) - Number(t.base_elapsedMs || 0);

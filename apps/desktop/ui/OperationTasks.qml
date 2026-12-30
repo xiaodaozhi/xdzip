@@ -172,6 +172,8 @@ Item {
             return 1;
         const bytes = Number(t.declaredBytes || 0);
         const files = Number(t.files || 0);
+        if (Number(t.batchCount) > 0 && Number(t.physicalRecords) > 0)
+            return Math.min(.99, Number(t.batchProcessed || 0) / Number(t.physicalRecords));
         if (hasZipScope(t) && Number(t.physicalRecords) > 0)
             return Math.min(.99, Number(t.verifiedRecords || 0) / Number(t.physicalRecords));
         if (t.kind === "check")
@@ -243,7 +245,9 @@ Item {
         totalKnown: root.taskSnapshot.totalKnown || false
         stopping: root.taskSnapshot.cancelRequested === true || ["cancelling", "cleaning"].includes(root.taskSnapshot.status)
         taskStatus: root.taskStatus(root.presentationSnapshot)
-        phaseSummary: taskWindow.checking && taskStatus === "running" ? qsTrId("integrity.running") : root.phaseLabel(taskStatus)
+        phaseSummary: taskStatus === "running" && Number(root.taskSnapshot.batchCount) > 0
+            ? qsTrId("batch.progress").arg(root.taskSnapshot.batchIndex).arg(root.taskSnapshot.batchCount)
+            : taskWindow.checking && taskStatus === "running" ? qsTrId("integrity.running") : root.phaseLabel(taskStatus)
         errorSummary: root.presentationSnapshot.error || ""
         cleanupWarning: root.presentationSnapshot.cleanupWarning || false
         outcomeUncertain: root.presentationSnapshot.outcomeUncertain || false

@@ -5392,9 +5392,10 @@ QtObject {
         QVERIFY(!engine.rootObjects().isEmpty());
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
         QQmlComponent appearance(&engine);
+        // Force the first assignment even if a preceding test saved a different scale or theme.
         appearance.setData(
-            "import QtQuick\nimport \"qrc:/xdzip/ui\" as Ui\nQtObject { property real factor:1; "
-            "property bool dark:false; onFactorChanged:Ui.Theme.fontScale=factor; "
+            "import QtQuick\nimport \"qrc:/xdzip/ui\" as Ui\nQtObject { property real factor:-1; "
+            "property var dark; onFactorChanged:Ui.Theme.fontScale=factor; "
             "onDarkChanged:Ui.Theme.dark=dark }",
             QUrl());
         std::unique_ptr<QObject> theme(appearance.create());
@@ -18474,6 +18475,74 @@ QtObject {
                                                                      .arg(locale.toString(500000)));
         QVERIFY(page->setProperty("taskSnapshot", result));
         task->close();
+    }
+    void batchExtractionReview_data() {
+        zipCheckScope_data();
+    }
+    void batchExtractionReview() {
+        QFETCH(QString, language);
+        QFETCH(double, scale);
+        const auto fixture = qEnvironmentVariable("XDZIP_BATCH_FIXTURE");
+        if (fixture.isEmpty())
+            QSKIP("Generate a cross-batch ZIP via probe-large-index.py --batch-fixture");
+        const auto restore = qScopeGuard([] { initializeUiText("zh-CN"); });
+        QVERIFY(initializeUiText(language));
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        QFile source(dir.filePath("Documents.zip"));
+        QVERIFY(QFile::copy(fixture, source.fileName()));
+        QQmlApplicationEngine engine;
+        engine.load(QUrl("qrc:/xdzip/ui/Browser.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        auto *reader = window->findChild<BrowserController *>();
+        auto *extract = sessionDialog(window, "extractWindow");
+        auto *preview = sessionDialog(window, "preflightWindow");
+        auto *settings = engine.singletonInstance<UiPreferences *>("Xdzip.Settings", "AppSettings");
+        QVERIFY(window && reader && extract && preview && settings);
+        QVERIFY(settings->saveDetails("system", scale, language, "standard", true, false, false,
+                                      "tabs"));
+        reader->openPath(source.fileName());
+        QTRY_VERIFY_WITH_TIMEOUT(reader->ready() && !reader->busy(), 60000);
+        reader->prepareExtraction(true);
+        QTRY_VERIFY(extract->isVisible());
+        auto *start = findVisual(extract->contentItem(), "startExtract");
+        QVERIFY(start);
+        QTRY_VERIFY(start->isEnabled());
+        QVERIFY(QMetaObject::invokeMethod(start, "click"));
+        QTRY_VERIFY_WITH_TIMEOUT(preview->isVisible(), 60000);
+        const auto report = reader->preflightReport();
+        QCOMPARE(report.value("capacity").toString(), "batch");
+        QCOMPARE(report.value("batches").toString(), "2");
+        QCOMPARE(report.value("entries").toString(), "100003");
+        QVERIFY(reader->tasks().isEmpty());
+        auto *confirm = findVisual(preview->contentItem(), "confirmLargeExtraction");
+        auto *summary = findVisual(preview->contentItem(), "batchSummary");
+        QVERIFY(confirm && summary);
+        QTRY_VERIFY(confirm->isVisible() && summary->isVisible());
+        QVERIFY(summary->property("text").toString().contains("100003"));
+        QVERIFY(confirm->mapToScene({0, confirm->height()}).y() <= preview->height() + 1);
+        const auto token = report.value("capacityToken").toString();
+        QVERIFY(!token.isEmpty());
+        if (const auto audit = qEnvironmentVariable("XDZIP_LARGE_AUDIT"); !audit.isEmpty()) {
+            QVERIFY(QDir().mkpath(audit));
+            QTest::qWait(160);
+            QVERIFY(visual_audit::save(preview, audit,
+                                       QStringLiteral("batches-") + QTest::currentDataTag()));
+        }
+        if (language == "zh-CN" && scale == 1.0) {
+            QVERIFY(QMetaObject::invokeMethod(confirm, "click"));
+            QVERIFY(!reader->confirmLargeExtraction(token));
+            QTRY_VERIFY_WITH_TIMEOUT(!reader->tasks().isEmpty(), 60000);
+            const auto task = reader->tasks().first().toMap();
+            QCOMPARE(task.value("batchCount").toInt(), 2);
+            reader->cancelTask(task.value("id").toString());
+            QTRY_VERIFY_WITH_TIMEOUT(reader->tasks().first().toMap().value("status") == "cancelled",
+                                     30000);
+        } else {
+            preview->close();
+            QVERIFY(!reader->confirmLargeExtraction(token));
+        }
     }
     void largeExtractionReview_data() {
         zipCheckScope_data();

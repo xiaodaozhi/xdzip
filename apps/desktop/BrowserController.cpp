@@ -2583,7 +2583,8 @@ bool BrowserController::confirmLargeExtraction(const QString &token) {
         return false;
     auto review = std::move(*m_largeReview);
     dismissLargeExtraction();
-    review.command.large_extraction = true;
+    review.command.batches = m_preflightReport.value("batches").toULongLong() > 0;
+    review.command.large_extraction = m_preflightReport.value("capacity") == "confirm";
     m_pendingOpenAfter = review.openAfter;
     submit(std::move(review.command));
     return true;
@@ -2658,6 +2659,7 @@ void BrowserController::replayAfterTarget() {
     c.output_mode = quint8(params.value("mode").toUInt());
     c.strip = quint8(params.value("strip").toUInt());
     c.flat = params.value("flat").toBool();
+    c.batches = params.value("batches").toBool();
     c.reconcile = params.value("resume").toBool();
     c.conflict = 0;
     m_pendingOpenAfter = 0;
@@ -3767,6 +3769,9 @@ QVariantMap BrowserController::projectTaskSnapshot(const xdzip::reader::TaskSnap
         {"declaredBytes", QString::number(t.declared_bytes)},
         {"decodedBytes", QString::number(t.decoded_bytes)},
         {"readBytes", QString::number(t.read_bytes)},
+        {"batchIndex", QString::number(t.batch_index)},
+        {"batchProcessed", QString::number(t.batch_processed)},
+        {"batchCount", QString::number(t.batch_count)},
         {"physicalRecords", QString::number(t.physical_records)},
         {"verifiedRecords", QString::number(t.verified_records)},
         {"verifiedFiles", QString::number(t.verified_files)},
@@ -4456,7 +4461,8 @@ void BrowserController::finishRequest(const xdzip::reader::Event &event) {
     // A quota refusal during planning has no task or write authority. Reuse
     // the read-only preview, including when the user chose Start directly.
     if (m_result.kind == RequestKind::Extraction && m_result.review &&
-        (m_result.error == "file_quota" || m_result.error == "task_quota") &&
+        (m_result.error == "file_quota" || m_result.error == "task_quota" ||
+         (m_result.error == "resource_limit" && m_archiveTotal > 100000)) &&
         m_result.taskId.isEmpty() && !m_result.observedTask && !m_closing && !m_browsingDetached &&
         m_result.review->targetRevision == m_targetRevision) {
         Result review;
@@ -4568,9 +4574,10 @@ void BrowserController::finishRequest(const xdzip::reader::Event &event) {
     } else if (m_result.kind == RequestKind::Preflight) {
         m_preflightReport =
             m_result.error.isEmpty() ? m_result.report : QVariantMap{{"error", m_message}};
-        if (m_preflightReport.value("capacity") == "confirm" && m_result.review &&
-            m_result.review->targetRevision == m_targetRevision && m_ready && !m_closing &&
-            m_result.taskSession == m_session.toULongLong()) {
+        if ((m_preflightReport.value("capacity") == "confirm" ||
+             m_preflightReport.value("capacity") == "batch") &&
+            m_result.review && m_result.review->targetRevision == m_targetRevision && m_ready &&
+            !m_closing && m_result.taskSession == m_session.toULongLong()) {
             m_largeReview = std::move(m_result.review);
             m_preflightReport.insert("capacityToken", QString::number(++m_reviewSequence));
         }
@@ -4994,6 +5001,7 @@ void BrowserController::receive(const xdzip::reader::Event &event) {
             m_result.report.insert("conflicts", QString::number(report.conflicts));
             m_result.report.insert("blocked", QString::number(report.blocked));
             m_result.report.insert("insufficient", report.insufficient);
+            m_result.report.insert("batches", QString::number(report.batches));
             m_result.report.insert("capacity", eventText(report.capacity));
             m_result.report.insert("largest", QString::number(report.largest));
             m_result.report.insert("demand", QString::number(report.demand));

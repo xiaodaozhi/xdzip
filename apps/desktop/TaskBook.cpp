@@ -87,7 +87,8 @@ TaskClaim TaskClaim::capture(const xdzip::reader::Command &c, const QString &sou
         for (const auto &input : c.inputs)
             r.reads.append(key(str(input)));
         r.units = 2;
-    } else if (local && (c.kind == Kind::Check || c.kind == Kind::Extract) && !c.large_extraction) {
+    } else if (local && (c.kind == Kind::Check || c.kind == Kind::Extract) && !c.large_extraction &&
+               !c.batches) {
         r.reads.append(key(source));
     } else
         return r;
@@ -186,6 +187,7 @@ QVariantMap TaskBook::describe(const xdzip::reader::Command &c, const QString &s
             }
             if (!c.all && selected.isEmpty())
                 return plan;
+            params.insert("batches", c.batches);
             params.insert("all", c.all);
             params.insert("selected", selected);
             params.insert("directory", str(c.directory));

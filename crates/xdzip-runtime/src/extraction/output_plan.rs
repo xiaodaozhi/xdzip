@@ -32,6 +32,7 @@ pub struct OutputRules {
     types: BTreeSet<String>,
     include_only: bool,
     large_zip: bool,
+    pub(super) batches: bool,
     pub(super) reconcile: bool,
 }
 impl OutputRules {
@@ -73,6 +74,7 @@ impl OutputRules {
             types,
             include_only: false,
             large_zip: false,
+            batches: false,
             reconcile: false,
         })
     }
@@ -95,6 +97,11 @@ impl OutputRules {
     /// extraction may execute with this policy. Reports remain read-only.
     pub fn with_large_zip(mut self) -> Self {
         self.large_zip = true;
+        self
+    }
+    /// Execute a reviewed disk-indexed selection under a single task budget.
+    pub fn with_batches(mut self) -> Self {
+        self.batches = true;
         self
     }
     pub(super) fn large(&self, format: xdzip_codec_api::Format) -> bool {
@@ -171,6 +178,8 @@ pub struct OutputPlan {
     pub declared: u64,
     /// Largest individual file in the projected selection.
     pub largest: u64,
+    /// Number of extraction batches, zero for ordinary previews.
+    pub batches: u64,
     /// Stable reason for the capacity notice, empty within the default limits.
     pub capacity: &'static str,
     /// Available bytes on the selected volume, when supported.
@@ -455,9 +464,14 @@ impl Archive {
         self.source.validate().map_err(|_| "source_changed")?;
         if self.disk.is_some() {
             options.selected = self.resolve_query_selectors(&options.selected, cancel)?;
-            return self
-                .task_view(&options.selected, options.all, &options.directory, cancel)?
-                .output_plan(options, rules, identity, cancel);
+            return match self.task_view(&options.selected, options.all, &options.directory, cancel)
+            {
+                Err("resource_limit") if self.format == xdzip_codec_api::Format::Zip => {
+                    super::batch::Batches::prepare(self, &options, rules, cancel)?
+                        .review(self, &options, identity, cancel)
+                }
+                view => view?.output_plan(options, rules, identity, cancel),
+            };
         }
         let (base, indices) = plan::selected(self, &options, cancel)?;
         let mut report = OutputPlan {

@@ -17,6 +17,7 @@ pub(crate) struct Job {
     pub format: xdzip_codec_api::Format,
     pub rows: Arc<Vec<Entry>>,
     pub subset: bool,
+    pub batches: Option<super::batch::Batches>,
     pub planned: Vec<Planned>,
     pub options: Options,
     pub rules: super::OutputRules,
@@ -367,12 +368,20 @@ pub(super) fn review_names(
 }
 
 impl Job {
+    pub(super) fn ids(&self) -> impl Iterator<Item = u64> + '_ {
+        self.batches
+            .iter()
+            .flat_map(|b| b.ids.iter().copied())
+            .chain(self.planned.iter().map(|p| self.rows[p.index].id.get()))
+    }
     pub(crate) fn retained_bytes(&self) -> usize {
         // Charge the full immutable snapshot conservatively even when Arc shares it.
-        self.rows
-            .iter()
-            .map(|e| std::mem::size_of::<Entry>() + e.metadata_capacity())
-            .sum::<usize>()
+        self.batches.as_ref().map_or(0, |b| b.bytes())
+            + self
+                .rows
+                .iter()
+                .map(|e| std::mem::size_of::<Entry>() + e.metadata_capacity())
+                .sum::<usize>()
             + self
                 .planned
                 .iter()

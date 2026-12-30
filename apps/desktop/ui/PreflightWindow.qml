@@ -7,7 +7,8 @@ import "DiskPaths.js" as DiskPaths
 OperationWindow {
     id: root
     objectName: "preflightWindow"
-    title: report.capacity ? qsTrId("capacity.title") : qsTrId("ui.ff6f3ae7c4fb")
+    readonly property bool batched: Number(report.batches || 0) > 0
+    title: batched ? qsTrId("batch.title") : report.capacity ? qsTrId("capacity.title") : qsTrId("ui.ff6f3ae7c4fb")
     readonly property bool canConfirm: Boolean(report.capacityToken)
     modality: canConfirm ? Qt.WindowModal : Qt.NonModal
     signal approveCapacity(string token)
@@ -15,6 +16,7 @@ OperationWindow {
     onClosing: if (canConfirm) dismissCapacity()
     function capacityMessage(): string {
         switch (report.capacity) {
+        case "batch": return canConfirm ? "" : qsTrId("capacity.open");
         case "unsupported": return qsTrId("capacity.unsupported");
         case "space_unknown": return qsTrId("capacity.unknown");
         case "disk_full": return qsTrId("plan.shortage");
@@ -228,9 +230,18 @@ OperationWindow {
                                 wrapMode: Text.Wrap
                             }
                             Text {
+                                objectName: "batchSummary"
+                                Layout.fillWidth: true
+                                visible: root.batched
+                                text: visible ? qsTrId("batch.review").arg(root.report.entries).arg(root.report.batches) : ""
+                                color: Theme.text
+                                font.pixelSize: Theme.preflightBodySize
+                                wrapMode: Text.Wrap
+                            }
+                            Text {
                                 objectName: "capacityNotice"
                                 Layout.fillWidth: true
-                                visible: Boolean(root.report.capacity)
+                                visible: text.length > 0
                                 text: root.capacityMessage()
                                 color: root.report.capacity === "confirm" ? Theme.resultWarningInk : Theme.menuDanger
                                 font.pixelSize: Theme.preflightBodySize
@@ -248,7 +259,7 @@ OperationWindow {
                     }
                     RowLayout {
                         id: headingRow
-                        visible: root.planned
+                        visible: root.planned && !root.batched
                         Layout.fillWidth: true
                         Layout.topMargin: 3
                         spacing: Theme.mainToolbarContentGap

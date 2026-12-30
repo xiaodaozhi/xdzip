@@ -326,6 +326,16 @@ impl ZipCodec {
         count: usize,
         control: &'a Cancellation,
     ) -> Result<IndexedCheck<'a>, DecodeError> {
+        self.open_indexed_extraction(source, count, control, false)
+    }
+    /// Validate all local boundaries once. Share the input budget across every page.
+    pub fn open_indexed_extraction<'a>(
+        &self,
+        source: &'a mut dyn ReadSource,
+        count: usize,
+        control: &'a Cancellation,
+        large: bool,
+    ) -> Result<IndexedCheck<'a>, DecodeError> {
         if count > xdzip_codec_api::MAX_INDEX_ENTRIES {
             return Err(DecodeError::Limit);
         }
@@ -363,7 +373,7 @@ impl ZipCodec {
                 input: Input {
                     source,
                     control,
-                    remaining: Rc::new(Cell::new(INPUT_LIMIT)),
+                    remaining: Rc::new(Cell::new(if large { 65 << 30 } else { INPUT_LIMIT })),
                 },
                 records: Vec::with_capacity(CHECK_PAGE),
                 output: vec![0; BLOCK],

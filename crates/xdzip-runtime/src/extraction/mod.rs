@@ -1,5 +1,6 @@
 //! Safe ZIP task contracts. Plans are frozen before granting any output authority.
 pub(crate) mod auxiliary;
+mod batch;
 mod control;
 mod execute;
 mod links;
@@ -365,8 +366,14 @@ pub struct Snapshot {
     pub decoded_bytes: u64,
     /// Actual source reads during a read-only check, including header reads and retries.
     pub read_bytes: u64,
-    /// Number of physical entries in a whole-archive check, including explicit directories.
+    /// Physical entries in a check or pending batched extraction, including directories.
     pub physical_records: u64,
+    /// Current one-based extraction batch. Zero outside batched extraction.
+    pub batch_index: u64,
+    /// Total number of reviewed batches in this extraction.
+    pub batch_count: u64,
+    /// Finished batched records including directories and explicit skips.
+    pub batch_processed: u64,
     /// Contiguous prefix of physical entries that finished all required checks.
     pub verified_records: u64,
     /// Non-directory files whose required checks completed, including empty files.
@@ -583,7 +590,7 @@ impl Archive {
             options.selected = self.resolve_query_selectors(&options.selected, cancel)?;
         }
 
-        if self.disk.is_some() {
+        if self.disk.is_some() && !rules.batches {
             options.selected = self.resolve_query_selectors(&options.selected, cancel)?;
             return self
                 .task_view(&options.selected, options.all, &options.directory, cancel)?
@@ -594,7 +601,20 @@ impl Archive {
         }
         self.source.validate().map_err(|_| "source_changed")?;
         let source = self.source.fork().map_err(|_| "source_changed")?;
-        let planned = plan::prepare_with(self, &options, cancel, fixed_names, rules)?;
+        let (planned, batches) = if rules.batches {
+            if fixed_names {
+                return Err("invalid_options");
+            }
+            (
+                Vec::new(),
+                Some(batch::Batches::prepare(self, &options, rules, cancel)?),
+            )
+        } else {
+            (
+                plan::prepare_with(self, &options, cancel, fixed_names, rules)?,
+                None,
+            )
+        };
         if rules.reconcile
             && (options.shell_layout != 0
                 || options.conflict != ConflictPolicy::Ask
@@ -613,6 +633,7 @@ impl Archive {
             rows: Arc::clone(&self.rows),
             subset: self.payload_subset,
             planned,
+            batches,
             rules: rules.clone(),
             resume: None,
             options,

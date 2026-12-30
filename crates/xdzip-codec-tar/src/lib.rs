@@ -116,6 +116,22 @@ impl TarCodec {
         let result = scan(&mut stream, self.format(), limits, encoding);
         stream.failure().map_or(result, Err)
     }
+    /// For top-level browsing only. Keep the legacy scanner and its archive-wide
+    /// name resolution for ordinary inputs. Once the in-memory entry limit is
+    /// crossed, stream plain UTF-8 records to a private, unpublished index.
+    pub fn scan_for_browse(
+        &self,
+        source: &mut dyn ReadSource,
+        control: &Cancellation,
+        limits: ScanLimits,
+        emit: &mut dyn FnMut(Entry) -> Result<(), ScanError>,
+    ) -> Result<Vec<Entry>, ScanError> {
+        let encoding = source.filename_encoding();
+        let mut stream = self.stream(source, control, limits.read_bytes)?;
+        let result = scan_records(&mut stream, self.format(), limits, encoding, Some(emit));
+        stream.failure().map_or(result, Err).map(|(rows, _)| rows)
+    }
+
     /// Scan nested TAR content against an additional aggregate decoded-work budget.
     pub fn scan_with_budget(
         &self,
@@ -416,8 +432,37 @@ fn scan(
     limits: ScanLimits,
     encoding: Option<&'static str>,
 ) -> Result<(Vec<Entry>, Vec<PayloadLocation>), ScanError> {
+    scan_records(stream, format, limits, encoding, None)
+}
+
+fn scan_records(
+    stream: &mut impl ScanInput,
+    format: Format,
+    limits: ScanLimits,
+    encoding: Option<&'static str>,
+    mut sink: Option<&mut dyn FnMut(Entry) -> Result<(), ScanError>>,
+) -> Result<(Vec<Entry>, Vec<PayloadLocation>), ScanError> {
     let mut rows = Vec::new();
     let mut offsets = Vec::new();
+    let mut count = 0;
+    let mut spilled = false;
+    let mut display_bytes = 0;
+    let resolution = xdzip_codec_api::names::NameSample::default()
+        .finish(false)
+        .with_encoding(encoding);
+    let expandable = sink.is_some();
+    let mut send = |mut row: Entry, allowed: bool| {
+        // No per-page charset guessing or partial hard-link graphs.
+        if row.link
+            || row.details.sparse
+            || row.details.hard_link_target.is_some()
+            || (encoding.is_none() && std::str::from_utf8(&row.raw_name).is_err())
+        {
+            return Err(ScanError::Limit);
+        }
+        resolution.resolve(&mut row, allowed, false, limits, &mut display_bytes)?;
+        sink.as_mut().ok_or(ScanError::Limit)?(row)
+    };
     let mut names = 0usize;
     let mut legacy = Vec::new();
     let mut next_utf8 = false;
@@ -452,6 +497,15 @@ fn scan(
             loop {
                 let n = stream.read(&mut tail).map_err(|_| ScanError::Invalid)?;
                 if n == 0 {
+                    let mut limits = limits;
+                    if expandable && !spilled {
+                        let ordinary = ScanLimits::default();
+                        if names > ordinary.total_name_bytes {
+                            return Err(ScanError::Limit);
+                        }
+                        limits.display_name_bytes =
+                            limits.display_name_bytes.min(ordinary.display_name_bytes);
+                    }
                     xdzip_codec_api::names::resolve_with_encoding(
                         &mut rows,
                         &legacy,
@@ -671,7 +725,7 @@ fn scan(
                 )
             })
             .ok_or(ScanError::Limit)?;
-        if rows.len() >= limits.entries
+        if count >= limits.entries
             || name.len() > limits.name_bytes
             || names > limits.total_name_bytes
         {
@@ -684,7 +738,15 @@ fn scan(
                 || hard_link_target.is_some()
                 || logical.is_some())
             || (directory && size != 0);
-        legacy.push(unlabelled);
+        if expandable && count == xdzip_codec_api::MAX_ENTRIES {
+            for (entry, allowed) in rows.drain(..).zip(legacy.drain(..)) {
+                stream.scan_control().check()?;
+                send(entry, allowed)?;
+            }
+            rows.shrink_to_fit();
+            offsets = Vec::new();
+            spilled = true;
+        }
         let start = stream.scan_position();
         let sparse = match (extents, logical) {
             (None, Some(logical)) => Some(sparse::map(
@@ -695,12 +757,16 @@ fn scan(
             )?),
             (extents, _) => extents,
         };
-        offsets.push(PayloadLocation {
-            offset: stream.scan_position(),
-            sparse,
-            referent: None,
-        });
-        rows.push(Entry {
+        if !spilled {
+            legacy.push(unlabelled);
+            offsets.push(PayloadLocation {
+                offset: stream.scan_position(),
+                sparse,
+                referent: None,
+            });
+        }
+        count += 1;
+        let entry = Entry {
             details: xdzip_codec_api::EntryDetails {
                 rejection: warning.then_some(xdzip_codec_api::EntryRejection::Object),
                 sparse: logical.is_some(),
@@ -712,7 +778,7 @@ fn scan(
                     .map(|mode| xdzip_codec_api::display_posix_attributes(directory, mode)),
                 ..Default::default()
             },
-            id: EntryId::try_from(rows.len() as u64 + 1).map_err(|_| ScanError::Limit)?,
+            id: EntryId::try_from(count as u64).map_err(|_| ScanError::Limit)?,
             raw_name: name,
             decoded_name: None,
             name_encoding: xdzip_codec_api::names::NameEncoding::Utf8,
@@ -739,7 +805,12 @@ fn scan(
             password_supported: false,
             warning,
             format,
-        });
+        };
+        if spilled {
+            send(entry, unlabelled)?;
+        } else {
+            rows.push(entry);
+        }
         stream.skip_bytes(padded(packed)? - (stream.scan_position() - start))?;
         extensions = 0;
         local_extensions = 0;

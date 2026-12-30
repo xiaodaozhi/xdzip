@@ -66,7 +66,7 @@ impl Retry {
         if job.rules.large(job.format) || !matches!(stats.status, Status::Failed | Status::Cancelled)
             || stats.outcome_uncertain || stats.error == "source_changed"
             || job.temporary.is_some() || !job.open_path.is_empty()
-            || done >= job.planned.len()
+            || done >= job.batches.as_ref().map_or(job.planned.len(),|b|b.ids.len())
             // Link targets depend on the verified, complete output graph.
             || job.planned.iter().any(|p| job.rows[p.index].link)
         {
@@ -82,11 +82,7 @@ impl Retry {
         };
         let versions = job.source.retry_versions();
         let source = job.source.display_path().to_owned();
-        let ids = job
-            .planned
-            .iter()
-            .map(|p| job.rows[p.index].id.get())
-            .collect::<Vec<_>>();
+        let ids = job.ids().collect::<Vec<_>>();
         let bytes = size_of::<Self>()
             + ids.capacity() * size_of::<u64>()
             + versions.capacity() * size_of::<SourceVersion>()
@@ -144,12 +140,7 @@ impl Retry {
         }
         let same = self.options.target == options.target;
         let mut job = archive.extraction_with_rules(options, cancel, false, &self.rules)?;
-        if job
-            .planned
-            .iter()
-            .map(|p| job.rows[p.index].id.get())
-            .ne(self.ids.iter().copied())
-        {
+        if job.ids().ne(self.ids.iter().copied()) {
             return Err("source_changed");
         }
         // A folder picked for retry can change while this job waits behind

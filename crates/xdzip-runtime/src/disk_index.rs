@@ -21,6 +21,7 @@ fn scratch<T>(result: Result<T, xdzip_io::OutputError>) -> Result<T, ScanError> 
 }
 
 pub(crate) struct Builder {
+    format: Option<Format>,
     summary: crate::analysis::Stats,
     totals: crate::checking::Totals,
     writer: BufWriter<Stage>,
@@ -32,6 +33,7 @@ impl Builder {
     pub fn new() -> Result<Self, ScanError> {
         let mut space = scratch(ScratchSpace::new())?;
         Ok(Self {
+            format: None,
             summary: Default::default(),
             totals: Default::default(),
             writer: BufWriter::with_capacity(256 * 1024, scratch(space.file())?),
@@ -45,6 +47,9 @@ impl Builder {
             || entry.id.get() != self.offsets.len() as u64 + 1
         {
             return Err(ScanError::Limit);
+        }
+        if *self.format.get_or_insert(entry.format) != entry.format {
+            return Err(ScanError::Invalid);
         }
         let bytes = encode(entry);
         let next = self
@@ -63,6 +68,7 @@ impl Builder {
     pub fn finish(self) -> Result<Arc<DiskIndex>, ScanError> {
         let stage = self.writer.into_inner().map_err(|_| ScanError::Io)?;
         Ok(Arc::new(DiskIndex {
+            format: self.format.unwrap_or(Format::Zip),
             summary: self.summary,
             totals: self.totals,
             data: Mutex::new(stage),
@@ -73,6 +79,7 @@ impl Builder {
     }
 }
 pub(crate) struct DiskIndex {
+    format: Format,
     pub summary: crate::analysis::Stats,
     pub totals: crate::checking::Totals,
     data: Mutex<Stage>,
@@ -98,7 +105,7 @@ impl DiskIndex {
             .ok_or(ScanError::Invalid)?;
         let mut file = self.data.lock().map_err(|_| ScanError::Io)?;
         io(file.seek(SeekFrom::Start(*at)))?;
-        let entry = decode(&mut *file)?;
+        let entry = read_record(&mut *file, &mut Vec::new())?.into_entry(self.format);
         if entry.id.get() != id {
             return Err(ScanError::Invalid);
         }
@@ -125,7 +132,7 @@ impl DiskIndex {
             if record.id.get() != index as u64 + 1 {
                 return Err(ScanError::Invalid);
             }
-            entries.push(record.into_entry());
+            entries.push(record.into_entry(self.format));
         }
         Ok(entries)
     }
@@ -134,7 +141,7 @@ impl DiskIndex {
         control: &Cancellation,
         visit: &mut dyn FnMut(&Entry) -> Result<(), ScanError>,
     ) -> Result<(), ScanError> {
-        self.each_record(control, |record| visit(&record.into_entry()))
+        self.each_record(control, |record| visit(&record.into_entry(self.format)))
     }
 
     fn each_record(
@@ -546,7 +553,7 @@ impl DiskRecord<'_> {
         self.decoded_name.map_or(self.raw_name, str::as_bytes)
     }
 
-    fn into_entry(self) -> Entry {
+    fn into_entry(self, format: Format) -> Entry {
         Entry {
             details: xdzip_codec_api::EntryDetails {
                 encryption: (!self.encryption.is_empty()).then(|| self.encryption.to_owned()),
@@ -560,7 +567,7 @@ impl DiskRecord<'_> {
                 comment_truncated: false,
                 ..Default::default()
             },
-            format: Format::Zip,
+            format,
             id: self.id,
             size: self.size,
             packed_size: self.packed_size,
@@ -680,8 +687,9 @@ fn read_record<'a>(
     })
 }
 
+#[cfg(test)]
 fn decode(reader: &mut impl Read) -> Result<Entry, ScanError> {
-    Ok(read_record(reader, &mut Vec::new())?.into_entry())
+    Ok(read_record(reader, &mut Vec::new())?.into_entry(Format::Zip))
 }
 
 #[cfg(test)]

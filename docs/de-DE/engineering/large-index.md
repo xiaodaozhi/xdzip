@@ -4,7 +4,7 @@
 
 [English](../../engineering/large-index.md) | [简体中文](../../zh-CN/engineering/large-index.md) | [繁體中文](../../zh-TW/engineering/large-index.md) | [日本語](../../ja-JP/engineering/large-index.md) | [한국어](../../ko-KR/engineering/large-index.md) | [Français](../../fr-FR/engineering/large-index.md) | Deutsch | [Español](../../es-ES/engineering/large-index.md) | [Português (Brasil)](../../pt-BR/engineering/large-index.md) | [Русский](../../ru-RU/engineering/large-index.md)
 
-Die Grenze der Quellcodefähigkeit für gewöhnliche einteilige ZIP/ZIP64-Archive beträgt eine Million physische Einträge. Andere Formate und Mehrteilarchive behalten ihre bestehenden Zulassungsgrenzen von 100.000 Einträgen; der Formatname bedeutet nicht, dass alle Kombinationen erweiterte Grenzen haben. Verzeichnisse, doppelte Namen und prüfbedürftige Datensätze zählen als physische Einträge; implizite Navigationsverzeichnisse ergänzen nur Anzeigezeilen.
+Einzeldateien in ZIP/ZIP64, TAR, TAR.GZ, TAR.XZ und TAR.ZST zeigen bis zu 1.000.000 Einträge einschließlich Verzeichnissen und Duplikaten an. Andere Grenzen bleiben gleich. TAR liest bis zum Ende und überträgt ab 100.001 Einträgen normale Dateien und Verzeichnisse in einen schreibgeschützten Plattenindex. Links, Sparse-Dateien und ungeklärte Kodierungen sind ausgeschlossen. Roh- und Anzeigenamen sind auf je 128 MiB begrenzt. TAR mit Plattenindex erlaubt kein Entpacken, Prüfen des gesamten Archivs oder Bearbeiten.
 
 <a name="xdzip-scanning-and-storage"></a>
 
@@ -36,7 +36,11 @@ Datenträgerabfragen verwenden für den Namensvergleich einen gemeinsamen Datens
 
 ## Aufgabengrenzen
 
+**ZIP**
+
 Aus einem Festplattenindex ausgewählte reguläre Dateien können nach vollständiger erneuter Quellprüfung, sicherer Planung, Prüfung des gesamten Eintrags und bestehendem autorisiertem Commit extrahiert werden. Ein eingefrorener Plan bleibt auf 100.000 Einträge und 64 MiB Metadaten begrenzt; Datei- und tatsächliche dekodierte Bytegrenzen folgen dem [Extraktionsvertrag](zip-safe-extraction.md). Verzeichniserweiterung darf ungeklärte Namen nicht überspringen; ausgewählte Links werden in dieser Indexkonfiguration abgelehnt. Der ZIP-Leser prüft physische Offsets des gesamten Zentralverzeichnisses erneut, behält nur Positionen ausgewählter Nutzdaten und erhält Prüfungen auf Überlappung, lokalen Header, Größe, CRC, Authentifizierung und Abbruch.
+
+Bei ZIP mit Plattenindex wählen Sie alle Dateien oder ein Verzeichnis. Übersteigt die Auswahl den normalen Plan, bestätigen Sie Stapel mit jeweils höchstens 100.000 Einträgen, 4 MiB Pfaden und 8 MiB Namensschlüsseln. Der Platzbedarf umfasst die gesamte Auswahl. Eine Aufgabe teilt Grenzen und Konfliktentscheidungen und prüft jedes Ziel vor dem Schreiben. Normale Wiederholungen überspringen erledigte Einträge. Höhere Grenzen gelten einmalig.
 
 ZIP-Archive mit Festplattenindex lassen sich vollständig prüfen. Sie können ausgewählte reguläre Dateien innerhalb der Auftragsgrenzen entpacken. Änderungen sind weiterhin nicht möglich. Die Prüfung kontrolliert zunächst alle lokalen Headerpositionen und verarbeitet dann in der Reihenfolge des Zentralverzeichnisses bis zu 64 physische Einträge pro Gruppe. Die Lese- und Dekodiergrenzen gelten für den gesamten Vorgang. Bei Fehler oder Abbruch endet die Prüfung. Mit Festplattenindex werden für beide Durchläufe des ZIP-Zentralverzeichnisses insgesamt höchstens 512 MiB gelesen. Die Grenze von 64 MiB für Positionsdaten gilt für den Speicherindex. Bestehende Grenzen für Erstellung, andere Formate, geteilte Volumes und Archivumschreiben bleiben unverändert. Siehe gesondert die [Inhaltsvorschau](content-preview.md). Physische CLI-Auflistung und Auswahl nutzen denselben Index; [explizite Seiteneinteilung](command-line.md#xdzip-archive-behavior) liefert den vollständigen physischen Bereich großer Archive. Antworten ohne Seiteneinteilung behalten Budgets von 100.000 Einträgen und 16 MiB serialisierten Daten oder Text und schlagen bei Überschreitung vollständig fehl.
 

@@ -115,6 +115,7 @@ mod ffi {
         conflict: u8,
         allow_high_ratio: bool,
         large_extraction: bool,
+        batches: bool,
         extended_preview: bool,
         text_preview_fallback: bool,
         reconcile: bool,
@@ -166,6 +167,7 @@ mod ffi {
     #[derive(Default)]
     struct PreflightReport {
         capacity: String,
+        batches: u64,
         largest: u64,
         demand: u64,
         default_file: u64,
@@ -213,6 +215,9 @@ mod ffi {
         decoded_bytes: u64,
         read_bytes: u64,
         physical_records: u64,
+        batch_count: u64,
+        batch_processed: u64,
+        batch_index: u64,
         verified_records: u64,
         verified_files: u64,
         verified_bytes: u64,
@@ -1129,6 +1134,14 @@ impl CommandClient {
                 } else {
                     rules
                 };
+                let rules = if command.batches {
+                    if preview || target_identity.is_none() {
+                        return admission(Err(Rejection::Invalid));
+                    }
+                    rules.with_batches()
+                } else {
+                    rules
+                };
                 let rules = if command.reconcile {
                     if preview || command.large_extraction || target_identity.is_none() {
                         return admission(Err(Rejection::Invalid));
@@ -1414,6 +1427,7 @@ impl EventReceiver {
                 let insufficient = plan.insufficient();
                 event.report = ffi::PreflightReport {
                     capacity: plan.capacity.into(),
+                    batches: plan.batches,
                     largest: plan.largest,
                     demand: plan.declared,
                     default_file: xdzip_runtime::extraction::MAX_FILE_BYTES,
@@ -1602,6 +1616,9 @@ fn empty_task() -> ffi::TaskSnapshot {
         decoded_bytes: 0,
         read_bytes: 0,
         physical_records: 0,
+        batch_count: 0,
+        batch_processed: 0,
+        batch_index: 0,
         verified_records: 0,
         verified_files: 0,
         verified_bytes: 0,
@@ -1659,6 +1676,9 @@ fn task_snapshot(s: xdzip_runtime::extraction::Snapshot) -> ffi::TaskSnapshot {
         decoded_bytes: s.decoded_bytes,
         read_bytes: s.read_bytes,
         physical_records: s.physical_records,
+        batch_count: s.batch_count,
+        batch_processed: s.batch_processed,
+        batch_index: s.batch_index,
         verified_records: s.verified_records,
         verified_files: s.verified_files,
         verified_bytes: s.verified_bytes,
@@ -1848,6 +1868,7 @@ mod tests {
                 reconcile: false,
                 exact: false,
                 large_extraction: false,
+                batches: false,
             }
         }
         let mut runtime = new_runtime().unwrap();
@@ -1975,6 +1996,7 @@ mod tests {
             reconcile: false,
             exact: false,
             large_extraction: false,
+            batches: false,
         };
         assert!(client.submit(invalid).status == ffi::Admission::Invalid);
         assert!(!client.respond_password(0, 0, String::new()));

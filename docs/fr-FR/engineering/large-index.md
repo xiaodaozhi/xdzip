@@ -4,7 +4,7 @@
 
 [English](../../engineering/large-index.md) | [简体中文](../../zh-CN/engineering/large-index.md) | [繁體中文](../../zh-TW/engineering/large-index.md) | [日本語](../../ja-JP/engineering/large-index.md) | [한국어](../../ko-KR/engineering/large-index.md) | Français | [Deutsch](../../de-DE/engineering/large-index.md) | [Español](../../es-ES/engineering/large-index.md) | [Português (Brasil)](../../pt-BR/engineering/large-index.md) | [Русский](../../ru-RU/engineering/large-index.md)
 
-La limite de capacité du code pour ZIP/ZIP64 ordinaire en un seul fichier est d’un million d’enregistrements physiques. Les autres formats et les archives fractionnées conservent leurs admissions existantes de 100 000 entrées ; un nom de format ne signifie pas que toutes ses combinaisons bénéficient de limites accrues. Répertoires, doublons et enregistrements à examiner comptent comme entrées physiques ; les répertoires implicites de navigation ajoutent seulement des lignes d’affichage.
+Les fichiers uniques ZIP/ZIP64, TAR, TAR.GZ, TAR.XZ et TAR.ZST affichent au plus 1 000 000 entrées, dossiers et doublons compris. Les autres limites restent inchangées. TAR lit tout le flux et au-delà de 100 000 entrées place fichiers ordinaires et dossiers dans un index disque en lecture seule. Les liens, fichiers creux et encodages indéterminés sont exclus. Les noms bruts et affichés disposent chacun de 128 MiB. Cet index TAR ne permet ni extraction, ni vérification complète, ni modification.
 
 <a name="xdzip-scanning-and-storage"></a>
 
@@ -36,7 +36,11 @@ Les requêtes sur disque réutilisent un tampon d’enregistrement pour comparer
 
 ## Limites des tâches
 
+**ZIP**
+
 Les fichiers ordinaires sélectionnés depuis un index disque peuvent être extraits après revérification complète de la source, planification sûre, vérification de chaque entrée entière et validation autorisée existante. Un plan figé reste limité à 100 000 entrées et 64 MiB de métadonnées ; les limites de fichiers et d’octets réellement décodés suivent le [contrat d’extraction](zip-safe-extraction.md). Le développement d’un répertoire ne peut pas ignorer de noms non résolus ; les liens sélectionnés sont refusés dans cette configuration. Le lecteur ZIP revérifie les décalages physiques de tout le répertoire central, ne conserve que les emplacements des données sélectionnées et maintient les contrôles de chevauchement, en-tête local, taille, CRC, authentification et annulation.
+
+Pour un ZIP indexé sur disque, choisissez tout extraire ou sélectionnez un dossier. Si le plan normal est dépassé, confirmez les lots de 100 000 entrées, 4 MiB de chemins et 8 MiB de clés de noms au maximum. Le calcul porte sur tous les octets sélectionnés. Une tâche partage les limites et les décisions de conflit et vérifie chaque cible avant écriture. Un nouvel essai normal ignore les entrées traitées. Le budget majoré est à usage unique.
 
 Vous pouvez vérifier intégralement un ZIP indexé sur disque et extraire les fichiers ordinaires sélectionnés dans les limites de la tâche. La modification reste indisponible. La vérification contrôle toutes les positions des en-têtes locaux du ZIP puis lit les enregistrements physiques par lots de 64 au maximum dans l’ordre du répertoire central. Les lots partagent les limites de lecture et de décodage. Toute erreur ou annulation arrête la vérification. Avec l’index sur disque, les deux lectures du répertoire central ZIP sont limitées à 512 MiB au total. La limite de 64 MiB pour les données de localisation concerne l’index en mémoire. Les limites existantes de création, autres formats, volumes fractionnés et réécriture restent inchangées. Voir séparément l’[aperçu de contenu](content-preview.md). La liste physique et la sélection CLI réutilisent cet index ; la [pagination explicite](command-line.md#xdzip-archive-behavior) obtient toute la plage physique des grandes archives. Les réponses sans pagination gardent les budgets de 100 000 entrées et 16 MiB de données sérialisées ou de texte et échouent entièrement en cas de dépassement.
 

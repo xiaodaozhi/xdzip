@@ -7,7 +7,7 @@ use xdzip_runtime::{Archive, query::QueryRequest};
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let path = std::env::args()
         .nth(1)
-        .ok_or("provide an owned ZIP fixture")?;
+        .ok_or("provide an owned archive fixture")?;
     let control = Cancellation::default();
     let start = Instant::now();
     let mut archive = Archive::open(Path::new(&path), &control)?;

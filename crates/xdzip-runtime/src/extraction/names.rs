@@ -15,6 +15,18 @@ pub(super) struct Names {
 impl Names {
     pub(super) fn new(job: &plan::Job, cancel: &Cancellation) -> Result<Self, &'static str> {
         let mut names = Self::from_entries(&job.planned, cancel)?;
+        if let Some(batch) = &job.batches {
+            // Reserve later batches' original spellings before generating any suffix.
+            let mut bytes = 0;
+            for at in (0..batch.disk.len()).step_by(xdzip_codec_zip::CHECK_PAGE) {
+                for row in batch.page(at, cancel)? {
+                    if batch.ids.binary_search(&row.id.get()).is_ok() {
+                        let output = batch.project(&row, &job.options, &job.rules)?;
+                        names.reserve(&output, &mut bytes, 128 * 1024 * 1024)?;
+                    }
+                }
+            }
+        }
         if let Some(previous) = job.previous_target() {
             names.directories.clone_from(&previous.directories);
             names
@@ -27,28 +39,37 @@ impl Names {
         entries: &[plan::Planned],
         cancel: &Cancellation,
     ) -> Result<Self, &'static str> {
-        let mut originals = BTreeSet::new();
-        let mut bytes = 0usize;
+        let mut names = Self {
+            originals: BTreeSet::new(),
+            directories: BTreeMap::new(),
+            directory_identities: HashSet::new(),
+        };
+        let mut bytes = 0;
         for item in entries {
             cancel.check().map_err(|_| "cancelled")?;
-            let mut path = String::new();
-            for part in item.path.parts() {
-                push_part(&mut path, part);
-                let key = plan::key(&path);
-                if !originals.contains(&key) {
-                    bytes += key.len();
-                    if bytes > 8 * 1024 * 1024 {
-                        return Err("resource_limit");
-                    }
-                    originals.insert(key);
+            names.reserve(&item.path, &mut bytes, 8 * 1024 * 1024)?;
+        }
+        Ok(names)
+    }
+    fn reserve(
+        &mut self,
+        original: &PortablePath,
+        bytes: &mut usize,
+        limit: usize,
+    ) -> Result<(), &'static str> {
+        let mut path = String::new();
+        for part in original.parts() {
+            push_part(&mut path, part);
+            let key = plan::key(&path);
+            let len = key.len();
+            if self.originals.insert(key) {
+                *bytes += len;
+                if *bytes > limit {
+                    return Err("resource_limit");
                 }
             }
         }
-        Ok(Self {
-            originals,
-            directories: BTreeMap::new(),
-            directory_identities: HashSet::new(),
-        })
+        Ok(())
     }
 
     pub(super) fn resolve(

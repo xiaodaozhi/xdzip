@@ -36,7 +36,7 @@ pub(super) fn output(error: OutputError) -> &'static str {
     error.code()
 }
 pub(crate) fn initial(job: &Job, id: u64) -> Snapshot {
-    Snapshot {
+    let mut snapshot = Snapshot {
         kind: super::TaskKind::Extract,
         source: String::new(),
         format: job.format.label(),
@@ -67,6 +67,9 @@ pub(crate) fn initial(job: &Job, id: u64) -> Snapshot {
             .sum(),
         decoded_bytes: 0,
         read_bytes: 0,
+        batch_processed: 0,
+        batch_index: 0,
+        batch_count: 0,
         physical_records: 0,
         verified_records: 0,
         verified_files: 0,
@@ -88,7 +91,17 @@ pub(crate) fn initial(job: &Job, id: u64) -> Snapshot {
         retry: None,
         external_reader: false,
         output_parts: 0,
+    };
+    if let Some(batch) = &job.batches {
+        (snapshot.files, snapshot.declared_bytes) = batch.totals(job.first_pending());
+        snapshot.physical_records = (batch.ids.len() - job.first_pending()) as u64;
+        snapshot.batch_count = batch.ends.len() as u64;
+        snapshot.batch_index = 1 + batch
+            .ends
+            .partition_point(|end| *end <= job.first_pending())
+            as u64;
     }
+    snapshot
 }
 /// Finish cleanup and publish exactly one terminal snapshot even after a decode/output failure.
 pub(crate) fn run(mut job: Job, id: u64, control: &Control, publish: &mut dyn FnMut(Snapshot)) {
@@ -115,31 +128,47 @@ pub(crate) fn run(mut job: Job, id: u64, control: &Control, publish: &mut dyn Fn
         })?;
         let mut interaction = Interaction::with_password(job.password.clone());
         let mut source = job.source.fork().map_err(|_| "source_changed")?;
-        let opened = if job.rules.large(job.format) {
-            xdzip_codec_zip::ZipCodec.open_large_payload(
-                source.file(),
-                &job.rows,
-                job.subset,
-                &control.cancel,
-            )
-        } else if job.subset {
-            xdzip_codec_zip::ZipCodec.open_selected_payload(
-                source.file(),
-                &job.rows,
-                &control.cancel,
-            )
+        let mut indexed = None;
+        let mut ordinary = None;
+        if let Some(batch) = &job.batches {
+            indexed = Some(
+                xdzip_codec_zip::ZipCodec
+                    .open_indexed_extraction(
+                        source.file(),
+                        batch.disk.len(),
+                        &control.cancel,
+                        job.rules.large(job.format),
+                    )
+                    .map_err(decoding)?,
+            );
         } else {
-            crate::formats::open_payload(
-                job.format,
-                source.file(),
-                &job.rows,
-                &control.cancel,
-                job.password.as_ref(),
-            )
-        };
+            let opened = if job.rules.large(job.format) {
+                xdzip_codec_zip::ZipCodec.open_large_payload(
+                    source.file(),
+                    &job.rows,
+                    job.subset,
+                    &control.cancel,
+                )
+            } else if job.subset {
+                xdzip_codec_zip::ZipCodec.open_selected_payload(
+                    source.file(),
+                    &job.rows,
+                    &control.cancel,
+                )
+            } else {
+                crate::formats::open_payload(
+                    job.format,
+                    source.file(),
+                    &job.rows,
+                    &control.cancel,
+                    job.password.as_ref(),
+                )
+            };
+            ordinary = Some(opened.map_err(decoding)?);
+        }
         job.source.validate().map_err(|_| "source_changed")?;
-        let mut decoder = opened.map_err(decoding)?;
         if job.links_pending {
+            let decoder = ordinary.as_mut().ok_or("unsupported_link")?;
             // Authentication and the complete graph precede even derived output folders.
             super::links::prepare_decoded(&job.rows, &mut job.planned, &control.cancel, |entry| {
                 stats.current = entry.display_name.clone();
@@ -212,13 +241,16 @@ pub(crate) fn run(mut job: Job, id: u64, control: &Control, publish: &mut dyn Fn
                 ExtractionTarget::open(Path::new(&previous.path), &source_ids).map_err(output)?;
             root.require_identity(Some(previous.identity))
                 .map_err(output)?;
+            if job.batches.is_some() {
+                super::plan::check_space(stats.declared_bytes, root.available_bytes())?;
+            }
             root.output(None, false, || control.cancel.check().is_err())
                 .map_err(output)?
         } else {
             let root = ExtractionTarget::open(Path::new(&job.options.target), &source_ids)
                 .map_err(output)?;
             root.require_identity(job.target_identity).map_err(output)?;
-            if job.rules.large(job.format) {
+            if job.rules.large(job.format) || job.batches.is_some() {
                 // A queued job cannot rely on free space from the read-only review.
                 super::plan::check_space(stats.declared_bytes, root.available_bytes())?;
             }
@@ -236,7 +268,7 @@ pub(crate) fn run(mut job: Job, id: u64, control: &Control, publish: &mut dyn Fn
                     .preview_folder(wrapper.as_ref(), false, || control.cancel.check().is_err())
                     .map_err(output)?;
                 if existing.is_none() {
-                    stats.skipped_files = job.planned.len() as u64;
+                    stats.skipped_files = stats.files;
                     return Ok(());
                 }
             }
@@ -253,31 +285,310 @@ pub(crate) fn run(mut job: Job, id: u64, control: &Control, publish: &mut dyn Fn
         let workspace = workspace.as_mut().expect("workspace just created");
         let mut space = crate::space_guard::SpaceGuard::default();
         let mut policy = job.options.conflict;
-        for planned in &job.planned[next..first_link] {
-            control.cancel.check().map_err(|_| "cancelled")?;
-            job.source.validate().map_err(|_| "source_changed")?;
-            let entry = &job.rows[planned.index];
-            stats.current = entry.display_name.clone();
-            stats.status = Status::Running;
-            stats.prompt = None;
-            stats.password_prompt = None;
-            let directory_policy = if has_links {
-                ConflictPolicy::Rename
+        let mut last_batch_update = Instant::now();
+        let pages = job
+            .batches
+            .as_ref()
+            .map_or(1, |b| b.disk.len().div_ceil(xdzip_codec_zip::CHECK_PAGE));
+        for page_number in 0..pages {
+            let page;
+            let mut selected = Vec::new();
+            let (rows, items, decoder): (
+                &[xdzip_codec_api::Entry],
+                &[super::plan::Planned],
+                &mut dyn xdzip_codec_api::payload::PayloadReader,
+            ) = if let Some(batch) = &job.batches {
+                page = batch.page(page_number * xdzip_codec_zip::CHECK_PAGE, &control.cancel)?;
+                for (index, entry) in page.iter().enumerate() {
+                    if batch.ids.get(next + selected.len()) == Some(&entry.id.get()) {
+                        selected.push(super::plan::Planned {
+                            index,
+                            path: batch.project(entry, &job.options, &job.rules)?,
+                            link_target: None,
+                        });
+                    }
+                }
+                (
+                    &page,
+                    &selected,
+                    indexed
+                        .as_mut()
+                        .ok_or("invalid_selection")?
+                        .page(&page)
+                        .map_err(decoding)?,
+                )
             } else {
-                policy
+                (
+                    &job.rows,
+                    &job.planned[next..first_link],
+                    ordinary.as_deref_mut().ok_or("invalid_selection")?,
+                )
             };
-            if entry.directory {
-                // Validate even empty directory local headers/CRC before creating a visible directory.
-                interaction.decode(
+            for planned in items {
+                if let Some(batch) = &job.batches {
+                    stats.batch_processed = (next - job.first_pending()) as u64;
+                    let index = 1 + batch.ends.partition_point(|end| *end <= next) as u64;
+                    if index != stats.batch_index {
+                        stats.batch_index = index;
+                        stats.current.clear();
+                        emit(&mut stats, start, publish);
+                    }
+                }
+                control.cancel.check().map_err(|_| "cancelled")?;
+                job.source.validate().map_err(|_| "source_changed")?;
+                let entry = &rows[planned.index];
+                stats.current = entry.display_name.clone();
+                stats.status = Status::Running;
+                stats.prompt = None;
+                stats.password_prompt = None;
+                let directory_policy = if has_links {
+                    ConflictPolicy::Rename
+                } else {
+                    policy
+                };
+                if entry.directory {
+                    // Validate even empty directory local headers/CRC before creating a visible directory.
+                    interaction.decode(
+                        entry,
+                        control,
+                        &mut stats,
+                        start,
+                        publish,
+                        |password, stats, publish| {
+                            let mut sink = Meter {
+                                space: None,
+                                writer: std::io::sink(),
+                                stats,
+                                control,
+                                precharged: &mut precharged,
+                                output_bytes: &mut output_bytes,
+                                auxiliary: &mut auxiliary,
+                                file_bytes: 0,
+                                file_limit,
+                                task_limit,
+                                count_written: true,
+                                error: None,
+                                start,
+                                last: Instant::now(),
+                                publish,
+                            };
+                            let decoded = decoder.decode_with_password(
+                                entry,
+                                &mut sink,
+                                &control.cancel,
+                                password,
+                            );
+                            let write_error = sink.error;
+                            job.source.validate().map_err(|_| "source_changed")?;
+                            decoded.map_err(|e| write_error.unwrap_or_else(|| decoding(e)))
+                        },
+                    )?;
+                    if let Some(names) = &mut names {
+                        let path = names.resolve(
+                            &target,
+                            &planned.path,
+                            true,
+                            directory_policy,
+                            &control.cancel,
+                            &mut stats,
+                        )?;
+                        if let Some(links) = &mut links {
+                            links.entry(&planned.path, &path, true, None)?;
+                        }
+                    } else {
+                        target.ensure_directory(&planned.path).map_err(output)?;
+                    }
+                    next += 1;
+                    if job.batches.is_some()
+                        && last_batch_update.elapsed() >= Duration::from_millis(150)
+                    {
+                        stats.batch_processed = (next - job.first_pending()) as u64;
+                        emit(&mut stats, start, publish);
+                        last_batch_update = Instant::now();
+                    }
+                    continue;
+                }
+                if job.rules.mode != super::WriteMode::All
+                    && !super::output_plan::include_file(&target, &planned.path, job.rules.mode)?
+                {
+                    next += 1;
+                    stats.skipped_files += 1;
+                    stats.record(&entry.display_name, entry.size, "skipped", "");
+                    emit(&mut stats, start, publish);
+                    continue;
+                }
+                pending_file = Some(entry.size);
+                let candidate = if let Some(names) = &mut names {
+                    names.resolve(
+                        &target,
+                        &planned.path,
+                        false,
+                        directory_policy,
+                        &control.cancel,
+                        &mut stats,
+                    )?
+                } else {
+                    planned.path.clone()
+                };
+                let parent_identity = names
+                    .as_ref()
+                    .and_then(|n| n.parent_identity(&planned.path));
+                let (mut path, existing) = if let Some(names) = &names {
+                    names.file_slot(
+                        &target,
+                        &planned.path,
+                        candidate,
+                        parent_identity,
+                        policy,
+                        &control.cancel,
+                    )?
+                } else {
+                    let existing = target
+                        .existing_with_parent(&candidate, parent_identity)
+                        .map_err(output)?;
+                    (candidate, existing)
+                };
+                // Recheck the mode after resolution. A disappearing occupant cannot
+                // turn an update into a create or redirect it to a generated name.
+                if job.rules.mode == super::WriteMode::Update
+                    && (existing.is_none() || path != planned.path)
+                {
+                    return Err("target_changed");
+                }
+                let mut overwrite = None;
+                if let Some(existing) = existing {
+                    if job.rules.reconcile {
+                        if existing.version.length != entry.size || existing.source_protected {
+                            return Err("target_changed");
+                        }
+                        interaction.decode(
+                            entry,
+                            control,
+                            &mut stats,
+                            start,
+                            publish,
+                            |password, stats, publish| {
+                                let mut comparison = CompareOutput {
+                                    reader: target
+                                        .verification_input(&path, parent_identity, &existing)
+                                        .map_err(output)?,
+                                    matches: true,
+                                };
+                                let mut meter = Meter {
+                                    space: None,
+                                    writer: &mut comparison,
+                                    stats,
+                                    control,
+                                    precharged: &mut precharged,
+                                    output_bytes: &mut output_bytes,
+                                    auxiliary: &mut auxiliary,
+                                    file_bytes: 0,
+                                    file_limit,
+                                    task_limit,
+                                    count_written: false,
+                                    error: None,
+                                    start,
+                                    last: Instant::now(),
+                                    publish,
+                                };
+                                let decoded = decoder.decode_with_password(
+                                    entry,
+                                    &mut meter,
+                                    &control.cancel,
+                                    password,
+                                );
+                                job.source.validate().map_err(|_| "source_changed")?;
+                                decoded.map_err(|e| meter.error.unwrap_or_else(|| decoding(e)))?;
+                                if meter.file_bytes != entry.size
+                                    || !comparison.matches
+                                    || target
+                                        .existing_with_parent(&path, parent_identity)
+                                        .map_err(output)?
+                                        .is_none_or(|now| now.version != existing.version)
+                                {
+                                    return Err("target_changed");
+                                }
+                                Ok(())
+                            },
+                        )?;
+                        stats.skipped_files += 1;
+                        stats.record(&path.display(), entry.size, "skipped", "");
+                        pending_file = None;
+                        next += 1;
+                        emit(&mut stats, start, publish);
+                        continue;
+                    }
+                    if has_links && policy != ConflictPolicy::Rename {
+                        return Err("output_conflict");
+                    }
+                    let mut decision = policy;
+                    if decision == ConflictPolicy::Ask {
+                        let prompt_id = interaction.fresh_prompt()?;
+                        control.arm(prompt_id);
+                        stats.status = Status::Waiting;
+                        stats.prompt = Some(Prompt {
+                            id: prompt_id,
+                            name: entry.display_name.clone(),
+                            existing_bytes: existing.version.length,
+                            incoming_bytes: entry.size,
+                            existing_modified: existing
+                                .version
+                                .modified
+                                .duration_since(std::time::UNIX_EPOCH)
+                                .ok()
+                                .map(|d| d.as_secs()),
+                            incoming_modified_dos: entry.modified_dos,
+                            overwrite_allowed: !existing.source_protected
+                                && target.allows_replacement(),
+                        });
+                        emit(&mut stats, start, publish);
+                        let (answer, all) = control.wait()?;
+                        decision = answer;
+                        if all {
+                            policy = answer;
+                        }
+                        stats.prompt = None;
+                        stats.status = Status::Running;
+                    }
+                    match decision {
+                        ConflictPolicy::Skip => {
+                            next += 1;
+                            stats.skipped_files += 1;
+                            stats.record(&entry.display_name, entry.size, "skipped", "");
+                            pending_file = None;
+                            emit(&mut stats, start, publish);
+                            continue;
+                        }
+                        ConflictPolicy::Rename => {
+                            path = if let Some(names) = &names {
+                                names.fresh_file(&target, &planned.path, &path, &control.cancel)?
+                            } else {
+                                fresh_name(&target, &path, &control.cancel)?
+                            };
+                        }
+                        ConflictPolicy::Overwrite if existing.source_protected => {
+                            return Err("protected_source");
+                        }
+                        ConflictPolicy::Overwrite if !target.allows_replacement() => {
+                            return Err("output_conflict");
+                        }
+                        ConflictPolicy::Overwrite => overwrite = Some(existing),
+                        ConflictPolicy::Ask => return Err("invalid_decision"),
+                    }
+                }
+                stats.current = path.display();
+                emit(&mut stats, start, publish);
+                let (mut stage, actual) = interaction.decode(
                     entry,
                     control,
                     &mut stats,
                     start,
                     publish,
                     |password, stats, publish| {
-                        let mut sink = Meter {
-                            space: None,
-                            writer: std::io::sink(),
+                        let mut stage = workspace.stage().map_err(output)?;
+                        let mut meter = Meter {
+                            space: Some((&mut space, &target)),
+                            writer: &mut stage,
                             stats,
                             control,
                             precharged: &mut precharged,
@@ -294,301 +605,89 @@ pub(crate) fn run(mut job: Job, id: u64, control: &Control, publish: &mut dyn Fn
                         };
                         let decoded = decoder.decode_with_password(
                             entry,
-                            &mut sink,
+                            &mut meter,
                             &control.cancel,
                             password,
                         );
-                        let write_error = sink.error;
+                        let actual = meter.file_bytes;
+                        let write_error = meter.error;
+                        // Source mutation takes precedence over derivative password/header failures.
                         job.source.validate().map_err(|_| "source_changed")?;
-                        decoded.map_err(|e| write_error.unwrap_or_else(|| decoding(e)))
+                        decoded.map_err(|e| write_error.unwrap_or_else(|| decoding(e)))?;
+                        if actual != entry.size {
+                            return Err("integrity_error");
+                        }
+                        Ok((stage, actual))
                     },
                 )?;
-                if let Some(names) = &mut names {
-                    let path = names.resolve(
-                        &target,
-                        &planned.path,
-                        true,
-                        directory_policy,
-                        &control.cancel,
-                        &mut stats,
-                    )?;
-                    if let Some(links) = &mut links {
-                        links.entry(&planned.path, &path, true, None)?;
-                    }
-                } else {
-                    target.ensure_directory(&planned.path).map_err(output)?;
+                if entry.unix_mode != 0 {
+                    stage.restore_mode(entry.unix_mode).map_err(output)?;
                 }
-                next += 1;
-                continue;
-            }
-            if job.rules.mode != super::WriteMode::All
-                && !super::output_plan::include_file(&target, &planned.path, job.rules.mode)?
-            {
-                next += 1;
-                stats.skipped_files += 1;
-                stats.record(&entry.display_name, entry.size, "skipped", "");
-                emit(&mut stats, start, publish);
-                continue;
-            }
-            pending_file = Some(entry.size);
-            let candidate = if let Some(names) = &mut names {
-                names.resolve(
-                    &target,
-                    &planned.path,
-                    false,
-                    directory_policy,
-                    &control.cancel,
-                    &mut stats,
-                )?
-            } else {
-                planned.path.clone()
-            };
-            let parent_identity = names
-                .as_ref()
-                .and_then(|n| n.parent_identity(&planned.path));
-            let (mut path, existing) = if let Some(names) = &names {
-                names.file_slot(
-                    &target,
-                    &planned.path,
-                    candidate,
-                    parent_identity,
-                    policy,
-                    &control.cancel,
-                )?
-            } else {
-                let existing = target
-                    .existing_with_parent(&candidate, parent_identity)
-                    .map_err(output)?;
-                (candidate, existing)
-            };
-            // Recheck the mode after resolution. A disappearing occupant cannot
-            // turn an update into a create or redirect it to a generated name.
-            if job.rules.mode == super::WriteMode::Update
-                && (existing.is_none() || path != planned.path)
-            {
-                return Err("target_changed");
-            }
-            let mut overwrite = None;
-            if let Some(existing) = existing {
-                if job.rules.reconcile {
-                    if existing.version.length != entry.size || existing.source_protected {
-                        return Err("target_changed");
-                    }
-                    interaction.decode(
-                        entry,
-                        control,
-                        &mut stats,
-                        start,
-                        publish,
-                        |password, stats, publish| {
-                            let mut comparison = CompareOutput {
-                                reader: target
-                                    .verification_input(&path, parent_identity, &existing)
-                                    .map_err(output)?,
-                                matches: true,
-                            };
-                            let mut meter = Meter {
-                                space: None,
-                                writer: &mut comparison,
-                                stats,
-                                control,
-                                precharged: &mut precharged,
-                                output_bytes: &mut output_bytes,
-                                auxiliary: &mut auxiliary,
-                                file_bytes: 0,
-                                file_limit,
-                                task_limit,
-                                count_written: false,
-                                error: None,
-                                start,
-                                last: Instant::now(),
-                                publish,
-                            };
-                            let decoded = decoder.decode_with_password(
-                                entry,
-                                &mut meter,
-                                &control.cancel,
-                                password,
-                            );
-                            job.source.validate().map_err(|_| "source_changed")?;
-                            decoded.map_err(|e| meter.error.unwrap_or_else(|| decoding(e)))?;
-                            if meter.file_bytes != entry.size
-                                || !comparison.matches
-                                || target
-                                    .existing_with_parent(&path, parent_identity)
-                                    .map_err(output)?
-                                    .is_none_or(|now| now.version != existing.version)
-                            {
-                                return Err("target_changed");
-                            }
-                            Ok(())
-                        },
-                    )?;
-                    stats.skipped_files += 1;
-                    stats.record(&path.display(), entry.size, "skipped", "");
-                    pending_file = None;
-                    next += 1;
+                #[cfg(windows)]
+                if let Some(zone) = origin {
+                    stage.preserve_origin(zone).map_err(output)?;
+                }
+                let (committed, cancelled) = loop {
+                    control.begin_commit()?;
+                    stats.status = Status::Committing;
                     emit(&mut stats, start, publish);
-                    continue;
-                }
-                if has_links && policy != ConflictPolicy::Rename {
-                    return Err("output_conflict");
-                }
-                let mut decision = policy;
-                if decision == ConflictPolicy::Ask {
-                    let prompt_id = interaction.fresh_prompt()?;
-                    control.arm(prompt_id);
-                    stats.status = Status::Waiting;
-                    stats.prompt = Some(Prompt {
-                        id: prompt_id,
-                        name: entry.display_name.clone(),
-                        existing_bytes: existing.version.length,
-                        incoming_bytes: entry.size,
-                        existing_modified: existing
-                            .version
-                            .modified
-                            .duration_since(std::time::UNIX_EPOCH)
-                            .ok()
-                            .map(|d| d.as_secs()),
-                        incoming_modified_dos: entry.modified_dos,
-                        overwrite_allowed: !existing.source_protected
-                            && target.allows_replacement(),
-                    });
-                    emit(&mut stats, start, publish);
-                    let (answer, all) = control.wait()?;
-                    decision = answer;
-                    if all {
-                        policy = answer;
-                    }
-                    stats.prompt = None;
-                    stats.status = Status::Running;
-                }
-                match decision {
-                    ConflictPolicy::Skip => {
-                        next += 1;
-                        stats.skipped_files += 1;
-                        stats.record(&entry.display_name, entry.size, "skipped", "");
-                        pending_file = None;
-                        emit(&mut stats, start, publish);
+                    let committed = job
+                        .source
+                        .validate()
+                        .map_err(|_| "source_changed")
+                        .and_then(|_| {
+                            workspace
+                                .commit_with_parent(
+                                    &mut stage,
+                                    &path,
+                                    overwrite.as_ref(),
+                                    parent_identity,
+                                )
+                                .map_err(output)
+                        });
+                    let cancelled = control.end_commit(false);
+                    if let Err("unsafe_name") = committed
+                        && let Some(names) = &names
+                        && super::names::punctuation(&path)
+                    {
+                        cancelled?;
+                        // The failed native operation published nothing. Keep the verified
+                        // stage and reserve a replacement without granting overwrite.
+                        path = names.replacement_file(
+                            &target,
+                            &planned.path,
+                            &path,
+                            &control.cancel,
+                        )?;
+                        stats.current = path.display();
+                        overwrite = None;
                         continue;
                     }
-                    ConflictPolicy::Rename => {
-                        path = if let Some(names) = &names {
-                            names.fresh_file(&target, &planned.path, &path, &control.cancel)?
-                        } else {
-                            fresh_name(&target, &path, &control.cancel)?
-                        };
+                    break (committed, cancelled);
+                };
+                if let Ok(receipt) = &committed {
+                    next += 1;
+                    stats.committed_files += 1;
+                    stats.committed_bytes += actual;
+                    stats.cleanup_warning |= receipt.cleanup_warning;
+                    let output = path.display();
+                    let original = planned.path.display();
+                    if names.is_some() && output != original {
+                        stats.record_mapping(&original, &output, actual);
+                    } else {
+                        stats.record(&output, actual, "completed", "");
                     }
-                    ConflictPolicy::Overwrite if existing.source_protected => {
-                        return Err("protected_source");
-                    }
-                    ConflictPolicy::Overwrite if !target.allows_replacement() => {
-                        return Err("output_conflict");
-                    }
-                    ConflictPolicy::Overwrite => overwrite = Some(existing),
-                    ConflictPolicy::Ask => return Err("invalid_decision"),
+                    pending_file = None;
+                }
+                committed?;
+                cancelled?;
+                if let Some(links) = &mut links {
+                    links.entry(&planned.path, &path, false, None)?;
                 }
             }
-            stats.current = path.display();
-            emit(&mut stats, start, publish);
-            let (mut stage, actual) = interaction.decode(
-                entry,
-                control,
-                &mut stats,
-                start,
-                publish,
-                |password, stats, publish| {
-                    let mut stage = workspace.stage().map_err(output)?;
-                    let mut meter = Meter {
-                        space: Some((&mut space, &target)),
-                        writer: &mut stage,
-                        stats,
-                        control,
-                        precharged: &mut precharged,
-                        output_bytes: &mut output_bytes,
-                        auxiliary: &mut auxiliary,
-                        file_bytes: 0,
-                        file_limit,
-                        task_limit,
-                        count_written: true,
-                        error: None,
-                        start,
-                        last: Instant::now(),
-                        publish,
-                    };
-                    let decoded =
-                        decoder.decode_with_password(entry, &mut meter, &control.cancel, password);
-                    let actual = meter.file_bytes;
-                    let write_error = meter.error;
-                    // Source mutation takes precedence over derivative password/header failures.
-                    job.source.validate().map_err(|_| "source_changed")?;
-                    decoded.map_err(|e| write_error.unwrap_or_else(|| decoding(e)))?;
-                    if actual != entry.size {
-                        return Err("integrity_error");
-                    }
-                    Ok((stage, actual))
-                },
-            )?;
-            if entry.unix_mode != 0 {
-                stage.restore_mode(entry.unix_mode).map_err(output)?;
-            }
-            #[cfg(windows)]
-            if let Some(zone) = origin {
-                stage.preserve_origin(zone).map_err(output)?;
-            }
-            let (committed, cancelled) = loop {
-                control.begin_commit()?;
-                stats.status = Status::Committing;
-                emit(&mut stats, start, publish);
-                let committed = job
-                    .source
-                    .validate()
-                    .map_err(|_| "source_changed")
-                    .and_then(|_| {
-                        workspace
-                            .commit_with_parent(
-                                &mut stage,
-                                &path,
-                                overwrite.as_ref(),
-                                parent_identity,
-                            )
-                            .map_err(output)
-                    });
-                let cancelled = control.end_commit(false);
-                if let Err("unsafe_name") = committed
-                    && let Some(names) = &names
-                    && super::names::punctuation(&path)
-                {
-                    cancelled?;
-                    // The failed native operation published nothing. Keep the verified
-                    // stage and reserve a replacement without granting overwrite.
-                    path =
-                        names.replacement_file(&target, &planned.path, &path, &control.cancel)?;
-                    stats.current = path.display();
-                    overwrite = None;
-                    continue;
-                }
-                break (committed, cancelled);
-            };
-            if let Ok(receipt) = &committed {
-                next += 1;
-                stats.committed_files += 1;
-                stats.committed_bytes += actual;
-                stats.cleanup_warning |= receipt.cleanup_warning;
-                let output = path.display();
-                let original = planned.path.display();
-                if names.is_some() && output != original {
-                    stats.record_mapping(&original, &output, actual);
-                } else {
-                    stats.record(&output, actual, "completed", "");
-                }
-                pending_file = None;
-            }
-            committed?;
-            cancelled?;
-            if let Some(links) = &mut links {
-                links.entry(&planned.path, &path, false, None)?;
-            }
+        }
+        if job.batches.as_ref().is_some_and(|b| next != b.ids.len()) {
+            return Err("source_changed");
         }
         if let (Some(links), Some(names)) = (&mut links, &mut names) {
             let mut candidates = Vec::new();
@@ -695,6 +794,9 @@ pub(crate) fn run(mut job: Job, id: u64, control: &Control, publish: &mut dyn Fn
     })();
     stats.prompt = None;
     stats.password_prompt = None;
+    if job.batches.is_some() {
+        stats.batch_processed = (next - job.first_pending()) as u64;
+    }
     stats.status = if control.cancel.check().is_err() {
         Status::Cancelling
     } else {

@@ -2,7 +2,7 @@
 
 English | [简体中文](../zh-CN/engineering/large-index.md) | [繁體中文](../zh-TW/engineering/large-index.md) | [日本語](../ja-JP/engineering/large-index.md) | [한국어](../ko-KR/engineering/large-index.md) | [Français](../fr-FR/engineering/large-index.md) | [Deutsch](../de-DE/engineering/large-index.md) | [Español](../es-ES/engineering/large-index.md) | [Português (Brasil)](../pt-BR/engineering/large-index.md) | [Русский](../ru-RU/engineering/large-index.md)
 
-The source capability limit for regular single-file ZIP/ZIP64 is one million physical records. Other formats and split-volume paths retain their existing 100,000-entry admissions; a format name does not mean all combinations have expanded limits. Directories, duplicate names, and records needing review all count as physical entries; implicit navigation directories add display rows only.
+Single-file ZIP/ZIP64, TAR, TAR.GZ, TAR.XZ and TAR.ZST support browsing up to 1,000,000 physical records, including directories and duplicate names. Other formats and split volumes keep their limits. TAR scans to the end. Beyond 100,000 entries, regular files and directories move to a read-only disk index. Links, sparse files and unresolved encodings are excluded. Raw and display names have separate 128 MiB budgets. Disk-indexed TAR does not support extraction, whole-archive checking or editing.
 
 Physical CLI listing skips the desktop navigation tree and initial display query. A contiguous physical page in a disk index uses one sequential read after positioning. Desktop page notifications cover loaded and evicted rows. Opening a loaded row during a page fetch retains its identity until that fetch finishes. Replacing the query discards the pending action. If a selection would exceed 4,096 separate ranges, the interface reports the limit and current selection count.
 
@@ -28,7 +28,11 @@ Disk queries reuse a record buffer when testing names and materialize entry reco
 
 ## Task boundaries
 
+**ZIP**
+
 Regular files selected from a disk index may be extracted after complete source revalidation, safe planning, whole-entry verification, and existing authorized commit. A frozen plan remains limited to 100,000 entries and 64 MiB metadata; file and actual decoded-byte limits follow the [extraction contract](zip-safe-extraction.md). Directory expansion cannot skip unresolved names; selected links are rejected in this index configuration. The ZIP reader rechecks physical offsets for the entire central directory, retains only selected payload locations, and preserves overlap, local-header, size, CRC, authentication, and cancellation checks.
+
+For disk-indexed ZIP, use Extract All or select a directory. If expansion exceeds an ordinary plan, review and confirm batch extraction. Each batch permits up to 100,000 records, 4 MiB of paths and 8 MiB of name keys. Space estimates include all selected bytes. Batches share one task, output limits and conflict decisions. Each write checks its destination. Standard retries skip processed records. Larger budgets apply only once.
 
 You can test an entire disk-indexed ZIP or extract selected regular files within the task limits. Editing remains unavailable. The checker validates local offsets across the entire ZIP directory, then reads up to 64 physical records per batch in central directory order. All batches share the same input and decoding limits. A failure or cancellation stops the check. For a disk-indexed ZIP, two passes over the central directory read at most 512 MiB in total. The 64 MiB location budget applies to the in-memory path. Existing limits for creation, other formats, split volumes, and archive rewriting are unchanged. See [content preview](content-preview.md) separately. CLI physical listing and selection reuse the same index; [explicit pagination](command-line.md#归档行为) obtains the complete physical range of large archives. Unpaged responses retain 100,000-entry and 16 MiB serialized-data/text budgets and fail as a whole when exceeded.
 

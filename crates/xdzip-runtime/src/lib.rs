@@ -140,6 +140,17 @@ impl Archive {
             && formats::recognized_tar(&mut source, control)?;
         let scanned = if format == xdzip_codec_api::Format::Zip {
             Self::scan_zip(&mut source, control)
+        } else if verification.is_none()
+            && !source.is_split()
+            && matches!(
+                format,
+                xdzip_codec_api::Format::Tar
+                    | xdzip_codec_api::Format::TarGzip
+                    | xdzip_codec_api::Format::TarXz
+                    | xdzip_codec_api::Format::TarZstd
+            )
+        {
+            Self::scan_tar_index(format, &mut source, control)
         } else {
             formats::scan(&mut format, &mut source, control, password.as_ref())
                 .map(|rows| (rows, None, None))
@@ -306,10 +317,35 @@ impl Archive {
             key,
         })
     }
+    fn scan_tar_index(
+        format: xdzip_codec_api::Format,
+        source: &mut source::Source,
+        control: &Cancellation,
+    ) -> Result<ScannedIndex, ScanError> {
+        let codec = xdzip_codec_tar::TarCodec::for_format(format).ok_or(ScanError::Unsupported)?;
+        let mut index = None;
+        let limits = xdzip_codec_api::ScanLimits {
+            entries: xdzip_codec_api::MAX_INDEX_ENTRIES,
+            total_name_bytes: 128 * 1024 * 1024,
+            display_name_bytes: 128 * 1024 * 1024,
+            ..formats::limits(format)
+        };
+        let rows = codec.scan_for_browse(source, control, limits, &mut |entry| {
+            if index.is_none() {
+                index = Some(disk_index::Builder::new()?);
+            }
+            index.as_mut().ok_or(ScanError::Io)?.push(&entry)
+        })?;
+        Ok((
+            rows,
+            index.map(disk_index::Builder::finish).transpose()?,
+            None,
+        ))
+    }
     fn scan_zip(
         source: &mut source::Source,
         control: &Cancellation,
-    ) -> Result<ZipIndex, ScanError> {
+    ) -> Result<ScannedIndex, ScanError> {
         let mut rows = Vec::new();
         let mut disk = None;
         let mut retained = 0;
@@ -373,7 +409,9 @@ impl Archive {
         control: &Cancellation,
     ) -> Result<Self, &'static str> {
         let disk = self.disk.as_ref().ok_or("invalid_selection")?;
-        if all && self.len() > xdzip_codec_api::MAX_ENTRIES {
+        if self.format != xdzip_codec_api::Format::Zip
+            || (all && self.len() > xdzip_codec_api::MAX_ENTRIES)
+        {
             return Err("resource_limit");
         }
         let mut ids = std::collections::BTreeSet::new();
@@ -668,7 +706,7 @@ impl Archive {
     }
 }
 
-type ZipIndex = (
+type ScannedIndex = (
     Vec<Entry>,
     Option<Arc<disk_index::DiskIndex>>,
     Option<Arc<xdzip_codec_zip::ArchiveComment>>,
