@@ -9,6 +9,8 @@ Window {
     id: root
     objectName: standby ? "entryViewerStandby" : "entryViewerWindow"
     required property EntryViewDocument document
+    // While a find bar is open, Escape dismisses it before the generic focus policy.
+    readonly property bool escapeGestureActive: findVisible || (pdf && !!panel && panel.finding)
     property bool standby: false
     property bool nativePrepared: false
     property EntryViewDocument reusablePlaceholder: null
@@ -47,6 +49,7 @@ Window {
         document.inputFormat !== document.outputFormat && !review.count
 
     readonly property bool pdf: document.documentKind === "pdf"
+    readonly property DocumentPanel panel: previewLoader.item as DocumentPanel
     property bool previewing: false
     readonly property bool inPreview: (pdf || previewing) && document.contentReady
     property int previewScroll: 0
@@ -581,8 +584,8 @@ Window {
     Shortcut {
         objectName: "entryFindShortcut"
         sequence: StandardKey.Find
-        enabled: root.canFind
-        onActivated: root.openFind(false)
+        enabled: root.canFind || (root.pdf && !!root.panel)
+        onActivated: root.pdf ? root.panel.openFind() : root.openFind(false)
     }
     Shortcut {
         objectName: "entryReplaceShortcut"
@@ -592,18 +595,18 @@ Window {
     }
     Shortcut {
         sequences: [StandardKey.FindNext]
-        enabled: root.canFind && root.findVisible
+        enabled: (root.canFind && root.findVisible) || (root.pdf && !!root.panel && root.panel.finding)
         onActivated: root.document.moveMatch(true)
     }
     Shortcut {
         sequences: [StandardKey.FindPrevious]
-        enabled: root.canFind && root.findVisible
+        enabled: (root.canFind && root.findVisible) || (root.pdf && !!root.panel && root.panel.finding)
         onActivated: root.document.moveMatch(false)
     }
     Shortcut {
         sequence: "Escape"
-        enabled: root.canFind && root.findVisible
-        onActivated: root.closeFind()
+        enabled: (root.canFind && root.findVisible) || (root.pdf && !!root.panel && root.panel.finding)
+        onActivated: root.pdf ? root.panel.closeFind() : root.closeFind()
     }
     BorderImage {
         anchors.fill: parent
@@ -637,6 +640,16 @@ Window {
         component FooterValue: Text {
             color: Theme.textSecondary
             font.pixelSize: Theme.mainStatusSize
+        }
+        component FooterNumber: FooterValue {
+            id: numberLabel
+            readonly property rect ink: UiFonts.visualTextBounds(text, font, width, false)
+            readonly property real centeredY: (pdfFooter.height - ink.height) / 2 - ink.y
+            transform: Translate {
+                y: numberLabel.ink.height > 0
+                    ? (pdfFooter.shareBaseline ? pdfFooter.numberY : numberLabel.centeredY) - numberLabel.y
+                    : 0
+            }
         }
         component PageSurface: EntryImageSurface {
             id: panel
@@ -761,6 +774,13 @@ Window {
                         onClicked: root.rotate(1)
                     }
                     ViewerButton {
+                        visible: root.pdf
+                        enabled: !!root.panel
+                        objectName: "pdfSearch"
+                        asset: "search"; text: qsTrId("entryView.find")
+                        onClicked: root.panel.openFind()
+                    }
+                    ViewerButton {
                         asset: "entry-export"; text: qsTrId("entryView.export")
                         objectName: "entryExport"
                         enabled: root.document.fileAvailable && !root.document.busy && !root.document.reflowing
@@ -775,16 +795,22 @@ Window {
                     }
                     ViewerButton {
                         id: more
-                        visible: !root.inPreview && !root.pdf
+                        readonly property Component menuFactory: root.document.imageView ? imageMenu
+                            : root.pdf ? pdfMenu : root.inPreview ? previewMenu : textMenu
+                        onMenuFactoryChanged: {
+                            if (menu) {
+                                menu.close();
+                                menu.destroy();
+                                menu = null;
+                            }
+                        }
                         objectName: "entryMore"
                         enabled: !root.document.loading && !root.document.reflowing
                         asset: "more"; text: qsTrId("entryView.more")
                         property CommandMenu menu: null
                         onClicked: {
-                            if (!menu) {
-                                const factory = root.document.imageView ? imageMenu : textMenu;
-                                menu = factory.createObject(titleBar) as CommandMenu;
-                            }
+                            if (!menu)
+                                menu = menuFactory.createObject(titleBar) as CommandMenu;
                             if (menu)
                                 menu.popup(more, more.width - menu.width, more.height + Theme.mainPopupGap);
                         }
@@ -826,11 +852,81 @@ Window {
                     onTriggered: root.document.openAssociated()
                 }
                 Component {
+                    id: previewMenu
+                    CommandMenu {
+                        CommandMenuItem {
+                            objectName: "previewSource"
+                            text: qsTrId("doc.source")
+                            onTriggered: root.returnToSource(-1)
+                        }
+                        CommandMenuItem {
+                            text: qsTrId("preview.refresh")
+                            enabled: !!root.panel && root.panel.ready
+                            onTriggered: root.panel.run()
+                        }
+                        CommandMenuSeparator {}
+                        OpenAssociatedCommand {}
+                    }
+                }
+                Component {
+                    id: pdfMenu
+                    CommandMenu {
+                        ButtonGroup { id: pdfLayoutGroup }
+                        ButtonGroup { id: pdfContentGroup }
+                        CommandMenuItem {
+                            objectName: "pdfFind"
+                            asset: "search"; text: qsTrId("entryView.find")
+                            enabled: !!root.panel
+                            onTriggered: root.panel.openFind()
+                        }
+                        CommandMenuSeparator {}
+                        CommandMenuItem {
+                            objectName: "pdfContinuous"
+                            ButtonGroup.group: pdfLayoutGroup
+                            text: qsTrId("doc.continuous")
+                            enabled: !!root.panel && root.panel.ready
+                            checkable: true
+                            checked: !!root.panel && root.panel.continuous
+                            onTriggered: root.panel.changeView(false, root.panel.plain)
+                        }
+                        CommandMenuItem {
+                            objectName: "pdfSingle"
+                            ButtonGroup.group: pdfLayoutGroup
+                            text: qsTrId("doc.single")
+                            enabled: !!root.panel && root.panel.ready
+                            checkable: true
+                            checked: !!root.panel && !root.panel.continuous
+                            onTriggered: root.panel.changeView(true, root.panel.plain)
+                        }
+                        CommandMenuSeparator {}
+                        CommandMenuItem {
+                            objectName: "pdfOriginal"
+                            ButtonGroup.group: pdfContentGroup
+                            text: qsTrId("doc.pageView")
+                            enabled: !!root.panel && root.panel.ready
+                            checkable: true
+                            checked: !!root.panel && !root.panel.plain
+                            onTriggered: root.panel.changeView(!root.panel.continuous, false)
+                        }
+                        CommandMenuItem {
+                            objectName: "pdfPlain"
+                            ButtonGroup.group: pdfContentGroup
+                            text: qsTrId("doc.plain")
+                            enabled: !!root.panel && root.panel.ready
+                            checkable: true
+                            checked: !!root.panel && root.panel.plain
+                            onTriggered: root.panel.changeView(!root.panel.continuous, true)
+                        }
+                        CommandMenuSeparator {}
+                        OpenAssociatedCommand {}
+                    }
+                }
+                Component {
                     id: textMenu
                     CommandMenu {
                         CommandMenuItem {
                             enabled: root.canFind
-                            asset: "entry-find"; text: qsTrId("entryView.find")
+                            asset: "search"; text: qsTrId("entryView.find")
                             onTriggered: root.openFind(false)
                         }
                         CommandMenuItem {
@@ -1266,6 +1362,7 @@ Window {
                 }
             }
             Loader {
+                id: previewLoader
                 Layout.fillHeight: true
                 Layout.fillWidth: true
                 active: root.inPreview
@@ -1835,8 +1932,8 @@ Window {
                     ? Theme.entryViewerFooterStackInset : 0
                 Layout.fillWidth: true
                 Layout.preferredHeight: Math.max(Theme.mainStatusbarHeight, root.document.imageView
-                    ? imageFooter.implicitHeight : textFooter.implicitHeight + 2 * stackInset)
-                visible: !root.immersive && !root.inPreview
+                    ? imageFooter.implicitHeight : root.pdf ? pdfFooter.implicitHeight : textFooter.implicitHeight + 2 * stackInset)
+                visible: !root.immersive && (!root.inPreview || root.pdf)
                 padding: 0
                 leftPadding: Theme.mainStatusbarHorizontalInset
                 rightPadding: leftPadding
@@ -1846,7 +1943,7 @@ Window {
                     anchors.fill: parent
                     anchors.topMargin: footerPane.stackInset
                     anchors.bottomMargin: footerPane.stackInset
-                    visible: !root.document.imageView
+                    visible: !root.document.imageView && !root.pdf
                     columns: 2
                     columnSpacing: 5
                     rowSpacing: Theme.entryViewerFooterStackInset
@@ -1934,6 +2031,102 @@ Window {
                             FooterValue {
                                 objectName: "entryFooterNewline"
                                 text: root.document.newline
+                            }
+                        }
+                    }
+                }
+                RowLayout {
+                    id: pdfFooter
+                    anchors.fill: parent
+                    visible: root.pdf && !!root.panel
+                    spacing: Theme.entryViewerFooterGap
+                    readonly property bool ready: !!root.panel && root.panel.ready
+                    readonly property bool pageView: !!root.panel && !root.panel.plain
+                    // The slash and percent sign can have different ink bounds. Share the
+                    // numeral baseline whenever both labels remain within half a unit of center.
+                    readonly property bool shareBaseline: pageView && ready
+                        && Math.abs(pageNumber.centeredY - zoomNumber.centeredY) <= 1
+                    readonly property real numberY: (pageNumber.centeredY + zoomNumber.centeredY) / 2
+                    ViewerButton {
+                        objectName: "pdfPrevious"
+                        asset: "chevron-right"; rotation: 180
+                        text: qsTrId("entryView.previous")
+                        enabled: pdfFooter.ready && root.panel.pageIndex > 0
+                        onClicked: root.panel.moveTo(root.panel.pageIndex - 1)
+                    }
+                    FooterNumber {
+                        id: pageNumber
+                        objectName: "pdfPageCount"
+                        text: pdfFooter.ready ? qsTrId("entryView.findCount").arg(root.panel.pageIndex + 1).arg(root.panel.pages.length) : ""
+                    }
+                    ViewerButton {
+                        objectName: "pdfNext"
+                        asset: "chevron-right"; text: qsTrId("entryView.next")
+                        enabled: pdfFooter.ready && root.panel.pageIndex + 1 < root.panel.pages.length
+                        onClicked: root.panel.moveTo(root.panel.pageIndex + 1)
+                    }
+                    Item { Layout.fillWidth: true }
+                    ViewerButton {
+                        visible: pdfFooter.pageView
+                        enabled: pdfFooter.ready && root.panel.zoom > 0.4
+                        objectName: "pdfZoomOut"
+                        asset: "entry-zoom-out"; text: qsTrId("entryView.zoomOut")
+                        onClicked: root.panel.zoom = Math.max(0.4, root.panel.zoom / 1.25)
+                    }
+                    FooterNumber {
+                        id: zoomNumber
+                        objectName: "pdfZoomValue"
+                        visible: pdfFooter.pageView
+                        text: root.panel ? Math.round(root.panel.zoom * 100) + "%" : ""
+                    }
+                    ViewerButton {
+                        visible: pdfFooter.pageView
+                        enabled: pdfFooter.ready && root.panel.zoom < 3
+                        objectName: "pdfZoomIn"
+                        asset: "entry-zoom-in"; text: qsTrId("entryView.zoomIn")
+                        onClicked: root.panel.zoom = Math.min(3, root.panel.zoom * 1.25)
+                    }
+                    FooterDivider { visible: pdfFooter.pageView }
+                    ViewerButton {
+                        visible: pdfFooter.pageView
+                        enabled: pdfFooter.ready
+                        objectName: "pdfRotate"
+                        asset: "entry-rotate-right"; text: qsTrId("entryView.rotateRight")
+                        onClicked: root.panel.turns = (root.panel.turns + 1) % 4
+                    }
+                    ViewerButton {
+                        id: pdfRefresh
+                        enabled: pdfFooter.ready
+                        objectName: "pdfRefresh"
+                        asset: ""; text: qsTrId("preview.refresh")
+                        onClicked: root.panel.run()
+                        contentItem: Item {
+                            Canvas {
+                                anchors.centerIn: parent
+                                width: Theme.mainCaptionIconSize
+                                height: width
+                                opacity: pdfRefresh.enabled ? 1 : 0.35
+                                readonly property color ink: Theme.text
+                                onInkChanged: requestPaint()
+                                onPaint: {
+                                    const ctx = getContext("2d");
+                                    ctx.reset();
+                                    ctx.scale(width / 16, height / 16);
+                                    ctx.translate(8, 8);
+                                    ctx.strokeStyle = ink;
+                                    ctx.lineWidth = Theme.contentPreviewRefreshGlyphStrokeWidth;
+                                    ctx.lineCap = "round";
+                                    ctx.lineJoin = "round";
+                                    for (let i = 0; i < 2; ++i) {
+                                        ctx.beginPath();
+                                        ctx.arc(0, 0, 5.5, -2.92, -0.42);
+                                        ctx.moveTo(2, -2.25);
+                                        ctx.lineTo(5.1, -2.25);
+                                        ctx.lineTo(5.1, -5.4);
+                                        ctx.stroke();
+                                        ctx.rotate(Math.PI);
+                                    }
+                                }
                             }
                         }
                     }

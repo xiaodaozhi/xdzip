@@ -324,7 +324,8 @@ int main(int argc, char *argv[]) {
         return 1;
     // Start only after the browser submits its first frame. This overlaps the
     // viewer startup with archive listing, before the first row is activated.
-    if (mainWindow && viewers && (settings->builtinText() || settings->builtinImages()))
+    if (mainWindow && viewers &&
+        (settings->builtinText() || settings->builtinImages() || settings->builtinPdf()))
         QObject::connect(mainWindow, &QQuickWindow::frameSwapped, viewers.get(),
                          &ViewerProcesses::prepare,
                          Qt::ConnectionType(Qt::QueuedConnection | Qt::SingleShotConnection));

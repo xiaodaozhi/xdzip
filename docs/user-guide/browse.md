@@ -7,7 +7,7 @@ English | [简体中文](../zh-CN/user-guide/browse.md) | [繁體中文](../zh-T
 3. Select entries with their checkboxes or use your platform's selection keys. **Select All** applies to the current query, including rows outside the visible view. Check the selection count before extracting.
 4. With file properties visible, select one file to see its preview. Hover over the preview and use the refresh icon at the upper right to reload it. If you select several items, the card shows a selection message. Supported text must be UTF-8 or BOM-marked UTF-16 and at most 256 KiB. Images have separate size limits. Static SVG is limited to the supported subset, and HEIC/HEIF is available on macOS. If a preview is unavailable, you can still extract the file when its archive entry supports extraction. [Preview formats and limits](../engineering/content-preview.md)
 
-Double-click a file, press Enter, or choose **Open** from its menu. Supported text and images open in their built-in windows by default. Under **Settings / General**, choose separately whether text and images open with the built-in tools or the system. Both windows offer **Export** and **More / Open with associated application**. The associated application opens a temporary copy of the saved entry. **Save** in the built-in editor replaces the archive entry. Text larger than 16 MiB and text in read-only archives can be browsed and exported. [Temporary opening](../engineering/archive-opening.md)
+Double-click a file, press Enter, or choose **Open** from its menu. Supported text files, images and PDFs open in their built-in windows by default. Under **Settings / General**, choose separately whether text files, images and PDFs open with the built-in tools or the system. All three viewers offer **Export** and **More / Open with associated application**. The associated application opens a temporary copy of the saved entry. **Save** in the built-in editor replaces the archive entry. Text larger than 16 MiB and text in read-only archives can be browsed and exported. [Temporary opening](../engineering/archive-opening.md)
 
 In the built-in text editor, press Ctrl+G to jump to a line. The footer shows the line, column, encoding and line ending. Use **More** for word wrap, syntax highlighting and JSON formatting. Select `.*` in Find for regular expressions. In replacements, `$1` inserts the first group and `$$` inserts a dollar sign.
 
@@ -20,6 +20,8 @@ For a single open, right-click the file and choose **Open with / Open with built
 Archives open in tabs by default. Change the setting to open them in separate windows. An ordinary single-file ZIP/ZIP64 can index up to one million physical records. Large indexes load rows on demand. You can test an entire disk-indexed ZIP or extract selected regular files within the task limits. Editing remains unavailable. [Large archive limits](../engineering/large-index.md)
 
 ## Document previews
+
+In Settings, under General, use **Open PDF files** to choose the built-in viewer or the system app. Upgrades keep your previous text file choice until you change either setting independently. Use the bottom bar to turn pages, zoom, rotate or refresh. The title bar’s More menu offers single pages, continuous reading and plain text. Find supports case sensitivity, whole words and regular expressions. PDFs are read-only.
 
 Open a PDF in the built-in viewer to read static pages, zoom, rotate or search the text layer. Scans have no searchable text without a text layer. PDF actions and scripts do not run. Export preserves the original file.
 

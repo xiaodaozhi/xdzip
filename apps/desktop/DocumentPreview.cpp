@@ -146,6 +146,11 @@ void DocumentPreview::cancel() {
     }
 }
 void DocumentPreview::open(EntryViewDocument *doc, const QString &source, int option) {
+    // Keep the current page surface while the first search reads the text layer.
+    // An explicit refresh still discards the old raster and reads the document again.
+    const bool addingText = m_doc && m_doc == doc && doc->documentKind() == "pdf" && option == -1 &&
+                            m_result.contains("pages") &&
+                            !m_result.value("pages").toList().value(0).toMap().contains("text");
     cancel();
     if (m_doc)
         disconnect(m_doc, nullptr, this, nullptr);
@@ -172,7 +177,8 @@ void DocumentPreview::open(EntryViewDocument *doc, const QString &source, int op
         }
     }
     m_active = std::make_shared<std::atomic_bool>(true);
-    m_result.clear();
+    if (!addingText)
+        m_result.clear();
     emit changed();
     previewPool().start(
         [self = QPointer(this), active = m_active, path, kind, option, bytes = m_input] {

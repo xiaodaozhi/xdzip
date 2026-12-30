@@ -628,6 +628,7 @@ Item {
         id: reader
         objectName: "browserController"
         openTextInternally: AppSettings.builtinText
+        openPdfInternally: AppSettings.builtinPdf
         archiveOpenMode: AppSettings.archiveOpenMode
         openImagesInternally: AppSettings.builtinImages
         onEntryViewOpening: document => {

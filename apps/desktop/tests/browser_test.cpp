@@ -12962,9 +12962,10 @@ QtObject {
         qreal firstHeight = 0;
         for (const auto &name :
              {QStringLiteral("settingsDensity"), QStringLiteral("settingsTextScale"),
-              QStringLiteral("settingsLanguage"), QStringLiteral("settingsOpenMode")}) {
+              QStringLiteral("settingsPdfOpenMode"), QStringLiteral("settingsLanguage"),
+              QStringLiteral("settingsOpenMode")}) {
             settings->setProperty("currentTab",
-                                  name == "settingsLanguage" || name == "settingsOpenMode" ? 1 : 0);
+                                  name == "settingsDensity" || name == "settingsTextScale" ? 0 : 1);
             QQuickItem *control = nullptr;
             QTRY_VERIFY((control = findVisual(settings->contentItem(), name)));
             QTRY_COMPARE(control->property("font").value<QFont>().pixelSize(), qRound(13 * scale));
@@ -12991,6 +12992,13 @@ QtObject {
                                .arg(editor->width())
                                .arg(metrics.horizontalAdvance(editor->property("text").toString()))
                                .arg(control->width())));
+            if (name == "settingsPdfOpenMode" && scale == 1. && !dark) {
+                const auto dir = qEnvironmentVariable("XDZIP_DOC_AUDIT");
+                if (!dir.isEmpty()) {
+                    QTest::qWait(120);
+                    QVERIFY(visual_audit::save(settings, dir, "pdf-settings-" + language));
+                }
+            }
             if (name == QStringLiteral("settingsLanguage")) {
                 auto *popup = control->property("popup").value<QObject *>();
                 QVERIFY(popup && QMetaObject::invokeMethod(popup, "open"));
@@ -24925,6 +24933,48 @@ QtObject {
         QTest::keyClick(window, Qt::Key_Escape);
     }
 
+    void pdfPreferenceIsIndependent() {
+        QTemporaryDir profile;
+        const auto path = profile.filePath("settings.ini");
+        test_environment::ScopedVariable settingsPath("XDZIP_SETTINGS_PATH", path);
+        QVERIFY(profile.isValid() && settingsPath.valid());
+        QVERIFY(UiPreferences().builtinPdf());
+        {
+            QSettings old(path, QSettings::IniFormat);
+            old.setValue("desktop/textOpenMode", "system");
+        }
+        QQmlApplicationEngine engine;
+        engine.load(QUrl("qrc:/xdzip/ui/Browser.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *owner = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        auto *prefs = engine.singletonInstance<UiPreferences *>("Xdzip.Settings", "AppSettings");
+        ApplicationSessions sessions(&engine, prefs);
+        sessions.adopt(owner);
+        auto *reader = owner->findChild<BrowserController *>();
+        auto *settings = owner->findChild<QQuickWindow *>("settingsWindow");
+        QVERIFY(reader && settings && QMetaObject::invokeMethod(settings, "configure"));
+        settings->setProperty("currentTab", 1);
+        QQuickItem *control = nullptr;
+        QTRY_VERIFY((control = findVisual(settings->contentItem(), "settingsPdfOpenMode")));
+        QTRY_COMPARE(control->property("currentIndex").toInt(), 1);
+        QVERIFY(!prefs->builtinPdf() && !prefs->builtinText());
+        QVERIFY(prefs->applyEntryOpenMode("text", true));
+        QVERIFY(!UiPreferences().builtinPdf());
+        QVERIFY(reader->property("openTextInternally").toBool());
+        QVERIFY(!reader->property("openPdfInternally").toBool());
+        auto *popup = control->property("popup").value<QObject *>();
+        QVERIFY(popup && QMetaObject::invokeMethod(popup, "open"));
+        QTRY_VERIFY(popup->property("visible").toBool());
+        QTest::keyClick(settings, Qt::Key_Home);
+        QTest::keyClick(settings, Qt::Key_Return);
+        QTRY_VERIFY(reader->property("openPdfInternally").toBool());
+        QVERIFY(prefs->applyEntryOpenMode("text", false));
+        QVERIFY(!reader->property("openTextInternally").toBool());
+        UiPreferences restored;
+        QVERIFY(restored.builtinPdf() && !restored.builtinText() && restored.builtinImages());
+        settings->close();
+    }
+
     void documentPreviews_data() {
         QTest::addColumn<QString>("suffix");
         QTest::addColumn<QString>("language");
@@ -24956,7 +25006,8 @@ QtObject {
         auto *reader = owner->findChild<BrowserController *>();
         QVERIFY(reader);
         reader->m_temporaryCacheOverride = fixture.filePath("private-cache");
-        reader->setProperty("openTextInternally", true);
+        reader->setProperty("openTextInternally", suffix != "pdf");
+        reader->setProperty("openPdfInternally", suffix == "pdf");
         const auto name = "Island." + suffix;
         auto path = fixture.filePath(name);
         QByteArray bytes;
@@ -25034,29 +25085,98 @@ QtObject {
             QTRY_VERIFY_WITH_TIMEOUT(findVisual(panel, "documentPage") != nullptr, 5000);
         } else
             QVERIFY(model->count() >= 4);
-        if (scale == 1.0 && !qEnvironmentVariable("XDZIP_DOC_AUDIT").isEmpty()) {
+        if ((scale == 1.0 || suffix == "pdf") &&
+            !qEnvironmentVariable("XDZIP_DOC_AUDIT").isEmpty()) {
             auto dir = qEnvironmentVariable("XDZIP_DOC_AUDIT");
             QVERIFY(QDir().mkpath(dir));
             QTest::qWait(suffix == "pdf" ? 850 : 150);
-            QVERIFY(visual_audit::save(viewer, dir, suffix + "-" + language));
+            const auto scaleTag =
+                scale == 1 ? QString() : "-" + QString::number(qRound(scale * 100));
+            QVERIFY(visual_audit::save(viewer, dir, suffix + "-" + language + scaleTag));
         }
+        auto *more = findVisual(viewer->contentItem(), "entryMore");
+        QVERIFY(more && more->isVisible() && QMetaObject::invokeMethod(more, "click"));
+        auto *menu = more->property("menu").value<QObject *>();
+        QVERIFY(menu);
+        QTRY_VERIFY(menu->property("visible").toBool());
+        auto *option = menu->findChild<QObject *>(suffix == "pdf" ? "pdfFind" : "previewSource");
+        QVERIFY(option);
         if (suffix == "pdf") {
-            auto *query = findVisual(panel, "documentSearch");
-            QVERIFY(query && query->setProperty("text", "lighthouse"));
-            QTRY_VERIFY_WITH_TIMEOUT(model->result()
-                                         .value("pages")
-                                         .toList()
-                                         .value(0)
-                                         .toMap()
-                                         .value("text")
-                                         .toString()
-                                         .contains("lighthouse"),
-                                     20000);
-            QTRY_COMPARE(panel->property("hit").toInt(), 0);
-            panel->setProperty("turns", 1);
-            panel->setProperty("zoom", 1.25);
-            QVERIFY(QMetaObject::invokeMethod(panel, "moveTo", Q_ARG(int, 1)));
+            auto *footer = findVisual(viewer->contentItem(), "entryViewerFooter");
+            QVERIFY(footer);
+            auto *next = findVisual(footer, "pdfNext");
+            auto *refresh = findVisual(footer, "pdfRefresh");
+            QVERIFY(footer->isVisible() && next && refresh);
+            auto *fonts = engine.singletonInstance<UiFonts *>("Xdzip.Settings", "UiFonts");
+            QVERIFY(fonts);
+            for (const auto *id : {"pdfPageCount", "pdfZoomValue"}) {
+                auto *label = findVisual(footer, id);
+                QVERIFY(label && label->isVisible());
+                const auto ink = fonts->visualTextBounds(label->property("text").toString(),
+                                                         label->property("font").value<QFont>(),
+                                                         label->width(), false);
+                QVERIFY(!ink.isEmpty());
+                const auto center = label->mapToItem(footer, ink.center()).y();
+                QVERIFY2(qAbs(center - footer->height() / 2) <= .5, id);
+            }
+            QVERIFY(refresh->mapToItem(footer, QPointF(refresh->width(), 0)).x() <=
+                    footer->width());
+            auto capture = [&](const QString &prefix) {
+                const auto dir = qEnvironmentVariable("XDZIP_DOC_AUDIT");
+                if (dir.isEmpty() || scale != 1.)
+                    return true;
+                QTest::qWait(180);
+                return visual_audit::save(viewer, dir, prefix + language);
+            };
+            QVERIFY(capture("pdf-menu-"));
+            QVERIFY(QMetaObject::invokeMethod(option, "click"));
+            QTRY_VERIFY(!menu->property("visible").toBool());
+            QQuickItem *query = nullptr;
+            QTRY_VERIFY((query = findVisual(panel, "entryFindQuery")) && query->isVisible());
+            auto *replace = findVisual(panel, "entryFindToggleReplace");
+            QVERIFY(!replace || !replace->isVisible());
+            QVERIFY(query->setProperty("text", "lighthouse"));
+            QTRY_COMPARE_WITH_TIMEOUT(doc->findCount(), 1, 20000);
+            QCOMPARE(doc->findIndex(), 1);
+            QVERIFY(capture("pdf-find-"));
+            auto *bar = findVisual(panel, "entryFindBar");
+            QVERIFY(bar && bar->setProperty("caseSensitive", true));
+            QVERIFY(query->setProperty("text", "LIGHTHOUSE"));
+            QTRY_COMPARE(doc->findCount(), 0);
+            QVERIFY(bar->setProperty("caseSensitive", false));
+            QVERIFY(query->setProperty("text", "light"));
+            QTRY_COMPARE(doc->findCount(), 1);
+            QVERIFY(bar->setProperty("wholeWord", true));
+            QTRY_COMPARE(doc->findCount(), 0);
+            QVERIFY(bar->setProperty("regex", true));
+            QVERIFY(query->setProperty("text", "0[123]"));
+            QTRY_COMPARE(doc->findCount(), 3);
+            doc->moveMatch(true);
+            QCOMPARE(doc->findIndex(), 2);
+            auto *plain = menu->findChild<QObject *>("pdfPlain");
+            auto *original = menu->findChild<QObject *>("pdfOriginal");
+            QVERIFY(plain && original && QMetaObject::invokeMethod(plain, "triggered"));
+            QTRY_VERIFY(panel->property("plain").toBool());
+            QVERIFY(QMetaObject::invokeMethod(original, "triggered"));
+            QTRY_VERIFY(!panel->property("plain").toBool());
+            QTest::keyClick(viewer, Qt::Key_Escape);
+            QTRY_VERIFY(!bar->isVisible());
+            auto *single = menu->findChild<QObject *>("pdfSingle");
+            QVERIFY(single && QMetaObject::invokeMethod(single, "triggered"));
+            QVERIFY(!panel->property("continuous").toBool());
+            for (const auto *id : {"pdfZoomIn", "pdfRotate", "pdfNext"}) {
+                auto *action = findVisual(footer, id);
+                QVERIFY(action && action->isEnabled() &&
+                        QMetaObject::invokeMethod(action, "click"));
+            }
+            QCOMPARE(panel->property("turns").toInt(), 1);
+            QCOMPARE(panel->property("zoom").toDouble(), 1.25);
             QTRY_COMPARE(panel->property("pageIndex").toInt(), 1);
+            QVERIFY(QMetaObject::invokeMethod(refresh, "click"));
+            QTRY_VERIFY_WITH_TIMEOUT(panel->property("ready").toBool(), 20000);
+            QCOMPARE(panel->property("pageIndex").toInt(), 1);
+        } else {
+            QVERIFY(QMetaObject::invokeMethod(menu, "close"));
         }
         if (suffix == "csv" || suffix == "tsv") {
             model->filter("灯塔");
@@ -25112,6 +25232,7 @@ QtObject {
         BrowserController controller;
         controller.setProperty("openTextInternally", true);
         controller.setProperty("openImagesInternally", true);
+        controller.setProperty("openPdfInternally", true);
         controller.m_temporaryCacheOverride = fixture.filePath("private-cache");
         const QString password = encrypted ? QStringLiteral("owned routing fixture") : QString();
         controller.startCreation(inputs, fixture.path(), "entry-routing.zip", 8, 6, 0, password);
@@ -25162,6 +25283,29 @@ QtObject {
                 QVERIFY(opening.isEmpty() && ready.isEmpty());
             }
             QTRY_VERIFY(!controller.busy() && controller.activeTaskCount() == 0);
+            if (!encrypted && name == "document.pdf") {
+                const auto id = controller.m_model.rowAt(row)->id;
+                ready.clear();
+                controller.setProperty("openPdfInternally", false);
+                controller.enterDirectory(row);
+                QTRY_COMPARE(associatedName, name);
+                QTRY_VERIFY(!controller.busy());
+                QVERIFY(ready.isEmpty() && controller.property("openTextInternally").toBool());
+                controller.openContextEntry(controller.sessionId(), id,
+                                            BrowserController::UseBuiltIn);
+                QTRY_COMPARE(ready.size(), 1);
+                auto *pdf = controller.entryDocuments().constFirst();
+                QCOMPARE(pdf->documentKind(), QStringLiteral("pdf"));
+                pdf->editorClosed();
+                QTRY_VERIFY(controller.entryDocuments().isEmpty() && !controller.busy());
+                controller.setProperty("openPdfInternally", true);
+                associatedName.clear();
+                controller.openContextEntry(controller.sessionId(), id,
+                                            BrowserController::UseAssociation);
+                QTRY_COMPARE(associatedName, name);
+                QTRY_VERIFY(!controller.busy());
+                QCOMPARE(ready.size(), 1);
+            }
         }
     }
 

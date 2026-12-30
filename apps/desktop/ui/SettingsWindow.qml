@@ -797,7 +797,7 @@ OperationWindow {
                 label: qsTrId("entryView.settingsText"); description: qsTrId("entryView.textDescription")
                 options: [qsTrId("entryView.textEditor"), qsTrId("entryView.systemProgram")]
                 selectedIndex: AppSettings.builtinText ? 0 : 1
-                onSelectionRequested: index => AppSettings.applyEntryOpenMode(false, index === 0)
+                onSelectionRequested: index => AppSettings.applyEntryOpenMode("text", index === 0)
             }
             PageSeparator {}
             SettingsSelectRow {
@@ -805,7 +805,15 @@ OperationWindow {
                 label: qsTrId("entryView.settingsImage"); description: qsTrId("entryView.imageDescription")
                 options: [qsTrId("entryView.imageViewer"), qsTrId("entryView.systemProgram")]
                 selectedIndex: AppSettings.builtinImages ? 0 : 1
-                onSelectionRequested: index => AppSettings.applyEntryOpenMode(true, index === 0)
+                onSelectionRequested: index => AppSettings.applyEntryOpenMode("image", index === 0)
+            }
+            PageSeparator {}
+            SettingsSelectRow {
+                Layout.fillWidth: true; controlName: "settingsPdfOpenMode"
+                label: qsTrId("entryView.settingsPdf"); description: qsTrId("entryView.pdfDescription")
+                options: [qsTrId("entryView.pdfViewer"), qsTrId("entryView.systemProgram")]
+                selectedIndex: AppSettings.builtinPdf ? 0 : 1
+                onSelectionRequested: index => AppSettings.applyEntryOpenMode("pdf", index === 0)
             }
             PageSeparator {}
             SettingsSelectRow {

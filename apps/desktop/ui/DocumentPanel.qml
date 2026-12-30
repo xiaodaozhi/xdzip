@@ -20,7 +20,7 @@ ColumnLayout {
     readonly property var dataSet: preview.result
     readonly property var pages: dataSet.pages || []
     readonly property var parts: dataSet.parts || []
-    readonly property bool ready: !preview.pending && !!Object.keys(dataSet).length && !dataSet.error
+    readonly property bool ready: (!preview.pending || (pdf && pages.length > 0)) && !!Object.keys(dataSet).length && !dataSet.error
     readonly property int gap: Theme.entryViewerFooterGap
     readonly property int columnWidth: Math.max(Theme.entryViewerDocumentColumnWidth,
         Math.floor((cells.width + cells.columnSpacing) / Math.max(1, dataSet.columns || 1)) - cells.columnSpacing)
@@ -36,48 +36,61 @@ ColumnLayout {
     property bool continuous: true
     property bool plain: false
     property int pageIndex: 0
-    property var hits: []
-    property int hit: -1
+    property bool finding: false
+    readonly property var match: document.pdfMatch
     spacing: 0
     function run() {
-        preview.open(document, source, pdf ? (plain || search.length ? -1 : -2) : delimiter.currentIndex);
+        if (pdf) document.cancelFind();
+        preview.open(document, source, pdf ? (plain || pdfFind.query.length ? -1 : -2) : delimiter.currentIndex);
+    }
+    function openFind() {
+        finding = true;
+        Qt.callLater(() => { if (finding) pdfFind.focusQuery(); });
+    }
+    function closeFind() {
+        finding = false;
+        pdfFind.query = "";
+        findDelay.stop();
+        document.cancelFind();
+        pdfList.forceActiveFocus();
+    }
+    function changeView(single: bool, textOnly: bool) {
+        const page = pageIndex;
+        continuous = !single;
+        plain = textOnly;
+        if (plain && pages.length && pages[0].text === undefined) run();
+        Qt.callLater(() => moveTo(page));
     }
     function moveTo(index: int) {
         if (index < 0 || index >= pages.length) return;
         pageIndex = index;
         pdfList.positionViewAtIndex(continuous ? index : 0, ListView.Beginning);
     }
-    function stepMatch(step: int) {
-        if (!hits.length) return;
-        hit = (hit + step + hits.length) % hits.length;
-        moveTo(hits[hit]);
-    }
     function scan() {
-        if (pdf) {
-            if (preview.pending) return;
-            if ((plain || search.length) && pages.length && pages[0].text === undefined) {
-                run();
-                return;
-            }
-            const term = search.text.toLowerCase();
-            const matches = [];
-            if (term.length)
-                for (let i = 0; i < pages.length; ++i)
-                    if (pages[i].text.toLowerCase().includes(term)) matches.push(i);
-            hits = matches;
-            hit = -1;
-            if (hits.length) stepMatch(1);
-        } else preview.filter(search.text);
+        if (!pdf) {
+            preview.filter(search.text);
+            return;
+        }
+        if (!ready || preview.pending) return;
+        if (pdfFind.query.length && pages.length && pages[0].text === undefined) {
+            run();
+            return;
+        }
+        document.startPdfFind(pages, pdfFind.query, pdfFind.regex, pdfFind.caseSensitive, pdfFind.wholeWord);
     }
     function refreshPreview() {
-        if (!ready) return;
+        if (!ready || preview.pending) return;
+        if (pdf) moveTo(pageIndex);
         scan();
-        if (pdf && !search.length) moveTo(pageIndex);
         if (markdown) {
             article.contentY = Math.min(initialScroll, Math.max(0, article.contentHeight - article.height));
             article.restored = true;
         }
     }
+    onMatchChanged: if (pdf && match.page !== undefined) {
+        moveTo(match.page)
+    }
+    Timer { id: findDelay; interval: 180; onTriggered: root.scan() }
     Component.onCompleted: run()
     DocumentPreview {
         id: preview
@@ -125,7 +138,7 @@ ColumnLayout {
     }
     Rectangle {
         Layout.fillWidth: true
-        visible: !root.markdown && (root.ready || root.table)
+        visible: !root.pdf && !root.markdown && (root.ready || root.table)
         implicitHeight: tools.implicitHeight + 2 * root.gap
         color: Theme.surface
         ColumnLayout {
@@ -159,102 +172,40 @@ ColumnLayout {
                     onTextChanged: delay.restart()
                     onAccepted: {
                         if (delay.running) { delay.stop(); root.scan(); }
-                        else if (root.pdf) root.stepMatch(1);
                     }
                     Timer { id: delay; interval: 180; onTriggered: root.scan() }
                 }
                 LabelText {
                     Layout.maximumWidth: tools.width * 0.34
-                    text: root.pdf ? (!search.length ? "" : !root.hits.length ? qsTrId("entryView.noMatch")
-                            : qsTrId("entryView.findCount").arg(root.hit + 1).arg(root.hits.length))
-                        : qsTrId("entryView.findCount").arg(preview.count).arg(preview.total)
-                }
-                Tool {
-                    visible: root.pdf
-                    enabled: root.hits.length > 0
-                    asset: "chevron-right"; reverse: true; text: qsTrId("entryView.findPrevious")
-                    onClicked: root.stepMatch(-1)
-                }
-                Tool {
-                    visible: root.pdf
-                    enabled: root.hits.length > 0
-                    asset: "chevron-right"; text: qsTrId("entryView.findNext")
-                    onClicked: root.stepMatch(1)
-                }
-            }
-            GridLayout {
-                Layout.fillWidth: true
-                visible: root.pdf
-                columns: tools.width < Theme.entryViewerNarrowWidth * Theme.fontScale ? 1 : 2
-                columnSpacing: root.gap
-                rowSpacing: root.gap
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: Theme.entryViewerFindGap
-                    Tool {
-                        enabled: root.pageIndex > 0
-                        asset: "chevron-right"; reverse: true; text: qsTrId("entryView.previous")
-                        onClicked: root.moveTo(root.pageIndex - 1)
-                    }
-                    LabelText {
-                        text: qsTrId("entryView.findCount").arg(root.pageIndex + 1).arg(root.pages.length)
-                        color: Theme.text
-                    }
-                    Tool {
-                        enabled: root.pageIndex + 1 < root.pages.length
-                        asset: "chevron-right"; text: qsTrId("entryView.next")
-                        onClicked: root.moveTo(root.pageIndex + 1)
-                    }
-                    Tool {
-                        visible: !root.plain
-                        enabled: root.zoom > 0.4
-                        asset: "entry-zoom-out"; text: qsTrId("entryView.zoomOut")
-                        onClicked: root.zoom = Math.max(0.4, root.zoom / 1.25)
-                    }
-                    LabelText { visible: !root.plain; text: Math.round(root.zoom * 100) + "%" }
-                    Tool {
-                        visible: !root.plain
-                        enabled: root.zoom < 3
-                        asset: "entry-zoom-in"; text: qsTrId("entryView.zoomIn")
-                        onClicked: root.zoom = Math.min(3, root.zoom * 1.25)
-                    }
-                    Tool {
-                        visible: !root.plain
-                        asset: "entry-rotate-right"; text: qsTrId("entryView.rotateRight")
-                        onClicked: root.turns = (root.turns + 1) % 4
-                    }
-                }
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: root.gap
-                    OperationSelect {
-                        Layout.fillWidth: true
-                        Layout.minimumWidth: 0
-                        model: [qsTrId("doc.continuous"), qsTrId("doc.single")]
-                        Accessible.name: currentText
-                        onActivated: index => {
-                            const page = root.pageIndex;
-                            root.continuous = index === 0;
-                            Qt.callLater(() => root.moveTo(page));
-                        }
-                    }
-                    OperationSelect {
-                        Layout.fillWidth: true
-                        Layout.minimumWidth: 0
-                        model: ["PDF", qsTrId("doc.plain")]
-                        Accessible.name: currentText
-                        onActivated: index => {
-                            const page = root.pageIndex;
-                            root.plain = index === 1;
-                            root.scan();
-                            Qt.callLater(() => root.moveTo(page));
-                        }
-                    }
+                    text: qsTrId("entryView.findCount").arg(preview.count).arg(preview.total)
                 }
             }
         }
     }
-    Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.border; visible: !root.markdown }
+    Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.border; visible: !root.markdown && !root.pdf }
+    EntryFindBar {
+        id: pdfFind
+        Layout.alignment: Qt.AlignRight
+        Layout.rightMargin: Theme.entryViewerFindSideInset
+        Layout.topMargin: Theme.entryViewerFindTopInset
+        Layout.bottomMargin: Theme.entryViewerFindTopInset
+        Layout.maximumWidth: Math.max(0, root.width - 2 * Theme.entryViewerFindSideInset)
+        visible: root.pdf && root.finding
+        editable: false
+        current: root.document.findIndex
+        total: root.document.findCount
+        pending: findDelay.running || root.document.finding || preview.pending
+        failed: root.document.findFailed
+        onCaseSensitiveChanged: findDelay.restart()
+        onWholeWordChanged: findDelay.restart()
+        onRegexChanged: findDelay.restart()
+        onQueryChanged: findDelay.restart()
+        onNavigate: forward => {
+            if (findDelay.running) { findDelay.stop(); root.scan(); }
+            else root.document.moveMatch(forward);
+        }
+        onDismiss: root.closeFind()
+    }
     ColumnLayout {
         visible: !root.ready
         Layout.fillWidth: true
@@ -360,8 +311,19 @@ ColumnLayout {
                     textFormat: TextEdit.PlainText
                     wrapMode: TextEdit.Wrap
                     text: visible ? sheet.page.text || qsTrId("doc.noText") : ""
-                    readonly property int match: visible && search.length ? text.toLowerCase().indexOf(search.text.toLowerCase()) : -1
-                    onMatchChanged: if (match >= 0) select(match, match + search.length); else deselect()
+                    readonly property var activeMatch: visible && root.match.page === sheet.number ? root.match : null
+                    function highlight() {
+                        if (!activeMatch) { deselect(); return; }
+                        select(activeMatch.offset, activeMatch.offset + activeMatch.length);
+                        const rect = positionToRectangle(activeMatch.offset);
+                        const top = sheet.y + words.y + rect.y;
+                        if (top < pdfList.contentY || top + rect.height > pdfList.contentY + pdfList.height) {
+                            pdfList.contentY = Math.max(pdfList.originY, top - pdfList.height / 3);
+                            pdfList.returnToBounds();
+                        }
+                    }
+                    onActiveMatchChanged: Qt.callLater(highlight)
+                    onTextChanged: Qt.callLater(highlight)
                 }
             }
         }

@@ -64,6 +64,7 @@ class EntryViewDocument : public QObject {
     Q_PROPERTY(qint64 findIndex READ findIndex NOTIFY findChanged)
     Q_PROPERTY(bool finding READ finding NOTIFY findChanged)
     Q_PROPERTY(bool findFailed READ findFailed NOTIFY findChanged)
+    Q_PROPERTY(QVariantMap pdfMatch READ pdfMatch NOTIFY findChanged)
     Q_PROPERTY(QString message READ message NOTIFY changed)
     Q_PROPERTY(QString readOnlyReason READ readOnlyReason NOTIFY changed)
 
@@ -196,6 +197,9 @@ class EntryViewDocument : public QObject {
     qint64 findIndex() const;
     bool finding() const;
     bool findFailed() const;
+    QVariantMap pdfMatch() const;
+    Q_INVOKABLE void startPdfFind(const QVariantList &pages, const QString &query, bool regex,
+                                  bool caseSensitive, bool wholeWord);
     Q_INVOKABLE void startFind(QQuickTextDocument *document, const QString &query, int position,
                                const QColor &highlight, bool regex = false,
                                bool caseSensitive = false, bool wholeWord = false);

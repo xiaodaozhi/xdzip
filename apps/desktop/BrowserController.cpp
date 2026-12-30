@@ -1051,7 +1051,7 @@ QString BrowserController::selectionText(bool includeArchivePath) const {
         return {};
     return names.join('\n');
 }
-enum class BuiltInEntryKind { Unsupported, Text, Image };
+enum class BuiltInEntryKind { Unsupported, Text, Image, Pdf };
 
 static BuiltInEntryKind builtInEntryKind(const BrowserRow &item) {
     if (!item.physical || item.directory || item.navigable)
@@ -1060,8 +1060,9 @@ static BuiltInEntryKind builtInEntryKind(const BrowserRow &item) {
     const auto filename = name.toStdString();
     if (xdzip::reader::viewer_image_kind(filename))
         return BuiltInEntryKind::Image;
-    if (name.endsWith(".pdf", Qt::CaseInsensitive) ||
-        xdzip::reader::supports_preview_name(filename))
+    if (name.endsWith(".pdf", Qt::CaseInsensitive))
+        return BuiltInEntryKind::Pdf;
+    if (xdzip::reader::supports_preview_name(filename))
         return BuiltInEntryKind::Text;
     // Classify named non-text formats without reading archive bytes. Unknown names
     // still qualify for the editor's content check, including dotfiles and custom extensions.
@@ -1191,7 +1192,8 @@ void BrowserController::activateEntry(const BrowserRow &item, EntryOpenMode mode
         const bool builtInOnly = mode == UseBuiltIn;
         if (builtInOnly && kind == BuiltInEntryKind::Unsupported)
             return;
-        const bool preferBuiltIn = (kind == BuiltInEntryKind::Text && m_openTextInternally) ||
+        const bool preferBuiltIn = (kind == BuiltInEntryKind::Pdf && m_openPdfInternally) ||
+                                   (kind == BuiltInEntryKind::Text && m_openTextInternally) ||
                                    (kind == BuiltInEntryKind::Image && m_openImagesInternally);
         if (builtInOnly || preferBuiltIn || mode == UseHex) {
             for (auto *document : entryDocuments()) {
@@ -1203,23 +1205,24 @@ void BrowserController::activateEntry(const BrowserRow &item, EntryOpenMode mode
                     return;
                 }
             }
-            view = EntryViewDocument::Source{m_session,
-                                             m_sourcePath,
-                                             item.id,
-                                             name,
-                                             item.path,
-                                             m_updateAllowed,
-                                             builtInOnly || m_openTextInternally,
-                                             builtInOnly || m_openImagesInternally,
-                                             builtInOnly || mode == UseHex,
-                                             {},
-                                             0,
-                                             mode == UseHex};
+            view = EntryViewDocument::Source{
+                m_session,
+                m_sourcePath,
+                item.id,
+                name,
+                item.path,
+                m_updateAllowed,
+                builtInOnly ||
+                    (kind == BuiltInEntryKind::Pdf ? m_openPdfInternally : m_openTextInternally),
+                builtInOnly || m_openImagesInternally,
+                builtInOnly || mode == UseHex,
+                {},
+                0,
+                mode == UseHex};
             bool known = false;
             const auto bytes = item.cells.value(1).toULongLong(&known);
-            view->smallText = !name.endsWith(".pdf", Qt::CaseInsensitive) && known &&
-                              bytes <= 64 * 1024 && kind == BuiltInEntryKind::Text &&
-                              mode != UseHex;
+            view->smallText =
+                known && bytes <= 64 * 1024 && kind == BuiltInEntryKind::Text && mode != UseHex;
         }
         submitEntryOpen(m_session, item.id, std::move(view));
         return;

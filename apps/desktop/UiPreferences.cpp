@@ -180,6 +180,10 @@ UiPreferences::UiPreferences(QObject *parent)
         m_openMode =
             settings.value("desktop/openMode").toString() == "windows" ? "windows" : "tabs";
         m_builtinText = settings.value("desktop/textOpenMode").toString() != "system";
+        // Before PDF had its own setting it followed the text editor preference.
+        m_builtinPdf = settings.contains("desktop/pdfOpenMode")
+                           ? settings.value("desktop/pdfOpenMode").toString() != "system"
+                           : m_builtinText;
         const auto archiveMode = settings.value("desktop/archiveOpenMode").toString();
         if (archiveMode == "xdzip" || archiveMode == "system")
             m_archiveOpenMode = archiveMode;
@@ -1107,13 +1111,19 @@ bool UiPreferences::applyArchiveOpenMode(const QString &mode) {
     return true;
 }
 
-bool UiPreferences::applyEntryOpenMode(bool image, bool builtin) {
-    auto &current = image ? m_builtinImages : m_builtinText;
+bool UiPreferences::applyEntryOpenMode(const QString &kind, bool builtin) {
+    if (kind != "image" && kind != "text" && kind != "pdf")
+        return false;
+    auto &current = kind == "image" ? m_builtinImages
+                    : kind == "pdf" ? m_builtinPdf
+                                    : m_builtinText;
     if (current == builtin)
         return true;
-    if (!writeProfile([image, builtin](QSettings &settings) {
-            settings.setValue(image ? "desktop/imageOpenMode" : "desktop/textOpenMode",
-                              builtin ? "builtin" : "system");
+    if (!writeProfile([&](QSettings &settings) {
+            // Freeze the previous PDF choice before the first change to text on legacy profiles.
+            if (kind == "text" && !settings.contains("desktop/pdfOpenMode"))
+                settings.setValue("desktop/pdfOpenMode", m_builtinPdf ? "builtin" : "system");
+            settings.setValue("desktop/" + kind + "OpenMode", builtin ? "builtin" : "system");
         }))
         return false;
     current = builtin;

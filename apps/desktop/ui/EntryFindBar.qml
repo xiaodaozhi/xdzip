@@ -147,7 +147,7 @@ FocusScope {
                 anchors.verticalCenter: parent.verticalCenter
                 width: Theme.mainViewIconSize
                 height: width
-                source: "qrc:/xdzip/assets/" + (Theme.dark ? "dark/" : "light/") + "entry-find.png"
+                source: "qrc:/xdzip/assets/" + (Theme.dark ? "dark/" : "light/") + "search.png"
             }
             Row {
                 id: trailing

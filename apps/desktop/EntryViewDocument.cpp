@@ -227,6 +227,26 @@ struct FindPattern {
     bool wholeWord = false;
 };
 
+std::optional<FindPattern> makeFindPattern(const QString &query, bool regex, bool caseSensitive,
+                                           bool wholeWord) {
+    FindPattern pattern;
+    pattern.query = query;
+    pattern.sensitivity = caseSensitive ? Qt::CaseSensitive : Qt::CaseInsensitive;
+    pattern.wholeWord = wholeWord;
+    if (regex) {
+        if (query.size() > 1024) {
+            return std::nullopt;
+        }
+        auto options =
+            QRegularExpression::UseUnicodePropertiesOption | QRegularExpression::MultilineOption;
+        if (!caseSensitive)
+            options |= QRegularExpression::CaseInsensitiveOption;
+        pattern.regex.emplace(QStringLiteral("(*LIMIT_MATCH=100000)(*LIMIT_DEPTH=1000)") + query,
+                              options);
+    }
+    return pattern;
+}
+
 bool wordCharacterAt(QStringView text, qsizetype position) {
     const auto unit = text.at(position);
     auto scalar = char32_t(unit.unicode());
@@ -1571,6 +1591,77 @@ bool EntryViewDocument::findTextChanged() {
     return false;
 }
 
+QVariantMap EntryViewDocument::pdfMatch() const {
+    if (!m_find || m_find->index < 1 || documentKind() != "pdf")
+        return {};
+    const auto ordinal = m_find->index - 1;
+    return {{"page", int(pageForMatch(m_find->pages, m_find->index))},
+            {"offset", m_find->matches.at(ordinal)},
+            {"length", m_find->length(ordinal)}};
+}
+
+void EntryViewDocument::startPdfFind(const QVariantList &pages, const QString &query, bool regex,
+                                     bool caseSensitive, bool wholeWord) {
+    if (documentKind() != "pdf")
+        return;
+    cancelFind();
+    if (query.isEmpty() || pages.isEmpty())
+        return;
+    m_find = std::make_unique<FindState>();
+    const auto pattern = makeFindPattern(query, regex, caseSensitive, wholeWord);
+    if (!pattern || query.size() > FindQueryLimit) {
+        reportFindFailure();
+        return;
+    }
+    m_find->pattern = *pattern;
+    emit findChanged();
+    // PDF page boundaries are hard breaks. Keep offsets in page-local UTF-16 units
+    // so the plain-text view can select a hit without constructing an editable draft.
+    findWorker().start(
+        [guard = QPointer(this), request = m_find->request, pages, pattern = *pattern] {
+            QList<FindPageIndex> ends;
+            QList<int> offsets;
+            Captures groups;
+            for (const auto &page : pages) {
+                if (!request->load())
+                    return;
+                const auto text = page.toMap().value("text").toString();
+                if (pattern.regex) {
+                    FindPageText result;
+                    if (!collectRegex(result, pattern, text, {}, *request))
+                        break;
+                    groups.stride = 1;
+                    for (int i = 0; i < result.groups.ranges.size(); i += result.groups.stride)
+                        groups.ranges.append(result.groups.ranges.at(i));
+                    offsets.append(result.matches);
+                } else {
+                    offsets.append(matchOffsets(text, pattern, 0, int(text.size()), {}, *request));
+                }
+                if (offsets.size() > 100000)
+                    break;
+                ends.append(FindPageIndex{offsets.size()});
+            }
+            QMetaObject::invokeMethod(QCoreApplication::instance(),
+                                      [guard, request, valid = ends.size() == pages.size(),
+                                       ends = std::move(ends), offsets = std::move(offsets),
+                                       groups = std::move(groups)]() mutable {
+                                          if (!guard || !request->load())
+                                              return;
+                                          if (!valid) {
+                                              guard->reportFindFailure();
+                                              return;
+                                          }
+                                          auto &state = *guard->m_find;
+                                          state.pages = std::move(ends);
+                                          state.matches = std::move(offsets);
+                                          state.groups = std::move(groups);
+                                          state.index = state.matches.isEmpty() ? 0 : 1;
+                                          state.pending = false;
+                                          emit guard->findChanged();
+                                      });
+        });
+}
+
 void EntryViewDocument::startFind(QQuickTextDocument *document, const QString &query, int position,
                                   const QColor &highlight, bool regex, bool caseSensitive,
                                   bool wholeWord) {
@@ -1588,22 +1679,13 @@ void EntryViewDocument::startFind(QQuickTextDocument *document, const QString &q
     m_find->revision = editor ? editor->revision() : 0;
     if (!m_paged)
         m_find->searchedText = editor->toRawText();
-    auto &pattern = m_find->pattern;
-    pattern.query = query;
-    pattern.sensitivity = caseSensitive ? Qt::CaseSensitive : Qt::CaseInsensitive;
-    pattern.wholeWord = wholeWord;
-    if (regex) {
-        if (query.size() > 1024) {
-            reportFindFailure();
-            return;
-        }
-        auto options =
-            QRegularExpression::UseUnicodePropertiesOption | QRegularExpression::MultilineOption;
-        if (!caseSensitive)
-            options |= QRegularExpression::CaseInsensitiveOption;
-        pattern.regex.emplace(QStringLiteral("(*LIMIT_MATCH=100000)(*LIMIT_DEPTH=1000)") + query,
-                              options);
+    const auto compiled = makeFindPattern(query, regex, caseSensitive, wholeWord);
+    if (!compiled) {
+        reportFindFailure();
+        return;
     }
+    m_find->pattern = *compiled;
+    const auto &pattern = m_find->pattern;
     m_find->color = highlight;
     emit findChanged();
     const auto text = m_find->searchedText;
@@ -1789,6 +1871,11 @@ void EntryViewDocument::moveMatch(bool forward) {
     qint64 index =
         m_find->index > 0 ? m_find->index + (forward ? 1 : -1) : before + (forward ? 1 : 0);
     index = index > count ? 1 : index < 1 ? count : index;
+    if (documentKind() == "pdf") {
+        m_find->index = index;
+        emit findChanged();
+        return;
+    }
     const qsizetype page = pageForMatch(m_find->pages, index);
     if (page != m_page) {
         readFindPage(page, index);

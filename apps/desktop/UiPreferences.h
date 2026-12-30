@@ -53,6 +53,7 @@ class UiPreferences : public QObject {
     Q_PROPERTY(bool trayEnabled READ trayEnabled NOTIFY savedChanged)
     Q_PROPERTY(QString openMode READ openMode NOTIFY savedChanged)
     Q_PROPERTY(bool builtinText READ builtinText NOTIFY savedChanged)
+    Q_PROPERTY(bool builtinPdf READ builtinPdf NOTIFY savedChanged)
     Q_PROPERTY(QString archiveOpenMode READ archiveOpenMode NOTIFY savedChanged)
     Q_PROPERTY(bool builtinImages READ builtinImages NOTIFY savedChanged)
     Q_PROPERTY(QString proxyMode READ proxyMode NOTIFY savedChanged)
@@ -60,6 +61,7 @@ class UiPreferences : public QObject {
     Q_PROPERTY(QString mirrorAddress READ mirrorAddress NOTIFY savedChanged)
     QString m_openMode = QStringLiteral("tabs");
     bool m_builtinText = true;
+    bool m_builtinPdf = true;
     QString m_archiveOpenMode = QStringLiteral("browse");
     bool m_builtinImages = true;
     bool m_trayEnabled = true;
@@ -208,7 +210,10 @@ class UiPreferences : public QObject {
     bool builtinImages() const {
         return m_builtinImages;
     }
-    Q_INVOKABLE bool applyEntryOpenMode(bool image, bool builtin);
+    bool builtinPdf() const {
+        return m_builtinPdf;
+    }
+    Q_INVOKABLE bool applyEntryOpenMode(const QString &kind, bool builtin);
     QString proxyMode() const {
         return m_proxyMode;
     }

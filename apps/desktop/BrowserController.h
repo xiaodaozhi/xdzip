@@ -202,6 +202,7 @@ class BrowserController : public QObject {
     Q_PROPERTY(QVariantMap passwordPrompt READ passwordPrompt NOTIFY tasksChanged)
     Q_PROPERTY(QString sessionId READ sessionId NOTIFY changed)
     Q_PROPERTY(bool openTextInternally MEMBER m_openTextInternally)
+    Q_PROPERTY(bool openPdfInternally MEMBER m_openPdfInternally)
     Q_PROPERTY(QString archiveOpenMode MEMBER m_archiveOpenMode)
     Q_PROPERTY(bool openImagesInternally MEMBER m_openImagesInternally)
   public:
@@ -911,6 +912,7 @@ class BrowserController : public QObject {
     QHash<quint64, EntryOpen> m_entryReadTasks;
     QHash<quint64, QPair<QPointer<EntryViewDocument>, bool>> m_entryWriteTasks;
     bool m_openTextInternally = false;
+    bool m_openPdfInternally = false;
     QString m_archiveOpenMode = QStringLiteral("browse");
     bool m_openImagesInternally = false;
     void receiveContentPreview(const xdzip::reader::Event &event);
