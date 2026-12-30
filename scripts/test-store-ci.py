@@ -612,13 +612,21 @@ class Store(unittest.TestCase):
     def test_store_put_applies_plan_to_fresh_draft_without_response_fields(self):
         expected, _, _, _ = self.plan()
         draft = dict(copy.deepcopy(self.before), id='12', status='PendingCommit', fileUploadUrl='secret')
-        draft['applicationPackages'][0].pop('targetPlatform', None)
+        draft['packageUploadUrl'] = 'private'
+        self.before['applicationPackages'][0]['targetPlatform'] = 'Windows10'
+        expected['applicationPackages'][0]['targetPlatform'] = 'Windows10'
+        self.before['packageUploadUrl'] = 'private'
+        expected['packageUploadUrl'] = 'private'
         body = store.update_payload(draft, self.before, expected)
-        self.assertTrue({'id', 'status', 'statusDetails', 'fileUploadUrl'}.isdisjoint(body))
+        self.assertTrue({'id', 'status', 'statusDetails', 'fileUploadUrl', 'packageUploadUrl'}.isdisjoint(body))
         self.assertEqual(body['listings'], expected['listings'])
         self.assertEqual(body['pricing'], store.payload(draft)['pricing'])
         self.assertEqual([p['fileStatus'] for p in body['applicationPackages']], ['PendingDelete', 'PendingUpload'])
-        self.assertTrue(all(set(p) == set(store.PACKAGE_UPDATE_FIELDS) for p in body['applicationPackages']))
+        retired, replacement = body['applicationPackages']
+        self.assertEqual(retired['id'], '4')
+        self.assertNotIn('targetPlatform', retired)
+        self.assertEqual(retired['minimumSystemRam'], 'None')
+        self.assertEqual(set(replacement), set(store.PACKAGE_UPDATE_FIELDS))
         draft['listings']['en-us']['baseListing']['description'] = 'Concurrent edit'
         with self.assertRaisesRegex(ValueError, 'Draft changed before staging'):
             store.update_payload(draft, self.before, expected)

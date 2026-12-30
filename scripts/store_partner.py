@@ -74,6 +74,10 @@ def request(url, method='GET', headers=None, body=None, blob=False):
                     suffix += ' fields=' + ','.join(fields)
                 if reasons:
                     suffix += ' reasons=' + ','.join(reasons)
+                if isinstance(exc, HTTPError) and urlsplit(url).hostname == urlsplit(HOST).hostname:
+                    request_id = exc.headers.get('MS-CorrelationId') or exc.headers.get('x-ms-request-id', '')
+                    if re.fullmatch(r'[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}', request_id, re.I):
+                        suffix += ' correlation=' + request_id
                 raise RequestFailed(f'{method} failed, HTTP {code or "response unavailable"}{suffix}',
                                     http_status=code) from None
             delay = getattr(exc, 'headers', {}).get('Retry-After', '')

@@ -290,8 +290,18 @@ def update_payload(draft, baseline, expected):
     old, new = payload(baseline), payload(expected)
     changed = {key for key in old.keys() | new.keys() if old.get(key) != new.get(key)}
     require(changed <= set(UPDATE_FIELDS) and changed <= new.keys(), 'Plan includes unsupported PUT fields')
-    for key in changed - {'listings'}:
+    for key in changed - {'listings', 'applicationPackages'}:
         current[key] = new[key]
+    if 'applicationPackages' in changed:
+        previous, = current['applicationPackages']
+        retired, replacement = new['applicationPackages']
+        require(retired == dict(old['applicationPackages'][0], fileStatus='PendingDelete')
+                and set(replacement) == set(PACKAGE_UPDATE_FIELDS)
+                and replacement['fileStatus'] == 'PendingUpload', 'Unexpected package replacement')
+        # The complete existing package record, including its assigned ID, was
+        # accepted by Partner Center for the last successful package replacement.
+        previous['fileStatus'] = 'PendingDelete'
+        current['applicationPackages'].append(replacement)
     if 'listings' in changed:
         for locale, desired in new['listings'].items():
             original = old['listings'][locale]
@@ -302,15 +312,12 @@ def update_payload(draft, baseline, expected):
                     if value != original['baseListing'].get(key):
                         target[key] = value
                 require(current['listings'][locale] == desired, 'Plan alters unsupported listing properties')
-    body = {key: current[key] for key in UPDATE_FIELDS if key in current}
-    packages = []
+    current.pop('packageUploadUrl', None)
     for row in current['applicationPackages']:
         require(row.get('fileName') and row.get('fileStatus'), 'Package PUT requires a file name and state')
-        packages.append(dict(fileName=row['fileName'], fileStatus=row['fileStatus'],
-                             minimumDirectXVersion=row.get('minimumDirectXVersion') or 'None',
-                             minimumSystemRam=row.get('minimumSystemRam') or 'None'))
-    body['applicationPackages'] = packages
-    return body
+        for key in ('minimumDirectXVersion', 'minimumSystemRam'):
+            row[key] = row.get(key) or 'None'
+    return current
 
 
 def clone_matches(draft, before):
