@@ -110,7 +110,9 @@ def check(qt, source, output):
             raise ValueError('Wrong QtNetwork loaded or parser failed to reject before fixture timeout: '+name)
         if good:
             if result['error'] != 0 or result['http_status'] != 200 or result['body'] != b'owned'.hex():
-                raise ValueError('Legitimate QtNetwork control failed: '+name)
+                details = {key: result[key] for key in ('error', 'http_status', 'tls_backend',
+                                                        'tls_error_codes', 'elapsed_ms')}
+                raise ValueError('Legitimate QtNetwork control failed: '+name+' '+json.dumps(details))
         elif not result['error'] or result['body']:
             raise ValueError('Invalid QtNetwork input was accepted: '+name)
         if tls_reject and not result['tls_errors']:

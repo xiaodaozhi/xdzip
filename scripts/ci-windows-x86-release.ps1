@@ -2,7 +2,7 @@ param(
     [string]$QtPrefix,
     [string]$ToolsDirectory,
     [int]$Jobs = 6,
-    [ValidateSet('Prepare', 'Acceptance')]
+    [ValidateSet('SDK', 'Prepare', 'Acceptance')]
     [string]$Stage = 'Acceptance'
 )
 $ErrorActionPreference = 'Stop'
@@ -28,6 +28,15 @@ $env:PATH = "$env:PATH;$gitTools"
 New-Item -ItemType Directory -Force build/tmp,build/review | Out-Null
 $env:TEMP = (Resolve-Path build/tmp).Path
 $env:TMP = $env:TEMP
+if (!(Test-Path "$ToolsDirectory/Scripts/python.exe")) {
+    & $python -m venv $ToolsDirectory
+}
+$py = Join-Path $ToolsDirectory 'Scripts/python.exe'
+if ($Stage -eq 'SDK') {
+    & $py -m pip install 'spdx-tools==0.8.3'
+    & $py -B scripts/build-qt-windows-x86.py --prefix $QtPrefix --work build/qx --parallel $Jobs
+    return
+}
 $version = & $python -B -c "import sys; sys.path.insert(0,'scripts'); from desktop_environment import locked_rust_version; print(locked_rust_version())"
 $toolchain = "$version-i686-pc-windows-msvc"
 if ($Stage -eq 'Prepare') {
@@ -35,14 +44,8 @@ if ($Stage -eq 'Prepare') {
 }
 $rustc = & $rustup which --toolchain $toolchain rustc
 $env:PATH = "$(Split-Path $rustc);$QtPrefix/bin;$env:PATH"
-if (!(Test-Path "$ToolsDirectory/Scripts/python.exe")) {
-    & $python -m venv $ToolsDirectory
-}
-$py = Join-Path $ToolsDirectory 'Scripts/python.exe'
 $desktop = @('--qt-prefix', $QtPrefix, '--tools-dir', $ToolsDirectory, '--build-dir', 'build/desktop', '--output-dir', 'build/review', '--jobs', $Jobs)
 if ($Stage -eq 'Prepare') {
-    & $py -m pip install 'spdx-tools==0.8.3'
-    & $py -B scripts/build-qt-windows-x86.py --prefix $QtPrefix --work build/qx --parallel $Jobs
     & $py -B scripts/preflight-qt-licenses.py
     & $py -B scripts/desktop.py prepare @desktop --packaging
     & $py -B -c "import sys; from pathlib import Path; sys.path.insert(0,'scripts'); from qt_image_bundle import check_decode; work=Path('build/qx-decode').resolve(); work.mkdir(exist_ok=True); print(check_decode(Path(sys.argv[1]).resolve(), work))" $QtPrefix

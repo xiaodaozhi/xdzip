@@ -6,6 +6,7 @@
 #include <QCryptographicHash>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QNetworkAccessManager>
@@ -66,12 +67,13 @@ int main(int argc, char **argv) {
     }
     auto *reply = manager.get(request);
     bool cancelled = false, overflow = false;
-    int tlsErrors = 0;
+    QJsonArray tlsErrorCodes;
     QByteArray body;
     QElapsedTimer elapsed;
     elapsed.start();
     QObject::connect(reply, &QNetworkReply::sslErrors, [&](const QList<QSslError> &errors) {
-        tlsErrors += errors.size(); // No ignoreSslErrors or global trust changes.
+        for (const auto &error : errors)
+            tlsErrorCodes.append(int(error.error()));
     });
     QObject::connect(reply, &QIODevice::readyRead, [&] {
         const auto data = reply->readAll();
@@ -91,7 +93,8 @@ int main(int argc, char **argv) {
             {"body", QString::fromLatin1(body.toHex())},
             {"error", int(reply->error())},
             {"http_status", reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt()},
-            {"tls_errors", tlsErrors},
+            {"tls_errors", tlsErrorCodes.size()},
+            {"tls_error_codes", tlsErrorCodes},
             {"tls_backend", QSslSocket::activeBackend()},
             {"elapsed_ms", elapsed.elapsed()}};
         QSaveFile file(params.value("result").toString());

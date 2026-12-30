@@ -1180,19 +1180,34 @@ jobs:
         id: toolchain
         shell: pwsh
         run: '"image=$env:ImageVersion" >> $env:GITHUB_OUTPUT'
-      - id: qt-sdk
+      - id: secured-qt
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: build/toolchain/Qt/6.8.2/msvc2022_x86
-          key: qt-windows-x86-v1-${{ steps.toolchain.outputs.image }}-${{ hashFiles('scripts/build-qt-windows-x86.py', 'scripts/corresponding-sources.json', 'scripts/*qt*security*', 'scripts/windows_arch.py', 'tools/image-preview/retain-*.cmake', 'patches/qt/**') }}
-      - name: Prepare the Windows x86 SDK and security patches
+          key: qt-windows-x86-secured-v1-${{ steps.toolchain.outputs.image }}-${{ hashFiles('scripts/build-qt-windows-x86.py', 'scripts/corresponding-sources.json', 'scripts/*qt*security*', 'scripts/check-qt-network.py', 'scripts/windows_arch.py', 'tools/qt-network-security/**', 'tools/image-preview/retain-*.cmake', 'patches/qt/**') }}
+      - id: base-qt
+        if: steps.secured-qt.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: build/toolchain/Qt/6.8.2/msvc2022_x86
+          key: qt-windows-x86-base-v1-${{ steps.toolchain.outputs.image }}-${{ hashFiles('scripts/build-qt-windows-x86.py', 'scripts/corresponding-sources.json') }}
+      - name: Build the Windows x86 base SDK
+        if: steps.secured-qt.outputs.cache-hit != 'true' && steps.base-qt.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: ./scripts/ci-windows-x86-release.ps1 -Stage SDK
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        if: steps.secured-qt.outputs.cache-hit != 'true' && steps.base-qt.outputs.cache-hit != 'true'
+        with:
+          path: build/toolchain/Qt/6.8.2/msvc2022_x86
+          key: ${{ steps.base-qt.outputs.cache-primary-key }}
+      - name: Prepare and verify the Windows x86 Qt security patches
         shell: pwsh
         run: ./scripts/ci-windows-x86-release.ps1 -Stage Prepare
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        if: steps.qt-sdk.outputs.cache-hit != 'true'
+        if: steps.secured-qt.outputs.cache-hit != 'true'
         with:
           path: build/toolchain/Qt/6.8.2/msvc2022_x86
-          key: ${{ steps.qt-sdk.outputs.cache-primary-key }}
+          key: ${{ steps.secured-qt.outputs.cache-primary-key }}
       - name: Build and verify the Windows x86 release packages
         shell: pwsh
         run: ./scripts/ci-windows-x86-release.ps1 -Stage Acceptance
@@ -1213,6 +1228,8 @@ jobs:
             build/review/*.json
             build/review/x86-update/result.json
             build/toolchain/qt-network-security/windows-x86/*.log
+            build/toolchain/qt-network-security/windows-x86/verification/*.json
+            build/qx-decode/decode.json
             build/toolchain/qt-image-security/windows-x86/*.log
           if-no-files-found: ignore
           retention-days: 14
