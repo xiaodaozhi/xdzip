@@ -54,14 +54,14 @@ fn digest(values: &[&[u8]]) -> Vec<u8> {
     bytes
 }
 fn streams_info(
-    position: usize,
+    position: u64,
     outputs: &[&[u8]],
     counts: Option<&[usize]>,
     split_sizes: &[usize],
     external_folder: Option<usize>,
 ) -> Vec<u8> {
     let mut bytes = vec![6];
-    bytes.extend(number(position as u64));
+    bytes.extend(number(position));
     bytes.extend(number(outputs.len() as u64));
     bytes.push(9);
     for output in outputs {
@@ -160,7 +160,13 @@ fn encoded_copy() -> Vec<u8> {
     let start = raw.len() - size;
     let decoded = &raw[start..];
     let mut outer = vec![23];
-    outer.extend(streams_info(start - 32, &[decoded], None, &[], None));
+    outer.extend(streams_info(
+        (start - 32) as u64,
+        &[decoded],
+        None,
+        &[],
+        None,
+    ));
     image(&raw[32..], &outer)
 }
 fn external_flag(mut bytes: Vec<u8>, pattern: &[u8], field: usize) -> Vec<u8> {
@@ -762,15 +768,14 @@ fn source_and_pack_offsets_above_four_gib_are_not_truncated_or_allocated() {
     }
     impl Read for Sparse {
         fn read(&mut self, out: &mut [u8]) -> io::Result<usize> {
-            let count = out
-                .len()
-                .min(self.length.saturating_sub(self.position) as usize);
+            let count = (out.len() as u64).min(self.length.saturating_sub(self.position)) as usize;
             for (i, value) in out[..count].iter_mut().enumerate() {
                 let at = self.position + i as u64;
                 *value = 0;
                 for (start, data) in &self.segments {
-                    if at >= *start
-                        && let Some(byte) = data.get((at - *start) as usize)
+                    if let Some(offset) = at.checked_sub(*start)
+                        && offset < data.len() as u64
+                        && let Some(byte) = data.get(offset as usize)
                     {
                         *value = *byte;
                         break;
@@ -794,23 +799,23 @@ fn source_and_pack_offsets_above_four_gib_are_not_truncated_or_allocated() {
         }
     }
     impl ReadSource for Sparse {}
-    let far = 1usize << 32;
+    let far = 1u64 << 32;
     let mut h = vec![1, 4];
     h.extend(streams_info(far, &[b"abc"], None, &[], None));
     h.extend([5, 1]);
     h.extend(names(&["far"]));
     h.extend([0, 0]);
     let mut signature = image(b"abc", &h)[..32].to_vec();
-    signature[12..20].copy_from_slice(&(far as u64 + 3).to_le_bytes());
+    signature[12..20].copy_from_slice(&(far + 3).to_le_bytes());
     let crc = crc32(&signature[12..32]);
     signature[8..12].copy_from_slice(&crc.to_le_bytes());
     let mut input = Sparse {
         position: 0,
-        length: far as u64 + 35 + h.len() as u64,
+        length: far + 35 + h.len() as u64,
         segments: vec![
             (0, signature),
-            (far as u64 + 32, b"abc".to_vec()),
-            (far as u64 + 35, h.clone()),
+            (far + 32, b"abc".to_vec()),
+            (far + 35, h.clone()),
         ],
         read: 0,
     };
@@ -821,7 +826,7 @@ fn source_and_pack_offsets_above_four_gib_are_not_truncated_or_allocated() {
         None,
     )
     .unwrap();
-    assert_eq!(index.streams.packs[0].range.offset, far as u64 + 32);
+    assert_eq!(index.streams.packs[0].range.offset, far + 32);
     assert_eq!(index.rows[0].size, 3);
     assert_eq!(input.read, 32 + h.len() as u64);
 }
