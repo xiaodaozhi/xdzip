@@ -44,6 +44,18 @@ Item {
             try {
                 verify(language(data.language));
                 Ui.Theme.fontScale = data.scale;
+                review.report = ({});
+                const heading = findChild(review, "reviewHeading");
+                const button = findChild(review, "reviewScan");
+                verify(heading && button);
+                const center = item => {
+                    const sample = data.language === "en-US" ? "H" : item.text;
+                    const ink = UiFonts.visualTextBounds(sample, item.font, item.width, false);
+                    return item.mapToItem(review, 0, ink.y + ink.height / 2).y;
+                };
+                tryVerify(() => heading.lineCount === 1 &&
+                    Math.abs(center(heading) - center(button.contentItem)) <= 0.5,
+                    3000, "Creation preview title and button glyphs must align");
                 review.report = {rows: [{path: "Packing list.txt", size: 54}, {path: "Route notes.txt", size: 272},
                                          {path: "notes.tmp", why: "*.tmp"}],
                                  outputs: [{count: 2}], count: 2, size: 326, skipped: 1, risks: 0};

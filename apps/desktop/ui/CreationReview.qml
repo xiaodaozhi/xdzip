@@ -187,12 +187,27 @@ Rectangle {
         RowLayout {
             Layout.fillWidth: true
             Text {
+                id: reviewHeading
+                objectName: "reviewHeading"
                 Layout.fillWidth: true
+                Layout.fillHeight: true
                 text: qsTrId("plan.review")
                 font.bold: true
                 font.pixelSize: Theme.operationCreateBodySize
                 color: Theme.text
                 wrapMode: Text.Wrap
+                OperationTextMetrics {
+                    id: headingMetrics
+                    font: reviewHeading.font
+                    text: reviewHeading.text
+                    elide: Qt.ElideNone
+                    elideWidth: reviewHeading.width
+                    alignCapHeight: true
+                }
+                transform: Translate {
+                    y: reviewHeading.lineCount === 1 ? headingMetrics.topInset(reviewHeading.height)
+                        : Math.max(0, (reviewHeading.height - reviewHeading.contentHeight) / 2)
+                }
             }
             BusyIndicator {
                 visible: root.scanning || root.running
