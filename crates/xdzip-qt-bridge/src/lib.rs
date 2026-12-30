@@ -778,6 +778,7 @@ impl CommandClient {
                 output: command.path,
             }),
             ffi::CommandKind::Hash => Command::Hash(xdzip_runtime::hashing::Request {
+                discover: command.all,
                 session: (command.session != 0).then_some(command.session),
                 inputs: command.inputs,
                 selectors: command.selectors,

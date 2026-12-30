@@ -24757,9 +24757,9 @@ QtObject {
                  qtTrId("recovery.changed"));
         QVERIFY(!QFile::exists(profile.filePath("Recovered (1)")));
         QVERIFY(!reader->openRecoveryDirectory());
-        QVERIFY(reader->requestRecovery(profile.filePath("test.rar"), {}, {}));
+        QVERIFY(reader->requestRecovery(profile.filePath("test.txt"), {}, {}));
         QCOMPARE(reports.last().first().toMap().value("error").toString(),
-                 qtTrId("recovery.onlyZip"));
+                 qtTrId("recovery.formats"));
         QVERIFY(sample.open(QIODevice::WriteOnly | QIODevice::Truncate));
         QCOMPARE(sample.write("bad"), 3);
         sample.close();
@@ -24859,6 +24859,38 @@ QtObject {
         QTRY_COMPARE_WITH_TIMEOUT(reports.size(), 4, 15000);
         QTRY_COMPARE(list->property("count").toInt(), 1);
         QVERIFY(!check->isVisible());
+        dialog->close();
+
+        const auto archivePath = profile.filePath("sample.zip");
+        QVERIFY(QFile::copy(QStringLiteral(XDZIP_FIXTURES "/../extract/tree.zip"), archivePath));
+        QFile input(archivePath);
+        QVERIFY(input.open(QIODevice::ReadOnly));
+        const auto expected =
+            QCryptographicHash::hash(input.readAll(), QCryptographicHash::Sha256).toHex();
+        input.close();
+        QFile sums(archivePath + ".sha256");
+        QVERIFY(sums.open(QIODevice::WriteOnly));
+        QVERIFY(sums.write(expected + "  sample.zip\n" + digest + "  unrelated.txt\n") > 0);
+        sums.close();
+        reader->openPath(archivePath);
+        QTRY_VERIFY_WITH_TIMEOUT(reader->ready() && !reader->busy(), 15000);
+        QVERIFY(
+            QMetaObject::invokeMethod(dialog, "openFor", Q_ARG(bool, true), Q_ARG(bool, false)));
+        QTRY_COMPARE_WITH_TIMEOUT(reports.size(), 5, 15000);
+        auto *choices = findVisual(dialog->contentItem(), "hashCandidates");
+        QVERIFY(choices && choices->isVisible());
+        QTRY_COMPARE(choices->property("count").toInt(), 2);
+        QCOMPARE(list->property("count").toInt(), 0);
+        if (!captures.isEmpty()) {
+            QTest::qWait(160);
+            QVERIFY(visual_audit::save(
+                dialog, captures, QString("manifests-%1-%2-%3").arg(language, theme).arg(scale)));
+        }
+        choices->setProperty("currentIndex", 1);
+        QVERIFY(QMetaObject::invokeMethod(dialog, "verifyCandidate"));
+        QTRY_COMPARE_WITH_TIMEOUT(reports.size(), 6, 15000);
+        QTRY_COMPARE(list->property("count").toInt(), 1);
+        QCOMPARE(reports.last().first().toMap().value("failed").toInt(), 0);
         dialog->close();
         auto *create = sessionDialog(window, "createWindow");
         QVERIFY(create && QMetaObject::invokeMethod(create, "configure"));

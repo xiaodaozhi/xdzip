@@ -556,3 +556,94 @@ fn service_check_keeps_password_and_task_identity_after_source_session_closes() 
     listener.join().unwrap();
     assert_eq!(std::fs::read_dir(&temp.0).unwrap().count(), 1);
 }
+
+#[test]
+fn discovered_manifests_are_scoped_and_require_an_explicit_choice() {
+    use crate::hashing::Request;
+    let cancel = Cancellation::default();
+    let temp = Temp::new();
+    let mut bytes = Vec::new();
+    for (name, data) in [
+        ("docs/data.txt", "abc"),
+        (
+            "docs/checksums.sfv",
+            "data.txt 352441C2\nmissing.txt 00000000\n",
+        ),
+        ("docs/mismatch.sfv", "data.txt 00000000\n"),
+        ("docs/unsafe.sfv", "../data.txt 352441C2\n"),
+        ("docs/dup.sfv", "data.txt 352441C2\nDATA.TXT 352441C2\n"),
+        ("docs/shadow.sfv", "case.txt 352441C2\n"),
+        ("docs/case.txt", "abc"),
+        ("docs/CASE.txt", "abc"),
+    ] {
+        let input = Input {
+            entries: vec![EncodeEntry {
+                name: name.into(),
+                directory: false,
+                size: data.len() as u64,
+                modified_unix: 0,
+            }],
+            bytes: data.as_bytes().to_vec(),
+        };
+        let mut block = Vec::new();
+        xdzip_codec_tar::TarCodec {
+            filter: xdzip_codec_tar::Filter::Identity,
+        }
+        .encode(
+            &input,
+            &mut block,
+            EncodeSettings {
+                solid: false,
+                encrypt_headers: false,
+                method: "store",
+                level: 6,
+                password: None,
+            },
+            &cancel,
+            &mut |_| {},
+        )
+        .unwrap();
+        bytes.extend_from_slice(&block[..1024]);
+    }
+    bytes.extend([0; 1024]);
+    let a = temp.archive(&bytes);
+    let sums = temp.0.join("input.bin.sfv");
+    std::fs::write(
+        &sums,
+        format!(
+            "input.bin {:08X}\nunrelated.txt 00000000\n",
+            crc32fast::hash(&bytes)
+        ),
+    )
+    .unwrap();
+    let run = |id: &str| -> Result<serde_json::Value, &'static str> {
+        let req = Request {
+            session: Some(a.key().session.get()),
+            discover: true,
+            check: id.to_owned(),
+            ..Default::default()
+        };
+        Ok(serde_json::from_slice(&req.run(Some(&a), &cancel)?).unwrap())
+    };
+    let choices = run("").unwrap();
+    assert!(choices.get("entries").is_none());
+    assert_eq!(choices["candidates"].as_array().unwrap().len(), 6);
+    let external = run("beside:input.bin.sfv").unwrap();
+    assert_eq!(external["entries"].as_array().unwrap().len(), 1);
+    assert_eq!(external["entries"][0]["status"], "ok");
+    let internal = run("inside:docs/checksums.sfv").unwrap();
+    assert_eq!(internal["entries"][0]["status"], "ok");
+    assert_eq!(internal["entries"][1]["status"], "missing");
+    assert_eq!(
+        run("inside:docs/mismatch.sfv").unwrap()["entries"][0]["status"],
+        "mismatch"
+    );
+    assert_eq!(run("inside:docs/unsafe.sfv"), Err("unsafe_name"));
+    assert_eq!(run("inside:docs/dup.sfv"), Err("input_collision"));
+    assert_eq!(run("inside:docs/shadow.sfv"), Err("input_collision"));
+    assert_eq!(run("beside:../input.bin.sfv"), Err("invalid_manifest"));
+    std::fs::remove_file(&sums).unwrap();
+    assert_eq!(run("beside:input.bin.sfv"), Err("invalid_manifest"));
+    cancel.cancel();
+    assert_eq!(run(""), Err("cancelled"));
+}

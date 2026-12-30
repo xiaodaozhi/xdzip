@@ -128,7 +128,14 @@ impl TarCodec {
     ) -> Result<Vec<Entry>, ScanError> {
         let encoding = source.filename_encoding();
         let mut stream = self.stream(source, control, limits.read_bytes)?;
-        let result = scan_records(&mut stream, self.format(), limits, encoding, Some(emit));
+        let result = scan_records(
+            &mut stream,
+            self.format(),
+            limits,
+            encoding,
+            Some(emit),
+            None,
+        );
         stream.failure().map_or(result, Err).map(|(rows, _)| rows)
     }
 
@@ -432,8 +439,26 @@ fn scan(
     limits: ScanLimits,
     encoding: Option<&'static str>,
 ) -> Result<(Vec<Entry>, Vec<PayloadLocation>), ScanError> {
-    scan_records(stream, format, limits, encoding, None)
+    scan_records(stream, format, limits, encoding, None, None)
 }
+
+/// Observe only structural evidence up to the first malformed header or short record.
+/// This never returns a partial extraction index. TAR has no per-file checksum.
+pub fn inspect_prefix(
+    source: &mut dyn ReadSource,
+    control: &Cancellation,
+    limits: ScanLimits,
+    observe: &mut dyn FnMut(&Entry, bool),
+) -> Result<(), ScanError> {
+    let codec = TarCodec {
+        filter: Filter::Identity,
+    };
+    let mut stream = codec.stream(source, control, limits.read_bytes)?;
+    let result = scan_records(&mut stream, Format::Tar, limits, None, None, Some(observe));
+    stream.failure().map_or(result, Err).map(|_| ())
+}
+
+type RecordObserver<'a> = &'a mut dyn FnMut(&Entry, bool);
 
 fn scan_records(
     stream: &mut impl ScanInput,
@@ -441,6 +466,7 @@ fn scan_records(
     limits: ScanLimits,
     encoding: Option<&'static str>,
     mut sink: Option<&mut dyn FnMut(Entry) -> Result<(), ScanError>>,
+    mut observe: Option<RecordObserver<'_>>,
 ) -> Result<(Vec<Entry>, Vec<PayloadLocation>), ScanError> {
     let mut rows = Vec::new();
     let mut offsets = Vec::new();
@@ -806,12 +832,16 @@ fn scan_records(
             warning,
             format,
         };
+        let skip = stream.skip_bytes(padded(packed)? - (stream.scan_position() - start));
+        if let Some(observer) = observe.as_mut() {
+            observer(&entry, skip.is_ok());
+        }
+        skip?;
         if spilled {
             send(entry, unlabelled)?;
         } else {
             rows.push(entry);
         }
-        stream.skip_bytes(padded(packed)? - (stream.scan_position() - start))?;
         extensions = 0;
         local_extensions = 0;
         next_special = false;

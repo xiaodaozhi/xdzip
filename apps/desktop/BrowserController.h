@@ -367,7 +367,7 @@ class BrowserController : public QObject {
     Q_INVOKABLE void cancelDiscovery();
     Q_INVOKABLE bool requestHash(const QString &session, bool selection, const QStringList &inputs,
                                  const QString &algorithm, const QString &check,
-                                 const QString &output);
+                                 const QString &output, bool discover = false);
     Q_INVOKABLE void cancelHash();
     Q_INVOKABLE QString chooseRecoveryFile(QWindow *owner);
     Q_INVOKABLE QString recoveryDropPath(const QList<QUrl> &urls) const;

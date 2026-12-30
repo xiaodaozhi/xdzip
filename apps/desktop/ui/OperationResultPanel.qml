@@ -48,11 +48,11 @@ ColumnLayout {
         {label: qsTrId("ui.6707de42c29d"), value: root.task.creating ? root.task.status === "succeeded" ? 0 : 1 : root.remaining, icon: "status-warning"}
     ]
     spacing: Theme.operationResultCardGap
-    Rectangle {
+    ReportCard {
         objectName: "resultCounts"
         visible: !root.entryEdit
         Layout.fillWidth: true; implicitHeight: Math.max(80, summary.implicitHeight + 24)
-        color: Theme.operationCard; border.color: Theme.operationCardBorder; radius: Theme.operationResultCardRadius
+
         ColumnLayout {
             id: summary
             anchors.fill: parent; anchors.margins: Theme.operationResultCardInset
@@ -161,11 +161,11 @@ ColumnLayout {
             iconSize: 20
         }
     }
-    Rectangle {
+    ReportCard {
         objectName: "resultFailures"
         visible: (!root.useDetailsForFailures && root.failures.length > 0) || root.task.status === "failed"
         Layout.fillWidth: true; implicitHeight: failed.implicitHeight + 24
-        color: Theme.operationCard; border.color: Theme.operationCardBorder; radius: Theme.operationResultCardRadius
+
         ColumnLayout {
             id: failed
             anchors.fill: parent; anchors.margins: Theme.operationResultCardInset; spacing: 8
@@ -179,17 +179,17 @@ ColumnLayout {
             }
         }
     }
-    Rectangle {
+    ReportCard {
         objectName: "resultDestination"
         Layout.fillWidth: true; implicitHeight: destination.implicitHeight + 24
-        color: Theme.operationCard; border.color: Theme.operationCardBorder; radius: Theme.operationResultCardRadius
+
         ColumnLayout {
             id: destination
             anchors.fill: parent; anchors.margins: Theme.operationResultCardInset; spacing: 8
             Text { text: qsTrId("ui.4a4f9c0beda1"); font.pixelSize: Math.round(Theme.operationResultSectionSize); font.bold: true; color: Theme.text }
-            Rectangle {
+            ReportCard {
                 Layout.fillWidth: true; implicitHeight: location.implicitHeight + 20
-                color: Theme.surface; border.color: Theme.operationCardBorder; radius: 5
+                listSurface: true
                 RowLayout {
                     id: location
                     anchors.fill: parent; anchors.margins: 10; spacing: 12
@@ -256,10 +256,10 @@ ColumnLayout {
             }
         }
     }
-    Rectangle {
+    ReportCard {
         objectName: "resultDetails"
         Layout.fillWidth: true; implicitHeight: detailColumn.implicitHeight + 16
-        color: Theme.operationCard; border.color: Theme.operationCardBorder; radius: Theme.operationResultCardRadius
+
         ColumnLayout {
             id: detailColumn
             anchors.fill: parent; anchors.margins: 8; spacing: 4

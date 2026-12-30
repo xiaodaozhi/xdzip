@@ -175,6 +175,20 @@ Item {
                 tryCompare(copy, "hovered", false);
                 compare(copy.background.color, Qt.rgba(0, 0, 0, 0));
                 const checksumFooter = measureFooter(checksum, data.scale);
+                checksum.candidates = [
+                    {name: "folder/".repeat(50) + "SHA256SUMS", algorithm: "sha256", internal: true},
+                    {name: "sample.zip.sfv", algorithm: "crc32", internal: false}
+                ];
+                const choices = findChild(checksum, "hashCandidates");
+                const start = findChild(checksum, "hashVerifyCandidate");
+                tryVerify(() => choices.visible && choices.width > 0
+                    && choices.height === start.height && start.height === select.height
+                    && start.mapToItem(verifyManifest, start.width, 0).x === verifyManifest.width);
+                choices.activateOption(1);
+                compare(checksum.algorithm, "crc32");
+                compare(checksum.rows.length, 0);
+                verify(start.enabled);
+                verify(!findChild(checksum, "hashSave").visible);
                 // At standard text size, all three windows use the same footer geometry.
                 if (data.scale === 1) {
                     compare(analysisFooter, extractFooter);

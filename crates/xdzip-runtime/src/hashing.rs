@@ -1,4 +1,5 @@
 //! Streaming checksums over selected files or verified archive payloads.
+mod discovery;
 pub(crate) mod manifest;
 use crate::{
     Archive,
@@ -30,6 +31,8 @@ pub struct Request {
     pub inputs: Vec<String>,
     /// Algorithm name, defaulting to SHA-256 or CRC32 for SFV.
     pub algorithm: String,
+    /// Discover named candidates or verify one session-scoped candidate in check.
+    pub discover: bool,
     /// Existing manifest to check.
     pub check: String,
     /// New manifest to create exclusively.
@@ -48,6 +51,14 @@ impl Request {
     }
     pub(crate) fn bounded(&self) -> bool {
         let path = |s: &str| s.len() <= 4096 && !s.contains('\0') && Path::new(s).is_absolute();
+        if self.discover {
+            return self.session.is_some_and(|s| s != 0)
+                && self.selectors.is_empty()
+                && self.inputs.is_empty()
+                && self.output.is_empty()
+                && self.algorithm.len() <= 16
+                && self.check.len() <= 4112;
+        }
         self.algorithm.len() <= 16
             && (self.output.is_empty() || path(&self.output))
             && (self.check.is_empty()
@@ -74,6 +85,15 @@ impl Request {
         check(cancel)?;
         if !self.bounded() || self.session.is_some() != archive.is_some() {
             return Err("invalid_options");
+        }
+        if self.discover {
+            let a = archive.ok_or("stale_session")?;
+            a.source.validate().map_err(|_| "source_changed")?;
+            let result = discovery::run(a, &self.check, cancel)?;
+            a.source.validate().map_err(|_| "source_changed")?;
+            if let Some(bytes) = result {
+                return Ok(bytes);
+            }
         }
         let mut report = Report::new(&self, cancel)?;
         if let Some(archive) = archive {
@@ -137,6 +157,7 @@ impl Request {
 }
 
 enum Hash {
+    Manifest(Vec<u8>),
     Crc(crc32fast::Hasher),
     Md5(md5::Md5),
     Sha1(sha1::Sha1),
@@ -158,6 +179,7 @@ impl Hash {
     }
     fn update(&mut self, data: &[u8]) {
         match self {
+            Self::Manifest(v) => v.extend_from_slice(data),
             Self::Crc(v) => v.update(data),
             Self::Md5(v) => md5::Digest::update(v, data),
             Self::Sha1(v) => sha1::Digest::update(v, data),
@@ -179,6 +201,7 @@ impl Hash {
             out
         }
         match self {
+            Self::Manifest(_) => unreachable!("manifest input has no digest"),
             Self::Crc(v) => format!("{:08x}", v.finalize()),
             Self::Md5(v) => hex(&md5::Digest::finalize(v)),
             Self::Sha1(v) => hex(&sha1::Digest::finalize(v)),
@@ -240,6 +263,9 @@ impl DecodedSink for Sink<'_> {
         }
         if let Some(left) = self.left.as_mut() {
             *left = left.checked_sub(n).ok_or(DecodeError::Integrity)?;
+        }
+        if matches!(self.hash, Hash::Manifest(_)) && self.bytes > manifest::LIMIT as u64 {
+            return Err(DecodeError::Limit);
         }
         self.hash.update(data);
         Ok(())

@@ -87,7 +87,7 @@ pub fn command(chinese: bool) -> Command {
         .subcommand(Command::new("rename").about("重命名一个文件或目录 / Rename a single file or directory")
             .arg(archive()).arg(filename_encoding()).arg(entry_ids()).arg(flag("password-stdin", "从标准输入读取密码 / Read password from stdin"))
             .arg(Arg::new("members").num_args(1..=2).required(true).help("原路径和新名称，已指定 ID 时只需新名称 / Member path and new name, or just the new name with --entry-id")))
-        .subcommand(Command::new("recover").about("只读扫描损坏的 ZIP，可选导出已验证文件 / Scan a damaged ZIP and optionally export verified files")
+        .subcommand(Command::new("recover").about("扫描 ZIP、7z、RAR 或 TAR，导出已校验文件 / Scan ZIP, 7z, RAR or TAR and export verified files")
             .arg(archive()).arg(value("directory","在已有目录下新建恢复文件夹 / Create a new recovery folder under an existing directory").short('C')))
         .subcommand(Command::new("hash").about("计算文件摘要或验证校验清单 / Compute file digests or verify a checksum manifest")
             .arg(Arg::new("inputs").num_args(0..).help("本地文件、目录或验证根目录 / Local inputs or verification root"))

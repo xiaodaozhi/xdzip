@@ -319,12 +319,10 @@ OperationWindow {
                             }
                         }
                     }
-                    Rectangle {
+                    ReportCard {
                         visible: root.ready
                         Layout.fillWidth: true
-                        implicitHeight: summaryRow.implicitHeight + 28
-                        radius: Theme.operationResultCardRadius
-                        color: Theme.operationCard
+                        implicitHeight: summaryRow.implicitHeight + 2 * inset
                         RowLayout {
                             id: summaryRow
                             anchors.verticalCenter: parent.verticalCenter
@@ -479,100 +477,117 @@ OperationWindow {
                         text: root.error ? qsTrId("retry.action") : qsTrId("analysis.directories")
                         onClicked: { if (root.error) root.startAnalysis(); else mode.currentIndex = 0; }
                     }
-                    ColumnLayout {
-                        id: analysisList
-                        readonly property real rowInset: Theme.operationControlHorizontalInset
-                        readonly property real columnGap: 8
-                        readonly property real markerSize: 10
-                        readonly property bool showMarker: root.grouped || mode.currentIndex === 4
-
+                    ReportCard {
                         visible: root.ready && root.rows.length > 0
                         Layout.fillWidth: true
-                        spacing: 0
-                        RowLayout {
-                            objectName: "analysisListHeader"
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: Theme.operationAnalysisRowHeight
-                            Layout.leftMargin: analysisList.rowInset
-                            Layout.rightMargin: analysisList.rowInset
-                            spacing: analysisList.columnGap
-                            Caption {
-                                Layout.fillWidth: true
-                                Layout.minimumWidth: 0
-                                leftPadding: analysisList.showMarker ? analysisList.markerSize + analysisList.columnGap : 0
-                                horizontalAlignment: Text.AlignLeft
-                                text: root.grouped ? mode.currentText : qsTrId("analysis.file")
-                            }
-                            Caption { Layout.preferredWidth: root.sizeWidth; text: qsTrId("analysis.original"); horizontalAlignment: Text.AlignRight; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 10 }
-                            Caption { Layout.preferredWidth: root.ratioWidth; text: qsTrId("analysis.ratio"); horizontalAlignment: Text.AlignRight; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 10 }
-                            Item { Layout.preferredWidth: Theme.menuIconSize }
+                        listSurface: true
+                        implicitHeight: analysisList.implicitHeight + 2 * Theme.operationControlVerticalInset
+                        Rectangle {
+                            x: 1
+                            y: 1
+                            width: parent.width - 2
+                            height: Theme.operationAnalysisRowHeight + Theme.operationControlVerticalInset - 1
+                            radius: parent.radius - 1
+                            bottomLeftRadius: 0
+                            bottomRightRadius: 0
+                            color: Theme.operationCard
                         }
-                        Repeater {
-                            model: root.rows
-                            delegate: ItemDelegate {
-                                id: entry
-                                required property int index
-                                required property var modelData
-                                objectName: "analysisEntry" + index
+                        ColumnLayout {
+                            id: analysisList
+                            readonly property real rowInset: Theme.operationControlHorizontalInset
+                            readonly property real columnGap: Theme.operationAddingRowGap
+                            readonly property real markerSize: 10
+                            readonly property bool showMarker: root.grouped || mode.currentIndex === 4
+
+                            anchors.fill: parent
+                            anchors.margins: Theme.operationControlVerticalInset
+                            spacing: 0
+                            RowLayout {
+                                objectName: "analysisListHeader"
                                 Layout.fillWidth: true
-                                Layout.minimumWidth: 0
-                                implicitHeight: Math.max(Theme.operationAnalysisRowHeight, line.implicitHeight + 16)
-                                padding: 0
-                                leftPadding: analysisList.rowInset
-                                rightPadding: analysisList.rowInset
-                                enabled: !!modelData.id
-                                Accessible.name: root.details(modelData) + ", " + root.pct(modelData.ratio_percent)
-                                onClicked: root.locate(modelData)
-                                CommandTooltip {
-                                    requested: entry.hovered
-                                    singleLine: true
-                                    userData: true
-                                    text: entry.Accessible.name
+                                Layout.preferredHeight: Theme.operationAnalysisRowHeight
+                                Layout.leftMargin: analysisList.rowInset
+                                Layout.rightMargin: analysisList.rowInset
+                                spacing: analysisList.columnGap
+                                Caption {
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    leftPadding: analysisList.showMarker ? analysisList.markerSize + analysisList.columnGap : 0
+                                    horizontalAlignment: Text.AlignLeft
+                                    text: root.grouped ? mode.currentText : qsTrId("analysis.file")
                                 }
-                                background: Rectangle {
-                                    color: entry.hovered || entry.visualFocus ? Theme.controlHover : "transparent"
-                                    Rectangle { width: parent.width; height: 1; color: Theme.border }
-                                }
-                                contentItem: RowLayout {
-                                    id: line
-                                    spacing: analysisList.columnGap
-                                    Rectangle {
-                                        visible: analysisList.showMarker
-                                        Layout.preferredWidth: analysisList.markerSize
-                                        Layout.preferredHeight: analysisList.markerSize
-                                        radius: 2
-                                        color: root.paletteColors[(root.grouped ? entry.index : Math.floor(entry.index / 2)) % root.paletteColors.length]
+                                Caption { Layout.preferredWidth: root.sizeWidth; text: qsTrId("analysis.original"); horizontalAlignment: Text.AlignRight; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 10 }
+                                Caption { Layout.preferredWidth: root.ratioWidth; text: qsTrId("analysis.ratio"); horizontalAlignment: Text.AlignRight; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 10 }
+                                Item { Layout.preferredWidth: Theme.menuIconSize }
+                            }
+                            Repeater {
+                                model: root.rows
+                                delegate: ItemDelegate {
+                                    id: entry
+                                    required property int index
+                                    required property var modelData
+                                    objectName: "analysisEntry" + index
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    implicitHeight: Math.max(Theme.operationAnalysisRowHeight, line.implicitHeight + 16)
+                                    padding: 0
+                                    leftPadding: analysisList.rowInset
+                                    rightPadding: analysisList.rowInset
+                                    enabled: !!modelData.id
+                                    Accessible.name: root.details(modelData) + ", " + root.pct(modelData.ratio_percent)
+                                    onClicked: root.locate(modelData)
+                                    CommandTooltip {
+                                        requested: entry.hovered
+                                        singleLine: true
+                                        userData: true
+                                        text: entry.Accessible.name
                                     }
-                                    Column {
-                                        Layout.fillWidth: true
-                                        Layout.minimumWidth: 0
-                                        spacing: 3
-                                        OperationPathText {
-                                            verticalAlignment: Text.AlignVCenter
-                                            font.pixelSize: Theme.operationResultBodySize
-                                            width: parent.width
-                                            text: root.label(entry.modelData)
-                                            textFormat: Text.PlainText
-                                            font.family: Theme.userDataFontFamily
-                                            elide: Text.ElideMiddle
-                                            horizontalAlignment: Text.AlignLeft
-                                            color: Theme.text
-                                        }
-                                        Caption {
-                                            width: parent.width
-                                            visible: !root.grouped
-                                            text: visible ? "#" + entry.modelData.id + (entry.modelData.crc ? "    CRC32 " + entry.modelData.crc
-                                                + "    " + qsTrId("analysis.files").arg(entry.modelData.count) : "") : ""
-                                            font.pixelSize: Theme.operationResultNoteSize
-                                        }
+                                    background: Rectangle {
+                                        radius: Theme.operationControlRadius
+                                        color: entry.hovered || entry.visualFocus ? Theme.controlHover : "transparent"
+                                        Rectangle { width: parent.width; height: 1; color: Theme.border }
                                     }
-                                    Caption { Layout.preferredWidth: root.sizeWidth; font.family: Theme.userDataFontFamily; text: root.sizeLabel(entry.modelData.size); horizontalAlignment: Text.AlignRight; color: Theme.text; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 10 }
-                                    Caption { Layout.preferredWidth: root.ratioWidth; font.family: Theme.userDataFontFamily; text: root.pct(entry.modelData.ratio_percent); horizontalAlignment: Text.AlignRight; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 10 }
-                                    UiIcon {
-                                        Layout.preferredWidth: Theme.menuIconSize
-                                        Layout.preferredHeight: Theme.menuIconSize
-                                        opacity: entry.enabled ? 1 : 0
-                                        source: "qrc:/xdzip/assets/" + (Theme.dark ? "dark/" : "light/") + "chevron-right.png"
+                                    contentItem: RowLayout {
+                                        id: line
+                                        spacing: analysisList.columnGap
+                                        Rectangle {
+                                            visible: analysisList.showMarker
+                                            Layout.preferredWidth: analysisList.markerSize
+                                            Layout.preferredHeight: analysisList.markerSize
+                                            radius: 2
+                                            color: root.paletteColors[(root.grouped ? entry.index : Math.floor(entry.index / 2)) % root.paletteColors.length]
+                                        }
+                                        Column {
+                                            Layout.fillWidth: true
+                                            Layout.minimumWidth: 0
+                                            spacing: 3
+                                            OperationPathText {
+                                                verticalAlignment: Text.AlignVCenter
+                                                font.pixelSize: Theme.operationResultBodySize
+                                                width: parent.width
+                                                text: root.label(entry.modelData)
+                                                textFormat: Text.PlainText
+                                                font.family: Theme.userDataFontFamily
+                                                elide: Text.ElideMiddle
+                                                horizontalAlignment: Text.AlignLeft
+                                                color: Theme.text
+                                            }
+                                            Caption {
+                                                width: parent.width
+                                                visible: !root.grouped
+                                                text: visible ? "#" + entry.modelData.id + (entry.modelData.crc ? "    CRC32 " + entry.modelData.crc
+                                                    + "    " + qsTrId("analysis.files").arg(entry.modelData.count) : "") : ""
+                                                font.pixelSize: Theme.operationResultNoteSize
+                                            }
+                                        }
+                                        Caption { Layout.preferredWidth: root.sizeWidth; font.family: Theme.userDataFontFamily; text: root.sizeLabel(entry.modelData.size); horizontalAlignment: Text.AlignRight; color: Theme.text; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 10 }
+                                        Caption { Layout.preferredWidth: root.ratioWidth; font.family: Theme.userDataFontFamily; text: root.pct(entry.modelData.ratio_percent); horizontalAlignment: Text.AlignRight; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 10 }
+                                        UiIcon {
+                                            Layout.preferredWidth: Theme.menuIconSize
+                                            Layout.preferredHeight: Theme.menuIconSize
+                                            opacity: entry.enabled ? 1 : 0
+                                            source: "qrc:/xdzip/assets/" + (Theme.dark ? "dark/" : "light/") + "chevron-right.png"
+                                        }
                                     }
                                 }
                             }

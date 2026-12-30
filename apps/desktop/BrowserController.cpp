@@ -1475,7 +1475,8 @@ void BrowserController::returnToResults() {
 }
 
 QString BrowserController::chooseRecoveryFile(QWindow *owner) {
-    QFileDialog dialog(nullptr, qtTrId("recovery.choose"), {}, "ZIP (*.zip *.ZIP);;*");
+    QFileDialog dialog(nullptr, qtTrId("recovery.choose"), {},
+                       "ZIP, 7z, RAR, TAR (*.zip *.ZIP *.7z *.7Z *.rar *.RAR *.tar *.TAR);;*");
     dialog.setFileMode(QFileDialog::ExistingFile);
     dialog.setOption(QFileDialog::DontResolveSymlinks);
     return execOwnedFileDialog(dialog, owner) && !dialog.selectedFiles().isEmpty()
@@ -1500,8 +1501,9 @@ bool BrowserController::requestRecovery(const QString &path, const QString &dire
         (!directory.isEmpty() && expected.isEmpty()))
         return false;
     m_recoveryDirectory.clear();
-    if (!path.endsWith(".zip", Qt::CaseInsensitive)) {
-        emit recoveryLoaded({{"error", qtTrId("recovery.onlyZip")}});
+    const auto suffix = QFileInfo(path).suffix().toLower();
+    if (suffix != "zip" && suffix != "7z" && suffix != "rar" && suffix != "tar") {
+        emit recoveryLoaded({{"error", qtTrId("recovery.formats")}});
         return true;
     }
     xdzip::reader::Command command{};
@@ -1592,7 +1594,7 @@ QString BrowserController::chooseInventory(const QString &format, QWindow *owner
 
 bool BrowserController::requestHash(const QString &session, bool selection,
                                     const QStringList &inputs, const QString &algorithm,
-                                    const QString &check, const QString &output) {
+                                    const QString &check, const QString &output, bool discover) {
     if (!runtimeAvailable() || m_busy || m_closing || archiveMutationPending() ||
         (!session.isEmpty() && (!m_ready || m_browsingDetached || session != m_session)) ||
         (session.isEmpty() && selection))
@@ -1601,6 +1603,7 @@ bool BrowserController::requestHash(const QString &session, bool selection,
     command.kind = xdzip::reader::CommandKind::Hash;
     command.session = session.toULongLong();
     command.text = algorithm.toStdString();
+    command.all = discover;
     command.path = check.toStdString();
     command.directory = output.toStdString();
     for (const auto &input : inputs)

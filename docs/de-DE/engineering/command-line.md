@@ -169,7 +169,13 @@ xdzip create backup.zip docs --sha256
 
 `--algorithm` / `-a`  `crc32`, `md5`, `sha1`, `sha256`, `sha512`, `blake3`
 
-## ZIP-Rettung
+Im Prüfsummenfenster ein erkanntes Manifest auswählen und die Prüfung starten. Ein benachbartes Manifest prüft nur das offene Archiv. Ein internes Manifest prüft die aufgeführten Dateien relativ zu seinem Ordner. Eine Übereinstimmung belegt nicht die Herkunft.
+
+## Archivrettung
+
+7z und RAR benötigen einen lesbaren Index. Nur normale unverschlüsselte Dateien mit passender Größe und CRC-32 werden exportiert. Fehler in einem Solid-Block können weitere Dateien betreffen. TAR meldet nur die Struktur bis zum ersten Fehler und exportiert mangels Dateiprüfsummen nichts.
+
+`offset` = `null` (7z, RAR, TAR).
 
 Ohne `-C` wird nur gelesen. Für `-C` ein bestehendes Verzeichnis angeben. Nur bei geeigneten Dateien entsteht ein neuer Ordner `Recovered`. Bei Abbruch bleiben bereits gespeicherte Dateien erhalten. Exitcode 1 bei fehlenden geeigneten Dateien oder Schreibfehlern. Auch bei Erfolg alle Einzelergebnisse prüfen.
 

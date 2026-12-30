@@ -244,6 +244,60 @@ def check_recovery(work, invoke):
     assert set(parent.iterdir()) == before
 
 
+def check_recovery_formats(work, invoke):
+    root = work / 'recovery-formats'
+    root.mkdir()
+    first, second = root / 'one', root / 'two'
+    for item in (first, second):
+        item.write_bytes(item.name.encode() * 2000)
+    tar = root / 'data.tar'
+    with tarfile.open(tar, 'w', format=tarfile.USTAR_FORMAT) as stream:
+        for item in (first, second):
+            stream.add(item, arcname=item.name)
+    raw = tar.read_bytes()
+    for data, reasons in [
+        (raw, ['structure_only', 'structure_only']),
+        (raw[:8000], ['structure_only', 'truncated']),
+        (raw[:6656] + b'?' + raw[6657:], ['structure_only', 'integrity_error']),
+    ]:
+        tar.write_bytes(data)
+        result = invoke('recover', tar, '-C', root, code=1)['data']
+        assert [r['reason'] for r in result['entries']] == reasons
+        assert not result['directory'] and result['verified'] == 0 and tar.read_bytes() == data
+    for solid in (False, True):
+        source = root / ('solid.7z' if solid else 'plain.7z')
+        invoke('create', source, first, second, *(['--solid'] if solid else []))
+        assert invoke('recover', source)['summary']['verified'] == 2
+        raw = bytearray(source.read_bytes())
+        source.write_bytes(raw[:-10])
+        assert invoke('recover', source, '-C', root, code=1)['error_code'] == 'invalid_archive'
+        raw[34] ^= 1
+        source.write_bytes(raw)
+        result = invoke('recover', source, '-C', root)['data']
+        assert result['failed'] and result['exported'] == result['verified'] < 2
+        if not solid:
+            assert result['exported'] == 1
+        for entry in result['entries']:
+            if entry['output']:
+                assert (Path(result['directory']) / entry['output']).read_bytes() == (root / entry['name']).read_bytes()
+        assert source.read_bytes() == raw
+    for solid in (False, True):
+        source = root / ('solid.rar' if solid else 'plain.rar')
+        fixture = 'test_read_format_rar5_multiple_files_solid.rar' if solid else 'test_read_format_rar.rar'
+        raw = bytearray((ROOT / 'tests/fixtures/native-archives' / fixture).read_bytes())
+        source.write_bytes(raw)
+        assert invoke('recover', source)['summary']['verified'] == (4 if solid else 2)
+        source.write_bytes(raw[:len(raw) // 2])
+        assert invoke('recover', source, code=1)['error_code'] == 'invalid_archive'
+        raw[100 if solid else raw.index(b'test text document')] ^= 1
+        source.write_bytes(raw)
+        result = invoke('recover', source, '-C', root, code=1 if solid else 0)['data']
+        assert result['failed'] and result['verified'] == result['exported'] == (0 if solid else 1)
+        if not solid:
+            assert (Path(result['directory']) / 'testdir/test.txt').read_bytes() == b'test text document\r\n'
+        assert source.read_bytes() == raw
+
+
 def check_hash(work, invoke):
     import zlib
     base = work/'checksum inputs'
@@ -1209,6 +1263,7 @@ def check(binary, worker, output, payload=None, install_fixture=False, default_w
         check_volumes(work, invoke)
         record("verified_zip_and_7z_volume_groups")
         check_recovery(work, invoke)
+        check_recovery_formats(work, invoke)
         record("zip_recovery_local_headers_and_isolated_verified_export")
         check_hash(work, invoke)
         record('checksums-and-manifests')

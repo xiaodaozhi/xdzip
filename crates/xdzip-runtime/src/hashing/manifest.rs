@@ -8,7 +8,23 @@ use unicode_normalization::UnicodeNormalization;
 use xdzip_domain::path::PortablePath;
 use xdzip_io::{FileVersion, Grant, OutputError};
 
-const LIMIT: usize = 8 << 20;
+pub(super) const LIMIT: usize = 8 << 20;
+pub(super) fn read_bytes(input: &mut impl Read, cancel: &Cancellation) -> Result<Vec<u8>> {
+    let mut bytes = Vec::new();
+    let mut buf = [0u8; 65536];
+    loop {
+        check(cancel)?;
+        let n = input.read(&mut buf).map_err(|_| "source_io")?;
+        if n == 0 {
+            return Ok(bytes);
+        }
+        if bytes.len() + n > LIMIT {
+            return Err("resource_limit");
+        }
+        bytes.extend_from_slice(&buf[..n]);
+    }
+}
+
 pub(super) fn check(cancel: &Cancellation) -> Result<()> {
     cancel.check().map_err(|_| "cancelled")
 }
@@ -81,25 +97,13 @@ impl Report {
             remaining: MAX_TASK_BYTES,
         };
         if verify {
-            let mut bytes = Vec::new();
             let mut input =
                 xdzip_io::open_regular_nofollow(Path::new(file)).map_err(|_| "source_io")?;
             let version = FileVersion::read(&input).map_err(|_| "source_io")?;
             if version.length > LIMIT as u64 {
                 return Err("resource_limit");
             }
-            let mut buf = [0u8; 65536];
-            loop {
-                check(cancel)?;
-                let n = input.read(&mut buf).map_err(|_| "source_io")?;
-                if n == 0 {
-                    break;
-                }
-                if bytes.len() + n > LIMIT {
-                    return Err("resource_limit");
-                }
-                bytes.extend_from_slice(&buf[..n]);
-            }
+            let bytes = read_bytes(&mut input, cancel)?;
             if bytes.len() as u64 != version.length
                 || FileVersion::read(&input).map_err(|_| "source_io")? != version
             {
@@ -109,6 +113,43 @@ impl Report {
             report.parse(text, width, cancel)?;
         }
         Ok(report)
+    }
+    pub(super) fn from_bytes(algorithm: &str, bytes: &[u8], cancel: &Cancellation) -> Result<Self> {
+        if bytes.len() > LIMIT {
+            return Err("resource_limit");
+        }
+        let mut report = Self::new(
+            &Request {
+                algorithm: algorithm.into(),
+                ..Default::default()
+            },
+            cancel,
+        )?;
+        report.verify = true;
+        report.parse(
+            std::str::from_utf8(bytes).map_err(|_| "invalid_manifest")?,
+            Hash::new(algorithm)?.finish().len(),
+            cancel,
+        )?;
+        Ok(report)
+    }
+    pub(super) fn restrict_to(&mut self, name: &str) -> Result<()> {
+        self.rows.retain(|key, _| key == name);
+        if self.rows.is_empty() {
+            return Err("no_matching_files");
+        }
+        Ok(())
+    }
+    pub(super) fn relative_to(&mut self, prefix: &str) -> Result<()> {
+        let old = std::mem::take(&mut self.rows);
+        self.names.clear();
+        self.name_bytes = 0;
+        for (name, row) in old {
+            let full = format!("{prefix}{name}");
+            self.add_name(&full)?;
+            self.rows.insert(full, row);
+        }
+        Ok(())
     }
     fn parse(&mut self, text: &str, width: usize, cancel: &Cancellation) -> Result<()> {
         for line in text.strip_prefix('\u{feff}').unwrap_or(text).lines() {

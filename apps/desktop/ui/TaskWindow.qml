@@ -180,10 +180,12 @@ OperationWindow {
                             }
                         }
                     }
-                    Rectangle {
+                    ReportCard {
                         visible: !root.inQueue
                         Layout.fillWidth: true; implicitHeight: progressColumn.implicitHeight + root.unit(38)
-                        color: Theme.taskPanel; border.color: Theme.taskBorder; radius: Theme.controlRadius
+                        color: root.checking && root.terminal ? Theme.operationCard : Theme.taskPanel
+                        border.color: root.checking && root.terminal ? Theme.operationCardBorder : Theme.taskBorder
+                        radius: root.checking && root.terminal ? Theme.operationResultCardRadius : Theme.controlRadius
                         ColumnLayout {
                             id: progressColumn
                             anchors.fill: parent; anchors.margins: root.unit(19); spacing: root.unit(11)
@@ -304,8 +306,38 @@ OperationWindow {
                         valueUserData: root.terminal ? root.resultSummary.length > 0 : !root.outcomeUncertain && root.currentFileUserData
                         iconSource: root.terminal ? "qrc:/xdzip/assets/" + (root.taskStatus === "succeeded" ? "success-large" : root.taskStatus === "cancelled" ? "cancelled-large" : "document-warning") + ".png" : AssetLibrary.fileIcon(root.currentFile, root.currentFile.endsWith("/"), false)
                     }
-                    OperationPathText { objectName: "checkFailureEntry"; Layout.fillWidth: true; visible: root.checking && root.terminal && root.taskStatus !== "succeeded" && !!root.currentFile; text: qsTrId("integrity.stoppedAt").arg(root.currentFile); color: Theme.textSecondary; font.family: root.currentFileUserData ? Theme.userDataFontFamily : Theme.uiFontFamily; font.pixelSize: Theme.operationSupportFontSize }
-                    Text { Layout.fillWidth: true; visible: !!root.errorSummary; text: root.errorSummary; textFormat: Text.PlainText; font.family: Theme.userDataFontFamily; color: Theme.menuDanger; wrapMode: Text.Wrap; font.pixelSize: Theme.operationSupportFontSize }
+                    ReportCard {
+                        Layout.fillWidth: true
+                        visible: !!root.errorSummary || (root.checking && root.terminal && root.taskStatus !== "succeeded" && !!root.currentFile)
+                        implicitHeight: failureDetail.implicitHeight + 2 * inset
+                        ColumnLayout {
+                            id: failureDetail
+                            anchors.fill: parent
+                            anchors.margins: parent.inset
+                            spacing: Theme.operationResultCardGap
+                            OperationPathText {
+                                id: stopped
+                                objectName: "checkFailureEntry"
+                                Layout.fillWidth: true
+                                visible: root.checking && root.terminal && root.taskStatus !== "succeeded" && !!root.currentFile
+                                text: qsTrId("integrity.stoppedAt").arg(root.currentFile)
+                                color: Theme.textSecondary
+                                font.family: root.currentFileUserData ? Theme.userDataFontFamily : Theme.uiFontFamily
+                                font.pixelSize: Theme.operationSupportFontSize
+                            }
+                            Text {
+                                id: failureText
+                                Layout.fillWidth: true
+                                visible: !!root.errorSummary
+                                text: root.errorSummary
+                                textFormat: Text.PlainText
+                                font.family: Theme.userDataFontFamily
+                                color: Theme.menuDanger
+                                wrapMode: Text.Wrap
+                                font.pixelSize: Theme.operationSupportFontSize
+                            }
+                        }
+                    }
                     Text { Layout.fillWidth: true; visible: root.cleanupWarning; text: qsTrId("ui.6739af981bf5"); color: Theme.menuDanger; wrapMode: Text.Wrap; font.pixelSize: Theme.operationSupportFontSize }
                     InfoRow { id: timingHint; visible: !root.inQueue && !root.paused; Layout.fillWidth: true; text: qsTrId("ui.77ec1e1ef2e8"); labelSize: root.fontSize(Theme.operationMetricLabelSize); lineFactor: 1.4; iconSize: Theme.operationSupportIconSize }
                 }
