@@ -227,8 +227,7 @@ QString UpdateController::localInstalledRoot() {
     const auto installId = QStringLiteral("56DF0D26-2B26-40C4-9E85-FF0F8C8937CA");
 #endif
     const auto root = QFileInfo(install.value("Location").toString()).canonicalFilePath();
-    if (install.value("InstallId").toString() == installId &&
-        !root.isEmpty() &&
+    if (install.value("InstallId").toString() == installId && !root.isEmpty() &&
         QString::compare(current, root + "/xdzip.exe", Qt::CaseInsensitive) == 0 &&
         QFileInfo(root + "/install-manifest.txt").isFile())
         return root;
