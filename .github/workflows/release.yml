@@ -76,8 +76,25 @@ jobs:
         with:
           ref: ${{ github.sha }}
           path: release-policy
-          sparse-checkout: scripts
+          sparse-checkout: |
+            scripts
+            resources
+            specs/marketing
           persist-credentials: false
+      - name: Check localized Microsoft Store changelogs
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
+          PYTHONPATH: release-policy/scripts
+        run: |
+          if [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            python3 -B - "$RELEASE_TAG" <<'PYTHON'
+          import sys
+          from store_listing import MAPPING, release_notes
+
+          notes = release_notes(sys.argv[1])
+          print(f"Validated {len(notes)} changelog sections for {len(MAPPING)} Microsoft Store locales")
+          PYTHON
+          fi
       - name: Verify frozen version and draft evidence
         env:
           GH_TOKEN: ${{ github.token }}

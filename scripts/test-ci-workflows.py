@@ -241,9 +241,13 @@ class WorkflowTests(unittest.TestCase):
         source, freeze = workflow['jobs']['resolve']['steps'][-2:]
         self.assertIn("inputs.candidate && '1' || '0'", source['with']['fetch-depth'])
         evidence = workflow['jobs']['formal-version-evidence']
-        policy = evidence['steps'][-2]
+        policy = next(step for step in evidence['steps'] if step.get('with', {}).get('path') == 'release-policy')
         self.assertEqual(policy['with']['ref'], '${{ github.sha }}')
         self.assertEqual(policy['with']['path'], 'release-policy')
+        notes = next(step for step in evidence['steps'] if step.get('name') == 'Check localized Microsoft Store changelogs')
+        self.assertEqual(notes['env']['PYTHONPATH'], 'release-policy/scripts')
+        self.assertIn('from store_listing import MAPPING, release_notes', notes['run'])
+        self.assertIn('release_notes(sys.argv[1])', notes['run'])
         gate = 'python3 release-policy/scripts/check-version-commits.py --release-tag "$RELEASE_TAG"'
         self.assertIn(gate, evidence['steps'][-1]['run'])
         self.assertIn('echo "revision=', freeze['run'])
