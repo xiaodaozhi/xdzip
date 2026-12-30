@@ -142,6 +142,21 @@ def prior(run_id):
     return receipt(matches[0])
 
 
+def recover_unconfirmed_draft(run_id):
+    """Recover the one pending ID reported after a lost create response."""
+    record = run(run_id, [PUBLISH])
+    require(record['status'] == 'completed' and record['conclusion'] == 'failure',
+            'Expected a completed failed Store publish run')
+    jobs = api(f'actions/runs/{run_id}/jobs?filter=latest&per_page=100')['jobs']
+    failed = [j for j in jobs if j['name'] == 'submit' and j['conclusion'] == 'failure']
+    require(len(failed) == 1, 'Expected one failed submit job')
+    log = gh('api', f"repos/{REPO}/actions/jobs/{int(failed[0]['id'])}/logs").decode('utf-8')
+    found = re.findall(r'^\S+ Create response lost\. Inspect pending draft ([0-9]+)\s*$',
+                       log, re.MULTILINE)
+    require(len(found) == 1, 'Original submit log does not identify one draft after the lost response')
+    return found[0]
+
+
 def issue_title(tag):
     require(TAG.fullmatch(tag), 'Invalid issue version')
     return 'Microsoft Store ' + tag + ' 发布验收'

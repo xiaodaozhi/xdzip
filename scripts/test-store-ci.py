@@ -563,6 +563,34 @@ class Store(unittest.TestCase):
                 self.assertIn('state_reason=completed', gh.call_args.args)
                 self.assertIn('CommitStarted', ' '.join(gh.call_args.args))
 
+    def test_lost_create_response_recovers_only_the_logged_pending_id(self):
+        line = b'2026-12-30T02:54:44.6096474Z Create response lost. Inspect pending draft 123456\n'
+        with patch.object(github, 'run', return_value={'status': 'completed', 'conclusion': 'failure'}), \
+                patch.object(github, 'api', return_value={'jobs': [{'name': 'submit', 'id': 99, 'conclusion': 'failure'}]}), \
+                patch.object(github, 'gh', return_value=line) as fetch:
+            self.assertEqual(github.recover_unconfirmed_draft('88'), '123456')
+            fetch.assert_called_once_with('api', f'repos/{github.REPO}/actions/jobs/99/logs')
+            for invalid in (b'', line * 2, line.replace(b'123456', b'(none)')):
+                fetch.return_value = invalid
+                with self.assertRaises(ValueError):
+                    github.recover_unconfirmed_draft('88')
+
+    @patch.dict(os.environ, XDZIP_STORE_PRODUCT_ID='A' * 12)
+    def test_resume_lost_create_rejects_a_modified_draft(self):
+        state = dict(product='A' * 12, sid='12', baseline='11', tag='v0.24.21', source_run='99',
+                     snapshot='keep-existing', stage='planned')
+        draft = dict(copy.deepcopy(self.before), id='12', status='PendingCommit')
+        draft['pricing']['priceId'] = 'Other'
+        client = Mock(product=state['product'])
+        client.app.return_value = ('11', '12')
+        client.status.return_value = {'status': 'PendingCommit'}
+        client.get.side_effect = [draft, self.before]
+        with patch.object(partner, 'Partner', return_value=client):
+            with self.assertRaisesRegex(ValueError, 'not an untouched clone'):
+                ci.publish('resume', '', '', '', state)
+        client.update.assert_not_called()
+        client.commit.assert_not_called()
+
     @patch.dict(os.environ, GITHUB_RUN_ID='123', XDZIP_STORE_PRODUCT_ID='A'*12)
     def test_resume_confirmed_commit_without_store_readback(self):
         state = dict(product='A'*12, sid='12', tag='v0.22.19', source_run='99', snapshot='keep-existing',

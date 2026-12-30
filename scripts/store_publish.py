@@ -138,6 +138,11 @@ def publish(mode, tag, run_id, snapshot, previous=None, automatic=False):
     if previous:
         require(previous['baseline'] == baseline and pending == sid and not previous.get('submitted'),
                 'Cannot resume a replaced or submitted draft')
+        if previous['stage'] == 'planned':
+            draft = client.get(sid)
+            checks(draft)
+            require(draft['status'] == 'PendingCommit' and listing.clone_matches(draft, client.get(baseline)),
+                    'Recovered draft is not an untouched clone of the published baseline')
     elif pending and mode != 'plan':
         raise assets.StoreError('Existing submission ' + pending + ' is not owned by this run. Use resume with its run ID')
     tag, revision, version = github.stable(tag)
@@ -178,6 +183,8 @@ def publish(mode, tag, run_id, snapshot, previous=None, automatic=False):
     if resume:
         require(all(previous.get(k, 4 if k == 'screenshots_per_locale' else None) == value for k, value in state.items()), 'Pinned submission plan changed')
         state = dict(previous)
+        if state['stage'] == 'planned':
+            state['stage'] = 'created'
     else:
         state.update(stage='planned', issue=github.tracking(tag))
     state['run'] = os.environ['GITHUB_RUN_ID']
@@ -260,6 +267,8 @@ def main(action):
     require(action == 'publish', 'Unknown action')
     mode = os.environ.get('STORE_MODE') or 'plan'
     prior = github.prior(os.environ['STORE_RUN']) if mode == 'resume' else None
+    if prior and prior['stage'] == 'planned' and not prior.get('sid'):
+        prior['sid'] = github.recover_unconfirmed_draft(os.environ['STORE_RUN'])
     state, status = publish(mode, os.environ.get('STORE_TAG', ''), os.environ.get('SOURCE_RUN', ''),
                             os.environ.get('STORE_SNAPSHOT') or 'latest', prior,
                             os.environ['GITHUB_EVENT_NAME'] == 'workflow_run')
