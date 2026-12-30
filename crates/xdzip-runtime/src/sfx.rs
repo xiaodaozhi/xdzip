@@ -27,12 +27,17 @@ fn stub_valid(bytes: &[u8]) -> bool {
     let Some(header) = bytes.get(offset..offset.saturating_add(26)) else {
         return false;
     };
-    if &header[..4] != b"PE\0\0" || &header[4..6] != b"\x64\x86" || &header[24..26] != b"\x0b\x02" {
+    if &header[..4] != b"PE\0\0" {
         return false;
     }
+    let minimum_optional = match (&header[4..6], &header[24..26]) {
+        (b"\x4c\x01", b"\x0b\x01") if cfg!(all(windows, target_arch = "x86")) => 96,
+        (b"\x64\x86", b"\x0b\x02") if !cfg!(all(windows, target_arch = "x86")) => 112,
+        _ => return false,
+    };
     let sections = u16::from_le_bytes(header[6..8].try_into().unwrap()) as usize;
     let optional = u16::from_le_bytes(header[20..22].try_into().unwrap()) as usize;
-    if sections == 0 || sections > 96 || optional < 112 {
+    if sections == 0 || sections > 96 || optional < minimum_optional {
         return false;
     }
     let start = offset.saturating_add(24).saturating_add(optional);
@@ -50,7 +55,10 @@ fn stub_valid(bytes: &[u8]) -> bool {
 }
 /// Read only the product-owned sibling stub, never searching PATH or a user archive.
 pub(crate) fn load_stub(cancel: &Cancellation) -> Result<Vec<u8>, &'static str> {
-    if !cfg!(all(windows, target_arch = "x86_64")) {
+    if !cfg!(all(
+        windows,
+        any(target_arch = "x86", target_arch = "x86_64")
+    )) {
         return Err("unsupported_feature");
     }
     let exe = std::env::current_exe().map_err(|_| "source_io")?;
@@ -238,10 +246,15 @@ mod tests {
         stub[..2].copy_from_slice(b"MZ");
         stub[60..64].copy_from_slice(&64u32.to_le_bytes());
         stub[64..68].copy_from_slice(b"PE\0\0");
-        stub[68..70].copy_from_slice(&0x8664u16.to_le_bytes());
+        let (machine, magic) = if cfg!(all(windows, target_arch = "x86")) {
+            (0x014cu16, 0x10bu16)
+        } else {
+            (0x8664u16, 0x20bu16)
+        };
+        stub[68..70].copy_from_slice(&machine.to_le_bytes());
         stub[70..72].copy_from_slice(&1u16.to_le_bytes());
         stub[84..86].copy_from_slice(&112u16.to_le_bytes());
-        stub[88..90].copy_from_slice(&0x20bu16.to_le_bytes());
+        stub[88..90].copy_from_slice(&magic.to_le_bytes());
         stub[216..220].copy_from_slice(&256u32.to_le_bytes());
         stub[220..224].copy_from_slice(&256u32.to_le_bytes());
         stub[260..260 + STUB_MARKER.len()].copy_from_slice(STUB_MARKER);

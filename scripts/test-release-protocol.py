@@ -109,7 +109,7 @@ class SingleRunReleaseWorkflowTests(unittest.TestCase):
         self.assertNotIn('prepare-source-delivery.py', workflow)
         self.assertNotIn('corresponding-source.tar.gz', workflow)
         self.assertNotIn('release-source', workflow)
-        self.assertIn('needs: [resolve, native, native-arm, native-intel, native-linux, verify, verify-arm, verify-intel, verify-linux, native-sessions, native-sessions-arm, native-sessions-intel, native-sessions-linux, contracts]', workflow)
+        self.assertIn('needs: [resolve, windows-x86, native, native-arm, native-intel, native-linux, verify, verify-arm, verify-intel, verify-linux, native-sessions, native-sessions-arm, native-sessions-intel, native-sessions-linux, contracts]', workflow)
         self.assertGreaterEqual(workflow.count('--notes-file "release-policy/release-notes/'), 2)
         self.assertIn('path: release-policy', workflow)
 

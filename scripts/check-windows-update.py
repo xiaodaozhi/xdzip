@@ -63,11 +63,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--offline', action='store_true')
+    parser.add_argument('--x86', action='store_true')
     args = parser.parse_args()
     if sys.platform != 'win32' or os.environ.get('CI') != 'true' or os.environ.get('GITHUB_ACTIONS') != 'true' or os.environ.get('RUNNER_ENVIRONMENT') != 'github-hosted':
         parser.error('Real installation requires a disposable GitHub-hosted Windows runner')
     import winreg
-    for key in ('Software\\xdzip\\Install', 'Software\\Classes\\xdzip.Archive'):
+    for key in ('Software\\xdzip\\Install', 'Software\\xdzip\\InstallX86', 'Software\\Classes\\xdzip.Archive'):
         try:
             with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key):
                 parser.error('Refusing to replace an existing xdzip installation')
@@ -104,14 +105,20 @@ def main():
                 (payload/name).write_bytes(('retired fixture '+name).encode('ascii'))
         licenses = payload / 'share/notices/Microsoft-VC-runtime'
         licenses.mkdir(parents=True)
-        shutil.copy2(ROOT / 'build/windows-runtime/runtime/Microsoft-VC-runtime-license.rtf', licenses / 'license.rtf')
+        runtime = 'windows-runtime-x86' if args.x86 else 'windows-runtime'
+        architecture = 'x86' if args.x86 else 'x86_64'
+        shutil.copy2(ROOT / 'build' / runtime / 'runtime/Microsoft-VC-runtime-license.rtf', licenses / 'license.rtf')
         notice = ROOT / 'apps/desktop/packaging/windows/Windows-runtime-NOTICE.txt'
-        (licenses.parent / notice.name).write_bytes(b'\xef\xbb\xbf' + notice.read_bytes())
-        builder.runtime_agreement(payload)
+        notice_bytes = notice.read_bytes()
+        if args.x86:
+            notice_bytes = notice_bytes.replace(b'x64', b'x86')
+        (licenses.parent / notice.name).write_bytes(b'\xef\xbb\xbf' + notice_bytes)
+        builder.runtime_agreement(payload, architecture)
         audit = dict(status='passed', platform='windows', mode='deployed', identity=identity,
                      files=[{'path': p.relative_to(payload).as_posix(), 'sha256': digest(p)} for p in payload.rglob('*') if p.is_file()])
-        path = folder / ('xdzip-' + identity['version'] + '-windows-x86_64-setup.exe')
-        text, _ = builder.render(payload, audit, path, ROOT / 'build/installer-toolchain/ChineseSimplified.isl')
+        path = folder / ('xdzip-' + identity['version'] + f'-windows-{architecture}-setup.exe')
+        text, _ = builder.render(payload, audit, path, ROOT / 'build/installer-toolchain/ChineseSimplified.isl',
+                                 architecture=architecture)
         # Only this owned test installer automatically confirms its wizard. The
         # exact production LicenseFile and notice remain compiled and validated;
         # neither the production template nor helper receives a silent bypass.
@@ -135,7 +142,7 @@ def main():
         path.with_suffix('.files').write_text(builder.payload_manifest(audit), encoding='utf-8')
         path.with_suffix('.iss').write_text(text, encoding='utf-8-sig')
         run([ROOT / 'build/installer-toolchain/compiler/ISCC.exe', path.with_suffix('.iss')], stdout=subprocess.DEVNULL)
-        manifest(path, 'windows', signing, identity)
+        manifest(path, 'windows', signing, identity, windows_x86=args.x86)
         return path
     old = package('old', OLD)
     new = package('new', NEW)

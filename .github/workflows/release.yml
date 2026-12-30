@@ -1,5 +1,5 @@
 name: Release
-run-name: ${{ inputs.native_dependencies != 'off' && 'Native Release dependency probe' || inputs.qt_image_probe && 'Release candidate Qt ImageFormats probe' || inputs.qt_network_probe && 'Release candidate Qt Network probe' || 'Release' }}
+run-name: ${{ inputs.windows_x86_probe && 'Windows x86 Release probe' || inputs.native_dependencies != 'off' && 'Native Release dependency probe' || inputs.qt_image_probe && 'Release candidate Qt ImageFormats probe' || inputs.qt_network_probe && 'Release candidate Qt Network probe' || 'Release' }}
 on:
   workflow_dispatch:
     inputs:
@@ -20,6 +20,10 @@ on:
         default: false
       intel_checkpoint:
         description: Split Intel compilation (candidate runs intentionally stop once after restore)
+        type: boolean
+        default: false
+      windows_x86_probe:
+        description: Run only the Windows x86 release build and acceptance on a candidate branch
         type: boolean
         default: false
       retry_probe:
@@ -107,6 +111,7 @@ jobs:
     outputs:
       revision: ${{ steps.source.outputs.revision }}
       snap_stable: ${{ steps.source.outputs.snap_stable }}
+      windows_x86: ${{ steps.source.outputs.windows_x86 }}
     steps:
       - name: Check release or candidate inputs
         env:
@@ -115,6 +120,7 @@ jobs:
           DEPENDENCIES: ${{ inputs.dependencies }}
           INTEL_CHECKPOINT: ${{ inputs.intel_checkpoint }}
           RETRY_PROBE: ${{ inputs.retry_probe }}
+          WINDOWS_X86_PROBE: ${{ inputs.windows_x86_probe }}
           PUBLISH_STORE: ${{ inputs.publish_store }}
           QT_NETWORK_PROBE: ${{ inputs.qt_network_probe }}
           QT_IMAGE_PROBE: ${{ inputs.qt_image_probe }}
@@ -127,6 +133,11 @@ jobs:
             [[ "$RECOVERY_RUN" =~ ^[1-9][0-9]*$ && "$CANDIDATE" == false && "$DEPENDENCIES" == auto &&
                "$INTEL_CHECKPOINT" == false && "$QT_NETWORK_PROBE" == false && "$QT_IMAGE_PROBE" == false &&
                "$NATIVE_DEPENDENCIES" == off && "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          fi
+          if [[ "${WINDOWS_X86_PROBE:-false}" == true ]]; then
+            [[ "$CANDIDATE" == true && "$PUBLISH_STORE" == false && "$INTEL_CHECKPOINT" == false &&
+               "$RETRY_PROBE" == false && "$NATIVE_DEPENDENCIES" == off &&
+               "$QT_NETWORK_PROBE" == false && "$QT_IMAGE_PROBE" == false ]]
           fi
           if [[ "$INTEL_CHECKPOINT" == true ]]; then
             [[ "$RETRY_PROBE" == false && "$NATIVE_DEPENDENCIES" == off && "$QT_IMAGE_PROBE" == false && "$QT_NETWORK_PROBE" == false ]]
@@ -169,6 +180,9 @@ jobs:
           python3 scripts/sync-version.py --check
           revision=$(git rev-parse HEAD)
           echo "revision=$revision" >> "$GITHUB_OUTPUT"
+          windows_x86=false
+          if [[ -f scripts/windows_x86_release.py ]]; then windows_x86=true; fi
+          echo "windows_x86=$windows_x86" >> "$GITHUB_OUTPUT"
           snap_stable=false
           if [[ "$CANDIDATE" == false && "$GITHUB_REPOSITORY" == xiaodaozhi/xdzip && "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             snap_stable=true
@@ -197,6 +211,7 @@ jobs:
           RECOVERY_RUN: ${{ inputs.recover_run_id }}
           FROZEN_REVISION: ${{ needs.resolve.outputs.revision }}
           RELEASE_TAG: ${{ inputs.tag }}
+          INCLUDE_WINDOWS_X86: ${{ needs.resolve.outputs.windows_x86 }}
         run: python3 -B scripts/recover-release.py
 
   draft:
@@ -223,7 +238,7 @@ jobs:
           python3 scripts/publish-release.py --draft-only --notes-file "release-policy/release-notes/${RELEASE_TAG#v}.md" --tag "$RELEASE_TAG" --repository "$GITHUB_REPOSITORY"
 
   licenses:
-    if: ${{ inputs.recover_run_id == '' && !inputs.qt_network_probe && !inputs.qt_image_probe && inputs.native_dependencies == 'off' }}
+    if: ${{ !inputs.windows_x86_probe && inputs.recover_run_id == '' && !inputs.qt_network_probe && !inputs.qt_image_probe && inputs.native_dependencies == 'off' }}
     needs: resolve
     runs-on: ubuntu-24.04
     environment: &release-cache-reader
@@ -294,7 +309,7 @@ jobs:
           retention-days: 30
 
   macos-signing-preflight:
-    if: ${{ inputs.recover_run_id == '' && !inputs.qt_network_probe && !inputs.qt_image_probe && inputs.native_dependencies == 'off' }}
+    if: ${{ !inputs.windows_x86_probe && inputs.recover_run_id == '' && !inputs.qt_network_probe && !inputs.qt_image_probe && inputs.native_dependencies == 'off' }}
     needs: resolve
     strategy:
       fail-fast: false
@@ -313,7 +328,7 @@ jobs:
           python3 scripts/test-macos-udf-compatibility.py
 
   intel-signing-preflight:
-    if: ${{ inputs.recover_run_id == '' && !inputs.qt_network_probe && !inputs.qt_image_probe && inputs.native_dependencies == 'off' }}
+    if: ${{ !inputs.windows_x86_probe && inputs.recover_run_id == '' && !inputs.qt_network_probe && !inputs.qt_image_probe && inputs.native_dependencies == 'off' }}
     needs: resolve
     strategy:
       fail-fast: false
@@ -1105,7 +1120,7 @@ jobs:
     steps: *verify-steps
 
   contracts:
-    if: ${{ !inputs.qt_network_probe && !inputs.qt_image_probe && inputs.native_dependencies == 'off' }}
+    if: ${{ !inputs.windows_x86_probe && !inputs.qt_network_probe && !inputs.qt_image_probe && inputs.native_dependencies == 'off' }}
     needs: [resolve, licenses]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -1135,19 +1150,87 @@ jobs:
           python3 scripts/test-release-updates.py
 
 
+  windows-x86:
+    name: Windows x86 release acceptance
+    needs: [resolve, licenses, draft]
+    if: >-
+      always() && !cancelled() && needs.resolve.result == 'success' &&
+      needs.resolve.outputs.windows_x86 == 'true' && inputs.recover_run_id == '' &&
+      (inputs.windows_x86_probe || (needs.licenses.result == 'success' &&
+      (inputs.candidate || needs.draft.result == 'success')))
+    runs-on: windows-2025
+    timeout-minutes: 240
+    outputs:
+      asset_id: ${{ steps.assets.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ needs.resolve.outputs.revision }}
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        if: '!inputs.windows_x86_probe'
+        with:
+          artifact-ids: ${{ needs.licenses.outputs.license_id }}
+          merge-multiple: true
+          path: build/review/qt-license-cache
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.12'
+      - name: Record runner toolchain for the SDK cache
+        id: toolchain
+        shell: pwsh
+        run: '"image=$env:ImageVersion" >> $env:GITHUB_OUTPUT'
+      - id: qt-sdk
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: build/toolchain/Qt/6.8.2/msvc2022_x86
+          key: qt-windows-x86-v1-${{ steps.toolchain.outputs.image }}-${{ hashFiles('scripts/build-qt-windows-x86.py', 'scripts/corresponding-sources.json', 'scripts/*qt*security*', 'scripts/windows_arch.py', 'tools/image-preview/retain-*.cmake', 'patches/qt/**') }}
+      - name: Prepare the Windows x86 SDK and security patches
+        shell: pwsh
+        run: ./scripts/ci-windows-x86-release.ps1 -Stage Prepare
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        if: steps.qt-sdk.outputs.cache-hit != 'true'
+        with:
+          path: build/toolchain/Qt/6.8.2/msvc2022_x86
+          key: ${{ steps.qt-sdk.outputs.cache-primary-key }}
+      - name: Build and verify the Windows x86 release packages
+        shell: pwsh
+        run: ./scripts/ci-windows-x86-release.ps1 -Stage Acceptance
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        id: assets
+        with:
+          name: release-verified-Windows-X86
+          path: build/staged-x86/
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 30
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: release-evidence-Windows-X86-${{ github.run_attempt }}
+          path: |
+            build/qx/*.log
+            build/review/*.json
+            build/review/x86-update/result.json
+            build/toolchain/qt-network-security/windows-x86/*.log
+            build/toolchain/qt-image-security/windows-x86/*.log
+          if-no-files-found: ignore
+          retention-days: 14
+
   candidate-assembly:
     outputs:
       candidate_id: ${{ steps.candidate.outputs.artifact-id }}
     if: >-
       always() && !cancelled() && inputs.candidate &&
-      needs.resolve.result == 'success' && needs.native.result == 'success' &&
+      needs.resolve.result == 'success' && (needs.resolve.outputs.windows_x86 != 'true' || needs.windows-x86.result == 'success') &&
+      needs.native.result == 'success' &&
       needs.native-arm.result == 'success' && needs.native-intel.result == 'success' &&
       needs.native-linux.result == 'success' && needs.verify.result == 'success' &&
       needs.verify-arm.result == 'success' && needs.verify-intel.result == 'success' &&
       needs.verify-linux.result == 'success' && needs.native-sessions.result == 'success' &&
       needs.native-sessions-arm.result == 'success' && needs.native-sessions-intel.result == 'success' &&
       needs.native-sessions-linux.result == 'success' && needs.contracts.result == 'success'
-    needs: [resolve, native, native-arm, native-intel, native-linux, verify, verify-arm, verify-intel, verify-linux, native-sessions, native-sessions-arm, native-sessions-intel, native-sessions-linux, contracts]
+    needs: [resolve, windows-x86, native, native-arm, native-intel, native-linux, verify, verify-arm, verify-intel, verify-linux, native-sessions, native-sessions-arm, native-sessions-intel, native-sessions-linux, contracts]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -1155,15 +1238,18 @@ jobs:
           ref: ${{ needs.resolve.outputs.revision }}
           persist-credentials: false
       - &validate-ids
-        name: Require twelve distinct platform artifacts
+        name: Require distinct verified platform artifacts
         id: inputs
         if: inputs.recover_run_id == ''
         env:
           JOBS: ${{ toJSON(needs) }}
+          WINDOWS_X86: ${{ needs.resolve.outputs.windows_x86 }}
         run: |
           python3 - <<'PY'
           import json, os, re
           jobs = json.loads(os.environ['JOBS'])
+          jobs.pop('recover-inputs', None)
+          x86 = jobs.pop('windows-x86')
           if any(job['result'] != 'success' for job in jobs.values()):
               raise SystemExit('Incomplete release prerequisites')
           ids = [jobs[stage + suffix]['outputs']['receipt_id']
@@ -1171,6 +1257,11 @@ jobs:
                  for suffix in ('', '-arm', '-intel', '-linux')]
           if len(ids) != 12 or len(set(ids)) != 12 or not all(re.fullmatch('[1-9][0-9]*', i) for i in ids):
               raise SystemExit('Expected build, verification and session artifacts for each platform')
+          if os.environ.get('WINDOWS_X86') == 'true':
+              asset = x86['outputs']['asset_id']
+              if x86['result'] != 'success' or asset in ids or not re.fullmatch('[1-9][0-9]*', asset):
+                  raise SystemExit('Expected a verified Windows x86 release artifact')
+              ids.append(asset)
           print('Platform artifact IDs', *ids)
           with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
               print('ids=' + ','.join(ids), file=output)
@@ -1185,7 +1276,8 @@ jobs:
         run: |
           python3 scripts/native_session_handoff.py gate
           python3 scripts/release_handoff.py collect
-          python3 scripts/prepare-release.py --packages build/packages --output build/assembled --repository "$GITHUB_REPOSITORY" --validation-only --include-intel
+          if [[ -f scripts/windows_x86_release.py ]]; then python3 scripts/windows_x86_release.py collect; fi
+          python3 scripts/prepare-release.py --packages build/packages --output build/assembled --repository "$GITHUB_REPOSITORY" --validation-only --include-intel ${{ needs.resolve.outputs.windows_x86 == 'true' && '--include-windows-x86' || '' }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         id: candidate
         with:
@@ -1217,7 +1309,7 @@ jobs:
           artifact-ids: ${{ needs.candidate-assembly.outputs.candidate_id || '0' }}
           merge-multiple: true
           path: build/assembled
-      - run: python3 scripts/publish-release.py --directory build/assembled --verify-candidate --include-intel
+      - run: python3 scripts/publish-release.py --directory build/assembled --verify-candidate --include-intel ${{ needs.resolve.outputs.windows_x86 == 'true' && '--include-windows-x86' || '' }}
 
   sign:
     outputs:
@@ -1226,6 +1318,7 @@ jobs:
       always() && !cancelled() && !inputs.candidate && needs.resolve.result == 'success' &&
       ((inputs.recover_run_id != '' && needs.recover-inputs.result == 'success') ||
       (inputs.recover_run_id == '' &&
+      (needs.resolve.outputs.windows_x86 != 'true' || needs.windows-x86.result == 'success') &&
       needs.native.result == 'success' &&
       needs.native-arm.result == 'success' && needs.native-intel.result == 'success' &&
       needs.native-linux.result == 'success' && needs.verify.result == 'success' &&
@@ -1233,7 +1326,7 @@ jobs:
       needs.verify-linux.result == 'success' && needs.native-sessions.result == 'success' &&
       needs.native-sessions-arm.result == 'success' && needs.native-sessions-intel.result == 'success' &&
       needs.native-sessions-linux.result == 'success' && needs.contracts.result == 'success'))
-    needs: [resolve, native, native-arm, native-intel, native-linux, verify, verify-arm, verify-intel, verify-linux, native-sessions, native-sessions-arm, native-sessions-intel, native-sessions-linux, contracts, recover-inputs]
+    needs: [resolve, windows-x86, native, native-arm, native-intel, native-linux, verify, verify-arm, verify-intel, verify-linux, native-sessions, native-sessions-arm, native-sessions-intel, native-sessions-linux, contracts, recover-inputs]
     runs-on: ubuntu-24.04
     environment: release-signing
     steps:
@@ -1266,6 +1359,7 @@ jobs:
           export GITHUB_RUN_ID="$RECEIPT_RUN" GITHUB_RUN_ATTEMPT="$RECEIPT_ATTEMPT"
           python3 scripts/native_session_handoff.py gate
           python3 scripts/release_handoff.py collect
+          if [[ -f scripts/windows_x86_release.py ]]; then python3 scripts/windows_x86_release.py collect; fi
           python3 scripts/install_rust.py --minimal
       - name: Assemble complete immutable release
         env:
@@ -1275,7 +1369,7 @@ jobs:
         run: |
           python3 scripts/sign-macos-update.py --directory build/packages
           python3 scripts/sign-macos-update.py --directory build/packages --architecture x86_64
-          python3 scripts/prepare-release.py --packages build/packages --output build/assembled --repository "$GITHUB_REPOSITORY" --require-update-signature --include-intel
+          python3 scripts/prepare-release.py --packages build/packages --output build/assembled --repository "$GITHUB_REPOSITORY" --require-update-signature --include-intel ${{ needs.resolve.outputs.windows_x86 == 'true' && '--include-windows-x86' || '' }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         id: signed
         with:
@@ -1343,7 +1437,7 @@ jobs:
               publication=--verify-public
             fi
           fi
-          python3 scripts/publish-release.py --directory build/assembled --notes-file "release-policy/release-notes/${RELEASE_TAG#v}.md" --tag "$RELEASE_TAG" --repository "$GITHUB_REPOSITORY" "$publication" --include-intel
+          python3 scripts/publish-release.py --directory build/assembled --notes-file "release-policy/release-notes/${RELEASE_TAG#v}.md" --tag "$RELEASE_TAG" --repository "$GITHUB_REPOSITORY" "$publication" --include-intel ${{ needs.resolve.outputs.windows_x86 == 'true' && '--include-windows-x86' || '' }}
       - name: Upload and verify the tagged Snap on stable and beta
         if: needs.resolve.outputs.snap_stable == 'true'
         env:
@@ -1376,7 +1470,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ inputs.tag }}
         run: |
-          python3 scripts/publish-release.py --directory build/assembled --notes-file "release-policy/release-notes/${RELEASE_TAG#v}.md" --tag "$RELEASE_TAG" --repository "$GITHUB_REPOSITORY" --verify-public --include-intel
+          python3 scripts/publish-release.py --directory build/assembled --notes-file "release-policy/release-notes/${RELEASE_TAG#v}.md" --tag "$RELEASE_TAG" --repository "$GITHUB_REPOSITORY" --verify-public --include-intel ${{ needs.resolve.outputs.windows_x86 == 'true' && '--include-windows-x86' || '' }}
 
   store-ready:
     needs: [resolve, store-msix, verify-public, recover-inputs]

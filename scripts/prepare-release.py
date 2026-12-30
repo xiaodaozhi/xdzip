@@ -45,8 +45,9 @@ def materials_archive(source, output):
 def stage(source, output, platform, version):
     from qt_network_materials import verify_package
     verify_package(source)
+    runtime_platform = {'macos-intel': 'macos', 'windows-x86': 'windows'}.get(platform, platform)
     receipt = json.loads((source/'verify.json').read_text(encoding='utf-8'))
-    if receipt.get('status') != 'passed' or receipt.get('platform') != ('macos' if platform == 'macos-intel' else platform):
+    if receipt.get('status') != 'passed' or receipt.get('platform') != runtime_platform:
         raise ValueError('Native package verification did not pass')
     revision = subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True, cwd=ROOT).strip()
     build = json.loads((source/'build-version.json').read_text(encoding='utf-8')) if platform not in ('macos', 'macos-intel') else None
@@ -65,10 +66,11 @@ def stage(source, output, platform, version):
                 raise ValueError('Verified package bytes changed before staging')
     if platform not in ('macos', 'macos-intel'):
         from installer_payload import verify_payload
-        verify_payload(source/platform, json.loads((source/'deployment-audit.json').read_text()))
+        verify_payload(source/runtime_platform, json.loads((source/'deployment-audit.json').read_text()))
     output.mkdir(parents=True, exist_ok=True)
     files = {
         'windows': [('windows-x86_64-setup.exe', source/'xdzip-windows-x64-setup.exe')],
+        'windows-x86': [('windows-x86-setup.exe', source/'xdzip-windows-x86-setup.exe')],
         'linux': [('linux-x86_64.tar.gz', source/'xdzip-linux-x86_64.tar.gz'), ('ubuntu24.04-x86_64.deb', source/'xdzip-ubuntu24.04-amd64.deb')],
         'macos': [('macos-arm64.dmg', source/f'xdzip-{version}-macos-arm64.dmg'), ('macos-arm64.app.zip', source/f'xdzip-{version}-macos-arm64.app.zip')],
         'macos-intel': [('macos-x86_64.dmg', source/f'xdzip-{version}-macos-x86_64.dmg'), ('macos-x86_64.app.zip', source/f'xdzip-{version}-macos-x86_64.app.zip')],
@@ -79,10 +81,11 @@ def stage(source, output, platform, version):
         from sparkle_bundle import sign_staged_archive
         build_number = runpy.run_path(str(ROOT/'scripts/sync-version.py'))['version_info']()['build']
         sign_staged_archive(output, version, build_number, architecture='x86_64' if platform == 'macos-intel' else 'arm64')
-    if platform == 'windows':
+    if runtime_platform == 'windows':
         # The runtime was already audited byte-for-byte. Include its complete
         # relative tree, with no SDK tools or developer filesystem locations.
-        target = output/f'xdzip-{version}-windows-x86_64.zip'
+        suffix = 'x86' if platform == 'windows-x86' else 'x86_64'
+        target = output/f'xdzip-{version}-windows-{suffix}.zip'
         with zipfile.ZipFile(target, 'w', zipfile.ZIP_DEFLATED, strict_timestamps=False) as archive:
             for path in sorted((source/'windows').rglob('*')):
                 if path.is_file(): archive.write(path, path.relative_to(source/'windows'))
@@ -90,6 +93,11 @@ def stage(source, output, platform, version):
             if archive.testzip() is not None: raise ValueError('Portable ZIP integrity failure')
     cli = json.loads((source/'cli-package.json').read_text(encoding='utf-8'))
     cli_path = source/cli['file']
+    if platform == 'windows-x86':
+        from windows_arch import pe_architecture
+        if (pe_architecture(source/'windows/xdzip.exe') != 'x86'
+                or cli['file'] != f'xdzip-cli-{version}-windows-x86.zip'):
+            raise ValueError('Windows x86 staging received an unexpected architecture')
     if (cli['identity']['dirty'] or cli['source']['dirty'] or cli['source']['commit'] != revision or not cli.get('verification_sha256') or cli['identity']['version'] != version
             or cli['identity']['revision'] != revision[:12]
             or cli['identity']['configuration'] != 'release'
@@ -105,9 +113,10 @@ def stage(source, output, platform, version):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--include-intel', action='store_true')
+    parser.add_argument('--include-windows-x86', action='store_true')
     parser.add_argument('--packages', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
-    parser.add_argument('--platform', choices=['windows', 'linux', 'macos', 'macos-intel'])
+    parser.add_argument('--platform', choices=['windows', 'windows-x86', 'linux', 'macos', 'macos-intel'])
     parser.add_argument('--repository', default='xiaodaozhi/xdzip')
     parser.add_argument('--update-key-id', default=os.environ.get('XDZIP_UPDATE_KEY_ID'))
     signing = parser.add_mutually_exclusive_group()
@@ -127,7 +136,7 @@ def main():
         return
     if args.validation_only:
         for directory in (args.packages, args.output):
-            for name in ('release.json.sig', 'cli-release.json.sig', 'appcast.xml', 'macos-update.json', 'release-intel.json.sig', 'cli-release-intel.json.sig', 'appcast-intel.xml', 'macos-update-intel.json'):
+            for name in ('release.json.sig', 'cli-release.json.sig', 'appcast.xml', 'macos-update.json', 'release-intel.json.sig', 'cli-release-intel.json.sig', 'appcast-intel.xml', 'macos-update-intel.json', 'release-windows-x86.json.sig', 'cli-release-windows-x86.json.sig'):
                 path = directory/name
                 if path.exists() or path.is_symlink():
                     raise ValueError('Validation-only candidate contains update signing material')
@@ -165,6 +174,19 @@ def main():
         appcast_signed = appcast_signed and intel_appcast
         manifest_signed = manifest_signed and intel_signed
         cli_signed = cli_signed and intel_cli_signed
+    if args.include_windows_x86:
+        for component, prefix, create_manifest in (('desktop', 'release', create),
+                                                   ('cli', 'cli-release', create_cli)):
+            variant = create_manifest(args.output, version, args.repository, revision, windows_x86=True)
+            (args.output/(prefix + '-windows-x86.json')).write_text(
+                json.dumps(variant, indent=2)+'\n', encoding='utf-8')
+            if not args.validation_only:
+                signed = sign_manifest(args.output, key_id=args.update_key_id,
+                                       required=args.require_update_signature, component=component, windows_x86=True)
+                if component == 'desktop':
+                    manifest_signed = manifest_signed and signed
+                else:
+                    cli_signed = cli_signed and signed
     (args.output/'update-readiness.json').write_text(json.dumps(dict(schema_version=1,
         signed_manifest=manifest_signed, signed_appcast=appcast_signed, signed_cli_manifest=cli_signed,
         status='authenticated' if manifest_signed and appcast_signed and cli_signed else 'signing_not_configured'), indent=2)+'\n', encoding='utf-8')

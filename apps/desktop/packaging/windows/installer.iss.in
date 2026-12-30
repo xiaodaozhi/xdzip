@@ -1,16 +1,15 @@
 [Setup]
-AppId={{56DF0D26-2B26-40C4-9E85-FF0F8C8937CA}
+AppId={{@INSTALL_ID@}
 AppName=xdzip
 AppVersion=@VERSION@
 VersionInfoVersion=@FILEVERSION@
 AppCopyright=Copyright (C) 2026 xiaodaozhi
 AppPublisher=xiaodaozhi
-DefaultDirName={localappdata}\Programs\xdzip
+DefaultDirName={localappdata}\Programs\@INSTALL_DIRECTORY@
 DefaultGroupName=xdzip
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
-ArchitecturesAllowed=x64compatible
-ArchitecturesInstallIn64BitMode=x64compatible
+@ARCHITECTURE_DIRECTIVES@
 OutputDir=@OUTPUT@
 OutputBaseFilename=@FILENAME@
 SetupIconFile=@APPICON@
@@ -46,7 +45,7 @@ Name: "clipath"; Description: "{cm:AddCliPath}"; Flags: unchecked
 Source: "@PAYLOAD@\*"; DestDir: "@RUNTIME_DIR@"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{userprograms}\xdzip"; Filename: "@RUNTIME_DIR@\xdzip.exe"
+Name: "{userprograms}\@SHORTCUT_NAME@"; Filename: "@RUNTIME_DIR@\xdzip.exe"
 
 [Registry]
 Root: HKCU; Subkey: "Environment"; ValueType: expandsz; ValueName: "Path"; ValueData: "{code:CliUserPath}"; Tasks: clipath; Check: CliPathSafe
@@ -58,9 +57,9 @@ Root: HKCU; Subkey: "Software\Classes\Applications\xdzip.exe\shell\open\command"
 Root: HKCU; Subkey: "Software\RegisteredApplications"; ValueType: string; ValueName: "xdzip"; ValueData: "Software\xdzip\Capabilities"; Flags: uninsdeletevalue
 Root: HKCU; Subkey: "Software\xdzip\Capabilities"; ValueType: string; ValueName: "ApplicationName"; ValueData: "xdzip"; Flags: uninsdeletekey
 Root: HKCU; Subkey: "Software\xdzip\Capabilities"; ValueType: string; ValueName: "ApplicationDescription"; ValueData: "ZIP, TAR, TAR.GZ, 7z, RAR, CAB, ISO, UDF"
-Root: HKCU; Subkey: "Software\xdzip\Install"; ValueType: dword; ValueName: "SettingsSchema"; ValueData: "1"; Flags: uninsdeletekey
-Root: HKCU; Subkey: "Software\xdzip\Install"; ValueType: string; ValueName: "Location"; ValueData: "{app}"
-Root: HKCU; Subkey: "Software\xdzip\Install"; ValueType: string; ValueName: "InstallId"; ValueData: "56DF0D26-2B26-40C4-9E85-FF0F8C8937CA"
+Root: HKCU; Subkey: "Software\xdzip\@INSTALL_KEY@"; ValueType: dword; ValueName: "SettingsSchema"; ValueData: "1"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\xdzip\@INSTALL_KEY@"; ValueType: string; ValueName: "Location"; ValueData: "{app}"
+Root: HKCU; Subkey: "Software\xdzip\@INSTALL_KEY@"; ValueType: string; ValueName: "InstallId"; ValueData: "@INSTALL_ID@"
 @ASSOCIATIONS@
 
 [Code]
@@ -96,7 +95,7 @@ end;
 function InitializeSetup(): Boolean;
 var Schema: Cardinal;
 begin
-  Result := not RegQueryDWordValue(HKCU, 'Software\xdzip\Install', 'SettingsSchema', Schema) or (Schema <= 1);
+  Result := not RegQueryDWordValue(HKCU, 'Software\xdzip\@INSTALL_KEY@', 'SettingsSchema', Schema) or (Schema <= 1);
   if not Result then
     SuppressibleMsgBox(ExpandConstant('{cm:IncompatibleSettings}'), mbCriticalError, MB_OK, IDOK);
   if Result then begin

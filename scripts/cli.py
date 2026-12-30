@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import platform
 from macos_arch import macos_arch
+from windows_arch import pe_architecture, runtime_config_path
 import shutil
 import stat
 import subprocess
@@ -202,7 +203,10 @@ def package(args, *, stage_only=False):
     shutil.copytree(directory/'bin', payload/'bin')
     if os.name == 'nt':
         runtime = args.runtime or ROOT/'build/windows-runtime/runtime'
-        config = json.loads((ROOT/'scripts/windows-runtime.json').read_text())
+        architecture = pe_architecture(payload/'bin/xdzip.exe') if os.environ.get('XDZIP_WINDOWS_X86') == '1' else 'x86_64'
+        if os.environ.get('XDZIP_WINDOWS_X86') == '1' and architecture != 'x86':
+            raise ValueError('Expected an x86 CLI payload')
+        config = json.loads(runtime_config_path(ROOT, architecture).read_text())
         for name, expected in config['files'].items():
             if digest(runtime/name) != expected:
                 raise ValueError('Prepare the pinned app-local VC++ runtime first')
@@ -228,6 +232,11 @@ def archive_payload(payload, verification, identity, output):
             files.append(dict(path=path.relative_to(payload).as_posix(), sha256=digest(path), executable=path.name in [exe(n) for n in ['xdzip','xdzip-launcher','xdzip-native-codec','xdzip-sfx']]))
     (payload/'cli-payload.json').write_text(json.dumps(dict(schema_version=1,product='xdzip',identity=identity,files=files), indent=2)+'\n')
     target = {'Darwin':'macos-'+macos_arch()+'.tar.gz','Windows':'windows-x86_64.zip','Linux':'linux-x86_64.tar.gz'}[platform.system()]
+    if platform.system() == 'Windows' and os.environ.get('XDZIP_WINDOWS_X86') == '1':
+        binaries = [path for path in (payload/'bin').iterdir() if path.suffix.lower() in {'.exe', '.dll'}]
+        if not binaries or any(pe_architecture(path) != 'x86' for path in binaries):
+            raise ValueError('Unexpected PE machine in the x86 CLI package')
+        target = 'windows-x86.zip'
     archive = output/f'xdzip-cli-{identity["version"]}-{target}'
     if target.endswith('.zip'):
         with zipfile.ZipFile(archive, 'w', zipfile.ZIP_DEFLATED, strict_timestamps=False) as writer:

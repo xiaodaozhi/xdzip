@@ -109,8 +109,9 @@ class Workflow:
         if actual is None and system is None:
             raise ValueError('Unsupported native build host')
         self.system = system or actual[0]
+        self.windows_x86 = self.system == 'windows' and os.environ.get('XDZIP_WINDOWS_X86') == '1'
         self.platform_spec = next(v for v in PLATFORMS.values() if v[0] == self.system)
-        default_qt = self.toolchain/'Qt'/QT_VERSION/self.platform_spec[3]
+        default_qt = self.toolchain/'Qt'/QT_VERSION/('msvc2022_x86' if self.windows_x86 else self.platform_spec[3])
         self.qt = Path(args.qt_prefix or os.environ.get('XDZIP_QT_PREFIX') or default_qt).resolve()
         self.build = generated_path(args.build_dir)
         self.output = generated_path(args.output_dir)
@@ -133,7 +134,7 @@ class Workflow:
         self.app = desktop/('xdzip.app/Contents/MacOS/xdzip' if self.system == 'macos' else 'xdzip'+suffix)
         self.tests = desktop/('xdzip-browser-tests'+suffix)
         self.runtime = self.output/self.system
-        self.runtime_tools = ROOT/'build/windows-runtime'
+        self.runtime_tools = ROOT/('build/windows-runtime-x86' if self.windows_x86 else 'build/windows-runtime')
         self.installer_tools = ROOT/'build/installer-toolchain'
 
     def run(self, command, *, capture=False, env=None, cwd=None):
@@ -283,6 +284,9 @@ class Workflow:
             self.install_qt(downloads, qt_root, '--noarchives')
 
     def prepare(self):
+        if self.windows_x86 and (self.args.install_qt or self.args.install_rust or self.args.release_dependencies
+                                 or self.args.qt_network_mode == 'auto'):
+            raise ValueError('Prepare the pinned x86 SDK and Rust toolchain using the Windows x86 release entry point')
         candidate_network = self.args.qt_network_mode == 'auto' or self.args.qt_network_only
         if candidate_network and self.system not in ('windows', 'macos'):
             raise ValueError('Candidate Qt Network preparation requires Windows or macOS')
@@ -310,12 +314,13 @@ class Workflow:
             self.script('ci-qt-network.py', 'prepare', '--qt-prefix', self.qt,
                         '--output', self.output, '--mode', self.args.qt_network_mode, env=env)
         else:
-            self.script('prepare-qt-network.py', '--qt-prefix', self.qt)
+            options = ['--work-dir', self.toolchain/'qt-network-security/windows-x86'] if self.windows_x86 else []
+            self.script('prepare-qt-network.py', '--qt-prefix', self.qt, *options)
         if self.args.qt_network_only:
             return {'qt_network_sha256': qt_network_identity(self.qt)['network_sha256']}
         if not self.args.release_dependencies:
             self.script('qt_image_security.py', '--qt-prefix', self.qt,
-                        '--work-dir', self.toolchain/'qt-image-security'/self.system)
+                        '--work-dir', self.toolchain/'qt-image-security'/('windows-x86' if self.windows_x86 else self.system))
         self.doctor('build')
         self.run(['cargo', 'fetch', '--locked'])
         self.script('prepare-native-codecs.py')
@@ -325,7 +330,8 @@ class Workflow:
                         '--output', self.output/'prepared-qt-notices')
             self.prepare_schemas()
             if self.system == 'windows':
-                self.script('prepare-windows-runtime.py', '--output', self.runtime_tools)
+                options = ['--architecture', 'x86'] if self.windows_x86 else []
+                self.script('prepare-windows-runtime.py', '--output', self.runtime_tools, *options)
                 self.run(['pwsh', '-File', ROOT/'scripts/prepare-windows-installer.ps1',
                           '-OutputDirectory', self.installer_tools])
         return {'qt_sdk': self.sdk_identity(), 'packaging_inputs_prepared': self.args.packaging}
@@ -525,13 +531,14 @@ class Workflow:
         self.runtime_receipt(current_source=True)
         audit = self.output/'deployment-audit.json'
         if self.system == 'windows':
-            artifact = self.output/'xdzip-windows-x64-setup.exe'
+            artifact = self.output/('xdzip-windows-x86-setup.exe' if self.windows_x86 else 'xdzip-windows-x64-setup.exe')
             if artifact.exists():
                 raise ValueError('Installer already exists; choose a new output directory')
+            options = ['--architecture', 'x86'] if self.windows_x86 else []
             self.script('build-windows-installer.py', '--root', self.runtime, '--audit', audit,
                         '--iscc', self.installer_tools/'compiler/ISCC.exe',
                         '--chinese', self.installer_tools/'ChineseSimplified.isl',
-                        '--output', artifact, '--report', self.output/'windows-installer.json')
+                        '--output', artifact, '--report', self.output/'windows-installer.json', *options)
             files = [artifact]
         else:
             archive = self.output/'xdzip-linux-x86_64.tar.gz'
@@ -546,6 +553,8 @@ class Workflow:
         return {'source': self.source(), 'artifacts': self.hashes(files)}
 
     def msix_package(self):
+        if self.windows_x86:
+            raise ValueError('Windows x86 uses the GitHub installer and portable package')
         if self.system != 'windows':
             raise ValueError('MSIX packaging requires a native Windows host')
         if not self.args.msix_name or not self.args.msix_publisher or not self.args.msix_publisher_display_name:

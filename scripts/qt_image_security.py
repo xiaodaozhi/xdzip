@@ -17,6 +17,7 @@ import urllib.request
 
 from qt_network_security import ROOT, core_features, digest, library, run, symbol_names
 from qt_sdk_correspondence import replay_patch
+from windows_arch import pe_architecture
 from windows_ninja_safety import utf8_console
 
 
@@ -226,6 +227,10 @@ def build(prefix, work, parallel):
             rpath = run(['patchelf', '--print-rpath', original], work/(key+'-old-rpath.log')).strip()
             options = ['--set-rpath', rpath] if rpath else ['--remove-rpath']
             run(['patchelf', *options, targets[key]], work/(key+'-set-rpath.log'))
+    if sys.platform == 'win32':
+        machine = pe_architecture(library(prefix, 'Core'))
+        if any(pe_architecture(path) != machine for path in targets.values()):
+            raise ValueError('Rebuilt Qt image module machine differs from QtCore')
     check_modules(prefix, targets, config, work)
     new_core = symbol_names(library(gui_build, 'Core'))
     gui_imports = symbol_names(targets['libpng'], undefined=True)

@@ -81,17 +81,26 @@ def release_tag_eligible(tag, current, current_channel):
         return False
 
 
-def validate(manifest, directory=None, *, intel=False):
-    return _validate(manifest, directory, INTEL_TARGETS if intel else TARGETS, 'xdzip')
+WINDOWS_X86_TARGETS = {
+    ('windows', 'x86', 'zip'): ('windows-x86.zip', {'windows': '11'}),
+    ('windows', 'x86', 'exe'): ('windows-x86-setup.exe', {'windows': '11'}),
+}
+WINDOWS_X86_CLI_TARGETS = {('windows', 'x86', 'zip'): WINDOWS_X86_TARGETS['windows', 'x86', 'zip']}
 
 
-def validate_cli(manifest, directory=None, *, intel=False):
+def validate(manifest, directory=None, *, intel=False, windows_x86=False):
+    targets = WINDOWS_X86_TARGETS if windows_x86 else INTEL_TARGETS if intel else TARGETS
+    return _validate(manifest, directory, targets, 'xdzip')
+
+
+def validate_cli(manifest, directory=None, *, intel=False, windows_x86=False):
     if manifest.get('component') != 'cli' or manifest.get('repository') != 'xiaodaozhi/xdzip':
         raise ValueError('Invalid CLI component or publisher')
     expected = {'schema_version','product','component','version','channel','build','tag','commit','repository','assets'}
     if set(manifest) != expected:
         raise ValueError('Unknown or missing CLI manifest field')
-    return _validate(manifest, directory, INTEL_CLI_TARGETS if intel else CLI_TARGETS, 'xdzip-cli')
+    targets = WINDOWS_X86_CLI_TARGETS if windows_x86 else INTEL_CLI_TARGETS if intel else CLI_TARGETS
+    return _validate(manifest, directory, targets, 'xdzip-cli')
 
 
 def _validate(manifest, directory, targets, prefix):
@@ -134,26 +143,29 @@ def _validate(manifest, directory, targets, prefix):
         raise ValueError('Incomplete cross-platform release')
     appcast = manifest.get('macos_appcast_url', '')
     feed = 'appcast-intel.xml' if targets is INTEL_TARGETS else 'appcast.xml'
-    if appcast and appcast != f'https://github.com/{repository}/releases/download/v{version}/{feed}':
+    if appcast and (targets is WINDOWS_X86_TARGETS or
+                    appcast != f'https://github.com/{repository}/releases/download/v{version}/{feed}'):
         raise ValueError('Unpinned macOS appcast URL')
     return manifest
 
 
-def create(directory, version, repository, commit, *, intel=False):
-    return _create(directory, version, repository, commit, False, intel)
+def create(directory, version, repository, commit, *, intel=False, windows_x86=False):
+    return _create(directory, version, repository, commit, False, intel, windows_x86)
 
 
-def create_cli(directory, version, repository, commit, *, intel=False):
-    return _create(directory, version, repository, commit, True, intel)
+def create_cli(directory, version, repository, commit, *, intel=False, windows_x86=False):
+    return _create(directory, version, repository, commit, True, intel, windows_x86)
 
 
-def _create(directory, version, repository, commit, cli, intel):
+def _create(directory, version, repository, commit, cli, intel, windows_x86):
     display = version['display_version']
     result = dict(schema_version=1, product='xdzip', version=display, channel=version['channel'],
                   build=version['build'], tag='v'+display, commit=commit, repository=repository, assets=[])
     if cli:
         result['component'] = 'cli'
     targets = (INTEL_CLI_TARGETS if intel else CLI_TARGETS) if cli else (INTEL_TARGETS if intel else TARGETS)
+    if windows_x86:
+        targets = WINDOWS_X86_CLI_TARGETS if cli else WINDOWS_X86_TARGETS
     prefix = 'xdzip-cli' if cli else 'xdzip'
     for (platform, architecture, package_type), (suffix, requirements) in targets.items():
         name = f'{prefix}-{display}-{suffix}'
@@ -161,7 +173,8 @@ def _create(directory, version, repository, commit, cli, intel):
         result['assets'].append(dict(filename=name, platform=platform, architecture=architecture,
             package_type=package_type, minimum_system=requirements, bytes=path.stat().st_size,
             sha256=sha256(path), url=f'https://github.com/{repository}/releases/download/v{display}/{name}'))
-    return validate_cli(result, directory, intel=intel) if cli else validate(result, directory, intel=intel)
+    validator = validate_cli if cli else validate
+    return validator(result, directory, intel=intel, windows_x86=windows_x86)
 
 
 def select(manifest, current, allowed_channels, platform, architecture, package_type):

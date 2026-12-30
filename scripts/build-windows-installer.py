@@ -11,6 +11,7 @@ from deployment_audit import digest, within
 from installer_payload import verify_payload
 from packaging_languages import packaging_catalogs, packaging_languages
 from ui_languages import load_languages
+from windows_arch import runtime_config_path
 
 ROOT=Path(__file__).resolve().parents[1]
 from association_types import WINDOWS_ICONS, windows_progid
@@ -35,14 +36,17 @@ TRADITIONAL_PARAMETERIZED = {
 }
 
 
-def runtime_agreement(root):
-    runtime=json.loads((ROOT/'scripts/windows-runtime.json').read_text())
+def runtime_agreement(root, architecture='x86_64'):
+    runtime=json.loads(runtime_config_path(ROOT, architecture).read_text())
     license_file=root/'share/notices/Microsoft-VC-runtime/license.rtf'
     notice=root/'share/notices/Windows-runtime-NOTICE.txt'
     source=ROOT/'apps/desktop/packaging/windows/Windows-runtime-NOTICE.txt'
     if not license_file.is_file() or digest(license_file)!=runtime['license_sha256']:
         raise ValueError('Installer requires the original pinned Microsoft runtime agreement')
-    if not notice.is_file() or notice.read_bytes()!=b'\xef\xbb\xbf'+source.read_bytes():
+    notice_bytes = source.read_bytes()
+    if architecture == 'x86':
+        notice_bytes = notice_bytes.replace(b'x64', b'x86')
+    if not notice.is_file() or notice.read_bytes()!=b'\xef\xbb\xbf'+notice_bytes:
         raise ValueError('Installer requires the complete bilingual Windows runtime notice')
     return {'file':'share/notices/Microsoft-VC-runtime/license.rtf',
         'sha256':digest(license_file),'installer_acceptance_required':True,
@@ -125,7 +129,7 @@ def installer_language_sections(chinese, catalogs):
     return dict(LANGUAGES='\n'.join(languages), MESSAGES='\n'.join(messages), CUSTOM_MESSAGES='\n'.join(custom))
 
 
-def render(payload,audit,output,chinese,qa=None,legacy=False):
+def render(payload,audit,output,chinese,qa=None,legacy=False,architecture='x86_64'):
     if audit['status']!='passed' or audit['platform']!='windows' or audit['mode']!='deployed' or audit['identity']['dirty']:
         raise ValueError('Installer requires clean deployed Windows audit')
     verify_payload(payload,audit)
@@ -186,6 +190,14 @@ def render(payload,audit,output,chinese,qa=None,legacy=False):
         'FILEVERSION':json.loads((ROOT/'VERSION.json').read_text(encoding='utf-8'))['version']+'.'+str(identity['build']),
         'APPICON':str((ROOT/'design/assets/brand/xdzip.ico').resolve()),'PAYLOAD':str(payload.resolve()),
         'RUNTIME_DIR':runtime_dir,'ASSOCIATIONS':'\n'.join(associations),
+        'INSTALL_ID': ('793ADCE3-4C58-4A12-BD48-C81015F1F7E2' if architecture == 'x86'
+                       else '56DF0D26-2B26-40C4-9E85-FF0F8C8937CA'),
+        'INSTALL_DIRECTORY': 'xdzip-x86' if architecture == 'x86' else 'xdzip',
+        'INSTALL_KEY': 'InstallX86' if architecture == 'x86' else 'Install',
+        'SHORTCUT_NAME': 'xdzip (x86)' if architecture == 'x86' else 'xdzip',
+        'ARCHITECTURE_DIRECTIVES': ('ArchitecturesAllowed=x86compatible' if architecture == 'x86'
+                                    else 'ArchitecturesAllowed=x64compatible\nArchitecturesInstallIn64BitMode=x64compatible'),
+        'OTHER_INSTALL_KEY': 'Install' if architecture == 'x86' else 'InstallX86',
         'ASSOCIATION_CODE':'' if legacy else association_code(catalogs),
         'MANIFEST_FILES':'' if legacy else (f'Source: "{manifest_path}"; DestName: "xdzip-package-files.txt"; Flags: dontcopy\n'
             f'Source: "{manifest_path}"; DestDir: "{{app}}"; DestName: "{MANIFEST_NAME}"; Flags: ignoreversion'),
@@ -196,10 +208,19 @@ def render(payload,audit,output,chinese,qa=None,legacy=False):
             'Filename: "{app}\\xdzip.exe"; Parameters: "--uninstall-shell-integration"; Flags: runhidden waituntilterminated; RunOnceId: "xdzip-shell-remove"')}
     text=(ROOT/'apps/desktop/packaging/windows/installer.iss.in').read_text(encoding='utf-8')
     for name,value in values.items():
-        if name not in ('ASSOCIATIONS','ASSOCIATION_CODE','MANIFEST_FILES','CLEANUP_CODE','SHELL_HOOKS') and any(c in value for c in ['"','\r','\n']):raise ValueError('Unsafe installer substitution')
+        if name not in ('ASSOCIATIONS','ASSOCIATION_CODE','MANIFEST_FILES','CLEANUP_CODE','SHELL_HOOKS','ARCHITECTURE_DIRECTIVES') and any(c in value for c in ['"','\r','\n']):raise ValueError('Unsafe installer substitution')
         text=text.replace('@'+name+'@',value)
     for name, value in language_sections.items():
         text = text.replace('@' + name + '@', value)
+    if architecture == 'x86':
+        # Keep the 32-bit installation independent of the shared Explorer and
+        # file association registrations of the x64 package.
+        text = '\n'.join(line for line in text.splitlines()
+                         if not line.startswith(('Root: HKCU; Subkey: "Software\\Classes',
+                                                 'Root: HKCU; Subkey: "Software\\RegisteredApplications',
+                                                 'Root: HKCU; Subkey: "Software\\xdzip\\Capabilities',
+                                                 'Filename: "{app}\\xdzip.exe"; Parameters: "--sync-shell-integration',
+                                                 'Filename: "{app}\\xdzip.exe"; Parameters: "--uninstall-shell-integration'))) + '\n'
     return text,{'runtime_id':runtime,'identity':identity,'executable_sha256':digest(payload/'xdzip.exe'),'qa_fixture':qa is not None or legacy,'layout':'legacy-qa' if legacy else 'flat',
         'executable_relative_path':('versions/'+runtime+'/' if legacy else '')+'xdzip.exe',
         'payload_manifest_sha256':hashlib.sha256(manifest.encode('utf-8')).hexdigest()}
@@ -211,6 +232,7 @@ def main():
     parser.add_argument('--iscc',type=Path,required=True);parser.add_argument('--chinese',type=Path,required=True)
     parser.add_argument('--output',type=Path,required=True);parser.add_argument('--report',type=Path,required=True)
     parser.add_argument('--qa-variant',choices=['1','2'])
+    parser.add_argument('--architecture', choices=['x86_64','x86'], default='x86_64')
     parser.add_argument('--qa-legacy-layout',action='store_true',help='CI-only historical layout fixture, never a product package')
     args=parser.parse_args()
     if args.qa_legacy_layout and os.environ.get('CI')!='true':parser.error('Legacy layout is restricted to disposable CI fixtures')
@@ -231,8 +253,12 @@ def main():
     credits=args.root/'share/notices/Installer-CREDITS.txt'
     if not credits.is_file() or 'RemObjects Pascal Script (https://www.remobjects.com/ps)' not in credits.read_text(encoding='utf-8'):
         raise ValueError('Installer payload lacks Pascal Script documentation acknowledgement')
-    agreement=runtime_agreement(args.root)
-    text,result=render(args.root,audit,args.output,args.chinese,args.qa_variant,args.qa_legacy_layout)
+    if args.architecture == 'x86':
+        from windows_arch import pe_architecture
+        if args.qa_legacy_layout or pe_architecture(args.root/'xdzip.exe') != 'x86':
+            raise ValueError('Expected the current Windows x86 installation layout and executable')
+    agreement=runtime_agreement(args.root, args.architecture)
+    text,result=render(args.root,audit,args.output,args.chinese,args.qa_variant,args.qa_legacy_layout,args.architecture)
     args.output.parent.mkdir(parents=True,exist_ok=True);source=args.output.with_suffix('.iss')
     args.output.with_suffix('.files').write_bytes(payload_manifest(audit).encode('utf-8'))
     source.write_text(text,encoding='utf-8-sig')

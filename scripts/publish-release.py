@@ -97,6 +97,19 @@ def download_checked(tag, repository, destination, directory, expected):
     validate(json.loads((destination/'release.json').read_text()), destination)
 
 
+def validate_windows_x86(directory, desktop, *, authenticated):
+    for component, validator in (('release', validate), ('cli-release', validate_cli)):
+        path = directory/(component + '-windows-x86.json')
+        manifest = validator(json.loads(path.read_bytes()), directory, windows_x86=True)
+        if any(manifest[key] != desktop[key] for key in ('commit', 'version', 'build', 'channel', 'tag', 'repository')):
+            raise ValueError('Windows x86 and existing release identities disagree')
+    if authenticated:
+        from release_updates import verify_windows_x86_updates
+        verify_windows_x86_updates(directory)
+    elif any(directory.glob('*-windows-x86.json.sig')):
+        raise ValueError('Candidate download must contain unsigned Windows x86 manifests')
+
+
 def public_check(args, prerelease, work, directory, expected):
     require_release_state(read_release_state(args.tag, args.repository), args.tag,
                           draft=False, prerelease=prerelease)
@@ -111,6 +124,7 @@ def public_check(args, prerelease, work, directory, expected):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--include-intel', action='store_true')
+    parser.add_argument('--include-windows-x86', action='store_true')
     parser.add_argument('--directory', type=Path)
     parser.add_argument('--tag')
     parser.add_argument('--repository')
@@ -133,6 +147,8 @@ def main():
             raise ValueError('Candidate changed source or product identity')
         if args.include_intel:
             validate_intel_update(directory, desktop, authenticated=False)
+        if args.include_windows_x86:
+            validate_windows_x86(directory, desktop, authenticated=False)
         if any((directory/name).exists() for name in ('release.json.sig', 'cli-release.json.sig',
                                                        'appcast.xml', 'macos-update.json', 'release-intel.json.sig',
                                                        'cli-release-intel.json.sig', 'appcast-intel.xml', 'macos-update-intel.json')):
@@ -161,9 +177,12 @@ def main():
         if not args.directory:
             parser.error('--verify-public requires a signed asset directory')
         directory = args.directory.resolve()
-        if args.include_intel:
+        if args.include_intel or args.include_windows_x86:
             desktop = validate(json.loads((directory/'release.json').read_bytes()), directory)
+        if args.include_intel:
             validate_intel_update(directory, desktop, authenticated=True)
+        if args.include_windows_x86:
+            validate_windows_x86(directory, desktop, authenticated=True)
         public_check(args, prerelease, work, directory, checksums(directory))
         return
     query = subprocess.run(['gh', 'release', 'view', args.tag, '--repo', args.repository, '--json',
@@ -193,6 +212,8 @@ def main():
     verify_cli_updates(directory, manifest)
     if args.include_intel:
         validate_intel_update(directory, manifest, authenticated=True)
+    if args.include_windows_x86:
+        validate_windows_x86(directory, manifest, authenticated=True)
     if manifest['tag'] != args.tag or manifest['repository'] != args.repository:
         raise ValueError('Release identity mismatch')
     expected = checksums(directory)

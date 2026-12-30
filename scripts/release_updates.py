@@ -127,7 +127,8 @@ def prepare_appcast(directory: Path, manifest: dict, *, required: bool = False, 
 
 
 def sign_manifest(directory: Path, *, key_id: str | None, required: bool = False,
-                  tool: Path | None = None, keyring: Path | None = None, component: str = "desktop", intel: bool = False) -> bool:
+                  tool: Path | None = None, keyring: Path | None = None, component: str = "desktop",
+                  intel: bool = False, windows_x86: bool = False) -> bool:
     """Sign exact JSON bytes and independently reverify before creating checksums."""
     configured = bool(os.environ.get('XDZIP_UPDATE_SIGNING_KEY_HEX')) and bool(key_id)
     if not configured:
@@ -137,13 +138,25 @@ def sign_manifest(directory: Path, *, key_id: str | None, required: bool = False
     if not re.fullmatch('[A-Za-z0-9_-]{1,64}', key_id):
         raise ValueError('Invalid update key ID')
     keyring = keyring or ROOT / 'resources/update-trust.json'
-    name = ('cli-release-intel.json' if intel else 'cli-release.json') if component == 'cli' else ('release-intel.json' if intel else 'release.json')
+    prefix = 'cli-release' if component == 'cli' else 'release'
+    variant = '-windows-x86' if windows_x86 else '-intel' if intel else ''
+    name = prefix + variant + '.json'
     suffix = '-cli' if component == 'cli' else ''
     arguments = ['--manifest', str(directory / name), '--keyring', str(keyring)]
     signature = directory / (name + '.sig')
     run_tool(['sign'+suffix, *arguments, '--key-id', key_id, '--output', str(signature)], tool)
     run_tool(['verify'+suffix, *arguments, '--signature', str(signature)], tool)
     return True
+
+
+def verify_windows_x86_updates(directory: Path) -> None:
+    for component, command in (('release', 'verify'), ('cli-release', 'verify-cli')):
+        manifest = directory/(component + '-windows-x86.json')
+        signature = manifest.with_suffix('.json.sig')
+        if signature.is_symlink() or not signature.is_file() or signature.stat().st_size > 4096:
+            raise ValueError('Authenticated Windows x86 update attachments are required')
+        run_tool([command, '--manifest', str(manifest), '--signature', str(signature),
+                  '--keyring', str(ROOT/'resources/update-trust.json')])
 
 
 def verify_release_updates(directory: Path, manifest: dict, *, tool: Path | None = None,

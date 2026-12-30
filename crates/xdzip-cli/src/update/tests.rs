@@ -26,7 +26,16 @@ fn signed(bytes: &[u8]) -> (MetadataFixture, String) {
     let build = env!("XDZIP_BUILD").parse::<u32>().unwrap() + 1;
     let mut assets = vec![];
     for (platform, arch, kind, minimum) in [
-        ("windows", "x86_64", "zip", json!({"windows":"11"})),
+        (
+            "windows",
+            if cfg!(all(windows, target_arch = "x86")) {
+                "x86"
+            } else {
+                "x86_64"
+            },
+            "zip",
+            json!({"windows":"11"}),
+        ),
         (
             "macos",
             if cfg!(all(target_os = "macos", target_arch = "x86_64")) {
@@ -44,6 +53,9 @@ fn signed(bytes: &[u8]) -> (MetadataFixture, String) {
             json!({"distribution":"ubuntu","version":"24.04","glibc":"2.39"}),
         ),
     ] {
+        if cfg!(all(windows, target_arch = "x86")) && platform != "windows" {
+            continue;
+        }
         let name = format!("xdzip-cli-{version}-{platform}-{arch}.{kind}");
         assets.push(json!({"filename":name,"platform":platform,"architecture":arch,"package_type":kind,"minimum_system":minimum,"bytes":bytes.len(),"sha256":format!("{:x}",Sha256::digest(bytes)),"url":format!("https://github.com/{REPOSITORY}/releases/download/v{version}/{name}")}));
     }

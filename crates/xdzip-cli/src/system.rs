@@ -4,7 +4,9 @@ fn macos_arch_supported(architecture: &str) -> bool {
     matches!(architecture, "x86_64" | "aarch64")
 }
 pub fn update_supported() -> bool {
-    if !matches!(std::env::consts::ARCH, "x86_64" | "aarch64") {
+    if !matches!(std::env::consts::ARCH, "x86_64" | "aarch64")
+        && !cfg!(all(windows, target_arch = "x86"))
+    {
         return false;
     }
     #[cfg(target_os = "macos")]
@@ -74,7 +76,7 @@ pub fn update_supported() -> bool {
 #[cfg(windows)]
 #[allow(unsafe_code)]
 fn windows_supported() -> bool {
-    if std::env::consts::ARCH != "x86_64" {
+    if !matches!(std::env::consts::ARCH, "x86_64" | "x86") {
         return false;
     }
     #[repr(C)]

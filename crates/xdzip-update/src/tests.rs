@@ -453,3 +453,38 @@ fn intel_manifest_keeps_targets_and_feed_architecture_bound() {
         .valid
     );
 }
+#[test]
+fn windows_x86_manifest_accepts_only_the_complete_32_bit_inventory() {
+    let mut value = candidate();
+    value.as_object_mut().unwrap().remove("macos_appcast_url");
+    let assets = value["assets"].as_array_mut().unwrap();
+    assets.retain(|asset| asset["platform"] == "windows");
+    for asset in assets {
+        asset["architecture"] = json!("x86");
+        for field in ["filename", "url"] {
+            asset[field] = json!(
+                asset[field]
+                    .as_str()
+                    .unwrap()
+                    .replace("windows-x86_64", "windows-x86")
+            );
+        }
+    }
+    let inspect = |variant: &serde_json::Value, architecture| {
+        inspect_release(
+            &variant.to_string(),
+            "0.1.0-alpha.6",
+            19,
+            "alpha",
+            "windows",
+            architecture,
+            "exe",
+        )
+    };
+    let x86 = inspect(&value, "x86");
+    assert!(x86.valid && x86.newer);
+    assert!(x86.filename.ends_with("-windows-x86-setup.exe"));
+    assert!(!inspect(&value, "x86_64").newer);
+    value["assets"].as_array_mut().unwrap().pop();
+    assert!(!inspect(&value, "x86").valid);
+}

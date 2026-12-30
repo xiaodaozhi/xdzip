@@ -185,7 +185,7 @@ fn prepare(job: &platform::Job, request: &Request) -> Result<Prepared> {
         current.build,
         channel,
         platform::PLATFORM,
-        "x86_64",
+        std::env::consts::ARCH,
         platform::PACKAGE,
     );
     if !inspection.valid

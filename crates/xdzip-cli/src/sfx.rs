@@ -151,7 +151,10 @@ fn authorize_target(target: &Path) -> Result<xdzip_io::FileIdentity, &'static st
 
 pub(super) fn run() -> i32 {
     std::hint::black_box(MARKER);
-    if !cfg!(all(windows, target_arch = "x86_64")) {
+    if !cfg!(all(
+        windows,
+        any(target_arch = "x86", target_arch = "x86_64")
+    )) {
         return 1;
     }
     let source = match std::env::current_exe() {

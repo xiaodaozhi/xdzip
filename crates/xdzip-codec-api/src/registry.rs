@@ -64,7 +64,12 @@ pub fn formats() -> &'static [FormatDescriptor] {
 
 /// Resolve a creation suffix only; this is not archive detection or pathname validation.
 pub fn creation_format(name: &str) -> Option<Format> {
-    if is_sfx_creation(name) && !cfg!(all(windows, target_arch = "x86_64")) {
+    if is_sfx_creation(name)
+        && !cfg!(all(
+            windows,
+            any(target_arch = "x86", target_arch = "x86_64")
+        ))
+    {
         return None;
     }
     let name = name.to_ascii_lowercase();
@@ -147,7 +152,11 @@ mod tests {
     fn creation_candidates_keep_existing_case_and_read_only_boundaries() {
         assert_eq!(
             creation_format("archive.SFX.EXE"),
-            cfg!(all(windows, target_arch = "x86_64")).then_some(Format::Zip)
+            cfg!(all(
+                windows,
+                any(target_arch = "x86", target_arch = "x86_64")
+            ))
+            .then_some(Format::Zip)
         );
         for (name, expected) in [
             ("ARCHIVE.ZIP", Some(Format::Zip)),

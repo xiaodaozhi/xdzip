@@ -46,6 +46,9 @@ bool installed() {
     return matches || macFinderIntegrationConfigured() || app == "/Applications/xdzip.app" ||
            app == QDir::homePath() + "/Applications/xdzip.app";
 #elif defined(Q_OS_WIN)
+#ifdef Q_PROCESSOR_X86_32
+    return false;
+#else
     if (BuildInfo::packaged())
         return xdzip_shell::readPackageMenuContext(
                    QCoreApplication::applicationFilePath().toStdWString())
@@ -59,6 +62,7 @@ bool installed() {
                    .compare("56DF0D26-2B26-40C4-9E85-FF0F8C8937CA", Qt::CaseInsensitive) == 0 &&
            QFileInfo(location).canonicalFilePath().compare(directory, Qt::CaseInsensitive) == 0 &&
            QFile::exists(directory + "/install-manifest.txt");
+#endif
 #else
     const auto dir = QCoreApplication::applicationDirPath();
     return dir.startsWith("/opt/xdzip/versions/") &&

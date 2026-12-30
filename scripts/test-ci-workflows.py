@@ -334,7 +334,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn("needs.native.result == 'success'", sessions['if'])
         self.assertTrue(any('scripts/ci-native-sessions.ps1' in step.get('run', '') for step in sessions['steps']))
         self.assertTrue(any('release-session-verified-' in step.get('with', {}).get('name', '') for step in sessions['steps']))
-        required = ['resolve', *[stage + suffix for stage in ('native', 'verify', 'native-sessions')
+        required = ['resolve', 'windows-x86', *[stage + suffix for stage in ('native', 'verify', 'native-sessions')
                                  for suffix in LANES], 'contracts']
         for name in ('sign', 'candidate-assembly'):
             self.assertEqual(jobs[name]['needs'], required + (['recover-inputs'] if name == 'sign' else []))
@@ -414,7 +414,7 @@ class WorkflowTests(unittest.TestCase):
         for delta in [{}, dict(CANDIDATE='false', GITHUB_REF='refs/heads/main', RELEASE_TAG='v1.2.3'),
                       dict(GITHUB_REF='refs/heads/main'), dict(RETRY_PROBE='true'), dict(PUBLISH_STORE='true'),
                       dict(QT_NETWORK_PROBE='true'), dict(NATIVE_DEPENDENCIES='hit')]:
-            result = subprocess.run(['bash', '-c', script], env={**env, **delta}, capture_output=True)
+            result = subprocess.run([shutil.which('bash') or 'bash', '-c', script], env={**env, **delta}, capture_output=True)
             self.assertEqual(result.returncode == 0, not delta or delta.get('CANDIDATE') == 'false', delta)
         compile_job = jobs['intel-compile']
         self.assertEqual(compile_job['permissions'], {'contents': 'read', 'actions': 'read'})
@@ -437,7 +437,7 @@ class WorkflowTests(unittest.TestCase):
                    NATIVE_DEPENDENCY_RUNNER='all', RELEASE_TAG='', GITHUB_REF='refs/heads/ci/isolated')
         for delta in [{}, dict(RELEASE_TAG='v1.2.3'), dict(CANDIDATE='false'), dict(PUBLISH_STORE='true'),
                       dict(GITHUB_REF='refs/heads/main'), dict(GITHUB_REF='refs/tags/probe')]:
-            result = subprocess.run(['bash', '-c', script], env={**env, **delta}, capture_output=True)
+            result = subprocess.run([shutil.which('bash') or 'bash', '-c', script], env={**env, **delta}, capture_output=True)
             self.assertEqual(result.returncode == 0, not delta, delta)
         self.assertIn('!inputs.retry_probe', jobs['store-msix']['if'])
         self.assertIn('!inputs.candidate', jobs['store-ready']['if'])
@@ -513,12 +513,18 @@ class WorkflowTests(unittest.TestCase):
                 needs = {key: {'result': 'success', 'outputs': {'receipt_id': str(index)}}
                          for index, key in enumerate(jobs[target]['needs'], 1)}
 
-                def execute():
+                def execute(windows_x86='false'):
                     return subprocess.run([sys.executable, '-c', '\n'.join(script)], capture_output=True,
-                                          env=dict(os.environ, JOBS=json.dumps(needs), GITHUB_OUTPUT=str(output)))
+                                          env=dict(os.environ, JOBS=json.dumps(needs), GITHUB_OUTPUT=str(output),
+                                                   WINDOWS_X86=windows_x86))
 
                 self.assertEqual(execute().returncode, 0)
                 self.assertEqual(len(output.read_text().strip().split(',')), 12)
+                self.assertNotEqual(execute('true').returncode, 0)
+                needs['windows-x86']['outputs']['asset_id'] = '999'
+                output.unlink()
+                self.assertEqual(execute('true').returncode, 0)
+                self.assertEqual(len(output.read_text().strip().split(',')), 13)
                 needs['native-arm']['result'] = 'skipped'
                 self.assertNotEqual(execute().returncode, 0)
                 needs['native-arm'] = needs['native-intel']

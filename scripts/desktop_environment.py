@@ -17,6 +17,7 @@ import subprocess
 import sys
 
 from macos_arch import macos_arch
+from windows_arch import pe_architecture
 
 ROOT = Path(__file__).resolve().parents[1]
 QT_VERSION = "6.8.2"
@@ -135,7 +136,10 @@ def check_environment(qt_prefix: Path | None = None, *, stage: str,
                "Use native macOS arm64, Windows x64 or Linux x86_64."):
         return {"status": "failed", "checks": checks}
     mac_arch = macos_arch(environment)
+    windows_x86 = system == "windows" and environment.get("XDZIP_WINDOWS_X86") == "1"
     rust_host = "x86_64-apple-darwin" if system == "macos" and mac_arch == "x86_64" else RUST_HOSTS[system]
+    if windows_x86:
+        rust_host = "i686-pc-windows-msvc"
     machine = platform.machine().lower()
     expected = {"macos": ({"arm64", "aarch64"} if mac_arch == "arm64" else {"x86_64"}), "windows": {"amd64", "x86_64"},
                 "linux": {"x86_64", "amd64"}}[system]
@@ -196,8 +200,10 @@ def check_environment(qt_prefix: Path | None = None, *, stage: str,
             compiler, output = tool("cl", ["/Bv"], minimum=(19, 30), allowed=(0, 2),
                                     hint="Open the MSVC 2022 x64 Native Tools shell before running this stage.")
             target = environment.get("VSCMD_ARG_TGT_ARCH", "").lower()
-            add("compiler.target", output is not None and re.search(r"\bx64\b", output, re.I) is not None and
-                target in {"", "x64", "amd64"}, "Select the x64 MSVC developer environment, not x86 or ARM64.")
+            compiler_arch = "x86" if windows_x86 else "x64"
+            accepted_targets = {"x86"} if windows_x86 else {"", "x64", "amd64"}
+            add("compiler.target", output is not None and re.search(r"\b"+compiler_arch+r"\b", output, re.I) is not None and
+                target in accepted_targets, "Select the "+compiler_arch+" MSVC developer environment.")
             linker, _ = tool("link")
             if linker:
                 # Microsoft LINK's read-only help query has nonzero statuses on
@@ -208,7 +214,7 @@ def check_environment(qt_prefix: Path | None = None, *, stage: str,
                 microsoft = re.search(r"\bMicrosoft\b[^\r\n]*\bIncremental\s+Linker\b",
                                       link_output or "", re.I) is not None
                 add("version.link", microsoft and link_version is not None,
-                    "Select the Microsoft Incremental Linker from the MSVC x64 Native Tools environment, not GNU link.",
+                    "Select the Microsoft Incremental Linker from the MSVC "+compiler_arch+" Native Tools environment.",
                     version=link_version)
             tool("rc", ["/?"])
             # Windows os.environ normalizes keys to uppercase; a plain copied
@@ -216,7 +222,7 @@ def check_environment(qt_prefix: Path | None = None, *, stage: str,
             sdk_version = _version(environment.get("WINDOWSSDKVERSION", environment.get("WindowsSDKVersion", "")))
             sdk_dir = environment.get("WINDOWSSDKDIR", environment.get("WindowsSdkDir"))
             add("windows.sdk", bool(sdk_dir and Path(sdk_dir).is_dir() and sdk_version),
-                "Install the Windows SDK and enter the MSVC x64 developer environment.", version=sdk_version)
+                "Install the Windows SDK and enter the MSVC "+compiler_arch+" developer environment.", version=sdk_version)
         else:
             compiler, _ = tool("c++", ["--version"], hint="Install an x86_64 GCC or Clang C++17 build toolchain.")
             target = run([compiler, "-dumpmachine"]) if compiler else None
@@ -229,7 +235,8 @@ def check_environment(qt_prefix: Path | None = None, *, stage: str,
                 "Install pkg-config libgl1-mesa-dev libegl1-mesa-dev libxkbcommon-dev before configuring the Qt desktop build.")
 
         if stage != "prepare":
-            _check_qt(Path(qt_prefix) if qt_prefix is not None else None, system, stage, add, run, which, mac_arch)
+            _check_qt(Path(qt_prefix) if qt_prefix is not None else None, system, stage, add, run, which, mac_arch,
+                      windows_x86=windows_x86)
 
         if stage == "package":
             if cargo and host and host[1] == rust_host:
@@ -266,7 +273,7 @@ def check_environment(qt_prefix: Path | None = None, *, stage: str,
             "checks": checks}
 
 
-def _check_qt(qt: Path | None, system: str, stage: str, add, run, which, mac_arch="arm64") -> None:
+def _check_qt(qt: Path | None, system: str, stage: str, add, run, which, mac_arch="arm64", *, windows_x86=False) -> None:
     if not add("qt.prefix", qt is not None and qt.is_dir(),
                "Install Qt 6.8.2 desktop SDK and pass its platform directory with --qt-prefix."):
         return
@@ -300,7 +307,13 @@ def _check_qt(qt: Path | None, system: str, stage: str, add, run, which, mac_arc
     core = {"macos": "lib/QtCore.framework/Versions/A/QtCore", "windows": "bin/Qt6Core.dll",
             "linux": "lib/libQt6Core.so.6"}[system]
     add("qt.core", (qt / core).is_file(), "Install a complete native Qt desktop runtime, including QtCore.")
-    if system in {"windows", "linux"}:
+    if windows_x86:
+        try:
+            matches = pe_architecture(qt / core) == "x86"
+        except (OSError, ValueError):
+            matches = False
+        add("qt.architecture", matches, "Build the pinned Windows x86 Qt SDK.")
+    elif system in {"windows", "linux"}:
         add("qt.architecture", _native_x64(qt / core, system),
             "Install the x86_64 Qt desktop SDK matching the native compiler.")
     if system == "macos":

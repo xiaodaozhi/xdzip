@@ -8,13 +8,14 @@ import shutil
 import subprocess
 import sys
 from macos_arch import macos_arch
+from windows_arch import pe_architecture
 import tarfile
 import urllib.request
 
 ROOT = Path(__file__).resolve().parents[1]
 RECEIPT = 'xdzip-network-security.json'
 MACOS_NETWORK_TOOLS = ('libexec/qmlimportscanner', 'libexec/qmlcachegen', 'bin/qmllint')
-BUILDER_FILES = ('scripts/macos_arch.py', 'scripts/qt_network_security.py', 'scripts/prepare-qt-network.py',
+BUILDER_FILES = ('scripts/macos_arch.py', 'scripts/windows_arch.py', 'scripts/qt_network_security.py', 'scripts/prepare-qt-network.py',
                  'scripts/qt_network_bundle.py',
                  'scripts/check-qt-network.py', 'tools/qt-network-security/CMakeLists.txt',
                  'tools/qt-network-security/main.cpp', 'scripts/update_proxy_fixture.py',
@@ -106,16 +107,20 @@ def identity(prefix, *, required=True):
     data = json.loads(path.read_bytes())
     if not isinstance(data, dict) or not isinstance(data.get('verification'), dict):
         raise ValueError('Invalid QtNetwork security receipt')
-    if (data.get('schema_version') != 1 or data.get('variant') != config['variant'] or
-            data.get('inputs_sha256') != inputs or data.get('source_sha256') != source['sha256'] or
-            data.get('core_sha256') != digest(library(prefix, 'Core')) or
-            data.get('core_features') != core_features(prefix) or
-            data.get('network_sha256') != digest(library(prefix, 'Network')) or
-            data.get('patches') != config['patches'] or data.get('features') != features(prefix) or
-            data.get('compatibility_files') != config.get('compatibility_files', []) or
-            data['verification'].get('network_sha256') != data.get('network_sha256') or
-            data['verification'].get('status') != 'passed'):
-        raise ValueError('QtNetwork security receipt differs from its inputs or actual SDK binaries')
+    expected = {
+        'schema_version': 1, 'variant': config['variant'], 'inputs_sha256': inputs,
+        'source_sha256': source['sha256'], 'core_sha256': digest(library(prefix, 'Core')),
+        'core_features': core_features(prefix), 'network_sha256': digest(library(prefix, 'Network')),
+        'patches': config['patches'], 'features': features(prefix),
+        'compatibility_files': config.get('compatibility_files', []),
+    }
+    changed = [name for name, value in expected.items() if data.get(name) != value]
+    if data['verification'].get('network_sha256') != expected['network_sha256']:
+        changed.append('verification.network_sha256')
+    if data['verification'].get('status') != 'passed':
+        changed.append('verification.status')
+    if changed:
+        raise ValueError('QtNetwork security receipt differs from its inputs or actual SDK binaries: '+', '.join(changed))
     tools = data.get('sdk_tools', [])
     expected_tools = set(MACOS_NETWORK_TOOLS) if sys.platform == 'darwin' else set()
     if {item['sdk_path'] for item in tools} != expected_tools:
@@ -257,7 +262,7 @@ def run(arguments, log):
     return result.stdout.decode(errors='replace')
 
 
-def openssl_headers(config, cache, work):
+def openssl_headers(config, cache, work, prefix):
     """Generate pinned OpenSSL 3 declarations; never build or ship its libraries."""
     item = config['openssl_headers']
     archive = Path(cache)/item['file']
@@ -273,7 +278,10 @@ def openssl_headers(config, cache, work):
             temporary.unlink(missing_ok=True)
     if digest(archive) != item['sha256']:
         raise ValueError('OpenSSL declaration source checksum mismatch')
-    target = {'darwin': ('darwin64-x86_64-cc' if macos_arch() == 'x86_64' else 'darwin64-arm64-cc'), 'win32': 'VC-WIN64A', 'linux': 'linux-x86_64'}.get(sys.platform)
+    target = {'darwin': ('darwin64-x86_64-cc' if macos_arch() == 'x86_64' else 'darwin64-arm64-cc'),
+              'linux': 'linux-x86_64'}.get(sys.platform)
+    if sys.platform == 'win32':
+        target = {'x86': 'VC-WIN32', 'x86_64': 'VC-WIN64A'}.get(pe_architecture(library(prefix, 'Core')))
     if not target:
         raise ValueError('Unsupported native QtNetwork security build platform')
     directory = work/item['file'].removesuffix('.tar.gz')
@@ -408,7 +416,7 @@ def prepare(prefix, work, cache, parallel=3, *, bundle=None, export=None, bundle
     try:
         patched = prepare_source(config, source, Path(cache), work)
         if bundle is None:
-            headers = openssl_headers(config, Path(cache), work)
+            headers = openssl_headers(config, Path(cache), work, prefix)
             flags, abi, core_imports = build(prefix, work, patched, parallel, headers)
             candidate = library(work/'stage', 'Network')
         else:
@@ -424,6 +432,8 @@ def prepare(prefix, work, cache, parallel=3, *, bundle=None, export=None, bundle
                 raise ValueError('Cached QtNetwork ABI inventory differs')
             shutil.copymode(network, candidate)
             flags = []
+        if sys.platform == 'win32' and pe_architecture(candidate) != pe_architecture(library(prefix, 'Core')):
+            raise ValueError('QtNetwork PE machine differs from QtCore')
         previous = json.loads((prefix/RECEIPT).read_bytes()) if (prefix/RECEIPT).is_file() else None
         original_sha = previous.get('upstream_network_sha256') if previous else digest(network)
         backup = work/'rollback-network.bin'; shutil.copy2(network, backup)

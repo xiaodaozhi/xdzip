@@ -167,6 +167,7 @@ fn target(
         let (suffix, requirements): (&str, &[(&str, &str)]) =
             match (platform, architecture, package_type) {
                 ("windows", "x86_64", "zip") => ("windows-x86_64.zip", &[("windows", "11")]),
+                ("windows", "x86", "zip") => ("windows-x86.zip", &[("windows", "11")]),
                 ("macos", "arm64", "tar.gz") => ("macos-arm64.tar.gz", &[("macos", "14.0")]),
                 ("macos", "x86_64", "tar.gz") => ("macos-x86_64.tar.gz", &[("macos", "14.0")]),
                 ("linux", "x86_64", "tar.gz") => (
@@ -191,6 +192,8 @@ fn target(
         match (platform, architecture, package_type) {
             ("windows", "x86_64", "zip") => ("windows-x86_64.zip", &[("windows", "11")]),
             ("windows", "x86_64", "exe") => ("windows-x86_64-setup.exe", &[("windows", "11")]),
+            ("windows", "x86", "zip") => ("windows-x86.zip", &[("windows", "11")]),
+            ("windows", "x86", "exe") => ("windows-x86-setup.exe", &[("windows", "11")]),
             ("macos", "arm64", "app.zip") => ("macos-arm64.app.zip", &[("macos", "14.0")]),
             ("macos", "arm64", "dmg") => ("macos-arm64.dmg", &[("macos", "14.0")]),
             ("macos", "x86_64", "app.zip") => ("macos-x86_64.app.zip", &[("macos", "14.0")]),
@@ -249,7 +252,7 @@ fn manifest_for(json: &str, cli: bool) -> Result<Manifest, &'static str> {
     {
         return Err("release_identity_mismatch");
     }
-    if manifest.assets.len() != if cli { 3 } else { 6 } {
+    if manifest.assets.len() > if cli { 3 } else { 6 } {
         return Err("incomplete_release");
     }
     let mut seen = std::collections::BTreeSet::new();
@@ -286,11 +289,20 @@ fn manifest_for(json: &str, cli: bool) -> Result<Manifest, &'static str> {
             return Err("asset_identity_mismatch");
         }
     }
-    // A variant must retain the complete Windows and Linux set and exactly
-    // one architecture's complete macOS set; a six-item mixed set is invalid.
+    if seen.contains(&("windows", "x86", "zip")) {
+        if seen.len() != if cli { 1 } else { 2 }
+            || (!cli && !seen.contains(&("windows", "x86", "exe")))
+            || !manifest.macos_appcast_url.is_empty()
+        {
+            return Err("incomplete_release");
+        }
+        return Ok(manifest);
+    }
+    // The original manifests retain their complete cross-platform inventory.
     let arm = seen.contains(&("macos", "arm64", if cli { "tar.gz" } else { "app.zip" }));
     let intel = seen.contains(&("macos", "x86_64", if cli { "tar.gz" } else { "app.zip" }));
-    if arm == intel
+    if seen.len() != if cli { 3 } else { 6 }
+        || arm == intel
         || !seen.contains(&("windows", "x86_64", "zip"))
         || !seen.contains(&("linux", "x86_64", "tar.gz"))
         || (!cli

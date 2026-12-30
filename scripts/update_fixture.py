@@ -74,7 +74,7 @@ def compile_product(output, identity):
     run(argv)
 
 
-def manifest(package, platform, tool, identity=NEW, *, sign=True):
+def manifest(package, platform, tool, identity=NEW, *, sign=True, windows_x86=False):
     version = identity['version']
     base = 'https://github.com/xiaodaozhi/xdzip/releases/download/v' + version + '/'
     linux = {'distribution': 'ubuntu', 'version': '24.04', 'glibc': '2.39', 'display_server': 'X11'}
@@ -84,6 +84,10 @@ def manifest(package, platform, tool, identity=NEW, *, sign=True):
                ('macos', 'arm64', 'dmg', 'macos-arm64.dmg', {'macos': '14.0'}),
                ('linux', 'x86_64', 'tar.gz', 'linux-x86_64.tar.gz', linux),
                ('linux', 'x86_64', 'deb', 'ubuntu24.04-x86_64.deb', linux)]
+    if windows_x86:
+        from release_protocol import WINDOWS_X86_TARGETS
+        targets = [(system, architecture, kind, suffix, minimum)
+                   for (system, architecture, kind), (suffix, minimum) in WINDOWS_X86_TARGETS.items()]
     assets = []
     for target, arch, kind, suffix, minimum in targets:
         filename = 'xdzip-' + version + '-' + suffix

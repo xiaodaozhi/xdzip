@@ -76,6 +76,9 @@ QUrl manifestUrl(const QJsonObject &release, const QString &name) {
     return {};
 }
 QString updateManifestName() {
+#if defined(Q_OS_WIN) && defined(Q_PROCESSOR_X86_32)
+    return QStringLiteral("release-windows-x86.json");
+#endif
 #ifdef Q_OS_MACOS
     if (QSysInfo::currentCpuArchitecture() == QStringLiteral("x86_64"))
         return QStringLiteral("release-intel.json");
@@ -214,10 +217,17 @@ QString UpdateController::localInstalledRoot() {
         return {};
     const auto current = QFileInfo(QCoreApplication::applicationFilePath()).canonicalFilePath();
 #ifdef Q_OS_WIN
+#ifdef Q_PROCESSOR_X86_32
+    QSettings install(QStringLiteral("HKEY_CURRENT_USER\\Software\\xdzip\\InstallX86"),
+                      QSettings::NativeFormat);
+    const auto installId = QStringLiteral("793ADCE3-4C58-4A12-BD48-C81015F1F7E2");
+#else
     QSettings install(QStringLiteral("HKEY_CURRENT_USER\\Software\\xdzip\\Install"),
                       QSettings::NativeFormat);
+    const auto installId = QStringLiteral("56DF0D26-2B26-40C4-9E85-FF0F8C8937CA");
+#endif
     const auto root = QFileInfo(install.value("Location").toString()).canonicalFilePath();
-    if (install.value("InstallId").toString() == "56DF0D26-2B26-40C4-9E85-FF0F8C8937CA" &&
+    if (install.value("InstallId").toString() == installId &&
         !root.isEmpty() &&
         QString::compare(current, root + "/xdzip.exe", Qt::CaseInsensitive) == 0 &&
         QFileInfo(root + "/install-manifest.txt").isFile())
@@ -490,7 +500,11 @@ void UpdateController::acceptManifest(const QJsonObject &release, const QByteArr
     const auto inspection = xdzip::updates::inspect_release(
         view(manifest), view(BuildInfo::version().toUtf8()), quint32(BuildInfo::buildNumber()),
         view(BuildInfo::channel().toUtf8()), view(platform().toUtf8()),
+#if defined(Q_OS_WIN) && defined(Q_PROCESSOR_X86_32)
+        view(QByteArrayLiteral("x86")), view(packageType().toUtf8()));
+#else
         view(QSysInfo::currentCpuArchitecture().toUtf8()), view(packageType().toUtf8()));
+#endif
     if (!inspection.valid) {
         setState("error", fromRust(inspection.error));
         return;

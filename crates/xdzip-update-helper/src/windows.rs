@@ -21,6 +21,9 @@ use windows_sys::Win32::System::Threading::{
 
 pub(super) const PLATFORM: &str = "windows";
 pub(super) const PACKAGE: &str = "exe";
+#[cfg(target_arch = "x86")]
+const INSTALL_ID: &str = "793ADCE3-4C58-4A12-BD48-C81015F1F7E2";
+#[cfg(not(target_arch = "x86"))]
 const INSTALL_ID: &str = "56DF0D26-2B26-40C4-9E85-FF0F8C8937CA";
 
 fn wide(value: impl AsRef<OsStr>) -> Vec<u16> {
@@ -124,7 +127,11 @@ fn stable_file(path: &Path) -> Result<File> {
 }
 
 fn registry(name: &str) -> Result<String> {
-    let key = wide("Software\\xdzip\\Install");
+    let key = wide(if cfg!(target_arch = "x86") {
+        "Software\\xdzip\\InstallX86"
+    } else {
+        "Software\\xdzip\\Install"
+    });
     let name = wide(name);
     let mut buffer = [0u16; 32768];
     let mut length = std::mem::size_of_val(&buffer) as u32;

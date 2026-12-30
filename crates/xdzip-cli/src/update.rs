@@ -233,16 +233,17 @@ fn platform() -> &'static str {
     }
 }
 fn architecture() -> &'static str {
-    if cfg!(target_arch = "aarch64") {
-        "arm64"
-    } else {
-        "x86_64"
+    match std::env::consts::ARCH {
+        "aarch64" => "arm64",
+        arch => arch,
     }
 }
 fn manifest_name(desktop: bool, platform: &str, architecture: &str) -> &'static str {
     match (desktop, platform, architecture) {
         (true, "macos", "x86_64") => "release-intel.json",
         (false, "macos", "x86_64") => "cli-release-intel.json",
+        (true, "windows", "x86") => "release-windows-x86.json",
+        (false, "windows", "x86") => "cli-release-windows-x86.json",
         (true, _, _) => "release.json",
         (false, _, _) => "cli-release.json",
     }

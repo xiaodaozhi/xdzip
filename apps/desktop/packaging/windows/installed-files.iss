@@ -118,9 +118,14 @@ function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   Previous: TArrayOfString;
   I, Count: Integer;
-  Name, Manifest: String;
+  Name, Manifest, OtherLocation: String;
 begin
   Result := '';
+  if RegQueryStringValue(HKCU, 'Software\xdzip\@OTHER_INSTALL_KEY@', 'Location', OtherLocation) and
+     (CompareText(RemoveBackslashUnlessRoot(OtherLocation), RemoveBackslashUnlessRoot(ExpandConstant('{app}'))) = 0) then begin
+    Result := CustomMessage('InvalidInstalledFiles');
+    exit;
+  end;
   SetArrayLength(RetiredFiles, 0);
   ExtractTemporaryFile('xdzip-package-files.txt');
   { This immutable copy is inside the installer, not read from the destination. }

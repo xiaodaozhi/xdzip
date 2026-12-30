@@ -7,6 +7,7 @@ import shutil
 import subprocess
 from deployment_audit import ROOT, digest, run, windows_imports, within
 from installer_payload import historical_qa_identity, historical_qa_revision
+from windows_arch import pe_architecture, runtime_config_path
 
 STYLES = ('FluentWinUI3', 'Fusion', 'Imagine', 'Material', 'Universal', 'Windows')
 MODULES = tuple('qml/QtQuick/Controls/'+name for name in STYLES) + (
@@ -83,8 +84,8 @@ def require_no_sdk_graphics(root):
         raise ValueError('Stale SDK graphics notices must not be present in the deployment')
 
 
-def copy_runtime(runtime, root):
-    config = json.loads((ROOT/'scripts/windows-runtime.json').read_text())
+def copy_runtime(runtime, root, architecture='x86_64'):
+    config = json.loads(runtime_config_path(ROOT, architecture).read_text())
     materials = dict(config['files'])
     materials['Microsoft-VC-runtime-license.rtf'] = config['license_sha256']
     # Validate the entire input before copying anything; never harvest System32.
@@ -99,7 +100,10 @@ def copy_runtime(runtime, root):
     # Inno's text page needs a BOM to display the same Chinese/English notice
     # independently of the installer machine's ANSI code page.
     notice = ROOT/'apps/desktop/packaging/windows/Windows-runtime-NOTICE.txt'
-    (notices.parent/notice.name).write_bytes(b'\xef\xbb\xbf'+notice.read_bytes())
+    text = notice.read_bytes()
+    if architecture == 'x86':
+        text = text.replace(b'x64', b'x86')
+    (notices.parent/notice.name).write_bytes(b'\xef\xbb\xbf'+text)
 
 
 def main():
@@ -120,6 +124,9 @@ def main():
     if not within(root, ROOT/'build') or root == ROOT/'build' or not (root/'xdzip.exe').is_file():
         parser.error('Use an application staging directory under build/')
     binaries = [str(root/'xdzip.exe')]
+    architecture = pe_architecture(root/'xdzip.exe')
+    if architecture != pe_architecture(args.qt_prefix/'bin/Qt6Core.dll'):
+        raise ValueError('Product and SDK PE machines differ')
     if not args.qa_historical_revision:
         preview = root/'xdzip-image-preview.exe'
         if not preview.is_file() or preview.is_symlink():
@@ -137,7 +144,11 @@ def main():
             raise ValueError('Image preview requires the SDK offscreen platform plugin')
         shutil.copy2(offscreen, root/'platforms/qoffscreen.dll')
     require_no_sdk_graphics(root)
-    copy_runtime(args.runtime, root)
+    copy_runtime(args.runtime, root, architecture)
+    if architecture == 'x86':
+        for path in root.rglob('*'):
+            if path.suffix.lower() in {'.exe', '.dll'} and pe_architecture(path) != architecture:
+                raise ValueError('Unexpected PE machine in the x86 deployment: '+path.name)
     require_no_software_opengl(root)
     required = ('styles/qmodernwindowsstyle.dll', 'platforms/qwindows.dll',
                            'qml/QtQuick/Controls/Basic/qmldir', 'translations/qt_zh_CN.qm')
@@ -156,7 +167,7 @@ def main():
     (root/'share/deployment.json').write_text(json.dumps({
         'schema_version': 1, 'quick_style': 'Basic', 'removed': removed,
         'graphics_fallbacks': [], 'vc_runtime': 'app-local',
-        'vc_runtime_config_sha256': digest(ROOT/'scripts/windows-runtime.json'),
+        'vc_runtime_config_sha256': digest(runtime_config_path(ROOT, architecture)),
         **helper_record}, indent=2)+'\n')
     print(f'Windows runtime deployed, {len(removed)} redundant files removed; no SDK graphics compilers')
 
