@@ -116,6 +116,7 @@ mod ffi {
         allow_high_ratio: bool,
         large_extraction: bool,
         extended_preview: bool,
+        text_preview_fallback: bool,
         reconcile: bool,
         exact: bool,
     }
@@ -325,6 +326,7 @@ mod ffi {
         fn inspector_kind(name: &str) -> u8;
         fn task_source_stamp(path: &str) -> String;
         fn supports_preview_name(name: &str) -> bool;
+        fn editor_binary_header(bytes: &[u8]) -> bool;
         fn viewer_image_kind(name: &str) -> u8;
         fn viewer_exif(bytes: &[u8]) -> Vec<String>;
         fn valid_viewer_image(kind: u8, bytes: &[u8]) -> bool;
@@ -465,6 +467,11 @@ pub fn editor_json(text: &str) -> String {
 /// Borrow the display name for a format allowlist check, with no I/O or retained data.
 pub fn supports_preview_name(name: &str) -> bool {
     xdzip_runtime::preview::supports_name(name)
+}
+
+/// Check whether automatic text recognition should reject a known binary header.
+pub fn editor_binary_header(bytes: &[u8]) -> bool {
+    xdzip_runtime::editor::has_binary_header(bytes)
 }
 
 /// Identity and version are hints for rejecting stale task plans, never access grants.
@@ -859,6 +866,7 @@ impl CommandClient {
                 session: command.session,
                 entry: command.offset,
                 password: if command.all { opening_password } else { None },
+                text_fallback: command.text_preview_fallback,
                 mode: if command.extended_preview {
                     xdzip_runtime::preview::Mode::Extended
                 } else {
@@ -1836,6 +1844,7 @@ mod tests {
                 conflict: 0,
                 allow_high_ratio: false,
                 extended_preview: false,
+                text_preview_fallback: false,
                 reconcile: false,
                 exact: false,
                 large_extraction: false,
@@ -1962,6 +1971,7 @@ mod tests {
             conflict: 0,
             allow_high_ratio: false,
             extended_preview: false,
+            text_preview_fallback: false,
             reconcile: false,
             exact: false,
             large_extraction: false,

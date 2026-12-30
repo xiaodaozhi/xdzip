@@ -1,6 +1,13 @@
 //! Strict text conversions and whitespace-only JSON edits for verified entry copies.
 use encoding_rs::{BIG5, Encoding, GB18030, SHIFT_JIS, WINDOWS_1252};
 
+/// Recognize binary file headers that must bypass automatic text detection.
+pub fn has_binary_header(bytes: &[u8]) -> bool {
+    [b"%PDF-".as_slice(), b"PK\x03\x04", b"\x7fELF", b"!<arch>\n"]
+        .into_iter()
+        .any(|header| bytes.starts_with(header))
+}
+
 fn codec(label: &str) -> Option<&'static Encoding> {
     [GB18030, BIG5, SHIFT_JIS, WINDOWS_1252]
         .into_iter()

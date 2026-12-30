@@ -16,7 +16,7 @@ Les polices TTF et OTF sont limitées à 16 Mio. Un processus isolé dessine les
 
 WAV, FLAC, MP3, MP4, M4A, M4V et MOV sont lus sur demande jusqu’à 64 Mio et vérifiés avant analyse par Rust. La famille MP4 est limitée à 8192 blocs et 32 pistes. La cadence est une moyenne si disponible. Aucun décodage du contenu ni chargement externe.
 
-Seuls les fichiers réguliers lisibles, de taille connue et sans nom dangereux sont pris en charge. La liste autorisée d’extensions texte est txt, md, log, json, csv, tsv, toml, yaml, yml, ini, xml, rs, c, cpp, h et py. Seuls UTF-8 strict et UTF-16 avec BOM sont acceptés. L’entrée et l’UTF-8 converti sont chacun limités à 256 KiB ; les octets de contrôle binaires tels que NUL sont interdits. Le contenu est affiché en PlainText ; balises, URL, programmes et macros ne sont pas exécutés.
+Seuls les fichiers réguliers lisibles, de taille connue et sans nom dangereux sont pris en charge. L’aperçu et l’éditeur intégré appliquent les mêmes règles aux noms de fichier. Ils reconnaissent les formats texte comme GPX et vérifient le contenu des fichiers sans extension ou dont l’extension est inconnue. L’aperçu accepte l’UTF-8 strict ou l’UTF-16 avec BOM. L’entrée et l’UTF-8 converti sont chacun limités à 256 KiB. Les en-têtes binaires et les octets de contrôle tels que NUL sont rejetés. Les balises, URL, programmes et macros s’affichent en texte brut.
 
 | Type d’image | Portée et comportement réel sur les trois plateformes |
 | --- | --- |

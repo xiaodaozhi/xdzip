@@ -871,6 +871,10 @@ void BrowserController::selectRow(int row) {
     m_preflightReport.clear();
     emit changed();
 }
+enum class BuiltInEntryKind { Unsupported, Text, Image, Pdf };
+static BuiltInEntryKind builtInEntryKind(const BrowserRow &item);
+static bool nestedArchiveCandidate(const BrowserRow &item);
+
 void BrowserController::showRowDetail(int row) {
     m_deferredDetailRow = -1;
     const int count = m_model.selectedCount();
@@ -893,7 +897,8 @@ void BrowserController::showRowDetail(int row) {
                           ? xdzip::reader::inspector_kind(
                                 rust::Str(name.constData(), static_cast<size_t>(name.size())))
                           : 0;
-    const bool previewSupported = kind != 0;
+    const bool textPreviewFallback = kind == 0 && !nestedArchiveCandidate(*item) &&
+                                     builtInEntryKind(*item) == BuiltInEntryKind::Text;
     m_detail = {{"name", item->cells[0]},
                 {"size", item->cells[1]},
                 {"packed", item->cells[2]},
@@ -907,7 +912,8 @@ void BrowserController::showRowDetail(int row) {
                 {"status", item->status},
                 {"attention", item->attention},
                 {"directory", item->directory},
-                {"previewSupported", previewSupported},
+                {"previewSupported", kind != 0 || textPreviewFallback},
+                {"textPreviewFallback", textPreviewFallback},
                 {"media", kind == ImagePreview::MediaKind},
                 {"id", item->id}};
 }
@@ -1056,8 +1062,6 @@ QString BrowserController::selectionText(bool includeArchivePath) const {
         return {};
     return names.join('\n');
 }
-enum class BuiltInEntryKind { Unsupported, Text, Image, Pdf };
-
 static BuiltInEntryKind builtInEntryKind(const BrowserRow &item) {
     if (!item.physical || item.directory || item.navigable)
         return BuiltInEntryKind::Unsupported;
@@ -3076,6 +3080,7 @@ void BrowserController::startContentPreview(quint64 entry, const QString &passwo
     xdzip::reader::Command command{};
     command.kind = xdzip::reader::CommandKind::Preview;
     command.extended_preview = extended;
+    command.text_preview_fallback = m_detail.value("textPreviewFallback").toBool();
     command.session = m_session.toULongLong();
     command.offset = entry;
     command.all = supplied;

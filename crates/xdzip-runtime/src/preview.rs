@@ -249,6 +249,9 @@ pub fn valid_viewer_image(kind: u8, bytes: &[u8]) -> bool {
         && image_dimensions(kind, bytes).is_ok()
 }
 fn text(bytes: &[u8]) -> Result<Vec<u8>, &'static str> {
+    if crate::editor::has_binary_header(bytes) {
+        return Err("preview_unsupported");
+    }
     text_with_limit(bytes, TEXT_BYTES)
 }
 
@@ -418,9 +421,22 @@ impl Archive {
         control: &Cancellation,
         mode: Mode,
     ) -> Result<Content, &'static str> {
+        self.preview_with_text_fallback(id, password, control, mode, false)
+    }
+
+    pub(crate) fn preview_with_text_fallback(
+        &self,
+        id: u64,
+        password: Option<&Password>,
+        control: &Cancellation,
+        mode: Mode,
+        text_fallback: bool,
+    ) -> Result<Content, &'static str> {
         control.check().map_err(|_| "cancelled")?;
         let entry = self.entry(id).map_err(|_| "source_changed")?;
-        let (kind, limit) = profile(&entry.display_name).ok_or("preview_unsupported")?;
+        let (kind, limit) = profile(&entry.display_name)
+            .or_else(|| text_fallback.then_some((1, TEXT_BYTES)))
+            .ok_or("preview_unsupported")?;
         let raw = self.read_verified(&entry, password, control, mode, limit, None)?;
         let bytes = if kind == 14 {
             media::inspect(&raw, control)?
@@ -663,6 +679,7 @@ mod tests {
         assert_eq!(text(&[0xff, 0xfe, 0x2d, 0x4e]).unwrap(), "中".as_bytes());
         assert!(text(&[0xff]).is_err());
         assert!(text(b"binary\0").is_err());
+        assert_eq!(text(b"%PDF-1.7\n"), Err("preview_unsupported"));
         assert!(profile("archive.html").is_none());
         assert_eq!(profile("image.svg"), Some((11, IMAGE_BYTES)));
         let mut sink = Sink {
@@ -824,37 +841,59 @@ mod tests {
         std::fs::create_dir(&root).unwrap();
         let path = root.join("owned.zip");
         let mut bytes = crate::extraction::password_tests::archive_bytes(
-            &[(
-                "note.txt",
-                b"<h1>plain text</h1>",
-                Some("owned-preview-password"),
-                false,
-            )],
+            &[
+                ("README", b"Plain text", None, false),
+                ("notes.custom", b"Plain text", None, false),
+                ("invalid.custom", b"binary\0", None, false),
+                (
+                    "route.gpx",
+                    b"<?xml version=\"1.0\"?><gpx/>",
+                    Some("owned-preview-password"),
+                    false,
+                ),
+            ],
             0,
         );
         std::fs::write(&path, &bytes).unwrap();
         let control = Cancellation::default();
         let archive = Archive::open(&path, &control).unwrap();
         assert_eq!(
-            archive.preview(1, None, &control).unwrap_err(),
-            "password_required"
+            archive.preview(4, None, &control).unwrap_err(),
+            "preview_unsupported"
         );
+        for id in [1, 2] {
+            let content = archive
+                .preview_with_text_fallback(id, None, &control, Mode::Automatic, true)
+                .unwrap();
+            assert_eq!(content.kind, 1);
+            assert_eq!(content.bytes, b"Plain text");
+        }
+        assert_eq!(
+            archive
+                .preview_with_text_fallback(3, None, &control, Mode::Automatic, true)
+                .unwrap_err(),
+            "preview_encoding"
+        );
+        let preview = |archive: &Archive, password| {
+            archive.preview_with_text_fallback(4, password, &control, Mode::Automatic, true)
+        };
+        assert_eq!(preview(&archive, None).unwrap_err(), "password_required");
         let wrong = Password::new("different".into()).unwrap();
         assert_eq!(
-            archive.preview(1, Some(&wrong), &control).unwrap_err(),
+            preview(&archive, Some(&wrong)).unwrap_err(),
             "wrong_password"
         );
         let correct = Password::new("owned-preview-password".into()).unwrap();
         assert_eq!(
-            archive.preview(1, Some(&correct), &control).unwrap().bytes,
-            b"<h1>plain text</h1>"
+            preview(&archive, Some(&correct)).unwrap().bytes,
+            b"<?xml version=\"1.0\"?><gpx/>"
         );
         drop(archive);
         let central = bytes.windows(4).position(|b| b == b"PK\x01\x02").unwrap();
         bytes[central - 1] ^= 1;
         std::fs::write(&path, bytes).unwrap();
         let archive = Archive::open(&path, &control).unwrap();
-        assert!(archive.preview(1, Some(&correct), &control).is_err());
+        assert!(preview(&archive, Some(&correct)).is_err());
         drop(archive);
         std::fs::remove_file(path).unwrap();
         std::fs::remove_dir(root).unwrap();

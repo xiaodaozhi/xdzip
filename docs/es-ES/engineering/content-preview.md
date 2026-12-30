@@ -16,7 +16,7 @@ TTF y OTF admiten hasta 16 MiB. Un proceso aislado dibuja glifos individuales de
 
 WAV, FLAC, MP3, MP4, M4A, M4V y MOV se leen bajo demanda hasta 64 MiB. Rust analiza los metadatos tras la verificación. La familia MP4 admite 8192 bloques y 32 pistas. La tasa de fotogramas es un promedio si está disponible. No se decodifican pistas ni se cargan recursos externos.
 
-Solo se admiten archivos regulares legibles, de tamaño conocido y sin nombres peligrosos. La lista de extensiones de texto permitidas es txt, md, log, json, csv, tsv, toml, yaml, yml, ini, xml, rs, c, cpp, h y py. Solo se acepta UTF-8 estricto o UTF-16 con BOM. La entrada y el UTF-8 convertido se limitan cada uno a 256 KiB; se prohíben bytes de control binarios como NUL. El contenido se muestra en un control PlainText; etiquetas, URL, texto de programas y macros no se ejecutan.
+Solo se admiten archivos regulares legibles, de tamaño conocido y sin nombres peligrosos. La vista previa y el editor integrado usan las mismas reglas para los nombres de archivo. Reconocen formatos de texto como GPX y comprueban el contenido de archivos sin extensión o con una extensión desconocida. La vista previa acepta UTF-8 estricto o UTF-16 con BOM. La entrada y el UTF-8 convertido tienen un límite de 256 KiB cada uno. Se rechazan las cabeceras binarias y los bytes de control como NUL. Las etiquetas, URL, código y macros se muestran como texto sin formato.
 
 | Tipo de imagen | Alcance y semántica real en las tres plataformas |
 | --- | --- |

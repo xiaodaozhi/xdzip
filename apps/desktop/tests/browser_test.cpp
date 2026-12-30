@@ -3828,6 +3828,37 @@ class BrowserTest : public BrowserRequestTests {
         QTRY_VERIFY(!controller->busy() && controller->total() == 2);
         QVERIFY(controller->contentPreview().isEmpty());
     }
+    void inlineTextPreviewUsesEditorClassification() {
+        QTemporaryDir fixture;
+        QVERIFY(fixture.isValid());
+        QQmlApplicationEngine engine;
+        engine.load(QUrl("qrc:/xdzip/ui/Browser.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(window);
+        auto *controller = window->findChild<BrowserController *>();
+        QVERIFY(controller);
+        controller->m_temporaryCacheOverride = fixture.filePath("private-cache");
+        controller->openPath(QStringLiteral(XDZIP_FIXTURES "/visual-main.zip"));
+        QTRY_VERIFY(controller->ready() && !controller->busy());
+        const auto rows = controller->m_model.cachedRows();
+        const auto route = std::find_if(rows.cbegin(), rows.cend(), [&](int row) {
+            return controller->m_model.rowAt(row)->cells[0].endsWith(".gpx", Qt::CaseInsensitive);
+        });
+        QVERIFY(route != rows.cend());
+        const auto gpx =
+            QStringLiteral("<?xml version=\"1.0\"?><gpx version=\"1.1\" creator=\"xdzip\"/>");
+        QVERIFY(controller->canOpenEntryBuiltIn(*route));
+        controller->selectOnlyRow(*route);
+        QVERIFY(controller->canPreview());
+        QTRY_COMPARE(controller->contentPreview().value("state").toString(), "text");
+        QCOMPARE(controller->contentPreview().value("text").toString(), gpx);
+        controller->activateRow(*route, BrowserController::UseBuiltIn);
+        QTRY_VERIFY(!controller->entryDocuments().isEmpty());
+        auto *document = controller->entryDocuments().first();
+        QTRY_VERIFY(document->contentReady());
+        QCOMPARE(document->text(), gpx);
+    }
     void verifiedRasterPreviewLoadsAsynchronouslyFromAnOpaqueToken_data() {
         QTest::addColumn<QString>("extension");
         for (const auto *extension : {"zip", "tar", "tar.gz", "7z"})

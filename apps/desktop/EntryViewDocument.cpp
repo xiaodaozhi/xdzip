@@ -156,10 +156,8 @@ Format detectFormat(const QByteArray &first) {
 }
 
 bool isBinaryHeader(const QByteArray &header) {
-    return header.startsWith("%PDF-") || header.startsWith("PK\x03\x04") ||
-           header.startsWith("\x7f"
-                             "ELF") ||
-           header.startsWith("!<arch>\n");
+    return xdzip::reader::editor_binary_header(rust::Slice<const std::uint8_t>(
+        reinterpret_cast<const std::uint8_t *>(header.constData()), size_t(header.size())));
 }
 
 struct Loaded {

@@ -159,6 +159,8 @@ pub enum Command {
         password: Option<crate::extraction::Password>,
         /// Use a separate, bounded budget after a user explicitly continues.
         mode: crate::preview::Mode,
+        /// The desktop editor considers the name a text candidate. Verify the content before display.
+        text_fallback: bool,
     },
     /// Enumerate physical metadata independently of GUI directory listings.
     Catalog {
@@ -2031,13 +2033,20 @@ fn execute(
                 entry,
                 password,
                 mode,
+                text_fallback,
             } => {
                 let current = archive
                     .as_ref()
                     .filter(|a| a.key().session.get() == session)
                     .ok_or("stale_session")?;
                 return current
-                    .preview_with_mode(entry, password.as_ref(), control, mode)
+                    .preview_with_text_fallback(
+                        entry,
+                        password.as_ref(),
+                        control,
+                        mode,
+                        text_fallback,
+                    )
                     .map(Payload::Preview);
             }
             Command::Catalog { session, offset } => {

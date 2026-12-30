@@ -16,7 +16,7 @@ TTF und OTF sind auf 16 MiB begrenzt. Ein isolierter Prozess zeichnet einzelne G
 
 WAV, FLAC, MP3, MP4, M4A, M4V und MOV werden auf Anforderung bis 64 MiB überprüft und in Rust ausgewertet. MP4 erlaubt bis zu 8192 Boxen und 32 Spuren. Die Bildrate ist ein Mittelwert, sofern verfügbar. Keine Dekodierung der Medien oder externen Ressourcen.
 
-Unterstützt werden nur lesbare reguläre Dateien bekannter Größe ohne gefährliche Namen. Die Liste erlaubter Texterweiterungen umfasst txt, md, log, json, csv, tsv, toml, yaml, yml, ini, xml, rs, c, cpp, h und py. Zulässig sind nur striktes UTF-8 oder UTF-16 mit BOM. Eingabe und konvertiertes UTF-8 sind jeweils auf 256 KiB begrenzt; binäre Steuerbytes wie NUL sind verboten. Der Inhalt erscheint in einem PlainText-Steuerelement; Tags, URLs, Programmtext und Makros werden nicht ausgeführt.
+Unterstützt werden nur lesbare reguläre Dateien bekannter Größe ohne gefährliche Namen. Dateivorschau und integrierter Texteditor verwenden dieselben Regeln für Dateinamen. Sie erkennen Textformate wie GPX und prüfen bei fehlender oder unbekannter Erweiterung den Dateiinhalt. Die Vorschau akzeptiert striktes UTF-8 oder UTF-16 mit BOM. Eingabe und konvertiertes UTF-8 sind jeweils auf 256 KiB begrenzt. Binäre Dateiköpfe und Steuerbytes wie NUL werden abgelehnt. Tags, URLs, Programmtext und Makros erscheinen als Klartext.
 
 | Bildtyp | Umfang und tatsächliche Semantik auf drei Plattformen |
 | --- | --- |
