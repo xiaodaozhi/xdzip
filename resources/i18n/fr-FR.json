@@ -631,6 +631,8 @@
     "ui.6a9e92783d20": "Ouvrez un fichier pris en charge pour consulter son contenu et l’extraire dans le dossier de votre choix.",
     "browser.emptyArchive": "Cette archive est vide",
     "browser.emptyFolder": "Ce dossier ne contient aucun élément visible",
+    "browser.emptyFolderTitle": "Ce dossier est vide",
+    "browser.emptyFolderUp": "Remonter au dossier parent",
     "browser.selectionRangeLimit": "Vous pouvez sélectionner jusqu’à %1 plages distinctes. %2 éléments restent sélectionnés.",
     "browser.emptySearchHint": "Essayez un autre terme de recherche.",
     "ui.caf06adff4f1": "Annuler la lecture",

@@ -2975,15 +2975,36 @@ Item {
                         objectName: "archiveLoadingOverlay"
                         anchors.fill: parent
                         color: Theme.surface
-                        visible: !root.archiveOperationVisible && (!reader.ready || reader.total === 0)
+                        visible: archiveEmptyState.visible && !archiveEmptyState.emptyFolder
                         opacity: root.archiveWallpaperActive && reader.ready ? 0.44 : 0.95
                     }
                     ColumnLayout {
+                        id: archiveEmptyState
                         objectName: "archiveEmptyState"
+                        readonly property bool emptyFolder: reader.ready && !reader.browsingBusy
+                            && !reader.searchActive && !reader.navigationLimited && !reader.message.length
+                            && reader.location.length > 0 && reader.total === 0 && reader.archiveTotal > 0
                         anchors.centerIn: parent
                         width: Math.min(parent.width - 60, 460)
                         visible: !root.archiveOperationVisible && (!reader.ready || reader.total === 0)
-                        spacing: Theme.mainUnits(16)
+                        spacing: emptyFolder ? Theme.mainEmptyFolderGap : Theme.mainUnits(16)
+                        Rectangle {
+                            objectName: "archiveEmptyFolderBadge"
+                            Layout.alignment: Qt.AlignHCenter
+                            implicitWidth: Theme.mainEmptyFolderBadgeSize
+                            implicitHeight: implicitWidth
+                            visible: archiveEmptyState.emptyFolder
+                            radius: Theme.mainEmptyFolderBadgeRadius
+                            color: Theme.selection
+                            antialiasing: true
+                            Accessible.ignored: true
+                            UiIcon {
+                                anchors.centerIn: parent
+                                width: Theme.mainEmptyFolderIconSize
+                                height: width
+                                source: "qrc:/xdzip/assets/" + (Theme.dark ? "dark/" : "light/") + "open.png"
+                            }
+                        }
                         Text {
                             objectName: "archiveEmptyTitle"
                             Layout.fillWidth: true
@@ -2991,9 +3012,11 @@ Item {
                                 : !reader.ready ? qsTrId("ui.ced325d6e7d0")
                                 : reader.searchActive ? qsTrId("ui.4031b1da2311")
                                 : reader.archiveTotal === 0 ? qsTrId("browser.emptyArchive")
+                                : archiveEmptyState.emptyFolder ? qsTrId("browser.emptyFolderTitle")
                                 : qsTrId("browser.emptyFolder")
                             color: Theme.text
                             font.pixelSize: Theme.mainPanelTitleSize
+                            font.weight: archiveEmptyState.emptyFolder ? Font.DemiBold : Font.Normal
                             wrapMode: Text.Wrap
                             horizontalAlignment: Text.AlignHCenter
                         }
@@ -3010,9 +3033,19 @@ Item {
                             wrapMode: Text.Wrap
                             horizontalAlignment: Text.AlignHCenter
                         }
+                        ArchiveAction {
+                            objectName: "archiveEmptyFolderUp"
+                            Layout.alignment: Qt.AlignHCenter
+                            visible: archiveEmptyState.emptyFolder && !reader.busy
+                            text: qsTrId("browser.emptyFolderUp")
+                            asset: "arrow-up"
+                            tooltipEnabled: false
+                            onClicked: reader.navigateUp()
+                        }
                         AppButton {
                             Layout.alignment: Qt.AlignHCenter
-                            visible: reader.ready && !reader.busy && (reader.searchActive || reader.location.length > 0)
+                            visible: !archiveEmptyState.emptyFolder && reader.ready && !reader.busy
+                                && (reader.searchActive || reader.location.length > 0)
                             text: reader.searchActive ? qsTrId("discover.clear") : qsTrId("editor.back")
                             onClicked: {
                                 if (reader.searchActive) { root.toolbar?.clearSearch(); reader.search(""); }

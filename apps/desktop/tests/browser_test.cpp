@@ -23642,13 +23642,11 @@ QtObject {
         QTest::addColumn<QString>("archiveTitle");
         QTest::addColumn<QString>("searchTitle");
         QTest::addColumn<QString>("searchHint");
-        QTest::newRow("zh-CN") << QStringLiteral("zh-CN")
-                               << QString::fromUtf8("此文件夹中没有可显示的内容")
+        QTest::newRow("zh-CN") << QStringLiteral("zh-CN") << QString::fromUtf8("此文件夹为空")
                                << QString::fromUtf8("压缩包为空")
                                << QString::fromUtf8("没有匹配的条目")
                                << QString::fromUtf8("请尝试其他搜索词。");
-        QTest::newRow("en-US") << QStringLiteral("en-US")
-                               << QStringLiteral("This folder has no visible contents")
+        QTest::newRow("en-US") << QStringLiteral("en-US") << QStringLiteral("This folder is empty")
                                << QStringLiteral("This archive is empty")
                                << QStringLiteral("No matching entries")
                                << QStringLiteral("Try a different search term.");
@@ -23674,12 +23672,14 @@ QtObject {
         auto *overlay = findVisual(window->contentItem(), "archiveLoadingOverlay");
         auto *title = findVisual(window->contentItem(), "archiveEmptyTitle");
         auto *detail = findVisual(window->contentItem(), "archiveEmptyDetail");
+        auto *folderBadge = findVisual(window->contentItem(), "archiveEmptyFolderBadge");
+        auto *folderUp = findVisual(window->contentItem(), "archiveEmptyFolderUp");
         auto *search = findVisual(window->contentItem(), "archiveSearch");
         auto *clear = findVisual(window->contentItem(), "archiveSearchClear");
         auto *grid = findVisual(window->contentItem(), "browserGridButton");
         auto *page = window->property("activePage").value<QObject *>();
-        QVERIFY(controller && state && overlay && title && detail && search && clear && grid &&
-                page);
+        QVERIFY(controller && state && overlay && title && detail && folderBadge && folderUp &&
+                search && clear && grid && page);
         QVERIFY(QTest::qWaitForWindowExposed(window));
         window->resize(832, 544);
         auto *preferences =
@@ -23707,6 +23707,13 @@ QtObject {
                     QVERIFY(topLeft.x() >= -1 && topLeft.y() >= -1);
                     QVERIFY(bottomRight.x() <= overlay->width() + 1 &&
                             bottomRight.y() <= overlay->height() + 1);
+                    if (scene == "folder") {
+                        QVERIFY(folderBadge->isVisible() && folderUp->isVisible());
+                        QCOMPARE(folderBadge->size(), QSizeF(56, 56));
+                        QVERIFY(folderBadge->y() + folderBadge->height() <= title->y());
+                        QVERIFY(title->y() + title->height() <= folderUp->y());
+                        QVERIFY(folderUp->width() <= state->width());
+                    }
                     if (!captures.isEmpty())
                         QVERIFY(visual_audit::save(window, captures,
                                                    language + "-" + scene +
@@ -23729,6 +23736,7 @@ QtObject {
         QCOMPARE(title->property("text").toString(), folderTitle);
         QVERIFY(!detail->isVisible());
         QVERIFY(!controller->searchActive());
+        QVERIFY(!overlay->isVisible());
         checkLayout("folder");
         QVERIFY(QMetaObject::invokeMethod(grid, "clicked"));
         QTRY_COMPARE(page->property("viewMode").toString(), QStringLiteral("grid"));
@@ -23743,13 +23751,17 @@ QtObject {
         QCOMPARE(title->property("text").toString(), searchTitle);
         QCOMPARE(detail->property("text").toString(), searchHint);
         QVERIFY(detail->isVisible());
+        QVERIFY(!folderBadge->isVisible() && !folderUp->isVisible() && overlay->isVisible());
         checkLayout("search");
         QVERIFY(QMetaObject::invokeMethod(clear, "clicked"));
         QTRY_VERIFY_WITH_TIMEOUT(!controller->busy() && !controller->searchActive(), 5000);
         QCOMPARE(title->property("text").toString(), folderTitle);
         QVERIFY(!detail->isVisible());
-        controller->showRoot();
+        folderUp->forceActiveFocus();
+        QTRY_VERIFY(folderUp->hasActiveFocus());
+        QTest::keyClick(window, Qt::Key_Space);
         QTRY_VERIFY_WITH_TIMEOUT(!controller->busy() && controller->total() > 0, 5000);
+        QVERIFY(controller->location().isEmpty());
         QVERIFY(!state->isVisible());
 
         controller->openPath(QStringLiteral(XDZIP_FIXTURES "/empty.zip"));
@@ -23773,7 +23785,9 @@ QtObject {
         title = findVisual(window->contentItem(), "archiveEmptyTitle");
         QVERIFY(title);
         QCOMPARE(controller->total(), 0);
-        QCOMPARE(title->property("text").toString(), folderTitle);
+        QCOMPARE(title->property("text").toString(), qtTrId("browser.emptyFolder"));
+        folderBadge = findVisual(window->contentItem(), "archiveEmptyFolderBadge");
+        QVERIFY(folderBadge && !folderBadge->isVisible());
         controller->search("file");
         QTRY_VERIFY_WITH_TIMEOUT(!controller->busy() && controller->total() > 0, 5000);
         QVERIFY(!state->isVisible());

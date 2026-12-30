@@ -796,6 +796,10 @@ QtObject {
     readonly property real mainGridCellHeight: 124
     readonly property real mainGridGap: 12
     readonly property real mainGridIconSize: 40
+    readonly property real mainEmptyFolderBadgeSize: 56
+    readonly property real mainEmptyFolderBadgeRadius: 16
+    readonly property real mainEmptyFolderIconSize: 28
+    readonly property real mainEmptyFolderGap: 10
     readonly property real mainFormatBadgeMinimumWidth: 32
     readonly property real mainFormatBadgeInset: 6
     readonly property real mainEntryBandTopInset: 1

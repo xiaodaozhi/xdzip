@@ -631,6 +631,8 @@
     "ui.6a9e92783d20": "Abre un archivo compatible para explorar su contenido y extraerlo en la carpeta que elijas.",
     "browser.emptyArchive": "Este archivo comprimido está vacío",
     "browser.emptyFolder": "Esta carpeta no tiene contenido visible",
+    "browser.emptyFolderTitle": "Esta carpeta está vacía",
+    "browser.emptyFolderUp": "Ir a la carpeta superior",
     "browser.selectionRangeLimit": "Puedes seleccionar hasta %1 intervalos separados. Siguen seleccionados %2 elementos.",
     "browser.emptySearchHint": "Prueba con otro término de búsqueda.",
     "ui.caf06adff4f1": "Cancelar lectura",
