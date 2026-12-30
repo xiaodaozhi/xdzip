@@ -43,7 +43,9 @@ const QString api =
 const QString base =
     QStringLiteral("https://github.com/xiaodaozhi/xdzip/releases/download/v9.0.0/");
 QString manifestName() {
-#if defined(Q_OS_MACOS) && defined(Q_PROCESSOR_X86_64)
+#if defined(Q_OS_WIN) && defined(Q_PROCESSOR_X86_32)
+    return QStringLiteral("release-windows-x86.json");
+#elif defined(Q_OS_MACOS) && defined(Q_PROCESSOR_X86_64)
     return QStringLiteral("release-intel.json");
 #else
     return QStringLiteral("release.json");
@@ -51,7 +53,12 @@ QString manifestName() {
 }
 QByteArray fixture(const QString &name) {
     QString fileName = name;
-#if defined(Q_OS_MACOS) && defined(Q_PROCESSOR_X86_64)
+#if defined(Q_OS_WIN) && defined(Q_PROCESSOR_X86_32)
+    if (name == "network-manifest.json")
+        fileName = "network-manifest-windows-x86.json";
+    if (name == "network-manifest.json.sig")
+        fileName = "network-manifest-windows-x86.json.sig";
+#elif defined(Q_OS_MACOS) && defined(Q_PROCESSOR_X86_64)
     if (name == "network-manifest.json")
         fileName = "network-manifest-intel.json";
     if (name == "network-manifest.json.sig")
