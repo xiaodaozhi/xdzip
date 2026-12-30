@@ -1,4 +1,5 @@
 #include "BrowserController.h"
+#include "ArchiveCredentials.h"
 #include "ArchiveFormats.h"
 #include "ImagePreviewProtocol.h"
 #include "NativeDialogPolicy.h"
@@ -413,6 +414,11 @@ QList<QPointer<BrowserController>> taskLine;
 BrowserController::BrowserController(QObject *parent)
     : QObject(parent), m_model(this), m_taskModel(this), m_directories(this),
       m_connection(std::make_unique<RuntimeConnection>(this)) {
+    connect(&ArchiveCredentials::instance(), &ArchiveCredentials::changed, this, [this] {
+        if (ArchiveCredentials::privateMode())
+            m_secrets.clear();
+        emit tasksChanged();
+    });
     connect(&m_model, &ArchiveTableModel::pageNeeded, this, [this](int offset) {
         if (m_desiredPage < 0)
             m_desiredPage = offset;
@@ -514,6 +520,8 @@ static QString archiveEditOperation(xdzip::reader::CommandKind kind) {
         return QStringLiteral("copy-entries");
     case CommandKind::Move:
         return QStringLiteral("move");
+    case CommandKind::ChangePassword:
+        return QStringLiteral("protection");
     case CommandKind::RenameEntry:
         return QStringLiteral("rename");
     case CommandKind::DeleteEntries:
@@ -532,8 +540,8 @@ static bool isEntryEdit(const QString &kind) {
 }
 
 static bool isArchiveEditTask(const QString &kind) {
-    return kind == "update" || kind == "copy-entries" || kind == "move" || kind == "comment" ||
-           kind == "replace-text" || isEntryEdit(kind);
+    return kind == "protection" || kind == "update" || kind == "copy-entries" || kind == "move" ||
+           kind == "comment" || kind == "replace-text" || isEntryEdit(kind);
 }
 
 QString BrowserController::explain(const QString &code) {
@@ -1908,21 +1916,117 @@ int BrowserController::activeTaskCount() const {
                        (preparing ? 1 : 0);
     return count == 0 && m_export && m_export->inOperation.load() ? 1 : count;
 }
+bool BrowserController::validCreationSecret(const QString &value) const {
+    return !value.isEmpty() && value.size() <= 128 && value.isValidUtf16() &&
+           value.toUtf8().size() <= 128 && std::none_of(value.cbegin(), value.cend(), [](QChar c) {
+               return c.category() == QChar::Other_Control;
+           });
+}
+bool BrowserController::changePassword(const QString &session, const QString &password,
+                                       bool headers, bool remove, bool confirmed) {
+    if (!protectionMode() || session != m_session ||
+        (remove && (m_protectionMode != 2 || !password.isEmpty() || headers)) ||
+        (!remove && !validCreationSecret(password)) || (headers && m_format != "7z") ||
+        ((remove || (m_format == "7z" && !headers)) && !confirmed))
+        return false;
+    xdzip::reader::Command command{};
+    command.kind = xdzip::reader::CommandKind::ChangePassword;
+    command.session = session.toULongLong();
+    command.encrypt = !remove;
+    command.encrypt_headers = headers;
+    command.all = confirmed;
+    auto bytes = password.toUtf8();
+    command.password = rust::String(bytes.constData(), static_cast<size_t>(bytes.size()));
+    bytes.fill(char(0));
+    submitArchiveEdit(std::move(command));
+    return taskStarting();
+}
+QString BrowserController::credentialKey(const QString &task) const {
+    if (m_sourceCredential.isEmpty() || m_nestedFile || !m_parents.isEmpty() ||
+        !m_volumeName.isEmpty() || !ArchiveCredentials::available())
+        return {};
+    if (task != "open" && task != "preview") {
+        const auto state = m_tasks.value(task.toULongLong());
+        const auto kind = state.value("kind").toString();
+        if (state.value("session") != m_session ||
+            (kind != "extract" && kind != "check" && kind != "update" && kind != "rename" &&
+             kind != "delete"))
+            return {};
+    }
+    return m_sourceCredential;
+}
+bool BrowserController::answerPassword(const QString &id, const QString &prompt,
+                                       const QString &value, bool remember, bool saved) {
+    if (!remember && !saved)
+        return submitPassword(id, prompt, value);
+    const auto current = passwordPrompt();
+    if (current.value("taskId") != id || current.value("promptId") != prompt ||
+        (remember && !current.value("canRemember").toBool()) ||
+        (saved && !current.value("saved").toBool()))
+        return false;
+    auto key = credentialKey(id);
+    if (key.isEmpty() ||
+        key != ArchiveCredentials::key(m_sourcePath, TaskBook::stamp(m_sourcePath)))
+        return false;
+    auto bytes = saved ? ArchiveCredentials::load(key) : value.toUtf8();
+    const auto clear = qScopeGuard([&] { bytes.fill(char(0)); });
+    if (bytes.isEmpty() || bytes.size() > 1024)
+        return false;
+    auto secret = QString::fromUtf8(bytes);
+    const auto wipe = qScopeGuard([&] { secret.fill(QChar::Null); });
+    if (secret.toUtf8() != bytes || !submitPassword(id, prompt, secret))
+        return false;
+    if (remember && !saved && (id != "open" || m_pending) &&
+        (id != "preview" || m_previewRequest)) {
+        const auto request = id == "open" ? QStringLiteral("open:") + QString::number(m_pending)
+                             : id == "preview"
+                                 ? QStringLiteral("preview:") + QString::number(m_previewRequest)
+                                 : id;
+        auto &pending = m_secrets[request];
+        pending.prompt = prompt;
+        pending.key = key;
+        pending.value = std::move(bytes);
+    }
+    return true;
+}
+void BrowserController::finishCredential(const QString &request, bool success) {
+    auto it = m_secrets.find(request);
+    if (it == m_secrets.end())
+        return;
+    auto node = m_secrets.extract(it);
+    const auto &item = node.mapped();
+    if (success && !ArchiveCredentials::privateMode() && item.key == m_sourceCredential &&
+        item.key == ArchiveCredentials::key(m_sourcePath, TaskBook::stamp(m_sourcePath)) &&
+        !ArchiveCredentials::save(item.key, m_sourcePath, item.value)) {
+        m_toolbarError = qtTrId("vault.unavailable");
+        emit changed();
+    }
+}
 QVariantMap BrowserController::passwordPrompt() const {
     if (!runtimeAvailable())
         return {};
-    if (!m_openPasswordPrompt.isEmpty())
-        return m_openPasswordPrompt;
+    if (!m_openPasswordPrompt.isEmpty()) {
+        auto result = m_openPasswordPrompt;
+        const auto key = credentialKey(result.value("taskId").toString());
+        result.insert("canRemember", !key.isEmpty());
+        result.insert("saved", ArchiveCredentials::contains(key));
+        return result;
+    }
     for (auto it = m_tasks.cbegin(); it != m_tasks.cend(); ++it) {
         const auto &task = it.value();
         if (!m_cancellingTasks.contains(it.key()) && task.value("status") == "waiting_password" &&
             !task.value("passwordPromptId").toString().isEmpty())
-            return {{"taskId", QString::number(it.key())},
-                    {"promptId", task.value("passwordPromptId")},
-                    {"name", task.value("passwordPromptName")},
-                    {"kind", task.value("kind")},
-                    {"editing", isArchiveEditTask(task.value("kind").toString())},
-                    {"retry", task.value("passwordRetry")}};
+            return {
+                {"taskId", QString::number(it.key())},
+                {"canRemember", !isArchiveEditTask(task.value("kind").toString()) &&
+                                    !credentialKey(QString::number(it.key())).isEmpty()},
+                {"saved", ArchiveCredentials::contains(credentialKey(QString::number(it.key())))},
+                {"promptId", task.value("passwordPromptId")},
+                {"name", task.value("passwordPromptName")},
+                {"kind", task.value("kind")},
+                {"protection", task.value("protection")},
+                {"editing", isArchiveEditTask(task.value("kind").toString())},
+                {"retry", task.value("passwordRetry")}};
     }
     return {};
 }
@@ -3126,6 +3230,8 @@ void BrowserController::receiveContentPreview(const xdzip::reader::Event &event)
     if (event.kind != EventKind::Finished)
         return;
 
+    finishCredential(QStringLiteral("preview:") + QString::number(m_previewRequest),
+                     event.error.empty() && m_previewKind != 0);
     m_previewRequest = 0;
     auto code = QString::fromUtf8(event.error.data(), static_cast<qsizetype>(event.error.size()));
     const auto kind = std::exchange(m_previewKind, 0);
@@ -3241,6 +3347,8 @@ void BrowserController::start(const QString &path, const QString &password, bool
                    : !m_filenameEncoding.isEmpty()
                        ? xdzip::reader::CommandKind::OpenWithFilenameEncoding
                        : xdzip::reader::CommandKind::Open;
+    if (!path.isEmpty() && !withPassword)
+        m_sourceCredential = ArchiveCredentials::key(path, TaskBook::stamp(path));
     if (withPassword) {
         auto secret = password.toUtf8();
         command.password =
@@ -3333,6 +3441,7 @@ BrowserController::RequestKind BrowserController::requestKind(xdzip::reader::Com
     case CommandKind::Update:
     case CommandKind::CopyEntries:
     case CommandKind::Move:
+    case CommandKind::ChangePassword:
     case CommandKind::RenameEntry:
     case CommandKind::DeleteEntries:
     case CommandKind::SaveArchiveComment:
@@ -3749,6 +3858,8 @@ QVariantMap BrowserController::projectTaskSnapshot(const xdzip::reader::TaskSnap
         {"externalReader", t.external_reader},
         {"outputParts", QString::number(t.output_parts)},
         {"creating", t.creating},
+        {"protection", previous.value("protection", m_archiveOperation == "protection" &&
+                                                        eventText(t.kind) == "update")},
         {"kind", eventText(t.kind)},
         {"format", eventText(t.format)},
         {"source", eventText(t.source)},
@@ -3836,6 +3947,14 @@ void BrowserController::receiveTaskUpdate(const xdzip::reader::Event &event) {
     if (m_tasks.value(t.id).value("terminal").toBool() && !terminal)
         return;
     if (terminal)
+        finishCredential(QString::number(t.id),
+                         status == "succeeded" && QString::number(t.session) == m_session);
+    if (status == "waiting_password") {
+        auto it = m_secrets.find(QString::number(t.id));
+        if (it != m_secrets.end() && it->second.prompt != QString::number(t.password_prompt_id))
+            m_secrets.erase(it);
+    }
+    if (terminal)
         m_cancellingTasks.remove(t.id);
     const bool firstSuccess =
         status == "succeeded" && !m_tasks.value(t.id).value("terminal").toBool();
@@ -3914,6 +4033,10 @@ void BrowserController::receiveTaskUpdate(const xdzip::reader::Event &event) {
         const auto session = QString::number(t.session), source = eventText(t.source);
         if (session == m_session)
             m_updateActive = true;
+        if (firstSuccess && m_tasks.value(t.id).value("protection").toBool() &&
+            session == m_session && !m_sourceCredential.isEmpty() && m_parents.isEmpty() &&
+            !ArchiveCredentials::forget(m_sourceCredential))
+            m_toolbarError = qtTrId("vault.unavailable");
         if (firstSuccess && !source.isEmpty())
             emit archiveContentsCommitted(source);
         QTimer::singleShot(0, this,
@@ -4017,6 +4140,7 @@ void BrowserController::receivePage(const xdzip::reader::Event &event) {
     }
     m_result.format = eventText(event.format);
     const auto &format = m_result.format;
+    m_result.protectionMode = event.protection_mode;
     m_result.updateAllowed = event.update_allowed;
     m_result.editRestriction = event.edit_restriction;
     m_result.archiveFolder = eventText(event.folder_name);
@@ -4155,6 +4279,10 @@ void BrowserController::receivePage(const xdzip::reader::Event &event) {
 }
 
 void BrowserController::finishRequest(const xdzip::reader::Event &event) {
+    if (m_result.kind == RequestKind::Open)
+        finishCredential(QStringLiteral("open:") + QString::number(event.request_id),
+                         event.error.empty() && m_hasPayload && m_result.error.isEmpty() &&
+                             !m_closing);
     if (m_book && m_result.startsTask() && m_result.taskId.isEmpty() && !m_result.observedTask)
         m_book->abandon(m_recordIds.take(event.request_id));
     m_busy = false;
@@ -4652,6 +4780,7 @@ void BrowserController::finishRequest(const xdzip::reader::Event &event) {
         }
         m_ready = true;
         m_format = m_result.format;
+        m_protectionMode = m_result.protectionMode;
         m_updateAllowed = m_result.updateAllowed;
         m_editRestriction = m_result.editRestriction;
         m_archiveFolder = m_result.archiveFolder;
@@ -4768,6 +4897,7 @@ void BrowserController::receive(const xdzip::reader::Event &event) {
         clearListing();
         m_preflightReport.clear();
         m_openPasswordPrompt.clear();
+        m_secrets.clear();
         m_message = explain("runtime_unavailable");
         emit tasksChanged(); // Invalidate the password binding at the fault boundary.
         emit changed();

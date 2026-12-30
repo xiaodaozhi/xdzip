@@ -20,6 +20,7 @@
 #include <atomic>
 #include <functional>
 #include <limits>
+#include <map>
 #include <memory>
 
 // QFileSystemModel enumerates and monitors the chosen directory on its worker.
@@ -156,6 +157,7 @@ class BrowserController : public QObject {
     Q_PROPERTY(QVariantMap externalChange READ externalChange NOTIFY externalChangeChanged)
     Q_PROPERTY(bool canEditEntries READ canEditEntries NOTIFY changed)
     Q_PROPERTY(QString editReason READ editReason NOTIFY changed)
+    Q_PROPERTY(int protectionMode READ protectionMode NOTIFY changed)
     Q_PROPERTY(bool canUpdateArchive READ canUpdateArchive NOTIFY changed)
     Q_PROPERTY(QString addDropMessage READ addDropMessage NOTIFY changed)
     Q_PROPERTY(bool canPreflight READ canPreflight NOTIFY changed)
@@ -492,6 +494,14 @@ class BrowserController : public QObject {
     Q_INVOKABLE QVariantMap prepareNewEntry(bool directory);
     Q_INVOKABLE QVariantMap previewNames(const QString &token, int mode, const QString &pattern,
                                          const QString &replacement);
+    int protectionMode() const {
+        return canUpdateArchive() && canEditEntries() && m_parents.isEmpty() ? m_protectionMode : 0;
+    }
+    Q_INVOKABLE bool changePassword(const QString &session, const QString &password, bool headers,
+                                    bool remove, bool confirmed);
+    Q_INVOKABLE bool validCreationSecret(const QString &value) const;
+    Q_INVOKABLE bool answerPassword(const QString &id, const QString &prompt, const QString &value,
+                                    bool remember, bool saved);
     bool canUpdateArchive() const {
         return m_ready && m_updateAllowed && !m_updateActive && !browsingBusy() &&
                !taskStarting() && m_search.isEmpty();
@@ -814,6 +824,7 @@ class BrowserController : public QObject {
         bool replaceDirectories = false;
         int parentIndex = -1;
         QString format, archiveFolder, sourceGroup, volumeName, suggestedName;
+        int protectionMode = 0;
         bool updateAllowed = false;
         int editRestriction = 4;
         bool navigationLimited = false;
@@ -975,6 +986,8 @@ class BrowserController : public QObject {
     bool m_navigationLimited = false;
     int m_navigationWidth = 160;
     int m_sort = 0;
+    // Declared first so the runtime releases its handles before auto-removal.
+    std::unique_ptr<QTemporaryDir> m_privateNested;
     std::unique_ptr<RuntimeConnection> m_connection;
     quint64 m_pending = 0;
     // One bounded command may await admission; retries never occupy the GUI thread.
@@ -1049,6 +1062,18 @@ class BrowserController : public QObject {
     std::shared_ptr<void> m_moveGesture;
     QSet<QString> m_moveFolders;
     quint64 m_moveGeneration = 0, m_moveSelectionRevision = 0;
+    int m_protectionMode = 0;
+    QString m_sourceCredential;
+    struct PendingSecret {
+        QString key, prompt;
+        QByteArray value;
+        ~PendingSecret() {
+            value.fill(char(0));
+        }
+    };
+    std::map<QString, PendingSecret> m_secrets;
+    QString credentialKey(const QString &task) const;
+    void finishCredential(const QString &request, bool success);
     bool m_updateAllowed = false;
     bool m_updateActive = false;
     QString m_archiveOperation;

@@ -215,6 +215,7 @@
       "header_body_policy": "Header-to-body gap is 0 logical units; paragraph/card spacing stays inside the body group."
     },
     "PasswordWindow": {
+      "privacy_policy": "可用时在字段下显示系统凭据操作，复用共享按钮和复选控件，默认不保存。",
       "geometry_policy": "密码框保留专用密度和掩码，按共用表单行高测量，与同行操作共用文字对齐规则。",
       "read_only_path_policy": "沿用操作窗口的只读路径单行规则和现有尺寸。",
       "parent": "OperationWindow",
@@ -240,6 +241,7 @@
       "design": "design/hifi/screens/preflight-light.png"
     },
     "SettingsWindow": {
+      "privacy_policy": "隐私模式与凭据管理沿用设置页开关、说明和操作行。",
       "shell_menu_policy": "通用页在系统菜单开关下管理菜单项，复用选择行、操作按钮和滚动区。移动或隐藏、显示菜单项后，选择框与下拉列表继续选中同一命令。",
       "recent_restore_policy": "隐私页使用共享 SettingsToggle，默认不记忆目录，最近记录关闭时不可用。沿用已有窗口和滚动区尺寸。",
       "field_alignment_policy": "下拉框保留设置页密度和语言选项高度上限所需的行高，单行标签与选中值按字形对齐。",
@@ -373,6 +375,7 @@
       "design_reference_scope": "复用确认窗口布局、批量重命名表单与预览列表，清理和镜像删除须明确确认。"
     },
     "ArchiveEntryEditWindow": {
+      "privacy_policy": "密码管理沿用共享确认窗口，使用创建表单行高、掩码输入框和共享复选控件，降低保护需主动确认。",
       "delete_list_policy": "单项和多项删除统一使用只读列表。复用添加文件的图标、行高、内距和相邻行分隔线。路径单行中间省略，辅助功能保留完整路径。预览至多显示四行，更多条目可滚动。",
       "edit_modes": "新建、批量改名预览和外部修改确认沿用共享确认窗口宽度与滚动正文。选择框与输入框复用创建表单的字号、最小高度和字体量测，预览行采用添加文件的列表行规格。路径单行显示，修改前后使用方向图标。",
       "read_only_path_policy": "沿用操作窗口的只读路径单行规则和现有尺寸。",

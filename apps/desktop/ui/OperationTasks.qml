@@ -90,6 +90,8 @@ Item {
             return task.maintenance === 1 ? qsTrId("desktop.undo")
                 : task.maintenance === 2 ? qsTrId("desktop.redo")
                 : task.maintenance === 4 ? qsTrId("manage.duplicates") : qsTrId("manage.sync");
+        if (task.kind === "protection" || task.protection)
+            return qsTrId("protection.change");
         if (task.kind === "replace-text")
             return qsTrId("entryView.saving");
         const label = task.kind === "check" ? qsTrId("tasks.check")

@@ -50,6 +50,8 @@ Rectangle {
     signal detailsRequested
     signal settingsRequested
     property int selectionCount: 0
+    property int protectionMode: 0
+    signal protectionRequested()
     property bool canEditSelection: false
     signal editSelectionRequested(bool rename)
     signal saveSelectionRequested()
@@ -275,6 +277,12 @@ Rectangle {
                         text: qsTrId("desktop.revealArchive")
                         enabled: root.canReveal
                         onTriggered: root.revealRequested()
+                    }
+                    CommandMenuItem {
+                        objectName: "toolbarPassword"
+                        commandVisible: root.protectionMode !== 0
+                        text: root.protectionMode === 2 ? qsTrId("protection.change") : qsTrId("protection.add")
+                        onTriggered: root.protectionRequested()
                     }
                     CommandMenuItem {
                         objectName: "toolbarVolumes"
@@ -627,7 +635,7 @@ Rectangle {
                         objectName: "saveSearch"
                         readonly property bool saved: AppSettings.savedSearches.includes(searchField.text)
                         text: saved ? qsTrId("search.remove") : qsTrId("search.save")
-                        enabled: saved || (root.appliedSearch.length > 0 && root.appliedSearch === searchField.text && AppSettings.savedSearches.length < 12)
+                        enabled: !AppSettings.privateMode && (saved || (root.appliedSearch.length > 0 && root.appliedSearch === searchField.text && AppSettings.savedSearches.length < 12))
                         onTriggered: AppSettings.setSearchSaved(searchField.text, !saved)
                     }
                     CommandMenu {

@@ -60,6 +60,7 @@ OperationWindow {
         return size;
     }
     function clearSecret() {
+        remember.checked = false;
         password.text = "";
         showPassword = false;
     }
@@ -96,7 +97,7 @@ OperationWindow {
         shownPromptId = token;
         Qt.callLater(root.presentAutomaticPrompt, task, token);
     }
-    function submit() {
+    function submit(saved = false) {
         if (pending || tooLong || !shownTaskId || !shownPromptId
                 || shownTaskId !== String(prompt.taskId || "")
                 || shownPromptId !== String(prompt.promptId || "")) return;
@@ -105,7 +106,8 @@ OperationWindow {
         rejected = false;
         const task = shownTaskId;
         const token = shownPromptId;
-        if (controller.submitPassword(task, token, password.text)) {
+        if (saved || remember.checked ? controller.answerPassword(task, token, password.text, remember.checked && !saved, saved)
+                                      : controller.submitPassword(task, token, password.text)) {
             clearSecret();
         } else if (shownTaskId === task && shownPromptId === token) {
             pending = false;
@@ -150,7 +152,7 @@ OperationWindow {
                     Text {
                         objectName: "passwordDescription"
                         Layout.fillWidth: true
-                        text: root.prompt.editing ? qsTrId("password.editDescription") : root.prompt.kind === "preview" ? qsTrId("preview.passwordDescription") : root.prompt.kind === "open" ? qsTrId("password.openDescription") : qsTrId("password.description")
+                        text: root.prompt.protection ? qsTrId("protection.old") : root.prompt.editing ? qsTrId("password.editDescription") : root.prompt.kind === "preview" ? qsTrId("preview.passwordDescription") : root.prompt.kind === "open" ? qsTrId("password.openDescription") : qsTrId("password.description")
                         textFormat: Text.PlainText
                         font.pixelSize: Math.round(Theme.passwordBodySize)
                         lineHeight: Math.round(font.pixelSize * Theme.passwordBodyLineFactor)
@@ -235,10 +237,26 @@ OperationWindow {
                         wrapMode: Text.Wrap
                         Accessible.role: Accessible.StaticText
                     }
+                    OperationButton {
+                        objectName: "passwordUseSaved"
+                        visible: Boolean(root.prompt.saved) && !root.prompt.retry
+                        text: qsTrId("vault.use")
+                        enabled: !root.pending
+                        onClicked: root.submit(true)
+                    }
+                    OperationCheck {
+                        id: remember
+                        objectName: "passwordRemember"
+                        Layout.fillWidth: true
+                        visible: Boolean(root.prompt.canRemember)
+                        text: qsTrId("vault.remember")
+                        enabled: !root.pending
+                        onVisibleChanged: if (!visible) checked = false
+                    }
                     Text {
                         objectName: "passwordPrivacy"
                         Layout.fillWidth: true
-                        text: root.prompt.kind === "preview" ? qsTrId("preview.passwordPrivacy") : root.prompt.kind === "open" ? qsTrId("password.openPrivacy") : qsTrId("password.privacy")
+                        text: remember.checked ? qsTrId("vault.info") : root.prompt.kind === "preview" ? qsTrId("preview.passwordPrivacy") : root.prompt.kind === "open" ? qsTrId("password.openPrivacy") : qsTrId("password.privacy")
                         textFormat: Text.PlainText
                         font.pixelSize: Math.round(Theme.passwordNoteSize)
                         lineHeight: Math.round(font.pixelSize * Theme.passwordBodyLineFactor)

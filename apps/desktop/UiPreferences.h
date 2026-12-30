@@ -48,6 +48,8 @@ class UiPreferences : public QObject {
     Q_PROPERTY(QVariantList bookmarks READ bookmarks NOTIFY workspaceChanged)
     Q_PROPERTY(QVariantMap columns READ columns NOTIFY workspaceChanged)
     Q_PROPERTY(bool restoreSession READ restoreSession NOTIFY workspaceChanged)
+    Q_PROPERTY(bool privateMode READ privateMode NOTIFY privacyChanged)
+    Q_PROPERTY(QVariantList credentials READ credentials NOTIFY privacyChanged)
     Q_PROPERTY(bool recentEnabled READ recentEnabled NOTIFY savedChanged)
     Q_PROPERTY(bool shellEnabled READ shellEnabled NOTIFY savedChanged)
     Q_PROPERTY(bool trayEnabled READ trayEnabled NOTIFY savedChanged)
@@ -179,7 +181,7 @@ class UiPreferences : public QObject {
         return m_columns;
     }
     bool restoreSession() const {
-        return m_recentEnabled && m_restoreSession;
+        return m_recentEnabled && m_restoreSession && !privateMode();
     }
     bool saveTabs(const QVariantList &tabs);
     Q_INVOKABLE bool setRestoreSession(bool enabled);
@@ -187,6 +189,12 @@ class UiPreferences : public QObject {
     Q_INVOKABLE bool editBookmark(int index, const QString &name, const QVariantMap &place);
     Q_INVOKABLE void copyPath(const QString &path);
     Q_INVOKABLE bool revealPath(const QString &path, bool launch);
+    bool privateMode() const;
+    QVariantList credentials() const;
+    Q_INVOKABLE bool setPrivateMode(bool value);
+    Q_INVOKABLE bool setCredentialLinked(const QString &key, bool linked);
+    Q_INVOKABLE bool forgetCredential(const QString &key);
+    Q_INVOKABLE bool clearSearches();
     bool recentEnabled() const {
         return m_recentEnabled;
     }
@@ -245,7 +253,7 @@ class UiPreferences : public QObject {
     Q_INVOKABLE bool setShellItems(const QStringList &actions);
     Q_INVOKABLE bool setCreationPreset(const QString &label, const QVariantMap &options);
     QStringList savedSearches() const {
-        return m_savedSearches;
+        return privateMode() ? QStringList{} : m_savedSearches;
     }
     Q_INVOKABLE bool setSearchSaved(const QString &text, bool saved);
     Q_INVOKABLE QStringList recentArchives() const;
@@ -286,6 +294,7 @@ class UiPreferences : public QObject {
     Q_INVOKABLE void cancelPreview();
     Q_INVOKABLE bool save(const QString &theme, double textScale, const QString &language);
   signals:
+    void privacyChanged();
     void recentChanged();
     void appearanceChanged();
     void accentPresetChanged();

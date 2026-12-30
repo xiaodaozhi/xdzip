@@ -8,6 +8,7 @@
 #include "../LinuxFrame.h"
 #include "AppQuitGuard.h"
 #include "ApplicationSessions.h"
+#include "ArchiveCredentials.h"
 #include "ArchiveFormatsGenerated.h"
 #include "BrowserController.h"
 #include "DesktopIntegration.h"
@@ -15286,6 +15287,87 @@ QtObject {
                                        toolbar ? "toolbar-recent-first-hover"
                                                : "welcome-recent-first-hover"));
     }
+    void privateNestedLifetime() {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        test_environment::ScopedVariable config("XDZIP_SETTINGS_PATH",
+                                                dir.filePath("settings.ini"));
+        UiPreferences settings;
+        QVERIFY(settings.setPrivateMode(true));
+        const auto path = dir.filePath("nested.zip");
+        QVERIFY(QFile::copy(QStringLiteral(XDZIP_READONLY_FIXTURES "/nested.zip"), path));
+        QString workspace;
+        {
+            BrowserController reader;
+            reader.m_temporaryCacheOverride = dir.filePath("private-cache");
+            reader.openPath(path);
+            QTRY_VERIFY(reader.ready() && !reader.busy());
+            const auto row = [&](const QString &name) {
+                for (int i = 0; i < reader.entries()->rowCount(); ++i)
+                    if (reader.m_model.rowAt(i)->cells[0] == name)
+                        return i;
+                return -1;
+            };
+            reader.enterDirectory(row("folder"));
+            QTRY_VERIFY(!reader.busy() && row("middle.tar") >= 0);
+            reader.enterDirectory(row("middle.tar"));
+            QTRY_VERIFY(!reader.busy() && reader.formatLabel() == "TAR");
+            QVERIFY(reader.m_privateNested);
+            workspace = reader.m_privateNested->path();
+            QVERIFY(QFileInfo::exists(workspace));
+        }
+        QVERIFY(!QFileInfo::exists(workspace));
+        QVERIFY(QFileInfo::exists(path));
+    }
+    void privateHistoryAcrossWindows() {
+        QTemporaryDir profile;
+        QVERIFY(profile.isValid());
+        test_environment::ScopedVariable config("XDZIP_SETTINGS_PATH",
+                                                profile.filePath("settings.ini"));
+        QVERIFY(config.valid());
+        UiPreferences first, second;
+        const auto a = profile.filePath("old.zip"), b = profile.filePath("hidden.zip");
+        first.rememberArchive(a);
+        QVERIFY(first.setSearchSaved("old", true));
+        QCOMPARE(second.savedSearches(), QStringList{"old"});
+        QVERIFY(first.setPrivateMode(true));
+        QVERIFY(second.privateMode());
+        const auto audit = qEnvironmentVariable("XDZIP_CENTER_AUDIT");
+        if (!audit.isEmpty()) {
+            QQmlApplicationEngine engine;
+            auto *settings = loadSettingsWindow(engine);
+            QVERIFY(settings &&
+                    QMetaObject::invokeMethod(settings, "configureTab", Q_ARG(QVariant, 2)));
+            QTRY_VERIFY(settings->isVisible() &&
+                        findVisual(settings->contentItem(), "settingsPrivate"));
+            QVERIFY(visual_audit::save(settings, audit, QStringLiteral("privacy")));
+            auto *action = QAccessible::queryAccessibleInterface(
+                findVisual(settings->contentItem(), "settingsPrivate"));
+            QVERIFY(action && action->actionInterface());
+            action->actionInterface()->doAction(QAccessibleActionInterface::toggleAction());
+            QTRY_VERIFY(!second.privateMode());
+            action->actionInterface()->doAction(QAccessibleActionInterface::pressAction());
+            QTRY_VERIFY(first.privateMode());
+        }
+        second.rememberArchive(b);
+        QVERIFY(!second.setSearchSaved("hidden", true));
+        QVERIFY(!ArchiveCredentials::available());
+        UiPreferences restored;
+        QVERIFY(restored.privateMode());
+        QVERIFY(restored.recentArchives().isEmpty());
+        QVERIFY(restored.savedSearches().isEmpty());
+        QVERIFY(restored.setPrivateMode(false));
+        QCOMPARE(first.recentArchives(), QStringList{a});
+        QCOMPARE(first.savedSearches(), QStringList{"old"});
+        QVERIFY(first.setPrivateMode(true));
+        QVERIFY(first.clearSearches());
+        QVERIFY(first.clearRecentArchives());
+        QVERIFY(first.setPrivateMode(false));
+        UiPreferences clean;
+        QVERIFY(second.savedSearches().isEmpty());
+        QVERIFY(clean.recentArchives().isEmpty());
+        QVERIFY(clean.savedSearches().isEmpty());
+    }
     void recentMarksAndPrivacy() {
         QTemporaryDir profile;
         QVERIFY(profile.isValid());
@@ -21322,6 +21404,176 @@ QtObject {
         QVERIFY(!state->inOperation.load());
 #endif
         QTRY_VERIFY(controller.requestClose());
+    }
+    void passwordManagement_data() {
+        protectedArchiveEditPassword_data();
+    }
+    void passwordManagement() {
+        QFETCH(QString, language);
+        QFETCH(double, scale);
+        // A fresh process must resolve the same source without inheriting a password.
+        const auto reopenPath = qEnvironmentVariable("XDZIP_TEST_VAULT_REOPEN");
+        if (!reopenPath.isEmpty()) {
+            test_environment::ScopedVariable profile(
+                "XDZIP_SETTINGS_PATH", qEnvironmentVariable("XDZIP_TEST_VAULT_SETTINGS"));
+            QVERIFY(profile.valid());
+            BrowserController reopened;
+            reopened.openPath(reopenPath);
+            QTRY_VERIFY(reopened.ready() && !reopened.busy());
+            reopened.startArchiveTest();
+            QTRY_VERIFY(!reopened.passwordPrompt().isEmpty());
+            const auto saved = reopened.passwordPrompt();
+            QVERIFY(saved.value("saved").toBool());
+            const auto id = saved.value("taskId").toString();
+            QVERIFY(
+                reopened.answerPassword(id, saved.value("promptId").toString(), {}, false, true));
+            QTRY_VERIFY(reopened.m_tasks.value(id.toULongLong()).value("terminal").toBool());
+            QCOMPARE(reopened.m_tasks.value(id.toULongLong()).value("status").toString(),
+                     QString("succeeded"));
+            return;
+        }
+        const auto restoreLanguage = qScopeGuard([] { initializeUiText(QStringLiteral("zh-CN")); });
+        QVERIFY(initializeUiText(language));
+        QTemporaryDir fixture, archives;
+        QVERIFY(fixture.isValid() && archives.isValid());
+        test_environment::ScopedVariable config("XDZIP_SETTINGS_PATH",
+                                                fixture.filePath("settings.ini"));
+        QQmlApplicationEngine engine;
+        engine.load(QUrl("qrc:/xdzip/ui/Browser.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        auto *controller = window->findChild<BrowserController *>();
+        auto *preferences =
+            engine.singletonInstance<UiPreferences *>("Xdzip.Settings", "AppSettings");
+        QVERIFY(controller && preferences);
+        QVERIFY(preferences->saveDetails(scale > 1. ? "dark" : "light", scale, language, "standard",
+                                         false, false, false, "tabs"));
+        const auto source = fixture.filePath("data.txt");
+        QFile file(source);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QCOMPARE(file.write("fixture"), qint64(7));
+        file.close();
+        controller->startCreation({source}, archives.path(), "Travel.zip", 8, 6, 0);
+        QTRY_COMPARE_WITH_TIMEOUT(controller->protectionMode(), 1, 20000);
+        auto *dialog = sessionDialog(window, "archiveEntryEditWindow");
+        QVERIFY(dialog);
+        const auto show = [&] {
+            QVariantMap intent{{"session", controller->sessionId()},
+                               {"name", "Travel.zip"},
+                               {"protection", controller->protectionMode()},
+                               {"seven", false}};
+            return QMetaObject::invokeMethod(dialog, "configure", Q_ARG(QVariant, intent));
+        };
+        QVERIFY(show());
+        QTRY_VERIFY(dialog->isVisible());
+        auto *secret = findVisual(dialog->contentItem(), "protectionSecret");
+        auto *repeat = findVisual(dialog->contentItem(), "protectionRepeat");
+        auto *confirm = findVisual(dialog->contentItem(), "archiveEntryEditConfirm");
+        QVERIFY(secret && repeat && confirm);
+        const auto audit = qEnvironmentVariable("XDZIP_CENTER_AUDIT");
+        if (!audit.isEmpty() && language == "zh-CN" && scale == 1.)
+            QVERIFY(visual_audit::save(dialog, audit, QStringLiteral("add-password")));
+        const QString input = QUuid::createUuid().toString();
+        secret->setProperty("text", input);
+        QVERIFY(!confirm->isEnabled());
+        repeat->setProperty("text", input);
+        QTRY_VERIFY(confirm->isEnabled());
+        QVERIFY(QMetaObject::invokeMethod(dialog, "submit"));
+        QTRY_COMPARE_WITH_TIMEOUT(controller->protectionMode(), 2, 20000);
+        QVERIFY(!controller->changePassword(controller->sessionId(), {}, false, true, false));
+        const auto key = controller->m_sourceCredential;
+        QVERIFY(!key.isEmpty());
+        const auto removeCredential = qScopeGuard([&] { ArchiveCredentials::forget(key); });
+        controller->startArchiveTest();
+        QTRY_VERIFY_WITH_TIMEOUT(!controller->passwordPrompt().isEmpty(), 15000);
+        const auto request = controller->passwordPrompt();
+        if (!audit.isEmpty() && language == "zh-CN" && scale == 1.) {
+            auto *prompt = window->findChild<QQuickWindow *>("passwordWindow");
+            QTRY_VERIFY(prompt && prompt->isVisible());
+            QVERIFY(visual_audit::save(prompt, audit, QStringLiteral("password-prompt")));
+            auto *remember = findVisual(prompt->contentItem(), "passwordRemember");
+            if (remember && remember->isVisible()) {
+                auto *action = QAccessible::queryAccessibleInterface(remember);
+                QVERIFY(action && action->actionInterface());
+                action->actionInterface()->doAction(QAccessibleActionInterface::toggleAction());
+                QTRY_VERIFY(remember->property("checked").toBool());
+            }
+        }
+        const auto task = request.value("taskId").toString();
+        const bool save = ArchiveCredentials::available() && language == "zh-CN" && scale == 1.;
+        if (save)
+            QVERIFY(request.value("canRemember").toBool());
+        QVERIFY(controller->answerPassword(task, request.value("promptId").toString(), input, save,
+                                           false));
+        QTRY_VERIFY_WITH_TIMEOUT(
+            controller->m_tasks.value(task.toULongLong()).value("terminal").toBool(), 15000);
+        QCOMPARE(controller->m_tasks.value(task.toULongLong()).value("status").toString(),
+                 QString("succeeded"));
+        if (save && qEnvironmentVariableIsSet("XDZIP_REQUIRE_NATIVE_VAULT"))
+            QVERIFY(ArchiveCredentials::contains(key));
+        if (save && ArchiveCredentials::contains(key)) {
+            UiPreferences restored;
+            QCOMPARE(restored.credentials().size(), 1);
+            if (!audit.isEmpty()) {
+                QQmlApplicationEngine other;
+                auto *settings = loadSettingsWindow(other);
+                QVERIFY(settings &&
+                        QMetaObject::invokeMethod(settings, "configureTab", Q_ARG(QVariant, 2)));
+                QTRY_VERIFY(settings->isVisible() &&
+                            findVisual(settings->contentItem(), "credentialLink"));
+                auto *link = QAccessible::queryAccessibleInterface(
+                    findVisual(settings->contentItem(), "credentialLink"));
+                QVERIFY(link && link->actionInterface());
+                link->actionInterface()->doAction(QAccessibleActionInterface::toggleAction());
+                QTRY_VERIFY(!ArchiveCredentials::contains(key));
+                settings->close();
+            } else
+                QVERIFY(restored.setCredentialLinked(key, false));
+            QVERIFY(ArchiveCredentials::load(key).isEmpty());
+            QVERIFY(restored.setCredentialLinked(key, true));
+            QVERIFY(ArchiveCredentials::load(key) == input.toUtf8());
+            QVERIFY(ArchiveCredentials::load(ArchiveCredentials::key(source, "other")).isEmpty());
+            for (const auto &name : QDir(fixture.path()).entryList(QDir::Files)) {
+                QFile record(fixture.filePath(name));
+                QVERIFY(record.open(QIODevice::ReadOnly));
+                QVERIFY(!record.readAll().contains(input.toUtf8()));
+            }
+            QProcess child;
+            auto env = QProcessEnvironment::systemEnvironment();
+            env.insert("XDZIP_TEST_VAULT_REOPEN", controller->sourcePath());
+            env.insert("XDZIP_TEST_VAULT_SETTINGS", fixture.filePath("settings.ini"));
+            child.setProcessEnvironment(env);
+            child.start(QCoreApplication::applicationFilePath(),
+                        {QStringLiteral("passwordManagement:zh-CN1")});
+            QVERIFY(child.waitForFinished(30000));
+            QCOMPARE(child.exitStatus(), QProcess::NormalExit);
+            QCOMPARE(child.exitCode(), 0);
+            QVERIFY(restored.forgetCredential(key));
+            QVERIFY(ArchiveCredentials::load(key).isEmpty());
+        } else if (save)
+            qInfo("No native credential service available for the persistence assertion");
+        QVERIFY(show());
+        QTRY_VERIFY(dialog->isVisible());
+        auto *remove = findVisual(dialog->contentItem(), "protectionRemove");
+        auto *consent = findVisual(dialog->contentItem(), "protectionConsent");
+        QVERIFY(remove && consent && remove->isVisible());
+        for (auto *control : {remove, consent}) {
+            auto *accessible = QAccessible::queryAccessibleInterface(control);
+            QVERIFY(accessible && accessible->actionInterface());
+            QVERIFY(!confirm->isEnabled());
+            accessible->actionInterface()->doAction(QAccessibleActionInterface::toggleAction());
+            QTRY_VERIFY(control->property("checked").toBool());
+        }
+        QVERIFY(confirm->isEnabled());
+        if (!audit.isEmpty() && language == "zh-CN" && scale == 1.)
+            QVERIFY(visual_audit::save(dialog, audit, QStringLiteral("remove-password")));
+        QVERIFY(QMetaObject::invokeMethod(dialog, "submit"));
+        QTRY_VERIFY_WITH_TIMEOUT(!controller->passwordPrompt().isEmpty(), 15000);
+        const auto old = controller->passwordPrompt();
+        QVERIFY(controller->submitPassword(old.value("taskId").toString(),
+                                           old.value("promptId").toString(), input));
+        QTRY_COMPARE_WITH_TIMEOUT(controller->protectionMode(), 1, 20000);
+        QVERIFY(key != controller->m_sourceCredential);
     }
     void protectedArchiveEditPassword_data() {
         QTest::addColumn<QString>("language");

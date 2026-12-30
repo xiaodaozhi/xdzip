@@ -73,6 +73,7 @@ pub struct Archive {
     password: Option<extraction::Password>,
     format: xdzip_codec_api::Format,
     update_allowed: bool,
+    protection_mode: u8,
     edit_restriction: u8,
     index: index::DirectoryIndex,
     cached_query: Option<query::QuerySnapshot>,
@@ -301,6 +302,18 @@ impl Archive {
         };
         let update_allowed = edit_restriction == 0;
         Ok(Self {
+            protection_mode: if update_allowed
+                && !source.nested()
+                && matches!(
+                    format,
+                    xdzip_codec_api::Format::Zip | xdzip_codec_api::Format::SevenZip
+                )
+                && rows.iter().any(|r| !r.directory && r.size > 0)
+            {
+                if protected { 2 } else { 1 }
+            } else {
+                0
+            },
             update_allowed,
             edit_restriction,
             directories,
@@ -474,6 +487,7 @@ impl Archive {
             source: self.source.fork().map_err(|_| "source_changed")?,
             password: self.password.clone(),
             format: self.format,
+            protection_mode: 0,
             update_allowed: false,
             edit_restriction: self.edit_restriction,
             index: index::DirectoryIndex {

@@ -739,7 +739,7 @@ Item {
             if (root.recoveryPromptWindow?.visible && (busy || ready))
                 root.recoveryPromptWindow?.close();
             if (reader.externalChange.token && !reader.busy) Qt.callLater(root.showExternalChange);
-            if (root.archiveEntryEditWindow?.visible && !root.archiveEntryEditWindow.external && !root.archiveEntryEditWindow.explanation && !reader.entryEditCurrent(root.archiveEntryEditWindow.token))
+            if (root.archiveEntryEditWindow?.visible && !root.archiveEntryEditWindow.external && !root.archiveEntryEditWindow.protection && !root.archiveEntryEditWindow.explanation && !reader.entryEditCurrent(root.archiveEntryEditWindow.token))
                 root.archiveEntryEditWindow?.close();
             if (moveDrag.Drag.active && !reader.internalDragCurrent(moveDrag.token)) Qt.callLater(function () { if (moveDrag.Drag.active && !reader.internalDragCurrent(moveDrag.token)) root.cancelTransfer(); });
             if (root.welcomeVisible && !busy && root.welcomeWasBusy)
@@ -1636,6 +1636,10 @@ Item {
                 canTest: reader.ready && reader.browserQueryAvailable && !reader.taskStarting
                 canCreateEntry: reader.canUpdateArchive && reader.canEditEntries
                 selectionCount: reader.selectedCount
+                protectionMode: reader.protectionMode
+                onProtectionRequested: (root.ensureSessionDialog("archiveEntryEditWindow") as ArchiveEntryEditWindow).configure({
+                    protection: reader.protectionMode, session: reader.sessionId, seven: reader.formatLabel === "7z", name: reader.title
+                })
                 canEditSelection: reader.canEditEntries
                 dual: root.dualRequested
                 navigation: root.showNavigation

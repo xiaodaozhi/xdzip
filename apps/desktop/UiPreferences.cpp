@@ -1,4 +1,5 @@
 #include "UiPreferences.h"
+#include "ArchiveCredentials.h"
 #include "LandscapeCache.h"
 #include "UiAccentPresets.h"
 #include "UiBackground.h"
@@ -144,12 +145,34 @@ bool validAccentPreset(const QString &preset) {
     return std::any_of(xdzip::accentPresetIds.begin(), xdzip::accentPresetIds.end(),
                        [&preset](const char *id) { return preset == QLatin1String(id); });
 }
+QStringList readSavedSearches(const QSettings &settings) {
+    QStringList filters;
+    for (const auto &filter : settings.value("search/saved").toStringList()) {
+        if (!filter.trimmed().isEmpty() && filter.size() <= 256 && !filter.contains(QChar::Null) &&
+            !filters.contains(filter))
+            filters.append(filter);
+        if (filters.size() == 12)
+            break;
+    }
+    return filters;
+}
 bool validScale(double scale) {
     return scale == 1 || scale == 1.25 || scale == 1.5;
 }
 } // namespace
 UiPreferences::UiPreferences(QObject *parent)
     : QObject(parent), m_accentPreset(QLatin1String(xdzip::accentPresetIds.front())) {
+    connect(&ArchiveCredentials::instance(), &ArchiveCredentials::changed, this, [this] {
+        QSettings profile(uiSettingsPath(), QSettings::IniFormat);
+        profile.sync();
+        m_savedSearches = readSavedSearches(profile);
+        if (!profile.contains("navigation/tabs"))
+            m_tabs.clear();
+        emit privacyChanged();
+        emit recentChanged();
+        emit savedSearchesChanged();
+        emit workspaceChanged();
+    });
     QSettings settings(uiSettingsPath(), QSettings::IniFormat);
     const auto schema = settings.value("schemaVersion", 1).toInt();
     const auto theme = settings.value("appearance/theme", "system").toString();
@@ -210,13 +233,7 @@ UiPreferences::UiPreferences(QObject *parent)
         m_shellMenu = settings.value("desktop/shellMenu").toString();
         if (m_shellMenu.size() > 24576 || !m_shellMenu.startsWith("v1."))
             m_shellMenu.clear();
-        for (const auto &filter : settings.value("search/saved").toStringList()) {
-            if (!filter.trimmed().isEmpty() && filter.size() <= 256 &&
-                !filter.contains(QChar::Null) && !m_savedSearches.contains(filter))
-                m_savedSearches.append(filter);
-            if (m_savedSearches.size() == 12)
-                break;
-        }
+        m_savedSearches = readSavedSearches(settings);
         m_restoreRecentFolder = settings.value("privacy/restoreRecentFolder", false).toBool();
         m_recentEnabled = settings.value("privacy/recentEnabled", true).toBool();
         m_restoreSession = m_recentEnabled && settings.value("navigation/restore", false).toBool();
@@ -652,7 +669,12 @@ bool UiPreferences::writeProfile(const std::function<void(QSettings &)> &update)
     if (settings.status() != QSettings::NoError || settings.value("schemaVersion", 1).toInt() != 1)
         return failed();
     settings.setValue("schemaVersion", 1);
+    const bool hadSearches = settings.contains("search/saved");
+    const bool hadTabs = settings.contains("navigation/tabs");
     update(settings);
+    // Explicit history clearing must also remove those records from the fallback profile.
+    const bool cleared = (hadSearches && !settings.contains("search/saved")) ||
+                         (hadTabs && !settings.contains("navigation/tabs"));
     settings.sync();
     if (settings.status() != QSettings::NoError)
         return failed();
@@ -664,7 +686,8 @@ bool UiPreferences::writeProfile(const std::function<void(QSettings &)> &update)
         return failed();
     // A failed backup or atomic replacement leaves the original intact. An
     // interrupted process may leave an ignored staging directory, never half INI.
-    if (existed && !xdzip::atomicWrite(path + QStringLiteral(".bak"), previous)) {
+    if (existed &&
+        !xdzip::atomicWrite(path + QStringLiteral(".bak"), cleared ? replacement : previous)) {
         m_error = qtTrId("ui.f9274c70af84");
         emit errorChanged();
         return false;
@@ -796,7 +819,41 @@ bool UiPreferences::setShellItems(const QStringList &actions) {
     return true;
 }
 
+bool UiPreferences::privateMode() const {
+    return ArchiveCredentials::privateMode();
+}
+QVariantList UiPreferences::credentials() const {
+    return ArchiveCredentials::entries();
+}
+bool UiPreferences::setPrivateMode(bool value) {
+    if (!writeProfile([value](QSettings &s) { s.setValue("privacy/enabled", value); }))
+        return false;
+    emit ArchiveCredentials::instance().changed();
+    return true;
+}
+bool UiPreferences::setCredentialLinked(const QString &key, bool linked) {
+    if (ArchiveCredentials::setLinked(key, linked))
+        return true;
+    m_error = qtTrId("ui.c43b29d7cbdf");
+    emit errorChanged();
+    return false;
+}
+bool UiPreferences::forgetCredential(const QString &key) {
+    if (ArchiveCredentials::forget(key))
+        return true;
+    m_error = qtTrId("vault.unavailable");
+    emit errorChanged();
+    return false;
+}
+bool UiPreferences::clearSearches() {
+    if (!writeProfile([](QSettings &s) { s.remove("search/saved"); }))
+        return false;
+    emit ArchiveCredentials::instance().changed();
+    return true;
+}
 bool UiPreferences::setSearchSaved(const QString &text, bool saved) {
+    if (privateMode())
+        return false;
     if (text.trimmed().isEmpty() || text.size() > 256 || text.contains(QChar::Null))
         return false;
     auto filters = m_savedSearches;
@@ -809,8 +866,7 @@ bool UiPreferences::setSearchSaved(const QString &text, bool saved) {
     if (!writeProfile(
             [&filters](QSettings &settings) { settings.setValue("search/saved", filters); }))
         return false;
-    m_savedSearches = filters;
-    emit savedSearchesChanged();
+    emit ArchiveCredentials::instance().changed();
     return true;
 }
 
@@ -936,7 +992,7 @@ bool UiPreferences::applyRestoreRecentFolder(bool value) {
 
 bool UiPreferences::updateRecent(const QString &path, RecentAction action, bool value,
                                  QString &folder) {
-    if (!m_recentEnabled || path.isEmpty() || path.contains(QChar::Null))
+    if (privateMode() || !m_recentEnabled || path.isEmpty() || path.contains(QChar::Null))
         return false;
     const auto normalized = recentPath(path);
     // A shell association can return an exported or opened private copy, even through an alias.
@@ -989,7 +1045,7 @@ bool UiPreferences::updateRecent(const QString &path, RecentAction action, bool 
 
 bool UiPreferences::renameRecent(const QString &oldPath, const QString &path) {
     const auto normalized = recentPath(path);
-    if (!m_recentEnabled || path.isEmpty() || privateCopy(normalized) ||
+    if (privateMode() || !m_recentEnabled || path.isEmpty() || privateCopy(normalized) ||
         privateCopy(QFileInfo(normalized).canonicalFilePath()))
         return false;
     QLockFile lock(recentFile() + ".lock");
@@ -1020,7 +1076,7 @@ QString UiPreferences::rememberArchive(const QString &path) {
 }
 
 void UiPreferences::rememberFolder(const QString &path, const QString &folder) {
-    if (!m_restoreRecentFolder || !validRecentFolder(folder))
+    if (privateMode() || !m_restoreRecentFolder || !validRecentFolder(folder))
         return;
     auto location = folder;
     updateRecent(path, RecentAction::Visit, false, location);
@@ -1081,7 +1137,7 @@ bool UiPreferences::saveDetails(const QString &theme, double scale, const QStrin
 
 QStringList UiPreferences::recentArchives() const {
     QStringList paths;
-    if (m_recentEnabled) {
+    if (m_recentEnabled && !privateMode()) {
         for (const auto &item : orderedRecent())
             paths.append(item.path);
     }
@@ -1090,7 +1146,7 @@ QStringList UiPreferences::recentArchives() const {
 
 QVariantList UiPreferences::recentItems() const {
     QVariantList result;
-    if (m_recentEnabled) {
+    if (m_recentEnabled && !privateMode()) {
         for (const auto &item : orderedRecent())
             result.append(QVariantMap{
                 {"path", item.path}, {"pinned", item.pinned}, {"favorite", item.favorite}});
@@ -1192,8 +1248,11 @@ bool UiPreferences::applyNetwork(const QString &mode, const QString &proxy, cons
 }
 
 bool UiPreferences::clearRecentArchives() {
-    if (!m_tabs.isEmpty() && !saveTabs({}))
+    if (QSettings(uiSettingsPath(), QSettings::IniFormat).contains("navigation/tabs") &&
+        !writeProfile([](QSettings &s) { s.remove("navigation/tabs"); }))
         return false;
+    m_tabs.clear();
+    emit ArchiveCredentials::instance().changed();
     const auto directory = QFileInfo(uiSettingsPath()).dir();
     if (directory.exists()) {
         const auto reading = directory.filePath("reading.ini");
@@ -1271,7 +1330,7 @@ bool UiPreferences::editBookmark(int index, const QString &name, const QVariantM
     return true;
 }
 bool UiPreferences::setRestoreSession(bool enabled) {
-    if (enabled && !m_recentEnabled)
+    if (enabled && (!m_recentEnabled || privateMode()))
         return false;
     if (!writeProfile([&](QSettings &s) {
             s.setValue("navigation/restore", enabled);

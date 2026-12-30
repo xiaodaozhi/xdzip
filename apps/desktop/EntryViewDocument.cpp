@@ -2430,7 +2430,8 @@ QString comicPath() {
 bool recordingAllowed() {
     QSettings settings(uiSettingsPath(), QSettings::IniFormat);
     settings.sync();
-    return settings.value("privacy/recentEnabled", true).toBool() &&
+    return !settings.value("privacy/enabled", false).toBool() &&
+           settings.value("privacy/recentEnabled", true).toBool() &&
            settings.status() == QSettings::NoError;
 }
 QString readingHash(const QString &input) {

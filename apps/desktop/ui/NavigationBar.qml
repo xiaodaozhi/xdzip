@@ -126,7 +126,7 @@ ColumnLayout {
                 }
                 CommandMenuItem {
                     text: qsTrId("nav.restore")
-                    enabled: AppSettings.recentEnabled
+                    enabled: AppSettings.recentEnabled && !AppSettings.privateMode
                     checkable: true
                     checked: AppSettings.restoreSession
                     onTriggered: {

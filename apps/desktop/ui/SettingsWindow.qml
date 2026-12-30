@@ -935,9 +935,19 @@ OperationWindow {
             objectName: "settingsPage-privacy"
             spacing: Theme.settingsPageSectionGap
             SettingsToggle {
+                Layout.fillWidth: true
+                objectName: "settingsPrivate"
+                text: qsTrId("private.title")
+                description: qsTrId("private.info")
+                value: AppSettings.privateMode
+                onSelectionRequested: value => AppSettings.setPrivateMode(value)
+            }
+            PageSeparator {}
+            SettingsToggle {
+                enabled: !AppSettings.privateMode
                 Layout.fillWidth: true; objectName: "settingsRecent"
                 text: qsTrId("settings.recent"); description: qsTrId("settings.recentDescription")
-                value: AppSettings.recentEnabled
+                value: AppSettings.recentEnabled && !AppSettings.privateMode
                 onSelectionRequested: value => root.commit(AppSettings.savedTheme, AppSettings.savedTextScale, AppSettings.language, AppSettings.savedDensity, value, AppSettings.trayEnabled, AppSettings.openMode)
             }
             PageSeparator {}
@@ -946,8 +956,8 @@ OperationWindow {
                 objectName: "settingsRestoreFolder"
                 text: qsTrId("recent.restore")
                 description: qsTrId("recent.restoreHint")
-                enabled: AppSettings.recentEnabled
-                value: AppSettings.restoreRecentFolder
+                enabled: AppSettings.recentEnabled && !AppSettings.privateMode
+                value: AppSettings.restoreRecentFolder && !AppSettings.privateMode
                 onSelectionRequested: value => AppSettings.applyRestoreRecentFolder(value)
             }
             PageSeparator {}
@@ -960,6 +970,40 @@ OperationWindow {
                 }
                 OperationButton { objectName: "settingsClearRecent"; text: qsTrId("settings.clearRecent"); onClicked: AppSettings.clearRecentArchives() }
             }
+            PageSeparator {}
+            RowLayout {
+                Layout.fillWidth: true
+                SectionTitle { text: qsTrId("search.saved") }
+                OperationButton {
+                    objectName: "privacyClearSearches"
+                    text: qsTrId("welcome.recentClear")
+                    Accessible.name: qsTrId("private.clear")
+                    onClicked: AppSettings.clearSearches()
+                }
+            }
+            PageSeparator { visible: AppSettings.credentials.length > 0 }
+            SectionTitle { visible: AppSettings.credentials.length > 0; text: qsTrId("vault.title") }
+            Repeater {
+                model: AppSettings.credentials
+                delegate: RowLayout {
+                    id: credential
+                    required property var modelData
+                    Layout.fillWidth: true
+                    SettingsToggle {
+                        objectName: "credentialLink"
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        text: credential.modelData.name
+                        description: credential.modelData.saved
+                        value: credential.modelData.linked
+                        onSelectionRequested: value => Qt.callLater(AppSettings.setCredentialLinked, credential.modelData.id, value)
+                    }
+                    OperationButton {
+                        text: qsTrId("vault.forget")
+                        onClicked: AppSettings.forgetCredential(credential.modelData.id)
+                    }
+                }
+            }
             Rectangle {
                 Layout.fillWidth: true
                 implicitHeight: privacyText.implicitHeight + 28
@@ -970,6 +1014,7 @@ OperationWindow {
                     anchors.leftMargin: 14; anchors.rightMargin: 14
                     SectionTitle { text: qsTrId("settings.localTitle") }
                     PageNote { text: qsTrId("settings.localDescription") }
+                    PageNote { text: qsTrId("private.cleanup") }
                 }
             }
         }

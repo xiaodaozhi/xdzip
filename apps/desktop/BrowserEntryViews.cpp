@@ -1,3 +1,4 @@
+#include "ArchiveCredentials.h"
 #include "BrowserController.h"
 #include "EditorLatency.h"
 #include "NativeDialogPolicy.h"
@@ -68,6 +69,18 @@ bool BrowserController::submitEntryOpen(const QString &session, const QString &e
             return reportCacheFailure();
         cache = workspace->path();
         document->m_source.workspace = std::move(workspace);
+    }
+    // Only a nested archive consumed by this runtime has a known last reader.
+    // Separate windows and associated programs can outlive this controller.
+    if (nested && !nested->separate && ArchiveCredentials::privateMode()) {
+        if (!m_privateNested) {
+            auto workspace =
+                std::make_unique<QTemporaryDir>(cache + QStringLiteral("/viewer-XXXXXX"));
+            if (!workspace->isValid() || !preparePrivateCache(workspace->path()))
+                return reportCacheFailure();
+            m_privateNested = std::move(workspace);
+        }
+        cache = m_privateNested->path();
     }
     xdzip::reader::Command command{};
     command.kind = xdzip::reader::CommandKind::OpenEntry;

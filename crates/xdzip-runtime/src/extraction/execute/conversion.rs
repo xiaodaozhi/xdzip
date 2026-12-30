@@ -42,6 +42,13 @@ impl Read for Range<'_> {
     }
 }
 impl Prepared {
+    pub(crate) fn from_stage(source: Source, data: Stage, offsets: Vec<u64>) -> Self {
+        Self {
+            source,
+            data: RefCell::new(data),
+            offsets,
+        }
+    }
     pub fn open(&self, index: usize, size: u64) -> Result<Box<dyn Read + '_>, &'static str> {
         Ok(Box::new(Range {
             data: &self.data,
@@ -53,7 +60,7 @@ impl Prepared {
 
 // Preserve the calendar fields when available. Containers do not share a timezone
 // or subsecond representation, so the UI explicitly warns about metadata loss.
-fn modified(dos: u32) -> i64 {
+pub(crate) fn modified(dos: u32) -> i64 {
     let year = 1980 + (dos >> 25) as i32;
     let month = ((dos >> 21) & 15) as u8;
     let day = ((dos >> 16) & 31) as u8;
@@ -219,12 +226,5 @@ pub(crate) fn prepare(
         entries.push(entry);
         offsets.push(offset);
     }
-    Ok((
-        Prepared {
-            data: RefCell::new(data),
-            offsets,
-            source: job.source,
-        },
-        entries,
-    ))
+    Ok((Prepared::from_stage(job.source, data, offsets), entries))
 }

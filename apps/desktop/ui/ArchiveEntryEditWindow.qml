@@ -9,6 +9,8 @@ OperationConfirmationWindow {
     required property var controller
     property var intent: ({})
     readonly property string token: intent.token || ""
+    readonly property bool protection: Boolean(intent.protection)
+    readonly property PasswordEditor passwordEditor: extraItem as PasswordEditor
     readonly property bool creating: Boolean(intent.creating)
     readonly property bool batch: Boolean(intent.batch)
     readonly property bool external: Boolean(intent.external)
@@ -22,12 +24,14 @@ OperationConfirmationWindow {
     readonly property string proposedName: renaming && nameEditor ? nameEditor.name : ""
     readonly property bool changedName: renaming && (creating ? proposedName.length > 0 && proposedName !== ".txt" : proposedName !== originalName)
     readonly property bool validName: changedName && controller.validEntryName(proposedName)
-    title: explanation ? qsTrId("editing.why") : external ? qsTrId("entryView.confirm")
+    title: protection ? (intent.protection === 2 ? qsTrId("protection.change") : qsTrId("protection.add"))
+        : explanation ? qsTrId("editing.why") : external ? qsTrId("entryView.confirm")
         : batch ? qsTrId("editing.batch") : creating ? (intent.directory ? qsTrId("editing.folder") : qsTrId("editing.file"))
         : renaming ? qsTrId("entry.edit.rename") : qsTrId("entry.edit.delete")
-    heading: external ? qsTrId("editing.external") : (explanation || batch || creating) ? title
+    heading: protection ? title : external ? qsTrId("editing.external") : (explanation || batch || creating) ? title
         : renaming ? qsTrId("entry.edit.renameHeading") : qsTrId("entry.edit.deleteHeading")
     message: {
+        if (protection) return qsTrId("protection.rebuild");
         if (explanation) return intent.reason;
         if (external) return canWrite ? qsTrId("entryView.confirmMessage") : (controller.editReason || qsTrId("entryView.sourceChanged"));
         if (renaming || batch || !token)
@@ -38,22 +42,27 @@ OperationConfirmationWindow {
         return intent.includesDirectory ? question + "\n" + qsTrId("entry.edit.deleteDescendants")
                                         : question;
     }
-    itemPath: external ? originalName : ""
-    extraContent: external ? externalContent : batch ? batchContent : renaming ? nameContent
+    itemPath: external || protection ? originalName : ""
+    extraContent: protection ? protectionContent : external ? externalContent : batch ? batchContent : renaming ? nameContent
         : (intent.paths && intent.paths.length ? deletionContent : null)
 
     function configure(value: var) {
-        if (!value.token && !value.reason)
+        if (!value.token && !value.reason && !value.protection)
             return;
         intent = value;
         present();
-        if (batch && batchEditor) batchEditor.focusInput();
+        if (protection && passwordEditor) passwordEditor.focusInput();
+        else if (batch && batchEditor) batchEditor.focusInput();
         else if (renaming && nameEditor)
             nameEditor.editName(originalName, Boolean(intent.directory));
         else
             cancelButton.forceActiveFocus();
     }
     function submit() {
+        if (protection) {
+            if (passwordEditor && passwordEditor.valid && passwordEditor.apply()) close();
+            return;
+        }
         if (external) {
             if (controller.resolveExternal(token, 1, root)) close();
             return;
@@ -70,6 +79,83 @@ OperationConfirmationWindow {
         implicitHeight: Theme.operationFormHeight(fieldLineHeight)
     }
     Component { id: externalContent; EntryChangeList { items: [DiskPaths.toNativeSeparators(root.intent.path || "")] } }
+    Component { id: protectionContent; PasswordEditor {} }
+    component SecretField: ConfirmationField {
+        Layout.fillWidth: true
+        echoMode: TextInput.Password
+        inputMethodHints: Qt.ImhSensitiveData | Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase
+        maximumLength: 129
+        property string xdzipAccessiblePasswordLabel: placeholderText
+        Accessible.name: xdzipAccessiblePasswordLabel
+    }
+    component PasswordEditor: ColumnLayout {
+        id: form
+        spacing: Theme.confirmationSectionGap
+        readonly property bool removing: remove.checked
+        readonly property bool expose: remove.checked || (root.intent.seven && !headers.checked)
+        readonly property bool valid: root.canWrite && (!expose || consent.checked) &&
+            (remove.checked || (root.controller.validCreationSecret(secret.text) && secret.text === repeatSecret.text))
+        function focusInput() { secret.forceActiveFocus(); }
+        function apply(): bool {
+            return root.controller.changePassword(root.intent.session, remove.checked ? "" : secret.text,
+                !remove.checked && root.intent.seven && headers.checked, remove.checked, consent.checked);
+        }
+        OperationCheck {
+            id: remove
+            objectName: "protectionRemove"
+            Layout.fillWidth: true
+            visible: root.intent.protection === 2
+            text: qsTrId("protection.remove")
+            onToggled: { consent.checked = false; secret.clear(); repeatSecret.clear(); }
+        }
+        SecretField {
+            visible: !remove.checked
+            id: secret
+            objectName: "protectionSecret"
+            placeholderText: qsTrId("protection.new")
+            onAccepted: repeatSecret.forceActiveFocus()
+        }
+        SecretField {
+            visible: !remove.checked
+            id: repeatSecret
+            objectName: "protectionRepeat"
+            placeholderText: qsTrId("protection.repeat")
+            onAccepted: root.submit()
+        }
+        Text {
+            visible: !remove.checked && text.length > 0
+            Layout.fillWidth: true
+            text: secret.text && !root.controller.validCreationSecret(secret.text) ? qsTrId("ui.a35179e5025f")
+                : repeatSecret.text && secret.text !== repeatSecret.text ? qsTrId("protection.mismatch") : ""
+            color: Theme.menuDanger
+            font: root.messageItem.font
+            wrapMode: Text.Wrap
+        }
+        OperationCheck {
+            id: headers
+            objectName: "protectionHeaders"
+            Layout.fillWidth: true
+            visible: Boolean(root.intent.seven) && !remove.checked
+            checked: true
+            text: qsTrId("create.encryptHeader")
+            onToggled: consent.checked = false
+        }
+        Text {
+            visible: !form.expose
+            Layout.fillWidth: true
+            text: root.intent.seven ? qsTrId("protection.full") : qsTrId("protection.content")
+            color: Theme.textSecondary
+            font: root.messageItem.font
+            wrapMode: Text.Wrap
+        }
+        OperationCheck {
+            id: consent
+            objectName: "protectionConsent"
+            Layout.fillWidth: true
+            visible: form.expose
+            text: remove.checked ? qsTrId("protection.plain") : qsTrId("protection.names")
+        }
+    }
     Component { id: batchContent; BatchEditor {} }
     Component {
         id: deletionContent
@@ -196,9 +282,9 @@ OperationConfirmationWindow {
     OperationFooterButton {
         objectName: "archiveEntryEditConfirm"
         visible: !root.explanation
-        text: root.external ? qsTrId("create.updatePreset") : root.creating ? qsTrId("plan.create") : root.title
+        text: root.protection && root.passwordEditor && root.passwordEditor.removing ? qsTrId("protection.remove") : root.external ? qsTrId("create.updatePreset") : root.creating ? qsTrId("plan.create") : root.title
         primary: true
-        enabled: root.external ? root.canWrite : root.token.length > 0 && (!root.renaming || root.validName)
+        enabled: root.protection ? Boolean(root.passwordEditor && root.passwordEditor.valid) : root.external ? root.canWrite : root.token.length > 0 && (!root.renaming || root.validName)
             && (!root.batch || Boolean(root.batchEditor && root.batchEditor.preview.valid))
         Keys.onEscapePressed: root.close()
         onClicked: root.submit()

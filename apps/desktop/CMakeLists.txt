@@ -87,7 +87,7 @@ qt_add_qml_module(xdzip-ui-resources
     URI Xdzip.Settings VERSION 1.0
     DEPENDENCIES QtQuick
     OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/qml/Xdzip/Settings"
-    SOURCES PreviewImages.h PreviewImages.cpp ImagePreviewProcess.h ImagePreviewProcess.cpp UiPreferences.h UiPreferences.cpp LandscapeCache.h LandscapeCache.cpp WallpaperView.h WallpaperView.cpp UiFonts.h UiFonts.cpp WindowsFrame.h WindowsFrame.cpp LinuxFrame.h LinuxFrame.cpp BuildInfo.h BuildInfo.cpp PopupPresentation.h PopupPresentation.cpp WindowPixelRatio.h WindowPixelRatio.cpp)
+    SOURCES ArchiveCredentials.h ArchiveCredentials.cpp PreviewImages.h PreviewImages.cpp ImagePreviewProcess.h ImagePreviewProcess.cpp UiPreferences.h UiPreferences.cpp LandscapeCache.h LandscapeCache.cpp WallpaperView.h WallpaperView.cpp UiFonts.h UiFonts.cpp WindowsFrame.h WindowsFrame.cpp LinuxFrame.h LinuxFrame.cpp BuildInfo.h BuildInfo.cpp PopupPresentation.h PopupPresentation.cpp WindowPixelRatio.h WindowPixelRatio.cpp)
 # Compile the QML declared in the resource manifest ahead of first launch.
 # Keep the original source resources available for Qt's cache fallback.
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/ui.qrc")
@@ -101,7 +101,9 @@ set_target_properties(xdzip-ui-resources PROPERTIES QT_QMLCACHEGEN_ARGUMENTS "--
 qt_target_qml_sources(xdzip-ui-resources NO_QMLDIR_TYPES PREFIX "/xdzip" QML_FILES ${XDZIP_QML_FILES})
 target_link_libraries(xdzip-ui-resources PRIVATE Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick)
 if(WIN32)
-    target_link_libraries(xdzip-ui-resources PRIVATE dwmapi user32)
+    target_link_libraries(xdzip-ui-resources PRIVATE dwmapi user32 advapi32)
+elseif(APPLE)
+    target_link_libraries(xdzip-ui-resources PRIVATE "-framework Security" "-framework CoreFoundation")
 elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     find_package(X11 REQUIRED COMPONENTS Xext)
     target_link_libraries(xdzip-ui-resources PRIVATE Qt6::GuiPrivate X11::X11 X11::Xext)

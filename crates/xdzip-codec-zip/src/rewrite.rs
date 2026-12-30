@@ -20,6 +20,122 @@ fn payload_error(error: xdzip_codec_api::payload::DecodeError) -> EncodeError {
     }
 }
 
+fn validate_layout(
+    directory: &crate::record::Directory,
+    snapshot: &[xdzip_codec_api::Entry],
+    protected: bool,
+    cancel: &Cancellation,
+) -> Result<Vec<u64>, EncodeError> {
+    if directory.base_offset != 0 || snapshot.len() != directory.records.len() {
+        return Err(EncodeError::Unsupported);
+    }
+    let mut central_end = directory.central_offset;
+    for record in &directory.records {
+        if record.central_offset != central_end {
+            return Err(EncodeError::Invalid);
+        }
+        central_end = central_end
+            .checked_add(
+                46 + record.name.len() as u64
+                    + record.extra.len() as u64
+                    + record.comment.len() as u64,
+            )
+            .ok_or(EncodeError::Limit)?;
+    }
+    if directory.central_offset.checked_add(directory.central_size) != Some(central_end)
+        || !matches!(directory.end_offset.checked_sub(central_end), Some(0 | 76))
+        || directory
+            .end_offset
+            .checked_add(22 + directory.comment.len() as u64)
+            != Some(directory.source_length)
+    {
+        // A central digital signature would be invalidated by a rewrite; do not silently discard it.
+        return Err(EncodeError::Unsupported);
+    }
+    let mut offsets: Vec<_> = directory
+        .records
+        .iter()
+        .map(|record| record.local_offset)
+        .collect();
+    offsets.sort_unstable();
+    // With no local records, the absolute directory start still exposes any prefix.
+    if offsets.first().copied().unwrap_or(directory.central_offset) != 0
+        || offsets.windows(2).any(|pair| pair[0] == pair[1])
+    {
+        return Err(EncodeError::Unsupported);
+    }
+    // Check every record, even when it would be removed. Retained AES payloads are copied verbatim.
+    for (record, entry) in directory.records.iter().zip(snapshot) {
+        check(cancel)?;
+        if (record.encrypted() && (!protected || record.flags & !0x080f != 0))
+            || (!record.encrypted()
+                && (record.method == 99
+                    || filter_extra(&record.extra, &[0x9901])? != record.extra
+                    || record.flags & !0x080e != 0
+                    || !crate::rewritable_method(record.method)))
+            || entry.warning
+            || entry.link
+            || (entry.directory && entry.size != 0)
+        {
+            return Err(EncodeError::Unsupported);
+        }
+    }
+    Ok(offsets)
+}
+
+fn checked_local(
+    original: &mut dyn ReadSource,
+    record: &crate::record::Record,
+    entry: &xdzip_codec_api::Entry,
+    offsets: &[u64],
+    central_offset: u64,
+    cancel: &Cancellation,
+) -> Result<crate::payload::LocalRecord, EncodeError> {
+    let physical = offsets
+        .binary_search(&record.local_offset)
+        .map_err(|_| EncodeError::Invalid)?;
+    let boundary = offsets.get(physical + 1).copied().unwrap_or(central_offset);
+    let local =
+        crate::payload::local_record(original, record, entry.name_bytes(), boundary, cancel)
+            .map_err(payload_error)?;
+    if local.data_end < local.data_start || local.end != boundary {
+        // Unknown inter-record material may carry metadata that cannot safely be relocated.
+        return Err(EncodeError::Unsupported);
+    }
+
+    Ok(local)
+}
+
+impl ZipCodec {
+    /// Refuse prefixes, signed directories and unknown inter-record data before a full rebuild.
+    pub fn validate_rebuild(
+        &self,
+        original: &mut dyn ReadSource,
+        snapshot: &[xdzip_codec_api::Entry],
+        cancel: &Cancellation,
+    ) -> Result<(), EncodeError> {
+        let directory =
+            read_directory(original, cancel, ScanLimits::default()).map_err(scan_error)?;
+        let offsets = validate_layout(
+            &directory,
+            snapshot,
+            crate::protected_rewrite(snapshot),
+            cancel,
+        )?;
+        for (record, entry) in directory.records.iter().zip(snapshot) {
+            checked_local(
+                original,
+                record,
+                entry,
+                &offsets,
+                directory.central_offset,
+                cancel,
+            )?;
+        }
+        Ok(())
+    }
+}
+
 impl RewriteCodec for ZipCodec {
     fn rewrite(
         &self,
@@ -55,62 +171,12 @@ impl RewriteCodec for ZipCodec {
                         .iter()
                         .any(|entry| !entry.directory))))
             || directory.records.len() != input.keep.len()
-            || directory.base_offset != 0
             || (!input.renames.is_empty() && input.renames.len() != input.keep.len())
-            || snapshot.len() != directory.records.len()
         {
             return Err(EncodeError::Unsupported);
         }
-        let mut central_end = directory.central_offset;
-        for record in &directory.records {
-            if record.central_offset != central_end {
-                return Err(EncodeError::Invalid);
-            }
-            central_end = central_end
-                .checked_add(
-                    46 + record.name.len() as u64
-                        + record.extra.len() as u64
-                        + record.comment.len() as u64,
-                )
-                .ok_or(EncodeError::Limit)?;
-        }
-        if directory.central_offset.checked_add(directory.central_size) != Some(central_end)
-            || !matches!(directory.end_offset.checked_sub(central_end), Some(0 | 76))
-            || directory
-                .end_offset
-                .checked_add(22 + directory.comment.len() as u64)
-                != Some(directory.source_length)
-        {
-            // A central digital signature would be invalidated by a rewrite; do not silently discard it.
-            return Err(EncodeError::Unsupported);
-        }
-        let mut offsets: Vec<_> = directory
-            .records
-            .iter()
-            .map(|record| record.local_offset)
-            .collect();
-        offsets.sort_unstable();
-        // With no local records, the absolute directory start still exposes any prefix.
-        if offsets.first().copied().unwrap_or(directory.central_offset) != 0
-            || offsets.windows(2).any(|pair| pair[0] == pair[1])
-        {
-            return Err(EncodeError::Unsupported);
-        }
-        // Check every record, even when it would be removed. Retained AES payloads are copied verbatim.
-        for (index, (record, entry)) in directory.records.iter().zip(&snapshot).enumerate() {
-            check(cancel)?;
-            if (record.encrypted() && (!protected || record.flags & !0x080f != 0))
-                || (!record.encrypted()
-                    && (record.method == 99
-                        || filter_extra(&record.extra, &[0x9901])? != record.extra
-                        || record.flags & !0x080e != 0
-                        || !crate::rewritable_method(record.method)))
-                || entry.warning
-                || entry.link
-                || (entry.directory && entry.size != 0)
-            {
-                return Err(EncodeError::Unsupported);
-            }
+        let offsets = validate_layout(&directory, &snapshot, protected, cancel)?;
+        for (index, record) in directory.records.iter().enumerate() {
             if let Some(Some(name)) = input.renames.get(index)
                 && (name.is_empty()
                     || name.len() > 4096
@@ -126,25 +192,14 @@ impl RewriteCodec for ZipCodec {
         let mut buffer = [0; 64 * 1024];
         for (index, mut record) in directory.records.into_iter().enumerate() {
             check(cancel)?;
-            let physical = offsets
-                .binary_search(&record.local_offset)
-                .map_err(|_| EncodeError::Invalid)?;
-            let boundary = offsets
-                .get(physical + 1)
-                .copied()
-                .unwrap_or(directory.central_offset);
-            let local = crate::payload::local_record(
+            let local = checked_local(
                 original,
                 &record,
-                snapshot[index].name_bytes(),
-                boundary,
+                &snapshot[index],
+                &offsets,
+                directory.central_offset,
                 cancel,
-            )
-            .map_err(payload_error)?;
-            if local.data_end < local.data_start || local.end != boundary {
-                // Unknown inter-record material may carry metadata that cannot safely be relocated.
-                return Err(EncodeError::Unsupported);
-            }
+            )?;
             if !input.keep[index] {
                 continue;
             }
@@ -632,6 +687,17 @@ mod tests {
         signature.splice(end..end, b"PK\x05\x05\x01\x00x".iter().copied());
         put32(&mut signature, end + 7 + 12, size + 7);
         assert_eq!(rewrite(&signature, &[]), Err(EncodeError::Unsupported));
+        for original in [sfx, signature] {
+            let mut file = Cursor::new(original);
+            let cancel = Cancellation::default();
+            let rows = ZipCodec
+                .scan(&mut file, &cancel, ScanLimits::default())
+                .unwrap();
+            assert_eq!(
+                ZipCodec.validate_rebuild(&mut file, &rows, &cancel),
+                Err(EncodeError::Unsupported)
+            );
+        }
         let mut extension = crate::zip64_fixture::archive(1);
         let zip64 = extension.len() - 98;
         extension.splice(zip64 + 56..zip64 + 56, b"opaque".iter().copied());

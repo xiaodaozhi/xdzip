@@ -196,6 +196,17 @@ pub enum Command {
         /// Archive-only identities, revalidated by the worker.
         options: crate::updating::MoveOptions,
     },
+    /// Rebuild one non-nested ZIP or 7z with explicit protection settings.
+    ChangePassword {
+        /// Frozen source session.
+        session: u64,
+        /// None explicitly removes encryption.
+        password: Option<crate::creation::Password>,
+        /// Encrypt the 7z index.
+        headers: bool,
+        /// Acknowledge clear content or exposed 7z names.
+        confirmed: bool,
+    },
     /// Rename or remove entries in one archive directory.
     EditEntries {
         /// Immutable source session.
@@ -445,6 +456,7 @@ impl Command {
             | Self::SelectMembers { session, .. }
             | Self::CopyEntries { session, .. }
             | Self::Move { session, .. }
+            | Self::ChangePassword { session, .. }
             | Self::EditEntries { session, .. }
             | Self::InspectAddition { session, .. }
             | Self::Update { session, .. }
@@ -520,6 +532,9 @@ impl Command {
                 path.capacity()
                     + proof.capacity()
                     + selected.iter().map(|s| s.capacity() + 24).sum::<usize>()
+            }
+            Self::ChangePassword { password, .. } => {
+                password.as_ref().map_or(0, |p| p.expose().len())
             }
             Self::EditEntries { options, .. } => options.bytes(),
             Self::Export { options, .. } | Self::ExportManifest { options, .. } => options.bytes(),
@@ -664,6 +679,7 @@ impl Command {
                     && selected.len() <= 10000
                     && selected.iter().all(|s| s.len() <= 20)
             }
+            Self::ChangePassword { session, .. } => *session != 0,
             Self::EditEntries { options, .. } => options.bounded(),
             Self::Export { options, .. } | Self::ExportManifest { options, .. } => {
                 options.bounded()
@@ -921,6 +937,8 @@ pub enum Payload {
         selection: Vec<u32>,
         /// Whole-source editing admission, independent of the displayed page.
         update_allowed: bool,
+        /// 0 unavailable, 1 add, 2 change or remove.
+        protection_mode: u8,
         /// Bit 0 encrypted, bit 1 split, bit 2 unsupported records.
         edit_restriction: u8,
         /// Container determined from source bytes.
@@ -2133,6 +2151,23 @@ fn execute(
                 *archive = None;
                 return Ok(Payload::TaskAccepted(id));
             }
+            Command::ChangePassword {
+                session,
+                password,
+                headers,
+                confirmed,
+            } => {
+                let current = archive
+                    .as_ref()
+                    .filter(|a| a.key().session.get() == session)
+                    .ok_or("stale_session")?;
+                let job = current.protection_job(password, headers, confirmed, control)?;
+                let id = shared.enqueue_task(request, tasks::Job::Update(job))?;
+                // Never keep an undo copy across a protection boundary.
+                *shared.history.lock().unwrap() = Default::default();
+                *archive = None;
+                return Ok(Payload::TaskAccepted(id));
+            }
             Command::EditEntries { session, options } => {
                 let current = archive
                     .as_ref()
@@ -2585,6 +2620,7 @@ fn execute(
         })?;
     Ok(Payload::Page {
         update_allowed,
+        protection_mode: archive.protection_mode,
         edit_restriction,
         session,
         key: page.key,
@@ -2823,6 +2859,7 @@ mod tests {
             Ok(Payload::Page {
                 selection: vec![],
                 update_allowed: false,
+                protection_mode: 0,
                 edit_restriction: 4,
                 key: QueryKey {
                     session: 1.try_into().unwrap(),

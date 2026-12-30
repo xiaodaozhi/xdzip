@@ -52,6 +52,7 @@ mod ffi {
         Move,
         CreateEntry,
         RenameEntry,
+        ChangePassword,
         DeleteEntries,
         Discover,
         Hash,
@@ -289,6 +290,7 @@ mod ffi {
         focus_row: u64,
         selection: Vec<u32>,
         update_allowed: bool,
+        protection_mode: u8,
         edit_restriction: u8,
         format: String,
         target_identity: String,
@@ -914,6 +916,12 @@ impl CommandClient {
                     }
                 }
             }
+            ffi::CommandKind::ChangePassword => Command::ChangePassword {
+                session: command.session,
+                password,
+                headers: command.encrypt_headers,
+                confirmed: command.all,
+            },
             ffi::CommandKind::CreateEntry
             | ffi::CommandKind::RenameEntry
             | ffi::CommandKind::DeleteEntries => {
@@ -1341,6 +1349,7 @@ impl EventReceiver {
                 focus_row,
                 selection,
                 update_allowed,
+                protection_mode,
                 edit_restriction,
                 format,
                 folder_name,
@@ -1366,6 +1375,7 @@ impl EventReceiver {
                 event.focus_row = focus_row;
                 event.selection = selection;
                 event.update_allowed = update_allowed;
+                event.protection_mode = protection_mode;
                 event.edit_restriction = edit_restriction;
                 event.format = format.label().into();
                 event.folder_name = folder_name;
@@ -1560,6 +1570,7 @@ fn empty_event() -> ffi::Event {
         focus_row: 0,
         selection: vec![],
         update_allowed: false,
+        protection_mode: 0,
         edit_restriction: 4,
         format: String::new(),
         target_identity: String::new(),

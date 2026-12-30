@@ -82,6 +82,7 @@ pub(crate) struct Job {
     operation: Operation,
 }
 enum Operation {
+    Protection(Option<creation::Password>, bool),
     Restore(bool),
     Sync(Box<maintenance::Sync>),
     Add(Option<Vec<xdzip_io::InputSelection>>),
@@ -175,6 +176,9 @@ impl Job {
                 .map(|row| std::mem::size_of::<Entry>() + row.metadata_capacity())
                 .sum::<usize>()
             + match &self.operation {
+                Operation::Protection(password, _) => {
+                    password.as_ref().map_or(0, |p| p.expose().len())
+                }
                 Operation::Restore(_) => 0,
                 Operation::Sync(sync) => sync.bytes(),
                 Operation::Add(selection) => selection.as_ref().map_or(0, |s| {
@@ -464,6 +468,47 @@ impl Archive {
         Ok(rows)
     }
 
+    pub(crate) fn protection_job(
+        &self,
+        password: Option<creation::Password>,
+        headers: bool,
+        confirmed: bool,
+        cancel: &Cancellation,
+    ) -> Result<Job, &'static str> {
+        use xdzip_codec_api::Format;
+        if !self.can_update()
+            || self.source.nested()
+            || !matches!(self.format, Format::SevenZip | Format::Zip)
+            || (headers && (password.is_none() || self.format != Format::SevenZip))
+            || !self.rows.iter().any(|row| !row.directory && row.size > 0)
+            || self
+                .rows
+                .iter()
+                .any(|row| row.link || (row.directory && row.size != 0))
+            || (password.is_none() && !self.rows.iter().any(|row| row.encrypted))
+            || (!confirmed && (password.is_none() || (self.format == Format::SevenZip && !headers)))
+        {
+            return Err("unsupported_feature");
+        }
+        existing_names(&self.rows, cancel)?;
+        Ok(Job {
+            parent: None,
+            history: None,
+            source: self.source.fork().map_err(|_| "source_changed")?,
+            rows: Arc::clone(&self.rows),
+            format: self.format,
+            password: self.password.clone(),
+            options: Options {
+                inputs: vec![],
+                directory: String::new(),
+                conflict: ConflictPolicy::Ask,
+            },
+            prefix: String::new(),
+            session: self.key.session.get(),
+            operation: Operation::Protection(password, headers),
+        })
+    }
+
     pub(crate) fn update_selected_job(
         &self,
         options: Options,
@@ -487,7 +532,10 @@ impl Archive {
 }
 pub(crate) fn initial(job: &Job, id: u64) -> Snapshot {
     let kind = match &job.operation {
-        Operation::Add(_) | Operation::Restore(_) | Operation::Sync(_) => TaskKind::Update,
+        Operation::Protection(..)
+        | Operation::Add(_)
+        | Operation::Restore(_)
+        | Operation::Sync(_) => TaskKind::Update,
         Operation::CopyEntries(_) => TaskKind::CopyEntries,
         Operation::Move(_) => TaskKind::Move,
         Operation::Edit(edit) => edit.kind(),
@@ -573,6 +621,7 @@ impl EncodeInput for Additions<'_> {
     }
 }
 struct Verify<'a> {
+    capture: Option<&'a mut xdzip_io::Stage>,
     digest: Option<Box<blake3::Hasher>>,
     original: Option<Box<dyn Read + 'a>>,
     work: &'a std::cell::Cell<u64>,
@@ -603,6 +652,9 @@ impl DecodedSink for Verify<'_> {
             .ok_or(DecodeError::Limit)?;
         if self.bytes > self.limit {
             return Err(DecodeError::Limit);
+        }
+        if let Some(stage) = &mut self.capture {
+            std::io::Write::write_all(*stage, data).map_err(|_| DecodeError::SourceIo)?;
         }
         if let Some(original) = &mut self.original {
             let mut buffer = [0; 8192];
@@ -876,11 +928,14 @@ fn run_layer(
         }
         let authority = ArchiveUpdate::open(job.source.display_path(), ids[0]).map_err(output)?;
         job.source.validate().map_err(|_| "source_changed")?;
-        let protection = protection::verify_source(job, control, s, start, publish)?;
-        let password = protection.as_ref().map(|p| p.password.expose());
-        let encrypt_headers = protection.as_ref().is_some_and(|p| p.encrypt_headers);
         workspace = Some(authority.workspace(id).map_err(output)?);
         let w = workspace.as_mut().expect("created workspace");
+        // Only the encoded and verified output stage is eligible for publication.
+        let mut capture = matches!(job.operation, Operation::Protection(..))
+            .then(|| w.stage().map_err(output))
+            .transpose()?;
+        let protection =
+            protection::verify_source(job, capture.as_mut(), control, s, start, publish)?;
         if let Operation::Restore(redo) = job.operation {
             return history::restore(job, redo, control, w, authority, s, &mut |s| {
                 emit(s, start, publish)
@@ -1136,53 +1191,96 @@ fn run_layer(
             Some(layout) => layout,
             None => codec(job.format),
         };
-        writer
-            .rewrite(
+        let (password, encrypt_headers) = match &job.operation {
+            Operation::Protection(next, headers) => {
+                (next.as_ref().map(creation::Password::expose), *headers)
+            }
+            _ => (
+                protection
+                    .as_ref()
+                    .and_then(|p| p.password.as_ref())
+                    .map(|p| p.expose()),
+                protection.as_ref().is_some_and(|p| p.encrypt_headers),
+            ),
+        };
+        let settings = EncodeSettings {
+            solid: false,
+            encrypt_headers,
+            method: match job.format {
+                xdzip_codec_api::Format::SevenZip => "lzma2",
+                xdzip_codec_api::Format::Lha => "lh5",
+                xdzip_codec_api::Format::Iso => "iso9660",
+                _ => "deflate",
+            },
+            level: if iso.is_some() { 0 } else { 6 },
+            password,
+        };
+        let mut progress = |p: EncodeProgress<'_>| {
+            let (s, publish) = &mut *context.borrow_mut();
+            s.current = p.name.into();
+            s.decoded_bytes = p.input_bytes;
+            emit(s, start, *publish);
+        };
+        if let Some(data) = capture {
+            let mut offset = 0;
+            let mut offsets = Vec::with_capacity(expected.len());
+            let mut entries = Vec::with_capacity(expected.len());
+            for row in job.rows.iter() {
+                offsets.push(offset);
+                offset += row.size;
+                entries.push(EncodeEntry {
+                    name: std::str::from_utf8(row.name_bytes())
+                        .map_err(|_| "unsafe_name")?
+                        .trim_end_matches('/')
+                        .into(),
+                    directory: row.directory,
+                    size: row.size,
+                    modified_unix: extraction::conversion::modified(row.modified_dos),
+                });
+            }
+            let prepared = extraction::conversion::Prepared::from_stage(
+                job.source.fork().map_err(|_| "source_changed")?,
+                data,
+                offsets,
+            );
+            let input = Additions {
+                tree: None,
+                copied: Some(&prepared),
+                content: None,
+                indices: (0..entries.len()).collect(),
+                entries,
+            };
+            codec(job.format).encode(&input, &mut out, settings, &control.cancel, &mut progress)
+        } else {
+            writer.rewrite(
                 &mut job.source,
                 RewriteInput {
                     keep: &keep,
                     renames: &rewrite_names,
                     additions: &additions,
-                    settings: EncodeSettings {
-                        solid: false,
-                        encrypt_headers,
-                        method: match job.format {
-                            xdzip_codec_api::Format::SevenZip => "lzma2",
-                            xdzip_codec_api::Format::Lha => "lh5",
-                            xdzip_codec_api::Format::Iso => "iso9660",
-                            _ => "deflate",
-                        },
-                        level: if iso.is_some() { 0 } else { 6 },
-                        password,
-                    },
+                    settings,
                 },
                 &mut out,
                 &control.cancel,
-                &mut |p| {
-                    let (s, publish) = &mut *context.borrow_mut();
-                    s.current = p.name.into();
-                    s.decoded_bytes = p.input_bytes;
-                    emit(s, start, *publish);
-                },
+                &mut progress,
             )
-            .map_err(|e| {
-                if stopped() {
-                    "cancelled"
-                } else if let Some(failure) = output_error.get() {
-                    output(failure)
-                } else {
-                    match e {
-                        EncodeError::Source => "source_changed",
-                        EncodeError::Output => {
-                            output_error.get().map(output).unwrap_or("output_io")
-                        }
-                        EncodeError::Name => "entry_name_unrepresentable",
-                        EncodeError::Unsupported => "unsupported_feature",
-                        EncodeError::Limit => "resource_limit",
-                        _ => "integrity_error",
-                    }
+        }
+        .map_err(|e| {
+            if stopped() {
+                "cancelled"
+            } else if let Some(failure) = output_error.get() {
+                output(failure)
+            } else {
+                match e {
+                    EncodeError::Source => "source_changed",
+                    EncodeError::Output => output_error.get().map(output).unwrap_or("output_io"),
+                    EncodeError::Name => "entry_name_unrepresentable",
+                    EncodeError::Unsupported => "unsupported_feature",
+                    EncodeError::Limit => "resource_limit",
+                    _ => "integrity_error",
                 }
-            })?;
+            }
+        })?;
         s.written_bytes = written.get();
         s.status = Status::Verifying;
         emit(s, start, publish);
@@ -1208,7 +1306,13 @@ fn run_layer(
                 expected.len(),
             )
             .map_err(|_| "integrity_error")?;
-        if protection.is_some() && !protected_rewrite(job.format, &rows) {
+        if protection.is_some()
+            && (if password.is_some() {
+                !protected_rewrite(job.format, &rows)
+            } else {
+                rows.iter().any(|row| row.encrypted)
+            })
+        {
             return Err("integrity_error");
         }
         let verify_work = std::cell::Cell::new(0u64);
@@ -1256,6 +1360,7 @@ fn run_layer(
                     .as_ref()
                     .and_then(|p| retained.get(ordinal).map(|index| p.digests[*index]));
                 let mut sink = Verify {
+                    capture: None,
                     digest: digest.map(|_| Box::new(blake3::Hasher::new())),
                     original: if let (Some(layout), Some(&index)) = (&iso, retained.get(ordinal)) {
                         Some(

@@ -2400,6 +2400,82 @@ fn protected_zip_authenticates_even_discarded_files_and_never_downgrades() {
 }
 
 #[test]
+fn protected_zip_rebuild_requires_confirmation_and_verifies_before_commit() {
+    let fixture = Fixture::new();
+    let path = fixture.0.join("change.zip");
+    fs::write(
+        &path,
+        extraction::password_tests::archive_bytes(
+            &[
+                ("one", b"unchanged", None, false),
+                ("empty", b"", None, false),
+            ],
+            8,
+        ),
+    )
+    .unwrap();
+    let before = fs::read(&path).unwrap();
+    let control = Control::default();
+    let archive = Archive::open(&path, &control.cancel).unwrap();
+    let job = archive
+        .protection_job(
+            Some(creation::Password::new("first".into()).unwrap()),
+            false,
+            false,
+            &control.cancel,
+        )
+        .unwrap();
+    drop(archive);
+    let cancelled = execute(job, &control, |s| {
+        if s.status == Status::Verifying {
+            control.cancel();
+        }
+    });
+    assert_eq!(cancelled.status, Status::Cancelled);
+    assert_eq!(fs::read(&path).unwrap(), before);
+    for (old, new, confirmed, success) in [
+        ("", "first", false, true),
+        ("wrong", "second", false, false),
+        ("first", "second", false, true),
+        ("first", "", true, false),
+        ("second", "", true, true),
+    ] {
+        let original = fs::read(&path).unwrap();
+        let control = Control::default();
+        let archive = Archive::open_with_password(
+            &path,
+            &control.cancel,
+            (!old.is_empty()).then(|| extraction::Password::new(old.into()).unwrap()),
+        )
+        .unwrap();
+        assert!(
+            archive
+                .protection_job(None, false, false, &control.cancel)
+                .is_err()
+        );
+        let job = archive
+            .protection_job(
+                (!new.is_empty()).then(|| creation::Password::new(new.into()).unwrap()),
+                false,
+                confirmed,
+                &control.cancel,
+            )
+            .unwrap();
+        drop(archive);
+        let result = execute(job, &control, |s| assert!(s.password_prompt.is_none()));
+        if success {
+            assert_eq!(result.status, Status::Succeeded, "{}", result.error);
+            assert_eq!(result.verified_files, 2);
+            let after = Archive::open(&path, &control.cancel).unwrap();
+            assert_eq!(after.rows[0].encrypted, !new.is_empty());
+        } else {
+            assert_eq!(result.status, Status::Failed);
+            assert_eq!(fs::read(&path).unwrap(), original);
+        }
+    }
+}
+
+#[test]
 fn protected_zip_rename_and_add_use_the_opening_password() {
     let fixture = Fixture::new();
     let path = fixture.0.join("protected.zip");

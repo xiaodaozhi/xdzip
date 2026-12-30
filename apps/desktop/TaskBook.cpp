@@ -1,4 +1,5 @@
 #include "TaskBook.h"
+#include "ArchiveCredentials.h"
 #include "UiText.h"
 #include <QCryptographicHash>
 #include <QDateTime>
@@ -357,7 +358,7 @@ void TaskBook::remove(const QString &id) {
         save();
 }
 QString TaskBook::begin(QVariantMap row) {
-    if (row.isEmpty())
+    if (row.isEmpty() || ArchiveCredentials::privateMode())
         return {};
     const auto id = QUuid::createUuid().toString(QUuid::WithoutBraces);
     row.insert("id", id);

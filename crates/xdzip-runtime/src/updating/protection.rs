@@ -24,7 +24,7 @@ pub(crate) fn protected_rewrite(format: Format, rows: &[Entry]) -> bool {
 }
 
 pub(super) struct Protection {
-    pub password: extraction::Password,
+    pub password: Option<extraction::Password>,
     pub encrypt_headers: bool,
     pub digests: Vec<blake3::Hash>,
 }
@@ -49,39 +49,58 @@ pub(super) fn headers(
 
 pub(super) fn verify_source(
     job: &mut Job,
+    mut capture: Option<&mut xdzip_io::Stage>,
     control: &Control,
     stats: &mut Snapshot,
     start: Instant,
     publish: &mut dyn FnMut(Snapshot),
 ) -> Result<Option<Protection>, &'static str> {
-    if !job.rows.iter().any(|row| row.encrypted) {
+    let encrypted = job.rows.iter().any(|row| row.encrypted);
+    if !encrypted && capture.is_none() {
         return Ok(None);
     }
-    if !protected_rewrite(job.format, &job.rows) {
+    if encrypted && !protected_rewrite(job.format, &job.rows) {
         return Err("unsupported_encryption");
     }
-    let password = match job.password.take() {
-        Some(password) => password,
-        None => {
-            let name = job
-                .source
-                .display_path()
-                .file_name()
-                .ok_or("source_changed")?;
-            Interaction::destination_password(
-                &name.to_string_lossy(),
-                control,
-                stats,
-                start,
-                publish,
-            )?
-        }
+    if capture.is_some() && job.format == Format::Zip {
+        xdzip_codec_zip::ZipCodec
+            .validate_rebuild(&mut job.source, &job.rows, &control.cancel)
+            .map_err(|error| match error {
+                xdzip_codec_api::encode::EncodeError::Cancelled => "cancelled",
+                xdzip_codec_api::encode::EncodeError::Limit => "resource_limit",
+                xdzip_codec_api::encode::EncodeError::Unsupported => "unsupported_feature",
+                _ => "integrity_error",
+            })?;
+    }
+    let password = if encrypted {
+        Some(match job.password.take() {
+            Some(password) => password,
+            None => {
+                let name = job
+                    .source
+                    .display_path()
+                    .file_name()
+                    .ok_or("source_changed")?;
+                Interaction::destination_password(
+                    &name.to_string_lossy(),
+                    control,
+                    stats,
+                    start,
+                    publish,
+                )?
+            }
+        })
+    } else {
+        None
     };
-    if !creation::Password::valid(password.expose()) {
+    if password
+        .as_ref()
+        .is_some_and(|p| !creation::Password::valid(p.expose()))
+    {
         return Err("invalid_password");
     }
     let encrypt_headers = headers(job.format, &mut job.source, control)?;
-    let secret = Some(password.expose());
+    let secret = password.as_ref().map(|p| p.expose());
     let mut reader = codec(job.format)
         .open_payload_with_password(&mut job.source, &job.rows, &control.cancel, secret)
         .map_err(decoding)?;
@@ -101,6 +120,7 @@ pub(super) fn verify_source(
         stats.current.clone_from(&row.display_name);
         emit(stats, start, publish);
         let mut sink = Verify {
+            capture: capture.as_deref_mut(),
             digest: Some(Box::new(blake3::Hasher::new())),
             original: None,
             work: &work,

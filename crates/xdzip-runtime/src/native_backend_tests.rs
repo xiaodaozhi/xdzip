@@ -470,6 +470,51 @@ fn seven_zip_protected_update_preserves_name_visibility_and_all_payloads() {
             std::fs::read(f.0.join("decoded/new.txt")).unwrap(),
             b"new bytes"
         );
+        let cancel = Default::default();
+        assert!(
+            updated
+                .protection_job(
+                    Some(creation::Password::new("changed".into()).unwrap()),
+                    false,
+                    false,
+                    &cancel
+                )
+                .is_err()
+        );
+        let job = updated
+            .protection_job(
+                Some(creation::Password::new("changed".into()).unwrap()),
+                !headers,
+                true,
+                &cancel,
+            )
+            .unwrap();
+        drop(updated);
+        task(false, |control, publish| {
+            updating::run(job, 5, control, publish)
+        });
+        assert_eq!(
+            matches!(
+                Archive::open(&path, &cancel),
+                Err(ScanError::PasswordRequired)
+            ),
+            !headers
+        );
+        let changed = Archive::open_with_password(
+            &path,
+            &cancel,
+            Some(extraction::Password::new("changed".into()).unwrap()),
+        )
+        .unwrap();
+        assert_eq!(check(&changed, false).verified_files, 3);
+        let job = changed.protection_job(None, false, true, &cancel).unwrap();
+        drop(changed);
+        task(false, |control, publish| {
+            updating::run(job, 6, control, publish)
+        });
+        let clear = Archive::open(&path, &cancel).unwrap();
+        assert!(clear.rows.iter().all(|r| !r.encrypted));
+        assert_eq!(check(&clear, false).verified_files, 3);
     }
 }
 
