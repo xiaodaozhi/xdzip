@@ -209,6 +209,38 @@ def publish(mode, tag, run_id, snapshot, previous=None, automatic=False):
     return state, result
 
 
+def inspect_draft(state):
+    client = partner.Partner(os.environ['XDZIP_STORE_PRODUCT_ID'])
+    sid = state.get('sid', '')
+    require(state['product'] == client.product and re.fullmatch('[0-9]+', sid),
+            'No owned draft to inspect')
+    baseline, pending = client.app()
+    require(baseline == state['baseline'] and pending == sid, 'Published baseline or pending draft changed')
+    draft = client.get(sid)
+    published = client.get(baseline)
+    status = client.status(sid)
+
+    def code(value):
+        return value if isinstance(value, str) and re.fullmatch('[A-Za-z][A-Za-z0-9_.-]{0,89}', value) else None
+
+    def details(value):
+        report = value.get('statusDetails') or {}
+        return {key: [code(row.get('code')) for row in report.get(key, []) or []]
+                for key in ('errors', 'warnings')}
+
+    def version(value):
+        return value if isinstance(value, str) and re.fullmatch(r'[0-9]+(\.[0-9]+){3}', value) else None
+
+    print(json.dumps({
+        'tag': state['tag'], 'submission': sid, 'receipt_stage': code(state['stage']),
+        'upload_receipt': bool(state.get('upload')), 'draft_status': code(draft.get('status')),
+        'api_status': code(status.get('status')), 'draft_details': details(draft),
+        'api_details': details(status), 'matches_published_baseline': listing.clone_matches(draft, published),
+        'packages': [{'version': version(row.get('version')), 'file_status': code(row.get('fileStatus'))}
+                     for row in draft['applicationPackages']],
+    }, sort_keys=True))
+
+
 def verify(client, state):
     sid = state['sid']
     status = client.status(sid)
@@ -278,6 +310,10 @@ def main(action):
         return
     require(action == 'publish', 'Unknown action')
     mode = os.environ.get('STORE_MODE') or 'plan'
+    if mode == 'inspect':
+        require(os.environ['GITHUB_EVENT_NAME'] == 'workflow_dispatch', 'Inspect requires manual dispatch')
+        require(os.environ.get('STORE_RUN'), 'Specify the Store publish run ID')
+        return inspect_draft(github.prior(os.environ['STORE_RUN']))
     prior = github.prior(os.environ['STORE_RUN']) if mode == 'resume' else None
     confirmed = os.environ.get('STORE_PENDING_DRAFT', '')
     unconfirmed = prior and prior['stage'] == 'planned' and not prior.get('sid')

@@ -20,6 +20,26 @@ class RequestFailed(RuntimeError):
     pass
 
 
+def error_codes(response):
+    """Keep machine-readable service codes and discard messages and identifiers."""
+    try:
+        data = json.loads(response.read(65536))
+    except (OSError, ValueError, HTTPException):
+        return []
+    if not isinstance(data, dict):
+        return []
+    error = data.get('error')
+    headers = [data, error] if isinstance(error, dict) else [data]
+    codes = set()
+    for item in headers:
+        details = item.get('details')
+        entries = [item, *details] if isinstance(details, list) else [item]
+        for entry in entries:
+            if isinstance(entry, dict) and re.fullmatch(r'[A-Za-z][A-Za-z0-9_.-]{0,89}', str(entry.get('code', ''))):
+                codes.add(entry['code'])
+    return sorted(codes)
+
+
 def request(url, method='GET', headers=None, body=None, blob=False):
     opener = build_opener(listing['NoRedirect']())
     for attempt in range(3):
@@ -32,7 +52,9 @@ def request(url, method='GET', headers=None, body=None, blob=False):
         except (OSError, ValueError, HTTPException) as exc:
             code = exc.code if isinstance(exc, HTTPError) else 0
             if method != 'GET' or attempt == 2 or (code and code != 429 and code < 500):
-                raise RequestFailed(f'{method} failed, HTTP {code or "response unavailable"}') from None
+                codes = error_codes(exc) if isinstance(exc, HTTPError) else []
+                suffix = ' (' + ', '.join(codes) + ')' if codes else ''
+                raise RequestFailed(f'{method} failed, HTTP {code or "response unavailable"}{suffix}') from None
             delay = getattr(exc, 'headers', {}).get('Retry-After', '')
             time.sleep(min(int(delay), 60) if delay.isdigit() else 2 ** attempt)
 

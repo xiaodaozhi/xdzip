@@ -2,6 +2,7 @@
 import json
 import base64
 import copy
+from io import BytesIO
 from datetime import datetime, timedelta, timezone
 import os
 from pathlib import Path
@@ -666,6 +667,25 @@ class Store(unittest.TestCase):
                 self.assertIn('state=closed', gh.call_args.args)
                 self.assertIn('state_reason=completed', gh.call_args.args)
                 self.assertIn('CommitStarted', ' '.join(gh.call_args.args))
+
+    def test_store_error_reports_codes_without_messages_or_identifiers(self):
+        payload = {'error': {'code': 'InvalidState', 'message': 'private@example.invalid',
+                             'details': [{'code': 'SubmissionLocked'}, {'code': 'private@example.invalid'}]}}
+        self.assertEqual(partner.error_codes(BytesIO(encode(payload))), ['InvalidState', 'SubmissionLocked'])
+
+    @patch.dict(os.environ, XDZIP_STORE_PRODUCT_ID='A' * 12)
+    def test_inspect_store_draft_uses_reads_only(self):
+        client = Mock(product='A' * 12)
+        client.app.return_value = ('11', '12')
+        baseline = copy.deepcopy(self.before)
+        draft = dict(copy.deepcopy(baseline), id='12', status='PendingCommit')
+        client.get.side_effect = [draft, baseline]
+        client.status.return_value = {'status': 'PendingCommit'}
+        state = {'product': client.product, 'sid': '12', 'baseline': '11', 'stage': 'created', 'tag': 'v0.24.21'}
+        with patch.object(partner, 'Partner', return_value=client), patch('builtins.print') as printed:
+            ci.inspect_draft(state)
+        self.assertTrue(json.loads(printed.call_args.args[0])['matches_published_baseline'])
+        self.assertEqual([call[0] for call in client.mock_calls], ['app', 'get', 'get', 'status'])
 
     def test_lost_create_response_recovers_only_the_logged_pending_id(self):
         line = b'2026-12-30T02:54:44.6096474Z Create response lost. Inspect pending draft 123456\n'

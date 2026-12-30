@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: Plan is read-only. Resume commits a verified owned draft. Listing-only submits without a new package.
+        description: Plan and inspect are read-only. Resume commits a verified owned draft. Listing-only submits without a new package.
         type: choice
-        options: [plan, draft, publish, resume, listing-only]
+        options: [plan, inspect, draft, publish, resume, listing-only]
         default: plan
       release_tag:
         description: Stable tag (defaults to latest)
