@@ -16153,6 +16153,62 @@ QtObject {
         QVERIFY(prefs->editBookmark(0, "", {}));
         QVERIFY(QFile::exists(pathA));
     }
+    void dualPaneExitPreviewHover_data() {
+        archiveEntryEditMenus_data();
+    }
+    void dualPaneExitPreviewHover() {
+        QFETCH(QString, language);
+        QFETCH(double, scale);
+        QFETCH(bool, dark);
+        const auto restoreLanguage = qScopeGuard([] { initializeUiText("zh-CN"); });
+        QVERIFY(initializeUiText(language));
+        QTemporaryDir profile;
+        QVERIFY(profile.isValid());
+        test_environment::ScopedVariable config("XDZIP_SETTINGS_PATH",
+                                                profile.filePath("settings.ini"));
+        QVERIFY(config.valid());
+        QQmlApplicationEngine engine;
+        engine.load(QUrl("qrc:/xdzip/ui/Browser.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        auto *prefs = engine.singletonInstance<UiPreferences *>("Xdzip.Settings", "AppSettings");
+        QVERIFY(window && prefs);
+        QVERIFY(prefs->saveDetails(dark ? "dark" : "light", scale, language, "standard", true,
+                                   false, false, "tabs"));
+        window->resize(1440, 820);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        auto *page = qobject_cast<QQuickItem *>(window->property("activePage").value<QObject *>());
+        QVERIFY(page);
+        auto *controller = page->findChild<BrowserController *>();
+        QVERIFY(controller);
+        controller->openPath(QStringLiteral(XDZIP_FIXTURES "/visual-main.zip"));
+        QTRY_VERIFY(controller->ready() && !controller->busy());
+        QVERIFY(page->setProperty("inspectorRequested", true));
+        auto *toggle = findVisual(page, "browserDualButton");
+        auto *close = findVisual(page, "inspectorClose");
+        QVERIFY(toggle && close && QMetaObject::invokeMethod(toggle, "click"));
+        QQuickItem *exitDual = nullptr;
+        QTRY_VERIFY((exitDual = findVisual(page, "exitDual")) && exitDual->isVisible());
+        const auto center = [](QQuickItem *item) {
+            return item->mapToScene(item->boundingRect().center()).toPoint();
+        };
+        QSignalSpy frames(window, &QQuickWindow::afterAnimating);
+        window->requestUpdate();
+        QTRY_VERIFY(!frames.isEmpty());
+        const auto exitPosition = center(exitDual);
+        moveTestPointer(window, exitPosition);
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, exitPosition);
+        QTRY_VERIFY(!page->property("dual").toBool() && close->isVisible());
+        frames.clear();
+        window->requestUpdate();
+        QTRY_VERIFY(!frames.isEmpty());
+        QVERIFY(!close->contains(close->mapFromScene(exitPosition)));
+        QVERIFY(!close->property("hovered").toBool());
+        moveTestPointer(window, center(close));
+        QTRY_VERIFY(close->property("hovered").toBool());
+        moveTestPointer(window, exitPosition);
+        QTRY_VERIFY(!close->property("hovered").toBool());
+    }
     void dualPaneErrorsAndCommittedEdits_data() {
         archiveEntryEditMenus_data();
     }

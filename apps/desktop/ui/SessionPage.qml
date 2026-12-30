@@ -3050,6 +3050,8 @@ Item {
                 wallpaperBackdrop: visible && root.archiveWallpaperActive ? root.wallpaperBackdrop : null
                 wallpaperOrigin: Qt.point(pageColumn.x + archiveWorkspace.x + x, pageColumn.y + archiveWorkspace.y + y)
                 visible: root.inspectorVisible
+                // The inspector can become visible while the archive area is still at the dual toolbar's position.
+                closeHoverEnabled: archiveWorkspace.y >= toolbarLoader.y + toolbarLoader.height
                 Layout.preferredWidth: Math.round(Theme.inspectorWidth)
                 Layout.minimumWidth: Math.round(Theme.inspectorWidth)
                 Layout.maximumWidth: Math.round(Theme.inspectorWidth)

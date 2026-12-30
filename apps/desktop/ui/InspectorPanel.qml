@@ -26,6 +26,7 @@ Rectangle {
     required property var previewSelectionEntries
     property bool standalone: false
     readonly property bool showCloseAction: !standalone
+    property bool closeHoverEnabled: true
     property bool canExtract: false
     property WallpaperView wallpaperBackdrop: null
     readonly property real previewTintOpacity: 1 - Theme.wallpaperArchiveExposure * Theme.wallpaperArchivePreviewExposure
@@ -284,6 +285,7 @@ Rectangle {
             leftPadding: 0
             rightPadding: 0
             asset: "close"
+            hoverEnabled: panel.closeHoverEnabled
             hoverColor: panel.wallpaperBackdrop ? Theme.wallpaperArchiveSelection : Theme.selection
             Accessible.name: qsTrId("ui.0b4ff2491b1d")
             explanation: Accessible.name
