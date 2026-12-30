@@ -27,6 +27,7 @@ class EntryViewDocument : public QObject {
     Q_OBJECT
     QML_ELEMENT
     QML_UNCREATABLE("The archive reader creates entry documents")
+    Q_PROPERTY(QString documentKind READ documentKind CONSTANT)
     Q_PROPERTY(QString filename READ filename NOTIFY pageChanged)
     Q_PROPERTY(int imageIndex READ imageIndex NOTIFY sequenceChanged)
     Q_PROPERTY(int imageCount READ imageCount NOTIFY sequenceChanged)
@@ -87,6 +88,7 @@ class EntryViewDocument : public QObject {
     QVariantMap searchHit() const {
         return m_source.hit;
     }
+    QString documentKind() const;
     QString filename() const {
         return m_source.name;
     }
@@ -223,6 +225,7 @@ class EntryViewDocument : public QObject {
     void raise();
 
   signals:
+    void inlineImage(const QString &path, const QImage &image);
     void pageChanged();
     void sequenceChanged();
     void initialTextAvailable(int lineCount);
@@ -237,6 +240,10 @@ class EntryViewDocument : public QObject {
     void closeFinalized();
 
   private:
+    friend class DocumentPreview;
+    friend class PdfPageSurface;
+    bool requestInlineImage(const QString &relative);
+    QString m_inlinePath;
     friend class BrowserController;
     friend class ViewerLink;
     friend class ViewerClient;

@@ -32,6 +32,7 @@ crates/xdzip-codec-rar/tests/fixtures/legacy20/LICENSE.junrar.txt -text whitespa
 # Preserve the pinned original restricted-reference notice byte for byte.
 third_party/rar-wire-mappings/UnRAR-7.3.1-license.txt -text -whitespace
 # Preserve the exact pinned upstream Rust vendor notices on every platform.
+third_party/rust-vendor-notices/alloc-stdlib/LICENSE -text -whitespace
 third_party/rust-vendor-notices/bytecode-alliance/LICENSE-* -text -whitespace
 third_party/rust-vendor-notices/r-efi/AUTHORS -text -whitespace
 # Preserve the Qt-pinned Public Suffix List and its original license bytes.

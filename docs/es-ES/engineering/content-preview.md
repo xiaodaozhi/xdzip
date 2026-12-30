@@ -8,6 +8,8 @@ Cuando la tarjeta de propiedades está visible, seleccionar un archivo compatibl
 
 <a name="xdzip-capabilities-and-budgets"></a>
 
+El visor independiente procesa los documentos en un proceso separado con un límite de 15 segundos por solicitud. Los PDF admiten hasta 32 MiB y 500 páginas. Solo se muestran páginas estáticas, sin ejecutar scripts ni acciones. El texto se extrae solo para búsquedas o para la vista de texto. En UTF-8, el límite es de 1 MiB para Markdown y de 4 MiB para CSV, TSV, JSON y XML. Las tablas muestran hasta 20 000 registros. XML no admite DTD.
+
 ## Capacidades y presupuestos
 
 Solo se admiten archivos regulares legibles, de tamaño conocido y sin nombres peligrosos. La lista de extensiones de texto permitidas es txt, md, log, json, csv, tsv, toml, yaml, yml, ini, xml, rs, c, cpp, h y py. Solo se acepta UTF-8 estricto o UTF-16 con BOM. La entrada y el UTF-8 convertido se limitan cada uno a 256 KiB; se prohíben bytes de control binarios como NUL. El contenido se muestra en un control PlainText; etiquetas, URL, texto de programas y macros no se ejecutan.

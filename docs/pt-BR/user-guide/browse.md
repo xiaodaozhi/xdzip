@@ -19,6 +19,12 @@ Para escolher o modo apenas desta vez, clique com o botão direito no arquivo e 
 
 Por padrão, os arquivos compactados abrem em abas. Altere a configuração para abri-los em janelas separadas. Um ZIP/ZIP64 comum em arquivo único pode indexar até um milhão de registros físicos. Índices grandes carregam linhas sob demanda. Você pode verificar todo o ZIP com índice em disco e extrair arquivos comuns selecionados dentro dos limites da tarefa. A edição continua indisponível. [Limites de arquivos grandes](../engineering/large-index.md)
 
+## Prévia de documentos
+
+O visualizador integrado permite navegar por páginas PDF estáticas, ampliar, girar e pesquisar na camada de texto. Digitalizações sem texto não permitem pesquisa. Ações e scripts de PDF não são executados. A exportação preserva o original.
+
+Na prévia do editor, navegue pelos títulos Markdown, filtre CSV e TSV ou expanda nós JSON e XML e copie caminhos. Volte ao original para editar o rascunho. As imagens Markdown devem usar caminhos relativos do mesmo arquivo compactado.
+
 ## Busca e filtros rápidos
 
 Clique na seta ao lado da lupa para escolher um filtro ou **Adicionar condição**. Edite o valor selecionado e pressione Enter. Salve até 12 filtros aplicados no dispositivo. Para remover um deles, aplique-o e escolha **Remover este filtro**.

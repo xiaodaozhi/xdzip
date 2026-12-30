@@ -528,6 +528,12 @@ Loaded loadFile(const QString &path, const EntryViewDocument::Source &source,
     result.size = file.size();
     if (source.hexOnly)
         return result;
+    // PDF bytes never enter the text decoder or the editable draft.
+    if (source.name.endsWith(".pdf", Qt::CaseInsensitive)) {
+        if (result.size > 32 * 1024 * 1024)
+            result.error = qtTrId("preview.entryLimit");
+        return result;
+    }
     if (result.kind) {
         if (result.size <= 0 || result.size > ImagePreview::EncodedLimit) {
             result.error = qtTrId("preview.imageLimit");
@@ -807,13 +813,14 @@ void EntryViewDocument::load(int format) {
                 }
                 const bool readableText =
                     loaded.internal && loaded.error.isEmpty() && !doc.imageView() && !doc.hexOnly();
-                doc.m_paged = readableText && loaded.size > EditableBytes;
+                const bool pdf = doc.documentKind() == "pdf";
+                doc.m_paged = readableText && !pdf && loaded.size > EditableBytes;
                 // QTextDocument represents U+2029 and ordinary newlines as the
                 // same block boundary. Such inputs are readable and exportable
                 // as original bytes, but cannot safely be written from the editor.
                 if (!loaded.reversible)
                     doc.m_message = qtTrId("editor.loss");
-                doc.m_editable = readableText && loaded.reversible && !doc.m_paged &&
+                doc.m_editable = readableText && !pdf && loaded.reversible && !doc.m_paged &&
                                  doc.m_source.writable && loaded.newline != Mixed &&
                                  !loaded.text.contains(QChar::ParagraphSeparator);
                 doc.m_text = std::move(loaded.text);
@@ -1343,6 +1350,8 @@ QString EntryViewDocument::newline() const {
     }
 }
 QString EntryViewDocument::readOnlyReason() const {
+    if (documentKind() == "pdf")
+        return {};
     if (!m_contentReady || m_editable || imageView())
         return {};
     if (m_paged)
@@ -1957,8 +1966,35 @@ void EntryViewDocument::taskFinished(bool save, bool succeeded, const QString &e
     if (save)
         emit saveFinished(succeeded);
 }
+QString EntryViewDocument::documentKind() const {
+    if (hexOnly() || imageView())
+        return {};
+    const auto suffix = QFileInfo(filename()).suffix().toLower();
+    static const QStringList kinds{"pdf", "md", "markdown", "csv", "tsv", "json", "xml"};
+    return kinds.contains(suffix) ? suffix : QString{};
+}
+bool EntryViewDocument::requestInlineImage(const QString &relative) {
+    if (!canNavigateImages() || m_pendingPage || relative.contains(':') ||
+        relative.contains('\\') || relative.startsWith('/') || relative.split('/').contains(".."))
+        return false;
+    const QString path = m_source.path.left(m_source.path.lastIndexOf('/') + 1) + relative;
+    int match = -1;
+    for (int i = 0; i < m_sequence.size(); ++i) {
+        if (m_sequence.at(i).path != path)
+            continue;
+        if (match >= 0 || m_sequence.at(i).encrypted)
+            return false;
+        match = i;
+    }
+    if (match < 0)
+        return false;
+    m_inlinePath = relative;
+    requestImage(match, ReaderPagePreviewSide);
+    return true;
+}
 bool EntryViewDocument::canNavigateImages() const {
-    return m_sequence.size() > 1 && !m_loading && !m_busy && m_current->load() &&
+    return m_sequence.size() > (imageView() ? 1 : 0) && !m_loading && !m_busy &&
+           m_current->load() &&
            (m_client
                 ? m_navigationAllowed
                 : m_reader && m_reader->ready() && !m_reader->m_closing &&
@@ -2131,6 +2167,10 @@ void EntryViewDocument::completeImage(EntryViewDocument *page, int index) {
     if (page->m_source.previewSide) {
         if (m_client)
             m_client->close(page);
+        if (!m_inlinePath.isEmpty()) {
+            emit inlineImage(std::exchange(m_inlinePath, {}), page->m_image);
+            return;
+        }
         residentImages -= page->m_image.sizeInBytes();
         cachePreview(index, page->m_source.previewSide, std::exchange(page->m_image, {}),
                      takeFitImage(page->m_thumbnail));

@@ -6,6 +6,7 @@
 #include "CliRequestBroker.h"
 #include "DesktopIntegration.h"
 #include "DesktopProbe.h"
+#include "DocumentPreview.h"
 #include "FileAssociations.h"
 #include "FileOpenRouter.h"
 #include "FocusDismissPolicy.h"
@@ -23,6 +24,7 @@
 #include "UiText.h"
 #include "UpdateController.h"
 #include "ViewerProcesses.h"
+#include <cstring>
 #ifdef Q_OS_WIN
 #include "WindowsStoreUpdate.h"
 #endif
@@ -76,6 +78,8 @@ void showMacWindowAfterLaunch(QQuickWindow *window);
 #endif
 
 int main(int argc, char *argv[]) {
+    if (argc == 4 && std::strcmp(argv[1], "--internal-document-preview") == 0)
+        return runDocumentWorker(argc, argv);
     if (BuildInfo::printVersionIfRequested(argc, argv))
         return 0;
     if (argc == 2 && std::strcmp(argv[1], "--cli-installation-json") == 0) {

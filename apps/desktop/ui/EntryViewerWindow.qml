@@ -46,6 +46,19 @@ Window {
     readonly property bool codecOnlyReview: textTool === "diff" && document.fileAvailable &&
         document.inputFormat !== document.outputFormat && !review.count
 
+    readonly property bool pdf: document.documentKind === "pdf"
+    property bool previewing: false
+    readonly property bool inPreview: (pdf || previewing) && document.contentReady
+    property int previewScroll: 0
+    onDocumentChanged: { previewing = false; previewScroll = 0; }
+    function returnToSource(offset: int) {
+        previewing = false;
+        editor.forceActiveFocus();
+        if (offset >= 0) {
+            editor.cursorPosition = Math.min(editor.length, offset);
+            Qt.callLater(root.revealCursor);
+        }
+    }
     property bool invalidLine: false
     property OperationField jumpField: null
     property EntryEncodingBar encodingBar: null
@@ -105,7 +118,7 @@ Window {
     }
     readonly property bool showingExcerpt: !document.imageView && document.loading && !document.contentReady && editor.length > 0
     readonly property bool textReady: document.contentReady && !document.imageView && !document.loading && !inspecting
-    readonly property bool canFind: textReady && !document.reflowing
+    readonly property bool canFind: !inPreview && textReady && !document.reflowing
     readonly property bool canReplace: canFind && document.writable && !document.busy
     readonly property color findColor: Theme.dark ? "#544729" : "#FFEDB8"
     readonly property color findCurrentColor: Theme.dark ? "#344E80" : "#BFD3FF"
@@ -762,6 +775,7 @@ Window {
                     }
                     ViewerButton {
                         id: more
+                        visible: !root.inPreview && !root.pdf
                         objectName: "entryMore"
                         enabled: !root.document.loading && !root.document.reflowing
                         asset: "more"; text: qsTrId("entryView.more")
@@ -973,7 +987,7 @@ Window {
             Rectangle {
                 Layout.fillWidth: true
                 visible: !root.immersive
-                Layout.preferredHeight: Math.max(36, locationLabel.implicitHeight + 12)
+                Layout.preferredHeight: Math.max(36, locationLabel.implicitHeight + 12, previewToggle.visible ? previewToggle.implicitHeight + Theme.entryViewerFooterGap : 0)
                 color: Theme.sidebar
                 RowLayout {
                     anchors.fill: parent
@@ -990,9 +1004,24 @@ Window {
                     }
                     Text {
                         visible: text.length > 0
-                        text: root.document.readOnlyReason; textFormat: Text.PlainText
                         color: Theme.textSecondary
                         font.pixelSize: Theme.mainStatusSize
+                        text: root.inPreview ? "" : root.document.readOnlyReason; textFormat: Text.PlainText
+                    }
+                    OperationButton {
+                        id: previewToggle
+                        objectName: "documentPreviewToggle"
+                        visible: !root.pdf && root.document.documentKind.length > 0 && root.textReady
+                        text: root.previewing ? qsTrId("doc.source") : qsTrId("plan.preview")
+                        onClicked: {
+                            if (root.previewing) {
+                                root.returnToSource(-1);
+                            } else {
+                                if (root.findVisible) root.closeFind();
+                                root.showTextTool("");
+                                root.previewing = true;
+                            }
+                        }
                     }
                 }
             }
@@ -1236,9 +1265,22 @@ Window {
                     }
                 }
             }
+            Loader {
+                Layout.fillHeight: true
+                Layout.fillWidth: true
+                active: root.inPreview
+                visible: active
+                sourceComponent: DocumentPanel {
+                    document: root.document
+                    source: root.pdf ? "" : editor.text
+                    initialScroll: root.previewScroll
+                    onReadingPositionChanged: root.previewScroll = readingPosition
+                    onLocate: offset => root.returnToSource(offset)
+                }
+            }
             Item {
                 id: editorBody
-                visible: !root.document.imageView && !(root.inspecting && root.document.fileAvailable)
+                visible: !root.inPreview && !root.document.imageView && !(root.inspecting && root.document.fileAvailable)
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 property var reflowPreview: null
@@ -1794,7 +1836,7 @@ Window {
                 Layout.fillWidth: true
                 Layout.preferredHeight: Math.max(Theme.mainStatusbarHeight, root.document.imageView
                     ? imageFooter.implicitHeight : textFooter.implicitHeight + 2 * stackInset)
-                visible: !root.immersive
+                visible: !root.immersive && !root.inPreview
                 padding: 0
                 leftPadding: Theme.mainStatusbarHorizontalInset
                 rightPadding: leftPadding

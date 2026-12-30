@@ -271,6 +271,11 @@ QtObject {
     readonly property int mainWindowHeight: 622
     readonly property int mainMinimumWidth: 832
     readonly property int mainMinimumHeight: 544
+    readonly property int entryViewerDocumentRowHeight: 30
+    readonly property int entryViewerDocumentColumnWidth: 152
+    readonly property int entryViewerDocumentTreeIndent: 16
+    readonly property int entryViewerDocumentPageGap: 12
+    readonly property int entryViewerDocumentPageInset: 16
     readonly property int entryViewerTextWidth: 832
     readonly property int entryViewerTextHeight: 544
     readonly property int entryViewerTextTopInset: 6

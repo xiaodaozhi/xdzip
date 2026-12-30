@@ -4,6 +4,8 @@ English | [简体中文](../zh-CN/engineering/content-preview.md) | [繁體中�
 
 When the properties card is visible, selecting one supported file starts a preview after the selection settles. The refresh icon appears at the upper right when the pointer is over the preview or the button receives keyboard focus. It reloads the selected file. The card reports read or decode failures and shows a selection message for multiple items. The main window and standalone properties viewer share these behaviors and the existing password window. File metadata remains available independently.
 
+The standalone viewer uses a separate process with a 15-second timeout per request. PDF preview accepts up to 32 MiB and 500 pages. It renders static pages without running scripts or actions and extracts text only for search or text view. The UTF-8 limit is 1 MiB for Markdown and 4 MiB for CSV, TSV, JSON and XML. Tables display at most 20,000 records. XML rejects DTDs.
+
 ## Capabilities and budgets
 
 Only readable regular files with known sizes and no dangerous names are supported. The text-extension allowlist is txt, md, log, json, csv, tsv, toml, yaml, yml, ini, xml, rs, c, cpp, h, and py. Only strict UTF-8 or UTF-16 with BOM is accepted. Input and converted UTF-8 are each limited to 256 KiB; binary control bytes such as NUL are forbidden. Content is displayed in a PlainText control; tags, URLs, program text, and macros are not executed.

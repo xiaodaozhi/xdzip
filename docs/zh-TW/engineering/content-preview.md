@@ -8,6 +8,8 @@
 
 <a name="xdzip-能力与预算"></a>
 
+獨立檢視器在另一個處理程序中處理文件，每次要求限時 15 秒。PDF 上限為 32 MiB 和 500 頁，僅繪製靜態頁面，不執行指令碼或動作。只有搜尋或檢視純文字時才擷取文字。以 UTF-8 計算，Markdown 上限為 1 MiB，CSV、TSV、JSON 和 XML 為 4 MiB。表格最多顯示 20,000 筆記錄。XML 不接受 DTD。
+
 ## 能力與預算
 
 僅支援可讀取、尺寸已知、沒有危險名稱的普通檔案。文字副檔名允許清單為 txt、md、log、json、csv、tsv、toml、yaml、yml、ini、xml、rs、c、cpp、h、py；僅接受嚴格 UTF-8 或有 BOM 的 UTF-16。輸入及轉換後的 UTF-8 各最多 256 KiB，不允許 NUL 等二進位控制位元組。內容透過 PlainText 控制元件顯示，標籤、網址、程式文字和宏不會執行。

@@ -71,9 +71,11 @@ bool BrowserController::submitEntryOpen(const QString &session, const QString &e
     }
     xdzip::reader::Command command{};
     command.kind = xdzip::reader::CommandKind::OpenEntry;
-    if (document && document->imageView() && !page) {
+    const bool markdown =
+        document && (document->documentKind() == "md" || document->documentKind() == "markdown");
+    if (document && (document->imageView() || markdown) && !page) {
         command.kind = xdzip::reader::CommandKind::OpenImage;
-        command.all = m_title.endsWith(".cbz", Qt::CaseInsensitive);
+        command.all = markdown || m_title.endsWith(".cbz", Qt::CaseInsensitive);
     }
     command.session = session.toULongLong();
     command.offset = entry.toULongLong();

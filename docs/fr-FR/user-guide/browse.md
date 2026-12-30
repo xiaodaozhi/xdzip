@@ -19,6 +19,12 @@ Pour choisir le mode d’ouverture pour cette fois, faites un clic droit et choi
 
 Les archives s’ouvrent par défaut dans des onglets. Un réglage permet de les ouvrir dans des fenêtres distinctes. Un ZIP/ZIP64 ordinaire sous forme de fichier unique peut indexer jusqu’à un million d’enregistrements physiques. Les grands index chargent les lignes à la demande. Vous pouvez vérifier intégralement un ZIP indexé sur disque et extraire les fichiers ordinaires sélectionnés dans les limites de la tâche. La modification reste indisponible. [Limites des grandes archives](../engineering/large-index.md)
 
+## Aperçu des documents
+
+La visionneuse intégrée permet de parcourir les pages PDF statiques, de zoomer, de pivoter et de rechercher du texte. Les scans sans couche de texte ne permettent pas la recherche. Les actions et scripts PDF ne sont pas exécutés. L’export conserve le fichier original.
+
+Dans l’éditeur, ouvrez l’aperçu pour parcourir les titres Markdown, filtrer des données CSV ou TSV et développer des nœuds JSON ou XML avec copie du chemin. Revenez au texte source pour modifier le brouillon. Les images Markdown exigent des chemins relatifs dans la même archive.
+
 ## Recherche et filtres rapides
 
 Cliquez sur la flèche près de la loupe pour choisir un filtre ou **Ajouter un critère**. Modifiez la valeur sélectionnée et appuyez sur Entrée. Vous pouvez enregistrer 12 filtres appliqués en local. Pour en supprimer un, appliquez-le et choisissez **Supprimer ce filtre**.

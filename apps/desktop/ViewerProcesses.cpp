@@ -389,7 +389,8 @@ void ViewerLink::requestPage(EntryViewDocument *doc, const QVariantMap &msg) {
     const int side = msg.value("side").toInt();
     doc->cancelImage();
     doc->m_remotePage = msg.value("serial").toInt();
-    if (!doc->canNavigateImages() || index < 0 || index >= doc->imageCount() ||
+    if ((!doc->imageView() && side != 1280) || !doc->canNavigateImages() || index < 0 ||
+        index >= doc->imageCount() ||
         (side && (doc->m_sequence.at(index).encrypted || (side != 160 && side != 1280)))) {
         send({{"op", "pageData"},
               {"id", doc->m_viewKey},

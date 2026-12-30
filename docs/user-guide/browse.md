@@ -19,6 +19,12 @@ For a single open, right-click the file and choose **Open with / Open with built
 
 Archives open in tabs by default. Change the setting to open them in separate windows. An ordinary single-file ZIP/ZIP64 can index up to one million physical records. Large indexes load rows on demand. You can test an entire disk-indexed ZIP or extract selected regular files within the task limits. Editing remains unavailable. [Large archive limits](../engineering/large-index.md)
 
+## Document previews
+
+Open a PDF in the built-in viewer to read static pages, zoom, rotate or search the text layer. Scans have no searchable text without a text layer. PDF actions and scripts do not run. Export preserves the original file.
+
+In the text editor, select **Preview** to browse Markdown headings, filter CSV or TSV records, or expand JSON or XML nodes and copy paths. Return to the source to edit your draft. Markdown images must use relative paths within the same archive.
+
 ## Search and filter entries
 
 Click the arrow by the magnifier for a quick filter or choose **Add condition**. Edit the highlighted value and press Enter. Save up to 12 applied filters locally. To remove one, apply it and choose **Remove this filter**.

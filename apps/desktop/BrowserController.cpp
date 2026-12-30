@@ -1060,7 +1060,8 @@ static BuiltInEntryKind builtInEntryKind(const BrowserRow &item) {
     const auto filename = name.toStdString();
     if (xdzip::reader::viewer_image_kind(filename))
         return BuiltInEntryKind::Image;
-    if (xdzip::reader::supports_preview_name(filename))
+    if (name.endsWith(".pdf", Qt::CaseInsensitive) ||
+        xdzip::reader::supports_preview_name(filename))
         return BuiltInEntryKind::Text;
     // Classify named non-text formats without reading archive bytes. Unknown names
     // still qualify for the editor's content check, including dotfiles and custom extensions.
@@ -1069,9 +1070,8 @@ static BuiltInEntryKind builtInEntryKind(const BrowserRow &item) {
         QStringLiteral("avif"), QStringLiteral("bin"),  QStringLiteral("com"),
         QStringLiteral("dll"),  QStringLiteral("doc"),  QStringLiteral("docx"),
         QStringLiteral("exe"),  QStringLiteral("flac"), QStringLiteral("mp3"),
-        QStringLiteral("mp4"),  QStringLiteral("pdf"),  QStringLiteral("ppt"),
-        QStringLiteral("pptx"), QStringLiteral("wav"),  QStringLiteral("xls"),
-        QStringLiteral("xlsx")};
+        QStringLiteral("mp4"),  QStringLiteral("ppt"),  QStringLiteral("pptx"),
+        QStringLiteral("wav"),  QStringLiteral("xls"),  QStringLiteral("xlsx")};
     const auto suffix = QFileInfo(name).suffix().toLower();
     if (knownNonTextSuffixes.contains(suffix))
         return BuiltInEntryKind::Unsupported;
@@ -1217,8 +1217,9 @@ void BrowserController::activateEntry(const BrowserRow &item, EntryOpenMode mode
                                              mode == UseHex};
             bool known = false;
             const auto bytes = item.cells.value(1).toULongLong(&known);
-            view->smallText =
-                known && bytes <= 64 * 1024 && kind == BuiltInEntryKind::Text && mode != UseHex;
+            view->smallText = !name.endsWith(".pdf", Qt::CaseInsensitive) && known &&
+                              bytes <= 64 * 1024 && kind == BuiltInEntryKind::Text &&
+                              mode != UseHex;
         }
         submitEntryOpen(m_session, item.id, std::move(view));
         return;
@@ -4616,7 +4617,7 @@ void BrowserController::receive(const xdzip::reader::Event &event) {
                     doc->m_imageIndex = doc->m_displayedImage = int(doc->m_sequence.size());
                 doc->m_sequence.append({id, eventText(page.path), page.encrypted});
             }
-            if (doc->m_imageIndex < 0)
+            if (doc->imageView() && doc->m_imageIndex < 0)
                 doc->m_sequence.clear();
             emit doc->sequenceChanged();
             emit doc->changed();

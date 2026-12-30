@@ -19,6 +19,12 @@ Para elegir cómo abrir un archivo una sola vez, usa el menú contextual **Abrir
 
 Los archivos comprimidos se abren en pestañas de forma predeterminada. Puedes cambiar el ajuste para abrirlos en ventanas separadas. Un ZIP/ZIP64 normal en un único archivo puede indexar hasta un millón de registros físicos. En los índices grandes, las filas se cargan cuando hacen falta. Puedes verificar un ZIP con índice en disco completo y extraer los archivos normales seleccionados dentro de los límites de la tarea. La modificación sigue deshabilitada. [Límites de los archivos grandes](../engineering/large-index.md)
 
+## Vista previa de documentos
+
+El visor integrado permite hojear páginas PDF estáticas, ampliarlas, girarlas y buscar en la capa de texto. Los escaneos sin texto no admiten búsquedas. No se ejecutan acciones ni scripts del PDF. Se exporta el original.
+
+Usa la vista previa del editor para recorrer títulos Markdown, filtrar CSV y TSV, o expandir nodos JSON y XML y copiar rutas. Vuelve al original para editar el borrador. Las imágenes Markdown requieren rutas relativas del mismo archivo comprimido.
+
 ## Búsqueda y filtros rápidos
 
 Usa la flecha junto a la lupa para elegir un filtro o **Añadir condición**. Edita el valor seleccionado y pulsa Intro. Puedes guardar localmente hasta 12 filtros aplicados. Para eliminar uno, aplícalo y elige **Eliminar este filtro**.

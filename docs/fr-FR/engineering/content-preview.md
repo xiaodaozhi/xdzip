@@ -8,6 +8,8 @@ Lorsque la carte de propriétés est visible, sélectionner un fichier pris en c
 
 <a name="xdzip-capabilities-and-budgets"></a>
 
+La visionneuse autonome traite les documents dans un processus distinct, avec un délai de 15 secondes par requête. Les PDF sont limités à 32 MiB et 500 pages. Seules les pages statiques sont rendues, sans exécution de scripts ni d’actions. Le texte est extrait uniquement pour la recherche ou la vue texte. En UTF-8, la limite est de 1 MiB pour Markdown et de 4 MiB pour CSV, TSV, JSON et XML. Les tableaux affichent au plus 20 000 enregistrements. Les DTD sont refusées en XML.
+
 ## Capacités et budgets
 
 Seuls les fichiers réguliers lisibles, de taille connue et sans nom dangereux sont pris en charge. La liste autorisée d’extensions texte est txt, md, log, json, csv, tsv, toml, yaml, yml, ini, xml, rs, c, cpp, h et py. Seuls UTF-8 strict et UTF-16 avec BOM sont acceptés. L’entrée et l’UTF-8 converti sont chacun limités à 256 KiB ; les octets de contrôle binaires tels que NUL sont interdits. Le contenu est affiché en PlainText ; balises, URL, programmes et macros ne sont pas exécutés.

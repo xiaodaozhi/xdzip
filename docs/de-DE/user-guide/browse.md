@@ -19,6 +19,12 @@ Für einen einzelnen Vorgang wählen Sie im Kontextmenü der Datei **Öffnen mit
 
 Archive öffnen sich standardmäßig in Tabs. In den Einstellungen können Sie separate Fenster wählen. Ein gewöhnliches ZIP/ZIP64 in einer einzelnen Datei kann bis zu eine Million tatsächliche Einträge indizieren. Bei großen Indizes werden Zeilen nach Bedarf geladen. ZIP-Archive mit Festplattenindex lassen sich vollständig prüfen. Sie können ausgewählte reguläre Dateien innerhalb der Auftragsgrenzen entpacken. Änderungen sind weiterhin nicht möglich. [Grenzen für große Archive](../engineering/large-index.md)
 
+## Dokumentvorschau
+
+Im integrierten Betrachter können Sie statische PDF-Seiten durchblättern, zoomen, drehen und die Textebene durchsuchen. Scans ohne Textebene sind nicht durchsuchbar. PDF-Aktionen und Skripte werden nicht ausgeführt. Exportiert wird das Original.
+
+Die Vorschau im Texteditor bietet Markdown-Überschriften, Filter für CSV und TSV sowie aufklappbare JSON- und XML-Knoten mit kopierbaren Pfaden. Im Quelltext bleibt der Entwurf erhalten. Markdown-Bilder benötigen relative Pfade im selben Archiv.
+
 ## Suche und Schnellfilter
 
 Öffnen Sie den Pfeil neben der Lupe. Wählen Sie einen Filter oder **Bedingung hinzufügen**, bearbeiten Sie den markierten Wert und drücken Sie die Eingabetaste. Sie können 12 angewendete Filter lokal speichern. Zum Löschen den Filter anwenden und **Filter entfernen** wählen.

@@ -68,8 +68,23 @@ for package in metadata['packages']:
         notice = source / 'AUTHORS'
         if notice.is_file() and hashlib.sha256(notice.read_bytes()).hexdigest() == 'd027e91dbc9cdbb2f1190068e498bd6b61cff022b6a032b191021ba658d96111':
             notices = [notice]
+    if not notices and (package['name'], package['version']) == ('alloc-stdlib', '0.2.4'):
+        pins = json.loads((root/'scripts/rust-vendor-notice-sources.json').read_text(encoding='utf-8'))
+        pin = next(item for item in pins['packages'] if item['vendor_directory'] == 'alloc-stdlib-0.2.4')
+        notice = root / pin['notices'][0]['repo_file']
+        if (hashlib.sha256((source/'Cargo.toml').read_bytes()).hexdigest() == pin['manifest_sha256']
+                and hashlib.sha256(notice.read_bytes()).hexdigest() == pin['notices'][0]['sha256']):
+            notices = [notice]
     if not notices:
         raise SystemExit(f'Missing upstream notices: {package["name"]}')
+    # The embedded PDF substitute fonts and character maps have their own
+    # distribution notices in addition to the Rust crates' licenses.
+    for relative in {'hayro-font': ['assets/LICENSE_FOXIT', 'assets/README.md'],
+                     'hayro-cmap': ['assets/LICENSE.txt', 'assets/README.md']}.get(package['name'], []):
+        destination = target / relative
+        destination.parent.mkdir(exist_ok=True)
+        shutil.copyfile(source / relative, destination)
+        notice_files.append(destination)
     for notice in notices:
         shutil.copyfile(notice, target / notice.name)
         notice_files.append(target / notice.name)

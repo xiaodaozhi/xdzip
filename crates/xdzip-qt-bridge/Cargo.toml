@@ -14,6 +14,11 @@ xdzip-update = { path = "../xdzip-update" }
 cxx.workspace = true
 xdzip-runtime = { path = "../xdzip-runtime" }
 xdzip-codec-api = { path = "../xdzip-codec-api" }
+hayro = "=0.10.0"
+serde_json = "=1.0.154"
+csv = "=1.4.0"
+roxmltree = "=0.21.1"
+pulldown-cmark = { version = "=0.13.6", default-features = false, features = ["html"] }
 [build-dependencies]
 cxx-build.workspace = true
 [lints]

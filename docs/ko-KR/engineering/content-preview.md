@@ -8,6 +8,8 @@
 
 <a name="xdzip-capabilities-and-budgets"></a>
 
+독립 뷰어는 별도 프로세스에서 문서를 처리하며 요청당 제한 시간은 15초입니다. PDF는 최대 32 MiB, 500페이지까지 지원합니다. 정적 페이지만 렌더링하고 스크립트나 동작을 실행하지 않습니다. 검색하거나 텍스트로 볼 때만 텍스트를 추출합니다. UTF-8 기준으로 Markdown은 최대 1 MiB, CSV, TSV, JSON 및 XML은 최대 4 MiB입니다. 표에는 최대 20,000개 레코드가 표시됩니다. XML에서는 DTD를 허용하지 않습니다.
+
 ## 기능과 예산
 
 읽을 수 있고 크기를 알며 위험한 이름이 없는 일반 파일만 지원합니다. 허용된 텍스트 확장자는 txt, md, log, json, csv, tsv, toml, yaml, yml, ini, xml, rs, c, cpp, h, py입니다. 엄격한 UTF-8 또는 BOM이 있는 UTF-16만 허용합니다. 입력과 변환된 UTF-8은 각각 256 KiB로 제한되며 NUL 같은 바이너리 제어 바이트는 금지됩니다. 내용은 PlainText 컨트롤에 표시하며 태그, URL, 프로그램 텍스트와 매크로는 실행하지 않습니다.

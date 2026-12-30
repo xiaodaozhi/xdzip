@@ -8,6 +8,11 @@
     "visible_lettering_height": 14.63
   },
   "entry_viewer": {
+    "documentRowHeight": 30,
+    "documentColumnWidth": 152,
+    "documentTreeIndent": 16,
+    "documentPageGap": 12,
+    "documentPageInset": 16,
     "textWidth": 832,
     "textHeight": 544,
     "textTopInset": 6,

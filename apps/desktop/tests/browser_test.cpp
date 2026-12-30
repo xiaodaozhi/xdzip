@@ -1,5 +1,7 @@
 #include "BrowserRequestTests.h"
+#include "DocumentPreview.h"
 #include "ShellBatchController.h"
+#include <cstring>
 // apps/desktop/tests/browser_test.cpp
 
 #include "../BuildInfo.h"
@@ -24923,6 +24925,159 @@ QtObject {
         QTest::keyClick(window, Qt::Key_Escape);
     }
 
+    void documentPreviews_data() {
+        QTest::addColumn<QString>("suffix");
+        QTest::addColumn<QString>("language");
+        QTest::addColumn<double>("scale");
+        for (const QString kind : {"pdf", "md", "csv", "tsv", "json", "xml"}) {
+            for (const QString lang : {"zh-CN", "en-US"}) {
+                for (double scale : {1., 1.25, 1.5}) {
+                    auto name = kind + "-" + lang + "-" + QString::number(scale);
+                    QTest::newRow(qPrintable(name)) << kind << lang << scale;
+                }
+            }
+        }
+    }
+    void documentPreviews() {
+        QFETCH(QString, suffix);
+        QFETCH(QString, language);
+        QFETCH(double, scale);
+        QTemporaryDir fixture;
+        QVERIFY(fixture.isValid());
+        QQmlApplicationEngine engine;
+        engine.load(QUrl("qrc:/xdzip/ui/Browser.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *owner = engine.rootObjects().first();
+        auto *settings = engine.singletonInstance<UiPreferences *>("Xdzip.Settings", "AppSettings");
+        QVERIFY(settings &&
+                settings->applyDetails(scale == 1.25 ? "dark" : "light", scale, language,
+                                       settings->savedDensity(), settings->recentEnabled(),
+                                       settings->trayEnabled(), settings->openMode()));
+        auto *reader = owner->findChild<BrowserController *>();
+        QVERIFY(reader);
+        reader->m_temporaryCacheOverride = fixture.filePath("private-cache");
+        reader->setProperty("openTextInternally", true);
+        const auto name = "Island." + suffix;
+        auto path = fixture.filePath(name);
+        QByteArray bytes;
+        QStringList entries{path};
+        if (suffix == "pdf") {
+            const QByteArray stream =
+                "0.10 0.32 0.85 rg 36 187 288 3 re f BT /F1 28 Tf 36 209 Td (Island field notes) "
+                "Tj ET 0.16 0.22 0.35 rg BT /F1 14 Tf 36 151 Td (01    Sunset at the lighthouse) "
+                "Tj 0 -26 Td (02    Walk along the coast) Tj 0 -26 Td (03    Ferry to the "
+                "mainland) Tj ET";
+            bytes =
+                "%PDF-1.4\n1 0 obj << /Type /Catalog /Pages 2 0 R /OpenAction << /S /JavaScript "
+                "/JS (throw 42) >> >> endobj\n2 0 obj << /Type /Pages /Count 2 /Kids [3 0 R 6 0 R] "
+                ">> endobj\n3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 360 270] "
+                "/Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >> endobj\n4 0 obj << "
+                "/Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj\n5 0 obj << /Length " +
+                QByteArray::number(stream.size()) + " >> stream\n" + stream +
+                "\nendstream\nendobj\n6 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 360 270] "
+                ">> endobj\ntrailer << /Root 1 0 R /Size 7 >>\n%%EOF";
+        } else if (suffix == "md") {
+            bytes =
+                "# 海岛旅行计划\n\n**出发时间**  08:30\n\n## 交通\n\n| 方式 | 时间 |\n| --- | --- "
+                "|\n| 轮渡 | 30 min |\n\n## 行程\n\n- 灯塔日落\n- 海岸步道\n\n![路线](map.png)\n";
+            QImage map(76, 32, QImage::Format_RGB32);
+            map.fill(QColor("#168ab0"));
+            entries << fixture.filePath("map.png");
+            QVERIFY(map.save(entries.last()));
+        } else if (suffix == "json") {
+            bytes =
+                R"({"目的地":"海岛","路线":["灯塔","海岸步道"],"交通":{"方式":"轮渡","时间":"08:30"}})";
+        } else if (suffix == "xml") {
+            bytes = "<行程><目的地>海岛</目的地><交通 时间=\"08:30\">轮渡</交通></行程>";
+        } else {
+            bytes = "日期,目的地,出发时间,交通方式\n10/01,海岛,08:30,轮渡\n10/"
+                    "02,灯塔,16:30,步行\n10/03,海岸步道,09:00,骑行\n";
+            if (suffix == "tsv")
+                bytes.replace(',', '\t');
+        }
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QCOMPARE(file.write(bytes), bytes.size());
+        file.close();
+        reader->startCreation(entries, fixture.path(), "Journal.zip", 8, 6);
+        QTRY_VERIFY_WITH_TIMEOUT(
+            reader->ready() && !reader->busy() && reader->archiveTotal() == entries.size(), 15000);
+        int row = 0;
+        if (reader->m_model.rowAt(row)->cells[0] != name)
+            ++row;
+        QVERIFY(reader->canOpenEntryBuiltIn(row));
+        reader->enterDirectory(row);
+        QTRY_VERIFY(!reader->entryDocuments().isEmpty());
+        auto *doc = reader->entryDocuments().first();
+        QTRY_VERIFY_WITH_TIMEOUT(doc->contentReady(), 15000);
+        QCOMPARE(doc->documentKind(), suffix);
+        auto *viewer = owner->findChild<QQuickWindow *>("entryViewerWindow");
+        QVERIFY(viewer && QTest::qWaitForWindowExposed(viewer));
+        auto *toggle = findVisual(viewer->contentItem(), "documentPreviewToggle");
+        if (suffix != "pdf") {
+            QVERIFY(toggle && toggle->isVisible());
+            QVERIFY(QMetaObject::invokeMethod(toggle, "click"));
+        } else
+            QVERIFY(!doc->writable());
+        QQuickItem *panel = nullptr;
+        QTRY_VERIFY((panel = findVisual(viewer->contentItem(), "documentPanel")));
+        auto *model = panel->findChild<DocumentPreview *>("documentModel");
+        QVERIFY(model);
+        QTRY_VERIFY_WITH_TIMEOUT(!model->pending(), 20000);
+        QVERIFY2(panel->property("ready").toBool(),
+                 qPrintable(model->result().value("error").toString()));
+        if (suffix == "md") {
+            QTRY_VERIFY_WITH_TIMEOUT(model->section(2).contains("data:image/png"), 10000);
+        } else if (suffix == "pdf") {
+            QCOMPARE(model->result().value("pages").toList().size(), 2);
+            QVERIFY(!model->result().value("pages").toList().first().toMap().contains("text"));
+            QTRY_VERIFY_WITH_TIMEOUT(findVisual(panel, "documentPage") != nullptr, 5000);
+        } else
+            QVERIFY(model->count() >= 4);
+        if (scale == 1.0 && !qEnvironmentVariable("XDZIP_DOC_AUDIT").isEmpty()) {
+            auto dir = qEnvironmentVariable("XDZIP_DOC_AUDIT");
+            QVERIFY(QDir().mkpath(dir));
+            QTest::qWait(suffix == "pdf" ? 850 : 150);
+            QVERIFY(visual_audit::save(viewer, dir, suffix + "-" + language));
+        }
+        if (suffix == "pdf") {
+            auto *query = findVisual(panel, "documentSearch");
+            QVERIFY(query && query->setProperty("text", "lighthouse"));
+            QTRY_VERIFY_WITH_TIMEOUT(model->result()
+                                         .value("pages")
+                                         .toList()
+                                         .value(0)
+                                         .toMap()
+                                         .value("text")
+                                         .toString()
+                                         .contains("lighthouse"),
+                                     20000);
+            QTRY_COMPARE(panel->property("hit").toInt(), 0);
+            panel->setProperty("turns", 1);
+            panel->setProperty("zoom", 1.25);
+            QVERIFY(QMetaObject::invokeMethod(panel, "moveTo", Q_ARG(int, 1)));
+            QTRY_COMPARE(panel->property("pageIndex").toInt(), 1);
+        }
+        if (suffix == "csv" || suffix == "tsv") {
+            model->filter("灯塔");
+            QCOMPARE(model->count(), 1);
+            QCOMPARE(model->data(model->index(0, 1), Qt::DisplayRole).toString(),
+                     QStringLiteral("灯塔"));
+        }
+        if (suffix == "xml" || suffix == "json") {
+            model->toggle(0);
+            QCOMPARE(model->count(), 1);
+            model->filter("海岛");
+            QCOMPARE(model->count(), 1);
+        }
+        if (suffix != "pdf") {
+            const QString before = doc->text();
+            QVERIFY(QMetaObject::invokeMethod(toggle, "click"));
+            QTRY_VERIFY(!viewer->property("inPreview").toBool());
+            QCOMPARE(doc->text(), before);
+        }
+        viewer->close();
+    }
     void defaultEntryOpenRoutesByType_data() {
         QTest::addColumn<bool>("encrypted");
         QTest::newRow("ordinary") << false;
@@ -24933,10 +25088,10 @@ QtObject {
         QFETCH(bool, encrypted);
         QTemporaryDir fixture;
         QVERIFY(fixture.isValid());
-        const QStringList unsupported = {"payload.bin", "document.pdf", "document.docx",
-                                         "program.exe", "picture.avif", "audio.mp3"};
+        const QStringList unsupported = {"payload.bin", "document.docx", "program.exe",
+                                         "picture.avif", "audio.mp3"};
         const QStringList textFiles = {"README", ".xdzip-test-dotfile", "draft.xdzip-test-custom",
-                                       "note.txt"};
+                                       "document.pdf", "note.txt"};
         // Give unsupported names valid text bytes too, so the content check cannot mask
         // an incorrect dispatch to the editor.
         const QByteArray contents("Archive entry routing test\n");
@@ -25014,7 +25169,7 @@ QtObject {
         QTemporaryDir fixture;
         QVERIFY(fixture.isValid());
         const auto note = fixture.filePath("note");
-        const auto opaque = fixture.filePath("opaque.pdf");
+        const auto opaque = fixture.filePath("opaque.bin");
         const QByteArray text("Open this as text\n");
         const QByteArray binary("\0\1\2", 3);
         const auto writeFixture = [](const QString &path, const QByteArray &bytes) {
@@ -26647,6 +26802,8 @@ class BrowserTestApplication final : public QApplication {
 };
 
 int main(int argc, char **argv) {
+    if (argc == 4 && std::strcmp(argv[1], "--internal-document-preview") == 0)
+        return runDocumentWorker(argc, argv);
     test_environment::Runtime fixtures(QString::fromUtf8(XDZIP_TEST_TEMP_ROOT));
     if (!fixtures.valid()) {
         QTextStream(stderr) << fixtures.error() << '\n';

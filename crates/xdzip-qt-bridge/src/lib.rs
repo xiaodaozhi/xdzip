@@ -1,5 +1,7 @@
 //! Product cxx boundary: unique command and blocking event handles, no GUI archive calls.
 mod cli;
+mod documents;
+use documents::document_preview;
 mod update;
 use cli::{cli_request_read, cli_request_write, cli_status_write, shell_request_read};
 
@@ -317,6 +319,7 @@ mod ffi {
         fn event_mailbox_bytes(event: &Event) -> usize;
         fn editor_decode(bytes: &[u8], label: &str) -> String;
         fn editor_encode(text: &str, label: &str) -> Vec<u8>;
+        fn document_preview(bytes: &[u8], kind: &str, option: i32) -> Vec<u8>;
         fn editor_json(text: &str) -> String;
         fn supports_preview_name(name: &str) -> bool;
         fn viewer_image_kind(name: &str) -> u8;

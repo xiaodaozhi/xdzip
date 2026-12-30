@@ -8,6 +8,8 @@ Ist die Eigenschaftenkarte sichtbar, beginnt nach Stabilisierung der Auswahl die
 
 <a name="xdzip-capabilities-and-budgets"></a>
 
+Der eigenständige Betrachter verarbeitet Dokumente in einem separaten Prozess mit einem Zeitlimit von 15 Sekunden pro Anfrage. PDF-Dateien sind auf 32 MiB und 500 Seiten begrenzt. Nur statische Seiten werden dargestellt, Skripte und Aktionen werden nicht ausgeführt. Text wird nur für die Suche oder die Textansicht extrahiert. In UTF-8 gilt ein Limit von 1 MiB für Markdown und 4 MiB für CSV, TSV, JSON und XML. Tabellen zeigen höchstens 20.000 Datensätze an. XML mit DTD wird abgelehnt.
+
 ## Fähigkeiten und Budgets
 
 Unterstützt werden nur lesbare reguläre Dateien bekannter Größe ohne gefährliche Namen. Die Liste erlaubter Texterweiterungen umfasst txt, md, log, json, csv, tsv, toml, yaml, yml, ini, xml, rs, c, cpp, h und py. Zulässig sind nur striktes UTF-8 oder UTF-16 mit BOM. Eingabe und konvertiertes UTF-8 sind jeweils auf 256 KiB begrenzt; binäre Steuerbytes wie NUL sind verboten. Der Inhalt erscheint in einem PlainText-Steuerelement; Tags, URLs, Programmtext und Makros werden nicht ausgeführt.
