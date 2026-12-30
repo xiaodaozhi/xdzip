@@ -6,6 +6,10 @@ on:
       tag:
         description: Existing version tag for a formal release
         type: string
+      recover_run_id:
+        description: Completed formal Release whose publication jobs were skipped
+        type: string
+        default: ''
       candidate:
         description: Build, verify, and download unsigned Actions artifacts only
         type: boolean
@@ -90,6 +94,8 @@ jobs:
       - name: Check release or candidate inputs
         env:
           CANDIDATE: ${{ inputs.candidate }}
+          RECOVERY_RUN: ${{ inputs.recover_run_id }}
+          DEPENDENCIES: ${{ inputs.dependencies }}
           INTEL_CHECKPOINT: ${{ inputs.intel_checkpoint }}
           RETRY_PROBE: ${{ inputs.retry_probe }}
           PUBLISH_STORE: ${{ inputs.publish_store }}
@@ -100,6 +106,11 @@ jobs:
           RELEASE_TAG: ${{ inputs.tag }}
         run: |
           set -euo pipefail
+          if [[ -n "${RECOVERY_RUN:-}" ]]; then
+            [[ "$RECOVERY_RUN" =~ ^[1-9][0-9]*$ && "$CANDIDATE" == false && "$DEPENDENCIES" == auto &&
+               "$INTEL_CHECKPOINT" == false && "$QT_NETWORK_PROBE" == false && "$QT_IMAGE_PROBE" == false &&
+               "$NATIVE_DEPENDENCIES" == off && "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          fi
           if [[ "$INTEL_CHECKPOINT" == true ]]; then
             [[ "$RETRY_PROBE" == false && "$NATIVE_DEPENDENCIES" == off && "$QT_IMAGE_PROBE" == false && "$QT_NETWORK_PROBE" == false ]]
             if [[ "$CANDIDATE" == true ]]; then
@@ -147,8 +158,32 @@ jobs:
           fi
           echo "snap_stable=$snap_stable" >> "$GITHUB_OUTPUT"
 
+  recover-inputs:
+    if: github.repository == 'xiaodaozhi/xdzip' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && !inputs.candidate && inputs.recover_run_id != ''
+    needs: resolve
+    runs-on: ubuntu-24.04
+    outputs:
+      ids: ${{ steps.inputs.outputs.ids }}
+      snap_id: ${{ steps.inputs.outputs.snap_id }}
+      msix_id: ${{ steps.inputs.outputs.msix_id }}
+      source_run: ${{ steps.inputs.outputs.source_run }}
+      source_attempt: ${{ steps.inputs.outputs.source_attempt }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - id: inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RECOVERY_RUN: ${{ inputs.recover_run_id }}
+          FROZEN_REVISION: ${{ needs.resolve.outputs.revision }}
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: python3 -B scripts/recover-release.py
+
   draft:
-    if: ${{ !inputs.candidate }}
+    if: ${{ inputs.recover_run_id == '' && !inputs.candidate }}
     needs: resolve
     runs-on: ubuntu-24.04
     permissions:
@@ -171,7 +206,7 @@ jobs:
           python3 scripts/publish-release.py --draft-only --notes-file "release-policy/release-notes/${RELEASE_TAG#v}.md" --tag "$RELEASE_TAG" --repository "$GITHUB_REPOSITORY"
 
   licenses:
-    if: ${{ !inputs.qt_network_probe && !inputs.qt_image_probe && inputs.native_dependencies == 'off' }}
+    if: ${{ inputs.recover_run_id == '' && !inputs.qt_network_probe && !inputs.qt_image_probe && inputs.native_dependencies == 'off' }}
     needs: resolve
     runs-on: ubuntu-24.04
     environment: &release-cache-reader
@@ -242,7 +277,7 @@ jobs:
           retention-days: 30
 
   macos-signing-preflight:
-    if: ${{ !inputs.qt_network_probe && !inputs.qt_image_probe && inputs.native_dependencies == 'off' }}
+    if: ${{ inputs.recover_run_id == '' && !inputs.qt_network_probe && !inputs.qt_image_probe && inputs.native_dependencies == 'off' }}
     needs: resolve
     strategy:
       fail-fast: false
@@ -261,7 +296,7 @@ jobs:
           python3 scripts/test-macos-udf-compatibility.py
 
   intel-signing-preflight:
-    if: ${{ !inputs.qt_network_probe && !inputs.qt_image_probe && inputs.native_dependencies == 'off' }}
+    if: ${{ inputs.recover_run_id == '' && !inputs.qt_network_probe && !inputs.qt_image_probe && inputs.native_dependencies == 'off' }}
     needs: resolve
     strategy:
       fail-fast: false
@@ -1105,6 +1140,7 @@ jobs:
       - &validate-ids
         name: Require twelve distinct platform artifacts
         id: inputs
+        if: inputs.recover_run_id == ''
         env:
           JOBS: ${{ toJSON(needs) }}
         run: |
@@ -1169,8 +1205,18 @@ jobs:
   sign:
     outputs:
       signed_id: ${{ steps.signed.outputs.artifact-id }}
-    if: ${{ !inputs.candidate }}
-    needs: [resolve, native, native-arm, native-intel, native-linux, verify, verify-arm, verify-intel, verify-linux, native-sessions, native-sessions-arm, native-sessions-intel, native-sessions-linux, contracts]
+    if: >-
+      always() && !cancelled() && !inputs.candidate && needs.resolve.result == 'success' &&
+      ((inputs.recover_run_id != '' && needs.recover-inputs.result == 'success') ||
+      (inputs.recover_run_id == '' &&
+      needs.native.result == 'success' &&
+      needs.native-arm.result == 'success' && needs.native-intel.result == 'success' &&
+      needs.native-linux.result == 'success' && needs.verify.result == 'success' &&
+      needs.verify-arm.result == 'success' && needs.verify-intel.result == 'success' &&
+      needs.verify-linux.result == 'success' && needs.native-sessions.result == 'success' &&
+      needs.native-sessions-arm.result == 'success' && needs.native-sessions-intel.result == 'success' &&
+      needs.native-sessions-linux.result == 'success' && needs.contracts.result == 'success'))
+    needs: [resolve, native, native-arm, native-intel, native-linux, verify, verify-arm, verify-intel, verify-linux, native-sessions, native-sessions-arm, native-sessions-intel, native-sessions-linux, contracts, recover-inputs]
     runs-on: ubuntu-24.04
     environment: release-signing
     steps:
@@ -1190,10 +1236,17 @@ jobs:
       - *validate-ids
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          artifact-ids: ${{ steps.inputs.outputs.ids || '0' }}
+          artifact-ids: ${{ needs.recover-inputs.outputs.ids || steps.inputs.outputs.ids || '0' }}
+          github-token: ${{ inputs.recover_run_id != '' && github.token || '' }}
+          run-id: ${{ needs.recover-inputs.outputs.source_run || github.run_id }}
+          digest-mismatch: error
           path: build/downloaded
       - name: Collect verified bytes
+        env:
+          RECEIPT_RUN: ${{ needs.recover-inputs.outputs.source_run || github.run_id }}
+          RECEIPT_ATTEMPT: ${{ needs.recover-inputs.outputs.source_attempt || github.run_attempt }}
         run: |
+          export GITHUB_RUN_ID="$RECEIPT_RUN" GITHUB_RUN_ATTEMPT="$RECEIPT_ATTEMPT"
           python3 scripts/native_session_handoff.py gate
           python3 scripts/release_handoff.py collect
           python3 scripts/install_rust.py --minimal
@@ -1216,8 +1269,8 @@ jobs:
           retention-days: 30
 
   publish:
-    if: ${{ !inputs.candidate }}
-    needs: [resolve, sign]
+    if: always() && !cancelled() && !inputs.candidate && needs.resolve.result == 'success' && needs.sign.result == 'success'
+    needs: [resolve, sign, recover-inputs]
     environment: release-signing
     runs-on: ubuntu-24.04
     permissions:
@@ -1238,10 +1291,19 @@ jobs:
           merge-multiple: true
           path: build/assembled
       - name: Download the same-run Snap build
-        if: needs.resolve.outputs.snap_stable == 'true'
+        if: needs.resolve.outputs.snap_stable == 'true' && inputs.recover_run_id == ''
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: release-snap-amd64
+          path: build/snap-store
+      - name: Download the original verified Snap build
+        if: needs.resolve.outputs.snap_stable == 'true' && inputs.recover_run_id != ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ needs.recover-inputs.outputs.source_run }}
+          artifact-ids: ${{ needs.recover-inputs.outputs.snap_id }}
+          digest-mismatch: error
           path: build/snap-store
       - name: Install Snapcraft
         if: needs.resolve.outputs.snap_stable == 'true'
@@ -1274,7 +1336,7 @@ jobs:
         run: python3 -B release-policy/scripts/snap_store.py build/snap-store "$SOURCE_REVISION" "$RELEASE_TAG"
 
   verify-public:
-    if: ${{ !inputs.candidate }}
+    if: always() && !cancelled() && !inputs.candidate && needs.resolve.result == 'success' && needs.sign.result == 'success' && needs.publish.result == 'success'
     needs: [resolve, sign, publish]
     runs-on: ubuntu-24.04
     steps:
@@ -1300,13 +1362,19 @@ jobs:
           python3 scripts/publish-release.py --directory build/assembled --notes-file "release-policy/release-notes/${RELEASE_TAG#v}.md" --tag "$RELEASE_TAG" --repository "$GITHUB_REPOSITORY" --verify-public --include-intel
 
   store-ready:
-    needs: [resolve, store-msix, verify-public]
-    if: ${{ !inputs.candidate && github.repository == 'xiaodaozhi/xdzip' && github.ref == 'refs/heads/main' && needs.resolve.outputs.snap_stable == 'true' }}
+    needs: [resolve, store-msix, verify-public, recover-inputs]
+    if: >-
+      always() && !cancelled() && !inputs.candidate && github.repository == 'xiaodaozhi/xdzip' &&
+      github.ref == 'refs/heads/main' && needs.resolve.outputs.snap_stable == 'true' &&
+      needs.resolve.result == 'success' && needs.verify-public.result == 'success' &&
+      ((inputs.recover_run_id == '' && needs.store-msix.result == 'success') ||
+      (inputs.recover_run_id != '' && needs.recover-inputs.result == 'success'))
     runs-on: ubuntu-24.04
     steps:
       - name: Bind Store handoff to the verified public tag and exact MSIX artifact
         env:
-          ARTIFACT: ${{ needs.store-msix.outputs.artifact_id }}
+          ARTIFACT: ${{ needs.recover-inputs.outputs.msix_id || needs.store-msix.outputs.artifact_id }}
+          MSIX_SOURCE_RUN: ${{ needs.recover-inputs.outputs.source_run }}
           REVISION: ${{ needs.resolve.outputs.revision }}
           TAG: ${{ inputs.tag }}
           PUBLISH: ${{ inputs.publish_store }}
@@ -1314,7 +1382,8 @@ jobs:
           set -euo pipefail
           [[ "$ARTIFACT" =~ ^[0-9]+$ && "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
           jq -n --arg tag "$TAG" --arg revision "$REVISION" --arg artifact_id "$ARTIFACT" \
-            --argjson publish "$PUBLISH" '{ $tag, $revision, $artifact_id, $publish }' > store-ready.json
+            --arg msix_source_run "$MSIX_SOURCE_RUN" --argjson publish "$PUBLISH" \
+            '{ $tag, $revision, $artifact_id, $publish } + (if $msix_source_run == "" then {} else { $msix_source_run } end)' > store-ready.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: store-ready-${{ inputs.tag }}-${{ github.run_attempt }}

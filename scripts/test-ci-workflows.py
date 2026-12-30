@@ -333,7 +333,7 @@ class WorkflowTests(unittest.TestCase):
         required = ['resolve', *[stage + suffix for stage in ('native', 'verify', 'native-sessions')
                                  for suffix in LANES], 'contracts']
         for name in ('sign', 'candidate-assembly'):
-            self.assertEqual(jobs[name]['needs'], required)
+            self.assertEqual(jobs[name]['needs'], required + (['recover-inputs'] if name == 'sign' else []))
             steps = jobs[name]['steps']
             self.assertTrue(any('steps.inputs.outputs.ids' in step.get('with', {}).get('artifact-ids', '')
                                 for step in steps))
@@ -341,7 +341,7 @@ class WorkflowTests(unittest.TestCase):
         for job in ('publish', 'verify-public'):
             self.assertTrue(any('needs.sign.outputs.signed_id' in step.get('with', {}).get('artifact-ids', '')
                                 for step in jobs[job]['steps']))
-        self.assertEqual(jobs['publish']['needs'], ['resolve', 'sign'])
+        self.assertEqual(jobs['publish']['needs'], ['resolve', 'sign', 'recover-inputs'])
         self.assertEqual(jobs['verify-public']['needs'], ['resolve', 'sign', 'publish'])
         evidence = jobs['formal-version-evidence']
         self.assertEqual(evidence['permissions'], {'contents': 'write', 'actions': 'read'})
@@ -360,11 +360,44 @@ class WorkflowTests(unittest.TestCase):
             else:
                 self.assertEqual(jobs[name]['permissions'], {'contents': 'read', 'actions': 'read'})
                 self.assertEqual(jobs[name]['environment']['deployment'], 'false')
+        self.assertIn("github.ref == 'refs/heads/main'", jobs['recover-inputs']['if'])
+        self.assertIn("github.event_name == 'workflow_dispatch'", jobs['recover-inputs']['if'])
+        self.assertIn('!inputs.candidate', jobs['recover-inputs']['if'])
+        for job in ('draft', 'licenses', 'macos-signing-preflight', 'intel-signing-preflight'):
+            self.assertIn("inputs.recover_run_id == ''", jobs[job]['if'])
+        for job in ('sign', 'publish', 'verify-public', 'store-ready'):
+            self.assertIn('always() && !cancelled()', jobs[job]['if'])
         self.assertEqual(jobs['sign']['environment'], 'release-signing')
         self.assertEqual(jobs['publish']['environment'], 'release-signing')
         stability = self.workflows['browser-stability.yml']
         self.assertEqual(set(stability['on']), {'workflow_dispatch'})
         self.assertIn('-BrowserStability', '\n'.join(step.get('run', '') for step in stability['jobs']['repeat']['steps']))
+
+    def test_release_recovery_requires_original_verified_inputs(self):
+        from store_assets import StoreError
+
+        recovery = import_script('recover_release', 'recover-release.py')
+        record = {'id': 17, 'head_sha': 'a' * 40, 'status': 'completed',
+                  'conclusion': 'success', 'event': 'workflow_dispatch'}
+        passed = ['resolve', 'draft', 'contracts', 'store-msix', *(
+            f'{stage} ({lane})' for stage in ('native', 'verify', 'native-sessions')
+            for lane in recovery.LANES)]
+        jobs = [{'name': name, 'conclusion': 'success'} for name in passed]
+        jobs += [{'name': name, 'conclusion': 'skipped'}
+                 for name in ('sign', 'publish', 'verify-public', 'store-ready')]
+        names = [*recovery.ARTIFACTS, 'release-snap-amd64', 'windows-store-msix-1.0.132.0-3']
+        artifacts = [{'id': i, 'name': name, 'expired': False, 'digest': 'sha256:' + 'a' * 64,
+                      'workflow_run': {'id': 17, 'head_sha': record['head_sha']}}
+                     for i, name in enumerate(names, 1)]
+        with mock.patch('builtins.print'):
+            self.assertEqual(len(recovery.select_artifacts(record, jobs, artifacts, '1.0.132.0')[0]), 14)
+            with self.assertRaisesRegex(StoreError, 'missing successful'):
+                recovery.select_artifacts(record, jobs[1:], artifacts, '1.0.132.0')
+            foreign = {**artifacts[0], 'workflow_run': {'id': 18, 'head_sha': record['head_sha']}}
+            with self.assertRaisesRegex(StoreError, 'Cannot authenticate'):
+                recovery.select_artifacts(record, jobs, [foreign, *artifacts[1:]], '1.0.132.0')
+            with self.assertRaisesRegex(StoreError, 'unique artifact'):
+                recovery.select_artifacts(record, jobs, [*artifacts, artifacts[0]], '1.0.132.0')
 
     @unittest.skipUnless(shutil.which('bash'), 'Resolve step uses bash')
     def test_intel_checkpoint_admission_and_transfer(self):

@@ -80,7 +80,9 @@ def select_run(tag):
 def completed_release(run_id):
     jobs = api(f'actions/runs/{run_id}/jobs?filter=latest&per_page=100')['jobs']
     passed = {job['name'] for job in jobs if job['conclusion'] == 'success'}
-    return {'verify-public', 'store-msix', 'store-ready'} <= passed
+    if {'verify-public', 'store-msix', 'store-ready'} <= passed:
+        return True
+    return {'resolve', 'recover-inputs', 'sign', 'publish', 'verify-public', 'store-ready'} <= passed
 
 
 def msix(tag, revision, version, run_id, automatic=False):
@@ -89,6 +91,7 @@ def msix(tag, revision, version, run_id, automatic=False):
             'Store source run did not succeed')
     integrated = record['path'].endswith('/release.yml')
     items = artifacts(run_id)
+    package_run = run_id if integrated else None
     if integrated:
         require(completed_release(run_id), 'Incomplete or candidate Release')
         marker = f"store-ready-{tag}-{record['run_attempt']}"
@@ -97,6 +100,16 @@ def msix(tag, revision, version, run_id, automatic=False):
         handoff = json.loads(download(ready, 65536)['store-ready.json'])
         require(handoff['revision'] == revision and handoff['tag'] == tag
                 and (not automatic or handoff['publish'] is True), 'Release did not authorize this handoff')
+        if 'msix_source_run' in handoff:
+            package_run = handoff['msix_source_run']
+            require(package_run != str(run_id), 'Expected an earlier MSIX source run')
+            original = run(package_run, ['release.yml'])
+            require(original['event'] == 'workflow_dispatch' and original['conclusion'] == 'success',
+                    'Original MSIX run did not succeed')
+            source_jobs = api(f'actions/runs/{package_run}/jobs?filter=latest&per_page=100')['jobs']
+            require(any(j['name'] == 'store-msix' and j['conclusion'] == 'success' for j in source_jobs),
+                    'Original Release has no successful Store MSIX job')
+            items = artifacts(package_run)
         item = next((a for a in items if str(a['id']) == handoff['artifact_id']), None)
     else:
         require(not automatic, 'Standalone MSIX requires explicit dispatch')
@@ -108,7 +121,7 @@ def msix(tag, revision, version, run_id, automatic=False):
     require(PACKAGE in files, 'No MSIX in handoff')
     identity = {k: os.environ.get('XDZIP_STORE_MSIX_' + k.upper()) for k in
                 ('name', 'publisher', 'publisher_display_name')}
-    return package_info(files, revision, version, identity, run_id if integrated else None)
+    return package_info(files, revision, version, identity, package_run)
 
 
 def receipt(item):

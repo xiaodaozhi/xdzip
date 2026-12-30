@@ -619,7 +619,7 @@ class Store(unittest.TestCase):
             with self.assertRaises(ValueError):
                 github.run(1, ['release.yml'])
         release = (assets.ROOT / '.github/workflows/release.yml').read_text()
-        self.assertIn('needs: [resolve, store-msix, verify-public]', release)
+        self.assertIn('needs: [resolve, store-msix, verify-public, recover-inputs]', release)
         self.assertNotIn('PARTNER_CENTER_CLIENT_SECRET', release)
 
 
