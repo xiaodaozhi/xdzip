@@ -20,6 +20,9 @@ on:
       store_run_id:
         description: Original Store publish run for resume
         type: string
+      pending_draft_id:
+        description: Pending ID from the original submit log when its create response was lost
+        type: string
       materials:
         description: latest, a snapshot SHA-256 or keep-existing
         type: string
@@ -75,6 +78,7 @@ jobs:
           STORE_TAG: ${{ needs.select.outputs.tag || inputs.release_tag }}
           SOURCE_RUN: ${{ github.event.workflow_run.id || inputs.release_run_id }}
           STORE_RUN: ${{ inputs.store_run_id }}
+          STORE_PENDING_DRAFT: ${{ inputs.pending_draft_id }}
           STORE_SNAPSHOT: ${{ inputs.materials }}
           XDZIP_STORE_MSIX_NAME: ${{ vars.XDZIP_STORE_MSIX_NAME }}
           XDZIP_STORE_MSIX_PUBLISHER: ${{ vars.XDZIP_STORE_MSIX_PUBLISHER }}

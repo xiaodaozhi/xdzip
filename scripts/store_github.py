@@ -142,14 +142,17 @@ def prior(run_id):
     return receipt(matches[0])
 
 
-def recover_unconfirmed_draft(run_id):
-    """Recover the one pending ID reported after a lost create response."""
+def recover_unconfirmed_draft(run_id, confirmed_id=''):
+    """Recover the pending ID reported by a failed Store submit job."""
     record = run(run_id, [PUBLISH])
     require(record['status'] == 'completed' and record['conclusion'] == 'failure',
             'Expected a completed failed Store publish run')
     jobs = api(f'actions/runs/{run_id}/jobs?filter=latest&per_page=100')['jobs']
     failed = [j for j in jobs if j['name'] == 'submit' and j['conclusion'] == 'failure']
     require(len(failed) == 1, 'Expected one failed submit job')
+    if confirmed_id:
+        require(re.fullmatch('[1-9][0-9]*', confirmed_id), 'Expected a numeric pending draft ID')
+        return confirmed_id
     log = gh('api', f"repos/{REPO}/actions/jobs/{int(failed[0]['id'])}/logs").decode('utf-8')
     found = re.findall(r'^\S+ Create response lost\. Inspect pending draft ([0-9]+)\s*$',
                        log, re.MULTILINE)

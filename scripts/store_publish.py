@@ -267,8 +267,12 @@ def main(action):
     require(action == 'publish', 'Unknown action')
     mode = os.environ.get('STORE_MODE') or 'plan'
     prior = github.prior(os.environ['STORE_RUN']) if mode == 'resume' else None
-    if prior and prior['stage'] == 'planned' and not prior.get('sid'):
-        prior['sid'] = github.recover_unconfirmed_draft(os.environ['STORE_RUN'])
+    confirmed = os.environ.get('STORE_PENDING_DRAFT', '')
+    unconfirmed = prior and prior['stage'] == 'planned' and not prior.get('sid')
+    require(not confirmed or (os.environ['GITHUB_EVENT_NAME'] == 'workflow_dispatch' and unconfirmed),
+            'An explicit draft ID requires manual resume of a plan without a recorded draft')
+    if unconfirmed:
+        prior['sid'] = github.recover_unconfirmed_draft(os.environ['STORE_RUN'], confirmed)
     state, status = publish(mode, os.environ.get('STORE_TAG', ''), os.environ.get('SOURCE_RUN', ''),
                             os.environ.get('STORE_SNAPSHOT') or 'latest', prior,
                             os.environ['GITHUB_EVENT_NAME'] == 'workflow_run')

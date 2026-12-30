@@ -570,6 +570,11 @@ class Store(unittest.TestCase):
                 patch.object(github, 'gh', return_value=line) as fetch:
             self.assertEqual(github.recover_unconfirmed_draft('88'), '123456')
             fetch.assert_called_once_with('api', f'repos/{github.REPO}/actions/jobs/99/logs')
+            fetch.reset_mock()
+            self.assertEqual(github.recover_unconfirmed_draft('88', '123456'), '123456')
+            fetch.assert_not_called()
+            with self.assertRaises(ValueError):
+                github.recover_unconfirmed_draft('88', '1/not-a-draft')
             for invalid in (b'', line * 2, line.replace(b'123456', b'(none)')):
                 fetch.return_value = invalid
                 with self.assertRaises(ValueError):
