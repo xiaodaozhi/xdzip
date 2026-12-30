@@ -61,8 +61,14 @@ int main(int argc, char **argv) {
     QNetworkRequest request(url);
     request.setAttribute(QNetworkRequest::Http2AllowedAttribute, false);
     if (params.contains("ca")) {
+        QFile caFile(params.value("ca").toString());
+        if (!caFile.open(QIODevice::ReadOnly) || caFile.size() > 16384)
+            return 4;
+        const auto certificates = QSslCertificate::fromData(caFile.readAll(), QSsl::Pem);
+        if (certificates.size() != 1 || certificates.front().isNull())
+            return 4;
         auto ssl = request.sslConfiguration();
-        ssl.addCaCertificates(QSslCertificate::fromPath(params.value("ca").toString()));
+        ssl.setCaCertificates(certificates);
         request.setSslConfiguration(ssl);
     }
     auto *reply = manager.get(request);

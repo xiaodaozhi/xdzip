@@ -142,8 +142,12 @@ def check(qt, source, output):
                       '-extfile', certificate/'leaf.cnf', '-extensions', 'extensions', '-out', certificate/'leaf.pem'] ]
         for index, command in enumerate(commands):
             run(command, output/('certificate-'+str(index)+'.log'))
+        # Send the complete owned chain so Schannel need not discover the
+        # issuer via a local Windows certificate store or external fetch.
+        chain = certificate/'chain.pem'
+        chain.write_bytes((certificate/'leaf.pem').read_bytes()+(certificate/'ca.pem').read_bytes())
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-        context.load_cert_chain(certificate/'leaf.pem', certificate/'leaf.key')
+        context.load_cert_chain(chain, certificate/'leaf.key')
 
         class TLSServer(Server):
             def get_request(self):
