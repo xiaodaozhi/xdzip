@@ -126,11 +126,49 @@ def submit(client, state, before, expected, upload, mode):
     return status
 
 
-def publish(mode, tag, run_id, snapshot, previous=None, automatic=False):
+def replace_unstaged_draft(client, state, before, approved_id):
+    sid = state.get('sid')
+    require(re.fullmatch('[1-9][0-9]*', approved_id) and approved_id == sid
+            and state['stage'] == 'created' and not state.get('upload') and not state.get('submitted')
+            and not state['listing_only'] and 'replacement' not in state,
+            'Replacement requires the approved, unmodified draft from the verified receipt')
+    guard(client, state)
+    status = client.status(sid)
+    draft = client.get(sid)
+    checks(status)
+    checks(draft)
+    require(status['status'] == draft['status'] == 'PendingCommit'
+            and listing.clone_matches(draft, before),
+            'Pending draft differs from the published baseline or is no longer editable')
+    state['replacement'] = {
+        'prior_run': state['prior_run'], 'id': sid, 'baseline': before['id'],
+        'baseline_version': before['applicationPackages'][0]['version'], 'status': draft['status'],
+        'draft_payload_sha256': fingerprint(listing.payload(draft)),
+    }
+    guard(client, state)
+    save(state)
+    print('Verified unchanged pending draft for replacement', sid, flush=True)
+    try:
+        client.delete_draft(sid)
+    except partner.RequestFailed:
+        # A lost response is recoverable only if the same baseline has no draft.
+        if client.app() != (state['baseline'], ''):
+            raise
+    require(client.app() == (state['baseline'], ''), 'Pending draft did not clear after deletion')
+    state.pop('sid')
+    state['stage'] = 'planned'
+    state['replacement']['deleted'] = True
+    save(state)
+    print('Partner Center confirmed the pending slot is empty', flush=True)
+
+
+def publish(mode, tag, run_id, snapshot, previous=None, automatic=False, replace_id=''):
     require(mode in ('plan', 'draft', 'publish', 'resume', 'listing-only'), 'Invalid publishing mode')
     require(not automatic or mode == 'publish', 'Unexpected automatic mode')
     resume = previous is not None
     require((mode == 'resume') == resume, 'A resume must use a trusted publication receipt')
+    require(not replace_id or (resume and tag == previous['tag'] and replace_id == previous.get('sid')),
+            'Replacement requires the explicit tag and draft ID from the original receipt')
     client = partner.Partner(os.environ['XDZIP_STORE_PRODUCT_ID'])
     if previous:
         tag, run_id, snapshot = previous['tag'], previous['source_run'], previous['snapshot']
@@ -202,9 +240,13 @@ def publish(mode, tag, run_id, snapshot, previous=None, automatic=False):
             state['stage'] = 'created'
     else:
         state.update(stage='planned', issue=github.tracking(tag))
+    if replace_id:
+        state['prior_run'] = state['run']
     state['run'] = os.environ['GITHUB_RUN_ID']
     save(state)
     try:
+        if replace_id:
+            replace_unstaged_draft(client, state, before, replace_id)
         result = submit(client, state, before, expected, upload, mode)
     except Exception:
         github.report(state, '提交未确认，维护者请核对草稿状态和失败阶段后再续跑')
@@ -317,8 +359,15 @@ def main(action):
         require(os.environ['GITHUB_EVENT_NAME'] == 'workflow_dispatch', 'Inspect requires manual dispatch')
         require(os.environ.get('STORE_RUN'), 'Specify the Store publish run ID')
         return inspect_draft(github.prior(os.environ['STORE_RUN']))
-    prior = github.prior(os.environ['STORE_RUN']) if mode == 'resume' else None
     confirmed = os.environ.get('STORE_PENDING_DRAFT', '')
+    replace_id = ''
+    if mode == 'replace-draft':
+        require(os.environ['GITHUB_EVENT_NAME'] == 'workflow_dispatch' and confirmed
+                and os.environ.get('STORE_RUN') and os.environ.get('STORE_TAG'),
+                'Replacement requires manual dispatch with a prior run, tag and pending draft ID')
+        replace_id, confirmed = confirmed, ''
+        mode = 'resume'
+    prior = github.prior(os.environ['STORE_RUN']) if mode == 'resume' else None
     unconfirmed = prior and prior['stage'] == 'planned' and not prior.get('sid')
     require(not confirmed or (os.environ['GITHUB_EVENT_NAME'] == 'workflow_dispatch' and unconfirmed),
             'An explicit draft ID requires manual resume of a plan without a recorded draft')
@@ -326,7 +375,7 @@ def main(action):
         prior['sid'] = github.recover_unconfirmed_draft(os.environ['STORE_RUN'], confirmed)
     state, status = publish(mode, os.environ.get('STORE_TAG', ''), os.environ.get('SOURCE_RUN', ''),
                             os.environ.get('STORE_SNAPSHOT') or 'latest', prior,
-                            os.environ['GITHUB_EVENT_NAME'] == 'workflow_run')
+                            os.environ['GITHUB_EVENT_NAME'] == 'workflow_run', replace_id)
     if state:
         require(re.fullmatch('[A-Za-z]+', status), 'Unexpected API status')
         if state.get('submitted'):

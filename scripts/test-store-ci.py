@@ -692,6 +692,42 @@ class Store(unittest.TestCase):
                 self.assertIn('state_reason=completed', gh.call_args.args)
                 self.assertIn('CommitStarted', ' '.join(gh.call_args.args))
 
+    @patch('store_publish.save')
+    def test_replace_store_draft_requires_exact_unstaged_pending_clone(self, save):
+        baseline = copy.deepcopy(self.before)
+        draft = dict(copy.deepcopy(baseline), id='12', status='PendingCommit')
+        client = Mock()
+        client.app.side_effect = [('11', '12'), ('11', '12'), ('11', '')]
+        client.status.return_value = {'status': 'PendingCommit'}
+        client.get.return_value = draft
+        state = dict(sid='12', stage='created', baseline='11', listing_only=False, prior_run='88')
+        with self.assertRaises(ValueError):
+            ci.replace_unstaged_draft(client, state, baseline, '13')
+        with self.assertRaises(ValueError):
+            ci.replace_unstaged_draft(client, {**state, 'upload': 'a' * 64}, baseline, '12')
+        client.delete_draft.assert_not_called()
+        ci.replace_unstaged_draft(client, state, baseline, '12')
+        client.delete_draft.assert_called_once_with('12')
+        self.assertEqual(state['stage'], 'planned')
+        self.assertNotIn('sid', state)
+        self.assertEqual(state['replacement']['status'], 'PendingCommit')
+        self.assertTrue(state['replacement']['deleted'])
+        client.create.assert_not_called()
+
+    @patch('store_publish.save')
+    def test_replace_store_draft_preserves_a_changed_draft(self, save):
+        draft = dict(copy.deepcopy(self.before), id='12', status='PendingCommit')
+        draft['pricing']['priceId'] = 'Other'
+        client = Mock()
+        client.app.return_value = ('11', '12')
+        client.status.return_value = {'status': 'PendingCommit'}
+        client.get.return_value = draft
+        state = dict(sid='12', stage='created', baseline='11', listing_only=False, prior_run='88')
+        with self.assertRaisesRegex(ValueError, 'differs from the published baseline'):
+            ci.replace_unstaged_draft(client, state, self.before, '12')
+        client.delete_draft.assert_not_called()
+        save.assert_not_called()
+
     def test_store_error_reports_codes_without_messages_or_identifiers(self):
         payload = {'error': {'code': 'InvalidState', 'message': 'private@example.invalid',
                              'details': [{'code': 'SubmissionLocked'}, {'code': 'private@example.invalid'}]}}

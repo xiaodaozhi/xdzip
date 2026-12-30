@@ -123,6 +123,10 @@ class Partner:
             _, pending = self.app()
             raise RequestFailed('Create response lost. Inspect pending draft ' + (pending or '(none)')) from None
 
+    def delete_draft(self, sid):
+        status, _ = request(self.submission(sid), 'DELETE', self.auth, blob=True)
+        require(status in (200, 204), 'Partner Center did not confirm draft deletion')
+
     def update(self, sid, body):
         try:
             request(self.submission(sid), 'PUT', self.auth, encode(body))

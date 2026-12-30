@@ -9,7 +9,7 @@ on:
       mode:
         description: Plan and inspect are read-only. Resume commits a verified owned draft. Listing-only submits without a new package.
         type: choice
-        options: [plan, inspect, draft, publish, resume, listing-only]
+        options: [plan, inspect, draft, publish, resume, replace-draft, listing-only]
         default: plan
       release_tag:
         description: Stable tag (defaults to latest)
@@ -18,10 +18,10 @@ on:
         description: Formal Release or standalone Windows Store MSIX run
         type: string
       store_run_id:
-        description: Original Store publish run for resume
+        description: Original Store publish run for resume, inspect or replace-draft
         type: string
       pending_draft_id:
-        description: Pending ID from the original submit log when its create response was lost
+        description: Explicit pending draft ID for replacement or recovery after a lost create response
         type: string
       materials:
         description: latest, a snapshot SHA-256 or keep-existing
