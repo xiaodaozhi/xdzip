@@ -228,6 +228,7 @@
     "entryView.settingsPdf": "Open PDF files",
     "entryView.pdfDescription": "Choose how to open PDF files in archives.",
     "entryView.pdfViewer": "Built-in PDF viewer",
+    "doc.pageNumber": "Page %1",
     "doc.pageView": "PDF pages",
     "entryView.settingsText": "Open text files",
     "entryView.textDescription": "Choose the app for text files in archives.",

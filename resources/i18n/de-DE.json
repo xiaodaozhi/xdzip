@@ -228,6 +228,7 @@
     "entryView.settingsPdf": "PDF-Dateien öffnen",
     "entryView.pdfDescription": "Programm zum Öffnen von PDF-Dateien in Archiven auswählen.",
     "entryView.pdfViewer": "Interner PDF-Viewer",
+    "doc.pageNumber": "Seite %1",
     "doc.pageView": "PDF-Seiten",
     "entryView.settingsText": "Textdateien öffnen",
     "entryView.textDescription": "App für Textdateien in Archiven wählen.",

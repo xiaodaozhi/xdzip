@@ -228,6 +228,7 @@
     "entryView.settingsPdf": "打开 PDF 文件",
     "entryView.pdfDescription": "选择打开压缩包中 PDF 文件的程序。",
     "entryView.pdfViewer": "内置 PDF 查看器",
+    "doc.pageNumber": "第 %1 页",
     "doc.pageView": "PDF 页面",
     "entryView.settingsText": "打开文本文件",
     "entryView.textDescription": "选择打开压缩包中文本文件的程序。",

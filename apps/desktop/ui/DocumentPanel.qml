@@ -3,11 +3,13 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import Xdzip.Native 1.0
+import Xdzip.Settings 1.0
 
 ColumnLayout {
     id: root
     objectName: "documentPanel"
     required property EntryViewDocument document
+    required property font editorFont
     required property string source
     required property int initialScroll
     property int readingPosition: 0
@@ -239,7 +241,7 @@ ColumnLayout {
         visible: root.pdf && root.ready
         Layout.fillWidth: true
         Layout.fillHeight: true
-        color: Theme.operationCard
+        color: root.plain ? Theme.surface : Theme.operationCard
         ListView {
             id: pdfList
             objectName: "documentPages"
@@ -264,8 +266,12 @@ ColumnLayout {
                 readonly property real ratio: root.turns % 2 ? page.width / page.height : page.height / page.width
                 readonly property real paperWidth: Math.min((width - 2 * root.gap) * root.zoom, 3000 / Math.max(1, ratio))
                 width: pdfList.width
-                height: root.plain ? Math.max(root.rowHeight, words.implicitHeight) + 2 * root.gap : Math.max(1, paperWidth * ratio)
-                contentWidth: Math.max(width, paperWidth)
+                readonly property bool showHeading: root.plain && root.continuous && root.pages.length > 1
+                readonly property real textTop: showHeading ? heading.height + root.gap : 0
+                readonly property real textWidth: Math.max(0, width - 2 * Theme.entryViewerDocumentPageInset)
+                height: root.plain ? textTop + (page.text ? words.implicitHeight : emptyPage.implicitHeight) + root.gap
+                                   : Math.max(1, paperWidth * ratio)
+                contentWidth: root.plain ? width : Math.max(width, paperWidth)
                 contentHeight: height
                 flickableDirection: Flickable.HorizontalFlick
                 interactive: !root.plain && contentWidth > width
@@ -295,13 +301,44 @@ ColumnLayout {
                         }
                     }
                 }
+                RowLayout {
+                    id: heading
+                    objectName: "pdfPageHeading" + sheet.number
+                    x: Theme.entryViewerDocumentPageInset
+                    width: sheet.textWidth
+                    visible: sheet.showHeading
+                    spacing: root.gap
+                    LabelText {
+                        objectName: "pdfPageLabel" + sheet.number
+                        text: qsTrId("doc.pageNumber").arg(sheet.number + 1)
+                        font.pixelSize: Theme.mainStatusSize
+                    }
+                    Rectangle {
+                        objectName: "pdfPageRule" + sheet.number
+                        Layout.fillWidth: true
+                        implicitHeight: 1
+                        color: Theme.border
+                    }
+                }
+                LabelText {
+                    id: emptyPage
+                    objectName: "pdfEmptyPage" + sheet.number
+                    x: Theme.entryViewerDocumentPageInset
+                    y: sheet.textTop
+                    width: sheet.textWidth
+                    visible: root.plain && sheet.page.text === ""
+                    text: qsTrId("doc.noText")
+                    wrapMode: Text.Wrap
+                }
                 TextEdit {
                     id: words
-                    anchors.centerIn: parent
-                    width: Math.max(0, sheet.width - 2 * Theme.entryViewerDocumentPageInset)
-                    visible: root.plain
-                    font.family: Theme.userDataFontFamily
-                    font.pixelSize: Theme.mainTableSize
+                    objectName: "pdfPageText" + sheet.number
+                    x: Theme.entryViewerDocumentPageInset
+                    y: sheet.textTop
+                    width: sheet.textWidth
+                    visible: root.plain && !!sheet.page.text
+                    font: root.editorFont
+                    Component.onCompleted: UiFonts.prepareReviewText(textDocument)
                     color: Theme.text
                     selectedTextColor: Theme.accentText
                     selectionColor: Theme.accent
@@ -310,7 +347,7 @@ ColumnLayout {
                     persistentSelection: true
                     textFormat: TextEdit.PlainText
                     wrapMode: TextEdit.Wrap
-                    text: visible ? sheet.page.text || qsTrId("doc.noText") : ""
+                    text: visible ? sheet.page.text : ""
                     readonly property var activeMatch: visible && root.match.page === sheet.number ? root.match : null
                     function highlight() {
                         if (!activeMatch) { deselect(); return; }

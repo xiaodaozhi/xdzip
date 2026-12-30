@@ -228,6 +228,7 @@
     "entryView.settingsPdf": "開啟 PDF 檔案",
     "entryView.pdfDescription": "選擇開啟壓縮檔中 PDF 檔案的程式。",
     "entryView.pdfViewer": "內建 PDF 檢視器",
+    "doc.pageNumber": "第 %1 頁",
     "doc.pageView": "PDF 頁面",
     "entryView.settingsText": "開啟文字檔",
     "entryView.textDescription": "選擇開啟壓縮檔中文字檔的程式。",

@@ -228,6 +228,7 @@
     "entryView.settingsPdf": "PDF 파일 열기",
     "entryView.pdfDescription": "압축 파일의 PDF 파일을 열 프로그램을 선택합니다.",
     "entryView.pdfViewer": "내장 PDF 뷰어",
+    "doc.pageNumber": "%1페이지",
     "doc.pageView": "PDF 페이지",
     "entryView.settingsText": "텍스트 파일 열기",
     "entryView.textDescription": "압축 파일의 텍스트를 열 앱을 선택합니다.",

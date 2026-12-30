@@ -228,6 +228,7 @@
     "entryView.settingsPdf": "Открывать PDF",
     "entryView.pdfDescription": "Выберите программу для открытия PDF в архивах.",
     "entryView.pdfViewer": "Встроенный просмотр PDF",
+    "doc.pageNumber": "Страница %1",
     "doc.pageView": "Страницы PDF",
     "entryView.settingsText": "Открытие текстовых файлов",
     "entryView.textDescription": "Выберите приложение для текста в архивах.",

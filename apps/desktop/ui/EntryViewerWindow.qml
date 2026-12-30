@@ -1369,6 +1369,7 @@ Window {
                 visible: active
                 sourceComponent: DocumentPanel {
                     document: root.document
+                    editorFont: root.editorFont
                     source: root.pdf ? "" : editor.text
                     initialScroll: root.previewScroll
                     onReadingPositionChanged: root.previewScroll = readingPosition

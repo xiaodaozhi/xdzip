@@ -228,6 +228,7 @@
     "entryView.settingsPdf": "Abrir archivos PDF",
     "entryView.pdfDescription": "Elige el programa para abrir los PDF de los archivos comprimidos.",
     "entryView.pdfViewer": "Visor PDF integrado",
+    "doc.pageNumber": "Página %1",
     "doc.pageView": "Páginas PDF",
     "entryView.settingsText": "Abrir archivos de texto",
     "entryView.textDescription": "Elige la aplicación para los textos del archivo comprimido.",

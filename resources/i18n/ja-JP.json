@@ -228,6 +228,7 @@
     "entryView.settingsPdf": "PDF ファイルを開く",
     "entryView.pdfDescription": "アーカイブ内の PDF ファイルを開くアプリを選択します。",
     "entryView.pdfViewer": "内蔵 PDF ビューアー",
+    "doc.pageNumber": "%1 ページ",
     "doc.pageView": "PDF ページ",
     "entryView.settingsText": "テキストファイルを開く",
     "entryView.textDescription": "アーカイブ内のテキストを開くアプリを選びます。",

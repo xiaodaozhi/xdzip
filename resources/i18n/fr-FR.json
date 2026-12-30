@@ -228,6 +228,7 @@
     "entryView.settingsPdf": "Ouvrir les PDF",
     "entryView.pdfDescription": "Choisissez le programme pour ouvrir les PDF des archives.",
     "entryView.pdfViewer": "Lecteur PDF intégré",
+    "doc.pageNumber": "Page %1",
     "doc.pageView": "Pages PDF",
     "entryView.settingsText": "Ouvrir les fichiers texte",
     "entryView.textDescription": "Choisissez l’application pour les textes des archives.",

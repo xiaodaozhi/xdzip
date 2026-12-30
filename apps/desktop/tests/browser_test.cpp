@@ -25157,10 +25157,35 @@ QtObject {
             auto *original = menu->findChild<QObject *>("pdfOriginal");
             QVERIFY(plain && original && QMetaObject::invokeMethod(plain, "triggered"));
             QTRY_VERIFY(panel->property("plain").toBool());
-            QVERIFY(QMetaObject::invokeMethod(original, "triggered"));
-            QTRY_VERIFY(!panel->property("plain").toBool());
+            QQuickItem *body = nullptr;
+            QTRY_VERIFY((body = findVisual(panel, "pdfPageText0")) && body->isVisible());
+            const auto bodyFont = body->property("font").value<QFont>();
+            const auto editorFont = viewer->property("editorFont").value<QFont>();
+            QCOMPARE(bodyFont.family(), editorFont.family());
+            QCOMPARE(bodyFont.pixelSize(), editorFont.pixelSize());
+            QTRY_COMPARE(body->property("selectedText").toString(), QStringLiteral("02"));
             QTest::keyClick(viewer, Qt::Key_Escape);
             QTRY_VERIFY(!bar->isVisible());
+            QQuickItem *emptyPage = nullptr;
+            QTRY_VERIFY((emptyPage = findVisual(panel, "pdfEmptyPage1")) && emptyPage->isVisible());
+            QCOMPARE(emptyPage->property("text").toString(), qtTrId("doc.noText"));
+            for (int page = 0; page < 2; ++page) {
+                auto *label = findVisual(panel, "pdfPageLabel" + QString::number(page));
+                auto *rule = findVisual(panel, "pdfPageRule" + QString::number(page));
+                QVERIFY(label && label->isVisible() && rule && rule->isVisible());
+                QCOMPARE(label->property("text").toString(),
+                         qtTrId("doc.pageNumber").arg(page + 1));
+                QVERIFY(rule->width() > 0 && rule->height() == 1);
+                auto *content = page ? emptyPage : body;
+                QVERIFY(label->mapToItem(panel, QPointF(0, label->height())).y() <=
+                        content->mapToItem(panel, QPointF()).y());
+                if (page)
+                    QVERIFY(body->mapToItem(panel, QPointF(0, body->height())).y() <
+                            label->mapToItem(panel, QPointF()).y());
+            }
+            QVERIFY(capture("pdf-plain-"));
+            QVERIFY(QMetaObject::invokeMethod(original, "triggered"));
+            QTRY_VERIFY(!panel->property("plain").toBool());
             auto *single = menu->findChild<QObject *>("pdfSingle");
             QVERIFY(single && QMetaObject::invokeMethod(single, "triggered"));
             QVERIFY(!panel->property("continuous").toBool());
