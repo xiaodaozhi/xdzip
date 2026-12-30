@@ -166,6 +166,52 @@ Item {
                 Ui.Theme.fontScale = 1;
             }
         }
+        function test_result_details_keep_position_data() {
+            return test_result_recenters_data().filter(row => !row.edge);
+        }
+        function test_result_details_keep_position(data) {
+            if (task.waylandFrame) skip("The compositor places Wayland windows");
+            const previousLanguage = AppSettings.language;
+            const previousResult = task.resultTask;
+            task.close();
+            try {
+                progressLanguage(data.language);
+                Ui.Theme.fontScale = data.scale;
+                task.taskStatus = "cancelled";
+                task.resultTask = {id: "cancelled-extraction", kind: "extract", terminal: true,
+                                   files: 1, details: [{name: "unfinished.bin", size: "9437184",
+                                                       status: "unfinished"}]};
+                task.present();
+                const toggle = findChild(task, "resultDetailsToggle");
+                const body = findChild(task, "taskBodyContent");
+                tryVerify(() => toggle.visible && toggle.width > 0 && !toggle.checked);
+                verify(waitForRendering(task.contentItem));
+                tryCompare(task, "height", task.surfaceHeight);
+                task.x += 30;
+                task.y += 20;
+                const moved = TestFixture.windowFrame(task);
+                const collapsedHeight = task.height;
+                const collapsedContentHeight = body.implicitHeight;
+
+                toggle.click();
+                tryVerify(() => toggle.checked && body.implicitHeight > collapsedContentHeight
+                    && task.height === task.surfaceHeight);
+                if (data.scale < 1.5)
+                    verify(task.height > collapsedHeight);
+                compare(TestFixture.windowFrame(task).x, moved.x);
+                compare(TestFixture.windowFrame(task).y, moved.y);
+
+                toggle.click();
+                tryVerify(() => !toggle.checked && task.height === collapsedHeight);
+                compare(TestFixture.windowFrame(task), moved);
+            } finally {
+                task.close();
+                progressLanguage(previousLanguage);
+                task.resultTask = previousResult;
+                task.taskStatus = Qt.binding(() => task.stopping ? "cancelling" : "running");
+                Ui.Theme.fontScale = 1;
+            }
+        }
         function test_rates_require_measured_progress() {
             const snapshot = {status: "running", kind: "extract", totalKnown: false,
                               elapsedMs: "4000", writtenBytes: "200", decodedBytes: "400", declaredBytes: "1000"};

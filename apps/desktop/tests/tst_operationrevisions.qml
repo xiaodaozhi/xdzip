@@ -86,7 +86,7 @@ Item {
         }
         function init() { Ui.Theme.dark = false; Ui.Theme.fontScale = 1; primary.enabled = true; segments.width = 300; }
         function cleanup() { positioningWindow.close(); positioningWindow.requestedHeight = 240; extract.close(); extract.shellMode = false; conflict.close(); Ui.Theme.fontScale = 1; }
-        function test_visible_window_recenters_after_resize() {
+        function test_visible_window_keeps_position_after_resize() {
             if (positioningWindow.waylandFrame) skip("The compositor places Wayland windows");
             const dialog = positioningWindow;
             dialog.present();
@@ -103,8 +103,11 @@ Item {
                 compare(dialog.y, movedY);
                 dialog.requestedHeight = next;
                 tryCompare(dialog, "height", next);
-                tryVerify(() => Math.abs(dialog.x + dialog.width / 2 - centerX) <= 1);
-                tryVerify(() => Math.abs(dialog.y + dialog.height / 2 - centerY) <= 1);
+                compare(dialog.x, movedX);
+                compare(dialog.y, movedY);
+                dialog.requestCenter();
+                tryVerify(() => Math.abs(dialog.x + dialog.width / 2 - centerX) <= 1
+                    && Math.abs(dialog.y + dialog.height / 2 - centerY) <= 1);
             }
         }
         function test_extract_window_title_is_distinct_from_toolbar_action() {

@@ -120,6 +120,7 @@ Item {
     }
     function showBatchResult(present: bool) {
         if (!shellBatch || !shellBatch.results.length) return;
+        const wasShowingBatch = !!batchSnapshot;
         const results = shellBatch.results;
         if (results.length === 1 && taskSnapshot.id && taskSnapshot.id === results[0].taskId && taskSnapshot.terminal &&
                 taskSnapshot.status === results[0].status) {
@@ -145,8 +146,8 @@ Item {
                 cleanupWarning: results.some(r => r.cleanupWarning),
                 outcomeUncertain: results.some(r => r.outcomeUncertain)};
         }
+        if (wasShowingBatch !== !!batchSnapshot) taskWindow.requestCenter();
         if (present) taskWindow.present();
-        taskWindow.requestCenter();
     }
     function hasZipScope(task: var): bool {
         return task.kind === "check" && task.format === "ZIP" && task.physicalRecords !== undefined;

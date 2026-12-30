@@ -8,6 +8,7 @@ Window {
     property bool allowMinimize: false
     property bool escapeClosesWindow: true
     property bool centerOnScreen: false
+    property bool centerPending: false
     property int screenAvailableHeight: BuildInfo.availableScreenHeight(root)
     // Constraints depend on requested geometry, never the constrained height.
     property int clientWidth: Theme.operationDefaultWidth
@@ -45,23 +46,23 @@ Window {
         if (maximumHeight !== desired) maximumHeight = desired;
     }
     Component.onCompleted: applyRequestedHeight()
-    onSurfaceHeightChanged: {
-        if (visible) requestCenter();
-        else Qt.callLater(applyRequestedHeight);
-    }
-    onSurfaceWidthChanged: requestCenter()
+    onSurfaceHeightChanged: Qt.callLater(applyRequestedHeight)
     onScreenChanged: screenAvailableHeight = BuildInfo.availableScreenHeight(root)
+    onVisibleChanged: if (!visible) centerPending = false
+    onFrameSwapped: if (centerPending) {
+        centerPending = false;
+        layoutAndCenter();
+    }
     // Cocoa can deliver an older resize after the content limits have changed.
     onHeightChanged: if (visible) {
         if (height !== surfaceHeight) Qt.callLater(applyRequestedHeight);
     }
 
-    // Coalesce layout changes. Ordinary refreshes must not undo a manual move.
+    // Position once after the new stage has completed its layout.
     function requestCenter() {
-        if (visible) Qt.callLater(settleAndCenter);
-    }
-    function settleAndCenter() {
-        if (visible) layoutAndCenter();
+        if (!visible || waylandFrame) return;
+        centerPending = true;
+        update();
     }
     function layoutAndCenter() {
         PopupPresentation.polish(body);
@@ -80,8 +81,9 @@ Window {
         screenAvailableHeight = BuildInfo.availableScreenHeight(root);
         layoutAndCenter();
         PopupPresentation.present(root, true);
-        // Native title bar margins can first become available when shown.
-        settleAndCenter();
+        // Native title bar margins and layout can settle after the window is shown.
+        layoutAndCenter();
+        requestCenter();
     }
     function revealFocus(scroll: var) {
         const item = root.activeFocusItem;
