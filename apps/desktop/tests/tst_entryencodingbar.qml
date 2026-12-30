@@ -26,6 +26,8 @@ Item {
             return [
                 {tag: "save-zh-CN-normal", language: "zh-CN", read: false, scale: 1, width: 804, dark: false},
                 {tag: "read-zh-CN-large", language: "zh-CN", read: true, scale: 1.5, width: 392, dark: true},
+                {tag: "read-zh-CN-medium", language: "zh-CN", read: true, scale: 1.25, width: 392, dark: false},
+                {tag: "save-en-US-medium", language: "en-US", read: false, scale: 1.25, width: 392, dark: true},
                 {tag: "save-en-US-large", language: "en-US", read: false, scale: 1.5, width: 392, dark: false},
                 {tag: "read-en-US-normal", language: "en-US", read: true, scale: 1, width: 804, dark: true}
             ];
@@ -39,7 +41,7 @@ Item {
             const codec = findChild(bar, "editorEncoding");
             const label = findChild(bar, "editorEncodingLabel");
             const apply = findChild(bar, "editorApply");
-            const back = findChild(bar, "editorReturn");
+            const close = findChild(bar, "editorEncodingClose");
             try {
                 verify(setLanguage(data.language));
                 Ui.Theme.fontScale = data.scale;
@@ -51,22 +53,20 @@ Item {
                 applySpy.clear();
                 dismissSpy.clear();
 
-                tryVerify(() => codec.height === apply.height && apply.height === back.height &&
-                    codec.x >= label.x + label.width && back.x + back.width <= bar.width + 1 &&
+                tryVerify(() => codec.height === apply.height && codec.height === bar.controlHeight &&
+                    codec.x >= label.x + label.width && apply.mapToItem(bar, apply.width, 0).x <= bar.width &&
                     codec.width >= codec.widestOption + codec.leftPadding + codec.rightPadding);
-                if (data.scale === 1)
-                    tryCompare(codec, "height", 28);
-                const bodySize = Math.round(13 * data.scale);
+                const bodySize = Ui.Theme.mainToolbarSize;
                 compare(codec.font.pixelSize, bodySize);
                 compare(codec.contentItem.font.pixelSize, bodySize);
-                compare(apply.contentItem.font.pixelSize, bodySize);
-                compare(back.contentItem.font.pixelSize, bodySize);
                 compare(label.font.pixelSize, bodySize);
                 compare(codec.Accessible.name, bar.label);
-                fuzzyCompare(codec.x - label.x - label.width, Ui.Theme.mainToolbarContentGap, 1);
+                fuzzyCompare(codec.x - label.x - label.width, Ui.Theme.entryViewerFindGap, 1);
+                compare(close.width, close.height);
+                compare(close.background.radius, close.width / 2);
                 verify(codec.width >= codec.widestOption + codec.leftPadding + codec.rightPadding,
                     "codec=" + codec.width + " required=" + (codec.widestOption + codec.leftPadding + codec.rightPadding) +
-                    " bar=" + bar.width + " label=" + label.width + " apply=" + apply.width + " back=" + back.width);
+                    " bar=" + bar.width + " label=" + label.width + " apply=" + apply.width);
                 verify(!label.truncated && label.width > 0);
 
                 mouseClick(codec);
@@ -92,7 +92,9 @@ Item {
                 mouseClick(apply);
                 compare(applySpy.count, 1);
                 compare(applySpy.signalArguments[0][0], bar.currentIndex);
-                mouseClick(back);
+                mouseMove(label);
+                tryCompare(close, "opacity", 1);
+                mouseClick(close);
                 compare(dismissSpy.count, 1);
             } finally {
                 codec.popup.close();

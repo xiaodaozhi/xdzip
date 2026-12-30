@@ -8,6 +8,8 @@
     <file>ui/EntryEncodingBar.qml</file>
     <file>ui/ViewerHost.qml</file>
     <file>ui/EntryFindBar.qml</file>
+    <file>ui/EntryFloatingBar.qml</file>
+    <file>ui/EntryFloatingField.qml</file>
     <file>ui/SaveEntryTextWindow.qml</file>
     <file alias="assets/light/entry-save.png">../../design/assets/png/light/entry-save@3x.png</file>
     <file alias="assets/light/entry-export.png">../../design/assets/png/light/entry-export@3x.png</file>

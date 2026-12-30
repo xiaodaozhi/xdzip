@@ -1202,6 +1202,128 @@ class BrowserTest : public BrowserRequestTests {
         QTRY_VERIFY(reader->requestClose());
     }
 
+    void editorFloatingToolsAndHexToggle() {
+        QTemporaryDir fixture;
+        QVERIFY(fixture.isValid());
+        const auto path = fixture.filePath("README.md");
+        QFile file(path);
+        const QByteArray text("# Editor tools\n\nUse the floating bar to navigate.\n");
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QCOMPARE(file.write(text), text.size());
+        file.close();
+        QQmlApplicationEngine engine;
+        engine.load(QUrl("qrc:/xdzip/ui/Browser.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(window);
+        auto *controller = window->findChild<BrowserController *>();
+        QVERIFY(controller);
+        EntryViewDocument::Source source;
+        source.name = "README.md";
+        source.path = source.name;
+        source.archive = "editor-tools.zip";
+        source.text = true;
+        source.writable = true;
+        auto *document = new EntryViewDocument(controller, source, path);
+        emit controller->entryViewOpening(document);
+        auto *viewer = window->findChild<QQuickWindow *>("entryViewerWindow");
+        QVERIFY(viewer && QTest::qWaitForWindowExposed(viewer));
+        document->load();
+        QTRY_VERIFY(document->contentReady());
+        viewer->requestActivate();
+        QTRY_VERIFY(viewer->isActive());
+
+        const auto item = [viewer](const QString &name) {
+            return findVisual(viewer->contentItem(), name);
+        };
+        const auto corner = [](QQuickItem *bar) {
+            return bar->mapToScene(QPointF(bar->width(), 0));
+        };
+        const auto capture = [&](const QString &name) {
+            const auto audit = qEnvironmentVariable("XDZIP_EDITOR_TOOLS_AUDIT");
+            if (!audit.isEmpty())
+                QVERIFY(visual_audit::save(viewer, audit, name));
+        };
+        auto *editor = item("entryTextEditor");
+        auto *gutter = item("entryTextLineGutter");
+        auto *feedback = item("entryFooterFeedbackText");
+        QVERIFY(editor && gutter && feedback);
+        const auto sourceTop = gutter->mapToScene(QPointF()).y();
+
+        QTest::keyClick(viewer, Qt::Key_G, Qt::ControlModifier);
+        QTRY_COMPARE(viewer->property("textTool").toString(), QStringLiteral("line"));
+        auto *lineBar = item("editorLineBar");
+        auto *line = item("editorLineNumber");
+        QVERIFY(lineBar && lineBar->isVisible() && line);
+        QCOMPARE(gutter->mapToScene(QPointF()).y(), sourceTop);
+        QTRY_VERIFY(line->hasActiveFocus());
+        capture("go-to-line");
+        QVERIFY(line->setProperty("text", "900"));
+        QTest::keyClick(viewer, Qt::Key_Return);
+        QTRY_COMPARE(feedback->property("text").toString(), qtTrId("editor.invalidLine"));
+        QVERIFY(line->hasActiveFocus());
+        QVERIFY(line->setProperty("text", "3"));
+        QTest::keyClick(viewer, Qt::Key_Return);
+        QTRY_VERIFY(viewer->property("textTool").toString().isEmpty());
+        QVERIFY(editor->hasActiveFocus());
+        auto *editorDocument = editor->property("textDocument").value<QQuickTextDocument *>();
+        QVERIFY(editorDocument);
+        QCOMPARE(
+            document->cursorLocation(editorDocument, editor->property("cursorPosition").toInt())
+                .y(),
+            3);
+
+        QVERIFY(QMetaObject::invokeMethod(viewer, "openFind", Q_ARG(bool, false)));
+        auto *find = item("entryFindBar");
+        auto *query = item("entryFindQuery");
+        QVERIFY(find && query);
+        QTRY_VERIFY(query->hasActiveFocus());
+        QCOMPARE(corner(lineBar), corner(find));
+        QCOMPARE(line->height(), query->height());
+        capture("find-reference");
+        for (const auto &mode : {QStringLiteral("read"), QStringLiteral("write")}) {
+            QVERIFY(QMetaObject::invokeMethod(viewer, "showTextTool", Q_ARG(QString, mode)));
+            auto *encoding = item("editorEncodingBar");
+            auto *codec = item("editorEncoding");
+            auto *closeEncoding = item("editorEncodingClose");
+            QVERIFY(encoding && encoding->isVisible() && codec && closeEncoding);
+            QTRY_VERIFY(codec->hasActiveFocus());
+            QVERIFY(!find->isVisible());
+            QCOMPARE(gutter->mapToScene(QPointF()).y(), sourceTop);
+            QCOMPARE(corner(encoding), corner(find));
+            QCOMPARE(codec->height(), query->height());
+            capture("encoding-" + mode);
+            QVERIFY(QMetaObject::invokeMethod(closeEncoding, "click"));
+            QTRY_VERIFY(viewer->property("textTool").toString().isEmpty());
+            QVERIFY(editor->hasActiveFocus());
+        }
+
+        auto *more = item("entryMore");
+        QVERIFY(more && QMetaObject::invokeMethod(more, "clicked"));
+        auto *menu = more->property("menu").value<QObject *>();
+        QTRY_VERIFY(menu && menu->property("visible").toBool());
+        auto *hexCommand = viewer->findChild<QObject *>("editorHex");
+        QVERIFY(hexCommand && hexCommand->property("checkable").toBool());
+        QVERIFY(!hexCommand->property("checked").toBool());
+        QVERIFY(QMetaObject::invokeMethod(hexCommand, "click"));
+        QTRY_COMPARE(viewer->property("textTool").toString(), QStringLiteral("hex"));
+        QVERIFY(hexCommand->property("checked").toBool());
+        QVERIFY(QMetaObject::invokeMethod(more, "clicked"));
+        QTRY_VERIFY(menu->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(hexCommand, "click"));
+        QTRY_VERIFY(viewer->property("textTool").toString().isEmpty());
+        QVERIFY(!hexCommand->property("checked").toBool());
+        QVERIFY(QMetaObject::invokeMethod(more, "clicked"));
+        QTRY_VERIFY(menu->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(hexCommand, "click"));
+        auto *closeHex = item("editorHexClose");
+        QVERIFY(closeHex && closeHex->isVisible());
+        capture("hex");
+        QVERIFY(QMetaObject::invokeMethod(closeHex, "click"));
+        QTRY_VERIFY(viewer->property("textTool").toString().isEmpty());
+        QVERIFY(!hexCommand->property("checked").toBool());
+        viewer->close();
+    }
     void editorToolsPreserveBytesUndoAndDraft() {
         QTemporaryDir fixture;
         QVERIFY(fixture.isValid());

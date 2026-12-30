@@ -29,6 +29,7 @@
     "findGap": 4,
     "findFieldInset": 7,
     "findToggleInset": 3,
+    "lineBarWidth": 248,
     "imageWidth": 864,
     "imageHeight": 560,
     "minimumWidth": 420,

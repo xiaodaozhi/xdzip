@@ -2,7 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 
-FocusScope {
+EntryFloatingBar {
     id: root
     objectName: "entryFindBar"
     property alias query: queryField.text
@@ -22,10 +22,10 @@ FocusScope {
     readonly property bool noMatch: query.length > 0 && !pending && !failed && total === 0
     readonly property bool canNavigate: !pending && !failed && total > 0
     readonly property bool canReplace: editEnabled && canNavigate && current > 0
-    readonly property real controlHeight: Math.max(Theme.mainTabControlSize, Theme.mainToolbarSize + 14)
     signal navigate(bool forward)
     signal replaceRequested(bool all)
-    signal dismiss()
+    closeName: qsTrId("entryView.closeFind")
+    closeObjectName: "entryFindClose"
 
     implicitHeight: rows.implicitHeight + 2 * Theme.entryViewerFindPanelInset
     implicitWidth: Theme.entryViewerFindWidth
@@ -48,16 +48,8 @@ FocusScope {
         Accessible.name: explanation
     }
 
-    component FindField: OperationField {
-        alignCapHeight: true
+    component FindField: EntryFloatingField {
         implicitHeight: root.controlHeight
-        font.pixelSize: Theme.mainToolbarSize
-        leftPadding: 8
-        rightPadding: 8
-        background: OperationFrame {
-            control: parent
-            outlineColor: parent.activeFocus ? Theme.accentInk : Theme.operationFieldBorder
-        }
     }
 
     component FindToggle: IntentCheckBox {
@@ -89,12 +81,6 @@ FocusScope {
             requested: toggle.hovered && !toggle.down
             text: toggle.Accessible.name
         }
-    }
-
-    CommandMenuBackground { anchors.fill: parent }
-    HoverHandler {
-        id: panelHover
-        blocking: false
     }
 
     GridLayout {
@@ -136,11 +122,7 @@ FocusScope {
             Accessible.description: counter.Accessible.name
             Keys.onReturnPressed: event => root.acceptQuery(event)
             Keys.onEnterPressed: event => root.acceptQuery(event)
-            background: OperationFrame {
-                control: queryField
-                outlineColor: root.noMatch || root.failed ? Theme.menuDanger
-                    : queryField.activeFocus ? Theme.accentInk : Theme.operationFieldBorder
-            }
+            invalid: root.noMatch || root.failed
             UiIcon {
                 id: searchIcon
                 x: Theme.entryViewerFindFieldInset
@@ -224,8 +206,7 @@ FocusScope {
             onClicked: root.navigate(true)
             containmentMask: QtObject {
                 function contains(p: point): bool {
-                    return p.x >= 0 && p.x < nextButton.width && p.y >= 0 && p.y < nextButton.height
-                        && !closeHitArea.contains(nextButton.mapToItem(closeButton, p.x, p.y));
+                    return root.containsActionPoint(nextButton, p);
                 }
             }
         }
@@ -273,33 +254,4 @@ FocusScope {
         }
     }
 
-    FindIcon {
-        id: closeButton
-        objectName: "entryFindClose"
-        anchors.top: parent.top
-        anchors.right: parent.right
-        anchors.topMargin: -Theme.entryViewerFindPanelInset
-        anchors.rightMargin: -Theme.entryViewerFindPanelInset
-        width: glyphSize + 2 * Theme.entryViewerFindToggleInset
-        height: width
-        focusPolicy: Qt.TabFocus
-        opacity: panelHover.hovered || hovered || activeFocus ? 1 : 0
-        asset: "close"
-        explanation: qsTrId("entryView.closeFind")
-        onClicked: root.dismiss()
-        containmentMask: QtObject {
-            id: closeHitArea
-            function contains(p: point): bool {
-                const radius = closeButton.width / 2;
-                const dx = p.x - radius;
-                const dy = p.y - radius;
-                return dx * dx + dy * dy <= radius * radius;
-            }
-        }
-        background: Rectangle {
-            radius: width / 2
-            color: closeButton.down ? Theme.controlPressed : closeButton.hovered ? Theme.controlHover : Theme.menuSurface
-            border.color: Theme.menuBorder
-        }
-    }
 }

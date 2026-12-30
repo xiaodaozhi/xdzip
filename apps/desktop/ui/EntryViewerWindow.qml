@@ -87,6 +87,7 @@ Window {
     }
     readonly property bool inspecting: textTool === "hex" || textTool === "diff"
     readonly property bool selectingCodec: textTool === "read" || textTool === "write"
+    readonly property bool inlineTextTool: inspecting || logInput
     readonly property string editorAlert: {
         if (scanError.length) return scanError;
         if (textTool === "line" && invalidLine)
@@ -120,7 +121,12 @@ Window {
         document.cancelScan();
         scanError = "";
         byteInfo = {};
-        if (tool.length) toolLoader.active = true;
+        if (tool === "line")
+            lineLoader.active = true;
+        else if (tool === "read" || tool === "write")
+            encodingLoader.active = true;
+        else if (tool.length)
+            toolLoader.active = true;
         if (tool === "hex") hexLoader.active = true;
         if (findVisible) closeFind();
         bytePage = 0;
@@ -407,6 +413,8 @@ Window {
         if (hexField)
             hexField.clear();
         hexLoader.active = false;
+        lineLoader.active = false;
+        encodingLoader.active = false;
         toolLoader.active = Qt.binding(() => root.document.hexOnly);
         textTool = Qt.binding(() => root.document.hexOnly ? "hex" : "");
         previousPosition = null;
@@ -1146,7 +1154,9 @@ Window {
                             commandVisible: !root.document.hexOnly
                             enabled: root.document.fileAvailable && !root.document.busy
                             text: qsTrId("editor.hex")
-                            onTriggered: root.showTextTool("hex")
+                            checkable: true
+                            checked: root.textTool === "hex"
+                            onTriggered: root.showTextTool(checked ? "hex" : "")
                         }
                         CommandMenuItem {
                             commandVisible: !root.document.hexOnly
@@ -1388,44 +1398,24 @@ Window {
             Loader {
                 id: toolLoader
                 active: root.document.hexOnly
-                visible: root.textTool.length > 0 && root.document.fileAvailable
+                visible: root.inlineTextTool && root.document.fileAvailable
                 Layout.fillWidth: true
                 Layout.leftMargin: Theme.mainStatusbarHorizontalInset
                 Layout.rightMargin: Theme.mainStatusbarHorizontalInset
                 Layout.topMargin: Theme.mainToolbarContentGap
                 Layout.bottomMargin: Theme.mainToolbarContentGap
                 sourceComponent: RowLayout {
-                    Component.onCompleted: {
-                        root.jumpField = lineInput;
-                        root.encodingBar = encoding;
-                    }
                     spacing: Theme.mainToolbarContentGap
-                    EntryEncodingBar {
-                        id: encoding
-                        visible: root.selectingCodec
-                        Layout.fillWidth: true
-                        label: root.textTool === "read" ? qsTrId("editor.read") : qsTrId("editor.write")
-                        canApply: root.textTool === "read" ? !root.document.dirty : root.document.writable
-                        onApplyRequested: index => {
-                            const reading = root.textTool === "read";
-                            root.showTextTool("");
-                            if (reading) root.document.reopenText(index);
-                            else root.document.setOutputFormat(index);
-                        }
-                        onDismiss: root.showTextTool("")
-                    }
                     Text {
                         id: toolLabel
-                        visible: !root.logInput && !root.selectingCodec && (root.textTool !== "diff" || !encodingChange.visible || !root.compact)
+                        visible: root.inspecting && (root.textTool !== "diff" || !encodingChange.visible || !root.compact)
                         font.weight: root.textTool === "diff" ? Font.DemiBold : Font.Normal
                         Layout.fillWidth: true
                         Layout.minimumWidth: 0
                         color: Theme.text
                         font.pixelSize: Theme.mainToolbarSize
                         wrapMode: Text.Wrap
-                        text: root.textTool === "hex" ? qsTrId("editor.savedBytes")
-                            : root.textTool === "diff" ? qsTrId("editor.diff")
-                            : qsTrId("editor.jump")
+                        text: root.textTool === "hex" ? qsTrId("editor.savedBytes") : qsTrId("editor.diff")
                     }
                     RowLayout {
                         id: encodingChange
@@ -1488,35 +1478,6 @@ Window {
                         text: root.document.scanning ? qsTrId("common.cancel") : qsTrId("editor.apply")
                         onClicked: root.document.scanning ? root.document.cancelScan() : root.applyLog(logInputField.text)
                     }
-                    OperationField {
-                        id: lineInput
-                        alignCapHeight: true
-                        objectName: "editorLineNumber"
-                        readonly property bool keepFocusOnEnter: root.invalidLine || !acceptableInput
-                        font.pixelSize: Theme.operationBodySize
-                        implicitHeight: Math.max(Theme.operationFieldHeight, fieldLineHeight + 16)
-                        visible: root.textTool === "line"
-                        Layout.preferredWidth: Theme.entryViewerFindWidth / 4
-                        placeholderText: "1"
-                        validator: IntValidator { bottom: 1; top: 2147483647 }
-                        onTextChanged: root.invalidLine = false
-                        onAccepted: root.seekLine()
-                        Accessible.name: toolLabel.text
-                        Accessible.description: root.invalidLine ? qsTrId("editor.invalidLine") : ""
-                        background: OperationFrame {
-                            objectName: "editorLineNumberBackground"
-                            control: lineInput
-                            hovered: lineInput.hovered
-                            outlineColor: root.invalidLine ? Theme.menuDanger : Theme.operationFieldBorder
-                        }
-                    }
-                    OperationButton {
-                        objectName: root.textTool === "line" ? "editorApply" : ""
-                        visible: root.textTool === "line"
-                        enabled: lineInput.acceptableInput
-                        text: qsTrId("editor.apply")
-                        onClicked: root.seekLine()
-                    }
                     ViewerButton {
                         visible: root.textTool === "hex"
                         asset: "chevron-right"; rotation: 180; text: qsTrId("entryView.previous")
@@ -1534,14 +1495,24 @@ Window {
                         onClicked: root.turnBytes(1)
                     }
                     OperationButton {
-                        objectName: root.selectingCodec ? "" : "editorReturn"
-                        visible: !root.document.hexOnly && !root.selectingCodec
+                        objectName: "editorReturn"
+                        visible: root.textTool !== "hex"
                         text: qsTrId("editor.back")
+                        onClicked: root.showTextTool("")
+                    }
+                    ArchiveAction {
+                        objectName: "editorHexClose"
+                        visible: root.textTool === "hex" && !root.document.hexOnly
+                        implicitWidth: Theme.mainTabControlSize
+                        implicitHeight: Theme.mainTabControlSize
+                        asset: "close"
+                        explanation: qsTrId("shell.close")
+                        Accessible.name: explanation
                         onClicked: root.showTextTool("")
                     }
                 }
             }
-            Divider { visible: root.textTool.length > 0 && root.document.fileAvailable }
+            Divider { visible: root.inlineTextTool && root.document.fileAvailable }
             Rectangle {
                 visible: root.textTool === "diff" && root.document.fileAvailable
                 Layout.fillWidth: true
@@ -1997,6 +1968,7 @@ Window {
                             TextArea {
                                 id: editor
                                 objectName: "entryTextEditor"
+                                readonly property bool keepFocusOnEnter: true
                                 property int logicalLineCount: 1
                                 property real layoutWidth: 0
                                 property real measuredWidth: 0
@@ -2126,6 +2098,82 @@ Window {
                                         if (!root.document.reflowing)
                                             root.document.setDirty(editor.textDocument.modified);
                                     }
+                                }
+                            }
+                        }
+                    }
+                }
+                component FloatingToolLoader: Loader {
+                    active: false
+                    anchors.top: parent.top
+                    anchors.right: parent.right
+                    anchors.topMargin: Theme.entryViewerFindTopInset
+                    anchors.rightMargin: Theme.entryViewerFindSideInset
+                    width: Math.min(implicitWidth, parent.width - 2 * anchors.rightMargin)
+                    height: implicitHeight
+                }
+                FloatingToolLoader {
+                    id: encodingLoader
+                    visible: root.selectingCodec && root.document.fileAvailable
+                    sourceComponent: EntryEncodingBar {
+                        id: codecBar
+                        objectName: "editorEncodingBar"
+                        Component.onCompleted: root.encodingBar = codecBar
+                        label: root.textTool === "read" ? qsTrId("editor.read") : qsTrId("editor.write")
+                        canApply: root.textTool === "read" ? !root.document.dirty : root.document.writable
+                        onApplyRequested: index => {
+                            const reading = root.textTool === "read";
+                            root.showTextTool("");
+                            if (reading) root.document.reopenText(index);
+                            else root.document.setOutputFormat(index);
+                        }
+                        onDismiss: root.showTextTool("")
+                    }
+                }
+                FloatingToolLoader {
+                    id: lineLoader
+                    visible: root.textTool === "line" && root.document.fileAvailable
+                    sourceComponent: EntryFloatingBar {
+                        id: lineBar
+                        objectName: "editorLineBar"
+                        closeObjectName: "editorLineClose"
+                        closeName: qsTrId("shell.close")
+                        implicitWidth: Theme.entryViewerLineBarWidth * Theme.fontScale
+                        implicitHeight: controlHeight + 2 * Theme.entryViewerFindPanelInset
+                        onDismiss: root.showTextTool("")
+
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.margins: Theme.entryViewerFindPanelInset
+                            spacing: Theme.entryViewerFindGap
+                            EntryFloatingField {
+                                id: lineInput
+                                objectName: "editorLineNumber"
+                                Component.onCompleted: root.jumpField = lineInput
+                                readonly property bool keepFocusOnEnter: root.invalidLine || !acceptableInput
+                                Layout.fillWidth: true
+                                implicitHeight: lineBar.controlHeight
+                                placeholderText: qsTrId("editor.jump")
+                                inputMethodHints: Qt.ImhDigitsOnly
+                                validator: IntValidator { bottom: 1; top: 2147483647 }
+                                invalid: root.invalidLine
+                                onTextChanged: root.invalidLine = false
+                                onAccepted: root.seekLine()
+                                Accessible.name: placeholderText
+                                Accessible.description: invalid ? qsTrId("editor.invalidLine") : ""
+                            }
+                            ArchiveAction {
+                                id: jumpButton
+                                objectName: lineBar.visible ? "editorApply" : ""
+                                implicitWidth: Theme.mainTabControlSize
+                                implicitHeight: lineBar.controlHeight
+                                enabled: lineInput.acceptableInput
+                                asset: "arrow-right"
+                                explanation: qsTrId("editor.jump")
+                                Accessible.name: explanation
+                                onClicked: root.seekLine()
+                                containmentMask: QtObject {
+                                    function contains(p: point): bool { return lineBar.containsActionPoint(jumpButton, p); }
                                 }
                             }
                         }
