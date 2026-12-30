@@ -42,6 +42,7 @@
 #include <QCursor>
 #include <QDebug>
 #include <QUrlQuery>
+#include <QtEndian>
 #ifdef Q_OS_WIN
 #include <shlobj.h>
 #endif
@@ -3533,6 +3534,178 @@ class BrowserTest : public BrowserRequestTests {
         QCOMPARE(
             document.location(),
             QStringLiteral("OpenDNS-URC-win-3.0.279.zip / OpenDNS-URC-win-3.0.279 / OrgInfo.json"));
+    }
+
+    void assetPreviews_data() {
+        entryEditorFindAndReplace_data();
+    }
+    void assetPreviews() {
+        QFETCH(QString, language);
+        QFETCH(double, factor);
+        const auto restore = qScopeGuard([] { initializeUiText("zh-CN"); });
+        QVERIFY(initializeUiText(language));
+        QTemporaryDir fixture;
+        QVERIFY(fixture.isValid());
+        test_environment::ScopedVariable settings("XDZIP_SETTINGS_PATH",
+                                                  fixture.filePath("settings.ini"));
+        QStringList paths;
+        const auto add = [&](const QString &name, const QByteArray &bytes) {
+            QFile file(fixture.filePath(name));
+            if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size())
+                return false;
+            paths.append(file.fileName());
+            return true;
+        };
+        const auto box = [](QByteArray tag, QByteArray data) {
+            quint32 n = qToBigEndian(quint32(data.size() + 8));
+            return QByteArray(reinterpret_cast<const char *>(&n), 4) + tag + data;
+        };
+        const auto track = [&](QByteArray type, QByteArray code, QByteArray config) {
+            const auto desc =
+                box("stsd", QByteArray::fromHex("0000000000000001") + box(code, config));
+            const auto count = box("stsz", QByteArray::fromHex("000000000000000000000078"));
+            const auto head = box("hdlr", QByteArray(8, '\0') + type);
+            const auto time =
+                box("mdhd", QByteArray(12, '\0') + QByteArray::fromHex("000003e800001388"));
+            return box("trak", box("mdia", head + time + box("minf", box("stbl", desc + count))));
+        };
+        const auto video =
+            track("vide", "avc1", QByteArray(24, '\0') + QByteArray::fromHex("07800438"));
+        const auto audio = track(
+            "soun", "ac-3", QByteArray(16, '\0') + QByteArray::fromHex("0002001000000000bb800000"));
+        const auto sub = track("subt", "wvtt", {});
+        const auto time =
+            box("mvhd", QByteArray(12, '\0') + QByteArray::fromHex("000003e800001388"));
+        QVERIFY(add("Island.mp4", box("ftyp", "isom") + box("moov", time + video + audio + sub)));
+        QVERIFY(add("Broken.mov", "invalid media"));
+        QVERIFY(add("Broken.otf", "OTTOinvalid"));
+        QVERIFY(add("Tone.wav", QByteArray::fromHex("52494646a43e000057415645666d742010000000010001"
+                                                    "00401f0000803e00000200100064617461803e0000") +
+                                    QByteArray(16000, '\0')));
+        QString face;
+#ifdef Q_OS_WIN
+        face = qEnvironmentVariable("WINDIR") + "/Fonts/arial.ttf";
+#elif defined(Q_OS_MACOS)
+        face = "/System/Library/Fonts/Supplemental/Arial.ttf";
+#else
+        face = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf";
+#endif
+        const auto font = fixture.filePath("Sample.ttf");
+        const bool hasFont = QFile::exists(face);
+        if (hasFont) {
+            QVERIFY(QFile::copy(face, font));
+            paths.append(font);
+        }
+        QQmlApplicationEngine engine;
+        engine.load(QUrl("qrc:/xdzip/ui/Browser.qml"));
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
+        QVERIFY(window);
+        auto *reader = window->findChild<BrowserController *>();
+        auto *appearance =
+            engine.singletonInstance<UiPreferences *>("Xdzip.Settings", "AppSettings");
+        QVERIFY(reader && appearance);
+        reader->startCreation(paths, fixture.path(), "Assets.zip", 0, 6);
+        QTRY_VERIFY_WITH_TIMEOUT(
+            reader->ready() && !reader->busy() && reader->archiveTotal() == paths.size(), 15000);
+        window->resize(1120, 720);
+        auto *page = qobject_cast<QQuickItem *>(window->property("activePage").value<QObject *>());
+        QVERIFY(page);
+        QVERIFY(page->setProperty("inspectorRequested", true));
+        appearance->preview(factor == 1.25 ? "dark" : "light", factor);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        auto *model = qobject_cast<ArchiveTableModel *>(reader->entries());
+        QVERIFY(model);
+        const auto select = [&](const QString &name) {
+            for (const auto row : model->cachedRows()) {
+                if (model->rowAt(row)->cells[0] == name) {
+                    reader->selectOnlyRow(row);
+                    return true;
+                }
+            }
+            return false;
+        };
+        const auto state = [&] { return reader->contentPreview().value("state").toString(); };
+        const auto audit = qEnvironmentVariable("XDZIP_ASSET_AUDIT");
+        const auto record = [&](QQuickWindow *view, QString kind) {
+            return audit.isEmpty() || factor != 1 ||
+                   visual_audit::save(view, audit, kind + "-" + language);
+        };
+        QVERIFY(select("Island.mp4"));
+        QQuickItem *read = nullptr;
+        QTRY_VERIFY((read = findVisual(page, "readMediaInfo")) && read->isVisible());
+        QTest::qWait(180);
+        QVERIFY(state().isEmpty());
+        QVERIFY(QMetaObject::invokeMethod(read, "clicked"));
+        QTRY_COMPARE(state(), "media");
+        const auto info = reader->contentPreview().value("info").toMap();
+        QCOMPARE(info.value("ms").toInt(), 5000);
+        QCOMPARE(info.value("tracks").toList().size(), 3);
+        QTRY_VERIFY(findVisual(page, "mediaTrack0"));
+        QVERIFY(findVisual(page, "mediaTrack0")->property("text").toString().contains("1920"));
+        QVERIFY(record(window, "media"));
+        QVERIFY(select("Tone.wav"));
+        QTRY_VERIFY((read = findVisual(page, "readMediaInfo")) && read->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(read, "clicked"));
+        QTRY_COMPARE(state(), "media");
+        QCOMPARE(reader->contentPreview().value("info").toMap().value("ms").toInt(), 1000);
+        QVERIFY(select("Broken.mov"));
+        QTRY_VERIFY((read = findVisual(page, "readMediaInfo")) && read->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(read, "clicked"));
+        reader->cancelContentPreview();
+        QTRY_COMPARE(state(), "cancelled");
+        reader->requestPreview(reader->detail().value("id").toString());
+        QTRY_COMPARE(state(), "error");
+        QVERIFY(reader->ready());
+        QVERIFY(select("Broken.otf"));
+        QTRY_COMPARE_WITH_TIMEOUT(state(), "error", 12000);
+        QVERIFY(reader->ready());
+        if (!hasFont) {
+            QSKIP("Font fixture unavailable, media and malformed inputs verified");
+            return;
+        }
+        QVERIFY(select("Sample.ttf"));
+        QTRY_COMPARE_WITH_TIMEOUT(state(), "font", 10000);
+        QTRY_VERIFY_WITH_TIMEOUT(!reader->contentPreview().value("image").toString().isEmpty(),
+                                 10000);
+        QVERIFY(!reader->contentPreview().value("family").toString().isEmpty());
+        const auto first = reader->contentPreview().value("image").toString();
+        auto *field = findVisual(page, "fontExample");
+        auto *size = findVisual(page, "fontPixelSize");
+        QVERIFY(field && size);
+        QTRY_COMPARE(field->height(), size->height());
+        QVERIFY(field->setProperty("text", QStringLiteral("Ocean 中文")));
+        QVERIFY(QMetaObject::invokeMethod(size, "activateOption", Q_ARG(QVariant, QVariant(3))));
+        QTRY_VERIFY_WITH_TIMEOUT(reader->contentPreview().value("missing").toInt() >= 2, 10000);
+        QVERIFY(reader->contentPreview().value("image").toString() != first);
+        QTRY_VERIFY(findVisual(page, "fontGlyphs")->property("status").toInt() == 1);
+        QVERIFY(record(window, "font"));
+        const auto previousSample = reader->contentPreview().value("image").toString();
+        QVERIFY(field->setProperty("text", QString(48, QChar('W'))));
+        QVERIFY(QMetaObject::invokeMethod(size, "activateOption", Q_ARG(QVariant, QVariant(8))));
+        QTRY_VERIFY_WITH_TIMEOUT(reader->contentPreview().value("image").toString() !=
+                                         previousSample &&
+                                     !reader->contentPreview().value("image").toString().isEmpty(),
+                                 10000);
+        QTRY_VERIFY(findVisual(page, "fontGlyphs")->height() == 72);
+        QVERIFY(page->setProperty("inspectorRequested", false));
+        auto *standalone = window->findChild<QQuickWindow *>("inspectorWindow");
+        QVERIFY(standalone);
+        standalone->show();
+        QVERIFY(QTest::qWaitForWindowExposed(standalone));
+        QTRY_VERIFY_WITH_TIMEOUT(
+            findVisual(standalone->contentItem(), "fontGlyphs") &&
+                findVisual(standalone->contentItem(), "fontGlyphs")->property("status").toInt() ==
+                    1,
+            10000);
+        QVERIFY(record(standalone, "font-card"));
+        QVERIFY(select("Island.mp4"));
+        QTRY_VERIFY((read = findVisual(standalone->contentItem(), "readMediaInfo")) &&
+                    read->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(read, "clicked"));
+        QTRY_COMPARE(state(), "media");
+        QVERIFY(record(standalone, "media-card"));
+        standalone->close();
+        QTRY_VERIFY(reader->contentPreview().isEmpty());
     }
 
     void inlineContentPreviewUsesTheRealRuntimeAndClearsOnSelection() {

@@ -12,6 +12,10 @@ El visor independiente procesa los documentos en un proceso separado con un lím
 
 ## Capacidades y presupuestos
 
+TTF y OTF admiten hasta 16 MiB. Un proceso aislado dibuja glifos individuales de 12 a 48 píxeles para un máximo de 48 unidades UTF-16, sin instalar fuentes ni sustituir glifos. La escritura compleja puede variar. Cambiar de archivo o cerrar Propiedades libera la vista previa.
+
+WAV, FLAC, MP3, MP4, M4A, M4V y MOV se leen bajo demanda hasta 64 MiB. Rust analiza los metadatos tras la verificación. La familia MP4 admite 8192 bloques y 32 pistas. La tasa de fotogramas es un promedio si está disponible. No se decodifican pistas ni se cargan recursos externos.
+
 Solo se admiten archivos regulares legibles, de tamaño conocido y sin nombres peligrosos. La lista de extensiones de texto permitidas es txt, md, log, json, csv, tsv, toml, yaml, yml, ini, xml, rs, c, cpp, h y py. Solo se acepta UTF-8 estricto o UTF-16 con BOM. La entrada y el UTF-8 convertido se limitan cada uno a 256 KiB; se prohíben bytes de control binarios como NUL. El contenido se muestra en un control PlainText; etiquetas, URL, texto de programas y macros no se ejecutan.
 
 | Tipo de imagen | Alcance y semántica real en las tres plataformas |

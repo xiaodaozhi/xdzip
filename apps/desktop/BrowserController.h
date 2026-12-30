@@ -16,6 +16,7 @@
 #include <QVariantMap>
 #include <QWindow>
 #include <QtQml/qqmlregistration.h>
+#include <atomic>
 #include <functional>
 #include <limits>
 #include <memory>
@@ -288,6 +289,8 @@ class BrowserController : public QObject {
                m_openPasswordPrompt.isEmpty() && runtimeAvailable() &&
                m_model.selectedCount() == 1 && m_detail.value("previewSupported").toBool();
     }
+    Q_INVOKABLE void requestFontSample(const QString &id, const QString &sample, int pixels,
+                                       bool dark);
     Q_INVOKABLE void requestPreview(const QString &id);
     Q_INVOKABLE void continueContentPreview(const QString &id);
     void clearContentPreview();
@@ -922,6 +925,9 @@ class BrowserController : public QObject {
     bool m_previewExtended = false;
     quint8 m_previewKind = 0;
     QByteArray m_previewBytes;
+    QString m_fontToken;
+    std::shared_ptr<std::atomic_bool> m_fontRequest;
+    void releaseFont();
     std::optional<xdzip::reader::Command> m_waitingPreview;
     QTimer m_previewAdmissionRetry;
     int m_previewAdmissionAttempts = 0;

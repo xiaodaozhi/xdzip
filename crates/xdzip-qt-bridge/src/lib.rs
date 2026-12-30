@@ -321,6 +321,7 @@ mod ffi {
         fn editor_encode(text: &str, label: &str) -> Vec<u8>;
         fn document_preview(bytes: &[u8], kind: &str, option: i32) -> Vec<u8>;
         fn editor_json(text: &str) -> String;
+        fn inspector_kind(name: &str) -> u8;
         fn supports_preview_name(name: &str) -> bool;
         fn viewer_image_kind(name: &str) -> u8;
         fn viewer_exif(bytes: &[u8]) -> Vec<String>;
@@ -462,6 +463,11 @@ pub fn editor_json(text: &str) -> String {
 /// Borrow the display name for a format allowlist check, with no I/O or retained data.
 pub fn supports_preview_name(name: &str) -> bool {
     xdzip_runtime::preview::supports_name(name)
+}
+
+/// Identify the preview payload without classifying binary entries as text.
+pub fn inspector_kind(name: &str) -> u8 {
+    xdzip_runtime::preview::inspector_kind(name)
 }
 
 /// Look up the fixed decoder profile for the selected entry's name.

@@ -490,6 +490,7 @@ BrowserController::BrowserController(QObject *parent)
 BrowserController::~BrowserController() {
     cancelCreationPreview();
     taskLine.removeAll(this);
+    releaseFont();
     PreviewImages::remove(m_contentPreview.value("image").toString());
     if (m_export) {
         m_export->cancelled = true;
@@ -887,9 +888,11 @@ void BrowserController::showRowDetail(int row) {
         return;
     }
     const auto name = item->path.toUtf8();
-    const bool previewSupported = item->physical && !item->directory &&
-                                  xdzip::reader::supports_preview_name(rust::Str(
-                                      name.constData(), static_cast<size_t>(name.size())));
+    const auto kind = item->physical && !item->directory
+                          ? xdzip::reader::inspector_kind(
+                                rust::Str(name.constData(), static_cast<size_t>(name.size())))
+                          : 0;
+    const bool previewSupported = kind != 0;
     m_detail = {{"name", item->cells[0]},
                 {"size", item->cells[1]},
                 {"packed", item->cells[2]},
@@ -904,6 +907,7 @@ void BrowserController::showRowDetail(int row) {
                 {"attention", item->attention},
                 {"directory", item->directory},
                 {"previewSupported", previewSupported},
+                {"media", kind == ImagePreview::MediaKind},
                 {"id", item->id}};
 }
 QVariantList BrowserController::previewSelectionEntries() const {
@@ -1062,6 +1066,8 @@ static BuiltInEntryKind builtInEntryKind(const BrowserRow &item) {
         return BuiltInEntryKind::Image;
     if (name.endsWith(".pdf", Qt::CaseInsensitive))
         return BuiltInEntryKind::Pdf;
+    if (xdzip::reader::inspector_kind(filename) >= ImagePreview::FontKind)
+        return BuiltInEntryKind::Unsupported;
     if (xdzip::reader::supports_preview_name(filename))
         return BuiltInEntryKind::Text;
     // Classify named non-text formats without reading archive bytes. Unknown names
@@ -2904,7 +2910,59 @@ bool BrowserController::requestClose() {
     emit changed();
     return false;
 }
+void BrowserController::releaseFont() {
+    if (m_fontRequest)
+        m_fontRequest->store(false);
+    m_fontRequest.reset();
+    PreviewImages::remove(std::exchange(m_fontToken, {}));
+}
+void BrowserController::requestFontSample(const QString &id, const QString &sample, int pixels,
+                                          bool dark) {
+    if (m_fontToken.isEmpty() || m_contentPreview.value("state") != "font" ||
+        id != m_detail.value("id").toString() || sample.size() > 48 || pixels < 12 || pixels > 48)
+        return;
+    if (m_fontRequest)
+        m_fontRequest->store(false);
+    const auto current = m_fontRequest = std::make_shared<std::atomic_bool>(true);
+    m_contentPreview["pending"] = true;
+    m_contentPreview.remove("message");
+    xdzip::runForUi(
+        this,
+        [token = m_fontToken, current,
+         text = sample.trimmed().isEmpty() ? QStringLiteral("Aa Bb 123") : sample, pixels, dark] {
+            ImagePreview::FontSample request{text, pixels, dark, {}};
+            const auto image =
+                PreviewImages::sample(token, request, [current] { return current->load(); });
+            return std::make_pair(image, request.details);
+        },
+        [this, current](const auto &result) {
+            if (m_fontRequest != current || !current->load())
+                return;
+            m_fontRequest.reset();
+            PreviewImages::remove(m_contentPreview.take("image").toString());
+            const auto url = PreviewImages::storeSample(result.first);
+            if (url.isEmpty()) {
+                const auto message =
+                    result.first.isNull() ? qtTrId("preview.failed") : qtTrId("preview.imageBusy");
+                if (!m_contentPreview.contains("family")) {
+                    releaseFont();
+                    m_contentPreview = {
+                        {"state", "error"}, {"message", message}, {"action", "retry"}};
+                } else {
+                    m_contentPreview["pending"] = false;
+                    m_contentPreview["message"] = message;
+                }
+            } else {
+                m_contentPreview = result.second;
+                m_contentPreview.insert("state", "font");
+                m_contentPreview.insert("image", url);
+            }
+            emit changed();
+        });
+    emit changed();
+}
 void BrowserController::clearContentPreview() {
+    releaseFont();
     PreviewImages::remove(m_contentPreview.value("image").toString());
     m_previewAdmissionRetry.stop();
     m_waitingPreview.reset();
@@ -2986,10 +3044,12 @@ void BrowserController::receiveContentPreview(const xdzip::reader::Event &event)
     using xdzip::reader::EventKind;
     if (event.kind == EventKind::Preview) {
         const bool isText = event.content_kind == 1;
-        const auto limit = isText ? qsizetype(256 * 1024) : ImagePreview::EncodedLimit;
+        const bool font = event.content_kind == ImagePreview::FontKind;
+        const bool media = event.content_kind == ImagePreview::MediaKind;
+        const auto limit = isText || media ? qsizetype(256 * 1024) : ImagePreview::EncodedLimit;
         if (event.session == m_session.toULongLong() && event.content_entry == m_previewEntry &&
             event.content.size() <= size_t(limit) &&
-            (isText || !ImagePreview::format(event.content_kind).isEmpty())) {
+            (isText || media || font || !ImagePreview::format(event.content_kind).isEmpty())) {
             m_previewKind = event.content_kind;
             m_previewBytes = QByteArray(reinterpret_cast<const char *>(event.content.data()),
                                         static_cast<qsizetype>(event.content.size()));
@@ -3021,6 +3081,18 @@ void BrowserController::receiveContentPreview(const xdzip::reader::Event &event)
     }
     if (code.isEmpty() && kind == 1) {
         m_contentPreview = {{"state", "text"}, {"text", QString::fromUtf8(bytes)}};
+    } else if (code.isEmpty() && kind == ImagePreview::MediaKind) {
+        const auto info = QJsonDocument::fromJson(bytes).object();
+        m_contentPreview =
+            info.isEmpty() ? QVariantMap{{"state", "error"}, {"message", qtTrId("preview.failed")}}
+                           : QVariantMap{{"state", "media"}, {"info", info.toVariantMap()}};
+    } else if (code.isEmpty() && kind == ImagePreview::FontKind) {
+        m_fontToken = PreviewImages::store(std::move(bytes), kind);
+        m_contentPreview = m_fontToken.isEmpty()
+                               ? QVariantMap{{"state", "error"},
+                                             {"message", qtTrId("preview.imageBusy")},
+                                             {"action", "retry"}}
+                               : QVariantMap{{"state", "font"}, {"pending", true}};
     } else if (code.isEmpty() && kind && !bytes.isEmpty()) {
         const auto url = PreviewImages::store(std::move(bytes), kind);
         m_contentPreview = url.isEmpty() ? QVariantMap{{"state", "error"},

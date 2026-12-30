@@ -8,6 +8,10 @@ The standalone viewer uses a separate process with a 15-second timeout per reque
 
 ## Capabilities and budgets
 
+TTF and OTF files are limited to 16 MiB. An isolated process draws individual glyphs at 12 to 48 pixels for up to 48 UTF-16 code units, without installing fonts or substituting system glyphs. Complex shaping may differ. Switching files or closing Properties releases the preview.
+
+WAV, FLAC, MP3, MP4, M4A, M4V and MOV files are read on demand up to 64 MiB and verified before Rust parses metadata. The MP4 family is limited to 8192 boxes and 32 tracks. Frame rate is an average when available. Only properties are returned, without decoding streams or loading external resources.
+
 Only readable regular files with known sizes and no dangerous names are supported. The text-extension allowlist is txt, md, log, json, csv, tsv, toml, yaml, yml, ini, xml, rs, c, cpp, h, and py. Only strict UTF-8 or UTF-16 with BOM is accepted. Input and converted UTF-8 are each limited to 256 KiB; binary control bytes such as NUL are forbidden. Content is displayed in a PlainText control; tags, URLs, program text, and macros are not executed.
 
 | Image type | Scope and actual semantics across three platforms |

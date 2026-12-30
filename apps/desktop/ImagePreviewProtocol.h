@@ -9,6 +9,13 @@ constexpr qint64 SourcePixels = 32 * 1024 * 1024;
 constexpr int SourceDimension = 16384;
 constexpr int ThumbnailSide = 512;
 constexpr qsizetype OutputLimit = ThumbnailSide * ThumbnailSide * 4;
+constexpr int FontKind = 13;
+constexpr int MediaKind = 14;
+constexpr int FontHeader = 1024;
+// Up to 48 full-width glyphs at 48 logical pixels, sampled at 2x, plus overhang.
+constexpr int FontWidth = 6144;
+constexpr int FontHeight = 144;
+constexpr int FontSampleBytes = 192;
 constexpr int DeadlineMs = 5000;
 constexpr int FullDeadlineMs = 15000;
 constexpr qsizetype FullOutputLimit = SourcePixels * 4;

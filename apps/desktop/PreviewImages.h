@@ -1,4 +1,5 @@
 #pragma once
+#include "ImagePreviewProcess.h"
 #include <QByteArray>
 #include <QObject>
 #include <QString>
@@ -15,6 +16,9 @@ class PreviewImages final : public QObject {
   public:
     static PreviewImages *create(QQmlEngine *engine, QJSEngine *);
     static QString store(QByteArray bytes, int kind);
+    static QString storeSample(QImage image);
+    static QImage sample(const QString &token, ImagePreview::FontSample &request,
+                         const std::function<bool()> &current);
     static void remove(const QString &url);
     Q_INVOKABLE bool ready() const {
         return true;

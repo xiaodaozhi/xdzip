@@ -374,7 +374,7 @@ Item {
         readonly property string entry: String(reader.detail.id || "")
         property string deferredEntry: ""
         interval: 120
-        running: root.contentPreviewVisible && reader.canPreview && !reader.contentPreview.state &&
+        running: root.contentPreviewVisible && reader.canPreview && !reader.detail.media && !reader.contentPreview.state &&
             !entryMenu.visible
         onEntryChanged: {
             if (entry !== deferredEntry) deferredEntry = "";
@@ -1037,6 +1037,7 @@ Item {
             previewActive: root.separatePreviewVisible
             previewDeferred: !!previewDelay.deferredEntry
             canPreview: reader.canPreview
+            onFontRequested: (id, sample, pixels, dark) => reader.requestFontSample(id, sample, pixels, dark)
             onPreviewRequested: id => reader.requestPreview(id)
             onPreviewContinued: id => reader.continueContentPreview(id)
             onPreviewCancelled: reader.cancelContentPreview()
@@ -3027,6 +3028,7 @@ Item {
                 previewActive: root.inlinePreviewVisible
                 previewDeferred: !!previewDelay.deferredEntry
                 canPreview: reader.canPreview
+                onFontRequested: (id, sample, pixels, dark) => reader.requestFontSample(id, sample, pixels, dark)
                 onPreviewRequested: id => reader.requestPreview(id)
                 onPreviewContinued: id => reader.continueContentPreview(id)
                 onPreviewCancelled: reader.cancelContentPreview()

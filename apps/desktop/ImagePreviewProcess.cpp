@@ -2,13 +2,20 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QElapsedTimer>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QProcess>
 #include <QProcessEnvironment>
 #include <algorithm>
 
 QImage ImagePreview::render(const QString &worker, const QByteArray &bytes, int kind,
-                            const std::function<bool()> &current, int deadlineMs, bool full) {
-    if (bytes.isEmpty() || bytes.size() > EncodedLimit || format(kind).isEmpty() ||
+                            const std::function<bool()> &current, int deadlineMs, bool full,
+                            FontSample *font) {
+    const auto sample = font ? font->text.toUtf8() : QByteArray{};
+    if (font && (kind != FontKind || full || sample.isEmpty() || sample.size() > FontSampleBytes ||
+                 font->pixels < 12 || font->pixels > 48))
+        return {};
+    if (bytes.isEmpty() || bytes.size() > EncodedLimit || (!font && format(kind).isEmpty()) ||
         deadlineMs < 1 || deadlineMs > (full ? FullDeadlineMs : DeadlineMs))
         return {};
     QProcess process;
@@ -51,9 +58,16 @@ QImage ImagePreview::render(const QString &worker, const QByteArray &bytes, int 
     }
     if (process.state() != QProcess::Running)
         return {};
-    QByteArray header(full ? "XIP2" : "XIP1", 4);
+    QByteArray header(font ? "XFP1" : full ? "XIP2" : "XIP1", 4);
     ImagePreview::append32(header, quint32(kind));
     ImagePreview::append32(header, quint32(bytes.size()));
+    if (font) {
+        append32(header, quint32(font->pixels));
+        append32(header, font->dark ? 1 : 0);
+        append32(header, quint32(sample.size()));
+        header += sample;
+    }
+    const int headerSize = font ? FontHeader : 16;
     if (process.write(header) != header.size() || process.write(bytes) != bytes.size())
         return {};
     process.closeWriteChannel();
@@ -68,16 +82,29 @@ QImage ImagePreview::render(const QString &worker, const QByteArray &bytes, int 
         if (process.bytesAvailable() == 0 && process.state() != QProcess::NotRunning)
             process.waitForReadyRead(50);
         if (image.isNull()) {
-            output += process.read(16 - output.size());
-            if (output.size() == 16) {
+            output += process.read(headerSize - output.size());
+            if (output.size() == headerSize) {
                 const auto width = read32(output, 4);
                 const auto height = read32(output, 8);
                 const auto length = read32(output, 12);
                 const auto limit = quint32(full ? SourceDimension : ThumbnailSide);
-                if (output.first(4) != (full ? "XIR2" : "XIR1") || width == 0 || height == 0 ||
-                    width > limit || height > limit || quint64(width) * height * 4 != length ||
-                    length > quint64(full ? FullOutputLimit : OutputLimit))
+                if (output.first(4) != (font   ? "XFR1"
+                                        : full ? "XIR2"
+                                               : "XIR1") ||
+                    width == 0 || height == 0 || width > (font ? quint32(FontWidth) : limit) ||
+                    height > (font ? quint32(FontHeight) : limit) ||
+                    quint64(width) * height * 4 != length ||
+                    length > quint64(font   ? FontHeight * FontWidth * 4
+                                     : full ? FullOutputLimit
+                                            : OutputLimit))
                     return {};
+                if (font) {
+                    const auto meta = QJsonDocument::fromJson(output.mid(16)).object();
+                    if (!meta.value("family").isString() || !meta.value("style").isString() ||
+                        meta.value("missing").toInt(-1) < 0 || meta.value("missing").toInt() > 48)
+                        return {};
+                    font->details = meta.toVariantMap();
+                }
                 image = QImage(int(width), int(height), QImage::Format_RGBA8888);
                 if (image.isNull())
                     return {};

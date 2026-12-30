@@ -12,6 +12,10 @@ La visionneuse autonome traite les documents dans un processus distinct, avec un
 
 ## Capacités et budgets
 
+Les polices TTF et OTF sont limitées à 16 Mio. Un processus isolé dessine les glyphes de 12 à 48 pixels pour 48 unités UTF-16 au maximum, sans installation ni substitution. Le rendu des écritures complexes peut varier. Changer de fichier ou fermer les propriétés libère l’aperçu.
+
+WAV, FLAC, MP3, MP4, M4A, M4V et MOV sont lus sur demande jusqu’à 64 Mio et vérifiés avant analyse par Rust. La famille MP4 est limitée à 8192 blocs et 32 pistes. La cadence est une moyenne si disponible. Aucun décodage du contenu ni chargement externe.
+
 Seuls les fichiers réguliers lisibles, de taille connue et sans nom dangereux sont pris en charge. La liste autorisée d’extensions texte est txt, md, log, json, csv, tsv, toml, yaml, yml, ini, xml, rs, c, cpp, h et py. Seuls UTF-8 strict et UTF-16 avec BOM sont acceptés. L’entrée et l’UTF-8 converti sont chacun limités à 256 KiB ; les octets de contrôle binaires tels que NUL sont interdits. Le contenu est affiché en PlainText ; balises, URL, programmes et macros ne sont pas exécutés.
 
 | Type d’image | Portée et comportement réel sur les trois plateformes |

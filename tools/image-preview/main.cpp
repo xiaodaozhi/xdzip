@@ -2,16 +2,20 @@
 #include "ImagePreviewProtocol.h"
 #include <QBuffer>
 #include <QColorSpace>
+#include <QGlyphRun>
 #include <QGuiApplication>
 #include <QImageReader>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QJsonObject>
 #include <QPainter>
+#include <QRawFont>
 #include <QRegularExpression>
 #include <QSet>
 #include <QSvgRenderer>
 #include <QXmlStreamReader>
 #include <QXmlStreamWriter>
+#include <cmath>
 #include <cstdio>
 #include <limits>
 #ifdef Q_OS_WIN
@@ -321,6 +325,101 @@ QImage decode(QByteArray &input, int kind, bool full) {
         image = image.convertedToColorSpace(srgb);
     return image;
 }
+// Render only this raw face. No application registration, system fallback,
+// installation, or persistent font file. Each glyph is sampled independently.
+int renderFont(quint32 length) {
+    QByteArray args(12, '\0');
+    if (fread(args.data(), 1, 12, stdin) != 12)
+        return 2;
+    const auto pixels = ImagePreview::read32(args, 0);
+    const auto dark = ImagePreview::read32(args, 4);
+    const auto count = ImagePreview::read32(args, 8);
+    if (pixels < 12 || pixels > 48 || dark > 1 || count == 0 ||
+        count > ImagePreview::FontSampleBytes)
+        return 2;
+    QByteArray sample(count, '\0'), bytes(length, '\0');
+    if (fread(sample.data(), 1, count, stdin) != count ||
+        fread(bytes.data(), 1, length, stdin) != length || fgetc(stdin) != EOF)
+        return 2;
+    if (!bytes.startsWith("OTTO") && !bytes.startsWith("true") &&
+        !bytes.startsWith(QByteArray("\0\x01\0\0", 4)))
+        return 2;
+    const auto points = QString::fromUtf8(sample).toUcs4();
+    if (points.isEmpty() || points.size() > 48)
+        return 2;
+    const int px = int(pixels) * 2;
+    QRawFont face(bytes, px, QFont::PreferNoHinting);
+    bytes.fill('\0');
+    if (!face.isValid())
+        return 2;
+    const int height = std::min(ImagePreview::FontHeight, px * 3 / 2);
+    QImage image(ImagePreview::FontWidth, height, QImage::Format_RGBA8888);
+    if (image.isNull())
+        return 2;
+    image.fill(Qt::transparent);
+    QPainter painter(&image);
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.setRenderHint(QPainter::TextAntialiasing);
+    const QColor ink = dark ? QColor("#ECF1FA") : QColor("#152033");
+    const auto ascent = face.ascent(), descent = face.descent();
+    if (!std::isfinite(ascent) || !std::isfinite(descent) || ascent < 0 || descent < 0 ||
+        ascent + descent > px * 8)
+        return 2;
+    const qreal baseline = (height + ascent - descent) / 2;
+    int missing = 0;
+    qreal x = 4;
+    for (const char32_t point : points) {
+        const auto glyphs = face.glyphIndexesForString(QString::fromUcs4(&point, 1));
+        if (glyphs.isEmpty() || !glyphs.first() || !face.supportsCharacter(point)) {
+            ++missing;
+            painter.setPen(QPen(dark ? QColor("#FFB879") : QColor("#9D5700"), 2));
+            const QRectF marker(x + 3, (height - px * 0.78) / 2, px * 0.62, px * 0.78);
+            painter.drawRoundedRect(marker, 3, 3);
+            painter.drawLine(marker.bottomLeft(), marker.topRight());
+            x += px * 0.62 + 9;
+            continue;
+        }
+        const auto widths = face.advancesForGlyphIndexes({glyphs.first()});
+        if (widths.isEmpty() || !std::isfinite(widths.first().x()) || widths.first().x() < 0 ||
+            widths.first().x() > px * 8)
+            return 2;
+        QGlyphRun run;
+        run.setRawFont(face);
+        run.setGlyphIndexes({glyphs.first()});
+        run.setPositions({QPointF(0, 0)});
+        painter.setPen(ink);
+        painter.drawGlyphRun(QPointF(x, baseline), run);
+        x += widths.first().x();
+    }
+    painter.end();
+    if (x + 4 > ImagePreview::FontWidth)
+        return 2;
+    image = image.copy(0, 0, int(std::ceil(x)) + 4, height);
+    if (image.isNull())
+        return 2;
+    const auto clean = [](QString text) {
+        return text.left(80)
+            .remove(QRegularExpression(QStringLiteral("[\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]")))
+            .trimmed();
+    };
+    const QJsonObject info{{"family", clean(face.familyName())},
+                           {"style", clean(face.styleName())},
+                           {"weight", face.weight()},
+                           {"missing", missing}};
+    QByteArray out("XFR1", 4);
+    ImagePreview::append32(out, quint32(image.width()));
+    ImagePreview::append32(out, quint32(image.height()));
+    ImagePreview::append32(out, quint32(image.sizeInBytes()));
+    out += QJsonDocument(info).toJson(QJsonDocument::Compact);
+    if (out.size() > ImagePreview::FontHeader)
+        return 2;
+    out.resize(ImagePreview::FontHeader, ' ');
+    const auto n = size_t(image.sizeInBytes());
+    return fwrite(out.data(), 1, size_t(out.size()), stdout) == size_t(out.size()) &&
+                   fwrite(image.constBits(), 1, n, stdout) == n && fflush(stdout) == 0
+               ? 0
+               : 2;
+}
 } // namespace
 int main(int argc, char **argv) {
 #ifdef Q_OS_WIN
@@ -348,10 +447,20 @@ int main(int argc, char **argv) {
     if (argc != 1 && !full)
         return 2;
     QByteArray header(12, '\0');
-    if (fread(header.data(), 1, 12, stdin) != 12 || header.first(4) != (full ? "XIP2" : "XIP1"))
+    if (fread(header.data(), 1, 12, stdin) != 12)
         return 2;
     const auto kind = ImagePreview::read32(header, 4);
     const auto length = ImagePreview::read32(header, 8);
+    if (!full && header.startsWith("XFP1") && kind == ImagePreview::FontKind && length &&
+        length <= ImagePreview::EncodedLimit) {
+        try {
+            return renderFont(length);
+        } catch (...) {
+            return 2;
+        }
+    }
+    if (header.first(4) != (full ? "XIP2" : "XIP1"))
+        return 2;
     if (kind > 12 || ImagePreview::format(int(kind)).isEmpty() || length == 0 ||
         length > ImagePreview::EncodedLimit)
         return 2;

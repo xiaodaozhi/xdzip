@@ -35,7 +35,7 @@ pub struct Content {
     pub session: u64,
     /// Physical identity, independent of display order.
     pub entry: u64,
-    /// 1 is plain text; image kinds 2..12 are fixed by the preview bridge contract.
+    /// 1 is text, 2..12 are images, 13 is a font and 14 carries parsed media metadata.
     pub kind: u8,
     /// Bounded bytes. Text is never interpreted as markup.
     pub bytes: Vec<u8>,
@@ -196,11 +196,16 @@ impl ReadSource for Source<'_> {
         self.source.wide_to_local_prefix(i, o)
     }
 }
+#[path = "preview_media.rs"]
+mod media;
+
 fn profile(name: &str) -> Option<(u8, usize)> {
     let extension = name.rsplit('.').next()?.to_ascii_lowercase();
     match extension.as_str() {
         "txt" | "md" | "log" | "json" | "csv" | "tsv" | "toml" | "yaml" | "yml" | "ini" | "xml"
         | "rs" | "c" | "cpp" | "h" | "py" => Some((1, TEXT_BYTES)),
+        "ttf" | "otf" => Some((13, IMAGE_BYTES)),
+        "wav" | "flac" | "mp3" | "mp4" | "m4v" | "m4a" | "mov" => Some((14, 64 << 20)),
         "png" => Some((2, IMAGE_BYTES)),
         "jpg" | "jpeg" | "jfif" | "jpe" => Some((3, IMAGE_BYTES)),
         "gif" => Some((4, IMAGE_BYTES)),
@@ -217,12 +222,19 @@ fn profile(name: &str) -> Option<(u8, usize)> {
 }
 /// Check the preview format allowlist without accessing the archive or its payload.
 pub fn supports_name(name: &str) -> bool {
-    profile(name).is_some()
+    profile(name).is_some_and(|(kind, _)| kind <= 12)
+}
+/// Inspector-only formats must not enter the image sequence or text editor.
+pub fn inspector_kind(name: &str) -> u8 {
+    profile(name).map_or(0, |(kind, _)| kind)
 }
 
 /// Decoder profile for an archive image, independent of the inspector's text list.
 pub fn viewer_image_kind(name: &str) -> u8 {
-    profile(name).map_or(0, |(kind, _)| if kind > 1 { kind } else { 0 })
+    profile(name).map_or(
+        0,
+        |(kind, _)| if (2..=12).contains(&kind) { kind } else { 0 },
+    )
 }
 
 #[path = "preview_exif.rs"]
@@ -410,7 +422,14 @@ impl Archive {
         let entry = self.entry(id).map_err(|_| "source_changed")?;
         let (kind, limit) = profile(&entry.display_name).ok_or("preview_unsupported")?;
         let raw = self.read_verified(&entry, password, control, mode, limit, None)?;
-        let bytes = if kind == 1 {
+        let bytes = if kind == 14 {
+            media::inspect(&raw, control)?
+        } else if kind == 13 {
+            if !matches!(raw.get(..4), Some(b"OTTO" | b"\0\x01\0\0" | b"true")) {
+                return Err("preview_unsupported");
+            }
+            raw.to_vec()
+        } else if kind == 1 {
             text(&raw)?
         } else {
             image_dimensions(kind, &raw)?;
@@ -752,6 +771,31 @@ mod tests {
         drop(archive);
         std::fs::remove_file(path).unwrap();
         std::fs::remove_dir(root).unwrap();
+    }
+    #[test]
+    fn inspector_assets_reject_oversize_entries_before_decoding() {
+        let control = Cancellation::default();
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../tests/fixtures/zip/normal.zip");
+        let archive = Archive::open(&path, &control).unwrap();
+        let mut entry = archive.entry(2).unwrap();
+        for (name, kind, limit) in [
+            ("sample.TTF", 13, 16 << 20),
+            ("sample.otf", 13, 16 << 20),
+            ("film.MOV", 14, 64 << 20),
+            ("audio.flac", 14, 64 << 20),
+        ] {
+            assert_eq!(profile(name), Some((kind, limit)));
+            assert_eq!(viewer_image_kind(name), 0);
+            assert!(!supports_name(name));
+            entry.size = limit as u64 + 1;
+            assert_eq!(
+                archive
+                    .read_verified(&entry, None, &control, Mode::Extended, limit, None)
+                    .unwrap_err(),
+                "preview_limit"
+            );
+        }
     }
     #[test]
     fn actual_preview_checks_physical_identity_password_integrity_and_cancellation() {

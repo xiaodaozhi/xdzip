@@ -16,6 +16,9 @@ Rectangle {
     readonly property bool imageProviderReady: PreviewImages.ready()
     readonly property bool supportsPreview: selectionCount === 1 && Boolean(detail.previewSupported)
     readonly property bool previewPending: preview.state === "loading" || preview.state === "password"
+    signal fontRequested(string id, string sample, int pixels, bool dark)
+    readonly property bool mediaPrompt: supportsPreview && !!detail.media && !preview.state
+    readonly property bool specialPreview: preview.state === "font" || preview.state === "media" || mediaPrompt
     signal previewRequested(string id)
     signal previewContinued(string id)
     signal previewCancelled
@@ -36,6 +39,208 @@ Rectangle {
         // Track the Flickable's position so the photo stays aligned during scrolling.
         const offset = item.mapToItem(panel, inset, inset);
         return Qt.point(wallpaperOrigin.x + offset.x, wallpaperOrigin.y + offset.y);
+    }
+
+    component Caption: Text {
+        Layout.fillWidth: true
+        Layout.minimumWidth: 0
+        color: panel.secondaryInk
+        font.pixelSize: Theme.mainPropertySize
+        textFormat: Text.PlainText
+        wrapMode: Text.Wrap
+    }
+    Component {
+        id: mediaStart
+        ColumnLayout {
+            spacing: Theme.contentPreviewGap
+            UiIcon {
+                Layout.alignment: Qt.AlignHCenter
+                Layout.preferredWidth: Theme.contentPreviewIconSize
+                Layout.preferredHeight: Theme.contentPreviewIconSize
+                source: panel.iconForFile(panel.detail.name || "", false)
+                fillMode: Image.PreserveAspectFit
+            }
+            OperationButton {
+                objectName: "readMediaInfo"
+                Layout.alignment: Qt.AlignHCenter
+                Layout.maximumWidth: special.width
+                text: qsTrId("asset.read")
+                enabled: panel.canPreview
+                onClicked: panel.previewRequested(String(panel.detail.id))
+            }
+        }
+    }
+    Component {
+        id: mediaInfo
+        ColumnLayout {
+            id: media
+            objectName: "mediaInfo"
+            spacing: Theme.contentPreviewGap
+            readonly property var dataMap: panel.preview.info || ({})
+            function time(ms: real): string {
+                const seconds = Math.floor(ms / 1000);
+                const base = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60]
+                    .map(n => String(n).padStart(2, "0")).join(":");
+                return ms % 1000 ? base + "." + String(ms % 1000).padStart(3, "0") : base;
+            }
+            RowLayout {
+                spacing: Theme.contentPreviewGap
+                Caption {
+                    objectName: "mediaContainer"
+                    text: media.dataMap.format || ""
+                    color: Theme.text
+                    font.weight: Font.DemiBold
+                }
+                Caption {
+                    objectName: "mediaDuration"
+                    visible: !!media.dataMap.ms
+                    Layout.fillWidth: false
+                    text: visible ? media.time(media.dataMap.ms) : ""
+                    Accessible.name: qsTrId("asset.duration") + " " + text
+                }
+            }
+            Repeater {
+                model: media.dataMap.tracks || []
+                ColumnLayout {
+                    id: track
+                    required property var modelData
+                    required property int index
+                    Layout.fillWidth: true
+                    spacing: Theme.mainToolbarContentGap
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: 1
+                        color: panel.dividerColor
+                    }
+                    RowLayout {
+                        spacing: Theme.contentPreviewGap
+                        Caption {
+                            text: (track.modelData.type === "video" ? qsTrId("asset.video")
+                                : track.modelData.type === "audio" ? qsTrId("asset.audio")
+                                : qsTrId("asset.subtitles")) + " " + (track.index + 1)
+                            color: Theme.text
+                        }
+                        Caption {
+                            Layout.fillWidth: false
+                            text: track.modelData.codec || ""
+                            color: Theme.accentInk
+                        }
+                    }
+                    Caption {
+                        objectName: "mediaTrack" + track.index
+                        visible: text.length > 0
+                        text: {
+                            const t = track.modelData;
+                            const parts = [];
+                            if (t.width && t.height) parts.push(t.width + " × " + t.height);
+                            if (t.fps) parts.push(t.fps + " fps");
+                            if (t.rate) parts.push(t.rate + " Hz");
+                            if (t.channels) parts.push(qsTrId("asset.channels").arg(t.channels));
+                            if (t.bitrate) parts.push(Math.round(t.bitrate / 100) / 10 + " kbit/s");
+                            return parts.join(Qt.locale().name.startsWith("zh") ? "，" : ", ");
+                        }
+                    }
+                }
+            }
+        }
+    }
+    Component {
+        id: fontInfo
+        ColumnLayout {
+            id: specimen
+            objectName: "fontInfo"
+            spacing: Theme.contentPreviewGap
+            readonly property bool dark: Theme.dark
+            readonly property string entry: String(panel.detail.id || "")
+            onDarkChanged: redraw.restart()
+            Timer {
+                id: redraw
+                interval: 240
+                onTriggered: if (panel.previewActive && panel.preview.state === "font")
+                    panel.fontRequested(specimen.entry, example.text, Number(sizeChoice.currentText), specimen.dark)
+            }
+            Component.onCompleted: redraw.start()
+            Caption {
+                objectName: "fontFamily"
+                text: panel.preview.family || panel.detail.name || ""
+                font.weight: Font.DemiBold
+                color: Theme.text
+                maximumLineCount: 2
+                elide: Text.ElideRight
+            }
+            Caption {
+                objectName: "fontStyle"
+                visible: text.length > 0
+                text: [panel.preview.style, panel.preview.weight ? qsTrId("asset.weight").arg(panel.preview.weight) : ""]
+                    .filter(v => !!v).join("  ")
+            }
+            Flickable {
+                id: strip
+                Layout.fillWidth: true
+                Layout.preferredHeight: Math.max(Theme.contentPreviewIconSize, glyphs.height) + Theme.contentPreviewGap
+                clip: true
+                contentWidth: Math.max(width, glyphs.width)
+                contentHeight: height
+                flickableDirection: Flickable.HorizontalFlick
+                boundsBehavior: Flickable.StopAtBounds
+                ScrollBar.horizontal: ScrollBar { policy: strip.contentWidth > strip.width ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff }
+                Image {
+                    id: glyphs
+                    objectName: "fontGlyphs"
+                    x: Math.max(0, (strip.width - width) / 2)
+                    y: (strip.height - height - Theme.contentPreviewGap) / 2
+                    source: panel.preview.image || ""
+                    width: implicitWidth / 2
+                    height: implicitHeight / 2
+                    asynchronous: true
+                    cache: false
+                    smooth: true
+                    onSourceChanged: strip.contentX = 0
+                    Accessible.role: Accessible.Graphic
+                    Accessible.name: example.text || example.placeholderText
+                }
+                BusyIndicator {
+                    anchors.centerIn: parent
+                    width: Theme.contentPreviewSpinnerSize
+                    height: width
+                    running: !!panel.preview.pending && !panel.preview.image
+                    visible: running
+                }
+            }
+            RowLayout {
+                spacing: Theme.mainToolbarContentGap
+                readonly property real controlHeight: Math.max(example.implicitHeight, sizeChoice.implicitHeight)
+                OperationField {
+                    id: example
+                    Layout.preferredHeight: parent.controlHeight
+                    objectName: "fontExample"
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    maximumLength: 48
+                    placeholderText: "Aa Bb 123"
+                    Accessible.name: qsTrId("asset.sample")
+                    onTextChanged: redraw.restart()
+                    onAccepted: { redraw.stop(); redraw.triggered(); }
+                }
+                OperationSelect {
+                    id: sizeChoice
+                    Layout.preferredHeight: parent.controlHeight
+                    objectName: "fontPixelSize"
+                    model: ["12", "16", "20", "24", "28", "32", "36", "40", "48"]
+                    currentIndex: 5
+                    Layout.preferredWidth: Math.ceil(widestOption) + leftPadding + rightPadding + Theme.mainToolbarContentGap
+                    Accessible.name: qsTrId("asset.size")
+                    onActivated: redraw.restart()
+                }
+            }
+            Caption {
+                objectName: "fontMissing"
+                visible: text.length > 0
+                color: Theme.menuDanger
+                text: panel.preview.message || (glyphs.status === Image.Error ? qsTrId("preview.failed")
+                    : panel.preview.missing ? qsTrId("asset.missing").arg(panel.preview.missing) : "")
+            }
+        }
     }
 
     color: Theme.inspector
@@ -105,7 +310,8 @@ Rectangle {
                 id: previewCard
                 objectName: "previewContent"
                 Layout.fillWidth: true
-                implicitHeight: Math.round(Theme.mainPreviewHeight)
+                implicitHeight: Math.max(Math.round(Theme.mainPreviewHeight),
+                    special.item ? (special.item as Item).implicitHeight + 2 * Theme.contentPreviewInset : 0)
                 radius: Theme.mainPreviewRadius
                 color: panel.wallpaperBackdrop ? "transparent" : Theme.canvas
                 border.color: panel.dividerColor
@@ -121,14 +327,22 @@ Rectangle {
                     radius: previewCard.radius - anchors.margins
                     tint: Qt.rgba(Theme.canvas.r, Theme.canvas.g, Theme.canvas.b, panel.previewTintOpacity)
                 }
+                Loader {
+                    id: special
+                    active: panel.specialPreview && panel.previewActive
+                    anchors.centerIn: parent
+                    width: parent.width - Theme.contentPreviewInset * 2
+                    sourceComponent: panel.mediaPrompt ? mediaStart : panel.preview.state === "media" ? mediaInfo : fontInfo
+                }
                 ColumnLayout {
+                    visible: !panel.specialPreview
                     anchors.fill: parent
                     anchors.margins: Theme.contentPreviewInset
                     spacing: Theme.contentPreviewGap
                     Item {
                         id: previewBody
                         readonly property bool decodingImage: panel.preview.state === "image" && contentImage.status === Image.Loading
-                        readonly property bool showingLoading: (!panel.preview.state && panel.supportsPreview)
+                        readonly property bool showingLoading: (!panel.preview.state && panel.supportsPreview && !panel.mediaPrompt)
                             || panel.preview.state === "loading" || decodingImage
                         Layout.fillWidth: true
                         Layout.fillHeight: true
@@ -303,7 +517,7 @@ Rectangle {
                     anchors.margins: Theme.contentPreviewRefreshInset
                     width: Theme.contentPreviewRefreshSize
                     height: width
-                    visible: panel.supportsPreview && !panel.previewPending
+                    visible: panel.supportsPreview && !panel.previewPending && !panel.specialPreview
                     focusPolicy: Qt.TabFocus
                     opacity: previewHover.hovered || visualFocus ? 1 : 0
                     enabled: panel.canPreview

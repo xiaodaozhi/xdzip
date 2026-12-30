@@ -15,6 +15,10 @@ namespace {
 struct EncodedImage {
     QByteArray bytes;
     int kind;
+    QImage rendered;
+    qsizetype size() const {
+        return bytes.size() + rendered.sizeInBytes();
+    }
 };
 QMutex mutex;
 QHash<QString, EncodedImage> images;
@@ -23,6 +27,16 @@ QSemaphore decoders(2);
 bool current(const QString &id) {
     QMutexLocker lock(&mutex);
     return images.contains(id);
+}
+QString previewWorker() {
+    return QDir(QCoreApplication::applicationDirPath())
+        .filePath(
+#ifdef Q_OS_WIN
+            "xdzip-image-preview.exe"
+#else
+            "xdzip-image-preview"
+#endif
+        );
 }
 class Provider final : public QQuickImageProvider {
   public:
@@ -40,6 +54,11 @@ class Provider final : public QQuickImageProvider {
                 return {};
             input = found.value();
         }
+        if (!input.rendered.isNull()) {
+            if (size)
+                *size = input.rendered.size();
+            return input.rendered;
+        }
         while (!decoders.tryAcquire(1, 50)) {
             if (!current(id)) {
                 input.bytes.fill('\0');
@@ -51,15 +70,7 @@ class Provider final : public QQuickImageProvider {
                 decoders.release();
             }
         } release;
-        const auto worker = QDir(QCoreApplication::applicationDirPath())
-                                .filePath(
-#ifdef Q_OS_WIN
-                                    "xdzip-image-preview.exe"
-#else
-                                    "xdzip-image-preview"
-#endif
-                                );
-        QImage image = current(id) ? ImagePreview::render(worker, input.bytes, input.kind,
+        QImage image = current(id) ? ImagePreview::render(previewWorker(), input.bytes, input.kind,
                                                           [id] { return current(id); })
                                    : QImage{};
         input.bytes.fill('\0');
@@ -76,16 +87,44 @@ PreviewImages *PreviewImages::create(QQmlEngine *engine, QJSEngine *) {
     return new PreviewImages;
 }
 QString PreviewImages::store(QByteArray bytes, int kind) {
-    if (ImagePreview::format(kind).isEmpty() || bytes.isEmpty() ||
-        bytes.size() > ImagePreview::EncodedLimit)
+    if ((kind != ImagePreview::FontKind && ImagePreview::format(kind).isEmpty()) ||
+        bytes.isEmpty() || bytes.size() > ImagePreview::EncodedLimit)
         return {};
     QMutexLocker lock(&mutex);
     if (retainedBytes + bytes.size() > ImagePreview::PendingLimit)
         return {};
     const QString token = QUuid::createUuid().toString(QUuid::WithoutBraces);
     retainedBytes += bytes.size();
-    images.insert(token, EncodedImage{std::move(bytes), kind});
+    images.insert(token, EncodedImage{std::move(bytes), kind, {}});
     return QStringLiteral("image://contentpreview/") + token;
+}
+QString PreviewImages::storeSample(QImage image) {
+    QMutexLocker lock(&mutex);
+    if (image.isNull() || retainedBytes + image.sizeInBytes() > ImagePreview::PendingLimit)
+        return {};
+    const auto token = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    retainedBytes += image.sizeInBytes();
+    images.insert(token, EncodedImage{{}, ImagePreview::FontKind, std::move(image)});
+    return QStringLiteral("image://contentpreview/") + token;
+}
+
+QImage PreviewImages::sample(const QString &token, ImagePreview::FontSample &request,
+                             const std::function<bool()> &active) {
+    const auto id = token.section('/', -1);
+    while (!decoders.tryAcquire(1, 50))
+        if (!active())
+            return {};
+    QSemaphoreReleaser release(decoders);
+    QByteArray bytes;
+    {
+        QMutexLocker lock(&mutex);
+        const auto found = images.constFind(id);
+        if (found == images.cend() || found->kind != ImagePreview::FontKind || !active())
+            return {};
+        bytes = found->bytes;
+    }
+    return ImagePreview::render(previewWorker(), bytes, ImagePreview::FontKind, active,
+                                ImagePreview::DeadlineMs, false, &request);
 }
 void PreviewImages::remove(const QString &url) {
     const auto token = url.section('/', -1);
@@ -93,7 +132,7 @@ void PreviewImages::remove(const QString &url) {
     auto found = images.find(token);
     if (found == images.end())
         return;
-    retainedBytes -= found->bytes.size();
+    retainedBytes -= found->size();
     found->bytes.fill('\0');
     images.erase(found);
 }
