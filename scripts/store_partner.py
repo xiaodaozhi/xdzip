@@ -101,9 +101,9 @@ class Partner:
     def update(self, sid, body):
         try:
             request(self.submission(sid), 'PUT', self.auth, encode(body))
-        except RequestFailed:
-            # The caller validates the entire readback, including the old package and images.
-            pass
+        except RequestFailed as error:
+            # The caller validates the readback before uploading or committing.
+            print(f'Partner Center draft update response: {error}', flush=True)
         return self.get(sid)
 
     def commit(self, sid):

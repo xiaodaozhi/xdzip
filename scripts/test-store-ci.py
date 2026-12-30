@@ -544,6 +544,22 @@ class Store(unittest.TestCase):
         upload.assert_called_once()
         self.assertNotIn('hidden', str(state))
 
+    @patch('store_publish.save')
+    @patch('store_publish.time.sleep')
+    def test_store_update_waits_for_readback_without_repeating_put(self, sleep, save):
+        expected, _, _, _ = self.plan()
+        before = dict(copy.deepcopy(self.before), status='PendingCommit', id='12')
+        staged = dict(copy.deepcopy(expected), status='PendingCommit', id='12')
+        client = Mock()
+        client.app.return_value = ('11', '12')
+        client.get.side_effect = [before, staged, staged]
+        client.update.return_value = before
+        state = {'baseline': '11', 'sid': '12', 'stage': 'created'}
+        self.assertEqual(ci.submit(client, state, self.before, expected, {}, 'draft'), 'PendingCommit')
+        client.update.assert_called_once()
+        sleep.assert_called_once_with(5)
+        client.commit.assert_not_called()
+
     @patch.dict(os.environ, GITHUB_REPOSITORY=github.REPO, GITHUB_REF='refs/heads/main',
                 GITHUB_EVENT_NAME='workflow_dispatch', STORE_MODE='publish')
     def test_publish_closes_only_confirmed_submission(self):

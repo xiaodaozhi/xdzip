@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import re
 import sys
+import time
 
 import store_assets as assets
 import store_github as github
@@ -77,6 +78,17 @@ def submit(client, state, before, expected, upload, mode):
     if state['stage'] == 'created' and listing.clone_matches(draft, before):
         guard(client, state)
         draft = client.update(sid, listing.payload(expected))
+        # A timed-out PUT can still be processing. Only poll while the exact
+        # baseline clone is visible. A divergent draft goes to the strict gate.
+        for delay in (5, 10, 20, 30, 30, 30):
+            checks(draft)
+            if draft['status'] != 'PendingCommit' or not listing.clone_matches(draft, before):
+                break
+            guard(client, state)
+            time.sleep(delay)
+            draft = client.get(sid)
+        require(not listing.clone_matches(draft, before),
+                'Partner Center still returns the unchanged draft after the update')
     checks(draft)
     listing.gate(expected, draft, sid)
     if state['stage'] == 'created':

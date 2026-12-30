@@ -319,7 +319,11 @@ def gate(expected, draft, submission_id):
     previous = original[0].copy()
     if actual and 'targetPlatform' not in actual[0]:
         previous.pop('targetPlatform', None)
-    require(len(actual) == len(original) and actual[0] == previous, 'Baseline package changed')
+    require(len(actual) == len(original),
+            f'Draft package count differs (expected {len(original)}, got {len(actual)})')
+    changed = [key for key in sorted(set(actual[0]) | set(previous))
+               if actual[0].get(key) != previous.get(key) or (key in actual[0]) != (key in previous)]
+    require(not changed, 'Baseline package changed: ' + ', '.join(changed))
     if len(original) == 2:
         require(all(actual[1].get(k) == v for k, v in original[1].items()), 'New package differs')
     require(set(draft['listings']) == set(MAPPING), 'Draft locale mismatch')
