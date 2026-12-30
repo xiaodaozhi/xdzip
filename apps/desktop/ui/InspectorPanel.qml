@@ -30,6 +30,7 @@ Rectangle {
     property WallpaperView wallpaperBackdrop: null
     readonly property real previewTintOpacity: 1 - Theme.wallpaperArchiveExposure * Theme.wallpaperArchivePreviewExposure
     readonly property color secondaryInk: wallpaperBackdrop ? Theme.wallpaperGlassInk : Theme.textSecondary
+    readonly property color dangerInk: wallpaperBackdrop ? Theme.wallpaperGlassDangerInk : Theme.menuDanger
     readonly property color dividerColor: wallpaperBackdrop ? Theme.wallpaperGlassBorder : Theme.border
     property point wallpaperOrigin
     signal extractRequested(string id)
@@ -236,7 +237,7 @@ Rectangle {
             Caption {
                 objectName: "fontMissing"
                 visible: text.length > 0
-                color: Theme.menuDanger
+                color: panel.dangerInk
                 text: panel.preview.message || (glyphs.status === Image.Error ? qsTrId("preview.failed")
                     : panel.preview.missing ? qsTrId("asset.missing").arg(panel.preview.missing) : "")
             }
@@ -413,7 +414,7 @@ Rectangle {
                                 textFormat: Text.PlainText
                                 font.pixelSize: Theme.mainPropertySize
                                 color: panel.preview.state === "error"
-                                       ? (panel.wallpaperBackdrop ? Theme.wallpaperGlassDangerInk : Theme.menuDanger)
+                                       ? panel.dangerInk
                                        : panel.secondaryInk
                                 horizontalAlignment: Text.AlignHCenter
                                 wrapMode: Text.Wrap
@@ -489,7 +490,7 @@ Rectangle {
                             wrapMode: Text.Wrap
                             horizontalAlignment: Text.AlignHCenter
                             verticalAlignment: Text.AlignVCenter
-                            color: panel.wallpaperBackdrop ? Theme.wallpaperGlassDangerInk : Theme.menuDanger
+                            color: panel.dangerInk
                             font.pixelSize: Theme.mainPropertySize
                         }
                     }
@@ -619,7 +620,7 @@ Rectangle {
                 textFormat: Text.PlainText
                 wrapMode: Text.Wrap
                 font.pixelSize: Theme.mainPropertySize
-                color: Theme.menuDanger
+                color: panel.dangerInk
             }
             Repeater {
                 model: [

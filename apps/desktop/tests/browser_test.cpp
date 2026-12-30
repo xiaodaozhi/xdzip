@@ -3626,7 +3626,20 @@ class BrowserTest : public BrowserRequestTests {
         };
         const auto state = [&] { return reader->contentPreview().value("state").toString(); };
         const auto audit = qEnvironmentVariable("XDZIP_ASSET_AUDIT");
+        const bool glass = factor != 1.5;
+        if (glass) {
+            QVERIFY(appearance->selectWallpaper("builtin:mountains"));
+            QTRY_VERIFY_WITH_TIMEOUT(appearance->hasWallpaper(), 30000);
+        }
         const auto record = [&](QQuickWindow *view, QString kind) {
+            if (view == window) {
+                auto *card = findVisual(page, "contentPreviewGlass");
+                if (!card || card->isVisible() != glass ||
+                    (glass && (!card->property("blurred").toBool() ||
+                               card->property("backdrop").value<QObject *>() !=
+                                   findVisual(window->contentItem(), "mainWallpaperProjection"))))
+                    return false;
+            }
             return audit.isEmpty() || factor != 1 ||
                    visual_audit::save(view, audit, kind + "-" + language);
         };
@@ -6307,9 +6320,44 @@ QtObject {
         QVERIFY(center->setProperty("expanded", id));
         QVERIFY(center->setProperty("preferences", true));
         QTRY_VERIFY(view->height() > 180);
+        const auto checkCorners = [](QQuickItem *list) {
+            auto *frame = list->parentItem();
+            const auto radius = frame->property("radius").toReal();
+            QVERIFY(radius > 0 && list->clip());
+            QVERIFY(list->x() >= radius && list->y() >= radius);
+            QVERIFY(frame->width() - list->width() - list->x() >= radius);
+            QVERIFY(frame->height() - list->height() - list->y() >= radius);
+        };
+        checkCorners(view);
         const auto audit = qEnvironmentVariable("XDZIP_CENTER_AUDIT");
         if (!audit.isEmpty() && factor == 1)
             QVERIFY(visual_audit::save(window, audit, "recovery-" + language));
+        auto *projection = findVisual(surface, "mainWallpaperProjection");
+        auto *glass = findVisual(center, "taskCenterGlass");
+        auto *settings = findVisual(center, "centerSettings");
+        QVERIFY(projection && glass && settings && !glass->isVisible());
+        const auto baseline = view->parentItem()->property("color").value<QColor>();
+        QCOMPARE(baseline.alpha(), 255);
+        QVERIFY(prefs->selectWallpaper("builtin:mountains"));
+        QTRY_VERIFY_WITH_TIMEOUT(glass->isVisible(), 30000);
+        QCOMPARE(glass->size(), center->size());
+        QCOMPARE(glass->property("backdrop").value<QObject *>(), projection);
+        QCOMPARE(glass->property("backdropOffset").toPointF(),
+                 glass->mapToItem(projection, QPointF()));
+        QVERIFY(glass->property("blurred").toBool());
+        QVERIFY(glass->property("tint").value<QColor>().alpha() < 255);
+        QVERIFY(settings->property("color").value<QColor>().alpha() < 255);
+        QVERIFY(view->parentItem()->property("color").value<QColor>().alpha() < 255);
+        if (!audit.isEmpty() && factor == 1) {
+            QVERIFY(visual_audit::save(window, audit, "glass-light-" + language));
+            prefs->preview("dark", 1);
+            QVERIFY(visual_audit::save(window, audit, "glass-dark-" + language));
+            prefs->preview("light", 1);
+        }
+        const auto maximum = glass->property("tint").value<QColor>().alpha();
+        QVERIFY(prefs->applyWallpaperOptions(true, 10));
+        QTRY_VERIFY(glass->property("tint").value<QColor>().alpha() > maximum);
+        QVERIFY(prefs->applyWallpaperOptions(false, 35));
         QVERIFY(window->setProperty("taskCenterOpen", false));
         QVERIFY(sessions.replayRecord(id, true));
         QTRY_VERIFY_WITH_TIMEOUT(QFileInfo::exists(QDir(dest).filePath("照片/说明.txt")), 15000);
@@ -6329,6 +6377,30 @@ QtObject {
         QTest::qWait(100);
         if (!audit.isEmpty() && factor == 1)
             QVERIFY(visual_audit::save(window, audit, "history-" + language));
+        auto *history = findVisual(center, "centerList");
+        QVERIFY(history);
+        QTRY_VERIFY(history->height() > 0);
+        checkCorners(history);
+        glass = findVisual(center, "taskCenterGlass");
+        QVERIFY(glass && glass->isVisible());
+        QCOMPARE(glass->property("backdropOffset").toPointF(),
+                 glass->mapToItem(projection, QPointF()));
+        for (int i = 0; i < 10; ++i) {
+            const auto task =
+                book->begin({{"kind", "check"}, {"archive", QString("Batch-%1.zip").arg(i)}});
+            book->update(task, {{"terminal", true}, {"status", "succeeded"}});
+        }
+        QTRY_COMPARE(history->property("count").toInt(), 11);
+        QTRY_VERIFY(history->property("contentHeight").toReal() > history->height());
+        QVERIFY(history->setProperty("contentY", history->height() / 2));
+        QTest::qWait(60);
+        checkCorners(history);
+        if (!audit.isEmpty() && factor == 1)
+            QVERIFY(visual_audit::save(window, audit, "scroll-" + language));
+        QVERIFY(prefs->selectWallpaper("none"));
+        QTRY_VERIFY(!glass->isVisible());
+        QCOMPARE(history->parentItem()->property("color").value<QColor>(), baseline);
+        checkCorners(history);
         sessions.clearFinishedTasks();
         QVERIFY(book->records().isEmpty() && QFileInfo::exists(completed));
     }

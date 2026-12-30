@@ -1568,6 +1568,16 @@ Item {
         focus: active
         sourceComponent: Component {
             TaskCenter {
+                // The center also covers the welcome page, where archive glass is normally off.
+                wallpaperGlass: !!root.wallpaperBackdrop
+                ArchiveGlass {
+                    objectName: "taskCenterGlass"
+                    z: -1
+                    anchors.fill: parent
+                    visible: !!root.wallpaperBackdrop
+                    backdropOffset: Qt.point(taskCenter.x, taskCenter.y)
+                    surfaceColor: Theme.canvas
+                }
                 manager: root.sessionManager
                 page: root
                 onDismiss: {

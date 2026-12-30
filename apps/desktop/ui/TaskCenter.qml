@@ -8,6 +8,10 @@ FocusScope {
     objectName: "taskCenter"
     required property var manager
     required property var page
+    required property bool wallpaperGlass
+    readonly property color secondaryInk: wallpaperGlass ? Theme.wallpaperGlassInk : Theme.textSecondary
+    readonly property color dangerInk: wallpaperGlass ? Theme.wallpaperGlassDangerInk : Theme.menuDanger
+    readonly property color dividerColor: wallpaperGlass ? Theme.wallpaperGlassBorder : Theme.border
     readonly property var book: manager?.taskBook ?? null
     readonly property var periods: [0, 1, 7, 30, 90]
     readonly property bool journal: category.currentIndex >= 3
@@ -28,10 +32,10 @@ FocusScope {
         forceActiveFocus();
         syncRows();
     }
-    Rectangle { anchors.fill: parent; color: Theme.canvas }
+    Rectangle { anchors.fill: parent; z: -2; color: Theme.canvas }
     MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; onWheel: wheel => wheel.accepted = true }
     component Caption: Text {
-        color: Theme.textSecondary
+        color: root.secondaryInk
         font.pixelSize: Theme.mainPropertySize
         textFormat: Text.PlainText
         elide: Text.ElideRight
@@ -131,8 +135,9 @@ FocusScope {
             visible: root.preferences
             Layout.fillWidth: true
             implicitHeight: settings.implicitHeight + 2 * root.inset
-            color: Theme.inspector
-            border.color: Theme.border
+            objectName: "centerSettings"
+            color: root.wallpaperGlass ? Qt.alpha(Theme.inspector, 1 - Theme.wallpaperArchiveToolbarExposure) : Theme.inspector
+            border.color: root.dividerColor
             radius: Theme.mainPreviewRadius
             Flow {
                 id: settings
@@ -203,15 +208,17 @@ FocusScope {
             wrapMode: Text.Wrap
             textFormat: Text.PlainText
             font.pixelSize: Theme.mainPropertySize
-            color: root.book?.failed || root.notice ? Theme.menuDanger : Theme.textSecondary
+            color: root.book?.failed || root.notice ? root.dangerInk : root.secondaryInk
             text: root.book?.failed ? qsTrId("center.storage") : root.notice || (root.interrupted ? qsTrId("center.verify") : "")
         }
         Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.minimumHeight: 0
-            color: Theme.surface
-            border.color: Theme.border
+            id: listFrame
+            objectName: "centerFrame"
+            color: root.wallpaperGlass ? Theme.wallpaperArchiveListTint : Theme.surface
+            border.color: root.dividerColor
             radius: Theme.mainPreviewRadius
             Caption {
                 anchors.centerIn: parent
@@ -222,7 +229,8 @@ FocusScope {
                 id: list
                 objectName: "centerList"
                 anchors.fill: parent
-                anchors.margins: 1
+                // The viewport clips to a rectangle, even while a partial row is scrolling.
+                anchors.margins: Math.ceil(listFrame.radius)
                 clip: true
                 boundsBehavior: Flickable.StopAtBounds
                 ScrollBar.vertical: ScrollBar {}
@@ -236,14 +244,21 @@ FocusScope {
                     readonly property bool open: root.expanded === identity
                     width: list.width
                     height: content.implicitHeight + 2 * root.inset
-                    Rectangle { anchors.fill: parent; visible: row.open; color: Theme.inspector }
-                    Rectangle { width: parent.width; height: 1; color: Theme.border; visible: row.index > 0 }
+                    Rectangle {
+                        anchors.fill: parent
+                        visible: row.open && root.wallpaperGlass
+                        radius: listFrame.radius
+                        color: Theme.wallpaperArchiveHighlight(Theme.inspector)
+                    }
+                    Rectangle { width: parent.width; height: 1; color: root.dividerColor; visible: row.index > 0 }
                     ColumnLayout {
                         id: content
                         anchors.left: parent.left
                         anchors.right: parent.right
                         anchors.top: parent.top
-                        anchors.margins: root.inset
+                        anchors.topMargin: root.inset
+                        anchors.leftMargin: root.inset + listFrame.border.width - list.anchors.margins
+                        anchors.rightMargin: anchors.leftMargin
                         spacing: root.gap
                         RowLayout {
                             Layout.fillWidth: true
@@ -256,11 +271,11 @@ FocusScope {
                                     spacing: root.inset
                                     Caption {
                                         text: root.state(row.t)
-                                        color: row.t.status === "succeeded" ? Theme.taskSuccessInk : row.t.status === "failed" ? Theme.menuDanger : Theme.accentInk
+                                        color: row.t.status === "succeeded" ? Theme.taskSuccessInk : row.t.status === "failed" ? root.dangerInk : Theme.accentInk
                                     }
                                     Caption {
                                         text: root.taskName(row.t)
-                                        color: Theme.textSecondary
+                                        color: root.secondaryInk
                                     }
                                     Caption {
                                         text: row.t.archive || row.t.current || ""
