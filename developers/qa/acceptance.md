@@ -36,6 +36,8 @@ In the read and save encoding bars, measure the shared control height and font s
 
 **IMAGE-SEQUENCE**  Compare folder-only ZIP and recursive CBZ reading with mixed content, natural order and stable duplicates. Exercise first and last, rapid reversal, cancellation on close, arrows, wheel, full screen and restore, thumbnails, slideshow, continuous and two-page layouts, right-to-left mode and EXIF rotation. Check sequence and image limits, encrypted preloading, original bytes and read-only controls.
 
+Verify the distinct full-screen and exit icons, the top-centered exit control, and Escape while a control has focus. Toggle the thumbnail strip while it is still loading and verify that paging and closing remain responsive. Confirm that the isolated reader-thumbnail response fits within 160 pixels per side, retains EXIF orientation and preserves the dimensions of small originals. During a continuous scroll in both directions, check that a visible neighboring image stays present as the selected index changes and after the full image replaces the preview.
+
 **CREATE-PRESETS**  Save, update and delete named creation presets, reload a fresh profile and check naming, levels, custom volumes and 7z flags. Verify that no password or selected paths are stored and that switching formats clears incompatible options. Compare nested, overlapping and fully excluded inputs against actual member lists via Qt and repeatable CLI `--exclude`. Verify unchanged old outputs, invalid rules and frozen directory revalidation.
 
 SNAP-HOME: Verify the strict Snap can prepare and extract to the user's actual home directory and an existing child directory. Check that the visible private workspace is cleaned on success and that both workspace prefixes are counted after interruption.

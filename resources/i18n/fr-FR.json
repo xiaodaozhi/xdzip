@@ -168,6 +168,7 @@
     "reader.browseHere": "Parcourir dans cette fenêtre",
     "reader.openApp": "Ouvrir avec xdzip",
     "reader.fullScreen": "Plein écran",
+    "reader.exitFullScreen": "Quitter le plein écran",
     "reader.slideshow": "Diaporama",
     "reader.layout": "Mode de lecture",
     "reader.single": "Une page",

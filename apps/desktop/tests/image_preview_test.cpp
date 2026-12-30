@@ -160,10 +160,25 @@ class ImagePreviewTest final : public QObject {
         source.setPixelColor(1920, 1080, QColor(10, 50, 90, 130));
         const auto image = ImagePreview::render(
             QString::fromUtf8(XDZIP_IMAGE_WORKER), encode(source, "png"), 2, [] { return true; },
-            ImagePreview::FullDeadlineMs, true);
+            ImagePreview::FullDeadlineMs, ImagePreview::Mode::Full);
         QCOMPARE(image.size(), source.size());
         QCOMPARE(image.pixelColor(1920, 1080), source.pixelColor(1920, 1080));
         QCOMPARE(image.pixelColor(1921, 1080).alpha(), 0);
+    }
+    void viewerThumbnailHasBoundedPixelsWithoutUpscaling() {
+        const auto thumbnail = [](const QImage &source) {
+            return ImagePreview::render(
+                QString::fromUtf8(XDZIP_IMAGE_WORKER), encode(source, "png"), 2,
+                [] { return true; }, ImagePreview::FullDeadlineMs,
+                ImagePreview::Mode::ViewerThumbnail);
+        };
+        QImage source(4032, 3024, QImage::Format_RGBA8888);
+        source.fill(QColor(30, 80, 180, 90));
+        const auto reduced = thumbnail(source);
+        QCOMPARE(reduced.size(), QSize(160, 120));
+        QCOMPARE(reduced.pixelColor(80, 60).alpha(), 90);
+        const auto small = source.copy(0, 0, 45, 32);
+        QCOMPARE(thumbnail(small), small);
     }
     void jpegOrientationIsAppliedBeforeDisplay() {
         QImage source(64, 32, QImage::Format_RGB32);
@@ -187,8 +202,12 @@ class ImagePreviewTest final : public QObject {
         QCOMPARE(image.size(), QSize(256, 512));
         const auto full = ImagePreview::render(
             QString::fromUtf8(XDZIP_IMAGE_WORKER), jpeg, 3, [] { return true; },
-            ImagePreview::FullDeadlineMs, true);
+            ImagePreview::FullDeadlineMs, ImagePreview::Mode::Full);
         QCOMPARE(full.size(), QSize(32, 64));
+        const auto strip = ImagePreview::render(
+            QString::fromUtf8(XDZIP_IMAGE_WORKER), jpeg, 3, [] { return true; },
+            ImagePreview::FullDeadlineMs, ImagePreview::Mode::ViewerThumbnail);
+        QCOMPARE(strip.size(), full.size());
     }
     void svgUsesLocalDefinitionsAndStaticText() {
         const auto image =

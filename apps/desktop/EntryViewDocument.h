@@ -232,6 +232,7 @@ class EntryViewDocument : public QObject {
     Q_INVOKABLE void setReadingLayout(bool thumbnails, bool continuous, bool spread);
     Q_INVOKABLE QImage pageImage(int index) const;
     Q_INVOKABLE QImage thumbnailImage(int index) const;
+    Q_INVOKABLE bool thumbnailPending(int index) const;
     Q_INVOKABLE QString pageName(int index) const;
     qint64 findCount() const;
     qint64 findIndex() const;
@@ -315,6 +316,8 @@ class EntryViewDocument : public QObject {
     void completeImage(EntryViewDocument *page, int index);
     void cancelImage();
     int neighbourPreviewSide(int index) const;
+    bool keepsReaderPage(int index) const;
+    bool keepsPreview(int index) const;
     void trimPreviews();
     void cachePreview(int index, int side, QImage image, QImage thumbnail = {});
     void clearPreviews();

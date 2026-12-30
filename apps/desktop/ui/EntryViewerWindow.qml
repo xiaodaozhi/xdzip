@@ -9,8 +9,8 @@ Window {
     id: root
     objectName: standby ? "entryViewerStandby" : "entryViewerWindow"
     required property EntryViewDocument document
-    // While a find bar is open, Escape dismisses it before the generic focus policy.
-    readonly property bool escapeGestureActive: findVisible || (pdf && !!panel && panel.finding)
+    // Viewer shortcuts take precedence over the generic focus dismissal.
+    readonly property bool escapeGestureActive: immersive || slideshow || findVisible || (pdf && !!panel && panel.finding)
     property bool standby: false
     property bool nativePrepared: false
     property EntryViewDocument reusablePlaceholder: null
@@ -799,6 +799,10 @@ Window {
             id: panel
             required property int pageIndex
             property bool thumbnailOnly: false
+            readonly property bool loadingThumbnail: {
+                const revision = root.document.previewRevision;
+                return thumbnailOnly && visible && root.document.thumbnailPending(pageIndex);
+            }
             image: {
                 const revision = root.document.previewRevision;
                 return thumbnailOnly ? root.document.thumbnailImage(pageIndex) : root.document.pageImage(pageIndex);
@@ -807,15 +811,26 @@ Window {
                 ? Math.min(width / pixelSize.width, height / pixelSize.height) : 1
             Text {
                 anchors.centerIn: parent
-                visible: !panel.pixelSize.width && panel.pageIndex >= 0 && panel.pageIndex < root.document.imageCount
+                visible: !panel.loadingThumbnail && !panel.pixelSize.width
+                    && panel.pageIndex >= 0 && panel.pageIndex < root.document.imageCount
                 text: String(panel.pageIndex + 1)
                 font.pixelSize: Theme.mainBodySize
                 color: Theme.textSecondary
+            }
+            BusyIndicator {
+                anchors.centerIn: parent
+                width: Theme.contentPreviewSpinnerSize
+                height: width
+                visible: panel.loadingThumbnail
+                running: visible
+                Accessible.name: qsTrId("preview.loading")
             }
         }
         component ViewerButton: Button {
             id: iconButton
             required property string asset
+            property bool vectorIcon: false
+            property bool floating: false
             padding: 0
             implicitWidth: Theme.mainTabControlSize
             implicitHeight: implicitWidth
@@ -824,17 +839,18 @@ Window {
             Accessible.name: text
             background: Rectangle {
                 color: !iconButton.enabled ? "transparent" : iconButton.down ? Theme.controlPressed
-                    : iconButton.hovered ? Theme.controlHover : "transparent"
-                radius: Theme.mainControlRadius
-                border.width: iconButton.visualFocus ? 1 : 0
-                border.color: Theme.accentInk
+                    : iconButton.hovered ? Theme.controlHover : iconButton.floating ? Theme.menuSurface : "transparent"
+                radius: iconButton.floating ? Theme.menuRadius : Theme.mainControlRadius
+                border.width: iconButton.visualFocus || iconButton.floating ? 1 : 0
+                border.color: iconButton.visualFocus ? Theme.accentInk : Theme.menuBorder
             }
             contentItem: Item {
                 UiIcon {
                     anchors.centerIn: parent
                     width: Theme.mainCaptionIconSize
                     height: width
-                    source: "qrc:/xdzip/assets/" + (Theme.dark ? "dark/" : "light/") + iconButton.asset + ".png"
+                    source: "qrc:/xdzip/assets/" + (Theme.dark ? "dark/" : "light/") + iconButton.asset
+                        + (iconButton.vectorIcon ? ".svg" : ".png")
                     opacity: iconButton.enabled ? 1 : 0.35
                 }
             }
@@ -2643,7 +2659,8 @@ Window {
                     ViewerButton {
                         objectName: "readerFullScreen"
                         visible: root.document.imageView && root.document.contentReady
-                        asset: "maximize"
+                        asset: "fullscreen"
+                        vectorIcon: true
                         text: qsTrId("reader.fullScreen")
                         onClicked: root.toggleFullScreen()
                     }
@@ -2696,6 +2713,19 @@ Window {
                     font.pixelSize: Theme.mainStatusSize
                 }
             }
+        }
+        ViewerButton {
+            objectName: "readerExitFullScreen"
+            visible: root.immersive
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.top: parent.top
+            anchors.topMargin: Theme.entryViewerFullscreenActionInset
+            z: 2
+            asset: "exit-fullscreen"
+            vectorIcon: true
+            floating: true
+            text: qsTrId("reader.exitFullScreen")
+            onClicked: root.toggleFullScreen()
         }
         Repeater {
             model: root.restoredFrame ? [

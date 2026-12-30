@@ -32,6 +32,7 @@
     "lineBarWidth": 248,
     "imageWidth": 864,
     "imageHeight": 560,
+    "fullscreenActionInset": 12,
     "minimumWidth": 420,
     "minimumHeight": 360,
     "narrowWidth": 560,

@@ -124,7 +124,7 @@ QImage PreviewImages::sample(const QString &token, ImagePreview::FontSample &req
         bytes = found->bytes;
     }
     return ImagePreview::render(previewWorker(), bytes, ImagePreview::FontKind, active,
-                                ImagePreview::DeadlineMs, false, &request);
+                                ImagePreview::DeadlineMs, ImagePreview::Mode::Card, &request);
 }
 void PreviewImages::remove(const QString &url) {
     const auto token = url.section('/', -1);

@@ -49,7 +49,7 @@ constexpr qint64 EditableBytes = 16 * 1024 * 1024;
 constexpr qint64 PageBytes = 512 * 1024;
 constexpr int FindQueryLimit = 32767;
 constexpr int FitImageSide = 2048;
-constexpr int ReaderThumbnailSide = 160;
+constexpr int ReaderThumbnailSide = ImagePreview::ViewerThumbnailSide;
 constexpr int ReaderPagePreviewSide = 1280;
 constexpr qint64 ImageCacheBytes = 256 * 1024 * 1024;
 constexpr qint64 FitImageCacheBytes = 32 * 1024 * 1024;
@@ -75,6 +75,12 @@ QImage scalePreview(const QImage &image, int side) {
 }
 
 QThreadPool &entryWorker() {
+    static QThreadPool worker;
+    worker.setMaxThreadCount(1);
+    return worker;
+}
+
+QThreadPool &readerPreviewWorker() {
     static QThreadPool worker;
     worker.setMaxThreadCount(1);
     return worker;
@@ -588,7 +594,9 @@ Loaded loadFile(const QString &path, const EntryViewDocument::Source &source,
             }
             result.image = ImagePreview::render(
                 worker, bytes, result.kind, [&] { return current.load(); },
-                ImagePreview::FullDeadlineMs, true);
+                ImagePreview::FullDeadlineMs,
+                source.previewSide == ReaderThumbnailSide ? ImagePreview::Mode::ViewerThumbnail
+                                                          : ImagePreview::Mode::Full);
         }
         bytes.fill('\0');
         if (result.image.isNull()) {
@@ -811,9 +819,9 @@ void EntryViewDocument::load(int format) {
     ++m_pageRequest;
     if (m_source.smallText)
         xdzip::traceEditorStage(u"decode.queued");
-    entryWorker().start([guard = QPointer(this), source = m_source, path = m_file,
-                         current = m_current, format,
-                         sequencePage = m_auxiliary || imageCount() > 1] {
+    auto &worker = m_source.previewSide ? readerPreviewWorker() : entryWorker();
+    worker.start([guard = QPointer(this), source = m_source, path = m_file, current = m_current,
+                  format, sequencePage = m_auxiliary || imageCount() > 1] {
         if (!current->load())
             return;
         if (source.smallText)
@@ -2545,8 +2553,8 @@ QString EntryViewDocument::pageName(int index) const {
 }
 
 QImage EntryViewDocument::pageImage(int index) const {
-    if (index == m_displayedImage)
-        return m_image;
+    if (index == m_displayedImage && !m_image.isNull())
+        return m_fitImage.isNull() ? m_image : m_fitImage;
     const auto preview = m_previews.value(index);
     return preview.page.isNull() ? preview.thumbnail : preview.page;
 }
@@ -2554,6 +2562,14 @@ QImage EntryViewDocument::pageImage(int index) const {
 QImage EntryViewDocument::thumbnailImage(int index) const {
     const auto thumbnail = m_previews.value(index).thumbnail;
     return thumbnail.isNull() && index == m_displayedImage ? m_thumbnail : thumbnail;
+}
+
+bool EntryViewDocument::thumbnailPending(int index) const {
+    if (!m_thumbnails || index < 0 || index >= imageCount() || !thumbnailImage(index).isNull())
+        return false;
+    if (index == m_imageIndex)
+        return m_imagePending || m_loading;
+    return neighbourPreviewSide(index) > 0 && !m_previews.value(index).attemptedSide;
 }
 
 int EntryViewDocument::neighbourPreviewSide(int index) const {
@@ -2566,10 +2582,25 @@ int EntryViewDocument::neighbourPreviewSide(int index) const {
     return m_thumbnails && qAbs(offset) <= 2 ? ReaderThumbnailSide : 0;
 }
 
+bool EntryViewDocument::keepsReaderPage(int index) const {
+    if (index < 0 || index >= imageCount())
+        return false;
+    const int offset = index - m_imageIndex;
+    return (m_continuous && qAbs(offset) <= 1) || (m_spread && (offset == 0 || offset == 1));
+}
+
+bool EntryViewDocument::keepsPreview(int index) const {
+    return keepsReaderPage(index) ||
+           (m_thumbnails && index >= 0 && index < imageCount() && qAbs(index - m_imageIndex) <= 2);
+}
+
 void EntryViewDocument::trimPreviews() {
     for (auto it = m_previews.begin(); it != m_previews.end();) {
-        if ((!it->page.isNull() || !it->thumbnail.isNull()) &&
-            ((m_thumbnails && it.key() == m_imageIndex) || neighbourPreviewSide(it.key()))) {
+        if (keepsPreview(it.key())) {
+            if (!it->page.isNull() && !keepsReaderPage(it.key())) {
+                takeFitImage(it->page);
+                it->attemptedSide = it->thumbnail.isNull() ? 0 : ReaderThumbnailSide;
+            }
             ++it;
         } else {
             residentFitImages -= it->page.sizeInBytes() + it->thumbnail.sizeInBytes();
@@ -2624,7 +2655,7 @@ void EntryViewDocument::setReadingLayout(bool thumbnails, bool continuous, bool 
     m_thumbnails = thumbnails;
     m_continuous = continuous;
     m_spread = spread;
-    if (!m_imagePending)
+    if (!m_imagePending && m_pendingPage && !neighbourPreviewSide(m_pendingPage->m_imageIndex))
         cancelImage();
     trimPreviews();
     emit sequenceChanged();
@@ -2673,12 +2704,12 @@ void EntryViewDocument::requestImage(int index, int previewSide) {
     auto *page = new EntryViewDocument(m_reader, std::move(source));
     page->setParent(this);
     page->m_auxiliary = true;
+    page->m_imageIndex = index;
     m_pendingPage = page;
     if (m_remote) {
         page->m_remote = m_remote;
         page->m_viewKey = m_viewKey;
         page->m_remotePage = m_remotePage;
-        page->m_imageIndex = index;
         if (!m_reader->submitEntryOpen(m_source.session, entry.entry, {}, {}, {}, page))
             page->failLoading(qtTrId("entryView.readFailed"));
         return;
@@ -2715,10 +2746,15 @@ void EntryViewDocument::completeImage(EntryViewDocument *page, int index) {
                      takeFitImage(page->m_thumbnail));
     } else {
         auto previousThumbnail = takeFitImage(m_thumbnail);
-        if (m_thumbnails && !previousThumbnail.isNull() && neighbourPreviewSide(m_displayedImage))
+        auto previousFit = takeFitImage(m_fitImage);
+        if (keepsPreview(m_displayedImage)) {
             cachePreview(m_displayedImage, ReaderThumbnailSide, std::move(previousThumbnail));
+            auto &previous = m_previews[m_displayedImage];
+            if (keepsReaderPage(m_displayedImage) && previous.page.isNull())
+                cacheFitImage(previous.page,
+                              previousFit.isNull() ? m_image : std::move(previousFit));
+        }
         residentImages -= m_image.sizeInBytes();
-        residentFitImages -= m_fitImage.sizeInBytes();
         m_image = std::exchange(page->m_image, {});
         m_fitImage = std::exchange(page->m_fitImage, {});
         m_thumbnail = std::exchange(page->m_thumbnail, {});
@@ -2885,6 +2921,8 @@ void EntryViewDocument::finalizeClose() {
 }
 
 void EntryImageSurface::setImage(const QImage &image) {
+    if (m_image.cacheKey() == image.cacheKey())
+        return;
     const bool resized = m_image.size() != image.size();
     m_image = image;
     if (resized)
@@ -2893,6 +2931,8 @@ void EntryImageSurface::setImage(const QImage &image) {
     update();
 }
 void EntryImageSurface::setFitImage(const QImage &image) {
+    if (m_fitImage.cacheKey() == image.cacheKey())
+        return;
     m_fitImage = image;
     emit changed();
     update();

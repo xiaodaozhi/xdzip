@@ -15,6 +15,7 @@
 #include <QSvgRenderer>
 #include <QXmlStreamReader>
 #include <QXmlStreamWriter>
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <limits>
@@ -200,7 +201,14 @@ QByteArray svg(const QByteArray &input) {
     }
     return reader.hasError() || !root || depth != 0 || writer.hasError() ? QByteArray{} : output;
 }
-QImage decode(QByteArray &input, int kind, bool full) {
+QImage decode(QByteArray &input, int kind, bool full, bool readerThumbnail) {
+    const int side =
+        readerThumbnail ? ImagePreview::ViewerThumbnailSide : ImagePreview::ThumbnailSide;
+    const auto scaled = [full, readerThumbnail, side](QSize size) {
+        return full || (readerThumbnail && std::max(size.width(), size.height()) <= side)
+                   ? size
+                   : size.scaled(side, side, Qt::KeepAspectRatio);
+    };
     if (kind == 11) {
         auto safe = svg(input);
         if (safe.isEmpty())
@@ -214,9 +222,7 @@ QImage decode(QByteArray &input, int kind, bool full) {
         safe.fill('\0');
         if (!valid || !dimensions(renderer.defaultSize()))
             return {};
-        const auto size = full
-                              ? renderer.defaultSize()
-                              : renderer.defaultSize().scaled(QSize(512, 512), Qt::KeepAspectRatio);
+        const auto size = scaled(renderer.defaultSize());
         QImage image(size, QImage::Format_RGBA8888_Premultiplied);
         if (image.isNull())
             return {};
@@ -288,21 +294,22 @@ QImage decode(QByteArray &input, int kind, bool full) {
     QImageReader reader(&buffer, format);
     reader.setAutoDetectImageFormat(false);
     reader.setDecideFormatFromContent(false);
-    reader.setAutoTransform(!full);
+    const bool viewer = full || readerThumbnail;
+    reader.setAutoTransform(!viewer);
     const auto original = reader.size();
     // The ICNS plugin does not implement Size. Its nested image allocation is
     // bounded by QImageReader and the worker; validate actual pixels after read.
     if (!dimensions(original) && kind != 10)
         return {};
     if (!full && original.isValid())
-        reader.setScaledSize(original.scaled(QSize(512, 512), Qt::KeepAspectRatio));
-    const auto orientation = full ? reader.transformation() : QImageIOHandler::TransformationNone;
+        reader.setScaledSize(scaled(original));
+    const auto orientation = viewer ? reader.transformation() : QImageIOHandler::TransformationNone;
     auto image = reader.read();
     if (image.isNull() || reader.error() != QImageReader::UnknownError || !dimensions(image.size()))
         return {};
     if (kind == 9 && (uchar(input[17]) & 0x0f) == 0)
         image = image.convertToFormat(QImage::Format_RGB32);
-    if (full) {
+    if (viewer) {
         // TIFF can decode to 128-bit pixels. Reduce to the transport format before
         // orientation or profile conversion allocates another full-frame image.
         image = std::move(image).convertToFormat(QImage::Format_RGBA8888);
@@ -317,7 +324,7 @@ QImage decode(QByteArray &input, int kind, bool full) {
                 image = image.transformed(QTransform().rotate(90));
         }
     }
-    const auto thumbnail = image.size().scaled(QSize(512, 512), Qt::KeepAspectRatio);
+    const auto thumbnail = scaled(image.size());
     if (!full && image.size() != thumbnail)
         image = image.scaled(thumbnail, Qt::KeepAspectRatio, Qt::SmoothTransformation);
     const QColorSpace srgb(QColorSpace::SRgb);
@@ -429,9 +436,11 @@ int main(int argc, char **argv) {
 #endif
     QGuiApplication application(argc, argv);
     const bool full = argc == 2 && QByteArray(argv[1]) == "--viewer";
-    if (!limits(full))
+    const bool readerThumbnail = argc == 2 && QByteArray(argv[1]) == "--viewer-thumbnail";
+    const bool viewer = full || readerThumbnail;
+    if (!limits(viewer))
         return 2;
-    QImageReader::setAllocationLimit(full ? 512 : 128);
+    QImageReader::setAllocationLimit(viewer ? 512 : 128);
     if (argc == 2 && QByteArray(argv[1]) == "--formats") {
         const auto supported = QImageReader::supportedImageFormats();
         QJsonArray formats;
@@ -444,14 +453,14 @@ int main(int argc, char **argv) {
         return fwrite(report.data(), 1, size_t(report.size()), stdout) == size_t(report.size()) ? 0
                                                                                                 : 2;
     }
-    if (argc != 1 && !full)
+    if (argc != 1 && !viewer)
         return 2;
     QByteArray header(12, '\0');
     if (fread(header.data(), 1, 12, stdin) != 12)
         return 2;
     const auto kind = ImagePreview::read32(header, 4);
     const auto length = ImagePreview::read32(header, 8);
-    if (!full && header.startsWith("XFP1") && kind == ImagePreview::FontKind && length &&
+    if (!viewer && header.startsWith("XFP1") && kind == ImagePreview::FontKind && length &&
         length <= ImagePreview::EncodedLimit) {
         try {
             return renderFont(length);
@@ -459,7 +468,7 @@ int main(int argc, char **argv) {
             return 2;
         }
     }
-    if (header.first(4) != (full ? "XIP2" : "XIP1"))
+    if (header.first(4) != (full ? "XIP2" : readerThumbnail ? "XIP3" : "XIP1"))
         return 2;
     if (kind > 12 || ImagePreview::format(int(kind)).isEmpty() || length == 0 ||
         length > ImagePreview::EncodedLimit)
@@ -469,18 +478,21 @@ int main(int argc, char **argv) {
         return 2;
     QImage image;
     try {
-        image = decode(input, int(kind), full).convertToFormat(QImage::Format_RGBA8888);
+        image = decode(input, int(kind), full, readerThumbnail)
+                    .convertToFormat(QImage::Format_RGBA8888);
     } catch (...) {
         input.fill('\0');
         return 2;
     }
     input.fill('\0');
-    const int side = full ? ImagePreview::SourceDimension : ImagePreview::ThumbnailSide;
+    const int side = full              ? ImagePreview::SourceDimension
+                     : readerThumbnail ? ImagePreview::ViewerThumbnailSide
+                                       : ImagePreview::ThumbnailSide;
     if (image.isNull() || image.width() > side || image.height() > side ||
-        image.sizeInBytes() > (full ? ImagePreview::FullOutputLimit : ImagePreview::OutputLimit) ||
+        image.sizeInBytes() > (full ? ImagePreview::FullOutputLimit : side * side * 4) ||
         image.bytesPerLine() != image.width() * 4)
         return 2;
-    QByteArray output(full ? "XIR2" : "XIR1", 4);
+    QByteArray output(full ? "XIR2" : readerThumbnail ? "XIR3" : "XIR1", 4);
     ImagePreview::append32(output, quint32(image.width()));
     ImagePreview::append32(output, quint32(image.height()));
     ImagePreview::append32(output, quint32(image.sizeInBytes()));

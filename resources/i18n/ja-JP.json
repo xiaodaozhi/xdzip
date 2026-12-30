@@ -168,6 +168,7 @@
     "reader.browseHere": "このウィンドウで閲覧",
     "reader.openApp": "xdzip で開く",
     "reader.fullScreen": "全画面",
+    "reader.exitFullScreen": "全画面表示を終了",
     "reader.slideshow": "スライドショー",
     "reader.layout": "表示モード",
     "reader.single": "単一ページ",

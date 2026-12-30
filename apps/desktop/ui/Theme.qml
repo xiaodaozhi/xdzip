@@ -295,6 +295,7 @@ QtObject {
     readonly property int entryViewerLineBarWidth: 248
     readonly property int entryViewerImageWidth: 864
     readonly property int entryViewerImageHeight: 560
+    readonly property int entryViewerFullscreenActionInset: 12
     readonly property int entryViewerMinimumWidth: 420
     readonly property int entryViewerMinimumHeight: 360
     readonly property int entryViewerNarrowWidth: 560

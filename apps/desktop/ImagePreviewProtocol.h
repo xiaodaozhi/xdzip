@@ -8,6 +8,7 @@ constexpr qsizetype PendingLimit = 32 * 1024 * 1024;
 constexpr qint64 SourcePixels = 32 * 1024 * 1024;
 constexpr int SourceDimension = 16384;
 constexpr int ThumbnailSide = 512;
+constexpr int ViewerThumbnailSide = 160;
 constexpr qsizetype OutputLimit = ThumbnailSide * ThumbnailSide * 4;
 constexpr int FontKind = 13;
 constexpr int MediaKind = 14;

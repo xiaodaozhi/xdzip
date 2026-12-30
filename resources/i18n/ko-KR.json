@@ -168,6 +168,7 @@
     "reader.browseHere": "현재 창에서 탐색",
     "reader.openApp": "xdzip으로 열기",
     "reader.fullScreen": "전체 화면",
+    "reader.exitFullScreen": "전체 화면 종료",
     "reader.slideshow": "슬라이드 쇼",
     "reader.layout": "읽기 모드",
     "reader.single": "한 페이지",

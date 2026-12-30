@@ -230,6 +230,10 @@
     <file alias="assets/dark/app-mark.png">../../design/assets/png/dark/app-mark@3x.png</file>
     <file alias="assets/brand-wordmark-light.svg">../../design/assets/brand/wordmark-light.svg</file>
     <file alias="assets/brand-wordmark-dark.svg">../../design/assets/brand/wordmark-dark.svg</file>
+    <file alias="assets/light/fullscreen.svg">../../design/assets/reader/fullscreen-light.svg</file>
+    <file alias="assets/dark/fullscreen.svg">../../design/assets/reader/fullscreen-dark.svg</file>
+    <file alias="assets/light/exit-fullscreen.svg">../../design/assets/reader/exit-fullscreen-light.svg</file>
+    <file alias="assets/dark/exit-fullscreen.svg">../../design/assets/reader/exit-fullscreen-dark.svg</file>
     <file alias="assets/archive.png">../../design/assets/png/light/archive@3x.png</file>
     <file alias="assets/light/archive.png">../../design/assets/png/light/archive@3x.png</file>
     <file alias="assets/dark/archive.png">../../design/assets/png/dark/archive@3x.png</file>
