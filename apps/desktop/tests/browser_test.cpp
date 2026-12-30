@@ -11045,7 +11045,8 @@ QtObject {
         const auto selectedTabs = window->property("sessionTabs").toList();
         QString selectedId;
         for (const auto &tab : selectedTabs)
-            if (tab.toMap().value("selected").toBool()) selectedId = tab.toMap().value("id").toString();
+            if (tab.toMap().value("selected").toBool())
+                selectedId = tab.toMap().value("id").toString();
         QVERIFY(!selectedId.isEmpty());
         visibleAccessible->actionInterface()->doAction(QAccessibleActionInterface::pressAction());
         QTRY_COMPARE(forwarded.count(), 1);
@@ -20592,7 +20593,8 @@ QtObject {
             encoding = window->findChild<QObject *>("toolbarFilenameEncodingMenu");
             QVERIFY(encoding);
             cp437 = nullptr;
-            QVERIFY(QMetaObject::invokeMethod(encoding, "itemAt", Q_RETURN_ARG(QQuickItem *, cp437), Q_ARG(int, 8)));
+            QVERIFY(QMetaObject::invokeMethod(encoding, "itemAt", Q_RETURN_ARG(QQuickItem *, cp437),
+                                              Q_ARG(int, 8)));
             QVERIFY(cp437 && cp437->property("checked").toBool());
             QQuickItem *automatic = nullptr;
             QVERIFY(QMetaObject::invokeMethod(
@@ -20605,7 +20607,8 @@ QtObject {
             encoding = window->findChild<QObject *>("toolbarFilenameEncodingMenu");
             QVERIFY(encoding);
             automatic = nullptr;
-            QVERIFY(QMetaObject::invokeMethod(encoding, "itemAt", Q_RETURN_ARG(QQuickItem *, automatic), Q_ARG(int, 0)));
+            QVERIFY(QMetaObject::invokeMethod(
+                encoding, "itemAt", Q_RETURN_ARG(QQuickItem *, automatic), Q_ARG(int, 0)));
             QVERIFY(automatic && automatic->property("checked").toBool());
         }
         QTRY_VERIFY(controller->requestClose());
@@ -22975,7 +22978,8 @@ QtObject {
         controller->openPath(QStringLiteral(XDZIP_FIXTURES "/empty.zip"));
         QTRY_VERIFY_WITH_TIMEOUT(controller->ready() && !controller->busy(), 5000);
         QCOMPARE(controller->archiveTotal(), 0);
-        QTRY_VERIFY((state = findVisual(window->contentItem(), "archiveEmptyState")) && state->isVisible());
+        QTRY_VERIFY((state = findVisual(window->contentItem(), "archiveEmptyState")) &&
+                    state->isVisible());
         overlay = findVisual(window->contentItem(), "archiveLoadingOverlay");
         title = findVisual(window->contentItem(), "archiveEmptyTitle");
         detail = findVisual(window->contentItem(), "archiveEmptyDetail");
