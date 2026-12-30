@@ -17,6 +17,14 @@ MODULES = ('qtbase', 'qtshadertools', 'qtdeclarative', 'qtsvg', 'qtimageformats'
            'qttools', 'qttranslations')
 
 
+def source_inputs():
+    pins = json.loads((ROOT/'scripts/corresponding-sources.json').read_bytes())
+    items = {item['module']: item for item in (*pins['archives'], *pins['build_tools'])}
+    if pins['qt_version'] != QT_VERSION or set(MODULES) != items.keys():
+        raise ValueError('Windows x86 Qt source pins differ from the required module inventory')
+    return items
+
+
 def build(prefix, work, parallel):
     if os.name != 'nt' or os.environ.get('VSCMD_ARG_TGT_ARCH') != 'x86':
         raise ValueError('Use the MSVC x86 developer environment')
@@ -28,8 +36,7 @@ def build(prefix, work, parallel):
         return
     cache = ROOT/'build/source-cache'
     cache.mkdir(parents=True, exist_ok=True)
-    items = {item['module']: item for item in
-             json.loads((ROOT/'scripts/corresponding-sources.json').read_bytes())['archives']}
+    items = source_inputs()
     work.mkdir(parents=True, exist_ok=True)
     # The Qt tarballs are independent repositories. Avoid using XDZip's Git
     # revision in their SPDX package identity when extracted inside build/.
