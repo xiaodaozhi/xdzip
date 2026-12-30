@@ -46,6 +46,7 @@ void integrateMacTitlebar(QQuickWindow *window);
 
 namespace {
 constexpr qint64 EditableBytes = 16 * 1024 * 1024;
+constexpr qint64 EncodingProbeBytes = 256 * 1024;
 constexpr qint64 PageBytes = 512 * 1024;
 constexpr int FindQueryLimit = 32767;
 constexpr int FitImageSide = 2048;
@@ -617,6 +618,18 @@ Loaded loadFile(const QString &path, const EntryViewDocument::Source &source,
         return result;
     }
     result.format = requested < 0 ? detectFormat(header) : requested;
+    if (requested < 0 && result.format == Utf8) {
+        const auto probe = result.size <= header.size() ? header : file.peek(EncodingProbeBytes);
+        const auto encoding = xdzip::reader::editor_detect_text_encoding(
+            filename,
+            rust::Slice<const std::uint8_t>(
+                reinterpret_cast<const std::uint8_t *>(probe.constData()), size_t(probe.size())),
+            result.size == probe.size());
+        const auto detected =
+            formats().indexOf(QString::fromUtf8(encoding.data(), qsizetype(encoding.size())));
+        if (detected >= 0)
+            result.format = detected;
+    }
     if ((bomBytes(result.format) && detectFormat(header) != result.format) ||
         !file.seek(bomBytes(result.format))) {
         result.error = qtTrId("preview.encoding");

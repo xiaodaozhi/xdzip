@@ -200,10 +200,11 @@ impl ReadSource for Source<'_> {
 mod media;
 
 fn profile(name: &str) -> Option<(u8, usize)> {
+    if crate::editor::is_text_name(name) {
+        return Some((1, TEXT_BYTES));
+    }
     let extension = name.rsplit('.').next()?.to_ascii_lowercase();
     match extension.as_str() {
-        "txt" | "md" | "log" | "json" | "csv" | "tsv" | "toml" | "yaml" | "yml" | "ini" | "xml"
-        | "rs" | "c" | "cpp" | "h" | "py" => Some((1, TEXT_BYTES)),
         "ttf" | "otf" => Some((13, IMAGE_BYTES)),
         "wav" | "flac" | "mp3" | "mp4" | "m4v" | "m4a" | "mov" => Some((14, 64 << 20)),
         "png" => Some((2, IMAGE_BYTES)),
@@ -248,11 +249,15 @@ pub fn valid_viewer_image(kind: u8, bytes: &[u8]) -> bool {
         && bytes.len() <= IMAGE_BYTES
         && image_dimensions(kind, bytes).is_ok()
 }
-fn text(bytes: &[u8]) -> Result<Vec<u8>, &'static str> {
+fn text(name: &str, bytes: &[u8]) -> Result<Vec<u8>, &'static str> {
     if crate::editor::has_binary_header(bytes) {
         return Err("preview_unsupported");
     }
-    text_with_limit(bytes, TEXT_BYTES)
+    let text = crate::editor::decode_text(name, bytes).ok_or("preview_encoding")?;
+    if text.len() > TEXT_BYTES {
+        return Err("preview_limit");
+    }
+    Ok(text.into_owned().into_bytes())
 }
 
 pub(crate) fn text_with_limit(bytes: &[u8], limit: usize) -> Result<Vec<u8>, &'static str> {
@@ -446,7 +451,7 @@ impl Archive {
             }
             raw.to_vec()
         } else if kind == 1 {
-            text(&raw)?
+            text(&entry.display_name, &raw)?
         } else {
             image_dimensions(kind, &raw)?;
             raw.to_vec()
@@ -673,13 +678,19 @@ mod tests {
     #[test]
     fn text_is_strict_plain_data_and_limits_include_skipped_work() {
         assert_eq!(
-            text(b"<script>example</script>").unwrap(),
+            text("sample.txt", b"<script>example</script>").unwrap(),
             b"<script>example</script>"
         );
-        assert_eq!(text(&[0xff, 0xfe, 0x2d, 0x4e]).unwrap(), "中".as_bytes());
-        assert!(text(&[0xff]).is_err());
-        assert!(text(b"binary\0").is_err());
-        assert_eq!(text(b"%PDF-1.7\n"), Err("preview_unsupported"));
+        assert_eq!(
+            text("sample.txt", &[0xff, 0xfe, 0x2d, 0x4e]).unwrap(),
+            "中".as_bytes()
+        );
+        assert!(text("sample.txt", &[0xff]).is_err());
+        assert!(text("sample.txt", b"binary\0").is_err());
+        assert_eq!(
+            text("sample.txt", b"%PDF-1.7\n"),
+            Err("preview_unsupported")
+        );
         assert!(profile("archive.html").is_none());
         assert_eq!(profile("image.svg"), Some((11, IMAGE_BYTES)));
         let mut sink = Sink {
@@ -840,11 +851,21 @@ mod tests {
         ));
         std::fs::create_dir(&root).unwrap();
         let path = root.join("owned.zip");
+        let script = "# 更新状态\r\nWrite-Output '执行完成'\r\n";
+        let encoded_script = script
+            .encode_utf16()
+            .flat_map(u16::to_le_bytes)
+            .collect::<Vec<_>>();
+        let xml = "<?xml version='1.0' encoding='GB2312'?><update>更新完成</update>";
+        let (encoded_xml, _, failed) = encoding_rs::GB18030.encode(xml);
+        assert!(!failed);
         let mut bytes = crate::extraction::password_tests::archive_bytes(
             &[
                 ("README", b"Plain text", None, false),
                 ("notes.custom", b"Plain text", None, false),
                 ("invalid.custom", b"binary\0", None, false),
+                ("updated.ps1", &encoded_script, None, false),
+                ("PolicyManagement.xml", &encoded_xml, None, false),
                 (
                     "route.gpx",
                     b"<?xml version=\"1.0\"?><gpx/>",
@@ -858,8 +879,15 @@ mod tests {
         let control = Cancellation::default();
         let archive = Archive::open(&path, &control).unwrap();
         assert_eq!(
-            archive.preview(4, None, &control).unwrap_err(),
+            archive.preview(6, None, &control).unwrap_err(),
             "preview_unsupported"
+        );
+        let powershell = archive.preview(4, None, &control).unwrap();
+        assert_eq!(powershell.kind, 1);
+        assert_eq!(powershell.bytes, script.as_bytes());
+        assert_eq!(
+            archive.preview(5, None, &control).unwrap().bytes,
+            xml.as_bytes()
         );
         for id in [1, 2] {
             let content = archive
@@ -875,7 +903,7 @@ mod tests {
             "preview_encoding"
         );
         let preview = |archive: &Archive, password| {
-            archive.preview_with_text_fallback(4, password, &control, Mode::Automatic, true)
+            archive.preview_with_text_fallback(6, password, &control, Mode::Automatic, true)
         };
         assert_eq!(preview(&archive, None).unwrap_err(), "password_required");
         let wrong = Password::new("different".into()).unwrap();

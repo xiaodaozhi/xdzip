@@ -327,6 +327,7 @@ mod ffi {
         fn mailbox_byte_limit() -> usize;
         fn event_mailbox_bytes(event: &Event) -> usize;
         fn editor_decode(bytes: &[u8], label: &str) -> String;
+        fn editor_detect_text_encoding(name: &str, bytes: &[u8], complete: bool) -> String;
         fn editor_encode(text: &str, label: &str) -> Vec<u8>;
         fn document_preview(bytes: &[u8], kind: &str, option: i32) -> Vec<u8>;
         fn editor_json(text: &str) -> String;
@@ -461,6 +462,12 @@ fn event_mailbox_bytes(event: &ffi::Event) -> usize {
 /// converts to an empty string or buffer, so empty signals rejection.
 pub fn editor_decode(bytes: &[u8], label: &str) -> String {
     xdzip_runtime::editor::decode(bytes, label).unwrap_or_default()
+}
+/// Borrow a verified text sample. Empty means that no supported encoding was detected.
+pub fn editor_detect_text_encoding(name: &str, bytes: &[u8], complete: bool) -> String {
+    xdzip_runtime::editor::detect_text_encoding(name, bytes, complete)
+        .unwrap_or_default()
+        .into()
 }
 /// No lossy substitution or filesystem side effects on rejection.
 pub fn editor_encode(text: &str, label: &str) -> Vec<u8> {

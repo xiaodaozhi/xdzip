@@ -1465,7 +1465,7 @@
     "preview.failed": "No se ha podido cargar la vista previa. Inténtalo de nuevo.",
     "preview.loading": "Leyendo y verificando…",
     "preview.unsupported": "La vista previa integrada no está disponible para este archivo.",
-    "preview.encoding": "El texto no es UTF-8 válido ni UTF-16 con BOM.",
+    "preview.encoding": "No se pudo mostrar este texto con una codificación compatible.",
     "preview.entryLimit": "Este archivo supera el tamaño máximo para la vista previa.",
     "preview.imageLimit": "Las dimensiones de la imagen superan el límite de la vista previa.",
     "preview.sequential": "Para previsualizar este archivo hay que descodificar más datos del archivo comprimido.",

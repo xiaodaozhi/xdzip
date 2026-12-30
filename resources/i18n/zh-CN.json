@@ -1453,7 +1453,7 @@
     "preview.failed": "无法加载预览，请重试。",
     "preview.loading": "正在读取并校验…",
     "preview.unsupported": "此文件不支持内嵌预览。",
-    "preview.encoding": "无法以 UTF-8 或带标记的 UTF-16 显示此文本。",
+    "preview.encoding": "无法以支持的编码显示此文本。",
     "preview.entryLimit": "文件超过预览大小限制。",
     "preview.imageLimit": "图片尺寸超过预览限制。",
     "preview.sequential": "预览此文件需要解码更多压缩包数据。",

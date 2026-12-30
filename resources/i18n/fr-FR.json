@@ -1465,7 +1465,7 @@
     "preview.failed": "Impossible de charger l’aperçu. Réessayez.",
     "preview.loading": "Lecture et vérification…",
     "preview.unsupported": "L’aperçu intégré est indisponible pour ce fichier.",
-    "preview.encoding": "Le texte n’est ni en UTF-8 valide ni en UTF-16 marqué par un BOM.",
+    "preview.encoding": "Impossible d’afficher ce texte avec un encodage pris en charge.",
     "preview.entryLimit": "Ce fichier dépasse la taille maximale de l’aperçu.",
     "preview.imageLimit": "Les dimensions de l’image dépassent la limite de l’aperçu.",
     "preview.sequential": "L’aperçu de ce fichier nécessite de décoder davantage de données de l’archive.",

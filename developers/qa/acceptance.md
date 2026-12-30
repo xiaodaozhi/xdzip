@@ -612,7 +612,7 @@ Run `scripts/sdk-trial.py test` under the [SDK trial contract](../../docs/engine
 | SDK-PACKAGE | Reject unknown permissions, path escapes and digest mismatches. Verify and privately retain the actual executed copy, constrain environment/inherited handles and disallow sandbox bypass or shell substitution. |
 | SDK-KERNEL | First positively control owned read/write files, loopback listener and self-exec, then verify real kernel denial. Bind actual platform, policy and binary identity and enforce resource/response supervision. Unimplemented platforms refuse execution; product third-party extensions remain disabled. |
 
-Verify that the preview and built-in editor both accept a GPX file, an extensionless file and a file with an unrecognized suffix as text candidates. Check actual plain-text preview, reject a binary payload under an unrecognized suffix, and keep the existing preview limits and password checks.
+Verify that the preview and built-in editor both accept GPX files, PowerShell scripts, files without extensions and files with unrecognized suffixes as text candidates. Compare unmarked UTF-16 PowerShell scripts and XML with a declared legacy encoding in the preview and editor. Check actual plain-text preview, reject a binary payload under an unrecognized suffix, and keep the existing preview limits and password checks.
 
 ### Image preview extension
 

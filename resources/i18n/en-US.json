@@ -1453,7 +1453,7 @@
     "preview.failed": "The preview could not be loaded. Try again.",
     "preview.loading": "Reading and verifying…",
     "preview.unsupported": "Inline preview is unavailable for this file.",
-    "preview.encoding": "This text is not valid UTF-8 or BOM-marked UTF-16.",
+    "preview.encoding": "This text could not be displayed using a supported encoding.",
     "preview.entryLimit": "This file exceeds the preview size limit.",
     "preview.imageLimit": "The image dimensions exceed the preview limit.",
     "preview.sequential": "Previewing this file requires decoding more archive data.",

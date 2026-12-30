@@ -1441,7 +1441,7 @@
     "preview.failed": "プレビューを読み込めませんでした。もう一度お試しください。",
     "preview.loading": "読み取りと検証中…",
     "preview.unsupported": "このファイルはアプリ内でプレビューできません。",
-    "preview.encoding": "このテキストは有効な UTF-8 または BOM 付き UTF-16 ではありません。",
+    "preview.encoding": "このテキストは対応する文字コードで表示できません。",
     "preview.entryLimit": "ファイルがプレビューのサイズ上限を超えています。",
     "preview.imageLimit": "画像の寸法がプレビューの上限を超えています。",
     "preview.sequential": "このファイルのプレビューには、アーカイブの追加データのデコードが必要です。",

@@ -1453,7 +1453,7 @@
     "preview.failed": "Die Vorschau konnte nicht geladen werden. Versuchen Sie es erneut.",
     "preview.loading": "Lesen und prüfen…",
     "preview.unsupported": "Für diese Datei ist keine integrierte Vorschau verfügbar.",
-    "preview.encoding": "Dieser Text ist weder gültiges UTF-8 noch UTF-16 mit BOM.",
+    "preview.encoding": "Dieser Text kann mit keiner unterstützten Kodierung angezeigt werden.",
     "preview.entryLimit": "Die Datei überschreitet die Größenbeschränkung der Vorschau.",
     "preview.imageLimit": "Die Bildabmessungen überschreiten die Grenze für die Vorschau.",
     "preview.sequential": "Für die Vorschau dieser Datei müssen weitere Archivdaten dekodiert werden.",

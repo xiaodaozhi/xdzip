@@ -1381,7 +1381,9 @@ class BrowserTest : public BrowserRequestTests {
         QTRY_VERIFY(!reader->entryDocuments().isEmpty());
         auto *doc = reader->entryDocuments().first();
         QTRY_VERIFY(!doc->loading());
-        QVERIFY(!doc->writable() && doc->fileAvailable());
+        QVERIFY(doc->writable() && doc->fileAvailable());
+        QCOMPARE(doc->text(), original);
+        QCOMPARE(doc->encoding(), QStringLiteral("GB18030"));
         QVERIFY(doc->hexPage(0).contains("D6 D0 CE C4"));
         auto *viewer = window->findChild<QQuickWindow *>("entryViewerWindow");
         QVERIFY(viewer && QTest::qWaitForWindowExposed(viewer));
