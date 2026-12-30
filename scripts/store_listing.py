@@ -303,10 +303,13 @@ def update_payload(draft, baseline, expected):
                         target[key] = value
                 require(current['listings'][locale] == desired, 'Plan alters unsupported listing properties')
     body = {key: current[key] for key in UPDATE_FIELDS if key in current}
-    body['applicationPackages'] = [
-        {key: row[key] for key in PACKAGE_UPDATE_FIELDS if key in row}
-        for row in current['applicationPackages']
-    ]
+    packages = []
+    for row in current['applicationPackages']:
+        require(row.get('fileName') and row.get('fileStatus'), 'Package PUT requires a file name and state')
+        packages.append(dict(fileName=row['fileName'], fileStatus=row['fileStatus'],
+                             minimumDirectXVersion=row.get('minimumDirectXVersion') or 'None',
+                             minimumSystemRam=row.get('minimumSystemRam') or 'None'))
+    body['applicationPackages'] = packages
     return body
 
 

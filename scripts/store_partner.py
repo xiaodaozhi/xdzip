@@ -11,7 +11,7 @@ from urllib.parse import urlencode, urlsplit
 from urllib.request import Request, build_opener
 
 from store_assets import digest, encode, require
-from store_listing import SOURCES, catalog_images, listing
+from store_listing import SOURCES, UPDATE_FIELDS, PACKAGE_UPDATE_FIELDS, catalog_images, listing
 
 HOST = 'https://manage.devcenter.microsoft.com'
 
@@ -22,24 +22,38 @@ class RequestFailed(RuntimeError):
         self.http_status = http_status
 
 
-def error_codes(response):
-    """Keep machine-readable service codes and discard messages and identifiers."""
+def error_details(response):
+    """Return fixed diagnostic terms only. Never print the provider's message."""
     try:
         data = json.loads(response.read(65536))
     except (OSError, ValueError, HTTPException):
-        return []
+        return [], [], []
     if not isinstance(data, dict):
-        return []
+        return [], [], []
     error = data.get('error')
     headers = [data, error] if isinstance(error, dict) else [data]
-    codes = set()
+    codes, fields, reasons = set(), set(), set()
+    field_names = (*UPDATE_FIELDS, *PACKAGE_UPDATE_FIELDS, 'baseListing', 'releaseNotes', 'images',
+                   'priceId', 'languages', 'targetPlatform', 'fileUploadUrl', 'packageUploadUrl')
+    categories = {
+        'missing-or-required': r'required|missing|must be provided',
+        'length-limit': r'too long|maximum.{0,20}length|character limit',
+        'not-supported': r'not supported|unsupported',
+        'duplicate': r'duplicate|already exists',
+        'conflicting-state': r'locked|not editable|current state|in progress',
+    }
     for item in headers:
         details = item.get('details')
-        entries = [item, *details] if isinstance(details, list) else [item]
-        for entry in entries:
-            if isinstance(entry, dict) and re.fullmatch(r'[A-Za-z][A-Za-z0-9_.-]{0,89}', str(entry.get('code', ''))):
-                codes.add(entry['code'])
-    return sorted(codes)
+        for entry in [item, *details] if isinstance(details, list) else [item]:
+            if not isinstance(entry, dict):
+                continue
+            code = entry.get('code', '')
+            if isinstance(code, str) and re.fullmatch(r'[A-Za-z][A-Za-z0-9_.-]{0,89}', code):
+                codes.add(code)
+            message = ' '.join(str(entry.get(key, '')) for key in ('message', 'target', 'parameterName'))
+            fields.update(name for name in field_names if re.search(r'\b' + name + r'\b', message, re.I))
+            reasons.update(name for name, pattern in categories.items() if re.search(pattern, message, re.I))
+    return sorted(codes), sorted(fields), sorted(reasons)
 
 
 def request(url, method='GET', headers=None, body=None, blob=False):
@@ -54,8 +68,12 @@ def request(url, method='GET', headers=None, body=None, blob=False):
         except (OSError, ValueError, HTTPException) as exc:
             code = exc.code if isinstance(exc, HTTPError) else 0
             if method != 'GET' or attempt == 2 or (code and code != 429 and code < 500):
-                codes = error_codes(exc) if isinstance(exc, HTTPError) else []
+                codes, fields, reasons = error_details(exc) if isinstance(exc, HTTPError) else ([], [], [])
                 suffix = ' (' + ', '.join(codes) + ')' if codes else ''
+                if fields:
+                    suffix += ' fields=' + ','.join(fields)
+                if reasons:
+                    suffix += ' reasons=' + ','.join(reasons)
                 raise RequestFailed(f'{method} failed, HTTP {code or "response unavailable"}{suffix}',
                                     http_status=code) from None
             delay = getattr(exc, 'headers', {}).get('Retry-After', '')
@@ -131,7 +149,7 @@ class Partner:
         try:
             request(self.submission(sid), 'PUT', self.auth, encode(body))
         except RequestFailed as error:
-            if error.http_status == 409:
+            if error.http_status in (400, 409):
                 raise
             # The caller validates the readback before uploading or committing.
             print(f'Partner Center draft update response: {error}', flush=True)

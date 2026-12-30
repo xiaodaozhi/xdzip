@@ -94,7 +94,7 @@ def fixture():
                                               releaseNotes='old', shortTitle='xdzip')}
     before = dict(id='11', status='Published', listings=listings, notesForCertification='Review 1.0.44.0',
                   targetPublishMode='Immediate', pricing={'priceId': 'Free'}, statusDetails={'errors': []},
-                  applicationPackages=[dict(fileStatus='Uploaded', version='1.0.44.0', id='4',
+                  applicationPackages=[dict(fileName='old.msix', fileStatus='Uploaded', version='1.0.44.0', id='4',
                                             architecture='x64', capabilities=['runFullTrust'],
                                             languages=sorted(store.LANGUAGES))])
     return data, live, before
@@ -618,7 +618,7 @@ class Store(unittest.TestCase):
         self.assertEqual(body['listings'], expected['listings'])
         self.assertEqual(body['pricing'], store.payload(draft)['pricing'])
         self.assertEqual([p['fileStatus'] for p in body['applicationPackages']], ['PendingDelete', 'PendingUpload'])
-        self.assertTrue(all(set(p) <= set(store.PACKAGE_UPDATE_FIELDS) for p in body['applicationPackages']))
+        self.assertTrue(all(set(p) == set(store.PACKAGE_UPDATE_FIELDS) for p in body['applicationPackages']))
         draft['listings']['en-us']['baseListing']['description'] = 'Concurrent edit'
         with self.assertRaisesRegex(ValueError, 'Draft changed before staging'):
             store.update_payload(draft, self.before, expected)
@@ -731,7 +731,9 @@ class Store(unittest.TestCase):
     def test_store_error_reports_codes_without_messages_or_identifiers(self):
         payload = {'error': {'code': 'InvalidState', 'message': 'private@example.invalid',
                              'details': [{'code': 'SubmissionLocked'}, {'code': 'private@example.invalid'}]}}
-        self.assertEqual(partner.error_codes(BytesIO(encode(payload))), ['InvalidState', 'SubmissionLocked'])
+        payload['error']['details'][0]['message'] = 'minimumSystemRam is required; private@example.invalid'
+        self.assertEqual(partner.error_details(BytesIO(encode(payload))),
+                         (['InvalidState', 'SubmissionLocked'], ['minimumSystemRam'], ['missing-or-required']))
 
     @patch.dict(os.environ, XDZIP_STORE_PRODUCT_ID='A' * 12)
     def test_inspect_store_draft_uses_reads_only(self):
