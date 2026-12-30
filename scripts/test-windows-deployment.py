@@ -3,6 +3,7 @@
 import json
 import os
 from pathlib import Path
+import struct
 import sys
 import tempfile
 import unittest
@@ -78,7 +79,15 @@ class WindowsDeploymentTests(unittest.TestCase):
             base = Path(temp); root = base/'build/runtime'; root.mkdir(parents=True)
             (base/'scripts').mkdir()
             (base/'scripts/windows-runtime.json').write_text('{}')
-            (root/'xdzip.exe').write_bytes(b'owned')
+            pe = bytearray(70)
+            pe[:2] = b'MZ'
+            struct.pack_into('<I', pe, 60, 64)
+            pe[64:68] = b'PE\0\0'
+            struct.pack_into('<H', pe, 68, 0x8664)
+            (root/'xdzip.exe').write_bytes(pe)
+            sdk_bin = base/'qt/bin'
+            sdk_bin.mkdir(parents=True)
+            (sdk_bin/'Qt6Core.dll').write_bytes(pe)
             (root/'xdzip-image-preview.exe').write_bytes(b'owned preview worker')
             shell_bytes = b'owned shell extension'
             (root/'xdzip-shell.dll').write_bytes(shell_bytes)
