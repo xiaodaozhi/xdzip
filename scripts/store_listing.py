@@ -271,6 +271,45 @@ def payload(submission):
     return result
 
 
+# App submission PUT fields documented by the Microsoft Store submission API.
+# Keep response-only fields in the evidence model, not the request.
+UPDATE_FIELDS = (
+    'applicationCategory', 'pricing', 'visibility', 'targetPublishMode', 'targetPublishDate',
+    'listings', 'hardwarePreferences', 'automaticBackupEnabled', 'canInstallOnRemovableMedia',
+    'isGameDvrEnabled', 'gamingOptions', 'hasExternalInAppProducts', 'meetAccessibilityGuidelines',
+    'notesForCertification', 'applicationPackages', 'packageDeliveryOptions', 'enterpriseLicensing',
+    'allowMicrosoftDecideAppAvailabilityToFutureDeviceFamilies', 'allowTargetFutureDeviceFamilies', 'trailers',
+)
+PACKAGE_UPDATE_FIELDS = ('fileName', 'fileStatus', 'minimumDirectXVersion', 'minimumSystemRam')
+
+
+def update_payload(draft, baseline, expected):
+    """Apply the pinned plan to the latest verified clone and serialize a PUT."""
+    require(clone_matches(draft, baseline), 'Draft changed before staging')
+    current = payload(draft)
+    old, new = payload(baseline), payload(expected)
+    changed = {key for key in old.keys() | new.keys() if old.get(key) != new.get(key)}
+    require(changed <= set(UPDATE_FIELDS) and changed <= new.keys(), 'Plan includes unsupported PUT fields')
+    for key in changed - {'listings'}:
+        current[key] = new[key]
+    if 'listings' in changed:
+        for locale, desired in new['listings'].items():
+            original = old['listings'][locale]
+            if desired != original:
+                # Preserve the live locale record, including its screenshot IDs.
+                target = current['listings'][locale]['baseListing']
+                for key, value in desired['baseListing'].items():
+                    if value != original['baseListing'].get(key):
+                        target[key] = value
+                require(current['listings'][locale] == desired, 'Plan alters unsupported listing properties')
+    body = {key: current[key] for key in UPDATE_FIELDS if key in current}
+    body['applicationPackages'] = [
+        {key: row[key] for key in PACKAGE_UPDATE_FIELDS if key in row}
+        for row in current['applicationPackages']
+    ]
+    return body
+
+
 def clone_matches(draft, before):
     actual, expected = payload(draft), payload(before)
     if len(actual['applicationPackages']) == 1 and 'targetPlatform' not in actual['applicationPackages'][0]:

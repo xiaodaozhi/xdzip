@@ -609,6 +609,30 @@ class Store(unittest.TestCase):
         with self.assertRaises(ValueError):
             store.captions({**self.data, **data}, 'en-US')
 
+    def test_store_put_applies_plan_to_fresh_draft_without_response_fields(self):
+        expected, _, _, _ = self.plan()
+        draft = dict(copy.deepcopy(self.before), id='12', status='PendingCommit', fileUploadUrl='secret')
+        draft['applicationPackages'][0].pop('targetPlatform', None)
+        body = store.update_payload(draft, self.before, expected)
+        self.assertTrue({'id', 'status', 'statusDetails', 'fileUploadUrl'}.isdisjoint(body))
+        self.assertEqual(body['listings'], expected['listings'])
+        self.assertEqual(body['pricing'], store.payload(draft)['pricing'])
+        self.assertEqual([p['fileStatus'] for p in body['applicationPackages']], ['PendingDelete', 'PendingUpload'])
+        self.assertTrue(all(set(p) <= set(store.PACKAGE_UPDATE_FIELDS) for p in body['applicationPackages']))
+        draft['listings']['en-us']['baseListing']['description'] = 'Concurrent edit'
+        with self.assertRaisesRegex(ValueError, 'Draft changed before staging'):
+            store.update_payload(draft, self.before, expected)
+
+    def test_store_conflict_stops_without_retry_or_upload(self):
+        client = object.__new__(partner.Partner)
+        client.app_url = 'https://manage.devcenter.microsoft.com/v1.0/my/applications/TEST'
+        client.auth = {}
+        conflict = partner.RequestFailed('PUT failed, HTTP 409 (InvalidState)', http_status=409)
+        with patch.object(partner, 'request', side_effect=conflict) as request:
+            with self.assertRaisesRegex(partner.RequestFailed, 'InvalidState'):
+                client.update('12', {})
+        request.assert_called_once()
+
     @patch('store_publish.save')
     @patch('store_partner.upload', side_effect=lambda url, content: digest(content))
     def test_draft_resume_and_no_wait(self, upload, save):
@@ -618,7 +642,7 @@ class Store(unittest.TestCase):
         client = Mock()
         client.app.side_effect = [('11', '')] + [('11', '12')] * 10
         client.create.return_value = '12'
-        client.get.side_effect = [draft, staged, staged, staged]
+        client.get.side_effect = [draft, draft, staged, staged, staged]
         client.update.return_value = staged
         client.commit.return_value = {'status': 'CommitStarted', 'statusDetails': {
             'warnings': [{'code': 'PackageValidationWarning'}]}}
@@ -641,7 +665,7 @@ class Store(unittest.TestCase):
         staged = dict(copy.deepcopy(expected), status='PendingCommit', id='12')
         client = Mock()
         client.app.return_value = ('11', '12')
-        client.get.side_effect = [before, staged, staged]
+        client.get.side_effect = [before, before, staged, staged]
         client.update.return_value = before
         state = {'baseline': '11', 'sid': '12', 'stage': 'created'}
         self.assertEqual(ci.submit(client, state, self.before, expected, {}, 'draft'), 'PendingCommit')

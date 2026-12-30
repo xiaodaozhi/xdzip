@@ -17,7 +17,9 @@ HOST = 'https://manage.devcenter.microsoft.com'
 
 
 class RequestFailed(RuntimeError):
-    pass
+    def __init__(self, message='', *, http_status=0):
+        super().__init__(message)
+        self.http_status = http_status
 
 
 def error_codes(response):
@@ -54,7 +56,8 @@ def request(url, method='GET', headers=None, body=None, blob=False):
             if method != 'GET' or attempt == 2 or (code and code != 429 and code < 500):
                 codes = error_codes(exc) if isinstance(exc, HTTPError) else []
                 suffix = ' (' + ', '.join(codes) + ')' if codes else ''
-                raise RequestFailed(f'{method} failed, HTTP {code or "response unavailable"}{suffix}') from None
+                raise RequestFailed(f'{method} failed, HTTP {code or "response unavailable"}{suffix}',
+                                    http_status=code) from None
             delay = getattr(exc, 'headers', {}).get('Retry-After', '')
             time.sleep(min(int(delay), 60) if delay.isdigit() else 2 ** attempt)
 
@@ -124,6 +127,8 @@ class Partner:
         try:
             request(self.submission(sid), 'PUT', self.auth, encode(body))
         except RequestFailed as error:
+            if error.http_status == 409:
+                raise
             # The caller validates the readback before uploading or committing.
             print(f'Partner Center draft update response: {error}', flush=True)
         return self.get(sid)

@@ -77,7 +77,10 @@ def submit(client, state, before, expected, upload, mode):
     require(draft['status'] == 'PendingCommit', 'Only an uncommitted API draft can be modified')
     if state['stage'] == 'created' and listing.clone_matches(draft, before):
         guard(client, state)
-        draft = client.update(sid, listing.payload(expected))
+        draft = client.get(sid)
+        checks(draft)
+        require(draft['status'] == 'PendingCommit', 'Only an uncommitted API draft can be modified')
+        draft = client.update(sid, listing.update_payload(draft, before, expected))
         # A timed-out PUT can still be processing. Only poll while the exact
         # baseline clone is visible. A divergent draft goes to the strict gate.
         for delay in (5, 10, 20, 30, 30, 30):
