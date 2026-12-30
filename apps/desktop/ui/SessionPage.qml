@@ -2988,21 +2988,34 @@ Item {
                         width: Math.min(parent.width - 60, 460)
                         visible: !root.archiveOperationVisible && (!reader.ready || reader.total === 0)
                         spacing: emptyFolder ? Theme.mainEmptyFolderGap : Theme.mainUnits(16)
-                        Rectangle {
+                        Item {
                             objectName: "archiveEmptyFolderBadge"
                             Layout.alignment: Qt.AlignHCenter
                             implicitWidth: Theme.mainEmptyFolderBadgeSize
                             implicitHeight: implicitWidth
                             visible: archiveEmptyState.emptyFolder
-                            radius: Theme.mainEmptyFolderBadgeRadius
-                            color: Theme.selection
-                            antialiasing: true
                             Accessible.ignored: true
                             UiIcon {
                                 anchors.centerIn: parent
-                                width: Theme.mainEmptyFolderIconSize
+                                width: Theme.contentPreviewIconSize
                                 height: width
-                                source: "qrc:/xdzip/assets/" + (Theme.dark ? "dark/" : "light/") + "open.png"
+                                source: "qrc:/xdzip/assets/" + (Theme.dark ? "dark/" : "light/") + "file-document-large.png"
+                            }
+                            Rectangle {
+                                anchors.right: parent.right
+                                anchors.bottom: parent.bottom
+                                width: Theme.mainEmptyFolderMarkerSize
+                                height: width
+                                radius: width / 2
+                                color: Theme.selection
+                                border.color: Theme.surface
+                                Rectangle {
+                                    anchors.centerIn: parent
+                                    width: Theme.mainEmptyFolderMarkerLineLength
+                                    height: Theme.mainEmptyFolderMarkerLineWidth
+                                    radius: height / 2
+                                    color: Theme.textSecondary
+                                }
                             }
                         }
                         Text {

@@ -797,8 +797,9 @@ QtObject {
     readonly property real mainGridGap: 12
     readonly property real mainGridIconSize: 40
     readonly property real mainEmptyFolderBadgeSize: 56
-    readonly property real mainEmptyFolderBadgeRadius: 16
-    readonly property real mainEmptyFolderIconSize: 28
+    readonly property real mainEmptyFolderMarkerSize: 22
+    readonly property real mainEmptyFolderMarkerLineLength: 8
+    readonly property real mainEmptyFolderMarkerLineWidth: 1.5
     readonly property real mainEmptyFolderGap: 10
     readonly property real mainFormatBadgeMinimumWidth: 32
     readonly property real mainFormatBadgeInset: 6
