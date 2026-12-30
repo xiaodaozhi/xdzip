@@ -41,6 +41,7 @@ OperationWindow {
     function resultLabel(row: var): string {
         if (row.status === "verified")
             return row.reason ? qsTrId("recovery.writeFailed") : row.output ? qsTrId("recovery.saved") : qsTrId("recovery.verified");
+        if (row.reason === "structure_only") return qsTrId("recovery.structure");
         if (row.reason === "encrypted") return qsTrId("search.encrypted");
         if (row.reason === "unsafe_name") return qsTrId("recovery.unsafe");
         if (row.reason === "truncated") return qsTrId("recovery.truncated");
@@ -164,7 +165,7 @@ OperationWindow {
                     }
                     CenteredLabel {
                         visible: !root.loading && explanation.text !== text
-                        text: qsTrId("recovery.onlyZip")
+                        text: qsTrId("recovery.formats")
                         font.pixelSize: Theme.operationResultNoteSize
                     }
                 }
@@ -183,7 +184,6 @@ OperationWindow {
                 FileLabel {
                     objectName: "recoverySource"
                     text: DiskPaths.toNativeSeparators(root.source)
-                    font.weight: Font.DemiBold
                 }
                 OperationButton {
                     id: reselect
@@ -192,93 +192,82 @@ OperationWindow {
                     onClicked: root.scan(root.controller.chooseRecoveryFile(root), "")
                 }
             }
-            Rectangle {
+            ReportCard {
+                Layout.fillWidth: true
+                implicitHeight: totals.implicitHeight + 2 * gap
+                RowLayout {
+                    id: totals
+                    anchors.centerIn: parent
+                    width: parent.width - 2 * Theme.operationCardInset
+                    spacing: Theme.operationResultCardGap
+                    CenteredLabel {
+                        objectName: "recoveryGoodCount"
+                        color: (root.exported ? root.report.exported : root.report.verified) ? root.verifiedInk : Theme.textSecondary
+                        text: root.exported ? qsTrId("recovery.saved") + "  " + (root.report.exported || 0)
+                            : qsTrId("recovery.verified") + "  " + (root.report.verified || 0)
+                    }
+                    CenteredLabel {
+                        text: root.exported ? qsTrId("recovery.unrecoverable") + "  " + ((root.report.unverified || 0) + (root.report.failed || 0))
+                            : qsTrId("recovery.unverified") + "  " + (root.report.unverified || 0)
+                    }
+                    CenteredLabel {
+                        objectName: "recoveryFailedCount"
+                        color: (root.exported ? root.report.write_failed : root.report.failed) ? Theme.menuDanger : Theme.textSecondary
+                        text: root.exported ? qsTrId("recovery.writeFailed") + "  " + (root.report.write_failed || 0)
+                            : qsTrId("recovery.broken") + "  " + (root.report.failed || 0)
+                    }
+                }
+            }
+            ReportCard {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 Layout.minimumHeight: 0
-                color: Theme.surface
-                radius: Theme.operationControlRadius
-                border.color: Theme.operationCardBorder
-                clip: true
-                ColumnLayout {
+                listSurface: true
+                ScrollView {
                     anchors.fill: parent
-                    anchors.margins: 1
-                    spacing: 0
-                    Rectangle {
-                        Layout.fillWidth: true
-                        implicitHeight: totals.implicitHeight + 2 * Theme.operationResultCardGap
-                        radius: Theme.operationControlRadius
-                        color: Theme.operationCard
-                        RowLayout {
-                            id: totals
-                            anchors.centerIn: parent
-                            width: parent.width - 2 * Theme.operationCardInset
-                            spacing: Theme.operationResultCardGap
-                            CenteredLabel {
-                                objectName: "recoveryGoodCount"
-                                color: (root.exported ? root.report.exported : root.report.verified) ? root.verifiedInk : Theme.textSecondary
-                                text: root.exported ? qsTrId("recovery.saved") + "  " + (root.report.exported || 0)
-                                    : qsTrId("recovery.verified") + "  " + (root.report.verified || 0)
-                            }
-                            CenteredLabel {
-                                text: root.exported ? qsTrId("recovery.unrecoverable") + "  " + ((root.report.unverified || 0) + (root.report.failed || 0))
-                                    : qsTrId("recovery.unverified") + "  " + (root.report.unverified || 0)
-                            }
-                            CenteredLabel {
-                                objectName: "recoveryFailedCount"
-                                color: (root.exported ? root.report.write_failed : root.report.failed) ? Theme.menuDanger : Theme.textSecondary
-                                text: root.exported ? qsTrId("recovery.writeFailed") + "  " + (root.report.write_failed || 0)
-                                    : qsTrId("recovery.broken") + "  " + (root.report.failed || 0)
-                            }
-                        }
-                    }
-                    ScrollView {
-                        Layout.fillWidth: true
-                        Layout.fillHeight: true
-                        Layout.minimumHeight: 0
+                    anchors.margins: Theme.operationControlVerticalInset
+                    clip: true
+                    ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+                    ListView {
+                        id: list
+                        objectName: "recoveryRows"
                         clip: true
-                        ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
-                        ListView {
-                            id: list
-                            objectName: "recoveryRows"
-                            clip: true
-                            model: root.rows
-                            delegate: Item {
-                                id: entry
-                                required property var modelData
-                                required property int index
-                                width: ListView.view.width
-                                height: content.implicitHeight + 2 * Theme.operationResultCardGap
-                                Rectangle {
-                                    visible: entry.index > 0
-                                    x: Theme.operationCardInset
-                                    width: parent.width - 2 * x
-                                    height: 1
-                                    color: Theme.border
+                        model: root.rows
+                        delegate: Item {
+                            id: entry
+                            required property var modelData
+                            required property int index
+                            width: ListView.view.width
+                            height: content.implicitHeight + 2 * Theme.operationResultCardGap
+                            Rectangle {
+                                visible: entry.index > 0
+                                x: Theme.operationCardInset
+                                width: parent.width - 2 * x
+                                height: 1
+                                color: Theme.border
+                            }
+                            RowLayout {
+                                id: content
+                                anchors.centerIn: parent
+                                width: parent.width - 2 * Theme.operationCardInset
+                                spacing: Theme.operationResultCardGap
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    spacing: Theme.operationControlVerticalInset
+                                    FileLabel {
+                                        text: entry.modelData.name || ("#" + entry.modelData.offset)
+                                    }
+                                    FileLabel {
+                                        visible: !!entry.modelData.output && entry.modelData.name !== entry.modelData.output
+                                        text: DiskPaths.toNativeSeparators(entry.modelData.output || "")
+                                        color: Theme.textSecondary
+                                    }
                                 }
-                                RowLayout {
-                                    id: content
-                                    anchors.centerIn: parent
-                                    width: parent.width - 2 * Theme.operationCardInset
-                                    spacing: Theme.operationResultCardGap
-                                    ColumnLayout {
-                                        Layout.fillWidth: true
-                                        Layout.minimumWidth: 0
-                                        spacing: Theme.operationControlVerticalInset
-                                        FileLabel {
-                                            text: entry.modelData.name || ("#" + entry.modelData.offset)
-                                        }
-                                        FileLabel {
-                                            visible: !!entry.modelData.output && entry.modelData.name !== entry.modelData.output
-                                            text: DiskPaths.toNativeSeparators(entry.modelData.output || "")
-                                            color: Theme.textSecondary
-                                        }
-                                    }
-                                    Caption {
-                                        text: root.resultLabel(entry.modelData)
-                                        color: entry.modelData.status === "unverified" ? Theme.textSecondary
-                                            : entry.modelData.status === "failed" || entry.modelData.reason ? Theme.menuDanger : root.verifiedInk
-                                    }
+                                Caption {
+                                    text: root.resultLabel(entry.modelData)
+                                    color: entry.modelData.status === "unverified" ? Theme.textSecondary
+                                        : entry.modelData.status === "failed" || entry.modelData.reason ? Theme.menuDanger : root.verifiedInk
                                 }
                             }
                         }

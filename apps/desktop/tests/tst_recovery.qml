@@ -59,6 +59,13 @@ Item {
             compare(field("Explanation").text, qsTrId("recovery.invalid"));
             verify(field("Choose").visible && !field("Rows").visible);
         }
+        function test_structure_only_is_never_exportable() {
+            field("Choose").click();
+            const row = {name: "document.txt", status: "unverified", reason: "structure_only"};
+            reader.recoveryLoaded({entries: [row], verified: 0, unverified: 1});
+            compare(dialog.resultLabel(row), qsTrId("recovery.structure"));
+            verify(!field("Export").visible);
+        }
         function test_partial_save() {
             const rows = [{name: "a", status: "verified"}, {name: "b", status: "verified"}];
             field("Choose").click();

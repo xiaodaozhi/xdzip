@@ -169,7 +169,13 @@ xdzip create backup.zip docs --sha256
 
 `--algorithm` / `-a`  `crc32`, `md5`, `sha1`, `sha256`, `sha512`, `blake3`
 
-## Recuperar ZIP
+Na janela de somas de verificação, escolha um manifesto detectado e inicie a verificação. Um manifesto ao lado verifica apenas o arquivo aberto. Um manifesto interno verifica os itens listados a partir da pasta dele. A correspondência não autentica a origem.
+
+## Recuperação de arquivos
+
+7z e RAR exigem índice legível. Só são exportados arquivos comuns sem criptografia com tamanho e CRC-32 correspondentes. Danos em um bloco sólido podem afetar os arquivos seguintes. TAR informa a estrutura até a primeira falha e não exporta arquivos por falta de somas individuais.
+
+`offset` = `null` (7z, RAR, TAR).
 
 Sem `-C`, a análise é somente leitura. Com `-C`, indique um diretório existente. Uma nova pasta `Recovered` só é criada se houver arquivos elegíveis. O cancelamento mantém os arquivos já salvos. Código de saída 1 se não houver arquivos elegíveis ou se a gravação falhar. Confira cada resultado mesmo em caso de sucesso.
 

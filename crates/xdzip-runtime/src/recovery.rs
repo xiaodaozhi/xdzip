@@ -1,7 +1,8 @@
-//! A standalone, read-only ZIP scan with optional isolated publication.
+//! A standalone, read-only archive scan with optional isolated publication.
 //! It never installs the damaged source as a browsable or editable session.
 use crate::service::scan_error;
 use crate::source::{Source, SourceVersion};
+use crate::task_interaction::decoding;
 use serde_json::json;
 use std::{
     collections::BTreeMap,
@@ -9,7 +10,10 @@ use std::{
     path::Path,
 };
 use xdzip_codec_api::Cancellation;
-use xdzip_codec_zip::recovery::{self, Candidate, Status};
+use xdzip_codec_api::{Entry, Format, ScanError, payload::PayloadReader};
+use xdzip_codec_zip::recovery::{self, Status};
+mod records;
+use records::{Budget, Candidate, Replay};
 use xdzip_domain::path::PortablePath;
 use xdzip_io::{ExtractionTarget, OutputError, Workspace};
 
@@ -42,9 +46,20 @@ fn publish(
     work: &mut Workspace,
     indices: &mut BTreeMap<String, usize>,
     cancel: &Cancellation,
+    decoder: &mut Option<Box<dyn PayloadReader + '_>>,
+    budget: &mut Budget,
 ) -> Result<String> {
     let mut stage = work.stage().map_err(|e| e.code())?;
-    item.replay(source, &mut stage, cancel)?;
+    match &item.replay {
+        Replay::Zip(entry) => entry.replay(source, &mut stage, cancel)?,
+        Replay::Indexed(entry) => budget.verify(
+            decoder.as_deref_mut().ok_or("internal_error")?,
+            entry,
+            &mut stage,
+            cancel,
+        )?,
+        Replay::None => return Err("unsupported_feature"),
+    }
     #[cfg(windows)]
     if let Some(zone) = source.origin_zone().map_err(scan_error)? {
         stage.preserve_origin(zone).map_err(|e| e.code())?;
@@ -95,7 +110,65 @@ pub(crate) fn run(
     if !expected.is_empty() && expected != token {
         return Err("source_changed");
     }
-    let entries = recovery::scan(&mut source, cancel)?;
+    let mut signature = [0; 512];
+    source.seek(SeekFrom::Start(0)).map_err(|_| "source_io")?;
+    let length = source.length().min(signature.len() as u64) as usize;
+    source
+        .read_exact(&mut signature[..length])
+        .map_err(|_| "source_io")?;
+    source.seek(SeekFrom::Start(0)).map_err(|_| "source_io")?;
+    let mut format = if signature.starts_with(b"7z\xbc\xaf\x27\x1c") {
+        Format::SevenZip
+    } else if signature.starts_with(b"Rar!\x1a\x07") || signature.starts_with(b"RE~^") {
+        Format::Rar
+    } else if path
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("tar"))
+        || (!signature.starts_with(b"PK")
+            && xdzip_codec_tar::recognizes_header(&signature[..length]))
+    {
+        Format::Tar
+    } else if path
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("7z") || ext.eq_ignore_ascii_case("rar"))
+    {
+        // Never mistake an embedded ZIP for recovery of a broken 7z/RAR index.
+        return Err("invalid_archive");
+    } else {
+        Format::Zip
+    };
+    let mut budget = Budget::default();
+    let mut replay_source;
+    let mut decoder = None;
+    let entries = match format {
+        Format::Zip => recovery::scan(&mut source, cancel)?
+            .into_iter()
+            .map(Candidate::zip)
+            .collect(),
+        Format::Tar => records::tar(&mut source, cancel)?,
+        _ => {
+            let rows =
+                crate::formats::scan(&mut format, &mut source, cancel, None).map_err(scan_error)?;
+            if rows.len() > 20000 {
+                return Err("resource_limit");
+            }
+            let mut reader = crate::formats::open_payload(format, &mut source, &rows, cancel, None)
+                .map_err(decoding)?;
+            let items = budget.scan(&rows, reader.as_mut(), cancel)?;
+            if !directory.is_empty() && items.iter().any(|i| i.status == Status::Verified) {
+                drop(reader);
+                replay_source = source.fork().map_err(scan_error)?;
+                decoder = Some(
+                    crate::formats::open_payload(format, &mut replay_source, &rows, cancel, None)
+                        .map_err(decoding)?,
+                );
+            }
+            items
+        }
+    };
+    if entries.is_empty() {
+        return Err("invalid_archive");
+    }
     source.validate().map_err(scan_error)?;
     check(cancel)?;
     let verified = entries
@@ -131,7 +204,15 @@ pub(crate) fn run(
             Status::Verified => {
                 let mut reason = "";
                 if let Some(work) = &mut workspace {
-                    match publish(&item, &mut source, work, &mut indices, cancel) {
+                    match publish(
+                        &item,
+                        &mut source,
+                        work,
+                        &mut indices,
+                        cancel,
+                        &mut decoder,
+                        &mut budget,
+                    ) {
                         Ok(name) => {
                             actual = name;
                             exported += 1;
@@ -157,7 +238,7 @@ pub(crate) fn run(
             }
         };
         rows.push(json!({
-            "offset": item.offset, "name": item.name, "size": item.size(),
+            "offset": item.offset, "name": item.name, "size": item.size,
             "status": state, "reason": reason, "output": actual
         }));
     }

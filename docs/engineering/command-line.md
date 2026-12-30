@@ -169,7 +169,13 @@ xdzip create backup.zip docs --sha256
 
 `--algorithm` / `-a`  `crc32`, `md5`, `sha1`, `sha256`, `sha512`, `blake3`
 
-## ZIP recovery
+In the desktop checksum window, choose a detected manifest and start verification. A neighboring manifest checks only the open archive. An internal manifest checks the listed files relative to its folder. A match does not authenticate the source.
+
+## Archive recovery
+
+7z and RAR need a readable index. Only ordinary unencrypted files with matching sizes and CRC-32 are exported. Damage may affect later files in a solid stream. TAR reports structure up to the first error without exporting files because it lacks per-file checksums.
+
+`offset` = `null` (7z, RAR, TAR).
 
 Without `-C` the scan is read-only. With `-C`, specify an existing directory. A unique `Recovered` folder is created only if some files qualify. Cancellation leaves already committed files intact. Exit code 1 if nothing qualifies or a write fails. Check each result even on success.
 

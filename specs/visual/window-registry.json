@@ -166,6 +166,7 @@
       "header_body_policy": "Header-to-body gap is 0 logical units; paragraph/card spacing stays inside the body group."
     },
     "TaskWindow": {
+      "report_policy": "复用 ReportCard、单行路径和固定操作底栏。",
       "batch_policy": "解压批次沿用任务阶段文字和统一进度条，窗口大小与固定底栏不变。",
       "queue_reason_policy": "沿用进度卡的说明角色显示路径冲突或资源等待原因，说明允许换行，窗口和底栏沿用现有规则。",
       "diagnostic_policy": "任务中空间提醒和结果诊断复用共享诊断控件，路径保持单行，操作沿用共享按钮。结果中有底色的任务级警示独立放在诊断卡片上方，沿用结果卡片宽度、圆角和段间距；没有诊断明细时收起灰色卡片。",
@@ -314,14 +315,16 @@
       "design_reference_scope": "仅参考共享确认窗口布局。取消保留原错误，尝试修复直接扫描已选文件。"
     },
     "RecoveryWindow": {
+      "report_policy": "复用 ReportCard、单行路径和固定操作底栏。",
       "parent": "OperationWindow",
       "role": "operation",
       "width": "Theme.operationChecksumWidth",
       "reason": "压缩包修复沿用 720 逻辑像素宽度和 500 高度上限。选择、扫描和恢复进度居中，结果列表独立滚动，底栏固定。",
       "design": "design/hifi/screens/archive-repair-light.svg",
-      "design_reference_scope": "仅支持 ZIP。选择或拖入一个文件，按验证结果决定可恢复数量，保存后显示实际恢复数量和目录。"
+      "design_reference_scope": "支持 ZIP、7z、RAR 和 TAR，区分结构可读和内容已校验。选择或拖入一个文件，按验证结果决定可恢复数量，保存后显示实际恢复数量和目录。"
     },
     "ChecksumWindow": {
+      "report_policy": "复用 ReportCard、单行路径和固定操作底栏。候选清单选择和验证使用同行统一高度。",
       "form_policy": "算法与同行操作取共享字段和按钮的最大高度。文件名用正文字号，摘要用说明字号和内置代码字体。每行显示文件图标和两行文字，复制沿用紧凑图标按钮规格，逻辑尺寸 22，图标 13。复制操作无描边，常态透明，悬停及按下使用共享反馈，提供提示及辅助功能名称。当摘要不可用时复制按钮禁用。",
       "parent": "OperationWindow",
       "role": "operation",
@@ -331,6 +334,7 @@
       "design_reference_scope": "紧凑结果原稿展示目录路径、摘要和图标操作。原验证清单截图 checksum-light.svg 保留为此前布局参考。"
     },
     "ArchiveCompareWindow": {
+      "report_policy": "复用 ReportCard、单行路径和固定操作底栏。",
       "form_policy": "筛选、范围和操作使用共享字段高度。空结果和加载说明使用说明字号，错误使用正文字号。",
       "discovery_policy": "相同、未完成和筛选为空分别提示，复用原有内容区和操作控件。",
       "parent": "OperationWindow",
@@ -340,6 +344,7 @@
       "design": "design/hifi/screens/archive-compare-light.svg"
     },
     "ArchiveAnalysisWindow": {
+      "report_policy": "复用 ReportCard、单行路径和固定操作底栏。",
       "form_policy": "归档名使用内容标题字号，模式选择使用共享字段高度，加载和绘图提示使用说明字号。",
       "inspection_policy": "按需检查复用分析窗口、模式选择和固定底栏。按状态显示识别依据、建议和定位操作，路径单行省略。",
       "discovery_policy": "候选为空时提供返回总览的操作，沿用原尺寸。",

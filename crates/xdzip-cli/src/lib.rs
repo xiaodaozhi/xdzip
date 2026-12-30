@@ -523,7 +523,9 @@ fn recover(matches: &ArgMatches, interactive: bool, chinese: bool) -> Result<Res
         .map(|row| {
             format!(
                 "{}  {}  {}  {}  {}",
-                row["offset"],
+                row["offset"]
+                    .as_u64()
+                    .map_or_else(|| "-".to_owned(), |v| v.to_string()),
                 row["status"].as_str().unwrap_or_default(),
                 row["name"],
                 row["reason"].as_str().unwrap_or_default(),

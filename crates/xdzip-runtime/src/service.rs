@@ -25,7 +25,7 @@ pub enum Command {
     Discover(crate::discovery::Request),
     /// Compute or verify checksums on the cancellable reader lane.
     Hash(crate::hashing::Request),
-    /// Scan a single ZIP independently of any open archive.
+    /// Scan a single archive independently of any open archive.
     Recover {
         /// Absolute selected input.
         path: String,
@@ -882,7 +882,7 @@ pub enum Payload {
     Discovery(Vec<u8>),
     /// Bounded checksum report with per-file outcomes.
     Hash(Vec<u8>),
-    /// Per-record ZIP recovery results.
+    /// Per-record archive recovery results.
     Recovery(Vec<u8>),
     /// Bounded JSON comparison with physical identities.
     Comparison(Vec<u8>),

@@ -157,6 +157,7 @@
     <file alias="assets/document-warning.png">../../design/assets/png/light/document-warning@9x.png</file>
     <file>ui/TaskWindow.qml</file>
     <file>ui/IntegrityWindow.qml</file>
+    <file>ui/ReportCard.qml</file>
     <file>ui/OperationResultPanel.qml</file>
     <file>ui/ResultFileRow.qml</file>
     <file>ui/ResultDisclosureButton.qml</file>

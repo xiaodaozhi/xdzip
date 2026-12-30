@@ -21,6 +21,8 @@ OperationWindow {
     property var inputs: []
     property bool loading: false
     property string manifest: ""
+    property var candidates: []
+    readonly property var candidate: candidates[choice.currentIndex] || null
     property string output: ""
     property string problem: ""
     property var report: ({})
@@ -46,16 +48,24 @@ OperationWindow {
         method.currentIndex = 0;
         present();
         closeButton.forceActiveFocus();
-        if (archive) run("", "");
+        if (archive) start("", "", !selected);
+    }
+    function verifyCandidate() {
+        if (!candidate || loading) return;
+        method.currentIndex = algorithms.indexOf(candidate.algorithm);
+        start(candidate.id, "", true);
     }
     function run(check: string, save: string) {
+        start(check, save, false);
+    }
+    function start(check: string, save: string, discover: bool) {
         if (loading) return;
-        manifest = check;
+        manifest = discover && candidate ? candidate.name : check;
         output = save;
         problem = "";
         report = {};
         loading = true;
-        if (!controller.requestHash(session, selection, check.length ? [] : inputs, algorithm, check, save)) {
+        if (!controller.requestHash(session, selection, check.length ? [] : inputs, algorithm, check, save, discover)) {
             loading = false;
             problem = qsTrId("hash.error");
         }
@@ -81,6 +91,7 @@ OperationWindow {
             if (loading) controller.cancelHash();
             loading = false;
             report = {};
+            candidates = [];
             inputs = [];
             session = "";
             manifest = "";
@@ -95,6 +106,11 @@ OperationWindow {
             if (!root.loading) return;
             root.loading = false;
             root.problem = data.error || "";
+            if (data.candidates) {
+                root.candidates = data.candidates;
+                choice.currentIndex = 0;
+                if (root.candidate) method.currentIndex = root.algorithms.indexOf(root.candidate.algorithm);
+            }
             root.report = data;
             list.positionViewAtBeginning();
         }
@@ -169,7 +185,14 @@ OperationWindow {
                     Accessible.name: qsTrId("hash.algorithm")
                     Layout.preferredWidth: Math.max(146 * Theme.fontScale, implicitWidth)
                     Layout.preferredHeight: root.controlHeight
-                    onActivated: if (root.manifest.length || root.canCompute) root.run(root.manifest, "")
+                    onActivated: if (root.manifest.length || root.canCompute) root.run(root.candidates.length ? "" : root.manifest, "")
+                }
+                OperationButton {
+                    visible: root.candidates.length > 0
+                    enabled: !root.loading
+                    text: qsTrId("hash.compute")
+                    Layout.preferredHeight: root.controlHeight
+                    onClicked: root.run("", "")
                 }
                 Item { Layout.fillWidth: true }
                 OperationButton {
@@ -186,19 +209,47 @@ OperationWindow {
                     objectName: "hashVerify"
                     visible: !root.selection
                     enabled: !root.loading
-                    text: qsTrId("hash.verify")
+                    text: root.candidates.length ? qsTrId("hash.browse") : qsTrId("hash.verify")
                     Layout.preferredHeight: root.controlHeight
                     onClicked: root.chooseManifest(false)
                 }
             }
-            Rectangle {
+            RowLayout {
+                visible: root.candidates.length > 0
+                Layout.fillWidth: true
+                spacing: Theme.operationResultCardGap
+                OperationSelect {
+                    id: choice
+                    objectName: "hashCandidates"
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    Layout.preferredHeight: Math.max(implicitHeight, verifyCandidateButton.implicitHeight)
+                    enabled: !root.loading
+                    Accessible.name: qsTrId("hash.verify")
+                    model: root.candidates.map(c => (c.internal ? qsTrId("hash.inside") : qsTrId("hash.beside")).arg(c.name))
+                    onActivated: {
+                        if (root.candidate) method.currentIndex = root.algorithms.indexOf(root.candidate.algorithm);
+                        root.report = {};
+                        root.problem = "";
+                        root.manifest = "";
+                        root.output = "";
+                    }
+                }
+                OperationButton {
+                    id: verifyCandidateButton
+                    objectName: "hashVerifyCandidate"
+                    Layout.preferredHeight: choice.Layout.preferredHeight
+                    enabled: !!root.candidate && !root.loading
+                    text: qsTrId("hash.start")
+                    onClicked: root.verifyCandidate()
+                }
+            }
+            ReportCard {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 Layout.minimumHeight: 0
                 implicitHeight: results.implicitHeight + 2 * Theme.operationResultCardInset
-                radius: Theme.operationResultCardRadius
-                color: Theme.operationCard
-                border.color: Theme.operationCardBorder
+
                 ColumnLayout {
                     id: results
                     anchors.fill: parent
@@ -218,28 +269,37 @@ OperationWindow {
                         OperationPathText {
                             Layout.fillWidth: true
                             Layout.minimumWidth: 0
-                            text: DiskPaths.toNativeSeparators(root.manifest || root.output || root.sourceName)
+                            text: root.candidate?.internal && root.manifest === root.candidate.name ? root.manifest : DiskPaths.toNativeSeparators(root.manifest || root.output || root.sourceName)
                             font.family: Theme.userDataFontFamily
                             font.pixelSize: Theme.operationResultBodySize
                             color: Theme.textSecondary
                             horizontalAlignment: Text.AlignRight
                         }
                     }
-                    Rectangle {
+                    Text {
+                        visible: root.candidates.length > 0
+                        Layout.fillWidth: true
+                        font.pixelSize: Theme.operationSupportFontSize
+                        color: Theme.textSecondary
+                        wrapMode: Text.Wrap
+                        textFormat: Text.PlainText
+                        text: qsTrId("hash.scope")
+                    }
+                    ReportCard {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         Layout.minimumHeight: 0
                         implicitHeight: root.rows.length ? root.rows.length * root.rowHeight + 2 * Theme.operationAddingSourceListVerticalInset
                             : hint.implicitHeight + 2 * Theme.operationResultCardInset
-                        color: Theme.surface
-                        radius: Theme.operationControlRadius
-                        border.color: Theme.operationCardBorder
+                        listSurface: true
                         Text {
                             id: hint
                             anchors.centerIn: parent
                             width: parent.width - 2 * Theme.operationCardInset
                             visible: !root.rows.length
-                            text: root.problem || (root.loading ? qsTrId("hash.busy") : qsTrId("hash.hint"))
+                            text: root.problem || (root.loading ? qsTrId("hash.busy") : root.candidate
+                                ? (root.candidate.internal ? qsTrId("hash.members") : qsTrId("hash.fileOnly"))
+                                : qsTrId("hash.hint"))
                             font.pixelSize: root.problem ? Theme.operationResultBodySize : Theme.operationSupportFontSize
                             color: root.problem ? Theme.menuDanger : Theme.textSecondary
                             horizontalAlignment: Text.AlignHCenter

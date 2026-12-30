@@ -222,11 +222,9 @@ OperationWindow {
                 height: panel.headingHeight
                 spacing: Theme.operationResultCardGap
             }
-            Rectangle {
+            ReportCard {
                 anchors.fill: parent
-                radius: Theme.operationResultCardRadius
                 color: "transparent"
-                border.color: Theme.operationCardBorder
             }
         }
     }
@@ -239,16 +237,14 @@ OperationWindow {
             Layout.minimumHeight: 0
             Layout.margins: Theme.confirmationContentInset
             spacing: Theme.confirmationSectionGap
-            Rectangle {
+            ReportCard {
                 Layout.fillWidth: true
-                implicitHeight: paths.implicitHeight + 24
-                color: Theme.operationCard
-                radius: Theme.operationResultCardRadius
+                implicitHeight: paths.implicitHeight + 2 * inset
                 GridLayout {
                     id: paths
                     anchors.verticalCenter: parent.verticalCenter
-                    x: 14
-                    width: parent.width - 28
+                    x: parent.inset
+                    width: parent.width - 2 * x
                     columns: 2
                     rowSpacing: 8
                     columnSpacing: 18

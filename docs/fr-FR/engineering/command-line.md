@@ -169,7 +169,13 @@ xdzip create backup.zip docs --sha256
 
 `--algorithm` / `-a`  `crc32`, `md5`, `sha1`, `sha256`, `sha512`, `blake3`
 
-## Récupérer un ZIP
+Dans la fenêtre des sommes de contrôle, choisissez un manifeste détecté et lancez la vérification. Un manifeste voisin vérifie uniquement l’archive ouverte. Un manifeste interne vérifie les fichiers indiqués relativement à son dossier. Une correspondance ne garantit pas la provenance.
+
+## Récupération d’archives
+
+7z et RAR exigent un index lisible. Seuls les fichiers ordinaires non chiffrés dont la taille et le CRC-32 concordent sont exportés. Une erreur dans un bloc solide peut affecter la suite. TAR signale la structure lisible jusqu’à la première erreur sans export, faute de sommes par fichier.
+
+`offset` = `null` (7z, RAR, TAR).
 
 Sans `-C`, l’analyse est en lecture seule. Avec `-C`, indiquez un répertoire existant. Un nouveau dossier `Recovered` est créé uniquement si des fichiers sont admissibles. L’annulation conserve les fichiers déjà enregistrés. Code de sortie 1 si aucun fichier ne convient ou si l’écriture échoue. Vérifiez chaque résultat même en cas de succès.
 
