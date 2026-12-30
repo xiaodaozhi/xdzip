@@ -17,10 +17,19 @@ $python = './build/toolchain/desktop-tools/Scripts/python.exe'
 $source = 'build/store-listing/approved-windows'
 & $python scripts/store-assets.py diff --platform windows --input $source
 & $python scripts/store-assets.py push --platform windows --input $source
-& $python scripts/store-assets.py pull --platform windows --output build/store-listing/restored
+& $python scripts/store-assets.py pull-all --output build/store-listing/restored
 ```
 
-将 `$source` 改为实际导出目录。平台取 `windows`、`macos` 或 `linux`。恢复历史快照时给 `pull` 加 `--snapshot` 和 64 位摘要，目标目录必须尚未存在。命令先检查原始清单和 SHA-256，按摘要复用相同对象，新增对象回读通过后，条件写入平台的 `latest.json`。发生并发冲突时重新比较。默认拒绝文件减少，只有审阅差异并确认删除意图后才允许 `push --allow-removals`。历史快照仍引用旧对象，不要自动清除这些对象。
+将 `$source` 改为实际导出目录。`push` 和 `archive` 检查十种语言各自的八张截图、八张宣传图、商店文案、独立底图、功能示意图，以及 `branding/` 下的横幅、图标、海报和方形图。Linux 还必须有共享的 `snap-store/featured-banner.png`。命令按摘要复用相同对象，完整读回新快照的清单及所有文件并校验后，`push` 才条件更新 `latest.json`。若需固定已审核的旧指针，给 `push` 传入 `--expected-latest` 和原快照摘要。默认拒绝文件减少，审阅删除差异后才使用 `--allow-removals`。历史快照继续保留。
+
+如果 Windows 截图审核包缺少品牌与底图，先生成仅含配套图的导出，再把两份已校验的导出合成一份上传包。`prepare` 保留审核包的截图、文案和回执，遇到同路径不同内容的品牌图或底图会停止。
+
+```powershell
+node scripts/build-windows-store-assets.cjs --backgrounds-only --output build/store-listing/windows-artwork
+& $python scripts/store-assets.py prepare --platform windows --input $source --artwork build/store-listing/windows-artwork --output build/store-listing/windows-complete
+```
+
+`pull-all` 把完整素材按平台和语言恢复到同一个新目录，保留所有分类及逐平台的 SHA-256 清单。只取一个平台时，使用 `pull --platform windows --output build/store-listing/windows-restored`。有 `latest.json` 时以它为准，macOS 和 Linux 没有指针时使用最近建立的完整快照。恢复历史或仅包含商店已发布字段的备份时，给 `pull` 加 `--snapshot` 和 64 位摘要。此时按所选快照原样恢复。目标目录必须尚未存在。
 
 只有商店线上文案和旧图时，可执行 `./scripts/configure-store.ps1 -Mode partner`，再运行 `python scripts/store-bootstrap.py --product STORE_PRODUCT_ID --images build/approved --output build/store-listing/approved-windows`。它只读获取线上文案和图注，逐张核对本地宣传图与公开目录原图摘要，并要求全部地区无差异。输出仅用于发布，不能替代原生截图、品牌素材和渲染来源归档。参阅[商店发布](../market/windows/build.md)。
 

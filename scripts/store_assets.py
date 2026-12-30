@@ -265,8 +265,11 @@ def fetch(store, index, names):
     return {name: blobs[e['sha256']] for name, e in entries.items()}
 
 
-def sync(store, platform, directory, *, push=False, allow_removals=False, initialize=None, independent=False):
+def sync(store, platform, directory, *, push=False, allow_removals=False, initialize=None, independent=False,
+         complete=False, expected_latest=None):
     data, manifest, _ = package.export_files(directory, platform)
+    if complete:
+        package.require_complete(data, platform)
     index = snapshot(data, platform)
     raw = encode(index)
     revision = digest(raw)
@@ -274,11 +277,15 @@ def sync(store, platform, directory, *, push=False, allow_removals=False, initia
         require(initialize == revision, 'Initial snapshot differs from the approved digest')
     with write_lock(store, platform) if push else nullcontext() as token:
         return sync_index(store, platform, data, manifest, index, raw, revision, push=push,
-                          allow_removals=allow_removals, initialize=initialize, independent=independent, token=token)
+                          allow_removals=allow_removals, initialize=initialize, independent=independent,
+                          token=token, expected_latest=expected_latest)
 
 
-def sync_index(store, platform, data, manifest, index, raw, revision, *, push, allow_removals, initialize, independent, token):
+def sync_index(store, platform, data, manifest, index, raw, revision, *, push, allow_removals, initialize, independent,
+               token, expected_latest):
     previous, etag = latest(store, platform)
+    if expected_latest is not None:
+        require(previous in (expected_latest, revision), 'R2 latest differs from the reviewed base; compare again')
     if initialize is not None:
         require(previous in (None, revision), 'Refusing to replace an existing snapshot')
     old = resolve(store, platform, previous)[1]['files'] if previous and not independent else {}
@@ -306,6 +313,10 @@ def sync_index(store, platform, data, manifest, index, raw, revision, *, push, a
     if independent and not result['uploaded'] and store.get(manifest_key)[0] == raw:
         return result
     store.put(manifest_key, raw)
+    _, readback = resolve(store, platform, revision)
+    require(readback == index and fetch(store, readback, readback['files']) == data,
+            'Snapshot readback differs from the local export. Latest was not updated')
+    result['verified_files'] = len(readback['files'])
     if not independent:
         store.put(f'{platform}/latest.json', encode({'snapshot': revision}), etag)
     cutoff = datetime.now(timezone.utc) - timedelta(days=DEFAULT_RETENTION_AGE_DAYS)
@@ -319,40 +330,101 @@ def sync_index(store, platform, data, manifest, index, raw, revision, *, push, a
     return result
 
 
-def pull(store, platform, output, revision=None):
-    revision, index = resolve(store, platform, revision)
+def latest_materials(store, platform):
+    head, _ = latest(store, platform)
+    if head or platform == 'windows':
+        revision, index = resolve(store, platform, head)
+        package.require_complete(index['files'], platform)
+        return revision, index
+
+    prefix = f'{platform}/manifests/'
+    entries = store.inventory(prefix)
+    keys = [key for key in entries if re.fullmatch(re.escape(prefix) + r'[a-f0-9]{64}\.json', key)]
+    required = package.required_materials(platform)
+    for key in sorted(keys, key=lambda name: (retention_time(entries[name]['modified']), name), reverse=True):
+        revision, index = resolve(store, platform, key[len(prefix):-5])
+        if required <= index['files'].keys():
+            return revision, index
+    raise StoreError(f'No complete {platform} marketing snapshot found')
+
+
+def restore_target(output):
     output = output.resolve()
     require(not output.exists() and (not output.is_relative_to(ROOT) or
             output.is_relative_to(ROOT / 'build') or output.is_relative_to(ROOT / 'dist')),
             'Select a new export under build/, dist/ or outside the checkout')
     output.parent.mkdir(parents=True, exist_ok=True)
+    return output
+
+
+def restore(store, platform, output, revision, index):
+    for name, content in fetch(store, index, index['files']).items():
+        file = output / PurePosixPath(name)
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_bytes(content)
+    data, _, _ = package.export_files(output, platform)
+    require(snapshot(data, platform) == index, 'Downloaded files do not match the R2 snapshot')
+    return dict(snapshot=revision, files=len(data))
+
+
+def pull(store, platform, output, revision=None, *, complete=False):
+    resolved = latest_materials(store, platform) if complete else resolve(store, platform, revision)
+    output = restore_target(output)
     with tempfile.TemporaryDirectory(dir=output.parent) as tmp:
         stage = Path(tmp) / 'export'
-        for name, content in fetch(store, index, index['files']).items():
-            file = stage / PurePosixPath(name)
-            file.parent.mkdir(parents=True, exist_ok=True)
-            file.write_bytes(content)
-        package.export_files(stage, platform)
+        result = restore(store, platform, stage, *resolved)
         stage.rename(output)
-    return dict(snapshot=revision, files=len(index['files']))
+    return result
+
+
+def pull_all(store, output):
+    sources = {platform: latest_materials(store, platform) for platform in package.PLATFORMS}
+    output = restore_target(output)
+    with tempfile.TemporaryDirectory(dir=output.parent) as tmp:
+        stage = Path(tmp) / 'export'
+        def download(platform):
+            return restore(store, platform, stage / platform, *sources[platform])
+        with ThreadPoolExecutor(max_workers=len(sources)) as pool:
+            results = dict(zip(sources, pool.map(download, sources)))
+        receipt = {'bucket': store.bucket, 'verified': results}
+        (stage / 'verification.json').write_text(json.dumps(receipt, indent=2) + '\n', encoding='utf-8')
+        stage.rename(output)
+    return receipt
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('command', choices=('push', 'archive', 'diff', 'pull'))
-    parser.add_argument('--platform', choices=package.PLATFORMS, required=True)
+    parser.add_argument('command', choices=('prepare', 'push', 'archive', 'diff', 'pull', 'pull-all'))
+    parser.add_argument('--platform', choices=package.PLATFORMS)
     parser.add_argument('--input', type=Path)
+    parser.add_argument('--artwork', type=Path)
     parser.add_argument('--output', type=Path)
     parser.add_argument('--snapshot')
+    parser.add_argument('--expected-latest')
     parser.add_argument('--allow-removals', action='store_true')
     args = parser.parse_args()
-    if args.command == 'pull':
-        if not args.output or args.input or args.allow_removals:
+    if args.command == 'pull-all':
+        if not args.output or any((args.platform, args.input, args.artwork, args.snapshot,
+                                   args.allow_removals, args.expected_latest)):
+            parser.error('pull-all takes only --output')
+        result = pull_all(R2(), args.output)
+    elif not args.platform:
+        parser.error('This command requires --platform')
+    elif args.command == 'prepare':
+        if not all((args.input, args.artwork, args.output)) or any((args.snapshot, args.allow_removals, args.expected_latest)):
+            parser.error('prepare requires --input, --artwork and --output')
+        result = package.prepare(args.input, args.artwork, args.platform, args.output)
+    elif args.command == 'pull':
+        if not args.output or any((args.input, args.artwork, args.allow_removals, args.expected_latest)):
             parser.error('pull requires --output and optionally --snapshot')
-        result = pull(R2(), args.platform, args.output, args.snapshot)
+        result = pull(R2(), args.platform, args.output, args.snapshot, complete=args.snapshot in (None, 'latest'))
     else:
-        if not args.input or args.output or args.snapshot or (args.allow_removals and args.command != 'push'):
-            parser.error('push/archive/diff require --input, only push accepts --allow-removals')
+        if (not args.input or any((args.output, args.artwork, args.snapshot)) or
+                ((args.allow_removals or args.expected_latest) and args.command != 'push')):
+            parser.error('push/archive/diff require --input; only push accepts --allow-removals or --expected-latest')
+        if args.expected_latest and not HASH.fullmatch(args.expected_latest):
+            parser.error('--expected-latest requires a complete snapshot digest')
         result = sync(R2(), args.platform, args.input, push=args.command != 'diff',
-                      allow_removals=args.allow_removals, independent=args.command == 'archive')
+                      allow_removals=args.allow_removals, independent=args.command == 'archive',
+                      complete=args.command != 'diff', expected_latest=args.expected_latest)
     print(json.dumps(result, indent=2))

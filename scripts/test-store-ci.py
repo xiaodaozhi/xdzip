@@ -240,6 +240,94 @@ class Snapshot(unittest.TestCase):
                 assets.sync(self.bucket, 'windows', self.source, push=True, independent=True)
 
 
+class CompleteMaterials(unittest.TestCase):
+    def setUp(self):
+        (assets.ROOT / 'build').mkdir(exist_ok=True)
+        tmp = tempfile.TemporaryDirectory(dir=assets.ROOT / 'build')
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.bucket = MemoryBucket()
+
+    def materials(self, platform):
+        png = b'\x89PNG\r\n\x1a\n\0\0\0\rIHDR' + bytes(8)
+        return {name: png if name.endswith('.png') else b'Store copy'
+                for name in assets.package.required_materials(platform)}
+
+    def stage(self, folder, platform, files):
+        output = self.root / folder
+        for name, data in export(platform, files.copy()).items():
+            file = output / name
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_bytes(data)
+        return output
+
+    def test_prepare_preserves_reviewed_assets_and_requires_branding_and_backgrounds(self):
+        files = self.materials('windows')
+        artwork = {name: data for name, data in files.items() if assets.package.is_support_artwork(name)}
+        reviewed = self.stage('review', 'windows', {name: blob for name, blob in files.items() if name not in artwork})
+        with self.assertRaisesRegex(ValueError, 'Incomplete windows'):
+            assets.sync(self.bucket, 'windows', reviewed, push=True, complete=True)
+        self.assertEqual(self.bucket.writes, [])
+        extra = self.stage('artwork', 'windows', artwork)
+        output = self.root / 'complete'
+        result = assets.package.prepare(reviewed, extra, 'windows', output)
+        self.assertEqual(result['added_artwork'], 260)
+        saved, manifest, _ = assets.package.export_files(output, 'windows')
+        self.assertEqual({name: saved[name] for name in files}, files)
+        self.assertEqual(manifest['support_artwork']['files'], sorted(artwork))
+        self.assertFalse((reviewed / 'en-US/branding/hero-1920x1080.png').exists())
+
+    def test_readback_runs_before_updating_latest_and_keeps_the_old_snapshot(self):
+        files = self.materials('windows')
+        first = self.stage('first', 'windows', files)
+        old = assets.sync(self.bucket, 'windows', first, push=True, complete=True)['snapshot']
+        files['en-US/text/description.txt'] = b'New Store copy'
+        second = self.stage('second', 'windows', files)
+        data, _, _ = assets.package.export_files(second, 'windows')
+        revision = digest(encode(assets.snapshot(data, 'windows')))
+        key = assets.object_key('windows', digest(files['en-US/branding/hero-1920x1080.png']))
+        get = self.bucket.get
+
+        def damaged_readback(name):
+            if name == key and f'windows/manifests/{revision}.json' in self.bucket.data:
+                self.assertEqual(assets.latest(self.bucket, 'windows')[0], old)
+                return b'bad data', 'etag'
+            return get(name)
+
+        with patch.object(self.bucket, 'get', side_effect=damaged_readback):
+            with self.assertRaisesRegex(ValueError, 'Missing or corrupt R2 object'):
+                assets.sync(self.bucket, 'windows', second, push=True, complete=True, expected_latest=old)
+        self.assertEqual(assets.latest(self.bucket, 'windows')[0], old)
+        with self.assertRaisesRegex(ValueError, 'reviewed base'):
+            assets.sync(self.bucket, 'windows', second, push=True, complete=True, expected_latest='0'*64)
+        result = assets.sync(self.bucket, 'windows', second, push=True, complete=True, expected_latest=old)
+        self.assertEqual(result['verified_files'], len(data))
+        self.assertEqual(assets.latest(self.bucket, 'windows')[0], revision)
+        self.assertEqual(assets.resolve(self.bucket, 'windows', old)[0], old)
+
+    def test_pull_all_uses_complete_archives_and_preserves_explicit_historical_restore(self):
+        revisions = {}
+        for platform in assets.package.PLATFORMS:
+            files = self.materials(platform)
+            directory = self.stage(platform, platform, files)
+            revisions[platform] = assets.sync(self.bucket, platform, directory, push=True, complete=True,
+                                              independent=platform != 'windows')['snapshot']
+
+        linux = self.materials('linux')
+        del linux['snap-store/featured-banner.png']
+        historical = self.stage('older-shape', 'linux', linux)
+        self.bucket.clock += timedelta(minutes=1)
+        partial = assets.sync(self.bucket, 'linux', historical, push=True, independent=True)['snapshot']
+        output = self.root / 'restored'
+        result = assets.pull_all(self.bucket, output)
+        self.assertEqual({p: row['snapshot'] for p, row in result['verified'].items()}, revisions)
+        self.assertTrue((output / 'linux/snap-store/featured-banner.png').is_file())
+        for platform in assets.package.PLATFORMS:
+            self.assertTrue((output / platform / 'en-US/branding/hero-1920x1080.png').is_file())
+            self.assertTrue((output / platform / 'zh-CN/backgrounds/08-check-1920x1080.png').is_file())
+        self.assertEqual(assets.pull(self.bucket, 'linux', self.root / 'history', partial)['snapshot'], partial)
+
+
 class AssetRetention(unittest.TestCase):
     def setUp(self):
         self.bucket = MemoryBucket()

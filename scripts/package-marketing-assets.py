@@ -5,14 +5,50 @@ import hashlib
 import json
 from pathlib import Path, PurePosixPath
 import re
+import tempfile
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 PLATFORMS = ('windows', 'macos', 'linux')
+BRANDING = (
+    'app-icon-71.png', 'app-icon-150.png', 'app-icon-300.png', 'avatar-512.png', 'avatar-1024.png',
+    'poster-720x1080.png', 'poster-1440x2160.png', 'box-art-1080.png', 'box-art-2160.png', 'hero-1920x1080.png',
+)
 
 
 def digest(data):
     return hashlib.sha256(data).hexdigest()
+
+
+def required_materials(platform):
+    if platform not in PLATFORMS:
+        raise ValueError('Unsupported platform')
+    languages = json.loads((ROOT / 'resources/ui-languages.json').read_bytes())['languages']
+    scenes = json.loads((ROOT / 'specs/marketing/windows-store.json').read_bytes())['publication_scenes']
+    copy = ['copyright.txt', 'description.txt', 'features.txt', 'keywords.txt', 'scenes.json', 'short-description.txt',
+            'release-notes.txt' if platform == 'windows' else 'fields.json']
+    assets = {'snap-store/featured-banner.png'} if platform == 'linux' else set()
+    for language in languages:
+        prefix = language['id']
+        assets.update(f'{prefix}/branding/{name}' for name in BRANDING)
+        assets.update(f'{prefix}/text/{name}' for name in copy)
+        assets.update(f'{prefix}/screenshots/{scene}.png' for scene in scenes)
+        for folder in ('backgrounds', 'feature-illustrations', 'promotional'):
+            assets.update(f'{prefix}/{folder}/{scene}-1920x1080.png' for scene in scenes)
+    return assets
+
+
+def require_complete(files, platform):
+    missing = sorted(required_materials(platform) - files.keys())
+    if missing:
+        raise ValueError(f'Incomplete {platform} marketing export ({len(missing)} paths missing): '
+                         + ', '.join(missing[:5]))
+
+
+def is_support_artwork(name):
+    parts = name.split('/')
+    return name == 'snap-store/featured-banner.png' or (
+        len(parts) == 3 and parts[1] in ('backgrounds', 'branding', 'feature-illustrations') and name.endswith('.png'))
 
 
 def export_files(directory, platform):
@@ -88,6 +124,48 @@ def export_files(directory, platform):
     if manifest.get('status') == 'backgrounds-only' and captured:
         raise ValueError('Background-only export cannot claim captured languages')
     return data, manifest, bool(captured)
+
+
+def prepare(directory, artwork, platform, output):
+    """Add verified supporting artwork to a reviewed capture export in a new directory."""
+    data, manifest, _ = export_files(directory, platform)
+    extra, extra_manifest, _ = export_files(artwork, platform)
+    manifest_field = 'assets' if 'assets' in manifest else 'files'
+    candidates = extra_manifest.get('assets', extra_manifest.get('files'))
+    added = []
+    for item in candidates:
+        name = item['file']
+        if not is_support_artwork(name):
+            continue
+        if name in data:
+            if data[name] != extra[name]:
+                raise ValueError(f'Reviewed supporting artwork differs: {name}')
+            continue
+        data[name] = extra[name]
+        added.append(item)
+    require_complete(data, platform)
+    if added:
+        manifest[manifest_field].extend(added)
+        manifest['support_artwork'] = {'manifest_sha256': digest(extra['manifest.json']),
+                                       'files': sorted(item['file'] for item in added)}
+        data['manifest.json'] = (json.dumps(manifest, ensure_ascii=False, indent=2) + '\n').encode()
+        data['SHA256SUMS.txt'] = ''.join(f'{digest(content)}  {name}\n' for name, content in sorted(data.items())
+                                        if name != 'SHA256SUMS.txt').encode()
+
+    output = output.resolve()
+    if output.exists() or (output.is_relative_to(ROOT) and not (
+            output.is_relative_to(ROOT / 'build') or output.is_relative_to(ROOT / 'dist'))):
+        raise ValueError('Select a new export under build/, dist/ or outside the checkout')
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=output.parent) as tmp:
+        stage = Path(tmp) / 'export'
+        for name, content in data.items():
+            file = stage / PurePosixPath(name)
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_bytes(content)
+        export_files(stage, platform)
+        stage.rename(output)
+    return {'files': len(data), 'added_artwork': len(added)}
 
 
 def package(directory, platform, destination):

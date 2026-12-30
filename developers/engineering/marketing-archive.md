@@ -17,10 +17,19 @@ $python = './build/toolchain/desktop-tools/Scripts/python.exe'
 $source = 'build/store-listing/approved-windows'
 & $python scripts/store-assets.py diff --platform windows --input $source
 & $python scripts/store-assets.py push --platform windows --input $source
-& $python scripts/store-assets.py pull --platform windows --output build/store-listing/restored
+& $python scripts/store-assets.py pull-all --output build/store-listing/restored
 ```
 
-Replace `$source` with the export directory. Choose `windows`, `macos` or `linux`. Restore a previous export with `pull --snapshot` and its 64-digit digest. Use a new output directory. The tool validates the export manifest and checksums, reuses identical objects, reads back new writes and conditionally advances the platform's `latest.json`. Compare again on concurrent changes. After reviewing intended removals use `push --allow-removals`. Keep objects referenced by older snapshots.
+Replace `$source` with the export directory. `push` and `archive` require ten languages with eight screenshots and eight promotional images each, Store copy, backgrounds, feature illustrations, and the banners, icons, posters and square art under `branding/`. Linux also requires the shared `snap-store/featured-banner.png`. The tool reuses identical objects and reads back the new snapshot manifest and all files. After verification, `push` conditionally advances `latest.json`. Use `--expected-latest` with the prior snapshot digest to pin the reviewed starting pointer. Use `--allow-removals` only after reviewing removals. Older snapshots remain available.
+
+If a Windows capture review export lacks branding and backgrounds, render a separate artwork export and combine the two checked exports for upload. `prepare` keeps the review export's screenshots, copy and capture receipts and stops if an existing artwork path has different content.
+
+```powershell
+node scripts/build-windows-store-assets.cjs --backgrounds-only --output build/store-listing/windows-artwork
+& $python scripts/store-assets.py prepare --platform windows --input $source --artwork build/store-listing/windows-artwork --output build/store-listing/windows-complete
+```
+
+`pull-all` restores complete materials to one new directory organized by platform and language. It preserves all asset categories and platform checksum files. To restore a single platform use `pull --platform windows --output build/store-listing/windows-restored`. The tool follows `latest.json` when present. For macOS or Linux without a pointer it uses the most recently archived complete snapshot. To restore a historical snapshot or an export reconstructed from the Store listing, use `pull --snapshot` with its 64-digit digest. That option restores the chosen snapshot as archived. Use a new output directory.
 
 If only previous promotional artwork and live copy are available, run `./scripts/configure-store.ps1 -Mode partner` and `python scripts/store-bootstrap.py --product STORE_PRODUCT_ID --images build/approved --output build/store-listing/approved-windows`. This read-only procedure matches local artwork against public original hashes, imports published copy and captions and requires zero regional differences. This export is for submission only. Keep native captures, branding and render provenance separately. See [Store publishing](../market/windows/build.md).
 
