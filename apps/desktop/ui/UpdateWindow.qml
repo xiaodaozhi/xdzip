@@ -16,7 +16,7 @@ OperationWindow {
     property string targetLabel: ""
     property string archiveLabel: ""
     clientWidth: Theme.operationCreateWidth
-    requestedHeight: Math.min(Math.ceil(updateContent.implicitHeight + footer.implicitHeight), Theme.operationCreateClientHeight, Screen.desktopAvailableHeight - Theme.operationAddingScreenMargin)
+    requestedHeight: Math.min(Math.ceil(updateContent.implicitHeight + footer.implicitHeight), Theme.operationCreateClientHeight, root.screenAvailableHeight - Theme.operationAddingScreenMargin)
     property var copyDraft: null
     readonly property bool copying: copyDraft !== null
     title: copying ? qsTrId("copyEntries.title") : qsTrId("update.title")

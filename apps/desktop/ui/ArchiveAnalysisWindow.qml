@@ -18,7 +18,7 @@ OperationWindow {
     modality: Qt.WindowModal
     clientWidth: Theme.operationAnalysisWidth
     requestedHeight: Math.min(Theme.operationAnalysisClientHeight,
-                              Screen.desktopAvailableHeight - Theme.confirmationScreenMargin)
+                              root.screenAvailableHeight - Theme.confirmationScreenMargin)
     readonly property bool ready: !!report.total && controller.sessionId === session
     readonly property var summary: report.total || ({})
     readonly property bool grouped: mode.currentIndex < 2

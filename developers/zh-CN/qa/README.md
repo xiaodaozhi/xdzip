@@ -111,6 +111,12 @@ Windows 内置文本编辑器使用单一等宽字体显示 ASCII，非 ASCII �
 
 `design/hifi/` 保存设计原稿，`design/assets/` 保存产品素材，`tests/fixtures/` 保存自有可再分发回归输入；它们是持久输入，与实际运行的截图或测量输出不同。内容边界和历史整理方法见[仓库内容管理](../engineering/repository-hygiene.md)。
 
+## 跨屏与窄窗口
+
+构建浏览器测试后，运行 `ctest --test-dir build/desktop -R "^qt_mixed_screen_workspace$" --no-tests=error --output-on-failure`。Qt 离屏环境模拟 100% 和 150% 两块屏幕。在主窗口最小尺寸下，分别以简体中文和英文、100%、125%、150% 字号检查工具栏边界、展开的菜单尺寸和文字完整性。按 Esc 后焦点应回到搜索框。打开设置，缩小并恢复副屏工作区，再移除副屏，检查两个窗框是否都在剩余屏幕内。
+
+Windows 接有不同缩放的显示器时，用原生平台分别运行 `windowsNativeDpiClientSizeRoundTrip` 和 `mixedScreenWorkspace`。核对往返时客户区的实际逻辑尺寸，确认日志记录了两种设备像素比。另跑任务窗口定位用例。进度更新保留手动位置，阶段切换后按新窗框居中并限制在工作区内。实际多显示器测试单独记录系统、缩放、工作区和往返方向，虚拟屏幕无法验证原生窗口管理器的行为。
+
 ## 操作弹窗的尺寸验收
 
 先查看同类窗口和原稿。表单参考创建和添加窗口，确认操作参考 OperationConfirmationWindow，进度和结果参考 TaskWindow。对照 specs/visual/layout-scale.json 中每个角色的独立参数，缺失时先补规格、生成 Theme 并补回归。禁止通过比较正文和底栏的相对大小确定尺寸。

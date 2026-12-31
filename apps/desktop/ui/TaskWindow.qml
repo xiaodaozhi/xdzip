@@ -15,7 +15,7 @@ OperationWindow {
     function unit(value: real): real { return value * density; }
     function fontSize(size: real): int { return Math.round(Theme.controlFontSize(size, density)); }
     clientWidth: Theme.operationProgressWidth
-    requestedHeight: Math.min(Math.ceil(taskContent.implicitHeight + footer.implicitHeight), Theme.operationResultClientHeight, Screen.desktopAvailableHeight - 80)
+    requestedHeight: Math.min(Math.ceil(taskContent.implicitHeight + footer.implicitHeight), Theme.operationResultClientHeight, root.screenAvailableHeight - 80)
     property bool creating: false
     property string operationKind: creating ? "create" : "extract"
     readonly property bool checking: operationKind === "check"

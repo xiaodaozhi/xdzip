@@ -87,10 +87,6 @@ void BuildInfo::centerOnScreen(QWindow *window, QWindow *owner, bool relativeToO
         QPoint(qBound(area.x(), x, area.x() + qMax(0, area.width() - frame.width())),
                qBound(area.y(), y, area.y() + qMax(0, area.height() - frame.height()))));
 }
-int BuildInfo::availableScreenHeight(QWindow *window) const {
-    auto *screen = window && window->screen() ? window->screen() : QGuiApplication::primaryScreen();
-    return screen ? screen->availableGeometry().height() : 0;
-}
 bool BuildInfo::printVersionIfRequested(int argc, char **argv) {
     if (argc != 2)
         return false;

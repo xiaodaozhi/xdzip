@@ -35,5 +35,4 @@ class BuildInfo : public QObject {
     Q_INVOKABLE void copyVersionInfo() const;
     Q_INVOKABLE void centerOnScreen(QWindow *window, QWindow *owner = nullptr,
                                     bool relativeToOwner = false) const;
-    Q_INVOKABLE int availableScreenHeight(QWindow *window) const;
 };

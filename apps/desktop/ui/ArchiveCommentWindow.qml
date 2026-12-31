@@ -33,7 +33,7 @@ OperationWindow {
     clientWidth: Theme.confirmationLogicalWidth
     requestedHeight: Math.min(Math.ceil(content.implicitHeight + footer.implicitHeight),
                               Theme.confirmationMaximumHeight,
-                              Screen.desktopAvailableHeight - Theme.confirmationScreenMargin)
+                              root.screenAvailableHeight - Theme.confirmationScreenMargin)
     modality: Qt.WindowModal
 
     function openForCurrentArchive() {

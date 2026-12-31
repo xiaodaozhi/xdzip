@@ -146,7 +146,7 @@ OperationWindow {
         alignCapHeight: true
     }
     clientWidth: Theme.operationCreateWidth
-    requestedHeight: Math.min(Theme.operationCreateClientHeight, Screen.desktopAvailableHeight - 60,
+    requestedHeight: Math.min(Theme.operationCreateClientHeight, root.screenAvailableHeight - 60,
         volumes ? Math.ceil(createBody.implicitHeight + createFooter.implicitHeight) : Theme.operationCreateClientHeight)
     title: root.converting ? root.conversionTitle : qsTrId("ui.fe189b616c1d")
     readonly property bool targetReady: Boolean(controller.creationTargetCheck.valid) && controller.creationTargetMatches(target.text)

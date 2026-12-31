@@ -18,7 +18,7 @@ OperationWindow {
     readonly property real density: Theme.operationExtractDensity
     function unit(value: real): real { return value * density; }
     clientWidth: Theme.operationExtractWidth
-    requestedHeight: Math.min(Math.ceil(extractContent.implicitHeight + footer.implicitHeight), Math.round(unit(Theme.operationExtractClientHeight)), Screen.desktopAvailableHeight - 80)
+    requestedHeight: Math.min(Math.ceil(extractContent.implicitHeight + footer.implicitHeight), Math.round(unit(Theme.operationExtractClientHeight)), root.screenAvailableHeight - 80)
     title: qsTrId("extract.windowTitle")
     onVisibleChanged: if (!visible) controller.invalidateTarget()
     escapeClosesWindow: !target.input.activeFocus

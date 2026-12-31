@@ -21,6 +21,10 @@ ApplicationWindow {
     readonly property int linuxShadowMargin: linuxFrame.shadowAvailable ? Theme.mainLinuxShadowInset : 0
     readonly property int linuxFrameInset: linuxRestoredFrame ? linuxShadowMargin : 0
     WindowInsets.frameInset: linuxFrameInset
+    WindowWorkArea.onPlacementRequested: Qt.callLater(restoreWorkArea)
+    function restoreWorkArea() {
+        root.WindowWorkArea.keepVisible();
+    }
     readonly property Item sessionContent: linuxTitlebar ? frame : contentItem
     readonly property WallpaperView wallpaperBackdrop: AppSettings.hasWallpaper ? windowWallpaper : null
     readonly property bool windowsTitlebar: Qt.platform.os === "windows" || linuxTitlebar

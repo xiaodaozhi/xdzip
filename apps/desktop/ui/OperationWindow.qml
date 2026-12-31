@@ -9,19 +9,18 @@ Window {
     property bool escapeClosesWindow: true
     property bool centerOnScreen: false
     property bool centerPending: false
-    property int screenAvailableHeight: BuildInfo.availableScreenHeight(root)
+    readonly property int screenAvailableHeight: root.WindowWorkArea.geometry.height
     // Constraints depend on requested geometry, never the constrained height.
     property int clientWidth: Theme.operationDefaultWidth
-    property int requestedHeight: Math.min(720, Screen.desktopAvailableHeight - 80)
+    property int requestedHeight: Math.min(720, root.screenAvailableHeight - 80)
     readonly property bool waylandFrame: linuxFrame.wayland
     readonly property int shadowInset: waylandFrame ? Theme.mainLinuxShadowInset : 0
     readonly property int frameCornerRadius: waylandFrame ? Theme.mainLinuxCornerRadius : 0
     readonly property int titlebarHeight: waylandFrame ? Theme.mainLinuxCaptionSize + 2 * Theme.mainLinuxCaptionRightInset : 0
     readonly property int frameHeight: 2 * shadowInset + titlebarHeight
     readonly property int surfaceWidth: clientWidth + 2 * shadowInset
-    readonly property int surfaceHeight: waylandFrame
-        ? Math.min(requestedHeight + frameHeight, Math.max(frameHeight + 1, screenAvailableHeight))
-        : requestedHeight
+    readonly property int surfaceHeight: Math.max(frameHeight + 1,
+        Math.min(requestedHeight + frameHeight, screenAvailableHeight))
     WindowInsets.frameInset: shadowInset
     transientParent: owner
     modality: Qt.NonModal
@@ -47,7 +46,12 @@ Window {
     }
     Component.onCompleted: applyRequestedHeight()
     onSurfaceHeightChanged: Qt.callLater(applyRequestedHeight)
-    onScreenChanged: screenAvailableHeight = BuildInfo.availableScreenHeight(root)
+    WindowWorkArea.onPlacementRequested: Qt.callLater(restoreWorkArea)
+    function restoreWorkArea() {
+        if (!visible) return;
+        applyRequestedHeight();
+        root.WindowWorkArea.keepVisible();
+    }
     onVisibleChanged: if (!visible) centerPending = false
     onFrameSwapped: if (centerPending) {
         centerPending = false;
@@ -78,7 +82,6 @@ Window {
         }
         if (owner) screen = owner.screen;
         if (centerOnScreen && !waylandFrame) BuildInfo.centerOnScreen(root, owner);
-        screenAvailableHeight = BuildInfo.availableScreenHeight(root);
         layoutAndCenter();
         PopupPresentation.present(root, true);
         // Native title bar margins and layout can settle after the window is shown.

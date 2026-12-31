@@ -12,7 +12,7 @@ OperationWindow {
     modality: Qt.WindowModal
     clientWidth: Theme.operationChecksumWidth
     requestedHeight: Math.min(Theme.operationChecksumClientHeight,
-                              Screen.desktopAvailableHeight - Theme.confirmationScreenMargin)
+                              root.screenAvailableHeight - Theme.confirmationScreenMargin)
     property string source: ""
     property bool loading: false
     property bool saving: false

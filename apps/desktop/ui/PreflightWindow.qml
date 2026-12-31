@@ -46,7 +46,7 @@ OperationWindow {
         return formatSource.formatSize(value);
     }
     clientWidth: Theme.preflightLogicalWidth
-    readonly property real heightLimit: Math.min(Theme.preflightMaximumHeight, Screen.desktopAvailableHeight - 80)
+    readonly property real heightLimit: Math.min(Theme.preflightMaximumHeight, root.screenAvailableHeight - 80)
     requestedHeight: Math.min(Math.ceil(content.implicitHeight + footer.implicitHeight), heightLimit)
     ColumnLayout {
         anchors.fill: parent

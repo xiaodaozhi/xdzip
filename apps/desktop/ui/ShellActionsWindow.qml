@@ -10,7 +10,7 @@ OperationWindow {
     signal cancelRequested()
     signal dismissed()
     clientWidth: Theme.operationProgressWidth
-    requestedHeight: Math.min(Math.ceil(content.implicitHeight + footer.implicitHeight), Theme.operationResultClientHeight, Screen.desktopAvailableHeight - 80)
+    requestedHeight: Math.min(Math.ceil(content.implicitHeight + footer.implicitHeight), Theme.operationResultClientHeight, root.screenAvailableHeight - 80)
     title: qsTrId("shell.title")
     onClosing: root.dismissed()
     ColumnLayout {

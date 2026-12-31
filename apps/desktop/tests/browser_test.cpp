@@ -458,6 +458,8 @@ static bool waitForNativeExposure(QWindow *window) {
 }
 
 // TableView delegates belong to its visual tree, not necessarily its QObject tree.
+void checkScreenWorkspace(QQuickItem *(*findItem)(QQuickItem *, const QString &));
+
 static QQuickItem *findVisual(QQuickItem *item, const QString &name) {
     if (item->property("inReusePool").toBool())
         return nullptr;
@@ -13898,6 +13900,9 @@ QtObject {
             }
         }
         settings->close();
+    }
+    void mixedScreenWorkspace() {
+        checkScreenWorkspace(findVisual);
     }
     void localizedMainWindowAndMenuLayout_data() {
         settingsSelectorsHaveConsistentGeometry_data();

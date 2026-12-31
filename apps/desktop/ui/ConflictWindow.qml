@@ -31,7 +31,7 @@ OperationWindow {
     readonly property real density: Theme.operationExtractDensity
     function unit(value: real): real { return value * density; }
     clientWidth: Theme.operationConflictWidth
-    requestedHeight: Math.min(Math.ceil(conflictContent.implicitHeight + footer.implicitHeight), Theme.operationConflictClientHeight, Screen.desktopAvailableHeight - 80)
+    requestedHeight: Math.min(Math.ceil(conflictContent.implicitHeight + footer.implicitHeight), Theme.operationConflictClientHeight, root.screenAvailableHeight - 80)
     title: qsTrId("ui.bbd2a22f3a54")
     ColumnLayout {
         anchors.fill: parent; spacing: root.unit(0)

@@ -61,7 +61,7 @@ OperationWindow {
     modality: Qt.WindowModal
     clientWidth: Theme.operationCompareWidth
     requestedHeight: Math.min(Theme.operationCompareClientHeight,
-                              Screen.desktopAvailableHeight - Theme.confirmationScreenMargin)
+                              root.screenAvailableHeight - Theme.confirmationScreenMargin)
     property string session: ""
     property string baseline: ""
     property var report: ({})

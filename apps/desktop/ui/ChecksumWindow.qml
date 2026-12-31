@@ -15,7 +15,7 @@ OperationWindow {
     clientWidth: Theme.operationChecksumWidth
     requestedHeight: Math.min(Math.ceil(body.implicitHeight + 2 * Theme.confirmationContentInset + footer.implicitHeight),
                               Theme.operationChecksumClientHeight,
-                              Screen.desktopAvailableHeight - Theme.confirmationScreenMargin)
+                              root.screenAvailableHeight - Theme.confirmationScreenMargin)
     property string session: ""
     property bool selection: false
     property var inputs: []

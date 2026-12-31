@@ -87,7 +87,7 @@ qt_add_qml_module(xdzip-ui-resources
     URI Xdzip.Settings VERSION 1.0
     DEPENDENCIES QtQuick
     OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/qml/Xdzip/Settings"
-    SOURCES ArchiveCredentials.h ArchiveCredentials.cpp PreviewImages.h PreviewImages.cpp ImagePreviewProcess.h ImagePreviewProcess.cpp UiPreferences.h UiPreferences.cpp LandscapeCache.h LandscapeCache.cpp WallpaperView.h WallpaperView.cpp UiFonts.h UiFonts.cpp WindowsFrame.h WindowsFrame.cpp LinuxFrame.h LinuxFrame.cpp BuildInfo.h BuildInfo.cpp PopupPresentation.h PopupPresentation.cpp WindowPixelRatio.h WindowPixelRatio.cpp)
+    SOURCES ArchiveCredentials.h ArchiveCredentials.cpp PreviewImages.h PreviewImages.cpp ImagePreviewProcess.h ImagePreviewProcess.cpp UiPreferences.h UiPreferences.cpp LandscapeCache.h LandscapeCache.cpp WallpaperView.h WallpaperView.cpp UiFonts.h UiFonts.cpp WindowsFrame.h WindowsFrame.cpp LinuxFrame.h LinuxFrame.cpp BuildInfo.h BuildInfo.cpp PopupPresentation.h PopupPresentation.cpp WindowPixelRatio.h WindowPixelRatio.cpp WindowWorkArea.h WindowWorkArea.cpp)
 # Compile the QML declared in the resource manifest ahead of first launch.
 # Keep the original source resources available for Qt's cache fallback.
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/ui.qrc")
@@ -399,7 +399,7 @@ if(BUILD_TESTING)
     add_test(NAME qt_association_descriptions COMMAND xdzip-association-description-tests
         -o "${CMAKE_CURRENT_BINARY_DIR}/association-descriptions-tests.log,txt" -o -,txt)
     add_executable(xdzip-browser-tests tests/browser_test.cpp
-        tests/BrowserRequestTests.cpp tests/BrowserRequestTests.h
+        tests/BrowserRequestTests.cpp tests/BrowserRequestTests.h tests/work_area.cpp
         tests/test_environment.cpp tests/test_environment.h)
     if(MSVC)
         # The browser regression translation unit exceeds COFF's default section limit.
@@ -456,7 +456,13 @@ if(BUILD_TESTING)
     add_dependencies(xdzip-browser-tests xdzip-m2-fixtures)
     target_compile_definitions(xdzip-browser-tests PRIVATE XDZIP_FIXTURES="${PROJECT_SOURCE_DIR}/tests/fixtures/zip" XDZIP_M2_FIXTURE="${XDZIP_M2_FIXTURE}" XDZIP_M2_HIERARCHICAL="${XDZIP_M2_HIERARCHICAL}")
     target_link_libraries(xdzip-browser-tests PRIVATE xdzip-desktop-sessionplugin xdzip-desktop-session
-        Qt6::QuickControls2 Qt6::QuickTest Qt6::Test)
+        Qt6::QuickControls2 Qt6::QuickTest Qt6::Test Qt6::GuiPrivate)
+    add_test(NAME qt_mixed_screen_workspace COMMAND xdzip-browser-tests
+        -platform offscreen:configfile=icon-screens.json mixedScreenWorkspace)
+    set_tests_properties(qt_mixed_screen_workspace PROPERTIES
+        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/tests"
+        ENVIRONMENT "QT_QUICK_BACKEND=software;XDZIP_TEST_SCREEN_TRANSITIONS=1"
+        TIMEOUT 60)
     add_test(NAME qt_zip_browser COMMAND Python3::Interpreter
         "${PROJECT_SOURCE_DIR}/scripts/run-browser-suite.py"
         --executable "$<TARGET_FILE:xdzip-browser-tests>"

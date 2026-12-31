@@ -8,7 +8,7 @@ OperationWindow {
     objectName: "passwordWindow"
     required property var controller
     property var prompt: controller.passwordPrompt || ({})
-    property real availableClientHeight: Screen.desktopAvailableHeight - Theme.passwordScreenMargin
+    property real availableClientHeight: root.screenAvailableHeight - Theme.passwordScreenMargin
     property bool uiReady: false
     property bool automaticPresentation: true
     property bool presentationBlocked: false

@@ -11,7 +11,7 @@ OperationWindow {
     property string itemPath: ""
     property Component extraContent
     readonly property alias extraItem: extraLoader.item
-    property real availableClientHeight: Screen.desktopAvailableHeight - Theme.confirmationScreenMargin
+    property real availableClientHeight: root.screenAvailableHeight - Theme.confirmationScreenMargin
     default property alias actions: footer.actions
     readonly property alias headingItem: headingLabel
     readonly property alias messageItem: messageLabel
