@@ -3,6 +3,10 @@
   "locale": "zh-TW",
   "name": "中文 (繁体)",
   "messages": {
+    "center.confirmClear": "確認清除「%1」中的 %2 筆記錄？保留已產生的檔案。",
+    "center.allHistory": "全部歷程記錄",
+    "center.filtered": "篩選結果",
+    "center.selected": "所選項目",
     "center.title": "工作中心",
     "center.settings": "工作設定",
     "center.parallel": "最大並行數",

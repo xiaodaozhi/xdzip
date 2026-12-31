@@ -88,6 +88,8 @@ On Windows the built-in editor uses one monospace face for ASCII and assigns a s
 
 Input preparation must allow cancellation. Late results must never start a cancelled task or replace a later request. Drag hints for additions check local paths and transport limits. The runtime must still check file types, links and identities before confirmation. Verify that bursts of progress share a refresh while input requests and terminal states appear immediately. External edits require a fingerprint before launch and another check before write-back. Also test draft retention after failed saves, paging, missing recent files, wallpaper switching and preservation of the previous image on failure.
 
+Check export and clearing for selected, filtered and all history. Verify the selection model through accessible press and toggle actions. Cancel must leave the records unchanged. Preserve tasks completed during confirmation, interrupted tasks and files on disk.
+
 ## Status and evidence locations
 
 For numbered ZIP and 7z edits, read back the entire new set after additions, replacements and deletions. Verify the original part limit, protection, growth and shrinkage. Check missing or changed inputs, cancellation, a foreign trailing part and failure during publication. No old part may be modified or foreign file removed. Exercise the desktop operations in both languages and all supported text sizes.

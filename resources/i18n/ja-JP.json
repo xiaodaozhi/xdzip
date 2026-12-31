@@ -3,6 +3,10 @@
   "locale": "ja-JP",
   "name": "日本語",
   "messages": {
+    "center.confirmClear": "「%1」の記録を %2 件消去しますか？出力ファイルは残ります。",
+    "center.allHistory": "すべての履歴",
+    "center.filtered": "絞り込み結果",
+    "center.selected": "選択項目",
     "center.title": "タスクセンター",
     "center.settings": "タスク設定",
     "center.parallel": "最大同時実行数",

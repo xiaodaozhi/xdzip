@@ -3,6 +3,10 @@
   "locale": "zh-CN",
   "name": "中文 (简体)",
   "messages": {
+    "center.confirmClear": "确认清除“%1”中的 %2 条记录？保留已生成的文件。",
+    "center.allHistory": "全部历史",
+    "center.filtered": "筛选结果",
+    "center.selected": "选中项",
     "center.title": "任务中心",
     "center.settings": "任务设置",
     "center.parallel": "最大并发数",

@@ -42,6 +42,7 @@ class TaskBook final : public QObject {
     Q_INVOKABLE void configure(int limit, int days);
     Q_INVOKABLE void remove(const QString &id);
     Q_INVOKABLE void clearHistory();
+    Q_INVOKABLE bool clearRecords(const QStringList &ids);
     Q_INVOKABLE bool exportReport(const QStringList &ids);
     QByteArray report(const QStringList &ids) const;
     QVariantMap plan(const QString &id) const;

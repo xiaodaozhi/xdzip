@@ -3,6 +3,10 @@
   "locale": "en-US",
   "name": "English (US)",
   "messages": {
+    "center.confirmClear": "Clear records from “%1” (%2)? Output files will be kept.",
+    "center.allHistory": "All history",
+    "center.filtered": "Filtered results",
+    "center.selected": "Selected",
     "center.title": "Task center",
     "center.settings": "Task settings",
     "center.parallel": "Parallel tasks",

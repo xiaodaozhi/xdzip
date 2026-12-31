@@ -24,6 +24,8 @@ Selecione **Cancelar** na janela da tarefa para solicitar a interrupção e agua
 
 Abra a **Central de tarefas** pelo menu de tarefas na parte inferior da janela. Ela reúne todas as janelas e fechá-la mantém as tarefas em execução. Escolha de 1 a 4 tarefas paralelas, uma por padrão. Conflitos ou falta de recursos fazem a tarefa aguardar.
 
+Selecione no histórico da central de tarefas os itens a exportar ou apagar. Sem seleção, vale o filtro atual. Para apagar tudo, mostre todos os resultados e datas. Confira o escopo e a quantidade antes de confirmar. As tarefas concluídas nesse intervalo são mantidas.
+
 Após uma interrupção, confira a origem e o destino. Retomar compara os arquivos existentes byte a byte, grava apenas os ausentes e para ao detectar diferenças. Repetir pede novas senhas e decisões de conflito. Arquivos divididos ou aninhados, links, autorizações extras, caminhos transformados e exportações temporárias não permitem retomada. Cada arquivo é lido desde o início.
 
 Filtre por período e resultado e exporte em JSON. Mantenha apenas a sessão atual por padrão ou escolha 1, 7, 30 ou 90 dias. Com todos os parâmetros, repita a extração, a verificação ou a criação simples sem criptografia a partir de arquivos. Se houver alterações, inicie outra tarefa. Limpar o histórico preserva os arquivos e as tarefas interrompidas.

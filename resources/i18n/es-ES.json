@@ -3,6 +3,10 @@
   "locale": "es-ES",
   "name": "Español",
   "messages": {
+    "center.confirmClear": "¿Borrar los registros de «%1» (%2)? Se conservarán los archivos.",
+    "center.allHistory": "Todo el historial",
+    "center.filtered": "Resultados filtrados",
+    "center.selected": "Selección",
     "center.title": "Centro de tareas",
     "center.settings": "Ajustes de tareas",
     "center.parallel": "Tareas paralelas",

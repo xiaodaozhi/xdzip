@@ -3,6 +3,10 @@
   "locale": "ru-RU",
   "name": "Русский",
   "messages": {
+    "center.confirmClear": "Очистить записи «%1» (%2)? Файлы сохранятся.",
+    "center.allHistory": "Вся история",
+    "center.filtered": "Результаты фильтра",
+    "center.selected": "Выбранные",
     "center.title": "Центр задач",
     "center.settings": "Настройки задач",
     "center.parallel": "Параллельные задачи",

@@ -24,6 +24,8 @@ After an unexpected exit, expand an interrupted item, check the source and desti
 
 Filter history by time and result and export JSON. Keep just this session by default or select 1, 7, 30 or 90 days. Extraction, checking and simple unencrypted creation from files can run again when all parameters are available. Start a new task if inputs or outputs change. Clearing history preserves outputs and interrupted records.
 
+Select history entries in the task center to export or clear just those entries. With nothing selected, both actions use the current filter. To clear all history, show all results and all dates. Check the scope and count before confirming. Tasks that finish during confirmation are kept.
+
 Open a waiting task in the task menu to see its position and why it is waiting. Move it up or down, or cancel it before it starts. When Pause is available, the current task stops at the next safe checkpoint and keeps its place. Choose Resume or cancel it to let later tasks proceed. Remaining time appears only when the total is known and enough progress has been measured.
 
 ## Retry an extraction

@@ -24,6 +24,8 @@ Wählen Sie im Aufgabenfenster **Abbrechen**, um einen Stopp anzufordern, und wa
 
 Öffnen Sie das **Aufgabencenter** unten im Aufgabenmenü. Es zeigt Aufgaben aller Fenster. Schließen beendet keine Aufgabe. Wählen Sie 1 bis 4 parallele Aufgaben, standardmäßig eine. Konflikte und Ressourcenmangel führen zum Warten.
 
+Wählen Sie im Aufgabenverlauf die Einträge zum Exportieren oder Löschen aus. Ohne Auswahl gilt der aktuelle Filter. Zeigen Sie zum Löschen des gesamten Verlaufs alle Ergebnisse und Zeiträume an. Prüfen Sie Umfang und Anzahl vor dem Bestätigen. Inzwischen abgeschlossene Aufgaben bleiben erhalten.
+
 Prüfen Sie nach einem Abbruch Quelle und Ziel im unterbrochenen Eintrag. Fortsetzen vergleicht vorhandene Dateien beim Entpacken byteweise, schreibt nur fehlende und stoppt bei Abweichungen. Erneutes Ausführen fragt nach Konflikten und Passwörtern. Geteilte oder verschachtelte Archive, Links, Zusatzfreigaben, besondere Pfadregeln und temporäre Exporte sind ausgenommen. Dateien werden von Anfang an gelesen.
 
 Filtern Sie den Verlauf nach Zeit und Ergebnis und exportieren Sie JSON. Standard ist die aktuelle Sitzung, alternativ 1, 7, 30 oder 90 Tage. Mit vollständigen Parametern lassen sich Entpacken, Prüfen und einfaches unverschlüsseltes Erstellen aus Dateien wiederholen. Beginnen Sie bei Änderungen neu. Das Löschen des Verlaufs erhält Dateien und unterbrochene Aufgaben.

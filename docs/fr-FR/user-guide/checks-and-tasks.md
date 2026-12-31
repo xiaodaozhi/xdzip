@@ -24,6 +24,8 @@ Choisissez **Annuler** dans la fenêtre de la tâche pour demander l’arrêt et
 
 Ouvrez le **Centre des tâches** dans le menu des tâches en bas de la fenêtre. La fermeture de cette vue laisse les tâches de toutes les fenêtres actives. Choisissez de 1 à 4 tâches parallèles, une par défaut. Les conflits et le manque de ressources imposent une attente.
 
+Dans le centre des tâches, sélectionnez les entrées à exporter ou à effacer. Sans sélection, les deux actions utilisent le filtre actuel. Pour tout effacer, affichez tous les résultats et toutes les dates. Vérifiez la portée et le nombre avant de confirmer. Les tâches terminées entre-temps sont conservées.
+
 Après une interruption, vérifiez la source et la destination. La reprise compare les fichiers existants octet par octet, écrit ceux qui manquent et s’arrête en cas de différence. Une relance redemande les mots de passe et les choix de conflit. Les archives fractionnées ou imbriquées, liens, autorisations supplémentaires, chemins transformés et exports temporaires sont exclus. Les fichiers sont relus depuis le début.
 
 Filtrez par date et résultat et exportez en JSON. Gardez la session en cours par défaut ou 1, 7, 30 ou 90 jours. Avec les paramètres complets, relancez l’extraction, le contrôle ou la création simple non chiffrée à partir de fichiers. En cas de changement, créez une tâche. Effacer l’historique conserve les fichiers et les tâches interrompues.

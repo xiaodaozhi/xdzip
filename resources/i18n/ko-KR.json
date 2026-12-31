@@ -3,6 +3,10 @@
   "locale": "ko-KR",
   "name": "한국어",
   "messages": {
+    "center.confirmClear": "“%1”에서 기록 %2개를 지울까요? 출력 파일은 유지됩니다.",
+    "center.allHistory": "전체 기록",
+    "center.filtered": "필터 결과",
+    "center.selected": "선택 항목",
     "center.title": "작업 센터",
     "center.settings": "작업 설정",
     "center.parallel": "동시 작업 수",

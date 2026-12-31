@@ -3,6 +3,10 @@
   "locale": "fr-FR",
   "name": "Français",
   "messages": {
+    "center.confirmClear": "Effacer les entrées de « %1 » (%2) ? Les fichiers seront conservés.",
+    "center.allHistory": "Tout l’historique",
+    "center.filtered": "Résultats filtrés",
+    "center.selected": "Sélection",
     "center.title": "Centre des tâches",
     "center.settings": "Paramètres",
     "center.parallel": "Tâches parallèles",

@@ -22,8 +22,29 @@ FocusScope {
     property string expanded: ""
     property string notice: ""
     property bool preferences: false
+    property var selectedIds: []
+    property var pendingIds: []
+    property string pendingScope: ""
+    readonly property bool confirming: pendingIds.length > 0
+    readonly property var targets: filtered.filter(t => !selectedIds.length || selectedIds.includes(t.id)).map(t => t.id)
+    readonly property string scopeLabel: selectedIds.length ? qsTrId("center.selected")
+        : category.currentIndex === 4 && range.currentIndex === 0 ? qsTrId("center.allHistory")
+        : qsTrId("center.filtered")
+    function confirmRemoval(ids: var, label: string) {
+        pendingScope = label;
+        pendingIds = ids.slice();
+    }
+    function resetScope() {
+        selectedIds = [];
+        pendingIds = [];
+        expanded = "";
+        notice = "";
+    }
     signal dismiss()
-    Keys.onEscapePressed: dismiss()
+    Keys.onEscapePressed: {
+        if (confirming) pendingIds = [];
+        else dismiss();
+    }
     Keys.onShortcutOverride: event => {
         if (event.key !== Qt.Key_Tab && event.key !== Qt.Key_Backtab)
             event.accepted = true;
@@ -99,6 +120,8 @@ FocusScope {
     // Keep delegates and keyboard focus stable while rates and order change.
     ListModel { id: rows; dynamicRoles: true }
     function syncRows() {
+        const retained = selectedIds.filter(id => filtered.some(t => t.id === id));
+        if (retained.length !== selectedIds.length) selectedIds = retained;
         for (let i = 0; i < filtered.length; ++i) {
             const item = filtered[i];
             let j = i;
@@ -182,25 +205,57 @@ FocusScope {
                 Component.onCompleted: currentIndex = root.book?.recovery ? 3 : 0
                 implicitWidth: Math.max(Theme.mainSearchWidth / 2, Math.ceil(widestOption) + leftPadding + rightPadding + root.gap)
                 Accessible.name: qsTrId("center.title")
-                onCurrentIndexChanged: { root.expanded = ""; root.notice = ""; }
+                onCurrentIndexChanged: root.resetScope()
             }
             OperationSelect {
                 id: range
+                objectName: "historyRange"
+                onCurrentIndexChanged: root.resetScope()
                 visible: root.history
                 model: root.periods.map(n => n ? qsTrId("center.days").arg(n) : qsTrId("center.anyTime"))
                 implicitWidth: Math.ceil(widestOption) + leftPadding + rightPadding + root.gap
                 Accessible.name: qsTrId("center.anyTime")
             }
             OperationButton {
+                objectName: "historyExport"
                 visible: root.history
-                enabled: rows.count > 0
+                enabled: !root.confirming && root.targets.length > 0
                 text: qsTrId("center.export")
-                onClicked: if (!root.book.exportReport(root.filtered.map(t => t.id))) root.notice = qsTrId("center.storage")
+                onClicked: if (!root.book.exportReport(root.targets)) root.notice = qsTrId("center.storage")
             }
             OperationButton {
-                visible: root.history
-                text: qsTrId("tasks.clearFinished")
-                onClicked: root.manager.clearFinishedTasks()
+                objectName: "historyClear"
+                visible: root.history && !root.confirming
+                enabled: root.targets.length > 0
+                text: qsTrId("manage.clear") + " " + root.scopeLabel + " (" + root.targets.length + ")"
+                onClicked: root.confirmRemoval(root.targets, root.scopeLabel)
+            }
+        }
+        RowLayout {
+            visible: root.confirming
+            Layout.fillWidth: true
+            spacing: root.gap
+            Text {
+                Layout.fillWidth: true
+                color: root.secondaryInk
+                font.pixelSize: Theme.mainPropertySize
+                wrapMode: Text.Wrap
+                text: qsTrId("center.confirmClear").arg(root.pendingScope).arg(root.pendingIds.length)
+            }
+            OperationButton {
+                objectName: "historyCancel"
+                text: qsTrId("common.cancel")
+                onClicked: root.pendingIds = []
+            }
+            OperationButton {
+                objectName: "historyConfirm"
+                text: qsTrId("manage.clear")
+                onClicked: {
+                    const ids = root.pendingIds;
+                    root.pendingIds = [];
+                    if (root.book.clearRecords(ids)) root.resetScope();
+                    else root.notice = qsTrId("center.storage");
+                }
             }
         }
         Text {
@@ -264,6 +319,16 @@ FocusScope {
                         RowLayout {
                             Layout.fillWidth: true
                             spacing: root.inset
+                            OperationCheck {
+                                objectName: "historySelect-" + row.identity
+                                visible: root.history
+                                enabled: !root.confirming
+                                Accessible.name: root.taskName(row.t) + " " + (row.t.archive || row.t.source || row.identity)
+                                checked: root.selectedIds.includes(row.identity)
+                                onClicked: root.selectedIds = root.selectedIds.includes(row.identity)
+                                    ? root.selectedIds.filter(id => id !== row.identity)
+                                    : root.selectedIds.concat([row.identity])
+                            }
                             ColumnLayout {
                                 Layout.fillWidth: true
                                 Layout.minimumWidth: 0
@@ -349,7 +414,11 @@ FocusScope {
                                 }
                                 OperationButton {
                                     text: qsTrId("center.remove")
-                                    onClicked: root.book.remove(row.identity)
+                                    enabled: !root.confirming
+                                    onClicked: {
+                                        if (root.interrupted) root.book.remove(row.identity);
+                                        else root.confirmRemoval([row.identity], qsTrId("center.selected"));
+                                    }
                                 }
                             }
                         }

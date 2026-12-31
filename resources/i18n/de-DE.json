@@ -3,6 +3,10 @@
   "locale": "de-DE",
   "name": "Deutsch",
   "messages": {
+    "center.confirmClear": "Einträge aus „%1“ löschen (%2)? Ausgabedateien bleiben erhalten.",
+    "center.allHistory": "Gesamter Verlauf",
+    "center.filtered": "Filterergebnisse",
+    "center.selected": "Auswahl",
     "center.title": "Aufgabencenter",
     "center.settings": "Einstellungen",
     "center.parallel": "Parallele Aufgaben",

@@ -3,6 +3,10 @@
   "locale": "pt-BR",
   "name": "Português (Brasil)",
   "messages": {
+    "center.confirmClear": "Limpar registros de “%1” (%2)? Os arquivos serão mantidos.",
+    "center.allHistory": "Todo o histórico",
+    "center.filtered": "Resultados filtrados",
+    "center.selected": "Seleção",
     "center.title": "Central de tarefas",
     "center.settings": "Configurações",
     "center.parallel": "Tarefas paralelas",

@@ -6409,6 +6409,13 @@ QtObject {
                     !bytes.contains("params"));
             QCOMPARE(book.records().size(), 1);
             QVERIFY(book.records().first().toMap().value("partial").toBool());
+            const auto later = book.begin({{"kind", "check"}, {"archive", "later.zip"}});
+            book.update(later, {{"status", "succeeded"}, {"terminal", true}});
+            QVERIFY(book.clearRecords({later, later, id}));
+            QCOMPARE(book.records().size(), 1);
+            QCOMPARE(book.records().first().toMap().value("id").toString(), check);
+            QVERIFY(book.plan(later).isEmpty());
+            QVERIFY(!book.clearRecords({}));
         }
         {
             TaskBook book;
@@ -6594,6 +6601,41 @@ QtObject {
         QTRY_VERIFY(!glass->isVisible());
         QCOMPARE(history->parentItem()->property("color").value<QColor>(), baseline);
         checkCorners(history);
+        QVERIFY(history->setProperty("contentY", 0));
+        const auto latest = book->records().first().toMap().value("id").toString();
+        QQuickItem *choice = nullptr;
+        QTRY_VERIFY((choice = findVisual(center, "historySelect-" + latest)));
+        auto *clear = findVisual(center, "historyClear");
+        auto *cancel = findVisual(center, "historyCancel");
+        auto *confirm = findVisual(center, "historyConfirm");
+        QVERIFY(clear && cancel && confirm);
+        const bool active = QAccessible::isActive();
+        QAccessible::setActive(true);
+        const auto restoreActive = qScopeGuard([active] { QAccessible::setActive(active); });
+        auto *ax = QAccessible::queryAccessibleInterface(choice);
+        QVERIFY(ax && ax->actionInterface() && !ax->text(QAccessible::Name).isEmpty());
+        ax->actionInterface()->doAction(QAccessibleActionInterface::pressAction());
+        QTRY_VERIFY(choice->property("checked").toBool());
+        ax->actionInterface()->doAction(QAccessibleActionInterface::toggleAction());
+        QTRY_VERIFY(!choice->property("checked").toBool());
+        QVERIFY(QMetaObject::invokeMethod(choice, "click"));
+        QVERIFY(QMetaObject::invokeMethod(clear, "click"));
+        QTRY_VERIFY(confirm->isVisible() && !choice->isEnabled());
+        QVERIFY(QMetaObject::invokeMethod(cancel, "click"));
+        QCOMPARE(book->records().size(), 11);
+        QVERIFY(QMetaObject::invokeMethod(clear, "click"));
+        if (!audit.isEmpty())
+            QVERIFY(visual_audit::save(window, audit, "clear-" + language + QString::number(factor)));
+        QVERIFY(QMetaObject::invokeMethod(confirm, "click"));
+        QCOMPARE(book->records().size(), 10);
+        QVERIFY(book->plan(latest).isEmpty());
+        QVERIFY(filter->setProperty("currentIndex", 5));
+        QVERIFY(QMetaObject::invokeMethod(clear, "click"));
+        const auto late = book->begin({{"kind", "check"}, {"archive", "late.zip"}});
+        book->update(late, {{"terminal", true}, {"status", "succeeded"}});
+        QVERIFY(QMetaObject::invokeMethod(confirm, "click"));
+        QCOMPARE(book->records().size(), 1);
+        QCOMPARE(book->records().first().toMap().value("id").toString(), late);
         sessions.clearFinishedTasks();
         QVERIFY(book->records().isEmpty() && QFileInfo::exists(completed));
     }

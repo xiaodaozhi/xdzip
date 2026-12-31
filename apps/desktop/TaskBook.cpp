@@ -351,6 +351,24 @@ void TaskBook::clearHistory() {
     m_rows.removeIf([](const auto &r) { return terminal(r.value("status").toString()); });
     save();
 }
+bool TaskBook::clearRecords(const QStringList &ids) {
+    const QSet<QString> targets(ids.cbegin(), ids.cend());
+    if (targets.isEmpty())
+        return false;
+    // Only remove the terminal identities confirmed by the user. New completions
+    // and interrupted records can appear while the confirmation is visible.
+    const auto previous = m_rows;
+    const auto removed = m_rows.removeIf([&](const auto &row) {
+        const auto id = row.value("id").toString();
+        return targets.contains(id) && !m_running.contains(id) &&
+               terminal(row.value("status").toString());
+    });
+    if (!removed || save())
+        return true;
+    m_rows = previous;
+    emit changed();
+    return false;
+}
 void TaskBook::remove(const QString &id) {
     if (m_running.contains(id))
         return;
