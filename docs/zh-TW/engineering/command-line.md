@@ -26,6 +26,10 @@ xdzip analyze archive.zip --json
 xdzip diff old.zip current.zip --text --json
 xdzip diff ./baseline current.zip --extract-to ./changes
 xdzip find archive.zip "ext:txt,md -draft" --in docs --limit 20 --json
+xdzip search archive.zip "invoice" --filter ext:txt --depth 1 --jsonl
+xdzip duplicates archive.zip --json
+xdzip sync archive.zip ./source --dry-run --json
+xdzip sync archive.zip ./source --apply --proof PREVIEW_PROOF
 xdzip extract archive.zip docs/ -C output
 xdzip extract archive.zip --entry-id 3 -C output
 xdzip extract archive.zip -C output --dry-run --json
@@ -79,6 +83,12 @@ xdzip gui archive.zip
 <a name="xdzip-归档行为"></a>
 
 ## 歸檔行為
+
+`search` 會在每個文字檔中尋找第一個符合的字串，區分大小寫。用 `--in` 限制目錄，`--filter` 篩選檔案，`--depth` 設定巢狀層數（0 至 8，預設 0）。JSON 的行號從 1 開始，欄位偏移從 0 開始，以 UTF-16 碼元計算。`duplicates` 依驗證後的內容分組，不修改檔案。檢查不完整時傳回 1。
+
+`sync ARCHIVE DIRECTORY` 預設預覽將本機目錄內容同步至現有壓縮檔的結果。寫入需加 `--apply`，覆寫有變更的檔案還需 `--overwrite`。預設保留壓縮檔中獨有的檔案。若要刪除，先用 `--mirror` 預覽，再用 `--apply --mirror --delete` 執行。缺少授權時傳回 3。執行時以 `--proof` 傳入預覽的 `data.proof`，計畫變更時會拒絕寫入。
+
+`search`、`duplicates`、`sync`、`find`、`diff` 和 `analyze` 支援 `--json` 或 `--jsonl`。後者逐筆輸出 `data` 下各頂層陣列的元素，`type` 為陣列名稱。即使結果為空，最後一行仍會輸出含 `exit_code` 的 `summary` 記錄。此模式下，未產生報告的錯誤會寫入 `stderr`。
 
 `diff`依基準、新版的順序比較檔案，其中一方可為目錄。`--exact` 讀取配對檔案，`--text` 另顯示有限的文字差異，`--extract-to` 先精確比對再從第二個壓縮檔解壓縮。讀取失敗時結束代碼為 1，不執行解壓縮。每方最多 20,000 個檔案，名稱共限 4 MiB。精確讀取每個檔案最多 64 MiB，每次比較共 512 MiB。
 
@@ -205,7 +215,7 @@ xdzip list sample.zip --include "*.txt" --exclude "temp/" --jsonl
 
 `list`、`extract` 和 `convert` 可重複指定 `--include` 和 `--exclude`，區分大小寫，排除優先。一個星號比對名稱，兩個星號可跨目錄。篩選輸出僅處理符合的檔案，不可同時指定精確項目，沒有符合項目時不寫入。
 
-`list`、`find`、`test`、`analyze` 和 `extract` 用 `-` 讀取標準輸入。`create` 和 `add` 用 `--stdin-name` 指定檔名。輸入上限為 24 GiB，需要暫存空間，不能與密碼共用標準輸入。`extract --stdout` 僅接受一個一般檔案，`create -` 需指定 `--format`。通過驗證才輸出二進位資料，診斷寫入 `stderr`。串流輸出不可搭配 `--json`。
+`list`、`find`、`search`、`duplicates`、`test`、`analyze` 和 `extract` 用 `-` 讀取標準輸入。`create` 和 `add` 用 `--stdin-name` 指定檔名。輸入上限為 24 GiB，需要暫存空間，不能與密碼共用標準輸入。`extract --stdout` 僅接受一個一般檔案，`create -` 需指定 `--format`。通過驗證才輸出二進位資料，診斷寫入 `stderr`。串流輸出不可搭配 `--json`。
 
 ```sh
 xdzip create - --format zip --stdin-name data.bin < data.bin > data.zip

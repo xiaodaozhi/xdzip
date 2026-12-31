@@ -10,6 +10,7 @@ mod desktop;
 mod installation;
 mod output;
 mod pipeline;
+mod reports;
 mod runtime;
 mod selection;
 mod system;
@@ -718,8 +719,11 @@ fn execute(name: &str, matches: &ArgMatches, interactive: bool, chinese: bool) -
     let archive_arg = matches
         .get_one::<String>("archive")
         .ok_or("invalid_options")?;
-    let stdin_archive =
-        archive_arg == "-" && matches!(name, "list" | "find" | "analyze" | "test" | "extract");
+    let stdin_archive = archive_arg == "-"
+        && matches!(
+            name,
+            "list" | "find" | "search" | "duplicates" | "analyze" | "test" | "extract"
+        );
     let format = matches.try_get_one::<String>("format").ok().flatten();
     if (archive_arg == "-" && !stdin_archive && format.is_none())
         || (archive_arg != "-" && format.is_some())
@@ -801,6 +805,11 @@ fn execute(name: &str, matches: &ArgMatches, interactive: bool, chinese: bool) -
             .try_get_one::<String>("filename-encoding")
             .ok()
             .flatten();
+        // Content requests can encounter encrypted members after a successful
+        // metadata open. Bind an explicitly supplied secret to the session.
+        if password_stdin && matches!(name, "search" | "duplicates" | "sync") {
+            runtime.secret = Some(terminal::password(true, interactive, chinese)?);
+        }
         runtime.open(path_text(&archive)?, encoding.map(String::as_str))?;
         if runtime.format == "ARC" && password_stdin && matches!(name, "test" | "extract") {
             runtime.secret = Some(terminal::password(true, interactive, chinese)?);
@@ -861,6 +870,8 @@ fn execute(name: &str, matches: &ArgMatches, interactive: bool, chinese: bool) -
         return Ok(report);
     }
     match name {
+        "search" => reports::search(&mut runtime, matches, archive_arg),
+        "duplicates" | "sync" => reports::maintenance(&mut runtime, name, matches),
         "find" => runtime.find(
             matches.get_one::<String>("query").unwrap(),
             matches.get_one::<String>("in").unwrap(),
@@ -1065,6 +1076,10 @@ pub fn run() -> i32 {
     }
     let result = execute(name, sub, interactive, chinese)
         .unwrap_or_else(|error| Response::failure(name, error));
+    if streaming && reports::supports(name) && !result.data.is_null() {
+        return reports::emit_lines(result)
+            .unwrap_or_else(|error| Response::failure(name, error).emit(false, chinese));
+    }
     if streaming && result.exit == 0 {
         return 0;
     }

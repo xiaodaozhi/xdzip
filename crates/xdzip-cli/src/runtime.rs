@@ -115,7 +115,7 @@ impl Runtime {
         {
             return Err(Failure::usage("invalid_filename_encoding"));
         }
-        let mut attempted = self.pea_keyfile.is_some();
+        let mut attempted = self.pea_keyfile.is_some() || self.secret.is_some();
         if attempted && self.secret_from_stdin && self.secret.is_none() {
             self.secret = Some(terminal::password(true, self.interactive, self.chinese)?);
         }

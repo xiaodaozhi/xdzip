@@ -37,6 +37,8 @@ impl Failure {
             "invalid_search" => 2,
             "unsupported_system"
             | "interaction_required"
+            | "overwrite_required"
+            | "delete_required"
             | "authorization_required"
             | "manual_install"
             | "desktop_unavailable"
@@ -140,6 +142,17 @@ impl Response {
             serde_json::to_writer(io::stdout().lock(), self)
                 .map_err(io::Error::other)
                 .and_then(|_| writeln!(io::stdout().lock()))
+        } else if self.status == "partial"
+            && matches!(self.command.as_str(), "search" | "duplicates")
+        {
+            writeln!(io::stdout().lock(), "{}", self.text).and_then(|_| {
+                writeln!(
+                    io::stderr().lock(),
+                    "xdzip: {} ({})",
+                    explanation(&self.error_code, chinese, false),
+                    self.error_code
+                )
+            })
         } else if self.exit != 0 {
             let mut stderr = io::stderr().lock();
             let printed = if self.error_code.is_empty()
@@ -210,6 +223,16 @@ impl Response {
 
 fn explanation(code: &str, chinese: bool, checking: bool) -> &'static str {
     let (zh, en) = match code {
+        "overwrite_required" => (
+            "替换已有文件需要 --overwrite。",
+            "Use --overwrite to replace changed files.",
+        ),
+        "delete_required" => (
+            "镜像删除需要 --delete。",
+            "Use --delete to authorize mirror deletions.",
+        ),
+        "search_incomplete" => ("部分内容未能搜索。", "Some content could not be searched."),
+        "duplicates_incomplete" => ("部分文件未能检查。", "Some files could not be checked."),
         "invalid_manifest" => ("校验清单格式无效。", "Invalid checksum manifest."),
         "invalid_algorithm" => ("不支持此摘要算法。", "Unsupported digest algorithm."),
         "cancelled" if checking => ("已取消完整性检查", "Archive check cancelled"),

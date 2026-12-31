@@ -22,6 +22,10 @@ xdzip analyze archive.zip --json
 xdzip diff old.zip current.zip --text --json
 xdzip diff ./baseline current.zip --extract-to ./changes
 xdzip find archive.zip "ext:txt,md -draft" --in docs --limit 20 --json
+xdzip search archive.zip "invoice" --filter ext:txt --depth 1 --jsonl
+xdzip duplicates archive.zip --json
+xdzip sync archive.zip ./source --dry-run --json
+xdzip sync archive.zip ./source --apply --proof PREVIEW_PROOF
 xdzip extract archive.zip docs/ -C output
 xdzip extract archive.zip --entry-id 3 -C output
 xdzip extract archive.zip -C output --dry-run --json
@@ -75,6 +79,12 @@ WinZip AES 項目では method は ZIP ヘッダーの方式 ID、effective_meth
 <a name="xdzip-archive-behavior"></a>
 
 ## アーカイブの動作
+
+`search` は大文字と小文字を区別し、各テキストファイルで最初に一致する文字列を返します。`--in` と `--filter` で対象を絞り、`--depth` で入れ子の深さを 0〜8 に設定します（既定は 0）。JSON の行番号は 1 から、UTF-16 の列オフセットは 0 から始まります。`duplicates` はファイルを変更せずに内容を検証して分類します。検査が不完全な場合は 1 を返します。
+
+`sync ARCHIVE DIRECTORY` はローカルフォルダーの内容を既存のアーカイブに同期する計画を表示します。書き込みには `--apply`、変更されたファイルの上書きにはさらに `--overwrite` が必要です。アーカイブにしかないファイルは保持されます。削除するには `--mirror` で確認し、`--apply --mirror --delete` で実行します。許可が足りない場合は 3 を返します。実行時に `--proof` に確認時の `data.proof` を指定すると、計画が変わった場合に書き込みを拒否します。
+
+`search`、`duplicates`、`sync`、`find`、`diff`、`analyze` では `--json` または `--jsonl` を選べます。後者は `data` 直下の配列の要素を 1 行ずつ出力し、`type` に配列名を入れます。結果が空でも最後の `summary` に `exit_code` が入ります。レポートがない場合のエラーは `stderr` に出力します。
 
 `diff`は基準、現在の順で比較します。片方はフォルダーでも構いません。`--exact` で内容を確認し、`--text` で制限付きのテキスト差分も表示します。`--extract-to` は確認後に 2 番目のアーカイブから展開します。読込失敗時は終了コード 1 で展開しません。各側は 20,000 ファイル、名前は合計 4 MiB までです。内容確認は各ファイル 64 MiB、比較全体 512 MiB までです。
 
@@ -199,7 +209,7 @@ xdzip list sample.zip --include "*.txt" --exclude "temp/" --jsonl
 
 `list`、`extract`、`convert` では `--include` と `--exclude` を繰り返し指定できます。大文字と小文字を区別し、除外を優先します。星印一つは名前内、二つは複数の階層に一致します。フィルター出力はファイルのみで、直接指定と併用できません。一致しなければ書き込みません。
 
-`list`、`find`、`test`、`analyze`、`extract` で `-` を指定すると標準入力を使用します。`create` と `add` は `--stdin-name` で名前を指定します。入力は最大 24 GiB で、一時領域が必要です。パスワードと標準入力を共有できません。`extract --stdout` は通常ファイル一つ、`create -` は `--format` が必要です。検証後にバイナリを出力し、診断は `stderr` に送ります。`--json` と併用できません。
+`list`、`find`、`search`、`duplicates`、`test`、`analyze`、`extract` で `-` を指定すると標準入力を使用します。`create` と `add` は `--stdin-name` で名前を指定します。入力は最大 24 GiB で、一時領域が必要です。パスワードと標準入力を共有できません。`extract --stdout` は通常ファイル一つ、`create -` は `--format` が必要です。検証後にバイナリを出力し、診断は `stderr` に送ります。`--json` と併用できません。
 
 ```sh
 xdzip create - --format zip --stdin-name data.bin < data.bin > data.zip

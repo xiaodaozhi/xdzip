@@ -101,6 +101,20 @@ impl Request {
                 json!({"ranges":a.matching_ranges(Some(&self.path),&BTreeSet::new(),cancel)?}),
             );
         }
+        // A report only reads physical IDs. Do not require writable names
+        // or a rewrite-capable format until a deletion is actually requested.
+        if self.mode == 4 && self.proof.is_empty() && self.selected.is_empty() {
+            let view;
+            let source = if a.disk.is_some() {
+                view = a.task_view(&[], true, "", cancel)?;
+                &view
+            } else {
+                a
+            };
+            let result = self.duplicates(source, cancel)?;
+            a.source.validate().map_err(|_| "source_changed")?;
+            return Ok(result);
+        }
         if !a.can_update() {
             return Err("unsupported_feature");
         }
@@ -121,7 +135,9 @@ impl Request {
         result
     }
     fn duplicates(self, a: &Archive, cancel: &Cancellation) -> Result<Outcome> {
-        existing_names(&a.rows, cancel)?;
+        if !self.proof.is_empty() || !self.selected.is_empty() {
+            existing_names(&a.rows, cancel)?;
+        }
         let mut candidates = BTreeMap::<u64, Vec<&Entry>>::new();
         let mut skipped = 0;
         for row in a.rows.iter().filter(|r| !r.directory) {

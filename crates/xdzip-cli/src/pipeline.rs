@@ -150,23 +150,22 @@ fn one(line: &[u8], chinese: bool) -> Result<Response> {
         .subcommand()
         .ok_or_else(|| Failure::usage("invalid_arguments"))?;
     // No shell, recursive dispatch, prompts, or nested consumers of the batch streams.
-    if !matches!(
-        name,
-        "list"
-            | "find"
-            | "test"
-            | "analyze"
-            | "extract"
-            | "create"
-            | "add"
-            | "rename"
-            | "delete"
-            | "convert"
-            | "volumes"
-            | "diff"
-            | "recover"
-            | "hash"
-    ) || reads_stdin(sub)
+    if !(crate::reports::supports(name)
+        || matches!(
+            name,
+            "list"
+                | "test"
+                | "extract"
+                | "create"
+                | "add"
+                | "rename"
+                | "delete"
+                | "convert"
+                | "volumes"
+                | "recover"
+                | "hash"
+        ))
+        || reads_stdin(sub)
         || stream(name, sub)
         || flag(sub, "password-stdin")
         || flag(sub, "source-password-stdin")

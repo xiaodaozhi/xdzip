@@ -57,6 +57,11 @@ impl FormatDescriptor {
     }
 }
 
+/// Archive candidates accepted by desktop drag-in and nested content search.
+pub fn drop_suffixes() -> &'static [&'static str] {
+    generated::DROP_SUFFIXES
+}
+
 /// Enumerate built-in declarations without loading a runtime specification or external backend.
 pub fn formats() -> &'static [FormatDescriptor] {
     generated::DESCRIPTORS

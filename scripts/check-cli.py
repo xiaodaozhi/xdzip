@@ -21,6 +21,125 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def check_reports(work, invoke, command, binary, env):
+    root = work / 'reports'
+    root.mkdir()
+    archive = root / 'data.zip'
+    nested = io.BytesIO()
+    with zipfile.ZipFile(nested, 'w') as z:
+        z.writestr('inner.txt', b'second')
+    with zipfile.ZipFile(archive, 'x') as z:
+        z.writestr('docs/a.txt', b'first\n  second')
+        z.writestr('copy.txt', b'first\n  second')
+        z.writestr('other.txt', b'first\n  random')
+        z.writestr('inner.zip', nested.getvalue())
+        z.writestr('binary.bin', b'a\0b')
+    original = archive.read_bytes()
+    hit = invoke('search', archive, 'second', '--in', 'docs')['data']
+    assert hit['count'] == 1 and hit['rows'][0]['path'] == 'docs/a.txt'
+    assert (hit['rows'][0]['hit']['line'], hit['rows'][0]['hit']['column']) == (2, 2)
+    rows = invoke('search', '-', 'second', '--depth', 1, '--filter', 'ext:txt', stdin=original)['data']['rows']
+    assert len(rows) == 3
+    assert next(r for r in rows if r['path'] == 'inner.txt')['place']['layers'][0]['name'] == 'inner.zip'
+    assert invoke('search', archive, 'SECOND')['data']['count'] == 0
+    assert invoke('duplicates', '-', stdin=original)['summary'] == dict(files=2, groups=1, skipped=0)
+    assert archive.read_bytes() == original
+    readonly = root / 'single.txt.gz'
+    readonly.write_bytes(gzip.compress(b'single'))
+    assert invoke('duplicates', readonly)['summary'] == dict(files=0, groups=0, skipped=0)
+    assert invoke('sync', readonly, root, code=1)['error_code'] == 'unsupported_feature'
+    same = root / 'same.zip'
+    with zipfile.ZipFile(same, 'x') as z:
+        z.writestr('one', b'same')
+        z.writestr('two', b'same')
+    same.write_bytes(same.read_bytes().replace(b'two', b'one'))
+    group = invoke('duplicates', same)['data']['groups'][0]
+    assert [(r['name'], r['id']) for r in group] == [('one', '1'), ('one', '2')]
+
+    def lines(*args, code=0):
+        result = command(*args, '--jsonl', code=code)
+        assert not result.stderr
+        return [json.loads(line) for line in result.stdout.splitlines()]
+
+    folder = root / 'local'
+    folder.mkdir()
+    (folder / 'empty').mkdir()
+    (folder / 'copy.txt').write_bytes(b'replacement')
+    (folder / 'added.txt').write_bytes(b'added')
+    sync = ['sync', archive, folder]
+    for args in (['find', archive, 'txt'], ['search', archive, 'second'], ['duplicates', archive],
+                 ['analyze', archive], ['diff', archive, archive, '--exact'], sync):
+        expected = invoke(*args)
+        *records, end = lines(*args)
+        assert end.pop('type') == 'summary' and end.pop('exit_code') == 0
+        for record in records:
+            assert record['command'] == args[0]
+            end['data'][record['type']].append(record['data'])
+        assert end == expected, args[0]
+    assert len(lines('search', archive, 'absent', '--filter', 'ext:txt')) == 1
+    unsafe = ROOT / 'tests/fixtures/zip/unsafe-names.zip'
+    skipped = lines('duplicates', unsafe, code=1)[-1]
+    assert skipped['summary']['skipped'] > 0 and skipped['status'] == 'partial'
+    error = command('search', root / 'missing.zip', 'test', '--jsonl', code=1)
+    assert not error.stdout and error.stderr
+    assert b'copy.txt' in command('search', archive, 'second').stdout
+    command('sync', archive, folder, '--apply', '--dry-run', code=2)
+    command('sync', archive, folder, '--apply', '--delete', code=2)
+    invoke('sync', archive, root, code=1)
+    preview = invoke(*sync, '--dry-run')
+    assert preview['summary']['actions'] == dict(add=2, overwrite=1, keep=4, delete=0, equal=0)
+    assert invoke(*sync, '--apply', code=3)['error_code'] == 'overwrite_required'
+    assert invoke(*sync, '--apply', '--overwrite', '--mirror', code=3)['error_code'] == 'delete_required'
+    (folder / 'added.txt').write_bytes(b'other')
+    stale = invoke(*sync, '--apply', '--overwrite', '--proof', preview['data']['proof'], code=1)
+    assert stale['error_code'] == 'source_changed' and archive.read_bytes() == original
+    jobs = [['search', archive, 'second'], [*sync, '--apply'], ['duplicates', archive],
+            ['search', archive, 'second', '--password-stdin'], sync]
+    batch = b''.join(json.dumps(list(map(str, job))).encode() + b'\n' for job in jobs)
+    records = [json.loads(line) for line in command('batch', stdin=batch, code=1).stdout.splitlines()]
+    assert [(r['line'], r['exit_code']) for r in records] == [(1, 0), (2, 3), (3, 0), (4, 2), (5, 0)]
+    assert len(command('batch', '--fail-fast', stdin=batch, code=3).stdout.splitlines()) == 2
+    assert archive.read_bytes() == original
+    proof = records[-1]['data']['proof']
+    assert invoke(*sync, '--apply', '--proof', proof, '--overwrite')['summary']['applied']
+    assert invoke(*sync, '--apply')['data']['changes'] == 0
+    with zipfile.ZipFile(archive) as z:
+        assert z.read('copy.txt') == b'replacement' and z.read('added.txt') == b'other'
+        assert z.read('other.txt') == b'first\n  random' and 'empty/' in z.namelist()
+    mirror = invoke(*sync, '--mirror')['data']
+    assert sum(r['action'] == 'delete' for r in mirror['rows']) == 4
+    invoke(*sync, '--mirror', '--apply', '--delete', '--proof', mirror['proof'])
+    assert invoke(*sync, '--mirror')['data']['changes'] == 0
+    with zipfile.ZipFile(archive) as z:
+        assert 'other.txt' not in z.namelist()
+    (folder / 'new.txt').write_bytes(b'new')
+    assert invoke(*sync, '--apply')['summary']['actions']['add'] == 1
+
+    protected = root / 'protected.zip'
+    secret = b'fixture-password\n'
+    invoke('create', protected, folder / 'new.txt', '--encrypt', '--password-stdin', stdin=secret)
+    partial = lines('search', protected, 'new', code=1)
+    assert partial[-1]['status'] == 'partial' and partial[0]['data']['kind'] == 'password'
+    # Leave stdin open. Receiving EOF must never be required to finish a noninteractive report.
+    for options, expected in (([], 1), (['--password-stdin'], 0)):
+        with subprocess.Popen([binary, 'search', protected, 'new',
+                               '--json', '--non-interactive', *options], cwd=work, env=env, stdin=subprocess.PIPE,
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE) as proc:
+            try:
+                if options:
+                    proc.stdin.write(secret)
+                    proc.stdin.flush()
+                assert proc.wait(timeout=30) == expected
+                assert secret.strip() not in proc.stdout.read() + proc.stderr.read()
+            finally:
+                if proc.poll() is None:
+                    proc.kill()
+    for password, code in ((secret, 0), (b'invalid-password\n', 1)):
+        result = command('search', protected, 'new', '--json', '--password-stdin', stdin=password, code=code)
+        assert password.strip() not in result.stdout + result.stderr
+        assert json.loads(result.stdout)['data']['count'] == (1 if not code else 0)
+
+
 def check_pipelines(work, invoke, command):
     root = work / "pipelines"
     root.mkdir()
@@ -1258,6 +1377,8 @@ def check(binary, worker, output, payload=None, install_fixture=False, default_w
         invoke('create',work/'literal.zip','--','--input.txt')
         assert invoke('list',work/'literal.zip')['data']['entries'][0]['path'] == '--input.txt'
         duplicate = ROOT/'tests/fixtures/zip/normal.zip'
+        check_reports(work, invoke, command, binary, env)
+        record('desktop-reports-sync-authorization-jsonl')
         check_pipelines(work, invoke, command)
         record("cli_entry_edits_filtered_selection_binary_pipes_and_json_lines")
         check_volumes(work, invoke)

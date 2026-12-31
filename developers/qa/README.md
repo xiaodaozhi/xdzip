@@ -90,6 +90,8 @@ Input preparation must allow cancellation. Late results must never start a cance
 
 ## Status and evidence locations
 
+Compare CLI search, exact duplicate groups and both sync previews with the desktop runtime on identical inputs. Reconstruct JSON from JSON Lines, check both streams, batch line numbers and exit codes. Verify that missing overwrite or deletion consent and stale previews leave the archive unchanged. Test noninteractive passwords without leaking secrets.
+
 For CLI updates, verify both download destinations and managed installation using an owned fixture. Confirm that archive decoding uses a source checked against the signed digest. Cover setup resume and removal of a matching partial registration. Test that canceling a desktop update check releases its CLI request. Record Windows EFS admission and macOS Finder directory opening on their respective platforms.
 
 Check legal TAR filenames with prefixes resembling other formats and extract both a nested Compound File and a selected stream. Cover the declared single-stream compression ratio and cancellation of native worker writes. After saving and reopening text containing nonbreaking spaces and Unicode line separators, compare the exported UTF-8 bytes. Verify original-byte export for files containing U+2029. Exercise ordinary static SVG preview and its restricted element set.

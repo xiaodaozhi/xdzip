@@ -22,6 +22,10 @@ xdzip analyze archive.zip --json
 xdzip diff old.zip current.zip --text --json
 xdzip diff ./baseline current.zip --extract-to ./changes
 xdzip find archive.zip "ext:txt,md -draft" --in docs --limit 20 --json
+xdzip search archive.zip "invoice" --filter ext:txt --depth 1 --jsonl
+xdzip duplicates archive.zip --json
+xdzip sync archive.zip ./source --dry-run --json
+xdzip sync archive.zip ./source --apply --proof PREVIEW_PROOF
 xdzip extract archive.zip docs/ -C output
 xdzip extract archive.zip --entry-id 3 -C output
 xdzip extract archive.zip -C output --dry-run --json
@@ -75,6 +79,12 @@ La progression, les erreurs et les demandes interactives sont envoyées à stder
 <a name="xdzip-archive-behavior"></a>
 
 ## Comportement des archives
+
+`search` renvoie la première occurrence littérale par fichier texte en respectant la casse. `--in` et `--filter` limitent la recherche. `--depth` autorise de 0 à 8 niveaux imbriqués (0 par défaut). En JSON, les lignes commencent à 1 et les décalages de colonne UTF-16 à 0. `duplicates` regroupe les fichiers selon leur contenu vérifié sans les modifier. Un contrôle incomplet renvoie 1.
+
+`sync ARCHIVE DIRECTORY` simule la copie du contenu du dossier local dans une archive existante. Utilisez `--apply` pour écrire et ajoutez `--overwrite` pour remplacer les fichiers modifiés. Les fichiers propres à l’archive sont conservés. Pour les supprimer, vérifiez le plan avec `--mirror` puis lancez `--apply --mirror --delete`. Une autorisation manquante renvoie 3. Passez `data.proof` de la simulation à `--proof` pour refuser un plan modifié.
+
+Pour `search`, `duplicates`, `sync`, `find`, `diff` et `analyze`, choisissez `--json` ou `--jsonl`. Ce dernier émet une ligne par élément des tableaux directement sous `data`, avec leur nom dans `type`. La ligne finale `summary` contient `exit_code` même si le résultat est vide. Les erreurs sans rapport vont vers `stderr`.
 
 `diff` compare la référence puis la version actuelle. Un côté peut être un dossier. `--exact` vérifie les contenus, `--text` ajoute les différences de texte dans certaines limites et `--extract-to` extrait de la seconde archive après vérification. Un échec de lecture bloque l’extraction et renvoie le code 1. Limites par côté de 20 000 fichiers et 4 Mio de noms. La lecture exacte est limitée à 64 Mio par fichier et 512 Mio au total.
 
@@ -199,7 +209,7 @@ xdzip list sample.zip --include "*.txt" --exclude "temp/" --jsonl
 
 Avec `list`, `extract` et `convert`, répétez `--include` et `--exclude`. La casse compte et les exclusions priment. Une étoile couvre un nom, deux traversent les dossiers. Le filtrage ne produit que des fichiers et exclut la sélection exacte. Sans correspondance, rien n’est écrit.
 
-Pour `list`, `find`, `test`, `analyze` et `extract`, `-` lit l’entrée standard. Pour `create` et `add`, utilisez `--stdin-name`. Limite de 24 GiB avec espace temporaire, sans lecture simultanée du mot de passe sur `stdin`. `extract --stdout` exige un fichier ordinaire et `create -` exige `--format`. Les données binaires suivent la vérification. Les diagnostics vont sur `stderr`. Ne combinez pas ces flux avec `--json`.
+Pour `list`, `find`, `search`, `duplicates`, `test`, `analyze` et `extract`, `-` lit l’entrée standard. Pour `create` et `add`, utilisez `--stdin-name`. Limite de 24 GiB avec espace temporaire, sans lecture simultanée du mot de passe sur `stdin`. `extract --stdout` exige un fichier ordinaire et `create -` exige `--format`. Les données binaires suivent la vérification. Les diagnostics vont sur `stderr`. Ne combinez pas ces flux avec `--json`.
 
 ```sh
 xdzip create - --format zip --stdin-name data.bin < data.bin > data.zip

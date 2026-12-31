@@ -22,6 +22,10 @@ xdzip analyze archive.zip --json
 xdzip diff old.zip current.zip --text --json
 xdzip diff ./baseline current.zip --extract-to ./changes
 xdzip find archive.zip "ext:txt,md -draft" --in docs --limit 20 --json
+xdzip search archive.zip "invoice" --filter ext:txt --depth 1 --jsonl
+xdzip duplicates archive.zip --json
+xdzip sync archive.zip ./source --dry-run --json
+xdzip sync archive.zip ./source --apply --proof PREVIEW_PROOF
 xdzip extract archive.zip docs/ -C output
 xdzip extract archive.zip --entry-id 3 -C output
 xdzip extract archive.zip -C output --dry-run --json
@@ -73,6 +77,12 @@ xdzip gui archive.zip
 进度、错误和交互提示写入 stderr。JSON、非终端或 `--non-interactive` 禁止询问，缺少密码或冲突决定时取消等待中的任务，等待清理后返回 interaction_required。退出码为 0（成功或明确交接）、1（失败、部分完成或清理警告）、2（参数错误）、3（缺少交互、授权或安装条件）、130（已确认取消）。显式 skip 是已执行的策略，跳过数量仍单独报告。取消未被接纳且提交已完成时保留真实完成结果。
 
 ## 归档行为
+
+`search` 在每个文本文件中查找首个匹配项，按原文匹配，区分大小写。用 `--in` 限定目录，`--filter` 筛选文件，`--depth` 指定嵌套层数（0 至 8，默认 0）。JSON 中行号从 1 开始，列偏移从 0 开始，按 UTF-16 码元计算。`duplicates` 按核实后的内容分组，不修改文件。检查不完整时返回 1。
+
+`sync ARCHIVE DIRECTORY` 默认预演将本地目录中的内容同步到已有压缩文件。写入需加 `--apply`，覆盖有变化的文件还需 `--overwrite`。默认保留压缩文件中独有的文件。如需删除，先用 `--mirror` 预演，再用 `--apply --mirror --delete` 执行。缺少授权返回 3。执行时用 `--proof` 传入预演的 `data.proof`，计划发生变化时会拒绝写入。
+
+`search`、`duplicates`、`sync`、`find`、`diff` 和 `analyze` 支持 `--json` 或 `--jsonl`。后者将 `data` 下各个顶层数组的元素逐条输出，`type` 为数组名。即使结果为空，末行仍输出含 `exit_code` 的 `summary` 记录。此模式下，未生成报告的错误写入 `stderr`。
 
 `diff`按基准、新版的顺序比较文件，其中一侧可以是目录。`--exact` 读取配对文件，`--text` 额外显示限量的文本差异，`--extract-to` 先精确比对再从第二个压缩包提取。读取失败时退出码为 1，不执行提取。每侧最多 20,000 个文件，路径和显示名共限 4 MiB。精确读取每个文件最多 64 MiB，每次比较双方合计最多 512 MiB。
 
@@ -195,7 +205,7 @@ xdzip list sample.zip --include "*.txt" --exclude "temp/" --jsonl
 
 `list`、`extract` 和 `convert` 支持重复使用 `--include` 和 `--exclude`，区分大小写，排除优先。单个星号匹配名称，两个星号匹配多层目录。筛选输出只处理匹配文件，不能同时指定精确条目，无匹配时不会写出文件。
 
-`list`、`find`、`test`、`analyze` 和 `extract` 用 `-` 读取标准输入。`create` 和 `add` 用 `--stdin-name` 指定输入文件名。输入最多 24 GiB，需要临时空间，不能与密码共用标准输入。`extract --stdout` 只接受一个普通文件，`create -` 需要 `--format`。校验通过后才输出二进制，诊断写入 `stderr`。流式输出不能和 `--json` 同用。
+`list`、`find`、`search`、`duplicates`、`test`、`analyze` 和 `extract` 用 `-` 读取标准输入。`create` 和 `add` 用 `--stdin-name` 指定输入文件名。输入最多 24 GiB，需要临时空间，不能与密码共用标准输入。`extract --stdout` 只接受一个普通文件，`create -` 需要 `--format`。校验通过后才输出二进制，诊断写入 `stderr`。流式输出不能和 `--json` 同用。
 
 ```sh
 xdzip create - --format zip --stdin-name data.bin < data.bin > data.zip

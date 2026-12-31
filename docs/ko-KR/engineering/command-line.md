@@ -22,6 +22,10 @@ xdzip analyze archive.zip --json
 xdzip diff old.zip current.zip --text --json
 xdzip diff ./baseline current.zip --extract-to ./changes
 xdzip find archive.zip "ext:txt,md -draft" --in docs --limit 20 --json
+xdzip search archive.zip "invoice" --filter ext:txt --depth 1 --jsonl
+xdzip duplicates archive.zip --json
+xdzip sync archive.zip ./source --dry-run --json
+xdzip sync archive.zip ./source --apply --proof PREVIEW_PROOF
 xdzip extract archive.zip docs/ -C output
 xdzip extract archive.zip --entry-id 3 -C output
 xdzip extract archive.zip -C output --dry-run --json
@@ -75,6 +79,12 @@ WinZip AES 항목에서 method는 ZIP 헤더의 방식 ID이며 effective_method
 <a name="xdzip-archive-behavior"></a>
 
 ## 압축 파일 동작
+
+`search`는 대소문자를 구분하여 각 텍스트 파일에서 처음 일치하는 문자열을 반환합니다. `--in` 및 `--filter`로 범위를 좁히고 `--depth`로 중첩 깊이를 0에서 8까지 지정합니다(기본값 0). JSON 행 번호는 1부터, UTF-16 열 오프셋은 0부터 시작합니다. `duplicates`는 파일을 변경하지 않고 검증된 내용별로 그룹화합니다. 검사가 불완전하면 1을 반환합니다.
+
+`sync ARCHIVE DIRECTORY`는 로컬 폴더 내용을 기존 압축 파일에 동기화할 계획을 보여 줍니다. 쓰려면 `--apply`를, 변경된 파일을 덮어쓰려면 `--overwrite`도 지정합니다. 압축 파일에만 있는 파일은 유지됩니다. 삭제하려면 `--mirror`로 확인한 뒤 `--apply --mirror --delete`로 실행합니다. 권한이 부족하면 3을 반환합니다. 실행 시 `--proof`에 미리 보기의 `data.proof`를 전달하면 계획이 달라진 경우 쓰기를 거부합니다.
+
+`search`, `duplicates`, `sync`, `find`, `diff` 및 `analyze`에서 `--json` 또는 `--jsonl`을 선택합니다. 후자는 `data` 바로 아래 배열의 요소를 한 줄씩 출력하며 `type`은 배열 이름입니다. 빈 결과에도 마지막 `summary`에 `exit_code`가 포함됩니다. 보고서가 없는 오류는 `stderr`로 출력됩니다.
 
 `diff`는 기준과 현재 순서로 비교하며 한쪽은 폴더여도 됩니다. `--exact`는 내용을 확인하며 `--text`는 제한된 텍스트 차이도 표시합니다. `--extract-to`는 확인 후 두 번째 압축 파일에서 추출합니다. 읽기 실패 시 종료 코드는 1이고 추출하지 않습니다. 각 쪽의 제한은 파일 20,000개와 이름 4 MiB입니다. 내용 확인은 파일당 64 MiB, 전체 512 MiB로 제한됩니다.
 
@@ -199,7 +209,7 @@ xdzip list sample.zip --include "*.txt" --exclude "temp/" --jsonl
 
 `list`, `extract`, `convert`에서 `--include`와 `--exclude`를 반복할 수 있습니다. 대소문자를 구분하고 제외를 우선합니다. 별표 하나는 이름 안에서, 두 개는 여러 폴더에 걸쳐 일치합니다. 필터 출력은 파일만 선택하며 직접 선택과 함께 쓸 수 없습니다. 일치하지 않으면 기록하지 않습니다.
 
-`list`, `find`, `test`, `analyze`, `extract`는 `-` 로 표준 입력을 읽습니다. `create`와 `add`는 `--stdin-name`을 사용합니다. 입력은 최대 24 GiB이며 임시 공간이 필요하고 암호와 표준 입력을 공유할 수 없습니다. `extract --stdout`은 일반 파일 하나만 허용하고 `create -` 는 `--format`이 필요합니다. 검증 후 바이너리를 출력하고 진단은 `stderr`로 보냅니다. `--json`과 함께 사용할 수 없습니다.
+`list`, `find`, `search`, `duplicates`, `test`, `analyze`, `extract`는 `-` 로 표준 입력을 읽습니다. `create`와 `add`는 `--stdin-name`을 사용합니다. 입력은 최대 24 GiB이며 임시 공간이 필요하고 암호와 표준 입력을 공유할 수 없습니다. `extract --stdout`은 일반 파일 하나만 허용하고 `create -` 는 `--format`이 필요합니다. 검증 후 바이너리를 출력하고 진단은 `stderr`로 보냅니다. `--json`과 함께 사용할 수 없습니다.
 
 ```sh
 xdzip create - --format zip --stdin-name data.bin < data.bin > data.zip

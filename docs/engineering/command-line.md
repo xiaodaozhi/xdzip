@@ -22,6 +22,10 @@ xdzip analyze archive.zip --json
 xdzip diff old.zip current.zip --text --json
 xdzip diff ./baseline current.zip --extract-to ./changes
 xdzip find archive.zip "ext:txt,md -draft" --in docs --limit 20 --json
+xdzip search archive.zip "invoice" --filter ext:txt --depth 1 --jsonl
+xdzip duplicates archive.zip --json
+xdzip sync archive.zip ./source --dry-run --json
+xdzip sync archive.zip ./source --apply --proof PREVIEW_PROOF
 xdzip extract archive.zip docs/ -C output
 xdzip extract archive.zip --entry-id 3 -C output
 xdzip extract archive.zip -C output --dry-run --json
@@ -75,6 +79,12 @@ Progress, errors, and interactive prompts go to stderr. JSON, nonterminal, or `-
 <a id="归档行为"></a>
 
 ## Archive behavior
+
+`search` returns the first case-sensitive literal hit per text file. Narrow the scope with `--in` and `--filter`. `--depth` allows 0 to 8 nested levels (default 0). In JSON, line numbers start at 1 and UTF-16 column offsets at 0. `duplicates` groups files by verified content without modifying them. Incomplete checks return 1.
+
+`sync ARCHIVE DIRECTORY` previews copying local contents into an existing archive. Use `--apply` to write and `--overwrite` to replace changed files. Archive-only files stay unless you preview with `--mirror` and apply with `--mirror --delete`. Missing authorization returns 3. Pass the preview’s `data.proof` as `--proof` when applying to reject a changed plan.
+
+For `search`, `duplicates`, `sync`, `find`, `diff` and `analyze`, choose `--json` or `--jsonl`. The latter emits one record per element of each top-level array in `data`. `type` names the array. A final `summary` record includes `exit_code` even for empty results. Errors without a report go to `stderr` in this mode.
 
 `diff` compares files in baseline and current order. One side can be a directory. `--exact` reads paired files, `--text` adds bounded text changes and `--extract-to` verifies before extracting from the second archive. A read failure returns exit code 1 and prevents extraction. Limits per side are 20,000 files and 4 MiB for names. Exact reads allow 64 MiB per file and 512 MiB per comparison.
 
@@ -199,7 +209,7 @@ xdzip list sample.zip --include "*.txt" --exclude "temp/" --jsonl
 
 Repeat `--include` and `--exclude` with `list`, `extract` or `convert`. Matching is case sensitive. Exclusions win. A single star matches within a name and two stars span directories. Filtered output selects files only. Do not combine filters with exact selectors. No match writes nothing.
 
-Use `-` as input for `list`, `find`, `test`, `analyze` or `extract`. For `create` and `add`, use `--stdin-name`. Input needs temporary storage, is limited to 24 GiB and cannot share `stdin` with passwords. `extract --stdout` requires one regular file and `create -` requires `--format`. Binary output starts after verification. Diagnostics use `stderr`. Streaming output excludes `--json`.
+Use `-` as input for `list`, `find`, `search`, `duplicates`, `test`, `analyze` or `extract`. For `create` and `add`, use `--stdin-name`. Input needs temporary storage, is limited to 24 GiB and cannot share `stdin` with passwords. `extract --stdout` requires one regular file and `create -` requires `--format`. Binary output starts after verification. Diagnostics use `stderr`. Streaming output excludes `--json`.
 
 ```sh
 xdzip create - --format zip --stdin-name data.bin < data.bin > data.zip

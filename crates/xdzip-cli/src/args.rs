@@ -64,6 +64,27 @@ fn conflict() -> Arg {
         .value_parser(["ask", "skip", "rename", "overwrite"])
         .default_value("ask")
 }
+fn report_lines() -> Arg {
+    flag(
+        "jsonl",
+        "逐行输出记录和最终摘要 / Write JSON Lines records and a final summary",
+    )
+    .conflicts_with("json")
+}
+
+fn report(name: &'static str, about: &'static str) -> Command {
+    Command::new(name)
+        .about(about)
+        .arg(archive())
+        .arg(filename_encoding())
+        .arg(pea_keyfile())
+        .arg(flag(
+            "password-stdin",
+            "从标准输入读取密码 / Read password from stdin",
+        ))
+        .arg(report_lines())
+}
+
 pub fn command(chinese: bool) -> Command {
     let description = if chinese {
         "xdzip 命令行压缩工具\n不带参数显示帮助。压缩包中的路径使用正斜杠。密码不会作为命令行参数接收。"
@@ -99,19 +120,34 @@ pub fn command(chinese: bool) -> Command {
             .arg(value("check","验证清单 / Verify manifest").short('c').conflicts_with_all(["output","member","entry-id"]))
             .arg(filename_encoding().requires("archive")).arg(pea_keyfile().requires("archive"))
             .arg(flag("password-stdin","从标准输入读取压缩文件密码 / Read archive password from stdin").requires("archive")))
-        .subcommand(Command::new("diff").about("对比两个压缩包或压缩包与目录 / Compare two archives or an archive and a folder")
+        .subcommand(report("search", "在文本文件中查找内容 / Search file contents for literal text")
+            .arg(Arg::new("needle").required(true).help("区分大小写的文本 / Case-sensitive text"))
+            .arg(value("filter","按名称或元数据筛选，例如 ext:txt / Filter names or metadata, e.g. ext:txt").default_value(""))
+            .arg(value("in","限定压缩文件中的目录 / Search under this archive folder").default_value(""))
+            .arg(value("depth","嵌套压缩文件深度，默认 0 / Nested archive depth, default 0")
+                .value_parser(clap::value_parser!(u8).range(0..=8)).default_value("0")))
+        .subcommand(report("duplicates", "按内容检查重复文件，只读 / Report duplicate file contents without modifying the archive"))
+        .subcommand(report("sync", "将本地目录同步到压缩文件，默认预演 / Sync a local folder into the archive, preview by default")
+            .arg(Arg::new("directory").required(true).help("本地来源目录 / Local source directory"))
+            .arg(flag("dry-run","仅预演 / Preview only").conflicts_with("apply"))
+            .arg(flag("apply","执行核实后的同步计划 / Apply the verified plan"))
+            .arg(value("proof","要求与预演凭据一致 / Require this preview fingerprint").requires("apply"))
+            .arg(flag("overwrite","允许替换内容不同的文件 / Allow replacing changed files").requires("apply"))
+            .arg(flag("mirror","将压缩文件中独有的文件列为删除项 / Plan removal of archive-only files"))
+            .arg(flag("delete","允许镜像同步删除文件 / Authorize mirror deletions").requires_all(["mirror","apply"])))
+        .subcommand(Command::new("diff").arg(report_lines()).about("对比两个压缩包或压缩包与目录 / Compare two archives or an archive and a folder")
             .arg(Arg::new("base").required(true).help("基准路径 / Baseline"))
             .arg(archive().value_name("current")).arg(filename_encoding()).arg(pea_keyfile())
             .arg(flag("password-stdin","从标准输入读取压缩包密码 / Read active archive password from stdin"))
             .arg(flag("exact","读取文件内容精确比对 / Compare complete contents"))
             .arg(flag("text","精确比对并显示文本差异 / Include exact comparison and changed text lines"))
             .arg(value("extract-to","精确比对并提取新增及变化文件 / Verify and extract new and changed files")).arg(conflict()))
-        .subcommand(Command::new("analyze").about("仅根据元数据分析空间占用 / Analyze space usage from metadata only").arg(archive()).arg(filename_encoding()).arg(pea_keyfile()).arg(flag("password-stdin", "从标准输入读取密码 / Read password from stdin")))
+        .subcommand(Command::new("analyze").arg(report_lines()).about("仅根据元数据分析空间占用 / Analyze space usage from metadata only").arg(archive()).arg(filename_encoding()).arg(pea_keyfile()).arg(flag("password-stdin", "从标准输入读取密码 / Read password from stdin")))
         .subcommand(filters(Command::new("list").visible_alias("l").about("列举压缩包条目 / List physical archive entries").arg(archive()).arg(filename_encoding()).arg(pea_keyfile()).arg(flag("password-stdin", "从标准输入读取密码 / Read password from stdin"))
             .arg(Arg::new("offset").long("offset").value_parser(clap::value_parser!(u64).range(0..=1_000_000)).help("物理行偏移，从 0 开始 / Physical row offset, starting at 0"))
             .arg(Arg::new("limit").long("limit").value_parser(clap::value_parser!(u64).range(1..=4096)).help("分页条目数 1–4096 / Page size 1–4096")))
             .arg(flag("jsonl","每个条目输出一行 JSON / Write one JSON object per entry").conflicts_with("json")))
-        .subcommand(Command::new("find").about("按名称和元数据搜索 / Find entries by name and metadata")
+        .subcommand(Command::new("find").arg(report_lines()).about("按名称和元数据搜索 / Find entries by name and metadata")
             .arg(archive()).arg(filename_encoding()).arg(pea_keyfile()).arg(flag("password-stdin", "从标准输入读取密码 / Read password from stdin"))
             .arg(Arg::new("query").required(true).help("搜索条件，例如 *.txt -draft 或 ext:jpg,png size:>1M / Filter such as *.txt -draft or ext:jpg,png size:>1M"))
             .arg(value("in", "限定压缩包中的目录 / Search below this archive folder").default_value(""))
