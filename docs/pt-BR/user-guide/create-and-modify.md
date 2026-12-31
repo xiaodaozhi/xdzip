@@ -59,3 +59,5 @@ Em **Mais**, abra **Gerenciar arquivos**. Inverta a seleção ou use `*.txt`, `t
 Verifique duplicatas pelo conteúdo e mantenha ao menos uma cópia por grupo conforme o caminho ou a data. A sincronização da pasta local mantém itens exclusivos do arquivo compactado. Confirme separadamente a exclusão no espelhamento. As alterações exigem reconstrução completa.
 
 Até 10 etapas ficam na memória da aba. Não é possível desfazer se as versões juntas excederem 128 MiB, após alterações externas ou limpeza do histórico. Novas edições descartam a opção de refazer. Só são removidos caches verificados e inativos com mais de 7 dias.
+
+Antes de excluir, use **Salvar cópia** para guardar a seleção em um novo arquivo compactado e manter o original. Também é possível exportar uma cópia antes de salvar texto ou aplicar alterações externas. Confira as condições para desfazer na confirmação. O espelhamento mostra as quantidades de exclusões, substituições e adições. Confira as quantidades de tarefas e registros antes de apagar. Feche o menu para cancelar.

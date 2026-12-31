@@ -6,6 +6,20 @@ import "../ui" as Ui
 Item {
     Window { id: ownerWindow; visible: true; width: 1024; height: 720 }
     Ui.QuitWindow { id: quit; owner: ownerWindow }
+    Ui.MaintenanceWindow {
+        id: maintenance
+        owner: ownerWindow
+        sizeLabel: size => size + " B"
+        controller: QtObject {
+            readonly property bool canEditEntries: true
+            readonly property string sessionId: "1"
+            signal maintenanceLoaded(int value, var report)
+            function undoNotice() { return "128 MiB"; }
+            function requestMaintenance(mode, path, proof, ids) {
+                return true;
+            }
+        }
+    }
     Ui.RestartWindow { id: restart; owner: ownerWindow }
     Ui.SaveEntryTextWindow {
         id: save
@@ -20,12 +34,15 @@ Item {
             readonly property bool canEditEntries: true
             readonly property string sessionId: "1"
             function discardEntryEdit(token) {}
+            function undoNotice() { return "128 MiB"; }
+            function entryEditCurrent(token) { return token === "test"; }
             function validEntryName(name) { return name.length > 0; }
             function previewNames(token, mode, pattern, value) {
                 return {valid: true, rows: [{before: "note.txt", after: "note.md"}]};
             }
         }
     }
+    SignalSpy { id: copySpy; target: entry; signalName: "saveSelectionRequested" }
     SignalSpy { id: waitSpy; target: quit; signalName: "waitRequested" }
     SignalSpy { id: cancelSpy; target: quit; signalName: "cancelAndQuitRequested" }
     SignalSpy { id: restartSpy; target: restart; signalName: "restartRequested" }
@@ -82,6 +99,8 @@ Item {
                 fuzzyCompare(path.parent.height, Math.max(38, 13 * data.scale * 1.4 + 12), 1);
             }
             if (deleting) {
+                verify(entry.message.indexOf("128 MiB") >= 0);
+                verify(findChild(entry.contentItem, "saveBeforeDelete").visible);
                 const panel = entry.extraItem;
                 const list = findChild(panel, "entryChangeListView");
                 compare(panel.color, Ui.Theme.surface);
@@ -222,6 +241,34 @@ Item {
             console.info("CONFIRMATION_GEOMETRY " + JSON.stringify({kind:data.kind,dark:data.dark,english:data.english,fontScale:data.scale,dpr:Screen.devicePixelRatio,width:client.width,height:client.height,footerHeight:footer.height,titleSize:window.headingItem.font.pixelSize,bodySize:window.messageItem.font.pixelSize}));
             verify(TestFixture.screenshotReady(window.contentItem));
             grabImage(window.contentItem).save("confirmation-"+data.tag+".png");
+        }
+        function test_confirm_impact() {
+            maintenance.openMode(6, "");
+            maintenance.controller.maintenanceLoaded(6, {changes: 4, rows: [
+                {name: "old", status: "removed"}, {name: "older", status: "removed"},
+                {name: "replace", status: "changed"}, {name: "new", status: "added"},
+                {name: "same", status: "equal"}]});
+            maintenance.submit();
+            verify(maintenance.confirming);
+            verify(maintenance.message.includes(qsTrId("manage.mirrorScope").arg(2).arg(1).arg(1)));
+            verify(maintenance.message.includes("128 MiB"));
+            maintenance.close();
+            maintenance.openMode(8, "");
+            maintenance.controller.maintenanceLoaded(8, {rows: [
+                {kind: "preview", state: "available", size: 12, modified: 100},
+                {kind: "preview", state: "active", size: 64, modified: 100}]});
+            maintenance.submit();
+            verify(maintenance.message.includes(qsTrId("manage.clearScope").arg(maintenance.title).arg(1)));
+            maintenance.close();
+        }
+        function test_copy_before_delete() {
+            entry.configure({token: "test", session: "1", name: "note.txt",
+                             count: 1, paths: ["note.txt"], directories: [false]});
+            copySpy.clear();
+            tryVerify(() => entry.visible);
+            findChild(entry.contentItem, "saveBeforeDelete").click();
+            compare(copySpy.count, 1);
+            verify(!entry.visible);
         }
         function test_save_path_and_warning() {
             Ui.Theme.fontScale = 1.5;

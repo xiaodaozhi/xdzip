@@ -59,3 +59,5 @@ Unter **Mehr** öffnen Sie **Dateien verwalten**. Kehren Sie die Auswahl in List
 Nach Inhaltsprüfung bleibt je Gruppe mindestens eine Kopie nach Pfad oder Datum. Beim Abgleich mit dem lokalen Ordner bleiben reine Archiveinträge erhalten. Löschen beim Spiegeln separat bestätigen. Änderungen erfordern einen kompletten Neuaufbau.
 
 Pro Tab bleiben bis zu 10 Schritte im Speicher. Kein Rückgängigmachen über 128 MiB für beide Versionen, nach externen Änderungen oder Löschen des Verlaufs. Neue Änderungen verwerfen Wiederholungen. Nur geprüfte, unbenutzte Cachedateien älter als 7 Tage werden entfernt.
+
+Mit **Kopie speichern** sichern Sie vor dem Löschen die Auswahl in einem neuen Archiv. Das Original bleibt unverändert. Auch vor dem Speichern von Text oder dem Übernehmen externer Änderungen können Sie eine Kopie exportieren. Prüfen Sie im Dialog, wann eine Änderung rückgängig gemacht werden kann. Die Spiegelung zählt Löschungen, Ersetzungen und Ergänzungen getrennt. Prüfen Sie vor dem Leeren die Anzahl der Aufgaben und Verlaufseinträge. Schließen Sie das Menü zum Abbrechen.

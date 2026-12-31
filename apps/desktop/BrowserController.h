@@ -489,6 +489,8 @@ class BrowserController : public QObject {
                !archiveMutationPending();
     }
     QString editReason() const;
+    Q_INVOKABLE QString undoNotice() const;
+    static QString undoNoticeForArchive(const QString &path);
     QVariantMap externalChange() const;
     Q_INVOKABLE bool resolveExternal(const QString &token, int action, QWindow *owner);
     Q_INVOKABLE QVariantMap prepareNewEntry(bool directory);

@@ -69,6 +69,18 @@ Item {
             row.entry = {name: path, status: "unfinished"};
             compare(label.text, path);
         }
+        function test_overwrite_scope() {
+            conflict.show();
+            const check = findChild(conflict, "conflictApplyAll");
+            const notice = findChild(conflict, "conflictNotice");
+            const single = notice.text;
+            check.click();
+            compare(notice.text, qsTrId("conflict.overwriteAll"));
+            verify(notice.text !== single);
+            check.click();
+            compare(notice.text, single);
+            conflict.hide();
+        }
         function test_long_conflict_path() {
             const previous = conflict.task;
             try {

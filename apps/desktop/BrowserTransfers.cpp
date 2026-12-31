@@ -441,6 +441,20 @@ QVariantMap BrowserController::prepareEntryEdit(int row, const QString &session,
             {"includesDirectory", edit.directories.contains(true)},
             {"rename", rename}};
 }
+QString BrowserController::undoNoticeForArchive(const QString &path) {
+    const QFileInfo file(path);
+    if (!file.isAbsolute() || !file.isFile() || !file.isReadable() || file.isSymLink())
+        return qtTrId("editing.undoUnavailable");
+    // The runtime stores the outer archive. Its replacement size is known only after staging.
+    constexpr qint64 historyLimit = 128LL << 20;
+    return file.size() >= historyLimit ? qtTrId("editing.undoLarge")
+                                       : qtTrId("editing.undoConditional");
+}
+
+QString BrowserController::undoNotice() const {
+    return undoNoticeForArchive(m_sourcePath);
+}
+
 bool BrowserController::entryEditCurrent(const QString &token) const {
     return m_entryEdit && m_entryEdit->token == token && canEditEntries() && !m_busy &&
            !m_closing && m_entryEdit->session == m_session &&

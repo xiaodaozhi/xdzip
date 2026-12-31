@@ -54,3 +54,5 @@ Open **Manage files** under **More**. Invert or replace the selection in the cur
 Duplicate cleanup checks file contents. Keep at least one copy per group, choosing by path or date. Sync reads the local folder and keeps archive-only files by default. Mirroring requires separate deletion confirmation. Only differences are applied, but the entire archive is rebuilt.
 
 Up to 10 steps stay in memory in this tab. Undo is unavailable if both versions together exceed 128 MiB, the source changes externally or history is cleared. New edits clear redo. Cleanup only removes verified idle caches older than 7 days.
+
+Before deleting, choose **Save a copy** to put the selection in a new archive and keep the original unchanged. You can also export a copy before saving text or applying external edits. Check the undo conditions in the prompt. Mirror sync shows separate counts for deletions, replacements and additions. Check both task and history counts before clearing finished tasks. Close the menu to cancel.

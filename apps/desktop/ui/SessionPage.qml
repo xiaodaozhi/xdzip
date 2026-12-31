@@ -865,6 +865,7 @@ Item {
             id: dialog
             owner: root.windowHost
             controller: reader
+            onSaveSelectionRequested: (root.ensureSessionDialog("createWindow") as CreateWindow).configureConversion([reader], false)
             onClosing: if (root.visible && external && token) reader.resolveExternal(token, 0, dialog)
             onVisibleChanged: {
                 root.dialogVisibilityChanged();
@@ -3354,11 +3355,20 @@ Item {
                         onMaximumViewportHeightChanged: Qt.callLater(taskMenu.fitViewport)
                         onTopPaddingChanged: Qt.callLater(taskMenu.fitViewport)
                         onBottomPaddingChanged: Qt.callLater(taskMenu.fitViewport)
-                        onVisibleChanged: if (visible) fitViewport()
+                        property string pendingClear: ""
+                        readonly property var finished: visible ? root.globalTasks.filter(t => t.terminal).map(t => t.id) : []
+                        readonly property var history: visible && root.sessionManager
+                            ? root.sessionManager.taskBook.records.filter(t => t.status !== "interrupted").map(t => t.id) : []
+                        readonly property string clearScope: JSON.stringify([finished, history])
+                        onClearScopeChanged: pendingClear = ""
+                        onVisibleChanged: {
+                            pendingClear = "";
+                            if (visible) fitViewport();
+                        }
                         y: -height - Theme.mainPopupGap
                         footerComponent: Component {
                             FocusScope {
-                                implicitHeight: clearButton.implicitHeight + Theme.taskMenuFooterInset + 1
+                                implicitHeight: clearButton.y + clearButton.implicitHeight
                                 enabled: root.sessionManager ? root.sessionManager.hasFinishedTasks : reader.hasFinishedTasks
                                 onActiveFocusChanged: if (activeFocus) clearButton.forceActiveFocus(Qt.TabFocusReason)
                                 Rectangle {
@@ -3366,14 +3376,26 @@ Item {
                                     y: Theme.taskMenuFooterInset / 2
                                     width: parent.width; height: 1; color: Theme.menuBorder
                                 }
+                                Text {
+                                    id: taskImpact
+                                    visible: taskMenu.pendingClear.length > 0
+                                    y: Theme.taskMenuFooterInset + 1
+                                    width: parent.width
+                                    font.pixelSize: Theme.mainPropertySize
+                                    color: Theme.textSecondary
+                                    wrapMode: Text.Wrap
+                                    textFormat: Text.PlainText
+                                    text: visible ? qsTrId("tasks.clearScope").arg(taskMenu.finished.length).arg(taskMenu.history.length) : ""
+                                }
                                 OperationButton {
                                     id: clearButton
                                     objectName: "clearFinishedTasks"
-                                    x: 0; y: Theme.taskMenuFooterInset + 1
+                                    x: 0
+                                    y: taskImpact.y + (taskImpact.visible ? taskImpact.implicitHeight + Theme.taskMenuFooterInset : 0)
                                     width: parent.width
-                                    text: qsTrId("tasks.clearFinished")
+                                    text: taskImpact.visible ? qsTrId("manage.clear") : qsTrId("tasks.clearFinished")
                                     enabled: parent.enabled
-                                    Accessible.description: qsTrId("tasks.clearFinishedHint")
+                                    Accessible.description: taskImpact.visible ? taskImpact.text : qsTrId("tasks.clearFinishedHint")
                                     Keys.onPressed: function (event) {
                                         if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
                                             click();
@@ -3383,6 +3405,10 @@ Item {
                                     Keys.onBacktabPressed: taskMenu.focusBoundary(true)
                                     Keys.onUpPressed: taskMenu.focusBoundary(true)
                                     onClicked: {
+                                        if (taskMenu.pendingClear !== taskMenu.clearScope) {
+                                            taskMenu.pendingClear = taskMenu.clearScope;
+                                            return;
+                                        }
                                         taskMenu.close();
                                         if (root.sessionManager) root.sessionManager.clearFinishedTasks();
                                         else reader.clearFinishedTasks();

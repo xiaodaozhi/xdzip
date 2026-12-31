@@ -340,13 +340,19 @@ void ViewerLink::access(EntryViewDocument *doc) {
     if (doc->m_retired)
         return;
     auto *r = doc->m_reader;
+    // The viewer only receives the archive basename. Check the actual source in the host.
+    const bool save = r->canWriteEntry(doc->m_source.session);
+    const auto previous = d->access.value(doc->m_viewKey);
+    if (save && !previous.value("save").toBool())
+        doc->m_undoNotice = r->undoNotice();
     const QVariantMap state{{"id", doc->m_viewKey},
                             {"op", "access"},
-                            {"save", r->canWriteEntry(doc->m_source.session)},
+                            {"save", save},
+                            {"undoNotice", doc->m_undoNotice},
                             {"navigate", r->ready() && !r->m_closing && !r->m_browsingDetached &&
                                              r->sessionId() == doc->m_source.session},
                             {"busy", r->busy() || r->archiveMutationPending()}};
-    if (d->access.value(doc->m_viewKey) != state) {
+    if (previous != state) {
         d->access[doc->m_viewKey] = state;
         send(state);
     }
@@ -743,6 +749,7 @@ void ViewerClient::receive(const QVariantMap &msg) {
         return;
     if (op == "access") {
         doc->m_writeAllowed = msg.value("save").toBool();
+        doc->m_undoNotice = msg.value("undoNotice").toString();
         doc->m_navigationAllowed = msg.value("navigate").toBool();
         doc->m_readerBusy = msg.value("busy").toBool();
         if (!doc->m_navigationAllowed && !doc->m_sequence.isEmpty()) {

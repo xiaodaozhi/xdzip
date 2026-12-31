@@ -59,3 +59,5 @@ En **Más**, abra **Gestionar archivos**. Invierta la selección o use `*.txt`, 
 Compruebe los duplicados por contenido y conserve una copia por grupo según la ruta o la fecha. La sincronización desde la carpeta local conserva los archivos exclusivos del comprimido. Confirme por separado el borrado en espejo. Los cambios requieren reconstruir el archivo completo.
 
 Se guardan hasta 10 pasos en memoria por pestaña. No se pueden deshacer cambios si ambas versiones superan 128 MiB en total, tras cambios externos o al borrar el historial. Una nueva edición elimina la opción de rehacer. Solo se limpia la caché verificada e inactiva de más de 7 días.
+
+Antes de eliminar, elija **Guardar copia** para guardar la selección en un archivo nuevo sin modificar el original. También puede exportar una copia antes de guardar texto o aplicar cambios externos. Consulte las condiciones para deshacer en la confirmación. El espejo indica las cantidades de eliminaciones, sustituciones y adiciones. Compruebe las cantidades de tareas y registros antes de borrar. Cierre el menú para cancelar.

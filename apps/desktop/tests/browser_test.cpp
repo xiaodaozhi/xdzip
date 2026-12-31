@@ -5350,6 +5350,10 @@ QtObject {
             QVERIFY(accessible && accessible->actionInterface());
             accessible->actionInterface()->doAction(QAccessibleActionInterface::pressAction());
         }
+        QTRY_VERIFY(!menu->property("pendingClear").toString().isEmpty());
+        QCOMPARE(controller->tasks().size(), historyCount);
+        QVERIFY(menu->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(clear, "click"));
         QTRY_VERIFY(!menu->property("visible").toBool());
         QCOMPARE(controller->tasks().size(), scrolling ? 1 : 0);
         QCOMPARE(controller->activeTaskCount(), scrolling ? 1 : 0);
@@ -26978,6 +26982,21 @@ QtObject {
         QTRY_VERIFY(!controller->busy());
         QCOMPARE(ready.size(), 1);
     }
+    void archiveUndoNotices() {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        QFile file(dir.filePath("source.zip"));
+        QCOMPARE(BrowserController::undoNoticeForArchive(file.fileName()),
+                 qtTrId("editing.undoUnavailable"));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QVERIFY(file.resize((128LL << 20) - 1));
+        QCOMPARE(BrowserController::undoNoticeForArchive(file.fileName()),
+                 qtTrId("editing.undoConditional"));
+        QVERIFY(file.resize(128LL << 20));
+        QCOMPARE(BrowserController::undoNoticeForArchive(file.fileName()),
+                 qtTrId("editing.undoLarge"));
+    }
+
     void archiveEntryEditMenus_data() {
         QTest::addColumn<QString>("language");
         QTest::addColumn<double>("scale");
@@ -27195,6 +27214,9 @@ QtObject {
         QCOMPARE(operationClientSize(dialog).width(), 491);
         QCOMPARE(dialog->property("intent").toMap().value("count").toInt(), 2);
         QVERIFY(dialog->property("intent").toMap().value("includesDirectory").toBool());
+        QVERIFY(dialog->property("message").toString().contains(qtTrId("editing.undoConditional")));
+        auto *saveCopy = findVisual(dialog->contentItem(), "saveBeforeDelete");
+        QVERIFY(saveCopy && saveCopy->isVisible() && saveCopy->isEnabled());
         if (!audit.isEmpty())
             QVERIFY(visual_audit::save(dialog, audit, "entry-delete-" + tag));
         QTRY_VERIFY(!menu->property("visible").toBool());

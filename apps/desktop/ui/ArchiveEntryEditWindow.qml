@@ -8,6 +8,8 @@ OperationConfirmationWindow {
     objectName: "archiveEntryEditWindow"
     required property var controller
     property var intent: ({})
+    property string undoNotice: ""
+    signal saveSelectionRequested()
     readonly property string token: intent.token || ""
     readonly property bool protection: Boolean(intent.protection)
     readonly property PasswordEditor passwordEditor: extraItem as PasswordEditor
@@ -33,14 +35,14 @@ OperationConfirmationWindow {
     message: {
         if (protection) return qsTrId("protection.rebuild");
         if (explanation) return intent.reason;
-        if (external) return canWrite ? qsTrId("entryView.confirmMessage") : (controller.editReason || qsTrId("entryView.sourceChanged"));
+        if (external) return canWrite ? qsTrId("entryView.confirmMessage") + "\n" + undoNotice : (controller.editReason || qsTrId("entryView.sourceChanged"));
         if (renaming || batch || !token)
             return "";
         const count = Number(intent.count);
         const question = count === 1 ? qsTrId("entry.edit.deleteOne")
                                      : qsTrId("entry.edit.deleteMany", count);
-        return intent.includesDirectory ? question + "\n" + qsTrId("entry.edit.deleteDescendants")
-                                        : question;
+        return question + (intent.includesDirectory ? "\n" + qsTrId("entry.edit.deleteDescendants") : "")
+            + "\n" + undoNotice;
     }
     itemPath: external || protection ? originalName : ""
     extraContent: protection ? protectionContent : external ? externalContent : batch ? batchContent : renaming ? nameContent
@@ -50,6 +52,7 @@ OperationConfirmationWindow {
         if (!value.token && !value.reason && !value.protection)
             return;
         intent = value;
+        undoNotice = token && !renaming && !batch && !protection ? controller.undoNotice() : "";
         present();
         if (protection && passwordEditor) passwordEditor.focusInput();
         else if (batch && batchEditor) batchEditor.focusInput();
@@ -271,6 +274,16 @@ OperationConfirmationWindow {
         onClicked: {
             if (root.external) root.controller.resolveExternal(root.token, 0, root);
             root.close();
+        }
+    }
+    OperationFooterButton {
+        objectName: "saveBeforeDelete"
+        visible: root.token.length > 0 && !root.external && !root.renaming && !root.batch && !root.protection
+        text: qsTrId("editing.copyFirst")
+        onClicked: {
+            if (!root.controller.entryEditCurrent(root.token)) return;
+            root.close();
+            root.saveSelectionRequested();
         }
     }
     OperationFooterButton {

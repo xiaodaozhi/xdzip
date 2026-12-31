@@ -1689,6 +1689,11 @@ void EntryViewDocument::highlightCode(QQuickTextDocument *target, int first, int
 QString EntryViewDocument::encoding() const {
     return formats().at(m_output);
 }
+QString EntryViewDocument::undoNotice() const {
+    if (m_client)
+        return m_undoNotice.isEmpty() ? qtTrId("editing.undoUnavailable") : m_undoNotice;
+    return BrowserController::undoNoticeForArchive(m_source.archive);
+}
 QString EntryViewDocument::location() const {
     const auto path = m_source.path.split(u'/', Qt::KeepEmptyParts).join(QStringLiteral(" / "));
     return QFileInfo(m_source.archive).fileName() + QStringLiteral(" / ") + path;

@@ -59,3 +59,5 @@ Dans **Plus**, ouvrez **Gérer les fichiers**. Inversez la sélection ou utilise
 Vérifiez les doublons par contenu et conservez au moins une copie par groupe selon la date ou le chemin. La synchronisation depuis le dossier conserve les fichiers propres à l’archive. Le miroir exige une confirmation de suppression. Les écarts entraînent une reconstruction complète.
 
 Cet onglet conserve 10 étapes en mémoire. Annulation impossible au-delà de 128 MiB pour les deux versions, après modification externe ou effacement. Une nouvelle modification annule le rétablissement. Seuls les caches vérifiés inactifs de plus de 7 jours sont supprimés.
+
+Avant la suppression, choisissez **Enregistrer une copie** pour conserver la sélection dans une nouvelle archive sans modifier l’original. Vous pouvez aussi exporter une copie avant de sauvegarder du texte ou d’appliquer des modifications externes. Vérifiez les conditions d’annulation dans la demande de confirmation. Le miroir détaille les suppressions, remplacements et ajouts. Vérifiez le nombre de tâches et d’entrées d’historique avant l’effacement. Fermez le menu pour annuler.

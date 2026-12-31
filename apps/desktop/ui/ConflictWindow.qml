@@ -80,7 +80,7 @@ OperationWindow {
                         }
                     }
                     OperationCheck { density: root.density; id: remaining; objectName: "conflictApplyAll"; Layout.fillWidth: true; visible: !root.archiveCreation; text: qsTrId("ui.5a8648b2a130") }
-                    InfoRow { objectName: "conflictNotice"; Layout.fillWidth: true; text: root.task.overwriteAllowed ? qsTrId("ui.6878e39a8fb2") : qsTrId("ui.baaef55f9a78"); labelSize: Theme.operationSupportFontSize; iconSize: 20 }
+                    InfoRow { objectName: "conflictNotice"; Layout.fillWidth: true; text: !root.task.overwriteAllowed ? qsTrId("ui.baaef55f9a78") : remaining.checked && root.task.kind !== "move" && root.task.kind !== "update" ? qsTrId("conflict.overwriteAll") : qsTrId("ui.6878e39a8fb2"); labelSize: Theme.operationSupportFontSize; iconSize: 20 }
                 }
             }
         }

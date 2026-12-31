@@ -11,7 +11,19 @@ OperationConfirmationWindow {
     title: qsTrId("entryView.confirm")
     heading: qsTrId("entryView.confirmHeading")
     itemPath: archiveLocation
-    message: qsTrId("entryView.confirmMessage")
+    property string undoNotice: ""
+    message: qsTrId("entryView.confirmMessage") + (undoNotice ? "\n" + undoNotice : "")
+    extraContent: copyAction
+    Component {
+        id: copyAction
+        Row {
+            OperationButton {
+                objectName: "saveTextCopy"
+                text: qsTrId("editing.copyFirst")
+                onClicked: root.finish(3)
+            }
+        }
+    }
     function ask() {
         decisionMade = false;
         present();

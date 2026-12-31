@@ -101,6 +101,7 @@ class EntryViewDocument : public QObject {
         return m_source.name;
     }
     QString location() const;
+    Q_INVOKABLE QString undoNotice() const;
     QString text() const {
         return m_text;
     }
@@ -336,7 +337,7 @@ class EntryViewDocument : public QObject {
     void updateSource();
     ViewerLink *m_remote = nullptr;
     ViewerClient *m_client = nullptr;
-    QString m_viewKey, m_workspacePath, m_remoteDraft;
+    QString m_viewKey, m_workspacePath, m_remoteDraft, m_undoNotice;
     bool m_retired = false, m_writing = false, m_deciding = false;
     bool m_writeAllowed = false, m_navigationAllowed = false, m_readerBusy = false;
     int m_remotePage = 0;

@@ -356,9 +356,10 @@ Window {
         }
         if (!confirm)
             confirm = confirmationFactory.createObject(root) as SaveEntryTextWindow;
-        if (confirm)
+        if (confirm) {
+            confirm.undoNotice = document.undoNotice();
             confirm.ask();
-        else
+        } else
             decideClose(false);
     }
     function decideClose(accepted: bool) {
@@ -708,7 +709,10 @@ Window {
             archiveLocation: root.document.location
             saveAvailable: root.document.canSave
             onDecided: choice => {
-                if (choice !== 2) root.decideClose(choice === 1);
+                if (choice === 3) {
+                    root.decideClose(false);
+                    root.document.exportToDisk(root);
+                } else if (choice !== 2) root.decideClose(choice === 1);
                 else {
                     root.closeAfterSave = true;
                     if (!root.document.save() && root.closeAfterSave) {

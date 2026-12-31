@@ -20,6 +20,7 @@ OperationConfirmationWindow {
     readonly property bool escapeClosesFocusedWindow: true
     property bool pending: false
     property bool confirming: false
+    property string undoNotice: ""
     readonly property bool sync: mode === 5 || mode === 6
     readonly property bool storage: mode === 8
     readonly property bool duplicates: mode === 4
@@ -49,17 +50,28 @@ OperationConfirmationWindow {
     message: {
         if (error) return error;
         if (pending) return qsTrId("manage.checking");
-        if (confirming) return mode === 6 ? qsTrId("manage.mirrorConfirm") : qsTrId("manage.clearConfirm");
+        if (confirming && mode === 6) {
+            const count = status => rows.filter(row => row.status === status).length;
+            return qsTrId("manage.mirrorScope").arg(count("removed")).arg(count("changed")).arg(count("added"))
+                + "\n" + undoNotice;
+        }
+        if (confirming) {
+            const total = storage ? rows.filter(row => row.state === "available").length : rows.length;
+            return qsTrId("manage.clearScope").arg(title).arg(total)
+                + (storage ? "\n" + qsTrId("manage.free").arg(sizeLabel(bytes)) : "");
+        }
         if (mode === 0) return (rows.length && !result.current ? qsTrId("entryView.sourceChanged") + "\n" : "")
             + qsTrId("manage.limit").arg(sizeLabel(bytes));
         if (mode === 7) return qsTrId("manage.scope");
         if (storage) return qsTrId("manage.free").arg(sizeLabel(bytes));
-        if (duplicates) return qsTrId("manage.saving").arg(selected.length).arg(sizeLabel(bytes));
+        if (duplicates) return qsTrId("manage.saving").arg(selected.length).arg(sizeLabel(bytes))
+            + (selected.length ? "\n" + undoNotice : "");
         return qsTrId("manage.rewrite").arg(sizeLabel(result.rebuild || 0));
     }
     function openMode(value: int, path: string) {
         shortcut = value === 1 || value === 2 ? value : 0;
         mode = shortcut ? 0 : value;
+        undoNotice = mode === 4 || mode === 5 || mode === 6 ? controller.undoNotice() : "";
         folder = path;
         session = controller.sessionId;
         pattern = "";

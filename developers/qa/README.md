@@ -90,6 +90,8 @@ Input preparation must allow cancellation. Late results must never start a cance
 
 Check export and clearing for selected, filtered and all history. Verify the selection model through accessible press and toggle actions. Cancel must leave the records unchanged. Preserve tasks completed during confirmation, interrupted tasks and files on disk.
 
+For change confirmations, check the 128 MiB boundary, unavailable sources, independent editor notices and copy export, mirror counts by action, and mixed active and removable cache records. Verify cancellation leaves originals unchanged and a changed task menu scope requires confirmation again.
+
 ## Status and evidence locations
 
 For numbered ZIP and 7z edits, read back the entire new set after additions, replacements and deletions. Verify the original part limit, protection, growth and shrinkage. Check missing or changed inputs, cancellation, a foreign trailing part and failure during publication. No old part may be modified or foreign file removed. Exercise the desktop operations in both languages and all supported text sizes.
