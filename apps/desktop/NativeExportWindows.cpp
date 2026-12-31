@@ -262,11 +262,41 @@ class ExportData final : public IDataObject, public IDataObjectAsyncCapability {
             medium->hGlobal = block;
             return S_OK;
         }
+        if (format->cfFormat == CF_HDROP && (format->tymed & TYMED_HGLOBAL) &&
+            format->lindex == -1) {
+            const auto urls = state->localUrls();
+            if (urls.isEmpty())
+                return DV_E_FORMATETC;
+            // DROPFILES is followed by UTF-16 paths and a second terminating NUL.
+            QString paths;
+            for (const auto &url : urls) {
+                paths += QDir::toNativeSeparators(url.toLocalFile());
+                paths += QChar::Null;
+            }
+            const auto bytes = SIZE_T(paths.size()) * sizeof(wchar_t);
+            const auto block = GlobalAlloc(GHND, sizeof(DROPFILES) + bytes + sizeof(wchar_t));
+            if (!block)
+                return E_OUTOFMEMORY;
+            auto *drop = static_cast<DROPFILES *>(GlobalLock(block));
+            if (!drop) {
+                GlobalFree(block);
+                return E_OUTOFMEMORY;
+            }
+            drop->pFiles = sizeof(DROPFILES);
+            drop->fWide = TRUE;
+            std::memcpy(drop + 1, paths.utf16(), bytes);
+            GlobalUnlock(block);
+            medium->tymed = TYMED_HGLOBAL;
+            medium->hGlobal = block;
+            return S_OK;
+        }
         if (format->cfFormat == contents && (format->tymed & TYMED_ISTREAM)) {
             const auto index = format->lindex;
             if (index < 0 || index >= state->entries.size() || state->entries[index].directory)
                 return DV_E_LINDEX;
-            if (!state->inOperation.load())
+            if (state->cancelled.load())
+                return E_ABORT;
+            if (!state->inOperation.load() && !state->ready())
                 return E_PENDING;
             state->request();
             // Explorer's asynchronous extraction runs on its background thread.
@@ -307,6 +337,9 @@ class ExportData final : public IDataObject, public IDataObjectAsyncCapability {
             if (feedbackFormats.contains(f->cfFormat))
                 return S_OK;
         }
+        if (f->cfFormat == CF_HDROP && (f->tymed & TYMED_HGLOBAL) && f->lindex == -1 &&
+            state->ready())
+            return S_OK;
         if ((f->cfFormat == descriptors || f->cfFormat == preferred) && (f->tymed & TYMED_HGLOBAL))
             return S_OK;
         if (f->cfFormat == contents && (f->tymed & TYMED_ISTREAM))
@@ -371,6 +404,8 @@ class ExportData final : public IDataObject, public IDataObjectAsyncCapability {
             {CLIPFORMAT(descriptors), nullptr, DVASPECT_CONTENT, -1, TYMED_HGLOBAL},
             {CLIPFORMAT(contents), nullptr, DVASPECT_CONTENT, -1, TYMED_ISTREAM},
             {CLIPFORMAT(preferred), nullptr, DVASPECT_CONTENT, -1, TYMED_HGLOBAL}};
+        if (state->ready())
+            formats.push_back({CF_HDROP, nullptr, DVASPECT_CONTENT, -1, TYMED_HGLOBAL});
         {
             std::lock_guard<std::mutex> lock(feedbackMutex);
             for (auto it = feedbackFormats.cbegin(); it != feedbackFormats.cend(); ++it)
@@ -510,7 +545,7 @@ bool startNativeExport(QWindow *owner, const std::shared_ptr<NativeExportState> 
     const auto result = DoDragDrop(data, source, DROPEFFECT_COPY, &effect);
     source->Release();
     data->Release();
-    if (result != DRAGDROP_S_DROP && !state->inOperation.load()) {
+    if ((result != DRAGDROP_S_DROP || effect != DROPEFFECT_COPY) && !state->inOperation.load()) {
         state->cancelled = true;
         state->changed.notify_all();
     }

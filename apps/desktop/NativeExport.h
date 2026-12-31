@@ -5,6 +5,7 @@
 #include <QList>
 #include <QPointer>
 #include <QString>
+#include <QUrl>
 #include <QWindow>
 #include <atomic>
 #include <condition_variable>
@@ -35,6 +36,10 @@ struct NativeExportCopy {
 };
 struct NativeExportState {
     QList<ExportItem> entries;
+    QByteArray clipboardToken;
+    QList<QUrl> localUrls();
+    bool ready();
+    bool prepareForDrop() const;
     std::shared_ptr<void> gesture;
     std::mutex mutex;
     std::condition_variable changed;

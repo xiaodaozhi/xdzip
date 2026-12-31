@@ -690,7 +690,8 @@ class BrowserController : public QObject {
     void archiveCommentSaveChanged(const QVariantMap &task);
     void entryViewOpening(EntryViewDocument *document);
     void entryViewReady(EntryViewDocument *document);
-    void additionRequested(const QStringList &paths);
+    void additionRequested(const QStringList &paths, const QVariantMap &destination);
+    void clipboardFilesReady(const QByteArray &token);
     void copyRequested(const QVariantMap &draft);
     void archiveTestStarted(const QString &task);
     void creationInputsChanged();
@@ -1028,6 +1029,7 @@ class BrowserController : public QObject {
     bool m_busy = false;
     bool m_ready = false;
     bool m_browsingDetached = false;
+    void beginFileExport(QStringList selectors, QWindow *owner, const QByteArray &token = {});
     std::shared_ptr<NativeExportState> m_export;
     QPointer<QWindow> m_exportOwner;
     QStringList m_exportSelectors;
@@ -1105,7 +1107,9 @@ class BrowserController : public QObject {
     int m_pendingOpenAfter = 0;
     QString m_creationError;
     QVariantList m_creationInputs;
+    bool offerLocalFiles(const QList<QUrl> &urls, const QString &directory);
     struct AdditionDraft {
+        QString viewDirectory;
         QString session;
         QString directory;
         QStringList paths;

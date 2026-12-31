@@ -73,6 +73,7 @@
 #include <QMutexLocker>
 #include <QPainter>
 #include <QPersistentModelIndex>
+#include <QPlainTextEdit>
 #include <QPointer>
 #include <QProcess>
 #include <QProcessEnvironment>
@@ -18966,6 +18967,8 @@ QtObject {
     }
     void copyBetweenReaders_data() {
         QTest::addColumn<QString>("mode");
+        QTest::newRow("files") << QStringLiteral("files");
+        QTest::newRow("cancel-files") << QStringLiteral("cancel-files");
         QTest::newRow("expired") << QStringLiteral("expired");
         QTest::newRow("clipboard-window") << QStringLiteral("clipboard-window");
         QTest::newRow("clipboard") << QStringLiteral("clipboard");
@@ -18988,9 +18991,14 @@ QtObject {
                                                 dir.filePath("settings.ini"));
         QVERIFY(config.valid());
         const auto original = dir.filePath("project.zip"), output = dir.filePath("backup.zip");
-        QVERIFY(QFile::copy(QStringLiteral(XDZIP_READONLY_FIXTURES "/nested.zip"), original));
-        QVERIFY(QFile::copy(mode == "menu" ? QStringLiteral(XDZIP_FIXTURES "/../extract/tree.zip")
-                                           : QStringLiteral(XDZIP_FIXTURES "/visual-main.zip"),
+        QVERIFY(QFile::copy(
+            mode == "cancel-files" ? QStringLiteral(XDZIP_FIXTURES "/../extract/password-retry.zip")
+            : mode == "files"      ? QStringLiteral(XDZIP_FIXTURES "/visual-main.zip")
+                                   : QStringLiteral(XDZIP_READONLY_FIXTURES "/nested.zip"),
+            original));
+        QVERIFY(QFile::copy(mode == "menu" || mode == "files"
+                                ? QStringLiteral(XDZIP_FIXTURES "/../extract/tree.zip")
+                                : QStringLiteral(XDZIP_FIXTURES "/visual-main.zip"),
                             output));
         const auto bytes = [](const QString &path) {
             QFile file(path);
@@ -19036,6 +19044,27 @@ QtObject {
         const auto count = to->archiveTotal();
         sessions.activateId(sourceId);
         QTRY_VERIFY(page->property("visible").toBool());
+        from->m_exportCache = dir.filePath("export-cache");
+        if (mode == "cancel-files") {
+            auto *system = QGuiApplication::clipboard();
+            from->selectOnlyRow(0);
+            sessions.copyEntries(sourceId);
+            QTRY_VERIFY_WITH_TIMEOUT(!from->passwordPrompt().isEmpty(), 10000);
+            QVERIFY(!system->mimeData()->hasUrls());
+            from->cancelTask(from->passwordPrompt().value("taskId").toString());
+            QTRY_VERIFY(!from->busy() && !from->activeTaskCount());
+            QVERIFY(from->passwordPrompt().isEmpty());
+            QVERIFY(!system->mimeData()->hasUrls());
+            QCOMPARE(bytes(original), before);
+            QCOMPARE(bytes(output), prior);
+            sessions.copyEntries(sourceId);
+            QTRY_VERIFY_WITH_TIMEOUT(!from->passwordPrompt().isEmpty(), 10000);
+            system->setText("replaced");
+            QTRY_VERIFY(!from->busy() && !from->activeTaskCount());
+            QCOMPARE(system->text(), "replaced");
+            QVERIFY(sessions.copyOrigin().isEmpty());
+            return;
+        }
         QVERIFY(from->m_model.rowAt(0) && from->m_model.rowAt(0)->directory);
         from->selectOnlyRow(0);
         from->selectRow(1);
@@ -19054,6 +19083,97 @@ QtObject {
                         QString::fromUtf8(data->data("application/x-xdzip-selection")))
                         .isNull();
         };
+        if (mode == "files") {
+            auto *system = QGuiApplication::clipboard();
+            const auto cleanup = qScopeGuard([&] { system->clear(); });
+            int document = -1;
+            for (int i = 0; i < from->m_model.rowCount(); ++i)
+                if (from->m_model.rowAt(i)->cells[0] == QStringLiteral("旅行清单.txt"))
+                    document = i;
+            QVERIFY(document >= 0);
+            from->selectOnlyRow(document);
+            sessions.copyEntries(sourceId);
+            QTRY_VERIFY_WITH_TIMEOUT(system->mimeData() && system->mimeData()->hasUrls(), 15000);
+            QVERIFY(published());
+            const auto single = system->mimeData()->urls();
+            QCOMPARE(single.size(), 1);
+            QCOMPARE(single.first().fileName(), QStringLiteral("旅行清单.txt"));
+            const auto text = bytes(single.first().toLocalFile());
+            QCOMPARE(QString::fromUtf8(text), QStringLiteral("北境旅行\n"));
+            QTRY_VERIFY(!from->busy());
+            from->selectRow(0);
+            sessions.copyEntries(sourceId);
+            QTRY_VERIFY_WITH_TIMEOUT(system->mimeData() && system->mimeData()->urls().size() == 2,
+                                     15000);
+            const auto files = system->mimeData()->urls();
+            QVERIFY(published());
+#ifdef Q_OS_WIN
+            if (QGuiApplication::platformName() == "windows")
+                QVERIFY(IsClipboardFormatAvailable(CF_HDROP));
+#endif
+            QVERIFY(!sessions.canPaste(from));
+            sessions.activateId(targetId);
+            system->setText(single.first().toLocalFile());
+            QTRY_VERIFY(!sessions.canPaste(to));
+            QVERIFY(!sessions.pasteEntries(targetId, {}));
+            // The editor opens a previous generation after clipboard replacement.
+            QPlainTextEdit editor;
+            editor.setPlainText(QString::fromUtf8(bytes(single.first().toLocalFile())));
+            QCOMPARE(editor.toPlainText(), QString::fromUtf8(text));
+            auto *invalid = new QMimeData;
+            invalid->setUrls({files.first(), QUrl("https://example.invalid/remote")});
+            system->setMimeData(invalid);
+            QVERIFY(!sessions.pasteEntries(targetId, {}));
+            QVERIFY(!dialog->isVisible());
+            const auto localCopy = [system](const QList<QUrl> &urls) {
+                auto *external = new QMimeData;
+                external->setUrls(urls);
+                system->setMimeData(external);
+            };
+            auto *gnome = new QMimeData;
+            gnome->setData("x-special/gnome-copied-files", "cut\n" + single.first().toEncoded());
+            system->setMimeData(gnome);
+            QTRY_VERIFY(targetPage->property("canPasteEntries").toBool());
+            QVERIFY(QMetaObject::invokeMethod(targetPage, "runDesktopCommand",
+                                              Q_ARG(QVariant, QVariant("paste"))));
+            QTRY_VERIFY(dialog->isVisible() && to->additionReview().value("ready").toBool());
+            QVERIFY(!dialog->property("copying").toBool());
+            dialog->close();
+            QTRY_VERIFY(!dialog->isVisible());
+            QCOMPARE(bytes(output), prior);
+            localCopy(files);
+            const auto folder = to->directoryForRow(0);
+            QVERIFY(!folder.isEmpty());
+            QVERIFY(sessions.pasteEntries(targetId, folder));
+            QTRY_VERIFY(dialog->isVisible() && to->additionReview().value("ready").toBool());
+            QCOMPARE(dialog->property("targetDirectory").toString(), folder);
+            QCOMPARE(dialog->property("inputs").toStringList().size(), 2);
+            auto *start = findVisual(dialog->contentItem(), "startUpdate");
+            QVERIFY(start && start->isEnabled());
+            QSignalSpy updated(to, &BrowserController::updateStarted);
+            QVERIFY(QMetaObject::invokeMethod(start, "click"));
+            QTRY_COMPARE(updated.count(), 1);
+            QTRY_VERIFY(!to->busy() && !to->activeTaskCount() && to->canUpdateArchive());
+            QCOMPARE(to->tasks().first().toMap().value("status").toString(), "succeeded");
+            QCOMPARE(bytes(original), before);
+            QVERIFY(bytes(output) != prior);
+            for (const auto &url : files)
+                QVERIFY(QFileInfo::exists(url.toLocalFile()));
+            to->openContextEntry(to->sessionId(), to->m_model.rowAt(0)->id);
+            QTRY_VERIFY(!to->busy() && !to->directoryId().isEmpty());
+            QStringList names;
+            for (int i = 0; i < to->m_model.rowCount(); ++i)
+                names << to->m_model.rowAt(i)->cells[0];
+            QVERIFY(names.contains(QStringLiteral("旅行清单.txt")));
+            QVERIFY(names.contains(QStringLiteral("01 照片")));
+            localCopy(single);
+            QVERIFY(sessions.pasteEntries(targetId, {}));
+            QTRY_VERIFY(dialog->isVisible() && to->additionReview().value("ready").toBool());
+            QCOMPARE(dialog->property("targetDirectory").toString(), QString{});
+            QCOMPARE(dialog->property("targetLabel").toString(), qtTrId("update.root"));
+            dialog->close();
+            return;
+        }
         if (mode == "expired") {
             sessions.copyEntries(sourceId);
             QTRY_COMPARE(sessions.copyOrigin(), sourceId);
@@ -19068,6 +19188,8 @@ QtObject {
                 system->setText(QStringLiteral("unrelated text"));
             }
             QTRY_VERIFY(sessions.copyOrigin().isEmpty());
+            QTRY_VERIFY(!from->busy() && !from->activeTaskCount());
+            QVERIFY(!system->mimeData() || !system->mimeData()->hasUrls());
             QVERIFY(!sessions.pasteEntries(targetId, {}));
             QVERIFY(!dialog->isVisible());
             QCOMPARE(bytes(output), prior);
@@ -21378,6 +21500,19 @@ QtObject {
         QCOMPARE(group->cItems, UINT(state->entries.size()));
         GlobalUnlock(medium.hGlobal);
         ReleaseStgMedium(&medium);
+        FORMATETC paths{CF_HDROP, nullptr, DVASPECT_CONTENT, -1, TYMED_HGLOBAL};
+        QVERIFY(state->prepareForDrop());
+        QCOMPARE(data->QueryGetData(&paths), HRESULT(S_OK));
+        QCOMPARE(data->GetData(&paths, &medium), HRESULT(S_OK));
+        wchar_t local[1024]{};
+        QCOMPARE(DragQueryFileW(HDROP(medium.hGlobal), 0xffffffff, nullptr, 0), 1u);
+        QVERIFY(DragQueryFileW(HDROP(medium.hGlobal), 0, local, 1024) > 0);
+        QCOMPARE(QDir::fromNativeSeparators(QString::fromWCharArray(local)), file);
+        ReleaseStgMedium(&medium);
+        FORMATETC attachment{CLIPFORMAT(RegisterClipboardFormatW(CFSTR_FILECONTENTS)), nullptr,
+                             DVASPECT_CONTENT, 0, TYMED_ISTREAM};
+        STGMEDIUM delayed{};
+        QCOMPARE(data->GetData(&attachment, &delayed), HRESULT(S_OK));
         QCOMPARE(async->StartOperation(nullptr), HRESULT(S_OK));
         std::atomic<bool> finished{false};
         QByteArray copied;
@@ -21412,6 +21547,47 @@ QtObject {
         async->Release();
         data->Release();
         QVERIFY(!state->inOperation.load());
+        QByteArray late(copied.size(), Qt::Uninitialized);
+        ULONG got = 0;
+        QVERIFY(SUCCEEDED(delayed.pstm->Read(late.data(), ULONG(late.size()), &got)));
+        QCOMPARE(got, ULONG(copied.size()));
+        QCOMPARE(late, copied);
+        ReleaseStgMedium(&delayed);
+        auto multiple = std::make_shared<NativeExportState>();
+        multiple->entries = {{QStringLiteral("说明.txt"), quint64(copied.size()), false},
+                             { QStringLiteral("附件.txt"),
+                               quint64(copied.size()),
+                               false }};
+        QVERIFY(multiple->prepareForDrop());
+        QVERIFY(multiple->localUrls().isEmpty());
+        QVERIFY(QFile::copy(file, fixture.filePath(QStringLiteral("说明.txt"))));
+        QVERIFY(QFile::copy(file, fixture.filePath(QStringLiteral("附件.txt"))));
+        multiple->finish(fixture.path(), {});
+        data = nativeExportData(multiple);
+        QCOMPARE(data->GetData(&paths, &medium), HRESULT(S_OK));
+        QCOMPARE(DragQueryFileW(HDROP(medium.hGlobal), 0xffffffff, nullptr, 0), 2u);
+        QVERIFY(DragQueryFileW(HDROP(medium.hGlobal), 1, local, 1024) > 0);
+        QCOMPARE(QFileInfo(QString::fromWCharArray(local)).fileName(), QStringLiteral("附件.txt"));
+        ReleaseStgMedium(&medium);
+        attachment.lindex = 1;
+        QCOMPARE(data->GetData(&attachment, &delayed), HRESULT(S_OK));
+        data->Release();
+        bool released = false;
+        multiple->releaseLease = [&released] { released = true; };
+        multiple.reset();
+        QVERIFY(!released);
+        late.fill(0);
+        QVERIFY(SUCCEEDED(delayed.pstm->Read(late.data(), ULONG(late.size()), &got)));
+        QCOMPARE(late, copied);
+        ReleaseStgMedium(&delayed);
+        QVERIFY(released);
+        attachment.lindex = 0;
+        state->cancelled = true;
+        data = nativeExportData(state);
+        QVERIFY(FAILED(data->QueryGetData(&paths)));
+        QVERIFY(FAILED(data->GetData(&paths, &medium)));
+        QVERIFY(FAILED(data->GetData(&attachment, &medium)));
+        data->Release();
 #endif
         QTRY_VERIFY(controller.requestClose());
     }

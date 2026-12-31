@@ -196,7 +196,8 @@ bool BrowserController::canAddDroppedUrls(const QList<QUrl> &urls) const {
         return false;
     qsizetype bytes = 0;
     for (const auto &url : urls) {
-        if (!url.isLocalFile())
+        if (!url.isValid() || !url.isLocalFile() || url.hasQuery() || url.hasFragment() ||
+            !url.userInfo().isEmpty() || url.port() != -1)
             return false;
         const auto path = url.toLocalFile();
         // Drag moves can repeat for the same URLs. InspectInputs validates real file
@@ -208,12 +209,22 @@ bool BrowserController::canAddDroppedUrls(const QList<QUrl> &urls) const {
     return true;
 }
 void BrowserController::addDroppedUrls(const QList<QUrl> &urls) {
-    if (!canAddDroppedUrls(urls))
-        return;
+    offerLocalFiles(urls, m_directory);
+}
+bool BrowserController::offerLocalFiles(const QList<QUrl> &urls, const QString &directory) {
+    if (m_busy || !canAddDroppedUrls(urls) ||
+        (!directory.isEmpty() && directory != m_directory && !m_directoryItems.contains(directory)))
+        return false;
+    const auto label = directory.isEmpty() ? qtTrId("update.root")
+                       : directory == m_directory
+                           ? m_location
+                           : m_directoryItems.value(directory)->data(Qt::UserRole + 2).toString();
     QStringList paths;
     for (const auto &url : urls)
         paths.append(url.toLocalFile());
-    emit additionRequested(paths);
+    emit additionRequested(paths, {{"directory", directory},
+                                   {"label", label.isEmpty() ? qtTrId("update.root") : label}});
+    return true;
 }
 void BrowserController::discardAddition() {
     ++m_additionRevision;
@@ -225,7 +236,9 @@ void BrowserController::inspectAddition(const QStringList &paths, const QString 
     ++m_additionRevision;
     m_addition = {};
     if (!paths.isEmpty()) {
-        if (!runtimeAvailable() || m_closing || session != m_session || directory != m_directory) {
+        if (!runtimeAvailable() || m_closing || session != m_session ||
+            (!directory.isEmpty() && directory != m_directory &&
+             !m_directoryItems.contains(directory))) {
             m_addition.review = {{"error", qtTrId("update.unavailable")}};
         } else if (paths.size() > 100000 ||
                    !std::all_of(paths.cbegin(), paths.cend(), [](const auto &path) {
@@ -234,6 +247,7 @@ void BrowserController::inspectAddition(const QStringList &paths, const QString 
                    })) {
             m_addition.review = {{"error", explain("invalid_request")}};
         } else {
+            m_addition.viewDirectory = m_directory;
             m_addition.session = session;
             m_addition.directory = directory;
             m_addition.paths = paths;
@@ -247,7 +261,7 @@ void BrowserController::inspectAddition(const QStringList &paths, const QString 
 void BrowserController::finishAdditionReview(const QString &error) {
     if (m_result.additionRevision != m_additionRevision)
         return;
-    if (m_addition.session != m_session || m_addition.directory != m_directory)
+    if (m_addition.session != m_session || m_addition.viewDirectory != m_directory)
         m_addition.review = {{"error", qtTrId("update.unavailable")}};
     else if (!error.isEmpty() || m_result.inputReceipts.size() != m_addition.paths.size())
         m_addition.review = {
@@ -268,16 +282,21 @@ void BrowserController::finishAdditionReview(const QString &error) {
     emit additionReviewChanged();
 }
 void BrowserController::confirmAddition(const QStringList &paths) {
-    if (!m_addition.review.value("ready").toBool() || paths != m_addition.paths ||
-        m_addition.receipts.size() != paths.size())
+    if (m_addition.viewDirectory != m_directory || !m_addition.review.value("ready").toBool() ||
+        paths != m_addition.paths || m_addition.receipts.size() != paths.size())
         return;
     startUpdate(paths, m_addition.session, m_addition.directory, 0, m_addition.receipts);
 }
 void BrowserController::startUpdate(const QStringList &inputs, const QString &session,
                                     const QString &directory, int conflict,
                                     const QStringList &receipts) {
-    if (!canUpdateArchive() || m_busy || session != m_session || directory != m_directory ||
-        inputs.isEmpty() || conflict < 0 || conflict > 3)
+    const bool reviewedFolder = !receipts.isEmpty() && m_addition.viewDirectory == m_directory &&
+                                directory == m_addition.directory &&
+                                (directory.isEmpty() || m_directoryItems.contains(directory)) &&
+                                inputs == m_addition.paths && receipts == m_addition.receipts;
+    if (!canUpdateArchive() || m_busy || session != m_session ||
+        (directory != m_directory && !reviewedFolder) || inputs.isEmpty() || conflict < 0 ||
+        conflict > 3)
         return;
     xdzip::reader::Command command{};
     command.kind = xdzip::reader::CommandKind::Update;
@@ -614,20 +633,25 @@ void BrowserController::beginExport(int row, QWindow *owner) {
     if (!m_ready || m_busy || m_closing || m_updateActive || !owner || !m_model.rowAt(row))
         return;
     selectForContext(row);
-    auto selectors = m_model.selectedIds();
+    beginFileExport(m_model.selectedIds(), owner);
+}
+void BrowserController::beginFileExport(QStringList selectors, QWindow *owner,
+                                        const QByteArray &token) {
+    if (!m_ready || m_busy || m_closing || m_updateActive || selectors.isEmpty())
+        return;
     selectors.sort();
     const auto identity =
         m_session + QChar(0x0a) + m_directory + QChar(0x0a) + selectors.join(QChar(','));
     if (m_export && (m_export->inOperation.load() || (m_export->requested && !m_export->done)))
         return;
-    if (m_export && m_exportKey == identity && !m_export->cancelled.load()) {
+    if (owner && m_export && m_exportKey == identity && !m_export->cancelled.load() &&
+        (!m_export->done || m_export->ready())) {
         setNativeDragActive(true);
         m_exportOwner = owner;
         captureNativeExportGesture(owner, m_export);
         if (m_export->done && m_export->error.isEmpty()) {
-#ifdef Q_OS_MACOS
-            // Preserve Finder's file-promise path when reusing the private copy.
-            // The queued launch lets exportInternalDrag supply the new gesture.
+#if defined(Q_OS_MACOS) || defined(Q_OS_WIN)
+            // Use the original native provider again with a fresh gesture.
             QTimer::singleShot(0, this, &BrowserController::launchExternalExport);
 #else
             startPreparedDrag();
@@ -637,17 +661,17 @@ void BrowserController::beginExport(int row, QWindow *owner) {
         }
         return;
     }
-    if (m_export && m_export->inOperation.load())
-        return;
     m_exportTask = 0;
-    setNativeDragActive(true);
+    setNativeDragActive(owner != nullptr);
     m_export = std::make_shared<NativeExportState>();
+    m_export->clipboardToken = token;
     m_exportOwner = owner;
-    captureNativeExportGesture(owner, m_export);
+    if (owner)
+        captureNativeExportGesture(owner, m_export);
     m_exportSelectors = selectors;
     m_exportSession = m_session;
     m_exportDirectory = m_directory;
-    m_exportKey = identity;
+    m_exportKey = owner ? identity : QString{};
     // Browser regressions can provide a cache inside their private fixture.
     if (m_exportCache.isEmpty())
         m_exportCache =
@@ -669,12 +693,12 @@ void BrowserController::beginExport(int row, QWindow *owner) {
                 },
                 Qt::QueuedConnection);
     };
-    m_export->prepare = [guard] {
+    m_export->prepare = [guard, gestureState] {
         if (guard)
             QMetaObject::invokeMethod(
                 guard,
-                [guard] {
-                    if (guard)
+                [guard, gestureState] {
+                    if (guard && guard->m_export == gestureState.lock())
                         guard->prepareExternalExport();
                 },
                 Qt::QueuedConnection);
@@ -707,7 +731,10 @@ void BrowserController::prepareExternalExport() {
     if (!m_export || m_export->done || m_export->cancelled.load())
         return;
     if (m_busy) {
-        QTimer::singleShot(20, this, &BrowserController::prepareExternalExport);
+        QTimer::singleShot(20, this, [this, state = m_export] {
+            if (m_export == state)
+                prepareExternalExport();
+        });
         return;
     }
     if (m_session != m_exportSession || m_closing) {
@@ -749,10 +776,7 @@ void BrowserController::startPreparedDrag() {
         setNativeDragActive(false);
         return;
     }
-    QList<QUrl> urls;
-    for (const auto &entry : m_export->entries)
-        if (!entry.name.contains('/'))
-            urls.append(QUrl::fromLocalFile(QDir(m_export->directory).filePath(entry.name)));
+    const auto urls = m_export->localUrls();
     if (urls.isEmpty()) {
         setNativeDragActive(false);
         return;
@@ -791,6 +815,11 @@ bool BrowserController::handleTransferEvent(const xdzip::reader::Event &event) {
         m_exportTask = event.task.id;
     if (event.kind == EventKind::TaskAccepted && m_exportCopy)
         m_exportCopyTask = event.task.id;
+    // Rejected admission has no terminal task snapshot to wake a waiting
+    // consumer or release the next selection.
+    if (event.kind == EventKind::Finished && m_result.kind == RequestKind::Export && m_export &&
+        !m_exportCopy && !m_exportTask && !event.error.empty())
+        m_export->finish({}, "export_failed");
     if (event.kind == EventKind::Finished && m_exportCopy && !event.error.empty()) {
         m_exportCopy->finish(QString::fromUtf8(event.error.data(), qsizetype(event.error.size())));
         m_exportCopy.reset();
@@ -809,8 +838,16 @@ bool BrowserController::handleTransferEvent(const xdzip::reader::Event &event) {
         emit changed();
         return true;
     }
+    if (!m_export->clipboardToken.isEmpty()) {
+        if (!m_export->cancelled.load())
+            m_export->request();
+    } else {
+        QTimer::singleShot(0, this, [this, state = m_export] {
+            if (state == m_export)
+                launchExternalExport();
+        });
+    }
     emit changed();
-    QTimer::singleShot(0, this, &BrowserController::launchExternalExport);
     return true;
 }
 void BrowserController::launchExternalExport() {
@@ -819,6 +856,11 @@ void BrowserController::launchExternalExport() {
         return;
     }
 #if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
+    if (!m_export->done && m_export->prepareForDrop()) {
+        m_export->request();
+        setNativeDragActive(false);
+        return;
+    }
     if (auto *window = qobject_cast<QQuickWindow *>(m_exportOwner.data()))
         if (auto *grabber = window->mouseGrabberItem())
             grabber->ungrabMouse();
@@ -971,7 +1013,7 @@ void BrowserController::handleTransferTask(const xdzip::reader::TaskSnapshot &ta
             m_exportCopyTask = 0;
         }
     }
-    if (!m_export || task.id != m_exportTask)
+    if (!m_export || task.id != m_exportTask || m_export->done)
         return;
     const auto status = QString::fromUtf8(task.status.data(), qsizetype(task.status.size()));
     if (status == "succeeded") {
@@ -988,10 +1030,31 @@ void BrowserController::handleTransferTask(const xdzip::reader::TaskSnapshot &ta
                     Qt::QueuedConnection);
         };
         m_export->finish(QString::fromUtf8(task.target.data(), qsizetype(task.target.size())), {});
-#if !defined(Q_OS_WIN) && !defined(Q_OS_MACOS)
-        m_message = qtTrId("export.ready");
-        QTimer::singleShot(0, this, &BrowserController::startPreparedDrag);
+        if (!m_export->ready()) {
+            m_export.reset();
+            return;
+        }
+        if (!m_export->clipboardToken.isEmpty()) {
+            emit clipboardFilesReady(m_export->clipboardToken);
+            return;
+        }
+#if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
+        if (!m_export->prepareForDrop())
+            return;
 #endif
+        m_message = qtTrId("export.ready");
+        QTimer::singleShot(0, this, [this, state = m_export] {
+            if (state != m_export || !state->ready())
+                return;
+#if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
+            setNativeDragActive(true);
+            launchExternalExport();
+#else
+            startPreparedDrag();
+#endif
+        });
     } else if (status == "failed" || status == "cancelled")
         m_export->finish({}, "export_failed");
+    else if (m_export->cancelled.load())
+        cancelTask(QString::number(task.id));
 }

@@ -35,7 +35,7 @@ class NativeInputTests(unittest.TestCase):
     def test_requires_every_requested_case_and_real_clipboard_publication(self):
         cases = driver.INPUT_CASES['clipboard']
         log = ''.join('PASS   : BrowserTest::copyBetweenReaders(' + case.split(':')[1] + ')\n'
-                      for case in cases) + 'Totals: 7 passed, 0 failed, 0 skipped, 0 blacklisted'
+                      for case in cases) + f'Totals: {len(cases) + 2} passed, 0 failed, 0 skipped, 0 blacklisted'
         self.assertTrue(driver.passed_input_cases(log, cases))
         for fault in ('SKIP', 'FAIL!', 'OleSetClipboard', 'QFATAL'):
             self.assertFalse(driver.passed_input_cases(log + fault, cases))

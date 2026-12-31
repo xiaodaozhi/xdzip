@@ -107,6 +107,8 @@ void captureNativeExportGesture(QWindow *, const std::shared_ptr<NativeExportSta
     Q_UNUSED(point);
     if (state->dragFinished)
         state->dragFinished();
+    if (!state->pendingPromises.load())
+        state->inOperation = false;
     if (operation == NSDragOperationNone) {
         state->inOperation = false;
         state->cancelled = true;
@@ -128,21 +130,29 @@ bool startNativeExport(QWindow *owner, const std::shared_ptr<NativeExportState> 
     auto *queue = [NSOperationQueue new];
     queue.maxConcurrentOperationCount = 1;
     NSMutableArray<NSDraggingItem *> *items = [NSMutableArray new];
+    const auto urls = state->localUrls();
+    qsizetype index = 0;
     for (const auto &entry : state->entries) {
         if (entry.name.contains('/'))
             continue;
-        auto *delegate = [XdzipPromiseDelegate new];
-        delegate->state = state;
-        delegate->relative = entry.name;
-        delegate.queue = queue;
-        auto *provider = [[NSFilePromiseProvider alloc]
-            initWithFileType:entry.directory ? @"public.folder" : @"public.data"
-                    delegate:delegate];
-        // AppKit's delegate is weak. A provider owns its delegate through this
-        // association until all native consumers release the promised item.
-        objc_setAssociatedObject(provider, &delegateLeaseKey, delegate,
-                                 OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        auto *item = [[NSDraggingItem alloc] initWithPasteboardWriter:provider];
+        id<NSPasteboardWriting> writer;
+        if (!urls.isEmpty()) {
+            writer = urls.at(index++).toNSURL();
+        } else {
+            auto *delegate = [XdzipPromiseDelegate new];
+            delegate->state = state;
+            delegate->relative = entry.name;
+            delegate.queue = queue;
+            auto *provider = [[NSFilePromiseProvider alloc]
+                initWithFileType:entry.directory ? @"public.folder" : @"public.data"
+                        delegate:delegate];
+            // AppKit's delegate is weak. A provider owns its delegate through this
+            // association until all native consumers release the promised item.
+            objc_setAssociatedObject(provider, &delegateLeaseKey, delegate,
+                                     OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            writer = provider;
+        }
+        auto *item = [[NSDraggingItem alloc] initWithPasteboardWriter:writer];
         NSPoint point = [view convertPoint:event.locationInWindow fromView:nil];
         [item setDraggingFrame:NSMakeRect(point.x, point.y, 32, 32)
                       contents:[NSImage imageNamed:entry.directory ? NSImageNameFolder
@@ -151,7 +161,7 @@ bool startNativeExport(QWindow *owner, const std::shared_ptr<NativeExportState> 
     }
     if (!items.count)
         return false;
-    state->pendingPromises = int(items.count);
+    state->pendingPromises = urls.isEmpty() ? int(items.count) : 0;
     state->inOperation = true;
     objc_setAssociatedObject(view, &dragSourceLeaseKey, source, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     [view beginDraggingSessionWithItems:items event:event source:source];

@@ -108,8 +108,8 @@ Item {
     function copyHighlights(directory: string): bool {
         return incomingCopy !== null && incomingCopy.folder && incomingCopy.directory === directory;
     }
-    readonly property bool canPasteEntries: Boolean(sessionManager && sessionManager.copyOrigin &&
-        sessionManager.copyOrigin !== sessionIdentity && reader.canUpdateArchive && !reader.busy)
+    readonly property bool canPasteEntries: Boolean(sessionManager && reader.canUpdateArchive && !reader.busy &&
+        (sessionManager.copyOrigin ? sessionManager.copyOrigin !== sessionIdentity : sessionManager.hasFileClipboard))
     HoverHandler { enabled: moveDrag.Drag.active; cursorShape: moveDrag.destination.permitted ? Qt.DragCopyCursor : Qt.ForbiddenCursor }
     Shortcut { sequence: "Escape"; enabled: moveDrag.Drag.active; onActivated: root.cancelTransfer() }
     // Allow a pointer to cross the gap between XDZip windows before handing
@@ -714,7 +714,10 @@ Item {
             if (!root.sessionClosed && !root.updateWindow?.visible) (root.ensureSessionDialog("updateWindow") as UpdateWindow).configureCopy(draft);
             else reader.discardCopy(draft.token);
         }
-        onAdditionRequested: paths => { if (!root.sessionClosed) (root.ensureSessionDialog("updateWindow") as UpdateWindow).configure(paths); }
+        onAdditionRequested: (paths, destination) => {
+            if (!root.sessionClosed)
+                (root.ensureSessionDialog("updateWindow") as UpdateWindow).configureAt(paths, destination);
+        }
         onUpdateStarted: id => { root.updateWindow?.close(); if (!root.sessionClosed) root.showTask(id); }
         onTaskQueued: id => {
             if (root.sessionClosed) return;

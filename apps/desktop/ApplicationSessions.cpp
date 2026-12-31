@@ -35,6 +35,33 @@ void integrateMacTitlebar(QQuickWindow *window);
 namespace {
 Q_LOGGING_CATEGORY(tabTiming, "xdzip.tabs.timing", QtWarningMsg)
 const QString copyMime = QStringLiteral("application/x-xdzip-selection");
+const QString gnomeFiles = QStringLiteral("x-special/gnome-copied-files");
+
+bool hasExternalFiles(const QMimeData *data) {
+    // Never reinterpret an expired private selection or arbitrary path text.
+    return data && !data->hasFormat(copyMime) && (data->hasUrls() || data->hasFormat(gnomeFiles));
+}
+QList<QUrl> clipboardUrls(const QMimeData *data) {
+    if (!hasExternalFiles(data))
+        return {};
+    if (data->hasUrls())
+        return data->urls();
+    const auto payload = data->data(gnomeFiles);
+    if (payload.size() > 12 * 1024 * 1024 || payload.count('\n') > 100001)
+        return {};
+    auto lines = payload.split('\n');
+    if (lines.isEmpty() || (lines.first() != "copy" && lines.first() != "cut"))
+        return {};
+    lines.removeFirst();
+    if (!lines.isEmpty() && lines.last().isEmpty())
+        lines.removeLast();
+    if (lines.size() > 100000)
+        return {};
+    QList<QUrl> urls;
+    for (const auto &line : lines)
+        urls.append(QUrl::fromEncoded(line, QUrl::StrictMode));
+    return urls;
+}
 
 QQuickWindow *settingsWindow(QQuickWindow *owner) {
     return owner ? owner->property("settingsWindow").value<QQuickWindow *>() : nullptr;
@@ -96,6 +123,8 @@ ApplicationSessions::ApplicationSessions(QQmlEngine *engine, UiPreferences *sett
     connect(QGuiApplication::clipboard(), &QClipboard::dataChanged, this, [this] {
         if (!m_copyToken.isEmpty() && (m_localCopySequence || !clipboardMatchesCopy()))
             clearCopy();
+        else
+            emit sessionsChanged();
     });
 }
 ApplicationSessions::~ApplicationSessions() {
@@ -183,6 +212,8 @@ ApplicationSessions::Session *ApplicationSessions::add(QQuickWindow *window, QOb
                     reap(candidate.get());
             QTimer::singleShot(0, this, &ApplicationSessions::checkShellWindows);
         });
+    connect(session->controller, &BrowserController::clipboardFilesReady, this,
+            &ApplicationSessions::publishClipboardFiles, Qt::QueuedConnection);
     connect(session->controller, &BrowserController::changed, this, [this, session] {
         if (session->page && !session->controller->browsingBusy())
             session->page->setProperty("externalFileOpening", false);
@@ -1123,14 +1154,39 @@ QString ApplicationSessions::copyOrigin() const {
 }
 bool ApplicationSessions::canPaste(BrowserController *target) const {
     const auto *source = copySession(copyOrigin());
-    return source && target && source->controller != target && target->canUpdateArchive() &&
-           !target->busy();
+    return target && target->canUpdateArchive() && !target->busy() &&
+           (source ? source->controller != target : hasFileClipboard());
+}
+bool ApplicationSessions::hasFileClipboard() const {
+    return m_copyToken.isEmpty() && hasExternalFiles(QGuiApplication::clipboard()->mimeData());
 }
 void ApplicationSessions::clearCopy() {
+    const auto files = std::exchange(m_copyFiles, {});
+    // A retiring tab can still own an export waiting for its password.
+    QPointer<BrowserController> reader;
+    if (files)
+        for (const auto &session : m_sessions)
+            if (session->id == m_copyOrigin)
+                reader = session->controller;
     m_copyToken.clear();
     m_copyOrigin.clear();
     m_copySelection.clear();
     m_localCopySequence = 0;
+    if (files) {
+        if (!files->done) {
+            files->cancelled = true;
+            files->changed.notify_all();
+        }
+        if (reader && reader->m_export == files) {
+            if (files->done)
+                reader->m_export.reset();
+            else if (reader->m_exportTask)
+                reader->cancelTask(QString::number(reader->m_exportTask));
+            else if (!reader->m_busy ||
+                     reader->m_result.kind != BrowserController::RequestKind::Export)
+                files->finish({}, "cancelled");
+        }
+    }
     emit sessionsChanged();
 }
 bool ApplicationSessions::clipboardMatchesCopy() const {
@@ -1139,7 +1195,12 @@ bool ApplicationSessions::clipboardMatchesCopy() const {
     if (m_localCopySequence)
         return m_localCopySequence == GetClipboardSequenceNumber();
 #endif
-    const auto *data = QGuiApplication::clipboard()->mimeData();
+    auto *clipboard = QGuiApplication::clipboard();
+#ifdef Q_OS_WIN
+    if (QGuiApplication::platformName() == "windows" && !clipboard->ownsClipboard())
+        return false;
+#endif
+    const auto *data = clipboard->mimeData();
     return data && !m_copyToken.isEmpty() && data->data(copyMime) == m_copyToken;
 }
 void ApplicationSessions::copyEntries(const QString &id) {
@@ -1153,8 +1214,8 @@ void ApplicationSessions::copyEntries(const QString &id) {
     const auto names = s->controller->selectionText(false);
     if (!names.isEmpty())
         data->setText(names);
-    // The system clipboard receives names and a nonce only. Selectors and
-    // credentials cannot be reconstructed from a foreign MIME payload.
+    // Make internal paste available immediately. Verified file URLs follow
+    // only while the original nonce still belongs to this live selection.
     const auto token = QUuid::createUuid().toByteArray();
     data->setData(copyMime, token);
     auto *clipboard = QGuiApplication::clipboard();
@@ -1163,6 +1224,8 @@ void ApplicationSessions::copyEntries(const QString &id) {
     const auto before = windows ? GetClipboardSequenceNumber() : 0;
 #endif
     clipboard->setMimeData(data);
+    if (!m_copyToken.isEmpty())
+        clearCopy();
     m_localCopySequence = 0;
 #ifdef Q_OS_WIN
     // Qt's setter has no return value. If OLE refused publication, keep the
@@ -1179,13 +1242,66 @@ void ApplicationSessions::copyEntries(const QString &id) {
     m_copyToken = token;
     m_copySelection = selection;
     emit sessionsChanged();
+    if (m_localCopySequence || !clipboardMatchesCopy())
+        return;
+    const auto start = [this, token] {
+        const auto *source = copySession(copyOrigin());
+        if (!source || m_copyToken != token || m_quitting)
+            return true;
+        auto *reader = source->controller.data();
+        const auto previous = reader->m_export;
+        // A second Copy can arrive before cancellation of the previous task
+        // settles. Keep the frozen selectors and never attach to its task ID.
+        if (previous && previous->cancelled.load() && previous->requested && !previous->done)
+            return false;
+        if (reader->directoryId() == m_copySelection.value("directory").toString() &&
+            clipboardMatchesCopy()) {
+            reader->beginFileExport(m_copySelection.value("selectors").toStringList(), nullptr,
+                                    token);
+            if (reader->m_export && reader->m_export->clipboardToken == token)
+                m_copyFiles = reader->m_export;
+        }
+        return true;
+    };
+    if (!start()) {
+        auto *retry = new QTimer(this);
+        connect(retry, &QTimer::timeout, this, [start, retry] {
+            if (start())
+                retry->deleteLater();
+        });
+        retry->start(50);
+    }
+}
+void ApplicationSessions::publishClipboardFiles(const QByteArray &token) {
+    if (token != m_copyToken || !m_copyFiles || copyOrigin().isEmpty() || m_quitting)
+        return;
+    const auto urls = m_copyFiles->localUrls();
+    if (urls.isEmpty() || !clipboardMatchesCopy())
+        return;
+    auto *clipboard = QGuiApplication::clipboard();
+    auto *data = new QMimeData;
+    data->setText(clipboard->mimeData()->text());
+    data->setData(copyMime, token);
+    data->setUrls(urls);
+#ifdef Q_OS_LINUX
+    QByteArray files("copy");
+    for (const auto &url : urls)
+        files += '\n' + url.toEncoded();
+    data->setData(gnomeFiles, files);
+    data->setData("application/x-kde-cutselection", "0");
+#endif
+    clipboard->setMimeData(data);
 }
 bool ApplicationSessions::pasteEntries(const QString &id, const QString &directory) {
     auto *target = copySession(id);
     const auto *source = copySession(copyOrigin());
-    if (!target || !source)
+    if (!target || target->controller->busy() || !target->controller->canUpdateArchive())
         return false;
-    if (!clipboardMatchesCopy()) {
+    if (m_copyToken.isEmpty()) {
+        const auto urls = clipboardUrls(QGuiApplication::clipboard()->mimeData());
+        return target->controller->offerLocalFiles(urls, directory);
+    }
+    if (!source || !clipboardMatchesCopy()) {
         clearCopy();
         return false;
     }
@@ -1270,6 +1386,8 @@ QVariantList ApplicationSessions::conversionControllers(QQuickWindow *window) co
     return result;
 }
 void ApplicationSessions::refresh() {
+    if (!m_copyToken.isEmpty() && copyOrigin().isEmpty())
+        clearCopy();
     for (auto *window : windows()) {
         QVariantList tabs;
         const auto page = window->property("activePage").value<QObject *>();

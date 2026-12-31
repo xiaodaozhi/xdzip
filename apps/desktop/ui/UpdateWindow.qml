@@ -11,6 +11,7 @@ OperationWindow {
     required property var controller
     readonly property var inputs: inputPanel.inputPaths
     property string sourceSession: ""
+    property string viewDirectory: ""
     property string targetDirectory: ""
     property string targetLabel: ""
     property string archiveLabel: ""
@@ -21,7 +22,7 @@ OperationWindow {
     title: copying ? qsTrId("copyEntries.title") : qsTrId("update.title")
     readonly property var review: copying ? ({}) : controller.additionReview
     readonly property var conflicts: review.conflicts || []
-    readonly property bool stale: controller.sessionId !== sourceSession || controller.directoryId !== targetDirectory
+    readonly property bool stale: controller.sessionId !== sourceSession || controller.directoryId !== viewDirectory
     onVisibleChanged: if (!visible) {
         if (copying) {
             controller.discardCopy(copyDraft.token);
@@ -33,6 +34,7 @@ OperationWindow {
     function configureCopy(draft: var) {
         copyDraft = draft;
         sourceSession = controller.sessionId;
+        viewDirectory = controller.directoryId;
         targetDirectory = draft.directory;
         targetLabel = draft.target;
         archiveLabel = controller.title;
@@ -41,10 +43,14 @@ OperationWindow {
         present();
     }
     function configure(paths) {
+        configureAt(paths, null);
+    }
+    function configureAt(paths, destination) {
         if (visible) { present(); return; }
         sourceSession = controller.sessionId;
-        targetDirectory = controller.directoryId;
-        targetLabel = controller.location || qsTrId("update.root");
+        viewDirectory = controller.directoryId;
+        targetDirectory = destination ? destination.directory : viewDirectory;
+        targetLabel = destination ? destination.label : (controller.location || qsTrId("update.root"));
         archiveLabel = controller.title;
         inputPanel.setInputPaths(paths);
         controller.clearCreationError();

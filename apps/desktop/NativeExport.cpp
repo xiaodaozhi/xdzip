@@ -2,6 +2,7 @@
 
 #include "NativeExport.h"
 #include <QCoreApplication>
+#include <QDir>
 #include <QFile>
 #include <QFont>
 #include <QGuiApplication>
@@ -66,6 +67,33 @@ QImage nativeExportPreview(const QList<ExportItem> &entries, qreal devicePixelRa
     return image;
 }
 
+bool NativeExportState::ready() {
+    std::lock_guard<std::mutex> lock(mutex);
+    return done && error.isEmpty() && !directory.isEmpty() && !cancelled.load();
+}
+QList<QUrl> NativeExportState::localUrls() {
+    QList<QUrl> urls;
+    if (ready()) {
+        // The manifest is immutable after admission. Publishing descendants as
+        // separate roots would duplicate them and flatten the recipient's tree.
+        const QDir root(directory);
+        for (const auto &item : entries)
+            if (!item.name.contains('/'))
+                urls.append(QUrl::fromLocalFile(root.filePath(item.name)));
+    }
+    return urls;
+}
+bool NativeExportState::prepareForDrop() const {
+    // Keep the native deferred transfer for folders and large selections.
+    // Ordinary documents need paths and synchronous streams at drag enter.
+    quint64 remaining = 64 * 1024 * 1024;
+    for (const auto &item : entries) {
+        if (item.directory || item.size > remaining)
+            return false;
+        remaining -= item.size;
+    }
+    return !entries.isEmpty();
+}
 void NativeExportState::request() {
     std::function<void()> callback;
     {
@@ -82,10 +110,10 @@ void NativeExportState::request() {
 }
 bool NativeExportState::wait() {
     request();
-    // A synchronous native consumer cannot make the GUI wait for its own worker.
-    if (QThread::currentThread() == QCoreApplication::instance()->thread())
-        return false;
     std::unique_lock<std::mutex> lock(mutex);
+    // A synchronous consumer may use a completed copy, never wait for the GUI.
+    if (!done && QThread::currentThread() == QCoreApplication::instance()->thread())
+        return false;
     changed.wait(lock, [this] { return done || cancelled.load(); });
     return done && error.isEmpty() && !cancelled.load();
 }

@@ -21,6 +21,7 @@ class ApplicationSessions final : public QObject {
     Q_PROPERTY(bool hasFinishedTasks READ hasFinishedTasks NOTIFY tasksChanged)
     Q_PROPERTY(QAbstractItemModel *taskModel READ taskModel CONSTANT)
     Q_PROPERTY(int activeTaskCount READ activeTaskCount NOTIFY tasksChanged)
+    Q_PROPERTY(bool hasFileClipboard READ hasFileClipboard NOTIFY sessionsChanged)
     Q_PROPERTY(QString copyOrigin READ copyOrigin NOTIFY sessionsChanged)
     Q_PROPERTY(int sessionCount READ sessionCount NOTIFY sessionsChanged)
     Q_PROPERTY(bool quitDecisionPending READ quitDecisionPending NOTIFY quitDecisionPendingChanged)
@@ -52,6 +53,7 @@ class ApplicationSessions final : public QObject {
     void restoreWorkspace();
     Q_INVOKABLE void activateId(const QString &id);
     Q_INVOKABLE QVariantList conversionControllers(QQuickWindow *window) const;
+    bool hasFileClipboard() const;
     QString copyOrigin() const;
     bool canPaste(BrowserController *target) const;
     Q_INVOKABLE void copyEntries(const QString &id);
@@ -141,6 +143,8 @@ class ApplicationSessions final : public QObject {
     Session *copySession(const QString &id) const;
     bool clipboardMatchesCopy() const;
     void clearCopy();
+    void publishClipboardFiles(const QByteArray &token);
+    std::shared_ptr<NativeExportState> m_copyFiles;
     quint32 m_localCopySequence = 0;
     QString m_copyOrigin;
     QList<QVariantMap> m_closedTabs;

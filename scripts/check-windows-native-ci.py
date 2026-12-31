@@ -269,7 +269,7 @@ def automatic_stage(name, cases, repetitions, output, tests, source, binary, con
 
 
 INPUT_CASES = {
-    'clipboard': ['copyBetweenReaders:' + row for row in ('clipboard', 'menu', 'large', 'clipboard-window', 'expired')],
+    'clipboard': ['copyBetweenReaders:' + row for row in ('clipboard', 'menu', 'large', 'clipboard-window', 'expired', 'files', 'cancel-files')],
     'editor': ['entryEditorSavesReopensAndKeepsDirtyDraftDuringAssociatedOpen'],
     'refresh': ['inlineContentPreviewUsesTheRealRuntimeAndClearsOnSelection'],
     'tooltips': ['nativeDragSuppressesSourceNameTooltips:list',
