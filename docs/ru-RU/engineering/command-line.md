@@ -16,6 +16,10 @@ xdzip version
 xdzip list archive.zip --json
 xdzip volumes data.zip.002 -C output
 xdzip volumes data.7z.001 -C output --volume-size 10MiB
+xdzip add data.zip.001 notes.txt --save-as edited.zip
+xdzip add data.zip.001 notes.txt --conflict overwrite --save-as revised.zip
+xdzip delete data.7z.002 notes.txt --save-as cleaned.7z
+xdzip rename data.zip.001 old.txt new.txt --save-as renamed.zip
 xdzip recover damaged.zip --json
 xdzip recover damaged.zip -C output --json
 xdzip analyze archive.zip --json
@@ -196,6 +200,8 @@ xdzip create backup.zip docs --sha256
 [Восстановить ZIP](zip-safe-extraction.md)
 
 `volumes` объединяет тома. `--volume-size` задаёт размер новых томов, до 1024 частей и 24 GiB суммарно. `-C` выбирает существующую папку, `--source-password-stdin` читает пароль. При совпадении имён выбирается новое имя. Пакетное преобразование и `volumes` обрабатывают каждый комплект один раз.
+
+`add`, `delete`, `rename` (`--save-as`) Укажите новое имя без номера тома. `--conflict overwrite` заменяет одноимённые файлы только в копии и не перезаписывает существующие тома. Необходимо не менее двух последовательных томов одинакового размера начиная с .001. Последний может быть короче. Размер тома и поддерживаемые параметры шифрования сохраняются. XDZip проверяет оригиналы, декодирует новый архив и перечитывает каждый том. Первый том публикуется последним. Запись поверх существующего набора запрещена.
 
 ## Изменение записей и конвейеры
 

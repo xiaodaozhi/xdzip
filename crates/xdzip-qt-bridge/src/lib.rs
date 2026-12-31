@@ -103,6 +103,7 @@ mod ffi {
         level: u8,
         sha256_manifest: bool,
         volume_bytes: u64,
+        volume_edit: u8,
         solid: bool,
         encrypt_headers: bool,
         encrypt: bool,
@@ -284,6 +285,7 @@ mod ffi {
         total: u64,
         archive_total: u64,
         stream_bytes: u64,
+        volume_edit_bytes: u64,
         archive_size: String,
         archive_packed: String,
         archive_ratio: f64,
@@ -993,15 +995,45 @@ impl CommandClient {
                     }
                 }
             }
-            ffi::CommandKind::Volumes => Command::Volumes {
-                session: command.session,
-                output: xdzip_runtime::creation::VolumeOutput {
+            ffi::CommandKind::Volumes => {
+                use xdzip_runtime::extraction::ConflictPolicy;
+                use xdzip_runtime::updating::{EntryEdit, EntryEditOptions, Options, VolumeEdit};
+                let session = command.session;
+                let output = xdzip_runtime::creation::VolumeOutput {
                     target: command.path,
                     name: command.text,
                     volume_bytes: command.volume_bytes,
                     target_identity,
-                },
-            },
+                };
+                match command.volume_edit {
+                    0 if command.inputs.is_empty() && command.all => {
+                        Command::Volumes { session, output }
+                    }
+                    1 | 2 if command.all && command.selectors.is_empty() => Command::EditVolumes {
+                        session,
+                        output,
+                        edit: VolumeEdit::Add(Options {
+                            inputs: command.inputs,
+                            directory: command.directory,
+                            conflict: if command.volume_edit == 2 {
+                                ConflictPolicy::Overwrite
+                            } else {
+                                ConflictPolicy::Ask
+                            },
+                        }),
+                    },
+                    3 if !command.all && command.inputs.is_empty() => Command::EditVolumes {
+                        session,
+                        output,
+                        edit: VolumeEdit::Entries(EntryEditOptions {
+                            directory: command.directory,
+                            selected: command.selectors,
+                            action: EntryEdit::Delete,
+                        }),
+                    },
+                    _ => return admission(Err(Rejection::Invalid)),
+                }
+            }
             ffi::CommandKind::Check => Command::Check {
                 session: command.session,
             },
@@ -1376,6 +1408,7 @@ impl EventReceiver {
                 event.archive_total = archive_total;
                 if let Some(stats) = summary {
                     event.stream_bytes = stats.stream_bytes;
+                    event.volume_edit_bytes = stats.volume_edit_bytes;
                     event.archive_size = stats.size.map(|n| n.to_string()).unwrap_or_default();
                     event.archive_packed = stats.packed.map(|n| n.to_string()).unwrap_or_default();
                     event.archive_ratio = stats.ratio_percent.unwrap_or(-1.0);
@@ -1572,6 +1605,7 @@ fn empty_event() -> ffi::Event {
         total: 0,
         archive_total: 0,
         stream_bytes: 0,
+        volume_edit_bytes: 0,
         archive_size: String::new(),
         archive_packed: String::new(),
         archive_ratio: -1.0,
@@ -1870,6 +1904,7 @@ mod tests {
                 creation_plan: String::new(),
                 sha256_manifest: false,
                 volume_bytes: 0,
+                volume_edit: 0,
                 solid: false,
                 encrypt_headers: false,
                 encrypt: false,
@@ -1998,6 +2033,7 @@ mod tests {
             level: 6,
             sha256_manifest: false,
             volume_bytes: 0,
+            volume_edit: 0,
             solid: false,
             exclusions: String::new(),
             include_only: false,

@@ -545,6 +545,78 @@ impl Source {
             .collect::<Vec<_>>()
             .join(":")
     }
+    /// Only plain numbered byte streams have an unambiguous split limit.
+    pub(crate) fn numbered_edit_limit(&self) -> Result<u64, &'static str> {
+        if self.nested() || self.tail.is_some() || self.parts.len() < 2 {
+            return Err("unsupported_feature");
+        }
+        let group = self
+            .name
+            .file_name()
+            .and_then(|n| n.to_str())
+            .ok_or("unsafe_name")?;
+        let limit = self.parts[0].length;
+        for (index, part) in self.parts.iter().enumerate() {
+            let name = part
+                .path
+                .file_name()
+                .and_then(|n| n.to_str())
+                .ok_or("unsafe_name")?;
+            if part.offset != 0
+                || part.length != part.version.length
+                || part.length == 0
+                || part.length > limit
+                || (index + 1 < self.parts.len() && part.length != limit)
+                || numbered_volume_name(name)
+                    .is_none_or(|(base, _)| !base.eq_ignore_ascii_case(group))
+            {
+                return Err("unsupported_feature");
+            }
+        }
+        Ok(limit)
+    }
+    /// Re-enumerate reserved siblings because appending a volume does not
+    /// change any previously opened file.
+    pub(crate) fn edit_volume_limit(
+        &self,
+        cancel: &xdzip_codec_api::Cancellation,
+    ) -> Result<u64, &'static str> {
+        let limit = self.numbered_edit_limit()?;
+        let group = self
+            .name
+            .file_name()
+            .and_then(|n| n.to_str())
+            .ok_or("unsafe_name")?;
+        let directory = self
+            .volume_directory
+            .as_ref()
+            .ok_or("unsupported_feature")?;
+        let mut expected = self
+            .parts
+            .iter()
+            .filter_map(|p| p.path.file_name()?.to_str())
+            .collect::<std::collections::BTreeSet<_>>();
+        for (index, item) in directory.names().map_err(|_| "source_changed")?.enumerate() {
+            cancel.check().map_err(|_| "cancelled")?;
+            if index >= 100_000 {
+                return Err("resource_limit");
+            }
+            let item = item.map_err(|_| "source_changed")?;
+            if let Some(name) = item.to_str()
+                && numbered_volume_name(name)
+                    .is_some_and(|(base, _)| base.eq_ignore_ascii_case(group))
+                && !expected.remove(name)
+            {
+                return Err("source_changed");
+            }
+        }
+        if !expected.is_empty() {
+            return Err("source_changed");
+        }
+        self.validate().map_err(|_| "source_changed")?;
+        Ok(limit)
+    }
+
     pub fn is_split(&self) -> bool {
         self.split
     }

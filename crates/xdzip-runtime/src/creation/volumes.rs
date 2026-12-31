@@ -36,6 +36,47 @@ impl VolumeOutput {
             })
             && creation_format(&self.name) == Some(format)
     }
+    /// The logical stage was reopened and decoded by the update worker.
+    /// A flat set cannot be exchanged atomically, so refuse every existing group.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn publish_edit(
+        &self,
+        source: &Source,
+        root: &Grant,
+        work: &mut xdzip_io::Workspace,
+        stage: &mut Stage,
+        stats: &mut Snapshot,
+        start: Instant,
+        control: &Control,
+        publish: &mut dyn FnMut(Snapshot),
+    ) -> Result<(), &'static str> {
+        let size = stage
+            .verification_reader()
+            .map_err(OutputError::code)?
+            .metadata()
+            .map_err(|_| "output_io")?
+            .len();
+        if size == 0 || size > 24 * 1024 * 1024 * 1024 || self.volume_bytes == 0 {
+            return Err("resource_limit");
+        }
+        publish_volumes(
+            VolumePlan {
+                name: &self.name,
+                limit: self.volume_bytes,
+                conflict: ConflictPolicy::Overwrite,
+                manifest: false,
+                input: VolumeInput::Edited(source),
+            },
+            root,
+            work,
+            stage,
+            stats,
+            size,
+            start,
+            control,
+            publish,
+        )
+    }
     pub(crate) fn publish(
         &self,
         source: &mut Source,

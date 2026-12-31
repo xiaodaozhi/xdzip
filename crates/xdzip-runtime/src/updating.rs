@@ -24,10 +24,12 @@ pub(crate) mod history;
 pub(crate) mod maintenance;
 mod moving;
 mod protection;
+mod volumes;
 use entries::Selection;
 pub use entries::{EntryEdit, EntryEditOptions, valid_entry_name};
 pub use moving::MoveOptions;
 pub(super) use protection::protected_rewrite;
+pub use volumes::VolumeEdit;
 
 /// Explicit host edit intent; the runtime resolves the opaque directory identity.
 #[derive(Clone, Debug)]
@@ -72,6 +74,7 @@ pub(crate) const NESTED_LIMIT: usize = 64 * 1024 * 1024;
 pub(crate) struct Job {
     parent: Option<Box<Job>>,
     history: Option<history::Shared>,
+    volume_output: Option<Box<creation::VolumeOutput>>,
     source: Source,
     rows: Arc<Vec<Entry>>,
     format: xdzip_codec_api::Format,
@@ -151,6 +154,7 @@ impl Job {
                 prefix: String::new(),
                 parent: None,
                 history: None,
+                volume_output: None,
                 operation: Operation::Replace {
                     index,
                     content: vec![],
@@ -164,6 +168,7 @@ impl Job {
     }
     pub fn retained_bytes(&self) -> usize {
         self.options.bytes()
+            + self.volume_output.as_ref().map_or(0, |o| o.bytes())
             + self.parent.as_ref().map_or(0, |p| p.retained_bytes())
             + self
                 .password
@@ -282,6 +287,7 @@ impl Archive {
         Ok(Job {
             parent: None,
             history: None,
+            volume_output: None,
             source: self.source.fork().map_err(|_| "source_changed")?,
             rows: Arc::clone(&self.rows),
             format: self.format,
@@ -351,6 +357,7 @@ impl Archive {
         Ok(Job {
             parent: None,
             history: None,
+            volume_output: None,
             source,
             rows: Arc::clone(&self.rows),
             format: self.format,
@@ -376,6 +383,13 @@ impl Archive {
         if !self.can_update() {
             return Err("unsupported_feature");
         }
+        self.checked_prefix(options, cancel)
+    }
+    fn checked_prefix(
+        &self,
+        options: &Options,
+        cancel: &Cancellation,
+    ) -> Result<String, &'static str> {
         let prefix = std::str::from_utf8(
             self.directory_prefix(&options.directory)
                 .map_err(|_| "invalid_selection")?,
@@ -494,6 +508,7 @@ impl Archive {
         Ok(Job {
             parent: None,
             history: None,
+            volume_output: None,
             source: self.source.fork().map_err(|_| "source_changed")?,
             rows: Arc::clone(&self.rows),
             format: self.format,
@@ -516,9 +531,18 @@ impl Archive {
         cancel: &Cancellation,
     ) -> Result<Job, &'static str> {
         let prefix = self.addition_prefix(&options, cancel)?;
+        self.add_job(options, selection, prefix)
+    }
+    fn add_job(
+        &self,
+        options: Options,
+        selection: Option<Vec<xdzip_io::InputSelection>>,
+        prefix: String,
+    ) -> Result<Job, &'static str> {
         Ok(Job {
             parent: None,
             history: None,
+            volume_output: None,
             source: self.source.fork().map_err(|_| "source_changed")?,
             rows: Arc::clone(&self.rows),
             format: self.format,
@@ -541,6 +565,20 @@ pub(crate) fn initial(job: &Job, id: u64) -> Snapshot {
         Operation::Edit(edit) => edit.kind(),
         Operation::Replace { .. } => TaskKind::ReplaceText,
     };
+    if let Some(output) = &job.volume_output {
+        let mut s = initial_for(
+            job.source.display_path(),
+            job.format,
+            job.session,
+            TaskKind::Volumes,
+            id,
+        );
+        s.target = PathBuf::from(&output.target)
+            .join(&output.name)
+            .to_string_lossy()
+            .into();
+        return s;
+    }
     let mut outer = job;
     while let Some(parent) = &outer.parent {
         outer = parent;
@@ -923,12 +961,30 @@ fn run_layer(
         control.cancel.check().map_err(|_| "cancelled")?;
         job.source.validate().map_err(|_| "source_changed")?;
         let ids = job.source.identities().map_err(|_| "source_changed")?;
-        if job.source.nested() != job.parent.is_some() || ids.is_empty() || job.source.is_split() {
+        if job.source.nested() != job.parent.is_some()
+            || ids.is_empty()
+            || job.source.is_split() != job.volume_output.is_some()
+        {
             return Err("unsupported_feature");
         }
-        let authority = ArchiveUpdate::open(job.source.display_path(), ids[0]).map_err(output)?;
+        let mut authority = None;
+        let mut destination = None;
+        workspace = Some(if let Some(out) = &job.volume_output {
+            let root = xdzip_io::Grant::for_selected_creation_with_sources(
+                std::path::Path::new(&out.target),
+                &ids,
+            )
+            .map_err(output)?;
+            root.require_identity(out.target_identity).map_err(output)?;
+            s.leftovers = root.leftover_count() as u64;
+            destination.insert(root).workspace(id).map_err(output)?
+        } else {
+            authority
+                .insert(ArchiveUpdate::open(job.source.display_path(), ids[0]).map_err(output)?)
+                .workspace(id)
+                .map_err(output)?
+        });
         job.source.validate().map_err(|_| "source_changed")?;
-        workspace = Some(authority.workspace(id).map_err(output)?);
         let w = workspace.as_mut().expect("created workspace");
         // Only the encoded and verified output stage is eligible for publication.
         let mut capture = matches!(job.operation, Operation::Protection(..))
@@ -937,9 +993,15 @@ fn run_layer(
         let protection =
             protection::verify_source(job, capture.as_mut(), control, s, start, publish)?;
         if let Operation::Restore(redo) = job.operation {
-            return history::restore(job, redo, control, w, authority, s, &mut |s| {
-                emit(s, start, publish)
-            });
+            return history::restore(
+                job,
+                redo,
+                control,
+                w,
+                authority.ok_or("unsupported_feature")?,
+                s,
+                &mut |s| emit(s, start, publish),
+            );
         }
         let tree = if let Operation::Add(selection) = &job.operation {
             let tree = InputTree::scan_selected_for_archive(
@@ -1059,6 +1121,16 @@ fn run_layer(
                 control.cancel.check().map_err(|_| "cancelled")?;
                 let name = format!("{}{}", job.prefix, entry.name);
                 archive_components(name.as_bytes(), false).ok_or("unsafe_name")?;
+                if job.volume_output.is_some() && planner.policy == ConflictPolicy::Overwrite {
+                    // Replacing a regular member is explicit. Never grant permission to replace directories.
+                    if let Some(&(false, Some(original))) = planner.names.get(&name)
+                        && !entry.directory
+                        && planner.keep[original]
+                    {
+                        planner.keep[original] = false;
+                        planner.names.remove(&name);
+                    }
+                }
                 if planner.names.contains_key(&name) {
                     return Err("name_collision");
                 }
@@ -1158,7 +1230,16 @@ fn run_layer(
         let mut out = creation::Output {
             check_space: &mut |n| {
                 let (stats, publish) = &mut *context.borrow_mut();
-                space.before(n, || authority.available_bytes(), control, stats, *publish)
+                space.before(
+                    n,
+                    || match &destination {
+                        Some(root) => root.available_bytes(),
+                        None => authority.as_ref().and_then(ArchiveUpdate::available_bytes),
+                    },
+                    control,
+                    stats,
+                    *publish,
+                )
             },
             stage: &mut stage,
             bytes: &written,
@@ -1252,8 +1333,15 @@ fn run_layer(
             };
             codec(job.format).encode(&input, &mut out, settings, &control.cancel, &mut progress)
         } else {
+            let mut joined;
+            let original: &mut dyn xdzip_codec_api::ReadSource = if job.volume_output.is_some() {
+                joined = volumes::Joined(&mut job.source);
+                &mut joined
+            } else {
+                &mut job.source
+            };
             writer.rewrite(
-                &mut job.source,
+                original,
                 RewriteInput {
                     keep: &keep,
                     renames: &rewrite_names,
@@ -1450,6 +1538,20 @@ fn run_layer(
         if let Operation::Sync(sync) = &job.operation {
             sync.validate(&control.cancel)?;
         }
+        if let Some(out) = &job.volume_output {
+            out.publish_edit(
+                &job.source,
+                destination.as_deref().ok_or("invalid_options")?,
+                w,
+                &mut stage,
+                s,
+                start,
+                control,
+                publish,
+            )?;
+            return Ok(LayerResult::Finished);
+        }
+        let authority = authority.ok_or("unsupported_feature")?;
         let history = history::prepare(job, &mut stage, control, s.kind)?;
         job.source.validate().map_err(|_| "source_changed")?;
         control.begin_commit()?;

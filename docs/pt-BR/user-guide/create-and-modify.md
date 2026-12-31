@@ -39,6 +39,8 @@ Antes de adicionar, confira os caminhos de origem na lista de conflitos de nomes
 
 A criação e a inclusão ignoram arquivos `.DS_Store` e pastas `__MACOSX` e `_MACOSX`. As opções de modificação dependem do formato, do conteúdo e da origem. O fluxo normal de modificação não aceita arquivos criptografados, divididos ou indexados em disco. Quando não for possível editar, extraia o conteúdo em uma nova pasta e crie outro arquivo compactado. [Regras de modificação e arraste](../engineering/archive-transfers.md)
 
+Abra um conjunto numerado ZIP ou 7z completo e escolha **Gerenciar volumes** em **Mais**. Adicione arquivos à raiz e, se desejar, substitua os de mesmo nome. Para excluir itens, selecione-os antes de abrir a janela. Confira a ação e o novo nome e escolha **Salvar cópia**. Conjuntos numerados compatíveis podem ser editados em uma nova cópia mantendo os originais somente leitura.
+
 <a name="xdzip-rename-or-delete-entries"></a>
 
 ## Renomear ou excluir entradas

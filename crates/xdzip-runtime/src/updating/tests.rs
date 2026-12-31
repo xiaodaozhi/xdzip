@@ -2955,3 +2955,92 @@ fn maintenance_exact_cleanup_sync_and_history() {
     }
     assert_eq!(fs::read(&path).unwrap(), before);
 }
+
+#[test]
+fn edited_volumes_stop_on_cancellation_or_sibling_changes_and_rollback_only_our_parts() {
+    for scenario in ["cancel", "replace", "append", "tail", "collision"] {
+        let fixture = Fixture::new();
+        let original = fs::read(fixture.archive("zip")).unwrap();
+        let path = |n: usize| fixture.0.join(format!("source.zip.{n:03}"));
+        let out = |n: usize| fixture.0.join(format!("copy.zip.{n:03}"));
+        for (i, bytes) in original.chunks(64).enumerate() {
+            fs::write(path(i + 1), bytes).unwrap();
+        }
+        let control = Control::default();
+        let a = Archive::open(&path(2), &control.cancel).unwrap();
+        assert!(!a.can_update());
+        let options = Options {
+            inputs: vec![fixture.0.join("add/新文件.txt").to_string_lossy().into()],
+            directory: String::new(),
+            conflict: ConflictPolicy::Ask,
+        };
+        let job = a
+            .volume_edit_job(
+                VolumeEdit::Add(options),
+                creation::VolumeOutput {
+                    name: "copy.zip".into(),
+                    target: fixture.0.to_string_lossy().into(),
+                    target_identity: None,
+                    volume_bytes: 0,
+                },
+                None,
+                &control.cancel,
+            )
+            .unwrap();
+        let mut triggered = false;
+        let result = execute(job, &control, |s| {
+            if triggered {
+                return;
+            }
+            if scenario == "cancel" && s.status == Status::Verifying {
+                triggered = true;
+                control.cancel();
+            } else if s.status == Status::Committing {
+                triggered = true;
+                match scenario {
+                    "replace" => fs::write(path(2), b"external").unwrap(),
+                    "append" => fs::write(path(999), b"external").unwrap(),
+                    "tail" => fs::write(out(999), b"external").unwrap(),
+                    "collision" => fs::write(out(1), b"external").unwrap(),
+                    _ => panic!("unexpected commit"),
+                }
+            }
+        });
+        assert!(triggered, "{scenario}: {}", result.error);
+        assert_eq!(
+            result.status,
+            if scenario == "cancel" {
+                Status::Cancelled
+            } else {
+                Status::Failed
+            }
+        );
+        assert_eq!(result.committed_files, 0);
+        assert!(!result.outcome_uncertain && !result.cleanup_warning);
+        for (i, chunk) in original.chunks(64).enumerate() {
+            let expected = if scenario == "replace" && i == 1 {
+                &b"external"[..]
+            } else {
+                chunk
+            };
+            assert_eq!(fs::read(path(i + 1)).unwrap(), expected);
+        }
+        let copies: Vec<_> = fs::read_dir(&fixture.0)
+            .unwrap()
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| {
+                p.file_name()
+                    .unwrap()
+                    .to_string_lossy()
+                    .starts_with("copy.zip.")
+            })
+            .collect();
+        if matches!(scenario, "tail" | "collision") {
+            assert_eq!(copies, vec![out(if scenario == "tail" { 999 } else { 1 })]);
+            assert_eq!(fs::read(&copies[0]).unwrap(), b"external");
+        } else {
+            assert!(copies.is_empty(), "{scenario}");
+        }
+    }
+}

@@ -35,6 +35,8 @@ Before you choose Add, review the source paths under Name conflicts. The list sh
 
 Creation and addition omit `.DS_Store` files and `__MACOSX` and `_MACOSX` directories. Archive modification depends on the format, contents and source. Encrypted, split and disk-indexed archives cannot be edited through the normal modification flow. When editing is unavailable, extract to a new folder and create a new archive. [Modification and drag-and-drop rules](../engineering/archive-transfers.md)
 
+Open a complete numbered ZIP or 7z set and choose **Manage volumes** under **More**. Add files to the root, optionally replacing matching files. For deletion, select entries before opening the dialog. Review the action and new name, then choose **Save a copy**. Eligible numbered archives can be edited as a new set while the original stays read-only.
+
 
 ## Rename or delete entries
 

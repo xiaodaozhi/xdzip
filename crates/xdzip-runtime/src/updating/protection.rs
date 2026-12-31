@@ -56,7 +56,7 @@ pub(super) fn verify_source(
     publish: &mut dyn FnMut(Snapshot),
 ) -> Result<Option<Protection>, &'static str> {
     let encrypted = job.rows.iter().any(|row| row.encrypted);
-    if !encrypted && capture.is_none() {
+    if !encrypted && capture.is_none() && job.volume_output.is_none() {
         return Ok(None);
     }
     if encrypted && !protected_rewrite(job.format, &job.rows) {

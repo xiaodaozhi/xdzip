@@ -16,6 +16,10 @@ xdzip version
 xdzip list archive.zip --json
 xdzip volumes data.zip.002 -C output
 xdzip volumes data.7z.001 -C output --volume-size 10MiB
+xdzip add data.zip.001 notes.txt --save-as edited.zip
+xdzip add data.zip.001 notes.txt --conflict overwrite --save-as revised.zip
+xdzip delete data.7z.002 notes.txt --save-as cleaned.7z
+xdzip rename data.zip.001 old.txt new.txt --save-as renamed.zip
 xdzip recover damaged.zip --json
 xdzip recover damaged.zip -C output --json
 xdzip analyze archive.zip --json
@@ -196,6 +200,8 @@ Sans `-C`, l’analyse est en lecture seule. Avec `-C`, indiquez un répertoire 
 [Récupérer un ZIP](zip-safe-extraction.md)
 
 `volumes` réunit les fichiers. `--volume-size` crée jusqu’à 1024 `volumes` numérotés pour un total maximal de 24 GiB. `-C` choisit un dossier existant et `--source-password-stdin` lit le mot de passe. Un nouveau nom évite les conflits. La conversion par lot et `volumes` traitent chaque jeu une seule fois.
+
+`add`, `delete`, `rename` (`--save-as`) Donnez un nouveau nom sans numéro de volume. `--conflict overwrite` remplace uniquement les fichiers de même nom dans la copie et ne peut pas écraser les volumes existants. Il faut au moins deux volumes consécutifs de même taille à partir de .001. Le dernier peut être plus court. La taille et le chiffrement pris en charge sont conservés. XDZip vérifie les originaux, décode le résultat et relit chaque volume. Le premier volume est publié en dernier et les jeux existants sont refusés.
 
 ## Modification et flux
 

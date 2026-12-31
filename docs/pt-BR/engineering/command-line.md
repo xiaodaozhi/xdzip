@@ -16,6 +16,10 @@ xdzip version
 xdzip list archive.zip --json
 xdzip volumes data.zip.002 -C output
 xdzip volumes data.7z.001 -C output --volume-size 10MiB
+xdzip add data.zip.001 notes.txt --save-as edited.zip
+xdzip add data.zip.001 notes.txt --conflict overwrite --save-as revised.zip
+xdzip delete data.7z.002 notes.txt --save-as cleaned.7z
+xdzip rename data.zip.001 old.txt new.txt --save-as renamed.zip
 xdzip recover damaged.zip --json
 xdzip recover damaged.zip -C output --json
 xdzip analyze archive.zip --json
@@ -196,6 +200,8 @@ Sem `-C`, a análise é somente leitura. Com `-C`, indique um diretório existen
 [Recuperar ZIP](zip-safe-extraction.md)
 
 `volumes` une os arquivos. `--volume-size` gera até 1024 partes numeradas com um total máximo de 24 GiB. `-C` seleciona uma pasta existente e `--source-password-stdin` lê a senha. Em caso de conflito é usado um novo nome. A conversão em lote e `volumes` processam cada conjunto uma única vez.
+
+`add`, `delete`, `rename` (`--save-as`) Informe um novo nome sem número de volume. `--conflict overwrite` substitui apenas arquivos de mesmo nome na cópia. Não sobrescreve volumes existentes. São necessários pelo menos dois volumes consecutivos de mesmo tamanho a partir de .001. O último pode ser menor. O tamanho e a criptografia compatível são mantidos. O XDZip verifica os originais, decodifica o novo arquivo e relê cada volume. Publica o primeiro volume por último e recusa conjuntos de destino existentes.
 
 ## Editar entradas e usar fluxos
 

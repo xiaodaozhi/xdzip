@@ -39,6 +39,8 @@ Avant l’ajout, vérifiez les chemins sources dans la liste des conflits de nom
 
 La création et l’ajout omettent les fichiers `.DS_Store` et les dossiers `__MACOSX` et `_MACOSX`. La possibilité de modifier une archive dépend de son format, de son contenu et de sa source. La procédure habituelle ne permet pas de modifier les archives chiffrées, fractionnées ou indexées sur disque. Si la modification est indisponible, extrayez dans un nouveau dossier et créez une nouvelle archive. [Règles de modification et de glisser-déposer](../engineering/archive-transfers.md)
 
+Ouvrez un jeu numéroté ZIP ou 7z complet et choisissez **Gérer les volumes** dans **Plus**. Ajoutez des fichiers à la racine et remplacez si nécessaire ceux de même nom. Pour supprimer des éléments, sélectionnez-les avant d’ouvrir la fenêtre. Vérifiez l’action et le nouveau nom puis choisissez **Enregistrer une copie**. Les jeux numérotés compatibles peuvent être modifiés dans une nouvelle copie sans toucher aux originaux.
+
 <a name="xdzip-rename-or-delete-entries"></a>
 
 ## Renommer ou supprimer des entrées

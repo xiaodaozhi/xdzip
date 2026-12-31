@@ -25,6 +25,7 @@ fn basic_job(a: &Archive, op: Operation) -> Result<Outcome> {
     Ok(Outcome::Apply(Box::new(Job {
         parent: None,
         history: None,
+        volume_output: None,
         source: a.source.fork().map_err(|_| "source_changed")?,
         rows: a.rows.clone(),
         format: a.format,

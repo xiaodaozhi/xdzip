@@ -185,6 +185,13 @@ impl Archive {
         if !self.can_update() {
             return Err("unsupported_feature");
         }
+        self.plan_entry_edit(options, cancel)
+    }
+    pub(super) fn plan_entry_edit(
+        &self,
+        options: EntryEditOptions,
+        cancel: &Cancellation,
+    ) -> Result<Job, &'static str> {
         let source = std::str::from_utf8(
             self.directory_prefix(&options.directory)
                 .map_err(|_| "invalid_selection")?,
@@ -264,6 +271,7 @@ impl Archive {
         Ok(Job {
             parent: None,
             history: None,
+            volume_output: None,
             source: self.source.fork().map_err(|_| "source_changed")?,
             rows: Arc::clone(&self.rows),
             format: self.format,

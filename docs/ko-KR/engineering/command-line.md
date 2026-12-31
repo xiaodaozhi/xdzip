@@ -16,6 +16,10 @@ xdzip version
 xdzip list archive.zip --json
 xdzip volumes data.zip.002 -C output
 xdzip volumes data.7z.001 -C output --volume-size 10MiB
+xdzip add data.zip.001 notes.txt --save-as edited.zip
+xdzip add data.zip.001 notes.txt --conflict overwrite --save-as revised.zip
+xdzip delete data.7z.002 notes.txt --save-as cleaned.7z
+xdzip rename data.zip.001 old.txt new.txt --save-as renamed.zip
 xdzip recover damaged.zip --json
 xdzip recover damaged.zip -C output --json
 xdzip analyze archive.zip --json
@@ -196,6 +200,8 @@ xdzip create backup.zip docs --sha256
 [ZIP 복구](zip-safe-extraction.md)
 
 `volumes`는 기본적으로 파일을 합칩니다. `--volume-size`로 분할 크기를 지정합니다. 최대 1024개, 총 24 GiB까지 가능합니다. `-C`로 기존 폴더를 선택하고 `--source-password-stdin`으로 암호를 읽습니다. 이름 충돌 시 새 이름을 사용합니다. 일괄 변환과 `volumes`는 각 세트를 한 번만 처리합니다.
+
+`add`, `delete`, `rename` (`--save-as`) 번호를 제외한 새 이름을 지정합니다. `--conflict overwrite`는 사본에서 같은 이름의 파일만 교체합니다. 기존 분할 파일은 덮어쓰지 않습니다. .001부터 연속된 두 개 이상의 파일이 필요합니다. 마지막 파일을 제외한 크기가 같아야 하며 마지막 파일은 더 작을 수 있습니다. 분할 크기와 지원되는 암호화 설정을 유지합니다. 원본을 모두 검증하고 재구성한 내용을 디코딩한 뒤 각 파일을 다시 읽습니다. 첫 파일을 마지막에 게시하며 기존 대상 세트는 거부합니다.
 
 ## 항목 편집과 파이프
 

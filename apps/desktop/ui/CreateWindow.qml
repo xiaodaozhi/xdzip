@@ -53,6 +53,16 @@ OperationWindow {
     property alias inputs: inputPanel.inputs
     property var conversionSources: []
     property bool volumes: false
+    property var volumeSelection: ({})
+    readonly property real originalVolumeBytes: volumes ? Number(controller.archiveStatistics.volumeEditBytes || 0) : 0
+    readonly property int volumeEdit: originalVolumeBytes > 0 ? Math.max(0, volumeAction.currentIndex) : 0
+    readonly property bool addingVolumes: volumeEdit === 1 || volumeEdit === 2
+    readonly property string volumeCopy: nameStem(controller.volumeName) + " (2)" + formatExtension
+    onVolumeEditChanged: {
+        if (!volumes || !fileName) return;
+        if (volumeEdit && fileName.text === controller.volumeName) fileName.text = volumeCopy;
+        else if (!volumeEdit && fileName.text === volumeCopy) fileName.text = controller.volumeName;
+    }
     readonly property bool converting: conversionSources.length > 0
     readonly property bool batch: conversionSources.length > 1
     readonly property bool selection: converting && !conversionSources[0].intent.all
@@ -69,8 +79,11 @@ OperationWindow {
     }
     function configureVolumes() {
         if (visible || !controller.volumeName.length) return;
+        // Freeze the selection before opening the window starts target validation.
+        const selected = controller.searchActive ? ({}) : controller.conversionSource(false);
         configureConversion([controller], true);
         if (!converting || !visible) return;
+        volumeSelection = selected;
         volumes = true;
         formatGroup.currentIndex = formatIndex(controller.volumeName.toLowerCase().endsWith(".7z") ? "7z" : "zip");
         fileName.text = controller.volumeName;
@@ -110,9 +123,10 @@ OperationWindow {
         } else {
             const identity = controller.creationTargetCheck.identity;
             for (const item of conversionSources) {
-                const intent = Object.assign({}, item.intent, { batch: batch, identity: identity, volumes: volumes });
+                const source = volumeEdit === 3 ? volumeSelection : item.intent;
+                const intent = Object.assign({}, source, { batch: batch, identity: identity, volumes: volumes, volumeEdit: volumeEdit });
                 const name = batch ? convertedName(intent.title) : fileName.text.trim();
-                item.reader.startCreation([], params.folder, name, method, params.level, params.bytes,
+                item.reader.startCreation(addingVolumes ? inputPanel.inputPaths : [], params.folder, name, method, params.level, params.bytes,
                     secret, params.solid, params.headers, "", intent);
             }
         }
@@ -152,6 +166,7 @@ OperationWindow {
     readonly property bool supportsPasswordAndVolumes: selectedFormat.encryption.length > 0 && selectedFormat.volumes.length > 0
     readonly property string formatExtension: selectedFormat.suffix
     readonly property bool inputsValid: converting ? sourcesReady &&
+        (!addingVolumes || inputs.length > 0) && (volumeEdit !== 3 || !!volumeSelection.session) &&
         (selectedFormat.container !== "single-file" || conversionSources.every(item => item.intent.singleFile))
         : inputs.length > 0 && (selectedFormat.container !== "single-file" || ((separate || inputs.length === 1) && inputs.every(item => !item.directory)))
     property bool managingPresets: false
@@ -247,7 +262,7 @@ OperationWindow {
     }
     readonly property bool validName: templated || separate ? names.length > 0 : fileName.text.trim().toLowerCase().endsWith(formatExtension) && fileName.text.trim().length > formatExtension.length && !/[\\/:*?"<>|\x00-\x1f]/.test(fileName.text)
     readonly property real volumeBytes: {
-        if (!supportsPasswordAndVolumes) return 0;
+        if (volumeEdit || !supportsPasswordAndVolumes) return 0;
         if (volume.currentIndex !== 13)
             return volumeSizes[volume.currentIndex];
         if (!/^[0-9]+$/.test(volume.editText)) return -1;
@@ -286,6 +301,8 @@ OperationWindow {
         review.reset();
         namingTime = new Date();
         volumes = false;
+        volumeSelection = ({});
+        volumeAction.currentIndex = 0;
         conversionSources = [];
         controller.clearCreationError();
         controller.invalidateCreationTarget();
@@ -384,20 +401,34 @@ OperationWindow {
                                     text: root.selection ? qsTrId("convert.count").arg(root.conversionSources[0].intent.count) : ""
                                 }
                             }
+                            OptionSelect {
+                                id: volumeAction
+                                objectName: "volumeAction"
+                                Layout.fillWidth: true
+                                visible: root.originalVolumeBytes > 0
+                                Accessible.name: qsTrId("volumes.title")
+                                model: {
+                                    const actions = [qsTrId("volumes.repack"), qsTrId("volumes.add"), qsTrId("volumes.replace")];
+                                    if (root.volumeSelection.session)
+                                        actions.push(qsTrId("volumes.delete").arg(root.volumeSelection.count));
+                                    return actions;
+                                }
+                            }
                             Text {
                                 objectName: "conversionNotice"
                                 Layout.fillWidth: true
                                 wrapMode: Text.Wrap
                                 color: Theme.textSecondary
                                 font.pixelSize: Theme.operationCreateNoteSize
-                                text: root.volumes ? qsTrId("volumes.notice") : qsTrId("convert.notice")
+                                text: root.volumeEdit ? qsTrId("volumes.editHint").arg(inputPanel.formatInputSize(root.originalVolumeBytes))
+                                    : root.volumes ? qsTrId("volumes.notice") : qsTrId("convert.notice")
                             }
                         }
                     }
                     ArchiveInputPanel {
                         id: inputPanel
                         enabled: !review.running
-                        visible: !root.converting
+                        visible: !root.converting || root.addingVolumes
                         objectName: "createInputPanel"
                         Layout.fillWidth: true
                         controller: root.controller
@@ -483,6 +514,7 @@ OperationWindow {
                     }
                     Rectangle {
                         objectName: "createOptionsCard"
+                        visible: !root.volumeEdit
                         Layout.fillWidth: true
                         implicitHeight: optionsContent.implicitHeight + Theme.operationCreateCardInset * 2
                         color: Theme.operationCard
@@ -860,7 +892,7 @@ OperationWindow {
             OperationFooterButton {
                 objectName: "startCreate"
                 visible: !review.running && !review.scanning && (!review.done || review.retryable)
-                text: review.done ? qsTrId("retry.action") : root.previewNeeded ? qsTrId("plan.preview") : root.volumes ? (root.volumeBytes === 0 ? qsTrId("volumes.join") : qsTrId("volumes.split")) : root.converting ? qsTrId("convert.start") : qsTrId("ui.e185d04bcc5f")
+                text: review.done ? qsTrId("retry.action") : root.previewNeeded ? qsTrId("plan.preview") : root.volumeEdit ? qsTrId("volumes.saveCopy") : root.volumes ? (root.volumeBytes === 0 ? qsTrId("volumes.join") : qsTrId("volumes.split")) : root.converting ? qsTrId("convert.start") : qsTrId("ui.e185d04bcc5f")
                 primary: true
                 enabled: !review.scanning && !root.controller.busy && !root.controller.taskStarting
                     && root.inputsValid && root.validName && root.targetReady && (root.previewNeeded ? root.volumeBytes >= 0 && root.rulesValid : root.optionsValid)

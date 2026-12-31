@@ -109,6 +109,45 @@ impl Runtime {
         Ok(self.select(members, ids, String::new())?.0)
     }
 
+    pub fn submit_edit(
+        &mut self,
+        name: &str,
+        args: &ArgMatches,
+        edit: xdzip_runtime::updating::VolumeEdit,
+    ) -> Result<Response> {
+        use xdzip_runtime::updating::VolumeEdit;
+        let session = self.session;
+        let command = if let Some(path) = args.get_one::<String>("save-as") {
+            let dest = absolute(path)?;
+            let parent = dest.parent().ok_or("invalid_archive_name")?;
+            let output = xdzip_runtime::creation::VolumeOutput {
+                target: path_text(parent)?,
+                name: dest
+                    .file_name()
+                    .and_then(|s| s.to_str())
+                    .ok_or("invalid_archive_name")?
+                    .to_owned(),
+                volume_bytes: 0,
+                target_identity: Some(
+                    xdzip_io::Grant::for_selected_creation(parent)
+                        .map_err(xdzip_io::OutputError::code)?
+                        .identity(),
+                ),
+            };
+            Command::EditVolumes {
+                session,
+                output,
+                edit,
+            }
+        } else {
+            match edit {
+                VolumeEdit::Add(options) => Command::Update { session, options },
+                VolumeEdit::Entries(options) => Command::EditEntries { session, options },
+            }
+        };
+        self.task(name, command)
+    }
+
     pub fn edit(&mut self, command: &str, args: &ArgMatches) -> Result<Response> {
         let mut members = strings(args, "members");
         let ids = ids(args);
@@ -147,16 +186,14 @@ impl Runtime {
             .rsplit_once('/')
             .map_or("", |(p, _)| p);
         let directory = self.select(vec![], vec![], parent.to_owned())?.1;
-        self.task(
+        self.submit_edit(
             command,
-            Command::EditEntries {
-                session: self.session,
-                options: EntryEditOptions {
-                    selected,
-                    directory,
-                    action,
-                },
-            },
+            args,
+            xdzip_runtime::updating::VolumeEdit::Entries(EntryEditOptions {
+                selected,
+                directory,
+                action,
+            }),
         )
     }
 }

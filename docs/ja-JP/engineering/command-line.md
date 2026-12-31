@@ -16,6 +16,10 @@ xdzip version
 xdzip list archive.zip --json
 xdzip volumes data.zip.002 -C output
 xdzip volumes data.7z.001 -C output --volume-size 10MiB
+xdzip add data.zip.001 notes.txt --save-as edited.zip
+xdzip add data.zip.001 notes.txt --conflict overwrite --save-as revised.zip
+xdzip delete data.7z.002 notes.txt --save-as cleaned.7z
+xdzip rename data.zip.001 old.txt new.txt --save-as renamed.zip
 xdzip recover damaged.zip --json
 xdzip recover damaged.zip -C output --json
 xdzip analyze archive.zip --json
@@ -196,6 +200,8 @@ xdzip create backup.zip docs --sha256
 [ZIP の復元](zip-safe-extraction.md)
 
 `volumes` は既定で結合します。`--volume-size` で分割サイズを指定します。上限は 1024 巻、合計 24 GiB です。`-C` で既存フォルダーを指定し、`--source-password-stdin` でパスワードを読み取ります。同名の場合は別名で保存します。一括変換と `volumes` は同じ組を一度だけ処理します。
+
+`add`, `delete`, `rename` (`--save-as`) 番号を除いた新しい名前を指定します。`--conflict overwrite` はコピー内の同名ファイルだけを置き換えます。既存の分割ファイルは上書きしません。 .001 から連続する同じサイズのファイルが 2 個以上必要です。最後だけは短くてもかまいません。元の分割サイズと対応する暗号化設定を保持します。すべての元ファイルを検証し、再構築した内容を展開して各分割ファイルを読み戻します。先頭のファイルは最後に公開し、既存の分割先には書き込みません。
 
 ## 項目の編集とパイプ
 

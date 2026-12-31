@@ -53,6 +53,7 @@ impl Stats {
     fn summary(self) -> crate::service::ArchiveSummary {
         crate::service::ArchiveSummary {
             stream_bytes: 0,
+            volume_edit_bytes: 0,
             size: (self.unknown == 0).then_some(self.size),
             packed: (self.shared == 0).then_some(self.packed),
             ratio_percent: (self.unknown == 0 && self.shared == 0 && self.size != 0)

@@ -256,17 +256,18 @@ impl Archive {
         } else {
             Default::default()
         };
-        let protected = !source.is_split() && updating::protected_rewrite(format, &rows);
-        let edit_restriction =
-            u8::from(!protected && (password.is_some() || rows.iter().any(|r| r.encrypted)))
-                | (u8::from(source.is_split()) << 1)
-                | (u8::from(rows.iter().any(|r| {
-                    r.link
-                        || r.details.hard_link_target.is_some()
-                        || r.warning
-                        || r.details.sparse
-                        || (!r.directory && !r.payload_supported())
-                })) << 2);
+        let protected = updating::protected_rewrite(format, &rows);
+        let edit_restriction = u8::from(
+            (source.is_split() || !protected)
+                && (password.is_some() || rows.iter().any(|r| r.encrypted)),
+        ) | (u8::from(source.is_split()) << 1)
+            | (u8::from(rows.iter().any(|r| {
+                r.link
+                    || r.details.hard_link_target.is_some()
+                    || r.warning
+                    || r.details.sparse
+                    || (!r.directory && !r.payload_supported())
+            })) << 2);
         let edit_restriction = edit_restriction | (u8::from(!format.descriptor().rewrite) << 2);
         let edit_restriction =
             edit_restriction | (u8::from(disk.is_some() || encoding.is_some()) << 2);

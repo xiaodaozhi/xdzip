@@ -39,6 +39,8 @@ Prüfen Sie vor dem Hinzufügen die Quellpfade unter „Namenskonflikte“. Die 
 
 Beim Erstellen und Hinzufügen werden `.DS_Store`-Dateien und die Verzeichnisse `__MACOSX` und `_MACOSX` ausgelassen. Ob ein Archiv geändert werden kann, hängt von Format, Inhalt und Quelle ab. Verschlüsselte, mehrteilige und auf der Festplatte indizierte Archive lassen sich auf diesem Weg nicht bearbeiten. Ist die Bearbeitung nicht möglich, entpacken Sie in einen neuen Ordner und erstellen Sie ein neues Archiv. [Regeln für Änderungen und Ziehen und Ablegen](../engineering/archive-transfers.md)
 
+Öffnen Sie einen vollständigen nummerierten ZIP- oder 7z-Satz und wählen Sie **Teile verwalten** unter **Mehr**. Fügen Sie Dateien im Stammordner hinzu und ersetzen Sie auf Wunsch gleichnamige Dateien. Zum Löschen wählen Sie die Einträge vor dem Öffnen des Dialogs aus. Prüfen Sie Aktion und Namen und wählen Sie **Kopie speichern**. Geeignete nummerierte Archive lassen sich als neuer Satz bearbeiten. Die Originale bleiben schreibgeschützt.
+
 <a name="xdzip-rename-or-delete-entries"></a>
 
 ## Einträge umbenennen oder löschen

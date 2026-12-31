@@ -39,6 +39,8 @@ Antes de añadir, revisa las rutas de origen en la lista de conflictos de nombre
 
 Al crear y añadir se omiten los archivos `.DS_Store` y los directorios `__MACOSX` y `_MACOSX`. Las posibilidades de modificación dependen del formato, contenido y origen. Los archivos comprimidos cifrados, divididos o con índice en disco no se pueden modificar por esta vía. Si no se puede editar, extrae el contenido en una carpeta nueva y crea otro archivo comprimido. [Reglas de modificación y arrastre](../engineering/archive-transfers.md)
 
+Abra un conjunto numerado completo ZIP o 7z y elija **Gestionar volúmenes** en **Más**. Añada archivos a la raíz y, si lo desea, sustituya los del mismo nombre. Para eliminar elementos, selecciónelos antes de abrir el diálogo. Revise la acción y el nombre nuevo y elija **Guardar copia**. Los conjuntos numerados compatibles se pueden editar en una copia nueva sin modificar los originales.
+
 <a name="xdzip-rename-or-delete-entries"></a>
 
 ## Cambiar el nombre de las entradas o eliminarlas

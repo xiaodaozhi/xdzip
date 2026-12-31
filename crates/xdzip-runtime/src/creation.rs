@@ -940,6 +940,7 @@ fn volume_paths(name: &str, count: usize) -> Result<Vec<PortablePath>, &'static 
 enum VolumeInput<'a> {
     Created(&'a Sources),
     Checked(&'a crate::source::Source),
+    Edited(&'a crate::source::Source),
 }
 struct VolumePlan<'a> {
     name: &'a str,
@@ -1029,11 +1030,15 @@ fn publish_volumes(
     let mut buffer = [0u8; 64 * 1024];
     #[cfg(windows)]
     let origin = match plan.input {
-        VolumeInput::Checked(source) => source.origin_zone().map_err(|_| "source_changed")?,
+        VolumeInput::Checked(source) | VolumeInput::Edited(source) => {
+            source.origin_zone().map_err(|_| "source_changed")?
+        }
         VolumeInput::Created(_) => None,
     };
     for path in &paths {
         let mut hash = plan.manifest.then(Sha256::new);
+        let mut check =
+            matches!(plan.input, VolumeInput::Edited(_)).then(|| Box::new(blake3::Hasher::new()));
         control.cancel.check().map_err(|_| "cancelled")?;
         let mut part = workspace.stage().map_err(OutputError::code)?;
         let mut bytes = remaining.min(limit);
@@ -1044,6 +1049,9 @@ fn publish_volumes(
             reader
                 .read_exact(&mut buffer[..amount])
                 .map_err(|_| "integrity_error")?;
+            if let Some(check) = &mut check {
+                check.update(&buffer[..amount]);
+            }
             if let Some(hash) = &mut hash {
                 hash.update(&buffer[..amount]);
             }
@@ -1061,6 +1069,23 @@ fn publish_volumes(
         #[cfg(windows)]
         if let Some(zone) = origin {
             part.preserve_origin(zone).map_err(OutputError::code)?;
+        }
+        if let Some(check) = check {
+            // Compare the actual staged part, including its exact length, to the
+            // corresponding slice of the independently decoded logical output.
+            let mut file = part.verification_reader().map_err(OutputError::code)?;
+            let mut readback = Box::new(blake3::Hasher::new());
+            loop {
+                control.cancel.check().map_err(|_| "cancelled")?;
+                let n = file.read(&mut buffer).map_err(|_| "output_io")?;
+                if n == 0 {
+                    break;
+                }
+                readback.update(&buffer[..n]);
+            }
+            if readback.finalize() != check.finalize() {
+                return Err("integrity_error");
+            }
         }
         // Close each file after sync so 1024 parts do not require 1024 open files.
         part.finish().map_err(OutputError::code)?;
@@ -1089,10 +1114,21 @@ fn publish_volumes(
     match plan.input {
         VolumeInput::Created(tree) => tree.validate(&|| control.cancel.check().is_err())?,
         VolumeInput::Checked(source) => source.validate().map_err(|_| "source_changed")?,
+        VolumeInput::Edited(source) => {
+            source.edit_volume_limit(&control.cancel)?;
+            // A process interruption before the last link leaves no readable prefix.
+            paths.reverse();
+            parts.reverse();
+        }
     }
+    let first_part = if matches!(plan.input, VolumeInput::Edited(_)) {
+        paths.len() - 1
+    } else {
+        0
+    };
     stats.target = root
         .display_path()
-        .join(paths[0].display())
+        .join(paths[first_part].display())
         .to_string_lossy()
         .into_owned();
     control.begin_commit()?;
@@ -1100,6 +1136,11 @@ fn publish_volumes(
     emit(stats, start, publish);
     let receipt = workspace
         .commit_set_checked(parts, &paths, || {
+            if let VolumeInput::Edited(source) = plan.input {
+                source
+                    .edit_volume_limit(&control.cancel)
+                    .map_err(|_| OutputError::TargetChanged)?;
+            }
             // A sibling may have appeared while the payload was being staged. A foreign
             // suffix makes the published set unreadable even when no new leaf collided.
             let mut expected: std::collections::BTreeSet<_> = paths[..count as usize]
@@ -1129,6 +1170,9 @@ fn publish_volumes(
     stats.committed_files = stats.files;
     stats.committed_bytes = stats.declared_bytes;
     stats.output_parts = count;
+    if matches!(plan.input, VolumeInput::Edited(_)) {
+        paths.reverse();
+    }
     for (index, path) in paths[..count as usize].iter().enumerate() {
         stats.record(
             &path.display(),

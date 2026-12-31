@@ -90,6 +90,8 @@ Input preparation must allow cancellation. Late results must never start a cance
 
 ## Status and evidence locations
 
+For numbered ZIP and 7z edits, read back the entire new set after additions, replacements and deletions. Verify the original part limit, protection, growth and shrinkage. Check missing or changed inputs, cancellation, a foreign trailing part and failure during publication. No old part may be modified or foreign file removed. Exercise the desktop operations in both languages and all supported text sizes.
+
 Compare CLI search, exact duplicate groups and both sync previews with the desktop runtime on identical inputs. Reconstruct JSON from JSON Lines, check both streams, batch line numbers and exit codes. Verify that missing overwrite or deletion consent and stale previews leave the archive unchanged. Test noninteractive passwords without leaking secrets.
 
 For CLI updates, verify both download destinations and managed installation using an owned fixture. Confirm that archive decoding uses a source checked against the signed digest. Cover setup resume and removal of a matching partial registration. Test that canceling a desktop update check releases its CLI request. Record Windows EFS admission and macOS Finder directory opening on their respective platforms.

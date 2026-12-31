@@ -957,16 +957,14 @@ fn execute(name: &str, matches: &ArgMatches, interactive: bool, chinese: bool) -
             if let Some(input) = input.as_ref() {
                 inputs.push(path_text(&input.path)?)
             }
-            runtime.task(
+            runtime.submit_edit(
                 name,
-                Command::Update {
-                    session: runtime.session,
-                    options: xdzip_runtime::updating::Options {
-                        inputs,
-                        directory,
-                        conflict: policy(matches),
-                    },
-                },
+                matches,
+                xdzip_runtime::updating::VolumeEdit::Add(xdzip_runtime::updating::Options {
+                    inputs,
+                    directory,
+                    conflict: policy(matches),
+                }),
             )
         }
         _ => Err(Failure::usage("unknown_command")),

@@ -2455,19 +2455,26 @@ void BrowserController::startCreation(const QStringList &inputs, const QString &
     if (converting) {
         const auto selectors = conversion.value("selectors").toStringList();
         command.all = conversion.value("all").toBool();
+        const bool volumes = conversion.value("volumes").toBool();
+        const int edit = conversion.value("volumeEdit").toInt();
+        const bool adding = edit == 1 || edit == 2;
         if (!m_ready || conversion.value("session").toString() != m_session ||
-            command.all != selectors.isEmpty() || !inputs.isEmpty() || !exclusions.isEmpty()) {
+            command.all != selectors.isEmpty() || adding != !inputs.isEmpty() ||
+            !exclusions.isEmpty()) {
             m_creationError = explain("stale_session");
             emit extractionChanged();
             return;
         }
-        const bool volumes = conversion.value("volumes").toBool();
-        if (volumes && (!command.all || m_volumeName.isEmpty() || !password.isEmpty() ||
-                        encryptHeaders || solid)) {
+        if (edit < 0 || edit > 3 ||
+            (edit && (!volumes || volumeBytes ||
+                      !m_archiveStatistics.value("volumeEditBytes").toULongLong())) ||
+            (volumes && (command.all != (edit != 3) || m_volumeName.isEmpty() ||
+                         !password.isEmpty() || encryptHeaders || solid))) {
             m_creationError = explain("invalid_creation_options");
             emit extractionChanged();
             return;
         }
+        command.volume_edit = static_cast<std::uint8_t>(edit);
         command.kind =
             volumes ? xdzip::reader::CommandKind::Volumes : xdzip::reader::CommandKind::Convert;
         command.session = m_session.toULongLong();
@@ -4137,6 +4144,7 @@ void BrowserController::receivePage(const xdzip::reader::Event &event) {
     m_result.archiveTotal = static_cast<int>(event.archive_total);
     if (event.replace_directories) {
         m_result.statistics = {{"streamBytes", QString::number(event.stream_bytes)},
+                               {"volumeEditBytes", QString::number(event.volume_edit_bytes)},
                                {"size", eventText(event.archive_size)},
                                {"packed", eventText(event.archive_packed)},
                                {"ratio", event.archive_ratio}};

@@ -389,6 +389,15 @@ pub enum Command {
         /// Previously confirmed object through a shell handoff, when applicable.
         target_identity: Option<TargetIdentity>,
     },
+    /// Modify a numbered archive into a different, non-overwriting output group.
+    EditVolumes {
+        /// Original reader session.
+        session: u64,
+        /// Explicit destination. The source determines the split limit.
+        output: crate::creation::VolumeOutput,
+        /// Changes applied to the copy.
+        edit: crate::updating::VolumeEdit,
+    },
     /// Join or re-split a complete verified archive without re-encoding.
     Volumes {
         /// Immutable source session.
@@ -467,6 +476,7 @@ impl Command {
             | Self::ReturnNested { from: session, .. }
             | Self::Browse { session, .. }
             | Self::Preflight { session, .. }
+            | Self::EditVolumes { session, .. }
             | Self::Volumes { session, .. }
             | Self::Convert { session, .. }
             | Self::RetryExtraction { session, .. }
@@ -576,6 +586,7 @@ impl Command {
             Self::Convert {
                 selection, output, ..
             } => selection.bytes() + output.bytes(),
+            Self::EditVolumes { output, edit, .. } => output.bytes() + edit.bytes(),
             Self::Volumes { output, .. } => output.bytes(),
             Self::Create(options, _) => options.bytes(),
             Self::InspectInputs(paths) => paths
@@ -768,6 +779,7 @@ impl Command {
                     && output.exclusions.is_empty()
                     && output.valid_output()
             }
+            Self::EditVolumes { output, edit, .. } => output.bounded() && edit.bounded(),
             Self::Volumes { output, .. } => output.bounded(),
             Self::Create(options, _) => options.bounded(),
             Self::InspectInputs(paths) => {
@@ -866,6 +878,8 @@ pub struct InputInfo {
 pub struct ArchiveSummary {
     /// Logical byte stream used for splitting and joining.
     pub stream_bytes: u64,
+    /// Preserved limit for numbered edits, zero when unavailable.
+    pub volume_edit_bytes: u64,
     /// Declared uncompressed bytes, absent for incomplete totals.
     pub size: Option<u64>,
     /// Packed bytes, absent when storage is shared or unknown.
@@ -1597,7 +1611,11 @@ impl Client {
         }
         let paths = match &command {
             Command::Create(options, _) => Some(&options.inputs),
-            Command::Update { options, .. } => Some(&options.inputs),
+            Command::EditVolumes {
+                edit: crate::updating::VolumeEdit::Add(options),
+                ..
+            }
+            | Command::Update { options, .. } => Some(&options.inputs),
             _ => None,
         };
         let input_selection = match (paths, selection) {
@@ -2399,6 +2417,20 @@ fn execute(
                     )
                     .map(Payload::TaskAccepted);
             }
+            Command::EditVolumes {
+                session,
+                output,
+                edit,
+            } => {
+                let current = archive
+                    .as_ref()
+                    .filter(|a| a.key().session.get() == session)
+                    .ok_or("stale_session")?;
+                let job = current.volume_edit_job(edit, output, input_selection, control)?;
+                return shared
+                    .enqueue_task(request, tasks::Job::Update(job))
+                    .map(Payload::TaskAccepted);
+            }
             Command::Volumes { session, output } => {
                 let archive = archive
                     .as_ref()
@@ -2560,6 +2592,10 @@ fn execute(
         .then(|| {
             archive.status_summary(control).map(|mut stats| {
                 stats.stream_bytes = archive.source.length();
+                if archive.can_edit_volume_copy() {
+                    stats.volume_edit_bytes =
+                        archive.source.numbered_edit_limit().unwrap_or_default();
+                }
                 stats
             })
         })

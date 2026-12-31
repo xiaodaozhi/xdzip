@@ -20,6 +20,10 @@ xdzip version
 xdzip list archive.zip --json
 xdzip volumes data.zip.002 -C output
 xdzip volumes data.7z.001 -C output --volume-size 10MiB
+xdzip add data.zip.001 notes.txt --save-as edited.zip
+xdzip add data.zip.001 notes.txt --conflict overwrite --save-as revised.zip
+xdzip delete data.7z.002 notes.txt --save-as cleaned.7z
+xdzip rename data.zip.001 old.txt new.txt --save-as renamed.zip
 xdzip recover damaged.zip --json
 xdzip recover damaged.zip -C output --json
 xdzip analyze archive.zip --json
@@ -202,6 +206,8 @@ xdzip create backup.zip docs --sha256
 [ZIP 復原](zip-safe-extraction.md)
 
 `volumes` 預設合併為單一檔案。用 `--volume-size` 指定新分卷大小，最多 1024 卷，總大小上限為 24 GiB。用 `-C` 選擇現有目錄，用 `--source-password-stdin` 讀取密碼。重名時自動重新命名。批次轉換及分卷時每組來源只處理一次。
+
+`add`, `delete`, `rename` (`--save-as`) 指定不含卷號的新名稱。`--conflict overwrite` 只取代副本中的同名檔案，不能覆寫現有分卷組。 至少需要兩卷，從 .001 連續編號，除了末卷可較短外，各卷等長。保留原分卷大小與支援的加密設定。寫入前驗證所有來源檔案，重建後解碼全部內容並逐卷讀回。先發佈末卷，最後發佈首卷。目的地已有同名分卷時拒絕寫入。
 
 ## 編輯項目和管線
 

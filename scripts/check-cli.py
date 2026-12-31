@@ -254,6 +254,72 @@ def check_pipelines(work, invoke, command):
     assert json.loads(command("batch", "--jsonl", stdin=json.dumps(jobs[0]).encode()).stdout)["exit_code"] == 0
 
 
+def check_volume_edits(work, invoke):
+    root = work / "volume-edits"
+    root.mkdir()
+    # Independent bytes keep the encoded output larger than a single part.
+    first = root / "first.bin"
+    second = root / "second.bin"
+    first.write_bytes(os.urandom(4600))
+    second.write_bytes(os.urandom(9300))
+    secret = b"volume-fixture-pass\n"
+    for suffix in ("zip", "7z"):
+        for encrypted in (False, True):
+            folder = root / (suffix + ("-protected" if encrypted else "-plain"))
+            folder.mkdir()
+            password = ["--password-stdin"] if encrypted else []
+            protection = ["--encrypt", *password] if encrypted else []
+            if encrypted and suffix == "7z":
+                protection.append("--encrypt-names")
+            base = folder / ("original." + suffix)
+            old = first.read_bytes()
+            invoke("create", base, first, "--volume-size", "2048", *protection, stdin=secret)
+            originals = {f: f.read_bytes() for f in folder.iterdir()}
+            assert len(originals) >= 3
+            src = folder / (base.name + ".002")
+
+            def edit(operation, source, member, name, *args, code=0, key=secret):
+                dest = folder / (name + "." + suffix)
+                result = invoke(operation, source, member, *args, "--save-as", dest, *password,
+                                stdin=key, code=code)
+                if code:
+                    return result
+                files = sorted(folder.glob(dest.name + ".*"))
+                assert len(files) == result["summary"]["output_parts"] > 0
+                assert Path(result["data"]["output"]) == files[0]
+                assert all(f.stat().st_size == 2048 for f in files[:-1])
+                assert 0 < files[-1].stat().st_size <= 2048
+                invoke("test", files[-1], *password, stdin=secret)
+                output = folder / (name + "-readback")
+                invoke("extract", files[0], "-C", output, *password, stdin=secret)
+                if encrypted:
+                    invoke("test", files[0], "--password-stdin", stdin=b"incorrect\n", code=1)
+                return files, {f.name: f.read_bytes() for f in output.iterdir()}
+
+            more, contents = edit("add", src, second, "added")
+            assert len(more) > len(originals) and contents == {first.name: old, second.name: second.read_bytes()}
+            fewer, contents = edit("delete", more[-1], second.name, "less")
+            assert len(fewer) < len(more) and contents == {first.name: old}
+            first.write_bytes(b"new")
+            edit("add", src, first, "collision", code=1)
+            small, contents = edit("add", src, first, "changed", "--conflict", "overwrite")
+            assert len(small) == 1 and contents == {first.name: b"new"}
+            first.write_bytes(old)
+            edit("add", src, second, "original", code=1)
+            if encrypted:
+                edit("add", src, second, "denied", key=b"incorrect\n", code=1)
+                assert not list(folder.glob("denied.*"))
+            assert all(f.read_bytes() == data for f, data in originals.items())
+            assert not list(folder.glob("collision.*"))
+            tail = folder / ("blocked." + suffix + ".999")
+            tail.write_bytes(b"foreign")
+            edit("add", src, second, "blocked", code=1)
+            assert list(folder.glob("blocked.*")) == [tail] and tail.read_bytes() == b"foreign"
+            src.unlink()
+            edit("add", folder / (base.name + ".001"), second, "gap", code=1)
+            assert not list(folder.glob("gap.*"))
+
+
 def check_volumes(work, invoke):
     root = work / "volumes"
     out = root / "output"
@@ -289,6 +355,9 @@ def check_volumes(work, invoke):
     first, last = root / "disk.z01", root / "disk.zip"
     first.write_bytes(pk[:4096])
     last.write_bytes(pk[4096:])
+    # PKZIP disk offsets can be normalized for joining but are not a plain byte split.
+    invoke("delete", first, "empty/", "--save-as", root / "edited.zip", code=1)
+    assert not list(root.glob("edited.zip.*"))
     joined = invoke("volumes", first, last)
     assert joined["summary"]["duplicates"] == 1
     with zipfile.ZipFile(root / "disk (2).zip") as check:
@@ -302,6 +371,13 @@ def check_volumes(work, invoke):
     assert (out / "data.7z").read_bytes() == b"".join(
         p.read_bytes() for p in sorted(root.glob("data.7z.*")))
 
+    # The deleted entry must also pass its content check.
+    damaged = bytearray(parts[1].read_bytes())
+    damaged[100] ^= 1
+    parts[1].write_bytes(damaged)
+    invoke("delete", parts[0], "images/图片.bin", "--save-as", out / "damaged.zip", code=1)
+    assert not list(out.glob("damaged.zip.*"))
+    parts[1].write_bytes(raw[4096:8192])
     before = {p.name: p.read_bytes() for p in out.iterdir()}
     invoke("volumes", out / "set.zip", "-C", out, code=1)
     invoke("volumes", parts[0], "--volume-size", "1", "-C", out, code=1)
@@ -1381,6 +1457,8 @@ def check(binary, worker, output, payload=None, install_fixture=False, default_w
         record('desktop-reports-sync-authorization-jsonl')
         check_pipelines(work, invoke, command)
         record("cli_entry_edits_filtered_selection_binary_pipes_and_json_lines")
+        check_volume_edits(work, invoke)
+        record('numbered-volume-edit-preserve-source-and-protection')
         check_volumes(work, invoke)
         record("verified_zip_and_7z_volume_groups")
         check_recovery(work, invoke)

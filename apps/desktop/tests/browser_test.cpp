@@ -19348,6 +19348,17 @@ QtObject {
     }
 
     void splitVolumeActions() {
+        verifySplitVolumeAction(false);
+    }
+    void splitVolumeEdits_data() {
+        archiveCommentWindowFlows_data();
+    }
+    void splitVolumeEdits() {
+        verifySplitVolumeAction(true);
+    }
+
+  private:
+    void verifySplitVolumeAction(bool edit) {
         QFETCH(QString, language);
         QFETCH(QString, theme);
         QFETCH(double, scale);
@@ -19361,7 +19372,7 @@ QtObject {
         QFile original(QStringLiteral(XDZIP_READONLY_FIXTURES "/nested.zip"));
         QVERIFY(original.open(QIODevice::ReadOnly));
         const auto before = original.readAll();
-        const auto half = before.size() / 2;
+        const auto half = (before.size() + 1) / 2;
         QFile first(dir.filePath("report.zip.001")), last(dir.filePath("report.zip.002"));
         QVERIFY(first.open(QIODevice::WriteOnly) && last.open(QIODevice::WriteOnly));
         QCOMPARE(first.write(before.first(half)), half);
@@ -19381,6 +19392,8 @@ QtObject {
         reader->openPath(last.fileName());
         QTRY_VERIFY(reader->ready() && !reader->busy());
         QCOMPARE(reader->volumeName(), QStringLiteral("report.zip"));
+        if (edit)
+            reader->selectRow(0);
         auto *action = window->findChild<QObject *>("toolbarVolumes");
         QVERIFY(action && QMetaObject::invokeMethod(action, "triggered"));
         QTRY_VERIFY(create->isVisible());
@@ -19393,13 +19406,31 @@ QtObject {
             QVERIFY(field && !field->isVisible());
         }
         const bool split = theme == "dark";
-        if (split)
+        const int mode = scale == 1.5 ? 3 : (split ? 2 : 1);
+        if (edit) {
+            auto *choice = findVisual(create->contentItem(), "volumeAction");
+            QVERIFY(choice && choice->isVisible() && choice->setProperty("currentIndex", mode));
+            QTRY_COMPARE(create->property("volumeEdit").toInt(), mode);
+            QVERIFY(!volume->isVisible());
+            if (mode != 3) {
+                QVERIFY(!start->isEnabled());
+                QFile input(dir.filePath("notes.txt"));
+                QVERIFY(input.open(QIODevice::WriteOnly));
+                QCOMPARE(input.write("added"), 5);
+                input.close();
+                QVERIFY(QMetaObject::invokeMethod(
+                    create, "addInputPaths",
+                    Q_ARG(QVariant, QVariant(QStringList{input.fileName()})), Q_ARG(bool, false)));
+            }
+        } else if (split)
             QVERIFY(volume->setProperty("currentIndex", 1));
         QTRY_VERIFY(start->isEnabled());
         if (const auto audit = qEnvironmentVariable("XDZIP_VOLUME_AUDIT"); !audit.isEmpty()) {
             QTRY_VERIFY(visibleImagesReady(create->contentItem()));
-            QVERIFY(visual_audit::save(
-                create, audit, QString("volumes-%1-%2-%3").arg(language, theme).arg(scale)));
+            QVERIFY(visual_audit::save(create, audit,
+                                       QString(edit ? "volume-edit-%1-%2-%3" : "volumes-%1-%2-%3")
+                                           .arg(language, theme)
+                                           .arg(scale)));
         }
         QVERIFY(QMetaObject::invokeMethod(start, "click"));
         QTRY_VERIFY_WITH_TIMEOUT(
@@ -19407,13 +19438,19 @@ QtObject {
         const auto task = reader->tasks().first().toMap();
         QCOMPARE(task.value("kind").toString(), "volumes");
         QCOMPARE(task.value("status").toString(), "succeeded");
-        QFile output(dir.filePath(split ? "report (2).zip.001" : "report.zip"));
+        QFile output(dir.filePath(edit || split ? "report (2).zip.001" : "report.zip"));
         QVERIFY(output.open(QIODevice::ReadOnly));
-        QCOMPARE(output.readAll(), before);
+        if (edit) {
+            QVERIFY(output.size() > 0 && output.size() <= half);
+            QVERIFY(reader->ready());
+        } else {
+            QCOMPARE(output.readAll(), before);
+        }
         QVERIFY(first.open(QIODevice::ReadOnly) && last.open(QIODevice::ReadOnly));
         QCOMPARE(first.readAll() + last.readAll(), before);
     }
 
+  private slots:
     void convertArchivesAndSelection_data() {
         QTest::addColumn<bool>("selection");
         QTest::addColumn<bool>("batch");
