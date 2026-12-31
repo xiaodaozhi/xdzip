@@ -414,6 +414,12 @@ QList<QPointer<BrowserController>> taskLine;
 BrowserController::BrowserController(QObject *parent)
     : QObject(parent), m_model(this), m_taskModel(this), m_directories(this),
       m_connection(std::make_unique<RuntimeConnection>(this)) {
+    m_sourceDelay.setSingleShot(true);
+    m_sourceDelay.setInterval(350);
+    const auto schedule = [this] { m_sourceDelay.start(); };
+    connect(&m_sourceWatcher, &QFileSystemWatcher::fileChanged, this, schedule);
+    connect(&m_sourceWatcher, &QFileSystemWatcher::directoryChanged, this, schedule);
+    connect(&m_sourceDelay, &QTimer::timeout, this, &BrowserController::checkSourceChange);
     connect(&ArchiveCredentials::instance(), &ArchiveCredentials::changed, this, [this] {
         if (ArchiveCredentials::privateMode())
             m_secrets.clear();
@@ -811,6 +817,7 @@ void BrowserController::openPathWithEncoding(const QString &path, const QString 
     m_title = QFileInfo(path).fileName();
     m_openErrorCode.clear();
     m_sourcePath = path;
+    m_announceEdit = false;
     m_back.clear();
     m_forward.clear();
     m_present.clear();
@@ -827,10 +834,79 @@ void BrowserController::openPathWithEncoding(const QString &path, const QString 
     replaceDirectories({});
     start(path);
 }
+void BrowserController::watchSource(const QString &path) {
+    m_sourceDelay.stop();
+    const auto old = m_sourceWatcher.files() + m_sourceWatcher.directories();
+    if (!old.isEmpty())
+        m_sourceWatcher.removePaths(old);
+    if (std::exchange(m_sourceChange, 0) != 0)
+        emit sourceStatusUpdated();
+    m_quickUndo.clear();
+    m_openStamp = path.isEmpty() ? QString{} : TaskBook::stamp(path);
+    m_observedStamp = m_openStamp;
+    if (!m_openStamp.isEmpty() && !m_sourceWatcher.addPath(path))
+        m_sourceDelay.start();
+}
+
+void BrowserController::checkSourceChange() {
+    if (m_closing || m_browsingDetached || m_openStamp.isEmpty())
+        return;
+    if (m_busy || archiveMutationPending() || !m_peerArchiveRefreshPath.isEmpty()) {
+        m_sourceDelay.start();
+        return;
+    }
+    if (!m_ready)
+        return;
+    const auto stamp = TaskBook::stamp(m_sourcePath);
+    const int state = stamp == m_openStamp ? 0 : stamp.isEmpty() ? 2 : 1;
+    if (stamp.isEmpty() && !m_sourceWatcher.files().isEmpty())
+        m_sourceWatcher.removePaths(m_sourceWatcher.files());
+    // Replacing a file detaches its watch. Watch the parent only while the file is missing.
+    const bool watchingFile = !stamp.isEmpty() && (m_sourceWatcher.files().contains(m_sourcePath) ||
+                                                  m_sourceWatcher.addPath(m_sourcePath));
+    if (!watchingFile) {
+        if (m_sourceWatcher.directories().isEmpty())
+            m_sourceWatcher.addPath(QFileInfo(m_sourcePath).absolutePath());
+    } else if (!m_sourceWatcher.directories().isEmpty()) {
+        m_sourceWatcher.removePaths(m_sourceWatcher.directories());
+    }
+    if (state != m_sourceChange || stamp != m_observedStamp) {
+        m_observedStamp = stamp;
+        m_sourceChange = state;
+        m_quickUndo.clear();
+        emit sourceStatusUpdated();
+        emit changed();
+    }
+}
+
+bool BrowserController::refreshModifiedSource() {
+    if (!m_sourceChange || !m_ready || m_busy || m_closing || archiveMutationPending() ||
+        m_browsingDetached || TaskBook::stamp(m_sourcePath).isEmpty())
+        return false;
+    for (auto *doc : entryDocuments())
+        if (doc->dirty() || doc->busy())
+            return false;
+    if (!externalChange().isEmpty())
+        return false;
+    m_announceEdit = false;
+    m_updateLocation = m_committedQuery.location;
+    m_updateSort = m_committedQuery.sort;
+    refreshAfterUpdate(m_session, m_sourcePath);
+    return true;
+}
+
+bool BrowserController::undoRecentEdit(const QString &session, const QString &proof) {
+    if (session != m_session || proof.isEmpty() || proof != undoProof() ||
+        m_openStamp.isEmpty() || TaskBook::stamp(m_sourcePath) != m_openStamp)
+        return false;
+    return requestMaintenance(1, {}, proof, {});
+}
+
 void BrowserController::discardBrowsing() {
     if (m_browsingDetached)
         return;
     m_browsingDetached = true;
+    watchSource({});
     clearNestedState();
     m_deferredQuery.reset();
     invalidateTarget();
@@ -1682,6 +1758,7 @@ bool BrowserController::requestMaintenance(int mode, const QString &path, const 
     for (const auto &id : removed)
         command.selectors.emplace_back(id.toStdString());
     m_planProof.clear();
+    m_quickUndo.clear();
     if (applying)
         submitArchiveEdit(std::move(command));
     else {
@@ -2175,6 +2252,7 @@ void BrowserController::presentExtractionIntent(bool all,
                                        {"directory", row->directory}});
     }
     m_extractionIntent = {{"session", m_session},
+                          {"revision", QString::number(++m_extractionRevision)},
                           {"archive", m_title},
                           {"folder", m_archiveFolder},
                           {"all", all},
@@ -3357,8 +3435,10 @@ void BrowserController::start(const QString &path, const QString &password, bool
                    : !m_filenameEncoding.isEmpty()
                        ? xdzip::reader::CommandKind::OpenWithFilenameEncoding
                        : xdzip::reader::CommandKind::Open;
-    if (!path.isEmpty() && !withPassword)
-        m_sourceCredential = ArchiveCredentials::key(path, TaskBook::stamp(path));
+    if (!path.isEmpty() && !withPassword) {
+        watchSource(path);
+        m_sourceCredential = ArchiveCredentials::key(path, m_openStamp);
+    }
     if (withPassword) {
         auto secret = password.toUtf8();
         command.password =
@@ -3507,6 +3587,8 @@ void BrowserController::submitPrepared(xdzip::reader::Command command, Result re
         m_preflightReport.clear();
     m_entryEditError.clear();
     if (result.kind == RequestKind::ArchiveEdit) {
+        m_announceEdit = false;
+        m_quickUndo.clear();
         m_archiveOperation = archiveEditOperation(command.kind);
         if (command.kind == xdzip::reader::CommandKind::Maintain)
             result.maintenance = command.conflict;
@@ -4030,7 +4112,17 @@ void BrowserController::receiveTaskUpdate(const xdzip::reader::Event &event) {
         m_archiveOperation.clear();
         emit changed();
     }
-    if (isArchiveEditTask(kind) && terminal && status != "succeeded" && !m_parents.isEmpty() &&
+    // An unsuccessful rename or deletion leaves the original view and its selection valid
+    // only if the source still has the same identity, length and modification time.
+    if (isEntryEdit(kind) && status == "failed" && terminal &&
+        QString::number(t.session) == m_session && !m_openStamp.isEmpty() &&
+        m_openStamp == TaskBook::stamp(m_sourcePath) && eventText(t.error) != "source_changed") {
+        m_updateActive = false;
+        m_archiveOperation.clear();
+        if (!old.value("terminal").toBool())
+            emit editCorrectionAvailable();
+        emit changed();
+    } else if (isArchiveEditTask(kind) && terminal && status != "succeeded" && !m_parents.isEmpty() &&
         m_session == QString::number(t.session)) {
         // No outer commit took place. Keep the current selection available for export.
         m_updateActive = false;
@@ -4041,8 +4133,12 @@ void BrowserController::receiveTaskUpdate(const xdzip::reader::Event &event) {
                !m_tasks.value(t.id).value("updateRefreshed").toBool()) {
         m_tasks[t.id].insert("updateRefreshed", true);
         const auto session = QString::number(t.session), source = eventText(t.source);
-        if (session == m_session)
+        if (session == m_session) {
             m_updateActive = true;
+            m_announceEdit = firstSuccess;
+            m_offerUndo = !m_tasks.value(t.id).value("protection").toBool() &&
+                          m_tasks.value(t.id).value("maintenance").toInt() != 1;
+        }
         if (firstSuccess && m_tasks.value(t.id).value("protection").toBool() &&
             session == m_session && !m_sourceCredential.isEmpty() && m_parents.isEmpty() &&
             !ArchiveCredentials::forget(m_sourceCredential))
@@ -4419,6 +4515,11 @@ void BrowserController::finishRequest(const xdzip::reader::Event &event) {
         emit changed();
         if (mode >= 0) {
             m_planProof = report.value("proof").toString();
+            if (mode == 0 && report.value("current").toBool() &&
+                !report.value("undo").toList().isEmpty() && !m_sourceChange) {
+                m_quickUndo = m_planProof;
+                emit changed();
+            }
             if (mode == 7 && !report.contains("error")) {
                 QList<int> pairs;
                 for (const auto &value : report.value("ranges").toList())
@@ -4656,8 +4757,11 @@ void BrowserController::finishRequest(const xdzip::reader::Event &event) {
         if (updating && taskId.isEmpty()) {
             if (m_archiveOperation == "maintenance")
                 m_toolbarError = m_message;
-            if (isEntryEdit(m_archiveOperation))
+            if (isEntryEdit(m_archiveOperation)) {
                 m_entryEditError = m_message;
+                if (m_result.error != "source_changed" && m_result.error != "stale_session")
+                    emit editCorrectionAvailable();
+            }
             if (savingComment)
                 emit archiveCommentSaveChanged(
                     {{"status", "failed"}, {"error", m_message}, {"errorCode", m_result.error}});
@@ -4882,7 +4986,10 @@ void BrowserController::finishRequest(const xdzip::reader::Event &event) {
             emit recentFolderVisited(m_sourcePath, m_committedQuery.location);
         if (!m_busy)
             arrived();
+        const bool announce = m_ready && !m_restoreAfterUpdate && std::exchange(m_announceEdit, false);
         emit changed();
+        if (announce)
+            emit editCommitted(m_offerUndo);
     }
     QTimer::singleShot(0, this, &BrowserController::drainCreationUiWhenIdle);
 }

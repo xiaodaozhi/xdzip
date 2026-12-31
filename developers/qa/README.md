@@ -92,6 +92,8 @@ Check export and clearing for selected, filtered and all history. Verify the sel
 
 For change confirmations, check the 128 MiB boundary, unavailable sources, independent editor notices and copy export, mirror counts by action, and mixed active and removable cache records. Verify cancellation leaves originals unchanged and a changed task menu scope requires confirmation again.
 
+Check quick undo against the originating tab, archive version and latest record. After external moves, replacement or deletion, let the user choose when to reload and protect unsaved edits. Check that corrections retain valid targets, rules and selections, revalidate destination and editing authority and discard passwords and one-time approvals.
+
 ## Status and evidence locations
 
 For numbered ZIP and 7z edits, read back the entire new set after additions, replacements and deletions. Verify the original part limit, protection, growth and shrinkage. Check missing or changed inputs, cancellation, a foreign trailing part and failure during publication. No old part may be modified or foreign file removed. Exercise the desktop operations in both languages and all supported text sizes.

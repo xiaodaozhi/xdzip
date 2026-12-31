@@ -69,6 +69,28 @@ Item {
             row.entry = {name: path, status: "unfinished"};
             compare(label.text, path);
         }
+        function test_correct_extraction() {
+            const original = controller.extractionIntent;
+            controller.extractionIntent = Object.assign({}, original, {revision: "2", target: "Work"});
+            extract.configure("");
+            const types = findChild(extract, "outputExcludedTypes");
+            const ratio = findChild(extract, "extractHighRatio");
+            types.text = "tmp";
+            ratio.checked = true;
+            extract.submittedTask = "10";
+            extract.submittedRevision = "1";
+            extract.close();
+            extract.correct();
+            verify(!extract.visible);
+            extract.submittedRevision = "2";
+            extract.correct();
+            verify(extract.visible);
+            compare(types.text, "tmp");
+            compare(extract.submittedTask, "");
+            verify(!ratio.checked);
+            extract.close();
+            controller.extractionIntent = original;
+        }
         function test_overwrite_scope() {
             conflict.show();
             const check = findChild(conflict, "conflictApplyAll");

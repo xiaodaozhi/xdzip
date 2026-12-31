@@ -3,6 +3,11 @@
   "locale": "de-DE",
   "name": "Deutsch",
   "messages": {
+    "feedback.correct": "Einstellungen prüfen",
+    "feedback.blocked": "Bearbeiten Sie zuerst ungespeicherte Änderungen.",
+    "feedback.reload": "Neu laden",
+    "feedback.missing": "Archiv verschoben, gelöscht oder momentan nicht verfügbar.",
+    "feedback.changed": "Das Archiv wurde extern geändert.",
     "tasks.clearScope": "%1 beendete Aufgaben und %2 Verlaufseinträge unwiderruflich löschen? Dateien bleiben erhalten.",
     "conflict.overwriteAll": "Diese Datei und alle weiteren überschreibbaren Konfliktdateien werden unwiderruflich ersetzt.",
     "manage.clearScope": "%2 Einträge aus „%1“ werden unwiderruflich gelöscht.",

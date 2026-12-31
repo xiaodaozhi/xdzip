@@ -36,6 +36,11 @@ Item {
             function discardEntryEdit(token) {}
             function undoNotice() { return "128 MiB"; }
             function entryEditCurrent(token) { return token === "test"; }
+            property string editContext: "current"
+            function prepareEntryEdit(row, session, id, rename) {
+                return {token: "fresh", name: "notes.txt", rename: rename};
+            }
+            function startEntryEdit(token, name) { return true; }
             function validEntryName(name) { return name.length > 0; }
             function previewNames(token, mode, pattern, value) {
                 return {valid: true, rows: [{before: "note.txt", after: "note.md"}]};
@@ -260,6 +265,20 @@ Item {
             maintenance.submit();
             verify(maintenance.message.includes(qsTrId("manage.clearScope").arg(maintenance.title).arg(1)));
             maintenance.close();
+        }
+        function test_correct_rename() {
+            entry.configure({token: "old", name: "notes.txt", rename: true});
+            findChild(entry.contentItem, "archiveEntryNameField").text = "report.txt";
+            entry.submit();
+            verify(!entry.visible);
+            entry.controller.editContext = "changed";
+            entry.correct();
+            verify(!entry.visible);
+            entry.controller.editContext = "current";
+            entry.correct();
+            compare(entry.token, "fresh");
+            compare(entry.proposedName, "report.txt");
+            entry.close();
         }
         function test_copy_before_delete() {
             entry.configure({token: "test", session: "1", name: "note.txt",

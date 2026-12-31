@@ -3,6 +3,11 @@
   "locale": "pt-BR",
   "name": "Português (Brasil)",
   "messages": {
+    "feedback.correct": "Revisar ajustes",
+    "feedback.blocked": "Resolva as alterações pendentes antes de recarregar.",
+    "feedback.reload": "Recarregar",
+    "feedback.missing": "Arquivo movido, excluído ou temporariamente indisponível.",
+    "feedback.changed": "O arquivo foi alterado em outro local.",
     "tasks.clearScope": "Apagar %1 tarefas encerradas e %2 registros? Não será possível desfazer. Os arquivos serão mantidos.",
     "conflict.overwriteAll": "Este arquivo e os próximos conflitos permitidos serão sobrescritos. Não será possível desfazer.",
     "manage.clearScope": "Serão apagados %2 itens de “%1”. Não será possível desfazer.",

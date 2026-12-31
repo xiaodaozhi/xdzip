@@ -3,6 +3,11 @@
   "locale": "zh-TW",
   "name": "中文 (繁体)",
   "messages": {
+    "feedback.correct": "修改後重試",
+    "feedback.blocked": "暫時無法重新整理，請先處理未儲存的修改。",
+    "feedback.reload": "重新整理",
+    "feedback.missing": "壓縮檔已移動、刪除或暫時無法存取。",
+    "feedback.changed": "壓縮檔已在其他位置修改。",
     "tasks.clearScope": "清除 %1 個已結束的任務和 %2 筆歷程記錄？無法復原，保留磁碟檔案。",
     "conflict.overwriteAll": "覆寫將取代這個檔案及後續所有可覆寫的衝突檔案，無法復原。",
     "manage.clearScope": "將清除「%1」中的 %2 項，無法復原。",

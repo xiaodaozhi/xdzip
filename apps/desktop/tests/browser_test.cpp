@@ -26982,6 +26982,68 @@ QtObject {
         QTRY_VERIFY(!controller->busy());
         QCOMPARE(ready.size(), 1);
     }
+    void sourceChangeAndReload() {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const auto source = dir.filePath("watch.zip");
+        const auto moved = dir.filePath("away.zip");
+        const auto fixture = QStringLiteral(XDZIP_FIXTURES "/visual-main.zip");
+        QVERIFY(QFile::copy(fixture, source));
+        BrowserController reader;
+        reader.openPath(source);
+        QTRY_VERIFY(reader.ready() && !reader.busy());
+        const auto session = reader.sessionId();
+        QCOMPARE(reader.sourceChange(), 0);
+        QVERIFY(QFile::rename(source, moved));
+        QTRY_COMPARE(reader.sourceChange(), 2);
+        QVERIFY(!reader.refreshModifiedSource());
+        QVERIFY(QFile::copy(fixture, source));
+        QTRY_COMPARE(reader.sourceChange(), 1);
+        QCOMPARE(reader.sessionId(), session);
+        QVERIFY(!reader.undoRecentEdit(session, "expired"));
+        QVERIFY(reader.refreshModifiedSource());
+        QTRY_VERIFY(reader.ready() && !reader.busy() && reader.sessionId() != session);
+        QCOMPARE(reader.sourceChange(), 0);
+        QVERIFY(QFile::remove(source));
+        QTRY_COMPARE(reader.sourceChange(), 2);
+    }
+
+    void correctCreationForm() {
+        QQmlApplicationEngine engine;
+        engine.load(QUrl("qrc:/xdzip/ui/Browser.qml"));
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
+        QVERIFY(window);
+        auto *create = sessionDialog(window, "createWindow");
+        QVERIFY(create && QMetaObject::invokeMethod(create, "configure"));
+        QTRY_VERIFY(create->isVisible());
+        auto *name = findVisual(create->contentItem(), "createName");
+        auto *rules = findVisual(create->contentItem(), "createExclusions");
+        auto *password = findVisual(create->contentItem(), "createPassword");
+        QVERIFY(name && rules && password);
+        name->setProperty("text", "retry.zip");
+        rules->setProperty("text", "*.tmp");
+        password->setProperty("text", "not-retained");
+        auto *reader = window->findChild<BrowserController *>();
+        QVERIFY(reader);
+        emit reader->creationStarted("34");
+        QTRY_VERIFY(!create->isVisible());
+        xdzip::reader::Event event{};
+        event.kind = xdzip::reader::EventKind::TaskUpdate;
+        event.task.id = 34;
+        event.task.kind = rust::String("create");
+        event.task.status = rust::String("failed");
+        event.task.error = rust::String("output_io");
+        reader->receive(event);
+        auto *correct = findVisual(window->contentItem(), "feedbackAction");
+        QTRY_VERIFY(correct && correct->isVisible() && correct->isEnabled());
+        QVERIFY(QMetaObject::invokeMethod(correct, "click"));
+        QTRY_VERIFY(create->isVisible());
+        QCOMPARE(name->property("text").toString(), "retry.zip");
+        QCOMPARE(rules->property("text").toString(), "*.tmp");
+        QVERIFY(password->property("text").toString().isEmpty());
+        create->close();
+    }
+
     void archiveUndoNotices() {
         QTemporaryDir dir;
         QVERIFY(dir.isValid());
@@ -27292,6 +27354,14 @@ QtObject {
                                      rowFor("new-name.txt") < 0,
                                  10000);
         QCOMPARE(rowFor(folder), -1);
+        QTRY_VERIFY(!controller->undoProof().isEmpty());
+        QCOMPARE(controller->sourceChange(), 0);
+        QVERIFY(!controller->undoRecentEdit("other-tab", controller->undoProof()));
+        QVERIFY(!controller->undoRecentEdit(controller->sessionId(), "obsolete"));
+        auto *quickUndo = findVisual(window->contentItem(), "feedbackAction");
+        QTRY_VERIFY(quickUndo && quickUndo->isVisible() && quickUndo->isEnabled());
+        if (!audit.isEmpty() && scale == 1 && !dark)
+            QVERIFY(visual_audit::save(window, audit, "undo-" + language));
         QVERIFY(rowFor(otherName) >= 0);
         QCOMPARE(controller->selectedCount(), 0);
         const auto tasks = controller->tasks();
@@ -27312,11 +27382,14 @@ QtObject {
         maintenance->close();
         QTRY_VERIFY(!maintenance->isVisible());
 
-        if (language == "zh-CN" && scale == 1 && !dark) {
+        if (scale == 1 && !dark) {
             window->requestActivate();
             window->contentItem()->forceActiveFocus();
             QTRY_VERIFY(window->isActive());
-            QTest::keyClick(window, Qt::Key_Z, Qt::ControlModifier);
+            if (language == "zh-CN")
+                QTest::keyClick(window, Qt::Key_Z, Qt::ControlModifier);
+            else
+                QVERIFY(QMetaObject::invokeMethod(quickUndo, "click"));
             QTRY_VERIFY_WITH_TIMEOUT(controller->ready() && !controller->browsingBusy() &&
                                          rowFor("new-name.txt") >= 0,
                                      10000);

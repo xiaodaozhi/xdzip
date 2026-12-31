@@ -3,6 +3,11 @@
   "locale": "zh-CN",
   "name": "中文 (简体)",
   "messages": {
+    "feedback.correct": "修改后重试",
+    "feedback.blocked": "暂时无法刷新，请先处理未保存的修改。",
+    "feedback.reload": "刷新",
+    "feedback.missing": "压缩包已移动、删除或暂时无法访问。",
+    "feedback.changed": "压缩包已在其他位置修改。",
     "tasks.clearScope": "清除 %1 个已结束任务和 %2 条历史记录？无法撤销，保留磁盘文件。",
     "conflict.overwriteAll": "覆盖将替换此文件及后续所有可覆盖的冲突文件，无法撤销。",
     "manage.clearScope": "将清除“%1”中的 %2 项，无法撤销。",

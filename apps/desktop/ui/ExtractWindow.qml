@@ -57,7 +57,18 @@ OperationWindow {
         types: excluded.text.trim(), includeOnly: typeMode.currentIndex === 1,
         after: after.currentIndex, closeTab: !shellMode && closeTab.checked, sound: sound.checked
     })
+    property string submittedTask: ""
+    property string submittedRevision: ""
+    function correct() {
+        if (!submittedRevision || submittedRevision !== intent.revision || controller.sessionId !== intent.session) return;
+        submittedTask = "";
+        highRatio.checked = false;
+        controller.invalidateTarget();
+        present();
+        controller.checkTarget(target.text);
+    }
     function configure(name) {
+        submittedTask = "";
         controller.invalidateTarget();
         allFiles = Boolean(intent.all);
         target.setPath(intent.target || "");

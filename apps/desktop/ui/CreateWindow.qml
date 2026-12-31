@@ -11,6 +11,16 @@ OperationWindow {
     objectName: "createWindow"
     required property var controller
     signal submitting()
+    property string submittedTask: ""
+    function correct() {
+        submittedTask = "";
+        password.clear();
+        review.invalidate();
+        controller.clearCreationError();
+        controller.invalidateCreationTarget();
+        present();
+        controller.checkCreationTarget(target.text);
+    }
     property bool shellMode: false
     readonly property bool creatingBatch: review.running
     property date namingTime: new Date()
@@ -298,6 +308,7 @@ OperationWindow {
             present();
             return;
         }
+        submittedTask = "";
         review.reset();
         namingTime = new Date();
         volumes = false;

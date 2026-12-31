@@ -58,6 +58,23 @@ Item {
     property ArchiveAnalysisWindow archiveAnalysisWindow: null
     property ArchiveCommentWindow archiveCommentWindow: null
     property CreateWindow createWindow: null
+    property bool editFailed: false
+    function closeSubmittedForm(id: string, creation: bool) {
+        if (creation && createWindow?.visible) {
+            if (!createWindow.creatingBatch && !createWindow.converting && !createWindow.volumes)
+                createWindow.submittedTask = id;
+            createWindow.close();
+        } else if (!creation && extractWindow?.visible) {
+            extractWindow.submittedTask = id;
+            extractWindow.submittedRevision = extractWindow.intent.revision || "";
+            extractWindow.close();
+        }
+    }
+    function failedSubmission(id: string): bool {
+        if (!id) return false;
+        return reader.tasks.some(t => t.id === id && t.status === "failed"
+            && !Number(t.committedFiles) && t.errorCode !== "source_changed");
+    }
     property ExtractWindow extractWindow: null
     property PreflightWindow preflightWindow: null
     function ensureSessionDialog(name: string): var {
@@ -309,6 +326,7 @@ Item {
     readonly property var globalTaskModel: sessionManager ? (visible ? sessionManager.taskModel : null) : reader.taskModel
     readonly property int globalActiveTaskCount: sessionManager ? sessionManager.activeTaskCount : reader.activeTaskCount
     onVisibleChanged: if (!visible) {
+        feedback.deferred = false;
         if (taskMenu) taskMenu.close();
         root.archiveEntryEditWindow?.close();
         root.maintenanceWindow?.close();
@@ -724,13 +742,30 @@ Item {
             const task = reader.tasks.find(t => t.id === id);
             if (!task) return;
             if (task.creating && root.createWindow?.creatingBatch) return;
-            if (task.creating) root.createWindow?.close();
-            else if (task.kind === "extract") root.extractWindow?.close();
+            if (task.creating || task.kind === "extract") root.closeSubmittedForm(id, !!task.creating);
             root.showTask(id);
         }
-        onCreationStarted: id => { if (root.createWindow?.creatingBatch) return; root.createWindow?.close(); root.showStartedTask(id); }
-        onExtractionStarted: id => { root.extractWindow?.close(); root.showStartedTask(id); }
+        onCreationStarted: id => { if (root.createWindow?.creatingBatch) return; root.closeSubmittedForm(id, true); root.showStartedTask(id); }
+        onExtractionStarted: id => { root.closeSubmittedForm(id, false); root.showStartedTask(id); }
         onArchiveTestStarted: id => root.showStartedTask(id)
+        onEditCorrectionAvailable: root.editFailed = true
+        onSourceStatusUpdated: {
+            feedback.deferred = false;
+            feedback.blocked = false;
+            feedback.editSession = "";
+        }
+        onEditCommitted: offerUndo => {
+            root.editFailed = false;
+            feedback.editSession = reader.sessionId;
+            feedback.editProof = "";
+            feedback.waiting = offerUndo && reader.requestMaintenance(0, "", "", []);
+            feedbackTimeout.restart();
+        }
+        onMaintenanceLoaded: (mode, report) => {
+            if (feedback.waiting && mode === 0 && feedback.editSession === reader.sessionId)
+                feedback.editProof = reader.undoProof;
+            feedback.waiting = false;
+        }
         onTasksChanged: {
             if (!root.sessionManager && root.waitBeforeExit && activeTaskCount === 0) {
                 root.allowExit = true;
@@ -3191,8 +3226,79 @@ Item {
                 anchors.fill: parent
                 anchors.leftMargin: Theme.mainStatusbarHorizontalInset
                 anchors.rightMargin: Theme.mainStatusbarHorizontalInset
+                Timer {
+                    id: feedbackTimeout
+                    interval: 9000
+                    onTriggered: feedback.editSession = ""
+                }
+                RowLayout {
+                    id: feedback
+                    objectName: "archiveFeedback"
+                    property bool deferred: false
+                    property bool blocked: false
+                    property bool waiting: false
+                    property string editSession: ""
+                    property string editProof: ""
+                    readonly property bool external: reader.ready && reader.sourceChange !== 0 && !deferred
+                    readonly property bool saved: editSession.length > 0 && editSession === reader.sessionId
+                    readonly property bool undo: saved && editProof.length > 0 && reader.undoProof === editProof
+                    readonly property var correction: {
+                        if (reader.busy || reader.taskStarting) return null;
+                        const create = root.createWindow;
+                        if (create?.submittedTask && root.failedSubmission(create.submittedTask)) return create;
+                        if (reader.sourceChange) return null;
+                        const edit = root.archiveEntryEditWindow;
+                        if (root.editFailed && edit?.correction && edit.correction.context === reader.editContext)
+                            return edit;
+                        const extract = root.extractWindow;
+                        if (extract?.submittedTask && extract.submittedRevision === extract.intent.revision
+                            && extract.intent.session === reader.sessionId && root.failedSubmission(extract.submittedTask))
+                            return extract;
+                        return null;
+                    }
+                    visible: external || saved || !!correction
+                    anchors.left: parent.left
+                    anchors.right: statusTaskButton.left
+                    anchors.rightMargin: Theme.mainStatusMetricGap
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: Theme.mainStatusMetricGap
+                    StatusText {
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        text: feedback.external ? (reader.sourceChange === 2 ? qsTrId("feedback.missing")
+                            : feedback.blocked ? qsTrId("feedback.blocked") : qsTrId("feedback.changed"))
+                            : feedback.saved ? qsTrId("entry.edit.saved") : qsTrId("entry.edit.failed")
+                        Accessible.name: text
+                    }
+                    ArchiveAction {
+                        objectName: "feedbackAction"
+                        visible: feedback.external || (feedback.saved ? feedback.undo : !!feedback.correction)
+                        enabled: !reader.busy && !reader.taskStarting
+                        text: feedback.external ? qsTrId("feedback.reload") : feedback.saved ? qsTrId("desktop.undo") : qsTrId("feedback.correct")
+                        onClicked: {
+                            if (feedback.external) feedback.blocked = !reader.refreshModifiedSource();
+                            else if (feedback.undo) {
+                                reader.undoRecentEdit(feedback.editSession, feedback.editProof);
+                                feedback.editSession = "";
+                            } else if (!feedback.saved && feedback.correction) {
+                                feedback.correction.correct();
+                                root.editFailed = false;
+                            }
+                        }
+                    }
+                    ArchiveAction {
+                        visible: feedback.external || (!feedback.saved && !!feedback.correction)
+                        text: qsTrId("settings.restartLater")
+                        onClicked: {
+                            if (feedback.external) feedback.deferred = true;
+                            else if (feedback.correction === root.archiveEntryEditWindow) root.editFailed = false;
+                            else if (feedback.correction) feedback.correction.submittedTask = "";
+                        }
+                    }
+                }
                 RowLayout {
                     id: statusActions
+                    visible: !feedback.visible
                     anchors.left: parent.left
                     anchors.right: statusTaskButton.left
                     anchors.rightMargin: Theme.mainStatusMetricGap

@@ -3,6 +3,11 @@
   "locale": "es-ES",
   "name": "Español",
   "messages": {
+    "feedback.correct": "Revisar ajustes",
+    "feedback.blocked": "Resuelva los cambios pendientes antes de recargar.",
+    "feedback.reload": "Recargar",
+    "feedback.missing": "Archivo movido, eliminado o no disponible temporalmente.",
+    "feedback.changed": "El archivo se modificó fuera de esta pestaña.",
     "tasks.clearScope": "¿Borrar %1 tareas finalizadas y %2 registros? No podrá deshacerlo. Se conservarán los archivos.",
     "conflict.overwriteAll": "Se sobrescribirán este archivo y todos los conflictos posteriores permitidos. No podrá deshacerlo.",
     "manage.clearScope": "Se borrarán %2 elementos de «%1». No podrá deshacerlo.",

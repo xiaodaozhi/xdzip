@@ -10,6 +10,17 @@ OperationConfirmationWindow {
     property var intent: ({})
     property string undoNotice: ""
     signal saveSelectionRequested()
+    property var correction: null
+    function correct() {
+        const saved = correction;
+        if (!saved || saved.context !== controller.editContext) return;
+        const next = saved.creating ? controller.prepareNewEntry(saved.directory)
+            : controller.prepareEntryEdit(-1, controller.sessionId, "", saved.rename);
+        if (!next.token) return;
+        configure(next);
+        if (saved.batch && batchEditor) batchEditor.restore(saved.batch);
+        else if (renaming && nameEditor) nameEditor.editName(saved.name, saved.directory);
+    }
     readonly property string token: intent.token || ""
     readonly property bool protection: Boolean(intent.protection)
     readonly property PasswordEditor passwordEditor: extraItem as PasswordEditor
@@ -51,6 +62,7 @@ OperationConfirmationWindow {
     function configure(value: var) {
         if (!value.token && !value.reason && !value.protection)
             return;
+        correction = null;
         intent = value;
         undoNotice = token && !renaming && !batch && !protection ? controller.undoNotice() : "";
         present();
@@ -70,8 +82,14 @@ OperationConfirmationWindow {
             if (controller.resolveExternal(token, 1, root)) close();
             return;
         }
-        if (token && (!batch || (batchEditor && batchEditor.preview.valid)) && (!renaming || validName) && controller.startEntryEdit(token, proposedName))
+        if (!token || (batch && (!batchEditor || !batchEditor.preview.valid)) || (renaming && !validName))
+            return;
+        const draft = {context: controller.editContext, creating: creating, directory: !!intent.directory,
+                       rename: !!intent.rename, name: proposedName, batch: batch ? batchEditor.draft() : null};
+        if (controller.startEntryEdit(token, proposedName)) {
+            correction = draft;
             close();
+        }
     }
     onVisibleChanged: if (!visible) {
         if (token && !external) controller.discardEntryEdit(token);
@@ -171,6 +189,13 @@ OperationConfirmationWindow {
         id: batchForm
         spacing: Theme.confirmationSectionGap
         property var preview: ({})
+        function draft(): var { return {mode: mode.currentIndex, find: pattern.text, replace: replacement.text}; }
+        function restore(value: var) {
+            mode.currentIndex = value.mode;
+            pattern.text = value.find;
+            replacement.text = value.replace;
+            schedule();
+        }
         function focusInput() { pattern.forceActiveFocus(); schedule(); }
         function schedule() { preview = ({}); debounce.restart(); }
         Timer {

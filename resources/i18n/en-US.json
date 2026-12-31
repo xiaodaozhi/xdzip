@@ -3,6 +3,11 @@
   "locale": "en-US",
   "name": "English (US)",
   "messages": {
+    "feedback.correct": "Review settings",
+    "feedback.blocked": "Cannot reload yet. Resolve any unsaved edits first.",
+    "feedback.reload": "Reload",
+    "feedback.missing": "The archive was moved, deleted or is temporarily unavailable.",
+    "feedback.changed": "The archive was modified outside this tab.",
     "tasks.clearScope": "Clear %1 finished tasks and %2 history entries? This cannot be undone. Files will be kept.",
     "conflict.overwriteAll": "Overwrite replaces this file and all remaining eligible conflicts. This cannot be undone.",
     "manage.clearScope": "Clearing %2 items from “%1” cannot be undone.",

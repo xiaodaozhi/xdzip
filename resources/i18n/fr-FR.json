@@ -3,6 +3,11 @@
   "locale": "fr-FR",
   "name": "Français",
   "messages": {
+    "feedback.correct": "Revoir les paramètres",
+    "feedback.blocked": "Traitez les modifications en attente avant de recharger.",
+    "feedback.reload": "Actualiser",
+    "feedback.missing": "Archive déplacée, supprimée ou temporairement inaccessible.",
+    "feedback.changed": "L’archive a été modifiée ailleurs.",
     "tasks.clearScope": "Effacer %1 tâches terminées et %2 entrées d’historique ? Action irréversible. Les fichiers sont conservés.",
     "conflict.overwriteAll": "Ce fichier et tous les conflits suivants autorisés seront écrasés définitivement.",
     "manage.clearScope": "La suppression de %2 éléments de « %1 » est irréversible.",

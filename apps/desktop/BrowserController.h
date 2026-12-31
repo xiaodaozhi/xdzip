@@ -12,6 +12,7 @@
 #include <QSet>
 #include <QStandardItemModel>
 #include <QStringList>
+#include <QFileSystemWatcher>
 #include <QTimer>
 #include <QUrl>
 #include <QVariantMap>
@@ -165,6 +166,9 @@ class BrowserController : public QObject {
     Q_PROPERTY(QString location READ location NOTIFY changed)
     Q_PROPERTY(bool runtimeAvailable READ runtimeAvailable NOTIFY changed)
     Q_PROPERTY(bool busy READ busy NOTIFY changed)
+    Q_PROPERTY(int sourceChange READ sourceChange NOTIFY sourceStatusUpdated)
+    Q_PROPERTY(QString editContext READ editContext NOTIFY changed)
+    Q_PROPERTY(QString undoProof READ undoProof NOTIFY changed)
     Q_PROPERTY(bool inputActionsEnabled READ inputActionsEnabled NOTIFY changed)
     Q_PROPERTY(bool taskStarting READ taskStarting NOTIFY changed)
     Q_PROPERTY(bool browsingBusy READ browsingBusy NOTIFY changed)
@@ -488,6 +492,19 @@ class BrowserController : public QObject {
         return m_ready && m_updateAllowed && !m_busy && !m_closing && !m_browsingDetached &&
                !archiveMutationPending();
     }
+    QString editContext() const {
+        return m_session + "/" + queryToken() + "/" + QString::number(m_model.selectionRevision());
+    }
+    int sourceChange() const {
+        return m_sourceChange;
+    }
+    QString undoProof() const {
+        return m_planMode == 0 && m_planSession == m_session && !m_sourceChange && canEditEntries()
+                   ? m_quickUndo
+                   : QString{};
+    }
+    Q_INVOKABLE bool refreshModifiedSource();
+    Q_INVOKABLE bool undoRecentEdit(const QString &session, const QString &proof);
     QString editReason() const;
     Q_INVOKABLE QString undoNotice() const;
     static QString undoNoticeForArchive(const QString &path);
@@ -662,6 +679,9 @@ class BrowserController : public QObject {
   signals:
     void closeExtractedSource(const QString &sourceSession);
     void archiveContentsCommitted(const QString &source);
+    void editCommitted(bool offerUndo);
+    void sourceStatusUpdated();
+    void editCorrectionAvailable();
     void changed();
     void volumeReport(const QVariantMap &report);
     void placeChanged();
@@ -1068,6 +1088,14 @@ class BrowserController : public QObject {
     quint64 m_moveGeneration = 0, m_moveSelectionRevision = 0;
     int m_protectionMode = 0;
     QString m_sourceCredential;
+    QString m_openStamp, m_quickUndo, m_observedStamp;
+    quint64 m_extractionRevision = 0;
+    QFileSystemWatcher m_sourceWatcher;
+    QTimer m_sourceDelay;
+    int m_sourceChange = 0;
+    bool m_announceEdit = false, m_offerUndo = false;
+    void watchSource(const QString &path);
+    void checkSourceChange();
     struct PendingSecret {
         QString key, prompt;
         QByteArray value;
