@@ -90,6 +90,8 @@ Microsoft Store 負責該渠道的更新，與 GitHub 獨立釋出。GitHub 版�
 | AES Crypt（`.aes`） | 0–3 版，開啟密碼、完整密文 HMAC 和逐版本長度規則 | 不支援 | 不支援 |
 | UU/UUE、XXE | 傳統計數行與已准入 begin-base64 封裝，包括多成員 | 不支援 | 不支援 |
 | RAR | 支援舊版、RAR5 和 RAR 7 格式擴充套件，包括密碼、固實及分卷 | 不支援 | 不支援 |
+| [WIM](docs/zh-TW/engineering/wim-msi-installer-format-sources.md) | 單卷 WIM 依映像編號瀏覽，支援無壓縮和 32 KiB 分塊的 XPRESS、LZX。 | 不支援 | 不支援 |
+| VHD, VHDX, GHO | 固定或動態基礎磁碟中的 FAT 和一般 NTFS 檔案。GHO 為實驗性支援，僅限單一分割區的磁區串流。 | 不支援 | 不支援 |
 | CAB | 支援 Store、MSZip、Quantum、LZX 和同目錄分卷 | 不支援 | 不支援 |
 | ISO | 支援 ISO9660、Joliet 和 Rock Ridge | ISO9660 + Joliet 資料映像 | [XDZip ISO9660/Joliet](docs/zh-TW/engineering/iso-creation.md) |
 | UDF | 支援 UDF | UDF 1.02 | 不支援 |

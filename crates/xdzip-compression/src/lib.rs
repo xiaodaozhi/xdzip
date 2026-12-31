@@ -61,7 +61,7 @@ pub use lzh_encode::{LzhWriter, lzh_writer_memory_required};
 pub use lzma::{LzmaReader, lzma_memory_required};
 pub use lzma_encode::{Lzma1Writer, Lzma2Writer, lzma2_writer_memory_required};
 pub use lzma2::{Lzma2Reader, lzma2_memory_required};
-pub use lzx::LzxDecoder;
+pub use lzx::{LzxDecoder, wim_lzx, wim_xpress};
 pub use mszip::MszipDecoder;
 pub use pm1::{Pm1Reader, pm1_memory_required};
 pub use pm2::{Pm2Reader, pm2_memory_required};

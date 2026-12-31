@@ -320,6 +320,10 @@ mod tests {
             xdzip_codec_api::Format::Compound,
             xdzip_codec_api::Format::Iso,
             xdzip_codec_api::Format::Udf,
+            xdzip_codec_api::Format::Wim,
+            xdzip_codec_api::Format::Vhd,
+            xdzip_codec_api::Format::Vhdx,
+            xdzip_codec_api::Format::Gho,
             xdzip_codec_api::Format::Pea,
         ] {
             let mut row = entry(1, "native.txt");

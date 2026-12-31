@@ -90,6 +90,8 @@ Microsoft Store 版は GitHub とは別に公開され、更新は Microsoft Sto
 | AES Crypt（`.aes`） | バージョン 0–3、開くときのパスワード、暗号文全体の HMAC、バージョン固有の長さの規則 | 非対応 | 非対応 |
 | UU/UUE、XXE | 従来の文字数付き行と対応する begin-base64 エンベロープ。複数メンバーも扱う | 非対応 | 非対応 |
 | RAR | 従来の形式、RAR5、RAR 7 の形式拡張。パスワード、ソリッド、分割アーカイブも扱う | 非対応 | 非対応 |
+| [WIM](docs/ja-JP/engineering/wim-msi-installer-format-sources.md) | 単一ファイルの WIM をイメージ番号別に表示。無圧縮および 32 KiB 単位の XPRESS、LZX に対応。 | 非対応 | 非対応 |
+| VHD, VHDX, GHO | 固定または可変のベースディスク上の FAT と通常の NTFS ファイル。GHO は単一パーティションのセクターストリームのみ試験対応。 | 非対応 | 非対応 |
 | CAB | Store、MSZip、Quantum、LZX、同じディレクトリ内のボリューム | 非対応 | 非対応 |
 | ISO | ISO9660、Joliet、Rock Ridge | ISO9660 + Joliet データイメージ | [XDZip ISO9660/Joliet](docs/ja-JP/engineering/iso-creation.md) |
 | UDF | UDF | UDF 1.02 | 非対応 |

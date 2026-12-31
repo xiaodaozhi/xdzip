@@ -90,6 +90,8 @@ Microsoft Store는 GitHub와 독립적으로 해당 버전을 게시하고 업�
 | AES Crypt (`.aes`) | 버전 0–3, 열기 암호, 암호문 전체의 HMAC 및 버전별 길이 규칙 | 지원하지 않음 | 지원하지 않음 |
 | UU/UUE, XXE | 기존 길이 표기 줄과 허용된 begin-base64 봉투, 여러 멤버 포함 | 지원하지 않음 | 지원하지 않음 |
 | RAR | 이전 형식, RAR5 및 RAR 7 형식 확장. 암호와 솔리드 및 분할 압축 파일 포함 | 지원하지 않음 | 지원하지 않음 |
+| [WIM](docs/ko-KR/engineering/wim-msi-installer-format-sources.md) | 단일 WIM을 이미지 번호별로 표시합니다. 무압축 및 32 KiB 단위의 XPRESS, LZX를 지원합니다. | 지원하지 않음 | 지원하지 않음 |
+| VHD, VHDX, GHO | 고정 및 동적 기본 디스크의 FAT와 일반 NTFS 파일을 지원합니다. GHO는 단일 파티션 섹터 스트림만 실험적으로 지원합니다. | 지원하지 않음 | 지원하지 않음 |
 | CAB | Store, MSZip, Quantum, LZX 및 같은 폴더에 있는 볼륨 | 지원하지 않음 | 지원하지 않음 |
 | ISO | ISO9660, Joliet 및 Rock Ridge | ISO9660 + Joliet 데이터 이미지 | [XDZip ISO9660/Joliet](docs/ko-KR/engineering/iso-creation.md) |
 | UDF | UDF | UDF 1.02 | 지원하지 않음 |

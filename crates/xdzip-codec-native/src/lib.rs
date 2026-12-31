@@ -471,7 +471,16 @@ impl NativeCodec {
                 protocol::DONE => {
                     fields.end()?;
                     worker.finish(control)?;
-                    if matches!(self.format, Format::Cab | Format::Iso | Format::Udf) {
+                    if matches!(
+                        self.format,
+                        Format::Cab
+                            | Format::Iso
+                            | Format::Udf
+                            | Format::Wim
+                            | Format::Vhd
+                            | Format::Vhdx
+                            | Format::Gho
+                    ) {
                         let resolved = if self.format == Format::Cab {
                             xdzip_codec_api::names::resolve_cab(&mut rows, &legacy, control, limits)
                         } else {

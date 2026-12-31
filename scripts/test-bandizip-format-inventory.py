@@ -60,11 +60,11 @@ EXPECTED_ROWS = [
 ]
 
 EXPECTED_STATUS_COUNTS = {
-    "Admitted": 30,
+    "Admitted": 31,
     "Alias/profile": 7,
     "Blocked": 0,
     "Candidate": 2,
-    "Excluded": 5,
+    "Excluded": 4,
 }
 
 EXPECTED_STATUSES = {
@@ -98,7 +98,7 @@ EXPECTED_STATUSES = {
     "TLZ": "Alias/profile",
     "TXZ": "Alias/profile",
     "UDF": "Admitted",
-    "WIM": "Excluded",
+    "WIM": "Admitted",
     "XPI": "Alias/profile",
     "XZ": "Admitted",
     "Z": "Admitted",
@@ -162,7 +162,7 @@ class BandizipInventoryTests(unittest.TestCase):
             for item in registry["formats"]
             for extension in item["extensions"]
         }
-        for suffix in (".ace", ".daa", ".isz", ".wim", ".zpaq", ".nsis", ".bin", ".img"):
+        for suffix in (".ace", ".daa", ".isz", ".zpaq", ".nsis", ".bin", ".img"):
             self.assertNotIn(suffix, registered, suffix)
         nsis = next(item for item in registry["formats"] if item["id"] == "nsis")
         self.assertEqual(nsis["extensions"], [{
@@ -173,6 +173,7 @@ class BandizipInventoryTests(unittest.TestCase):
             "macos_icon": None,
         }])
         self.assertIn(".pea", registered)
+        self.assertIn(".wim", registered)
 
 
 if __name__ == "__main__":

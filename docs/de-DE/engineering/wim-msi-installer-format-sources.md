@@ -12,9 +12,14 @@ Diese Seite beschreibt technische Referenzen, Lizenzbeschränkungen und Vorausse
 
 - Referenzimplementierung: `ebiggers/wimlib`, Commit `cd5e231c348c255ae5088873b5a66ee0eb96fa07`.
 - Das Repository bietet GPLv3+ für das Projekt und eine bedingte LGPL-2.1+-Option für den Bibliotheksteil. Die LGPL-Option setzt unter anderem voraus, dass Abhängigkeiten Dritter wie `libntfs-3g` keine GPL-Bedingungen erzwingen.
-- WIM ist ein Abbildcontainer und kein gewöhnliches Archiv. Ein begrenzter Leser muss Ressourcentabellen, Metadatenströme, blockweise gespeicherte Ressourcen, Xpress/LZX/LZMS-Kompression, Integritätstabellen, Metadaten harter Verknüpfungen und die Abbildauswahl verarbeiten, ohne ein Abbild einzuhängen oder Sicherheitsberechtigungen wiederherzustellen.
 
-Die Referenzimplementierung ist für die Erforschung des Formats und der Testdaten nützlich, darf aber nach der aktuellen Richtlinie gegen Laufzeitabhängigkeiten Dritter nicht mit xdzip verknüpft werden. WIM ist **durch Produktentscheidung ausgeschlossen**: Das Projekt übernimmt weder den spezifischen Abbildleser noch das Modell der Dekompressionsverstärkung, Integritätsressourcen, die Semantik harter Verknüpfungen und den vollständigen Testkorpus, die für die Unterstützung erforderlich wären. Ohne ausdrückliche Neubewertung dieser Entscheidung sind keine Einträge für Registry, MIME, Laufzeit oder CLI zulässig.
+Einteilige WIM mit nummerierten Abbildern, unkomprimiert oder XPRESS/LZX mit 32 KiB.
+
+**VHD, VHDX, GHO**
+
+Feste und dynamische Basisdatenträger mit FAT oder normalen NTFS-Dateien. GHO experimentell für Sektorströme einer einzelnen Partition.
+
+Schreibgeschütztes Durchsuchen und Entpacken ohne Einbinden. WIM-Ressourcen werden beim Lesen mit SHA-1 geprüft. Ausgenommen sind ESD, SWM, Differenzdatenträger, VHDX mit ausstehender Protokollwiedergabe, verschlüsselte Volumes, NTFS-Komprimierung, dateibasiertes Ghost und GHS. Scanlimits sind 100.000 Einträge, 64 MiB Eingabe und 48 MiB für die NTFS-MFT.
 
 <a name="xdzip-compound-file-and-msi"></a>
 

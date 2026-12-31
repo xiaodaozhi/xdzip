@@ -27,7 +27,7 @@ void readonly_run() {
             throw Failure{error};
         return;
     }
-    if (request.format == 9 || request.format == 10) {
+    if (request.format >= 9 && request.format <= 14) {
         const auto error =
             codec_bridge::run_optical(request.operation, request.format, request.length,
                                       request.selected, request.entries, request.name_bytes);

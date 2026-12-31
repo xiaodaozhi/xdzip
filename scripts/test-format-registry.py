@@ -29,11 +29,11 @@ class RegistryTests(unittest.TestCase):
         formats = REGISTRY.validate(self.source)
         entries = [entry for item in formats for entry in item['extensions']]
         self.assertEqual({entry['suffix'] for entry in entries if entry['drop']},
-                     {'.zip', '.zipx', '.xpi', '.apk', '.ipa', '.cbz', '.tar', '.tar.gz', '.tgz', '.gz', '.7z', '.rar', '.cab', '.msi', '.iso', '.udf', '.bz2', '.bz', '.tar.bz2', '.tar.bz', '.tbz', '.tbz2', '.lzma', '.tar.lzma', '.tlz', '.lz', '.tar.lz', '.xz', '.tar.xz', '.txz', '.lz4', '.tar.lz4', '.zst', '.tar.zst', '.tzst', '.deb', '.asar', '.uu', '.uue', '.xxe', '.z', '.tar.z', '.taz', '.aes', '.br', '.tar.br', '.lha', '.lzh', '.pma', '.arj', '.arc', '.bh', '.alz', '.egg', '.pea'})
+                     {'.zip', '.zipx', '.xpi', '.apk', '.ipa', '.cbz', '.tar', '.tar.gz', '.tgz', '.gz', '.7z', '.rar', '.cab', '.wim', '.vhd', '.vhdx', '.gho', '.msi', '.iso', '.udf', '.bz2', '.bz', '.tar.bz2', '.tar.bz', '.tbz', '.tbz2', '.lzma', '.tar.lzma', '.tlz', '.lz', '.tar.lz', '.xz', '.tar.xz', '.txz', '.lz4', '.tar.lz4', '.zst', '.tar.zst', '.tzst', '.deb', '.asar', '.uu', '.uue', '.xxe', '.z', '.tar.z', '.taz', '.aes', '.br', '.tar.br', '.lha', '.lzh', '.pma', '.arj', '.arc', '.bh', '.alz', '.egg', '.pea'})
         self.assertEqual({entry['suffix'] for entry in entries if entry['shell']},
                          {'.zip', '.zipx', '.xpi', '.apk', '.ipa', '.cbz', '.tar', '.tar.gz', '.tgz', '.gz', '.7z', '.rar', '.cab', '.msi', '.iso', '.udf', '.bz2', '.bz', '.tar.bz2', '.tar.bz', '.tbz', '.tbz2', '.lzma', '.tar.lzma', '.tlz', '.lz', '.tar.lz', '.xz', '.tar.xz', '.txz', '.lz4', '.tar.lz4', '.zst', '.tar.zst', '.tzst', '.deb', '.asar', '.uu', '.uue', '.xxe', '.z', '.tar.z', '.taz', '.aes', '.br', '.tar.br', '.lha', '.lzh', '.pma', '.arj', '.arc', '.bh', '.alz', '.egg', '.pea'})
         self.assertEqual({item['id']: item['worker_id'] for item in formats if item['worker_id']},
-                         {'7z': 7, 'rar': 4, 'cab': 8, 'iso': 9, 'udf': 10})
+                         {'7z': 7, 'rar': 4, 'cab': 8, 'iso': 9, 'udf': 10, 'wim': 11, 'vhd': 12, 'vhdx': 13, 'gho': 14})
         self.assertEqual({suffix for item in formats for suffix in item['creation_suffixes']},
                          {'.zip', '.tar', '.tar.gz', '.tgz', '.gz', '.7z', '.xz', '.tar.xz', '.txz', '.lz4', '.tar.lz4', '.zst', '.tar.zst', '.tzst', '.lzh', '.lha', '.iso', '.udf', '.sfx.exe', '.bz2', '.bz', '.tar.bz2', '.tar.bz', '.tbz', '.tbz2', '.br', '.tar.br'})
 
@@ -81,7 +81,7 @@ class RegistryTests(unittest.TestCase):
         self.assertEqual(list(groups), [
             'archives', 'compressed-tar', 'compressed-streams', 'text-envelopes', 'installer-metadata'])
         self.assertEqual({group['id']: len(group['labels']) for group in groups.values()}, {
-            'archives': 18, 'compressed-tar': 9, 'compressed-streams': 10,
+            'archives': 22, 'compressed-tar': 9, 'compressed-streams': 10,
             'text-envelopes': 2, 'installer-metadata': 1})
         associations = {group['id']: group for group in REGISTRY.ui_groups(formats, shell_only=True)
                         if group['suffixes']}
@@ -157,7 +157,7 @@ class RegistryTests(unittest.TestCase):
 
     def test_check_strength_distinguishes_formats_without_content_checksums(self):
         by_id = {item['id']: item for item in self.source['formats']}
-        for identity in ['tar', 'lzma', 'tar-lzma', 'iso', 'udf']:
+        for identity in ['tar', 'lzma', 'tar-lzma', 'iso', 'udf', 'wim', 'vhd', 'vhdx', 'gho']:
             self.assertEqual(by_id[identity]['check_kind'], 'structure_and_readability')
         for identity in ['nsis', 'pea']:
             self.assertEqual(by_id[identity]['check_kind'], 'format_declared_checks')

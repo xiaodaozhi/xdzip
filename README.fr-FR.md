@@ -90,6 +90,8 @@ Le tableau indique si xdzip peut ouvrir, créer ou modifier une archive. « Modi
 | AES Crypt (`.aes`) | Versions 0–3, mot de passe à l’ouverture, HMAC de tout le texte chiffré et règles de longueur propres à chaque version | Non pris en charge | Non pris en charge |
 | UU/UUE, XXE | Lignes de longueur déclarée traditionnelles et enveloppes begin-base64 admises, y compris plusieurs membres | Non pris en charge | Non pris en charge |
 | RAR | RAR historique, RAR5 et extensions du format RAR 7, y compris mots de passe, archives solides et multivolumes | Non pris en charge | Non pris en charge |
+| [WIM](docs/fr-FR/engineering/wim-msi-installer-format-sources.md) | WIM en un seul fichier avec images numérotées, sans compression ou avec XPRESS/LZX par blocs de 32 Kio. | Non pris en charge | Non pris en charge |
+| VHD, VHDX, GHO | Disques de base fixes ou dynamiques avec FAT ou fichiers NTFS ordinaires. GHO expérimental pour les flux de secteurs d’une seule partition. | Non pris en charge | Non pris en charge |
 | CAB | Store, MSZip, Quantum, LZX et volumes dans le même dossier | Non pris en charge | Non pris en charge |
 | ISO | ISO9660, Joliet et Rock Ridge | Image de données ISO9660 + Joliet | [XDZip ISO9660/Joliet](docs/fr-FR/engineering/iso-creation.md) |
 | UDF | UDF | UDF 1.02 | Non pris en charge |

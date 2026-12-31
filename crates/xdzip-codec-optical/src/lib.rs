@@ -1,7 +1,12 @@
-//! Independent ISO9660/Joliet and UDF creation and ISO9660/Joliet/Rock Ridge/UDF readers.
+//! Optical image creation and isolated optical, disk and WIM readers.
+mod disk;
 mod image;
+#[cfg(test)]
+mod image_tests;
 mod iso;
 mod udf;
+mod wim;
+mod wire;
 mod writer;
 pub use writer::update::IsoLayout;
 
@@ -31,6 +36,8 @@ fn parse(
 ) -> Result<Index, ScanError> {
     let index = match format {
         Format::Iso => iso::scan(reader, limits)?,
+        Format::Wim => wim::scan(reader, limits)?,
+        Format::Gho | Format::Vhd | Format::Vhdx => disk::scan(reader, format, limits)?,
         Format::Udf => udf::scan(reader, limits)?,
         _ => return Err(ScanError::Unsupported),
     };
@@ -139,6 +146,19 @@ impl PayloadReader for Payload<'_> {
         let mut total = 0u64;
         for extent in &record.extents {
             let length = match extent {
+                Extent::Ghost(piece) => {
+                    self.work = self.work.checked_sub(32768).ok_or(DecodeError::Limit)?;
+                    let data = piece.read(&mut self.reader).map_err(decode_error)?;
+                    sink.write_chunk(&data)?;
+                    total += data.len() as u64;
+                    continue;
+                }
+                Extent::Resource(r) => {
+                    self.work = self.work.checked_sub(r.size).ok_or(DecodeError::Limit)?;
+                    r.decode(&mut self.reader, |chunk| sink.write_chunk(chunk))?;
+                    total = total.checked_add(r.size).ok_or(DecodeError::Limit)?;
+                    continue;
+                }
                 Extent::Data { length, .. } | Extent::Zero { length } => *length,
                 Extent::Inline(bytes) => bytes.len() as u64,
             };
@@ -150,6 +170,7 @@ impl PayloadReader for Payload<'_> {
                     return Err(DecodeError::Limit);
                 }
                 match extent {
+                    Extent::Ghost(_) | Extent::Resource(_) => return Err(DecodeError::Integrity),
                     Extent::Data { offset, .. } => self
                         .reader
                         .read_exact_at(

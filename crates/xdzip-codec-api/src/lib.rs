@@ -203,6 +203,14 @@ pub enum Format {
     Iso,
     /// UDF optical images, read only; preferred for hybrid images.
     Udf,
+    /// Ghost sector image, read only.
+    Gho,
+    /// Read-only VHDX image in the isolated worker.
+    Vhdx,
+    /// Read-only VHD image in the isolated worker.
+    Vhd,
+    /// Read-only WIM image in the isolated worker.
+    Wim,
     /// Read-only PEA 1.x archives with PCOMPRESS0–3 and optional integrity controls.
     Pea,
     /// NSIS executable installers read as static archive data.
@@ -352,7 +360,10 @@ impl Entry {
     pub fn packed_size_known(&self) -> bool {
         let descriptor = self.format.descriptor();
         !(self.details.shared_packed_data
-            || self.format == Format::Cab
+            || matches!(
+                self.format,
+                Format::Cab | Format::Wim | Format::Gho | Format::Vhd | Format::Vhdx
+            )
             || descriptor.container == "tar" && !descriptor.filters.is_empty()
             || self.format == Format::Deb && self.method != 0)
     }
@@ -436,6 +447,10 @@ impl Entry {
             | Format::Compound
             | Format::Iso
             | Format::Udf
+            | Format::Wim
+            | Format::Vhd
+            | Format::Vhdx
+            | Format::Gho
             | Format::Pea => {
                 !self.warning && !self.link && (!self.encrypted || self.password_supported)
             }

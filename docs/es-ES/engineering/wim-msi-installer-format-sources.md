@@ -12,9 +12,14 @@ Esta página describe las referencias técnicas, restricciones de licencia y req
 
 - Implementación de referencia: `ebiggers/wimlib`, commit `cd5e231c348c255ae5088873b5a66ee0eb96fa07`.
 - El repositorio ofrece GPLv3+ para el proyecto y una opción LGPL-2.1+ condicionada para la biblioteca. La opción LGPL depende de que las dependencias de terceros, como `libntfs-3g`, no impongan condiciones GPL.
-- WIM es un contenedor de imágenes, no un archivo comprimido ordinario. Un lector con límites debe procesar tablas de recursos, flujos de metadatos, recursos divididos en bloques, compresión Xpress/LZX/LZMS, tablas de integridad, metadatos de enlaces físicos y selección de imágenes sin montar ni restaurar permisos de seguridad.
 
-La implementación de referencia sirve para estudiar el formato y los conjuntos de muestras, pero la política actual que excluye dependencias de ejecución de terceros impide enlazarla con xdzip. WIM está **excluido por decisión del producto**: el proyecto no asumirá el lector específico para imágenes, el modelo de amplificación por descompresión, los recursos de integridad, la semántica de enlaces físicos ni el corpus completo necesarios para admitirlo. No se permite ninguna entrada de registro, MIME, entorno de ejecución o CLI mientras no se reconsidere expresamente esta decisión.
+WIM de una parte con imágenes numeradas, sin compresión o con XPRESS/LZX en bloques de 32 KiB.
+
+**VHD, VHDX, GHO**
+
+Discos base fijos o dinámicos con FAT o archivos NTFS normales. GHO experimental para flujos de sectores de una sola partición.
+
+Exploración y extracción de solo lectura sin montar. Se verifica el SHA-1 de cada recurso WIM al leerlo. Se excluyen ESD, SWM, discos diferenciales, VHDX que requieren reproducir el registro, volúmenes cifrados, compresión NTFS, Ghost por archivos y GHS. Límites de análisis de 100 000 registros, 64 MiB de entrada y 48 MiB para la MFT de NTFS.
 
 <a name="xdzip-compound-file-and-msi"></a>
 

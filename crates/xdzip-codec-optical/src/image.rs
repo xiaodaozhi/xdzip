@@ -10,6 +10,8 @@ pub(crate) enum Extent {
     Data { offset: u64, length: u64 },
     Zero { length: u64 },
     Inline(Vec<u8>),
+    Resource(crate::wim::Resource),
+    Ghost(crate::disk::ghost::Piece),
 }
 
 pub(crate) struct Node {
@@ -207,6 +209,8 @@ impl IndexBuilder {
         let mut total = 0u64;
         for extent in &node.extents {
             let length = match extent {
+                Extent::Ghost(g) => g.len as u64,
+                Extent::Resource(r) => r.size,
                 Extent::Data { length, .. } | Extent::Zero { length } => *length,
                 Extent::Inline(bytes) => {
                     self.inline = self

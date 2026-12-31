@@ -208,6 +208,10 @@ mod tests {
             (Format::Cab, Some(8)),
             (Format::Iso, Some(9)),
             (Format::Udf, Some(10)),
+            (Format::Gho, Some(14)),
+            (Format::Vhdx, Some(13)),
+            (Format::Vhd, Some(12)),
+            (Format::Wim, Some(11)),
         ] {
             assert_eq!(format.descriptor().worker_id, worker);
         }

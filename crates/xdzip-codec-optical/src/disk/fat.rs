@@ -1,0 +1,216 @@
+//! FAT12/16/32 with checked VFAT long-name sequences.
+use super::*;
+use std::collections::BTreeSet;
+struct Fat {
+    table: Vec<u8>,
+    bits: u32,
+    count: u32,
+    cluster: u64,
+    start: u64,
+    used: BTreeSet<u32>,
+}
+impl Fat {
+    fn chain(&mut self, mut id: u32, limit: u64) -> Result<Vec<(u64, u64)>> {
+        let mut runs: Vec<(u64, u64)> = vec![];
+        let mut total = 0;
+        let mask = (1u32 << self.bits) - 1;
+        loop {
+            if id < 2 || id - 2 >= self.count || !self.used.insert(id) {
+                return Err(Invalid);
+            }
+            if self.used.len() > 2_000_000 || total >= limit {
+                return Err(Limit);
+            }
+            let p = self.start + (id - 2) as u64 * self.cluster;
+            if let Some((last, len)) = runs.last_mut()
+                && *last + *len == p
+            {
+                *len += self.cluster;
+            } else {
+                runs.push((p, self.cluster));
+            }
+            total += self.cluster;
+            let i = id as usize;
+            id = match self.bits {
+                12 => u16le(&self.table, i + i / 2)? as u32 >> (4 * (id & 1)),
+                16 => u16le(&self.table, i * 2)? as u32,
+                _ => u32le(&self.table, i * 4)?,
+            } & mask;
+            if id >= mask - 7 {
+                return Ok(runs);
+            }
+            if id >= mask - 15 {
+                return Err(Invalid);
+            }
+        }
+    }
+}
+fn filename(row: &[u8], lfn: &[[u8; 32]]) -> Result<String> {
+    if !lfn.is_empty() {
+        let sum = row[..11]
+            .iter()
+            .fold(0u8, |s, b| s.rotate_right(1).wrapping_add(*b));
+        let mut units = vec![];
+        for (i, e) in lfn.iter().rev().enumerate() {
+            if e[0] != (i + 1) as u8 + if i + 1 == lfn.len() { 64 } else { 0 }
+                || e[13] != sum
+                || e[12] != 0
+                || u16le(e, 26)? != 0
+            {
+                return Err(Invalid);
+            }
+            for p in [1, 3, 5, 7, 9, 14, 16, 18, 20, 22, 24, 28, 30] {
+                units.push(u16le(e, p)?);
+            }
+        }
+        if let Some(n) = units.iter().position(|v| *v == 0) {
+            if units[n + 1..].iter().any(|&c| c != 65535) {
+                return Err(Invalid);
+            }
+            units.truncate(n);
+        }
+        return component(String::from_utf16(&units).map_err(|_| Invalid)?);
+    }
+    let part = |b: &[u8], flag| -> Result<String> {
+        if !b.is_ascii() {
+            return Err(Unsupported);
+        }
+        let s = std::str::from_utf8(b)
+            .map_err(|_| Invalid)?
+            .trim_end_matches(' ');
+        Ok(if row[12] & flag != 0 {
+            s.to_ascii_lowercase()
+        } else {
+            s.to_owned()
+        })
+    };
+    let mut name = part(&row[..8], 8u8)?;
+    let ext = part(&row[8..11], 16u8)?;
+    if !ext.is_empty() {
+        name.push('.');
+        name.push_str(&ext);
+    }
+    component(name)
+}
+pub(super) fn scan(
+    v: &mut Volume<'_, '_>,
+    b: &[u8],
+    prefix: String,
+    out: &mut IndexBuilder,
+) -> Result<()> {
+    let sector = u16le(b, 11)? as u64;
+    let spc = b[13] as u64;
+    let reserved = u16le(b, 14)? as u64;
+    let copies = b[16] as u64;
+    let roots = u16le(b, 17)? as u64;
+    let total = match u16le(b, 19)? {
+        0 => u32le(b, 32)? as u64,
+        n => n as u64,
+    };
+    let table = match u16le(b, 22)? {
+        0 => u32le(b, 36)? as u64,
+        n => n as u64,
+    };
+    if sector != v.disk.sector
+        || !spc.is_power_of_two()
+        || reserved == 0
+        || !(1..=2).contains(&copies)
+        || total * sector > v.size
+    {
+        return Err(Invalid);
+    }
+    let root = reserved + copies * table;
+    let start = root + (roots * 32).div_ceil(sector);
+    if start >= total {
+        return Err(Invalid);
+    }
+    let count = ((total - start) / spc) as u32;
+    let bits = match count {
+        0..4085 => 12,
+        4085..65525 => 16,
+        _ => 28,
+    };
+    if (bits == 28) != (roots == 0) || (bits == 28 && u16le(b, 40)? & 128 != 0) {
+        return Err(Unsupported);
+    }
+    let mut fat = Fat {
+        table: v.read(reserved * sector, (table * sector) as usize)?,
+        bits,
+        count,
+        cluster: spc * sector,
+        start: start * sector,
+        used: BTreeSet::new(),
+    };
+    let first = if bits == 28 { u32le(b, 44)? } else { 0 };
+    let mut todo = vec![(prefix, first, 0)];
+    while let Some((prefix, id, depth)) = todo.pop() {
+        if depth > 256 || prefix.len() > 4096 {
+            return Err(Limit);
+        }
+        let data = if id == 0 && depth == 0 && bits != 28 {
+            v.read(root * sector, (roots * 32) as usize)?
+        } else {
+            let mut data = vec![];
+            for (p, n) in fat.chain(id, 16 * MIB)? {
+                data.extend_from_slice(&v.read(p, n as usize)?);
+            }
+            data
+        };
+        let mut long = Vec::new();
+        for row in data.as_chunks::<32>().0 {
+            v.reader.check()?;
+            if row[0] == 0 {
+                break;
+            }
+            if row[0] == 229 {
+                long.clear();
+                continue;
+            }
+            if row[11] == 15 {
+                if long.len() == 20 {
+                    return Err(Invalid);
+                }
+                long.push(*row);
+                continue;
+            }
+            if row[11] & 8 != 0 || &row[..11] == b".          " || &row[..11] == b"..         " {
+                long.clear();
+                continue;
+            }
+            let dir = row[11] & 16 != 0;
+            let mut name = format!("{prefix}{}", filename(row, &long)?);
+            long.clear();
+            let cluster = u16le(row, 26)? as u32
+                | if bits == 28 {
+                    (u16le(row, 20)? as u32) << 16
+                } else {
+                    0
+                };
+            let size = u32le(row, 28)? as u64;
+            let mut extents = vec![];
+            if dir {
+                name.push('/');
+                todo.push((name.clone(), cluster, depth + 1));
+            } else if size > 0 {
+                let mut left = size;
+                for (p, n) in fat.chain(cluster, size)? {
+                    extents.extend(v.extents(p, n.min(left))?);
+                    left = left.saturating_sub(n);
+                }
+                if left != 0 {
+                    return Err(Invalid);
+                }
+            }
+            out.push(Node {
+                name: name.into_bytes(),
+                directory: dir,
+                link: false,
+                special: false,
+                size,
+                extents,
+                modified_dos: u32le(row, 22)?,
+            })?;
+        }
+    }
+    Ok(())
+}

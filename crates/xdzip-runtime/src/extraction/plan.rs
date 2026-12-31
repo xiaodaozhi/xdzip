@@ -256,6 +256,10 @@ pub(super) fn check_total(
                 | xdzip_codec_api::Format::Cab
                 | xdzip_codec_api::Format::Iso
                 | xdzip_codec_api::Format::Udf
+                | xdzip_codec_api::Format::Wim
+                | xdzip_codec_api::Format::Vhd
+                | xdzip_codec_api::Format::Vhdx
+                | xdzip_codec_api::Format::Gho
         ))
         && !options.allow_high_ratio
         && declared > 1024 * 1024

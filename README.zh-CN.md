@@ -84,6 +84,8 @@ Microsoft Store 负责该渠道的更新，与 GitHub 独立发布。GitHub 版�
 | AES Crypt（`.aes`） | 0–3 版，打开密码、完整密文 HMAC 和逐版本长度规则 | 不支持 | 不支持 |
 | UU/UUE、XXE | 传统计数行与已准入 begin-base64 封装，包括多成员 | 不支持 | 不支持 |
 | RAR | 支持旧版、RAR5 和 RAR 7 格式扩展，包括密码、固实及分卷 | 不支持 | 不支持 |
+| [WIM](docs/zh-CN/engineering/wim-msi-installer-format-sources.md) | 单卷 WIM 按映像编号浏览，支持无压缩和 32 KiB 分块的 XPRESS、LZX。 | 不支持 | 不支持 |
+| VHD, VHDX, GHO | 固定或动态基础磁盘中的 FAT 和普通 NTFS 文件。GHO 为实验性支持，仅限单分区扇区流。 | 不支持 | 不支持 |
 | CAB | 支持 Store、MSZip、Quantum、LZX 和同目录分卷 | 不支持 | 不支持 |
 | ISO | 支持 ISO9660、Joliet 和 Rock Ridge | ISO9660 + Joliet 数据映像 | [XDZip ISO9660/Joliet](docs/zh-CN/engineering/iso-creation.md) |
 | UDF | 支持 UDF | UDF 1.02 | 不支持 |

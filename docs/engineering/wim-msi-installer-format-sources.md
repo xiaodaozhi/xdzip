@@ -8,9 +8,14 @@ This page describes technical references, licensing restrictions, and requiremen
 
 - Reference implementation: `ebiggers/wimlib`, commit `cd5e231c348c255ae5088873b5a66ee0eb96fa07`.
 - The repository offers GPLv3+ for the project and a conditional LGPL-2.1+ choice for the library portion. The LGPL choice is conditional on third-party dependencies such as `libntfs-3g` not forcing GPL terms.
-- WIM is an imaging container rather than an ordinary archive. A bounded reader must handle resource tables, metadata streams, chunked resources, Xpress/LZX/LZMS compression, integrity tables, hard-link metadata and image selection without mounting or restoring security authority.
 
-The reference implementation is useful for wire and corpus research but cannot be linked into xdzip under the current no-third-party-runtime policy. WIM is **excluded by product decision**: the project will not take on the imaging-specific reader, decompression-amplification model, integrity resources, hard-link semantics and complete corpus needed to support it. No registry, MIME, runtime or CLI entry is permitted unless this product decision is explicitly revisited.
+Single-part WIM with numbered images, Store or 32 KiB XPRESS/LZX.
+
+**VHD, VHDX, GHO**
+
+Fixed and dynamic base disks with FAT or ordinary NTFS files. GHO is experimental and limited to single-partition sector streams.
+
+Read-only browsing and extraction without mounting. WIM checks resource SHA-1 on read. No ESD, SWM, differencing disks, VHDX log replay, encrypted volumes, NTFS compression, file-aware Ghost or GHS. The scan is limited to 100,000 records, 64 MiB of input and 48 MiB for the NTFS master file table.
 
 ## Compound File and MSI
 

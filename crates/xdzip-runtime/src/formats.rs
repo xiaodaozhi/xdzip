@@ -163,6 +163,18 @@ pub(crate) fn codec(format: Format) -> &'static dyn Codec {
         Format::Cab => &NativeCodec {
             format: Format::Cab,
         },
+        Format::Wim => &NativeCodec {
+            format: Format::Wim,
+        },
+        Format::Vhd => &NativeCodec {
+            format: Format::Vhd,
+        },
+        Format::Vhdx => &NativeCodec {
+            format: Format::Vhdx,
+        },
+        Format::Gho => &NativeCodec {
+            format: Format::Gho,
+        },
         Format::Iso => &NativeCodec {
             format: Format::Iso,
         },
@@ -257,6 +269,27 @@ pub(crate) fn ambiguous_empty_tar(format: Format, source: &dyn ReadSource) -> bo
     })
 }
 
+// Fixed VHD has no leading cookie. Probe only sector-aligned images with a
+// host-provided VHD hint. The worker validates the footer.
+fn has_vhd_footer(source: &mut dyn ReadSource, control: &Cancellation) -> Result<bool, ScanError> {
+    let hinted = source
+        .source_name_hint()
+        .is_some_and(|s| s.to_ascii_lowercase().ends_with(".vhd"));
+    if !hinted {
+        return Ok(false);
+    }
+    let size = source.seek(SeekFrom::End(0)).map_err(|_| ScanError::Io)?;
+    let mut cookie = [0; 8];
+    if size >= 1024 && size.is_multiple_of(512) {
+        source
+            .seek(SeekFrom::Start(size - 512))
+            .map_err(|_| ScanError::Io)?;
+        read_probe(source, control, &mut cookie)?;
+    }
+    source.seek(SeekFrom::Start(0)).map_err(|_| ScanError::Io)?;
+    Ok(cookie == *b"conectix")
+}
+
 pub(crate) fn detect(
     source: &mut dyn ReadSource,
     control: &xdzip_codec_api::Cancellation,
@@ -272,7 +305,19 @@ pub(crate) fn detect(
     // Its '-' cannot be admitted GZIP method 8 or valid Unix compress flags.
     let lha_family =
         length >= 7 && matches!(&magic[2..5], b"-lh" | b"-lz" | b"-pm") && magic[6] == b'-';
-    Ok(if magic[..3] == *b"AES" {
+    Ok(if magic == *b"MSWIM\0\0\0" {
+        Format::Wim
+    } else if magic[..3] == [0xfe, 0xef, 1]
+        && source
+            .source_name_hint()
+            .is_some_and(|s| s.to_ascii_lowercase().ends_with(".gho"))
+    {
+        Format::Gho
+    } else if magic == *b"vhdxfile" {
+        Format::Vhdx
+    } else if magic == *b"conectix" || has_vhd_footer(source, control)? {
+        Format::Vhd
+    } else if magic[..3] == *b"AES" {
         if recognized_tar(source, control)? {
             match AesCryptCodec::probe_header(source, control) {
                 Ok(()) => Format::AesCrypt,

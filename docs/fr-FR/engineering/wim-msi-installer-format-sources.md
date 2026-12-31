@@ -12,9 +12,14 @@ Cette page décrit les références techniques, les restrictions de licence et l
 
 - Implémentation de référence : `ebiggers/wimlib`, commit `cd5e231c348c255ae5088873b5a66ee0eb96fa07`.
 - Le projet propose la licence GPLv3+ et, sous conditions, la licence LGPL-2.1+ pour sa bibliothèque. Le choix de LGPL suppose notamment que des dépendances tierces telles que `libntfs-3g` n’imposent pas les conditions GPL.
-- WIM est un conteneur d’images, et non une archive ordinaire. Un lecteur soumis à des limites doit traiter les tables de ressources, les flux de métadonnées, les ressources découpées en blocs, la compression Xpress/LZX/LZMS, les tables d’intégrité, les métadonnées de liens physiques et la sélection d’image, sans montage ni restauration des droits de sécurité.
 
-L’implémentation de référence est utile pour étudier le format et les échantillons, mais la politique actuelle excluant les dépendances d’exécution tierces interdit de la lier à xdzip. WIM est **exclu par décision produit** : le projet ne prend pas en charge le lecteur propre aux images, le modèle d’amplification à la décompression, les ressources d’intégrité, la sémantique des liens physiques et le corpus complet nécessaires. Aucune entrée de registre, MIME, d’exécution ou de CLI ne peut être ajoutée sans réexamen explicite de cette décision.
+WIM en un seul fichier avec images numérotées, sans compression ou avec XPRESS/LZX par blocs de 32 Kio.
+
+**VHD, VHDX, GHO**
+
+Disques de base fixes ou dynamiques avec FAT ou fichiers NTFS ordinaires. GHO expérimental pour les flux de secteurs d’une seule partition.
+
+Navigation et extraction en lecture seule sans montage. Le SHA-1 des ressources WIM est vérifié à la lecture. Sont exclus ESD, SWM, les disques différentiels, les VHDX nécessitant la relecture du journal, les volumes chiffrés, la compression NTFS, Ghost par fichiers et GHS. Limites de 100 000 entrées, 64 Mio en lecture et 48 Mio pour la MFT NTFS.
 
 <a name="xdzip-compound-file-and-msi"></a>
 

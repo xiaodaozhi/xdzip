@@ -90,6 +90,8 @@ Use a tabela para saber se o xdzip pode abrir, criar ou alterar um arquivo compa
 | AES Crypt (`.aes`) | Versões 0–3, senha de abertura, HMAC de todo o texto criptografado e regras de comprimento específicas da versão | Sem suporte | Sem suporte |
 | UU/UUE, XXE | Linhas tradicionais de comprimento declarado e envelopes begin-base64 admitidos, inclusive múltiplos membros | Sem suporte | Sem suporte |
 | RAR | Formatos antigos, RAR5 e extensões RAR 7, com senhas, arquivos sólidos e volumes divididos | Sem suporte | Sem suporte |
+| [WIM](docs/pt-BR/engineering/wim-msi-installer-format-sources.md) | WIM de uma parte com imagens numeradas, sem compressão ou com XPRESS/LZX em blocos de 32 KiB. | Sem suporte | Sem suporte |
+| VHD, VHDX, GHO | Discos base fixos e dinâmicos com FAT ou arquivos NTFS comuns. GHO experimental para fluxos de setores de uma única partição. | Sem suporte | Sem suporte |
 | CAB | Store, MSZip, Quantum, LZX e volumes na mesma pasta | Sem suporte | Sem suporte |
 | ISO | ISO9660, Joliet e Rock Ridge | Imagem de dados ISO9660 + Joliet | [XDZip ISO9660/Joliet](docs/pt-BR/engineering/iso-creation.md) |
 | UDF | UDF | UDF 1.02 | Sem suporte |

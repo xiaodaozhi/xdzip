@@ -84,6 +84,8 @@ Use the table to check whether xdzip can open, create or edit an archive. “Mod
 | AES Crypt (`.aes`) | Versions 0–3, opening password, full ciphertext HMAC and version-specific length rules | Not supported | Not supported |
 | UU/UUE, XXE | Traditional counted lines and admitted begin-base64 envelopes, including multiple members | Not supported | Not supported |
 | RAR | Legacy, RAR5, and RAR 7 format extensions, including passwords, solid and split archives | Not supported | Not supported |
+| [WIM](docs/engineering/wim-msi-installer-format-sources.md) | Single-part WIM with numbered images, Store or 32 KiB XPRESS/LZX. | Not supported | Not supported |
+| VHD, VHDX, GHO | Fixed and dynamic base disks with FAT or ordinary NTFS files. GHO is experimental and limited to single-partition sector streams. | Not supported | Not supported |
 | CAB | Store, MSZip, Quantum, LZX, and volumes in the same directory | Not supported | Not supported |
 | ISO | ISO9660, Joliet and Rock Ridge | ISO9660 + Joliet data image | [XDZip ISO9660/Joliet](docs/engineering/iso-creation.md) |
 | UDF | UDF | UDF 1.02 | Not supported |

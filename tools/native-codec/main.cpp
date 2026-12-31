@@ -462,7 +462,7 @@ int main() {
         xdzip::parse_request();
         if (xdzip::request.format == 7)
             xdzip::seven_run();
-        else if (xdzip::request.format >= 8 && xdzip::request.format <= 10)
+        else if (xdzip::request.format >= 8 && xdzip::request.format <= 14)
             xdzip::readonly_run();
         else if (xdzip::request.format == 4)
             xdzip::rar_run();

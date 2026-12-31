@@ -50,7 +50,7 @@
 | TLZ | 別名/配置 | LZMA 過濾的 TAR 別名。 |
 | TXZ | 別名/配置 | XZ 過濾的 TAR 別名。 |
 | UDF | 已准入 | 可建立 [UDF 1.02](iso-creation.md) 資料映像。現有的 UDF 和混合映像唯讀。 |
-| WIM | 明確不支援 | 產品決定不投入 WIM 所需的映像資源模型、讀取器和完整語料庫。 |
+| WIM | 已准入 | 單卷 WIM 依映像編號瀏覽，支援無壓縮和 32 KiB 分塊的 XPRESS、LZX。 |
 | XPI | 別名/配置 | XPI 字尾下的 ZIP 內容，仍以內容驗證為準。 |
 | XZ | 已准入 | XZ 和 TAR.XZ，覆蓋 LZMA2、宣告校驗及已准入過濾器。 |
 | Z | 已准入 | Unix compress LZW 和 TAR.Z/TAZ 別名。 |
@@ -77,7 +77,7 @@ DAA、ISZ、ZPAQ、PEA、BOND 和 J2J 的判斷依據見[磁碟映像及其他�
 2. **先定線格式契約。** 固定公開原始碼 revision 和 SHA-256，記錄頭部欄位、名稱編碼、物理結束、方法、校驗和、重複身份和資源限額。參考工具只有在產出完整自有樣本時才作為證據，崩潰或單一 Store 樣本只能記錄為限制。
 3. **先做原始演算法自動測試。** Qt 之外實現有界讀取器，覆蓋空和邊界載荷、每個准入方法、準確輸入/輸出/工作/記憶體限額、取消、型別化 I/O、來源變化、截斷、尾隨位元組、CRC 和失敗終止。未知方法保留可見性，不獲得載荷許可權。
 4. **再做容器和產品准入。** 增加 codec crate、runtime 強/弱探測、CLI list/test/extract、桌面標籤和關聯 fixture。驗證凍結後設資料與物理重複選擇，再執行必要的自動 Qt 和佈局檢查。本次研究與格式切片無需人工視覺驗收。
-5. **候選優先順序。** ALZ 的保守 Store/raw Deflate 切片、EGG 的無加密且非固實 Store/raw Deflate 切片、CFB/Compound(MSI) 後設資料切片、PEA 保守儲存配置和 NSIS已經准入。ACE、DAA、WIM、ISZ、ZPAQ、BOND 與 J2J 按產品決定永久不支援。ZIPX 建立仍不在目前寫入器範圍。[自有 SFX 寫入器](sfx-creation.md)已單獨實現，不會因讀取別名自動獲得。
+5. **候選優先順序。** ALZ 的保守 Store/raw Deflate 切片、EGG 的無加密且非固實 Store/raw Deflate 切片、CFB/Compound(MSI) 後設資料切片、PEA 保守儲存配置和 NSIS已經准入。ACE、DAA、ISZ、ZPAQ、BOND 與 J2J 按產品決定永久不支援。ZIPX 建立仍不在目前寫入器範圍。[自有 SFX 寫入器](sfx-creation.md)已單獨實現，不會因讀取別名自動獲得。
 6. **發行邊界。** 候選格式在 codec、runtime、CLI 和桌面證據完成前不進入公開能力表。未知方法和參考工具限制記錄在 issue 中，不能靜默回退到 Store 或其他容器。
 
 目前 BH 切片遵循這套方案：只讀、無密碼和分卷路徑，使用獨立有界的 Deflate 讀取器，強制 CRC-32 和準確物理結束。Compound(MSI) 切片遵循同一邊界：CFB FAT/DIFAT、目錄樹、mini-stream 和環檢測獨立於 Qt，只有在不可變後設資料快照匹配後才複製原始流。NSIS 核對受支援檔案記錄的可讀性，並驗證安裝程式已有的 CRC。

@@ -37,12 +37,85 @@ pub struct LzxDecoder {
     block_remaining: usize,
     raw_odd: bool,
     raw_padding: bool,
+    wim: bool,
     header: bool,
     translation_size: u32,
     total: u64,
     frames: u32,
     failed: bool,
     finished: bool,
+}
+
+/// Decode an independent WIM 32 KiB LZX chunk, with the WIM block header
+/// and fixed Intel E8 transform. No CAB stream state crosses chunk boundaries.
+pub fn wim_lzx(packed: &[u8], size: usize) -> io::Result<Vec<u8>> {
+    let mut d = LzxDecoder::new(15)?;
+    d.header = true;
+    d.wim = true;
+    d.translation_size = 12_000_000;
+    let out = d.decode_frame(packed, size)?;
+    d.finish()?;
+    Ok(out)
+}
+
+/// WIM XPRESS Huffman (MS-XCA). The raw length bytes follow the two
+/// prefetched 16-bit words, not necessarily the last consumed bit.
+pub fn wim_xpress(packed: &[u8], size: usize) -> io::Result<Vec<u8>> {
+    if size == 0 || size > 65536 || packed.len() < 260 {
+        return Err(invalid());
+    }
+    let mut lengths = [0; 512];
+    for (pair, b) in lengths.as_chunks_mut::<2>().0.iter_mut().zip(packed) {
+        pair.copy_from_slice(&[b & 15, b >> 4]);
+    }
+    let tree = Huffman::build(&lengths, false)?;
+    let mut bits = Bits::new(&packed[256..]);
+    let mut out = Vec::with_capacity(size);
+    while out.len() < size {
+        let symbol = tree.decode(&mut bits)?;
+        if symbol < 256 {
+            out.push(symbol as u8);
+            continue;
+        }
+        let n = ((symbol - 256) >> 4) as u8;
+        let mut len = symbol & 15;
+        if len == 15 {
+            // The offset bits are consumed after the length extension.
+            let pos = bits.cursor + 2 + bits.skip;
+            let extra = *bits.bytes.get(pos).ok_or_else(invalid)?;
+            bits.skip += if extra == 255 {
+                len = u16::from_le_bytes(
+                    bits.bytes
+                        .get(pos + 1..pos + 3)
+                        .ok_or_else(invalid)?
+                        .try_into()
+                        .unwrap(),
+                ) as usize;
+                if len < 270 {
+                    return Err(invalid());
+                }
+                3
+            } else {
+                len += extra as usize;
+                1
+            };
+            let offset = (1usize << n) + bits.get(n)? as usize;
+            copy_match(&mut out, offset, len + 3, size)?;
+        } else {
+            let offset = (1usize << n) + bits.get(n)? as usize;
+            copy_match(&mut out, offset, len + 3, size)?;
+        }
+    }
+    Ok(out)
+}
+fn copy_match(out: &mut Vec<u8>, distance: usize, len: usize, limit: usize) -> io::Result<()> {
+    if distance > out.len() || out.len() + len > limit {
+        return Err(invalid());
+    }
+    for _ in 0..len {
+        out.push(out[out.len() - distance]);
+    }
+    Ok(())
 }
 
 impl LzxDecoder {
@@ -82,6 +155,7 @@ impl LzxDecoder {
             block_remaining: 0,
             raw_odd: false,
             raw_padding: false,
+            wim: false,
             header: false,
             translation_size: 0,
             total: 0,
@@ -211,7 +285,15 @@ impl LzxDecoder {
             self.raw_padding = false;
         }
         self.block_type = bits.get(3)? as u8;
-        self.block_remaining = bits.get(24)? as usize;
+        self.block_remaining = if self.wim {
+            if bits.get(1)? != 0 {
+                FRAME
+            } else {
+                bits.get(16)? as usize
+            }
+        } else {
+            bits.get(24)? as usize
+        };
         if self.block_remaining == 0 {
             return Err(invalid());
         }
@@ -308,6 +390,7 @@ struct Bits<'a> {
     bytes: &'a [u8],
     cursor: usize,
     word: u16,
+    skip: usize,
     left: u8,
 }
 
@@ -317,6 +400,7 @@ impl<'a> Bits<'a> {
             bytes,
             cursor: 0,
             word: 0,
+            skip: 0,
             left: 0,
         }
     }
@@ -331,7 +415,7 @@ impl<'a> Bits<'a> {
                     .get(self.cursor..self.cursor + 2)
                     .ok_or_else(invalid)?;
                 self.word = u16::from_le_bytes([word[0], word[1]]);
-                self.cursor += 2;
+                self.cursor += 2 + std::mem::take(&mut self.skip);
                 self.left = 16;
             }
             let take = remaining.min(self.left);

@@ -402,7 +402,7 @@ var creationFormats = [
     }
 ];
 var associationSuffixes = [".zip", ".zipx", ".xpi", ".apk", ".ipa", ".cbz", ".tar", ".tar.gz", ".tgz", ".7z", ".gz", ".bz2", ".bz", ".tar.bz2", ".tar.bz", ".tbz", ".tbz2", ".lzma", ".tar.lzma", ".tlz", ".lz", ".tar.lz", ".xz", ".tar.xz", ".txz", ".lz4", ".tar.lz4", ".zst", ".tar.zst", ".tzst", ".z", ".tar.z", ".taz", ".uu", ".uue", ".xxe", ".br", ".tar.br", ".aes", ".lha", ".lzh", ".pma", ".arj", ".arc", ".bh", ".alz", ".egg", ".pea", ".asar", ".deb", ".rar", ".cab", ".msi", ".iso", ".udf"];
-var formatLabels = ["ZIP", "TAR", "TAR.GZ", "7z", "GZIP", "BZip2", "TAR.BZ2", "LZMA", "TAR.LZMA", "Lzip", "TAR.LZ", "XZ", "TAR.XZ", "LZ4", "TAR.LZ4", "ZSTD", "TAR.ZST", "Z", "TAR.Z", "UU", "XXE", "Brotli", "TAR.BR", "AES Crypt", "LZH", "PMA", "ARJ", "ARC", "BH", "ALZ", "EGG", "PEA", "NSIS", "ASAR", "DEB", "RAR", "CAB", "Compound", "ISO", "UDF"];
+var formatLabels = ["ZIP", "TAR", "TAR.GZ", "7z", "GZIP", "BZip2", "TAR.BZ2", "LZMA", "TAR.LZMA", "Lzip", "TAR.LZ", "XZ", "TAR.XZ", "LZ4", "TAR.LZ4", "ZSTD", "TAR.ZST", "Z", "TAR.Z", "UU", "XXE", "Brotli", "TAR.BR", "AES Crypt", "LZH", "PMA", "ARJ", "ARC", "BH", "ALZ", "EGG", "PEA", "NSIS", "ASAR", "DEB", "RAR", "CAB", "WIM", "VHD", "VHDX", "GHO", "Compound", "ISO", "UDF"];
 var formatGroups = [
     {
         "id": "archives",
@@ -422,6 +422,10 @@ var formatGroups = [
             "DEB",
             "RAR",
             "CAB",
+            "WIM",
+            "VHD",
+            "VHDX",
+            "GHO",
             "Compound",
             "ISO",
             "UDF"
@@ -449,6 +453,10 @@ var formatGroups = [
             ".deb",
             ".rar",
             ".cab",
+            ".wim",
+            ".vhd",
+            ".vhdx",
+            ".gho",
             ".msi",
             ".iso",
             ".udf"
@@ -556,6 +564,10 @@ var associationGroups = [
             "DEB",
             "RAR",
             "CAB",
+            "WIM",
+            "VHD",
+            "VHDX",
+            "GHO",
             "Compound",
             "ISO",
             "UDF"
@@ -661,6 +673,6 @@ var associationGroups = [
         ]
     }
 ];
-var structureOnlyFormats = ["TAR", "LZMA", "TAR.LZMA", "Z", "TAR.Z", "UU", "XXE", "Brotli", "TAR.BR", "Compound", "ISO", "UDF"];
+var structureOnlyFormats = ["TAR", "LZMA", "TAR.LZMA", "Z", "TAR.Z", "UU", "XXE", "Brotli", "TAR.BR", "WIM", "VHD", "VHDX", "GHO", "Compound", "ISO", "UDF"];
 var discImageFormats = ["ISO", "UDF"];
 var declaredCheckFormats = ["XZ", "TAR.XZ", "LZ4", "TAR.LZ4", "ZSTD", "TAR.ZST", "AES Crypt", "LZH", "PMA", "PEA", "NSIS", "ASAR", "DEB"];

@@ -377,6 +377,10 @@ fn run(
     let format = match format {
         9 => Format::Iso,
         10 => Format::Udf,
+        13 => Format::Vhdx,
+        14 => Format::Gho,
+        12 => Format::Vhd,
+        11 => Format::Wim,
         _ => return Err(3),
     };
     let codec = OpticalCodec { format };

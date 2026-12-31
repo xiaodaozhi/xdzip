@@ -4,7 +4,7 @@
 #include <string_view>
 // clang-format off
 namespace xdzip_formats {
-inline constexpr std::array<std::string_view, 55> DropSuffixes = {{
+inline constexpr std::array<std::string_view, 59> DropSuffixes = {{
     ".zip",
     ".zipx",
     ".xpi",
@@ -57,6 +57,10 @@ inline constexpr std::array<std::string_view, 55> DropSuffixes = {{
     ".deb",
     ".rar",
     ".cab",
+    ".wim",
+    ".vhd",
+    ".vhdx",
+    ".gho",
     ".msi",
     ".iso",
     ".udf",
@@ -164,7 +168,7 @@ inline constexpr std::array<std::string_view, 44> ShellMimeTypes = {{
     "application/x-iso9660-image",
     "application/x-udf",
 }};
-inline constexpr std::array<std::string_view, 19> ReadOnlyLabels = {{
+inline constexpr std::array<std::string_view, 23> ReadOnlyLabels = {{
     "LZMA",
     "Lzip",
     "Z",
@@ -183,6 +187,10 @@ inline constexpr std::array<std::string_view, 19> ReadOnlyLabels = {{
     "DEB",
     "RAR",
     "CAB",
+    "WIM",
+    "VHD",
+    "VHDX",
+    "GHO",
     "Compound",
 }};
 inline constexpr std::array<std::string_view, 9> UnknownPackedLabels = {{
