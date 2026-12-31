@@ -284,7 +284,10 @@ impl NativeCodec {
         let mut request = vec![operation, format];
         request.extend_from_slice(&NATIVE_MEMORY_LIMIT.to_le_bytes());
         request.extend_from_slice(
-            &(limits.entries.min(xdzip_codec_api::MAX_ENTRIES) as u32).to_le_bytes(),
+            &(limits
+                .entries
+                .min(ScanLimits::for_catalog(self.format).entries) as u32)
+                .to_le_bytes(),
         );
         request.extend_from_slice(&(limits.name_bytes.min(4096) as u32).to_le_bytes());
         request.extend_from_slice(&length.to_le_bytes());
@@ -691,7 +694,12 @@ impl PayloadCodec for NativeCodec {
         password: Option<&str>,
     ) -> Result<Box<dyn PayloadReader + 'a>, DecodeError> {
         let rows = self
-            .scan_internal(source, control, ScanLimits::default(), password)
+            .scan_internal(
+                source,
+                control,
+                ScanLimits::for_catalog(self.format),
+                password,
+            )
             .map_err(decode_error)?;
         if rows != snapshot {
             return Err(DecodeError::Integrity);
@@ -767,7 +775,7 @@ impl PayloadReader for NativeReader<'_> {
                         length,
                         password_option,
                         index,
-                        ScanLimits::default(),
+                        ScanLimits::for_catalog(self.codec.format),
                         (self.source.volume_lengths(), self.source.volume_names()),
                     )
                     .map_err(decode_error)?,

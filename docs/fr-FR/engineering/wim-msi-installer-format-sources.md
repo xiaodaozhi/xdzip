@@ -13,13 +13,15 @@ Cette page décrit les références techniques, les restrictions de licence et l
 - Implémentation de référence : `ebiggers/wimlib`, commit `cd5e231c348c255ae5088873b5a66ee0eb96fa07`.
 - Le projet propose la licence GPLv3+ et, sous conditions, la licence LGPL-2.1+ pour sa bibliothèque. Le choix de LGPL suppose notamment que des dépendances tierces telles que `libntfs-3g` n’imposent pas les conditions GPL.
 
-WIM en un seul fichier avec images numérotées, sans compression ou avec XPRESS/LZX par blocs de 32 Kio.
+WIM et SWM sans compression, XPRESS/LZX par blocs de 32 Kio ou LZMS et ESD avec un seul groupe solide LZMS. Le nom, l’architecture et la version peuvent être affichés.
 
 **VHD, VHDX, GHO**
 
-Disques de base fixes ou dynamiques avec FAT ou fichiers NTFS ordinaires. GHO expérimental pour les flux de secteurs d’une seule partition.
+VHD/VHDX fixes, dynamiques et différentiels avec FAT, exFAT, NTFS (LZNT1) ou ext4 à extents démonté proprement. Flux de secteurs GHO/GHS expérimentaux.
 
-Navigation et extraction en lecture seule sans montage. Le SHA-1 des ressources WIM est vérifié à la lecture. Sont exclus ESD, SWM, les disques différentiels, les VHDX nécessitant la relecture du journal, les volumes chiffrés, la compression NTFS, Ghost par fichiers et GHS. Limites de 100 000 entrées, 64 Mio en lecture et 48 Mio pour la MFT NTFS.
+Ouvrez `disk.gho` avec les parties consécutives à partir de `disk001.ghs` dans le même dossier. Ghost par fichiers et les images chiffrées ne sont pas pris en charge. Placez le parent de `disk.vhdx` à côté sous le nom `disk.parent.vhdx`. Même règle pour VHD. Les identifiants sont vérifiés sur huit niveaux au plus. Le journal est rejoué en mémoire sans agrandir le fichier.
+
+L’index accepte 250 000 entrées et lit au plus 512 Mio de métadonnées. La table principale NTFS est lue par pages jusqu’à 384 Mio. Les limites de sélection restent en vigueur. Les ressources WIM sont vérifiées par SHA-1. Sans montage ni écriture.
 
 <a name="xdzip-compound-file-and-msi"></a>
 

@@ -50,7 +50,7 @@ Le tableau utilise les sens suivants. **Admis** signifie que le registre actuel,
 | TLZ | Alias/profil | Alias TAR filtré par LZMA. |
 | TXZ | Alias/profil | Alias TAR filtré par XZ. |
 | UDF | Admis | Création d’images de données [UDF 1.02](iso-creation.md). Les images UDF existantes et les images hybrides sont en lecture seule. |
-| WIM | Admis | WIM en un seul fichier avec images numérotées, sans compression ou avec XPRESS/LZX par blocs de 32 Kio. |
+| WIM | Admis | WIM et SWM sans compression, XPRESS/LZX par blocs de 32 Kio ou LZMS et ESD avec un seul groupe solide LZMS. Le nom, l’architecture et la version peuvent être affichés. |
 | XPI | Alias/profil | Contenu ZIP sous suffixe XPI ; la validation du contenu fait autorité. |
 | XZ | Admis | XZ et TAR.XZ avec LZMA2, contrôles déclarés et filtres admis. |
 | Z | Admis | LZW Unix compress et alias TAR.Z/TAZ. |

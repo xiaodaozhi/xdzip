@@ -4,6 +4,7 @@ mod image;
 #[cfg(test)]
 mod image_tests;
 mod iso;
+mod lzms;
 mod udf;
 mod wim;
 mod wire;
@@ -19,7 +20,6 @@ use xdzip_codec_api::encode::{
 use xdzip_codec_api::payload::{DecodeError, DecodedSink, PayloadCodec, PayloadReader};
 use xdzip_codec_api::{Cancellation, Entry, MetadataCodec, ReadSource, ScanError, ScanLimits};
 
-const METADATA_LIMIT: u64 = 64 * 1024 * 1024;
 const INPUT_LIMIT: u64 = 20 * 1024 * 1024 * 1024;
 const FILE_LIMIT: u64 = 8 * 1024 * 1024 * 1024;
 
@@ -63,7 +63,13 @@ impl MetadataCodec for OpticalCodec {
         control: &Cancellation,
         limits: ScanLimits,
     ) -> Result<Vec<Entry>, ScanError> {
-        let mut reader = ImageReader::new(source, control, limits.read_bytes.min(METADATA_LIMIT))?;
+        let mut reader = ImageReader::new(
+            source,
+            control,
+            limits
+                .read_bytes
+                .min(ScanLimits::for_catalog(self.format).read_bytes),
+        )?;
         let index = parse(&mut reader, self.format, limits)?;
         Ok(index
             .records
@@ -88,6 +94,54 @@ struct Payload<'a> {
     work: u64,
     buffer: Vec<u8>,
 }
+/// Request-scoped decoder. Physical IDs cannot be supplied by another request.
+pub struct IndexedPayload<'a>(Payload<'a>);
+impl IndexedPayload<'_> {
+    /// Decode the complete physical record selected by the host.
+    pub fn decode_index(
+        &mut self,
+        index: usize,
+        sink: &mut dyn DecodedSink,
+        control: &Cancellation,
+    ) -> Result<(), DecodeError> {
+        let entry = self
+            .0
+            .index
+            .records
+            .get(index)
+            .ok_or(DecodeError::Integrity)?
+            .entry
+            .clone();
+        self.0.decode(&entry, sink, control)
+    }
+}
+impl OpticalCodec {
+    /// Decode a single worker request against one immutable, private index.
+    /// The host independently verifies the current source and row snapshot.
+    pub fn indexed_payload<'a>(
+        &self,
+        source: &'a mut dyn ReadSource,
+        control: &'a Cancellation,
+        limits: ScanLimits,
+    ) -> Result<IndexedPayload<'a>, DecodeError> {
+        let mut reader = ImageReader::new(
+            source,
+            control,
+            limits
+                .read_bytes
+                .min(ScanLimits::for_catalog(self.format).read_bytes),
+        )
+        .map_err(decode_error)?;
+        let index = parse(&mut reader, self.format, limits).map_err(decode_error)?;
+        reader.set_budget(INPUT_LIMIT);
+        Ok(IndexedPayload(Payload {
+            reader,
+            index,
+            work: INPUT_LIMIT,
+            buffer: vec![0; 128 * 1024],
+        }))
+    }
+}
 impl PayloadCodec for OpticalCodec {
     fn open_payload<'a>(
         &self,
@@ -95,8 +149,10 @@ impl PayloadCodec for OpticalCodec {
         snapshot: &[Entry],
         control: &'a Cancellation,
     ) -> Result<Box<dyn PayloadReader + 'a>, DecodeError> {
-        let mut reader = ImageReader::new(source, control, METADATA_LIMIT).map_err(decode_error)?;
-        let index = parse(&mut reader, self.format, ScanLimits::default()).map_err(decode_error)?;
+        let limits = ScanLimits::for_catalog(self.format);
+        let mut reader =
+            ImageReader::new(source, control, limits.read_bytes).map_err(decode_error)?;
+        let index = parse(&mut reader, self.format, limits).map_err(decode_error)?;
         if index.records.len() != snapshot.len()
             || index
                 .records
@@ -146,6 +202,13 @@ impl PayloadReader for Payload<'_> {
         let mut total = 0u64;
         for extent in &record.extents {
             let length = match extent {
+                Extent::Ntfs(unit) => {
+                    self.work = self.work.checked_sub(65536).ok_or(DecodeError::Limit)?;
+                    let data = unit.read(&mut self.reader).map_err(decode_error)?;
+                    sink.write_chunk(&data)?;
+                    total += data.len() as u64;
+                    continue;
+                }
                 Extent::Ghost(piece) => {
                     self.work = self.work.checked_sub(32768).ok_or(DecodeError::Limit)?;
                     let data = piece.read(&mut self.reader).map_err(decode_error)?;
@@ -170,7 +233,9 @@ impl PayloadReader for Payload<'_> {
                     return Err(DecodeError::Limit);
                 }
                 match extent {
-                    Extent::Ghost(_) | Extent::Resource(_) => return Err(DecodeError::Integrity),
+                    Extent::Ntfs(_) | Extent::Ghost(_) | Extent::Resource(_) => {
+                        return Err(DecodeError::Integrity);
+                    }
                     Extent::Data { offset, .. } => self
                         .reader
                         .read_exact_at(

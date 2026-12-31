@@ -76,17 +76,7 @@ fn failed(format: Format, b: &[u8]) {
 }
 #[test]
 fn fixed_vhd_validates_footer_and_allocation() {
-    let mut data = fat();
-    let mut tail = [0u8; 512];
-    tail[..8].copy_from_slice(b"conectix");
-    tail[11] = 2;
-    tail[13] = 1;
-    tail[16..24].fill(255);
-    tail[48..56].copy_from_slice(&(data.len() as u64).to_be_bytes());
-    tail[63] = 2;
-    let checksum = !tail.iter().map(|b| *b as u32).sum::<u32>();
-    tail[64..68].copy_from_slice(&checksum.to_be_bytes());
-    data.extend(tail);
+    let mut data = fixed_disk(fat());
     assert_read(Format::Vhd, &data, "1 - FAT/FILE.TXT");
     let last = data.len() - 1;
     data[last] = 1;
@@ -108,6 +98,9 @@ fn gho_stored_partition_needs_exact_end_record() {
     data.extend([35, 0, 0, 0, 216, 24, 47, 1, 24, 0]);
     data.extend([0; 24]);
     assert_read(Format::Gho, &data, "1 - FAT/FILE.TXT");
+    let mut two = data[..data.len() - 34].to_vec();
+    two.extend_from_slice(&data[512..]);
+    assert_read(Format::Gho, &two, "2 - FAT/FILE.TXT");
     data.pop();
     failed(Format::Gho, &data);
 }
@@ -212,4 +205,180 @@ fn independent_wim_chunks() {
         expected
     );
     assert!(xdzip_compression::wim_lzx(&packed[..packed.len() / 2], expected.len()).is_err());
+}
+
+#[test]
+fn wim_xml_is_a_label_only() {
+    let mut b = wim(false);
+    let xml = r#"<WIM><IMAGE INDEX="1"><NAME>Lab/Test</NAME><WINDOWS><ARCH>9</ARCH><VERSION><MAJOR>10</MAJOR><MINOR>0</MINOR><BUILD>26100</BUILD></VERSION></WINDOWS></IMAGE></WIM>"#;
+    let bytes: Vec<_> = xml.encode_utf16().flat_map(u16::to_le_bytes).collect();
+    let p = b.len() as u64;
+    put64(&mut b, 72, bytes.len() as u64 | 2 << 56);
+    put64(&mut b, 80, p);
+    put64(&mut b, 88, bytes.len() as u64);
+    b.extend(bytes);
+    assert_read(Format::Wim, &b, "1 - Lab_Test x64 10.0.26100/A");
+}
+
+#[test]
+fn independent_lzms_chunk_and_cancel() {
+    // wimlib-imagex 1.14.4, 128 KiB LZMS chunk containing repeated UTF-8.
+    let b = [
+        217, 79, 136, 247, 66, 212, 0, 0, 0, 128, 176, 114, 0, 32, 153, 23, 86, 249, 138, 190, 88,
+        107, 14, 98, 201, 196, 128, 232, 229, 225, 129, 84, 100, 99, 98, 97,
+    ];
+    let expected = "abcdef xyz 12345 测试".repeat(5500);
+    assert_eq!(
+        crate::lzms::decode(&b, expected.len(), || Ok(())).unwrap(),
+        expected.as_bytes()
+    );
+    assert_eq!(
+        crate::lzms::decode(&b, expected.len(), || Err(ScanError::Cancelled)),
+        Err(ScanError::Cancelled)
+    );
+    assert!(crate::lzms::decode(&b[..3], 100, || Ok(())).is_err());
+}
+struct Parts(Cursor<Vec<u8>>, [u64; 2]);
+impl std::io::Read for Parts {
+    fn read(&mut self, b: &mut [u8]) -> std::io::Result<usize> {
+        self.0.read(b)
+    }
+}
+impl std::io::Seek for Parts {
+    fn seek(&mut self, pos: std::io::SeekFrom) -> std::io::Result<u64> {
+        self.0.seek(pos)
+    }
+}
+impl ReadSource for Parts {
+    fn volume_lengths(&self) -> Option<&[u64]> {
+        Some(&self.1)
+    }
+}
+#[test]
+fn split_resource_offsets_are_part_local_and_guid_bound() {
+    let mut first = wim(false);
+    first[16] = 8;
+    first[42] = 2;
+    let mut last = first[..208].to_vec();
+    last[40] = 2;
+    let mut row = first.split_off(first.len() - 50);
+    first[48] = 50;
+    first[64] = 50;
+    last[48] = 50;
+    last[64] = 50;
+    put64(&mut last, 56, 214);
+    row[24] = 2;
+    put64(&mut row, 8, 208);
+    last.extend_from_slice(b"sample");
+    last.extend(row);
+    let sizes = [first.len() as u64, last.len() as u64];
+    first.extend(last);
+    let mut source = Parts(Cursor::new(first), sizes);
+    let codec = OpticalCodec {
+        format: Format::Wim,
+    };
+    let ctrl = Cancellation::default();
+    let mut out = Bytes(vec![]);
+    codec
+        .indexed_payload(&mut source, &ctrl, ScanLimits::default())
+        .unwrap()
+        .decode_index(1, &mut out, &ctrl)
+        .unwrap();
+    assert_eq!(out.0, b"sample");
+    source.0.get_mut()[sizes[0] as usize + 24] = 1;
+    assert!(matches!(
+        codec.scan(&mut source, &ctrl, ScanLimits::default()),
+        Err(ScanError::Invalid)
+    ));
+}
+
+fn fixed_disk(mut volume: Vec<u8>) -> Vec<u8> {
+    let mut footer = [0u8; 512];
+    footer[..8].copy_from_slice(b"conectix");
+    footer[11] = 2;
+    footer[13] = 1;
+    footer[16..24].fill(255);
+    footer[48..56].copy_from_slice(&(volume.len() as u64).to_be_bytes());
+    footer[63] = 2;
+    let sum = !footer.iter().map(|&v| v as u32).sum::<u32>();
+    footer[64..68].copy_from_slice(&sum.to_be_bytes());
+    volume.extend(footer);
+    volume
+}
+#[test]
+fn exfat_contiguous_entry_needs_a_valid_set_checksum() {
+    let mut b = vec![0u8; 64 * 512];
+    b[3..11].copy_from_slice(b"EXFAT   ");
+    b[72] = 64;
+    b[80] = 24;
+    b[84] = 1;
+    b[88] = 25;
+    b[92] = 39;
+    b[96] = 2;
+    b[108] = 9;
+    b[110] = 1;
+    b[510] = 85;
+    b[511] = 170;
+    let sum = b[..11 * 512]
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| !matches!(i, 106 | 107 | 112))
+        .fold(0u32, |s, (_, &x)| s.rotate_right(1).wrapping_add(x as u32));
+    for word in b[11 * 512..12 * 512].as_chunks_mut::<4>().0 {
+        *word = sum.to_le_bytes();
+    }
+    b[24 * 512 + 8..24 * 512 + 12].fill(255);
+    let row = &mut b[25 * 512..25 * 512 + 96];
+    row[0] = 0x85;
+    row[1] = 2;
+    row[4] = 32;
+    row[32] = 0xc0;
+    row[33] = 3;
+    row[35] = 1;
+    row[40] = 6;
+    row[52] = 3;
+    row[56] = 6;
+    row[64] = 0xc1;
+    row[66] = b'A';
+    let check = row[..2]
+        .iter()
+        .chain(&row[4..])
+        .fold(0u16, |s, &x| s.rotate_right(1).wrapping_add(x as u16));
+    row[2..4].copy_from_slice(&check.to_le_bytes());
+    b[26 * 512..26 * 512 + 6].copy_from_slice(b"sample");
+    let mut bytes = fixed_disk(b);
+    assert_read(Format::Vhd, &bytes, "1 - exFAT/A");
+    bytes[25 * 512 + 66] = b'B';
+    failed(Format::Vhd, &bytes);
+}
+#[test]
+fn ext4_extents_do_not_escape_the_partition() {
+    let mut b = vec![0u8; 32 * 1024];
+    let s = &mut b[1024..2048];
+    s[0] = 16;
+    s[4] = 32;
+    s[40] = 16;
+    s[56] = 0x53;
+    s[57] = 0xef;
+    s[58] = 1;
+    s[88] = 128;
+    s[96] = 0x42;
+    b[2048 + 8] = 4;
+    for (id, mode, size, block) in [(2, 0x40, 1024u64, 8), (12, 0x80, 6, 9)] {
+        let p = 4096 + (id - 1) * 128;
+        let inode = &mut b[p..p + 128];
+        inode[1] = mode;
+        put64(inode, 4, size);
+        inode[26] = 1;
+        inode[34] = 8;
+        inode[40..46].copy_from_slice(&[10, 243, 1, 0, 4, 0]);
+        inode[56] = 1;
+        inode[60] = block;
+    }
+    b[8192..8201].copy_from_slice(&[12, 0, 0, 0, 0, 4, 1, 1, b'A']);
+    b[9216..9222].copy_from_slice(b"sample");
+    let mut bytes = fixed_disk(b);
+    assert_read(Format::Vhd, &bytes, "1 - ext4/A");
+    bytes[4096 + 11 * 128 + 60] = 32;
+    failed(Format::Vhd, &bytes);
 }

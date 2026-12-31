@@ -1,8 +1,7 @@
-//! MS-VHDX 2.2–2.6. A nonempty log or parent chain requires a different
-//! source contract. Never consult BAT entries before checking the active log.
+//! MS-VHDX 2.2–2.6. Replay to a private overlay before reading the BAT.
 use super::*;
 use std::collections::{BTreeMap, BTreeSet};
-fn valid(b: &[u8], magic: &[u8]) -> bool {
+pub(super) fn valid(b: &[u8], magic: &[u8]) -> bool {
     if !b.starts_with(magic) {
         return false;
     }
@@ -39,7 +38,7 @@ pub(super) fn open(r: &mut ImageReader<'_>) -> Result<Disk> {
         return Err(Invalid);
     }
     let (_, h) = headers.into_iter().max_by_key(|h| h.0).ok_or(Invalid)?;
-    if h[48..64] != [0; 16] || u32le(&h, 64)? != 65536 {
+    if u32le(&h, 64)? != 65536 {
         return Err(Unsupported);
     }
     let length = r.len();
@@ -60,6 +59,9 @@ pub(super) fn open(r: &mut ImageReader<'_>) -> Result<Disk> {
     let log = u32le(&h, 68)? as u64;
     if log != 0 {
         reserve(u64le(&h, 72)?, log)?;
+    }
+    if h[48..64] != [0; 16] {
+        log::replay(r, u64le(&h, 72)?, log, &h[48..64])?;
     }
     let mut regions = None;
     for p in [196608, 262144] {
@@ -112,7 +114,7 @@ pub(super) fn open(r: &mut ImageReader<'_>) -> Result<Disk> {
             | 0xbeca12ab_b2e6_4523_93ef_c309e000c746
             | 0x8141bf1d_a96f_4709_ba47_f233a8faab5f
             | 0xcda348c7_445d_4471_9cc9_e9885251c556 => {}
-            0xa8d35f2d_b30b_454d_abf7_d3d84834ab0c => return Err(Unsupported),
+            0xa8d35f2d_b30b_454d_abf7_d3d84834ab0c => {}
             _ if u32le(e, 24)? & 4 != 0 => return Err(Unsupported),
             _ => continue,
         }
@@ -122,7 +124,36 @@ pub(super) fn open(r: &mut ImageReader<'_>) -> Result<Disk> {
     }
     let field = |id| fields.get(&id).copied().ok_or(Invalid);
     let params = field(0xcaa16737_fa36_4d43_b3b6_33f0aa44e76b)?;
-    if u32le(params, 4)? & !1 != 0 {
+    let expected = if u32le(params, 4)? == 2 {
+        let locator = field(0xa8d35f2d_b30b_454d_abf7_d3d84834ab0c)?;
+        if guid(span(locator, 0, 16)?) != 0xb04aefb7_d19e_4a81_b789_25b8e9445913 {
+            return Err(Unsupported);
+        }
+        let mut link = None;
+        let n = u16le(locator, 18)? as usize;
+        if n > 128 {
+            return Err(Limit);
+        }
+        for e in span(locator, 20, n * 12)?.as_chunks::<12>().0.iter() {
+            let key = utf16(span(locator, u32le(e, 0)? as usize, u16le(e, 8)? as usize)?)?;
+            if key == "parent_linkage" {
+                let value = utf16(span(
+                    locator,
+                    u32le(e, 4)? as usize,
+                    u16le(e, 10)? as usize,
+                )?)?;
+                let text = value.trim_matches(['{', '}']).replace('-', "");
+                if text.len() != 32 || link.is_some() {
+                    return Err(Invalid);
+                }
+                link = Some(u128::from_str_radix(&text, 16).map_err(|_| Invalid)?);
+            }
+        }
+        Some(link.ok_or(Invalid)?)
+    } else {
+        None
+    };
+    if u32le(params, 4)? > 2 {
         return Err(Unsupported);
     }
     let block = u32le(params, 0)? as u64;
@@ -140,7 +171,11 @@ pub(super) fn open(r: &mut ImageReader<'_>) -> Result<Disk> {
     let (bat, bytes) = table.ok_or(Invalid)?;
     let ratio = (1 << 23) * sector / block;
     let n = size.div_ceil(block);
-    let needed = (n + (n - 1) / ratio) * 8;
+    let needed = if expected.is_some() {
+        n.div_ceil(ratio) * (ratio + 1) * 8
+    } else {
+        (n + (n - 1) / ratio) * 8
+    };
     if needed > bytes {
         return Err(Invalid);
     }
@@ -150,6 +185,9 @@ pub(super) fn open(r: &mut ImageReader<'_>) -> Result<Disk> {
     let data = r.read_at(bat, needed as usize)?;
     let mut blocks = Vec::new();
     let mut used = BTreeSet::new();
+    let mut zeros = BTreeSet::new();
+    let mut maps = BTreeMap::new();
+    let mut bitmap_pages = BTreeSet::new();
     for i in 0..n {
         let entry = u64le(&data, ((i + i / ratio) * 8) as usize)?;
         let p = entry & !(MIB - 1);
@@ -157,8 +195,30 @@ pub(super) fn open(r: &mut ImageReader<'_>) -> Result<Disk> {
             return Err(Invalid);
         }
         match entry & 7 {
-            0 | 2 if p == 0 => blocks.push(None),
-            6 => {
+            0 | 2 if p == 0 => {
+                if entry == 2 && expected.is_some() {
+                    zeros.insert(i);
+                }
+                blocks.push(None);
+            }
+            state @ (6 | 7) => {
+                if state == 7 {
+                    if expected.is_none() {
+                        return Err(Unsupported);
+                    }
+                    let loc = ((i / ratio + 1) * (ratio + 1) - 1) * 8;
+                    let value = u64le(&data, loc as usize)?;
+                    let map = value & !(MIB - 1);
+                    let end = map.checked_add(MIB).ok_or(Invalid)?;
+                    if value - map != 6
+                        || end > length
+                        || reserved.iter().any(|&(a, b)| a < end && map < b)
+                    {
+                        return Err(Invalid);
+                    }
+                    bitmap_pages.insert(map);
+                    maps.insert(i, map);
+                }
                 let end = p.checked_add(block).ok_or(Invalid)?;
                 if end > length
                     || reserved.iter().any(|&(a, b)| a < end && p < b)
@@ -175,7 +235,21 @@ pub(super) fn open(r: &mut ImageReader<'_>) -> Result<Disk> {
             _ => return Err(Unsupported),
         }
     }
+    for map in bitmap_pages {
+        if used
+            .range(map.saturating_sub(block - 1)..map + MIB)
+            .next()
+            .is_some()
+        {
+            return Err(Invalid);
+        }
+    }
     Ok(Disk {
+        identity: guid(&h[32..48]),
+        expected,
+        maps,
+        zeros,
+        parent: None,
         ghost: vec![],
         size,
         sector,

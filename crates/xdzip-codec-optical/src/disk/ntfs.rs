@@ -58,7 +58,7 @@ fn int(b: &[u8], signed: bool) -> Result<i64> {
 // Each run encodes an unsigned count and a signed delta from the previous
 // allocated LCN. Sparse runs have no delta and consume only logical space.
 fn runs(a: &[u8], cluster: u64, volume: u64) -> Result<Vec<(Option<u64>, u64)>> {
-    if a[8] != 1 || u64le(a, 16)? != 0 || u16le(a, 12)? & 0x7fff != 0 {
+    if a[8] != 1 || u16le(a, 12)? & 0x7ffe != 0 {
         return Err(Unsupported);
     }
     let mut p = u16le(a, 32)? as usize;
@@ -99,15 +99,24 @@ fn runs(a: &[u8], cluster: u64, volume: u64) -> Result<Vec<(Option<u64>, u64)>> 
         total = total.checked_add(bytes).ok_or(Invalid)?;
         result.push((start, bytes));
     }
-    if total / cluster != u64le(a, 24)?.checked_add(1).ok_or(Invalid)?
-        || total < u64le(a, 48)?
+    if (total / cluster).checked_add(u64le(a, 16)?)
+        != Some(u64le(a, 24)?.checked_add(1).ok_or(Invalid)?)
         || u64le(a, 56)? > u64le(a, 48)?
     {
         return Err(Invalid);
     }
     Ok(result)
 }
-fn content(v: &mut Volume<'_, '_>, a: &[u8], cluster: u64) -> Result<(u64, Vec<Extent>)> {
+type Runs = Vec<(Option<u64>, u64)>;
+fn content(
+    v: &mut Volume<'_, '_>,
+    attributes: &[Vec<u8>],
+    cluster: u64,
+) -> Result<(u64, Vec<Extent>)> {
+    let a = &attributes[0];
+    if a[8] == 0 && attributes.len() != 1 {
+        return Err(Invalid);
+    }
     if a[8] == 0 {
         let bytes = resident(a)?;
         return Ok((bytes.len() as u64, vec![Extent::Inline(bytes.to_vec())]));
@@ -116,17 +125,89 @@ fn content(v: &mut Volume<'_, '_>, a: &[u8], cluster: u64) -> Result<(u64, Vec<E
     let init = u64le(a, 56)?;
     let mut left = init;
     let mut output = Vec::new();
-    for (start, n) in runs(a, cluster, v.size)? {
-        if left == 0 {
-            break;
+    let mut mapped = Runs::new();
+    let mut bytes = 0u64;
+    for part in attributes {
+        if part[8] != 1 || u64le(part, 16)? != bytes / cluster || u16le(part, 12)? != u16le(a, 12)?
+        {
+            return Err(Invalid);
         }
-        let length = left.min(n);
-        if let Some(p) = start {
-            output.extend(v.extents(p, length)?);
-        } else {
-            output.push(Extent::Zero { length });
+        for (p, n) in runs(part, cluster, v.size)? {
+            bytes = bytes.checked_add(n).ok_or(Invalid)?;
+            mapped.push((p, n));
         }
-        left -= length;
+    }
+    if bytes < size {
+        return Err(Invalid);
+    }
+    if u16le(a, 12)? & 1 != 0 {
+        if u16le(a, 34)? != 4 || cluster > 4096 {
+            return Err(Unsupported);
+        }
+        let unit = cluster * 16;
+        let mut at = 0;
+        let mut filled = 0;
+        let mut pieces: Vec<(u64, u64)> = vec![];
+        for (mut start, mut n) in mapped {
+            while n > 0 && left > 0 {
+                v.reader.check()?;
+                let take = n.min(unit - at);
+                if let Some(p) = start {
+                    if filled != at {
+                        return Err(Invalid);
+                    }
+                    pieces.push((p, take));
+                    filled += take;
+                    start = Some(p + take);
+                }
+                at += take;
+                n -= take;
+                if at == unit {
+                    let length = unit.min(left);
+                    if filled == 0 {
+                        output.push(Extent::Zero { length });
+                    } else {
+                        let mut physical = vec![];
+                        let mut remain = if filled == unit { length } else { filled };
+                        for (p, take) in pieces.drain(..) {
+                            let read = take.min(remain);
+                            physical.extend(v.extents(p, read)?);
+                            remain -= read;
+                        }
+                        if filled == unit {
+                            output.extend(physical);
+                        } else {
+                            output.push(Extent::Ntfs(lznt::Unit {
+                                len: length as usize,
+                                pieces: physical,
+                            }));
+                        }
+                    }
+                    if output.len() > 250_000 {
+                        return Err(Limit);
+                    }
+                    left -= length;
+                    at = 0;
+                    filled = 0;
+                }
+            }
+        }
+        if left != 0 {
+            return Err(Invalid);
+        }
+    } else {
+        for (start, n) in mapped {
+            if left == 0 {
+                break;
+            }
+            let length = left.min(n);
+            if let Some(p) = start {
+                output.extend(v.extents(p, length)?);
+            } else {
+                output.push(Extent::Zero { length });
+            }
+            left -= length;
+        }
     }
     if size > init {
         output.push(Extent::Zero {
@@ -135,11 +216,12 @@ fn content(v: &mut Volume<'_, '_>, a: &[u8], cluster: u64) -> Result<(u64, Vec<E
     }
     Ok((size, output))
 }
-struct Item<'a> {
+struct Item {
     directory: bool,
     link: bool,
     special: bool,
-    data: Option<&'a [u8]>,
+    data: Vec<Vec<u8>>,
+    list: Option<Vec<u8>>,
     modified_dos: u32,
 }
 pub(super) fn scan(
@@ -174,72 +256,136 @@ pub(super) fn scan(
         .find(|a| a[..4] == [128, 0, 0, 0] && a[9] == 0)
         .ok_or(Invalid)?;
     let length = u64le(a, 56)?;
-    if length > 48 * MIB || length % record as u64 != 0 {
+    if length > 384 * MIB || length % record as u64 != 0 || length < record as u64 * 6 {
         return Err(Limit);
     }
-    let mut mft = Vec::with_capacity(length as usize);
-    for (start, n) in runs(a, cluster, v.size)? {
-        let mut p = start.ok_or(Invalid)?;
-        let mut left = n.min(length - mft.len() as u64);
-        while left > 0 {
-            let take = left.min(MIB);
-            mft.extend_from_slice(&v.read(p, take as usize)?);
-            p += take;
-            left -= take;
-        }
-    }
-    if mft.len() < record * 6 {
-        return Err(Invalid);
+    if u64le(a, 16)? != 0 || u16le(a, 12)? != 0 {
+        return Err(Unsupported);
     }
     let mut nodes = BTreeMap::new();
     let mut children = BTreeMap::<u64, Vec<(String, u64)>>::new();
-    for (id, b) in mft.chunks_exact_mut(record).enumerate() {
-        v.reader.check()?;
-        if id < 16 && id != 5 || b.iter().all(|&x| x == 0) {
-            continue;
-        }
-        fixup(b)?;
-        let flags = u16le(b, 22)?;
-        if flags & 1 == 0 || u64le(b, 32)? != 0 {
-            continue;
-        }
-        let key = id as u64 | ((u16le(b, 16)? as u64) << 48);
-        let mut item = Item {
-            directory: flags & 2 != 0,
-            link: false,
-            special: false,
-            data: None,
-            modified_dos: 0,
-        };
-        for a in attrs(b)? {
-            match u32le(a, 0)? {
-                0x10 => {
-                    let s = resident(a)?;
-                    item.modified_dos = filetime_dos_utc(u64le(s, 8)?);
-                    let attr = u32le(s, 32)?;
-                    item.link = attr & 1024 != 0;
-                    item.special |= attr & 0x4800 != 0;
+    let mut extra = BTreeMap::new();
+    let mut consumed = 0;
+    let mut page = Vec::new();
+    let mut id = 0u64;
+    let mut retained = 0usize;
+    for (start, n) in runs(a, cluster, v.size)? {
+        let mut pos = start.ok_or(Invalid)?;
+        let mut left = n.min(length - consumed);
+        while left != 0 {
+            let take = left.min(MIB);
+            page.extend(v.read(pos, take as usize)?);
+            consumed += take;
+            pos += take;
+            left -= take;
+            let whole = page.len() / record * record;
+            for b in page[..whole].chunks_exact_mut(record) {
+                v.reader.check()?;
+                let key_id = id;
+                id += 1;
+                if key_id < 16 && key_id != 5 || b.iter().all(|&x| x == 0) {
+                    continue;
                 }
-                0x20 => item.special = true,
-                0x30 if id != 5 => {
-                    let s = resident(a)?;
-                    let parent = u64le(s, 0)?;
-                    if s.get(65) == Some(&2) {
-                        continue;
+                fixup(b)?;
+                let flags = u16le(b, 22)?;
+                if flags & 1 == 0 {
+                    continue;
+                }
+                let key = key_id | (u64::from(u16le(b, 16)?) << 48);
+                let base = u64le(b, 32)?;
+                if nodes.len() + extra.len() >= 300_000 || retained > 128 << 20 {
+                    return Err(Limit);
+                }
+                if base != 0 {
+                    for a in attrs(b)? {
+                        if u32le(a, 0)? == 0x80 && a[9] == 0 {
+                            retained += a.len();
+                            if extra
+                                .insert((base, key, u16le(a, 14)?), a.to_vec())
+                                .is_some()
+                            {
+                                return Err(Invalid);
+                            }
+                        }
                     }
-                    let len = *s.get(64).ok_or(Invalid)? as usize;
-                    let name = utf16(span(s, 66, 2 * len)?)?;
-                    children.entry(parent).or_default().push((name, key));
+                    continue;
                 }
-                0x80 if a[9] == 0 => {
-                    item.special |= u16le(a, 12)? & 0x7fff != 0 || item.data.is_some();
-                    item.data = Some(a);
+                let mut item = Item {
+                    directory: flags & 2 != 0,
+                    link: false,
+                    special: false,
+                    data: vec![],
+                    list: None,
+                    modified_dos: 0,
+                };
+                for a in attrs(b)? {
+                    match u32le(a, 0)? {
+                        0x10 => {
+                            let s = resident(a)?;
+                            item.modified_dos = filetime_dos_utc(u64le(s, 8)?);
+                            let attr = u32le(s, 32)?;
+                            item.link = attr & 1024 != 0;
+                            item.special |= attr & 0x4000 != 0;
+                        }
+                        0x20 if a[8] == 0 => {
+                            let list = resident(a)?;
+                            retained += list.len();
+                            item.list = Some(list.to_vec());
+                        }
+                        0x20 => item.special = true,
+                        0x30 if key_id != 5 => {
+                            let s = resident(a)?;
+                            let parent = u64le(s, 0)?;
+                            if s.get(65) == Some(&2) {
+                                continue;
+                            }
+                            let len = *s.get(64).ok_or(Invalid)? as usize;
+                            let name = utf16(span(s, 66, 2 * len)?)?;
+                            retained += name.len() + 64;
+                            children.entry(parent).or_default().push((name, key));
+                        }
+                        0x80 if a[9] == 0 => {
+                            item.special |= u16le(a, 12)? & 0x7ffe != 0 || !item.data.is_empty();
+                            retained += a.len();
+                            item.data.push(a.to_vec());
+                        }
+                        0xc0 => item.link = true,
+                        _ => {}
+                    }
                 }
-                0xc0 => item.link = true,
-                _ => {}
+                nodes.insert(key, item);
+            }
+            page.drain(..whole);
+        }
+    }
+    if consumed != length || !page.is_empty() {
+        return Err(Unsupported);
+    }
+    for (&key, node) in &mut nodes {
+        let Some(list) = node.list.take() else {
+            continue;
+        };
+        let mut p = 0;
+        while p < list.len() {
+            let n = u16le(&list, p + 4)? as usize;
+            if n < 26 {
+                return Err(Invalid);
+            }
+            let field = span(&list, p, n)?;
+            p += n;
+            let other = u64le(field, 16)?;
+            if u32le(field, 0)? == 128 && field[6] == 0 && other != key {
+                if let Some(a) = extra.remove(&(key, other, u16le(field, 24)?)) {
+                    if a[8] != 1 || u64le(&a, 16)? != u64le(field, 8)? {
+                        return Err(Invalid);
+                    }
+                    node.data.push(a);
+                } else {
+                    node.special = true
+                }
             }
         }
-        nodes.insert(key, item);
+        node.data.sort_by_key(|a| u64le(a, 16).unwrap_or_default());
     }
     let root = *nodes
         .keys()
@@ -267,11 +413,8 @@ pub(super) fn scan(
                     todo.push((key, name.clone(), depth + 1));
                 }
                 (0, vec![])
-            } else if !special
-                && !node.link
-                && let Some(data) = node.data
-            {
-                content(v, data, cluster)?
+            } else if !special && !node.link && !node.data.is_empty() {
+                content(v, &node.data, cluster)?
             } else {
                 special = true;
                 (0, vec![])

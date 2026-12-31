@@ -794,6 +794,12 @@ pub(crate) fn creation_format(name: &str) -> Option<Format> {
 
 /// Sequential containers meter decoded and encoded work, including skipped payloads.
 pub(crate) fn limits(format: Format) -> xdzip_codec_api::ScanLimits {
+    if matches!(
+        format,
+        Format::Wim | Format::Vhd | Format::Vhdx | Format::Gho
+    ) {
+        return xdzip_codec_api::ScanLimits::for_catalog(format);
+    }
     xdzip_codec_api::ScanLimits {
         read_bytes: if format == Format::Zip {
             64 * 1024 * 1024

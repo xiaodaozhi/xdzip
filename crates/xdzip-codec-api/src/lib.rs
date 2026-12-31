@@ -112,6 +112,21 @@ pub struct ScanLimits {
     /// Total input bytes read, including repeated reads and the end-record search.
     pub read_bytes: u64,
 }
+impl ScanLimits {
+    /// Image catalogs have a separate bounded scan budget. Write and selection limits stay unchanged.
+    pub fn for_catalog(format: Format) -> Self {
+        match format {
+            Format::Wim | Format::Vhd | Format::Vhdx | Format::Gho => Self {
+                entries: 250_000,
+                total_name_bytes: 48 << 20,
+                display_name_bytes: 48 << 20,
+                read_bytes: 512 << 20,
+                ..Self::default()
+            },
+            _ => Self::default(),
+        }
+    }
+}
 impl Default for ScanLimits {
     fn default() -> Self {
         Self {

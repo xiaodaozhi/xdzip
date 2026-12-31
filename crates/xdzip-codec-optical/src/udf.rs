@@ -382,6 +382,7 @@ impl Segment {
         match &self.extent {
             Extent::Data { length, .. } | Extent::Zero { length } => *length,
             Extent::Inline(data) => data.len() as u64,
+            Extent::Ntfs(u) => u.len as u64,
             Extent::Ghost(g) => g.len as u64,
             Extent::Resource(r) => r.size,
         }
@@ -882,7 +883,7 @@ impl Volume {
                     reader.read_exact_at(*offset, &mut data[begin..])?;
                 }
                 Extent::Inline(bytes) => data.extend_from_slice(bytes),
-                Extent::Zero { .. } | Extent::Ghost(_) | Extent::Resource(_) => {
+                Extent::Zero { .. } | Extent::Ntfs(_) | Extent::Ghost(_) | Extent::Resource(_) => {
                     return Err(ScanError::Invalid);
                 }
             }

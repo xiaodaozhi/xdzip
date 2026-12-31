@@ -1,7 +1,11 @@
 //! Read-only virtual disk translation. All metadata and payload reads go back
 //! through the same host-owned input. No parent locator grants file authority.
+mod exfat;
+mod ext4;
 mod fat;
 pub(crate) mod ghost;
+mod log;
+pub(crate) mod lznt;
 mod ntfs;
 mod vhd;
 mod vhdx;
@@ -15,7 +19,13 @@ use xdzip_codec_api::{
 use xdzip_compression::Crc32;
 
 const MIB: u64 = 1 << 20;
+#[derive(Default)]
 struct Disk {
+    identity: u128,
+    expected: Option<u128>,
+    parent: Option<Box<Disk>>,
+    zeros: std::collections::BTreeSet<u64>,
+    maps: std::collections::BTreeMap<u64, u64>,
     size: u64,
     sector: u64,
     block: u64,
@@ -55,31 +65,69 @@ impl Volume<'_, '_> {
                 p += n;
                 continue;
             }
-            let mut base = *self.disk.blocks.get(b as usize).ok_or(Invalid)?;
-            if let Some(start) = base
-                && self.disk.bitmap > 0
-            {
-                if self.bitmap.as_ref().is_none_or(|(last, _)| *last != start) {
-                    self.bitmap = Some((
-                        start,
-                        self.reader.read_at(start, self.disk.bitmap as usize)?,
-                    ));
+            let mut disk = self.disk;
+            let origin = loop {
+                let id = p / disk.block;
+                let off = p % disk.block;
+                n = n.min(disk.block - off);
+                let address = *disk.blocks.get(id as usize).ok_or(Invalid)?;
+                if let Some(start) = address {
+                    let vhd = disk.bitmap != 0;
+                    let bitmap = if vhd {
+                        Some(start)
+                    } else {
+                        disk.maps.get(&id).copied()
+                    };
+                    if let Some(map_pos) = bitmap {
+                        if self
+                            .bitmap
+                            .as_ref()
+                            .is_none_or(|(last, _)| *last != map_pos)
+                        {
+                            let len = if vhd { disk.bitmap } else { MIB };
+                            self.bitmap =
+                                Some((map_pos, self.reader.read_at(map_pos, len as usize)?));
+                        }
+                        let map = &self.bitmap.as_ref().ok_or(Invalid)?.1;
+                        let sector = disk.sector;
+                        let present = |byte: u64| {
+                            let index = if vhd {
+                                byte / 512
+                            } else {
+                                ((id * disk.block + byte) / sector) % (8 * MIB)
+                            };
+                            let mask = if vhd {
+                                128 >> (index % 8)
+                            } else {
+                                1 << (index % 8)
+                            };
+                            map[(index / 8) as usize] & mask != 0
+                        };
+                        let bit = present(off);
+                        let mut next = (off / sector + 1) * sector;
+                        while next < off + n && present(next) == bit {
+                            next += sector;
+                        }
+                        n = n.min(next - off);
+                        if bit {
+                            break Some(start + disk.bitmap + off);
+                        }
+                    } else {
+                        break Some(start + off);
+                    }
                 }
-                let map = &self.bitmap.as_ref().unwrap().1;
-                let present =
-                    |byte: u64| map[(byte / 4096) as usize] & (128 >> (byte / 512 % 8)) != 0;
-                let bit = present(off);
-                let mut next = (off / 512 + 1) * 512;
-                while next < off + n && present(next) == bit {
-                    next += 512;
+                if disk.zeros.contains(&id) {
+                    break None;
                 }
-                n = n.min(next - off);
-                base = bit.then_some(start + self.disk.bitmap);
-            }
+                let Some(parent) = disk.parent.as_deref() else {
+                    break None;
+                };
+                disk = parent;
+            };
             self.remaining = self.remaining.checked_sub(1).ok_or(Limit)?;
-            out.push(match base {
+            out.push(match origin {
                 Some(start) => Extent::Data {
-                    offset: start + off,
+                    offset: start,
                     length: n,
                 },
                 None => Extent::Zero { length: n },
@@ -196,7 +244,9 @@ fn is_fs(b: &[u8]) -> Option<&'static str> {
     if b[510..512] != [85, 170] {
         return None;
     }
-    if &b[3..11] == b"NTFS    " {
+    if &b[3..11] == b"EXFAT   " {
+        Some("exFAT")
+    } else if &b[3..11] == b"NTFS    " {
         Some("NTFS")
     } else if &b[54..57] == b"FAT" || &b[82..85] == b"FAT" {
         Some("FAT")
@@ -209,13 +259,77 @@ pub(super) fn scan(
     format: Format,
     limits: ScanLimits,
 ) -> Result<Index> {
-    let disk = if format == Format::Gho {
-        ghost::open(reader)?
-    } else if format == Format::Vhd {
-        vhd::open(reader)?
-    } else {
-        vhdx::open(reader)?
-    };
+    let mut out = IndexBuilder::new(format, limits);
+    if format == Format::Gho {
+        let disks = ghost::open(reader)?;
+        let multiple = disks.len() > 1;
+        for (i, disk) in disks.into_iter().enumerate() {
+            scan_disk(reader, disk, multiple.then_some(i + 1), &mut out)?;
+        }
+        return Ok(out.finish());
+    }
+    let parts = reader.parts();
+    let full = reader.len();
+    if parts.is_empty()
+        || parts.len() > 8
+        || parts.iter().try_fold(0u64, |a, b| a.checked_add(*b)) != Some(full)
+    {
+        return Err(Invalid);
+    }
+    let mut layers = vec![];
+    let mut start = 0;
+    let mut total_blocks = 0;
+    for size in parts {
+        reader.window(start, size);
+        let mut layer = match format {
+            Format::Vhd => vhd::open(reader)?,
+            _ => vhdx::open(reader)?,
+        };
+        total_blocks += layer.blocks.len();
+        if total_blocks > 2_000_000 {
+            return Err(Limit);
+        }
+        for offset in layer
+            .blocks
+            .iter_mut()
+            .flatten()
+            .chain(layer.maps.values_mut())
+        {
+            *offset += start;
+        }
+        start += size;
+        let done = layer.expected.is_none();
+        layers.push(layer);
+        if done {
+            break;
+        }
+    }
+    reader.window(0, full);
+    let mut disk = layers.pop().ok_or(Invalid)?;
+    if disk.expected.is_some() {
+        return Err(xdzip_codec_api::ScanError::MissingVolume);
+    }
+    while let Some(mut child) = layers.pop() {
+        if child.expected != Some(disk.identity)
+            || disk.identity == 0
+            || disk.identity == child.identity
+            || child.sector != disk.sector
+            || child.size != disk.size
+        {
+            return Err(Invalid);
+        }
+        child.parent = Some(Box::new(disk));
+        disk = child;
+    }
+    scan_disk(reader, disk, None, &mut out)?;
+    Ok(out.finish())
+}
+fn scan_disk(
+    reader: &mut ImageReader<'_>,
+    disk: Disk,
+    number: Option<usize>,
+    out: &mut IndexBuilder,
+) -> Result<()> {
     let mut vol = Volume {
         reader,
         disk: &disk,
@@ -225,16 +339,26 @@ pub(super) fn scan(
         remaining: 1_000_000,
     };
     let boot = vol.read(0, 512)?;
-    let parts = partitions(&mut vol, &boot)?;
-    let mut out = IndexBuilder::new(format, limits);
+    let parts = if boot[510..512] != [85, 170] && ext4::probe(&mut vol)? {
+        vec![(1, 0, disk.size / disk.sector)]
+    } else {
+        partitions(&mut vol, &boot)?
+    };
     if parts.is_empty() {
         return Err(Unsupported);
     }
+    if number.is_some() && parts.len() != 1 {
+        return Err(Unsupported);
+    }
     for (id, a, b) in parts {
+        let id = number.unwrap_or(id);
         vol.start = a * disk.sector;
         vol.size = (b - a) * disk.sector;
         let bs = vol.read(0, 512)?;
-        let kind = is_fs(&bs);
+        let mut kind = is_fs(&bs);
+        if kind.is_none() && ext4::probe(&mut vol)? {
+            kind = Some("ext4");
+        }
         let name = format!("{id} - {}/", kind.unwrap_or("Unsupported"));
         out.push(Node {
             name: name.as_bytes().to_vec(),
@@ -246,10 +370,12 @@ pub(super) fn scan(
             extents: vec![],
         })?;
         match kind {
-            Some("FAT") => fat::scan(&mut vol, &bs, name, &mut out)?,
-            Some("NTFS") => ntfs::scan(&mut vol, &bs, name, &mut out)?,
+            Some("ext4") => ext4::scan(&mut vol, name, out)?,
+            Some("exFAT") => exfat::scan(&mut vol, &bs, name, out)?,
+            Some("FAT") => fat::scan(&mut vol, &bs, name, out)?,
+            Some("NTFS") => ntfs::scan(&mut vol, &bs, name, out)?,
             _ => {}
         }
     }
-    Ok(out.finish())
+    Ok(())
 }

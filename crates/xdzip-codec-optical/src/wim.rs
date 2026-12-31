@@ -1,9 +1,10 @@
-//! Single-part, non-solid Microsoft WIM resources and directory records.
+//! WIM/SWM part-local resources and solid ESD streams.
 //! SHA-1 here identifies the format's content blobs, not a trusted publisher.
 use crate::image::{Extent, ImageReader, Index, IndexBuilder, Node};
 use crate::wire::*;
 use sha1::{Digest, Sha1};
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 use xdzip_codec_api::{
     Format,
     ScanError::{self, *},
@@ -20,6 +21,12 @@ pub(crate) struct Resource {
     chunk: u32,
     method: u32,
     hash: [u8; 20],
+    solid: Option<(u64, Arc<Solid>)>,
+}
+#[derive(Debug, Eq, PartialEq)]
+struct Solid {
+    size: u64,
+    offsets: Vec<u64>,
 }
 impl Resource {
     fn parse(row: &[u8], length: u64, chunk: u32, method: u32) -> Result<Self> {
@@ -37,7 +44,9 @@ impl Resource {
             return Err(Invalid);
         }
         let method = if row[7] & 4 != 0 {
-            if !matches!(method, 2 | 4) || chunk != 32768 {
+            if !matches!((method, chunk), (2 | 4, 32768) | (8, 4096..=67108864))
+                || !chunk.is_power_of_two()
+            {
                 return Err(Unsupported);
             }
             method
@@ -54,6 +63,7 @@ impl Resource {
             method,
             chunk,
             hash: span(row, 30, 20)?.try_into().unwrap(),
+            solid: None,
         })
     }
     pub(crate) fn decode(
@@ -62,6 +72,44 @@ impl Resource {
         mut emit: impl FnMut(&[u8]) -> std::result::Result<(), DecodeError>,
     ) -> std::result::Result<(), DecodeError> {
         use DecodeError::Integrity;
+        if let Some((offset, ref solid)) = self.solid {
+            let end = offset.checked_add(self.size).ok_or(Integrity)?;
+            let chunk = self.chunk as u64;
+            let mut sha = Sha1::new();
+            // The validated table is shared across all blobs. Only decompress
+            // chunks covering this stream, reusing the previous chunk when possible.
+            for i in offset / chunk..end.div_ceil(chunk) {
+                reader.check().map_err(crate::decode_error)?;
+                let start = i * chunk;
+                let n = chunk.min(solid.size - start);
+                let pos = solid.offsets[i as usize];
+                let packed = solid.offsets[i as usize + 1] - pos;
+                if reader.solid.as_ref().is_none_or(|(key, _)| *key != pos) {
+                    reader.solid = None;
+                    reader.charge_solid(n).map_err(crate::decode_error)?;
+                    let data = reader
+                        .read_at(pos, packed as usize)
+                        .map_err(crate::decode_error)?;
+                    let bytes = if n == packed {
+                        data
+                    } else {
+                        crate::lzms::decode(&data, n as usize, || reader.check())
+                            .map_err(crate::decode_error)?
+                    };
+                    reader.solid = Some((pos, bytes));
+                }
+                let bytes = &reader.solid.as_ref().ok_or(Integrity)?.1;
+                let part = bytes
+                    .get(offset.saturating_sub(start) as usize..(end - start).min(n) as usize)
+                    .ok_or(Integrity)?;
+                sha.update(part);
+                emit(part)?;
+            }
+            if <[u8; 20]>::from(sha.finalize()) != self.hash {
+                return Err(Integrity);
+            }
+            return Ok(());
+        }
         let chunk = if self.method == 0 {
             65536
         } else {
@@ -101,6 +149,9 @@ impl Resource {
                 .map_err(crate::decode_error)?;
             let decoded = if end - start == expected {
                 data
+            } else if self.method == 8 {
+                crate::lzms::decode(&data, expected as usize, || reader.check())
+                    .map_err(crate::decode_error)?
             } else if self.method == 2 {
                 xdzip_compression::wim_xpress(&data, expected as usize).map_err(|_| Integrity)?
             } else {
@@ -118,49 +169,139 @@ impl Resource {
 }
 
 pub(super) fn scan(reader: &mut ImageReader<'_>, limits: ScanLimits) -> Result<Index> {
-    let head = reader.read_at(0, 208)?;
-    if &head[..8] != b"MSWIM\0\0\0" || u32le(&head, 8)? != 208 {
-        return Err(Invalid);
-    }
-    let flags = u32le(&head, 16)?;
-    if u32le(&head, 12)? != 0x10d00
-        || flags & 0x78 != 0
-        || u32le(&head, 40)? != 0x10001
-        || head[55] != 2
-    {
-        return Err(Unsupported);
-    }
-    let count = u32le(&head, 44)? as usize;
-    if count == 0 || count > 1024 {
+    let first = reader.read_at(0, 208)?;
+    let count = u32le(&first, 44)? as usize;
+    let parts = reader.parts();
+    if count == 0 || count > 1024 || parts.is_empty() || parts.len() > 1024 {
         return Err(Limit);
     }
-    let len = u64le(&head, 48)? & 0xff_ffff_ffff_ffff;
-    let pos = u64le(&head, 56)?;
-    if pos < 208 || !len.is_multiple_of(50) || len != u64le(&head, 64)? {
-        return Err(Invalid);
+    if u16le(&first, 42)? as usize != parts.len() {
+        return Err(ScanError::MissingVolume);
     }
-    if len > 32 * 1024 * 1024 {
-        return Err(Limit);
-    }
-    let table = reader.read_at(pos, len as usize)?;
+    let mut base = 0u64;
     let mut blobs = BTreeMap::new();
     let mut images = Vec::new();
-    let mut budget = 64 * 1024 * 1024u64;
-    for row in table.as_chunks::<50>().0 {
-        reader.check()?;
-        if u16le(row, 24)? != 1 {
+    let mut budget = 256 << 20;
+    let mut tables = 64u64 << 20;
+    let labels = labels(reader, &first, parts[0], count)?;
+    for (index, length) in parts.into_iter().enumerate() {
+        if length < 208 || length > reader.len() - base {
+            return Err(Invalid);
+        }
+        let head = reader.read_at(base, 208)?;
+        if &head[..8] != b"MSWIM\0\0\0"
+            || u32le(&head, 8)? != 208
+            || head[..40] != first[..40]
+            || head[42..48] != first[42..48]
+            || usize::from(u16le(&head, 40)?) != index + 1
+        {
+            return Err(Invalid);
+        }
+        let flags = u32le(&head, 16)?;
+        if !matches!(u32le(&head, 12)?, 0x10d00 | 0xe00) || flags & 0x70 != 0 || head[55] != 2 {
             return Err(Unsupported);
         }
-        let r = Resource::parse(row, reader.len(), u32le(&head, 20)?, flags >> 16)?;
-        if r.offset < pos + len && r.offset + r.packed > pos {
+        let len = u64le(&head, 48)? & 0xff_ffff_ffff_ffff;
+        let pos = u64le(&head, 56)?;
+        if pos < 208
+            || !len.is_multiple_of(50)
+            || len != u64le(&head, 64)?
+            || pos.checked_add(len).is_none_or(|e| e > length)
+        {
             return Err(Invalid);
         }
-        if row[7] & 2 != 0 {
-            budget = budget.checked_sub(r.size).ok_or(Limit)?;
-            images.push(r);
-        } else if blobs.insert(r.hash, r).is_some() {
-            return Err(Invalid);
+        tables = tables.checked_sub(len).ok_or(Limit)?;
+        let table = reader.read_at(base + pos, len as usize)?;
+        let mut pack = None;
+        for row in table.as_chunks::<50>().0 {
+            reader.check()?;
+            if u16le(row, 24)? as usize != index + 1 {
+                return Err(Invalid);
+            }
+            let mut r = if row[7] == 16 {
+                let n = u64le(row, 0)? & 0xff_ffff_ffff_ffff;
+                let p = u64le(row, 8)?;
+                match u64le(row, 16)? {
+                    0x1_0000_0000 => {
+                        if p < 208
+                            || n < 20
+                            || p.checked_add(n).is_none_or(|e| e > length)
+                            || p < pos + len && p + n > pos
+                        {
+                            return Err(Invalid);
+                        }
+                        let h = reader.read_at(base + p, 16)?;
+                        let chunk = u32le(&h, 8)?;
+                        if u32le(&h, 12)? != 3
+                            || !chunk.is_power_of_two()
+                            || !(4096..=67108864).contains(&chunk)
+                            || pack.is_some()
+                        {
+                            return Err(Unsupported);
+                        }
+                        let size = u64le(&h, 0)?;
+                        let count = size.div_ceil(chunk as u64);
+                        if count == 0 || count > 262144 || 16 + 4 * count > n {
+                            return Err(Limit);
+                        }
+                        let table = reader.read_at(base + p + 16, 4 * count as usize)?;
+                        let mut at = base + p + 16 + count * 4;
+                        let mut offsets = vec![at];
+                        for i in 0..count {
+                            let bytes = u32le(&table, 4 * i as usize)? as u64;
+                            if bytes == 0 || bytes > (chunk as u64).min(size - i * chunk as u64) {
+                                return Err(Invalid);
+                            }
+                            at = at.checked_add(bytes).ok_or(Invalid)?;
+                            offsets.push(at);
+                        }
+                        if at != base + p + n {
+                            return Err(Invalid);
+                        }
+                        pack = Some((p, n, chunk, Arc::new(Solid { size, offsets })));
+                        continue;
+                    }
+                    0 => {
+                        let (offset, packed, chunk, solid) = pack.clone().ok_or(Invalid)?;
+                        if n == 0 || p.checked_add(n).is_none_or(|e| e > solid.size) {
+                            return Err(Invalid);
+                        }
+                        Resource {
+                            offset,
+                            packed,
+                            size: n,
+                            method: 8,
+                            chunk,
+                            hash: span(row, 30, 20)?.try_into().unwrap(),
+                            solid: Some((p, solid)),
+                        }
+                    }
+                    _ => return Err(Unsupported),
+                }
+            } else {
+                Resource::parse(row, length, u32le(&head, 20)?, flags >> 16)?
+            };
+            if r.offset < pos + len && r.offset + r.packed > pos {
+                return Err(Invalid);
+            }
+            r.offset += base;
+            if row[7] & 2 != 0 {
+                if index != 0 || images.len() >= count {
+                    return Err(Invalid);
+                }
+                budget = u64::checked_sub(budget, r.size).ok_or(Limit)?;
+                if r.size > 128 << 20 {
+                    return Err(Limit);
+                }
+                images.push(r);
+            } else if blobs.insert(r.hash, r).is_some() {
+                return Err(Invalid);
+            }
         }
+        base += length;
+    }
+    if base != reader.len() {
+        return Err(Invalid);
     }
     if images.len() != count {
         return Err(Invalid);
@@ -207,7 +348,7 @@ pub(super) fn scan(reader: &mut ImageReader<'_>, limits: ScanLimits) -> Result<I
                     if !dir || link || n != 0 {
                         return Err(Invalid);
                     }
-                    format!("{}", id + 1)
+                    labels[id].clone()
                 } else {
                     let name = utf16(span(record, 102, n)?)?;
                     if u16le(record, 102 + n)? != 0 {
@@ -257,4 +398,102 @@ pub(super) fn scan(reader: &mut ImageReader<'_>, limits: ScanLimits) -> Result<I
         }
     }
     Ok(out.finish())
+}
+
+// XML is descriptive only. Keep the index as the stable prefix, do not
+// interpret entity declarations or let a label create extra path components.
+fn labels(r: &mut ImageReader<'_>, head: &[u8], length: u64, count: usize) -> Result<Vec<String>> {
+    let mut roots: Vec<_> = (1..=count).map(|i| i.to_string()).collect();
+    let n = u64le(head, 72)? & 0xff_ffff_ffff_ffff;
+    let p = u64le(head, 80)?;
+    if n == 0
+        || n > 2 << 20
+        || !n.is_multiple_of(2)
+        || p < 208
+        || p.checked_add(n).is_none_or(|end| end > length)
+        || head[79] != 2
+        || n != u64le(head, 88)?
+    {
+        return Ok(roots);
+    }
+    let bytes = r.read_at(p, n as usize)?;
+    let words: Vec<_> = bytes
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|&v| u16::from_le_bytes(v))
+        .collect();
+    let Ok(xml) = String::from_utf16(&words) else {
+        return Ok(roots);
+    };
+    let Ok(doc) = roxmltree::Document::parse_with_options(
+        xml.trim_matches(['\u{feff}', '\0']),
+        roxmltree::ParsingOptions {
+            nodes_limit: 50_000,
+            ..Default::default()
+        },
+    ) else {
+        return Ok(roots);
+    };
+    for item in doc
+        .root_element()
+        .children()
+        .filter(|v| v.has_tag_name("IMAGE"))
+    {
+        let Some(index) = item
+            .attribute("INDEX")
+            .and_then(|s| s.parse::<usize>().ok())
+            .filter(|i| *i >= 1 && *i <= count)
+        else {
+            continue;
+        };
+        let field = |path: &[&str]| {
+            path.iter()
+                .try_fold(item, |node, key| {
+                    node.children().find(|n| n.has_tag_name(*key))
+                })
+                .and_then(|n| n.text())
+                .unwrap_or("")
+                .trim()
+        };
+        let title = match field(&["DISPLAYNAME"]) {
+            "" => field(&["NAME"]),
+            v => v,
+        };
+        let arch = match field(&["WINDOWS", "ARCH"]) {
+            "0" => "x86",
+            "9" => "x64",
+            "12" => "ARM64",
+            "5" => "ARM",
+            _ => "",
+        };
+        let ver = ["MAJOR", "MINOR", "BUILD"].map(|key| field(&["WINDOWS", "VERSION", key]));
+        let mut parts = vec![];
+        if !title.is_empty() {
+            parts.push(
+                title
+                    .chars()
+                    .take(80)
+                    .map(|c| {
+                        if c.is_control() || "\\/:*?\"<>|".contains(c) {
+                            '_'
+                        } else {
+                            c
+                        }
+                    })
+                    .collect::<String>(),
+            );
+        }
+        if !arch.is_empty() {
+            parts.push(arch.into())
+        }
+        if ver.iter().all(|s| s.parse::<u32>().is_ok()) {
+            parts.push(ver.join("."))
+        }
+        if !parts.is_empty() {
+            roots[index - 1] =
+                format!("{index} - {}", parts.join(" ").trim_end_matches([' ', '.']));
+        }
+    }
+    Ok(roots)
 }

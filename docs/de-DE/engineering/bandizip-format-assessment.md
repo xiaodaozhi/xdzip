@@ -50,7 +50,7 @@ Die Tabelle verwendet folgende Bedeutungen. **Zugelassen** bedeutet, dass aktuel
 | TLZ | Alias/Profil | LZMA-gefilterter TAR-Alias. |
 | TXZ | Alias/Profil | XZ-gefilterter TAR-Alias. |
 | UDF | Zugelassen | [UDF 1.02](iso-creation.md)-Datenabbilder können erstellt werden. Bestehende UDF- und Hybridabbilder sind schreibgeschützt. |
-| WIM | Zugelassen | Einteilige WIM mit nummerierten Abbildern, unkomprimiert oder XPRESS/LZX mit 32 KiB. |
+| WIM | Zugelassen | WIM und SWM ohne Komprimierung, mit XPRESS/LZX in 32-KiB-Blöcken oder LZMS sowie ESD mit einem soliden LZMS-Blockverbund. Name, Architektur und Version können angezeigt werden. |
 | XPI | Alias/Profil | ZIP-Inhalt unter XPI-Endung; Inhaltsprüfung bleibt maßgeblich. |
 | XZ | Zugelassen | XZ und TAR.XZ mit LZMA2, deklarierten Prüfungen und zugelassenen Filtern. |
 | Z | Zugelassen | Unix-compress-LZW und TAR.Z/TAZ-Aliase. |

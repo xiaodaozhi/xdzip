@@ -9,13 +9,15 @@ This page describes technical references, licensing restrictions, and requiremen
 - Reference implementation: `ebiggers/wimlib`, commit `cd5e231c348c255ae5088873b5a66ee0eb96fa07`.
 - The repository offers GPLv3+ for the project and a conditional LGPL-2.1+ choice for the library portion. The LGPL choice is conditional on third-party dependencies such as `libntfs-3g` not forcing GPL terms.
 
-Single-part WIM with numbered images, Store or 32 KiB XPRESS/LZX.
+WIM and SWM, Store, 32 KiB XPRESS/LZX, LZMS and single solid LZMS packs in ESD. Image labels can include name, architecture and version.
 
 **VHD, VHDX, GHO**
 
-Fixed and dynamic base disks with FAT or ordinary NTFS files. GHO is experimental and limited to single-partition sector streams.
+Fixed, dynamic and differencing VHD/VHDX with FAT, exFAT, NTFS (including LZNT1) or clean extent-based ext4. Experimental GHO/GHS sector streams.
 
-Read-only browsing and extraction without mounting. WIM checks resource SHA-1 on read. No ESD, SWM, differencing disks, VHDX log replay, encrypted volumes, NTFS compression, file-aware Ghost or GHS. The scan is limited to 100,000 records, 64 MiB of input and 48 MiB for the NTFS master file table.
+Open the first GHO with numbered spans such as `disk001.ghs` next to `disk.gho`. File-based Ghost and encrypted images are unsupported. For `disk.vhdx`, place the parent at `disk.parent.vhdx` in the same folder. Use the same convention for VHD. Up to eight layers are matched by ID. Log replay is in memory only and cannot extend the disk.
+
+Opening an image indexes up to 250,000 records and reads up to 512 MiB of metadata. The NTFS master file table is read in pages up to 384 MiB in total. Selection limits still apply. WIM resources are checked with SHA-1 on read. No mounting or writeback.
 
 ## Compound File and MSI
 

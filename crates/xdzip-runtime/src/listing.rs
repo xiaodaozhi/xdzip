@@ -132,7 +132,7 @@ impl Archive {
             });
         }
         control.check()?;
-        if rows.len() > xdzip_codec_api::MAX_ENTRIES {
+        if rows.len() > crate::formats::limits(self.format).entries {
             return Err(ScanError::Limit);
         }
         Ok(rows)

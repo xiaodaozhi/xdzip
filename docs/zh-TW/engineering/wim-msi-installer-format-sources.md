@@ -14,13 +14,15 @@
 - 參考實作：`ebiggers/wimlib`，提交版本 `cd5e231c348c255ae5088873b5a66ee0eb96fa07`。
 - 專案使用 GPLv3+，函式庫部分另有附帶條件的 LGPL-2.1+ 選擇。選擇 LGPL 的條件包括 `libntfs-3g` 等第三方依賴不得使最終組合必須遵循 GPL 條款。
 
-單卷 WIM 依映像編號瀏覽，支援無壓縮和 32 KiB 分塊的 XPRESS、LZX。
+支援 WIM、SWM 的無壓縮、32 KiB 分塊 XPRESS 和 LZX，以及 LZMS 和單一 LZMS 固實資源的 ESD。目錄可顯示映像名稱、架構和版本。
 
 **VHD, VHDX, GHO**
 
-固定或動態基礎磁碟中的 FAT 和一般 NTFS 檔案。GHO 為實驗性支援，僅限單一分割區的磁區串流。
+支援固定、動態和差異 VHD/VHDX 中的 FAT、exFAT、NTFS（含 LZNT1）及使用區段對應且正常卸載的 ext4。實驗性支援 GHO/GHS 磁區串流。
 
-唯讀瀏覽與擷取，無須掛載。讀取 WIM 資源時核對 SHA-1。不支援 ESD、SWM、差異磁碟、需重播記錄的 VHDX、加密磁碟區、NTFS 壓縮、檔案層級 Ghost 與 GHS。掃描上限為 10 萬筆記錄、64 MiB 輸入，NTFS 主檔案表最多 48 MiB。
+開啟 `disk.gho` 即可讀取同目錄的 `disk001.ghs` 等連續編號分割檔。不支援檔案層級 Ghost 或加密映像。差異磁碟 `disk.vhdx` 的父磁碟須在同目錄命名為 `disk.parent.vhdx`，VHD 亦同。最多八層，逐層核對識別碼。VHDX 記錄僅在記憶體中重播，不支援需擴充檔案的記錄。
+
+開啟時最多為 25 萬筆記錄建立索引，讀取中繼資料上限 512 MiB。NTFS 主檔案表分頁讀取，上限 384 MiB。批次選取仍有工作限制。讀取 WIM 資源時核對 SHA-1。無須掛載，不寫回映像。
 
 <a name="xdzip-compound-file-与-msi"></a>
 

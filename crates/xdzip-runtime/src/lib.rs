@@ -225,6 +225,10 @@ impl Archive {
                     | xdzip_codec_api::Format::SevenZip
                     | xdzip_codec_api::Format::Rar
                     | xdzip_codec_api::Format::Cab
+                    | xdzip_codec_api::Format::Gho
+                    | xdzip_codec_api::Format::Wim
+                    | xdzip_codec_api::Format::Vhd
+                    | xdzip_codec_api::Format::Vhdx
             )
         {
             return Err(ScanError::Unsupported);

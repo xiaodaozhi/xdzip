@@ -20,6 +20,7 @@ pub(super) fn open(r: &mut ImageReader<'_>) -> Result<Disk> {
     if size == 0 || !size.is_multiple_of(512) || size > 2 << 40 {
         return Err(Invalid);
     }
+    let identity = u128::from_be_bytes(h[68..84].try_into().unwrap());
     match be(&h, 60) {
         2 if size == tail && wide(&h, 16) == u64::MAX => {
             return Ok(Disk {
@@ -29,10 +30,11 @@ pub(super) fn open(r: &mut ImageReader<'_>) -> Result<Disk> {
                 block: size,
                 blocks: vec![Some(0)],
                 bitmap: 0,
+                identity,
+                ..Disk::default()
             });
         }
-        3 => {}
-        4 => return Err(Unsupported),
+        3 | 4 => {}
         _ => return Err(Invalid),
     }
     let pos = wide(&h, 16);
@@ -83,5 +85,8 @@ pub(super) fn open(r: &mut ImageReader<'_>) -> Result<Disk> {
         block,
         blocks,
         bitmap,
+        identity,
+        expected: (be(&h, 60) == 4).then(|| u128::from_be_bytes(d[40..56].try_into().unwrap())),
+        ..Disk::default()
     })
 }

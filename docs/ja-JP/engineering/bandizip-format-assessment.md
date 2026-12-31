@@ -50,7 +50,7 @@
 | TLZ | 別名/プロファイル | LZMA フィルター付き TAR 別名。 |
 | TXZ | 別名/プロファイル | XZ フィルター付き TAR 別名。 |
 | UDF | 受理済み | [UDF 1.02](iso-creation.md) データイメージを作成できます。既存の UDF とハイブリッドイメージは読み取り専用です。 |
-| WIM | 受理済み | 単一ファイルの WIM をイメージ番号別に表示。無圧縮および 32 KiB 単位の XPRESS、LZX に対応。 |
+| WIM | 受理済み | WIM、SWM の無圧縮、32 KiB 単位の XPRESS/LZX、LZMS と、単一の LZMS ソリッドグループを持つ ESD に対応。イメージ名、アーキテクチャ、バージョンを表示できます。 |
 | XPI | 別名/プロファイル | XPI 拡張子の ZIP 内容。内容検証が基準。 |
 | XZ | 受理済み | LZMA2、宣言された検査、受理済みフィルターを伴う XZ と TAR.XZ。 |
 | Z | 受理済み | Unix compress LZW と TAR.Z/TAZ 別名。 |

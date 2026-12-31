@@ -1,5 +1,5 @@
-//! Restricted single-partition sector stream. Only the explicitly framed
-//! layout is accepted. File-aware records, spans and opaque headers cannot be
+//! Restricted sector streams with explicit partition and continuation records. Only the explicitly framed
+//! layout is accepted. File-aware records and opaque headers cannot be
 //! reinterpreted as a raw partition or authorize another input.
 use super::*;
 use std::io::Read;
@@ -129,7 +129,7 @@ fn record(r: &mut ImageReader<'_>, pos: u64) -> Result<(u32, u64)> {
     }
     Ok((u32le(&h, 0)?, u16le(&h, 8)? as u64))
 }
-pub(super) fn open(r: &mut ImageReader<'_>) -> Result<Disk> {
+pub(super) fn open(r: &mut ImageReader<'_>) -> Result<Vec<Disk>> {
     let h = r.read_at(0, 512)?;
     if h[..3] != [254, 239, 1] || !matches!(h[3], 0 | 2..=9) || h[8..].iter().any(|&x| x != 0) {
         return Err(Unsupported);
@@ -138,44 +138,84 @@ pub(super) fn open(r: &mut ImageReader<'_>) -> Result<Disk> {
     if let (6, n) = record(r, pos)? {
         pos += 10 + n;
     }
-    if record(r, pos)? != (0x603, 20) {
-        return Err(Unsupported);
-    }
-    pos += 30;
-    let part = r.read_at(pos, 512)?;
-    if part[..3] != [254, 239, 2] || part[3..8] != h[3..8] || part[8..].iter().any(|&x| x != 0) {
-        return Err(Unsupported);
-    }
-    pos += 512;
     let end = r.len().checked_sub(34).ok_or(Invalid)?;
     if record(r, end)? != (0x23, 24) {
         return Err(Unsupported);
     }
-    let mut ghost = Vec::new();
+    let mut disks = Vec::new();
+    let mut blocks = 0usize;
     while pos < end {
-        if ghost.len() >= 262144 {
+        if disks.len() >= 128 {
             return Err(Limit);
         }
-        let n = u16le(&r.read_at(pos, 2)?, 0)? as u64;
-        if !(3..=33002).contains(&n) || n > end - pos {
+        if record(r, pos)? != (0x603, 20) {
+            return Err(Unsupported);
+        }
+        pos += 30;
+        header(r, pos, &h)?;
+        pos += 512;
+        let mut ghost = Vec::new();
+        let mut continuation = false;
+        while pos < end {
+            let n = u16le(&r.read_at(pos, 2)?, 0)? as u64;
+            if matches!(n, 0x603 | 0x703) {
+                let bytes = r.read_at(pos, 10)?;
+                if u32le(&bytes, 4)? == 0x012f18d8 {
+                    if n == 0x603 {
+                        break;
+                    }
+                    if ghost.is_empty() || continuation || record(r, pos)? != (0x703, 20) {
+                        return Err(Invalid);
+                    }
+                    pos += 30;
+                    if r.read_at(pos, 2)? == [254, 239] {
+                        header(r, pos, &h)?;
+                        pos += 512;
+                    }
+                    continuation = true;
+                    continue;
+                }
+            }
+            if !(3..=33002).contains(&n) || n > end - pos {
+                return Err(Invalid);
+            }
+            blocks += 1;
+            if blocks > 1_000_000 {
+                return Err(Limit);
+            }
+            ghost.push(Block {
+                offset: pos + 2,
+                packed: n as usize - 2,
+                method: h[3],
+                last: false,
+            });
+            pos += n;
+            continuation = false;
+        }
+        if pos > end || continuation {
             return Err(Invalid);
         }
-        ghost.push(Block {
-            offset: pos + 2,
-            packed: n as usize - 2,
-            method: h[3],
-            last: pos + n == end,
+        let last = ghost.last_mut().ok_or(Invalid)?;
+        last.last = true;
+        let tail = last.decode(r)?;
+        let size = (ghost.len() as u64 - 1) * BLOCK as u64 + tail.len() as u64;
+        disks.push(Disk {
+            size,
+            sector: 512,
+            block: BLOCK as u64,
+            ghost,
+            ..Disk::default()
         });
-        pos += n;
     }
-    let tail = ghost.last().ok_or(Invalid)?.decode(r)?;
-    let size = ((ghost.len() - 1) * BLOCK + tail.len()) as u64;
-    Ok(Disk {
-        size,
-        sector: 512,
-        block: BLOCK as u64,
-        blocks: vec![],
-        bitmap: 0,
-        ghost,
-    })
+    if disks.is_empty() || pos != end {
+        return Err(Invalid);
+    }
+    Ok(disks)
+}
+fn header(r: &mut ImageReader<'_>, pos: u64, h: &[u8]) -> Result<()> {
+    let part = r.read_at(pos, 512)?;
+    if part[..3] != [254, 239, 2] || part[3..8] != h[3..8] || part[8..].iter().any(|&x| x != 0) {
+        return Err(Unsupported);
+    }
+    Ok(())
 }

@@ -4,7 +4,7 @@
 #include <string_view>
 // clang-format off
 namespace xdzip_formats {
-inline constexpr std::array<std::string_view, 59> DropSuffixes = {{
+inline constexpr std::array<std::string_view, 61> DropSuffixes = {{
     ".zip",
     ".zipx",
     ".xpi",
@@ -58,6 +58,8 @@ inline constexpr std::array<std::string_view, 59> DropSuffixes = {{
     ".rar",
     ".cab",
     ".wim",
+    ".esd",
+    ".swm",
     ".vhd",
     ".vhdx",
     ".gho",

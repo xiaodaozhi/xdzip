@@ -11,6 +11,7 @@ pub(crate) enum Extent {
     Zero { length: u64 },
     Inline(Vec<u8>),
     Resource(crate::wim::Resource),
+    Ntfs(crate::disk::lznt::Unit),
     Ghost(crate::disk::ghost::Piece),
 }
 
@@ -37,7 +38,11 @@ pub(crate) struct ImageReader<'a> {
     source: &'a mut dyn ReadSource,
     control: &'a Cancellation,
     remaining: u64,
+    solid_budget: u64,
+    pub(crate) solid: Option<(u64, Vec<u8>)>,
     length: u64,
+    pub(crate) base: u64,
+    pub(crate) patches: std::collections::BTreeMap<u64, Vec<u8>>,
 }
 
 pub(crate) struct IndexBuilder {
@@ -76,11 +81,28 @@ impl<'a> ImageReader<'a> {
             source,
             control,
             remaining: read_budget,
+            solid_budget: crate::INPUT_LIMIT,
+            solid: None,
             length,
+            base: 0,
+            patches: Default::default(),
         })
+    }
+    pub(crate) fn window(&mut self, base: u64, size: u64) {
+        self.base = base;
+        self.length = size;
+    }
+    pub(crate) fn parts(&self) -> Vec<u64> {
+        self.source
+            .volume_lengths()
+            .map_or_else(|| vec![self.length], |v| v.to_vec())
     }
     pub(crate) fn len(&self) -> u64 {
         self.length
+    }
+    pub(crate) fn charge_solid(&mut self, n: u64) -> Result<(), ScanError> {
+        self.solid_budget = self.solid_budget.checked_sub(n).ok_or(ScanError::Limit)?;
+        Ok(())
     }
     pub(crate) fn set_budget(&mut self, remaining: u64) {
         self.remaining = remaining;
@@ -149,7 +171,9 @@ impl<'a> ImageReader<'a> {
     pub(crate) fn read_exact_at(&mut self, offset: u64, bytes: &mut [u8]) -> Result<(), ScanError> {
         self.admit(offset, bytes.len())?;
         self.source
-            .seek(SeekFrom::Start(offset))
+            .seek(SeekFrom::Start(
+                self.base.checked_add(offset).ok_or(ScanError::Invalid)?,
+            ))
             .map_err(source_error)?;
         let mut filled = 0;
         while filled < bytes.len() {
@@ -166,6 +190,16 @@ impl<'a> ImageReader<'a> {
             }
             self.remaining -= count as u64;
             filled += count;
+        }
+        if !self.patches.is_empty() && !bytes.is_empty() {
+            let pos = self.base + offset;
+            let end = pos + bytes.len() as u64;
+            for (&start, block) in self.patches.range((pos & !4095)..end) {
+                let a = start.max(pos);
+                let b = (start + 4096).min(end);
+                bytes[(a - pos) as usize..(b - pos) as usize]
+                    .copy_from_slice(&block[(a - start) as usize..(b - start) as usize]);
+            }
         }
         Ok(())
     }
@@ -190,7 +224,11 @@ impl IndexBuilder {
         self.push_with_origin(node, true)
     }
     fn push_with_origin(&mut self, node: Node, unlabelled_name: bool) -> Result<(), ScanError> {
-        if self.records.len() >= self.limits.entries.min(xdzip_codec_api::MAX_ENTRIES)
+        if self.records.len()
+            >= self
+                .limits
+                .entries
+                .min(ScanLimits::for_catalog(self.format).entries)
             || node.name.len() > self.limits.name_bytes.min(4096)
         {
             return Err(ScanError::Limit);
@@ -209,6 +247,7 @@ impl IndexBuilder {
         let mut total = 0u64;
         for extent in &node.extents {
             let length = match extent {
+                Extent::Ntfs(u) => u.len as u64,
                 Extent::Ghost(g) => g.len as u64,
                 Extent::Resource(r) => r.size,
                 Extent::Data { length, .. } | Extent::Zero { length } => *length,

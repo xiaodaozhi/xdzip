@@ -125,6 +125,7 @@ mod ffi {
             selected: u64,
             entries: u32,
             name_bytes: u32,
+            volumes: &[u64],
         ) -> u8;
         fn run_cab(
             operation: u8,
@@ -370,6 +371,7 @@ fn run(
     selected: u64,
     entries: u32,
     name_bytes: u32,
+    volumes: &[u64],
 ) -> Result<(), u8> {
     if !matches!(operation, 0 | 1 | 3) {
         return Err(3);
@@ -388,14 +390,41 @@ fn run(
     let mut source = Source {
         length,
         position: 0,
-        volumes: Vec::new(),
+        volumes: volumes.to_vec(),
         volume_names: Vec::new(),
     };
     let limits = ScanLimits {
         entries: entries as usize,
         name_bytes: name_bytes as usize,
-        ..Default::default()
+        ..ScanLimits::for_catalog(format)
     };
+    if operation != 0
+        && matches!(
+            format,
+            Format::Wim | Format::Vhd | Format::Vhdx | Format::Gho
+        )
+    {
+        let mut reader = codec
+            .indexed_payload(&mut source, &control, limits)
+            .map_err(decode_wire)?;
+        let mut id = selected;
+        loop {
+            reader
+                .decode_index(usize::try_from(id).map_err(|_| 2)?, &mut Output, &control)
+                .map_err(decode_wire)?;
+            if operation != 3 {
+                return Ok(());
+            }
+            let next = ffi::complete_entry(id);
+            if next.error != 0 {
+                return Err(next.error);
+            }
+            if next.value <= id || next.value >= limits.entries as u64 {
+                return Err(2);
+            }
+            id = next.value;
+        }
+    }
     let rows = codec
         .scan(&mut source, &control, limits)
         .map_err(scan_wire)?;
@@ -473,11 +502,15 @@ fn run_optical(
     selected: u64,
     entries: u32,
     name_bytes: u32,
+    volumes: &[u64],
 ) -> u8 {
     // No unwind crosses the generated CXX boundary. OOM/abort still kills only
     // this isolated worker; the host rejects its incomplete staged output.
-    match std::panic::catch_unwind(|| run(operation, format, length, selected, entries, name_bytes))
-    {
+    match std::panic::catch_unwind(|| {
+        run(
+            operation, format, length, selected, entries, name_bytes, volumes,
+        )
+    }) {
         Ok(Ok(())) => 0,
         Ok(Err(code)) => code,
         Err(_) => 2,

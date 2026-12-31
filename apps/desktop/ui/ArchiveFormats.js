@@ -454,6 +454,8 @@ var formatGroups = [
             ".rar",
             ".cab",
             ".wim",
+            ".esd",
+            ".swm",
             ".vhd",
             ".vhdx",
             ".gho",

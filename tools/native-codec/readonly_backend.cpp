@@ -30,7 +30,8 @@ void readonly_run() {
     if (request.format >= 9 && request.format <= 14) {
         const auto error =
             codec_bridge::run_optical(request.operation, request.format, request.length,
-                                      request.selected, request.entries, request.name_bytes);
+                                      request.selected, request.entries, request.name_bytes,
+                                      rust::Slice<const std::uint64_t>(request.volumes.data(), request.volumes.size()));
         if (error)
             throw Failure{error};
         return;

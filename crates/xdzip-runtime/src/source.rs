@@ -255,6 +255,202 @@ impl Source {
             .and_then(|s| s.to_str())
             .ok_or(ScanError::Io)?;
         let lower = filename.to_ascii_lowercase();
+        let complete_ghost = if magic[..3] == [254, 239, 1] && version.length >= 34 {
+            file.seek(SeekFrom::End(-34)).map_err(|_| ScanError::Io)?;
+            let mut end = [0u8; 10];
+            file.read_exact(&mut end).map_err(|_| ScanError::Io)?;
+            file.rewind().map_err(|_| ScanError::Io)?;
+            end == [35, 0, 0, 0, 216, 24, 47, 1, 24, 0]
+        } else {
+            false
+        };
+        if !complete_ghost
+            && magic[..3] == [254, 239, 1]
+            && lower.ends_with(".gho")
+            && let Some(dir) = directory.as_ref()
+        {
+            let mut first = [0u8; 8];
+            file.read_exact(&mut first)
+                .map_err(|_| ScanError::Invalid)?;
+            file.rewind().map_err(|_| ScanError::Io)?;
+            let stem = &filename[..filename.len() - 4];
+            let mut names = std::collections::BTreeMap::new();
+            for (i, name) in dir.names().map_err(|_| ScanError::Io)?.enumerate() {
+                if i >= 100_000 {
+                    return Err(ScanError::Limit);
+                }
+                control.check()?;
+                let name = name.map_err(|_| ScanError::Io)?;
+                let Some(s) = name.to_str() else { continue };
+                let s = s.to_ascii_lowercase();
+                let Some(number) = s
+                    .strip_suffix(".ghs")
+                    .and_then(|s| s.strip_prefix(&lower[..stem.len()]))
+                else {
+                    continue;
+                };
+                if number.len() != 3 || !number.bytes().all(|b| b.is_ascii_digit()) {
+                    continue;
+                }
+                let n = number.parse::<usize>().map_err(|_| ScanError::Invalid)?;
+                if n == 0 || names.insert(n, dir.path().join(name)).is_some() {
+                    return Err(ScanError::Invalid);
+                }
+            }
+            if !names.is_empty() {
+                if names.last_key_value().map(|(&n, _)| n) != Some(names.len()) {
+                    return Err(ScanError::MissingVolume);
+                }
+                let mut paths = vec![dir.path().join(filename)];
+                paths.extend(names.into_values());
+                let mut parts = admit_parts(dir, paths, filename, &version, control)?;
+                let mut end = parts[0].length;
+                for part in &mut parts[1..] {
+                    let mut other = open_companion(dir, &part.path)?;
+                    if SourceVersion::read(&other)? != part.version {
+                        return Err(ScanError::SourceChanged);
+                    }
+                    let mut header = [0u8; 512];
+                    other
+                        .read_exact(&mut header)
+                        .map_err(|_| ScanError::Invalid)?;
+                    if header[..3] != [254, 239, 9]
+                        || header[3..8] != first[3..]
+                        || header[8..].iter().any(|&b| b != 0)
+                        || part.length <= 512
+                    {
+                        return Err(ScanError::Invalid);
+                    }
+                    part.start = end;
+                    part.offset = 512;
+                    part.length -= 512;
+                    end += part.length;
+                }
+                let name = parts[0].path.clone();
+                let source = Self::split_source(parts, name, directory.ok_or(ScanError::Io)?);
+                source.validate()?;
+                return Ok(source);
+            }
+        }
+        // A locator embedded in an image never authorizes another pathname.
+        // Only the explicit sibling naming convention can supply base layers.
+        if let Some(dir) = directory.as_ref()
+            && let Some((stem, suffix)) = filename.rsplit_once('.')
+            && !stem.is_empty()
+            && ((magic == *b"vhdx" && suffix.eq_ignore_ascii_case("vhdx"))
+                || (magic == *b"cone" && suffix.eq_ignore_ascii_case("vhd")))
+        {
+            let mut paths = vec![dir.path().join(filename)];
+            let mut stem = stem.to_owned();
+            for _ in 1..8 {
+                control.check()?;
+                stem.push_str(".parent");
+                let name = format!("{stem}.{suffix}");
+                if name.len() > 255 {
+                    break;
+                }
+                let next = dir.path().join(name);
+                let mut other = match open_companion(dir, &next) {
+                    Ok(f) => f,
+                    Err(ScanError::MissingVolume) => break,
+                    Err(e) => return Err(e),
+                };
+                let mut signature = [0u8; 8];
+                if other.read_exact(&mut signature).is_err() {
+                    break;
+                }
+                if magic == *b"vhdx" && &signature != b"vhdxfile" {
+                    break;
+                }
+                if magic == *b"cone" {
+                    other
+                        .seek(SeekFrom::End(-512))
+                        .map_err(|_| ScanError::Invalid)?;
+                    other
+                        .read_exact(&mut signature)
+                        .map_err(|_| ScanError::Invalid)?;
+                    if &signature != b"conectix" {
+                        break;
+                    }
+                }
+                paths.push(next);
+            }
+            if paths.len() > 1 {
+                let parts = admit_parts(dir, paths, filename, &version, control)?;
+                let name = parts[0].path.clone();
+                let source = Self::split_source(parts, name, directory.ok_or(ScanError::Io)?);
+                source.validate()?;
+                return Ok(source);
+            }
+        }
+        if magic == *b"MSWI" && lower.ends_with(".swm") {
+            let mut header = [0u8; 44];
+            file.read_exact(&mut header)
+                .map_err(|_| ScanError::Invalid)?;
+            file.rewind().map_err(|_| ScanError::Io)?;
+            if &header[..8] == b"MSWIM\0\0\0" {
+                let index = u16::from_le_bytes([header[40], header[41]]);
+                let count = u16::from_le_bytes([header[42], header[43]]);
+                if count > 1 {
+                    if count > 1024 || index == 0 || index > count {
+                        return Err(ScanError::Invalid);
+                    }
+                    let dir = directory.ok_or(ScanError::MissingVolume)?;
+                    let stem = &filename[..filename.len() - 4];
+                    let base = if index == 1 {
+                        stem
+                    } else {
+                        stem.strip_suffix(&index.to_string())
+                            .ok_or(ScanError::MissingVolume)?
+                    };
+                    if base.is_empty() {
+                        return Err(ScanError::Invalid);
+                    }
+                    let mut names = std::collections::HashMap::new();
+                    for (i, item) in dir.names().map_err(|_| ScanError::Io)?.enumerate() {
+                        control.check()?;
+                        if i >= 100_000 {
+                            return Err(ScanError::Limit);
+                        }
+                        let item = item.map_err(|_| ScanError::Io)?;
+                        if let Some(name) = item.to_str()
+                            && name.to_ascii_lowercase().ends_with(".swm")
+                        {
+                            let key = name.to_ascii_lowercase();
+                            if names.insert(key, dir.path().join(item)).is_some() {
+                                return Err(ScanError::Invalid);
+                            }
+                        }
+                    }
+                    let mut paths = vec![];
+                    for n in 1..=count {
+                        let suffix = if n == 1 { String::new() } else { n.to_string() };
+                        let path = names
+                            .remove(&format!("{base}{suffix}.swm").to_ascii_lowercase())
+                            .ok_or(ScanError::MissingVolume)?;
+                        let mut other = [0u8; 44];
+                        open_companion(&dir, &path)?
+                            .read_exact(&mut other)
+                            .map_err(|_| ScanError::Invalid)?;
+                        if other[..40] != header[..40]
+                            || other[40..42] != n.to_le_bytes()
+                            || other[42..] != header[42..]
+                        {
+                            return Err(ScanError::Invalid);
+                        }
+                        paths.push(path);
+                    }
+                    let name = paths[0].clone();
+                    let source = Self::split_source(
+                        admit_parts(&dir, paths, filename, &version, control)?,
+                        name,
+                        dir,
+                    );
+                    source.validate()?;
+                    return Ok(source);
+                }
+            }
+        }
         if magic == *b"EGGA"
             && let Some((parts, name)) =
                 egg::volumes(filename, &mut file, &version, directory.as_ref(), control)?
@@ -894,6 +1090,66 @@ mod tests {
             std::fs::write(root.join(names[0]), b"changed first volume").unwrap();
             assert_eq!(source.validate(), Err(ScanError::SourceChanged));
         }
+        std::fs::remove_dir_all(root).unwrap();
+    }
+    #[test]
+    fn image_parts_are_ordered_bounded_and_revalidated() {
+        let root = std::env::temp_dir().join(format!(
+            "xdzip-image-parts-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir(&root).unwrap();
+        let cancel = Default::default();
+        let mut h = [0u8; 208];
+        h[..8].copy_from_slice(b"MSWIM\0\0\0");
+        h[24] = 42;
+        h[40] = 1;
+        h[42] = 2;
+        std::fs::write(root.join("boot.swm"), h).unwrap();
+        let last = root.join("boot2.swm");
+        assert!(matches!(
+            Source::open(&root.join("boot.swm"), &cancel),
+            Err(ScanError::MissingVolume)
+        ));
+        h[40] = 2;
+        std::fs::write(&last, h).unwrap();
+        let mut swm = Source::open(&last, &cancel).unwrap();
+        let mut head = [0u8; 41];
+        swm.read_exact(&mut head).unwrap();
+        assert_eq!(head[40], 1);
+        assert_eq!(swm.length(), 416);
+        std::fs::write(&last, [0; 210]).unwrap();
+        assert_eq!(swm.validate(), Err(ScanError::SourceChanged));
+        drop(swm);
+        h[24] ^= 1;
+        std::fs::write(&last, h).unwrap();
+        assert!(matches!(
+            Source::open(&last, &cancel),
+            Err(ScanError::Invalid)
+        ));
+        let mut g = [0u8; 513];
+        g[..8].copy_from_slice(&[254, 239, 1, 6, 1, 2, 3, 4]);
+        let primary = root.join("test.gho");
+        std::fs::write(&primary, g).unwrap();
+        g[2] = 9;
+        g[512] = 42;
+        std::fs::write(root.join("test002.ghs"), g).unwrap();
+        assert!(matches!(
+            Source::open(&primary, &cancel),
+            Err(ScanError::MissingVolume)
+        ));
+        g[512] = 21;
+        std::fs::write(root.join("test001.ghs"), g).unwrap();
+        let mut ghost = Source::open(&primary, &cancel).unwrap();
+        ghost.seek(SeekFrom::Start(512)).unwrap();
+        let mut tail = vec![];
+        ghost.read_to_end(&mut tail).unwrap();
+        assert_eq!(tail, [0, 21, 42]);
+        drop(ghost);
         std::fs::remove_dir_all(root).unwrap();
     }
     #[test]

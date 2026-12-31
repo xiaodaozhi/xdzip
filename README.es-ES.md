@@ -90,8 +90,8 @@ Consulta la tabla para saber si xdzip puede abrir, crear o modificar un archivo.
 | AES Crypt (`.aes`) | Versiones 0–3, contraseña de apertura, HMAC de todo el texto cifrado y reglas de longitud específicas de la versión | No compatible | No compatible |
 | UU/UUE, XXE | Líneas tradicionales con longitud declarada y envolturas begin-base64 admitidas, también con varios miembros | No compatible | No compatible |
 | RAR | Formatos antiguos, RAR5 y extensiones de RAR 7, incluidas contraseñas y archivos sólidos y multivolumen | No compatible | No compatible |
-| [WIM](docs/es-ES/engineering/wim-msi-installer-format-sources.md) | WIM de una parte con imágenes numeradas, sin compresión o con XPRESS/LZX en bloques de 32 KiB. | No compatible | No compatible |
-| VHD, VHDX, GHO | Discos base fijos o dinámicos con FAT o archivos NTFS normales. GHO experimental para flujos de sectores de una sola partición. | No compatible | No compatible |
+| [WIM](docs/es-ES/engineering/wim-msi-installer-format-sources.md) | WIM y SWM sin compresión, XPRESS/LZX en bloques de 32 KiB o LZMS y ESD con un grupo sólido LZMS. Se pueden mostrar nombre, arquitectura y versión. | No compatible | No compatible |
+| VHD, VHDX, GHO | VHD/VHDX fijos, dinámicos y diferenciales con FAT, exFAT, NTFS (LZNT1) o ext4 con extensiones y desmontaje limpio. Flujos de sectores GHO/GHS experimentales. | No compatible | No compatible |
 | CAB | Store, MSZip, Quantum, LZX y volúmenes en la misma carpeta | No compatible | No compatible |
 | ISO | ISO9660, Joliet y Rock Ridge | Imagen de datos ISO9660 + Joliet | [XDZip ISO9660/Joliet](docs/es-ES/engineering/iso-creation.md) |
 | UDF | UDF | UDF 1.02 | No compatible |

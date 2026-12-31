@@ -9,13 +9,15 @@
 - 参考实现：`ebiggers/wimlib`，提交 `cd5e231c348c255ae5088873b5a66ee0eb96fa07`。
 - 仓库对项目提供 GPLv3+，对库部分提供有条件的 LGPL-2.1+ 选择。LGPL 选择取决于 `libntfs-3g` 等第三方依赖没有把最终组合强制到 GPL 条件。
 
-单卷 WIM 按映像编号浏览，支持无压缩和 32 KiB 分块的 XPRESS、LZX。
+支持 WIM、SWM 的无压缩、32 KiB 分块 XPRESS 和 LZX，以及 LZMS 和单一 LZMS 固实资源的 ESD。目录可显示映像名称、架构和版本。
 
 **VHD, VHDX, GHO**
 
-固定或动态基础磁盘中的 FAT 和普通 NTFS 文件。GHO 为实验性支持，仅限单分区扇区流。
+支持固定、动态和差分 VHD/VHDX 中的 FAT、exFAT、NTFS（含 LZNT1）和使用区段映射且正常卸载的 ext4。实验性支持 GHO/GHS 扇区流。
 
-只读浏览和提取，无需挂载。读取 WIM 资源时核对 SHA-1。不支持 ESD、SWM、差分磁盘、需要重放日志的 VHDX、加密卷、NTFS 压缩、文件级 Ghost 和 GHS。扫描最多 10 万条记录、读取 64 MiB，NTFS 主文件表最多 48 MiB。
+从 `disk.gho` 打开同目录的 `disk001.ghs` 等连续编号分卷。不支持文件级 Ghost 或加密镜像。差分盘 `disk.vhdx` 的父盘须同目录命名为 `disk.parent.vhdx`，VHD 同理。最多八层，逐层核对标识。VHDX 日志仅在内存中重放，不支持需要扩展磁盘文件的日志。
+
+打开时为最多 25 万条记录建立索引，元数据读取上限为 512 MiB。NTFS 主文件表按页读取，累计上限为 384 MiB。批量选择仍受任务上限约束。读取 WIM 资源时核对 SHA-1。无需挂载，不写回镜像。
 
 ## Compound File 与 MSI
 

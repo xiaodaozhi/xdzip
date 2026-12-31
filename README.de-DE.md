@@ -90,8 +90,8 @@ Die Tabelle zeigt, welche Archive xdzip öffnen, erstellen und ändern kann. „
 | AES Crypt (`.aes`) | Versionen 0–3, Passwort zum Öffnen, HMAC über den gesamten Geheimtext und versionsabhängige Längenregeln | Nicht unterstützt | Nicht unterstützt |
 | UU/UUE, XXE | Herkömmliche Zeilen mit Längenangabe und unterstützte begin-base64-Umschläge, auch mit mehreren Mitgliedern | Nicht unterstützt | Nicht unterstützt |
 | RAR | Ältere RAR-Formate, RAR5 und RAR-7-Formaterweiterungen, einschließlich Passwörtern, Solid-Archiven und Teilarchiven | Nicht unterstützt | Nicht unterstützt |
-| [WIM](docs/de-DE/engineering/wim-msi-installer-format-sources.md) | Einteilige WIM mit nummerierten Abbildern, unkomprimiert oder XPRESS/LZX mit 32 KiB. | Nicht unterstützt | Nicht unterstützt |
-| VHD, VHDX, GHO | Feste und dynamische Basisdatenträger mit FAT oder normalen NTFS-Dateien. GHO experimentell für Sektorströme einer einzelnen Partition. | Nicht unterstützt | Nicht unterstützt |
+| [WIM](docs/de-DE/engineering/wim-msi-installer-format-sources.md) | WIM und SWM ohne Komprimierung, mit XPRESS/LZX in 32-KiB-Blöcken oder LZMS sowie ESD mit einem soliden LZMS-Blockverbund. Name, Architektur und Version können angezeigt werden. | Nicht unterstützt | Nicht unterstützt |
+| VHD, VHDX, GHO | Feste, dynamische und differenzierende VHD/VHDX mit FAT, exFAT, NTFS (LZNT1) oder sauber ausgehängtem ext4 mit Extents. Experimentelle GHO/GHS-Sektorströme. | Nicht unterstützt | Nicht unterstützt |
 | CAB | Store, MSZip, Quantum, LZX und Teile im selben Ordner | Nicht unterstützt | Nicht unterstützt |
 | ISO | ISO9660, Joliet und Rock Ridge | ISO9660- und Joliet-Datenabbild | [XDZip ISO9660/Joliet](docs/de-DE/engineering/iso-creation.md) |
 | UDF | UDF | UDF 1.02 | Nicht unterstützt |

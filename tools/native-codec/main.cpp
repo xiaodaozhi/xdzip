@@ -397,7 +397,7 @@ static void parse_request() {
     }
     if (count && total != request.length)
         throw Failure{2};
-    if (request.memory == 0 || request.memory > 1024ULL * 1024 * 1024 || request.entries > 100000 ||
+    if (request.memory == 0 || request.memory > 1024ULL * 1024 * 1024 || request.entries > ((request.format >= 11 && request.format <= 14) ? 250000u : 100000u) ||
         request.name_bytes > 4096 || request.length > INT64_MAX)
         throw Failure{4};
     limit_memory(request.memory);

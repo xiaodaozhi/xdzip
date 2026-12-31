@@ -479,18 +479,20 @@
     {
       "id": "wim", "rust_variant": "Wim", "label": "WIM", "container": "wim", "filters": [], "worker_id": 11,
       "check_kind": "structure_and_readability", "creation_levels": [],
-      "read_methods": ["store", "xpress", "lzx"], "write_methods": [], "rewrite": false,
-      "read_encryption": [], "write_encryption": [], "read_volumes": [], "write_volumes": [],
+      "read_methods": ["store", "xpress", "lzx", "lzms", "solid-lzms"], "write_methods": [], "rewrite": false,
+      "read_encryption": [], "write_encryption": [], "read_volumes": ["swm"], "write_volumes": [],
       "creation_suffixes": [], "shell_mime_types": [],
       "extensions": [
-        {"suffix": ".wim", "drop": true, "shell": false, "windows_icon": null, "macos_icon": null}
+        {"suffix": ".wim", "drop": true, "shell": false, "windows_icon": null, "macos_icon": null},
+        {"suffix": ".esd", "drop": true, "shell": false, "windows_icon": null, "macos_icon": null},
+        {"suffix": ".swm", "drop": true, "shell": false, "windows_icon": null, "macos_icon": null}
       ]
     },
     {
       "id": "vhd", "rust_variant": "Vhd", "label": "VHD", "container": "vhd", "filters": [], "worker_id": 12,
       "check_kind": "structure_and_readability", "creation_levels": [],
-      "read_methods": ["fat", "ntfs"], "write_methods": [], "rewrite": false,
-      "read_encryption": [], "write_encryption": [], "read_volumes": [], "write_volumes": [],
+      "read_methods": ["fat", "ntfs", "lznt1", "exfat", "ext4"], "write_methods": [], "rewrite": false,
+      "read_encryption": [], "write_encryption": [], "read_volumes": ["parent"], "write_volumes": [],
       "creation_suffixes": [], "shell_mime_types": [],
       "extensions": [
         {"suffix": ".vhd", "drop": true, "shell": false, "windows_icon": null, "macos_icon": null}
@@ -499,8 +501,8 @@
     {
       "id": "vhdx", "rust_variant": "Vhdx", "label": "VHDX", "container": "vhdx", "filters": [], "worker_id": 13,
       "check_kind": "structure_and_readability", "creation_levels": [],
-      "read_methods": ["fat", "ntfs"], "write_methods": [], "rewrite": false,
-      "read_encryption": [], "write_encryption": [], "read_volumes": [], "write_volumes": [],
+      "read_methods": ["fat", "ntfs", "lznt1", "exfat", "ext4"], "write_methods": [], "rewrite": false,
+      "read_encryption": [], "write_encryption": [], "read_volumes": ["parent"], "write_volumes": [],
       "creation_suffixes": [], "shell_mime_types": [],
       "extensions": [
         {"suffix": ".vhdx", "drop": true, "shell": false, "windows_icon": null, "macos_icon": null}
@@ -510,7 +512,7 @@
       "id": "gho", "rust_variant": "Gho", "label": "GHO", "container": "gho", "filters": [], "worker_id": 14,
       "check_kind": "structure_and_readability", "creation_levels": [],
       "read_methods": ["store", "fast-lz", "zlib"], "write_methods": [], "rewrite": false,
-      "read_encryption": [], "write_encryption": [], "read_volumes": [], "write_volumes": [],
+      "read_encryption": [], "write_encryption": [], "read_volumes": ["ghs"], "write_volumes": [],
       "creation_suffixes": [], "shell_mime_types": [],
       "extensions": [
         {"suffix": ".gho", "drop": true, "shell": false, "windows_icon": null, "macos_icon": null}
