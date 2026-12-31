@@ -19045,6 +19045,13 @@ QtObject {
         sessions.activateId(sourceId);
         QTRY_VERIFY(page->property("visible").toBool());
         from->m_exportCache = dir.filePath("export-cache");
+        // The runtime releases private directory handles asynchronously.
+        // Drain it before QTemporaryDir attempts to remove the test archive.
+        const auto drainExport = qScopeGuard([source = QPointer<BrowserController>(from)] {
+            if (source && source->m_export)
+                source->requestClose();
+            QTRY_VERIFY(!source || !source->m_export || source->shutdownComplete());
+        });
         if (mode == "cancel-files") {
             auto *system = QGuiApplication::clipboard();
             from->selectOnlyRow(0);

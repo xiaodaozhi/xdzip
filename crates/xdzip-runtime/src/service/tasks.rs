@@ -82,6 +82,12 @@ impl Queue {
         let (id, snapshot) = self.pending.pop_first()?;
         let request = self.requests[&id];
         if snapshot.status.terminal() {
+            // Only verified exports can have external readers. A failed or
+            // cancelled task never publishes a URL and has no consumer to
+            // release its lease, so reclaim its admission slot here.
+            if snapshot.status != Status::Succeeded {
+                self.export_leases.remove(&id);
+            }
             self.controls.remove(&id);
             self.retained.remove(&id);
             self.latest.remove(&id);
@@ -589,6 +595,49 @@ mod tests {
         assert_eq!(std::fs::read_dir(&target).unwrap().count(), 1);
         std::fs::remove_dir_all(target).unwrap();
     }
+    #[test]
+    fn only_successful_exports_keep_a_lease_for_delayed_readers() {
+        let input =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/extract/stored.zip");
+        let archive = Archive::open(&input, &Cancellation::default()).unwrap();
+        let cache = std::env::temp_dir().join(format!("xdzip-lease-{}", std::process::id()));
+        std::fs::create_dir(&cache).unwrap();
+        let options = extraction::Options {
+            target: cache.to_string_lossy().into(),
+            all: false,
+            selected: vec![archive.rows[0].id.get().to_string()],
+            directory: String::new(),
+            create_folder: false,
+            shell_layout: 0,
+            conflict: ConflictPolicy::Ask,
+            allow_high_ratio: false,
+        };
+        let shared = Arc::new(Shared {
+            history: Default::default(),
+            external_leases: Default::default(),
+            selections: Default::default(),
+            state: Mutex::new(State::default()),
+            changed: Condvar::new(),
+            admission_closed: AtomicBool::new(false),
+        });
+        let client = Client(shared.clone(), Weak::new());
+        for status in [Status::Cancelled, Status::Failed, Status::Succeeded] {
+            let job = archive
+                .export_job(options.clone(), &Cancellation::default())
+                .unwrap();
+            let id = shared.enqueue_task(1, Job::Export(job)).unwrap();
+            {
+                let mut state = shared.lock();
+                assert!(state.tasks.export_leases.contains_key(&id));
+                state.tasks.jobs.pop_front().unwrap();
+                state.tasks.pending.get_mut(&id).unwrap().status = status;
+                state.tasks.take_event().unwrap();
+            }
+            assert_eq!(client.release_export(id), status == Status::Succeeded);
+        }
+        std::fs::remove_dir_all(cache).unwrap();
+    }
+
     #[test]
     fn task_queue_counts_undelivered_terminals_and_command_bytes_are_bounded() {
         let shared = Shared {

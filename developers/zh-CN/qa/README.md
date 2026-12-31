@@ -103,7 +103,7 @@ Windows 内置文本编辑器使用单一等宽字体显示 ASCII，非 ASCII �
 
 锁屏时可运行 `gh workflow run windows-native-visual.yml --ref main -f input_checks=true`。此选项和 `focused_failures` 互斥，仅构建浏览器测试及其依赖。在托管 Windows 桌面逐组核对系统剪贴板、编辑器操作、列表和网格的拖动提示框、预览刷新与中英文预览布局。每次复制必须获得 Windows 剪贴板所有权，且能读回名称和有效的选择标识。仅在当前实例中粘贴成功不能视为系统写入通过。下载对应提交的 `windows-native-input` 工件，核对 `input/review.json`、各组 Qt 日志、截图及显示设置恢复结果。
 
-跨应用传输执行 `copyBetweenReaders:files` 时须启用系统剪贴板写入检查。核对文件列表中的中文文件名和空目录，替换剪贴板后读取前一份副本，在选中的子文件夹中确认添加并核对来源未被删除。拒绝纯文本、混合网页链接、已过期的选择和只读目标。加密文件在输入密码前取消，核对未发布文件 URL。用 `externalExportPreparesRealSelectedFiles` 检查 Windows CF_HDROP、同步和延迟读取附件。测试接收器只在本机运行，不发送邮件。文件管理器、编辑器与邮件客户端的实际交接须与离屏或模拟检查分开记录。
+跨应用传输执行 `copyBetweenReaders:files` 时须启用系统剪贴板写入检查。核对文件列表中的中文文件名和空目录，替换剪贴板后读取前一份副本，在选中的子文件夹中确认添加并核对来源未被删除。拒绝纯文本、混合网页链接、已过期的选择和只读目标。加密文件在输入密码前取消，核对未发布文件 URL。用 `externalExportPreparesRealSelectedFiles` 检查 Windows CF_HDROP、同步和延迟读取附件。测试接收器只在本机运行，不发送邮件。文件管理器、编辑器与邮件客户端的实际交接须与离屏或模拟检查分开记录。核对失败和取消的任务归还缓存名额，成功的任务在接收程序释放前保留名额。
 
 `design/hifi/` 保存设计原稿，`design/assets/` 保存产品素材，`tests/fixtures/` 保存自有可再分发回归输入；它们是持久输入，与实际运行的截图或测量输出不同。内容边界和历史整理方法见[仓库内容管理](../engineering/repository-hygiene.md)。
 

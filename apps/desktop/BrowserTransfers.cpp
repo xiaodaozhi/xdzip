@@ -1027,7 +1027,10 @@ void BrowserController::handleTransferTask(const xdzip::reader::TaskSnapshot &ta
                         if (connection)
                             connection->releaseExport(id);
                     },
-                    Qt::QueuedConnection);
+                    // Release immediately on the owner thread. A tab can close
+                    // before its next event loop turn. Native reader threads
+                    // still queue the release on the connection.
+                    Qt::AutoConnection);
         };
         m_export->finish(QString::fromUtf8(task.target.data(), qsizetype(task.target.size())), {});
         if (!m_export->ready()) {
