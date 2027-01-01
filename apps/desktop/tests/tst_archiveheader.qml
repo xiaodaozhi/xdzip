@@ -148,6 +148,33 @@ Item {
             compare(search.text, "notes");
             compare(searchSpy.count, 1);
         }
+        function test_delayed_query_and_immediate_commit() {
+            const search = findChild(toolbar, "archiveSearch");
+            toolbar.queryParser = { searchConditions: text => text === "bad" ? {} : {ranges: []} };
+            try {
+                toolbar.clearSearch();
+                search.forceActiveFocus();
+                searchSpy.clear();
+                keyClick(Qt.Key_B);
+                keyClick(Qt.Key_A);
+                keyClick(Qt.Key_D);
+                wait(300);
+                compare(searchSpy.count, 0);
+                keyClick(Qt.Key_Backspace);
+                compare(searchSpy.count, 0);
+                tryCompare(searchSpy, "count", 1);
+                compare(searchSpy.signalArguments[0][0], "ba");
+                keyClick(Qt.Key_C);
+                keyClick(Qt.Key_Return);
+                compare(searchSpy.count, 2);
+                compare(searchSpy.signalArguments[1][0], "bac");
+                wait(300);
+                compare(searchSpy.count, 2);
+            } finally {
+                toolbar.queryParser = null;
+                toolbar.clearSearch();
+            }
+        }
         function test_search_font_follows_user_text() {
             const search = findChild(toolbar, "archiveSearch");
             search.clear();

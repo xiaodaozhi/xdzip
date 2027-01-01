@@ -562,6 +562,7 @@ QString BrowserController::explain(const QString &code) {
         {"source_access_denied", qtTrId("diagnostic.access")},
         {"invalid_manifest", qtTrId("hash.invalid")},
         {"retry_expired", qtTrId("retry.expired")},
+        {"invalid_regex", qtTrId("editor.regexError")},
         {"invalid_search", qtTrId("search.invalid")},
         {"no_matching_files", qtTrId("search.noFiles")},
         {"comment_invalid", qtTrId("archive.comment.invalid")},
@@ -1642,6 +1643,7 @@ bool BrowserController::discover(QVariantMap options, const QString &output) {
     QStringList suffixes;
     for (const auto &suffix : xdzip_formats::DropSuffixes)
         suffixes.append(QString::fromLatin1(suffix.data(), qsizetype(suffix.size())));
+    options.insert("stream", output.isEmpty());
     options.insert("suffixes", suffixes);
     auto location = place(false);
     location.remove("search");
@@ -2602,6 +2604,17 @@ QStringList BrowserController::creationNames(const QVariantList &inputs, const Q
 bool BrowserController::validOutputTypes(const QString &text, bool includeOnly) const {
     const auto utf8 = text.toUtf8();
     return xdzip::reader::valid_output_types({utf8.constData(), size_t(utf8.size())}, includeOnly);
+}
+bool BrowserController::discoverySourceValid(const QVariantMap &place) const {
+    const auto current = stamp(place.value("source").toString());
+    return !current.isEmpty() && current == place.value("stamp").toString();
+}
+QVariantMap BrowserController::searchConditions(const QString &text) const {
+    const auto utf8 = text.toUtf8();
+    const auto data = xdzip::reader::search_conditions(rust::Str(utf8.constData(), utf8.size()));
+    return QJsonDocument::fromJson(QByteArray::fromRawData(data.data(), qsizetype(data.size())))
+        .object()
+        .toVariantMap();
 }
 bool BrowserController::validCreationExclusions(const QString &text) const {
     const auto utf8 = text.toUtf8();
@@ -5322,7 +5335,12 @@ void BrowserController::receive(const xdzip::reader::Event &event) {
         const auto bytes =
             QByteArray::fromRawData(reinterpret_cast<const char *>(event.content.data()),
                                     static_cast<qsizetype>(event.content.size()));
-        m_result.report = QJsonDocument::fromJson(bytes).object().toVariantMap();
+        auto report = QJsonDocument::fromJson(bytes).object().toVariantMap();
+        if (event.kind == EventKind::Discover && report.value("partial").toBool()) {
+            emit discoveryProgress(report);
+            return;
+        }
+        m_result.report = std::move(report);
         m_hasPayload = !m_result.report.isEmpty();
     } else if (event.kind == EventKind::Analysis && (m_result.kind == RequestKind::VolumeReport ||
                                                      m_result.kind == RequestKind::Analysis ||

@@ -14,6 +14,60 @@ ColumnLayout {
     property bool opened: false
     property bool suspended: false
     property bool pending: false
+    property bool cancelling: false
+    property var expanded: ({})
+    property var chosen: ({})
+    property real savedOffset: 0
+    function identity(item) {
+        return item && item.place ? JSON.stringify([item.place.source, item.place.layers, item.id]) : "";
+    }
+    function updateMap(map, key, value) {
+        const next = Object.assign({}, map);
+        next[key] = value;
+        return next;
+    }
+    function cancelScan() {
+        cancelling = true;
+        report = ({});
+        controller.cancelDiscovery();
+    }
+    function acceptResults(data) {
+        const key = identity(results[list.currentIndex]);
+        const offset = list.contentY - list.originY;
+        const relative = list.currentItem ? list.currentItem.y - list.contentY : 0;
+        const focused = list.activeFocus;
+        report = data.partial ? Object.assign({}, data, {
+            rows: (report.rows || []).slice(0, data.offset).concat(data.rows)
+        }) : data;
+        const index = key ? results.findIndex(item => identity(item) === key) : -1;
+        list.currentIndex = index >= 0 ? index : (results.length ? 0 : -1);
+        list.forceLayout();
+        if (focused && list.currentItem) list.currentItem.forceActiveFocus();
+        if (index >= 0) {
+            if (!data.partial && list.currentItem && relative < list.height && relative > -list.currentItem.height)
+                list.contentY = list.currentItem.y - relative;
+            else list.contentY = list.originY + offset;
+            list.returnToBounds();
+        }
+    }
+    function checkSource() {
+        const item = results[list.currentIndex];
+        if (item?.place?.stamp && !controller.discoverySourceValid(item.place))
+            problem = qsTrId("nav.missing");
+    }
+    onVisibleChanged: if (visible && opened && !pending) checkSource()
+    function resume() {
+        suspended = false;
+        opened = true;
+        Qt.callLater(function() {
+            if (!opened) return;
+            list.forceLayout();
+            list.contentY = list.originY + savedOffset;
+            list.returnToBounds();
+            if (list.currentItem) list.currentItem.forceActiveFocus();
+            checkSource();
+        });
+    }
     property bool inventory: false
     property bool issues: false
     property var report: ({})
@@ -43,18 +97,24 @@ ColumnLayout {
         metadata.text = filter;
         range.currentIndex = exporting && controller.selectedCount > 0 ? 3 : 0;
         terms.clear();
+        matchCase.checked = true;
+        whole.checked = false;
+        regex.checked = false;
         depth.currentIndex = 0;
         reset();
         terms.forceActiveFocus();
     }
     function reset() {
+        expanded = ({});
+        chosen = ({});
+        savedOffset = 0;
         report = ({});
         problem = "";
         saved = "";
         issues = false;
     }
     function dismiss() {
-        if (pending) controller.cancelDiscovery();
+        if (pending) cancelScan();
         suspended = false;
         opened = false;
         reset();
@@ -64,7 +124,9 @@ ColumnLayout {
         if (!valid) return;
         reset();
         destination = path;
+        cancelling = false;
         const options = {filter: metadata.text.trim(), needle: terms.text, scope: scope,
+                         caseSensitive: matchCase.checked, wholeWord: whole.checked, regex: regex.checked,
             folder: folder, depth: [0, 1, 2, 3, 5, 8][depth.currentIndex],
             tabs: scope === "tabs" && sessions ? sessions.discoverySources(controller) : [],
             format: format.currentText.toLowerCase(), digest: digest.checked,
@@ -78,8 +140,14 @@ ColumnLayout {
     }
     function visit(item, openText) {
         if (pending || issues || !item || !item.place) return;
+        savedOffset = list.contentY - list.originY;
+        if (item.place.stamp && !controller.discoverySourceValid(item.place)) {
+            problem = qsTrId("nav.missing");
+            return;
+        }
+        const hit = item.hits?.[chosen[identity(item)] ?? 0] ?? item.hit;
         const place = Object.assign({}, item.place, {focusId: item.id, focusPath: item.path,
-            focusHit: openText ? item.hit : null});
+            focusHit: openText ? hit : null});
         const local = place.source === controller.place(false).source;
         const ok = local
             ? controller.visit(place) : sessions && sessions.openPlace(place);
@@ -91,16 +159,22 @@ ColumnLayout {
     }
     Connections {
         target: root.controller
+        function onDiscoveryProgress(data) {
+            if (root.pending && root.opened && !root.cancelling) root.acceptResults(data);
+        }
         function onDiscoveryLoaded(data) {
             if (!root.pending) return;
             root.pending = false;
-            if (!root.opened) return;
+            if (!root.opened || root.cancelling) return;
             root.problem = data.error || "";
-            if (root.problem) return;
-            root.report = data;
+            if (root.problem) {
+                root.report = ({});
+                return;
+            }
+            root.acceptResults(data);
             if (data.exported) root.saved = root.destination;
             root.issues = data.omitted > 0 && !data.count;
-            list.currentIndex = root.results.length ? 0 : -1;
+            if (root.issues) list.currentIndex = root.results.length ? 0 : -1;
         }
     }
     Shortcut { sequence: "Escape"; enabled: root.visible && root.owner.active; onActivated: root.dismiss() }
@@ -230,9 +304,9 @@ ColumnLayout {
                     objectName: "runDiscovery"
                     minimumWidth: Theme.mainDiscoveryButtonMinimumWidth
                     primary: !root.inventory
-                    enabled: root.pending || root.valid
+                    enabled: root.pending ? !root.cancelling : root.valid
                     text: root.pending ? qsTrId("common.cancel") : qsTrId("discover.run")
-                    onClicked: root.pending ? root.controller.cancelDiscovery() : root.run("")
+                    onClicked: root.pending ? root.cancelScan() : root.run("")
                 }
             }
             RowLayout {
@@ -259,6 +333,31 @@ ColumnLayout {
                     objectName: "discoveryFilter"
                     placeholderText: qsTrId("discover.filter")
                 }
+            }
+            RowLayout {
+                enabled: !root.pending
+                Layout.fillWidth: true
+                spacing: root.inset
+                Option {
+                    id: matchCase
+                    objectName: "discoveryCase"
+                    text: qsTrId("editor.matchCase")
+                    checked: true
+                    onClicked: root.reset()
+                }
+                Option {
+                    id: whole
+                    objectName: "discoveryWhole"
+                    text: qsTrId("editor.wholeWord")
+                    onClicked: root.reset()
+                }
+                Option {
+                    id: regex
+                    objectName: "discoveryRegex"
+                    text: qsTrId("editing.regex")
+                    onClicked: root.reset()
+                }
+                Item { Layout.fillWidth: true }
             }
             RowLayout {
                 visible: root.scope === "folder"
@@ -354,13 +453,15 @@ ColumnLayout {
                     font.pixelSize: Theme.mainHeaderSize
                     color: Theme.text
                     font.weight: Font.Medium
-                    text: root.pending ? qsTrId("manage.checking")
+                    text: root.pending && root.report.scanned ? qsTrId("discover.scanning")
+                              .arg(root.report.sources).arg(root.report.scanned).arg(root.report.count)
+                          : root.pending ? qsTrId("manage.checking")
                         : root.saved ? qsTrId("discover.saved")
                         : qsTrId("discover.summary").arg(root.report.scanned || 0).arg(root.report.count || 0)
                 }
                 Action {
                     objectName: "discoveryIssues"
-                    visible: root.report.omitted > 0
+                    visible: !root.pending && root.report.omitted > 0
                     text: root.issues ? qsTrId("editor.back") : qsTrId("discover.issues").arg(root.report.omitted || 0)
                     onClicked: {
                         root.issues = !root.issues;
@@ -420,6 +521,18 @@ ColumnLayout {
                         model: root.results
                         spacing: 0
                         ScrollBar.vertical: ScrollBar {}
+                        Keys.onRightPressed: if (currentItem && currentItem.hits.length > 1 && !currentItem.expanded) currentItem.toggleHits()
+                        Keys.onLeftPressed: if (currentItem?.expanded) currentItem.toggleHits()
+                        Keys.onDownPressed: event => {
+                            if (currentItem?.expanded && currentItem.selectedHit + 1 < currentItem.hits.length)
+                                currentItem.selectHit(currentItem.selectedHit + 1);
+                            else event.accepted = false;
+                        }
+                        Keys.onUpPressed: event => {
+                            if (currentItem?.expanded && currentItem.selectedHit > 0)
+                                currentItem.selectHit(currentItem.selectedHit - 1);
+                            else event.accepted = false;
+                        }
                         Keys.onReturnPressed: root.visit(root.results[currentIndex], true)
                         Keys.onEnterPressed: root.visit(root.results[currentIndex], true)
                         delegate: ResultRow { width: list.width }
@@ -499,6 +612,26 @@ ColumnLayout {
         readonly property bool current: ListView.isCurrentItem
         readonly property var place: modelData.place
         readonly property var hit: modelData.hit
+        readonly property var hits: modelData.hits ?? (hit ? [hit] : [])
+        readonly property string key: root.identity(modelData)
+        readonly property bool expanded: !!root.expanded[key]
+        readonly property int selectedHit: root.chosen[key] ?? 0
+        function selectHit(n) {
+            list.currentIndex = row.index;
+            root.chosen = root.updateMap(root.chosen, key, n);
+            row.forceActiveFocus();
+            const item = excerpts.itemAt(expanded ? n : 0);
+            if (item) {
+                const y = item.mapToItem(list, 0, 0).y;
+                if (y < 0) list.contentY += y;
+                else if (y + item.height > list.height) list.contentY += y + item.height - list.height;
+            }
+        }
+        function toggleHits() {
+            list.currentIndex = row.index;
+            root.expanded = root.updateMap(root.expanded, key, !expanded);
+            row.forceActiveFocus();
+        }
         readonly property string path: modelData.path || modelData.name || ""
         readonly property int slash: path.lastIndexOf("/", path.length - 2)
         readonly property string originPath: place ? DiskPaths.toNativeSeparators(place.source) : ""
@@ -516,7 +649,7 @@ ColumnLayout {
         hoverEnabled: true
         Accessible.role: Accessible.ListItem
         Accessible.onPressAction: root.visit(modelData, true)
-        Accessible.name: first.text + ", " + secondary.text + (hit ? ", " + coordinate.text + ", " + hit.excerpt : "")
+        Accessible.name: first.text + ", " + secondary.text + (hit ? ", " + hits[selectedHit].excerpt : "")
         background: Rectangle {
             objectName: "discoveryResultRowBackground"
             radius: Theme.controlRadius
@@ -547,7 +680,7 @@ ColumnLayout {
             }
             MouseArea {
                 anchors.fill: parent
-                onClicked: { list.currentIndex = row.index; list.forceActiveFocus(); }
+                onClicked: { list.currentIndex = row.index; row.forceActiveFocus(); }
                 onDoubleClicked: root.visit(row.modelData, true)
             }
         }
@@ -624,6 +757,14 @@ ColumnLayout {
                     }
                 }
                 ArchiveAction {
+                    objectName: "discoveryExpand"
+                    visible: row.hits.length > 1 || !!row.modelData.more
+                    text: qsTrId("discover.hits").arg(row.hits.length + (row.modelData.more ? "+" : ""))
+                    asset: row.expanded ? "chevron-down" : "chevron-right"
+                    onClicked: row.toggleHits()
+                }
+                ArchiveAction {
+                    enabled: !root.pending
                     objectName: "discoveryLocate"
                     visible: !!row.place && row.current
                     asset: "folder"
@@ -632,71 +773,99 @@ ColumnLayout {
                 }
                 Action {
                     objectName: "discoveryOpen"
+                    enabled: !root.pending
                     visible: !!row.hit && row.current
                     text: qsTrId("entry.open")
                     onClicked: root.visit(row.modelData, true)
                 }
             }
-            Item {
-                id: snippet
-                objectName: "discoverySnippet"
-                visible: !!row.hit
-                Layout.fillWidth: true
-                implicitHeight: Math.max(excerpt.implicitHeight, coordinate.implicitHeight)
+            Repeater {
+                id: excerpts
+                model: row.expanded ? row.hits.length : Math.min(1, row.hits.length)
                 Item {
-                    id: excerpt
-                    objectName: "discoveryExcerpt"
-                    anchors.verticalCenter: parent.verticalCenter
-                    x: labels.x
-                    width: Math.max(0, coordinate.x - root.inset - x)
-                    implicitHeight: mark.height
-                    clip: true
-                    // The archive supplies literal user text. Preserve it without parsing markup.
-                    readonly property string value: row.hit ? row.hit.excerpt : ""
-                    readonly property int start: terms.length ? value.indexOf(terms.text) : -1
-                    readonly property int end: start < 0 ? 0 : start + terms.length
-                    Fragment {
-                        id: prefix
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: excerpt.value.slice(0, Math.max(0, excerpt.start))
-                        elide: Text.ElideLeft
-                        width: Math.min(implicitWidth, (excerpt.width - mark.width) / 2)
-                    }
+                    id: snippet
+                    required property int index
+                    readonly property int number: row.expanded ? index : row.selectedHit
+                    readonly property var hit: row.hits[number]
+                    Accessible.role: Accessible.Button
+                    Accessible.name: coordinate.text + ", " + excerpt.value
+                    Accessible.onPressAction: { row.selectHit(number); root.visit(row.modelData, true); }
                     Rectangle {
-                        id: mark
-                        visible: excerpt.start >= 0
-                        x: prefix.width
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: visible ? Math.min(excerpt.width, match.implicitWidth + 2 * Theme.mainDiscoveryMatchInset) : 0
-                        height: match.implicitHeight + 2 * Theme.mainUnits(2)
+                        anchors.fill: parent
                         radius: Theme.mainDiscoveryMatchRadius
-                        color: row.current ? Theme.surface : Theme.selection
+                        color: row.current && row.selectedHit === snippet.number ? Theme.surface : Theme.controlHover
+                        visible: row.expanded && (hover.hovered || (row.current && row.selectedHit === snippet.number))
+                    }
+                    HoverHandler { id: hover }
+                    TapHandler {
+                        onTapped: row.selectHit(snippet.number)
+                        onDoubleTapped: root.visit(row.modelData, true)
+                    }
+                    objectName: "discoverySnippet"
+                    visible: !!snippet.hit
+                    Layout.fillWidth: true
+                    implicitHeight: Math.max(excerpt.implicitHeight, coordinate.implicitHeight)
+                    Item {
+                        id: excerpt
+                        objectName: "discoveryExcerpt"
+                        anchors.verticalCenter: parent.verticalCenter
+                        x: labels.x
+                        width: Math.max(0, coordinate.x - root.inset - x)
+                        implicitHeight: mark.height
+                        clip: true
+                        // The archive supplies literal user text. Preserve it without parsing markup.
+                        readonly property string value: snippet.hit ? snippet.hit.excerpt : ""
+                        readonly property int start: snippet.hit?.highlight ?? (terms.length ? value.indexOf(terms.text) : -1)
+                        readonly property int end: start < 0 ? 0 : start + (snippet.hit?.shown ?? terms.length)
                         Fragment {
-                            id: match
+                            id: prefix
                             anchors.verticalCenter: parent.verticalCenter
-                            objectName: "discoveryMatch"
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            width: Math.max(0, mark.width - 2 * Theme.mainDiscoveryMatchInset)
-                            text: excerpt.value.slice(Math.max(0, excerpt.start), excerpt.end)
-                            color: Theme.accentInk
+                            text: excerpt.value.slice(0, Math.max(0, excerpt.start))
+                            elide: Text.ElideLeft
+                            width: Math.min(implicitWidth, (excerpt.width - mark.width) / 2)
+                        }
+                        Rectangle {
+                            id: mark
+                            visible: excerpt.start >= 0
+                            x: prefix.width
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: visible ? Math.min(excerpt.width, match.implicitWidth + 2 * Theme.mainDiscoveryMatchInset) : 0
+                            height: match.implicitHeight + 2 * Theme.mainUnits(2)
+                            radius: Theme.mainDiscoveryMatchRadius
+                            color: row.current && !row.expanded ? Theme.surface : Theme.selection
+                            Fragment {
+                                id: match
+                                anchors.verticalCenter: parent.verticalCenter
+                                objectName: "discoveryMatch"
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                width: Math.max(0, mark.width - 2 * Theme.mainDiscoveryMatchInset)
+                                text: excerpt.value.slice(Math.max(0, excerpt.start), excerpt.end)
+                                color: Theme.accentInk
+                            }
+                        }
+                        Fragment {
+                            anchors.verticalCenter: parent.verticalCenter
+                            x: mark.x + mark.width
+                            width: Math.max(0, excerpt.width - x)
+                            text: excerpt.value.slice(excerpt.end)
                         }
                     }
-                    Fragment {
+                    Info {
+                        id: coordinate
+                        objectName: "discoveryCoordinate"
                         anchors.verticalCenter: parent.verticalCenter
-                        x: mark.x + mark.width
-                        width: Math.max(0, excerpt.width - x)
-                        text: excerpt.value.slice(excerpt.end)
+                        anchors.right: parent.right
+                        width: Math.min(implicitWidth, snippet.width * 0.38)
+                        font.pixelSize: Theme.mainHeaderSize
+                        text: snippet.hit ? qsTrId("entryView.cursor").arg(snippet.hit.line).arg(snippet.hit.column + 1) : ""
                     }
                 }
-                Info {
-                    id: coordinate
-                    objectName: "discoveryCoordinate"
-                    anchors.verticalCenter: parent.verticalCenter
-                    anchors.right: parent.right
-                    width: Math.min(implicitWidth, snippet.width * 0.38)
-                    font.pixelSize: Theme.mainHeaderSize
-                    text: row.hit ? qsTrId("entryView.cursor").arg(row.hit.line).arg(row.hit.column + 1) : ""
-                }
+            }
+            Info {
+                visible: row.expanded && !!row.modelData.more
+                Layout.leftMargin: labels.x
+                text: qsTrId("discover.firstHits").arg(row.hits.length)
+                font.pixelSize: Theme.mainHeaderSize
             }
         }
     }

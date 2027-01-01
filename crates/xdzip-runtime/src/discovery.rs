@@ -47,7 +47,34 @@ fn stamp(path: &Path) -> Result<String> {
 fn text(v: &Value) -> &str {
     v.as_str().unwrap_or_default()
 }
-fn matches_text(bytes: &[u8], needle: &str) -> Result<Option<Value>> {
+
+const PER_FILE: usize = 32;
+const MAX_HITS: usize = 10_000;
+
+fn matcher(needle: &str, opt: &Value) -> Result<regex::Regex> {
+    let mut pattern = if opt["regex"] == true {
+        needle.to_owned()
+    } else {
+        regex::escape(needle)
+    };
+    if opt["wholeWord"] == true {
+        pattern = format!(r"\b(?:{pattern})\b");
+    }
+    regex::RegexBuilder::new(&pattern)
+        .case_insensitive(opt["caseSensitive"] == false)
+        .nest_limit(64)
+        .size_limit(1 << 20)
+        .dfa_size_limit(2 << 20)
+        .build()
+        .map_err(|_| "invalid_regex")
+}
+
+fn occurrences(
+    bytes: &[u8],
+    pattern: &regex::Regex,
+    limit: usize,
+    control: &Cancellation,
+) -> Result<(Vec<Value>, bool)> {
     let (s, encoding) = if bytes.starts_with(&[255, 254]) || bytes.starts_with(&[254, 255]) {
         let decoded =
             crate::preview::text_with_limit(bytes, MAX_TEXT * 3).map_err(|_| "skipped")?;
@@ -70,31 +97,69 @@ fn matches_text(bytes: &[u8], needle: &str) -> Result<Option<Value>> {
     }
     // Decode the verified, bounded payload as one unit so a match may span decoder blocks.
     let s = s.replace("\r\n", "\n").replace('\r', "\n");
-    let Some(i) = s.find(needle) else {
-        return Ok(None);
-    };
-    let before = &s[..i];
-    let prefix = before.rsplit('\n').next().unwrap_or_default();
-    let start = prefix.char_indices().rev().nth(48).map_or(0, |(p, _)| p);
-    let excerpt = format!(
-        "{}{}{}",
-        &prefix[start..],
-        needle,
-        s[i + needle.len()..]
+
+    let mut hits = Vec::new();
+    let mut previous = 0;
+    let mut line = 1;
+    let mut column = 0;
+    // Bound repeated searches even for empty or very long regex matches.
+    for (index, found) in pattern.find_iter(&s).enumerate() {
+        check(control)?;
+        if index >= 4096 {
+            return Err("resource_limit");
+        }
+        if found.is_empty() {
+            continue;
+        }
+        if hits.len() == limit {
+            return Ok((hits, true));
+        }
+        let i = found.start();
+        let gap = &s[previous..i];
+        if let Some((_, tail)) = gap.rsplit_once('\n') {
+            line += gap.bytes().filter(|c| *c == b'\n').count();
+            column = tail.encode_utf16().count();
+        } else {
+            column += gap.encode_utf16().count();
+        }
+        previous = i;
+        let prefix: String = s[..i]
             .chars()
+            .rev()
+            .take(48)
             .take_while(|c| *c != '\n')
+            .collect::<Vec<_>>()
+            .into_iter()
+            .rev()
+            .collect();
+        let matched: String = found
+            .as_str()
+            .chars()
+            .take(120)
+            .map(|c| if c == '\n' { ' ' } else { c })
+            .collect();
+        let suffix: String = s[found.end()..]
+            .chars()
             .take(72)
-            .collect::<String>()
-    );
-    Ok(Some(
-        json!({"line":before.bytes().filter(|c|*c==b'\n').count()+1,"column":prefix.encode_utf16().count(),"length":needle.encode_utf16().count(),"excerpt":excerpt,"encoding":encoding}),
-    ))
+            .take_while(|c| *c != '\n')
+            .collect();
+        hits.push(
+            json!({"line":line,"column":column,"length":found.as_str().encode_utf16().count(),
+            "highlight":prefix.encode_utf16().count(),"shown":matched.encode_utf16().count(),
+            "excerpt":format!("{prefix}{matched}{suffix}"),"encoding":encoding}),
+        );
+    }
+    Ok((hits, false))
 }
 
 struct Scan<'a> {
     control: &'a Cancellation,
     term: Search,
-    needle: &'a str,
+    pattern: Option<regex::Regex>,
+    hits: usize,
+    progress: Option<&'a mut dyn FnMut(Vec<u8>) -> bool>,
+    published: usize,
+    last: Option<std::time::Instant>,
     suffixes: Vec<String>,
     depth: usize,
     digest: bool,
@@ -187,20 +252,18 @@ impl Scan<'_> {
         if candidate && !recurse && self.depth > 0 {
             self.warn(location, name, "resource_limit")?;
         }
-        if candidate
-            && self.depth == 0
-            && !self.needle.is_empty()
-            && self.term.matches(entry.into())
+        if candidate && self.depth == 0 && self.pattern.is_some() && self.term.matches(entry.into())
         {
             return self.warn(location, name, "skipped");
         }
         let wanted = self.term.matches(entry.into())
-            && (self.needle.is_empty() || !entry.directory && !candidate);
-        let need = wanted && !entry.directory && (!self.needle.is_empty() || self.digest);
-        let mut hit = Value::Null;
+            && (self.pattern.is_none() || !entry.directory && !candidate);
+        let need = wanted && !entry.directory && (self.pattern.is_some() || self.digest);
+        let mut hits = Vec::new();
+        let mut more = false;
         let mut digest = Value::Null;
         if recurse || need {
-            let limit = if recurse || self.needle.is_empty() {
+            let limit = if recurse || self.pattern.is_none() {
                 MAX_INNER
             } else {
                 MAX_TEXT
@@ -218,7 +281,7 @@ impl Scan<'_> {
             match bytes {
                 Err(reason) => {
                     self.warn(location, name, reason)?;
-                    if !self.needle.is_empty() {
+                    if self.pattern.is_some() {
                         return Ok(());
                     }
                 }
@@ -226,10 +289,24 @@ impl Scan<'_> {
                     if recurse && let Err(reason) = self.child(&bytes, entry, location, depth) {
                         self.warn(location, name, reason)?;
                     }
-                    if need && !self.needle.is_empty() {
-                        match matches_text(&bytes, self.needle) {
-                            Ok(Some(m)) => hit = m,
-                            Ok(None) => return Ok(()),
+                    if need && let Some(pattern) = &self.pattern {
+                        // Inventory has one line per file and its own export budget.
+                        let limit = if self.exporting {
+                            1
+                        } else {
+                            PER_FILE.min(MAX_HITS - self.hits)
+                        };
+                        match occurrences(&bytes, pattern, limit, self.control) {
+                            Ok((v, extra)) => {
+                                if !self.exporting && extra && limit < PER_FILE {
+                                    self.truncated = true;
+                                }
+                                if v.is_empty() {
+                                    return Ok(());
+                                }
+                                hits = v;
+                                more = extra;
+                            }
                             Err(reason) => return self.warn(location, name, reason),
                         }
                     }
@@ -242,11 +319,16 @@ impl Scan<'_> {
         if !wanted {
             return Ok(());
         }
-        let row = json!({
+        let mut row = json!({
             "place": location, "id": entry.id.get().to_string(), "path": name,
             "directory": entry.directory, "size": entry.size_known.then(||entry.size.to_string()),
-            "digest": digest, "hit": hit
+            "digest": digest, "hit": hits.first()
         });
+        let count = hits.len();
+        if !self.exporting && !hits.is_empty() {
+            row["hits"] = Value::Array(hits);
+            row["more"] = Value::Bool(more);
+        }
         self.bytes += row.to_string().len() + 1;
         if self.bytes > if self.exporting { 48 << 20 } else { 12 << 20 }
             || self.matched.len() >= if self.exporting { 100000 } else { 10000 }
@@ -254,8 +336,36 @@ impl Scan<'_> {
             self.truncated = true;
             return self.warn(location, name, "resource_limit");
         }
+        self.hits += count;
         self.matched.push(row);
         Ok(())
+    }
+    fn publish(&mut self) {
+        let Some(send) = self.progress.as_mut() else {
+            return;
+        };
+        if self.last.is_some_and(|t| t.elapsed().as_millis() < 100) {
+            return;
+        }
+        if self.last.is_none() && self.matched.is_empty() && self.scanned < 128 {
+            return;
+        }
+        self.last = Some(std::time::Instant::now());
+        let end = self.matched.len().min(self.published + 128);
+        let batch = json!({"partial":true,"offset":self.published,"rows":&self.matched[self.published..end],
+            "scanned":self.scanned,"sources":self.sources,"count":self.matched.len(),"omitted":self.omitted});
+        if send(batch.to_string().into_bytes()) {
+            self.published = end;
+        }
+    }
+    fn rollback(&mut self, start: usize) {
+        self.published = self.published.min(start);
+        for row in self.matched.drain(start..) {
+            self.hits -= row["hits"]
+                .as_array()
+                .map_or_else(|| usize::from(!row["hit"].is_null()), Vec::len);
+            self.bytes -= row.to_string().len() + 1;
+        }
     }
     fn walk(
         &mut self,
@@ -296,10 +406,11 @@ impl Scan<'_> {
                 }
                 self.scanned += 1;
                 self.visit(archive, entry, location, depth)?;
+                self.publish();
             }
         }
         if archive.source.validate().is_err() {
-            self.matched.truncate(start);
+            self.rollback(start);
             return Err("source_changed");
         }
         Ok(())
@@ -324,7 +435,16 @@ impl Request {
             && (self.output.is_empty()
                 || self.output.len() <= 4096 && Path::new(&self.output).is_absolute())
     }
-    pub(crate) fn run(self, active: &Archive, control: &Cancellation) -> Result<Vec<u8>> {
+    #[cfg(test)]
+    fn run(self, active: &Archive, control: &Cancellation) -> Result<Vec<u8>> {
+        self.run_with_progress(active, control, &mut |_| false)
+    }
+    pub(crate) fn run_with_progress(
+        self,
+        active: &Archive,
+        control: &Cancellation,
+        send: &mut dyn FnMut(Vec<u8>) -> bool,
+    ) -> Result<Vec<u8>> {
         check(control)?;
         if !self.bounded() {
             return Err("invalid_options");
@@ -350,7 +470,19 @@ impl Request {
             .collect();
         let mut scan = Scan {
             control,
-            needle,
+            pattern: if needle.is_empty() {
+                None
+            } else {
+                Some(matcher(needle, &opt)?)
+            },
+            hits: 0,
+            progress: if !exporting && opt["stream"] == true {
+                Some(send)
+            } else {
+                None
+            },
+            published: 0,
+            last: None,
             term: Search::parse(text(&opt["filter"])).map_err(|_| "invalid_search")?,
             suffixes,
             depth: opt["depth"].as_u64().unwrap_or(0).min(8) as usize,
@@ -471,7 +603,7 @@ impl Request {
                 Ok(())
             })();
             if let Err(e) = result {
-                scan.matched.truncate(start);
+                scan.rollback(start);
                 scan.warn(&p, "", e)?;
             }
         }
@@ -499,7 +631,7 @@ impl Request {
             scan.matched.clear();
         }
         let mut report = json!({
-            "count":count, "scanned":scan.scanned, "sources":scan.sources,
+            "hits":scan.hits,"count":count, "scanned":scan.scanned, "sources":scan.sources,
             "omitted":scan.omitted, "exported":exporting, "truncated":scan.truncated
         });
         report["rows"] = Value::Array(scan.matched);
@@ -512,7 +644,37 @@ impl Request {
 mod tests {
     use super::*;
     #[test]
+    fn multi_match_rules_and_bounds() {
+        let control = Cancellation::default();
+        let rules = json!({"regex":true,"wholeWord":true,"caseSensitive":false});
+        let re = matcher("ab+", &rules).unwrap();
+        let (v, more) = occurrences("🦀 AB abb cab\r\naBBb".as_bytes(), &re, 32, &control).unwrap();
+        assert_eq!(v.len(), 3);
+        assert!(!more);
+        assert_eq!(v[0]["column"], 3);
+        assert_eq!(v[1]["column"], 6);
+        assert_eq!(v[2]["line"], 2);
+        assert_eq!(v[2]["length"], 4);
+        assert!(occurrences(b"ab ab ab", &re, 2, &control).unwrap().1);
+        assert!(matcher("(", &rules).is_err());
+        assert!(matcher("(a{1000}){1000}", &rules).is_err());
+        let re = matcher("A.", &Value::Null).unwrap();
+        assert_eq!(
+            occurrences(b"A. a. Ab", &re, 32, &control).unwrap().0.len(),
+            1
+        );
+    }
+    #[test]
     fn encoding_position_and_cross_block_matches() {
+        let matches_text = |bytes: &[u8], needle: &str| {
+            occurrences(
+                bytes,
+                &matcher(needle, &Value::Null)?,
+                32,
+                &Cancellation::default(),
+            )
+            .map(|(v, _)| v.into_iter().next())
+        };
         for s in [
             String::from("🦀\r\nabc中文"),
             format!("{}\r\nabc中文", "x".repeat(65529)),

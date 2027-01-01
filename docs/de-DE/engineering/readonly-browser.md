@@ -22,6 +22,8 @@ Angezeigte Größen, Kompressionsmethoden und Verschlüsselungsflags stammen aus
 
 Die natürliche Sortierung ignoriert die Großschreibung. Bei gleicher Zahl kommt die kürzere Form zuerst, bei gleichem Namen entscheidet die physische ID. UTF-8, UTF-16 mit BOM und GB18030 bis 8 MiB pro Datei. Maximal acht Ebenen, je 64 MiB und insgesamt 256 MiB dekodiert. Die Anzeige umfasst bis zu 10.000 Treffer und 128 Auslassungen. Abbruch, Passwort, Grenzen, Schäden, gleiche Namen und Erhalt vorhandener Dateien bei Abbruch prüfen.
 
+Gültige Abfragen starten nach 240 ms Pause außerhalb der IME-Eingabe. Die Volltextsuche liefert Treffer in Gruppen, maximal 32 nicht leere Treffer pro Datei und 10.000 insgesamt. Zeilen beginnen bei 1, Positionen und Längen zählen UTF-16-Einheiten. Am Ende wird nach Namen sortiert. Aufgeklappte Treffer und Position bleiben nur im Tab.
+
 ## Plattformübergreifende Grenzen der Dateinamenkodierung
 
 Die Formatschicht erhält rohe Namensbytes und physische Identität. Sie bevorzugt das ZIP-UTF-8-Flag und CRC-geprüften Unicode Path, danach eine UTF-8-Prüfung der gesamten Gruppe und eine begrenzte statistische Erkennung nicht deklarierter Namen auf Archivebene. Ältere Namen in GBK/GB18030, Big5, Shift-JIS und ähnlichen Kodierungen können direkt zum Durchsuchen, Navigieren, Extrahieren, temporären Öffnen, Exportieren und normalen Ändern verwendet werden. Alle Pfadverbraucher teilen die festgelegten Dekodierergebnisse und wiederholen Prüfungen von Pfaden, Unicode, Groß-/Kleinschreibung und Namenskonflikten.

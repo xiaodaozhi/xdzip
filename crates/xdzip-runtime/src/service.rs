@@ -1895,7 +1895,25 @@ fn execute(
                     .as_ref()
                     .filter(|a| a.key().session.get() == req.session)
                     .ok_or("stale_session")?;
-                return req.run(current, control).map(Payload::Discovery);
+                return req
+                    .run_with_progress(current, control, &mut |bytes| {
+                        // Only one extra event can be queued. If the reader falls behind the next
+                        // batch retries the same offset, and the final report is always complete.
+                        let payload = Payload::Discovery(bytes);
+                        let mut state = shared.lock();
+                        if !state.receiver_alive
+                            || !state.events.is_empty()
+                            || state.bytes + payload.bytes() > MAX_EVENT_BYTES
+                            || control.check().is_err()
+                        {
+                            return false;
+                        }
+                        state.bytes += payload.bytes();
+                        state.events.push_back((request, payload));
+                        shared.changed.notify_all();
+                        true
+                    })
+                    .map(Payload::Discovery);
             }
             Command::Hash(req) => {
                 let current = req

@@ -45,6 +45,7 @@ pub mod preview;
 pub mod query;
 mod recovery;
 mod search;
+pub use search::search_conditions;
 pub mod service;
 pub mod sfx;
 mod source;

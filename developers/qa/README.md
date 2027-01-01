@@ -145,3 +145,9 @@ Run the extraction module tests in a private test directory. Compare equal-lengt
 ## Creation preview and results
 
 Check the default preset and the collapsed summary. Switch folders, queries and filters with same-named sources and verify scroll restoration. Rapid exclusions and reversals should scan only when needed. Stale results must not enable creation. Exercise selection with accessible press and toggle actions. Manual restore must respect rules. Verify preset copy, rename collisions, ordering, default removal and restart without saving passwords or input paths. Compare output length to the file or sum of parts, including empty input, larger output and partially successful batches.
+
+## Live filtering and full-text search
+
+- Check rapid typing, IME composition, commit and clearing against the 240 ms delay, Enter, invalid conditions and late replies. Edit and remove quoted, excluded and non-BMP terms and verify the original query and results.
+- Cover duplicate names, multiline text, encodings and multiple hits. Check batches, coverage, cancellation, restart, regex errors and truncation. Exercise matching controls by pointer, keyboard and accessibility and verify each selection.
+- Return from the viewer, containing folder and other tabs. Check criteria, expansion, selected hit, scroll position and stale-source feedback. A closed private session must not restore searches. Apply the main-window scale, theme, wallpaper and screenshot glyph checks.

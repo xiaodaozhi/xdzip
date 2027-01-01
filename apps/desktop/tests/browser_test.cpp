@@ -15877,6 +15877,18 @@ QtObject {
             if (!audit.isEmpty())
                 QVERIFY(visual_audit::save(window, audit, "wallpaper-search-empty-" + scheme));
         }
+        for (const auto *name : {"discoveryCase", "discoveryWhole", "discoveryRegex"}) {
+            auto *option = findVisual(panel, name);
+            QVERIFY(option);
+            auto *access = QAccessible::queryAccessibleInterface(option);
+            QVERIFY(access && access->actionInterface() &&
+                    !access->text(QAccessible::Name).isEmpty());
+            const bool initial = option->property("checked").toBool();
+            access->actionInterface()->doAction(QAccessibleActionInterface::toggleAction());
+            QCOMPARE(option->property("checked").toBool(), !initial);
+            access->actionInterface()->doAction(QAccessibleActionInterface::pressAction());
+            QCOMPARE(option->property("checked").toBool(), initial);
+        }
         QVERIFY(needle->setProperty("text", "second"));
         QSignalSpy done(reader, &BrowserController::discoveryLoaded);
         QVERIFY(QMetaObject::invokeMethod(run, "click"));
@@ -15887,6 +15899,8 @@ QtObject {
         const auto found = rows.first().toMap();
         QCOMPARE(found.value("id").toString(), QStringLiteral("4"));
         QCOMPARE(found.value("hit").toMap().value("line").toInt(), 1);
+        QCOMPARE(found.value("hits").toList().size(), 1);
+        QVERIFY(reader->discoverySourceValid(found.value("place").toMap()));
         QTRY_COMPARE(page->findChild<QQuickItem *>("discoveryResults")->property("count").toInt(),
                      1);
         QTRY_VERIFY(needle->width() > 0 && needle->height() > 0);
@@ -15960,12 +15974,18 @@ QtObject {
         reader.openPath(first);
         QTRY_VERIFY(reader.ready() && !reader.busy());
         QSignalSpy done(&reader, &BrowserController::discoveryLoaded);
+        QSignalSpy progress(&reader, &BrowserController::discoveryProgress);
         QVariantMap query{
             {"scope", "folder"}, {"folder", dir.path()}, {"filter", "ext:txt"}, {"needle", "旅行"}};
         QVERIFY(reader.discover(query, {}));
         QTRY_COMPARE(done.size(), 1);
         auto report = done.takeFirst().first().toMap();
         QCOMPARE(report.value("count").toInt(), 2);
+        QVERIFY(!progress.isEmpty());
+        const auto batch = progress.takeFirst().first().toMap();
+        QCOMPARE(batch.value("offset").toInt(), 0);
+        QVERIFY(batch.value("scanned").toInt() > 0);
+        QVERIFY(!batch.value("rows").toList().isEmpty());
         QCOMPARE(report.value("omitted").toInt(), 1);
         const auto items = report.value("rows").toList();
         QCOMPARE(items.last().toMap().value("place").toMap().value("source").toString(), second);
@@ -15982,6 +16002,24 @@ QtObject {
         QTRY_COMPARE(done.size(), 1);
         QVERIFY(!done.takeFirst().first().toMap().value("error").toString().isEmpty());
         QVERIFY(reader.ready() && !reader.busy());
+        QVariantMap rules{{"scope", "current"}, {"needle", "("}, {"regex", true}};
+        QVERIFY(reader.discover(rules, {}));
+        QTRY_COMPARE(done.size(), 1);
+        QCOMPARE(done.takeFirst().first().toMap().value("error").toString(),
+                 qtTrId("editor.regexError"));
+        rules["caseSensitive"] = false;
+        rules["needle"] = "[EO]";
+        rules["filter"] = "size:6";
+        QVERIFY(reader.discover(rules, {}));
+        QTRY_COMPARE(done.size(), 1);
+        const auto rows = done.takeFirst().first().toMap().value("rows").toList();
+        QCOMPARE(rows.size(), 1);
+        const auto hits = rows.first().toMap().value("hits").toList();
+        QCOMPARE(hits.size(), 2);
+        QCOMPARE(hits.last().toMap().value("column").toInt(), 3);
+        auto stale = reader.place(false);
+        stale["stamp"] = "old";
+        QVERIFY(!reader.discoverySourceValid(stale));
     }
     void discoveryNestedAndExport() {
         QTemporaryDir dir;
@@ -24593,6 +24631,40 @@ QtObject {
         QCoreApplication::sendEvent(window, &commit);
         QTRY_COMPARE(reader->selectedCount(), 1);
         QCOMPARE(reader->m_model.singleSelectedRow(), 0);
+        auto *search = findVisual(window->contentItem(), "archiveSearch");
+        QVERIFY(search);
+        search->forceActiveFocus();
+        QInputMethodEvent preedit(QStringLiteral("lv"), {});
+        QCoreApplication::sendEvent(window, &preedit);
+        QTest::qWait(300);
+        QVERIFY(reader->searchText().isEmpty());
+        QInputMethodEvent committed;
+        committed.setCommitString(QStringLiteral("ext:txt -\"旅行 计划\""));
+        QCoreApplication::sendEvent(window, &committed);
+        QVERIFY(reader->searchText().isEmpty());
+        QTRY_COMPARE(reader->searchText(), QStringLiteral("ext:txt -\"旅行 计划\""));
+        QTRY_VERIFY(!reader->busy());
+        auto *conditions = findVisual(window->contentItem(), "archiveConditions");
+        QVERIFY(conditions);
+        QTRY_COMPARE(conditions->property("count").toInt(), 2);
+        auto *edit = findVisual(conditions, "editSearchCondition");
+        QVERIFY(edit && QMetaObject::invokeMethod(edit, "click"));
+        QCOMPARE(search->property("selectedText").toString(), "ext:txt");
+        if (const auto audit = qEnvironmentVariable("XDZIP_DISCOVERY_AUDIT"); !audit.isEmpty())
+            QVERIFY(visual_audit::save(window, audit, "filters"));
+        auto *remove = findVisual(conditions, "removeSearchCondition");
+        QVERIFY(remove && QMetaObject::invokeMethod(remove, "click"));
+        QTRY_COMPARE(reader->searchText(), QStringLiteral("-\"旅行 计划\""));
+        search->forceActiveFocus();
+        QTest::keyClick(window, Qt::Key_End);
+        QTest::keyClick(window, Qt::Key_A);
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!search->hasActiveFocus());
+        QTest::qWait(300);
+        QCOMPARE(reader->searchText(), QStringLiteral("-\"旅行 计划\""));
+        auto *clearSearch = findVisual(window->contentItem(), "archiveSearchClear");
+        QVERIFY(clearSearch && QMetaObject::invokeMethod(clearSearch, "click"));
+        QTRY_VERIFY(reader->searchText().isEmpty() && !reader->busy());
         reader->requestClose();
         QTRY_VERIFY(reader->requestClose());
     }

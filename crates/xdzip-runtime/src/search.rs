@@ -135,8 +135,25 @@ fn term(token: &str) -> Option<Term> {
     })
 }
 
+/// Validate with the actual query parser and expose original UTF-16 ranges for Qt.
+pub fn search_conditions(text: &str) -> String {
+    let mut ranges = Vec::new();
+    if Search::parse_with(text, |from, to| {
+        let start = text[..from].encode_utf16().count();
+        ranges.push([start, start + text[from..to].encode_utf16().count()]);
+    })
+    .is_err()
+    {
+        return String::new();
+    }
+    serde_json::json!({"ranges":ranges}).to_string()
+}
+
 impl Search {
     pub(crate) fn parse(text: &str) -> Result<Self, ScanError> {
+        Self::parse_with(text, |_, _| {})
+    }
+    fn parse_with(text: &str, mut span: impl FnMut(usize, usize)) -> Result<Self, ScanError> {
         if text.len() > 1024 {
             return Err(ScanError::Limit);
         }
@@ -147,7 +164,7 @@ impl Search {
         // Preserve ordinary multi-word substring searches, including spaces.
         let advanced = folded.split_whitespace().any(|t| {
             t.starts_with('-')
-                || t.contains(['*', '?'])
+                || t.contains(['*', '?', '"'])
                 || matches!(
                     t.split_once(':').map(|p| p.0),
                     Some("ext" | "size" | "date" | "encrypted" | "warning" | "method" | "type")
@@ -159,20 +176,27 @@ impl Search {
         let mut terms = Vec::new();
         let mut quoted = false;
         let mut token = String::new();
-        for ch in folded.chars().chain([' ']) {
+        let mut start = None;
+        for (pos, ch) in text.char_indices().chain([(text.len(), ' ')]) {
+            if !ch.is_whitespace() {
+                start.get_or_insert(pos);
+            }
             if ch == '"' {
                 quoted = !quoted;
             } else if !quoted && ch.is_whitespace() {
+                let from = start.take().unwrap_or(pos);
                 if token.is_empty() {
                     continue;
                 }
                 if terms.len() >= 32 {
                     return Err(ScanError::Limit);
                 }
+                span(from, pos);
                 let excluded = token.starts_with('-') && token.len() > 1;
                 terms.push((
                     excluded,
-                    term(&token[usize::from(excluded)..]).ok_or(ScanError::Invalid)?,
+                    term(&token[usize::from(excluded)..].to_lowercase())
+                        .ok_or(ScanError::Invalid)?,
                 ));
                 token.clear();
             } else {
@@ -236,6 +260,17 @@ mod tests {
             encrypted: true,
             warning: true,
         }
+    }
+    #[test]
+    fn condition_ranges_preserve_original_text() {
+        assert_eq!(
+            search_conditions("🦀  -\"A B\" EXT:PNG"),
+            r#"{"ranges":[[0,2],[4,10],[11,18]]}"#
+        );
+        assert_eq!(search_conditions("literal:ext:abc"), r#"{"ranges":[]}"#);
+        assert_eq!(search_conditions("\"A B\""), r#"{"ranges":[[0,5]]}"#);
+        assert!(search_conditions("size:bad").is_empty());
+        assert!(search_conditions("type:file \"a").is_empty());
     }
     #[test]
     fn metadata_filters_are_conjunctive_and_case_insensitive() {

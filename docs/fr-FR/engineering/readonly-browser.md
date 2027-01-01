@@ -22,6 +22,8 @@ Les tailles, méthodes de compression et indicateurs de chiffrement affichés pr
 
 Le tri naturel ignore la casse, privilégie les nombres de même valeur les plus courts puis utilise l’identifiant physique. UTF-8, UTF-16 avec BOM et GB18030 jusqu’à 8 MiB par fichier. Huit niveaux, 64 MiB par archive imbriquée et 256 MiB décodés au total. Affichage limité à 10 000 résultats et 128 omissions. Vérifier annulation, mots de passe, limites, fichiers endommagés, homonymes et conservation des fichiers existants après annulation.
 
+Une requête valide démarre après 240 ms de pause hors composition IME. La recherche envoie des lots, avec au plus 32 occurrences non vides par fichier et 10 000 au total. Les lignes commencent à 1, les décalages et longueurs sont en UTF-16. Tri final par nom. Seul l’onglet conserve la position et les groupes ouverts.
+
 ## Limites multiplateformes de l’encodage des noms de fichiers
 
 La couche de format conserve les octets bruts du nom et l’identité physique. Elle privilégie le drapeau ZIP UTF-8 et Unicode Path vérifié par CRC, puis utilise une vérification UTF-8 du groupe entier et une détection statistique bornée à l’échelle de l’archive pour les noms non déclarés. Les noms historiques GBK/GB18030, Big5, Shift-JIS et similaires peuvent servir directement à parcourir, naviguer, extraire, ouvrir temporairement, exporter et modifier normalement les fichiers. Tous les consommateurs de chemins partagent les résultats de décodage figés et répètent les vérifications des chemins, d’Unicode, de la casse et des conflits de noms.

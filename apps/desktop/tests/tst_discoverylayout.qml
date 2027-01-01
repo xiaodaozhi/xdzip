@@ -25,6 +25,10 @@ Item {
                 property int selectedCount: 0
                 property var query
                 property var target
+                property bool cancelled: false
+                function cancelDiscovery() { cancelled = true; }
+                function discoverySourceValid(place) { return place.stamp === "fresh"; }
+                signal discoveryProgress(var report)
                 signal discoveryLoaded(var report)
                 function discover(options, path) { query = options; return true; }
                 function place(selection) { return {source: "C:/Archives/" + host.archive}; }
@@ -36,6 +40,28 @@ Item {
         name: "DiscoveryLayout"
         when: windowShown
 
+        function test_cancel_and_source_change() {
+            panel.present("", false);
+            panel.run("");
+            const item = {path: "doc.txt", id: "1", place: {source: reader.place(false).source, layers: [], stamp: "old"}};
+            const batch = {partial: true, offset: 0, rows: [item], scanned: 1, sources: 1, count: 1};
+            reader.discoveryProgress(batch);
+            compare(panel.results.length, 1);
+            panel.cancelScan();
+            verify(reader.cancelled);
+            reader.discoveryProgress(batch);
+            reader.discoveryLoaded({rows: [item], count: 1});
+            compare(panel.results.length, 0);
+            panel.run("");
+            reader.discoveryLoaded({rows: [item], count: 1});
+            reader.target = null;
+            panel.visit(item, false);
+            compare(reader.target, null);
+            verify(panel.opened && !!panel.problem);
+            panel.dismiss();
+            compare(panel.results.length, 0);
+            compare(Object.keys(panel.chosen).length, 0);
+        }
         function test_search_data() {
             const cases = [];
             for (const language of ["zh-CN", "en-US"])
@@ -99,7 +125,15 @@ Item {
                     {path: "releases/log.txt", id: "6", place: {source: place.source, layers: [{name: "project.zip"}]},
                      hit: {line: 8, column: 9, excerpt: "<script> second & final"}}
                 ];
+                rows[0].hits = [rows[0].hit, {line: 27, column: 2, highlight: 2, shown: query.length,
+                    excerpt: zh ? "记录日出时间和天气。" : "A second stop at the lake."}];
                 reader.target = null;
+                reader.discoveryProgress({partial: true, rows: rows.slice(0, 1), offset: 0, count: 1, sources: 1, scanned: 4});
+                tryCompare(results, "count", 1);
+                verify(panel.pending);
+                reader.discoveryProgress({partial: true, rows: rows.slice(1), offset: 1, count: 3, sources: 2, scanned: 20});
+                tryCompare(results, "count", 3);
+                compare(results.currentIndex, 0);
                 reader.discoveryLoaded({rows, count: 3, scanned: 24, omitted: 1,
                     issues: [{kind: "password", name: "private.txt"}]});
                 tryCompare(results, "count", 3);
@@ -134,6 +168,33 @@ Item {
                 verify(locate.visible && locate.mapToItem(row, locate.width, 0).x <= row.width);
                 verify(TestFixture.screenshotReady(host.contentItem));
                 grabImage(host.contentItem).save("results-" + data.tag + ".png");
+                const expand = findChild(row, "discoveryExpand");
+                verify(expand.visible);
+                mouseClick(expand);
+                tryVerify(() => row.expanded && row.height > next.height);
+                results.forceActiveFocus();
+                keyClick(Qt.Key_Down);
+                tryCompare(row, "selectedHit", 1);
+                if (data.scale === 1) {
+                    verify(TestFixture.screenshotReady(host.contentItem));
+                    grabImage(host.contentItem).save("expanded-" + data.tag + ".png");
+                }
+                keyClick(Qt.Key_Return);
+                compare(panel.pending, false);
+                compare(results.currentIndex, 0);
+                verify(reader.target !== null);
+                compare(panel.suspended, true);
+                compare(reader.target.focusHit.line, 27);
+                panel.resume();
+                tryVerify(() => results.activeFocus);
+                compare(row.selectedHit, 1);
+                verify(row.expanded);
+                compare(needle.text, query);
+                keyClick(Qt.Key_Up);
+                tryCompare(row, "selectedHit", 0);
+                mouseClick(expand);
+                tryVerify(() => !row.expanded);
+                reader.target = null;
                 if (data.scale === 1.5) {
                     mouseClick(order);
                     tryVerify(() => order.popup.opened);

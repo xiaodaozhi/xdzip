@@ -48,7 +48,9 @@ Größen sind ganze Bytes oder binäre `K`, `M`, `G`. Für Datumswerte zählt de
 
 Im Kontextmenü öffnet **Ordner öffnen** den übergeordneten Ordner. **Zurück zu Treffern** stellt Suche, Sortierung und die genaue Datei auch bei Namensgleichheit wieder her. Ohne Auswahl entpacken Schnellaktion und **Treffer entpacken** nur passende Dateien. Ordnertreffer fügen keine weiteren Dateien hinzu.
 
-Im Suchmenü kombiniert die **Volltextsuche** Text mit Beachtung der Großschreibung und Filter. Wählen Sie den aktuellen Ordner, offene Tabs, Archive direkt in einem Ordner oder die Auswahl und bei Bedarf die Tiefe. Ein Doppelklick markiert den ersten Treffer der Datei. Ohne Text werden nur Eigenschaften geprüft. **Dateiliste exportieren** sucht erneut. Wählen Sie Quelle, Pfade, Größe und SHA-256 und speichern Sie als CSV, JSON, TXT oder HTML unter neuem Namen.
+Eine Eingabepause filtert Namen, Enter sucht sofort. Eine Bedingung anklicken, um den Originaltext zu bearbeiten, oder daneben auf Schließen klicken, um sie zu entfernen.
+
+Im Suchmenü kombiniert die **Volltextsuche** Text mit Beachtung der Großschreibung und Filter. Wählen Sie den aktuellen Ordner, offene Tabs, Archive direkt in einem Ordner oder die Auswahl und bei Bedarf die Tiefe. Die Beachtung der Großschreibung ist voreingestellt. Ganze Wörter und reguläre Ausdrücke sind optional. Während der Suche die Trefferzahl aufklappen und eine Textstelle doppelt anklicken. Beim Zurückkehren bleiben Filter und Position im Tab erhalten. Ohne Text werden nur Eigenschaften geprüft. **Dateiliste exportieren** sucht erneut. Wählen Sie Quelle, Pfade, Größe und SHA-256 und speichern Sie als CSV, JSON, TXT oder HTML unter neuem Namen.
 
 ## Verschachtelte Archive durchsuchen
 

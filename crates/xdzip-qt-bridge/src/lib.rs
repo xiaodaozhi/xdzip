@@ -351,6 +351,7 @@ mod ffi {
         fn stop_plan(self: &PlanScan);
         fn review_plan(self: &PlanScan, request: &str) -> String;
         fn valid_output_types(text: &str, include_only: bool) -> bool;
+        fn search_conditions(text: &str) -> String;
         fn valid_creation_exclusions(text: &str) -> bool;
         fn external_digest(path: &str) -> String;
         fn valid_entry_name(name: &str) -> bool;
@@ -579,6 +580,9 @@ fn valid_output_types(text: &str, include_only: bool) -> bool {
         .is_ok()
 }
 
+fn search_conditions(text: &str) -> String {
+    xdzip_runtime::search_conditions(text)
+}
 fn valid_creation_exclusions(text: &str) -> bool {
     creation_exclusions(text).is_some()
 }

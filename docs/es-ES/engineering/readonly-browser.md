@@ -22,6 +22,8 @@ Los tamaños, métodos de compresión e indicadores de cifrado mostrados procede
 
 El orden natural ignora mayúsculas, prioriza la representación más corta del mismo número y desempata por ID físico. UTF-8, UTF-16 con BOM y GB18030 hasta 8 MiB por archivo. Ocho niveles, 64 MiB por archivo anidado y 256 MiB decodificados en total. Se muestran hasta 10 000 coincidencias y 128 omisiones. Verifique cancelación, contraseñas, límites, daños, nombres repetidos y conservación de archivos existentes al cancelar.
 
+Las consultas válidas se aplican tras 240 ms de pausa fuera de la composición IME. Los resultados llegan por lotes, hasta 32 coincidencias no vacías por archivo y 10 000 en total. Líneas desde 1, desplazamientos y longitudes en UTF-16. Orden final por nombre. La expansión y posición solo se conservan en la pestaña.
+
 ## Límites multiplataforma de codificación de nombres
 
 La capa de formato conserva los bytes originales del nombre y la identidad física. Prioriza el indicador ZIP UTF-8 y Unicode Path validado por CRC, después la comprobación UTF-8 del grupo completo y la detección estadística acotada por archivo para nombres sin declaración. Los nombres heredados GBK/GB18030, Big5, Shift-JIS y similares pueden utilizarse directamente para explorar, navegar, extraer, abrir temporalmente, exportar y modificar normalmente. Todos los consumidores de rutas comparten los resultados de decodificación fijados y repiten las comprobaciones de ruta, Unicode, mayúsculas y conflictos de nombres.

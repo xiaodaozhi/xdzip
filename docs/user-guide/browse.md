@@ -48,7 +48,9 @@ Use integer sizes in bytes or binary `K`, `M`, `G`. Dates use the displayed cale
 
 Right-click a result and choose **Open containing folder**. **Back to results** restores the search, sort and exact file, including duplicate names. With nothing selected, **Extract matches** and quick extraction use matching files only. A folder hit does not add its descendants.
 
-Choose **Full-text search** in the search menu to combine case-sensitive text with existing filters. Select the current folder, open tabs, archives directly in a local folder, or the selection. Optionally set a nesting depth. Each file shows its first matching line. Double-click to select the text. Leave the content blank to match metadata only. **Export file list** reruns the current criteria. Choose source, paths, size and SHA-256, then save as CSV, JSON, TXT or HTML under a new name.
+Pause typing to filter names or press Enter to search immediately. Click a condition to select its original text for editing or use the adjacent close button to remove it.
+
+Choose **Full-text search** in the search menu to combine case-sensitive text with existing filters. Select the current folder, open tabs, archives directly in a local folder, or the selection. Optionally set a nesting depth. Case matching is on by default. You can also match whole words or regular expressions. Browse results during the scan, expand the match count and double-click a snippet to select it. Returning restores the tab’s filters and position. Leave the content blank to match metadata only. **Export file list** reruns the current criteria. Choose source, paths, size and SHA-256, then save as CSV, JSON, TXT or HTML under a new name.
 
 ## Browse archives inside archives
 

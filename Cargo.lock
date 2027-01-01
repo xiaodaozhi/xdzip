@@ -27,6 +27,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "aho-corasick"
+version = "1.1.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c982642fa9e8606056828ee9a8505737230110bb1099153c79efe865c59d12ba"
+dependencies = [
+ "memchr",
+]
+
+[[package]]
 name = "alloc-no-stdlib"
 version = "2.0.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1522,6 +1531,35 @@ dependencies = [
 ]
 
 [[package]]
+name = "regex"
+version = "1.13.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9807af0e638c12e753aa1b4e601791bf2a8f71274023c8bbeec12fc149950857"
+dependencies = [
+ "aho-corasick",
+ "memchr",
+ "regex-automata",
+ "regex-syntax",
+]
+
+[[package]]
+name = "regex-automata"
+version = "0.4.19"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "41d60ef07df457506a0a1a2073112eb4aae5733dbd2813c3da77d1b0fd441158"
+dependencies = [
+ "aho-corasick",
+ "memchr",
+ "regex-syntax",
+]
+
+[[package]]
+name = "regex-syntax"
+version = "0.8.12"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d902046e6a28a1e4c3cab97258a0ce11e994903f01c2d97a9447a0b3df85f4f6"
+
+[[package]]
 name = "ripemd"
 version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2471,7 +2509,7 @@ dependencies = [
 
 [[package]]
 name = "xdzip-bridge-probe"
-version = "0.45.0"
+version = "0.46.0"
 dependencies = [
  "cxx",
  "cxx-build",
@@ -2479,7 +2517,7 @@ dependencies = [
 
 [[package]]
 name = "xdzip-cab-probe"
-version = "0.45.0"
+version = "0.46.0"
 dependencies = [
  "serde_json",
  "xdzip-codec-api",
@@ -2488,7 +2526,7 @@ dependencies = [
 
 [[package]]
 name = "xdzip-cli"
-version = "0.45.0"
+version = "0.46.0"
 dependencies = [
  "clap",
  "ed25519-dalek",
@@ -2511,7 +2549,7 @@ dependencies = [
 
 [[package]]
 name = "xdzip-codec-7z"
-version = "0.45.0"
+version = "0.46.0"
 dependencies = [
  "aes",
  "getrandom 0.4.2",
@@ -2525,7 +2563,7 @@ dependencies = [
 
 [[package]]
 name = "xdzip-codec-aescrypt"
-version = "0.45.0"
+version = "0.46.0"
 dependencies = [
  "aes",
  "constant_time_eq 0.6.1",
@@ -2537,7 +2575,7 @@ dependencies = [
 
 [[package]]
 name = "xdzip-codec-alz"
-version = "0.45.0"
+version = "0.46.0"
 dependencies = [
  "xdzip-codec-api",
  "xdzip-codec-deflate-member",
@@ -2548,7 +2586,7 @@ dependencies = [
 
 [[package]]
 name = "xdzip-codec-api"
-version = "0.45.0"
+version = "0.46.0"
 dependencies = [
  "chardetng",
  "encoding_rs",
@@ -2557,7 +2595,7 @@ dependencies = [
 
 [[package]]
 name = "xdzip-codec-arc"
-version = "0.45.0"
+version = "0.46.0"
 dependencies = [
  "xdzip-codec-api",
  "xdzip-compression",
@@ -2567,7 +2605,7 @@ dependencies = [
 
 [[package]]
 name = "xdzip-codec-arj"
-version = "0.45.0"
+version = "0.46.0"
 dependencies = [
  "xdzip-codec-api",
  "xdzip-compression",
@@ -2578,7 +2616,7 @@ dependencies = [
 
 [[package]]
 name = "xdzip-codec-asar"
-version = "0.45.0"
+version = "0.46.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -2589,7 +2627,7 @@ dependencies = [
 
 [[package]]
 name = "xdzip-codec-bh"
-version = "0.45.0"
+version = "0.46.0"
 dependencies = [
  "xdzip-codec-api",
  "xdzip-compression",
@@ -2599,7 +2637,7 @@ dependencies = [
 
 [[package]]
 name = "xdzip-codec-bridge"
-version = "0.45.0"
+version = "0.46.0"
 dependencies = [
  "cxx",
  "cxx-build",
@@ -2612,7 +2650,7 @@ dependencies = [
 
 [[package]]
 name = "xdzip-codec-cab"
-version = "0.45.0"
+version = "0.46.0"
 dependencies = [
  "xdzip-codec-api",
  "xdzip-compression",
@@ -2621,7 +2659,7 @@ dependencies = [
 
 [[package]]
 name = "xdzip-codec-cfb"
-version = "0.45.0"
+version = "0.46.0"
 dependencies = [
  "xdzip-codec-api",
  "xdzip-domain",
@@ -2629,7 +2667,7 @@ dependencies = [
 
 [[package]]
 name = "xdzip-codec-deb"
-version = "0.45.0"
+version = "0.46.0"
 dependencies = [
  "xdzip-codec-api",
  "xdzip-codec-stream",
@@ -2639,7 +2677,7 @@ dependencies = [
 
 [[package]]
 name = "xdzip-codec-deflate-member"
-version = "0.45.0"
+version = "0.46.0"
 dependencies = [
  "xdzip-codec-api",
  "xdzip-compression",
@@ -2648,7 +2686,7 @@ dependencies = [
 
 [[package]]
 name = "xdzip-codec-egg"
-version = "0.45.0"
+version = "0.46.0"
 dependencies = [
  "xdzip-codec-api",
  "xdzip-codec-deflate-member",
@@ -2659,7 +2697,7 @@ dependencies = [
 
 [[package]]
 name = "xdzip-codec-lha"
-version = "0.45.0"
+version = "0.46.0"
 dependencies = [
  "xdzip-codec-api",
  "xdzip-compression",
@@ -2669,7 +2707,7 @@ dependencies = [
 
 [[package]]
 name = "xdzip-codec-native"
-version = "0.45.0"
+version = "0.46.0"
 dependencies = [
  "xdzip-codec-api",
  "xdzip-domain",
@@ -2678,7 +2716,7 @@ dependencies = [
 
 [[package]]
 name = "xdzip-codec-nsis"
-version = "0.45.0"
+version = "0.46.0"
 dependencies = [
  "xdzip-codec-api",
  "xdzip-compression",
@@ -2687,7 +2725,7 @@ dependencies = [
 
 [[package]]
 name = "xdzip-codec-optical"
-version = "0.45.0"
+version = "0.46.0"
 dependencies = [
  "roxmltree",
  "sha1",
@@ -2698,7 +2736,7 @@ dependencies = [
 
 [[package]]
 name = "xdzip-codec-pea"
-version = "0.45.0"
+version = "0.46.0"
 dependencies = [
  "adler2",
  "blake2",
@@ -2716,7 +2754,7 @@ dependencies = [
 
 [[package]]
 name = "xdzip-codec-rar"
-version = "0.45.0"
+version = "0.46.0"
 dependencies = [
  "aes",
  "xdzip-codec-api",
@@ -2728,7 +2766,7 @@ dependencies = [
 
 [[package]]
 name = "xdzip-codec-stream"
-version = "0.45.0"
+version = "0.46.0"
 dependencies = [
  "flate2",
  "xdzip-codec-api",
@@ -2739,7 +2777,7 @@ dependencies = [
 
 [[package]]
 name = "xdzip-codec-tar"
-version = "0.45.0"
+version = "0.46.0"
 dependencies = [
  "flate2",
  "tar",
@@ -2751,7 +2789,7 @@ dependencies = [
 
 [[package]]
 name = "xdzip-codec-uu"
-version = "0.45.0"
+version = "0.46.0"
 dependencies = [
  "xdzip-codec-api",
  "xdzip-domain",
@@ -2759,7 +2797,7 @@ dependencies = [
 
 [[package]]
 name = "xdzip-codec-zip"
-version = "0.45.0"
+version = "0.46.0"
 dependencies = [
  "flate2",
  "getrandom 0.4.2",
@@ -2776,14 +2814,14 @@ dependencies = [
 
 [[package]]
 name = "xdzip-compression"
-version = "0.45.0"
+version = "0.46.0"
 dependencies = [
  "flate2",
 ]
 
 [[package]]
 name = "xdzip-crypto"
-version = "0.45.0"
+version = "0.46.0"
 dependencies = [
  "aes",
  "cmac",
@@ -2803,11 +2841,11 @@ dependencies = [
 
 [[package]]
 name = "xdzip-domain"
-version = "0.45.0"
+version = "0.46.0"
 
 [[package]]
 name = "xdzip-extract-plan"
-version = "0.45.0"
+version = "0.46.0"
 dependencies = [
  "xdzip-codec-api",
  "xdzip-domain",
@@ -2815,7 +2853,7 @@ dependencies = [
 
 [[package]]
 name = "xdzip-io"
-version = "0.45.0"
+version = "0.46.0"
 dependencies = [
  "cap-fs-ext",
  "cap-std",
@@ -2830,7 +2868,7 @@ dependencies = [
 
 [[package]]
 name = "xdzip-m2-probe"
-version = "0.45.0"
+version = "0.46.0"
 dependencies = [
  "xdzip-codec-api",
  "xdzip-runtime",
@@ -2838,7 +2876,7 @@ dependencies = [
 
 [[package]]
 name = "xdzip-m3-probe"
-version = "0.45.0"
+version = "0.46.0"
 dependencies = [
  "xdzip-runtime",
  "zeroize",
@@ -2846,7 +2884,7 @@ dependencies = [
 
 [[package]]
 name = "xdzip-m4-probe"
-version = "0.45.0"
+version = "0.46.0"
 dependencies = [
  "xdzip-runtime",
  "zeroize",
@@ -2854,7 +2892,7 @@ dependencies = [
 
 [[package]]
 name = "xdzip-optical-probe"
-version = "0.45.0"
+version = "0.46.0"
 dependencies = [
  "serde_json",
  "xdzip-codec-api",
@@ -2863,7 +2901,7 @@ dependencies = [
 
 [[package]]
 name = "xdzip-plugin-host"
-version = "0.45.0"
+version = "0.46.0"
 dependencies = [
  "cap-fs-ext",
  "cap-std",
@@ -2880,11 +2918,11 @@ dependencies = [
 
 [[package]]
 name = "xdzip-plugin-protocol"
-version = "0.45.0"
+version = "0.46.0"
 
 [[package]]
 name = "xdzip-qt-bridge"
-version = "0.45.0"
+version = "0.46.0"
 dependencies = [
  "csv",
  "cxx",
@@ -2902,7 +2940,7 @@ dependencies = [
 
 [[package]]
 name = "xdzip-runtime"
-version = "0.45.0"
+version = "0.46.0"
 dependencies = [
  "blake3",
  "chardetng",
@@ -2911,6 +2949,7 @@ dependencies = [
  "flate2",
  "libc",
  "md-5",
+ "regex",
  "serde_json",
  "sha1",
  "sha2 0.10.9",
@@ -2944,7 +2983,7 @@ dependencies = [
 
 [[package]]
 name = "xdzip-update"
-version = "0.45.0"
+version = "0.46.0"
 dependencies = [
  "base64ct",
  "ed25519-dalek",
@@ -2957,7 +2996,7 @@ dependencies = [
 
 [[package]]
 name = "xdzip-update-helper"
-version = "0.45.0"
+version = "0.46.0"
 dependencies = [
  "libc",
  "serde",

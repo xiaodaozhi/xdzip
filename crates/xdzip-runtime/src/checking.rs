@@ -340,7 +340,7 @@ pub(crate) fn run(job: Job, id: u64, control: &Control, publish: &mut dyn FnMut(
         let mut source = job.source.fork().map_err(|_| "source_changed")?;
         stats.status = Status::Running;
         emit(&mut stats, start, publish);
-        let checked = if job.format.descriptor().container != "tar" {
+        let checked: Result<(), &'static str> = if job.format.descriptor().container != "tar" {
             let mut ignore_progress = |_: u64| {};
             let mut input = Counted {
                 source: &mut source,

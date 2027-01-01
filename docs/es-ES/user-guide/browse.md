@@ -48,7 +48,9 @@ Usa bytes enteros o unidades binarias `K`, `M`, `G`. Las fechas se comparan por 
 
 Haz clic derecho en un resultado y elige **Abrir carpeta principal**. **Volver a resultados** restaura la búsqueda, el orden y el archivo exacto incluso con nombres duplicados. Sin selección, la extracción rápida y **Extraer resultados** solo extraen archivos coincidentes. Una carpeta coincidente no añade sus descendientes.
 
-En el menú de búsqueda, **Búsqueda de texto completo** combina texto sensible a mayúsculas y filtros. Elija la carpeta actual, las pestañas abiertas, los archivos comprimidos directamente en una carpeta o la selección y la profundidad. Un doble clic selecciona la primera coincidencia del archivo. Sin texto se consultan solo los atributos. **Exportar lista** repite la búsqueda. Seleccione origen, rutas, tamaño y SHA-256 y guarde en CSV, JSON, TXT o HTML con un nombre nuevo.
+Haga una pausa al escribir para filtrar nombres o pulse Intro para buscar de inmediato. Pulse una condición para editar el texto o el cierre adyacente para quitarla.
+
+En el menú de búsqueda, **Búsqueda de texto completo** combina texto sensible a mayúsculas y filtros. Elija la carpeta actual, las pestañas abiertas, los archivos comprimidos directamente en una carpeta o la selección y la profundidad. Se distinguen mayúsculas por defecto. Puede buscar palabras completas o expresiones regulares. Durante la búsqueda, despliegue el recuento y haga doble clic en un fragmento. Al volver se conservan los filtros y la posición de la pestaña. Sin texto se consultan solo los atributos. **Exportar lista** repite la búsqueda. Seleccione origen, rutas, tamaño y SHA-256 y guarde en CSV, JSON, TXT o HTML con un nombre nuevo.
 
 ## Explorar archivos comprimidos anidados
 

@@ -620,6 +620,8 @@ class BrowserController : public QObject {
                                           const QString &suffix, bool separate,
                                           const QDateTime &when) const;
     Q_INVOKABLE bool validOutputTypes(const QString &text, bool includeOnly) const;
+    Q_INVOKABLE bool discoverySourceValid(const QVariantMap &place) const;
+    Q_INVOKABLE QVariantMap searchConditions(const QString &text) const;
     Q_INVOKABLE bool validCreationExclusions(const QString &text) const;
     Q_INVOKABLE void reportConversionUnavailable();
     Q_INVOKABLE QVariantMap conversionSource(bool all) const;
@@ -744,6 +746,7 @@ class BrowserController : public QObject {
     void creationStarted(const QString &task);
     void updateStarted(const QString &task);
     void archiveCommentLoaded(const QVariantMap &comment);
+    void discoveryProgress(const QVariantMap &report);
     void discoveryLoaded(const QVariantMap &report);
     void hashLoaded(const QVariantMap &report);
     void recoveryLoaded(const QVariantMap &report);

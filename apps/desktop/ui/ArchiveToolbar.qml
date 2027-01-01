@@ -21,9 +21,41 @@ Rectangle {
     signal discoveryRequested(string filter, bool inventory)
     signal searchRequested(string query)
     property string appliedSearch: ""
+    property var queryParser: null
+    readonly property string draft: searchField.text
+    readonly property var conditions: queryParser && draft.length && !searchField.inputMethodComposing
+        ? queryParser.searchConditions(draft).ranges : undefined
+    property bool editingQuery: false
+    function editCondition(span) {
+        delay.stop();
+        searchField.forceActiveFocus(Qt.ShortcutFocusReason);
+        searchField.select(span[0], span[1]);
+    }
+    function removeCondition(span) {
+        const left = draft.slice(0, span[0]).trim();
+        const right = draft.slice(span[1]).trim();
+        applySearch(left + (left && right ? " " : "") + right);
+        searchField.forceActiveFocus();
+    }
+    function submitDraft() {
+        if (searchField.inputMethodComposing) return;
+        delay.stop();
+        editingQuery = false;
+        searchRequested(draft);
+    }
+    Timer {
+        id: delay
+        interval: 240
+        onTriggered: {
+            if (root.visible && root.canSearch && (!root.draft || root.conditions !== undefined))
+                root.submitDraft();
+        }
+    }
     property bool hasMatches: false
     signal extractMatchesRequested()
     function showSearch(query) {
+        delay.stop();
+        editingQuery = false;
         searchField.text = query;
         searchField.cursorPosition = query.length;
     }
@@ -88,7 +120,7 @@ Rectangle {
         searchField.selectAll();
     }
     function clearSearch() {
-        searchField.clear();
+        showSearch("");
     }
     color: Theme.surface
     // Keep source-measured logical geometry at 100%; grow for accessible text sizes.
@@ -500,11 +532,19 @@ Rectangle {
             placeholderText: qsTrId("ui.1cd2322e6ab6")
             maximumLength: 256
             enabled: root.canSearch
-            onAccepted: root.searchRequested(text)
-            Keys.onEscapePressed: {
-                clear();
-                root.searchRequested("");
+            onTextEdited: {
+                root.editingQuery = true;
+                if (inputMethodComposing) delay.stop();
+                else if (!length) root.submitDraft();
+                else delay.restart();
             }
+            onInputMethodComposingChanged: {
+                if (inputMethodComposing) delay.stop();
+                else if (root.editingQuery) delay.restart();
+            }
+            onAccepted: root.submitDraft()
+            // Escape is handled by FocusDismissPolicy. Never send an abandoned draft.
+            onActiveFocusChanged: if (!activeFocus) delay.stop()
             color: Theme.text
             placeholderTextColor: Theme.textSecondary
             selectionColor: Theme.accent
@@ -668,8 +708,7 @@ Rectangle {
                 height: Theme.mainUnits(28)
                 Accessible.name: qsTrId("ui.b6f00afa6537")
                 onClicked: {
-                    searchField.clear();
-                    root.searchRequested("");
+                    root.applySearch("");
                     searchField.forceActiveFocus();
                 }
                 contentItem: UiIcon {

@@ -48,7 +48,9 @@ Use tamanhos em bytes inteiros ou unidades binárias `K`, `M`, `G`. Datas usam o
 
 Clique com o botão direito e escolha **Abrir pasta do arquivo**. **Voltar aos resultados** restaura a busca, a ordenação e o arquivo exato mesmo com nomes repetidos. Sem seleção, a extração rápida e **Extrair resultados** processam apenas os arquivos correspondentes. Uma pasta encontrada não inclui seus descendentes.
 
-No menu de pesquisa, **Pesquisa de texto completo** combina texto sensível a maiúsculas e filtros. Escolha a pasta atual, abas abertas, arquivos compactados diretamente em uma pasta ou a seleção e defina a profundidade. Um clique duplo seleciona a primeira ocorrência do arquivo. Sem texto, só os atributos são pesquisados. **Exportar lista** refaz a pesquisa. Selecione origem, caminhos, tamanho e SHA-256 e salve como CSV, JSON, TXT ou HTML com um nome novo.
+Faça uma pausa ao digitar para filtrar nomes ou pressione Enter para buscar imediatamente. Clique na condição para editar o texto ou no botão de fechar ao lado para removê-la.
+
+No menu de pesquisa, **Pesquisa de texto completo** combina texto sensível a maiúsculas e filtros. Escolha a pasta atual, abas abertas, arquivos compactados diretamente em uma pasta ou a seleção e defina a profundidade. Por padrão, a pesquisa diferencia maiúsculas. Você pode usar palavras inteiras ou expressões regulares. Durante a busca, expanda a contagem e clique duas vezes no trecho. Ao voltar, os filtros e a posição da aba são mantidos. Sem texto, só os atributos são pesquisados. **Exportar lista** refaz a pesquisa. Selecione origem, caminhos, tamanho e SHA-256 e salve como CSV, JSON, TXT ou HTML com um nome novo.
 
 ## Explorar arquivos compactados aninhados
 
