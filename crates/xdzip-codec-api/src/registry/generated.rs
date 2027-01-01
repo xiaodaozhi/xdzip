@@ -1243,7 +1243,9 @@ pub(super) static DESCRIPTORS: &[FormatDescriptor] = &[
             "zlib",
         ],
         write_methods: &[],
-        read_encryption: &[],
+        read_encryption: &[
+            "ghost-password",
+        ],
         write_encryption: &[],
         read_volumes: &[
             "ghs",

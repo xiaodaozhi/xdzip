@@ -33,15 +33,23 @@ fn parse(
     reader: &mut ImageReader<'_>,
     format: Format,
     limits: ScanLimits,
+    password: Option<&str>,
 ) -> Result<Index, ScanError> {
-    let index = match format {
+    if format == Format::Gho {
+        disk::ghost::authenticate(reader, password)?;
+    }
+    let mut index = match format {
         Format::Iso => iso::scan(reader, limits)?,
         Format::Wim => wim::scan(reader, limits)?,
-        Format::Gho | Format::Vhd | Format::Vhdx => disk::scan(reader, format, limits)?,
+        Format::Gho | Format::Vhd | Format::Vhdx => disk::scan(reader, format, limits, None)?,
         Format::Udf => udf::scan(reader, limits)?,
         _ => return Err(ScanError::Unsupported),
     };
-    for record in &index.records {
+    for record in &mut index.records {
+        if reader.ghost.is_some() {
+            record.entry.encrypted = true;
+            record.entry.password_supported = true;
+        }
         reader.check()?;
         for extent in &record.extents {
             if let Extent::Data { offset, length } = extent
@@ -57,6 +65,42 @@ fn parse(
 }
 
 impl OpticalCodec {
+    /// Single traversal for disk catalogs. The receiving host discards
+    /// provisional rows if the worker fails before its completion frame.
+    pub fn stream_disk(
+        &self,
+        source: &mut dyn ReadSource,
+        control: &Cancellation,
+        limits: ScanLimits,
+        password: Option<&str>,
+        mut publish: impl FnMut(Entry) -> Result<(), ScanError>,
+    ) -> Result<(), ScanError> {
+        if !matches!(self.format, Format::Vhd | Format::Vhdx | Format::Gho)
+            || !matches!(source.wim_images(), Some([0, _, 0, _]))
+        {
+            return Err(ScanError::Invalid);
+        }
+        let budget = limits
+            .read_bytes
+            .min(ScanLimits::for_catalog(self.format).read_bytes);
+        let mut reader = ImageReader::new(source, control, budget)?;
+        if self.format == Format::Gho {
+            disk::ghost::authenticate(&mut reader, password)?;
+        }
+        let protected = reader.ghost.is_some();
+        let mut emit = |page: Index| {
+            for record in page.records {
+                control.check()?;
+                let mut row = record.entry;
+                row.encrypted = protected;
+                row.password_supported = protected;
+                publish(row)?;
+            }
+            Ok(())
+        };
+        let tail = disk::scan(&mut reader, self.format, limits, Some(&mut emit))?;
+        emit(tail)
+    }
     /// Stream verified UTF-8 WIM rows in a single metadata traversal. The
     /// caller discards all pages on failure. Payloads revalidate their page.
     pub fn stream_wim(
@@ -91,6 +135,15 @@ impl MetadataCodec for OpticalCodec {
         control: &Cancellation,
         limits: ScanLimits,
     ) -> Result<Vec<Entry>, ScanError> {
+        self.scan_with_password(source, control, limits, None)
+    }
+    fn scan_with_password(
+        &self,
+        source: &mut dyn ReadSource,
+        control: &Cancellation,
+        limits: ScanLimits,
+        password: Option<&str>,
+    ) -> Result<Vec<Entry>, ScanError> {
         let mut reader = ImageReader::new(
             source,
             control,
@@ -98,7 +151,7 @@ impl MetadataCodec for OpticalCodec {
                 .read_bytes
                 .min(ScanLimits::for_catalog(self.format).read_bytes),
         )?;
-        let index = parse(&mut reader, self.format, limits)?;
+        let index = parse(&mut reader, self.format, limits, password)?;
         Ok(index
             .records
             .into_iter()
@@ -112,6 +165,8 @@ fn decode_error(error: ScanError) -> DecodeError {
         ScanError::Limit => DecodeError::Limit,
         ScanError::Cancelled => DecodeError::Cancelled,
         ScanError::Unsupported => DecodeError::Unsupported,
+        ScanError::PasswordRequired => DecodeError::PasswordRequired,
+        ScanError::WrongPassword => DecodeError::WrongPassword,
         _ => DecodeError::Integrity,
     }
 }
@@ -166,6 +221,16 @@ impl OpticalCodec {
         control: &'a Cancellation,
         limits: ScanLimits,
     ) -> Result<IndexedPayload<'a>, DecodeError> {
+        self.indexed_payload_with_password(source, control, limits, None)
+    }
+    /// Authenticate again inside each isolated payload worker before reading records.
+    pub fn indexed_payload_with_password<'a>(
+        &self,
+        source: &'a mut dyn ReadSource,
+        control: &'a Cancellation,
+        limits: ScanLimits,
+        password: Option<&str>,
+    ) -> Result<IndexedPayload<'a>, DecodeError> {
         let mut reader = ImageReader::new(
             source,
             control,
@@ -174,7 +239,7 @@ impl OpticalCodec {
                 .min(ScanLimits::for_catalog(self.format).read_bytes),
         )
         .map_err(decode_error)?;
-        let index = parse(&mut reader, self.format, limits).map_err(decode_error)?;
+        let index = parse(&mut reader, self.format, limits, password).map_err(decode_error)?;
         reader.set_budget(INPUT_LIMIT);
         Ok(IndexedPayload(Payload {
             reader,
@@ -191,10 +256,19 @@ impl PayloadCodec for OpticalCodec {
         snapshot: &[Entry],
         control: &'a Cancellation,
     ) -> Result<Box<dyn PayloadReader + 'a>, DecodeError> {
+        self.open_payload_with_password(source, snapshot, control, None)
+    }
+    fn open_payload_with_password<'a>(
+        &self,
+        source: &'a mut dyn ReadSource,
+        snapshot: &[Entry],
+        control: &'a Cancellation,
+        password: Option<&str>,
+    ) -> Result<Box<dyn PayloadReader + 'a>, DecodeError> {
         let limits = ScanLimits::for_catalog(self.format);
         let mut reader =
             ImageReader::new(source, control, limits.read_bytes).map_err(decode_error)?;
-        let index = parse(&mut reader, self.format, limits).map_err(decode_error)?;
+        let index = parse(&mut reader, self.format, limits, password).map_err(decode_error)?;
         if index.records.len() != snapshot.len()
             || index
                 .records
@@ -235,7 +309,7 @@ impl PayloadReader for Payload<'_> {
         if record.entry != *entry {
             return Err(DecodeError::Integrity);
         }
-        if entry.warning || entry.link || entry.encrypted {
+        if entry.warning || entry.link || (entry.encrypted && self.reader.ghost.is_none()) {
             return Err(DecodeError::Unsupported);
         }
         if entry.size > FILE_LIMIT {

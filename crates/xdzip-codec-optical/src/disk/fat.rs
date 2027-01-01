@@ -155,69 +155,75 @@ pub(super) fn scan(
         if depth > 256 || prefix.len() > 4096 {
             return Err(Limit);
         }
-        let data = if id == 0 && depth == 0 && bits != 28 {
-            v.read(root * sector, (roots * 32) as usize)?
+        let ranges = if id == 0 && depth == 0 && bits != 28 {
+            vec![(root * sector, roots * 32)]
         } else {
-            let mut data = vec![];
-            for (p, n) in fat.chain(id, 16 * MIB)? {
-                data.extend_from_slice(&v.read(p, n as usize)?);
-            }
-            data
+            fat.chain(id, (xdzip_codec_api::MAX_IMAGE_ENTRIES as u64) * 32)?
         };
+        // Slots are sector aligned. Keep a partial long name across page and
+        // cluster-run boundaries, but never hold an entire directory in RAM.
         let mut long = Vec::new();
-        for row in data.as_chunks::<32>().0 {
-            v.reader.check()?;
-            if row[0] == 0 {
-                break;
-            }
-            if row[0] == 229 {
-                long.clear();
-                continue;
-            }
-            if row[11] == 15 {
-                if long.len() == 20 {
-                    return Err(Invalid);
+        'ranges: for (pos, length) in ranges {
+            for offset in (0..length).step_by(MIB as usize) {
+                let data = v.read(pos + offset, (length - offset).min(MIB) as usize)?;
+                for row in data.as_chunks::<32>().0 {
+                    v.reader.check()?;
+                    if row[0] == 0 {
+                        break 'ranges;
+                    }
+                    if row[0] == 229 {
+                        long.clear();
+                        continue;
+                    }
+                    if row[11] == 15 {
+                        if long.len() == 20 {
+                            return Err(Invalid);
+                        }
+                        long.push(*row);
+                        continue;
+                    }
+                    if row[11] & 8 != 0
+                        || &row[..11] == b".          "
+                        || &row[..11] == b"..         "
+                    {
+                        long.clear();
+                        continue;
+                    }
+                    let dir = row[11] & 16 != 0;
+                    let mut name = format!("{prefix}{}", filename(row, &long)?);
+                    long.clear();
+                    let cluster = u16le(row, 26)? as u32
+                        | if bits == 28 {
+                            (u16le(row, 20)? as u32) << 16
+                        } else {
+                            0
+                        };
+                    let size = u32le(row, 28)? as u64;
+                    let mut extents = vec![];
+                    if dir {
+                        name.push('/');
+                        todo.push_back((name.clone(), cluster, depth + 1));
+                    } else if size > 0 {
+                        let mut left = size;
+                        for (p, n) in fat.chain(cluster, size)? {
+                            extents.extend(v.extents(p, n.min(left))?);
+                            left = left.saturating_sub(n);
+                        }
+                        if left != 0 {
+                            return Err(Invalid);
+                        }
+                    }
+                    out.push(Node {
+                        name: name.into_bytes(),
+                        directory: dir,
+                        link: false,
+                        special: false,
+                        size,
+                        extents,
+                        modified_dos: u32le(row, 22)?,
+                    })?;
                 }
-                long.push(*row);
-                continue;
             }
-            if row[11] & 8 != 0 || &row[..11] == b".          " || &row[..11] == b"..         " {
-                long.clear();
-                continue;
-            }
-            let dir = row[11] & 16 != 0;
-            let mut name = format!("{prefix}{}", filename(row, &long)?);
-            long.clear();
-            let cluster = u16le(row, 26)? as u32
-                | if bits == 28 {
-                    (u16le(row, 20)? as u32) << 16
-                } else {
-                    0
-                };
-            let size = u32le(row, 28)? as u64;
-            let mut extents = vec![];
-            if dir {
-                name.push('/');
-                todo.push_back((name.clone(), cluster, depth + 1));
-            } else if size > 0 {
-                let mut left = size;
-                for (p, n) in fat.chain(cluster, size)? {
-                    extents.extend(v.extents(p, n.min(left))?);
-                    left = left.saturating_sub(n);
-                }
-                if left != 0 {
-                    return Err(Invalid);
-                }
-            }
-            out.push(Node {
-                name: name.into_bytes(),
-                directory: dir,
-                link: false,
-                special: false,
-                size,
-                extents,
-                modified_dos: u32le(row, 22)?,
-            })?;
         }
     }
     Ok(())

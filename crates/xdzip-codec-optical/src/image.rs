@@ -39,6 +39,7 @@ pub(crate) struct ImageReader<'a> {
     source: &'a mut dyn ReadSource,
     control: &'a Cancellation,
     remaining: u64,
+    pub(crate) ghost: Option<crate::disk::ghost::Session>,
     solid_budget: u64,
     pub(crate) solid: Option<(u64, Vec<u8>)>,
     length: u64,
@@ -61,7 +62,9 @@ pub(crate) struct Window {
     omitted: bool,
     pub hide_files: bool,
 }
-pub(crate) struct IndexBuilder {
+pub(crate) type PageSink<'a> = &'a mut dyn FnMut(Index) -> Result<(), ScanError>;
+pub(crate) struct IndexBuilder<'a> {
+    pub(crate) sink: Option<PageSink<'a>>,
     pub window: Window,
     format: Format,
     limits: ScanLimits,
@@ -104,6 +107,7 @@ impl<'a> ImageReader<'a> {
             base: 0,
             gaps: Default::default(),
             patches: Default::default(),
+            ghost: None,
         })
     }
     pub(crate) fn window(&mut self, base: u64, size: u64) {
@@ -257,11 +261,12 @@ impl<'a> ImageReader<'a> {
     }
 }
 
-impl IndexBuilder {
+impl IndexBuilder<'_> {
     pub(crate) fn new(format: Format, limits: ScanLimits) -> Self {
         Self {
             format,
             limits,
+            sink: None,
             window: Window::default(),
             records: Vec::new(),
             names: 0,
@@ -277,7 +282,7 @@ impl IndexBuilder {
             Some(&[0, id, skip, mode])
                 if id <= 128
                     && mode <= 257
-                    && skip as usize <= xdzip_codec_api::MAX_INDEX_ENTRIES =>
+                    && skip as usize <= xdzip_codec_api::MAX_IMAGE_ENTRIES =>
             {
                 self.window.paging = true;
                 self.window.skip = skip as usize;
@@ -332,6 +337,19 @@ impl IndexBuilder {
     }
     fn push_with_origin(&mut self, node: Node, unlabelled_name: bool) -> Result<(), ScanError> {
         if self.window.paging {
+            // Defer the flush until the next row so the last entry has its
+            // attributes and checksum. Pages remain provisional until DONE.
+            if self.records.len() == xdzip_codec_api::MAX_ENTRIES
+                && let Some(sink) = &mut self.sink
+            {
+                sink(Index {
+                    records: std::mem::take(&mut self.records),
+                })?;
+                self.names = 0;
+                self.display = 0;
+                self.extents = 0;
+                self.inline = 0;
+            }
             self.window.visited += 1;
             self.window.omitted = self.window.visited <= self.window.skip
                 || self.records.len() >= xdzip_codec_api::MAX_ENTRIES;

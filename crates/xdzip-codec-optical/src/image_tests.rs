@@ -155,10 +155,37 @@ fn ghost_file_records_require_matching_names_payload_crc_and_trailer() {
     put64(&mut tail, 16, 11);
     record(&mut b, 35, &tail);
     assert_read(Format::Gho, &b, "DOCS/FILE.TXT");
+    let mut single = b[..b.len() - 34].to_vec();
+    record(&mut single, 0x24, &[]);
+    let mut trailer = tail;
+    put64(&mut trailer, 0, 10);
+    put64(&mut trailer, 8, 4629);
+    put64(&mut trailer, 16, 21);
+    record(&mut single, 0x23, &trailer);
+    assert_read(Format::Gho, &single, "DOCS/FILE.TXT");
+    let end = single.len();
+    single[end - 44] = 0x25;
+    failed(Format::Gho, &single);
     let mut protected = b.clone();
     protected[11] = 1;
     protected[5120 + 11] = 1;
-    failed(Format::Gho, &protected);
+    let codec = OpticalCodec {
+        format: Format::Gho,
+    };
+    let scan = |password| {
+        codec.scan_with_password(
+            &mut Cursor::new(&protected),
+            &Cancellation::default(),
+            ScanLimits::default(),
+            password,
+        )
+    };
+    assert!(matches!(scan(None), Err(ScanError::PasswordRequired)));
+    assert!(matches!(scan(Some("")), Err(ScanError::PasswordRequired)));
+    assert!(matches!(
+        scan(Some("incorrect")),
+        Err(ScanError::WrongPassword)
+    ));
 
     let mut pair = b[..5120].to_vec();
     for _ in 0..2 {
@@ -527,6 +554,15 @@ fn exfat_contiguous_entry_needs_a_valid_set_checksum() {
         .fold(0u16, |s, &x| s.rotate_right(1).wrapping_add(x as u16));
     row[2..4].copy_from_slice(&check.to_le_bytes());
     b[26 * 512..26 * 512 + 6].copy_from_slice(b"sample");
+    // Move the secondary slots into a nonadjacent cluster, leaving the
+    // primary in the last slot of the first directory run.
+    let mut fragmented = b.clone();
+    fragmented[24 * 512 + 8..24 * 512 + 12].copy_from_slice(&4u32.to_le_bytes());
+    fragmented[24 * 512 + 16..24 * 512 + 20].fill(255);
+    fragmented[25 * 512..26 * 512].fill(1);
+    fragmented[26 * 512 - 32..26 * 512].copy_from_slice(&b[25 * 512..25 * 512 + 32]);
+    fragmented[27 * 512..27 * 512 + 64].copy_from_slice(&b[25 * 512 + 32..25 * 512 + 96]);
+    assert_read(Format::Vhd, &fixed_disk(fragmented), "1 - exFAT/A");
     let mut bytes = fixed_disk(b);
     assert_read(Format::Vhd, &bytes, "1 - exFAT/A");
     bytes[25 * 512 + 66] = b'B';
@@ -664,8 +700,8 @@ fn ghost_ntfs_separates_file_size_from_cluster_checksum() {
             mft[168] = 128;
             mft[172] = 72;
             mft[176] = 1;
-            put64(&mut mft, 216, 6);
-            put64(&mut mft, 224, 6);
+            put64(&mut mft, 216, 518);
+            put64(&mut mft, 224, 518);
             240
         };
         mft[end..end + 4].fill(255);
@@ -678,10 +714,14 @@ fn ghost_ntfs_separates_file_size_from_cluster_checksum() {
     command(&mut b, 32, 0);
     command(&mut b, 2, 0);
     number(&mut b, 15, 1);
-    let mut bytes = [42; 512];
-    bytes[..6].copy_from_slice(b"sample");
+    let mut bytes = [42; 1024];
+    bytes[512..518].copy_from_slice(b"sample");
+    b.extend(&bytes[..512]);
+    let ordinal = b.len() + 7;
+    command(&mut b, 2, 1);
+    number(&mut b, 15, 1);
     let offset = b.len();
-    b.extend(bytes);
+    b.extend(&bytes[512..]);
     number(&mut b, 10, u64::from(!checksum(!0, &bytes)));
     b.resize(b.len() + 4608, 0);
     b.extend([5, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0]);
@@ -692,6 +732,19 @@ fn ghost_ntfs_separates_file_size_from_cluster_checksum() {
     let codec = OpticalCodec {
         format: Format::Gho,
     };
+    for bad in [0, 2] {
+        b[ordinal] = bad;
+        assert!(
+            codec
+                .indexed_payload(
+                    &mut Cursor::new(&b),
+                    &Cancellation::default(),
+                    ScanLimits::default()
+                )
+                .is_err()
+        );
+    }
+    b[ordinal] = 1;
     for corrupt in [false, true] {
         if corrupt {
             b[offset + 511] ^= 1;
@@ -707,7 +760,7 @@ fn ghost_ntfs_separates_file_size_from_cluster_checksum() {
             assert_eq!(result, Err(DecodeError::Integrity));
         } else {
             result.unwrap();
-            assert_eq!(sink.0, b"sample");
+            assert_eq!(sink.0, bytes[..518]);
         }
     }
 }

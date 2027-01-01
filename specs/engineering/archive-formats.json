@@ -512,7 +512,7 @@
       "id": "gho", "rust_variant": "Gho", "label": "GHO", "container": "gho", "filters": [], "worker_id": 14,
       "check_kind": "structure_and_readability", "creation_levels": [],
       "read_methods": ["store", "fast-lz", "zlib"], "write_methods": [], "rewrite": false,
-      "read_encryption": [], "write_encryption": [], "read_volumes": ["ghs"], "write_volumes": [],
+      "read_encryption": ["ghost-password"], "write_encryption": [], "read_volumes": ["ghs"], "write_volumes": [],
       "creation_suffixes": [], "shell_mime_types": [],
       "extensions": [
         {"suffix": ".gho", "drop": true, "shell": false, "windows_icon": null, "macos_icon": null}

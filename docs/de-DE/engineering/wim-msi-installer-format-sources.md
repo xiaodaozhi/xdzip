@@ -21,7 +21,9 @@ Feste, dynamische und differenzierende VHD/VHDX mit FAT, exFAT, NTFS (LZNT1) ode
 
 Öffnen Sie `disk.gho` neben `disk001.ghs` oder `disk0001.ghs`. FAT-Kurznamen verwenden GBK, ersatzweise CP437. Die Attributspalte zeigt Imagedetails. Verwenden Sie `disk.parent.vhdx` oder geben Sie mit `XDZIP_VHD_PARENT` einen Dateinamen im selben Ordner an. Sonst werden bis zu 1024 Dateien dort auf eine eindeutige übergeordnete ID geprüft. Auch für VHD gelten maximal 1024 Ebenen. Die VHDX-Protokollwiedergabe kann nur die Ansicht im Speicher erweitern. Die Diagnose erlaubt eine externe Basisdatei mit absolutem Pfad. Die automatische Suche bleibt lokal und jede ID wird geprüft. Für mehrere Ebenen dient `XDZIP_VHD_PARENTS` in Kettenreihenfolge mit dem Pfadlistentrenner des Systems. VHD und VHDX laden Ordner bei Bedarf. Bei einem defekten Dateisystem können andere Partitionen lesbar bleiben. Prüfen Sie das ganze Abbild.
 
-Das optionale Importskript für kennwortgeschützte Abbilder benötigt eine eigene DOS-Ghost-Lizenz und ein FreeDOS-1.3-Startdiskettenabbild. Geben Sie das Kennwort auf Anfrage ein und öffnen Sie die neue unverschlüsselte VHD in XDZip. Direkte Entschlüsselung ist nicht verfügbar. Unter Linux und Windows mit WSL2 ist der Import auch über die Diagnose möglich. Ab insgesamt 4 GiB ist NTFS-3G erforderlich. Das temporäre Laufwerk muss mit Reserve kleiner als 2 TiB sein.
+Mit dem richtigen Passwort lassen sich unterstützte FAT- und NTFS-Dateieinträge aus Ghost 11.5.1 und GHS-Teile direkt lesen. Ghost, WSL2 und eine temporäre VHD sind dafür nicht erforderlich.
+
+Bei anderen Varianten können Sie unter Linux oder Windows mit WSL2 über die Diagnose oder das Skript eine lizenzierte DOS-Version von Ghost und FreeDOS 1.3 verwenden. Schützen Sie die unverschlüsselte VHD. Ab insgesamt 4 GiB ist NTFS-3G erforderlich. Das temporäre Laufwerk muss mit Reserve kleiner als 2 TiB sein.
 
 Linux / WSL2, Python 3.10+, QEMU x86, mtools, dosfstools. Ghost 11.5.1 DOS, FreeDOS 1.3.
 
@@ -31,7 +33,7 @@ python3 scripts/import-ghost.py disk.gho new.vhd --size-mib 4096 --protected --b
 
 Geben Sie die Kapazität des Datenträgers oder der Partition in MiB mit `--size-mib` an. Für Partition 2 im NTFS-Format ergänzen Sie `--partition 2 --partition-type ntfs`. Geben Sie Folgeteile der Reihe nach mit `--span` an. Reservieren Sie privaten temporären Speicher und verwenden Sie einen vertrauenswürdigen Zielordner mit Unterstützung für Hardlinks.
 
-Bei VHD, VHDX und Ghost umfasst der Index bis zu 1.000.000 Einträge und liest bis zu 512 MiB Metadaten. Die NTFS-Masterdateitabelle wird seitenweise bis 384 MiB gelesen. Auswahlgrenzen gelten weiterhin. WIM-Ressourcen werden mit SHA-1 geprüft. Kein Einhängen oder Zurückschreiben.
+VHD, VHDX und GHO unterstützen bis zu 8.388.608 Einträge. Der temporäre Index ist auf 4 GiB begrenzt, das Lesen von Metadaten auf 8 GiB pro Scan. NTFS liest die Masterdateitabelle seitenweise und begrenzt den Speicher für aktive Datensätze. Komplexe Abbilder können diese Grenzen früher erreichen. Auswahlgrenzen gelten weiterhin. WIM-Ressourcen werden mit SHA-1 geprüft. Kein Einhängen oder Zurückschreiben.
 
 <a name="xdzip-compound-file-and-msi"></a>
 

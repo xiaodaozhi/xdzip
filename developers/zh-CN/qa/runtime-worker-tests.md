@@ -12,6 +12,10 @@ python scripts/check-runtime-worker-tests.py --worker build/desktop/tools/native
 
 Linux/macOS 去掉 `.exe`。默认选择完整清单。`--profile worker` 选择 32 项工作进程用例，包括核验磁盘分区和目录的编号稳定性、从部分映像损坏的 WIM 单独提取正常映像、向 7z 和 LZH 压缩文件复制文件和目录，以及替换其中的文本。`--profile large` 选择八项完整尺寸的用例，覆盖在两个各含 125000 个文件的 WIM 映像间切换、超过 2 GiB 的版本 26 RAR、7z 创建和流式重建（保留和新增的文件各 513 MiB，含中途取消）、真实 4.25 GiB RAR7 流、百万条目索引、100001 条 TAR 分页、100003 条 ZIP 跨批取消与重试和超过 8 GiB 一字节的 ZIP64 解压。须为 7z 输出、索引和 ZIP64 解压结果预留临时空间，大 RAR 检查不会将解码后的数 GiB 明文写入磁盘。
 
+验证带密码的双分区 Ghost 样本时，将 `XDZIP_TEST_GHO` 指向 FAT 和 NTFS 双分区首卷，将 `XDZIP_TEST_GHO_PASSWORD_FILE` 指向只包含授权测试口令的私有文件。执行 `native_backend_tests::disk_interactive_preserves_partition_and_directory_ids`。口令和样本不得提交。
+
+验证原版大单卷时，将 `XDZIP_TEST_LARGE_GHO` 指向独立的 Ghost 镜像，运行 `native_backend_tests::disk_interactive_preserves_partition_and_directory_ids`。已校验的文件内容须超过 4 GiB，且不能跳过文件。镜像头和填充不计入有效载荷。
+
 单独验证 ZIP64 时，在上述命令末尾添加 `--offline --case extraction::tests::large_zip_actual_bytes_cancel_disk_failure_and_verified_publication`。入口在本地生成压缩文件。用例检查默认限额拒绝、取消和模拟磁盘写满，再在私有临时目录中完整写入并核对 8,589,934,593 字节。运行前请为解压结果和生成的压缩文件预留足够空间。
 
 macOS Actions 上的桌面测试入口传入 `--parallel-rar` 并行执行两项只读大流 RAR 检查。每项使用独立的进程组、私有临时目录、时限和日志。其他测试及本地默认命令仍串行执行。此选项不能与 `--include-regular` 合用。

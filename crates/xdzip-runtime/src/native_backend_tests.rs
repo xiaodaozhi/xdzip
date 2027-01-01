@@ -1578,6 +1578,7 @@ fn image_set(files: usize, count: usize) -> Vec<u8> {
 #[ignore = "requires isolated worker, optionally XDZIP_TEST_GHO with FAT and NTFS partitions"]
 fn disk_interactive_preserves_partition_and_directory_ids() {
     use crate::service::Command;
+    use xdzip_codec_api::ScanError;
     let fixture = Fixture::new();
     let path = fixture.0.join("nested.vhd");
     let mut data = vec![0; 512 * 16];
@@ -1648,12 +1649,47 @@ fn disk_interactive_preserves_partition_and_directory_ids() {
             .any(|bytes| bytes == b"sample")
     );
     if let Some(path) = std::env::var_os("XDZIP_TEST_GHO") {
-        let mut tree = open(Path::new(&path));
+        // Private fixture only. Never pass a password in the command line or print it.
+        let mut tree = if let Some(secret_path) = std::env::var_os("XDZIP_TEST_GHO_PASSWORD_FILE") {
+            let scan = |password| {
+                Archive::scan_source(
+                    Path::new(&path),
+                    &control,
+                    password,
+                    crate::ScanMode::Interactive,
+                    None,
+                    None,
+                    None,
+                )
+            };
+            assert!(matches!(scan(None), Err(ScanError::PasswordRequired)));
+            let wrong = extraction::Password::new("wrong-fixture-password".into()).unwrap();
+            assert!(matches!(scan(Some(wrong)), Err(ScanError::WrongPassword)));
+            let secret = std::fs::read_to_string(secret_path).unwrap();
+            let password = extraction::Password::new(secret.trim_end().into()).unwrap();
+            let archive = scan(Some(password)).unwrap();
+            assert!(archive.rows.iter().all(|entry| entry.encrypted));
+            archive
+        } else {
+            open(Path::new(&path))
+        };
         assert_eq!(tree.len(), 2);
         for id in ["d1", "d2"] {
             assert!(tree.prepare_wim(&browse(id), &control).unwrap());
             assert!(!known_contents(&tree).is_empty());
         }
+    }
+    if let Some(path) = std::env::var_os("XDZIP_TEST_LARGE_GHO") {
+        let path = PathBuf::from(path);
+        let archive = Archive::open(&path, &Default::default()).unwrap();
+        assert_eq!(archive.format, xdzip_codec_api::Format::Gho);
+        assert!(!archive.source.is_split());
+        let result = check(&archive, false);
+        assert!(result.verified_bytes > 1u64 << 32);
+        assert_eq!(result.verified_bytes, result.decoded_bytes);
+        assert_eq!(result.verified_bytes, result.declared_bytes);
+        assert_eq!(result.skipped_files, 0);
+        archive.source.validate().unwrap();
     }
 }
 

@@ -3,6 +3,39 @@
 use super::*;
 use std::io::Read;
 const BLOCK: usize = 32768;
+
+/// Only a password accepted by the upstream verifier can create a session.
+/// The secret stays in the request-scoped worker, outside the public index.
+pub(crate) struct Session(zeroize::Zeroizing<u16>);
+
+pub(crate) fn authenticate(r: &mut ImageReader<'_>, password: Option<&str>) -> Result<()> {
+    use dsk_ghost::{gho::GhoContainerHeader, gho_crypto};
+    use xdzip_codec_api::ScanError::{PasswordRequired, WrongPassword};
+    let h = r.read_at(0, 512)?;
+    if h[11] == 0 {
+        return Ok(());
+    }
+    if h[11] != 1 || h[..3] != [254, 239, 1] || h[8..10] != [1, 1] {
+        return Err(Unsupported);
+    }
+    let header = GhoContainerHeader::parse(&mut std::io::Cursor::new(h)).map_err(|_| Invalid)?;
+    let verifier = header.password_verifier.ok_or(Invalid)?;
+    let password = password.filter(|s| !s.is_empty()).ok_or(PasswordRequired)?;
+    let key = zeroize::Zeroizing::new(gho_crypto::gho_seed_from_password(password.as_bytes()));
+    if !gho_crypto::gho_verify_seed(&verifier, *key) {
+        return Err(WrongPassword);
+    }
+    r.ghost = Some(Session(key));
+    Ok(())
+}
+
+fn read_body(r: &mut ImageReader<'_>, pos: u64, length: usize) -> Result<Vec<u8>> {
+    let mut bytes = r.read_at(pos, length)?;
+    if let Some(session) = &r.ghost {
+        dsk_ghost::gho_crypto::gho_decrypt_body(&mut bytes, *session.0);
+    }
+    Ok(bytes)
+}
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct Block {
     offset: u64,
@@ -41,7 +74,7 @@ impl Piece {
 }
 impl Block {
     fn decode(self, r: &mut ImageReader<'_>) -> Result<Vec<u8>> {
-        let raw = r.read_at(self.offset, self.packed)?;
+        let raw = read_body(r, self.offset, self.packed)?;
         if self.file || self.framed_sector {
             return match self.method {
                 0 => Ok(raw),
@@ -278,15 +311,20 @@ fn body(r: &mut ImageReader<'_>, pos: &mut u64, kind: u8, size: usize) -> Result
     if tag as u8 != kind || len != size as u64 {
         return Err(Invalid);
     }
-    let bytes = r.read_at(*pos + 10, size)?;
+    // The terminal catalog and split-volume index are container metadata.
+    let bytes = if matches!(kind, 0x23 | 0x24) {
+        r.read_at(*pos + 10, size)?
+    } else {
+        read_body(r, *pos + 10, size)?
+    };
     *pos += 10 + len;
     Ok(bytes)
 }
 
 pub(super) fn files(r: &mut ImageReader<'_>, h: &[u8], out: &mut IndexBuilder) -> Result<()> {
-    // The vendor password flag must be handled before accessing either
-    // partition records or the catalog. No protected data is admitted here.
-    if h[11] != 0 || h[12..37].iter().any(|&b| b != 0) {
+    if h[11] != u8::from(r.ghost.is_some())
+        || (r.ghost.is_none() && h[12..37].iter().any(|&b| b != 0))
+    {
         return Err(Unsupported);
     }
     if h[..3] != [254, 239, 1]
@@ -325,7 +363,13 @@ pub(super) fn files(r: &mut ImageReader<'_>, h: &[u8], out: &mut IndexBuilder) -
         return Err(Invalid);
     }
     let parts = r.parts();
-    if spans != 0 {
+    if spans == 10 && parts.len() == 1 {
+        // A single volume may explicitly encode an empty continuation list.
+        // Never treat a missing or truncated list as empty for a split source.
+        if record(r, end - spans)? != (0x24, 0) {
+            return Err(Invalid);
+        }
+    } else if spans != 0 {
         let mut cursor = end - spans;
         let data = body(
             r,
@@ -697,7 +741,9 @@ impl Stream {
         Ok(b)
     }
     fn command(&mut self, r: &mut ImageReader<'_>) -> Result<Vec<u8>> {
-        let n = if self.method == 0 && r.read_at(self.pos, 1)?[0] != 14 {
+        // Inspect the decoded record type. Its on-disk representation may
+        // be protected even when the file uses no compression.
+        let n = if self.method == 0 && read_body(r, self.pos, 1)?[0] != 14 {
             10
         } else {
             16
@@ -782,7 +828,8 @@ fn ntfs_files(
         if tag[1] == 8 {
             continue;
         }
-        let mut streams = 0;
+        let mut streams = 0u64;
+        let mut next_run = None;
         let mut pieces = vec![];
         let mut allocated = 0u64;
         let crc = loop {
@@ -793,12 +840,22 @@ fn ntfs_files(
             if cmd[0] != 14 {
                 return Err(Invalid);
             }
-            streams += 1;
-            if cmd[1] == 64 {
-                continue;
-            }
-            if cmd[1] != 32 || s.command(r)?[..2] != [14, 2] {
-                return Err(Unsupported);
+            // Each nonresident stream has zero or more numbered runs.
+            // A run ordinal is local to its stream, not a cluster address.
+            match cmd[1] {
+                32 | 64 => {
+                    streams += 1;
+                    next_run = (cmd[1] == 32).then_some(0);
+                    continue;
+                }
+                2 => {
+                    let ordinal = u64le(&cmd, 7)?;
+                    if Some(ordinal) != next_run {
+                        return Err(Invalid);
+                    }
+                    next_run = Some(ordinal.checked_add(1).ok_or(Limit)?);
+                }
+                _ => return Err(Unsupported),
             }
             let mut bytes = s.length(r)?.checked_mul(cluster).ok_or(Limit)?;
             allocated = allocated.checked_add(bytes).ok_or(Limit)?;

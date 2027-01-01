@@ -292,8 +292,10 @@ pub(super) fn scan(
     reader: &mut ImageReader<'_>,
     format: Format,
     limits: ScanLimits,
+    sink: Option<crate::image::PageSink<'_>>,
 ) -> Result<Index> {
     let mut out = IndexBuilder::new(format, limits);
+    out.sink = sink;
     out.disk_window(reader.wim_images())?;
     if format == Format::Gho {
         let header = reader.read_at(0, 512)?;
@@ -402,6 +404,11 @@ fn scan_disk(
         return Err(Unsupported);
     }
     let multiple = parts.len() > 1;
+    // A failing partition may require rolling back its complete tree. Keep
+    // the replayable page path for a whole disk with independent partitions.
+    if multiple && out.window.selected == 0 && out.sink.is_some() {
+        return Err(Unsupported);
+    }
     for (id, a, b) in parts {
         out.window.ordinal += 1;
         if out.window.selected != 0 && out.window.ordinal != out.window.selected {

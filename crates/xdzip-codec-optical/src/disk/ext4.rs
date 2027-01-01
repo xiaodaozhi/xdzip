@@ -303,7 +303,7 @@ pub(super) fn scan(v: &mut Volume<'_, '_>, prefix: String, out: &mut IndexBuilde
                             )?;
                             pending += path.len() + name.len();
                             if pending > 48 << 20
-                                || todo.len() >= xdzip_codec_api::MAX_INDEX_ENTRIES
+                                || todo.len() >= xdzip_codec_api::MAX_IMAGE_ENTRIES
                             {
                                 return Err(Limit);
                             }

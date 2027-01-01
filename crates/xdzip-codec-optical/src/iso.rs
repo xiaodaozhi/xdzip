@@ -1514,7 +1514,7 @@ mod tests {
         let mut source = Cursor::new(bytes);
         let control = Cancellation::default();
         let mut reader = ImageReader::new(&mut source, &control, 4 * 1024 * 1024)?;
-        crate::parse(&mut reader, Format::Iso, ScanLimits::default())
+        crate::parse(&mut reader, Format::Iso, ScanLimits::default(), None)
     }
     fn susp_root() -> Vec<u8> {
         let mut system = vec![b'S', b'P', 7, 1, 0xbe, 0xef, 0];

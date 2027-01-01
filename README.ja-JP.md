@@ -91,7 +91,7 @@ Microsoft Store 版は GitHub とは別に公開され、更新は Microsoft Sto
 | UU/UUE、XXE | 従来の文字数付き行と対応する begin-base64 エンベロープ。複数メンバーも扱う | 非対応 | 非対応 |
 | RAR | 従来の形式、RAR5、RAR 7 の形式拡張。パスワード、ソリッド、分割アーカイブも扱う | 非対応 | 非対応 |
 | [WIM](docs/ja-JP/engineering/wim-msi-installer-format-sources.md) | WIM、SWM の無圧縮、32 KiB 単位の XPRESS/LZX、LZMS と、単一の LZMS ソリッドグループを持つ ESD に対応。イメージ名、アーキテクチャ、バージョンを表示できます。デスクトップではイメージを一覧表示し、選択したイメージのディレクトリを読み込みます。ルート検索と全体の検証では最大 8,388,608件のページ索引を使用します。大きな索引には専用の一時領域が必要です。 | 非対応 | 非対応 |
-| VHD, VHDX, GHO | 固定、可変、差分 VHD/VHDX 内の FAT、exFAT、NTFS（LZNT1 を含む）、正常にアンマウントされた ext2、ext3、ext4 に対応。GHO/GHS セクターストリームは試験対応です。Ghost 11.5.1 の単一または複数のパーティションの FAT と NTFS のファイル記録に対応します。無圧縮、高速圧縮、高圧縮と GHS 分割を含みます。 | 非対応 | 非対応 |
+| VHD, VHDX, GHO | 固定、可変、差分 VHD/VHDX 内の FAT、exFAT、NTFS（LZNT1 を含む）、正常にアンマウントされた ext2、ext3、ext4 に対応。GHO/GHS セクターストリームは試験対応です。Ghost 11.5.1 の単一または複数のパーティションの FAT と NTFS のファイル記録に対応します。無圧縮、高速圧縮、高圧縮と GHS 分割を含みます。 正しいパスワードで、対応する Ghost 11.5.1 の FAT と NTFS ファイル記録および GHS 分割ファイルを直接読み取れます。Ghost、WSL2、中間 VHD は不要です。 | 非対応 | 非対応 |
 | CAB | Store、MSZip、Quantum、LZX、同じディレクトリ内のボリューム | 非対応 | 非対応 |
 | ISO | ISO9660、Joliet、Rock Ridge | ISO9660 + Joliet データイメージ | [XDZip ISO9660/Joliet](docs/ja-JP/engineering/iso-creation.md) |
 | UDF | UDF | UDF 1.02 | 非対応 |

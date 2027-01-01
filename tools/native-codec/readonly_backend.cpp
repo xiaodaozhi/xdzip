@@ -32,7 +32,8 @@ void readonly_run() {
             request.operation, request.format, request.length, request.selected, request.entries,
             request.name_bytes,
             rust::Slice<const std::uint64_t>(request.volumes.data(), request.volumes.size()),
-            rust::Slice<const std::uint32_t>(request.wim_images.data(), request.wim_images.size()));
+            rust::Slice<const std::uint32_t>(request.wim_images.data(), request.wim_images.size()),
+            rust::Str(request.password), request.has_password);
         if (error)
             throw Failure{error};
         return;

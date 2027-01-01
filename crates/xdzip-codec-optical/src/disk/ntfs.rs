@@ -256,7 +256,7 @@ pub(super) fn scan(
         .find(|a| a[..4] == [128, 0, 0, 0] && a[9] == 0)
         .ok_or(Invalid)?;
     let length = u64le(a, 56)?;
-    if length > 384 * MIB || length % record as u64 != 0 || length < record as u64 * 6 {
+    if length > v.size || length % record as u64 != 0 || length < record as u64 * 6 {
         return Err(Limit);
     }
     if u64le(a, 16)? != 0 || u16le(a, 12)? != 0 {
@@ -293,7 +293,13 @@ pub(super) fn scan(
                 }
                 let key = key_id | (u64::from(u16le(b, 16)?) << 48);
                 let base = u64le(b, 32)?;
-                if nodes.len() + extra.len() >= 300_000 || retained > 128 << 20 {
+                // Charge the live maps and saved attributes, not vacant MFT slots.
+                // Leave room for directory queues, the active page and decode buffers.
+                if (nodes.len() + extra.len())
+                    .saturating_mul(192)
+                    .saturating_add(retained)
+                    > 448 << 20
+                {
                     return Err(Limit);
                 }
                 if base != 0 {

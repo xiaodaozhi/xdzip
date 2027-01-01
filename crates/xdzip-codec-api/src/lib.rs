@@ -121,9 +121,11 @@ pub const EGG_MIXED_METHOD: u16 = 256;
 /// Streaming ZIP metadata admission. Write/task limits remain independent.
 pub const MAX_INDEX_ENTRIES: usize = 1_000_000;
 
-/// WIM catalogs page through the worker. Limit the resident offset table to
+/// Image catalogs page through the worker. Limit the resident offset table to
 /// 64 MiB independently of the on-disk metadata and sort budgets.
-pub const MAX_WIM_ENTRIES: usize = (64 << 20) / std::mem::size_of::<u64>();
+pub const MAX_IMAGE_ENTRIES: usize = (64 << 20) / std::mem::size_of::<u64>();
+/// WIM shares the resident offset budget with paged virtual disks.
+pub const MAX_WIM_ENTRIES: usize = MAX_IMAGE_ENTRIES;
 /// Maximum number of streams in a native worker request.
 pub const MAX_DISK_LAYERS: usize = 1024;
 
@@ -149,7 +151,13 @@ impl ScanLimits {
                 entries: 250_000,
                 total_name_bytes: 48 << 20,
                 display_name_bytes: 48 << 20,
-                read_bytes: 512 << 20,
+                // MFT pages and other disk metadata are read incrementally.
+                // This is an I/O ceiling, never a single allocation.
+                read_bytes: if format == Format::Wim {
+                    512 << 20
+                } else {
+                    8 << 30
+                },
                 ..Self::default()
             },
             _ => Self::default(),

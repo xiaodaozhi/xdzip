@@ -409,13 +409,17 @@ impl NativeCodec {
     }
     /// The stream is provisional until the worker completes. Retain one
     /// bounded page at a time, and leave metadata publication to the caller.
-    pub fn stream_wim(
+    pub fn stream_image(
         &self,
         source: &mut dyn ReadSource,
         control: &Cancellation,
+        password: Option<&str>,
         mut publish: impl FnMut(Vec<Entry>) -> Result<(), ScanError>,
     ) -> Result<(), ScanError> {
-        if self.format != Format::Wim {
+        if !matches!(
+            self.format,
+            Format::Wim | Format::Vhd | Format::Vhdx | Format::Gho
+        ) {
             return Err(ScanError::Invalid);
         }
         let mut failure = None;
@@ -424,7 +428,7 @@ impl NativeCodec {
                 source,
                 control,
                 ScanLimits::for_catalog(self.format),
-                None,
+                password,
                 None,
                 u64::MAX - 1,
                 Some(&mut |rows| {
@@ -580,7 +584,7 @@ impl NativeCodec {
                     if rows.len() == xdzip_codec_api::MAX_ENTRIES
                         && let Some(send) = stream.as_mut()
                     {
-                        // The WIM worker declares only UTF-8 names. Resolve
+                        // The image worker declares only UTF-8 names. Resolve
                         // each page with the same budgets as the tail page.
                         xdzip_codec_api::names::resolve(&mut rows, &legacy, false, control, limits)
                             .map_err(|e| match e {
@@ -899,7 +903,7 @@ impl PayloadReader for NativeReader<'_> {
                         self.source,
                         control,
                         ScanLimits::for_catalog(self.codec.format),
-                        None,
+                        password.or(self.password.as_deref().map(String::as_str)),
                         Some(page.request.as_ref().map_or(&[][..], |ids| ids.as_slice())),
                         0,
                     )

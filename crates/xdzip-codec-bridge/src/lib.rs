@@ -128,6 +128,8 @@ mod ffi {
             name_bytes: u32,
             volumes: &[u64],
             wim_images: &[u32],
+            password: &str,
+            has_password: bool,
         ) -> u8;
         fn run_cab(
             operation: u8,
@@ -380,6 +382,7 @@ fn run(
     name_bytes: u32,
     volumes: &[u64],
     wim_images: &[u32],
+    password: Option<&str>,
 ) -> Result<(), u8> {
     if !matches!(operation, 0 | 1 | 3) {
         return Err(3);
@@ -414,7 +417,7 @@ fn run(
         )
     {
         let mut reader = codec
-            .indexed_payload(&mut source, &control, limits)
+            .indexed_payload_with_password(&mut source, &control, limits, password)
             .map_err(decode_wire)?;
         let mut id = selected;
         loop {
@@ -434,12 +437,14 @@ fn run(
             id = next.value;
         }
     }
-    if operation == 0 && selected == u64::MAX - 1 && format == Format::Wim {
+    if operation == 0 && selected == u64::MAX - 1 {
         let mut index = 0;
         let mut failed = None;
-        let result = codec.stream_wim(&mut source, &control, limits, |row| {
-            let flags =
-                u8::from(row.directory) | (u8::from(row.link) << 2) | (u8::from(row.warning) << 3);
+        let emit = |row: Entry| {
+            let flags = u8::from(row.directory)
+                | (u8::from(row.encrypted) << 1)
+                | (u8::from(row.link) << 2)
+                | (u8::from(row.warning) << 3);
             let code = emit_metadata(index, flags, &row, &row.raw_name);
             if code != 0 {
                 failed = Some(code);
@@ -447,7 +452,12 @@ fn run(
             }
             index += 1;
             Ok(())
-        });
+        };
+        let result = if format == Format::Wim {
+            codec.stream_wim(&mut source, &control, limits, emit)
+        } else {
+            codec.stream_disk(&mut source, &control, limits, password, emit)
+        };
         return result.map_err(|e| failed.unwrap_or_else(|| scan_wire(e)));
     }
     let rows =
@@ -459,7 +469,7 @@ fn run(
             ]
         } else {
             codec
-                .scan(&mut source, &control, limits)
+                .scan_with_password(&mut source, &control, limits, password)
                 .map_err(scan_wire)?
         };
     if operation == 0 {
@@ -477,6 +487,7 @@ fn run(
             let flags = u8::from(row.directory)
                 | (u8::from(row.link) << 2)
                 | (u8::from(row.warning) << 3)
+                | (u8::from(row.encrypted) << 1)
                 | if raw { 0x10 } else { 0 };
             let error = emit_metadata(index as u64, flags, row, &row.raw_name);
             if error != 0 {
@@ -539,12 +550,22 @@ fn run_optical(
     name_bytes: u32,
     volumes: &[u64],
     wim_images: &[u32],
+    password: &str,
+    has_password: bool,
 ) -> u8 {
     // No unwind crosses the generated CXX boundary. OOM/abort still kills only
     // this isolated worker; the host rejects its incomplete staged output.
     match std::panic::catch_unwind(|| {
         run(
-            operation, format, length, selected, entries, name_bytes, volumes, wim_images,
+            operation,
+            format,
+            length,
+            selected,
+            entries,
+            name_bytes,
+            volumes,
+            wim_images,
+            has_password.then_some(password),
         )
     }) {
         Ok(Ok(())) => 0,

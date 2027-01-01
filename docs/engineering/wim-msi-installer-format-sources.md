@@ -17,7 +17,9 @@ Fixed, dynamic and differencing VHD/VHDX with FAT, exFAT, NTFS (including LZNT1)
 
 Open the first `disk.gho` beside `disk001.ghs` or `disk0001.ghs`. FAT short names prefer GBK and fall back to CP437. The attributes column shows image details. For differencing disks, use `disk.parent.vhdx` or set `XDZIP_VHD_PARENT` to a file name in the same folder. Otherwise XDZip checks up to 1024 siblings for a unique matching ID. VHD follows the same rules. Chains are limited to 1024 layers. VHDX replay can extend the in-memory view only. Diagnostics can select an external parent by absolute path. Automatic lookup stays local and every ID must match. Use `XDZIP_VHD_PARENTS` for a list in chain order separated by the system path separator. VHD and VHDX load directories on demand. A damaged filesystem may leave other partitions readable. Test the whole image to check all partitions.
 
-For password-protected images use the optional import script with your own licensed DOS Ghost and a FreeDOS 1.3 boot floppy. Enter the password at the prompt. Open the new unencrypted VHD in XDZip. Direct decryption is unavailable. Diagnostics also offers this import on Linux and Windows with WSL2. Inputs totaling 4 GiB or more require NTFS-3G. The temporary disk including overhead must stay below 2 TiB.
+Enter the correct password to read supported Ghost 11.5.1 FAT and NTFS file records and numbered GHS parts directly. No Ghost installation, WSL2 or intermediate VHD is needed.
+
+For other layouts, Diagnostics or the script below can use a licensed DOS Ghost and FreeDOS 1.3 on Linux or Windows with WSL2. Protect the new unencrypted VHD. At 4 GiB or more of combined input, install NTFS-3G. The staging disk with overhead must fit below 2 TiB.
 
 Linux / WSL2, Python 3.10+, QEMU x86, mtools, dosfstools. Ghost 11.5.1 DOS, FreeDOS 1.3.
 
@@ -27,7 +29,7 @@ python3 scripts/import-ghost.py disk.gho new.vhd --size-mib 4096 --protected --b
 
 Set `--size-mib` to the disk or partition capacity, not the compressed size. Use `--partition 2 --partition-type ntfs` if partition 2 uses NTFS. Supply each GHS in order with `--span`. Allow private temporary space for the input media. Keep the output in a trusted directory on a filesystem that supports hard links.
 
-For VHD, VHDX and Ghost, opening an image indexes up to 1,000,000 records and reads up to 512 MiB of metadata. The NTFS master file table is read in pages up to 384 MiB in total. Selection limits still apply. WIM resources are checked with SHA-1 on read. No mounting or writeback.
+VHD, VHDX and GHO support up to 8,388,608 indexed entries. Pages share a 4 GiB temporary index budget. Each scan can read up to 8 GiB of metadata. NTFS streams the master file table and limits the memory held for live records. A complex image can reach a budget earlier. Selection limits still apply. WIM resources are checked with SHA-1 on read. No mounting or writeback.
 
 ## Compound File and MSI
 

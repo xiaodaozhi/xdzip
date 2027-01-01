@@ -21,8 +21,11 @@ fn scratch<T>(result: Result<T, xdzip_io::OutputError>) -> Result<T, ScanError> 
 }
 
 fn record_limit(format: Format) -> usize {
-    if format == Format::Wim {
-        xdzip_codec_api::MAX_WIM_ENTRIES
+    if matches!(
+        format,
+        Format::Wim | Format::Vhd | Format::Vhdx | Format::Gho
+    ) {
+        xdzip_codec_api::MAX_IMAGE_ENTRIES
     } else {
         xdzip_codec_api::MAX_INDEX_ENTRIES
     }
@@ -58,11 +61,16 @@ impl Builder {
         if *self.format.get_or_insert(entry.format) != entry.format {
             return Err(ScanError::Invalid);
         }
+        let disk_limit = if limit == xdzip_codec_api::MAX_IMAGE_ENTRIES {
+            4 << 30
+        } else {
+            DISK_BYTES
+        };
         let bytes = encode(entry);
         let next = self
             .bytes
             .checked_add(4 + bytes.len() as u64)
-            .filter(|n| *n <= DISK_BYTES)
+            .filter(|n| *n <= disk_limit)
             .ok_or(ScanError::Limit)?;
         io(self.writer.write_all(&(bytes.len() as u32).to_le_bytes()))?;
         io(self.writer.write_all(&bytes))?;
@@ -968,9 +976,11 @@ mod tests {
         ));
     }
     #[test]
-    fn extended_offset_budget_is_wim_only() {
-        assert_eq!(record_limit(Format::Wim), (64 << 20) / 8);
-        for format in [Format::Zip, Format::Vhdx, Format::Gho] {
+    fn extended_offset_budget_is_image_only() {
+        for format in [Format::Wim, Format::Vhd, Format::Vhdx, Format::Gho] {
+            assert_eq!(record_limit(format), (64 << 20) / 8);
+        }
+        for format in [Format::Zip, Format::Tar] {
             assert_eq!(record_limit(format), xdzip_codec_api::MAX_INDEX_ENTRIES);
         }
     }

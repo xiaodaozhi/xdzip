@@ -25,13 +25,14 @@ pub(super) fn scan(
     requested: Option<Vec<u32>>,
     depth: Option<u32>,
     mut format: xdzip_codec_api::Format,
+    password: Option<&crate::extraction::Password>,
 ) -> Result<crate::ScannedIndex, ScanError> {
-    use xdzip_codec_api::{Format, MAX_ENTRIES, MAX_WIM_ENTRIES, WimPage};
+    use xdzip_codec_api::{Format, MAX_ENTRIES, MAX_IMAGE_ENTRIES, WimPage};
     source.wim_pages.clear();
     source.wim_images = Some(vec![]);
     let interactive = requested.is_some();
     let roots = if interactive || format == Format::Wim {
-        let rows = formats::scan(&mut format, source, control, None)?;
+        let rows = formats::scan(&mut format, source, control, password)?;
         if rows.is_empty() || root_count(&rows) != rows.len() {
             return Err(ScanError::Invalid);
         }
@@ -77,13 +78,7 @@ pub(super) fn scan(
         let mut append = |page: Vec<Entry>| {
             let key = [0, id, skip, mode];
             let count = page.len();
-            if start + count
-                > if codec.format == Format::Wim {
-                    MAX_WIM_ENTRIES
-                } else {
-                    xdzip_codec_api::MAX_INDEX_ENTRIES
-                }
-            {
+            if start + count > MAX_IMAGE_ENTRIES {
                 return Err(ScanError::Limit);
             }
             pages.push(WimPage {
@@ -115,13 +110,27 @@ pub(super) fn scan(
             skip += count as u32;
             Ok(())
         };
-        if format == Format::Wim {
-            codec.stream_wim(source, control, append)?;
-        } else {
+        let mut published = false;
+        let streamed = codec.stream_image(
+            source,
+            control,
+            password.map(crate::extraction::Password::expose),
+            |page| {
+                published = true;
+                append(page)
+            },
+        );
+        // Whole-disk, multi-partition scans retain the independent rollback
+        // path. Never retry an interrupted or partly emitted stream.
+        if streamed == Err(ScanError::Unsupported)
+            && !published
+            && id == 0
+            && matches!(format, Format::Vhd | Format::Vhdx | Format::Gho)
+        {
             let mut offset = 0;
             loop {
                 source.wim_images = Some(vec![0, id, offset, mode]);
-                let page = formats::scan(&mut format, source, control, None)?;
+                let page = formats::scan(&mut format, source, control, password)?;
                 let count = page.len();
                 if count != 0 {
                     append(page)?;
@@ -131,6 +140,8 @@ pub(super) fn scan(
                 }
                 offset += count as u32;
             }
+        } else {
+            streamed?;
         }
         source.wim_pages.extend(pages);
     }
@@ -349,7 +360,14 @@ impl Archive {
         // payload reader will replay. Never invalidate the active page on
         // failure, or allow an earlier ID to identify a different file.
         let mut source = self.source.fork()?;
-        let (rows, disk, _) = scan(&mut source, control, Some(order), depth, self.format)?;
+        let (rows, disk, _) = scan(
+            &mut source,
+            control,
+            Some(order),
+            depth,
+            self.format,
+            self.password.as_ref(),
+        )?;
         if let Some(candidate) = &disk {
             for at in (0..self.len()).step_by(4096) {
                 let count = (self.len() - at).min(4096);

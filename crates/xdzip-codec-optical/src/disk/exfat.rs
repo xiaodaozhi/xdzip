@@ -67,6 +67,36 @@ fn checksum(bytes: &[u8]) -> u16 {
         .filter(|(i, _)| !matches!(i, 2 | 3))
         .fold(0u16, |s, (_, b)| s.rotate_right(1).wrapping_add(*b as u16))
 }
+// Entries consist of a primary slot and a bounded number of secondary
+// slots. A set can straddle both a page boundary and a fragmented cluster.
+struct Slots {
+    ranges: std::vec::IntoIter<(u64, u64)>,
+    page: std::vec::IntoIter<u8>,
+}
+impl Slots {
+    fn next(&mut self, v: &mut Volume<'_, '_>) -> Result<Option<[u8; 32]>> {
+        if self.page.len() == 0 {
+            let Some((start, length)) = self.ranges.as_mut_slice().first_mut() else {
+                return Ok(None);
+            };
+            if *length == 0 || !length.is_multiple_of(32) {
+                return Err(Invalid);
+            }
+            let n = (*length).min(MIB);
+            self.page = v.read(*start, n as usize)?.into_iter();
+            *start += n;
+            *length -= n;
+            if *length == 0 {
+                self.ranges.next();
+            }
+        }
+        let mut slot = [0u8; 32];
+        for b in &mut slot {
+            *b = self.page.next().ok_or(Invalid)?;
+        }
+        Ok(Some(slot))
+    }
+}
 pub(super) fn scan(
     v: &mut Volume<'_, '_>,
     bs: &[u8],
@@ -129,17 +159,14 @@ pub(super) fn scan(
         if depth > 256 || prefix.len() > 4096 {
             return Err(Limit);
         }
-        let mut data = vec![];
-        for (start, len) in ranges {
-            if data.len() as u64 + len > 16 * MIB {
-                return Err(Limit);
-            }
-            data.extend(v.read(start, len as usize)?);
-        }
-        let mut p = 0;
-        while p < data.len() {
+        let mut slots = Slots {
+            ranges: ranges.into_iter(),
+            page: Vec::new().into_iter(),
+        };
+        let mut set = Vec::new();
+        while let Some(primary) = slots.next(v)? {
             v.reader.check()?;
-            let h = span(&data, p, 32)?;
+            let h = &primary;
             if h[0] == 0 {
                 break;
             }
@@ -147,11 +174,14 @@ pub(super) fn scan(
                 if h[0] & 0xe0 == 0x80 && !matches!(h[0], 0x81..=0x83) {
                     return Err(Unsupported);
                 }
-                p += 32;
                 continue;
             }
-            let bytes = span(&data, p, (usize::from(h[1]) + 1) * 32)?;
-            p += bytes.len();
+            set.clear();
+            set.extend_from_slice(h);
+            for _ in 0..h[1] {
+                set.extend_from_slice(&slots.next(v)?.ok_or(Invalid)?);
+            }
+            let bytes = &set[..];
             if checksum(bytes) != u16le(h, 2)? {
                 return Err(Invalid);
             }

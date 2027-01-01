@@ -22,7 +22,9 @@
 
 將 `disk001.ghs` 或 `disk0001.ghs` 等分卷放在相同目錄，開啟首卷 `disk.gho`。FAT 短檔名優先使用 GBK，失敗時改用 CP437。屬性欄會顯示映像資訊。差異磁碟可使用 `disk.parent.vhdx`，或將 `XDZIP_VHD_PARENT` 設為同目錄的父磁碟檔名。否則最多檢查 1024 個同目錄候選檔案，僅接受識別碼唯一相符的父磁碟。VHD 規則相同，最多 1024 層。重播 VHDX 記錄只能擴充記憶體中的檢視。 亦可在問題診斷中選取其他目錄的父磁碟或指定絕對路徑。自動搜尋僅限同目錄，逐層核對識別碼。多層時可依序設定 `XDZIP_VHD_PARENTS`，用系統路徑清單分隔符號分隔。VHD 和 VHDX 按需展開目錄。部分檔案系統損毀時仍可讀取其他獨立分割區，請測試整個磁碟。
 
-受密碼保護的映像可透過選用指令碼匯入。請備妥合法授權的 DOS 版 Ghost 和 FreeDOS 1.3 開機磁片映像，依提示輸入密碼，再用 XDZip 開啟新建的未加密 VHD。應用程式無法直接解密。 Linux 和安裝 WSL2 的 Windows 亦可在問題診斷中匯入。輸入合計達 4 GiB 時需要 NTFS-3G，含保留空間的暫存磁碟須小於 2 TiB。
+輸入正確密碼即可直接讀取支援的 Ghost 11.5.1 FAT 和 NTFS 檔案記錄及 GHS 分卷，無須安裝 Ghost、WSL2 或建立中間 VHD。
+
+其他配置可在 Linux 或安裝 WSL2 的 Windows 上透過問題診斷或下方指令碼使用合法授權的 DOS 版 Ghost 和 FreeDOS 1.3。請妥善保管未加密的 VHD。輸入合計達 4 GiB 時需要 NTFS-3G，含保留空間的暫存磁碟須小於 2 TiB。
 
 Linux / WSL2, Python 3.10+, QEMU x86, mtools, dosfstools. Ghost 11.5.1 DOS, FreeDOS 1.3.
 
@@ -32,7 +34,7 @@ python3 scripts/import-ghost.py disk.gho new.vhd --size-mib 4096 --protected --b
 
 以 `--size-mib` 指定磁碟或所選分割區的容量，單位為 MiB。若第 2 個分割區為 NTFS，可加上 `--partition 2 --partition-type ntfs` 單獨匯入。用 `--span` 依序指定分卷。請預留私人暫存空間，輸出目錄須可信且支援硬式連結。
 
-VHD、VHDX 和 Ghost 開啟時最多為 100 萬筆記錄建立索引，讀取中繼資料上限 512 MiB。NTFS 主檔案表分頁讀取，上限 384 MiB。批次選取仍有工作限制。讀取 WIM 資源時核對 SHA-1。無須掛載，不寫回映像。
+VHD、VHDX 和 GHO 最多索引 8,388,608 筆記錄。各頁共用 4 GiB 暫存索引空間，每次掃描最多讀取 8 GiB 中繼資料。NTFS 分頁讀取主檔案表，限制有效記錄佔用的記憶體。複雜映像可能提早達到資源上限。批次選取仍有工作限制。讀取 WIM 資源時核對 SHA-1。無須掛載，不寫回映像。
 
 <a name="xdzip-compound-file-与-msi"></a>
 

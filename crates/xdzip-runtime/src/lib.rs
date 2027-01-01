@@ -181,7 +181,14 @@ impl Archive {
                 | xdzip_codec_api::Format::Gho
         ) {
             let requested = source.wim_images.take();
-            wim::scan(&mut source, control, requested, None, format)
+            wim::scan(
+                &mut source,
+                control,
+                requested,
+                None,
+                format,
+                password.as_ref(),
+            )
         } else if verification.is_none()
             && !source.is_split()
             && matches!(
