@@ -31,6 +31,10 @@ A **prévia** mostra itens incluídos, exclusões, regras e nomes potencialmente
 
 A compactação separada gera uma saída por origem. `{name}`, `{dir}`, `{date}`, `{time}` e `{n:03}` indicam nome, pasta pai, data, hora e número de três dígitos. Salve o modelo na predefinição e use números para evitar duplicatas. O cancelamento mantém os resultados concluídos e a nova tentativa os ignora. Para ZIP e 7z, a estimativa usa o tamanho sem compactação. Uma nova divisão usa o fluxo existente.
 
+Confira os arquivos, o destino, o formato e o nível. Abra as opções avançadas para configurar volumes, nomes, exclusões e criptografia. Selecione uma predefinição e digite outro nome para renomear ou copiar. É possível reordenar e definir um padrão. Excluir o padrão restaura a predefinição integrada.
+
+Pesquise caminhos ou abra uma pasta na prévia. Marque vários itens para excluí-los ou restaurá-los na lista de exclusões manuais. Altere a regra para restaurar os itens excluídos por ela. Ao compactar separadamente, identifique as origens pelo nome de saída. O resultado mostra os tamanhos, a diferença, a taxa e o tempo.
+
 ## Adicionar, substituir ou mover arquivos
 
 Abra um ZIP/ZIPX, 7z, LHA/LZH, TAR ou TAR compactado compatível e acesse a pasta de destino dentro dele. Arraste arquivos ou pastas locais para a lista ou a grade, depois confira e confirme a inclusão. Um caminho idêntico interrompe a adição e preserva o arquivo compactado original. Para mover uma entrada, arraste-a para outra pasta do mesmo arquivo compactado e confirme. Arrastar para fora da janela exporta uma cópia. [Como arrastar e soltar em cada plataforma](../engineering/archive-transfers.md)

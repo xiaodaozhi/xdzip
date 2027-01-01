@@ -25,8 +25,8 @@
 #include <QLocale>
 #include <QMimeDatabase>
 #include <QPointer>
-#include <QPromise>
 #include <QProcess>
+#include <QPromise>
 #include <QRegularExpression>
 #include <QSaveFile>
 #include <QScopeGuard>
@@ -1836,8 +1836,10 @@ void BrowserController::retryWithParent(const QString &parent) {
 
 QString BrowserController::chooseImageFile(const QString &kind, QWindow *owner) {
     const bool save = kind == "output";
-    const auto pattern = save ? "*.vhd" : kind == "boot" ? "*.img *.ima" :
-                         kind == "ghost" ? "*.exe *.EXE" : "*.vhd *.vhdx *.VHD *.VHDX";
+    const auto pattern = save              ? "*.vhd"
+                         : kind == "boot"  ? "*.img *.ima"
+                         : kind == "ghost" ? "*.exe *.EXE"
+                                           : "*.vhd *.vhdx *.VHD *.VHDX";
     QFileDialog dialog(nullptr, systemDialogText("diagnostic.title"), {}, pattern);
     dialog.setFileMode(save ? QFileDialog::AnyFile : QFileDialog::ExistingFile);
     if (save) {
@@ -1845,7 +1847,8 @@ QString BrowserController::chooseImageFile(const QString &kind, QWindow *owner) 
         dialog.setDefaultSuffix("vhd");
     }
     return execOwnedFileDialog(dialog, owner) && !dialog.selectedFiles().isEmpty()
-               ? dialog.selectedFiles().first() : QString{};
+               ? dialog.selectedFiles().first()
+               : QString{};
 }
 
 void BrowserController::cancelGhostImport() {
@@ -1854,8 +1857,8 @@ void BrowserController::cancelGhostImport() {
 }
 
 bool BrowserController::importGhost(const QVariantMap &options) {
-    if (m_ghost || m_busy || m_closing || m_sourcePath != options.value("image").toString()
-        || !m_sourcePath.endsWith(".gho", Qt::CaseInsensitive))
+    if (m_ghost || m_busy || m_closing || m_sourcePath != options.value("image").toString() ||
+        !m_sourcePath.endsWith(".gho", Qt::CaseInsensitive))
         return false;
     QFile script(":/xdzip/tools/import-ghost.py");
     if (!script.open(QIODevice::ReadOnly))
@@ -1878,7 +1881,8 @@ bool BrowserController::importGhost(const QVariantMap &options) {
     // The guest password and paths never appear in process arguments. Only
     // the embedded, length-delimited script is compiled, followed by JSON.
     args << "-I" << "-c"
-         << "import sys;exec(compile(sys.stdin.buffer.read(int(sys.stdin.buffer.readline())), 'import-ghost.py', 'exec'))"
+         << "import sys;exec(compile(sys.stdin.buffer.read(int(sys.stdin.buffer.readline())), "
+            "'import-ghost.py', 'exec'))"
          << "--desktop";
     auto *process = new QProcess;
     m_ghost = process;
@@ -1904,15 +1908,15 @@ bool BrowserController::importGhost(const QVariantMap &options) {
     });
     connect(process, &QProcess::finished, this,
             [this, process, output, source = m_sourcePath](int code, QProcess::ExitStatus status) {
-        m_ghost = nullptr;
-        if (status == QProcess::NormalExit && code == 0 && QFileInfo(output).isFile()) {
-            emit ghostStatus("done");
-            if (source == m_sourcePath && !m_closing)
-                openPath(output);
-        } else {
-            emit ghostStatus(process->property("missing").toBool() ? "missing" : "failed");
-        }
-    });
+                m_ghost = nullptr;
+                if (status == QProcess::NormalExit && code == 0 && QFileInfo(output).isFile()) {
+                    emit ghostStatus("done");
+                    if (source == m_sourcePath && !m_closing)
+                        openPath(output);
+                } else {
+                    emit ghostStatus(process->property("missing").toBool() ? "missing" : "failed");
+                }
+            });
     // Closing the owning session ends stdin. Let the importer reap QEMU and
     // discard its temporary media before disposing the process object.
     connect(process, &QProcess::finished, process, &QObject::deleteLater);
@@ -3639,8 +3643,9 @@ void BrowserController::start(const QString &path, const QString &password, bool
     const auto bytes = path.toUtf8();
     command.path = rust::String(bytes.constData(), static_cast<std::size_t>(bytes.size()));
     command.directory = rust::String(m_directory.toStdString());
-    const auto text = path.isEmpty() ? m_search
-                      : !m_selectedParent.isEmpty() ? m_selectedParent : m_filenameEncoding;
+    const auto text = path.isEmpty()                ? m_search
+                      : !m_selectedParent.isEmpty() ? m_selectedParent
+                                                    : m_filenameEncoding;
     command.text = rust::String(text.toStdString());
     command.sort = static_cast<std::uint8_t>(m_sort);
     if (!path.isEmpty())

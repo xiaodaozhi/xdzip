@@ -31,6 +31,10 @@ L’**aperçu** affiche les éléments inclus, les exclusions, les règles et le
 
 La compression séparée produit une archive par source. `{name}`, `{dir}`, `{date}`, `{time}` et `{n:03}` désignent le nom source, le dossier parent, la date, l’heure et un numéro sur trois chiffres. Enregistrez le modèle dans un préréglage et numérotez les doublons. L’annulation conserve les sorties terminées et la reprise les ignore. Pour ZIP et 7z, l’estimation dépend de la taille avant compression. Un nouveau découpage utilise le flux existant.
 
+Vérifiez les fichiers, la destination, le format et le niveau. Les options avancées regroupent les volumes, les noms, les exclusions et le chiffrement. Sélectionnez un préréglage et saisissez un nouveau nom pour le renommer ou le copier. Vous pouvez modifier l’ordre et choisir un préréglage par défaut. Sa suppression rétablit celui intégré.
+
+Recherchez un chemin ou ouvrez un dossier dans l’aperçu. Cochez plusieurs éléments à exclure ou restaurez-les depuis les exclusions manuelles. Modifiez la règle pour les autres exclusions. Pour les archives séparées, le nom de sortie distingue les sources. Le résultat indique les tailles, l’écart, le taux et la durée.
+
 ## Ajouter, remplacer ou déplacer des fichiers
 
 Ouvrez une archive ZIP/ZIPX, 7z, LHA/LZH ou TAR (avec ou sans compression) compatible et accédez au dossier de destination dans l’archive. Déposez des fichiers ou dossiers locaux sur la liste ou la grille, puis vérifiez et confirmez l’ajout. Un chemin identique interrompt l’ajout et préserve l’archive d’origine. Pour déplacer une entrée existante, faites-la glisser vers un autre dossier de la même archive et confirmez. Faire glisser un élément hors de la fenêtre exporte une copie. [Glisser-déposer selon le système](../engineering/archive-transfers.md)

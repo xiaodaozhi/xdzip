@@ -17,6 +17,11 @@ Item {
         canScan: true
         options: ({paths: [], names: []})
         controller: QtObject {
+            property int scans: 0
+            property var request
+            function clearCreationError() {}
+            function cancelCreationPreview() {}
+            function previewCreation(options) { request = options; ++scans; }
             signal creationReviewed(var data)
             signal creationStarted(string id)
             signal taskQueued(string id)
@@ -25,8 +30,104 @@ Item {
             signal extractionChanged()
         }
     }
+    Ui.OperationSelect {
+        id: customVolume
+        width: parent.width
+        visible: false
+        numericOnly: true
+        model: ["3MB", "Custom"]
+        editable: currentIndex === 1
+    }
+    Ui.CreationMetrics {
+        id: metrics
+        results: []
+    }
     TestCase {
         name: "CreationReview"
+        function test_customVolume() {
+            failOnWarning(/Binding loop detected/)
+            customVolume.currentIndex = 1;
+            customVolume.editText = "33";
+            tryCompare(customVolume.contentItem, "text", "33");
+            customVolume.currentIndex = 0;
+            tryCompare(customVolume.contentItem, "text", "3MB");
+            customVolume.currentIndex = 1;
+            customVolume.editText = "";
+            tryCompare(customVolume.contentItem, "text", "");
+        }
+        function test_successOnly() {
+            const item = {status: "succeeded", declaredBytes: "0", writtenBytes: "22", elapsedMs: "2"};
+            metrics.results = [item];
+            verify(metrics.available);
+            compare(metrics.ratio, "—");
+            compare(metrics.output, 22);
+            metrics.results = [item, {status: "failed", declaredBytes: "800", writtenBytes: "100", elapsedMs: "99"},
+                               {status: "succeeded", declaredBytes: "200", writtenBytes: "78", elapsedMs: "40"}];
+            compare(metrics.original, 200);
+            compare(metrics.output, 100);
+            compare(metrics.elapsed, 42);
+            compare(metrics.completed.length, 2);
+            metrics.results = [{status: "failed"}];
+            verify(!metrics.available);
+            metrics.results = [];
+        }
+        function test_browseAndBatch() {
+            review.reset();
+            review.options = {paths: ["a", "b"], names: ["a.zip", "b.zip"]};
+            const folder = {index: 0, path: "docs", dir: true};
+            const a = {index: 0, path: "docs/a.txt", size: 1};
+            const b = {index: 1, path: "docs/a.txt", size: 2};
+            const rows = [folder, a, b, {index: 0, path: "docs/x.tmp", why: "manual:*.tmp"}];
+            for (let i = 0; i < 40; i++) rows.push({index: 0, path: "docs/" + i, size: 5});
+            const reply = {rows, outputs: [{count: 42},{count: 1}], count: 43, size: 203, skipped: 1, risks: 0};
+            const list = findChild(review, "reviewFiles");
+            const query = findChild(review, "reviewQuery");
+            const filter = findChild(review, "reviewFilter");
+            review.scan();
+            review.controller.creationReviewed(reply);
+            tryCompare(list, "count", 43);
+            list.contentY = list.originY + 90;
+            filter.currentIndex = 1;
+            tryCompare(list, "count", 1);
+            filter.currentIndex = 0;
+            tryCompare(list, "count", 43);
+            tryVerify(() => Math.abs(list.contentY - list.originY - 90) < 2);
+            query.text = "A.txt";
+            tryCompare(list, "count", 2);
+            review.browse(folder);
+            tryCompare(list, "count", 1);
+            compare(review.matching[0].index, 0);
+            findChild(review, "reviewUp").click();
+            tryCompare(list, "count", 2);
+            const before = review.controller.scans;
+            review.toggle(a);
+            review.toggle(a);
+            wait(300);
+            compare(review.controller.scans, before);
+            verify(!review.pending);
+            review.selectItem(a, true);
+            review.selectItem(b, true);
+            findChild(review, "reviewBatch").click();
+            verify(review.pending);
+            review.toggle(rows[4]);
+            tryCompare(review.controller, "scans", before + 1);
+            compare(review.controller.request.omitted[0].length, 2);
+            compare(review.controller.request.omitted[1].length, 1);
+            review.controller.creationReviewed(Object.assign({}, reply, {rows: [a,b].map(item =>
+                Object.assign({}, item, {why:"manual:"})).concat([rows[3]])}));
+            filter.currentIndex = 3;
+            query.text = "";
+            tryCompare(list, "count", 2);
+            review.changeItems(review.matching, true);
+            tryCompare(review.controller, "scans", before + 2);
+            compare(review.controller.request.omitted[0].length, 1);
+            verify(!review.controller.request.omitted[1]);
+            review.invalidate();
+            review.controller.creationReviewed(reply);
+            verify(!review.report.outputs);
+            review.reset();
+            review.options = {paths: [], names: []};
+        }
         when: windowShown
         function test_preview_data() {
             const cases = [];
@@ -62,6 +163,12 @@ Item {
                 const list = findChild(review, "reviewFiles");
                 tryCompare(list, "count", 2);
                 tryVerify(() => !!list.itemAtIndex(1));
+                // Wait for the card's height to include both delegates before grabToImage
+                // samples the texture size, otherwise the next layout compresses the capture.
+                const bottomRow = findChild(list.itemAtIndex(1), "reviewFileAction");
+                tryVerify(() => bottomRow && review.height - bottomRow.mapToItem(review, 0, bottomRow.height).y
+                          === Ui.Theme.operationCreateCardInset);
+                waitForRendering(review);
                 verify(TestFixture.screenshotReady(review));
                 let saved = false;
                 verify(review.grabToImage(result => {

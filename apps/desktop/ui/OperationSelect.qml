@@ -37,7 +37,12 @@ ComboBox {
         id: editor
         objectName: root.objectName + "Editor"
         enabled: root.editable
-        text: root.editable ? root.editText : metrics.elidedText
+        // Switching between a formatted volume label and its numeric editor
+        // can synchronously change editText. Let that transition finish first.
+        Binding on text {
+            delayed: root.numericOnly
+            value: root.editable ? root.editText : metrics.elidedText
+        }
         autoScroll: root.editable
         readOnly: !root.editable
         selectByMouse: root.editable

@@ -31,6 +31,10 @@ Die **Vorschau** zeigt enthaltene und ausgeschlossene Einträge, Regeln und mög
 
 Die Einzelkomprimierung erzeugt eine Datei pro Quelle. `{name}`, `{dir}`, `{date}`, `{time}` und `{n:03}` stehen für Quellname, übergeordneten Ordner, Datum, Zeit und dreistellige Nummer. Speichern Sie die Vorlage als Vorgabe und vermeiden Sie Duplikate durch Nummern. Bei Abbruch bleiben fertige Dateien erhalten und werden beim Wiederholen übersprungen. Bei ZIP und 7z basiert die Schätzung auf der Eingabegröße, beim erneuten Teilen auf dem vorhandenen Datenstrom.
 
+Prüfen Sie Dateien, Ziel, Format und Stufe. Erweiterte Optionen enthalten Aufteilung, Benennung, Ausschlüsse und Verschlüsselung. Zum Umbenennen oder Kopieren wählen Sie eine Vorgabe und geben einen neuen Namen ein. Reihenfolge und Standard sind einstellbar. Nach Löschen des Standards gilt die integrierte Vorgabe.
+
+Suchen Sie Pfade oder öffnen Sie einen Ordner in der Vorschau. Markierte Einträge lassen sich gemeinsam ausschließen und unter „Manuell ausgeschlossen“ wiederherstellen. Bei Regeln ändern Sie die passende Regel. Bei getrennten Archiven unterscheidet der Ausgabename die Quellen. Das Ergebnis zeigt beide Größen, Differenz, Verhältnis und Dauer.
+
 ## Dateien hinzufügen, ersetzen oder verschieben
 
 Öffnen Sie ein geeignetes Archiv im Format ZIP/ZIPX, 7z, LHA/LZH, TAR oder komprimiertes TAR und wechseln Sie darin zum Zielordner. Ziehen Sie lokale Dateien oder Ordner auf die Liste oder das Raster und prüfen und bestätigen Sie das Hinzufügen. Ein identischer Archivpfad bricht das Hinzufügen ab und erhält das ursprüngliche Archiv. Ziehen Sie einen vorhandenen Eintrag zum Verschieben in einen anderen Ordner desselben Archivs und bestätigen Sie. Beim Ziehen aus dem Fenster wird eine Kopie exportiert. [Ziehen und Ablegen je nach Plattform](../engineering/archive-transfers.md)

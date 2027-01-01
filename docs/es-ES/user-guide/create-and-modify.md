@@ -31,6 +31,10 @@ La **vista previa** muestra los elementos incluidos, las exclusiones, las reglas
 
 La compresión separada produce un archivo por origen. `{name}`, `{dir}`, `{date}`, `{time}` y `{n:03}` representan nombre, carpeta superior, fecha, hora y número de tres cifras. Guarde la plantilla como ajuste y añada números para evitar duplicados. La cancelación conserva los resultados terminados y el reintento los omite. En ZIP y 7z se estima según el tamaño sin comprimir. Para volver a dividir se usa el flujo existente.
 
+Comprueba los archivos, el destino, el formato y el nivel. Abre las opciones avanzadas para configurar volúmenes, nombres, exclusiones y cifrado. Selecciona un ajuste e introduce un nombre nuevo para cambiarle el nombre o copiarlo. Puedes ordenar los ajustes y elegir uno predeterminado. Al borrarlo se restaura el ajuste integrado.
+
+Busca rutas o abre una carpeta en la vista previa. Marca varios elementos para excluirlos o restaurarlos desde las exclusiones manuales. Para las exclusiones por regla, modifica la regla. Distingue los orígenes por el nombre de salida al comprimir por separado. El resultado muestra ambos tamaños, la diferencia, la proporción y el tiempo.
+
 ## Añadir, sustituir o mover archivos
 
 Abre un archivo ZIP/ZIPX, 7z, LHA/LZH, TAR o TAR comprimido compatible y ve a la carpeta de destino dentro de él. Arrastra archivos o carpetas locales a la lista o cuadrícula, revisa la selección y confirma la adición. Una ruta idéntica detiene la adición y conserva el archivo original. Para mover una entrada existente, arrástrala a otra carpeta del mismo archivo comprimido y confirma. Si la arrastras fuera de la ventana, exportas una copia. [Arrastrar y soltar según la plataforma](../engineering/archive-transfers.md)

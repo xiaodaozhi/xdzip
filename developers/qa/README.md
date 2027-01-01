@@ -141,3 +141,7 @@ Run `browsingReturnAndTypeAhead`, `browsingTreeAddressAndIme`, `browsingPagedPre
 ## Extraction decisions and results
 
 Run the extraction module tests in a private test directory. Compare equal-length files with different bytes, preserve identical files, reject uncertain dates and check directory and protected conflicts independently. Exercise physical entry exclusions against a fresh target. In the desktop tests run `outputPlanWindow`, `extractionLocationPrivacy`, `m3ExtractionWindowsAndRealOutput`, `partialResultUsesActualOutcomes`, `largeExtractionReview`, `batchExtractionReview` and `retryUnfinishedExtraction`. Verify that refresh cannot reuse an earlier approval. Check preview counts, paths, current settings, conflict prompts, location history and the separate counts for visible results and retryable files. Capture the relevant windows under `build/` with `XDZIP_COPY_AUDIT`, `XDZIP_M3_VISUAL_AUDIT` and `XDZIP_RESULT_AUDIT`.
+
+## Creation preview and results
+
+Check the default preset and the collapsed summary. Switch folders, queries and filters with same-named sources and verify scroll restoration. Rapid exclusions and reversals should scan only when needed. Stale results must not enable creation. Exercise selection with accessible press and toggle actions. Manual restore must respect rules. Verify preset copy, rename collisions, ordering, default removal and restart without saving passwords or input paths. Compare output length to the file or sum of parts, including empty input, larger output and partially successful batches.

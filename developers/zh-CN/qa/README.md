@@ -142,3 +142,7 @@ Windows 接有不同缩放的显示器时，用原生平台分别运行 `windows
 ## 解压决策与结果
 
 使用私有测试目录运行解压模块测试。比较大小相同但内容不同的文件，保留内容相同的文件，跳过不确定的日期，并分别验证目录和不可覆盖的冲突。用新目标验证按物理编号排除条目。桌面端运行 `outputPlanWindow`、`extractionLocationPrivacy`、`m3ExtractionWindowsAndRealOutput`、`partialResultUsesActualOutcomes`、`largeExtractionReview`、`batchExtractionReview` 和 `retryUnfinishedExtraction`。刷新后不得复用之前的确认。核对预览数量、路径、当前设置、重名提示、目录历史，以及筛选结果数和可重试文件数各自的含义。通过 `XDZIP_COPY_AUDIT`、`XDZIP_M3_VISUAL_AUDIT` 和 `XDZIP_RESULT_AUDIT` 在 `build/` 下生成相关窗口截图。
+
+## 创建预览和结果
+
+在普通创建中确认默认预设与高级选项摘要。用同名来源切换目录、路径搜索和筛选，核对滚动位置。连续排除与撤销只提交必要的扫描，旧结果不能重新启用创建。用辅助功能 press 和 toggle 核对多选模型，手动恢复不得绕过规则。检查预设复制、重命名冲突、顺序、默认项删除回退与重启，不保存输入路径或密码。成功后比对磁盘长度及分卷合计，检查零字节、负收益与部分成功批次。

@@ -136,7 +136,7 @@ Item {
                 statusLabel: ({succeeded: qsTrId("shell.status.succeeded"), failed: qsTrId("shell.status.failed"), cancelled: qsTrId("shell.status.cancelled"), "not-run": qsTrId("shell.status.not-run"), duplicate: qsTrId("shell.status.duplicate")})[r.status],
                 reason: r.error || ""}));
             batchSnapshot = {id: "shell-batch", kind: shellBatch.creating ? "create" : "extract",
-                creating: shellBatch.creating, terminal: true,
+                creating: shellBatch.creating, terminal: true, creationResults: results,
                 status: failures.length ? "failed" : cancelled.length ? "cancelled" : "succeeded",
                 archive: results[0].name, target: successes.length ? successes[0].target : results[0].target,
                 files: results.length, outputParts: successes.length, committedFiles: successes.length,

@@ -127,6 +127,7 @@
       "reason": "明确标识的组件开发预览，不是产品操作窗口"
     },
     "CreateWindow": {
+      "creation_flow": "默认保留格式与级别，高级设置折叠后显示生效摘要。预设管理、预览搜索与批量操作复用创建表单和按钮。预览保留滚动位置，沿用单行路径和固定底栏。",
       "correction_policy": "修改失败任务时复用现有表单，重新检查来源和目标，不恢复密码和一次性授权。",
       "inspection_policy": "智能压缩沿用选项卡片的共享复选控件和说明字号，格式不支持时说明回退。",
       "shortcut_policy": "系统菜单预设进入现有创建窗口复核选项，保持原有控件和尺寸。",
@@ -173,6 +174,7 @@
       "header_body_policy": "Header-to-body gap is 0 logical units; paragraph/card spacing stays inside the body group."
     },
     "TaskWindow": {
+      "creation_metrics": "成功创建时在结果卡片中按原始大小、实际输出、增减空间、压缩率和耗时核对，沿用结果正文和说明字号。",
       "report_policy": "复用 ReportCard、单行路径和固定操作底栏。",
       "batch_policy": "解压批次沿用任务阶段文字和统一进度条，窗口大小与固定底栏不变。",
       "queue_reason_policy": "沿用进度卡的说明角色显示路径冲突或资源等待原因，说明允许换行，窗口和底栏沿用现有规则。",

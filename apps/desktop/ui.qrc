@@ -182,6 +182,7 @@
     <file alias="assets/dark/remove.png">../../design/assets/png/dark/remove@3x.png</file>
     <file>ui/ArchiveInputPanel.qml</file>
     <file>ui/CreateWindow.qml</file>
+    <file>ui/CreationMetrics.qml</file>
     <file>ui/CreationReview.qml</file>
     <file>ui/ArchiveFormats.js</file>
     <file>ui/DiskPaths.js</file>

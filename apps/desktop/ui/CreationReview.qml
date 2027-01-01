@@ -34,12 +34,72 @@ Rectangle {
     color: Theme.operationCard
     border.color: Theme.operationCardBorder
     readonly property string sourceKey: JSON.stringify([options.paths, separate])
-    onSourceKeyChanged: omitted = ({})
+    property var selected: ({})
+    readonly property var selection: Object.values(selected)
+    property string folder: ""
+    property int folderSource: -1
+    property var positions: ({})
+    property string activeView: ""
+    onCanScanChanged: if (canScan && pending && !scanning) refreshTimer.restart()
+    readonly property bool pending: !!report.outputs && scannedExclusions !== "" && JSON.stringify(omitted) !== scannedExclusions
+    property string scannedExclusions: ""
+    property string requestKey: ""
+    readonly property var matching: {
+        const terms = search.text.trim().toLowerCase();
+        const mode = filter.currentIndex;
+        return (report.rows || []).filter(row => {
+            if (folder && (row.index !== folderSource || !row.path.startsWith(folder) || row.path === folder)) return false;
+            if (mode === 2 ? !row.risk : mode === 1 ? !row.why : mode === 3 ? row.why !== "manual:" : !!row.why) return false;
+            return !terms || row.path.toLowerCase().includes(terms)
+                || (separate && (options.names[row.index] || "").toLowerCase().includes(terms));
+        });
+    }
+    onSourceKeyChanged: {
+        omitted = ({});
+        folder = "";
+        folderSource = -1;
+        if (search) search.clear();
+        positions = ({});
+    }
+    function remember() {
+        if (!files || !activeView) return;
+        if (Object.keys(positions).length >= 64) positions = ({});
+        positions[activeView] = files.contentY - files.originY;
+    }
+    function showRows() {
+        remember();
+        activeView = JSON.stringify([folderSource, folder, filter.currentIndex, search.text]);
+        selected = ({});
+        files.model = matching;
+        const y = positions[activeView] || 0;
+        files.forceLayout();
+        files.contentY = files.originY + Math.max(0, Math.min(y, files.contentHeight - files.height));
+    }
+    onMatchingChanged: if (files) showRows()
+    function browse(item) {
+        folderSource = item ? item.index : -1;
+        folder = item ? item.path.replace(/\/?$/, "/") : "";
+    }
+    function rowKey(item) { return JSON.stringify([item.index, item.path]); }
+    function selectItem(item, value) {
+        const next = Object.assign({}, selected);
+        if (value) next[rowKey(item)] = item;
+        else delete next[rowKey(item)];
+        selected = next;
+    }
+    Timer {
+        id: refreshTimer
+        interval: 240
+        onTriggered: root.scan()
+    }
     onSignatureChanged: if (!running) invalidate()
     signal reveal()
     function invalidate() {
         if (scanning) controller.cancelCreationPreview();
+        if (refreshTimer) refreshTimer.stop();
         scanning = false;
+        scannedExclusions = "";
+        selected = ({});
         report = ({});
         outcomes = [];
         done = false;
@@ -47,6 +107,10 @@ Rectangle {
     function reset() {
         invalidate();
         reviewed = false;
+        filter.currentIndex = 0;
+        search.clear();
+        browse(null);
+        positions = ({});
         split.checked = false;
         mode.currentIndex = 0;
         ruleFile.clear();
@@ -54,21 +118,43 @@ Rectangle {
     }
     function scan() {
         if (!canScan || running || scanning) return;
-        invalidate();
+        refreshTimer.stop();
+        requestKey = JSON.stringify([signature, omitted]);
+        outcomes = [];
+        done = false;
         reviewed = true;
         scanning = true;
         controller.clearCreationError();
         controller.previewCreation(Object.assign({}, options, {project, omitted}));
     }
     function toggle(item) {
+        changeItems([item], (omitted[item.index] || []).includes(item.path));
+    }
+    function changeItems(items, restore) {
+        if (running || done || !items.length) return;
         const next = Object.assign({}, omitted);
-        const excluded = next[item.index] || [];
-        next[item.index] = excluded.includes(item.path) ? excluded.filter(p => p !== item.path) : excluded.concat([item.path]);
+        const groups = new Map();
+        for (const row of items) {
+            if (row.why && row.why !== "manual:") continue;
+            if (!groups.has(row.index)) groups.set(row.index, new Set(next[row.index] || []));
+            const group = groups.get(row.index);
+            if (restore) group.delete(row.path);
+            else group.add(row.path);
+        }
+        groups.forEach((paths, index) => {
+            if (!paths.size) delete next[index];
+            else next[index] = Array.from(paths).sort();
+        });
+        selected = ({});
         omitted = next;
-        scan();
+        if (scanning) controller.cancelCreationPreview();
+        scanning = false;
+        refreshTimer.stop();
+        // Undo within a burst can reuse the displayed snapshot. Submission still checks its stamp.
+        if (JSON.stringify(next) !== scannedExclusions) refreshTimer.restart();
     }
     function start() {
-        if (!report.outputs || running) return;
+        if (!report.outputs || running || pending || scanning) return;
         if (!done) outcomes = report.outputs.map(item => ({name:item.name, status:"not-run"}));
         running = true;
         reveal();
@@ -106,6 +192,8 @@ Rectangle {
         const status = task ? task.status : stopping ? "cancelled" : "failed";
         const next = outcomes.slice();
         next[current] = {name: task && task.archive ? task.archive : options.names[current],
+                         declaredBytes: task?.declaredBytes, writtenBytes: task?.writtenBytes,
+                         elapsedMs: task?.elapsedMs, outcomeUncertain: task?.outcomeUncertain,
                          status, error: task ? task.error : controller.creationError};
         outcomes = next;
         if (status === "cancelled") stopping = true;
@@ -115,10 +203,13 @@ Rectangle {
         target: root.controller
         function onCreationReviewed(data) {
             if (!root.scanning) return;
+            if (root.requestKey !== JSON.stringify([root.signature, root.omitted])) return;
+            const first = !root.report.rows;
             root.scanning = false;
+            root.scannedExclusions = JSON.stringify(root.omitted);
+            if (first) filter.currentIndex = data.risks ? 2 : 0;
             root.report = data;
-            Qt.callLater(function() { if (root.visible) root.reveal(); });
-            filter.currentIndex = data.risks ? 2 : 0;
+            if (first) Qt.callLater(function() { if (root.visible) root.reveal(); });
         }
         function onCreationStarted(id) {
             if (!root.running) return;
@@ -141,7 +232,7 @@ Rectangle {
     function reason(row) {
         if (row.why === "metadata") return qsTrId("plan.auto");
         if (row.why === "empty") return qsTrId("plan.noFiles");
-        if (row.why === "manual:") return qsTrId("plan.excluded");
+        if (row.why === "manual:") return qsTrId("plan.byHand");
         if (row.why) return row.why.replace(/^manual:/, "");
         if (row.risk === "key") return qsTrId("plan.key");
         if (row.risk === "config") return qsTrId("plan.config");
@@ -210,7 +301,7 @@ Rectangle {
                 }
             }
             BusyIndicator {
-                visible: root.scanning || root.running
+                visible: root.scanning || root.pending || root.running
                 running: visible
                 Layout.preferredWidth: root.fieldHeight
                 Layout.preferredHeight: root.fieldHeight
@@ -291,6 +382,11 @@ Rectangle {
                     .arg(root.outcomes.filter(x => x.status === "failed").length)
                     .arg(root.outcomes.filter(x => x.status === "cancelled" || x.status === "not-run").length)
         }
+        CreationMetrics {
+            objectName: "batchCreationMetrics"
+            Layout.fillWidth: true
+            results: root.done ? root.outcomes : []
+        }
         Note {
             visible: root.done && root.retryable
             text: root.outcomes.filter(item => !!item.error).map(item => item.error)[0] || ""
@@ -316,8 +412,50 @@ Rectangle {
             visible: !!root.report.rows
             Layout.fillWidth: true
             implicitHeight: root.fieldHeight
-            model: [qsTrId("plan.files"),qsTrId("plan.excluded"),qsTrId("plan.sensitive")]
+            model: [qsTrId("plan.files"),qsTrId("plan.excluded"),qsTrId("plan.sensitive"),qsTrId("plan.byHand")]
             Accessible.name: currentText
+        }
+        RowLayout {
+            visible: !!root.report.rows
+            Layout.fillWidth: true
+            spacing: Theme.mainToolbarContentGap
+            OperationField {
+                id: search
+                objectName: "reviewQuery"
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                implicitHeight: root.fieldHeight
+                placeholderText: qsTrId("plan.find")
+                Accessible.name: placeholderText
+                maximumLength: 512
+            }
+            OperationButton {
+                visible: root.selection.length > 0
+                objectName: "reviewBatch"
+                text: (filter.currentIndex === 1 || filter.currentIndex === 3 ? qsTrId("plan.restore") : qsTrId("plan.omit"))
+                    + " (" + root.selection.length + ")"
+                onClicked: root.changeItems(root.selection, filter.currentIndex === 1 || filter.currentIndex === 3)
+            }
+        }
+        RowLayout {
+            visible: !!root.report.rows
+            Layout.fillWidth: true
+            OperationButton {
+                objectName: "reviewUp"
+                visible: !!root.folder
+                text: qsTrId("browser.emptyFolderUp")
+                onClicked: {
+                    const parent = root.folder.slice(0, -1).lastIndexOf("/");
+                    root.browse(parent < 0 ? null : {index: root.folderSource, path: root.folder.slice(0, parent)});
+                }
+            }
+            PathLabel {
+                objectName: "reviewScope"
+                text: (root.folder ? (root.separate ? root.options.names[root.folderSource] + " / " : "") + root.folder.slice(0,-1)
+                    : qsTrId("ui.cb7aa46a18d2")) + " (" + root.matching.length + ")"
+                color: Theme.textSecondary
+                font.pixelSize: Theme.operationCreateNoteSize
+            }
         }
         ListView {
             id: files
@@ -327,7 +465,7 @@ Rectangle {
             spacing: Theme.operationCreatePreviewRowGap
             Layout.preferredHeight: count ? Math.min(contentHeight, 5 * root.fieldHeight + 4 * spacing) : root.fieldHeight
             clip: true
-            model: (root.report.rows || []).filter(row => filter.currentIndex === 2 ? !!row.risk : filter.currentIndex === 1 ? !!row.why : !row.why)
+            Component.onCompleted: root.showRows()
             ScrollBar.vertical: ReviewScrollBar { list: files }
             Note { visible: !files.count; text: qsTrId("plan.noFiles") }
             delegate: RowLayout {
@@ -335,7 +473,16 @@ Rectangle {
                 id: row
                 width: ListView.view.width
                 height: Math.max(root.fieldHeight, implicitHeight)
-                spacing: Theme.mainToolbarGroupGap
+                spacing: Theme.mainToolbarContentGap
+                readonly property bool editable: !root.done && (!modelData.why || modelData.why === "manual:")
+                readonly property bool excluded: (root.omitted[modelData.index] || []).includes(modelData.path)
+                SelectionCheck {
+                    objectName: "reviewSelect"
+                    visible: row.editable
+                    Accessible.name: (root.separate ? root.options.names[row.modelData.index] + " / " : "") + row.modelData.path
+                    checked: !!root.selected[root.rowKey(row.modelData)]
+                    onClicked: root.selectItem(row.modelData, checked)
+                }
                 UiIcon {
                     source: AssetLibrary.fileIcon(row.modelData.path, !!row.modelData.dir, false)
                     Layout.preferredWidth: Theme.mainViewIconSize
@@ -346,14 +493,37 @@ Rectangle {
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
                     spacing: 0
-                    PathLabel { objectName: "reviewFileName"; text: row.modelData.path }
+                    PathLabel {
+                        objectName: "reviewFileName"
+                        text: row.modelData.path.slice(root.folder.length)
+                        color: row.modelData.dir ? Theme.accent : Theme.text
+                        activeFocusOnTab: !!row.modelData.dir
+                        Accessible.role: row.modelData.dir ? Accessible.Button : Accessible.StaticText
+                        Accessible.onPressAction: if (row.modelData.dir) root.browse(row.modelData)
+                        Keys.onReturnPressed: if (row.modelData.dir) root.browse(row.modelData)
+                        font.underline: activeFocus || folderHover.hovered
+                        HoverHandler {
+                            id: folderHover
+                            enabled: !!row.modelData.dir
+                            cursorShape: Qt.PointingHandCursor
+                        }
+                        TapHandler {
+                            enabled: !!row.modelData.dir
+                            onTapped: root.browse(row.modelData)
+                        }
+                    }
+                    PathLabel {
+                        visible: root.separate
+                        font.pixelSize: Theme.operationCreateNoteSize
+                        color: Theme.textSecondary
+                        text: root.options.names[row.modelData.index] || ""
+                    }
                     PathLabel {
                         visible: text.length > 0
                         font.pixelSize: Theme.operationCreateNoteSize
                         color: row.modelData.risk ? Theme.menuDanger : Theme.textSecondary
                         font.family: row.modelData.risk ? Qt.application.font.family : Theme.userDataFontFamily
-                        text: [root.separate ? root.options.names[row.modelData.index] : "",
-                            root.reason(row.modelData)].filter(Boolean).join(qsTrId("common.separator"))
+                        text: root.reason(row.modelData)
                     }
                 }
                 PathLabel {
@@ -366,8 +536,8 @@ Rectangle {
                 }
                 OperationButton {
                     objectName: "reviewFileAction"
-                    visible: !row.modelData.why || row.modelData.why === "manual:"
-                    text: row.modelData.why ? qsTrId("plan.restore") : qsTrId("plan.omit")
+                    visible: row.editable
+                    text: row.excluded ? qsTrId("plan.restore") : qsTrId("plan.omit")
                     onClicked: root.toggle(row.modelData)
                 }
             }

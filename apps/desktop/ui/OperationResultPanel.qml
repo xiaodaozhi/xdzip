@@ -164,6 +164,19 @@ ColumnLayout {
             }
         }
     }
+    ReportCard {
+        objectName: "creationTotals"
+        visible: totals.available
+        Layout.fillWidth: true
+        implicitHeight: totals.implicitHeight + 2 * Theme.operationResultCardInset
+        CreationMetrics {
+            id: totals
+            anchors.fill: parent
+            anchors.margins: Theme.operationResultCardInset
+            results: root.task.creating && root.task.kind === "create"
+                ? (root.task.creationResults || [root.task]) : []
+        }
+    }
     Rectangle {
         objectName: "resultAlert"
         visible: root.showTaskError

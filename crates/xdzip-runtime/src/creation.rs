@@ -614,7 +614,9 @@ pub(crate) fn run_with_input(
             written.set(size);
             extent.set(size);
         }
-        stats.written_bytes = written.get();
+        // Encoders may seek back to finalize headers. The archive length counts
+        // overwritten bytes only once and equals the sum of any output parts.
+        stats.written_bytes = extent.get();
         stats.decoded_bytes = stats.declared_bytes;
         tree.validate(&stopped)?;
         stats.status = Status::Verifying;

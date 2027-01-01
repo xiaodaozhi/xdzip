@@ -71,6 +71,9 @@ class UiPreferences : public QObject {
     QString m_density = QStringLiteral("standard");
     QString m_savedDensity = QStringLiteral("standard");
     QVariantList m_creationPresets, m_extractionPresets;
+    QString m_creationDefault;
+    bool persistPresets(bool extract, const QVariantList &presets, const QString &defaultName,
+                        const QString &menu);
     QString m_shellMenu;
     bool setPreset(bool extract, const QString &label, const QVariantMap &options);
     QStringList m_savedSearches;
@@ -253,6 +256,12 @@ class UiPreferences : public QObject {
         return m_shellMenu;
     }
     Q_INVOKABLE bool setShellItems(const QStringList &actions);
+    Q_PROPERTY(QString creationDefault READ creationDefault NOTIFY creationPresetsChanged)
+    QString creationDefault() const {
+        return m_creationDefault;
+    }
+    Q_INVOKABLE bool manageCreationPreset(const QString &action, const QString &label,
+                                          const QString &destination);
     Q_INVOKABLE bool setCreationPreset(const QString &label, const QVariantMap &options);
     QStringList savedSearches() const {
         return privateMode() ? QStringList{} : m_savedSearches;

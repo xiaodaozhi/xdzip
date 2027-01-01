@@ -27,6 +27,10 @@ Choose **Preview** to review included items, exclusions, matching rules and pote
 
 Create separate archives to get one output per source. Name templates accept `{name}`, `{dir}`, `{date}`, `{time}` and `{n:03}` for the source name, parent, date, time and a three-digit sequence. Save the template in a preset. Add a sequence to avoid duplicates. Cancellation keeps completed outputs and retry skips them. Choose a part size for ZIP and 7z. Estimates use uncompressed sizes, while repartitioning uses the existing stream.
 
+Check the files, destination, format and level. Expand Advanced options for volumes, naming, exclusions or encryption. To rename or copy a preset, select it in the manager and enter a new name. You can reorder presets and choose a default. Deleting the default restores the built-in preset.
+
+Search paths in the preview or select a folder name to narrow the scope. Check multiple items to exclude them or restore them from Manually excluded. Edit the matching rule to restore rule-based exclusions. For separate archives, use the output names to distinguish sources. Results show input and output sizes, space saved or added, ratio and elapsed time.
+
 ## Add, replace or move files
 
 Open an eligible ZIP/ZIPX, 7z, LHA/LZH, TAR or compressed TAR archive and navigate to the destination folder inside it. Drop local files or folders onto the list or grid, then review and confirm the addition. An exact archive path match stops the addition and preserves the original archive. To move an existing entry, drag it to another folder inside the same archive and confirm. Dragging outside exports a copy. [Drag-and-drop behavior by platform](../engineering/archive-transfers.md)

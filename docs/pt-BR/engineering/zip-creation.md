@@ -109,3 +109,5 @@ Tarefas de criação a partir de [menus de contexto do sistema](shell-actions.md
 A [criação ISO9660/Joliet](iso-creation.md) e a [criação ZIP SFX para Windows](sfx-creation.md) reutilizam esta árvore de entrada e o contrato de autorização de saída, cancelamento, conflitos e publicação final. Suas restrições mais estreitas de nome, tamanho, método e plataforma se aplicam antes da publicação. O encapsulamento SFX nunca executa o programa durante a criação.
 
 A compressão inteligente é opcional no ZIP com Deflate e pode ser salva em predefinições. Para mídias e arquivos compactados reconhecidos de pelo menos 4 KiB, testa até 16 KiB no nível escolhido. Se a economia estimada for de até 1%, apenas armazena. Os demais usam Deflate. A criptografia é preservada e modos incompatíveis usam ajustes manuais.
+
+Alterações rápidas compartilham uma verificação. Resultados antigos são descartados. A seleção usa o índice de saída e o caminho relativo. A entrada é verificada novamente antes da criação. A taxa divide o tamanho final pelo original e não se aplica a zero bytes. Todos os volumes entram no total. Somente tarefas bem-sucedidas contribuem para tamanho e duração.

@@ -533,6 +533,7 @@ fn split_parts_reassemble_to_a_verified_zip_and_never_replace_old_parts() {
         }
         joined.extend(bytes);
     }
+    assert_eq!(result.written_bytes, joined.len() as u64);
     let rows = ZipCodec
         .scan(
             &mut std::io::Cursor::new(joined),

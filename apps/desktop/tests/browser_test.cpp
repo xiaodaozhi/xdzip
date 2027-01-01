@@ -10480,6 +10480,8 @@ QtObject {
         } else if (kind.startsWith("create-")) {
             host = sessionDialog(window, "createWindow");
             QVERIFY(QMetaObject::invokeMethod(host, "configure"));
+            if (kind != "create-level")
+                QVERIFY(host->setProperty("expanded", true));
             if (kind == "create-volume-unit")
                 host->findChild<QObject *>("createVolume")->setProperty("currentIndex", 13);
             target =
@@ -12138,6 +12140,17 @@ QtObject {
                 QTRY_VERIFY(save->isEnabled());
                 QVERIFY(QMetaObject::invokeMethod(save, "click"));
                 QTRY_COMPARE(prefs->creationPresets().size(), 1);
+                QVERIFY(prefs->manageCreationPreset("default", label, {}));
+                QVERIFY(prefs->manageCreationPreset("copy", label, "Copy"));
+                QVERIFY(!prefs->manageCreationPreset("rename", label, "Copy"));
+                QVERIFY(prefs->manageCreationPreset("up", "Copy", {}));
+                QCOMPARE(prefs->creationPresets().first().toMap().value("label").toString(),
+                         "Copy");
+                QVERIFY(prefs->manageCreationPreset("down", "Copy", {}));
+                QVERIFY(prefs->manageCreationPreset("rename", label, "Renamed"));
+                QCOMPARE(prefs->creationDefault(), "Renamed");
+                QVERIFY(prefs->manageCreationPreset("rename", "Renamed", label));
+                QVERIFY(prefs->setCreationPreset("Copy", {}));
                 auto bad = prefs->creationPresets().first().toMap();
                 bad.insert("password", secret);
                 QVERIFY(!prefs->setCreationPreset(label, bad));
@@ -12148,6 +12161,10 @@ QtObject {
                         !data.contains(QFileInfo(profile.path()).fileName().toUtf8()));
                 continue;
             }
+            QCOMPARE(prefs->creationDefault(), label);
+            QCOMPARE(preset->property("currentIndex").toInt(), 1);
+            QCOMPARE(create->property("formatId").toString(), "7z");
+            QVERIFY(password->property("text").toString().isEmpty());
             QCOMPARE(preset->property("count").toInt(), 2);
             QVERIFY(QMetaObject::invokeMethod(create, "addInputPaths",
                                               Q_ARG(QVariant, QVariant(QStringList{folder})),
@@ -12208,6 +12225,7 @@ QtObject {
             QCOMPARE(controller->m_model.rowAt(0)->cells[0], "kept.txt");
         }
         UiPreferences reloaded;
+        QVERIFY(reloaded.creationDefault().isEmpty());
         QVERIFY(reloaded.creationPresets().isEmpty());
     }
     void createOptionsLayoutSettles_data() {
@@ -15674,6 +15692,10 @@ QtObject {
         auto *scan = get("reviewScan");
         auto *start = get("startCreate");
         QVERIFY(review && check && scan && start);
+        auto *advanced = get("createAdvanced");
+        QVERIFY(advanced && !get("createNaming")->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(advanced, "click"));
+        QTRY_VERIFY(get("createNaming")->isVisible());
         QTRY_VERIFY(reader->creationTargetMatches(dir.path()) && !reader->busy());
         const auto old = QAccessible::isActive();
         QAccessible::setActive(true);
@@ -15710,6 +15732,17 @@ QtObject {
         if (!audit.isEmpty())
             QVERIFY(visual_audit::save(create, audit,
                                        QStringLiteral("review-") + QTest::currentDataTag()));
+        if (scale == 1 && !dark) {
+            QQuickItem *selection = nullptr;
+            QTRY_VERIFY((selection = get("reviewSelect")) && selection->isVisible());
+            auto *choice = QAccessible::queryAccessibleInterface(selection);
+            QVERIFY(choice && choice->actionInterface() &&
+                    !choice->text(QAccessible::Name).isEmpty());
+            choice->actionInterface()->doAction(QAccessibleActionInterface::pressAction());
+            QTRY_VERIFY(get("reviewBatch")->isVisible());
+            choice->actionInterface()->doAction(QAccessibleActionInterface::toggleAction());
+            QTRY_VERIFY(!get("reviewBatch")->isVisible());
+        }
         if (scale == 1 && !dark) {
             const auto rows = report.value("rows").toList();
             for (const auto &record : rows)
@@ -17335,6 +17368,8 @@ QtObject {
         QVERIFY(QMetaObject::invokeMethod(create, "addInputPaths",
                                           Q_ARG(QVariant, QVariant(QStringList{source})),
                                           Q_ARG(bool, false)));
+        QVERIFY(QMetaObject::invokeMethod(findVisual(create->contentItem(), "createAdvanced"),
+                                          "click"));
         auto *formats = findVisual(create->contentItem(), "createFormat");
         auto *name = findVisual(create->contentItem(), "createName");
         auto *target = findVisual(create->contentItem(), "createTarget");
@@ -17586,6 +17621,8 @@ QtObject {
         target->setProperty("text", output.path());
         controller->checkCreationTarget(output.path());
         QTRY_VERIFY(!controller->busy() && checkedTarget(controller, output.path(), true));
+        auto *advanced = findVisual(create->contentItem(), "createAdvanced");
+        QVERIFY(advanced && QMetaObject::invokeMethod(advanced, "click"));
         auto *volume = findVisual(create->contentItem(), "createVolume");
         auto *unit = findVisual(create->contentItem(), "createVolumeUnit");
         auto *usePassword = findVisual(create->contentItem(), "createUsePassword");
@@ -17595,6 +17632,8 @@ QtObject {
         QCOMPARE(method->property("currentIndex").toInt(), 2);
         volume->setProperty("currentIndex", 13);
         QTRY_COMPARE(volume->property("editText").toString(), QString{});
+        QVERIFY(QMetaObject::invokeMethod(advanced, "click"));
+        QTRY_VERIFY(create->property("expanded").toBool());
         QTRY_VERIFY(!start->isEnabled());
         volume->setProperty("editText", QStringLiteral("25"));
         unit->setProperty("currentIndex", 2);
@@ -19782,6 +19821,8 @@ QtObject {
         QTRY_VERIFY(!controller->busy());
         QVERIFY(checkedTarget(controller, output.path(), true));
         QTRY_VERIFY(visibleImagesReady(create->contentItem()));
+        QVERIFY(!findVisual(create->contentItem(), "creationReview")->isVisible());
+        QVERIFY(findVisual(create->contentItem(), "quickCreationPreview")->isVisible());
         const auto captures = qEnvironmentVariable("XDZIP_M4_VISUAL_AUDIT");
         if (!captures.isEmpty()) {
             QVERIFY(QDir().mkpath(captures));
@@ -19818,6 +19859,9 @@ QtObject {
         QCOMPARE(task.value("committedFiles").toString(), QString("1"));
         const auto archive = output.path() + QStringLiteral("/创建.zip");
         QVERIFY(QFileInfo::exists(archive));
+        QCOMPARE(task.value("writtenBytes").toLongLong(), QFileInfo(archive).size());
+        auto *totals = findVisual(progress->contentItem(), "creationTotals");
+        QTRY_VERIFY(totals && totals->isVisible());
         // Successful creation opens its committed output without a second user action.
         QTRY_VERIFY_WITH_TIMEOUT(controller->ready() && !controller->busy() &&
                                      controller->title() == QStringLiteral("创建.zip"),
